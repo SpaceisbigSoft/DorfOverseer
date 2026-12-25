@@ -106,7 +106,7 @@ function shaft_judge(c, w, opts)
     local mobile = (c.flier == true) or (c.climber ~= false)
     local reach
     if c.flier == true then
-        reach = SHAFT_NEAR
+        reach = math.max(SHAFT_NEAR, c.need or 0)       -- (0.110 2.1) a great one: as far as it goes in two looks
     elseif mobile then
         reach = SHAFT_CLIMB
     else
@@ -207,6 +207,10 @@ function shaft_threats(wells)
             local okg, great = pcall(dfhack.units.isGreatDanger, u)
             local c = {x = u.pos.x, y = u.pos.y, z = u.pos.z, great = (okg and great) or nil,
                        flier = unit_flies(u)}
+            if c.great and c.flier then                   -- (0.110 2.1) ai-shaft-reach, nil when it is off
+                local okr, n = pcall(function() return reqscript('ai-shaft-reach').need(u, true) end)
+                c.need = okr and n or nil
+            end
             local uf, asked
             for i, w in ipairs(wells) do
                 if c.z < w.hz then
@@ -456,6 +460,11 @@ function well_lids(probe, data)
                                         climber = v.climber, mobile = v.mobile and true or false,
                                         in_shaft = v.in_shaft}
                     end
+                    -- (0.110 2.1) every great beast of the layer against the time the hatch needs
+                    local okr, rv = pcall(function()
+                        return reqscript('ai-shaft-reach').verdict({x = an.x, y = an.y, z = p.z, hz = shaft_bottom(p)}, shut)
+                    end)
+                    if okr then r.reach = rv end
                     if shut then
                         local okh, hold = pcall(shaft_hold, p.id, p.shaft_gate)
                         r.shut_hold = okh and hold or 0

@@ -652,11 +652,12 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
         return
     if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"):
         return
-    wells = _d(_d(s.get("buildings")).get("other")).get("Well", 0)
+    from planner_well_truth import wells_giving        # (0.110 1.13) one that gives water, not only built
+    wells = wells_giving(s, cfg)
     bodies = [b for b in _l(w.get("bodies")) if isinstance(b, dict)]
     near = [b for b in bodies if b.get("kind") in ("surface", "pool", "river")]
     all_stagnant = bool(near) and all((b.get("stagnant_share") or 0) >= 90 for b in near)
-    why = ("the fort has no well" if not wells
+    why = ("the fort has no well that gives water" if not wells
            else "surface water freezes in winter" if memory is not None and memory.climate_freezes
            else "the water near the fort is stagnant" if all_stagnant and not plan.get("stagnant") else "")
     if not why:

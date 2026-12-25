@@ -257,8 +257,8 @@ def irrigation_wanted(s: dict, memory) -> str | None:
 def pump_wanted(s: dict, cfg: dict) -> str | None:
     """No well and no cistern possible, and still water only below the fort."""
     w = _d(s.get("water"))
-    wells = _d(_d(s.get("buildings")).get("other")).get("Well", 0)
-    if wells or isinstance(w.get("cistern_status"), dict):
+    from planner_well_truth import wells_giving        # (0.110 1.13)
+    if wells_giving(s, cfg) or isinstance(w.get("cistern_status"), dict):
         return None
     c = _d(w.get("cistern"))
     if not c.get("none"):
@@ -513,6 +513,7 @@ def _parts_orders(kind, row: dict, s: dict, stage, words: str, proposals: list, 
 def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     """W3-W5 and magma workshops: the works under way stepped on; a new one
     started when the fort wants it and the Rules allow it."""
+    from planner_water_said import say_fact      # (0.110) a fact of the map is said once
     ww = _d(s.get("waterworks"))
     if ww.get("error"):
         return
@@ -549,7 +550,7 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         elif row.get("kind") != "mist":     # (0.109 u2) a comfort: half built, it holds up no work the fort needs
             busy = under_way or busy
     for id_, r in sorted(refused.items()):
-        notes.append(f"{WORK_WORDS.get(id_.split(':')[0], id_)} not built: {r.get('why')}")
+        say_fact(s, memory, notes, "not:" + id_, f"{WORK_WORDS.get(id_.split(':')[0], id_)} not built: {r.get('why')}", cfg=cfg)
     if busy or not rules_["water_works"]:
         return
     if young_fort(s, cfg) or _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"):
@@ -583,7 +584,7 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
             from planner_water_facts import map_fact_held
             held = map_fact_held(s, memory, id_.split(":")[0], cfg)
             if held:
-                notes.append(f"{WORK_WORDS.get(id_.split(':')[0], id_)} not asked again: {held}")
+                say_fact(s, memory, notes, "again:" + id_, f"{WORK_WORDS.get(id_.split(':')[0], id_)} not asked again: {held}", cfg=cfg)
                 return False
             return True
         return False
@@ -633,10 +634,10 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
             if wait:
                 notes.append(wait)
             elif near_magma_too_deep(s):
-                notes.append(f"magma was found, but deeper than a stair reaches ({MAGMA_STAIR_MAX} levels under "
+                say_fact(s, memory, notes, "magma", f"magma was found, but deeper than a stair reaches ({MAGMA_STAIR_MAX} levels under "
                              "the fort): no magma workshop (the next survey says where)")
             else:
-                notes.append("magma was found, but only in a cavern or by an older survey: no magma workshop "
+                say_fact(s, memory, notes, "magma", "magma was found, but only in a cavern or by an older survey: no magma workshop "
                              "(the next survey says where)")
         elif not hall_busy and not started(id_) and retry_ok(id_):
             from planner_building import magma_access
@@ -652,7 +653,7 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
             if choice == "near" and acc and acc.startswith("cavern:") and not any(
                     isinstance(b, dict) and b.get("kind") == "magma" and not b.get("opens_cavern")
                     for b in _l(_d(s.get("water")).get("waters"))):
-                notes.append("no magma workshop: the magma lies beneath a cavern (reaching it would open the cavern)")
+                say_fact(s, memory, notes, "magma", "no magma workshop: the magma lies beneath a cavern (reaching it would open the cavern)")
             else:
                 act = {"type": "water_work", "kind": "magma", "shop": shop, **far_args(cfg)}
                 opening = choice != "near" and (opens or player_rules(s)["open_caverns"] == "always")

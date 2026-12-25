@@ -607,8 +607,32 @@ local function fort_tunnel(x, y, fb, allow_cavern)
     return nil, why
 end
 
+MAGMA_TAP_ON = false    -- (0.110 WIP) not yet run on the volcano maps (tools/works_dry.py)
+MAGMA_SHORE = 24        -- (0.110) tiles across a pipe or volcano looked through for its shore on a lower level
 local function magma_at(m, shop, fb, allow_cavern, as_before)
     local why_b
+    -- (0.110 8.x) magma that stands as high as the fort (a volcano, a pipe) reaches down past it: tapped on the
+    -- highest of its own levels under the fort. Before, "the magma is not below the fort" on both volcano maps.
+    -- Magma has no pressure of its own: it stands no higher in the pit than the level it is let in on.
+    if MAGMA_TAP_ON and m.z + 1 >= fb.z_low and not as_before then
+        local zl = fb.z_low - 2
+        local shore, n = nil, 0
+        for r = 0, MAGMA_SHORE do
+            for y = m.y - r, m.y + r do for x = m.x - r, m.x + r do
+                if not shore and math.max(math.abs(x - m.x), math.abs(y - m.y)) == r then
+                    local t = T(x, y, zl)
+                    if t and t.magma and (t.depth or 0) >= 4 then
+                        for _, d in ipairs(N4) do
+                            if rock(T(x + d[1], y + d[2], zl), true) then shore = {x = x, y = y, z = zl} end
+                        end
+                    end
+                end
+            end end
+            if shore then break end
+        end
+        if not shore then return nil, 'the magma is not below the fort, and none of it stands beside rock two levels under it' end
+        m = shore
+    end
     local zm, zw = m.z, m.z + 1
     if fb.z_low - zw > MAGMA_STAIR_MAX then return nil, 'the magma is too deep for a stair' end
     if zw >= fb.z_low then return nil, 'the magma is not below the fort' end

@@ -112,8 +112,8 @@ def readiness(state: dict, memory=None) -> list[tuple[str, bool]]:
                     bool(on) and min(armed, armoured, helmed) >= on))
     hospital = _d(_d(s.get("locations")).get("count")).get("HOSPITAL", 0)
     out.append(("a hospital" if hospital else "no hospital", bool(hospital)))
-    wells = _d(_d(s.get("buildings")).get("other")).get("Well", 0)
-    out.append(("a well" if wells else "no well", bool(wells)))
+    from planner_well_truth import well_words          # (0.110 1.13) one that gives water, not only built
+    out.append(well_words(s))
     if pop:
         food = food_per_dwarf(s)
         drink = (_d(s.get("stocks")).get("drink") or 0) / pop

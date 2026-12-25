@@ -1,0 +1,160 @@
+"""(0.110 2.1) Water that stays: the reserve, a sealed cistern beside the cavern lake with a well of its own over it
+(lua/ai-lake-cistern.lua: how it is built and why it is safe). Asked for as soon as the survey knows a fresh cavern
+lake, so that it stands full before the first winter; the game's side digs it a step at a time. Here: whether it is
+begun, its parts, its next step, leave to open the cavern (the Rules' switch, as for the cavern well), and the bucket
+tank given up once the reserve holds water.
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import Proposal, abs_tick, player_rules, queued, TICKS_PER_DAY
+
+__all__ = ["CONFIG", "RULE", "reserve_rule", "reserve_holds", "reserve_coming", "reserve_stage"]
+
+RULE = "water_reserve"
+CONFIG = {
+    "water_on": True,
+    "water_well_truth_on": True,             # 1.13: "a well" is one that gives water
+    "water_shaft_reach_on": False,            # 2.1: the shaft's hatch by whether a beast could be there in time
+    "water_reserve_on": False,                # 2.1: the sealed cistern beside the cavern lake
+    "water_said_once_on": False,              # a fact of the map said once
+    "water_reserve_min_pop": 12,             # citizens before it is begun (7 founders have a fort to dig first)
+    "water_reserve_stall_days": 28,          # the dig unmoved this long: said, with what is left
+    "water_reserve_cooldown_ticks": 300,
+    "water_reserve_parts_cooldown_ticks": 1200,
+}
+HOLDS = 3                                    # sevenths a well draws from
+
+
+def _on(cfg) -> bool:
+    from util import conf_soft
+    return conf_soft(cfg, "water_reserve_on") is True and conf_soft(cfg, "water_on") is not False
+
+
+def _row(s: dict) -> dict:
+    return _d(s.get("lake_cistern"))
+
+
+def reserve_stage(s: dict) -> str:
+    return str(_row(s).get("stage") or "")
+
+
+def reserve_holds(s: dict) -> bool:
+    """It stands and a bucket finds water in it."""
+    r = _row(s)
+    return r.get("stage") in ("filling", "done") and isinstance(r.get("depth"), int) and r["depth"] >= HOLDS
+
+
+def reserve_coming(s: dict) -> bool:
+    return reserve_stage(s) not in ("", "done", "capping", "capped") or bool(_row(s).get("searching"))
+
+
+def _lake(s: dict) -> dict | None:
+    for b in _l(_d(s.get("water")).get("waters")):
+        b = _d(b)
+        if b.get("kind") == "cavern" and not b.get("salt_share") and isinstance(b.get("tiles"), int) and b["tiles"] >= 200:
+            return b
+    return None
+
+
+def _leave(s: dict, cfg: dict) -> tuple[bool, str]:
+    """May its plug open the cavern now? A cavern the dwarves know: yes. One nobody has seen: as the Rules say; at
+    "ai" yes too: what is opened is a hole under water behind a gate, no way for anybody to walk."""
+    from planner_wells_caverns import unfound_cavern
+    layer = unfound_cavern(s)
+    if not layer:
+        return True, ""
+    if player_rules(s)["open_caverns"] == "never":
+        return False, f"its lake lies in {layer}, which no dwarf has seen, and the Rules tab says never to open one"
+    return True, ""
+
+
+WORDS = {"dig": "being dug", "gate": "its gate being built", "link": "its gate being linked", "try_open": "its gate being tried",
+         "try_shut": "its gate being tried", "shaft": "its well shaft being dug", "top": "its stair being taken away",
+         "floor": "its stair being floored over", "well": "its well being built", "plug": "dry, about to be let fill",
+         "filling": "filling", "done": "full", "capping": "being closed", "capped": "closed"}
+
+
+def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    from planner_water_said import say_fact
+    cfg, memory = ctx.cfg, ctx.memory
+    if not _on(cfg) or not isinstance(s.get("lake_cistern"), dict) or "error" in _row(s):
+        return
+    r, stage = _row(s), reserve_stage(s)
+    if stage == "capped":
+        say_fact(s, memory, notes, "reserve_capped", "the reserve beside the cavern lake lost its gate: its well is "
+                 "taken down and floored over", cfg=cfg)
+        return
+    step = {"type": "lake_cistern"}
+    if not stage:
+        if r.get("none"):
+            say_fact(s, memory, notes, "reserve_none", f"no reserve beside a cavern lake: {str(r['none'])[:260]}", cfg=cfg)
+            if 0 <= abs_tick(s) - int(r.get("none_at") or 0) < 112 * TICKS_PER_DAY:
+                return
+        if not player_rules(s).get("water_works", True) or not _lake(s):
+            return
+        pop = _d(s.get("dwarves")).get("total") or 0
+        if not isinstance(pop, int) or pop < int(cfg.get("water_reserve_min_pop") or 0):
+            return
+        if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"):
+            return
+        ok, why = _leave(s, cfg)
+        if not ok:
+            say_fact(s, memory, notes, "reserve_leave", f"no reserve beside the cavern lake: {why}", cfg=cfg)
+            return
+        proposals.append(Proposal(RULE, step, "water that stays: a sealed cistern beside the cavern lake, filled once "
+                                  "through a gate, with a well of its own: a beast in the cavern or the ice takes "
+                                  "nothing from it", 4))
+        return
+    # the parts, ahead of the dig's end: a floodgate, 3 mechanisms (lever and link), a block, bucket and chain (the well rule's)
+    if stage in ("dig", "gate"):
+        st = _d(s.get("stocks"))
+        if stage == "gate" and r.get("gate") in ("none", "planned") and r.get("floodgates_free") == 0 \
+                and not r.get("floodgates_reserved") and not queued(s, {"stone_floodgate"}):
+            proposals.append(Proposal("water_reserve_parts", {"type": "work_order", "recipe": "stone_floodgate", "amount": 1},
+                                      "the reserve waits for a floodgate and the fort has none", 3, is_order=True))
+        mech = st.get("mechanisms")
+        if isinstance(mech, int) and mech < 3 and not queued(s, {"mechanisms"}):
+            proposals.append(Proposal("water_reserve_parts", {"type": "work_order", "recipe": "mechanisms", "amount": 3 - mech},
+                                      "the reserve's lever and its link want 3 mechanisms", 3, is_order=True))
+    words = WORDS.get(stage, stage)
+    if isinstance(r.get("depth"), int):
+        words += f", {r['depth']}/7"
+    if r.get("held") and stage == "filling":
+        words += f"; its gate is shut: {str(r['held'])[:80]}"
+    say_fact(s, memory, notes, "reserve", f"the reserve beside the cavern lake: {words}"
+             + (f" ({r['left']} tiles left)" if isinstance(r.get("left"), int) else ""), days=28, sig=f"{stage} {r.get('held') or ''}",
+             cfg=cfg)
+    if stage == "done" and r.get("gate") == "shut" and (r.get("depth") if isinstance(r.get("depth"), int) else 7) >= 4:
+        return
+    if stage == "dig" and isinstance(r.get("left"), int) and r["left"] > 0 and not _stalled(s, memory, r, cfg, notes):
+        return
+    if stage in ("plug", "filling", "done"):
+        ok, why = _leave(s, cfg)
+        if ok:
+            step["open_caverns"] = True
+        elif stage == "plug":
+            say_fact(s, memory, notes, "reserve_leave", f"the reserve stands dry: {why}", cfg=cfg)
+            return
+    pri = 2 if stage in ("filling", "capping") or r.get("gate") == "open" else 4
+    proposals.append(Proposal(RULE, step, f"the reserve beside the cavern lake: {words}: the next step", pri))
+
+
+def _stalled(s: dict, memory, r: dict, cfg: dict, notes: list) -> bool:
+    """The dig looked at again (marks the game dropped are set again) once a week; unmoved for long: said."""
+    ext = getattr(memory, "ext", None)
+    if not isinstance(ext, dict):
+        return True
+    b, now = ext.setdefault("water", {}).setdefault("reserve", {}), abs_tick(s)
+    if b.get("left") != r["left"]:
+        b["left"], b["at"], b["asked"] = r["left"], now, now
+    days = (now - int(b.get("at") or now)) // TICKS_PER_DAY
+    if days >= int(cfg.get("water_reserve_stall_days") or 28):
+        from planner_water_said import say_fact
+        say_fact(s, memory, notes, "reserve_stalled", f"the reserve's dig has not moved for {days} days, {r['left']} "
+                 "tiles left: no miner comes to it", days=28, cfg=cfg)
+    if now - int(b.get("asked") or 0) >= 7 * TICKS_PER_DAY:
+        b["asked"] = now
+        return True
+    return False

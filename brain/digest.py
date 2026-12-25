@@ -771,6 +771,13 @@ def gate_split_line(s: dict) -> str:
     return "GATE_SPLIT open but the game holds it shut: " + "; ".join(parts)
 
 
+def _well_line(s: dict) -> str:
+    """(0.110 1.13) The wells that give water, and how many stand when some don't."""
+    from planner_well_truth import wells_built, wells_giving
+    built, gives = wells_built(s), wells_giving(s)
+    return f" wells:{gives}" + (f" (of {built} built)" if gives != built else "")
+
+
 def _entrance_words(s: dict) -> str:
     """(R29 W9) The fort's ways in from the entrances report (the gates by
     their levers now live there; military.gates is only the old "AI gate"
@@ -806,7 +813,7 @@ def digest(s: dict, news: int = 5) -> str:
         f" | queued {n['queued']} | under_construction {n['building']}",
         f"ZONES {_top(b.get('zones'), 8)}",
         "SUPPLIES " + " ".join(f"{k}:{v}" for k, v in _d(s.get("supplies")).items() if isinstance(v, int))
-        + f" wells:{_d(b.get('other')).get('Well', 0)}",
+        + _well_line(s),
         "MILITARY soldiers " + str(_d(s.get("military")).get("soldiers", 0)) + " | "
         + ("; ".join(f"{squad_name(q)} {q.get('members')}/{q.get('size')} {q.get('routine') or '?'}"
                      + (" ON ORDERS" if q.get("orders") else "")

@@ -1463,8 +1463,8 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
             notes.append(f"the cavern well's shaft is shut while {who} is about: the well draws no water until "
                          "it's gone (then it's opened again)")
             patients = int(_d(s.get("dwarves")).get("needs_medical_care") or 0)
-            wells = int(_d(_d(s.get("buildings")).get("other")).get("Well") or 0)
-            if patients and wells <= len(shafts):
+            from planner_well_truth import truth_on, wells_built, wells_giving      # (0.110 1.13)
+            if patients and (not wells_giving(s) if truth_on() else wells_built(s) <= len(shafts)):
                 # (0.105.35) said, not asked: the water rule marks the nearest
                 # open water (not the caverns') a water source meanwhile, and the
                 # wells rule places another well

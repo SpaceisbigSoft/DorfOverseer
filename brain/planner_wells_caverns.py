@@ -285,6 +285,9 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
     from planner_shaft_guard import (guard_distance, shaft_layer_guard, shaft_thirst_lethal, shaft_switches,
                                      shaft_switch_expect)
     guard = shaft_layer_guard(s, gates)
+    # (0.110 2.1) but not a shaft whose hatch is shut before any beast of its cavern could be at it
+    from planner_shaft_reach import reach_release, reach_switch, reach_words
+    freed, reach_set = reach_release(gates, guard), reach_switch(gates)
     # (item2 follow-up) each guarded shaft a Switch: shut at once, opened no
     # sooner than its real-time hold after (C 29 Nov: shut 23:08:58, opened 42 s later)
     switches = shaft_switches(s, memory, live, guard)
@@ -324,6 +327,8 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
             act["keep_shut"] = keep
         if dry_on and not short:
             act["dry"] = False
+        if reach_set is not None:
+            act["reach"] = reach_set
         proposals.append(Proposal("well_shaft", act, why, 2))
         shaft_switch_expect(switches)
         return
@@ -351,7 +356,9 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
                       "source meanwhile")
             if lethal and spare is None:
                 words += f" ({lethal}, but every shaft has a danger at it)"
-        notes.append(words + "; opened once it is dead, caged or out of that layer")
+        from planner_water_said import say_fact      # (0.110) A said it 283 times in one night
+        say_fact(s, memory, notes, f"shaft:{x['project_id']}", words + "; opened once it is dead, caged or out of that layer",
+                 days=28, sig=f"{info.get('name')}|{bool(short)}|{bool(lethal)}")
     for x in held:
         near = _d(x.get("watch_near"))
         words = shaft_danger_words(near)
@@ -372,6 +379,8 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
         act["dry"] = want_dry
     if keep:
         act["keep_shut"] = keep
+    if reach_set is not None:
+        act["reach"] = reach_set
     words = _shaft_build_words(build)
     unmarked = [x for x in guarded if not x.get("layer_guard")]
     if far:
@@ -380,6 +389,8 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
                f"{shaft_danger_words(near)} can't fly or climb up to the opening: open the shaft")
     elif opens:
         why = "no danger near the cavern well now: open its shaft again"
+        if any(x is o for x in freed for o in opens):
+            why += f" ({reach_words(next(x for x in freed if any(x is o for o in opens)))})"
         if short and any((x.get("shut_hold") or 0) > 0 for x in opens):
             why = f"the fort is short of water ({short}): open the cavern well's shaft again at once"
         if spare is not None and spare in opens:
@@ -400,6 +411,9 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
         why = "the fort has water again: the cavern well's shaft watched as usual"
     elif any(x.get("watching") is False for x in gates):
         why = "the cavern well's shaft watcher isn't running (the game was loaded): start it"
+    elif reach_set is not None:
+        why = ("a great beast far off in the cavern no longer shuts the well: the hatch goes by how fast it could come"
+               if reach_set else "the cavern wells' hatches go by the cavern layer again")
     else:
         return
     if words and why != words:
