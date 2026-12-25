@@ -299,3 +299,5 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `tools/replay_answers.py` | (0.110, 2.6) A replay that answers back: which rules go on ordering what never happens, or is undone again |
 | (0.110.0) `brain/planner_slider_shows.py` | Sliders that showed little or nothing in a grown fort (0.110, 7.2) |
 | (0.110.0) `tools/slider_replay.py` | What each slider changes in saved reports (0.110, 7.2) |
+| (0.110.0) `brain/way_back.py` | Before an older version's files go back into this fort's folder |
+| (0.110.0) `lua/ai-feat-way_back.lua` | ai-feat-way_back (0.110, docs/overnight.md "Back to 0.109.3") |
