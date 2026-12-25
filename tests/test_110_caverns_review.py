@@ -413,8 +413,64 @@ def _():
     f.tiles[t2["x"], t2["y"], t2["z"]] = f.lua.table_from({"shape": "WALL", "material": "CONSTRUCTION"})
     f.slain()
     f.groups = None
+    top = f.W.bld[f"{p['top']['x']},{p['top']['y']},{p['top']['z']}"]
+    top.door_flags.closed = True                                      # (nobody gets to it through the shut hatch: opened first)
+    f.groups = None
+    assert step()["stage"] == "open_for_plug" and top.door_flags.closed is False
     r = step()
     assert r["stage"] == "plug_removing" and "beyond" in r["why"], r
+
+
+@test("second review: the plug's own builder on the stair or before it does not have it taken away; a plug with its bridge built: gate and "
+      "bridge opened for whoever takes it down, again after a danger shut them; the brain asks for both")
+def _():
+    f = Joined()
+    assert f.play(336, READY) is not None
+    p, d, plug = f.plan(), f.W.site[SITE], f.W.mods["ai-cavern-plug"]
+    f.W.mods["ai-cavern-way"].dfhack.constructions = f.lua.eval("{designateRemove = function(p) return true end}")
+    f.W.mods["ai-cavern-plug"].dfhack.gui.showAnnouncement = f.lua.eval("function() end")
+    t2 = p["tunnel"][1]
+    f.tiles[t2["x"], t2["y"], t2["z"]] = f.lua.table_from({"shape": "WALL", "material": "CONSTRUCTION"})
+    d.plug = f.lua.table_from(t2)
+    step = lambda: py(plug.step(d, f.W.env.status(d), False, f.W.now))      # noqa: E731
+    f.groups = None
+    assert step()["stage"] == "open_for_plug"
+    st = f.report()
+    assert not st.get("bridge_up") and not st["hatch_closed"], st
+    assert step()["stage"] == "plug_removing"
+    f.W.env.set_gate(False, "danger", False)
+    assert step()["stage"] == "open_for_plug"
+    import planner_cavern_plug as PP
+    s = {"date": {"year": 1, "tick": 0}, "threats": {}, "others_on_map": {}, "deep": {}, "lures": {}, "settings": {}}
+    row = {"x": 1, "y": 1, "z": 1, "elevation": 1}
+    for w in ({"plug": {**row, "state": "removing"}, "gate": "closed"}, {"plug": {**row, "state": "built", "needed": True}, "gate": "closed", "beyond": 1}):
+        out = []
+        assert PP.plug_rule(s, f.cfg, {"state": "ready", "breached": True, **w}, out, [], f.memory) and [q.action["step"] for q in out] == ["build"], w
+    # planned only, its bridge gone, and its builder on the way down
+    b1 = p["tunnel"][0]
+    f.W.bld[f"{b1['x']},{b1['y']},{b1['z']}"] = None
+    f.tiles[t2["x"], t2["y"], t2["z"]] = f.lua.table_from({"shape": "FLOOR", "material": "STONE"})
+    f.lua.execute("""local W, p = ...; W.bld[W.k(p.x, p.y, p.z)] = {id = 900, kind = 'Construction', built = false, x = p.x, y = p.y, z = p.z, since = W.now,
+        jobs = {}, getType = function(s) return s.kind end, getBuildStage = function() return 0 end, getMaxBuildStage = function() return 1 end}""",
+                  f.W, f.lua.table_from(t2))
+    f.dwarf(2, p["top"]["x"], p["top"]["y"], 9)
+    f.dwarf(3, b1["x"], b1["y"], b1["z"])
+    f.groups = None
+    r = step()
+    assert r.get("waiting") and r["plug"] == "planned" and f.bld((t2["x"], t2["y"], t2["z"])) is not None, r
+
+
+@test("second review: the last tile's job nobody comes for, the gate open: taken back and marked anew without the brain")
+def _():
+    f = Joined(lag=9999)
+    f.lag = 0
+    f.play(400, lambda w: w["state"] == "breaching")
+    f.lag = 9999
+    f.day()
+    for _i in range(23):
+        w = f.report()
+        f.W.now += DAY
+    assert w["state"] in ("breach", "breaching") and f.report()["state"] == "breach" and not list(f.W.jobs.values()), (w, f.log[-3:])
 
 
 @test("a beast living below: the way is still looked for, dug and gated down to its last tile, which waits; the beast gone, it is "

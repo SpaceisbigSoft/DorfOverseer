@@ -87,6 +87,8 @@ end
 -- (r2) Is the undug way still walled off from the cavern? A hole beside its stair or tunnel that no citizen
 -- walks to (another dig, a pocket) is followed, through doors and hatches too: one that comes to a cavern's
 -- tile, or is too big to follow, is a way in, whatever the last tile still is. Unread: no.
+local OPEN_OVER = {EMPTY = true, RAMP_TOP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
+local OPEN_UNDER = {RAMP = true, STAIR_UP = true, STAIR_UPDOWN = true}
 ISO = ISO or {}
 function isolated(d)
     local p = type(d) == 'table' and d.plan
@@ -113,6 +115,12 @@ function isolated(d)
         for _, c in ipairs(cells) do
             if c.part ~= 'door' and c.part ~= 'top' and c.part ~= 'spur' then
                 for dy = -1, 1 do for dx = -1, 1 do look(c.x + dx, c.y + dy, c.z) end end
+                if c.part == 'tunnel' or c.part == 'bottom' then      -- (dug into it from over or under it since)
+                    for dz, open in pairs({[1] = OPEN_OVER, [-1] = OPEN_UNDER}) do
+                        local v = B.tile_info(c.x, c.y, c.z + dz)
+                        if v and open[v.shape or ''] then look(c.x, c.y, c.z + dz) end
+                    end
+                end
             end
         end
         while queue[head] do
@@ -156,6 +164,8 @@ function dig_watch(d, left, t)
     local due = t - (tonumber(w.marked) or w.since) >= STALL_DAYS * 1200 * 2 ^ math.min(n, STALL_MAX)
     return (t - w.since) // 1200, false, due
 end
+
+CALL_OFF = {breach_called_off = true, breach_again = true}
 
 function dug_anew(d, t)
     local w = type(d.dig_watch) == 'table' and d.dig_watch or {since = t}

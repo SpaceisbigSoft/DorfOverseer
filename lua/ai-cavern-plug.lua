@@ -138,6 +138,7 @@ local function free_stones()
     return n
 end
 
+local function opens() local ok, v = pcall(function() return reqscript('ai-cavern-open').on() end); return ok and v == true end
 -- (0.110) a level the citizens can't walk to brings no builder
 local function cut_off(joins)
     local ok, cut = pcall(function() local O = reqscript('ai-cavern-open'); return O.on() and O.joined(joins) == false end)
@@ -146,10 +147,12 @@ end
 
 -- The gate opened for the plug's builders where no fort level reaches the
 -- column (as the drawbridge's: open_for 'plug', the watcher on); nil: not needed
-local function open_for_plug(d, st, p, dry_run, t)
-    if not st.hatch_closed or not st.lever then return nil end
+-- down: the plug is to be taken away: the drawbridge before it is lowered too (the wall holds the way until then)
+local function open_for_plug(d, st, p, dry_run, t, down)
+    local bridge = down and st.bridge_linked and st.bridge_up and st.bridge and st.bridge_lever or nil
+    if not (st.hatch_closed or bridge) or not st.lever then return nil end
     local okj, joins = pcall(function() return CW().column_joins(read, d.plan) end)
-    if okj and type(joins) == 'table' and #joins > 0 and not cut_off(joins) then return nil end
+    if okj and type(joins) == 'table' and #joins > 0 and not cut_off(joins) and not bridge then return nil end
     if st.gate == 'pulling' then return wait('the gate is being pulled') end
     local oks, sealed = pcall(function() return next(reqscript('ai-threats').load_state().sealed or {}) ~= nil end)
     if not oks or sealed then      -- the seal holds the gate shut: never opened against it (no flapping)
@@ -160,7 +163,14 @@ local function open_for_plug(d, st, p, dry_run, t)
         return wait(('%s is near the plug\'s tile: its builders wait'):format(tostring(near[1].name)))
     end
     if dry_run then return {ok = true, dry_run = true, stage = 'open_for_plug'} end
-    local okp, pulled = pcall(function() return reqscript('ai-gates').pull_instant(st.lever.id) end)
+    local okp, pulled = pcall(function()
+        local G = reqscript('ai-gates')
+        if bridge then
+            if G.bridge_hold(st.bridge.b, false) then return false end
+            if not G.pull_instant(st.bridge_lever.id) then return false end
+        end
+        return not st.hatch_closed or G.pull_instant(st.lever.id)
+    end)
     if not (okp and pulled) then return {ok = false, error = 'the gate would not open for the plug\'s builders'} end
     d.open_for, d.opened_tick = 'plug', t
     save(d)
@@ -177,6 +187,18 @@ end
 local function left_out(d, shut, p)
     local okb, by = pcall(function() return CW().beyond(d, shut) end)
     local n = okb and type(by) == 'table' and tonumber(by.n) or nil
+    if n and n > 0 and type(by.us) == 'table' then
+        -- (not its own builder on the stair, or on the tunnel's tiles before it)
+        local t, near_side = d.plan.top, {}
+        for _, c in ipairs(d.plan.tunnel) do
+            near_side[c.x .. ',' .. c.y .. ',' .. c.z] = true
+            if c.x == p.x and c.y == p.y then break end
+        end
+        for _, u in ipairs(by.us) do
+            local q = u.pos
+            if near_side[q.x .. ',' .. q.y .. ',' .. q.z] or (q.x == t.x and q.y == t.y and q.z <= t.z and q.z >= d.plan.bottom_z) then n = n - 1 end
+        end
+    end
     local okn, near = pcall(function() return CW().dangers_near(p, HOLD_TILES) end)
     return n, n and by.first, okn and type(near) == 'table' and near[1] and tostring(near[1].name) or nil
 end
@@ -214,7 +236,10 @@ end
 
 -- The plug taken down once the drawbridge works (raised first: the way's own step)
 local function remove(d, st, p, dry_run, t)
-    if p.removing then return wait('the plug is being taken down') end
+    if p.removing then
+        -- (r2: a danger shut the gate on its builder: opened again once it is safe)
+        return p.built and opens() and open_for_plug(d, st, p, dry_run, t, true) or wait('the plug is being taken down')
+    end
     if p.planned and not p.built then
         if dry_run then return {ok = true, dry_run = true, stage = 'plug_cancel'} end
         local b = planned_at(p)
@@ -227,7 +252,11 @@ local function remove(d, st, p, dry_run, t)
         if type(d.plug) == 'table' and not dry_run then d.plug = nil; save(d) end
         return nil
     end
-    if not st.bridge_up then return nil end      -- the way raises its drawbridge first
+    if opens() then
+        -- (0.110 r2) nobody gets to it past the raised drawbridge or the shut hatch: opened for its builder first
+        local o = open_for_plug(d, st, p, dry_run, t, true)
+        if o then return o end
+    elseif not st.bridge_up then return nil end      -- the way raises its drawbridge first
     if dry_run then return {ok = true, dry_run = true, stage = 'plug_removing', x = p.x, y = p.y, z = p.z} end
     local okr, done = pcall(function() return dfhack.constructions.designateRemove(xyz2pos(p.x, p.y, p.z)) end)
     if not okr then okr, done = pcall(function() return dfhack.constructions.designateRemove(p.x, p.y, p.z) end) end
@@ -253,8 +282,7 @@ function step(d, st, dry_run, t, urgent, no_gate)
         local n, first, near = left_out(d, p.built or st.closed == true, p)
         local oks, shut = pcall(function() return next(reqscript('ai-threats').load_state().sealed or {}) ~= nil end)
         if (n or 0) > 0 and not near and (p.planned or oks and not shut) then
-            if p.removing then return wait('the plug is being taken down for those beyond it') end
-            local r = remove(d, {bridge_up = true}, p, dry_run, t)
+            local r = remove(d, st, p, dry_run, t)
             if r then r.why = ('%d citizen(s) beyond it (%s)'):format(n, tostring(first)); return r end
         end
     end

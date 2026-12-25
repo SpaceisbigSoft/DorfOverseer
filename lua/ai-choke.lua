@@ -197,7 +197,9 @@ local function ready_way(d)
     if type(way) ~= 'table' or type(way.plan) ~= 'table' then return nil, 'no cavern way' end
     if d.site and d.way ~= way.started then return nil, 'the cavern way is another one now' end
     local st = GAME.status(way)
-    if st.state ~= 'ready' or not (st.bridge and st.bridge.built and st.bridge_linked) then
+    -- (a beast breaks the door at the far end: the drawbridge is what the gallery stands behind)
+    local whole = st.state == 'ready' or d.site and (st.state == 'door' or st.state == 'door_building')
+    if not whole or not (st.bridge and st.bridge.built and st.bridge_linked) then
         return nil, 'the cavern way and its drawbridge are not ready (' .. tostring(st.state) .. ')'
     end
     return way, st
@@ -229,6 +231,7 @@ local function up(way) return try(GAME.barrier, way) == true end
 -- the hatch let down again: never on anybody still below it
 local function let_down(d, way, st)
     if not d.hatch then return true end
+    if type(way) ~= 'table' or type(way.plan) ~= 'table' or not d.site then d.hatch = nil; return true end
     if st.hatch_closed or (way.open_for and not up(way)) then d.hatch = nil; return true end      -- (shut, or the way's own job's now)
     if try(GAME.folk, where(d.site, way)) ~= 0 then return false end
     if not GAME.pull(way) then return false end
@@ -312,7 +315,7 @@ function shut(why, dry)
     local d = GAME.load()
     if not d.hatch then return {ok = false, rejected = true, nothing_to_do = true, error = 'its hatch is shut'} end
     local way = GAME.way()
-    local st = GAME.status(way)
+    local st = type(way) == 'table' and type(way.plan) == 'table' and GAME.status(way) or {}
     if dry then return {ok = true, dry_run = true} end
     if not let_down(d, way, st) then return wait('somebody is still below the way\'s hatch') end
     GAME.save(d)
@@ -377,7 +380,8 @@ function report()
     local p = parts(d.site)
     if not way then      -- (a squad down there is still called up, the hatch still let down behind it)
         local w = GAME.way()
-        return {state = 'waiting', why = st, hatch = d.hatch and true or nil, hatch_for = d.hatch and d.hatch.why or nil, post = p.post,
+        if st == 'the cavern way is another one now' and not d.hatch then return {state = 'none'} end       -- (step forgets the old site)
+        return {state = 'waiting', why = st, barrier = type(w) == 'table' and up(w) or nil, hatch = d.hatch and true or nil, hatch_for = d.hatch and d.hatch.why or nil, post = p.post,
                 inside = type(w) == 'table' and type(w.plan) == 'table' and try(GAME.folk, where(d.site, w)) or nil}
     end
     local job = todo(GAME.read, d.site, try(GAME.jobs, p.slits) or {})

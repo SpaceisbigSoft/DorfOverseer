@@ -116,8 +116,9 @@ def _build(s, ctx, c, squads, proposals, notes, shoots) -> None:
 def keep(s: dict, ctx, proposals: list, notes: list) -> None:
     if not holds(s):
         return
-    out = [p for p in proposals if p.action.get("type") == "cavern_way" and (p.action.get("step") == "shut" or p.action.get("step") == "open"
-                                                                            and p.action.get("why") != "stranded")]
+    # (its door broken: the way's build step would lower the drawbridge for the door's builder)
+    out = [p for p in proposals if p.action.get("type") == "cavern_way" and (p.action.get("step") in ("shut", "build")
+                                                                            or p.action.get("step") == "open" and p.action.get("why") != "stranded")]
     if out:
         proposals[:] = [p for p in proposals if not any(p is x for x in out)]
         notes.append("the cavern way's hatch is open for the gallery beside it, its drawbridge up: left as it is")

@@ -259,6 +259,16 @@ def _():
     assert ask(fort({**down, "inside": 2})) == [] and ask(fort({**down, "inside": None})) == []
     assert ask(fort(down))[0][0] == "caverns_choke_shut" and ask(fort(down), caverns_choke_on=False)[0][0] == "caverns_choke_shut"
     assert ask(fort(down, [{**posted, "orders": 2}])) == []
+    # another way dug since: the old site is forgotten and one looked for anew; a way gone altogether crashes nothing
+    f = Way()
+    f.do("build")
+    f.W.way.started = 8
+    assert f.env.report()["state"] == "none" and f.do("build").get("waiting") and f.do("build")["stage"] == "site"
+    f.build()
+    f.beast()
+    f.do("open")
+    f.W.way = f.lua.table_from({})
+    assert f.do("shut")["ok"] and f.W.store.hatch is None
     # the way itself no longer whole: the squad is called up all the same
     f = Way()
     f.build()
@@ -266,6 +276,8 @@ def _():
     f.do("open")
     f.env.GAME.status = f.lua.eval("function() return {state = 'bridge'} end")
     r = f.env.report()
+    f.env.GAME.status = f.lua.eval("function() return {state = 'door', bridge = {built = true}, bridge_linked = true, hatch_closed = false, gate = 'open'} end")
+    assert f.env.report().state == "ready" and f.env.holds() and f.do("open")["ok"]              # (its door broken by the beast)
     lost = {"state": r.state, "hatch": r.hatch, "hatch_for": r.hatch_for, "inside": 5, "post": {k: r.post[k] for k in "xyz"}, "barrier": None}
     assert r.state == "waiting" and r.inside == 0 and ask(fort(lost, [{**posted, "stationed": lost["post"]}]))[0][1] == {"squad_id": 4, "clear": True}
     assert ask(fort({**lost, "inside": 0}))[0][0] == "caverns_choke_shut"
@@ -290,7 +302,7 @@ def _():
     P = lambda step, why=None: Proposal("cavern_way_x", {"type": "cavern_way", "step": step, "why": why}, "x", 0)      # noqa: E731
     s = fort({**BEAST, "hatch": True, "hatch_for": "fight"})
     got = ask(s, K.keep, [P("shut"), P("open", "silk"), P("open", "stranded"), P("build")])
-    assert [a["step"] for _r, a in got] == ["open", "build"], got
+    assert [a["step"] for _r, a in got] == ["open"], got
     assert len(ask(fort({**BEAST, "hatch": True, "barrier": False}), K.keep, [P("shut")])) == 1
     from planner_cavern_ways import way_recall
     s["cavern_way"].update(gate="open", beyond=5, dangers=[{"id": 9, "d": 12, "name": "Fire Eye"}])

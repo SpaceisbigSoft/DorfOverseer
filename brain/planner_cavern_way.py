@@ -457,6 +457,12 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                                   "hunts, a lure pocket and the cavern trees within reach"
                                   + (" (its top away from the homes: Caution)" if caution >= 50 else ""), 4 if _open_on(cfg) else 6))
         return
+    if w.get("breached") is False and gate == "open" and not beyond and _open_on(cfg) \
+            and (not on or w.get("side_open") and way_danger(s, cfg, w, None)[0]):
+        # (0.110 r2) open for its builders: shut with the switch, and for a danger where another hole joins it
+        shut("the cavern way is switched off on the Rules tab" if not on else
+             "another hole joins the unfinished way to the cavern, and a danger is about")
+        return
     if state in BUILDING and state not in BRIDGE_STATES:
         if gate == "open":
             dist = way_danger(s, cfg, w, None)[1]
@@ -495,12 +501,6 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                 return
         proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
                                   f"the cavern way's next step ({state.replace('_', ' ')})", 4 if _open_on(cfg) else 6))
-        return
-    if w.get("breached") is False and gate == "open" and not beyond and _open_on(cfg) \
-            and (not on or w.get("side_open") and way_danger(s, cfg, w, None)[0]):
-        # (0.110 r2) open for its builders: shut with the switch, and for a danger where another hole joins it
-        shut("the cavern way is switched off on the Rules tab" if not on else
-             "another hole joins the unfinished way to the cavern, and a danger is about")
         return
     if state in BRIDGE_STATES:
         # (fixway) the drawbridge's steps first (it is what keeps a beast out), then the gate as when ready
@@ -568,7 +568,7 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
         if any(r.get("open") for r in _lure_rows(s, _door_key(w))):
             shut("a lure opened its door: the stair shut behind it", 0)
             return
-        if job == "plug":
+        if job == "plug" and (_d(w.get("plug")).get("needed") or _d(w.get("plug")).get("state") == "removing" or not _open_on(cfg)):
             # (G1) open for the plug's builders: shut only for a danger right at the way (they wall it off)
             dist = way_danger(s, cfg, w, None)[1]
             if dist is not None and dist <= int(_way_conf(cfg, "cavern_way_close_tiles")):

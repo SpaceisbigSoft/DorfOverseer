@@ -189,7 +189,6 @@ function refused(d, cells, z, dry_run, t, off)
     if (s.refusals >= MAX_REFUSALS or hopeless) and free then
         -- the plan given up: the way's marks taken off, and the jobs DF made of them (r2: the mark is gone from the tile
         -- then, and a miner would dig on with nobody watching), before a piece of it comes down
-        local left = 0
         local okm = pcall(function()
             for _, c in ipairs(CW().plan_cells(d.plan)) do
                 local f = dfhack.maps.getTileFlags(c.x, c.y, c.z)
@@ -198,14 +197,19 @@ function refused(d, cells, z, dry_run, t, off)
                     local blk = dfhack.maps.getTileBlock(c.x, c.y, c.z)
                     if blk then blk.flags.designated = true end
                 end
+            end
+        end)
+        if queue_on() then
+            local left = 0
+            for _, c in ipairs(CW().plan_cells(d.plan)) do
                 local _, stayed = reqscript('ai-cavern-open').fresh(c, true)
                 left = left + (stayed or 0)
             end
-        end)
-        if left > 0 and okm then
-            save(s)
-            res.error = res.error .. ('; %d dig job(s) of it would not come off the list: not given up yet'):format(left)
-            return res
+            if left > 0 or not okm then
+                save(s)
+                res.error = res.error .. '; its dig marks or jobs would not come off: not given up yet'
+                return res
+            end
         end
         if piece then res.taken_down = take_down(d) end
         s.resites = (tonumber(s.resites) or 0) + 1

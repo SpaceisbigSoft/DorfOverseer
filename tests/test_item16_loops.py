@@ -74,7 +74,7 @@ def _():
     w = dict(w, state="ready")
     props, _n = G1.run(G1.state(w))
     assert [p for p in props if p.rule == "cavern_way_build"], props
-    w = dict(w, plug=dict(w["plug"], state="removing"))
+    w = dict(w, gate="open", plug=dict(w["plug"], state="removing"))      # (0.110 r2: shut on its builder, it is opened again)
     props, notes = G1.run(G1.state(w))
     assert not [p for p in props if p.rule == "cavern_way_build"], props
 

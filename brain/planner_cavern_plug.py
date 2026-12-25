@@ -163,10 +163,27 @@ def plug_rule(s: dict, cfg: dict, w: dict, proposals: list, notes: list, memory=
         else:
             proposals.append(Proposal(PLUG_RULE, act, plug_words(w), 2))
         return True
+    if state == "built" and p.get("needed") and int(_d(w).get("beyond") or 0) > 0:
+        # (0.110 r2) somebody is walled out with no danger about: the bridge takes the wall down and opens for its builder
+        from planner_cavern_way import way_danger
+        from planner_cavern_ways import switched
+        if switched(cfg, "caverns_open_on") and not plug_emergency(s, memory) and not way_danger(s, cfg, w, None)[0]:
+            proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
+                                      f"{w.get('beyond_first') or 'a citizen'} is beyond the walled cavern way and no danger is "
+                                      "about: its plug taken down to let them back", 1))
+            return True
     if state == "planned" and p.get("needed"):
         notes.append(f"the cavern way's plug (a wall at x{p.get('x')} y{p.get('y')} elevation {p.get('elevation')}) "
                      "waits for its builders; the way stays shut meanwhile")
         return False
+    if state == "removing" and w.get("gate") == "closed":
+        from planner_cavern_way import way_danger
+        from planner_cavern_ways import switched
+        if switched(cfg, "caverns_open_on") and not plug_emergency(s, memory) and not way_danger(s, cfg, w, None)[0]:
+            # (0.110 r2) its builder can't get to it behind the shut gate
+            proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
+                                      "the cavern way's gate opened for the builder who takes its plug down", 4))
+            return True
     if state == "removing":
         notes.append("the cavern way's drawbridge works: its plug is being taken down")
         return True

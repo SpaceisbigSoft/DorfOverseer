@@ -565,7 +565,7 @@ local function watch_tick()
         if st.state ~= 'breaching' and rock_holds(d, st) then return end
         if st.state == 'breaching' and open_on() then       -- (r2) the last tile's job taken back first, the gate after
             local r = O().breaching(d, st, set_pieces, true, sealed)
-            if type(r) == 'table' and r.stage == 'breach_called_off' then
+            if type(r) == 'table' and O().CALL_OFF[r.stage] then
                 r = O().breaching(d, st, set_pieces, false, sealed)
                 if type(r) == 'table' and r.shut then CW_WATCH.on = false end
                 return
@@ -759,7 +759,8 @@ function build_step(a, dry_run, layers)
             if c.part ~= 'door' and cell_state(read, c) == 'open' then
                 by_z[c.z] = by_z[c.z] or {}
                 table.insert(by_z[c.z], {x = c.x - plan.top.x, y = c.y - plan.top.y, text = c.text})
-                if not dry_run then pcall(function() O().fresh(c) end) end
+                -- (r2: one held for days by a miner who does not come is taken from him)
+                if not dry_run then pcall(function() O().fresh(c, (read(c.x, c.y, c.z) or {}).job == 'held_old') end) end
             end
         end
         local n = 0
@@ -781,7 +782,7 @@ function build_step(a, dry_run, layers)
             local n = 0
             for _, c in ipairs(plan_cells(plan)) do
                 if c.part ~= 'door' and cell_state(read, c) ~= 'done' then
-                    O().fresh(c)
+                    O().fresh(c, (read(c.x, c.y, c.z) or {}).job == 'held_old')
                     if B().qf_try('dig', first({{x = 0, y = 0, text = c.text}}), c.z, c.x, c.y, false, 1, false) then n = n + 1 end
                 end
             end
@@ -1109,7 +1110,7 @@ function report(layers)
     -- (0.110) a seal or a great beast while the last tile's job waits: taken back now, not at the brain's next turn
     if st.state == 'breaching' and open_on() and not halted() then
         local okc, r = pcall(function() return O().breaching(d, st, set_pieces, true, sealed) end)
-        if okc and type(r) == 'table' and r.stage == 'breach_called_off' then
+        if okc and type(r) == 'table' and O().CALL_OFF[r.stage] then
             pcall(function() O().breaching(d, st, set_pieces, false, sealed) end)
             st = status(d)
         end
