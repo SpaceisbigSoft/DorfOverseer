@@ -661,8 +661,6 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
     return acts, "no recipe makes it"
 
 
-MOOD_COAL = {"COAL_BITUMINOUS": "coke_bituminous", "LIGNITE": "coke_lignite"}   # planner_industry_stone's COAL_STONES
-
 MOOD_SLAUGHTER_MIN_TAME = 1     # (R1 g6) for a mood: any spare animal (the bridge keeps pets, named ones, a last pair)
 
 
@@ -2191,7 +2189,6 @@ COOLDOWN_KEYS.setdefault("mood_hospital", "mood_cooldown_ticks")     # a quarter
 STEER_PROTECTED.add("mood_hospital")        # a life on it, and the quotas must come back
 LIMIT_EXEMPT.add("mood_hospital")
 AGENDA_THEMES.setdefault("mood_hospital", "materials for a strange mood")
-HOSPITAL_FIBRES = ("silk", "yarn", "plant")
 
 
 def _cloth_or_thread(x: dict) -> str | None:

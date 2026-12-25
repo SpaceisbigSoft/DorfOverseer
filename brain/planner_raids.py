@@ -50,9 +50,8 @@ from planner_core import PLANNER_CONFIG, TICKS_PER_DAY, abs_tick, player_rules, 
 
 __all__ = ["raid_stance", "raid_friends", "raid_attackers", "contact_civs", "LIVED_IN", "site_strength", "squads_power", "raid_candidates",
            "raid_choice", "last_offensive_tick", "note_raids", "pets_of_squads", "stuck_pets", "releasable_pets",
-           "pet_words", "restore_due", "RAID_POLICIES", "RAIDS_SWITCH", "SITE_WEIGHT"]
+           "pet_words", "restore_due", "RAIDS_SWITCH", "SITE_WEIGHT"]
 
-RAID_POLICIES = ("ai", "aggressive", "reactive", "off")
 RAIDS_SWITCH = 'the Army tab\'s "Raids"'
 HOSTILE = ("TotalWar", "Skirmishing")
 OFFENSIVE = ("tribute", "raid", "pillage", "conquer")
@@ -602,4 +601,3 @@ def restore_due(s: dict, cfg: dict = PLANNER_CONFIG) -> list:
     now = abs_tick(s)
     return [e for e in _l(_pets(s).get("book")) if isinstance(e, dict) and e.get("state") == "ready"
             and _int(e.get("tick")) is not None and now - e["tick"] >= days * TICKS_PER_DAY]
-

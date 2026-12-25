@@ -39,7 +39,6 @@ RECOVERY_RULES |= {"booze_variety"}   # (0.105.24) the worst stress in B and E: 
 import hold_classes as _hc  # noqa: E402
 from rests import citizen_death  # noqa: E402  (r5 p2)
 
-RECOVERY_KINDS = _hc.SURVIVAL_KINDS
 # work that waits while the fort is in crisis: every rule classed expansion
 # (0.105.48, K5: it was 14 names by hand, squad_make among them; the guard's
 # squads are defence now, and the hunts, missions, kill zones, landmarks,

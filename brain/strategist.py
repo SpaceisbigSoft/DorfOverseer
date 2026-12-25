@@ -47,7 +47,6 @@ SECTIONS = ("needs", "water", "trade", "military", "society", "projects", "healt
 # bridge_version and paused (one value each) are not offered. Naming all ~100 in the
 # prompt would cost ~400 tokens a review, so only SECTIONS is listed there.
 # tests/test_r4_k5.py keeps WANTABLE level with the Lua's list.
-SECTIONS_NOT_OFFERED = ("bridge_version", "paused")
 WANTABLE = SECTIONS + (
             "alerts", "artifacts", "benches", "buildings", "captives", "cavern_way", "citizens_taste", "civ_alert",
             "civ_alert_ready", "civ_alert_shelter", "cleanup", "constructions", "crossings", "date", "dead",

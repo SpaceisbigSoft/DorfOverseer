@@ -74,7 +74,6 @@ MAX_TOKENS_DEFAULT = 240_000
 SEASON_TOKENS_DEFAULT = 80_000
 EVENT_RESERVE_DEFAULT = 0.2
 MAKE_RETRY_TICKS = TICKS_PER_DAY      # a backend that couldn't connect: tried again a game day later
-REVIEW_SIZE = 6_500                   # one review, for the words only (the counts are what was used)
 
 
 class LedgerError(Exception):

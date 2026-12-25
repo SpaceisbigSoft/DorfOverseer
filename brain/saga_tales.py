@@ -29,7 +29,6 @@ from saga import (SEASONS, _int, _name_key, article, cap, first_name, heroes, hi
 SPELL = 6 * 1200              # a turned dwarf's killings this long after the turning are its own
 SMALL = 40                    # a slaying under this score is small prey
 OFFICE_TELL = 10
-MARCH = ("raid", "pillage", "raze", "conquer", "demand_tribute", "free", "steal")
 COUNTRY = {"raid": "to raid", "pillage": "to pillage", "raze": "to raze", "conquer": "to take", "steal": "to rob",
            "demand_tribute": "to ask tribute of"}
 

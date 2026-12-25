@@ -4,7 +4,7 @@ telling the past season's story from the chronicle's own plain entries,
 added to the chronicle as a "story" entry.
 
 It is paid for from the same token bank as the strategist and obeys the same
-real-world daily cap, at about STORY_TOKENS a season (a small model, no
+real-world daily cap, at about 1,000 tokens a season (a small model, no
 extra thinking). It never spends the emergency reserve: a story is the first
 thing to go when tokens are short.
 """
@@ -19,7 +19,6 @@ from tokens import budget_settings
 
 CHARS_PER_TOKEN = 4
 ANSWER_TOKENS = 300
-STORY_TOKENS = 1000            # what the panel says a story costs (input + answer, roughly)
 ENTRIES = 14                   # chronicle lines the story is told from
 
 INSTRUCTIONS = (

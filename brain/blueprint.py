@@ -56,7 +56,6 @@ RAIL_OK = set("*#O_")
 N4 = ((0, -1), (-1, 0), (1, 0), (0, 1))
 SURF_WALK = set(".@FRUDI+")
 SURF_BUILT = set("WFRUDIO")
-SURF_UNDER = set("WFRUDI")
 N8 = ((-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1))
 LIBRARY_DIR = Path(__file__).resolve().parent / "landmarks"
 
