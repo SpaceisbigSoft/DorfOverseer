@@ -1,0 +1,119 @@
+"""The metal a new soldier waits for (0.112, 3.2: dressed in 56 days).
+
+tools/dress_ledger.py over the four forts' six years (0.109, 24 Dec): 81 to 93% of the 120,000 soldier-days without greaves
+were places nothing was on order for; handed out and not worn, or lying free, were 3 to 10%. No iron, and why:
+
+  ore     the vein rule waits for under 50 tiles of digging to be left, and a growing fort always has more (182 in B). About 600
+          tiles of iron ore stood open in A and B: B mined it first in summer 255, after a year and a half mostly under 15 bars (16 days
+          later the forge ran, half a year later 61 of 63 had greaves); A never, C once, F asked in its first year and was refused. `ore_wanted`: while
+          the bars and the ore in store don't cover the bare places, a vein is mined whatever else waits.
+  steel   makes pig iron of every iron bar over 6, and greaves ask for 10 (three pairs, 4 bars kept): `iron_held` keeps the
+          bars the bare places need. Pig iron already made still becomes steel: that gives a bar more.
+  batch   orders for limbs waited for three pieces' bars: one piece will do while none of its kind is on order.
+  copper  limbs in copper waited for every shirt and helm to be there: not when no iron is left at all.
+`gear_metal_on` False: none of it.
+"""
+
+from __future__ import annotations
+
+import math
+
+from digest import _d, _l
+from planner_core_base import TICKS_PER_DAY, abs_tick
+from util import int_or_none as _int
+
+CONFIG = {
+    "gear_metal_on": True,
+    "gear_bolts_after_armour_on": True,     # no metal bolts while soldiers lack armour, but when nearly out
+    "gear_ore_days": 14,           # days between two veins mined for bare soldiers
+    "gear_ore_most": 30,           # tiles of ore at a time
+    "gear_iron_gone": 2,           # so much iron ore and bars, or less, is none
+}
+KINDS = ("body", "helms", "shields", "boots", "gloves", "pants")
+BARS_AN_ORE = 4
+
+
+def on(cfg) -> bool:
+    return bool(_d(cfg).get("gear_on", True)) and _d(cfg).get("gear_metal_on", False) is True
+
+
+def bare(s: dict) -> dict:
+    """{kind: places with no piece given and none free}; {} when the army's gear wasn't read."""
+    from planner_armoury import _bare, _gear
+    g = _gear(s)
+    return {k: max(0, n - free) for k, (n, free) in _bare(g).items() if k in KINDS or k == "weapons"} if g else {}
+
+
+def bars_due(s: dict, cfg: dict) -> int:
+    """The bars those places take."""
+    cost = _d(cfg.get("gear_bars"))
+    return sum(n * int(cost.get(k, 1) or 1) for k, n in bare(s).items())
+
+
+def _bars(s: dict) -> dict:
+    return {k: _int(v) or 0 for k, v in _d(_d(_d(s.get("military")).get("gear")).get("bars")).items()}
+
+
+def _ore(s: dict, metal: str) -> int:
+    rows = _d(_d(s.get("industry")).get("ore_stock_by")).values()
+    return sum(_int(v.get("n")) or 0 for v in rows if isinstance(v, dict) and metal in _l(v.get("metals")))
+
+
+def iron_held(s: dict, cfg: dict) -> int:
+    """Iron bars that make no pig iron: the bare places', less what the other metals cover."""
+    if not on(cfg):
+        return 0
+    b = _bars(s)
+    return max(0, bars_due(s, cfg) - sum(v for k, v in b.items() if k not in ("IRON", "STEEL")))
+
+
+def ore_wanted(s: dict, memory, cfg: dict, metals) -> tuple[str, int, str] | None:
+    """(metal, tiles, why) of the vein bare soldiers wait for, whatever other digging waits; None: no need."""
+    if not on(cfg) or memory is None or s.get("civ_alert") is True or not (_int(_d(s.get("labor")).get("miners")) or 0):
+        return None
+    from planner_core import player_rules
+    need, have = bars_due(s, cfg), sum(_bars(s).values())
+    if need < 1 or not player_rules(s)["make_gear"]:
+        return None
+    ore = {m: _ore(s, m) for m in ("IRON", "COPPER")}
+    # (copper is the second best: it does not stand in for iron that can be had)
+    have += BARS_AN_ORE * (ore["IRON"] if "IRON" in metals else sum(ore.values()))
+    metal = next((m for m in ("IRON", "COPPER") if m in metals), None)
+    if have >= need or metal is None:
+        return None
+    for rule in ("gear_ore", "ore"):                     # (the industry's own vein serves as well)
+        last = _int(_d(getattr(memory, "last_fired", None)).get(rule))
+        if last is not None and 0 <= abs_tick(s) - last < int(cfg.get("gear_ore_days", 14)) * TICKS_PER_DAY:
+            return None
+    # not every tile leaves its ore: twice the tiles, ten at least
+    n = min(int(cfg.get("gear_ore_most", 30)), max(10, 2 * math.ceil((need - have) / BARS_AN_ORE)))
+    who = sum(bare(s).values())
+    return metal, n, (f"{who} piece(s) of armour or arms are missing on the soldiers, {need} bars' worth, and the bars and ore in "
+                      f"store make {have}")
+
+
+def least(cfg: dict, row: dict, usual: int) -> int:
+    """The fewest pieces an order may be for."""
+    return 1 if on(cfg) and not (_int(row.get("order")) or 0) else usual
+
+
+def iron_gone(s: dict, cfg: dict, ore: int) -> bool:
+    """No iron to come: copper serves shirts and helms too, and the limbs don't wait for them."""
+    return on(cfg) and ore <= int(cfg.get("gear_iron_gone", 2)) and _bars(s).get("IRON", 0) <= int(cfg.get("gear_iron_gone", 2))
+
+
+def bare_ore(s, ctx, proposals: list, notes: list) -> None:
+    """(works) The vein, as a rule of its own: `ore` is an industry that waits in a crisis and for the digging."""
+    from planner_core import Proposal, _has_shop, _traits, mining_plan
+    cfg, b = ctx.cfg, _d(s.get("buildings"))
+    if (not on(cfg) or {"industry", "military", "labor", "buildings"} & set(_d(s.get("_errors")))
+            or not (_has_shop(b, "MetalsmithsForge") and _has_shop(b, "Smelter"))
+            or any(p.action.get("type") == "mine_ore" and p.action.get("metal") != "GEM" for p in proposals)):
+        return
+    ores = {k: v for k, v in _d(_d(s.get("industry")).get("ores")).items() if isinstance(v, dict) and (_int(v.get("tiles")) or 0) > 0}
+    mp = mining_plan(_traits(s) if isinstance(s.get("settings"), dict) else {}, cfg)
+    got = ore_wanted(s, ctx.memory, cfg, ores) if mp["veins"] else None
+    if got:
+        metal, n, why = got
+        proposals.append(Proposal("gear_ore", {"type": "mine_ore", "metal": metal, "count": min(n, int(mp["vein_tiles"]))},
+                                  f"{why}; {ores[metal]['tiles']} tiles of {metal.lower()} ore uncovered: mine the vein", 4))

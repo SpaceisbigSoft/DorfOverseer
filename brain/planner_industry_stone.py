@@ -278,6 +278,10 @@ def _steel_rule(s: dict, cfg: dict, bars: dict, furnaces: dict, fuel: int, propo
                          "dug: no steel until some is")
         return
     if pig < 1:
+        from planner_dress import iron_held               # (0.112) not of the bars bare soldiers wait for
+        spare_iron = min(spare_iron, iron - iron_held(s, cfg))
+        if spare_iron <= 0:
+            return
         n = max(1, min(spare_iron // 2, flux, fuel if not magma else 99, cfg["steel_batch"]))
         proposals.append(Proposal("steel", {"type": "work_order", "recipe": "pig_iron", "amount": n},
                                   f"{iron} iron bars and {flux} flux stone: make {n} pig iron (the first step "

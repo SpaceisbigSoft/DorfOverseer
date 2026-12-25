@@ -168,16 +168,24 @@ def note_skill(s: dict, memory, cfg: dict) -> None:
             cut.setdefault(k, now)
         else:
             cut.pop(k, None)
-        v = _float(_d(q.get("power")).get("skill"))
-        rows = [r for r in _l(sk.get(k)) if isinstance(r, list) and len(r) == 3 and r[0] <= day]
+        v, bow = skill_of(q), is_ranged(q) and _float(_d(q.get("power")).get("bow")) is not None
+        rows = [r for r in _l(sk.get(k)) if isinstance(r, list) and len(r) == (4 if bow else 3) and r[0] <= day]
         if v is not None and (not rows or day - rows[-1][0] >= 28):
-            rows.append([day, v, int(q["members"])])
+            rows.append([day, v, int(q["members"]), *(["bow"] if bow else [])])      # (another count: no gain across the two)
         sk[k] = rows[-5:]
     from planner_squad_life import note_trained
     note_trained(s, memory, cfg, lambda q: squad_rooms(s, q)[1])
     for d in (bare, cut, sk):
         for k in [k for k in d if k not in here]:
             d.pop(k)
+
+
+def skill_of(q: dict) -> float | None:
+    """The mean skill a squad trains: a crossbow squad's with the crossbow (0.112: `skill` is each soldier's best
+    of any weapon, and B's archers had learned the axe: 6.0, 5.9, 5.9 said nothing of their shooting)."""
+    p = _d(q.get("power"))
+    v = _float(p.get("bow")) if is_ranged(q) else None
+    return _float(p.get("skill")) if v is None else v
 
 
 def gain(rows: list, day: int, now: float | None, members: int, days: int) -> float | None:
@@ -199,7 +207,7 @@ def skill_line(s: dict, memory, cfg: dict) -> dict | None:
     from planner_squad_life import untrained
     out = []
     for q in _squads(s):
-        k, v = str(q["id"]), None if _gone(s, q) else _float(_d(q.get("power")).get("skill"))
+        k, v = str(q["id"]), None if _gone(s, q) else skill_of(q)
         idle, why = untrained(memory, q["id"], now)
         has, walk = squad_rooms(s, q)
         since = _d(m.get("bare")).get(k)
@@ -224,7 +232,7 @@ def flat_squads(s, ctx, proposals, notes) -> None:
         return
     m, day = gear_mem(memory), abs_tick(s) // TICKS_PER_DAY
     for q in _squads(s):
-        v = _float(_d(q.get("power")).get("skill"))
+        v = skill_of(q)
         if v is None or v >= float(cfg.get("gear_skill_enough", 20)) or resting(q) or _gone(s, q) or not squad_rooms(s, q)[1]:
             continue
         days = int(cfg.get("gear_skill_flat_days", 56))

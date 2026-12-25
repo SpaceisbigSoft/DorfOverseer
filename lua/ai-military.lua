@@ -573,7 +573,7 @@ local function r1(x) return math.floor(x * 10 + 0.5) / 10 end
 function squad_power(sq)
     local melee, ranged, armored, skill_sum, n, armed = 0, 0, 0, 0, 0, 0
     local shooters, cover, weapons, wounded, tired = 0, 0, {}, 0, 0
-    local in_hand = 0
+    local in_hand, bow, bows = 0, 0, 0         -- (0.112) the shooters' own skill: `skill` is each one's best, an axe's too
     for _, pos in ipairs(sq.positions) do
         local hf = pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
         local u = hf and hf.unit_id ~= -1 and df.unit.find(hf.unit_id)
@@ -586,6 +586,7 @@ function squad_power(sq)
             if f.has_weapon then armed = armed + 1 end
             if f.in_hand then in_hand = in_hand + 1 end
             if f.ranged and f.ammo > 0 then shooters = shooters + 1 end
+            if f.ranged then bow, bows = bow + f.rskill, bows + 1 end
             if f.wclass then weapons[f.wclass] = (weapons[f.wclass] or 0) + 1 end
             if f.wounded then wounded = wounded + 1 end
             if f.tired then tired = tired + 1 end
@@ -594,7 +595,7 @@ function squad_power(sq)
     end
     return {power = r1(melee + ranged), melee_power = r1(melee), ranged_power = r1(ranged),
             armored = armored, armed = armed, in_hand = in_hand,
-            skill = n > 0 and r1(skill_sum / n) or 0,
+            skill = n > 0 and r1(skill_sum / n) or 0, bow = bows > 0 and math.floor(bow / bows * 100 + 0.5) / 100 or nil,
             ranged = shooters, coverage = n > 0 and math.floor(cover / n * 100 + 0.5) / 100 or 0,
             weapons = next(weapons) and weapons or nil,
             wounded = wounded > 0 and wounded or nil, tired = tired > 0 and tired or nil}

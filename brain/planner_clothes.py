@@ -227,7 +227,10 @@ def copper_limbs(s, ctx, proposals, notes) -> None:
     copper = {k: v["n"] for k, v in ores.items() if "COPPER" in _l(v.get("metals")) and "IRON" not in _l(v.get("metals"))}
     furnaces = _d(b.get("furnaces"))
     magma, fuel = bool(furnaces.get("MagmaSmelter")), int(_d(s.get("supplies")).get("fuel") or 0)
-    if (any(x is None or x > 0 for x in core) or limbs < 3 or not copper or iron > int(cfg["gear_copper_iron_left"])
+    from planner_dress import iron_gone                  # (0.112) no iron to come: the shirts and helms in copper too
+    gone = iron_gone(s, cfg, iron)
+    limbs += sum(x or 0 for x in core) if gone else 0
+    if (any(x is None or x > 0 and not gone for x in core) or limbs < 3 or not copper or iron > int(cfg["gear_copper_iron_left"])
             or bars.get("COPPER", 0) >= int(cfg["gear_copper_bars"])
             or sum(bars.values()) >= cfg["smelt_when_bars_below"]
             or not (magma or (furnaces.get("Smelter") and fuel >= int(cfg["gear_copper_fuel"])))

@@ -154,7 +154,16 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
     if last is not None and 0 < now - last < 28 * TICKS_PER_DAY:
         b["bare"] = round((b.get("bare") or 0) + core * (now - last) / TICKS_PER_DAY, 2)
     b["last"] = now
-    s[BOOK] = state[BOOK] = {"kinds": rows, "bare": core, "bare_days": round(b["bare"]),
+    # (0.112) the days a soldier waits for each piece, and for the whole of it (dress_book)
+    import dress_book
+    from planner_gear_arms import KINDS as SLOTS
+    held, n = _d(g.get("held")), _int(g.get("soldiers"))
+    if n is not None and held:
+        b["dress"] = dress_book.trim(_d(b.get("dress")))
+        dressed = dress_book.note(b["dress"], n, {k: held.get(SLOTS[k][0]) for k in dress_book.KINDS}, now // TICKS_PER_DAY)
+    else:
+        dressed = {}
+    s[BOOK] = state[BOOK] = {"dress": dressed, "kinds": rows, "bare": core, "bare_days": round(b["bare"]),
                              "longest": max([r["days"] for k, r in rows.items() if k not in ("quivers", "flasks")], default=0)}
 
 

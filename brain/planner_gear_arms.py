@@ -384,6 +384,7 @@ def arms_orders(s: dict, memory, cfg: dict, truth: dict, short: list, proposals:
     # is passed over: the last steel bar, the helms' order's, was chosen for the third soldier's axe
     # with iron in store, and nothing was ordered (B, 23 Dec)
     from order_check import _claimed
+    from planner_dress import least as dress_least    # (0.112) one piece at once rather than three in a season
     taken = {m: 0 for m in GEAR_METALS}               # by this cycle's orders here
     done, waits = 0, ""
     fighting = any(k in ("weapons",) + CORE for k, *_ in short)
@@ -412,6 +413,7 @@ def arms_orders(s: dict, memory, cfg: dict, truth: dict, short: list, proposals:
             better = next(((m, c) for m, c in got if c >= bare), max(got, key=lambda x: x[1], default=("", 0)))
             if better[1] > 0:
                 metal, can, want, least = *better, bare, 1
+        least = min(least, dress_least(cfg, truth["rows"][key], least))
         if can < max(1, least):
             waits = waits or f"soldiers lack {what}: waiting for {max(1, least) * cost + keep} bars of weapon-grade metal"
             if prime and metal:

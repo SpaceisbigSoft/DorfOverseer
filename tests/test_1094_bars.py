@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "brain"))
 from planner import PLANNER_CONFIG, Memory, Proposal, select, TICKS_PER_DAY, abs_tick  # noqa: E402
 import planner_gear_arms as GA  # noqa: E402
 
-CFG, IRON = dict(PLANNER_CONFIG), "INORGANIC:IRON"
+CFG, IRON = dict(PLANNER_CONFIG, gear_metal_on=False), "INORGANIC:IRON"      # (0.112 orders single pieces: test_112_dress_metal)
 
 
 def claim(i, recipe, left, mat=IRON):
