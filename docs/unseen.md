@@ -26,6 +26,7 @@ snatcher (ten days about), the vampire (sent away, never went). Not judged: the 
 | Switch | Danger if it is wrong | Scene | On when |
 | --- | --- | --- | --- |
 | `defence_refuge_on` | people shut in or out | `refuge` | all in, the bridge up within 1.6 days, down within a day after, nobody cut off, twice |
+| the refuge's haul jobs (0.112) | piles that stay empty: 28 days, then a fail that names them | `refuge`; the bridge alone: `refuge_stocked`, its piles filled by hand | 2 drinks and a meal a head within a few days of `defence_refill` |
 | `defence_line_on` | the same | `line` | the same |
 | `water_reserve_on` | flood, a beast up the well | `reserve` (built, then a breaker of buildings in its lake, then let down to 2/7), `reserve_beasts` | `reserve`, `reserve_beasts` and `reserve_destroyer` passed |
 | `caverns_choke_on` | a squad beside a beast | `beast_choke` | the beast shot, nobody lost |

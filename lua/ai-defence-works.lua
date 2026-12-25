@@ -436,7 +436,7 @@ end
 local function refuse(d, id, w, why, dry)
     if not dry then
         local n = d.no[id] and d.no[id].n or 0
-        d.no[id] = {why = tostring(why):sub(1, 160), tick = GAME.tick(), n = n + 1}
+        d.no[id] = {why = tostring(why):sub(1, 160), tick = GAME.tick(), n = n + 1, v = 2}
         if w and w.site then            -- (what stands of it stays; the record goes, unless its bridge works)
             if w.linked_seen then w.given_up = d.no[id].why else d.works[id] = nil end
         end
@@ -453,7 +453,7 @@ function step(kind, spot, opts, dry)
     if w.given_up then return {ok = false, rejected = true, error = 'given up: ' .. w.given_up} end
     if not w.site then
         local no = d.no[id] or near_no(d, kind, spot)
-        if no and kind == 'bolts' and no.why:find('build_unsuitable') then no = nil end      -- (0.112: that was quickfort's nine tiles)
+        if no and kind == 'bolts' and not no.v and no.why:find('build_unsuitable') then no = nil end      -- (0.112: before it, quickfort's nine tiles)
         local t = GAME.tick()
         if no and t >= no.tick and t - no.tick < RETRY * math.min(4, no.n or 1) then
             return {ok = false, rejected = true, refused = true, error = 'no place for it: ' .. no.why}
