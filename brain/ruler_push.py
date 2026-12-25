@@ -286,8 +286,10 @@ def _lease_steps(s, memory, lease, cfg, proposals, now) -> list:
     kind = lease["kind"]
     if kind == "renewal":
         return _renewal(s, memory, lease, cfg)
+    if kind == "missions":                      # (the fort's own rule sends them, his sort first: ruler_menu.over)
+        return []
     if kind in works.KINDS:                     # (its own rule asks for its steps: ruler_works)
-        return _last_pieces(s, memory, lease, cfg) if kind == "nature" else []
+        return _last_pieces(s, memory, lease, cfg) if kind in ("nature", "landmark") else []
     if kind in WORK:
         rules, recipes = COPIES[kind]
         return (_copies(proposals, rules, recipes) + WORK[kind](s, memory, lease, cfg))[:4]

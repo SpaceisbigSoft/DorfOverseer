@@ -330,4 +330,15 @@ Unproven: none has been seen finished in a real fort, so their deadlines are gue
 | depot | `depot_where` inside | a fort whose own rules leave the market outside | `inner_depot.step` done | 350 |
 | ambush, bait | `ambush_on`, `bait_on` | every way in shuts, quiet outside, 30+ / 25+ | `state` ready (or armed) | 300 / 200 |
 
+**(0.110, package 8.6; `ruler_menu_on`)** Two kinds the forts have been seen to finish, `brain/ruler_menu.py`:
+
+| Kind | What the lease does | Offered only with | Kept when | Days |
+|---|---|---|---|---|
+| landmark | a library hall of his choice in his own place and slot (`ruler_landmark`) | Design at Guided or Architect, a one-level hall in the rock not yet tried, no landmark under way | one landmark more is built, and all its pieces stand | 260 |
+| missions | the sort he names goes first when there are several (`ruler_mission_first`); a rescue always before it, never one that can start a war | the fort sends missions and one came home before | two more came home; his own only if one of his sort went | 330 |
+
+- Seen on 24 Dec: 20, 18, 17 and 15 missions home (A, B, C, F, six years); a one-level landmark built in A, B and C in 77 to 149 days. As a **lease** neither has run in a game.
+- Both stand on the menu whatever `ruler_works_rows` says: they are not the unproven works that number is for.
+- Not offered, for want of proof: a landmark of two levels (A and B: the lower hall 0 of 247 tiles in 337 days), a guildhall for a petition (107 asked, all answered no). Mist, bait and the others stay in the table above, counted by `ruler_works_rows`.
+
 A lease over: nothing begun, the switch is off at once; half done, it is finished; a water work still being dug after 168 days (or at the owner's word, or when the fort needs a water work to live) is retired by the bridge. A finished fall, ambush, bait room or plan keeps its switch, for its upkeep. All of this holds with the ruler off too.

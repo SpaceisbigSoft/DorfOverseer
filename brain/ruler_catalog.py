@@ -18,6 +18,7 @@ inside, the ambush, the bait room) are in ruler_works: unproven in a real fort, 
 
 from __future__ import annotations
 
+import ruler_menu
 import ruler_works as works
 from digest import _d, _l
 from ruler_facts import (MEASURES, RULER_CONFIG, failed, flags, gear, hospital_short, low_now, num,  # noqa: F401
@@ -46,6 +47,7 @@ TABLE = {
     "stores": ("A stocked hospital", "hospital_short", 500, (2, 0, 10, 380), {}, []),
     "suits": ("Twenty more suits of armour", "body_armour", 350, (5, 0, 0, 210), {}, []),
     "renewal": ("An old part made new", "renewals", 200, (2, 0, 0, 60), {}, []),
+    "missions": ("Missions sent and brought home", "missions_home", 330, (3, 0, 0, 240), {}, []),
     **{k: (title, measure, days, cost, {}, stops) for k, (title, measure, days, cost, stops) in works.TABLE.items()},
 }
 # a craft's workshop, by its name in the bridge: its title, and what it needs to be of use
@@ -224,7 +226,7 @@ def _renewal(s, memory, cfg, n):
 
 MAKERS = {"temple": _temple, "jail": _jail, "archery": _archery, "library": _library, "tavern": _tavern,
           "dining": _dining, "bedrooms": _bedrooms, "bolts": _bolts, "stores": _stores, "suits": _suits,
-          "renewal": _renewal}
+          "renewal": _renewal, "missions": ruler_menu.missions}
 
 
 def _second_forge(s, n, have) -> bool:
@@ -275,14 +277,17 @@ def _great_rows(s, memory, cfg, book, block) -> list:
         out.append((x["id"] not in held, bool(x["blockers"]), x["past"]["tries"],
                     plan.index(kind) if kind in plan else len(plan), i, x))
     out.sort(key=lambda x: x[:5])
-    return [x[5] for x in out[:max(int(_limit(cfg, "ruler_works_rows")), sum(1 for x in out if not x[0]))]]
+    proven = [x for x in out if x[5]["kind"] in works.PROVEN]                  # (0.110 8.6: as a hall is, not one of two)
+    out = [x for x in out if x not in proven]
+    return [x[5] for x in proven + out[:max(int(_limit(cfg, "ruler_works_rows")), sum(1 for x in out if not x[0]))]]
 
 
 def offered_kinds(cfg) -> list:
     """(0.109.2) ROW_KINDS without what the settings keep off the menu: a charter must not promise what never comes."""
     cfg = _d(cfg)
     return [k for k in ROW_KINDS if not (k == "stores" and cfg.get("ruler_stores_on") is not True
-                                         or k in works.KINDS and _limit(cfg, "ruler_works_rows") < 1)]
+                                         or k in ruler_menu.KINDS and k not in ruler_menu.kinds(cfg)
+                                         or k in works.KINDS and k not in works.PROVEN and _limit(cfg, "ruler_works_rows") < 1)]
 
 
 def menu(s, memory, book, cfg) -> list[dict]:

@@ -174,7 +174,7 @@ def _():
 @test("menu: two at a time, the least tried first, and those the book holds always; the page and the save under 4,000 bytes")
 def _():
     s, m = fort(), Memory()
-    great = lambda b: [r["kind"] for r in C.menu(s, m, b, CFG) if r["id"].startswith("great:")]  # noqa: E731
+    great = lambda b: [r["kind"] for r in C.menu(s, m, b, CFG) if r["id"].startswith("great:") and r["kind"] not in W.PROVEN]  # noqa: E731
     assert len(great({})) == 2
     b = {"counts": {k: [1, 0] for k in great({})}, "charter": {"plan": ["ambush"]}}
     assert not set(great(b)) & set(great({})) and great(b)[0] == "ambush"
@@ -218,7 +218,7 @@ def _():
 
 
 RULE = {"mist": "waterworks_mist", "magma": "waterworks_magma", "plan": "grand_plan", "ambush": "ambush_build", "bait": "bait_room",
-        "depot": "inner_depot", "nature": "landmark_sites"}
+        "depot": "inner_depot", "nature": "landmark_sites", "landmark": "landmark_sites"}
 
 
 @test("each lease makes its own rule ask for the work; without it not one of them is asked for")
@@ -450,8 +450,9 @@ def _():
         ok, lost = G.check(G.real_plan(seen=seen), [("a", raw())], lease)
         # (a landmark step gone to the ruler's slot leaves the fort's free: the next in line goes a cycle sooner)
         late = [x for x in lost if at.get(x["rule"], 9) >= x["cycle"]]
-        assert ok or kind == "nature" and not late, (kind, lost)
+        assert ok or kind in ("nature", "landmark") and not late, (kind, lost)
         assert RULE[kind] in went, (kind, went)
 
 
-finish()
+if __name__ == "__main__":
+    finish()

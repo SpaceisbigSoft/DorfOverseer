@@ -656,6 +656,19 @@ def _ruler_landmark(s, cfg, memory, notes, now) -> dict | None:
     return e
 
 
+def _ruler_drawing(cfg, memory, notes, now) -> dict | None:
+    """(0.110 8.6) The lease's landmark: the hall he chose from the library, one level deep, wherever the rock is whole."""
+    from ruler_menu import halls
+    left, ask = halls(memory), cfg.get("ruler_landmark")
+    kind = ask if ask in left else next(iter(left), None)
+    if kind is None:
+        return None
+    e = _new_landmark(memory, {"kind": kind, "for": None}, now, "library")
+    e["ruler"], e["row"] = True, "landmark"
+    notes.append(f"design: {game_text(e['name'], 40)} is the ruler's landmark")
+    return e
+
+
 def _landmark_waits(s, memory, traits, cfg, e) -> bool:
     """No place or no quiet to begin it now. The ruler's has a place of its own, and idle hands were its menu's matter."""
     why = landmark_times(s, memory, traits, cfg)
@@ -674,11 +687,14 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         except Exception:  # noqa: BLE001
             lang = None
     e = active_landmark(memory)
-    if e is not None and e.get("ruler") is True and e.get("status") != "building" and not cfg.get("ruler_nature"):
+    if e is not None and e.get("ruler") is True and e.get("status") != "building" \
+            and not cfg.get("ruler_landmark" if e.get("row") == "landmark" else "ruler_nature"):
         landmarks_of(memory)["list"].remove(e)       # (0.109) its lease is over and nothing is dug: as if never asked
         return
     if e is None and cfg.get("ruler_nature") and mode in LANDMARK_MODES:
         e = _ruler_landmark(s, cfg, memory, notes, now)
+    if e is None and cfg.get("ruler_landmark") and mode in LANDMARK_MODES:
+        e = _ruler_drawing(cfg, memory, notes, now)
     if e is None:
         if mode not in LANDMARK_MODES:
             return

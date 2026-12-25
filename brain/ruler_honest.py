@@ -57,6 +57,8 @@ def honest(cfg) -> bool:
 def hall_row(s, memory, lease_id) -> dict | None:
     """What stands of the lease's own hall (lua ai-builder-ruler ruler_halls)."""
     pid = _d(_d(side(memory).get("starts")).get(str(lease_id))).get("project")
+    if pid is None:                            # (0.110 8.6: a landmark's level is begun by the landmarks' own rule)
+        pid = next((_d(w).get("project") for w in _d(side(memory).get("works")).values() if _d(w).get("id") == lease_id), None)
     if pid is None:
         return None
     return next((r for r in _l(_d(_d(s).get("projects")).get("ruler_halls")) if isinstance(r, dict) and r.get("id") == pid), None)

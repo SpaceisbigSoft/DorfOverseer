@@ -85,6 +85,9 @@ def mission_target(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=None
     and `why`."""
     allowed = allowed_goals(s)
     order = {g: i for i, g in enumerate(MISSION_GOALS)}
+    from ruler_menu import mission_first
+    if (first := mission_first(cfg)) is not None:
+        order[first] = 0.5                 # (0.110 8.6) the ruler's sort, a rescue still before it
     stopped, cands, offensive = [], [], []
     gone = unreachable_sites(s, memory, cfg)
     from planner_errands import explore_targets, passed_over
