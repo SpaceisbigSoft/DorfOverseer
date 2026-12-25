@@ -322,8 +322,8 @@ hall, basic workshops and stockpiles are always built when missing.
   of the screen.
 - **Build the temples and guildhalls asked for** (on): petitions agreed by
   the fort's leanings, then built and dedicated.
-- **Camera (when the keeper runs unattended):** *follows what happens, tours
-  between* (the default), *tours the fort only*, or *off (the view is
+- **Camera (when the keeper runs unattended):** *follows what happens*
+  (the default; it tours between), *tours the fort only*, or *off (the view is
   yours)*. It runs only while the keeper runs unattended, and never moves
   while you are using the game.
   - **Camera pace:** *normal (20-40 s a place)*, *slow* or *fast*.

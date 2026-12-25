@@ -453,7 +453,9 @@ def _():
     assert player_rules({"settings": {"make_contact": False}})["make_contact"] is False
     # (r5 p5) the window built on a stub gui (tests/gui_behaviour.py), not its text
     import gui_behaviour as GB
-    GB.control("RulesPage", "tribute", kind="CycleHotkeyLabel", values=["pay", "refuse", "small"], default="small")
+    GB.control("RulesPage", "tribute", kind="CycleHotkeyLabel", values=["pay", "refuse"], default="refuse")
+    pg = GB.page(GB.window(), "RulesPage")                 # (0.112) "small" refuses: no line of its own
+    assert GB.refresh(pg, {"tribute": "small"})["tribute"] == "refuse"
     GB.control("RulesPage", "make_contact", kind="ToggleHotkeyLabel", values=[False, True], default=True)
     ok = lua.eval("function(src) local f, e = load(src, 'd', 't', {}); return f ~= nil, e end")(SRC)
     assert ok[0], ok

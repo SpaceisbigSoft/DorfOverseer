@@ -16,6 +16,36 @@ local dialogs, widgets, S = OVERSEER_PART_LOCALS.dialogs, OVERSEER_PART_LOCALS.w
 -- up (a civilian-alert burrow, linking the gate lever, a uniform...).
 ---------------------------------------------------------------------------
 
+-- (0.112) the overseer's words are UTF-8, the game draws CP437: "Urist Kûbuk" came out garbled here
+local function df_lines(lines)
+    local out = {}
+    for i, s in ipairs(lines) do
+        local ok, t = pcall(dfhack.utf2df, tostring(s))
+        out[i] = ok and t or tostring(s)
+    end
+    return out
+end
+
+-- (0.112) the window may stand open for days: a page is written again when what it shows has changed
+-- (looked at once a second while it is on the screen)
+local function keep_fresh(page, stamp)
+    local now = dfhack.getTickCount()
+    if page.looked_ms and now - page.looked_ms < 1000 then return end
+    page.looked_ms = now
+    local ok, v = pcall(stamp)
+    if not ok or v == page.shown_stamp then return end
+    local first = page.shown_stamp == nil
+    page.shown_stamp = v
+    if first then return end
+    page:refresh()
+    page:updateLayout()
+end
+
+local function status_now()
+    local ok, st = pcall(reqscript, 'ai-status')
+    return ok and st or {}
+end
+
 NeedsPage = defclass(NeedsPage, widgets.Panel)
 NeedsPage.ATTRS{panel = DEFAULT_NIL}
 
@@ -27,9 +57,19 @@ function NeedsPage:init()
     self:refresh()
 end
 
+local QUIET_S = 120       -- so many real seconds without a word from the overseer: not running
+
+local function needs_stamp()
+    local st = status_now()
+    return ('%s %s'):format(tostring(st.STATUS and st.STATUS.received),
+        tostring(st.LAST_SEEN and os.time() - st.LAST_SEEN > QUIET_S))
+end
+
+function NeedsPage:onRenderBody() keep_fresh(self, needs_stamp) end
+
 function NeedsPage:refresh()
-    local ok, st = pcall(reqscript, 'ai-status')
-    local s = ok and st.STATUS or nil
+    local st = status_now()
+    local s = st.STATUS
     local lines = {'Things the AI can\'t do itself and needs you to set up in the game.',
                    'They disappear here once they\'re done (at the AI\'s next check).', ''}
     if not s then
@@ -42,8 +82,12 @@ function NeedsPage:refresh()
             table.insert(lines, '')
         end
     end
-    if s and s.date then table.insert(lines, ''); table.insert(lines, 'As of ' .. s.date .. '.') end
-    self.subviews.text.text_to_wrap = lines
+    if s and s.date then
+        local quiet = st.LAST_SEEN and os.time() - st.LAST_SEEN > QUIET_S
+        table.insert(lines, '')
+        table.insert(lines, 'As of ' .. s.date .. (quiet and '; the overseer is not running now.' or '.'))
+    end
+    self.subviews.text.text_to_wrap = df_lines(lines)
 end
 
 ---------------------------------------------------------------------------
@@ -99,6 +143,17 @@ function CameraPage:init()
     self:refresh()
 end
 
+-- what it shows now, and the newest of what it showed
+local function camera_stamp()
+    local C = camera_module()
+    local s = C and C.status() or {}
+    local h = s.history and s.history[1] or {}
+    return table.concat({tostring(s.mode), tostring(s.showing), tostring(s.pinned), tostring(s.held),
+                         tostring(h.date), tostring(h.label)}, '|')
+end
+
+function CameraPage:onRenderBody() keep_fresh(self, camera_stamp) end
+
 function CameraPage:refresh()
     local C = camera_module()
     local s = C and C.status() or nil
@@ -114,7 +169,7 @@ function CameraPage:refresh()
         if s.held then table.insert(lines, 'Waiting: ' .. s.held) end
         table.insert(lines, ('In the game: %s the next thing, %s stay here (again to let go).'):format(s.keys.skip, s.keys.stay))
     end
-    self.subviews.head.text_to_wrap = lines
+    self.subviews.head.text_to_wrap = df_lines(lines)
     local choices = {}
     for _, h in ipairs(s and s.history or {}) do
         table.insert(choices, {text = {{text = ('%-18s'):format(h.date or ''), pen = COLOR_GREY},
@@ -248,7 +303,7 @@ end
 
 function CulturePage:refresh()
     if self.learned then
-        self.subviews.text.text_to_wrap = self:learned_lines()
+        self.subviews.text.text_to_wrap = df_lines(self:learned_lines())
         return
     end
     local c = dfhack.persistent.getSiteData(CULTURE_KEY, nil)
@@ -334,7 +389,7 @@ function CulturePage:refresh()
         table.insert(lines, '')
         table.insert(lines, 'Shaped by your trait sliders and the fort\'s history; the AI strategist may refine it.')
     end
-    self.subviews.text.text_to_wrap = lines
+    self.subviews.text.text_to_wrap = df_lines(lines)
 end
 
 OVERSEER_PART_LOCALS.CULTURE_KEY = CULTURE_KEY   -- (r9) handed back: the window (in the hub) reads it

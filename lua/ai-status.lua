@@ -47,7 +47,14 @@ end
 local function clean(v, max)
     if type(v) ~= 'string' then return nil end
     v = v:gsub('[%c]', ' ')
-    return v:sub(1, max or 120)
+    max = max or 120
+    if #v <= max then return v end
+    -- (0.112) cut between two words, never inside a letter of two bytes, and said: "..."
+    local cut = v:sub(1, max - 3)
+    while #cut > 0 and (v:byte(#cut + 1) or 0) & 0xC0 == 0x80 do cut = cut:sub(1, -2) end
+    local word = v:sub(#cut + 1, #cut + 1) ~= ' ' and cut:match('^(.*%S)%s+%S*$') or cut
+    if word and #word > max // 2 then cut = word end
+    return (cut:gsub('[%s,;:]+$', '')) .. '...'
 end
 
 local function clean_list(v, max_items, max_len)
@@ -340,7 +347,7 @@ function set_status(t)
         last = clean_list(t.last, MAX_LINES, 90),
         notes = clean_list(t.notes, 2, 90),
         -- things only the player can do (set up a burrow, link a lever...)
-        todo = clean_list(t.todo, 10, 160),
+        todo = clean_list(t.todo, 10, 400),       -- (0.112) whole: the Needs you tab wraps them (160 cut them short)
         building = clean_list(t.building, 2, 90),
         ai = clean(t.ai, 90),
         tokens = type(t.tokens) == 'table' and {

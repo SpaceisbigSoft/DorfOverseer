@@ -184,6 +184,13 @@ def raid_lines(t: W.Teller, now: list, rows: list) -> list[str]:
     return out
 
 
+def _news(t: W.Teller, now: list, span: str) -> list[str]:
+    """(0.112) The kinds of saga_news.py; without a row of them nothing."""
+    import saga_news
+    rows = [r for r in now if r["kind"] in saga_news.KINDS]
+    return getattr(saga_news, span)(t, rows) if rows else []
+
+
 def works_line(t: W.Teller, now: list) -> list[str]:
     done = [r for r in now if r["kind"] == "level"]
     if not done:
@@ -191,7 +198,11 @@ def works_line(t: W.Teller, now: list) -> list[str]:
     kinds: dict = {}
     for r in done:
         kinds[r.get("level") or "new"] = kinds.get(r.get("level") or "new", 0) + 1
-    names = [article(f"{k} level") if n == 1 else f"{W.num(n)} {k} levels" for k, n in kinds.items()]
+    if t.news:
+        from saga_news import level_words
+        names = [level_words(k, n) for k, n in kinds.items()]
+    else:
+        names = [article(f"{k} level") if n == 1 else f"{W.num(n)} {k} levels" for k, n in kinds.items()]
     return [t.pick("level", [f"The picks and the masons finished {listed(names)}.", f"New under the mountain: {listed(names)}.",
                              f"{cap(listed(names))} came into use."])]
 
@@ -251,7 +262,7 @@ def bystander(r: dict) -> bool:
 NEWCOMERS = ["A few more came to stay.", "New faces at the table: migrants came.", "Migrants came, with their tools and their opinions."]
 
 
-def season_tale(rows: list, y: int, season: str, fort: str = "", pop=None, away=None) -> str:
+def season_tale(rows: list, y: int, season: str, fort: str = "", pop=None, away=None, news: bool = False) -> str:
     """The season's story, "" when the records hold nothing of it."""
     now = [r for r in rows if r.get("y") == y and r.get("season") == season and r["kind"] != "story"]
     if not now:
@@ -263,16 +274,18 @@ def season_tale(rows: list, y: int, season: str, fort: str = "", pop=None, away=
     skip = {r["id"] for r in prey} | {r["id"] for r in now if r["kind"] == "turned" and not told_turning(rows, r)}
     plain = [r for r in now if r["id"] not in skip]
     t = W.Teller(cast_rows(rows), fort, y * 4 + SEASONS.index(season))
-    t.people = True
+    t.people, t.news = True, news
     out = W.season_lines(t, [r for r in plain if not bystander(r)])
     extra = ([prey_line(t, prey)] if prey else []) + raid_lines(t, now, rows)
     marched = bool(extra)
     built = works_line(t, now)
     arts = [r for r in plain if r["kind"] == "artifact"]
     strange = [r for r in plain if bystander(r) or r in W.strange_of(plain)]
+    told = _news(t, now, "season")
     news = any(r["kind"] in ("wedding", "birth", "office", "notable", "work") for r in plain)
     blood = any(r["kind"] in ("slaying", "killing", "other_death", "death") for r in plain)
-    quiet = not out and not strange and not blood
+    quiet = not out and not strange and not blood and not told
+    out += told
     if quiet and not arts and not news and not extra and not built:
         out.append(W.QUIET[(zlib.crc32(fort.encode()) + t.turn) % len(W.QUIET)])
     out += W._strangers(t, strange) + extra + W._artifacts(t, arts) + built
@@ -331,6 +344,10 @@ def year_name(rows: list, y: int) -> str:
             offer(12, "the " + r["what"].split(" (")[0].replace("The fort became ", "").replace("A new style of building began: ", "")
                   .replace("An age began: The ", "")
                   .replace("the ", "", 1))
+    if any(r["kind"] in ("exile", "breach", "contact") for r in now):
+        import saga_news
+        for score, name in saga_news.names(now):
+            offer(score, name)
     for kind, one, many in (("birth", "one birth", "births"), ("level", "one new level", "new levels")):
         n = sum(1 for r in now if r["kind"] == kind)
         if n:
@@ -426,7 +443,7 @@ def year_tale(rows: list, y: int, fort: str = "", pop=None, away=None) -> str:
     lines, seen = [], set()
     for r in highlights(rows, y, n=12):
         th = r.get("thread") or r["id"]
-        if r["score"] < 30 or r["kind"] in ("quirk", "era", "artifact", "turned", "raid", "office", "work") or r in prey or th in seen or len(lines) > 2:
+        if r["score"] < 30 or r["kind"] in ("quirk", "era", "artifact", "turned", "raid", "office", "work", "exile", "breach", "heir", "contact") or r in prey or th in seen or len(lines) > 2:
             continue
         if r["kind"] == "death" and len(dead) <= 3 and person(r, "killer").get("side") == "ours" or \
                 r["kind"] == "mood_failed" and any(same(person(r, "dwarf"), person(x, "dead")) for x in dead):
@@ -441,7 +458,7 @@ def year_tale(rows: list, y: int, fort: str = "", pop=None, away=None) -> str:
         else:
             keep = r["people"] and not r["what"].startswith(("The ", "A ", "An "))
             out.append(f"On {W.day(r)} {r['what'] if keep else r['what'][0].lower() + r['what'][1:]}{'; ' + came if came else ''}.")
-    out += curse_lines(t, now, rows, y) + war_lines(t, now, rows, y)
+    out += _news(t, now, "year") + curse_lines(t, now, rows, y) + war_lines(t, now, rows, y)
     if len(prey) > 1:
         out.append(f"{cap(W.num(len(prey)))} lesser beasts fell to our axes and bolts.")
     out += ruler_lines(t, now)
