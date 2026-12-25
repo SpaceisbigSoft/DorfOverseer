@@ -168,11 +168,11 @@ def trouble(s: dict, memory, cfg):
     if not on(cfg):
         return None
     held = _held(memory)
+    if _crowd(s, cfg, bool(held.get("crowd"))):             # (first: it shuts the temples too, a low drink only the taverns)
+        return "crowd", f"{counts(s)['visitors'] or 'too many'} visitors are about, for {_people(s)} citizens"
     if _dry(s, cfg, bool(held.get("dry"))):
         d = _drink_a_mouth(s, cfg)
         return "dry", "the drink runs low" + (f" ({d:.1f} a mouth)" if d is not None else "")
-    if _crowd(s, cfg, bool(held.get("crowd"))):
-        return "crowd", f"{counts(s)['visitors'] or 'too many'} visitors are about, for {_people(s)} citizens"
     return None
 
 

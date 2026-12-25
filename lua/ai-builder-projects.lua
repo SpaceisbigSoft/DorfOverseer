@@ -942,7 +942,7 @@ function start_project(params, now, dry_run)
         end
     end
     -- (0.111) what the fort can't wait for finds no other place: the plan's ground gives way (ai-builder-grandplan)
-    local give = not site and type(grand_gives_way) == 'function' and grand_gives_way(params, reserved_open)
+    local give = not site and type(grand_gives_way) == 'function' and grand_gives_way(params, reserved)
     if give then site, why2 = choose_site(L, stairs, give, plan, ceil and (ceil - OFFSET) or nil) end
     reserved = reserved_open
     if not site and floor_big then return {ok = false, error = why2, not_on_floor = floor_why, floor_big = floor_big} end
