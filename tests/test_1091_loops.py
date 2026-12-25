@@ -281,6 +281,23 @@ def _():
     assert marks() == [2, 3], marks()
 
 
+@lua_test("r3 lua: a labour he had by hand that is only on another's list, or on one nobody uses, is given back")
+def _():
+    w, marks = keepers()
+    w.x("""for i = 2, 5 do G.lab(i, 'MINE') end; G.lab(1, 'PLANT', 'COOK')
+        E.df.work_detail_mode = {[1] = 'EverybodyDoesThis', [2] = 'NobodyDoesThis', [3] = 'OnlySelectedDoesThis'}
+        E.df.global = E.df.global or {}; E.df.global.plotinfo = {labor_info = {work_details = {
+            {allowed_labors = {[1] = true}, flags = {mode = 3}, assigned_units = {2, 3, 4, 5}},
+            {allowed_labors = {[6] = true}, flags = {mode = 3}, assigned_units = {1}},
+            {allowed_labors = {[2] = true}, flags = {mode = 3}, assigned_units = {2}},
+            {allowed_labors = {[5] = true}, flags = {mode = 2}, assigned_units = {2}}}}}
+        for _, l in ipairs({2, 5, 6}) do G.cit[2].status.labors[l] = true end; G.keep()""")
+    lab = lambda: list(w.G.cit[2].status.labors.values())  # noqa: E731
+    assert marks() == [2, 3] and lab() == [True] + [False] * 5, lab()
+    w.x("E.W.miners_free(false)")
+    assert lab() == [True, False, False, False, True, True], lab()      # (the second is on his own list: DF's to give back, not kept for him)
+
+
 @lua_test("lua labour rule: a kept miner is no candidate for the other work, nor counted as skilled and off it")
 def _():
     import test_labor as TL

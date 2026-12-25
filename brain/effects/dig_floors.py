@@ -19,6 +19,16 @@ def old_way(r):
     return n if isinstance(n, int) else None
 
 
-EFFECTS = [{"action": "start_project", "what": "the level stands on a floor's hall", "within_days": 1, "check": on_a_floor}]
+def listed(before, now, action, result):
+    """(r3) The level just begun is among the open ones, or in the book of all there ever were."""
+    p = now.get("projects") if isinstance(now, dict) else None
+    open_, book, pid = p.get("open") if isinstance(p, dict) else None, now.get("registry") if isinstance(now, dict) else None, result.get("project_id")
+    if not isinstance(pid, int) or not isinstance(open_, (list, dict)) or not isinstance(book, list) or not book:
+        return None
+    return any(isinstance(q, dict) and q.get("id") == pid for q in [*open_, *book])
+
+
+EFFECTS = [{"action": "start_project", "what": "the level stands on a floor's hall", "within_days": 1, "check": on_a_floor},
+           {"action": "start_project", "what": "the level is on the list", "within_days": 2, "check": listed}]
 MEASURES = [{"name": "levels placed off the floors since the fort began", "read": old_way, "good": "<= 10"}]
 DONE = "80 of 100 new levels stand on a floor in every year (37 in 255 on 24 Dec)"

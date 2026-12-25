@@ -131,6 +131,36 @@ function citizens(...)
     return copy_list(l)
 end
 
+-- (0.110 r3) Does this work detail give its labours to that dwarf? (its mode unread: it may)
+function detail_gives(d, id)
+    local ok, yes = pcall(function()
+        local mode = df.work_detail_mode[d.flags.mode]
+        if mode == 'EverybodyDoesThis' then return true end
+        if mode == 'NobodyDoesThis' then return false end
+        for _, x in ipairs(d.assigned_units) do if x == id then return true end end
+        return false
+    end)
+    return not ok or yes
+end
+
+-- The labours he holds that no work detail gives him (by hand, or by a detail he has left): DF takes them away when it
+-- works his labours out anew, so whoever takes a dwarf off his work keeps these names and gives them back.
+function own_labors(u, details)
+    local out = {}
+    pcall(function()
+        details = details or df.global.plotinfo.labor_info.work_details
+        for l, on in ipairs(u.status.labors) do
+            local name = type(l) == 'string' and l or df.unit_labor[l]
+            if on and name then
+                local carried = false
+                for _, d in ipairs(details) do if d.allowed_labors[l] and detail_gives(d, u.id) then carried = true break end end
+                if not carried then table.insert(out, name) end
+            end
+        end
+    end)
+    return out
+end
+
 local function list_of(vec)
     local out = {}
     for _, v in ipairs(vec) do out[#out + 1] = v end

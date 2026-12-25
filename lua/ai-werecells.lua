@@ -779,22 +779,6 @@ local function digs_only(u)
     return ok and yes
 end
 
--- (0.109.1) the labours he holds that no work detail carries: given to him alone (ai-labor assign), and lost when
--- DF works his labours out anew
-local function own_labors(u)
-    local out = {}
-    pcall(function()
-        local list, on = df.global.plotinfo.labor_info.work_details, {}
-        for l, has in ipairs(u.status.labors) do if has then table.insert(on, l) end end
-        for _, l in ipairs(on) do
-            local name, carried = type(l) == 'string' and l or df.unit_labor[l], false
-            for _, d in ipairs(list) do if d.allowed_labors[l] then carried = true end end
-            if name and not carried then table.insert(out, name) end
-        end
-    end)
-    return out
-end
-
 local function let_go(u, own)
     assigned_only(u, false)
     for _, name in ipairs(own or {}) do pcall(function() u.status.labors[df.unit_labor[name]] = true end) end
@@ -804,7 +788,7 @@ end
 -- until tick `till`. The same bench, 45 days: a tavern at 1, a hospital, a barracks, every tile in
 -- reach, 4 miners with 4 picks, and no tile dug but in the 10 days the alarm stopped the other
 -- work (17 vaults then). Returns how many are kept to digging now.
--- (0.109.1) the record: {ids, till, at = {id = since}, had = {id = {his vital labours}}, own = {id = {own_labors}}, rest = {id = not again before},
+-- (0.109.1) the record: {ids, till, at = {id = since}, had = {id = {his vital labours}}, own = {id = {ai-util own_labors}}, rest = {id = not again before},
 -- hold = nobody before (miners_free)}
 -- (0.110 1.9) nil unless a standing crew has the record (ai-feat-dig_crew): then it alone looks after it
 local function crew(rec)
@@ -859,7 +843,7 @@ function miners_on(want, till)
             elseif have[u.id] or not rec.rest[k] then
                 local had, spare = vital(u, have[u.id] and rec.had[k] or nil, all)
                 if spare then
-                    if not have[u.id] then table.insert(rec.ids, u.id); rec.at[k], rec.own[k] = now, own_labors(u) end
+                    if not have[u.id] then table.insert(rec.ids, u.id); rec.at[k], rec.own[k] = now, Ut.own_labors(u) end
                     rec.had[k] = had
                     if Ut.site_put(MINERS_KEY, rec) ~= true then return n end    -- (no record, no mark)
                     assigned_only(u, true)

@@ -136,6 +136,8 @@ def _record(action, reply, memory, now) -> None:
     times = _n((_l(book.get(str(lid))) + [0])[0])
     if reply.get("ok") is True:
         book[str(lid)] = [times + 1, now]
+        for pid in _l(reply.get("project_ids")):        # its levels are dug anew: old stalls and raises are not theirs
+            _d(getattr(memory, "dig_seen", None)).pop(str(pid), None)
         import planner_design as pd
         for e in _l(_d(pd.landmarks_of(memory)).get("list")):
             if isinstance(e, dict) and e.get("landmark_id") == lid:

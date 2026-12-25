@@ -8056,6 +8056,11 @@ def _():
         w["since"] = now - 30 * TICKS_PER_DAY
     _approve_rule(s, m, cfg, p, [])
     assert {x.rule for x in p} == {"approve_orders", "bootstrap_chair"}, p
+    # (0.110 r3) the manager's office has its chair (F, autumn 256): one more starts no order
+    s["order_desk"], p, notes = {"offices": [{"id": 33, "manager_owns": True, "built": {"Chair": 1}}]}, [], []
+    _approve_rule(s, m, cfg, p, notes)
+    assert {x.rule for x in p} == {"approve_orders"} and any("has its chair" in n for n in notes), (p, notes)
+    s.pop("order_desk")
     p = []
     _stuck_orders_rule(s, m, cfg, p)
     assert not p, p                                                   # nothing started: not "stuck", no churn

@@ -123,5 +123,48 @@ def _():
     assert switches_off.ELSEWHERE["effect_holds_on"] == "effect_ledger"
 
 
+@test("r3: rested once, one ask in vain is enough the next time; two words for one failure are one streak; the hold outlives the ok of the same cycle")
+def _():
+    went, _n = play("fortify_post", {}, asks=100)
+    assert went <= 5, went                                                     # (old: three to five more after each rest)
+    m, p, day = Memory(), N(action={"type": "free_dig_jobs", "project_id": 9}, rule="dig_jobs", priority=3, reason=""), 1200
+    now = 10 ** 6
+    att.record_no_effect(m, p, now, {})
+    att.record_no_effect(m, att.attempt_key(p), now + 8 * day, {}, why=L.NOT_SEEN, p=p)
+    att.record_no_effect(m, p, now + 16 * day, {})
+    att.record_attempt(m, p, {"ok": True, "freed": 0}, now + 16 * day, {})      # (planner.record books the ok after it)
+    days, rec = att.ledger_wait(m, p, {}, now + 17 * day)
+    assert rec["s"] == 3 and 20 <= days <= 28, (days, rec)
+    a, b = ({"type": "prioritize_dig", "project_id": 26, "priority": 2, **x} for x in ({}, {"miners": 2}))
+    assert att.attempt_key(a) == att.attempt_key(b)
+
+
+@test("r3: a level begun again and again that is never on the list rests; one that stands there, or was given up, does not")
+def _():
+    by = effects.by_action(effects.load(again=True))
+    e = next(e for q, e in by["start_project"] if e["what"] == "the level is on the list")
+    s = report()
+    ids = [p["id"] for p in s["projects"]["open"]]
+    assert e["check"](s, s, {}, {"project_id": ids[0]}) is True and e["check"](s, s, {}, {"project_id": 999}) is False
+    assert e["check"](s, {}, {}, {"project_id": 999}) is None and e["check"](s, {"projects": {"open": []}, "registry": []}, {}, {"project_id": 999}) is None
+    assert ("start_project", e["what"]) in L.HOLD_WHAT and "start_project" not in L.HOLD
+
+
+@test("r3: the depot inside: its digging rests by its own name, never the step that lowers its gate")
+def _():
+    from planner_config import PLANNER_CONFIG
+    from planner_core import Proposal
+    import planner_trade_wide as W
+    keys = {}
+    for step in ("dig", "lower"):
+        ps = [Proposal("inner_depot", {"type": "inner_depot"}, "", 7)]
+        W.exports({"inner_depot": {"step": step}}, N(cfg=PLANNER_CONFIG, memory=Memory()), ps, [])
+        keys[step] = ps[0].action
+    assert keys["dig"].get("step") == "dig" and "step" not in keys["lower"] and att.attempt_key(keys["dig"]) != att.attempt_key(keys["lower"])
+    e = next(e for q, e in effects.by_action(effects.load(again=True))["inner_depot"])
+    d = lambda n, step="dig": {"inner_depot": {"step": step, "why": f"{n} tile(s) to dig"}}  # noqa: E731
+    assert e["check"](d(111), d(90), keys["dig"], {}) is True and e["check"](d(0), d(0), keys["dig"], {}) is False
+    assert e["check"](d(1), d(0, "bridge"), keys["dig"], {}) is True and e["check"](d(1, "lower"), d(1), keys["lower"], {}) is None
+
 if __name__ == "__main__":
     finish()

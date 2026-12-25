@@ -197,7 +197,12 @@ def _approve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
     if mine and not any(isinstance(o, dict) and o.get("active") for o in _l(s.get("orders"))):
         old = [o for o in mine if isinstance(_d(memory.order_watch.get(str(o.get("id")))).get("since"), int)
                and now - memory.order_watch[str(o.get("id"))]["since"] >= (cfg["approve_after_days"] + 2) * TICKS_PER_DAY]
-        if old:
+        # (0.110 r3) an office of the manager's with a chair standing in it: one more chair starts no order
+        if old and any(isinstance(x, dict) and x.get("manager_owns") and _d(x.get("built")).get("Chair")
+                       for x in _l(_d(s.get("order_desk")).get("offices"))):
+            notes.append(f"none of the fort's {len(mine)} AI work order(s) has started, though the manager's office has its chair: "
+                         "they wait for the manager's round or for what they are made of")
+        elif old:
             proposals.append(Proposal("bootstrap_chair", {"type": "bootstrap_chair"},
                                       f"none of the fort's {len(mine)} AI work orders has started: the manager hands "
                                       "orders out only from an office with a chair, and the chair waits on an order. "
