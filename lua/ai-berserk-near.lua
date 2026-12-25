@@ -12,6 +12,7 @@
 --               round where he stands, so that the alarm does not walk him by. TURNS times each; tiles taken back
 --               after. Never under the sky, never for an alarm that was up before (another danger's);
 --   count()     how long he was loose among people, for the report and the bench.
+--   doing(), absent()   each soldier's job, and those of the squads who don't count and why, for the log.
 -- Not seen in a game yet: that DF leaves one standing whose tile has become shelter.
 -- Off (safety_berserk_near_on; berserk_kill{near = false}): as in 0.109.1, but still counted.
 --@ module = true
@@ -235,19 +236,24 @@ end
 function held(S) return next(patches(S)) ~= nil end
 
 -- --- how long he was loose ----------------------------------------------------------------------
--- S.loose {id, first, last, ticks = loose, among = with people near him, at = at somebody, went = first sent at him}
+-- S.loose {id, first, last, ticks = loose, among = with any of ours near him, civ = with civilians near him (the
+-- rest of `among`: only the soldiers sent at him), at = at somebody, shut = behind his locked doors (in none of the
+-- others), went = first sent at him}
 local function count(S, u, list, t)
     local L = S.loose
     if not L or L.id ~= u.id then
         if L and S.seen[L.id] then return end                 -- (two at a time: the first)
-        L = {id = u.id, first = S.seen[u.id].first, last = t, ticks = 0, among = 0, at = 0}
+        L = {id = u.id, first = S.seen[u.id].first, last = t, ticks = 0, among = 0, civ = 0, at = 0, shut = 0}
         S.loose = L
     end
     local gone = math.max(0, math.min(t - L.last, B().LOOK_GAP))
     L.last = t
-    if S.shut then return end
+    if S.shut then L.shut = L.shut + gone return end
     L.ticks = L.ticks + gone
     if among(u, list) > 0 then L.among = L.among + gone end
+    local folk = {}
+    for _, c in ipairs(list) do if c.military.squad_id == -1 then table.insert(folk, c) end end
+    if among(u, folk) > 0 then L.civ = L.civ + gone end
     for _, c in ipairs(list) do if beside(u, c) then L.at = L.at + gone break end end
 end
 
@@ -269,6 +275,30 @@ local function people(S, u, list, t)
     end
     S.people_at, S.people_n = t, (S.people_n or 0) + 1
     if #out > 0 then B().TOOLS.say('people', table.concat(out, '; ')) end
+end
+
+-- what a soldier does, for the log's `men` (the bench, 24 Dec 18:41: sent, two went to the drink store and one stood
+-- in the temple for 170 ticks, the way open; the places alone don't tell why)
+function doing(v, u)
+    local ok, job = pcall(function() return df.job_type[v.job.current_job.job_type] end)
+    return (ok and job and ' ' .. tostring(job) or '') .. (not B().state().shut and group(v.pos) ~= group(u.pos) and ' no way' or '')
+end
+
+-- the living soldiers who are not counted among `men`, each with the reason. DF keeps `unconscious` up in sleep too.
+function absent(u, men)
+    local out, have = {}, {[u.id] = true}
+    for _, m in ipairs(men) do have[m.u.id] = true end
+    for _, sid in ipairs(U.fort_entity().squads) do
+        local sq = reqscript('ai-military').fort_squad(sid)
+        for _, pos in ipairs(sq and sq.positions or {}) do
+            local v = B().TOOLS.occupant(pos)
+            if v and not have[v.id] and not dfhack.units.isDead(v) then
+                table.insert(out, ('%d not counted%s x%d y%d z%d%s'):format(v.id, B().TOOLS.fit(v) and '' or ' (unfit or asleep)',
+                    v.pos.x, v.pos.y, v.pos.z, doing(v, u)))
+            end
+        end
+    end
+    return out
 end
 
 -- one look, before the soldiers' orders
