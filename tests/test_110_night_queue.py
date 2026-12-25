@@ -582,6 +582,26 @@ def _(pc):
     n.run()
 
 
+@test("a look at the processes that fails is tried again; a summary that can't be written, or a state that can't be read, still ends the night")
+@with_pc()
+def _(pc):
+    pc.slots[0]["jobs"] = [long()]
+    n, looks = pc.night(), []
+    n.games = lambda spec: None if len(looks) < 3 and not looks.append(1) else []
+    old = Q.summary_text
+    Q.summary_text = lambda d: 1 / 0
+    try:
+        assert n.run() == 0
+    finally:
+        Q.summary_text = old
+    assert len(pc.procs) == 1 and pc.procs[0].began >= T0 + 180 and json.loads(pc.state.read_text())["phase"] == "done"
+    Q.write_json(pc.state, {"phase": "running", "dir": str(pc.dir)})
+    try:
+        assert Q.cmd_resume(pc.state) == 1 and json.loads(pc.state.read_text())["phase"] == "broken"
+    finally:
+        Q.LOG[0] = None
+
+
 # --- whole, over the made-up game --------------------------------------------------------------------
 
 def real(name):

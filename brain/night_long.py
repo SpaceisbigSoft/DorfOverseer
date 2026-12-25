@@ -518,9 +518,15 @@ class Long:
         return None
 
     def play(self) -> tuple[str, str]:
-        moved = time.monotonic()
+        moved, bad = time.monotonic(), 0
         while True:
-            got = self.s.ticks()
+            try:
+                got = self.s.ticks()
+                bad = 0
+            except OSError:                           # (Windows: a file just being written; not a night's end)
+                got, bad = None, bad + 1
+                if bad > 60:
+                    raise
             if got and got[1] >= self.since and got[0] != self.last:
                 self.last, moved = got[0], time.monotonic()
                 if self.first is None:

@@ -59,6 +59,7 @@ GRACE_S = 600                # asked to stop: after this it is ended by force
 GRACE_LONG_S = 2700          # ... a long run: its keeper's stop, two tries of a save of 10 minutes, the check
 JUMP_S = 300                 # so long between two looks: the PC slept or its clock was set: nobody hung
 GAMES_AGAIN_S = 120
+UNTOLD_MAX = 10              # looks a minute apart at whether a slot's game runs, before a job is given up for it
 HANG_MIN = 75                # no sign of life from a job for so long: it hangs (a long run ends itself after 60)
 SHORT_S = 600                # with less time than this left, no job is started
 MEMORY_AGAIN_S = 300
@@ -319,6 +320,7 @@ class SlotRun:
         self.not_before = 0.0
         self.said = None
         self.woke = self.games_at = 0.0
+        self.untold = 0
 
     @property
     def finished(self) -> bool:
@@ -565,7 +567,11 @@ class SlotRun:
                 say(f"{self.name}: only {gb:.1f} GB of memory free: it waits for {self.n.game_gb + self.n.reserve_gb:g}")
             self.said = "memory"
             return
-        self.said = None
+        if self.n.games(self.spec) is None and self.untold < UNTOLD_MAX:
+            self.untold += 1                         # (Windows can't read a process that just starts or ends)
+            self.not_before = now + 60
+            return
+        self.said, self.untold = None, 0
         self.start(now)
 
     def row(self, job: dict, code, told: dict | None = None) -> dict:
@@ -696,24 +702,31 @@ class Night:
                                 "plan": self.plan, "slots": {s.name: s.d for s in self.slots}})
 
     def take_up(self) -> None:
-        """After a crash: jobs whose process still lives are watched on, the others begun again where they were."""
         for s in self.slots:
-            job = s.d.get("job")
-            if not job or s.alive():
-                continue
-            now, kind = self.clock(), job["kind"]
-            if s.told() is not None or self.stopping or job.get("ending") or self.until - now < SHORT_S + END_BEFORE_S:
+            try:
+                self.take_up_one(s)
+            except (OSError, ValueError, KeyError, TypeError) as e:
+                s.d["job"] = None
+                s.drop_rest(f"its job could not be taken up again: {type(e).__name__}: {str(e)[:200]}")
+
+    def take_up_one(self, s: SlotRun) -> None:
+        """After a crash: a job whose process still lives is watched on, another begun again where it was."""
+        job = s.d.get("job")
+        if not job or s.alive():
+            return
+        now, kind = self.clock(), job["kind"]
+        if s.told() is not None or self.stopping or job.get("ending") or self.until - now < SHORT_S + END_BEFORE_S:
+            s.collect(now)
+            return
+        if kind != "fort":
+            why = s.clear_up()                       # (the queue and its runner killed, the game not)
+            there = [] if why else self.games(s.spec)
+            if why or there != []:
+                # nobody knows whose it is: hours later it may be the owner's own
+                job["why"] = why or "a game of this slot runs that the night can't tell for its own: left alone"
                 s.collect(now)
-                continue
-            if kind != "fort":
-                why = s.clear_up()                       # (the queue and its runner killed, the game not)
-                there = [] if why else self.games(s.spec)
-                if why or there != []:
-                    # nobody knows whose it is: hours later it may be the owner's own
-                    job["why"] = why or "a game of this slot runs that the night can't tell for its own: left alone"
-                    s.collect(now)
-                    continue
-            s.start(now, again=(Path(job["dir"]) / "run.json").is_file() or kind == "batch")
+                return
+        s.start(now, again=(Path(job["dir"]) / "run.json").is_file() or kind == "batch")
 
     def run(self) -> int:
         ask = self.state.with_name("night-stop")
@@ -747,9 +760,12 @@ class Night:
                     self.keep()
         finally:
             awake(False)
+        try:
+            self.summary()
+            self.morning()
+        except Exception as e:  # noqa: BLE001  (every game is closed: a night always ends, or the watchdog keeps off the forts)
+            say(f"The summary could not be written whole: {type(e).__name__}: {str(e)[:300]}")
         self.phase = "done"
-        self.summary()
-        self.morning()
         self.keep()
         return 0
 
@@ -891,14 +907,19 @@ def cmd_resume(state: Path) -> int:
         if d.get("phase") != "running":
             say("There is no night to go on with.")
             return 0
-        LOG[0] = Path(d["dir"]) / "night.log"
+        LOG[0] = Path(str(d.get("dir"))) / "night.log"
         ask = state.with_name("night-stop")
         # a stop asked while no queue was at work holds; switched off meanwhile: only cleared up, so that the
         # watchdog gets a night that has ended and looks after the forts again
         why = d.get("stopping") or ("the night was asked to stop" if ask.exists() else None) or (
             None if night_guard.on("night_queue_on") else "the night queue was switched off")
         ask.unlink(missing_ok=True)
-        n = Night(d["plan"], d["until"], d["dir"], state, d["slots"], d["started"], stopping=why)
+        try:
+            n = Night(d["plan"], d["until"], d["dir"], state, d["slots"], d["started"], stopping=why)
+        except Exception as e:  # noqa: BLE001  (never a state that keeps the watchdog off the forts for ever)
+            write_json(state, {**d, "phase": "broken"})
+            say(f"The night's state can't be read ({type(e).__name__}: {str(e)[:200]}): it is given up. Look at {d.get('dir')}")
+            return 1
         say("The night broke off: " + (f"it is only cleared up ({why})." if why else "it is taken up again."))
         n.take_up()
         return n.run()
