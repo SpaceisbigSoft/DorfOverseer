@@ -150,6 +150,19 @@ def _():
     assert any(a.get("recipe") == "wooden_toy" for a in ask(C, s, crafts_hands_on=False))
 
 
+@test("crafts: only an order the game took rests its kind; a refused, unanswered or dry one doesn't; an empty list for memory is no crash")
+def _():
+    a, now = {"type": "work_order", "recipe": "wooden_toy"}, 5000
+    for reply in ({"ok": False, "error": "x"}, {}, {"ok": True, "dry_run": True}):
+        m = mem()
+        C.record(a, reply, m, now)
+        B.record({"type": "bees_place"}, reply, m, now)
+        assert m.ext["crafts"] == {} and m.ext["bees"] == {}, reply
+    m.ext["crafts"] = []
+    C.record(a, {"ok": True}, m, now)
+    assert m.ext["crafts"] == {"toys": now}
+
+
 WORLD = r"""
 local bees_src, potash_src = ...
 local W = {site = {}, tick = 5 * 1200, bld = {}, placed = {}, floor = {}}

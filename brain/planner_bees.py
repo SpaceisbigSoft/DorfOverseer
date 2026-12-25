@@ -106,5 +106,5 @@ def off_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 def record(action: dict, reply: dict, memory, now: int) -> None:
     step = action.get("recipe") if action.get("type") == "work_order" else action.get("type")
     if step in ("make_mead", "press_honeycomb", "wax_crafts", "wooden_hive", "wooden_jug", "bees_place") \
-            and not action.get("dry_run") and _d(reply).get("ok") is not None:
+            and _d(reply).get("ok") is True and not action.get("dry_run") and not reply.get("dry_run"):
         memory.ext["bees"][step] = now
