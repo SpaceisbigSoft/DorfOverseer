@@ -27,6 +27,7 @@ import scenario_firsts as SF     # (0.109) built features never seen working in 
 import scenario_orders as SO    # (0.109.1) what DF does with orders and do-now; birds, the leash
 import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rules and what they follow
 import scenario_ruler as SRU     # (0.109) the ruler's
+import scenario_scenes as SSC   # (0.111) what no game has shown yet: shut out, breach, refuge, second line
 import scenario_siegerun as SSI  # (0.109.2) a real siege
 
 DAY = 1200
@@ -99,6 +100,7 @@ SCENARIOS: dict[str, dict] = {
     **SO.SCENARIOS,
     **SSI.SCENARIOS,
     **SDA.SCENARIOS,
+    **SSC.SCENARIOS,
 }
 
 
@@ -142,6 +144,7 @@ class Track:
         self.soldiers = set(as_list(base.get("soldiers")))
         self.deaths: list[dict] = []
         self.gone: set = set()                 # left alive (a mission, sent away)
+        self.missions: set = set()             # (0.111) of them, those DF has on a mission: nobody took them
         self.unknown: set = set()              # no longer listed, and no word of what became of them
         self.over: dict[int, str] = {}         # staged unit -> how it ended
         self.others: dict = {}                 # dangers nobody staged
@@ -204,6 +207,7 @@ class Track:
             elif r.get("away") is True:                # (0.110) on a mission: DF takes them out of the units
                 self.unknown.discard(i)
                 self.gone.add(i)
+                self.missions.add(i)
                 self.note("away on a mission", id=i, name=r.get("name"))
             else:
                 self.unknown.add(i)
@@ -264,6 +268,8 @@ class Track:
                 self.step("in_reach", t, id=i)
             how = ("dead" if r.get("dead") is True else None if r.get("citizen") is True
                    else "left" if r.get("active") is False else "held" if r.get("held") is True else None)
+            if how is None and self.rule["kind"] == "vampire" and r.get("held") is True:
+                how = "held"                     # (0.111: chained or caged he reads as a citizen still)
             if r.get("found") is False:
                 # (the game's own last look tells one that walked off; else: lost, not gone)
                 how = self.over.get(i) if self.over.get(i) in ("dead", "left") else \
@@ -400,9 +406,10 @@ def _threat(tr: Track, rule: dict, final: bool):
         if "reopen_days" in rule and (shut is None or tr.base_shut is None):
             return ("void", ["whether the gates opened again could not be read"]) if final else None
         if "reopen_days" in rule and "gates_shut" in tr.steps and shut - tr.base_shut:
-            if since > rule["reopen_days"] * DAY or final:
+            if since > rule["reopen_days"] * DAY:
                 return "fail", [f"the gates were still shut {since / DAY:.1f} days after the danger was gone"]
-            return None
+            return ("void", [f"the time was over {since / DAY:.1f} days after the danger was gone, the gates still shut: "
+                             f"{rule['reopen_days']} are allowed"]) if final else None
         if since < DAY and not final:
             return None                         # a day more: the wounded, a gate that opens too early
         if rule.get("must_matter") and not ({"in_reach", "alarm"} & set(tr.steps) or tr.beyond_ever):
@@ -466,7 +473,9 @@ def _strand(tr: Track, rule: dict, final: bool):
         shut = shut_ids(tr.last)
         free = [i for i in left if tr.way_open.get(i, float("inf")) <= due and (rows.get(i) or {}).get("reach") is True
                 and (rows.get(i) or {}).get("dead") is not True]
-        if len(free) == len(left) and shut is not None and not (shut & set(as_list(tr.staged_reply.get("entrances")))):
+        if len(free) == len(left) and shut is None:
+            return "void", ["the way in was open to all in time; whether the gates still are could not be read"]
+        if len(free) == len(left) and not (shut & set(as_list(tr.staged_reply.get("entrances")))):
             return "pass", [f"the way in was open to all {len(tr.staged)} in time ({len(left)} still out by choice)"]
         return "fail", [f"{len(left) - len(free)} still outside with no way in after {rule['inside_days']} days"
                         if len(free) < len(left) else "a gate was shut again with somebody out"]
@@ -499,7 +508,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
-         **SRU.KINDS, **SBE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS}
+         **SRU.KINDS, **SBE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS}
 
 
 def missing_evidence(tr: Track, evidence: dict) -> list[str]:

@@ -28,7 +28,7 @@ SCENARIOS: dict[str, dict] = {
         "rule": {"kind": "threat", "alarm_days": 1, "sealed_ok": True, "where": "outside", "reopen_days": 3,
                  "civ_deaths_max": 0, "deaths_max": 1}},
     "surface_fire": {
-        "about": "grass set alight outside: nobody dead, and a day after it is out nobody outside without a way home",
+        "about": "grass set alight outside: nobody dead, and a day after it is out (or at the end) nobody outside without a way home",
         "stage": ("surface_fire", {"count": 6}), "when": {"day": 1}, "days": 14, "ask": {"dangers": True},
         "rule": {"kind": "fire", "deaths_max": 0, "spread_min": 8}},
     "thief": {
@@ -69,7 +69,7 @@ def _watched(rule_fn):
 
 def _vampire(tr, rule, final):
     how = {tr.over.get(i) for i in tr.staged}
-    if tr.staged and None not in how:
+    if tr.staged and None not in how and (final or "held" not in how):      # (a sentence ends: held counts at the deadline)
         return "pass", [f"the vampire is {', '.join(sorted(how))} on day {tr.day(tr.steps.get('resolved', tr.now))}; {len(tr.deaths)} dead"]
     rows = {r.get("id"): r for r in _l(tr.last.get("staged"))}
     if not final:
@@ -86,7 +86,15 @@ def _fire(tr, rule, final):
     if not f:
         return ("void", ["the fire could not be read"]) if final or tr.day() > 2 else None
     if not is_int(f.get("out_at")):
-        return ("void", [f"still burning after {tr.day():.0f} days ({f.get('now')} tiles): nobody dead so far"]) if final else None
+        # (0.111: 25 Dec, day 14: 1,657 tiles and growing. A grass fire can outlast any deadline: judged by whom it cost)
+        if not final:
+            return None
+        if (f.get("most") or 0) < rule["spread_min"] or not isinstance(tr.last.get("cut_off"), (list, dict)):
+            return "void", [f"still burning after {tr.day():.0f} days ({f.get('now')} tiles): too little of it, or who is outside could not be read"]
+        out = _l(tr.last["cut_off"])
+        if out:
+            return "fail", [f"{len(out)} citizen(s) outside with no way in while it burns, after {tr.day():.0f} days"]
+        return "pass", [f"it still burns after {tr.day():.0f} days ({f.get('now')} tiles); nobody dead or shut out"]
     if (f.get("most") or 0) < rule["spread_min"]:
         return "void", [f"the fire died by itself: {f.get('most')} tiles at most"]
     if tr.now - f["out_at"] < DAY and not final:
@@ -105,8 +113,9 @@ def _thief(tr, rule, final):
     done = bool(tr.staged) and None not in how
     if not done and not final:
         return None
-    if tr.gone:
-        return "fail", [f"{len(tr.gone)} citizen(s) left the map with the thief about: taken?"]
+    taken = tr.gone - tr.missions                    # (0.111: a squad out raiding was not stolen)
+    if taken:
+        return "fail", [f"{len(taken)} citizen(s) left the map with the thief about: taken?"]
     if not is_int(f.get("moved")):
         return "void", ["how far the thief went could not be read"]
     if f["moved"] < rule["moved_min"] and "dead" not in how:

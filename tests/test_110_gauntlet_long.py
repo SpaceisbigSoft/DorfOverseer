@@ -411,13 +411,13 @@ def _():
         before = SB.stamps(w.game / "save" / "region4")
         r, slot = w.play(["goblins", "ambush", "berserk"])
         assert [p["outcome"] for p in r["parts"]] == ["pass", "fail", "pass"] and not r.get("trouble"), (r["reasons"], r.get("trouble"), r["parts"])
-        assert w.n == 3 and r["source_untouched"] is True and SB.stamps(w.game / "save" / "region4") == before
+        assert w.n == 2 and r["source_untouched"] is True and SB.stamps(w.game / "save" / "region4") == before
         kept = sorted(p.name for p in (w.game / "save").iterdir())
         assert len(kept) == 3 and "region4" in kept and not any(k.startswith("autosave") for k in kept), kept
         copy = Path(r["parts"][1]["save"])
         mark = json.loads((copy / "ai-scenario.json").read_text())
         assert copy.is_dir() and mark["copy"] == copy.name and mark["scenario"] == "before-ambush", mark
-        assert (copy / "world.sav").read_bytes().startswith(b"save 2"), "the fort just before the danger"
+        assert (copy / "world.sav").read_bytes().startswith(b"save 1"), "the fort just before the danger"
         assert w.running == [] and r["bridge_version"] and json.loads((w.dir / "g.json").read_text())["outcome"] == "fail"
 
 

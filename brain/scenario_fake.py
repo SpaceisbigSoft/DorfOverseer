@@ -8,6 +8,7 @@ import scenario_dangers
 import scenario_caverns
 import scenario_firsts
 import scenario_orders
+import scenario_scenes
 import scenario_siegerun
 from scenario_defs import DAY, SCENARIOS, YEAR
 
@@ -53,9 +54,11 @@ class FakeSlot:
                            "ruler_hang": {"hangs": 0}, "ruler_live": {"tokens": 0},
                            "beast_bait": {"room": None}, "beast_ambush": {"room": None}, "siege": {}}.get(
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
-        if name in ("vampire", "thief"):         # (0.110)
-            self.s.update(place=True, die=[], gone=99 if play == "fail" or name == "thief" and play == "void" else 2.0, blind_reach=name == "vampire" and play == "void")
-        elif scenario_dangers.grouped(name) and self.kind != "threat":
+        if scenario_scenes.grouped(name):        # (0.111)
+            self.s.update(scenario_scenes.fake_script(name, play))
+        if name in ("vampire", "thief", "thief_night"):         # (0.110)
+            self.s.update(place=True, die=[], gone=99 if play == "fail" or name.startswith("thief") and play == "void" else 2.0, blind_reach=name == "vampire" and play == "void")
+        elif (scenario_dangers.grouped(name) or name == "wounded_out") and self.kind != "threat":
             self.s.update(place=True, die=[], cut=0.1 if name == "surface_fire" and play == "fail" else None)
         if scenario_caverns.grouped(name):       # (0.110)
             self.s.update(scenario_caverns.fake_script(name, play))
@@ -199,6 +202,9 @@ class FakeSlot:
         if op in ("thirst", "caravan", "goods", "siege", "surface_fire", "bodies"):
             return {"ok": True, "units": [], "what": op}
         n = int((q.get("args") or {}).get("count") or 1)
+        if op in ("shut_out", "breach", "refuge", "line"):
+            self.staged = [900 + i for i in range(5)]
+            return {"ok": True, "units": self.staged, "name": "the staged"}
         citizen = op in ("were_attach", "strand", "mood", "berserk", "vampire", "patient")
         self.staged = [(1 if citizen else 900) + i for i in range(n)]
         return {"ok": True, "units": self.staged, "name": "the staged", "artifacts": 4,
@@ -280,7 +286,11 @@ class FakeSlot:
                 **(scenario_caverns.fake(self.name, self.s["room"] is not None and self.past_start(self.s["room"]),
                                          self.past("shut"), fell, self.staged) if scenario_caverns.grouped(self.name) else {}),
                 "siege": scenario_siegerun.fake(self.play, self.stage_at, t)[0] if self.kind == "siege" and self.stage_at else None,
-                "dangers_told": scenario_dangers.fake(self.name, self.play, self.stage_at, t) if scenario_dangers.grouped(self.name) else None,
+                "dangers_told": scenario_dangers.fake(self.name, self.play, self.stage_at, t) if scenario_dangers.grouped(self.name) else
+                scenario_dangers.fake({"thief_night": "thief", "wounded_out": "patient"}.get(self.name, ""), self.play, self.stage_at, t),
+                "scene": scenario_scenes.fake(self.name, self.play, self.stage_at, t),
+                **({self.name: {"state": "ready" if self.s["room"] is not None and self.past_start(self.s["room"]) else "building"}}
+                   if self.name in ("refuge", "line") else {}),
                 "orders": scenario_orders.fake(self.name, self.s.get("orders_play"), self.gone_days(), self.staged),
                 "ordered": self.staged if self.past("ordered") else [], "cut_off": [7] if self.past("cut") else []}
 

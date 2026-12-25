@@ -14,12 +14,8 @@
 -- reads back that the thing exists before it says ok; "dry":true says what it
 -- would do and changes nothing.
 --
--- Staging: goblins (at the map's edge), ambush (goblins 15-30 tiles from the depot), beast_cavern, beast_surface, were_attach, were_visitor,
--- strand, mood; (0.107.1) thirst, berserk, raid20, caravan. Reading: check, watch, fate. guard: DF's own autosave off in
+-- Staging: STAGE below. Reading: check, watch, fate. guard: DF's own autosave off in
 -- memory for this game (it writes over the other saves' "autosave N").
---
--- DFHack 53.17-r1 names (tests/fixtures/df-names.json); the curse goes on by
--- DFHack's own library/lua/syndrome-util.lua (infectWithSyndrome).
 --@ module = true
 PART_VERSION = '0.110.0'
 
@@ -283,6 +279,13 @@ end
 local function bait_facts(units) return try(function() return reqscript('ai-bait').bench(units) end) end
 local function ambush_facts(units) return try(function() return reqscript('ai-ambush').bench(units) end) end
 
+-- (0.111) below the ground and not on the fort's own walk area: a cavern's beast behind the seals, which `tidy` leaves too
+local function walled_off(u, ig)
+    if not ig or ig <= 0 or outside(u.pos) ~= false then return false end
+    local g = group(u.pos)
+    return g ~= nil and g > 0 and g ~= ig
+end
+
 -- the facts of this moment. units: the staged ones to follow (ids)
 function watch(units)
     local ig = interior_group()
@@ -303,6 +306,7 @@ function watch(units)
     out.ambush = ambush_facts(units)
     out.drop = try(function() return reqscript('ai-feat-drop').bench(units) end)               -- (0.110)
     out.choke = try(function() return reqscript('ai-choke').report() end)
+    for k, v in pairs(try(function() return reqscript('ai-scenario-scenes').bench() end) or {}) do out[k] = v end      -- (0.111)
     out.cavern_way = try(function() return reqscript('ai-cavern-open').bench() end)
     out.hunt = try(function()                                        -- (0.109) ai-berserk's own log and rows
         local r = reqscript('ai-berserk').report()
@@ -345,7 +349,7 @@ function watch(units)
                 table.insert(out.cursed, u.id)
             elseif not mine[u.id] and try(dfhack.units.isActive, u) and try(dfhack.units.isDanger, u)
                     and not try(function() return u.flags1.caged or u.flags1.chained end)
-                    and not try(dfhack.units.isHidden, u) and #out.dangers < 10 then
+                    and not try(dfhack.units.isHidden, u) and not walled_off(u, ig) and #out.dangers < 10 then
                 table.insert(out.dangers, {id = u.id, name = plain_name(u)})
             end
         end
@@ -444,8 +448,8 @@ local function raid(a, dry, near)
     local n = count_of(a.count, 5, 10)
     if not n then return reject('goblins: count 1-10') end
     if a.race ~= nil and not tostring(a.race):match('^[A-Z_]+$') then return reject('goblins: a bad race') end
-    local spot, why
-    if not near then
+    local spot, why = a.spot, nil                -- (0.111: the scenes name one)
+    if not near and not spot then
         spot, why = edge_place()
         if not spot then return reject(why) end
     end
@@ -476,11 +480,11 @@ local function shut_below(u)
 end
 
 local function danger_about(great_only)
-    local d = dfhack.units
+    local d, ig = dfhack.units, interior_group()
     for _, u in ipairs(df.global.world.units.active) do
         if d.isActive(u) and not d.isDead(u) and not u.flags1.caged and not u.flags1.chained
                 and (d.isGreatDanger(u) or (not great_only and d.isDanger(u)))
-                and not (d.isHidden(u) and (not great_only or shut_below(u))) then
+                and not (d.isHidden(u) and (not great_only or shut_below(u))) and (great_only or not walled_off(u, ig)) then
             return u
         end
     end
@@ -577,9 +581,7 @@ local function race_facts(id)
     end) or {}
 end
 
--- (0.109) Near an opening. beast_surface's own spot is the farthest that fits: the three Cyclopes of
--- 23 Dec were set down some 30 tiles from the map's edge, 125-130 from the nearest dwarf, and
--- all walked off. Here: NEAR_MIN..NEAR_MAX tiles from a way in that stands open (near =
+-- (0.109) Near an opening: NEAR_MIN..NEAR_MAX tiles from a way in that stands open (near =
 -- 'gate'), or from the stair of the bait room or the ambush (near = 'bait', 'ambush'), on open ground, the far end first, and
 -- on that opening's own walk area: it can walk in from where it stands.
 NEAR_MIN, NEAR_MAX = 15, 25
@@ -736,9 +738,8 @@ local function were_visitor(a, dry)
     return {ok = true, units = good, name = plain_name(u), race = race, spot = pos, syndrome = syn.id}
 end
 
--- (0.106.2) Every one of these entrances shut at once by its own levers (no dwarf
--- sent to them: with the rest of the day's work the bench gave up on the gates
--- first), or the first that would not be; then those shut here are opened again.
+-- (0.106.2) Every one of these entrances shut at once by its own levers, or the first that would not be; then
+-- those shut here are opened again.
 local function shut_all(G, list)
     local tried, bad = {}, nil
     local was = G.GATES.pull_now
@@ -889,10 +890,7 @@ local function mood(a, dry)
     return reject('no mood began: ' .. tostring(last))
 end
 
--- (0.107.1) The drink taken down to per_head for each citizen. Whole stacks are removed by
--- DFHack's dfhack.items.remove (it ends their jobs, takes them out of their barrel, and
--- marks them for the game to clear away), the last one made smaller by its own
--- setStackSize: gone, not forbidden, for a rule of the AI's could free a forbidden one.
+-- (0.107.1) The drink taken down to per_head for each citizen: gone, not forbidden (a rule of the AI's could free that).
 local function thirst(a, dry)
     local per = count_of(a.per_head, 1, 20)
     if not per then return reject('thirst: per_head 1-20') end
@@ -926,10 +924,8 @@ MAD_MOODS = {berserk = 'Berserk', raving = 'Raving'}
 MOOD_LEFT = 10                  -- ticks left of the mood that is to fail
 
 -- (0.107.1) A citizen inside goes mad: a civilian in no mood, their job dropped. Two ways:
---   way = 'mood'  (0.109.1) DF's own strange mood with its clock run down
---                 (unit.job.mood_timeout = `left`): DF drives him mad itself and takes his
---                 membership of the fort, as in a real fort. Which madness is DF's choice (mood = the
---                 kind of mood): the bench calls a run void when it was not the berserk kind (4 of 5, 24 Dec);
+--   way = 'mood'  (0.109.1) DF's own strange mood with its clock run down to `left`: DF drives him mad itself.
+--                 Which madness is DF's choice: void when it was not the berserk kind (4 of 5, 24 Dec);
 --   way = 'set'   the default: unit.mood written; a berserk one's membership and offices are ended by
 --                 hand, as DF does (24 Dec: he stayed a member, why the bench passed and three forts failed).
 -- (as DFHack's makeown entity_link: the new link in the old one's place; no event, a throwaway copy)
@@ -1035,9 +1031,7 @@ end
 RAID_MAX = 30                   -- ai-spawn's SPAWN_MAX
 RAID_FLAGS = {'marauder', 'active_invader', 'invader_origin'}      -- as ai-military-duty's spawn_test_threat
 
--- (0.107.1) A large raid on foot from the map's edge. spawn_test_threat makes ten at
--- most: asked dry for its checks (no other threat) and its goblin civilisation. No
--- mounts: DFHack has no call that seats a rider (unit links and flags only the game sets).
+-- (0.107.1) A large raid on foot from the map's edge (spawn_test_threat makes ten at most: asked dry for its civilisation).
 local function raid20(a, dry)
     local n = count_of(a.count, 20, RAID_MAX)
     if not n then return reject('raid20: count 1-' .. RAID_MAX) end
@@ -1118,9 +1112,13 @@ end
 -- (0.110) six more dangers, and what a long game needs between two (lua/ai-scenario-dangers.lua)
 TOOLS = {danger_about = danger_about, plain_name = plain_name, interior_group = interior_group, outside = outside, group = group,
          were_cursed = were_cursed, edge_place = edge_place, read_back = read_back, surface_spot = surface_spot, drop_job = drop_job,
-         gates = gates, shut_all = shut_all, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on}
+         gates = gates, near_spot = near_spot, goblins = goblins, put_beast = put_beast, shut_all = shut_all, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on}
 for _, op in ipairs({'vampire', 'walking_dead', 'surface_fire', 'thief', 'patient', 'bodies', 'tidy', 'save', 'gates'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-dangers').stage(op, a, dry, TOOLS) end
+end
+-- (0.111) lua/ai-scenario-scenes.lua
+for _, op in ipairs({'shut_out', 'breach', 'refuge', 'line', 'held'}) do
+    STAGE[op] = function(a, dry) return reqscript('ai-scenario-scenes').stage(op, a, dry, TOOLS) end
 end
 STAGE.siege_resume = function(a)
     return reqscript('ai-scenario-siege').resume(a.siege, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark})
@@ -1140,6 +1138,7 @@ function handle(q)
         if ok and q.orders then r.orders = try(function() return reqscript('ai-scenario-orders').facts() end) end      -- (0.109.1)
         if ok and q.siege then r.siege = try(function() return reqscript('ai-scenario-siege').facts() end) end
         if ok and q.dangers then r.dangers_told = try(function() return reqscript('ai-scenario-dangers').facts() end) end
+        if ok and q.scenes then r.scene = try(function() return reqscript('ai-scenario-scenes').facts() end) end
         if ok and q.how then r.how = try(function() return reqscript('ai-scenario-how').facts() end) end
         if ok and q.firsts then r.names = try(function() return reqscript('ai-scenario-firsts').names() end) end
     elseif q.op == 'fate' then ok, r = pcall(fate, q.ids)

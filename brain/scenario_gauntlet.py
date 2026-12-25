@@ -16,12 +16,19 @@ nothing before it: failed there and passed alone is one of two, and stands.
 
 The drills: overseer_killed (its process ended: the keeper has to bring it back) and keeper_killed (the keeper ended:
 the bench starts it again as the watchdog does; an overseer that outlived its keeper by a minute is told, and ended).
-Each passes when the overseer has made two full cycles within ten minutes.
+Each passes when the overseer has made two full cycles within ten minutes. way_back (0.111, brain/scenario_wayback.py; always
+the last): what this version holds let go, judged by the game's own fields; with --older the older version then plays that save.
+
+(0.111) One load for more. A name may come several times: goblins:2, goblins:3. The set names stand for lists (SETS). A danger that
+waits for something to be built (its `ready`) comes when it stands: the others are played meanwhile. A danger with settings
+of its own (`config`) is played after those without, all such in one group: the overseer alone is started again, with the
+settings of the whole group, not the game. --together: with those settings from the first danger on.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -30,23 +37,45 @@ from scenario_defs import DAY, SCENARIOS, abs_tick
 
 ORDER = ("goblins", "caravan", "thirst", "overseer_killed", "were_inside", "ambush", "stranded", "beast_surface", "berserk", "mood",
          "birds", "raid20", "keeper_killed", "beast_cavern", "vampire", "walking_dead", "surface_fire", "thief", "patient", "bodies", "siege")
-DRILLS = ("overseer_killed", "keeper_killed")
+DRILLS = ("overseer_killed", "keeper_killed", "way_back")
+SETS = {
+    "short": ("goblins", "patient", "bodies", "overseer_killed"),
+    "new": ("walking_dead", "surface_fire", "thief", "keeper_killed", "vampire"),
+    "scenes": ("shut_out", "wounded_out", "thief_night", "breach"),                    # (0.111) no switch needed
+    "walls": ("refuge", "line"),                                                        # built in one waiting, by one overseer
+    "cavern": ("cavern_open", "beast_choke"),
+    "morning": ("shut_out", "goblins", "wounded_out", "overseer_killed", "way_back"),   # the rehearsal's (tools/night_rehearsal.py)
+}
 # the siege as the variant that lets a breach happen: beaten outside, its rule has nothing to judge
 ARGS = {"siege": {"hold": "inside"}}
-STAY = ("stranded", "mood", "patient", "caravan", "thirst")     # citizens staged there live on in the fort
+STAY = ("stranded", "mood", "patient", "wounded_out", "caravan", "thirst")     # citizens staged there live on in the fort
 NEED = 12
 DRILL_MIN = 3.0                 # real minutes, about
 
 
+def scene(name: str) -> str:
+    """goblins:2 -> goblins"""
+    return name.split(":")[0]
+
+
+def config_of(name: str) -> dict:
+    return dict((SCENARIOS.get(scene(name)) or {}).get("config") or {})
+
+
 def checked(names) -> list[str]:
-    names = list(names or ORDER)
-    bad = [n for n in names if n not in DRILLS and n not in SCENARIOS]
+    names = [m for n in names or ORDER for m in SETS.get(n, (n,))]
+    bad = [n for n in names if scene(n) not in DRILLS and scene(n) not in SCENARIOS]
     if bad:
         raise ValueError(f"no danger {', '.join(bad)}; there are: {', '.join(ORDER)} (and every scenario of `list`)")
     twice = sorted({n for n in names if names.count(n) > 1})
     if twice:
-        raise ValueError(f"named twice: {', '.join(twice)}")
-    return names
+        raise ValueError(f"named twice: {', '.join(twice)} (goblins:2 plays one again)")
+    union: dict = {}
+    for n in names:
+        for k, v in config_of(n).items():
+            if union.setdefault(k, v) != v:
+                raise ValueError(f"{n} wants {k} {v}, another {union[k]}: they can't share a game")
+    return [n for n in names if n != "way_back"] + [n for n in names if n == "way_back"]
 
 
 def how_words(how) -> str:
@@ -73,14 +102,65 @@ def how_words(how) -> str:
 class Gauntlet(SL.Long):
     title = "gauntlet"
 
-    def __init__(self, bench, slot, names=None, repeat=True, popen=None, **kw):
+    def __init__(self, bench, slot, names=None, repeat=True, popen=None, together=False, older=None, **kw):
         super().__init__(bench, slot, **kw)
-        self.names, self.repeat, self.popen = checked(names), repeat, popen
+        self.names, self.repeat, self.popen, self.older = checked(names), repeat, popen, older
+        self.group: dict = {}                    # (0.111) the settings of all that have some
+        for n in self.names:
+            self.group.update(config_of(n))
+        self.together = together and bool(self.group)
+        if self.together:
+            self.settings(self.group)
+        if "way_back" in self.names:
+            slot.want_held = True
+
+    # (0.111) the overseer's settings, a group of parts at a time
+
+    now_config: dict = {}
+
+    def settings(self, config: dict) -> None:
+        self.now_config = dict(config)
+        self.slot.parts_config = {**getattr(self.slot, "parts_config", {"rule": {"kind": "long"}}), "config": dict(config)}
+
+    def use(self, config: dict) -> None:
+        """The overseer started again with these settings; the game goes on."""
+        if config == self.now_config:
+            return
+        self.log(f"The overseer starts again with settings of its own: {config or 'none'}")
+        self.slot.stop_ai()
+        self.settings(config)
+        base = self.slot.cycles()
+        self.slot.start_ai()
+        began, p = self.clock(), self.Part("smoke")
+        while self.slot.cycles() <= base:
+            p.facts()
+            if self.clock() - began > SL.cfg("long_back_s"):
+                raise self.bench.Void("the overseer made no cycle after its settings were changed")
+            self.sleep(2)
+
+    def pick(self, todo: list) -> str:
+        """The next of these: the plain ones first; of those with settings, one whose building stands before one still waited for."""
+        plain = [n for n in todo if not config_of(n) and n != "way_back"]
+        if not self.together and self.now_config != self.group and plain:
+            return plain[0]
+        own = [n for n in todo if n != "way_back"]
+        waits = [n for n in own if "ready" in (SCENARIOS.get(scene(n)) or {"when": {}})["when"]]
+        if waits:
+            if not self.together:
+                self.use(self.group)
+            f = self.Part("smoke").facts() or {}
+            for n in own:
+                key = (SCENARIOS.get(scene(n)) or {"when": {}})["when"].get("ready")
+                d = f.get(key) if key else {"state": "ready"}
+                if isinstance(d, dict) and d.get("state") == "ready":
+                    return n
+        return (own or todo)[0]
 
     # one part
 
     def minutes_for(self, name: str) -> float:
         import scenario_times
+        name = scene(name)
         if name in DRILLS:
             return DRILL_MIN
         past = scenario_times.past(getattr(self.slot, "slot", None))
@@ -90,10 +170,10 @@ class Gauntlet(SL.Long):
         """(ids to be off the map before the next part, tidy's arguments) after this part."""
         tr = p.track
         if tr is None:
-            return [], {"ids": [], "all": True}
+            return list(p.half), {"ids": list(p.half), "all": True}      # (0.111: half made: a cursed citizen goes too)
         ids = [] if p.name in STAY else [i for i in tr.staged if tr.over.get(i) not in ("dead", "left")]
         ids += sorted(tr.new_cursed - set(ids))          # (bitten in this one: it would be the next one's danger)
-        return ids, {"ids": ids, "wake": tr.staged if p.name == "patient" else [], "all": p.name == "siege"}
+        return ids, {"ids": ids, "wake": tr.staged if p.sc["rule"]["kind"] == "patient" else [], "fire": p.name == "surface_fire", "all": p.name in ("siege", "shut_out", "breach")}
 
     def drill(self, name: str) -> dict:
         s, who, p = self.slot, name.split("_")[0], self.Part("smoke")
@@ -130,7 +210,10 @@ class Gauntlet(SL.Long):
                 return row
             self.sleep(2)
         took = round(self.clock() - began)
-        f = p.facts()
+        try:
+            f = self.Part("smoke").facts()               # (0.111: a new one: the old one's last answer is minutes old by now)
+        except self.bench.Void:
+            f = None
         days = round((abs_tick(f) - day0) / DAY, 1) if f and day0 else None
         row.update(outcome="pass", back_s=took, days=days, outlived=outlived, tracebacks=(s.errors() or 0) - errors,
                    reasons=[f"at work again after {took} s" + (f" ({days} game days)" if days is not None else "")
@@ -148,15 +231,26 @@ class Gauntlet(SL.Long):
                     self.tidy(ids=self.away)
                 return {"name": name, "outcome": "void", "reasons": [why], "unsettled": True, **before}
             self.away = []
+            if name == "way_back":
+                import scenario_wayback
+                self.over = True                         # (nothing is played after it: its overseer stays down)
+                return {**scenario_wayback.play(self, getattr(self.slot, "held_first", None)), "minutes": round((self.clock() - began) / 60, 1), **before}
             if name in DRILLS:
                 return {**self.drill(name), "minutes": round((self.clock() - began) / 60, 1), **before}
-            save = self.slot.save_now(f"before-{name}")
+            first = not self.rows and getattr(self.slot, "copy", None) is not None
+            if first:                                    # (0.111: nothing came before it: the copy the game was loaded from is that save)
+                self.last_save = self.slot.copy
+            save = None if first else self.slot.save_now(f"before-{name.replace(':', '-')}")
             if save:                                     # (the one before is kept until this one is there)
                 if self.spare:
                     self.slot.drop(self.spare)
                 self.spare, self.last_save = None, save
-            self.slot.begin_part(name)
-            p = self.Part(name, args=ARGS.get(name))
+            if first:
+                save = self.slot.copy
+            self.slot.begin_part(scene(name))
+            p = self.Part(scene(name), args=ARGS.get(name))
+            if "day" in p.sc["when"]:                    # (0.111: the quiet fort was waited for already)
+                p.sc = {**p.sc, "when": {"day": 0}}
             outcome, reasons = p.watch()
         except self.bench.Void as e:
             outcome, reasons = "void", [str(e)]
@@ -167,6 +261,9 @@ class Gauntlet(SL.Long):
         row = {**self.told(p, outcome, reasons, began), **before} if p else {"name": name, "outcome": outcome, "reasons": reasons, **before}
         if again:
             row["opened_again"] = True                   # (from before the part: nothing of it is there to take off)
+        row["name"] = name
+        if config_of(name) or self.now_config:
+            row["settings"] = dict(self.now_config)
         if p:
             if not self.broken and not again:
                 self.away, args = self.off(p)
@@ -180,13 +277,17 @@ class Gauntlet(SL.Long):
         return row
 
     broken = spare = None
+    over = False
 
     def play(self) -> None:
         self.away: list = []
         todo, again = list(self.names), []
         while todo or again:
-            second = not todo
-            name = (again if second else todo).pop(0)
+            second = not todo or todo == ["way_back"] and bool(again)
+            name = again[0] if second else self.pick(todo)
+            (again if second else todo).remove(name)
+            if not self.together and name != "way_back":
+                self.use(self.group if config_of(name) else {})
             left, need = self.left(), self.minutes_for(name)
             if self.unsettled >= SL.UNSETTLED_MAX:
                 row = {"name": name, "outcome": "not played", "reasons": [f"no quiet fort before {SL.UNSETTLED_MAX} parts in a row"]}
@@ -203,7 +304,7 @@ class Gauntlet(SL.Long):
                 self.rows[self.rows.index(old)] = row
             else:
                 self.rows.append(row)
-                if row["outcome"] == "void":
+                if row["outcome"] == "void" and name != "way_back":
                     again.append(name)
             self.log(f"{name}: {row['outcome'].upper()}: {'; '.join(row['reasons'])}")
             self.write(self.result())
@@ -212,7 +313,8 @@ class Gauntlet(SL.Long):
 
     def after(self) -> None:
         """Each failed danger once more, alone, from its own save, in a game of its own (scenario_bench run)."""
-        self.clear(keep=[r.get("save") for r in self.rows])
+        self.clear(keep=[r.get("save") for r in self.rows] + [r.get("kept") for r in self.rows])
+        self.older_plays()
         if not self.repeat or self.popen is None and getattr(self.slot, "dry", False):
             return
         for row in self.rows:
@@ -225,13 +327,13 @@ class Gauntlet(SL.Long):
                 continue
             self.log(f"--- {name} again, alone, from {row['save']}")
             # (the run's own name in it: an older run's result is never read for this one's)
-            alone = f"{name}-alone-{getattr(self.slot, 'run_id', 'run')}.json"
+            alone = f"{name.replace(':', '-')}-alone-{getattr(self.slot, 'run_id', 'run')}.json"
             out = Path(self.out).with_name(f"{Path(self.out).stem}-{alone}") if self.out else Path(self.slot.rundir) / alone
             if out.exists():
                 row["alone"] = {"outcome": "void", "reasons": [f"{out} is there already"]}
                 continue
-            cmd = self.bench.run_cmd(name, {"slot_dir": str(self.slot.slot), "game_dir": str(self.slot.game), "save": row["save"]}, out, 0,
-                                     ARGS.get(name) or {}) + ["--how"]
+            cmd = self.bench.run_cmd(scene(name), {"slot_dir": str(self.slot.slot), "game_dir": str(self.slot.game), "save": row["save"]}, out, 0,
+                                     ARGS.get(name) or {}) + ["--how"] + self.switch_words()
             with self.bench.Stop("Stopping: the run at work closes its game first.") as stop:
                 code = stop.wait((self.popen or subprocess.Popen)(cmd))
                 asked = stop.asked
@@ -239,7 +341,7 @@ class Gauntlet(SL.Long):
                 r = json.loads(out.read_text(encoding="utf-8"))
             except (OSError, ValueError) as e:
                 r = {"scenario": name, "outcome": "void", "reasons": [f"no result was written ({type(e).__name__})"]}
-            if not isinstance(r, dict) or r.get("scenario") != name or SL.EXIT.get(r.get("outcome")) != code and r.get("outcome") != "void":
+            if not isinstance(r, dict) or r.get("scenario") != scene(name) or SL.EXIT.get(r.get("outcome")) != code and r.get("outcome") != "void":
                 r = {"outcome": "void", "reasons": [f"the result does not fit its run (exit code {code}): not believed"]}
             row["alone"] = {k: r.get(k) for k in ("outcome", "reasons", "how", "deaths", "minutes", "run_id")} | {"result": str(out)}
             if row["alone"]["outcome"] == "pass":
@@ -247,6 +349,36 @@ class Gauntlet(SL.Long):
             self.write(self.result())
             if asked:
                 return
+
+    def switch_words(self) -> list[str]:
+        on, off = getattr(self.slot, "on", []), getattr(self.slot, "off", [])
+        return (["--switches-on", ",".join(on)] if on else []) + (["--switches-off", ",".join(off)] if off else [])
+
+    def older_plays(self) -> None:
+        """The save the way back left, played by the older version's own bench."""
+        row = next((r for r in self.rows if r["name"] == "way_back" and r.get("kept")), None)
+        if not row or not self.older:
+            return
+        theirs = Path(self.older) / "brain" / "scenario_bench.py"
+        out = Path(self.out or Path(self.slot.rundir) / "x.json")
+        out = out.with_name(f"{out.stem}-older-{getattr(self.slot, 'run_id', 'run')}.json")
+        if not theirs.is_file():
+            row["older"] = {"outcome": "void", "reasons": [f"no bench in {self.older}"]}
+            return
+        cmd = self.bench.run_cmd("smoke", {"slot_dir": str(Path(self.older).resolve()), "game_dir": str(self.slot.game), "save": row["kept"]}, out, 0, {})
+        cmd[cmd.index("run") - 1] = str(theirs)
+        env = {k: v for k, v in os.environ.items() if k != "DFAI_LOG_DIR"}
+        self.log(f"--- the older version in {self.older} plays what the way back left")
+        with self.bench.Stop("Stopping: the run at work closes its game first.") as stop:
+            stop.wait((self.popen or subprocess.Popen)(cmd, cwd=str(self.older), env=env))
+        try:
+            r = json.loads(out.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            r = {"outcome": "void", "reasons": [f"no result was written ({type(e).__name__})"]}
+        row["older"] = {k: r.get(k) for k in ("outcome", "reasons", "bridge_version", "minutes", "logs")} | {"result": str(out)}
+        if r.get("outcome") == "fail" and row["outcome"] == "pass":
+            row["outcome"], row["reasons"] = "fail", ["the older version does not play on well: " + "; ".join(map(str, r.get("reasons") or []))]
+        self.write(self.result())
 
     # the whole
 
