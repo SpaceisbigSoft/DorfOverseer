@@ -90,7 +90,7 @@ def crew_wanted(s: dict, memory, cfg: dict) -> dict | None:
             gone[t] = now
         want[t] = min(CREW_MOST, ask)
     room = 0 if n < CREW_HANDS - (2 if any(was.values()) else 0) else max(1, n // CREW_SHARE)
-    order = _first(s, cfg)
+    order = sorted(_first(s, cfg), key=lambda t: not _int(was.get(t)))      # (who stands at a bench stays: no swaps at 20 bars)
     one = {t: 0 for t in TRADES}
     for step in (1, 2):                                 # each its first before any its second
         for t in order:
@@ -125,6 +125,7 @@ def crew_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 def turn_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     from planner_core import Proposal, _traits, player_rules, reachable_threats
     from planner_draft_guard import held_danger
+    # (only squads on constant training: another routine is the player's choice)
     from planner_gear_state import ai_squad_ids, armed_of, gear_mem, is_ready, rest_routine, resting
     m, cfg = ctx.memory, ctx.cfg
     mil = _d(s.get("military"))
@@ -147,7 +148,7 @@ def turn_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if any(p.action.get("type") == "squad_routine" for p in proposals):
         return
     last, mine = _d(gear_mem(m).get("rest")), ai_squad_ids(m, squads)
-    can = [q for q in squads if q["id"] in mine and q["id"] in m.squads_trained and not resting(q) and not q.get("ai_orders")
+    can = [q for q in squads if q["id"] in mine and q["id"] in m.squads_trained and "constant" in str(q.get("routine")).lower() and not q.get("ai_orders")
            and not _int(q.get("orders")) and not q.get("sheltering") and not q.get("training")
            and sum(1 for x in armed if x is not q and not resting(x)) * 2 >= len(armed)]
     if not can:

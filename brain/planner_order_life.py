@@ -35,7 +35,7 @@ DECOR = {"encrust_goods": "cut"}    # recipe -> the stock_word list its material
 DECOR_BLIND_DAYS = 28               # a bridge that doesn't count gems by kind: such an order is taken off after this
 RECENT = 200
 KEEP_RECIPES = 60
-VITAL = ("brew_", "prepare_")
+VITAL = ("brew_", "prepare_", "make_charcoal", "wooden_barrel", "wooden_bucket", "metal_pick")     # never held
 CAUSES = {"material": "for want of material", "worker": "for want of a worker", "gate": "at a bench gate", "shop": "for want of a bench",
           "suspended": "suspended", "hands": "for want of hands"}
 

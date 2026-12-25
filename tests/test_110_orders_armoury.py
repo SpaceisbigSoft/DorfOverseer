@@ -108,6 +108,7 @@ def _():
     g = {"weapon_gaps": 0, "spare_weapons": {"ITEM_WEAPON_MACE": 9}}
     assert A.spare_to_melt(g, {**CFG, "gear_kinds_on": True}) == ({}, {})
     assert A.spare_to_melt(g, {**CFG, "gear_kinds_on": False}) == ({"ITEM_WEAPON_MACE": 3}, {})
+    assert A.spare_to_melt(dict(g, weapon_gaps=2), {**CFG, "gear_kinds_on": False}) == ({}, {}), "two bare soldiers"
 
 
 @test("nothing is melted with bars enough, nobody bare, no fuel, a siege, the alarm, gear making off; the marked wait for their order")
@@ -148,6 +149,9 @@ def _():
     del mil["gear"]["all_bars"]["SILVER"]
     assert run(A.flask_rule, fort(military=mil))[0] == []
     assert run(A.flask_rule, fort(), cfg=OFF)[0] == []
+    mil["gear"]["all_bars"] = {"LEAD": 4, "ZINC": 4}
+    s = fort(military=mil, stock_word={"dead": {"bars:LEAD": 4}})
+    assert run(A.flask_rule, s)[0][0].action["material"] == "INORGANIC:ZINC", "lead the dwarves turned down"
     leather = Proposal("flasks_order", {"type": "work_order", "recipe": "leather_waterskin", "amount": 5}, "x", 4, True)
     assert run(A.flask_rule, fort(), out=[leather])[0] == [leather]
     assert A.leather_wanted(fort(), CFG) == 20 and A.leather_wanted(fort(), OFF) == 0

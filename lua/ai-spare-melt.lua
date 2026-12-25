@@ -28,9 +28,9 @@ local function in_hand(it)
     return not ok or u ~= nil
 end
 
-local function num(fn)
+local function num(fn, unread)
     local ok, v = pcall(fn)
-    return ok and tonumber(v) or 0
+    return ok and tonumber(v) or unread or 0
 end
 
 function melt_spare(a)
@@ -65,7 +65,7 @@ function melt_spare(a)
             local okd, id = pcall(function() return it.subtype.id end)
             if una[it.id] and not st.work[it.id] and it.flags.melt ~= true and okm and m and grade[m]
                     and (not w.id or okd and id == w.id) and U.item_free(it, FREE_OK) and not in_hand(it)
-                    and num(function() return it:getQuality() end) < 5 then
+                    and num(function() return it:getQuality() end, 5) < 5 then
                 local okp, x, y, z = pcall(dfhack.items.getPosition, it)
                 local okr, race = pcall(function() return it.maker_race end)
                 race = okr and tonumber(race) or -1

@@ -61,6 +61,7 @@ def _():
     assert crew(fort(103, jobs), m) == {"cook": 1, "mason": 1, "weaver": 1}
     armed = {"military": {"gear": {"weapon_gaps": 3, "bars": {"IRON": 90}}}}
     assert crew(fort(103, jobs, **armed), m) == {"cook": 1, "smith": 1, "mason": 1}
+    assert crew(fort(103, jobs, {"cook": 1, "mason": 1, "weaver": 1}, **armed), m) is None, "no swap for a bar more or less"
     assert crew(fort(103, jobs, civ=64), m) == {"cook": 2, "smith": 2, "mason": 2, "weaver": 2}
     assert crew(fort(103, jobs, civ=13), m) is None and crew(fort(103, jobs, {"cook": 1}, civ=11), m) == {}
     assert crew(fort(103, jobs, civ_alert=True), m) is None
@@ -140,6 +141,10 @@ def _():
     m = army()
     m.ext["gear"] = {"danger": {"tick": planner.abs_tick(war(196)), "why": "a siege"}}
     assert not turn(war(), m) and turn(war(210), m)
+    s = war()
+    for q in s["military"]["squads"]:
+        q["routine"] = "Staggered training"
+    assert not turn(s, army()), "the player's choice"
     s = war(n=3)
     for q in s["military"]["squads"][1:]:
         q["power"]["armed"] = 0
@@ -280,6 +285,20 @@ def _():
     act(smith=1)
     assert G.who() == "4smith", G.who()
     assert E.free(4) is True and E.free(4) is False and G.labs(4) == ALL
+    # ... nor later: every other planter gone, the smith goes back to the fields
+    G, E, act, lua = world()
+    act(smith=1)
+    assert G.who() == "3smith" and "PLANT" not in G.labs(3)
+    for i in (1, 2, 4, 5, 6, 7, 8, 9):
+        G.u[i].status.labors[4] = False
+    E.ensure()
+    assert G.who() != "3smith" and "PLANT" in G.labs(3), (G.who(), G.labs(3))
+    # a labour given to him alone, on a list of others: his again
+    G, E, act, lua = world()
+    lua.execute("G.details[5] = {flags = {mode = 3}, allowed_labors = {[11] = true}, assigned_units = {}}")
+    act(smith=1)
+    act(smith=0)
+    assert "DIAGNOSE" in G.labs(3)
     G, E, act, lua = world()
     G.quiet, G.rec = 3, lua.table_from({4: True})
     act(smith=1)

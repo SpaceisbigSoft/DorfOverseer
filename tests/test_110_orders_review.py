@@ -58,6 +58,7 @@ def _():
     assert not W.refused("coal:COAL_BITUMINOUS", row("Make coke from bituminous coal", "Needs refined coal"))
     assert not W.refused("cut:INORGANIC:SARDONYX", row("Encrust finished goods with sardonyx", "Needs improvable finished goods"))
     assert W.refused("cut:INORGANIC:SARDONYX", row("Encrust finished goods with sardonyx", "Needs gem sardonyxes"))
+    assert not W.refused("milk", row("Milk creature", "Needs empty bucket")) and W.refused("milk", row("Milk creature", "No creature"))
     assert W.refused("thread:plant", row("Weave cloth", "Needs plant thread")) and W.refused("wool", row("Shear animal", "No creature"))
 
 
@@ -69,6 +70,17 @@ def _():
         note_cycle(s, m)
         T.give_up(s, m, 7, "smelt_ore")
         assert not m.ext["stock_word"].get("heaps"), (jobs, more)
+
+
+@test("thread nobody had time for is not written off while the benches wait for hands; an ore is, the next one takes its place")
+def _():
+    for o, heaps in (({"id": 5, "recipe": "weave_plant_cloth", "amount_left": 5, "amount_total": 5, "jobs": {"n": 1, "holders": 9}}, []),
+                     (SMELT, ["ore:MAGNETITE"])):
+        m, s = Memory(), T.fort(orders=[o])
+        note_cycle(s, m)
+        s["order_hands"] = {"luxury_waits": True}
+        T.give_up(s, m, o["id"], o["recipe"])
+        assert list(m.ext["stock_word"].get("heaps") or {}) == heaps, m.ext["stock_word"]
 
 
 @test("new magnetite after a write-off is ordered, not only wished for; and again when its time is over, even stuck twice")
@@ -130,6 +142,8 @@ def _():
     def held(recipe, rule="x", **a):
         p = Proposal(rule, {"type": "work_order", "recipe": recipe, "amount": 5, **a}, "", 3, True)
         return L.never_held(p, s, m, CFG, abs_tick(s)), p.action["amount"]
+    m.ext["order_tally"]["by"]["make_charcoal"] = list(row)
+    assert held("make_charcoal")[0] is None
     assert held("smelt_ore", material=HEM) == (None, 5) and held("wooden_splint")[0] and held("mechanisms", "mechanisms")[0]
     import planner_built as B
     import planner_gear_now as G

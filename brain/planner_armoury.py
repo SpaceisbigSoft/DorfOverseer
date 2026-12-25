@@ -186,9 +186,9 @@ def spare_to_melt(g: dict, cfg: dict) -> tuple[dict, dict]:
             weapons[k] = v
         else:
             use[k] = v
-    if "weapons" in bare:
+    if bare.get("weapons", (1, 0))[0] == 0:              # (a place without one may take any of them)
         axes = sum(v for k, v in _d(g.get("spare_weapons")).items() if _int(v) and "AXE_BATTLE" in k)
-        over = axes + sum(use.values()) - bare["weapons"][0] - KEEP_SPARE["weapons"]
+        over = axes + sum(use.values()) - KEEP_SPARE["weapons"]
         # (7.4: a squad's maces or spears are gathered whole before they are handed over)
         for k in sorted((k for k in use if not (cfg.get("gear_kinds_on") and k.endswith(("_MACE", "_SPEAR")))), key=lambda k: (-use[k], k)):
             n = min(over, use[k])
@@ -289,8 +289,13 @@ def flask_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if n <= 0 or not _fuelled(s) and not _d(_d(s.get("buildings")).get("workshops")).get("MagmaForge"):
         return
     from order_check import _claimed
+    from planner_stock_word import left_of
     bars = _d(_gear(s).get("all_bars"))
-    metal, free = max(((m, (_int(bars.get(m)) or 0) - _claimed(f"bars:{m}", s, cfg)) for m in FLASK_METALS),
+
+    def have(m):                                        # (less what the dwarves turned down)
+        left = left_of(f"bars:{m}", s)
+        return (_int(bars.get(m)) or 0) if left is None else left
+    metal, free = max(((m, have(m) - _claimed(f"bars:{m}", s, cfg)) for m in FLASK_METALS),
                       key=lambda t: (t[1] > 0, -FLASK_METALS.index(t[0])))
     if free <= 0:
         return

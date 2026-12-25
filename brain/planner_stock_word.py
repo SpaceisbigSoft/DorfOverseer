@@ -125,7 +125,7 @@ def _words(heap: str) -> tuple:
 def refused(heap: str, row: dict) -> bool:
     """DF's cancel row ("Cut picture jasper", "Needs gem rough picture jaspers") names this heap."""
     job, why = str(row.get("job")).lower(), str(row.get("why")).lower()
-    if not why.startswith("needs") and not why.startswith("no creature"):
+    if not why.startswith("needs") and not why.startswith("no creature") or heap == "milk" and "bucket" in why:
         return False
     must, one = _words(heap)
     # the goods in the reason: "Smelt magnetite ore: Needs refined coal" is a word on the fuel, not on the ore
@@ -448,6 +448,8 @@ def note_stuck(memory, recipe, material, order: dict | None, s: dict, now: int, 
     if (heap and heap.split(":", 1)[0] != "bars" and _int(o.get("amount_left")) and o.get("amount_left") == o.get("amount_total")
             and (_int(j.get("n")) or 0) > 0 and (_int(j.get("holders")) or 0) > 0 and not _int(j.get("working"))
             and not _int(j.get("suspended")) and not (j.get("permitted") or j.get("min_skill") or j.get("max_skill"))
+            and (heap.split(":", 1)[0] in MOOT or _d(s.get("order_hands")).get("luxury_waits") is not True)  # (nobody had time;
+            # an ore is left out all the same: the next one takes its place)
             and not _shut_in(s, book, now) and _nothing_else(recipe, material, o, s, cfg)):
         write_off(memory, heap, s, now, "an order for it was given up with nothing made", cfg)
 

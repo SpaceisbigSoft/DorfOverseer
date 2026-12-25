@@ -93,11 +93,15 @@ local function level(u, trade)
 end
 
 -- would one of VITAL be nobody's without him? (what his own trade keeps doing is not lost)
-local function last_hand(u, trade, all)
+-- had: what he could do before he joined (his labours are off now)
+local function last_hand(u, trade, all, had)
+    had = type(had) == 'table' and had or nil
     local own = {}
     for _, l in ipairs(TRADES[trade].labors) do own[l] = true end
     for _, name in ipairs(VITAL) do
-        if not own[name] and has(u, name) then
+        local could = has(u, name)
+        for _, n in ipairs(had or {}) do if n == name then could = true end end
+        if not own[name] and could then
             local other = false
             for _, o in ipairs(all) do
                 if o.id ~= u.id and has(o, name) and able(o) and not marked(o) then other = true break end
@@ -131,14 +135,17 @@ local function free_to_join(u, rec)
     return ok and yes == true
 end
 
--- the labours he holds that no work detail carries and DF does not give everybody
+-- the labours DF's new reckoning would not give back: on him, and on no detail that everybody does (none that names him:
+-- free_to_join)
 local function own_labors(u)
     local out = {}
     pcall(function()
         for l, on in ipairs(u.status.labors) do
             local name, carried = type(l) == 'string' and l or df.unit_labor[l], false
             if on == true and name then
-                for _, d in ipairs(GAME.details()) do if d.allowed_labors[l] then carried = true end end
+                for _, d in ipairs(GAME.details()) do
+                    if d.allowed_labors[l] and df.work_detail_mode[d.flags.mode] == 'EverybodyDoesThis' then carried = true end
+                end
                 if not carried then table.insert(out, name) end
             end
         end
@@ -206,7 +213,7 @@ function refresh(dry)
         local trade = TRADES[m.trade] and m.trade
         local yours = u and not marked(u)               -- (the mark cleared by you: his work is his own again)
         if u and trade and able(u) and not yours and (count[trade] or 0) < (tonumber(d.want[trade]) or 0)
-                and not last_hand(u, trade, all) then
+                and not last_hand(u, trade, all, m.had) then
             count[trade] = (count[trade] or 0) + 1
             if not dry and not rec[u.id] then
                 local ok, off = pcall(hold, u, trade)
@@ -242,7 +249,9 @@ function refresh(dry)
                 count[trade] = (count[trade] or 0) + 1
                 if not dry then
                     local k = tostring(c.u.id)
-                    d.members[k] = {trade = trade, since = now, skill = c.s, own = own_labors(c.u)}
+                    local had = {}
+                    for _, name in ipairs(VITAL) do if has(c.u, name) then table.insert(had, name) end end
+                    d.members[k] = {trade = trade, since = now, skill = c.s, own = own_labors(c.u), had = had}
                     -- (on record first, then marked: a crash between leaves nobody marked for good)
                     if U.site_put(KEY, d) ~= true then d.members[k] = nil return count, plan, false end
                     pcall(hold, c.u, trade)
