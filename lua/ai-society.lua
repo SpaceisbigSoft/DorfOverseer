@@ -713,7 +713,7 @@ function fill_shelter(b, only)
         for _, t in ipairs(cand) do
             -- (a sunlit one only when nothing in the dark gave drink or a well)
             if t[6] and drink_tiles + well_tiles > 0 then break end
-            if t[5] == 'drink' and drink_tiles < SHELTER_DRINK_BACK and drink_units < want_drink then
+            if t[5] == 'drink' and back < SHELTER_DRINK_BACK and drink_units < want_drink then
                 take(t); back = back + 1
             elseif t[5] == 'well' and not watered() then
                 take_well(t.well, true)
@@ -1055,7 +1055,7 @@ function cover_cut_off(b)
     local _, GC = pcall(reqscript, 'ai-gate-call')      -- (0.109 perf) once, not for each citizen: a look-up on the disk
     -- (0.109) those called to a gate first: their walk group has one patch
     local row, later = {}, {}
-    for _, u in ipairs(dfhack.units.getCitizens()) do
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
         local okh, first = pcall(function() return GC.has(u.id) end)
         table.insert(okh and first == true and row or later, u)
     end

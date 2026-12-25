@@ -147,7 +147,7 @@ def heard(s: dict, cfg: dict):
 def shut_cause(s: dict, memory, cfg: dict):
     """(kind, days left, words) of what shuts the doors to visitors now, or None. No memory is changed."""
     from planner_visitors import heist_lockout, heist_lockout_days, visitor_danger, visitor_shut
-    now, days = abs_tick(s), heist_lockout_days(s, cfg)
+    now, days = abs_tick(s), heist_lockout_days(s, cfg, memory)
 
     def left(t, n):
         return max(1, n - (now - t) // TICKS_PER_DAY)
@@ -272,7 +272,9 @@ def note(s: dict, memory, cfg: dict) -> None:
         if k not in here or _stale(s, memory, cfg, e["id"]):
             continue
         if k in yours:
-            if is_ == _wanted(e, cause):             # as the AI would have it again: the AI's again
+            # as the AI would have it again: the AI's again ((0.111) and not only while a danger shuts it: a tavern you
+            # keep to the residents was taken for the AI's at the first alarm, and opened after it)
+            if is_ == _wanted(e, cause) == _wanted(e, None):
                 del yours[k]
                 doors[k] = [is_, built]
         elif k not in doors:
@@ -286,7 +288,8 @@ def note(s: dict, memory, cfg: dict) -> None:
     # the mayor's rest over and no door shut for it (as planner_visitors.note_locations does for its own)
     w = getattr(memory, "visitor_shut", None)
     if x["how"] == "open" and isinstance(w, dict) and isinstance(w.get("until"), int) and now >= w["until"] \
-            and not any(e["id"] in mine and stand_of(e) != _wanted(e, cause) for e in rows):
+            and not any(e["id"] in mine and stand_of(e) != _wanted(e, cause) and "MEMBERS_ONLY" not in e["flags"]
+                        and str(e["id"]) not in x["yours"] for e in rows):
         from planner_society import _cause_citizens
         memory.visitor_shut = {"reopened": now, "unheard_at": _cause_citizens(s, "UnableComplain")}
 
