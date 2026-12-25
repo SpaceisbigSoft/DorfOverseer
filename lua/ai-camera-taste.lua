@@ -50,7 +50,7 @@ local function cap(s) return (tostring(s):gsub('^%l', string.upper)) end
 local function mine(C)
     if type(C.taste) ~= 'table' then C.taste = {} end
     local T = C.taste
-    for _, k in ipairs({'titles', 'spans', 'moods', 'person', 'work', 'squads', 'reports'}) do
+    for _, k in ipairs({'titles', 'spans', 'moods', 'person', 'work', 'squads', 'off', 'reports', 'works_done'}) do
         if type(T[k]) ~= 'table' then T[k] = {} end
     end
     return T
@@ -68,7 +68,19 @@ function shown(C, spot)
     while #T.titles > LAST_SHOTS do table.remove(T.titles, 1) end
     if spot.kind == 'life' and spot.unit then T.person[spot.unit] = t end
     if spot.topic then T.work[spot.topic] = t end
+    if spot.cat == 'mood_work' and spot.unit then T.moods[spot.unit] = 'shown' end
     T.last = spot.kind
+end
+
+local OWN = {mood_work = true, squad = true, thief = true}
+local function drop(C, fn)
+    for i = #C.queue, 1, -1 do if fn(C.queue[i]) then table.remove(C.queue, i) end end
+end
+
+-- the brain's switch went off: nothing of this file's stays in the queue or in its counts
+function leave(C)
+    drop(C, function(e) return OWN[e.cat] end)
+    C.taste = {}
 end
 
 -- the view was the player's, or the camera off: that time counts for nobody
@@ -101,7 +113,7 @@ end
 function between(C, H)
     local T = mine(C)
     if T.last ~= 'tour' and T.last ~= nil and tour_share(C) < TOUR_SHARE * 0.8 then return nil end
-    return life(C, H)
+    return life(C, H) or tour_share(C) >= TOUR_SHARE and anyone(C, H) or nil
 end
 
 -- Lives ------------------------------------------------------------------------------
@@ -139,6 +151,24 @@ function life(C, H)
     return best
 end
 
+-- Nobody at work worth a look and the tour shown often enough: whoever was seen longest ago.
+function anyone(C, H)
+    local T, best, at = mine(C), nil, nil
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        local seen = T.person[u.id] or 0
+        if not best or seen < at then
+            local p = H.pos_of(u)
+            if p then
+                best, at = {x = p.x, y = p.y, z = p.z, prio = 11, kind = 'life', cat = 'life', key = 'life' .. u.id, unit = u.id,
+                            label = H.short_name(u) .. ' goes about the day'}, seen
+            end
+        end
+    end
+    local d = best and H.district_of(best.z)
+    if best then best.sub = d and ('in ' .. d) or nil end
+    return best
+end
+
 -- Stories ------------------------------------------------------------------------------
 
 local function mood_of(u)
@@ -159,8 +189,8 @@ local function moods(C, H)
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         if mood_of(u) then
             now_in[u.id] = true
-            if at_work(u) and T.moods[u.id] ~= 'work' then
-                T.moods[u.id] = 'work'
+            -- asked again until it was on screen: he may be out of sight now, the event pushed out of the queue
+            if at_work(u) and T.moods[u.id] ~= 'shown' then
                 local p = H.pos_of(u)
                 if p then
                     H.add_event({x = p.x, y = p.y, z = p.z, prio = 68, kind = 'event', key = 'moodwork' .. u.id, cat = 'mood_work',
@@ -171,6 +201,7 @@ local function moods(C, H)
         end
     end
     for id in pairs(T.moods) do if not now_in[id] then T.moods[id] = nil end end
+    drop(C, function(e) return e.cat == 'mood_work' and not now_in[e.unit] end)      -- it is made: no 'begins the work' now
 end
 
 -- a mood's work on screen is stayed with until it is done (WORK_S at the most)
@@ -195,6 +226,8 @@ local function squads(C, H)
         if sq then
             local out = (sq.assigned_army_controller_id or -1) >= 0
             local lead, on, off = nil, 0, 0
+            local gone, home = {}, false                      -- who is off the map, and whether one of them came back
+            local before = T.off[sid] or {}
             for _, p in ipairs(sq.positions) do
                 if p.occupant >= 0 then
                     local hf = df.historical_figure.find(p.occupant)
@@ -202,12 +235,14 @@ local function squads(C, H)
                     if u and dfhack.units.isActive(u) and not dfhack.units.isDead(u) then
                         on = on + 1
                         lead = lead or u
-                    elseif hf and hf.died_year == -1 then off = off + 1 end
+                        if before[p.occupant] then home, lead = true, u end
+                    elseif hf and hf.died_year == -1 then off, gone[p.occupant] = off + 1, true end
                 end
             end
             local was = T.squads[sid]
             local st = not out and 'home' or off > on and 'away' or 'marching'
-            if was == 'away' and out and on > 0 then st = 'back' end      -- the first of them at the map's edge
+            T.off[sid] = gone
+            if was == 'away' and out then st = home and 'back' or 'away' end      -- the first of them at the map's edge
             if was == 'back' and out then st = off > 0 and 'back' or 'marching' end
             T.squads[sid] = st
             local p = lead and H.pos_of(lead)
@@ -274,6 +309,17 @@ local ACT = {Performance = '%s performs', Worship = '%s at worship', Sparring = 
              PlayWithToy = '%s and a toy', Reunion = '%s meets an old friend'}
 function scene_title(H, kind, u, word)
     return ACT[kind] and u and ACT[kind]:format(H.short_name(u)) or word
+end
+
+-- What one finished level of a named work is called: the whole only when no other of it is open.
+function done_label(C, id, name, open)
+    local T = mine(C)
+    for other, w in pairs(C.brain.works or {}) do
+        if w == name and other ~= tostring(id) and open(other) then return 'A level of ' .. name .. ' is finished' end
+    end
+    if T.works_done[name] then return nil end
+    T.works_done[name] = true
+    return name .. ' is finished'
 end
 
 -- one of the fort's named works, by its project's id (the brain sends them)

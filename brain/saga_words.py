@@ -363,7 +363,7 @@ def _pop_before(rows: list, y: int, season: str) -> int | None:
     """The count told at the end of the season before."""
     n = y * 4 + SEASONS.index(season) - 1
     r = next((r for r in rows if r["id"] == f"story:{n // 4}:{SEASONS[n % 4]}"), None)
-    v = (r or {}).get("pop")
+    v = None if (r or {}).get("whole") else (r or {}).get("pop")      # (0.110) counted another way: nothing to compare
     return v if isinstance(v, int) else None
 
 

@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from util import DAY_TICKS, YEAR_TICKS, date_tick, as_list as _l
@@ -172,12 +173,17 @@ def person(row: dict, part: str) -> dict:
     return {}
 
 
+@lru_cache(maxsize=4096)
+def _name_key(name: str) -> str:
+    return key_of(parse(name + ", x")["native"])
+
+
 def same(a: dict, b: dict) -> bool:
     """The same creature: by unit id where both have one, else by name."""
     if _int(a.get("unit")) and _int(b.get("unit")):
         return a["unit"] == b["unit"]
-    ka = key_of(parse(str(a.get("name")) + ", x")["native"])
-    return bool(ka) and ka == key_of(parse(str(b.get("name")) + ", x")["native"])
+    ka = _name_key(str(a.get("name")))
+    return bool(ka) and ka == _name_key(str(b.get("name")))
 
 
 def deed(row: dict, p: dict) -> tuple | None:
@@ -430,7 +436,12 @@ class Saga:
                 if m >= told:
                     continue
                 self.drop(rid)
-                self.tell(m, pop=(old or {}).get("pop"), away=(old or {}).get("away"), again=True)
+                pop, away = (old or {}).get("pop"), (old or {}).get("away")
+                if old and self.tales and not old.get("whole") and self.on_the_road((m + 1) * SEASON_TICKS - 1):
+                    away = -1                    # told while the old tales were on: only those at home were counted
+                elif not self.tales and _int(pop) and _int(away) and away > 0:
+                    pop -= away
+                self.tell(m, pop=pop, away=away, again=True)
 
     def came(self, row: dict, t: int, text: str, rid: str | None = None) -> None:
         """What came of an earlier event."""
@@ -521,18 +532,20 @@ class Saga:
             pop, away = self.pop, self.away
             if isinstance(pop, int) and away is None and self.on_the_road(end):
                 away = -1
-        big = [r for r in self.rows if r["kind"] != "turned" or saga_tales.told_turning(self.rows, r)]
+        big = saga_tales.without_moons(self.rows)
         seed = self.st.get("seed") or ""
         text = saga_tales.season_tale(self.rows, y, season, fort=seed, pop=pop, away=away)
         if text:
             self.add(f"story:{y}:{season}", "story", end, [], f"the story of the {season} of {y}", 0, span="season",
-                     text=text, top=[r["id"] for r in highlights(big, y, season)], pop=pop, away=away)
+                     text=text, top=[r["id"] for r in highlights(big, y, season)], pop=pop, away=away,
+                     whole=isinstance(pop, int) or None)              # (counted with those on the road)
         if season == "winter":
             name = saga_tales.year_name(self.rows, y)
             text = saga_tales.year_tale(self.rows, y, fort=seed, pop=pop, away=away)
             if text:
                 self.add(f"story:{y}", "story", end, [], f"the story of the year {y}", 0, span="year", text=text, chapter=name,
-                         top=[r["id"] for r in highlights(big, y, n=10)], pop=pop, away=away)
+                         top=[r["id"] for r in highlights(big, y, n=10)], pop=pop, away=away,
+                         whole=isinstance(pop, int) or None)
 
     # --- the journal ---
     def march(self, e: dict, t: int) -> None:

@@ -31,7 +31,7 @@ _NUM = re.compile(r"[-+~]?\d[\d.,%/]*")
 _PLACE = re.compile(r"\b(?:at )?[xyz]N\b|\belevation N\b|\bzN\b")
 _PERSON = re.compile(r'^[^"“:;()]{2,60} ["“][^"”]*["”],? [^:;()]*?(?= (?:has|is|stays|was|carries|would|lies)\b|:|$)')
 _NAMED = re.compile(r'[^\W\d_][\w\'’-]* [^\W\d_][\w\'’-]* ["“][^"”]*["”](?:, [A-Z][a-z]+(?: [A-Z][a-z]+)?)?')
-GRAVE = re.compile(r"\b(?:insane|raving|berserk|melancholy|catatonic|starving|dehydrated|thirsty|dying|bleed)", re.I)   # each dwarf's own
+GRAVE = re.compile(r"\b(?:insane|raving|berserk|melancholy|catatonic|starving|dehydrated|thirsty|dying|bleed|no way to drink|walk to a drink|drink in reach)", re.I)   # each dwarf's own
 SHORT = 14                   # a first part this short names a rule, not the matter: the next part counts too
 
 
@@ -96,12 +96,15 @@ def printed(folder, key: str, notes: list, day: int, stamp: str) -> list:
         old = _FULL.get(key, set())
         now = {re.sub(r"\d+", "#", n): n for n in notes}
         more = [n for sh, n in now.items() if sh not in old]
-        _FULL[key] = set(now)
-        if more and folder is not None:
+        if folder is None:
+            _FULL[key] = old & set(now)      # nothing written: what is new now is written once there is a folder
+        elif more:
             folder.mkdir(parents=True, exist_ok=True)
             cap_file(folder / "notes.log", FULL_BYTES)
             with (folder / "notes.log").open("a", encoding="utf-8") as f:
                 f.write("".join(f"[{stamp}] {n}\n" for n in more))
+        if folder is not None:
+            _FULL[key] = set(now)            # only now: a write that failed is tried again
     except OSError:
         pass
     return new
