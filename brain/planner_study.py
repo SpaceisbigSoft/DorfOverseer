@@ -85,6 +85,8 @@ def note(s: dict, x: dict) -> None:
         x["study"] = {"own": own, "terms": 0}
     elif _int(st.get("rest")) is not None and not 0 <= abs_tick(s) - st["rest"] < TICKS_PER_YEAR:
         x["study"] = {"own": own or 0, "terms": 0}
+    elif not st and own:
+        x["study"] = {"own": own, "terms": 0}        # (the works it had before the first term are no fruit of it)
 
 
 def record(action: dict, reply: dict, x: dict, now: int) -> None:

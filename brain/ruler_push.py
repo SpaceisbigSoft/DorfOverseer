@@ -151,7 +151,8 @@ def _last_pieces(s, memory, lease, cfg, closed=None) -> list:
     for kind, n in sorted(_d(_d(p.get("furnish")).get("waiting")).items(), key=lambda x: (num(x[1]) or 0, str(x[0]))):
         if kind not in FURNITURE_RECIPES or not num(n) or n <= 0:
             continue
-        n = int(min(n, every.get(kind, n) - queued(s, family(kind))))        # (what is on order serves all the levels)
+        # (what is on order serves all the levels; a closed one's pieces are not among the open ones' `every`)
+        n = int(min(n, (every.get(kind, 0) + n if closed else every.get(kind, n)) - queued(s, family(kind))))
         if n <= 0:
             continue
         stone = FURNITURE_RECIPES[kind] if kind != "Bed" else None

@@ -2589,7 +2589,7 @@ def _():
 @test("free time (0.104.10): many badly want friends and hardly anyone is idle -> planting, then gathering, to a crew; back when it's met")
 def _():
     s = fort()
-    s["dwarves"]["total"] = 88
+    s["dwarves"].update(total=88, idle_adults=3)                       # (0.111: busy by both counts, else nothing is narrowed)
     s["needs"] = {"needs": {"BeWithFriends": {"badly": 44, "distracted": 65}}, "social": {"idle": 3, "citizens": 88}}
     s["labor"] = dict(s.get("labor") or {}, jobs={"farming": {"mode": "EverybodyDoesThis"},
                                                     "gathering": {"mode": "EverybodyDoesThis"}}, narrowed={})

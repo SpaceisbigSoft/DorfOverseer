@@ -142,10 +142,13 @@ def only_fort() -> list[str]:
     root = save_root(own) if own and never_ran() else None
     if not root:
         return []
-    saves = [c for c in root.iterdir() if (c / "world.sav").is_file()]
+    # ("current" is DF's own, of the game that runs or was cut off: no save to load)
+    saves = [c for c in root.iterdir() if (c / "world.sav").is_file() and c.name.lower() != "current"]
     if len([c for c in saves if not c.name.lower().startswith("autosave")]) != 1:
         return []
-    return [c.name for c in sorted(saves, key=save_mtime, reverse=True) if not save_check.damage(c)]
+    saves = [(c.name, save_check.damage(c)) for c in sorted(saves, key=save_mtime, reverse=True)]
+    LAST_DAMAGED[:] = [x for x in saves if x[1]]         # (the reviver says which, as with load_candidates)
+    return [name for name, why in saves if not why]
 
 
 def load_candidates() -> tuple[list[str], str | None]:

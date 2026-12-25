@@ -83,10 +83,10 @@ def _window_hours(cfg: dict) -> float:
     return v if type(v) in (int, float) and v >= 0 else ruler_loop.CONFIG["ruler_window_h"]
 
 
-def most_in(book, hours: float) -> int:
-    """(0.111) The most tokens the purse gave out in any so many hours, midnight or not."""
+def most_in(book, hours: float, since: float = 0) -> int:
+    """(0.111) The most tokens the purse gave out in any so many hours that end at `since` or later, midnight or not."""
     rows = [r for r in (book or {}).get("recent") or [] if isinstance(r, list) and len(r) == 2]
-    return max((sum(n for t, n in rows if 0 <= at - t < hours * 3600) for at, _n in rows), default=0)
+    return max((sum(n for t, n in rows if 0 <= at - t < hours * 3600) for at, _n in rows if at >= since), default=0)
 
 
 # --- before ---------------------------------------------------------------------------------------
@@ -640,7 +640,7 @@ def after(logs: Path, hours: float = 24) -> list[str]:
     out += failed or ["None failed for good."]
     if live:
         over = any(d["used"] > book["ceiling"] for k, d in book["days"].items() if k in days) if book else False
-        over = over or cfg.get("ruler_hard_cap_on", True) is True and most_in(book, _window_hours(cfg)) > (book or {}).get("ceiling", 0)
+        over = over or cfg.get("ruler_hard_cap_on", True) is True and most_in(book, _window_hours(cfg), start.timestamp()) > (book or {}).get("ceiling", 0)
         n = sum(not x.startswith("- and ") for x in failed)
         out[short:short] = ["", "WHAT THE FIRST LIVE NIGHT WAS TO SHOW"] + _wanted(log, ended, n, over)
     out += [x for x in [_supplies(folder, spans)] if x]
