@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.4'
+PART_VERSION = '0.109.5'
 -- ai-feat-ambush: the ambush's actions and section (all the work: ai-ambush.lua). Its brain is off by
 -- default (ambush_on, brain/planner_ambush.py).
 -- beast_ambush {step = 'build' | 'arm'}: arming again renews it. Disarming also works while halted.

@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.4'
+PART_VERSION = '0.109.5'
 -- ai-feat-renewal (0.109): an old fort changes a little, seldom, and never what it still needs.
 --
 -- 5 Dec run: six forts, five years. Three or four fields of the first spring lay bare on dead

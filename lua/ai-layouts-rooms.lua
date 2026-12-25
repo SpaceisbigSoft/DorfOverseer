@@ -12,7 +12,7 @@
 -- A part of ai-layouts (as ai-layouts-kinds). Tested with tests/test_109_s10_styles.py.
 
 if not PART_LOCALS then qerror('ai-layouts-rooms is a part of ai-layouts; run ai-layouts') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-layouts-rooms'] = '0.109.4'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-layouts-rooms'] = '0.109.5'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local dig_rect, mark, add, has_tile, can_block = PART_LOCALS.dig_rect, PART_LOCALS.mark, PART_LOCALS.add, PART_LOCALS.has_tile, PART_LOCALS.can_block   -- (r9) the hub's locals
 

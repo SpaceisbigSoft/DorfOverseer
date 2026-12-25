@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import os
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -54,6 +55,22 @@ if OLD is None:
     # merge39's own source, run side by side. Without that commit nothing is compared.
     print(f"SKIPPED: a one-off proof that 0.105.40's cheaper gate scan answers as merge39's; it needs "
           f"commit {BASE}, not in this clone (the scan itself is tested by test_gates*.py and test_r3*_gates.py)")
+    sys.exit(0)
+# (0.109.5) and only for the scan it was made for: once lua/ai-gates-scan.lua was changed on purpose (0.105.41 on)
+# a full clone was red for ever, where a shallow one skipped. The scan of today is held by its own tests.
+E5 = "dd828175"
+
+
+def scan_as_proved() -> bool:
+    def text(s: str) -> str:
+        return re.sub(r"'0\.1\d\d\.\d+'", "'V'", s)
+    p = subprocess.run(["git", "show", f"{E5}:lua/ai-gates-scan.lua"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    return p.returncode == 0 and text(p.stdout) == text((ROOT / "lua" / "ai-gates-scan.lua").read_text(encoding="utf-8"))
+
+
+if not scan_as_proved():
+    print(f"SKIPPED: a one-off proof of 0.105.40's gate scan against merge39's; today's scan is a later one "
+          f"(commit {E5} has the one it proves; today's is tested by test_gates*.py and test_r3*_gates.py)")
     sys.exit(0)
 OLD_SRC = with_util(OLD, "ai-gates.lua")
 NEW_SRC = module_src("ai-gates.lua")

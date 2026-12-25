@@ -29,7 +29,7 @@
 --   (0.109.1) `shops` in the section: the workshops and furnaces unfinished, by kind.
 --@module = true
 
-PART_VERSION = '0.109.4'
+PART_VERSION = '0.109.5'
 
 local U = reqscript('ai-util')
 

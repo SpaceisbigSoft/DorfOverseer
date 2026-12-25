@@ -25,7 +25,7 @@
 --     free    n idle traps taken off: their mechanisms go to the lane's
 --@module = true
 
-PART_VERSION = '0.109.4'
+PART_VERSION = '0.109.5'
 
 local U = reqscript('ai-util')
 

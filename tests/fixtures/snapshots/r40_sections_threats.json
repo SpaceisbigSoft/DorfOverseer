@@ -53,6 +53,9 @@
   "down": 1,
   "holders": 1
  },
+ "seal_doors": {
+  "list": {}
+ },
  "sealed": {},
  "surface": {
   "list": {
