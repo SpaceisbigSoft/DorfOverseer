@@ -386,7 +386,7 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                     # (0.105.36) only the held shops are left out (was: the whole
                     # level, so two starts that carried the added Still held every
                     # workshops level); held whole when none of its own shops is left
-                    shops = list(p.action.get("shops") or [])
+                    shops = list_l(p.action.get("shops"))
                     added = {str(w) for w in (p.action.get("added_shops") or [])}
                     kept = [w for w in shops if str(w) not in out]
                     own = [w for w in shops if str(w) not in added]

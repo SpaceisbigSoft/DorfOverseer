@@ -71,7 +71,24 @@ function GAME.dig(cells, dry)
     for _, c in ipairs(cells) do table.insert(rel, {x = c.x - a.x, y = c.y - a.y, text = c.k}) end
     return (B().qf_try('dig', rel, a.z, a.x, a.y, dry, 1, false))
 end
+-- (0.112) quickfort takes every engine for 3x3 (its build.lua, 53.17) and asked nine free tiles of a bolt thrower, which
+-- stands on one: "build_unsuitable 6". It is placed as quickfort would, one tile big
+function GAME.thrower(p, dry)
+    local pos = xyz2pos(p.x, p.y, p.z)
+    if dfhack.buildings.findAtTile(pos) then return false, 'another building stands on the tile' end
+    if not dfhack.buildings.checkFreeTiles(pos, {x = 1, y = 1}) then return false, 'the tile is no free floor' end
+    if dry then return true end
+    require('dfhack.buildings')
+    local b, why = dfhack.buildings.constructBuilding({type = df.building_type.SiegeEngine, subtype = df.siegeengine_type.BoltThrower, pos = pos})
+    if not b then return false, tostring(why) end
+    pcall(function()
+        local bp = require('plugins.buildingplan')
+        if bp.isEnabled() and bp.isPlannableBuilding(b:getType(), b:getSubtype(), -1) then bp.addPlannedBuilding(b) end
+    end)
+    return true
+end
 function GAME.build(p, dry)
+    if p.text == 'it' then return GAME.thrower(p, dry) end
     local ok, run, st = B().qf_try(p.mode, {{x = 0, y = 0, text = p.text}}, p.z, p.x, p.y, dry, 1, false)
     if ok then return true end
     -- (0.111) what quickfort counted, for the reason told
@@ -401,6 +418,15 @@ local function id_of(kind, spot) return kind == 'refuge' and 'refuge' or kind ..
 
 local function load() local d = GAME.load(); d.works = d.works or {}; d.no = d.no or {}; HAD = d; return d end
 local function save(d) GAME.save(d); HAD = d end
+-- (0.112) a way in moves a tile when its gate changes: what was said of the ground there holds for it still
+local function near_no(d, kind, spot)
+    local x, y, z = tostring(spot):match('^(%-?%d+),(%-?%d+),(%-?%d+)$')
+    if not x then return nil end
+    for id, no in pairs(d.no) do
+        local k, a, b, c = id:match('^(%a+):(%-?%d+),(%-?%d+),(%-?%d+)$')
+        if k == kind and tonumber(c) == tonumber(z) and math.max(math.abs(a - x), math.abs(b - y)) <= 3 then return no end
+    end
+end
 local function wait(why, more)
     local r = {ok = false, waiting = true, rejected = true, error = why}
     for k, v in pairs(more or {}) do r[k] = v end
@@ -410,7 +436,7 @@ end
 local function refuse(d, id, w, why, dry)
     if not dry then
         local n = d.no[id] and d.no[id].n or 0
-        d.no[id] = {why = tostring(why):sub(1, 160), tick = GAME.tick(), n = n + 1}
+        d.no[id] = {why = tostring(why):sub(1, 160), tick = GAME.tick(), n = n + 1, v = 2}
         if w and w.site then            -- (what stands of it stays; the record goes, unless its bridge works)
             if w.linked_seen then w.given_up = d.no[id].why else d.works[id] = nil end
         end
@@ -426,7 +452,8 @@ function step(kind, spot, opts, dry)
     local w = d.works[id] or {kind = kind, spot = spot}
     if w.given_up then return {ok = false, rejected = true, error = 'given up: ' .. w.given_up} end
     if not w.site then
-        local no = d.no[id]
+        local no = d.no[id] or near_no(d, kind, spot)
+        if no and kind == 'bolts' and not no.v and no.why:find('build_unsuitable') then no = nil end      -- (0.112: before it, quickfort's nine tiles)
         local t = GAME.tick()
         if no and t >= no.tick and t - no.tick < RETRY * math.min(4, no.n or 1) then
             return {ok = false, rejected = true, refused = true, error = 'no place for it: ' .. no.why}
@@ -536,6 +563,9 @@ function step(kind, spot, opts, dry)
 end
 
 -- the refuge's piles set right and linked: {ok, drink, meals, links}
+MEALS_WANT = 2                 -- a head, kept in store (the pile's room is for MEALS_EACH)
+function GAME.fill(w, rows, dry) return reqscript('ai-defence-audit').fill(w, rows, dry) end
+function GAME.save_work(w) local d = load(); d.works.refuge = w; save(d) end
 function feed(w, L, dry)
     local made, out = 0, {ok = false, stage = 'feed'}
     for _, p in ipairs(L.pieces) do
@@ -553,8 +583,17 @@ function feed(w, L, dry)
         end
     end
     out.links = made
-    out.ok = made > 0 or dry == true
-    if not out.ok then out.rejected, out.nothing_to_do = true, true; out.error = out.error or 'its piles take from the fort\'s already' end
+    -- (0.112) a link alone brought nothing in 27 days: the loads are ordered (ai-defence-audit fill)
+    local rows = {}
+    for _, p in ipairs(L.pieces) do
+        local r = p.kind == 'Stockpile' and GAME.look(p)
+        if r and r.b then table.insert(rows, {n = p.n, kind = p.n == 'drink' and 'DRINK' or 'FOOD', b = r.b, want = w.site.n * (p.n == 'drink' and P().DRINKS_EACH or MEALS_WANT)}) end
+    end
+    local okf, f = pcall(GAME.fill, w, rows, dry)
+    if not okf then out.error = tostring(f):sub(1, 160); f = {made = 0, heading = 0} elseif not dry then GAME.save_work(w) end
+    out.made, out.heading, out.taken, out.why = f.made, f.heading, f.taken, f.why
+    out.ok = made > 0 or f.made > 0 or dry == true
+    if not out.ok then out.rejected, out.waiting = true, true; out.error = out.error or f.why or 'its piles hold what they should' end
     return out
 end
 
@@ -994,7 +1033,7 @@ function report()
         end)
         if w.kind == 'refuge' then
             r.box, r.n, r.level, r.mouth = L.safe, w.site.n, w.site.z, L.mouth
-            r.beds, r.want_drink, r.want_meals = 0, w.site.n * P().DRINKS_EACH, w.site.n * 2
+            r.beds, r.want_drink, r.want_meals = 0, w.site.n * P().DRINKS_EACH, w.site.n * MEALS_WANT
             for _, p in ipairs(L.pieces) do
                 local b = GAME.look(p)
                 if b and b.built then
@@ -1010,6 +1049,7 @@ function report()
                 elseif c.stays then stays[c.stays] = (stays[c.stays] or 0) + 1; any = true
                 else can = can + 1 end
             end
+            r.empty = type(w.fill) == 'table' and w.fill.why or nil                -- (0.112) what keeps its piles from filling
             r.inside, r.hiders, r.stays, r.in_use = home, can, any and stays or nil, GAME.in_use()
         end
         table.insert(out.works, r)
@@ -1018,7 +1058,7 @@ function report()
     out.refused = {}
     for id, no in pairs(d.no) do
         if not d.works[id] then
-            out.refused[id] = {why = no.why, retry_days = math.max(0, (RETRY * math.min(4, no.n or 1) - (t - no.tick)) // DAY)}
+            out.refused[id] = {why = no.why, retry_days = math.max(0, math.ceil((RETRY * math.min(4, no.n or 1) - (t - no.tick)) / DAY))}
         end
     end
     if next(out.refused) == nil then out.refused = nil end

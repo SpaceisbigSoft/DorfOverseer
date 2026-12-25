@@ -414,4 +414,6 @@ every look, so neither is a countdown. See `lua/ai-berserk-wake.lua`.
 `squad.rooms` but leaves the squad's row in `zone.squad_room_info`, its `mode` 0. A row alone doesn't mean the squad
 uses the zone: read `info.mode.whole` (0 = not used).
 
+- **A linked stockpile pulls nothing that stands in a barrel** (25 Dec, one refuge in a copy of fort B): two piles linked to four full food piles each, max_barrels 0, got no haul job in 27 days. Why is not proven (the links, or no barrel let in); 0.112 orders `StoreItemInStockpile` jobs itself (`pos` the tile, `item_subtype` the labour, the item as `Hauled`) and lets barrels in. Not yet seen in a game.
+- **Quickfort's `it` wants nine tiles** (0.112): its build.lua takes every siege engine without a size for 3x3, so a bolt thrower (1x1) is refused with `build_unsuitable 6`. It is placed with `constructBuilding`.
 - **Quickfort can place a bolt thrower and a reinforced wall** (0.110, read in 53.17-r1's scripts, not yet placed in a fort): `it` in build mode is a bolt thrower (1x1; its part, a bin, a chain, a mechanism; it shoots the fort's ordinary bolts), `CW` a reinforced wall (2 stones and a metal bar; `Cw` is the plain one). The part's job is `ConstructBoltThrowerParts`. A ballista takes three ballista parts, not one.

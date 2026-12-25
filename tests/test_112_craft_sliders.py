@@ -40,9 +40,9 @@ def ask(s, traits, before=(), **cfg):
 @test("Craft +100 changes an order in a third of the 38 reports (0.111: 10)")
 def _():
     assert not features.ERRORS, features.ERRORS
-    assert len(STATES) == 38
+    assert len(STATES) >= 38
     acts = [k for k, s in STATES.items() if [p.action for p in ask(s, {"craftsmanship": 100}).values()] != [p.action for p in ask(s, {}).values()]]
-    assert len(acts) >= 13, (len(acts), acts)
+    assert len(acts) * 3 >= len(STATES), (len(acts), acts)
     assert not any("saga_gems" in ask(s, {}) for s in STATES.values()), "nothing new at 0"
 
 

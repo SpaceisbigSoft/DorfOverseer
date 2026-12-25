@@ -116,6 +116,11 @@ class Void(Exception):
     """The run can't give a verdict; the words say why."""
 
 
+class Failed(Void):
+    """(0.112) What the AI had to build before the danger never came to be, and that is the finding."""
+    outcome = "fail"
+
+
 def write_json(path: Path, data: dict) -> None:
     from dfhack import write_atomic
     path = Path(path)
@@ -647,6 +652,9 @@ class Play:
                     d = d if isinstance(d, dict) else {}
                     if d.get("state") == "ready":
                         return f
+                    if d.get("state") == "stuck":        # (0.112) it says itself that waiting is no use
+                        raise (Failed if d.get("fail") is True else Void)(
+                            f"the {when['ready']} was given up after {gone:.0f} days: {str(d.get('why') or d.get('stage'))[:400]}")
                     if gone > when["days"]:
                         told = [str(d[k]) for k in ("state", "stage", "why", "wait") if d.get(k)] or ["not read"]
                         raise Void(f"the {when['ready']} was not ready in {when['days']} days ({', '.join(told)}): nothing was tested")
@@ -669,7 +677,7 @@ class Play:
             why = str(r.get("error") or "no answer")[:200]
         else:
             gone = [str(x) for x in as_list(r.get("removed"))]
-            why = ", ".join([f"{r[k]} {w}" for k, w in (("dug", "tile(s) dug"), ("built", "building(s) built")) if r.get(k)]
+            why = ", ".join([f"{r[k]} {w}" for k, w in (("dug", "tile(s) dug"), ("built", "building(s) built"), ("carried", "load(s) carried in by hand")) if r.get(k)]
                             + ([f"off the map: {', '.join(gone)}"] if gone else []))
         if why and why != getattr(self, "hurried", None):
             self.log(f"  day {day:.1f}, hurried on: {why}")
@@ -826,7 +834,7 @@ class Play:
                 step()
             out["outcome"], out["reasons"] = self.watch()
         except Void as e:
-            out["reasons"] = [str(e)]
+            out["outcome"], out["reasons"] = getattr(e, "outcome", "void"), [str(e)]
         except KeyboardInterrupt:
             out["reasons"] = ["stopped by hand"]
         except Exception as e:  # noqa: BLE001  (a run that broke is no evidence)

@@ -132,7 +132,7 @@ def _():
     assert len(p["plan"]) == 3 and all(len(x) <= 160 for x in p["plan"]) and "..." not in "".join(p["plan"])
     assert p["effects"]["mining"] == "veins mined while bars under 65" and p["design"] == ["scale 96 percent"]
     assert p["eras"][0]["title"] == "The Age of Nesik" and p["guide"].endswith("a...") and len(p["guide"]) <= 400
-    src = (ROOT / "lua/ai-bridge-actions.lua").read_text(encoding="utf-8")
+    src = (ROOT / "lua/ai-bridge-actions-lore.lua").read_text(encoding="utf-8")
     keep = src[src.index("    local function says(v, max)"):]
     kept = keep[keep.index("[^%w") + 4:keep.index("]'")].replace("\\'", "'").replace("%", "")
     for x in p["plan"] + p["design"]:                     # nothing left for the bridge to strike out

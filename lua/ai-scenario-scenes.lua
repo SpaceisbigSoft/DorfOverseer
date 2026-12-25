@@ -406,6 +406,24 @@ local function lake() return reqscript('ai-lake-cistern') end
 function lake_row() return try(function() return lake().report() end) end
 
 local KEPT = {}
+DAY = 1200
+STORES_DAYS = 28              -- (0.112) the refuge stands and its piles stay short so long: no more waiting, and why
+GROUND_DAYS = 14              -- no work begun and the ground refused so long: likewise
+SHORT, NONE = SHORT or {}, NONE or {}
+local function since(book, kind, yes, t)
+    if not yes then book[kind] = nil return 0 end
+    if not book[kind] or book[kind] > t then book[kind] = t end
+    return t - book[kind]
+end
+-- why the ground takes no such work (every place asked for was refused, none is under way), or nil
+local function refused(kind)
+    local said = {}
+    for id, no in pairs(try(function() return reqscript('ai-defence-works').report().refused end) or {}) do
+        if id == kind or id:find('^' .. kind .. ':') then table.insert(said, id .. ' ' .. tostring(no.why)) end
+    end
+    table.sort(said)
+    return said[1] and table.concat(said, '; '):sub(1, 300) or nil
+end
 function bench()
     local t = try(now)
     if not t then return {} end
@@ -417,10 +435,16 @@ function bench()
             local ready = w.state == 'ready' and w.linked == true and w.up == false
             local short = kind == 'refuge' and ready and ((w.drink or 0) < 2 * (w.hiders or 999) or (w.meals or 0) < (w.hiders or 999))
             local row = {state = ready and not short and 'ready' or 'building', stage = short and 'stores' or w.stage, wait = w.wait,
-                         why = short and ('%s drink and %s meals for %s'):format(tostring(w.drink), tostring(w.meals), tostring(w.hiders)) or nil}
+                         why = short and ('%s drink and %s meals for %s'):format(tostring(w.drink), tostring(w.meals), tostring(w.hiders))
+                             .. (w.empty and ': ' .. w.empty or '') or nil}
             if not best or row.state == 'ready' then best = row end
         end
-        out[kind] = best or {state = 'none', stage = 'not begun'}
+        if kind == 'refuge' and since(SHORT, kind, best and best.stage == 'stores', t) >= STORES_DAYS * DAY then
+            best.state, best.fail, best.why = 'stuck', true, ('its piles were not filled in %d days: %s'):format(STORES_DAYS, best.why)
+        end
+        local no = not best and refused(kind) or nil
+        if since(NONE, kind, no, t) >= GROUND_DAYS * DAY then best = {state = 'stuck', stage = 'no place', why = no} end
+        out[kind] = best or {state = 'none', stage = 'not begun', why = no}
     end
     local r = lake_row()
     if r then

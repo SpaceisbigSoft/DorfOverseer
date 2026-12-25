@@ -32,7 +32,7 @@ CONFIG = {
     "defence_refuge_on": False,         # 5.2
     "defence_refuge_min_citizens": 25,
     "defence_refuge_cooldown_ticks": 300,
-    "defence_refill_cooldown_ticks": 3 * TICKS_PER_DAY,
+    "defence_refill_cooldown_ticks": TICKS_PER_DAY,
     "defence_line_on": False,           # 5.3
     "defence_line_min_citizens": 15,
     "defence_line_cooldown_ticks": 300,
@@ -99,7 +99,11 @@ def line_at(s: dict, e: dict) -> dict | None:
 
 
 def _refused(s: dict, wid: str) -> str:
-    r = _d(_d(section(s).get("refused")).get(wid))
+    no = _d(section(s).get("refused"))
+    r = _d(no.get(wid))
+    if not r and ":" in wid:              # (0.112) a way in whose first tile moved with its gate: the same ground
+        kind, spot = wid.split(":", 1)
+        r = next((_d(v) for k, v in no.items() if str(k).startswith(kind + ":") and _near(_at_of({"spot": str(k).split(":", 1)[1]}), _at_of({"spot": spot}))), {})
     return str(r.get("why") or "refused") if (_int(r.get("retry_days")) or 0) > 0 else ""
 
 
@@ -249,10 +253,12 @@ def _refuge(s, ctx, m, proposals, notes, short) -> None:
         last = m.get("filled")
         if low or not _is_int(last) or not 0 <= ctx.now - last < SEASON:
             m["filled"] = ctx.now
+            if low and w.get("empty"):
+                notes.append(f"the refuge is not filled yet: {game_text(w['empty'], 240)}")
             proposals.append(Proposal("defence_refill", {"type": "defence_work", "kind": "refuge", "n": n},
                                       f"the refuge at elevation {_elev(s, w.get('level'))} holds {w.get('drink') or 0} of "
                                       f"{w.get('want_drink')} drink and {w.get('meals') or 0} of {w.get('want_meals')} meals: "
-                                      "its piles take from the fort's fullest", 6))
+                                      "loads from the fort's fullest piles are ordered, a few at a time", 6))
         return
     if not w and _refused(s, "refuge"):
         notes.append(f"no place for a refuge: {game_text(_refused(s, 'refuge'), 120)}")
@@ -363,10 +369,11 @@ def refuge_holds(s: dict) -> tuple[bool, str]:
     drink, meals = _int(w.get("drink")), _int(w.get("meals"))
     if w.get("up") is None or w.get("linked") is not True or w.get("given_up") or drink is None or meals is None:
         return False, "it is still being built" if not w.get("given_up") else "it was given up"
+    why = f" ({game_text(w['empty'], 200)})" if w.get("empty") else ""
     if drink < 2 * n:
-        return False, f"it holds {drink} drink for {n}"
+        return False, f"it holds {drink} drink for {n}{why}"
     if meals < n:
-        return False, f"it holds {meals} meal(s) for {n}"
+        return False, f"it holds {meals} meal(s) for {n}{why}"
     return True, ""
 
 
