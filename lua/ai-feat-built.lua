@@ -136,7 +136,7 @@ end
 
 local function describe(b, rec, now, tools)
     local r = {id = b.id, kind = kind_of(b), x = b.centerx, y = b.centery, z = b.z, e = tools.ez(b.z),
-               days = math.max(0, (now - rec.t) // DAY), re = rec.re or nil, own = own(b) or level_piece(b) or nil}
+               days = math.max(0, (now - rec.t) // DAY), re = rec.re or nil, back = rec.back, back_why = rec.back and rec.why or nil, own = own(b) or level_piece(b) or nil}
     if r.kind == 'Trap' then r.trap = trap_of(b) end
     local j = job_of(b)
     local okp, planned = pcall(function() return tools.bp and tools.bp.isPlannedBuilding(b) end)
@@ -252,6 +252,29 @@ function settle_owed()
     if #st.owed > 0 and pay_owed(st, now_tick()) then U.site_put(KEY, st); LAST = nil end
 end
 
+-- (0.113) Builders the game turned back ("... cancels Construct building: Dangerous terrain"): counted at the piece they
+-- stood by. The shore well of 25 Dec waited 97 days in one game and stood in none of five; it was told as "nobody has
+-- come", while the states show a builder on it and the game its word for turning one back. True when a record changed.
+NEAR_BUILDER, HEARD = 6, HEARD or nil
+function turned_back(open_, now)
+    local from, any = HEARD, false
+    HEARD = now
+    if not from or from >= now then return false end
+    local ok, list = pcall(function() return reqscript('ai-hazards').announcements(from + 1) end)
+    for _, r in ipairs(ok and type(list) == 'table' and list or {}) do
+        local why = tostring(r.text):lower():match('cancels construct building: (.+)')
+        if why and r.x then
+            local best, far
+            for _, o in ipairs(open_) do
+                local d = math.max(math.abs(o.b.centerx - r.x), math.abs(o.b.centery - r.y))
+                if d <= NEAR_BUILDER and math.abs(o.b.z - r.z) <= 1 and (not far or d < far) then best, far = o.rec, d end
+            end
+            if best then any = true; best.back, best.why = (tonumber(best.back) or 0) + 1, why:gsub('[%.%s]+$', ''):sub(1, 40) end
+        end
+    end
+    return any
+end
+
 function watch()
     local now = now_tick()
     local st = load_state()
@@ -291,6 +314,7 @@ function watch()
         return p.b.id < q.b.id
     end)
     for i = #open_, SEEN_MAX + 1, -1 do st.seen[tostring(open_[i].b.id)] = nil end
+    if turned_back(open_, now) then changed = true end
     if changed then U.site_put(KEY, st) end
     local tools = {memo = {}, ez = function(z) return z end}
     pcall(function() local off = builder().elevation_offset(); tools.ez = function(z) return z + off end end)
