@@ -1,7 +1,7 @@
 # The bench of 0.109.2: what each scenario tells, and how to read it
 
 Started by `Work\Start bench of 0.109.2.ps1` (24 Dec 2026, code `a09c927a`): four test games on copies of saves. No tokens.
-**No result is written here yet.** Results: `Work\bench-0.109.2\<letter>\batch.json`, and one file for each run beside it.
+**Results: the last section.** Files: `Work\bench-0.109.2\<letter>\batch.json`, and one file for each run beside it.
 
 | Slot | Save | Scenarios |
 | --- | --- | --- |
@@ -97,3 +97,16 @@ One of eleven made berserk by writing his mood, as the old bench did: quick, no 
 | `first_*`: a fail | the feature stays unproven; no reason against a night |
 
 Not played here: `goblins`, `were_inside`, `two`, `beast_gate`, `birds`, `leash` (their last results are 0.109.1's: `docs/bench-0.109.1.md`).
+
+## Results (24 Dec 2026, 18:37 to about 19:40)
+
+| Scenario | Verdict | What it showed |
+| --- | --- | --- |
+| `berserk` x3 | pass x3 | He was dead on day 0.14, 0.68, 0.06; one other dead in the first (a soldier sent at him). Soldiers sent after 53, 328, 3 ticks; the 328 were a wait with him shut in alone |
+| `siege` event | void, the fort HELD | DF sent 50 (44 goblins, 6 dwarves of theirs) from 36 tiles, on the map on day 5.25. The squads went out at a judged 1.2x and killed 47 by the saga's lines (34 by the siege summary, written earlier); 0 dead; nobody got in |
+| `siege` march | void | No goblin army was on its way to a site in that save |
+| `first_hospital` | pass | All goods carried in by day 8.8; 22 of 23 jobs marked first came, 8 of 11 unmarked |
+| `first_books` | void | Nothing written in 56 days with paper, scholars and a scribe there; the ravens make it void. Still unproven |
+| `first_display` | pass | A fourth artifact on show on day 12.7 |
+| `ruler_scripted` | **fail** | "no promise was kept": 30 of 30 building starts refused, "a danger is about", for five ravens at the map's edge that the brain rightly took for calm. Nothing was dug. The fort was well: 0 dead, 0 errors, 11.9 drinks and 49 meals a head. Mended in 0.109.3 |
+| `ruler_hang` | see the result file | It was still running when this was written |

@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.2'
+PART_VERSION = '0.109.3'
 -- ai-feat-donow (0.109): the one place that sets DF's "do now" on a job (job.flags.do_now, DO_ME_NOW).
 --
 -- The flag is one bit, no rank: DF gives such a job out before those without it, and DFHack's

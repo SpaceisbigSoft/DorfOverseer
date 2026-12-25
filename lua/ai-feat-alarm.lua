@@ -21,7 +21,7 @@
 -- With `smithy` (a soldier has no weapon) the forges, smelters and wood furnaces too (0.109).
 --@ module = true
 
-PART_VERSION = '0.109.2'
+PART_VERSION = '0.109.3'
 
 WATCH = WATCH or {}              -- the ids asked for (kept across commands)
 WATCH_MAX = 40

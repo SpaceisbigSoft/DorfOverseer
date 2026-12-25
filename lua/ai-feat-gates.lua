@@ -22,7 +22,7 @@
 -- this file missing) they do as before.
 --@module = true
 
-PART_VERSION = '0.109.2'
+PART_VERSION = '0.109.3'
 
 local U = reqscript('ai-util')
 

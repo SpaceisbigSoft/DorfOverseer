@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.2'
+PART_VERSION = '0.109.3'
 -- ai-feat-decor (0.109.2, brain/features/f_decor.py): what a room is worth finishing, how far the halls are
 -- finished, and a workshop put up in a hall that stands.
 --

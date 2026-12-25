@@ -557,3 +557,9 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **Suits**: a lease promises at most 5 more than the soldiers; look whether it closes `met` inside 350 days.
 - **Hospital**: `supplies.hospital` (really inside) against `locations.list[].have` (promised). When soap reaches 5 and cloth and thread 2 in several forts, `ruler_stores_on` can go on again.
 - **Renewal**: `renewal.errors.furniture` must be gone; before, "Cannot be used as a module" in every report.
+
+## 0.109.3: weapons, records, the ruler's start
+- **Bare soldiers:** with places empty of a weapon and none free, `orders_first` names the weapon's job after a day ("while soldiers have no weapon"). The monthly rows' weapon gaps should fall within weeks. Armour comes a little later.
+- **`fight_record`** (journal, one line a fight): the odds judged, killed, left, lost. Compare fliers apart from walkers: a crossbow squad against giant birds was judged 1.2-1.7x and killed none.
+- **Fewer refusals:** `gear_fix` "nothing to fix", `mood_reserve` "no spare tame animal", `squad_fill` "0 added".
+- **The ruler** (only where on): `start_project` with `ruler: true` taken with ravens far off, and still refused with a danger near (`projects.ruler_danger` says why). Under the `build` stance a statue in the least worthy hall, 14 days apart.
