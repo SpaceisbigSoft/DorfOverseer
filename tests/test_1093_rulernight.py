@@ -142,7 +142,7 @@ def _():
         assert "keeper is running" in check(root, now=now)[1]
         os.utime(root / "logs" / "heartbeat", (now - 900, now - 900))
         go, text = check(root, now=now)
-        assert go and "at most 270,000" in text, text
+        assert go and "at most 135,000 tokens in any 20 hours" in text, text      # (0.111; two days' worth before)
         purse = root.parent / "purse"
         t = ruler_purse.ask(purse, "DF-AI-F", "council", 4000, now, GOOD)["ticket"]
         ruler_purse.done(purse, t, 120_000, now, "limit")
