@@ -983,7 +983,8 @@ def note_design(p, r: dict, state: dict, memory, now: int) -> list[str]:
         e["reasons"] = _reasons(r)
         codes = {x.get("code") for x in e["reasons"]}
         if a.get("by") == "library":
-            if codes and codes <= {"SLOTS", "TIMES"}:      # (0.109.4) not now: nothing is wrong with the site
+            # (0.109.4) the ruler's, not now (his place taken, a danger): nothing is wrong with the site
+            if a.get("ruler") is True and codes and codes <= {"SLOTS", "TIMES"}:
                 out.append(f"design: {e.get('name')} waits: {reason_text(e['reasons'][0])}")
                 return out
             e.setdefault("tried", [])
