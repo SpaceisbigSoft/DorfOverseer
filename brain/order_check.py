@@ -427,8 +427,23 @@ LAVISH_NEEDS = 4        # (0.107.1) solid ingredients a lavish meal takes
 def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | None:
     """None: the order may go. Else why it's held (select() lists it)."""
     a = p.action
-    if a.get("type") != "work_order" or p.rule in ORDER_CHECK_EXEMPT:
+    if a.get("type") != "work_order":
         return None
+    from planner_stock_word import order_held          # (0.110) a heap the dwarves turned down; the reserves' orders too
+    held_ = order_held(p, s, cfg)
+    if held_:
+        return held_
+    a = p.action
+    if p.rule in ORDER_CHECK_EXEMPT:
+        return None
+    from planner_order_life import never_held          # (0.110) none of its orders ever made a piece
+    held_ = never_held(p, s, memory, cfg, now)
+    if not held_:
+        from planner_order_hands import hands_held     # (0.110) luxury waits while the benches wait for hands
+        held_ = hands_held(p, s, memory, cfg)
+    if held_:
+        return held_
+    a = p.action
     if not cfg.get("order_check", True):
         return None
     recipe = str(a.get("recipe"))
@@ -506,6 +521,8 @@ def note_order_loop(p, r: dict, s: dict, memory, now: int, cfg: dict = PLANNER_C
     if not recipe:
         return
     material = (o or {}).get("material")
+    from planner_stock_word import note_stuck
+    note_stuck(memory, recipe, material, o, s, now, cfg)          # (0.110) by material; a heap nobody took from is written off
     act = {"recipe": recipe, "material": material}
     chk = order_feasible(recipe, s, act, cfg, exclude_id=a.get("order_id"))
     jobs = _d((o or {}).get("jobs"))
@@ -548,8 +565,10 @@ def drink_fruit_rule(s: dict, memory, proposals: list) -> None:
                 and (o.get("amount_left") or 0) > 0 and isinstance(o.get("id"), int)
                 and not int(_int(_d(o.get("jobs")).get("n")) or 0) > 0):
             growths = _d(s.get("stocks")).get("plant_growths", 0)
+            # (0.110) one that brewed what fruit there was is done, not stuck: its recipe is not held for it
+            some = (_int(o.get("amount_total")) or 0) > (_int(o.get("amount_left")) or 0)
             proposals.append(Proposal("drink_fruit", {"type": "cancel_work_order", "order_id": o["id"],
-                                                      "stuck": "brew_drink_from_fruit"},
+                                                      **({} if some else {"stuck": "brew_drink_from_fruit"})},
                                       f"no fruit a still can brew ({growths} growths, none fermentable): "
                                       "cancel the fruit brew, its jobs only tie up the stills", 2))
             break

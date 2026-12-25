@@ -269,6 +269,9 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                 held.append(f"{p.rule}: already acted this cycle")
                 continue
             sc = _d(_d(getattr(memory, "stuck_cancelled", None)).get(str(p.action.get("recipe"))))
+            if sc:                                       # (0.110) held in the material that stuck, not in every one
+                from planner_stock_word import hold_for
+                sc = hold_for(memory, p.action, sc, state, cfg)
             # (0.100.1, review) the fort's own drink and food are never held back by
             # an earlier stuck order of the same recipe (it stalled for want of a
             # still or barrels, which those rules check): brewing stopped 28 days

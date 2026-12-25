@@ -379,6 +379,12 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
                 del memory.order_watch[k]
 
     _step(orders_seen)
+    from planner_stock_word import note as note_heaps
+    notes += _step(note_heaps, s, state, memory, cfg) or []     # (0.110) ore, gems, thread ... DF refuses left out
+    from planner_order_life import note as note_life
+    notes += _step(note_life, s, state, memory, cfg) or []      # (0.110) each AI order from placed to ended
+    from planner_order_hands import note as note_hands
+    _step(note_hands, s, state, memory, cfg)                    # (0.110) jobs waiting at the benches against free hands
     if "orders" not in errors:
         from order_effect import note_orders as _order_effect    # (fix148 O2) local: planner's names stay
         notes += _step(_order_effect, s, memory, now, cfg) or []     # an AI order gone, nothing made: "none"

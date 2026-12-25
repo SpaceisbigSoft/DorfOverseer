@@ -655,6 +655,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "built_first": lambda f: {"ids": [f.building]},
     "library_first": lambda f: {},
     "carry_first": lambda f: {},
+    "stock_look": lambda f: {"list": "ore", "material": "HEMATITE"},
     "mission_opts": lambda f: {"row_ticks": True, "other_goals": False, "data_tick": True},
     "send_envoy": lambda f: {"goal": "make_contact", "site_id": 1},
     "muster_stay": lambda f: {"squad_id": f.squad, **f.xyz},

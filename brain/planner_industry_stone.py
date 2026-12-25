@@ -140,19 +140,41 @@ def _kiln_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
 INDUSTRY_SHOPS = ["WoodFurnace", "Smelter", "MetalsmithsForge"]
 
 
+def _fuel_trim_rule(s: dict, cfg: dict, proposals: list) -> None:
+    """Coke orders still waiting while there is fuel enough. (0.110) Its own rule: it stood behind _industry_rules' look
+    for uncovered ore, so with the last vein dug the coke orders kept the smelter."""
+    su = _d(s.get("supplies"))
+    # (0.100.1, review) waiting coke orders go only at twice the threshold:
+    # at 39/40 fuel they were ordered and cancelled by turns
+    if (su.get("fuel") or 0) >= 2 * cfg["coke_when_fuel_below"]:
+        # fuel enough: the AI's coke orders still waiting go (0.54 piled a dozen
+        # on the one smelter, ahead of pig iron and steel)
+        waiting = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("by_ai")
+                   and o.get("recipe") in COAL_STONES.values() and (o.get("amount_left") or 0) > 0]
+        if waiting:
+            proposals.append(Proposal("fuel_trim", {"type": "cancel_work_order", "order_id": waiting[0]["id"]},
+                                      f"{su.get('fuel')} charcoal and coke in stock and {len(waiting)} coke order(s) "
+                                      "still waiting: cancel one (the smelter has other work)", 5))
+
+
 def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, notes: list) -> None:
     """Metal: once ore is uncovered near the fort, the furnaces and forge;
     a vein of the most wanted metal mined while bars run low; charcoal for
     the smelter. Smelting itself is DFHack's smelting orders (_smelting_rule)."""
     ores = {k: v for k, v in _d(_d(s.get("industry")).get("ores")).items() if isinstance(v, dict)}
-    if not ores or young_fort(s, cfg) and not has_farms(s):
+    # (0.110) with the last vein dug the ore in store is still smelted and the coke orders still end
+    from planner_stock_word import on as word_on
+    dug = word_on(cfg) and bool(_d(_d(s.get("industry")).get("ore_stock_by")))
+    if ores and not (young_fort(s, cfg) and not has_farms(s)) or word_on(cfg):
+        _fuel_trim_rule(s, cfg, proposals)
+    if not (ores or dug) or young_fort(s, cfg) and not has_farms(s):
         return
     b = s["buildings"]
     missing = [w for w in INDUSTRY_SHOPS if not _has_shop(b, w)]
     open_ = [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]
     import planner_capacity      # (0.106 benches) the three as one urgent step once ore and fuel are in reach
     trio = bool(missing) and planner_capacity.on(cfg) and planner_capacity.trio_rule(s, cfg, proposals, notes)
-    if missing and not trio and not _workshops_busy(open_):
+    if missing and ores and not trio and not _workshops_busy(open_):
         best = next((m for m in GEAR_ORDER_METALS if m in ores), next(iter(ores)))
         proposals.append(Proposal("industry", {"type": "start_project", "kind": "workshops", "shops": missing},
                                   f"{ores[best]['tiles']} tiles of {best.lower()} ore uncovered near the fort: "
@@ -182,17 +204,6 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
     coal = sorted(((int(_d(v).get("n") or 0), k) for k, v in _d(_d(s.get("stone_use")).get("economic")).items()
                    if k in COAL_STONES and int(_d(v).get("n") or 0) > 0), reverse=True)
     coke_made = False
-    # (0.100.1, review) waiting coke orders go only at twice the threshold:
-    # at 39/40 fuel they were ordered and cancelled by turns
-    if (su.get("fuel") or 0) >= 2 * cfg["coke_when_fuel_below"]:
-        # fuel enough: the AI's coke orders still waiting go (0.54 piled a dozen
-        # on the one smelter, ahead of pig iron and steel)
-        waiting = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("by_ai")
-                   and o.get("recipe") in COAL_STONES.values() and (o.get("amount_left") or 0) > 0]
-        if waiting:
-            proposals.append(Proposal("fuel_trim", {"type": "cancel_work_order", "order_id": waiting[0]["id"]},
-                                      f"{su.get('fuel')} charcoal and coke in stock and {len(waiting)} coke order(s) "
-                                      "still waiting: cancel one (the smelter has other work)", 5))
     if (furnaces.get("Smelter") and "fuel" in su and 0 < (su.get("fuel") or 0) < cfg["coke_when_fuel_below"]
             and coal and not queued(s, set(COAL_STONES.values()), ai_only=True)):
         n, k = coal[0]
