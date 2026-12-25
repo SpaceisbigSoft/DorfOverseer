@@ -77,7 +77,10 @@ def purse_cfg(cfg) -> dict:
     flight, least = cfg.get("ruler_flight_s"), ruler_call.timeout_s(cfg) + 120
     flight = max(flight, least) if type(flight) in (int, float) and 0 < flight < float("inf") else max(600, least)
     return {"pc_token_cap": cap, "used_elsewhere": max(0, used - own) if type(used) is int else 0,
-            "ruler_day_share": cfg.get("ruler_day_share"), "ruler_flight_s": flight}
+            "ruler_day_share": cfg.get("ruler_day_share"), "ruler_flight_s": flight,
+            # (0.111) the cap holds for a night too, midnight or not, and for what a call really costs
+            **({"ruler_window_h": cfg.get("ruler_window_h"), "ruler_margin": cfg.get("ruler_margin")}
+               if cfg.get("ruler_hard_cap_on") is True else {})}
 
 
 class Job:

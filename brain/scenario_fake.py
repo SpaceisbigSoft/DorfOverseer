@@ -44,13 +44,13 @@ class FakeSlot:
                            "grow": {"die": [(50, 20)], "cause": "THIRST"}, "thirst": {"drink_back": 99}, "berserk": {"gone": 99},
                            "raid20": {"drink_end": 1}, "walking_dead": {"gone": 99}, "caravan": {"deal": None}, "two": {"gone": 99},
                            "ruler_off": {"opened": 1, "sent": 1, "acts": True}, "ruler_scripted": {"sent": 0},
-                           "ruler_hang": {"stall": 180.0}, "ruler_live": {"result": "missed"}}
+                           "ruler_hang": {"stall": 180.0}, "ruler_dry": {"spent": 160_000}, "ruler_live": {"result": "missed"}}
                           .get(name, {"die": [(8, 20), (8, 21), (8, 22)]}))
         elif play == "void":
             self.s.update({"smoke": {"cycles": False}, "calm": {"own_danger": 3}, "stranded": {"shut": None},
                            "mood": {"place": False}, "grow": {"stock_read": False}, "berserk": {"mad": False},
                            "caravan": {"comes": None}, "two": {"second": False}, "ruler_off": {"mode": "live"}, "ruler_scripted": {"result": None},
-                           "ruler_hang": {"hangs": 0}, "ruler_live": {"tokens": 0},
+                           "ruler_hang": {"hangs": 0}, "ruler_dry": {"spent": 0}, "ruler_live": {"tokens": 0},
                            "beast_bait": {"room": None}, "beast_ambush": {"room": None}, "siege": {}}.get(
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
         if name in ("vampire", "thief"):         # (0.110)
@@ -130,6 +130,11 @@ class FakeSlot:
             return []
         return [{"kind": "decision", "rule": "trade", "action": {"type": "trade_deal"}, "result": {"ok": True, "traded": True}}]
 
+    def _dry(self) -> dict:
+        from ruler_dry import SCRIPT
+        n = self.s.get("spent", 126_000)
+        return {"cases": list(SCRIPT), "told": 12, "budget": 1, "spent": n, "ceiling": 135_000} if n else {}
+
     def ruler(self) -> dict:
         """(0.109) What scenario_ruler.read finds in a run's logs."""
         s = self.s
@@ -139,7 +144,7 @@ class FakeSlot:
                 "opened": [{"id": 1, "row": "hall:temple", "name": "Bell Hall"}] if on and s["opened"] else [],
                 "closed": rows if on and s["opened"] and s["result"] else [],
                 "answers": 2 if s["tokens"] else 0, "tokens": s["tokens"], "tokens_by": {"council": s["tokens"]} if s["tokens"] else {},
-                "tokens_unread": 0, "hangs": s["hangs"], "no_answer": {"timeout": s["hangs"]} if self.kind == "hang" and s["hangs"] else {},
+                "tokens_unread": 0, "hangs": s["hangs"], "dry": self._dry() if self.kind == "dry" else {}, "no_answer": {"timeout": s["hangs"]} if self.kind == "hang" and s["hangs"] else {},
                 "steps": {"sent": {"start_project": s["sent"]} if on and s["sent"] else {}, "refused": {}, "refused_n": 0,
                           "ruler_finished": 1 if on else 0, "fort_finished": 5},
                 "dig": {"with": s["dig_with"] if on else None, "without": 32.0, "days_with": 40.0 if on else 0.0, "days_without": 90.0,
@@ -211,7 +216,7 @@ class FakeSlot:
         if self.past("blind"):
             raise RuntimeError("no answer")
         t, dead = self.abs(), self.dead()
-        if (self.kind in ("grow", "ruler", "hang") or self.kind == "first" and not SCENARIOS[self.name]["stage"]) and self.stage_at is None:
+        if (self.kind in ("grow", "ruler", "hang", "dry") or self.kind == "first" and not SCENARIOS[self.name]["stage"]) and self.stage_at is None:
             self.stage_at = t                         # (nothing is staged: its days are counted from the first look)
         phase = int((t - self.zero) / MOON_TICKS + 15) % 28
         over = self.kind in ("threat", "thief", "vampire") and self.past("gone") and not self.s.get("blind_reach")

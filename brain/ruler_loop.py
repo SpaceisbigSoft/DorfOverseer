@@ -64,11 +64,14 @@ CONFIG = {
     "ruler_decree_days": 60,           # a decree is tried this long
     "ruler_dir": "",                   # the purse's folder; "": beside the PC's token file
     "ruler_day_share": 0.9,
+    "ruler_hard_cap_on": True,         # (0.111) the cap holds in any ruler_window_h hours, and a call reserves what calls really cost
+    "ruler_window_h": 20,
+    "ruler_margin": 3,                 # ...so many times its estimate until the first one has told
     "ruler_flight_s": 600,
     "ruler_call_s": 180,
 }
 # real seconds before the purse is asked again, by what it said
-AGAIN_S = {"call in flight": 60, "daily budget": 1800, "provider cooldown": 3600, ruler_call.PAID_KEY: 86400}
+AGAIN_S = {"call in flight": 60, "daily budget": 1800, "night budget": 1800, "provider cooldown": 3600, ruler_call.PAID_KEY: 86400}
 AGAIN_OTHER_S = 600
 SPOT_S = 600
 BAD_ANSWERS = 3                        # answers in a row that couldn't be used: the turn counts as held
@@ -580,6 +583,9 @@ def _harvest(book, the_menu, cat, s, memory, cfg, now, run, mode, notes) -> list
         offers = _offers(cat, book, s, memory, cfg, now, notes)
         menu = [x for x in the_menu() if x.get("id") in p["rows"]]
         answer, problems = turn.check_council(r["text"], menu, offers, book, now, cfg)
+    if kind != "founding" and answer is not None and problems and LIVE["honest"] \
+            and not (answer["agenda"] or answer["stance"] or answer["decrees"] or answer["close"]):
+        answer = None                          # (0.111) all he said was refused: that is no "keep the course"
     events = [{"event": "answer", "of": kind, "model": getattr(job, "model", ""), "used": answer is not None, "tokens": r.get("used"), "problems": [str(x)[:120] for x in problems[:8]]}]
     LIVE["trouble"] = "unusable" if answer is None else ""
     if answer is None:

@@ -46,6 +46,7 @@ DECREES = {"name_hall": "a hall is to be called", "name_squad": "a squad is to b
 # why there was no answer, for the owner: what it means and what he can do. Others are told as they are.
 TROUBLE = {
     "daily budget": "the day's token budget is used up; it asks again after midnight",
+    "night budget": "the token budget is used up for this night: it holds for any twenty hours, midnight or not",
     "provider cooldown": "it rests after the subscription's limit was reached",
     "rate limit": "the subscription's limit is reached; it rests for five hours or more",
     "overage": "Claude would have charged extra usage: the call was dropped, and no other is made for 28 days",
@@ -56,6 +57,10 @@ TROUBLE = {
     "api backend refused": "config.json asks for the paid API, and the ruler only uses the subscription",
     "purse unavailable": "its token count can't be read or written, so it asks nothing",
     "the model was refused": "the subscription does not offer the model it asked for",
+    **dict.fromkeys(("worker exited", "watchdog exited", "could not run call", "invalid reply", "reply too large", "backend failed"),
+                    "the program that asks the AI broke off without an answer"),
+    "could not start call": "the program that asks the AI could not be started on this PC",
+    "the service is overloaded": "Claude's service was overloaded just then",
     "timeout": "the AI did not answer in time", "unusable": "the AI's last answer could not be used",
     "the answer came too late": "the AI's last answer came too late for the fort"}
 QUIET = ("call in flight", "stopped", "killed", "the ruler is switched off")      # no trouble: another fort asks, or you said so
