@@ -786,7 +786,7 @@ BUILTIN_PRESET_RULES = {
                     fortify_entrances = true, levels = {garden = false},
                     keep_enemy_gear = true,      -- (0.105.27) invaders' gear kept, not melted
                     missions = 'all'},
-    ['Monastery'] = {attack_policy = 'never', levels = {barracks = false, archery = false, jail = false},
+    ['Monastery'] = {attack_policy = 'never', taverns = 'open', levels = {barracks = false, archery = false, jail = false},
                      missions = 'all'},
     -- (0.105.24) visitors are the Merchant city's point: never shut out for the mayor's sake
     ['Merchant city'] = {missions = 'all',
@@ -1001,6 +1001,23 @@ do
         return out
     end
     function for_ai(s) local out = base_for_ai(s); out.invite_beast = sanitize(s).invite_beast; return out end
+end
+
+-- (0.110) Who may come into the taverns (brain/planner_taverns.py): private (citizens only, as every
+-- other room), one more tavern open to visitors, or the whole fort open (the Monastery).
+TAVERN_CHOICES = {'private', 'public', 'open'}
+TAVERN_NAMES = {private = 'private', public = 'private and one public', open = 'open to all visitors'}
+RULE_CHOICES.taverns = TAVERN_CHOICES
+table.insert(PRESET_RULE_KEYS, 'taverns')
+do
+    local base_defaults, base_sanitize, base_for_ai = defaults, sanitize, for_ai
+    function defaults() local d = base_defaults(); d.taverns = 'private'; return d end
+    function sanitize(s)
+        local out = base_sanitize(s)
+        out.taverns = one_of(type(s) == 'table' and s.taverns, TAVERN_CHOICES, 'private')
+        return out
+    end
+    function for_ai(s) local out = base_for_ai(s); out.taverns = sanitize(s).taverns; return out end
 end
 
 if dfhack_flags.module then

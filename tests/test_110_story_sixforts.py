@@ -75,7 +75,7 @@ def launcher(docs, letter) -> str:
 def play(docs, letter, year=250) -> dict:
     """The keeper starts, the preset goes on, the overseer's culture and ruler see the fort, a season's report is kept."""
     folder, c, name = docs / F.FORTS[letter], cfg(docs, letter), launcher(docs, letter)
-    s = {"fort": {"save_dir": "region4", "site_id": 1430, "world": "Usnuspbuzong"}, "settings": {"traits": preset(name), "preset": name},
+    s = {"fort": {"save_dir": "region4", "site_id": 1430, "world": "Usnuspbuzong"}, "settings": {"traits": preset(name), "preset": name, "taverns": "open" if name == "Monastery" else "private"},
          "date": {"year": year, "tick": 201600, "season": "autumn", "month": "Limestone", "day": 1}, "dwarves": {"total": 20, "adults": 18}}
     m = Memory()
     m.fort_run = "202612251900-44ae"
@@ -116,7 +116,7 @@ def _():
         culture = play(docs, "D")
         assert "DF-AI-D.5003~" in culture["seed"], culture["seed"]
         code, text = run(docs, "--only", "D", "--as", "B", "--check")
-        assert code == 0 and text.count("ok   ") == 5 and "The Abbot" in text, text
+        assert code == 0 and text.count("ok   ") == 6 and "The Abbot" in text, text
         assert run(docs, "--only", "D", "--as", "B", "--apply")[1].count("was right already") == 1
         log = docs / "DF-AI-D/logs/forts/region4-1430/ruler-log.jsonl"
         kept = log.read_text(encoding="utf-8")
@@ -125,6 +125,27 @@ def _():
         log.write_text(kept, encoding="utf-8")
         code, text = run(docs, "--only", "D", "--check")
         assert code == 1 and "Hermit hold" in text, "asked for the Hermit hold, it is none"
+
+
+@test("(25 Dec) its doors: the preset brings them open, the check reads them from the newest report; no other preset does")
+def _():
+    rules = LUA[LUA.index("BUILTIN_PRESET_RULES = {"):]
+    rules = rules[:rules.index("\n}\n")]
+    assert rules.count("taverns = ") == 1 and "taverns = 'open'" in rules[rules.index("['Monastery']"):rules.index("['Merchant city']")]
+    with tempfile.TemporaryDirectory() as t:
+        docs = pc(t)
+        assert run(docs, "--only", "D", "--as", "B", "--apply")[0] == 0
+        play(docs, "D")
+        p = docs / "DF-AI-D/logs/forts/region4-1430/states/250-autumn.json"
+        for line, word in (("open", "ok"), ("private", "WRONG"), (None, "...")):
+            s = json.loads(p.read_text(encoding="utf-8"))
+            s["settings"].pop("taverns", None)
+            if line:
+                s["settings"]["taverns"] = line
+            p.write_text(json.dumps(s), encoding="utf-8")
+            code, text = run(docs, "--only", "D", "--as", "B", "--check")
+            row = next(x for x in text.splitlines() if "its doors" in x)
+            assert row.strip().startswith(word) and code == (1 if word == "WRONG" else 0), text
 
 
 @test("it is a peaceful, welcoming fort by the game's own preset: guests in, few soldiers, no attack")

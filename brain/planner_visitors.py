@@ -751,7 +751,8 @@ def heist_lockout_days(s: dict, cfg: dict) -> int:
     more: the Merchant city, shut half a year a heist before). 0: never."""
     days = int(cfg.get("heist_lockout_days") or 0)
     traits = _traits(s) if isinstance(s.get("settings"), dict) else {}
-    if days > 0 and int(traits.get("outsiders", 0) or 0) >= int(cfg.get("visitor_shut_welcoming") or 100):
+    from planner_petitions import open_fort      # (0.110) a fort open to all visitors: likewise
+    if days > 0 and (int(traits.get("outsiders", 0) or 0) >= int(cfg.get("visitor_shut_welcoming") or 100) or open_fort(s, cfg)):
         days = min(days, int(cfg.get("heist_lockout_days_welcoming", 28) or 0))
     return days
 
@@ -911,8 +912,10 @@ def note_locations(s: dict, memory, cfg: dict) -> None:
     if who and isinstance(abs_tick(s), int):
         memory.stranger_shut = {"seen": abs_tick(s), "who": who[0][:60], "n": len(who)}
     note_artifact_risk(s, memory, cfg)          # (r1 g7) the artifacts someone may come for
+    from planner_taverns import owned           # (0.110) those whose doors are decided there are left alone here
+    others = owned(s, cfg, memory)
     locs = [e for e in _l(_d(s.get("locations")).get("list"))
-            if isinstance(e, dict) and isinstance(e.get("id"), int) and isinstance(e.get("flags"), list)]
+            if isinstance(e, dict) and isinstance(e.get("id"), int) and isinstance(e.get("flags"), list) and e["id"] not in others]
     if not locs:
         return
     mine = [i for i in (memory.locations_closed or []) if isinstance(i, int)]
@@ -920,7 +923,7 @@ def note_locations(s: dict, memory, cfg: dict) -> None:
     # rule off, one that lets residents in as it did before is as you had it
     from planner_comfort import access_book, on
     from planner_petitions import open_fort      # (0.110 4.4) off: the owner's citizens only stands
-    acc, ours = access_book(memory), on(cfg, "homes_citizens_only") and not open_fort(s, cfg)
+    acc, ours = access_book(memory), on(cfg, "homes_citizens_only") and not open_fort(s, cfg, memory)
     yours = {e["id"] for e in locs if e["id"] in mine
              and ("VISITORS_ALLOWED" in e["flags"]
                   or (ours and str(e["id"]) in acc and "NON_CITIZENS_ALLOWED" in e["flags"]))
@@ -995,8 +998,10 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
     (item6, the player 26 Nov) A library stays open to visitors (visiting
     scholars write there) but in a fort that keeps to itself or while a
     visitor's killing holds (visitor_danger); one the AI shut is reopened."""
+    from planner_taverns import owned           # (0.110) those whose doors are decided there are left alone here
+    others = owned(s, cfg, memory)
     locs = [e for e in _l(_d(s.get("locations")).get("list"))
-            if isinstance(e, dict) and isinstance(e.get("id"), int) and isinstance(e.get("flags"), list)]
+            if isinstance(e, dict) and isinstance(e.get("id"), int) and isinstance(e.get("flags"), list) and e["id"] not in others]
     if not locs:
         return
     traits = _traits(s) if isinstance(s.get("settings"), dict) else {}
@@ -1005,7 +1010,7 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
     # every fort: a location you opened again stays yours, but for a theft since (the lockout)
     from planner_comfort import access_book, on
     from planner_petitions import open_fort
-    ours = on(cfg, "homes_citizens_only") and not open_fort(s, cfg)
+    ours = on(cfg, "homes_citizens_only") and not open_fort(s, cfg, memory)
     lock = None if closed else heist_lockout(s, memory, cfg)
     was = dict(memory.visitor_shut) if isinstance(getattr(memory, "visitor_shut", None), dict) else {}
     was = was if isinstance(was.get("until"), int) else {}

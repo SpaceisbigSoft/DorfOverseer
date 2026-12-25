@@ -76,7 +76,9 @@ def social_places_plan(s: dict, cfg: dict) -> dict | None:
     retired = {x for x in _l(rec.get("retired")) if isinstance(x, int)}
     # the player's (made active again after the AI retired them): kept besides, not counted
     held = {x for x in _l(rec.get("player_kept")) if isinstance(x, int)}
-    rows = [e for e in _l(loc.get("list")) if isinstance(e, dict) and _l(e.get("zones"))]
+    from planner_taverns import public_ids      # (0.110) the tavern dug for visitors: beside these, never retired
+    pub = public_ids(s)
+    rows = [e for e in _l(loc.get("list")) if isinstance(e, dict) and _l(e.get("zones")) and e.get("id") not in pub]
     out = {"citizens": citizens}
     change = False
     for kind, key in (("taverns", "INN_TAVERN"), ("temples", "TEMPLE")):

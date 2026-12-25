@@ -357,6 +357,7 @@ QUIET_AT_DEFAULT = {"missions": "all", "send_missions": True,     # (r10 p3) the
                     "world_cleanup": "safe",     # (0.105.40) the review has no cleanup to steer
                     "peace": "ai",               # (0.105.41, item 8) nor a peace proposal to answer
                     "hunt": "ai",                # (0.105.45) hunting: said only once the player changes it
+                    "taverns": "private",        # (0.110) who may come into the taverns: likewise
                     "floor_layout": "hallway",   # (layout B) how new levels are placed: likewise
                     "raid_policy": "ai",         # (0.105.47, J17) the raid policy: likewise ((r10 p3) 'ai' by default)
                     "send_messenger": True}      # (r10 p3) on by default: said only once the player turns it off

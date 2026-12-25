@@ -677,6 +677,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "farms_mode": lambda f: {"on": True},
     "stores_fields": lambda f: {"plan": {k: [["MUSHROOM_HELMET_PLUMP", 20]] for k in ("spring", "summer", "autumn", "winter")}},
     "stores_dress": lambda f: {}, "stores_bin_pile": lambda f: {}, "stores_cull": lambda f: {},
+    "public_tavern": lambda f: {"lo": 20, "hi": 24, "tables": 6}, "tavern_drink": lambda f: {"id": next(iter(f.locations), 1)},
     "zoo_training": lambda f: {"zone": True}, "zoo_show": lambda f: {},
     "farms_free_hands": lambda f: {},
     "stress_release": lambda f: {"unit_id": f.unit},

@@ -1,5 +1,5 @@
 """(0.110 4.4) The guild that keeps asking gets one modest hall; the fort's no is remembered; the
-open fort waits for the owner's word.
+open fort is the one whose Rules line says so.
 
     python tests/test_110_errands_petitions.py
 """
@@ -111,21 +111,22 @@ def _():
     assert says(s, m)[0].action["accept"] is False
 
 
-@test("the owner's citizens only stands: with the open fort off nobody's word but his opens a tavern; on, a welcoming "
-      "fort's doors stay open and one that isn't stays shut")
+@test("the owner's citizens only stands in every fort but one whose Rules line \"Taverns\" says open (25 Dec), whatever "
+      "Outsiders says; with the switch off, or in a fort that keeps to itself, not there either")
 def _():
-    assert CFG["homes_open_fort_on"] is False and CFG["homes_citizens_only"] is True
+    assert CFG["homes_open_fort_on"] is True and CFG["homes_citizens_only"] is True
 
-    def shut(outsiders, cfg):
+    def shut(outsiders, cfg, line="private"):
         s = fort(traits={"outsiders": outsiders})
+        s["settings"]["taverns"] = line
         s["locations"]["list"] = [{"id": 1, "type": "INN_TAVERN", "flags": ["VISITORS_ALLOWED", "NON_CITIZENS_ALLOWED"], "zones": [1]}]
         props = []
         _location_access_rule(s, Memory(), cfg, props, [])
         return [p.action for p in props if p.action.get("visitors") is False]
-    on = {**CFG, "homes_open_fort_on": True}
+    off = {**CFG, "homes_open_fort_on": False}
     for o in (-150, 0, 100):
-        assert shut(o, CFG), o
-    assert not shut(100, on) and shut(0, on) and shut(-150, on)
+        assert shut(o, CFG) and shut(o, off, "open") and shut(o, CFG, "public"), o
+    assert not shut(100, CFG, "open") and not shut(0, CFG, "open") and shut(-150, CFG, "open")
 
 
 @test("the whole planner says it too, and the effects file reads a petition answered and a hall that stands")
