@@ -22,6 +22,7 @@ from util import int_or_none as _int
 
 CONFIG = {
     "court_on": True,
+    "court_polish_on": True,        # (0.111) a few tiles nobody came to polish don't hold back the rest of the room
     "court_need": 1000,             # a titled noble's room that asks for so much is the court's
     "court_fine": 200,              # a free statue worth this is put in by itself
     "court_statues_max": 10,        # statues in one room

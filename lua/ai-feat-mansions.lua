@@ -8,6 +8,7 @@ PART_VERSION = '0.110.0'
 --
 --   section mansions       {can = {unit_id, name, why, room, kind, zone, other, spare} | nil, no = why not,
 --                          legend = the same where no office counts,
+--                          store = {table, chair}: free ones in store, counted while a home could be begun (0.111),
 --                          now = {unit_id, name, kind, stage, days, ready}, list = {{unit_id, name, kind, year, lived}}}
 --   action mansion_begin   {nobles, dry_run}: looked at again on the spot; the second room is nobody's any more, its bed
 --                          is taken down, the wall tile marked. nobles = false: no office counts (Deference)
@@ -420,7 +421,13 @@ function section()
         local okl, legend = pcall(look, {nobles = false})
         SEEN = {at = now, can = ok and can or nil, legend = okl and legend or nil, no = ok and why or not ok and tostring(can):sub(1, 160) or nil}
     end
-    if not d.now then out.can, out.no, out.legend = SEEN.can, SEEN.no, SEEN.legend end
+    if not d.now then
+        out.can, out.no, out.legend = SEEN.can, SEEN.no, SEEN.legend
+        -- (0.111) what the brain has to order before it asks (25 Dec: refused three times, nothing ordered)
+        if SEEN.can or SEEN.legend then
+            pcall(function() local st = GAME.stock(); out.store = {table = #(st.Table or {}), chair = #(st.Chair or {})} end)
+        end
+    end
     for _, m in ipairs(d.list) do
         local a, b = GAME.zone(m.zone), GAME.zone(m.other)
         table.insert(out.list, {unit_id = m.unit_id, name = m.name, kind = m.kind, why = m.why, year = m.year, short = m.short,

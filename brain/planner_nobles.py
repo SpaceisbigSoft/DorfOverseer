@@ -109,7 +109,10 @@ def noble_room_plan(s: dict, cfg: dict, memory=None) -> list:
                 statues -= 1
                 e["plan"] = "a statue put in"
                 e["action"] = {"type": "place_in_zone", "zone_id": r["zone_id"], "what": "statue"}
-            elif pol_wait:
+            # (0.111) the mayor's bedroom of the night of 24 Dec: one tile nobody came to, eight more never asked for,
+            # two seasons long. A few left over hold back nothing once more than that is still to be asked for
+            elif pol_wait and not (_d(cfg).get("court_polish_on") and r.get("ai_built") and pol_wait * 3 < int(
+                    r.get("smooth_left") or 0) + int(r.get("engrave_left") or 0)):
                 e["plan"] = f"being smoothed or engraved ({pol_wait} tiles to do)"
             elif r.get("ai_built") and int(r.get("engrave_left") or 0) > 0 and not int(r.get("smooth_left") or 0):
                 e["plan"] = f"engraved ({r['engrave_left']} tiles)"

@@ -2,7 +2,8 @@
 
 From the fourth year, one home a year at most, a step an action, in a calm and fed fort with free bedrooms left over: an
 office holder's first (his dining room or office), then a legend's. Nothing is dug but one wall tile between two rooms the AI
-dug; a door goes in it. Switched off: none begins, one under way is brought to its end.
+dug; a door goes in it. (0.111) A table or chair not in store is ordered first, and the home begun once both lie there.
+Switched off: none begins, one under way is brought to its end.
 
 ext: {"last": tick the last was begun, "say": []}
 """
@@ -10,7 +11,7 @@ ext: {"last": tick the last was begun, "say": []}
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import TICKS_PER_DAY, Proposal, abs_tick, noble_room_kinds
+from planner_core import TICKS_PER_DAY, Proposal, abs_tick, noble_room_kinds, queued, stone_short
 from util import int_or_none as _int
 
 NAME = "mansions"
@@ -20,6 +21,8 @@ CONFIG = {
     "mansions_every_days": 336,
     "mansions_workers": 20,
     "mansions_miners": 2,
+    "mansions_parts_on": True,            # (0.111) the table and chair it lacks are ordered, not only missed
+    "mansions_parts_cooldown_ticks": 2 * TICKS_PER_DAY,
     "mansions_begin_cooldown_ticks": 7 * TICKS_PER_DAY,
     "mansions_step_cooldown_ticks": 1200,
 }
@@ -70,6 +73,28 @@ def begin_why_not(s: dict, ctx, x: dict) -> str | None:
     return None
 
 
+PARTS = (("table", "stone_table", "wooden_table", "metal_table"), ("chair", "stone_chair", "wooden_chair", "metal_chair"))
+
+
+def _parts(s: dict, ctx, x: dict, proposals: list, notes: list, who) -> bool:
+    """True: the table or the chair is not in store. One of each is ordered, unless one is being made."""
+    store = _d(x.get("store"))
+    if not _opt(ctx.cfg, "mansions_parts_on") or any(_int(store.get(p[0])) is None for p in PARTS):
+        return False                                    # (not counted: asked for as before)
+    lack = [p for p in PARTS if store[p[0]] < 1]
+    if not lack:
+        return False
+    if isinstance(s.get("orders"), list):
+        for what, *ways in lack:
+            if not queued(s, set(ways)):
+                recipe = ways[1] if stone_short(s, 5) and (_int(_d(s.get("stocks")).get("wood")) or 0) >= 10 else ways[0]
+                proposals.append(Proposal("mansions_parts", {"type": "work_order", "recipe": recipe, "amount": 1},
+                                          f"{who}'s larger home waits for a {what}: one ordered", 6, True))
+                break                                   # (one step a cycle: the cooldown is the rule's)
+    notes.append(f"{who}'s larger home is begun once a {' and a '.join(p[0] for p in lack)} lie{'s' if len(lack) == 1 else ''} in store")
+    return True
+
+
 def rule(s, ctx, proposals, notes) -> None:
     x = _sec(s)
     if x.get("now"):
@@ -79,6 +104,8 @@ def rule(s, ctx, proposals, notes) -> None:
     nobles = "office" in kinds or "dining" in kinds     # (a fort of low Deference gives its nobles nothing more: a legend's)
     can = _d(x.get("can" if nobles else "legend"))
     if not can or begin_why_not(s, ctx, x):
+        return
+    if _parts(s, ctx, x, proposals, notes, can.get("name")):
         return
     what = "dining room" if can.get("kind") == "dining" else "office"
     proposals.append(Proposal("mansions_begin", {"type": "mansion_begin", "nobles": nobles},
@@ -116,9 +143,10 @@ FEATURE = {
     "off": _off,
     "record": _record,
     "journal": _journal,
-    "classes": {"mansions_begin": "expansion", "mansions_step": "expansion", "mansion_begin": "expansion", "mansion_step": "expansion"},
+    "classes": {"mansions_begin": "expansion", "mansions_step": "expansion", "mansion_begin": "expansion", "mansion_step": "expansion",
+                "mansions_parts": "expansion"},
     "sections": {"mansions": {}},
     "words": {"mansion_begin": "join two bedrooms into one home", "mansion_step": "the next step of a joined home"},
-    "themes": {"mansions_begin": "homes worth living in", "mansions_step": "homes worth living in"},
+    "themes": {"mansions_parts": "homes worth living in", "mansions_begin": "homes worth living in", "mansions_step": "homes worth living in"},
     "limit_exempt": ["mansions_begin", "mansions_step"],
 }
