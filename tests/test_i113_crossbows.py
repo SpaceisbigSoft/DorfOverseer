@@ -56,7 +56,7 @@ def c_fort(**gear):
 def run(s, g):
     props = []
     sq = s["military"]["squads"]
-    _ranged_squad_rule(s, g, sq, TEMPLATES, CFG, props, [185, 208], False, None, {})
+    _ranged_squad_rule(s, g, sq, TEMPLATES, dict(CFG, gear_bolts_after_armour_on=False), props, [185, 208], False, None, {})
     return props
 
 

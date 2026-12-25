@@ -36,14 +36,22 @@ class Server:
             self.s.shutdown(socket.SHUT_RDWR)        # (a thread still in accept() keeps a closed port open for one more)
         except OSError:
             pass                                     # (Windows: not connected)
+        self.closed = True
+        try:                                         # (Windows: the thread in accept() is woken by one more caller)
+            socket.create_connection(("127.0.0.1", self.port), 0.3).close()
+        except OSError:
+            pass
         self.s.close()
-        time.sleep(0.02)
+        time.sleep(0.05)
 
     def serve(self):
         while True:
             try:
                 c, _ = self.s.accept()
             except OSError:
+                return
+            if getattr(self, "closed", False):
+                c.close()
                 return
             threading.Thread(target=self.one, args=(c,), daemon=True).start()
 

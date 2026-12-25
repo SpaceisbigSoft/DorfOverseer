@@ -81,7 +81,11 @@ end
 GAME = GAME or {}
 GAME.tick = function() return df.global.cur_year * YEAR + df.global.cur_year_tick end
 GAME.mad = function() return W().mad_own() end
-GAME.still_mad = function(u) return u.mood == df.mood_type.Berserk or reqscript('ai-lurkers').walled(u) end   -- (0.112) a vampire stays too
+GAME.still_mad = function(u)
+    if u.mood == df.mood_type.Berserk then return true end
+    local ok, v = pcall(function() return reqscript('ai-lurkers').walled(u) end)
+    return ok and v == true
+end   -- (0.112) a vampire stays too
 -- (0.110) the melancholy, raving and catatonic; the berserk are mad_look's
 GAME.insane = function()
     local out = {}

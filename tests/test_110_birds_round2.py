@@ -52,7 +52,7 @@ def _():
 @test("an order that goes past the fight's bolts makes no more than they lack: the range's share stays the range's")
 def _():
     m = Memory()
-    m.ext["bolt_practice"] = {"year": 254, "lots": 20}
+    m.ext["bolt_practice"] = {"year": 254, "lots": 80}        # (0.112: eight a soldier)
     assert bolt(375, m) == [("metal_bolts", 1)] and bolt(400, m, bones=90) == []
 
 

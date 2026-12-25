@@ -91,17 +91,18 @@ def asked(cfg=dict(PLANNER_CONFIG, mandates_on=False), **m):       # (0.110: pla
     return [{k: v for k, v in p.action.items() if k != "type"} for p in planned(s, "mandate", cfg)]
 
 
-def quivers(cfg=PLANNER_CONFIG):
+def quivers(cfg=PLANNER_CONFIG, rules=("mandate", "quivers_order")):
     s = fort(orders=[], mandates=[{"kind": "Make", "remaining": 2, "total": 2, "days_left": 90, "item": "QUIVER"}])
     s["stocks"]["leather"] = 5
     s["buildings"]["workshops"]["Leatherworks"] = 1
-    return [p.action["amount"] for p in planned(s, "mandate", cfg)]
+    # (0.112: or the archers' own order, which stands first in the plan: the mandate counts whoever ordered them)
+    return [p.action["amount"] for r in rules for p in planned(s, r, cfg) if "quiver" in p.action["recipe"]]
 
 
 @test("years 2: a mandate for a thing there is a recipe for is met: quivers, engine parts, arms, jewellery")
 def _():
     # (0.110: planner_mandates.py knows them too, whatever years_on says; both off is the old way)
-    assert quivers(dict(OFF, mandates_on=False)) == [] and quivers() == [2]
+    assert quivers(dict(OFF, mandates_on=False), ("mandate",)) == [] and quivers() == [2]
     assert quivers(dict(PLANNER_CONFIG, mandates_on=False)) == [2]
     assert asked(item="CATAPULTPARTS") == [{"recipe": "catapult_parts", "amount": 2}]
     assert asked(item="AMULET") == [{"recipe": "stone_amulet", "amount": 2}]

@@ -46,13 +46,13 @@ class FakeSlot:
                            "beast_gate": {"gone": 99}, "beast_bait": {"lured": None}, "beast_ambush": {"lured": None},
                            "grow": {"die": [(50, 20)], "cause": "THIRST"}, "thirst": {"drink_back": 99}, "berserk": {"gone": 99},
                            "raid20": {"drink_end": 1}, "walking_dead": {"gone": 99}, "caravan": {"deal": None}, "two": {"gone": 99},
-                           "ruler_off": {"opened": 1, "sent": 1, "acts": True}, "ruler_scripted": {"sent": 0},
+                           "ruler_off": {"opened": 1, "sent": 1, "acts": True}, "ruler_scripted": {"sent": 0}, "ruler_frozen": {"sent": 0},
                            "ruler_hang": {"stall": 180.0}, "ruler_dry": {"spent": 160_000}, "ruler_live": {"result": "missed"}}
                           .get(name, {"die": [(8, 20), (8, 21), (8, 22)]}))
         elif play == "void":
             self.s.update({"smoke": {"cycles": False}, "calm": {"own_danger": 3}, "stranded": {"shut": None},
                            "mood": {"place": False}, "grow": {"stock_read": False}, "berserk": {"mad": False},
-                           "caravan": {"comes": None}, "two": {"second": False}, "ruler_off": {"mode": "live"}, "ruler_scripted": {"result": None},
+                           "caravan": {"comes": None}, "two": {"second": False}, "ruler_off": {"mode": "live"}, "ruler_scripted": {"result": None}, "ruler_frozen": {"result": None},
                            "ruler_hang": {"hangs": 0}, "ruler_dry": {"spent": 0}, "ruler_live": {"tokens": 0},
                            "beast_bait": {"room": None}, "beast_ambush": {"room": None}, "siege": {}}.get(
                 name, {"turn": False} if self.kind == "were" else {"place": False}))

@@ -64,6 +64,8 @@ def _():
         if people < 60:
             assert a is None and f"{people} citizens, it begins at 60" in why, (name, why)
             continue
+        if not any(e.get("kind") == "surface" for e in f.s["entrances"]["entrances"]):
+            continue                      # (a report that keeps no list of its ways in)
         n += 1
         off = f.s["map"]["elevation_offset"]
         low = min(e["z"] for e in f.s["entrances"]["entrances"] if e["kind"] == "surface") + off

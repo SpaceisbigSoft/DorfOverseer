@@ -25,8 +25,8 @@
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "digest": "sha256:75563b9efe5a926c77f5e888",
-   "notes": "sha256:e8bc2ed9fcf15117156fea5c",
-   "props": "sha256:ecf12801d2476c0a7eb9278e",
+   "notes": "sha256:08e7fb1730262d432609c18d",
+   "props": "sha256:f1e6ed0ed9a9c087d443c7e8",
    "rules": [
     "build",
     "build",
@@ -66,8 +66,8 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:75563b9efe5a926c77f5e888",
-   "notes": "sha256:a2757d9f5d7a90d89b6b266a",
-   "props": "sha256:f5f09592347fd1dd13d7314d",
+   "notes": "sha256:b922586496ca9af6af88d8b2",
+   "props": "sha256:d79222b7610176376a71d38a",
    "rules": [
     "well",
     "build",
@@ -154,7 +154,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:d02b074872be2a6367f14e24",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:b8bf29309039cf0c474d1110",
+   "props": "sha256:e5724f0a36e6380817e2afff",
    "rules": [
     "build",
     "appoint",
@@ -163,6 +163,7 @@
     "train",
     "gear_tools",
     "polish",
+    "saga_squad_name",
     "join_levels"
    ]
   },
@@ -170,7 +171,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:d02b074872be2a6367f14e24",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:53fcc94f427cde2334b41438",
+   "props": "sha256:69433c6cf9465fe1f70f270a",
    "rules": [
     "build",
     "appoint",
@@ -178,7 +179,8 @@
     "furniture",
     "train",
     "gear_tools",
-    "polish"
+    "polish",
+    "saga_squad_name"
    ]
   }
  ],
@@ -187,7 +189,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:dd6a8fca2f9a2cd0d1485157",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:cf2d808b6b9860c9b2771380",
+   "props": "sha256:6cfc9d0679f9fa91fa00d0e6",
    "rules": [
     "build",
     "appoint",
@@ -200,6 +202,7 @@
     "build",
     "polish",
     "gems",
+    "saga_squad_name",
     "join_levels"
    ]
   },
@@ -207,7 +210,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:dd6a8fca2f9a2cd0d1485157",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:f59a992f784ee79e607d41d6",
+   "props": "sha256:b2ef33f451f24c405166a386",
    "rules": [
     "build",
     "appoint",
@@ -219,7 +222,8 @@
     "cloth",
     "build",
     "polish",
-    "gems"
+    "gems",
+    "saga_squad_name"
    ]
   }
  ],
@@ -228,7 +232,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:eed152fa66a37f7714005f5e",
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:21b32778f0f2ab04504d1d9d",
+   "props": "sha256:fa2caed5dd2ce4f6e641a265",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -257,6 +261,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "saga_squad_name",
     "join_levels",
     "second_way"
    ]
@@ -265,7 +270,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:eed152fa66a37f7714005f5e",
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:acd0420e60fdefa48d392db4",
+   "props": "sha256:c6b6be9ba1b3262fbab69ba2",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -294,6 +299,7 @@
     "polish",
     "meal_drink",
     "meal_cheap",
+    "saga_squad_name",
     "second_way"
    ]
   }

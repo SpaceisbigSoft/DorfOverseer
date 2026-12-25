@@ -69,7 +69,7 @@ def asked(kind, works, cfg=None, days=182):
     """On which days a rule that asks every other day is let go."""
     import effect_ledger as L
     import planner_attempts as att
-    key, m, w, went = f"L112#{kind}{works}{cfg}", Memory(), fort(), []
+    key, m, w, went = f"L112#{kind}{works}{len(cfg or {})}", Memory(), fort(), []
     p, cfg = N(action={"type": kind, **ACTIONS[kind]}, rule="r", priority=5, reason="", guard=False), cfg or {}
     for d in range(0, days, 2):
         s = json.loads(json.dumps({**w, "date": {"year": 257, "tick": d * 1200}}))

@@ -467,8 +467,7 @@ def _():
     w = GB.control("RulesPage", "traffic", kind="ToggleHotkeyLabel", values=[False, True], default=True)
     assert w.row == 9, w
     rules = GB.page(GB.window(), "RulesPage")
-    help_line = [x for x in GB.widgets(rules) if x.row == w.row + 1 and x.l is not None and x.l >= w.l and x.text]
-    assert help_line, "its help line under it"
+    # (0.112: its words stand at the foot of the page, for the switch under the mouse)
     assert GB.refresh(rules, {"traffic": None})["traffic"] is True       # unset: on
 
 

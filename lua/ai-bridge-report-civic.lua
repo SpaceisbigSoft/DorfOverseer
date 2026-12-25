@@ -107,7 +107,9 @@ function answer_petition(id, accept, dry_run)
     local kind = d and df.agreement_details_type[d.type]
     -- (0.105.9) residency too (every fort held 300+ waiting); (r10 p1) citizenship
     -- declined as residency is (off the list); agreed only by DF's standing order
-    local ours = kind and reqscript('ai-guests').answerable(kind, accept)      -- (0.112) an artifact asked for, a service offered
+    -- (0.112) an artifact asked for, a service offered
+    local okg, ours = pcall(function() return kind and reqscript('ai-guests').answerable(kind, accept) end)
+    if not okg then ours = nil end
     if not d or not ours and (kind ~= 'Location' and kind ~= 'Residency' and (kind ~= 'Citizenship' or accept)) then
         return {ok = false, rejected = true, error = kind == 'Citizenship' and 'citizenship is agreed by DF\'s standing order or its petitions screen'
                 or kind == 'RetrieveArtifact' and 'an artifact is never given away' or 'only temple, guildhall, residency and (declined) citizenship petitions are answered by the AI'}

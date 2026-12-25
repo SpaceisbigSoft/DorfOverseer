@@ -1371,10 +1371,11 @@ def _():
 @test("wells on the shore (0.105.4 review): at most the 3 nearest far ponds are looked round")
 def _():
     saved = LUA.execute("""local B = ...
-      return {pa = B.pasture_anchors, ti = B.tile_info, req = reqscript}""", B)
+      return {pa = B.pasture_anchors, ti = B.tile_info, req = reqscript, fm = B.floor_material}""", B)
     LUA.execute("""local B, W = ...
       B.pasture_anchors = function() return {{x = 20, y = 20, z = 80}} end
       SEEN = {}
+      B.floor_material = function(x, y, z) return z == 80 and 'STONE' or nil end      -- (0.112: the floors are found by it)
       local ti = B.tile_info
       B.tile_info = function(x, y, z) if z == 80 then SEEN[x .. ',' .. y] = true end return ti(x, y, z) end
       local real_req = reqscript
@@ -1397,7 +1398,7 @@ def _():
         assert looked == [45, 55, 65], looked
     finally:
         LUA.execute("""local B, saved = ...
-          B.pasture_anchors, B.tile_info, reqscript = saved.pa, saved.ti, saved.req""", B, saved)
+          B.pasture_anchors, B.tile_info, reqscript, B.floor_material = saved.pa, saved.ti, saved.req, saved.fm""", B, saved)
 
 
 @test("cistern plan (0.105.4 review): the distance spread over the wider box stops at the plan's deadline")

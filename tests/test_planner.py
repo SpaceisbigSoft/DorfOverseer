@@ -1186,7 +1186,8 @@ def _():
     m = Memory()
     m.well_failure = "no open drop from a free floor inside the fort to clean water (the water below is in a cavern)"
     w = [p for p in plan(s, m)[0] if p.rule == "well"]
-    assert w and not w[0].action.get("cavern"), w                       # no need: the ordinary try again
+    # (0.112: a hospital without water is a need, though not a haste: the bridge's hospitals were not read before)
+    assert w and w[0].priority == 4 and not w[0].action.get("urgent") and "hospital" in w[0].reason, w
     s["dwarves"]["needs_medical_care"] = 2
     w = [p for p in plan(s, m)[0] if p.rule == "well"]
     # (0.104.13) the injured waiting: urgent (an urgent slot, dug first)

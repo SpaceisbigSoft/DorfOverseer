@@ -98,7 +98,7 @@ def _():
 
 @test("off: none of its steps, no memory of its own, no thread; the game's survey told once")
 def _():
-    off = {**CFG, **OFF_AS_SHIPPED, "renewal_on": False, "depot_on": False, "stairsite_on": False, "charter_on": False}
+    off = {**CFG, **OFF_AS_SHIPPED, "renewal_on": False, "depot_on": False, "stairsite_on": False, "charter_on": False, "saga_squad_names_on": False}
     before = threading.active_count()
     props, notes, m = cycle(raw(), off)
     assert asked(props) == [{"type": "renewal_switch", "on": False}], asked(props)
