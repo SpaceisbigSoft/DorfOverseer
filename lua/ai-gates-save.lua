@@ -316,6 +316,8 @@ local function entrance_ways(e)
             end)
         end
     end
+    -- (0.111) unbooked, but a piece the AI shut is what shuts it still: the AI's to open (it read as the player's: a way was dug)
+    if shut and not by_ai and own_shut(e) then by_ai = true end
     return {e = e, groups = groups, beyond = beyond, shut = shut, by_ai = by_ai}
 end
 

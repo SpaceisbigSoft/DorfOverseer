@@ -620,8 +620,10 @@ def _second_way_rule(s: dict, memory, cfg: dict, traits: dict, proposals: list, 
         return
     now = abs_tick(s)
     t = sw.get("tick")
-    if isinstance(t, int) and 0 <= now - t < int(cfg.get("second_way_retry_days", 60)) * TICKS_PER_DAY:
-        if sw.get("ok") is True and not sw.get("rescanned"):
+    # (0.111) one that took longer to dig than the retry days: its rescan first, or a third hole was dug beside it
+    unseen = sw.get("ok") is True and not sw.get("rescanned") and isinstance(t, int) and 0 <= now - t
+    if unseen or isinstance(t, int) and 0 <= now - t < int(cfg.get("second_way_retry_days", 60)) * TICKS_PER_DAY:
+        if unseen:
             open_ids = {p.get("id") for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)}
             if sw.get("project_id") not in open_ids and now - t >= TICKS_PER_DAY:
                 # dug (the project closed): the new stair is mapped as an entrance

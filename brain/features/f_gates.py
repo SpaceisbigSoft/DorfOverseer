@@ -20,6 +20,8 @@ CONFIG = {
     "gates_split_on": True,   # the two sides of an opened door or hatch looked after until they join
     "gates_let_in_on": True,  # citizens shut out let in by the game's own look within hours, no enemy near
     "gates_lost_close_on": True,  # invaders in sight: a gate bridge that never came up is pulled again, the hatch kept shut
+    "gates_race_on": True,    # (0.111) a gate stays open a moment for one of ours who is ahead of the enemy, looked at every 10 ticks
+    "gates_sortie_on": True,  # (0.111) a gate stays open behind soldiers sent at an enemy outside, no enemy within 12 tiles of it
     "gates_canopy_on": True,  # an enemy under a tree stands outside, not inside the fort
     "gates_call_on": True,    # those shut out called to a gate that would open for them, a soldier's outdoor job dropped
     "gates_second_way_on": True,  # a second way in dug only where a hatch closes it; one standing open gated or shut
@@ -59,7 +61,7 @@ def switch_rule(s, ctx, proposals, notes) -> None:
     want = {"on": on, "pulse": on and bool(_cfg(ctx.cfg, "gates_pulse_on")),
             "split": on and bool(_cfg(ctx.cfg, "gates_split_on"))}
     have = {"on": sec.get("on"), "pulse": sec.get("pulse_on"), "split": sec.get("split_on")}
-    for k in ("let_in", "lost_close", "canopy", "call", "second_way", "past", "sealed"):
+    for k in ("let_in", "lost_close", "canopy", "call", "second_way", "past", "sealed", "race", "sortie"):
         if isinstance(sec.get(k + "_on"), bool):
             want[k], have[k] = on and bool(_cfg(ctx.cfg, f"gates_{'past_beast' if k == 'past' else k}_on")), sec[k + "_on"]
     if want != have:

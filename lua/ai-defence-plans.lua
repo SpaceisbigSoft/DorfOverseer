@@ -311,9 +311,13 @@ ROOM_NEAR, ROOM_FAR = 2, 14    -- the openings so far from the gate
 ROOM_PASS = 30                 -- tiles of passage at most
 ROOM_LOOK = 4000
 
+-- (0.111) small: where no slope has room for a ballista, 3 wide and 2 deep: a bolt thrower behind the middle opening,
+-- its dwarf behind it, a post on each side
+local function room_dims(s) if s.small then return 3, 1 end return 6, 2 end
 local function room_cells(s)
     local out = {}
-    for u = 2, 6 do for v = -2, 2 do local x, y = at(s, u, v); table.insert(out, {x = x, y = y}) end end
+    local deep, half = room_dims(s)
+    for u = 2, deep do for v = -half, half do local x, y = at(s, u, v); table.insert(out, {x = x, y = y}) end end
     return out
 end
 
@@ -329,15 +333,19 @@ function room_layout(s)
         table.insert(L.pieces, {n = 'door', p = 2, kind = 'Door', mode = 'build', text = 'd', x = door.x, y = door.y, z = s.z,
                                 name = 'AI archers door'})
     end
-    local ex, ey = at(s, 4, 0)
-    table.insert(L.pieces, {n = 'engine', p = 4, kind = 'SiegeEngine', mode = 'build', text = 'ib', x = ex, y = ey, z = s.z,
-                            engine = 'ballista', out = {-s.dx, -s.dy}, name = 'AI ballista'})
-    local b = box(s, 6, 6, -2, 2)
+    local deep, half = room_dims(s)
+    local ex, ey = at(s, s.small and 2 or 4, 0)
+    table.insert(L.pieces, {n = 'engine', p = 4, kind = 'SiegeEngine', mode = 'build', text = s.small and 'it' or 'ib', x = ex, y = ey, z = s.z,
+                            engine = s.small and 'bolt thrower' or 'ballista', out = {-s.dx, -s.dy}, name = s.small and 'AI bolt thrower' or 'AI ballista'})
+    local b = box(s, deep, deep, -half, half)
     table.insert(L.pieces, {n = 'bolts', p = 4, kind = 'Stockpile', mode = 'place', name = 'AI archers bolts', x = b.x1, y = b.y1, z = s.z,
                             w = b.x2 - b.x1 + 1, h = b.y2 - b.y1 + 1, text = ('z(%dx%d)'):format(b.x2 - b.x1 + 1, b.y2 - b.y1 + 1)})
-    for v = -2, 2 do local x, y = at(s, 2, v); table.insert(L.posts, {x = x, y = y, z = s.z}) end
-    L.hall = box(s, 2, 6, -2, 2)
-    table.insert(L.boxes, box(s, 1, 6, -2, 2))
+    for v = -half, half do
+        local x, y = at(s, 2, v)
+        if not (s.small and v == 0) then table.insert(L.posts, {x = x, y = y, z = s.z}) end
+    end
+    L.hall = box(s, 2, deep, -half, half)
+    table.insert(L.boxes, box(s, 1, deep, -2, 2))
     for _, c in ipairs(s.passage or {}) do table.insert(L.boxes, {x1 = c.x, y1 = c.y, x2 = c.x, y2 = c.y, z = s.z}) end
     return L
 end
@@ -378,10 +386,11 @@ local function room_passage(ctx, s)
         if r == 0 or r == 3 or (len < 3 and r ~= 1) then return end       -- (3 tiles at least: a door in the second)
         q[#q + 1] = {x = x, y = y, from = from, len = len, ends = r == 2}
     end
-    for v = -1, 1 do local x, y = at(s, 7, v); add(x, y) end
-    for u = 4, 5 do
-        local x, y = at(s, u, 3); add(x, y)
-        x, y = at(s, u, -3); add(x, y)
+    local deep, half = room_dims(s)
+    for v = -1, 1 do local x, y = at(s, deep + 1, v); add(x, y) end
+    for u = s.small and 3 or 4, s.small and 3 or 5 do
+        local x, y = at(s, u, half + 1); add(x, y)
+        x, y = at(s, u, -half - 1); add(x, y)
     end
     while head <= #q and n < ROOM_LOOK do
         if ctx.breath then ctx.breath() end
@@ -408,8 +417,7 @@ end
 
 -- ctx: read, forbid, inside(x, y, z), breath; g: the gate's tile. {x, y, z, dx, dy, passage}: x, y the ground tile
 -- before the middle opening; or nil and why
-function room_site(ctx, g)
-    local last = 'no rock face beside open ground near the gate'
+local function room_look(ctx, g, small, tell)
     for r = ROOM_NEAR, ROOM_FAR do
         for _, dz in ipairs({0, -1, 1, -2, 2}) do
             local z = g.z + dz
@@ -420,14 +428,16 @@ function room_site(ctx, g)
                     local t = ctx.read(x, y, z)
                     if t and t.outside and t.shape == 'FLOOR' and not t.liquid and not ctx.inside(x, y, z) then
                         for _, d in ipairs(DIRS) do
-                            local s = {x = x, y = y, z = z, dx = d[1], dy = d[2]}
+                            local s = {x = x, y = y, z = z, dx = d[1], dy = d[2], small = small}
                             local bad
+                            local far = 1             -- how far this one came: its face, its room, its passage
                             for v = -1, 1 do
                                 local fx, fy = at(s, 1, v)
                                 local f = ctx.read(fx, fy, z)
                                 bad = bad or rock_fault(f) or (not CARVED[f.material] and 'soil, which takes no opening') or ctx.forbid(fx, fy, z)
                             end
                             if not bad then
+                                far = 2
                                 local cells = room_cells(s)
                                 local function may(cx, cy)      -- the three openings, checked above; the face beside them is rock
                                     local w = -(cx - x) * s.dy + (cy - y) * s.dx
@@ -441,26 +451,48 @@ function room_site(ctx, g)
                                     end
                                 end
                                 if not bad then
+                                    far = 3
                                     s.passage = room_passage(ctx, s)
                                     if s.passage then return s end
                                     bad = ('no rock for a passage of %d tiles at most to the fort'):format(ROOM_PASS)
                                 end
                             end
-                            last = bad
+                            tell(far, bad)
                         end
                     end
                 end
             end
         end
     end
-    return nil, last
+end
+-- (0.111) the room for a ballista first, then the small one; none: what stopped those that came farthest, most often
+-- ("an open space" was only the last place looked at: 25 Dec)
+function room_site(ctx, g)
+    local best, n = 0, {}
+    local function tell(far, why)
+        if far > best then best, n = far, {} end
+        if far == best then n[why] = (n[why] or 0) + 1 end
+    end
+    for _, small in ipairs({false, true}) do
+        local s = room_look(ctx, g, small or nil, tell)
+        if s then return s end
+    end
+    local top, all = nil, 0
+    for w, c in pairs(n) do
+        all = all + c
+        if not top or c > n[top] or c == n[top] and w < top then top = w end
+    end
+    if not top then return nil, 'no open ground level with the rock near the gate' end
+    return nil, ('%s (%d of %d places %s)'):format(top, n[top], all,
+        best == 1 and 'with rock or a wall before them' or best == 2 and 'with a face for its openings' or 'with room for it')
 end
 
 -- == a bolt thrower behind an opening that stands already ==
 
 -- posts: the floor tiles behind openings {x, y, z}; free(x, y): free floor. One tile for the engine, its dwarf on
 -- the far side; never where it would close the way past. {x, y, z, dx, dy (the way it shoots)} or nil
-function bolt_site(posts, opening, free, walk)
+-- fits(x, y) (0.111): the game takes the engine there (a dry run); free floor by the map is not always enough
+function bolt_site(posts, opening, free, walk, fits)
     for _, p in ipairs(posts) do
         for _, d in ipairs(DIRS) do
             if opening(p.x + d[1], p.y + d[2]) and free(p.x, p.y) and free(p.x - d[1], p.y - d[2]) then
@@ -469,7 +501,7 @@ function bolt_site(posts, opening, free, walk)
                 local runs, on = 0, {}
                 for i, o in ipairs(ring) do on[i] = walk(p.x + o[1], p.y + o[2]) == true end
                 for i = 1, 8 do if on[i] and not on[(i - 2) % 8 + 1] then runs = runs + 1 end end
-                if runs <= 1 then return {x = p.x, y = p.y, z = p.z, dx = d[1], dy = d[2]} end
+                if runs <= 1 and (not fits or fits(p.x, p.y)) then return {x = p.x, y = p.y, z = p.z, dx = d[1], dy = d[2]} end
             end
         end
     end

@@ -184,7 +184,7 @@ def _crisis(memory) -> bool:
     return bool(_d(getattr(memory, "crisis", None)).get("why"))
 
 
-def _link_rule(s: dict, kz: dict, proposals: list) -> bool:
+def _link_rule(s: dict, kz: dict, proposals: list, memory=None, cfg: dict = PLANNER_CONFIG) -> bool:
     """A zone's drawbridge built with no lever linked, and a free AI lever: linked."""
     from planner_gates import _free_gate_levers, _lever_far_enough
     for e in _rows(kz):
@@ -195,7 +195,16 @@ def _link_rule(s: dict, kz: dict, proposals: list) -> bool:
             lever = next((lv for lv in _free_gate_levers(s) if isinstance(lv.get("id"), int)
                           and _lever_far_enough(lv, br)), None)
             if lever is None:
-                return False
+                continue
+            key, free = f"lever:{lever['id']}>{br['id']}", _d(s.get("entrances")).get("free_mechanisms")
+            when = _d(getattr(memory, "gate_failure_ticks", None)).get(key)
+            if isinstance(when, int) and 0 <= abs_tick(s) - when < cfg["gate_retry_ticks"]:
+                continue
+            if isinstance(free, int) and not isinstance(free, bool) and free < 2:      # (0.111) asked of the game each cycle in vain
+                if not queued(s, {"mechanisms"}):
+                    proposals.append(Proposal("mechanisms", {"type": "work_order", "recipe": "mechanisms", "amount": 2 - free},
+                                              f"{2 - free} mechanism(s) to link the kill zone's drawbridge ({free} free)", 5, is_order=True))
+                continue
             proposals.append(Proposal("killzone", {"type": "link_lever", "lever_id": lever["id"],
                                                    "target_id": br["id"]},
                                       f"the kill zone's drawbridge at x{br.get('x')} y{br.get('y')} has no lever: "
@@ -239,7 +248,7 @@ def _killzone_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
     if not kz or not rows:
         return
     _facing_notes(kz, rows, notes)
-    if _link_rule(s, kz, proposals):
+    if _link_rule(s, kz, proposals, memory, cfg):
         return
     # full cages: DF hauls them itself (the hazards rule makes the pile and the cages)
     full = sum(int(_d(e.get("traps")).get("full") or 0) for e in rows)

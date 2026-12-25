@@ -170,6 +170,8 @@ PART = {
     "stairwell_cooldown_ticks": 84 * 1200,       # (0.104.82) one new stairwell a season at most
     "stairwell_min_citizens": 30,
     "gate_dogs_cooldown_ticks": 7 * 1200,        # (0.104.83)
+    "gate_plain_dogs_on": True,                  # (0.111) with no war dog, plain ones inside the main gate
+    "gate_plain_dogs": 2,
     "gate_guard_cooldown_ticks": 1200,
     "war_animals_max": 8,                        # (0.104.81) war-trained animals (and in training) at most
     "war_animals_cooldown_ticks": 7 * 1200,

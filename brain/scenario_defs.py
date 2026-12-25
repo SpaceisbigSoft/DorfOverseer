@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import scenario_beast as SBE     # (0.109) a beast by an open gate, and the bait room
 import scenario_dangers as SDA   # (0.110) vampire, walking dead, fire, thief, patient, bodies
+import scenario_defence as SDE   # (0.111) the refuge and the second line: up, down within a day, nobody cut off
 import scenario_caverns as SCV  # (0.110) the cavern way finished and shut in time; the Drop
 import scenario_firsts as SF     # (0.109) built features never seen working in a game
 import scenario_orders as SO    # (0.109.1) what DF does with orders and do-now; birds, the leash
@@ -96,6 +97,7 @@ SCENARIOS: dict[str, dict] = {
     **SR.SCENARIOS,
     **SRU.SCENARIOS,
     **SBE.SCENARIOS,
+    **SDE.SCENARIOS,
     **SCV.SCENARIOS,
     **SF.SCENARIOS,
     **SO.SCENARIOS,
@@ -245,6 +247,7 @@ class Track:
         self._gates(f, t)
         self.more.update(self, f, t)
         SBE.note(self, f, t)
+        SDE.note(self, f, t)
         SCV.note(self, f, t)
         SSI.note(self, f)
         for i in as_list(f.get("cursed")):
@@ -510,7 +513,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
-         **SRU.KINDS, **SBE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SWO.KINDS}
+         **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SWO.KINDS}
 
 
 def missing_evidence(tr: Track, evidence: dict) -> list[str]:

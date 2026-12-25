@@ -578,7 +578,7 @@ end
 function act_gate_dogs(a)
     local x, y, z = int_in(a.x, 0, 1000), int_in(a.y, 0, 1000), int_in(a.z, 0, 1000)
     if not x or not y or not z then return reject('gate_dogs needs x, y, z') end
-    return reqscript('ai-society').gate_dogs(x, y, z, int_in(a.max or 4, 1, 12), a.dry_run == true)
+    return reqscript('ai-society').gate_dogs(x, y, z, int_in(a.max or 4, 1, 12), a.dry_run == true, a.plain == true)
 end
 
 -- (0.104.82) A new stairwell for a district (lua/ai-builder.lua dig_stairwell).

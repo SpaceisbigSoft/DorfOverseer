@@ -281,6 +281,8 @@ def _archers(s, ctx, m, proposals, notes, ways) -> None:
             if begun:
                 break
             continue
+        if w and w.get("small") and w.get("wants") == "engine" and w.get("wait"):
+            _thrower_part(s, proposals)
         _step(s, ctx, m, proposals, "defence_room", w, {"kind": "room", "spot": (w or {}).get("spot") or _spot(e)},
               f"an archers' room by the gate at x{e['x']} y{e['y']}: three openings in the slope, posts, bolts, and a "
               "ballista with free floor round it", 6)
@@ -297,12 +299,17 @@ def _archers(s, ctx, m, proposals, notes, ways) -> None:
         if not w and (not row.get("posts") or _refused(s, f"bolts:{_spot(e)}")):
             continue
         if w and w.get("wants") == "engine" and w.get("wait"):
-            have = _int(_d(sg.get("ammo")).get("bolt_parts")) or 0
-            if have < 1 and _has_siege_shop(s, sg):
-                _parts(s, proposals, "bolt_thrower_parts", 1, "the bolt thrower behind the opening waits for its part")
+            _thrower_part(s, proposals)
         _step(s, ctx, m, proposals, "defence_bolts", w, {"kind": "bolts", "spot": (w or {}).get("spot") or _spot(e)},
               f"a bolt thrower behind an opening by the gate at x{e['x']} y{e['y']}: it takes one tile and the fort's own bolts", 6)
         return
+
+
+def _thrower_part(s: dict, proposals: list) -> None:
+    from planner_siege import siege_of
+    sg = _d(siege_of(s))
+    if (_int(_d(sg.get("ammo")).get("bolt_parts")) or 0) < 1 and _has_siege_shop(s, sg):
+        _parts(s, proposals, "bolt_thrower_parts", 1, "the bolt thrower behind the opening waits for its part")
 
 
 def _has_siege_shop(s: dict, sg: dict) -> bool:

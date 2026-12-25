@@ -46,6 +46,7 @@ local U = reqscript('ai-util')
 
 KZ_KEY = 'ai-overseer/killzones'       -- {["x,y,z" of the entrance] = record}
 CORRIDOR_MIN, CORRIDOR_MAX = 3, 6       -- the 1-wide stretch's length, and traps in it at most
+CORRIDOR_SHORT = 2      -- (0.111) where no way in has so long a one, this will do: fort B's gate 1, ten enemies in by it, had 2 tiles
 GATE_GAP = 2            -- the first tile behind a gate stays free (an inner door may go there; as trap_tiles)
 SEARCH_DEPTH = 24       -- tiles in from the opening looked at
 SEARCH_TILES = 6000     -- tiles walked at most for one entrance
@@ -159,9 +160,9 @@ end
 -- The corridor for entrance e: {tiles = {{x, y, z, d}} (trap tiles, the
 -- outermost first), bridge = {x, y, z, dir, d} or nil, bridge_why, from, to
 -- (its depths), length (the stretch's tiles)}, or nil and why.
-function plan_corridor(e, M, want_bridge)
+local function corridor_of(e, M, want_bridge, walk, least)
     local floor = M.floor or FLOOR_SHAPES
-    local dist, layers, whole, short = walk_in(e, M)
+    local dist, layers, whole, short = table.unpack(walk)
     local function usable(k)
         local x, y, z = M.unkey(k)
         local t = M.T(x, y, z)
@@ -176,8 +177,8 @@ function plan_corridor(e, M, want_bridge)
             while d2 + 1 < whole and layers[d2 + 1] and #layers[d2 + 1] == 1 do d2 = d2 + 1 end
             d = d2 + 1
             local goes_on = layers[d2 + 1] and #layers[d2 + 1] > 0
-            if d2 - d1 + 1 < CORRIDOR_MIN then
-                why = ('the 1-wide stretch %d tiles in is only %d long (%d wanted)'):format(d1, d2 - d1 + 1, CORRIDOR_MIN)
+            if d2 - d1 + 1 < least then
+                why = ('the 1-wide stretch %d tiles in is only %d long (%d wanted)'):format(d1, d2 - d1 + 1, least)
             elseif not goes_on or not citizens_beyond(d2, dist, layers, short, M) then
                 why = ('the 1-wide stretch %d tiles in leads nowhere the citizens are (a dead end)'):format(d1)
             else
@@ -228,6 +229,13 @@ function plan_corridor(e, M, want_bridge)
     if short and whole < GATE_GAP + CORRIDOR_MIN then
         why = 'the way in branches too much to walk (' .. SEARCH_TILES .. ' tiles)'
     end
+    return nil, why
+end
+function plan_corridor(e, M, want_bridge)
+    local walk = {walk_in(e, M)}
+    local plan, why = corridor_of(e, M, want_bridge, walk, CORRIDOR_MIN)
+    if not plan and CORRIDOR_SHORT < CORRIDOR_MIN then plan, why = corridor_of(e, M, want_bridge, walk, CORRIDOR_SHORT) end
+    if plan then return plan end
     return nil, why
 end
 
@@ -522,7 +530,8 @@ function record_state(rec)
         -- the next step of a channelled bridge can go: the channel dug, the ramp removed
         if rec.stage == 'channel' then
             local t = tile_now(br.x, br.y, br.z)
-            st.bridge.step_ready = t ~= nil and not t.walk and t.shape ~= 'FLOOR' or nil
+            -- (0.111) dug, or its mark lost (advance marks it again: nobody asked it to, and the zone stood still for good)
+            st.bridge.step_ready = t ~= nil and (not t.walk and t.shape ~= 'FLOOR' or not t.designated) or nil
         elseif rec.stage == 'ramp' then
             st.bridge.step_ready = true        -- (0.105.48, K2) the ramp stays: the bridge goes on
         end

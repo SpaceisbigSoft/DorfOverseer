@@ -181,6 +181,13 @@ function lead_distance(e, vis, steps, prev)
     return nearest, lead
 end
 
+-- (0.111) somebody of the fort's own runs for this gate ahead of the enemy (ai-gate-race)?
+function race_holds(e, vis)
+    if ai_halted() then return false end
+    local ok, yes = pcall(function() return gates_feat() ~= nil and reqscript('ai-gate-race').hold(_ENV, e, vis) end)
+    return ok and yes == true
+end
+
 -- One look by the watcher: close what needs closing.
 function check()
     if not GATES.armed or not GATES.entrances then return end
@@ -249,6 +256,7 @@ function check()
             local okh0, held0 = pcall(function() return reqscript('ai-mission-way').mission_held(e.id) end)
             local close_now = close_for(lead)
             if okh0 and held0 == true then close_now = lead <= IMMINENT and not halted end
+            if close_now and race_holds(e, vis) then close_now = false end       -- (0.111)
             if close_now then GATES.close_near[e.id] = nearest < math.huge and nearest or nil end
             if close_now then
                 GATES.opening[e.id] = nil
@@ -422,6 +430,8 @@ function check()
             local okh, held = pcall(function() return reqscript('ai-mission-way').mission_held(e.id) end)
             if okh and held == true and lead > IMMINENT then
                 GATES.mission_held_skips = (GATES.mission_held_skips or 0) + 1
+            elseif close_for(lead) and race_holds(e, vis) then
+                GATES.race_held = (GATES.race_held or 0) + 1         -- (0.111) one of ours is ahead of the enemy: ai-gate-race shuts it
             elseif close_for(lead) then
                 set_entrance(e, true)
                 if GATES.closed[e.id] then GATES.close_near[e.id] = nearest < math.huge and nearest or nil end

@@ -20,7 +20,7 @@ from lua_modules_util import module_src  # noqa: E402
 SIM = r"""
 local S = ...
 local W = {tiles = {}, bld = {}, orders = {}, folk = {}, dangers = {}, site = {}, tick = 1000000, nb = 500, mech = 9, timers = {},
-           gate = 'open', refuse = {}, links = {}, said = {}, pulls = 0, stock = {}, maps = 0, stuck = false, bars = 0, soldiers = {}}
+           gate = 'open', gates = {}, refuse = {}, links = {}, said = {}, pulls = 0, stock = {}, maps = 0, stuck = false, bars = 0, soldiers = {}}
 local function k(x, y, z) return x .. ',' .. y .. ',' .. z end
 local function rock() return {walk = false, shape = 'WALL', material = 'STONE'} end
 function W.set(x1, x2, y1, y2, z, shape, more)
@@ -75,7 +75,7 @@ function W.groups()
         if not t or not t.walk then return false end
         local b = at(x, y, z)
         if b and b.kind == 'Bridge' and b.built and b.up then return false end
-        return not (W.gate == 'shut' and x == 20 and y == 50 and z == 100)
+        return not (z == 100 and x == 20 and (W.gates[y] or (y == 50 and W.gate)) == 'shut')
     end
     for key, _ in pairs(W.tiles) do
         local x, y, z = key:match('(%-?%d+),(%-?%d+),(%-?%d+)')
@@ -186,11 +186,15 @@ WK.GAME.placed = function() end
 WK.GAME.pile_right = function() return true end
 WK.GAME.feed = function() return 0 end
 WK.GAME.stock = function(b, kind) return W.stock[kind] or 0 end
-WK.GAME.lever_spot = function() return P(44, 54, 90) end
+WK.GAME.lever_spot = function() for y = 54, 48, -1 do if not at(44, y, 90) then return P(44, y, 90) end end end
 WK.GAME.linking = function() return W.linking ~= nil end
 WK.GAME.link = function(l, b) W.linking = {l, b}; W.mech = W.mech - 2; return {ok = true} end
 WK.GAME.mechanisms = function() return W.mech end
-WK.GAME.hold = function(r, close) return W.hold == true end
+WK.GAME.hold = function(r, close)
+    if W.hold == true then return true end
+    for _, u in ipairs(W.strict and W.folk or {}) do if u.pos.z == r.b.z and u.pos.x == r.b.x and u.pos.y == r.b.y then return true end end
+    return false
+end
 WK.GAME.pull = function(lever)
     W.pulls = W.pulls + 1
     if W.stuck then return true end
@@ -210,7 +214,7 @@ WK.GAME.hiders = function()
     for i, u in ipairs(W.folk) do if not W.soldiers[i] then table.insert(out, P(u.pos.x, u.pos.y, u.pos.z)) end end
     return out
 end
-WK.GAME.gate = function() return W.gate end
+WK.GAME.gate = function(w) return W.gates[w.at.y] or W.gate end
 BR.GAME.invaders = function()
     local out = {}
     for _, v in ipairs(W.dangers) do table.insert(out, {x = v.x, y = v.y, z = v.z, inside = G.inside_fort(v), group = W.group(v.x, v.y, v.z)}) end
@@ -249,6 +253,7 @@ end
 function W.dwarf(x, y, z) table.insert(W.folk, {pos = P(x, y, z), military = {squad_id = -1}}); return #W.folk end
 function W.move(i, x, y, z) W.folk[i].pos = P(x, y, z) end
 function W.foe(x, y, z) W.dangers = x and {P(x, y, z)} or {} end
+W.siege, W.KZ = mods['ai-siege'], mods['ai-killzone']
 W.WK, W.BR, W.FE, W.G, W.A, W.PL = WK, BR, FE, G, mods['ai-defence-audit'], mods['ai-defence-plans']
 return W
 """

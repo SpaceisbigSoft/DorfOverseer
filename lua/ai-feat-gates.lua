@@ -26,7 +26,7 @@ PART_VERSION = '0.110.0'
 
 local U = reqscript('ai-util')
 
-SWITCH = SWITCH or {on = true, pulse = true, split = true, let_in = true, lost_close = true, canopy = true, call = true, second_way = true, past = true, sealed = true}
+SWITCH = SWITCH or {on = true, pulse = true, split = true, let_in = true, lost_close = true, canopy = true, call = true, second_way = true, past = true, sealed = true, race = true, sortie = true}
 
 -- distances (tiles, across; a level counts as a tile) and times (ticks)
 GREAT_MIN = 60           -- a great danger with a way here: never nearer than this
@@ -482,6 +482,11 @@ function judge(e, o)
         return refuse(('a great danger is %d tiles from this entrance (opened with it %d or more tiles off%s)')
             :format(look.dist, look.need, look.flies and ', a flier' or look.way == false and ', no way here' or ''),
             {great = look.dist, great_needs = look.need})
+    end
+    -- (0.111) the watcher would shut it at its next look, before anybody shut out is there
+    local okr, late = pcall(function() return look.n == 0 and not raw and not o.long and SWITCH.race ~= false and reqscript('ai-gate-race').futile(G, e, vis) end)
+    if okr and late then
+        return refuse(('an enemy %d tiles from this entrance is nearer to it than those shut out'):format(nearest), {nearest = nearest, race = true})
     end
     local out = {ok = true, nearest = nearest < math.huge and nearest or nil}
     if look.n > 0 then
@@ -1166,10 +1171,12 @@ end
 
 ---------------------------------------------------------------------------
 
+local function try_race() local ok, r = pcall(function() return reqscript('ai-gate-race').report() end); return ok and r or nil end
+
 -- What the report shows (the entrances report's `gates_watch`).
 function section()
     local out = {on = SWITCH.on, pulse_on = SWITCH.pulse, split_on = SWITCH.split, let_in_on = SWITCH.let_in ~= false,
-                 lost_close_on = SWITCH.lost_close ~= false, canopy_on = SWITCH.canopy ~= false, call_on = SWITCH.call ~= false, second_way_on = SWITCH.second_way ~= false, past_on = SWITCH.past ~= false, sealed_on = SWITCH.sealed ~= false, n = {}, log = {}, error = ST.error}
+                 lost_close_on = SWITCH.lost_close ~= false, canopy_on = SWITCH.canopy ~= false, call_on = SWITCH.call ~= false, second_way_on = SWITCH.second_way ~= false, past_on = SWITCH.past ~= false, sealed_on = SWITCH.sealed ~= false, race_on = SWITCH.race ~= false, sortie_on = SWITCH.sortie ~= false, race = try_race(), n = {}, log = {}, error = ST.error}
     for k, v in pairs(ST.n) do out.n[k] = v end
     for i, r in ipairs(ST.log) do out.log[i] = r end
     for _, it in pairs(ST.split) do
@@ -1190,7 +1197,7 @@ end
 
 function switch(a)
     if a.dry_run ~= true then
-        for _, k in ipairs({'on', 'pulse', 'split', 'let_in', 'lost_close', 'canopy', 'call', 'second_way', 'past', 'sealed'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
+        for _, k in ipairs({'on', 'pulse', 'split', 'let_in', 'lost_close', 'canopy', 'call', 'second_way', 'past', 'sealed', 'race', 'sortie'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
         if not SWITCH.on then ST.wait = {} end          -- (a pulse or a pull under way is still seen through)
         if not SWITCH.on or SWITCH.call == false then      -- (0.109) those called to a gate: their ground back at once
             pcall(function() reqscript('ai-gate-call').sweep({}) end)
