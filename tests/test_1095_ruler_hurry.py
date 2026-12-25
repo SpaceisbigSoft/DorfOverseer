@@ -270,6 +270,18 @@ def _():
         assert got[-1].get("miners") == 2 and got[-1].get("spare") is spare, (want, got)
 
 
+@test("switched off in mid-hurry, or the ruler with it: the level goes back to last, once, and the book is closed")
+def _():
+    for off in ({"ruler_hurry_on": False}, {"ruler_mode": "off"}, {"ruler_slot_on": False}):
+        p = Play(rate=0).run(9)
+        assert p.mine["pri"] == 2, p.steps
+        n = len(p.steps)
+        p.cfg.update(off)
+        p.run(4)
+        back = [x for x in p.steps[n:] if x[3]]
+        assert p.mine["pri"] == 6 and [x[1:4] for x in back] == [(6, None, True)] and not p.book(), (off, p.steps[n:], p.book())
+
+
 @test("the ledger: met by his promise, and it says that the fort hurried it")
 def _():
     p = Play().run(6)

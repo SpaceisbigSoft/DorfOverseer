@@ -222,4 +222,31 @@ def _():
     assert not SH.fort_short(s, m, CFG)
 
 
+@test("three of four squads out by the mark, the fourth still at the gate: its own odds alone don't turn the mark off")
+def _():
+    f = Siege(20.0)
+    for d in quarters(0, 7):
+        f.cycle(d, SC.army(30 if d < 5 else 17, 150))
+    assert f.now() == ["kill"] * 3 + ["gate"], f.now()
+    assert [r["on"] for r in f.m.holdfast["siege"]["go"]] == [True], f.m.holdfast["siege"]
+    f.cycle(7, SC.army(30, 150)[13:] + [dict(t, id=t["id"] + 500) for t in SC.army(5, 150)])      # five more: 1.1x, those out 0.8x
+    f.cycle(7.25, SC.army(30, 150)[13:] + [dict(t, id=t["id"] + 500) for t in SC.army(5, 150)])
+    assert f.now()[3] != "gate", (f.now(), f.m.holdfast["siege"], f.notes[-4:])
+
+
+@test("a rule that only asks, with some of the squads, leaves the siege's marks as they are")
+def _():
+    s, m = siege()
+    sq = s["military"]["squads"][0]
+    t = dict(s["others_on_map"]["threats"][0], id=8000, great_danger=True)
+    assert PM.all_out(s, m, CFG, 1.3, [8000])
+    was, asked, real = copy.deepcopy(m.holdfast), [], PM.all_out
+    PM.all_out = lambda *a: asked.append(real(*a)) or asked[-1]
+    try:
+        assert not PM.fight_judged(s, m, CFG, [dict(t, size=60000000)], [dict(sq, power={"power": 1.0, "melee_power": 1.0, "armed": 10})])[0]
+    finally:
+        PM.all_out = real
+    assert asked == [""] and m.holdfast == was, (asked, m.holdfast, was)
+
+
 finish()

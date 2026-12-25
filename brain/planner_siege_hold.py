@@ -105,7 +105,11 @@ def gate_goes(s: dict, memory, cfg: dict, able: list, targets: list, threats: di
           and _d(owners(memory).get(str(q.get("id")))).get("what") != "post"]
     if not qs or not rows or any(t.get("great_danger") for t in rows):
         return
-    why = all_out(s, memory, cfg, _ratio(rows, _fit(rows, qs), memory), targets)
+    # (review) with those already out on them, as _many_matchup counts them: three of four sent, the fourth's own
+    # odds turned the mark off again (days_count), and it stayed at the gate while they fought
+    out = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("ai_orders")
+           and q.get("id") not in {x["id"] for x in qs} and set(_l(q.get("kill_ids"))) & set(targets)]
+    why = all_out(s, memory, cfg, _ratio(rows, out + _fit(rows, qs), memory), targets)
     for q in qs if why else ():
         proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": targets[:50]},
                                   f"{len(targets)} enemies can reach the dwarves: {q.get('name') or 'the squad'} leaves the "
