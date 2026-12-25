@@ -253,16 +253,17 @@ def _in(r, spans) -> bool:
     return at is not None and any(a <= at <= b and (t is None or first <= t < last) for a, b, first, last in spans)
 
 
-def leases(log: list[dict]) -> list[dict]:
+def leases(log: list[dict], rows=()) -> list[dict]:
     """Each lease told in the ruler's log, {"open", "close"} (either may lie outside the hours looked at);
-    "undone": an older save was loaded since it began."""
+    "undone": an older save was loaded since it began. `rows`: the journal, whose dates show the game going
+    back also while the ruler had nothing to tell."""
     out, last = [], None
-    for r in log:
+    for r in sorted([*log, *rows], key=lambda r: str(r.get("time"))[:19]) if rows else log:
         t = _tick(r)
         if t is not None and last is not None and t < last - DAY:
             for x in out:
                 if (_tick(x["open"] or x["close"]) or 0) > t:
-                    x["undone"] = True
+                    x.setdefault("undone", r)
                 elif x["close"] and (_tick(x["close"]) or 0) > t:
                     x["close"] = None
         last = t if t is not None else last
@@ -277,14 +278,20 @@ def leases(log: list[dict]) -> list[dict]:
     return out
 
 
-def _calls(log: list[dict], live: bool, card: dict) -> list[str]:
+def _sent(r) -> bool:
+    """A line of a call that surely went out. ("dropped" is not: after an older save was loaded it may tell of
+    a call answered before; one paid for and lost shows in the purse, see _tokens.)"""
     import ruler_ask
+    return r.get("event") == "answer" or r.get("event") == "no_answer" and r.get("why") not in HELD | ruler_ask.UNSENT
+
+
+def _calls(log: list[dict], live: bool, card: dict) -> list[str]:
     import ruler_card
     answers = [r for r in log if r.get("event") == "answer"]
     lost = [r for r in log if r.get("event") in ("no_answer", "dropped")]
     if not live and not answers and not lost:
         return ["The AI was never asked: this fort's chooser is the free one, which costs nothing."]
-    out, sent = [], [r for r in lost if r.get("why") not in HELD | ruler_ask.UNSENT]
+    out, sent = [], [r for r in lost if _sent(r)]
     told = {(str(r.get("date")), "council" if r["event"] == "council" else "founding") for r in log
             if r.get("event") in ("council", "founded") and r.get("by") == "live"}
     useless = sum((str(r.get("date")), r.get("of")) not in told for r in answers)
@@ -297,7 +304,9 @@ def _calls(log: list[dict], live: bool, card: dict) -> list[str]:
                + (f"; {useless} answer(s) could not be used" if useless else "")
                + (f"; {v} thing(s) in them refused as off its menu or badly formed"
                   if (v := sum(len(r.get("problems") or []) for r in answers)) else "") + ".")
-    for words, rows in (("failed", sent), ("held back before anything was sent", [r for r in lost if r not in sent])):
+    dropped = [r for r in lost if r["event"] == "dropped"]
+    for words, rows in (("failed", sent), ("given up", dropped),
+                        ("held back before anything was sent", [r for r in lost if r not in sent and r not in dropped])):
         for why, k in Counter(str(r.get("why")) for r in rows).most_common():
             out.append(f"{k} {words}: {ruler_card.trouble_words(why) or why}.")
     if not answers:
@@ -306,7 +315,7 @@ def _calls(log: list[dict], live: bool, card: dict) -> list[str]:
     return out
 
 
-def _tokens(book, answered: int, days: set, live: bool, share: float) -> list[str]:
+def _tokens(book, answered: int, days: set, live: bool, share: float, every: list[dict]) -> list[str]:
     if book is None:
         return ["No purse found: the tokens above are all that is known."] if live else []
     out, counted = [], 0
@@ -319,6 +328,12 @@ def _tokens(book, answered: int, days: set, live: bool, share: float) -> list[st
                        f"{d['calls']} call(s){f' ({forts})' if forts else ''}.{over}")
     if live and not out:
         out.append("Purse: nothing on these days (it keeps the last two days only).")
+    kept = {k: d for k, d in book["days"].items() if k in days}
+    told = sum(_sent(r) and str(r.get("time"))[:10] in kept for r in every)
+    more = sum(d["calls"] for d in kept.values()) - told
+    if more > 0 and len({f for d in kept.values() for f in d["by_fort"]}) == 1:
+        out.append(f"{more} MORE CALL(S) PAID FOR, WITHOUT AN ANSWER IN THE RULER'S LOG: an older save was loaded, or the keeper "
+                   "stopped, while they were out. Nothing came of them.")
     if counted > answered:
         out.append(f"({counted - answered:,} more than the answers above say: calls without a count are charged their estimate, "
                    "and the purse counts whole days and every fort.)")
@@ -430,10 +445,10 @@ def after(logs: Path, hours: float = 24) -> list[str]:
     if not folders:
         return [f"No fort's journal under {logs}: is this a fort's logs folder, or a bench run's?"]
     folder = max(folders, key=lambda p: ((p / "ruler-log.jsonl").is_file(), (p / "journal.jsonl").stat().st_mtime))
-    log = read_rows(folder / "ruler-log.jsonl")
+    whole = log = read_rows(folder / "ruler-log.jsonl")
     old = sorted(folder.glob("journal.*.jsonl"), key=lambda p: -int(p.name.split(".")[1]) if p.name.split(".")[1].isdigit() else 0)
     rows = [r for p in [*old, folder / "journal.jsonl"] for r in read_rows(p)]
-    times = [t for t in map(_time, rows) if t]
+    times = [t for t in map(_time, rows + log) if t]        # (the ruler's lines come a moment before the cycle's journal)
     if not times:
         return [f"The journal of {folder.name} holds no line with a time."]
     end = max(times)
@@ -441,7 +456,7 @@ def after(logs: Path, hours: float = 24) -> list[str]:
 
     def recent(r):
         return (t := _time(r)) is not None and start <= t <= end + timedelta(minutes=5)
-    every, log = leases(log), [r for r in log if recent(r)]
+    every, log = leases(log, rows), [r for r in log if recent(r)]
     rows_now = [r for r in rows if recent(r)]
     mine = [x for x in every if recent(x["close"] or x["open"]) or not x["close"] and not x.get("undone")]
     card = _json(logs / ruler_card.FILE)[0] or {}
@@ -465,7 +480,7 @@ def after(logs: Path, hours: float = 24) -> list[str]:
     answered = sum(r["tokens"] for r in log if r.get("event") == "answer" and type(r.get("tokens")) is int)
     share = cfg.get("ruler_day_share")
     out += ["", "THE CALLS"] + _calls(log, live, card) \
-        + _tokens(book, answered, days, live, share if type(share) in (int, float) and 0 <= share <= 1 else SHARE)
+        + _tokens(book, answered, days, live, share if type(share) in (int, float) and 0 <= share <= 1 else SHARE, whole)
     if live and cfg.get("pc_token_cap", PC_CAP_DEFAULT) != CAP:
         out.append(f"(config.json's pc_token_cap: {cfg.get('pc_token_cap', 'none, so ' + format(PC_CAP_DEFAULT, ','))}; advised {CAP:,}.)")
 
@@ -474,7 +489,7 @@ def after(logs: Path, hours: float = 24) -> list[str]:
     for x in mine:
         a, b = x["open"], x["close"]
         # by the PC's clock and by the game's: after an older save was loaded one of them alone would lie
-        spans.append((_time(a) if a else start, _time(b) if b else end, _tick(a) if a else 0, _tick(b) if b else 1 << 60))
+        spans.append((_time(a) if a else start, _time(b or x.get("undone") or {}) or end, _tick(a) if a else 0, _tick(b) if b else 1 << 60))
         steps = scenario_ruler.steps([r for r in rows if _in(r, spans[-1:]) and (r.get("action") or {}).get("type") not in DECREES])
         sent, refused = sent + sum(steps["sent"].values()), refused + steps["refused_n"]
         out += _lease_lines(x, card, steps)
