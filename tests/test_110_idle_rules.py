@@ -172,5 +172,52 @@ def _():
     assert not [k for k in effects.BROKEN if "idle" in k], effects.BROKEN
 
 
+@test("woken: a level that lost its dig marks is marked again (redig)")
+def _():
+    from planner_building_rooms import _redig_rule
+    props = []
+    _redig_rule([{"id": 4, "kind": "wells", "phase": "dig", "dig": {"redig_due": 3}}, {"id": 5, "phase": "dig", "dig": {}}], props)
+    assert [(p.rule, p.action) for p in props] == [("redig", {"type": "redig_projects"})]
+
+
+@test("woken: the cleanup of dead and of stranded units is tried dry first (cleanup_dead_dry, cleanup_units_dry)")
+def _():
+    from planner_cleanup import _world_cleanup_rule
+    s = {"date": {"year": 100, "tick": 0}, "settings": {}, "cleanup": {"units": {"dead_removable": 9999, "unreachable_old": 9999}, "items": {}, "spatter": {}}}
+    props = []
+    _world_cleanup_rule(s, dict(CFG), props, [], Memory(), {"world_cleanup": "full"})
+    got = {p.rule: p.action for p in props}
+    assert {"cleanup_dead_dry", "cleanup_units_dry"} <= set(got) and all(a["dry_run"] is True for a in got.values()), got
+
+
+@test("woken: a second way in that no gate fits is shut for good, the fort keeping its other way out (second_way_shut)")
+def _():
+    from features.f_gates import second_way_rule
+    m = Memory()
+    m.ext["gates"] = {"second_way": {"7": {"since": NOW - 400 * DAY}}}
+    s = {"map": {}, "settings": {}, "entrances": {"scanned": True, "gates_watch": {"second_way_on": True}, "entrances": [
+        {"id": 1, "kind": "surface", "x": 5, "y": 5, "z": 9}, {"id": 2, "kind": "surface", "second_way": 7, "x": 9, "y": 9, "z": 9}]}}
+    props = []
+    second_way_rule(s, ctx(m), props, [])
+    assert [(p.rule, p.action["style"], p.action["entrance_id"]) for p in props] == [("second_way_shut", "sealed", 2)], props
+    s["entrances"]["entrances"].pop(0)          # the only way out: never shut for good
+    m.ext["gates"]["second_way"]["7"].pop("asked", None)
+    props = []
+    second_way_rule(s, ctx(m), props, [])
+    assert "second_way_shut" not in [p.rule for p in props], props
+
+
+@test("every rule that never acted says what it waits for, in one table; the test named is there; the list of the untested only shrinks")
+def _():
+    kinds = {"occasion", "settled", "gated", "character", "map", "off", "shadowed", "held", "dead"}
+    assert len(WA.WAITS) == 207 and not [r for r, w in WA.WAITS.items() if len(w) != 3 or w[0] not in kinds or not w[1]]
+    lost = [(r, w[2]) for r, w in WA.WAITS.items() if w[2] and not (ROOT / "tests" / f"test_{w[2]}.py").is_file()]
+    assert not lost, lost
+    assert {r for r, w in WA.WAITS.items() if not w[2]} == WA.UNTESTED <= {"killzone_parts", "landmark_level", "landmark_step", "waterworks_pump_labor"}
+    from hold_classes import RULE_CLASS
+    assert not [r for r in WA.UNTESTED if RULE_CLASS.get(r) in ("survival", "defence")]
+    assert set(WA.OCCASION) <= set(WA.WAITS)
+
+
 if __name__ == "__main__":
     finish()
