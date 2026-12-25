@@ -222,7 +222,7 @@ E.df = {civzone_type = {}, building = {find = function(id) return W.zones[id] en
   global = {plotinfo = {labor_info = {work_details = {}}}}}
 E.df.unit_labor.STONECUTTER, E.df.unit_labor.ENGRAVER = 1, 2
 local AUTO = {[0] = true, true, true, true, true, true, true}
-E.dfhack = {df2utf = tostring, units = {isAdult = function() return true end, isSane = function() return true end,
+E.dfhack = {df2utf = tostring, units = {isActive = function(u) return not u.dead end, isDead = function(u) return u.dead == true end, isAdult = function() return true end, isSane = function() return true end,
     getNoblePositions = function(u) return u.noble and {1} or {} end, getNominalSkill = function(u) return u.skill or 0 end,
     setAutomaticProfessions = function(u) W.detailed = W.detailed + 1; for l, on in pairs(u.details) do u.status.labors[l] = on end end}}
 E.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
@@ -267,7 +267,7 @@ W.unit = function(id, labors, o)
     return u
 end
 W.on = function(u) local out = {} for l = 0, 6 do if u.status.labors[l] then table.insert(out, E.df.unit_labor[l]) end end table.sort(out) return table.concat(out, ' ') end
-return {W = W, H = H, D = D, S = S}
+return {W = W, H = H, D = D, S = S, E = E}
 """
 
 
@@ -347,6 +347,26 @@ def _():
     assert crew() == [1]
     H.FEATURE.on_unload("removed")
     assert crew() == [] and not W.units[1].flags4.only_do_assigned_jobs and "BREWER" in W.on(W.units[1])
+
+
+@test("a dead one leaves the crew; a labour no detail gives him is kept for him, though another's detail carries it")
+def _():
+    lua, g = world()
+    lua.execute("""local E = ...
+        E.df.work_detail_mode = {[1] = 'EverybodyDoesThis', [2] = 'NobodyDoesThis', [3] = 'OnlySelectedDoesThis'}
+        E.df.global.plotinfo.labor_info.work_details = {{allowed_labors = {[5] = true}, flags = {mode = 3}, assigned_units = {77}},
+            {allowed_labors = {[6] = true}, flags = {mode = 1}, assigned_units = {}}}""", g.H.FEATURE and g.E)
+    u = g.W.unit(1, lua.eval("{'ENGRAVER', 'HAUL_STONE'}"), lua.eval("{skill = 9}"))
+    v = g.W.unit(2, lua.eval("{'COOK'}"))
+    u.status.labors[5] = True                       # given to him alone
+    assert g.H.hall_crew(lua.eval("{want = 1, days = 7}")).crew == 1
+    assert list(g.W.sites["ai-overseer/show-halls"].crew.own["1"].values()) == ["ENGRAVER", "COOK"]
+    g.H.hall_crew(lua.eval("{want = 0}"))
+    assert "COOK" in g.W.on(u) and v is not None
+    g.H.hall_crew(lua.eval("{want = 1, days = 7}"))
+    u.dead = True
+    g.H.settle()
+    assert not len(g.H.section().crew)
 
 
 @test("one the digging crew has taken over is theirs: the halls' record lets go of him and nothing else; no building cap: no word")

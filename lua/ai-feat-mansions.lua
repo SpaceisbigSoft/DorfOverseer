@@ -7,6 +7,7 @@ PART_VERSION = '0.109.5'
 -- office holder first (what his office asks for and he has not), then for a legend of his craft.
 --
 --   section mansions       {can = {unit_id, name, why, room, kind, zone, other, spare} | nil, no = why not,
+--                          legend = the same where no office counts,
 --                          now = {unit_id, name, kind, stage, days, ready}, list = {{unit_id, name, kind, year, lived}}}
 --   action mansion_begin   {nobles, dry_run}: looked at again on the spot; the second room is nobody's any more, its bed
 --                          is taken down, the wall tile marked. nobles = false: no office counts (Deference)
@@ -48,6 +49,11 @@ GAME.unit = function(id) return df.unit.find(id) end
 GAME.zone = function(id) return df.building.find(id) end
 GAME.bedrooms = function() return df.global.world.buildings.other.ZONE_BEDROOM end
 -- the building on a tile and its kind
+-- a noble suite's bedroom (ai-homes: a free one with a statue is none of the free bedrooms)
+GAME.suite = function(z)
+    for _, b in ipairs(z.contained_buildings) do if b:getType() == df.building_type.Statue then return true end end
+    return false
+end
 GAME.at = function(x, y, z)
     local b = dfhack.buildings.findAtTile(xyz2pos(x, y, z))
     return b, b and df.building_type[b:getType()]
@@ -85,7 +91,8 @@ GAME.office = function(u)
         want.office = want.office or (np.position.required_office or 0) > 0
     end
     for _, z in ipairs(u.owned_buildings) do
-        local k = df.civzone_type[z.type]
+        local okz, k = pcall(function() return df.civzone_type[z.type] end)      -- (his own bed or coffin is no zone)
+        k = okz and k or nil
         if k == 'DiningHall' then has.dining = true elseif k == 'Office' then has.office = true end
     end
     return want.dining and not has.dining and 'dining' or want.office and not has.office and 'office' or false, has.dining
@@ -101,6 +108,25 @@ GAME.well = function(u)
 end
 
 local function well(u) local ok, yes = pcall(GAME.well, u); return u ~= nil and ok and yes == true end
+
+-- two free tiles for the table and the chair, off the ways in, side by side if there are; the bed's counts as free
+local function table_spots(m)
+    local Bd, ok_, all = B(), {}, {}
+    local function door(x, y) local _, k = GAME.at(x, y, m.z); return k == 'Door' or x == m.wall.x and y == m.wall.y end
+    for y = m.y1, m.y2 do for x = m.x1, m.x2 do
+        local t, b, k = Bd.tile_info(x, y, m.z), GAME.at(x, y, m.z)
+        if t and t.shape == 'FLOOR' and (not b or k == 'Bed')
+                and not (door(x + 1, y) or door(x - 1, y) or door(x, y + 1) or door(x, y - 1)) then
+            ok_[x .. ',' .. y] = {x = x, y = y}
+            table.insert(all, ok_[x .. ',' .. y])
+        end
+    end end
+    for _, p in ipairs(all) do
+        local q = ok_[(p.x + 1) .. ',' .. p.y] or ok_[p.x .. ',' .. (p.y + 1)]
+        if q then return p, q end
+    end
+    return all[1], all[2]
+end
 
 -- --- which two rooms ----------------------------------------------------------------------
 
@@ -119,7 +145,8 @@ local function room_ok(z)
                 if not t or t.shape ~= 'FLOOR' or t.liquid or #GAME.zones_at(x, y, z.z) ~= 1 then return nil end
                 if b and (not GAME.built(b) or #b.jobs > 0) then return nil end
                 if k == 'Bed' then if bed then return nil end bed = b
-                elseif k == 'Slab' or k == 'Coffin' or k == 'DisplayFurniture' then return nil end
+                -- (a statue's: a noble suite's bedroom, ai-homes)
+                elseif k == 'Statue' or k == 'Slab' or k == 'Coffin' or k == 'DisplayFurniture' then return nil end
             end
         end
     end
@@ -165,13 +192,15 @@ function look(a)
     for _, p in ipairs(B().open_projects(B().load_projects())) do
         for _, box in ipairs(B().project_areas(p)) do table.insert(busy, box) end
     end
-    local free, own, had = {}, {}, {}
-    for _, m in ipairs(d.list) do had[tostring(m.unit_id)] = true end
+    local free, own, had, home = {}, {}, {}, {}
+    for _, m in ipairs(d.list) do had[tostring(m.unit_id)], home[math.tointeger(m.zone) or 0] = true, true end
     for _, z in ipairs(GAME.bedrooms()) do
         if not taken[z.id] and z.spec_sub_flag.active ~= false then
             local u = z.assigned_unit_id ~= -1 and GAME.unit(z.assigned_unit_id) or nil
-            if z.assigned_unit_id == -1 then table.insert(free, z)
-            elseif u and not had[tostring(u.id)] and well(u) then
+            if z.assigned_unit_id == -1 then
+                local oks, suite = pcall(GAME.suite, z)
+                if not (oks and suite) and not home[z.id] then table.insert(free, z) end
+            elseif u and not home[z.id] and not had[tostring(u.id)] and well(u) then
                 local okp, kind, has = pcall(GAME.office, u)
                 local okl, n = pcall(GAME.legends, u)
                 n = okl and n or 0
@@ -203,7 +232,9 @@ function look(a)
             if z.z == o.z.z and (not best or size > best.size) and math.abs(z.x1 - o.z.x1) <= 2 * SIDE_MAX
                     and math.abs(z.y1 - o.z.y1) <= 2 * SIDE_MAX then
                 local wall = between(o.z, z)
-                if wall and fit(o.z) and fit(z) then best = {z = z, size = size, wall = wall, bed = fit(z)} end
+                local _, two = nil, nil
+                if wall then _, two = table_spots({x1 = z.x1, y1 = z.y1, x2 = z.x2, y2 = z.y2, z = z.z, wall = wall}) end
+                if two and fit(o.z) and fit(z) then best = {z = z, size = size, wall = wall, bed = fit(z)} end
             end
         end
         if best then
@@ -255,22 +286,6 @@ local function next_stage(d, stage)
     return U.site_put(KEY, d) ~= false
 end
 
--- a pair of free tiles side by side, off the ways in, for the table and the chair
-local function table_spots(m)
-    local Bd, ok_ = B(), {}
-    local function door(x, y) local _, k = GAME.at(x, y, m.z); return k == 'Door' or x == m.wall.x and y == m.wall.y end
-    for y = m.y1, m.y2 do for x = m.x1, m.x2 do
-        local t = Bd.tile_info(x, y, m.z)
-        if t and t.shape == 'FLOOR' and not GAME.at(x, y, m.z)
-                and not (door(x + 1, y) or door(x - 1, y) or door(x, y + 1) or door(x, y - 1)) then ok_[x .. ',' .. y] = {x = x, y = y} end
-    end end
-    for y = m.y1, m.y2 do for x = m.x1, m.x2 do
-        local p = ok_[x .. ',' .. y]
-        local q = p and (ok_[(x + 1) .. ',' .. y] or ok_[x .. ',' .. (y + 1)])
-        if q then return p, q end
-    end end
-end
-
 -- what the stage under way waits for; nil: its next step can be taken
 local function waits(m)
     local t = B().tile_info(m.wall.x, m.wall.y, m.z)
@@ -307,7 +322,17 @@ local function put_back(d)
     local t = Bd.tile_info(m.wall.x, m.wall.y, m.z)
     if t and t.shape == 'WALL' then
         for i = #d.gaps, 1, -1 do local g = d.gaps[i]; if g[1] == m.wall.x and g[2] == m.wall.y and g[3] == m.z then table.remove(d.gaps, i) end end
+    elseif t and t.shape == 'FLOOR' and not GAME.at(m.wall.x, m.wall.y, m.z) then      -- (open already: a door between the two)
+        Bd.qf_try('build', {{x = 0, y = 0, text = 'd'}}, m.z, m.wall.x, m.wall.y, false)
     end
+end
+
+local function give_up(d, out, why)
+    put_back(d)
+    d.now = nil
+    U.site_put(KEY, d)
+    out.ok, out.given_up, out.error = false, true, why
+    return out
 end
 
 function step(a)
@@ -320,33 +345,32 @@ function step(a)
     local out, Bd = {ok = true, unit_id = m.unit_id, name = m.name, kind = m.kind, stage = m.stage}, B()
     local mine = GAME.zone(m.zone)
     local u = mine and mine.assigned_unit_id ~= -1 and GAME.unit(mine.assigned_unit_id) or nil
+    if u and not well(u) then u = nil end
     if m.stage == 'wall' and (why or not u) then         -- nobody dug it, or he is gone: a bedroom again
-        put_back(d)
-        d.now = nil
-        U.site_put(KEY, d)
-        out.ok, out.given_up, out.error = false, true, why or 'its owner is gone'
-        return out
+        return give_up(d, out, why or 'its owner is gone')
     end
     if m.stage == 'wall' then
         out.door = Bd.qf_try('build', {{x = 0, y = 0, text = 'd'}}, m.z, m.wall.x, m.wall.y, false) == true
         if not out.door and now - m.at < STAGE_DAYS * DAY then return {ok = false, waiting = true, error = 'the game would not place the door yet'} end
         next_stage(d, 'door')
     elseif m.stage == 'door' then
-        if not u then                                    -- he died meanwhile: two bedrooms with a door between them
-            put_back(d)
-            d.now = nil
-            U.site_put(KEY, d)
-            out.ok, out.given_up, out.error = false, true, 'its owner is gone'
-            return out
-        end
+        -- (he died meanwhile, or the game won't have it for a whole stage: two bedrooms with a door between them)
+        if not u then return give_up(d, out, 'its owner is gone') end
         local z = zone_there(m)
         if not z then
             Bd.qf_try('zone', {{x = 0, y = 0, text = box(m)}}, m.z, m.x1, m.y1, false)
             z = zone_there(m)
         end
-        if not z or GAME.kind_of(z) ~= ZONE_KIND[m.kind] then return {ok = false, error = 'the game would not make the room a ' .. m.kind .. ' room'} end
+        if not z or GAME.kind_of(z) ~= ZONE_KIND[m.kind] then
+            if late then return give_up(d, out, 'the game would not make the room his') end
+            return {ok = false, error = 'the game would not make the room a ' .. m.kind .. ' room'}
+        end
         -- (never an unowned dining room left behind: everybody would eat there)
-        if not GAME.give(z, u) then GAME.down(z); return {ok = false, error = 'the game did not give him the room'} end
+        if not GAME.give(z, u) then
+            GAME.down(z)
+            if late then return give_up(d, out, 'the game would not give him the room') end
+            return {ok = false, error = 'the game did not give him the room'}
+        end
         local p, q = table_spots(m)
         m.set = {}
         if p and Bd.qf_try('build', {{x = 0, y = 0, text = 't'}}, m.z, p.x, p.y, false) then table.insert(m.set, p) end
@@ -366,15 +390,17 @@ function step(a)
     return out
 end
 
--- the two rooms stay one home: whoever has the bedroom has the other
+-- the two rooms stay one home: whoever has the bedroom has the other. While nobody has, the second sleeps: unowned, a
+-- dining room behind a bedroom's door would be everybody's
 local function together(d)
     for _, m in ipairs(d.list) do
         pcall(function()
             local a, b = GAME.zone(m.zone), GAME.zone(m.other)
             if a and b and a.assigned_unit_id ~= -1 and b.assigned_unit_id ~= a.assigned_unit_id then
                 local u = GAME.unit(a.assigned_unit_id)
-                if u and GAME.give(b, u) then m.unit_id, m.name, m.moved = u.id, GAME.name(u), true end
+                if u and well(u) and GAME.give(b, u) then m.unit_id, m.name, m.moved = u.id, GAME.name(u), true end
             end
+            if b then b.spec_sub_flag.active = a == nil or a.assigned_unit_id ~= -1 or b.assigned_unit_id ~= -1 end
         end)
     end
 end
@@ -391,9 +417,10 @@ function section()
         for _, m in ipairs(d.list) do if m.moved then m.moved = nil; out.moved = true end end
         if out.moved then U.site_put(KEY, d) end
         local ok, can, why = pcall(look, {})
-        SEEN = {at = now, can = ok and can or nil, no = ok and why or not ok and tostring(can):sub(1, 160) or nil}
+        local okl, legend = pcall(look, {nobles = false})
+        SEEN = {at = now, can = ok and can or nil, legend = okl and legend or nil, no = ok and why or not ok and tostring(can):sub(1, 160) or nil}
     end
-    if not d.now then out.can, out.no = SEEN.can, SEEN.no end
+    if not d.now then out.can, out.no, out.legend = SEEN.can, SEEN.no, SEEN.legend end
     for _, m in ipairs(d.list) do
         local a, b = GAME.zone(m.zone), GAME.zone(m.other)
         table.insert(out.list, {unit_id = m.unit_id, name = m.name, kind = m.kind, why = m.why, year = m.year, short = m.short,

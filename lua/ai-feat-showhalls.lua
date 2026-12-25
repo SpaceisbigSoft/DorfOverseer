@@ -232,7 +232,7 @@ CREW_SKILLS = {'DETAILSTONE', 'CUT_STONE', 'STONECUTTER', 'ENGRAVER'}
 
 local function able(u)
     local ok, yes = pcall(function()
-        return u.mood == -1 and u.military.squad_id == -1 and dfhack.units.isAdult(u) and dfhack.units.isSane(u)
+        return dfhack.units.isActive(u) and not dfhack.units.isDead(u) and u.mood == -1 and u.military.squad_id == -1 and dfhack.units.isAdult(u) and dfhack.units.isSane(u)
             and not u.flags1.caged and not u.flags1.chained and not (u.health and u.health.flags.needs_healthcare)
             and not reqscript('ai-threats').were_cursed(u)
     end)
@@ -297,6 +297,18 @@ local function skill(u)
     return best
 end
 
+-- does this work detail give its labours to him? (the mode unread: it may)
+local function gives(w, id)
+    local ok, yes = pcall(function()
+        local mode = df.work_detail_mode[w.flags.mode]
+        if mode == 'EverybodyDoesThis' then return true end
+        if mode == 'NobodyDoesThis' then return false end
+        for _, x in ipairs(w.assigned_units) do if x == id then return true end end
+        return false
+    end)
+    return not ok or yes
+end
+
 local function own_labors(u)
     local out = {}
     pcall(function()
@@ -305,7 +317,7 @@ local function own_labors(u)
             local name = type(l) == 'string' and l or df.unit_labor[l]
             if on and name then
                 local carried = false
-                for _, w in ipairs(list) do if w.allowed_labors[l] then carried = true end end
+                for _, w in ipairs(list) do if w.allowed_labors[l] and gives(w, u.id) then carried = true end end
                 if not carried then table.insert(out, name) end
             end
         end

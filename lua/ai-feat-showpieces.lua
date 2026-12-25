@@ -97,8 +97,8 @@ function resume(a)
         end
         return b.save_projects(cur)
     end
-    local old = {rec.status, rec.stage, rec.done, rec.resumed}
-    rec.status, rec.stage, rec.done, rec.resumed = 'building', 'levels', nil, tried + 1
+    local old = {rec.status, rec.stage, rec.done, rec.resumed, rec.cared}
+    rec.status, rec.stage, rec.done, rec.resumed, rec.cared = 'building', 'levels', nil, tried + 1, nil
     for _, e in ipairs(type(rec.open) == 'table' and rec.open or {}) do e.done, e.stalled, e.wait_on, e.wait_since = nil, nil, nil, nil end
     if U.site_put(b.LANDMARKS_KEY, d) == false then
         back()
@@ -115,7 +115,7 @@ function resume(a)
     end
     if failed > 0 then back(bad) end
     if failed == #again then
-        rec.status, rec.stage, rec.done, rec.resumed = old[1], old[2], old[3], old[4]
+        rec.status, rec.stage, rec.done, rec.resumed, rec.cared = old[1], old[2], old[3], old[4], old[5]
         U.site_put(b.LANDMARKS_KEY, d)
         return {ok = false, error = 'the game marked none of it: ' .. tostring(out.warning)}
     end
@@ -166,12 +166,13 @@ function care(id)
         end
         for _, t in ipairs(e.rails or {}) do table.insert(tiles, {t.x, t.y, e.z}) end
     end
-    c.tiles, d[tostring(id)] = tiles, c                  -- (on record first: nothing asleep that nobody would wake)
+    d[tostring(id)] = c                                  -- (on record first: nothing asleep that nobody would wake)
     if U.site_put(CARE_KEY, d) == false then return false end
-    for _, zid in ipairs(c.zones) do GAME.zone(zid).spec_sub_flag.active = false end
-    c.tiles = {}
+    for _, zid in ipairs(c.zones) do pcall(function() GAME.zone(zid).spec_sub_flag.active = false end) end
     for _, t in ipairs(tiles) do if GAME.shy(t[1], t[2], t[3]) then table.insert(c.tiles, t) end end
-    U.site_put(CARE_KEY, d)
+    if U.site_put(CARE_KEY, d) == false then             -- (no record of them: as they were)
+        for _, t in ipairs(c.tiles) do pcall(GAME.shy, t[1], t[2], t[3], true) end
+    end
     return true
 end
 

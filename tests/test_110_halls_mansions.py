@@ -68,6 +68,7 @@ G.zone = function(id) return W.zones[id] end
 G.bedrooms = function() local o = {} for _, z in pairs(W.zones) do if z.kind == 'Bedroom' then table.insert(o, z) end end table.sort(o, function(a, b) return a.id < b.id end) return o end
 G.at = function(x, y, z) local b = W.b[key(x, y, z)] return b, b and b.kind end
 G.built = function(b) return b.done end
+G.suite = function() return false end
 G.full = function() return true end
 G.zones_at = function(x, y, z) local o = {} for _, q in pairs(W.zones) do if q.z == z and x >= q.x1 and x <= q.x2 and y >= q.y1 and y <= q.y2 then table.insert(o, q) end end return o end
 G.give = function(z, u) if W.nogive then return false end z.assigned_unit_id = u.id return true end
@@ -230,7 +231,7 @@ def _():
 
 
 def state(year=253, **kw):
-    x = {"list": [], "can": {"unit_id": 1, "name": "Urist", "why": "legend", "kind": "dining"}}
+    x = {"list": [], "can": {"unit_id": 1, "name": "Urist", "why": "office", "kind": "dining"}, "legend": {"unit_id": 2, "name": "Kol", "why": "legend", "kind": "dining"}}
     return dict({"date": {"year": year, "tick": 100 * DAY}, "dwarves": {"total": 60}, "labor": {"adults": 40, "miners": 4}, "civ_alert": False,
                  "registry": [{"started": {"year": 250}}], "stocks": {"drink": 900, "prepared_meals": 900}, "homes": {"adults_roomless": 0},
                  "mansions": x, "_errors": {}}, **kw)
@@ -242,13 +243,73 @@ def asked(s, m, fn=F.rule, deference=20):
     return [p.action for p in ps]
 
 
+@test("a bed or coffin of his own is no zone; a suite's bedroom is not taken; a 2x2 room without a place for a table neither")
+def _():
+    lua, W, E = world()
+    src = (ROOT / "lua" / "ai-feat-mansions.lua").read_text(encoding="utf-8")
+    assert "local okz, k = pcall(function() return df.civzone_type[z.type] end)" in src
+    E.GAME.suite = lua.eval("function() return true end")
+    assert "0 free bedrooms" in E.look()[1]
+    E.GAME.suite = None
+    W.put("Statue", 14, 12)
+    W.put("Statue", 18, 12)
+    assert E.look()[0] is None
+    lua, W, E = world(0)
+    W.room(14, 10, 2)
+    for i in range(5):
+        W.room(10 + 4 * i, 60, 3)
+    c = E.look()[0]
+    assert c is None or c.other
+
+
+@test("the game refuses him the room for a whole stage, or he is dead though still on its list: given up, a bedroom with its bed again")
+def _():
+    for how in ("nogive", "dead", "zone"):
+        lua, W, E = world()
+        E.begin(lua.table())
+        go(lua, W, E)
+        W.work()
+        if how == "nogive":
+            W.nogive = True
+        elif how == "zone":
+            W.refuse = "zone"
+        else:
+            W.units[1].ill = True
+        r = go(lua, W, E)
+        assert not r.ok and bool(r.given_up) is (how == "dead"), how
+        if how != "dead":
+            W.tick += 84 * DAY
+            r = E.step(lua.table())
+        assert r.given_up and E.section().now is None, how
+        if how != "zone":
+            assert [z.kind for z in W.zones.values() if z.x1 == 14] == ["Bedroom"], how
+
+
+@test("nobody has the bedroom: the dining room behind it sleeps; somebody has: it is his and awake")
+def _():
+    lua, W, E = world()
+    E.begin(lua.table())
+    for _i in range(3):
+        go(lua, W, E)
+    b = next(z for z in W.zones.values() if z.kind == "DiningHall")
+    W.zones[3].assigned_unit_id = b.assigned_unit_id = -1
+    W.tick += 8 * DAY
+    E.section()
+    assert b.spec_sub_flag.active is False
+    W.units[2] = lua.table_from({"id": 2, "name": "Kol", "legends": 3})
+    W.zones[3].assigned_unit_id = 2
+    W.tick += 8 * DAY
+    E.section()
+    assert b.assigned_unit_id == 2 and b.spec_sub_flag.active is True and E.look()[0] is None, "no third room"
+
+
 @test("the brain: from year 3, one a year, calm and fed, nobody roomless; the steps while it is under way, switched off too")
 def _():
     m = Memory()
     begin = {"type": "mansion_begin", "nobles": True}
     assert asked(state(), m) == [begin] and asked(state(), m, deference=-120) == [dict(begin, nobles=False)]
     for kw in ({"year": 252}, {"civ_alert": True}, {"labor": {"adults": 40, "miners": 1}}, {"homes": {"adults_roomless": 2}},
-               {"stocks": {"drink": 5, "prepared_meals": 900}}, {"mansions": {"list": []}}, {"mansions": {"error": "x"}}):
+               {"stocks": {"drink": 5, "prepared_meals": 900}}, {"mansions": {"list": []}}, {"mansions": {"error": "x"}}):  # noqa: E501
         assert asked(state(**kw), m) == [], kw
     F._record(begin, {"ok": True, "unit_id": 1, "name": "Urist", "kind": "dining"}, m, F.abs_tick(state()))
     assert asked(state(), m) == [] and asked(state(254), m) == [begin]

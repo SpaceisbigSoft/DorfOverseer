@@ -75,13 +75,11 @@ def rule(s, ctx, proposals, notes) -> None:
     if x.get("now"):
         _step(x, proposals)
         return
-    can = _d(x.get("can"))
+    kinds = noble_room_kinds(_d(ctx.traits), ctx.memory)
+    nobles = "office" in kinds or "dining" in kinds     # (a fort of low Deference gives its nobles nothing more: a legend's)
+    can = _d(x.get("can" if nobles else "legend"))
     if not can or begin_why_not(s, ctx, x):
         return
-    kinds = noble_room_kinds(_d(ctx.traits), ctx.memory)
-    nobles = "office" in kinds or "dining" in kinds
-    if can.get("why") == "office" and not nobles:
-        notes.append("mansions: the first in line holds an office, and this fort gives its nobles nothing more")
     what = "dining room" if can.get("kind") == "dining" else "office"
     proposals.append(Proposal("mansions_begin", {"type": "mansion_begin", "nobles": nobles},
                               f"{can.get('name')}, " + ("who holds an office" if can.get("why") == "office" else "a legend of the fort")
