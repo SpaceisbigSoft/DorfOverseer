@@ -585,7 +585,7 @@ def _():
         assert a(w.lua.table_from(bad)).rejected
     n = w.state().want
     assert f.actions.were_vault(w.lua.table_from({"want": 5, "dry_run": True})).dry_run and w.state().want == n
-    for n, lim in (("ai-feat-weres.lua", 55000), ("ai-threats-actions.lua", 60000), ("ai-threats.lua", 60000), ("ai-werecells.lua", 55000)):
+    for n, lim in (("ai-feat-weres.lua", 60000), ("ai-threats-actions.lua", 60000), ("ai-threats.lua", 60000), ("ai-werecells.lua", 55000)):
         assert (LUA_DIR / n).stat().st_size < lim, n
 
 
@@ -946,9 +946,11 @@ def _():
     for ww in ({"beat_age": 5000}, {"halted": True}, {"armed": False}, {"beat_age": None}, {"fails": 1}):
         assert moon(plan(fort([CURSED], 308200, ww), Memory())[0]), ww
     assert not moon(plan(fort([CURSED], 320000, {"free": 1, "ready": 1, "vaults": 1}), Memory())[0])
-    assert moon(plan(fort([CURSED], 320000, {"free": 0}), Memory())[0])[0].get("reserve") is True
+    old = dict(PLANNER_CONFIG, weres_one_system_on=False)            # (0.110: the vaults alone, tests/test_110_beasts_weres.py)
+    assert not moon(plan(fort([CURSED], 320000, {"free": 0}), Memory())[0])
+    assert moon(plan(fort([CURSED], 320000, {"free": 0}), Memory(), old)[0])[0].get("reserve") is True
     assert [p for p in plan(fort([CURSED, dict(CURSED, id=5)], 320000, {"free": 0, "vaults": 2, "rows": [{"phase": "wall", "days": 90}] * 2}),
-                            Memory())[0] if p.action.get("kind") == "were_cells"]          # stuck for months: no places
+                            Memory(), old)[0] if p.action.get("kind") == "were_cells"]          # stuck for months: no places
     levels = [p for p in plan(fort([CURSED], 320000, {"free": 1, "vaults": 2}), Memory())[0] if p.action.get("kind") == "were_cells"]
     assert not levels, levels
 
@@ -972,7 +974,7 @@ def _():
     for ww, n in ((None, 1), ({}, 0), ({"no_site": True}, 1), ({"fails": 3}, 1)):
         s = fort(ww=ww, projects=full, **settled)
         props, notes = [], []
-        were_cells_rule(s, dict(PLANNER_CONFIG), s["threats"]["were"], [], {"moon_cells": True}, props, notes)
+        were_cells_rule(s, dict(PLANNER_CONFIG, weres_one_system_on=False), s["threats"]["were"], [], {"moon_cells": True}, props, notes)
         assert len(props) == n and all(p.action.get("urgent") and p.priority <= 3 for p in props), (ww, props)
         cap_full_pass(s, props, notes)
         assert len(props) == n, notes
@@ -1082,7 +1084,7 @@ def _():
     for stage, fn in FEATURE["rules"]:
         assert stage in ("safety", "needs", "works", "late", "filter")
         fn(s, SimpleNamespace(cfg=dict(PLANNER_CONFIG), memory=Memory(), traits={}), [], [])
-    json.dumps({k: v for k, v in FEATURE.items() if k not in ("rules", "journal", "off")})
+    json.dumps({k: v for k, v in FEATURE.items() if k not in ("rules", "journal", "off", "note_cycle")})
 
 
 @test("(review) a beast in a courtyard, civilians near it (or not read): as indoors; half a count is no fitness; a squad still ordered at one changed back is called off")

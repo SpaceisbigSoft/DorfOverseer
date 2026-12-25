@@ -59,6 +59,10 @@ def _werebeasts(s: dict) -> list:
 
 
 def _were_need(s: dict) -> tuple[int, str]:
+    from planner_core import PLANNER_CONFIG
+    from planner_one_were import one_system
+    if one_system(s, PLANNER_CONFIG):                      # (0.110) the vaults need none
+        return 0, ""
     w = _d(_d(s.get("threats")).get("were"))
     wc = _d(w.get("were_cells"))
     n, built, unlinked = _int(wc.get("n")), _int(wc.get("built")), _int(wc.get("unlinked"))

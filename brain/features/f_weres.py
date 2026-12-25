@@ -21,6 +21,9 @@ CONFIG = {
     "weres_fight_filter_on": True,
     "weres_together_on": True,      # (0.109) few armed soldiers go at one beast together, not one at each
     "weres_dig_first_on": True,     # someone cursed: their walled cells begun all at once and dug before every raised level
+    "weres_spared_on": True,        # (0.110, 1.12) no draft and no recruit at a were, the insane walled in while one is loose
+    "weres_one_system_on": True,    # (0.110, 2.2) the rock vaults only: planner_one_were
+    "weres_failed_days": 14,        # ...unless they failed this long without a break: the old cells again
     "were_vault_cooldown_ticks": 1200,
     "weres_watch_cooldown_ticks": 1200,
     "vault_open_cooldown_ticks": 300,
@@ -44,8 +47,11 @@ def watch_rule(s, ctx, proposals, notes) -> None:
     # (someone walled in needs its timer, switched off or not: it lets them out)
     first = _c(cfg, "weres_dig_first_on") is not False
     told = v.get("dig_first") in (None, first)               # (None: an older game script)
+    pen = _c(cfg, "weres_spared_on") is not False
+    told = told and v.get("pen") in (None, pen)
     if (v.get("on") is not False) != on or ((on or inside) and v.get("armed") is not True) or not told:
-        proposals.append(Proposal("weres_watch", {"type": "weres_watch", "on": on, "dig_first": first},
+        proposals.append(Proposal("weres_watch", dict({"type": "weres_watch", "on": on, "dig_first": first},
+                                                      **({"pen": pen} if "pen" in v else {})),
                                   "the werebeast watcher in the game " + ("is not running: started" if on else
                                                                          "is off in the config: nobody new walled in"), 1))
     inside = [x for x in inside if not x.get("mad")]     # (0.107.1: berserk, in there for good)
@@ -79,10 +85,15 @@ def vault_rule(s, ctx, proposals, notes) -> None:
         notes.append("no rock beside a corridor found for a werebeast's walled cell: looked for again")
 
 
+def note_cycle(s, memory, cfg) -> None:
+    from planner_one_were import note
+    note(s, memory, cfg)
+
+
 def fight_filter(s, ctx, proposals, notes) -> None:
     if weres_on(ctx.cfg) and _c(ctx.cfg, "weres_fight_filter_on"):
         from planner_military_weres import were_fight_filter
-        were_fight_filter(s, ctx.cfg, proposals, notes)
+        were_fight_filter(s, ctx.cfg, proposals, notes, ctx.memory)
 
 
 def journal(s, memory) -> list:
@@ -113,6 +124,7 @@ def journal(s, memory) -> list:
 FEATURE = {
     "name": "weres",
     "journal": journal,
+    "note_cycle": note_cycle,
     "config": CONFIG,
     "rules": [("safety", watch_rule), ("needs", vault_rule), ("filter", fight_filter)],
     "classes": {"weres_watch": "defence", "were_vault": "defence", "vault_open": "survival"},
