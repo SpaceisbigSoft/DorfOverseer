@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- ai-feat-showhalls (0.110 6.3, brain/features/f_showhalls.py): the halls everybody sees, finished one after the other.
 --
 -- The night of 24 Dec and run200: the only halls ever looked at for polish were those of the last 20 closed levels

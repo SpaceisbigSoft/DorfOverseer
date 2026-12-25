@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- (0.110 2.1) The fort's water that stays: the sealed cistern beside a cavern lake (lua/ai-lake-cistern.lua).
 -- The hatch by reach (lua/ai-shaft-reach.lua) goes with the well_shaft action and the wells' own rows.
 

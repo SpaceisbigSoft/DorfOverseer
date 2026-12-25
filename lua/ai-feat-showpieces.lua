@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- ai-feat-showpieces (0.110 9.1, brain/features/f_showpieces.py): a landmark built to its end.
 --
 -- The night of 24 Dec: both two-level halls (A project 84, B 87) lost their lower level after 337 days with 0 of 247

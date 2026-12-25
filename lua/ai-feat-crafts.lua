@@ -1,7 +1,7 @@
 -- ai-feat-crafts (0.110, 9.3): what the kiln can fire, and what the new crafts have made.
 -- The rules are in brain/planner_crafts.py.
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 
 local U = reqscript('ai-util')
 

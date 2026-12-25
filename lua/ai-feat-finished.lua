@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- ai-feat-finished (0.110 3.4, brain/features/f_finished.py): a level is finished when the map says so.
 --
 -- The night of 24 Dec closed 162 of 323 levels with 1,242 pieces unbuilt, "fully built" or not, and nobody

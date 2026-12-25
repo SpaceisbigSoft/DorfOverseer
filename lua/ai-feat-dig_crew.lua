@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- ai-feat-dig_crew (0.110 1.9, brain/features/f_dig_crew.py): 2 to 6 miners with no other work.
 --
 -- 0.109's kept miners (ai-werecells miners_on) had their other labours switched off one by one, and DF gives

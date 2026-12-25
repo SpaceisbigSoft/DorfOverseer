@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- ai-feat-court (0.110 6.5, brain/features/f_court.py): the titled nobles' rooms made worthy with the finest statues.
 --
 -- Fort A's queen asks for four rooms worth 10,000 each. In six years 24 stone statues went in, any that lay about

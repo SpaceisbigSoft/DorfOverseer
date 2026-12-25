@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- ai-feat-bench_crew (0.110 3.3, brain/planner_bench_crew.py): a few smiths, masons, cooks and weavers with no other work.
 --
 -- Every labour DF's work details don't name (forging, cooking, brewing, weaving) is everybody's: run200 counted 26 and

@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- ai-feat-ruler-stance (0.110 7.4): the benches of the ruler's season.
 --
 --   stance_bench {orders = {ids}}   the work orders whose bench jobs are taken before other small work; {}: none

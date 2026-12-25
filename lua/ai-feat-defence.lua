@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- ai-feat-defence (0.110): the defence's own works, as the brain asks for them (brain/planner_defence.py).
 -- The work: ai-defence-works (one engine, the bridges' watcher), ai-defence-plans (where they fit),
 -- ai-defence-audit (what a dwarf can walk to, the switches), ai-defence-breach (a wall opened from outside).

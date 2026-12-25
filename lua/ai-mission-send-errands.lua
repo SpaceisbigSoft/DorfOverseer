@@ -18,7 +18,7 @@
 -- A part of ai-mission-send, not a script of its own (see ai-mission-send.lua).
 
 if not PART_LOCALS then qerror('ai-mission-send-errands is a part of ai-mission-send; run ai-mission-send') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-mission-send-errands'] = '0.109.5'
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-mission-send-errands'] = '0.110.0'
 
 local click, shown_names, index_of = PART_LOCALS.click, PART_LOCALS.shown_names, PART_LOCALS.index_of   -- (r9) the hub's and earlier parts' locals
 

@@ -1,5 +1,5 @@
 --@ module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- ai-feat-seal (0.110, 2.3): what the cavern seal holds by, and whether it holds.
 --
 -- A lock is no wall: A's door 1267 read open ten times under the standing seal, nobody knows by whom, and

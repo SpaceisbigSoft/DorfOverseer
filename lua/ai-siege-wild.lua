@@ -5,7 +5,7 @@
 -- ai-siege.lua loads it into its own environment; field_watch there asks these.
 
 if not PART_LOCALS then qerror('ai-siege-wild is a part of ai-siege; run ai-siege') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-siege-wild'] = '0.109.5'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-siege-wild'] = '0.110.0'   -- bumped with BRIDGE_VERSION
 
 local is = PART_LOCALS.is
 

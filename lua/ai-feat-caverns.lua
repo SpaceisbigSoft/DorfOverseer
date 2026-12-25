@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- (0.106 caverns) The cavern rules' switches and what the bridge says of them:
 -- the last survey of the ways between the cavern and the fort, the stairs'
 -- feet (lua/ai-cavern-ways.lua, ai-cavern-feet.lua).

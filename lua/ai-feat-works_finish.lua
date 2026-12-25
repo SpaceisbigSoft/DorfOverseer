@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- ai-feat-works_finish (0.110 3.5, brain/features/f_works_finish.py): the big works' own ground, and their digging first.
 --
 -- The night of 24 Dec: C's irrigation was planned in 251 with a clean way for the water, dug in 220 days, its gate

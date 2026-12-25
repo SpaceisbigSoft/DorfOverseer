@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- ai-feat-health (0.110): the bodies about the fort (ai-bodies), the wounded's wait for a bed (ai-wounded) and what is
 -- put by for a strange mood (ai-mood-keep), plugged into the bridge. The brain's half: brain/features/f_health.py.
 

@@ -8,7 +8,7 @@
 -- quickfort_apply, ...) are in reach.
 
 if not PARTS then qerror('ai-builder-dump is a part of ai-builder; run ai-builder') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-dump'] = '0.109.5'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-dump'] = '0.110.0'   -- bumped with BRIDGE_VERSION
 
 local info, ez = info, ez
 

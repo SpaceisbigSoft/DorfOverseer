@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- ai-feat-mansions (0.110 9.2, brain/features/f_mansions.py): two rooms joined into one home.
 --
 -- A bedroom the AI dug and the free bedroom behind its wall: the wall tile between them is dug and gets a door, the

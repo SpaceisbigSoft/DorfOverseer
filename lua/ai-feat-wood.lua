@@ -1,5 +1,5 @@
 --@ module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 -- ai-feat-wood: logs a dwarf can walk to, all year (brain/features/f_wood.py).
 --
 -- Six forts, five years (5 Dec 2026): felling jobs stood open for seasons

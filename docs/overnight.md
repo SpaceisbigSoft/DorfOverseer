@@ -1,14 +1,14 @@
-# The night run on 0.109.5 (four forts: A, B, C, F; 6-8 h, 24 Dec 2026)
+# The night run on 0.110.0 (four forts: A, B, C, F; 6-8 h, 26 Dec 2026)
 
 Paste each block whole into a normal PowerShell window (not as administrator). Blocks 1, 4 and 5 only look; block 2 copies; block 3 starts. (For 0.109.1: this file at commit `c0c77379`.)
 
 **First, the one real risk: the PC.** The last night run (0.105.152, 23 Dec) ended after 57 minutes with a blue screen (03:42), one of 19 since 22 Nov, with the CPU undervolted (-0.180 V; -0.160 V since that afternoon) and the RAM at 7000. No update to the AI changes that, and nothing below touches those settings. After a blue screen nothing starts again by itself; see "If the PC went down".
 
-**Before block 1:** the bench of 0.109.5 has been read, and nothing in it speaks against a night (`docs/bench-0.109.5.md` says what each scenario tells; its results are not in this file). It is released into all six folders, and that was done with every game and keeper closed: the delivery itself does not check. It ends with six lines `md5 all match` and `EXIT 0`, and the verify with six lines `0 differ`. The PC's clone of the repo (`Work\DorfOverseer`) is pulled to 0.109.5: block 2 copies the launchers from it, as a delivery brings only `lua`, `brain`, `tests` and `docs`. Every Dwarf Fortress, keeper and bench is closed. SpaceBench and UltraCorps are closed (memory). No test suite runs on the PC during the night. Windows Update is paused (Settings, Windows Update).
+**Before block 1:** the bench of 0.110.0 has been read, and nothing in it speaks against a night (`docs/bench-0.110.0.md` says what each scenario tells; its results are not in this file). It is released into all six folders, and that was done with every game and keeper closed: the delivery itself does not check. It ends with six lines `md5 all match` and `EXIT 0`, and the verify with six lines `0 differ`. The PC's clone of the repo (`Work\DorfOverseer`) is pulled to 0.110.0: block 2 copies the launchers from it, as a delivery brings only `lua`, `brain`, `tests` and `docs`. Every Dwarf Fortress, keeper and bench is closed. SpaceBench and UltraCorps are closed (memory). No test suite runs on the PC during the night. Windows Update is paused (Settings, Windows Update).
 
 ## 1. Check (changes nothing)
 ```powershell
-$Want = '0.109.5'
+$Want = '0.110.0'
 $Docs = 'C:\Users\skulr\Documents'
 $run = @(Get-Process 'Dwarf Fortress' -ErrorAction SilentlyContinue).Count
 "Dwarf Fortress running: $run (want 0)"
@@ -50,7 +50,7 @@ Go on when all six say OK. `DF-AI` shows `logs\ai-window.json is there` in red: 
 ## 2. The launchers (the old ones are kept)
 ```powershell
 & {
-$Want = '0.109.5'
+$Want = '0.110.0'
 $Docs = 'C:\Users\skulr\Documents'
 $From = 'C:\Users\skulr\Documents\Claude Project Creation Logs\Dorf AI Overseer\Work\DorfOverseer\tools\launch'
 $Keep = Join-Path $Docs ('launchers-before-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -70,11 +70,11 @@ elseif ($all.Count -lt 13) { Write-Host "Only $($all.Count) files in $From (want
 This does not install the watchdog.
 
 ## 3. Start
-One fort first, for about 10 minutes: 0.109.5 has never played a real fort, nor have 0.109.1 to 0.109.4; 0.109.0 played these four the night of 24 Dec.
+One fort first, for about 10 minutes: 0.110.0 has never played a real fort, nor have 0.109.1 to 0.109.5; 0.109.0 played these four the night of 24 Dec.
 ```powershell
 & 'C:\Users\skulr\Documents\Start keeper F.bat'
 ```
-Run block 4. When fort F shows `Connected: bridge 0.109.5` and several `proposal(s)` lines and no `Traceback` or `nothing is acted on`, start the rest (F is left running):
+Run block 4. When fort F shows `Connected: bridge 0.110.0` and several `proposal(s)` lines and no `Traceback` or `nothing is acted on`, start the rest (F is left running):
 ```powershell
 & 'C:\Users\skulr\Documents\Start keepers.bat'
 ```
@@ -95,9 +95,9 @@ foreach ($d in 'DF-AI','DF-AI-B','DF-AI-C','DF-AI-F') {
   Get-Content -LiteralPath "$g\unattended.log" -Tail 4000 -Encoding UTF8 | Select-String -Pattern 'Connected: bridge|loading the save|proposal\(s\)|nothing is acted on|Traceback|short runs|left at the title|failed cycle' | Select-Object -Last 4 | ForEach-Object { $s = $_.Line; $s.Substring(0, [Math]::Min(170, $s.Length)) }
 }
 ```
-**It goes well when**, for each fort: the heartbeat is under about 60 s old; `Connected: bridge 0.109.5`; `loading the save`; then a line like `12 Granite y251: 18 proposal(s), 11 allowed` about every 12 seconds. The page shows A, B, C and F running.
+**It goes well when**, for each fort: the heartbeat is under about 60 s old; `Connected: bridge 0.110.0`; `loading the save`; then a line like `12 Granite y251: 18 proposal(s), 11 allowed` about every 12 seconds. The page shows A, B, C and F running.
 
-**The first start** on a save of 0.109.0: the fort goes on with its own memory. In order: `Versions: Dwarf Fortress 53.17 and this DFHack match.`, `Switched off for this fort (config.json switches_off): ...` where that line is used, `loading the save 'autosave 3'` (or a newer one), `Connected: bridge 0.109.5, DFHack 53.17-r1`, `Unattended: announcements no longer pause the game`, `unpausing it in 30 s`, `Ledger: ... read back as saved with the game`, then `1 <month> y<year>: N proposal(s), M allowed`. The next cycles are short.
+**The first start** on a save of 0.109.0: the fort goes on with its own memory. In order: `Versions: Dwarf Fortress 53.17 and this DFHack match.`, `Switched off for this fort (config.json switches_off): ...` where that line is used, `loading the save 'autosave 3'` (or a newer one), `Connected: bridge 0.110.0, DFHack 53.17-r1`, `Unattended: announcements no longer pause the game`, `unpausing it in 30 s`, `Ledger: ... read back as saved with the game`, then `1 <month> y<year>: N proposal(s), M allowed`. The next cycles are short.
 
 **New on the first days, and right** (the four forts' memory and last seasonal reports through the new planner; not seen in a game):
 - **The smoothing:** the oldest jobs over 4 a grown dwarf are set aside, 800 a game day at most: about 6 days for F (4,294 open). They are in the save, marked again later. A short stop may show at each.
@@ -133,7 +133,7 @@ Only after both ruler benches (`ruler_scripted`, `ruler_hang`) passed. One fort,
 4. The check, free, no tokens. It says GO, or names what is missing. `--hours`: how long the night is.
 ```powershell
 $R = 'C:\Users\skulr\Documents\DF-AI-F'
-python "$R\brain\ruler_night.py" before --want 0.109.5 --hours 9
+python "$R\brain\ruler_night.py" before --want 0.110.0 --hours 9
 ```
    If it says the sign-in ends before the night does: `claude`, then `/login`, and the check again. Whether the sign-in renews by itself is not known. When it does not, the ruler falls silent and the fort plays on.
 5. Once, before the first such night: `python "$R\brain\check_ai.py" --ruler --spend-tokens`. This one **spends a little**: it asks each of the ruler's two models one line.
@@ -172,8 +172,8 @@ Copy-Item -Path 'C:\Users\skulr\Documents\launchers-before-PUT-THE-NUMBER-HERE\*
    - Only with a cistern whose floodgate is open (`water.cistern_status`: `gate` open; not at `stage` opening): `{"type":"cistern_step","shut":true}`. A lever linked anew stands the wrong way round: 0.109.1's first emergency pull would answer "shut" and leave the water running. Refused with "no cistern lever linked now": `{"type":"cistern_step","relink":true}`, again until it is linked, then the shut. 0.109.1 opens it again by itself when it wants water.
    - Only with a killer in a cell (`killers.cells`), **last, the game paused, and saved at once after**: `{"type":"killer_cell","units":[]}`. **Not to be left out there:** 0.109.2 gives a cell two piles, linked to the AI's food piles. 0.109.1 counts one of them only (it reads "no meals" and opens the doors for more), and when it frees the cell it leaves the meals' pile behind and the food piles linked to a pile that is gone; what DF does with such a link is not known, a crash is possible. The act **lets the killers out**; 0.109.1 locks them up again.
 3. Save and close every game yourself.
-4. Ask Claude to deliver 0.109.1 (the runner's `deliver` with base = 0.109.5's commit, head = `c0c77379`, then `verify`).
-5. A delivery never removes a file: 0.109.5's new ones stay behind (0.109.2 was never installed: its files count among them). 0.109.1 plays on with them, but says `feature decor not loaded`, and the next release that changes one stops with "files changed by hand". This moves them aside, into each folder's `logs`:
+4. Ask Claude to deliver 0.109.1 (the runner's `deliver` with base = 0.110.0's commit, head = `c0c77379`, then `verify`).
+5. A delivery never removes a file: 0.110.0's new ones stay behind (0.109.2 was never installed: its files count among them). 0.109.1 plays on with them, but says `feature decor not loaded`, and the next release that changes one stops with "files changed by hand". This moves them aside, into each folder's `logs`:
 ```powershell
 & {
 $Back = '0.109.1'; $Commit = 'c0c77379'
@@ -186,7 +186,7 @@ if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing m
     if (-not (Select-String -LiteralPath "$r\brain\expected_bridge.py" -SimpleMatch "`"$Back`"" -Quiet)) { Write-Host "$d is not ${Back}: nothing moved" -ForegroundColor Yellow; continue }
     foreach ($p in $new) {
       $f = Join-Path $r $p; if (-not (Test-Path -LiteralPath $f)) { continue }
-      $to = Join-Path "$r\logs\files-of-0.109.5" $p
+      $to = Join-Path "$r\logs\files-of-0.110.0" $p
       New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
       Move-Item -LiteralPath $f -Destination $to -Force; $n++
     }
@@ -195,10 +195,10 @@ if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing m
 }
 }
 ```
-`main` in the clone must still be 0.109.5. The list it finds:
+`main` in the clone must still be 0.110.0. The list it finds:
 - `brain`: `character.py`, `dig_owner.py`, `effect_ledger.py`, `effects/__init__.py`, `effects/_defence.py`, `effects/_ways.py`, `effects/army_1_7.py`, `effects/army_1_8.py`, `effects/army_5_7.py`, `effects/army_7_4.py`, `effects/beasts_one_were.py`, `effects/beasts_rare_dangers.py`, `effects/beasts_seal_proof.py`, `effects/beasts_weres_spared.py`, `effects/birds_answered.py`, `effects/caverns_choke.py`, `effects/caverns_drop.py`, `effects/caverns_open.py`, `effects/caverns_wood.py`, `effects/defence_3_8.py`, `effects/defence_5_2.py`, `effects/defence_5_3.py`, `effects/defence_5_4.py`, `effects/defence_5_5.py`, `effects/defence_5_6.py`, `effects/dig_crew.py`, `effects/dig_finished.py`, `effects/dig_floors.py`, `effects/dig_works.py`, `effects/errands_1_13_away.py`, `effects/errands_1_13_turns.py`, `effects/errands_4_3.py`, `effects/errands_4_4.py`, `effects/gauntlet_2_5.py`, `effects/gauntlet_5_1.py`, `effects/halls_mansions.py`, `effects/halls_show.py`, `effects/halls_showpieces.py`, `effects/health_bodies.py`, `effects/health_care.py`, `effects/health_cheap_deaths.py`, `effects/health_soldiers.py`, `effects/health_wounded.py`, `effects/idle_3_10.py`, `effects/idle_4_8.py`, `effects/loop_dump.py`, `effects/night_drill.py`, `effects/night_guard.py`, `effects/night_queue.py`, `effects/orders_1_10.py`, `effects/orders_3_1.py`, `effects/orders_3_2.py`, `effects/orders_3_3.py`, `effects/report_base.py`, `effects/report_second.py`, `effects/ruler_honest.py`, `effects/ruler_menu.py`, `effects/ruler_stances.py`, `effects/speed_faster_report.py`, `effects/speed_fights_at_100.py`, `effects/stores_bins.py`, `effects/stores_crafts_dyes.py`, `effects/stores_crafts_porcelain.py`, `effects/stores_crafts_toys.py`, `effects/stores_dress.py`, `effects/stores_fields.py`, `effects/stores_herd.py`, `effects/stores_sown.py`, `effects/stores_spare.py`, `effects/stores_table.py`, `effects/stores_zoo_show.py`, `effects/stores_zoo_training.py`, `effects/story_4_5_notes.py`, `effects/story_4_5_saga.py`, `effects/story_4_7_camera.py`, `effects/story_7_2.py`, `effects/story_7_3.py`, `effects/water_reserve.py`, `effects/water_said_once.py`, `effects/water_shaft_reach.py`, `effects/water_two_layers.py`, `effects/water_well_truth.py`, `effects/world_court.py`, `effects/world_mandates.py`, `effects/world_public_halls.py`, `effects/world_trade.py`, `features/f_court.py`, `features/f_crafts.py`, `features/f_decor.py`, `features/f_defence.py`, `features/f_dig_crew.py`, `features/f_fightrec.py`, `features/f_finished.py`, `features/f_floors_last.py`, `features/f_health.py`, `features/f_idle.py`, `features/f_mandates.py`, `features/f_mansions.py`, `features/f_parley.py`, `features/f_seal.py`, `features/f_showhalls.py`, `features/f_showpieces.py`, `features/f_stores.py`, `features/f_tradewide.py`, `features/f_water.py`, `features/f_works_finish.py`, `features/f_zoo.py`, `fort_people.py`, `morning_read.py`, `morning_report.py`, `night_drill.py`, `night_guard.py`, `night_long.py`, `night_saves.py`, `planner_armoury.py`, `planner_army_size.py`, `planner_barracks_left.py`, `planner_bench_crew.py`, `planner_care_effect.py`, `planner_carry.py`, `planner_cavern_choke.py`, `planner_cavern_wood.py`, `planner_crafts.py`, `planner_defence.py`, `planner_defence_audit.py`, `planner_errands.py`, `planner_fight_record.py`, `planner_flips.py`, `planner_fuel_now.py`, `planner_gate_fails.py`, `planner_health_switch.py`, `planner_lake_cistern.py`, `planner_mandates.py`, `planner_missions_base.py`, `planner_missions_follow.py`, `planner_missions_stops.py`, `planner_missions_way.py`, `planner_off_duty.py`, `planner_one_were.py`, `planner_order_hands.py`, `planner_order_life.py`, `planner_parley.py`, `planner_petitions.py`, `planner_scribe.py`, `planner_seal_doors.py`, `planner_seal_proof.py`, `planner_shaft_reach.py`, `planner_siege_hold.py`, `planner_siege_spot.py`, `planner_slider_shows.py`, `planner_squad_arms.py`, `planner_squads_train.py`, `planner_stock_word.py`, `planner_stone_word.py`, `planner_stores.py`, `planner_trade_wide.py`, `planner_waits.py`, `planner_water_said.py`, `planner_well_truth.py`, `planner_wells_layers.py`, `planner_zoo.py`, `quiet_notes.py`, `ruler_honest.py`, `ruler_hurry.py`, `ruler_night.py`, `ruler_offers.py`, `ruler_stance.py`, `saga_tales.py`, `save_first.py`, `scenario_caverns.py`, `scenario_dangers.py`, `scenario_gauntlet.py`, `scenario_ground.py`, `scenario_long.py`, `scenario_siegerun.py`
 - `lua`: `ai-action-book.lua`, `ai-army.lua`, `ai-barony.lua`, `ai-berserk-coming.lua`, `ai-berserk-near.lua`, `ai-berserk-wake.lua`, `ai-bodies.lua`, `ai-breach-watch.lua`, `ai-camera-taste.lua`, `ai-carry.lua`, `ai-cavern-open.lua`, `ai-cavern-site.lua`, `ai-choke.lua`, `ai-defence-audit.lua`, `ai-defence-breach.lua`, `ai-defence-plans.lua`, `ai-defence-works.lua`, `ai-depot-spot.lua`, `ai-feat-bench_crew.lua`, `ai-feat-court.lua`, `ai-feat-crafts.lua`, `ai-feat-decor.lua`, `ai-feat-defence.lua`, `ai-feat-dig_crew.lua`, `ai-feat-finished.lua`, `ai-feat-health.lua`, `ai-feat-idle.lua`, `ai-feat-mansions.lua`, `ai-feat-parley.lua`, `ai-feat-ruler-stance.lua`, `ai-feat-seal.lua`, `ai-feat-showhalls.lua`, `ai-feat-showpieces.lua`, `ai-feat-stores.lua`, `ai-feat-water.lua`, `ai-feat-works_finish.lua`, `ai-feat-zoo.lua`, `ai-lake-cistern.lua`, `ai-leash.lua`, `ai-mandates.lua`, `ai-mission-send-errands.lua`, `ai-mood-keep.lua`, `ai-scenario-dangers.lua`, `ai-scenario-how.lua`, `ai-scenario-siege.lua`, `ai-seal-doors.lua`, `ai-shaft-reach.lua`, `ai-shop-first.lua`, `ai-siege-wild.lua`, `ai-spare-melt.lua`, `ai-stock-word.lua`, `ai-unit-kinds.lua`, `ai-wounded.lua`
-- `docs`: `bench-0.109.2.md`, `bench-0.109.3.md`, `bench-0.109.4.md`, `bench-0.109.5.md`, `clear-out-plan.md`, `gauntlet.md`, `night-plan-example.json`, `night-queue.md`, `peaceful-fort.md`, `release-plan.md`, `sliders-hollow.md`, `water-works-dry.md`; `tests`: `berserk_hunts.json`, `berserk_hunts.py`, `berserk_replay.py`, `defence_world.py`, `fixtures/army_run200.json`, `fixtures/errands_screens.json`, `fixtures/f1072/a-y257-winter.json.gz`, `fixtures/f110/answers.json.gz`, `fixtures/f110/deaths.json`, `fixtures/f110/health_run200.json`, `fixtures/f110/known-loops.json`, `fixtures/f110/night-actions.json`, `fixtures/f110/night-notes.json.gz`, `fixtures/f110/night-sagas.json.gz`, `fixtures/f110/ruler-257-winter.json.gz`, `fixtures/f110/ruler-258-summer.json.gz`, `fixtures/f110/states/a-y252-autumn.json.gz`, `fixtures/f110/states/a-y254-winter.json.gz`, `fixtures/f110/states/a-y256-autumn.json.gz`, `fixtures/f110/states/b-y253-winter.json.gz`, `fixtures/f110/states/c-y251-winter.json.gz`, `fixtures/f110/states/c-y254-winter.json.gz`, `fixtures/f110/states/f-y253-summer.json.gz`, `fixtures/f110/states/f-y256-autumn.json.gz`, `fixtures/f110/stores-run200.json`, `fixtures/morning_night_24dec.json.gz`, `fixtures/ruler_pace_runs.json`, `night_fakes.py`, `test_first_place.py` and the new `test_110_*.py`, `test_1092_*.py`, `test_1093_*.py`, `test_1094_*.py`, `test_1095_*.py`
+- `docs`: `bench-0.109.2.md`, `bench-0.109.3.md`, `bench-0.109.4.md`, `bench-0.109.5.md`, `bench-0.110.0.md`, `clear-out-plan.md`, `gauntlet.md`, `night-plan-example.json`, `night-queue.md`, `peaceful-fort.md`, `release-plan.md`, `sliders-hollow.md`, `water-works-dry.md`; `tests`: `berserk_hunts.json`, `berserk_hunts.py`, `berserk_replay.py`, `defence_world.py`, `fixtures/army_run200.json`, `fixtures/errands_screens.json`, `fixtures/f1072/a-y257-winter.json.gz`, `fixtures/f110/answers.json.gz`, `fixtures/f110/deaths.json`, `fixtures/f110/health_run200.json`, `fixtures/f110/known-loops.json`, `fixtures/f110/night-actions.json`, `fixtures/f110/night-notes.json.gz`, `fixtures/f110/night-sagas.json.gz`, `fixtures/f110/ruler-257-winter.json.gz`, `fixtures/f110/ruler-258-summer.json.gz`, `fixtures/f110/states/a-y252-autumn.json.gz`, `fixtures/f110/states/a-y254-winter.json.gz`, `fixtures/f110/states/a-y256-autumn.json.gz`, `fixtures/f110/states/b-y253-winter.json.gz`, `fixtures/f110/states/c-y251-winter.json.gz`, `fixtures/f110/states/c-y254-winter.json.gz`, `fixtures/f110/states/f-y253-summer.json.gz`, `fixtures/f110/states/f-y256-autumn.json.gz`, `fixtures/f110/stores-run200.json`, `fixtures/morning_night_24dec.json.gz`, `fixtures/ruler_pace_runs.json`, `fixtures/snapshots/REC.json`, `night_fakes.py`, `test_first_place.py` and the new `test_110_*.py`, `test_1092_*.py`, `test_1093_*.py`, `test_1094_*.py`, `test_1095_*.py`
 
 **May be left as it is:**
 - "Do now" flags on carrying jobs: 0.109.1 takes them over and off again when the job is done, or after two weeks. A job moved to the front of its shop's list stays there. (Only if somebody turned `orders_first_rivals_on` on, off as shipped: first `{"type":"donow_mode","on":true,"rivals":false}`, or the jobs it holds stay suspended.)
@@ -213,3 +213,5 @@ The version these forts last played. Its planner reads 0.109.2's memory too (tri
 **What 0.109.3 adds to a save** (read in the code, not tried): one more entry in the AI's memory (`ext.fightrec`), one in the ruler's book (`dressed`), and nothing in the game's own. 0.109.1 has no use for them. The tries named above were made with 0.109.2.
 
 **What 0.109.5 adds** (read in the code, not tried): entries in the AI's memory (`ext.stone_word`, `ext.caverns.doors_told`, the ruler's `hurry`, `go` and `worn` in `holdfast.siege`), and nothing new in the game's own save. A ruler's hall being dug at priority 2 stays there: with the ruler off that is worth a look. Squads given a barracks again keep it; 0.109.1 would move them, and lose it, again.
+
+**What 0.110.0 adds** to a save has not been read yet: look before a way back is taken.

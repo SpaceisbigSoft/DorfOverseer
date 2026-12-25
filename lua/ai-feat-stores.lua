@@ -2,7 +2,7 @@
 -- bins, and the grazers no grass was found for. The rules and the evidence are in
 -- brain/planner_stores.py.
 --@module = true
-PART_VERSION = '0.109.5'
+PART_VERSION = '0.110.0'
 
 local U = reqscript('ai-util')
 
