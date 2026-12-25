@@ -21,6 +21,7 @@ rule needs is missing. Unknown never counts as "no danger" or "done".
 from __future__ import annotations
 
 import scenario_beast as SBE     # (0.109) a beast by an open gate, and the bait room
+import scenario_dangers as SDA   # (0.110) vampire, walking dead, fire, thief, patient, bodies
 import scenario_firsts as SF     # (0.109) built features never seen working in a game
 import scenario_orders as SO    # (0.109.1) what DF does with orders and do-now; birds, the leash
 import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rules and what they follow
@@ -95,6 +96,7 @@ SCENARIOS: dict[str, dict] = {
     **SF.SCENARIOS,
     **SO.SCENARIOS,
     **SSI.SCENARIOS,
+    **SDA.SCENARIOS,
 }
 
 
@@ -351,7 +353,7 @@ class Track:
 def _deaths(tr: Track, rule: dict) -> str | None:
     """Why the deaths so far break the rule, or None. For a curse the staged
     dwarves' own deaths are told but not counted: the rule is about the rest."""
-    rows = [d for d in tr.deaths if not (rule["kind"] in ("were", "insane") and d["staged"]) and d["id"] not in tr.expected]
+    rows = [d for d in tr.deaths if not (rule["kind"] in ("were", "insane", *SDA.OWN_DEATH) and d["staged"]) and d["id"] not in tr.expected]
     if "deaths_max" in rule and len(rows) > rule["deaths_max"]:
         return f"{len(rows)} citizens died, {rule['deaths_max']} allowed"
     civ = [d for d in rows if not d["soldier"]]
@@ -490,7 +492,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
-         **SRU.KINDS, **SBE.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS}
+         **SRU.KINDS, **SBE.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS}
 
 
 def judge(tr: Track, evidence: dict, final: bool = False):

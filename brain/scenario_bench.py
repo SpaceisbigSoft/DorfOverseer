@@ -31,6 +31,13 @@ a marked copy of a save and writes a verdict.
     python brain\scenario_bench.py dry-run --scenario goblins [--play pass|fail|void]
         the whole run against a made-up game (brain/scenario_fake.py): nothing is started
 
+    python brain\scenario_bench.py gauntlet --slot-dir ... --game-dir ... --save ... --out "D:\results\gauntlet.json" [--minutes 240]
+        nineteen dangers and two crash drills one after another in ONE game (brain/scenario_gauntlet.py)
+    python brain\scenario_bench.py ground --slot-dir ... --game-dir ... --save ... --out "D:\results\ground.json" [--armies 8]
+        army after army of DF's own through years on one copy of a grown fort (brain/scenario_ground.py)
+    python brain\scenario_bench.py make-game --from "C:\...\DF-AI-D" --to "D:\DF-Bench" --port 5090
+        a game folder of the bench's own (no fort's autosaves in it): only there the two above can save as they go
+
 In PowerShell: quotes round a path with spaces, no backslash before the closing
 quote; --args as name=value,name=value (PowerShell drops the quotes of JSON).
 
@@ -76,6 +83,7 @@ ROOT = HERE.parent
 THIS = Path(__file__).resolve()
 sys.path.insert(0, str(HERE))
 
+import scenario_dangers  # noqa: E402
 import scenario_firsts  # noqa: E402
 import scenario_orders  # noqa: E402
 import scenario_rules  # noqa: E402
@@ -148,6 +156,14 @@ class Slot:
         self.lock = self.bridge = self.copy = self.source = self.start_report = None
         self.exe = self.proc = self.keeper = None
         self.kept: dict[str, dict] = {}
+
+    def entry(self) -> dict:
+        """The scenario's own data; (0.110) a long game (brain/scenario_long.py) has its own."""
+        return SCENARIOS[self.scenario]
+
+    def writable(self, folder: Path) -> bool:
+        """(0.110) May DF write over this "autosave N"? Never here (a long game in a game folder of its own: yes)."""
+        return False
 
     # the saves
 
@@ -243,7 +259,7 @@ class Slot:
         self.before = stamps(src)
         self.info.update(source=str(src), source_md5=md5(src / "world.sav"), copy=str(root / name))
         for d in sorted(root.glob("autosave*")):       # DF writes seasons over these, whatever it has loaded
-            if (d / "world.sav").is_file():
+            if (d / "world.sav").is_file() and not self.writable(d):
                 shutil.copytree(d, self.rundir / "keep" / d.name)
                 self.kept[d.name] = stamps(d)
         say(f"Copying {src} to {root / name}")
@@ -424,7 +440,7 @@ class Slot:
         from dfhack import read_config
         if scenario_ruler.spends(self.scenario) and not self.spend:
             raise Void(f"{self.scenario} spends subscription tokens: not started without --spend-tokens")
-        d = scenario_ruler.settings(SCENARIOS[self.scenario], self.rundir, self.slot.resolve().name, read_config())
+        d = scenario_ruler.settings(self.entry(), self.rundir, self.slot.resolve().name, read_config())
         scenario_ruler.write_settings(self.rundir, d)
         self.info["ruler_config"] = d["config"] or None
 
@@ -440,15 +456,15 @@ class Slot:
     solo = False                                 # (0.109.1) this run has no overseer: nothing to be alive
 
     def start_ai(self) -> None:
-        self.solo = SCENARIOS[self.scenario].get("solo") is True
+        self.solo = self.entry().get("solo") is True
         if self.solo:
             return
         self.ruler_settings()
         scenario_firsts.write_settings(self.rundir, self.scenario)
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        if SCENARIOS[self.scenario].get("config"):            # (0.109) for this run's overseer alone (_overseer)
-            write_json(self.rundir / RUN_CONFIG, SCENARIOS[self.scenario]["config"])
-        self.console = (self.rundir / "keeper-console.txt").open("w", encoding="utf-8")
+        if self.entry().get("config"):            # (0.109) for this run's overseer alone (_overseer)
+            write_json(self.rundir / RUN_CONFIG, self.entry()["config"])
+        self.console = (self.rundir / "keeper-console.txt").open("a", encoding="utf-8")      # (0.110: may be started again)
         self.keeper = subprocess.Popen([sys.executable, "-u", str(THIS), "_keeper"], cwd=str(ROOT),
                                        stdin=subprocess.DEVNULL, stdout=self.console, stderr=subprocess.STDOUT,
                                        creationflags=flags, start_new_session=os.name != "nt")
@@ -557,6 +573,8 @@ class Play:
         self.tick = None
         self.last_error = None
 
+    more_facts: dict = {}                        # (0.110) {"how": True}: how it was met is counted too (run --how)
+
     def facts(self, units=()) -> dict | None:
         """The facts now, or None (none this time); Void when they stay away,
         the AI is gone or the game stands still."""
@@ -566,7 +584,7 @@ class Play:
         self.good_at = self.good_at if self.good_at is not None else now
         f = None
         try:
-            f = self.slot.ask("watch", units=list(units), **self.sc.get("ask", {}))
+            f = self.slot.ask("watch", units=list(units), **self.sc.get("ask", {}), **self.more_facts)
             if f.get("ok") is not True or abs_tick(f) is None:
                 self.last_error, f = f.get("error") or "no date", None
         except Exception as e:  # noqa: BLE001  (no answer: a save, a slow frame)
@@ -626,7 +644,7 @@ class Play:
     def place(self, op: str, args: dict) -> tuple[dict | None, str, bool]:
         """One staging asked for: (reply when it is there, why not, may it be asked again)."""
         self.slot.ours()
-        r = self.slot.ask(op, args=args)
+        r = self.slot.ask(op, args=args, **self.more_facts)
         if r.get("ok") is True and (as_list(r.get("units")) or r.get("what")):
             self.log(f"Staged {op}: {r.get('name') or r.get('race') or r.get('what') or ''} {as_list(r.get('units')) or ''}")
             if r.get("equipped") is False:
@@ -813,6 +831,8 @@ class Play:
                 except Exception as e:  # noqa: BLE001
                     out.setdefault("trouble", []).append(f"the evidence bundle: {type(e).__name__}: {e}")
             scenario_orders.tell(out, tr)
+            if isinstance(tr.last.get("how"), dict):
+                out["how"] = tr.last["how"]
             if self.after:
                 out["deaths_after"] = self.after
             if tr.more.hunt:
@@ -888,12 +908,14 @@ def cmd_run(a) -> int:
         cmd = [sys.executable, "-u", str(theirs), "run", "--scenario", a.scenario, "--slot-dir", str(slot),
                "--game-dir", a.game_dir, "--save", a.save, "--out", str(out)]
         cmd += (["--days", str(a.days)] if a.days else []) + (["--args", a.args] if a.args else []) \
-            + (["--spend-tokens"] if a.spend_tokens else [])
+            + (["--spend-tokens"] if a.spend_tokens else []) + (["--how"] if a.how else [])
         env = {k: v for k, v in os.environ.items() if k != "DFAI_LOG_DIR"}
         # (subprocess.run would kill it a quarter second after Ctrl+C, its game left running)
         with Stop("Stopping: the overseer is stopped and the game closed first.") as stop:
             return stop.wait(subprocess.Popen(cmd, cwd=str(slot), env=env))
     p = Play(Slot(slot, a.game_dir, a.save, a.scenario, spend=a.spend_tokens), a.scenario, a.days, parse_args(a.args))
+    if a.how:
+        p.more_facts = {"how": True}
     res = p.run()
     try:
         scenario_times.record(slot, res)
@@ -1033,7 +1055,7 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
     if names:
         if names == ["all"]:
             names = [n for n in SCENARIOS if (not scenario_ruler.spends(n) or getattr(a, "spend_tokens", False))
-                     and not scenario_firsts.grouped(n) and not scenario_orders.grouped(n)]      # (they need saves of their own)
+                     and not any(m.grouped(n) for m in (scenario_firsts, scenario_orders, scenario_dangers))]      # (they need saves of their own)
         bad = [n for n in names if n not in SCENARIOS]
         if bad:
             say(f"no scenario {', '.join(bad)}; there are: {', '.join(SCENARIOS)}, or all")
@@ -1102,14 +1124,37 @@ def cmd_make_slot(a) -> int:
     return 3 if why else 0
 
 
+def cmd_make_game(argv: list[str]) -> int:
+    """(0.110) A game folder of the bench's own for this checkout (brain/scenario_slot.py, make_game)."""
+    ap = argparse.ArgumentParser(prog="scenario_bench.py make-game", description=scenario_slot.make_game.__doc__)
+    ap.add_argument("--from", dest="fort", required=True, help="the DF-AI folder of the fort whose game is copied, without its saves")
+    ap.add_argument("--to", required=True, help="the new game folder: must not exist")
+    ap.add_argument("--port", type=int, required=True, help="a DFHack port no other game uses")
+    try:
+        a = ap.parse_args(argv)
+    except SystemExit as e:
+        return 3 if e.code else 0
+    why = scenario_slot.make_game(a.fort, ROOT, a.to, a.port)
+    say(f"Refused: {why}" if why else f"{a.to} is this folder's own game now (port {a.port}, no saves): name a source save by its full path")
+    return 3 if why else 0
+
+
 def cmd_clean(a) -> int:
     import scenario_clean
     return scenario_clean.main(a.game_dir, a.delete, print)
 
 
+def pid_note(who: str) -> None:
+    """(0.110) This process' id beside the run's logs: a drill ends exactly this one (brain/scenario_long.py)."""
+    folder = os.environ.get("DFAI_LOG_DIR")
+    if folder and Path(folder).is_dir():
+        (Path(folder) / f"{who}.pid").write_text(str(os.getpid()), encoding="utf-8")
+
+
 def _keeper() -> int:
     """The real keeper (without --revive: a closed game ends the run), its
     overseer started through _overseer below."""
+    pid_note("keeper")
     import keeper
     real = keeper.command
     keeper.command = lambda ai, preset=None: [sys.executable, "-u", str(THIS), "_overseer"] + real(ai, preset)[3:]
@@ -1137,6 +1182,7 @@ def _overseer(argv: list[str]) -> int:
     copy has no place among the slot's backups. (0.109) First of all the run's own
     ruler settings, laid over config.json's in this process."""
     from dfhack import logs_dir
+    pid_note("overseer")
     scenario_ruler.install(logs_dir(), THIS)
     scenario_firsts.install(logs_dir())
     import backup
@@ -1163,6 +1209,11 @@ def main(argv=None) -> int:
         return _overseer(argv[1:])
     if argv[:1] == ["_hang"]:                  # (0.109) ruler_hang's model, started by brain/ruler_call.py
         return scenario_ruler.hang(os.environ.get("DFAI_LOG_DIR"))
+    if argv[:1] in (["gauntlet"], ["ground"]):       # (0.110) one long game, one start
+        import scenario_long
+        return scenario_long.main(argv, sys.modules[__name__])
+    if argv[:1] == ["make-game"]:
+        return cmd_make_game(argv[1:])
     raw = argparse.RawDescriptionHelpFormatter
     ap = argparse.ArgumentParser(prog="scenario_bench.py", formatter_class=raw, description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1208,6 +1259,7 @@ def main(argv=None) -> int:
     r.add_argument("--game-dir", required=True, help="its Dwarf Fortress folder")
     r.add_argument("--save", required=True, help="the source save: a folder name in the game's saves, or a full path")
     r.add_argument("--out", required=True, help="the result JSON")
+    r.add_argument("--how", action="store_true", help="count in the game how it was met too (soldiers together at the first blow ...)")
     d.add_argument("--play", choices=["pass", "fail", "void"], default="pass")
     d.add_argument("--out")
     b.add_argument("--slots", help="with --scenario: a JSON list of slots")

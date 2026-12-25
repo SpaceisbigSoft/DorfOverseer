@@ -19,6 +19,7 @@
 --      numbers in objects DF made are changed: nothing is created (DFHack's army-controller-sanity
 --      plugin names what must agree: army.controller_id with its controller, and that is left alone)
 --   civ = <id>: that one alone; min_citizens (60): a younger fort is refused
+--   dig_days = n (0.110, the siege ground): the invaders dig down after so many days (the save's own: see `was`)
 --   hold = 'inside': the variant that lets a breach happen (see "the hold" below); off unless asked
 -- facts(): what came, tick by tick (the bench asks with every look): state 'waiting' | 'army' | 'here' |
 --   'over' | 'no_army', tried, sieges, raids, invaders (ever, alive, at most), roles, races, plans (what
@@ -103,7 +104,7 @@ end
 local BANS = {'sieges', 'no_digging_invaders', 'no_deconstructing_invaders', 'no_building_invaders', 'no_freeing_invaders'}
 
 -- the settings read back: nil and why when one did not take
-local function set_difficulty(was)
+local function set_difficulty(was, dig_days)
     local d = df.global.plotinfo.main.custom_difficulty
     was.preset, was.frequency = tonumber(d.difficulty_enemies), d.siege_frequency
     was.raids_before, was.raids_between = d.min_raids_before_siege, d.min_raids_between_sieges
@@ -115,6 +116,7 @@ local function set_difficulty(was)
     d.difficulty_enemies = df.setting_difficulty_enemies_type.Custom
     d.siege_frequency, d.min_raids_before_siege, d.min_raids_between_sieges = 100, 0, 0
     for _, k in ipairs(BANS) do d.flags[k] = false end
+    if dig_days then d.invader_vertical_dig_day_delay = dig_days end
     local wealth = df.global.plotinfo.tasks.wealth
     local have = {enemy_pop_trigger = #dfhack.units.getCitizens(true, true), enemy_prod_trigger = wealth.total,
                   enemy_trade_trigger = wealth.exported}
@@ -396,6 +398,11 @@ local function look(run)
         if not run.alarm_at and run.tools.alarm_on and run.tools.alarm_on() == true then run.alarm_at = t end
         run.state = 'here'
     end
+    -- (0.110) how often they came in anew: half a day with nobody inside parts two breaches
+    if first then
+        if not run.in_last or t - run.in_last > 600 then run.breaches = (run.breaches or 0) + 1 end
+        run.in_last = t
+    end
     if first and not run.breach then
         run.breach = {tick = t, id = first.id, race = try(function() return df.creature_raw.find(first.race).creature_id end),
                       role = names(df.army_controller_section_role_type, first.invasion_role), shut = all_shut(run),
@@ -468,7 +475,48 @@ function facts()
             army_at = r.army_at, arrived = r.arrived, siege_at = r.siege_at, last_seen = r.last_seen, alarm_at = r.alarm_at,
             total = r.total, alive = r.alive, most = r.most, roles = r.roles, races = r.races, plans = r.plans, digs = r.digs,
             inside = r.within and #r.within or 0, inside_unread = r.inside_unread, breach = r.breach, hold = r.hold, parley = r.parley,
-            errors = r.errors, error = r.error}
+            first_id = r.first_id, breaches = r.breaches, errors = r.errors, error = r.error}
+end
+
+-- somebody of this invasion alive on the map
+function anybody_of(id)
+    for _, u in ipairs(df.global.world.units.active) do
+        if u.invasion_id == id and dfhack.units.isActive(u) and not dfhack.units.isDead(u) then return true end
+    end
+    return false
+end
+
+-- (0.110) for the bench between two dangers: the run under way is over, whatever stands, and the hold let go
+function end_run()
+    local r = S
+    if not r or r.state == 'over' or r.state == 'no_army' then return end
+    if r.hold then
+        let_go(r, 'squads', 'over')
+        let_go(r, 'gates', 'over')
+    end
+    r.state = 'over'
+end
+
+-- (0.110) the besiegers seen so far, for ai-scenario-how
+function ids()
+    local out = {}
+    for id in pairs(S and S.seen or {}) do table.insert(out, id) end
+    return out
+end
+
+-- (0.110) the same siege after a save and a load: `f` is what facts() last told before it. No hold.
+function resume(f, tools)
+    if type(f) ~= 'table' or type(f.first_id) ~= 'number' or type(f.arrived) ~= 'number' then return reject('siege_resume: no siege to go on with') end
+    local run = {way = f.way, tools = tools or {}, tick = f.since or now(), first_id = f.first_id, tried = f.tried or {{}}, left = {}, state = 'here',
+                 seen = {}, total = f.total or 0, alive = 0, most = f.most, roles = f.roles or {}, races = f.races or {}, plans = f.plans or {},
+                 sieges = 0, raids = 0, digs = f.digs, arrived = f.arrived, siege_at = f.siege_at, last_seen = now(), alarm_at = f.alarm_at,
+                 breach = f.breach, breaches = f.breaches, looked = now(), asked = f.since or now()}
+    for _, u in ipairs(df.global.world.units.active) do
+        if u.invasion_id >= f.first_id then run.seen[u.id] = true end         -- (counted before the save)
+    end
+    S = run
+    every(run)
+    return {ok = true, what = 'siege', units = {}, resumed = true}
 end
 
 function stage(a, dry, tools)
@@ -478,13 +526,16 @@ function stage(a, dry, tools)
     if not least or least < 1 then return reject('siege: min_citizens is a number') end
     local only = a.civ ~= nil and math.tointeger(tonumber(a.civ)) or nil
     if a.civ ~= nil and not only then return reject('siege: civ is an id') end
+    local dig_days = a.dig_days ~= nil and math.tointeger(tonumber(a.dig_days)) or nil
+    if a.dig_days ~= nil and (not dig_days or dig_days < 0) then return reject('siege: dig_days is a number') end
     if a.hold ~= nil and a.hold ~= 'inside' then return reject('siege: hold is inside, or left out') end
     if S and S.state ~= 'over' and S.state ~= 'no_army' then return reject('a siege is staged already') end
     local n = #dfhack.units.getCitizens(true, true)
     if n < least then return {ok = false, error = ('only %d citizens: a siege is for a grown fort (%d)'):format(n, least)} end
     if #df.global.plotinfo.invasions.list > 0 then
         for _, v in ipairs(df.global.plotinfo.invasions.list) do
-            if v.flags.active and v.civ_id >= 0 then return reject('an attack is under way already') end
+            -- (0.110) an army the bench took off the map may stay marked as active: after a run of ours, who is here decides
+            if v.flags.active and v.civ_id >= 0 and (not S or anybody_of(v.id)) then return reject('an attack is under way already') end
         end
     end
     if not fort_site() then return {ok = false, error = 'no site'} end
@@ -509,7 +560,7 @@ function stage(a, dry, tools)
         return {ok = true, dry_run = true, what = 'siege', way = way, hold = a.hold, civs = list, army = m and {id = m.army.id, size = m.n, civ = m.civ.id}}
     end
     local was = {}
-    local took, why = set_difficulty(was)
+    local took, why = set_difficulty(was, dig_days)
     if not took then return {ok = false, error = why, was = was} end
     local run = {way = way, tools = tools or {}, tick = now(), first_id = df.global.plotinfo.invasions.next_id, tried = {}, left = list,
                  state = 'waiting', seen = {}, total = 0, alive = 0, roles = {}, races = {}, plans = {}, sieges = 0, raids = 0,

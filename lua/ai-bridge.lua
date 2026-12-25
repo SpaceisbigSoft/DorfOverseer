@@ -274,6 +274,7 @@ BRIDGE_MODULES = {
     'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
     'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
     'ai-scenario-firsts',   -- (0.109) the bench's raw goods on a marked copy, and the names the AI gave
+    'ai-scenario-dangers', 'ai-scenario-how',   -- (0.110) the gauntlet's dangers, and how each was met
     'ai-scenario-siege',    -- (0.109.2) a real siege, DF's own army, on a marked copy
     'ai-scenario-orders',   -- (0.109.1) the bench's questions of orders, do-now, birds, irritation and the leash
     'ai-watersim',   -- (0.109 u2) where water goes and how deep: the mist work's trial before anything is dug
