@@ -7,7 +7,6 @@
 --   level z+1             ^
 --   level z    B > > ^                     B the loading place, on stone floor beside the ramp
 --@module = true
-PART_VERSION = '0.110.0'
 
 RUN_MAX = 20          -- tiles of level tunnel at the top, at most
 RISE_MAX = 60         -- levels climbed at most (a guided cart is walked all the way)

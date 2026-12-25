@@ -98,8 +98,10 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
 def record(action: dict, reply: dict, memory, now: int) -> None:
     kind = KIND_OF.get(action.get("recipe")) if action.get("type") == "work_order" else \
         "dyers" if action.get("type") == "place_mood_shop" and action.get("kind") == "Dyers" else None
-    # (0.111) only what was taken: a refused order rested the craft for a month or three
-    if kind and _d(reply).get("ok") is True and not action.get("dry_run") and not reply.get("dry_run"):
+    # (0.111) only what was taken: a refused order rested the craft for a month or three (a refused
+    # dyer's shop does wait: no floor for it today is none tomorrow)
+    took = _d(reply).get("ok") is True or kind == "dyers" and _d(reply).get("ok") is False
+    if kind and took and not action.get("dry_run") and not reply.get("dry_run"):
         if not isinstance(memory.ext.get("crafts"), dict):
             memory.ext["crafts"] = {}
         memory.ext["crafts"][kind] = now
