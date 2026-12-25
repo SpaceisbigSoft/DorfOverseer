@@ -6,16 +6,26 @@ tools/probe_copies.py over a made-up PC (tests/night_fakes.py).
 
 from __future__ import annotations
 
+import contextlib
+import io
+import json
+import os
 import re
+import shutil
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-from harness import finish, need_lua, test  # noqa: E402
+from harness import finish, need_lua, skip, test  # noqa: E402
 
 need_lua()
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "tools"))
+import probe_copies as P  # noqa: E402
+import probe_pc  # noqa: E402
+import test_df_names as names  # noqa: E402
 from probe_world import PROBES, World  # noqa: E402
 
 FILES = sorted(p.name for p in PROBES.glob("*.lua"))
@@ -260,6 +270,258 @@ for z = 15, 19 do for x = 0, 15 do for y = 0, 15 do H.tile(x, y, z, {shape = 'WA
 """).run("cavern_way.lua")
     assert not d["errors"] and d["planned"] is False and d["refused"] == "no place", d
     assert d["levels"] == [{"z": 20, "floor": 25, "ends": {"05 levels down: aquifer": 25}}], d["levels"]
+
+
+# --- the short answers -------------------------------------------------------------------------
+
+@test("summary: a short answer for each probe out of its real JSON, also with nothing in it; the claim named when it is settled")
+def _():
+    for build, n, want in ((ENCRUST, "probe-encrust", "Setting gems works"), (HEAPS, "probe-refused-heaps", "MAGNETITE: 2, linked 1, free 1"),
+                           (ROT, "probe-rot-haul", "1 jobs, 1 without a hauler"), (SHOPS, "stores-shops", "finished_goods: 3 in workshops (oldest 30)"),
+                           (TROUSERS, "stores-trousers", "2 on soldiers, 0 on civilians"), (WAY, "cavern_way", "0.110 is right about A")):
+        got = " ".join(P.headline(n, World(build).run(n + ".lua")))
+        assert all(w in got for w in want.split(", ")), (n, got)
+        assert "No short answer" not in " ".join(P.headline(n, World().run(n + ".lua"))), n
+    first = World(ROT).run("probe-rot-haul.lua")
+    assert "1 of the 2 first seen still wait, 1 are new" in " ".join(P.head_rot({**first, "ids": [101, 7]}, first))
+
+
+# --- the run -------------------------------------------------------------------------------------
+
+@test("the lines sent to the game: one line, no double quotes, real names; the clock set before the pause goes, popups taken off")
+def _():
+    from lupa.lua53 import LuaRuntime
+    for code in (P.NOW, P.GO, P.PAUSE):
+        assert "\n" not in code and '"' not in code
+        for m in names.NAME.finditer(names.code_only(code)):
+            parts = m[2].lstrip(".").split(".")
+            why = names.check_df(parts) if m[1] == "df" else names.check_dfhack(parts, set())
+            assert why is None, (m[0], why)
+        for chain in re.findall(r"\bg((?:\.\w+)+)", code):
+            assert names.check_df(["global", *chain.lstrip(".").split(".")]) is None, chain
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    G = lua.execute("""
+        local gone = 0
+        local pops = setmetatable({erase = function(t, i) assert(i == t.n - 1) t.n = t.n - 1 end, n = 2}, {__len = function(t) return t.n end,
+            __index = function(t, i) return {delete = function() gone = gone + 1 end} end})
+        df = {global = {cur_year = 3, cur_year_tick = 9, pause_state = true, plotinfo = {site_id = 7}, world = {cur_savegame = {save_dir = 'x'}, status = {popups = pops}}}}
+        T = {}
+        dfhack = {timeout = function(n, w, f) assert(w == 'ticks' and df.global.pause_state) if T.fail then return nil end T.n, T.f = n, f return 5 end}
+        function require() return {encode = function(t, o) assert(o.pretty == false) return t end} end
+        function print(t) T.said = t end
+        return {T = T, gone = function() return gone end, df = df, run = function(c, ...) assert(load(c))(...) return T.said end}""")
+    now = G.run(P.NOW)
+    assert (now.year, now.tick, now.paused, now.site, now.save) == (3, 9, True, 7, "x")
+    assert G.run(P.GO, "600").ok is True and G.df["global"].pause_state is False and G.T.n == 600 and G.gone() == 2
+    G.T.f()
+    assert G.df["global"].pause_state is True
+    G.run(P.GO, "0")
+    assert G.df["global"].pause_state is False and G.T.n == 600
+    G.run(P.PAUSE)
+    G.T.fail = True
+    assert G.run(P.GO, "600").ok is False and G.df["global"].pause_state is True      # no clock: it stays paused
+
+
+def pc_test(name):
+    """Made-up games are processes read from /proc."""
+    def wrap(fn):
+        def go():
+            if not sys.platform.startswith("linux"):
+                skip("needs /proc")
+            fn()
+        go.__module__ = fn.__module__
+        return test(name)(go)
+    return wrap
+
+
+def play(pc, letters=("A",), **k):
+    """(exit code, folder, what was printed)"""
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        code, out = P.run(list(letters), pc.docs, pc.work, pc.look, code=pc.code, env=pc.env, **k)
+    return code, out, said.getvalue()
+
+
+def result(out, letter="A"):
+    return json.loads((out / f"{letter}-result.json").read_text())
+
+
+@pc_test("the whole run on A and B: all asked while paused, half a day, the second look; saves, last-fort.json and folders as before")
+def _():
+    with probe_pc.Forts("AB") as pc:
+        before, forts = pc.saves(), {x: sorted(p.name for p in f.fort.rglob("*")) for x, f in pc.pcs.items()}
+        code, out, said = play(pc, "AB")
+        assert code == 0, said
+        assert pc.saves() == before and pc.mine() == [], pc.mine()
+        for x, f in pc.pcs.items():
+            r = result(out, x)
+            assert r["outcome"] == "done" and r["untouched"] and r["stood_still"] and r["ticks_played"] == 600 and not r["trouble"], r
+            assert Path(r["source"]).name == "autosave 3" and r["info"]["copy_deleted"] and r["info"]["game_closed"], r["info"]
+            asked = [ln.split() for ln in (f.game / "asked.txt").read_text().splitlines()]
+            assert [a[0] for a in asked] == [*P.ROUND_1, *P.ROUND_2] and all(a[1:] == ["True", "True"] for a in asked), asked
+            assert sorted(set(p.name for p in f.fort.rglob("*")) - set(forts[x])) in ([], ["keeper.lock"])
+            assert not (f.game / "ai-night-aside").exists() and not (f.game / "old-saves").exists()
+        text = (out / "summary.md").read_text()
+        assert "## Fort A: done" in text and "## Fort B: done" in text and "(second look)" in text and "are as they were" in text
+        assert not (out / "work").exists() and (out / "A-probe-rot-haul-2.json").is_file(), list(out.iterdir())
+        assert said.index("Fort A: done") < said.index("--- Fort B ---")
+
+
+@pc_test("should the game write over an autosave, make a new one or last-fort.json all the same: put back to the byte and the second")
+def _():
+    with probe_pc.Forts("A") as pc:
+        before, f = pc.saves(), pc.pcs["A"]
+        (f.game / "autosaves").touch()
+        (f.game / "last-fort").write_text(str(f.fort / "logs" / "last-fort.json"))
+        code, out, said = play(pc)
+        r = result(out)
+        assert pc.saves() == before, sorted(set(pc.saves()) ^ set(before))
+        assert r["info"]["put_back"] == ["autosave 1"] and r["info"]["last_fort_put_back"] and r["untouched"] and code == 0, (r, said)
+        assert len(r["info"]["moved_to_old_saves"]) == 2 and "put back: autosave 1" in (out / "summary.md").read_text()
+        assert {p.name for p in (f.game / "old-saves").glob("*/*")} == {"autosave 1", "autosave 4"}
+
+
+@pc_test("the source itself written over by the game: put back, and told")
+def _():
+    with probe_pc.Forts("A") as pc:
+        f = pc.pcs["A"]
+        os.utime(f.game / "save" / "autosave 1" / "world.sav", (time.time() + 50,) * 2)
+        before = pc.saves()
+        (f.game / "autosaves").touch()
+        _code, out, _said = play(pc)
+        r = result(out)
+        assert Path(r["source"]).name == "autosave 1" and pc.saves() == before and r["untouched"] and r["info"]["copy_deleted"], r
+
+
+@pc_test("the game dies in the half day: what was answered stands, the copy goes, the next fort is asked")
+def _():
+    with probe_pc.Forts("AB") as pc:
+        before = pc.saves()
+        (pc.pcs["A"].game / "dies").touch()
+        code, out, said = play(pc, "AB")
+        a = result(out)
+        assert code == 1 and a["outcome"] == "part" and len(a["probes"]) == 6 and "half day" in a["trouble"][0] and a["untouched"], a
+        assert result(out, "B")["outcome"] == "done" and pc.saves() == before and pc.mine() == [], said
+
+
+@pc_test("news that pauses the game, a probe without an answer, a clock that never pauses it: the rest goes on")
+def _():
+    with probe_pc.Forts("AB") as pc:
+        before, a, b = pc.saves(), pc.pcs["A"], pc.pcs["B"]
+        (a.game / "news").touch()
+        (a.game / "mute stores-shops").touch()
+        (b.game / "timerless").touch()
+        code, out, said = play(pc, "AB")
+        r = result(out)
+        bad = [p for p in r["probes"] if not p["ok"]]
+        assert code == 1 and r["ticks_played"] == 600 and [p["probe"] for p in bad] == ["stores-shops"] and "nil value" in bad[0]["why"], (r, said)
+        r = result(out, "B")
+        assert r["ticks_played"] >= 600 and r["outcome"] == "done" and pc.saves() == before, r
+
+
+@pc_test("another fort in the save: nothing is asked of it, all put away")
+def _():
+    with probe_pc.Forts("A") as pc:
+        before = pc.saves()
+        (pc.pcs["A"].game / "site").write_text("9")
+        code, out, _said = play(pc, "A")
+        assert code == 1 and "another fort" in result(out)["why"] and not (pc.pcs["A"].game / "asked.txt").exists()
+        assert pc.saves() == before and pc.mine() == []
+        assert "No answer" not in (out / "summary.md").read_text()
+
+
+@pc_test("stopped by hand: the game is closed, the copy gone, the second fort not begun")
+def _():
+    with probe_pc.Forts("AB") as pc:
+        before = pc.saves()
+        (pc.pcs["A"].game / "news").touch()
+        jobs = []
+
+        def asked():
+            for p in pc.work.glob("probes-*/A.log"):
+                if "Asking the probes" in p.read_text():
+                    (p.parent / "stop").write_text("stop")
+                    jobs.append(p)
+        import threading
+        t = threading.Thread(target=lambda: [asked() or time.sleep(0.05) for _ in range(400) if not jobs])
+        t.start()
+        code, out, said = play(pc, "AB")
+        t.join()
+        assert code == 1 and jobs and result(out)["why"] == "stopped by hand" and not (out / "B-result.json").exists(), said
+        assert pc.saves() == before and pc.mine() == []
+
+
+@pc_test("--check and every refusal change nothing at all: programs, OBS, memory, disk, a keeper, a broken night, no save, a strange last-fort")
+def _():
+    with probe_pc.Forts("AB") as pc:
+        def tree():
+            return {str(p): (p.read_bytes(), p.stat().st_mtime_ns) if p.is_file() else None
+                    for r in (pc.docs, pc.work, *(f.dir for f in pc.pcs.values())) for p in r.rglob("*")}
+        a, look = pc.pcs["A"], pc.look
+        before = tree()
+        code, _o, said = play(pc, "AB", check=True)
+        assert code == 0 and "Nothing is in the way" in said and "autosave 3" in said and tree() == before, said
+        cases = (("rows", "a game runs", [(44, "Dwarf Fortress.exe", "D:\\DF-B\\Dwarf Fortress.exe")]),
+                 ("rows", "keeper.py runs", [(44, "python.exe", "python C:\\x\\brain\\keeper.py --revive")]),
+                 ("rows", "scenario_bench.py runs", [(44, "python.exe", "python scenario_bench.py run")]),
+                 ("rows", "another run of the probes", [(44, "python.exe", "python -u C:\\w\\tools\\probe_copies.py _one x.json")]),
+                 ("rows", "can't be told", None))
+        for _k, want, rows in cases:
+            look.programs = rows
+            code, _o, said = play(pc)
+            assert code == 2 and want in said and tree() == before, (want, said)
+        look.programs = []
+        for field, value, want in (("obs", True, "OBS is open"), ("obs", None, "whether OBS"), ("gb", 6.0, "of memory free"), ("gb", None, "memory can't be told"),
+                                   ("disk", 3.0, "GB free on")):
+            was = getattr(look, field)
+            setattr(look, field, value)
+            code, _o, said = play(pc)
+            assert code == 2 and want in said and tree() == before, (want, said)
+            if field == "obs":
+                assert play(pc, check=True, even_if_recording=True)[0] == 0
+            setattr(look, field, was)
+        from util import folder_lock
+        lock = folder_lock(a.fort / "logs")
+        assert "is at work in" in play(pc)[2]
+        lock.close()
+        (a.game / "ai-night-aside" / "run1").mkdir(parents=True)
+        (a.game / "ai-night-aside" / "run1" / "aside.json").write_text("{}")
+        assert "a night broke off" in play(pc)[2]
+        shutil.rmtree(a.game / "ai-night-aside")
+        last = a.fort / "logs" / "last-fort.json"
+        text = last.read_text()
+        last.write_text(text.replace(str(a.game), "/elsewhere"))
+        assert "doesn't say which save" in play(pc)[2]
+        last.write_text(text)
+        assert play(pc, check=True)[0] == 0
+
+
+@pc_test("the newest whole save: a torn one is passed over and told; the fort's own folder counts when it is newer")
+def _():
+    with probe_pc.Forts("A") as pc:
+        root = pc.pcs["A"].game / "save"
+        (root / "autosave 3" / "world.sav").write_bytes(b"x" * 100 + b"\0" * 90000)
+        os.utime(root / "autosave 3" / "world.sav", (time.time() + 9,) * 2)
+        p = P.plan_fort("A", pc.docs)
+        assert Path(p["source"]).name == "autosave 2" and "autosave 3" in p["damaged"][0], p
+        os.utime(root / "region4" / "world.sav", (time.time() + 5,) * 2)
+        assert Path(P.plan_fort("A", pc.docs)["source"]).name == "region4"
+
+
+@pc_test("--dry-run plays all of it and says how it went")
+def _():
+    r = subprocess.run([sys.executable, str(ROOT / "tools" / "probe_copies.py"), "--dry-run", "--forts", "B"], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0 and "8 of 8 questions answered" in r.stdout and "saves are as they were; 0 processes left" in r.stdout, r.stdout + r.stderr
+
+
+@test("the wrong use; the launcher: ASCII, says how long, how to stop, where the answers are, and passes its words on")
+def _():
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert P.main(["--forts", "X"]) == 3
+    bat = (ROOT / "tools" / "launch" / "Run the probes.bat").read_bytes().decode("ascii")
+    for want in ("probe_copies.py", "%*", "minutes", "Ctrl+C", "summary.md", "without saving", "pause"):
+        assert want in bat, want
+    assert "&&" not in bat and "(\n" not in bat.replace("\r", "")       # (no blocks: they break over plain line ends)
 
 
 if __name__ == "__main__":

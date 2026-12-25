@@ -31,10 +31,35 @@ if (home / 'broken').exists():
     sys.exit(1)
 srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); srv.bind(('127.0.0.1', port)); srv.listen(20)
 loaded, t0, at, site_mark, found = None, 0, 0, None, 'none'
+still, goes, until, halts = None, None, 0, 0          # (0.110 probes) a game that is paused: its date, since when it goes, up to where
 def tick():
+    if still is not None:
+        if goes is None: return still
+        t = int(still + (time.time() - goes) * 2000)
+        return min(t, until) if not (home / 'timerless').exists() else t
     return int(at + (time.time() - t0) * 20000)
+def probes(a):
+    # what tools/probe_copies.py asks: the date and the pause, half a day, the probes' files
+    global still, goes, until, halts
+    if a[1] == '-f':
+        name = Path(a[2]).stem
+        (home / 'asked.txt').open('a').write(name + ' ' + str(Path(a[2]).is_file()) + ' ' + str(goes is None) + '\\n')
+        if (home / ('mute ' + name)).exists(): return 'attempt to index a nil value'
+        return json.dumps(dict(probe=name, errors=[], year=0, tick=tick(), paused=goes is None, ids=[1, 2, 3] if tick() % 403200 < 5600 else [2, 3, 4]))
+    if still is None: still = tick()
+    if goes is not None and tick() >= until and not (home / 'timerless').exists(): still, goes = until, None
+    if "'pause'" in a[1]: still, goes = tick(), None
+    if "'go'" in a[1]:
+        n = int(a[2]); goes, until = time.time(), still + n if n else until
+        if (home / 'autosaves').exists():
+            for n in (1, 4): (save / ('autosave %d' % n)).mkdir(exist_ok=True); (save / ('autosave %d' % n) / 'world.sav').write_bytes(b'the copy wrote this')
+        if (home / 'last-fort').exists(): Path((home / 'last-fort').read_text()).write_text('other')
+        if halts < 2 and (home / 'news').exists(): halts += 1; still, goes = still + 10 * halts, None
+        if (home / 'dies').exists(): os._exit(1)
+    return json.dumps(dict(ok=True, year=0, tick=tick(), paused=goes is None, site=int((home / 'site').read_text()) if (home / 'site').exists() else 7, save=loaded))
 def cmd(a):
     global loaded, t0, at, site_mark, found
+    if a[0] == 'lua' and (a[1] == '-f' or 'probes =' in a[1]): return probes(a)
     if a[0] == 'lua' and 'WORLD-LOADED' in a[1]:
         return ('WORLD-LOADED SITE=7' if loaded else 'NO-WORLD SITE=') + ' DFPATH=' + str(home)
     if a[0] == 'lua' and 'getScriptPaths' in a[1]:

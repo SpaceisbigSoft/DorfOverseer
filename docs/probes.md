@@ -1,0 +1,52 @@
+# The probes: questions to copies of forts A and B
+
+Six read-only scripts (`tools/probes/*.lua`) ask a loaded save what no log says. `tools/probe_copies.py` copies each fort's newest whole save, starts its game, loads the copy, keeps it paused, asks, lets half a game day pass, asks two of them again, closes the game without saving and deletes the copy. No keeper and no overseer runs, no tokens are spent. **Not yet run on a real game:** only over made-up ones.
+
+## Before the first time (the main chat does this)
+1. Push the branch, or merge it.
+2. Bring the clone in the log folder, `Work\DorfOverseer`, to that commit (`git fetch`, then `git checkout <commit>`). The launcher and the code are in it. The forts' own folders need nothing: no delivery, no install.
+3. In the clone: `python tools\probe_copies.py --check`. It changes nothing and says which saves it would copy and what is in the way.
+
+## The run (the owner)
+1. End the recording and close OBS. Stop the keepers and close every Dwarf Fortress.
+2. Open `Dorf AI Overseer\Work\DorfOverseer\tools\launch` in the log folder and double-click **Run the probes.bat**. A copy of that file in Documents works too.
+3. Leave the game's window alone. About 5 to 20 minutes a fort (an estimate, never timed). A opens and closes first, then B.
+4. At the end the window names the folder: `Work\probes-<date>\`. Open `summary.md` there.
+
+To stop: Ctrl+C once, then wait until it says it has ended. If the window is closed, the fort at work is still asked to its end and its game closed; the next fort isn't begun.
+
+| Option | Does |
+| --- | --- |
+| `--check` | Only looks |
+| `--forts B` | Only these forts |
+| `--even-if-recording` | Goes on although `obs64.exe` runs |
+| `--keep-copies` | Leaves the copies in the games' `save` folders (`scenario_bench.py clean` lists and deletes them) |
+| `--dry-run` | The whole run over made-up games; Linux only |
+
+## What lies in the folder
+`summary.md` (short answers), `<fort>-<probe>.json` (all of each answer; `-1` and `-2`: before and after the half day), `<fort>.log`, `<fort>-result.json`. A folder `work` is left only when something went wrong.
+
+| Probe | Settles |
+| --- | --- |
+| `probe-encrust` | Do the gem orders work, and only never count down? |
+| `probe-refused-heaps` | What bars the boulders, magnetite and jaspers that every job turns down? |
+| `probe-rot-haul` | Why does what is marked for the dump stay? (twice) |
+| `stores-shops` | Why do finished goods lie in the workshops? |
+| `stores-trousers` | Is it the uniforms that leave citizens bare? What keeps the trainers idle? |
+| `cavern_way` | Are the bridge's builders cut off? Where does the last tile's dig mark go? (twice) |
+
+A part a probe could not read costs only that part: `errors` in its file, "Not read" in the summary.
+
+## Which code the game loads
+The forts have 0.109.3 installed and keep it. The probes call no module of the AI's, only DFHack; `cavern_way` reads the AI's record out of the save itself. For the copy's mark and for switching autosave off, the running game is pointed at the run's own copy of this code, in its memory only (`brain/scenario_slot.py`). The game's next start reads its untouched files.
+
+## What guards the saves
+- It refuses to start beside any game, keeper, bench or night, with OBS open, with too little memory (7 GB) or disk (10 GB and the copies), or when a broken-off night still holds autosaves aside. While it runs it holds the fort's keeper lock.
+- The fort's save is only read, and compared afterwards by the size and time of every file. The copy has a name of its own ("AI Run probes ...").
+- The autosaves are not moved. Moving them aside, as the night queue does, would be worse here: a fort with 0.109.3 has no keeper that puts them back after a power cut. They are copied first; DF's autosave is switched off before any time passes; without that no time passes. Should one have changed all the same, it is put back from the copy, and what the game wrote goes to `<game>\old-saves\<run>`.
+- `last-fort.json` is compared and put back the same way. The run writes its own elsewhere.
+- Only the process it started is closed.
+
+If the summary says **LOOK AT THE FORT'S SAVES**, start no keeper: the copies made before are under the run's `work\<fort>\logs\scenario-runs\<run>\keep`.
+
+If the PC goes down in the middle: no fort save has been moved. What may be left is a copy named "AI Run probes ..." in the game's `save` folder. `python brain\scenario_bench.py clean --game-dir <game>` lists it, `--delete` deletes it.
