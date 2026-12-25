@@ -137,6 +137,8 @@ def civilian_cap(s: dict, cfg: dict) -> int | None:
     from planner_recovery import soldiers_away
     adults += soldiers_away(s)
     floor = max(cfg["civilians_min"], math.ceil(adults * cfg["civilians_min_share"]))
+    from planner_army_size import workers_floor             # (0.110 1.8) 45% of the adults, the owner, 24 Dec
+    floor = workers_floor(s, cfg, adults, floor)
     return max(0, adults - floor)
 
 

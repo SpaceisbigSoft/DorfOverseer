@@ -294,16 +294,16 @@ function ranges_report()
     pcall(function()
         for _, b in ipairs(df.global.world.buildings.other.ACTIVITY_ZONE) do
             if b.type == df.civzone_type.ArcheryRange then
-                local squads = {}
-                for _, info in ipairs(b.squad_room_info) do table.insert(squads, info.squad_id) end
-                table.insert(out, {id = b.id, squads = squads})
+                local squads, left = zone_squads(b)         -- (0.110 1.7) an empty row is no squad here either
+                table.insert(out, {id = b.id, squads = squads, left = left})
             end
         end
     end)
     return out
 end
 
-function assign_barracks(squad_id, zone_id, dry_run)
+-- walk (0.110 1.7): refused where none of them can walk to it (not dug or not joined yet)
+function assign_barracks(squad_id, zone_id, dry_run, walk)
     local sq = df.squad.find(squad_id)
     if not sq then return {ok = false, rejected = true, error = 'no such squad'} end
     local zone = df.building.find(zone_id)
@@ -314,6 +314,10 @@ function assign_barracks(squad_id, zone_id, dry_run)
     end
     for _, info in ipairs(zone.squad_room_info) do
         if info.squad_id == squad_id and room_used(info) then return {ok = false, rejected = true, error = 'the squad already uses it'} end
+    end
+    if walk then
+        local okw, w = pcall(function() return reqscript('ai-army').squad_walks(sq, zone) end)
+        if okw and w == false then return {ok = false, rejected = true, error = 'the squad cannot walk to it (not dug or not joined yet)'} end
     end
     if not (dfhack.military and dfhack.military.updateRoomAssignments) then
         return {ok = false, rejected = true, error = 'this DFHack has no updateRoomAssignments'}

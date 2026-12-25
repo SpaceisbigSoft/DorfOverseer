@@ -259,7 +259,7 @@ def _():
     assert feature(s) == [{"type": "gear_barracks_move", "squad_id": 300, "from": 9, "to": 12}]
     s["military"]["squads"].append(squad(3, 3, id=301))
     a = [x.action for x in run(s)[0] if x.action["type"] == "squad_barracks"]
-    assert a == [{"type": "squad_barracks", "squad_id": 301, "zone_id": 12}], a
+    assert a == [{"type": "squad_barracks", "squad_id": 301, "zone_id": 12, "walk": True}], a
 
 
 @test("iron ore, a forge and no smelter: the furnaces are built; no forge: all three at once")

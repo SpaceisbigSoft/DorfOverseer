@@ -1,0 +1,276 @@
+-- ai-army (0.110, packages 1.7, 1.8 and 7.4): who must stay at his work, a green squad sent home whole,
+-- and what each squad trains in, can walk to and is good at. Brain: planner_army_size, planner_squads_train.
+--
+--   may_draft(u [, ctx])  true, or false and why. For every rule that wants a dwarf in a squad (or off his work).
+--                         ctx: draft_ctx(), read once for many dwarves.
+--   kept_trades()         {[unit id] = trade}: the best few outside the squads at each work the fort lives by.
+--                         Fort A, 24 Dec: 69 of 101 adults soldiers, a weaponsmith, cooks and the smelters'
+--                         best among them; every labour is everybody's, so a count of holders kept nobody.
+--   disband(a)            every member of a green squad the AI made home, its veterans into its other squads.
+--   report()              the section `army`
+--@module = true
+
+local U = reqscript('ai-util')
+
+OFF_KEY = 'ai-overseer/army-off'       -- site data: {trades = true}: what the config switches off
+
+-- {name, labour (off for him: not his work), skills, how many of the best stay}. One each in a small fort.
+TRADES = {
+    {'miner', 'MINE', {'MINING'}, 4},
+    {'weaponsmith', 'FORGE_WEAPON', {'FORGE_WEAPON'}, 1},
+    {'armorer', 'FORGE_ARMOR', {'FORGE_ARMOR'}, 2},
+    {'smelter', 'SMELT', {'SMELT'}, 2},
+    {'fuel maker', 'BURN_WOOD', {'WOOD_BURNING'}, 2},
+    {'mason', 'STONE_CARVER', {'CARVE_STONE', 'MASONRY'}, 2},
+    {'cook', 'COOK', {'COOK'}, 2},
+}
+ADULTS_EACH = 15          -- so many adults for each one kept of a trade
+
+local function mil() return reqscript('ai-military') end
+
+function trades_on() return U.site_get(OFF_KEY, {}).trades ~= true end
+
+local function level(u, name)
+    local ok, v = pcall(function()
+        local sk = df.job_skill[name]
+        return sk ~= nil and dfhack.units.getNominalSkill(u, sk, true) or 0
+    end)
+    return ok and tonumber(v) or 0
+end
+
+local function does(u, labor)
+    local ok, yes = pcall(function() return u.status.labors[df.unit_labor[labor]] end)
+    return ok and yes == true
+end
+
+function kept_trades()
+    local out = {}
+    if not trades_on() then return out end
+    local free = {}
+    for _, u in ipairs(U.report_citizens(true)) do
+        local ok, yes = pcall(function() return dfhack.units.isAdult(u) and u.military.squad_id == -1 end)
+        if ok and yes then table.insert(free, u) end
+    end
+    for _, t in ipairs(TRADES) do
+        local rows, hands = {}, 0
+        for _, u in ipairs(free) do
+            if does(u, t[2]) then
+                local best = 0
+                for _, sk in ipairs(t[3]) do best = math.max(best, level(u, sk)) end
+                hands = hands + 1
+                table.insert(rows, {id = u.id, s = best})
+            end
+        end
+        table.sort(rows, function(a, b) if a.s ~= b.s then return a.s > b.s end return a.id < b.id end)
+        local keep = math.min(t[4], math.max(1, #free // ADULTS_EACH))
+        for i = 1, math.min(keep, #rows) do
+            -- one who never did it is no loss, unless hardly anybody has the work at all
+            if rows[i].s > 0 or hands <= keep then out[rows[i].id] = out[rows[i].id] or t[1] end
+        end
+    end
+    return out
+end
+
+function draft_ctx()
+    local M, c = mil(), {}
+    c.mothers = M.nursing_mothers()
+    local okc, care = pcall(M.care_need); c.care = okc and care or nil
+    local okh, hands = pcall(M.last_hands); c.hands = okh and hands or nil
+    local okk, kept = pcall(kept_trades); c.kept = okk and kept or {}
+    return c
+end
+
+function may_draft(u, ctx)
+    if not u then return false, 'no such dwarf' end
+    local M, c = mil(), ctx or draft_ctx()
+    if u.military.squad_id ~= -1 then return false, 'a soldier already' end
+    if not M.draftable(u, c.mothers or {}, false) then
+        return false, 'no fit adult, an office, a baby, a mood, a curse or a wound'
+    end
+    local why = M.draft_bar(u) or M.post_bar(u, c.care)
+    if why then return false, why end
+    if M.is_last_hand(c.hands, u.id) then return false, 'one of the last at his work' end
+    if c.kept and c.kept[u.id] then return false, 'one of the best at his work (' .. c.kept[u.id] .. ')' end
+    return true
+end
+
+function mode(a)
+    if type(a.trades) ~= 'boolean' then return {ok = false, rejected = true, error = 'army_mode needs trades: true or false'} end
+    if trades_on() == a.trades then return {ok = false, rejected = true, error = 'the bridge is set so already'} end
+    if a.dry_run then return {ok = true, dry_run = true, trades = a.trades} end
+    local ok, err = U.site_put(OFF_KEY, {trades = not a.trades or nil})
+    if ok == false then return {ok = false, error = 'not saved: ' .. tostring(err)} end
+    return {ok = true, trades = a.trades}
+end
+
+-- --- the squads and where they train --------------------------------------------------------------
+
+local function members(sq)
+    local out, away = {}, 0
+    for i, pos in ipairs(sq.positions) do
+        if pos.occupant ~= -1 then
+            local hf = df.historical_figure.find(pos.occupant)
+            local u = hf and df.unit.find(hf.unit_id)
+            local ok, here = pcall(function() return dfhack.units.isActive(u) and not dfhack.units.isDead(u) end)
+            if u and ok and here then table.insert(out, {u = u, at = i}) else away = away + 1 end
+        end
+    end
+    return out, away
+end
+
+-- the office that leads a squad: MILITIA_COMMANDER, MILITIA_CAPTAIN, CAPTAIN_OF_THE_GUARD...
+function office_of(sq)
+    local ok, code = pcall(function()
+        local fort = U.fort_entity()
+        for _, a in ipairs(fort.positions.assignments) do
+            if a.id == sq.leader_assignment then
+                for _, p in ipairs(fort.positions.own) do if p.id == a.position_id then return p.code end end
+            end
+        end
+    end)
+    return ok and code or nil
+end
+
+-- can any of them walk to some tile of the zone? nil: nobody of them stands on the map
+function walks(men, zone)
+    local groups, any = {}, false
+    for _, m in ipairs(men) do
+        local x, y, z = dfhack.units.getPosition(m.u)
+        local g = x and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0
+        if g > 0 then groups[g], any = true, true end
+    end
+    if not any then return nil end
+    for zx = zone.x1, zone.x2 do
+        for zy = zone.y1, zone.y2 do
+            if dfhack.buildings.containsTile(zone, zx, zy)
+                    and groups[dfhack.maps.getWalkableGroup(xyz2pos(zx, zy, zone.z))] then return true end
+        end
+    end
+    return false
+end
+
+function squad_walks(sq, zone) return walks((members(sq)), zone) end
+
+-- the melee skills of a squad: {AXE = {n = 4, sum = 31}}, each man by his best
+local function arms_of(men)
+    local M, out = mil(), {}
+    for _, m in ipairs(men) do
+        local best, kind = 0, nil
+        for _, k in ipairs(M.MELEE_SKILLS) do
+            local v = level(m.u, k)
+            if v > best then best, kind = v, k end
+        end
+        if kind then
+            local r = out[kind] or {n = 0, sum = 0}
+            out[kind] = {n = r.n + 1, sum = r.sum + best}
+        end
+    end
+    return next(out) and out or nil
+end
+
+function report()
+    local M, fort = mil(), U.fort_entity()
+    local out = {trades = trades_on(), kept = {}, squads = {}, zones = {}}
+    if not fort then return out end
+    local okk, kept = pcall(kept_trades)
+    for id, t in pairs(okk and kept or {}) do table.insert(out.kept, {id = id, trade = t}) end
+    table.sort(out.kept, function(a, b) return a.id < b.id end)
+    local rooms = {}
+    for kind, list in pairs({barracks = M.barracks_report(), range = M.ranges_report()}) do
+        for _, z in ipairs(list) do
+            local b = df.building.find(z.id)
+            if b then
+                table.insert(rooms, {id = z.id, b = b})
+                table.insert(out.zones, {id = z.id, kind = kind, drill = z.drill, squads = z.squads})
+            end
+        end
+    end
+    table.sort(out.zones, function(a, b) return a.id < b.id end)
+    for _, sid in ipairs(fort.squads) do
+        local sq = df.squad.find(sid)
+        if sq then
+            local men, away = members(sq)
+            local vets = 0
+            for _, m in ipairs(men) do if veteran(m.u) then vets = vets + 1 end end
+            local row = {id = sid, office = office_of(sq), here = #men, away = away > 0 and away or nil,
+                         vets = vets, arms = arms_of(men), walks = {}, no_walk = {}}
+            for _, r in ipairs(#men > 0 and rooms or {}) do
+                local okw, w = pcall(walks, men, r.b)
+                if okw and w == true then table.insert(row.walks, r.id)
+                elseif okw and w == false then table.insert(row.no_walk, r.id) end
+            end
+            table.insert(out.squads, row)
+        end
+    end
+    return out
+end
+
+-- --- a green squad home ---------------------------------------------------------------------------
+
+function veteran(u)
+    local M = mil()
+    for _, k in ipairs(M.MELEE_SKILLS) do if level(u, k) >= M.SKILL_FLOOR then return true end end
+    return level(u, 'CROSSBOW') >= M.SHOT_FLOOR
+end
+
+local function no(why) return {ok = false, rejected = true, error = why} end
+
+-- the squad's own rooms given up, so that a barracks nobody uses reads as one
+local function leave_rooms(sid)
+    local M = mil()
+    for _, list in ipairs({M.barracks_report(), M.ranges_report()}) do
+        for _, z in ipairs(list) do
+            for _, s in ipairs(z.squads) do
+                if s == sid then pcall(dfhack.military.updateRoomAssignments, sid, z.id, 0) end
+            end
+        end
+    end
+end
+
+-- {disband = squad id, into = {squad ids for its veterans}}
+function disband(a, txt)
+    local M, sid = mil(), tonumber(a.disband)
+    local sq = sid and M.fort_squad(sid)
+    if not sq then return no('no such squad in this fort') end
+    if not (dfhack.military and type(dfhack.military.removeFromSquad) == 'function') then
+        return no('this DFHack cannot take a dwarf out of a squad')
+    end
+    if #sq.orders > 0 then return no('the squad is out on orders') end
+    local okt, marks = pcall(function() return reqscript('ai-training-squad').marks() end)
+    if okt and type(marks) == 'table' and marks[tostring(sid)] then return no('the training squad') end
+    if not M.ai_uniforms()[tostring(sid)] then return no('not a squad in the AI\'s uniform: left alone') end
+    if office_of(sq) ~= 'MILITIA_CAPTAIN' then return no('no militia captain leads it') end
+    local men, away = members(sq)
+    if away > 0 then return no('some of the squad are away') end
+    if #men == 0 then return no('nobody is in it') end
+    local vets = {}
+    for _, m in ipairs(men) do if veteran(m.u) then vets[m.u.id] = true end end
+    -- the open places for the veterans, never a leader's
+    local places = {}
+    for _, to in ipairs(type(a.into) == 'table' and a.into or {}) do
+        local t = tonumber(to) ~= sid and M.fort_squad(tonumber(to)) or nil
+        if t and #t.positions > 0 and t.positions[0].occupant ~= -1 and #t.orders == 0 then
+            for i, pos in ipairs(t.positions) do
+                if i > 0 and i < 10 and pos.occupant == -1 then table.insert(places, {sid = t.id, at = i}) end
+            end
+        end
+    end
+    local home, moved, kept = {}, {}, 0
+    -- the leader last: his office stands while the others go
+    table.sort(men, function(x, y) return x.at > y.at end)
+    for _, m in ipairs(men) do
+        local u = m.u
+        local name = (txt or tostring)(dfhack.units.getReadableName(u))
+        local to = vets[u.id] and table.remove(places, 1) or nil
+        local gone = a.dry_run or dfhack.military.removeFromSquad(u.id)
+        if not gone then kept = kept + 1
+        elseif to and (a.dry_run or dfhack.military.addToSquad(u.id, to.sid, to.at)) then
+            table.insert(moved, {unit_id = u.id, squad_id = to.sid, name = name})
+        else table.insert(home, {unit_id = u.id, squad_id = sid, name = name, veteran = vets[u.id]}) end
+    end
+    if a.dry_run then return {ok = true, dry_run = true, disbanded = sid, removed = home, moved = moved} end
+    if #home + #moved == 0 then return {ok = false, error = 'the game kept them all in the squad'} end
+    if kept == 0 then leave_rooms(sid) end
+    return {ok = true, disbanded = kept == 0 and sid or nil, removed = home, moved = #moved > 0 and moved or nil,
+            kept = kept > 0 and kept or nil}
+end

@@ -35,7 +35,7 @@ from __future__ import annotations
 from digest import _d
 from planner_core import TICKS_PER_DAY, _traits, abs_tick
 
-__all__ = ["green_left", "trim_plan", "trimmed_since", "note_slider"]
+__all__ = ["green_left", "hold_why", "trim_plan", "trimmed_since", "note_slider"]
 
 
 def note_slider(s: dict, memory) -> None:
@@ -49,6 +49,7 @@ def note_slider(s: dict, memory) -> None:
     was = rec.get("mil")
     if was == v:
         return
+    m.pop("wants", None)                    # (0.110 1.8) the numbers held were the old slider's
     m["slider"] = {"mil": v, "lowered": abs_tick(s) if was is None or v < was else None}
 
 
@@ -71,6 +72,22 @@ def _held_keen_lift(s: dict, memory, cfg: dict) -> bool:
             and 0 <= abs_tick(s) - t < cfg["keen_lift_days"] * TICKS_PER_DAY)
 
 
+def hold_why(s: dict, memory, cfg: dict, floor_: dict | None, any_reach: bool, berserk_now: bool) -> str | None:
+    """Why nobody goes home now, None: they may ("": nothing to say)."""
+    now = abs_tick(s)
+    if any_reach or float(_d(floor_).get("real") or 0) > 0:
+        return "a threat is on the map: no soldier goes home until it is gone"
+    if berserk_now:
+        return "a dwarf is berserk: no soldier goes home meanwhile"
+    fight = getattr(memory, "fight", None) if memory is not None else None
+    if (isinstance(fight, dict) and fight
+            and 0 <= now - int(fight.get("tick") or 0) < cfg["fight_freeze_days"] * TICKS_PER_DAY):
+        return "a fight is under way: the extra soldiers go home once it is over"
+    if _held_keen_lift(s, memory, cfg):
+        return ""     # (0.104.168) the keen lift raised the wanted number on purpose; said by the fill
+    return None
+
+
 def trim_plan(s: dict, memory, cfg: dict, have: int, want: int, floor_: dict | None,
               any_reach: bool, berserk_now: bool, green: int | None = None) -> dict:
     """{count, why} to send `count` soldiers home now; {note} when the army is
@@ -88,17 +105,9 @@ def trim_plan(s: dict, memory, cfg: dict, have: int, want: int, floor_: dict | N
                                                 or _lowered(s, memory, cfg))
     if over <= margin and not begun and not longer:
         return {}
-    f = _d(floor_)
-    if any_reach or float(f.get("real") or 0) > 0:
-        return {"note": "a threat is on the map: no soldier goes home until it is gone"}
-    if berserk_now:
-        return {"note": "a dwarf is berserk: no soldier goes home meanwhile"}
-    fight = getattr(memory, "fight", None) if memory is not None else None
-    if (isinstance(fight, dict) and fight
-            and 0 <= now - int(fight.get("tick") or 0) < cfg["fight_freeze_days"] * TICKS_PER_DAY):
-        return {"note": "a fight is under way: the extra soldiers go home once it is over"}
-    if _held_keen_lift(s, memory, cfg):
-        return {}     # (0.104.168) the keen lift raised the wanted number on purpose; said by the fill
+    held = hold_why(s, memory, cfg, floor_, any_reach, berserk_now)
+    if held is not None:
+        return {"note": held} if held else {}
     if green is not None and green <= 0:        # (0.109.5) said, not asked of the bridge for ever
         return {"note": "all of them are veterans or squad leaders, who are never sent home at this Militarism"}
     season_max = int(cfg.get("trim_season_max", 4))

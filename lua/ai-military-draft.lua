@@ -167,9 +167,16 @@ function bar_kind(why)
     why = tostring(why or '')
     if why:find('^holds a post') then return 'a post' end
     if why:find('^a hospital hand') then return 'the hospital' end
+    if why:find('^one of the best') then return 'the fort\'s trades' end
     if why:find('breakdown') then return 'breaking down' end
     if why:find('tantrum') then return 'a recent tantrum' end
     return why
+end
+
+-- (0.110 1.8) {[unit id] = trade}: the best few at each work the fort lives by (ai-army; {} when switched off)
+local function kept_trades()
+    local ok, k = pcall(function() return reqscript('ai-army').kept_trades() end)
+    return ok and type(k) == 'table' and k or {}
 end
 
 local function candidates(strict)
@@ -209,9 +216,9 @@ function draft_pool_ids()
     local okc, care = pcall(care_need)
     if not okc then care = nil end
     local okh, hands = pcall(last_hands)
-    local ids = {}
+    local ids, trades = {}, kept_trades()
     for _, c in ipairs(candidates(false)) do
-        if not draft_bar(c.unit) and not post_bar(c.unit, care) and not is_last_hand(okh and hands, c.id) then
+        if not trades[c.id] and not draft_bar(c.unit) and not post_bar(c.unit, care) and not is_last_hand(okh and hands, c.id) then
             table.insert(ids, c.id)
         end
     end
@@ -380,7 +387,8 @@ end
 -- `keen_only`: only those who badly want to fight or train (the places the
 -- keen lift added are theirs alone: none of them filled by combat skill)
 -- probe (0.109.4): only whether someone would take a place about to fall free; nothing is changed
-function fill(squad_id, count, txt, avoid, strict, keen_only, probe)
+-- guard (0.110 1.8): the fort has no guard of 3 yet: a kept trade's man may go too
+function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard)
     local sq = fort_squad(squad_id)
     if not sq then return {ok = false, rejected = true, error = 'no such squad in this fort'} end
     local seated = not probe and seat_holder(sq)
@@ -400,8 +408,9 @@ function fill(squad_id, count, txt, avoid, strict, keen_only, probe)
                     local pool = {}
                     if pos then
                         local care = care_need()          -- (item4) nor a post holder or a needed healer
+                        local trades = guard and {} or kept_trades()
                         for _, c in ipairs(candidates()) do
-                            if not draft_bar(c.unit) and not post_bar(c.unit, care) then table.insert(pool, c) end
+                            if not trades[c.id] and not draft_bar(c.unit) and not post_bar(c.unit, care) then table.insert(pool, c) end
                         end
                     end
                     local pick = pos and pick_soldiers(pool, 1)[1]
@@ -459,9 +468,10 @@ function fill(squad_id, count, txt, avoid, strict, keen_only, probe)
     local training = okm and type(tmarks) == 'table' and tmarks[tostring(squad_id)] or false
     local okcare, care = pcall(care_need)
     if not okcare then care = nil end
-    local kept_c = {}
+    local kept_c, trades = {}, guard and {} or kept_trades()
     for _, c in ipairs(cands) do
         local why = (not training and draft_bar(c.unit)) or post_bar(c.unit, care)
+            or trades[c.id] and ('one of the best at his work (' .. trades[c.id] .. ')') or nil
         if why then bar(c, why) else table.insert(kept_c, c) end
     end
     cands = kept_c
@@ -539,7 +549,9 @@ end
 -- longing: (0.109.5) with veterans, once nobody else is left, the least skilled of those who long to
 -- train too, the least longing first. Two forts, 24 Dec: 69 soldiers for 55 and 64 for 51, 17-25 of them
 -- recruits of skill 0 who all longed to train on Constant training: refused 7 times in a row.
-function trim(count, dry_run, txt, veterans, longing)
+-- opts (0.110 1.8): first = the squad whose men go first, vets_last = the veterans too once nobody else is left
+function trim(count, dry_run, txt, veterans, longing, opts)
+    opts = opts or {}
     if not (dfhack.military and type(dfhack.military.removeFromSquad) == 'function') then
         return {ok = false, rejected = true, error = 'this DFHack cannot take a dwarf out of a squad'}
     end
@@ -585,10 +597,12 @@ function trim(count, dry_run, txt, veterans, longing)
     for _, id in ipairs(oks and sk or {}) do keep[id] = true end
     if veterans then
         if not oks then return {ok = false, error = 'the skilled soldiers could not be read'} end
-        for i = #list, 1, -1 do if keep[list[i].u.id] then why['veterans'] = true table.remove(list, i) end end
+        for i = opts.vets_last and 0 or #list, 1, -1 do if keep[list[i].u.id] then why['veterans'] = true table.remove(list, i) end end
     end
     table.sort(list, function(a, b)
         if (keep[a.u.id] or false) ~= (keep[b.u.id] or false) then return not keep[a.u.id] end
+        if opts.first and (a.squad == opts.first) ~= (b.squad == opts.first) then return a.squad == opts.first end
+        if opts.vets_last and keep[a.u.id] and a.combat ~= b.combat then return a.combat < b.combat end
         if a.longs ~= b.longs then return not a.longs end
         if veterans and a.combat ~= b.combat then return a.combat < b.combat end
         if a.focus ~= b.focus then return a.focus > b.focus end
@@ -876,7 +890,9 @@ function make_squad(dry_run, txt, opts)
             for _, c in ipairs(cands) do
                 if (training or not draft_bar(c.unit)) and not post_bar(c.unit, care) then table.insert(fit, c) end
             end
-            cands = fit
+            local trades, spare = kept_trades(), {}      -- (0.110 1.8) one of the last smiths leads only if nobody else can
+            for _, c in ipairs(fit) do if not trades[c.id] then table.insert(spare, c) end end
+            cands = #spare > 0 and spare or fit
         end
         local pick = okc and pick_soldiers(cands, 1)[1]
         leader = type(opts) == 'table' and opts.leader or pick and pick.unit     -- (0.109: ai-berserk's own pick)

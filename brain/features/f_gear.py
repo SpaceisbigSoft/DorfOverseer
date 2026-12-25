@@ -17,6 +17,8 @@ from planner_military_few import CONFIG as FEW_CONFIG
 from planner_gear_away import CONFIG as AWAY_CONFIG, swap_near
 from planner_gear_now import CONFIG as NOW_CONFIG, forge_first
 from planner_gear_arms import book_release, readiness
+from planner_army_size import CONFIG as SIZE_CONFIG, army_mode, book_disband
+from planner_squads_train import CONFIG as WALK_CONFIG, flat_squads, note_skill, rooms_for, skill_line, train_rooms
 from planner_gear_state import book_rest, gear_mem, on, resting
 
 CONFIG = {
@@ -58,6 +60,8 @@ CONFIG = {
     **FEW_CONFIG,                      # (planner_military_few) one or two armed soldiers
     **GUARD_CONFIG,                    # (0.106.2) soldiers in a small fort (planner_draft_guard)
     **FIGHT_CONFIG,                    # (0.109.1) nobody drafted into a fight (planner_draft_fight)
+    **WALK_CONFIG,                     # (0.110 1.7) every squad trains (planner_squads_train)
+    **SIZE_CONFIG,                     # (0.110 1.8) an army the fort can afford (planner_army_size)
 }
 
 # the report names a soldier by his profession: these are never green
@@ -184,7 +188,8 @@ def even_barracks(s, ctx, proposals, notes) -> None:
     if len(_l(full.get("squads"))) - len(_l(low.get("squads"))) < 2:
         return
     here = [q for q in _l(mil.get("squads")) if isinstance(q, dict) and q.get("id") in _l(full.get("squads"))
-            and q.get("id") not in _l(low.get("squads")) and not q.get("orders") and not q.get("sheltering")]
+            and q.get("id") not in _l(low.get("squads")) and not q.get("orders") and not q.get("sheltering")
+            and rooms_for(s, ctx.cfg, q.get("id"), [low])]                   # (0.110 1.7) one that can walk there
     if not here:
         return
     q = max(here, key=lambda q: (not is_ranged(q), not resting(q), int(q.get("members") or 0), q["id"]))
@@ -241,7 +246,9 @@ def drill_ground(s, ctx, proposals, notes) -> None:
 
 
 def far_mode(s, ctx, proposals, notes) -> None:
-    """(0.109.1) The bridge's side of gear_far_on and gear_rescue_on (lua ai-gear-far, ai-rescue-out)."""
+    """(0.109.1) The bridge's side of gear_far_on and gear_rescue_on (lua ai-gear-far, ai-rescue-out),
+    (0.110) and of gear_afford_on (lua ai-army)."""
+    army_mode(s, ctx.cfg, proposals)
     sec = _d(s.get("gear_far"))
     want = {k: on(ctx.cfg, f"gear_{k}_on") for k in ("far", "rescue")}
     if all(isinstance(sec.get(k), bool) for k in want) and any(sec[k] != want[k] for k in want):
@@ -256,6 +263,7 @@ def note(s, memory, cfg) -> None:
     note_danger(s, memory, cfg)
     note_hold(s, memory, cfg)
     from planner_squad_trim import note_slider
+    note_skill(s, memory, cfg)
     note_slider(s, memory)                               # (0.109.1) Militarism lowered: the trim begins
     zones, n = _d(_d(s.get("buildings")).get("zones")), len(_drills(s))
     if n and isinstance(zones.get("Barracks"), int) and not s.get("_drills_out"):
@@ -266,32 +274,37 @@ def note(s, memory, cfg) -> None:
 def record(action, reply, memory, now) -> None:
     book_rest(action, reply, memory, now)
     book_release(action, reply, memory, now)
+    if _d(reply).get("ok") is True:
+        book_disband(action, reply, memory, now)
     if _d(action).get("type") == "gear_barracks_move" and isinstance(now, int):
         if isinstance(reply, dict) and reply.get("ok") is not True:
             gear_mem(memory).setdefault("bad_zone", {})[str(action.get("to"))] = now
 
 
 def journal(s, memory) -> list:
-    """Once a month: each piece in hand / given over the soldiers."""
+    """Once a month: each piece in hand / given over the soldiers; (0.110 1.7) each squad's skill."""
+    from planner_core import PLANNER_CONFIG
+    line = skill_line(s, memory, PLANNER_CONFIG)
+    out = [line] if line else []
     r = readiness(s)
     if not r or not r["soldiers"]:
-        return []
+        return out
     m, now = gear_mem(memory), abs_tick(s)
     if isinstance(m.get("said"), int) and 0 <= now - m["said"] < 28 * TICKS_PER_DAY:
-        return []
+        return out
     m["said"] = now
     return [{"kind": "army_gear", "soldiers": r["soldiers"],
-             "held": {k: v[0] for k, v in r.items() if k != "soldiers"},
-             "given": {k: v[1] for k, v in r.items() if k != "soldiers"}}]
+                   "held": {k: v[0] for k, v in r.items() if k != "soldiers"},
+                   "given": {k: v[1] for k, v in r.items() if k != "soldiers"}}] + out
 
 
 FEATURE = {
     "name": "gear",
     "config": CONFIG,
-    "rules": [("safety", far_mode), ("needs", tool_soldiers), ("needs", forge_first), ("needs", swap_near), ("works", even_barracks), ("works", drill_ground),
+    "rules": [("safety", far_mode), ("needs", tool_soldiers), ("needs", forge_first), ("needs", swap_near), ("works", even_barracks), ("works", drill_ground), ("works", train_rooms), ("works", flat_squads),
               ("works", leather_shop), ("works", copper_limbs), ("filter", swap_brakes), ("filter", quivers_first)],
     "classes": {"arms_kit": "defence", "arms_bolts": "defence", "gear_tools": "defence", "gear_barracks": "defence",
-                "gear_barracks_move": "defence", "gear_mode": "defence", "gear_far_mode": "defence",
+                "gear_barracks_move": "defence", "gear_mode": "defence", "gear_far_mode": "defence", "army_mode": "defence",
                 "gear_leather_shop": "defence", "gear_copper_limbs": "defence",
                 "gear_now": "defence", "arms_near": "defence", "gear_drill": "defence", "gear_drill_zone": "defence"},
     "words": {"gear_now": "the soldiers' weapon first at the forge",
@@ -299,14 +312,15 @@ FEATURE = {
               "gear_barracks_move": "a squad to an emptier barracks",
               "gear_far_mode": "gear lying far outside in a danger",
               "gear_mode": "the bridge's side of the gear switch",
+              "army_mode": "the best at the fort's trades kept out of the draft",
               "gear_drill_zone": "a training ground for the squads"},
     "themes": {"gear_now": "arm and armour the soldiers", "arms_near": "arm and armour the soldiers", "arms_kit": "arm and armour the soldiers", "arms_bolts": "arm and armour the soldiers",
                "gear_tools": "arm and armour the soldiers", "gear_barracks": "house the squads",
-               "gear_far_mode": "arm and armour the soldiers",
+               "gear_far_mode": "arm and armour the soldiers", "army_mode": "arm and armour the soldiers",
                "gear_mode": "arm and armour the soldiers", "gear_leather_shop": "arm and armour the soldiers",
                "gear_copper_limbs": "arm and armour the soldiers", "gear_drill": "house the squads"},
-    "sections": {"gear_far": {}},
-    "limit_exempt": ["gear_far_mode", "gear_now", "arms_near", "gear_drill", "gear_leather_shop", "gear_copper_limbs"],   # (0.107 x3) seldom: no place taken from a gate
+    "sections": {"gear_far": {}, "army": {}},
+    "limit_exempt": ["gear_far_mode", "army_mode", "gear_now", "arms_near", "gear_drill", "gear_leather_shop", "gear_copper_limbs"],   # (0.107 x3) seldom: no place taken from a gate
     "off": far_mode,
     "note_cycle": note,
     "record": record,

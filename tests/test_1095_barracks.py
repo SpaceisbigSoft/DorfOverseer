@@ -126,7 +126,7 @@ def given(s):
 
 @test("the brain: a squad with only rows left behind is given the emptiest barracks; not the owner's; switch off: as before")
 def _():
-    assert given(fort_a()) == [{"type": "squad_barracks", "squad_id": 189, "zone_id": 1148}], given(fort_a())
+    assert given(fort_a()) == [{"type": "squad_barracks", "squad_id": 189, "zone_id": 1148, "walk": True}], given(fort_a())
     assert given(fort_a(own=(189,)))[0]["squad_id"] == 211
     assert given(fort_a(own=(189, 211, 218))) == []
     D.PLANNER_CONFIG["barracks_left_on"] = False

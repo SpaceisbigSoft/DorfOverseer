@@ -23,6 +23,7 @@ from planner import Memory, PLANNER_CONFIG, plan  # noqa: E402
 from planner_core import Proposal, abs_tick  # noqa: E402
 from planner_military import soldiers_wanted  # noqa: E402
 
+PLANNER_CONFIG["gear_afford_on"] = False       # (0.110 1.8) the pace and the cap of before; the new ones: test_110_army_size
 CFG = dict(PLANNER_CONFIG)
 DAY = 1200
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
