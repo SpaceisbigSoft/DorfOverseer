@@ -99,5 +99,28 @@ def _():
     assert "no dwarf can get" in F.works(s, dict(PLANNER_CONFIG))[0]["blocker"]
 
 
+@test("one whose way down can't be cut is given up after 84 days, not 336; never while the level above is dug, a tile of it is, or its stair is due")
+def _():
+    from types import SimpleNamespace as NS
+    from features import f_works_finish as F
+    from planner import Memory
+    from planner_core import PLANNER_CONFIG, TICKS_PER_DAY
+
+    def asked(days, other="", **dig):
+        d = {"dug": 0, "total": 145, "reach": {"checked": 145, "reachable": 0, "tiles": 145}, **dig}
+        rows = [{"id": 93, "kind": "landmark", "phase": "dig", "dig": d, "summary": {"landmark": "The Deep Tombs"}}]
+        if other:
+            rows.append({"id": 92, "kind": "landmark", "phase": other, "dig": {"dug": 9, "total": 150}, "summary": {"landmark": "The Deep Tombs"}})
+        m = Memory()
+        m.ext["works_finish"] = {}
+        for at in (0, days):
+            ps = []
+            F.finish_rule({"projects": {"open": rows}}, NS(cfg=dict(PLANNER_CONFIG), memory=m, now=10 ** 8 + at * TICKS_PER_DAY), ps, [])
+        return [p.action for p in ps]
+    assert asked(84) == [{"type": "cancel_project", "project_id": 93}] == asked(84, "furnish")
+    assert asked(83) == [] == asked(84, "dig") == asked(84, dug=1) == asked(84, redig_due=1)
+    assert asked(84, reach={"checked": 9, "reachable": 1, "tiles": 145}) == []
+
+
 if __name__ == "__main__":
     sys.exit(finish())

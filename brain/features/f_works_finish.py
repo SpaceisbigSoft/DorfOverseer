@@ -22,6 +22,7 @@ CONFIG = {
     "works_finish_first_days": 7,         # nothing of it moved so long: its digging goes before all other
     "works_finish_say_days": 7,
     "works_finish_stand_days": 28,
+    "works_finish_end_days": 84,          # (0.111) a landmark's lower level nobody can get into, the one above long done: given up
 }
 STAGED = ("well", "landmark", "way_in")       # levels with rules of their own: dig_owner says nothing of them
 OVER = ("done", "retired", "running", "none", "refused", "built", "ready", "capped", "bridge_given_up")
@@ -159,11 +160,30 @@ def line(r: dict) -> str:
     return f"{r['name']}: {r['stage'].replace('_', ' ')}{left}, nothing moved for {r['days']} days: {r['blocker']}"
 
 
+def shut_out(s: dict, cfg: dict, rows: list, proposals: list) -> None:
+    """A landmark's level with nothing dug and no way in, though none of its landmark is dug any more: its way down
+    could not be cut again. It held one of two building slots for 336 days (A 84, B 87 on 24 Dec)."""
+    from planner_slots import cut_off
+    open_ = {p["id"]: p for p in _l(_sec(s, "projects").get("open")) if isinstance(p, dict) and _int(p.get("id")) is not None}
+    for r in rows:
+        p = open_.get(_int(r["id"][9:])) if r["id"].startswith("landmark:") and r["days"] >= cfg["works_finish_end_days"] else None
+        dig = _d(_d(p).get("dig"))
+        if not p or p.get("phase") != "dig" or _int(dig.get("dug")) != 0 or _int(dig.get("redig_due")) or not cut_off(p, dig, []):
+            continue
+        name = _d(p.get("summary")).get("landmark")
+        if any(q is not p and q.get("kind") == "landmark" and q.get("phase") == "dig" and _d(q.get("summary")).get("landmark") == name
+               for q in open_.values()) or any(_d(q.action).get("project_id") == p["id"] for q in proposals):
+            continue
+        proposals.append(Proposal("works_end", {"type": "cancel_project", "project_id": p["id"]},
+                                  f"{line(r)}, and nothing else of it is being dug: given up, its building slot goes to what waits", 5))
+
+
 def finish_rule(s, ctx, proposals, notes) -> None:
     cfg = {**ctx.cfg, **{k: ctx.cfg.get(k, v) for k, v in CONFIG.items()}}
     ext, sec = ctx.memory.ext["works_finish"], _sec(s, "works_finish")
     rows = sorted(follow(s, ext, ctx.now, cfg), key=lambda r: (-r["days"], r["id"]))
     notes.extend(line(r) for r in rows if r["days"] >= cfg["works_finish_say_days"])
+    shut_out(s, cfg, rows, proposals)
     if not isinstance(sec.get("mode"), bool):
         return                                      # (an older game script: only told)
     first = sorted(r["id"] for r in rows if r["days"] >= cfg["works_finish_first_days"] and r["left"]
