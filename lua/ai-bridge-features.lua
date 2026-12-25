@@ -32,6 +32,7 @@ FEATURE_NAMES = {
     'trade', 'benches', 'wood', 'built', 'homes', 'missions', 'speed', 'farms', 'saga', 'sixpage', 'seasons',
     'artifacts', 'drop', 'fps', 'scenario', 'firstyear', 'siege', 'years', 'bait', 'naming', 'renewal', 'depot', 'ambush', 'grandplan',
     'donow', 'tree', 'marks', 'smooth', 'decor', 'parley',
+    'stores', 'crafts', 'zoo',
 }
 
 -- kept across commands (DFHack keeps a script's globals):

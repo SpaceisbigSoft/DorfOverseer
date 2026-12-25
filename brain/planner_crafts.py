@@ -1,0 +1,88 @@
+"""(0.110, 9.3) Crafts the fort never tried: porcelain, toys, dyed cloth.
+
+run200 had 112 boulders of kaolinite and two kilns that stood idle for years, 42 plants that mill
+to dye, and children without a toy. Small batches, one order a kind at a time, never beside a
+shortage: porcelain only with fuel over what the smelters keep. Potash is not made: it feeds
+fields, and the fields already grow far more than the fort eats. Bees are not built yet.
+
+Switches: crafts_porcelain_on, crafts_toys_on, crafts_dyes_on. State: memory.ext["crafts"] =
+{kind: the tick last ordered}.
+"""
+
+from __future__ import annotations
+
+from digest import _d
+from planner_core import Proposal, RECIPE_SHOPS, TICKS_PER_DAY, WOOD_ELSEWHERE, _has_shop, abs_tick, queued, young_fort
+
+RECIPE_SHOPS.update({"clay_statue": "Kiln", "clay_pot": "Kiln", "dye_cloth": "Dyers"})
+WOOD_ELSEWHERE["wooden_toy"] = "Craftsdwarfs"
+
+CONFIG = {
+    "crafts_porcelain_on": True,
+    "crafts_porcelain_fuel": 25,       # fuel in store before the kiln fires for show
+    "crafts_porcelain_batch": 3,
+    "crafts_porcelain_days": 28,
+    "crafts_porcelain_max": 20,        # pieces of porcelain in the fort, then no more
+    "crafts_toys_on": True,
+    "crafts_toys_days": 84,
+    "crafts_dyes_on": False,           # off: the dyer's shop and the dye count are proven by no test
+    "crafts_dyes_days": 28,
+}
+KIND_OF = {"clay_statue": "porcelain", "clay_pot": "porcelain", "wooden_toy": "toys", "dye_cloth": "dyes"}
+
+
+def conf(cfg, k):
+    v = _d(cfg).get(k)
+    return CONFIG[k] if v is None else v
+
+
+def _n(v) -> int:
+    return v if isinstance(v, int) and not isinstance(v, bool) else 0
+
+
+def _due(memory, kind: str, now: int, days) -> bool:
+    t = _d(_d(getattr(memory, "ext", None)).get("crafts")).get(kind)
+    return not isinstance(t, int) or not 0 <= now - t < days * TICKS_PER_DAY
+
+
+def rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    cfg, w = ctx.cfg, _d(s.get("crafts_watch"))
+    if not w or w.get("error") or young_fort(s, cfg) or s.get("civ_alert") is True \
+            or {"stocks", "supplies", "orders", "buildings"} & set(_d(s.get("_errors"))) \
+            or _d(getattr(ctx.memory, "crisis", None)).get("since"):
+        return
+    now, b, su = abs_tick(s), _d(s.get("buildings")), _d(s.get("supplies"))
+    wood = _n(_d(s.get("stocks")).get("wood")) - ctx.citizens * cfg["wood_per_dwarf"]
+
+    def order(kind, recipe, n, why):
+        if n > 0 and not queued(s, {recipe}) and _due(ctx.memory, kind, now, conf(cfg, f"crafts_{kind}_days")):
+            proposals.append(Proposal(f"crafts_{kind}", {"type": "work_order", "recipe": recipe, "amount": n}, why, 8, True))
+
+    clay = _n(_d(_d(_d(s.get("stone_use")).get("economic")).get("KAOLINITE")).get("n"))
+    kiln = _d(w.get("kiln"))
+    if (conf(cfg, "crafts_porcelain_on") and clay >= 5 and _has_shop(b, "Kiln") and (kiln.get("statue") or kiln.get("pot"))
+            and _n(su.get("fuel")) >= conf(cfg, "crafts_porcelain_fuel")
+            and _n(w.get("porcelain")) < conf(cfg, "crafts_porcelain_max")):
+        pots = kiln.get("pot") and (not kiln.get("statue") or _n(su.get("empty_barrels")) + _n(su.get("empty_pots")) < 10)
+        order("porcelain", "clay_pot" if pots else "clay_statue", min(int(conf(cfg, "crafts_porcelain_batch")), clay),
+              f"{clay} boulders of kaolinite lie unused beside a kiln: fire them to porcelain "
+              + ("pots" if pots else "statues for the halls"))
+    kids = _n(_d(s.get("dwarves")).get("children"))
+    if conf(cfg, "crafts_toys_on") and kids and _n(w.get("toys")) < kids and wood >= 10 and _has_shop(b, "Craftsdwarfs"):
+        order("toys", "wooden_toy", min(3, kids - _n(w.get("toys"))), f"{kids} children and {_n(w.get('toys'))} toys: carve some")
+    if conf(cfg, "crafts_dyes_on") and _n(w.get("undyed")) >= 10 and _n(w.get("dye")) >= 3:
+        if _has_shop(b, "Dyers"):
+            order("dyes", "dye_cloth", min(5, _n(w.get("dye")), _n(w.get("undyed"))),
+                  f"{w['dye']} dye and {w['undyed']} plain cloth in store: dye some (finer clothes, dearer goods)")
+        elif wood >= 10 and _due(ctx.memory, "dyers", now, 112):
+            from planner_moods import _shop_coming, shop_placed
+            if not _shop_coming(s, "Dyers") and not shop_placed(s, ctx.memory, "Dyers"):
+                proposals.append(Proposal("crafts_dyers", {"type": "place_mood_shop", "kind": "Dyers"},
+                                          f"{w['dye']} dye in store and nowhere to use it: a dyer's on free floor", 8))
+
+
+def record(action: dict, reply: dict, memory, now: int) -> None:
+    kind = KIND_OF.get(action.get("recipe")) if action.get("type") == "work_order" else \
+        "dyers" if action.get("type") == "place_mood_shop" and action.get("kind") == "Dyers" else None
+    if kind and not action.get("dry_run") and _d(reply).get("ok") is not None:
+        memory.ext["crafts"][kind] = now

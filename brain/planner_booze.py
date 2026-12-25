@@ -141,8 +141,9 @@ def field_rule(s, ctx, proposals, notes) -> None:
 def kinds_rule(s, ctx, proposals, notes) -> None:
     """Some of the waiting brews asked for another plant than the commonest."""
     from planner_farms_supply import conf as farm_conf, drink_pd
+    from planner_stores import lopsided
     n = wanted(s, ctx.cfg)
-    if not n or not on(ctx.cfg) or _n(_d(s.get("farms_watch")).get("brew_waiting")) < 1:
+    if not (n or lopsided(s, ctx.cfg)) or not on(ctx.cfg) or _n(_d(s.get("farms_watch")).get("brew_waiting")) < 1:
         return
     pd = drink_pd(s)
     if pd is None or pd < farm_conf(ctx.cfg, "farms_brew_line"):       # thin: whatever is nearest
@@ -150,6 +151,7 @@ def kinds_rule(s, ctx, proposals, notes) -> None:
     kinds = [k for k, v in _d(_d(s.get("farms_kitchen")).get("brew_kinds")).items() if _n(v) > 0]
     if kinds:
         proposals.append(Proposal("farms_kinds", {"type": "farms_brew_kinds"},
-                                  f"{n} citizens are upset at drinking the same booze and the brewers take the nearest "
+                                  (f"{n} citizens are upset at drinking the same booze" if n else
+                                   "most of the drink is of one kind") + " and the brewers take the nearest "
                                   "plant: some waiting brews asked for "
                                   + ", ".join(k.lower().replace("_", " ") for k in kinds[:4]) + " by name", 4))

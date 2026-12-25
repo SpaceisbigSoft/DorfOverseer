@@ -98,7 +98,8 @@ def sew(s: dict, cfg: dict, citizens: int, proposals: list, memory=None) -> None
             or not _has_shop(_d(s.get("buildings")), "Clothiers"):
         return
     proposals[:] = [p for p in proposals if not (p.rule == "comfort" and p.action.get("recipe") == "cloth_shoes")]
-    lack = {}
+    from planner_stores import spare_wanted
+    lack, spare = {}, spare_wanted(s, cfg)
     for part, word in PIECES:
         n = without.get(part)
         if _num(n) and n >= max(3, citizens * float(cfg.get("barefoot_share", 0.05))):
@@ -106,6 +107,10 @@ def sew(s: dict, cfg: dict, citizens: int, proposals: list, memory=None) -> None
             due += sum(int(p.action.get("amount") or 0) for p in proposals if p.action.get("recipe") == "leather_shoes"
                        and part == "shoes")
             lack[part] = n - _free_pieces(cl, part, cfg) - due
+        elif _num(n) and spare:                            # (0.110, 3.6) some ahead of the migrants
+            due = queued(s, {f"{k}_{word}" for k in KINDS.values()} | ({"leather_shoes"} if part == "shoes" else set()))
+            if spare - _free_pieces(cl, part, cfg) - due > 0:
+                lack[part] = spare - _free_pieces(cl, part, cfg) - due
     from order_check import _claimed
     from planner_moods import MOOD_RESERVES, mood_reserve_counts
     from planner_mood_kit import kit_want

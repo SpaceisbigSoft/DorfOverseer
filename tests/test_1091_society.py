@@ -272,8 +272,8 @@ def _():
     assert p and p[0].action == {"type": "farms_brew_kinds"} and "grass tail pig" in p[0].reason, p
     for t in (dict(s, stocks={"drink": 200}), dict(s, farms_kitchen={}), dict(s, farms_watch={}),
               bored({"PH": 600, "A": 90, "B": 90}, farms_watch=s["farms_watch"], farms_kitchen=s["farms_kitchen"])):
-        p = []
-        B.kinds_rule(t, ctx, p, [])
+        p = []        # (0.110: with stores_fields_on a drink over 60% of the store asks too, three kinds or not)
+        B.kinds_rule(t, NS(cfg=dict(CFG, stores_fields_on=False), memory=Memory(), citizens=105), p, [])
         assert not p, t
 
 
