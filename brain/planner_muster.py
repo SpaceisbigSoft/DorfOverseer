@@ -463,7 +463,8 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
             if plain:
                 go, why = True, plain
             elif most is not None:
-                limit = min(limit, most)          # no longer than their walk to the gate
+                # no longer than their walk to the gate; at even odds one look long at least: they go together or stay
+                limit = min(limit, max(most, 1.5 * gap))
         if (not go and key == "attack" and not isinstance(r, dict) and any(may_go(q, cfg) for q in qs)
                 and _joins([q for i, q in squads.items() if i not in fled], rs, cfg)):
             go, why = True, "after the squads already out: no waiting"

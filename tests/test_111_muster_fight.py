@@ -83,7 +83,7 @@ def _():
     a = p[0].action
     assert a["type"] == "squad_station" and (a["x"], a["y"], a["z"]) == (131, 133, 164), a
     near2 = goblins(at=(80, 149, 170), near=150)
-    p, _n = muster(scene(near2), Memory(), ids=(216,) if False else (192,), cycle=30)
+    p, _n = muster(scene(near2), Memory(), ids=(192,), cycle=30)
     assert p[0].action["type"] == "squad_station" and p[0].action["x"] == 106, (p[0].action, "the other gate; 17 against 32: no plain odds")
     p, _n = muster(scene(goblins(great_danger=True)), Memory())
     assert T.kinds(p) == [("squad_station", 203)], T.kinds(p)
@@ -257,6 +257,7 @@ MODS = {['ai-util'] = {site_get = function(k, d) return SITE[k] or d end, site_p
       instead = function() return {x = -40, y = 4, z = 5}, 'away' end},
   ['ai-gate-call'] = {drop_out = function(_, u) table.insert(DROPPED, u.id) end}}
 local env = setmetatable({}, {__index = _G})
+env.ipairs = function(t) local m = getmetatable(t) if m and m.__ipairs then return m.__ipairs(t) end return ipairs(t) end
 env.reqscript = function(n) return assert(MODS[n], n) end
 env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
 env.df = {squad = {find = function(id) return SQ[id] end}, building = {find = function(id) return id == 50 and {x1 = 0, x2 = 0, y1 = 4, y2 = 4, z = 5} end},
