@@ -44,13 +44,18 @@ import time
 import zlib
 from datetime import datetime
 
-CONFIG = {"effect_ledger_on": True, "effect_holds_on": True}
+CONFIG = {"effect_ledger_on": True, "effect_holds_on": True, "loops_rest_on": True}
 HOLD = frozenset((
     "fix_gear_gaps", "assign_bolts", "assign_quivers", "gear_flasks", "gear_now", "free_stray_gear", "squad_trim", "squad_fill", "make_squad", "squad_barracks", "gear_barracks_move",
     "fortify_post", "place_siege_shop", "cancel_work_order", "park_project", "orders_first", "prioritize_dig", "free_dig_jobs",
     "pieces_first", "water_work", "fell_near", "wood_focus", "order_instrument", "show_artifact", "place_in_zone",
     "hall_work", "dedicate_spare", "landmark_resume", "renewal_begin", "send_mission", "train_cook", "kitchen_cheap", "kitchen_drinks", "paint_traffic",
     "relieve_haulers", "feeder_pile", "social_places", "tool", "lake_cistern", "melt_spare", "inner_depot", "mission_opts"))
+# (0.112, loops_rest_on) what a replay that answers "ok" and changes nothing found asked for half a year on end: the
+# bridge's switches and blueprint tiles, uniforms and bolts, books, polish. In 24 looks of the first games all "seen"
+HOLD_LOOPS = frozenset(("caverns_switches", "defence_switch", "finished_mode", "unmark_project_dig", "split_bolts", "set_uniform",
+                        "library_first", "carry_first", "polish_room", "smooth_tidy"))
+LOOP_RULES = frozenset(("works_end",))
 # ...and of these only this one effect: a level begun three times that never was on the list
 HOLD_WHAT = frozenset((("start_project", "the level is on the list"),))
 # ...a cavern way's step before the rock is opened, by its own mark: "next" (planner_cavern_way). The rest of that
@@ -333,10 +338,11 @@ def _count(a: dict, r: dict) -> int:
     return n if isinstance(n, int) and not isinstance(n, bool) else 1
 
 
-def _may_hold(x: dict) -> bool:
+def _may_hold(x: dict, cfg=None) -> bool:
     a = x["a"]
     return not x.get("spare") and bool(
-        x["action"] in HOLD or (x["action"], x["what"]) in HOLD_WHAT or a.get(HOLD_IF.get(x["action"], ""))
+        x["action"] in HOLD or switched(cfg, "loops_rest_on") and (x["action"] in HOLD_LOOPS or x.get("rule") in LOOP_RULES)
+        or (x["action"], x["what"]) in HOLD_WHAT or a.get(HOLD_IF.get(x["action"], ""))
         or x.get("rule") in HOLD_RULES and not a.get("birds"))
 
 
@@ -450,7 +456,7 @@ def _in_time(x: dict) -> str:
 
 def _tell(f: dict, x: dict, verdict: str, memory, state, cfg) -> None:
     """The attempt ledger hears what came of it. Never raises."""
-    if memory is None or not _may_hold(x) or not switched(cfg, "effect_holds_on"):
+    if memory is None or not _may_hold(x, cfg) or not switched(cfg, "effect_holds_on"):
         return
     try:
         from types import SimpleNamespace

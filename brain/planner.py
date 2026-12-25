@@ -745,7 +745,7 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
     # 6a. Who digs: enough miners for the digging waiting, while picks lie unused
     if can_use("labor"):
         _guard(_labor_rules, s, citizens, cfg, proposals, notes, memory)
-        _guard(_free_time_rule, s, citizens, cfg, proposals, notes)
+        _guard(_free_time_rule, s, citizens, cfg, proposals, notes, memory)
     # (0.105.40 M5) enough haulers for the haul jobs waiting; key workers off hauling
     if "hauling" not in errors:
         _guard(_hauling_labor_rule, s, cfg, citizens, proposals, notes, memory)

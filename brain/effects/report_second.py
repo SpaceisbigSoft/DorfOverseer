@@ -287,6 +287,20 @@ def _e(action, what, days, check, cls="works", **more):
     return {"action": action, "what": what, "within_days": days, "check": check, "class": cls, "hold_days": 0, **more}
 
 
+def _room_polished(before, now, a, r):
+    """(0.112) This room's: that somebody smooths somewhere was true every day, and the ask went on for ever."""
+    def room(s):
+        every = [q for n in rows(s, "noble_demands.nobles") or [] for q in n.get("rooms") or [] if isinstance(q, dict)]
+        return next((q for q in every if q.get("zone_id") == a.get("zone_id")), None)
+    was, q = room(before), room(now)
+    if was is None or q is None:
+        return None
+
+    def left(x):
+        return sum(x[k] for k in ("smooth_left", "engrave_left") if isinstance(x.get(k), int))
+    return left(q) + (q.get("polish_pending") or 0) == 0 or left(q) < left(was) or (q.get("polish_pending") or 0) > (was.get("polish_pending") or 0) or (q.get("value") or 0) > (was.get("value") or 0)
+
+
 EFFECTS = [
     _e("orders_first", "an order put first got smaller", 7, _first, when=_said("first")),
     _e("set_farm_crops", "the plots carry the crops they were set to", 2, _crops, when=_said("changed")),
@@ -301,7 +315,7 @@ EFFECTS = [
     _e("unload_depot", "less lies at the depot", 7, _unloaded, when=_said("items")),
     _e("approve_orders", "the orders are approved", 1, _approved, "survival", when=_said("approved")),
     _e("polish", "somebody smooths or engraves", 14, _jobs(*LABOR_JOBS), when=_said("designated")),
-    _e("polish_room", "somebody smooths or engraves", 14, _jobs(*LABOR_JOBS), when=_said("designated")),
+    _e("polish_room", "the room's walls are marked, or its polish got further", 14, _room_polished, when=_said("designated")),
     _e("engrave_project", "somebody smooths or engraves", 14, _jobs(*LABOR_JOBS), when=_said("engraved")),
     _e("mood_rush", "a mood has more of what it waits for", 14, _mood_fed, "survival"),
     _e("order_instrument", "more instruments in the taverns and temples", 112, _instruments),

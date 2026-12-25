@@ -17,7 +17,7 @@ A fifth play is the healthy fort: everything works. There the rules meet each ot
 from it (and from all plays with --base, side by side with an older tree):
     to and fro  an object set back to what it was before within 28 days, FLIPS times a year or more (`setting`)
     no turn     a rule asked look after look and never came under the action limit (`slots`)
-    each day    a note with new numbers in most looks: the log prints it each time (`notes`)
+    note        a sentence that comes through the tree's own quiet notes to the night's log NOTES_MAX times and more
 
 A loop: a rule that asks for the same thing on the same target more than TARGET_MAX times and still does at the end, or
 the same action over many targets more than ACTION_MAX times. A good rule asks a few times, then rests for a season
@@ -601,7 +601,6 @@ def _fire(w, a, r):
     q = _at(w, "threats.fire", False)
     if isinstance(q, dict):
         q["guarded_tiles"] = 0 if a.get("lift") else 100
-        q.setdefault("_replay_day", w.get("_day"))
 
 
 def _smooth(w, a, r):
@@ -760,7 +759,7 @@ WRITERS = {
 # ---- what an action sets, for the to and fro ---------------------------------------------------------------------
 
 OBJECT = ("name", "id", "squad_id", "unit_id", "entrance_spot", "zone_id", "location_id", "kind")   # (planner_flips.OBJECT)
-FLIPS, BACK_DAYS = 5, 28
+FLIPS, BACK_DAYS, NOTES_MAX = 5, 28, 5
 
 
 def setting(a: dict, w: dict) -> list:
@@ -830,16 +829,12 @@ def shape(note: str) -> str:
     return re.sub(r"\d[\d,.]*", "#", re.sub(r"[^\x00-\x7f\"]+", "~", note))[:90]
 
 
-def daily_notes(said: list, looks: int) -> list[dict]:
-    """The sentences told in over half of the looks with other words each time (the log leaves out only what stands word for word)."""
-    by: dict = defaultdict(lambda: [set(), set(), ""])
-    for day, words in said:
-        q = by[shape(words)]
-        q[0].add(day)
-        q[1].add(words)
-        q[2] = words
-    return sorted(({"note": q[2][:200], "looks": len(q[0]), "texts": len(q[1])} for q in by.values()
-                   if len(q[0]) > looks / 2 and len(q[1]) > looks / 4), key=lambda x: -x["texts"])
+def daily_notes(told: list) -> list[dict]:
+    """[(day, note printed)] -> the sentences the night's log prints NOTES_MAX times and more in half a year."""
+    by: dict = defaultdict(list)
+    for day, words in told:
+        by[shape(words)].append(words)
+    return sorted(({"note": v[-1][:200], "times": len(v)} for v in by.values() if len(v) >= NOTES_MAX), key=lambda x: -x["times"])
 
 
 def answer(action: dict, mode: str, answers: dict, ids: list) -> dict:
@@ -882,6 +877,10 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
     except ImportError:
         effect_ledger = PLANNER_CONFIG = None
     try:
+        import quiet_notes as quiet
+    except ImportError:
+        quiet = None
+    try:
         from digest import normalize
     except ImportError:
         normalize = None
@@ -889,12 +888,17 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
     answers = json.loads(gzip.decompress(Path(answers_file).read_bytes()))
     w, m, ids = read_state(path), Memory(), [90000]
     w = {k: v for k, v in w.items() if not str(k).startswith("_") or k == "_errors"}
+    switches = _at(w, "caverns.switches", False)
+    if isinstance(switches, dict):           # a report older than a switch: the bridge of today names it (off till told on)
+        switches.setdefault("apart", False)
     asked: dict = defaultdict(list)          # (rule, type, target) -> days
     about: dict = {}
     said: dict = defaultdict(list)           # rule -> [day, words]
     crashes, undone, looks = [], [], weeks * 7 // STEP_DAYS
     slots: dict = {}                         # rule -> {asked, went, full, run, worst} in looks
     sets: list = []
+    told: list = []                          # [day, note as the night's log prints it]
+    before: set = set()
     for i in range(looks):
         day = i * STEP_DAYS
         if i:
@@ -907,7 +911,7 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
             if isinstance(q, dict) and isinstance(q.get("_replay_day"), int) and day - q["_replay_day"] >= 14:
                 q["dig_left"] = 0
         f = _at(w, "threats.fire", False)
-        if isinstance(f, dict) and isinstance(f.get("_replay_day"), int) and f.get("fires") and day - f["_replay_day"] >= 7:
+        if isinstance(f, dict) and f.get("fires") and day >= 14:
             f.update(fires=0, spots=[], jobs_near=0)     # a grass fire burns out
         s = pickle.loads(pickle.dumps(w, -1))
         for fn, a, r in undone:
@@ -948,6 +952,12 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
                 q["full"] += 1
                 q["run"] += 1
                 q["worst"] = max(q["worst"], q["run"])
+        words = [n for n in notes if isinstance(n, str)]
+        if quiet:                                    # a standing matter once; a failing rule each time its words (not numbers) change
+            loud = {re.sub(r"\d+", "#", n): n for n in words if quiet.loud(n)}
+            told += [[day, n] for n in quiet.fresh("replay", words, day) if not getattr(quiet, "OWN_WORK", FAILED).search(n)]
+            told += [[day, n] for k, n in loud.items() if k not in before]
+            before = set(loud)
         for n in notes:
             if isinstance(n, str):
                 hit = FAILED.match(n)
@@ -984,7 +994,7 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
             crashes.append([day, "record", f"{type(e).__name__}: {str(e)[:200]}"])
     rows = [{"rule": k[0], "type": k[1], "target": k[2], "days": v, **about[k]} for k, v in asked.items()]
     Path(out).write_text(json.dumps({"rows": rows, "said": said, "crashes": crashes, "days": looks * STEP_DAYS,
-                                     "slots": slots, "sets": sets}, ensure_ascii=False), encoding="utf-8")
+                                     "slots": slots, "sets": sets, "told": told}, ensure_ascii=False), encoding="utf-8")
     return 0
 
 
@@ -1103,7 +1113,7 @@ def replay(tree, states=None, weeks: int = 26, jobs: int = 2, plays=range(5), an
                     slots.setdefault(rule, {})[label] = {k: q[k] for k in ("asked", "went", "full", "worst")}
             for q in to_and_fro([x for x in res["sets"]], res["days"]) if n == 4 else ():
                 fro.setdefault(q["object"], {**q, "states": []})["states"].append(label)
-            for q in daily_notes(res["said"].get("*", []), res["days"] // STEP_DAYS) if n == 4 else ():
+            for q in daily_notes(res["told"]) if n == 4 else ():
                 notes.setdefault(shape(q["note"]), {**q, "states": []})["states"].append(label)
             shutil.rmtree(work, ignore_errors=True)
     finally:
@@ -1140,7 +1150,7 @@ def against(old: dict, new: dict) -> str:
     seen = {x["object"] for x in old["to_and_fro"]}
     out += [f"new to and fro: {x['object']} {x['a_year']} a year: {'; '.join(x['who'])}" for x in new["to_and_fro"] if x["object"] not in seen]
     seen = {shape(x["note"]) for x in old["notes"]}
-    out += [f"new daily note ({len(x['states'])} states): {x['note']}" for x in new["notes"] if shape(x["note"]) not in seen]
+    out += [f"new note again and again ({len(x['states'])} states): {x['note']}" for x in new["notes"] if shape(x["note"]) not in seen]
     for rule, by in sorted(old["slots"].items()):
         lost = []
         for state, q in by.items():
@@ -1161,7 +1171,7 @@ def markdown(got: dict, top: int = 20, known=()) -> str:
     out += ["", "Daily by design: " + ", ".join(f"{key_of(x)} {x['n']}" for x in daily)]
     out += ["", *(f"TO AND FRO {x['object']}: {x['a_year']} times a year ({len(x['states'])} states): {'; '.join(x['who'])}" for x in got["to_and_fro"])]
     out += [f"NO TURN {rule}: {q['worst']} looks on end, went {q['went']} of {q['asked']} ({state})" for rule, state, q in no_turn(got)[:40]]
-    out += [f"EACH DAY ({len(x['states'])} states, {x['looks']} looks, {x['texts']} texts): {x['note']}" for x in got["notes"]]
+    out += [f"NOTE {x['times']} times in half a year ({len(x['states'])} states): {x['note']}" for x in got["notes"]]
     out += ["", *(f"CRASH {c['who']}: {c['error']} x{c['n']}" for c in got["crashes"])]
     return "\n".join(out) + "\n"
 

@@ -29,6 +29,9 @@ def heap_gone(before, now, action, result):
     v = _sec(now, "smoothing")
     if v is None or not action.get("drop") or not isinstance(v.get("ready"), int):
         return None
+    a, b, most = (_sec(before, "smoothing") or {}).get("open"), v.get("open"), action.get("cap")
+    if all(isinstance(x, int) for x in (a, b, most)) and a > most * 3 // 2 and b >= a:
+        return False                                 # (0.112) asked to set the oldest aside, and as many stand open as before
     return (v.get("spare") or 0) == 0
 
 

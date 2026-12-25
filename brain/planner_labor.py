@@ -84,7 +84,23 @@ def fort_idle_share(s: dict, citizens: int) -> float:
     return max(soc_share, _idle_share(s))
 
 
-def _free_time_rule(s: dict, citizens: int, cfg: dict, proposals: list, notes: list) -> None:
+def _widened(s: dict, memory, narrowed: dict, cfg: dict) -> set:
+    """(0.112) The details that went back to everybody within free_time_again_days: not narrowed again so soon. B's copy
+    (25 Dec, 257): farming to everybody at 21% idle, to a crew a week later, to everybody at 44%, to a crew a week later:
+    the idle share swings across the one line between the two. Seen in the reports, whoever widened it."""
+    if memory is None or not cfg.get("free_time_again_on", True) or "labor" in _d(s.get("_errors")) \
+            or not isinstance(_d(s.get("labor")).get("narrowed"), dict):
+        return set()
+    b, now = memory.ext.setdefault("free_time", {}), abs_tick(s)
+    at = b["at"] = {k: t for k, t in _d(b.get("at")).items() if isinstance(t, int) and 0 <= now - t < int(cfg["free_time_again_days"]) * TICKS_PER_DAY}
+    for job in _l(b.get("was")):
+        if job not in narrowed:
+            at[job] = now
+    b["was"] = sorted(narrowed)
+    return set(at)
+
+
+def _free_time_rule(s: dict, citizens: int, cfg: dict, proposals: list, notes: list, memory=None) -> None:
     """(0.104.10) Time to be with friends: DF's "everybody does this" for
     planting and plant gathering keeps every dwarf on call (Enxah: 3 of 88
     idle, 167 jobs, 44 badly wanting company). While many badly want friends
@@ -108,6 +124,7 @@ def _free_time_rule(s: dict, citizens: int, cfg: dict, proposals: list, notes: l
     # 25-48% idle: widened only once fewer than 5% badly wanted friends
     fort_idle = fort_idle_share(s, citizens)
     waits = {job: narrowed_waiting(lb, job, cfg) for job in NARROW_LABOR}
+    late = _widened(s, memory, narrowed, cfg)
     if friends >= citizens * cfg["free_time_friends_share"] and idle_share < cfg["free_time_idle_below"] \
             and fort_idle < cfg.get("free_time_widen_idle", 0.2):
         # (0.111: with the fort idle it stopped here and nothing was widened; and a detail narrowed while the fort idles
@@ -118,6 +135,8 @@ def _free_time_rule(s: dict, citizens: int, cfg: dict, proposals: list, notes: l
                 continue
             if waits.get(job):
                 continue                                        # (r33c) its jobs wait already
+            if job in late:
+                continue
             proposals.append(Proposal("free_time", {"type": "narrow_detail", "job": job, "keep": keep},
                                       f"{friends} dwarves badly want time with friends and only "
                                       f"{round(idle_share * 100)}% are ever idle: {job} goes to a crew of {keep} "
