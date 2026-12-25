@@ -6,6 +6,7 @@ PART_VERSION = '0.110.0'
 --   gear_barracks_move {squad_id, from, to} one squad from a crowded barracks to another
 --   gear_now {orders}                     (0.109) the waiting jobs of these orders of the AI's go before other work (ai-feat-donow's ledger)
 --   orders_first {orders}                 (0.109) the same, asked by f_orders for any needed order (not the soldiers')
+--   gear_flasks {limit}                   (0.111) free flasks and waterskins to the soldiers without one
 --   gear_far_mode {far, rescue}           (0.109.1) gear lying far outside in a danger, the wounded there (ai-gear-far, ai-rescue-out)
 --   gear_drill_zone {squad_id}            a small training ground on the floor of a hall the fort has, while no
 --                                         barracks stands (0.107 x3)
@@ -247,13 +248,20 @@ function gear_now(a)
             waiting = r.waiting > 0 and r.waiting or nil}
 end
 
+-- (0.111) the free flasks and waterskins DF leaves lying, to the soldiers without (assign_flasks)
+local function flasks(a)
+    local n = whole(a.limit or 10)
+    if not n or n < 1 or n > 50 then return reject('gear_flasks: limit 1-50') end
+    return reqscript('ai-military-gear').assign_flasks(a.dry_run == true, n)
+end
+
 FEATURE = {
     name = 'gear',
     actions = {gear_mode = gear_mode_set, gear_tools = tools_off, gear_barracks_move = barracks_move,
-               gear_drill_zone = drill_zone, gear_now = gear_now, orders_first = gear_now,
+               gear_drill_zone = drill_zone, gear_now = gear_now, orders_first = gear_now, gear_flasks = flasks,
                gear_far_mode = function(a) return reqscript('ai-gear-far').mode(a) end,
                army_mode = function(a) return reqscript('ai-army').mode(a) end},
-    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_drill_zone', 'gear_now', 'orders_first', 'gear_far_mode', 'army_mode'},
+    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_drill_zone', 'gear_now', 'orders_first', 'gear_flasks', 'gear_far_mode', 'army_mode'},
     halted_ok = {},
     sections = {gear_far = function() return reqscript('ai-gear-far').report() end,       -- (0.109.1)
                 army = function() return reqscript('ai-army').report() end},              -- (0.110)

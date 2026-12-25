@@ -15,6 +15,7 @@ from planner_draft_guard import CONFIG as GUARD_CONFIG, note_danger
 from planner_draft_fight import CONFIG as FIGHT_CONFIG, note_hold
 from planner_military_few import CONFIG as FEW_CONFIG
 from planner_gear_away import CONFIG as AWAY_CONFIG, swap_near
+from planner_gear_flasks import CONFIG as FLASK_CONFIG, calm_rooms, flask_give
 from planner_gear_now import CONFIG as NOW_CONFIG, forge_first
 from planner_gear_arms import book_release, readiness
 from planner_army_size import CONFIG as SIZE_CONFIG, army_mode, book_disband
@@ -58,6 +59,7 @@ CONFIG = {
     **CLOTHES_CONFIG,                  # (0.109) quivers, the leatherworks, copper for boots and gauntlets
     **NOW_CONFIG,                      # (planner_gear_now) the lacking weapon first at the forge in a danger
     **AWAY_CONFIG,                     # (planner_gear_away) a given weapon nobody can walk to is none
+    **FLASK_CONFIG,                    # (0.111, planner_gear_flasks) flasks handed out; no barracks changed in an alarm
     **FEW_CONFIG,                      # (planner_military_few) one or two armed soldiers
     **GUARD_CONFIG,                    # (0.106.2) soldiers in a small fort (planner_draft_guard)
     **FIGHT_CONFIG,                    # (0.109.1) nobody drafted into a fight (planner_draft_fight)
@@ -308,20 +310,21 @@ def journal(s, memory) -> list:
 FEATURE = {
     "name": "gear",
     "config": CONFIG,
-    "rules": [("safety", far_mode), ("needs", tool_soldiers), ("needs", forge_first), ("needs", swap_near), ("works", even_barracks), ("works", drill_ground), ("works", train_rooms), ("works", flat_squads), ("works", squad_kinds),
-              ("works", leather_shop), ("works", copper_limbs), ("filter", swap_brakes), ("filter", quivers_first)],
+    "rules": [("safety", far_mode), ("needs", tool_soldiers), ("needs", forge_first), ("needs", swap_near), ("needs", flask_give), ("works", even_barracks), ("works", drill_ground), ("works", train_rooms), ("works", flat_squads), ("works", squad_kinds),
+              ("works", leather_shop), ("works", copper_limbs), ("filter", swap_brakes), ("filter", quivers_first), ("filter", calm_rooms)],
     "classes": {"arms_kit": "defence", "arms_kinds": "defence", "squad_kinds": "defence", "arms_bolts": "defence", "gear_tools": "defence", "gear_barracks": "defence",
                 "gear_barracks_move": "defence", "gear_mode": "defence", "gear_far_mode": "defence", "army_mode": "defence",
                 "gear_leather_shop": "defence", "gear_copper_limbs": "defence",
-                "gear_now": "defence", "arms_near": "defence", "gear_drill": "defence", "gear_drill_zone": "defence"},
-    "words": {"gear_now": "the soldiers' weapon first at the forge",
+                "gear_now": "defence", "gear_flasks": "defence", "arms_near": "defence", "gear_drill": "defence", "gear_drill_zone": "defence"},
+    "words": {"gear_flasks": "free flasks and waterskins to the soldiers without",
+              "gear_now": "the soldiers' weapon first at the forge",
               "gear_tools": "soldiers off the miners' and woodcutters' lists",
               "gear_barracks_move": "a squad to an emptier barracks",
               "gear_far_mode": "gear lying far outside in a danger",
               "gear_mode": "the bridge's side of the gear switch",
               "army_mode": "the best at the fort's trades kept out of the draft",
               "gear_drill_zone": "a training ground for the squads"},
-    "themes": {"gear_now": "arm and armour the soldiers", "arms_near": "arm and armour the soldiers", "arms_kit": "arm and armour the soldiers", "arms_kinds": "arm and armour the soldiers", "squad_kinds": "arm and armour the soldiers", "arms_bolts": "arm and armour the soldiers",
+    "themes": {"gear_flasks": "arm and armour the soldiers", "gear_now": "arm and armour the soldiers", "arms_near": "arm and armour the soldiers", "arms_kit": "arm and armour the soldiers", "arms_kinds": "arm and armour the soldiers", "squad_kinds": "arm and armour the soldiers", "arms_bolts": "arm and armour the soldiers",
                "gear_tools": "arm and armour the soldiers", "gear_barracks": "house the squads",
                "gear_far_mode": "arm and armour the soldiers", "army_mode": "arm and armour the soldiers",
                "gear_mode": "arm and armour the soldiers", "gear_leather_shop": "arm and armour the soldiers",

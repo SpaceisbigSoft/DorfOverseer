@@ -10,7 +10,7 @@
 if not GEAR_PART_LOCALS then qerror('ai-military-gear-kit is a part of ai-military-gear; run ai-military-gear') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-gear-kit'] = '0.110.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
-local U, fort_squads, eq_ids, gear_items, claimed_items, free_gear, vec_remove, vec_add, item_fits = GEAR_PART_LOCALS.U, GEAR_PART_LOCALS.fort_squads, GEAR_PART_LOCALS.eq_ids, GEAR_PART_LOCALS.gear_items, GEAR_PART_LOCALS.claimed_items, GEAR_PART_LOCALS.free_gear, GEAR_PART_LOCALS.vec_remove, GEAR_PART_LOCALS.vec_add, GEAR_PART_LOCALS.item_fits   -- (r8) handed on by the files before
+local U, M, fort_squads, eq_ids, gear_items, claimed_items, free_gear, vec_remove, vec_add, item_fits = GEAR_PART_LOCALS.U, GEAR_PART_LOCALS.M, GEAR_PART_LOCALS.fort_squads, GEAR_PART_LOCALS.eq_ids, GEAR_PART_LOCALS.gear_items, GEAR_PART_LOCALS.claimed_items, GEAR_PART_LOCALS.free_gear, GEAR_PART_LOCALS.vec_remove, GEAR_PART_LOCALS.vec_add, GEAR_PART_LOCALS.item_fits   -- (r8) handed on by the files before
 
 -- (0.105.8) Every armour slot, as for weapons and shields: why each empty
 -- entry stays empty, and how a pair is kept on an entry. E (2 Nov): 10 spare
@@ -131,7 +131,16 @@ function assign_kit(dry_run, limit)
     local fort = U.fort_entity()
     if not fort then return {ok = false, rejected = true, error = 'no fort'} end
     limit = limit or 10
+    -- (0.111) armour left on a place's list with no entry behind it (a squad gone from leather to metal), as for weapons
+    local stale = {}
+    if M.gear_mode() then pcall(stale_places, dry_run, {'ARMOR', 'HELM', 'PANTS', 'GLOVES', 'SHOES'}, stale) end
     local claimed, work = claimed_items(), eq_ids(eq, 'work_weapons')
+    if next(stale) then                                    -- (a copy: the report shares its own)
+        local c = {}
+        for id in pairs(claimed) do if not stale[id] then c[id] = true end end
+        claimed = c
+    end
+    local far = M.gear_mode() and far_test(true) or function() return false end      -- (0.111) nothing out in a danger
     local done, out, by = 0, {}, {}
     for _, slot in ipairs(KIT_GIVE) do
         local cat_name, list_name, flag, need = slot[1], slot[2], slot[3], slot[4]
@@ -140,10 +149,10 @@ function assign_kit(dry_run, limit)
         local pool = {}
         for _, it in ipairs(df.global.world.items.other[list_name] or {}) do
             local f = it.flags
-            if una[it.id] and not claimed[it.id] and free_gear(it, work) and not f.forbid and not f.in_job
+            if (una[it.id] or stale[it.id]) and not claimed[it.id] and free_gear(it, work) and not f.forbid and not f.in_job
                     and not f.dump and not f.melt then
                 local x, y, z = dfhack.items.getPosition(it)
-                if x then table.insert(pool, {it = it, pos = xyz2pos(x, y, z),
+                if x and not far(x, y, z) then table.insert(pool, {it = it, pos = xyz2pos(x, y, z),
                                               side = list_name == 'GLOVES' and glove_side(it) or nil}) end
             end
         end
@@ -151,7 +160,7 @@ function assign_kit(dry_run, limit)
         for _, sid in ipairs(fort.squads) do
             local sq = df.squad.find(sid)
             for _, pos in ipairs(sq and sq.positions or {}) do
-                if done >= limit or #pool < need then break end
+                if done >= limit or #pool == 0 then break end
                 if pos.occupant ~= -1 then
                     local hf = df.historical_figure.find(pos.occupant)
                     local u = hf and df.unit.find(hf.unit_id)
@@ -160,15 +169,22 @@ function assign_kit(dry_run, limit)
                     local specs = {}
                     pcall(function() for _, sp in ipairs(pos.equipment.uniform[cat]) do table.insert(specs, sp) end end)
                     for _, spec in ipairs(ux and specs or {}) do
-                        if done >= limit or #pool < need then break end
-                        if #spec.assigned == 0 then
+                        if done >= limit or #pool == 0 then break end
+                        -- (0.111) one boot or gauntlet given and no second (one or two men a report): the other one too
+                        local short, sides = need - #spec.assigned, {}
+                        if #spec.assigned > 0 and (need == 1 or not M.gear_mode()) then short = 0 end
+                        for _, id in ipairs(short > 0 and spec.assigned or {}) do
+                            local it = df.item.find(id)
+                            if not it then short = 0 elseif list_name == 'GLOVES' then sides[glove_side(it)] = true end
+                        end
+                        if short > 0 then
                             local upos = xyz2pos(ux, uy, uz)
                             -- the nearest fitting items, one per side for gloves
                             local picks, took = {}, {}
-                            for k = 1, need do
+                            for k = 1, short do
                                 local best, bd
                                 for i, c in ipairs(pool) do
-                                    local side_ok = true
+                                    local side_ok = not (c.side and sides[c.side])
                                     if c.side and need == 2 and c.side ~= '?' then
                                         for _, j in ipairs(picks) do
                                             if pool[j].side == c.side then side_ok = false end
@@ -185,7 +201,7 @@ function assign_kit(dry_run, limit)
                                 took[best] = true
                                 table.insert(picks, best)
                             end
-                            if #picks == need then
+                            if #picks == short then
                                 table.sort(picks, function(a, b) return a > b end)
                                 for _, i in ipairs(picks) do
                                     local c = table.remove(pool, i)

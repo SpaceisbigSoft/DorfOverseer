@@ -72,7 +72,8 @@ def bare_melee(s: dict, cfg: dict) -> int:
         return 0
     g = _d(_d(s.get("military")).get("gear"))
     n = [_int(g.get(k)) or 0 for k in ("weapon_gaps", "weapon_gaps_ranged", "weapon_gaps_fillable")]
-    return max(0, n[0] - n[1] - n[2] - queued(s, kinds))
+    melee = max(0, n[2] - (_int(g.get("weapon_gaps_fillable_ranged")) or 0))     # (0.111) a free crossbow arms no axeman
+    return max(0, n[0] - n[1] - melee - queued(s, kinds))
 
 
 def bars_yield(recipe, s: dict, cfg: dict):
@@ -94,9 +95,16 @@ def _lacking(mil: dict) -> set:
     if duty < 1 or "error" in g:
         return set()
     held = _d(g.get("held"))
+    soldiers = _int(g.get("soldiers")) or 0
+
+    def lacks(k, n):
+        if n is None or n < duty:
+            return n is not None
+        return n < soldiers and (_int(g.get(k)) is not None and g[k] < duty)      # (0.111) those off duty hold the rest
     armed = max(_int(held.get("armed")) or 0, _int(g.get("armed")) or 0)
-    rows = {"weapons": armed, "body armour": _int(held.get("armored")), "shields": _int(held.get("shielded"))}
-    return {k for k, n in rows.items() if n is not None and n < duty}
+    rows = {"weapons": ("armed", armed), "body armour": ("armored", _int(held.get("armored"))),
+            "shields": ("shielded", _int(held.get("shielded")))}
+    return {kind for kind, (k, n) in rows.items() if lacks(k, n)}
 
 
 def forge_first(s, ctx, proposals, notes) -> None:

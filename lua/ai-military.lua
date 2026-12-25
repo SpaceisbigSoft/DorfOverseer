@@ -813,7 +813,7 @@ end
 for _, name in ipairs({'stray_report', 'free_stray_gear', 'weapon_gaps', 'fix_weapon_colours', 'weapon_def',
                        'weapon_is_ranged', 'weapon_fits', 'assign_weapons', 'weapons_away', 'gear_report', 'gaps_why',
                        'quiver_report', 'assign_quivers', 'squad_ammo', 'squad_bolts', 'unforbid_spares',
-                       'fix_gear_gaps', 'kit_report', 'assign_kit', 'army_gear', 'flask_report',
+                       'fix_gear_gaps', 'kit_report', 'assign_kit', 'army_gear', 'flask_report', 'assign_flasks',
                        'free_bolts', 'bolts_free_count', 'assign_bolts',   -- (r2h4) the bolts handed out
                        'split_bolts', 'raise_reserve',   -- (item2) a combat-only reserve
                        'month_dressed', 'keep_axes', 'axes_owed', 'kept_axe_ids', 'release_axe',   -- (106 gear)
