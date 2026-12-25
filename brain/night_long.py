@@ -49,7 +49,7 @@ JUMP_S = 600                 # so long between two looks: the PC slept, nothing 
 KEEPERS_MAX = 5              # keepers started again after a death, in all
 YEAR = 403200
 # the only keys of config.json a job may lay over the slot's own, for its run alone
-CONFIG_KEYS = ("switches_off", "ruler_mode", "ruler_charter", "game_speed_cap", "fresh_start_hours", "fort_seed",
+CONFIG_KEYS = ("switches_off", "switches_on", "ruler_mode", "ruler_charter", "game_speed_cap", "fresh_start_hours", "fort_seed",
                "fresh_start_max_wait_hours", "restart_backup_on")
 
 
