@@ -259,6 +259,16 @@ def _():
     assert ask(fort({**down, "inside": 2})) == [] and ask(fort({**down, "inside": None})) == []
     assert ask(fort(down))[0][0] == "caverns_choke_shut" and ask(fort(down), caverns_choke_on=False)[0][0] == "caverns_choke_shut"
     assert ask(fort(down, [{**posted, "orders": 2}])) == []
+    # the way itself no longer whole: the squad is called up all the same
+    f = Way()
+    f.build()
+    f.beast()
+    f.do("open")
+    f.env.GAME.status = f.lua.eval("function() return {state = 'bridge'} end")
+    r = f.env.report()
+    lost = {"state": r.state, "hatch": r.hatch, "hatch_for": r.hatch_for, "inside": 5, "post": {k: r.post[k] for k in "xyz"}, "barrier": None}
+    assert r.state == "waiting" and r.inside == 0 and ask(fort(lost, [{**posted, "stationed": lost["post"]}]))[0][1] == {"squad_id": 4, "clear": True}
+    assert ask(fort({**lost, "inside": 0}))[0][0] == "caverns_choke_shut"
 
 
 @test("brain: built in quiet times with the way shut and crossbows with bolts in the fort; not with a danger, an alarm, few dwarves, silk "

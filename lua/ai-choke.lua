@@ -374,8 +374,12 @@ function report()
     if not d.site then return {state = 'none'} end
     if d.hatch then watch_start() end                       -- (a reload)
     local way, st = ready_way(d)
-    if not way then return {state = 'waiting', why = st, hatch = d.hatch and true or nil} end
     local p = parts(d.site)
+    if not way then      -- (a squad down there is still called up, the hatch still let down behind it)
+        local w = GAME.way()
+        return {state = 'waiting', why = st, hatch = d.hatch and true or nil, hatch_for = d.hatch and d.hatch.why or nil, post = p.post,
+                inside = type(w) == 'table' and type(w.plan) == 'table' and try(GAME.folk, where(d.site, w)) or nil}
+    end
     local job = todo(GAME.read, d.site, try(GAME.jobs, p.slits) or {})
     local out = {state = job.stage == 'ready' and 'ready' or 'building', stage = job.stage, wait = job.wait, post = p.post,
                  hatch = d.hatch and true or nil, hatch_for = d.hatch and d.hatch.why or nil, barrier = up(way),
