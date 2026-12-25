@@ -26,7 +26,7 @@ from lua_modules_util import SPLIT, split_parts, split_src, module_src  # noqa: 
 
 LUA_DIR = ROOT / "lua"
 HUB = "ai-waterworks"
-PARTS = ["ai-waterworks-plans", "ai-waterworks-power", "ai-waterworks-forge", "ai-waterworks-mist", "ai-waterworks-mist-work", "ai-waterworks-steps"]   # (0.109 u2, u3) mist, mist-work, forge: new, no part of the old file
+PARTS = ["ai-waterworks-plans", "ai-waterworks-power", "ai-waterworks-forge", "ai-waterworks-mist", "ai-waterworks-mist-work", "ai-waterworks-steps", "ai-waterworks-brook"]   # (0.109 u2, u3) mist, mist-work, forge: new, no part of the old file
 FAMILY = [HUB] + PARTS
 BRIDGE = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
 VERSION = re.search(r"^BRIDGE_VERSION = '([^']+)'", BRIDGE, re.M).group(1)
@@ -46,7 +46,7 @@ def _():
 @test("hub: PARTS lists the three parts in the old file's order; the tests' helpers read the family")
 def _():
     hub = text(HUB)
-    assert re.search(r"^PARTS = \{'plans', 'power', 'forge', 'mist', 'mist-work', 'steps'\}$", hub, re.M)
+    assert re.search(r"^PARTS = \{'plans', 'power', 'forge', 'mist', 'mist-work', 'steps', 'brook'\}$", hub, re.M)
     assert "ai-waterworks.lua" in SPLIT and split_parts("ai-waterworks.lua") == PARTS
     assert split_src("ai-waterworks.lua") == "\n".join(text(n) for n in FAMILY)
     # still the module the bridge and the other modules take by name; the parts are no modules
@@ -75,7 +75,7 @@ SCAFFOLD = [
     r"if not WATERWORKS_PART_LOCALS then qerror\('ai-waterworks-[\w-]+ is a part of ai-waterworks; run ai-waterworks'\) end",
     r"PART_VERSIONS = PART_VERSIONS or \{\}; PART_VERSIONS\['ai-waterworks-[\w-]+'\] = '[^']+'   -- .*",
     r"PART_VERSIONS = \{\['ai-waterworks'\] = '[^']+'\}   -- .*",
-    r"PARTS = \{'plans', 'power', 'forge', 'mist', 'mist-work', 'steps'\}",
+    r"PARTS = \{'plans', 'power', 'forge', 'mist', 'mist-work', 'steps', 'brook'\}",
     r"local [\w, ]+ = WATERWORKS_PART_LOCALS\.\w+(, WATERWORKS_PART_LOCALS\.\w+)*",
     r"WATERWORKS_PART_LOCALS = \{[\w =,]+\}",
     r"WATERWORKS_PART_LOCALS\.\w+(, WATERWORKS_PART_LOCALS\.\w+)* = [\w, ]+",
@@ -299,7 +299,7 @@ def _():
     same = L.eval('rawequal')
     for e in (env, filed):
         assert dict(e.PART_VERSIONS) == {n: VERSION for n in FAMILY}, dict(e.PART_VERSIONS)
-        assert list(e.PARTS.values()) == ["plans", "power", "forge", "mist", "mist-work", "steps"]
+        assert list(e.PARTS.values()) == ["plans", "power", "forge", "mist", "mist-work", "steps", "brook"]
         # PLANNERS (plans) holds the plans' own functions, defined in the hub's environment
         assert same(e.PLANNERS.moat, e.plan_moat) and same(e.PLANNERS.magma, e.plan_magma)
         shared = e.WATERWORKS_PART_LOCALS

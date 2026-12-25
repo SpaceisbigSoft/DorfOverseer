@@ -789,7 +789,7 @@ def _():
     from test_waterworks import state
     row = {"kind": "magma", "stage": "digging", "dig_left": 90, "shop": "MagmaForge", "style": "hall"}
     s = state(waterworks={"works": {"magma:MagmaForge": row}, "refused": {}}, water={"bodies": [], "waters": [dict(BODY)], "magma": {"tiles": 9}},
-              buildings={"workshops": {"MetalsmithsForge": 1, "MagmaForge": 1}, "furnaces": {"Smelter": 1}, "other": {}})
+              buildings={"workshops": {"MetalsmithsForge": 1, "MagmaForge": 1}, "furnaces": {"Smelter": 1}, "other": {}}, farms={"tiles": 20})
     p = []
     m = SimpleNamespace(culture={}, ext={}, farm_failure="no soil within reach")
     pw._waterworks_rule(s, m, {**PLANNER_CONFIG, "magma_forge_on": True}, p, [])

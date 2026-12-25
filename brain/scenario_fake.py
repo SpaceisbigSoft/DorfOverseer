@@ -10,6 +10,7 @@ import scenario_firsts
 import scenario_orders
 import scenario_scenes
 import scenario_siegerun
+import scenario_works
 from scenario_defs import DAY, SCENARIOS, YEAR
 
 TICKS_PER_S = 100            # DF's usual cap
@@ -60,6 +61,8 @@ class FakeSlot:
             self.s.update(place=True, die=[], gone=99 if play == "fail" or name.startswith("thief") and play == "void" else 2.0, blind_reach=name == "vampire" and play == "void")
         elif (scenario_dangers.grouped(name) or name == "wounded_out") and self.kind != "threat":
             self.s.update(place=True, die=[], cut=0.1 if name == "surface_fire" and play == "fail" else None)
+        if scenario_works.grouped(name):         # (0.111)
+            self.s.update(place=True, die=[])
         if scenario_caverns.grouped(name):       # (0.110)
             self.s.update(scenario_caverns.fake_script(name, play))
         if scenario_firsts.grouped(name):        # (0.109) its own story: the day the effect is there
@@ -206,7 +209,7 @@ class FakeSlot:
         self.stage_at = self.abs()
         if scenario_orders.grouped(op) and scenario_orders.fake_stage(op):
             return scenario_orders.fake_stage(op)
-        if op in ("thirst", "caravan", "goods", "siege", "surface_fire", "bodies", "reserve", "reserve_after"):
+        if op in ("thirst", "caravan", "goods", "siege", "surface_fire", "bodies", "reserve", "reserve_after", "works"):
             return {"ok": True, "units": [], "what": op}
         n = int((q.get("args") or {}).get("count") or 1)
         if op in ("shut_out", "breach", "refuge", "line"):
@@ -296,6 +299,7 @@ class FakeSlot:
                 "dangers_told": scenario_dangers.fake(self.name, self.play, self.stage_at, t) if scenario_dangers.grouped(self.name) else
                 scenario_dangers.fake({"thief_night": "thief", "wounded_out": "patient"}.get(self.name, ""), self.play, self.stage_at, t),
                 "scene": scenario_scenes.fake(self.name, self.play, self.stage_at, t),
+                "works_told": scenario_works.fake(self.name, self.play, self.stage_at, t) if scenario_works.grouped(self.name) else None,
                 **({k: {"state": "ready" if self.s.get("room") is not None and self.past_start(self.s["room"]) else "building"}
                     for k in ("refuge", "line", "reserve") if self.name.startswith(k)}),
                 "orders": scenario_orders.fake(self.name, self.s.get("orders_play"), self.gone_days(), self.staged),

@@ -24,7 +24,12 @@ function step(kind, opts)
     if not KINDS[kind] then return {ok = false, rejected = true, error = 'water_work: unknown kind ' .. tostring(kind)} end
     if kind == 'power' then return power_step(opts) end      -- (0.105.37 E3) its own steps (no floodgate of its own)
     if kind == 'mist' then return mist_step(opts) end        -- (0.109 u2) its own steps (two floodgates)
+    BROOK = {trial = opts.trial ~= false, step = opts.pressure_step == true}      -- (0.111)
     local st = load_state()
+    if (opts.watch == false or nil) ~= st.watch_off then      -- (0.111) works_beat reads it
+        st.watch_off = opts.watch == false or nil
+        if opts.dry_run ~= true then save_state(st) end
+    end
     local id = kind == 'magma' and ('magma:' .. (MAGMA_SHOPS[opts.shop] and opts.shop or 'MagmaForge')) or kind
     local wk = st.works[id]
     local dry = opts.dry_run == true
@@ -66,9 +71,10 @@ function step(kind, opts)
     -- true: it was open (and so pulled)
     local function shut_now(g)
         if dry or not wk.lever_id then return false end
-        cancel_pulls(wk.lever_id)
-        if g and g.built and not g.closed then pull(wk.lever_id, true) return true end
-        return false
+        -- (0.111) not pulled again while it is closing (that opened it again), but turned back while it opens
+        local was = gate_shut(wk.lever_id, g)
+        works_watch_resume(st)                               -- looked at until it is shut
+        return was
     end
     -- (0.105.33) filling that never ends: the floodgate shut, held, with why
     local function stalled(g, why)
@@ -97,7 +103,11 @@ function step(kind, opts)
 
     -- the emergency stop, and retiring
     if opts.shut or opts.retire then
-        if not wk then return {ok = false, rejected = true, error = 'no ' .. kind .. ' work to shut'} end
+        if not wk or (wk.stage == 'retired' and opts.retire) then return {ok = false, rejected = true, error = 'no ' .. kind .. ' work to shut'} end
+        if wk.stage == 'retired' then            -- (0.111) shut again if need be, never brought back to `held`
+            if not dry then shut_now(gate_of(wk.plan)) end
+            return {ok = true, stage = 'retired', shut = true, dry_run = dry or nil}
+        end
         -- (v35 fix) a hold that watches for water still getting in (or whose
         -- floodgate is gone) is never retired: the watch would stop
         if opts.retire and wk.stage == 'held' and type(wk.why) == 'string'
@@ -137,6 +147,12 @@ function step(kind, opts)
                         :format(id, wk.half_dug.dug, #p.dig, seg, #p.stages, n_off, n_jobs,
                                 open and (', its end at x%d y%d elevation %d'):format(open.x, open.y, ez(open.z)) or ''))
                 end
+            end
+            if type(p) == 'table' and not p.stages and (wk.stage == 'digging' or wk.stage == 'held') and p.dig then
+                -- (0.111) a short work's digging called off too, not left for the miners
+                local cancel = undug(p.dig)
+                for _, c in ipairs(wk.dig2 and undug(p.dig2) or {}) do table.insert(cancel, c) end
+                if #cancel > 0 then undesignate(cancel); cancel_dig_jobs(cancel) end
             end
             wk.stage = 'retired'; wk.why = opts.why or 'retired'
             wk.shut, wk.shut_open = nil, nil
@@ -186,10 +202,11 @@ function step(kind, opts)
         end
         local plan, why, later, permanent, looking
         dry_reset()         -- (R29 W3) the planners' own dry runs, DRY_TRIES a call
+        brook_reset()
         -- (fix148 W5) `permanent`: the refusal is a fact of the map (the river not one
         -- level under the gate, no still water beside rock, the magma not below the
         -- fort): the brain holds it a game year (and real hours), not a month
-        if kind == 'moat' then plan, why, later, permanent = plan_moat({plain = opts.plain})
+        if kind == 'moat' then plan, why, later, permanent = plan_moat({plain = opts.plain, banks = opts.banks == true})
         elseif kind == 'magma' then plan, why, later, permanent, looking = (opts.forge and plan_forge or plan_magma)(opts.shop, {forge = opts.forge, open_caverns = opts.open_caverns == true, fixes = opts.fixes})
         else plan, why, later, permanent = PLANNERS[kind]() end
         permanent = (permanent and not later) and true or nil
@@ -210,6 +227,11 @@ function step(kind, opts)
             local why2 = ('dry run: %s at x%d y%d, elevation %d'):format(path.why, path.at.x, path.at.y, path.at.e)
             if not dry then st.refused[id] = {tick = now(), why = why2, hall = kind == 'magma' and opts.forge and true or nil}; save_state(st) end
             return {ok = false, rejected = true, error = why2, path = path}
+        end
+        local bad = not plan.trial and works_trial_bad(plan)          -- (0.111) its water run through a small copy of DF's
+        if bad then
+            if not dry then st.refused[id] = {tick = now(), why = bad}; save_state(st) end
+            return {ok = false, rejected = true, error = bad}
         end
         if dry then return {ok = true, dry_run = true, stage = 'planned', plan = plan, path = path} end
         st.refused[id] = nil
@@ -318,7 +340,7 @@ function step(kind, opts)
                 and (p.style ~= 'hall' or wk.breached_at) then          -- (0.109 u3) before the breach the proof opens it itself
             local w8 = p.style == 'hall' and forge_open(p, wk)
             if w8 then return wait('the gate waits: ' .. w8) end
-            if p.style ~= 'hall' then pull(wk.lever_id, false) end
+            if p.style ~= 'hall' and pull(wk.lever_id, false) == false then return wait('the lever could not be pulled to open the floodgate again') end
             opened = true
             if wk.stage == 'filling' then wk.opened_at = now() end
         end
@@ -349,7 +371,7 @@ function step(kind, opts)
         local n = left_to_dig(seg_cells(p, i))
         if n > 0 and (p.style == 'hall' or marks_again()) and not dry then designate_all(forge_undesignated(seg_cells(p, i)), 'dig') end
         if n > 0 then return wait(('%d tile(s) left to dig (segment %d of %d)'):format(n, i, #p.stages)) end
-        local chk = path_check(p)
+        local chk = path_check(p, true)          -- (0.111) the ground alone: the miner still stands in his tunnel
         if not chk.ok then
             return hold(('dry run before segment %d of %d: %s at x%d y%d, elevation %d'):format(
                 i + 1, #p.stages, chk.why, chk.at.x, chk.at.y, chk.at.e))
@@ -379,7 +401,10 @@ function step(kind, opts)
             save()
             return wait('the floodgate\'s floor is being dug')
         end
-        if p.dig2 and left_to_dig(p.dig2) > 0 then return wait('the floodgate\'s floor is being dug') end
+        if p.dig2 and left_to_dig(p.dig2) > 0 then
+            if marks_again() and not dry then designate_all(forge_undesignated(p.dig2), 'dig') end       -- (0.111)
+            return wait('the floodgate\'s floor is being dug')
+        end
         -- (0.105.0 review) magma: only with magma-safe parts at hand (a wooden
         -- or copper floodgate would burn or melt, and the magma flood the fort; iron holds);
         -- buildingplan's magma filter on while they are placed
@@ -400,16 +425,18 @@ function step(kind, opts)
         end
         if dry then return {ok = true, dry_run = true, stage = 'building'} end
         if p.kind == 'magma' then filtered = magma_filter(true) end
-        local cells = {{x = p.gate.x, y = p.gate.y, z = p.gate.z, text = 'x'},
-                       {x = p.lever.x, y = p.lever.y, z = p.lever.z, text = 'Tl'}}
-        for _, b in ipairs(p.builds or {}) do table.insert(cells, b) end
-        local ok = designate_all(cells, 'build')
+        local ok = designate_all(works_missing(p), 'build')         -- (0.111) what a try before did place is not asked for again
         if filtered then magma_filter(filtered) end
         if not ok then return {ok = false, error = 'the game would not place the floodgate, lever or the work\'s buildings'} end
         return advance('building')
     end
     if wk.stage == 'building' then
         local g, l = gate_of(p), lever_of(p)
+        local gone = p.kind ~= 'magma' and works_missing(p) or {}
+        if #gone > 0 and not dry then            -- (0.111) a piece called off or destroyed: placed again (it was waited on for ever)
+            if not designate_all(gone, 'build') then return {ok = false, error = 'a piece of it is gone and the game would not place it again'} end
+            return wait(('%d piece(s) of it were gone: placed again'):format(#gone))
+        end
         if not g or not l then return {ok = false, error = 'the floodgate or the lever is gone'} end
         local left = {}
         if not g.built then table.insert(left, 'the floodgate') end
@@ -463,6 +490,7 @@ function step(kind, opts)
             save()
         end
         if dry then return {ok = true, dry_run = true, stage = 'filling'} end
+        works_watch_resume(st)               -- (0.111)
         return advance('filling', {})
     end
     if wk.stage == 'filling' then
@@ -516,6 +544,8 @@ function step(kind, opts)
                 return wait(('the plug waits: %s at x%d y%d, elevation %d'):format(path.why, path.at.x, path.at.y, path.at.e))
             end
             if not dry and wk.plug_block_from then wk.plug_block_from = nil end
+            local bad = works_trial_bad(p)          -- (0.111) once more, over what was really dug
+            if bad then return hold(bad) end
             -- (0.105.40b fix) a plug the dig guard refuses: the work held with its
             -- reason (not 'dig-now did not dig it' for ever), counted once
             local gwhy = dig_guard_why(p.plug.x, p.plug.y, p.plug.z, (not dry) and 'waterworks_plug' or nil)
@@ -532,7 +562,7 @@ function step(kind, opts)
                     p.plug.x, p.plug.y, ez(p.plug.z), gwhy))
             end
             if dry then return {ok = true, dry_run = true, stage = 'filling', plug = true} end
-            if not g.closed then pull(wk.lever_id, true) return wait('the floodgate is shut before the plug is dug') end
+            if gate_state(g) ~= 'closed' then gate_shut(wk.lever_id, g) return wait('the floodgate is shut before the plug is dug') end
             if p.style == 'hall' then
                 local w8 = forge_breach_wait(p, wk)
                 if w8 then return wait('the breach waits: ' .. w8) end
@@ -541,13 +571,12 @@ function step(kind, opts)
             designate({{x = p.plug.x, y = p.plug.y, text = p.plug.text}}, p.plug.z, 'dig')
             dig_now(p.plug.x, p.plug.y, p.plug.z)
             if not dug(T(p.plug.x, p.plug.y, p.plug.z), p.plug.text) then
-                if p.style == 'hall' then       -- (0.109 u3) never left for a miner, who would stand on the magma's side
-                    undesignate({p.plug})
-                    cancel_dig_jobs({p.plug})
-                    wk.breach_tries = (wk.breach_tries or 0) + 1
-                    if wk.breach_tries >= 3 then return hold('DFHack did not dig the breach in 3 tries') end
-                    save()
-                end
+                -- (0.109 u3) never left for a miner, who would stand on the magma's side; (0.111) nor on the water's
+                undesignate({p.plug})
+                cancel_dig_jobs({p.plug})
+                wk.breach_tries = (wk.breach_tries or 0) + 1
+                if wk.breach_tries >= 3 then return hold('DFHack did not dig the breach in 3 tries') end
+                save()
                 return wait('the plug is being dug (DFHack dig-now did not dig it)')
             end
             if p.style == 'hall' then
@@ -560,6 +589,7 @@ function step(kind, opts)
             wk.opened_at = now()
             pull(wk.lever_id, false)
             save()
+            works_watch_resume(st)
             return {ok = true, stage = 'filling', plug_dug = true, opening = true}
         end
         -- (0.109 u3) the magma stands at the shut gate, nothing past it, for a day: only then is it opened
@@ -690,6 +720,14 @@ function step(kind, opts)
                     table.insert(cells, {x = x, y = y, z = r.z, text = 'p'})
                 end
             end end
+            -- (0.111) the watcher shut the gate at the first wet tile: a room not wet all over is watered once more
+            local tiles = (r.x2 - r.x1 + 1) * (r.y2 - r.y1 + 1) - 1
+            if wk.doses and wk.doses < DOSES_MAX and muddy * 2 < tiles and not st.watch_off then
+                if dry then return {ok = true, dry_run = true, stage = 'filling', muddy = muddy} end
+                wk.opened_once, wk.opened_at, wk.open_from, wk.test_from, wk.best = nil, nil, nil, nil, nil
+                works_watch_resume(st)
+                return advance('filling', {muddy = muddy, again = true})
+            end
             if muddy == 0 then return hold('the floor dried without mud: the AI retires it') end
             if dry then return {ok = true, dry_run = true, stage = 'done', muddy = muddy} end
             if opts.fixes == false then        -- (0.106 built) switched off: one plot a cell, as before
@@ -754,6 +792,7 @@ function step(kind, opts)
     if wk.stage == 'done' then
         local lk = leak(p)
         local g = gate_of(p)
+        if not g and p.style ~= 'hall' then return hold('the floodgate is gone') end         -- (0.111) looked at again, placed anew
         if p.style == 'hall' and g and g.built and not wk.shut then
             lk = lk or forge_leak(p, wk)
             if lk and not dry then              -- (a basin dug into: never filled again)
@@ -806,8 +845,7 @@ function step(kind, opts)
                     return hold('the emergency gate test failed: ' .. wk.gate_test_failed)
                 end
                 if not g.closed and now() - wk.gate_test > 3 * DAY then
-                    cancel_pulls(wk.lever_id)
-                    pull(wk.lever_id, true)          -- asked again (the pull job may have been lost)
+                    gate_shut(wk.lever_id, g)        -- asked again (the pull job may have been lost), not while it moves
                 end
                 return wait('the emergency gate test: waiting for the floodgate to shut')
             end
@@ -828,6 +866,7 @@ end
 -- The report: each work's stage and what it waits for, and the refusals.
 function report()
     local st = load_state()
+    pcall(works_watch_resume, st)          -- (0.111)
     local out = {works = {}, refused = {}}
     local parts          -- (13c) the parts in store, counted once a report (not once a work)
     local links          -- (0.105.33) the levers' links, fetched once a report (not once a work)
@@ -876,12 +915,12 @@ function report()
                 -- (R29 W3) magma: dug, it waits for magma-safe parts the brain then orders
                 if n == 0 and not seg and wk.kind == 'magma' then row.magma_parts = magma_parts(); row.magma_stones = magma_safe_stones() end
                 -- (0.109 u3) tiles whose designation the game took off (warm stone found): the brain asks the step again
-                if n > 0 and (p.style == 'hall' or marks_again()) then row.dig_again = #forge_undesignated(seg and seg_cells(p, wk.seg or 1) or p.dig) end
+                if n > 0 and (p.style == 'hall' or marks_again()) then row.dig_again = #forge_undesignated(seg and seg_cells(p, wk.seg or 1) or left_to_dig(p.dig) == 0 and p.dig2 or p.dig) end
             elseif wk.stage == 'building' and p.gate and p.lever then
                 local n = 0
                 local g = building(p.gate.x, p.gate.y, p.gate.z, 'Floodgate')
                 local l = building(p.lever.x, p.lever.y, p.lever.z, 'Trap')
-                if not g or not l then return end            -- (gone: the step says so)
+                if not g or not l or p.kind ~= 'magma' and #works_missing(p) > 0 then return end   -- (gone: the step says so)
                 local left = {}         -- (R29 W3) which pieces: the brain orders the missing parts
                 if not g.built then n = n + 1; table.insert(left, 'Floodgate') end
                 if not l.built then n = n + 1; table.insert(left, 'Lever') end
@@ -910,6 +949,7 @@ function report()
                 row.hatches_free, row.hatches_reserved = parts.hatches, parts.hatches_res
             end
         end)
+        pcall(brook_row, row, wk)          -- (0.111)
         if wk.kind == 'mist' then pcall(mist_row, row, wk) end      -- (0.109 u2) its own facts over these
         out.works[id] = row
     end

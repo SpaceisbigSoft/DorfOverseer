@@ -29,6 +29,7 @@ import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rule
 import scenario_ruler as SRU     # (0.109) the ruler's
 import scenario_scenes as SSC   # (0.111) what no game has shown yet: shut out, breach, refuge, second line
 import scenario_siegerun as SSI  # (0.109.2) a real siege
+import scenario_works as SWO     # (0.111) a water or magma work to its end, a leak forced
 
 DAY = 1200
 YEAR = 403200
@@ -101,6 +102,7 @@ SCENARIOS: dict[str, dict] = {
     **SSI.SCENARIOS,
     **SDA.SCENARIOS,
     **SSC.SCENARIOS,
+    **SWO.SCENARIOS,
 }
 
 
@@ -508,7 +510,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
-         **SRU.KINDS, **SBE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS}
+         **SRU.KINDS, **SBE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SWO.KINDS}
 
 
 def missing_evidence(tr: Track, evidence: dict) -> list[str]:

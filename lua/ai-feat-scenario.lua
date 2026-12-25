@@ -1122,6 +1122,7 @@ STAGE.hurry = function(a, dry) return reqscript('ai-scenario-hurry').stage(a, dr
 for _, op in ipairs({'shut_out', 'breach', 'refuge', 'line', 'held', 'reserve', 'reserve_after'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-scenes').stage(op, a, dry, TOOLS) end
 end
+STAGE.works = function(a, dry) return reqscript('ai-scenario-works').stage(a, dry, TOOLS) end        -- (0.111)
 STAGE.siege_resume = function(a)
     return reqscript('ai-scenario-siege').resume(a.siege, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark})
 end
@@ -1141,6 +1142,7 @@ function handle(q)
         if ok and q.siege then r.siege = try(function() return reqscript('ai-scenario-siege').facts() end) end
         if ok and q.dangers then r.dangers_told = try(function() return reqscript('ai-scenario-dangers').facts() end) end
         if ok and q.scenes then r.scene = try(function() return reqscript('ai-scenario-scenes').facts() end) end
+        if ok and q.works then r.works_told = try(function() return reqscript('ai-scenario-works').facts() end) end
         if ok and q.how then r.how = try(function() return reqscript('ai-scenario-how').facts() end) end
         if ok and q.firsts then r.names = try(function() return reqscript('ai-scenario-firsts').names() end) end
     elseif q.op == 'fate' then ok, r = pcall(fate, q.ids)

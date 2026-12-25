@@ -102,6 +102,31 @@ function moat_sides(e)
     return out
 end
 
+-- (0.111) The river's banks nearest to a gate: the survey names one tile, and a tree beside it refused every moat
+-- (the real `brook` map). Looked for along lines out from the gate, BANKS of them at most, the nearest first.
+BANKS = 6
+local function moat_banks(river, es, reach)
+    local out, seen = {}, {}
+    for _, e in ipairs(es) do
+        for off = -24, 24, 6 do
+            for _, d in ipairs(N4) do
+                for far = 4, reach + 8 do
+                    local x, y = e.x + d[1] * far - d[2] * off, e.y + d[2] * far + d[1] * off
+                    local t = T(x, y, river.z)
+                    if t and t.liquid and not t.magma and (t.material == 'RIVER' or t.material == 'BROOK') then
+                        local k = key(x, y, river.z)
+                        if not seen[k] then seen[k] = true; table.insert(out, {x = x, y = y, z = river.z, far = math.max(far, math.abs(off))}) end
+                        break
+                    end
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.far < b.far or (a.far == b.far and (a.x < b.x or (a.x == b.x and a.y < b.y))) end)
+    while #out > BANKS do table.remove(out) end
+    return out
+end
+
 local function moat_for(river, river_z2, feed_max, opts, es)
     local why
     -- (fix148 W5) every side of every gate refused because the river is not
@@ -115,6 +140,7 @@ local function moat_for(river, river_z2, feed_max, opts, es)
         end
         for _, side in ipairs(sides) do
         local dir = side.dir
+        for _, way in ipairs({true, false}) do      -- (0.111) the feed's other way round tried too when all else of the first is refused
         n_sides = n_sides + 1
         do
             local z = side.z
@@ -141,7 +167,7 @@ local function moat_for(river, river_z2, feed_max, opts, es)
             -- its corner never at the floodgate: the tile before the gate would
             -- touch the plug diagonally and the water go round the gate
             local feed, cornered
-            for _, xfirst in ipairs({true, false}) do
+            for _, xfirst in ipairs({way}) do
                 local f = l_path(start, river, function(x, y) return ground(x, y, z) end, xfirst)
                 while f and #f > 0 do
                     local l = f[#f]
@@ -202,11 +228,26 @@ local function moat_for(river, river_z2, feed_max, opts, es)
             local by = bypass(p)             -- (0.105.33) the water never round the floodgate
             if by then why = why or by.why goto next end
             -- (R29 W3) the dry run here, so a refused side lets the next one be tried
+            -- (0.111) pushed over its own gate, which stands open to the sky in its channel: a fact of the map
+            if BROOK.trial and p.pressure_top > river.z then
+                n_level = n_level + 1
+                why = why or ('the river stands %d level(s) higher upstream (elevation %d): its water would be pushed over the '
+                              .. 'moat\'s gate and over the ground'):format(river_z2 - river.z, ez(river_z2))
+                goto next
+            end
             local chk = dry_try(p)
             if chk then why = why or chk goto next end
+            -- (0.111) its water run through the simulator: a river pushed from higher reaches would go over the gate
+            local wet, pressed = works_try(p)
+            if wet then
+                if pressed then n_level = n_level + 1 end
+                why = why or wet
+                goto next
+            end
             return p
         end
         ::next::
+        end
         end
     end
     return nil, why or 'no gate fit for a moat', nil, (n_sides > 0 and n_level == n_sides) or nil
@@ -223,7 +264,13 @@ function plan_moat(opts)
     if not river then return nil, 'no river or brook near the fort' end
     local es = entrances()
     if #es == 0 then return nil, 'no surface entrance found (scan the entrances first)' end
-    return moat_for(river, river_z2, MOAT_FEED_MAX, opts, es)
+    local p, why, later, fact = moat_for(river, river_z2, MOAT_FEED_MAX, opts, es)
+    if p or fact or not opts.banks then return p, why, later, fact end
+    for _, b in ipairs(moat_banks(river, es, MOAT_FEED_MAX)) do
+        p = moat_for(b, river_z2, MOAT_FEED_MAX, opts, es)
+        if p then return p end
+    end
+    return nil, why
 end
 
 -- W4: screw pumps lifting still water from a level below to a 3x3
@@ -422,11 +469,34 @@ local function off_cistern(p, cf)
     return nil
 end
 
+-- (0.111) The farm room's tunnel with one step sideways right behind the plug (sd: 1 or -1): pressure passes no
+-- diagonal, so water standing higher than the room only runs level into it. The two corners stay rock.
+-- Only when the brain asks for it (works_step_on, off until a game has shown it).
+local SIDES = {0, 1, -1}
+local function step_path(edge, wt, d, sd, z)
+    local plug = {x = wt.x + d[1], y = wt.y + d[2]}
+    local q = {x = plug.x + d[1] - d[2] * sd, y = plug.y + d[2] + d[1] * sd}
+    for _, c in ipairs({{plug.x + d[1], plug.y + d[2]}, {plug.x - d[2] * sd, plug.y + d[1] * sd}, {plug.x, plug.y}, {q.x, q.y}}) do
+        if not rock(T(c[1], c[2], z)) then return nil end
+    end
+    local path = {}
+    local x, y = edge.x, edge.y
+    while true do
+        if not rock(T(x, y, z)) or #path > 200 then return nil end
+        table.insert(path, {x = x, y = y})
+        if x == q.x and y == q.y then break end
+        x, y = x - d[1], y - d[2]
+    end
+    table.insert(path, plug)
+    return #path >= 3 and path or nil
+end
+
 function plan_irrigation()
     local fb = fort_box()
     if not fb then return nil, 'no citizens' end
     local why
     local far_deadline, far_out
+    local n_pressed, n_other = 0, 0           -- (0.111) sites tried; of them, those the source would push up into the fort
     local tries = {}
     for zf = fb.z_high, math.max(fb.z_low, fb.z_high - 3), -1 do table.insert(tries, {zf = zf}) end
     -- (r2h1) the river-fed cistern last: the fort's own still water first
@@ -459,6 +529,7 @@ function plan_irrigation()
             end
         end
         for _, wt in ipairs(waters) do
+            local pressed = false            -- (0.111) a straight way from this water was refused for its pressure
             for _, d in ipairs(N4) do
                 if wt.far and far_out then break end
                 for gap = 3, wt.far or IRR_REACH do
@@ -470,7 +541,10 @@ function plan_irrigation()
                         if os.clock() > far_deadline then far_out = true end
                     end
                     if wt.far and far_out then break end
-                    local cx, cy = wt.x + d[1] * (gap + 2), wt.y + d[2] * (gap + 2)
+                  for _, sd in ipairs(SIDES) do
+                    if sd == 0 and pressed then goto skip end
+                    if sd ~= 0 and (cf or not pressed or not BROOK.step or gap < 4) then break end
+                    local cx, cy = wt.x + d[1] * (gap + 2) - d[2] * sd, wt.y + d[2] * (gap + 2) + d[1] * sd
                     local above = T(cx - 2, cy - 2, zf)
                     local ok = true
                     -- (0.105.38) the fort floor over it first (a far source's long line is cheap to try)
@@ -481,14 +555,16 @@ function plan_irrigation()
                     if ok and above and above.shape == 'FLOOR' and not above.outside and not above.building then
                         -- the tunnel from the room's side to the water
                         local edge = {x = cx - d[1] * 3, y = cy - d[2] * 3}
-                        local path = l_path(edge, wt, function(x, y) return rock(T(x, y, z)) end)
+                        local path
+                        if sd == 0 then path = l_path(edge, wt, function(x, y) return rock(T(x, y, z)) end)
+                        else path = step_path(edge, wt, d, sd, z) end
                         if path and #path >= 2 then
                             local p = {kind = 'irrigation', dig = {}, builds = {}, tiles = {}, wet = {},
                                        gate = {x = path[1].x, y = path[1].y, z = z},
                                        plug = {x = path[#path].x, y = path[#path].y, z = z, text = 'd'},
                                        room = {x1 = cx - 2, y1 = cy - 2, x2 = cx + 2, y2 = cy + 2, z = z},
                                        src = {x = wt.x, y = wt.y, z = z},
-                                       test = {mode = 'wet', z = z}}
+                                       corner = sd ~= 0 or nil, test = {mode = 'wet', z = z}}
                             if cf then
                                 -- (r2h1) fed from the river's cistern: its tiles stop the dry
                                 -- run's walk (they are the source), and it names the cistern
@@ -532,13 +608,24 @@ function plan_irrigation()
                                 -- "dry run: a building (civzone) in the way at x130 y143" 9 times,
                                 -- a bedroom beside the tunnel: the same first site every time)
                                 local chk = dry_try(p)
-                                if chk == nil then return p end
+                                if chk == nil then
+                                    -- (0.111) its water run through the simulator
+                                    local wet, push = works_try(p)
+                                    if wet == nil then return p end
+                                    if push then
+                                        pressed = true
+                                        n_pressed = n_pressed + 1
+                                    end
+                                    chk = wet
+                                end
+                                n_other = n_other + 1
                                 by = {why = chk}
                             end
                             why = why or by.why
                         end
                     end
                     ::skip::
+                  end
                 end
             end
         end
@@ -547,7 +634,8 @@ function plan_irrigation()
         return nil, (why and (why .. '; ') or '') .. 'the search for a far farm room ran out of time: tried again later', true
     end
     -- (fix148 W5) no site at all (no other reason met): a fact of the map
-    if why then return nil, why end
+    -- (0.111) every site refused for the water's height is one too: said once, then rested
+    if why then return nil, why, nil, (n_pressed > 0 and n_pressed == n_other) or nil end
     return nil, 'no still, fresh water beside solid rock under a fort level within reach', nil, true
 end
 
