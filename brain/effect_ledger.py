@@ -55,7 +55,7 @@ HOLD = frozenset((
 # bridge's switches and blueprint tiles, uniforms and bolts, books, polish. In 24 looks of the first games all "seen"
 HOLD_LOOPS = frozenset(("caverns_switches", "defence_switch", "finished_mode", "unmark_project_dig", "split_bolts", "set_uniform",
                         "library_first", "carry_first", "polish_room", "smooth_tidy"))
-LOOP_RULES = frozenset(("works_end",))
+LOOP_RULES = frozenset(("works_end", "disposal_outside"))
 # ...and of these only this one effect: a level begun three times that never was on the list
 HOLD_WHAT = frozenset((("start_project", "the level is on the list"),))
 # ...a cavern way's step before the rock is opened, by its own mark: "next" (planner_cavern_way). The rest of that

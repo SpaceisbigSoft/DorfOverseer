@@ -95,6 +95,7 @@ def _():
         assert 3 <= n <= 10, (kind, n)
         assert len(asked(kind, False, {"loops_rest_on": False})) == 91, kind
         assert len(asked(kind, True)) == 91, kind
+    assert {"works_end", "disposal_outside"} <= L.LOOP_RULES
     assert len(asked("arrivals_set", False)) == 91               # it starts the watch for beasts: never rests
 
 
