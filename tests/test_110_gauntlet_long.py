@@ -33,7 +33,6 @@ import scenario_long as SL  # noqa: E402
 import scenario_slot  # noqa: E402
 
 DAY = SD.DAY
-SL.CONFIG.update(gauntlet_on=True, siege_ground_on=True)      # (off by default: WIP)
 TMP = Path(tempfile.mkdtemp(prefix="dfai-110-long-"))
 atexit.register(shutil.rmtree, TMP, True)
 
@@ -145,7 +144,7 @@ def _():
             ran.append(cmd)
             if alone:
                 Path(cmd[cmd.index("--out") + 1]).write_text(json.dumps({"scenario": "goblins", "outcome": alone, "reasons": ["x"]}))
-            return SimpleNamespace(wait=lambda *_a: 0)
+            return SimpleNamespace(wait=lambda *_a: {"pass": 0, "fail": 1}.get(alone, 2))
         _g, r = gauntlet(s, names=["ambush", "goblins"], popen=popen, out=d / "g.json")
         assert r["outcome"] == want, (alone, r["reasons"])
         assert len(ran) == 1 and ran[0][ran[0].index("--save") + 1] == "/no/such/AI Run before-goblins" and "--how" in ran[0], ran
@@ -473,6 +472,240 @@ def _():
     assert v.errors() == 2 and v.restarts() == 0 and len(v.journal()) == 1
     t[0] = 6
     assert len(v.journal()) == 2
+
+
+# --- (r2) what the outside review found --------------------------------------------------------------------------
+
+@test("a game opened again from the save before the part: nobody of that part is taken off the map, nor of the next")
+def _():
+    class Falls(SF.LongFake):
+        down = False
+
+        def watch(self):
+            if self.name == "were_inside" and self.stage_at is not None and not self.reloaded:
+                self.down = True
+            return super().watch()
+
+        def ai_alive(self):
+            return not self.down
+
+        game_ok = ai_alive
+
+        def reload(self, folder, step=None):
+            super().reload(folder, step)
+            self.down = False
+    s = Falls()
+    _g, r = gauntlet(s, names=["were_inside", "goblins"], repeat=False)
+    assert s.reloaded and [p["name"] for p in r["parts"]] == ["were_inside", "goblins"], r["parts"]
+    first = [i for i, (op, _q) in enumerate(s.said) if op == "were_attach"]
+    between = [q["args"]["ids"] for op, q in s.said[first[0]:first[1]] if op == "tidy"]
+    assert len(first) == 2 and not any(between), "citizens 1-3 are well again in the save opened"
+    assert r["parts"][0]["first_go"]["outcome"] == "void" and r["outcome"] == "pass", r["reasons"]
+
+
+@test("the overseer or the game that would not end: no save is deleted, nothing is played again")
+def _():
+    for step in ("stop_ai", "close"):
+        s, d = SF.LongFake(plays={"goblins": "fail"}), new_dir()
+        s.slot, s.game, s.rundir = d, d, d
+
+        def bad():
+            raise TimeoutError("still there")
+        setattr(s, step, bad)
+        g, r = gauntlet(s, names=["goblins"], popen=lambda *_a: 1 / 0, out=d / "g.json")
+        assert "saves_after" not in s.calls and "alone" not in r["parts"][0] and s.dropped == [], (step, s.calls)
+        assert any("may still run" in x for x in r["trouble"]) and not any("ZeroDivision" in x for x in r["trouble"]), r["trouble"]
+
+
+@test("a failed one's second run: an older run's file, another scenario's result or an exit code that says otherwise is never a pass")
+def _():
+    def go(write, code):
+        s, d = SF.LongFake(plays={"goblins": "fail"}), new_dir()
+        s.slot, s.game, s.rundir, s.run_id = d, d, d, "scn-today"
+        (d / "g-goblins-alone.json").write_text(json.dumps({"scenario": "goblins", "outcome": "pass", "reasons": []}))
+
+        def popen(cmd, **_k):
+            if write:
+                Path(cmd[cmd.index("--out") + 1]).write_text(json.dumps(write))
+            return SimpleNamespace(wait=lambda *_a: code)
+        r = gauntlet(s, names=["goblins"], popen=popen, out=d / "g.json")[1]
+        return r["outcome"], r["parts"][0]["alone"]["outcome"], "scn-today" in r["parts"][0]["alone"].get("result", "")
+    ok = {"scenario": "goblins", "outcome": "pass", "reasons": []}
+    assert go(ok, 0) == ("pass", "pass", True)
+    assert go(None, 1) == ("fail", "void", True), "yesterday's pass"
+    assert go(ok, 1)[:2] == ("fail", "void") and go({**ok, "scenario": "mood"}, 0)[:2] == ("fail", "void")
+
+
+@test("a drill: only the bench's own process is ended, and only one that did end, and only a new overseer's cycles count")
+def _():
+    class Odd(SF.LongFake):
+        other = stuck = same = False
+
+        def runs_as(self, pid, who):
+            return not self.other
+
+        def kill_pid(self, pid):
+            return False if self.stuck else super().kill_pid(pid)
+
+        def pid(self, who):
+            return 11 if self.same and who == "overseer" else super().pid(who)
+    s = Odd()
+    s.other = True
+    p = gauntlet(s, names=["overseer_killed"])[1]["parts"][0]
+    assert p["outcome"] == "void" and "was not found" in p["reasons"][0] and not any(c.startswith("kill") for c in s.calls), p
+    s = Odd()
+    s.stuck = True
+    p = gauntlet(s, names=["overseer_killed"])[1]["parts"][0]
+    assert p["outcome"] == "void" and "could not be ended" in p["reasons"][0], p
+    s = Odd()
+    s.same = True
+    p = gauntlet(s, names=["overseer_killed"])[1]["parts"][0]
+    assert p["outcome"] == "fail", "cycles go on, but no new overseer wrote them"
+    s = Odd(scripts={"outlives": True})
+    real = s.kill_pid
+    s.kill_pid = lambda pid: real(pid) if pid == 12 else False
+    r = gauntlet(s, names=["keeper_killed", "goblins"])[1]
+    assert r["outcome"] == "void" and "outlived its keeper" in r["reasons"][0] and "goblins" not in s.begun, r["reasons"]
+
+
+@test("processes for real: one is ended and seen gone; the command line tells whose it is")
+def _():
+    import subprocess
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "scenario_bench.py", "_overseer"])
+    try:
+        for _ in range(50):
+            if SL.runs_as(p.pid, "overseer"):
+                break
+            __import__("time").sleep(0.1)
+        assert SL.runs_as(p.pid, "overseer") and not SL.runs_as(p.pid, "keeper") and SL.pid_alive(p.pid)
+        assert not SL.runs_as(os.getpid(), "overseer")
+        __import__("threading").Thread(target=p.wait).start()
+        assert SL.kill_pid(p.pid) is True and not SL.pid_alive(p.pid)
+    finally:
+        p.kill()
+
+
+@test("a gate left shut with nothing about: not quiet; after a day the bench opens it; one shut from the start is the fort's own")
+def _():
+    class Gate(SF.LongFake):
+        rows, opens = (), True
+
+        def ask(self, op, **q):
+            r = super().ask(op, **q)
+            if op == "gates":
+                assert q["args"] == {"shut": False}
+                if self.opens:
+                    self.rows = [{**x, "shut": False} for x in self.rows]
+                return {"ok": True, "entrances": [x["id"] for x in self.rows]}
+            if op == "watch" and self.name == "smoke":
+                r["entrances"] = list(self.rows)
+            return r
+
+    def play(rows, opens=True, start=None):
+        s = Gate()
+        s.rows, s.opens = start if start is not None else [{**x, "shut": False} for x in rows], opens
+        real = s.begin_part
+
+        def begin(name):
+            real(name)
+            if name == "goblins":
+                s.rows = rows
+        s.begin_part = begin
+        r = gauntlet(s, names=["goblins", "ambush"], repeat=False)[1]
+        return r["parts"][1], [op for op, _q in s.said].count("gates")
+    a, b = {"id": 1, "kind": "stair", "shut": True}, {"id": 2, "kind": "surface", "shut": False}
+    p, n = play([a, b])
+    assert p["outcome"] == "pass" and p["opened"] == [1, 2] and n == 1 and 1.4 < p["waited_days"] < 3, p
+    p, n = play([a, b], opens=False)                      # (sticks, another way in is open: told, played)
+    assert p["outcome"] == "pass" and n == 2 and p["gates_shut"] == [1] and p["waited_days"] < 6, p
+    p, n = play([a, {**b, "shut": True}], opens=False)    # (nobody could come home)
+    assert p["outcome"] == "void" and "still shut" in p["reasons"][0] and p["waited_days"] >= 14, p
+    p, n = play([a, b], start=[a, b])
+    assert p["outcome"] == "pass" and n == 0 and p["waited_days"] < 1, p
+    p, n = play([{**a, "kind": "cavern"}, b])
+    assert n == 0 and p["waited_days"] < 1, "a cavern's gate stays shut for good reasons"
+
+
+@test("the ground: held or breached only on evidence: a fate not known, a gap of days, the inside not read are void")
+def _():
+    def world(change, **kw):
+        s = Story(change, **kw)
+        r = ground(s, armies=1, variants=("plain",))[1]
+        return r["parts"][0]["kind"], "; ".join(map(str, r["parts"][0]["reasons"]))
+
+    def held(f, _a, _n, **more):
+        f["siege"].pop("breach", None)
+        f["siege"].update(inside=0, **more)
+    assert world(held)[0] == "held"
+    kind, why = world(lambda f, a, n: held(f, a, n, unread_for=900))
+    assert kind == "void" and "was not read for 900 ticks" in why, why
+    kind, why = world(lambda f, a, n: held(f, a, n, unread_for=100))
+    assert kind == "held"
+
+    def lost(f, a, n):
+        held(f, a, n)
+        if f["siege"].get("arrived"):
+            f["citizens"] = [i for i in f["citizens"] if i != 9]
+    kind, why = world(lost, scripts={"siege": {"fate_known": False}})
+    assert kind == "void" and "vanished" in why, (kind, why)
+
+
+@test("the gate over a save: an army gone after the load, or gates not read then, is void; never 'goes on'")
+def _():
+    def world(resume, read=True):
+        class Load(Story):
+            opened = False
+
+            def ask(self, op, **q):
+                if op == "siege_resume":
+                    self.said.append((op, q))
+                    return resume
+                r = super().ask(op, **q)
+                if op == "watch" and self.reloaded and not self.opened and not read:
+                    r["entrances"] = None
+                return r
+
+            def reload(self, folder, step=None):
+                super().reload(folder, step)
+                self.opened = True
+
+        def change(f, _a, _n):
+            day = (f["year"] * SD.YEAR + f["tick"] - f["siege"]["since"]) / DAY
+            f["entrances"] = [{"id": 1, "kind": "stair", "shut": 7 <= day < 14}]
+        return ground(Load(change), armies=1, variants=("reload",))[1]["parts"][0]
+    p = world({"ok": False, "alive": 0, "error": "none of the army is on the map after the load"})
+    assert p["kind"] == "void" and "none of the army" in p["reasons"][0] and p["gate"]["siege"] != "goes on", p
+    p = world({"ok": True})
+    assert p["kind"] == "void" and "was not told" in p["reasons"][0], p
+    p = world({"ok": True, "alive": 40}, read=False)
+    assert p["kind"] == "void" and "could not be read" in p["reasons"][0], p
+    assert world({"ok": True, "alive": 40})["kind"] == "breached"
+
+
+@test("--gap and --minutes: a number that is none is refused; the season between two armies ends with the time")
+def _():
+    for bad in (["--gap", "nan"], ["--gap", "inf"], ["--minutes", "nan"], ["--minutes", "0"]):
+        assert main("ground", "--dry-run", "pass", *bad)[0] == 3, bad
+    assert main("gauntlet", "--dry-run", "pass", "--minutes", "inf")[0] == 3
+    s = SF.LongFake()
+    r = ground(s, armies=3, gap=84, minutes=15)[1]
+    assert len(r["parts"]) == 1 and r["outcome"] == "void" and s.t < 16 * 60, (r["reasons"], s.t)
+
+
+@test("the real slot: an autosave somebody else put there during the run stays, and is named")
+def _():
+    with World() as w, contextlib.redirect_stdout(io.StringIO()):
+        root, real = w.game / "save", w.story.begin_part
+
+        def begin(name):
+            real(name)
+            (root / "autosave backup").mkdir(exist_ok=True)
+            (root / "autosave backup" / "world.sav").write_bytes(b"not the bench's")
+        w.story.begin_part = begin
+        r, _slot = w.play(["goblins"])
+        assert r["autosaves_left"] == ["autosave backup"] and not (root / "autosave 1").exists(), sorted(p.name for p in root.iterdir())
+        assert (root / "autosave backup" / "world.sav").read_bytes() == b"not the bench's"
+        assert not (root / "autosave backup" / "ai-scenario.json").exists()
 
 
 @test("the two effect files say their package, switch and milestone")

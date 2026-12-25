@@ -179,7 +179,9 @@ class FakeSlot:
                 {"id": i, "found": True, "dead": True, "name": f"dwarf {i}", "cause": self.s["cause"]}
                 if self.s["fate_known"] else {"id": i, "found": False} for i in q["ids"]]}
         self.calls.append(op)
-        if op in ("tidy", "save", "gates", "siege_resume"):                    # (0.110) between two dangers
+        if op == "siege_resume":
+            return {"ok": True, "what": "siege", "alive": 40}
+        if op in ("tidy", "save", "gates"):                                    # (0.110) between two dangers
             return {"ok": True, "removed": [], "n": 0, "what": op}
         if self.s["refuse"] > 0:
             self.s["refuse"] -= 1
@@ -307,7 +309,7 @@ class LongFake(FakeSlot):
 
     def begin_part(self, name: str) -> None:
         t, zero, said = self.t, self.zero, self.said
-        keep = {k: getattr(self, k) for k in ("how", "plays", "scripts", "saves", "begun", "siege_args", "lag", "killed", "dropped", "reloaded", "away", "calls")}
+        keep = {k: getattr(self, k) for k in ("how", "plays", "scripts", "saves", "begun", "siege_args", "lag", "killed", "over", "dropped", "reloaded", "away", "calls")}
         FakeSlot.__init__(self, name, self.plays.get(name, self.how if name != "smoke" else "pass"),
                           {"drink": 20, **({"drink_end": 20} if name == "smoke" else {}), **self.scripts.get(name, {})})
         self.__dict__.update(keep)
@@ -316,7 +318,7 @@ class LongFake(FakeSlot):
             self.begun.append(name)
 
     def cycles(self) -> int:
-        dead = self.killed.get(11)
+        dead = self.killed.get(self.over)
         if dead is not None and self.t - dead < self.lag:
             return int(dead // 12)
         return int(self.t // 12)
@@ -367,21 +369,34 @@ class LongFake(FakeSlot):
     def game_ok(self) -> bool:
         return True
 
+    over = 11                                    # the overseer's process; a new one has a new number
+
     def pid(self, who: str):
-        return {"overseer": 11, "keeper": 12}[who]
+        if self.over in self.killed and 12 not in self.killed and self.t - self.killed[self.over] >= self.lag:
+            self.over += 2
+        return {"overseer": self.over, "keeper": 12}[who]
+
+    def runs_as(self, pid, who: str) -> bool:
+        return True
 
     def pid_alive(self, pid) -> bool:
         return pid not in self.killed
 
-    def kill_pid(self, pid) -> None:
+    def bind_last(self) -> None:
+        pass
+
+    def kill_pid(self, pid) -> bool:
         """An overseer that is ended is started again by its keeper; `back_s`: how long that takes."""
         self.calls.append(f"kill {pid}")
         self.killed[pid] = self.t
         if pid == 12 and not self.scripts.get("outlives"):
-            self.killed[11] = self.t
-        if pid == 11:
+            self.killed[self.over] = self.t
+        if pid == self.over:
             self.lag = self.scripts.get("back_s", 30)
+        return True
 
     def start_ai(self) -> None:
         super().start_ai()
+        if self.over in self.killed:
+            self.over += 2
         self.killed.clear()

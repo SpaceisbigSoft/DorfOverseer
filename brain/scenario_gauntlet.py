@@ -98,23 +98,27 @@ class Gauntlet(SL.Long):
         s, who, p = self.slot, name.split("_")[0], self.Part("smoke")
         row = {"name": name, "outcome": "void", "reasons": []}
         pid, errors = s.pid(who), s.errors() or 0
-        if not pid or s.pid_alive(pid) is not True:
+        if not pid or s.pid_alive(pid) is not True or not s.runs_as(pid, who):
             row["reasons"] = [f"the {who}'s process was not found ({pid})"]
             return row
         f, over = p.facts(), s.pid("overseer")
         self.log(f"Ending the {who} (process {pid})")
-        s.kill_pid(pid)
+        if s.kill_pid(pid) is not True:
+            row["reasons"] = [f"the {who} (process {pid}) could not be ended: nothing was tried"]
+            return row
         began, day0 = self.clock(), abs_tick(f) if f else self.tick
         outlived = None
         if who == "keeper":
             while over and s.pid_alive(over) is not False and self.clock() - began < 60:
                 self.sleep(2)
-            outlived = bool(over) and s.pid_alive(over) is not False
-            if outlived:
-                s.kill_pid(over)                          # (two of them would fight over one fort)
+            outlived = bool(over) and s.pid_alive(over) is not False and s.runs_as(over, "overseer")
+            if outlived and s.kill_pid(over) is not True:     # (two of them would fight over one fort)
+                self.broken = SL.Broken(f"the overseer (process {over}) outlived its keeper and could not be ended")
+                row["reasons"] = [str(self.broken)]
+                return row
             s.start_ai()
         base = s.cycles()
-        while s.cycles() < base + 2:
+        while s.cycles() < base + 2 or s.pid("overseer") in (None, over):      # (a new one's, not the old one's last)
             if self.clock() - began > SL.cfg("long_back_s"):
                 row.update(outcome="fail", reasons=[f"no two cycles of the overseer within {SL.cfg('long_back_s') // 60} minutes"])
                 self.mend()
@@ -129,7 +133,7 @@ class Gauntlet(SL.Long):
         return row
 
     def one(self, name: str) -> dict:
-        began, p, save = self.clock(), None, None
+        began, p, save, again = self.clock(), None, None, False
         self.slot.begin_part("smoke")
         before = {}
         try:
@@ -150,13 +154,16 @@ class Gauntlet(SL.Long):
         except self.bench.Void as e:
             outcome, reasons = "void", [str(e)]
             try:
-                self.mend()
+                again = self.mend()
             except SL.Broken as b:
                 self.broken, reasons = b, reasons + [str(b)]
         row = {**self.told(p, outcome, reasons, began), **before} if p else {"name": name, "outcome": outcome, "reasons": reasons, **before}
+        if again:
+            row["opened_again"] = True                   # (from before the part: nothing of it is there to take off)
         if p:
-            self.away, args = self.off(p)
-            row["taken_off"] = None if self.broken else self.tidy(**args) or None
+            if not self.broken and not again:
+                self.away, args = self.off(p)
+                row["taken_off"] = self.tidy(**args) or None
             if ARGS.get(name):
                 row["args"] = ARGS[name]
         if save and outcome == "fail":
@@ -210,16 +217,23 @@ class Gauntlet(SL.Long):
                 row["alone"] = {"outcome": "not played", "reasons": [f"needs about {need:.0f} real minutes, {max(0, left):.0f} left"]}
                 continue
             self.log(f"--- {name} again, alone, from {row['save']}")
-            out = Path(self.out).with_name(f"{Path(self.out).stem}-{name}-alone.json") if self.out else Path(self.slot.rundir) / f"{name}-alone.json"
+            # (the run's own name in it: an older run's result is never read for this one's)
+            alone = f"{name}-alone-{getattr(self.slot, 'run_id', 'run')}.json"
+            out = Path(self.out).with_name(f"{Path(self.out).stem}-{alone}") if self.out else Path(self.slot.rundir) / alone
+            if out.exists():
+                row["alone"] = {"outcome": "void", "reasons": [f"{out} is there already"]}
+                continue
             cmd = self.bench.run_cmd(name, {"slot_dir": str(self.slot.slot), "game_dir": str(self.slot.game), "save": row["save"]}, out, 0,
                                      ARGS.get(name) or {}) + ["--how"]
             with self.bench.Stop("Stopping: the run at work closes its game first.") as stop:
-                stop.wait((self.popen or subprocess.Popen)(cmd))
+                code = stop.wait((self.popen or subprocess.Popen)(cmd))
                 asked = stop.asked
             try:
                 r = json.loads(out.read_text(encoding="utf-8"))
             except (OSError, ValueError) as e:
-                r = {"outcome": "void", "reasons": [f"no result was written ({type(e).__name__})"]}
+                r = {"scenario": name, "outcome": "void", "reasons": [f"no result was written ({type(e).__name__})"]}
+            if not isinstance(r, dict) or r.get("scenario") != name or SL.EXIT.get(r.get("outcome")) != code and r.get("outcome") != "void":
+                r = {"outcome": "void", "reasons": [f"the result does not fit its run (exit code {code}): not believed"]}
             row["alone"] = {k: r.get(k) for k in ("outcome", "reasons", "how", "deaths", "minutes", "run_id")} | {"result": str(out)}
             if row["alone"]["outcome"] == "pass":
                 self.slot.drop(row.pop("save"), closed=True)

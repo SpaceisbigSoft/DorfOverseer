@@ -57,6 +57,16 @@ def _facts(tr, key: str) -> dict:
     return _d(_d(tr.last.get("dangers_told")).get(key))
 
 
+def _watched(rule_fn):
+    """No verdict against the fort on a look in the game that broke off: what it last told is old."""
+    def judged(tr, rule, final):
+        told = _d(tr.last.get("dangers_told"))
+        if told.get("broken"):
+            return "void", [f"the look at the danger in the game broke: {told.get('error') or 'it stood still'}"]
+        return rule_fn(tr, rule, final)
+    return judged
+
+
 def _vampire(tr, rule, final):
     how = {tr.over.get(i) for i in tr.staged}
     if tr.staged and None not in how:
@@ -144,7 +154,7 @@ def _bodies(tr, rule, final):
     return None
 
 
-KINDS = {"vampire": _vampire, "fire": _fire, "thief": _thief, "patient": _patient, "bodies": _bodies}
+KINDS = {"vampire": _vampire, "fire": _watched(_fire), "thief": _watched(_thief), "patient": _watched(_patient), "bodies": _watched(_bodies)}
 
 
 # --- the made-up game (scenario_fake) ---------------------------------------------------------------------

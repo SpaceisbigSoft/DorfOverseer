@@ -1,0 +1,116 @@
+# The gauntlet and the siege ground (0.110, packages 2.5 and 5.1)
+
+Two long games of the bench, each one command, no question asked, no tokens. Both switches are ON
+(`gauntlet_on`, `siege_ground_on` in `brain/scenario_long.py`; off by name in config.json's `switches_off`: the
+command then refuses with exit code 3).
+
+**No game has played either yet.** The Python runs against a made-up game and the Lua over strict fakes. Play the
+short game first; a first "fail" of a new danger may be the staging's fault (see "What only a game shows").
+
+| Command | What it plays | Result |
+| --- | --- | --- |
+| `gauntlet` | 19 dangers and two crash drills, one after another in one game, a quiet fort and a save before each | pass: no fail stands and twelve verdicts are valid |
+| `ground` | DF's own armies, a season apart; plain, held in until a breach, and a gate shut over a save and a load | pass: `--armies` armies that count and no fail |
+
+Exit code: 0 pass, 1 fail, 2 void, 3 refused or wrong use. The JSON of `--out` is rewritten after every part.
+
+## Once: a game of the bench's own
+
+In a fort's game nothing is saved as it goes (DF's quicksave writes over "autosave N", whosever they are): the parts
+are played without a copy before each, a failed one is not played again alone, the reload variant tries nothing.
+So make a game folder that holds no fort. The fort's game is only read; close it first, with its keeper.
+Port 5090 must be no other game's (the forts have 5000 to 5005).
+
+```powershell
+& {
+  $slot = "$HOME\Documents\DFBench-0.110"           # not a name that begins with DF-AI
+  if (Test-Path $slot) { Write-Host "$slot is there already: stop here"; return }
+  git clone --branch dev-0.110 --single-branch https://github.com/SpaceisbigSoft/DorfOverseer.git $slot
+  if ($LASTEXITCODE) { Write-Host 'The clone failed: stop here'; return }
+  python "$slot\brain\scenario_bench.py" make-game --from "$HOME\Documents\DF-AI-D" --to 'D:\DF-Bench' --port 5090
+}
+```
+
+It writes `D:\DF-Bench` and the checkout's own `config.json` and `logs\`, and refuses if either is there already. The
+source save is named by its full path, from a fort of 60 citizens or more (the siege asks for that) with more than
+two drinks a head.
+
+## 1. The first short game
+
+Four dangers, the new stagings first, and one drill. About 20 to 30 real minutes (calculated, 0.2 a game day).
+
+```powershell
+$slot = "$HOME\Documents\DFBench-0.110"
+$save = 'D:\DF-B\save\region4'
+$out = "$HOME\Documents\Claude Project Creation Logs\Dorf AI Overseer\Work\gauntlet-0.110"
+python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\DF-Bench' --save $save --out "$out\short.json" --dangers goblins patient bodies overseer_killed
+```
+
+Read in `short.json`:
+
+| Look at | Good | Else |
+| --- | --- | --- |
+| `saves` | "one before each part" | The reason stands there. No copies: the rest still counts |
+| `not_saved`, `autosaves_left`, `trouble` | not there | See below |
+| `parts[].how` | filled: `contact`, `ends`, `ticks` | Empty: the count in the game broke; `how.error` says how |
+| `patient` | a verdict with "in a bed on day N" | "never in a bed": did DF ever make a job to carry him in? If not, the staging is at fault, not the fort |
+| `bodies` | `laid` 5 | "no corpse was ever seen": the killing leaves none; void, no fault of the fort |
+| `overseer_killed` | "at work again after N s" | The keeper's console in the run's `logs` folder |
+
+Then the other new stagings, about 60 to 90 minutes, since the vampire alone may take 40 game days:
+
+```powershell
+python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\DF-Bench' --save $save --out "$out\new.json" --dangers walking_dead surface_fire thief keeper_killed vampire
+```
+
+## 2. The whole list
+
+Without `--dangers`. By its estimate some 80 real minutes of game days, more with the waiting between two; give it a night.
+`--minutes N` begins nothing that would end after N real minutes and tells what was left out. A part that was void
+gets a second go at the end; a failed one is played again alone from the save made just before it: passed there, the
+fort was worn by what came before, which is told and is no fail (`--no-repeat` leaves that out).
+
+```powershell
+python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\DF-Bench' --save $save --out "$out\full.json" --minutes 420
+```
+
+## 3. The siege ground
+
+First two armies, one of them the reload variant; then the eight.
+
+```powershell
+python "$slot\brain\scenario_bench.py" ground --slot-dir $slot --game-dir 'D:\DF-Bench' --save $save --out "$out\ground-2.json" --armies 2 --gap 20 --variants plain reload
+python "$slot\brain\scenario_bench.py" ground --slot-dir $slot --game-dir 'D:\DF-Bench' --save $save --out "$out\ground.json" --armies 8 --minutes 480
+```
+
+A line is `held` (nobody got in), `breached` (somebody did, and the fort dealt with it) or `fail`. `parley`, `raid`,
+`no army` and `void` do not count: the next army is asked for at once. `void` too when it cannot be known: a citizen's
+fate not read, days without facts, the inside not read, the army gone after the load.
+
+As jobs of a night queue: kinds `gauntlet` and `ground` (`tools/night_queue.py`), the options above as `args`.
+
+## To stop it, and what stays behind
+
+- Ctrl+C once: the overseer is stopped, the game closed, what was played is written.
+- The copy before a failed danger stays (`parts[].save`), for a look or another try with
+  `run --scenario <name> --how --save "<that path>"`. The first copy stays too. `clean --game-dir 'D:\DF-Bench'` lists them, `--delete` deletes them.
+- `autosaves_left`: an autosave without the run's own mark, or changed since. It is never deleted, and while it is there the
+  next run saves nothing. Look at it, then move it out of `D:\DF-Bench\save` by hand.
+- "the game or the overseer may still run": nothing was deleted and nothing played again. Close both by hand, then `clean`.
+
+## Between two dangers
+
+What the last one left is taken off the map without a corpse (`taken_off`, `cleared`). Then the fort has to be quiet for
+half a day: nothing loose, no alarm, the surface gates that stood open when the game began open again, two drinks a head.
+A gate still shut after a quiet day is opened by the bench (`opened`); one that sticks for three days is told (`gates_shut`)
+and the next part is played if another way in is open. After 14 days without quiet that part is void; three such in a
+row end the game.
+
+## What only a game shows
+
+- Does DF carry a dwarf to bed who was struck down by hand (unconscious, dry, the care flags set)?
+- Does a snatcher made by hand move and steal? Gone fewer than 20 tiles: void.
+- Do the vampire's and the undead's flags hold past the first ticks?
+- Do goblins killed at once leave corpses?
+- Does the AI see a fire set in `world.event.fires`? Its own fire report reads flows.
+- Does a siege go on after a save and a load?

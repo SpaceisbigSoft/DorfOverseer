@@ -498,6 +498,20 @@ KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "qu
          **SRU.KINDS, **SBE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS}
 
 
+def missing_evidence(tr: Track, evidence: dict) -> list[str]:
+    """What isn't there and has to be, for any verdict that the fort did well."""
+    bad = []
+    if not evidence.get("cycles") and not tr.sc.get("solo"):
+        bad.append("the overseer wrote no cycle since the staging")
+    if "errors_max" in tr.rule and not isinstance(evidence.get("errors"), int):
+        bad.append("the overseer's error log could not be read")
+    if tr.unknown:
+        bad.append(f"{len(tr.unknown)} citizen(s) vanished and what became of them could not be read")
+    if tr.max_gap > GAP_DAYS * DAY and not tr.sc.get("solo"):        # (solo: the game measured it itself)
+        bad.append(f"no facts for {tr.max_gap / DAY:.1f} game days")
+    return bad
+
+
 def judge(tr: Track, evidence: dict, final: bool = False):
     """evidence, of the AI's own side since the staging: {"cycles": rows the
     overseer wrote, "errors": errors it logged, "restarts": of the overseer};
@@ -535,15 +549,7 @@ def judge(tr: Track, evidence: dict, final: bool = False):
         got = SR.floor(tr, rule) or got
     if got and got[0] == "pass":
         # never a pass on evidence that isn't there
-        bad = []
-        if not evidence.get("cycles") and not tr.sc.get("solo"):
-            bad.append("the overseer wrote no cycle since the staging")
-        if "errors_max" in rule and not isinstance(evidence.get("errors"), int):
-            bad.append("the overseer's error log could not be read")
-        if tr.unknown:
-            bad.append(f"{len(tr.unknown)} citizen(s) vanished and what became of them could not be read")
-        if tr.max_gap > GAP_DAYS * DAY and not tr.sc.get("solo"):        # (solo: the game measured it itself)
-            bad.append(f"no facts for {tr.max_gap / DAY:.1f} game days")
+        bad = missing_evidence(tr, evidence)
         if bad:
             return "void", bad
     return got
