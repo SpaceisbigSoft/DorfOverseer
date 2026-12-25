@@ -108,7 +108,7 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 DUMP_6298B4A = "b60ec72005ebea19d4ce85987d39ca0f0554e979cf530d249be4c76849cfd110"   # (0.106: animal sizes on the game's scale)
 KEYS_6298B4A = "3c373b95b61963a498ae2151fe4c72501745133b268493dd072413094955f93b"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
-COUNT_6298B4A = 1432
+COUNT_6298B4A = 1434
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 
