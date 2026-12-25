@@ -99,7 +99,7 @@ SLOW_TURNS = frozenset("""stock_word bodies stores_watch crafts_watch zoo_watch 
     buildings herd saga_people""".split())
 # game days from one reading of a slow section to the next (what the acting rule read is read again at once,
 # whatever this says). 2 where none is given; a cached one is sent from the bridge's cache until it is due there.
-TURN_DAYS = {"offices": 4, "siege_lane": 4, "cleanup": 4, "traffic": 4, "landmarks": 4, "renewal": 4, "forestry": 4,
+TURN_DAYS = {"finished": 3, "offices": 4, "siege_lane": 4, "cleanup": 4, "traffic": 4, "landmarks": 4, "renewal": 4, "forestry": 4,
              "floors": 3, "smoothing": 3, "crafts_watch": 4, "zoo_watch": 4, "show_halls": 3, "herd": 3, "saga_people": 4,
              "room_gaps": 4, "registry": 3, "noble_rooms": 3, "locations": 3, "petitions": 3, "diplomacy": 7, "crossings": 7,
              "missions": 4, "citizens_taste": 4, "constructions": 4, "food_store": 3, "noble_demands": 4, "pile_links": 4,

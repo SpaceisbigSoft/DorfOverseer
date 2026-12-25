@@ -147,7 +147,7 @@ def _():
 if R.LuaRuntime is not None:
     @test("lua: the same short survey may go in a batch, a longer one not; both ends know the same number")
     def _():
-        src = (ROOT / "lua/ai-bridge.lua").read_text(encoding="utf-8")
+        src = (ROOT / "lua/ai-bridge-features.lua").read_text(encoding="utf-8")
         at = src.index("function short_survey(a)")
         L = R.LuaRuntime()
         f = L.execute(src[at:src.index("\nend\n", at) + 5] + "return short_survey")
@@ -175,6 +175,36 @@ if R.LuaRuntime is not None:
         r = env.refresh_shelter()
         assert r.tiles == 28 * 16, dict(r)
         assert n["des"] == 28 * 16 and n["tt"] == 28 * 256, dict(n)
+
+    @test("lua: one command looks each script up once; a failed look-up is asked again; after it the real one is back")
+    def _():
+        src = (ROOT / "lua/ai-bridge-features.lua").read_text(encoding="utf-8")
+        L = R.LuaRuntime(unpack_returned_tuples=True)
+        f = L.execute(src[src.index("SCRIPTS_KEPT = nil"):] + r"""
+            ASKED, ON, HELD = {}, true, nil
+            local mods = {['ai-util'] = {SPEED_ON = true}, a = {}}
+            local function real(n) ASKED[n] = (ASKED[n] or 0) + 1; mods['ai-util'].SPEED_ON = ON; return mods[n] or error('no ' .. n) end
+            dfhack = {reqscript = real, BASE_G = _G}
+            reqscript = real
+            return function(how)
+              ASKED = {}
+              local ok, r = with_kept_scripts(function(args)
+                HELD = reqscript
+                for i = 1, 50 do assert(reqscript('a') == mods.a and dfhack.reqscript('a') == mods.a); pcall(reqscript, 'gone') end
+                if how == 'throw' then error('it broke') end
+                return {n = SCRIPTS_KEPT and SCRIPTS_KEPT.asked, x = args[1]}
+              end, {7})
+              assert(reqscript == real and dfhack.reqscript == real and SCRIPTS_KEPT == nil)
+              local a = ASKED.a
+              HELD('a'); HELD('a')
+              return ok, r, a, ASKED.gone, ASKED.a - a
+            end""")
+        ok, r, a, gone, after = f("ok")
+        assert ok and r["n"] == 150 and r["x"] == 7 and (a, gone, after) == (1, 50, 2), (ok, a, gone, after)
+        ok, r, a, _g, _a = f("throw")
+        assert not ok and "it broke" in r and a == 1
+        L.execute("ON = false")
+        assert f("ok")[2] == 100, "the speed switch off: the disk each time, as before"
 
 
 if __name__ == "__main__":

@@ -115,17 +115,21 @@ local function stair_tt(tt)
     return v
 end
 
--- visit(x, y, g) for each walkable tile of a block, and each stair
+-- visit(x, y, g) for each walkable tile of a block, and each stair; the cavern's own tiles left out ((0.111) they are
+-- no way out of it, and each was asked for by name first: 50 ms of every report, and no pass was whole after 30 days in the game of 25 Dec)
 function each_walkable(bx, by, z, visit)
     if CELLS_FN then return CELLS_FN(bx, by, z, visit) end
     local b = dfhack.maps.getTileBlock(bx * 16, by * 16, z)
     if not b then return end
-    local w, tts = b.walkable, b.tiletype
+    local w, tts, des = b.walkable, b.tiletype, b.designation
     for lx = 0, 15 do
-        local row, tr = w[lx], tts[lx]
+        local row, tr, dr = w[lx], tts[lx], des and des[lx]
         for ly = 0, 15 do
             local g = row[ly]
-            if g ~= 0 or stair_tt(tr[ly]) then visit(bx * 16 + lx, by * 16 + ly, g) end
+            if g ~= 0 or stair_tt(tr[ly]) then
+                local f = dr and dr[ly]
+                if not (f and (f.feature_global or f.feature_local)) then visit(bx * 16 + lx, by * 16 + ly, g) end
+            end
         end
     end
 end

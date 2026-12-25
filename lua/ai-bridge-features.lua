@@ -357,3 +357,31 @@ table.insert(PULSE_SECTIONS, 'stale_parts')
 table.insert(PULSE_SECTIONS, 'features')
 
 merge_features()
+
+-- (0.111) a water survey's slice of half a second at most may go with the others
+function short_survey(a)
+    local s = type(a.seconds) == 'number' and a.seconds or 0
+    return a.type == 'survey_water' and s > 0 and s <= 0.5
+end
+
+-- (0.111, 2.7) reqscript asks the disk each time (findScript, two file dates; dfhack.lua script_environment) and some
+-- readers call it for every tile or item. The files can't change while one command holds the game: each is looked up
+-- once in it. Off with the speed switch (ai-util SPEED_ON); a look-up that fails is not kept.
+SCRIPTS_KEPT = nil                       -- {asked, read} of the command under way
+function with_kept_scripts(fn, args)
+    local G = dfhack.BASE_G or _G
+    local real = rawget(G, 'reqscript')
+    local okw, on = pcall(function() return real('ai-util').SPEED_ON == true end)
+    if type(real) ~= 'function' or SCRIPTS_KEPT or not (okw and on) then return xpcall(fn, debug.traceback, args) end
+    local kept, n, old = {}, {asked = 0, read = 0}, dfhack.reqscript
+    local function quick(name)
+        n.asked = n.asked + 1
+        local e = SCRIPTS_KEPT == n and kept[name]       -- (one who kept this function past the command: the real one)
+        if not e then e = real(name); n.read = n.read + 1; kept[name] = e end
+        return e
+    end
+    SCRIPTS_KEPT, G.reqscript, dfhack.reqscript = n, quick, quick
+    local ok, r = xpcall(fn, debug.traceback, args)
+    SCRIPTS_KEPT, G.reqscript, dfhack.reqscript = nil, real, old
+    return ok, r
+end

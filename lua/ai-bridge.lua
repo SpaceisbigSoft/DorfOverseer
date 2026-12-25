@@ -649,7 +649,7 @@ function perf_section(sections, cached, total_ms, tick)
             end
         end)
         return {
-            slices = slices,
+            slices = slices, scripts = SCRIPTS_KEPT,
             units = (function() local oku, n = pcall(function() return reqscript('ai-unit-kinds').counts() end); return oku and n or nil end)(),
             parts = (function() local okp, m = pcall(function() return sections.military and reqscript('ai-military').PART_MS end); return okp and m and {military = m} or nil end)(),
             sections = sections, cached = cached,
@@ -916,12 +916,6 @@ BATCH_NEVER.open_meeting = true   -- (0.105.47) drives a screen
 BATCH_NEVER.close_world = true    -- (0.105.48, K9) drives a screen over later frames
 BATCH_NEVER.send_envoy = true     -- (0.106 missions) as send_mission
 
--- (0.111) a water survey's slice of half a second at most may go with the others
-function short_survey(a)
-    local s = type(a.seconds) == 'number' and a.seconds or 0
-    return a.type == 'survey_water' and s > 0 and s <= 0.5
-end
-
 function cmd_batch(args)
     if not in_fort() then return NOT_IN_FORT end
     local text = table.concat(args, ' ')
@@ -1135,8 +1129,11 @@ local function main(args)
     end
     -- (0.106) the features' on_load, once a map load or a reload of their file:
     -- before a command that runs their code, else after (mapload: the gates first)
-    if name == 'act' or name == 'batch' or name == 'state' then features_sync() end
-    local ok, result = xpcall(fn, debug.traceback, args)
+    local works = name == 'act' or name == 'batch' or name == 'state'
+    if works then features_sync() end
+    local ok, result
+    if works then ok, result = with_kept_scripts(fn, args)       -- (0.111) ai-bridge-features
+    else ok, result = xpcall(fn, debug.traceback, args) end
     features_sync()
     if not ok then
         return {ok = false, error = tostring(result)}
