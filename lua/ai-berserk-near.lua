@@ -27,6 +27,7 @@ PAST, PAST_NOW = 4, 6          -- a path this near him leads past him, for one w
 STEPS = 80                     -- steps of a path read
 PEOPLE = 40                    -- civilians looked at in one look, the nearest
 TURNS, PATCH = 3, 2            -- a civilian turned back so often; tiles round him made shelter
+TURN_TICKS = 20                -- turned again sooner than this: the same time (the looks can be 3 ticks apart)
 FETCH_FAR = 12                 -- a soldier this near him is not freed from his work to fetch a weapon
 SAY_EVERY, SAY_MAX, SAY_N = 100, 10, 8     -- who stands near him, in the log
 PATCH_KEY = 'ai-overseer/berserk-patch'    -- {rows = {{x, y, z}}}: shelter tiles of ours, for a save loaded again
@@ -220,20 +221,21 @@ function turn_back(S, found, t)
         if c.military.squad_id == -1 then table.insert(list, {c = c, d = apart(c.pos, found[1].pos)}) end
     end
     table.sort(list, function(p, q) return p.d < q.d or p.d == q.d and p.c.id < q.c.id end)
-    S.turned = S.turned or {}
+    S.turned, S.turned_at = S.turned or {}, S.turned_at or {}
     local n = 0
     for i = 1, math.min(#list, PEOPLE) do
         local c = list[i].c
         local k = tostring(c.id)
-        if (S.turned[k] or 0) < TURNS and B().TOOLS.fit(c) and leads_past(c.pos, path_of(c), found) then
+        local again = S.turned_at[k] ~= nil and t - S.turned_at[k] < TURN_TICKS
+        if (again or (S.turned[k] or 0) < TURNS) and B().TOOLS.fit(c) and leads_past(c.pos, path_of(c), found) then
             local tiles = draw(S, b, c, found)
             -- in the shelter where he stands? else he would only set out again
             if tiles > 0 or dfhack.burrows.isAssignedTile(b, xyz2pos(c.pos.x, c.pos.y, c.pos.z)) then
-                S.turned[k] = (S.turned[k] or 0) + 1
+                if not again then S.turned[k], S.turned_at[k] = (S.turned[k] or 0) + 1, t end
                 pcall(U.drop_job, c, true)
                 pcall(function() reqscript('ai-threats').drop_path(c) end)
                 n = n + 1
-                if S.turned[k] == 1 then
+                if S.turned[k] == 1 and not again then
                     B().TOOLS.say('turned back', ('%s at x%d y%d z%d: the way led past him'):format(U.name_of(c, dfhack.df2utf), c.pos.x, c.pos.y, c.pos.z))
                 end
             end
@@ -246,7 +248,8 @@ end
 -- put_back: a tile cut out while it was ours went back in there.)
 function over(S)
     wake('over', S)
-    S.turned, S.people_at, S.people_n = nil, nil, nil
+    coming('over', S)
+    S.turned_at, S.turned, S.people_at, S.people_n = nil, nil, nil, nil
     if next(patches(S)) == nil then return end
     local ok, b = pcall(function()
         local So = reqscript('ai-society')

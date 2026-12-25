@@ -591,11 +591,11 @@ local function draft(S, u, t, men, need)
         local okw, cursed = pcall(function() return reqscript('ai-threats').were_cursed(c) end)
         if fit(c) and dfhack.units.isAdult(c) and c.military.squad_id == -1 and not mothers[c.id] and groups[group(c.pos)]
                 and okh and not held and okw and not cursed and not Mi.draft_bar(c) then
-            table.insert(cands, {u = c, v = arms(c), r = near('coming', 'ready', c) ~= false, d = far(c.pos, u.pos) + 3 * math.abs(c.pos.z - u.pos.z)})
+            table.insert(cands, {u = c, v = arms(c), r = near('coming', 'rank', c) or 0, d = far(c.pos, u.pos) + 3 * math.abs(c.pos.z - u.pos.z)})
         end
     end
     -- (0.109.1) the best fighters first; of two alike the one without an office
-    table.sort(cands, function(a, b) if a.r ~= b.r then return a.r end return a.v > b.v or a.v == b.v and (a.d < b.d or a.d == b.d and a.u.id < b.u.id) end)
+    table.sort(cands, function(a, b) if a.r ~= b.r then return a.r > b.r end return a.v > b.v or a.v == b.v and (a.d < b.d or a.d == b.d and a.u.id < b.u.id) end)
     if #cands < least then S.draft_why = 'fewer than two adults fit for it' return end
     -- how many: two, and more with a weapon on them while they are too weak for him
     local want = least
@@ -876,7 +876,7 @@ local function goers(S, b, u, men, his, at, crowd, t)
     local span = at and SPAN_HELP or SPAN
     local function ok(set) return enough(set, his, his_w, at) end
     -- (0.109.4) nobody near him: no hurry, they go in from close by as one
-    if not at and t - b.since < LATE and near('coming', 'free', S, u, others(u)) == false then return near('coming', 'knot', S, b, men, his_w, ok, t) end
+    if not at and t - b.since < LATE and near('coming', 'free', S, u, others(u)) == false then return near('coming', 'knot', S, b, u, men, his_w, ok, t) end
     local armed = with_weapon(men)
     if crowd then
         local melee = {}
@@ -944,7 +944,7 @@ local function find_spot(S, u, men, list)
     local groups = {}
     for _, m in ipairs(men) do groups[group(m.u.pos)] = true end
     if #men == 0 then groups = groups_of(S, u) end
-    local by = near('coming', 'spot', S, u, groups, ring)      -- (0.109.4) nobody near him: close by, or at his shut door
+    local by = near('coming', 'spot', S, u, groups, ring, men)      -- (0.109.4) nobody near him: close by, or at his shut door
     if by then return by end
     local function away(p)
         local d
@@ -1142,8 +1142,9 @@ local function one(S, u, t)
     -- a cell of the killers' he was locked in under the old rule: open
     if seen.n == CONFIRM then pcall(function() reqscript('ai-killers').let_berserk_go(u) end) end
     local list = others(u)
-    local at = civilians_near(u, list, AT_TILES) > 0
-    if together_on() then return as_one(S, u, t, row, list, at or near('at_ours', u, list) == true) end
+    local by = near('coming', 'reach', S, u, list) or list      -- (0.109.4) shut in: nobody beyond the door
+    local at = civilians_near(u, by, AT_TILES) > 0
+    if together_on() then return as_one(S, u, t, row, list, at or near('at_ours', u, by) == true) end
     local rows, all, armed = squads_for(S, u)
     if armed == 0 and draft(S, u, t) then rows, all, armed = squads_for(S, u) end
     if armed < all then arm_up(S, t) end
