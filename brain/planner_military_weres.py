@@ -191,19 +191,6 @@ def yield_clears(proposals: list) -> None:
     proposals[:] = [p for p in proposals if not (getattr(p, "gives_way", False) and _d(p.action).get("squad_id") in busy)]
 
 
-def free_squads(s: dict, cfg: dict) -> list:
-    """The squads with an AI-free hand: able to fight, not guarding a gate,
-    not on the player's own orders."""
-    out = []
-    for q in _l(_d(s.get("military")).get("squads")):
-        if not isinstance(q, dict) or q.get("id") is None or not can_fight(q, cfg) or q.get("guarding"):
-            continue
-        if int(q.get("orders") or 0) > int(q.get("ai_orders") or 0):
-            continue                       # the player's own orders: theirs
-        out.append(q)
-    return out
-
-
 # --- (0.106 weres) who fights a beast -----------------------------------------------------
 # F, 5 Dec: the curse goes by the bite, and the bite to whoever fights hand to hand.
 # All four squads went at one were in the open and it bit a recruit drafted ten days
