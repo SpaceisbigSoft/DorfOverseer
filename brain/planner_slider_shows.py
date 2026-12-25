@@ -1,13 +1,16 @@
-"""Sliders that showed nothing in a grown fort (0.110, 7.2): Craft, Piety and Justice.
+"""Sliders that showed little or nothing in a grown fort (0.110, 7.2): Craft, Piety, Justice; Outsiders and Noble deference at +.
 
 Replayed over 38 reports, Craft at +100 changed no action in any of them, Piety and Justice only which great hall
-comes next. Each meaning stays what the window says; each now has something it adds and something it withholds, in a
+comes next; Outsiders and Noble deference withheld much at -100 and added nothing at +100. Each meaning stays what the window says; each now has something it adds and something it withholds, in a
 fort that is fed, calm and past its first dwarves (`saga_sliders_citizens`):
 
   Craft    "quantity over quality" - "fine work"     statues kept ready for the halls: none - 1 - 4
   Piety    "ignores religion" - "devout: temples"    a temple is dressed with statues until it is worth
                                                      nothing - 400 - 1,600 (DF's own first tier is 2,000)
   Justice  "lenient" - "harsh"                       a cell has a bed and a chair - a bed - its chain alone
+  Outsiders "a bigger tavern"                       + the poorest tavern is dressed: from +50 up to 800, +100 1,600
+  Deference "indulge them: every room"              + a noble's room is made worth more than the office asks:
+                                                      half as much again from +50, twice at +100
 
 One small thing at a time, days apart; nothing is ever taken away. Off (`saga_sliders_on`): as before.
 ext["saga"]["cells"]: {zone id of a cell: what was put into it}.
@@ -19,9 +22,10 @@ from digest import _d, _l
 from planner_core import Proposal, abs_tick, food_per_dwarf, queued, stone_short, young_fort, zone_full_days
 from util import int_or_none as _int
 
-RULES = ("saga_statues", "saga_shrine", "saga_cell")
+RULES = ("saga_statues", "saga_shrine", "saga_tavern", "saga_court", "saga_cell")
 CONFIG = {"saga_sliders_on": True, "saga_sliders_citizens": 40, "saga_shrine_value": 400,
-          "saga_statues_cooldown_ticks": 14 * 1200, "saga_shrine_cooldown_ticks": 7 * 1200, "saga_cell_cooldown_ticks": 7 * 1200}
+          "saga_statues_cooldown_ticks": 14 * 1200, "saga_shrine_cooldown_ticks": 7 * 1200, "saga_cell_cooldown_ticks": 7 * 1200,
+          "saga_tavern_cooldown_ticks": 7 * 1200, "saga_court_cooldown_ticks": 7 * 1200}
 
 
 def _n(v) -> int:
@@ -67,7 +71,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if cfg.get("saga_sliders_on") is not True or not calm(s, ctx):
         return
     t, sup, now = ctx.traits, _d(s.get("supplies")), abs_tick(s)
-    craft, piety, justice = (t.get(k, 0) or 0 for k in ("craftsmanship", "piety", "justice"))
+    craft, piety, justice, guests, court = (t.get(k, 0) or 0 for k in ("craftsmanship", "piety", "justice", "outsiders", "deference"))
 
     def place(rule_, zone, what, why):
         cell = {rule_[5:]: True}                     # "cell" or "shrine": for record() and the effects; the bridge doesn't read it
@@ -78,14 +82,33 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if want and have is not None and have < want and not queued(s, {"stone_statue", "metal_statue"}) and not stone_short(s, 20):
         proposals.append(Proposal("saga_statues", {"type": "work_order", "recipe": "stone_statue", "amount": min(2, want - have)},
                                   f"Craft {int(craft):+d}: {have} statue(s) ready for the halls, {want} kept", 7, True))
-    top = temple_worth(piety, cfg["saga_shrine_value"])
-    if top and have and "locations" not in _d(s.get("_errors")):
-        poor = [e for e in _l(_d(s.get("locations")).get("list")) if isinstance(e, dict) and e.get("type") == "TEMPLE" and _l(e.get("zones"))
+    spare = _n(have)
+
+    def dress(rule_, kind, word, top, why):
+        """A free statue into the poorest hall of this kind worth less than `top`."""
+        poor = [e for e in _l(_d(s.get("locations")).get("list")) if isinstance(e, dict) and e.get("type") == kind and _l(e.get("zones"))
                 and not e.get("inactive") and _int(e.get("value")) is not None and e["value"] < top
                 and zone_full_days(ctx.memory, _l(e["zones"])[0], now) is None]
-        if poor:
-            e = min(poor, key=lambda e: e["value"])
-            place("saga_shrine", e["zones"][0], "statue", f"Piety {int(piety):+d}: a temple worth {e['value']} of the {top} it should be: a statue in it")
+        if not poor or "locations" in _d(s.get("_errors")):
+            return 0
+        e = min(poor, key=lambda e: e["value"])
+        place(rule_, e["zones"][0], "statue", f"{why}: a {word} worth {e['value']} of the {top} it should be: a statue in it")
+        return 1
+    top = temple_worth(piety, cfg["saga_shrine_value"])
+    if top and spare > 0:
+        spare -= dress("saga_shrine", "TEMPLE", "temple", top, f"Piety {int(piety):+d}")
+    if guests >= 50 and spare > 0:
+        spare -= dress("saga_tavern", "INN_TAVERN", "tavern", temple_worth(guests, cfg["saga_shrine_value"]), f"Outsiders {int(guests):+d}")
+    if court >= 50 and spare > 0 and "noble_demands" not in _d(s.get("_errors")):
+        times = 1.5 if court < 100 else 2
+        rooms = [r for n in _l(_d(s.get("noble_demands")).get("nobles")) for r in _l(_d(n).get("rooms")) if isinstance(r, dict)
+                 and _int(r.get("zone_id")) is not None and _n(r.get("need")) > 0 and _n(r.get("need")) <= _n(r.get("value")) < times * r["need"]
+                 and not _n(r.get("statues_pending")) and _n(r.get("statues")) < cfg["noble_room_statues_max"]
+                 and zone_full_days(ctx.memory, r["zone_id"], now) is None]
+        if rooms:
+            r = min(rooms, key=lambda r: r["value"] / r["need"])
+            place("saga_court", r["zone_id"], "statue", f"Noble deference {int(court):+d}: a noble's {r.get('kind')} worth {r['value']}, "
+                  f"up to {int(times * r['need'])} though the office asks {r['need']}: a statue in it")
     things = cell_wants(justice)
     if things and "justice" not in _d(s.get("_errors")):
         cells = _d(_d(getattr(ctx.memory, "ext", None)).get("saga")).get("cells")

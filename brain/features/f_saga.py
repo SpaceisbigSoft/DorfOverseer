@@ -115,7 +115,7 @@ def note_cycle(s: dict, memory, cfg: dict):
 
 FEATURE = {
     "name": "saga",
-    "config": {**_shows.CONFIG,        # (0.110, 7.2) Craft, Piety and Justice in a grown fort (brain/planner_slider_shows.py)
+    "config": {**_shows.CONFIG,        # (0.110, 7.2) Craft, Piety, Justice, Outsiders, Deference in a grown fort (brain/planner_slider_shows.py)
                "saga_on": True,
                "saga_camera_taste_on": True,    # (0.110, 4.7) stories to their end, people before places (lua/ai-camera-taste.lua)
                "saga_character_on": True,       # (0.110, 7.3) quirks and ages after year one, names of their own (brain/character.py)

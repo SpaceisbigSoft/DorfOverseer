@@ -1,7 +1,7 @@
 """What package 7.2 (every slider shows) should be seen to do. Read by the lane `report`."""
 PACKAGE = "7.2"
 SWITCH = "saga_sliders_on"
-TITLE = "Craft, Piety and Justice show in a grown fort"
+TITLE = "Craft, Piety, Justice, Outsiders and Noble deference show in a grown fort"
 
 
 def _temples(r):
@@ -30,10 +30,10 @@ def _dearer(before, now, action, result):
 
 
 def _shrine(action, result):
-    return action.get("shrine") is True
+    return action.get("shrine") is True or action.get("tavern") is True
 
 
-EFFECTS = [{"action": "place_in_zone", "what": "the temple is worth more", "within_days": 21, "check": _dearer, "when": _shrine}]
+EFFECTS = [{"action": "place_in_zone", "what": "the hall is worth more", "within_days": 21, "check": _dearer, "when": _shrine}]
 MEASURES = [{"name": "the poorest temple's worth", "read": _temples, "good": ">= 400 (Piety 0), >= 1600 (Piety +100)"},
             {"name": "statues ready for the halls", "read": _statues, "good": ">= 1"}]
 DONE = ("each slider changes an action, or the style of a level, at both ends in a third of the saved reports "

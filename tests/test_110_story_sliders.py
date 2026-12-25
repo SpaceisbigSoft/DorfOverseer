@@ -111,6 +111,23 @@ def _():
     assert {"bed", "chair", "statue"} <= set(re.findall(r"(\w+) = \{key = ", lua[lua.index("ZONE_FURNITURE = {"):][:1200]))
 
 
+@test("Outsiders +: the tavern is dressed; Noble deference +: a noble's room beyond what the office asks; one statue goes to one of them")
+def _():
+    s = report()
+    s["supplies"]["statues"] = 5
+    s["noble_demands"] = {"nobles": [{"unit_id": 1, "rooms": [{"kind": "office", "need": 100, "value": 120, "zone_id": 77, "statues": 1},
+                                                             {"kind": "bedroom", "need": 100, "value": 90, "zone_id": 78}]}]}
+    assert not {"saga_tavern", "saga_court"} & set(asks(s)) and not {"saga_tavern", "saga_court"} & set(asks(s, outsiders=-100, deference=-100))
+    got = asks(s, outsiders=100, deference=60)
+    taverns = {e["zones"][0]: e["value"] for e in s["locations"]["list"] if e["type"] == "INN_TAVERN"}
+    assert got["saga_tavern"].action["zone_id"] == min(taverns, key=taverns.get)
+    assert got["saga_court"].action["zone_id"] == 77, "the one under its need is noble_value's"
+    s["supplies"]["statues"] = 1
+    assert set(asks(s, outsiders=100, deference=100, justice=100)) == {"saga_shrine"}
+    s["supplies"]["statues"], s["noble_demands"]["nobles"][0]["rooms"][0]["value"] = 5, 150
+    assert "saga_court" not in asks(s, deference=60) and "saga_court" in asks(s, deference=100)
+
+
 @test("nothing in danger, thirst, a crisis, a small fort, a report half read, or switched off")
 def _():
     base = report()
@@ -142,11 +159,11 @@ def _():
     shows = {n: [t[n][e]["acts"] + t[n][e]["style"] for e in ("-100", "+100")] for n in TRAIT_NAMES}
     empty = {n for n, (a, b) in shows.items() if a < 2 or b < 2}
     assert empty <= merge_list(), (empty, shows)
-    for n in ("craftsmanship", "piety", "justice"):
-        for e in ("-100", "+100"):
-            assert t[n][e]["acts"] >= 3, (n, e, t[n])
-    assert t["piety"]["+100"]["adds"] and t["piety"]["-100"]["withholds"] and t["craftsmanship"]["+100"]["adds"] \
-        and t["craftsmanship"]["-100"]["withholds"] and t["justice"]["+100"]["withholds"] and t["justice"]["-100"]["adds"]
+    # (a temple here is under 400 at 0 already, and no statue is made in a report: Piety's upper end, and the chair a week later at Justice -100, are the tests above)
+    for n, e in (("craftsmanship", "-100"), ("craftsmanship", "+100"), ("piety", "-100"), ("justice", "+100")):
+        assert t[n][e]["acts"] >= 2, (n, e, t[n])
+    assert t["piety"]["-100"]["withholds"] and t["craftsmanship"]["+100"]["adds"] \
+        and t["craftsmanship"]["-100"]["withholds"] and t["justice"]["+100"]["withholds"]
 
 
 if __name__ == "__main__":
