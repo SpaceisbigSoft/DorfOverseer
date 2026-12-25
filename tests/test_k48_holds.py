@@ -84,7 +84,7 @@ def planner_rules() -> set:
                      ("planner_industry.py", "p.rule"), ("review.py", "rule"),
                      ("planner_muster.py", "str(r.get('rule') or key)"),
                      # (0.110) every name of these stands in its feature's `classes`
-                     ("planner_crafts.py", "f'crafts_{kind}'"), ("planner_defence.py", "rule")}
+                     ("planner_crafts.py", "f'crafts_{kind}'"), ("planner_defence.py", "rule"), ("planner_slider_shows.py", "rule_")}
     new = sorted(set(dynamic) - known_dynamic)
     assert not new, f"a rule name made at run time this test doesn't know: {new}"
     return names
