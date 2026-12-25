@@ -150,6 +150,12 @@ def _():
     assert run(s, m)[0]["disposal_place_dump"].action["inside"] is True
     s["settings"]["traits"].update(outsiders=0, surface=0)
     assert run(s, m)[0]["disposal_place_dump"].action["inside"] is False
+    # (0.111) one dump: not beside another rule's of this cycle; one being moved is none
+    from planner_core import Proposal
+    from planner_industry_disposal import dump_asked
+    P = lambda **a: [Proposal("x", a, "", 4)]  # noqa: E731
+    assert dump_asked(P(type="place_surface", kind="dump")) and dump_asked(P(type="place_dump", inside=False))
+    assert not dump_asked(P(type="place_surface", kind="refuse")) and not dump_asked(P(type="place_dump", inside=False, move=True))
     # little junk and nothing marked: no dump asked for
     m.census["items"]["forbidden"].update(worn=0, by_reason={"other_dead": 5})
     assert "disposal_place_dump" not in run(s, m)[0]

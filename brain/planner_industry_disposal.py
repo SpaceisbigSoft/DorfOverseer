@@ -199,6 +199,12 @@ def disposal_report(s: dict) -> dict | None:
     return d if isinstance(d, dict) and "error" not in d else None
 
 
+def dump_asked(proposals: list) -> bool:
+    """(0.111) A garbage dump is on its way this cycle already (miasma_dump, the slow game's): one is enough."""
+    return any(p.action.get("type") == "place_dump" and not p.action.get("move")
+               or p.action.get("type") == "place_surface" and p.action.get("kind") == "dump" for p in proposals)
+
+
 def disposal_places_dump(s: dict, rules: dict | None = None) -> bool:
     """(0.105.27 fixes) Whether _disposal_rules sees to the garbage dump: a
     disposal report and the Rules key at `dump` or `destroy`. Otherwise (no
@@ -462,7 +468,7 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     junk = worn + sum(reason.get(r, 0) for r in dump_why if r != "own_dead")
     traits = _traits(s) if isinstance(s.get("settings"), dict) else {}
     inside = (int(traits.get("outsiders", 0) or 0) <= -50 or int(traits.get("surface", 0) or 0) <= -50)
-    if not zones and (junk >= cfg["disposal_dump_min"] or int(dis.get("marked_dump") or 0) > 0):
+    if not zones and not dump_asked(proposals) and (junk >= cfg["disposal_dump_min"] or int(dis.get("marked_dump") or 0) > 0):
         proposals.append(Proposal("disposal_place_dump", {"type": "place_dump", "inside": inside},
                                   f"{junk} worn or useless items lie about and there is no garbage dump: make one "
                                   + ("inside the fort, near the entrance (a fort that keeps to itself)" if inside
