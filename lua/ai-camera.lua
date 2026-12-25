@@ -143,6 +143,7 @@ local function taste()
     return ok and t or nil
 end
 
+local HELP = {}                 -- for ai-camera-taste: filled below
 local function pos_of(u)
     local x, y, z = dfhack.units.getPosition(u)
     if x then return {x = x, y = y, z = z} end
@@ -220,6 +221,7 @@ function set_brain(t)
     if type(t.taste) == 'boolean' then CAM.brain.taste = t.taste end
     if had and CAM.brain.taste ~= true then pcall(function() reqscript('ai-camera-taste').leave(CAM) end) end
     CAM.brain.works = {}
+    if taste() then taste().told(CAM, t, HELP) end           -- (0.111) the ruler's works: which are his, what they came to
     for id, name in pairs(type(t.works) == 'table' and t.works or {}) do
         if type(name) == 'string' then CAM.brain.works[tostring(id)] = name:sub(1, 60) end
     end
@@ -341,7 +343,7 @@ function add_event(ev)
     while #CAM.queue > QUEUE_MAX do table.remove(CAM.queue) end
 end
 
-local HELP = {pos_of = pos_of, short_name = short_name, add_event = add_event, district_of = district_of}
+HELP.pos_of, HELP.short_name, HELP.add_event, HELP.district_of = pos_of, short_name, add_event, district_of
 
 local function is_beast(u)
     local ok, r = pcall(function()
@@ -385,7 +387,7 @@ local function hook_events()
                 end)
             end
             add_event({x = p.x, y = p.y, z = p.z, prio = 70, kind = 'event', key = 'death' .. id, about = id,
-                       cat = cit and 'death' or 'slain', label = cit and ('A death: ' .. who) or ('Slain: ' .. who),
+                       cat = cit and 'death' or 'slain', great = not cit and is_beast(u) ~= nil, label = cit and ('A death: ' .. who) or ('Slain: ' .. who),
                        sub = sub})
         end
     end
@@ -588,8 +590,10 @@ function find_levels()
             local work = taste() and taste().work_name(CAM, p.id)          -- (0.110) a named work, by its name
             if was == nil and (p.phase == 'dig' or p.phase == 'furnish') then
                 add_event({x = c.x, y = c.y, z = c.z, prio = 45, kind = 'event', key = 'start' .. (work or id), cat = 'level',
-                           label = work and ('The work on ' .. work .. ' begins') or ('The AI starts a %s level'):format(kind), sub = news_for(kind)})
-            elseif was and was ~= 'done' and p.phase == 'done' then
+                           label = work and ('The work on ' .. work .. ' begins') or ('The AI starts a %s level'):format(kind), sub = news_for(kind), level = id})
+            elseif work and was == 'dig' and p.phase == 'furnish' then      -- (0.111) the middle of the story
+                taste().dug(CAM, id, work, c, HELP)
+            elseif was and was ~= 'done' and p.phase == 'done' and not (work and taste().his(CAM, id)) then
                 local whole = work and taste().done_label(CAM, p.id, work, open)
                 if work and not whole then goto next end
                 add_event({x = c.x, y = c.y, z = c.z, prio = work and 63 or 48, kind = 'event', key = 'done' .. id, cat = 'level',
@@ -996,6 +1000,7 @@ end
 
 local function pop_event(peek)
     local t = now()
+    if taste() then taste().prune(CAM) end                   -- (0.111) what is over by now is no news
     for i = #CAM.queue, 1, -1 do
         if CAM.queue[i].expires < t or CAM.queue[i].kind == 'scene' and taste() and taste().too_often(CAM, CAM.queue[i]) then
             table.remove(CAM.queue, i)
@@ -1031,7 +1036,10 @@ function fight_step(f, cur)
         end
         return 'fight'
     end
-    if cur and cur.kind ~= 'tour' and cur.kind ~= 'life' and now() - CAM.since < MIN_SHOT_S then return 'dwell' end
+    if cur and cur.kind ~= 'tour' and cur.kind ~= 'life' and now() - CAM.since < (taste() and taste().least(CAM, cur) or MIN_SHOT_S) then
+        return 'dwell'
+    end
+    if taste() then taste().cut(CAM, cur, HELP) end
     if not (cur and cur.kind == 'fight') then CAM.fight_from = now() end
     CAM.cut = CAM.cut or (cur and cur.kind == 'fight' and 'the fight moved on' or 'cut short by: fight')
     show(f, 'a danger near citizens comes first')
@@ -1051,6 +1059,7 @@ function step()
     if CAM.pinned then CAM.why = 'staying here (' .. KEYS.stay .. ' to let go)' return 'pinned' end
     local busy = player_busy()
     if busy then
+        if taste() and CAM.shot then taste().cut(CAM, CAM.cur, HELP) end      -- (0.111) (the AI's own World screen is a menu too)
         close_shot('the player: ' .. busy)
         CAM.hold_until, CAM.set, CAM.why = now() + HOLD_S, nil, busy
         return 'held'
@@ -1108,7 +1117,9 @@ function step()
                 or top.prio >= DRAMA_PRIO and on >= DRAMA_CUT_S
                     and (cur.kind == 'tour' or cur.kind == 'life' or cur.kind == 'scene' or cur.kind == 'over')) then
             due = true
-            CAM.cut = CAM.cut or ('cut short by: ' .. tostring(top.cat))
+            local over = taste() and cur.kind == 'over'      -- (0.111) a fight that ended was not cut short
+            if taste() and not over then taste().cut(CAM, cur, HELP) end
+            CAM.cut = CAM.cut or (over and 'the fight was over' or 'cut short by: ' .. tostring(top.cat))
         end
     elseif top and top.prio >= 90 and (not cur or (cur.prio or 0) < 90) then due = true end
     if not due then

@@ -50,7 +50,7 @@ local function cap(s) return (tostring(s):gsub('^%l', string.upper)) end
 local function mine(C)
     if type(C.taste) ~= 'table' then C.taste = {} end
     local T = C.taste
-    for _, k in ipairs({'titles', 'spans', 'moods', 'person', 'work', 'squads', 'off', 'reports', 'works_done'}) do
+    for _, k in ipairs({'titles', 'spans', 'moods', 'person', 'work', 'squads', 'off', 'reports', 'works_done', 'his', 'tales'}) do
         if type(T[k]) ~= 'table' then T[k] = {} end
     end
     return T
@@ -114,6 +114,78 @@ function between(C, H)
     local T = mine(C)
     if T.last ~= 'tour' and T.last ~= nil and tour_share(C) < TOUR_SHARE * 0.8 then return nil end
     return life(C, H) or tour_share(C) >= TOUR_SHARE and anyone(C, H) or nil
+end
+
+-- Whole stories (0.111) ----------------------------------------------------------------
+-- The first game of 0.110, 32 days: "Invaders arrive" was up 5 seconds, and in the next run shown after they were
+-- all dead; a mood was announced after the thing was made; a goblin's death was news 168 seconds later. In four
+-- forts over six years 25 pieces of news (an artifact, a mood, migrants) were cut within 7 seconds, never shown again.
+
+ARRIVE_S = 12                  -- the invaders themselves, before the first fight takes the view (blood: at once)
+WHOLE_S = 12                   -- news cut before it was up this long comes once more
+AGAIN_TTL_S = 300
+SLAIN_S = 60                   -- a common enemy's death is news this long (a great beast's: as any)
+local NOT_AGAIN = {invaders = true, slain = true, squad = true, thief = true}
+
+function least(C, cur)
+    return cur.cat == 'invaders' and (C.blood_at or 0) < C.since and ARRIVE_S or nil
+end
+
+-- the shot on screen is being cut: news not yet seen properly waits for its second turn
+function cut(C, cur, H)
+    if not cur or cur.kind ~= 'event' or cur.again or cur.pinned or NOT_AGAIN[cur.cat or ''] or now() - C.since >= WHOLE_S then return end
+    local e = {}
+    for k, v in pairs(cur) do e[k] = v end
+    e.again, e.ttl, e.fx, e.fy, e.fz = true, AGAIN_TTL_S, nil, nil, nil
+    if e.cat then C.last_cat[e.cat] = nil end
+    H.add_event(e)
+end
+
+-- news that is over by now: invaders already fought or dead, a mood whose work or end was shown, a goblin long dead
+function prune(C)
+    local T, t = mine(C), now()
+    drop(C, function(e)
+        if e.cat == 'invaders' or e.key == 'invaders' then
+            if (C.last_cat.fight or -1) >= (e.at or 0) then return true end
+            local u = e.unit and df.unit.find(e.unit)
+            return u ~= nil and dfhack.units.isDead(u) == true
+        elseif e.cat == 'mood' and e.unit then
+            local ok, m = pcall(function() return df.mood_type[df.unit.find(e.unit).mood] end)
+            return T.moods[e.unit] == 'shown' or ok and not MOODS[m]
+        end
+        return e.cat == 'slain' and not e.great and t - (e.at or t) > SLAIN_S
+    end)
+end
+
+-- The ruler's works, as the brain tells them: `his` = {level id: name}, `tales` = {{key, x, y, z, label, sub}}, each
+-- told once. A level's name may come a moment after the camera saw the level: the news that waits takes it on.
+function told(C, t, H)
+    local T = mine(C)
+    T.his, T.tales = {}, type(T.tales) == 'table' and T.tales or {}
+    if C.brain.taste ~= true then return end
+    for id, name in pairs(type(t.his) == 'table' and t.his or {}) do
+        if type(name) == 'string' then T.his[tostring(id)] = name:sub(1, 60) end
+    end
+    for _, e in ipairs(C.queue) do
+        local name = e.level and T.his[e.level]
+        if name then e.label, e.level = 'The work on ' .. name .. ' begins', nil end
+    end
+    for _, s in ipairs(type(t.tales) == 'table' and t.tales or {}) do
+        local x, y, z = tonumber(s.x), tonumber(s.y), tonumber(s.z)
+        if type(s.key) == 'string' and type(s.label) == 'string' and x and y and z and not T.tales[s.key] then
+            T.tales[s.key] = true
+            H.add_event({x = x, y = y, z = z, prio = 63, kind = 'event', key = 'tale' .. s.key, cat = 'work', ttl = 600,
+                         label = s.label:sub(1, 90), sub = type(s.sub) == 'string' and s.sub:sub(1, 90) or nil})
+        end
+    end
+end
+
+-- his level's end is told by the brain, which knows whether it stands whole
+function his(C, id) return (mine(C).his or {})[tostring(id)] ~= nil end
+
+function dug(C, id, name, c, H)
+    H.add_event({x = c.x, y = c.y, z = c.z, prio = 46, kind = 'event', key = 'dug' .. id, cat = 'level',
+                 label = name .. ' is dug out', sub = 'now its doors, tables and beds'})
 end
 
 -- Lives ------------------------------------------------------------------------------
@@ -250,7 +322,7 @@ local function squads(C, H)
                 local a = dfhack.df2utf(sq.alias)
                 return a ~= '' and a or dfhack.df2utf(dfhack.translation.translateName(sq.name, true))
             end)
-            name = ok and name ~= '' and name or 'A squad'
+            name = ok and name ~= '' and name or lead and H.short_name(lead) .. "'s squad" or 'A squad'      -- (0.111) the AI's have no name
             local label = st == 'marching' and (was == 'home' or was == nil) and (name .. ' marches out')
                 or (st == 'back' or st == 'home') and was == 'away' and (name .. ' comes home') or nil
             if label and p and not first then
@@ -325,5 +397,5 @@ end
 -- one of the fort's named works, by its project's id (the brain sends them)
 function work_name(C, id)
     local w = C.brain.works
-    return type(w) == 'table' and w[tostring(id)] or nil
+    return (mine(C).his or {})[tostring(id)] or type(w) == 'table' and w[tostring(id)] or nil
 end
