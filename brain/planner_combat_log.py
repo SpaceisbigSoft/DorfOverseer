@@ -195,6 +195,11 @@ def combat_journal(s: dict, memory, events=None) -> list[dict]:
     catches, escapes and empty openings."""
     if memory is None or not isinstance(s, dict):
         return []
+    from planner_fight_record import note_deaths    # (0.109.3) the fight records' dead; the features' journal has no events
+    try:
+        note_deaths(memory, events)
+    except Exception:  # noqa: BLE001
+        pass
     seen = hunt_seen(memory)
     out = []
     for fn, args in ((_hunt_results, (s, seen)), (_sortie_results, (s, memory, seen, events)),
