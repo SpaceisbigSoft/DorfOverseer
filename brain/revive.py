@@ -40,6 +40,7 @@ START_DOWN_S = 15
 # keeper, still loading before DFHack listens): a second copy isn't started
 # until this long
 START_BUSY_S = 120
+QUICK_DOWN_S = 600           # (0.111) down this long: looked at every START_PROBE_S, then once a minute again
 TITLE_S = 120
 # (0.105.117) the game the keeper started itself (within LAUNCH_EVERY_S): nobody is at
 # its title screen, so the save is loaded after TITLE_OWN_S, not TITLE_S (the player's grace)
@@ -982,8 +983,11 @@ class Reviver:
         self._clock_jump(now)
         # (0.105.117) the copy the keeper started, at its title with no load under way: looked at
         # every START_PROBE_S, so its save loads ~TITLE_OWN_S after the title shows (not 2-3 min)
-        quick = (not self.seen_up or (self.title_since is not None and self.loading is None
-                                      and now - self.last_launch < OWN_LAUNCH_S))
+        # (0.111) ... and so is a game that is down or was just started here (its port only: nothing is run in
+        # it): the grace of DOWN_S stays, but no longer up to a minute more before each step
+        quick = (not self.seen_up or (self.down_since is not None and now - self.down_since < QUICK_DOWN_S)
+                 or (self.title_since is not None and self.loading is None
+                     and now - self.last_launch < OWN_LAUNCH_S))
         if now - self.last_probe < (START_PROBE_S if quick else PROBE_EVERY_S):
             return
         self.last_probe = now

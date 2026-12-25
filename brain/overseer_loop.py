@@ -494,10 +494,13 @@ def _run(args) -> int:
                 note_failed_cycles(failed_cycles, e)
                 say(f"The cycle failed {failed_cycles} time(s) in a row: nothing was planned.")
             say(f"Unexpected problem: {type(e).__name__}: {e} (details in logs/overseer-errors.log)")
-            _ov.LOG_DIR.mkdir(exist_ok=True)
-            memstore.cap_file(_ov.LOG_DIR / "overseer-errors.log", ERRORS_MAX_BYTES)
-            with (_ov.LOG_DIR / "overseer-errors.log").open("a", encoding="utf-8") as f:
-                f.write(f"--- {datetime.now().isoformat(timespec='seconds')}\n{traceback.format_exc()}\n")
+            try:                       # (0.111) a full disk: this raised out of the loop and ended the overseer
+                _ov.LOG_DIR.mkdir(exist_ok=True)
+                memstore.cap_file(_ov.LOG_DIR / "overseer-errors.log", ERRORS_MAX_BYTES)
+                with (_ov.LOG_DIR / "overseer-errors.log").open("a", encoding="utf-8") as f:
+                    f.write(f"--- {datetime.now().isoformat(timespec='seconds')}\n{traceback.format_exc()}\n")
+            except OSError:
+                pass
             if args.once or problems_in_a_row >= 5:
                 say("Stopping after repeated problems." if not args.once else "Stopping.")
                 if args.autopilot and not args.once and leave_ok:

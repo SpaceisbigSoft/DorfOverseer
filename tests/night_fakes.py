@@ -170,7 +170,7 @@ def main():
 if __name__ == '__main__': main()
 """
 
-SHORT = {"keeper.py": [(r"time\.sleep\(5\)", "time.sleep(0.2)"), (r"^BACKOFF = .*", "BACKOFF = [0.2]"), (r"step: float = 5\.0", "step: float = 0.2")],
+SHORT = {"keeper.py": [(r"seconds: float = 5\)", "seconds: float = 0.2)"), (r"^BACKOFF = .*", "BACKOFF = [0.2]"), (r"step: float = 5\.0", "step: float = 0.2")],
          "revive.py": [(r"^PROBE_EVERY_S = 60", "PROBE_EVERY_S = 0.4"), (r"^DOWN_S = 60", "DOWN_S = 0.5"), (r"^START_PROBE_S = 15", "START_PROBE_S = 0.3"),
                        (r"^START_DOWN_S = 15", "START_DOWN_S = 0.3"), (r"^START_BUSY_S = 120", "START_BUSY_S = 1"), (r"^TITLE_S = 120", "TITLE_S = 0.5"),
                        (r"^TITLE_OWN_S = 15", "TITLE_OWN_S = 0.3"), (r"^LAUNCH_EVERY_S = 120", "LAUNCH_EVERY_S = 2"), (r"^LOADS_PER_HOUR = 3", "LOADS_PER_HOUR = 99")],

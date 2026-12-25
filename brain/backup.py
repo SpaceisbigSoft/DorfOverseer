@@ -31,6 +31,7 @@ EVERY_S = 24 * 3600          # a copy a real day
 KEEP = 3                     # (before 0.105.46) copies kept per save; now by age (KEEP_DAILY_DAYS...)
 KEEP_DAILY_DAYS = 7          # (0.105.46, I6) the newest copy of each day this many days back
 KEEP_WEEKLY_WEEKS = 5        # ... and of each week this many weeks back
+FREE_MIN = 3_000_000_000     # (0.111) the disk keeps this much free beside a copy (night_guard.BAD_GB)
 MAX_MB = 500                 # ... and a fort's copies together under this (the oldest go first; never the newest)
 QUIET_S = 120                # a folder written to in the last 2 minutes may be mid-save: wait
 
@@ -190,7 +191,7 @@ def due(now: float | None = None) -> bool:
     """(0.99.13) Has a day passed since the last copy? Cheap: callers look up
     the save folder (a walk of the save trees) only when it has."""
     now = time.time() if now is None else now
-    return now - float(_last().get("at") or 0) >= EVERY_S
+    return not 0 <= now - float(_last().get("at") or 0) < EVERY_S      # (0.111: a clock set back is no day without a copy)
 
 
 RETRY_S = 3600                # after a failed copy
@@ -356,6 +357,15 @@ def maybe(save_root, save_dir: str | None, now: float | None = None,
                 shutil.rmtree(p, ignore_errors=True)
     except OSError:
         pass
+    # (0.111) the disk's last room is the game's: a full disk tears the next save itself
+    if not dest.exists():
+        try:
+            left = shutil.disk_usage(BACKUP_DIR if BACKUP_DIR.is_dir() else BACKUP_DIR.parent).free
+        except OSError:
+            left = None
+        if left is not None and left < tree_size(src) + FREE_MIN:
+            _mark(now - EVERY_S + RETRY_S, "", "")
+            return f"no copy of the save: only {left / 1e9:.1f} GB free on the disk; trying again in an hour"
     # (0.100.1, review) marked before copying: a copy cut off (the keeper
     # restarting a slow cycle) is tried again in an hour, not at every restart
     _mark(now - EVERY_S + RETRY_S, "", "")

@@ -44,9 +44,52 @@ STOP_FILE = LOG_DIR / "keeper-stop"   # (0.105.77) the keepers' window asks a ke
 STALE_S = 600                 # no heartbeat for this long: the overseer is stuck
 BACKOFF = [30, 60, 120, 300, 600]
 GOOD_RUN_S = 1800             # running this long resets the back-off
+QUICK_S = 2                   # (0.111) the first restart after an overseer that had worked: nearly at once ...
+QUICK_RUN_S = 120             # ... when it had run this long (one that dies as it starts waits BACKOFF as before)
+CONSOLE_MAX = 5_000_000       # (0.111) logs/keeper-console.txt past this: its end kept as .old, the file begun again
+CONSOLE_TAIL = 500_000
+CONFIG = {"keeper_quick_on": True}   # (0.111) QUICK_S and the overseer's end seen at once; off: 30 s, looked at every 5 s
 SHORT_RUNS_LOUD = 5           # (0.105.48, K8) this many short runs in a row: said loudly
 LOG_OLD_KEPT = 5                # old copies kept
 LOG_MAX = 5_000_000           # the log is rotated past this (one old copy kept)
+
+
+def switched(name: str) -> bool:
+    """(0.111) A switch of this file's: config.json's own word or its "switches_off", else CONFIG."""
+    try:
+        from dfhack import read_config
+        from switches_off import asked
+        if asked(name):
+            return False
+        v = read_config().get(name)
+        return v if isinstance(v, bool) else CONFIG[name]
+    except Exception:  # noqa: BLE001
+        return CONFIG[name]
+
+
+def restart_wait(streak: int, lived_s: float) -> float:
+    """(0.111) How long the overseer's next start waits. The first in a row, after one that had worked for
+    QUICK_RUN_S: QUICK_S (25 Dec: killed, seen after 5 s, then 30 s of nobody at the fort). Else the back-off."""
+    if streak == 0 and lived_s >= QUICK_RUN_S and switched("keeper_quick_on"):
+        return QUICK_S
+    return BACKOFF[min(streak, len(BACKOFF) - 1)]
+
+
+def cap_console() -> None:
+    """(0.111) logs/keeper-console.txt (every keeper's errors, each restart appends) grew without end: past
+    CONSOLE_MAX its last part goes to keeper-console.old.txt and the file is emptied in place (it is
+    held open by the program that started this keeper, so it can't be renamed on Windows). Never raises."""
+    f = LOG_DIR / "keeper-console.txt"
+    try:
+        if f.stat().st_size <= CONSOLE_MAX:
+            return
+        with f.open("r+b") as h:
+            h.seek(-CONSOLE_TAIL, os.SEEK_END)
+            tail = h.read()
+            f.with_name("keeper-console.old.txt").write_bytes(tail)
+            h.truncate(0)
+    except OSError:
+        pass
 
 
 def stamp() -> str:
@@ -172,7 +215,7 @@ def _run_check(why: str) -> None:
 def check_due(now: float) -> str | None:
     """Why a run check is due now, or None: a new copy of the save, or a
     day since the last check (the first an hour into the run)."""
-    if now - EXTRAS.get("copy_seen_at", 0.0) >= COPY_LOOK_S:
+    if not 0 <= now - EXTRAS.get("copy_seen_at", 0.0) < COPY_LOOK_S:        # (0.111: also after a clock set back)
         EXTRAS["copy_seen_at"] = now
         copy = _backup_copy()
         if EXTRAS.get("check_copy") is None:
@@ -181,7 +224,7 @@ def check_due(now: float) -> str | None:
             EXTRAS["check_copy"] = copy
             return "after the day's copy of the save"
     last = EXTRAS.get("last_check")
-    if last is None:
+    if last is None or last > now + CHECK_EVERY_S:
         EXTRAS["last_check"] = now - CHECK_EVERY_S + CHECK_FIRST_S
     elif now - last >= CHECK_EVERY_S:
         return "a day since the last check"
@@ -287,6 +330,7 @@ def respawn(argv: list[str]):
     None when it couldn't be started."""
     cmd = [sys.executable, str(HERE / "keeper.py"), *argv]
     err = None
+    cap_console()
     try:
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         err = open(LOG_DIR / "keeper-console.txt", "a", encoding="utf-8")
@@ -408,12 +452,31 @@ def restart_copy(folder: str) -> str | None:
         return f"no copy of the save at this restart ({type(e).__name__}: {str(e)[:120]})"
 
 
+def disk_full() -> str | None:
+    """(0.111) Too little room for a save on the disk of the logs or the game: the words, or None. Never raises."""
+    try:
+        if not night_guard.on("night_guard_on"):
+            return None
+        for p in night_guard.Space(log)._places():
+            gb = night_guard.free_gb(p)
+            if gb is not None and gb < night_guard.BAD_GB:
+                return f"only {gb:.1f} GB free on the disk of {p}: a save now could be torn"
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
 def do_fresh_start(info: dict) -> bool:
     """(0.105.100) Save the game, wait for the save, close the game (by its pid).
     True when the game is closed (the keeper then starts again); False when
     it was put off (the game runs on, the overseer starts again)."""
     import fresh_start
     fs, rv = EXTRAS["fresh"], EXTRAS["reviver"]
+    room = disk_full()
+    if room:
+        # (0.111) a save written on a full disk is a torn one, and the game would be closed on it
+        fs.put_off(time.time(), room)
+        return False
     log(f"Fresh start: {info['hours']:.1f} h since the game loaded, {info['how']}: saving, closing and reopening.")
     # (F5a) the game's dead-man pause (lua/ai-status.lua) held while the save is
     # written and the game closed: the overseer is stopped meanwhile. Best effort
@@ -547,7 +610,7 @@ def chores() -> None:
         except Exception:  # noqa: BLE001
             pass
     last = EXTRAS.get("last_summary")
-    if EXTRAS.get("run_start") and (last is None or time.time() - last >= SUMMARY_EVERY_S):
+    if EXTRAS.get("run_start") and (last is None or not 0 <= time.time() - last < SUMMARY_EVERY_S):
         if last is not None:
             for line in summary_lines():
                 log("Summary: " + line)
@@ -637,7 +700,18 @@ def _watch(proc, t) -> tuple[int | None, str]:
             proc.kill()
             t.join(timeout=5)
             return None, f"the overseer stopped answering for {STALE_S // 60} minutes; restarted it"
-        time.sleep(5)
+        nap(proc)
+
+
+def nap(proc, seconds: float = 5) -> None:
+    """(0.111) The pause between two looks, over at once when the overseer ends."""
+    if isinstance(proc, subprocess.Popen) and switched("keeper_quick_on"):
+        try:
+            proc.wait(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            pass
+    else:
+        time.sleep(seconds)
 
 
 LEAVE_BRIDGE = None        # tests replace this: a factory for the bridge
@@ -771,6 +845,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
         STOP_FILE.unlink(missing_ok=True)       # (0.105.77) an old ask never stops a new run (at once: verifier)
     except OSError:
         pass
+    cap_console()
     quick_edit_off()
     started = stamp()
     close_handler(started)
@@ -831,7 +906,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
     try:
         while max_runs is None or runs < max_runs:
             runs += 1
-            t0 = time.time()
+            t0 = time.monotonic()          # (0.111: a clock set forward made a short run a long one)
             try:
                 code, why = run_once(args.ai, popen, preset)
             except FreshStartDue as due:
@@ -891,9 +966,10 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
                 code, why = None, f"the overseer couldn't be run ({type(e).__name__}: {str(e)[:200]})"
                 log_exception(e)
             log(why)
-            if time.time() - t0 >= GOOD_RUN_S:
+            lived = time.monotonic() - t0
+            if lived >= GOOD_RUN_S:
                 streak = 0
-            wait = BACKOFF[min(streak, len(BACKOFF) - 1)]
+            wait = restart_wait(streak, lived)
             streak += 1
             restarts += 1
             EXTRAS["restarts"] = restarts
