@@ -295,6 +295,14 @@ function mist_step(opts)
         if dry then return {ok = true, dry_run = true, stage = wk.stage} end
         if not dry_side() and not wk.gate_b_held then return hold('water got past gate B while it was shut') end
         wk.gate_b_held = wk.gate_b_held or now()
+        -- (0.111) the feed, the wells and the drain stood open while gate A was waited for: nobody may be in them now.
+        -- The hall's own level is not asked: the niche is where they are meant to walk
+        local ways = {}
+        for _, c in ipairs(p.tiles) do if c.z ~= p.site.z then table.insert(ways, c) end end
+        if folk_on(ways) then
+            cancel_pulls(wk.lever_id)
+            return wait('someone is in the feed, the wells or the drain: gate B waits until they are out')
+        end
         if not open_gate(b, wk.lever_id) then
             wk.open_from = wk.open_from or now()
             save()

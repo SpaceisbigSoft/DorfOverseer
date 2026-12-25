@@ -153,6 +153,100 @@ if LUA:
         assert got == [{"token": "INORGANIC:DOLOMITE", "n": 2}, {"token": "INORGANIC:BAUXITE", "n": 1}], got
 
 
+    import test_109_mist as MI  # noqa: E402
+    import test_x_e3 as P  # noqa: E402
+
+    @test("the hall: every segment of the channel can be reached from what was dug before it, however short the segments")
+    def _():
+        site = M.volcano()
+        d, env = M.works(site)
+        env.dig_segment = lambda: 3
+        r = M.plain(env.step("magma", M.lay(d, {"dry_run": True, "forge": {"shops": M.ALL, "forms": ["facing"]}})))
+        assert r["ok"] and r["plan"]["form"] == "facing", r
+        p = r["plan"]
+        done = set(site.walk(site.citizens))
+        for a, b in p["stages"]:
+            todo = [(c["x"], c["y"], c["z"], c["text"]) for c in p["dig"][a - 1:b]]
+            while todo:
+                ready = [c for c in todo if any((c[0] + dx, c[1] + dy, c[2]) in done for dx, dy in M.S.SIDE8)]
+                assert ready, (a, b, todo)
+                for c in ready:
+                    todo.remove(c)
+                    done.add(c[:3])
+                    if c[3] == "h":
+                        done.add((c[0], c[1], c[2] - 1))
+
+    def power_built(env, W):
+        """As test_x_e3's build_power, up to the link."""
+        P.step(env, "power")
+        p = P.works(W).power.plan
+        P.step(env, "power")
+        W.dig_all(p.dig)
+        P.step(env, "power")
+        W.dig_all(p.dig2)
+        for _ in range(60):
+            r = P.step(env, "power")
+            if r.stage == "linking":
+                return p
+            W.build_all()
+            if P.works(W).power.dig3:
+                W.dig_all(p.dig3)
+        raise AssertionError(dict(r))
+
+    @test("power: the hatch is locked only when the gear under it is linked and the shaft empty (the mechanic goes down)")
+    def _():
+        env, W = P.stack_world()
+        W.locked, free = None, []                         # (the stack's own hatch is locked already)
+        env.unlock_hatch = free.append
+        linked = env.is_linked
+        env.is_linked = lambda *a: False
+        env.link_pending = lambda *a: True
+        p = power_built(env, W)
+        r = P.step(env, "power")
+        assert r.waiting and W.locked is None and free, (dict(r), W.locked, free)
+        env.is_linked = linked
+        home, down = W.citizens, [c for c in P.tolist(p.pocket) if c.z > p.shaft.z1][0]
+        W.citizens = P.L(P.T(x=down.x, y=down.y, z=down.z))
+        r = P.step(env, "power")
+        assert r.waiting and "still in the power shaft" in r.error and W.locked is None, dict(r)
+        W.citizens = home
+        assert P.step(env, "power").stage == "running" and W.locked is not None
+
+    @test("power: a pull still on its way is called off when the power is shut; given up, the pumps are worked by hand again")
+    def _():
+        env, W = P.stack_world()
+        P.build_power(env, W)
+        gone, hand = [], {}
+        env.cancel_pulls = gone.append
+        env.gear_engaged = lambda *_a: False             # (the lever asked for, nobody there yet)
+        env.set_pump_manual = lambda i, on: hand.__setitem__(i, on)
+        P.step(env, "power")
+        assert hand and not any(hand.values())
+        P.step(env, "power", shut=True, why="dwarves in deep water")
+        assert gone and not any(hand.values())
+        P.step(env, "power", retire=True, why="no wind")
+        assert all(hand.values())
+
+    @test("mist: gate B waits while someone is in the feed or the drain; one on the hall's floor holds up nothing")
+    def _():
+        def at_gate_b(where):
+            lua, env, W, p = MI.built()
+            c = where(p)
+            for _ in range(40):
+                r = MI.step(lua, env)
+                W.settle()
+                W.dwarves()
+                W.water(60, p.src)
+                W.tick += MI.DAY // 2
+                if MI.saved(W).run == "A" and env.building(p.gate2.x, p.gate2.y, p.gate2.z, "Floodgate").closed is False:
+                    W.citizens[1].x, W.citizens[1].y, W.citizens[1].z = c.x, c.y, c.z
+                if "gate B waits" in str(r.error) or r.opening == "B":
+                    return r
+            raise AssertionError(r.error)
+        assert "drain" in str(at_gate_b(lambda p: p.edge).error)
+        assert at_gate_b(lambda p: p.landing[1]).opening == "B"
+
+
 # --- glass and obsidian -------------------------------------------------------------------------------
 
 def sand(**sup):
@@ -226,6 +320,17 @@ def _():
     assert glass(s)[0] == []                                               # goods enough
     s["trade"]["goods"] = 0
     assert glass(s)[0] == [{"type": "work_order", "recipe": "stone_crafts", "amount": 5, "material": "INORGANIC:OBSIDIAN"}]
+
+
+@test("mist: a hall given as a table of its own (a charter's look) chooses the forms, and breaks nothing")
+def _():
+    import design
+    import planner_mist
+    was, design.current = design.current, lambda _c: {"hall": {"shape": "round"}}
+    try:
+        assert planner_mist.wish({"fort": {"name": "a"}}, None, {})["forms"] == ["basin", "fall"]
+    finally:
+        design.current = was
 
 
 @test("the effects: power over need, magma shops, a gate left open, mist: read from the report; nothing there: no verdict")

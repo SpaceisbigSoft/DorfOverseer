@@ -502,7 +502,24 @@ local function forge_plan(r, shops, m)
     end
     run(holes)
     local chan = {}
+    -- (0.111) outward from the holes, the only ways down: a facing hall's spine came before the arms that lead to it,
+    -- and a first segment of spine alone could be reached by nobody
+    local basin, order, seen = {}, {}, {}
+    for _, c in ipairs(h.basin) do basin[c.x .. ',' .. c.y] = c end
     for _, c in ipairs(h.basin) do
+        local k = c.x .. ',' .. c.y
+        if hole_at[k] then table.insert(order, c); seen[k] = true end
+    end
+    local i = 0
+    while i < #order do
+        i = i + 1
+        for _, d in ipairs(N4) do
+            local k = (order[i].x + d[1]) .. ',' .. (order[i].y + d[2])
+            if basin[k] and not seen[k] then seen[k] = true; table.insert(order, basin[k]) end
+        end
+    end
+    for _, c in ipairs(h.basin) do if not seen[c.x .. ',' .. c.y] then table.insert(order, c) end end
+    for _, c in ipairs(order) do
         if not hole_at[c.x .. ',' .. c.y] then table.insert(chan, {x = c.x, y = c.y, z = L, text = 'd'}) end
         table.insert(p.wet, {x = c.x, y = c.y, z = L})
     end
