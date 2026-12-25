@@ -63,6 +63,7 @@ NAMES = ("upkeep", "squadown", "alarm", "weres", "gates", "caverns", "arrivals",
          "trade", "benches", "wood", "built", "homes", "missions", "speed", "farms", "saga", "sixpage", "seasons",
          "artifacts", "drop", "fps", "scenario", "firstyear", "siege", "years", "buildtime", "bait", "stairsite",
          "renewal", "depot", "ambush", "grandplan", "orders", "tree", "marks", "smooth", "decor", "fightrec",
+         "mandates", "tradewide", "court",      # (0.110 world)
          "ruler", "charter")       # the ruler's steps first: the charter's taboos filter them too
 STAGES = ("safety", "needs", "works", "late", "filter")
 KEYS = {"name": str, "config": dict, "rules": (list, tuple), "classes": dict, "sections": dict, "words": dict,

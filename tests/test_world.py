@@ -497,8 +497,10 @@ def _():
     assert p and isinstance(p[0].action.get("wishes", []), list), p
     baron = fort({"meeting": dict(m, land_holder=True)})
     baron["unattended"] = True
-    props, notes = plan(baron, Memory())
+    props, notes = plan(baron, Memory(), dict(PLANNER_CONFIG, mandates_on=False))
     assert not by_rule(props, "meeting") and any("barony" in n for n in notes)
+    p = by_rule(plan(baron, Memory())[0], "meeting")          # (0.110) taken, its holder chosen
+    assert p and p[0].action["barony"] is True, p
 
 
 @test("planner: no trade with a civ at war; trade goes on with a friendly caravan here too")

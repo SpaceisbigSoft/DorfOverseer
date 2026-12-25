@@ -144,7 +144,9 @@ def _meeting_answer_rule(s: dict, cfg: dict, proposals: list, notes: list, memor
     m = _d(_world(s).get("meeting"))
     if not m.get("open"):
         return
-    if m.get("land_holder"):
+    from planner_mandates import barony            # (0.110 4.1) taken, and its holder chosen (lua/ai-barony.lua)
+    takes = barony(cfg, m)
+    if m.get("land_holder") and not (takes and s.get("unattended") is True):
         # (0.105.35) kept: the AI can't pick on DF's barony screen (no button or field
         # for it is known); unattended, the overseer leaves the screen soon instead
         ask_player(notes, "a meeting asks who should hold a barony: the AI can't pick on DF's barony screen (no "
@@ -162,10 +164,10 @@ def _meeting_answer_rule(s: dict, cfg: dict, proposals: list, notes: list, memor
     need = "Done" if m.get("requests") else None
     if need is None and not {"Yes", "No"} <= known:
         need = "Yes and No"
-    if need and not set(need.split(" and ")) <= known:
+    if need and not takes and not set(need.split(" and ")) <= known:
         return                     # the meetings' Needs-you (planner_society _meeting_notes) says how
     topic = m.get("topic") or "the meeting"
-    action = {"type": "answer_meeting", "tribute": rules["tribute"]}
+    action = {"type": "answer_meeting", "tribute": rules["tribute"]} | takes
     # (0.105.41, item 8) a peace proposal answered by the Rules' `peace` (lua/ai-diplomacy.lua weighs it)
     # (sent only when a peace proposal is among the meeting's topics)
     from planner_peace import PEACE_TOPICS, civ_peace, peace_fields

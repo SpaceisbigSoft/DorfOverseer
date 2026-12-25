@@ -281,6 +281,8 @@ ORDER_RECIPES.wooden_trap_balls = {job = 'MakeTrapComponent', item_subtype = 'IT
 -- (0.105.47, J1) webs collected for silk thread at a Loom (DF's CollectWebs job; a
 -- strange mood's silk or the silk reserve: I7a, 20 moods died waiting on silk, no route)
 ORDER_RECIPES.collect_webs = {job = 'CollectWebs'}
+-- (0.110 4.1) coins, scepters, figurines, toys and the rest a noble may ask for
+pcall(function() reqscript('ai-mandates').add_to(ORDER_RECIPES) end)
 
 -- Which plugins are on, from DFHack's own `enable` listing (the same way the
 -- DFHack control panel reads it). Works for plugins without a Lua module too.

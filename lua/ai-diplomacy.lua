@@ -148,7 +148,11 @@ ALWAYS_YES = {DiscussCurrent = true, PleasantPlace = true, WorldStatus = true, T
 -- answers No (the safe side; before, a small index always passed as "small"
 -- and the AI paid whatever was asked).
 TRIBUTE_SUM_KNOWN = false
-function press_guard(pending, policy, tribute_known)
+-- (0.110 4.1) barony: the brain takes a barony (a.barony): yes to it, whichever topic the screen shows
+local function always_yes(t, barony)
+    return ALWAYS_YES[t] or (barony and (t == 'BecomeLandHolder' or t == 'PromoteLandHolder')) or false
+end
+function press_guard(pending, policy, tribute_known, barony)
     for _, t in ipairs(pending or {}) do
         if NEVER_PRESSED[t] then return t .. ' is on the table: left to you' end
         if t == 'TributeAgreement' and not (policy == 'pay' or policy == 'refuse'
@@ -160,7 +164,7 @@ function press_guard(pending, policy, tribute_known)
     local n = #(pending or {})
     if n > 1 then
         local all_yes = true
-        for _, t in ipairs(pending) do if not ALWAYS_YES[t] then all_yes = false end end
+        for _, t in ipairs(pending) do if not always_yes(t, barony) then all_yes = false end end
         if all_yes then return nil end
     end
     if n ~= 1 then
@@ -194,6 +198,7 @@ function decide(topic, policy, ctx)
         if amount <= limit then return 'yes', ('a small tribute (%d of the fort\'s %d): pay'):format(amount, wealth) end
         return 'no', ('a large tribute (%d, over %d): refuse'):format(amount, limit)
     end
+    if a == nil and ctx.barony and always_yes(topic, true) then return 'yes', topic .. ': the fort takes it' end
     if a == nil then return nil, (topic .. ' is left to you') end
     return a, (topic .. ': ' .. a)
 end
@@ -875,6 +880,28 @@ function answer_meeting(a, txt)
         save_probe({answered = 'requests', pressed = 'Done', via = how, ok = out.ok, after = probe(txt)})
         return out
     end
+    if st.land_holder and a.barony == true then          -- (0.110 4.1) who holds it: lua/ai-barony.lua
+        local before = fingerprint()
+        local okb, b = pcall(function()
+            return reqscript('ai-barony').choose({ui = ui,
+                click_word = function(w)
+                    local okw, hits = pcall(function() return reqscript('ai-meeting-open').find_word(w) end)
+                    if not (okw and type(hits) == 'table' and #hits == 1) then return false end
+                    click_found(hits, #w)
+                    return true
+                end,
+                key = function() require('gui').simulateInput(dfhack.gui.getDFViewscreen(true), 'SELECT') end,
+                open = function() local n = meeting_state(nil); return n ~= nil and n.land_holder == true end}, a.dry_run)
+        end)
+        if not okb or type(b) ~= 'table' then b = {ok = false, error = 'the barony screen: ' .. tostring(b):sub(1, 160)} end
+        for k, v in pairs(b) do out[k] = v end
+        out.why = 'the barony goes to ' .. tostring(b.holder or 'nobody')
+        if not a.dry_run then
+            out.changed = fingerprint() ~= before
+            save_probe({answered = 'holder', result = b, after = probe(txt)})
+        end
+        return out
+    end
     if st.land_holder then
         return {ok = false, rejected = true, left_to_player = true, topic = st.topic,
                 error = 'a barony\'s holder is the player\'s to choose: left to you'}
@@ -904,14 +931,15 @@ function answer_meeting(a, txt)
     end
     -- (0.105.0 review) pressed only when the topic is certain and safe
     local guard = press_guard(pending, policy,
-                              tonumber(st.tribute_asked) ~= nil and tonumber(st.tribute_asked) >= 0)
+                              tonumber(st.tribute_asked) ~= nil and tonumber(st.tribute_asked) >= 0, a.barony == true)
     if guard then
         return {ok = false, rejected = true, left_to_player = true, topic = st.topic, topics = st.topics, error = guard}
     end
     local wealth = nil
     pcall(function() wealth = df.global.plotinfo.tasks.wealth.total end)
     local answer, why = decide(st.topic, policy, {amount = st.tribute_asked, wealth = wealth,
-                                                  small_share = tonumber(a.small_share) or 0.05})
+                                                  small_share = tonumber(a.small_share) or 0.05,
+                                                  barony = a.barony == true})
     if PEACE_TOPICS[st.topic] then
         -- (0.105.41, item 8) a peace proposal: the Rules choice, or the AI's weighing
         local ctx = peace_context(st.civ_id, a)

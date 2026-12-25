@@ -63,7 +63,7 @@ def _():
     s = fort()
     for k in ("moods_liaison_on", "moods_on"):
         MK.note_cycle(s, Memory(), dict(CFG, **{k: False}))
-        assert MK.liaison_action() == {"type": "answer_meeting"}, k
+        assert MK.liaison_action() == {"type": "answer_meeting", "barony": True}, k      # (0.110: a barony is taken)
     assert "Glass" not in MK.liaison_first(s, dict(CFG, reserve_green_glass=0))
 
 
