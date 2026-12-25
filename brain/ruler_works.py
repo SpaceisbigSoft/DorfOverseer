@@ -231,7 +231,9 @@ def _needed(s, memory, cfg, irrigation, pump) -> bool:
     """Does the fort itself wait for a water work it can't live well without (and was not refused one)?"""
     from planner_core import player_rules
     no = _d(_d(_water(s)).get("refused"))
-    return bool(irrigation(s, memory) and player_rules(s)["irrigation"] and "irrigation" not in no
+    # (0.112) with the config: only a fort short of plots waits for one (irrigation_short_only_on). Without it a failed soil
+    # search alone kept every water work off his menu, and called one under way off, in a fort with plots enough
+    return bool(irrigation(s, memory, cfg) and player_rules(s)["irrigation"] and "irrigation" not in no
                 or pump(s, cfg) and "pump" not in no)
 
 

@@ -184,7 +184,7 @@ def _bedrooms(s, memory, cfg, n):
     if not have:
         return None
     from planner_comfort import bedrooms_block
-    return {"now": have, "target": 0, "why": f"{have} grown dwarves have no bedroom",
+    return {"now": have, "target": 0, "why": f"{have} grown dwar{'f has' if have == 1 else 'ves have'} no bedroom",
             "block": [bedrooms_block(s, cfg)]}
 
 

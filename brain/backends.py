@@ -349,11 +349,12 @@ class SubscriptionBackend:
                      cache_read_tokens=u.get("cache_read_input_tokens", 0) or 0)
 
 
-async def _signed_in(options) -> None:
+async def _signed_in(options):
     """(0.109.2) Who would pay, asked of Claude Code before anything is sent to the model (its answer to the first
     handshake; no tokens). Seen with the real program and a made-up service: its first message comes with the prompt
     already on its way, so a call dropped there was already billed. Only a claude.ai plan's sign-in goes on; an answer
-    that names none, or that has another form than today's, stops the call."""
+    that names none, or that has another form than today's, stops the call. Returns that answer (0.112: it also lists the
+    plan's models, ruler_ready.offered)."""
     try:
         from claude_agent_sdk import ClaudeSDKClient
     except ImportError as e:
@@ -366,6 +367,7 @@ async def _signed_in(options) -> None:
     if why:
         raise PaidSignIn(f"Claude Code on this PC would not use the subscription ({why}): nothing was asked. "
                          "Run `claude`, type /login and choose the claude.ai account")
+    return info
 
 
 def _who_pays(account) -> str:

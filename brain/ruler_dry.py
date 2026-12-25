@@ -25,10 +25,11 @@ from pathlib import Path
 SCRIPT_FILE, CALLS_FILE = "dry-script.json", "dry-calls.jsonl"
 USED = 9000                 # what a call is said to have cost: fort A's year, 236,566 tokens in 25 reviews
 CASES = ("good", "fenced", "talk", "cut", "prose", "refusal", "foreign", "wrong_kind", "empty", "crash", "late", "unsigned",
-         "gone", "limit", "overage")
-SCRIPT = ("good", "fenced", "cut", "prose", "refusal", "foreign", "wrong_kind", "talk", "empty", "crash", "unsigned", "gone", "good")
+         "gone", "limit", "overage", "refused_model", "taboo")
+SCRIPT = ("good", "fenced", "cut", "prose", "refusal", "foreign", "wrong_kind", "talk", "empty", "crash", "unsigned", "gone", "refused_model", "taboo", "good")
 # case: the queue's own words of a failure (ruler_call._subscription), and whether the provider's limit was reached
 ERRORS = {"unsigned": ("not signed in", False), "gone": ("the service is overloaded", False),
+          "refused_model": ("the model was refused", False),
           "limit": ("rate limit", True), "overage": ("overage", True)}
 LATE_S = 3600
 
@@ -88,6 +89,8 @@ def reply(case: str, kind: str, message: str, n: int, used: int = USED) -> dict 
         text = json.dumps({**good, "ambition": good.get("ambition"), "taboo": "no beards"} if kind == "founding" else {
             **good, "agenda": [{"row": "hall:palace", "name": "Palace", "why": "x", "params": {}}], "stance": "conquer",
             "decrees": [{"id": "kill:7", "param": "all"}], "close": [99]})
+    elif case == "taboo":                        # (0.112) he breaks his own taboo: a founding with none, a council that lifts it
+        text = json.dumps({**good, "taboo": "nothing is forbidden"}, ensure_ascii=False)
     elif case == "wrong_kind":
         text = json.dumps({"agenda": "a temple"} if kind != "founding" else {"ambition": 3})
     elif case == "empty":

@@ -298,7 +298,27 @@ def order_recipes(kind) -> set:
 def can_begin(kind, s, memory, lease, cfg) -> bool:
     """Has an order for this work something to be made of now, or is one under way?"""
     from planner_core import queued
-    return bool(queued(s, order_recipes(kind)) or WORK[kind](s, memory, lease, cfg))
+    return bool(queued(s, order_recipes(kind)) or _let_go(s, cfg, WORK[kind](s, memory, lease, cfg)))
+
+
+def _let_go(s, cfg, steps) -> list:
+    """(0.112) The orders select() would not hold for a strange mood: bolts stood on the menu as "can begin now" while the
+    logs or bones they are made of were the mood's reserve, and every cycle's order was held (24 Dec: forts A and C)."""
+    if _d(cfg).get("ruler_menu_true_on", True) is not True:
+        return steps
+    from planner_moods import mood_blocked, reserve_room
+    try:
+        recipes, mats = mood_blocked(s)
+        rooms = reserve_room(s, cfg)
+    except Exception:  # noqa: BLE001  (as in select: a mood that can't be read holds nothing)
+        return steps
+    out = []
+    for p in steps:
+        r, m = str(p.action.get("recipe")), str(p.action.get("material") or "").upper()
+        room = rooms.get(r)
+        if r not in recipes and (not m or m not in mats) and not (room and room[0] <= 0):
+            out.append(p)
+    return out
 
 
 def _lease_steps(s, memory, lease, cfg, proposals, now) -> list:

@@ -91,19 +91,24 @@ def most_in(book, hours: float, since: float = 0) -> int:
 
 # --- before ---------------------------------------------------------------------------------------
 
+OFFERED: list = []                 # (0.112) the models of the plan, as the last signed_in() was told
+
+
 def signed_in() -> str:
     """"" when a claude.ai plan would pay; else why the ruler's calls would stop. Nothing goes to a model."""
     import backends
     import ruler_call
+    OFFERED.clear()
 
     async def ask():
         from claude_agent_sdk import ClaudeAgentOptions
-        await backends._signed_in(backends._options(
+        return await backends._signed_in(backends._options(
             ClaudeAgentOptions, [{"tools": []}], disallowed_tools=["*"], max_turns=1, permission_mode="dontAsk",
             setting_sources=[], cwd=str(backends.SANDBOX), mcp_servers={}, strict_mcp_config=True))
     try:
         backends.SubscriptionBackend({})             # (takes every paid door out of this process first)
-        asyncio.run(asyncio.wait_for(ask(), 60))
+        import ruler_ready
+        OFFERED[:] = ruler_ready.offered(asyncio.run(asyncio.wait_for(ask(), 60)))
     except backends.BackendUnavailable:
         return "backend unavailable"
     except Exception as e:  # noqa: BLE001  (never its text: it may hold a credential)
@@ -173,6 +178,7 @@ def _login(now: float, hours: float) -> tuple[list, list, list]:
 
 
 def before(root: Path, hours: float = 9, want: str = "", now: float | None = None) -> tuple[bool, list[str]]:
+    import ruler_ready
     import tokens
     now = time.time() if now is None else now
     good, bad, notes = [], [], []
@@ -213,6 +219,7 @@ def before(root: Path, hours: float = 9, want: str = "", now: float | None = Non
             wrong.append('"ruler_works_rows": 0')
         if type(cfg.get("ruler_day_share", SHARE)) not in (int, float) or cfg.get("ruler_day_share", SHARE) > SHARE:
             wrong.append('no "ruler_day_share" line')
+        wrong += ruler_ready.loose(cfg)
         off = cfg.get("switches_off")
         off = [x for x in off if str(x).startswith("ruler")] if isinstance(off, list) else []
         if off:
@@ -227,8 +234,7 @@ def before(root: Path, hours: float = 9, want: str = "", now: float | None = Non
     if odd:
         bad.append(f"models: {', '.join(odd)} is no model's name (opus, sonnet, haiku, or a full claude-... name)")
     else:
-        good.append(f"models: {who['founding']} for the founding, {who['council']} for each council (that your plan offers them "
-                    "is known only when one answers)")
+        good.append(f"models: {who['founding']} for the founding, {who['council']} for each council")
     try:
         age = now - (root / "logs" / "heartbeat").stat().st_mtime
     except OSError:
@@ -263,9 +269,14 @@ def before(root: Path, hours: float = 9, want: str = "", now: float | None = Non
                         else f"at most {left + ceiling:,} tokens in all"))
     g, b, n = _login(now, hours)
     good, bad, notes = good + g, bad + b, notes + n
+    if not odd and not any(x.startswith("sign-in: ") for x in b):
+        g, b, n = ruler_ready.models(who, OFFERED)
+        good, bad, notes = good + g, bad + b, notes + n
+    g, n = ruler_ready.menu(root)
+    good, notes = good + g, notes + n
     notes.append('not seen from here: that "extra usage" is off in your claude.ai settings (look there yourself), and that a real '
                  "answer comes (check_ai.py --ruler --spend-tokens asks each model for one line; that spends a little)")
-    lines = [f"Before the night: {root.name}, {hours:g} hours"] + [f"  ok       {x}" for x in good] \
+    lines = [f"Before the night: {root.name}, {hours:g} hours. Nothing is asked of a model, no token is spent."] + ruler_ready.four(good, bad, notes) + [""] + [f"  ok       {x}" for x in good] \
         + [f"  note     {x}" for x in notes] + [f"  MISSING  {x}" for x in bad]
     return not bad, lines + ["GO" if not bad else f"NOT YET: {len(bad)} thing(s) missing"]
 
@@ -553,6 +564,7 @@ def _supplies(folder: Path, spans: list) -> str:
 def after(logs: Path, hours: float = 24) -> list[str]:
     import death_ledger
     import ruler_card
+    import ruler_page
     import scenario_ruler
     from perf import read_rows
     from tokens import PC_CAP_DEFAULT
@@ -600,6 +612,11 @@ def after(logs: Path, hours: float = 24) -> list[str]:
     if live and cfg.get("pc_token_cap", PC_CAP_DEFAULT) != CAP:
         out.append(f"(config.json's pc_token_cap: {cfg.get('pc_token_cap', 'none, so ' + format(PC_CAP_DEFAULT, ','))}; advised {CAP:,}.)")
 
+    if any(r.get("event") in ("answer", "no_answer") for r in log):              # (0.112) ruler_page
+        quiet = ruler_page.silence(log)
+        out += [quiet] if quiet else []
+        out += ["", "ITS COUNCILS"] + (ruler_page.councils(log) or ["None was answered with something to do."])
+        out += ["", "WHAT WAS REFUSED OF ITS ANSWERS"] + ruler_page.refused(log)
     out += ["", "THE LEASES"]
     spans, sent, refused = [], 0, 0
     for x in mine:
@@ -610,6 +627,7 @@ def after(logs: Path, hours: float = 24) -> list[str]:
         sent, refused = sent + sum(steps["sent"].values()), refused + steps["refused_n"]
         out += _lease_lines(x, card, steps)
     out += [] if mine else ["None was opened."]
+    out += ruler_page.works(ended)
     if refused and not sent:
         out.insert(short, f"NOTHING IT CHOSE WAS EVER BEGUN: the game refused all {refused} steps (why: under the leases). Not another night so.")
     out += ["", "THE SIGNS THAT STOP A WORK"] + _stops(ended, log)
