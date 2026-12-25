@@ -305,8 +305,8 @@ def apply(s: dict, state: dict, memory, now: int, cfg: dict | None = None) -> No
             left = n - d
             row = _d(_d(sw.get("ore")).get(ore))        # in reach; else free by its own flags and its bin's
             reach = _int(row.get("reach")) if "reach" in row else _int(row.get("n"))
-            if by_reach and not row and isinstance(sw.get("ore"), dict) and sw["ore"]:
-                reach = 0                               # (0.111) the bridge saw all and none free: in a forbidden bin
+            if by_reach and not row and isinstance(sw.get("ore"), (dict, list)):
+                reach = 0                               # (0.111) the bridge saw all and none free: in a forbidden bin (none at all: [])
             gone += d                                   # (what only lies out of reach is still the fort's: no more of it is mined)
             if reach is not None:
                 if by_reach:                            # (0.111) ore nobody can walk to keeps no vein from being mined

@@ -221,6 +221,8 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
     """A squad sent to work a month (not one that rests: planner's war_leisure sends those to the taverns)."""
     if memory is not None and action.get("type") == "squad_routine" and action.get("work") and _d(reply).get("ok") is True:
         memory.ext.setdefault(BOOK, {}).setdefault("turns", {})[str(action.get("squad_id"))] = now
+    if memory is not None and action.get("type") == "bench_free" and "in no room" in str(_d(reply).get("error")):
+        _d(_d(memory.ext.get(BOOK)).get("turns")).pop(str(action.get("squad_id")), None)    # (nothing to lend: the next squad's turn)
 
 
 def _free_rule(s: dict, m, cfg: dict, squads: list, proposals: list) -> None:

@@ -176,7 +176,7 @@ def with_apart(f, layer="Cavern2"):
       W.mods['ai-cavern-apart'] = e
       assert(load(src, 'ai-cavern-apart', 't', e))()
     """, f.W, layers, (ROOT / "lua" / "ai-cavern-apart.lua").read_text(encoding="utf-8"))
-    del mods
+    mods["ai-cavern-ways"].set_switches(L.table_from({"apart": True}), False)      # (off until the brain says on)
     return {"threats": {"sealed": {"all caverns": {"days": 1016, "doors": 1}}},
             "deep": {"caverns": [{"name": "Cavern1", "z_top": 8, "z_bottom": 5}],
                      "unseen": [{"id": 16628, "name": "Alu", "kind": "forgotten beast", "flier": True, "layer": layer}]},

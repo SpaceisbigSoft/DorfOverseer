@@ -27,7 +27,7 @@
 --   * a survey not whole (cut, unread, too many ways) counts NOT closed;
 --   * the way's own drawbridge is built, linked and RAISED first.
 --
---   switch(name)              a job's switch (the brain's, kept in the save): true unless off
+--   switch(name)              a job's switch (the brain's, kept in the save): true unless off (apart: off unless on)
 --   set_switches(t, dry_run)  the action: {name = bool}
 --   advance(d, max_s)         a slice of the survey for the way's record d
 --   verdict(d)                {complete, closed, open = {...}, n_open, shafts, tick, why}
@@ -61,7 +61,9 @@ end
 
 function switch(name)
     local ok, d = pcall(function() return U().site_get(SWITCH_KEY, {}) end)
-    return not (ok and type(d) == 'table' and d[name] == false)
+    local v = ok and type(d) == 'table' and d[name]
+    if name == 'apart' then return v == true end       -- (0.111) ships off: a save the brain has told nothing yet frees no way
+    return not (ok and type(d) == 'table' and v == false)
 end
 
 function set_switches(t, dry_run)
@@ -69,6 +71,7 @@ function set_switches(t, dry_run)
     for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open', 'apart'}) do
         if type(t) == 'table' and t[k] == false then d[k] = false end
     end
+    if type(t) == 'table' and t.apart == true then d.apart = true end
     if not dry_run then U().site_put(SWITCH_KEY, d) end
     return {ok = true, off = d, dry_run = dry_run or nil}
 end

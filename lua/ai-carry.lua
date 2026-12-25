@@ -173,7 +173,7 @@ function carry_first(a)
     okg = okg and type(groups) == 'table' and next(groups) ~= nil      -- (nobody's place could be read: nothing is out of reach)
     for _, r in ipairs(jobs()) do
         local rank = RANK[r.what]
-        if rank and not r.taken and (r.what ~= 'shop' or a.shops == true) then
+        if rank and not r.taken and (r.what ~= 'shop' or a.shops == true) and (r.what == 'shop' or a.goods ~= false) then
             local ok, there = pcall(function()
                 return not r.j.flags.suspend and (not okg or groups[dfhack.maps.getWalkableGroup(xyz2pos(r.x, r.y, r.z))] ~= nil)
             end)
