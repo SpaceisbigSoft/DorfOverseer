@@ -213,9 +213,69 @@ end
 -- (Enxah's masons: 5 engrave-memorial jobs of autoslab's, "needs unengraved
 -- slab", held all 5 for 250 days, so the AI's slab, coffin and block orders
 -- never reached the bench: the slabs those jobs wait for included).
+-- (0.113) `spread` {shops, max, kind}: the benches of one kind take `max` jobs from work orders each, so the manager
+-- gives the next order to the next bench (planner_bench_spread). DF's own 5 and the AI's 10 and 15 are lowered, and a
+-- number set here before raised again; any other number is the player's and stays. The AI's jobs past `max` that nobody
+-- has touched come off a crowded bench: their orders stand as they were and the manager hands them out anew.
+SLOTS_KEY = 'ai-overseer/bench_slots'
+local SLOTS_FREE = {[5] = true, [10] = true, [15] = true}
+
+local function spread_slots(a, n)
+    if n > 5 then return reject('spread: max 1-5') end
+    if type(a.shops) ~= 'table' or #a.shops == 0 then return reject('spread needs shops') end
+    local U = reqscript('ai-util')
+    local rec = U.site_get(SLOTS_KEY, {})
+    if type(rec) ~= 'table' then rec = {} end
+    local todo, why = {}, nil
+    for i, v in ipairs(a.shops) do
+        if i > 20 then break end
+        local b = df.building.find(whole_number(v) or -1)
+        if not b or not df.building_workshopst:is_instance(b) then why = 'no such workshop'
+        elseif a.kind and df.workshop_type[b.type] ~= a.kind then why = 'a workshop of another kind'
+        else
+            local old = b.profile.max_general_orders
+            if old == n then why = 'they take so many already'
+            elseif not (rec[tostring(b.id)] == old or n < old and SLOTS_FREE[old]) then why = 'its number of orders is the player\'s'
+            else table.insert(todo, b) end
+        end
+    end
+    if #todo == 0 then return reject(why) end
+    if not a.dry_run then                          -- on record first: what is not known as the AI's is never raised again
+        for _, b in ipairs(todo) do rec[tostring(b.id)] = n end
+        for id in pairs(rec) do if not df.building.find(tonumber(id) or -1) then rec[id] = nil end end
+        if U.site_put(SLOTS_KEY, rec) ~= true then return {ok = false, error = 'could not save it with the fort'} end
+    end
+    local mine, tied, held = ai_orders().ids, {}, {}
+    for _, o in ipairs(df.global.world.manager_orders.all) do
+        if o.workshop_id ~= -1 then tied[o.id] = true end
+    end
+    local okh, h = pcall(function() return reqscript('ai-feat-donow').held() end)
+    if okh and type(h) == 'table' then held = h end
+    local set, off = {}, 0
+    for _, b in ipairs(todo) do
+        table.insert(set, b.id)
+        if not a.dry_run then b.profile.max_general_orders = n end
+        local from, lift = 0, {}
+        for _, j in ipairs(b.jobs) do
+            if j.order_id ~= -1 then
+                from = from + 1
+                if from > n and mine[tostring(j.order_id)] and not tied[j.order_id] and not dfhack.job.getWorker(j)
+                        and not j.flags.suspend and not j.flags.do_now and not held[tostring(j.id)] and #j.items == 0 then
+                    table.insert(lift, j)
+                end
+            end
+        end
+        for _, j in ipairs(lift) do
+            if a.dry_run or pcall(dfhack.job.removeJob, j) then off = off + 1 end
+        end
+    end
+    return {ok = true, spread = true, set = set, max = n, lifted = off, dry_run = a.dry_run or nil}
+end
+
 function act_order_slots(a)
     local id = whole_number(a.workshop_id)
     local n = whole_number(a.max)
+    if a.spread and n and n >= 1 then return spread_slots(a, n) end
     if not id or not n or n < 1 or n > 15 then return reject('workshop_id and max 1-15 needed') end
     local b = df.building.find(id)
     if not b or not df.building_workshopst:is_instance(b) then return reject('no such workshop') end

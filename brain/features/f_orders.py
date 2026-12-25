@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import planner_armoury as armoury
 import planner_bench_crew as bench_crew
+import planner_bench_spread as bench_spread
 import planner_order_hands as order_hands
 import planner_order_life as order_life
 import planner_stock_word as stock_word
@@ -68,6 +69,7 @@ CONFIG.update(stone_way.CONFIG)     # (0.111) a passage to cut-off stone
 CONFIG.update(order_hands.CONFIG)   # (0.110) no more luxury than there are hands
 CONFIG.update(bench_crew.CONFIG)    # (0.110) fixed smiths, masons, cooks, weavers; squads take turns at the benches
 CONFIG.update(armoury.CONFIG)       # (0.110) from ore to worn piece
+CONFIG.update(bench_spread.CONFIG)  # (0.113) one kind's work over all its benches
 CONFIG.update(order_life.CONFIG)    # (0.110) each order from placed to ended
 
 
@@ -190,6 +192,7 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
     stone_way.record(action, reply, memory, now)
     order_life.record(action, reply, memory, now)
     bench_crew.record(action, reply, memory, now)
+    bench_spread.record(action, reply, memory, now)
     order_life.note_gate(action, reply, memory, now)
     if action.get("type") != "orders_first" or action.get("dry_run") or _d(reply).get("ok") is not True:
         return
@@ -203,11 +206,11 @@ FEATURE = {
     "name": "orders",
     "config": CONFIG,
     "rules": [("works", first_rule), ("late", ledger_rule), ("late", stock_word.drop_rule), ("works", stone_way.way_rule), ("late", order_life.end_rule),
-              ("late", order_life.gate_rule), ("works", bench_crew.crew_rule), ("late", bench_crew.turn_rule),
+              ("late", order_life.gate_rule), ("works", bench_crew.crew_rule), ("works", bench_spread.spread_rule), ("late", bench_crew.turn_rule),
               ("late", armoury.melt_rule), ("late", armoury.flask_rule), ("late", armoury.say),
               ("filter", order_life.cause_filter)],
     "classes": {RULE: "survival", "donow_mode": "survival", "stock_word": "survival", "stock_look": "expansion", "stone_way": "expansion",
-                "order_over": "survival", "meal_gate": "survival", "bench_crew": "survival", "bench_turn": "survival", "bench_free": "survival",
+                "order_over": "survival", "meal_gate": "survival", "bench_crew": "survival", "bench_spread": "survival", "bench_turn": "survival", "bench_free": "survival",
                 "melt_spare": "survival", "melt_now": "survival", "flask_metal": "survival"},
     "sections": {"do_now": {}, "stock_word": {}, "bench_crew": {}},
     "words": {"orders_first": "a needed job that stood at its bench goes first",
@@ -217,8 +220,8 @@ FEATURE = {
               "bench_free": "a squad at work for a month has no room to drill in",
               "stone_way": "dig a passage to stone nobody can walk to",
               "stock_look": "look why a heap is turned down"},
-    "themes": {k: "the work orders kept moving" for k in (RULE, "donow_mode", "stock_word", "stock_look", "stone_way", "order_over", "meal_gate", "bench_crew", "bench_turn", "bench_free")}
+    "themes": {k: "the work orders kept moving" for k in (RULE, "donow_mode", "stock_word", "stock_look", "stone_way", "order_over", "meal_gate", "bench_crew", "bench_spread", "bench_turn", "bench_free")}
     | {k: "the soldiers' arms" for k in ("melt_spare", "melt_now", "flask_metal")},
-    "limit_exempt": [RULE, "stock_word", "stock_look", "order_over", "bench_crew", "bench_turn", "bench_free", "melt_spare"],             # once a day, and it adds no work: no place taken from the fort's
+    "limit_exempt": [RULE, "stock_word", "stock_look", "order_over", "bench_crew", "bench_spread", "bench_turn", "bench_free", "melt_spare"],             # once a day, and it adds no work: no place taken from the fort's
     "record": record,
 }

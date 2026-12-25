@@ -640,6 +640,8 @@ def short(a: dict) -> str:
                 else "let the cooks use the cheap ingredients again")
     if t == "kitchen_fat":
         return "keep fat and tallow from the cooks" if a.get("ban") else "let the cooks use fat and tallow again"
+    if t == "order_slots" and a.get("spread"):      # (0.113)
+        return f"spread the work over the {a.get('kind')} benches, {a.get('max')} jobs from work orders each"
     if t == "order_slots":
         return f"let workshop #{a.get('workshop_id')} take {a.get('max')} jobs from work orders"
     if t == "bench_jobs":
