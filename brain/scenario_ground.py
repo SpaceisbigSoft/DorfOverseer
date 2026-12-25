@@ -11,11 +11,17 @@ turn (goblins, humans, elves ...); digging allowed, and from the first day. The 
              siege go on. Needs a game folder of the bench's own (make-game)
 
 One line an army: who, how many, killed, lost, days shut, breaches, the kills by trap and by archer, civilians in the refuge.
-    held       it came and went, nobody ever got in
+    held       it came and went, nobody ever got in; or it still sat outside after ARMY_DAYS, nobody ever in
     breached   somebody got in, and the fort dealt with it (brain/scenario_siegerun.py's rule)
     fail       a quarter dead, no alarm in a day, a breach not seen or not answered, a gate that did not outlast the save
     parley, no army, raid, void    no line that counts: the next army is asked for at once
 The ground passes with `--armies` lines that count and no fail. A fort with half its people gone ends it.
+
+(0.112) One command of the bench that breaks, or one army that can't be asked for, costs that army and not the night
+(tests/test_112_siege_ground.py breaks every command at every call): any error is that army's void line; a fort worn
+down under 60 people is still sent armies (MIN_CITIZENS); ambushers still in hiding are taken off before the next; a
+civilisation that failed to send is asked again after one that came, and all of them once more a season later; a variant
+void twice gives way to the plain one; a game that broke is opened again RELOADS_MAX times an army, not a night.
 """
 
 from __future__ import annotations
@@ -27,8 +33,14 @@ from util import as_dict as _d, is_int
 VARIANTS = ("plain", "inside", "plain", "reload")
 PARLEY_DAYS = 2
 ARMY_DAYS = 90                  # from the asking to the end of it
+SAT_DAYS = 28                   # an army outside so long at the end of that, nobody ever in: held
 UNREAD_TICKS = 600              # so long without knowing the inside, the army here: "nobody got in" is not known
-NO_ARMY_MAX = 2                 # a civilisation that sent none twice is not asked again
+NO_ARMY_MAX = 2                 # a civilisation that sent none twice together is not asked again...
+NO_ARMY_ROUNDS = 2              # ...but all of them once more, a season later
+MIN_CITIZENS = 20               # (0.112) the staging's own floor is 60: a fort worn down to 58 was refused every army after
+CIVS_TRIES = 4
+SAME_VOID_MAX = 2               # a variant that gave no line so often together: the plain one
+ERRORS_MAX = 5                  # armies in a row that broke off by an error of the bench itself: the night ends
 COUNTS = ("held", "breached", "fail")
 
 
@@ -85,7 +97,7 @@ class Ground(SL.Long):
         mine = (shut or set()) - (tr.base_shut or set())
         if not mine:
             return
-        save = self.slot.save_now("gate-shut")
+        save = self.saved("gate-shut")
         if not save:
             p.gate = {"tried": False, "why": self.slot.info.get("not_saved")}
             return
@@ -97,7 +109,7 @@ class Ground(SL.Long):
             mine = set()
         if not mine:
             p.gate = {"tried": False, "why": "no gate stood shut before and after the save"}
-            self.slot.drop(save)
+            self.drop(save)
             return
         p.gate = {"tried": True, "shut": sorted(mine), "day": tr.day(), "after": None}
         p.how_before = merge_how(p.how_before, tr.last.get("how"))
@@ -116,6 +128,17 @@ class Ground(SL.Long):
         self.slot.reload(save, loaded)
         p.tick = p.moved_at = p.good_at = None            # (the date stands a little before the closing)
         tr.note("saved, closed and opened again", shut=p.gate["shut"], after=p.gate["after"], siege=p.gate["siege"])
+
+    def saved(self, label: str):
+        """A copy of the game now, or None: a save that breaks (the disk, a slow answer) is no end of the army."""
+        try:
+            return self.slot.save_now(label)
+        except self.bench.Void:
+            raise
+        except Exception as e:  # noqa: BLE001
+            self.slot.info["not_saved"] = f"{type(e).__name__}: {str(e)[:160]}"
+            self.log(f"Not saved: {self.slot.info['not_saved']}")
+            return None
 
     # one army
 
@@ -157,6 +180,8 @@ class Ground(SL.Long):
             return "void"
         if p.parley or outcome == "void" and is_int(g.get("parley")) and not g.get("breach"):
             return "parley"
+        if is_int(g.get("errors")) and g["errors"] >= 20:
+            return "void"                                # (0.112: the look broke: not the civilisation's doing)
         if g.get("state") == "no_army" or not is_int(g.get("arrived")):
             return "no army"
         if not g.get("sieges"):
@@ -165,7 +190,9 @@ class Ground(SL.Long):
             return "breached"
         if Ground.unseen(p, g):
             return "void"
-        if g.get("state") != "over" or g["last_seen"] - g["arrived"] < DAY / 2:
+        # (0.112: still outside at the end of its days, and nobody ever in: a siege sat out is a siege held)
+        sat = g.get("state") == "here" and not g.get("inside") and g["last_seen"] - g["arrived"] >= SAT_DAYS * DAY
+        if g.get("state") != "over" and not sat or g["last_seen"] - g["arrived"] < DAY / 2:
             return "void"
         # (cleared between two reports of the AI's: whether it answers is untested there, but the fort did deal with it)
         return "held" if not g.get("breach") else "breached" if is_int(_d(g["breach"]).get("cleared")) else "void"
@@ -181,38 +208,62 @@ class Ground(SL.Long):
         return bad
 
     def army(self, civ: dict, variant: str) -> dict:
-        began, p, again = self.clock(), None, False
+        began, p, again, hid = self.clock(), None, False, []
         self.slot.begin_part("smoke")
         try:
             _f, why, before = self.settle()
             if why:
                 return {"name": f"{len(self.rows) + 1} {str(civ.get('race')).lower()}", "variant": variant, "kind": "void", "reasons": [why], **before}
-            save = self.slot.save_now("ground")
+            hid = self.tidy(ids=[], all=True, invaders=True)      # (0.112: an ambusher in hiding is an attack under way)
+            save = self.saved("ground")
             if save:
                 if self.spare:
-                    self.slot.drop(self.spare)
+                    self.drop(self.spare)
                 self.spare = self.last_save = save
             self.slot.begin_part("siege")
-            args = {"way": "event", "civ": civ["id"], "dig_days": 0, **({"hold": "inside"} if variant == "inside" else {})}
+            args = {"way": "event", "civ": civ["id"], "dig_days": 0, "min_citizens": MIN_CITIZENS, **({"hold": "inside"} if variant == "inside" else {})}
             p = self.Army("siege", days=ARMY_DAYS, args=args)
             p.variant = variant
             outcome, reasons = p.watch()
-        except self.bench.Void as e:
-            outcome, reasons = "void", [str(e)]
+        except Exception as e:  # noqa: BLE001  (0.112: Void, or any fault of the bench's own: this army's, not the night's)
+            ours = isinstance(e, self.bench.Void)
+            outcome, reasons = "void", [str(e) if ours else f"{type(e).__name__}: {str(e)[:200]}"]
+            self.errors_run = 0 if ours else self.errors_run + 1
+            if not ours:
+                import traceback
+                self.slot.info.setdefault("errors_told", []).append(traceback.format_exc()[-1200:])
+                del self.slot.info["errors_told"][:-ERRORS_MAX]
             try:
                 again = self.mend()
             except SL.Broken as b:
                 self.broken, reasons = b, reasons + [str(b)]
+            except Exception as b:  # noqa: BLE001
+                reasons.append(f"not mended: {type(b).__name__}: {str(b)[:160]}")
+        else:
+            self.errors_run = 0
+        bare = {"name": f"{len(self.rows) + 1} {str(civ.get('race')).lower()}", "variant": variant, "kind": "void", "reasons": reasons}
         if p is None:
-            return {"name": f"{len(self.rows) + 1} {str(civ.get('race')).lower()}", "variant": variant, "kind": "void", "reasons": reasons}
-        row = self.line(p, civ, outcome, reasons, began)
+            return bare
+        try:
+            row = self.line(p, civ, outcome, reasons, began)
+        except Exception as e:  # noqa: BLE001
+            row = {**bare, "reasons": reasons + [f"its line could not be written: {type(e).__name__}: {str(e)[:160]}"]}
+        if hid:
+            row["hid_before"] = len(hid)
         if again:                                         # (from before this army was asked for, or the gate's own save)
             row["opened_again"] = True
         if not self.broken:
-            row["taken_off"] = len(self.tidy(ids=[], all=True))
+            row["taken_off"] = len(self.tidy(ids=[], all=True, invaders=True))
         return row
 
+    def drop(self, save) -> None:
+        try:
+            self.slot.drop(save)
+        except Exception as e:  # noqa: BLE001  (a file held open: it stays till the end)
+            self.log(f"A copy is not deleted yet: {type(e).__name__}: {str(e)[:120]}")
+
     broken = spare = None
+    errors_run = 0
 
     def wait(self, days: float) -> None:
         p, start = self.Part("smoke"), None
@@ -228,16 +279,21 @@ class Ground(SL.Long):
             self.sleep(self.bench.POLL_S)
 
     def play(self) -> None:
-        r = self.slot.ask("siege", args={"way": "event"}, dry=True)
-        civs = [c for c in as_list(r.get("civs")) if isinstance(c, dict)]
-        if r.get("ok") is not True or not civs:
-            raise self.bench.Void(f"no army can be asked for: {r.get('error') or r.get('refused') or 'no civilisation can walk here'}")
-        had, none, turn, civ = None, {}, 0, None
-        while self.counted() < self.armies and turn < 2 * self.armies + 4:
+        civs = self.civs()
+        had, none, turn, civ, rounds, voids = None, {}, 0, None, 1, {}
+        while self.counted() < self.armies:
+            if turn >= 2 * self.armies + 4:
+                self.stopped = f"{turn} armies asked for"
+                return
             left_civs = [c for c in civs if none.get(c["id"], 0) < NO_ARMY_MAX]
             if not left_civs:
-                self.stopped = "no civilisation sends an army any more"
-                return
+                if rounds >= NO_ARMY_ROUNDS or not self.counted():
+                    self.stopped = "no civilisation sends an army any more"
+                    return
+                rounds, none = rounds + 1, {}
+                self.log("No civilisation sent an army: all are asked once more, a season later")
+                self.rest()
+                continue
             if self.unsettled >= SL.UNSETTLED_MAX:
                 self.stopped = f"no quiet fort before {SL.UNSETTLED_MAX} armies in a row"
                 return
@@ -246,27 +302,62 @@ class Ground(SL.Long):
                 self.stopped = f"another army needs about {need:.0f} real minutes, {max(0, left):.0f} left"
                 return
             civ, variant = left_civs[turn % len(left_civs)], self.variants[self.counted() % len(self.variants)]
+            if voids.get(self.counted(), 0) >= SAME_VOID_MAX:
+                variant = "plain"
             turn += 1
             self.log(f"--- army {len(self.rows) + 1}: {civ.get('name')} ({civ.get('race')}), {variant}")
             row = self.army(civ, variant)
             self.rows.append(row)
             if row["kind"] == "no army":
                 none[civ["id"]] = none.get(civ["id"], 0) + 1
+            elif row["kind"] != "void":
+                none.pop(civ["id"], None)
+            if row["kind"] == "void":
+                voids[self.counted()] = voids.get(self.counted(), 0) + 1
+            elif row["kind"] in COUNTS:
+                self.reloads = 0
             self.log(f"{row['name']}: {row['kind'].upper()}: {'; '.join(map(str, row['reasons']))}")
-            self.write(self.result())
+            try:
+                self.write(self.result())
+            except OSError as e:                              # (looked at just then: written after the next army)
+                self.log(f"The result is not written yet: {e}")
             if self.broken:
                 raise self.broken
+            if self.errors_run >= ERRORS_MAX:
+                self.stopped = f"{ERRORS_MAX} armies in a row broke off by an error of the bench: {row['reasons'][0]}"
+                return
             if row.get("citizens"):
                 had = had or row["citizens"]
                 if row["citizens"] - row.get("lost", 0) < had / 2:
                     self.stopped = f"half the fort is gone ({row['citizens'] - row['lost']} of {had} left)"
                     return
             if row["kind"] in COUNTS and self.counted() < self.armies:
-                try:
-                    self.wait(self.gap)
-                except self.bench.Void as e:
-                    self.log(f"Between two armies: {e}")
-                    self.mend()
+                self.rest()
+
+    def rest(self) -> None:
+        """The season between two armies; what breaks in it is mended, and the next army asked for."""
+        try:
+            self.wait(self.gap)
+        except Exception as e:  # noqa: BLE001  (Void, or a fault of the bench's own)
+            self.log(f"Between two armies: {type(e).__name__}: {str(e)[:200]}")
+            self.mend()
+
+    def civs(self) -> list:
+        """Who can walk here, asked CIVS_TRIES times (a slow frame right after the load was the whole night's end)."""
+        why = None
+        for i in range(CIVS_TRIES):
+            if i:
+                self.sleep(10)
+            try:
+                r = self.slot.ask("siege", args={"way": "event", "min_citizens": MIN_CITIZENS}, dry=True)
+            except Exception as e:  # noqa: BLE001
+                why = f"{type(e).__name__}: {str(e)[:160]}"
+                continue
+            civs = [c for c in as_list(r.get("civs")) if isinstance(c, dict) and c.get("id") is not None]
+            if r.get("ok") is True and civs:
+                return civs
+            why = r.get("error") or r.get("refused") or "no civilisation can walk here"
+        raise self.bench.Void(f"no army can be asked for: {why}")
 
     stopped = None
 

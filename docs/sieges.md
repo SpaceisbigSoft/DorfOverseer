@@ -165,6 +165,27 @@ The owner, 24 Dec: the squads hold the gate until the fort can't, not until the 
 - **A great beast outside:** the same marks; hidden from, the squads in the shelter, drinking in turns.
 - **A siege that never ends:** squads drink one at a time. After 30 days or more of alarm that no squad fought, it comes down for work to go on (`planner_war_hold`), the gates still shut on whoever comes near. Fewer than 8 far off: after three days.
 
+## What an army of DF 53 can do, and what the fort does about it (0.112)
+
+Facts from the wiki and the release notes, read 25 Dec 2026: **none seen in a game of ours.** Our one real siege had 4 with the role RAM, no troll and no engineer.
+
+| Who | Can [wiki] | The fort's answer |
+| --- | --- | --- |
+| Trolls with great picks | dig through rock and built walls, slower than dwarves; only in worlds made since 53.01 | told who came; where they are seen cutting within 10 tiles of the inside, the free squads wait behind that rock, the alarm stays or goes up; the hole walled after (`defence_craft_on`, `defence_breach_on`) |
+| Engineers, 20 blocks each | build floors and stairs over a moat, up a wall | told: a moat is no wall |
+| Rams | break constructions and buildings | told; the squads already wait at the gate they come at |
+| Building destroyers, some of them mounts | doors, hatches, workshops | a drawbridge or a wall for a gate of doors only (0.105) |
+
+- **Digging in the settings** [wiki]: speed 50 (Normal) or 100 (Hard); weight 50 sideways, 1,000 down; down only after 84 days. So a fort whose inside lies levels under the hill is first cut into at its upper levels, from the side.
+- **Reinforced walls** [wiki]: two stones and one metal a tile, stand much longer; a standing wall can't be made one, it is taken down first. The mended hole gets them with 30 iron-class bars to spare; no wall is rebuilt for it.
+- **What the AI reads** (`lua/ai-army-kinds.lua`): invaders in sight, their role and pick, and the wall tiles beside them in DF's own list of tiles being cut. Not DF's plan of the way: a watcher on the wall would not know it.
+- **A tunnel dug while the gate stands open** (the squads out) was no hole before: now it is, where they were seen cutting.
+- **After the fight**, built before and switched on: the wounded fetched (`ai-rescue-out`), the dead (`ai-bodies`), bolts and the enemy's gear let go and stored or melted (`disposal_unforbid`, `mark_melt`), soldiers off duty in turns.
+
+## The odds, held against the four forts (0.112)
+
+`python tools/fight_odds.py <fort folders>` reads old journals. A, B, C and F, 24 fort-years: 87 fights, 16 with odds in their order. Judged 2x or better: 11, 7 won, none lost, 4 undecided (birds that flew off). 1x to 2x: 5, none won, 1 lost. All but a few against single beasts and birds: **no ordinary invader among them, so they teach the factor nothing.** What is proven is the arithmetic: thirty made-up armies of a race 0.5 to 3 times as strong as reckoned bring the factor there, it never leaves 0.5 to 3, and fights judged 2x or better are then won nine times in ten (tests/test_112_siege_odds.py). A race over three times as strong is still judged too weak. `judged` in the journal counts undecided fights apart.
+
 ## Not known
 
 - What an army that seeks a parley does when nobody comes for longer than 14 days, or is refused.

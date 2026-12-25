@@ -45,6 +45,7 @@ snatcher (ten days about), the vampire (sent away, never went). Not judged: the 
 
 | What | Cheapest look |
 | --- | --- |
+| `defence_craft_on` (diggers waited for behind the rock) | `ground --armies 8`: an army with trolls and picks; region4 was made on 53.16 |
 | A squad called back or sent out while gates are shut | `shut_out` |
 | Kill orders on birds, the leash, escorts | `birds leash` |
 | Dig crew, halls crew, bench crew, zones asleep, mood goods let go | `way_back`: it reads who is still held |

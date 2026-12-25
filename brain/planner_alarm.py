@@ -183,7 +183,8 @@ def _held_rules(s: dict, memory, cfg: dict, proposals: list) -> None:
     if any(p.action in (ON, OFF) for p in proposals):
         return
     down = held_off.held_over(s, memory, cfg)
-    up = held_off.sortie_raise(s, memory, cfg) or held_off.out_raise(s, memory, cfg)
+    from planner_siegecraft import alarm_up          # (0.112)
+    up = held_off.sortie_raise(s, memory, cfg) or held_off.out_raise(s, memory, cfg) or alarm_up(s, memory, cfg)
     if down or up:
         proposals.append(Proposal("threat_alert", dict(OFF if down else ON), down or up, 0))
 

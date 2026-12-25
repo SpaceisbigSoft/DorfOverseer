@@ -13,7 +13,7 @@
 --   patient       {ticks = 30000, thirst = 50000, who = 'soldier', near = 'gate'}   a grown civilian struck down, in need
 --                 of care and already dry (who: a soldier; near: put outside, 15-25 tiles from an open gate)
 --   bodies        {count = 5, race = 'GOBLIN'}  so many dead inside the fort
---   tidy          {ids, wake, all, fire}  between two dangers (fire: put out, by DFHack's own `extinguish`): these units off the map without a corpse; those of `wake`
+--   tidy          {ids, wake, all, invaders, fire}  between two dangers (fire: put out, by DFHack's own `extinguish`): these units off the map without a corpse; those of `wake`
 --                                  conscious again; all: every other threat in sight too, and a siege's run ended
 --   save          {}               DFHack's quicksave asked for (DF writes an "autosave N": the bench allows it only
 --                                  in a game folder of its own)
@@ -454,6 +454,12 @@ local function tidy(a, dry, T)
                     and (T.outside(u.pos) ~= false or T.group(u.pos) == T.interior_group()) then
                 off(u)
             end
+        end
+    end
+    if a.invaders then                       -- (0.112, the siege ground) an ambusher in hiding too: to the staging it is an attack
+        for _, u in ipairs(df.global.world.units.active) do      -- under way, and every army after it was refused
+            if u.invasion_id >= 0 and not u.flags1.caged and not u.flags1.chained and not dfhack.units.isCitizen(u, true)
+                    and not dfhack.units.isOwnCiv(u) then off(u) end
         end
     end
     if not dry then

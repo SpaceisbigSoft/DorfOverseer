@@ -39,6 +39,8 @@ FEATURE = {
         local out = W().report()
         out.switches = A().all()
         out.breach = BR().report()
+        local ok, army = pcall(function() return reqscript('ai-army-kinds').report() end)      -- (0.112)
+        out.army = ok and army or {ok = false}
         return out
     end},
     on_load = function() W().unload(); BR().unload(); ensure() end,
