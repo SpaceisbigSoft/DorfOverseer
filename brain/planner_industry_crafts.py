@@ -186,6 +186,8 @@ def _gems_rule(s: dict, cfg: dict, proposals: list, traits: dict | None = None, 
             n = 0
         else:
             n = min(10 if greed <= GEMS_GENEROUS_GREED else 5, int(cg["n"]) // 2)
+            from planner_slider_deeds import gems_set         # (0.111 7.2) Craft +50: all of a kind at a time
+            n = max(n, gems_set(cg, t, cfg))
     else:
         n = 0
     if n > 0:

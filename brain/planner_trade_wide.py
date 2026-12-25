@@ -133,7 +133,9 @@ def good_terms(s: dict, cfg: dict, memory, traits: dict) -> dict:
     share, profit = GOOD_UNKNOWN if not ranks else GOOD_WELL if min(ranks) >= len(GOOD) else GOOD[min(ranks)]
     # a grasping fort gives less over the price, a generous one more
     f = max(0.3, min(1.15, 1 - (_d(traits).get("greed", 0) or 0) / 200))
-    return {"wide": True, "good_share": round(share * f, 2), "good_profit": round(profit * f, 3)}
+    from planner_slider_deeds import goodwill                  # (0.111 7.2) Trade focus +50
+    f *= goodwill(traits, cfg)
+    return {"wide": True, "good_share": round(min(share * f, max(share, 0.7)), 2), "good_profit": round(profit * f, 3)}
 
 
 def first_margin(memory, civ, margin: float, cfg: dict) -> float:
@@ -185,7 +187,8 @@ def wide_wants(s: dict, cfg: dict, citizens: int, wants: list, urgent: int = 0, 
         more("BAR:METAL", _opt(cfg, "tradewide_bars"))
     if isinstance(st.get("thread"), int):
         more("THREAD", 20 - st["thread"])
-    return out
+    from planner_slider_deeds import hoard_wants               # (0.111 7.2) Greed +50: gems, gold and silver, last of all
+    return out + hoard_wants(s, cfg)
 
 
 # --- what is made for them -------------------------------------------------------------------
@@ -239,7 +242,8 @@ def export_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     from planner_trade_terms import _shut
     b = best_export(s, memory, cfg)
-    n = _n(_opt(cfg, "tradewide_export_amount"))
+    from planner_slider_deeds import trade_more                # (0.111 7.2) Trade focus +100: twice as many
+    n = _n(_opt(cfg, "tradewide_export_amount")) * trade_more(s, cfg)
     if not b or _shut(s, memory) or not _has_shop(_d(s.get("buildings")), "Craftsdwarfs") or stone_short(s, n + 20) \
             or queued(s, {*EXPORTS.values(), "stone_crafts"}) > 0:
         return
