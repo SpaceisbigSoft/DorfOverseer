@@ -242,6 +242,51 @@ def _():
     assert fn(q, False, None) == ("designated", 163) and list(q.up.zs.values()) == [162]
 
 
+@test("the stair to a stranded dwarf being dug: not asked again for two days; then looked at again")
+def _():
+    import planner_wellsafe as WS
+    import planner_water_facts as WF
+    from planner_core import Proposal
+    from planner_core_base import abs_tick
+    m = Memory()
+    s = {"date": {"year": 257, "tick": 280000}, "map": {"elevation_offset": -129},
+         "entrances": {"stranded": [{"unit_id": 1, "name": "Fikod", "x": 131, "y": 135, "z": 137, "ticks": 5000}]},
+         "well_safety": {"watching": True, "wells": [{"project_id": 18, "x": 135, "y": 131, "z": 166, "hz": 143, "phase": "done"}]}}
+    keep, WS.well_rescue_rows = WS.well_rescue_rows, lambda st, cfg=None: [(st["entrances"]["stranded"][0], st["well_safety"]["wells"][0])]
+    try:
+        def asks():
+            p, notes = [], []
+            WS._well_safety_rule(s, PLANNER_CONFIG, p, notes, m)
+            return [x for x in p if x.rule == "well_rescue"], notes
+        p, _n = asks()
+        assert len(p) == 1
+        WF._note_rescue(Proposal("well_rescue", p[0].action, "", 0), {"ok": False, "digging": True, "error": "a stair out is already being dug"}, s, m, abs_tick(s))
+        s["entrances"]["stranded"][0]["x"] = 133           # (they walk about below)
+        p, notes = asks()
+        assert not p and "is being dug" in str(notes), (p, notes)
+        s["date"]["tick"] += 2 * 1200
+        assert len(asks()[0]) == 1
+    finally:
+        WS.well_rescue_rows = keep
+
+
+@test("(lua) a stranger's bone that ai-bodies keeps for the moods is not marked for the dump; his body and a rotting part are")
+def _():
+    from lupa.lua53 import LuaRuntime
+    L = LuaRuntime(unpack_returned_tuples=True)
+    f = L.execute(r"""
+      local src = ...
+      local env = setmetatable({}, {__index = _G})
+      env.corpse_side = function() return 'other' end
+      env.fort_remains = function() return false end
+      env.reqscript = function(n) return {keep_part = function(it) return it.bone == true end} end
+      assert(load(src:match('(function dumpable_other_body.-\nend\n)'), 'u', 't', env))()
+      return env.dumpable_other_body""", (ROOT / "lua" / "ai-util.lua").read_text(encoding="utf-8"))
+    it = L.eval("function(b) return {race = 5, hist_figure_id = 7, flags = {dead_dwarf = true}, bone = b} end")
+    ctx = L.eval("{race = 5}")
+    assert f(it(True), "CORPSEPIECE", ctx) is False and f(it(False), "CORPSEPIECE", ctx) is True and f(it(True), "CORPSE", ctx) is True
+
+
 # --- Galena 257 to Felsite 258: 34 pieces for three places in the nobles' rooms, two ever free ---
 
 @test("a rack made twice and never free: no third one for half a year; one set, or DF's own demand: as before")

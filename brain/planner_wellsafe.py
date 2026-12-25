@@ -190,6 +190,11 @@ def _well_safety_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=N
                          f"no way up can be dug from the well ({str(nw.get('why') or 'no way')[:120]}): asked "
                          "again when they move or the well changes")
             continue
+        # (0.112, B 257: asked and refused 14 times in the ten days its stair was being dug)
+        from planner_water_facts import rescue_digging
+        if rescue_digging(s, memory, r, w):
+            notes.append(f"{_where(r, off)}: the stair up from the cavern under cavern well {w.get('project_id')} is being dug")
+            continue
         proposals.append(Proposal("well_rescue",
                                   {"type": "well_rescue", "x": r["x"], "y": r["y"], "z": r["z"],
                                    "project_id": w.get("project_id")},

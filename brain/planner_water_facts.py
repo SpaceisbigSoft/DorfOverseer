@@ -79,6 +79,12 @@ def rescue_no_way(memory, r: dict, w: dict) -> dict | None:
     return rec if isinstance(rec, dict) else None
 
 
+def rescue_digging(s: dict, memory, r: dict, w: dict) -> bool:
+    """(0.112) Their stair was being dug at the last answer, under two game days ago."""
+    t = _d(rescue_no_way(memory, {"x": "dig"}, w)).get("tick")
+    return isinstance(t, int) and 0 <= _now(s) - t < 2 * TICKS_PER_DAY
+
+
 def _note_rescue(p, r: dict, state: dict, memory, now: int) -> None:
     a = _d(getattr(p, "action", None))
     if a.get("type") != "well_rescue" or a.get("dry_run"):
@@ -92,6 +98,8 @@ def _note_rescue(p, r: dict, state: dict, memory, now: int) -> None:
     if r.get("ok") is True:
         book.pop(k, None)
         return
+    if r.get("ok") is False and r.get("digging"):
+        book[rescue_key({"x": "dig"}, w)] = {"tick": now, "wall": _wall(state)}
     if r.get("ok") is False and r.get("no_way"):
         book[k] = {"tick": now, "wall": _wall(state), "why": str(r.get("error") or "")[:160]}
         if len(book) > RESCUE_KEEP:
