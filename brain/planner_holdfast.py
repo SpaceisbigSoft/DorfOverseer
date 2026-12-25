@@ -363,11 +363,11 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
         alone = ", ".join(str(q.get("name") or q["id"]) for q in sent)
         how = None
         if r_all < bar and not (set(key) & inside):
-            ao = all_out(s, memory, cfg)
+            every = _fit(rows, sent + [q for q in _free(s, squads, busy, cfg, memory, militia=True)
+                                       if q["id"] not in sent_ids])
+            r_every = _ratio(rows, on + every, memory)
+            ao = all_out(s, memory, cfg, r_every, key)
             if ao:
-                every = _fit(rows, sent + [q for q in _free(s, squads, busy, cfg, memory, militia=True)
-                                           if q["id"] not in sent_ids])
-                r_every = _ratio(rows, on + every, memory)
                 if r_every >= float(cfg.get("all_out_min_ratio", 0.25)):
                     party, r_all = every, r_every
                     how = f"all-out, every squad: {ao}"
@@ -540,20 +540,23 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
                 how = (f"the {len(in_rows)} inside the fort among the civilians: every squad, whatever the odds")
             r = r_in
         else:
-            ao = all_out(s, memory, cfg)
+            every = pool + [q for q in _free(s, squads, busy, cfg, memory, militia=True)
+                            if q["id"] not in {x["id"] for x in pool}]
+            from planner_siege_hold import on as hold_on
+            from planner_squad_owner import owners
+            at_gate = [q for q in squads.values() if q.get("guarding") and q.get("ai_orders") and not _players(q)
+                       and can_fight(q, cfg) and q["id"] not in {x["id"] for x in every + on}
+                       and _d(owners(memory).get(str(q["id"]))).get("what") != "post"]
+            if hold_on(cfg):         # (0.109.5) the wait over, those at the gate go too: nothing ever let them all off
+                every, at_gate = every + at_gate, []
+            every = _fit(rows, every)
+            r_every = _ratio(rows, on + every, memory)
+            ao = all_out(s, memory, cfg, r_every, key)
             if ao:
-                every = pool + [q for q in _free(s, squads, busy, cfg, memory, militia=True)
-                                if q["id"] not in {x["id"] for x in pool}]
-                every = _fit(rows, every)
-                r_every = _ratio(rows, on + every, memory)
                 lo = float(cfg.get("all_out_min_ratio", 0.25))
                 # (0.109.4) all of them or none: the squads that hold the gate are not free, and the one or two
                 # let off it to drink (planner_parley.drink_rule) went at the whole army as "every squad"
                 # (archers behind their fortifications are not waited for)
-                from planner_squad_owner import owners
-                at_gate = [q for q in squads.values() if q.get("guarding") and q.get("ai_orders") and not _players(q)
-                           and can_fight(q, cfg) and q["id"] not in {x["id"] for x in every}
-                           and _d(owners(memory).get(str(q["id"]))).get("what") != "post"]
                 if at_gate:
                     notes.append(f"{names}: the wait is over ({ao}), but {len(at_gate)} squad(s) hold the gate: "
                                  "the others don't go out without them")

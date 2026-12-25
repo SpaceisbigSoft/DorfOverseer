@@ -56,7 +56,7 @@ def _():
     went = {}
     for name, talk, on in (("no parley", False, True), ("switched off", True, False), ("parley", True, True)):
         m, went[name] = Memory(), []
-        with off(parley_on=on):
+        with off(parley_on=on, siege_hold_on=False):      # (0.109.5: the days alone, as in 0.109.4)
             for i in range(14):
                 props, _c, notes = SC.cycle(fort(i * 0.5, talk=talk), m)
                 if sent(props):

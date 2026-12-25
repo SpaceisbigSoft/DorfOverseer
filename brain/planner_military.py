@@ -229,6 +229,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                         "squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": kill},
                         f"{len(new)} more enemies can reach the dwarves ({names}): "
                         f"{q.get('name') or 'the squad'} goes after them too", 0))
+        from planner_siege_hold import gate_goes         # (0.109.5) the wait over, and every squad at the gate
+        gate_goes(s, memory, cfg, [q for q in able if q.get("id") not in recalled], targets, threats, proposals)
         # (0.107 x3) one or two armed: the fight inside, or the choke (planner_military_few)
         from planner_military_few import few_rule, guards_in
         guards_in(s, cfg, able, [i for i in targets if i in inside_], threats, recalled, proposals)

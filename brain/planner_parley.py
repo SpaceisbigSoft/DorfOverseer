@@ -2,7 +2,7 @@
 
 24 Dec 2026 (bench scn-20261224195001-fe81): 49 invaders "seeking a parley" stood 14 days, none within
 135 tiles of a gate. The AI knew nothing of it: kill orders within seconds, and for a fort too weak the
-all-out attack after `siege_wait_max_days` (4) at 0.25x. The owner's word (24 Dec): say who they are and
+all-out attack after `siege_wait_max_days` (4) at 0.25x (gone since 0.109.5: planner_siege_hold). The owner's word (24 Dec): say who they are and
 what they want, never answer, never give an artifact away; at poor odds the squads stay in, eat, drink
 and rest; at good odds they attack as before.
 

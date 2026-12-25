@@ -57,7 +57,8 @@ PART = {
     "fight_wounded_wounds": 6,         # ...or this many wounds
     "fight_retreat_tiles": 5,          # ...falling back: this many tiles farther from the dwarves than last cycle
     "fight_split_tiles": 15,           # threats this far (x/y, a level 3) from every other: a group apart (stragglers)
-    "siege_wait_max_days": 4,          # a siege (invaders or a great danger in reach) this long: an all-out attack
+    "siege_wait_max_days": 4,          # a siege (invaders or a great danger in reach) this long: an all-out attack...
+    "siege_hold_on": True,             # (0.109.5) ...at good odds only; at bad ones the gate is held till drink, food or mood fail (planner_siege_hold)
     "siege_unhappy_rise": 0.15,        # ...or the unhappy share up this much since it began...
     "siege_unhappy_min": 0.3,          # ...and at least this share
     "all_out_min_ratio": 0.25,         # an all-out attack only at this ratio or better (not at an enemy inside)

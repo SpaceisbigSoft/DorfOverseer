@@ -147,12 +147,23 @@ DF's flag `want_parley` on the invasion (`lua/ai-feat-parley.lua`, section `parl
 - **Weighed:** two armies that ask, together; for `parley_come_days` (3) all who set out (24 Dec: 16 of 49 on the map at the announcement).
 - **Ends although the flag stands:** the petition's end has passed, the demand was refused, or DF's mark on its units (`invader_waits_for_parley`) is gone after it was there (fields from the structures, not yet seen in a game).
 - **Thirst** (`parley_drink_on`, in any siege): a squad standing at the muster's spot, a gate or the archers' post was let off by no rule while an enemy was in reach (37,000 in that run). Now one squad at a time goes to drink, no enemy within 25 tiles, nor an invader at the shut gate; with an enemy near, one that has drunk may be posted again at once.
-- **All or none:** the all-out attack after `siege_wait_max_days` starts only when no squad holds the gate (archers at their post apart). Before, the one or two let off it to drink went at the whole army as "every squad". After a parley's hold ends, its wait begins afresh.
+- **All or none:** the all-out attack never goes with one or two squads let off the gate to drink. In 0.109.4 it waited for those at the gate; since 0.109.5 they go too (next section). After a parley's hold ends, its wait begins afresh.
 - **No sortie at an army let be:** with the gates shut on it no alarm sounds "for the squads that go out" (`planner_alarm_held`).
 
 **The summary's dead:** up to 0.109.3 "Siege over" left out the deaths of the cycle that ended it, ours too: 34 said of 47, 4 of 41, 31 of 45.
 
 **Since 0.109.4** the game's own watch looks inside too, every 100 ticks (`lua/ai-breach-watch.lua`), as the AI's own looks are hundreds of ticks apart. Each breach is written down (`arrivals.breach_watch.seen`: who, where, when, the gates, how many, over when), the AI is woken for a cycle and tells it once (`by: watch`), and the alarm sounds if it wasn't up (`arrivals_breach_on`). With `arrivals_breach_send_on` (off as shipped: never seen in a game) squads **with no order at all** go at those more than ten tiles from every way in, and are called off once none of them is inside (not where the Rules forbid attacks, not at a great danger). A squad under any order stays its giver's. In the bench `breach.watched` counts as seen, so a short breach the fort clears is now a pass that says who saw it. The breach of 24 Dec at x108 y149 z169, in the shaft under gate 2, would be written down, but it is within ten tiles of the gate: nobody would be sent for it.
+
+## At bad odds the gate is held (0.109.5)
+
+The owner, 24 Dec: the squads hold the gate until the fort can't, not until the fourth day. `siege_hold_on` (on), `brain/planner_siege_hold.py`; off: as in 0.109.4.
+
+- **Good odds:** as ever, out at once from about even odds (`fight_even_ratio`).
+- **Days alone** (`siege_wait_max_days`, 4) end the wait only from 1.25x, every squad together, and down to 1.0x; again a day after at the earliest: the marks of an army that waits to talk (`parley_go_ratio`, `parley_hold_ratio`, `parley_turn_days`).
+- **The fort can't hold on:** the shelter under 2 drinks a citizen without a well, or without food; DF's store with no drink (nor water to drink) or no food, alarm up or down; a death of thirst; the unhappy share up by 15 points to 30% or more. Then every squad goes from 0.25x (`all_out_min_ratio`), those at the gate too: before, they were waited for and nothing let them all off. Under 0.25x nobody goes.
+- **At a gate shut on them:** the same shortage lets the squads sortie at 0.25x (once in 28 days, 6 days at most); without it at 2x only, as before. The mood and thirst deaths are not looked at there.
+- **A great beast outside:** the same marks; hidden from, the squads in the shelter, drinking in turns.
+- **A siege that never ends:** squads drink one at a time. After 30 days or more of alarm that no squad fought, it comes down for work to go on (`planner_war_hold`), the gates still shut on whoever comes near. Fewer than 8 far off: after three days.
 
 ## Not known
 

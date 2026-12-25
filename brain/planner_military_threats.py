@@ -203,7 +203,7 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
         since = min((int(co[str(i)]) for i in off if isinstance(co.get(str(i)), int)), default=None)
         wait_ok = (since is not None
                    and abs_tick(s) - since >= float(cfg.get("siege_wait_max_days", 4)) * TICKS_PER_DAY)
-        ao = all_out(s, memory, cfg) if wait_ok else ""
+        ao = all_out(s, memory, cfg, ratio, {t.get("id") for t in great}) if wait_ok else ""
         if ratio >= full_bar or (ao and ratio >= float(cfg.get("all_out_min_ratio", 0.25))):
             for i in off:
                 co.pop(str(i), None)
@@ -269,7 +269,7 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
     bar = full_bar * (0.75 if on and not held else 1.0)     # (R32 c) held: no fight on to keep going
     if ratio >= bar:
         return True, words
-    ao = all_out(s, memory, cfg)
+    ao = all_out(s, memory, cfg, ratio, ids)
     if ao and ratio >= float(cfg.get("all_out_min_ratio", 0.25)):
         return True, words + f"; all-out: {ao}"
     if ao:

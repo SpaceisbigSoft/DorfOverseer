@@ -239,7 +239,7 @@ def _():
     assert "siege" not in m2.holdfast                                   # a thief is no siege
 
 
-@test("all-out: a siege of 4 days (20 goblins, squads 0.6x): every squad goes, the militia too, said; at 1 day: "
+@test("all-out: the shelter dry (20 goblins, squads 0.6x): every squad goes, the militia too, said; days alone: "
       "no sortie; under all_out_min_ratio: still none, said")
 def _():
     gobs = [goblin(8000 + i, x=60 + i % 10, y=60 + i // 10) for i in range(20)]
@@ -250,11 +250,14 @@ def _():
     siege_since(m, s, 1)
     assert not attacks(plan(s, m)[0])
     siege_since(m, s, 4.5)
+    assert not attacks(plan(s, m)[0])                                       # (0.109.5) not for the days alone
+    s["civ_alert"], m.shelter_supply = True, {"tick": abs_tick(s), "no_food": "no food"}
     props, notes = plan(s, m)
     assert sent(props) == [10, 11, 12], (sent(props), [n for n in notes if "enem" in n])
-    assert all("all-out" in p.reason and "lasted" in p.reason for p in attacks(props)), attacks(props)[0].reason
+    assert all("all-out" in p.reason and "short" in p.reason for p in attacks(props)), attacks(props)[0].reason
     weak = fort(gobs, [sq(10, 20), sq(11, 10)])                             # 0.15x
     note_cycle(weak, m)
+    weak["civ_alert"] = True
     siege_since(m, weak, 5)
     props, notes = plan(weak, m)
     assert not attacks(props) and any("the wait is over" in n for n in notes), [n for n in notes if "enem" in n]
@@ -290,6 +293,8 @@ def _():
     fight, why = fight_or_hide(s, m, CFG, [t], s["military"]["squads"])
     assert not fight
     siege_since(m, s, 5)
+    assert not fight_or_hide(s, m, CFG, [t], s["military"]["squads"])[0]    # (0.109.5) not for the days alone
+    s["civ_alert"], m.shelter_supply = True, {"tick": abs_tick(s), "no_food": "no food"}
     fight, why = fight_or_hide(s, m, CFG, [t], s["military"]["squads"])
     assert fight and "all-out" in why, why
     fire = fort([titan(fire_breather=True)], [sq(10, 15), sq(11, 15)])
@@ -364,6 +369,8 @@ def _():
     assert not fight and "when the odds return" in why, why
     m.called_off = {"6001": abs_tick(s) - 5 * DAY}
     m.fight_factor = {"Titan": 1.0}
+    assert not fight_or_hide(s, m, CFG, [t], s["military"]["squads"])[0]    # (0.109.5) not for the days alone
+    s["civ_alert"], m.shelter_supply = True, {"tick": abs_tick(s), "no_food": "no food"}
     fight, why = fight_or_hide(s, m, CFG, [t], s["military"]["squads"])
     assert fight and "all-out" in why and not m.called_off, why
 
