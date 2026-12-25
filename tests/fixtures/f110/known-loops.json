@@ -1,5 +1,4 @@
 {
- "arrivals_leash/arrivals_leash": "",
  "assign_kit/assign_kit": "",
  "bolts/assign_bolts": "",
  "bootstrap_chair/bootstrap_chair": "",
@@ -7,13 +6,12 @@
  "cavern_way_build/cavern_way": "",
  "dig_first/prioritize_dig": "",
  "dig_jobs/free_dig_jobs": "",
- "disposal_dump_near/mark_dump": "",
  "fell_near/fell_near": "",
  "fortify_post/fortify_post": "",
  "gear_barracks/gear_barracks_move": "",
  "gear_fix/fix_gear_gaps": "",
  "gear_now/gear_now": "",
- "ice_traffic/restrict_water": "",
+ "ice_traffic/restrict_water": "right: once in 28 days while the report stands still in the frost; the bridge marks only what is not marked yet",
  "inner_depot/inner_depot": "",
  "mood_logs/mood_fell": "",
  "mood_reserve/slaughter_one": "",
@@ -28,7 +26,5 @@
  "stuck_sweep/cancel_work_order": "",
  "thirst/thirst_patient": "",
  "train_cook/train_cook": "",
- "waterworks_magma/water_work": "",
- "waterworks_moat/water_work": "",
  "well/place_well": ""
 }

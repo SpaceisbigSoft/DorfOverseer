@@ -27,7 +27,7 @@ ledger (planner_attempts.record_no_effect), which rests that very action on that
 28 days, then 56, at most HOLD_MAX_DAYS, sooner if the fort changes; a defence step only in peace and for a week. In
 HOLD stands only what loses nobody by waiting: no care, food, trade, gate or alarm (nor assign_kit: planner_repeat_holds
 judges that one). HOLD_RULES: the same for one rule of an action others may not wait with. Asked three times and still not so, it rests before its days are over;
-once it has rested, one more ask that shows nothing is enough for the next, longer rest.
+once it has rested, one more ask that shows nothing (or is undone again) is enough for the next, longer rest.
 """
 
 from __future__ import annotations
@@ -417,6 +417,9 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
                 else:
                     _tell(f, x, "never", memory, state, cfg)
                     x["told_at"] = day
+            if verdict is None and x["took"] is not None and x["back"] and state.get("tier") != "day" and not x.get("told_at") and _rested(memory, x):
+                _tell(f, x, "undone", memory, state, cfg)                # (undone before, rested, and gone again)
+                x["told_at"] = day
         if verdict in ("never", "undone") and state.get("tier") == "day":      # (2.7) a slow section may be days old:
             if verdict == "undone":
                 x.update({k: v for k, v in was.items() if v is not None})    # (this look counts for nothing, nor do its counts)

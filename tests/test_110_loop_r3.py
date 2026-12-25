@@ -32,7 +32,7 @@ def real(name="a-y254-winter"):
     return json.loads(gzip.decompress((STATES / f"{name}.json.gz").read_bytes()))
 
 
-def play(kind, check, days=30, tier="daily", rule="r", hold=0.0, cfg=None, **more):
+def play(kind, check, days=30, tier="daily", rule="r", hold=0.0, cfg=None, skip=None, **more):
     """A rule that asks each game day. On which days it was let go."""
     q = {"file": "t.py", "package": "1", "title": "", "done": "", "switches": [], "base": False, "survival": None, "needs": [], "measures": [], "effects": [
         {"action": kind, "what": "it is so", "check": check, "when": None, "rule": None, "within_days": 14.0, "hold_days": hold, "class": "works"}]}
@@ -44,7 +44,7 @@ def play(kind, check, days=30, tier="daily", rule="r", hold=0.0, cfg=None, **mor
             s = {"date": {"year": 250, "tick": d * 1200}, "tier": tier(d) if callable(tier) else tier, "dwarves": {"total": 7}}
             L.cycle(s, key, cfg, m)
             now = 250 * 336 * 1200 + d * 1200
-            if att.ledger_wait(m, p, s, now, cfg):
+            if skip and skip(d) or att.ledger_wait(m, p, s, now, cfg):
                 continue
             went.append(d)
             att.record_attempt(m, p, {"ok": True}, now, s, cfg)
@@ -68,6 +68,29 @@ def _():
     went = play("fortify_post", lambda *a: False, days=200)
     assert len(went) == 6, went                         # (3 asks each time before: 3, 6, 9, 12)
     assert went[3] - went[2] >= 28 and went[4] - went[3] >= 56, went
+
+
+@test("undone again and again: rested; after the rest the first way back is enough")
+def _():
+    day = {"n": -1}
+
+    def there(b, n, a, r):                                    # so on the day after the order, gone on the next
+        day["n"] = n["date"]["tick"] // 1200
+        return day["n"] - went[-1] == 1 if went else None
+    went: list = []
+    real_note = L.note_actions
+
+    def note(results, state, key, cfg=None):
+        went.append(state["date"]["tick"] // 1200)
+        return real_note(results, state, key, cfg)
+    L.note_actions = note
+    try:
+        # asked again only once it is gone: every second day
+        got = play("mission_opts", there, days=200, hold=3.0, skip=lambda d: went and d - went[-1] < 2)
+    finally:
+        L.note_actions = real_note
+    assert len(got) <= 9, got                                 # (a hundred without a rest)
+    assert max(b - a for a, b in zip(got, got[1:])) >= 56, got
 
 
 @test("the dump's edge and the standing work leash rest too; bodies to the dump and the burrow for birds do not")
