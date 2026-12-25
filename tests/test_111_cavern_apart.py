@@ -82,6 +82,12 @@ class Rock:
 SHAFT = {(5, 5, z): "EMPTY" for z in range(19, 24)}
 
 
+import features as _features  # noqa: E402  (off as shipped: on here)
+import planner_core as _core  # noqa: E402
+_features.load()
+_core.PLANNER_CONFIG["caverns_apart_on"] = True
+
+
 @test("the rock between: whole levels of it part the layers; a shaft all through, a ramp, a stair or a hole in every level that meet do not")
 def _():
     assert Rock().answer() == {"apart": True, "why": "no opening leads down from level 23", "level": 23}

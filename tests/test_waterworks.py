@@ -138,6 +138,10 @@ def step(env, kind, **kw):
     return env.step(kind, opts(**kw))
 
 
+import planner_water as _pit  # noqa: E402  (0.111) the one-pit magma workshop is off as shipped: on here
+_pit.PLANNER_CONFIG["magma_pit_on"] = True
+
+
 @test("moat: planned (trench across the approach, fed from the river, a floodgate and a drawbridge), dry run first")
 def _():
     env, W = moat_world()

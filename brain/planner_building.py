@@ -653,7 +653,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
             allow[kind] = False
             notes.append(why)
 
-    from planner_stores import storage_gap, storage_piles, storage_rows      # (0.111) room for what is made
+    from planner_stores import storage_gap, storage_piles, storage_rows
     young = young_fort(s, cfg)
     beds = other.get("Bed", 0)
     # Beds of levels still being dug; once furnishing starts, the (planned) beds

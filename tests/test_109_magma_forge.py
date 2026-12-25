@@ -148,6 +148,10 @@ def fill(name, gate, seed, steps):
     return his, got
 
 
+import planner_water as _pit  # noqa: E402  (0.111) the one-pit magma workshop is off as shipped: on here
+_pit.PLANNER_CONFIG["magma_pit_on"] = True
+
+
 @test("the simulation fills the basin under twelve shops as it stands full in the owner's fort: the same tiles, 5-6 deep")
 def _():
     his, got = fill("volcano", (76, 190, 128), (76, 191, 128), 45000)

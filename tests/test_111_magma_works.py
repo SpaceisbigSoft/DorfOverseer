@@ -42,6 +42,10 @@ def water(s, **kw):
     return [p.action for p in props if p.rule == "waterworks_magma"], notes
 
 
+import planner_water as _pit  # noqa: E402  (0.111) the one-pit magma workshop is off as shipped: on here
+_pit.PLANNER_CONFIG["magma_pit_on"] = True
+
+
 @test("fort B as it was: every magma body a stair reaches is one tile in a cavern: no pit, no cavern opened for it")
 def _():
     near = [b for b in REAL["water"]["waters"] if b["kind"] == "magma" and b["nearest"]["z"] > 100]

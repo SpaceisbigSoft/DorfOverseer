@@ -155,3 +155,9 @@ def note_stone(s: dict, state: dict, memory, cfg: dict) -> list:
     return [f"{book['dead']} of the {n} boulders of ordinary stone counted are none the masons can use: dwarves took "
             "stone jobs and dropped them (\"Needs non-economic hard stone boulders\")"
             + (f"; {reach} lie where a dwarf can walk to" if reach is not None else "") + ": they are left out"]
+
+
+def out_of_reach(su: dict) -> int | None:
+    """Loose ordinary boulders no citizen can walk to (None: the bridge doesn't say)."""
+    n, reach = su["counted"] if "counted" in su else su.get("usable"), su.get("reach")
+    return max(0, n - reach) if isinstance(n, int) and isinstance(reach, int) else None

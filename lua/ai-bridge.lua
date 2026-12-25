@@ -230,7 +230,7 @@ end
 BRIDGE_MODULES = {
     'ai-muster-call',   -- (0.111)
     'ai-army', 'ai-leash', 'ai-action-book',   -- (0.110.0)
-    'ai-bodies', 'ai-wounded', 'ai-mood-keep', 'ai-minds-why', 'ai-stock-word', 'ai-stone-way',   -- (0.110) ore, coal and gems by kind, and how much of each a dwarf can walk to
+    'ai-bodies', 'ai-wounded', 'ai-mood-keep', 'ai-minds-why', 'ai-stock-word', 'ai-stone-way',   -- (0.110) ore and gems in reach
     'ai-spare-melt',   -- (0.110 3.2) arms nobody takes, melted
     'ai-shop-first', 'ai-carry',   -- (0.109.2) a marked job stands first in its shop; goods promised to locations carried first
     'ai-artifacts', 'ai-bans', 'ai-benches', 'ai-blueprints', 'ai-builder', 'ai-camera', 'ai-captives', 'ai-census',
@@ -238,7 +238,7 @@ BRIDGE_MODULES = {
     'ai-hauling', 'ai-hazards', 'ai-health', 'ai-homes', 'ai-hunt', 'ai-leather-gear',
     'ai-industry', 'ai-industry-explore', 'ai-insane', 'ai-joins', 'ai-killer-kind', 'ai-killers', 'ai-killzone', 'ai-labor', 'ai-layouts', 'ai-military', 'ai-military-gear',
     'ai-mission-send', 'ai-missions', 'ai-moods', 'ai-noble-demands', 'ai-nobles', 'ai-overlay',
-    'ai-mandates', 'ai-court-rooms', 'ai-barony', 'ai-depot-spot',   -- (0.110) the work orders a noble's mandate may ask for; the liaison's barony taken
+    'ai-mandates', 'ai-court-rooms', 'ai-barony', 'ai-depot-spot',   -- (0.110) mandates' orders; the barony
     'ai-overseer-settings', 'ai-paper', 'ai-pile-links', 'ai-ping', 'ai-provisions', 'ai-reports', 'ai-siege',
     'ai-shelter-plan', 'ai-society', 'ai-society-burrows', 'ai-status', 'ai-syndromes', 'ai-threats', 'ai-title', 'ai-trade', 'ai-traffic',
     'ai-stuck',   -- (0.105.45)

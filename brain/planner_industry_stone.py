@@ -381,12 +381,6 @@ def _quarry_stock(su: dict) -> int:
     return int((su["counted"] if "counted" in su else su.get("usable")) or 0) + int(su.get("in_job") or 0)
 
 
-def _out_of_reach(su: dict) -> int | None:
-    """Loose ordinary boulders no citizen can walk to (None: the bridge doesn't say)."""
-    n, reach = su["counted"] if "counted" in su else su.get("usable"), su.get("reach")
-    return max(0, n - reach) if isinstance(n, int) and isinstance(reach, int) else None
-
-
 def _quarry_status(su: dict, q: dict) -> dict | None:
     """The bridge's word on the last quarry's tiles, when it is the one the
     memory holds (same spot), else None."""
@@ -429,7 +423,8 @@ def note_quarry(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> list:
     # (0.111) judged by where its stone lies, not by what is left of it: stone used as soon as it is dug is what a quarry is
     # for (two such quarries stopped all for 7 to 28 days), stone that fell where nobody can walk to is none
     from planner_stone_word import reach_on
-    out_now, out_then = _out_of_reach(su), q.get("out_before")
+    from planner_stone_word import out_of_reach
+    out_now, out_then = out_of_reach(su), q.get("out_before")
     by_reach = reach_on(cfg) and isinstance(out_now, int) and isinstance(out_then, int)
     if by_reach:
         gain -= max(0, out_now - out_then)
@@ -496,11 +491,12 @@ def note_quarry_dug(p, r: dict, state: dict, memory, now: int) -> None:
     """(item7) A quarry marked: what it is and the stone the masons had then."""
     if p.action.get("type") != "quarry" or r.get("ok") is not True or p.action.get("dry_run"):
         return
+    from planner_stone_word import out_of_reach
     su = _d(state.get("stone_use"))
     prev = getattr(memory, "quarry_seen", None)
     prev = prev if isinstance(prev, dict) else {}
     memory.quarry_seen = {"tick": now, "tiles": int(r.get("tiles") or 0), "x": r.get("x"), "y": r.get("y"),
-                          "z": r.get("z"), "stone": r.get("stone"), "before": _quarry_stock(su), "out_before": _out_of_reach(su),
+                          "z": r.get("z"), "stone": r.get("stone"), "before": _quarry_stock(su), "out_before": out_of_reach(su),
                           "forbidden_before": int(su.get("forbidden") or 0), "settled": False,
                           "strikes": int(prev.get("strikes") or 0), "pauses": int(prev.get("pauses") or 0)}
 

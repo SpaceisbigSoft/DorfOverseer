@@ -16,12 +16,14 @@ KEY = "switches_off"
 # switches read with their module's own default, not in PLANNER_CONFIG (the module is imported late)
 ELSEWHERE = {"wild_fliers_on": "planner_fliers", "wild_fliers_gates_on": "planner_fliers", "urgent_pace_on": "urgent_pace",
              "siege_breach_on": "planner_siege_watch", "night_guard_on": "night_guard", "night_queue_on": "night_guard", "crash_drill_on": "night_guard", "effect_ledger_on": "effect_ledger", "effect_holds_on": "effect_ledger",
-             "faster_report_on": "report_keep", "faster_turns_on": "report_keep", "gauntlet_on": "scenario_long", "siege_ground_on": "scenario_long"}
+             "faster_report_on": "report_keep", "faster_turns_on": "report_keep", "gauntlet_on": "scenario_long", "siege_ground_on": "scenario_long",
+             "glass_uses_on": "planner_glass"}
 OWN_LINE = ("fresh_start_early_on", "restart_backup_on")      # the keeper's, read from config.json by their own names
 
 KEY_ON = "switches_on"
 # built and tested, shut off as shipped until a game has shown them (the owner's word is asked elsewhere: not here)
-TRIAL = ("water_reserve_on", "water_brook_on", "defence_refuge_on", "defence_line_on", "caverns_choke_on", "drop_on")
+TRIAL = ("water_reserve_on", "water_brook_on", "defence_refuge_on", "defence_line_on", "caverns_choke_on", "drop_on",
+         "caverns_apart_on", "magma_pit_on", "magma_forge_on", "mist_on", "grandplan_on")
 
 APPLIED: list[str] = []
 TRIED: list[str] = []

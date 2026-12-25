@@ -136,6 +136,10 @@ def run_slices(env, seconds=0.15, tick=5, before=None):
         assert r.ok and r.left >= 1, dict(r)
 
 
+import planner_water as _pit  # noqa: E402  (0.111) the one-pit magma workshop is off as shipped: on here
+_pit.PLANNER_CONFIG["magma_pit_on"] = True
+
+
 @test("survey: a river 160 tiles from the fort (beyond the old 72-tile box) found, flowing, with its reach")
 def _():
     env = world()

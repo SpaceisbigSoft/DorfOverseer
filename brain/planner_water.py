@@ -31,6 +31,8 @@ PLANNER_CONFIG.setdefault("waterworks_pump_labor_cooldown_ticks", 14 * 1200)
 # several shops from any pipe, volcano, pool or the sea; off: the one-pit magma workshop as before
 PLANNER_CONFIG.setdefault("magma_forge_on", False)
 PLANNER_CONFIG.setdefault("magma_forge_shops_max", 6)
+# (0.111) that one-pit workshop moves magma too and no game has shown it: none begun until one has
+PLANNER_CONFIG.setdefault("magma_pit_on", False)
 
 __all__ = ["_waterworks_rule", "LEAK_WATCH_HOLDS", "leak_watch_hold", "WORK_WORDS", "STAGE_WORDS", "moat_wanted", "magma_shop_wanted",
            "irrigation_wanted", "pump_wanted", "river_found", "near_river_found", "far_args", "magma_choice", "power_wanted", "power_line"]
@@ -638,7 +640,7 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     if hall:                       # (0.109 u3) the magma forge hall: any pipe, volcano, pool or sea a hall can be led from
         choice, opens = forge.choice(s, cfg), False
     wait = magma_soldiers_wait(s, cfg) if shop and not choice else None
-    if shop and rules_["magma_workshops"] and (mg or choice or wait) and eng > -150:
+    if shop and (hall or cfg.get("magma_pit_on") is True) and rules_["magma_workshops"] and (mg or choice or wait) and eng > -150:
         id_ = f"magma:{shop}"
         if not choice:
             if forge.only_spots(s, cfg):

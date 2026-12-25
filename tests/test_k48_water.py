@@ -53,6 +53,10 @@ def lid(pid, x, y, gate="closed", **k):
                  "shaft_hatch": {"x": x, "y": y, "z": 60}}, **k)
 
 
+import planner_water as _pit  # noqa: E402  (0.111) the one-pit magma workshop is off as shipped: on here
+_pit.PLANNER_CONFIG["magma_pit_on"] = True
+
+
 @test("usable wells: a dry well is none, a frozen one no drinkable one, a shut cavern well not counted twice")
 def _():
     s = fort(1, frost={"wells": [{"id": 1, "x": 5, "y": 5, "z": 100, "water": "dry"}], "zones": []})
