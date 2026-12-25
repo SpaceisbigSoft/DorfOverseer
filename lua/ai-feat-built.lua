@@ -46,7 +46,7 @@ SHOP_WAIT_DAYS = 84         -- (0.109.1) a workshop unbuilt so long is no longer
 
 -- quickfort's keys of what may be placed again as it was
 AGAIN = {Door = 'd', Bed = 'b', Table = 't', Chair = 'c', Cabinet = 'f', Box = 'h', Statue = 's',
-         Armorstand = 'a', Weaponrack = 'r'}
+         Armorstand = 'a', Weaponrack = 'r', Coffin = 'n'}      -- (0.111) and a coffin: one not begun holds nobody
 TRAPS = {StoneFallTrap = 'Ts', WeaponTrap = 'Tw', CageTrap = 'Tc'}
 
 local function builder() return reqscript('ai-builder') end

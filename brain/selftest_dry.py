@@ -648,6 +648,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "finished_mode": lambda f: [{"on": True}, {"on": False}],
     "pieces_first": lambda f: {"ids": [f.building]},
     "works_mode": lambda f: [{"on": True, "first": ["irrigation"]}, {"on": False}],
+    "reuse_mode": lambda f: [{"on": True}, {"on": False}],
     "pieces_drop": lambda f: {"ids": [f.building]},
     "hall_work": lambda f: [{"zone_id": f.zone, "step": "smooth"}, {"zone_id": f.zone, "step": "engrave"}],
     "hall_crew": lambda f: [{"want": 2, "days": 7}, {"want": 0}],

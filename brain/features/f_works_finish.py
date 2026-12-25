@@ -22,7 +22,9 @@ CONFIG = {
     "works_finish_first_days": 7,         # nothing of it moved so long: its digging goes before all other
     "works_finish_say_days": 7,
     "works_finish_stand_days": 28,
+    "works_finish_end_days": 84,          # (0.111) a landmark's lower level nobody can get into, the one above long done: given up
 }
+STAGED = ("well", "landmark", "way_in")       # levels with rules of their own: dig_owner says nothing of them
 OVER = ("done", "retired", "running", "none", "refused", "built", "ready", "capped", "bridge_given_up")
 FREE = {"Floodgate": "floodgates_free", "Lever": "mechanisms_free", "Hatch": "hatches_free", "GrateWall": "grates_free"}
 WAY_WORDS = {"lever_building": "its lever is not built", "hatch_building": "its hatch is not built", "linking": "nobody has linked its lever",
@@ -63,6 +65,7 @@ def _parts(row: dict) -> str:
 
 def works(s: dict, cfg: dict) -> list:
     """Every big work under way: {id, name, stage, left, blocker, sig}."""
+    from planner_slots import cut_off
     from planner_water import STAGE_WORDS, WORK_WORDS
     out = []
 
@@ -107,20 +110,30 @@ def works(s: dict, cfg: dict) -> list:
         left = (_int(des.get("steps")) or 0) - (_int(des.get("steps_done")) or 0)
         add("descent", "the stair past the cavern", des["state"], left, str(des.get("why") or "") or why_no_digging(s, cfg))
     for p in _l(_sec(s, "projects").get("open")):
-        if not isinstance(p, dict) or p.get("kind") != "well" or _int(p.get("id")) is None:
+        if not isinstance(p, dict) or p.get("kind") not in STAGED or _int(p.get("id")) is None:
             continue
         dig = _d(p.get("dig"))
         if p.get("phase") == "dig":
             left = max(0, (_int(dig.get("total")) or 0) - (_int(dig.get("dug")) or 0))
             waiting = [str(w) for w in _l(dig.get("waiting"))]
-            why = (str(dig["well_check"])[:120] if dig.get("well_check") else
+            chk = dig.get("well_check")                  # ({cause, text}, not words: 25 Dec the note showed the raw table)
+            chk = chk.get("text") or chk.get("cause") if isinstance(chk, dict) else chk
+            why = (str(chk)[:160] if chk else
+                   # (0.111) B's Deep Tombs: 73 days at 0 of 145, one of two building slots, and no line said so
+                   "its stair is lost and is marked again" if _int(dig.get("redig_due")) else
+                   "its way down is marked and nobody has cut it yet" if dig.get("way_waits") else
+                   "no dwarf can get to where its digging starts" if cut_off(p, dig, waiting) else
                    f"{dig['held']} of its tiles are held back till the shaft under them is safe" if _int(dig.get("held")) and _int(dig.get("held")) >= left else
                    f"DF calls its digging off ({waiting[0]})" if waiting and all("damp" in w or "warm" in w for w in waiting) else
                    why_no_digging(s, cfg))
         else:
             left = sum(n for n in _d(_d(p.get("furnish")).get("waiting")).values() if isinstance(n, int))
             why = "waits for " + ", ".join(sorted(_d(_d(p.get("furnish")).get("waiting")))) if left else "its pieces are being built"
-        add(f"well:{p['id']}", f"the well (project {p['id']})", str(p.get("phase")), left, why, dig.get("dug"))
+        kind = p["kind"]
+        name = {"well": "the well", "landmark": f"the landmark {_d(p.get('summary')).get('landmark') or ''}".rstrip()
+                + (f", level {_d(p.get('summary')).get('level')}" if _int(_d(p.get('summary')).get("level")) else ""),
+                "way_in": "the way in"}[kind]
+        add(f"{kind}:{p['id']}", f"{name} (project {p['id']})", str(p.get("phase")), left, why, dig.get("dug"), *(["way"] if dig.get("way_waits") else []))
     return out
 
 
@@ -148,11 +161,30 @@ def line(r: dict) -> str:
     return f"{r['name']}: {r['stage'].replace('_', ' ')}{left}, nothing moved for {r['days']} days: {r['blocker']}"
 
 
+def shut_out(s: dict, cfg: dict, rows: list, proposals: list) -> None:
+    """A landmark's level with nothing dug and no way in, though none of its landmark is dug any more: its way down
+    could not be cut again. It held one of two building slots for 336 days (A 84, B 87 on 24 Dec)."""
+    from planner_slots import cut_off
+    open_ = {p["id"]: p for p in _l(_sec(s, "projects").get("open")) if isinstance(p, dict) and _int(p.get("id")) is not None}
+    for r in rows:
+        p = open_.get(int(r["id"].split(":")[1])) if r["id"].startswith("landmark:") and r["days"] >= cfg["works_finish_end_days"] else None
+        dig = _d(_d(p).get("dig"))
+        if not p or p.get("phase") != "dig" or _int(dig.get("dug")) != 0 or _int(dig.get("redig_due")) or dig.get("way_waits") or not cut_off(p, dig, []):
+            continue
+        name = _d(p.get("summary")).get("landmark")
+        if any(q is not p and q.get("kind") == "landmark" and q.get("phase") == "dig" and _d(q.get("summary")).get("landmark") == name
+               for q in open_.values()) or any(_d(q.action).get("project_id") == p["id"] for q in proposals):
+            continue
+        proposals.append(Proposal("works_end", {"type": "cancel_project", "project_id": p["id"]},
+                                  f"{line(r)}, and nothing else of it is being dug: given up, its building slot goes to what waits", 5))
+
+
 def finish_rule(s, ctx, proposals, notes) -> None:
     cfg = {**ctx.cfg, **{k: ctx.cfg.get(k, v) for k, v in CONFIG.items()}}
     ext, sec = ctx.memory.ext["works_finish"], _sec(s, "works_finish")
     rows = sorted(follow(s, ext, ctx.now, cfg), key=lambda r: (-r["days"], r["id"]))
     notes.extend(line(r) for r in rows if r["days"] >= cfg["works_finish_say_days"])
+    shut_out(s, cfg, rows, proposals)
     if not isinstance(sec.get("mode"), bool):
         return                                      # (an older game script: only told)
     first = sorted(r["id"] for r in rows if r["days"] >= cfg["works_finish_first_days"] and r["left"]
@@ -187,7 +219,7 @@ FEATURE = {
     "rules": [("works", finish_rule)],
     "off": off,
     "journal": journal,
-    "classes": {"works_mode": "survival"},
+    "classes": {"works_mode": "survival", "works_end": "expansion"},
     "sections": {"works_finish": {}},
     "words": {"works_mode": "keep the big works' ground free and dig them first"},
     "themes": {"works_mode": "works that finish"},

@@ -114,7 +114,7 @@ function save_projects(data)
                 for _, a in ipairs(project_areas(p)) do
                     -- (0.105.40b fix) a well's outline marked: ai-insane leaves its doors to the well's rules
                     table.insert(data.old_areas, {x1 = a.x1, y1 = a.y1, x2 = a.x2, y2 = a.y2, z = a.z,
-                                                  well = p.kind == 'well' or nil})
+                                                  well = p.kind == 'well' or nil, kind = p.kind})
                 end
                 if p.phase == 'done' then data.dropped_done = data.dropped_done + 1 end
                 table.remove(data.list, i)
@@ -838,6 +838,9 @@ function start_project(params, now, dry_run)
         if okj then join_why = jwhy else join_why = 'failed: ' .. tostring(jr) end
     end
     params.join_steps = nil
+    -- (0.111 6.4) then rooms that stand empty, before new rock
+    local oke, er = pcall(function() return reqscript('ai-feat-reuse').take(params, data, now, dry_run) end)
+    if oke and er then return er end
     local stairs, why = find_stairs(STAIRS_TO_TRY)
     -- (0.107 firstyear) the dwarves all away from the stairs (out gathering, in the shelter)
     if not stairs and params.near_stairs_only ~= true and type(known_stairs) == 'function' then

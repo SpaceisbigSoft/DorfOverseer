@@ -10,6 +10,8 @@ a piece had nobody to ask for it. Every unfinished building now has a level, an 
   mark       a smoothing mark under it          the marks (f_marks)
   idle       its parts are there, nobody comes  here: done first from finished_first_days on; placed again at 28
                                                 days (built_again, for a level's furniture too)
+             (0.111) one on no level (a lever, a gate's piece, a shop on free floor) is done first likewise; a statue
+             or a chest that never got its parts in finished_end_days is taken off
   building   a dwarf is on it                   nobody needs to do anything
 
 A closed level is `whole` only when the map shows nothing unbuilt in it and its room has a zone. What was set
@@ -29,10 +31,12 @@ CONFIG = {
     "finished_again_days": 7,      # ...asked again
     "finished_say_days": 60,       # unbuilt so long: said with its cause
     "finished_drop_days": 168,     # a level's piece unbuilt so long...
+    "finished_end_days": 336,      # (0.111) a statue, a chest... whose parts never came in so long: taken off, its level is whole without it
     "finished_cut_days": 84,       # ...and out of every dwarf's reach at every look for so long: taken off
 }
 OWNER = {"parts": "the orders", "workers": "the labour rule", "reach": "the digging", "mark": "the smoothing marks",
-         "idle": "the level's own rule", "building": "", "unknown": "nobody yet"}
+         "idle": "the list of what is built first", "building": "", "unknown": "nobody yet"}
+SPARE = ("Statue", "Cabinet", "Box", "Armorstand", "Weaponrack", "Bookcase")      # lua SPARE: a room does without
 KEEP = ("Well", "Hatch", "Trap", "Lever", "Floodgate", "Door", "Bridge", "Support", "Cage", "Coffin")
 
 
@@ -88,13 +92,14 @@ def finished_rule(s, ctx, proposals, notes) -> None:
     rows = s["_unbuilt"] = unbuilt(s)
     ext = ctx.memory.ext["finished"]
     mine = [r for r in rows if r["level_kind"] and r["level_kind"] != "well"]
-    late = sorted((r for r in mine if r["cause"] == "idle" and not r["held"] and r["days"] >= cfg["finished_first_days"]),
+    late = sorted((r for r in rows if r["kind"] != "Construction" and r["cause"] == "idle" and not r["held"] and r["days"] >= cfg["finished_first_days"]),
                   key=lambda r: (not r["closed"], -r["days"], r["id"]))[:12]
     at = ext.get("first_at")
     due = not isinstance(at, int) or not 0 <= ctx.now - at < cfg["finished_again_days"] * TICKS_PER_DAY
     if late and due and x.get("mode") is True:
-        proposals.append(Proposal("pieces_first", {"type": "pieces_first", "ids": [r["id"] for r in late]},
-                                  f"{len(late)} piece(s) of furniture have their parts and nobody has come to build them (a "
+        loose = any(r not in mine for r in late)
+        proposals.append(Proposal("pieces_first", {"type": "pieces_first", "ids": [r["id"] for r in late], **({"any": True} if loose else {})},
+                                  f"{len(late)} piece(s) {'ordered' if loose else 'of furniture'} have their parts and nobody has come to build them (a "
                                   f"{late[0]['kind']} for {late[0]['days']} days): they are done first", 4))
     cut = cut_since(s, rows, ext, ctx.now)
     lost = [r for r in mine if r["sure"] and r["cause"] == "reach" and r["days"] >= cfg["finished_drop_days"] and r["kind"] not in KEEP
@@ -104,6 +109,12 @@ def finished_rule(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal("pieces_drop", {"type": "pieces_drop", "ids": [r["id"] for r in lost[:12]]},
                                   f"{len(lost)} piece(s) stand where no dwarf has been able to get for {cfg['finished_cut_days']} "
                                   "days: taken off their levels", 6))
+    spent = [r for r in mine if r["sure"] and r["kind"] in SPARE and r["cause"] in ("parts", "idle") and r["days"] >= cfg["finished_end_days"]]
+    if spent and not lost and x.get("mode") is True and (not isinstance(at, int) or not 0 <= ctx.now - at < cfg["finished_again_days"] * TICKS_PER_DAY):
+        spent.sort(key=lambda r: (-r["days"], r["id"]))
+        proposals.append(Proposal("pieces_drop", {"type": "pieces_drop", "ids": [r["id"] for r in spent[:12]], "spent": True},
+                                  f"{len(spent)} piece(s) a room does without (a {spent[0]['kind']} for {spent[0]['days']} days) never got "
+                                  "built: taken off, their levels are finished without them", 6))
     old = sorted((r for r in rows if r["days"] >= cfg["finished_say_days"] and r["cause"] != "building"), key=lambda r: -r["days"])
     if old:
         notes.append(f"{len(old)} building(s) unbuilt for {cfg['finished_say_days']} days or more: " + "; ".join(
