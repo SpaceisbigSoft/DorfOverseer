@@ -54,7 +54,7 @@ def _():
 
 @test("what is learned goes at once when it changed, once a game day when only the averages moved")
 def _():
-    sent, pay = [], {"tuned": ["one"], "trends": ["drink 10.1"]}
+    sent, pay = [], {"tuned": [{"name": "drink", "value": 1, "default": 1, "why": "x"}], "trends": ["drink 10.1"]}
     old = W.learned_payload, W.defer_act
     W.learned_payload = lambda s, m: dict(pay)
     W.defer_act = lambda b, a, done: (sent.append(a["learned"]), done({"ok": True}, None))
@@ -67,7 +67,7 @@ def _():
         assert at(100) == 1 and at(200) == 1
         pay["trends"] = ["drink 10.2"]
         assert at(300) == 1 and at(1299) == 1 and at(1300) == 2
-        pay["trends"], pay["tuned"] = ["drink 10.3"], ["two"]
+        pay["trends"], pay["tuned"] = ["drink 10.3"], [{"name": "drink", "value": 2, "default": 1, "why": "x"}]
         assert at(1400) == 3
         W.PUSHED_REST.clear()                       # the overseer started again
         assert at(1500) == 3
