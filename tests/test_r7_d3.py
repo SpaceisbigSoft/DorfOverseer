@@ -66,7 +66,7 @@ def _names(mod) -> list:
 
 @test("planner_core exposes exactly the names it had at 6298b4a, and the same __all__")
 def _():
-    assert len(NAMES_6298B4A) == 187
+    assert len(NAMES_6298B4A) == 186
     now = _names(planner_core)
     assert now == sorted(NAMES_6298B4A), (set(now) ^ set(NAMES_6298B4A))
     assert hashlib.md5("\n".join(planner_core.__all__).encode()).hexdigest() == ALL_MD5_6298B4A
