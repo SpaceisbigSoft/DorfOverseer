@@ -128,6 +128,7 @@ def _where(r: dict, off: int) -> str:
 
 
 def _well_safety_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
+    from planner_water_said import said_on
     ws = _ws(s)
     if not ws:
         return
@@ -147,7 +148,9 @@ def _well_safety_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=N
     for e in _l(ws.get("log")):
         e = _d(e)
         t = e.get("tick")
-        if isinstance(t, int) and t > seen and e.get("kind") in ("in_shaft", "beside_shaft", "under_well", "suspended"):
+        # (0.110) one beside an open shaft is no news: it stays in the bridge's log (300 lines a night)
+        if isinstance(t, int) and t > seen and e.get("kind") in (("in_shaft", "under_well", "suspended") if said_on(cfg)
+                                                                 else ("in_shaft", "beside_shaft", "under_well", "suspended")):
             notes.append(f"the cavern wells' watcher: {str(e.get('text'))[:200]}")
         if isinstance(t, int):
             newest = max(newest, t)

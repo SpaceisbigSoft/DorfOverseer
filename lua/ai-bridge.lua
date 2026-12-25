@@ -266,6 +266,7 @@ BRIDGE_MODULES = {
     'ai-welfare',   -- (0.105.47, I7b) the unreachable dead, coffins anywhere, a cook trained
     'ai-floorplace',   -- (layout B) where halls and rooms go on a floor
     'ai-well-safety',   -- (0.105.47) cavern wells made safe
+    'ai-shaft-reach', 'ai-lake-cistern',   -- (0.110 2.1) the shaft's hatch by reach; the sealed cistern beside a cavern lake
     'ai-near-gates', 'ai-ice',   -- (0.105.47, I7d) surface work near the gates; water zones off before the ice
     'ai-descent',   -- (0.105.47) the deep plan's stair past the first cavern
     'ai-herd',   -- (0.105.47) the herd by Husbandry

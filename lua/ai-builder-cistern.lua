@@ -403,6 +403,7 @@ local function source_kind(w)
     return cavern and 'cavern lake' or (w.outside and 'surface pool' or 'underground pool')
 end
 
+CISTERN_RIVER_GOAL = false       -- (0.110 WIP) the survey's own river tile a source too: not yet tested
 CISTERN_RIVER = true             -- (r2h1) a river or brook a source (down the shaft way only)
 CISTERN_RIVER_PENALTY = 20       -- (r2h1) a river's extra: a long tunnel, and its water stops in winter
 CISTERN_RIVER_LEVELS = 10        -- (r2h1) fort levels past the busiest tried for a river's shaft (act_survey_water)
@@ -651,6 +652,14 @@ function plan_cistern(first, last, opts)
                 end
             end
             if water_z[zz] then any = true end
+            -- (0.110 2.1) the river's nearest tile by the survey: the samples (every second tile) can step over a
+            -- brook one tile wide, and it was then never asked for
+            local g = CISTERN_RIVER_GOAL and rl and river.goals[zz] or nil
+            if g and river_water(tile_info(g.x, g.y, zz)) and g.x >= area.x1 and g.x <= area.x2 and g.y >= area.y1 and g.y <= area.y2 then
+                river_any = true
+                local k = (g.y - area.y1) * W_ + (g.x - area.x1)
+                if not dist[k] then dist[k] = 0; table.insert(queue, {g.x, g.y}) end
+            end
         end
         if river_any then any = true end
         if kept then water_z, river_any, any = kept.water_z, kept.river_any, kept.any

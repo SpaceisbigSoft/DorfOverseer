@@ -819,6 +819,7 @@ function act_well_shaft(a)
             if id then hold[id] = true end
         end
     end
+    if a.reach ~= nil and a.dry_run ~= true then pcall(function() reqscript('ai-shaft-reach').set(a.reach) end) end   -- (0.110 2.1)
     return reqscript('ai-builder').well_shaft_step(a.close == true, a.dry_run == true, dry, keep, hold)
 end
 
