@@ -75,7 +75,8 @@ def note_deaths(state: dict, memory, events: list) -> int:
     for e in events or []:
         # (r5 p2) through rests.citizen_death: a ghost laid to rest in any of
         # its shapes (told again, a ghost's, marked `rest`) is no death
-        if citizen_death(e):
+        # (0.112) nobody can stop old age: no sign of a spiral
+        if citizen_death(e) and e.get("cause") != "OLD_AGE":
             memory.deaths_seen.append(now)
             n += 1
             # (0.104.139) killed by one of their own in a real fight (not a

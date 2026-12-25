@@ -99,7 +99,7 @@ def _extra_snapshot(memory) -> dict:
             if isinstance(r.get("pieces"), list):
                 r["pieces"] = r["pieces"][:12]
             recs[rid] = r
-    recs = dict(sorted(recs.items(), key=lambda kv: kv[1].get("tick") or 0)[-GATE_RECORDS_MAX:])
+    recs = dict(sorted(recs.items(), key=lambda kv: (kv[1].get("status") != "taken down", kv[1].get("tick") or 0))[-GATE_RECORDS_MAX:])
     return {"order_watch": mine, "gate_records": recs}
 
 

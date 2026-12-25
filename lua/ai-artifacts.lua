@@ -74,9 +74,11 @@ HALL_LISTS = {DiningHall = 'ZONE_DINING_HALL', MeetingHall = 'ZONE_MEETING_HALL'
 -- writing is a library's, not a pedestal's
 WRITTEN_TOOLS = {ITEM_TOOL_SCROLL = true, ITEM_TOOL_QUIRE = true, ITEM_TOOL_CODEX = true}
 WRITTEN_TYPES = {BOOK = true, SHEET = true}
-ARTIFACTS_MAX = 60       -- artifacts listed in the report at most (the AI's first)
+ARTIFACTS_MAX = 300      -- artifacts listed in the report at most
+ARTIFACTS_FULL = 60      -- (0.112) ...of them with their reasons in words. It was the limit: fort A's 75 in its ninth year
+                         -- lost the 15 newest (no name in the saga, no age after them)
 DISPLAYS_MAX = 40
-ROOMS_MAX = 20
+ROOMS_MAX = 60           -- (0.112: 20, reached in the ninth year; the newest halls were no rooms for a display)
 REMEMBER_MAX = 100
 TRIES_MAX = 20           -- (item5) the put-on-display jobs made, remembered by item at most
 
@@ -605,6 +607,18 @@ end
 
 -- --- the report ----------------------------------------------------------------
 
+-- (0.112) Sorted as report() does. Past ARTIFACTS_MAX the fort's oldest on display or built in go, then strangers',
+-- never one that lies about, is claimed or is new; past ARTIFACTS_FULL no reasons in words (their codes stay).
+function cut_list(arts)
+    local over, i = #arts - ARTIFACTS_MAX, 1
+    while over > 0 and i <= #arts do
+        local r = arts[i]
+        if r.claimed_by or r.sought or r.state == 'loose' then i = i + 1 else table.remove(arts, i); over = over - 1 end
+    end
+    while #arts > ARTIFACTS_MAX do table.remove(arts, 1) end
+    for k = ARTIFACTS_FULL + 1, #arts do arts[k].why = nil end
+end
+
 function report()
     local d = registry()
     local first = first_id()
@@ -698,7 +712,7 @@ function report()
         if (p.sought ~= nil) ~= (q.sought ~= nil) then return p.sought ~= nil end    -- (r1 g7)
         return (p.id or -1) < (q.id or -1)
     end)
-    while #arts > ARTIFACTS_MAX do table.remove(arts) end
+    cut_list(arts)
 
     local free = {pedestal = 0, case = 0}
     pcall(function()

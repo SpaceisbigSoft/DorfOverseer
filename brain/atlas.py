@@ -33,7 +33,7 @@ DAY = 1200
 SEASON_TICKS = YEAR_TICKS // 4
 MAX_EVENTS = 150
 MAX_CLUSTERS = 80
-MAX_REGISTRY = 400
+MAX_REGISTRY = 330            # (0.112: 400; at 210 bytes each, a real fort of 17 years went past the budget of the kind)
 GATE_NEAR = 12            # tiles: a threat this close to an entrance is "at the gate"
 GATE_NEAR_Z = 3
 PLACE_CELL = 16           # events away from any entrance or building are grouped on a 16x16 grid
@@ -285,8 +285,13 @@ def _trim_registry(a: dict) -> None:
     reg = a["registry"]
     if len(reg) <= MAX_REGISTRY:
         return
-    # the oldest gone or cancelled entries go first, then the oldest of all
-    order = sorted(reg, key=lambda k: (reg[k].get("status") not in ("gone", "cancelled"), reg[k].get("tick", 0)))
+    # the oldest gone or cancelled entries go first, then the oldest levels and fields; (0.112) never before them a gate,
+    # its doors, traps or levers: a fort of some 20 years reaches the limit, and its first gate was the oldest of all
+    def last(k):
+        r = _d(reg[k])
+        return (0 if r.get("status") in ("gone", "cancelled") else 1 if r.get("status") == "taken down"
+                or str(k).startswith(("project:", "plots:")) and r.get("status") == "built" else 2), r.get("tick", 0)
+    order = sorted(reg, key=last)
     for k in order[:len(reg) - MAX_REGISTRY]:
         del reg[k]
 

@@ -2,6 +2,7 @@
 experiment.py's death_class version 3). No game, no tokens.
 
 One class per death, by what a rule could have stopped first, in this order:
+  old_age          DF's own cause (0.112)
   were             a were killed them, or they were a changed citizen
   failed_mood      insane (or killed by an insane citizen) after a strange mood
                    the journals followed to its end (MOOD_FAIL_DAY)
@@ -29,7 +30,7 @@ import re
 
 from util import int_or_none as _int
 
-CLASSES = ("were", "failed_mood", "stress_insanity", "drowned", "stranded", "thirst_inside", "great_beast",
+CLASSES = ("old_age", "were", "failed_mood", "stress_insanity", "drowned", "stranded", "thirst_inside", "great_beast",
            "semi_megabeast", "own_fight", "other_enemy", "unknown")
 DAY = 1200
 YEAR = 403200
@@ -157,6 +158,8 @@ def classify(ev: dict, beasts=None, at=None, ctx: Context | None = None) -> dict
     def out(c, why):
         return {"class": c, "killer_class": k, "why": why}
 
+    if cause == "OLD_AGE":                 # (0.112) in a fort of 15 years and more; no rule could stop it
+        return out("old_age", "died of old age")
     if k == "were":
         return out("were", "killed by a were")
     if _WERE.match(title(ev.get("name"))) and "," in str(ev.get("name")):
