@@ -392,3 +392,15 @@ call for a room's value (`getRoomValue` stands only in a commented block of Buil
 "no mark" is not "not asked for": look at the job on the tile. suspendmanager suspends a building over a SmoothFloor or
 DetailFloor job as over a mark. `flags4.only_do_assigned_jobs` ends only the "everybody does this" details.
 A dig priority (d1..d7) is another thing: it orders the designations.
+
+## A squad's kill order and the job in hand (0.109.4; one bench run, 24 Dec 19:52)
+
+MakeWeapon and MakeBarrel were gone from the `men` line 50 ticks after the order; DrinkItem, begun before it, went on for some 700 ticks
+more. Whether ending a drink by hand is safe is in no source we have.
+
+## Asleep (0.109.4; read 24 Dec)
+
+A sleeper has job Sleep (`flags.special`, so `removeWorker` refuses it) and `counters.unconscious` above 0 (DF's `ko`), the counter of one
+knocked out as well: the job tells them apart (one bench run, 24 Dec 19:51; how high it stands isn't known). `job.flags.noise`
+(SLEEP_DISTURBED) only gives thoughts. To wake: DFHack's `siren.lua` sets `completion_timer` 0 and the counter 0, but is tagged
+unavailable for DF 50+; `full-heal.lua` ends a Rest job by the timer alone. Neither is proven by us: see `lua/ai-berserk-wake.lua`.

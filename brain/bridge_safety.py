@@ -21,6 +21,8 @@ CONFIG = {
     "safety_berserk_kill": True,      # (0.109, the owner's word of 23 Dec) one of the fort's own gone berserk is killed (lua/ai-berserk.lua); only berserk
     "safety_berserk_together_on": True,   # (0.109.1) the soldiers gather out of his reach and go at him together, strong enough; off: each squad at once
     "safety_berserk_near_on": True,   # (0.109.2) he is at somebody or three are near: they go at once; civilians on their way past him turned back (lua/ai-berserk-near.lua)
+    "safety_berserk_wake_on": True,   # (0.109.4, the owner's word of 24 Dec) too few soldiers awake for him: those asleep woken, the nearest first (lua/ai-berserk-wake.lua)
+    "safety_berserk_coming_on": True,   # (0.109.4) only soldiers really on their way count; strung out, with nobody near him, they gather again short of him (lua/ai-berserk-coming.lua)
     "safety_hunters_on": True,        # (0.109) the squads the game has at a berserk dwarf left at him by the brain's shelter and post orders
     "safety_hold_on": False,          # (OFF: not used while berserk are killed; walls one in for life) ...by the game's own look, within ticks (lua/ai-feat-safety.lua mad_look)
     "safety_catatonic_on": False,     # (OFF: his choice to make, asked 23 Dec) insane_water for the catatonic too (planner_insane)

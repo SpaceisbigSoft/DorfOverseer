@@ -37,6 +37,20 @@ local function apart(a, b) return flat(a, b) + 3 * math.abs(a.z - b.z) end
 local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
 local function group(p) return dfhack.maps.getWalkableGroup(xyz2pos(p.x, p.y, p.z)) end
 
+-- (0.109.4) ai-berserk-wake, the soldiers asleep; not there or failing: nobody is woken, as before it
+function wake(what, ...)
+    local ok, v = pcall(function(...) return reqscript('ai-berserk-wake')[what](...) end, ...)
+    if ok then return v end
+    B().state().wake_error = tostring(v):sub(1, 160)
+end
+
+-- (0.109.4) ai-berserk-coming, who is really on his way; not there or failing: as before it
+function coming(what, ...)
+    local ok, v = pcall(function(...) return reqscript('ai-berserk-coming')[what](...) end, ...)
+    if ok then return v end
+    B().state().coming_error = tostring(v):sub(1, 160)
+end
+
 function on() return B().state().near_off ~= true end
 function set(v) B().state().near_off = v == false or nil end
 
@@ -64,6 +78,13 @@ local function among(u, list)
     local n, g = 0, group(u.pos)
     for _, c in ipairs(list) do if apart(c.pos, u.pos) <= AMONG and group(c.pos) == g then n = n + 1 end end
     return n
+end
+
+-- of them the civilians
+function folk_near(u, list)
+    local folk = {}
+    for _, c in ipairs(list) do if c.military.squad_id == -1 then table.insert(folk, c) end end
+    return among(u, folk)
 end
 
 local function strength(men)
@@ -100,7 +121,15 @@ function rush(S, b, u, men, his, at, crowd, list)
         elseif #armed >= 2 and strength(armed) >= B().WIN * his then got, why = armed, 'he is at somebody' end
     elseif not S.shut then
         got, why = window(armed, RUSH_SPAN, 3, B().WIN * his), 'three or more near enough together'
-        if not got and among(u, list) > 0 then
+        local careful = coming('on') == true
+        local people = (careful and folk_near or among)(u, list)
+        -- (0.109.4) nobody near him: no hurry, and on a long way they string out
+        if got and careful and people == 0 then
+            local d
+            for _, m in ipairs(got) do if not d or m.d < d then d = m.d end end
+            if d > reqscript('ai-berserk-coming').FAR then got = nil end
+        end
+        if not got and people > 0 then
             got, why = window(armed, PAIR_SPAN, 2, PAIR * his), 'people near him'
             if got and B().room_doors(u, list) then got = nil end          -- (the doors first)
         end
@@ -216,6 +245,7 @@ end
 -- Nobody berserk any more, halted or switched off: the shelter's tiles of ours out again. (After ai-berserk's
 -- put_back: a tile cut out while it was ours went back in there.)
 function over(S)
+    wake('over', S)
     S.turned, S.people_at, S.people_n = nil, nil, nil
     if next(patches(S)) == nil then return end
     local ok, b = pcall(function()
@@ -251,9 +281,7 @@ local function count(S, u, list, t)
     if S.shut then L.shut = L.shut + gone return end
     L.ticks = L.ticks + gone
     if among(u, list) > 0 then L.among = L.among + gone end
-    local folk = {}
-    for _, c in ipairs(list) do if c.military.squad_id == -1 then table.insert(folk, c) end end
-    if among(u, folk) > 0 then L.civ = L.civ + gone end
+    if folk_near(u, list) > 0 then L.civ = L.civ + gone end
     for _, c in ipairs(list) do if beside(u, c) then L.at = L.at + gone break end end
 end
 
@@ -282,6 +310,7 @@ end
 function doing(v, u)
     local ok, job = pcall(function() return df.job_type[v.job.current_job.job_type] end)
     return (ok and job and ' ' .. tostring(job) or '') .. (not B().state().shut and group(v.pos) ~= group(u.pos) and ' no way' or '')
+        .. (wake('word', v) or '') .. ((B().state().idle or {})[v.id] and ' not coming' or '')
 end
 
 -- the living soldiers who are not counted among `men`, each with the reason. DF keeps `unconscious` up in sleep too.
