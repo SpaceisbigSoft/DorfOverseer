@@ -150,7 +150,7 @@ def _():
     assert routines(run(s, NEW, m)[0]) == {}
 
 
-@test("24 months of a War-hold short of company: rests on Ready, every squad back on Constant, one in three at most")
+@test("24 months of a War-hold short of company: rests on Ready, every squad back on Constant, half of them at most")
 def _():
     from planner_record import record
     s, m = state("A 254-winter"), None
@@ -171,7 +171,7 @@ def _():
             next(q for q in sq if q["id"] == x.action["squad_id"])["routine"] = x.action["routine"]
         record([(x, {"ok": True}) for x in moves], s, m)
         now = [q["routine"] for q in sq]
-        assert set(now) <= {"Constant training", "Ready"} and now.count("Ready") <= 7 // 3, (day, now)
+        assert set(now) <= {"Constant training", "Ready"} and now.count("Ready") <= 7 // 2, (day, now)     # (0.110 6.2) half while most are short; 7 // 3 before
         seen |= {q["id"] for q in sq if q["routine"] == "Ready"}
     assert len(seen) == 7, seen                    # every squad had its rest
 

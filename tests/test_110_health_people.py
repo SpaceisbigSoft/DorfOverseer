@@ -428,6 +428,16 @@ def _():
     assert ask_shell(health_moods_on=False) == ([], [])
     p = Proposal("fishery", {"type": "start_project", "kind": "workshops", "shops": ["Fishery"]}, "x", 3)
     assert ask_shell(props=[p]) == (["fishery"], [])
+    import planner_moods as PM
+
+    def make(water, **cfg):
+        s = real(labor={"fish_water": water}, stocks={}, projects={"open": []}, buildings={"workshops": {"Still": 1}})
+        return PM._mood_make(s, {"item": "CORPSEPIECE", "flags": ["shell"], "quantity": 1}, "shell", Memory(), dict(PLANNER_CONFIG, **cfg),
+                             mood={"unit_id": 5})
+    acts, why = make(5)
+    assert "Fishery" in str(acts) and why is None, (acts, why)
+    for acts, why in (make(0), make(5, health_moods_on=False)):
+        assert acts == [] and "no shell" in why, (acts, why)
 
 
 @test("the effect files: every action known to the bridge or the planner, checks and measures answer None on nothing")
