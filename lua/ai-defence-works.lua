@@ -16,7 +16,10 @@
 -- no danger near, when it is the shelter no more, and at once when a danger is in the hall itself. The second line
 -- follows its way in's own gate, a live danger before it always asked for: up while the gates hold it shut or, its
 -- gate gone, while a danger is near; down when that gate opens or no danger is left. Never raised with one of the
--- fort's own between the two. A bridge up that its lever works no more, or that will not come down, is taken down
+-- fort's own between the two. (0.111) One way out is always left: a line is up only while a live danger is NEAR
+-- its own way in (a gate shut for one far off does not raise it), and with a danger inside the fort the way
+-- farthest from all dangers is let down (kept_way). Neither bridge moves with one of the fort's own on it, beside
+-- it or on his way over it (a raise takes some 100 ticks), and one whose dangers can't be read for a day comes down. A bridge up that its lever works no more, or that will not come down, is taken down
 -- by hand. Switched off: let down once, then nobody's.
 --@ module = true
 
@@ -31,6 +34,7 @@ BEAT, CALM_BEAT = 25, 200
 NEAR_BRIDGE = 12               -- a danger so near the refuge's bridge: up, whoever is out
 LET_IN = 25                    -- ...none within this: down for one left outside
 LINE_NEAR, LINE_FAR = 40, 60    -- the gate of a way in gone: up for a danger within the one, down past the other
+CROSS_STEPS = 14               -- (0.111) one of ours whose way leads over the bridge within so many steps: it waits
 LINE_HOLD = 300                -- ...and at least so long as it was
 STUCK_MAX = 20                 -- beats a bridge that should come down stays up: taken down by hand (a dwarf's work)
 SWITCH_OF = {refuge = 'refuge', line = 'line', room = 'archers', bolts = 'archers'}
@@ -554,8 +558,31 @@ function GAME.group(p) return reqscript('ai-defence-audit').group_of(p.x, p.y, p
 function GAME.up(r) return r.b.gate_flags.raised and not r.b.gate_flags.lowering or r.b.gate_flags.raising or false end
 function GAME.moving(r) return r.b.gate_flags.raising or r.b.gate_flags.lowering or false end
 -- (a lowering waits only for somebody under it: those who wait beside it to get out must not keep it up)
+-- (0.111) is one of the fort's own (not a danger) about to walk over the bridge? units, b: DF's or a test's
+function crossing(units, b, own)
+    local function on(x, y, z) return z == b.z and x >= b.x1 and x <= b.x2 and y >= b.y1 and y <= b.y2 end
+    for _, u in ipairs(units) do
+        local ok, yes = pcall(function()
+            local px, py, pz = u.path.path.x, u.path.path.y, u.path.path.z
+            if #px == 0 then return false end
+            for i = 0, math.min(#px, CROSS_STEPS) - 1 do if on(px[i], py[i], pz[i]) then return own(u) end end
+            return false
+        end)
+        if ok and yes then return true end
+    end
+    return false
+end
 function GAME.hold(r, close)
-    if close then return G().bridge_hold(r.b, true) end
+    if close then
+        -- (the gates' own rule lets an enemy near by outweigh somebody beside the bridge; an inner bridge never does)
+        if G().bridge_hold(r.b, true) then return true end
+        local w = G().bridge_watch(r.b)
+        if w.near or w.on or w.unknown then return true end
+        local civ = try(function() return df.global.plotinfo.civ_id end)
+        return crossing(df.global.world.units.active, r.b, function(u)
+            return not dfhack.units.isDead(u) and not dfhack.units.isDanger(u) and (dfhack.units.isCitizen(u, true) or civ ~= nil and u.civ_id == civ)
+        end)
+    end
     return G().bridge_occupied(r.b) == true or G().own_on_bridge(r.b) == true
 end
 function GAME.unbuild(r) return try(dfhack.buildings.deconstruct, r.b) ~= nil end
@@ -614,9 +641,10 @@ end
 -- f: {up, gate, dangers {x, y, z, inside, front (between the opening and the line)}, pocket (own people there),
 -- outside (own people out of the fort), at, bridge, age (ticks since it last moved; nil: long)}
 function line_wants(f)
-    local near, close                  -- the nearest danger to the way in; to the bridge itself
+    local near, close, front           -- the nearest danger to the way in; to the bridge itself; one between the two
     for _, v in ipairs(f.dangers) do
         if v.front or not v.inside then
+            front = front or v.front
             local d, b = v.front and 0 or dist(v, f.at), dist(v, f.bridge)
             if not near or d < near then near = d end
             if not close or b < close then close = b end
@@ -624,15 +652,69 @@ function line_wants(f)
     end
     if not near then return false, 'no danger is before it' end
     if f.pocket > 0 then
-        if f.up and close > NEAR_BRIDGE then return false, 'one of the fort\'s own is before it' end
+        -- (0.111: behind their shut gate, no danger with them: let on in, however near it stands outside)
+        if f.up and (close > NEAR_BRIDGE or f.gate == 'shut' and not front) then return false, 'one of the fort\'s own is before it' end
         return nil
     end
     if f.gate == 'open' then return false, 'its way in is open' end
-    if f.gate == 'shut' then return true, 'its way in is shut' end
+    -- (0.111) one danger inside the fort: this is the way out that is kept (kept_way chose it)
+    if f.keep and (f.up and close > LET_IN or not f.up and close > NEAR_BRIDGE) then return false, 'a danger is inside: the one way out kept' end
+    if f.keep and f.up and close > NEAR_BRIDGE then return nil end
+    if f.gate == 'shut' then
+        -- (0.111) shut for a danger far off, it is a way out all the same: up only while a live one is near it
+        if near <= LINE_NEAR then return true, 'its way in is shut and a danger is near' end
+        if near > LINE_FAR and (not f.age or f.age >= LINE_HOLD) then return false, 'no danger is near' end
+        return nil
+    end
     if (f.outside or 0) > 0 and close > NEAR_BRIDGE then return false, 'the fort\'s own are outside' end
     if near <= LINE_NEAR then return true, 'its gate is gone and a danger is near' end
     if near > LINE_FAR and (not f.age or f.age >= LINE_HOLD) then return false, 'no danger is near' end
 end
+
+-- (0.111) with a danger inside the fort one way in is kept as the way out: the one farthest from every danger
+-- (one kept already stays so until a danger is at its bridge; of two alike one with no line). ways: {{id, far, line}},
+-- far: tiles from the nearest danger to its bridge, or to its opening (huge: none). Its id when it has a line, or nil.
+function kept_way(ways, before)
+    local best
+    for _, w in ipairs(ways) do
+        if w.id == before and w.far > NEAR_BRIDGE then best = w break end
+        if not best or w.far > best.far or w.far == best.far and (best.line and not w.line or (not best.line) == (not w.line) and w.id < best.id) then best = w end
+    end
+    if best then return best.line and best.id or nil, best.id end
+end
+
+-- every way in from the surface: {{x, y, z}}
+function GAME.ways()
+    local out = {}
+    for _, e in ipairs(G().GATES.entrances or {}) do if e.kind ~= 'cavern' then table.insert(out, {x = e.x, y = e.y, z = e.z}) end end
+    return out
+end
+local function way_out(d, dangers)
+    local inside, ways, lines = false, {}, {}
+    for _, v in ipairs(dangers) do inside = inside or v.inside end
+    if not inside then KEPT_WAY = nil return nil end
+    local function far(p)
+        local best = math.huge
+        for _, v in ipairs(dangers) do best = math.min(best, dist(v, p)) end
+        return best
+    end
+    for id, w in pairs(d.works) do
+        if w.kind == 'line' and w.site and w.linked_seen then
+            table.insert(lines, w.at)
+            table.insert(ways, {id = id, far = far(w.site.bridge), line = true})
+        end
+    end
+    for _, e in ipairs(try(GAME.ways) or {}) do
+        local lined = false
+        for _, l in ipairs(lines) do lined = lined or math.abs(l.z - e.z) <= 1 and math.max(math.abs(l.x - e.x), math.abs(l.y - e.y)) <= 3 end
+        if not lined then table.insert(ways, {id = '~' .. spot_of(e), far = far(e)}) end
+    end
+    table.sort(ways, function(a, b) return a.id < b.id end)
+    local line
+    line, KEPT_WAY = kept_way(ways, KEPT_WAY)
+    return line
+end
+KEPT_WAY = nil
 
 -- how many of the fort's own stand before the line: on the ground it was planned with, or (once it is up) in the
 -- walk area before its bridge and cut off from the others (a room dug there since)
@@ -659,7 +741,7 @@ MEM = {}                       -- [work's id] = {stuck, moved}: the watcher's ow
 -- true: look again soon; and whether anything is left to watch
 function look()
     local d = HAD or load()
-    local dangers, folk
+    local dangers, folk, kept_out, asked
     local busy, watching = false, false
     for id, w in pairs(d.works) do
         if w.site and (w.kind == 'refuge' or w.kind == 'line') then
@@ -683,7 +765,24 @@ function look()
                     -- it can't be shut again, and must not stay shut
                     if up then want, why = false, 'its lever works it no more' end
                 else
-                    dangers = dangers or GAME.dangers()
+                    if not dangers then
+                        local okd, v = pcall(GAME.dangers)
+                        if okd then dangers = v; mem.blind = nil
+                        else
+                            LOOK_ERROR = tostring(v):sub(1, 160)
+                            local t = GAME.tick()
+                            if not mem.blind or mem.blind > t then mem.blind = t end
+                        end
+                    else mem.blind = nil end
+                    if not dangers then
+                        -- (never sealed in: nobody can say what it is up for any more)
+                        if up and GAME.tick() - mem.blind >= DAY then want, why = false, 'the dangers can\'t be read for a day'
+                        else return end
+                    end
+                    if not dangers then
+                        -- (decided above)
+                    else
+                    if w.kind == 'line' and not asked then asked, kept_out = true, way_out(d, dangers) end
                     if w.kind == 'refuge' then
                         want, why = refuge_wants({up = up, in_use = GAME.in_use(), dangers = dangers, hiders = GAME.hiders(), bridge = at, safe = L.safe})
                     else
@@ -695,7 +794,8 @@ function look()
                         for _, c in ipairs(folk) do if c.outside then out_ = out_ + 1 end end
                         local t = GAME.tick()
                         want, why = line_wants({up = up, gate = gate, dangers = rows, pocket = pocket, outside = out_, at = w.at, bridge = at,
-                                                age = mem.moved and t >= mem.moved and t - mem.moved or nil})
+                                                keep = kept_out == id, age = mem.moved and t >= mem.moved and t - mem.moved or nil})
+                    end
                     end
                 end
                 if want == nil or want == up then mem.stuck = nil return end
@@ -755,7 +855,7 @@ function watch_ensure()
         if w.site and (w.kind == 'refuge' or w.kind == 'line') then watch_start() return end
     end
 end
-function unload() WATCH, TIMER, HAD, LAST, MEM = WATCH + 1, nil, nil, nil, {} end
+function unload() WATCH, TIMER, HAD, LAST, MEM, KEPT_WAY = WATCH + 1, nil, nil, nil, {}, nil end
 
 -- == What others read ==
 
