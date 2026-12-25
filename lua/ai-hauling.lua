@@ -247,6 +247,25 @@ local function in_squad(u) return u.military.squad_id >= 0 end
 
 local function idle(u) return u.job.current_job == nil end
 
+-- (0.111) free to carry something now: at prayer, in the tavern, at rest in the recreation burrow, mad or caged is not
+-- idle (one such hauler hid a whole stall, and one at rest was made a hauler)
+local function free_now(u, rec)
+    if not idle(u) then return false end
+    local ok, v = pcall(function() return reqscript('ai-labor').is_free(u, rec) end)
+    if not ok then return true end
+    return v == true
+end
+
+local function resting()
+    local ok, rec = pcall(function() return reqscript('ai-labor').rec_member_ids() end)
+    return ok and type(rec) == 'table' and rec or {}
+end
+
+local function kept_elsewhere()          -- the kept miners and the crews at the benches
+    local ok, ids = pcall(function() return reqscript('ai-labor').kept_miner_ids() end)
+    return ok and type(ids) == 'table' and ids or {}
+end
+
 local function hurt(u)
     local ok, v = pcall(function() return u.health ~= nil and u.health.flags.needs_healthcare end)
     return ok and v == true
@@ -562,10 +581,11 @@ local function haulers(st, game, mine)
     local cands, keys = {}, {}
     local yours, relieved, off = st.yours or {}, st.relieved or {}, st.off or {}
     local cooks = type(st.cooks) == 'table' and st.cooks or {}
+    local rec, kept = resting(), kept_elsewhere()
     for _, u in ipairs(report_citizens(true)) do
         if grown(u) and not in_squad(u) then
             out.civilians = out.civilians + 1
-            local free = idle(u)
+            local free = free_now(u, rec)
             if free then out.idle = out.idle + 1 end
             local n = hauls(u)
             local why = key_reason(u, st)
@@ -599,7 +619,7 @@ local function haulers(st, game, mine)
                     end
                     if via ~= 'yours' then out.relievable = out.relievable + 1 end
                 end
-            elseif free and not why and not off[k] and not specialist(u) and not hurt(u) and not in_mood(u) then
+            elseif free and not rec[u.id] and not kept[u.id] and not why and not off[k] and not specialist(u) and not hurt(u) and not in_mood(u) then
                 out.candidates = out.candidates + 1
                 table.insert(cands, {id = u.id, best = best_skill(u), unit = u})
             end

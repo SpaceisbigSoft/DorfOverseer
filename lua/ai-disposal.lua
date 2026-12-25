@@ -652,13 +652,15 @@ function mark_melt(opts, dry_run)
     local assigned = assigned_ids()
     local res = new_result(dry_run)
     res.already = 0
+    local listed = {}
+    pcall(function() for _, it in ipairs(df.global.world.items.other.ANY_MELT_DESIGNATED) do listed[it.id] = true end end)
     walk(GEAR, function(it, kind)
         if it.flags.melt then
             res.already = res.already + 1
             -- (0.105.48, A2-4) a mark from before this version set the flag
             -- alone: put it on the game's melt list too (cancel, then mark
             -- again: both keep the list sorted and without doubles)
-            if not dry_run then
+            if not dry_run and not listed[it.id] and not it.flags.in_job then    -- (0.111) only one missing from the list
                 pcall(function()
                     dfhack.items.cancelMelting(it)
                     if dfhack.items.markForMelting(it) then res.relisted = (res.relisted or 0) + 1 end
@@ -1051,7 +1053,7 @@ function report()
     -- wiki's Dump and Refuse pages). B (24 Nov): 135 marked, 89 of them
     -- outside, the order off, not one DumpItem job with 77 refuse haulers
     out.marked_dump_outside = 0
-    local dumps
+    local dumps, spots
     for _, it in ipairs(list) do
         local f = it.flags
         if not (f.removed or f.garbage_collect) then
@@ -1064,6 +1066,11 @@ function report()
                             dumps = dumps or dump_zones()
                             if not in_dump(dumps, x, y, z) then
                                 out.marked_dump_outside = out.marked_dump_outside + 1
+                                -- (0.111) a danger beside it: nobody is sent there, wherever the dump is
+                                spots = spots or U.danger_spots()
+                                if U.near_danger(spots, x, y, z) then
+                                    out.marked_dump_danger = (out.marked_dump_danger or 0) + 1
+                                end
                             end
                         end
                     end)

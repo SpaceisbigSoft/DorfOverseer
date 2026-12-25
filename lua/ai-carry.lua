@@ -49,6 +49,7 @@ end
 -- another save's job numbers mean nothing here (ai-feat-built, on_load and on_unload)
 function forget()
     ASKED, SEEN, TALLY = {}, {}, {tried = 0, came = 0, gone = 0, plain = 0, plain_came = 0}
+    AWAY = {ids = {}}
 end
 
 -- {{j, id, what, item, x, y, z}}: every such job, taken ones with `taken`
@@ -136,6 +137,7 @@ end
 function carry_first(a)
     local t, list, away = U.abs_tick(), {}, {}
     local okg, groups = pcall(function() return reqscript('ai-builder').citizen_groups() end)
+    okg = okg and type(groups) == 'table' and next(groups) ~= nil      -- (nobody's place could be read: nothing is out of reach)
     for _, r in ipairs(jobs()) do
         local rank = RANK[r.what]
         if rank and not r.taken then

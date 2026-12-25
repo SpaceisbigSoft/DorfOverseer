@@ -370,6 +370,9 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
         without a position counts as near."""
         if s.get("civ_alert") is True:
             return True
+        n = dis.get("marked_dump_danger")            # (0.111) one beside a thing to be fetched, however far the dump is
+        if isinstance(n, int) and n > 0:
+            return True
         tiles = cfg.get("disposal_outside_danger_tiles", 40)
         zones = [z for z in _l(dis.get("dump_zones")) if isinstance(z, dict)
                  and all(isinstance(z.get(k), int) for k in ("x", "y", "z"))]
@@ -458,7 +461,8 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
         else:
             most = min(cfg["disposal_melt_max"], DISPOSAL_ACTION_MAX)
             proposals.append(Proposal("disposal_melt", {"type": "mark_melt", "max": most, "keep_masterwork": True,
-                                                         "keep_enemy_gear": keep_enemy},
+                                                         "keep_enemy_gear": keep_enemy,
+                                                         **({"player_items": True} if player_items else {})},
                                       (f"{metal} worn or enemy metal items lie loose" if meltable is not None
                                        else f"{metal} metal items lie forbidden")
                                       + f": mark up to {most} surplus or worn ones to "
@@ -505,7 +509,7 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
             notes.append("worn clothes rot away this cycle (the game runs slowly): nothing marked for the dump")
         else:
             most = min(cfg["disposal_dump_max"], DISPOSAL_ACTION_MAX)
-            proposals.append(Proposal("disposal_dump", {"type": "mark_dump", "reasons": dump_why, "max": most},
+            proposals.append(Proposal("disposal_dump", {"type": "mark_dump", "reasons": dump_why, "max": most, **({"player_items": True} if player_items else {})},
                                       f"{worn} worn clothes and other junk lie about"
                                       + (f" ({reason.get('other_dead')} with the enemy's and animals' dead)"
                                          if "other_dead" in dump_why and reason.get("other_dead") else "")

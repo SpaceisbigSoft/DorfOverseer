@@ -855,7 +855,12 @@ function waiting_work(limit)
                                 detail = wd and tostring(wd.name) or nil, mode = mode})
         end
     end
-    table.sort(rows, function(a, b) return a.jobs > b.jobs end)
+    -- (0.111) work nobody at all can do first, hauling last (ai-hauling counts it): past the limit nobody was put on it
+    local function place(r) return r.holders == 0 and 0 or tostring(r.labor):find('^HAUL_') and 2 or 1 end
+    table.sort(rows, function(a, b)
+        if place(a) ~= place(b) then return place(a) < place(b) end
+        return a.jobs > b.jobs
+    end)
     local out = {}
     for i = 1, math.min(limit or 12, #rows) do out[i] = rows[i] end
     return out
@@ -1092,6 +1097,11 @@ end
 -- cavern water); 26 had fishing as their best skill and 4 of the 8 miserable
 -- were fisherdwarves, alone at the water for days, missing friends, crafts
 -- and prayer. Those breaking down (stress category 1 or worse) are never kept.
+local function gone(u)
+    local ok, dead = pcall(function() return dfhack.units.isDead(u) end)
+    return ok and dead == true
+end
+
 function trim(job, keep, dry_run, txt)
     local J = job_spec(job)
     if not J or not JOBS[job] then return {ok = false, rejected = true, error = 'unknown job: ' .. tostring(job)} end
@@ -1106,7 +1116,7 @@ function trim(job, keep, dry_run, txt)
     local calm, all = {}, {}
     for _, id in ipairs(ids_of(wd)) do
         local u = df.unit.find(id)
-        if u then
+        if u and not gone(u) and grown(u) and not in_squad(u) then      -- (0.111) the dead and the drafted hold no place
             local okc, cat = pcall(dfhack.units.getStressCategory, u)
             local noble = false
             pcall(function() noble = #dfhack.units.getNoblePositions(u) > 0 end)
@@ -1273,7 +1283,8 @@ function trim_gathering(keep, dry_run)
                 unmarked = unmarked + 1
             end
         end)
-        if pcall(dfhack.job.removeJob, j) then done = done + 1 end
+        local okr, gone = pcall(dfhack.job.removeJob, j)
+        if okr and gone ~= false then done = done + 1 end
     end
     if done == 0 then return {ok = false, error = 'the game would not cancel the gathering jobs'} end
     return {ok = true, jobs = #jobs + zoned, cancelled = done, left = #jobs + zoned - done,
