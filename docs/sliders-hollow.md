@@ -51,6 +51,21 @@ No meaning changed: each does what its words in the window say. Only in a fort o
 
 At most six statues are put into one hall. New at 0, for a fort whose sliders were never touched: one spare statue, temples up to 400, a bed in each cell.
 
+## What was added in 0.111 (`saga_deeds_on`, brain/planner_slider_deeds.py)
+
+The same 38 reports, five looks; 23 of them are forts of 40 or more. At +100, 0.110 -> 0.111 (a third is 13):
+
+| Slider | asks at +100 | What it does from +50, more at +100 |
+| --- | --- | --- |
+| Greed | 8 -> 20 | a coffer in each office (two); cut gems, gold and silver bought, last of all it asks a caravan for |
+| Outsiders | 4 -> 19 | 4 (8) seats in the best tavern; its statue is made for it |
+| Craft | 7 -> 10, **still under a third** | libraries and guildhalls dressed up to 800 (1,600); statues of a fine stone; a whole kind of gem set at a time |
+| Trade focus | 10 -> 15 | 5 (10) wares a month of stone or wood to spare; at +100 twice the crafts an agreement pays for; more given over the price |
+| Noble deference | 3 -> 16 | a coffer in each noble's bedroom (and a chair); its statue is made for it |
+
+Only in a grown, fed, calm fort; each piece a week apart and counted. A slider that was moved goes before one left at 0 for the
+one free statue. What a caravan brings shows in no report here: none has one at the depot.
+
 ## The list for the owner
 
 Nothing here is done. 23 sliders are many; these are the ones to decide on, weakest first.
