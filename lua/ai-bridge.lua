@@ -283,6 +283,8 @@ BRIDGE_MODULES = {
     'ai-watersim',   -- (0.109 u2) where water goes and how deep: the mist work's trial before anything is dug
     'ai-ambush',   -- (0.109) a baited pit under a slab of rock, for a great beast no trap takes
     'ai-bait', 'ai-gate-call', 'ai-past-beast', 'ai-gear-far', 'ai-rescue-out', 'ai-killer-birds', 'ai-birds-watch', 'ai-breach-watch', 'ai-seal-doors', 'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
+    'ai-defence-plans', 'ai-defence-works', 'ai-defence-breach',   -- (0.110 defence) refuge, second line, archers' room, a wall opened
+    'ai-defence-audit',   -- (0.110 defence) what of the defence a dwarf can walk to
     'ai-siege-odds',   -- (0.109) whether a siege can come here at all, and what stands in its way (read only)
     'ai-grandplan', 'ai-grandplan-marks',   -- (0.109) a whole fort composed at once (pure), and the plans it must not repeat
     'ai-berserk',   -- (0.109) one of the fort's own gone berserk: the soldiers sent, the others got away

@@ -1,0 +1,38 @@
+"""(0.110) The defence's own works and its audit (brain/planner_defence.py, brain/planner_defence_audit.py;
+lua/ai-feat-defence.lua)."""
+from __future__ import annotations
+
+import planner_defence as _p
+import planner_defence_audit as _a
+
+
+def _note(s: dict, memory, cfg: dict) -> list:
+    _a.note_audit(s, memory, cfg)
+    m = memory.ext.setdefault("defence", {})
+    m["say"] = ((m.get("say") or []) + _a.audit_journal(s, memory, cfg))[-6:]
+    return []
+
+
+def _journal(s: dict, memory) -> list:
+    return memory.ext.setdefault("defence", {}).pop("say", None) or []
+
+
+FEATURE = {
+    "name": "defence",
+    "config": dict(_p.CONFIG),
+    "rules": [("needs", _p.breach_rule), ("works", _p.switch_rule), ("works", _p.works_rule), ("late", _a.audit_rule),
+              ("filter", _p.breach_filter)],
+    "classes": {"defence_line": "defence", "defence_refuge": "defence", "defence_refill": "defence", "defence_room": "defence",
+                "defence_bolts": "defence", "defence_parts": "defence", "defence_breach": "defence", "defence_mend": "defence",
+                "defence_switch": "defence", "defence_work": "defence"},
+    "sections": {"defence": {}},
+    "words": {"defence_work": "the next step of a refuge, a second line or an archers' room",
+              "defence_mend": "wall up the hole the enemy dug", "defence_switch": "set the defence's switches"},
+    "themes": {"defence_line": "a second line behind the gates", "defence_refuge": "a refuge that holds",
+               "defence_refill": "a refuge that holds", "defence_room": "an archers' room", "defence_bolts": "an archers' room",
+               "defence_parts": "the defence's works", "defence_breach": "a wall opened from outside",
+               "defence_mend": "a wall opened from outside"},
+    "emergency": ["defence_breach"],
+    "note_cycle": _note,
+    "journal": _journal,
+}

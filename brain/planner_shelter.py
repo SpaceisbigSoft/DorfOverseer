@@ -373,6 +373,11 @@ def _shelter_pick_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=
         notes.append("a great danger or siege on the map: the shelter plan is still being walked (the shelter "
                      "stays as it is meanwhile)")
         return
+    # (0.110 5.2) the refuge first, when the fort has one that holds; and the threat's walk from where it is
+    from planner_defence import refuge_pick, with_lead
+    if refuge_pick(s, cfg, raw, proposals, notes):
+        return
+    plan = with_lead(raw, cfg)
     flee = int(cfg.get("shelter_flee_tiles", 20))
     now = _now(s)
     book = _hold_book(memory, cur, raw, now)
@@ -514,6 +519,19 @@ def _shelter_pick_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=
                               0))
 
 
+def _refuge_choke(s: dict, plan: dict, proposals) -> dict | None:
+    """(0.110 5.2) The refuge in use: the squads stand before its one drawbridge."""
+    used = _d(plan.get("current")).get("refuge") is True or any(
+        _d(getattr(p, "action", None)).get("refuge") is True for p in proposals or [])
+    if not used:
+        return None
+    from planner_defence import refuge_row
+    m = _d(_d(refuge_row(s)).get("mouth"))
+    if any(_int(m.get(k)) is None for k in ("x", "y", "z")):
+        return None
+    return {"x": m["x"], "y": m["y"], "z": m["z"], "kind": "choke", "drink": False, "why": "the way to the refuge's drawbridge"}
+
+
 def squad_station_spot(s: dict, cfg: dict, proposals: list | None = None) -> dict | None:
     """Where the squads stand while the dwarves hide: {x, y, z, kind, why}.
     A choke on the threat's walk to the shelter (the nearest shelter level's
@@ -526,6 +544,9 @@ def squad_station_spot(s: dict, cfg: dict, proposals: list | None = None) -> dic
         return None
     levels = shelter_levels_now(s, proposals)
     on = set(levels)
+    ref = _refuge_choke(s, plan, proposals)
+    if ref:
+        return ref
     cands = [c for c in _l(plan.get("candidates")) if isinstance(c, dict) and _int(c.get("z")) is not None]
     if on:
         cands = [c for c in cands if c["z"] in on]

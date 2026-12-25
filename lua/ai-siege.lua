@@ -43,20 +43,17 @@ ENTRANCES_MAX = 4          -- entrances surveyed at most
 FORTIFY_MAX = 8            -- tiles designated in one fortify_post at most
 ENGINE_NAME = 'AI ballista'
 CATAPULT_NAME = 'AI catapult'
+BOLTS_NAME = 'AI bolt thrower'
 POST_BURROW = 'AI archer post'
 CARAVAN_NEAR = 25          -- hostiles this near a merchant are listed (the brain decides from its own number)
 WILD_NEAR = 40             -- hostile wild animals this near a dwarf are listed
 ROWS_MAX = 12
-ENGINE_KEYS = {ballista = 'ib', catapult = 'ic'}     -- quickfort's siege engine keys (centred, 3x3)
+ENGINE_KEYS = {ballista = 'ib', catapult = 'ic', ['bolt thrower'] = 'it'}     -- quickfort's siege engine keys (centred, 3x3)
 -- (fix3) no SOIL: soil can't be smoothed nor fortifications carved in it
 NATURAL = {STONE = true, MINERAL = true, LAVA_STONE = true, FEATURE = true}
 ENGINES_KEY = 'ai-overseer/siege-engines'            -- the AI's engines' building ids (site data)
 
 local ORTHO = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
-
--- engine_spot's facing (the way out, screen directions) as the engine's
--- df.siegeengine_orientation name (+y is south)
-ENGINE_ORIENTATION = {Up = 'North', Down = 'South', Left = 'West', Right = 'East'}
 
 local function report_citizens(...) return U.report_citizens(...) end   -- (r6) ai-util's, looked up each call (a reload of ai-util is picked up)
 local function report_units(...) return U.report_units(...) end   -- (r6) ai-util's, looked up each call (a reload of ai-util is picked up)
@@ -263,7 +260,7 @@ function engines()
             pcall(function() row.built = b:getBuildStage() >= b:getMaxBuildStage() end)
             pcall(function() row.facing = df.siegeengine_orientation[b.facing] end)
             local okn, name = pcall(function() return b.name end)
-            row.ai = mine[b.id] == true or (okn and (name == ENGINE_NAME or name == CATAPULT_NAME)) or false
+            row.ai = mine[b.id] == true or (okn and (name == ENGINE_NAME or name == CATAPULT_NAME or name == BOLTS_NAME)) or false
             table.insert(out, row)
         end
     end
@@ -331,12 +328,15 @@ function report()
         local T = reader()
         for _, e in ipairs(entrances_of(G)) do
             local ok, row = pcall(survey, e, G.GATES.inside, T, eng)
-            if ok then table.insert(out.entrances, row)
+            if ok then
+                local rp = room_posts(e)
+                if #rp > 0 then row.room, row.posts, row.fortifications = #rp, row.posts + #rp, row.fortifications + 3 end
+                table.insert(out.entrances, row)
             else table.insert(out.entrances, {id = e.id, error = tostring(row):sub(1, 160)}) end
         end
     end
     out.ammo = {siege_ammo = count_items('SIEGEAMMO'), ballista_parts = count_items('BALLISTAPARTS'),
-                catapult_parts = count_items('CATAPULTPARTS'), arrowheads = count_items('BALLISTAARROWHEAD')}
+                catapult_parts = count_items('CATAPULTPARTS'), bolt_parts = count_items('BOLT_THROWER_PARTS'), arrowheads = count_items('BALLISTAARROWHEAD')}
     out.shops = shop_count()
     out.operators = labour_holders('SIEGEOPERATE')
     out.engineers = labour_holders('SIEGECRAFT')
@@ -357,6 +357,12 @@ function report()
         end)
     end
     return out
+end
+
+-- (0.110 5.4) the posts of the archers' room dug beside this way in (ai-defence-works)
+function room_posts(e)
+    local ok, l = pcall(function() return reqscript('ai-defence-works').posts(e) end)
+    return ok and l or {}
 end
 
 local function entrance_by_id(id)
@@ -456,6 +462,7 @@ function archer_post(entrance_id, squad_ids, dry_run)
     if not (G.GATES or {}).inside then return {ok = false, rejected = true, error = 'the fort is not mapped yet'} end
     local T = reader()
     local row, lists = survey(e, G.GATES.inside, T, {})
+    for _, p in ipairs(room_posts(e)) do table.insert(lists.posts, p) end
     if #lists.posts == 0 then
         return {ok = false, rejected = true, error = 'no fortification with roofed floor behind it at that entrance'}
     end
@@ -499,6 +506,38 @@ function archer_post(entrance_id, squad_ids, dry_run)
             refused = #refused > 0 and refused or nil}
 end
 
+-- (0.110) A new engine named, kept as the AI's and turned to shoot along {dx, dy}. (0.105.48 r2) Its facing is a
+-- df.siegeengine_orientation, no building_siegeenginest.T_facing; its resting one too, so it turns back out.
+ENGINE_WAY = {Up = {0, -1}, Down = {0, 1}, Left = {-1, 0}, Right = {1, 0}}
+function engine_set(b, way, name)
+    pcall(function() b.name = name end)
+    note_engine(b.id)
+    local o = way and (way[1] > 0 and 'East' or way[1] < 0 and 'West' or way[2] > 0 and 'South' or 'North')
+    local okf = o ~= nil and pcall(function()
+        local v = df.siegeengine_orientation[o]
+        assert(type(v) == 'number')
+        b.facing = v
+    end)
+    if okf then pcall(function() b.resting_orientation = df.siegeengine_orientation[o] end) end
+    return okf or nil
+end
+
+-- (0.110) where a bolt thrower fits behind an opening of this way in that stands already (ai-defence-plans)
+function bolt_spot(id)
+    local e, G = entrance_by_id(id)
+    if not e or not (G.GATES or {}).inside then return nil end
+    local T = reader()
+    local _, lists = survey(e, G.GATES.inside, T, {})
+    local function free(x, y)
+        local t = T(x, y, e.z)
+        return t and t.walk and not t.outside and not t.liquid and not t.occupied and not t.designated and G.GATES.inside[gkey(x, y, e.z)] == true
+    end
+    return reqscript('ai-defence-plans').bolt_site(lists.posts, function(x, y)
+        local t = T(x, y, e.z)
+        return t and t.shape == 'FORTIFICATION'
+    end, free, function(x, y) local t = T(x, y, e.z); return t and t.walk end)
+end
+
 -- A ballista (or catapult) behind an entrance's fortifications, facing out;
 -- buildingplan waits for its parts. Named, and its id kept, as the AI's.
 function place_engine(entrance_id, kind, dry_run)
@@ -528,19 +567,7 @@ function place_engine(entrance_id, kind, dry_run)
         local b = dfhack.buildings.findAtTile(xyz2pos(sp.x, sp.y, sp.z))
         if b then
             out.building_id = b.id
-            pcall(function() b.name = (kind == 'catapult') and CATAPULT_NAME or ENGINE_NAME end)
-            -- (0.105.48 r2) facing is a df.siegeengine_orientation (North..
-            -- Northwest), not a building_siegeenginest.T_facing (no such type,
-            -- so it was never set); its resting one too, so it turns back out
-            local o = ENGINE_ORIENTATION[sp.facing]
-            local okf = o ~= nil and pcall(function()
-                local v = df.siegeengine_orientation[o]
-                assert(type(v) == 'number')
-                b.facing = v
-            end)
-            if okf then pcall(function() b.resting_orientation = df.siegeengine_orientation[o] end) end
-            out.facing_set = okf or nil
-            note_engine(b.id)
+            out.facing_set = engine_set(b, ENGINE_WAY[sp.facing], kind == 'catapult' and CATAPULT_NAME or ENGINE_NAME)
         end
     end)
     return out
