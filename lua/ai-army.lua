@@ -259,6 +259,7 @@ local function leave_rooms(sid)
 end
 
 -- {disband = squad id, into = {squad ids for its veterans}, most = how many may go home}
+-- join (0.111): a squad too small to spar: every man of it into the others, nobody home
 function disband(a, txt)
     local M, sid = mil(), tonumber(a.disband)
     local sq = sid and M.fort_squad(sid)
@@ -276,7 +277,7 @@ function disband(a, txt)
     if away > 0 then return no('some of the squad are away') end
     if #men == 0 then return no('nobody is in it') end
     local vets = {}
-    for _, m in ipairs(men) do if veteran(m.u) then vets[m.u.id] = true end end
+    for _, m in ipairs(men) do if a.join == true or veteran(m.u) then vets[m.u.id] = true end end
     -- the open places for the veterans, never a leader's
     local places = {}
     for _, to in ipairs(type(a.into) == 'table' and a.into or {}) do
@@ -289,7 +290,8 @@ function disband(a, txt)
     end
     local nv = 0
     for _ in pairs(vets) do nv = nv + 1 end
-    local most = tonumber(a.most)
+    if a.join == true and #places < #men then return no('no places enough for them in the other squads') end
+    local most = a.join == true and 0 or tonumber(a.most)
     if most and #men - math.min(nv, #places) > most then
         return no('more of them would go home than the fort can spare (no places for its veterans)')
     end

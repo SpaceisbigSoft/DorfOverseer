@@ -264,6 +264,15 @@ function sync_offices(dry_run)
     return {ok = true, added = missing, removed = stale, dry_run = dry_run or nil}
 end
 
+-- (0.111) a squad nobody is in (sent home whole): it needs no captain. nil: no squad, or it can't be read
+function empty_squad(sid)
+    local ok, none = pcall(function()
+        for _, pos in ipairs(df.squad.find(sid).positions) do if pos.occupant ~= -1 then return false end end
+        return true
+    end)
+    return ok and none or nil
+end
+
 -- The fort's offices (read-only): code -> {held_by, vacant assignments,
 -- appointable}, plus what the AI may fill.
 function survey(txt)
@@ -287,6 +296,7 @@ function survey(txt)
                 o.vacant = o.vacant + 1
                 -- (0.104.168) a vacant slot that leads a squad (a dead leader's)
                 if (tonumber(a.squad_id) or -1) ~= -1 then o.vacant_squad = (o.vacant_squad or 0) + 1 end
+                if empty_squad(a.squad_id) then o.vacant_empty = (o.vacant_empty or 0) + 1 end      -- (0.111)
             else
                 local hf = df.historical_figure.find(a.histfig)
                 table.insert(o.held, hf and (txt or tostring)(translate(hf.name)) or tostring(a.histfig))
@@ -960,8 +970,10 @@ function military_slot(ent, code)
             local squad = (tonumber(a.squad_id) or -1) ~= -1
             if a.histfig ~= -1 then
                 held = true
-            elseif (code == 'MILITIA_COMMANDER' or squad) and (not best or (squad and not best.squad)) then
-                best = {a = a, idx = idx, p = p, squad = squad}
+            -- (0.111) a squad with men in it before one sent home whole
+            elseif (code == 'MILITIA_COMMANDER' or squad) and (not best or (squad and not best.squad)
+                    or squad and best.empty and not empty_squad(a.squad_id)) then
+                best = {a = a, idx = idx, p = p, squad = squad, empty = empty_squad(a.squad_id)}
             end
         end
     end

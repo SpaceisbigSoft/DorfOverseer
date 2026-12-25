@@ -43,7 +43,8 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(HERE))
 
-ROUND_1 = ("cavern_way", "probe-encrust", "probe-refused-heaps", "probe-rot-haul", "stores-shops", "stores-trousers")
+ROUND_1 = ("cavern_way", "probe-encrust", "probe-refused-heaps", "probe-rot-haul", "stores-shops", "stores-trousers",
+           "soldier-work")
 ROUND_2 = ("probe-rot-haul", "cavern_way")
 HALF_DAY = 600               # ticks
 DAY, YEAR = 1200, 403200
@@ -534,9 +535,25 @@ def head_cavern(d: dict, _first=None) -> list[str]:
     return out
 
 
+def head_soldiers(d: dict, first=None) -> list[str]:
+    out = []
+    for q in d.get("squads") or []:
+        does = q.get("does") or {}
+        work = sum(n for k, n in does.items() if k.startswith("work"))
+        idle = q.get("jobless") or []
+        orders = ", ".join(f"{o.get('type')} {o.get('min_count')}" for o in q.get("month_orders") or []) or "no order"
+        out.append(f"squad {q.get('id')} ({q.get('routine')}, this month {orders}, flasks: {q.get('water')}): {q.get('men')} men, {work} at "
+                   f"work, {len(idle)} without a job ({sum(1 for u in idle if u.get('ordered'))} of them on the order, "
+                   f"{sum(1 for u in idle if u.get('drill'))} drilling, {sum(1 for u in idle if u.get('burrows'))} in a burrow)")
+    jobs = d.get("untaken") or {}
+    out.append(f"{sum(jobs.values())} civil jobs nobody has taken: " + ", ".join(f"{k} {n}" for k, n in sorted(jobs.items(), key=lambda x: -x[1])[:6]))
+    return out
+
+
 HEADS = {"probe-encrust": ("Do the gem orders work?", head_encrust), "probe-refused-heaps": ("Why does DF refuse stone, ore and gems that are there?", head_heaps),
          "probe-rot-haul": ("Why does marked rot stay?", head_rot), "stores-shops": ("Why do goods lie in the workshops?", head_shops),
-         "stores-trousers": ("Why do citizens go bare?", head_trousers), "cavern_way": ("The cavern way", head_cavern)}
+         "stores-trousers": ("Why do citizens go bare?", head_trousers), "cavern_way": ("The cavern way", head_cavern),
+         "soldier-work": ("What keeps the soldiers from work?", head_soldiers)}
 
 
 def headline(name: str, d: dict, first=None) -> list[str]:

@@ -252,11 +252,15 @@ FEATURE = {
     actions = {gear_mode = gear_mode_set, gear_tools = tools_off, gear_barracks_move = barracks_move,
                gear_drill_zone = drill_zone, gear_now = gear_now, orders_first = gear_now,
                gear_far_mode = function(a) return reqscript('ai-gear-far').mode(a) end,
-               army_mode = function(a) return reqscript('ai-army').mode(a) end},
-    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_drill_zone', 'gear_now', 'orders_first', 'gear_far_mode', 'army_mode'},
+               army_mode = function(a) return reqscript('ai-army').mode(a) end,
+               squad_drink = function(a) return reqscript('ai-soldiers').drink(a) end,             -- (0.111)
+               squad_share = function(a) return reqscript('ai-soldiers').share(a) end,
+               clothes_home = function(a) return reqscript('ai-soldiers').clothes(a) end},
+    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_drill_zone', 'gear_now', 'orders_first', 'gear_far_mode', 'army_mode', 'squad_drink', 'squad_share', 'clothes_home'},
     halted_ok = {},
     sections = {gear_far = function() return reqscript('ai-gear-far').report() end,       -- (0.109.1)
-                army = function() return reqscript('ai-army').report() end},              -- (0.110)
+                army = function() return reqscript('ai-army').report() end,              -- (0.110)
+                soldiers = function() return reqscript('ai-soldiers').report() end},     -- (0.111)
     pulse = {'gear_far'},
     ensure = function() reqscript('ai-gear-far').start() end,
     on_unload = function() reqscript('ai-gear-far').stop() end,

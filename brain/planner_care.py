@@ -196,10 +196,12 @@ def _offices_refill_rule(s: dict, cfg: dict, notes: list, proposals: list, memor
                                   "appoint the best-suited dwarf", 3))
         return
     cap = _d(offices.get("MILITIA_CAPTAIN"))
-    if (appoint and int(cap.get("vacant_squad") or 0) > 0 and cap.get("appointable") is not False
+    from planner_squad_life import captain_due                    # (0.111) none for a squad sent home whole
+    due = captain_due(s, cfg, cap)
+    if (appoint and due > 0 and cap.get("appointable") is not False
             and not cmd_vacant):
         proposals.append(Proposal("appoint", {"type": "appoint", "office": "MILITIA_CAPTAIN"},
-                                  f"{cap['vacant_squad']} squad(s) have lost their captain: appoint the "
+                                  f"{due} squad(s) have lost their captain: appoint the "
                                   "best-suited dwarf to lead", 3))
         return
     left = sorted(code for code, o in offices.items()

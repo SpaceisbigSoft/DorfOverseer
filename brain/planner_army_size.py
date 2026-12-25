@@ -225,7 +225,7 @@ def book_disband(action: dict, reply: dict, memory, now) -> None:
             or action.get("dry_run") or _d(reply).get("dry_run") or memory is None):
         return
     m, sid, reply = gear_mem(memory), str(action["disband"]), _d(reply)
-    if reply.get("ok") is True:
+    if reply.get("ok") is True and not action.get("join"):      # (0.111: a squad of one joined to the others is no such step)
         m["disbanded_at"] = now                          # its men are home, or most of them: the pace goes by them
     if reply.get("kept") or (reply.get("ok") is False and not reply.get("rejected")):
         m["stuck"] = {k: t for k, t in _d(m.get("stuck")).items() if isinstance(t, int) and now - t < 336 * TICKS_PER_DAY}

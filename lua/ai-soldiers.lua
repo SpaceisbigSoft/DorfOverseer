@@ -1,0 +1,240 @@
+-- ai-soldiers (0.111; packages 1.7, 6.2, 1.8): what the soldiers carry to drink, how many of a squad train at a
+-- time, what each of them does just now, and clothes for the men sent home. Brain: planner_squad_life.
+--
+--   drink(a)     {drink = true|false}: the AI's squads fill their flasks with any drink, not with water alone (false:
+--                those this file changed carry water again)
+--   share(a)     {squad_id, train = n}: n of the squad follow the month's order to train, the others live and work in
+--                uniform; full = true: all of them again
+--   clothes(a)   {units = {ids}}: a man just sent home who wears no shoes, trousers or shirt owns a free one
+--   report()     the section `soldiers` (reads only)
+--@module = true
+
+local U = reqscript('ai-util')
+
+DRINK_KEY = 'ai-overseer/squad-drink'       -- squad id (text) -> true: carried water till this file changed it
+SHARE_KEY = 'ai-overseer/squad-share'       -- squad id (text) -> how many train
+-- df-structures squad_water_level_type (53.17): NoWater 0, Water 1, AnyDrink 2. DFHack's makeSquad sets Water.
+WATER, ANY_DRINK = 1, 2
+MONTH = 33600
+
+local function mil() return reqscript('ai-military') end
+local function no(why) return {ok = false, rejected = true, error = why} end
+local function int(v) return type(v) == 'number' and math.floor(v) == v and v or nil end
+
+-- the squads in the AI's uniform: {squad id, squad}
+local function ours()
+    local out, fort = {}, U.fort_entity()
+    local names = mil().ai_uniforms()
+    for _, sid in ipairs(fort and fort.squads or {}) do
+        local sq = names[tostring(sid)] and df.squad.find(sid)
+        if sq then table.insert(out, {id = sid, sq = sq}) end
+    end
+    return out
+end
+
+-- supplies.carry_water: nil where it can't be read
+function water_of(sq)
+    local ok, v = pcall(function() return sq.supplies.carry_water end)
+    if ok and type(v) == 'string' then v = ({NoWater = 0, Water = 1, AnyDrink = 2})[v] end
+    return ok and int(v) or nil
+end
+
+-- soldiers sent to hold a place carry something (the shelter's and the station's orders): what was put right, or nil
+function carry_some(sq)
+    local done
+    pcall(function() if water_of(sq) == 0 then sq.supplies.carry_water = WATER; done = 'water' end end)
+    pcall(function()
+        if sq.supplies.carry_food == 0 then sq.supplies.carry_food = 2; done = done and (done .. ', food') or 'food' end
+    end)
+    return done
+end
+
+function drink(a)
+    if type(a.drink) ~= 'boolean' then return no('squad_drink needs drink: true or false') end
+    local marks, n = U.site_get(DRINK_KEY, {}), 0
+    for _, r in ipairs(ours()) do
+        local k, w = tostring(r.id), water_of(r.sq)
+        -- a squad set to carry nothing, or put back on water by the player after this file's change, stays so
+        if a.drink and w == WATER and not marks[k] or not a.drink and marks[k] and w == ANY_DRINK then
+            if not a.dry_run then
+                local ok = pcall(function() r.sq.supplies.carry_water = a.drink and ANY_DRINK or WATER end)
+                if not ok or water_of(r.sq) ~= (a.drink and ANY_DRINK or WATER) then
+                    return {ok = false, error = 'the game kept what the squad carries'}
+                end
+                marks[k] = a.drink or nil
+            end
+            n = n + 1
+        end
+    end
+    if n == 0 then return no(a.drink and 'no squad of the AI\'s carries water alone' or 'no squad to put back on water') end
+    if a.dry_run then return {ok = true, dry_run = true, squads = n} end
+    if not a.drink then marks = {} end
+    U.site_put(DRINK_KEY, marks)
+    return {ok = true, squads = n}
+end
+
+-- the orders to train in the routine named "Constant training": all twelve months'
+local function train_orders(sq)
+    local out = {}
+    for i, r in ipairs(df.global.plotinfo.alerts.routines) do
+        if tostring(r.name):lower():find('constant', 1, true) then
+            local rt = sq.schedule.routine[i]
+            for m = 0, 11 do
+                for _, so in ipairs(rt.month[m].orders) do
+                    if so.order:getType() == df.squad_order_type.TRAIN then table.insert(out, so) end
+                end
+            end
+        end
+    end
+    return out
+end
+
+function share(a)
+    local sq = int(a.squad_id) and mil().fort_squad(a.squad_id)
+    if not sq then return no('no such squad in this fort') end
+    if not mil().ai_uniforms()[tostring(sq.id)] then return no('not a squad in the AI\'s uniform: left alone') end
+    local size, k, marks = #sq.positions, tostring(sq.id), U.site_get(SHARE_KEY, {})
+    local n = a.full == true and size or int(a.train)
+    if not n or n < 3 and n ~= size or n > size then return no('squad_share needs train: 3 to the squad\'s size, or full') end
+    local ok, list = pcall(train_orders, sq)
+    if not ok then return {ok = false, error = 'the squad\'s schedule can\'t be read'} end
+    if #list == 0 then return no('no order to train in its schedule') end
+    local change = false
+    for _, so in ipairs(list) do
+        if so.min_count ~= n then
+            -- the player's own number is his: only DF's (all of them) or this file's is changed
+            if so.min_count < size and so.min_count ~= marks[k] then return no('the player set how many of it train') end
+            change = true
+        end
+    end
+    if not change then return no('so many of it train already') end
+    if a.dry_run then return {ok = true, dry_run = true, train = n} end
+    for _, so in ipairs(list) do so.min_count = n end
+    marks[k] = n < size and n or nil
+    U.site_put(SHARE_KEY, marks)
+    return {ok = true, squad_id = sq.id, train = n, months = #list}
+end
+
+-- --- clothes for the men sent home ----------------------------------------------------------------
+
+local PARTS = {'SHOES', 'PANTS', 'ARMOR'}
+
+local function worn(u)
+    local out = {}
+    for _, inv in ipairs(u.inventory) do
+        if inv.mode == df.inv_item_role_type.Worn then out[df.item_type[inv.item:getType()]] = true end
+    end
+    return out
+end
+
+-- does he own one already, wherever it lies?
+local function owns(u, kind)
+    local ok, yes = pcall(function()
+        for _, id in ipairs(u.owned_items) do
+            local it = df.item.find(id)
+            if it and df.item_type[it:getType()] == kind and (it.wear or 0) < 2 then return true end
+        end
+        return false
+    end)
+    return not ok or yes
+end
+
+local function free_piece(kind, u, group, taken)
+    for _, it in ipairs(df.global.world.items.other[kind]) do
+        local f = it.flags
+        if f.on_ground and not (taken[it.id] or f.forbid or f.dump or f.owned or f.trader or f.in_job or f.in_inventory
+                or f.removed or f.garbage_collect or f.hostile or f.artifact) and (it.wear or 0) == 0
+                and not dfhack.items.isSquadEquipment(it) and it.maker_race == u.race then
+            local cloth = pcall(function() assert(not (it.subtype.armorlevel > 0)) end)        -- no soldier's armour
+            local x, y, z = dfhack.items.getPosition(it)
+            if cloth and x and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) == group then return it end
+        end
+    end
+end
+
+function clothes(a)
+    local taken, out = {}, {}
+    for _, id in ipairs(type(a.units) == 'table' and a.units or {}) do
+        local u = int(id) and df.unit.find(id)
+        if u and dfhack.units.isCitizen(u) and u.military.squad_id == -1 and #out < 12 then
+            local has, x, y, z = worn(u), dfhack.units.getPosition(u)
+            local group = x and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0
+            for _, kind in ipairs(PARTS) do
+                local it = group > 0 and not has[kind] and not owns(u, kind) and free_piece(kind, u, group, taken)
+                if it then
+                    taken[it.id] = true
+                    local ok, r = true, true
+                    if not a.dry_run then ok, r = pcall(dfhack.items.setOwner, it, u) end
+                    if ok and r ~= false then table.insert(out, {unit_id = u.id, item_id = it.id, kind = kind}) end
+                end
+            end
+        end
+    end
+    if #out == 0 then return no('none of them lacks a piece that lies free') end
+    return {ok = true, dry_run = a.dry_run or nil, given = out}
+end
+
+-- --- what they do now --------------------------------------------------------------------------------
+
+-- 'work' (a civil job), 'live' (eat, drink, sleep, dress, tidy), 'drill', 'company' (tavern, temple, talk), 'idle'
+function doing(u, idx)
+    local j = u.job.current_job
+    if j then
+        local ok, c = pcall(function() return df.job_type.attrs[j.job_type].type end)
+        if ok and type(c) == 'number' then c = df.job_type_class[c] end
+        return (c == 'LifeSupport' or c == 'TidyUp' or c == 'Leisure') and 'live' or 'work'
+    end
+    if idx.units[u.id] then return 'drill' end
+    local ok, busy = pcall(function()
+        for _, id in ipairs(u.social_activities) do if idx.acts[id] then return 'drill' end end
+        return #u.social_activities > 0 and 'company' or nil
+    end)
+    return ok and busy or 'idle'
+end
+
+-- the month's order to train: how many follow it, and the places DF put on it (nil: no such order now)
+function month_train(sq)
+    local ok, n, on = pcall(function()
+        local mo = sq.schedule.routine[sq.cur_routine_idx].month[df.global.cur_year_tick // MONTH]
+        for i, so in ipairs(mo.orders) do
+            if so.order:getType() == df.squad_order_type.TRAIN then
+                local c = 0
+                for _, p in ipairs(mo.order_assignments) do if p.assigned_order_idx == i then c = c + 1 end end
+                return so.min_count, c
+            end
+        end
+    end)
+    if ok then return n, on end
+end
+
+function report()
+    local fort, out = U.fort_entity(), {squads = {}, doing = {}}
+    if not fort then return out end
+    local names, drinks, shares = mil().ai_uniforms(), U.site_get(DRINK_KEY, {}), U.site_get(SHARE_KEY, {})
+    local oki, idx = pcall(function() return reqscript('ai-fights').training_index() end)
+    if not oki or type(idx) ~= 'table' then idx = {acts = {}, units = {}} end
+    local routines = df.global.plotinfo.alerts.routines
+    for _, sid in ipairs(fort.squads) do
+        local sq = df.squad.find(sid)
+        if sq then
+            local n, on = month_train(sq)
+            local k = tostring(sid)
+            table.insert(out.squads, {id = sid, water = water_of(sq), ai = names[k] and true or nil, drink = drinks[k] and true or nil,
+                                      share = shares[k], train = n, on_order = on})
+            local okr, name = pcall(function() return tostring(routines[sq.cur_routine_idx].name):lower() end)
+            local state = #sq.orders > 0 and 'order' or n and 'training' or okr and name == 'ready' and 'ready' or 'off'
+            local row = out.doing[state] or {n = 0}
+            for _, pos in ipairs(sq.positions) do
+                local hf = pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
+                local u = hf and df.unit.find(hf.unit_id)
+                if u and dfhack.units.isActive(u) and not dfhack.units.isDead(u) then
+                    local okd, d = pcall(doing, u, idx)
+                    d = okd and d or 'unread'
+                    row.n, row[d] = row.n + 1, (row[d] or 0) + 1
+                end
+            end
+            if row.n > 0 then out.doing[state] = row end
+        end
+    end
+    return out
+end
