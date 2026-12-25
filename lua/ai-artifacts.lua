@@ -567,7 +567,7 @@ function cut_list(arts)
         local r = arts[i]
         if r.claimed_by or r.sought or r.state == 'loose' then i = i + 1 else table.remove(arts, i); over = over - 1 end
     end
-    while #arts > ARTIFACTS_MAX do table.remove(arts, 1) end
+    while #arts > ARTIFACTS_MAX do table.remove(arts) end       -- (the fort's own loose ones stand first)
     for k = ARTIFACTS_FULL + 1, #arts do arts[k].why = nil end
 end
 

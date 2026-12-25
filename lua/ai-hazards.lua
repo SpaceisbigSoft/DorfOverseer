@@ -962,9 +962,8 @@ local function frost_part(cits)
     local out = {wells = {}, zones = {}, on_ice = {}}
     local temps = {}
     for _, c in ipairs(cits) do
-        if #temps >= 12 then break end
         local tt = tile(c.x, c.y, c.z)
-        if tt and tt.outside then
+        if #temps < 12 and tt and tt.outside then         -- (0.112: the look for ice ended with the twelfth)
             local v = temp_at(c.x, c.y, c.z)
             if v then table.insert(temps, v) end
         end

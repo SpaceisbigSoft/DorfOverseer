@@ -59,8 +59,8 @@ def refused(log: list[dict]) -> list[str]:
             continue
         words = str(r.get("words") or "")
         if r.get("used") is False:
+            n["whole"] += 1                      # (an empty one too, or one whose words are not kept)
             if words.strip():
-                n["whole"] += 1
                 examples.setdefault("whole", _short(words, 90))
             continue
         answer = _reply(words, "agenda" if r.get("of") == "council" else "ambition")[0] if words else None

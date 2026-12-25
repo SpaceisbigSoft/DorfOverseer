@@ -265,6 +265,8 @@ def steps(s, memory, name, cfg, proposals, now) -> list:
     from planner_core import queued
     from ruler_push import _proposal
     planned = {_d(getattr(p, "action", None)).get("recipe") for p in _l(proposals)}
+    if "encrust_furniture" in planned or queued(s, {"encrust_furniture"}):       # (Craft's own: what it leaves is the moods')
+        planned.add("encrust_goods")
     lying = {o["recipe"] for o in _l(w.get("open"))}
     rows = [r for r in maker(s, people) if r[0] not in planned and r[0] not in lying and not queued(s, {r[0]})]
     if not rows:
