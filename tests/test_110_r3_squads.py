@@ -111,7 +111,8 @@ def _():
         s["military"]["gear"] = {"on_duty": 20, "held": {"armed": 15 + (min(5, len(went) - 3) if good else 0), "shielded": 3}}
         return s
     went = play(act, reply, world, days=40)
-    assert [b - a for a, b in zip(went, went[1:]) if b - a > 7][1:] == [] and len(went) > 12, went
+    # (good from day 15: the ask of day 10 is still in vain and rests once more; the next is seen done, and none rests after)
+    assert went[:5] == [0, 1, 2, 10, 20] and all(b - a == 1 for a, b in zip(went[4:], went[5:])) and len(went) > 20, went
 
 
 @test("armour DF takes back a day after each hand-out: three times, then rests that double (46 hand-outs in half a year)")
