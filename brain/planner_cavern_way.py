@@ -332,6 +332,7 @@ def _bridge_step(s: dict, cfg: dict, w: dict, state: str, proposals: list, notes
                                   f"the cavern way's next step ({BRIDGE_WORDS.get(state)})", 4))
         return True
     if state in ("bridge_building", "bridge_linking"):
+        from planner_cavern_ways import rock_holds
         new = _open_on(cfg)
         if _l(w.get("joined")) and not (new and w.get("joined_reach") is False):
             return False               # the fort reaches the column below its top: no gate needed
@@ -339,7 +340,7 @@ def _bridge_step(s: dict, cfg: dict, w: dict, state: str, proposals: list, notes
         # caverns, enemies that can reach the dwarves, the door locked, a lure): never
         # opened only to be shut the next cycle
         # (0.110) before the last tile is dug the rock holds the cavern: nothing below stops its builders
-        why = "" if new and w.get("breached") is False else way_danger(s, cfg, w, None)[0]
+        why = "" if rock_holds(cfg, w) else way_danger(s, cfg, w, None)[0]
         if why:
             notes.append(f"the cavern way's drawbridge waits: {why} (its builders need the gate open)")
             return False
@@ -375,6 +376,8 @@ def _under_way(s: dict, w: dict, gate, beyond: int, shut, proposals: list, notes
         return True
     if state == "breach" and held:
         notes.append(f"the cavern way's last tile into the cavern waits: {held}")
+        if gate == "open" and not beyond:
+            shut(f"nobody digs its last tile now: {held}", 2)
         return True
     if state == "breaching" and (held or gate == "closed"):
         proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
@@ -429,7 +432,8 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
         citizens = _int(_d(s.get("dwarves")).get("total"))
         if young_fort(s, cfg) or citizens < int(_way_conf(cfg, "cavern_way_min_citizens")):
             return
-        if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves") or _sealed(s):
+        # (0.110 r2) a beast below keeps no fort from its way: the rock holds until the last tile
+        if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves") or (_sealed(s) and not _open_on(cfg)):
             return
         mode = player_rules(s).get("open_caverns", "ai")
         unfound_ok = mode == "always"
@@ -452,6 +456,12 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                                   "its end, a hatch on a lever as its gate, kept shut): the silk webs, cavern "
                                   "hunts, a lure pocket and the cavern trees within reach"
                                   + (" (its top away from the homes: Caution)" if caution >= 50 else ""), 4 if _open_on(cfg) else 6))
+        return
+    if w.get("breached") is False and gate == "open" and not beyond and _open_on(cfg) \
+            and (not on or w.get("side_open") and way_danger(s, cfg, w, None)[0]):
+        # (0.110 r2) open for its builders: shut with the switch, and for a danger where another hole joins it
+        shut("the cavern way is switched off on the Rules tab" if not on else
+             "another hole joins the unfinished way to the cavern, and a danger is about")
         return
     if state in BUILDING and state not in BRIDGE_STATES:
         if gate == "open":
@@ -558,7 +568,7 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
         if any(r.get("open") for r in _lure_rows(s, _door_key(w))):
             shut("a lure opened its door: the stair shut behind it", 0)
             return
-        if job == "plug":
+        if job == "plug" and (_d(w.get("plug")).get("needed") or _d(w.get("plug")).get("state") == "removing" or not _open_on(cfg)):
             # (G1) open for the plug's builders: shut only for a danger right at the way (they wall it off)
             dist = way_danger(s, cfg, w, None)[1]
             if dist is not None and dist <= int(_way_conf(cfg, "cavern_way_close_tiles")):
@@ -573,7 +583,8 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                 notes.append(f"the cavern way stays open while {w.get('beyond_first') or 'a citizen'} "
                              f"({beyond} beyond it) comes back: {why}; it shuts when it comes within {close}")
                 return
-            if beyond and dist is None:
+            # (0.110 r2) one seen 26 to 40 tiles off shut the gate on them, where a nearer or an unseen one did not
+            if beyond and (dist is None or dist > close and _open_on(cfg)):
                 notes.append(f"the cavern way stays open while {beyond} citizen(s) come back ({why})")
                 return
             shut(why + (f" ({beyond} citizen(s) still beyond it)" if beyond else ""), 0)

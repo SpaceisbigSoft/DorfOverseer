@@ -257,6 +257,7 @@ BRIDGE_MODULES = {
     'ai-cavern-recall',   -- (fb-round) the dwarves below called up before the cavern seal locks
     'ai-way-guard',   -- (fix2way) the cavern way's opening for its drawbridge's builders
     'ai-cavern-plug',   -- (G1) the cavern way walled shut while no drawbridge works in its tunnel
+    'ai-choke',   -- (0.110) crossbows beside the cavern way's tunnel
     'ai-drop',   -- (0.106) a slab over the cavern way for a lured great beast
     'ai-cavern-dig',   -- (item16) the cavern way's dig: cells quickfort refuses kept blocked
     'ai-mood-help',   -- (0.105.47, J1) job cancels, webs, the moods' tiles in the shelter

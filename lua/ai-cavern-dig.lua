@@ -90,7 +90,11 @@ local function dig_jobs()
             local since = SEEN[id]
             if not since or since > now then since = now end
             seen[id] = since
-            if now - since < (held and JOB_DAYS or QUEUE_DAYS) * 1200 then out[k] = held and 'held' or 'queued' end
+            -- (0.110 r2) with `open` on a waiting job is the mark however old (marked anew, its wait began again: a
+            -- miner slower than QUEUE_DAYS never came); one past its time is said to be old, never forgotten: it can be dug
+            local old = now - since >= (held and JOB_DAYS or QUEUE_DAYS) * 1200
+            if not old then out[k] = held and 'held' or 'queued'
+            elseif queue then out[k] = held and 'held_old' or 'queued_old' end
         end
         link = link.next
     end
@@ -102,7 +106,10 @@ function jobbed(t, x, y, z)
     if type(t) ~= 'table' or t.designated then return t end
     local ok, jobs = pcall(dig_jobs)
     local how = ok and jobs[key(x, y, z)]
-    if how then t.designated, t.queued = true, how == 'queued' or nil end
+    if how then
+        t.job, t.queued = how, how:match('^queued') and true or nil
+        if how ~= 'held_old' then t.designated = true end
+    end
     return t
 end
 
@@ -124,7 +131,9 @@ end
 -- or another in its place (the player's), stays. How many came down.
 function take_down(d)
     local n = 0
-    local ids = {d.lever_id or false, d.bridge_lever_id or false, d.hatch_id or false, d.bridge_id or false}
+    local own = type(d.own) == 'table' and d.own or {}           -- (0.110 r2) placed by the way, not linked yet
+    local ids = {d.lever_id or own.lever or false, d.bridge_lever_id or own.bridge_lever or false,
+                 d.hatch_id or own.hatch or false, d.bridge_id or own.bridge or false}
     local spots = {d.lever or false, d.bridge_lever or false, d.plan.top}
     pcall(function() spots[4] = CW().bridge_spot(d.plan) end)
     local want = {'Trap', 'Trap', 'Hatch', 'Bridge'}
@@ -178,13 +187,9 @@ function refused(d, cells, z, dry_run, t, off)
     local free = not piece
     if resite and piece then free = unbreached(d) and nobody_on(d) end
     if (s.refusals >= MAX_REFUSALS or hopeless) and free then
-        if piece then res.taken_down = take_down(d) end
-        s.resites = (tonumber(s.resites) or 0) + 1
-        local again = resite and s.resites <= RESITES_MAX
-        if not again then s.resites = 0 end
-        save(s)
-        -- the plan given up: the way's marks taken off, looked for again later away from the blocked tiles
-        pcall(function()
+        -- the plan given up: the way's marks taken off, and the jobs DF made of them (r2: the mark is gone from the tile
+        -- then, and a miner would dig on with nobody watching), before a piece of it comes down
+        local okm = pcall(function()
             for _, c in ipairs(CW().plan_cells(d.plan)) do
                 local f = dfhack.maps.getTileFlags(c.x, c.y, c.z)
                 if f and f.dig ~= df.tile_dig_designation.No then
@@ -194,6 +199,23 @@ function refused(d, cells, z, dry_run, t, off)
                 end
             end
         end)
+        if queue_on() then
+            local left = 0
+            for _, c in ipairs(CW().plan_cells(d.plan)) do
+                local _, stayed = reqscript('ai-cavern-open').fresh(c, true)
+                left = left + (stayed or 0)
+            end
+            if left > 0 or not okm then
+                save(s)
+                res.error = res.error .. '; its dig marks or jobs would not come off: not given up yet'
+                return res
+            end
+        end
+        if piece then res.taken_down = take_down(d) end
+        s.resites = (tonumber(s.resites) or 0) + 1
+        local again = resite and s.resites <= RESITES_MAX
+        if not again then s.resites = 0 end
+        save(s)
         local why = ('quickfort refused its dig %d times (elevation %d)'):format(s.refusals, z + off)
         U().site_put(CW().SITE_KEY, again and {} or {refused = {why = why, tick = t}})
         res.rejected, res.refused, res.given_up, res.resited = true, true, true, again or nil

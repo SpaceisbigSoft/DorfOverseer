@@ -18,14 +18,21 @@
 --     seal keeps the hatch from the way's own builders.
 --
 --   on()                             the switch (caverns_open_on, sent as `open`)
---   prio(text), fresh(p)             a dig text at the first priority; a tile's old waiting job taken off
+--   prio(text), fresh(p, held)       a dig text at the first priority; a tile's old waiting job taken off (held: a miner's too)
+--   own(d, piece, p)                 the building just placed for the way, on its record before it is linked
+--   isolated(d)                      true while nothing but rock parts the undug way from the cavern
 --   joined(joins)                    true, false (none the citizens walk) or nil (can't tell)
 --   ahead(d, plan, place, spot)      the levers placed while the way is dug
---   dig_watch(d, left, t)            days without a tile dug
+--   dig_watch(d, left, t)            days without a tile dug, and whether every tile is due to be marked anew
 --   breaching(d, st, set_pieces, dry_run, sealed)  the last tile being dug: gate kept open, or called off
 --@ module = true
 
-STALL_DAYS = 28            -- the way's dig without one tile more: every tile marked anew
+STALL_DAYS = 28            -- the way's dig without one tile more: every tile marked anew, the next time after twice as long
+STALL_MAX = 4
+JOB_WAIT_DAYS = 21         -- the last tile's job waiting this long: marked anew, the next one given twice as long
+CALL_OFF_TILES = 20        -- a danger this near the cavern side: the last tile's job is taken back (marked from BREACH_CLEAR on)
+FLOOD_MAX = 400            -- tiles of a hole beside the way followed: a bigger one counts as open to the cavern
+ISO_TICKS = 300
 
 local function U() return reqscript('ai-util') end
 local function CW() return reqscript('ai-cavern-way') end
@@ -38,20 +45,22 @@ end
 
 function prio(text) return on() and (text .. '1') or text end
 
--- The tile's dig job nobody holds taken off the list, before it is marked anew.
-function fresh(p)
+-- The tile's dig job nobody holds taken off the list, before it is marked anew. How many; and with `held`, how many stayed.
+function fresh(p, held)
     if not on() then return 0 end
     local n = 0
     pcall(function()
         local gone = {}
         for _, j in require('utils').listpairs(df.global.world.jobs.list) do
             if j.pos.x == p.x and j.pos.y == p.y and j.pos.z == p.z and reqscript('ai-cavern-dig').is_dig(j)
-                    and not dfhack.job.getWorker(j) then gone[#gone + 1] = j end
+                    and (held or not dfhack.job.getWorker(j)) then gone[#gone + 1] = j end
         end
         for _, j in ipairs(gone) do if pcall(dfhack.job.removeJob, j) then n = n + 1 end end
         if n > 0 then reqscript('ai-builder').job_tiles(true); reqscript('ai-cavern-dig').forget() end
+        n = {n, #gone - n}
     end)
-    return n
+    if type(n) == 'table' then return n[1], n[2] end
+    return n, held and 1 or 0           -- (not read: not gone)
 end
 
 function joined(joins)
@@ -65,6 +74,67 @@ function joined(joins)
     return false
 end
 
+-- (r2) The building just placed: its id on the way's record at once, so that a plan given up takes it down.
+function own(d, piece, p)
+    pcall(function()
+        local b = dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z))
+        if not b then return end
+        d.own = type(d.own) == 'table' and d.own or {}
+        d.own[piece] = b.id
+    end)
+end
+
+-- (r2) Is the undug way still walled off from the cavern? A hole beside its stair or tunnel that no citizen
+-- walks to (another dig, a pocket) is followed, through doors and hatches too: one that comes to a cavern's
+-- tile, or is too big to follow, is a way in, whatever the last tile still is. Unread: no.
+local OPEN_OVER = {EMPTY = true, RAMP_TOP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
+local OPEN_UNDER = {RAMP = true, STAIR_UP = true, STAIR_UPDOWN = true}
+ISO = ISO or {}
+function isolated(d)
+    local p = type(d) == 'table' and d.plan
+    if type(p) ~= 'table' then return false end
+    local t = now()
+    if ISO.started == d.started and ISO.at and t >= ISO.at and t - ISO.at < ISO_TICKS then return ISO.yes end
+    local ok, yes = pcall(function()
+        local C, B = CW(), reqscript('ai-builder')
+        local shape = reqscript('ai-cavern-ways').rock_first(B.tile_info)       -- (nearly all of it is rock)
+        local home = C.main_group()
+        local ours, seen, queue, head = {}, {}, {}, 1
+        local function k(x, y, z) return x .. ',' .. y .. ',' .. z end
+        local cells = C.plan_cells(p)
+        for _, c in ipairs(cells) do ours[k(c.x, c.y, c.z)] = true end
+        local function look(x, y, z)
+            if ours[k(x, y, z)] or seen[k(x, y, z)] then return end
+            seen[k(x, y, z)] = true
+            local n = shape(x, y, z)
+            if not n or n.shape == nil or n.shape == 'WALL' then return end
+            if n.shape == 'EMPTY' then n = B.tile_info(x, y, z) or n end      -- (whether it is a cavern's air)
+            if home ~= 0 and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) == home then return end
+            queue[#queue + 1] = {x, y, z, n}
+        end
+        for _, c in ipairs(cells) do
+            if c.part ~= 'door' and c.part ~= 'top' and c.part ~= 'spur' then
+                for dy = -1, 1 do for dx = -1, 1 do look(c.x + dx, c.y + dy, c.z) end end
+                if c.part == 'tunnel' or c.part == 'bottom' then      -- (dug into it from over or under it since)
+                    for dz, open in pairs({[1] = OPEN_OVER, [-1] = OPEN_UNDER}) do
+                        local v = B.tile_info(c.x, c.y, c.z + dz)
+                        if v and open[v.shape or ''] then look(c.x, c.y, c.z + dz) end
+                    end
+                end
+            end
+        end
+        while queue[head] do
+            local q = queue[head]
+            head = head + 1
+            if q[4].feature or head > FLOOD_MAX then return false end
+            for dz = -1, 1 do for dy = -1, 1 do for dx = -1, 1 do look(q[1] + dx, q[2] + dy, q[3] + dz) end end end
+        end
+        return true
+    end)
+    ISO.started, ISO.at, ISO.yes = d.started, t, ok and yes == true
+    return ISO.yes
+end
+
 -- Both levers beside the stair's top while the miners are at work (a top at the end
 -- of its own passage has no floor yet: they are placed in their turn).
 function ahead(d, plan, place, spot)
@@ -75,49 +145,79 @@ function ahead(d, plan, place, spot)
             local p = spot(plan.top)
             if not p or not place('build', 'Tl', p) then break end
             d[k], n = p, n + 1
+            own(d, k, p)
         end
     end
     return n
 end
 
--- left: the way's tiles still rock. Days since the last one was dug.
+-- left: the way's tiles still rock. Days since the last one was dug (told true: a mark made anew digs nothing),
+-- whether the record changed, whether all are due to be marked anew.
 function dig_watch(d, left, t)
     local w = type(d.dig_watch) == 'table' and d.dig_watch or nil
     if not w or w.left ~= left or t < (tonumber(w.since) or 0) then
-        d.dig_watch = {left = left, since = t}
-        return 0, true
+        -- (what it waited for before stays: a fort whose miners are slow is not marked anew at every tile)
+        d.dig_watch = {left = left, since = t, again = w and w.again or nil}
+        return 0, true, false
     end
-    return (t - w.since) // 1200, false
+    local n = tonumber(w.again) or 0
+    local due = t - (tonumber(w.marked) or w.since) >= STALL_DAYS * 1200 * 2 ^ math.min(n, STALL_MAX)
+    return (t - w.since) // 1200, false, due
+end
+
+CALL_OFF = {breach_called_off = true, breach_again = true}
+
+function dug_anew(d, t)
+    local w = type(d.dig_watch) == 'table' and d.dig_watch or {since = t}
+    w.marked, w.again = t, (tonumber(w.again) or 0) + 1
+    d.dig_watch = w
 end
 
 -- The last tile marked (or its job waiting, or a miner at it). nil: under way, nothing to do.
--- A great beast in the caverns or a seal: the mark taken back (the rock holds), the gate
--- shut once nobody is in the way. The gate shut by the watcher: opened again once it is safe.
+-- A great beast in the caverns, a seal, a danger near its far side, another way open: the mark and its job
+-- taken back (the rock holds), the gate shut once nobody is in the way. The gate shut by the watcher: opened
+-- again once it is safe. A job left lying (or held by a miner who never comes): marked anew.
 function breaching(d, st, set_pieces, dry_run, sealed)
     if not on() then return nil end
     local C, p = CW(), d.plan
-    local off = sealed() and 'the caverns are sealed against a great beast' or nil
+    local off, stage = sealed() and 'the caverns are sealed against a great beast' or nil, 'breach_called_off'
     if not off then
         local ok, why = pcall(function() return reqscript('ai-way-guard').blocked(st) end)
         if not ok then off = 'the great beasts could not be read' else off = why end
     end
+    local shut = st.hatch_closed or st.bridge_up
+    local near = C.dangers_near(p.out, C.BREACH_CLEAR)
+    if not off and near[1] and near[1].d <= CALL_OFF_TILES then
+        off = ('%s is %d tile(s) from the cavern side'):format(near[1].name, near[1].d)
+    end
+    if not off then
+        -- (the whole survey only before the gate opens again: a second of the game's time)
+        local ok, why = pcall(function() return reqscript('ai-cavern-ways').other_way(d, shut and #near == 0 and not dry_run) end)
+        if not ok then off = 'the ways into the cavern could not be checked' else off = why end
+    end
+    if not off then
+        local since = tonumber(d.breach_tick) or tonumber(d.opened_tick) or now()
+        local waits = JOB_WAIT_DAYS * 1200 * 2 ^ math.min(math.max((tonumber(d.breach_marks) or 1) - 1, 0), 3)
+        if st.door_job == 'held_old' or (st.door_job == 'queued_old' and now() - since >= waits) then
+            off, stage = 'its job has waited ' .. (now() - since) // 1200 .. ' days: marked anew', 'breach_again'
+        end
+    end
     if off then
-        if dry_run then return {ok = true, dry_run = true, stage = 'breach_called_off', why = off} end
+        if dry_run then return {ok = true, dry_run = true, stage = stage, why = off} end
         local r = reqscript('ai-cavern-plug').unmark(p.door, false)
         if not r.ok then return r end
-        d.breach_marks = 0
+        if stage == 'breach_called_off' then d.breach_marks = 0 end
         pcall(function() reqscript('ai-cavern-dig').forget() end)
         local okb, by = pcall(function() return C.beyond(d, false) end)
-        local shut
+        local closed
         if okb and type(by) == 'table' and (tonumber(by.n) or 0) == 0 then
-            shut = set_pieces(st, true, false).ok
-            if shut then d.open_for = nil end
+            closed = set_pieces(st, true, false).ok
+            if closed then d.open_for = nil end
         end
         U().site_put(C.SITE_KEY, d)
-        return {ok = true, stage = 'breach_called_off', why = off, shut = shut or nil}
+        return {ok = true, stage = stage, why = off, shut = closed or nil}
     end
-    if not (st.hatch_closed or st.bridge_up) then return nil end
-    local near = C.dangers_near(p.out, C.BREACH_CLEAR)
+    if not shut then return nil end
     if #near > 0 then
         return {ok = false, rejected = true, waiting = true, nothing_to_do = true,
                 error = ('%s is near the cavern side: the last tile\'s digger waits'):format(near[1].name)}

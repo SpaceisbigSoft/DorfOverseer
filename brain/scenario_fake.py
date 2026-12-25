@@ -234,7 +234,7 @@ class FakeSlot:
         if self.kind == "bait":
             for r in rows:
                 r.update(held=lured)
-        fell = self.kind in ("rockfall", "dropfall") and self.past("lured")
+        fell = self.kind in ("rockfall", "dropfall", "chokekill") and self.past("lured")
         if fell:
             for r in rows:
                 r.update(dead=True)

@@ -169,7 +169,7 @@ def _():
 # --- building --------------------------------------------------------------------------
 
 
-@test("build: a grown fort with no way gets the first step; a young or small one, a threat, a seal: none")
+@test("build: a grown fort with no way gets the first step; a young or small one, a threat: none; a seal: (0.110) all the same, the rock holds")
 def _():
     props, _ = run(state({"state": "none"}))
     assert [p.rule for p in props] == ["cavern_way_build"], props
@@ -178,7 +178,11 @@ def _():
     assert not run(state({"state": "none"}, dwarves={"total": 12}))[0]
     assert not run(state({"state": "none"}, settings={"cavern_way": False}))[0]
     assert not run(state({"state": "none"}, others_on_map={"threats_that_can_reach_dwarves": [{"id": 1}]}))[0]
-    assert not run(state({"state": "none"}, threats={"sealed": {"all caverns": {"tick": 1}}}))[0]
+    sealed = state({"state": "none"}, threats={"sealed": {"all caverns": {"tick": 1}}})
+    assert [p.rule for p in run(sealed)[0]] == ["cavern_way_build"]
+    old = []
+    CW._cavern_way_rule(sealed, {**CFG, "caverns_open_on": False}, old, [], Memory())
+    assert not [p for p in old if p.rule == "cavern_way_build"]
     # an unfound cavern only when the Rules' open_caverns allow it
     assert run(state({"state": "none"}, settings={"open_caverns": "always"}))[0][0].action["unfound_ok"] is True
     assert run(state({"state": "none"}, settings={"open_caverns": "never"}))[0][0].action["unfound_ok"] is False

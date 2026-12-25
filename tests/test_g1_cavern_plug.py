@@ -275,7 +275,7 @@ def _():
              plug=dict(A_WAY["plug"], state="built"))
     props, _n = run(state(w))
     assert all("taken down" not in p.reason for p in props), props
-    w = dict(C_WAY, plug=dict(C_WAY["plug"], state="removing"))
+    w = dict(C_WAY, gate="open", plug=dict(C_WAY["plug"], state="removing"))      # (0.110 r2: shut on its builder, it is opened again)
     props, notes = run(state(w))
     assert not props and any("being taken down" in n for n in notes), (props, notes)
     src = lua("ai-cavern-plug.lua")
