@@ -610,7 +610,8 @@ function DO.plan(d, dry)
     end})
 end
 
-function DO.dig(d, dry) return B().place_deep_depot(dry, {inside = true}) end
+MEND = false                 -- (0.110 4.2) this call may clear the hall's floor or take another spot in it (a.mend)
+function DO.dig(d, dry) return B().place_deep_depot(dry, {inside = true, mend = MEND}) end
 DO.depot = DO.dig
 
 function DO.bridge(d, dry)
@@ -747,6 +748,7 @@ function act_inner_depot(a)
     local n = next_step(d)
     if n.wait then return wait(n.why or 'nothing to do', n.step) end
     if n.step == 'plan' and danger(d) then return wait('a danger is about', 'plan') end
+    MEND = a.mend == true
     local r = DO[n.step](d, dry)
     r.step = r.step or n.step
     return r

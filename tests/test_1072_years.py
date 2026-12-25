@@ -84,7 +84,7 @@ def _():
     assert crops(s, m2) is None, "enough grow"
 
 
-def asked(cfg=PLANNER_CONFIG, **m):
+def asked(cfg=dict(PLANNER_CONFIG, mandates_on=False), **m):       # (0.110: planner_mandates.py has them all)
     s = fort(orders=[], mandates=[dict({"kind": "Make", "remaining": 2, "total": 2, "days_left": 90, "by": "the mayor",
                              "material_is_stone": False}, **m)])
     s["military"]["gear"]["bars"] = {"IRON": 12}
@@ -93,6 +93,8 @@ def asked(cfg=PLANNER_CONFIG, **m):
 
 def quivers(cfg=PLANNER_CONFIG):
     s = fort(orders=[], mandates=[{"kind": "Make", "remaining": 2, "total": 2, "days_left": 90, "item": "QUIVER"}])
+    s["stocks"]["leather"] = 5
+    s["buildings"]["workshops"]["Leatherworks"] = 1
     return [p.action["amount"] for p in planned(s, "mandate", cfg)]
 
 

@@ -257,7 +257,8 @@ def liaison_action() -> dict:
     first = _LIAISON["first"]
     if first is None:                 # no cycle yet since the start
         first = list(LIAISON_ALWAYS) if on() and opt(None, "moods_liaison_on") else []
-    return {"type": "answer_meeting"} | ({"first": list(first)} if first else {})
+    from planner_mandates import barony           # (0.110 4.1) a barony offered is taken
+    return {"type": "answer_meeting"} | ({"first": list(first)} if first else {}) | barony()
 
 
 def stock_wants(s: dict, cfg: dict) -> list[dict]:

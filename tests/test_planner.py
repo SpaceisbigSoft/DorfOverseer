@@ -289,11 +289,11 @@ def _():
 @test("mandate with a recipe gets queued; one without gets a note")
 def _():
     s = fort(mandates=[{"kind": "Make", "item": "STATUE", "remaining": 3, "total": 3, "days_left": 40},
-                       {"kind": "Make", "item": "TOY", "remaining": 3, "total": 3, "days_left": 59}])
+                       {"kind": "Make", "item": "INSTRUMENT", "remaining": 3, "total": 3, "days_left": 59}])
     p, notes = plan(s, Memory())
     m = [x for x in p if x.rule == "mandate"]
     assert m and m[0].action == {"type": "work_order", "recipe": "stone_statue", "amount": 3}, m
-    assert any("TOY" in n for n in notes), notes      # (goblets have one since 0.107)
+    assert any("instrument" in n and "no way" in n for n in notes), notes      # (goblets have one since 0.107, toys since 0.110)
 
 
 @test("Noble deference -100 ignores mandates")
@@ -2056,8 +2056,9 @@ def _():
     assert [x.action["recipe"] for x in plan(s, Memory())[0] if x.rule == "mandate"] == ["cloth_shoes"]
     s["stocks"]["cloth"] = 0
     p, notes = plan(s, Memory())
-    assert not [x for x in p if x.rule == "mandate"] and any("leather or cloth" in n for n in notes)
+    assert not [x for x in p if x.rule == "mandate"] and any("no leather" in n and "caravans" in n for n in notes)
     s = fort(mandates=[{"kind": "Make", "item": "SHOES", "subtype": "ITEM_SHOES_BOOTS", "remaining": 2}])
+    s["stocks"]["leather"] = 0                     # (0.110) leather ones when there is no metal
     p, notes = plan(s, Memory())
     assert not [x for x in p if x.rule == "mandate"] and any("boots" in n for n in notes), notes
 
@@ -5750,7 +5751,7 @@ def _():
 @test("mandates: socks in cloth, low boots in leather, high boots in steel at a forge")
 def _():
     def mand(sub, **kw):
-        s = geared(bars={"STEEL": 50})
+        s = geared(bars={"STEEL": 50, "IRON": 3})
         s["mandates"] = [{"kind": "Make", "item": "SHOES", "subtype": sub, "remaining": 3, "days_left": 40,
                           **kw}]
         return [x.action for x in by_rule(plan(s, Memory())[0], "mandate")]
@@ -6784,6 +6785,8 @@ def _():
 
 @test("trade deal: with the trade screen open and ready, a deal for what the fort is short of (pressed); not otherwise")
 def _():
+    from planner import plan as _plan            # (0.110) the plain deal: the wider trade has tests of its own (test_110_world_trade)
+    plan = lambda s_, m_, c_=dict(PLANNER_CONFIG, tradewide_on=False): _plan(s_, m_, c_)      # noqa: E731
     from planner import trade_wants
     s = fort()
     s["trade"] = {"depot": True, "caravans": [{"civ": "the Mountainhomes", "state": "AtDepot"}], "goods": 0,
@@ -8596,6 +8599,8 @@ def _():
 
 @test("0.105.13 trade by the slider: more goods a caravan, treasures kept by a grasping fort; none from a closed one")
 def _():
+    from planner import plan as _plan            # (0.110) the plain deal: the wider trade has tests of its own (test_110_world_trade)
+    plan = lambda s_, m_, c_=dict(PLANNER_CONFIG, tradewide_on=False): _plan(s_, m_, c_)      # noqa: E731
     s = fort()
     s["trade"] = {"depot": True, "caravans": [{"civ": "the Mountainhomes", "state": "Approaching"}], "goods": 327,
                   "at_depot": 0}
@@ -8614,6 +8619,8 @@ def _():
 
 @test("depot (0.103.9): goods left there after the caravans are taken out; trinkets kept home while wanted")
 def _():
+    from planner import plan as _plan            # (0.110) the plain deal: the wider trade has tests of its own (test_110_world_trade)
+    plan = lambda s_, m_, c_=dict(PLANNER_CONFIG, tradewide_on=False): _plan(s_, m_, c_)      # noqa: E731
     s = fort()
     s["trade"] = {"depot": True, "caravans": [], "goods": 327, "at_depot": 163}
     u = by_rule(plan(s, Memory())[0], "unload_depot")

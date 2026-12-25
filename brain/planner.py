@@ -425,6 +425,9 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
         # one after another; 9 died of thirst in the jail). With nobody to
         # punish, the low Deference still leaves them unmet.
         if can_use("mandates", "orders", "settings"):
+            if cfg.get("mandates_on"):                # (0.110 4.1) each followed to its end
+                from planner_mandates import rule
+                return rule(s, cfg, traits, memory, proposals, notes)
             if traits.get("deference", 0) < -50:
                 due = any(isinstance(m, dict) and m.get("kind") == "Make" and (m.get("remaining") or 0) > 0
                           for m in _l(s.get("mandates")))

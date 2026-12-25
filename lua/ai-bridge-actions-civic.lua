@@ -319,7 +319,7 @@ function act_answer_meeting(a)
             if not nums[k] then return reject('answer_meeting: ' .. k .. ' is 0-400') end
         end
     end
-    return reqscript('ai-diplomacy').answer_meeting({tribute = a.tribute, wishes = a.wishes, first = a.first, dry_run = a.dry_run == true,
+    return reqscript('ai-diplomacy').answer_meeting({tribute = a.tribute, wishes = a.wishes, first = a.first, dry_run = a.dry_run == true, barony = a.barony == true,
                                                      peace = a.peace, attacked = attacked, peace_min = nums.peace_min,
                                                      peace_step = nums.peace_step,
                                                      peace_forgive = nums.peace_forgive}, txt)

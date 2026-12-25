@@ -46,8 +46,104 @@ function set_terms(a)
                meals = int_in(a.meals, 0, 300, 0), helms = int_in(a.helms, 0, 40, 0),
                armor = int_in(a.armor, 0, 20, 0), shields = int_in(a.shields, 0, 20, 0),
                keep_gems = int_in(a.keep_gems, 0, 50, 0), must = must}
+    if a.wide == true then           -- (0.110 4.2) the wider trade: goodwill, the dearest goods first, kinds the fort hasn't
+        t.wide = true
+        t.good_share = math.max(0, math.min(GOOD_SHARE_MAX, tonumber(a.good_share) or 0))
+        t.good_profit = math.max(0, math.min(GOOD_PROFIT_MAX, tonumber(a.good_profit) or 0))
+    end
     if not a.dry_run then TERMS = t end
     return {ok = true, terms = t, dry_run = a.dry_run or nil}
+end
+
+-- --- goodwill, feelings and new kinds (0.110 4.2) --------------------------------------
+-- A caravan's people think of the fort by what it brings home against what it came with (the
+-- wiki's Trade page; from 53.13 on the next caravan's size too). The night's deals left them
+-- 25 to 800 of profit on hundreds of goods, and every civilisation's word fell each year to
+-- "terrible", four forts of four. So part of the crafts at the depot goes over the price: up to
+-- good_profit of the caravan's own goods, never more than good_share of what lies there.
+GOOD_SHARE_MAX, GOOD_PROFIT_MAX = 0.7, 0.3
+
+-- Pure: what to give for goods worth `spent`, at least `least`; have: the fort's goods at the
+-- depot; brought: the caravan's own goods as it came.
+function give_target(spent, least, have, brought)
+    if not (TERMS and TERMS.wide) or (TERMS.good_share or 0) <= 0 then return least end
+    local wish = spent + (tonumber(brought) or 0) * (TERMS.good_profit or 0)
+    return math.max(least, math.floor(math.min(wish, (tonumber(have) or 0) * TERMS.good_share)))
+end
+
+-- May this much be given though it is past the cap: only the share set for goodwill.
+function goodwill_covers(paid, have)
+    return TERMS ~= nil and TERMS.wide == true and paid <= (tonumber(have) or 0) * (TERMS.good_share or 0) + CAP_SLACK
+end
+
+-- The fort's own drinks and seeds, by material: {DRINK = {[token] = units}, SEEDS = {...}}
+NEW_UNDER = {DRINK = 25, SEEDS = 5}
+KINDS = nil
+function read_kinds()
+    KINDS = {}
+    for name in pairs(NEW_UNDER) do
+        local by = {}
+        pcall(function()
+            for _, it in ipairs(df.global.world.items.other[name] or {}) do
+                if not it.flags.trader and not it.flags.garbage_collect then
+                    local tok = dfhack.matinfo.decode(it):getToken()
+                    by[tok] = (by[tok] or 0) + it:getStackSize()
+                end
+            end
+        end)
+        KINDS[name] = by
+    end
+end
+
+-- 'new' for a drink or seed the fort has (nearly) none of; nil for anything else.
+function kind_new(item)
+    if not (TERMS and TERMS.wide) then return nil end
+    local ok, v = pcall(function()
+        local name = df.item_type[item:getType()]
+        if not NEW_UNDER[name] then return nil end
+        if not KINDS then read_kinds() end
+        local tok = dfhack.matinfo.decode(item):getToken()
+        return ((KINDS[name] or {})[tok] or 0) < NEW_UNDER[name] and 'new' or nil
+    end)
+    return ok and v or nil
+end
+
+FEEL_KEY = 'ai-overseer/trade-feelings'
+FEEL_SCAN = 1500
+-- Pure: the civilisation's own name and the word, from DF's line, or nil:
+-- "A caravan from Tumamshorast has arrived.  Overall trade sentiments are lukewarm."
+function feeling_of(text)
+    local name, word = tostring(text):match('caravan from (.-) has arrived%.%s+Overall trade sentiments are ([^%.]+)%.')
+    return name, word
+end
+
+-- {civ id (string) = {word, year}}: each civilisation's last word on the fort, kept in the save.
+function feelings()
+    local kept = U.site_get(FEEL_KEY, {})
+    local civs, last = type(kept.civs) == 'table' and kept.civs or {}, tonumber(kept.last) or -1
+    local list = df.global.world.status.announcements
+    local newest = #list > 0 and list[#list - 1].id or last
+    if newest == last then return civs end
+    local names = {}
+    for _, c in ipairs(df.global.plotinfo.caravans) do
+        pcall(function()
+            local ent = df.historical_entity.find(c.entity)
+            names[dfhack.translation.translateName(ent.name, false)] = tostring(c.entity)
+        end)
+    end
+    for i = #list - 1, math.max(0, #list - FEEL_SCAN), -1 do
+        local a = list[i]
+        if a.id <= last then break end
+        local name, word = feeling_of(a.text)
+        local id = name and names[name]
+        local y = name and a.year
+        if id and (not civs[id] or (tonumber(civs[id].year) or 0) <= y) and not (civs[id] and civs[id].id == a.id) then
+            civs[id] = {word = word, year = y, id = a.id}
+            names[name] = nil            -- the newest line only
+        end
+    end
+    pcall(U.site_put, FEEL_KEY, {last = newest, civs = civs})
+    return civs
 end
 
 -- --- the retry -----------------------------------------------------------------------

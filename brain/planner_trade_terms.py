@@ -24,8 +24,9 @@ dwarf in store.
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import Proposal, TICKS_PER_DAY, abs_tick, player_rules
+from planner_core import Proposal, TICKS_PER_DAY, _traits, abs_tick, player_rules
 from util import num_or_none as _num
+import planner_trade_wide as WIDE       # (0.110 4.2) its switch: tradewide_on
 
 __all__ = ["DEFAULTS", "conf", "enabled", "ext", "civ_margin", "record_trade", "asked_wants", "lacks",
            "fallback_wants", "surplus", "terms_for", "trade_terms_rule", "dealt", "kept_cups",
@@ -286,7 +287,7 @@ def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]
         short("SOAP", cfg["soap_keep"], soap)
         if soap is not None and soap < cfg["soap_keep"] and not su.get("tallow") and not su.get("fat"):
             want("TALLOW", cfg["soap_keep"] - soap)
-    return out
+    return WIDE.wide_wants(s, cfg, citizens, out)
 
 
 def fallback_wants(cfg: dict, wants: list) -> list[dict]:
@@ -345,13 +346,17 @@ def terms_for(s: dict, cfg: dict, memory) -> dict:
             must.append(w["key"])
     return {"retries": int(conf(cfg, "trade_retries")), "cap": float(conf(cfg, "trade_margin_cap")),
             **(surplus(s, cfg, memory) if not _shut(s, memory) else dict.fromkeys(("meals", "helms", "armor", "shields"), 0)),
-            "keep_gems": int(conf(cfg, "trade_gems_keep")), "must": must[:12]}
+            "keep_gems": int(conf(cfg, "trade_gems_keep")), "must": must[:12],
+            **WIDE.good_terms(s, cfg, memory, _traits(s) if isinstance(s.get("settings"), dict) else {})}
 
 
 def _same(now: dict, want: dict) -> bool:
     """Close enough not to be sent again: the amounts drift every day."""
     for k in ("retries", "cap", "keep_gems"):
         if _num(now.get(k)) != want[k]:
+            return False
+    if "wide" in want or "wide" in now:                  # (0.110 4.2) goodwill
+        if any((_num(now.get(k)) or 0) != (_num(want.get(k)) or 0) for k in ("good_share", "good_profit")):
             return False
     if set(want["must"]) != set(x for x in _l(now.get("must")) if isinstance(x, str)):
         return False

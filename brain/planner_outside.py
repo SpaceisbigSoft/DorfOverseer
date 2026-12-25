@@ -146,7 +146,7 @@ def _book_stuck(o: dict, mig: dict, seen: dict, now: int, cfg: dict) -> None:
     h9_caravan_stuck_days gets an entry; it stays while DF holds the caravan
     leaving (its merchants gone: "gone" since then); a caravan gone home or
     trading again drops it. 0.105.96's walk tries ("frees") are carried over."""
-    wait = int(_c(cfg, "h9_caravan_stuck_days")) * TICKS_PER_DAY
+    wait = _told_after(cfg) * TICKS_PER_DAY
     old = _d(o.get("stuck"))
     frees = [t for t in _l(o.get("frees")) if isinstance(t, int)]
     new = {}
@@ -299,12 +299,18 @@ def gone_caravans(s: dict, memory, cfg: dict) -> list:
     return out
 
 
+def _told_after(cfg: dict) -> int:
+    """Days a caravan may be leaving before its merchants are told to walk off."""
+    from planner_trade_wide import stuck_days as told       # (0.110 4.2) 14
+    return told(cfg, int(_c(cfg, "h9_caravan_stuck_days")))
+
+
 def stuck_caravans(s: dict, memory, cfg: dict) -> list:
     """The caravans stuck leaving: [{entity, own, state, merchants, can_leave, days}]
     (leaving with merchants on the map h9_caravan_stuck_days or longer)."""
     o = _mem(memory)
     now = abs_tick(s)
-    wait = int(_c(cfg, "h9_caravan_stuck_days")) * TICKS_PER_DAY
+    wait = _told_after(cfg) * TICKS_PER_DAY
     out = []
     for c in _l(_d(s.get("migration")).get("caravans")):
         c = _d(c)
