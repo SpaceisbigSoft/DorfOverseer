@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import test, finish, code_has, skip  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "brain"))
 from planner import Memory, PLANNER_CONFIG, plan, note_cycle  # noqa: E402
@@ -32,7 +33,7 @@ except ImportError:
 
 DAY = 1200
 CFG = dict(PLANNER_CONFIG)
-SETTINGS = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+SETTINGS = whole_src("ai-overseer-settings.lua")
 GUI = (ROOT / "lua" / "gui" / "ai-overseer.lua").read_text(encoding="utf-8")
 
 

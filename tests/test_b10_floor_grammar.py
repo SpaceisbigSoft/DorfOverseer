@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import make_test, finish, need_lua  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 from py_parts import py_parts  # noqa: E402
 sys.path.insert(0, str(ROOT / "brain"))
 
@@ -83,7 +84,7 @@ def in_ranges(got: dict) -> str | None:
 def presets() -> dict:
     """BUILTIN_PRESETS as lua/ai-overseer-settings.lua has it (the table alone, run in a Lua engine)."""
     from lupa.lua53 import LuaRuntime
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     m = re.search(r"^BUILTIN_PRESETS = (\{.*?^\})", src, re.S | re.M)
     assert m, "BUILTIN_PRESETS not found"
     table = LuaRuntime(unpack_returned_tuples=True).execute("return " + m.group(1))

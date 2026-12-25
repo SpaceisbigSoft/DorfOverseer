@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import test, finish, code_has  # noqa: E402
-from lua_modules_util import bridge_hub_src  # noqa: E402  (r8) the hub's text with its catalog and sections
+from lua_modules_util import bridge_hub_src, whole_src  # noqa: E402  (r8) the hub's text with its catalog and sections
 from py_parts import py_family_src  # noqa: E402  (r7) overseer.py and its parts
 from lua_modules_util import module_src, bridge_part_src  # noqa: E402
 
@@ -66,7 +66,7 @@ def _():
     assert PR.raid_stance({"settings": {}})[0] == "reactive"          # Militarism 0: strikes back only
     off = player_rules({"settings": {"raid_policy": "off", "send_missions": False, "send_messenger": False}})
     assert off["raid_policy"] == "off" and off["send_missions"] is False and off["send_messenger"] is False
-    src = (LUA_DIR / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     assert code_has(src, "raid_policy = 'ai',") and code_has(src, "send_missions = true,") \
         and code_has(src, "send_messenger = true,")
     acts = bridge_part_src("ai-bridge-actions")
@@ -76,7 +76,7 @@ def _():
 
 @test("presets: no built-in preset names send_messenger, send_missions or raid_policy (the fort's own values stay)")
 def _():
-    src = (LUA_DIR / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     a = src.index("BUILTIN_PRESET_RULES = {")
     block = src[a:src.index("\n}\n", a)]
     for k in ("send_messenger", "send_missions", "raid_policy"):

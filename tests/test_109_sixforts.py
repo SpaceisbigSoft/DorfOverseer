@@ -12,6 +12,7 @@ from types import SimpleNamespace as NS
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import make_test, finish  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 sys.path[:0] = [str(ROOT / "brain"), str(ROOT / "tools")]
 import planner  # noqa: E402,F401
@@ -132,7 +133,7 @@ def _():
 def _():
     cast = [C.EXAMPLES[c] for _p, c in six_forts.CAST.values()]
     assert min(C.distance(a, b) for i, a in enumerate(cast) for b in cast[:i]) >= 3
-    presets = set(re.findall(r"\['([^']+)'\] = \{\w+ = -?\d", (ROOT / "lua" / "ai-overseer-settings.lua").read_text("utf-8")))
+    presets = set(re.findall(r"\['([^']+)'\] = \{\w+ = -?\d", whole_src("ai-overseer-settings.lua")))
     assert {p for p, _c in six_forts.CAST.values()} <= presets, presets
     for want, by in (("The Hidden", C.EXAMPLES["The Hidden"]), ("", None), ("nobody", None)):
         ruler_loop.reset()

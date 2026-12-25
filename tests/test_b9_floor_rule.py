@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import make_test, finish  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 try:
     from lupa.lua53 import LuaRuntime
@@ -29,7 +30,7 @@ import gui_behaviour as GB    # (r5 p5) the window built on a stub gui  # noqa: 
 from planner_core import player_rules  # noqa: E402
 
 GUI = (ROOT / "lua" / "gui" / "ai-overseer.lua").read_text(encoding="utf-8")
-SETTINGS = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+SETTINGS = whole_src("ai-overseer-settings.lua")
 KEY = "ai-overseer/settings"
 
 test = make_test(before=TP.reset)

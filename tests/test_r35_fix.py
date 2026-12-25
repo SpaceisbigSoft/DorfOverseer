@@ -43,7 +43,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 
 from harness import test, finish  # noqa: E402
-from lua_modules_util import module_src, bridge_part_src  # noqa: E402
+from lua_modules_util import module_src, bridge_part_src, whole_src  # noqa: E402
 
 import planner  # noqa: E402
 import planner_core  # noqa: E402
@@ -466,7 +466,7 @@ def _():
 @test("risk lua: settings sanitize the three states; set_rules takes a choice or an old on/off")
 def _():
     L = LuaRuntime(unpack_returned_tuples=True)
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     S = L.eval("""function(src)
       local env = setmetatable({dfhack_flags = {module = true}, dfhack = {getDFPath = function() return '.' end,
                                           isMapLoaded = function() return false end}},

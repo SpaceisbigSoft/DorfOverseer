@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "brain" / "tools"))
 from harness import finish, have_lua, make_test, skip  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 try:                                   # an ASCII drawing, when the helper is there (never depended on)
     from draw_level import render as _render  # noqa: E402
@@ -1385,7 +1386,7 @@ def _():
 # --------------------------------------------------------------------------- 15. the brain's hint
 
 def preset_sliders():
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     block = src[src.index("BUILTIN_PRESETS = {"):src.index("\n}\n", src.index("BUILTIN_PRESETS = {"))]
     out = {}
     for m in re.finditer(r"\['([^']+)'\]\s*=\s*\{([^}]*)\}", block):

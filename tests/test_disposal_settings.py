@@ -14,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import make_test, finish, code_has  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 try:
     from lupa.lua53 import LuaRuntime
@@ -25,7 +26,7 @@ import test_preset as TP      # the bridge with a stub DFHack (its tests don't r
 import test_builder as TB     # the builder on a fake fort  # noqa: E402
 
 GUI = (ROOT / "lua" / "gui" / "ai-overseer.lua").read_text(encoding="utf-8")
-SETTINGS = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+SETTINGS = whole_src("ai-overseer-settings.lua")
 # (r8) ai-builder-surface.lua split by theme: the garbage dump is in ai-builder-dump.lua
 SURFACE = (ROOT / "lua" / "ai-builder-dump.lua").read_text(encoding="utf-8")
 

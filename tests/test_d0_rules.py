@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import make_test, finish  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 sys.path.insert(0, str(ROOT / "brain"))
 
 try:
@@ -73,7 +74,7 @@ def cavern_site() -> dict:
 
 
 def lua_presets() -> dict:
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     block = re.search(r"^BUILTIN_PRESETS = \{.*?^\}", src, re.S | re.M).group(0)
     lua = LuaRuntime()
     lua.execute(block)

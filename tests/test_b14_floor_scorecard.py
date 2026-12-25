@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import test, finish, need_lua  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 import scorecard  # noqa: E402
 
@@ -326,7 +327,7 @@ SLIDER_OF = {"Spacing": "spacing", "Verticality": "verticality", "Room size": "s
 
 def presets() -> dict:
     from lupa.lua53 import LuaRuntime
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     block = re.search(r"^BUILTIN_PRESETS = \{.*?^\}", src, re.S | re.M).group(0)
     lua = LuaRuntime()
     lua.execute(block)

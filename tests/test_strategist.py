@@ -13,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import test, finish  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 sys.path.insert(0, str(ROOT / "brain"))
 
 from strategist import check_answer, detect, instructions, review_message  # noqa: E402
@@ -378,7 +379,7 @@ def _():
     except ImportError:
         return
     lua = LuaRuntime(unpack_returned_tuples=True)
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     S = lua.eval("""function(src)
       local env = setmetatable({dfhack_flags = {module = true}, dfhack = {getDFPath = function() return '.' end,
                                           isMapLoaded = function() return false end}},
@@ -412,7 +413,7 @@ def _():
     except ImportError:
         return
     lua = LuaRuntime(unpack_returned_tuples=True)
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     S = lua.eval("""function(src)
       local env = setmetatable({dfhack_flags = {module = true}, dfhack = {getDFPath = function() return '.' end,
                                           isMapLoaded = function() return false end,
@@ -446,7 +447,7 @@ def _():
         return
     from planner import PLANNER_CONFIG, growth_mode
     lua = LuaRuntime(unpack_returned_tuples=True)
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     S = lua.eval("""function(src)
       local env = setmetatable({dfhack_flags = {module = true}, dfhack = {getDFPath = function() return '.' end,
                                           isMapLoaded = function() return false end}},
@@ -490,7 +491,7 @@ def _():
     import temperament
     from weights import choose_all
     lua = LuaRuntime(unpack_returned_tuples=True)
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     S = lua.eval("""function(src)
       local env = setmetatable({dfhack_flags = {module = true}, dfhack = {getDFPath = function() return '.' end,
                                           isMapLoaded = function() return false end,
@@ -543,7 +544,7 @@ def _():
         return
     import planner
     lua = LuaRuntime(unpack_returned_tuples=True)
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     S = lua.eval("""function(src)
       local env = setmetatable({dfhack_flags = {module = true}, dfhack = {getDFPath = function() return '.' end,
                                           isMapLoaded = function() return false end,
@@ -617,7 +618,7 @@ def _preset_fort(name):
     except ImportError:
         return None
     lua = LuaRuntime(unpack_returned_tuples=True)
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     S = lua.eval("""function(src)
       local env = setmetatable({dfhack_flags = {module = true}, dfhack = {getDFPath = function() return '.' end,
                                           isMapLoaded = function() return false end,

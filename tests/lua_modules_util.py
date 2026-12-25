@@ -73,6 +73,24 @@ def hub_src(name: str) -> str:
         f"[{_lua_string(p)}] = {_lua_string((LUA_DIR / (p + '.lua')).read_text(encoding='utf-8'))}" for p in parts) + "}; " + src
 
 
+# (0.113) the files with one part of another name (a feature's part is not named ai-feat-...)
+WHOLE = ("ai-overseer-settings", "ai-feat-weres", "ai-camera", "ai-labor", "ai-feat-gates", "ai-cavern-junctions")
+
+
+def whole_src(name: str) -> str:
+    """(0.113) lua/<name> as when it was one file: each part's text stands where the hub loads it, in a function of
+    its own. It both loads from text (no PART_SOURCES needed) and can be searched or cut."""
+    import re
+    src = (LUA_DIR / name).read_text(encoding="utf-8")
+
+    def text(part: str) -> str:
+        return ";(function()\n" + (LUA_DIR / (part + ".lua")).read_text(encoding="utf-8") + "end)()\n"
+    src = re.sub(r"^for _, part in ipairs\(PARTS\) do\n.*?^end\n", lambda m: "".join(text(p) for p in split_parts(name)),
+                 src, flags=re.M | re.S)
+    return re.sub(r"^do\n    local name = '([\w-]+)'\n    local src = type\(PART_SOURCES\).*?^end\n", lambda m: text(m.group(1)),
+                  src, flags=re.M | re.S)
+
+
 def util_src() -> str:
     """(r9) lua/ai-util.lua, a hub and parts now (ai-util-dig, ...), as one text
     that loads whole from text: `local PART_SOURCES = {...}` (the parts' texts)
@@ -176,7 +194,8 @@ def bridge_hub_src() -> str:
 
 def module_src(name: str) -> str:
     """lua/<name> read, with the prelude."""
-    src = bridge_part_src(name) if name[:-4] in BRIDGE_SPLIT else (LUA_DIR / name).read_text(encoding="utf-8")
+    src = bridge_part_src(name) if name[:-4] in BRIDGE_SPLIT else whole_src(name) if name[:-4] in WHOLE \
+        else (LUA_DIR / name).read_text(encoding="utf-8")
     return with_util(src, name)
 
 

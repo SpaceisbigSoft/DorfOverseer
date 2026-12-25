@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-from lua_modules_util import module_src  # (13c lua-modules) the modules' sources, with lua/ai-util.lua
+from lua_modules_util import module_src, whole_src  # (13c lua-modules) the modules' sources, with lua/ai-util.lua
 from harness import test, finish, code_has  # noqa: E402
 from lua_modules_util import bridge_hub_src  # noqa: E402  (r8) the hub's text with its catalog and sections
 sys.path.insert(0, str(ROOT / "brain"))
@@ -431,7 +431,7 @@ def _():
 @test("the Rules: tribute (small, pay, refuse) and Make contact, saved, sent to the AI, on the panel")
 def _():
     lua = LuaRuntime(unpack_returned_tuples=True)
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     S = lua.eval("""function(src)
       local env = setmetatable({dfhack_flags = {module = true}, dfhack = {getDFPath = function() return '.' end,
                                           isMapLoaded = function() return false end}},
@@ -684,7 +684,7 @@ def _():
         assert not r.ok and r.rejected, bad
     assert len(tbm.H.calls) == 1
     lua = LuaRuntime(unpack_returned_tuples=True)
-    ssrc = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    ssrc = whole_src("ai-overseer-settings.lua")
     S = lua.eval("""function(src)
       local env = setmetatable({dfhack_flags = {module = true}, dfhack = {getDFPath = function() return '.' end,
                                           isMapLoaded = function() return false end}}, {__index = _G})

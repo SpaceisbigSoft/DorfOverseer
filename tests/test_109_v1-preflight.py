@@ -19,6 +19,7 @@ TMP = Path(tempfile.mkdtemp(prefix="dfai-v1-"))
 os.environ["DFAI_LOG_DIR"] = str(TMP / "logs")
 os.environ.pop("APPDATA", None)
 from harness import finish, test  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 import backup  # noqa: E402
 import dfhack  # noqa: E402
@@ -96,7 +97,7 @@ def _():
     cfg = json.loads((ROOT / "config.example.json").read_text(encoding="utf-8"))
     assert "game_speed_cap" not in cfg and "rule_writer_tokens" not in cfg
     assert "--ai" not in keeper.command(False, "War-hold")
-    lua = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    lua = whole_src("ai-overseer-settings.lua")
     assert "d.invite_siege = false" in lua and "d.invite_beast = false" in lua
 
 

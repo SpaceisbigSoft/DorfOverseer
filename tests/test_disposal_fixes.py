@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import test, make_test, finish, code_has  # noqa: E402
-from lua_modules_util import bridge_part_src, UTIL_SRC, split_src  # noqa: E402  (r6) the bridge parts split; (r9) ai-util
+from lua_modules_util import bridge_part_src, UTIL_SRC, split_src, whole_src  # noqa: E402  (r6) the bridge parts split; (r9) ai-util
 
 try:
     from lupa.lua53 import LuaRuntime
@@ -457,7 +457,7 @@ def _():
     for t, l, w in frames:
         assert int(l) >= 56 and int(l) + int(w) <= 110, (t, l, w)
     labels = re.findall(r"label = '([^']*)',\n\s*label_width = (\d+)", part)
-    settings = (LUA_DIR / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    settings = whole_src("ai-overseer-settings.lua")
     names = re.search(r"DISPOSAL_NAMES = \{(.*?)\}", settings, re.S).group(1)
     longest = max(len(n) for n in re.findall(r"'([^']*)'", names))
     for (text, width), (_, _, w) in zip(labels, frames):
