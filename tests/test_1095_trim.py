@@ -55,6 +55,15 @@ def _():
     assert t and t[0].action["count"] == 2, t
 
 
+@test("review: the training squad's skilled are not taken off the fort's own soldiers")
+def _():
+    from planner_config import PLANNER_CONFIG
+    from planner_squad_trim import green_left
+    mil = {"soldiers": 50, "soldiers_all": 60, "skilled_ids": list(range(52))}      # 42 of them its own, 10 apart
+    assert green_left(mil, PLANNER_CONFIG, 50) == 8
+    assert green_left({"soldiers": 50, "skilled_ids": list(range(50))}, PLANNER_CONFIG, 50) == 0
+
+
 @test("an enemy in reach: nobody goes home, longing or not")
 def _():
     assert not trims(fort_a(44, threats=[GOBLIN]))[0]

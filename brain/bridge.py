@@ -32,15 +32,26 @@ class _KeepsWriting(logging.handlers.RotatingFileHandler):
     def shouldRollover(self, record):
         return time.monotonic() >= self._next and super().shouldRollover(record)
 
+    def _shift(self, newest):
+        """`newest` becomes copy 1, the copies one number up as far as the first free one only: the plain handler
+        moves them all, so an older copy held open cost the oldest one at each new try, the night's log in an hour."""
+        name = [newest] + [f"{self.baseFilename}.{i}" for i in range(1, self.backupCount + 1)]
+        free = next((i for i in range(1, len(name)) if not os.path.exists(name[i])), len(name) - 1)
+        for i in range(free, 0, -1):
+            os.replace(name[i - 1], name[i])
+
     def doRollover(self):
         if self.stream:
             self.stream.close()
             self.stream = None
         probe = self.baseFilename + ".turn"
         try:                                    # (first the file itself: the older copies are moved only if it can be)
+            if os.path.exists(probe):           # (its way back was refused: lines of the log, and in the way of the next try)
+                self._shift(probe)
             os.rename(self.baseFilename, probe)
             os.rename(probe, self.baseFilename)
-            super().doRollover()
+            self._shift(self.baseFilename)
+            self.stream = self._open()
         except OSError:
             self._next = time.monotonic() + self.RETRY_S
             if self.stream is None:

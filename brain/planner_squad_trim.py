@@ -122,4 +122,7 @@ def green_left(mil: dict, cfg: dict, have: int) -> int | None:
     ids = mil.get("skilled_ids")
     if not cfg.get("trim_longing_on", True) or not isinstance(ids, list):
         return None
-    return max(0, have - len(ids))
+    # (review) `have` is without the training squads, `ids` with them: at most their members taken off. Too high
+    # a number is refused by the bridge and paced; too low a one said "all veterans" for good
+    apart = (mil.get("soldiers_all") or have) - (mil.get("soldiers") or have)
+    return max(0, have - max(0, len(ids) - max(0, apart)))

@@ -8,7 +8,10 @@ took a table, chair, mechanism or craft job dropped it: "Needs non-economic hard
 
 DF's own word goes before the count: refused `orders_stone_word_min` times, the boulders counted then are left out of
 `usable` for `orders_stone_word_days` (renewed by each new refusal); stone that comes after counts. The bridge's count
-stays in `stone_use.counted`. The stone rule, the order gate and the mechanisms then act on what there is.
+stays in `stone_use.counted`. Two bounds (review): a refusal while the civilians are kept in (the alarm, evil weather)
+says only that the stone lies outside, and with more than `orders_stone_word_max` boulders about, a refusal is one
+shop's (linked to an empty pile), so only those out of a dwarf's reach are left out: else each stone allowed or dug
+would be written off in turn, and the next one allowed. The stone rule, the order gate and the mechanisms then act on what there is.
 `orders_stone_word_on` False: the count as the bridge gives it.
 """
 
@@ -18,8 +21,9 @@ from digest import _d, _l
 from planner_core_base import TICKS_PER_DAY, abs_tick
 from util import int_or_none as _int
 
-CONFIG = {"orders_stone_word_on": True, "orders_stone_word_min": 2, "orders_stone_word_days": 28}
+CONFIG = {"orders_stone_word_on": True, "orders_stone_word_min": 2, "orders_stone_word_days": 28, "orders_stone_word_max": 60}
 WORDS = "non-economic hard stone"
+CANCEL_DAYS = 3         # the bridge tallies the refusals of this many days in one row (ai-mood-help CANCEL_WINDOW)
 
 
 def note_stone(s: dict, state: dict, memory, cfg: dict) -> list:
@@ -44,10 +48,19 @@ def note_stone(s: dict, state: dict, memory, cfg: dict) -> list:
         at = None                                       # (its time is over, or another save): the count again
         book.pop("at", None)
         book.pop("dead", None)
+    kept_in = _int(_d(_d(s.get("society")).get("weather_keep_in")).get("members")) or 0
+    if s.get("civ_alert") is True or kept_in > 0:
+        book["shut_in"] = now
+    shut_in = _int(book.get("shut_in"))
+    if shut_in is not None and 0 <= now - shut_in <= CANCEL_DAYS * TICKS_PER_DAY:
+        last = None
     if last is not None and now - last < c["orders_stone_word_days"] * TICKS_PER_DAY and (at is None or last > at) \
             and sum(_int(r.get("n")) or 1 for r in rows) >= c["orders_stone_word_min"]:
         # what lay there at the last look too: a boulder dug since the refusal is not one refused
-        book["at"], book["dead"] = last, min(n, _int(book.get("seen")) if _int(book.get("seen")) is not None else n)
+        dead, reach = min(n, _int(book.get("seen")) if _int(book.get("seen")) is not None else n), _int(su.get("reach"))
+        if dead > c["orders_stone_word_max"]:
+            dead = max(_int(book.get("dead")) or 0, n - reach if reach is not None else 0)
+        book["at"], book["dead"] = last, dead
     book["seen"] = n
     if _int(book.get("dead")) is None:
         if "counted" in su:
