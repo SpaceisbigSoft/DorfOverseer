@@ -47,6 +47,22 @@ function trade_terms()
     return nil
 end
 
+-- The depot the merchants on the map have as their path's end, or nil: none there yet, or nowhere near one.
+function bound_for(depots)
+    local ok, to = pcall(function()
+        for _, u in ipairs(df.global.world.units.active) do
+            if u.flags1.merchant and not dfhack.units.isDead(u) then
+                local p = u.path.dest
+                for _, b in ipairs(depots) do
+                    if b:getBuildStage() >= b:getMaxBuildStage() and p.z == b.z and p.x >= b.x1 and p.x <= b.x2
+                            and p.y >= b.y1 and p.y <= b.y2 then return b end
+                end
+            end
+        end
+    end)
+    return ok and to or nil
+end
+
 local function depot()
     local first, n = nil, 0
     for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
@@ -65,6 +81,10 @@ local function depot()
         end)
         if ok and here then return b end
     end
+    -- (0.112) still on their way: the one they walk to (the goods went to the depot outside while the
+    -- merchants came down the road to the one inside)
+    local to = bound_for(df.global.world.buildings.other.TRADE_DEPOT)
+    if to then return to end
     -- nobody at either: the one a caravan just left, its trader still called or the fort's goods in it
     -- (else nobody ends the call or takes the goods out until the other depot is gone)
     for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
@@ -567,6 +587,8 @@ function survey(txt)
     return out
 end
 
+BRING_LOOK = 4000        -- goods looked through for the dearest loads, a call
+
 -- Mark up to `count` goods for the depot while a caravan is coming or there.
 function bring(count, dry_run, txt, keep_treasures, keep_trinkets, keep_cups)
     KEEP_TREASURES = keep_treasures == true
@@ -578,7 +600,9 @@ function bring(count, dry_run, txt, keep_treasures, keep_trinkets, keep_cups)
     if #cs == 0 then return {ok = false, rejected = true, error = 'no caravan is coming or at the depot'} end
     -- (13c) the goods walked once (it ran twice: once for the first `count`,
     -- once for all of them to put the requested ones first)
-    local all = goods(dep, 500)
+    -- (0.112) fort B had over 500 (the count stops there): "the dearest first" were the dearest of the first 500 walked
+    local W0 = trade_terms()
+    local all = goods(dep, W0 and W0.TERMS.wide and BRING_LOOK or 500)
     local limit = math.min(count or MAX_BRING, MAX_BRING)
     local keyed = {}
     for i, it in ipairs(all) do

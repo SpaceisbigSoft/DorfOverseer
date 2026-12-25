@@ -202,7 +202,8 @@ def wide_wants(s: dict, cfg: dict, citizens: int, wants: list, urgent: int = 0, 
     if isinstance(st.get("thread"), int):
         more("THREAD", 20 - st["thread"])
     from planner_slider_deeds import hoard_wants               # (0.111 7.2) Greed +50: gems, gold and silver, last of all
-    return out + hoard_wants(s, cfg)
+    from planner_trade_more import wear_wants                  # (0.112) spare clothes of a dwarf's size
+    return out + wear_wants(s, cfg, citizens) + hoard_wants(s, cfg)
 
 
 def arms_level(s: dict) -> int:
@@ -264,14 +265,21 @@ def export_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     from planner_trade_terms import _shut
     b = best_export(s, memory, cfg)
+    from planner_trade_more import short_of
     from planner_slider_deeds import trade_more                # (0.111 7.2) Trade focus +100: twice as many
     n = _n(_opt(cfg, "tradewide_export_amount")) * trade_more(s, cfg)
-    if not b or _shut(s, memory) or not _has_shop(_d(s.get("buildings")), "Craftsdwarfs") or stone_short(s, n + 20) \
+    low = None if b else short_of(s, cfg)                       # (0.112) no agreement pays, but there is little to sell
+    if not (b or low) or _shut(s, memory) or not _has_shop(_d(s.get("buildings")), "Craftsdwarfs") or stone_short(s, n + 20) \
             or queued(s, {*EXPORTS.values(), "stone_crafts"}) > 0:
         return
     e, now = _ext(memory), abs_tick(s)
     last = e.get("export")
     if isinstance(last, int) and 0 <= now - last < _n(_opt(cfg, "tradewide_export_days")) * TICKS_PER_DAY:
+        return
+    if low:
+        proposals.append(Proposal("export_stock", {"type": "work_order", "recipe": low[0], "amount": n},
+                                  f"the goods to sell are worth {low[1]} and a caravan's shopping some {low[2]}: {n} orders of "
+                                  f"{low[0].replace('_', ' ')} for the next one", 6, True))
         return
     proposals.append(Proposal("export_stock", {"type": "work_order", "recipe": b[1], "amount": n},
                               f"{b[3] or 'a caravan'}'s agreement pays {b[2]}% for {b[0].lower()}s: {n} made for the next caravan",
