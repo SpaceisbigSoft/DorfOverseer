@@ -408,6 +408,8 @@ def _recreation_rule(s: dict, cfg: dict, worst: list, proposals: list | None, me
             action.update(friends=friends, friend_days=cfg["recreation_friend_days"])
         if soldiers:
             action.update(soldiers=soldiers, soldier_days=int(cfg.get("recreation_soldier_days", 5)))
+        if (friends or soldiers) and cfg.get("taverns_on") and cfg.get("taverns_company_on"):
+            action["circle"] = True              # (0.111) those with no close friend too, and soldiers beside their friends
         proposals.append(Proposal("recreation", action,
                                   (f"{round(unhappy_share(s) * 100)}% of the fort unhappy or worse, "
                                    f"{max(len(low), n_unhappy)} civilian(s) unhappy or worse" if wide else

@@ -574,6 +574,8 @@ def drink_below_target(s: dict, citizens: int, cfg: dict, memory=None) -> bool:
     """(0.102.2) Drink under the fort's own target per dwarf ((0.104.169) the
     crisis's higher target while the fort is in crisis, given the memory)."""
     drink = _d(s.get("stocks")).get("drink")
+    from planner_guests import mouths          # (0.111)
+    citizens = mouths(s, citizens, cfg, True)
     return isinstance(drink, (int, float)) and citizens > 0 and drink < citizens * drink_target_per_dwarf(s, memory, cfg)
 
 
@@ -631,6 +633,8 @@ def farm_target(s: dict, traits: dict, citizens: int, cfg: dict) -> int:
         target = growth_target(s, cfg)
         if target > citizens:
             pop = min(target, citizens + cfg["beds_ahead"])
+    from planner_guests import mouths          # (0.111) the residents eat, the visitors are served
+    pop = mouths(s, pop, cfg, True)
     tiles = math.ceil(pop * cfg["farm_tiles_per_dwarf"] * factor(traits, "agriculture"))
     return max(cfg["min_farm_tiles"], min(cfg["max_farm_tiles"], tiles))
 

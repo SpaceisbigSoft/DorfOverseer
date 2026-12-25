@@ -13,12 +13,14 @@ the mayor's rest) shuts or opens them. They are shut to visitors a while, reside
   a killing by a visitor or an artifact heist   planner_visitors' lockout (Rules: "Shut to visitors a while after a theft")
   a werebeast known among the visitors          until taverns_quiet_days after it was last seen
   a danger that can reach the dwarves           likewise
+  the drink running low                         the taverns only, until it is well over that (planner_guests, 0.111)
+  nearly as many visitors as citizens           all but the library, until they are half as many (likewise)
   the mayor swamped by visitors                 an open fort only (its own line on the Rules tab)
 A door that reads otherwise than it was set, in a report newer than that, was changed by you: left as you have it until
 the line is changed.
 
 ext: {"how": the line as last read, "public": [ids], "doors": {id: [stand, tick]}, "yours": {id: tick},
-      "danger": [tick, "danger" | "were"], "since": tick the building places were first seen full, "refused": [tick, days, why], "drink": tick}
+      "danger": [tick, "danger" | "were"], "guests": {"dry" | "crowd": true}, "most": [visitors, tick], "since": tick the building places were first seen full, "refused": [tick, days, why], "drink": tick}
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ import math
 
 from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, player_rules, queued, reachable_threats
+from planner_guests import CONFIG as GUESTS_CONFIG
 from util import int_or_none as _int
 
 __all__ = ["CONFIG", "door_rule", "heard", "how", "note", "owned", "private_deep", "public_ids", "public_rule", "record", "shut_cause", "stand_of"]
@@ -42,6 +45,7 @@ CONFIG = {
     "taverns_public_cooldown_ticks": 3 * 1200,
     "taverns_drink_cooldown_ticks": 2 * 1200,
     "taverns_goblets_cooldown_ticks": 14 * 1200,
+    **GUESTS_CONFIG,                   # (0.111) the guests counted: planner_guests
 }
 OPEN_KINDS = ("INN_TAVERN", "TEMPLE", "LIBRARY")       # an open fort lets everybody into these
 RESIDENT_KINDS = ("GUILDHALL",)
@@ -161,6 +165,10 @@ def shut_cause(s: dict, memory, cfg: dict):
     h = heist_lockout(s, memory, cfg)
     if h:
         return "heist", left(h[0], days), f"a thief ({h[1]}) came for an artifact"
+    from planner_guests import trouble                       # (0.111) the drink runs low, or the fort is overrun
+    g = trouble(s, memory, cfg)
+    if g:
+        return g[0], None, g[1]
     if how(s, memory) == "open":
         w = visitor_shut(s, memory, cfg)
         if w:
@@ -174,7 +182,8 @@ def _wanted(e: dict, cause) -> str:
     if e.get("type") in RESIDENT_KINDS:
         return "residents"
     # (item6) scholars come to the library to write: a thief or the mayor's rest leaves it open
-    if cause and not (e.get("type") == "LIBRARY" and cause[0] in ("heist", "mayor")):
+    if cause and not (e.get("type") == "LIBRARY" and cause[0] in ("heist", "mayor", "crowd")) \
+            and not (cause[0] == "dry" and e.get("type") != "INN_TAVERN"):      # (0.111) only a tavern serves drink
         return "residents"
     return "everybody"
 
@@ -199,8 +208,9 @@ def door_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             change.setdefault(want, []).append(e["id"])
     shut = {e["id"] for e in rows if cause and _wanted(e, None) != _wanted(e, cause) and str(e["id"]) not in yours}
     if shut:
-        notes.append(f"visitors kept out of {_location_words(rows, shut)} for {cause[1]} more day(s) or so, residents still "
-                     f"welcome: {cause[2]}")
+        notes.append(f"visitors kept out of {_location_words(rows, shut)} "
+                     + (f"for {cause[1]} more day(s) or so" if cause[1] else "until that is over")
+                     + f", residents still welcome: {cause[2]}")
     if yours:
         notes.append(f"you changed who may enter {_location_words(rows, {int(k) for k in yours}) or 'a location'}: the AI "
                      "leaves it so until the Rules line \"Taverns\" is changed")
@@ -239,7 +249,11 @@ def note(s: dict, memory, cfg: dict) -> None:
         x["public"] = sorted(public_ids(s))
     if x.get("how", "private") == "private":
         x.pop("danger", None)
+        x.pop("guests", None)
+        x.pop("most", None)
         return
+    from planner_guests import note as note_guests
+    note_guests(s, x, memory, cfg)
     kind = heard(s, cfg)
     if kind:
         x["danger"] = [now, kind]

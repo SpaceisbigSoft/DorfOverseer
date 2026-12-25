@@ -31,9 +31,18 @@ def petition_orders_wanted(s: dict, cfg: dict) -> dict:
     citizens = int(fort_people(s) or 0)
     o = outsider_orders(traits)          # (0.96) Outsiders: guests from -30, nobody at -50 or lower
     g = o["guests"]
+    # (0.111) DF's order takes everyone who asks: not past what the fort can keep, nor while a were is known among them
+    stay = not o["closed"]
+    if stay:
+        from planner_guests import cursed, full
+        now = _d(_d(s.get("petitions")).get("orders"))
+        if cursed(s, cfg):
+            o = dict(o, closed=True)
+        if o["closed"] or full(s, cfg, taking=any(now.get(k) == 1 for k in PETITION_KINDS[:-1])):
+            g, stay = 0, False
     return {"performer": g, "scholar": g, "sanctuary": g,
-            "monster_hunter": 1 if mil >= cfg["petition_hunters_militarism"] and not o["closed"] else 0,
-            "mercenary": 1 if mil >= cfg["petition_mercenaries_militarism"] and not o["closed"] else 0,
+            "monster_hunter": 1 if mil >= cfg["petition_hunters_militarism"] and stay else 0,
+            "mercenary": 1 if mil >= cfg["petition_mercenaries_militarism"] and stay else 0,
             "citizenship": 1 if (citizens < growth_target(s, cfg) - cfg["petition_citizen_margin"]
                                  and not o["closed"]) else 0}
 
@@ -367,6 +376,12 @@ def residency_verdict(e: dict, s: dict, cfg: dict, stance: str, memory=None) -> 
         return False, "a vampire"
     if _d(e.get("applicant")).get("unit") is None:
         return False, "the visitor can't be found"
+    from planner_guests import cursed, full               # (0.111) a known were, or no place left
+    if cursed(s, cfg, e.get("applicant")):
+        return False, "a werebeast"
+    no = full(s, cfg)
+    if no:
+        return False, f"no place for another resident ({no})"
     kind = residency_kind(e)
     fighters = petition_orders_wanted(s, cfg)
     if kind in ("mercenary", "monster_hunter") and not fighters.get(kind):

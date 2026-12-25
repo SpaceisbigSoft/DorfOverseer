@@ -379,6 +379,8 @@ def quick_clear(s: dict, memory, cfg: dict) -> str:
     # inside); an older bridge without the count: citizens alone
     vo = _d(s.get("entrances")).get("visitors_outside")
     visitors = vo if shut and isinstance(vo, int) and not isinstance(vo, bool) else 0
+    from planner_guests import quiet_gate          # (0.111) guests shut out are no reason to open sooner
+    visitors = quiet_gate(cfg, visitors)
     # (0.105.4 review) only after a small one (a sneaker, a thief): a bigger
     # ambush that vanished keeps the normal quiet wait
     small = not rec.get("great") and 0 < int(rec.get("peak") or 0) <= cfg.get("lockdown_cap_threats", 2)

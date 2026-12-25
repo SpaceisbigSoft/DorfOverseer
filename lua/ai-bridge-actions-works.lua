@@ -97,7 +97,7 @@ function act_recreation(a)
     local sn, sd = int_in(a.soldiers or 0, 0, 20), int_in(a.soldier_days or 5, 2, 14)
     if not sn or not sd then return reject('recreation: soldiers 0-20, soldier_days 2-14') end
     return reqscript('ai-society').recreation_tick(n, days, a.dry_run == true, txt, f, fd, a.release == true,
-                                                   a.unhappy == true, sn, sd)
+                                                   a.unhappy == true, sn, sd, a.circle == true)
 end
 
 -- (0.105.113 item9) the taverns and temples drawn together: the fort keeps
