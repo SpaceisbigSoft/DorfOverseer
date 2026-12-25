@@ -51,8 +51,15 @@ function levels_test()
     for _, a in ipairs(type(data.old_areas) == 'table' and data.old_areas or {}) do
         table.insert(rows, {a = a, kind = a.well and 'well' or 'old level', closed = true, old = true})
     end
+    local by_z = {}                  -- (2.7) hundreds of levels on record, a few on any one z
+    for _, r in ipairs(rows) do
+        local z = r.a.z or '?'
+        by_z[z] = by_z[z] or {}
+        table.insert(by_z[z], r)
+    end
+    rows.by_z = by_z
     local function test(b)
-        for _, r in ipairs(rows) do
+        for _, r in ipairs(by_z[b.z] or {}) do
             local a = r.a
             if b.z == a.z and b.x1 >= a.x1 and b.x2 <= a.x2 and b.y1 >= a.y1 and b.y2 <= a.y2 and (not r.mine or r.mine(b)) then
                 return r
@@ -81,7 +88,7 @@ function section()
     local left, zoned = {}, {}
     for _, b in ipairs(GAME.buildings()) do
         if GAME.zone(b) then
-            for _, r in ipairs(rows) do
+            for _, r in ipairs((rows.by_z or {})[b.z] or {}) do
                 local a = r.a
                 if b.z == a.z and b.x1 <= a.x2 and b.x2 >= a.x1 and b.y1 <= a.y2 and b.y2 >= a.y1 then zoned[r] = true end
             end
