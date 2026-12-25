@@ -115,10 +115,11 @@ def landmark_level(pid, days, dug=0, total=247, kind="landmark"):
     return s
 
 
-def cancels(s):
+def cancels(s, **cfg):
     from digest import normalize
     from planner import Memory, plan
-    ps, _ = plan(normalize(copy.deepcopy(s)), Memory())
+    from planner_core import PLANNER_CONFIG as base
+    ps, _ = plan(normalize(copy.deepcopy(s)), Memory(), dict(base, **cfg)) if cfg else plan(normalize(copy.deepcopy(s)), Memory())
     return [p for p in ps if p.action.get("type") == "cancel_project"]
 
 
@@ -127,7 +128,7 @@ def cancels(s):
 def _():
     assert cancels(landmark_level(114, 56)) == []
     assert cancels(landmark_level(114, 120)) == []
-    c = cancels(landmark_level(18, 56, total=77, kind="tavern"))
+    c = cancels(landmark_level(18, 56, total=77, kind="tavern"), dig_crew_on=False)     # (0.110 1.9: else by its cause)
     assert len(c) == 1 and c[0].action["project_id"] == 18 and c[0].action.get("unreached"), c
 
 

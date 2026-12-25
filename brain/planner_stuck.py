@@ -263,6 +263,9 @@ def _skip(r: dict, proj: dict | None, order: dict | None, cfg: dict, dead=None) 
             return "its own rules see it through"
         if proj is None:
             return "the projects section doesn't show it this cycle"
+        import dig_owner
+        if r.get("state") == "dig" and dig_owner.owns(proj, cfg):
+            return "the digging's own rule judges it"        # (0.110 1.9)
         if r.get("state") == "decorate":
             return "a level decorating times out by itself"
         if proj.get("parked") is True:

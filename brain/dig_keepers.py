@@ -103,5 +103,5 @@ def ruler_may_keep(s: dict, memory, cfg: dict, p: dict, open_: list, seen: dict,
 def miners_doing(s: dict) -> str:
     rows = [r for r in _l(_d(s.get("labor")).get("miners_now")) if isinstance(r, dict)]
     return (" (the miners now: " + ", ".join(
-        str(r.get("job")) + ("" if r.get("pick") is not False else " with no pick") + (" (kept)" if r.get("only") else "")
+        str(r.get("job")) + ("" if r.get("pick") is not False else " with no pick") + (" (kept)" if r.get("kept") else " (assigned work only)" if r.get("only") else "")
         for r in rows) + ")") if rows else ""

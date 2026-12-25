@@ -1,0 +1,123 @@
+"""(0.110 1.9) A digging crew: 2 to 6 dwarves whose only work is the digging (lua/ai-feat-dig_crew.lua).
+
+The nights of 24 Dec: 1,600 to 2,000 tiles a year while there was no army, 42 to 437 with 64 soldiers; the
+miners were planters, haulers and brewers as well (kept ones seen digging in 7% of looks, planting in 28%).
+
+  size     by the tiles waiting: 2 for a handful, 3 up to 60, 4 to 120, 5 to 200, 6 beyond; one of six grown
+           hands at most, never more than the picks; none under dig_crew_adults_min hands, or while drink or
+           meals are short. More at once; fewer after a week of it.
+  stalls   judged in brain/dig_owner.py alone
+  starts   no ordinary new level while one stands for want of hands (the filter)
+Off: the crew goes home and the rules of 0.109.5 judge as before.
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import TICKS_PER_DAY, Proposal
+from util import int_or_none as _int
+
+RULE = "dig_crew"
+CONFIG = {
+    "dig_crew_on": True,
+    "dig_crew_max": 6,
+    "dig_crew_adults_min": 7,      # grown hands outside the squads under which nobody is spared
+    "dig_crew_share": 6,           # one of so many of them at most
+    "dig_crew_lower_days": 7,      # a smaller one is wanted so long before it shrinks
+    "dig_crew_cooldown_ticks": 1200,
+}
+STEPS = ((5, 2), (60, 3), (120, 4), (200, 5))
+
+
+def _c(cfg, k):
+    return cfg.get(k, CONFIG[k])
+
+
+def tiles(s: dict) -> int | None:
+    """The rock still to dig that somebody can get at; None unread."""
+    from planner_slots import cut_off
+    pr, lb = _d(s.get("projects")), _d(s.get("labor"))
+    errors = _d(s.get("_errors"))
+    if "projects" in errors or "labor" in errors or "error" in pr or "error" in lb or not lb:
+        return None
+    n = 0
+    for p in _l(pr.get("open")):
+        if isinstance(p, dict) and p.get("phase") == "dig":
+            dig = _d(p.get("dig"))
+            if not cut_off(p, dig, [str(w) for w in _l(dig.get("waiting"))]):
+                n += max(0, (_int(dig.get("total")) or 0) - (_int(dig.get("dug")) or 0) - (_int(dig.get("held")) or 0))
+    return max(n, _int(lb.get("dig")) or 0)
+
+
+def size(s: dict, cfg: dict, was: int) -> int | None:
+    """How many the digging wants and the fort can spare; None: can't be told (as it is)."""
+    from dig_keepers import FED, fed
+    n, lb = tiles(s), _d(s.get("labor"))
+    adults, picks = _int(lb.get("adults")), _int(lb.get("picks"))
+    if n is None or adults is None:
+        return None
+    if n <= 0 or adults < _c(cfg, "dig_crew_adults_min") or not fed(s, cfg, 1.0 if was else FED):
+        return 0
+    by = next((k for most, k in STEPS if n <= most), 6)
+    return max(0, min(by, max(1, adults // _c(cfg, "dig_crew_share")), _c(cfg, "dig_crew_max"), 6 if picks is None else picks))
+
+
+def crew_rule(s, ctx, proposals, notes) -> None:
+    sec, ext = _d(s.get("dig_crew")), ctx.memory.ext["dig_crew"]
+    known = isinstance(sec.get("size"), int)
+    was = sec["size"] if known else 0
+    want = size(s, ctx.cfg, was)
+    if want is None:
+        want = was
+    from dig_keepers import fed
+    hungry = want == 0 and not fed(s, ctx.cfg)
+    if want >= was or hungry:
+        ext.pop("lower", None)
+    else:
+        since = ext.setdefault("lower", ctx.now)
+        if not 0 <= ctx.now - since < 1000 * TICKS_PER_DAY:
+            since = ext["lower"] = ctx.now
+        if ctx.now - since < _c(ctx.cfg, "dig_crew_lower_days") * TICKS_PER_DAY:
+            want = was
+    if known and want != was:
+        why = ("drink or meals are short: the digging crew goes back to brewing, planting and cooking" if hungry
+               else f"{tiles(s)} tile(s) to dig and {_d(s.get('labor')).get('adults')} grown hands outside the squads: "
+                    f"{want} of them dig and do nothing else (now {was})" if want
+               else "nothing is left to dig: the digging crew goes back to other work")
+        proposals.append(Proposal(RULE, {"type": "dig_crew", "size": want}, why, 1 if hungry else 3))
+        ext.pop("lower", None)
+    if known and hungry:          # (0.109.1's rule for the kept miners: this step does it)
+        proposals[:] = [p for p in proposals if p.action.get("type") != "free_miners"]
+    import dig_owner
+    said = dig_owner.settle(s, ctx.memory, ctx.cfg, proposals, notes, want if known else 0)
+    ext["short"] = dig_owner.wants_hands(said)
+
+
+def starts_filter(s, ctx, proposals, notes) -> None:
+    import dig_owner
+    short = ctx.memory.ext["dig_crew"].get("short") or []
+    if not short:
+        return
+    out = [p for p in proposals if dig_owner.ordinary(p.action)]
+    if out:
+        proposals[:] = [p for p in proposals if not any(p is x for x in out)]
+        notes.append(f"{len(short)} level(s) stand for want of hands to dig them (project {', '.join(map(str, short[:4]))}): "
+                     "no new level meanwhile (" + ", ".join(sorted({str(p.rule) for p in out})[:6]) + ")")
+
+
+def off_rule(s, ctx, proposals, notes) -> None:
+    if _int(_d(s.get("dig_crew")).get("size")):
+        proposals.append(Proposal(RULE, {"type": "dig_crew", "size": 0}, "dig_crew_on is off: the digging crew goes back to all its work", 3))
+
+
+FEATURE = {
+    "name": "dig_crew",
+    "config": CONFIG,
+    "rules": [("works", crew_rule), ("filter", starts_filter)],
+    "off": off_rule,
+    "classes": {RULE: "survival"},
+    "sections": {"dig_crew": {}},
+    "words": {RULE: "set who digs and does nothing else"},
+    "themes": {RULE: "the digging crew"},
+    "limit_exempt": [RULE],
+}
