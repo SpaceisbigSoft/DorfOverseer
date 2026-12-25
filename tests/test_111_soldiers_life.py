@@ -315,7 +315,7 @@ G.squads = {[4] = S('squad', {id = 4, orders = vec{}, cur_routine_idx = 0, suppl
 H.unit{id = 1, hist_figure_id = 70, social_activities = vec{}, _labors = {HAUL_REFUSE = true}}
 H.unit{id = 2, hist_figure_id = 71, social_activities = vec{}, _labors = {}}
 local dump = H.job{id = 90, job_type = 'DumpItem', pos = {x = 40, y = 40, z = 10}}
-H.unit{id = 3, hist_figure_id = 72, social_activities = vec{}, _labors = {}, job = {current_job = H.job{id = 91, job_type = 'Eat', pos = {x = 40, y = 40, z = 10}}}}
+H.unit{id = 3, hist_figure_id = 72, social_activities = vec{}, _labors = {}, _job = H.job{id = 91, job_type = 'Eat', pos = {x = 40, y = 40, z = 10}}}
 G.activities = {({events = vec{{getType = function() return df.activity_event_type.Sparring end, participants = {units = vec{2}}}}})}
 """
 

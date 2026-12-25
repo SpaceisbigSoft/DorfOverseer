@@ -8,6 +8,7 @@ Fort B, 257, the first game of 0.110 (32 and 100 days):
     barracks and a turn of the rests: their men join the other squads (`gear_life_merge_on`);
   * a squad sent home whole got a new captain two days later, an administrator, who then trained alone
     (`captain_due`, `gear_life_captain_on`);
+  * two squads of one man held two of the three turns at resting (`gear_life_rest_on`);
   * 47 of 66 soldiers had no job: DF's "Constant training" orders all ten to train all year (min_count 10). With fewer
     asked for, DF lets the others live and work in uniform (`gear_life_share_on`, OFF: no game has shown it);
   * men sent home went barefoot for weeks beside 84 free pairs of shoes (`gear_life_clothes_on`, OFF: no game has shown
@@ -225,6 +226,8 @@ def life_off(s, ctx, proposals, notes) -> None:
 
 
 def life_rules(s, ctx, proposals, notes) -> None:
+    if not on(ctx.cfg, "gear_on"):
+        return                                             # (life_off has put it back)
     drink_rule(s, ctx, proposals, notes)
     share_rule(s, ctx, proposals, notes)
     merge_rule(s, ctx, proposals, notes)

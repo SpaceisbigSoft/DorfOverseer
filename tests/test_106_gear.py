@@ -102,7 +102,7 @@ def _():
     now = abs_tick(s)
     FEATURE["record"](order, {"ok": False}, m, now)
     assert routines(run(s, NEW, m)[0]) == {} and not m.ext["gear"]["rested_at"]
-    FEATURE["record"](order, {"ok": True}, m, now - 27 * TICKS_PER_DAY)
+    FEATURE["record"](order, {"ok": True}, m, now - 23 * TICKS_PER_DAY)
     assert routines(run(s, NEW, m)[0]) == {}
     assert q["id"] not in m.squads_rested, m.squads_rested
     FEATURE["record"](order, {"ok": True}, m, now - 29 * TICKS_PER_DAY)
