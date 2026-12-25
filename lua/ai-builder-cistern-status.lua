@@ -598,14 +598,16 @@ function cistern_way(p)
     return out
 end
 
--- How many living creatures stand on these tiles of level z.
-function units_on_tiles(tiles, z)
+-- How many living creatures stand on these tiles of level z. (0.111) ours: the fort's own dwarves alone (once water was
+-- let in, the lake's fish swim in the reserve).
+function units_on_tiles(tiles, z, ours)
     local set = {}
     for _, t in ipairs(tiles) do set[t.x .. ',' .. t.y] = true end
     local n = 0
     pcall(function()
         for _, u in ipairs(df.global.world.units.active) do
-            if u.pos.z == z and set[u.pos.x .. ',' .. u.pos.y] and not dfhack.units.isDead(u) then n = n + 1 end
+            if u.pos.z == z and set[u.pos.x .. ',' .. u.pos.y] and not dfhack.units.isDead(u)
+                    and (not ours or dfhack.units.isCitizen(u, true) or dfhack.units.isResident ~= nil and dfhack.units.isResident(u, true)) then n = n + 1 end
         end
     end)
     return n

@@ -541,7 +541,7 @@ def rule(s, on=True, memory=None):
 
 @test("the brain: begun at 12 dwarves with a lake; leave is asked for the very lake it was planned at (review 6)")
 def _():
-    assert rule(world({}))[0] == [{"type": "lake_cistern"}]
+    assert rule(world({}))[0] == [{"type": "lake_cistern", "seal": True}]
     assert not rule(world({}, dwarves={"total": 7}))[0]
     row = {"stage": "plug", "cavern": "Cavern2", "lake_z": 115, "gate": "shut"}
     assert not rule(world(row, rule="never", found=False))[0]
@@ -652,7 +652,7 @@ def _():
 
 @test("(r3) never open a cavern: the search is told the known ones; closing a way up is no step a hold may rest")
 def _():
-    assert rule(world({}, rule="never", found=False))[0] == [{"type": "lake_cistern", "caverns": ["Cavern1"]}]
+    assert rule(world({}, rule="never", found=False))[0] == [{"type": "lake_cistern", "seal": True, "caverns": ["Cavern1"]}]
     assert rule(world({"stage": "capping", "gate": "none"}))[0][0].get("shut") is True
 
 

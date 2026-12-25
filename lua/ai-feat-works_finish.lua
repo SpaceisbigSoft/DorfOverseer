@@ -71,7 +71,7 @@ SOURCES = {
         local d = L.load_state()
         local p = d.plan
         if type(p) ~= 'table' or d.stage == 'capped' then return end
-        for x = p.x - L.HALF, p.x + L.HALF do for y = p.y - L.HALF, p.y + L.HALF do put(out, 'lake_cistern', {x = x, y = y, z = p.zr}) end end
+        for x = p.x - L.HALF, p.x + L.HALF do for y = p.y - L.HALF, p.y + L.HALF do put(out, 'lake_cistern', {x = x, y = y, z = p.zb or p.zr}) end end
         for _, t in ipairs(p.tunnel or {}) do put(out, 'lake_cistern', {x = t.x, y = t.y, z = p.zr}) end
         for z = p.zr + 1, p.zw do
             put(out, 'lake_cistern', {x = p.x, y = p.y, z = z})

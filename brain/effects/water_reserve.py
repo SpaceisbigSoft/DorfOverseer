@@ -2,7 +2,7 @@
 PACKAGE = "2.1"
 SWITCH = "water_reserve_on"
 TITLE = "Water that stays: a sealed cistern beside the cavern lake"
-ORDER = ("dig", "gate", "link", "try_open", "tunnel", "try_shut", "shaft", "top", "floor", "well", "plug", "filling", "done")
+ORDER = ("dig", "gate", "link", "try_open", "tunnel", "try_shut", "shaft", "top", "floor", "well", "plug", "filling", "drain", "down", "wall", "unwall", "done")
 
 
 def _row(report):
@@ -27,6 +27,9 @@ def moved_on(before, now, action, result):
         return None
     # (its gate open, shut for a danger, or its shaft being closed: no word of failure, so no rest comes of it)
     no = None if b.get("gate") == "open" or b.get("held") or b.get("stage") in ("capping", "capped") else False
+    if isinstance(a.get("depth"), int) and a.get("seal"):     # (0.111) walled up, or opened again for a refill
+        return bool(b.get("sealed")) if a.get("stage") == "done" and b.get("stage") == "done" and not a.get("sealed") else \
+            b.get("stage") != a.get("stage") or (b.get("depth") or 0) > a["depth"] or bool(b.get("sealed")) or no
     if _at(a) == ORDER.index("done"):            # a refill
         return (b.get("depth") or 0) >= 4 or no
     left = isinstance(a.get("left"), int) and isinstance(b.get("left"), int) and b["left"] < a["left"]
@@ -44,6 +47,12 @@ def open_unwatched(report):
     return None if r is None else int(r.get("gate") == "open" and bool(r.get("unwatched")))
 
 
+def behind_a_gate(report):
+    """Full, and only a gate between its room and the lake: 0 once it is walled up; None before it is full."""
+    r = _row(report)
+    return None if r is None or not r.get("seal") or r.get("stage") != "done" else int(not r.get("sealed"))
+
+
 def wells_giving(report):
     try:
         from planner_wells_caverns import usable_wells
@@ -55,5 +64,6 @@ def wells_giving(report):
 EFFECTS = [{"action": "lake_cistern", "what": "the reserve is a step further", "within_days": 10, "check": moved_on}]
 MEASURES = [{"name": "water in the finished reserve (of 7)", "read": depth, "good": ">= 4"},
             {"name": "its gate open with nobody watching", "read": open_unwatched, "good": "<= 0"},
+            {"name": "a full reserve with only a gate towards the lake", "read": behind_a_gate, "good": "<= 0"},
             {"name": "wells that give water", "read": wells_giving, "good": ">= 1"}]
 DONE = "the reserve full before the first winter; a well gives water on 95% of days from the second winter; nobody dies of thirst"

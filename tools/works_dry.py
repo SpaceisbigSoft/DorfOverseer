@@ -274,6 +274,10 @@ class Bed:
         env.LAST_SURVEY, env.BUILDER = self.survey, self.B
         self.lua.execute("local s, e = ...; assert(load(s, 'ai-lake-cistern', 't', e))()",
                          (ROOT / "lua" / "ai-lake-cistern.lua").read_text(encoding="utf-8"), env)
+        seal = self.lua.eval("setmetatable({}, {__index = _G})")
+        self.lua.execute("local s, e = ...; assert(load(s, 'ai-lake-cistern-seal', 't', e))()",
+                         (ROOT / "lua" / "ai-lake-cistern-seal.lua").read_text(encoding="utf-8"), seal)
+        env.SEALER = seal
         self.R = env
         return env
 
