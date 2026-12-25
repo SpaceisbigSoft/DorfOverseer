@@ -174,22 +174,24 @@ STUCK = [{"entity": 308, "own": True, "state": "Leaving", "days_left": 0, "merch
           "leaving": True}]
 
 
-def drought(states: list, memory: Memory) -> list:
+def drought(states: list, memory: Memory, cfg=CFG) -> list:
     out = []
     for s in states:
         props, notes = [], []
-        O.note_outside(s, memory, CFG)               # note_cycle books, plan() reads
-        O._drought_rule(s, memory, CFG, props, notes)
+        O.note_outside(s, memory, cfg)               # note_cycle books, plan() reads
+        O._drought_rule(s, memory, cfg, props, notes)
         out.append((props, notes))
     return out
 
 
-@test("drought: B's caravan leaving with its merchants on the map: seen stuck after 28 days, merchants told to leave")
+@test("drought: B's caravan leaving with its merchants on the map: seen stuck after 28 days (0.110 4.2: 14), merchants told to leave")
 def _():
     m = Memory()
     r = drought([b_fort(d * DAY, caravans=STUCK) for d in range(0, 40, 4)], m)
     first = next(i for i, (p, _) in enumerate(r) if p)
-    assert first * 4 >= CFG["h9_caravan_stuck_days"], first
+    assert first * 4 == 16, first                           # (0.110 4.2) tradewide_caravan_days 14, looked at every 4
+    old = drought([b_fort(d * DAY, caravans=STUCK) for d in range(0, 40, 4)], Memory(), dict(CFG, tradewide_on=False))
+    assert next(i for i, (p, _) in enumerate(old) if p) * 4 >= CFG["h9_caravan_stuck_days"]
     p = r[first][0][0]
     assert p.rule == "stuck_caravan" and p.action == {"type": "free_caravan", "entity": 308}, p
     # after two tries (each booked by the rule's last_fired), a Needs you instead

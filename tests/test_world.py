@@ -523,7 +523,9 @@ def _():
     m = Memory()
     before = json.dumps({k: v for k, v in m.to_dict().items() if k != "ext"}, sort_keys=True, default=str)
     p = by_rule(plan(s, m)[0], "export")
-    assert p and p[0].action == {"type": "work_order", "recipe": "stone_crafts", "amount": W.EXPORT_AMOUNT}, p
+    assert p and p[0].action == {"type": "work_order", "recipe": "stone_figurine", "amount": W.EXPORT_AMOUNT}, p     # (0.110 4.2: the kind paid for)
+    p = by_rule(plan(s, Memory(), dict(PLANNER_CONFIG, tradewide_on=False))[0], "export")
+    assert p and p[0].action["recipe"] == "stone_crafts", p
     assert json.dumps({k: v for k, v in m.to_dict().items() if k != "ext"}, sort_keys=True, default=str) == before, "plan() wrote memory"
     note_cycle(s, m)
     assert m.world_seen["export"]["FIGURINE"]["pct"] == 150

@@ -262,8 +262,8 @@ def liaison_action() -> dict:
     first = _LIAISON["first"]
     if first is None:                 # no cycle yet since the start
         first = list(LIAISON_ALWAYS) if on() and opt(None, "moods_liaison_on") else []
-    from planner_mandates import barony           # (0.110 4.1) a barony offered is taken
-    return {"type": "answer_meeting"} | ({"first": list(first)} if first else {}) | barony()
+    from planner_mandates import barony           # (0.110 4.1) a barony offered is taken, by the last cycle's own switch
+    return {"type": "answer_meeting"} | ({"first": list(first)} if first else {}) | barony(_LIAISON.get("cfg"))
 
 
 def stock_wants(s: dict, cfg: dict) -> list[dict]:
@@ -296,7 +296,7 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
     list of {kind, n, why}, the waiting moods' first), and since when an animal
     has waited for the butcher."""
     e = ext(memory)
-    _LIAISON["first"] = liaison_first(s, cfg)
+    _LIAISON["first"], _LIAISON["cfg"] = liaison_first(s, cfg), {"mandates_on": _d(cfg).get("mandates_on")}
     if not on(cfg):
         e.pop("wants", None)
         return

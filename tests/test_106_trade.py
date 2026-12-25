@@ -438,7 +438,9 @@ def _():
     assert next(w["count"] for w in new if w["key"] == "WOOD") <= 5, new        # the kit's logs; the fort's after metal
     assert keys.index("BAR:STEEL") < keys.index("CLOTH") < keys.index("WEAPON:METAL") < len(keys) - 1 - keys[::-1].index("WOOD"), keys
     # the kit's 5 first, the rest at leather's own place: 15 in all, not 20
-    assert [w["count"] for w in new if w["key"] == "SKIN_TANNED"] == [5, 10], new
+    assert [w["count"] for w in new if w["key"] == "SKIN_TANNED"] == [5, 10, 24], new    # (0.110 4.2) and last, to 39 in all
+    narrow = T.lacks(s, dict(CFG, tradewide_on=False), 49, {}, m)
+    assert [w["count"] for w in narrow if w["key"] == "SKIN_TANNED"] == [5, 10] and T.lacks(s, CFG, 49, {}, m)[:len(narrow)] == narrow, narrow
     hungry = copy.deepcopy(s)
     hungry["stocks"].update(prepared_meals=20, meat=0, fish=0, plants=0, eggs=0, cheese=0)
     assert next(w for w in T.lacks(hungry, CFG, 49, {}, mem()))["key"] == "FOOD"

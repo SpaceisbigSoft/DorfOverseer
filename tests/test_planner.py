@@ -6828,7 +6828,7 @@ def _():
     d = by_rule(props, "trade_deal")
     assert d and sorted(w["key"] for w in d[0].action["wants"]) == sorted(PLANNER_CONFIG["h5_trade_fallback_wants"]) \
         and not by_rule(props, "close_trade") and not by_rule(props, "open_trade"), props
-    cfg = dict(PLANNER_CONFIG, h5_trade_fallback_wants={})
+    cfg = dict(PLANNER_CONFIG, h5_trade_fallback_wants={}, tradewide_on=False)       # (0.110: on, it asks for new drinks)
     import planner_trade
     props, notes = [], []
     planner_trade._trade_rules(s, cfg, 10, props, notes, None, None)

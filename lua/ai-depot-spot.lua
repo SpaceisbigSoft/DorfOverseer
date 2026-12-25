@@ -8,7 +8,7 @@
 --   help(d, H, dry)    a stockpile laid in the hall taken away, a boulder smoothed, rock left
 --                      standing dug; else another 25 tiles of the hall; else the reason in words.
 -- H: {info(x, y, z), built(x, y, z), try(x, y, z) -> the game takes a depot there, remove(id),
---     dig(x, y, z, key)}: ai-builder's own (ai-builder-wagonroad place_deep_depot).
+--     dig(x, y, z, key), box(id) -> {x1, y1, x2, y2}}: ai-builder's own (ai-builder-wagonroad place_deep_depot).
 --@module = true
 
 R = 2                     -- a depot is 5 x 5
@@ -94,6 +94,17 @@ function help(d, H, dry)
         end
     end
     local done, seen, pending = 0, {}, 0
+    local why = #blocks > 0 and said(blocks) or 'every tile looks free to the AI, and the game gives no reason'
+    -- nothing is taken away for a floor that can't be had, nor a pile that reaches out of the hall
+    for _, b in ipairs(blocks) do
+        if not b.fix and not b.pending then return {error = why} end
+        if b.fix == 'remove' then
+            local p, h = H.box and H.box(b.id), d.hall
+            if not (p and h and p.x1 >= h.x1 and p.x2 <= h.x2 and p.y1 >= h.y1 and p.y2 <= h.y2) then
+                return {error = why .. '; the stockpile reaches out of the hall and stays'}
+            end
+        end
+    end
     for _, b in ipairs(blocks) do
         if b.pending then
             pending = pending + 1
@@ -106,7 +117,6 @@ function help(d, H, dry)
             if dry or H.dig(b.x, b.y, b.z, b.fix) then done = done + 1 end
         end
     end
-    local why = #blocks > 0 and said(blocks) or 'every tile looks free to the AI, and the game gives no reason'
     if done > 0 then return {ok = true, fixed = done, note = 'cleared for the depot: ' .. why} end
     if pending > 0 then return {waiting = true, error = 'the depot\'s floor is being cleared: ' .. why} end
     return {error = why}

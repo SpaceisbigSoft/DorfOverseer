@@ -32,6 +32,7 @@ CONFIG = {
     "mandates_stall_days": 14,        # an order of a mandate that made nothing this long: another way beside it
     "mandates_urgent_days": 56,       # days left under which it goes before other work
     "mandates_wood_keep": 5,          # logs left over by a second material
+    "mandates_halls_on": True,          # (1.13) a noble gets a dining hall only while the others seat half the fort
 }
 
 CRIME = "ProductionOrderViolation"
@@ -134,6 +135,11 @@ def _ext(memory) -> dict:
     if not isinstance(e.get("log"), list):
         e["log"] = []
     return e
+
+
+def obeyed(s: dict, cfg: dict, traits: dict) -> bool:
+    """Are the nobles' orders carried out in this fort (`rule`), and so its material kept for them (`keep`)?"""
+    return (_d(traits).get("deference", 0) or 0) >= -50 or bool(cfg.get("mandates_low_deference", True) and justice_held(s))
 
 
 def makes(s: dict) -> list:
@@ -265,6 +271,18 @@ def _stuck(recipe: str, memory, cfg: dict, now: int) -> bool:
     return isinstance(t, int) and 0 <= now - t < stuck_hold_days(sc, cfg) * TICKS_PER_DAY
 
 
+def _queued_for(s: dict, recipe: str, token) -> bool:
+    """An order of this recipe stands, in the mandate's own material when it names one."""
+    if not token:
+        return queued(s, {recipe}) > 0
+    mine = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("material") == token]
+    return queued(dict(s, orders=mine), {recipe}) > 0
+
+
+def _refusal(recipe, material) -> str:
+    return f"{recipe}|{material or ''}"
+
+
 def choose(m: dict, s: dict, cfg: dict, memory, now: int) -> tuple:
     """(recipe, material, amount, why not) of the next order; recipe None: nothing to order now."""
     ways = recipes_for(m)
@@ -275,19 +293,26 @@ def choose(m: dict, s: dict, cfg: dict, memory, now: int) -> tuple:
     refused = _d(_ext(memory).get("refused")) if memory is not None else {}
     stall = _n(cfg.get("mandates_stall_days"), 14) * TICKS_PER_DAY
     n = min(_n(m.get("remaining")), _n(cfg.get("mandate_max"), 10))
-    why, open_ones, first = [], [], None
+    why, first, tried, moved = [], None, _d(e.get("tried")), _n(e.get("moved"), now)
+    shown = _n(e.get("shown"), -1)                    # when the pieces last went down
+    open_ones = [r for r, token in ways if _queued_for(s, r, token)]
+    # two ways at once is the most, and the second only when the first made nothing
+    if len(open_ones) > 1 or (open_ones and now - moved < stall):
+        return None, None, 0, ""
     for i, (r, token) in enumerate(ways):
-        if queued(s, {r}) > 0:
-            open_ones.append(r)
-            # two ways at once is the most, and the second only when the first made nothing
-            if len(open_ones) > 1 or now - _n(e.get("moved"), now) < stall:
-                return None, None, 0, ""
+        if r in open_ones:
             continue
-        t = refused.get(r)
+        t = tried.get(r)
+        if isinstance(t, int) and 0 <= now - t < stall and shown <= t:      # ordered, gone, and nothing made of it
+            if now - t < 2 * TICKS_PER_DAY:
+                return None, None, 0, ""                                    # (its order may not be on the list yet)
+            why.append(f"the {r.replace('_', ' ')} order made nothing")
+            continue
+        amount, material, lack = can_make(r, token, n, s, cfg)
+        t = refused.get(_refusal(r, material))
         if isinstance(t, int) and 0 <= now - t < 28 * TICKS_PER_DAY:
             why.append(f"{r.replace('_', ' ')}: the game refused the order")
             continue
-        amount, material, lack = can_make(r, token, n, s, cfg)
         if i and material_of(r) == "wood" and isinstance(_d(s.get("stocks")).get("wood"), int):
             amount = min(amount, max(0, s["stocks"]["wood"] - _n(cfg.get("mandates_wood_keep"))))
             lack = lack or ("too little wood" if amount <= 0 else "")
@@ -311,9 +336,9 @@ def rule(s: dict, cfg: dict, traits: dict, memory, proposals: list, notes: list)
     due = makes(s)
     if not due:
         return
-    if traits.get("deference", 0) < -50:
-        if not (cfg.get("mandates_low_deference", True) and justice_held(s)):
-            return
+    if not obeyed(s, cfg, traits):
+        return
+    if (traits.get("deference", 0) or 0) < -50:
         notes.append("Deference is low, but the noble's mandates are made anyway: unmet, DF jails one "
                      "of the fort's own dwarves for it")
     now = abs_tick(s)
@@ -322,10 +347,16 @@ def rule(s: dict, cfg: dict, traits: dict, memory, proposals: list, notes: list)
         left, n = m.get("days_left"), _n(m.get("remaining"))
         recipe, material, amount, why = choose(m, s, cfg, memory, now)
         if why == "stuck":
+            again = _d(_ext(memory).get("again"))
+            last = again.get(recipe)
+            if isinstance(last, int) and 0 <= now - last < 28 * TICKS_PER_DAY:
+                notes.append(f"mandate for {n} {words(m)}: its order got stuck a second time; nothing else makes it")
+                continue
             if not (isinstance(left, int) and left <= urgent):
                 notes.append(f"mandate for {n} {words(m)}: its order got stuck; tried again with {urgent} days left")
                 continue
-            if memory is not None:                  # the hold of the last cancel gives way: a jail is worse
+            if memory is not None:                  # the hold of the last cancel gives way once: a jail is worse
+                _ext(memory)["again"] = {**again, recipe: now}
                 _d(getattr(memory, "stuck_cancelled", None)).pop(recipe, None)
         elif recipe is None:
             if why:
@@ -344,16 +375,30 @@ def rule(s: dict, cfg: dict, traits: dict, memory, proposals: list, notes: list)
 
 # --- the material kept for it -----------------------------------------------------------
 
-def needed(s: dict, cfg: dict) -> dict:
-    """{'leather': n, 'cloth': n, 'bars': {metal: n}} the open mandates still take: of the usual way each, or the
-    way the material named allows."""
+def _way(m: dict, s: dict, cfg: dict, memory) -> tuple:
+    """(recipe, material or None, is there enough for all of it) the mandate is met by: the one on order, else the
+    one ordered next, else the usual one."""
+    ways = recipes_for(m)
+    on_order = next(((r, t) for r, t in ways if _queued_for(s, r, t)), None)
+    if on_order:
+        r, token = on_order
+        n = min(_n(m.get("remaining")), _n(cfg.get("mandate_max"), 10))
+        amount, material, _lack = can_make(r, token, n, s, cfg)
+        return r, material or token, amount >= n
+    recipe, material, amount, _why = choose(m, s, cfg, memory, abs_tick(s))
+    if recipe:
+        return recipe, material, amount >= min(_n(m.get("remaining")), _n(cfg.get("mandate_max"), 10))
+    return (*ways[0], False) if ways else (None, None, False)
+
+
+def needed(s: dict, cfg: dict, memory=None) -> dict:
+    """{'leather': n, 'cloth': n, 'bars': {metal: n}} the open mandates still take, each by its _way."""
     out: dict = {"leather": 0, "cloth": 0, "bars": {}}
     for m in makes(s):
-        ways = recipes_for(m)
-        if not ways:
+        recipe, token, _all = _way(m, s, cfg, memory)
+        if not recipe:
             continue
         n = min(_n(m.get("remaining")), _n(cfg.get("mandate_max"), 10))
-        recipe, token = ways[0]
         kind = material_of(recipe)
         if kind in ("leather", "cloth"):
             out[kind] += n
@@ -372,17 +417,19 @@ def wants(s: dict, cfg: dict) -> list:
     out = []
     for k, stock in (("leather", "leather"), ("cloth", "cloth")):
         short = need[k] - _n(st.get(stock))
-        if need[k] and short > 0:
+        if need[k] and short > 0 and isinstance(st.get(stock), int):
             out.append({"key": "SKIN_TANNED" if k == "leather" else "CLOTH", "count": short})
-    for m in makes(s):
-        ways = recipes_for(m)
-        if ways and material_of(ways[0][0]) == "metal":
-            r, token = ways[0]
+    gear = _d(s.get("military")).get("gear")
+    read = isinstance(gear, dict) and "error" not in gear and (isinstance(gear.get("all_bars"), dict) or isinstance(gear.get("bars"), dict))
+    for m in makes(s) if read else ():                  # (bars nobody counted are not bought)
+        r, token, _enough = _way(m, s, cfg, None)
+        if r and material_of(r) == "metal":
             metal = token.split(":", 1)[1] if token else "IRON" if r in ARMS or r == "metal_anvil" else "METAL"
             n = min(_n(m.get("remaining")), 10) * TWO_BARS.get(r, 1)
             have = bars.get(metal, 0) if metal != "METAL" else sum(bars.values())
             if have < n:
-                out.append({"key": f"BAR:{metal}", "count": n - have})
+                out.append({"key": f"BAR:{metal}", "count": n - max(0, have)})
+            bars[metal] = bars.get(metal, 0) - n        # one purse for all of them
             if r == "metal_anvil" and have < n:
                 out.append({"key": "ANVIL", "count": 0})        # (a bought one doesn't meet it: DF counts what is made)
     return [w for w in out if w["count"] > 0]
@@ -391,14 +438,19 @@ def wants(s: dict, cfg: dict) -> list:
 def keep(s: dict, ctx, proposals: list, notes: list) -> None:
     """(filter) No other order of the AI's takes the last leather, cloth or bars a mandate waits for."""
     cfg = ctx.cfg
-    if not on(cfg) or not makes(s):
+    if not on(cfg) or not makes(s) or s.get("civ_alert"):         # (under the alarm nothing waits for a noble)
         return
-    need, st, bars = needed(s, cfg), _d(s.get("stocks")), _bars(s)
+    from planner_core import STUCK_HOLD_EXEMPT, _traits, limit_exempt      # (a well's rope, drink, a mood: no noble's)
+    if not obeyed(s, cfg, getattr(ctx, "traits", None) or (_traits(s) if isinstance(s.get("settings"), dict) else {})):
+        return
+    # what is left is one purse: each order let through takes its part of it
+    need, st, bars = needed(s, cfg, getattr(ctx, "memory", None)), dict(_d(s.get("stocks"))), _bars(s)
     held = set()
 
     def takes(p) -> bool:
         a = p.action
-        if a.get("type") != "work_order" or p.rule in ("mandate", "mood", "mood_reserve"):
+        if a.get("type") != "work_order" or p.rule in ("mandate", "mood", "mood_reserve") \
+                or limit_exempt(p.rule) or p.rule in STUCK_HOLD_EXEMPT or a.get("recipe") == "metal_pick":
             return False
         r, n = str(a.get("recipe")), _n(a.get("amount"), 1)
         kind = material_of(r)
@@ -406,15 +458,20 @@ def keep(s: dict, ctx, proposals: list, notes: list) -> None:
             if st["leather"] - n < need["leather"]:
                 held.add("leather")
                 return True
+            st["leather"] -= n
         elif kind == "cloth" and need["cloth"] and isinstance(st.get("cloth"), int):
             if st["cloth"] - n < need["cloth"]:
                 held.add("cloth")
                 return True
+            st["cloth"] -= n
         elif kind == "metal" and need["bars"]:
             metal = str(a.get("material") or "").split(":")[-1].upper()
-            if metal in need["bars"] and bars.get(metal, 0) - n < need["bars"][metal]:
-                held.add(f"{metal.lower()} bars")
-                return True
+            n *= TWO_BARS.get(r, 1)
+            if metal in need["bars"]:
+                if bars.get(metal, 0) - n < need["bars"][metal]:
+                    held.add(f"{metal.lower()} bars")
+                    return True
+                bars[metal] -= n
         return False
     proposals[:] = [p for p in proposals if not takes(p)]
     if held:
@@ -442,7 +499,11 @@ def note_mandates(s: dict, memory, cfg: dict) -> None:
         if isinstance(m, dict) and m.get("kind") == "Make":
             here.setdefault(key(m), []).append(m)
     # two of one noble for the same thing: one line, the pieces together, the nearest end
-    seen = {k: {"rem": sum(_n(m.get("remaining")) for m in ms), "days": min(_n(m.get("days_left"), 999) for m in ms),
+    def known(ms, f):                          # None: one of them wasn't read
+        vs = [m.get(f) for m in ms]
+        return vs if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in vs) else None
+    seen = {k: {"rem": sum(int(v) for v in known(ms, "remaining")) if known(ms, "remaining") else None,
+                "days": min(int(v) for v in known(ms, "days_left")) if known(ms, "days_left") else None,
                 "what": words(ms[0]), "by": ms[0].get("by"), "easy": bool(recipes_for(ms[0]))}
             for k, ms in here.items()}
     for k, old in list(e["open"].items()):
@@ -450,11 +511,17 @@ def note_mandates(s: dict, memory, cfg: dict) -> None:
         gone = now - _n(old.get("last"), now)
         ran_out = _n(old.get("days")) - gone / TICKS_PER_DAY <= 2
         new = seen.get(k)
+        if new is not None and None in (new["rem"], new["days"]):     # half read: the last sure count stands
+            ran = _n(old.get("days")) - int(gone / TICKS_PER_DAY)
+            if gone >= TICKS_PER_DAY:
+                old.update(last=now, days=max(0, ran) if new["days"] is None else new["days"])
+            continue
         # DF gives the same noble's next wish for the same thing a new time: the old one is over
         again = new is not None and _n(new["days"]) > _n(old.get("days")) + 5
         if new is not None and new["rem"] > 0 and not again:
             if new["rem"] < _n(old.get("rem")):
-                old["moved"], old["made"] = now, _n(old.get("made")) + _n(old.get("rem")) - new["rem"]
+                old["moved"] = old["shown"] = now
+                old["made"] = _n(old.get("made")) + _n(old.get("rem")) - new["rem"]
             old.update(rem=new["rem"], days=new["days"], last=now)
             if n_crimes is not None:
                 old["crimes"] = n_crimes
@@ -476,7 +543,7 @@ def note_mandates(s: dict, memory, cfg: dict) -> None:
                                  + {"met": "met", "crime": f"not met ({_n(old.get('rem'))} short): a crime, and a dwarf blamed for it",
                                     "lapsed": f"lapsed with {_n(old.get('rem'))} short, no crime seen"}[how]})
     for k, v in seen.items():
-        if k not in e["open"] and v["rem"] > 0:
+        if k not in e["open"] and v["days"] is not None and (v["rem"] or 0) > 0:
             e["open"][k] = {**v, "since": now, "last": now, "moved": now, "made": 0, "orders": []}
             if n_crimes is not None:
                 e["open"][k]["crimes"] = n_crimes
@@ -496,17 +563,18 @@ def record(action, reply, memory, now) -> None:
     e = _ext(memory)
     if r.get("ok") is False and r.get("rejected"):
         if e["open"] and str(a.get("recipe")) in {x for v in (*ITEMS.values(), *SUBTYPES.values()) for x in v}:
-            e["refused"][str(a.get("recipe"))] = now
+            e["refused"][_refusal(a.get("recipe"), a.get("material"))] = now
         return
     if not r.get("ok"):
         return
     for k, v in e["open"].items():
         parts = k.split("|")
         m = {"item": parts[1], "subtype": parts[2], "material_token": parts[3]} if len(parts) == 4 else {}
-        if str(a.get("recipe")) in {x for x, _t in recipes_for(dict(m, material_is_stone=str(a.get("recipe")).startswith("stone_")))}:
+        ways = recipes_for(dict(m, material_is_stone=str(a.get("recipe")).startswith("stone_")))
+        if any(r_ == str(a.get("recipe")) and t in (None, a.get("material")) for r_, t in ways):
+            v["tried"] = {**_d(v.get("tried")), str(a.get("recipe")): now}
             v["orders"] = (_l(v.get("orders")) + [f"{a.get('recipe')} x{a.get('amount')}"])[-6:]
-            v["moved"] = now                       # the order's own time to show something
-            return
+            v["moved"] = now                       # the order's own time to show something (two nobles' for the same: both)
 
 
 def journal(s: dict, memory) -> list:

@@ -56,7 +56,13 @@ def _():
     first = T.lacks(s, CFG, 100, {}, Memory())
     assert [w["key"] for w in first][-1] in ("BAR:METAL", "THREAD", "ANVIL"), "the wider wants come last"
     s["mandates"] = [{"kind": "Make", "item": "SHOES", "subtype": "ITEM_SHOES_BOOTS_LOW", "remaining": 3, "days_left": 90}]
-    assert T.lacks(s, dict(CFG, mandates_on=True), 100, {}, Memory())[0] == {"key": "SKIN_TANNED", "count": 3}
+    s["military"]["gear"].update(bars={}, all_bars={})                      # (with bars there the boots are made of metal)
+    asked = T.lacks(s, dict(CFG, mandates_on=True), 100, {}, Memory())
+    assert asked[0] == {"key": "SKIN_TANNED", "count": 3} and sum(w["count"] for w in asked if w["key"] == "SKIN_TANNED") == 80
+    # a fort without drink, or with a mood that waits for silk: a life before a noble's boots
+    s["stocks"]["drink"] = 0
+    asked = [w["key"] for w in T.lacks(s, dict(CFG, mandates_on=True), 100, {}, Memory())]
+    assert asked[:2] == ["DRINK", "SKIN_TANNED"], asked
 
 
 @test("the words of the night: each fall written once, and answered with more over the price")
@@ -120,6 +126,27 @@ def _():
     assert ps[0].action["recipe"] == "stone_crafts"
 
 
+@test("review: with too few hands no figurine, crown, toy or mug for sale either; a mandate's is made")
+def _():
+    import test_110_orders_hands as H
+    m, s = Memory(), H.fort(101, 25)
+    note_cycle(s, m)
+    for r in W.EXPORTS.values():
+        assert H.gate(s, m, r, rule="export_stock"), r
+        assert H.gate(s, m, r, rule="crafts"), r
+        assert H.gate(s, m, r, rule="mandate") is None, r
+    assert H.gate(s, m, "stone_mugs", rule="cups") is None
+
+
+@test("review: a mandate's bars are asked of the caravan with the wider trade off")
+def _():
+    s = fort()
+    s["military"]["gear"].update(bars={}, all_bars={})
+    s["mandates"] = [{"kind": "Make", "item": "ANVIL", "remaining": 1, "days_left": 90}]
+    on, off = (T.lacks(s, dict(OFF, mandates_on=v), 100, {}, Memory()) for v in (True, False))
+    assert on != off and "DRINK:NEW" not in goods(on) and sum(w["count"] for w in on if w["key"] == "BAR:IRON") >= 1, on
+
+
 @test("the planner's own deal carries all of it, and a caravan is told to go after 14 days")
 def _():
     from planner_outside import _told_after
@@ -159,6 +186,10 @@ def _():
     assert p.traded and 690 <= r.give_value <= 720 and r.goodwill > 500, dict(r)         # 90 + 600
     r, p, *_ = lua_deal(d, 1.2, True, 90000)
     assert p.traded and 1000 <= r.give_value <= 1020, dict(r)
+    # three goods of 400: half of what is there is 600, two of them 800: the plain price then
+    d = {"bought": [["SKIN_TANNED", 5, 60]] * 5, "given": 3, "give": 1200, "wants": [["SKIN_TANNED", 25]]}
+    r, p, *_ = lua_deal(d, 1.2, True, 6000)
+    assert p.traded and r.give_value == 400 and r.goodwill is None, dict(r)
     # B, 253: 4,470 of goods there, "too dear for what is on sale: 400 for 181" and nothing bought
     d = {"bought": [["SKIN_TANNED", 5, 60]] * 3, "given": 11, "give": 4400, "wants": [["SKIN_TANNED", 15]]}
     r, p, *_ = lua_deal(d, 1.2, False)
@@ -173,6 +204,12 @@ def _():
         d = {"bought": [["FOOD", 5, 10]] * (buy // 10), "given": n, "give": give, "wants": [["FOOD", 5 * (buy // 10)]]}
         r, p, *_ = lua_deal(d, 1.5, False)
         assert r.ok and p.traded, dict(r)
+
+
+@test("the switch off: the announcements aren't scanned for the caravans' feelings")
+def _():
+    src = (ROOT / "lua/ai-trade.lua").read_text()
+    assert "if F.TERMS and F.TERMS.wide then out.feelings = F.feelings() end" in src
 
 
 @test("DF's line read; the drinks the fort has none of told apart")
@@ -196,6 +233,7 @@ local H = {removed = {}, dug = {}}
 function H.info(x, y, z) return T[x .. ',' .. y] or {shape = 'FLOOR', building = B[x .. ',' .. y] ~= nil} end
 function H.built(x, y, z) return B[x .. ',' .. y] end
 H.try = function(x, y, z) return not H.no end
+function H.box(id) return H.pile or {x1 = 84, y1 = 159, x2 = 85, y2 = 159} end
 function H.remove(id) table.insert(H.removed, id) return true end
 function H.dig(x, y, z, k) table.insert(H.dug, k) return true end
 return env, T, B, H
@@ -222,6 +260,17 @@ def _():
     b["85,159"] = lua.table_from({"kind": "Stockpile", "id": 7})
     r = env.help(d, h, False)
     assert r.ok and list(h.removed.values()) == [7] and "stockpile" in r.note, dict(r)
+    # a pile that reaches out of the hall, or one beside a hole nothing mends, stays
+    env, t, b, h, d = hall()
+    b["84,159"] = lua.table_from({"kind": "Stockpile", "id": 7})
+    h.pile = lua.table_from({"x1": 60, "y1": 150, "x2": 85, "y2": 170})
+    r = env.help(d, h, False)
+    assert not r.ok and "stays" in r.error and not len(h.removed), dict(r)
+    env, t, b, h, d = hall()
+    b["84,159"] = lua.table_from({"kind": "Stockpile", "id": 7})
+    t["85,159"] = lua.table_from({"shape": "EMPTY"})
+    r = env.help(d, h, False)
+    assert not r.ok and not len(h.removed) and not len(h.dug), dict(r)
     env, t, b, h, d = hall()
     t["84,159"] = lua.table_from({"shape": "BOULDER"})
     r = env.help(d, h, False)

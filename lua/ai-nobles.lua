@@ -1065,13 +1065,25 @@ local function area(b)
     return ok and a or math.huge
 end
 
-local function free_zone(zone_type)
-    local list = free_zones(zone_type)
+-- (0.110, 1.13) the halls the fort can spare (lua/ai-noble-demands.lua)
+local function halls_to_spare()
+    local ok, out = pcall(function()
+        return reqscript('ai-noble-demands').halls_to_spare(free_zones('DiningHall'), #report_citizens(true))
+    end)
+    return ok and out or nil
+end
+
+-- (a dining hall: old = the rule before 0.110, all but one of them)
+local function free_zone(zone_type, old)
     if zone_type == 'DiningHall' then
+        local spare = not old and halls_to_spare()
+        if spare then return spare[1] end
+        local list = free_zones(zone_type)
         if #list < 2 then return nil end
         table.sort(list, function(a, b) return area(a) < area(b) end)
+        return list[1]
     end
-    return list[1]
+    return free_zones(zone_type)[1]
 end
 
 -- {{unit_id, name, office, needs = {'office', 'bedroom'...}}, ...} and the
@@ -1080,7 +1092,12 @@ function rooms_survey(txt)
     local out, free = {}, {}
     for kind, zt in pairs(ROOM_ZONES) do
         local n = #free_zones(zt)
-        if zt == 'DiningHall' then n = math.max(0, n - 1) end     -- the shared hall isn't given
+        if zt == 'DiningHall' then
+            n = math.max(0, n - 1)                               -- the shared hall isn't given
+            free.dining_any = n                                  -- (0.110) what the rule before gave
+            local spare = halls_to_spare()
+            if spare then n = #spare end
+        end
         free[kind] = n
     end
     for _, u in ipairs(report_citizens(true)) do
@@ -1109,13 +1126,16 @@ function rooms_survey(txt)
 end
 
 -- Give the noble a free room of the kind.
-function give_room(unit_id, kind, dry_run, txt)
+function give_room(unit_id, kind, dry_run, txt, any_hall)
     local zt = ROOM_ZONES[kind]
     if not zt then return {ok = false, rejected = true, error = 'unknown room kind: ' .. tostring(kind)} end
     local u = df.unit.find(unit_id)
     if not u then return {ok = false, rejected = true, error = 'no such dwarf'} end
     if owns(u, zt) then return {ok = false, rejected = true, error = 'already has one'} end
-    local z = free_zone(zt)
+    local z = free_zone(zt, any_hall)
+    if not z and kind == 'dining' then
+        return {ok = false, rejected = true, error = 'no dining hall to spare: the others would not seat half the fort'}
+    end
     if not z then return {ok = false, rejected = true, error = 'no free ' .. kind .. ' to give'} end
     local name = (txt or tostring)(dfhack.units.getReadableName(u))
     if dry_run then return {ok = true, dry_run = true, name = name, kind = kind, zone = z.id} end

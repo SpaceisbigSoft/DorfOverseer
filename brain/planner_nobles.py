@@ -86,7 +86,7 @@ def noble_room_plan(s: dict, cfg: dict, memory=None) -> list:
                  "action": None, "is_order": False}
             if r.get("zone_id") is None:
                 e["status"] = "missing"
-                e["plan"] = (("a free one given" if int(free.get(kind) or 0) > 0 else "none free: a suites level")
+                e["plan"] = (("a free one given" if int(free.get(kind) or 0) > 0 else "no dining hall to spare" if kind == "dining" else "none free: a suites level")
                              if given else "not given (Deference)")
                 out.append(e)
                 continue
