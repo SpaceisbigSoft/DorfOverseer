@@ -43,12 +43,11 @@ ENTRANCES_MAX = 4          -- entrances surveyed at most
 FORTIFY_MAX = 8            -- tiles designated in one fortify_post at most
 ENGINE_NAME = 'AI ballista'
 CATAPULT_NAME = 'AI catapult'
-BOLTS_NAME = 'AI bolt thrower'
 POST_BURROW = 'AI archer post'
 CARAVAN_NEAR = 25          -- hostiles this near a merchant are listed (the brain decides from its own number)
 WILD_NEAR = 40             -- hostile wild animals this near a dwarf are listed
 ROWS_MAX = 12
-ENGINE_KEYS = {ballista = 'ib', catapult = 'ic', ['bolt thrower'] = 'it'}     -- quickfort's siege engine keys (centred, 3x3)
+ENGINE_KEYS = {ballista = 'ib', catapult = 'ic', ['bolt thrower'] = 'it'}     -- quickfort's siege engine keys
 -- (fix3) no SOIL: soil can't be smoothed nor fortifications carved in it
 NATURAL = {STONE = true, MINERAL = true, LAVA_STONE = true, FEATURE = true}
 ENGINES_KEY = 'ai-overseer/siege-engines'            -- the AI's engines' building ids (site data)
@@ -56,7 +55,7 @@ ENGINES_KEY = 'ai-overseer/siege-engines'            -- the AI's engines' buildi
 local ORTHO = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
 
 local function report_citizens(...) return U.report_citizens(...) end   -- (r6) ai-util's, looked up each call (a reload of ai-util is picked up)
-local function report_units(...) return U.report_units(...) end   -- (r6) ai-util's, looked up each call (a reload of ai-util is picked up)
+local function report_units(...) return U.report_units(...) end   -- (r6) the same
 
 -- The modules this one leans on, through functions the tests replace.
 function gates() return reqscript('ai-gates') end
@@ -260,7 +259,7 @@ function engines()
             pcall(function() row.built = b:getBuildStage() >= b:getMaxBuildStage() end)
             pcall(function() row.facing = df.siegeengine_orientation[b.facing] end)
             local okn, name = pcall(function() return b.name end)
-            row.ai = mine[b.id] == true or (okn and (name == ENGINE_NAME or name == CATAPULT_NAME or name == BOLTS_NAME)) or false
+            row.ai = mine[b.id] == true or (okn and (name == ENGINE_NAME or name == CATAPULT_NAME or name == 'AI bolt thrower')) or false
             table.insert(out, row)
         end
     end
@@ -519,7 +518,7 @@ function engine_set(b, way, name)
 end
 
 -- A ballista (or catapult) behind an entrance's fortifications, facing out;
--- buildingplan waits for its parts. Named, and its id kept, as the AI's.
+-- buildingplan waits for its parts.
 function place_engine(entrance_id, kind, dry_run)
     kind = kind or 'ballista'
     local text = ENGINE_KEYS[kind]
