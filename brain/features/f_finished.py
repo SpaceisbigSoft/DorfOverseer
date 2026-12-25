@@ -24,7 +24,7 @@ from planner_core import TICKS_PER_DAY, Proposal
 from util import int_or_none as _int
 
 CONFIG = {
-    "finished_on": False,          # WIP: off until a game has shown it
+    "finished_on": True,
     "finished_first_days": 10,     # its parts there and nobody building so long: its job goes first
     "finished_again_days": 7,      # ...asked again
     "finished_say_days": 60,       # unbuilt so long: said with its cause

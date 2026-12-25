@@ -54,8 +54,8 @@ def tidy_rule(s, ctx, proposals, notes) -> None:
         why = f"{n} smoothing jobs are open, more than the hands can do: the oldest set aside, down to {most}"
     elif hall and ready:
         why = f"{ready} smoothing job(s) set aside: dropped, the halls are finished one by one"
-    elif ready and n * 2 <= most:
-        why = f"{n} smoothing job(s) open and {ready} set aside: marked again, up to {most}"
+    elif ready > spare and n * 2 <= most:
+        why = f"{n} smoothing job(s) open and {ready - spare} set aside: marked again, up to {most}"
     elif spare:
         why = f"{spare} tiles of stores, workshops and corridors lie set aside to be smoothed: let go"
     elif x.get("mode") is False:

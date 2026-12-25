@@ -65,7 +65,15 @@ def _():
 def _():
     s = state()
     s["built_watch"]["list"] = [dict(ROWS[1], reach=False, days=170), dict(ROWS[2], reach=False, days=170, kind="Door")]
-    assert ask(s)[0] == [{"type": "pieces_drop", "ids": [1348]}]
+    day = 10 ** 8
+    acts, _n, m = ask(s, now=day)
+    assert acts == [], "its age is not the time it has been out of reach (review 9)"
+    assert ask(s, m, day + 80 * TICKS_PER_DAY)[0] == []
+    assert ask(s, m, day + 84 * TICKS_PER_DAY)[0] == [{"type": "pieces_drop", "ids": [1348]}]
+    ok = state()
+    ok["built_watch"]["list"] = [dict(ROWS[1], reach=True, days=260)]
+    ask(ok, m, day + 85 * TICKS_PER_DAY)                               # in reach once: its clock starts anew
+    assert not [a for a in ask(s, m, day + 90 * TICKS_PER_DAY)[0] if a["type"] == "pieces_drop"]
     assert ask(state(mode=False))[0] == [{"type": "finished_mode", "on": True}]
     assert ask({"built_watch": state()["built_watch"]})[0] == [] and ask(state(built_watch={"error": "x"}))[0] == []
     ps = []
@@ -91,6 +99,23 @@ def _():
         return [p.action for p in ps]
     run200 = {"open": 98, "later": 2902, "ready": 2902, "good": 640, "spare": 2360, "mode": True}
     assert tidy(True, **run200) == [{"type": "smooth_tidy", "cap": 124, "drop": True}] and tidy(False, **run200) == []
+
+
+@test("brain: the smoothing with every set of the two switches: the heap is dropped, forgotten, both or neither; each says so")
+def _():
+    def tidy(fin, halls, **sec):
+        ps = []
+        s = {"smoothing": dict({"mode": True}, **sec), "labor": {"adults": 31}}
+        if halls:
+            s["show_halls"] = {"halls": [{"zone": 1, "kind": "tavern", "value": 100, "waiting": 30, "smooth": 30}]}
+        FS.tidy_rule(s, NS(cfg=dict(CFG, finished_on=fin, showhalls_on=halls), memory=Memory(), now=1), ps, [])
+        return [{k: v for k, v in p.action.items() if k in ("drop", "forget")} for p in ps]
+    over = {"open": 900, "later": 0, "ready": 0}
+    assert [tidy(f, h, **over) for f in (False, True) for h in (False, True)] == \
+        [[{}], [{"forget": True}], [{"drop": True}], [{"forget": True, "drop": True}]]
+    heap = {"open": 100, "later": 90, "ready": 90, "spare": 90}
+    assert tidy(False, False, **heap) == [] and tidy(True, False, **heap) == [{"drop": True}]
+    assert not tidy(True, False, open=100, later=90, ready=90)
 
 
 try:
@@ -126,6 +151,33 @@ def _():
     assert r.over == 60 and r.dropped == 60 and sec()["later"] == 31, dict(r)
 
 
+@lua_test("lua: the heap with every set of the two switches: what lies under a building stays; a store's goes with either; dry: nothing changes")
+def _():
+    import test_1091_loops as L
+    for drop in (None, True):
+        for forget in (None, True):
+            G, act, sec = L.smooth()
+            G.E.load("""local e = ...
+                local rq, D = e.reqscript, {GOOD = 12, ranker = function() return function(x, y) return y == 1 and 2 or 22 end end}
+                e.reqscript = function(n) if n == 'ai-feat-decor' then return D end return rq(n) end""")(G.E)
+            for i in range(1, 101):
+                G.job(i, i, 1 if i <= 50 else 9, 4)
+            act(cap=20)                                               # 30 of the hall's, 50 of the store's set aside
+            G.site(60, 9, 4)
+            kw = {k: True for k, v in (("drop", drop), ("forget", forget)) if v}
+            act(cap=20, dry_run=True, **kw)
+            assert sec()["later"] == 80, "a dry run changes nothing"
+            r = act(cap=20, **kw)
+            later = sec()["later"]
+            if not kw:
+                assert not r.ok and later == 80, (kw, later)          # (20 open, no room under the cap)
+            elif not forget:
+                assert r.ok and later == 31, (kw, later)
+            else:
+                assert r.ok and 1 <= later <= 31, (kw, later)         # (how much of a hall's own is forgotten: halls)
+            assert not act(cap=20, **kw).ok, "asked again there is nothing to do"
+
+
 WORLD = r"""
 local src = ...
 G = {site = {}, on = true, b = {}, tick = 5, want = {}, dropped = {}}
@@ -144,6 +196,7 @@ bld(3, 'Table', 14, 12, 5, {done = true})
 bld(4, 'Bed', 31, 31, 5, {jobs = job()})
 bld(5, 'Trap', 90, 90, 5, {jobs = job()})
 bld(6, 'Door', 32, 32, 5, {jobs = job()})
+bld(9, 'Bed', 33, 33, 5, {jobs = job(true)})
 bld(7, 'Bed', 61, 61, 5, {jobs = job()})
 bld(8, 'Zone', 10, 10, 5, {x2 = 20, y2 = 20})
 local area = function(x) return {x1 = x, y1 = x, x2 = x + 10, y2 = x + 10, z = 5} end
@@ -154,16 +207,17 @@ env.df = {building_type = {Civzone = 'Zone'}, job_type = {'ConstructBuilding'}}
 local mods = {
     ['ai-util'] = {site_get = function(k, d) return G.site[k] or d end, site_put = function(k, v) G.site[k] = v return true end, abs_tick = function() return G.tick end},
     ['ai-builder'] = {projects_read_only = function() return {list = G.list, old_areas = {area(60)}} end, elevation_offset = function() return -100 end,
-        own_build_test = function() return nil end, KEEP_KINDS = {Door = true}},
-    ['ai-feat-built'] = {kind_of = function(b) return b.kind end, unfinished = function(b) return not b.done and b.kind ~= 'Zone' end},
-    ['ai-feat-donow'] = {want = function(c, jobs) G.want = {c, #jobs} return {first = #jobs, waiting = 0, already = 0} end}}
+        own_build_test = function(p) if p.id ~= 11 then return nil end return function(b) return b.id ~= 9 end end, KEEP_KINDS = {Door = true}},
+    ['ai-feat-built'] = {kind_of = function(b) return b.kind end, unfinished = function(b) return not b.done and b.kind ~= 'Zone' end,
+        out_of_reach = function(b) return not (G.near and G.near[b.id]) end},
+    ['ai-feat-donow'] = {is_on = function() return not G.ledger_off end, want = function(c, jobs) G.want = {c, #jobs} return {first = #jobs, waiting = 0, already = 0} end}}
 env.reqscript = function(n) return mods[n] or error(n) end
 assert(load(src, 'finished', 't', env))()
 E = env
 E.GAME.buildings = function() return G.b end
 E.GAME.find = function(id) return G[id] end
 E.GAME.worker = function(j) return j.worker end
-E.GAME.drop = function(b) b.done = true table.insert(G.dropped, b.id) return true end
+E.GAME.drop = function(b) if G.refuse then return false end table.insert(G.dropped, b.id) G[b.id] = nil b.id = nil return true end
 """
 
 
@@ -171,6 +225,8 @@ E.GAME.drop = function(b) b.done = true table.insert(G.dropped, b.id) return tru
 def _():
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(WORLD, (ROOT / "lua" / "ai-feat-finished.lua").read_text(encoding="utf-8"))
+    assert dict(lua.eval("E.section()")) == {"mode": False}, "switched off: no building is walked (review 12)"
+    lua.eval("E.mode({on = true})")
     sec = lua.eval("E.section()")
     p = {k: (v.level, v.kind, v.closed) for k, v in sec.pieces.items()}
     assert p == {"1": (10, "dining", True), "2": (10, "dining", True), "4": (11, "bedrooms", True), "6": (11, "bedrooms", True),
@@ -189,7 +245,29 @@ def _():
     r = lua.eval("E.pieces_first({ids = {1, 2, 3, 5}})")
     assert r.ok and list(r.ids.values()) == [1] and list(G.want.values()) == ["pieces", 1]
     r = lua.eval("E.pieces_drop({ids = {4, 5, 6}})")
-    assert r.ok and list(G.dropped.values()) == [4], dict(r)
+    assert r.ok and list(G.dropped.values()) == [4] and list(r.dropped.values()) == [4], dict(r)
+
+
+@lua_test("review 8 to 11: only what the level's own drawing has is taken off, looked at again, and only what truly went is said to have gone; off, nothing goes first any more")
+def _():
+    def world():
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        lua.execute(WORLD, (ROOT / "lua" / "ai-feat-finished.lua").read_text(encoding="utf-8"))
+        lua.eval("E.mode({on = true})")
+        return lua, lua.globals().G, lambda ids: lua.eval(f"E.pieces_drop({{ids = {{{ids}}}}})")
+    lua, G, drop = world()
+    assert drop("7").rejected and drop("1").rejected and drop("9").rejected and len(G.dropped) == 0    # an outline, a level with no drawing kept, not in the drawing
+    assert not lua.eval("E.level_piece(G[7], true)") and lua.eval("E.level_piece(G[7])")
+    lua.execute("G.near = {[4] = true}")
+    assert drop("4").rejected and len(G.dropped) == 0, "a way there again"
+    lua.execute("G.near = nil; G.refuse = true")
+    assert not drop("4").ok, "the game said no"
+    lua.execute("G.refuse = false; G.ledger_off = true")
+    assert lua.eval("E.pieces_first({ids = {1}})").rejected and len(G.want) == 0, "no flag nobody would take off"
+    lua.execute("G.ledger_off = false")
+    assert lua.eval("E.pieces_first({ids = {1}})").ok
+    lua.eval("E.mode({on = false})")
+    assert list(G.want.values()) == ["pieces", 0]
 
 
 if __name__ == "__main__":
