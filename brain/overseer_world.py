@@ -351,6 +351,8 @@ def culture_update(state: dict, memory, events: list[dict], key: str) -> None:
         now_an_age = character.age(memory.culture, state, abs_tick(state))
         if now_an_age and not era:
             era, event = now_an_age, memory.culture["eras"][-1].get("event")
+    else:
+        memory.culture.pop("ages", None)          # on again later: counted from then, not from years ago
     if era:
         say(f"Culture: a new era begins: {era}")
         journal({"kind": "culture", "fort": key, "era": era, "year": state["date"]["year"],

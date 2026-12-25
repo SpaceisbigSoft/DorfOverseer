@@ -13,7 +13,7 @@ fort that is fed, calm and past its first dwarves (`saga_sliders_citizens`):
                                                       half as much again from +50, twice at +100
 
 One small thing at a time, days apart; nothing is ever taken away. Off (`saga_sliders_on`): as before.
-ext["saga"]["cells"]: {zone id of a cell: what was put into it}.
+ext["saga"]["cells"]: {zone id of a cell: what was put into it}; ["dressed"]: {zone id of a hall: statues put in}.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from util import int_or_none as _int
 
 RULES = ("saga_statues", "saga_shrine", "saga_tavern", "saga_court", "saga_cell")
 CONFIG = {"saga_sliders_on": True, "saga_sliders_citizens": 40, "saga_shrine_value": 400,
+          "saga_hall_statues": 6,          # put into one hall by these rules: they stand in the way too
           "saga_statues_cooldown_ticks": 14 * 1200, "saga_shrine_cooldown_ticks": 7 * 1200, "saga_cell_cooldown_ticks": 7 * 1200,
           "saga_tavern_cooldown_ticks": 7 * 1200, "saga_court_cooldown_ticks": 7 * 1200}
 
@@ -60,7 +61,7 @@ def calm(s: dict, ctx) -> bool:
         return False
     if ctx.citizens < cfg["saga_sliders_citizens"] or _d(getattr(ctx.memory, "crisis", None)).get("since"):
         return False
-    if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"):
+    if not isinstance(s.get("others_on_map"), dict) or s["others_on_map"].get("threats_that_can_reach_dwarves"):
         return False
     return (_n(_d(s.get("stocks")).get("drink")) >= ctx.citizens * cfg["good_times_drink_per_dwarf"]
             and food_per_dwarf(s) >= cfg["good_times_food_per_dwarf"])
@@ -82,22 +83,28 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if want and have is not None and have < want and not queued(s, {"stone_statue", "metal_statue"}) and not stone_short(s, 20):
         proposals.append(Proposal("saga_statues", {"type": "work_order", "recipe": "stone_statue", "amount": min(2, want - have)},
                                   f"Craft {int(craft):+d}: {have} statue(s) ready for the halls, {want} kept", 7, True))
-    spare = _n(have)
+    spare, mine = _n(have), _d(_d(getattr(ctx.memory, "ext", None)).get("saga"))
+
+    def due(rule_):
+        """Not in its days of rest: one that waits doesn't hold the only free statue from the next."""
+        t = _int(_d(getattr(ctx.memory, "last_fired", None)).get(rule_))
+        return t is None or not 0 <= now - t < cfg[f"{rule_}_cooldown_ticks"]
 
     def dress(rule_, kind, word, top, why):
         """A free statue into the poorest hall of this kind worth less than `top`."""
         poor = [e for e in _l(_d(s.get("locations")).get("list")) if isinstance(e, dict) and e.get("type") == kind and _l(e.get("zones"))
                 and not e.get("inactive") and _int(e.get("value")) is not None and e["value"] < top
-                and zone_full_days(ctx.memory, _l(e["zones"])[0], now) is None]
+                and zone_full_days(ctx.memory, _l(e["zones"])[0], now) is None
+                and _n(_d(mine.get("dressed")).get(str(_l(e["zones"])[0]))) < cfg["saga_hall_statues"]]
         if not poor or "locations" in _d(s.get("_errors")):
             return 0
         e = min(poor, key=lambda e: e["value"])
         place(rule_, e["zones"][0], "statue", f"{why}: a {word} worth {e['value']} of the {top} it should be: a statue in it")
         return 1
     top = temple_worth(piety, cfg["saga_shrine_value"])
-    if top and spare > 0:
+    if top and spare > 0 and due("saga_shrine"):
         spare -= dress("saga_shrine", "TEMPLE", "temple", top, f"Piety {int(piety):+d}")
-    if guests >= 50 and spare > 0:
+    if guests >= 50 and spare > 0 and due("saga_tavern"):
         spare -= dress("saga_tavern", "INN_TAVERN", "tavern", temple_worth(guests, cfg["saga_shrine_value"]), f"Outsiders {int(guests):+d}")
     if court >= 50 and spare > 0 and "noble_demands" not in _d(s.get("_errors")):
         times = 1.5 if court < 100 else 2
@@ -111,7 +118,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
                   f"up to {int(times * r['need'])} though the office asks {r['need']}: a statue in it")
     things = cell_wants(justice)
     if things and "justice" not in _d(s.get("_errors")):
-        cells = _d(_d(getattr(ctx.memory, "ext", None)).get("saga")).get("cells")
+        cells = mine.get("cells")
         # (a chain still finds its floor: three free places at the least; nobody chained there now)
         for j in sorted((j for j in _l(_d(s.get("justice")).get("jails")) if isinstance(j, dict) and _int(j.get("id")) is not None),
                         key=lambda j: j["id"]):
@@ -124,16 +131,17 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 
 def record(action: dict, reply: dict, memory, now: int) -> None:
-    """A cell furnished is remembered: the report doesn't say what stands in it."""
-    if action.get("type") != "place_in_zone" or action.get("cell") is not True or _d(reply).get("ok") is not True or _d(reply).get("dry_run"):
+    """What was put into a cell or a hall is remembered: the report doesn't say what stands there."""
+    hall = action.get("shrine") is True or action.get("tavern") is True
+    if action.get("type") != "place_in_zone" or not (hall or action.get("cell") is True) or _d(reply).get("ok") is not True or _d(reply).get("dry_run"):
         return
     mine = memory.ext.get("saga")
     if not isinstance(mine, dict):                # (a save turns an empty {} into [])
         mine = memory.ext["saga"] = {}
-    if not isinstance(mine.get("cells"), dict):
-        mine["cells"] = {}
-    cells = mine["cells"]
-    k = str(action.get("zone_id"))
-    cells[k] = sorted({*_l(cells.get(k)), str(action.get("what"))})
+    name, k = "dressed" if hall else "cells", str(action.get("zone_id"))
+    if not isinstance(mine.get(name), dict):
+        mine[name] = {}
+    cells = mine[name]
+    cells[k] = _n(cells.get(k)) + 1 if hall else sorted({*_l(cells.get(k)), str(action.get("what"))})
     while len(cells) > 60:
         del cells[next(iter(cells))]

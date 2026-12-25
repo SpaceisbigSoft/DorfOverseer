@@ -73,6 +73,14 @@ def _():
     for e in s["locations"]["list"]:
         e["value"] = 900
     assert "saga_shrine" not in asks(s) and "saga_shrine" in asks(s, piety=100)
+    m, put = planner.Memory(), []
+    for _ in range(60):                                     # their worth never rises in the report: it ends all the same
+        p = asks(s, m, piety=100).get("saga_shrine")
+        if p is None:
+            break
+        put.append(p.action["zone_id"])
+        P.record(p.action, {"ok": True}, m, 5)
+    assert 0 < len(put) <= 6 * len(values) and max(map(put.count, put)) == 6, put
     assert P.temple_worth(200) <= 2000 and [P.temple_worth(v) for v in (-51, 0, 50, 100)] == [0, 400, 800, 1600]
     shown = {"show_halls": {"halls": [{"zone": 1, "kind": "temple"}, {"zone": 2, "kind": "tavern"}]}}
     for v, n in ((-100, 1), (0, 2)):
@@ -102,7 +110,7 @@ def _():
     p = asks(s, m2)["saga_cell"]
     assert p.action["what"] == "bed"
     P.record(p.action, {"ok": False, "error": "no free floor"}, m2, 5)
-    P.record({"type": "place_in_zone", "zone_id": 1, "what": "statue", "shrine": True}, {"ok": True}, m2, 5)
+    P.record({"type": "place_in_zone", "zone_id": 1, "what": "statue", "shrine": True}, {"ok": True, "dry_run": True}, m2, 5)
     assert "saga" not in m2.ext, "only what was placed is remembered"
     for j in s["justice"]["jails"]:
         j["free"] = 2
@@ -124,6 +132,9 @@ def _():
     assert got["saga_court"].action["zone_id"] == 77, "the one under its need is noble_value's"
     s["supplies"]["statues"] = 1
     assert set(asks(s, outsiders=100, deference=100, justice=100)) == {"saga_shrine"}
+    m = planner.Memory()
+    m.last_fired["saga_shrine"] = planner.abs_tick(s) - 1200
+    assert set(asks(s, m, outsiders=100, deference=100, justice=100)) == {"saga_tavern"}, "the temple's turn is over: the next"
     s["supplies"]["statues"], s["noble_demands"]["nobles"][0]["rooms"][0]["value"] = 5, 150
     assert "saga_court" not in asks(s, deference=60) and "saga_court" in asks(s, deference=100)
 

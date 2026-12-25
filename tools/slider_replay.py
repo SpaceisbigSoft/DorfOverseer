@@ -50,7 +50,8 @@ def worker(listing: str, out: str) -> int:
     rows: dict = {}
     for path in job["states"]:
         raw = json.dumps(R.read_state(path))
-        mine = rows[Path(path).name.split(".json")[0]] = {}
+        name = Path(path).name.split(".json")[0]
+        mine = rows[name if name not in rows else str(path)] = {}
         for name, v in [("", 0)] + [(n, e) for n in job["sliders"] for e in ENDS]:
             random.seed(0)
             clock[0] = 1_800_000_000.0

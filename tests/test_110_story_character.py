@@ -219,7 +219,7 @@ def _():
             W.culture_update(s2, m, [], "W#1")
         ages = [x for x in lines if x.get("event") == "beast"]
         assert (len(ages) == 1 and ages[0]["era"] == "The Age after Shulmik the Jackalowls") is on, (on, lines, said)
-        assert len(m.culture["eras"]) == (2 if on else 1)
+        assert len(m.culture["eras"]) == (2 if on else 1) and ("ages" in m.culture) is on
 
 
 if __name__ == "__main__":

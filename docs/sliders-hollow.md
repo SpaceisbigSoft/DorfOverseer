@@ -49,7 +49,7 @@ No meaning changed: each does what its words in the window say. Only in a fort o
 | Outsiders: "closed" - "a bigger tavern" | as before | as before | the poorest tavern dressed up to 1,600 |
 | Noble deference: "ignore" - "indulge them" | as before | as before | a room worth twice what the office asks |
 
-New at 0, for a fort whose sliders were never touched: one spare statue, temples up to 400, a bed in each cell.
+At most six statues are put into one hall. New at 0, for a fort whose sliders were never touched: one spare statue, temples up to 400, a bed in each cell.
 
 ## The list for the owner
 

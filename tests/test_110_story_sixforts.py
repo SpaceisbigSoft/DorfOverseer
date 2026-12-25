@@ -164,7 +164,7 @@ def _():
         assert code == 1 and "WRONG its seed" in text, text
         (docs / "DF-AI-B/config.json").write_text(json.dumps({**cfg(docs, "B"), "dfhack_port": 5003}), encoding="utf-8")
         assert run(docs, "--only", "D", "--as", "B", "--apply")[0] == 1, "it would play B's game"
-        for bad in (["--only", "G"], ["--as", "B"], ["--check", "--apply"]):
+        for bad in (["--only", "G"], ["--as", "B"], ["--check", "--apply"], ["--only", "D", "--twins"]):
             try:
                 with contextlib.redirect_stderr(io.StringIO()):
                     F.main(["--docs", t, *bad])

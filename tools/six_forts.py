@@ -119,6 +119,8 @@ def founded(docs: Path, letter: str, preset: str, charter: str) -> list[tuple[bo
     out = []
     try:
         cfg = json.loads((folder / "config.json").read_text(encoding="utf-8-sig"))
+        if not isinstance(cfg, dict):
+            raise ValueError("not an object")
         ready = wanted(cfg, letter, False, {letter: (preset, charter)}) == cfg
     except (OSError, ValueError, AttributeError, TypeError):
         cfg, ready = {}, False
@@ -149,8 +151,8 @@ def main(argv=None) -> int:
     ap.add_argument("--check", action="store_true", help="after the founding: what the forts' own files say; reads only")
     a = ap.parse_args(argv)
     only = "".join(sorted(set(re.sub(r"[\s,]", "", a.only.upper()))))
-    if set(only) - set(FORTS) or a.as_ and len(only) != 1 or a.check and (a.apply or a.twins):
-        ap.error("--only takes letters A to F; --as goes with one of them; --check goes with neither --apply nor --twins")
+    if set(only) - set(FORTS) or a.as_ and len(only) != 1 or a.twins and only or a.check and (a.apply or a.twins):
+        ap.error("--only takes letters A to F; --as goes with one of them; --twins is for all six; --check goes with neither --apply nor --twins")
     cast = {**CAST, only: CAST[a.as_]} if a.as_ else CAST
     if a.check:
         bad = False

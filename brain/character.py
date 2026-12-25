@@ -176,7 +176,7 @@ def age(history: dict, state: dict, now: int) -> str | None:
     if got is None:
         last = changed_year(history)
         if last is not None and year - last >= QUIET_YEARS:
-            n = sum(1 for e in ages if e.get("event") == "quiet") + 1
+            n = mine["quiets"] = (mine["quiets"] if _int(mine.get("quiets")) else sum(1 for e in ages if e.get("event") == "quiet")) + 1
             got = ("quiet", "The Quiet Age" if n == 1 else f"The {nth(n)} Quiet Age")
     if got is None:
         return None
