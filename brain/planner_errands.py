@@ -264,7 +264,8 @@ def turn_goals(s: dict, rows: list, memory, cfg: dict, allowed) -> list:
             from planner_missions_stops import _stopped
             turns = [g for g in ("raid", "tribute", "pillage") if g in allowed
                      and (g != "tribute" or on("missions_errands_on", cfg))
-                     and not refused_here(s, sid, memory, g) and not _stopped(s, g, cfg)]
+                     and not refused_here(s, sid, memory, g)
+                     and _d(_stopped(s, g, cfg)).get("step") != "intent"]      # (its row alone failed: the next goal)
             if turns:                                # the one after the last goal it was gone to for
                 past = [h[1] for h in hits_of(s, sid, memory, 10 ** 4) if h[1] in turns]
                 r = {**r, "goal": turns[(turns.index(past[-1]) + 1) % len(turns)] if past else turns[0]}
