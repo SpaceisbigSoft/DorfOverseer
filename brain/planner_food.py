@@ -225,7 +225,8 @@ def _food_store_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
         # 0 loose, all 282 pile tiles full, miasma for 82 citizens)
         in_shops = _int(items.get("in_shops"))
         loose = _int(items.get("loose")) + in_shops
-        if (tiles and used / tiles >= cfg["food_store_full_share"] and loose >= cfg["food_store_loose_min"]
+        from planner_stores import full_share           # (0.111) food waiting in the kitchens: sooner
+        if (tiles and used / tiles >= full_share(s, cfg, "food", cfg["food_store_full_share"]) and loose >= cfg["food_store_loose_min"]
                 and (ai_tiles < want * cfg["food_store_tiles_cap_factor"]
                      # (0.105.85) food rotting in the shops: room past the cap, to twice it
                      or (in_shops >= cfg["food_store_loose_min"]

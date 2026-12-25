@@ -116,6 +116,12 @@ def _barrow_order(p: dict, s: dict, cfg: dict, proposals: list) -> None:
 
 def _feeder_links(p: dict, cfg: dict, proposals: list) -> None:
     rows = [r for r in _l(p.get("feeders")) if isinstance(r, dict) and isinstance(r.get("pile_id"), int)]
+    r = next((r for r in rows if r.get("stray") and not r.get("linked")), None)
+    if r is not None:                        # (0.111) its shop's link is gone: open to all again
+        proposals.append(Proposal("feeder_link", {"type": "feeder_link", "pile_id": r["pile_id"], "unlink": True},
+                                  f"the {r.get('kind')}'s feeder takes from its links alone and feeds no workshop any more: "
+                                  "open it to all", 7))
+        return
     if not cfg.get("feeder_links_on"):
         def starved(r):                      # work waits and its one pile is empty: first, and soon
             return _int(r.get("jobs")) > 0 and _int(r.get("used")) <= 0

@@ -51,6 +51,8 @@ function set_terms(a)
         t.good_share = math.max(0, math.min(GOOD_SHARE_MAX, tonumber(a.good_share) or 0))
         t.good_profit = math.max(0, math.min(GOOD_PROFIT_MAX, tonumber(a.good_profit) or 0))
     end
+    if a.any_craft == true then t.any_craft = true end       -- (0.111) wood, bone and shell crafts to those who take them
+    if a.by_load == true then t.by_load = true end           -- (0.111) the dearest load first, a full bin before a ring
     if not a.dry_run then TERMS = t end
     return {ok = true, terms = t, dry_run = a.dry_run or nil}
 end
@@ -215,6 +217,46 @@ function has_wood(item)
     return not ok or yes
 end
 
+-- Anything of a creature in an item (bone, shell, horn, leather, silk ...); true when it can't be read
+function has_animal(item)
+    local ok, yes = pcall(function()
+        local function of(mt, mi)
+            local m = mt and dfhack.matinfo.decode(mt, mi) or dfhack.matinfo.decode(item)
+            return m == nil or m.mode == 'creature'
+        end
+        if of() then return true end
+        if item:hasImprovements() then
+            for _, imp in ipairs(item.improvements) do if imp.mat_type >= 0 and of(imp.mat_type, imp.mat_index) then return true end end
+        end
+        return false
+    end)
+    return not ok or yes
+end
+
+-- (0.111) May a craft of wood, bone, shell or the like go to the depot? Only while a caravan is about and
+-- none of those about takes offence at it (objects_to: not known, both). They were never sold before and
+-- lay in the workshops for years (forts A and B, 25 Dec).
+function other_craft(item, bad)
+    if not (TERMS and TERMS.any_craft) or not bad then return false end
+    return not (bad.wood and has_wood(item)) and not (bad.animal and has_animal(item))
+end
+
+-- What the caravans about object to, together; nil when none is about
+function objections()
+    local out
+    for _, c in ipairs(df.global.plotinfo.caravans) do
+        local ok, gone = pcall(function()
+            local T = df.caravan_state.T_trade_state
+            return c.time_remaining <= 0 or not (c.trade_state == T.Approaching or c.trade_state == T.AtDepot)
+        end)
+        if not (ok and gone) then
+            local b = objects_to(c)
+            out = {wood = b.wood or (out and out.wood) or false, animal = b.animal or (out and out.animal) or false}
+        end
+    end
+    return out
+end
+
 -- --- what else the fort sells ----------------------------------------------------------
 
 ARMOR_KINDS = {helms = 'HELM', armor = 'ARMOR', shields = 'SHIELD'}
@@ -258,8 +300,10 @@ end
 
 -- May the fort's good on the trade screen be given? was: ai-trade's own yes
 -- (its crafts). (The goods at the depot are there because bring() took them.)
-function may_give(item, was, bad)
+-- craft: it is one of the kinds of craft the fort sells, whatever it is made of
+function may_give(item, was, bad, craft)
     if not TERMS then return was end
+    if not was and craft and other_craft(item, bad) then return true end
     local kind = not was and sold_as(item) or nil
     if not was and not kind then return false end
     if kind and (TERMS[kind] or 0) <= 0 then return false end

@@ -308,7 +308,8 @@ def stuck_fallback(p, s: dict, memory, cfg: dict, now: int) -> dict | None:
 def full_stores(s: dict, cfg: dict) -> list:
     """Kinds whose stockpiles are nearly full (or missing) while things of
     that kind lie loose: fullest first."""
-    st = _d(_d(s.get("logistics")).get("storage"))
+    from planner_stores import full_share, storage_rows      # (0.111) clothing and what nobody can reach sorted out
+    st = storage_rows(s, cfg)
     if "error" in st:
         return []
     out = []
@@ -323,7 +324,7 @@ def full_stores(s: dict, cfg: dict) -> list:
         # all, any lying in the bowyer's or forge want one (the squads take
         # bolts only from a stockpile; Teacheroar's 524 never reached them)
         lmin = cfg.get("store_loose_min_ammo", 1) if (k == "ammo" and tiles == 0) else cfg["store_loose_min"]
-        if lz >= lmin and (tiles == 0 or used / tiles >= cfg["store_full_share"]):
+        if lz >= lmin and (tiles == 0 or used / tiles >= full_share(s, cfg, k, cfg["store_full_share"])):
             out.append((-(used / tiles if tiles else 1.0), -lz, k))
     kinds = [k for *_, k in sorted(out)]
     tidy = stone_tidiness(_traits(s) if isinstance(s.get("settings"), dict) else {}, cfg)

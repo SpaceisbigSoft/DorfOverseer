@@ -653,6 +653,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
             allow[kind] = False
             notes.append(why)
 
+    from planner_stores import storage_gap, storage_piles, storage_rows      # (0.111) room for what is made
     young = young_fort(s, cfg)
     beds = other.get("Bed", 0)
     # Beds of levels still being dug; once furnishing starts, the (planned) beds
@@ -727,11 +728,12 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
           # at most: Enxah's overnight run dug 35 in six game years, the
           # crafts and quarried stone filling each as it was finished
           and not (memory is not None and isinstance(memory.storage_started, int)
-                   and 0 <= abs_tick(s) - memory.storage_started < cfg["storage_gap_days"] * TICKS_PER_DAY)):
+                   and 0 <= abs_tick(s) - memory.storage_started < storage_gap(s, cfg) * TICKS_PER_DAY)):
         kinds = full_stores(s, cfg)
         small = memory is not None and (has_rule(memory.culture, "small_rooms") or has_rule(memory.culture, "small_storage"))
-        action = {"type": "start_project", "kind": "storage", "piles": kinds[:4], "room_size": 5 if small else 7}
-        st = _d(_d(s.get("logistics")).get("storage"))
+        action = {"type": "start_project", "kind": "storage", "piles": storage_piles(s, cfg, kinds, 5 if small else 7),
+                  "room_size": 5 if small else 7}
+        st = storage_rows(s, cfg)
         reason = ("stockpiles full, things lying about: " + "; ".join(
             f"{k.replace('_', ' ')} {_d(st.get(k)).get('used')}/{_d(st.get(k)).get('tiles')} tiles used, "
             f"{_d(st.get(k)).get('loose')} loose" for k in kinds[:4]) + ": dig more storage for them")
