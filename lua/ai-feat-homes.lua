@@ -227,7 +227,7 @@ function mind_quiet(a)
     local u, key = df.unit.find(id), tostring(id)
     if not u or not dfhack.units.isCitizen(u) then return no('no such citizen') end
     if d.list[key] then return no('already on lighter days') end
-    if d.out[key] then return no('off lighter days lately (you cleared the mark, or they did not help)') end
+    if d.out[key] then return no('off lighter days lately: they did not help, or you cleared the mark yourself') end
     local okl, live = pcall(function() return dfhack.units.isAdult(u) and dfhack.units.isSane(u) end)
     if not okl or live ~= true then return no('not a sane adult') end
     if u.military.squad_id ~= -1 then return no('a soldier: out of the squad first') end
