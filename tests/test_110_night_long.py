@@ -22,7 +22,15 @@ LINUX = sys.platform.startswith("linux")
 
 
 def test(name):
-    return _test(name) if LINUX else (lambda _fn: skip(name, "needs /proc"))
+    """Made-up games are processes read from /proc: anywhere else each test counts as skipped."""
+    def wrap(fn):
+        def run():
+            if not LINUX:
+                skip("needs /proc")
+            fn()
+        run.__module__ = fn.__module__            # (the harness runs only the tests of the file being run)
+        return _test(name)(run)
+    return wrap
 
 
 def told(d):
@@ -89,13 +97,13 @@ def _():
     with NF.Pc() as pc:
         before = pc.saves()
         d = pc.job(until=time.time() + 100)
-        pc.start(d)
+        p = pc.start(d)
         assert pc.wait(lambda: (d / "run.json").is_file() and "first_tick" in (d / "run.json").read_text()), told(d)
         (pc.game / "broken").write_text("")
         for pid, line in pc.mine():
             if line.rstrip().endswith("df.exe"):
                 os.kill(pid, 9)
-        pc.wait(lambda: (d / "result.json").is_file(), 60)
+        assert p.wait(90) == 1, told(d)          # (its end, not result.json: that is written before it ends)
         r = pc.result(d)
         assert r["outcome"] == "broke" and "started 3 times" in r["why"], (r, told(d))
         assert any("nothing more is tried" in x for x in r["alerts"]), r["alerts"]
