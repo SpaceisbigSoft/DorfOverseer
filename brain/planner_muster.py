@@ -19,7 +19,7 @@ lie in a bin (squads on staggered training held 39% of theirs).
     squad without `min_squad_to_fight` soldiers ready stays at the spot.
   * no waiting for an enemy not seen to be outside, a thief, one near the spot already, a
     berserk or changed dwarf (no threat row), a small animal, or for squads
-    already out.
+    already out; nor for a squad that joins a fight others are out at (0.109.4 _joins).
   * the unarmed soldiers of a squad that goes stay behind (muster_stay,
     lua/ai-feat-muster.lua).
 
@@ -44,6 +44,8 @@ CONFIG = {
     "muster_small_power": 3.0,     # enemies weaker than this together (threat_power; 3 is about a dwarf's
                                    # size as DF counts it, ~6,000): no waiting
     "muster_there_share": 0.7,     # of the soldiers standing at the spot: they set out
+    "muster_join_on": True,        # (0.109.4) a squad added to a sortie already out goes straight after it
+    "muster_join_share": 0.5,      # ...when more than this much of its enemies (threat_power) is on orders of squads out
     "muster_off_s": 30,            # the fight no longer wanted for this long: the squads go home (real seconds)
     "muster_unarmed_stay": True,   # the unarmed soldiers of a squad that goes stay at the spot
     "muster_losses_on": True,      # a fight's losses are judged against the squads that fought (fight_losses)
@@ -252,6 +254,22 @@ def _there(s: dict, squads: list, cfg: dict, at: dict) -> bool:
     return n > 0 and near >= n * float(conf(cfg, "muster_there_share"))
 
 
+def _joins(squads, rows: list, cfg: dict) -> bool:
+    """(0.109.4) Squads fit to fight are out at most of these enemies already: whoever is sent now
+    goes after them. 24 Dec: three squads left at once (a cycle of 48 s: no waiting, and no record of
+    it), nine more goblins came in, and the fourth squad gathered alone for a game day behind them.
+    By power, not heads: a squad out at a thief is no sortie against the giantess who comes next.
+    Asked only before a gathering begins: one that began goes on to its own end."""
+    if not conf(cfg, "muster_join_on"):
+        return False
+    from planner_military_threats import threat_power
+    on = {i for q in squads if q.get("ai_orders") and may_go(q, cfg) for i in _nums(q.get("kill_ids"))}
+    if not on:
+        return False
+    power = [(t.get("id") in on, threat_power(t)) for t in rows]
+    return sum(p for yes, p in power if yes) > float(conf(cfg, "muster_join_share")) * sum(p for _y, p in power)
+
+
 def _still_wanted(s: dict, cfg: dict, key: str, ids: list, rows: dict) -> bool:
     """The lone rule (planner_siege's wildlife or caravan guard) would still
     send a squad at these: it can't say so itself while its squad gathers."""
@@ -425,6 +443,9 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         names = ", ".join(sorted({str(t.get("name") or "?") for t in rs}))[:60]
         qs = [q for _p, q, _i in ps]
         why = "close, weak or on a dwarf: no waiting" if at else "no spot inside known to gather at"
+        if (not go and key == "attack" and not isinstance(r, dict) and any(may_go(q, cfg) for q in qs)
+                and _joins(squads.values(), rs, cfg)):
+            go, why = True, "after the squads already out: no waiting"
         if not go:
             if not isinstance(r, dict):
                 if gap > limit:
