@@ -37,6 +37,15 @@ faster_report_min_ms) with nothing dangerous about:
   done in danger, clears it as before;
 - a day report that shows a danger is followed by the full one at once.
 `faster_report_on` False: exactly the old rule.
+
+(0.110, 2.7 second round: `faster_turns_on`) By turns instead of all at once. The full report comes
+every `faster_report_full_days` game days, a day report on each day between, and a slow section
+is read beside it when its own turn is up (TURN_DAYS): no day pays for all of them. In danger too: a day of
+danger reads everything but what no danger concerns (LEAVES: labours, farms, halls, ...), which goes
+on by turns; those of the slow ones a fight may need (DANGER_DAILY) are read each day. A report between the
+days stands on nothing older than a day in danger, or the full one is read (over_day). An action in danger
+that names no section has everything read again but the leaves its rule did not read.
+`faster_turns_on` False: the full report every second calm day, as above.
 """
 
 from __future__ import annotations
@@ -60,6 +69,8 @@ DAY_TICKS = TICKS_PER_DAY
 FASTER_CONFIG = {
     "faster_report_on": True,        # (0.110, 2.7) False: the full report each game day, as before
     "faster_report_min_ms": 600,     # the last full report cost this much: a grown fort
+    "faster_turns_on": True,         # (0.110) False: the full report every second calm day, none skipped in danger
+    "faster_report_full_days": 4,    # game days from one full report to the next (a new year has its own)
 }
 PLANNER_CONFIG.update({k: v for k, v in FASTER_CONFIG.items() if k not in PLANNER_CONFIG})
 # cached by the bridge (SECTION_CACHE_DAYS): a day's report would mostly be sent the same copy
@@ -70,6 +81,19 @@ SLOW_CACHED = frozenset("""room_gaps planned needs registry noble_rooms location
 # order_desk, read against live orders; infection, syndromes, deep: they kill.)
 SLOW_LIVE = frozenset("""labor offices siege_lane miasma wood farms farms_kitchen cleanup caverns stuck traffic
     floors landmarks smoothing renewal forestry provisions hauling""".split())
+# (0.110) the slow sections of the second round of tracks, and older ones as slow to change: read by turns only
+SLOW_TURNS = frozenset("""stock_word bodies stores_watch crafts_watch zoo_watch finished show_halls built_watch
+    buildings herd saga_people""".split())
+# game days from one reading of a slow section to the next (what the acting rule read is read again at once,
+# whatever this says). 2 where none is given; a cached one is sent from the bridge's cache until it is due there.
+TURN_DAYS = {"offices": 4, "siege_lane": 4, "cleanup": 4, "traffic": 4, "landmarks": 4, "renewal": 4, "forestry": 4,
+             "floors": 3, "smoothing": 3, "crafts_watch": 4, "zoo_watch": 4, "show_halls": 3, "herd": 3, "saga_people": 4,
+             "room_gaps": 4, "registry": 3, "noble_rooms": 3, "locations": 3, "petitions": 3, "diplomacy": 7, "crossings": 7,
+             "missions": 4, "citizens_taste": 4, "constructions": 4, "food_store": 3, "noble_demands": 4, "pile_links": 4,
+             "paper": 4, "artifacts": 4, "killzones": 3, "benches": 4, "logistics": 4, "industry": 7}
+TURN_USUAL = 2
+# of the slow ones, those a fight, a siege or a shut-in fort may need: each day while there is danger
+DANGER_DAILY = frozenset("siege killzones siege_lane food_store provisions homes".split())
 # actions that change none of these sections, whatever their rule read
 ORDER_ACTIONS = frozenset({"work_order", "cancel_work_order", "orders_first", "dismiss_alerts"})
 ORDER_LEAVES = frozenset({"labor", "offices", "siege_lane", "miasma", "cleanup", "caverns", "traffic", "floors",
@@ -97,8 +121,8 @@ def after_actions(last_full: dict, results, calm: bool = False) -> list[str] | N
     report, or clear it (None returned) when that can't be known. calm: nothing
     dangerous in the report acted on (the 2.7 rule may stand in for a full one)."""
     names = invalidated(results) if KEEP_AFTER_ACTIONS else None
-    if names is None and calm and KEEP_AFTER_ACTIONS and grown(last_full):
-        names = _by_rule(last_full, results)
+    if names is None and (calm or turns()) and KEEP_AFTER_ACTIONS and grown(last_full):
+        names = _by_rule(last_full, results, calm)
     if names is None or not isinstance(last_full.get("state"), dict):
         last_full.clear()
         return None
@@ -121,7 +145,9 @@ def calm(state=None) -> bool:
         if state is not None:
             from digest import normalize
             s = json.loads(json.dumps(state))        # (the rules' own shape: an empty Lua table is no unread section)
-            s.pop("_errors", None)
+            bad = s.pop("_errors", None)
+            if isinstance(bad, dict) and any(k in bad for k in game_speed.watched()):
+                return False                         # (its empty default would read as calm once the mark is gone)
             return not game_speed.danger(normalize(s) or s)
         return game_speed.LAST["at"] is not None and not game_speed.LAST["why"]
     except Exception:  # noqa: BLE001  (not known to be calm)
@@ -136,9 +162,31 @@ def grown(last_full: dict) -> bool:
     return bool(_cfg("faster_report_on")) and isinstance(ms, (int, float)) and ms >= _cfg("faster_report_min_ms")
 
 
+def turns() -> bool:
+    """The slow sections by turns (else the full report every second calm day)."""
+    return bool(_cfg("faster_report_on") and _cfg("faster_turns_on"))
+
+
 def limit_ticks(last_full: dict) -> int:
-    """How old the kept report may be for a pulse to stand on it."""
-    return 2 * DAY_TICKS if grown(last_full) and calm() else DAY_TICKS
+    """How old the kept report may be for a pulse to stand on it (in danger over_day() looks at each section)."""
+    if not grown(last_full):
+        return DAY_TICKS
+    if turns():
+        return int(_cfg("faster_report_full_days") * DAY_TICKS)
+    return 2 * DAY_TICKS if calm() else DAY_TICKS
+
+
+def leaves() -> frozenset:
+    """The slow sections no danger concerns."""
+    return (SLOW_CACHED | SLOW_LIVE | SLOW_TURNS) - DANGER_DAILY
+
+
+def over_day(last_full: dict, pulse: dict) -> list[str]:
+    """The kept sections this pulse did not bring that were read over a game day ago, the leaves apart: no
+    report in danger stands on them. A section never seen read counts as the full report's."""
+    ages = kept_ages(last_full, pulse, None)
+    known = _known(last_full.get("state"))
+    return sorted(k for k, a in ages.items() if a["days"] > 1 and k in known and k not in leaves() and k not in ("date",))
 
 
 def day_tier(last_full: dict, now: int) -> str:
@@ -147,23 +195,44 @@ def day_tier(last_full: dict, now: int) -> str:
     full = last_full.get("state")
     d = full.get("date") if isinstance(full, dict) else None
     t = _tick(full)
-    if t is None or not isinstance(d.get("year"), int) or not grown(last_full) or not calm():
+    if t is None or not isinstance(d.get("year"), int) or not grown(last_full) or not (turns() or calm()):
         return "daily"
     year, tick = divmod(now, 336 * DAY_TICKS)
-    return "day" if d["year"] == year and 0 <= tick - t < 2 * DAY_TICKS else "daily"
+    last_full["day_at"] = tick
+    return "day" if d["year"] == year and 0 <= tick - t < limit_ticks(last_full) else "daily"
 
 
-def day_sections(last_full: dict) -> list[str]:
-    """The sections of the kept report a day report reads beside the pulse's own."""
+def _known(full) -> dict:
+    """What the bridge calls a section, by the full report's perf section: also those that were nil then."""
+    p = full.get("perf") if isinstance(full, dict) else None
+    known = p.get("sections") if isinstance(p, dict) else None
+    return known if isinstance(known, dict) else {}
+
+
+def day_sections(last_full: dict, danger: bool = False) -> list[str]:
+    """The sections a day report reads beside the pulse's own: all but the slow ones, and of these those
+    whose turn it is (danger: every one but the leaves)."""
     full = last_full.get("state")
-    if not isinstance(full, dict):
-        return []
-    p = full.get("perf")
-    known = p.get("sections") if isinstance(p, dict) else None      # (what the bridge calls a section)
-    if not isinstance(known, dict):
-        return []
-    skip = SLOW_CACHED | SLOW_LIVE | {"date"} | set(META) | set(last_full.get("pulse_keys") or [])
-    return sorted(k for k in full if k in known and k not in skip)
+    known = _known(full)
+    slow = SLOW_CACHED | SLOW_LIVE | (SLOW_TURNS if turns() else frozenset())
+    skip = {"date"} | set(META) | set(last_full.get("pulse_keys") or [])
+    out = [k for k in known if isinstance(k, str) and k not in slow and k not in skip]
+    if turns():
+        out += [k for k in slow if k in known and k not in skip
+                and (danger and k in DANGER_DAILY or _turn_up(last_full, k))]
+    return sorted(out)
+
+
+def _turn_up(last_full: dict, name: str) -> bool:
+    """Whether a slow section was read long enough ago (the bridge's own cache age counted in)."""
+    t0, now = _tick(last_full.get("state")), last_full.get("day_at")
+    at = last_full.get("read_at") if isinstance(last_full.get("read_at"), dict) else {}
+    ra = at.get(name) if isinstance(at.get(name), dict) else {}
+    t = ra.get("tick") if isinstance(ra.get("tick"), int) else t0
+    if not isinstance(now, int) or not isinstance(t, int):
+        return True
+    age = (now - t) / DAY_TICKS + float(ra.get("base") or 0.0)
+    return age > TURN_DAYS.get(name, TURN_USUAL) - 0.5         # (a day's look comes 1.0 to 1.1 days after the last)
 
 
 def own_keys(pulse: dict, asked) -> list[str]:
@@ -183,9 +252,15 @@ def drop_gone(last_full: dict, pulse: dict, asked) -> None:
                 full.pop(n, None)
 
 
-def _by_rule(last_full: dict, results) -> list[str] | None:
+def _by_rule(last_full: dict, results, calm_now: bool = True) -> list[str] | None:
     """What to read again after actions some of which name no section (see the top)."""
-    names = day_sections(last_full)
+    slow = SLOW_LIVE | (SLOW_CACHED | SLOW_TURNS if turns() else frozenset())
+    if turns():                     # (what is due by turns the day's own report asks for)
+        keep = slow - (frozenset() if calm_now else DANGER_DAILY)
+        skip = {"date"} | set(META) | set(last_full.get("pulse_keys") or [])
+        names = sorted(k for k in _known(last_full.get("state")) if k not in keep and k not in skip)
+    else:
+        names = day_sections(last_full)
     for p, r in results or []:
         got = invalidated([(p, r)])
         if got is None:
@@ -194,11 +269,11 @@ def _by_rule(last_full: dict, results) -> list[str] | None:
             if not isinstance(r, dict) or not isinstance(r.get("ok"), bool):
                 return None                       # a lost answer: nobody knows what it did
             if kind in ORDER_ACTIONS:
-                got = (reads or frozenset()) & (SLOW_LIVE - ORDER_LEAVES)
+                got = (reads or frozenset()) & (slow - ORDER_LEAVES)
             elif reads is None:
                 return None
             else:
-                got = reads & SLOW_LIVE
+                got = reads & slow
         names += [n for n in sorted(got) if n not in names]
     return names
 
@@ -207,6 +282,15 @@ def stale(last_full: dict) -> list[str]:
     """The sections the next pulse must read again ([] for none)."""
     s = last_full.get("stale")
     return [n for n in s if isinstance(n, str)] if isinstance(s, list) else []
+
+
+def built(pulse) -> set:
+    """What a report's bridge built, those that came out nil too (perf.sections; sections_extra; its keys)."""
+    out = set(_known(pulse))
+    if isinstance(pulse, dict):
+        extra = pulse.get("sections_extra")
+        out |= {k for k in pulse if isinstance(k, str)} | {n for n in (extra if isinstance(extra, list) else []) if isinstance(n, str)}
+    return out
 
 
 def has_sections(report, names) -> bool:

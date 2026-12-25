@@ -720,8 +720,9 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                             else f"Couldn't save the game: {r.get('error')}")
                     except (BridgeError, DFHackError) as e:
                         say(f"Couldn't save the game: {e}")
-        if state.get("tier") in (None, "daily", "survey"):
-            keep_state(state, key)
+        if state.get("tier") in (None, "daily", "survey", "day"):
+            if state.get("tier") != "day":
+                keep_state(state, key)
             probe_gear(bridge, state, key)
             probe_posts(bridge, state, key)
         try:

@@ -124,6 +124,7 @@ local function unit_danger(u, ctx)
     local why = U.isGreatDanger(u) and 'a great beast' or U.isNightCreature(u) and 'a night creature'
         or U.isDanger(u) and 'a dangerous creature' or nil
     if why and not out_of_reach(u, ctx) then return why end
+    ctx.away = why ~= nil or nil
     return nil
 end
 
@@ -144,6 +145,42 @@ local function squad_out()
     end
 end
 
+-- (0.110) What tells a creature that was no danger from the one it is now: its race, civilisation, mood, curses and
+-- flags as DF keeps them. With all of these unchanged the full test is not asked again at every look, only at each
+-- FULL_EVERY-th; whoever is new, changed or was a danger is asked at each. nil (can't be read so): always asked.
+FULL_EVERY = 3
+local HARMLESS, LOOKS = {}, 0
+local function mark(u)
+    local ok, m = pcall(function()
+        local a, b, c, d = u.flags1.whole, u.flags2.whole, u.flags3.whole, u.flags4.whole
+        if type(a) ~= 'number' or type(b) ~= 'number' or type(c) ~= 'number' or type(d) ~= 'number' then return nil end
+        local e, f = u.curse.add_tags1.whole, u.curse.add_tags2.whole          -- (a syndrome's: crazed, against all life)
+        if type(e) ~= 'number' or type(f) ~= 'number' then return nil end
+        return table.concat({a, b, c, d, e, f, u.race, u.civ_id, u.mood}, ':')
+    end)
+    return ok and m or nil
+end
+
+local function scan(ctx)
+    LOOKS = LOOKS + 1
+    local full = LOOKS % FULL_EVERY == 0
+    local before, now = HARMLESS, {}
+    HARMLESS = now
+    for _, u in ipairs(df.global.world.units.active) do
+        local m = mark(u)
+        if m and not full and before[u.id] == m then
+            now[u.id] = m
+        else
+            local oku, why = pcall(unit_danger, u, ctx)
+            if not oku then why = 'a unit that could not be read' end
+            if why then return {why = why, id = u.id} end
+            -- (one of a dangerous kind the dwarves can't be reached by: its way may open, asked each time)
+            if m and not ctx.away then now[u.id] = m end
+            ctx.away = nil
+        end
+    end
+end
+
 -- the first danger: {why, id}, or nil. What can't be read is one.
 function look(sealed, fights)
     local ctx = {sealed = sealed or {}}
@@ -151,20 +188,11 @@ function look(sealed, fights)
     if not oka then return {why = 'the alarm could not be read'} end
     if alarm then return {why = 'the civilian alarm'} end
     local found
-    local ok = pcall(function()
-        for _, u in ipairs(df.global.world.units.active) do
-            local oku, why = pcall(unit_danger, u, ctx)
-            if not oku then why = 'a unit that could not be read' end
-            if why then
-                found = {why = why, id = u.id}
-                return
-            end
-        end
-    end)
+    local ok = pcall(function() found = scan(ctx) end)
     if not ok then return {why = 'the units could not be read'} end
     if not found and fights then
         local okf, f = pcall(squad_out)
-        found = okf and f or nil            -- (unread: the report's own look at the squads stands)
+        found = not okf and {why = 'the squads could not be read'} or f
     end
     return found
 end
@@ -242,6 +270,7 @@ function act_game_speed(a)
         if type(id) == 'number' then sealed[id] = true end
     end
     S.fights = a.fights == true or nil
+    HARMLESS = {}                        -- (who is sealed in may have changed)
     if cap > low then
         local gone = halted_or_away(cap)
         if gone then return answer(S, {ok = false, error = 'not raised: ' .. gone}) end
@@ -252,7 +281,7 @@ function act_game_speed(a)
     if not ok then return answer(S, {ok = false, error = err}) end
     S.low, S.sealed = low, sealed
     if cap > low then
-        S.lowered = nil
+        S.lowered, S.seen = nil, nil
         start(S)
     else
         stop(S)
@@ -263,10 +292,24 @@ end
 function game_speed_section()
     local S = state()
     owners(S)
-    local r = answer(S, {low = S.low, base = S.base, lowered = S.lowered, watching = S.timer ~= nil, back = S.back})
+    local r = answer(S, {low = S.low, base = S.base, lowered = S.lowered, watching = S.timer ~= nil, back = S.back,
+                         fights = S.fights == true})
     if not r.cap then return {error = "DF's cap could not be read"} end
     -- after the watcher lowered it: is a danger it sees still there?
-    if S.lowered and r.ours then r.danger = look(S.sealed, S.fights) end
+    -- (0.110) the one it was is asked first; the whole map again at most every WATCH_TICKS
+    if S.lowered and r.ours then
+        local okt, t = pcall(function() return df.global.cur_year * 403200 + df.global.cur_year_tick end)
+        local oku, why = pcall(function()
+            local u = S.lowered.id and df.unit.find(S.lowered.id)
+            return u and unit_danger(u, {sealed = S.sealed or {}}) or nil
+        end)
+        if oku and why then r.danger = {why = why, id = S.lowered.id}
+        elseif okt and S.seen and t >= S.seen.t and t - S.seen.t < WATCH_TICKS then r.danger = S.seen.d
+        else
+            r.danger = look(S.sealed, S.fights)
+            S.seen = okt and {t = t, d = r.danger} or nil
+        end
+    end
     return r
 end
 

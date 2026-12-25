@@ -59,6 +59,12 @@ FPS_CONFIG = {
 
 READ = ("others_on_map", "civ_alert", "threats", "world", "hazards", "tantrums", "military")   # what danger() goes by
 
+
+def watched() -> tuple:
+    """The sections danger() goes by now; the fights only while they hold the cap (fps_fights_on)."""
+    return READ + (("fights",) if _fight_on() else ())
+
+
 NEAR_CHANGE = "a cursed dwarf near the change"       # (ruler_place.danger knows it by this)
 
 LAST: dict = {}                  # the last report's word (note_report)
@@ -69,7 +75,7 @@ def reset() -> None:
     LAST.clear()
     LAST.update(at=None, why="no report yet", calm_at=None, calm_tick=None, calm_n=0, tick=None,
                 cap=None, ours=False, owner=False, have=False, pop=None, sealed=[], calm_s=FPS_CONFIG["fps_calm_s"],
-                gaps=[], pace_cap=None, urgent="")
+                gaps=[], pace_cap=None, urgent="", fights=None)
 
 
 reset()
@@ -157,7 +163,7 @@ def danger(s: dict, memory=None) -> str:
     if not isinstance(s.get("civ_alert"), bool):
         return "the civilian alarm could not be read"
     # (a section that failed is an empty default by now: digest.normalize)
-    bad = [k for k in READ if k in _d(s.get("_errors")) or "error" in _d(s.get(k))]
+    bad = [k for k in watched() if k in _d(s.get("_errors")) or "error" in _d(s.get(k))]
     if bad:
         return f"the report's {bad[0]} could not be read"
     sieges = _d(s.get("world")).get("sieges")        # (none at all: the field is left out)
@@ -229,6 +235,7 @@ def note_report(s: dict, memory=None, cfg: dict | None = None, now: float | None
         keep_pace(tick, g.get("cap"), g.get("ours") is True)
     LAST.update(at=now, why=why, tick=tick, sealed=sealed, have=_num(g.get("cap")),
                 cap=g["cap"] if _num(g.get("cap")) else None, ours=g.get("ours") is True,
+                fights=g["fights"] if isinstance(g.get("fights"), bool) else None,
                 owner=g.get("owner") is True, pop=pop if util.is_int(pop) else None,
                 calm_s=calm_s if _num(calm_s) else FPS_CONFIG["fps_calm_s"])
 
@@ -243,6 +250,8 @@ def note_urgent(pace) -> None:
         from urgent_pace import PLANNER_CONFIG as cfg
         first = pace.every and pace.every <= cfg.get("urgent_pace_ticks", 300)
         LAST["urgent"] = ", ".join(pace.now) if first else ", ".join(pace.rose)
+        if LAST["urgent"] and _fight_on():           # the calm is counted anew once it is over
+            LAST.update(calm_at=None, calm_tick=None, calm_n=0)
     except Exception:  # noqa: BLE001  (not known: the report's own word stands)
         LAST["urgent"] = ""
 
@@ -320,7 +329,8 @@ class Governor:
         if why == "calm" and top < self.cap:
             why = "calm; faster than this the AI doesn't keep up"
         if _num(LAST["cap"]) and abs(LAST["cap"] - cap) < 0.5:
-            return
+            if not (LAST["ours"] and cap > DANGER_CAP and LAST["fights"] in (True, False) and LAST["fights"] != _fight_on()):
+                return                   # (0.110) else the watcher in the game goes by another run's switch: told anew
         if not LAST["ours"] and cap < top:
             return                       # DF's own cap, never raised by us yet: nothing to lower
         if cap > LAST["cap"] and not calm_ready(now):
@@ -328,6 +338,7 @@ class Governor:
         r = self._act(bridge, {"type": "game_speed", "cap": cap, "low": min(self.cap, DANGER_CAP),
                                "sealed": LAST["sealed"], **({"fights": True} if _fight_on() else {})}, now)
         if r and r.get("ok"):
+            LAST["fights"] = _fight_on()
             self._tell(f"Game speed: the cap is {cap} ticks a second now ({why}).")
 
 

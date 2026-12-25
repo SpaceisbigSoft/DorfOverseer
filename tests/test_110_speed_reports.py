@@ -1,4 +1,4 @@
-"""(0.110, 2.7) The full report every second calm day in a grown fort (brain/report_keep.py).
+"""(0.110, 2.7) The full report every second calm day in a grown fort, and by turns (brain/report_keep.py).
 
     python tests/test_110_speed_reports.py
 """
@@ -32,6 +32,7 @@ CALM = {"others_on_map": {"threats": []}, "civ_alert": False, "threats": {"were"
 def _before():
     overseer.LAST_FULL.clear()
     PLANNER_CONFIG["faster_report_on"] = True
+    PLANNER_CONFIG["faster_turns_on"] = False        # (the first round's rule; the turns have their own tests below)
     rk.KEEP_AFTER_ACTIONS = True
     game_speed.reset()
     game_speed.LAST.update(at=1.0, why="")
@@ -62,6 +63,7 @@ class Game:
         extra = [n for n in sections or [] if n in self.s["perf"]["sections"] and n not in PULSE]
         out = {k: v for k, v in out.items() if k in PULSE + extra + ["perf", "_timing"]}
         out["tier"] = "pulse"
+        out["perf"]["sections"] = {k: v for k, v in out["perf"]["sections"].items() if k in PULSE + extra}
         if extra:
             out["sections_extra"] = extra
         return out
@@ -185,10 +187,119 @@ def _():
     blk = LUA[LUA.index("SECTION_CACHE_DAYS = {"):]
     cached |= set(re.findall(r"(\w+) = \d", blk[:blk.index("}")]))
     assert rk.SLOW_CACHED == cached, rk.SLOW_CACHED ^ cached
-    assert not (rk.SLOW_LIVE | rk.SLOW_CACHED) & (set(PULSE) | set(rk.KEPT_CRITICAL) - {"killzones"})
+    assert not rk.SLOW_TURNS & (rk.SLOW_LIVE | rk.SLOW_CACHED)
+    assert set(rk.TURN_DAYS) | rk.DANGER_DAILY <= rk.SLOW_TURNS | rk.SLOW_LIVE | rk.SLOW_CACHED
+    assert not (rk.SLOW_LIVE | rk.SLOW_CACHED | rk.SLOW_TURNS) & (set(PULSE) | set(rk.KEPT_CRITICAL) - {"killzones"})
     everything = LUA + "".join(p.read_text(encoding="utf-8") for p in (ROOT / "lua").glob("ai-feat-*.lua"))
-    for n in rk.SLOW_LIVE:
+    for n in rk.SLOW_LIVE | rk.SLOW_TURNS:
         assert re.search(rf"\b{n} = ", everything), n
+
+
+def turns(g):
+    PLANNER_CONFIG["faster_turns_on"] = True
+    g.day()
+    return g
+
+
+SLOW = {"labor": {"n": 1}, "offices": {"n": 1}, "siege_lane": {"n": 1}, "killzones": {"n": 1}, "stock_word": {"n": 1}}
+
+
+@test("by turns: the full report every fourth day, each slow section on its own day between, none older than its turn")
+def _():
+    g = turns(Game(report(**SLOW)))
+    read = {k: [0] for k in SLOW}
+    tiers = []
+    for day in range(1, 13):
+        for k in SLOW:
+            g.s[k] = {"n": day}
+        tier, s = g.day()
+        tiers.append(tier)
+        for k in SLOW:
+            if s[k]["n"] == day:
+                read[k].append(day)
+        assert s["supplies"] == {"n": 1} and (tier == "daily" or "supplies" in g.calls[-1][1])
+        assert s["tier"] == tier
+    assert tiers.count("daily") == 3, tiers
+    gaps = {k: max(b - a for a, b in zip(v, v[1:])) for k, v in read.items()}
+    assert all(gaps[k] <= rk.TURN_DAYS.get(k, rk.TURN_USUAL) for k in SLOW), gaps
+    assert gaps["labor"] == 2 and gaps["offices"] >= 3, gaps
+
+
+@test("by turns, in danger: a day report with all but the leaves; the first sight of it is followed by a full one")
+def _():
+    g = turns(Game(report(**SLOW)))
+    g.day()
+    g.s["civ_alert"] = True
+    for k in SLOW:
+        g.s[k] = {"n": 7}
+    tier, s = g.day()                                  # the lane was last read two days ago: not in danger
+    assert tier == "day" and g.calls[-1] == (None, None) and s["siege_lane"] == {"n": 7}
+    game_speed.LAST["why"] = "the civilian alarm"
+    for k in SLOW:
+        g.s[k] = {"n": 8}
+    tier, s = g.day()
+    assert tier == "day" and g.calls[-1][0] == "pulse", g.calls[-1]
+    assert s["siege_lane"] == s["killzones"] == {"n": 8} and s["offices"] == {"n": 7}
+    assert not rk.DANGER_DAILY & rk.leaves()
+
+
+@test("(the review) an event's pulse that shows a danger does not stand on sections over a day old")
+def _():
+    for on in (False, True):
+        overseer.LAST_FULL.clear()
+        g = Game(report(tick=5000, **SLOW))
+        PLANNER_CONFIG["faster_turns_on"] = on
+        g.day(0)
+        assert g.day()[0] == "day"
+        g.s["date"]["tick"], g.s["civ_alert"] = 6500, True
+        s = overseer.get_state(g, "pulse")
+        assert g.calls[-1] == (None, None) and s["tier"] == "daily", (on, g.calls[-1])
+    g.s["date"]["tick"] = 6800                         # (read 300 ticks ago: the pulse is enough)
+    overseer.get_state(g, "pulse")
+    assert g.calls[-1][0] == "pulse"
+
+
+@test("(the review) a section the bridge did not build though asked: the full report")
+def _():
+    for on in (False, True):
+        overseer.LAST_FULL.clear()
+        g = Game(report())
+        PLANNER_CONFIG["faster_turns_on"] = on
+        g.day()
+        real = g.state
+        g.state = lambda include_units=True, tier=None, sections=None: real(include_units, tier, [])
+        g.s["supplies"] = {"n": 9}
+        assert g.day()[1]["supplies"] == {"n": 9} and g.calls[-1][0] is None
+
+
+@test("(the review) a section that was nil in the full report is asked for, and there once it has something")
+def _():
+    s0 = report()
+    s0["perf"]["sections"]["seldom"] = 0.0
+    g = turns(Game(s0))
+    assert "seldom" in rk.day_sections(overseer.LAST_FULL)
+    g.day()
+    assert g.calls[-1][0] == "pulse"
+    g.s["seldom"] = {"n": 1}
+    assert g.day()[1]["seldom"] == {"n": 1}
+
+
+@test("(the review) a report with a failed danger section is not calm")
+def _():
+    s = report()
+    assert rk.calm(s)
+    assert not rk.calm({**s, "_errors": {"military": "x"}}) and rk.calm({**s, "_errors": {"farms": "x"}})
+
+
+@test("by turns: an action in danger that names no section leaves only the leaves its rule did not read")
+def _():
+    g = turns(Game(report(**SLOW)))
+    got = rk.after_actions(overseer.LAST_FULL, [(rule("civ_alert", ["offices", "threats"]), {"ok": True})], calm=False)
+    assert {"supplies", "siege_lane", "killzones", "offices"} <= set(got) and "labor" not in got, got
+    overseer.LAST_FULL.pop("stale")
+    got = rk.after_actions(overseer.LAST_FULL, [(rule("civ_alert", ["offices"]), {"ok": True})], calm=True)
+    assert "offices" in got and not {"labor", "siege_lane"} & set(got)
+    assert rk.after_actions(overseer.LAST_FULL, [(rule("civ_alert"), {"ok": True})], calm=False) is None
 
 
 @test("perf.jsonl: the day reports, the reports' whole time and who is on the map")
@@ -200,6 +311,12 @@ def _():
     row = m.note("k", 1200, 900.0, 2, {"total_ms": 600.0, "sections": {}, "units": {"citizens": 90}}, state=st)
     assert row["day"] == 1 and row["day_ms"] == 600.0 and row["reports_ms"] == 600.0 and row["pulse"] == row["full"] == 0
     assert row["units"] == {"citizens": 90}
+    import bridge
+    m.note("k", 2400, 900.0, 2)
+    bridge.note_call_ms(100.0, 20)
+    bridge.note_call_ms(50.0)
+    row = m.note("k", 3600, 1050.0, 4, {"total_ms": 5.0, "sections": {}, "lua_mb": [40, 55]}, state={"tier": "day"})
+    assert (row["game_ms"], row["wait_ms"], row["lua_mb"], row["day"]) == (20.0, 80.0, [40, 55], 1), row
 
 
 @test("(lupa) rock and air by their tile type alone, the rest as read; the units by kind")

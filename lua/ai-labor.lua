@@ -239,25 +239,90 @@ end
 
 -- Tiles designated for digging, and shrubs marked for gathering (a gather
 -- mark is a dig designation on a shrub).
+-- (0.110, 2.7) That was ~50 of this section's 80 ms, every block of the map asked for its flag. The blocks of the
+-- levels the dwarves are on (DESIG_MARGIN more up and down) and of every level that had a mark at the last whole
+-- walk are known by their place in the list; the whole list is walked again after DESIG_WHOLE ticks, when a dwarf
+-- stands outside these levels, when the AI marked a dig on another (ai-builder qf_try), when the list has another length.
+DESIG_WHOLE, DESIG_MARGIN = 7 * 1200, 5
+DESIG = nil              -- {n, tick, map, lo, hi, idx = {place in the list}}
+
+local function citizen_levels()
+    local lo, hi
+    for _, u in ipairs(report_citizens(true)) do
+        local z = u.pos.z
+        if z >= 0 then lo, hi = math.min(lo or z, z), math.max(hi or z, z) end
+    end
+    return lo, hi
+end
+
+local function new_level(D)
+    for z in pairs(type(U.DIG_LEVELS) == 'table' and U.DIG_LEVELS or {}) do
+        if (z < D.lo or z > D.hi) and not D.also[z] then return true end
+    end
+    return false
+end
+
+-- fn(block) for each block that may hold a mark, until it returns true
+local function designated_blocks(fn)
+    local blocks = df.global.world.map.map_blocks
+    local ok, lo, hi, now, map = pcall(function()
+        local a, b = citizen_levels()
+        return a, b, U.abs_tick(), U.fort_id()
+    end)
+    local D = DESIG
+    if ok and lo and D and D.map == map and D.n == #blocks and now >= D.tick and now - D.tick < DESIG_WHOLE
+            and lo >= D.lo and hi <= D.hi and not new_level(D) then
+        for _, i in ipairs(D.idx) do
+            local b = blocks[i]
+            if b.flags.designated and fn(b) then return end
+        end
+        return
+    end
+    DESIG = nil
+    local keep = ok and lo and {n = #blocks, tick = now, map = map, lo = lo - DESIG_MARGIN, hi = hi + DESIG_MARGIN, idx = {}, also = {}}
+    local rest, marked, done = {}, {}, false
+    for i, b in ipairs(blocks) do
+        local on = b.flags.designated
+        if keep then
+            local z = b.map_pos.z
+            if on then marked[z] = true end
+            if z >= keep.lo and z <= keep.hi then keep.idx[#keep.idx + 1] = i
+            else
+                rest[z] = rest[z] or {}
+                table.insert(rest[z], i)
+            end
+        end
+        if on and not done then done = fn(b) == true end
+        if done and not keep then return end
+    end
+    if keep then
+        for z in pairs(type(U.DIG_LEVELS) == 'table' and U.DIG_LEVELS or {}) do marked[z] = true end
+        pcall(function() U.DIG_LEVELS = nil end)
+        for z in pairs(marked) do
+            keep.also[z] = true
+            for _, i in ipairs(rest[z] or {}) do keep.idx[#keep.idx + 1] = i end
+        end
+        DESIG = keep
+    end
+end
+
 local function count_designations(limit)
     local dig, gather = 0, 0
     -- (0.109 pauses) half of this section's time at each report: the enum and the column looked up once, not per tile
     local SHRUB, NO = df.tiletype_shape.SHRUB, df.tile_dig_designation.No
-    for _, block in ipairs(df.global.world.map.map_blocks) do
-        if block.flags.designated then
-            local des = block.designation
-            for x = 0, 15 do
-                local col = des[x]
-                for y = 0, 15 do
-                    if col[y].dig ~= NO then
-                        if shape_of(block, x, y) == SHRUB then gather = gather + 1
-                        else dig = dig + 1 end
-                        if dig >= limit then return dig, gather end
-                    end
+    designated_blocks(function(block)
+        local des = block.designation
+        for x = 0, 15 do
+            local col = des[x]
+            for y = 0, 15 do
+                if col[y].dig ~= NO then
+                    if shape_of(block, x, y) == SHRUB then gather = gather + 1
+                    else dig = dig + 1 end
+                    if dig >= limit then return true end
                 end
             end
         end
-    end
+    end)
     return dig, gather
 end
 
@@ -683,9 +748,16 @@ local function reaction_labor(code)
     return REACTION_LABOR[code]
 end
 
+local TYPE_LABOR = {}          -- (2.7) a job type's own labour, false: it has none (thousands of jobs, few types)
 function job_labor(job)
-    local ok, l = pcall(function() return df.job_type.attrs[job.job_type].labor end)
-    if ok and l and l >= 0 then return l end
+    local jt = job.job_type
+    local l = TYPE_LABOR[jt]
+    if l == nil then
+        local ok, v = pcall(function() return df.job_type.attrs[jt].labor end)
+        l = ok and v and v >= 0 and v or false
+        if ok then TYPE_LABOR[jt] = l end
+    end
+    if l then return l end
     if df.job_type[job.job_type] == 'CustomReaction' then
         local rl = reaction_labor(job.reaction_name)
         if rl and rl >= 0 then return rl end

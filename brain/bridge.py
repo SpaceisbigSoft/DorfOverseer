@@ -84,9 +84,18 @@ CALL_MS = {"ms": 0.0, "calls": 0}
 CALL_MS_SKIP = frozenset({"status"})
 
 
-def note_call_ms(ms: float) -> None:
+# (0.110, 2.7) of these, what the game itself says it worked (a report's build and writing, a batch's actions): the rest
+# of such a call, 70-85 ms on 24 Dec, is dfhack-run starting and waiting its turn, while the game goes on.
+# {"ms": in the game, "wait": the same calls' rest}. A single `act` does not say, and is in neither
+CALL_GAME = {"ms": 0.0, "wait": 0.0}
+
+
+def note_call_ms(ms: float, game=None) -> None:
     CALL_MS["ms"] += ms
     CALL_MS["calls"] += 1
+    if isinstance(game, (int, float)) and not isinstance(game, bool) and 0 <= game <= ms:
+        CALL_GAME["ms"] += game
+        CALL_GAME["wait"] += ms - game
 
 # (0.105.40, Phase 13e) `batch`: several actions in one dfhack-run call (each
 # call costs ~35 ms before it does anything). The caps match lua/ai-bridge.lua
@@ -217,7 +226,8 @@ class Bridge:
             raise
         ms = (time.perf_counter() - start) * 1000
         if not (args and args[0] in CALL_MS_SKIP):
-            note_call_ms(ms)
+            b, w = reply.get("build_ms"), reply.get("write_ms")
+            note_call_ms(ms, b + w if isinstance(b, (int, float)) and isinstance(w, (int, float)) else None)
         # The overseer checks status every 2 s; logging each one would fill the
         # log with noise. Everything else (reports, actions, events) is logged.
         level = logging.DEBUG if args and args[0] == "status" and reply.get("ok") else logging.INFO
@@ -601,7 +611,8 @@ class Bridge:
             self.log.error("batch of %d %s -> unreadable answer: %s", len(actions), text, e)
             return None if not has_host else DFHackError(f"unreadable answer to batch: {e}")
         ms = (time.perf_counter() - start) * 1000
-        note_call_ms(ms)        # (0.105.40) the batch's round trip counts as AI time too
+        # (0.105.40) the batch's round trip counts as AI time too
+        note_call_ms(ms, reply.get("ms") if isinstance(reply, dict) else None)
         results = reply.get("results") if isinstance(reply, dict) else None
         if not isinstance(reply, dict) or not reply.get("ok") or not isinstance(results, list) or len(results) != len(actions) \
                 or not all(isinstance(r, dict) for r in results):

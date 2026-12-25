@@ -114,7 +114,9 @@ def _():
         s = {"smoothing": dict({"mode": True}, **sec), "labor": {"adults": 31}}
         if halls:
             s["show_halls"] = {"halls": [{"zone": 1, "kind": "tavern", "value": 100, "waiting": 30, "smooth": 30}]}
-        FS.tidy_rule(s, NS(cfg=dict(CFG, finished_on=fin, showhalls_on=halls), memory=Memory(), now=1), ps, [])
+        m = Memory()
+        m.ext["showhalls"] = {"zone": 1} if halls else {}          # (the hall in hand; without one nothing is forgotten)
+        FS.tidy_rule(s, NS(cfg=dict(CFG, finished_on=fin, showhalls_on=halls), memory=m, now=1), ps, [])
         return [{k: v for k, v in p.action.items() if k in ("drop", "forget")} for p in ps]
     over = {"open": 900, "later": 0, "ready": 0}
     assert [tidy(f, h, **over) for f in (False, True) for h in (False, True)] == \
@@ -157,7 +159,7 @@ def _():
     assert r.over == 60 and r.dropped == 60 and sec()["later"] == 31, dict(r)
 
 
-@lua_test("lua: the heap with every set of the two switches: what lies under a building stays; a store's goes with either; dry: nothing changes")
+@lua_test("lua: the heap with every set of the two switches: what lies under a building stays; a store's goes with drop, forget is the halls' alone; dry: nothing changes")
 def _():
     import test_1091_loops as L
     for drop in (None, True):
@@ -175,12 +177,10 @@ def _():
             assert sec()["later"] == 80, "a dry run changes nothing"
             r = act(cap=20, **kw)
             later = sec()["later"]
-            if not kw:
-                assert not r.ok and later == 80, (kw, later)          # (20 open, no room under the cap)
-            elif not forget:
-                assert r.ok and later == 31, (kw, later)
+            if not drop:
+                assert not r.ok and later == 80, (kw, later)          # (20 open, no room under the cap; no tile of these is a hall's)
             else:
-                assert r.ok and 1 <= later <= 31, (kw, later)         # (how much of a hall's own is forgotten: halls)
+                assert r.ok and later == 31, (kw, later)
             assert not act(cap=20, **kw).ok, "asked again there is nothing to do"
 
 

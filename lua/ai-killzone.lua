@@ -538,7 +538,7 @@ end
 -- 'none' entrance in nearly every fort, walked again each rebuild). Kept
 -- KZ_PLAN_TICKS while the gate scan (its tick), the entrance and the held
 -- ways in are the same; dropped by build_killzone and a new map.
-KZ_PLAN_TICKS = 3 * 1200
+KZ_PLAN_TICKS = 6 * 1200      -- (0.110, 2.7: was 3; the section is read every third day now, so each reading walked them all)
 PLAN_MEMO = PLAN_MEMO or {}
 
 local function now_tick() return U.now_tick(nil, true) end    -- (r6) ai-util's: nil unless a number

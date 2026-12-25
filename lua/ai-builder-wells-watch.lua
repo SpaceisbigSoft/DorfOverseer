@@ -192,6 +192,30 @@ function reach_module()
     return ok and m or nil
 end
 
+-- (0.110) the units it is about (alive, loose, a danger or hostile game): one walk a report for all the wells;
+-- the watcher, outside a report, walks each time.
+local function shaft_dangers()
+    local function walk()
+        local list = {}
+        for _, u in ipairs(df.global.world.units.active) do
+            pcall(function()
+                if not dfhack.units.isActive(u) or dfhack.units.isDead(u) or dfhack.units.isCitizen(u, true) then return end
+                if u.flags1.caged or u.flags1.chained then return end
+                local okf, fort = pcall(dfhack.units.isFortControlled, u)
+                if okf and fort then return end
+                local okt, tame = pcall(dfhack.units.isTame, u)
+                if okt and tame then return end
+                local okg, great = pcall(dfhack.units.isGreatDanger, u)
+                if dfhack.units.isDanger(u) or (okg and great) or hostile_wild(u) then list[#list + 1] = u end
+            end)
+        end
+        return list
+    end
+    local ok, U = pcall(reqscript, 'ai-util')
+    if ok and type(U) == 'table' and U.report_memo then return U.report_memo('shaft_dangers', walk) end
+    return walk()
+end
+
 -- The worst danger for each well: {[i] = {u, v}} (v: shaft_judge's verdict),
 -- the nearest one, one in the shaft first. wells: {x, y, z, hz, shut}.
 function shaft_threats(wells)
@@ -201,14 +225,8 @@ function shaft_threats(wells)
     end
     local dry = SHAFT_WATCH.dry == true
     local reach = not dry and reach_module() or nil        -- (short of water: only a danger near the opening counts)
-    for _, u in ipairs(df.global.world.units.active) do
+    for _, u in ipairs(shaft_dangers()) do
         pcall(function()
-            if not dfhack.units.isActive(u) or dfhack.units.isDead(u) or dfhack.units.isCitizen(u, true) then return end
-            if u.flags1.caged or u.flags1.chained then return end
-            local okf, fort = pcall(dfhack.units.isFortControlled, u)
-            if okf and fort then return end
-            local okt, tame = pcall(dfhack.units.isTame, u)
-            if okt and tame then return end
             local danger = dfhack.units.isDanger(u)
             local okg, great = pcall(dfhack.units.isGreatDanger, u)
             if not (danger or (reach and okg and great) or hostile_wild(u)) then return end

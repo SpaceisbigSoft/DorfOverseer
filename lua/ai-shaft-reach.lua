@@ -120,7 +120,7 @@ function row(u, w, shut, all)
     return {d = d, need = n, near = d <= n, guessed = (not read) or nil}
 end
 
-function greats()
+local function walk_greats()
     local out, read = {}, true
     local ok = pcall(function()
         for _, u in ipairs(df.global.world.units.active) do
@@ -130,7 +130,15 @@ function greats()
                     and not (u.flags1.caged or u.flags1.chained) then table.insert(out, u) end
         end
     end)
-    return out, ok and read
+    return {list = out, read = ok and read}
+end
+
+-- The great dangers loose on the map, and whether every unit could be asked: one walk a report for all shafts;
+-- a watcher, outside a report, walks each time (ai-util report_memo).
+function greats()
+    local ok, U = pcall(reqscript, 'ai-util')
+    local g = ok and type(U) == 'table' and U.report_memo and U.report_memo('great_dangers', walk_greats) or walk_greats()
+    return g.list, g.read
 end
 
 -- opts: {all (as row's), force (asked though switched off: the reserve's gate), greats, read (greats() asked already)}.

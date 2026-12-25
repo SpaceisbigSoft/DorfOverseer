@@ -97,14 +97,12 @@ def pc_facts(run=None) -> dict:
 
 
 def verdict(rows: list) -> dict:
-    """The fastest cap that is safe by the rows: each step up unspoiled, at most LOOK_DAYS_MAX game
+    """The fastest cap that is safe by the rows: each step up unspoiled, never more than LOOK_DAYS_MAX game
     days between two looks, memory left, and at least WORTH times the speed of the one below."""
-    good = {}
-    for r in rows:
-        if not r.get("error") and not r.get("spoiled") and not r.get("again") and isinstance(r.get("cap"), int):
-            good[r["cap"]] = r
-    first = next((r for r in rows if not r.get("again") and not r.get("error") and not r.get("spoiled")), None)
+    good = {r["cap"]: r for r in rows if not r.get("again") and isinstance(r.get("cap"), int)}
     last = next((r for r in rows if r.get("again") and not r.get("error") and not r.get("spoiled")), None)
+    first = next((r for r in rows if last and r.get("cap") == last.get("cap") and not r.get("again") and not r.get("error")
+                  and not r.get("spoiled")), None)
     out = {"cap": None, "why": "no row that counts"}
     if first and last and first["ticks_per_s"]:
         out["noise"] = round(abs(last["ticks_per_s"] / first["ticks_per_s"] - 1), 3)     # the same cap, measured twice
@@ -112,11 +110,16 @@ def verdict(rows: list) -> dict:
     for cap in sorted(good):
         r = good[cap]
         looks, free = r.get("days_between_looks"), r.get("free_mb")
-        if not isinstance(looks, (int, float)):
+        most = r.get("days_between_looks_most", looks)
+        if r.get("error") or r.get("spoiled"):
+            why = f"not measured ({str(r.get('error') or r.get('spoiled'))[:80]})"
+        elif not isinstance(looks, (int, float)):
             why = "too few looks to judge it by"
-        elif looks > LOOK_DAYS_MAX:
-            why = f"{looks} game days between two looks"
-        elif isinstance(free, (int, float)) and free < FREE_MB_MIN:
+        elif not isinstance(most, (int, float)) or max(looks, most) > LOOK_DAYS_MAX:
+            why = f"{most} game days between two looks"
+        elif not isinstance(free, (int, float)):
+            why = "the PC's free memory could not be read"
+        elif free < FREE_MB_MIN:
             why = f"only {free} MB of memory left on the PC"
         elif best and r["ticks_per_s"] < best["ticks_per_s"] * max(WORTH, 1 + out.get("noise", 0)):
             why = f"{r['ticks_per_s']} ticks/s, no more than at {best['cap']}"
