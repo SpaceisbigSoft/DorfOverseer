@@ -101,7 +101,7 @@ function refuge_layout(s)
     piece('lever', 2, 'Trap', 'Tl', PASS + 1, 1, {trap = 'Lever', name = 'AI refuge lever', must = true})
     local last = PASS + s.len
     local function area(n, p, kind, mode, text, name, b)
-        table.insert(L.pieces, {n = n, p = p, kind = kind, mode = mode, name = name, x = b.x1, y = b.y1, z = b.z,
+        table.insert(L.pieces, {n = n, p = p, kind = kind, mode = mode, name = name, must = kind == 'Stockpile' or nil, x = b.x1, y = b.y1, z = b.z,
                                 w = b.x2 - b.x1 + 1, h = b.y2 - b.y1 + 1,
                                 text = ('%s(%dx%d)'):format(text, b.x2 - b.x1 + 1, b.y2 - b.y1 + 1)})
     end
@@ -242,12 +242,25 @@ function line_site(e, M, walk, breath)
                             for k in pairs(core) do if not all[k] then bad = true break end end
                         end
                         local cost = (#cut - 1) * 4 + math.abs(d - 4)
+                        local front
                         if not bad and (not best or cost < best.cost) then
-                            best = {cost = cost, d = d, b = b, cut = cut}
+                            -- all the ground before the cut, side ways too (somebody may walk there later)
+                            local across = {}
+                            for _, k in ipairs(cut) do across[k] = true end
+                            local n
+                            front, n = flood(layers[0], function(k) return across[k] == true end)
+                            if n > LINE_POCKET then bad, front = true, nil end
+                            for k in pairs(front or {}) do
+                                if core[k] or short and dist[k] >= whole then bad = true break end
+                            end
+                            if bad then why = 'the ground before the narrow place is too wide or goes on elsewhere' end
+                        end
+                        if not bad and (not best or cost < best.cost) then
+                            best = {cost = cost, d = d, b = b, cut = cut, front = front}
                         end
                         if not bad then break end
                     end
-                    if not best then why = 'walls beside the bridge would cut a part of the fort off' end
+                    if not best and #cut > 1 and not why:find('^the ground') then why = 'walls beside the bridge would cut a part of the fort off' end
                 end
             end
         end
@@ -261,10 +274,11 @@ function line_site(e, M, walk, breath)
     for d = 0, best.d - 1 do
         for _, k in ipairs(layers[d] or {}) do
             local p = pos(k)
-            table.insert(s.pocket, kk(p.x, p.y, p.z))
             if d >= LINE_GAP and #layers[d] == 1 and #s.traps < LINE_TRAPS and usable(k) then table.insert(s.traps, p) end
         end
     end
+    for k in pairs(best.front) do local p = pos(k); table.insert(s.pocket, kk(p.x, p.y, p.z)) end
+    table.sort(s.pocket)
     return s
 end
 
@@ -409,8 +423,9 @@ function room_site(ctx, g)
                             end
                             if not bad then
                                 local cells = room_cells(s)
-                                local function may(cx, cy)      -- the face itself is checked above
-                                    return (cx - x) * s.dx + (cy - y) * s.dy == 1
+                                local function may(cx, cy)      -- the three openings, checked above; the face beside them is rock
+                                    local w = -(cx - x) * s.dy + (cy - y) * s.dx
+                                    return (cx - x) * s.dx + (cy - y) * s.dy == 1 and math.abs(w) <= 1
                                 end
                                 bad = dig_fault(ctx.read, ctx.forbid, cells, z, may, ctx.breath)
                                 if not bad then

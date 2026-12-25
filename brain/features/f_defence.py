@@ -33,6 +33,7 @@ FEATURE = {
                "defence_parts": "the defence's works", "defence_breach": "a wall opened from outside",
                "defence_mend": "a wall opened from outside"},
     "emergency": ["defence_breach"],
+    "off": _p.off,
     "note_cycle": _note,
     "journal": _journal,
 }

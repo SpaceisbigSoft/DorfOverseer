@@ -165,8 +165,8 @@ def audit_journal(s: dict, memory, cfg: dict) -> list[dict]:
     all_ = rows(s, _d(m.get("seen")), now)
     late = [r for r in all_ if r["days"] >= int(cfg["defence_audit_days"])]
     told = m.get("late") if isinstance(m.get("late"), list) else []
-    new = [r for r in late if r["key"] not in told]
-    m["late"] = [r["key"] for r in late][:SEEN_MAX]
+    new = [r for r in late if r["key"] not in told] if len(told) < SEEN_MAX else []
+    m["late"] = ([k for k in told if any(r["key"] == k for r in late)] + [r["key"] for r in new])[:SEEN_MAX]
     at = m.get("audit_at")
     if not new and _is_int(at) and 0 <= now - at < SEASON:
         return []

@@ -23,13 +23,21 @@ FEATURE = {
             if a.dry_run ~= true then ensure() end
             return r
         end,
-        defence_switch = function(a) return A().set_switches(a.switches, a.dry_run == true) end,
+        defence_switch = function(a)
+            local r = A().set_switches(a.switches, a.dry_run == true)
+            if a.dry_run ~= true and #r.changed > 0 then
+                -- off: the refuge is nobody's shelter any more, and the watcher lets its bridges down once
+                if not A().switch('refuge') then pcall(W().leave_refuge) end
+                pcall(W().watch_start)
+            end
+            return r
+        end,
         defence_mend = function(a) return BR().mend(a.dry_run == true) end,
     },
     dry_ok = {'defence_work', 'defence_switch', 'defence_mend'},
     sections = {defence = function()
         local out = W().report()
-        out.switches = A().switches()
+        out.switches = A().all()
         out.breach = BR().report()
         return out
     end},

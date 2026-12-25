@@ -23,7 +23,7 @@ from planner_core import TICKS_PER_DAY, Proposal, abs_tick, can_post, queued, yo
 from util import int_or_none as _int, is_int as _is_int
 
 __all__ = ["CONFIG", "section", "work", "line_at", "works_rule", "refuge_row", "refuge_holds", "refuge_pick", "with_lead",
-           "breach_rule", "breach_filter", "switch_rule"]
+           "breach_rule", "breach_filter", "switch_rule", "off"]
 
 CONFIG = {
     "defence_on": True,
@@ -105,9 +105,21 @@ def switch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     have = _d(sec.get("switches"))
     want = {k: bool(ctx.cfg.get(f"defence_{k}_on", True)) for k in SWITCHES}
-    if any((have.get(k) is not False) != v for k, v in want.items()):
+    if any((have.get(k) is True) != v for k, v in want.items()):
         proposals.append(Proposal("defence_switch", {"type": "defence_switch", "switches": want},
                                   "the defence's switches as the settings have them", 6))
+
+
+def off(s: dict, ctx, proposals: list, notes: list) -> None:
+    """`defence_on` False: every package's switch off on the game's side too (its bridges are let down once)."""
+    if any(v is True for v in _d(section(s).get("switches")).values()):
+        proposals.append(Proposal("defence_switch", {"type": "defence_switch", "switches": {k: False for k in SWITCHES}},
+                                  "the defence's works are switched off: their bridges are let down and left alone", 1))
+
+
+def _live(s: dict, name: str) -> bool:
+    """The game's side has this package on (its bridges are watched): nothing is built before."""
+    return _d(section(s).get("switches")).get(name) is True
 
 
 # --- the works -----------------------------------------------------------------------------------
@@ -163,7 +175,7 @@ def works_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     m = ctx.memory.ext.setdefault("defence", {})
     ways = [e for e in _l(_d(s.get("entrances")).get("entrances")) if isinstance(e, dict) and _is_int(e.get("x"))]
     short = _links_short(s)
-    if cfg["defence_line_on"] and ctx.citizens >= cfg["defence_line_min_citizens"] and not short:
+    if cfg["defence_line_on"] and _live(s, "line") and ctx.citizens >= cfg["defence_line_min_citizens"] and not short:
         for e in ways:
             if not _gated(e) or _bridged(e) or e.get("deep_road") or e.get("gatehouse") in ("possible", "wagon"):
                 continue                        # (a gatehouse to come is the gates' own rule's)
@@ -186,7 +198,7 @@ def works_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 def _refuge(s, ctx, m, proposals, notes, short) -> None:
     cfg = ctx.cfg
-    if not cfg["defence_refuge_on"] or ctx.citizens < cfg["defence_refuge_min_citizens"]:
+    if not cfg["defence_refuge_on"] or not _live(s, "refuge") or ctx.citizens < cfg["defence_refuge_min_citizens"]:
         return
     w, n = refuge_row(s), max(20, hiders(s) + 10)
     if w and w.get("given_up"):
@@ -213,7 +225,7 @@ def _refuge(s, ctx, m, proposals, notes, short) -> None:
 def _archers(s, ctx, m, proposals, notes, ways) -> None:
     from planner_siege import engines_wanted, siege_lean, siege_of, threat_seen
     cfg, st = ctx.cfg, _d(s.get("settings"))
-    if not cfg["defence_archers_on"] or ctx.citizens < cfg["defence_archers_min_citizens"] or not siege_of(s):
+    if not cfg["defence_archers_on"] or not _live(s, "archers") or ctx.citizens < cfg["defence_archers_min_citizens"] or not siege_of(s):
         return
     engines = st.get("siege_engines") is not False and engines_wanted(siege_lean(s), cfg) > 0
     if not engines and not (st.get("archer_posts") is not False and threat_seen(ctx.memory)):
@@ -279,8 +291,8 @@ def refuge_holds(s: dict) -> tuple[bool, str]:
         return False, "there is no refuge"
     n = _int(w.get("hiders")) or hiders(s)
     drink, meals = _int(w.get("drink")), _int(w.get("meals"))
-    if w.get("up") is None or drink is None or meals is None:
-        return False, "it is still being built"
+    if w.get("up") is None or w.get("linked") is not True or w.get("given_up") or drink is None or meals is None:
+        return False, "it is still being built" if not w.get("given_up") else "it was given up"
     if drink < 2 * n:
         return False, f"it holds {drink} drink for {n}"
     if meals < n:
@@ -348,12 +360,23 @@ def refuge_pick(s: dict, cfg: dict, plan: dict, proposals: list, notes: list) ->
         return False
     if used:
         n = _int(w.get("hiders")) or hiders(s)
-        if (_int(w.get("drink")) or 0) >= max(1, n // 2):
-            return True                         # held for the whole of the danger, its bridge up when one is inside
-        notes.append(f"the refuge runs dry ({w.get('drink') or 0} drink for {n}): another shelter is looked for")
-        return False
+        if (_int(w.get("drink")) or 0) < max(1, n // 2) or (_int(w.get("meals")) or 0) < 1:
+            notes.append(f"the refuge runs out ({w.get('drink') or 0} drink and {w.get('meals') or 0} meals for {n}): "
+                         "another shelter is looked for")
+            return False
+        if w.get("up") is None or w.get("linked") is not True:
+            notes.append("the refuge's drawbridge works no more: another shelter is looked for")
+            return False
+        walk = _d(plan.get("current_walk"))
+        if w.get("up") is not True and any(t.get("inside") for t in dangers) and (_int(walk.get("civ_exposed")) or 0) > 0:
+            notes.append("a danger is inside the fort between the refuge and those still on their way to it")
+            return False
+        return True                             # held for the whole of the danger, its bridge up when one is inside
     if not holds:
         notes.append(f"a great danger or siege on the map: the refuge can't be used: {lacks}")
+        return False
+    if w.get("up") is True:
+        notes.append("the refuge's bridge is up: nobody is sent to it before it is down")
         return False
     c = next((c for c in _l(plan.get("candidates")) if isinstance(c, dict) and c.get("z") == w.get("level")), None)
     inside = [t for t in dangers if t.get("inside")]
