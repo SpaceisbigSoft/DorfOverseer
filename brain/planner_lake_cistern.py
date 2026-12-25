@@ -19,6 +19,7 @@ CONFIG = {
     "water_shaft_reach_on": True,            # 2.1: the shaft's hatch by whether a beast could be there in time
     "water_reserve_on": True,                # 2.1: the sealed cistern beside the cavern lake
     "water_said_once_on": True,              # a fact of the map said once
+    "water_two_layers_on": True,             # 2.1: a second cavern well into another layer where no reserve can be
     "water_reserve_min_pop": 12,             # citizens before it is begun (7 founders have a fort to dig first)
     "water_reserve_stall_days": 28,          # the dig unmoved this long: said, with what is left
     "water_reserve_cooldown_ticks": 300,
@@ -88,6 +89,28 @@ def _known(layers: list, name, z) -> bool:
     return hit is not None and hit.get("discovered") is not False
 
 
+FOUNDERS = 7
+
+
+def _due_pop(s: dict, memory, cfg: dict) -> int:
+    """The dwarves it waits for. From the first summer on the founders dig it themselves where the water freezes: about
+    100 tiles, a gate, a lever and a well take a season, and it must stand full before the ice."""
+    want = int(cfg.get("water_reserve_min_pop") or 0)
+    if _d(s.get("date")).get("season") in ("summer", "autumn"):
+        from planner_wells_winter import climate_freezes_now
+        if climate_freezes_now(s, memory, cfg):
+            return min(want, FOUNDERS)
+    return want
+
+
+def _hurry(s: dict, memory, cfg: dict) -> bool:
+    """Autumn or winter, the water freezes and nothing gives water in winter yet."""
+    if _d(s.get("date")).get("season") not in ("autumn", "winter"):
+        return False
+    from planner_wells_winter import winter_water_need
+    return bool(winter_water_need(s, memory, cfg))
+
+
 WORDS = {"dig": "being dug", "gate": "its gate being built", "link": "its gate being linked", "try_open": "its gate being tried",
          "tunnel": "its tunnel being dug towards the lake behind its gate",
          "try_shut": "its gate being tried", "shaft": "its well shaft being dug", "top": "its stair being taken away",
@@ -151,7 +174,7 @@ def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         if not player_rules(s).get("water_works", True) or not _lakes(s):
             return
         pop = _d(s.get("dwarves")).get("total") or 0
-        if not isinstance(pop, int) or pop < int(cfg.get("water_reserve_min_pop") or 0):
+        if not isinstance(pop, int) or pop < _due_pop(s, memory, cfg):
             return
         if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"):
             return
@@ -194,7 +217,7 @@ def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             say_fact(s, memory, notes, "reserve_leave", f"the reserve stands dry: {why}", cfg=cfg)
             return
     # the stair about to be taken away, a gate that stands open: every cycle counts
-    pri = 2 if stage in ("filling", "capping") or r.get("gate") == "open" else 4
+    pri = 2 if stage in ("filling", "capping") or r.get("gate") == "open" else 3 if _hurry(s, memory, cfg) else 4
     proposals.append(Proposal(RULE, step, f"the reserve beside the cavern lake: {words}: the next step", pri))
 
 

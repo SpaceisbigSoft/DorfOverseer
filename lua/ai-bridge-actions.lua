@@ -661,7 +661,7 @@ function act_place_well(a)
     far_reach_of(a)
     local map_w = math.max(100, map_width())
     local half, tiles = whole_number(a.half), whole_number(a.tiles)
-    return reqscript('ai-builder').place_well({inside_only = a.inside_only == true, cavern = a.cavern == true,
+    return reqscript('ai-builder').place_well({inside_only = a.inside_only == true, cavern = a.cavern == true, other_layer = a.other_layer == true or nil,
                                                urgent = a.urgent == true,
                                                -- (r2 h2) the winter cistern: a chamber filled by bucket
                                                filled = a.filled == true and a.cavern ~= true or nil,

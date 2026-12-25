@@ -486,9 +486,13 @@ function well_diagnosis(x, y, z)
     return out
 end
 
+-- (0.110 2.1) set while place_well looks for a well into ANOTHER cavern than its wells have: {[feature] = true}
+CAVERN_USED = nil
+WELL_OTHER_DROP = 60       -- levels: the next cavern lies under the first one's floor
+
 function cavern_below(x, y, z)
     local rock = 0
-    for k = 1, WELL_MAX_DROP do
+    for k = 1, CAVERN_USED and WELL_OTHER_DROP or WELL_MAX_DROP do
         local t = tile_info(x, y, z - k)
         if not t then return nil, 'no cavern water within reach' end
         if rock == k - 1 and not t.feature then
@@ -505,6 +509,10 @@ function cavern_below(x, y, z)
             if t.liquid then
                 if t.magma then return nil, 'magma below' end
                 if t.salt then return nil, 'the cavern water is salt' end
+                if CAVERN_USED then
+                    local f = cavern_feature(x, y, z - k)
+                    if not f or CAVERN_USED[f] then return nil, 'that cavern has a well already' end
+                end
                 if k == rock + 1 and t.depth >= 7 then
                     return nil, 'the cavern water fills the space right under the rock (it may be under pressure)'
                 end
