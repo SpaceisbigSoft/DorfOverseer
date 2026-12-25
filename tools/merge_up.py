@@ -5,11 +5,11 @@
     python tools/merge_up.py --base dev-0.110    compare with this commit (default: the last one that touched the pins)
     python tools/merge_up.py --no-tests          without the tests at the end
 
-It renews the pins of test_r7_d1 to d6 (names, statements, settings), each Lua file's version mark, the way back's
-file lists (docs/overnight.md, read by test_109_v1-preflight) and the rows of new files in docs/code-map.md. It prints each
-setting and each statement that changed since the base: read them, only meant ones may stand there. Lines
-beginning "LOOK" are the unusual ones, lines beginning "BROKEN" have to be mended (exit code 1). Commit
-the result yourself.
+It renews the pins of test_r7_d1 to d6 (names, statements, settings), each Lua file's version mark, the
+bridge's list of modules, the way back's file lists (docs/overnight.md, read by test_109_v1-preflight) and the
+rows of new files in docs/code-map.md. It prints each setting and each
+statement that changed since the base: read them, only meant ones may stand there. Lines beginning "LOOK" are
+the unusual ones, lines beginning "BROKEN" have to be mended (exit code 1). Commit the result yourself.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PINS = [f"tests/test_r7_d{i}.py" for i in range(1, 7)]
 TESTS = PINS + ["tests/test_r6_c2.py", "tests/test_109_v1-preflight.py", "tests/test_features.py",
-                "tests/test_106_hooks_lua.py", "tests/test_fix26_bridge.py", "tests/test_f4_read_guard.py"]
+                "tests/test_106_hooks_lua.py", "tests/test_fix26_bridge.py", "tests/test_f4_read_guard.py", "tests/test_r8_s5.py"]
 LUA_LIMIT, LUA_NEAR = 60_000, 58_000
 NAMED = ("overseer", "planner", "planner_core", "planner_industry", "planner_building", "planner_wells",
          "planner_military", "planner_gates")
@@ -198,7 +198,7 @@ def edit_names(src: str, name: str, key: str | None, want: set) -> tuple[str, li
         m = re.search(r"[\s,]*(\"\"\"(?:\.split\(\))?|[\])}])$", seg)
         sep = ", " if quoted else " "
         body = textwrap.fill(sep.join(f"{quoted}{x}{quoted}" for x in add), 110, initial_indent="    ",
-                             subsequent_indent="    ", break_long_words=False)
+                             subsequent_indent="    ", break_long_words=False, break_on_hyphens=False)
         nl = "\n" if m.group(1).startswith('"') else ""
         seg = seg[:m.start()] + ("," if quoted else "") + "\n" + body + nl + m.group(1)
     return src[:a] + seg + src[b:], add, gone
@@ -210,7 +210,7 @@ def set_value(src: str, name: str, key: str | None, text: str) -> str:
 
 
 def note_above(src: str, name: str, words: str) -> str:
-    note = textwrap.fill(words, 116, initial_indent="# ", subsequent_indent="# ", break_long_words=False)
+    note = textwrap.fill(words, 116, initial_indent="# ", subsequent_indent="# ", break_long_words=False, break_on_hyphens=False)
     return re.sub(rf"^{name} = ", lambda m: note + "\n" + m.group(0), src, count=1, flags=re.M)
 
 
@@ -238,7 +238,7 @@ def renew_pins(got: dict, label: str, diff: dict, changed: list) -> dict:
         node = value_node(src[d5], "ALL", m)
         if ast.literal_eval(node) != got["all"][m]:
             body = textwrap.fill(", ".join(f'"{n}"' for n in got["all"][m]), 112, initial_indent="    ",
-                                 subsequent_indent="    ", break_long_words=False).strip()
+                                 subsequent_indent="    ", break_long_words=False, break_on_hyphens=False).strip()
             src[d5] = set_value(src[d5], "ALL", m, f"[{body}]")
             print(f"  __all__ of {m} renewed")
     hs = sorted(h for _, h, _ in got["nodes"])
@@ -356,6 +356,21 @@ def stamp(want: str, root: Path = ROOT) -> dict:
     return out
 
 
+def module_list(hub: str, version_mark: str) -> tuple[str, list[str]]:
+    """lua/ai-bridge.lua with BRIDGE_MODULES naming every module there is (test_fix26_bridge); the names added."""
+    m = re.search(r"^BRIDGE_MODULES = \{\n(.*?)^\}", hub, re.M | re.S)
+    have = set(re.findall(r"'([\w/-]+)'", re.sub(r"--.*", "", m.group(1))))
+    lua = ROOT / "lua"
+    want = [p.relative_to(lua).with_suffix("").as_posix() for p in sorted(lua.rglob("*.lua"))
+            if p.stem != "ai-bridge" and not p.stem.startswith("ai-feat-") and re.search(r"^--@\s*module\s*=\s*true", read(p), re.M)]
+    new = [n for n in want if n not in have]
+    if new:
+        rows = textwrap.fill(", ".join(f"'{n}'" for n in new) + ",", 110, initial_indent="    ", subsequent_indent="    ",
+                             break_long_words=False, break_on_hyphens=False)
+        hub = hub[:m.start(1)] + rows + f"   -- ({version_mark})\n" + hub[m.start(1):]
+    return hub, new
+
+
 # ---------------------------------------------------------------- what merges break
 
 def twice(tree: ast.AST) -> list[str]:
@@ -443,10 +458,11 @@ def _base_lua(tmp: Path, base: str) -> Path:
 
 
 LOAD = r'''
-import sys, json, importlib.util
+import sys, re, json, importlib.util
 from pathlib import Path
 brain = Path(sys.argv[1]); sys.path.insert(0, str(brain))
-import planner, features
+import planner, features, switches_off
+reach = {*switches_off.ELSEWHERE, *switches_off.OWN_LINE}
 broken, look, seen = [], [], {}
 broken += ["a feature is left out: " + n for n in features.error_notes()]
 for p in sorted((brain / "features").glob("f_*.py")):
@@ -455,7 +471,7 @@ for p in sorted((brain / "features").glob("f_*.py")):
 cfg = planner.PLANNER_CONFIG
 def number(v): return v is None or isinstance(v, (int, float))
 for p in sorted((brain / "effects").glob("*.py")) if (brain / "effects").is_dir() else []:
-    if p.stem == "__init__": continue
+    if p.stem.startswith("_"): continue
     name = f"brain/effects/{p.name}"
     try:
         spec = importlib.util.spec_from_file_location("effects_" + p.stem, p)
@@ -463,15 +479,18 @@ for p in sorted((brain / "effects").glob("*.py")) if (brain / "effects").is_dir(
     except Exception as e:
         broken.append(f"{name}: does not load: {e!r}"); continue
     miss = [k for k in ("PACKAGE", "SWITCH", "TITLE", "EFFECTS", "MEASURES", "DONE") if not hasattr(m, k)]
-    if miss:
-        broken.append(f"{name}: lacks {', '.join(miss)}"); 
+    if miss and not getattr(m, "BASE", False):
+        broken.append(f"{name}: lacks {', '.join(miss)}")
     sw = getattr(m, "SWITCH", None)
-    if sw is not None:
+    for sw in sw if isinstance(sw, (list, tuple)) else [sw] if sw else []:
         seen.setdefault(sw, []).append(p.name)
-        if sw not in cfg:
-            broken.append(f"{name}: its switch {sw!r} is no setting of the planner or a feature; switches_off can't reach it")
-        elif cfg[sw] is not True:
-            look.append(f"{name}: its switch {sw} is {cfg[sw]!r} as shipped")
+        if sw in cfg:
+            if cfg[sw] is not True: look.append(f"{name}: its switch {sw} is {cfg[sw]!r} as shipped")
+        elif sw not in reach:
+            at = [q.relative_to(brain).as_posix() for q in sorted(brain.rglob("*.py")) if q.parent.name != "effects"
+                  and re.search(rf"[\"']{re.escape(sw)}[\"']\s*:", q.read_text(encoding="utf-8"))]
+            broken.append(f"{name}: its switch {sw!r} is " + (f"only {' and '.join(at)}'s own: switches_off can't reach it (it reads "
+                          "PLANNER_CONFIG first? then name it in switches_off.ELSEWHERE)" if at else "named nowhere else in brain"))
     for e in getattr(m, "EFFECTS", None) or []:
         try:
             r = e["check"]({}, {}, {}, {})
@@ -551,6 +570,11 @@ def main(argv=None) -> int:
         marks = stamp(want)
         due.update(marks)
         print(f"VERSION MARKS set to {want}: " + (", ".join(p.name for p in marks) or "none needed it"))
+        hub = ROOT / "lua" / "ai-bridge.lua"
+        text, mods = module_list(marks.get(hub) or read(hub), label)
+        if mods:
+            due[hub] = text
+            print(f"MODULES the bridge loads (BRIDGE_MODULES): + {', '.join(mods)}")
         on, cm = ROOT / "docs" / "overnight.md", ROOT / "docs" / "code-map.md"
         text = way_back(read(on))
         if text != read(on):

@@ -169,3 +169,4 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.109.2) `brain/planner_siege_spot.py` (the siege workshop's and the lure archers' entrance), `brain/planner_gate_fails.py` (gate refusals follow the opening's tile), `brain/planner_cistern_wait.py` (+ the cistern's relink, `cistern_shut_now`) | small rules kept out of the pinned modules |
 | (0.109.5) `tools/merge_up.py` | After branches are merged: renew what every merge moves, show what changed, and check what merges break |
 | (0.109.5) `tools/ruler_menu.py` | The ruler's menu over saved reports: what a fort would be offered, and how often there is a real choice |
+| (0.109.5) `tools/release_prep.py` | One command for a new version: the number, the bench page, the night's page, the changelog, then merge_up |

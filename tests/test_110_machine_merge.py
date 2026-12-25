@@ -1,4 +1,4 @@
-"""(0.110, 1.1b) tools/merge_up.py on a copy of this repository after a made-up merge: it renews the pins so
+"""(0.110, 1.1) tools/merge_up.py and tools/release_prep.py on a copy of this repository after a made-up merge: it renews the pins so
 that their tests pass again, says what changed, fills the docs' lists, and names what a merge broke.
 
     python tests/test_110_machine_merge.py
@@ -55,7 +55,7 @@ if not HAVE_GIT:                       # a fort's folder: no git, nothing merged
 
 c, out = run("git", "clone", "-q", "--shared", ROOT, COPY, cwd=TMP)
 assert c == 0, out
-for f in ("tools/merge_up.py",):       # as they stand here, committed or not
+for f in ("tools/merge_up.py", "tools/release_prep.py", "brain/expected_bridge.py", "tests/test_bridge_memory.py"):       # as they stand here, committed or not
     shutil.copy(ROOT / f, COPY / f)
 commit("the tool as it stands")
 c, out = run(sys.executable, "tools/merge_up.py", "--no-tests")
@@ -79,8 +79,9 @@ def _():
     m = re.search(r'^    "(\w+)": 3,', s, re.M)
     put("brain/planner_config_works.py", s.replace(m.group(0), f'    "{m.group(1)}": 4,', 1))
     put("brain/planner_zz.py", '"""planner_zz: a made-up module for the merge\'s test, with a line of its own. More.\n"""\n')
-    put("lua/ai-zz.lua", "--@module = true\nPART_VERSION = '0.1.2'\n-- ai-zz (0.110): what the made-up part does in the game,\n"
+    put("lua/ai-zz.lua", "--@module = true\n-- ai-zz (0.110): what the made-up part does in the game,\n"
         "-- and where. More.\nZ = 1\n")
+    put("lua/ai-gates-works.lua", text("lua/ai-gates-works.lua").replace(f"'{WANT}'", "'0.1.2'"))      # a branch of an older base
     put("brain/effects/zz_one.py", 'PACKAGE = "1.1"\nSWITCH = "zz_new_on"\nTITLE = "t"\nDONE = "d"\n'
         'EFFECTS = [{"action": "a", "what": "w", "within_days": 1, "check": lambda b, n, a, r: None}]\n'
         'MEASURES = [{"name": "m", "read": lambda r: None, "good": "<= 5"}]\n')
@@ -90,18 +91,44 @@ def _():
     assert c == 0, out
     for want in ("+ zz_new_on = True", f"LOOK ~ {m.group(1)}: 3 -> 4", "ZZ_CONST", "+zz_dict", "1 changed", "0 broken"):
         assert want in out, (want, out)
-    assert f"PART_VERSION = '{WANT}'" in text("lua/ai-zz.lua")
+    assert f"'{WANT}'" in text("lua/ai-gates-works.lua") and "BRIDGE_MODULES = {\n    'ai-zz'," in text("lua/ai-bridge.lua")
     way = text("docs/overnight.md")
     assert "`planner_zz.py`" in way and "`ai-zz.lua`" in way and "`effects/zz_one.py`" in way
     cm = text("docs/code-map.md")
     assert "| (0.110.0) `brain/planner_zz.py` | a made-up module for the merge's test, with a line of its own |" in cm, cm[-900:]
     assert "`lua/ai-zz.lua` | ai-zz (0.110): what the made-up part does in the game, and where |" in cm, cm[-900:]
-    for t in ("tests/test_r7_d4.py", "tests/test_r7_d5.py", "tests/test_r7_d6.py", "tests/test_109_v1-preflight.py"):
+    for t in ("tests/test_r7_d4.py", "tests/test_r7_d5.py", "tests/test_r7_d6.py", "tests/test_109_v1-preflight.py", "tests/test_fix26_bridge.py"):
         c, out = run(sys.executable, t)
         assert c == 0, (t, out[-1500:])
     commit("renewed")
     c, out = run(sys.executable, "tools/merge_up.py", "--check")
     assert c == 0 and "0 files due; 0 broken" in out, out       # and the next one starts from here
+
+
+@test("a new version in one command: the number, every mark, the night's page, the bench page, the changelog; no result claimed; twice does no harm")
+def _():
+    c, out = run(sys.executable, "tools/release_prep.py", "0.999.0", "--date", "2 Jan 2027", "--no-tests")
+    assert c == 0, out
+    assert 'EXPECTED_BRIDGE_VERSION = "0.999.0"' in text("brain/expected_bridge.py")
+    left = [p.name for p in (COPY / "lua").rglob("*.lua") if re.search(rf"VERSION.*'{re.escape(WANT)}'", p.read_text(encoding="utf-8"))]
+    assert not left, left
+    way = text("docs/overnight.md")
+    assert way.startswith("# The night run on 0.999.0 ") and "2 Jan 2027)" in way.split("\n")[0]
+    assert f"0.999.0 has never played a real fort, nor have 0.109.1 to {WANT}" in way or WANT != "0.109.5"
+    assert way.count("**What 0.999.0 adds**") == 1 and f"**What {WANT} adds" in way and "`bench-0.999.0.md`" in way
+    page = text("docs/bench-0.999.0.md")
+    assert "| 1.1 t | `zz_new_on` | d |" in page and "No result is written here yet" in page, page
+    row = [ln for ln in text("handoff.md").split("\n") if ln.startswith("| 0.999.0 | Jan 2 |")]
+    assert len(row) == 1 and "not benched, not installed" in row[0], row
+    for t in ("tests/test_109_v1-preflight.py", "tests/test_f4_read_guard.py", "tests/test_fix26_bridge.py", "tests/test_bridge_memory.py"):
+        c, out = run(sys.executable, t)
+        assert c == 0, (t, out[-1500:])
+    before = run("git", "status", "--porcelain")[1], run("git", "diff")[1]
+    c, out = run(sys.executable, "tools/release_prep.py", "0.999.0", "--no-tests")
+    assert c == 0 and before == (run("git", "status", "--porcelain")[1], run("git", "diff")[1]), out
+    commit("0.999.0")
+    c, out = run(sys.executable, "tools/release_prep.py", "0.109.1", "--no-tests")
+    assert c == 2 and "older" in out, out
 
 
 @test("a bad merge: a file too big, a function twice, a helper's name taken, a key twice, a switch nobody has, a feature on no list")
@@ -115,7 +142,7 @@ def _():
     put("lua/ai-gates-wings.lua", text("lua/ai-gates-wings.lua") + "\nfunction zz_same() end\n")
     c, out = run(sys.executable, "tools/merge_up.py", "--check")
     assert c == 1, out
-    for want in ("lua/ai-zz.lua: 60", "planner_zz.py: its own _int", "two defined 2 times", "key 'a' 2 times", "'zz_nowhere_on' is no setting",
+    for want in ("lua/ai-zz.lua: 60", "planner_zz.py: its own _int", "two defined 2 times", "key 'a' 2 times", "'zz_nowhere_on' is named nowhere",
                  "f_zz.py: not on the loader's list", "ai-feat-zz.lua: not on FEATURE_NAMES", "lua function zz_same is in"):
         assert re.search("BROKEN .*" + re.escape(want), out), (want, out)
 

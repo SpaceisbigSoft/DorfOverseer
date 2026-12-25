@@ -1,7 +1,7 @@
 """The ruler's first live night, checked from both ends (docs/overnight.md, "One fort with the live ruler").
 Reads files only; no model is asked and no token spent, by either command.
 
-    python "C:\\...\\DF-AI-F\\brain\\ruler_night.py" before [--hours 9] [--want 0.109.5]
+    python "C:\\...\\DF-AI-F\\brain\\ruler_night.py" before [--hours 9] [--want <version>]
     python "C:\\...\\DF-AI-F\\brain\\ruler_night.py" after  [--hours 24] [--logs <a bench run's folder>]
 
 before  GO, or what is missing: only this fort has ruler_mode live, its settings as advised, one version
