@@ -383,7 +383,7 @@ def stamp(want: str, root: Path = ROOT) -> dict:
 
 def module_list(hub: str, version_mark: str) -> tuple[str, list[str]]:
     """lua/ai-bridge.lua with BRIDGE_MODULES naming every module there is (test_fix26_bridge); the names added."""
-    m = re.search(r"^BRIDGE_MODULES = \{\n(.*?)^\}", hub, re.M | re.S)
+    m = re.search(r"^BRIDGE_MODULES = \{\r?\n(.*?)^\}", hub, re.M | re.S)
     have = set(re.findall(r"'([\w/-]+)'", re.sub(r"--.*", "", m.group(1))))
     lua = ROOT / "lua"
     want = [p.relative_to(lua).with_suffix("").as_posix() for p in sorted(lua.rglob("*.lua"))
@@ -392,7 +392,8 @@ def module_list(hub: str, version_mark: str) -> tuple[str, list[str]]:
     if new:
         rows = textwrap.fill(", ".join(f"'{n}'" for n in new) + ",", 110, initial_indent="    ", subsequent_indent="    ",
                              break_long_words=False, break_on_hyphens=False)
-        hub = hub[:m.start(1)] + rows + f"   -- ({version_mark})\n" + hub[m.start(1):]
+        nl = "\r\n" if "{\r\n" in m.group(0) else "\n"
+        hub = hub[:m.start(1)] + f"{rows}   -- ({version_mark})\n".replace("\n", nl) + hub[m.start(1):]
     return hub, new
 
 
@@ -430,14 +431,14 @@ def lua_globals(brain_or_lua: Path) -> dict:
     return fam
 
 
-def checks(tmp: Path, base: str) -> tuple[list, list]:
+def checks(tmp: Path, base: str, due: dict) -> tuple[list, list]:
     broken, look = [], []
     for p in git("ls-files", "brain", "lua", "tests", "tools", "docs").split("\n"):
         f = ROOT / p
         if f.suffix in (".py", ".lua", ".md") and f.is_file() and re.search(r"^(<{7} |>{7} )", read(f), re.M):
             broken.append(f"{p}: a merge's conflict marks are left in it")
     for p in sorted((ROOT / "lua").rglob("*.lua")):
-        n, name = len(p.read_bytes().replace(b"\r", b"")), p.relative_to(ROOT).as_posix()
+        n, name = len((due[p].encode("utf-8") if p in due else p.read_bytes()).replace(b"\r", b"")), p.relative_to(ROOT).as_posix()
         if n >= LUA_LIMIT:
             broken.append(f"{name}: {n} bytes, {n - LUA_LIMIT + 1} too many")
         elif n >= LUA_NEAR:
@@ -543,6 +544,9 @@ def lists_and_effects() -> tuple[list, list]:
     names = lua_features()
     broken += [f"lua/{p.name}: not on FEATURE_NAMES (lua/ai-bridge-features.lua), it would never load"
                for p in sorted((ROOT / "lua").glob("ai-feat-*.lua")) if p.stem[8:] not in names]
+    for n in names:                 # (a feature may have a brain's side alone)
+        if not (ROOT / "lua" / f"ai-feat-{n}.lua").is_file() and not (ROOT / "brain" / "features" / f"f_{n}.py").is_file():
+            broken.append(f"FEATURE_NAMES (lua/ai-bridge-features.lua): '{n}' has no file, neither lua/ai-feat-{n}.lua nor brain/features/f_{n}.py")
     return broken + b, look
 
 
@@ -573,6 +577,7 @@ def show(diff: dict, old: dict, new: dict, changed: list, full: bool) -> None:
 
 WORD = r"""(['"])[\w/-]+\1(?:\s*:\s*(['"])[\w./-]+\2)?"""
 RENEWED = ("tests/test_106_hooks_lua.py", "tests/test_features.py")     # their lists are written by feature_lists()
+JOINED = ("brain/features/__init__.py", "brain/switches_off.py", "lua/ai-bridge-features.lua", "lua/ai-bridge.lua", *RENEWED)
 
 
 def words_of(s: str) -> list[str]:
@@ -583,9 +588,16 @@ def _bare(s: str) -> str:
     return re.sub(r"(--|#).*", "", s)
 
 
+def list_rows(s: str) -> bool:
+    """Only names, commas and brackets (and the list's own `NAMES = (`): never a line of code."""
+    return bool(re.fullmatch(r"(?:\s*[A-Z_]+\s*=\s*)?[\s,(){}]*", re.sub(WORD, "", _bare(s))))
+
+
 def join_words(base: str, ours: str, theirs: str) -> str | None:
     """Ours with the names that theirs added to the same list, each behind the one it stands behind there; None
     when either side did anything but add names (or words in a comment)."""
+    if not all(list_rows(x) for x in (base, ours, theirs)):
+        return None
     old, mine, his = words_of(base), words_of(ours), words_of(theirs)
 
     def rest(s):
@@ -616,7 +628,9 @@ def renewed_line(ln: str) -> bool:
 
 
 def join_file(path: str) -> bool:
-    """A file left in conflict: put right when all its conflicts are such lists."""
+    """A file left in conflict: put right when all its conflicts are such lists, in a file that holds one."""
+    if path not in JOINED:
+        return False
     with tempfile.TemporaryDirectory(prefix="dfai-join-") as t:
         names = []
         for n in (2, 1, 3):
@@ -625,7 +639,10 @@ def join_file(path: str) -> bool:
                 return False
             names.append(Path(t) / str(n))
             names[-1].write_bytes(r.stdout)
-        text = subprocess.run(["git", "merge-file", "-p", "--diff3", *map(str, names)], capture_output=True).stdout.decode("utf-8")
+        r = subprocess.run(["git", "merge-file", "-p", "--diff3", *map(str, names)], capture_output=True)
+        text = r.stdout.decode("utf-8", "replace")
+        if not 0 < r.returncode < 128 or "\ufffd" in text:         # git's word: the number of conflicts, 255 an error
+            return False
     hunk = re.compile(r"^<{7}[^\n]*\n(.*?)^\|{7}[^\n]*\n(.*?)^={7}\n(.*?)^>{7}[^\n]*\n", re.M | re.S)
     bad = []
 
@@ -636,7 +653,7 @@ def join_file(path: str) -> bool:
         bad.append(got is None)
         return m.group(0) if got is None else got
     text = hunk.sub(put, text)
-    if any(bad):
+    if not bad or any(bad) or re.search(r"^(?:<{7}|>{7}|\|{7})", text, re.M):
         return False
     (ROOT / path).write_bytes(text.encode("utf-8"))
     git("add", "--", path)
@@ -646,6 +663,9 @@ def join_file(path: str) -> bool:
 def merge(branches: list[str]) -> list[str]:
     """Each branch merged with a commit of its own; one with a real conflict is taken back and named."""
     left = []
+    if git("status", "--porcelain", "--untracked-files=no").strip() or any(
+            (Path(git("rev-parse", "--absolute-git-dir").strip()) / x).exists() for x in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "rebase-merge")):
+        raise SystemExit("uncommitted changes, or a merge not finished: end that first (nothing was merged)")
     for b in branches:
         r = subprocess.run(["git", "-C", str(ROOT), "merge", "--no-ff", "--no-edit", b], capture_output=True, text=True, encoding="utf-8")
         if r.returncode == 0:
@@ -657,7 +677,8 @@ def merge(branches: list[str]) -> list[str]:
             git("commit", "--no-edit")
             print(f"merged {b}, lists joined in {', '.join(files)}")
             continue
-        subprocess.run(["git", "-C", str(ROOT), "merge", "--abort"], capture_output=True)
+        if (Path(git("rev-parse", "--absolute-git-dir").strip()) / "MERGE_HEAD").exists():
+            git("merge", "--abort")
         print(f"NOT MERGED {b}: " + (f"conflict in {', '.join(bad)}" if files else (r.stdout + r.stderr).strip()[:600]))
         left.append(b)
     return left
@@ -672,6 +693,8 @@ def main(argv=None) -> int:
     ap.add_argument("--full", action="store_true", help="every line of every changed statement")
     ap.add_argument("--label", help="the version written into notes and rows (default: the bridge's)")
     a = ap.parse_args(argv)
+    if a.check and a.merge:
+        ap.error("--check changes nothing: not together with --merge")
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     base = a.base or git("log", "-1", "--format=%h", "--", *PINS).strip()
@@ -707,7 +730,7 @@ def main(argv=None) -> int:
         print(f"CODE MAP: {len(rows)} new rows")
         for r in rows:
             print("  " + r[:200])
-        broken, look = checks(tmp, base)
+        broken, look = checks(tmp, base, due)
     look += [f"{p}: no first line that says what it is" for p in dumb]
     if new["config_names"] != old["config_names"]:
         broken.append("planner_config has other names than before (a setting's block belongs in its parts)")

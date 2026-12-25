@@ -42,7 +42,7 @@ for p in sorted((brain / "effects").glob("*.py")) if (brain / "effects").is_dir(
                     "effects": [f"{e.get('action')}: {e.get('what')}, within {e.get('within_days')} days" for e in getattr(m, "EFFECTS", [])],
                     "measures": [f"{e.get('name')} ({e.get('good')})" for e in getattr(m, "MEASURES", [])]})
     except Exception as e:
-        print(f"  BROKEN  {p.name}: {e!r}", file=sys.stderr)
+        print(f"  BROKEN  {p.name}: {e!r}", file=sys.stderr); sys.exit(1)
 sys.__stdout__.write("\n@@" + json.dumps(out))
 '''
 
@@ -50,10 +50,8 @@ sys.__stdout__.write("\n@@" + json.dumps(out))
 def packages() -> list[dict]:
     r = subprocess.run([sys.executable, "-c", PACKAGES, str(ROOT / "brain")], capture_output=True, text=True,
                        encoding="utf-8", timeout=120, cwd=tempfile.gettempdir())
-    if r.stderr.strip():
-        print(r.stderr.strip())
-    if "\n@@" not in r.stdout:
-        return []
+    if r.returncode or "\n@@" not in r.stdout:
+        raise SystemExit(f"brain/effects can't be read, nothing is written:\n{r.stderr.strip()[-1500:]}")
     got = json.loads(r.stdout.rsplit("\n@@", 1)[1])
     return sorted(got, key=lambda d: ([int(x) for x in re.findall(r"\d+", d["package"])], d["file"]))
 
@@ -130,28 +128,32 @@ def main(argv=None) -> int:
     dirty = M.git("status", "--porcelain", "--untracked-files=no").strip()
     if dirty and new != old:
         raise SystemExit("uncommitted changes: commit them first, so that the version's own changes stand alone\n" + dirty[:800])
+    stray = [x for x in M.git("ls-files", "--others", "--exclude-standard", "--", "brain", "lua").split() if x.endswith((".py", ".lua"))]
+    if stray and new != old:
+        raise SystemExit("files git doesn't know, which the lists would name: add or remove them first\n" + "\n".join(stray[:20]))
     today = datetime.date.today()
     date = a.date or f"{today.day} {today:%b} {today.year}"
-    docs = ROOT / "docs"
+    docs, exp, on, ho = ROOT / "docs", ROOT / "brain" / "expected_bridge.py", ROOT / "docs" / "overnight.md", ROOT / "handoff.md"
+    page = docs / f"bench-{new}.md"
     print(f"release_prep: {old} -> {new}")
+    due = {}                                   # everything is made before anything is written, the number written last
     if new != old:
-        words = a.changelog or subjects(old) or "see the commits"       # read before anything is written
-        exp = ROOT / "brain" / "expected_bridge.py"
-        M.write(exp, re.sub(r'^(EXPECTED_BRIDGE_VERSION = ").*(")$', rf"\g<1>{new}\2", M.read(exp), flags=re.M))
-        on = docs / "overnight.md"
-        M.write(on, night_page(M.read(on), old, new, date))
-        ho = ROOT / "handoff.md"
+        words = a.changelog or subjects(old) or "see the commits"
         text, head = M.read(ho), "| Version | Date | What changed | Status |\n| --- | --- | --- | --- |\n"
         if head not in text:
             raise SystemExit("handoff.md: the changelog's table isn't where it was")
         d = date.split()
         status = a.status or f"built, merged; not benched, not installed (`docs/bench-{new}.md`)"
-        M.write(ho, text.replace(head, f"{head}| {new} | {d[1]} {d[0]} | {cell(words)} | {cell(status)} |\n", 1))
-    page = docs / f"bench-{new}.md"
-    if not page.exists():
-        rows = packages()
-        M.write(page, bench_page(new, old, rows))
-        print(f"docs/{page.name}: {len(rows)} packages")
+        if f"\n| {new} | " not in text:
+            due[ho] = text.replace(head, f"{head}| {new} | {d[1]} {d[0]} | {cell(words)} | {cell(status)} |\n", 1)
+        due[on] = night_page(M.read(on), old, new, date)
+        if not page.exists():
+            rows = packages()
+            due[page] = bench_page(new, old, rows)
+            print(f"docs/{page.name}: {len(rows)} packages")
+        due[exp] = re.sub(r'^(EXPECTED_BRIDGE_VERSION = ").*(")$', rf"\g<1>{new}\2", M.read(exp), flags=re.M)
+    for p, text in due.items():
+        M.write(p, text)
     code = M.main([x for x in ["--label", new, *(["--base", a.base] if a.base else []), *(["--no-tests"] if a.no_tests else [])]])
     back = re.search(r"^## Back to (\d[\d.]+)$", M.read(docs / "overnight.md"), re.M).group(1)
     print("TO DO BY HAND\n"

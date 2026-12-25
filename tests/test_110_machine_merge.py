@@ -47,6 +47,11 @@ def commit(words):
     assert c == 0, out
 
 
+def lua_names():
+    m = re.search(r"^FEATURE_NAMES = \{([^}]*)\}", text("lua/ai-bridge-features.lua"), re.M)
+    return re.findall(r"'([\w-]+)'", re.sub(r"--.*", "", m.group(1)))
+
+
 HAVE_GIT = shutil.which("git") and subprocess.run(["git", "-C", str(ROOT), "rev-parse"], capture_output=True).returncode == 0
 if not HAVE_GIT:                       # a fort's folder: no git, nothing merged there
     print("SKIPPED: no git here")
@@ -109,27 +114,50 @@ def _():
 
 @test("two branches that add to the same lists are joined, each name in its place; a real conflict is taken back and named")
 def _():
-    lists = (("brain/features/__init__.py", '"decor", "fightrec"', '"decor", "%s", "fightrec"'), ("lua/ai-bridge-features.lua", "'decor', 'parley'", "'decor', 'parley', '%s'"),
-             ("tests/test_106_hooks_lua.py", "decor, parley", "decor, parley, %s"), ("tests/test_features.py", "== 46", ">= 4%d"))
+    COUNT = int(re.search(r"len\(features\.NAMES\) == (\d+)", text("tests/test_features.py")).group(1))
+    last = lua_names()[-1]
+    lists = (("brain/features/__init__.py", '"smooth", "decor"', '"smooth", "%s", "decor"'), ("lua/ai-bridge-features.lua", f"'{last}'", f"'{last}', '%s'"),
+             ("tests/test_106_hooks_lua.py", f"{last}\")", f"{last}, %s\")"), ("tests/test_features.py", f"== {COUNT}", ">= 4%d"))
     start = run("git", "rev-parse", "--abbrev-ref", "HEAD")[1].strip()
     for i, n in enumerate(("zone", "ztwo")):
         run("git", "checkout", "-qb", n, start)
         for p, a, b in lists:
             swap(p, a, b % (n if "%s" in b else 7 + i))
         put(f"brain/features/f_{n}.py", f'"""{n}: a made-up feature."""\nFEATURE = {{"name": "{n}"}}\n')
+        put(f"lua/ai-feat-{n}.lua", f"--@module = true\n-- {n}: a made-up feature's game side\nPART_VERSION = '{WANT}'\nFEATURE = {{name = '{n}'}}\n")
         commit(n)
     run("git", "checkout", "-qb", "zbad", start)
-    swap("lua/ai-bridge-features.lua", "'decor', 'parley'", "'parley'")
+    swap("lua/ai-bridge-features.lua", f"'{last}'", "'zbad' .. 'x'")
     commit("zbad")
     run("git", "checkout", "-q", start)
     c, out = run(sys.executable, "tools/merge_up.py", "--no-tests", "--merge", "zone", "zbad", "ztwo")
     assert c == 1 and "NOT MERGED zbad: conflict in lua/ai-bridge-features.lua" in out and "0 broken" in out, out
-    assert '"decor", "ztwo", "zone", "fightrec"' in text("brain/features/__init__.py")
-    assert "'parley', 'ztwo', 'zone'" in text("lua/ai-bridge-features.lua") and "== 48" in text("tests/test_features.py")
+    assert '"smooth", "ztwo", "zone", "decor"' in text("brain/features/__init__.py")
+    assert f"'{last}', 'ztwo', 'zone'" in text("lua/ai-bridge-features.lua") and f"== {COUNT + 2}" in text("tests/test_features.py")
     for t in ("tests/test_features.py", "tests/test_106_hooks_lua.py"):
         c, out = run(sys.executable, t)
         assert c == 0, (t, out[-1500:])
     commit("joined")
+
+
+@test("(review) code is never joined, nor a file that holds no list; a dirty tree and --check with --merge are refused")
+def _():
+    sys.path.insert(0, str(ROOT / "tools"))
+    import merge_up as M
+    assert M.join_words('return choose("a")\n', 'return choose("a", "b")\n', 'return choose("a", "c")\n') is None
+    assert M.join_words('X = {"a": f(1)}\n', 'X = {"a": f(1), "b": 2}\n', 'X = {"a": f(1), "c": 2}\n') is None
+    assert M.join_words("  'a',\n", "  'a', 'b',\n", "  'a', 'c',\n") == "  'a', 'c', 'b',\n"
+    assert not M.join_file("brain/planner_gates.py")
+    c, out = run(sys.executable, "tools/merge_up.py", "--check", "--merge", "zone")
+    assert c == 2, out
+    keep = text("brain/util.py")
+    put("brain/util.py", keep + "\n# unfinished\n")
+    head = run("git", "rev-parse", "HEAD")[1]
+    c, out = run(sys.executable, "tools/merge_up.py", "--no-tests", "--merge", "zbad")
+    assert c != 0 and "nothing was merged" in out and head == run("git", "rev-parse", "HEAD")[1], out
+    put("brain/util.py", keep)
+    hub = text("lua/ai-bridge.lua").replace("\n", "\r\n")
+    assert M.module_list(hub, "x")[0].startswith(hub[:200]), "a hub with Windows line ends is read"
 
 
 @test("a new version in one command: the number, every mark, the night's page, the bench page, the changelog; no result claimed; twice does no harm")
