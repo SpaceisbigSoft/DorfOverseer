@@ -277,11 +277,16 @@ function act_game_speed(a)
         local gone = halted_or_away(cap, fights)
         if gone then return answer(S, {ok = false, error = 'not raised: ' .. gone}) end
         local d = look(sealed, fights)
-        HARMLESS = {}                    -- (seen with the new list: a watcher that goes on with the old one looks anew)
-        if d then return answer(S, {ok = false, error = 'not raised: ' .. d.why, danger = d}) end
+        if d then
+            HARMLESS = {}                -- (seen with the new list: a watcher that goes on with the old one looks anew)
+            return answer(S, {ok = false, error = 'not raised: ' .. d.why, danger = d})
+        end
     end
     local ok, err = setfps(S, cap)
-    if not ok then return answer(S, {ok = false, error = err}) end
+    if not ok then
+        HARMLESS = {}
+        return answer(S, {ok = false, error = err})
+    end
     S.low, S.sealed, S.fights = low, sealed, fights or nil      -- (a refused call changes nothing of a watcher that runs)
     if cap > low then
         S.lowered, S.seen = nil, nil
