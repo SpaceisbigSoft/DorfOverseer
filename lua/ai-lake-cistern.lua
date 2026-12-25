@@ -781,7 +781,7 @@ function step(opts)
             ONLY = {}
             for _, c in ipairs(opts.caverns) do ONLY[tostring(c)] = true end
         else ONLY = nil end
-        if not SEARCH then SEAL = opts.seal == true end
+        if SEAL ~= (opts.seal == true) then SEAL, SEARCH = opts.seal == true, nil end
         local st, plan, why, whole = search()
         if st == 'looking' then return {ok = false, rejected = true, waiting = true, searching = true, error = 'looking for a place beside the cavern lake'} end
         if not plan then
@@ -1049,7 +1049,7 @@ function step(opts)
     end
     -- filling, done, and between them the wall towards the lake
     local depth = depth_of(p)
-    if p.seal and (S().STAGES[d.stage] or d.stage == 'done' or wall_up) then
+    if p.seal and (S().STAGES[d.stage] or wall_up or d.stage == 'done' and opts.seal == true) then
         local r = S().after({L = _ENV, d = d, p = p, dry = dry, wait = wait, go = go, refused = refused, gate = gate, now = now, depth = depth,
                              seal = opts.seal == true, leave = opts.open_caverns == true, up = wall_up, mend = mend, well_up = well_up, LOW = LOW,
                              shut = function() shut_now(p, d); watch_start() end, danger = function() return danger_at(p, false) end})
@@ -1079,7 +1079,7 @@ function step(opts)
         end
         if not dry then
             d.shut_since = since
-            if why ~= 'full' then d.held = why end
+            if why ~= 'full' then d.held, d.held_at = why, d.held and d.held_at or now() end
             save_state(d)
             shut_now(p, d)
             watch_start()
@@ -1091,12 +1091,12 @@ function step(opts)
     local r = mend() or well_up()
     if r then r.depth = depth return r end
     if d.stage == 'filling' and depth >= full_at(p) then
-        if not dry then d.held, d.open_since, d.filled, d.slow = nil, nil, now(), nil end
+        if not dry then d.held, d.held_at, d.open_since, d.filled, d.slow = nil, nil, nil, now(), nil end
         return go(p.seal and opts.seal and 'drain' or 'done', {depth = depth})
     end
     -- (0.111) a danger has held it half full for weeks: walled up as it is, the rest another time
     if p.seal and opts.seal and d.stage == 'filling' and d.held and depth >= 3 and now() - (tonumber(d.held_at) or now()) > S().HELD_DAYS * 1200 then
-        if not dry then d.low_at = now() end
+        if not dry then d.low_at, d.held, d.held_at = now(), nil, nil end
         return go('drain', {depth = depth})
     end
     if d.stage == 'done' and depth >= LOW then
@@ -1113,7 +1113,7 @@ function step(opts)
         return r
     end
     if dry then return out{ok = true, dry_run = true, open = true, depth = depth} end
-    d.held, d.slow, d.open_since = nil, nil, now()
+    d.held, d.held_at, d.slow, d.open_since = nil, nil, nil, now()
     if d.stage ~= 'filling' then d.stage, d.since = 'filling', now() end
     save_state(d)
     watch_start()
@@ -1135,6 +1135,7 @@ function report()
         pcall(function() out.tanks = B().filled_wells_keep(false, true) end)
         out.tanks_off = d.tanks_off
     end
+    if p.seal and (AFTER[d.stage] or d.after) then local n = anybody_below(p, true); out.below = n > 0 and n or nil end
     out.levels, out.tunnel, out.cavern = p.zw - p.zr, #p.tunnel, p.cavern
     out.since, out.begun, out.proven, out.filled, out.held, out.fails, out.slow = d.since, d.begun, d.proven, d.filled, d.held, d.fails, d.slow
     local g = gate_of(p)

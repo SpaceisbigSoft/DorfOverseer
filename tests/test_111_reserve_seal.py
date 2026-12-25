@@ -284,6 +284,103 @@ def _():
     assert "a bat" in R.danger_at(p, True)
 
 
+def orders_back(R, G, bed):
+    """The real call-back reads DF's map and jobs: here the rig's list."""
+    bed.lua.execute("""local S, G = ...
+      S.leave_up = function(x, y, z) for i = #G.removed, 1, -1 do local c = G.removed[i]
+        if c.x == x and c.y == y and c.z == z then table.remove(G.removed, i) end end end""", R.SEALER, G)
+
+
+@test("(review 1) about to take the wall down and the gate is broken or open: the wall stays up, the stair is closed")
+def _():
+    for how in ("gone", "open"):
+        R, G, bed, U, p = sealed()
+        orders_back(R, G, bed)
+        G.room(p, 3)
+        on(R, G, bed, "unwall")
+        step(R, bed)                                    # the masons have their order
+        if how == "gone":
+            G.blds[f"{p.gate.x},{p.gate.y},{p.zr}"] = None
+        else:
+            T.gate(G, p).closed = False
+        r = step(R, bed)
+        assert T.stat(R).stage == "floor" and T.stat(R).after == "done", (how, dict(r))
+        assert not list(G.removed.values()), "the order is called back"
+        on(R, G, bed, "done")
+        assert at(bed, p.seal, p.zr).shape == "WALL" and at(bed, p.stair, p.zw).shape == "FLOOR"
+
+
+@test("(review 4) a danger while the floor over the stair is about to be taken up: the order is called back, it stays closed")
+def _():
+    R, G, bed, U, p = rig()
+    orders_back(R, G, bed)
+    on(R, G, bed, "filling")
+    fill(R, G, bed, p)
+    G.water(p)
+    on(R, G, bed, "down")
+    step(R, bed)
+    assert len(list(G.removed.values())) == 1
+    G.danger = "a beast"
+    step(R, bed)
+    assert not list(G.removed.values())
+    step(R, bed)
+    G.work()
+    assert T.stat(R).stage == "drain" and at(bed, p.stair, p.zw).shape == "FLOOR"
+
+
+@test("(review 5) full and the gate will not shut: mended and pulled, after three days the well is closed")
+def _():
+    R, G, bed, U, p = rig()
+    on(R, G, bed, "filling")
+    T.stat(R).stage = "drain"
+    G.broken = True
+    assert step(R, bed).waiting and T.stat(R).shut_since
+    G.now += 4 * 1200
+    step(R, bed)
+    assert T.stat(R).stage == "capping"
+
+
+@test("(review 6, 7) a danger that holds it half full for two weeks: walled up as it is; opened again later it fills, and is not "
+      "walled up at once for the old danger's sake")
+def _():
+    R, G, bed, U, p = rig()
+    on(R, G, bed, "filling")
+    for _i in range(3):
+        G.water(p)
+    G.danger = "a beast"
+    G.beat()
+    G.water(p)
+    step(R, bed)
+    assert T.stat(R).held and T.stat(R).stage == "filling" and R.report().depth == 3
+    G.now += 15 * 1200
+    G.danger = None
+    G.danger = "a beast"
+    step(R, bed)
+    assert T.stat(R).stage == "drain" and not T.stat(R).held
+    G.danger = None
+    on(R, G, bed, "done")
+    G.now += 60 * 1200
+    on(R, G, bed, "filling")
+    step(R, bed)
+    assert T.stat(R).stage == "filling" and not T.gate(G, p).closed
+    fill(R, G, bed, p)
+    assert R.report().depth >= 5
+
+
+@test("(review 8) the seal's switch off before it was walled up: it goes on as the older shape, gate and all")
+def _():
+    R, G, bed, U, p = rig()
+    on(R, G, bed, "filling")
+    for _i in range(8):
+        G.water(p)
+        G.beat()
+        step(R, bed, seal=False)
+    assert T.stat(R).stage == "done" and T.gate(G, p).closed
+    G.water(p)
+    G.room(p, 2)
+    assert step(R, bed, seal=False).opened and T.stat(R).stage == "filling"
+
+
 # --- the brain ---
 P, world, rule = T.P, T.world, T.rule
 ROW = {"seal": True, "gate": "shut", "depth": 5, "well_built": True, "cavern": "Cavern1", "lake_z": 145}
@@ -300,6 +397,10 @@ def _():
         assert P.reserve_holds(row(stage=stage, sealed=False)) and not P.reserve_coming(row(stage=stage)), stage
     assert not rule(row(stage="done", sealed=True))[0] and not rule(row(stage="done", sealed=True, gate="none"))[0]
     assert rule(row(stage="done", sealed=True, depth=3))[0] and rule(row(stage="done", sealed=True, well_built=False))[0]
+    # (review 2, 9) somebody in the full room: stepped on at once; its gate gone at 3/7, or no leave: not asked for ever
+    assert rule(row(stage="done", sealed=True, below=1))[0]
+    assert not rule(row(stage="done", sealed=True, gate="none", depth=3))[0]
+    assert not rule(world({**ROW, "stage": "done", "sealed": True, "depth": 3, "cavern": "Cavern2", "lake_z": 115}, rule="never", found=False))[0]
     PLANNER_CONFIG["water_reserve_seal_on"] = False
     try:
         assert rule(world({}))[0] == [{"type": "lake_cistern"}] and not rule(row(stage="done", sealed=False))[0]

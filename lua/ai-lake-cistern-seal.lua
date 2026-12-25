@@ -105,9 +105,6 @@ function after(K)
     local L, d, p, dry = K.L, K.d, K.p, K.dry
     if STAGES[d.stage] then return step(K) end
     if not K.up then
-        if not K.seal and not d.sealed then
-            return {ok = false, rejected = true, stage = 'done', error = 'its way to the lake is not walled up: the switch is off'}
-        end
         return K.go('drain')
     end
     if d.stage ~= 'done' then return K.go('done') end
@@ -137,6 +134,24 @@ function after(K)
     return K.go('down')
 end
 
+function leave_up(x, y, z)
+    local block = dfhack.maps.getTileBlock(xyz2pos(x, y, z))
+    if block then block.designation[x % 16][y % 16].dig = df.tile_dig_designation.No end
+    local gone = {}
+    for _, j in require('utils').listpairs(df.global.world.jobs.list) do
+        if j.job_type == df.job_type.RemoveConstruction and j.pos.x == x and j.pos.y == y and j.pos.z == z then table.insert(gone, j) end
+    end
+    for _, j in ipairs(gone) do dfhack.job.removeJob(j) end
+end
+
+-- An order to take a built floor or wall up again, called back: its mark and its job.
+function keep(L, c, z)
+    pcall(function()
+        local t = L.tile(c.x, c.y, z)
+        if t and (t.shape == 'FLOOR' or t.shape == 'WALL') then leave_up(c.x, c.y, z) end
+    end)
+end
+
 -- One step of drain, down, wall, unwall. K: the reserve's own tools (L module, d state, p plan, dry, wait, go, refused,
 -- gate, mend, shut, danger, below(), now).
 function step(K)
@@ -154,6 +169,9 @@ function step(K)
             for _, b in ipairs({work or false, at_top or false}) do
                 if b and not b.built then L.drop_building(b) end
             end
+            -- (what was to be taken up stays: a mason's order for the floor would open the stair behind our back)
+            keep(L, p.stair, p.zw)
+            keep(L, seal, p.zr)
         end
         return K.go('floor', {why = why})
     end
@@ -164,13 +182,19 @@ function step(K)
         end
         if stage == 'unwall' and not up then return close_up('filling', 'its wall is down') end
         -- its gate gone while no wall stands: the stair is closed over the lake at once, then the well
-        if not up and not (gate and gate.type == 'Floodgate') then return close_up('capping', 'its gate is gone') end
+        -- (with the wall still up, about to be taken down: it stays up)
+        if not (gate and gate.type == 'Floodgate') then return close_up(up and 'done' or 'capping', 'its gate is gone') end
     elseif up then return K.go('done')
     elseif not (gate and gate.type == 'Floodgate') then return K.go('capping', {why = 'its gate is gone'}) end
-    if not up and (not gate.closed or gate.opening) then
+    if not gate.closed or gate.opening then
         if not dry then K.shut() end
-        return K.wait('its gate is shut first')
+        if stage ~= 'drain' then return close_up(up and 'done' or 'drain', 'its gate is open') end
+        local since = d.shut_since or K.now()
+        if K.now() - since > 3 * 1200 then return K.go('capping', {why = 'its gate does not shut'}) end
+        if not dry then d.shut_since = since; L.save_state(d) end
+        return K.mend() or K.wait('its gate is shut first')
     end
+    if d.shut_since and not dry then d.shut_since = nil; L.save_state(d) end
     local danger = K.danger()
     if danger then
         if stage == 'drain' then return K.wait('nobody is sent below: ' .. danger, {danger = danger}) end

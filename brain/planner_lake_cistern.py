@@ -226,7 +226,7 @@ def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                                       "the reserve's lever and its link want 3 mechanisms", 3, is_order=True))
     # (0.111) its well's parts: nobody ordered them (the well rule looks at well levels alone)
     if stage in ("shaft", "top", "floor", "well") and not isinstance(r.get("depth"), int) and r.get("well_built") is not True:
-        _well_parts(s, cfg, r, proposals, notes)
+        _reserve_well_parts(s, cfg, r, proposals, notes)
     words = WORDS.get(stage, stage)
     if isinstance(r.get("depth"), int):
         words += f", {r['depth']}/7"
@@ -238,8 +238,10 @@ def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if r.get("seal") and r.get("wet"):
         words += f" ({r['wet']}/7 still)"
     walled = r.get("sealed") is True
+    if stage == "done" and walled and r.get("gate") == "none" and reserve_holds(s) and not r.get("below"):
+        return                                 # never filled again, and it still gives
     unproved = r.get("seal") is True and not walled and seal          # full, and only a gate between it and the lake
-    if stage == "done" and (r.get("gate") == "shut" or walled) and not unproved and r.get("well_built") is not False and (r.get("depth") if isinstance(r.get("depth"), int) else 7) >= 4:
+    if stage == "done" and (r.get("gate") == "shut" or walled) and not unproved and not r.get("below") and r.get("well_built") is not False and (r.get("depth") if isinstance(r.get("depth"), int) else 7) >= 4:
         return
     if stage in ("dig", "tunnel") and isinstance(r.get("left"), int) and r["left"] > 0 and not _stalled(s, memory, r, cfg, notes):
         return
@@ -247,18 +249,19 @@ def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         ok, why = _leave(s, cfg)
         if ok:
             step["open_caverns"] = True
-        elif stage == "plug":
-            say_fact(s, memory, notes, "reserve_leave", f"the reserve stands dry: {why}", cfg=cfg)
+        elif stage == "plug" or stage == "done" and not unproved and not r.get("below") and (walled or r.get("gate") == "shut") \
+                and r.get("well_built") is not False:
+            say_fact(s, memory, notes, "reserve_leave", f"the reserve stands {'dry' if stage == 'plug' else 'low'}: {why}", cfg=cfg)
             return
     # the stair about to be taken away, a gate that stands open: every cycle counts
     if stage == "capping":
         step["shut"] = True                     # a way up from the cavern being closed: no hold is for it
-    pri = 2 if stage in ("filling", "capping", "drain", "down", "wall", "unwall") or isinstance(r.get("depth"), int) and stage == "floor" \
+    pri = 2 if stage in ("filling", "capping", "drain", "down", "wall", "unwall") or isinstance(r.get("depth"), int) and (stage == "floor" or r.get("below")) \
         or r.get("gate") == "open" or stage == "done" and r.get("gate") == "none" and not walled else 3 if _hurry(s, memory, cfg) else 4
     proposals.append(Proposal(RULE, step, f"the reserve beside the cavern lake: {words}: the next step", pri))
 
 
-def _well_parts(s: dict, cfg: dict, r: dict, proposals: list, notes: list) -> None:
+def _reserve_well_parts(s: dict, cfg: dict, r: dict, proposals: list, notes: list) -> None:
     from planner_wells import well_parts_plan
     from planner_wells_parts import well_lacks
     lacks = well_lacks(s, [{"phase": "furnish", "furnish": {"placed": 1}}], cfg) if r.get("well_placed") else None
