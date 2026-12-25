@@ -283,7 +283,7 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
         _c(cfg, "alarm_far_on") and str(offs[0].reason).startswith(REACH_CAP_WHY) and not _int(
             (_gov(memory).get("on") or {}).get("near_at")))) \
         or bool(offs) and str(offs[0].reason).startswith(SNATCH_CAP_WHY) and lurkers_on(cfg, "thief")      # (0.111)
-    off_s = _facts_hold(cfg) if short else switch_hold_s(_c(cfg, "alarm_off_hold_s"), s, cfg)
+    off_s = _facts_hold(cfg, memory if facts is True else None) if short else switch_hold_s(_c(cfg, "alarm_off_hold_s"), s, cfg)
     sw = Switch(memory, "alarm", cfg=cfg, hold_s=off_s if signal is False else None)
     sw.decide(signal, s, observed=alert_on, emergency=True if urgent else None)
     if signal is None or signal == alert_on:
@@ -304,8 +304,10 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
                  + (f"; not known to be over: {facts[:80]}" if isinstance(facts, str) and facts else ""))
 
 
-def _facts_hold(cfg) -> float:
+def _facts_hold(cfg, memory=None) -> float:
     from feature_part import call
+    if memory is not None and call("alarm", "all_dead", False, memory, cfg):       # (0.112)
+        return call("alarm", "_c", _c(cfg, "alarm_off_hold_s"), cfg, "alarm_dead_hold_s")
     return call("alarm", "_c", _c(cfg, "alarm_off_hold_s"), cfg, "alarm_facts_hold_s")
 
 

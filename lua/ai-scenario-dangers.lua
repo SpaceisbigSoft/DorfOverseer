@@ -8,8 +8,9 @@
 --   vampire       {}               a grown civilian with the world's vampire curse (as were_attach has the weres')
 --   walking_dead  {count = 5, race = 'HUMAN'}   the dead walking in over open ground, 30 tiles or more from the depot
 --   surface_fire  {count = 6}      grass set alight outside, as DFHack's firestarter does
---   thief         {kind = 'thief' | 'snatcher', near = 'gate', asleep = 0.1}   one, sneaking, at the map's edge
---                 (near: 15-25 tiles from an open gate; asleep: only while so large a part of the fort sleeps)
+--   thief         {kind = 'thief' | 'snatcher', near = 'gate', asleep = 0.15, night = 0.6}   one, sneaking, at the map's edge
+--                 (near: 15-25 tiles from an open gate; asleep: only while so large a part of the fort sleeps; night: so
+--                 large a part is made drowsy first, and goes to bed by itself)
 --   patient       {ticks = 30000, thirst = 50000, who = 'soldier', near = 'gate'}   a grown civilian struck down, in need
 --                 of care and already dry (who: a soldier; near: put outside, 15-25 tiles from an open gate)
 --   bodies        {count = 5, race = 'GOBLIN'}  so many dead inside the fort
@@ -236,6 +237,34 @@ local function sleeping()
     end)
 end
 
+-- (0.112) A night. DF has none in a fort: each dwarf goes to bed when his own drowsiness stands at 54,000-57,600 ticks and
+-- wakes some 2,800 ticks later, so about 5% of a fort sleep at any time (fort B, 25 Dec: 0.04 to 0.07 at sixteen looks),
+-- and a tenth never do. So a part of them is made as drowsy as DF makes them, once: to bed they go by themselves,
+-- soldiers on duty not. asleep is then what DF did with it, read as before.
+DROWSY = 60000
+NIGHT_LONG = 2400             -- so long after it began no more of them go to bed: NIGHT_LEAST is a night too
+NIGHT_LEAST = 0.1
+NIGHT = NIGHT or nil          -- {at, made}: this run's; one is over after two of its lengths
+
+local function make_night(part)
+    local t = now()
+    if NIGHT and t >= NIGHT.at and t - NIGHT.at < 2 * NIGHT_LONG then return NIGHT end
+    local all, n, sum = dfhack.units.getCitizens(true), 0, 0
+    for _, u in ipairs(all) do
+        -- (spread over the list: every squad and every trade)
+        sum = sum + part
+        if sum >= 1 then
+            sum = sum - 1
+            if dfhack.units.isAdult(u) and not u.flags1.has_mood and u.counters2.sleepiness_timer < DROWSY then
+                u.counters2.sleepiness_timer = DROWSY
+                n = n + 1
+            end
+        end
+    end
+    NIGHT = {at = t, made = n}
+    return NIGHT
+end
+
 local function thief(a, dry, T)
     local k = THIEVES[a.kind or 'snatcher']
     if not k then return reject('thief: kind thief or snatcher') end
@@ -243,8 +272,13 @@ local function thief(a, dry, T)
     local why = clear_map(T)
     if why then return reject(why) end
     local asleep = sleeping()
-    if a.asleep and not (asleep and asleep >= a.asleep) then
-        return reject(('too few asleep for a thief at night: %s of %s'):format(asleep and ('%.2f'):format(asleep) or 'not read', tostring(a.asleep)))
+    if a.night ~= nil and not (type(a.night) == 'number' and a.night > 0 and a.night <= 1) then return reject('thief: night is a part of the fort, up to 1') end
+    local night = a.night and not dry and make_night(a.night) or nil
+    local enough = a.asleep
+    if enough and night and now() - night.at >= NIGHT_LONG then enough = math.min(enough, NIGHT_LEAST) end
+    if enough and not dry and not (asleep and asleep >= enough) then
+        return reject(night and ('%d made drowsy %.1f days ago, asleep now %s of %s'):format(night.made, (now() - night.at) / 1200,
+            asleep and ('%.2f'):format(asleep) or 'not read', tostring(enough)) or ('too few asleep for a thief at night: %s of %s'):format(asleep and ('%.2f'):format(asleep) or 'not read', tostring(a.asleep)))
     end
     local spot, no
     if a.near then spot, no = T.near_spot('gate') else spot, no = T.edge_place() end
@@ -286,7 +320,8 @@ local function thief(a, dry, T)
             end
         end
     end)
-    return {ok = true, units = good, name = T.plain_name(u), race = k.race, kind = a.kind or 'snatcher', spot = spot, asleep = asleep}
+    return {ok = true, units = good, name = T.plain_name(u), race = k.race, kind = a.kind or 'snatcher', spot = spot, asleep = asleep,
+            night = night and night.made or nil}
 end
 
 -- --- the patient --------------------------------------------------------------------------------

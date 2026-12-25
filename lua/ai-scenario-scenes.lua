@@ -6,7 +6,9 @@
 -- stage(op, args, dry, T):
 --   shut_out  {count = 5, out = 2}   the first game's fault (25 Dec) as a scene: every surface gate shut, `out` soldiers
 --                 of one squad outside, `count` goblins FOE_MIN-FOE_MAX tiles from them, the rest of the army inside
---   breach    {count = 5}   goblins at the map's edge; once every surface gate is shut, a hole is opened beside none of them
+--   breach    {count = 5}   goblins at the map's edge; once the fort's own watch has them, every surface gate is shut (by the
+--                 scene, where the fort leaves them open for its squads) and a hole is opened beside none of them; the gates are
+--                 the fort's again when it is found, or after HOLE_HOLD. Goblins dead before the hole: others come
 --   refuge    {race}        a beast that breaks buildings, near an open gate; once those who hide are in the refuge (or after
 --                 HIDE_MAX) it is set down inside the fort; HOLD ticks after the bridge is up it is taken off the map
 --   line      {count = 5}   goblins at the map's edge; taken off once the second line's bridge has been up for HOLD ticks
@@ -25,6 +27,10 @@ HIDE_MAX = 1800               -- ticks for the walk to the refuge, from when it 
 FAR_MIN = 27                  -- a danger inside is set down so far from the refuge's bridge (its watcher's LET_IN + 2)
 HOLD = 600                    -- a bridge seen up this long is seen up
 UP_MAX = 1800                 -- not up so long after it had to be: the danger is taken off all the same
+SIEGE_WAIT = 900              -- the fort's watch looks every 600 ticks in quiet times: no longer waited for
+HOLE_HOLD = 1200              -- the gates are kept shut by the scene so long after the hole at most
+SHUT_AGAIN, SHUT_MAX = 75, 20 -- ticks between two of the scene's own pulls, and how many at most
+BANDS = 3                     -- so many goblin bands at most
 APART = 9                     -- a hole so far from every way in (ai-defence-breach takes nothing within 5 for new)
 
 S = S or nil
@@ -123,6 +129,20 @@ local function ring_spot(p, r1, r2, T, sky)
     end
 end
 
+-- every surface way in and their ids; or nil and which of them no gate can shut
+local function gate_list(T, G)
+    local list, ids, rows = {}, {}, {}
+    for _, r in ipairs(T.entrances() or {}) do rows[r.id] = r end
+    for _, e in ipairs(G.GATES.entrances or {}) do
+        if e.kind ~= 'cavern' then
+            if not rows[e.id] or e.sealed == false then return nil, ('entrance %s can not be shut'):format(tostring(e.id)) end
+            table.insert(list, e)
+            table.insert(ids, e.id)
+        end
+    end
+    return list, ids
+end
+
 -- --- the first game's fault: two shut out, the army inside --------------------------------------------------
 
 local function shut_out(a, dry, T)
@@ -133,16 +153,8 @@ local function shut_out(a, dry, T)
     local G = T.gates()
     if not G or not G.GATES.scanned then return reject('the entrances are not mapped yet') end
     if surface(T) ~= 'open' then return reject('no surface gate stands open, or one could not be read') end
-    local list, ids = {}, {}
-    local rows = {}
-    for _, r in ipairs(T.entrances() or {}) do rows[r.id] = r end
-    for _, e in ipairs(G.GATES.entrances or {}) do
-        if e.kind ~= 'cavern' then
-            if not rows[e.id] or e.sealed == false then return reject(('entrance %s can not be shut: nobody can be shut out'):format(tostring(e.id))) end
-            table.insert(list, e)
-            table.insert(ids, e.id)
-        end
-    end
+    local list, ids = gate_list(T, G)
+    if not list then return reject(ids .. ': nobody can be shut out') end
     -- those inside, by squad: the smallest that has enough gives the two; somebody else must be left inside to come out
     local by, all = {}, 0
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
@@ -233,7 +245,8 @@ local function shape(x, y, z)
 end
 
 -- where one tile of rock parts the fort's floor from open ground: beside it (a floor), or under it (a stair)
-function hole_site(T)
+-- want: that open ground's walk area (the goblins' own, once the gates are shut); nil: any
+function hole_site(T, want)
     local G, SP = T.gates(), reqscript('ai-spawn')
     local GT, ig = G and G.GATES, T.interior_group()
     if not GT or not GT.scanned or not GT.inside or not ig then return nil, 'the entrances are not mapped yet' end
@@ -254,10 +267,10 @@ function hole_site(T)
                 local w, o = {x = x + d[1], y = y + d[2], z = z}, {x = x + 2 * d[1], y = y + 2 * d[2], z = z}
                 if OPENABLE[shape(w.x, w.y, z) or ''] and SP.standable(o.x, o.y, z, true) then
                     local g = T.group(o)
-                    if g and g > 0 and g ~= ig then return {wall = w, out = o, inside = p, how = 'floor'} end
+                    if g and g > 0 and g ~= ig and (not want or g == want) then return {wall = w, out = o, inside = p, how = 'floor'} end
                 end
             end
-            if not under and SP.standable(x, y, z + 1, true) then
+            if not under and SP.standable(x, y, z + 1, true) and (not want or T.group({x = x, y = y, z = z + 1}) == want) then
                 under = {wall = {x = x, y = y, z = z + 1}, out = {x = x, y = y, z = z + 1}, inside = p, how = 'stair'}
             end
         end
@@ -293,23 +306,77 @@ local function breach(a, dry, T)
     local why = clear_map(T)
     if why then return reject(why) end
     if surface(T) == nil then return reject('no surface gate, or one could not be read') end
+    local G = T.gates()
+    if not G or not G.GATES.scanned then return reject('the entrances are not mapped yet') end
+    -- (with a way in that nothing shuts the fort's watch never looks for a hole: they come by that way)
+    local list, ids = gate_list(T, G)
+    if not list then return reject(ids .. ': no hole would be asked about') end
     local h, no = hole_site(T)
     if not h then return reject(no) end
-    if dry then return {ok = true, dry_run = true, hole = h} end
+    if dry then return {ok = true, dry_run = true, hole = h, entrances = ids} end
     local r = T.goblins({count = n}, false)
     if not r.ok then return r end
-    begin('breach', {how = h.how, x = h.wall.x, y = h.wall.y, z = h.wall.z}, BEAT, function(run, s)
-        local liv = living(r.units)
+    local band = r.units
+    -- (0.112: twice on 25 Dec the fort beat them outside with its gates open, and no hole was ever made)
+    local function hold(run, s)
+        local rows, t = {}, now()
+        if s.pulled_at and t - s.pulled_at < SHUT_AGAIN or (s.pulls or 0) >= SHUT_MAX then return end
+        for _, e in ipairs(run.T.entrances() or {}) do rows[e.id] = e.shut end
+        local was = G.GATES.pull_now
+        G.GATES.pull_now = true
+        for _, e in ipairs(G.GATES.entrances or {}) do
+            if e.kind ~= 'cavern' and rows[e.id] == false then
+                pcall(G.set_entrance, e, true)
+                s.pulled_at = t
+            end
+        end
+        G.GATES.pull_now = was
+        if s.pulled_at == t then
+            s.pulls = (s.pulls or 0) + 1
+            pcall(G.gates_persist)
+        end
+    end
+    begin('breach', {bands = 1}, BEAT, function(run, s)
+        local liv, t = living(band), now()
         s.foes = #liv
-        if #liv == 0 then s.over_at = s.over_at or now() end
-        if not s.opened_at then
-            -- (every gate shut a while, so that the fort's own watch has the ways in as they are)
-            if #liv > 0 and surface(run.T) == 'shut' then
-                s.shut_at = s.shut_at or now()
-                if now() - s.shut_at >= 300 then open_hole(h) s.opened_at = now() end
-            else s.shut_at = nil end
+        if #liv == 0 and not s.opened_at and not s.over_at then
+            -- (they come where there is a way to the fort: the gates are the fort's own meanwhile, and open again)
+            s.shut_at = nil
+            if s.bands >= BANDS then s.over_at = t return end
+            if s.tried_at and t - s.tried_at < 300 then return end
+            s.tried_at = t
+            local more = run.T.goblins({count = n}, false)
+            if more.ok then band, s.bands, s.band_at = more.units, s.bands + 1, t
+                pcall(function() reqscript('ai-last-seen').follow(more.units) end)
+            else s.why = tostring(more.error):sub(1, 160) end
             return
         end
+        if #liv == 0 then s.over_at = s.over_at or t end
+        if not s.opened_at then
+            if #liv == 0 then return end
+            local since = s.band_at or run.start
+            local siege = try(function() return reqscript('ai-defence-breach').GAME.load().siege end)
+            if not (siege and siege >= since) and t - since < SIEGE_WAIT then return end
+            hold(run, s)
+            if surface(run.T) ~= 'shut' then s.shut_at = nil return end
+            s.shut_at = s.shut_at or t
+            if t - s.shut_at < 50 then return end                  -- (DF's walk areas are some ticks behind a gate)
+            local g = run.T.group(liv[1].pos)
+            if not g or g <= 0 or g == run.T.interior_group() then
+                s.why = 'with every gate shut the goblins\' ground is still the fort\'s own, or not read'
+                return
+            end
+            if s.sought_at and t - s.sought_at < 300 then return end
+            s.sought_at = t
+            local found, none = hole_site(run.T, g)
+            if not found then s.why = none return end
+            h, s.why = found, nil
+            s.how, s.x, s.y, s.z = h.how, h.wall.x, h.wall.y, h.wall.z
+            open_hole(h)
+            s.opened_at = t
+            return
+        end
+        if not s.found_at and #liv > 0 and t - s.opened_at < HOLE_HOLD then hold(run, s) end
         local o = reqscript('ai-defence-breach').report()
         if o.open and not s.found_at and math.abs(o.open.z - h.wall.z) <= 1 and dist(o.open, h.wall) <= 8 then s.found_at = now() end
         for _, u in ipairs(liv) do

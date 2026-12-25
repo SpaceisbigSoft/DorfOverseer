@@ -80,7 +80,9 @@ STEPS = [13 * i for i in range(1, 46)]          # a cycle every 13 s, under the 
 def _():
     for fate in F.GONE:
         w, _n = cycles(raised(), STEPS, fate=fate)
-        assert w is not None and 30 <= w <= 60, (fate, w)
+        # (0.112) dead or caged for certain: 12 s after it was raised and two reports; gone from the map: 30 s as before
+        assert w is not None and (30 <= w <= 60 if fate == "left" else 12 <= w <= 30), (fate, w)
+        assert 30 <= cycles(raised(), STEPS, cfg=dict(CFG, alarm_dead_on=False), fate=fate)[0] <= 60, fate
 
 
 @test("alive out of sight, not found, unanswered, or the section missing: up through the whole hold")

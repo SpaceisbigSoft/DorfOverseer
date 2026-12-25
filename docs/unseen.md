@@ -4,22 +4,38 @@ Each game costs about 80 seconds to load, whatever it proves. So: one game, many
 shows them. All commands below are the bench's `gauntlet` (docs/gauntlet.md); only the switches of that one game are changed
 (`--switches-on`, or the scene's own), never a fort's `config.json`.
 
-Seen on 25 Dec 2026 (copies of fort B, 0.110): goblins (5 of 6 passed), the patient, bodies, the killed overseer, the killed keeper. Not well: the
-snatcher (ten days about), the vampire (sent away, never went). Not judged: the walking dead (they walked off the map: mended here).
+Seen on 25 Dec 2026 (four games, copies of fort B): goblins, two shut out, the walking dead, a surface fire, the snatcher, the patient, a soldier
+wounded outside, bodies, the killed overseer, the killed keeper: passed. The vampire: failed three times (sent away, never went; then taken back for a cell). `breach`
+and `thief_night`: void twice each by their staging, mended in 0.112: the scene shuts the gates itself once the fort's watch has the goblins, and
+brings others if the first are dead; the night is made (six in ten made drowsy, the thief comes when 15% sleep: a fort's own share is about 5%, never 10%).
+`refuge` and `line` were being played as this was written.
 
 ## The games, in this order
 
-| Game | Command after `gauntlet ... --dangers` | Shows | About |
+| Game | `--dangers` | Shows | About |
 | --- | --- | --- | --- |
-| 1 | `scenes walking_dead surface_fire way_back --older <0.109.3 slot>` | the gates open for the help; a wounded soldier outside; a thief at night; a hole found and closed; the way back | 40 min |
-| 2 | `walls --together` | refuge and second line, built in one waiting | 45 min |
-| 3 | `cavern` (fort B: its way is one tile short) | the cavern way finished and shut; the archers' gallery | 60 min |
-| 4 | the whole list, no `--dangers` | the rest of the 19 dangers | 2 h |
-| 5a | `water`, then `reserve_beasts` in a game of its own (fort B; Rules "open caverns" not "never") | the water reserve | 45 min, 35 min |
-| 5 | `ground --armies 8` | DF's own armies, a save and a load in the middle | a night |
-| 6 | a `long` job of the night queue with `"config": {"switches_on": [...]}` | grand plan, mist, water reserve, and what needs seasons | a night |
+| 1 | `breach thief_night stranded ambush beast_surface beast_cavern birds raid20 vampire keeper_killed way_back` | a hole found and closed; a thief at night; six dangers no gauntlet has played; the vampire's cell; the way back | 45-60 min |
+| 2 | `cavern_open beast_choke beast_drop` | the cavern way finished and shut; the archers' gallery; the falling slab (its works hurried on by the scene) | 45 min |
+| 3 | `refuge line --together`, only if the game of 25 Dec gave no verdict | the refuge and the second line; the refuge stood after 25 real minutes | 45 min |
+| 4 | `reserve reserve_destroyer reserve_low`, then `reserve_beasts` in a game of its own (Rules "open caverns" not "never") | the water reserve | 60 min, 35 min |
+| 5 | `beast_bait`, then `beast_ambush`, a game each (both draw the same beast) | the bait room; the fall in the ambush | 30 min, 45 min |
+| 6 | `caravan mood were_inside thirst siege` | what takes a season | 75 min |
+| 7 | `ground --armies 8` | DF's own armies, a save and a load in the middle | a night |
+| 8 | a `long` job of the night queue with `"config": {"switches_on": [...]}` | grand plan, mist, water reserve, and what needs seasons | a night |
 
-"About" is calculated from 0.2 real minutes a game day, not measured.
+Game 1, whole (no switch is changed in it). Its first danger is never played again alone: a fail of `breach` stands. Leave `vampire` out if the cell is not mended yet:
+
+```powershell
+$slot = "$HOME\Documents\DFBench-0.110"
+$out = "$HOME\Documents\Claude Project Creation Logs\Dorf AI Overseer\Work\gauntlet-0.110"
+python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\DF-Bench' --save 'D:\DF-B\save\region4' --out "$out\next.json" --dangers breach thief_night stranded ambush beast_surface beast_cavern birds raid20 vampire keeper_killed way_back
+```
+
+Read in it: `breach`: `pulls`, `bands` and `why` in its scene; `thief_night`: `staged.night` (how many were made drowsy) and `staged.asleep`. In the log: no "rule select failed";
+`carry_first` with `"shops": true`; the alarm down about half a day after the last enemy is dead (it took 1.2 to 1.8 days).
+
+"About" is calculated from 0.2 real minutes a game day and a minute between two dangers, not measured. The `works_*` scenes need forts of their own (a brook,
+magma): lanes brook, magma and power say which.
 
 ## Switches that are off
 

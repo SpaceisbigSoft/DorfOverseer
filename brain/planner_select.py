@@ -329,7 +329,10 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             if not isinstance(getattr(memory, "shops_seen", None), dict):
                 memory.shops_seen = {}
             seen = memory.shops_seen
-            for w in set(p.action.get("shops") or []):
+            # (0.112) a level's list of shops only: carry_first's `shops` is a yes or no, and the loop broke on it, so the
+            # goods in the workshops were never asked for (19 times in the bench game of 25 Dec)
+            shops_ = p.action.get("shops") if isinstance(p.action.get("shops"), (list, tuple)) else []
+            for w in set(shops_):
                 # (0.99.4) a start that added a shop doesn't count toward "twice"
                 # (region2: 1 -> 3 Craftsdwarfs from two starts, then held for good)
                 if str(w) in seen and shop_count(b, str(w)) > int(seen[str(w)] or 0):
@@ -344,7 +347,7 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                     # from one that didn't: one more try, from today's count
                     memory.shops_started[str(w)] = 1
                     seen[str(w)] = shop_count(b, str(w))
-            again = [w for w in (p.action.get("shops") or []) if (memory.shops_started or {}).get(str(w), 0) >= 2]
+            again = [w for w in shops_ if (memory.shops_started or {}).get(str(w), 0) >= 2]
             # (0.105.36) a strange mood's level is never held by this guard: the
             # count is per shop, whoever started it, and a mood fails in 30-40 days
             if (p.action.get("type") == "start_project" and p.action.get("kind") == "workshops" and again
