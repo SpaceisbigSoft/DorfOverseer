@@ -197,8 +197,8 @@ if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing m
 ```
 `main` in the clone must still be 0.109.3. The list it finds:
 - `brain`: `features/f_decor.py`, `features/f_fightrec.py`, `planner_carry.py`, `planner_fight_record.py`, `planner_gate_fails.py`, `planner_siege_spot.py`, `ruler_night.py`, `save_first.py`, `scenario_siegerun.py`
-- `lua`: `ai-berserk-near.lua`, `ai-carry.lua`, `ai-feat-decor.lua`, `ai-scenario-siege.lua`, `ai-shop-first.lua`
-- `docs`: `bench-0.109.2.md`, `bench-0.109.3.md`; `tests`: `berserk_replay.py`, `test_first_place.py` and the new `test_1092_*.py` and `test_1093_*.py`
+- `lua`: `ai-berserk-near.lua`, `ai-berserk-wake.lua`, `ai-carry.lua`, `ai-feat-decor.lua`, `ai-scenario-siege.lua`, `ai-shop-first.lua`
+- `docs`: `bench-0.109.2.md`, `bench-0.109.3.md`; `tests`: `berserk_replay.py`, `test_first_place.py` and the new `test_1092_*.py`, `test_1093_*.py` and `test_1094_*.py`
 
 **May be left as it is:**
 - "Do now" flags on carrying jobs: 0.109.1 takes them over and off again when the job is done, or after two weeks. A job moved to the front of its shop's list stays there. (Only if somebody turned `orders_first_rivals_on` on, off as shipped: first `{"type":"donow_mode","on":true,"rivals":false}`, or the jobs it holds stay suspended.)

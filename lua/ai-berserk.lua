@@ -440,7 +440,7 @@ end
 function squads_for(S, u, bare)
     local Mi, rows, all, armed = M(), {}, 0, 0
     local groups = groups_of(S, u)
-    S.empty = {}
+    S.empty, S.asleep = {}, {}
     for _, sid in ipairs(U.fort_entity().squads) do
         local sq = Mi.fort_squad(sid)
         local row = {id = sid, sq = sq, n = 0, shooters = 0, bare = nil, kill = {}, go = {}, men = {}}
@@ -473,6 +473,7 @@ function squads_for(S, u, bare)
                     row.bare = row.bare or {x = v.pos.x, y = v.pos.y, z = v.pos.z, go = row.go}
                 end
                 if not w and near('may_fetch', v, S.found) ~= false then table.insert(S.empty, v) end
+            elseif v and v.id ~= u.id and not row.players and groups[group(v.pos)] then table.insert(S.asleep, v)   -- (0.109.4) or unfit: ai-berserk-wake looks
             end
         end
         if row.n > 0 and not row.players then table.insert(rows, row) end
@@ -1044,6 +1045,7 @@ local function as_one(S, u, t, row, list, at)
         if draft(S, u, t, have, LATE_N - #men) then read() end
     end
     if armed < all and not b.gave then arm_up(S, t) end
+    if not b.gave then near('wake', 'look', S, u, t, men, his, at) end      -- (0.109.4) too few awake: those asleep
     hold_kept(S)
     b.had, b.lost, b.waits = b.had or {}, b.lost or {}, 0
     for _, m in ipairs(men) do
@@ -1221,7 +1223,7 @@ end
 function report()
     local S = state()
     local out = {on = on(), together = together_on(), rows = S.rows, sent = S.sent, log = S.log, last = S.last, cut_error = S.cut_error, alarm_why = S.alarm_why,
-                 loose = S.loose, near = near('on'), near_error = S.near_error}
+                 loose = S.loose, near = near('on'), near_error = S.near_error, wake = near('wake', 'on'), wake_error = S.wake_error}
     local ok, mine = pcall(function() return reqscript('ai-society').ai_alarm_mine() end)
     if ok and mine then out.alarm = S.alarm end
     local okg, g = pcall(function() return reqscript('ai-mood-guard').report(S) end)

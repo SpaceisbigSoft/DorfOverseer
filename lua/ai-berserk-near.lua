@@ -37,6 +37,13 @@ local function apart(a, b) return flat(a, b) + 3 * math.abs(a.z - b.z) end
 local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
 local function group(p) return dfhack.maps.getWalkableGroup(xyz2pos(p.x, p.y, p.z)) end
 
+-- (0.109.4) ai-berserk-wake, the soldiers asleep; not there or failing: nobody is woken, as before it
+function wake(what, ...)
+    local ok, v = pcall(function(...) return reqscript('ai-berserk-wake')[what](...) end, ...)
+    if ok then return v end
+    B().state().wake_error = tostring(v):sub(1, 160)
+end
+
 function on() return B().state().near_off ~= true end
 function set(v) B().state().near_off = v == false or nil end
 
@@ -216,6 +223,7 @@ end
 -- Nobody berserk any more, halted or switched off: the shelter's tiles of ours out again. (After ai-berserk's
 -- put_back: a tile cut out while it was ours went back in there.)
 function over(S)
+    wake('over', S)
     S.turned, S.people_at, S.people_n = nil, nil, nil
     if next(patches(S)) == nil then return end
     local ok, b = pcall(function()
@@ -282,6 +290,7 @@ end
 function doing(v, u)
     local ok, job = pcall(function() return df.job_type[v.job.current_job.job_type] end)
     return (ok and job and ' ' .. tostring(job) or '') .. (not B().state().shut and group(v.pos) ~= group(u.pos) and ' no way' or '')
+        .. (wake('word', v) or '')
 end
 
 -- the living soldiers who are not counted among `men`, each with the reason. DF keeps `unconscious` up in sleep too.

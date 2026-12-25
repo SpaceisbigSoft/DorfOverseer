@@ -165,6 +165,12 @@ local function asked(u)
     return ok and r
 end
 
+-- (0.109.4, for ai-berserk-wake) a patient, or one who ought to be: care needed or asked, a wound infected, or in a hospital
+function is_patient(u)
+    local ok, care = pcall(function() return u.health ~= nil and u.health.flags.needs_healthcare == true end)
+    return ok and care or asked(u) or infected(u) or in_hospital(u, (hospitals()))
+end
+
 -- (0.105.94) every infected wound already diagnosed: DF counts it treated.
 -- Live 23 Nov, B (probe-beds-who): all 7 infected had their infected wound
 -- flagged diagnosed (most sutured too, some years old), no treatment asked,
