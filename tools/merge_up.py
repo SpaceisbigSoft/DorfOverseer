@@ -1,6 +1,7 @@
 """After branches are merged: renew what every merge moves, show what changed, and check what merges break.
 
     python tools/merge_up.py                     renew, check, run the pin tests
+    python tools/merge_up.py --merge t-dig t-halls    merge these branches first, then all of that
     python tools/merge_up.py --check             change nothing; exit 1 if something is due or broken
     python tools/merge_up.py --base dev-0.110    compare with this commit (default: the last one that touched the pins)
     python tools/merge_up.py --no-tests          without the tests at the end
@@ -281,6 +282,30 @@ def added_since(commit: str, *folders: str) -> list[str]:
     return sorted({p for p in new if p and "__pycache__" not in p and (ROOT / p).is_file()})
 
 
+def feature_lists() -> dict:
+    """{test: new text}: the two tests that hold the feature lists once more, from the lists themselves."""
+    out = {}
+    names = lua_features()
+    p = ROOT / "tests" / "test_106_hooks_lua.py"
+    a, b = span(read(p), value_node(read(p), "NAMES"))
+    got = subprocess.run([sys.executable, "-c", f"print({read(p)[a:b]!s})"], capture_output=True, text=True).stdout.strip()
+    if got != repr(names):
+        body = textwrap.fill(", ".join(names), 105, break_long_words=False, break_on_hyphens=False).split("\n")
+        text = "\n".join((" " * 9 if i else "") + f'"{ln}{" " if i < len(body) - 1 else ""}"' for i, ln in enumerate(body))
+        out[p] = read(p)[:a] + f'({text}).split(", ")' + read(p)[b:]
+    brain = ast.literal_eval(value_node(read(ROOT / "brain" / "features" / "__init__.py"), "NAMES"))
+    p = ROOT / "tests" / "test_features.py"
+    text = re.sub(r"(len\(set\(features\.NAMES\)\) == len\(features\.NAMES\)) [=>]= \d+", rf"\1 == {len(brain)}", read(p))
+    if text != read(p):
+        out[p] = text
+    return out
+
+
+def lua_features() -> list[str]:
+    m = re.search(r"^FEATURE_NAMES = \{([^}]*)\}", read(ROOT / "lua" / "ai-bridge-features.lua"), re.M)
+    return re.findall(r"'([\w-]+)'", re.sub(r"--.*", "", m.group(1)))
+
+
 def way_back(text: str) -> str:
     """docs/overnight.md with the lists of the way back's new files made whole."""
     commit = re.search(r"\$Commit = '(\w+)'", text[text.index("\n## Back to 0"):]).group(1)
@@ -515,8 +540,7 @@ def lists_and_effects() -> tuple[list, list]:
     if "\n@@" not in r.stdout:
         return [f"the planner does not load: {r.stderr[-1500:]}"], []
     b, look, _ = json.loads(r.stdout.rsplit("\n@@", 1)[1])
-    m = re.search(r"^FEATURE_NAMES = \{([^}]*)\}", read(ROOT / "lua" / "ai-bridge-features.lua"), re.M)
-    names = re.findall(r"'([\w-]+)'", m.group(1))
+    names = lua_features()
     broken += [f"lua/{p.name}: not on FEATURE_NAMES (lua/ai-bridge-features.lua), it would never load"
                for p in sorted((ROOT / "lua").glob("ai-feat-*.lua")) if p.stem[8:] not in names]
     return broken + b, look
@@ -545,9 +569,97 @@ def show(diff: dict, old: dict, new: dict, changed: list, full: bool) -> None:
             print(f"      ... {len(rows) - 60} more (--full)")
 
 
+# ---------------------------------------------------------------- merging: lists two branches both added to
+
+WORD = r"""(['"])[\w/-]+\1(?:\s*:\s*(['"])[\w./-]+\2)?"""
+RENEWED = ("tests/test_106_hooks_lua.py", "tests/test_features.py")     # their lists are written by feature_lists()
+
+
+def words_of(s: str) -> list[str]:
+    return [m.group(0) for m in re.finditer(WORD, _bare(s))]
+
+
+def _bare(s: str) -> str:
+    return re.sub(r"(--|#).*", "", s)
+
+
+def join_words(base: str, ours: str, theirs: str) -> str | None:
+    """Ours with the names that theirs added to the same list, each behind the one it stands behind there; None
+    when either side did anything but add names (or words in a comment)."""
+    old, mine, his = words_of(base), words_of(ours), words_of(theirs)
+
+    def rest(s):
+        return re.sub(r"[\s,]+", "", re.sub(WORD, lambda m: m.group(0) if m.group(0) in old else "", _bare(s)))
+    if not rest(base) == rest(ours) == rest(theirs):
+        return None
+    out = ours
+    for i, w in enumerate(his):
+        if w in old or w in mine:
+            continue
+        after = next((x for x in reversed(his[:i]) if x in words_of(out)), None)
+        if after:
+            at = out.index(after) + len(after)
+            out = f"{out[:at]}, {w}{out[at:]}"
+        elif words_of(out):
+            at = out.index(words_of(out)[0])
+            out = f"{out[:at]}{w}, {out[at:]}"
+        else:
+            return None
+    return out
+
+
+def join_file(path: str) -> bool:
+    """A file left in conflict: put right when all its conflicts are such lists."""
+    with tempfile.TemporaryDirectory(prefix="dfai-join-") as t:
+        names = []
+        for n in (2, 1, 3):
+            r = subprocess.run(["git", "-C", str(ROOT), "show", f":{n}:{path}"], capture_output=True)
+            if r.returncode:
+                return False
+            names.append(Path(t) / str(n))
+            names[-1].write_bytes(r.stdout)
+        text = subprocess.run(["git", "merge-file", "-p", "--diff3", *map(str, names)], capture_output=True).stdout.decode("utf-8")
+    hunk = re.compile(r"^<{7}[^\n]*\n(.*?)^\|{7}[^\n]*\n(.*?)^={7}\n(.*?)^>{7}[^\n]*\n", re.M | re.S)
+    bad = []
+
+    def put(m):
+        got = join_words(m.group(2), m.group(1), m.group(3))
+        if got is None and path in RENEWED and "NAMES" in m.group(2) and m.group(2).count("\n") <= 2:
+            got = m.group(1)
+        bad.append(got is None)
+        return m.group(0) if got is None else got
+    text = hunk.sub(put, text)
+    if any(bad):
+        return False
+    (ROOT / path).write_bytes(text.encode("utf-8"))
+    git("add", "--", path)
+    return True
+
+
+def merge(branches: list[str]) -> list[str]:
+    """Each branch merged with a commit of its own; one with a real conflict is taken back and named."""
+    left = []
+    for b in branches:
+        r = subprocess.run(["git", "-C", str(ROOT), "merge", "--no-ff", "--no-edit", b], capture_output=True, text=True, encoding="utf-8")
+        if r.returncode == 0:
+            print(f"merged {b}")
+            continue
+        files = git("diff", "--name-only", "--diff-filter=U").split()
+        bad = [f for f in files if not join_file(f)]
+        if files and not bad:
+            git("commit", "--no-edit")
+            print(f"merged {b}, lists joined in {', '.join(files)}")
+            continue
+        subprocess.run(["git", "-C", str(ROOT), "merge", "--abort"], capture_output=True)
+        print(f"NOT MERGED {b}: " + (f"conflict in {', '.join(bad)}" if files else (r.stdout + r.stderr).strip()[:600]))
+        left.append(b)
+    return left
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base")
+    ap.add_argument("--merge", nargs="+", metavar="BRANCH", help="merge these first; lists that two branches added names to are joined")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--no-tests", action="store_true")
     ap.add_argument("--full", action="store_true", help="every line of every changed statement")
@@ -557,6 +669,7 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     base = a.base or git("log", "-1", "--format=%h", "--", *PINS).strip()
     base = git("rev-parse", "--short", base).strip()
+    left = merge(a.merge) if a.merge else []
     want, due = version(), {}
     label = a.label or want
     print(f"merge_up: {git('rev-parse', '--short', 'HEAD').strip()} against {base}, version {want}")
@@ -575,6 +688,7 @@ def main(argv=None) -> int:
         if mods:
             due[hub] = text
             print(f"MODULES the bridge loads (BRIDGE_MODULES): + {', '.join(mods)}")
+        due.update(feature_lists())
         on, cm = ROOT / "docs" / "overnight.md", ROOT / "docs" / "code-map.md"
         text = way_back(read(on))
         if text != read(on):
@@ -614,7 +728,9 @@ def main(argv=None) -> int:
                 red.append(t)
                 print("\n".join("        " + x[:300] for x in (r.stdout + r.stderr).split("\n") if re.search(r"FAIL|Error", x))[:1800])
     print(f"{len(broken)} broken, {len(red)} red" + ("" if broken or red else ": ready to commit"))
-    return 1 if broken or red else 0
+    if left:
+        print(f"left to merge by hand, then run this again: {' '.join(left)}")
+    return 1 if broken or red or left else 0
 
 
 if __name__ == "__main__":

@@ -43,7 +43,7 @@ def swap(p, a, b):
 
 def commit(words):
     run("git", "add", "-A")
-    c, out = run("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", words)
+    c, out = run("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-qm", words)
     assert c == 0, out
 
 
@@ -55,6 +55,8 @@ if not HAVE_GIT:                       # a fort's folder: no git, nothing merged
 
 c, out = run("git", "clone", "-q", "--shared", ROOT, COPY, cwd=TMP)
 assert c == 0, out
+run("git", "config", "user.name", "t")
+run("git", "config", "user.email", "t@t")
 for f in ("tools/merge_up.py", "tools/release_prep.py", "brain/expected_bridge.py", "tests/test_bridge_memory.py"):       # as they stand here, committed or not
     shutil.copy(ROOT / f, COPY / f)
 commit("the tool as it stands")
@@ -103,6 +105,31 @@ def _():
     commit("renewed")
     c, out = run(sys.executable, "tools/merge_up.py", "--check")
     assert c == 0 and "0 files due; 0 broken" in out, out       # and the next one starts from here
+
+
+@test("two branches that add to the same lists are joined, each name in its place; a real conflict is taken back and named")
+def _():
+    lists = (("brain/features/__init__.py", '"decor", "fightrec"', '"decor", "%s", "fightrec"'), ("lua/ai-bridge-features.lua", "'decor', 'parley'", "'decor', 'parley', '%s'"),
+             ("tests/test_106_hooks_lua.py", "decor, parley", "decor, parley, %s"), ("tests/test_features.py", "== 46", ">= 4%d"))
+    start = run("git", "rev-parse", "--abbrev-ref", "HEAD")[1].strip()
+    for i, n in enumerate(("zone", "ztwo")):
+        run("git", "checkout", "-qb", n, start)
+        for p, a, b in lists:
+            swap(p, a, b % (n if "%s" in b else 7 + i))
+        put(f"brain/features/f_{n}.py", f'"""{n}: a made-up feature."""\nFEATURE = {{"name": "{n}"}}\n')
+        commit(n)
+    run("git", "checkout", "-qb", "zbad", start)
+    swap("lua/ai-bridge-features.lua", "'decor', 'parley'", "'parley'")
+    commit("zbad")
+    run("git", "checkout", "-q", start)
+    c, out = run(sys.executable, "tools/merge_up.py", "--no-tests", "--merge", "zone", "zbad", "ztwo")
+    assert c == 1 and "NOT MERGED zbad: conflict in lua/ai-bridge-features.lua" in out and "0 broken" in out, out
+    assert '"decor", "ztwo", "zone", "fightrec"' in text("brain/features/__init__.py")
+    assert "'parley', 'ztwo', 'zone'" in text("lua/ai-bridge-features.lua") and "== 48" in text("tests/test_features.py")
+    for t in ("tests/test_features.py", "tests/test_106_hooks_lua.py"):
+        c, out = run(sys.executable, t)
+        assert c == 0, (t, out[-1500:])
+    commit("joined")
 
 
 @test("a new version in one command: the number, every mark, the night's page, the bench page, the changelog; no result claimed; twice does no harm")
