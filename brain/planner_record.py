@@ -75,7 +75,8 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
 
     def _squads(p, r, ok, a):
         """The squads, the census, polish: whatever the answer."""
-        if p.action.get("type") == "squad_swap" and p.action.get("unit_id") is not None:
+        if (p.action.get("type") == "squad_swap" and p.action.get("unit_id") is not None
+                and not _d(r).get("no_successor")):       # (0.109.4) he stays: no swap booked for the year
             # (0.104.78) sent home, or found already out: not asked for again a week
             memory.swapped[str(p.action["unit_id"])] = now
             # (0.104.138) kept a year (was 28 days): never swapped twice a year

@@ -37,6 +37,9 @@ def _well_lid_rule(s: dict, proposals: list, notes: list, memory=None) -> None:
         thirst = int(_d(s.get("dwarves")).get("needs_medical_care") or 0) + int(_d(s.get("society")).get("parched") or 0)
         if siege and thirst and not usable_wells(s) and not water_zones_usable(s):
             siege = ""
+    # (0.109.4) nor while a great beast is in the layer it opens into (the guard keeps the finished shafts shut for it)
+    from planner_shaft_guard import held_shaft_beast
+    beast = held_shaft_beast(s, lids)
     # the stair lid, where the gate can't be built
     # (K48-K4b, A4 12) an open lid over a shaft still being dug is left unlocked (the miners' way)
     todo = [x for x in lids if x.get("gate") == "none_possible" and x.get("state") in ("none", "open")
@@ -126,6 +129,8 @@ def _well_lid_rule(s: dict, proposals: list, notes: list, memory=None) -> None:
             # went to other work and the shaft stood open to Cavern1 for five weeks)
             if x.get("held") and siege:
                 notes.append(f"the cavern well at {where(x)}: not opened into the cavern while the fort is shut in ({siege})")
+            elif x.get("held") and x.get("project_id") in beast:
+                notes.append(f"the cavern well at {where(x)}: not opened into the cavern: {beast[x['project_id']]}")
             elif pool >= 2 or not x.get("held"):
                 ok_gates.append(x)
                 pool -= 2
@@ -155,7 +160,7 @@ def _well_lid_rule(s: dict, proposals: list, notes: list, memory=None) -> None:
                 else:
                     why = "no danger near the cavern well now: open its shaft again"
             proposals.append(Proposal("well_shaft", {"type": "well_shaft", "close": bool(danger)}, why, 3))
-    if siege:                                # (0.107.4) a call for another well's gate doesn't break this one through
+    if siege or beast:                       # (0.107.4) a call for another well's gate doesn't break this one through
         for p in proposals:
             if _d(p.action).get("type") == "well_shaft":
                 p.action["hold_break"] = True

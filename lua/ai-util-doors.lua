@@ -110,7 +110,7 @@ SEAL_HELD = SEAL_HELD or {ids = {}, refused = {}, n = 0}
 if dfhack and dfhack.onStateChange then   -- (in the game a userdata-wrapped event, not a table)
     pcall(function()
         dfhack.onStateChange['ai-util-seal-held'] = function(sc)
-            if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then SEAL_HELD.ids = {} end
+            if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then SEAL_HELD.ids, SEAL_HELD.known = {}, nil end
         end
     end)
 end
@@ -121,7 +121,7 @@ function hold_seal_doors(ids)
         local n = tonumber(id)
         if n then set[n] = true end
     end
-    SEAL_HELD.ids = set
+    SEAL_HELD.ids, SEAL_HELD.known = set, true
 end
 
 function seal_door_held(b)
@@ -138,6 +138,11 @@ end
 -- Lock (true) or unlock (false) a door or hatch: (changed, ok). ok false:
 -- the building or its flags couldn't be read or written (nothing changed).
 function lock_door(b, locked, why)
+    if not locked and not SEAL_HELD.known then
+        -- (0.109.4) after a load the list was empty until the next seal call: F, 24 Dec 11:01:06, the well step
+        -- unlocked a door of the standing seal, found open at 11:01:25 with a forgotten beast below. Read from the save first
+        pcall(function() reqscript('ai-threats').hold_seal_doors() end)
+    end
     if not locked and why ~= 'seal' and why ~= 'lure' and b and seal_door_held(b) then
         local w = tostring(why or '?'):sub(1, 20)
         SEAL_HELD.refused[w] = (SEAL_HELD.refused[w] or 0) + 1
