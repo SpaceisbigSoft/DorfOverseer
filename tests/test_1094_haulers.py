@@ -168,5 +168,27 @@ def _():
     assert rule(env, off)[0] == [] and py(env.report())["haulers"].get("light") is None
 
 
+@test("the AI halted: a report writes no labour (the game is the player's), nor forgets whom it relieved; resumed, "
+      "it goes on")
+def _():
+    lua, env, w, det = fort_a()
+    env.relieve_haulers(2, False, False)
+    lua.execute("""local env = ...
+        local was = env.reqscript
+        env.HALT = true
+        env.reqscript = function(n)
+            if n == 'ai-status' then return {is_halted = function() return env.HALT end} end
+            return was(n)
+        end""", env)
+    u = env.df.unit.find(16784)
+    w.recompute_all()
+    assert labors(env, u) == sorted(HAULS)
+    h = py(env.report())["haulers"]
+    assert labors(env, u) == sorted(HAULS) and h["light"] == 2, h
+    env.HALT = False
+    env.report()
+    assert labors(env, u) == []
+
+
 if __name__ == "__main__":
     finish()
