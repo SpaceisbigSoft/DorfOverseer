@@ -39,6 +39,7 @@ FLOORS_V = 1
 PLACED_MAX = 80              # plan["floors"]["placed"] keeps the newest
 ELEVS_MAX = 4                # floors offered for one level (PLANNER_CONFIG floor_elevs_max)
 ELEVS_CAP = 6                # the bridge's parse_floor takes 1-6
+LAST_MORE = 2                # (floors_last_on) of those, so many beyond the kind's own at least
 ELEV_MIN, ELEV_MAX = -400, 400
 XY_MAX = 999
 
@@ -471,6 +472,12 @@ def elevs_for(memory, kind: str, action: dict | None, traits: dict, floors: dict
             full = full | {e for e in extra_full if _whole(e)}   # (r3 V1) refused lately for soil: as full
         good = [e for e in elevs if e not in full]
         more = []
+        if elevs and cfg.get("floors_last_on") is True:
+            # (0.110 6.4) the next floors always named too: a floor's "full" is known only once it has refused, and
+            # lapses after a month, so each time one level went the old way and took up another floor's ground
+            more = [e for e in _more_elevs(memory, district, elevs, ceil, cfg) if e not in full]
+            good = good[:ELEVS_CAP - LAST_MORE] if more else good
+            return (good + more[:max(LAST_MORE, ELEVS_CAP - len(good))] + [e for e in elevs if e in full])[:ELEVS_CAP]
         if elevs and cfg.get("r3g1_floor_more_elevs", True) is not False:
             least = cfg.get("r3g1_floor_open_min", 2)
             least = least if _whole(least) else 2
@@ -592,6 +599,8 @@ def hint(memory, action: dict, s: dict, traits: dict, cfg: dict) -> dict | bool 
             g = _group(action)
             if g:
                 out["group"] = g
+        if cfg.get("floors_last_on") is True:
+            out["lasting"] = True          # (0.110 6.4) more floors tried, a longer run asked at once
         spine = _spine(memory, action, district)
         if spine:
             out["spine"] = spine
