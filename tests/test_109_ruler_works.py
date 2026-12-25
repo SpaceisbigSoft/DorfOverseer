@@ -102,7 +102,7 @@ def _():
         assert len(r["why"]) <= 100, (kind, len(r["why"]), r["why"])
     assert set(W.KINDS) < set(C.ROW_KINDS) and set(W.KINDS) < set(A.WORDS)
     rows = [r for r in C.menu(s, m, {}, {**CFG, "ruler_works_rows": 9}) if r["id"].startswith("great:")]
-    assert {r["kind"] for r in rows} == set(W.KINDS) and all(r["repeat"] is False and "site_lost" in r["stop_if"] for r in rows)
+    assert {r["kind"] for r in rows} == set(W.KINDS) and all(r["repeat"] is (r["kind"] in W.PROVEN) and "site_lost" in r["stop_if"] for r in rows)
     for r in rows:
         assert L.can_open(L.book({}), r, abs_tick(s), CFG)[0], r
 

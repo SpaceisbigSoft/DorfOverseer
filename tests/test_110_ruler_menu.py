@@ -142,9 +142,12 @@ def _():
     assert PD.active_landmark(m) is None and "ruler_landmark" not in W.apply(s, m, CFG)        # no second one in the same lease
     assert not W.lost(s, m, e, abs_tick(s))
     # the next one opened the same day begins with a count of its own; switched off, nothing more is drawn
+    stale = dict(W.entries(m)["landmark"])
     m.ext["ruler"]["leases"].clear()
-    assert rows(s, m)["landmark"]["repeat"] is True
+    W.apply(s, m, CFG)
+    assert "landmark" not in W.entries(m) and rows(s, m)["landmark"]["repeat"] is True
     opened(s, m, "landmark")["id"] = 9
+    F.side(m)["works"] = {"landmark": stale}
     assert W.apply(s, m, CFG)["ruler_landmark"] == "god_hall" and W.entries(m)["landmark"]["had"] == 1
     assert "ruler_landmark" not in W.apply(s, m, OFF)
 
