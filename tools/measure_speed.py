@@ -5,6 +5,13 @@ at speed caps 100, 200, 300 and 500, in about 15 minutes.
     python brain/scenario.py prepare --name "AI Run speed"     (a marked copy; load it in DF)
     python tools/measure_speed.py                              (the keeper stopped)
     python tools/measure_speed.py --caps 100,300 --seconds 120
+    python tools/measure_speed.py --wait 900 --label beside3 --out D:/night/speed-b.json   (a night queue's job)
+    python tools/measure_speed.py --compare alone.json beside3.json        (no game: the rows side by side)
+
+As a job it asks nothing: --wait gives the game and the copy so many seconds to come up, a
+spoiled row is measured once more (--again), and it ends 0 (done), 1 (stopped or nothing done:
+`stopped` in the file says why) or 2 (a bad argument). --out holds the whole result from the
+first second on, `done` last; `verdict` names the fastest cap that was safe, or why none is.
 
 It plays the fort as the autopilot does (a report and a plan each game day), so it
 runs ONLY on a test copy: marked by `scenario.py prepare` and named as a test ("AI
@@ -27,6 +34,7 @@ between the two says the fort changed more than the cap did.
 from __future__ import annotations
 
 import argparse
+import math
 import json
 import os
 import subprocess
@@ -43,6 +51,9 @@ SECONDS = 170.0           # a cap: five rows and their settling are about 15 min
 SETTLE_S = 10.0           # after a change of the cap, before measuring
 STILL_S = 5.0             # the date unmoved this long: the time after it counts as standing still
 SPOILED_STILL = 0.10
+LOOK_DAYS_MAX = 2.5       # game_speed.PACE_DAYS_MAX: more game days between two looks is too fast
+WORTH = 1.05              # a higher cap is worth it from this much more speed
+FREE_MB_MIN = 1500        # memory the PC must have left
 
 
 def say(msg: str) -> None:
@@ -69,6 +80,73 @@ def game_mb(exe: str | None, run=None) -> float | None:
     return None
 
 
+def pc_facts(run=None) -> dict:
+    """{"games": how many Dwarf Fortress run, "free_mb": the PC's free memory}, {} when not known."""
+    if os.name != "nt" and run is None:
+        return {}
+    try:
+        r = (run or subprocess.run)(
+            ["powershell", "-NoProfile", "-Command",
+             "\"$(@(Get-Process -Name 'Dwarf Fortress' -ErrorAction SilentlyContinue).Count)|"
+             "$((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory)\""],
+            capture_output=True, text=True, timeout=30)
+        n, _, kb = (getattr(r, "stdout", "") or "").strip().partition("|")
+        return {"games": int(n), "free_mb": round(int(kb) / 1024)}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+
+
+def verdict(rows: list) -> dict:
+    """The fastest cap that is safe by the rows: each step up unspoiled, at most LOOK_DAYS_MAX game
+    days between two looks, memory left, and at least WORTH times the speed of the one below."""
+    good = {}
+    for r in rows:
+        if not r.get("error") and not r.get("spoiled") and not r.get("again") and isinstance(r.get("cap"), int):
+            good[r["cap"]] = r
+    first = next((r for r in rows if not r.get("again") and not r.get("error") and not r.get("spoiled")), None)
+    last = next((r for r in rows if r.get("again") and not r.get("error") and not r.get("spoiled")), None)
+    out = {"cap": None, "why": "no row that counts"}
+    if first and last and first["ticks_per_s"]:
+        out["noise"] = round(abs(last["ticks_per_s"] / first["ticks_per_s"] - 1), 3)     # the same cap, measured twice
+    best = None
+    for cap in sorted(good):
+        r = good[cap]
+        looks, free = r.get("days_between_looks"), r.get("free_mb")
+        if not isinstance(looks, (int, float)):
+            why = "too few looks to judge it by"
+        elif looks > LOOK_DAYS_MAX:
+            why = f"{looks} game days between two looks"
+        elif isinstance(free, (int, float)) and free < FREE_MB_MIN:
+            why = f"only {free} MB of memory left on the PC"
+        elif best and r["ticks_per_s"] < best["ticks_per_s"] * max(WORTH, 1 + out.get("noise", 0)):
+            why = f"{r['ticks_per_s']} ticks/s, no more than at {best['cap']}"
+        else:
+            best = r
+            out.update(cap=cap, why="the highest measured")
+            continue
+        if best:
+            out["why"] = f"{cap}: {why}"
+        else:
+            out["why"] = f"even {cap}: {why}"
+        break
+    return out
+
+
+def compare(docs: list) -> str:
+    """Several results side by side: a line a cap."""
+    out = ["cap  " + "".join(f"{str(d.get('label') or d.get('save_dir'))[:26]:>28}" for d in docs)]
+    caps = sorted({r.get("cap") for d in docs for r in d.get("rows") or [] if r.get("cap")})
+    for c in caps:
+        cells = []
+        for d in docs:
+            r = next((r for r in d.get("rows") or [] if r.get("cap") == c and not r.get("again")), None)
+            cells.append("-" if r is None else "error" if r.get("error") else
+                         f"{r['ticks_per_s']} t/s AI {r['ai_share']:.0%}{' SPOILED' if r.get('spoiled') else ''}")
+        out.append(f"{c:<5}" + "".join(f"{x:>28}" for x in cells))
+    out.append("best " + "".join(f"{str((d.get('verdict') or {}).get('cap')):>28}" for d in docs))
+    return "\n".join(out)
+
+
 class NotTheCopy(RuntimeError):
     """The save loaded now is not the marked copy this run began on."""
 
@@ -88,10 +166,11 @@ def marked_copy(bridge, state: dict) -> str | None:
 
 
 class Measure:
-    def __init__(self, bridge, overseer, run_id, exe=None, clock=time.monotonic, sleep=time.sleep, memory=game_mb):
+    def __init__(self, bridge, overseer, run_id, exe=None, clock=time.monotonic, sleep=time.sleep, memory=game_mb,
+                 pc=pc_facts):
         self.bridge, self.ov, self.run_id, self.exe = bridge, overseer, run_id, exe
         self.clock, self.sleep, self.memory = clock, sleep, memory
-        self.last_plan = None
+        self.last_plan, self.pc = None, pc
 
     def ask(self, op: str) -> dict:
         """lua/ai-feat-scenario.lua: it acts on nothing but a save with this run's mark."""
@@ -123,9 +202,14 @@ class Measure:
 
     def _cycle(self, st: dict) -> None:
         self.check()
+        # (0.110, 2.7) the reports as the overseer's loop has them: every second calm day a day report
+        import report_keep
+        from util import date_tick
+        kept = getattr(self.ov, "LAST_FULL", None)
+        tier = report_keep.day_tier(kept, date_tick(st.get("date"))) if isinstance(kept, dict) else "daily"
         self.ov.one_cycle(self.bridge, True, None,
                           {"halted": False, "decisions": st.get("decisions") or {}, "unattended": True},
-                          mode_override="autopilot")
+                          mode_override="autopilot", tier=tier)
 
     def run(self, seconds: float) -> dict:
         """The fort played for `seconds` real seconds; what passed in them."""
@@ -134,7 +218,7 @@ class Measure:
         from util import date_tick
         t0, ms0 = self.clock(), bridge_mod.CALL_MS["ms"]
         first = last = None
-        moved, still, fps, cycles, dangers, cap_seen = t0, 0.0, [], 0, [], set()
+        moved, still, fps, cycles, dangers, cap_seen, looks = t0, 0.0, [], 0, [], set(), []
         while True:
             now = self.clock()
             st = self.bridge.status()
@@ -160,6 +244,7 @@ class Measure:
                 break
             if self.last_plan is None or tick - self.last_plan >= 1200 or tick < self.last_plan:
                 self.last_plan = tick
+                looks.append(tick)
                 self._cycle(st)
                 cycles += 1
                 if game_speed.LAST["cap"] is not None:
@@ -171,11 +256,14 @@ class Measure:
         ticks, ms = max(0, last - first), bridge_mod.CALL_MS["ms"] - ms0
         fps.sort()
         days = ticks / 1200
+        gaps = sorted((b - a) / 1200 for a, b in zip(looks, looks[1:]))
         return {"seconds": round(wall, 1), "ticks": ticks, "ticks_per_s": round(ticks / wall, 1),
                 "game_days_per_hour": round(days * 3600 / wall, 1),
                 "fps_median": fps[len(fps) // 2] if fps else None, "fps_low": fps[len(fps) // 10] if fps else None,
                 "ai_ms_per_day": round(ms / days, 1) if days else None, "ai_share": round(ms / (wall * 1000), 3),
-                "cycles": cycles, "still_s": round(still, 1), "caps_seen": sorted(cap_seen), "dangers": dangers[:5],
+                "cycles": cycles, "looks_a_day": round(cycles / days, 2) if days else None,
+                "days_between_looks": round(gaps[len(gaps) // 2], 2) if gaps else None,
+                "days_between_looks_most": round(gaps[-1], 2) if gaps else None, "still_s": round(still, 1), "caps_seen": sorted(cap_seen), "dangers": dangers[:5],
                 "pop": game_speed.LAST["pop"]}
 
     def row(self, cap: int, seconds: float, again: bool = False) -> dict:
@@ -185,7 +273,7 @@ class Measure:
             return {**base, "error": str(r.get("error"))[:200]}
         self.run(SETTLE_S)
         mb = self.memory(self.exe)
-        out = {**base, **self.run(seconds), "game_mb_before": mb, "game_mb": self.memory(self.exe)}
+        out = {**base, **self.run(seconds), "game_mb_before": mb, "game_mb": self.memory(self.exe), **self.pc()}
         why = []
         if any(abs(c - cap) > 0.5 for c in out["caps_seen"]):
             why.append("the cap changed in the middle")
@@ -197,8 +285,9 @@ class Measure:
         return out
 
 
-def measure(m: Measure, caps, seconds: float, head: dict, path: Path) -> dict:
-    """Every cap's row, the first again at the end; written after each."""
+def measure(m: Measure, caps, seconds: float, head: dict, path: Path, retries: int = 0) -> dict:
+    """Every cap's row, the first again at the end; written after each. retries: a spoiled row
+    is measured this many times more (the spoiled ones are kept under `spoiled_rows`)."""
     from dfhack import write_atomic
     doc = {**head, "seconds_a_cap": seconds, "rows": []}
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -211,10 +300,17 @@ def measure(m: Measure, caps, seconds: float, head: dict, path: Path) -> dict:
         for cap, again in plan:
             say(f"Cap {cap}{' again' if again else ''}: {seconds:.0f} s...")
             row = m.row(cap, seconds, again)
+            for _ in range(retries):
+                if not (row.get("spoiled") or row.get("error")):
+                    break
+                doc.setdefault("spoiled_rows", []).append(row)
+                say(f"  spoiled ({row.get('spoiled') or row.get('error')}): once more")
+                row = m.row(cap, seconds, again)
             doc["rows"].append(row)
+            doc["verdict"] = verdict(doc["rows"])
             keep()
             say("  " + (row.get("error") or f"{row['ticks_per_s']} ticks/s, AI {row['ai_share']:.0%} of the time, "
-                        f"game memory {row['game_mb']} MB" + (f"; SPOILED ({row['spoiled']})" if row["spoiled"] else "")))
+                        f"{row['days_between_looks']} days between looks, game memory {row['game_mb']} MB" + (f"; SPOILED ({row['spoiled']})" if row["spoiled"] else "")))
         doc["done"] = True
     except KeyboardInterrupt:
         doc["stopped"] = "by hand"
@@ -232,17 +328,57 @@ def measure(m: Measure, caps, seconds: float, head: dict, path: Path) -> dict:
     return doc
 
 
+def ready(bridge_of, wait_s: float, clock=time.monotonic, sleep=time.sleep):
+    """(bridge, its version, status) once a fort is loaded and answers, or (None, why, None)."""
+    from bridge import BridgeError
+    from dfhack import DFHackError
+    end, why = clock() + max(0.0, wait_s), ""
+    while True:
+        try:
+            b = bridge_of()
+            info, st = b.handshake(), b.status()
+            if st.get("in_fort"):
+                return b, info, st
+            why = "Load the test copy first."
+        except (DFHackError, BridgeError) as e:
+            why = f"The game doesn't answer: {e}"
+        if clock() >= end:
+            return None, why, None
+        sleep(5.0)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Measure one marked test copy at several speed caps.")
     ap.add_argument("--caps", default=",".join(map(str, CAPS)))
     ap.add_argument("--seconds", type=float, default=SECONDS, help="real seconds a cap")
+    ap.add_argument("--wait", type=float, default=0.0, help="seconds to wait for the game and the copy to be loaded")
+    ap.add_argument("--again", type=int, default=1, help="how often a spoiled cap is measured once more")
+    ap.add_argument("--label", default="", help="what this run is, in the result (alone, beside3...)")
+    ap.add_argument("--out", type=Path, help="write the result here instead of <logs>/speed")
+    ap.add_argument("--compare", nargs="+", type=Path, metavar="JSON", help="print these results side by side; no game")
     args = ap.parse_args(argv)
+    if args.compare:
+        try:
+            say("\n" + compare([json.loads(p.read_text(encoding="utf-8")) for p in args.compare]))
+        except (OSError, ValueError) as e:
+            say(f"Not read: {e}")
+            return 2
+        return 0
+
+    def nothing(why: str) -> int:
+        """Said, and in --out for the queue."""
+        say(why)
+        if args.out:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(json.dumps({"label": args.label, "rows": [], "stopped": why}, indent=1), encoding="utf-8")
+        return 1
     import game_speed
     try:
         caps = [int(c) for c in args.caps.split(",") if c.strip()]
     except ValueError:
         caps = []
-    if not caps or any(not game_speed.CAP_MIN <= c <= game_speed.CAP_MAX for c in caps) or args.seconds < 30:
+    if not caps or any(not game_speed.CAP_MIN <= c <= game_speed.CAP_MAX for c in caps) or not math.isfinite(args.seconds) \
+            or args.seconds < 30:
         say(f"--caps: numbers from {game_speed.CAP_MIN} to {game_speed.CAP_MAX}; --seconds: 30 at least.")
         return 2
     import overseer
@@ -251,26 +387,19 @@ def main(argv=None) -> int:
     from util import folder_lock
     lock = folder_lock(LOG_DIR)
     if lock is None:
-        say("A keeper or an autopilot is running for this folder: stop it first.")
-        return 1
+        return nothing("A keeper or an autopilot is running for this folder: stop it first.")
     try:
-        try:
-            bridge = Bridge()
-            info = bridge.handshake()
-            st = bridge.status()
-        except DFHackError as e:
-            say(f"The game doesn't answer: {e}")
-            return 1
-        if not st.get("in_fort") or st.get("halted") is True:
-            say("Load the test copy first." if not st.get("in_fort") else "The AI is halted (Ctrl-Shift-H): resume it first.")
-            return 1
+        bridge, info, st = ready(Bridge, args.wait)
+        if bridge is None:
+            return nothing(info)
+        if st.get("halted") is True:
+            return nothing("The AI is halted (Ctrl-Shift-H): resume it first.")
         state = bridge.state(include_units=False)
         rid = marked_copy(bridge, state)
         fort = state.get("fort") or {}
         if rid is None:
-            say(f'The loaded save "{fort.get("save_dir")}" is not a marked test copy: nothing done. Make one with '
+            return nothing(f'The loaded save "{fort.get("save_dir")}" is not a marked test copy: nothing done. Make one with '
                 'python brain/scenario.py prepare --name "AI Run speed", load it, and start this again.')
-            return 1
         exe = read_config().get("df_launch")
         m = Measure(bridge, overseer, rid, exe if isinstance(exe, str) else None)
         try:
@@ -279,18 +408,19 @@ def main(argv=None) -> int:
             if guard.get("ok") is not True:
                 raise NotTheCopy(f"DF's autosave could not be turned off ({guard.get('error')})")
         except (NotTheCopy, DFHackError) as e:
-            say(f"Nothing done: {e}.")
-            return 1
+            return nothing(f"Nothing done: {e}.")
         overseer.UNATTENDED = True
         m.act({"type": "quiet_announcements"})
         game_speed.note_report(state)
         name = "".join(c if c.isalnum() or c in "-_" else "-" for c in str(fort.get("save_dir")))
-        path = LOG_DIR / "speed" / f"{datetime.now():%Y%m%d-%H%M%S}-{name}.json"
-        head = {"made": datetime.now().isoformat(timespec="seconds"), "save_dir": fort.get("save_dir"), "run_id": rid,
+        path = args.out or LOG_DIR / "speed" / f"{datetime.now():%Y%m%d-%H%M%S}-{name}.json"
+        head = {"made": datetime.now().isoformat(timespec="seconds"), "save_dir": fort.get("save_dir"), "run_id": rid, "label": args.label,
                 "bridge_version": info.get("bridge_version"), "date": state.get("date"),
                 "own_cap": game_speed.LAST["cap"]}
         m.act({"type": "unpause"})
-        doc = measure(m, caps, args.seconds, head, path)
+        doc = measure(m, caps, args.seconds, head, path, max(0, args.again))
+        v = doc.get("verdict") or {}
+        say(f"The fastest safe cap: {v.get('cap')} ({v.get('why')}).")
         say(f"Written: {path}" + (f" (stopped: {doc['stopped']})" if doc.get("stopped") else ""))
         return 0 if doc.get("done") else 1
     finally:

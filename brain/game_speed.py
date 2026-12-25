@@ -53,6 +53,7 @@ PACE_N = 5
 
 FPS_CONFIG = {
     "fps_on": True,
+    "fps_fights_on": True,    # (0.110, 1.4) a squad out to kill, a fight, the first days of something urgent: held at 100
     "fps_calm_s": 60,            # calm this many real seconds (and a game day) before the cap goes up
 }
 
@@ -68,7 +69,7 @@ def reset() -> None:
     LAST.clear()
     LAST.update(at=None, why="no report yet", calm_at=None, calm_tick=None, calm_n=0, tick=None,
                 cap=None, ours=False, owner=False, have=False, pop=None, sealed=[], calm_s=FPS_CONFIG["fps_calm_s"],
-                gaps=[], pace_cap=None)
+                gaps=[], pace_cap=None, urgent="")
 
 
 reset()
@@ -131,6 +132,23 @@ def _leased(s: dict) -> str:
     return ""
 
 
+def _fight_on() -> bool:
+    from planner_config import PLANNER_CONFIG
+    return bool(PLANNER_CONFIG.get("fps_fights_on", True))
+
+
+def fighting(s: dict) -> str:
+    """(0.110) The fort's own fights, which no danger on the map need show: a hunt on birds or a beast
+    out of the dwarves' reach. A hunt gone badly is called back at the next look: 1200 ticks at 100,
+    up to three times as many at 300."""
+    for q in _l(_d(s.get("military")).get("squads")):
+        q = _d(q)
+        gone = set(_l(q.get("kill_dead"))) | set(_l(q.get("kill_spared")))
+        if any(i not in gone for i in _l(q.get("kill_ids"))):
+            return "a squad is out to kill"
+    return "a fight" if _l(_d(s.get("fights")).get("now")) else ""
+
+
 def danger(s: dict, memory=None) -> str:
     """Why the game must not run fast now ("" when the report says calm)."""
     o = s.get("others_on_map")
@@ -154,7 +172,7 @@ def danger(s: dict, memory=None) -> str:
         return why[0]
     if any(isinstance(e, dict) and e.get("active") for e in _l(sieges)):
         return "a siege"
-    return _were_near(s) or _leased(s)
+    return _were_near(s) or _leased(s) or (fighting(s) if _fight_on() else "")
 
 
 def keep_pace(tick: int, cap, ours: bool) -> None:
@@ -217,6 +235,18 @@ def note_report(s: dict, memory=None, cfg: dict | None = None, now: float | None
 
 # --- the cap --------------------------------------------------------------------------------
 
+def note_urgent(pace) -> None:
+    """(0.110) The loop's urgent pace, each poll: while it looks every quarter day (the first days of a
+    wound, a thirst, a were) or the game's watch rose, the game runs at 100. A look takes real seconds:
+    at 300 the quarter day (1 s) would be most of one."""
+    try:
+        from urgent_pace import PLANNER_CONFIG as cfg
+        first = pace.every and pace.every <= cfg.get("urgent_pace_ticks", 300)
+        LAST["urgent"] = ", ".join(pace.now) if first else ", ".join(pace.rose)
+    except Exception:  # noqa: BLE001  (not known: the report's own word stands)
+        LAST["urgent"] = ""
+
+
 def calm_ready(now: float) -> bool:
     """Calm for long enough that the cap may go up: fresh, two reports, the time, a game day."""
     return (LAST["at"] is not None and now - LAST["at"] <= STALE_S and not LAST["why"] and LAST["calm_n"] >= 2
@@ -230,6 +260,8 @@ def wanted(cap: int, now: float) -> tuple[int, str]:
         return low, "no fresh report"
     if LAST["why"]:
         return low, LAST["why"]
+    if LAST["urgent"] and _fight_on():
+        return low, f"urgent: {LAST['urgent']}"
     if _num(LAST["cap"]) and LAST["ours"] and LAST["cap"] > low:
         return cap, "calm"
     return (cap, "calm") if calm_ready(now) else (low, "calm, but not for long enough yet")
@@ -294,7 +326,7 @@ class Governor:
         if cap > LAST["cap"] and not calm_ready(now):
             return                       # never up on a danger, nor on the first calm report
         r = self._act(bridge, {"type": "game_speed", "cap": cap, "low": min(self.cap, DANGER_CAP),
-                               "sealed": LAST["sealed"]}, now)
+                               "sealed": LAST["sealed"], **({"fights": True} if _fight_on() else {})}, now)
         if r and r.get("ok"):
             self._tell(f"Game speed: the cap is {cap} ticks a second now ({why}).")
 

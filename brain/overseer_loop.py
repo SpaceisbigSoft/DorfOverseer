@@ -444,6 +444,7 @@ def _run(args) -> int:
             if msg and msg != waiting_msg:
                 say(msg)
             waiting_msg = msg
+            game_speed.note_urgent(pace)       # (0.110, 1.4)
             speed.step(bridge, st, time.monotonic(), may=bool(args.autopilot and not controls["halted"] and not held_pin
                                                               and not fallen_idle and not _ov.STOP_FILE.exists()))
             poll_s = game_speed.poll_seconds(POLL_SECONDS, st)

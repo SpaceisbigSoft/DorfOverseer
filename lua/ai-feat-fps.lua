@@ -2,6 +2,8 @@
 -- ai-feat-fps: DF's speed cap (0.106 fps; the brain's side: brain/game_speed.py).
 --   action game_speed {cap, low, sealed}: DFHack's setfps; `low` the cap in danger,
 --     `sealed` the ids of the fort's own weres shut in their cells;
+--     (0.110) `fights`: a squad's kill order holds the cap at `low`, and a raised cap waits
+--     less long for a silent overseer (AWAY_S at 100 ticks a second, AWAY_LEAST_S at least);
 --   action game_speed {restore = true}: DF's own cap back;
 --   section game_speed: the cap in force, whose it is, what the watcher saw.
 -- While the AI's cap is above `low`, a watcher looks every WATCH_TICKS: a danger
@@ -14,6 +16,7 @@ PART_VERSION = '0.109.5'
 
 WATCH_TICKS = 100
 AWAY_S = 60
+AWAY_LEAST_S = 20       -- (0.110) a long look of the overseer has no check-in either
 CAP_MIN, CAP_MAX = 30, 1000
 local KEY = 'ai_feat_fps_state'
 
@@ -124,8 +127,25 @@ local function unit_danger(u, ctx)
     return nil
 end
 
+-- (0.110) a squad of the fort's with a kill order that names a living unit: {why, id} or nil
+local function squad_out()
+    for _, sid in ipairs(df.historical_entity.find(df.global.plotinfo.group_id).squads) do
+        local sq = df.squad.find(sid)
+        for _, o in ipairs(sq and sq.orders or {}) do
+            if df.squad_order_kill_listst:is_instance(o) then
+                for _, id in ipairs(o.units) do
+                    local u = df.unit.find(id)
+                    if u and not dfhack.units.isDead(u) and dfhack.units.isActive(u) then
+                        return {why = 'a squad is out to kill', id = id}
+                    end
+                end
+            end
+        end
+    end
+end
+
 -- the first danger: {why, id}, or nil. What can't be read is one.
-function look(sealed)
+function look(sealed, fights)
     local ctx = {sealed = sealed or {}}
     local oka, alarm = pcall(function() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end)
     if not oka then return {why = 'the alarm could not be read'} end
@@ -142,16 +162,28 @@ function look(sealed)
         end
     end)
     if not ok then return {why = 'the units could not be read'} end
+    if not found and fights then
+        local okf, f = pcall(squad_out)
+        found = okf and f or nil            -- (unread: the report's own look at the squads stands)
+    end
     return found
 end
 
-local function halted_or_away()
+-- (0.110) the real seconds of silence that count as away: at a raised cap the game goes on faster
+local function away_s(cap)
+    local S = state()
+    cap = cap or S.set
+    if not S.fights or not cap or cap <= 100 then return AWAY_S end
+    return math.min(AWAY_S, math.max(AWAY_LEAST_S, AWAY_S * 100 / cap))
+end
+
+local function halted_or_away(cap)
     local ok, why = pcall(function()
         local st = reqscript('ai-status')
         if st.is_halted() then return 'halted' end
         local seen = st.LAST_SEEN
         local age = type(seen) == 'number' and os.time() - seen or nil
-        if not age or age < 0 or age > AWAY_S then return 'the overseer is silent' end
+        if not age or age < 0 or age > away_s(cap) then return 'the overseer is silent' end
     end)
     if not ok then return "the overseer's state could not be read" end
     return why
@@ -163,7 +195,7 @@ function watch()
     if not S.set or not S.low or S.set <= S.low or owners(S) then return false end
     local gone = halted_or_away()
     if gone then return restore(gone, true) ~= true end      -- (failed: tried again at the next look)
-    local d = look(S.sealed)
+    local d = look(S.sealed, S.fights)
     if not d then return true end
     if not setfps(S, S.low) then return true end     -- tried again at the next look
     S.lowered = {why = d.why, id = d.id, year = df.global.cur_year, tick = df.global.cur_year_tick}
@@ -209,10 +241,11 @@ function act_game_speed(a)
     for _, id in ipairs(type(a.sealed) == 'table' and a.sealed or {}) do
         if type(id) == 'number' then sealed[id] = true end
     end
+    S.fights = a.fights == true or nil
     if cap > low then
-        local gone = halted_or_away()
+        local gone = halted_or_away(cap)
         if gone then return answer(S, {ok = false, error = 'not raised: ' .. gone}) end
-        local d = look(sealed)
+        local d = look(sealed, S.fights)
         if d then return answer(S, {ok = false, error = 'not raised: ' .. d.why, danger = d}) end
     end
     local ok, err = setfps(S, cap)
@@ -233,7 +266,7 @@ function game_speed_section()
     local r = answer(S, {low = S.low, base = S.base, lowered = S.lowered, watching = S.timer ~= nil, back = S.back})
     if not r.cap then return {error = "DF's cap could not be read"} end
     -- after the watcher lowered it: is a danger it sees still there?
-    if S.lowered and r.ours then r.danger = look(S.sealed) end
+    if S.lowered and r.ours then r.danger = look(S.sealed, S.fights) end
     return r
 end
 
