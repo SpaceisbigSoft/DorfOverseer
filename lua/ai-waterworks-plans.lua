@@ -221,7 +221,8 @@ local function moat_for(river, river_z2, feed_max, opts, es)
             -- the crossing: three trench tiles on the gate's line
             local bx1, by1 = cx + px * -1, cy + py * -1
             local bw, bh = (px ~= 0) and 3 or 1, (py ~= 0) and 3 or 1
-            local bdir = dir[2] == 1 and 'gx' or dir[2] == -1 and 'gw' or dir[1] == 1 and 'gd' or 'ga'
+            -- (0.112) a plain one raises to no side: a bridge that could be raised would hold the gate shut with nobody to work it
+            local bdir = opts.plain == true and 'gs' or dir[2] == 1 and 'gx' or dir[2] == -1 and 'gw' or dir[1] == 1 and 'gd' or 'ga'
             local bx, by = math.min(bx1, cx + px), math.min(by1, cy + py)
             p.bridge = {x = bx, y = by, z = z, w = bw, h = bh, drawbridge = opts.plain ~= true}
             table.insert(p.builds, {x = bx, y = by, z = z, text = ('%s(%dx%d)'):format(bdir, bw, bh), kind = 'Bridge'})
@@ -273,149 +274,7 @@ function plan_moat(opts)
     return nil, why
 end
 
--- W4: screw pumps lifting still water from a level below to a 3x3
--- reservoir under the fort's lowest level (a well goes over it later).
--- Worked by a dwarf (the pump operator labour).
-local function pump_at(src, fb, w, far)
-    local why_b
-    local groups = far and citizen_groups() or nil     -- (0.105.38 review) a far stack: its top where the dwarves walk
-    local zt = fb.z_low - 1                         -- the reservoir, under the lowest fort level
-    local zs = src.z
-    local lift = zt - zs
-    if lift < 1 then return nil, 'the water is not below the reservoir level' end
-    if lift > PUMP_MAX_LIFT then return nil, ('the water is %d levels under the fort (%d at most)'):format(lift, PUMP_MAX_LIFT) end
-    local s = T(src.x, src.y, zs)
-    if not still_water(s) then return nil, 'the water under the fort is not still and fresh' end
-    for _, d in ipairs(N4) do
-        -- water W, plug P, gate G, sump A, then B beside A and the stair C
-        local P = {x = src.x + d[1], y = src.y + d[2]}
-        local G = {x = P.x + d[1], y = P.y + d[2]}
-        local A = {x = G.x + d[1], y = G.y + d[2]}
-        local B = {x = A.x + d[1], y = A.y + d[2]}
-        local C = {x = A.x - d[2], y = A.y + d[1]}           -- beside A, off the line
-        local ok = rock(T(P.x, P.y, zs)) and rock(T(G.x, G.y, zs)) and rock(T(A.x, A.y, zs)) and rock(T(C.x, C.y, zs))
-        for z = zs + 1, zt do
-            for _, q in ipairs({A, B, C}) do if not rock(T(q.x, q.y, z)) then ok = false end end
-        end
-        -- the reservoir beyond B on the top level
-        local R = {}
-        local rx, ry = B.x + d[1] * 2, B.y + d[2] * 2
-        for dx = -1, 1 do for dy = -1, 1 do
-            local x, y = rx + dx, ry + dy
-            if not rock(T(x, y, zt)) then ok = false end
-            table.insert(R, {x = x, y = y, z = zt})
-        end end
-        local top = T(rx, ry, zt + 1)
-        local ctop = T(C.x, C.y, zt + 1)
-        if not (top and top.shape == 'FLOOR' and not top.outside and not top.building) then ok = false end
-        if not (ctop and ctop.shape == 'FLOOR' and not ctop.outside and not ctop.building) then ok = false end
-        if ok and far and not (groups[walk_group(rx, ry, zt + 1)] == true and groups[walk_group(C.x, C.y, zt + 1)] == true) then
-            ok = false
-            why_b = why_b or ('the far reservoir\'s site at x%d y%d is not where the dwarves can walk'):format(rx, ry)
-        end
-        if ok then
-            local p = {kind = 'pump', dig = {}, builds = {}, tiles = {}, wet = {}, down = {},
-                       gate = {x = G.x, y = G.y, z = zs}, plug = {x = P.x, y = P.y, z = zs, text = 'd'},
-                       lift = lift, power = 'dwarf', source = {x = src.x, y = src.y, z = zs},
-                       src = {x = src.x, y = src.y, z = zs},
-                       reservoir = {x = rx, y = ry, z = zt},
-                       test = {mode = 'rise', x = rx, y = ry, z = zt, want = 4}}
-            table.insert(p.dig, {x = G.x, y = G.y, z = zs, text = 'd'})
-            table.insert(p.dig, {x = A.x, y = A.y, z = zs, text = 'd'})
-            table.insert(p.dig, {x = C.x, y = C.y, z = zs, text = 'u'})
-            for _, q in ipairs({P, G, A, C}) do table.insert(p.wet, {x = q.x, y = q.y, z = zs}) end
-            for z = zs + 1, zt do
-                local k = z - zs
-                local intake, out = (k % 2 == 1) and A or B, (k % 2 == 1) and B or A
-                table.insert(p.dig, {x = intake.x, y = intake.y, z = z, text = 'h'})
-                table.insert(p.dig, {x = out.x, y = out.y, z = z, text = 'd'})
-                table.insert(p.dig, {x = C.x, y = C.y, z = z, text = 'i'})
-                -- the pump: 1x2 over the intake, pumping from the intake's side
-                -- (quickfort Ms + u/k/m/h = from north/east/south/west: a guess)
-                local fx, fy = intake.x - out.x, intake.y - out.y
-                local from = fy == -1 and 'u' or fx == 1 and 'k' or fy == 1 and 'm' or 'h'
-                local w_, h_ = (fx ~= 0) and 2 or 1, (fy ~= 0) and 2 or 1
-                table.insert(p.builds, {x = math.min(intake.x, out.x), y = math.min(intake.y, out.y), z = z,
-                                        text = ('Ms%s(%dx%d)'):format(from, w_, h_), kind = 'ScrewPump'})
-                for _, q in ipairs({A, B, C}) do table.insert(p.tiles, {x = q.x, y = q.y, z = z}) end
-                p.down[key(intake.x, intake.y, z)] = true
-            end
-            for _, r in ipairs(R) do
-                if not (r.x == rx and r.y == ry) then table.insert(p.dig, {x = r.x, y = r.y, z = zt, text = 'd'}) end
-            end
-            table.insert(p.dig, {x = rx, y = ry, z = zt, text = 'd'})
-            table.insert(p.dig, {x = C.x, y = C.y, z = zt + 1, text = 'j'})
-            -- the stair into the stack covered by a locked hatch on the fort
-            -- floor: pumped water is under pressure and would climb it
-            table.insert(p.builds, {x = C.x, y = C.y, z = zt + 1, text = 'H', kind = 'Hatch', lock = true})
-            p.stops = {[key(C.x, C.y, zt + 1)] = true}
-            p.pressure = true
-            -- (the top pump's output joins the reservoir: B or A on zt to it)
-            local link_tiles = l_path({x = ((lift % 2 == 1) and B or A).x, y = ((lift % 2 == 1) and B or A).y},
-                                      {x = rx, y = ry}, function(x, y)
-                                          return rock(T(x, y, zt)) or (x == A.x and y == A.y) or (x == B.x and y == B.y) end)
-            for _, l in ipairs(link_tiles or {}) do
-                if not ((l.x == A.x and l.y == A.y) or (l.x == B.x and l.y == B.y)) then
-                    table.insert(p.dig, {x = l.x, y = l.y, z = zt, text = 'd'})
-                    table.insert(p.tiles, {x = l.x, y = l.y, z = zt})
-                end
-            end
-            add_tiles(p, R)
-            add_tiles(p, p.wet)
-            p.wet = p.tiles          -- pumped water may stand anywhere in the stack
-            local lv = lever_spot(C.x, C.y, zt + 1, {[key(rx, ry, zt + 1)] = true, [key(C.x, C.y, zt + 1)] = true})
-            if not lv then return nil, 'no free floor for the pump\'s lever' end
-            lv.name = 'AI pump'
-            p.lever = lv
-            -- the pump's water wheel: only beside a river (said, not built yet)
-            for _, b in ipairs(w.bodies or {}) do if b.kind == 'river' then p.wheel = 'possible on the river' end end
-            local by = bypass(p)         -- (0.105.33) the water never round the floodgate
-            if not by and far then
-                -- (0.105.38 review) a far stack: its dig checked on the map
-                -- (no aquifer or other water beside it), the job cap, staged
-                local bad = far_route_check(p, false) or stage_plan(p)
-                if bad then by = {why = bad} end
-            end
-            if not by then
-                local chk = dry_try(p)        -- (R29 W3) a refused site: the next one tried
-                if chk == nil then return p end
-                by = {why = chk}
-            end
-            why_b = why_b or by.why
-        end
-    end
-    return nil, why_b or 'no solid rock beside the water for a sump, pumps and a reservoir'
-end
-
-function plan_pump(opts)
-    local fb = fort_box()
-    if not fb then return nil, 'no citizens' end
-    local w = water_survey()
-    if not w then return nil, 'no water survey yet' end
-    local src
-    for _, b in ipairs(w.bodies or {}) do
-        if b.kind == 'pool' and b.nearest and b.nearest.z < fb.z_low then src = b.nearest end
-    end
-    -- (0.105.38) the whole map's other underground pools under the fort, the
-    -- cheapest first (the stack stands beside its water, under a fort floor)
-    local far = far_sources(w, function(b)
-        return b.underground == true and b.nearest.z < fb.z_low and (tonumber(b.salt_share) or 0) == 0 end, src)
-    if not src and #far == 0 then
-        return nil, 'no still water under the fort outside the caverns (cavern water is not tunnelled to)'
-    end
-    local why
-    if src then
-        local p, w1 = pump_at(src, fb, w)
-        if p then return p end
-        why = w1
-    end
-    for _, b in ipairs(far) do
-        local p, w2 = pump_at(b.nearest, fb, w, true)
-        if p then p.far = {d = tonumber(b.d) or 0, kind = 'pool'} return p end
-        why = why or w2
-    end
-    return nil, why
-end
+-- (0.112) W4, the pump stack's plan: ai-waterworks-pump
 
 -- W5: a 5x5 room in stone under a fort level, muddied by a little water
 -- let in through a floodgate, dried, then farm plots on the mud.
@@ -911,4 +770,7 @@ function plan_magma(shop, opts)
     return nil, why or held or blocked_why, nil, (n_fact == #cands and not cav_held) or nil
 end
 
-PLANNERS = {moat = plan_moat, pump = plan_pump, irrigation = plan_irrigation, magma = plan_magma}
+PLANNERS = {moat = plan_moat, irrigation = plan_irrigation, magma = plan_magma}
+
+-- (r8) the fort's box handed on to ai-waterworks-pump
+WATERWORKS_PART_LOCALS.fort_box = fort_box

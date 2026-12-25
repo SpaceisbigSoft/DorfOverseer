@@ -370,12 +370,11 @@ def _():
     p = W.saved["ai-overseer/waterworks"].works.pump.plan
     pumps = [b for b in p.builds.values() if b.kind == "ScrewPump"]
     assert p.lift == 3 and len(pumps) == 3 and p.lever.name == "AI pump"
-    assert any(b.kind == "Hatch" and b.lock for b in p.builds.values())
+    assert any(b.kind == "Hatch" and not b.lock for b in p.builds.values())    # (0.112: whoever works the pumps goes through it)
     step(env, "pump")
     W.dig_all(p.dig)
-    step(env, "pump")
-    W.build_all()
-    step(env, "pump")
+    while step(env, "pump").stage == "building":        # (0.112: each pump once the one under it stands)
+        W.build_all()
     assert step(env, "pump").stage == "filling"
     assert step(env, "pump").plug_dug
     r = step(env, "pump")

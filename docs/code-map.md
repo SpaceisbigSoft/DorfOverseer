@@ -410,3 +410,6 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.112) `tools/play_forward.py` | An old fort made of a real report: played on for years without a game (0.112, 3.11 and 10.1) |
 | (0.112) `tools/preset_replay.py` | How far two presets part on the same fort (0.112, 7.1) |
 | (0.112) `tools/ruler_pairs.py` | Does the live ruler earn its keep? (package 10.3) Pairs of runs from one save, judged by someone who is not told what they are |
+| (0.112) `brain/features/f_dryland.py` | (0.112 4.9) A land without open water (brain/planner_dryland.py) |
+| (0.112) `brain/planner_dryland.py` | (0.112 4.9) A land without open water. All six forts so far had a pond or a river, so the wells' rules wait for the injured or the parched before they dig in haste, and a cavern nobody has found is opened only when the drink is down to ... |
+| (0.112) `lua/ai-waterworks-pump.lua` | ai-waterworks-pump (0.112, 8.3): the pump stack's plan, and its emergency stop |

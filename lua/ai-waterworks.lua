@@ -901,7 +901,7 @@ WATERWORKS_PART_LOCALS = {OPEN = OPEN, key = key, rock = rock, cavern_tile = cav
 -- workshop), forge (0.109: the magma forge hall, off by default), mist and mist-work (0.109: the
 -- mist work's plan; its steps and watcher), power (the steps' helpers, and W7: the pump stack's power, its
 -- plan and its step), steps (step, one step of a work, and the report) and brook (0.111: the trial of the
--- farm room's and the moat's water, and the watcher that shuts a work's gate).
+-- farm room's and the moat's water, and the watcher that shuts a work's gate), and pump (0.112: the pump stack's plan).
 -- Each runs in this module's own environment, so its names stay
 -- reqscript('ai-waterworks').name for the bridge and the other modules, and
 -- a test's swap (W.T = ...) reaches every part. They load in this order, the
@@ -910,7 +910,7 @@ WATERWORKS_PART_LOCALS = {OPEN = OPEN, key = key, rock = rock, cavern_tile = cav
 -- game restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'plans', 'power', 'forge', 'mist', 'mist-work', 'steps', 'brook'}
+PARTS = {'plans', 'power', 'forge', 'mist', 'mist-work', 'steps', 'brook', 'pump'}
 -- each part marks the version it came with (the bridge's `version` lists one
 -- that differs from BRIDGE_VERSION); started afresh at each load, so a part
 -- that failed to load shows as unmarked

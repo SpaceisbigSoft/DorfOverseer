@@ -41,7 +41,7 @@ local OPEN = {FLOOR = true, RAMP = true, STAIR_UP = true, SHRUB = true}
 local function class(x, y, z)
   local g = W.buildings[key(x, y, z) .. 'Floodgate']
   local t = W.raw(x, y, z)
-  if g and g.built and g.closed then return Sim.SOLID end
+  if g and g.built and g.closed or W.blocked and W.blocked(x, y, z) or t.shape == 'ICE' then return Sim.SOLID end
   if FALLS[t.shape] then return Sim.FALL, t.depth end
   return OPEN[t.shape] and Sim.FLOOR or Sim.SOLID, t.depth
 end
@@ -104,6 +104,7 @@ function W.advance(ticks)
       if g.closed == false then W.open_ticks = W.open_ticks + W.STEP end
     end
     for i = #W.jobs, 1, -1 do if W.tick >= W.jobs[i].at then act(W.jobs[i].g); table.remove(W.jobs, i) end end
+    if W.each then W.each() end                    -- (tests/power_world.py: pumps, gears, frost)
     if W.sim then W.sim:step() end
     if W.room and W.sim then
       for x = W.room.x1, W.room.x2 do for y = W.room.y1, W.room.y2 do

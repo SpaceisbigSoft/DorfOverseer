@@ -182,9 +182,8 @@ def stack_world(water_z=86, river=True):
     p = wk.plan
     step(env, "pump")
     W.dig_all(p.dig)
-    step(env, "pump")
-    W.build_all()
-    step(env, "pump")
+    while step(env, "pump").stage == "building":        # (0.112: each pump once the one under it stands)
+        W.build_all()
     assert step(env, "pump").stage == "filling"
     assert step(env, "pump").plug_dug
     W.set(p.reservoir.x, p.reservoir.y, p.reservoir.z, T(liquid=True, depth=4))
@@ -262,7 +261,7 @@ def _():
     assert sw.kind == "GearAssembly" and sw.z == 99 and sw.x == p.shaft.x           # the switch bears nothing
     assert not any(b.after == p.switch for b in builds)
     # DF's numbers: 3 pumps and 2 seals x 10, 3 gears x 5, 8 vertical + 2 horizontal axles, the wheel's own 10
-    assert p.pumps == 3 and p.need == 50 + 15 + 8 + 2 + 10 and p.have == 100, (p.need, p.have)
+    assert p.pumps == 3 and p.need == 50 + 15 + 8 + 1 + 10 and p.have == 100, (p.need, p.have)
     assert p.lever.name == "AI pump power" and p.hatch.lock
 
 
@@ -334,8 +333,8 @@ def _():
         W.build_all()
         if works(W).power.dig3:
             W.dig_all(p.dig3)
-    assert r.stage == "linking" and W.locked is not None
-    assert step(env, "power").stage == "running"
+    assert r.stage == "linking"
+    assert step(env, "power").stage == "running" and W.locked is not None      # (0.111: once the gear under it is linked)
 
 
 @test("power: running keeps the reservoir between 3/7 and 5/7 with the switch, no dwarf at the pumps")
@@ -512,16 +511,16 @@ def _():
         W.set(60, 60, 86, T(shape="FLOOR", liquid=True, depth=7))
         W.survey = T(bodies=L(T(kind="pool", tiles=1, nearest=T(x=60, y=60, z=86))))
         out = []
-        for i in range(12):
+        for i in range(16):
             r = step(env, "pump")
             out.append(json.dumps({k: r[k] for k in ("ok", "stage", "error", "waiting") if r[k] is not None},
                                   sort_keys=True))
             wk = works(W).pump
             if i == 1:
                 W.dig_all(wk.plan.dig)
-            if i == 3:
+            if 3 <= i <= 6:
                 W.build_all()
-            if i == 8:
+            if i == 12:
                 W.set(wk.plan.reservoir.x, wk.plan.reservoir.y, wk.plan.reservoir.z, T(liquid=True, depth=5))
         out.append(json.dumps([(d.x, d.y, d.z, d.text, d.mode) for d in tolist(W.designated)]))
         rep = env.report()

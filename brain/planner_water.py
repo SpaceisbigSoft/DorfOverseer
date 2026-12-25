@@ -279,6 +279,8 @@ def irrigation_wanted(s: dict, memory, cfg: dict | None = None) -> str | None:
 
 def pump_wanted(s: dict, cfg: dict) -> str | None:
     """No well and no cistern possible, and still water only below the fort."""
+    if cfg.get("pump_stack_on") is not True:           # (0.112) none is begun, so nothing else waits for one either
+        return None
     w = _d(s.get("water"))
     from planner_well_truth import wells_giving        # (0.110 1.13)
     if wells_giving(s, cfg) or isinstance(w.get("cistern_status"), dict):

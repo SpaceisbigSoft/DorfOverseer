@@ -59,6 +59,10 @@ end
 
 -- liquid seen outside the work's tiles, beside its wet tiles (a leak)
 local function leak(p)
+    for _, c in ipairs(p.dry or {}) do             -- (0.112) the pump stack's own dry side
+        local t = T(c.x, c.y, c.z)
+        if t and t.liquid then return c end
+    end
     local planned = {}
     for _, c in ipairs(p.tiles) do planned[key(c.x, c.y, c.z)] = true end
     local src = p.plug

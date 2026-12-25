@@ -15,6 +15,7 @@
 --
 --   new{tile = f(x, y, z) -> SOLID | FLOOR | FALL [, depth] [, sink], sources = {{x, y, z, top = z, rate = n}},
 --       pumps = {{from = {x, y, z}, to = {x, y, z}}}, seed = n, dry = 1 in n}
+--       (a pump: `from` a level under the tile beside its input, 2/7 at least)
 --       pause(): called after every step (0.109 w2: a trial spread over several calls)
 --       (rate: at most so much a step; none: as much as it can push)
 --   s:run(steps, watch)   watch(s): stops when it returns true
@@ -140,7 +141,7 @@ function S:step()
     for _, p in ipairs(self.pumps) do
         self:kind(p.from); self:kind(p.to)
         local n = d[p.from]
-        if n > 0 then
+        if n > 1 then                       -- (0.112) the game's pumps want 2/7 at least
             local m = math.min(n, FULL - d[p.to])
             if m > 0 then self:put(p.to, d[p.to] + m) end
             local left = n - m
@@ -183,7 +184,8 @@ function S:step()
                     if v == 0 then break end
                 end
             end
-            if v == 1 and self:rnd(self.dry) == 0 then d[k] = 0; self.dried = self.dried + 1 end
+            -- (0.112) a film over full water does not dry up
+            if v == 1 and self:rnd(self.dry) == 0 and not (self:kind(k) == FALL and d[k - KK] == FULL) then d[k] = 0; self.dried = self.dried + 1 end
         end
     end
     for k in pairs(self.sink) do

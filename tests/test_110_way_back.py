@@ -51,6 +51,9 @@ local fakes = {['ai-util'] = U, ['ai-status'] = {is_halted = function() return f
     FEATURE = {actions = {seal_keep = function(a) table.insert(G.asked, 'seal'); if not a.dry_run then G.seal_off = a.on == false end return {ok = true} end}}},
   ['ai-lake-cistern'] = {load_state = function() return {tanks_off = G.tanks_off} end},
   ['ai-feat-water'] = {FEATURE = {actions = {lake_cistern = function(a) if a.tanks == 'on' and not a.dry_run then G.tanks_off = nil end return {ok = true} end}}},
+  ['ai-lake-cistern-seal'] = {ends = function(d) return G.stair == true end},
+  ['ai-waterworks'] = {load_state = function() return {works = G.works or {}} end, gate_state = function(g) return g.state end,
+    building = function() return G.gate end, step = function(k, o) table.insert(G.asked, 'shut ' .. k .. ' ' .. tostring(o.shop)); if not o.dry_run then G.gate.state = 'closing' end return {ok = true} end},
   ['ai-defence-audit'] = {all = function() return {refuge = G.refuge == true, line = false} end},
   ['ai-defence-works'] = {report = function() if G.broken then error('unread') end return {works = {{up = G.up}}} end},
   ['ai-feat-defence'] = {FEATURE = {actions = {defence_switch = function(a) if not a.dry_run then G.refuge = a.switches.refuge end return {ok = true} end}}}}
@@ -110,7 +113,7 @@ def _():
     w = World()
     w.x(FULL)
     r, s = w.back(dry_run=True)
-    assert r.left == 12 - 1 and all(v["state"] == ("nothing" if k == "archers' gallery hatch open" or "gate open" in k else "would")
+    assert r.left == 12 - 1 and all(v["state"] == ("nothing" if k == "archers' gallery hatch open" or "gate open" in k or "stair open" in k else "would")
                                     for k, v in s.items()), (r.left, {k: (v["state"], v["n"], v["said"]) for k, v in s.items()})
     assert w.x("return G.units[1].flags4.only_do_assigned_jobs and G.items[50].flags.forbid and not G.zones[9].spec_sub_flag.active and not G.seal_off and G.refuge")
     r, s = w.back()
@@ -141,6 +144,19 @@ def _():
     r, s = w.back()
     assert s["refuge or second line raised"]["state"] == "failed" and "unread" in s["refuge or second line raised"]["said"]
     assert s["work leash"]["state"] == "waiting" and r.left == 4 and w.x("return G.hauls(1)")
+
+
+@test("(0.112) the reserve's stair left open, and a work filling with its gate open, are let go too: asked until both are shut")
+def _():
+    w = World()
+    w.x("G.stair, G.gate = true, {state = 'open'} G.works = {['magma:MagmaForge'] = {kind = 'magma', stage = 'filling', plan = {gate = {x = 1, y = 1, z = 1}}}, moat = {kind = 'moat', stage = 'done', plan = {gate = {}}}}")
+    r, s = w.back(dry_run=True)
+    assert r.left == 2 and w.x("return G.gate.state == 'open'"), r.left
+    r, s = w.back()
+    assert r.left == 2 and s["water reserve's stair open"]["state"] == "waiting" and w.x("return G.gate.state == 'closing'")
+    assert "shut magma MagmaForge" in list(w.G.asked.values()) and not any("moat" in a for a in w.G.asked.values())
+    w.x("G.stair, G.gate.state = false, 'closed'")
+    assert w.back()[0].left == 0
 
 
 @test("every action and record it names is in the feature that owns it")

@@ -211,7 +211,12 @@ function works_missing(p)
     local out = {}
     if not building(p.gate.x, p.gate.y, p.gate.z, 'Floodgate') then table.insert(out, {x = p.gate.x, y = p.gate.y, z = p.gate.z, text = 'x'}) end
     if not building(p.lever.x, p.lever.y, p.lever.z, 'Trap') then table.insert(out, {x = p.lever.x, y = p.lever.y, z = p.lever.z, text = 'Tl'}) end
-    for _, b in ipairs(p.builds or {}) do if not building(b.x, b.y, b.z, b.kind) then table.insert(out, b) end end
+    for _, b in ipairs(p.builds or {}) do
+        -- (0.112) a pump over an open floor: only once the one that bears it stands
+        local under = b.after and p.builds[b.after]
+        local u = under and building(under.x, under.y, under.z, under.kind)
+        if not building(b.x, b.y, b.z, b.kind) and (not under or u and u.built) then table.insert(out, b) end
+    end
     return out
 end
 
@@ -293,6 +298,7 @@ local function beat_one(id, wk, S, t, save)
     if lk then
         S.from[id] = t
         gate_shut(wk.lever_id, g)
+        if p.kind == 'pump' then pumps_stop(S.st) end
         wk.leak = {tick = t, x = lk.x, y = lk.y, e = ez(lk.z)}
         wk.stage, wk.why = 'held', ('liquid got out at x%d y%d, elevation %d: the floodgate was shut'):format(lk.x, lk.y, ez(lk.z))
         save()
@@ -330,7 +336,7 @@ function works_beat(S)
     local st, t = load_state(), now()
     if st.watch_off then return nil end
     if S.last and t < S.last then S.from = {} end           -- (an earlier save was loaded)
-    S.last, S.from, S.error = t, S.from or {}, nil
+    S.last, S.from, S.error, S.st = t, S.from or {}, nil, st
     local soon, dirty = nil, false
     for id, wk in pairs(st.works) do
         local p = type(wk) == 'table' and wk.plan

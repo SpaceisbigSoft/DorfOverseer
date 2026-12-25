@@ -112,10 +112,12 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # disposal_outside_cooldown_ticks
 # (0.112, merge_up) added: free_time_again_on, free_time_again_days; removed: webs_clear_min, way_in_max_refusals,
 # r2h7_residency_neutral_days
-DUMP_6298B4A = "bba24b834ee4afa6681b52332bbce5400fb0a0c703f3ae757b5ab700415164ac"   # (0.106: animal sizes on the game's scale)
-KEYS_6298B4A = "8a3333b9c36eab7ad0cb9cdd030d0ae1c89de3eeb7c54afe1cefcfbbf51c5a33"
+# (0.112, merge_up) added: free_time_again_on, free_time_again_days, pump_stack_on; removed: webs_clear_min,
+# way_in_max_refusals, r2h7_residency_neutral_days
+DUMP_6298B4A = "cf857aa89e8ddc87642694be4dfdf4b1e71739b683f2b1adda5af29c5aaabf6a"   # (0.106: animal sizes on the game's scale)
+KEYS_6298B4A = "fcd03d27fd85029a9e9615b03ca6606a9c281e845805913348da9b3688527bcd"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
-COUNT_6298B4A = 1445
+COUNT_6298B4A = 1446
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 
