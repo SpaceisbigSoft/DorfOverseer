@@ -874,7 +874,7 @@ function report()
                 if n == 0 and not seg and p.dig2 and wk.dig2 then n = left_to_dig(p.dig2) end
                 row.dig_left = n
                 -- (R29 W3) magma: dug, it waits for magma-safe parts the brain then orders
-                if n == 0 and not seg and wk.kind == 'magma' then row.magma_parts, row.magma_stones = magma_parts(), magma_safe_stones() end
+                if n == 0 and not seg and wk.kind == 'magma' then row.magma_parts = magma_parts(); row.magma_stones = magma_safe_stones() end
                 -- (0.109 u3) tiles whose designation the game took off (warm stone found): the brain asks the step again
                 if n > 0 and (p.style == 'hall' or marks_again()) then row.dig_again = #forge_undesignated(seg and seg_cells(p, wk.seg or 1) or p.dig) end
             elseif wk.stage == 'building' and p.gate and p.lever then
