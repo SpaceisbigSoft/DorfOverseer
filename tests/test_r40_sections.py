@@ -871,10 +871,10 @@ def _():
     make = lua.execute(FAKE)
     base = make()
     U = load_set(lua, base, {"ai-util": new("ai-util.lua")})("ai-util")
-    hubsrc = new("ai-bridge.lua")
+    hubsrc = new("ai-bridge-state.lua")            # (0.112) build_state's file
     # the hub's build_state, its REPORT_CTX helpers and a stub report around them
     start = hubsrc.index("local build_state_body\nfunction build_state(")
-    end = hubsrc.index("local function ensure_watching()")
+    end = len(hubsrc)
     rep = new("ai-bridge-report.lua")
     r0 = rep.index("-- (0.105.40 E3) The per-report shared walks")
     r1 = rep.index("\nend\n", rep.index("function report_units()", r0)) + 5

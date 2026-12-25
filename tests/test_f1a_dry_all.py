@@ -1,7 +1,7 @@
 """(F1a) Every DRY_OK action dry-run at delivery: brain/selftest_dry.py and
 `python brain/selftest.py --dry-all`.
 
-The bridge's DRY_OK list is read from lua/ai-bridge-catalog.lua; every name
+The bridge's DRY_OK list is read from lua/ai-bridge-dry.lua; every name
 on it needs an argument builder (a new action without one fails here), every
 builder gives planner-shaped dry-run actions on a real fort's report and on
 an empty one, and the run fails on Lua error text and passes a clean refusal.
