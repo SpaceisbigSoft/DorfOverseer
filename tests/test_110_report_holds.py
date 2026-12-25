@@ -94,7 +94,7 @@ def play(kind, cfg, asks=30, check=lambda b, n, a, r: False, cls="works"):
 @test("ordered and never seen: rested after the ledger's word, and said; not what loses somebody by waiting; not with the switch off; not what did come")
 def _():
     went, notes = play("fortify_post", {})
-    assert went <= 5 and "ordered, but not seen: it is so" in notes[0], (went, notes)
+    assert went <= 5 and L.NOT_SEEN in notes[0], (went, notes)
     for kind in ("work_order", "thirst_patient", "civ_alert", "trade_deal", "arrivals_leash", "cavern_way", "assign_labor"):
         assert kind not in L.HOLD
     assert play("work_order", {})[0] == 30 and play("fortify_post", {"effect_holds_on": False})[0] == 30

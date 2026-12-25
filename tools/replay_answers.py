@@ -176,9 +176,16 @@ def _worn(*keys):
                 for d in (g, g.get("held")):
                     if isinstance(d, dict) and k in d:
                         d[k] = max(d[k] or 0, top or 0)
-            for k in ("weapon_gaps", "quivers_free"):
+            for k in ("weapon_gaps", "weapon_gaps_fillable", "quivers_free"):
                 if isinstance(g.get(k), int):
                     g[k] = 0
+            if "armed" in keys:
+                g["weapon_gaps_why"], g["weapon_gaps_wanted"] = {}, {}
+            if "armored" in keys and isinstance(g.get("kit"), dict):
+                g["kit"]["fillable"] = 0
+                for q in g["kit"].values():
+                    if isinstance(q, dict) and "entries" in q:
+                        q.update(given=q["entries"], why={}, detail=[])
     return do
 
 
@@ -228,10 +235,19 @@ def _linked(w, a, r):
         e["unlinked_levers"] = [q for q in e["unlinked_levers"] if (q.get("id") if isinstance(q, dict) else q) != a.get("lever_id")]
 
 
+WAY = ("dig", "hatch", "lever", "breach", "ready")
+
+
 def _way(w, a, r):
+    """The cavern way one step on, whatever step the old reply named."""
     c = _at(w, "cavern_way")
-    if isinstance(c, dict) and r.get("stage") not in (None, "search"):
-        c["state"] = {"dig": "breach", "breach": "open"}.get(str(r["stage"]), str(r["stage"]) + "_done")
+    if isinstance(c, dict) and a.get("step") in (None, "build"):
+        k = next((i for i, x in enumerate(WAY) if str(c.get("state") or "").startswith(x)), -1)
+        c["state"] = WAY[min(k + 1, len(WAY) - 1)]
+        if c["state"] == "ready":
+            c.update(breached=True, guard="bridge", gate="open")
+    elif isinstance(c, dict) and a.get("step") in ("shut", "open"):
+        c["gate"] = "closed" if a["step"] == "shut" else "open"
 
 
 def _watered(w, a, r):
@@ -270,6 +286,8 @@ def _carried(w, a, r):
     d, m = _at(w, "disposal", False), _at(w, "miasma", False)
     if isinstance(d, dict):
         d["marked_dump"] = 0
+        for z in _rows(w, "disposal.dump_zones"):
+            z.update(near_items=0, near_unmarked=0, near_dumped=0)
     if isinstance(m, dict):
         for k, v in m.items():
             if isinstance(v, int) and not isinstance(v, bool):
@@ -398,6 +416,31 @@ def _vault(w, a, r):
             c[k] = (c.get(k) or 0) + 1
 
 
+def _felled(w, a, r):
+    n = int(r.get("marked") or 1)
+    _add(w, "wood.trees_removed", n)
+    for way in ("wood.near_trees", "wood.near_all", "mood_stock.trees.near"):
+        _add(w, way, -n)
+    for way in ("supplies.wood_reach", "stocks.wood", "mood_stock.logs", "mood_stock.logs_reach"):
+        _add(w, way, 5 * n)
+
+
+def _parked(w, a, r):
+    q = _row(w, "projects.open", "id", a.get("project_id"))
+    if q:
+        q["parked"], q["parked_days"] = True, 0
+
+
+def _water_work(w, a, r):
+    x = _at(w, "waterworks")
+    if isinstance(x, dict):
+        old = _row(w, "waterworks.works", "kind", a.get("kind"))
+        if old:
+            old["stage"] = old["state"] = "done"
+        else:
+            x["works"] = [*_rows(w, "waterworks.works"), {"kind": a.get("kind"), "stage": "digging", "state": "digging"}]
+
+
 def _hurried(w, a, r):
     for o in _rows(w, "orders"):
         if o.get("id") in (a.get("orders") or []):
@@ -425,6 +468,7 @@ WRITERS = {
     "assign_labor": _hands, "prioritize_dig": _dug, "start_project": _started, "finish_project": _ended("done"),
     "cancel_project": _ended("cancelled"), "furnish_project": _furnished,
     "set_population_cap": _set("society.pop_cap", lambda a: a.get("cap") if a.get("cap") is not None else a.get("population_cap")),
+    "fell_near": _felled, "mood_fell": _felled, "park_project": _parked, "water_work": _water_work,
     "work_order": _ordered, "cancel_work_order": _unordered, "send_mission": _sent,
     "call_migrants": lambda w, a, r: (_add(w, "dwarves.total", 5), _add(w, "dwarves.adults", 5)),
 }

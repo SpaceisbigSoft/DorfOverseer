@@ -45,7 +45,7 @@ HOLD = frozenset((
     "hall_work", "dedicate_spare", "landmark_resume", "renewal_begin", "send_mission", "train_cook", "kitchen_cheap", "kitchen_drinks", "paint_traffic",
     "relieve_haulers", "feeder_pile", "social_places", "tool", "set_standing_orders"))
 HOLD_MAX_DAYS = 84
-NOT_SEEN = "ordered, but not seen"
+NOT_SEEN = "ordered, but never seen done"
 FILE, OPEN_FILE = "effects.jsonl", "effects-open.json"
 DAY = 1200
 OPEN_MAX = 300            # followed at once, a fort
@@ -269,7 +269,7 @@ def _tell(f: dict, x: dict, verdict: str, memory, state, cfg) -> None:
             if x.get("told_at"):                          # said already, before its days were over
                 return
             for _ in range(min(att.LEDGER_STREAK, x["asked"])):
-                rec = att.record_no_effect(memory, att.attempt_key(p), abs_tick(state), state, limit, why=f"{NOT_SEEN}: {x['what']}", p=p)
+                rec = att.record_no_effect(memory, att.attempt_key(p), abs_tick(state), state, limit, why=NOT_SEEN, p=p)      # no word of the effect: "room" or "level" in it would end the hold with every new level
             f["held"] = f.get("held", 0) + bool(rec and rec.get("u"))
     except Exception:  # noqa: BLE001  (a word to another ledger stops nothing)
         pass
