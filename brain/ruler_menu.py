@@ -57,9 +57,10 @@ def missions(s, memory, cfg, n) -> dict | None:
     there = {_d(t).get("goal") for t in _l(_d(s.get("missions")).get("targets"))}
     sorts = [GOALS[g] for g in allowed if g in there]
     lost = "recover_artifact" in there
-    return {"now": home, "target": home + MORE, "params": {"first": sorts or ["any"]},
+    # (without a place of his sort nothing that went out would be his: it waits)
+    return {"now": home, "target": home + MORE, "params": {"first": sorts or [GOALS[g] for g in allowed]},
             "why": f"{home} mission{'' if home == 1 else 's'} came home so far" + ("; an artifact of ours is known to be abroad" if lost else ""),
-            "block": [] if there or _l(_d(_d(s.get("missions")).get("raid_sites")).get("rows")) else ["no place to send anyone is known"]}
+            "block": [] if sorts else ["no place to explore and no lost artifact is known"]}
 
 
 def mission_first(cfg) -> str | None:

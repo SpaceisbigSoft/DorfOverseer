@@ -87,11 +87,11 @@ def judge(s, memory, lease, now, cfg):
         got = (r["done"], r["want"]) if kind in HALLS and None not in (_hnum(r.get("done")), _hnum(r.get("want"))) else None
         if got is None:
             return None
-        row = {"phase": r.get("phase"), "used": r.get("use")}
+        row = {"used": r.get("use")}         # (gone from the list it is being furnished no more: its month runs)
     for k in [k for k in book if k != str(ident)][:-KEEP]:
         book.pop(k)
     r = book.setdefault(str(ident), {})
-    r.update(done=got[0], want=got[1], phase=row.get("phase"), use=row.get("used"))
+    r.update(done=got[0], want=got[1], use=row.get("used"))
     if row.get("phase") == "furnish":
         r.pop("left", None)
         return "wait"

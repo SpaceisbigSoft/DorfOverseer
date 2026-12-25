@@ -117,9 +117,7 @@ def _landmark(memory, kind="nature") -> dict | None:
 
 def _hall_kind(memory) -> str:
     """Whose steps the landmark rules' are now: one landmark is under way at a time."""
-    if _landmark(memory, "landmark") is not None:
-        return "landmark"
-    return "landmark" if "landmark" in entries(memory) and "nature" not in entries(memory) else "nature"
+    return "landmark" if "landmark" in entries(memory) and _landmark(memory, "nature") is None else "nature"
 
 
 def _stands(memory) -> bool:
@@ -372,6 +370,8 @@ def _sync(s, memory, cfg) -> dict:
     for kind in TABLE:
         lease, e = leases.get(kind), works.get(kind)
         if lease is not None:
+            if kind == "landmark" and _d(e).get("id") != lease.get("id"):
+                e = None                    # (the last one's count, opened again the same day)
             hall = _d(lease.get("params")).get("hall")
             out[kind] = {**(e or {}), "id": lease.get("id"), "state": "on", "at": now, **({"hall": hall} if isinstance(hall, str) else {})}
             if kind == "landmark" and type(out[kind].get("had")) is not int:
@@ -409,7 +409,7 @@ def apply(s, memory, cfg) -> dict:
             over["ruler_water"] = kind
         if kind == "nature" and e["state"] == "on":
             over["ruler_nature"] = e.get("hall") or True
-        if kind == "landmark" and e["state"] == "on" and phase(s, memory, kind) != "done":      # (one a lease)
+        if kind == "landmark" and ruler_menu.on(cfg) and e["state"] == "on" and phase(s, memory, kind) != "done":      # (one a lease)
             over["ruler_landmark"] = e.get("hall") or True
     over.update(ruler_menu.over(memory, cfg))
     return {**cfg, **over} if over else cfg

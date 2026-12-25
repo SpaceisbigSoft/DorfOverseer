@@ -103,6 +103,15 @@ def _():
     del case[0]["projects"]["ruler_halls"]
     result, why, day = days((*case[:3], case[3] + 6 * D, CFG), 60)
     assert (result, why) == ("part", "unfinished: 11 of 13 pieces") and 18 <= day <= 24, (result, why, day)
+    case = library(phase="furnish")                       # given up while it was furnished: a month, not for ever
+    assert days(case, 20) is None
+    row = case[0]["projects"].pop("ruler_halls")
+    result, why, day = days((*case[:3], case[3] + 22 * D, CFG), 60)
+    assert result == "part" and 26 <= day <= 32, (result, why, day)
+    case = library(phase="furnish")
+    case[0]["projects"].pop("ruler_halls"), days(case, 2)
+    case[0]["projects"]["ruler_halls"] = row
+    assert days((*case[:3], case[3] + 40 * D, CFG), 20) is None
 
 
 @test("too many dead come before a lack of food, and end a lease begun before that sign was known, without blame")

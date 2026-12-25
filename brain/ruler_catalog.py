@@ -273,7 +273,7 @@ def _great_rows(s, memory, cfg, book, block) -> list:
             continue
         if r is None or r["now"] is None or r["now"] == r["target"]:
             continue
-        x = _row(kind, r["now"], r["target"], r["why"], block + r["block"], book, f"great:{kind}", params=r["params"], repeat=False)
+        x = _row(kind, r["now"], r["target"], r["why"], block + r["block"], book, f"great:{kind}", params=r["params"], repeat=kind in works.PROVEN)
         out.append((x["id"] not in held, bool(x["blockers"]), x["past"]["tries"],
                     plan.index(kind) if kind in plan else len(plan), i, x))
     out.sort(key=lambda x: x[:5])

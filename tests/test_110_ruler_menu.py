@@ -81,6 +81,10 @@ def _():
     s, m = fort(home=0)
     assert "missions" not in rows(s, m)
     s, m = fort()
+    s["missions"] = {"targets": [{"goal": "raid", "site_id": 5}], "raid_sites": {"rows": [{"site_id": 5}]}}
+    r = rows(s, m)["missions"]
+    assert "no place to explore" in r["blockers"][0] and "any" not in r["params"]["first"], r      # (a raid would never be his)
+    s, m = fort()
     s["settings"]["send_missions"] = False
     assert "missions" not in rows(s, m)
     s, m = fort()
@@ -137,6 +141,12 @@ def _():
     TW.planned(s, m)
     assert PD.active_landmark(m) is None and "ruler_landmark" not in W.apply(s, m, CFG)        # no second one in the same lease
     assert not W.lost(s, m, e, abs_tick(s))
+    # the next one opened the same day begins with a count of its own; switched off, nothing more is drawn
+    m.ext["ruler"]["leases"].clear()
+    assert rows(s, m)["landmark"]["repeat"] is True
+    opened(s, m, "landmark")["id"] = 9
+    assert W.apply(s, m, CFG)["ruler_landmark"] == "god_hall" and W.entries(m)["landmark"]["had"] == 1
+    assert "ruler_landmark" not in W.apply(s, m, OFF)
 
 
 @test("his landmark waits for a place of his own: no level of the fort's is held back for it, as for the fort's own overdue one")
