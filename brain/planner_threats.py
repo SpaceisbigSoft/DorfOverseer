@@ -1227,7 +1227,8 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
         open_way = ALL_CAVERNS not in sealed or any(
             o.get("built") is not False and not o.get("locked") and not o.get("sealed")
             for o in seal_lockable_rows(ops))
-        walkers = [x for x in unseen if pcs.unseen_flier_walks(x, caverns, open_way)]
+        from planner_cavern_ways import seal_layers      # (0.111) none through rock into the AI's way's cavern
+        walkers = [x for x in unseen if pcs.unseen_flier_walks(x, seal_layers(s, x, caverns), open_way)]
         if walkers:
             great, from_unseen = walkers, True
     off = _d(s.get("map")).get("elevation_offset")

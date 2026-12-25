@@ -471,6 +471,12 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             end)
         end
     end
+    -- (0.111) the AI's own way into a cavern that rock parts from every beast there is: left to the way's own rules
+    pcall(function()
+        for id, b in pairs(found) do
+            if reqscript('ai-cavern-apart').spares(b.centerx, b.centery, b.z) then found[id] = nil end
+        end
+    end)
     rec = rec or {ids = {}, tick = t}
     rec.pulled = type(rec.pulled) == 'table' and rec.pulled or {}
     -- (r140 G7) the doors on the seal's own record looked at first: one gone

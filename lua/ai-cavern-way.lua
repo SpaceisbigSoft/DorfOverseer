@@ -195,9 +195,15 @@ local function job_on(id, jt)
     return ok and yes
 end
 
+-- (0.111) ai-cavern-apart's answer, false when it can't say
+local function apart(f, ...)
+    local a = {...}
+    local ok, v = pcall(function() return reqscript('ai-cavern-apart')[f](table.unpack(a)) end)
+    return ok and v or false
+end
 local function sealed()
     local ok, v = pcall(function() return next(reqscript('ai-threats').load_state().sealed or {}) ~= nil end)
-    return ok and v == true
+    return ok and v == true and not apart('free', load())      -- (0.111) or only against beasts parted from this cavern by rock
 end
 
 local function halted()
@@ -280,13 +286,14 @@ end
 function dangers_near(p, radius, tiles)
     local out = {}
     if not p then return out end
+    local way = load()
     pcall(function()
         for _, u in ipairs(df.global.world.units.active) do
             pcall(function()
                 local q = u.pos
                 local d = math.max(math.abs(q.x - p.x), math.abs(q.y - p.y), math.abs(q.z - p.z))
                 local inway = tiles and tiles[okey(q.x, q.y, q.z)]
-                if (d <= radius or inway) and hostile(u) then
+                if (d <= radius or inway) and hostile(u) and (inway or not apart('beast', {x = q.x, y = q.y, z = q.z}, way)) then
                     local okg, great = pcall(dfhack.units.isGreatDanger, u)
                     local okn, nm = pcall(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end)
                     local okfl, fl = pcall(function() return u.enemy.caste_flags.FLIER end)
@@ -985,6 +992,7 @@ function set_gate(open, why, dry_run, release_only)
         if why ~= 'lure' and #near > 0 then
             return {ok = false, rejected = true, waiting = true, error = ('%s is near its door'):format(near[1].name)}
         end
+        if st.door and why ~= 'lure' and not dry_run and door_flags(st.door.b).locked then apart('unlock_door', d) end   -- (0.111)
         local dr = st.door and door_flags(st.door.b) or {}
         if why == 'lure' and not dr.locked then
             return {ok = false, rejected = true, error = 'for the lure the door must be locked first (the seal locks it)'}
@@ -1055,6 +1063,7 @@ function shut_bridge(dry_run, layer)
         return {raised = 0, failed = 0, none = 'no linked drawbridge yet (' .. tostring(st.state) .. ')'}
     end
     if st.bridge_up then return {raised = 0, failed = 0, id = st.bridge.id, up = true} end
+    if apart('free', d) then return {raised = 0, failed = 0, id = st.bridge.id, none = 'rock parts every beast from its cavern'} end
     local G = gates()
     local okh, held, why = pcall(function() return G.bridge_hold(st.bridge.b, true) end)
     if not okh or held then return {raised = 0, failed = 1, id = st.bridge.id, waits = tostring(why)} end
@@ -1174,6 +1183,8 @@ function report(layers)
     if st.state == 'breach' or st.state == 'breaching' or st.state == 'door' or st.state == 'door_building' then
         out.doors_free = free_doors()
     end
+    out.apart = apart('report', d) or nil                           -- (0.111) the beasts rock parts from its cavern
+    if out.apart and out.apart.free and out.door_locked then out.door_seal = apart('unlock_door', d, true) or nil end
     out.watch = watch_alive() or nil
     out.watch_error = CW_WATCH.error
     -- an open gate (a reload, the brain's open): the watcher on

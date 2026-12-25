@@ -66,7 +66,7 @@ end
 
 function set_switches(t, dry_run)
     local d = {}
-    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open'}) do
+    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open', 'apart'}) do
         if type(t) == 'table' and t[k] == false then d[k] = false end
     end
     if not dry_run then U().site_put(SWITCH_KEY, d) end

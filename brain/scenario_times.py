@@ -90,7 +90,7 @@ def estimate(name: str, sc: dict, days: float | None, rows: list[dict]) -> tuple
     rate = [max(0.0, r["minutes"] - START_MIN) / r["game_days"] for r in rows
             if isinstance(r.get("game_days"), (int, float)) and r["game_days"] >= 3]
     w = sc["when"]
-    wait = w["day"] if "day" in w else w["days"] if "ready" in w else MOON_WAIT        # (ready: at most)
+    wait = 12 if w.get("hurry") else w["day"] if "day" in w else w["days"] if "ready" in w else MOON_WAIT        # (ready: at most)
     per = _mid(rate) if rate else DAY_MIN
     return round(START_MIN + per * (wait + want), 1), \
         f"no past run; {per:.2f} min a game day" + (f" in {len(rate)} other run(s)" if rate else ", measured 23 Dec")

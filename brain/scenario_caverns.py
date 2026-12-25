@@ -8,6 +8,12 @@
     beast_drop   the way built, then the Drop over its tunnel (its switch on for this copy alone), then a
                  forgotten beast beyond the door. Pass: that beast killed by the FALL, by the Drop's own record
 
+(0.111) `hurry`: the works the AI has ordered there are finished at once by the copy's own DFHack tools
+(lua/ai-scenario-hurry.lua), and a great beast already below is taken off first: each scene stands in some
+10 to 20 game days, not in a season, and the verdict is there in some ten minutes. A beast still decides by itself
+whether it comes. One command each:
+    python brain\\scenario_bench.py run --scenario beast_choke --slot-dir ... --game-dir ... --save (fort A or B, a way part built) --out ...
+
 The Drop's facts (lua/ai-feat-drop.lua bench) call it ready once its slab hangs by the support alone, its
 walls stand and it has a bait. A beast that stays below and never comes in is a fail; one dead of
 something else is void.
@@ -21,18 +27,18 @@ SCENARIOS: dict[str, dict] = {
     "cavern_open": {
         "about": "the AI finishes its cavern way, then a forgotten beast beyond it: the way shut in a day and kept shut, "
                  "nobody beyond it, nobody lost",
-        "stage": ("beast_cavern", {}), "when": {"ready": "cavern_way", "days": 120}, "days": 8,
+        "stage": ("beast_cavern", {}), "when": {"ready": "cavern_way", "days": 25, "hurry": "way"}, "days": 5,
         "rule": {"kind": "wayshut", "shut_days": 1, "deaths_max": 0}},
     "beast_drop": {
         "about": "the AI builds the Drop over its cavern way, then a forgotten beast beyond the door: killed by the falling "
-                 "slab within 28 days, nobody lost",
-        "stage": ("beast_cavern", {}), "when": {"ready": "drop", "days": 168}, "days": 28,
+                 "slab within 14 days, nobody lost",
+        "stage": ("beast_cavern", {}), "when": {"ready": "drop", "days": 35, "hurry": "drop"}, "days": 14,
         "config": {"drop_on": True, "drop_min_citizens": 7},
         "rule": {"kind": "dropfall", "deaths_max": 0}},
     "beast_choke": {
         "about": "the AI digs a gallery beside its cavern way, then a forgotten beast beyond the door: shot dead from behind the "
-                 "openings within 28 days, nobody lost",
-        "stage": ("beast_cavern", {}), "when": {"ready": "choke", "days": 168}, "days": 28,
+                 "openings within 14 days, nobody lost",
+        "stage": ("beast_cavern", {"quiet": True}), "when": {"ready": "choke", "days": 30, "hurry": "choke"}, "days": 14,
         "config": {"caverns_choke_on": True, "caverns_choke_min_citizens": 7},
         "rule": {"kind": "chokekill", "deaths_max": 0}},
 }

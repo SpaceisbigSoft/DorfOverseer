@@ -1,0 +1,175 @@
+-- (0.111 5.8, 5.9) The bench's hurry: the cavern scenes staged in minutes instead of a season.
+--
+-- cavern_open, beast_choke and beast_drop ask what a beast does at the AI's way, its gallery and its Drop, and waited
+-- up to 168 game days (half an hour and more) for the dwarves to dig them. Here, on a MARKED COPY only
+-- (ai-feat-scenario asks for the mark before it lets any op through), what the AI has ordered at those works is
+-- finished at once: DFHack's dig-now for a marked or waiting tile, build-now for a building with its job. The AI
+-- itself still takes each step in its own order, by its own rules; nothing it did not order is made. Lever links are
+-- left to the mechanics (a day or two): no DFHack tool makes one.
+--
+--   {op = "hurry", args = {what = "way" | "choke" | "drop", clear = true}}
+--     clear: a great beast already about (but the Underworld's) is taken off the copy first, as `tidy` does: fort
+--     B's own beast kept its caverns sealed, and no second one is staged beside it.
+--   answers {ok, dug, built, removed, left}; asked again and again until the scene is ready.
+--
+-- A tile one of the fort's stands on, or a hole under him, is left for the next look.
+--@ module = true
+PART_VERSION = '0.110.0'
+
+local DIGS = {Dig = 'Default', DigChannel = 'Channel', CarveUpwardStaircase = 'UpStair', CarveDownwardStaircase = 'DownStair',
+              CarveUpDownStaircase = 'UpDownStair', CarveRamp = 'Ramp'}
+local SMOOTHS = {SmoothWall = true, SmoothFloor = true, CarveFortification = true}
+local FORTS = {STONE = 'StoneFortification', MINERAL = 'MineralFortification', LAVA_STONE = 'LavaFortification'}
+
+local function U() return reqscript('ai-util') end
+local function try(f, ...) local ok, v = pcall(f, ...); if ok then return v end end
+local function key(p) return ('%d,%d,%d'):format(p.x, p.y, p.z) end
+
+-- == What belongs to the scene ==
+
+-- {["x,y,z"] = {x, y, z}}: the way's tiles and pieces, and the gallery's or the Drop's
+function tiles(what)
+    local out = {}
+    local function add(p) if type(p) == 'table' and tonumber(p.x) and tonumber(p.y) and tonumber(p.z) then out[key(p)] = {x = p.x, y = p.y, z = p.z} end end
+    local CW = reqscript('ai-cavern-way')
+    local d = U().site_get(CW.SITE_KEY, {})
+    if type(d) ~= 'table' or type(d.plan) ~= 'table' then return out end
+    for _, c in ipairs(CW.plan_cells(d.plan)) do add(c) end
+    add(d.lever); add(d.bridge_lever)
+    local function all(list) for _, c in ipairs(list or {}) do add(c) end end
+    if what == 'choke' then
+        local C = reqscript('ai-choke')
+        local s = C.GAME.load().site
+        if s then local p = C.parts(s); all(p.passage); all(p.gallery); all(p.slits) end
+    elseif what == 'drop' then
+        local D = reqscript('ai-drop')
+        local g = D.GAME.load()
+        if g.site then
+            local p = D.parts(g.site)
+            all(p.deck); all(p.upper)
+            add(p.bait)
+        end
+        add(g.lever)
+    end
+    return out
+end
+
+-- == The game (tests replace GAME's functions) ==
+
+GAME = {}
+function GAME.run(name, p) return try(dfhack.run_command_silent, name, key(p), key(p)) end
+function GAME.info(p) return reqscript('ai-builder').tile_info(p.x, p.y, p.z) end
+function GAME.folk()
+    local at = {}
+    for _, u in ipairs(U().citizens(true)) do
+        at[key(u.pos)] = true
+        at[key({x = u.pos.x, y = u.pos.y, z = u.pos.z - 1})] = true      -- (the floor he would land on, and what is under him)
+    end
+    return at
+end
+-- the jobs at these tiles: {{job, kind, at}}
+function GAME.jobs(want)
+    local out = {}
+    for _, j in require('utils').listpairs(df.global.world.jobs.list) do
+        local k = key(j.pos)
+        if want[k] then out[#out + 1] = {job = j, kind = df.job_type[j.job_type], at = want[k]} end
+    end
+    return out
+end
+-- a waiting dig job turned back into the mark it was made of (dig-now goes by the marks)
+function GAME.mark(row)
+    local des = dfhack.maps.getTileFlags(row.at.x, row.at.y, row.at.z)
+    local dig, smooth = DIGS[row.kind], SMOOTHS[row.kind]
+    if not (dig or smooth) or not dfhack.job.removeJob(row.job) then return false end
+    if dig then des.dig = df.tile_dig_designation[dig] else des.smooth = 1 end
+    dfhack.maps.getTileBlock(row.at.x, row.at.y, row.at.z).flags.designated = true
+    return true
+end
+function GAME.marked(p)
+    local des = dfhack.maps.getTileFlags(p.x, p.y, p.z)
+    return des ~= nil and (des.dig ~= df.tile_dig_designation.No or des.smooth ~= 0)
+end
+function GAME.unmark(p)
+    local des = dfhack.maps.getTileFlags(p.x, p.y, p.z)
+    des.dig, des.smooth = df.tile_dig_designation.No, 0
+end
+-- a smoothed wall made a fortification by its tile type (should dig-now not carve one)
+function GAME.carve(p, material)
+    local tt = df.tiletype[FORTS[material] or '']
+    if not tt then return false end
+    dfhack.maps.getTileBlock(p.x, p.y, p.z).tiletype[p.x % 16][p.y % 16] = tt
+    return true
+end
+function GAME.unsuspend(j) j.flags.suspend = false end
+function GAME.built(p)
+    local b = dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z))
+    return b == nil or b:getBuildStage() >= b:getMaxBuildStage()
+end
+function GAME.greats(T)
+    local out, d = {}, dfhack.units
+    for _, u in ipairs(df.global.world.units.active) do
+        if d.isActive(u) and not d.isDead(u) and d.isGreatDanger(u) and not u.flags1.caged and not u.flags1.chained
+                and not T.shut_below(u) and not d.isCitizen(u, true) then out[#out + 1] = u end
+    end
+    return out
+end
+function GAME.vanish(u)
+    local E = reqscript('exterminate')
+    E.killUnit(u, E.killMethod.DISINTEGRATE)
+end
+
+-- A forgotten beast's race ({index}) with no breath, spit or web and that burns nobody: what the gallery is for (ai-choke
+-- GAME.breathes); one that has any is never fought there, and the scene would be void.
+function quiet(race)
+    return try(function()
+        for _, c in ipairs(df.global.world.raws.creatures.all[race.index].caste) do
+            if #c.body_info.interactions > 0 or c.flags.IMMOLATE then return false end
+        end
+        return true
+    end) == true
+end
+
+-- == The op ==
+
+function stage(a, dry, T)
+    local out = {ok = true, what = 'hurry', dug = 0, built = 0, left = 0, removed = {}, dry_run = dry or nil}
+    if a.clear then
+        for _, u in ipairs(GAME.greats(T)) do
+            out.removed[#out.removed + 1] = T.plain_name(u)
+            if not dry then GAME.vanish(u) end
+        end
+    end
+    local want = tiles(a.what)
+    if next(want) == nil then out.wait = 'no way is planned yet' return out end
+    local jobs = GAME.jobs(want)
+    if dry then out.left = #jobs return out end
+    local folk, carving = GAME.folk(), {}
+    for _, r in ipairs(jobs) do
+        local k = key(r.at)
+        if r.kind == 'ConstructBuilding' then
+            GAME.unsuspend(r.job)
+            GAME.run('build-now', r.at)
+            if try(GAME.built, r.at) then out.built = out.built + 1 else out.left = out.left + 1 end
+        elseif (DIGS[r.kind] or SMOOTHS[r.kind]) and not folk[k] then
+            if try(GAME.mark, r) then carving[k] = r.kind == 'CarveFortification' else out.left = out.left + 1 end
+        elseif DIGS[r.kind] or SMOOTHS[r.kind] then out.left = out.left + 1 end
+    end
+    for k, p in pairs(want) do
+        if GAME.marked(p) then
+            if folk[k] then out.left = out.left + 1
+            else
+                local was = GAME.info(p) or {}
+                GAME.run('dig-now', p)
+                local now = GAME.info(p) or {}
+                -- (smooth and marked to be smoothed is DF's mark for a fortification)
+                if now.shape == 'WALL' and (carving[k] or was.smoothed) and was.shape == 'WALL' then
+                    if GAME.carve(p, now.material) then GAME.unmark(p); now = GAME.info(p) or {} end
+                end
+                if GAME.marked(p) then out.left = out.left + 1
+                elseif now.shape ~= was.shape or now.smoothed ~= was.smoothed then out.dug = out.dug + 1
+                else out.left = out.left + 1 end
+            end
+        end
+    end
+    return out
+end
