@@ -301,6 +301,8 @@ function watch(units)
     out.caravan, out.ordered = caravan_now(), ordered(units)
     out.bait = bait_facts(units)                                     -- (0.109)
     out.ambush = ambush_facts(units)
+    out.drop = try(function() return reqscript('ai-feat-drop').bench(units) end)               -- (0.110)
+    out.cavern_way = try(function() return reqscript('ai-cavern-open').bench() end)
     out.hunt = try(function()                                        -- (0.109) ai-berserk's own log and rows
         local r = reqscript('ai-berserk').report()
         if #r.log > 0 or #r.rows > 0 then return {log = r.log, rows = r.rows, loose = r.loose} end

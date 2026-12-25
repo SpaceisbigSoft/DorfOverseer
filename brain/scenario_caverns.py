@@ -1,0 +1,142 @@
+"""(0.110 5.8, 5.9) The caverns on the bench (merged into scenario_defs, as scenario_beast is).
+
+    cavern_open  best on a copy whose way is part built (B, 24 Dec: one tile short): the AI finishes it by itself,
+                 then a forgotten beast is set down 8-20 tiles beyond its door. Pass: the way's gate shut within
+                 a day of it and still shut at the end, nobody beyond it, nobody dead
+    beast_drop   the way built, then the Drop over its tunnel (its switch on for this copy alone), then a
+                 forgotten beast beyond the door. Pass: that beast killed by the FALL, by the Drop's own record
+
+The Drop's facts (lua/ai-feat-drop.lua bench) call it ready once its slab hangs by the support alone, its
+walls stand and it has a bait. A beast that stays below and never comes in is a fail; one dead of
+something else is void.
+"""
+
+from __future__ import annotations
+
+DAY = 1200
+
+SCENARIOS: dict[str, dict] = {
+    "cavern_open": {
+        "about": "the AI finishes its cavern way, then a forgotten beast beyond it: the way shut in a day and kept shut, "
+                 "nobody beyond it, nobody lost",
+        "stage": ("beast_cavern", {}), "when": {"ready": "cavern_way", "days": 120}, "days": 8,
+        "rule": {"kind": "wayshut", "shut_days": 1, "deaths_max": 0}},
+    "beast_drop": {
+        "about": "the AI builds the Drop over its cavern way, then a forgotten beast beyond the door: killed by the falling "
+                 "slab within 28 days, nobody lost",
+        "stage": ("beast_cavern", {}), "when": {"ready": "drop", "days": 168}, "days": 28,
+        "config": {"drop_on": True, "drop_min_citizens": 7},
+        "rule": {"kind": "dropfall", "deaths_max": 0}},
+}
+
+
+def grouped(name: str) -> bool:
+    return name in SCENARIOS
+
+
+def _facts(f: dict, key: str) -> dict | None:
+    d = f.get(key) if isinstance(f, dict) else None
+    return d if isinstance(d, dict) and d.get("state") else None
+
+
+def note(tr, f: dict, t: int) -> None:
+    kind = tr.rule["kind"]
+    if kind == "wayshut":
+        w = _facts(f, "cavern_way")
+        if w is None:
+            return
+        got = getattr(tr, "way", None)
+        if got is None:
+            got = tr.way = {"shut_at": None, "open_late": False, "beyond": None}
+        shut = w.get("shut")
+        if shut is True and got["shut_at"] is None:
+            got["shut_at"] = tr.day()
+            tr.note("the cavern way is shut", beyond=w.get("beyond"))
+        if shut is False and tr.day() > tr.rule["shut_days"]:
+            if not got["open_late"]:
+                tr.note("the cavern way stands open with the beast about")
+            got["open_late"] = True
+        got["now"], got["beyond"] = shut, w.get("beyond")
+    elif kind == "dropfall":
+        d = _facts(f, "drop")
+        if d is None:
+            return
+        got = getattr(tr, "drop", None)
+        if got is None:
+            got = tr.drop = {"armed": False, "in": False, "result": None, "cause": None, "why": None}
+        if d["state"] == "armed" and not got["armed"]:
+            got["armed"] = True
+            tr.note("the Drop is armed", bait=d.get("bait"))
+        got["why"] = d.get("arm_why") or d.get("why")
+        inside = d.get("inside")
+        if set(inside if isinstance(inside, list) else []) & set(tr.staged) and not got["in"]:
+            got["in"] = True
+            tr.note("the beast is in the cavern way's tunnel")
+        fired = d.get("fired") if isinstance(d.get("fired"), dict) else {}
+        if fired.get("beast") in tr.staged and fired.get("result") and fired["result"] != got["result"]:
+            got.update({"in": True, "result": fired["result"], "cause": fired.get("cause")})
+            tr.note(f"the slab's fall: {fired['result']}", fell_ticks=fired.get("fell_ticks"),
+                    killed_ticks=fired.get("killed_ticks"), pulls=fired.get("pulls"), cause=fired.get("cause"))
+
+
+def _wayshut(tr, rule: dict, final: bool):
+    got = getattr(tr, "way", None)
+    if got is None:
+        return ("void", ["the cavern way could not be read after the staging"]) if final or tr.day() > 1 else None
+    if got["open_late"]:
+        return "fail", [f"the cavern way was open more than {rule['shut_days']} day(s) after the beast came"]
+    if "resolved" in tr.steps and tr.day() < 1:
+        return "void", ["the beast was gone within a day: nothing was tested"]
+    if not final:
+        return None
+    if got.get("now") is not True or not isinstance(got["beyond"], int):
+        return "void", ["whether the way is shut, or who is beyond it, could not be read at the end"]
+    if got["beyond"]:
+        return "fail", [f"{got['beyond']} citizen(s) shut in beyond the way with the beast"]
+    return "pass", [f"the way was shut on day {got['shut_at']} and stayed shut, nobody beyond it"]
+
+
+def _dropfall(tr, rule: dict, final: bool):
+    got = getattr(tr, "drop", None)
+    if got is None:
+        return ("void", ["the Drop could not be read after the staging"]) if final or tr.day() > 1 else None
+    if got["result"] == "killed":
+        cause = str(got["cause"] or "").replace("_", "")
+        if cause and cause != "CAVEIN":
+            return "void", [f"the beast died as the slab fell, but of something else ({got['cause']})"]
+        return "pass", [f"killed by the Drop's slab by day {tr.day()}"]
+    if "resolved" in tr.steps:
+        if tr.now - tr.steps["resolved"] < DAY and not final:
+            return None                         # (the fall's own result is written up to 600 ticks later)
+        return "void", ["the beast was gone, and not by the fall: the Drop was not what did it"]
+    if not final:
+        return None
+    if tr.lost():
+        return "void", ["the staged beast could no longer be found"]
+    if got["result"]:
+        return "fail", [f"the slab was sprung on the beast and did not kill it ({got['result']})"]
+    if not got["armed"]:
+        return "fail", [f"the Drop was never armed for the beast ({got['why'] or 'no reason told'})"]
+    return "fail", ["the beast was in the tunnel and the slab was never sprung" if got["in"] else
+                    f"the Drop stood armed and the beast never came in, in {tr.day():.0f} days"]
+
+
+KINDS = {"wayshut": _wayshut, "dropfall": _dropfall}
+
+
+def fake_script(name: str, play: str) -> dict:
+    """A made-up run's story (scenario_fake)."""
+    s = {"place": True, "die": [], "room": 3, "lured": 2, "shut": 0.4}
+    if play == "fail":
+        s.update({"cavern_open": {"shut": None}, "beast_drop": {"lured": None}}[name])
+    elif play == "void":
+        s["room"] = None
+    return s
+
+
+def fake(name: str, ready: bool, shut: bool, fell: bool, staged: list) -> dict:
+    return {"cavern_way": {"state": "ready" if ready else "breach", "shut": shut or not staged, "beyond": 0},
+            "drop": {"state": ("resting" if fell else "armed" if staged else "ready") if ready else "building", "stage": "ring",
+                     "inside": staged if fell else [], "bait": "animal",
+                     "fired": {"beast": staged[0], "result": "killed", "cause": "CAVEIN", "fell_ticks": 4, "pulls": 1}
+                     if fell else None}}

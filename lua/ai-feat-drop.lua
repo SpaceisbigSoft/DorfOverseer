@@ -90,6 +90,23 @@ function return_animal(b)
     return true
 end
 
+-- (0.110) the bench's facts: ready only with a bait and nobody at work in it; the armed one's name for it is
+-- 'armed'. Which of these units are in the way's tunnel (nil: not read).
+function bench(units)
+    local r, d = D().report(), D().GAME.load()
+    if r.state == 'ready' and (not r.bait or r.hatch_open or r.table_open) then r.state, r.stage = 'building', 'bait' end
+    if type(d.site) == 'table' then
+        local at = {}
+        for _, c in ipairs(D().parts(d.site).tunnel) do at[c.x .. ',' .. c.y .. ',' .. c.z] = true end
+        r.inside = {}
+        for _, id in ipairs(units or {}) do
+            local u = df.unit.find(id)
+            if u and at[u.pos.x .. ',' .. u.pos.y .. ',' .. u.pos.z] then table.insert(r.inside, id) end
+        end
+    end
+    return r
+end
+
 -- == The feature ==
 
 local function act_drop(a)

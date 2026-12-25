@@ -21,6 +21,7 @@ rule needs is missing. Unknown never counts as "no danger" or "done".
 from __future__ import annotations
 
 import scenario_beast as SBE     # (0.109) a beast by an open gate, and the bait room
+import scenario_caverns as SCV  # (0.110) the cavern way finished and shut in time; the Drop
 import scenario_firsts as SF     # (0.109) built features never seen working in a game
 import scenario_orders as SO    # (0.109.1) what DF does with orders and do-now; birds, the leash
 import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rules and what they follow
@@ -92,6 +93,7 @@ SCENARIOS: dict[str, dict] = {
     **SR.SCENARIOS,
     **SRU.SCENARIOS,
     **SBE.SCENARIOS,
+    **SCV.SCENARIOS,
     **SF.SCENARIOS,
     **SO.SCENARIOS,
     **SSI.SCENARIOS,
@@ -231,6 +233,7 @@ class Track:
         self._gates(f, t)
         self.more.update(self, f, t)
         SBE.note(self, f, t)
+        SCV.note(self, f, t)
         SSI.note(self, f)
         for i in as_list(f.get("cursed")):
             if i not in self.staged and i not in self.base_cursed and i not in self.new_cursed:
@@ -490,7 +493,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
-         **SRU.KINDS, **SBE.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS}
+         **SRU.KINDS, **SBE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS}
 
 
 def judge(tr: Track, evidence: dict, final: bool = False):

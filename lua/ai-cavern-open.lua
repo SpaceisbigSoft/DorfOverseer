@@ -133,3 +133,14 @@ function breaching(d, st, set_pieces, dry_run, sealed)
     C.watch_start()
     return {ok = true, stage = 'open_for_breach'}
 end
+
+-- The bench's facts: ready (built, on its drawbridge), shut, who is beyond.
+function bench()
+    local C = CW()
+    local d = U().site_get(C.SITE_KEY, {})
+    if type(d) ~= 'table' or type(d.plan) ~= 'table' then return {state = 'none', why = type(d) == 'table' and d.refused and d.refused.why or nil} end
+    local st = C.status(d)
+    local held = st.bridge and st.bridge_linked
+    return {state = st.state == 'ready' and not held and 'no drawbridge' or st.state, shut = st.closed == true,
+            beyond = C.beyond(d, st.closed == true).n}
+end
