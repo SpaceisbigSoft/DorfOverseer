@@ -543,7 +543,7 @@ def bench_world(bait=None, avoid=False):
     lua = LuaRuntime(unpack_returned_tuples=True)
     H = lua.table()
     install(lua, H)
-    env, w = lua.execute(_WORLD, (ROOT / "lua/ai-feat-scenario.lua").read_text(encoding="utf-8"), H)
+    env, w = lua.execute(_WORLD, __import__("lua_modules_util").hub_src("ai-feat-scenario.lua"), H)
     w.decode = lambda t: lua.table_from(json.loads(t))
     tmp = tempfile.mkdtemp(prefix="dfai-bait-")
     w.save_path = tmp
