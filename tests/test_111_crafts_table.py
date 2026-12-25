@@ -213,7 +213,7 @@ if T106.LuaRuntime is not None:
           env.df.global.world.items.other.BARREL = {b(1), b(2), b(999), b(3, {has = {1}}), b(4, {flags = {forbid = true}}),
             b(5, {flags = {in_job = true}})}
           env.df.global.world.items.other.TOOL = {b(6, {subtype = {id = 'ITEM_TOOL_LARGE_POT'}}), b(7, {subtype = {id = 'ITEM_TOOL_JUG'}})}""", W)
-        free, away, spots = W.feat.barrels_free()
+        free, away, spots, _held = W.feat.barrels_free()       # (0.112: and those a pile claimed)
         assert (free, away) == (3, 1) and spots[1][1] == 999, (free, away)
 
     @test("bridge: a still under the open sky is not asked into the shelter all alarm long")

@@ -280,9 +280,10 @@ def table_target(s: dict, memory, cfg: dict) -> float:
     """The meals wanted, as the food rule counts them (the Stockpile slider and the winter's store too)."""
     from planner_core import _traits, winter_factor
     from planner_reserves import stock_factor
+    from planner_table import winter_waived
     traits = _traits(s) if isinstance(s.get("settings"), dict) else {}
     return _n(_d(s.get("dwarves")).get("total")) * cfg["meals_per_dwarf"] \
-        * stock_factor(traits, cfg) * winter_factor(s, memory)
+        * stock_factor(traits, cfg) * (1.0 if winter_waived(s, cfg) else winter_factor(s, memory))
 
 
 def table_mode(s: dict, memory, cfg: dict) -> str | None:

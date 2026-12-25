@@ -74,7 +74,8 @@ def flour_due(s: dict, cfg: dict, memory=None) -> tuple[int, str]:
     bags = _int(sup.get("empty_bags"))
     if bags <= 0:
         return 0, "no empty bag for the flour"
-    return min(FLOUR_ORDER_MAX, edible // 2 or 1, bags, keep - _int(sup.get("flour"))), ""
+    from planner_table import flour_most
+    return min(flour_most(s, cfg, FLOUR_ORDER_MAX), edible // 2 or 1, bags, keep - _int(sup.get("flour"))), ""
 
 
 def flour_rule(s: dict, memory, cfg: dict, proposals: list, notes: list | None = None) -> None:

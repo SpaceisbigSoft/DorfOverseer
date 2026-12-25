@@ -39,7 +39,8 @@ def _supply_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: lis
 
     # Containers: barrels when there's wood to spare, otherwise rock pots
     # (always rock pots for a Stonebound fort, while it has the stone).
-    free = (sup.get("empty_barrels") or 0) + (sup.get("empty_pots") or 0)
+    import planner_table as _tb                         # (0.112) a pile's claimed barrel is none for a brew
+    free = _tb.unclaimed(s, cfg, (sup.get("empty_barrels") or 0) + (sup.get("empty_pots") or 0))
     want = max(cfg["min_empty_containers"], math.ceil(citizens * cfg["empty_containers_per_dwarf"]))
     crisis_brew = 0
     if memory is not None and drink_crisis(s, memory, cfg):
@@ -129,7 +130,7 @@ def _supply_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: lis
     # next new bag before a kiln can, so those bags are made on top
     use = _d(sup.get("bag_use"))
     seed_bags = min(cfg["seed_bags_max"], int(use.get("seed_kinds_loose_unbagged") or 0)) if use else 0
-    bags_want += seed_bags
+    bags_want += seed_bags + _tb.flour_bags(s, cfg)      # (0.112) and the flour's
     # (0.102.4) the cloth already promised to bag orders counts: 5 plant cloth
     # (2 bags' worth) got a new 2-bag order every cycle (Enxah: 3 in a minute)
     n_bags = min(bags_want - bags, have_cloth // 2 - queued(s, {bag_recipe}))
@@ -552,7 +553,8 @@ def drink_lacks_containers(s: dict, citizens: int, cfg: dict, memory=None) -> bo
     sup = _d(s.get("supplies"))
     if not isinstance(sup.get("empty_barrels"), int) or not drink_below_target(s, citizens, cfg, memory):
         return False
-    free = sup["empty_barrels"] + int(sup.get("empty_pots") or 0) - brew_jobs_open(s)
+    from planner_table import unclaimed
+    free = unclaimed(s, cfg, sup["empty_barrels"] + int(sup.get("empty_pots") or 0)) - brew_jobs_open(s)
     return free < cfg["drink_containers_low"]
 
 

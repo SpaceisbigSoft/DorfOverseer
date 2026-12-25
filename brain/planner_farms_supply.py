@@ -299,7 +299,8 @@ def other_brew_rule(s: dict, ctx, proposals, notes) -> None:
         return
     kinds = {k: n for k, n in _d(_d(s.get("farms_kitchen")).get("brew_kinds")).items() if isinstance(n, int) and n >= 5}
     free = _num_at(w, "barrels_free")
-    n = min(4, len(kinds) * 2, 4 if free is None else int(free) - 2)
+    from planner_table import unclaimed
+    n = min(4, len(kinds) * 2, 4 if free is None else unclaimed(s, cfg, int(free)) - 2)
     if n < 1:
         return
     proposals.append(Proposal("farms_other_brew", {"type": "work_order", "recipe": "brew_drink", "amount": n,
@@ -351,7 +352,8 @@ def containers_rule(s, ctx, proposals, notes) -> None:
     more = min(gap, sum(brewable_counts(s)) - opened, int(conf(cfg, "farms_containers_ahead")))
     free = sup["empty_barrels"] + int(sup.get("empty_pots") or 0)
     reach = _num_at(s.get("farms_watch"), "barrels_free")           # (0.111) those a brewer can get at
-    free = (free if reach is None else min(free, int(reach))) - opened
+    from planner_table import unclaimed                             # (0.112) ... and no pile has claimed
+    free = unclaimed(s, cfg, free if reach is None else min(free, int(reach))) - opened
     short = more - max(0, free) - queued(s, CONTAINER_RECIPES)
     if more <= 0 or short < 5:
         return

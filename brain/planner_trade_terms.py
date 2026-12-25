@@ -274,7 +274,8 @@ def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]
             have = _count(gear, held)
             if duty is not None and have is not None and _count(spare, sp) is not None:
                 want(key, min(conf(cfg, most), duty - have - _count(spare, sp)))
-    seeds = _count(st, "seeds")
+    from planner_table import plot_seeds
+    seeds = plot_seeds(s, cfg, _count(st, "seeds"))      # (0.112) a tree's seed grows on no plot
     if seeds is not None:
         want("SEEDS", conf(cfg, "trade_seeds_min") - seeds)
     for w in reserve_trade_wants(s, cfg):               # a fibre crop's seeds

@@ -545,7 +545,14 @@ end
 -- (0.111) The empty barrels and large pots a brewer can walk to and take, and how many
 -- more lie empty where none does: a brew that finds none is cancelled and made again
 -- ("needs empty food storage item"), 25 Dec with 21 counted empty all month.
+-- (0.112) How many of those in reach a food pile has claimed (its own empty one, kept till something fills it).
 function barrels_free()
+    local claimed, held = {}, 0
+    pcall(function()
+        for _, sp in ipairs(df.global.world.buildings.other.STOCKPILE) do
+            for _, id in ipairs(sp.storage.container_item_id) do claimed[id] = true end
+        end
+    end)
     local groups, B = nil, reqscript('ai-builder')
     groups = B.citizen_groups()
     local free, away, spots = 0, 0, {}
@@ -556,7 +563,9 @@ function barrels_free()
                     and not (f.forbid or f.dump or f.in_job or f.trader or f.removed or f.garbage_collect or f.in_building)
                     and #dfhack.items.getContainedItems(it) == 0 then
                 local x, y, z = dfhack.items.getPosition(it)
-                if x and groups[B.walk_group(x, y, z)] and not dfhack.items.getHolderUnit(it) then free = free + 1
+                if x and groups[B.walk_group(x, y, z)] and not dfhack.items.getHolderUnit(it) then
+                    free = free + 1
+                    if claimed[it.id] then held = held + 1 end
                 else
                     away = away + 1
                     if x and #spots < 3 then table.insert(spots, {x, y, z}) end
@@ -564,7 +573,30 @@ function barrels_free()
             end
         end
     end
-    return free, away, spots
+    return free, away, spots, held
+end
+
+-- (0.112) DF's own "reserved barrels": the piles claim no empty one while this many or fewer are free.
+-- What the AI set is kept in the save, so that it is known from a player's.
+RESERVE_KEY = 'ai-overseer/farms_reserved'
+function reserved()
+    local ok, n = pcall(function() return df.global.plotinfo.stockpile.reserved_barrels end)
+    if not ok or type(n) ~= 'number' then return nil end
+    return n, n > 0 and U.site_get(RESERVE_KEY, {}).n == n or nil
+end
+
+function reserve(a)
+    local n = math.tointeger(tonumber(a.n))
+    if not n or n < 0 or n > 50 then return {ok = false, rejected = true, error = 'farms_reserve needs n, 0 to 50'} end
+    local was, ours = reserved()
+    if not was then return {ok = false, error = 'the reserved barrels can\'t be read'} end
+    if was == n then return {ok = false, rejected = true, error = 'as many are reserved already'} end
+    if was > 0 and not ours then return {ok = false, rejected = true, error = 'the player reserved ' .. was .. ' barrels: left so'} end
+    if a.dry_run ~= true then
+        if not U.site_put(RESERVE_KEY, {n = n}) then return {ok = false, error = 'could not be saved'} end
+        df.global.plotinfo.stockpile.reserved_barrels = n
+    end
+    return {ok = true, was = was, n = n, dry_run = a.dry_run == true or nil}
 end
 
 -- A danger come near the tiles put in the shelter for the stills: out again.
@@ -595,8 +627,10 @@ function report()
     local out = {freed = S.freed, refused = S.refused, last = S.last, watching = S.timer ~= nil, error = S.error,
                  shelter_tiles = #S.tiles, taken_back = S.taken_back, stills = 0, brew_jobs = 0, brew_waiting = 0}
     local b = shelter()
-    local okb, free, away, spots = pcall(barrels_free)
+    local okb, free, away, spots, claimed = pcall(barrels_free)
     if okb then out.barrels_free, out.barrels_away, out.barrels_where = free, away, away > 0 and spots or nil end
+    if okb then out.barrels_held = claimed end
+    out.barrels_reserved, out.barrels_reserved_ai = reserved()
     local okh, held = pcall(function() return reqscript('ai-feat-donow').held() end)
     held = okh and held or {}                   -- (0.109) asked for, and waiting its turn
     for _, w in ipairs(stills()) do
@@ -688,9 +722,9 @@ end
 
 FEATURE = {
     name = 'farms',
-    actions = {farms_brew_now = brew_now, farms_brew_kinds = brew_kinds, farms_mode = mode,
+    actions = {farms_brew_now = brew_now, farms_brew_kinds = brew_kinds, farms_mode = mode, farms_reserve = reserve,
                farms_free_hands = function(a) return look_hands(a.dry_run == true) end},
-    dry_ok = {'farms_brew_now', 'farms_brew_kinds', 'farms_mode', 'farms_free_hands'},
+    dry_ok = {'farms_brew_now', 'farms_brew_kinds', 'farms_mode', 'farms_free_hands', 'farms_reserve'},
     sections = {farms_watch = function() return report() end, farms_kitchen = function() return kitchen_report() end},
     pulse = {'farms_watch'},
     on_load = start,

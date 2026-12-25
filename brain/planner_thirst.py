@@ -590,10 +590,11 @@ def _remedy_old(r: dict, s: dict, cfg: dict, ex: dict) -> tuple[dict | None, str
                       "dropped jobs")
     if reason == "alert":
         if s.get("civ_alert_shelter") == "ai":
+            from planner_table import dry_alarm_at
             # (0.105.52) the shelter, redrawn over the whole fort, still holds no
             # drink (R3 15 Nov: B's 20 thirst deaths): a dehydrated dwarf gets the
             # AI's alarm lowered for half a day, not another dry redraw
-            if ex.get("shelter_dry") and timer >= DEHYDRATED:
+            if ex.get("shelter_dry") and timer >= dry_alarm_at(s, cfg, DEHYDRATED):      # (0.112) sooner with nothing in reach
                 if "civ_alert" in ex["types"]:
                     return None, "the alarm is changed this cycle"
                 return ({"type": "civ_alert", "on": False, "why": "thirst"},
