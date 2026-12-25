@@ -196,7 +196,7 @@ if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing m
 }
 ```
 `main` in the clone must still be 0.109.2. The list it finds:
-- `brain`: `features/f_decor.py`, `planner_carry.py`, `planner_gate_fails.py`, `planner_siege_spot.py`, `ruler_night.py`, `save_first.py`, `scenario_siegerun.py`
+- `brain`: `features/f_decor.py`, `features/f_fightrec.py`, `planner_carry.py`, `planner_fight_record.py`, `planner_gate_fails.py`, `planner_siege_spot.py`, `ruler_night.py`, `save_first.py`, `scenario_siegerun.py`
 - `lua`: `ai-berserk-near.lua`, `ai-carry.lua`, `ai-feat-decor.lua`, `ai-scenario-siege.lua`, `ai-shop-first.lua`
 - `docs`: `bench-0.109.2.md`; `tests`: `berserk_replay.py`, `test_first_place.py`, `test_1093_rulernight.py` and the ten `test_1092_*.py` that are new
 
