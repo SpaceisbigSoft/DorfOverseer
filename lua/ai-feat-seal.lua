@@ -15,8 +15,10 @@ PART_VERSION = '0.110.0'
 -- And the effect, not the order (`report`): is a sealed door's far side still the fort's own ground (`round`:
 -- another way in), can a beast of the plan walk to the dwarves with every lock on (`leak`).
 --
---   seal_keep{...the seal call's own fields}  once a game day while the seal stands: the plan renewed (it went
---             stale after three days, the 50-tick watcher with it), the watcher running, the walls looked at
+--   seal_keep{...the seal call's own fields}  as the seal stands and whenever a fact of it changes: the plan
+--             given anew (it went stale after three days, the 50-tick watcher with it), the watcher running, the
+--             walls looked at. (0.111) From then on the report, which only a living brain asks for, keeps it fresh
+--             (`kept`): 25 calls in 32 days had said the same (game of 25 Dec)
 --   seal_walls_down{}   the walls taken down (the seal gone, and a wall left)
 --
 -- State: site data 'ai-overseer/seal-walls' = {walls = {["x,y,z"] = rec}, found = {[id] = n},
@@ -414,7 +416,7 @@ function act_keep(a)
     local plan = type(td.seal_plan) == 'table' and not td.seal_plan.recall_only and td.seal_plan or {layer = layer, openings = true}
     for _, f in ipairs({'tiles', 'z1', 'z2', 'beast_zs', 'beast_ids'}) do if a[f] ~= nil then plan[f] = a[f] end end
     -- (the seal stands: a door found open is locked at once, whoever is beyond is let in by their gate later)
-    plan.shut_out, plan.tick = true, GAME.tick()
+    plan.shut_out, plan.tick, plan.kept = true, GAME.tick(), true
     td.seal_plan = plan
     U().site_put(th.STATE_KEY, td)
     pcall(th.seal_watch_start)
@@ -436,10 +438,30 @@ function act_down(a)
     return {ok = true, left = left, dry_run = a.dry_run or nil}
 end
 
+-- (0.111) The plan seal_keep gave, kept fresh by the report; true, or nil: seal_keep has to give it (again).
+-- No brain, no report: it goes stale as before.
+RENEW, STALE = 1200, 3600                         -- (STALE: ai-threats-seal SEAL_PLAN_STALE)
+function renew(th, td)
+    local plan, t = td.seal_plan, GAME.tick()
+    if off() or type(plan) ~= 'table' or plan.kept ~= true or plan.recall_only then return nil end
+    local age = t - (tonumber(plan.tick) or -STALE)
+    if age < 0 or age > STALE then return nil end
+    if age >= RENEW then
+        plan.tick = t
+        U().site_put(th.STATE_KEY, td)
+    end
+    pcall(th.seal_watch_start)                    -- (gone with a reload)
+    return true
+end
+
 function report()
     local d, out = load_state(), {on = not off(), walls = 0, built = 0, rows = SEEN.rows, leak = SEEN.leak}
-    if seal_of(T().load_state()) then
+    local th = T()
+    local td = th.load_state()
+    if seal_of(td) then
         out.sealed = true
+        local okr, kept = pcall(renew, th, td)
+        out.kept = okr and kept or nil
         local ok, s = pcall(look, true)               -- read afresh, nothing done
         if ok then out.rows, out.leak = s.rows, s.leak end
     else out.rows, out.leak = nil, nil end
