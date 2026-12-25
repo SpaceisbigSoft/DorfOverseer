@@ -30,8 +30,10 @@ def five(events):
     m, ids = Memory(), [1, 2, 3, 4, 5]
     T.cycle(m, T.fort(1000, 5), [(203, ids)])
     dead = tuple(e["unit_id"] for e in events if e["unit_id"] in ids)
-    T.cycle(m, T.fort(1300, 5, out=(203,), dead=dead), events=events)
-    return T.cycle(m, T.fort(1400 + DAY, 5, dead=ids), cfg=PLANNER_CONFIG)[0], m
+    out = T.cycle(m, T.fort(1300, 5, out=(203,), dead=dead), events=events)
+    out += T.cycle(m, T.fort(1400 + DAY, 5, dead=ids), cfg=PLANNER_CONFIG)
+    assert len(out) == 1, out
+    return out[0], m
 
 
 @test("two killed, three taken off the map, two of ours dead: not '5 killed', no lesson, no fight lost at good odds")
