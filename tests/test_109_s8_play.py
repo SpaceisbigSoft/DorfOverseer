@@ -50,7 +50,7 @@ def _():
     kinds = [c["type"] for c in MADE]
     assert kinds.count("plain") == 5 and kinds.count("founding") == 2 and kinds.count("stall") >= 1, kinds
     for c in MADE:
-        assert c["front"] in ((ruler_turn.FOUNDING_FRONT, ruler_turn.founding_front(ruler_stance.names(ruler_facts.RULER_CONFIG))) if c["type"] == "founding" else (ruler_turn.FRONT, ruler_turn.front(ruler_stance.names(ruler_facts.RULER_CONFIG)), ruler_turn.front(ruler_stance.names(ruler_facts.RULER_CONFIG), ruler_lease.beside_on(ruler_facts.RULER_CONFIG))))
+        assert c["front"] in ((ruler_turn.FOUNDING_FRONT, ruler_turn.founding_front(ruler_stance.names(ruler_facts.RULER_CONFIG))) if c["type"] == "founding" else (ruler_turn.FRONT, ruler_turn.front(ruler_stance.names(ruler_facts.RULER_CONFIG)), ruler_turn.front(ruler_stance.names(ruler_facts.RULER_CONFIG), True)))
         if c["type"] == "founding":
             continue
         assert (c["lease"] or len(c["able"]) >= 2) and len(c["message"]) <= ruler_turn._MESSAGE_LIMIT

@@ -267,14 +267,6 @@ def _switches(before, now, a, r):
     return all(q[k] == a[k] for k in keys) if keys else None
 
 
-def _carried(before, now, a, r):
-    """(0.111) One of those asked for came to its place, or fewer wait."""
-    c, w = [(num(s, "carry.came"), num(s, "carry.waiting")) for s in (before, now)]
-    if None in (c[1], w[1]):
-        return None
-    return w[1] < c[1] or None not in (c[0], w[0]) and w[0] > c[0]
-
-
 def _masons_stone(before, now, a, r):
     """(0.111) The masons have more stone they take (a vein of carnelian is none)."""
     b, n = num(before, "stone_use.usable"), num(now, "stone_use.usable")
@@ -343,7 +335,6 @@ EFFECTS = [
     _e("tool", "the tool is as asked", 1, _tool),
     _e("mission_opts", "the sender's switches are as asked", 3, _switches, hold_days=3),
     _e("muster_stay", "the squad is kept at the muster", 1, lambda b, n, a, r: None if num(n, "muster.stay.given") is None else num(n, "muster.stay.given") > 0, "defence", when=_said("stay")),
-    _e("carry_first", "what was asked for is carried to its place", 7, _carried, when=_said("first")),
     _e("quarry", "the masons have more stone they take", 28, _masons_stone, when=_said("tiles")),
     _e("slaughter_one", "a tame animal fewer", 14, _butchered),
     _e("renew_well_dig", "its tiles are being dug", 14, _dig, "survival"),
