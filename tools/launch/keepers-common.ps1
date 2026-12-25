@@ -14,6 +14,11 @@
 #   <fort>\logs\keeper-owner-stop.json      the owner stopped it: the watchdog won't start it
 #   DF-AI\logs\keeper-owner-stop-A.json     fort A's own (B-F: the line above)
 #   DF-AI\logs\keeper-owner-stop.json       holds all six, as it always did (made by hand)
+#   <fort>\logs\keeper-wanted.json         (0.110) that fort's keeper itself: written as it starts, its time
+#                                          renewed every minute, gone when it is stopped in order. Left
+#                                          behind, the keeper died: only then does the watchdog start one
+# A keeper-stop names the logs folder it is meant for ("logs"): copied along into
+# another fort's folder it stops nothing there.
 # The preset, one for all six: the first line of DF-AI\logs\aa-preset.txt (a
 # line starting with # is a remark), else War-hold. A run of forts that differ
 # (tools\six_forts.py writes it): DF-AI\logs\fort-presets.txt, a line a fort,
@@ -106,8 +111,9 @@ function Test-On($f) { @(Get-FortsOn) -contains $f.L }
 
 # A keeper holds a lock on logs\keeper.lock while it runs (brain\util.py
 # folder_lock), in the window's way, the watchdog's or an old console window.
-function Test-Running($f) {
-    $lock = Join-Path (Get-Folder $f) 'logs\keeper.lock'
+function Test-Running($f) { Test-LockHeld (Join-Path (Get-Folder $f) 'logs\keeper.lock') }
+
+function Test-LockHeld([string]$lock) {
     if (-not (Test-Path $lock)) { return $false }
     # the keeper locks the file's first byte (msvcrt.locking): try that byte,
     # sharing the file, so a keeper opening it meanwhile is never blocked
@@ -281,7 +287,11 @@ function Write-NoteFile([string]$path, [string]$json) {
     [System.IO.File]::WriteAllText($path, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
 
-function Write-StopFile($f, [string]$by, [string]$why) { Write-NoteFile (Get-StopFile $f) (New-StopNote $by $why) }
+function Write-StopFile($f, [string]$by, [string]$why) {
+    $note = [ordered]@{ by = $by; why = $(if ($why) { $why } else { 'no reason given' })
+                        at = (Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz'); logs = (Join-Path (Get-Folder $f) 'logs') }
+    Write-NoteFile (Get-StopFile $f) ($note | ConvertTo-Json -Compress)
+}
 function Set-OwnerStop($f, [string]$by, [string]$why) { Write-NoteFile (Get-OwnerStopFile $f) (New-StopNote $by $why) }
 
 # A stop request left for a keeper that no longer runs (only the owner's own
@@ -300,4 +310,38 @@ function Get-OwnerStop($f) {
         if (Test-Path -LiteralPath $p) { return Get-Item -LiteralPath $p }
     }
     return $null
+}
+
+# --- (0.110) what the watchdog goes by
+
+function Get-WantedFile($f) { Join-Path (Get-Folder $f) 'logs\keeper-wanted.json' }
+
+# Minutes since this fort's keeper was last alive, by its own marker; $null when
+# it was stopped in order (or never started): then nobody starts it but the owner.
+function Get-WantedAge($f) {
+    $p = Get-WantedFile $f
+    if (-not (Test-Path -LiteralPath $p)) { return $null }
+    return ((Get-Date) - (Get-Item -LiteralPath $p).LastWriteTime).TotalMinutes
+}
+
+# The night queue (tools\night_queue.py; DF-AI\logs\night\night.json, its lock beside it).
+# Returns 'none', 'at work' or 'broken off' (it never ended, and nobody holds the lock), and the state read.
+# One whose time is up meanwhile is only closed up: saves put back, the summary written.
+$NightDir = Join-Path $MainLogs 'night'
+$NightFile = Join-Path $NightDir 'night.json'
+function Get-Night {
+    if (-not (Test-Path -LiteralPath $NightFile)) { return @{ Is = 'none'; State = $null } }
+    if (Test-LockHeld (Join-Path $NightDir 'keeper.lock')) { return @{ Is = 'at work'; State = $null } }
+    try { $d = [System.IO.File]::ReadAllText($NightFile) | ConvertFrom-Json } catch { return @{ Is = 'none'; State = $null } }
+    if ($null -eq $d -or $d.phase -ne 'running') { return @{ Is = 'none'; State = $null } }
+    return @{ Is = 'broken off'; State = $d }
+}
+
+# The night taken up again: hidden, its words in DF-AI\logs\night\resume.txt
+function Start-NightAgain($state) {
+    if (-not (Test-Path -LiteralPath $state.tool)) { return $false }
+    $env:DFAI_NIGHT_STATE = $NightFile
+    $line = "`"`"$($state.python)`" -u `"$($state.tool)`" resume >> `"$(Join-Path $NightDir 'resume.txt')`" 2>&1`""
+    Start-Process -FilePath 'cmd.exe' -WorkingDirectory $NightDir -WindowStyle Hidden -ArgumentList @('/d', '/s', '/c', $line) | Out-Null
+    return $true
 }

@@ -1,0 +1,363 @@
+"""(0.110, 1.5) Never a lost night: what the keeper itself keeps an eye on.
+
+  * logs/keeper-wanted.json: written when a keeper starts, touched while it lives, gone when it is
+    stopped in order (S, Ctrl-C, its window closed, Windows logging off). Left behind, it means the keeper
+    died: the watchdog (tools/launch/keeper-watchdog.ps1) starts that fort's keeper again, and no other's.
+    It holds this keeper's process id and the full path of its logs folder.
+  * logs/overseer-child.json: the overseer this keeper runs. A new keeper ends one left over from a
+    keeper that was killed (looked at again by its command line): two would fight over one fort.
+  * three failed tries (`Tries`, asked by brain/revive.py): starts without a load end the trying, loads of
+    one save pass on to the next older one, and with none left (or 8 loads in all) nothing more is tried:
+    an alert, once, and logs/revive-gave-up.json. A fort up for ten minutes clears the count.
+  * the free space on the disks the saves and the logs are on (`Space`): an alert under 10 GB, a loud
+    one under 3 GB (a save written on a full disk is a torn save).
+  * a stop file meant for another folder's keeper (a logs folder copied along) is not obeyed.
+
+Alerts: one line each in logs/alerts.txt and the keeper's log. No game, no tokens. Nothing here ever
+raises into the keeper. Off: config.json "night_guard_on": false (or in "switches_off").
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+CONFIG = {
+    "night_guard_on": False,     # 1.5: all of this file (OFF: WIP, no tests of its own yet, the watchdog never parsed by a PowerShell)
+    "night_queue_on": False,     # 1.3 (OFF: WIP, the queue has never been run, not even over the fake game): tools/night_queue.py starts and closes games by itself
+    "crash_drill_on": True,      # 2.11: a "drill" job may kill what it started itself, on a copy
+}
+TRIES_MAX = 3                    # starts in a row without a load; loads of one save without a fort that stands
+TOTAL_MAX = 8                    # ... and loads in all
+GAVE_UP = "revive-gave-up.json"
+GOOD_S = 600                     # the fort up this long: it is back
+TOUCH_S = 60
+LOW_GB, LOW_CLEAR_GB = 10.0, 12.0
+BAD_GB, BAD_CLEAR_GB = 3.0, 4.0
+SPACE_EVERY_S = 600
+ALERTS_MAX = 500_000
+
+
+def on(name: str) -> bool:
+    try:
+        from dfhack import read_config
+        from switches_off import asked
+        if asked(name):
+            return False
+        v = read_config().get(name)
+        return v if isinstance(v, bool) else CONFIG[name]
+    except Exception:  # noqa: BLE001
+        return CONFIG[name]
+
+
+def logs() -> Path:
+    from dfhack import logs_dir
+    return logs_dir()
+
+
+def alert(text: str, log=None, folder: Path | None = None) -> None:
+    """A line for logs/alerts.txt and the log. Never raises."""
+    if log:
+        log(f"ALERT: {text}")
+    try:
+        f = Path(folder or logs()) / "alerts.txt"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        if f.exists() and f.stat().st_size > ALERTS_MAX:
+            f.replace(f.with_suffix(".old.txt"))
+        with f.open("a", encoding="utf-8") as h:
+            h.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {text}\n")
+    except OSError:
+        pass
+
+
+def _write(name: str, data: dict) -> None:
+    from dfhack import write_atomic
+    p = logs() / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(p, json.dumps(data), sure=True)
+
+
+def _read(name: str, folder: Path | None = None) -> dict:
+    from util import load_json
+    return load_json(Path(folder or logs()) / name, {})
+
+
+# --- processes --------------------------------------------------------------------------
+
+def pid_alive(pid) -> bool:
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        k.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+        k.CloseHandle.argtypes = (wintypes.HANDLE,)
+        h = k.OpenProcess(0x00100000, False, pid)          # SYNCHRONIZE
+        if not h:
+            return ctypes.get_last_error() == 5            # there, but not ours to open
+        try:
+            return k.WaitForSingleObject(h, 0) == 0x102    # WAIT_TIMEOUT: still running
+        finally:
+            k.CloseHandle(h)
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as f:
+            return f.read().rpartition(")")[2].split()[0] != "Z"
+    except (OSError, IndexError):
+        return False
+
+
+def command_line(pid: int, run=subprocess.run) -> str | None:
+    """The process's command line, or None (gone, or it can't be told)."""
+    if os.name != "nt":
+        try:
+            return Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace").strip()
+        except OSError:
+            return None
+    try:
+        r = run(["powershell", "-NoProfile", "-Command",
+                 f"(Get-CimInstance Win32_Process -Filter 'ProcessId = {int(pid)}').CommandLine"],
+                capture_output=True, text=True, timeout=30)
+        return (r.stdout or "").strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def kill(pid: int, tree: bool = False) -> bool:
+    """That one process ended (with `tree`: what it started too). True when it is gone."""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", *(["/T"] if tree else []), "/PID", str(pid)],
+                           capture_output=True, timeout=30)
+        else:
+            os.kill(pid, 9)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    for _ in range(50):
+        if not pid_alive(pid):
+            return True
+        time.sleep(0.1)
+    return False
+
+
+# --- the keeper's life ------------------------------------------------------------------
+
+_BEAT = {"at": float("-inf")}
+
+
+def begin(argv, log) -> None:
+    """A keeper has this folder's lock: it is wanted from now on. Never raises."""
+    try:
+        if not on("night_guard_on"):
+            for name in ("keeper-wanted.json", GAVE_UP):
+                (logs() / name).unlink(missing_ok=True)
+            return
+        end_orphan(log)
+        (logs() / GAVE_UP).unlink(missing_ok=True)
+        _write("keeper-wanted.json", {"logs": str(logs().resolve()), "pid": os.getpid(), "argv": list(argv),
+                                      "since": datetime.now().isoformat(timespec="seconds")})
+        _BEAT["at"] = time.time()
+        if "--revive" in argv:
+            import night_saves
+            night_saves.mend_own(log)
+    except Exception as e:  # noqa: BLE001
+        log(f"Night guard: not begun ({type(e).__name__}: {str(e)[:120]})")
+
+
+def end() -> None:
+    """Stopped in order: nobody is to start it again. Never raises."""
+    try:
+        (logs() / "keeper-wanted.json").unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def beat(now: float | None = None) -> None:
+    """Still alive (a touch once a minute: a rewrite could be cut short by a blue screen)."""
+    now = time.time() if now is None else now
+    if now - _BEAT["at"] < TOUCH_S:
+        return
+    _BEAT["at"] = now
+    try:
+        os.utime(logs() / "keeper-wanted.json", None)
+    except OSError:
+        pass
+
+
+def note_child(pid) -> None:
+    try:
+        if isinstance(pid, int) and on("night_guard_on"):
+            _write("overseer-child.json", {"pid": pid})
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def end_orphan(log) -> bool:
+    """The overseer of a keeper that was killed ended, if it still runs."""
+    pid = _read("overseer-child.json").get("pid")
+    if not pid_alive(pid):
+        return False
+    line = command_line(pid)
+    here = str(Path(__file__).resolve().parent)
+    if not line or not re.search(r"--unattended(\s|$)", line) or here.lower() not in line.lower():
+        return False                     # another process with that number by now, or it can't be told
+    gone = kill(pid)
+    log(f"Keeper: an overseer left over from a keeper that is gone (process {pid}) "
+        + ("was ended first." if gone else "could not be ended: two may be acting on this fort."))
+    return gone
+
+
+def not_ours(data, folder: Path) -> str | None:
+    """The logs folder a stop note was written for, when it is another one's."""
+    if not isinstance(data, dict) or not isinstance(data.get("logs"), str) or not data["logs"].strip():
+        return None
+    from util import same_path
+    return None if same_path(data["logs"], folder) or not on("night_guard_on") else data["logs"]
+
+
+# --- three tries --------------------------------------------------------------------------
+
+class Tries:
+    """The reviver's tries that did not end in a fort standing for GOOD_S. Three starts in a row that never
+    reached a load: the end. Three loads of one save, as it was written (a fort that comes up and is gone
+    within minutes counts too: until 0.110 that went on for ever): the next older save's turn. TOTAL_MAX
+    loads in all, or no save left: the end."""
+
+    def __init__(self, log, clock=time.time):
+        self.log, self.clock, self.up_since, self.said = log, clock, None, False
+        self.starts, self.total, self.loads = 0, 0, {}
+
+    def state(self, state: str, site) -> None:
+        now = self.clock()
+        if state == "world" and site not in (None, ""):
+            self.up_since = now if self.up_since is None else self.up_since
+            if (self.starts or self.total) and now - self.up_since >= GOOD_S:
+                self.starts, self.total, self.loads, self.said = 0, 0, {}, False
+                try:
+                    (logs() / GAVE_UP).unlink(missing_ok=True)
+                except OSError:
+                    pass
+        elif state in ("down", "title"):
+            self.up_since = None
+
+    def worn(self, folder: str, stamp) -> bool:
+        return self.loads.get((folder, stamp), 0) >= TRIES_MAX and on("night_guard_on")
+
+    def held(self) -> bool:
+        """No more starts or loads?"""
+        if self.starts < TRIES_MAX and self.total < TOTAL_MAX or not on("night_guard_on"):
+            return False
+        self.give_up(f"the game was started {self.starts} times in a row and no save could be loaded"
+                     if self.starts >= TRIES_MAX else f"{self.total} loads did not bring the fort back")
+        return True
+
+    def give_up(self, why: str) -> None:
+        if self.said or not on("night_guard_on"):
+            return
+        self.said = True
+        alert(f"{why}: nothing more is tried. Needs you: look at the log above, then start this keeper again.", self.log)
+        try:
+            _write(GAVE_UP, {"why": why, "at": datetime.now().isoformat(timespec="seconds")})
+        except OSError:
+            pass
+
+    def start(self) -> None:
+        self.starts += 1
+
+    def load(self, folder: str, stamp) -> None:
+        self.starts, self.total = 0, self.total + 1
+        self.loads[(folder, stamp)] = self.loads.get((folder, stamp), 0) + 1
+
+
+# --- the disk -----------------------------------------------------------------------------
+
+def free_gb(p: Path) -> float | None:
+    p = Path(p)
+    while not p.exists() and p != p.parent:
+        p = p.parent
+    try:
+        return shutil.disk_usage(p).free / 1e9
+    except OSError:
+        return None
+
+
+class Space:
+    """Tells when a disk runs full; two marks each way, so it never flickers."""
+
+    def __init__(self, log, places=None, free=free_gb):
+        self.log, self.places, self.free, self.level, self.at = log, places, free, {}, float("-inf")
+
+    def _places(self) -> list[Path]:
+        if self.places is not None:
+            return list(self.places)
+        from util import own_df_folder
+        game = own_df_folder()
+        return [logs()] + ([Path(game)] if game else [])
+
+    def look(self, now: float) -> int:
+        """0 enough, 1 low, 2 nearly full (the worst disk)."""
+        if now - self.at < SPACE_EVERY_S:
+            return max(self.level.values(), default=0)
+        self.at = now
+        for p in self._places():
+            gb = self.free(p)
+            if gb is None:
+                continue
+            key, was = (Path(p).anchor or str(p)), self.level.get(Path(p).anchor or str(p), 0)
+            new = 2 if gb < BAD_GB or was == 2 and gb < BAD_CLEAR_GB else 1 if gb < LOW_GB or was and gb < LOW_CLEAR_GB else 0
+            if new > was:
+                alert(f"only {gb:.1f} GB free on the disk of {p}"
+                      + (": the next save may be torn. Needs you: make room now." if new == 2 else ": make room soon."), self.log)
+            self.level[key] = new
+        return max(self.level.values(), default=0)
+
+
+_SPACE: list = []
+
+
+def chore(log, now: float | None = None) -> None:
+    """The keeper's own, every few seconds. Never raises."""
+    try:
+        now = time.time() if now is None else now
+        beat(now)
+        if not _SPACE:
+            _SPACE.append(Space(log))
+        if now - _SPACE[0].at >= SPACE_EVERY_S and on("night_guard_on"):
+            _SPACE[0].look(now)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+# --- the check at the night's end -----------------------------------------------------------
+
+def end_check(run_start, log, min_hours: float = 0.5) -> bool:
+    """(R1) The run check over this very run, as the keeper stops: until now it ran twelve minutes into the
+    night, on the day before. Without the self-test (the player waits for the keeper's end)."""
+    try:
+        if not on("night_guard_on") or not isinstance(run_start, datetime):
+            return False
+        hours = (datetime.now() - run_start).total_seconds() / 3600
+        if hours < min_hours:
+            return False
+        import health_check
+        log(f"Check: the run's end: a look over its {hours:.1f} hours...")
+        flags, _page = health_check.check(round(hours + 0.05, 2), selftest=False)
+        for line in health_check.summary(flags):
+            log(line)
+        return True
+    except Exception as e:  # noqa: BLE001
+        log(f"Check: couldn't run at the end ({type(e).__name__}: {str(e)[:120]})")
+        return False
+
+
+if __name__ == "__main__":
+    sys.exit("nothing to run here: brain/keeper.py uses this file")

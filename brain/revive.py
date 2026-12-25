@@ -573,6 +573,14 @@ class Reviver:
         self.world_since: float | None = None
         self.planned = False
         self.planned_since: float | None = None
+        import night_guard
+        self.tries = night_guard.Tries(log, clock)       # (0.110) three without a fort: the next older save, or no more
+
+    def _stamp(self, folder: str):
+        try:
+            return self.save_stamp(folder)
+        except Exception:  # noqa: BLE001
+            return None
 
     def _tag(self) -> str:
         return "Revive (planned)" if self.planned else "Revive"
@@ -944,6 +952,7 @@ class Reviver:
         elif state in ("down", "title"):
             self.world_since = None
         self._watch_load(state, now)
+        self.tries.state(state, getattr(self, "site", None))
         if state in ("down", "title", "unknown") and self._held(state, now):
             return
         if state in ("foreign", "broken"):
@@ -1003,6 +1012,9 @@ class Reviver:
                                  "command, so it can't be started again from here.")
                         self.last_launch = now
                     return
+                if self.tries.held():
+                    return
+                self.tries.start()
                 self.last_launch = now
                 try:
                     self.launcher(cmd)
@@ -1019,10 +1031,12 @@ class Reviver:
             if now - self.title_since >= (TITLE_OWN_S if own else TITLE_S) and len(self.loads) < LOADS_PER_HOUR:
                 if self.loading is not None:
                     return                    # (0.105.0) the last load still has time to come up
+                if self.tries.held():
+                    return
                 LAST_DAMAGED.clear()
                 folders, world = self.candidates()
                 folders, skipped = self._skip_damaged(folders)
-                failed = [f for f in folders if self._fails(f) >= LOAD_FAILS_MAX]
+                failed = [f for f in folders if self._fails(f) >= LOAD_FAILS_MAX or self.tries.worn(f, self._stamp(f))]
                 folders = [f for f in folders if f not in failed]
                 self._say_damaged(skipped, folders[0] if folders else None)
                 if not folders:
@@ -1041,6 +1055,7 @@ class Reviver:
                             self.log("Revive: no save of the pinned fort is left to try ("
                                      + ("; ".join(why) or "none found") + ") and no backup copy to restore: "
                                      "left at the title.")
+                            self.tries.give_up("no save of this fort is left to load")
                             self.none_said = True
                         return
                     self.restored.append(restored)
@@ -1060,6 +1075,7 @@ class Reviver:
                         folder = m.group(1) if m else folder
                     else:
                         out = self._dfhack().run("ai-title", "load", folder)
+                    self.tries.load(folder, self._stamp(folder))
                     if '"ok":true' in out.replace(" ", ""):
                         self.loading = (folder, now)
                         self.late_load = None

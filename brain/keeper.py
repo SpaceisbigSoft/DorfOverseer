@@ -31,6 +31,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import night_guard
 from util import folder_lock
 
 HERE = Path(__file__).resolve().parent
@@ -351,6 +352,7 @@ def handover(proc, clock=time.time, sleep=time.sleep, wait_s: float = HANDOVER_S
     return "slow"
 
 
+NOT_OURS = "\0another folder's"      # (0.110) a stop file copied along with a logs folder
 LAST_STOP_NOTE = ""     # (F5a) who asked and why, from the last stop file taken
 
 
@@ -367,6 +369,8 @@ def stop_note() -> str:
         return ""
     if not isinstance(data, dict):
         return ""
+    if night_guard.not_ours(data, LOG_DIR):
+        return NOT_OURS
     parts = []
     for key, label in (("by", "by "), ("why", "why: "), ("at", "at ")):
         val = data.get(key)
@@ -383,7 +387,7 @@ def stop_waiting() -> bool:
         if STOP_FILE.exists():
             LAST_STOP_NOTE = stop_note()
             STOP_FILE.unlink(missing_ok=True)
-            return True
+            return LAST_STOP_NOTE != NOT_OURS
     except OSError:
         pass
     return False
@@ -439,6 +443,7 @@ def do_fresh_start(info: dict) -> bool:
             # the PC-wide word kept fresh (the others see this game busy) and
             # the keepers' window's stop still heard while the save is written
             fs.publish_state()
+            night_guard.beat()
             stop_asked()
             # (0.105.100, verifier) the game gone meanwhile (a crash mid-save):
             # given up at once, not 15 min with no reviver (it opens it again)
@@ -521,12 +526,16 @@ def stop_asked() -> None:
         STOP_FILE.unlink(missing_ok=True)
     except OSError:
         return
+    if note == NOT_OURS:
+        log("Keeper: logs/keeper-stop was written for another folder's keeper: taken away, not obeyed.")
+        return
     log(f"Keeper: asked to stop (logs/keeper-stop, from the keepers' window){note}.")
     raise StopAsked()
 
 
 def chores() -> None:
     stop_asked()
+    night_guard.chore(log)
     pin_fort()
     rv = EXTRAS.get("reviver")
     if rv is not None:
@@ -580,6 +589,7 @@ def run_once(ai: bool, popen=subprocess.Popen, preset: str | None = None) -> tup
            "DFAI_PIN": "1"}       # (0.105.0) the overseer acts only on the pinned fort (brain/pin.py)
     proc = popen(command(ai, preset), cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                  text=True, encoding="utf-8", errors="replace", env=env)
+    night_guard.note_child(getattr(proc, "pid", None))
     t = threading.Thread(target=pump, args=(proc,), daemon=True)
     t.start()
     started = time.time()
@@ -657,6 +667,7 @@ def close_handler(started: str) -> bool:
     and their logs ended on dfhack-run's exit code 0xC000013A, unexplained.
     Ctrl-C stops the keeper as before. True when installed."""
     def on_signal(words: str) -> None:
+        night_guard.end()             # (0.110) an orderly end: the watchdog starts nothing after it
         log(f"Keeper: {words}: the console is closing. Nothing is started or loaded again; the keeper and its "
             "overseer end with it.")
         write_status(started, int(EXTRAS.get("restarts") or 0), f"Keeper stopped: {words} (the console was closed)")
@@ -716,7 +727,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
                 if lock is not None:
                     break
     if lock is None:
-        log("Another keeper is already running for this folder: not starting a second one.")
+        log(f"Another keeper is already running for this folder ({LOG_DIR}): not starting a second one.")
         return 1
     try:
         import fresh_start
@@ -726,7 +737,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
     if mark and STOP_FILE.exists():
         # (0.105.100, verifier) the keepers' window's S came while the old keeper
         # handed over: honoured, not taken away as an old ask
-        note = stop_note()
+        note = stop_note().replace(NOT_OURS, "")
         try:
             STOP_FILE.unlink(missing_ok=True)
         except OSError:
@@ -734,6 +745,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
         log(f"Keeper: asked to stop (logs/keeper-stop, from the keepers' window){note} as it started after a fresh "
             f"start: {CLOSED_STOP_WORDS}.")
         write_status(stamp(), 0, f"Keeper stopped (asked by the keepers' window): {CLOSED_STOP_WORDS}")
+        night_guard.end()
         release_lock(lock)
         return 0
     try:
@@ -743,6 +755,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
     quick_edit_off()
     started = stamp()
     close_handler(started)
+    night_guard.begin(raw_argv, log)             # (0.110) wanted from now on; a killed keeper's overseer ended first
     log(f"Keeper starting: overseer.py {' '.join(command(args.ai, preset)[3:])}. Ctrl-C stops it.")
     if preset:
         log(f"Preset: {preset} asked for: applied to the fort before its first cycle, unless this fort "
@@ -810,6 +823,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
                         f"{CLOSED_STOP_WORDS}.")
                     write_status(started, restarts, f"Keeper stopped (asked by the keepers' window): "
                                  f"{CLOSED_STOP_WORDS}")
+                    night_guard.end()
                     return 0
                 write_status(started, restarts, "Keeper restarting itself for a fresh start (the game saved "
                              "and closed)")
@@ -873,10 +887,12 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
                 sleep(wait)                   # (tests)
     except KeyboardInterrupt as e:
         how = "asked by the keepers' window" if isinstance(e, StopAsked) else "Ctrl-C"
+        night_guard.end()
         leave_fort_open()             # (0.105.47, J16) a fort left alone is never sealed
         for line in summary_lines():
             log("Summary: " + line)
         write_soak_report()
+        night_guard.end_check(EXTRAS.get("run_start"), log)
         log(f"Keeper stopped ({how}).")
         write_status(started, restarts, f"Keeper stopped ({how})")
         return 0
@@ -891,6 +907,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
         return 2
     finally:
         release_lock(lock)
+    night_guard.end()
     write_status(started, restarts, f"Keeper stopped (after {runs} runs)")
     return 0
 
