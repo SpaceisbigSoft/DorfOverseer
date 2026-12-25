@@ -202,7 +202,7 @@ def _():
 def _():
     dog, one = _read("keeper-watchdog.ps1"), _read("start-one-keeper.ps1")
     assert "Start-KeeperProcess $f '' $true" in dog and "$did -eq 'unknown'" in dog
-    assert dog.index("Get-OwnerStop $f") < dog.index("Get-KeeperProcesses $f") < dog.index("Start-KeeperProcess $f")
+    assert dog.index("Get-OwnerStop $f") < dog.index("$procs = @(Get-KeeperProcesses $f)") < dog.index("Start-KeeperProcess $f")
     assert "keepers-common.ps1" in one and "Start-KeeperProcess $f $Preset" in one and "function " not in _bare(one)
     start = _fn(_read("keepers-common.ps1"), "Start-KeeperProcess")
     assert start.index("Test-Running $f") < start.index("Get-KeeperProcesses") < start.index("Get-OverseerProcesses") \
@@ -211,7 +211,7 @@ def _():
     held = "if ($watchdog -and (Get-OwnerStop $f)) { return 'held' }"
     assert start.count(held) == 2 and start.rindex(held) > start.index("$line = ")
     # an old stop request goes with every start by hand, never with the watchdog's
-    assert start.index("Get-OverseerProcesses") < start.index("if (-not $watchdog) { Clear-StopFile $f }")
+    assert start.index("Get-OverseerProcesses") < start.index("if (-not $watchdog) { Clear-StopFile $f;")
     assert "-ErrorAction Stop" in start and "'launch failed'" in start and "'launch failed'" in _read("start-keepers.ps1")
     for p in LAUNCH.glob("*.ps1"):
         assert "pending" not in p.read_text(encoding="utf-8").lower(), p.name

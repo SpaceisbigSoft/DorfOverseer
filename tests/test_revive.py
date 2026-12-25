@@ -304,6 +304,7 @@ def _():
     rv = revive.Reviver(logs.append, dfhack=df, launcher=launched.append, clock=lambda: t[0])
     revive.launch_command = lambda: "C:/DF/Dwarf Fortress.exe"
     rv.candidates = lambda: (["region4"], None)
+    rv.df_running = lambda: False            # (its own process: known to be none)
     for _ in range(3):                       # closed at the start: launched within ~30 s
         rv.tick(); t[0] += 15
     assert launched, logs

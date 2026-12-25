@@ -116,7 +116,7 @@ if (-not $mutex.WaitOne(0)) { exit 0 }
 try {
     # --- the night
     $night = Get-Night
-    if ($night.Is -eq 'broken off' -and (Test-MayStart "the night $(Split-Path -Leaf "$($night.State.dir)")" $NightMax $NightHourMax)) {
+    if ($night.Is -eq 'broken off' -and (Test-MayStart "the night $($night.State.dir)" $NightMax $NightHourMax)) {
         if ($DryRun) { Write-WatchLog 'the night broke off: would take it up again' }
         elseif (Start-NightAgain $night.State) { Write-WatchLog "the night broke off: taken up again (until $($night.State.until_text))" }
         else { Write-WatchLog "the night broke off, but $($night.State.tool) is not there" }
