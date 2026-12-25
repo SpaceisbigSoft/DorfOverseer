@@ -1341,7 +1341,8 @@ def _():
     assert len(env.FEATURE.actions) == 0 and back(env.FEATURE.sections.scenario()) == {}
     ask, w, env, back = lua_world()
     assert back(env.FEATURE.sections.scenario())["run_id"] == "r1"
-    cat = (ROOT / "lua/ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((ROOT / "lua/ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua/ai-bridge-dry.lua").read_text(encoding="utf-8"))
     assert "ai-feat-scenario'" not in cat or "were_attach" not in cat
 
 

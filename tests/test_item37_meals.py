@@ -124,7 +124,8 @@ def _():
 
 @test("kitchen_cheap: in the action table and the dry-run list; meat, cheese and flour never banned")
 def _():
-    cat = (ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     assert "kitchen_cheap = act_kitchen_cheap" in cat and "'kitchen_cheap'" in cat
     a = (ROOT / "lua" / "ai-bridge-actions-kitchen.lua").read_text(encoding="utf-8")
     body = a[a.index("local CHEAP_TYPES"):a.index("function act_kitchen_cheap")]

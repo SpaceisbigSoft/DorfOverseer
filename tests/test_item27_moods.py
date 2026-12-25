@@ -257,7 +257,8 @@ def _():
 
 @test("4 wiring: place_mood_shop in the bridge's actions and dry runs, a label, a hold class")
 def _():
-    cat = (LUA / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((LUA / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     assert "    place_mood_shop = function(a)" in cat and "'place_mood_shop'," in cat
     sg = (LUA / "ai-siege.lua").read_text(encoding="utf-8")
     assert "function place_mood_shop(kind, dry_run)" in sg and "want('shops', jobs)" in sg

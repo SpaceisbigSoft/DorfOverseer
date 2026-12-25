@@ -97,12 +97,14 @@ def _():
     assert H.RULE_CLASS["were_cells"] == H.DEFENCE and H.ACTION_CLASS["were_cells"] == H.DEFENCE
     assert overseer.short({"type": "were_cells"}) == "link the werebeast cells' levers to their drawbridges"
     assert overseer.short({"type": "start_project", "kind": "were_cells"}) == "dig a new werebeast cell level"
-    cat = (LUA_DIR / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((LUA_DIR / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA_DIR / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     assert "were_cells = function(a) return reqscript('ai-werecells').link(a.dry_run == true) end," in cat
     assert "    'were_cells',     -- (0.105.115 item24)" in cat
     assert "    'ai-werecells',   -- (0.105.115 item24)" in (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
     assert "'were_cells'}" in (LUA_DIR / "ai-layouts.lua").read_text(encoding="utf-8")
-    act = (LUA_DIR / "ai-bridge-actions.lua").read_text(encoding="utf-8")
+    act = ((LUA_DIR / "ai-bridge-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA_DIR / "ai-bridge-actions-lore.lua").read_text(encoding="utf-8"))
     assert "elseif a.kind == 'were_cells' then" in act and "were_cells needs cells 1-8" in act
     pj = ((LUA_DIR / "ai-builder-projects.lua").read_text(encoding="utf-8") + "\n"
             + (LUA_DIR / "ai-builder-projects-start.lua").read_text(encoding="utf-8"))

@@ -132,7 +132,8 @@ def _():
     src = (ROOT / "brain" / "planner.py").read_text(encoding="utf-8")
     assert "_guard(_explore_rule, s, memory, cfg, proposals, notes)" in src
     assert planner.RULE_LABELS.get("explore") if hasattr(planner, "RULE_LABELS") else True
-    cat = (ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     assert "explore_dig = act_explore_dig," in cat and "'explore_dig'," in cat
     act = (ROOT / "lua" / "ai-bridge-actions-works.lua").read_text(encoding="utf-8")
     assert "reqscript('ai-industry').explore(n, t, a.dry_run == true)" in act

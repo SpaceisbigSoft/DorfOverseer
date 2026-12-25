@@ -31,7 +31,8 @@ from planner_care import _infection_rule  # noqa: E402
 from planner import PLANNER_CONFIG  # noqa: E402
 
 HEALTH = (ROOT / "lua" / "ai-health.lua").read_text(encoding="utf-8")
-CATALOG = (ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+CATALOG = ((ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 
 

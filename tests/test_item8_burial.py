@@ -137,7 +137,8 @@ def _():
 
 @test("the wiring: entomb_dead action, dry run, cache, words, rule classes, config")
 def _():
-    cat = (LUA / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((LUA / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     assert "return reqscript('ai-welfare').entomb_dead(n, a.dry_run == true)" in cat
     assert "'entomb_dead'," in cat[cat.index("DRY_OK = {}"):]
     assert "CACHE_INVALIDATES.entomb_dead = {'dead'}" in (LUA / "ai-bridge-sections.lua").read_text(encoding="utf-8")

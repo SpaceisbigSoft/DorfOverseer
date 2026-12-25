@@ -114,7 +114,8 @@ def _():
 def _():
     w, marks = world()
     w.start(0, 1000)
-    src = (ROOT / "lua" / "ai-bridge-actions.lua").read_text(encoding="utf-8")
+    src = ((ROOT / "lua" / "ai-bridge-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-bridge-actions-lore.lua").read_text(encoding="utf-8"))
     cut = "DIG_KEEP_TICKS = " + src.split("DIG_KEEP_TICKS = ", 1)[1].split("\n-- (0.105.35) an AI level's marker", 1)[0]
     w.G.src = cut
     w.x("""

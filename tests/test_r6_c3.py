@@ -25,7 +25,7 @@ from lua_modules_util import bridge_later_parts, bridge_part_src  # noqa: E402
 LUA_DIR = ROOT / "lua"
 FAMILIES = {
     "ai-bridge-report": ["ai-bridge-report-civic", "ai-bridge-report-supplies", "ai-bridge-report-dead", "ai-bridge-report-fort", "ai-bridge-report-world"],   # (0.105.113) -dead split off -supplies; (0.105.119) -civic off the first
-    "ai-bridge-actions": ["ai-bridge-actions-fort", "ai-bridge-actions-kitchen", "ai-bridge-actions-works", "ai-bridge-actions-trade", "ai-bridge-actions-civic"],   # (0.105.119) -trade split off -works; (0.109) -kitchen off -fort
+    "ai-bridge-actions": ["ai-bridge-actions-lore", "ai-bridge-actions-fort", "ai-bridge-actions-kitchen", "ai-bridge-actions-works", "ai-bridge-actions-trade", "ai-bridge-actions-civic"],   # (0.105.119) -trade split off -works; (0.109) -kitchen off -fort
     "ai-bridge-orders": ["ai-bridge-orders-jobs"],   # (0.105.119)
 }
 HUB = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
@@ -47,7 +47,7 @@ def _():
 def _():
     parts = hub_parts()
     assert parts == ["ai-bridge-report", "ai-bridge-report-civic", "ai-bridge-report-supplies", "ai-bridge-report-dead", "ai-bridge-report-fort",
-                     "ai-bridge-report-world", "ai-bridge-orders", "ai-bridge-orders-jobs", "ai-bridge-actions", "ai-bridge-actions-fort", "ai-bridge-actions-kitchen",
+                     "ai-bridge-report-world", "ai-bridge-orders", "ai-bridge-orders-jobs", "ai-bridge-actions", "ai-bridge-actions-lore", "ai-bridge-actions-fort", "ai-bridge-actions-kitchen",
                      "ai-bridge-actions-works", "ai-bridge-actions-trade", "ai-bridge-actions-civic", "ai-bridge-probes",
                      "ai-bridge-design"], parts
     for stem, later in FAMILIES.items():
@@ -154,8 +154,8 @@ def _():
                 pat = re.compile(r"(?<![\w.:])" + re.escape(name) + r"(?!\w)")
                 hits = [i for i, l in enumerate(code, 1) if pat.search(l)
                         and not re.match(r"^\s+" + re.escape(name) + r" = true,", l)]   # a table key
-                # ai-bridge-actions' LEDGER_FIELDS names kitchen_ban as a key on a line of keys
-                hits = [i for i in hits if not (n == "ai-bridge-actions" and name == "kitchen_ban"
+                # ai-bridge-actions-lore's LEDGER_FIELDS names kitchen_ban as a key on a line of keys
+                hits = [i for i in hits if not (n == "ai-bridge-actions-lore" and name == "kitchen_ban"
                                                 and "= true," in code[i - 1])]
                 assert not hits, (n, name, hits[:5])
 
@@ -214,7 +214,7 @@ def _():
             continue
         shared = env.REPORT_PART_LOCALS if stem == "ai-bridge-report" else env.ACTIONS_PART_LOCALS
         want = ({"inc", "usable", "TICKS_PER_DAY", "layer_at", "citizen_positions", "nearest"}
-                if stem == "ai-bridge-report" else {"string_list"})
+                if stem == "ai-bridge-report" else {"string_list", "json", "utils", "MEMORY_TO_SAVE", "project_id", "CULTURE_ENUMS", "clean_text"})   # (0.112) -lore
         assert set(shared.keys()) == want, (stem, list(shared.keys()))
         if stem == "ai-bridge-report":
             # inc, handed on: counts into a table, as the one file's local did

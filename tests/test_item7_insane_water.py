@@ -173,7 +173,8 @@ def _():
 
 @test("bridge: insane_water is an action with a dry run; its validator wants a list of ids and asks ai-insane.water")
 def _():
-    cat = (ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     i = cat.index("    insane_water = function(a)")
     body = cat[i:cat.index("\n    end,", i)]
     assert "reject('insane_water: units is a list of unit ids')" in body and "math.tointeger" in body
