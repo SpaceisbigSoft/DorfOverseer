@@ -706,6 +706,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "send_envoy": lambda f: {"goal": "make_contact", "site_id": 1},
     "muster_call": lambda f: {"on": True},
     "muster_stay": lambda f: {"squad_id": f.squad, **f.xyz},
+    "muster_march": lambda f: {"squads": [f.squad], **f.xyz},
     "speed_tuning": lambda f: [{"on": True}, {"on": False}],
     "trade_terms": lambda f: [{"retries": 1, "cap": 2.0, "meals": 10, "helms": 0, "armor": 0, "shields": 0,
                                "keep_gems": 0, "must": []}, {"off": True}],

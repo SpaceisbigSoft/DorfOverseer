@@ -194,7 +194,7 @@ end
 
 -- The other parts that give one soldier an order of his own; each has ours(o, unit id) and
 -- let_go(squad id). A squad sent out: theirs come off first, so no soldier is claimed twice.
-OWNERS = {'ai-past-beast', 'ai-mood-guard', 'ai-muster-call'}
+OWNERS = {'ai-past-beast', 'ai-mood-guard', 'ai-muster-call', 'ai-muster-march'}
 
 local function another_owns(o, pos)
     for _, name in ipairs(OWNERS) do
@@ -509,6 +509,7 @@ function report()
     local C = try(function() return reqscript('ai-muster-call') end)
     local at = C and #outside > 0 and try(C.where) or nil
     return {posts = at and try(C.posts) or nil, where = at and at.squads or nil, out = at and at.out or nil, call = C and try(C.report) or nil,
+            march = try(function() return reqscript('ai-muster-march').report() end),      -- (0.113)
             squads = out, outside = outside, far = far and #far > 0 and far or nil, stay = {given = WATCH.given, ended = WATCH.ended, errors = WATCH.errors, error = WATCH.error,
                                   watching = WATCH.token ~= nil}}
 end
@@ -520,18 +521,29 @@ FEATURE = {
                    if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'muster_call needs on: true or false'} end
                    if a.dry_run then return {ok = true, dry_run = true} end
                    return reqscript('ai-muster-call').set(a.on)
+               end,
+               muster_march = function(a)                       -- (0.113) the squads sent go out as one
+                   local at, ids = {x = tonumber(a.x), y = tonumber(a.y), z = tonumber(a.z)}, {}
+                   for _, id in ipairs(type(a.squads) == 'table' and a.squads or {}) do
+                       if tonumber(id) and M.fort_squad(tonumber(id)) then table.insert(ids, tonumber(id)) end
+                   end
+                   if not (at.x and at.y and at.z) or #ids == 0 then return {ok = false, rejected = true, error = 'muster_march needs squads of this fort, x, y, z'} end
+                   if a.dry_run then return {ok = true, dry_run = true} end
+                   return reqscript('ai-muster-march').set(ids, at)
                end},
-    dry_ok = {'muster_stay', 'muster_call'},
+    dry_ok = {'muster_stay', 'muster_call', 'muster_march'},
     sections = {muster = report},
     pulse = {'muster'},
     on_load = function()
         -- a stay order from before the save: watched again, never left standing
         if next(U.site_get(STAY_KEY, {})) ~= nil then arm() end
         pcall(function() reqscript('ai-muster-call').let_go() end)      -- (0.111) the brain calls anew where it is wanted
+        pcall(function() local R = reqscript('ai-muster-march'); R.stop(true) end)      -- (0.113) they go as the squad's order says
     end,
     on_unload = function(reason)
         if reason == 'removed' then pcall(sweep, true) end      -- nobody would lift the stays any more
         disarm()
         pcall(function() reqscript('ai-muster-call').stop(reason == 'removed') end)
+        pcall(function() reqscript('ai-muster-march').stop(reason == 'removed') end)
     end,
 }

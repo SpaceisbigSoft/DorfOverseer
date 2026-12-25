@@ -550,8 +550,10 @@ def losses_turned(squads: list, start: dict, cfg: dict) -> str:
         n0 = start.get(str(q.get("id")))
         n = int(q.get("members") or 0)
         if isinstance(n0, int) and not isinstance(n0, bool):
-            went += max(n0, n)
-            now += n
+            # (0.113) those without a weapon stayed inside: a third of the ones who went
+            home = min(n, int(_num(q.get("stayed_in")) or 0))
+            went += max(n0, n) - home
+            now += n - home
         wounded += int(_num(_d(q.get("power")).get("wounded")) or 0)
     if went and (went - now) >= went * float(cfg.get("fight_lost_share", 0.33)) and went - now > 0:
         return f"{went - now} of the {went} soldiers who went are lost"

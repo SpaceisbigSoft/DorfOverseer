@@ -247,9 +247,11 @@ def _free(s: dict, squads: dict, busy: set, cfg: dict, memory=None, militia: boo
     any squad with an armed soldier: an all-out attack), not regrouping after
     a fight that turned bad (planner_matchup.losses_turned) unless all-out."""
     regroup = set() if militia else regrouping(s, memory, cfg)
+    from planner_muster_march import guarding
+    gates = guarding(memory)                                  # (0.113) one that keeps a gate is free for a fight
     out = []
     for q in squads.values():
-        if q["id"] in busy or (q.get("ai_orders") and not q.get("sheltering")) or _players(q) or _power(q) <= 0:
+        if q["id"] in busy or (q.get("ai_orders") and not q.get("sheltering") and q["id"] not in gates) or _players(q) or _power(q) <= 0:
             continue
         if str(q["id"]) in regroup:
             continue

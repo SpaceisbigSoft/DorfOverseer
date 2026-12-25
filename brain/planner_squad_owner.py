@@ -259,6 +259,9 @@ def owner_holds(s: dict, memory, cfg: dict, q: dict) -> str:
     parched = q.get("parched")
     if isinstance(parched, int) and parched > 0:
         return ""                    # they eat and drink: no owner keeps them out
+    from planner_muster_march import guarding
+    if rec.get("what") == "post" and q.get("id") in guarding(memory):
+        return "it keeps a gate while the others fight, and in case more come"
     if (rec.get("what") == "kill" and not isinstance(q.get("kill_ids"), list)
             and not (q.get("stationed") or q.get("guarding") or q.get("sheltering"))):
         return "its targets couldn't be read"
