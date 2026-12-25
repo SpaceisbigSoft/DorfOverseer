@@ -355,7 +355,7 @@ def _started(w, a, r):
         r["project_id"] = i
         row = {"id": i, "kind": a.get("kind"), "phase": "dig", "started": {k: d.get(k) for k in ("year", "tick", "day", "month", "season")}, "elevation": 20, "z": 100}
         p["open"] = [*_rows(w, "projects.open"), {**row, "next": False, "furniture": {}, "summary": {},
-                                                 "dig": {"total": 120, "dug": 0, "marked": 120, "digging": 4, "stuck": 0}}]
+                                                 "dig": {"total": 120, "dug": 20, "marked": 100, "digging": 4, "stuck": 0}}]
         if isinstance(w.get("registry"), list):
             w["registry"] = [*w["registry"], dict(row)]
 

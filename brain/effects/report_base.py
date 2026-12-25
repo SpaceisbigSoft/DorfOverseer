@@ -58,7 +58,7 @@ def _routine(before, now, a, r):
 
 def _barracks(before, now, a, r):
     """The squad stands on the room's list (28 of 28 refused or undone on 24 Dec, and nobody saw it)."""
-    q = row(now, "military.barracks", "id", a.get("zone_id") or r.get("zone_id"))
+    q = row(now, "military.barracks", "id", a.get("to") or a.get("zone_id") or r.get("zone_id"))
     return None if q is None else a.get("squad_id") in (q.get("squads") or [])
 
 
