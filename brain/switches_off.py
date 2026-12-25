@@ -12,7 +12,7 @@ from __future__ import annotations
 KEY = "switches_off"
 # switches read with their module's own default, not in PLANNER_CONFIG (the module is imported late)
 ELSEWHERE = {"wild_fliers_on": "planner_fliers", "wild_fliers_gates_on": "planner_fliers", "urgent_pace_on": "urgent_pace",
-             "siege_breach_on": "planner_siege_watch"}
+             "siege_breach_on": "planner_siege_watch", "effect_ledger_on": "effect_ledger"}
 OWN_LINE = ("fresh_start_early_on", "restart_backup_on")      # the keeper's, read from config.json by their own names
 
 APPLIED: list[str] = []

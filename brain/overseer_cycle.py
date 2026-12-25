@@ -307,6 +307,10 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         # raising no longer stops the cycle before anything is planned
         learned_now = cycle_step(memory, state, "observe", lambda: learning.observe(state, memory, line, write_pc=autopilot),
                                  default=[])   # before note_cycle: it reads the tools
+        import effect_ledger                        # (0.110) did what was ordered also happen: logs/forts/<fort>/effects.jsonl
+        if autopilot:
+            for line in cycle_step(memory, state, "effects", lambda: effect_ledger.cycle(state, key, PLANNER_CONFIG)) or []:
+                say(line)
         cycle_step(memory, state, "expire_adjustments", lambda: expire_adjustments(memory, state))
         from planner_fliers import note_kills
         cycle_step(memory, state, "note_kills", lambda: note_kills(state, memory, events))      # (0.109.1) who killed a citizen
@@ -660,6 +664,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                 # alarm's and gate's ownership), then the rest whatever it did
                 cycle_step(memory, state, "record", lambda: record(results, state, memory, cfg))
                 cycle_step(memory, state, "learning_actions", lambda: learning.note_actions(results, state, memory))
+                cycle_step(memory, state, "effects_actions", lambda: effect_ledger.note_actions(results, state, key, PLANNER_CONFIG))
                 cycle_step(memory, state, "outcomes_actions", lambda: outcomes.record_actions(results, state, memory))
 
                 def _atlas():

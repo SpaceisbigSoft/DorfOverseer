@@ -1,0 +1,58 @@
+"""Small readers for the checks of brain/effects: a way into a report, None wherever it ends."""
+
+from __future__ import annotations
+
+
+def at(report, way: str):
+    """at(s, "military.gear.held.armed"); None when any of it is missing."""
+    v = report
+    for k in way.split("."):
+        if not isinstance(v, dict):
+            return None
+        v = v.get(k)
+    return v
+
+
+def num(report, way: str):
+    v = at(report, way)
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def rows(report, way: str):
+    """The list there, its dicts only; None when there is no list ({} is Lua's empty one)."""
+    v = at(report, way)
+    return [] if v == {} else [r for r in v if isinstance(r, dict)] if isinstance(v, list) else None
+
+
+def row(report, way: str, key: str, value):
+    """The first row with row[key] == value; {} when the list is there without it, None without the list."""
+    rs = rows(report, way)
+    return None if rs is None else next((r for r in rs if r.get(key) == value), {})
+
+
+def up(way: str, enough: str | None = None):
+    """A check: the number there rose since the order (or is as high as the one at `enough`)."""
+    def check(before, now, action, result):
+        a, b, top = num(before, way), num(now, way), num(now, enough) if enough else None
+        if b is None:
+            return None
+        if top is not None and b >= top:
+            return True
+        return None if a is None else b > a
+    return check
+
+
+def down(way: str):
+    """A check: the number there fell since the order, or is 0."""
+    def check(before, now, action, result):
+        a, b = num(before, way), num(now, way)
+        return None if b is None else True if b == 0 else None if a is None else b < a
+    return check
+
+
+def share(part: str, whole: str):
+    """A measure: percent of `part` in `whole` (None when the whole is 0 or missing)."""
+    def read(report):
+        a, b = num(report, part), num(report, whole)
+        return None if a is None or not b else round(100.0 * a / b, 1)
+    return read
