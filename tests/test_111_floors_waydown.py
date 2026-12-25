@@ -79,5 +79,25 @@ def _():
     assert F.works(s, dict(PLANNER_CONFIG, **F.CONFIG))[0]["blocker"] == "DF made the channel job but no miner takes it"
 
 
+@test("a landmark's level that stands has its line: which, how long, why (B's: 73 days unsaid)")
+def _():
+    from types import SimpleNamespace as NS
+    from features import f_works_finish as F
+    from planner import Memory
+    from planner_core import PLANNER_CONFIG, TICKS_PER_DAY
+    dig = {"dug": 0, "total": 145, "digging": 0, "reach": {"checked": 145, "reachable": 0, "tiles": 145}, "redig_due": 1}
+    s = {"works_finish": {"mode": True, "first": []}, "projects": {"open": [{"id": 93, "kind": "landmark", "phase": "dig", "dig": dig,
+         "summary": {"landmark": "The Deep Tombs", "level": 2}}]}}
+    m = Memory()
+    m.ext["works_finish"] = {}
+    for d in (0, 28):
+        ps, notes = [], []
+        F.finish_rule(s, NS(cfg=dict(PLANNER_CONFIG), memory=m, now=10 ** 8 + d * TICKS_PER_DAY), ps, notes)
+    assert notes == ["the landmark The Deep Tombs, level 2 (project 93): dig, 145 left, nothing moved for 28 days: its stair is lost and is marked again"], notes
+    assert ps == [] and F.journal(s, m)[0]["days"] == 28
+    del dig["redig_due"]
+    assert "no dwarf can get" in F.works(s, dict(PLANNER_CONFIG))[0]["blocker"]
+
+
 if __name__ == "__main__":
     sys.exit(finish())

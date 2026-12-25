@@ -23,6 +23,7 @@ CONFIG = {
     "works_finish_say_days": 7,
     "works_finish_stand_days": 28,
 }
+STAGED = ("well", "landmark", "way_in")       # levels with rules of their own: dig_owner says nothing of them
 OVER = ("done", "retired", "running", "none", "refused", "built", "ready", "capped", "bridge_given_up")
 FREE = {"Floodgate": "floodgates_free", "Lever": "mechanisms_free", "Hatch": "hatches_free", "GrateWall": "grates_free"}
 WAY_WORDS = {"lever_building": "its lever is not built", "hatch_building": "its hatch is not built", "linking": "nobody has linked its lever",
@@ -63,6 +64,7 @@ def _parts(row: dict) -> str:
 
 def works(s: dict, cfg: dict) -> list:
     """Every big work under way: {id, name, stage, left, blocker, sig}."""
+    from planner_slots import cut_off
     from planner_water import STAGE_WORDS, WORK_WORDS
     out = []
 
@@ -107,7 +109,7 @@ def works(s: dict, cfg: dict) -> list:
         left = (_int(des.get("steps")) or 0) - (_int(des.get("steps_done")) or 0)
         add("descent", "the stair past the cavern", des["state"], left, str(des.get("why") or "") or why_no_digging(s, cfg))
     for p in _l(_sec(s, "projects").get("open")):
-        if not isinstance(p, dict) or p.get("kind") != "well" or _int(p.get("id")) is None:
+        if not isinstance(p, dict) or p.get("kind") not in STAGED or _int(p.get("id")) is None:
             continue
         dig = _d(p.get("dig"))
         if p.get("phase") == "dig":
@@ -116,13 +118,20 @@ def works(s: dict, cfg: dict) -> list:
             chk = dig.get("well_check")                  # ({cause, text}, not words: 25 Dec the note showed the raw table)
             chk = chk.get("text") or chk.get("cause") if isinstance(chk, dict) else chk
             why = (str(chk)[:160] if chk else
+                   # (0.111) B's Deep Tombs: 73 days at 0 of 145, one of two building slots, and no line said so
+                   "its stair is lost and is marked again" if _int(dig.get("redig_due")) else
+                   "no dwarf can get to where its digging starts" if cut_off(p, dig, waiting) else
                    f"{dig['held']} of its tiles are held back till the shaft under them is safe" if _int(dig.get("held")) and _int(dig.get("held")) >= left else
                    f"DF calls its digging off ({waiting[0]})" if waiting and all("damp" in w or "warm" in w for w in waiting) else
                    why_no_digging(s, cfg))
         else:
             left = sum(n for n in _d(_d(p.get("furnish")).get("waiting")).values() if isinstance(n, int))
             why = "waits for " + ", ".join(sorted(_d(_d(p.get("furnish")).get("waiting")))) if left else "its pieces are being built"
-        add(f"well:{p['id']}", f"the well (project {p['id']})", str(p.get("phase")), left, why, dig.get("dug"))
+        kind = p["kind"]
+        name = {"well": "the well", "landmark": f"the landmark {_d(p.get('summary')).get('landmark') or ''}".rstrip()
+                + (f", level {_d(p.get('summary')).get('level')}" if _int(_d(p.get('summary')).get("level")) else ""),
+                "way_in": "the way in"}[kind]
+        add(f"{kind}:{p['id']}", f"{name} (project {p['id']})", str(p.get("phase")), left, why, dig.get("dug"))
     return out
 
 
