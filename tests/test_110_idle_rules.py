@@ -149,7 +149,7 @@ def _():
     assert WA.OCCASION["reanimation"](s, CFG) and [p.rule for p in props] == ["reanimation"]
     caught = {"prisoners": {"caged": 2, "cage_rooms": 0}}
     props = []
-    TH._prisoners({"threats": caught}, CFG, caught, {}, props, [])
+    TH._prisoners({"threats": caught}, CFG, caught, {"prisoners": "keep"}, props, [])
     assert WA.OCCASION["prisoners"]({"threats": caught}, CFG) and "prisoners" in [p.rule for p in props]
     from planner_society import _dead_notes
     s = {"dead": {"unburied": 3, "free_tombs_no_citizens": 2}}
@@ -159,6 +159,17 @@ def _():
     except KeyError:              # (what it reads after the burial's step)
         pass
     assert WA.OCCASION["burial"](s, CFG) and "burial" in [p.rule for p in props]
+
+
+@test("the measures: refusals under 200 writes unread; the worst object; a report without the section: unread")
+def _():
+    from effects import idle_3_10 as A, idle_4_8 as B
+    assert A.worst({}) is None and A.worst(row(n=5)) == 5 and A.chattering(row(n=5)) == 1 and A.chattering(row(n=4)) == 0
+    assert A.worst({"action_book": {"flips": {}}}) == 0
+    assert B.refused_share({"action_book": {"asked": 100, "refused": 9}}) is None
+    assert B.refused_share({"action_book": {"asked": 1000, "refused": 12}}) == 1.2
+    import effects
+    assert not [k for k in effects.BROKEN if "idle" in k], effects.BROKEN
 
 
 if __name__ == "__main__":
