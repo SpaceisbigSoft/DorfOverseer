@@ -226,8 +226,11 @@ function find_shore_well_spot(reserved, reach)
             for y = a.y - a.r, a.y + a.r do
                 if os.clock() > stop then cut = true break end
                 for x = a.x - a.r, a.x + a.r do
-                    local k = x .. ',' .. y .. ',' .. z
-                    if not seen[k] then
+                    -- (0.112) floors by their tile type first: 46,000 tiles round each way in were each read whole (1.5-1.9 s a
+                    -- call on 25 Dec, and the look cut short before the second way in)
+                    local mat = floor_material(x, y, z)
+                    local k = mat and mat ~= 'CONSTRUCTION' and x + 1000 * y + 1000000 * z
+                    if k and not seen[k] then
                         seen[k] = true
                         local t = tile_info(x, y, z)
                         if t and t.shape == 'FLOOR' and t.material ~= 'CONSTRUCTION' and not t.liquid

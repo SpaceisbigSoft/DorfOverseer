@@ -66,7 +66,8 @@ def _polls() -> dict:
     """(0.111) bridge.CALL_POLL: the status polls, in neither ai_ms nor calls."""
     try:
         import bridge
-        return {"polls": bridge.CALL_POLL["calls"], "poll_ms": round(bridge.CALL_POLL["ms"], 1)}
+        import direct_line      # (0.112) how many of all calls went without starting dfhack-run
+        return {"polls": bridge.CALL_POLL["calls"], "poll_ms": round(bridge.CALL_POLL["ms"], 1), "direct": direct_line.COUNT["calls"]}
     except Exception:  # noqa: BLE001
         return {}
 

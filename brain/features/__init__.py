@@ -307,15 +307,32 @@ def _settle(memory, name: str, old: str | None, now) -> None:
     guard_fail(memory, f"feature_{name}_memory", ValueError(f"{why}: the update is refused"), now)
 
 
+def _snap(p, snaps: dict) -> dict:
+    """(0.112) What a proposal holds, copied; the copy of the rule before where nothing changed since. 60% of a plan's
+    time was these copies: every proposal, whole, before each of some hundred rules that nearly never fail."""
+    kept = snaps.get(id(p))
+    if kept is None or kept[0] is not p or kept[1] != vars(p):
+        kept = snaps[id(p)] = (p, deepcopy(vars(p)))
+    return kept[1]
+
+
 def _rule(name: str, stage: str, fn):
     """The rule as plan() runs it: its memory there, its proposals checked, a failure undone."""
     def run_rule(s, ctx, proposals, notes):
         from planner_core import Proposal
         text = _held(ctx.memory, name)
-        before = [(p, deepcopy(vars(p))) for p in proposals]
+        snaps = getattr(ctx, "snaps", None)
+        if not isinstance(snaps, dict):
+            snaps = {}
+            try:
+                ctx.snaps = snaps
+            except AttributeError:
+                pass
+        before = [(p, _snap(p, snaps)) for p in proposals]
         try:
             fn(s, ctx, proposals, notes)
         except Exception:
+            snaps.clear()                # (a copy put back is live again)
             # the same objects (read_guard knows them by id), with what they held
             for p, held in before:
                 if vars(p) != held:

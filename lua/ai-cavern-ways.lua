@@ -290,6 +290,63 @@ local function new_pass(d)
             contacts = {}, at = now(), blocks = 0, memo = {}}
 end
 
+-- (0.112) Is there a cavern tile round a fort tile at all (3x3x3)? Each walkable tile of the fort was held against its 26
+-- neighbours one by one, each read whole and named: 60 ms of nearly every report in the games of 25 Dec, a pass in some
+-- 35 reports. Now each block's cavern tiles are noted once, and a block DF gives no cavern is none (its global_feature and
+-- local_feature are -1). Only ever says no where touches() could find nothing: what can't be read is "maybe".
+-- Kept for one slice (the rock may be dug before the next). -> may(x, y, z), quiet(bx, by, z)
+function cave_near()
+    local kept = {}
+    local function mask(bx, by, z)
+        local k = bx + by * 4096 + z * 16777216
+        local m = kept[k]
+        if m ~= nil then return m end
+        local ok, r = pcall(function()
+            local b = dfhack.maps.getTileBlock(bx * 16, by * 16, z)
+            if not b then return true end
+            if b.global_feature == -1 and b.local_feature == -1 then return false end
+            local des, out, any = b.designation, {}, false
+            for lx = 0, 15 do
+                local row = des[lx]
+                for ly = 0, 15 do
+                    local f = row[ly]
+                    if f.feature_global or f.feature_local then out[lx * 16 + ly] = true; any = true end
+                end
+            end
+            return any and out
+        end)
+        m = not ok or r
+        kept[k] = m
+        return m
+    end
+    local function outside(bx, by) return bx < 0 or by < 0 end        -- (over the map's edge there is no tile)
+    local function may(x, y, z)
+        for dz = -1, 1 do
+            for nx = x - 1, x + 1 do
+                for ny = y - 1, y + 1 do
+                    local bx, by = nx // 16, ny // 16
+                    if not outside(bx, by) then
+                        local m = mask(bx, by, z + dz)
+                        if m and (m == true or m[(nx % 16) * 16 + ny % 16]) then return true end
+                    end
+                end
+            end
+        end
+        return false
+    end
+    local function quiet(bx, by, z, nx, ny)
+        for dz = -1, 1 do
+            for i = math.max(0, bx - 1), math.min(nx - 1, bx + 1) do
+                for j = math.max(0, by - 1), math.min(ny - 1, by + 1) do
+                    if mask(i, j, z + dz) then return false end
+                end
+            end
+        end
+        return true
+    end
+    return may, quiet
+end
+
 -- blocks until max_s is over; true once the pass is whole
 local function walk(p, max_s)
     local t0 = os.clock()
@@ -301,15 +358,17 @@ local function walk(p, max_s)
         if not t and x >= 0 and y >= 0 and x < nxt and y < nyt then p.unread = okey(x, y, z) end
         return t
     end
+    local may, quiet = cave_near()
+    if READER_FN or CELLS_FN then may, quiet = nil, nil end
     while p.z <= p.z2 do
-        each_walkable(p.bx, p.by, p.z, function(x, y, g)
-            if #p.contacts >= CONTACTS_MAX or p.own[okey(x, y, p.z)] then return end
+        if not (quiet and quiet(p.bx, p.by, p.z, p.nx, p.ny)) then each_walkable(p.bx, p.by, p.z, function(x, y, g)
+            if #p.contacts >= CONTACTS_MAX or may and not may(x, y, p.z) or p.own[okey(x, y, p.z)] then return end
             local t = read(x, y, p.z)
             if t and not t.cave and touches(read, x, y, p.z, t, p.own)
                     and (p.groups[g] or STAIR[t.shape or ''] or reaches_fort(read, x, y, p.z, p.groups, p.memo)) then
                 p.contacts[#p.contacts + 1] = {x = x, y = y, z = p.z, kind = STAIR[t.shape or ''] and 'stair' or 'floor'}
             end
-        end)
+        end) end
         p.blocks = p.blocks + 1
         if #p.contacts >= CONTACTS_MAX then p.cut = true; return true end
         p.bx = p.bx + 1
