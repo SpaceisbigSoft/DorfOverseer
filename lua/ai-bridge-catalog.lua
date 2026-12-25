@@ -448,7 +448,7 @@ ACTIONS = {
     end,
     -- (R29 W2) the Rules' "Invite a siege (test)": one army queued by DFHack's force, once a fort
     invite_siege = function(a) return reqscript('ai-siege').invite_siege(a.dry_run == true, a) end,   -- (0.105.123) a.came: the brain saw its invaders
-    -- (0.105.142) the Rules' "Invite a forgotten beast (test)": one of the world's beasts in the cavern beyond the AI cavern way, once
+    -- (0.105.142) "Invite a forgotten beast (test)"
     invite_beast = function(a) return reqscript('ai-beast-invite').invite_beast(a.dry_run == true) end,
     -- (0.105.41, item 11) syndromes and miasma (lua/ai-syndromes.lua): the syndrome-carrying
     -- spatter cleaned off the citizens and the fort's floors, the carriers kept in the

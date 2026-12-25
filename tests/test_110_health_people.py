@@ -1,5 +1,5 @@
 """(0.110 1.12, 2.9, 6.1, 6.2) Mood goods put by, patients judged by thirst, the bleeding first, the care judged by the
-need, the squads away counted, the soldiers' rest by their worst need. A's report of summer 258: fixtures/health_run200.json.
+need, the squads away counted, the soldiers' rest by their worst need. A's report of summer 258: fixtures/f110/health_run200.json.
 
     python tests/test_110_health_people.py
 """
@@ -24,7 +24,7 @@ from features import f_health as FH  # noqa: E402
 import planner_care_effect as CE  # noqa: E402
 
 DAY = 1200
-REAL = json.loads((ROOT / "tests" / "fixtures" / "health_run200.json").read_text(encoding="utf-8"))
+REAL = json.loads((ROOT / "tests" / "fixtures" / "f110" / "health_run200.json").read_text(encoding="utf-8"))
 
 
 def real(**sec):

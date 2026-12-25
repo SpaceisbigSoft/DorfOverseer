@@ -97,7 +97,8 @@ NAMES_AT_6298B4A["planner_industry"] = """
     "thief_ids", "thief_rows", "thirsty_farm_extra", "thread_plants_here", "timeout_streak", "trade_margin_for",
     "trade_wants", "trees_this_year", "unmet", "unstored_cups", "update_idle", "watch_since", "wild_pack",
     "wild_rows", "wildlife_threat", "wildlife_threats", "winter_factor", "woodcutters", "wool_route",
-    "young_fort", "zone_full_days"
+    "young_fort", "zone_full_days",
+    "_fuel_trim_rule"
 """
 NAMES_AT_6298B4A["planner_building"] = """
     "ADJUST_BOUNDS", "AGENDA_THEMES", "ALL_FOOD", "BAG_KIND", "BASIC_STOCKPILES", "BASIC_WORKSHOPS",

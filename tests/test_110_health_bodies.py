@@ -1,6 +1,6 @@
 """(0.110 2.4) Bodies and rot gone: lua/ai-bodies.lua, ai-syndromes' keep_rotting, features/f_health bodies_rule.
 
-A, summer 258 (tests/fixtures/health_run200.json): 78 marked, 57 of the 59 near the miasma bones, skulls, hooves
+A, summer 258 (tests/fixtures/f110/health_run200.json): 78 marked, 57 of the 59 near the miasma bones, skulls, hooves
 and hair, the dump empty, 2 bones counted for the moods.
 
     python tests/test_110_health_bodies.py
@@ -158,7 +158,7 @@ def _():
 
 
 def real(**sec):
-    s = json.loads((ROOT / "tests" / "fixtures" / "health_run200.json").read_text(encoding="utf-8"))
+    s = json.loads((ROOT / "tests" / "fixtures" / "f110" / "health_run200.json").read_text(encoding="utf-8"))
     s.update(sec)
     return s
 

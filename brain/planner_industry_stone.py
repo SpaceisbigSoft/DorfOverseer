@@ -23,7 +23,7 @@ from planner_trade import *  # noqa: F401,F403  (13c: split out by theme)
 from planner_labor import *  # noqa: F401,F403  (13c: split out by theme)
 from planner_farms import *  # noqa: F401,F403  (13c: split out by theme)
 
-__all__ = ["GEAR_ORDER_METALS", "_kiln_rules", "INDUSTRY_SHOPS", "_industry_rules", "_steel_rule", "COAL_STONES", "_coal_rule", "_picks_order", "PRECIOUS_ORES", "stone_crisis", "quarry_size", "_quarry_stock", "_quarry_status", "note_quarry", "quarry_wait", "note_quarry_dug", "_stone_rule", "_glass_rule", "_smelting_rule"]
+__all__ = ["GEAR_ORDER_METALS", "_kiln_rules", "INDUSTRY_SHOPS", "_industry_rules", "_steel_rule", "COAL_STONES", "_coal_rule", "_picks_order", "PRECIOUS_ORES", "stone_crisis", "quarry_size", "_quarry_stock", "_quarry_status", "note_quarry", "quarry_wait", "note_quarry_dug", "_stone_rule", "_glass_rule", "_smelting_rule", "_fuel_trim_rule"]
 # ore worth mining for gear, most wanted first (iron makes steel; tin with copper makes bronze)
 GEAR_ORDER_METALS = ("IRON", "COPPER", "TIN", "BISMUTH", "SILVER")
 
