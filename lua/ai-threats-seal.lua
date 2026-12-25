@@ -329,6 +329,7 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             if left then d.sealed[layer] = {ids = {}, raised = still, tick = rec.tick, opening = true} end
             d.seal_plan, d.seal_wait = nil, nil        -- (r138 G2) nothing for the watcher to hold
             seal_watch_stop('opened')
+            pcall(function() reqscript('ai-feat-seal').opened() end)          -- (0.110) the walls at its doors down
             -- (fb-round workers) the dwarves called up may go down again
             recall_release('the ways into the caverns opened', dry_run)
             save_state(d)
@@ -499,6 +500,7 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             if okf and not f then
                 table.insert(open_or_lost, {id = id, why = 'found open', at = where(b, id)})
                 see(b, id, 'found open')
+                if not dry_run and not held_open[id] then pcall(function() reqscript('ai-feat-seal').found_open(id) end) end   -- (0.110) walled
                 found[b.id] = found[b.id] or b
             end
         end
@@ -877,6 +879,7 @@ function seal_watch_beat()
         seal_watch_stop('recall only')
         return {skipped = 'recall only'}
     end
+    pcall(function() reqscript('ai-feat-seal').beat() end)            -- (0.110) walls where a lock alone holds
     local in_place = seal_in_place(rec)
     if in_place and t - (SEAL_WATCH.full or -1e9) < SEAL_WATCH_FULL then return {skipped = 'in place'} end
     local hit = seal_watch_danger(plan)

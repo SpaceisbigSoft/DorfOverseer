@@ -454,6 +454,8 @@ ARGS: dict[str, Builder] = {
     "bed_rest": lambda f: {"max": 1, "cap": 4, "keep_free": 1, "rediag": True},
     "restrict_water": lambda f: {"levels": [f.z], "x": f.xyz["x"], "y": f.xyz["y"], "radius": 60},
     "scrub_dead_units": lambda f: {},
+    "seal_keep": lambda f: [{"on": True}],
+    "seal_walls_down": lambda f: {},
     "seal_cavern": lambda f: [{"layer": "all caverns", "open": True}, {"layer": "all caverns", "openings": True},
                               {"layer": "Cavern1", "tiles": [dict(f.xyz)]}],
     "seal_well_stairs": lambda f: {},

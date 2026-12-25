@@ -1,0 +1,130 @@
+"""planner_seal_proof (0.110, 2.3): the cavern seal by what it holds, not by what was ordered.
+
+A, spring of 256: door 1267 of the standing seal found open ten times; each lock was answered "ok" and nothing
+more was done. lua/ai-feat-seal.lua puts walls behind the seal's doors and says whether they hold; here:
+- keep_rule: once a game day while the seal stands and a great beast lives below, `seal_keep` renews the seal's
+  plan (after three days without it the game's own watcher of the locks stopped) and has the walls looked at;
+- leak_rule: a beast that can walk to the dwarves with every lock on, a day long: a way in nobody has on
+  record. The entrances are mapped again (what is found gets its door, planner_threats._cavern_doors), said;
+- down_rule: the seal gone and a wall left: taken down.
+`seal_on` False: the game is told, the walls come down, everything as before."""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import Proposal, abs_tick
+from util import is_num
+
+__all__ = ["CONFIG", "keep_rule", "leak_rule", "down_rule", "off_rule", "keep_action"]
+
+CONFIG = {
+    "seal_on": True,                        # (0.110, 2.3) walls at the seal's doors, their effect looked at
+    "seal_keep_cooldown_ticks": 1200,
+    "seal_walls_down_cooldown_ticks": 1200,
+    "seal_leak_days": 1,                    # a beast with a way in this long: the entrances mapped again...
+    "seal_leak_again_days": 7,              # ...and no sooner again than this
+}
+ALL_CAVERNS = "all caverns"
+
+
+def _sec(s: dict) -> dict:
+    if "seal_walls" in _d(s.get("_errors")):
+        return {}
+    v = s.get("seal_walls")
+    return v if isinstance(v, dict) and "walls" in v else {}
+
+
+def _sealed(s: dict) -> bool:
+    return isinstance(_d(_d(s.get("threats")).get("sealed")).get(ALL_CAVERNS), dict)
+
+
+def keep_action(s: dict, great: list) -> dict:
+    """The seal call's own fields, as planner_threats sends them."""
+    from planner_cavern_seal import beast_far_side
+    from planner_threats import seal_tiles
+    caverns = [c for c in _l(_d(s.get("deep")).get("caverns")) if isinstance(c, dict)]
+    act = {"type": "seal_keep", "on": True}
+    tiles = []
+    for c in caverns:
+        for p in seal_tiles(c) if c.get("open") else []:
+            t = {k: p.get(k) for k in ("x", "y", "z")}
+            if all(is_num(v) for v in t.values()) and t not in tiles:
+                tiles.append(t)
+    if tiles:
+        act["tiles"] = tiles[:20]
+    zs = [z for c in caverns if is_num(c.get("z_top")) and is_num(c.get("z_bottom")) for z in (c["z_top"], c["z_bottom"])]
+    if zs:
+        act["z1"], act["z2"] = int(min(zs)), int(max(zs))
+    bz, ids = beast_far_side(great, caverns)
+    if bz:
+        act["beast_zs"] = [list(z) for z in bz]
+    if ids:
+        act["beast_ids"] = ids[:10]
+    return act
+
+
+def _below(s: dict) -> list:
+    """The great beasts the seal is for: those in the caverns, seen or not."""
+    from planner_cavern_seal import great_on_map
+    return [b for b in great_on_map(s) if str(_d(b).get("layer") or "") != "upper_levels"
+            or _d(b).get("kind") == "forgotten beast"]
+
+
+def keep_rule(s, ctx, proposals, notes) -> None:
+    v = _sec(s)
+    if not v or not _sealed(s):
+        return
+    from planner_threats import deep_read
+    if not deep_read(s) or any(_d(p.action).get("type") == "seal_cavern" for p in proposals):
+        return                                       # (sealed anew or opened this cycle: that call does it)
+    great = _below(s)
+    if not great:
+        return
+    rows = [r for r in _l(v.get("rows")) if isinstance(r, dict)]
+    n = sum(1 for r in rows if r.get("state") == "walled")
+    todo = [r for r in rows if r.get("state") in ("lock", "walling", "open")]
+    names = ", ".join(str(_d(b).get("name") or "a great beast") for b in great[:2])
+    proposals.append(Proposal("seal_keep", keep_action(s, great),
+                              f"{names} below: the seal's {len(rows)} door(s) looked at, {n} walled, {len(todo)} by a "
+                              "lock alone (a beast breaks doors, no wall)", 2))
+    for r in rows:
+        if r.get("state") in ("round", "wide", "parts", "built", "stairs", "beyond", "lost") and r.get("why"):
+            notes.append(f"the cavern seal's door {r.get('door')} holds by its lock only: {r['why']}")
+
+
+def leak_rule(s, ctx, proposals, notes) -> None:
+    v, ext = _sec(s), ctx.memory.ext.setdefault("seal", {})
+    who = [str(x) for x in _l(v.get("leak"))]
+    if not v or not _sealed(s) or not who:
+        ext.pop("leak", None)
+        return
+    now, was = abs_tick(s), ext.get("leak")
+    if not (isinstance(was, dict) and isinstance(was.get("since"), int) and was["since"] <= now):
+        was = ext["leak"] = {"since": now}
+    if now - was["since"] < ctx.cfg.get("seal_leak_days", 1) * 1200:
+        return
+    notes.append(f"the caverns are sealed and {who[0]} can still walk to the dwarves: a way in that no door of the "
+                 "seal is on; the entrances are mapped again to find it")
+    last = was.get("asked")
+    if isinstance(last, int) and 0 <= now - last < ctx.cfg.get("seal_leak_again_days", 7) * 1200:
+        return
+    if any(_d(p.action).get("type") == "scan_entrances" for p in proposals):
+        return
+    was["asked"] = now
+    proposals.append(Proposal("seal_leak", {"type": "scan_entrances"},
+                              f"{who[0]} can walk to the dwarves though every way on record is locked: map the "
+                              "entrances again, what is found gets its door", 1))
+
+
+def down_rule(s, ctx, proposals, notes) -> None:
+    v = _sec(s)
+    if v and not _sealed(s) and is_num(v.get("walls")) and v["walls"] > 0 and not v.get("sealed"):
+        proposals.append(Proposal("seal_walls_down", {"type": "seal_walls_down"},
+                                  f"nothing is sealed any more and {v['walls']} wall(s) of the seal stand: down with them", 2))
+
+
+def off_rule(s, ctx, proposals, notes) -> None:
+    v = _sec(s)
+    if v and v.get("on") is not False:
+        proposals.append(Proposal("seal_keep", {"type": "seal_keep", "on": False},
+                                  "the seal's walls are switched off: those standing come down", 3))
