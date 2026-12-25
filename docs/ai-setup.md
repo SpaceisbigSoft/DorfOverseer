@@ -1,8 +1,8 @@
 # Connecting the AI strategist
 
 The local planner works without any of this. The strategist is the optional
-"thinking" layer that reviews the fort every couple of in-game weeks and steers
-the planner. There are two ways to connect it, and neither needs extra money.
+"thinking" layer that reviews the fort every couple of in-game weeks and, once you allow it, steers
+the planner (`"strategist_shadow": true` in `config.json`, as the example sets it: advice only). There are two ways to connect it, and neither needs extra money.
 
 ## Option 1: your Pro or Max subscription (works now)
 
@@ -23,14 +23,14 @@ programs you give to other people.
    ```
    pip install claude-agent-sdk
    ```
-4. **Test it** from the DF-AI folder:
+4. **Test it** from the DF-AI folder (this spends a few tokens):
    ```
    python brain\check_ai.py
    ```
    It asks Claude one tiny question and shows the tokens used.
 
 If you also have an API key in `.env`, the strategist uses the key first. To
-force the subscription, add `"strategist_backend": "subscription"` to `config.json`.
+force the subscription, `"strategist_backend": "subscription"` in `config.json` (the example has it).
 
 ## Option 2: an API key (once your Max plan is 7 days old)
 
@@ -45,7 +45,8 @@ simply stop when used up.
    ANTHROPIC_API_KEY=sk-ant-...
    ```
    Never paste the key into chat or anywhere else.
-4. `pip install anthropic`, then `python brain\check_ai.py`.
+4. In `config.json`: `"strategist_backend": "api"`.
+5. `pip install anthropic`, then `python brain\check_ai.py`.
 
 ## Running it
 

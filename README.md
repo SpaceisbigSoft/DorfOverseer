@@ -32,19 +32,15 @@ For your own use only.
 On a PC that already has Dwarf Fortress 53.17 (Steam), DFHack and Python 3.10 or newer
 (the full guide is [docs/setup-guide.md](docs/setup-guide.md)):
 
-1. Put this folder at `Documents\DF-AI`.
-2. Point DFHack at its scripts: add the line `+C:\Users\<you>\Documents\DF-AI\lua` to the game's `dfhack-config\script-paths.txt`.
-3. Copy `config.example.json` to `config.json` and set `dfhack_run` to your `dfhack-run.exe`.
-4. Optional: `pip install -r requirements.txt` (the AI strategist and the Lua tests).
-5. Start DF from Steam's DFHack entry, load a fort, then check the connection:
-   ```
-   python brain\check_connection.py
-   ```
-6. Watch it plan without acting (a dry run):
+1. Put this folder at `Documents\DF-AI`, open PowerShell there, and have a fort saved in the game.
+2. `python brain\setup_check.py --write` finds the game and DFHack, makes `config.json`, and tells the game where the AI's scripts are.
+3. Close the game, start it from Steam's DFHack entry and load the fort.
+4. `python brain\setup_check.py` says what is still missing, until it says "Nothing is missing".
+5. Watch it plan without acting (a dry run):
    ```
    python brain\overseer.py
    ```
-7. Let it run the fort unattended (autopilot, unpauses, saves each season, restarts itself):
+6. Let it run the fort unattended (autopilot, unpauses, saves each season, restarts itself):
    ```
    python brain\keeper.py --revive --preset "War-hold"
    ```
@@ -63,6 +59,8 @@ From the DF-AI folder, with the game running and a fort loaded:
 | `... keeper.py --revive` | Also starts DF again if it closes (`df_launch` in `config.json`) and loads the fort's newest save from the title screen |
 | `... keeper.py --preset "Monastery"` | Applies a built-in or saved preset once, before the first cycle. A restart doesn't apply it again over your changes |
 | `... --ai` | Lets the AI strategist review now and then (spends tokens; set it up with [docs/ai-setup.md](docs/ai-setup.md)) |
+| `python brain\setup_check.py` | Says in plain words what is still missing or wrong in the set-up |
+| `python brain\new_version.py look`, `try`, `own` | A new Dwarf Fortress or DFHack tried on a copy, yes or no, before a fort uses it; a DFHack of its own for one fort |
 | `python brain\selftest.py` | Checks the bridge inside the running game, changing nothing |
 | `python brain\health_check.py` | The run check by hand (`--hours N`, `--no-selftest`): self-test, loops, refusals, standing Needs you, FPS, housekeeping |
 | `python brain\scorecard.py` | The slider scorecard: compares the forts in the DF-AI folders beside this one (`DF-AI`, `DF-AI-B`, ...) at one game season, writes `logs\scorecard.md` |
@@ -85,9 +83,9 @@ The keeper's own log is `logs\unattended.log`.
 
 Each fort is its own copy of Dwarf Fortress. It gets its own save folder, DFHack port, DF-AI folder and preset:
 - `DF-AI` runs the Steam game on port 5000;
-- `DF-AI-B` to `DF-AI-F` run copies at `D:\DF-B` to `D:\DF-F` on ports 5001-5005.
+- `DF-AI-B` to `DF-AI-F` run copies (for example `D:\DF-B` to `D:\DF-F`) on ports 5001-5005.
 
-The six built-in presets are War-hold, Monastery, Merchant city, Hermit hold, Deep mine and Garden fort. One keeper runs per folder, and `start-keepers.bat` starts all six. See [docs/setup-guide.md](docs/setup-guide.md) and [docs/two-forts.md](docs/two-forts.md).
+The six built-in presets are War-hold, Monastery, Merchant city, Hermit hold, Deep mine and Garden fort. One keeper runs per folder, and `Start keepers.bat` (in `tools\launch`) starts them. See [docs/setup-guide.md](docs/setup-guide.md) and [docs/two-forts.md](docs/two-forts.md).
 
 ## In the game
 
@@ -152,4 +150,4 @@ See [docs/military.md](docs/military.md).
 
 ## Versions
 
-Dwarf Fortress 53.17 (Steam) on Windows, with DFHack 53.17-r1 (built and tested against 53.16-r3; run `python brain\selftest.py` after a DFHack update). DF's standing orders for residency and citizenship petitions are listed under DF's own names in DFHack's Windows symbol tables, so DFHack's names for them read nothing (53.16-r3 and 53.17-r1); since r10 the bridge binds DF's names itself and the AI sets those orders from its weighing (docs/dfhack-notes.md, "Petitions (r10)"). It also declines the petitions the fort won't take; ones that waited from before an order was set may still wait for you on DF's petitions screen.
+Dwarf Fortress 53.17 (Steam) on Windows, with DFHack 53.17-r1 (built and tested against 53.16-r3; try a new version on a copy first: setup-guide.md, section 9). DF's standing orders for residency and citizenship petitions are listed under DF's own names in DFHack's Windows symbol tables, so DFHack's names for them read nothing (53.16-r3 and 53.17-r1); since r10 the bridge binds DF's names itself and the AI sets those orders from its weighing (docs/dfhack-notes.md, "Petitions (r10)"). It also declines the petitions the fort won't take; ones that waited from before an order was set may still wait for you on DF's petitions screen.
