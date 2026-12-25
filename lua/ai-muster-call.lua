@@ -243,13 +243,15 @@ end
 
 -- Where one outside goes: tile, how; nil: he stays at what he does. mates: the others outside.
 function target(G, p, g, foes, mates)
-    local home, rows, best, how = G.fort_interior(), posts(), nil, nil
+    local home, rows, best, how, best_shut = G.fort_interior(), posts(), nil, nil, nil
     for _, e in ipairs(home and home.group == g and G.GATES.entrances or {}) do
         local t, way = rows[tostring(e.id)], {x = e.x, y = e.y, z = e.z}
         -- (nearer to him than to any enemy, or no enemy on his way: he does not run into them)
-        if t and e.kind ~= 'cavern' and (dist(p, way) < nearest(way, foes) or not past().blocked(p, way, foes, false))
-                and (not best or dist(p, way) < how) then
-            best, how = t, dist(p, way)
+        if t and e.kind ~= 'cavern' and (dist(p, way) < nearest(way, foes) or not past().blocked(p, way, foes, false)) then
+            -- (a gate booked shut only where no open one will do: his way to its place leads in by another)
+            local shut = (G.GATES.closed or {})[e.id] and not (G.GATES.opening or {})[e.id] or false
+            local d = dist(p, way)
+            if not best or best_shut and not shut or best_shut == shut and d < how then best, how, best_shut = t, d, shut end
         end
     end
     if best then return best, 'in' end
@@ -273,7 +275,7 @@ function look()
         end
     end
     if #foes == 0 then WATCH.on = nil; let_go(); return false end
-    local out, fort = {}, U.fort_entity()
+    local out, n_out, fort = {}, {}, U.fort_entity()
     for _, sid in ipairs(fort and fort.squads or {}) do
         local sq = df.squad.find(sid)
         local kind = sq and not on_mission(sq) and squad_order(M, sq, sid) or nil
@@ -283,7 +285,7 @@ function look()
                 m.sid, m.sq, m.kind, m.id = sid, sq, kind, id
                 m.ready = Mu.soldier_state(m.u).ready
                 if kind ~= 'kill' then WATCH.seen[id] = true end     -- (out before his squad was sent)
-                if WATCH.first then WATCH.seen[id] = true end
+                n_out[sid] = (n_out[sid] or 0) + 1
                 table.insert(out, m)
             elseif marks[id] then
                 WATCH.came_in = WATCH.came_in + 1
@@ -292,6 +294,12 @@ function look()
                 WATCH.seen[id] = nil                                 -- (goes out with his squad from here: not called)
             end
         end
+    end
+    -- the first look can't tell who was out before his squad was sent: with two or more of it out, and most of it,
+    -- it is a sortie under way, and nobody is called off it
+    for _, m in ipairs(WATCH.first and out or {}) do
+        local n = n_out[m.sid]
+        if n < 2 or 2 * n <= #men(m.sq) then WATCH.seen[m.id] = true end
     end
     WATCH.first = nil
     for _, m in ipairs(out) do

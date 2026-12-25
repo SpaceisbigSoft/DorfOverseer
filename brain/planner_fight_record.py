@@ -172,7 +172,11 @@ def note_met(s: dict, memory, cfg: dict) -> None:
         return
     sec = _d(s.get("muster"))
     where = _d(sec.get("where"))
+    from planner_holdfast import _inside_ids
+    within = _inside_ids(s)
     for f in _own(memory):
+        if within & (set(_ids(f.get("ids"))) - set(_ids(f.get("dead")))):
+            f["met"] = max(int(f.get("met") or 0), 1)          # an enemy in the fort is met without going out
         n = [_d(where.get(str(i))).get("out") for i in f["sq"]]
         n = [v for v in n if isinstance(v, int) and not isinstance(v, bool)]
         if n:

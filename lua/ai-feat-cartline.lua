@@ -215,7 +215,7 @@ function step(a)
         end
         return keep('stop')
     end
-    if b:getBuildStage() < b:getMaxBuildStage() then return {ok = false, rejected = true, error = 'the track stop is not built yet'} end
+    if b:getBuildStage() < b:getMaxBuildStage() then return {ok = false, rejected = true, waiting = true, error = 'the track stop is not built yet'} end
     local r = d.route and route_of(d.route)
     if not r then
         local pile = stone_pile(d.c)

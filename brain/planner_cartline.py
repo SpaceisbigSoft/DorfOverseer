@@ -66,4 +66,7 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
     if action.get("type") != "cart_step" or action.get("dry_run") or _d(reply).get("ok") is None:
         return
     b = memory.ext["cartline"]
+    if reply.get("waiting"):            # the stop is still being built: looked at again, no step that failed
+        b["t"] = now
+        return
     b.update(t=now, fails=0 if reply["ok"] is True else _n(b.get("fails")) % 1000 + 1)

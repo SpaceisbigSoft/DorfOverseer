@@ -109,7 +109,7 @@ function leaving(name_of)
         if type(r) ~= 'table' or t - (tonumber(r.tick) or 0) > FORGET and not here(u) or u and dfhack.units.isDead(u) then
             d.who[uid], changed = nil, true
         elseif here(u) and not dfhack.units.isCitizen(u, true) then
-            table.insert(out, {id = u.id, name = name_of(u), ticks = t - r.tick, step = r.step,
+            table.insert(out, {id = u.id, name = name_of(u), ticks = t - r.tick, step = r.step, no_edge = r.no_edge,
                                step_ticks = r.step_tick and t - r.step_tick or nil, x = u.pos.x, y = u.pos.y, z = u.pos.z})
         end
     end
@@ -144,7 +144,11 @@ function step(a, dry)
     local out = {ok = true, unit_id = id, step = a.step, dry_run = dry or nil}
     if a.step == 'edge' then
         local spot = edge_of(u)
-        if not spot then return reject('no tile of the map\'s edge he can walk to') end
+        if not spot then
+            -- (behind shut gates: the step counts as tried, or he would be asked for it for good and never taken back)
+            if not dry then r.step, r.step_tick, r.no_edge = 'edge', now(), true; save(d) end
+            return reject('no tile of the map\'s edge he can walk to')
+        end
         out.spot = {x = spot.x, y = spot.y, z = spot.z}
         if dry then return out end
         free_him(u)

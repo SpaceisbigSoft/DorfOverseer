@@ -264,7 +264,8 @@ def leaving_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         i = names.index(r["step"]) + 1 if r.get("step") in names else 0
         age = r.get("step_ticks") if r.get("step") else r.get("ticks")
         notes.append(f"{who}, a vampire, was sent away {days} day(s) ago and is still here"
-                     + (f" ({STEPS[i - 1][1]})" if i else ""))
+                     + (" (no way to the map's edge for him)" if r.get("no_edge") and r.get("step") == "edge"
+                        else f" ({STEPS[i - 1][1]})" if i else ""))
         if i < len(STEPS) and _int(age) and age >= _set(ctx.cfg, "lurkers_step_ticks"):
             proposals.append(Proposal("cursed", {"type": "expel_dwarf", "unit_id": r["id"], "step": names[i]},
                                       f"{who} (a vampire) did not go: {STEPS[i][1]}", 1))

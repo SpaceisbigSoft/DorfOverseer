@@ -201,7 +201,7 @@ def _link_rule(s: dict, kz: dict, proposals: list, memory=None, cfg: dict = PLAN
             if isinstance(when, int) and 0 <= abs_tick(s) - when < cfg["gate_retry_ticks"]:
                 continue
             if isinstance(free, int) and not isinstance(free, bool) and free < 2:      # (0.111) asked of the game each cycle in vain
-                if not queued(s, {"mechanisms"}):
+                if not queued(s, {"mechanisms"}) and not any(p.rule == "mechanisms" for p in proposals):
                     proposals.append(Proposal("mechanisms", {"type": "work_order", "recipe": "mechanisms", "amount": 2 - free},
                                               f"{2 - free} mechanism(s) to link the kill zone's drawbridge ({free} free)", 5, is_order=True))
                 continue
