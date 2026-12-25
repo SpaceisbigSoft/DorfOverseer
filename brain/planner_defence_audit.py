@@ -174,7 +174,17 @@ def audit_journal(s: dict, memory, cfg: dict) -> list[dict]:
     ways = [e for e in _ways(s) if e.get("kind") != "cavern"]
     second = [e for e in ways if two_ways_shut(e, s)]
     return [{"kind": "defence_audit", "waiting": len(all_), "late": len(late), "ways_in": len(ways),
-             "ways_with_a_bridge": len(second), "rows": [{k: r[k] for k in ("what", "x", "y", "z", "days", "reach", "why")} for r in all_[:12]]}]
+             "ways_with_a_bridge": len(second), "gates": gate_kills(memory), "rows": [{k: r[k] for k in ("what", "x", "y", "z", "days", "reach", "why")} for r in all_[:12]]}]
+
+
+def gate_kills(memory) -> list:
+    """(0.111 5.6) By gate, over the fort's life: how many came, died there, and fell to its traps."""
+    out = []
+    for spot, r in sorted(_d(_d(getattr(memory, "atlas", None)).get("entrances")).items()):
+        if isinstance(r, dict) and (r.get("threats") or r.get("kills")):
+            out.append({"spot": spot, "came": r.get("threats") or 0, "killed": r.get("kills") or 0, "by_traps": r.get("trap_kills") or 0,
+                        "bled": r.get("bled") or 0})
+    return out[:8]
 
 
 def two_ways_shut(e: dict, s: dict) -> bool:

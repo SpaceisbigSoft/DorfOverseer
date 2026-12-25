@@ -374,9 +374,41 @@ function war_dogs_free()
     return out
 end
 
-function gate_dogs(x, y, z, max, dry_run)
-    local dogs = war_dogs_free()
-    if #dogs == 0 then return {ok = false, rejected = true, error = 'no war-trained animal waits for a post'} end
+-- (0.111 5.6) Plain dogs for the gate: no fort ever had a war dog (no training zone: 25 Dec, two dogs in training for
+-- good), and any dog smells a thief. Tame grown animals of a kind that could be trained for war (dogs), nobody's
+-- pet, no grazer (a small pen has no grass), penned nowhere or only on the AI's own pasture; the loose first.
+local function own_pasture(id)
+    for _, z in ipairs(df.global.world.buildings.all) do
+        if z.id == id then return tostring(z.name or '') == AI_PASTURE_NAME and z or nil end
+    end
+end
+function plain_dogs()
+    local out = {}
+    for _, u in ipairs(report_units()) do
+        if war_trainable(u) and not u.flags1.caged and not u.flags1.chained and not pet_animal(u) then
+            local okg, graze = pcall(function() return df.creature_raw.find(u.race).caste[u.caste].misc.grazer > 0 end)
+            local ref = dfhack.units.getGeneralRef(u, df.general_ref_type.BUILDING_CIVZONE_ASSIGNED)
+            local from = ref and own_pasture(ref.building_id)
+            if okg and not graze and (not ref or from) then table.insert(out, {u = u, from = from or nil}) end
+        end
+    end
+    table.sort(out, function(a, b) if (a.from == nil) ~= (b.from == nil) then return a.from == nil end return a.u.id < b.u.id end)
+    return out
+end
+
+local function off_pasture(u, z)
+    for i = #z.assigned_units - 1, 0, -1 do if z.assigned_units[i] == u.id then z.assigned_units:erase(i) end end
+    for i = #u.general_refs - 1, 0, -1 do
+        local r = u.general_refs[i]
+        if r:getType() == df.general_ref_type.BUILDING_CIVZONE_ASSIGNED and r.building_id == z.id then u.general_refs:erase(i); r:delete() end
+    end
+end
+
+function gate_dogs(x, y, z, max, dry_run, plain)
+    local dogs, from = {}, {}
+    if plain then for _, r in ipairs(plain_dogs()) do table.insert(dogs, r.u); from[r.u.id] = r.from end
+    else dogs = war_dogs_free() end
+    if #dogs == 0 then return {ok = false, rejected = true, error = plain and 'no plain dog is free for the gate' or 'no war-trained animal waits for a post'} end
     local pen = gate_pen()
     local made
     if not pen then
@@ -392,6 +424,7 @@ function gate_dogs(x, y, z, max, dry_run)
     for _, u in ipairs(dogs) do
         if n >= (max or 4) then break end
         if not dry_run then
+            if from[u.id] then off_pasture(u, from[u.id]) end
             utils.insert_sorted(pen.assigned_units, u.id)
             local ref = df.general_ref_building_civzone_assignedst:new()
             ref.building_id = pen.id
@@ -405,7 +438,12 @@ end
 
 function gate_dogs_report()
     local pen = gate_pen()
-    return {free = #war_dogs_free(), pen = pen and pen.id or nil, posted = pen and #pen.assigned_units or 0}
+    local posted, ok, plain = 0, pcall(plain_dogs)
+    for _, id in ipairs(pen and pen.assigned_units or {}) do      -- (0.111: the living; a dead dog's place is free again)
+        local okd, dead = pcall(function() return not dfhack.units.isAlive(df.unit.find(id)) end)
+        if not (okd and dead) then posted = posted + 1 end
+    end
+    return {free = #war_dogs_free(), pen = pen and pen.id or nil, posted = posted, plain = ok and #plain or nil}
 end
 
 function pasture_count()

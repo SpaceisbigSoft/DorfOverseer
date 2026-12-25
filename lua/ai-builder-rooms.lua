@@ -17,6 +17,15 @@ pcall(function() require('dfhack.buildings') end)
 -- inside floor (no building, zone, designation, water or sky) within 8
 -- tiles of the gate, on its level or the two below, nearest first.
 function gate_dog_pen(params, dry_run)
+    -- (0.111) 3x3; where the way in is too narrow for one, 2x2, then 2x1 (a gate cut in rock had none)
+    local first
+    for _, wh in ipairs(params.w and {} or {{3, 3}, {2, 2}, {2, 1}, {1, 2}}) do
+        local r = gate_dog_pen({x = params.x, y = params.y, z = params.z, name = params.name, w = wh[1], h = wh[2]}, dry_run)
+        if r.ok or not r.none then return r end
+        first = first or r
+    end
+    if first then return first end
+    local pw, ph = params.w, params.h
     OFFSET = elevation_offset()
     -- (0.105.33) the tile cache only for the search, cleared on every way out
     CACHE = {}
@@ -34,8 +43,8 @@ function gate_dog_pen(params, dry_run)
                     local d = math.max(math.abs(x + 1 - gx), math.abs(y + 1 - gy)) + 3 * (gz - zz)
                     if (not best or d < best.d) and d >= 2 then
                         local ok = true
-                        for dx = 0, 2 do
-                            for dy = 0, 2 do
+                        for dx = 0, pw - 1 do
+                            for dy = 0, ph - 1 do
                                 if ok and not free(x + dx, y + dy, zz) then ok = false end
                             end
                         end
@@ -48,8 +57,8 @@ function gate_dog_pen(params, dry_run)
     end)
     CACHE = nil
     if not okp then return {ok = false, error = 'the pen search failed: ' .. tostring(best):sub(1, 160)} end
-    if not best then return {ok = false, rejected = true, error = 'no free 3x3 of inside floor near the gate'} end
-    local cell = {{x = 0, y = 0, text = ('n{name="%s"}(3x3)'):format(params.name or 'AI gate dogs')}}
+    if not best then return {ok = false, rejected = true, none = true, error = ('no free %dx%d of inside floor near the gate'):format(pw, ph)} end
+    local cell = {{x = 0, y = 0, text = ('n{name="%s"}(%dx%d)'):format(params.name or 'AI gate dogs', pw, ph)}}
     local good, failed = qf_try('zone', cell, best.z, best.x, best.y, dry_run)
     if not good then return {ok = false, rejected = failed == 'dry' or nil, error = 'the game refused the pen'} end
     return {ok = true, x = best.x, y = best.y, elevation = ez(best.z), dry_run = dry_run or nil}

@@ -472,6 +472,18 @@ def _gate_dogs_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     main gate (a pen made there the first time), a few a call."""
     an = _d(_d(s.get("society")).get("animals"))
     free = int(_d(an.get("gate")).get("free") or 0)
+    # (0.111 5.6) no war dog waits, and none comes while the fort trains none: plain dogs, `gate_plain_dogs` in all
+    dogs = _d(an.get("gate"))
+    want = int(cfg.get("gate_plain_dogs", 2)) - int(dogs.get("posted") or 0) if cfg.get("gate_plain_dogs_on", True) else 0
+    if free <= 0 and want > 0 and isinstance(dogs.get("plain"), int) and dogs["plain"] > 0 \
+            and not int(_d(s.get("others_on_map")).get("threats_that_can_reach_dwarves") or 0) and not s.get("civ_alert"):
+        gate = main_gate(s, memory)
+        if gate and gate.get("kind") == "surface":
+            n = min(want, dogs["plain"])
+            proposals.append(Proposal("gate_dogs", {"type": "gate_dogs", "x": gate["x"], "y": gate["y"], "z": gate["z"], "max": n, "plain": True},
+                                      f"no war-trained animal in the fort: {n} plain dog(s) penned inside the main gate (they smell a thief "
+                                      "who sneaks in)", 6))
+        return
     if free <= 0 or int(_d(s.get("others_on_map")).get("threats_that_can_reach_dwarves") or 0) > 0:
         return
     gate = main_gate(s, memory)

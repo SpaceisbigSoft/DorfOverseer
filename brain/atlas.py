@@ -515,7 +515,9 @@ def note_events(state: dict, memory, events: list[dict]) -> int:
                 kind = "kill"
             else:
                 continue
-            n += _add(a, state, kind, e.get("x"), e.get("y"), e.get("z"), str(e.get("name") or "")) is not None
+            ev = _add(a, state, kind, e.get("x"), e.get("y"), e.get("z"), str(e.get("name") or ""))
+            n += ev is not None
+            trap_kill(a, ev, e)         # (0.111 5.6)
         elif k == "arrival" and "ghost" in str(e.get("name") or "").lower():
             # a ghost rising: where it appeared (often by its unburied body)
             n += _add(a, state, "ghost", e.get("x"), e.get("y"), e.get("z"), str(e.get("name") or "")) is not None
@@ -551,6 +553,26 @@ def note_events(state: dict, memory, events: list[dict]) -> int:
 
 
 # --- ageing and finding it again ---------------------------------------------------------
+
+TRAP_CAUSES = ("TRAP", "SPIKE", "CAGE")      # DF's own words for a death by a weapon, stone-fall or spike trap
+
+
+def trap_kill(a: dict, ev: dict | None, e: dict) -> None:
+    """(0.111 5.6) An enemy a trap killed, by its gate: {trap_kills} on the entrance's record. One that bled to death
+    with no killer named beside a gate is told apart (`bled`): a trap's wound, or an old one."""
+    if not ev or ev["k"] == "death":
+        return
+    cause = str(e.get("cause") or "")
+    how = "trap_kills" if cause in TRAP_CAUSES else "bled" if cause == "BLEED" and not e.get("killer_id") and not e.get("killer") else None
+    if not how:
+        return
+    if how == "trap_kills":
+        ev["trap"] = True
+    near = str(ev.get("near") or "")
+    rec = a["entrances"].get(near[len("entrance:"):]) if near.startswith("entrance:") else None
+    if isinstance(rec, dict):
+        rec[how] = rec.get(how, 0) + 1
+
 
 def _place_of(ev: dict) -> str:
     if ev.get("near"):

@@ -397,6 +397,7 @@ def siege_summary(s: dict, memory, w: dict, now: int) -> dict | None:
         g["threats"] = sum(1 for e in here if e.get("k") == "threat_at_gate")
         g["deaths"] = sum(1 for e in here if e.get("k") == "death")
         g["kills"] = sum(1 for e in here if e.get("k") in ("kill", "beast_slain"))
+        g["trap_kills"] = sum(1 for e in here if e.get("trap")) or None       # (0.111)
         kz = _d(w.get("killzones")).get(str(gid))
         if kz:
             g["killzone"] = kz
@@ -410,6 +411,7 @@ def siege_summary(s: dict, memory, w: dict, now: int) -> dict | None:
         + (f"shut with the nearest enemy {g['closed_near']} tiles off" if g.get("closed") and isinstance(g.get("closed_near"), int)
            else "shut" if g.get("closed") else "never shut")
         + f", {g['threats']} at it, {g['deaths']} died there, {g['kills']} killed there"
+        + (f" ({g['trap_kills']} by its traps)" if g.get("trap_kills") else "")
         + (f", kill zone {g['killzone']}" if g.get("killzone") else "")
         for g in gates if g.get("closed") or g["threats"] or g["deaths"] or g["kills"] or isinstance(g.get("near"), int)
     )[:600]
