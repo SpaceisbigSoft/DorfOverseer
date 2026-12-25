@@ -14,7 +14,7 @@ FEATURE = {
     name = 'water',
     actions = {
         lake_cistern = function(a)
-            return reqscript('ai-lake-cistern').step({dry_run = a.dry_run == true, open_caverns = a.open_caverns == true})
+            return reqscript('ai-lake-cistern').step({dry_run = a.dry_run == true, open_caverns = a.open_caverns == true, close = a.close == true})
         end,
     },
     dry_ok = {'lake_cistern'},
@@ -22,4 +22,5 @@ FEATURE = {
     pulse = {'lake_cistern'},
     on_load = watch,
     ensure = watch,
+    on_unload = function() pcall(function() reqscript('ai-util').dig_keep_off('lake_cistern', nil) end) end,
 }

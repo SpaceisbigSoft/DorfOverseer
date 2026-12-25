@@ -71,7 +71,7 @@ def game(on=True):
     return e
 
 
-def fly(e, way, speed, phase, start=170, actual=1.0):
+def fly(e, way, speed, phase, start=170, actual=1.0, flier=True, hid=False):
     """A beast comes straight at the hatch (x100 y100 z40) at `speed` ticks per 100 tiles, the watcher's beat beginning
     at `phase`: (the tick the hatch shut, the tick the beast is at it)."""
     dx, dy, dz = way
@@ -79,7 +79,7 @@ def fly(e, way, speed, phase, start=170, actual=1.0):
     e.shaft_watch_start()
     n = start if not dz else 39                            # (a lower cavern floor is 39 levels down at most here)
     per = speed / 100 / actual
-    u = e.unit(100 + dx * n, 100 + dy * n, 40 - (dz * n if dz else 1), speed, True, False, True)
+    u = e.unit(100 + dx * n, 100 + dy * n, 40 - (dz * n if dz else 1), speed, flier, hid, True)
     e.put(u)
     arrive = n * per
     shut, t = None, phase
@@ -111,6 +111,10 @@ def _():
                 assert shut is not None and shut < there, (speed, way, phase, shut, there)
                 assert was is None or shut <= was, (speed, way, phase, shut, was)
                 late_old += was is None or was >= there
+                for hid in (False, True):               # a climber, in sight or not (merged review 3)
+                    shut, there = fly(new, way, speed, phase, flier=False, hid=hid)
+                    was, _t = fly(old, way, speed, phase, flier=False, hid=hid)
+                    assert shut is not None and shut < there and (was is None or shut <= was), (speed, way, phase, hid)
     assert late_old, "the old ranges alone are too short for the fastest: what the reach is for"
 
 
@@ -148,7 +152,7 @@ def _():
             assert clear == (not e.HATCH.closed), (x, z, clear)
 
 
-@test("which beasts count: a flier; a hidden climber; not a walker or climber in plain sight (the old near range), nor one "
+@test("which beasts count: a flier; a hidden climber; one in sight at one look only; not one that only walks, nor one "
       "of another cavern, caged, or above the well; one unread: no verdict")
 def _():
     e = game(True)
@@ -161,7 +165,8 @@ def _():
     assert not verdict(e.unit(150, 100, 35, 293, True, False, False)).clear
     assert not verdict(e.unit(150, 100, 35, 293, False, True, True)).clear
     assert verdict(e.unit(150, 100, 35, 293, False, True, False)).clear, "it can't climb"
-    assert verdict(e.unit(150, 100, 35, 293, False, False, True)).clear
+    assert not verdict(e.unit(150, 100, 35, 293, False, False, True)).clear
+    assert verdict(e.unit(160, 100, 35, 293, False, False, True)).clear and not verdict(e.unit(160, 100, 35, 293, False, True, True)).clear
     assert verdict(e.unit(150, 100, 70, 293, True, False, True)).clear
     e.FEAT[35] = 9
     assert verdict(e.unit(150, 100, 35, 293, True, False, True)).clear

@@ -13,9 +13,10 @@
 -- Read from the caste's raws (body_info.gait_info[gait].full_speed, df.creature.xml): walk, fly, swim, crawl, climb.
 -- The straight distance (the largest of across, along, up) is never longer than the way it has to go.
 --
--- Which beasts: a great one that flies, and a hidden one that climbs (what the layer guard of the brain shuts for).
--- A walker or climber the fort sees keeps the watcher's own near range (ai-builder-wells-watch shaft_judge): with the
--- wide one every well stood shut for the life of one beast 80 tiles off (K48-K4).
+-- Which beasts: a great one that flies or climbs. A climber in sight counts at ONE look and SLACK (it has the shaft
+-- to climb after the way there): the old 25 tiles were less than a fast one goes between two looks, and with the wide
+-- range every well stood shut for the life of one beast 80 tiles off (K48-K4). One that only walks or swims comes up
+-- no shaft: the watcher's own near range.
 -- The watcher uses the union of its own ranges and this one, so nothing is ever shut later than without it; one test
 -- (`row`) serves the watcher, the well_shaft step and the verdict the brain opens by. Short of water (the watcher's
 -- `dry`) only the watcher's own ranges count: thirst wins over all but an enemy at the opening.
@@ -69,8 +70,8 @@ function fastest(u)
     return math.max(FASTEST, best), true
 end
 
-function tiles_for(speed, beat)
-    return math.ceil(LOOKS * beat * 100 / speed) + SLACK
+function tiles_for(speed, beat, looks)
+    return math.ceil((looks or LOOKS) * beat * 100 / speed) + SLACK
 end
 
 local function feature_at(x, y, z)
@@ -101,16 +102,20 @@ local function hidden(u)
     return not ok or h == true
 end
 
--- w: {x, y, z (the well), hz (the shaft's bottom)}. all: every great beast counts, whatever its feet (the reserve's gate).
+-- w: {x, y, z (the well), hz (the shaft's bottom), looks (LOOKS; a floodgate, 100 ticks to shut: more)}. all: every great beast counts, whatever its feet (the reserve's gate).
 function row(u, w, shut, all)
     if u.pos.z >= w.z then return nil end
     if w.reach_cave == nil then w.reach_cave = feature_at(w.x, w.y, w.hz - 1) or feature_at(w.x, w.y, w.hz) or false end
     local f = feature_at(u.pos.x, u.pos.y, u.pos.z)
     -- another cavern's is walled off by rock (as the watcher holds it); unknown: counted, however deep
     if w.reach_cave and f and f ~= w.reach_cave then return nil end
-    if not (all or flies(u) or (hidden(u) and climbs(u))) then return nil end
+    local looks = w.looks
+    if not (all or flies(u)) then
+        if not climbs(u) then return nil end
+        if not hidden(u) then looks = 1 end          -- in sight: what it can go before the next look
+    end
     local speed, read = fastest(u)
-    local n = tiles_for(speed, B().SHAFT_WATCH_TICKS or 100) + (shut and SHUT_MORE or 0)
+    local n = tiles_for(speed, B().SHAFT_WATCH_TICKS or 100, looks) + (shut and SHUT_MORE or 0)
     local d = math.max(math.abs(u.pos.x - w.x), math.abs(u.pos.y - w.y), w.hz - u.pos.z)
     return {d = d, need = n, near = d <= n, guessed = (not read) or nil}
 end

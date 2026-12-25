@@ -10,7 +10,7 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core import Proposal, abs_tick, player_rules, queued, TICKS_PER_DAY
 
-__all__ = ["CONFIG", "RULE", "reserve_rule", "reserve_holds", "reserve_coming", "reserve_stage"]
+__all__ = ["CONFIG", "RULE", "reserve_rule", "reserve_off", "reserve_holds", "reserve_coming", "reserve_stage"]
 
 RULE = "water_reserve"
 CONFIG = {
@@ -43,43 +43,74 @@ def reserve_stage(s: dict) -> str:
 def reserve_holds(s: dict) -> bool:
     """It stands and a bucket finds water in it."""
     r = _row(s)
-    return r.get("stage") in ("filling", "done") and isinstance(r.get("depth"), int) and r["depth"] >= HOLDS
+    return r.get("stage") in ("filling", "done") and isinstance(r.get("depth"), int) and r["depth"] >= HOLDS \
+        and r.get("well_built") is not False
 
 
 def reserve_coming(s: dict) -> bool:
     return reserve_stage(s) not in ("", "done", "capping", "capped") or bool(_row(s).get("searching"))
 
 
-def _lake(s: dict) -> dict | None:
+def _lakes(s: dict) -> list:
+    out = []
     for b in _l(_d(s.get("water")).get("waters")):
         b = _d(b)
         if b.get("kind") == "cavern" and not b.get("salt_share") and isinstance(b.get("tiles"), int) and b["tiles"] >= 200:
-            return b
-    return None
+            out.append(b)
+    return out
 
 
 def _leave(s: dict, cfg: dict) -> tuple[bool, str]:
     """May its plug open the cavern now? A cavern the dwarves know: yes. One nobody has seen: as the Rules say; at
-    "ai" yes too: what is opened is a hole under water behind a gate, no way for anybody to walk."""
-    from planner_wells_caverns import unfound_cavern
-    layer = unfound_cavern(s)
-    if not layer:
+    "ai" yes too: what is opened is a hole under water behind a gate, no way for anybody to walk.
+    Asked of the very lake it was planned at: the survey's nearest one may lie in another cavern."""
+    if player_rules(s)["open_caverns"] != "never":
         return True, ""
-    if player_rules(s)["open_caverns"] == "never":
-        return False, f"its lake lies in {layer}, which no dwarf has seen, and the Rules tab says never to open one"
-    return True, ""
+    r = _row(s)
+    layers = [x for x in _l(_d(s.get("map")).get("layers")) if isinstance(x, dict) and str(x.get("name") or "").startswith("Cavern")]
+    if not reserve_stage(s):                       # not begun: some lake worth looking at
+        lakes = [b for b in _lakes(s)]
+        if any(_known(layers, b.get("cavern"), _d(b.get("nearest")).get("z")) for b in lakes):
+            return True, ""
+        return False, "its lake lies in a cavern no dwarf has seen, and the Rules tab says never to open one"
+    if _known(layers, r.get("cavern"), r.get("lake_z")):
+        return True, ""
+    return False, (f"its lake lies in {r.get('cavern') or 'a cavern'}, which no dwarf has seen, and the Rules tab says "
+                   "never to open one")
+
+
+def _known(layers: list, name, z) -> bool:
+    """That cavern was found by the dwarves. One the map's layers don't tell: no."""
+    hit = next((x for x in layers if x.get("name") == name), None)
+    if hit is None and isinstance(z, int):
+        hit = next((x for x in layers if isinstance(x.get("z_bottom"), int) and isinstance(x.get("z_top"), int)
+                    and x["z_bottom"] <= z <= x["z_top"]), None)
+    return hit is not None and hit.get("discovered") is not False
 
 
 WORDS = {"dig": "being dug", "gate": "its gate being built", "link": "its gate being linked", "try_open": "its gate being tried",
+         "tunnel": "its tunnel being dug towards the lake behind its gate",
          "try_shut": "its gate being tried", "shaft": "its well shaft being dug", "top": "its stair being taken away",
          "floor": "its stair being floored over", "well": "its well being built", "plug": "dry, about to be let fill",
          "filling": "filling", "done": "full", "capping": "being closed", "capped": "closed"}
 
 
+def reserve_off(s: dict, ctx, proposals: list, notes: list) -> None:
+    """Switched off (the reserve alone, or the whole feature: its `off` hook): its gate shut, and kept so by the game's
+    side. An open one, or one that may open again by itself."""
+    r = _row(s)
+    if r.get("stage") and "error" not in r and (r.get("gate") == "open" or (r["stage"] == "filling" and not r.get("off"))):
+        proposals.append(Proposal(RULE, {"type": "lake_cistern", "close": True},
+                                  "the reserve beside the cavern lake is switched off: its gate is shut", 2))
+
+
 def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     from planner_water_said import say_fact
     cfg, memory = ctx.cfg, ctx.memory
-    if not _on(cfg) or not isinstance(s.get("lake_cistern"), dict) or "error" in _row(s):
+    if not _on(cfg):
+        reserve_off(s, ctx, proposals, notes)
+        return
+    if not isinstance(s.get("lake_cistern"), dict) or "error" in _row(s):
         return
     r, stage = _row(s), reserve_stage(s)
     if stage == "capped":
@@ -92,7 +123,7 @@ def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             say_fact(s, memory, notes, "reserve_none", f"no reserve beside a cavern lake: {str(r['none'])[:260]}", cfg=cfg)
             if 0 <= abs_tick(s) - int(r.get("none_at") or 0) < 112 * TICKS_PER_DAY:
                 return
-        if not player_rules(s).get("water_works", True) or not _lake(s):
+        if not player_rules(s).get("water_works", True) or not _lakes(s):
             return
         pop = _d(s.get("dwarves")).get("total") or 0
         if not isinstance(pop, int) or pop < int(cfg.get("water_reserve_min_pop") or 0):
@@ -126,9 +157,9 @@ def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     say_fact(s, memory, notes, "reserve", f"the reserve beside the cavern lake: {words}"
              + (f" ({r['left']} tiles left)" if isinstance(r.get("left"), int) else ""), days=28, sig=f"{stage} {r.get('held') or ''}",
              cfg=cfg)
-    if stage == "done" and r.get("gate") == "shut" and (r.get("depth") if isinstance(r.get("depth"), int) else 7) >= 4:
+    if stage == "done" and r.get("gate") == "shut" and r.get("well_built") is not False and (r.get("depth") if isinstance(r.get("depth"), int) else 7) >= 4:
         return
-    if stage == "dig" and isinstance(r.get("left"), int) and r["left"] > 0 and not _stalled(s, memory, r, cfg, notes):
+    if stage in ("dig", "tunnel") and isinstance(r.get("left"), int) and r["left"] > 0 and not _stalled(s, memory, r, cfg, notes):
         return
     if stage in ("plug", "filling", "done"):
         ok, why = _leave(s, cfg)
@@ -137,6 +168,7 @@ def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         elif stage == "plug":
             say_fact(s, memory, notes, "reserve_leave", f"the reserve stands dry: {why}", cfg=cfg)
             return
+    # the stair about to be taken away, a gate that stands open: every cycle counts
     pri = 2 if stage in ("filling", "capping") or r.get("gate") == "open" else 4
     proposals.append(Proposal(RULE, step, f"the reserve beside the cavern lake: {words}: the next step", pri))
 
