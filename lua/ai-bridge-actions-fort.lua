@@ -250,7 +250,7 @@ function act_build_gatehouse(a)
 end
 
 -- (0.105.12) Who may come into a location (DF's location screen): visitors
--- allowed or not, at the fort's own site only, never a hospital
+-- allowed or not, at the fort's own site only, never a hospital (but with hospital = true, and then only its visitors)
 -- (0.106 homes) non_citizens (optional): residents too, DF's "citizens only";
 -- `was` = {[id] = {visitors, non-citizens}} as they stood just before
 function act_location_access(a)
@@ -272,7 +272,7 @@ function act_location_access(a)
     for _, b in ipairs(site.buildings) do
         if want[b.id] then
             local t = df.abstract_building_type[b:getType()]
-            if t ~= 'HOSPITAL' then
+            if t ~= 'HOSPITAL' or (a.hospital == true and a.non_citizens == nil) then     -- (0.112) a hospital: its visitors, no more
                 local okf, cur, non = pcall(function() return b.flags.VISITORS_ALLOWED, b.flags.NON_CITIZENS_ALLOWED end)
                 if okf and (cur ~= a.visitors or (a.non_citizens ~= nil and non ~= a.non_citizens)) then
                     if not a.dry_run then

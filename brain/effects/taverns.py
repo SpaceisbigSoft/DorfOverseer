@@ -57,7 +57,7 @@ def private_open(r):
     if rows is None or t.get("how") not in ("private", "public"):
         return None
     ids = t.get("public") if t["how"] == "public" and isinstance(t.get("public"), list) else []
-    return sum(1 for e in rows if e.get("type") in ("INN_TAVERN", "TEMPLE", "LIBRARY", "GUILDHALL")
+    return sum(1 for e in rows if e.get("type") in ("INN_TAVERN", "TEMPLE", "LIBRARY", "GUILDHALL", "HOSPITAL")
                and e.get("id") not in ids and "VISITORS_ALLOWED" in e["flags"])
 
 

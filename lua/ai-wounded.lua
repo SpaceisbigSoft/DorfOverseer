@@ -4,6 +4,9 @@
 -- saved them, as no wait was ever measured. Here each citizen DF wants care for is booked from the first
 -- look that sees him hurt and out of a hospital until the first that sees him in one:
 --   section wounded {waiting, bleeding, list, waits = {{id, name, hours, bled}}, n, mean_hours, worst_hours, died, first}
+--           (0.112) lost = {{id, name, hours, bed, bled, blood, thirst, hunger, need, job, taken}}: who died while DF still
+--           wanted care for him, in a bed or not, as the last look saw him: hours since he was hurt, the blood left, the
+--           timers, the first treatment still asked, whether a job for it stood and whether anybody had taken it
 --   action wounded_first   the jobs of a bleeding patient (carried in, dressed, stitched, operated) before other work, the
 --                          emptiest of blood first (ai-feat-donow, class wounded); then, behind the cells, the gates and
 --                          the weapons, whoever waits to be carried and doesn't bleed (class fallen)
@@ -14,7 +17,7 @@ local U = reqscript('ai-util')
 
 KEY = 'ai-overseer/wounded'
 HOUR = 50
-WAITS_MAX, LIST_MAX = 30, 12
+WAITS_MAX, LIST_MAX, LOST_MAX = 30, 12, 30
 JOBS = {RecoverWounded = 1, DressWound = 2, Suture = 3, Surgery = 4, DiagnosePatient = 5, CleanPatient = 6, ImmobilizeBreak = 7,
         SetBone = 8, GiveWater = 9}
 
@@ -29,6 +32,8 @@ function state()
     d = type(d) == 'table' and d or {}
     d.hurt = type(d.hurt) == 'table' and d.hurt or {}
     d.waits = type(d.waits) == 'table' and d.waits or {}
+    d.care = type(d.care) == 'table' and d.care or {}
+    d.lost = type(d.lost) == 'table' and d.lost or {}
     return d
 end
 
@@ -69,6 +74,57 @@ end
 
 local function called(u) return read(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end) or tostring(u.id) end
 
+NEEDS = {'rq_diagnosis', 'rq_immobilize', 'rq_dressing', 'rq_cleaning', 'rq_surgery', 'rq_suture', 'rq_setting',
+         'rq_traction', 'rq_crutch'}
+
+-- (0.112) the care jobs that stand, by patient: {[unit id] = {job, taken}}
+local function standing()
+    local out, link = {}, read(function() return df.global.world.jobs.list.next end)
+    while link do
+        local j = link.item
+        local name = j and df.job_type[j.job_type] or ''
+        if JOBS[name] then
+            local u = read(function() return dfhack.job.getGeneralRef(j, df.general_ref_type.UNIT_PATIENT):getUnit() end)
+            if u then
+                local taken = read(function() return dfhack.job.getWorker(j) ~= nil end) == true
+                if not out[u.id] or taken then out[u.id] = {job = name, taken = taken or nil} end
+            end
+        end
+        link = link.next
+    end
+    return out
+end
+
+-- everybody DF wants care for, as he is at this look; one of them dead since the last: into `lost`
+local function watch(st, now, zs, units)
+    local jobs_, care, changed = read(standing) or {}, {}, false
+    for _, u in ipairs(units) do
+        if hurt(u) then
+            local was, j = st.care[tostring(u.id)], jobs_[u.id] or {}
+            local rec = {at = type(was) == 'table' and (tonumber(was.at) or now) <= now and was.at or now, seen = now, name = called(u),
+                         bed = in_hospital(u, zs) or nil, bled = (bleeds(u) or type(was) == 'table' and was.bled) or nil,
+                         blood = math.floor(blood(u) * 100 + 0.5), job = j.job, taken = j.taken,
+                         thirst = read(function() return u.counters2.thirst_timer end), hunger = read(function() return u.counters2.hunger_timer end)}
+            for _, n in ipairs(NEEDS) do
+                if not rec.need and read(function() return u.health.flags[n] end) == true then rec.need = n:gsub('^rq_', '') end
+            end
+            care[tostring(u.id)] = rec
+        end
+    end
+    for key, was in pairs(st.care) do
+        local u = not care[key] and type(was) == 'table' and read(function() return df.unit.find(tonumber(key)) end)
+        if u and read(function() return dfhack.units.isDead(u) end) == true then
+            was.id, was.hours, was.at, was.seen = tonumber(key), ((tonumber(was.seen) or now) - (tonumber(was.at) or now)) // HOUR, now, nil
+            table.insert(st.lost, was)
+            while #st.lost > LOST_MAX do table.remove(st.lost, 1) end
+            changed = true
+        end
+    end
+    changed = changed or next(care) ~= nil or next(st.care) ~= nil
+    st.care = care
+    return changed
+end
+
 -- one look: the book brought up to now. Returns the rows of those who wait.
 function look(st, now)
     local zs, rows, here, changed = zones(), {}, {}, false
@@ -103,6 +159,7 @@ function look(st, now)
             st.hurt[key], changed = nil, true
         end
     end
+    if read(function() return watch(st, now, zs, U.citizens(false, true)) end) then changed = true end
     table.sort(rows, function(a, b)
         if (a.bleeding or false) ~= (b.bleeding or false) then return a.bleeding == true end
         if a.blood ~= b.blood then return a.blood < b.blood end
@@ -153,6 +210,7 @@ function report()
         if not held[tostring(j.job.id)] and read(function() return j.job.flags.do_now end) ~= true then out.first = out.first + 1 end
     end
     out.waits, out.n, out.died, out.healed = st.waits, tonumber(st.n) or 0, tonumber(st.died) or 0, tonumber(st.healed) or 0
+    out.lost = st.lost
     if out.n > 0 then out.mean_hours = (tonumber(st.sum) or 0) // out.n end
     for _, w in ipairs(st.waits) do out.worst_hours = math.max(out.worst_hours or 0, tonumber(w.hours) or 0) end
     return out

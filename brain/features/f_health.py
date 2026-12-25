@@ -209,6 +209,19 @@ def patient_note(s, ctx, proposals, notes) -> None:
 
 # --- 2.9 the wounded ---------------------------------------------------------------------------
 
+def lost_why(r: dict) -> str | None:
+    """(0.112) Why care came too late for this one of `wounded.lost`, or None: dead within a day of his wound (12 of the 14
+    of the night of 24 Dec that bled or choked: hours after the bird struck), which no hospital would have mended."""
+    if (_num(r.get("thirst")) or 0) >= 50000 or (_num(r.get("hunger")) or 0) >= 75000:
+        return ("thirst" if (_num(r.get("thirst")) or 0) >= 50000 else "hunger") + (" in a hospital bed" if r.get("bed") else ", never in a bed")
+    if (_num(r.get("hours")) or 0) < 24:
+        return None
+    need = str(r.get("need") or "").replace("_", " ")
+    what = f"still waiting for {need}" if need else "nothing asked for him"
+    job = "" if not r.get("job") else ", a dwarf on the way" if r.get("taken") else ", the job stood and nobody took it"
+    return ("" if r.get("bed") else "never in a bed, ") + what + job
+
+
 def wounded_rule(s, ctx, proposals, notes) -> None:
     w = _sec(s, "wounded")
     if not w or not _on(ctx, "health_wounded_on"):
@@ -223,6 +236,10 @@ def wounded_rule(s, ctx, proposals, notes) -> None:
                         for r in _l(w.get("list"))[:3] if isinstance(r, dict))
         notes.append(f"{w['waiting']} wounded out of a hospital bed: {who}"
                      + (f"; so far {w['n']} waited {w.get('mean_hours')} hours on average, {w.get('worst_hours')} at worst" if w.get("n") else ""))
+    lost = [(r, lost_why(r)) for r in _l(w.get("lost")) if isinstance(r, dict) and 0 <= ctx.now - (_num(r.get("at")) or 0) < 28 * TICKS_PER_DAY]
+    late = [f"{r.get('name')} ({r.get('hours')} hours after the wound: {why})" for r, why in lost if why]
+    if late:
+        notes.append(f"died for want of care: {'; '.join(late[-3:])}")
 
 
 # --- 6.1 the care judged -------------------------------------------------------------------------

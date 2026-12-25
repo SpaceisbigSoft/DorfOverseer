@@ -828,6 +828,7 @@ function get_petitions()
                     local data = d.data[e.type]
                     if data and data.reason ~= nil then e.reason = df.history_event_reason[data.reason] end
                 end)
+                pcall(function() reqscript('ai-guests').petition(e, a, d) end)      -- (0.112) an artifact asked for, a service
                 table.insert(out.pending, e)
             end
         end
