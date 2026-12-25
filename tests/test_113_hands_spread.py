@@ -18,7 +18,7 @@ sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "brain")]
 from harness import finish, test  # noqa: E402
 import test_bridge_memory as BM  # noqa: E402
 import planner_bench_spread as S  # noqa: E402
-from planner_core import Memory, PLANNER_CONFIG as CFG  # noqa: E402
+from planner_core import Memory, PLANNER_CONFIG as CFG, abs_tick  # noqa: E402
 from planner_orders import _order_slots_rule  # noqa: E402
 
 DATA = json.loads((ROOT / "tests/fixtures/f113/benches.json").read_text(encoding="utf-8"))
@@ -53,6 +53,9 @@ def _():
     s["orders"].append({"id": 9, "recipe": "stone_door", "by_ai": True, "active": True, "amount_left": 1, "jobs": None})
     assert ask(s, m) == {"type": "order_slots", "spread": True, "kind": "Masons", "shops": [11, 619, 941], "max": 3}
     assert ask(s, Memory()) is None, "a number nobody here set is the player's"
+    s, m = DATA["states"]["257-autumn"], Memory()
+    S.record(ask(s, m), {"ok": False, "rejected": True}, m, abs_tick(s))
+    assert ask(s, m) is None and ask({**s, "date": {**s["date"], "tick": s["date"]["tick"] + 15 * 1200}}, m), "refused: a fortnight's rest"
 
 
 @test("brain: a bench with named workers, a least skill, cut off or in a mood is not counted; nor is one bench alone")
@@ -172,6 +175,19 @@ def _():
     assert r["dry"] and r["nosave"] and r["ok"] and r["again"] and r["more"] and r["yours"] and r["kind"] and r["old"], r
     assert r["set"] == "11,619,941" and r["max"] == "2,2,3", r
     assert r["lifted"] == 2 and r["left"] == "1,2,4,5,6,8", ("a worked, a player's, a do-now, a begun and a tied job stay", r)
+
+
+@test("effect: seen when the benches take so many; the measure counts the lopsided kinds of the real states")
+def _():
+    from effects import hands_spread as E
+    s = copy.deepcopy(DATA["states"]["257-winter"])
+    a = ask(s)
+    assert E._spread(s, s, a, {"set": [11, 619, 941]}) is False and E._lopsided(s) == 1
+    assert E._lopsided({}) is None and E._spread(s, {}, a, {}) is None and E._spread(s, s, {"workshop_id": 1, "max": 10}, {}) is None
+    for w in s["order_desk"]["workshops"]:
+        if w["id"] in a["shops"]:
+            w["max_orders"] = 2
+    assert E._spread(s, s, a, {"set": [11, 619, 941]}) is True
 
 
 if __name__ == "__main__":

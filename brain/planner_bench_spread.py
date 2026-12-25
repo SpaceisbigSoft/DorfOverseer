@@ -23,6 +23,7 @@ from util import int_or_none as _int
 CONFIG = {"orders_spread_on": True}
 RULE = "bench_spread"
 CROWD, SLOTS_LEAST, SLOTS_DF = 3, 2, 5
+REST_DAYS = 14                      # the same asked for the same kind again: refused, or the benches did not keep it
 
 
 def on(cfg) -> bool:
@@ -95,11 +96,14 @@ def spread_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     from planner_core import Proposal
     if ctx.memory is None or not on(ctx.cfg) or {"orders", "order_desk"} & set(_d(s.get("_errors"))):
         return
-    ours, wait = _d(ctx.memory.ext.get(RULE)), _unplaced(s)
+    from planner_core_base import TICKS_PER_DAY, abs_tick
+    book, wait, now = _d(ctx.memory.ext.get(RULE)), _unplaced(s), abs_tick(s)
+    ours, asked = _d(book.get("slots")), _d(book.get("asked"))
     due = []
     for kind, ws in benches(s).items():
         p = plan_kind(kind, ws, wait.get(kind, 0), ours)
-        if p:
+        last = _d(asked.get(kind))
+        if p and not (last.get("max") == p[1] and 0 <= now - (_int(last.get("at")) or 0) < REST_DAYS * TICKS_PER_DAY):
             due.append((-max(_jobs(w) for w in ws), kind, p))
     if due:                                         # the longest line first; the next kind the next time
         _n, kind, (ids, n, why) = min(due, key=lambda t: t[:2])
@@ -107,8 +111,10 @@ def spread_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 
 def record(action: dict, reply: dict, memory, now: int) -> None:
-    if action.get("type") != "order_slots" or not action.get("spread") or action.get("dry_run") or _d(reply).get("ok") is not True:
+    if memory is None or action.get("type") != "order_slots" or not action.get("spread") or action.get("dry_run"):
         return
     book = memory.ext.setdefault(RULE, {})
-    for i in _l(_d(reply).get("set")):
-        book[str(i)] = reply.get("max")
+    book.setdefault("asked", {})[str(action.get("kind"))] = {"at": now, "max": action.get("max")}
+    if _d(reply).get("ok") is True:
+        for i in _l(reply.get("set")):
+            book.setdefault("slots", {})[str(i)] = reply.get("max")
