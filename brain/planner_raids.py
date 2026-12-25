@@ -353,7 +353,7 @@ def raid_candidates(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=Non
     from planner_mission_outcomes import need_factor
 
     def clear(r) -> tuple[bool, float, float]:
-        need = site_strength(r, cfg) * need_factor(s, r.get("site_id"), memory)      # (0.112) more where it cost dear
+        need = site_strength(r, cfg) * need_factor(s, r.get("site_id"), memory, cfg)      # (0.112) more where it cost dear
         ratio = power / max(1.0, need)
         # (r9, audit A8 #23) no raid_sites (lua/ai-raids failed to load): the
         # site's strength isn't known, so it is never "clearly beaten" (before:
@@ -484,6 +484,11 @@ def raid_candidates(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=Non
             out.append({**r, "policy": "threat", "need": need, "ratio": ratio, "_key": (1, d),
                         "why": f"{reason} ({who}, {stand}): removed before it grows ({ratio:.1f}x its strength)"})
         out.sort(key=lambda t: (t["_key"], t["site_id"]))
+        if on("missions_turns_on", cfg) and on("missions_outcomes_on", cfg):
+            # (0.112) the fort that only strikes back asks tribute in its turn too: before, only the aggressive one ever could
+            from planner_errands import turn_goals
+            from planner_missions import allowed_goals
+            out = [turn_goals(s, [t], memory, cfg, allowed_goals(s))[0] for t in out]
         if not out and not attackers:
             passed.append(f"{why_stance}; no civ attacked the fort in the last {cfg.get('raid_retaliate_years', 3)} "
                           "years and no hostile site is close: no raid")

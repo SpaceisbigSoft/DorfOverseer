@@ -72,25 +72,25 @@ def _row(s: dict, sid) -> dict:
     return next((_d(r) for r in _l(_d(_d(s.get("missions")).get("raid_sites")).get("rows")) if _d(r).get("site_id") == sid), {})
 
 
-def need_factor(s: dict, site_id, memory) -> float:
+def need_factor(s: dict, site_id, memory, cfg=None) -> float:
     """What a site must be beaten by, more for each mission it cost dear: 1, 1.5, 2, 2.5 at most."""
     h = _l(_d(book(memory).get("hard")).get(str(site_id)))
-    if len(h) != 2 or not 0 <= abs_tick(s) - h[1] < HARD_YEARS * TICKS_PER_YEAR:
+    if not on("missions_outcomes_on", cfg) or len(h) != 2 or not 0 <= abs_tick(s) - h[1] < HARD_YEARS * TICKS_PER_YEAR:
         return 1.0
     return 1.0 + 0.5 * min(3, h[0])
 
 
 def need_of(s: dict, t: dict, cfg: dict, memory=None) -> float | None:
-    """The strength an errand must clearly beat, in the raids' measure; None: nobody known to live there (a ruin)."""
+    """The strength an errand must clearly beat, in the raids' measure; None: how many live there isn't known, or nobody does (a ruin)."""
     if not on("missions_need_on", cfg):
         return None
     from planner_raids import site_strength
     r = _row(s, t.get("site_id"))
     pop = _int(t.get("pop")) or _int(r.get("pop"))
-    if not pop and t.get("goal") != "rescue":
+    dear = need_factor(s, t.get("site_id"), memory, cfg)
+    if not pop and (t.get("goal") != "rescue" or dear <= 1):      # (all go for a citizen, once; not again as weak)
         return None
-    return (site_strength({"pop": pop, "type": t.get("type") or r.get("type")}, cfg)
-            * need_factor(s, t.get("site_id"), memory))
+    return site_strength({"pop": pop, "type": t.get("type") or r.get("type")}, cfg) * dear
 
 
 def beats(s: dict, t: dict, squads: list, cfg: dict, memory=None) -> bool:
@@ -299,6 +299,9 @@ def note_watch(s: dict, memory, cfg=None) -> list:
         return []
     for x in reversed(w):                             # the newest first
         days = (now - (_int(x.get("since")) or 0)) // TICKS_PER_DAY
+        if not 0 <= days < WATCH_DAYS:
+            continue
+        keep.append(x)
         after = (f"since the fort's mission to {MISSION_WORDS.get(x.get('goal'), str(x.get('goal')).replace('_', ' '))}"
                  + (f" {x['site']}" if x.get("site") else "") + f" (home {days} day(s) ago)")
         stand = _d(x.get("stand"))
@@ -330,7 +333,5 @@ def note_watch(s: dict, memory, cfg=None) -> list:
                             + (f", {game_text(a, 30)} before" if a else "") + f", {after}",
                             {"event": "feelings", "goal": x.get("goal"), "site": x.get("site"), "civ": x["civ"], "name": who,
                              "trade_before": a, "trade_now": f, "days": days}))
-        if 0 <= days < WATCH_DAYS:
-            keep.append(x)
     b["watch"] = keep[::-1]
     return out

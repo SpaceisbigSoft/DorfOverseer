@@ -43,6 +43,7 @@ def party(s: dict, cfg: dict, target: dict, squads: list, memory=None) -> list:
     away = _away_squads(s)
     able = [q for q in squads if fit(q, cfg, _int(_d(away.get(q.get("id"))).get("gone")) or 0)]
     goal = target.get("goal")
+    need = _party_num(target.get("need"))
     ratio = float(cfg.get("raid_ratio", 2.0))
     if need is None and goal in (*ERRANDS, "rescue"):
         from planner_mission_outcomes import need_of
