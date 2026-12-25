@@ -952,6 +952,12 @@ function well_water(w, tile_fn)
     return 'dry', nil
 end
 
+-- (0.112) a glacier's ice carries people the whole year (lua/ai-ice.lua)
+local function lasting_ice(c)
+    local ok, yes = pcall(function() return reqscript('ai-ice').lasting(c.x, c.y, c.z) end)
+    return ok and yes == true
+end
+
 local function frost_part(cits)
     local out = {wells = {}, zones = {}, on_ice = {}}
     local temps = {}
@@ -962,7 +968,7 @@ local function frost_part(cits)
             local v = temp_at(c.x, c.y, c.z)
             if v then table.insert(temps, v) end
         end
-        if tt and tt.material == FROZEN then table.insert(out.on_ice, {id = c.id, name = c.name}) end
+        if tt and tt.material == FROZEN and not lasting_ice(c) then table.insert(out.on_ice, {id = c.id, name = c.name}) end
     end
     for _, w in ipairs(wells()) do
         local water, outside, depth = well_water(w)

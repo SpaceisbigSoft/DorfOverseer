@@ -351,7 +351,7 @@ function find_hall_site(kind)
     local last = 'no open, flat ground the dwarves can reach within ' .. KEEP_COURT_REACH .. ' tiles of the way in'
     local nearest_why
     for _, a in ipairs(anchors) do
-        for z = a.z - KEEP_COURT_LEVELS, a.z + 1 do
+        for _, z in ipairs(levels_near(a.z, a.z - KEEP_COURT_LEVELS, a.z + 1)) do      -- (0.112) the ground before the rock under it
             for y = a.y - KEEP_COURT_REACH, a.y + KEEP_COURT_REACH do
                 if os.clock() > deadline then cut = true break end
                 for x = a.x - KEEP_COURT_REACH, a.x + KEEP_COURT_REACH do

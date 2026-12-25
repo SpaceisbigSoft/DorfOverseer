@@ -22,6 +22,26 @@ local U = reqscript('ai-util')
 
 WATER_ZONES_KEY = 'ai-overseer/water_zones'     -- (ai-builder-farms' own key)
 
+-- (0.112 4.9) The ice of a glacier never melts: there it is ground, dug like rock with rock under it. A frozen brook,
+-- pool or sea is water that waits for spring, also beside a glacier, so the tile's own biome decides. Off: every ice
+-- is water, as before 0.112 (and no fort is founded on a glacier).
+ICE_GROUND_ON = true
+local BIOME = {}          -- region tile -> is it a glacier (for one map)
+function lasting(x, y, z)
+    if not ICE_GROUND_ON then return false end
+    local ok, yes = pcall(function()
+        local rx, ry = dfhack.maps.getTileBiomeRgn(x, y, z)
+        if type(rx) == 'table' or type(rx) == 'userdata' then rx, ry = rx.x, rx.y end
+        if not rx then return false end
+        local world = tostring(df.global.world.cur_savegame.save_dir)
+        if BIOME.of ~= world then BIOME = {of = world} end
+        local k = rx * 100000 + ry
+        if BIOME[k] == nil then BIOME[k] = df.biome_type[dfhack.maps.getBiomeType(rx, ry)] == 'GLACIER' end
+        return BIOME[k]
+    end)
+    return ok and yes == true
+end
+
 -- Pure: is this zone the AI's 3x3 round water tile (x, y, z)? `z` is
 -- {kind, x1, y1, x2, y2, z}.
 function is_ai_zone(zn, x, y, z)

@@ -137,7 +137,7 @@ function water_reach_words(kinds, from)
     end
     if not best then return '' end
     return ('the nearest %s is %d tiles off (x%d y%d elevation %d)'):format(REACH_WORDS[best.kind] or best.kind,
-        best.d, best.n.x, best.n.y, ez(best.n.z))
+        math.floor(best.d + 0.5), best.n.x, best.n.y, ez(best.n.z))      -- (0.112: the middle of the dwarves is no whole number)
 end
 
 -- (0.105.3) Hammerstirred (2 Nov): the surface pond lay 51 tiles from the

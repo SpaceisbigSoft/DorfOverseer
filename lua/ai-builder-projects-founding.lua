@@ -53,12 +53,22 @@ function found_center()
     return {x = xs[(#xs + 1) // 2], y = ys[(#ys + 1) // 2], z = bz, what = 'the dwarves'}
 end
 
+-- (0.112 4.9) a glacier's ice is ground (lua/ai-ice.lua lasting); not where ai-ice can't be had
+FOUND_ICE_DEPTH = 20     -- levels the shaft may go down through it: the first level needs rock, not ice
+function ground_ice(t, x, y, z)
+    if not t or t.material ~= 'FROZEN_LIQUID' or t.liquid then return false end
+    local ok, yes = pcall(function() return reqscript('ai-ice').lasting(x, y, z) end)
+    return ok and yes == true
+end
+
 -- The column under a surface tile: {depth to the first rock level, or nil}
 -- or nil, why (aquifer, water, cavern, warm stone, open space, not natural).
 function found_column(x, y, z, read)      -- read (0.109): the survey's own, which stops when its slice is spent
     local rock
     read = read or tile_info
-    for d = 1, FOUND_MAX_DEPTH do
+    local ice = false
+    for d = 1, FOUND_ICE_DEPTH do
+        if d > FOUND_MAX_DEPTH and not ice then break end
         local t = read(x, y, z - d)
         if not t then return nil, 'the map ends' end
         if t.aquifer then return nil, ('an aquifer %d level(s) down'):format(d) end
@@ -66,7 +76,11 @@ function found_column(x, y, z, read)      -- read (0.109): the survey's own, whi
         if t.feature then return nil, ('a cavern %d level(s) down'):format(d) end
         if t.warm then return nil, ('warm stone %d level(s) down'):format(d) end
         if t.shape ~= 'WALL' then return nil, ('open space %d level(s) down'):format(d) end
-        if not NATURAL[t.material] then return nil, ('%s %d level(s) down'):format(tostring(t.material), d) end
+        local frozen = ground_ice(t, x, y, z - d)
+        ice = ice or frozen
+        if not NATURAL[t.material] and not frozen then
+            return nil, ('%s %d level(s) down'):format(t.material == 'FROZEN_LIQUID' and 'frozen water' or tostring(t.material), d)
+        end
         -- and around it: digging the stair opens its sides to anything beside
         for _, n in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}) do
             local nt = read(x + n[1], y + n[2], z - d)
@@ -77,9 +91,10 @@ function found_column(x, y, z, read)      -- read (0.109): the survey's own, whi
             -- channel): the shaft would open into it
             if nt and nt.shape ~= 'WALL' then return nil, ('open space beside it %d level(s) down'):format(d) end
         end
-        if t.material ~= 'SOIL' and not rock then rock = d end
+        if t.material ~= 'SOIL' and not frozen and not rock then rock = d end
         if rock and d >= rock then break end
     end
+    if ice and not rock then return nil, ('ice and no rock %d level(s) down'):format(FOUND_ICE_DEPTH) end
     return {rock = rock}
 end
 
