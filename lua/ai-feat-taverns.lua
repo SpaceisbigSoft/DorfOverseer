@@ -303,7 +303,8 @@ end
 FEATURE = {
     name = 'taverns',
     actions = {public_tavern = public_tavern, tavern_drink = tavern_drink,
-               study_term = function(a) return reqscript('ai-society-study').study_term(a) end},     -- (0.111)
-    dry_ok = {'public_tavern', 'tavern_drink', 'study_term'},
-    sections = {taverns = report},
+               study_term = function(a) return reqscript('ai-society-study').study_term(a) end,     -- (0.111)
+               rent_rooms = function(a) return reqscript('ai-guests').rent_rooms(a) end},           -- (0.112)
+    dry_ok = {'public_tavern', 'tavern_drink', 'study_term', 'rent_rooms'},
+    sections = {taverns = report, guests = function() return reqscript('ai-guests').report() end},
 }

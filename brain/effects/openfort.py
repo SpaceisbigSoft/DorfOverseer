@@ -1,6 +1,7 @@
 """(0.111) What the open fort's package promises: guests counted, promises kept, time for the scholars. Read by the effect ledger."""
 PACKAGE = "4.4"
-SWITCH = ["taverns_guests_on", "taverns_company_on", "taverns_study_on"]
+SWITCH = ["taverns_guests_on", "taverns_company_on", "taverns_study_on", "taverns_hospital_on", "taverns_asks_on", "taverns_rooms_on",
+          "taverns_marked_on"]
 TITLE = "A fort open to guests that they don't drink dry, and a library that writes"
 
 
@@ -56,11 +57,29 @@ def _wrote(before, now, action, result):
     return None if a is None or b is None else b > a
 
 
-EFFECTS = [{"action": "petition_orders", "what": "DF's own orders read as they were set", "within_days": 5, "check": _orders},
+def _room(r, key):
+    return _n(_d(_d(_d(r).get("guests")).get("residents")).get(key))
+
+
+def _rented(before, now, action, result):
+    """The taverns hold more bedrooms than before, or fewer where they were given back."""
+    a, b = _room(before, "rooms"), _room(now, "rooms")
+    return None if a is None or b is None else b < a if action.get("back") else b > a
+
+
+def marked(r):
+    return _n(_d(_d(r).get("guests")).get("marked_n"))
+
+
+EFFECTS = [{"action": "rent_rooms", "what": "the taverns' guest rooms are as many as asked for", "within_days": 3, "check": _rented},
+           {"action": "petition_orders", "what": "DF's own orders read as they were set", "within_days": 5, "check": _orders},
            {"action": "answer_petition", "what": "the petition waits no more", "within_days": 5, "check": _answered},
            {"action": "study_term", "what": "one more work of the fort's own", "within_days": 168, "check": _wrote,
             "when": lambda action, result: not action.get("release")}]
 MEASURES = [{"name": "residents, of a hundred citizens", "read": residents_share, "good": "<= 25", "over": "last"},
+            {"name": "residents without a room", "read": lambda r: _room(r, "roomless"), "good": "<= 0", "over": "last"},
+            {"name": "guest rooms a resident holds", "read": lambda r: _room(r, "taken"), "good": ">= 0", "over": "last"},
+            {"name": "vampires, plotters and disguised among the visitors", "read": marked, "good": "<= 0", "over": "last"},
             {"name": "visitors about", "read": visitors, "good": ">= 0", "over": "last"},
             {"name": "the oldest petition's days", "read": oldest, "good": "<= 60", "over": "last"},
             {"name": "works the fort wrote itself", "read": own_works, "good": ">= 1", "over": "last"}]

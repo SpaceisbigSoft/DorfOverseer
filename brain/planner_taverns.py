@@ -136,6 +136,9 @@ def heard(s: dict, cfg: dict):
     rows = _l(_d(_d(s.get("threats")).get("were")).get("outsiders"))
     if any(isinstance(x, dict) and not x.get("caged") and x.get("trader") is not True for x in rows):
         return "were"
+    from planner_openfort import vampire_guest               # (0.112)
+    if vampire_guest(s, cfg):
+        return "vampire"
     if s.get("civ_alert") is True:
         return "danger"
     try:
@@ -161,6 +164,7 @@ def shut_cause(s: dict, memory, cfg: dict):
         seen = [now, live]
     if live:
         return live, left(seen[0], quiet), ("a werebeast is known among the visitors" if live == "were"
+                                            else "a vampire is known among the visitors" if live == "vampire"
                                             else "a danger is about")
     h = heist_lockout(s, memory, cfg)
     if h:
@@ -448,7 +452,7 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
     x, t, r = memory.ext["taverns"], action.get("type"), _d(reply)
     if action.get("dry_run"):
         return
-    if t == "location_access" and action.get("door") in FLAGS and r.get("ok") is True:
+    if t == "location_access" and action.get("door") in FLAGS and not action.get("hospital") and r.get("ok") is True:
         doors = dict(_d(x.get("doors")))
         doors.update({str(i): [action["door"], now] for i in _l(r.get("changed")) if _int(i) is not None})
         x["doors"] = doors

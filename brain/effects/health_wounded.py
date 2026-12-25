@@ -42,11 +42,21 @@ def _worst(report):
     return max([r.get("hours") or 0 for r in rows if isinstance(r, dict) and r.get("bled")] or [0])
 
 
+def _late(report):
+    """Of the lost, those care came too late for: a day and more after the wound, or thirsty or starved to death."""
+    if not _w(report):
+        return None
+    rows = _w(report).get("lost") or []
+    return sum(1 for r in (rows if isinstance(rows, list) else []) if isinstance(r, dict) and (
+        (r.get("hours") or 0) >= 24 or (r.get("thirst") or 0) >= 50000 or (r.get("hunger") or 0) >= 75000))
+
+
 EFFECTS = [{"action": "wounded_first", "what": "a bleeding dwarf is in a hospital", "within_days": 1, "check": _fetched}]
 MEASURES = [
     {"name": "hours to a hospital, mean", "read": lambda r: _n(r, "mean_hours"), "good": "<= 24"},
     {"name": "hours to a hospital, the worst of the bleeding", "read": _worst, "good": "<= 24"},
     {"name": "died before a hospital (all so far)", "read": lambda r: _n(r, "died"), "good": "<= 0"},
+    {"name": "died for want of care (the last 30 lost)", "read": _late, "good": "<= 0"},
     {"name": "wounded waiting now", "read": lambda r: _n(r, "waiting"), "good": "<= 3"},
 ]
 DONE = "every bleeding dwarf is in a hospital within 24 hours (1,200 ticks) and nobody dies waiting for one, outside a fight"
