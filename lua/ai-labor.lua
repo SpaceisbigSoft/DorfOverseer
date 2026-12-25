@@ -117,6 +117,7 @@ function rec_member_ids()
             if id then set[id] = true end
         end
     end)
+    pcall(function() for id in pairs(reqscript('ai-society-study').member_ids()) do set[id] = true end end)   -- (0.111) scholars at study
     return set
 end
 

@@ -21,12 +21,13 @@ from digest import _d, _l
 from planner_core import TICKS_PER_YEAR, abs_tick
 from util import int_or_none as _int
 
-__all__ = ["CONFIG", "guild_word", "halls_modest", "note_petitions", "open_fort"]
+__all__ = ["CONFIG", "guild_word", "hall_left", "halls_modest", "note_petitions", "open_fort"]
 
 CONFIG = {
     "homes_guildhalls_on": True,       # (4.4) a trade that keeps asking gets one modest hall
     "homes_guild_asks": 3,             # so many times in a year
     "homes_guild_halls": 4,            # so many halls at most in a fort whose leaning is against them
+    "homes_hall_left": 224,            # (0.111) an agreed hall goes past the building places from so many days left of its year on
     "homes_open_fort_on": True,        # (4.4) visitors welcome where the Rules line "Taverns" says open (the owner, 25 Dec)
 }
 WISHES_MAX, IDS_MAX = 12, 6
@@ -72,6 +73,14 @@ def note_petitions(s: dict, memory, cfg: dict) -> None:
             del book[k]
     for k in sorted(book, key=lambda k: book[k]["at"][-1])[:max(0, len(book) - WISHES_MAX)]:
         del book[k]
+
+
+def hall_left(cfg: dict) -> int:
+    """(0.111) From how many days left of its year an agreed hall takes a place of its own. The night of 24 Dec: eight
+    temple levels of grown forts stood 66, 87, 100, 116, 187, 218, 791 days after they were begun and three not at all;
+    begun at 112 days left (as before; 112 in the config brings it back) half of the promises would have been broken."""
+    v = _int(_d(cfg).get("homes_hall_left"))
+    return v if v is not None and _on(cfg, "homes_guildhalls_on") else 112
 
 
 def halls_modest(w: dict, traits: dict, cfg: dict) -> bool:

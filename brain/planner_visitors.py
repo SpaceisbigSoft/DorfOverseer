@@ -380,19 +380,19 @@ def residency_verdict(e: dict, s: dict, cfg: dict, stance: str, memory=None) -> 
     if cursed(s, cfg, e.get("applicant")):
         return False, "a werebeast"
     no = full(s, cfg)
-    if no:
-        return False, f"no place for another resident ({no})"
     kind = residency_kind(e)
     fighters = petition_orders_wanted(s, cfg)
     if kind in ("mercenary", "monster_hunter") and not fighters.get(kind):
         return False, f"a {kind.replace('_', ' ')} (Militarism doesn't take them)"
     if stance == "accept":
-        return True, "a welcoming fort"
+        return (False, f"no place for another resident ({no})") if no else (True, "a welcoming fort")
     traits = _traits(s) if isinstance(s.get("settings"), dict) else {}
     o = traits.get("outsiders", 0) or 0
     room = residency_room(s, cfg)
     if room:
         return False, f"no room for a guest ({room})"
+    if no:
+        return False, f"no place for another resident ({no})"
     if memory is not None and heist_lockout(s, memory, cfg):
         return False, "a heist lately: the fort is shut to visitors"
     count = _d(_d(s.get("locations")).get("count"))

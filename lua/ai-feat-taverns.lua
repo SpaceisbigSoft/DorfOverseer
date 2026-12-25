@@ -282,6 +282,7 @@ end
 
 function report()
     local out = {public = {}, levels = {}, how = setting()}
+    pcall(function() out.study = reqscript('ai-society-study').tend() end)     -- (0.111) the scholars' terms
     for _, r in ipairs(levels()) do
         local zone = r.zone
         r.zone = nil
@@ -298,7 +299,8 @@ end
 
 FEATURE = {
     name = 'taverns',
-    actions = {public_tavern = public_tavern, tavern_drink = tavern_drink},
-    dry_ok = {'public_tavern', 'tavern_drink'},
+    actions = {public_tavern = public_tavern, tavern_drink = tavern_drink,
+               study_term = function(a) return reqscript('ai-society-study').study_term(a) end},     -- (0.111)
+    dry_ok = {'public_tavern', 'tavern_drink', 'study_term'},
     sections = {taverns = report},
 }

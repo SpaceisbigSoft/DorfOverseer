@@ -317,14 +317,16 @@ def _location_petition_rules(s: dict, cfg: dict, proposals: list, notes: list, r
         # refused (Teacheroar: "already 3 unfinished building projects" 11 times
         # while its year ran from 335 days left to 148)
         limit = int(_d(s.get("projects")).get("max_open") or 2)
-        if left < 112:
+        from planner_petitions import hall_left     # (0.111) a hall takes 66-218 days: not only the last 112
+        late = left < hall_left(cfg)
+        if late:
             action["urgent"] = True
         elif len(open_) >= limit:
             notes.append(f"{_wish_words(w)} (agreed) waits for a building slot ({left} days left of the year)")
             return
         proposals.append(Proposal("petition_build", action,
                                   f"the fort agreed to {_wish_words(w)}: build it ({left} days left of the year)",
-                                  4 if left < 112 else 5))
+                                  4 if late else 5))
     if not pending:
         return
     if young_fort(s, cfg):
