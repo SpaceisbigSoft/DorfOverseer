@@ -11,13 +11,13 @@ many tokens the test took. Doesn't need the game running.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from backends import BackendUnavailable, get_backend, scrub  # noqa: E402
-from strategist import check_answer  # noqa: E402
 
 HELP = """
 How to set it up (pick one):
@@ -65,6 +65,16 @@ def ruler(spend: bool = False) -> int:
     return 1 if bad else 0
 
 
+def answered(text) -> bool:
+    """Is it the asked JSON (words or a code fence around it do no harm)?"""
+    text = str(text or "")
+    try:
+        got = json.loads(text[text.index("{"):text.rindex("}") + 1])
+    except ValueError:
+        return False
+    return isinstance(got, dict) and got.get("note") == "connection works"
+
+
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
@@ -91,8 +101,7 @@ def main() -> int:
             print("\nCheck the key in .env, and that its Console organization has credits.")
         return 1
 
-    answer = check_answer(reply.text, set(), set(), set())
-    ok = answer.note == "connection works"
+    ok = answered(reply.text)
     print(f"Reply: {reply.text.strip()[:200]}")
     print(f"Model: {reply.model}")
     print(f"Tokens: {reply.input_tokens} in, {reply.output_tokens} out, "

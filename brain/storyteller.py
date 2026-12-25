@@ -83,7 +83,7 @@ def maybe_tell(state: dict, memory, bank, backend, today=None) -> StoryOutcome:
     # (r4 W2) the chronicle obeys the strategist's back-off (a failing or limited connection, and
     # the 28-day stop when pay-as-you-go extra usage was in play)
     from planner import abs_tick as _abs
-    from review import backoff_active
+    from backends import backoff_active
     bo = backoff_active(memory, _abs(state))
     if bo:
         out.say.append("AI chronicle skipped: the AI connection waits (" + ("extra usage was in play"
@@ -101,11 +101,10 @@ def maybe_tell(state: dict, memory, bank, backend, today=None) -> StoryOutcome:
         reply = backend.ask(INSTRUCTIONS, msg, important=False,
                             effort={"model": "small", "thinking": 0, "answer_tokens": ANSWER_TOKENS})
     except Exception as e:  # noqa: BLE001 - a connection problem: no story this season
-        from review import note_failure, _scrub
-        from backends import is_rate_limit
+        from backends import is_rate_limit, note_failure, safe_error
         if is_rate_limit(e) or getattr(e, "overage", False):
             note_failure(memory, _abs(state), e)      # (r4 W2) a limit or extra usage: every AI call waits
-        out.say.append(f"AI chronicle failed: {type(e).__name__}: {_scrub(e)[:160]}")
+        out.say.append(f"AI chronicle failed: {type(e).__name__}: {safe_error(e)[:160]}")
         return out
     out.used = reply.budget_tokens
     from planner import abs_tick
