@@ -25,9 +25,9 @@ Not before both have happened:
 5. **The files, their tests, their settings** (`strategist_shadow`, `strategist_model_top`, `strategist_model_events`, the review clocks). **`strategist_backend` stays: the ruler reads it.** So does `strategist_model` as `ruler_call`'s last resort, or give that a default of its own.
 6. The panel's AI tab: its switch and the review counters. The ruler's card takes their place.
 
-**Tests:** 48 test files name `strategist`, some 100 name `review` (most only as a word), 4 `steer_guard`, 2 `ai_window`. Whole files that go: `test_strategist`, `test_strategist_sections`, `test_fix26_strategist`, `test_r4_k1`, most of `test_r4_k5` and `test_r29_w9`. The rest lose single cases.
+**Tests:** some 50 test files name `strategist`, some 100 name `review` (most only as a word), 4 `steer_guard`, 2 `ai_window`. Whole files that go: `test_strategist`, `test_strategist_sections`, `test_fix26_strategist`, `test_r4_k1`, most of `test_r4_k5` and `test_r29_w9`. The rest lose single cases.
 
-**Proof:** replay of the 41 saved reports, plans the same byte for byte before and after (the strategist was off in every one of them); then `ruler_scripted` on the bench.
+**Proof:** replay of the 41 saved reports, plans the same byte for byte before and after (the strategist is off as shipped); then `ruler_scripted` on the bench.
 
 **Parked, not part of this:** `rule_writer.py` (214, never run) and `experiment.py` (782). `experiment` is used by nine others for its time reader and tables, so it stays.
 
