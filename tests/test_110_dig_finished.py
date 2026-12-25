@@ -32,7 +32,7 @@ ROWS = [{"days": 1810, "e": 8, "id": 814, "kind": "Bridge", "reach": False, "x":
 
 
 def state(mode=True, **kw):
-    lv = {"1348": {"level": 99, "kind": "dining", "closed": True}, "1352": {"level": 99, "kind": "dining", "closed": True},
+    lv = {"1348": {"level": 99, "kind": "dining", "closed": True, "sure": True}, "1352": {"level": 99, "kind": "dining", "closed": True},
           "1363": {"level": 101, "kind": "library"}, "1373": {"kind": "old level", "closed": True}}
     return dict({"built_watch": {"n": 5, "list": [dict(r) for r in ROWS], "done": 938},
                  "finished": {"mode": mode, "pieces": lv, "closed": 9, "whole": 8,
@@ -70,6 +70,12 @@ def _():
     assert acts == [], "its age is not the time it has been out of reach (review 9)"
     assert ask(s, m, day + 80 * TICKS_PER_DAY)[0] == []
     assert ask(s, m, day + 84 * TICKS_PER_DAY)[0] == [{"type": "pieces_drop", "ids": [1348]}]
+    F.record({"type": "pieces_drop", "ids": [1348]}, {"ok": False, "rejected": True}, m, day + 84 * TICKS_PER_DAY)
+    assert ask(s, m, day + 85 * TICKS_PER_DAY)[0] == [] and ask(s, m, day + 92 * TICKS_PER_DAY)[0], "refused: not every cycle"
+    old = state()                                                      # an outline alone proves nothing: never asked for
+    old["built_watch"]["list"] = s["built_watch"]["list"]
+    del old["finished"]["pieces"]["1348"]["sure"]
+    assert not [a for a in ask(old, m, day + 100 * TICKS_PER_DAY)[0] if a["type"] == "pieces_drop"]
     ok = state()
     ok["built_watch"]["list"] = [dict(ROWS[1], reach=True, days=260)]
     ask(ok, m, day + 85 * TICKS_PER_DAY)                               # in reach once: its clock starts anew
@@ -231,6 +237,7 @@ def _():
     p = {k: (v.level, v.kind, v.closed) for k, v in sec.pieces.items()}
     assert p == {"1": (10, "dining", True), "2": (10, "dining", True), "4": (11, "bedrooms", True), "6": (11, "bedrooms", True),
                  "7": (None, "old level", True)}, p
+    assert [k for k, v in sec.pieces.items() if v.sure] == ["4", "6"] or {k for k, v in sec.pieces.items() if v.sure} == {"4", "6"}
     lv = {r.id: (r.left, r.zone) for r in sec.levels.values()}
     assert lv == {10: (2, True), 11: (2, False)} and sec.closed == 3 and sec.whole == 1, (lv, sec.closed, sec.whole)
 

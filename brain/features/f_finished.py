@@ -57,7 +57,7 @@ def unbuilt(s: dict) -> list:
         lv = _d(levels.get(str(r.get("id"))))
         out.append({"id": r.get("id"), "kind": r.get("trap") or r.get("kind"), "days": int(r["days"]), "cause": cause,
                     "thing": thing, "owner": OWNER.get(cause, "nobody yet"), "level": lv.get("level"), "level_kind": lv.get("kind"),
-                    "closed": lv.get("closed") is True, "held": r.get("suspended") is True or r.get("nojob") is True,
+                    "closed": lv.get("closed") is True, "sure": lv.get("sure") is True, "held": r.get("suspended") is True or r.get("nojob") is True,
                     "x": r.get("x"), "y": r.get("y"), "e": r.get("e")})
     return out
 
@@ -97,9 +97,10 @@ def finished_rule(s, ctx, proposals, notes) -> None:
                                   f"{len(late)} piece(s) of furniture have their parts and nobody has come to build them (a "
                                   f"{late[0]['kind']} for {late[0]['days']} days): they are done first", 4))
     cut = cut_since(s, rows, ext, ctx.now)
-    lost = [r for r in mine if r["cause"] == "reach" and r["days"] >= cfg["finished_drop_days"] and r["kind"] not in KEEP
+    lost = [r for r in mine if r["sure"] and r["cause"] == "reach" and r["days"] >= cfg["finished_drop_days"] and r["kind"] not in KEEP
             and ctx.now - cut.get(str(r["id"]), ctx.now) >= cfg["finished_cut_days"] * TICKS_PER_DAY]
-    if lost and x.get("mode") is True:
+    at = ext.get("drop_at")         # (one the game refused is not asked for again every cycle)
+    if lost and x.get("mode") is True and (not isinstance(at, int) or not 0 <= ctx.now - at < cfg["finished_again_days"] * TICKS_PER_DAY):
         proposals.append(Proposal("pieces_drop", {"type": "pieces_drop", "ids": [r["id"] for r in lost[:12]]},
                                   f"{len(lost)} piece(s) stand where no dwarf has been able to get for {cfg['finished_cut_days']} "
                                   "days: taken off their levels", 6))
@@ -111,8 +112,9 @@ def finished_rule(s, ctx, proposals, notes) -> None:
 
 
 def record(action, reply, memory, now) -> None:
-    if _d(action).get("type") == "pieces_first" and not _d(action).get("dry_run"):
-        _d(getattr(memory, "ext", None)).setdefault("finished", {})["first_at"] = now
+    k = {"pieces_first": "first_at", "pieces_drop": "drop_at"}.get(_d(action).get("type"))
+    if k and not _d(action).get("dry_run"):
+        _d(getattr(memory, "ext", None)).setdefault("finished", {})[k] = now
 
 
 def journal(s, memory) -> list:

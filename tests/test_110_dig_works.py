@@ -151,7 +151,7 @@ mods = {
   ['ai-builder'] = {cistern_data = function() return G.cis end},
   ['ai-cavern-way'] = {SITE_KEY = 'way', plan_cells = function(p) return p.cells end},
   ['ai-descent'] = {SITE_KEY = 'des'},
-  ['ai-lake-cistern'] = {boxes = function() return {{x1 = 1, y1 = 1, x2 = 2, y2 = 2, z = 1}} end}}
+  ['ai-lake-cistern'] = {HALF = 1, load_state = function() return G.lake or {} end, boxes = function() return {{x1 = 1, y1 = 1, x2 = 2, y2 = 2, z = 1}} end}}
 env.reqscript = function(n) return mods[n] or error(n) end
 assert(load(src, 'works', 't', env))()
 E = env
@@ -194,6 +194,34 @@ def _():
     for x, y, z in ((50, 50, 3), (49, 49, 3), (58, 53, 3), (9, 9, 5), (13, 13, 5)):
         assert any(q[0] <= x <= q[2] and q[1] <= y <= q[3] and q[4] == z for q in b), (x, y, z)
     assert len(b) < 25 and (1, 1, 2, 2, 1) in b, len(b)
+
+
+@lua_test("lua: the sealed cistern by the lake has its tiles too, dug first when it stands (Gemini's review)")
+def _():
+    lua, G, E_ = world()
+    lua.execute("""G.lake = {stage = 'dig', plan = {x = 20, y = 20, zr = 2, zw = 5, tunnel = {{x = 22, y = 20}}, stair = {x = 21, y = 20}}}
+        E.act({on = true, first = {'lake_cistern'}})""")
+    assert [E_.at(*t) for t in ((19, 21, 2), (22, 20, 2), (20, 20, 4), (21, 20, 5), (23, 23, 2))] == ["lake_cistern"] * 4 + [None]
+    assert E_.rank(19, 21, 2) == 1
+    lua.execute("G.lake.stage = 'capped'; E.forget()")
+    assert E_.at(19, 21, 2) is None
+
+
+@lua_test("lua: a mark the game took off a work's tile is put back at its next step, and told in the report; off: as before, for the magma hall alone")
+def _():
+    import test_waterworks as W_
+    for on in (True, False):
+        env, W = W_.irrigation_world()
+        env.marks_again = lambda: on
+        W_.step(env, "irrigation")
+        W_.step(env, "irrigation")
+        p = W.saved["ai-overseer/waterworks"].works.irrigation.plan
+        W_.LUA.globals().P_, W_.LUA.globals().W_ = p, W
+        W_.LUA.execute("for i, c in ipairs(P_.dig) do if i > 2 then W_.set(c.x, c.y, c.z, {designated = true}) end end")
+        n = len(W.designated)
+        assert "left to dig" in W_.step(env, "irrigation").error
+        assert len(W.designated) - n == (2 if on else 0), (on, len(W.designated) - n)
+        assert env.report().works.irrigation.dig_again == (2 if on else None)
 
 
 @lua_test("lua: C's workshop: neither the builder's searches nor the shop search take a work's tile; the record not saved is said")

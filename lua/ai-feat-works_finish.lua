@@ -66,6 +66,19 @@ SOURCES = {
             if p.lever then put(out, 'cistern', {x = p.lever.x, y = p.lever.y, z = p.lever.z or p.well.z}) end
         end
     end,
+    lake_cistern = function(out)
+        local L = reqscript('ai-lake-cistern')
+        local d = L.load_state()
+        local p = d.plan
+        if type(p) ~= 'table' or d.stage == 'capped' then return end
+        for x = p.x - L.HALF, p.x + L.HALF do for y = p.y - L.HALF, p.y + L.HALF do put(out, 'lake_cistern', {x = x, y = y, z = p.zr}) end end
+        for _, t in ipairs(p.tunnel or {}) do put(out, 'lake_cistern', {x = t.x, y = t.y, z = p.zr}) end
+        for z = p.zr + 1, p.zw do
+            put(out, 'lake_cistern', {x = p.x, y = p.y, z = z})
+            if p.stair then put(out, 'lake_cistern', {x = p.stair.x, y = p.stair.y, z = z}) end
+        end
+        if p.lever then put(out, 'lake_cistern', {x = p.lever.x, y = p.lever.y, z = p.lever.z or p.zw}) end
+    end,
     cavern_way = function(out)
         local W = reqscript('ai-cavern-way')
         local d = U.site_get(W.SITE_KEY, {})

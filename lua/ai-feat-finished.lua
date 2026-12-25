@@ -6,7 +6,8 @@ PART_VERSION = '0.109.5'
 -- answered for a piece any more once its level was off the list. Here each unfinished building is given its level,
 -- open or closed, and each closed level what it still lacks; what the piece waits for is ai-feat-built's to say.
 --
---   section finished   {mode} alone while finished_on is off, else {mode, pieces = {[id] = {level, kind, closed}}, levels = {{id, kind, e, left, kinds, zone}}, closed, whole}
+--   section finished   {mode} alone while finished_on is off, else {mode, pieces = {[id] = {level, kind, closed, sure}}, levels = {{id, kind, e, left, kinds, zone}}, closed, whole}
+--                      sure: the level's own drawing has it (only such a one is ever taken off);
 --                      levels: the closed ones that are not finished; zone = false: its room has no zone;
 --                      closed: how many closed levels are on record, whole: of them with nothing left
 --   action finished_mode {on}   the config's finished_on: a level's own furniture may be placed again (ai-feat-built replan)
@@ -98,7 +99,7 @@ function read()
         elseif F().unfinished(b) and not SKIP[F().kind_of(b)] then
             local r = test(b)
             if r then
-                out.pieces[tostring(b.id)] = {level = r.id, kind = r.kind, closed = r.closed or nil}
+                out.pieces[tostring(b.id)] = {level = r.id, kind = r.kind, closed = r.closed or nil, sure = r.mine and true or nil}
                 left[r] = left[r] or {n = 0, kinds = {}}
                 left[r].n = left[r].n + 1
                 local k = F().kind_of(b)
