@@ -591,7 +591,10 @@ class SlotRun:
                                              "run_saves", "source_untouched")})
         elif rows:
             n = {k: sum(x.get("outcome") == k for x in rows) for k in ("pass", "fail", "void")}
-            out.update(outcome="done", why=", ".join(f"{v} {k}" for k, v in n.items()), runs=rows)
+            told_of = {x.get("scenario") for x in rows}
+            missing = [x for x in self.spec["jobs"][job["i"]].get("scenarios") or [] if x not in told_of]
+            out.update(outcome="broke" if missing else "done", runs=rows, why=", ".join(f"{v} {k}" for k, v in n.items())
+                       + (f"; it ended with {code}, never told of: {', '.join(missing)}" if missing else ""))
         else:
             out.update(outcome="done" if code == 0 else "broke", why=job.get("why") or ("" if code == 0 else f"it ended with {code} and left no result: "
                                                                                                     + last_line(Path(job["dir"]) / "log.txt")))
@@ -737,9 +740,12 @@ class Night:
             while not all(s.finished for s in self.slots):
                 try:
                     if ask.exists():
-                        ask.unlink(missing_ok=True)
                         self.stopping = "the night was asked to stop"
-                        self.keep()
+                        try:
+                            ask.unlink(missing_ok=True)
+                            self.keep()
+                        except OSError:              # (still open in the one that wrote it: the next look)
+                            pass
                     now = self.clock()
                     if not 0 <= now - last <= JUMP_S:
                         say(f"The clock went from {datetime.fromtimestamp(last):%H:%M} to {datetime.fromtimestamp(now):%H:%M} between two looks "
@@ -757,17 +763,24 @@ class Night:
                     if not self.stopping:
                         say("Stopping: every game is saved and closed first (some minutes). Please wait.")
                     self.stopping = "stopped by hand"
-                    self.keep()
         finally:
             awake(False)
-        try:
-            self.summary()
-            self.morning()
-        except Exception as e:  # noqa: BLE001  (every game is closed: a night always ends, or the watchdog keeps off the forts)
-            say(f"The summary could not be written whole: {type(e).__name__}: {str(e)[:300]}")
-        self.phase = "done"
-        self.keep()
+        for step in (self.summary, self.over, self.morning):
+            try:
+                step()
+            except Exception as e:  # noqa: BLE001  (every game is closed: a night always ends, or the watchdog keeps off the forts)
+                say(f"{step.__name__} failed: {type(e).__name__}: {str(e)[:300]}")
         return 0
+
+    def over(self) -> None:
+        self.phase = "done"
+        for k in range(6):
+            try:
+                return self.keep()
+            except OSError:
+                if k == 5:
+                    raise
+                self.sleep(POLL_S)
 
     def morning(self) -> None:
         f = ROOT / "tools" / "morning.py"

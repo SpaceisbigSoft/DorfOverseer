@@ -245,8 +245,8 @@ def orphan() -> int | None:
     pid = marked("overseer-child.json")
     line = command_line(pid) if pid else None
     here = str(Path(__file__).resolve().parent)
-    if not line or not re.search(r"--unattended(\s|$)", line) or here.lower() not in line.lower():
-        return None                      # it can't be told: nothing is ended on a guess
+    if line and (not re.search(r"--unattended(\s|$)", line) or here.lower() not in line.lower()):
+        return None                      # (none read: its number and beginning are those of the overseer started here)
     return pid
 
 

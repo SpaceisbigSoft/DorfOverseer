@@ -90,6 +90,9 @@ def _():
         (LOGS / "overseer-child.json").write_text(json.dumps({"pid": p.pid, "born": 1}))
         assert G.orphan() is None and p.poll() is None, "the number alone"
         G.note_child(p.pid)
+        read, G.command_line = G.command_line, lambda pid, run=None: None
+        assert G.orphan() == p.pid, "its line can't be read: its number and beginning tell"
+        G.command_line = read
         G.kill = lambda pid, tree=False: False
         assert "no second one is started" in G.orphan_left(SAID.append)
         started = []

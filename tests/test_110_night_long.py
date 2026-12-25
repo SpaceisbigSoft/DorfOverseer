@@ -209,5 +209,62 @@ def _():
         assert pc.start(d).wait(60) == 2 and "night_guard_on can't be off" in pc.result(d)["why"]
 
 
+def play(what, tmp, **job):
+    """A Long over a slot that does nothing but `what`."""
+    import night_long as NL
+
+    class S(NL.FortRun):
+        def __init__(self):
+            self.rundir, self.info, self.again, self.exe, self.n = Path(tmp), {}, None, "df", 0
+            self.proc, self.proc_keeper = object(), None
+
+        def ticks(self):
+            self.n += 1
+            return self.n * 100, 5.0                 # (each cycle's time long past: the clock was set back)
+        begin = stop_keeper = start_keeper = check = saves_after = lambda self, *a: None
+        keeper_pid = lambda self: 1                  # noqa: E731
+        deaths = lambda self, since: 0               # noqa: E731
+
+        def save_or_keep(self):
+            self.info["game_closed"] = True
+        close = save_or_keep
+    for k, v in what.items():
+        setattr(S, k, v)
+    NL.POLL_S = 0.01
+    return NL.Long(S(), {"kind": "fort", "years": 0.001, **job}, Path(tmp))
+
+
+@_test("no result better than what happened: a failed close, a failing drill, a hang; a clock set back hides no cycle; a silent DFHack is a fort to be saved")
+def _():
+    import tempfile
+    import night_long as NL
+
+    def bad(self, *_a):
+        raise RuntimeError("no")
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "run.json").write_text("{}")
+        r = play({}, tmp).run()
+        assert r["outcome"] == "done" and "game years played" in r["why"] and r["ticks_s"] > 0, r
+        for step in ("close", "saves_after", "stop_keeper"):
+            r = play({step: bad}, tmp).run()
+            assert r["outcome"] == "broke" and "failed" in r["why"] and r["trouble"], (step, r)
+        assert play({"check": bad}, tmp).run()["outcome"] == "done"
+        x = play({}, tmp)
+
+        class D:
+            finished, rows = True, [{"fault": "game", "outcome": "fail"}, {"fault": "keeper", "outcome": "pass"}]
+        x.drill = D()
+        assert x.over() == ("fail", "the drill is over: game fail")
+        D.rows = [{"fault": "game", "outcome": "pass"}]
+        assert x.over() == ("done", "the drill is over")
+        for word, want in (("no sign of life for 80 minutes", "broke"), ("the night is over", "done"), ("", "done")):
+            (Path(tmp) / "stop").write_text(word)
+            assert x.over()[0] == want
+        s = x.s
+        for probe, pids, want in (("down", [5], True), ("unknown", None, True), ("title", [5], False), ("down", [], False), ("world", [5], True)):
+            s.pids, s.rv = (lambda p=pids: p), type("R", (), {"probe": lambda self, p=probe: p})()
+            assert NL.Common.loaded(s) is want, (probe, pids)
+
+
 if __name__ == "__main__":
     finish()

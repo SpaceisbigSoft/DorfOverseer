@@ -282,7 +282,7 @@ class Common:
         if self.pids() == []:
             return False
         try:
-            return self.rv.probe() not in ("title", "down")
+            return self.rv.probe() != "title"        # ("down" with its process there: DFHack doesn't answer)
         except Exception:  # noqa: BLE001
             return True
 
@@ -505,7 +505,11 @@ class Long:
     def over(self) -> tuple[str, str] | None:
         """(outcome, why) when the run is to end now."""
         if (self.jobdir / "stop").exists():
-            return "done", "asked to stop"
+            try:
+                word = (self.jobdir / "stop").read_text(encoding="utf-8", errors="replace").strip()
+            except OSError:
+                word = ""
+            return ("broke", word) if word.startswith("no sign of life") else ("done", "asked to stop")
         if self.job.get("until") and time.time() >= self.job["until"]:
             return "done", "its time was up"
         why = self.s.told()
@@ -514,6 +518,10 @@ class Long:
         if self.job.get("years") and self.years() >= self.job["years"]:
             return "done", f"{self.job['years']:g} game years played"
         if self.drill and self.drill.finished:
+            bad = [x for x in self.drill.rows if x["outcome"] != "pass"]
+            if bad:
+                return ("fail" if any(x["outcome"] == "fail" for x in bad) else "void",
+                        "the drill is over: " + "; ".join(f"{x['fault']} {x['outcome']}" for x in bad))
             return "done", "the drill is over"
         return None
 
@@ -527,7 +535,7 @@ class Long:
                 got, bad = None, bad + 1
                 if bad > 60:
                     raise
-            if got and got[1] >= self.since and got[0] != self.last:
+            if got and got != self.base and got[0] != self.last:      # (not by its time: a clock set back would hide it)
                 self.last, moved = got[0], time.monotonic()
                 if self.first is None:
                     self.first = got[0]
@@ -551,7 +559,10 @@ class Long:
     def run(self, end: bool = False) -> dict:
         """`end`: nothing is played: a fort left running by a runner that died is saved and closed."""
         s, began = self.s, time.time()
-        self.since = began - 1
+        try:
+            self.base = s.ticks() if isinstance(s, FortRun) else None      # what an earlier run left in the fort's log
+        except OSError:
+            self.base = None
         out = {"job": self.job, "started": datetime.now().isoformat(timespec="seconds"), "outcome": "void", "why": "", "trouble": []}
         try:
             if end:
@@ -583,12 +594,15 @@ class Long:
                 step()
             except Exception as e:  # noqa: BLE001
                 out["trouble"].append(f"{name}: {type(e).__name__}: {str(e)[:300]}")
+                if name != "the check" and out["outcome"] == "done":
+                    out["outcome"], out["why"] = "broke", f"{out['why']}, but {name} failed"
         try:
             out["deaths"] = s.deaths(began) if self.last is not None else None
         except Exception as e:  # noqa: BLE001
             out["trouble"].append(f"counting the dead: {type(e).__name__}: {e}")
         if s.info.get("left_open"):
             out["trouble"].append("THE FORT STILL RUNS: " + s.info["left_open"])
+            out["outcome"] = "broke" if out["outcome"] == "done" else out["outcome"]
         hours = (time.time() - began) / 3600
         out.update(ended=datetime.now().isoformat(timespec="seconds"), hours=round(hours, 2), years=round(self.years(), 2),
                    keepers_started_again=self.starts, drill=self.drill.rows if self.drill else None)

@@ -576,6 +576,8 @@ def _(pc):
     out.mkdir()
     (out / "batch.json").write_text(json.dumps({"runs": [{"scenario": "goblins", "outcome": "pass"}]}))
     n = pc.night(slots=d["slots"])
+    row = n.slots[0].row(n.slots[0].d["job"], 1)
+    assert row["outcome"] == "broke" and "never told of: mood" in row["why"], row
     n.take_up()
     c = pc.procs[1].cmd
     assert c[c.index("--scenarios") + 1:c.index("--slot-dir")] == ["mood"], c
@@ -587,14 +589,24 @@ def _(pc):
 def _(pc):
     pc.slots[0]["jobs"] = [long()]
     n, looks = pc.night(), []
+    ask, kept = pc.state.with_name("night-stop"), []
+    real_unlink = Path.unlink
+
+    def held(self, *a, **k):                                 # (the stop file still open in the one that wrote it)
+        if self.name == "night-stop" and not kept:
+            kept.append(1)
+            raise PermissionError(32, "in use")
+        return real_unlink(self, *a, **k)
+    pc.each = lambda: pc.now > T0 + 200 and pc.procs and not kept and ask.write_text("x")
+    Path.unlink = held
     n.games = lambda spec: None if len(looks) < 3 and not looks.append(1) else []
     old = Q.summary_text
     Q.summary_text = lambda d: 1 / 0
     try:
         assert n.run() == 0
     finally:
-        Q.summary_text = old
-    assert len(pc.procs) == 1 and pc.procs[0].began >= T0 + 180 and json.loads(pc.state.read_text())["phase"] == "done"
+        Q.summary_text, Path.unlink = old, real_unlink
+    assert kept and n.stopping and not ask.exists() and len(pc.procs) == 1 and pc.procs[0].began >= T0 + 180 and json.loads(pc.state.read_text())["phase"] == "done"
     Q.write_json(pc.state, {"phase": "running", "dir": str(pc.dir)})
     try:
         assert Q.cmd_resume(pc.state) == 1 and json.loads(pc.state.read_text())["phase"] == "broken"
