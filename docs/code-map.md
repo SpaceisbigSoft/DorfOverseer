@@ -301,3 +301,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `tools/slider_replay.py` | What each slider changes in saved reports (0.110, 7.2) |
 | (0.110.0) `brain/way_back.py` | Before an older version's files go back into this fort's folder |
 | (0.110.0) `lua/ai-feat-way_back.lua` | ai-feat-way_back (0.110, docs/overnight.md "Back to 0.109.3") |
+| (0.110.0) `brain/features/f_taverns.py` | (0.110) Who may come into the taverns, and one more dug for visitors |
+| (0.110.0) `brain/planner_taverns.py` | (0.110) Who may come into the taverns: the one owner of the fort's doors wherever the Rules line "Taverns" says other than private, and the second tavern, dug for visitors |
+| (0.110.0) `lua/ai-feat-taverns.lua` | ai-feat-taverns (0.110): one more tavern for visitors, by the way in, beside the fort's own |
+| (0.110.0) `tools/probe_copies.py` | (0.110) The read-only probes (tools/probes/*.lua) on copies of the forts |
