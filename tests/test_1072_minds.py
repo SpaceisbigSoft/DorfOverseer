@@ -27,7 +27,7 @@ from planner import Memory, PLANNER_CONFIG, TICKS_PER_DAY, abs_tick, note_cycle,
 from planner_core import Proposal, limit_exempt  # noqa: E402
 from planner_industry_crafts import _cloth_rule  # noqa: E402
 
-CFG = dict(PLANNER_CONFIG)
+CFG = dict(PLANNER_CONFIG, health_people_places_on=False)      # (0.112) more places for the miserable: test_112_people_effect
 OFF = dict(CFG, homes_minds=False)
 
 
