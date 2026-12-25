@@ -299,7 +299,14 @@ def _():
     overseer.LAST_FULL.pop("stale")
     got = rk.after_actions(overseer.LAST_FULL, [(rule("civ_alert", ["offices"]), {"ok": True})], calm=True)
     assert "offices" in got and not {"labor", "siege_lane"} & set(got)
-    assert rk.after_actions(overseer.LAST_FULL, [(rule("civ_alert"), {"ok": True})], calm=False) is None
+    # (0.111) reads not known: everything again, by the day's report; before, the kept report was cleared
+    assert {"labor", "offices", "needs", "supplies"} <= set(rk.after_actions(
+        overseer.LAST_FULL, [(rule("civ_alert"), {"ok": True})], calm=False))
+    PLANNER_CONFIG["early_report_on"] = False
+    try:
+        assert rk.after_actions(overseer.LAST_FULL, [(rule("civ_alert"), {"ok": True})], calm=False) is None
+    finally:
+        PLANNER_CONFIG["early_report_on"] = True
 
 
 @test("perf.jsonl: the day reports, the reports' whole time and who is on the map")

@@ -159,6 +159,7 @@ def _run(args) -> int:
             if bridge is None:
                 bridge = Bridge()
                 info = bridge.handshake()
+                bridge.join_events = True       # (0.111) this one's reports bring the events along
                 say(f"Connected: bridge {info['bridge_version']}, DFHack {info['dfhack_version']}")
             if args.once:
                 one_cycle(bridge, args.autopilot, backend)
@@ -421,6 +422,8 @@ def _run(args) -> int:
                        or (st.get("events_waiting", 0) > 0 and now - last_plan_tick >= EVENT_CYCLE_MIN_TICKS
                            and pace.rested(nowt)))
                 controls["urgent_pace"] = [] if due else pace.due(now, last_plan_tick, nowt, bool(fps_low), args.autopilot)
+                if due and not (daily or trade_now or answered) and args.autopilot:
+                    controls["urgent_pace"] = pace.event()       # (0.111)
                 due = due or bool(controls["urgent_pace"])
                 if due:
                     last_plan_tick = now      # set first: a failed cycle isn't retried at once
@@ -464,6 +467,10 @@ def _run(args) -> int:
             if args.once:
                 say(f"Problem talking to the game: {e}. Retrying in 10 s.")
                 return 1
+            if in_cycle:                      # (0.111) the game's silence took the day's report: again in a quarter day, not a day
+                in_cycle = False
+                if daily and not trade_now:
+                    last_full_tick -= max(0, every - 300)
             # (0.104.138) an unanswered call while DF autosaves (it said it was
             # saving lately, or the season is ending) is the save, not a fault:
             # said once, and asked again less often (10 -> 20 -> 40 -> 60 s)

@@ -317,6 +317,7 @@ end
 
 if dfhack.onStateChange then
     dfhack.onStateChange['ai-bridge-features'] = function(sc)
+        if sc == SC_MAP_UNLOADED or sc == SC_MAP_LOADED then HUB = nil end        -- (0.111) another map: the bridge runs whole
         if sc ~= SC_MAP_UNLOADED then pcall(features_dog) end
         if sc == SC_MAP_UNLOADED then features_unload() end
         if sc == SC_MAP_LOADED and dfhack.timeout then     -- a few frames on, the map settled
@@ -357,3 +358,74 @@ table.insert(PULSE_SECTIONS, 'stale_parts')
 table.insert(PULSE_SECTIONS, 'features')
 
 merge_features()
+
+-- (0.111) a water survey's slice of half a second at most may go with the others
+function short_survey(a)
+    local s = type(a.seconds) == 'number' and a.seconds or 0
+    return a.type == 'survey_water' and s > 0 and s <= 0.5
+end
+
+-- (0.111, 2.7) reqscript asks the disk each time (findScript, two file dates; dfhack.lua script_environment) and some
+-- readers call it for every tile or item. The files can't change while one command holds the game: each is looked up
+-- once in it. Off with the speed switch (ai-util SPEED_ON); a look-up that fails is not kept.
+SCRIPTS_KEPT = nil                       -- {asked, read} of the command under way
+function with_kept_scripts(fn, args)
+    local G = dfhack.BASE_G or _G
+    local real = rawget(G, 'reqscript')
+    local okw, on = pcall(function() return real('ai-util').SPEED_ON == true end)
+    if type(real) ~= 'function' or SCRIPTS_KEPT or not (okw and on) then return xpcall(fn, debug.traceback, args) end
+    local kept, n, old = {}, {asked = 0, read = 0}, dfhack.reqscript
+    local function quick(name)
+        n.asked = n.asked + 1
+        local e = SCRIPTS_KEPT == n and kept[name]       -- (one who kept this function past the command: the real one)
+        if not e then e = real(name); n.read = n.read + 1; kept[name] = e end
+        return e
+    end
+    SCRIPTS_KEPT, G.reqscript, dfhack.reqscript = n, quick, quick
+    local ok, r = xpcall(fn, debug.traceback, args)
+    SCRIPTS_KEPT, G.reqscript, dfhack.reqscript = nil, real, old
+    return ok, r
+end
+
+-- (0.105.40, 13e) The perf section: what this report cost the game. Built
+-- last, from numbers already measured (no walk of its own); never fails the
+-- report. sections: ms per section this report (0.1 ms, a cached one is
+-- the time to hand its copy over); cached: the sections sent from the cache;
+-- total_ms: the whole report so far (the dwarves' walk included); the
+-- shared walks of units and items this report (REPORT_CTX's counters, 0
+-- where nothing counts them); the game's FPS; the absolute tick.
+function perf_section(sections, cached, total_ms, tick)
+    local ok, r = pcall(function()
+        -- (merge) the counters live in ai-util's REPORT_CTX.walks (E3)
+        local okc, ctx = pcall(function() return reqscript('ai-util').REPORT_CTX end)
+        local w = okc and type(ctx) == 'table' and type(ctx.walks) == 'table' and ctx.walks or {}
+        local walks = {units_walks = w.units, items_walks = w.items}
+        if w.units == nil and type(REPORT_CTX) == 'table' then walks = REPORT_CTX end
+        local fps_ok, fps = pcall(function() return df.global.enabler.calculated_fps end)
+        -- (0.105.46, I6) the sliced walks: passes finished, and the one under way
+        local slices
+        pcall(function()
+            local S = reqscript('ai-slices')
+            for _, n in ipairs({'industry_veins', 'deep_hazard', 'cavern_scan', 'shelter_grid', 'shelter_walk', 'forest_census'}) do
+                local st = S.status(n)
+                if st then
+                    slices = slices or {}
+                    slices[n] = {passes = st.passes, under_way = st.under_way}
+                end
+            end
+        end)
+        return {
+            slices = slices, scripts = SCRIPTS_KEPT,
+            units = (function() local oku, n = pcall(function() return reqscript('ai-unit-kinds').counts() end); return oku and n or nil end)(),
+            parts = (function() local okp, m = pcall(function() return sections.military and reqscript('ai-military').PART_MS end); return okp and m and {military = m} or nil end)(),
+            sections = sections, cached = cached,
+            total_ms = math.floor(total_ms * 10 + 0.5) / 10,
+            units_walks = tonumber(walks.units_walks) or 0,
+            items_walks = tonumber(walks.items_walks) or 0,
+            fps = fps_ok and tonumber(fps) or nil,
+            game_tick = tick,
+        }
+    end)
+    if ok then return r end
+    return {error = tostring(r)}
+end

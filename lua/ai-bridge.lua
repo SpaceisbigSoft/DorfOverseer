@@ -48,6 +48,18 @@
 -- and ai-bridge-design.lua. All the parts go to the game together.
 --@ module = true
 
+-- (0.111, 2.7) dfhack-run runs this file at each command, and it all its parts and the 60 feature files: some 400 looks
+-- at the disk with the game held, every 2 s poll too. While this file is the one that ran before (a release always
+-- changes it) and a whole run is under HUB_KEEP_S old, its tables stand and only the command runs. Set at the end.
+HUB_KEEP_S = 30
+local THIS = debug.getinfo(1, 'f').func
+if type(HUB) == 'table' and HUB.chunk == THIS and not (dfhack_flags and dfhack_flags.module) and HUB.names[(...)]
+        and math.abs(os.time() - HUB.at) < HUB_KEEP_S then
+    AI_TOMBS, HOSPITAL_ZONES, REPORT_MEMO, REPORT_CTX = nil, {}, nil, nil       -- (what a whole run starts with)
+    return HUB.run({...})
+end
+HUB = nil
+
 local json = require('json')
 local utils = require('utils')
 
@@ -207,6 +219,7 @@ function version_info()
         actions = sorted_keys(ACTIONS),
         -- the commands this bridge knows
         commands = BRIDGE_COMMANDS and sorted_keys(BRIDGE_COMMANDS) or nil,
+        state_events = true,     -- (0.111) state --events
         numbers = tonumber((select(2, pcall(function() return reqscript('ai-action-book').KEPT end)))),
         recipes = sorted_keys(ORDER_RECIPES),
         tools = sorted_keys(TOOL_ALLOWLIST),
@@ -468,13 +481,14 @@ build_state_body = function(include_units, tier, extra)
     tier = tier or 'daily'
     local names
     local added    -- (F3a) the extra sections this report builds
-    if tier == 'pulse' then
-        names = PULSE_SECTIONS
+    if tier == 'pulse' or tier == 'more' then
+        local own = tier == 'more' and MORE_SECTIONS or PULSE_SECTIONS
+        names = own
         include_units = false
         if type(extra) == 'table' and #extra > 0 then
             local seen = {}
             names = {}
-            for _, n in ipairs(PULSE_SECTIONS) do seen[n] = true; table.insert(names, n) end
+            for _, n in ipairs(own) do seen[n] = true; table.insert(names, n) end
             added = {}
             for _, n in ipairs(extra) do
                 if type(n) == 'string' and SECTIONS[n] and not seen[n] then
@@ -505,7 +519,7 @@ build_state_body = function(include_units, tier, extra)
         end
     end
     local ctx = {tier = tier}       -- (0.105.48, A1) a section may budget its walk by the tier
-    if added and #added >= 10 then ctx.tier = 'day' end
+    if tier == 'more' or added and #added >= 10 then ctx.tier = 'day' end
     local clock = os.clock
     local t0 = clock()
     local okb, mb0 = pcall(collectgarbage, 'count')      -- (0.110)
@@ -553,6 +567,7 @@ build_state_body = function(include_units, tier, extra)
     -- (0.105.40, 13e) every section's time (os.clock, ms) and the ones sent
     -- from the cache, for the perf section built last
     local perf_ms, perf_cached = {}, {}
+    local dw_ms = timing.dwarves
     -- (F3a) the deadline: past it, a section that would be rebuilt sends its
     -- cached copy when it has one (deferred), unless deferred too often
     local deadline = tonumber(REPORT_DEADLINE_MS)
@@ -600,6 +615,7 @@ build_state_body = function(include_units, tier, extra)
         if ms >= 5 then timing[name] = ms end
         perf_ms[name] = math.floor(dt * 10 + 0.5) / 10
     end
+    if perf_ms.dwarves then perf_ms.dwarves = perf_ms.dwarves + dw_ms end     -- (0.111) read before the sections
     state.perf = perf_section(perf_ms, perf_cached, (clock() - t0) * 1000, now)
     if type(state.perf) == 'table' and not state.perf.error then
         local oke, mb1 = pcall(collectgarbage, 'count')
@@ -618,49 +634,6 @@ build_state_body = function(include_units, tier, extra)
     if added and #added > 0 then state.sections_extra = added end   -- (F3a)
     state._timing = timing
     return state
-end
-
--- (0.105.40, 13e) The perf section: what this report cost the game. Built
--- last, from numbers already measured (no walk of its own); never fails the
--- report. sections: ms per section this report (0.1 ms, a cached one is
--- the time to hand its copy over); cached: the sections sent from the cache;
--- total_ms: the whole report so far (the dwarves' walk included); the
--- shared walks of units and items this report (REPORT_CTX's counters, 0
--- where nothing counts them); the game's FPS; the absolute tick.
-function perf_section(sections, cached, total_ms, tick)
-    local ok, r = pcall(function()
-        -- (merge) the counters live in ai-util's REPORT_CTX.walks (E3)
-        local okc, ctx = pcall(function() return reqscript('ai-util').REPORT_CTX end)
-        local w = okc and type(ctx) == 'table' and type(ctx.walks) == 'table' and ctx.walks or {}
-        local walks = {units_walks = w.units, items_walks = w.items}
-        if w.units == nil and type(REPORT_CTX) == 'table' then walks = REPORT_CTX end
-        local fps_ok, fps = pcall(function() return df.global.enabler.calculated_fps end)
-        -- (0.105.46, I6) the sliced walks: passes finished, and the one under way
-        local slices
-        pcall(function()
-            local S = reqscript('ai-slices')
-            for _, n in ipairs({'industry_veins', 'deep_hazard', 'cavern_scan', 'shelter_grid', 'shelter_walk', 'forest_census'}) do
-                local st = S.status(n)
-                if st then
-                    slices = slices or {}
-                    slices[n] = {passes = st.passes, under_way = st.under_way}
-                end
-            end
-        end)
-        return {
-            slices = slices,
-            units = (function() local oku, n = pcall(function() return reqscript('ai-unit-kinds').counts() end); return oku and n or nil end)(),
-            parts = (function() local okp, m = pcall(function() return sections.military and reqscript('ai-military').PART_MS end); return okp and m and {military = m} or nil end)(),
-            sections = sections, cached = cached,
-            total_ms = math.floor(total_ms * 10 + 0.5) / 10,
-            units_walks = tonumber(walks.units_walks) or 0,
-            items_walks = tonumber(walks.items_walks) or 0,
-            fps = fps_ok and tonumber(fps) or nil,
-            game_tick = tick,
-        }
-    end)
-    if ok then return r end
-    return {error = tostring(r)}
 end
 
 local function ensure_watching()
@@ -740,7 +713,7 @@ local function cmd_state(args)
     local tier = 'daily'
     if flags['--tier'] then
         tier = args[flags['--tier'] + 1]
-        if not TIERS[tier] then return reject('--tier must be pulse, daily or survey') end
+        if not TIERS[tier] then return reject('--tier must be pulse, more, daily or survey') end
     end
     -- (F3a) --sections a,b,c: these built too (with --tier pulse)
     local extra
@@ -751,6 +724,7 @@ local function cmd_state(args)
     local start = os.clock()
     local state = build_state(include_units, tier, extra)
     local built = os.clock()
+    local build_ms = math.floor((built - start) * 1000 + 0.5)      -- (0.111) the writing counted once
     dfhack.filesystem.mkdir_recursive(OUT_DIR)
     json.encode_file(state, STATE_FILE, {pretty = false})
     -- the five slowest sections, and the time to write the file, for bridge.log
@@ -759,10 +733,12 @@ local function cmd_state(args)
     table.sort(slow, function(a, b) return a[2] > b[2] end)
     local top = {}
     for i = 1, math.min(6, #slow) do top[i] = slow[i][1] .. ' ' .. slow[i][2] end
+    local ev = flags['--events'] and cmd_events() or {}      -- (0.111) one call for both
     return {
         ok = true,
+        events_file = ev.file, events_count = ev.count,
         file = STATE_FILE,
-        build_ms = math.floor((os.clock() - start) * 1000 + 0.5),
+        build_ms = build_ms,
         write_ms = math.floor((os.clock() - built) * 1000 + 0.5),
         slowest = table.concat(top, ', '),
         citizens = state.dwarves.total,
@@ -933,7 +909,7 @@ function cmd_batch(args)
         local action = list[i]
         local t = clock()
         local result
-        if type(action) == 'table' and BATCH_NEVER[action.type] then
+        if type(action) == 'table' and BATCH_NEVER[action.type] and not short_survey(action) then
             result = reject(('%s is not run in a batch (send it alone with act)'):format(tostring(action.type)))
             result.action = action.type
         else
@@ -971,7 +947,7 @@ end
 
 -- ai-bridge events: hand over queued events (written to a file, since unit
 -- names can contain characters the console can't carry) and clear the queue.
-local function cmd_events()
+function cmd_events()
     if not in_fort() then return NOT_IN_FORT end
     ensure_watching()
     -- announcements (moods, tantrums, ghosts, crimes...) become events too
@@ -1126,8 +1102,11 @@ local function main(args)
     end
     -- (0.106) the features' on_load, once a map load or a reload of their file:
     -- before a command that runs their code, else after (mapload: the gates first)
-    if name == 'act' or name == 'batch' or name == 'state' then features_sync() end
-    local ok, result = xpcall(fn, debug.traceback, args)
+    local works = name == 'act' or name == 'batch' or name == 'state'
+    if works then features_sync() end
+    local ok, result
+    if works then ok, result = with_kept_scripts(fn, args)       -- (0.111) ai-bridge-features
+    else ok, result = xpcall(fn, debug.traceback, args) end
     features_sync()
     if not ok then
         return {ok = false, error = tostring(result)}
@@ -1139,4 +1118,8 @@ if dfhack_flags.module then
     return
 end
 
-print(json.encode(main({...}), {pretty = false}))
+local function run(args) print(json.encode(main(args), {pretty = false})) end
+run({...})
+if select(2, pcall(function() return reqscript('ai-util').SPEED_ON end)) == true and #FEATURES_FAILED == 0 then
+    HUB = {chunk = THIS, at = os.time(), run = run, names = {status = true, state = true, act = true, batch = true, events = true}}
+end

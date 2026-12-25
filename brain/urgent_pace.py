@@ -39,12 +39,19 @@ URGENT_CONFIG = {
     "urgent_pace_ticks": 300,        # game ticks between two cycles (at least)...
     "urgent_pace_min_s": 2.0,        # ...and real seconds from one's end to the next...
     "urgent_pace_share": 0.2,        # ...and the early cycles' own time at most this share of the whole
+    # (0.111) an enemy that reaches the dwarves, the alarm up: in its first days (DAYS) a larger share
+    "urgent_pace_danger_share": 0.35,
+    # (0.111) between the days only what planner_slot_order calls survival or defence (hold_classes, made for a crisis,
+    # calls crafts, trade and the dumps survival too: in the siege of 25 Dec they went at every look)
+    "urgent_vital_on": True,
 }
 PLANNER_CONFIG.update({k: v for k, v in URGENT_CONFIG.items() if k not in PLANNER_CONFIG})
 # the game days a reason has at the quarter day (then as many at half a day)
 DAYS = {"danger": 14, "alarm": 14}
 DAYS_USUAL = 5
 GONE_TICKS = TICKS_PER_DAY           # a reason away this long has ended: its days start afresh
+# (0.111) the searches that wait for the day: slices of a long survey, no answer to any danger
+NOT_BETWEEN = frozenset({"survey_water"})
 WATCH = ("foes", "hurt", "mad", "changed", "inside")
 WATCH_TICKS = 100                    # after a cycle, at the earliest, for a count gone up
 WATCH_WORDS = {"foes": "an enemy came in sight", "hurt": "a dwarf is bleeding", "mad": "a dwarf went berserk",
@@ -92,9 +99,15 @@ def reasons(s: dict) -> dict:
 def only_urgent(proposals: list) -> list:
     """Between the days: the emergency rules, and the survival and defence steps."""
     from hold_classes import step_class
+    from planner_slot_order import vital
+    strict = PLANNER_CONFIG.get("urgent_vital_on", True) is not False
 
     def keep(p):
         try:
+            if strict and (getattr(p, "action", None) or {}).get("type") in NOT_BETWEEN:
+                return False
+            if strict:
+                return vital(p)
             return limit_exempt(p.rule) or step_class(p) in ("survival", "defence")
         except Exception:  # noqa: BLE001  (not known: it goes, the limits still hold)
             return True
@@ -121,6 +134,7 @@ class Pace:
         self.counts: dict = {}       # the watch's last counts
         self.rose: list = []         # those gone up since the last cycle
         self.began = 0.0
+        self.hot = False             # (0.111) danger or the alarm among the reasons, in its first days
         self.free_at = float("-inf")   # no early cycle before this (monotonic)
         self.said = False
 
@@ -153,8 +167,13 @@ class Pace:
             return list(self.now)
         return []
 
+    def event(self) -> list:
+        """(0.111) An event's cycle while an enemy is about: one more look at him. The fort's own work waits for the day."""
+        return list(self.now) if _on() and self.hot else []
+
     def ask(self, last_full: dict) -> None:
         """The wounded are looked after from a section the small report lacks."""
+        last_full["early"] = True        # (0.111) report_keep.early_split
         if ("hurt" in self.now or "hurt" in self.rose) and isinstance(last_full.get("state"), dict) \
                 and "health" in last_full["state"]:
             stale = last_full.setdefault("stale", [])
@@ -166,14 +185,12 @@ class Pace:
 
     def end(self, mono: float, now: int, found, say=None, early: bool = False) -> None:
         took = max(0.0, mono - self.began)
-        share = min(1.0, max(0.02, float(_cfg("urgent_pace_share"))))
-        self.free_at = max(self.free_at, mono + max(float(_cfg("urgent_pace_min_s")), took * (1 - share) / share if early else 0.0))
         self.rose = []
         found = found if isinstance(found, dict) and _on() else {}
         for k in [k for k, r in self.book.items() if not 0 <= now - r["seen"] < GONE_TICKS + 300 and k not in found
                   or now < r["from"]]:
             del self.book[k]
-        quarter = half = False
+        quarter = half = self.hot = False
         self.now = []
         for k, n in found.items():
             r = self.book.get(k)
@@ -192,6 +209,9 @@ class Pace:
             if days < 2 * most:
                 self.now.append(k)
                 quarter, half = quarter or days < most, True
+                self.hot = self.hot or k in DAYS and days < most
+        share = min(1.0, max(0.02, float(_cfg("urgent_pace_share")), float(_cfg("urgent_pace_danger_share")) if self.hot else 0.0))
+        self.free_at = max(self.free_at, mono + max(float(_cfg("urgent_pace_min_s")), took * (1 - share) / share if early else 0.0))
         self.every = int(_cfg("urgent_pace_ticks")) * (1 if quarter else 2) if half else 0
         if say and bool(self.now) != self.said:
             self.said = bool(self.now)

@@ -207,7 +207,7 @@ def _():
     b = bridge.Bridge.__new__(bridge.Bridge)
     b.df, b.log = FakeDF(), bridge._setup_logger()
     n = bridge.CALL_MS["calls"]
-    b._call("version")
+    b._call("events")
     b.act({"type": "x"})
     assert bridge.CALL_MS["calls"] == n + 2
     # (0.105.40 review) the status polls are the watch on the game, not the AI's work: not counted

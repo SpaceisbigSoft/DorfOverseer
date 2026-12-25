@@ -81,7 +81,8 @@ REPORT_TIMEOUT_S = 30.0      # (0.100.1) the full report's own time limit
 # polls don't (every 2 s while the game runs or waits paused: the watch on
 # the game, not the AI's work)
 CALL_MS = {"ms": 0.0, "calls": 0}
-CALL_MS_SKIP = frozenset({"status"})
+CALL_MS_SKIP = frozenset({"status", "version"})     # (0.111) version: the first call after a save waits for DF to end it (2-6 s)
+CALL_POLL = {"ms": 0.0, "calls": 0}     # (0.111) those polls, counted apart (perf.jsonl polls, poll_ms)
 
 
 # (0.110, 2.7) of these, what the game itself says it worked (a report's build and writing, a batch's actions): the rest
@@ -177,6 +178,14 @@ BATCH_NEVER = frozenset({
     "open_meeting",    # (0.105.47)
     "close_world",     # (0.105.48, K9)
     "send_envoy"})     # (0.106 missions) as send_mission
+SURVEY_IN_BATCH_S = 0.5     # (0.111) a water survey's slice this short may go with the others (lua: the same number)
+
+
+def never_batched(action: dict) -> bool:
+    if action.get("type") == "survey_water":
+        s = action.get("seconds")
+        return not (isinstance(s, (int, float)) and not isinstance(s, bool) and 0 < s <= SURVEY_IN_BATCH_S)
+    return action.get("type") in BATCH_NEVER
 
 
 # (0.110 4.8) every write numbered, and marked with the bridge version this Python was made for
@@ -189,6 +198,20 @@ RESEND_REST_S = 60.0            # a resend that got no answer either: none again
 def _plain(action: dict) -> dict:
     """The action without its number and version, as the log has always had it."""
     return {k: v for k, v in action.items() if k not in ("_n", "_v")}
+
+
+# (0.111) events a report brought (None: none did, the game is asked): the reader may come a cycle later
+EVENTS_KEPT: dict = {"list": None, "fort": None}
+EVENTS_MAX = 2000
+
+
+def _d_version(bridge) -> dict:
+    v = getattr(bridge, "version", None)
+    return v if isinstance(v, dict) else {}
+
+
+# (0.111) the cycle's bookkeeping: it does nothing in the fort, so after no answer it may be sent again
+BOOKKEEPING = frozenset({"report_status", "ledger_set", "set_learned", "set_culture", "save_memory"})
 
 
 class BridgeError(DFHackError):
@@ -212,6 +235,7 @@ class Bridge:
         self.out_dir: Path | None = None
         # (0.105.40) actions held for the next call (defer): [(action, on_result)]
         self.pending: list = []
+        self.join_events = False    # (0.111) the overseer's: a report brings the events along
         self._resend_at = float("-inf")
 
     def _call(self, *args: str, timeout: float | None = None) -> dict:
@@ -225,7 +249,10 @@ class Bridge:
             self.log.error("%s -> %s", " ".join(args), e)
             raise
         ms = (time.perf_counter() - start) * 1000
-        if not (args and args[0] in CALL_MS_SKIP):
+        if args and args[0] in CALL_MS_SKIP:
+            CALL_POLL["ms"] += ms
+            CALL_POLL["calls"] += 1
+        else:
             b, w = reply.get("build_ms"), reply.get("write_ms")
             note_call_ms(ms, b + w if isinstance(b, (int, float)) and isinstance(w, (int, float)) else None)
         # The overseer checks status every 2 s; logging each one would fill the
@@ -260,12 +287,23 @@ class Bridge:
             args += ["--tier", tier]
         if sections:
             args += ["--sections", ",".join(sections)]
+        join = getattr(self, "join_events", False) and _d_version(self).get("state_events") is True
+        if join:
+            args.append("--events")
         # (0.100.1, review) the full report may take longer than a command at
         # a low frame rate (23 timeouts in one night's log): a day was skipped
-        reply = self._call(*args, timeout=REPORT_TIMEOUT_S if tier != "pulse" else None)
+        reply = self._call(*args, timeout=REPORT_TIMEOUT_S if tier != "pulse" or sections else None)
         path = Path(reply["file"])
         self.out_dir = path.parent          # where the game reads and writes our files
+        if join and isinstance(reply.get("events_file"), str):
+            self._keep_events(reply)        # (first: the game has forgotten them)
         state = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+        if join:
+            f = as_dict(state.get("fort"))
+            here = (f.get("world"), f.get("site_id"))
+            if EVENTS_KEPT["fort"] not in (None, here) and here != (None, None):       # (another fort's: not told here)
+                EVENTS_KEPT["list"] = []
+            EVENTS_KEPT["fort"] = here if here != (None, None) else EVENTS_KEPT["fort"]
         state["_meta"] = {"build_ms": reply.get("build_ms"), "file": str(path)}
         if tier != "pulse" or _safe("safety_stale_on"):      # (0.106) a pulse too
             # (F4) Lua reloads at once, Python at the keeper's restart: a full
@@ -323,9 +361,22 @@ class Bridge:
         tmp.write_text(json.dumps(data), encoding="utf-8")
         return bool(self.act({"type": "save_memory"}).get("ok"))
 
+    def _keep_events(self, reply: dict) -> None:
+        """(0.111) The events a report brought: kept until events() is asked, by a new Bridge too (EVENTS_KEPT)."""
+        got = []
+        if reply.get("events_count") != 0:
+            try:
+                got = as_list(json.loads(Path(reply["events_file"]).read_text(encoding="utf-8", errors="replace")).get("events"))
+            except (OSError, ValueError) as e:
+                self.log.error("the events that came with a report could not be read: %s", e)
+        EVENTS_KEPT["list"] = ((EVENTS_KEPT["list"] or []) + got)[-EVENTS_MAX:]
+
     def events(self) -> list[dict]:
         """Collect events queued in-game since the last call (deaths, arrivals,
         invasions), oldest first. The queue is cleared."""
+        if EVENTS_KEPT["list"] is not None:         # (0.111) they came with the report: no call
+            got, EVENTS_KEPT["list"] = EVENTS_KEPT["list"], None
+            return got
         reply = self._call("events")
         data = json.loads(Path(reply["file"]).read_text(encoding="utf-8", errors="replace"))
         return as_list(data.get("events"))
@@ -421,7 +472,7 @@ class Bridge:
         if no:
             return no
         if getattr(self, "pending", None):
-            if self.can_batch() and action.get("type") not in BATCH_NEVER:
+            if self.can_batch() and not never_batched(action):
                 held, self.pending = self.pending, []
                 return self._send(held, host=action)
             self.flush()
@@ -488,7 +539,7 @@ class Bridge:
         error) gets the action's answer (error: the BridgeError or
         DFHackError act() would have raised, reply None). Without `batch`
         (an older bridge, or a never-batched action) it is sent now, alone."""
-        if not self.can_batch() or action.get("type") in BATCH_NEVER or _names_nobody(action):
+        if not self.can_batch() or never_batched(action) or _names_nobody(action):
             self.flush()                       # (none held without `batch`; kept in order all the same)
             self._deliver_one(action, on_result)
             return
@@ -556,7 +607,9 @@ class Bridge:
                 else:
                     self._deliver_one(a, cb)
                 continue
-            replies = self._batch_call([a for a, _, _ in chunk], has_host)
+            # (0.111) a cut-off first part holds real actions too, not the host's alone
+            real = has_host or any(a.get("type") not in BOOKKEEPING for a, _, _ in chunk)
+            replies = self._batch_call([a for a, _, _ in chunk], real)
             if replies is None:
                 # the batch failed as a whole: each alone, as before (nothing ran)
                 for a, cb, is_host in chunk:
