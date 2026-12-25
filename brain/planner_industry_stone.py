@@ -203,7 +203,8 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
         # refused (a game without that reaction): charcoal meanwhile
         if memory is None or _refused_wait(memory, p, abs_tick(s)) is None:
             proposals.append(p)
-            coke_made = True
+            from planner_fuel_now import coke_waits      # (0.109.4) held as stuck lately: charcoal meanwhile too
+            coke_made = not coke_waits(p, s, memory, cfg)
     # (0.105.113 item13) while a crafting mood waits on a bar, one log is enough (one charcoal a
     # log, one charcoal a bar): D, 22-24 Nov, 19 logs (under the 20 asked) and eight bar moods mad.
     # The logs counted are those a dwarf can walk to (supplies.wood_reach; an older bridge: all)

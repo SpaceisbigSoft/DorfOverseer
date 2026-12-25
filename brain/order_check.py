@@ -194,18 +194,21 @@ def _gross(key: str, s: dict) -> int | None:
     return None
 
 
-def _claimed(key: str, s: dict, cfg: dict, extra=(), exclude_id=None) -> int:
+def _claimed(key: str, s: dict, cfg: dict, extra=(), exclude_id=None, only=None) -> int:
     """The input the AI's open orders (and this cycle's chosen ones, `extra`:
     work_order actions) will take: what's left of each times its per item.
-    Crafts to sell count too: they give way by being taken off (planner_work_clash.sale_yields)."""
+    Crafts to sell count too: they give way by being taken off (planner_work_clash.sale_yields).
+    (0.109.4) only: the recipes whose claims count (planner_gear_now.bars_yield)."""
     total = 0
     rows = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("by_ai")
-            and o.get("id") != exclude_id]
+            and o.get("id") != exclude_id and (only is None or o.get("recipe") in only)]
     for o in rows:
         n = needs_of_row(o, cfg)
         if n["input"] and n["input"][0] == key:
             total += max(0, int(o.get("amount_left") or 0)) * n["input"][1]
     for a in extra:
+        if only is not None and a.get("recipe") not in only:
+            continue
         n = order_needs(a.get("recipe"), a, cfg)
         if n["input"] and n["input"][0] == key:
             total += max(0, int(a.get("amount") or 0)) * n["input"][1]
@@ -297,7 +300,9 @@ def order_feasible(recipe, s: dict, action: dict | None = None, cfg: dict = PLAN
         have = _gross(key, s)
         if have is not None:
             from planner_years import anvil_first
-            free = have if not claims or anvil_first(recipe, have, cfg) else have - _claimed(key, s, cfg, extra, exclude_id)
+            from planner_gear_now import bars_yield
+            free = have if not claims or anvil_first(recipe, have, cfg) else have - _claimed(
+                key, s, cfg, extra, exclude_id, bars_yield(r, s, cfg) if key.startswith("bars") else None)
             if free < per:
                 label = _label(key)
                 miss = {"ok": False, "missing": "inputs", "key": key, "have": have,
@@ -454,6 +459,9 @@ def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | Non
     if rec and isinstance(rec.get("tick"), int):
         days = (now - rec["tick"]) // TICKS_PER_DAY
         wait = int(cfg.get("order_miss_days", 56))
+        from planner_gear_now import bare_hold_over
+        if bare_hold_over(recipe, days, s, cfg):
+            return None
         if 0 <= days < wait and not _changed(rec, snapshot(recipe, s, a, cfg)):
             what = rec.get("what") or "nothing the report shows"
             return (f"{p.rule}: the AI's {recipe} order was cancelled as stuck {days} day(s) ago ({what}): "
