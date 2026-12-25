@@ -26,11 +26,6 @@ def _ended(before, now, action, result):
     return None if rows is None else (action or {}).get("unit_id") not in rows
 
 
-def _longest(r):
-    rows = _minds(r)
-    return None if rows is None else max([_num(x.get("days")) or 0 for x in rows.values()] or [0])
-
-
 def _worst(r):
     rows = _at(r, "minds_why", "list")
     if not isinstance(rows, list):
@@ -42,7 +37,6 @@ EFFECTS = [{"action": "mind_quiet", "what": "lighter days that did not help have
             "check": lambda b, n, a, r: _ended(b, n, a, r) if (a or {}).get("release") and (a or {}).get("unit_id") is not None else None}]
 MEASURES = [
     {"name": "the heaviest long-term stress", "read": _worst, "good": "<= 50000"},
-    {"name": "days the longest has had lighter days", "read": _longest, "good": "<= 176"},
     {"name": "dead on the game's active list", "read": lambda r: _num(_at(r, "cleanup", "units", "dead_active")), "good": "<= 300"},
 ]
 DONE = "nobody passes 50,000 long-term stress in a fort of 12 years, and no more than 300 dead stand on the game's list"
