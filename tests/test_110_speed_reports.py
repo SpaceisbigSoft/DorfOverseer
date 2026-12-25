@@ -311,6 +311,12 @@ def _():
     row = m.note("k", 1200, 900.0, 2, {"total_ms": 600.0, "sections": {}, "units": {"citizens": 90}}, state=st)
     assert row["day"] == 1 and row["day_ms"] == 600.0 and row["reports_ms"] == 600.0 and row["pulse"] == row["full"] == 0
     assert row["units"] == {"citizens": 90}
+    import bridge
+    m.note("k", 2400, 900.0, 2)
+    bridge.note_call_ms(100.0, 20)
+    bridge.note_call_ms(50.0)
+    row = m.note("k", 3600, 1050.0, 4, {"total_ms": 5.0, "sections": {}, "lua_mb": [40, 55]}, state={"tier": "day"})
+    assert (row["game_ms"], row["wait_ms"], row["lua_mb"], row["day"]) == (20.0, 80.0, [40, 55], 1), row
 
 
 @test("(lupa) rock and air by their tile type alone, the rest as read; the units by kind")

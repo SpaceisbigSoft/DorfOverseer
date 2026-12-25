@@ -500,10 +500,11 @@ build_state_body = function(include_units, tier, extra)
             names = ordered
         end
     end
-    -- ('day': a pulse with the most of a full report beside it, brain/report_keep.py)
-    local ctx = {tier = added and #added >= 10 and 'day' or tier}       -- (0.105.48, A1) a section may budget its walk by the tier
+    local ctx = {tier = tier}       -- (0.105.48, A1) a section may budget its walk by the tier
+    if added and #added >= 10 then ctx.tier = 'day' end      -- (0.110 2.7) a pulse with the most of a full report beside it (brain/report_keep.py)
     local clock = os.clock
     local t0 = clock()
+    local okb, mb0 = pcall(collectgarbage, 'count')      -- (0.110) DFHack's Lua memory before and after, KB
     REPORT_MEMO = {}       -- (13c) lists more than one section reads, walked once
     -- (0.105.33) a throw here no longer loses the whole report: the section
     -- says it failed (the brain plans nothing without it) and the rest is sent
@@ -597,6 +598,8 @@ build_state_body = function(include_units, tier, extra)
     end
     state.perf = perf_section(perf_ms, perf_cached, (clock() - t0) * 1000, now)
     if type(state.perf) == 'table' and not state.perf.error then
+        local oke, mb1 = pcall(collectgarbage, 'count')
+        if okb and oke then state.perf.lua_mb = {mb0 // 1024, mb1 // 1024} end
         state.perf.cache_age, state.perf.cache_due = cache_age, cache_due   -- (0.105.48, K7c)
         -- (F3a) the deadline and what it deferred (the copies sent instead), and
         -- the report's ms when it first deferred one

@@ -209,7 +209,10 @@ def _():
       while true do
         local n, v = debug.getupvalue(G.F.actions.game_speed, i)
         if not n then break end
-        if n == '_ENV' then G.U = v.dfhack.units end
+        if n == '_ENV' then
+          G.U = v.dfhack.units
+          v.df.unit = {find = function(id) for _, u in ipairs(G.units) do if u.id == id then return u end end end}
+        end
         i = i + 1
       end
       local was = G.U.isInvader
@@ -237,7 +240,8 @@ def _():
     n0()
     for _ in range(3):
         assert G.F.sections.game_speed().danger.why == "an invader"
-    assert n0() == 3, "the one it was is asked, not the whole map"
+    n = n0()
+    assert n == 3, ("the one it was is asked, not the whole map", n)
 
 
 if __name__ == "__main__":

@@ -53,6 +53,15 @@ from util import as_dict as _d  # noqa: E402  (r6 c2) was a copy here
 from util import is_num as _num  # noqa: E402  (r6 c2) was a copy here
 
 
+def _in_game() -> dict:
+    """bridge.CALL_GAME as it is now ({} where there is none)."""
+    try:
+        import bridge
+        return dict(bridge.CALL_GAME)
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def _wall() -> float:
     return time.monotonic()
 
@@ -189,7 +198,7 @@ class Meter:
             return None
 
     def _reset(self, key, tick, call_ms, calls, game_tick=None) -> None:
-        self.base[key] = {"tick": tick, "ms": call_ms, "calls": calls, "wall": self.clock(),
+        self.base[key] = {"tick": tick, "ms": call_ms, "in_game": _in_game(), "calls": calls, "wall": self.clock(),
                           "game_tick": game_tick if _num(game_tick) else None}   # (F3a) perf.game_tick
         self.reports[key] = []
         self.tiers[key] = {"full": [], "pulse": []}
@@ -237,6 +246,10 @@ class Meter:
                # (0.110) the day reports, all reports' ms together, and who is on the map (Lua unit_kinds)
                "day": len(tiers["day"]), "day_ms": median(tiers["day"]), "reports_ms": round(sum(rep), 1),
                "units": p.get("units") if isinstance(p.get("units"), dict) else None,
+               # (0.110) of ai_ms, what the reports and batches worked in the game and what their calls waited outside it
+               **{k: round(v - b["in_game"].get(w, 0.0), 1) for k, w, v in
+                  (("game_ms", "ms", _in_game().get("ms")), ("wait_ms", "wait", _in_game().get("wait"))) if _num(v)},
+               "lua_mb": p.get("lua_mb") if isinstance(p.get("lua_mb"), list) else None,
                "wall_s": round(wall, 1) if _num(wall) and wall > 0 else None,
                # (a share only over a real second or more: a test's or a replay's instant row has none)
                "ai_share": round(ms / (wall * 1000), 3) if _num(wall) and wall >= 1 else None,
