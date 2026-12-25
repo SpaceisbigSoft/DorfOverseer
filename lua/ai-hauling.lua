@@ -616,7 +616,9 @@ function report(txt)
     local out = {backlog = backlog(okt and now or nil)}
     local game, mine, others = find_details(st)
     settle(st, mine)                              -- (read only here: saved by the actions)
-    if keep_off(st, game) then save(st) end       -- (0.109.4)
+    -- (0.109.4) not while halted: the game is the player's then (as ai-herd's upkeep)
+    local okh, halted = pcall(function() return reqscript('ai-status').is_halted() end)
+    if not (okh and halted == true) and keep_off(st, game) then save(st) end
     local h, _, keys = haulers(st, game, mine)
     out.haulers = h
     h.specialists = {}
