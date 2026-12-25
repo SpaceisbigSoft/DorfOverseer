@@ -60,7 +60,7 @@ class World:
             proposals.append(Proposal("ruler", {"type": "start_project", "kind": lease["kind"], "ruler": True}, "its lease", 90))
         else:
             for d in ctx.memory.ext["ruler"]["decrees"]:
-                if d["seen"] is None:
+                if d["seen"] is None and d.get("did") is None and d.get("gone") is None:
                     proposals.append(Proposal("ruler", {"type": "give_room", "decree": d["id"]}, "a decree", 90))
 
     def state(self):

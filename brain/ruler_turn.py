@@ -89,6 +89,26 @@ An example, invented for another site; make your own:
 "danger":"duels","grammar":{"shape":"rounded","stone":"cool","motif":"wave","spacing":"even"},
 "voice":"Cheerful, and counts everything twice.","stance":"craft","plan":["craft","tavern","library","jail"]}"""
 
+
+
+def front(stances=STANCES) -> str:
+    """The council's instructions with the stances on offer (0.110 7.4: three; the switch off: 0.109's five)."""
+    if tuple(stances) == STANCES:
+        return FRONT
+    return FRONT.replace("one of build, arm, craft, comfort, grow", "one of " + ", ".join(stances)).replace(
+        "A stance sets an emphasis for a season;", "A stance sets an emphasis for a season (small orders of its own and their bench: "
+        "build statues, blocks and furniture; craft jewellery and trinkets; arm bolts, spare armour and iron);")
+
+
+def founding_front(stances=STANCES) -> str:
+    if tuple(stances) == STANCES:
+        return FOUNDING_FRONT
+    return FOUNDING_FRONT.replace("""  build: finer halls and rooms. arm: weapons, armour, bolts. craft: gems, trinkets, trade goods.
+  comfort: beds, furniture, rooms. grow: room and stores for more people.
+""", """  build: statues, blocks and furniture for its halls. craft: jewellery, trinkets, set gems. arm: bolts, spare armour, iron.
+""")
+
+
 _DAY = 1200
 _MESSAGE_LIMIT = 5500          # bytes of a founding's page
 _COUNCIL_LIMIT = 4000          # ... and of a council's: the state sent to the model

@@ -142,7 +142,7 @@ def _decrees(book, rows, now) -> list[dict]:
 
 
 def _answer(book, agenda, decrees, now, close=()) -> dict:
-    return {"agenda": agenda, "stance": _dict(book.get("charter")).get("stance"),
+    return {"agenda": agenda, "stance": _dict(book.get("charter")).get("stance"),     # (an older one: ruler_stance.of)
             "decrees": _decrees(book, decrees, now), "close": list(close), "line": "", "wish": ""}
 
 

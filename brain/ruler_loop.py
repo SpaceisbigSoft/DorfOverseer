@@ -34,6 +34,7 @@ import ruler_card as cards
 import ruler_charter as charter
 import ruler_honest as honest
 import ruler_lease as lease
+import ruler_stance
 import ruler_turn as turn
 
 DAY, YEAR = lease.DAY, lease.YEAR
@@ -302,7 +303,8 @@ def cycle(s, memory, cfg) -> list[str]:
     flags = _safe(notes, "stop flags", {}, cat.flags, **have) if book["leases"] else {}
     events += _drain(book) + lease.step(book, values, flags, now, cfg)
     for fn, args in ((honest.begun, (s, memory, book, cfg, now)), (honest.closed, (events, s, memory, cfg, now)),
-                     (honest.named, (s, memory, cfg, now)), (honest.look, (s, memory, book, cfg, now))):
+                     (honest.named, (s, memory, cfg, now)), (honest.look, (s, memory, book, cfg, now)),
+                     (ruler_stance.look, (s, memory, now))):
         events += _safe(notes, "look at what stands", [], fn, *args)
     for e in events:
         if e.get("event") == "closed":
@@ -457,7 +459,7 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
         state = _safe(notes, "slice", {}, cat.slice_, **have)
     if mode == "live":
         text = turn.council_message(book["charter"], book, state, menu, offers, cfg, now)
-        _start(book, "council", turn.FRONT, text, cfg.get("ruler_model_council"), cfg, now, run, _shown(text))
+        _start(book, "council", turn.front(ruler_stance.names(cfg)), text, cfg.get("ruler_model_council"), cfg, now, run, _shown(text))
         return events
     answer = getattr(arms, mode)(book, menu, offers, now, cfg, LIVE["needs"], state)
     book["turns"]["council"] = now
@@ -518,7 +520,7 @@ def _seed(run) -> str:
 
 def _ask_founding(book, facts, cfg, now, run) -> None:
     LIVE["facts"] = facts
-    _start(book, "founding", turn.FOUNDING_FRONT, turn.founding_message(facts, charter.seeds(facts, _seed(run)), ask.sister_lines(LIVE["sisters"])),
+    _start(book, "founding", turn.founding_front(ruler_stance.names(cfg)), turn.founding_message(facts, charter.seeds(facts, _seed(run)), ask.sister_lines(LIVE["sisters"])),
            cfg.get("ruler_model_council" if LIVE["second"] else "ruler_model_founding"), cfg, now, run, [])
 
 
@@ -607,7 +609,7 @@ def _apply(book, answer, offers, now, by, cfg) -> list[dict]:
         book["agenda"] = [dict(x) for x in answer["agenda"]]
         book.pop("_wait", None)
     if answer["stance"]:
-        book["stance"] = {"name": answer["stance"], "until": now + _days(cfg, "ruler_stance_days")}
+        book["stance"] = {"name": ruler_stance.of(answer["stance"], cfg), "until": now + _days(cfg, "ruler_stance_days")}
     # (0.109.4) an order's id comes again (the slabs, a second room, another name): only the very same one still to be
     # carried out is not given twice. It was dropped without a word while the old one stood among the last four
     rows = {r.get("id"): r for r in offers}

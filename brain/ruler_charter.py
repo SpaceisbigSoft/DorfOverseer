@@ -483,7 +483,8 @@ def apply(charter, memory, state, cfg=None) -> dict:
     if c.get("stance"):
         if book and own.get("stance_of") != key:
             if old.get("key") != key and book.get("stance") is None:
-                book["stance"] = {"name": c["stance"], "until": now + SEASON}
+                from ruler_stance import of
+                book["stance"] = {"name": of(c["stance"], cfg), "until": now + SEASON}
             own["stance_of"] = key                 # once for each charter
         applied.append("stance")
     if rec != old:

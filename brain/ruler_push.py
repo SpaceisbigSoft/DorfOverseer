@@ -17,6 +17,7 @@ gives: the fort's own proposals are then the very same with a lease as without.
 
 from __future__ import annotations
 
+import ruler_stance
 import ruler_works as works
 from digest import _d, _l
 from ruler_facts import RULER_CONFIG, _lease_project, failed, gear, hospital_short, num, population, shops_coming, value
@@ -310,8 +311,9 @@ def push(s, memory, lease, cfg, proposals=(), stance=None) -> list:
             # was open (nearly all of the 190 days on the bench of 24 Dec)
             if steps or _d(cfg).get("ruler_stance_beside_on") is not True:
                 return steps
-        name = _d(stance).get("name") if isinstance(stance, dict) else stance
-        steps = _copies(proposals, _d(STANCE_BUNDLES.get(name)).get("rules") or ())[:4]
+        name = ruler_stance.of(_d(stance).get("name") if isinstance(stance, dict) else stance, cfg)
+        own = ruler_stance.steps(s, memory, name, cfg, proposals, now)          # (0.110 7.4) its own orders first
+        steps = own + _copies(proposals, _d(STANCE_BUNDLES.get(name)).get("rules") or ())[:4]
         steps += _dress_hall(s, memory, cfg, proposals, now) if name == "build" else []
         for p in steps:
             p.stance = True
