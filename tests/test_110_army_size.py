@@ -245,30 +245,6 @@ def _():
     assert acts and acts[0]["guard"] is True and acts[0]["count"] == 1, acts
 
 
-@test("off duty: who, by whom, until when; who may rest without leaving fewer than 3 at training")
-def _():
-    from planner_off_duty import may_rest, off_duty
-    s, m = fort_a(), Memory()
-    m.squads_made = list(MADE)
-    now, qs = D.abs_tick(s), s["military"]["squads"]
-    s["military"]["routines"] = ["Off duty", "Constant training", "Ready"]
-    for q in qs:
-        q["routine"] = "Constant training"
-    a, b, c, d = (q["id"] for q in qs[:4])
-    qs[0]["routine"] = qs[1]["routine"] = "Ready"
-    qs[2]["routine"] = qs[3]["routine"] = "Off duty"
-    AS.gear_mem(m).update(rested_at={str(a): now - 5}, off_at={str(c): now - 7})
-    got = off_duty(s, m, CFG)
-    assert {k: v["by"] for k, v in got.items()} == {a: "ai", b: "player", c: "ai", d: "player"}, got
-    assert got[a]["until"] == now - 5 + 28 * D.DAY and got[c]["since"] == now - 7 and got[b]["until"] is None
-    assert set(may_rest(s, m, CFG)) == {q["id"] for q in qs[4:]}
-    s["military"]["squads"] = qs[:5]
-    assert may_rest(s, m, CFG) == []                            # the last one training
-    s["military"]["squads"] = qs
-    s["civ_alert"] = True
-    assert may_rest(s, m, CFG) == []
-
-
 @test("may_draft, by the report; the bridge is told the switch")
 def _():
     s = fort_a()

@@ -5,7 +5,8 @@
 -- look that sees him hurt and out of a hospital until the first that sees him in one:
 --   section wounded {waiting, bleeding, list, waits = {{id, name, hours, bled}}, n, mean_hours, worst_hours, died, first}
 --   action wounded_first   the jobs of a bleeding patient (carried in, dressed, stitched, operated) before other work, the
---                          emptiest of blood first, then whoever waits to be carried (ai-feat-donow, class wounded)
+--                          emptiest of blood first (ai-feat-donow, class wounded); then, behind the cells, the gates and
+--                          the weapons, whoever waits to be carried and doesn't bleed (class fallen)
 -- A look is a report (several a day), so a wait is right to a few hours; `n` counts only waits seen from their start.
 --@ module = true
 
@@ -55,8 +56,12 @@ end
 
 local function zones() return read(function() return (reqscript('ai-health').hospital_zones()) end) or {} end
 
+-- in a hospital's bed or traction bench: walking through its zone, or lying on its floor, is still waiting
 local function in_hospital(u, zs)
     return read(function()
+        local b = dfhack.buildings.findAtTile(u.pos)
+        local t = b and b:getType()
+        if t ~= df.building_type.Bed and t ~= df.building_type.TractionBench then return false end
         for _, z in ipairs(dfhack.buildings.findCivzonesAt(u.pos) or {}) do if zs[z.id] then return true end end
         return false
     end) == true
@@ -80,7 +85,7 @@ function look(st, now)
             table.insert(rows, {id = u.id, name = rec.name, hours = (now - rec.at) // HOUR, bleeding = bled or nil,
                                 blood = math.floor(blood(u) * 100 + 0.5), x = u.pos.x, y = u.pos.y, z = u.pos.z})
         elseif rec then
-            if hurt(u) or in_hospital(u, zs) then            -- in the hospital now
+            if in_hospital(u, zs) then                       -- in its bed now
                 table.insert(st.waits, {id = u.id, name = rec.name, hours = (now - (tonumber(rec.at) or now)) // HOUR, bled = rec.bled, at = now})
                 while #st.waits > WAITS_MAX do table.remove(st.waits, 1) end
                 st.n = (tonumber(st.n) or 0) + 1
@@ -106,14 +111,14 @@ function look(st, now)
     return rows, changed
 end
 
--- the untaken jobs for the wounded, {job, u, rank}, the bleeding first; whole: also those already first
+-- the untaken jobs for the wounded, {job, bled, blood, rank}, the bleeding first
 local function jobs(zs)
     local out, link = {}, df.global.world.jobs.list.next
     while link do
         local j = link.item
         local r = j and JOBS[df.job_type[j.job_type] or '']
-        if r and read(function() return dfhack.job.getWorker(j) == nil end) ~= false then
-            local u = read(function() return dfhack.job.getGeneralRef(j, df.general_ref_type.UNIT_PATIENTREF):getUnit() end)
+        if r and not j.flags.suspend and read(function() return dfhack.job.getWorker(j) == nil end) ~= false then
+            local u = read(function() return dfhack.job.getGeneralRef(j, df.general_ref_type.UNIT_PATIENT):getUnit() end)
             if u then
                 local bled = bleeds(u)
                 if bled or r == 1 then table.insert(out, {job = j, bled = bled, blood = blood(u), rank = r}) end
@@ -142,8 +147,10 @@ function report()
         if i <= LIST_MAX then table.insert(out.list, r) end
     end
     local okj, js = pcall(jobs)
+    -- (one that waits its turn in the ledger was asked for already)
+    local held = read(function() return reqscript('ai-feat-donow').held() end) or {}
     for _, j in ipairs(okj and js or {}) do
-        if read(function() return j.job.flags.do_now end) ~= true then out.first = out.first + 1 end
+        if not held[tostring(j.job.id)] and read(function() return j.job.flags.do_now end) ~= true then out.first = out.first + 1 end
     end
     out.waits, out.n, out.died, out.healed = st.waits, tonumber(st.n) or 0, tonumber(st.died) or 0, tonumber(st.healed) or 0
     if out.n > 0 then out.mean_hours = (tonumber(st.sum) or 0) // out.n end
@@ -153,9 +160,14 @@ end
 
 -- wounded_first{dry_run}
 function first(a)
-    local list = {}
-    for _, j in ipairs(jobs()) do table.insert(list, j.job) end
+    local list, by = jobs(), {wounded = {}, fallen = {}}
+    for _, j in ipairs(list) do table.insert(j.bled and by.wounded or by.fallen, j.job) end
     if #list == 0 then return {ok = false, rejected = true, error = 'no untaken job for a bleeding or a fallen dwarf'} end
-    local w = reqscript('ai-feat-donow').want('wounded', list, {whole = true, dry = a.dry_run == true or nil})
-    return {ok = true, jobs = #list, first = w.first, waiting = w.waiting, already = w.already, dry_run = a.dry_run == true or nil}
+    local dry, D = a.dry_run == true or nil, reqscript('ai-feat-donow')
+    local out = {ok = true, jobs = #list, bleeding = #by.wounded, first = 0, waiting = 0, already = 0, dry_run = dry}
+    for _, class in ipairs({'wounded', 'fallen'}) do
+        local w = D.want(class, by[class], {whole = true, dry = dry})
+        for _, k in ipairs({'first', 'waiting', 'already'}) do out[k] = out[k] + (w[k] or 0) end
+    end
+    return out
 end

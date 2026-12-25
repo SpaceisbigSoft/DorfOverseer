@@ -288,7 +288,7 @@ def _():
 def _():
     want = lambda k, n, base=2: MK.kit_want(fort(n), CFG, k, base)          # noqa: E731
     assert [want(k, 60) for k in ("plant_cloth", "silk_cloth", "yarn_cloth", "leather", "bones", "bars", "logs")] \
-        == [3, 3, 3, 5, 4, 3, 5]
+        == [3, 5, 3, 5, 4, 3, 5]             # (0.110 1.12) silk 3 -> 5: three are put by for the moods
     assert want("leather", 30) == 3 and want("leather", 14) == 2 and want("leather", 60, 0) == 0
     s = fort()
     s["mood_stock"].update(bars=3, logs=5, bones=4, glass=3)
@@ -320,8 +320,8 @@ def _():
     s["mood_stock"].update(silk=0, yarn=1, plant=2, leather=1, bars=0, glass=0)
     MK.note_cycle(s, m, CFG)
     wants = {w["kind"]: w["n"] for w in m.ext["moods"]["wants"]}
-    assert wants["CLOTH:SILK"] == 3 and wants["CLOTH:YARN"] == 2 and wants["CLOTH:PLANT"] == 1, wants
-    assert wants["BAR:METAL"] == 3 and wants["ROUGH:GLASS:GREEN"] == 3 and wants["SKIN_TANNED"] >= 4, wants
+    assert wants["CLOTH:SILK"] == 5 and wants["CLOTH:YARN"] == 2 and wants["CLOTH:PLANT"] == 1, wants
+    assert wants["BAR:METAL"] == 3 and wants["ROUGH:GLASS:GREEN"] == 4 and wants["SKIN_TANNED"] >= 4, wants
     assert all(w["why"] for w in m.ext["moods"]["wants"]) and len(json.dumps(m.ext)) < 4000
     keys = [w["key"] for w in trade_wants(s, CFG, 60)]
     assert "FOOD" not in keys or keys.index("ROUGH:GLASS:GREEN") < keys.index("FOOD"), keys

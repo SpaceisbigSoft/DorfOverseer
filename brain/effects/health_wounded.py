@@ -15,15 +15,24 @@ def _n(report, key):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+def _beds(report):
+    """{(unit id, tick)}: the waits that ended in a hospital."""
+    rows = _w(report).get("waits")
+    return {(r.get("id"), r.get("at")) for r in rows if isinstance(r, dict)} if isinstance(rows, list) else set()
+
+
 def _fetched(before, now, action, result):
-    """Of those bleeding at the order, somebody is no longer out of a bed, and none of them died waiting."""
+    """One of those bleeding at the order has come to a hospital since (the bridge's own book of admissions, not a list he is
+    no longer on), and none died waiting."""
     was = {r.get("id") for r in _w(before).get("list") or [] if isinstance(r, dict) and r.get("bleeding")}
     if not was or _n(now, "waiting") is None:
         return None
     if (_n(now, "died") or 0) > (_n(before, "died") or 0):
         return False
+    if was & {i for i, _at in _beds(now) - _beds(before)}:
+        return True
     here = {r.get("id") for r in _w(now).get("list") or [] if isinstance(r, dict)}
-    return bool(was - here)
+    return False if was & here else None
 
 
 def _worst(report):

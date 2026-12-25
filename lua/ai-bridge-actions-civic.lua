@@ -27,9 +27,7 @@ function act_restrict_water(a)
     local zs = type(a.levels) == 'table' and a.levels or {}
     local cx, cy = whole_number(a.x), whole_number(a.y)
     local r = whole_number(a.radius) or 60
-    -- (0.105.33) up to 9 levels: the brain's drowning guard sends the top
-    -- three of every water body (planner_wells._water_traffic_rule, [:9]),
-    -- and a map with three such bodies was refused every cycle
+    -- (0.105.33) up to 9 levels: the brain sends the top three of every water body (planner_wells)
     if #zs == 0 or #zs > 9 or not cx or not cy or r < 5 or r > 120 then
         return reject('levels (1-9), x, y and radius 5-120 needed')
     end
@@ -508,10 +506,8 @@ function act_squad_release(a)
     return reqscript('ai-military').release(id, a.dry_run == true, txt, a.mother == true, a.tantrum == true)   -- (0.105.99) tantrum
 end
 
--- (0.104.65) A swap: a soldier trained enough goes back to work and the
--- place goes at once to the keenest outside (the fill puts those longing to
--- train first); a release alone left the squads short (34 soldiers, 31 wanted
--- after the release, so no fill came).
+-- (0.104.65) A swap: a soldier trained enough back to work, his place at once to the
+-- keenest outside; a release alone left the squads short.
 function act_squad_swap(a)
     local id = whole_number(a.unit_id)
     if not id then return reject('squad_swap needs unit_id') end

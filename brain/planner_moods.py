@@ -499,6 +499,11 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
         return acts, why + "; " + _slaughter_why(s, memory, cfg, mood) + dead_words()
     if kind in ("bone", "shell"):
         if kind == "shell":
+            # (0.110 1.12) turtles, mussels and oysters give theirs at a fishery only (prepare raw fish)
+            from planner_health_switch import health_on
+            if (health_on(cfg, "health_moods_on") and (_d(s.get("labor")).get("fish_water") or _d(s.get("stocks")).get("raw_fish"))
+                    and _mood_shop(s, ("Fishery",), acts, mood, "the catch cleaned for its shells", memory=memory)):
+                return acts, None
             return acts, "no shell (shells come from turtles and shellfish: fishing, or a caravan's)"
         shop = _mood_shop(s, ("Butchers",), acts, mood, "an animal butchered for its bones", memory=memory)
         if _mood_slaughter(s, memory, cfg, acts, "its bones for the mood", mood=mood) or shop:

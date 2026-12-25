@@ -40,9 +40,12 @@ env.df = {global = {world = {items = {other = setmetatable({}, {__index = functi
       local o = {} for _, it in ipairs(W.items) do if it.kind == k then o[#o + 1] = it end end return o end})},
       jobs = {list = {}}, buildings = {other = {WORKSHOP_ANY = {{type = 3}}}}}},
   job_type = {[1] = 'DumpItem'}, building_type = {Stockpile = 1, Workshop = 2}, workshop_type = {[3] = 'Butchers'}, civzone_type = {}}
-U = {now_tick = function() return W.now end, site_get = function(k, d) return W.site[k] or d end,
+env.df.specific_ref_type, env.df.slab_engraving_type = {JOB = 1}, {Memorial = 1}
+env.df.job_type[2] = 'StrangeMoodFell'
+env.df.item = {find = function(id) for _, it in ipairs(W.items) do if it.id == id and not it.flags.removed then return it end end end}
+U = {corpse_race_civ = function(it) return it.race end, now_tick = function() return W.now end, site_get = function(k, d) return W.site[k] or d end,
   site_put = function(k, v) W.site[k] = v; W.puts = (W.puts or 0) + 1 end, citizens = function() return {{pos = {x = 1}}} end,
-  forbid_context = function() return {} end, danger_spots = function() return {} end, near_danger = function() return false end,
+  forbid_context = function() return {race = 1} end, danger_spots = function() return {} end, near_danger = function(_, x) return x == W.danger end,
   fort_remains = function(it) return it.own == true end, item_pos = function(it) return it.x, 1, 1 end, item_kind = function(it) return it.kind end,
   on_ground = function(it) return it.flags.on_ground == true end, forbidden_reason = function() return 'other_dead' end}
 local B
@@ -51,7 +54,7 @@ env.reqscript = function(n)
   if n == 'ai-bodies' then return B end
   if n == 'ai-syndromes' then return {dump_zones = function() return W.dumps end, for_butcher = function(it) return it.fresh == true end} end
   if n == 'ai-feat-donow' then return {want = function(c, js) W.first = {} for _, j in ipairs(js) do W.first[#W.first + 1] = j.id end
-      return {first = #js} end} end
+      return {first = #js} end, held = function() return W.held or {} end} end
 end
 B = env
 assert(load(src, 'ai-bodies', 't', env))()
@@ -63,13 +66,15 @@ function W.add(id, kind, x, o)
   local cf = {}
   if f.part then cf[f.part] = true end
   cf.rottable = f.limb
-  local it = {id = id, kind = kind, x = x, flags = f, corpse_flags = cf, own = f.own, fresh = f.fresh}
+  local it = {id = id, kind = kind, x = x, flags = f, corpse_flags = cf, own = f.own, fresh = f.fresh, race = f.race or 2,
+              specific_refs = {}, hist_figure_id = f.hf or -1, unit_id = -1, shop = f.shop}
   W.items[#W.items + 1] = it
   return it
 end
 function W.job(id, item, worker)
   local l = env.df.global.world.jobs.list
   while l.next do l = l.next end
+  item.flags.in_job = true
   local j = {id = id, job_type = 1, items = {[0] = {item = item}}, worker = worker, flags = {}}
   l.next = {item = j}
   return j
@@ -157,6 +162,97 @@ def _():
     assert why(bone) is None and env.clear(lua.table_from({})).ok is False and ctx
 
 
+@test("lua: never taken out of the game: a dwarf without a memorial, an artifact, what a job or a mood has, a full one, what can't be read")
+def _():
+    env, w, _s, add, clear, lua = world()
+
+    def shop(kind, job=None):
+        return lua.table_from({"getType": lambda *_: kind, "jobs": lua.table_from([lua.table_from({"job_type": job})] if job else [])})
+    keep = {n: add(n, "CORPSE", 5, dump=True, **o) for n, o in enumerate((
+        {"race": 1, "hf": 77}, {"race": 1}, {"artifact_mood": True}, {"in_job": True}, {"owned": True}, {"own": True},
+        {"on_ground": False, "shop": shop(2, 2)}, {"on_ground": False, "shop": shop(5)}, {"on_ground": False}, {"container": True},
+        {"fresh": True}), 1)}
+    odd = add(20, "CORPSE", 5, dump=True)
+    odd.specific_refs = None
+    full = add(21, "CORPSE", 5, dump=True)
+    env.dfhack["items"].getContainedItems = lambda it: lua.table_from([1] if it.id == 21 else [])
+    stuck = add(22, "CORPSE", 5, dump=True)
+    w.job(9, stuck)
+    env.dfhack["job"].removeJob = lambda j: False
+    left = add(23, "CORPSE", 5, dump=True, on_ground=False, shop=shop(2))        # a butcher's leftover
+    clear()
+    w.now += 30 * 1200
+    r = clear()
+    assert not any(x.flags.removed for x in (*keep.values(), odd, full, stuck)), dict(r.left)
+    assert left.flags.removed and r.rotted == 1 and r.failed == 1 and r.left.no_memorial == 2 and r.left.mood == 1, dict(r.left)
+    # his slab stands: the visitor's body may go
+    slab = add(50, "SLAB", 5, in_building=True)
+    slab.engraving_type, slab.topic = 1, 77
+    clear()
+    assert keep[1].flags.removed and not keep[2].flags.removed
+
+
+@test("lua: nobody is sent for a body beside a danger or in an alert; one asked for already isn't asked for again")
+def _():
+    env, w, _s, add, clear, lua = world()
+    a, b = add(1, "CORPSE", 5, dump=True), add(2, "CORPSE", 7, dump=True)
+    w.job(11, a), w.job(12, b)
+    w.danger = 5
+    assert env.report().first == 1
+    clear()
+    assert list(w.first.values()) == [12]
+    w.held = lua.table_from({"12": True})
+    assert env.report().first == 0
+    clear(haul=False)
+    assert list(w.first.values()) == []
+
+
+@test("lua: fresh meat waits for a butcher's shop still to be built")
+def _():
+    env, w, _s, add, clear, lua = world()
+    env.df["global"].world.buildings.other.WORKSHOP_ANY = lua.table_from([])
+    meat = add(1, "CORPSE", 5, fresh=True)
+    assert env.report().mark == 0
+    clear()
+    assert not meat.flags.dump
+
+
+@test("lua: the config's days are the bridge's too: asked for when they are over, no sooner")
+def _():
+    env, w, _s, add, _c, lua = world()
+    add(1, "CORPSE", 5, dump=True)
+    env.report()
+    for days, late in ((1, 1), (10, 0)):
+        env.mode(lua.table_from({"on": True, "indoor_days": days, "days": 14}))
+        if days == 1:
+            w.now += 1200
+        assert (env.report().rot, env.report().indoor_days) == (late, days)
+    w.now += 5 * 1200
+    assert env.report().rot == 0
+
+
+@test("lua: more than a call looks at: the next goes on after them, the first sights are kept; off: nothing is read")
+def _():
+    env, w, _s, add, _c, lua = world()
+    env.READ_MAX = 4
+    for i in range(1, 11):
+        add(i, "CORPSE", 5, dump=True)
+    add(11, "MEAT", 5, dump=True, rotten=True)
+    for _i in range(3):
+        env.report()
+    # what the report found is what the action finds: the window moves on only once it is dealt with
+    w.now += 3 * 1200
+    due = env.report().rot
+    assert due == 4 and env.report().rot == 4
+    assert _c(dry_run=True).rotted == 4
+    seen = set(w.site["ai-overseer/bodies"].seen.keys())
+    assert seen == {str(i) for i in range(1, 12)}, seen
+    env.mode(lua.table_from({"on": False}))
+    env.df["global"].world.items = None
+    r = env.report()
+    assert r.on is False and r.marked is None
+
+
 def real(**sec):
     s = json.loads((ROOT / "tests" / "fixtures" / "f110" / "health_run200.json").read_text(encoding="utf-8"))
     s.update(sec)
@@ -180,6 +276,11 @@ def _():
     acts, notes = rules(real(bodies=BODIES))
     assert [a["type"] for a in acts] == ["bodies_clear"] and acts[0]["indoor_days"] == 3 and "0 taken" in notes[0], (acts, notes)
     assert rules(real(bodies=BODIES), health_bodies_on=False)[0] == [{"type": "bodies_mode", "on": False}]
+    s = real(bodies=dict(BODIES, days=10, indoor_days=3, first=0, rot=0, unmark=0, mark=0))
+    assert {"type": "bodies_mode", "on": True, "days": 14, "indoor_days": 3} in rules(s)[0]
+    acts, _n = rules(real(bodies=BODIES, civ_alert=True))
+    assert [a["type"] for a in acts] == ["bodies_clear"] and acts[0]["haul"] is False
+    assert rules(real(bodies=dict(BODIES, unmark=0, rot=0), civ_alert=True))[0] == []
     assert rules(real(bodies={"error": "x"})) == ([], []) and rules(real()) == ([], [])
 
 

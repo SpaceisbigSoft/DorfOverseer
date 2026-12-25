@@ -185,18 +185,21 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
     if int(_d(s.get("dwarves")).get("total") or 0) < int(cfg.get("train_min_citizens", 15)):
         return
     short = company_short(s, cfg)
-    if not short:
+    from planner_health_switch import health_on
+    worst_first, need, lack = health_on(cfg, "health_soldiers_on"), "", 0
+    if worst_first:
+        from planner_off_duty import worst_need
+        need, lack = worst_need(s)           # (0.110 6.2) crafting, merriment and rest are met off duty too
+    if not short and not lack:
         return
     # the soldiers longing to train keep training (planner_military's train_all)
     mtd = _d(_d(_d(s.get("needs")).get("needs")).get("MartialTraining"))
     mts = mtd.get("badly_soldiers")
     mt = _int(mts) if isinstance(mts, int) else _int(mtd.get("badly"))
     cit = max(1, int(_d(s.get("dwarves")).get("total") or 0))
-    from features.f_health import switch
-    worst_first = switch(cfg, "health_soldiers_on")
     # (0.110 6.2) the worst need decides: A, 258: 26 soldiers badly wanted to train, 34 friends, drink or prayer, and
     # the first alone kept every squad at it
-    if mt >= max(5, cit * float(cfg.get("train_all_share", 0.15))) and not (worst_first and short > mt):
+    if mt >= max(5, cit * float(cfg.get("train_all_share", 0.15))) and not (worst_first and max(short, lack) > mt):
         return
     mil = _d(s.get("military"))
     # (106 gear) rested on DF's "Ready" where it exists: the uniform stays on
@@ -250,21 +253,28 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
 
     cands = sorted((q for q in training if squad_mostly_short(s, cfg, q["id"]) and not recent(q)),
                    key=lambda q: (-share(q) / max(1, _int(q.get("members"))), book.get(str(q["id"])) or 0, q["id"]))
+    by_need = not cands and lack > mt
+    if by_need and len(resting) < max(1, len(mine) // max(1, int(cfg.get("war_leisure_one_in", 3)))):
+        # no squad is mostly short of company: the one longest without a month off
+        cands = sorted((q for q in training if not recent(q)), key=lambda q: (book.get(str(q["id"])) or 0, q["id"]))
     still = sum(_int(q.get("members")) for q in training)
     for q in cands:
         if still - _int(q.get("members")) < 3:
             continue
+        if worst_first and not any(x is not q and _int(x.get("members")) >= 3 for x in training):
+            continue                              # (planner_off_duty keeps one squad of three at it)
         # (106 gear) off duty takes the uniform off: never the last armed squad's
         if (on(cfg, "gear_ready_on") and not is_ready(off)
                 and not any(x["id"] != q["id"] and in_uniform(x)
                             and armed_of(x) >= int(cfg.get("min_squad_to_fight", 3)) for x in squads)):
             continue
         n_tr = len(training) - 1
+        whom = (f"{lack} soldiers badly miss {need}, more than long to train ({mt}), and its turn comes first" if by_need else
+                f"{short} soldiers badly miss friends, drink or prayer, {share(q)} of its {_int(q.get('members'))}")
         proposals.append(Proposal(
             "war_leisure", {"type": "squad_routine", "squad_id": q["id"], "routine": off},
             f"{q.get('name') or 'a squad'} rests a month {'in uniform (Ready)' if is_ready(off) else 'off duty'} "
             f"while another squad trains ({n_tr} of "
-            f"{len(mine)} squads train; Militarism {mil_} trains them all, but {short} soldiers badly miss "
-            f"friends, drink or prayer, {share(q)} of its {_int(q.get('members'))}): its soldiers to the "
+            f"{len(mine)} squads train; Militarism {mil_} trains them all, but {whom}): its soldiers to the "
             "taverns and temples, back to training in a month (at once if enemies come)", 4))
         return

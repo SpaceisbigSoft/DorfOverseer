@@ -30,7 +30,7 @@ from planner_society import _recreation_rule  # noqa: E402
 import planner_welfare as PW  # noqa: E402
 
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
-CFG = dict(PLANNER_CONFIG)
+CFG = dict(PLANNER_CONFIG, health_soldiers_on=False)      # (0.110 6.2) the rule as of 0.105.119; by the worst need: test_110_health_people
 A_STRESS = {"content": 13, "fine": 14, "happy": 7, "miserable": 2, "unhappy": 26, "very_unhappy": 7}   # y254 spring
 
 

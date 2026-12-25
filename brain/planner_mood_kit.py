@@ -122,10 +122,10 @@ def kit_want(s: dict, cfg: dict, k: str, base: int) -> int:
     if k == "leather" and _citizens(s) < opt(cfg, "moods_kit_full_citizens"):
         want = min(want, 3)
     if k in ("silk_cloth", "green_glass"):          # (0.110 1.12) a caravan a year brings them: some put by, some to spare
-        from features.f_health import CONFIG as HC, switch
-        if switch(cfg, "health_moods_on"):
+        from planner_health_switch import health_on
+        if health_on(cfg, "health_moods_on"):
             key = "health_kit_silk" if k == "silk_cloth" else "health_kit_glass"
-            want = max(want, int(_d(cfg).get(key, HC[key])))
+            want = max(want, int(cfg.get(key, base)))
     return max(base, want)
 
 

@@ -382,11 +382,11 @@ def _recreation_rule(s: dict, cfg: dict, worst: list, proposals: list | None, me
                   and (is_off(q.get("routine")) or (on(cfg, "gear_ready_on") and is_ready(q.get("routine"))))
                   and not q.get("ai_orders") and not (q.get("orders") or 0)
                   for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict))
-    from features.f_health import switch
+    from planner_health_switch import health_on
     most = 10
-    if switch(cfg, "health_soldiers_on"):       # (0.110 6.2) places for half of those resting, not ten for 35 who lack friends
-        off_duty = sum(int(q.get("members") or 0) for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)
-                       and (is_off(q.get("routine")) or (on(cfg, "gear_ready_on") and is_ready(q.get("routine")))) and not q.get("ai_orders"))
+    if health_on(cfg, "health_soldiers_on"):       # (0.110 6.2) places for half of those resting, not ten for 35 who lack friends
+        from planner_off_duty import off_squads
+        off_duty = sum(off_squads(s, cfg).values())
         most = max(10, min(20, off_duty // 2))
     soldiers = (min(most, max(int(cfg.get("recreation_soldiers", 4)), short_sol // (4 if most == 10 else 2)))
                 if short_sol and resting else 0)

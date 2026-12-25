@@ -18,24 +18,36 @@ def _num(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
-def _timer(report, uid):
-    for sec, key in (("patient_water", "thirst"), ("thirst", "timer")):
+def _timer(report, uid, what="thirst"):
+    for sec, key in (("patient_water", what), *([("thirst", "timer")] if what == "thirst" else [])):
         for r in _rows(report, sec) or []:
             if r.get("id") == uid and _num(r.get(key)) is not None:
                 return r[key]
     return None
 
 
+def _helped(action, result):
+    """[(unit id, "thirst" | "hunger", the number at the order or None)]: whom the bridge says it helped, with what."""
+    rows = _d(result).get("units")
+    if not isinstance(rows, list):
+        ids = [action["unit_id"]] if action.get("unit_id") is not None else action.get("units") or []
+        return [(i, "thirst", None) for i in ids]
+    return [(r.get("id"), what, _num(r.get(what + "_before"))) for r in rows if isinstance(r, dict)
+            for flag, what in (("watered", "thirst"), ("fed", "hunger")) if r.get(flag)]
+
+
 def _drank(before, now, action, result):
-    """The thirst itself is lower than at the order (a job or an "ok" is no water). Off the list: under 25000."""
-    ids = [action.get("unit_id")] if action.get("unit_id") is not None else action.get("units") or []
-    if not ids or _rows(now, "thirst") is None:
+    """The thirst (or hunger) itself is lower than at the order: a job or an "ok" is no water. One who is on no list any
+    more is under the reporting line, or dead: the former only where the report says that nobody died of it."""
+    asked = _helped(action, result)
+    if not asked or _rows(now, "thirst") is None:
         return None
-    seen = [(_timer(before, i), _timer(now, i)) for i in ids]
-    if all(b is None for _a, b in seen):
-        alive = _num(_d(_d(now).get("thirst")).get("new_deaths"))
-        return None if alive else True
-    return all(b is None or (a is not None and b < a) for a, b in seen)
+    seen = []
+    for uid, what, was in asked:
+        a, b = was if was is not None else _timer(before, uid, what), _timer(now, uid, what)
+        alive = what == "thirst" and _num(_d(_d(now).get("thirst")).get("new_deaths")) == 0
+        seen.append((True if alive else None) if b is None else None if a is None else b < a)
+    return False if False in seen else None if None in seen else True
 
 
 def _put_by(before, now, action, result):
@@ -44,6 +56,8 @@ def _put_by(before, now, action, result):
         return None
     if action.get("release"):
         return not b["silk"] and not b.get("glass")
+    if _d(result).get("kept") == 0:
+        return None                 # (only what lay out of reach let go)
     return b["silk"] + (b.get("glass") or 0) > (a.get("silk") or 0) + (a.get("glass") or 0)
 
 
