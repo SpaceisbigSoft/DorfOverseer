@@ -200,6 +200,13 @@ function look(src)
     return r
 end
 
+-- (0.112) the wall in our own rock (ai-stair-plug); nil when it can't say
+local function plug(fn, ...)
+    local a = table.pack(...)
+    local ok, v = pcall(function() return reqscript('ai-stair-plug')[fn](table.unpack(a, 1, a.n)) end)
+    return ok and v or nil
+end
+
 -- its hatch built and locked
 local function hatch_shut(src)
     local h = src.hatch and W().building_on(src.hatch.x, src.hatch.y, src.hatch.z) or nil
@@ -224,7 +231,10 @@ end
 function capped(x, y, z, data)
     for _, src in ipairs(sources(data)) do
         for _, c in ipairs(src.cells) do
-            if c.x == x and c.y == y and c.z == z then return hatch_shut(src) end
+            if c.x == x and c.y == y and c.z == z then
+                local s = plug('find', src.project_id, src.cells)
+                return hatch_shut(src) or s ~= nil and plug('built', s) == true
+            end
         end
     end
     return false
@@ -329,6 +339,12 @@ end
 local function due_of(src, d, t)
     local r = look(src)
     if not r.dug or r.done then return nil, r.why, r end
+    -- (0.112) one with a corridor tile of its own is walled there: no mason goes down to the cavern floor
+    local s = plug('find', src.project_id, src.cells)
+    if s then
+        r.plugged = plug('built', s) == true
+        return nil, not r.plugged and 'it is walled in our own rock, at its top' or nil, r
+    end
     local todo = {}
     for _, g in ipairs(r.todo) do
         local at = tonumber(d.refused[okey(g.x, g.y, g.z)])
@@ -377,6 +393,8 @@ function due(data)
 end
 
 function step(data, dry_run)
+    local first = plug('step', data, dry_run)
+    if first then return first end
     local x = due(data)
     if not x then return nil end
     local src, t = x.src, now()
@@ -413,6 +431,7 @@ end
 
 -- any stair open for its builders, or a job of ours held (the watcher goes on for it)
 function active()
+    if plug('active') then return true end
     local d = load_book()
     return next(d.open) ~= nil or next(d.held) ~= nil
 end
@@ -428,6 +447,7 @@ end
 -- The stairs open for their builders: the last gap held for whoever is out,
 -- the time and the dangers watched. Returns {held, resumed, shut, done}.
 function watch(data)
+    plug('watch', data)
     local d, t = load_book(), now()
     local res = {held = 0, resumed = 0, shut = 0, done = 0}
     if next(d.open) == nil and next(d.held) == nil then return res end
@@ -550,10 +570,11 @@ function report(data)
         if d.locked[src.key] and src.hatch and not W().building_on(src.hatch.x, src.hatch.y, src.hatch.z) then lost = true end
         out[#out + 1] = {x = src.foot.x, y = src.foot.y, z = src.foot.z, kind = src.kind, project_id = src.project_id,
                          hatch_lost = lost,
-                         closed = r.done == true and (r.air == 0 or hatch_shut(src)), walls_left = #r.todo + #r.planned, blocked = r.blocked[1], air = r.air > 0 and r.air or nil,
+                         closed = r.plugged == true or r.done == true and (r.air == 0 or hatch_shut(src)), walls_left = r.plugged and 0 or #r.todo + #r.planned, blocked = r.blocked[1], air = r.air > 0 and r.air or nil,
                          due = what, why = (not r.done) and why or (r.air > 0 and not hatch_shut(src) and 'its hatch is not locked (open air beside the stair)') or nil,
                          open = type(o) == 'table' and o.since and true or nil}
     end
     if seen then save_book(d) end
+    for _, row in ipairs(plug('report', data) or {}) do out[#out + 1] = row end
     return out
 end

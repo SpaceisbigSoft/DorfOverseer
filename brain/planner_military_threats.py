@@ -821,6 +821,19 @@ def _no_melee_beasts(s: dict, memory, cfg: dict, threats: dict, cloud: set, squa
         i = t.get("id")
         why_not[i] = ("the fight with it was called off" if i in off else
                       "" if i in inside or (i in lines and beast_inside(s, t)) else fire_ranged_ok(s, memory, t, wx))
+    # (0.112) one whose breath fills the place is shot from inside the shut gates or not at all: no open choke, no kill order
+    from planner_breath_post import SLITS, needs_slits
+    for t in rows:
+        i = t.get("id")
+        if not why_not[i] and needs_slits(t, cfg) and (i in inside or i in lines and beast_inside(s, t)):
+            why_not[i] = SLITS
+    shut_out = {i for i, why in why_not.items() if why == SLITS}
+    for q in shooters:
+        kill = {x for x in _l(q.get("kill_ids")) if isinstance(x, int)}
+        if q.get("ai_orders") and kill & shut_out and kill <= shut_out and q.get("id") not in ordered:
+            proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
+                                      f"{names}: {SLITS}: {q.get('name') or 'the crossbow squad'} comes back", 0))
+            ordered.add(q["id"])
     may = [t["id"] for t in rows if not why_not[t.get("id")]]
 
     def _unanswered(left) -> None:

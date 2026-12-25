@@ -29,6 +29,8 @@ FEATURE = {
         "caverns_way_recall": True,           # those beyond the open way called up for any danger at it
         "caverns_open_on": True,              # (0.110 5.8) the way opened for good: a waiting dig job counts, builders reach it, more places
         "caverns_apart_on": False,            # (0.111) a beast in another cavern, whole levels of rock between: it holds the way no more; off till a game has shown the rock parts them
+        "caverns_plug_on": True,              # (0.112) a rescue stair leaves the well by a corridor tile of our own rock, walled there; a given-up well's gallery too
+        "caverns_plug_wells_on": False,       # (0.112) a well in use walled in its gallery while a great beast in its cavern keeps its shaft shut; off: a dying dwarf's water waits for the wall to come down
         "caverns_door_told_on": True,         # (0.109.5) a door of the seal found open: a journal line; Needs you when it won't shut
         "caverns_switches_cooldown_ticks": 100,
         "caverns_choke_on": False,            # (0.110 5.9) crossbows beside the way's tunnel: off until the bench's beast_choke has passed

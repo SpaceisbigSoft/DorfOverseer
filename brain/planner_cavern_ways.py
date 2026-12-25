@@ -41,7 +41,8 @@ BRIDGE_RAW_LIMIT = 1_200_000          # the wiki's drawbridge limit, in the raws
 # the bridge's switch -> the config key
 LUA_SWITCHES = {"feet": "caverns_feet_on", "breach": "caverns_breach_check", "resite": "caverns_resite",
                 "sealed": "caverns_sealed_no_job", "cages": "caverns_no_way_cages",
-                "open": "caverns_open_on", "apart": "caverns_apart_on"}
+                "open": "caverns_open_on", "apart": "caverns_apart_on", "plug": "caverns_plug_on",
+                "plugwells": "caverns_plug_wells_on"}
 
 
 def switched(cfg: dict | None, key: str) -> bool:

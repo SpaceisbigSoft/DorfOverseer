@@ -82,7 +82,8 @@ def _():
 
 @test("crossbows that match it alone keep the choke; called back from a lost fight, a squad goes to the barracks as well")
 def _():
-    p, _n = shelter(fort(bows=5000.0))
+    webs = dict({k: v for k, v in BEAST.items() if k != "breath_fx"}, breath=["web"])     # (0.112 apart: a breath that kills, none)
+    p, _n = shelter(fort(webs, bows=5000.0))
     assert [x.action["squads"] for x in p if x.action["type"] == "shelter_squads"] == [[192, 203, 214, 215]], [x.action for x in p]
     s = fort()
     assert PS.squad_station_spot(s, PLANNER_CONFIG, archers=True)["kind"] == "choke"

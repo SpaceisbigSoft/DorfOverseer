@@ -48,6 +48,7 @@ magma): lanes brook, magma and power say which.
 | `caverns_choke_on` | a squad beside a beast | `beast_choke` | the beast shot, nobody lost |
 | `drop_on` | the slab on dwarves | `beast_drop` | the beast killed by the fall |
 | `caverns_apart_on` | a beast up a stair or a well thought parted from it by rock ((0.112) it also walls a rescue stair's foot and lets our own out of a sealed well) | `long` on a copy of B (Alu in Cavern2) with `--switches-on caverns_apart_on` | the report's `cavern_way.apart` names Alu's layer as parted, the stair's foot walled, nothing came up |
+| `caverns_plug_wells_on` | a dying dwarf's water waits till the wall is down | `long` on a copy of B with `--switches-on caverns_plug_wells_on`, a forgotten beast in Cavern1 | the gallery of well 18 walled while its shaft is kept shut, nobody beyond, open again within two days of the beast's death |
 | `bait_on`, `ambush_on` | a beast let in | `beast_bait`, `beast_ambush` | caught, or killed by the fall |
 | `grandplan_on` | digging for nothing, a level opened wrongly | `long`, two years | its marks on the map stand (`tools/grandplan_marks.py`) |
 | `mist_on` | flood in the dining hall | `long`, on a map with a brook | lane brook's scene |
