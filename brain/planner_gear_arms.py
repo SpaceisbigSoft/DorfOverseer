@@ -411,7 +411,8 @@ def arms_orders(s: dict, memory, cfg: dict, truth: dict, short: list, proposals:
             got = [(m, min(bars[m], bars_in[m] - _claimed(f"bars:{m}", s, cfg, only=only)) // cost)
                    for m in metals] if only else []
             better = next(((m, c) for m, c in got if c >= bare), max(got, key=lambda x: x[1], default=("", 0)))
-            if better[1] > 0:
+            # (0.112: one piece may do; then only for more of them than the unclaimed bars give)
+            if better[1] > 0 and (can < dress_least(cfg, truth["rows"][key], least) or min(better[1], bare) > can):
                 metal, can, want, least = *better, bare, 1
         least = min(least, dress_least(cfg, truth["rows"][key], least))
         if can < max(1, least):

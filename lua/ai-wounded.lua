@@ -80,6 +80,18 @@ local function called(u) return read(function() return dfhack.df2utf(dfhack.unit
 NEEDS = {'rq_diagnosis', 'rq_immobilize', 'rq_dressing', 'rq_cleaning', 'rq_surgery', 'rq_suture', 'rq_setting',
          'rq_traction', 'rq_crutch'}
 
+-- whom a job is for: its patient, or for a drink any unit it names but its worker
+local function patient_of(j, rank)
+    local u = read(function() return dfhack.job.getGeneralRef(j, df.general_ref_type.UNIT_PATIENT):getUnit() end)
+    if u or rank ~= JOBS.GiveWater then return u end
+    return read(function()
+        for _, r in ipairs(j.general_refs) do
+            local id = read(function() return r.unit_id end)
+            if id and r:getType() ~= df.general_ref_type.UNIT_WORKER then return df.unit.find(id) end
+        end
+    end)
+end
+
 -- (0.112) the care jobs that stand, by patient: {[unit id] = {job, taken}}
 local function standing()
     local out, link = {}, read(function() return df.global.world.jobs.list.next end)
@@ -87,7 +99,7 @@ local function standing()
         local j = link.item
         local name = j and df.job_type[j.job_type] or ''
         if JOBS[name] then
-            local u = read(function() return dfhack.job.getGeneralRef(j, df.general_ref_type.UNIT_PATIENT):getUnit() end)
+            local u = patient_of(j, JOBS[name])
             if u then
                 local taken = read(function() return dfhack.job.getWorker(j) ~= nil end) == true
                 if not out[u.id] or taken then out[u.id] = {job = name, taken = taken or nil} end
@@ -171,18 +183,11 @@ function look(st, now)
     return rows, changed
 end
 
--- whom a job is for: its patient, or for a drink any unit it names but its worker
-local function patient_of(j, rank)
-    local u = read(function() return dfhack.job.getGeneralRef(j, df.general_ref_type.UNIT_PATIENT):getUnit() end)
-    if u or rank ~= JOBS.GiveWater then return u end
-    return read(function()
-        for _, r in ipairs(j.general_refs) do
-            local id = read(function() return r.unit_id end)
-            if id and r:getType() ~= df.general_ref_type.UNIT_WORKER then return df.unit.find(id) end
-        end
-    end)
+-- a prisoner of another people: his drink goes before no other work (not known: one of ours)
+local function stranger(u)
+    return read(function() return dfhack.units.isCitizen(u, true) == false and dfhack.units.isResident(u) == false end) == true
 end
-local function dry(u) return (tonumber(read(function() return u.counters2.thirst_timer end)) or 0) >= DRY end
+local function dry(u) return not stranger(u) and (tonumber(read(function() return u.counters2.thirst_timer end)) or 0) >= DRY end
 
 -- the untaken jobs for the wounded, {job, bled, blood, rank}, the bleeding first
 local function jobs(zs)

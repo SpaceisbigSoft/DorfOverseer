@@ -51,7 +51,7 @@ def name_for(traits: dict, seed, squad_id: int, ranged: bool, taken: list, tries
     who = nearest_preset(traits) or "War-hold"
     nouns = (RANGED if ranged else MELEE).get(who) or MELEE["War-hold"]
     at = zlib.crc32(f"{seed}|squads".encode())
-    low = [str(t).lower() for t in taken if t]
+    low = [str(t).strip().lower() for t in taken if str(t or "").strip()]
     fresh = [n for n in nouns if not any(n.lower() in t for t in low)]
     if not fresh:                                     # (more squads than nouns: the word before it tells them apart)
         fresh = list(nouns)

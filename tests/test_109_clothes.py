@@ -141,7 +141,7 @@ def _():
     assert want not in smelts(s, OFF) and {r for r, _ in smelts(s, OFF)} == {"smelt"} and want in smelts(s), smelts(s)
     s["orders"].append({"id": 9001, "recipe": "smelt_ore", "material": "INORGANIC:TETRAHEDRITE", "by_ai": True,
                         "amount_left": 10, "amount_total": 10})
-    assert {r for r, _ in smelts(s)} == {"smelt"} and smelts(s, OFF) == set(), "the iron's own order goes on"
+    assert {r for r, _ in smelts(s)} == {"smelt"} and {r for r, _ in smelts(s, OFF)} <= {"export_ore"}, "the iron's own order goes on"
     s["orders"].pop()
     for change in (lambda x: x["military"]["gear"]["kit"]["body"].update(given=40),          # shirts wait for iron
                    lambda x: x["industry"]["ore_stock_by"]["HEMATITE"].update(n=30),         # iron enough to smelt

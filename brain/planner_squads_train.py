@@ -146,6 +146,15 @@ def _gone(s: dict, q: dict) -> bool:
     return bool(r.get("away")) or r.get("here") == 0
 
 
+def _shoots(q: dict) -> bool:
+    return is_ranged(q) and _float(_d(q.get("power")).get("bow")) is not None
+
+
+def _looks(m: dict, q: dict) -> list:
+    """The looks kept that measured what skill_of(q) reads now: a crossbow squad's shooting has a fourth field."""
+    return [r for r in _l(_d(m.get("skill")).get(str(q["id"]))) if isinstance(r, list) and len(r) == (4 if _shoots(q) else 3)]
+
+
 def note_skill(s: dict, memory, cfg: dict) -> None:
     """Each cycle before planning: since when a squad has no room, or none it can walk to; its skill once
     in four weeks (five looks kept)."""
@@ -168,8 +177,8 @@ def note_skill(s: dict, memory, cfg: dict) -> None:
             cut.setdefault(k, now)
         else:
             cut.pop(k, None)
-        v, bow = skill_of(q), is_ranged(q) and _float(_d(q.get("power")).get("bow")) is not None
-        rows = [r for r in _l(sk.get(k)) if isinstance(r, list) and len(r) == (4 if bow else 3) and r[0] <= day]
+        v, bow = skill_of(q), _shoots(q)
+        rows = [r for r in _looks(m, q) if r[0] <= day]
         if v is not None and (not rows or day - rows[-1][0] >= 28):
             rows.append([day, v, int(q["members"]), *(["bow"] if bow else [])])      # (another count: no gain across the two)
         sk[k] = rows[-5:]
@@ -212,7 +221,7 @@ def skill_line(s: dict, memory, cfg: dict) -> dict | None:
         has, walk = squad_rooms(s, q)
         since = _d(m.get("bare")).get(k)
         out.append({"id": q["id"], "members": int(q["members"]), "skill": v,
-                    "gain": gain(_l(_d(m.get("skill")).get(k)), day, v, int(q["members"]), 84),
+                    "gain": gain(_looks(m, q), day, v, int(q["members"]), 84),
                     "rooms": has, "walks": len(walk),
                     "days_without": round((now - since) / TICKS_PER_DAY) if isinstance(since, int) else 0,
                     "untrained": idle, **({"why": why} if why else {}),
@@ -236,7 +245,7 @@ def flat_squads(s, ctx, proposals, notes) -> None:
         if v is None or v >= float(cfg.get("gear_skill_enough", 20)) or resting(q) or _gone(s, q) or not squad_rooms(s, q)[1]:
             continue
         days = int(cfg.get("gear_skill_flat_days", 56))
-        got = gain(_l(_d(m.get("skill")).get(str(q["id"]))), day, v, int(q["members"]), days)
+        got = gain(_looks(m, q), day, v, int(q["members"]), days)
         if got is not None and got <= 0:
             notes.append(f"{q.get('name') or 'squad ' + str(q['id'])} has a room to train in and learned nothing in "
                          f"{days} days (mean skill {v:g})")

@@ -167,7 +167,7 @@ local function guest_rooms()
     local out = {}
     for _, loc in ipairs(site() and site().buildings or {}) do
         if df.abstract_building_type[loc:getType()] == 'INN_TAVERN' then
-            for _, id in ipairs(loc:getContents().building_ids) do
+            for _, id in ipairs(try(function() return loc:getContents().building_ids end) or {}) do
                 local z = df.building.find(id)
                 if z and is_bedroom(z) then table.insert(out, {zone = z, loc = loc, taken = z.assigned_unit_id ~= -1}) end
             end
@@ -181,8 +181,10 @@ function report()
     local res = residents()
     local r = {n = #res, rooms = 0, taken = 0, roomless = 0}
     for _, g in ipairs(guest_rooms()) do
-        r.rooms = r.rooms + 1
-        if g.taken then r.taken = r.taken + 1 end
+        if not g.loc.flags.DOES_NOT_EXIST then       -- (a tavern given up houses nobody; rent_rooms{back} still frees its rooms)
+            r.rooms = r.rooms + 1
+            if g.taken then r.taken = r.taken + 1 end
+        end
     end
     for _, u in ipairs(res) do
         local has = try(function() for _, b in ipairs(u.owned_buildings) do if is_bedroom(b) then return true end end end)

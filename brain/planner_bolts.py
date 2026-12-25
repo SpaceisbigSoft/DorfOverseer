@@ -336,9 +336,9 @@ def bars_first(s: dict, cfg: dict) -> bool:
     skill came to 16.6 and 4.5 (out of the squads' ranged_power). Both make about five points a bolt, and a level is
     500 points and 100 more each time: 200 bolts at skill 4, 400 at 15. At two lots a year nobody learns to shoot;
     eight, of bone and the wood allowed (bolts_wood_share), are two levels a year for a beginner."""
-    if not _d(cfg).get("gear_bolts_after_armour_on"):
+    from planner_dress import bare, on
+    if not on(cfg) or not _d(cfg).get("gear_bolts_after_armour_on"):       # (armour switched off never comes)
         return False
-    from planner_dress import bare
     return sum(bare(s).values()) > 0
 
 
