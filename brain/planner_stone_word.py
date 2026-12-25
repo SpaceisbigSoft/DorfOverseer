@@ -64,6 +64,7 @@ def _by_reach(s: dict, state: dict, book: dict, n: int, reach: int, rows: list, 
     book.pop("dead", None)
     book.pop("at", None)
     stood = _d(book.get("stood"))
+    last = max((r["tick"] for r in rows), default=None)
     if not reach:
         book.pop("stood", None)
         book.pop("reach_dead", None)
@@ -72,6 +73,16 @@ def _by_reach(s: dict, state: dict, book: dict, n: int, reach: int, rows: list, 
         stood = book["stood"] = {"n": reach, "since": now}
     else:
         stood["n"] = min(stood["n"], reach)
+        more = _d(stood.get("more"))                    # what came since, the same way: else the lowest count ever stood for good
+        if reach <= stood["n"]:
+            stood.pop("more", None)
+        elif _int(more.get("n")) is None or not 0 <= now - (_int(more.get("since")) or 0):
+            stood["more"] = {"n": reach, "since": now}
+        else:
+            more["n"] = min(more["n"], reach)
+            # a refusal a day after it came; or it is so old that every refusal still looked at is
+            if last is not None and last - more["since"] >= TICKS_PER_DAY or now - more["since"] >= (CANCEL_DAYS + 1) * TICKS_PER_DAY:
+                stood = book["stood"] = more
     kept_in = _int(_d(_d(s.get("society")).get("weather_keep_in")).get("members")) or 0
     if s.get("civ_alert") is True or kept_in > 0:
         book["shut_in"] = now
@@ -81,7 +92,6 @@ def _by_reach(s: dict, state: dict, book: dict, n: int, reach: int, rows: list, 
     if rd and not 0 <= now - (_int(rd.get("at")) or 0) < REACH_DAYS * TICKS_PER_DAY:
         book.pop("reach_dead", None)
         rd = {}
-    last = max((r["tick"] for r in rows), default=None)
     if (c["orders_stone_word_on"] and stood and not shut and last is not None and last - stood["since"] >= TICKS_PER_DAY
             and last > (_int(rd.get("at")) or 0) and now - last < CANCEL_DAYS * TICKS_PER_DAY
             and reach <= c["orders_stone_word_max"] and sum(_int(r.get("n")) or 1 for r in rows) >= c["orders_stone_word_min"]):

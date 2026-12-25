@@ -32,22 +32,29 @@ def promised(s: dict, keys=HOSPITAL_GOODS) -> dict | None:
     return {k: _n(by.get(k)) for k in keys if _n(by.get(k)) > 0}
 
 
+def _stuck(cfg: dict, c: dict) -> bool:
+    return _n(c.get("came")) == 0 and _n(c.get("gone")) >= _n(cfg.get("carry_first_trial", 9)) > 0
+
+
 def _shops(cfg: dict, c: dict, goods: dict, proposals: list, notes: list) -> bool:
     """(0.111) Goods lie in the workshops with tiles free (B, 25 Dec: 296): their haul jobs before other work too, behind
     what was promised. True: asked, for both. Every day anew: DF drops these jobs after 1,000 ticks and makes others."""
     b = _d(c.get("shop"))
-    if not cfg.get("carry_shops_on", True) or _n(b.get("waiting")) < SHOP_FROM or _n(b.get("held")) >= SHOP_PLACES - PLACES:
+    stuck = _stuck(cfg, c)                      # (the promised things don't move: the workshops' alone, or they'd fill all places)
+    held = _n(b.get("held"))
+    if (not cfg.get("carry_shops_on", True) or _n(b.get("waiting")) < SHOP_FROM or held >= SHOP_PLACES - PLACES
+            or not stuck and held + _n(c.get("held")) >= SHOP_PLACES):
         return False
     if not _n(b.get("came")) and _n(b.get("gone")) >= 4 * SHOP_PLACES:
         notes.append(f"{_n(b.get('waiting'))} haul jobs wait for things in the workshops; asking for them first moved none of "
                      f"{_n(b.get('gone'))}: left to the haulers")
         return False
-    also = sum(goods.values()) + _n(c.get("show"))
-    proposals.append(Proposal("carry_first", {"type": "carry_first", "shops": True},
+    also = 0 if stuck else sum(goods.values()) + _n(c.get("show"))
+    proposals.append(Proposal("carry_first", {"type": "carry_first", "shops": True, **({"goods": False} if stuck else {})},
                               f"{_n(b.get('waiting'))} haul jobs wait for things that lie in the workshops"
                               + (f" and {also} for the hospital, taverns and displays" if also else "")
                               + ": a few of them before other work", 6))
-    return True
+    return not stuck                            # (then carry_rule says so of the promised)
 
 
 def carry_rule(s, ctx, proposals, notes) -> None:
@@ -60,8 +67,8 @@ def carry_rule(s, ctx, proposals, notes) -> None:
     n, show, held = sum(goods.values()), _n(c.get("show")), _n(c.get("held"))
     if n + show <= 0:
         return
-    tried, came, gone = _n(c.get("tried")), _n(c.get("came")), _n(c.get("gone"))
-    if came == 0 and gone >= _n(cfg.get("carry_first_trial", 9)) > 0:
+    gone = _n(c.get("gone"))
+    if _stuck(cfg, c):
         notes.append(f"{n + show} things wait to be carried to the hospital, taverns and displays; asking for them first "
                      f"moved none of {gone}: left to the haulers")
         return

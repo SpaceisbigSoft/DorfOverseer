@@ -344,6 +344,7 @@ function act_free(a)
     if U.site_put(FREE_KEY, d) ~= true then return {ok = false, error = 'could not save it with the fort'} end
     local n = 0
     for z, uses in pairs(rooms) do if pcall(GAME.use, id, tonumber(z), uses - TRAIN) then n = n + 1 end end
+    if n == 0 then d[tostring(id)] = nil; U.site_put(FREE_KEY, d) end      -- (nothing was lent: not on record as lent)
     return {ok = n > 0, rooms = n, error = n == 0 and 'the game refused' or nil}
 end
 
