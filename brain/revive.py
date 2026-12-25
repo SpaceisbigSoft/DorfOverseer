@@ -1012,7 +1012,7 @@ class Reviver:
                                  "command, so it can't be started again from here.")
                         self.last_launch = now
                     return
-                if self.tries.held():
+                if self.tries.held(launch=True):
                     return
                 self.tries.start()
                 self.last_launch = now

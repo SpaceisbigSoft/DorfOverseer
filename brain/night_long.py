@@ -1,6 +1,7 @@
 r"""(0.110, 1.3) One long run of the night queue: hours of play with nobody there, then everything closed again.
 
     python brain\night_long.py run <job folder>      (tools/night_queue.py starts it; job.json lies in the folder)
+    python brain\night_long.py end <job folder>      a fort whose runner died: saved and closed, nothing played
 
 Two kinds:
   long   a copy of a save (or of a starting point) played in a slot's game. Everything the bench does before a
@@ -43,6 +44,7 @@ HANG_S = 3600                # no new cycle for this long: the run is over (the 
 START_S = 1500               # the first cycle within this
 STOP_S = 150                 # the keeper stops by itself within this (it leaves the fort open, sums up, checks)
 SAVE_S = 600
+SAVE_AGAIN_S = 60            # a real fort's save failed: once more after this
 KEEPERS_MAX = 5              # keepers started again after a death, in all
 YEAR = 403200
 # the only keys of config.json a job may lay over the slot's own, for its run alone
@@ -66,6 +68,9 @@ def bad_job(job: dict) -> str | None:
     cfg = job.get("config") or {}
     if not isinstance(cfg, dict) or [k for k in cfg if k not in CONFIG_KEYS]:
         return f"config takes only {', '.join(CONFIG_KEYS)}"
+    off = cfg.get("switches_off")
+    if isinstance(off, list) and "night_guard_on" in off:
+        return "night_guard_on can't be off in a long run: its keeper is followed by that guard's marker"
     if cfg.get("ruler_mode", "off") not in ("off", "scripted"):
         return "ruler_mode may be off or scripted: a night spends no tokens"
     if job["kind"] == "fort" and (cfg or job.get("drill")):
@@ -170,14 +175,13 @@ class Common:
     def keeper_pid(self) -> int | None:
         """The keeper now at work: after a planned restart it is another process than the one started here."""
         started = self.proc_keeper is not None and self.proc_keeper.poll() is None      # (poll: a dead child is taken off)
-        pid = night_guard._read("keeper-wanted.json", self.rundir).get("pid")
-        if night_guard.pid_alive(pid):
+        pid = night_guard.marked("keeper-wanted.json", self.rundir)
+        if pid:
             return pid
         return self.proc_keeper.pid if started else None
 
     def overseer_pid(self) -> int | None:
-        pid = night_guard._read("overseer-child.json", self.rundir).get("pid")
-        return pid if night_guard.pid_alive(pid) else None
+        return night_guard.marked("overseer-child.json", self.rundir)
 
     def ticks(self) -> tuple[int, float] | None:
         """(the game's date, when) of the overseer's last full cycle."""
@@ -255,8 +259,34 @@ class Common:
         self.info["last_save"] = name or f"none within {SAVE_S // 60} minutes"
         return name
 
+    def save_or_keep(self) -> None:
+        """The last save. A real fort (`real`) without one is not closed: tried twice, then its keeper goes back
+        to work on the running game, and the night says so. A copy is closed whatever comes."""
+        if self.save_game() or not self.real or not self.loaded():
+            return
+        say(f"The fort's last save: {self.info.get('last_save')}: once more in {SAVE_AGAIN_S} s")
+        time.sleep(SAVE_AGAIN_S)
+        if self.save_game() or not self.loaded():
+            return
+        self.info["left_open"] = f"it could not be saved ({self.info.get('last_save')}): not closed, its keeper plays it on"
+        night_guard.alert("the night is over, but this fort " + self.info["left_open"] + ". Needs you: save and close it by hand.", say, self.rundir)
+        self.start_keeper()
+
+    real = False
+
+    def loaded(self) -> bool:
+        """May there be a fort in the game with something to lose? When it can't be told: yes."""
+        if self.pids() == []:
+            return False
+        try:
+            return self.rv.probe() not in ("title", "down")
+        except Exception:  # noqa: BLE001
+            return True
+
     def close(self) -> None:
         """Every game of this slot's own .exe: before the run there was none (idle), so they are its."""
+        if self.info.get("left_open"):
+            return
         for _ in range(4):
             pids = self.pids()
             if pids == []:
@@ -313,7 +343,11 @@ class CopyRun(Common, SB.Slot):
         self.prepare()
         own_backups(self.rundir)
         import scenario_ruler
+        from dfhack import read_config
         cfg = {"ruler_mode": "off", **(self.job.get("config") or {}), "night_guard_on": True}      # (the keeper is followed by its marker)
+        off = cfg.get("switches_off", read_config().get("switches_off"))
+        if isinstance(off, list) and "night_guard_on" in off:
+            cfg["switches_off"] = [x for x in off if x != "night_guard_on"]                          # (the slot's own list)
         scenario_ruler.write_settings(self.rundir, {"config": cfg})
         self.info["config"] = cfg
         self.launch()
@@ -349,7 +383,7 @@ class CopyRun(Common, SB.Slot):
         import revive
         self.exe = revive.own_exe()
         self.idle()
-        if not (self.rundir / "last-fort.json").is_file() or self.game not in [b.parent.parent for b in night_saves.pending(self.game)]:
+        if not (self.rundir / "last-fort.json").is_file() or self.run_id not in [b.name for b in night_saves.pending(self.game)]:
             raise Void("the run that broke off left nothing to go on from")
         self.copy, self.source, self.root = Path(self.again["copy"]), Path(self.again["source"]), self.game / "save"
         self.before = self.again["before"]
@@ -379,7 +413,7 @@ class FortRun(Common):
     """The fort of the folder itself. Its keeper holds the lock; this only starts it, watches and ends it."""
 
     pids, idle = SB.Slot.pids, SB.Slot.idle
-    copy = None
+    copy, real = None, True
 
     def __init__(self, job: dict, jobdir: Path, again: dict | None = None):
         self.job, self.jobdir, self.again = job, jobdir, again
@@ -397,6 +431,11 @@ class FortRun(Common):
             raise Void("night_guard_on is off: a fort's keeper can't be followed through its restarts")
         if (self.slot / "STOP").exists():
             raise Void("a STOP file stands in the fort's folder")
+        if self.again and (self.keeper_pid() or self.pids_now()):
+            self.attach()                              # (its runner died, the fort did not: watched on)
+            if self.keeper_pid() is None:
+                self.start_keeper()
+            return
         lock = folder_lock(self.rundir)
         if lock is None:
             raise Void("this fort's keeper (or a run) is already at work")
@@ -408,8 +447,25 @@ class FortRun(Common):
         self.idle()
         self.bridge = Bridge()
         self.rv = revive.Reviver(say, dfhack=self.bridge.df)
-        write_json(self.jobdir / "run.json", {"logs": str(self.rundir)})
+        if not self.again:
+            write_json(self.jobdir / "run.json", {"logs": str(self.rundir)})
         self.start_keeper()
+
+    def attach(self) -> None:
+        """The fort of a run whose runner died, as it plays now."""
+        import revive
+        from bridge import Bridge
+        self.exe, self.attached = revive.own_exe(), True
+        self.bridge = Bridge()
+        self.rv = revive.Reviver(say, dfhack=self.bridge.df)
+        self.info["taken_up_again"] = True
+
+    attached = False
+
+    def pids_now(self) -> list[int]:
+        import revive
+        self.exe = revive.own_exe()
+        return self.pids() or []
 
     def keeper_cmd(self) -> list[str]:
         return [sys.executable, "-u", str(self.slot / "brain" / "keeper.py"), *self.args()]
@@ -432,7 +488,8 @@ class Long:
         self.drill = None
         if job.get("drill"):
             import night_drill
-            self.drill = night_drill.Drill(slot, job["drill"], say)
+            off = (job.get("config") or {}).get("switches_off")       # (the job's own list is no config.json yet)
+            self.drill = night_drill.Drill(slot, job["drill"], say, off=isinstance(off, list) and "crash_drill_on" in off)
 
     def keep(self, **more) -> None:
         f = self.jobdir / "run.json"
@@ -454,7 +511,7 @@ class Long:
         if self.job.get("years") and self.years() >= self.job["years"]:
             return "done", f"{self.job['years']:g} game years played"
         if self.drill and self.drill.finished:
-            return "done", "the drill is over"
+            return ("done", "the drill is over") if self.drill.rows else ("void", "crash_drill_on is off: nothing was drilled")
         return None
 
     def play(self) -> tuple[str, str]:
@@ -482,13 +539,18 @@ class Long:
                 self.drill.tick()
             time.sleep(POLL_S)
 
-    def run(self) -> dict:
+    def run(self, end: bool = False) -> dict:
+        """`end`: nothing is played: a fort left running by a runner that died is saved and closed."""
         s, began = self.s, time.time()
         self.since = began - 1
         out = {"job": self.job, "started": datetime.now().isoformat(timespec="seconds"), "outcome": "void", "why": "", "trouble": []}
         try:
-            s.begin()
-            out["outcome"], out["why"] = self.play()
+            if end:
+                s.attach()
+                out["outcome"], out["why"] = "broke", "its runner had died: ended in order by another"
+            else:
+                s.begin()
+                out["outcome"], out["why"] = self.play()
         except Void as e:
             out["why"] = str(e)
         except KeyboardInterrupt:
@@ -497,10 +559,12 @@ class Long:
             import traceback
             out["why"], out["traceback"] = f"{type(e).__name__}: {e}", traceback.format_exc()
         say(f"Ending: {out['why']}")
-        started = getattr(s, "exe", None) is not None and (s.proc is not None or s.proc_keeper is not None)
-        steps = [("stopping the keeper", lambda: s.stop_keeper(out["why"])), ("the last save", s.save_game),
+        started = getattr(s, "exe", None) is not None and (s.proc is not None or s.proc_keeper is not None or getattr(s, "attached", False))
+        steps = [("stopping the keeper", lambda: s.stop_keeper(out["why"])), ("the last save", s.save_or_keep),
                  ("closing the game", s.close), ("the check", lambda: s.check((time.time() - began) / 3600))] if started else []
         for name, step in [*steps, ("the saves", s.saves_after)]:
+            if s.info.get("left_open") and name != "the last save":
+                continue
             if name == "the saves" and started and s.info.get("game_closed") is not True:
                 out["trouble"].append("the game still runs: the fort's own autosaves stay aside until it is closed")
                 continue
@@ -512,6 +576,8 @@ class Long:
             out["deaths"] = s.deaths(began) if self.last is not None else None
         except Exception as e:  # noqa: BLE001
             out["trouble"].append(f"counting the dead: {type(e).__name__}: {e}")
+        if s.info.get("left_open"):
+            out["trouble"].append("THE FORT STILL RUNS: " + s.info["left_open"])
         hours = (time.time() - began) / 3600
         out.update(ended=datetime.now().isoformat(timespec="seconds"), hours=round(hours, 2), years=round(self.years(), 2),
                    keepers_started_again=self.starts, drill=self.drill.rows if self.drill else None)
@@ -529,7 +595,7 @@ class Long:
         return out
 
 
-def play_job(jobdir: Path) -> dict:
+def play_job(jobdir: Path, end: bool = False) -> dict:
     jobdir = Path(jobdir).resolve()
     job = json.loads((jobdir / "job.json").read_text(encoding="utf-8-sig"))
     why = bad_job(job)
@@ -540,7 +606,7 @@ def play_job(jobdir: Path) -> dict:
         out = {"job": job, "outcome": "void", "why": why, "trouble": []}
     else:
         kind = CopyRun if job["kind"] == "long" else FortRun
-        out = Long(kind(job, jobdir, again), job, jobdir, again).run()
+        out = Long(kind(job, jobdir, again), job, jobdir, again).run(end and job["kind"] == "fort")
         if again and out["outcome"] == "void" and "nothing to go on from" in out["why"]:
             say("Begun afresh: " + out["why"])
             (jobdir / "run.json").unlink()
@@ -557,10 +623,10 @@ def main(argv: list[str]) -> int:
         return _keeper(argv[1:])
     if argv[:1] == ["_overseer"]:
         return _overseer(argv[1:])
-    if len(argv) != 2 or argv[0] != "run":
+    if len(argv) != 2 or argv[0] not in ("run", "end"):
         print(__doc__)
         return 3
-    return {"done": 0, "void": 2}.get(play_job(Path(argv[1]))["outcome"], 1)
+    return {"done": 0, "void": 2}.get(play_job(Path(argv[1]), argv[0] == "end")["outcome"], 1)
 
 
 if __name__ == "__main__":

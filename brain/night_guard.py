@@ -3,7 +3,7 @@
   * logs/keeper-wanted.json: written when a keeper starts, touched while it lives, gone when it is
     stopped in order (S, Ctrl-C, its window closed, Windows logging off). Left behind, it means the keeper
     died: the watchdog (tools/launch/keeper-watchdog.ps1) starts that fort's keeper again, and no other's.
-    It holds this keeper's process id and the full path of its logs folder.
+    It holds this keeper's process id with the time that process began (`same`), and the full path of its logs folder.
   * logs/overseer-child.json: the overseer this keeper runs. A new keeper ends one left over from a
     keeper that was killed (looked at again by its command line): two would fight over one fort.
   * three failed tries (`Tries`, asked by brain/revive.py): starts without a load end the trying, loads of
@@ -91,6 +91,48 @@ def _read(name: str, folder: Path | None = None) -> dict:
 
 # --- processes --------------------------------------------------------------------------
 
+def born(pid) -> int | None:
+    """When this process began, as the system counts it: with its number it names one process and no later one."""
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return None
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        k.GetProcessTimes.argtypes = (wintypes.HANDLE, *[ctypes.POINTER(wintypes.FILETIME)] * 4)
+        k.CloseHandle.argtypes = (wintypes.HANDLE,)
+        h = k.OpenProcess(0x1000, False, pid)              # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return None
+        try:
+            t = [wintypes.FILETIME() for _ in range(4)]
+            if not k.GetProcessTimes(h, *[ctypes.byref(x) for x in t]):
+                return None
+            return t[0].dwHighDateTime << 32 | t[0].dwLowDateTime
+        finally:
+            k.CloseHandle(h)
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as f:
+            return int(f.read().rpartition(")")[2].split()[19])
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def same(pid, was) -> bool:
+    """This very process still runs: its number alive, and begun when it was (`was`: born() of then). A number
+    alone is never enough: Windows gives it to the next program."""
+    return was is not None and pid_alive(pid) and born(pid) == was
+
+
+def marked(name: str, folder: Path | None = None) -> int | None:
+    """The process a marker (keeper-wanted.json, overseer-child.json) names, if it is that very one still."""
+    d = _read(name, folder)
+    pid = d.get("pid") if isinstance(d, dict) else None
+    return pid if same(pid, d.get("born")) else None
+
+
 def pid_alive(pid) -> bool:
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         return False
@@ -163,12 +205,9 @@ def begin(argv, log) -> None:
             return
         end_orphan(log)
         (logs() / GAVE_UP).unlink(missing_ok=True)
-        _write("keeper-wanted.json", {"logs": str(logs().resolve()), "pid": os.getpid(), "argv": list(argv),
+        _write("keeper-wanted.json", {"logs": str(logs().resolve()), "pid": os.getpid(), "born": born(os.getpid()), "argv": list(argv),
                                       "since": datetime.now().isoformat(timespec="seconds")})
         _BEAT["at"] = time.time()
-        if "--revive" in argv:
-            import night_saves
-            night_saves.mend_own(log)
     except Exception as e:  # noqa: BLE001
         log(f"Night guard: not begun ({type(e).__name__}: {str(e)[:120]})")
 
@@ -196,23 +235,40 @@ def beat(now: float | None = None) -> None:
 def note_child(pid) -> None:
     try:
         if isinstance(pid, int) and on("night_guard_on"):
-            _write("overseer-child.json", {"pid": pid})
+            _write("overseer-child.json", {"pid": pid, "born": born(pid)})
     except Exception:  # noqa: BLE001
         pass
 
 
-def end_orphan(log) -> bool:
-    """The overseer of a keeper that was killed ended, if it still runs."""
-    pid = _read("overseer-child.json").get("pid")
-    if not pid_alive(pid):
-        return False
-    line = command_line(pid)
+def orphan() -> int | None:
+    """The overseer this folder's keeper started last, if it still runs."""
+    pid = marked("overseer-child.json")
+    line = command_line(pid) if pid else None
     here = str(Path(__file__).resolve().parent)
     if not line or not re.search(r"--unattended(\s|$)", line) or here.lower() not in line.lower():
-        return False                     # another process with that number by now, or it can't be told
+        return None                      # it can't be told: nothing is ended on a guess
+    return pid
+
+
+def orphan_left(log) -> str | None:
+    """Before an overseer is started: why it must not be, as an old one can't be ended (the keeper's back-off
+    tries again), or None. Two overseers would act on one fort."""
+    try:
+        if not on("night_guard_on") or orphan() is None or end_orphan(log) or orphan() is None:
+            return None
+        return "an overseer from before still runs and could not be ended: no second one is started beside it"
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def end_orphan(log) -> bool:
+    """The overseer of a keeper that was killed ended, if it still runs."""
+    pid = orphan()
+    if pid is None:
+        return False
     gone = kill(pid)
     log(f"Keeper: an overseer left over from a keeper that is gone (process {pid}) "
-        + ("was ended first." if gone else "could not be ended: two may be acting on this fort."))
+        + ("was ended first." if gone else "could not be ended."))
     return gone
 
 
@@ -252,12 +308,13 @@ class Tries:
     def worn(self, folder: str, stamp) -> bool:
         return self.loads.get((folder, stamp), 0) >= TRIES_MAX and on("night_guard_on")
 
-    def held(self) -> bool:
-        """No more starts or loads?"""
-        if self.starts < TRIES_MAX and self.total < TOTAL_MAX or not on("night_guard_on"):
+    def held(self, launch: bool = False) -> bool:
+        """No more loads (`launch`: no more starts)? The third start that reaches its title still gets its load."""
+        starts = launch and self.starts >= TRIES_MAX
+        if not starts and self.total < TOTAL_MAX or not on("night_guard_on"):
             return False
         self.give_up(f"the game was started {self.starts} times in a row and no save could be loaded"
-                     if self.starts >= TRIES_MAX else f"{self.total} loads did not bring the fort back")
+                     if starts else f"{self.total} loads did not bring the fort back")
         return True
 
     def give_up(self, why: str) -> None:

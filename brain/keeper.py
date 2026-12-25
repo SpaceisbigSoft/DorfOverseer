@@ -585,6 +585,9 @@ def run_once(ai: bool, popen=subprocess.Popen, preset: str | None = None) -> tup
         HEARTBEAT.unlink(missing_ok=True)
     except OSError:
         pass
+    old = night_guard.orphan_left(log)
+    if old:
+        return None, old                         # (0.110) the back-off tries again
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1",   # (dwarves' names have accents)
            "DFAI_PIN": "1"}       # (0.105.0) the overseer acts only on the pinned fort (brain/pin.py)
     proc = popen(command(ai, preset), cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -734,10 +737,12 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
         mark = fresh_start.read_mark() if args.revive else None
     except Exception:  # noqa: BLE001
         mark = None
-    if mark and STOP_FILE.exists():
+    note = stop_note() if mark and STOP_FILE.exists() else None
+    if note == NOT_OURS:
+        log("Keeper: logs/keeper-stop was written for another folder's keeper: taken away, not obeyed.")
+    elif note is not None:
         # (0.105.100, verifier) the keepers' window's S came while the old keeper
         # handed over: honoured, not taken away as an old ask
-        note = stop_note().replace(NOT_OURS, "")
         try:
             STOP_FILE.unlink(missing_ok=True)
         except OSError:
@@ -756,6 +761,13 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
     started = stamp()
     close_handler(started)
     night_guard.begin(raw_argv, log)             # (0.110) wanted from now on; a killed keeper's overseer ended first
+    import night_saves
+    if not night_saves.mend_own(log, sleep, lambda: (night_guard.beat(), stop_waiting())[1]):
+        log(f"Keeper: asked to stop (logs/keeper-stop){LAST_STOP_NOTE} before anything was started.")
+        write_status(started, 0, "Keeper stopped (asked by the keepers' window)")
+        night_guard.end()
+        release_lock(lock)
+        return 0
     log(f"Keeper starting: overseer.py {' '.join(command(args.ai, preset)[3:])}. Ctrl-C stops it.")
     if preset:
         log(f"Preset: {preset} asked for: applied to the fort before its first cycle, unless this fort "

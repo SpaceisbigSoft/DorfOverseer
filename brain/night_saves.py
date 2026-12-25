@@ -175,21 +175,44 @@ def put_back(game) -> dict:
     return out
 
 
-def mend_own(log) -> None:
-    """The fort's keeper, before its game is opened: autosaves a broken-off night left aside put back. (A night
-    at work holds this folder's lock, so no keeper gets here meanwhile.)"""
+MEND_S = 30
+
+
+def mend_own(log, sleep=None, stop=lambda: False) -> bool:
+    """The fort's keeper, before anything else: autosaves a broken-off night left aside put back. Until they are
+    (its game still runs, a file is held) this waits and tries again: the reviver would load whatever the night's
+    copy wrote, and the overseer act on that copy. False: `stop` said so meanwhile. Whatever the switches say: with
+    nothing aside it does nothing. (A night at work holds this folder's lock, so no keeper gets here meanwhile.)"""
+    import time
     import revive
     from dfhack import PROJECT_ROOT, logs_dir
     from util import own_df_folder
-    if logs_dir().resolve() != (PROJECT_ROOT / "logs").resolve():
-        return                       # the keeper of a run on a copy: what lies aside is aside for it
-    game = own_df_folder()
+    try:
+        if logs_dir().resolve() != (PROJECT_ROOT / "logs").resolve():
+            return True                  # the keeper of a run on a copy: what lies aside is aside for it
+        game = own_df_folder()
+    except Exception as e:  # noqa: BLE001
+        log(f"Night: whether saves lie aside can't be told ({type(e).__name__}: {str(e)[:120]})")
+        return True
     if not game or not pending(game):
-        return
-    if revive.own_game_state() is True:
-        log("Night: this fort's autosaves still lie aside from a night that broke off, but its game runs: left there. "
-            "Close the game and start the keeper again.")
-        return
-    got = put_back(game)
-    log(f"Night: a night broke off: this fort's own saves are back in place ({', '.join(got['back']) or 'none'})"
-        + (f"; what the night's run had saved is under {Path(game) / 'old-saves'}" if got["run"] else "") + ".")
+        return True
+    said = None
+    while True:
+        try:
+            if revive.own_game_state() is True:
+                why = "its game runs: close it (the night's copy may be loaded in it, not this fort)"
+            else:
+                got = put_back(game)
+                log(f"Night: a night broke off: this fort's own saves are back in place ({', '.join(got['back']) or 'none'})"
+                    + (f"; what the night's run had saved is under {Path(game) / 'old-saves'}" if got["run"] else "") + ".")
+                return True
+        except (OSError, ValueError, KeyError) as e:
+            why = f"they could not be put back ({type(e).__name__}: {str(e)[:160]})"
+        if why != said:
+            log(f"Night: needs you: this fort's autosaves still lie aside in {Path(game) / ASIDE} from a night that broke "
+                f"off, and {why}. Nothing is started or loaded before; tried again every {MEND_S} s.")
+            said = why
+        for _ in range(MEND_S):
+            if stop():
+                return False
+            (sleep or time.sleep)(1)

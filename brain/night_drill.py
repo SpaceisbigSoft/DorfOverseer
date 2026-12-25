@@ -27,15 +27,18 @@ FAULTS = ("second_keeper", "overseer", "keeper", "game", "torn_save")
 BACK_S = 600
 GAP_S = 300                      # played between two faults
 REFUSE_S = 60
+FRESH_S = 180                    # the last cycle no older than this when the gap is over
 SHUT = "the AI's gates are shut"
 
 
 class Drill:
-    def __init__(self, slot, faults, log, clock=time.time):
+    def __init__(self, slot, faults, log, clock=time.time, off: bool = False):
         self.s, self.log, self.clock = slot, log, clock
+        if not night_guard.on("crash_drill_on") or off:
+            faults = []
         want = FAULTS if faults is True or faults == ["all"] else tuple(faults)
         self.bad = [f for f in want if f not in FAULTS]
-        self.todo = [f for f in want if f in FAULTS] if night_guard.on("crash_drill_on") and not self.bad else []
+        self.todo = [f for f in want if f in FAULTS] if not self.bad else []
         self.rows: list[dict] = [{"fault": f, "outcome": "void", "why": "no such fault"} for f in self.bad]
         self.now: dict | None = None
         self.calm_since = None
@@ -60,12 +63,17 @@ class Drill:
         if n.get("back_s") is None:
             why = self.back(n)
             if why is None:
-                n["back_s"] = round(self.clock() - n["at"])
+                n["back_s"], n["back_at"] = round(self.clock() - n["at"]), self.clock()
                 self.log(f"Drill: {n['fault']}: back in play after {n['back_s']} s")
             elif t - n["at"] > BACK_S:
                 self.done("fail", f"not back in {BACK_S // 60} minutes: {why}")
         elif t - n["at"] - n["back_s"] >= GAP_S:
-            if self.shut():
+            still, shut = self.stopped(n, t), self.shut(n)
+            if still:
+                self.done("fail", f"back in play after {n['back_s']} s, but it did not go on: {still}")
+            elif shut is None:
+                self.done("void", "it played on, but no fresh word tells whether the fort stood shut (calm.json)")
+            elif shut:
                 self.done("fail", "the fort stood shut afterwards, with no danger on the map")
             else:
                 self.done("pass", f"back in play after {n['back_s']} s")
@@ -81,8 +89,21 @@ class Drill:
     def whole(self) -> bool:
         return self.s.keeper_pid() is not None and self.s.overseer_pid() is not None and bool(self.s.pids())
 
-    def shut(self) -> bool:
-        d = load_json(Path(self.s.rundir) / "calm.json", {})
+    def stopped(self, n: dict, t: float) -> str | None:
+        """Why the play after the fault did not go on to the end of the gap, or None."""
+        if not self.whole():
+            return "a process of it was gone again"
+        got = self.s.ticks()
+        if got is None or got[1] <= n["back_at"]:
+            return "no cycle after the first"
+        return f"the last cycle {t - got[1]:.0f} s ago" if t - got[1] > FRESH_S else None
+
+    def shut(self, n: dict) -> bool | None:
+        """None: no word of it since the fault."""
+        f = Path(self.s.rundir) / "calm.json"
+        d = load_json(f, None)
+        if not isinstance(d, dict) or not isinstance(d.get("why"), list) or f.stat().st_mtime < n["at"]:
+            return None
         return SHUT in (d.get("why") or []) and d.get("threat") is False
 
     def strike(self, fault: str) -> None:

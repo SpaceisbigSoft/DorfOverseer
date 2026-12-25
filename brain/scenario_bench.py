@@ -102,6 +102,7 @@ FIRST_CYCLE_S = 600        # the overseer's first cycle within this
 STAND_S = 420              # the date not moving this long (the overseer clears popups itself): no evidence
 BLIND_S = 240              # no facts for this long: no evidence
 STOP_S = 90                # the keeper stops by itself within this
+STOP_RUN = "stop-run"      # (0.110) a file in the run's folder: the run ends as by Ctrl+C
 CLOSE_S = 120
 PHASE_DAYS = 28            # a moon: the longest wait for its phase
 RUN_CONFIG = "scenario-config.json"
@@ -580,6 +581,8 @@ class Play:
         the AI is gone or the game stands still."""
         if not self.slot.ai_alive():
             raise Void("the keeper ended during the run")
+        if (getattr(self.slot, "rundir", None) or Path("-")).joinpath(STOP_RUN).exists():
+            raise KeyboardInterrupt                  # (0.110) the night queue: ends as by Ctrl+C, which can't reach it there
         now = self.clock()
         self.good_at = self.good_at if self.good_at is not None else now
         f = None
@@ -1017,7 +1020,7 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
     more = {"scenarios": names, **s}
     with Stop("Stopping: the run at work stops its overseer and closes its game first, then the rest is left out.") as stop:
         for i, name in enumerate(names):
-            if stop.asked:
+            if stop.asked or (Path(a.out_dir) / "stop").exists():        # (0.110: the night queue's word)
                 rows.append({"scenario": name, "outcome": "not run", "reasons": ["stopped by hand"], "deaths": None})
                 continue
             if saves_of and name not in saves_of:            # (told, so the batch never reads as a whole one)
