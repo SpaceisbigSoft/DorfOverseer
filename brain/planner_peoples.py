@@ -153,6 +153,7 @@ def _rank(memory, civ) -> int:
 def errand(s: dict, memory, cfg, rows: list, refused, peace_ok: bool, traders: dict) -> dict | None:
     """(planner_messenger.envoy_plan) {goal, site, why}: the errand whose turn it is. `rows`: the sites a messenger
     can reach, nearest first; refused(goal): None when the goal waits, else the sites DF said no at."""
+    from planner_errands import TRADING_SITES
     now, again = abs_tick(s), int(opt(cfg, "peoples_again_days")) * TICKS_PER_DAY
     sent = _d(_peek(memory).get("sent"))
     names = {_d(c).get("id"): _d(c).get("name") for c in _l(_d(s.get("world")).get("civs"))}
@@ -172,8 +173,8 @@ def errand(s: dict, memory, cfg, rows: list, refused, peace_ok: bool, traders: d
                 if rel not in ("TotalWar", "Skirmishing"):
                     continue
                 why = "at war with the fort: an offer of peace"
-            elif rel != "Peace" or trades != (g == "improve_trade"):
-                continue
+            elif rel != "Peace" or trades != (g == "improve_trade") or str(x.get("type") or "") not in TRADING_SITES:
+                continue                             # (a nomads' camp at peace, 15 tiles away, sends no caravan)
             elif g == "open_trade":
                 why = f"{game_text(names.get(civ) or 'its people', 40)} are at peace with the fort and send no caravan: open trade"
             else:

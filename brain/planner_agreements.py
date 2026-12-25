@@ -88,8 +88,10 @@ def asks(s: dict, cfg: dict, memory=None, first=()) -> dict:
             stones.append("FLUX")
         if k == "BOULDER:ORE_IRON":
             stones.append("ORE_IRON")
-    for w in wants:                                  # what it would buy now: a deep want goes among the first
-        k, c = str(w.get("key")), _count(w, "count") or 0
+    total: dict = {}
+    for w in wants:                                  # (the same goods are asked at several places of the list)
+        total[str(w.get("key"))] = total.get(str(w.get("key")), 0) + (_count(w, "count") or 0)
+    for k, c in total.items():                       # what it would buy now: a deep want goes among the first
         deep = (k == "SKIN_TANNED" and c >= n * 0.3) or (k in ("FOOD", "DRINK") and c >= n) or (k == "CLOTH" and c >= n * 0.3) \
             or k == "BOULDER:FLUX" or (k == "DRINK:NEW" and len(_d(su.get("drink_by_kind"))) <= 2)
         ask(_kinds(k), top if deep else rest)
