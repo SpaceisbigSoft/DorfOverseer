@@ -277,19 +277,21 @@ def _kitchen_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     # (0.105.17) a ban kept for spare meals lifts only 20% over the target (B
     # flipped it at 305 and 315 drink for 44, a target of ~308)
     margin = 1.2 if memory.kitchen_ban else 1.0
+    from planner_guests import mouths          # (0.111) the drink's lines, as drink_below_target has them
+    drinkers = mouths(s, citizens, cfg, True)
     # (0.111) and the meals have two lines too: one eaten lifted the ban, one cooked set it again
     spare_meals = (meals >= citizens * cfg["meals_per_dwarf"] * cfg.get("kitchen_ban_meals_factor", 3)
                    * (0.85 if memory.kitchen_ban else 1.0)
-                   and drink < citizens * cfg["drink_per_dwarf"] * margin)
+                   and drink < drinkers * cfg["drink_per_dwarf"] * margin)
     if (drink_short(s, cfg) or spare_meals) and not memory.kitchen_ban:
         why = (f"drink is short ({drink} for {citizens})" if drink_short(s, cfg) else
-               f"drink is under its target ({drink} for {citizens}) and the fort has meals to spare ({meals})")
+               f"drink is under its target ({drink} for {drinkers}) and the fort has meals to spare ({meals})")
         proposals.append(Proposal("kitchen", {"type": "kitchen_brewables", "ban": True},
                                   f"{why}: the kitchen stops cooking the "
                                   "plants and fruit a still can brew (cooking keeps no seed)", 2))
-    elif memory.kitchen_ban and not spare_meals and drink >= citizens * cfg["drink_recovered_per_dwarf"]:
+    elif memory.kitchen_ban and not spare_meals and drink >= drinkers * cfg["drink_recovered_per_dwarf"]:
         proposals.append(Proposal("kitchen", {"type": "kitchen_brewables", "ban": False},
-                                  f"drink has recovered ({drink} for {citizens}): the kitchen may cook "
+                                  f"drink has recovered ({drink} for {drinkers}): the kitchen may cook "
                                   "brewable plants again", 5))
     _meal_drink_rule(s, memory, cfg, proposals)      # (0.105.113 item10)
     _meal_cheap_rule(s, memory, cfg, proposals)      # (0.105.119 item37)

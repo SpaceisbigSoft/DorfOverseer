@@ -63,8 +63,11 @@ def missing(s: dict, cfg: dict, memory=None) -> dict:
 
 
 def crew(s: dict, memory, cfg: dict, trade: str, there: int) -> int:
-    """(planner_bench_crew.crew_wanted) the least number at this trade's bench: a master and his pupil, while there is work."""
-    return 2 if there > 0 and trade in BENCH and trade in _d(_peek(memory).get("want")) else 0
+    """(planner_bench_crew.crew_wanted) the least number at this trade's bench: a master and his pupil(s), while there is work."""
+    if not (there > 0 and trade in BENCH and trade in _d(_peek(memory).get("want"))):
+        return 0
+    from planner_homeland import alone
+    return 3 if alone(memory, cfg) else 2            # (as `missing` asks: two behind each master)
 
 
 def note_cycle(s: dict, memory, cfg: dict) -> list:

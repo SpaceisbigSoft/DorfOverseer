@@ -108,15 +108,14 @@ def crew_wanted(s: dict, memory, cfg: dict) -> dict | None:
             ask = cur - 1
             gone[t] = now
         from planner_heirs import crew as heirs          # (0.111) a pupil beside the last master of a trade
-        ask = max(ask, heirs(s, memory, cfg, t, there))
-        want[t] = min(CREW_MOST, ask)
+        want[t] = max(min(CREW_MOST, ask), heirs(s, memory, cfg, t, there))
     room = 0 if n < CREW_HANDS - (2 if any(was.values()) else 0) else max(1, n // CREW_SHARE)
     line = _first(s, cfg)
     if more:                                            # the cook first, then who waited longest
         line = [line[0]] + sorted(line[1:] + list(MORE), key=lambda t: since.get(t, now))
     order = sorted(line, key=lambda t: not _int(was.get(t)))      # (who stands at a bench stays: no swaps at 20 bars)
     one = {t: 0 for t in TRADES}
-    for step in (1, 2):                                 # each its first before any its second
+    for step in (1, 2, 3):                              # each its first before any its second (a third: heirs alone)
         for t in order:
             if want[t] >= step and room > 0:
                 one[t], room = step, room - 1

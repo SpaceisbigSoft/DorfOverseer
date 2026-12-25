@@ -46,7 +46,9 @@ def _infection_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     still, words = split(s, memory, cfg)
     if words:                                    # (0.111) old ones that stand still are no patients
         notes.append(words)
-        n, untreated = n - len(still), max(0, untreated - len(still))
+        rows = {w.get("id"): w for w in worst}   # (one DF treats was never among the untreated)
+        out = [r for r in (_d(rows.get(i)) for i in still) if not r.get("asked")]
+        n, untreated = n - len(still), max(0, untreated - len(out))
         worst = [w for w in worst if w.get("id") not in still]
         if n <= 0:
             return
@@ -59,7 +61,11 @@ def _infection_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     # (0.105.94) B (probe-beds-who): every infected wound already diagnosed,
     # needs_healthcare false: DF counts them treated, so no doctor sees them
     # and the bed rule (it takes DF's patients only) can't send them
-    chronic, not_pat = (max(0, int(inf.get(k) or 0) - len(still)) for k in ("chronic", "not_patients"))
+    chronic, not_pat = int(inf.get("chronic") or 0), int(inf.get("not_patients") or 0)
+    if still:
+        out = [r for r in out if not r.get("patient")]
+        not_pat = max(0, not_pat - len(out))
+        chronic = max(0, chronic - sum(1 for r in out if not r or r.get("diagnosed")))
     if not_pat:
         text += (f"; {not_pat} of them DF doesn't count as patients"
                  + (f" ({chronic} with every infected wound already diagnosed: DF counts them treated)"

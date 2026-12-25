@@ -330,7 +330,7 @@ function assign_flasks(dry_run, limit)
     local una, claimed, pool = eq_ids(eq, 'items_unassigned', 'FLASK'), {}, {}
     local places = {}
     for _, sq in ipairs(fort_squads()) do
-        local okc, water = pcall(function() return sq.carry_water end)
+        local okc, water = pcall(function() return sq.supplies.carry_water end)
         for _, pos in ipairs(sq.positions) do
             local okf, fid = pcall(function() return pos.equipment.flask end)
             if okf and type(fid) == 'number' and fid ~= -1 then claimed[fid] = true end

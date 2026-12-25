@@ -106,14 +106,14 @@ def _():
     assert not run(L.merge_rule, fort(6), m, gear_life_merge_on=False)[0]
 
 
-@test("a squad sent home whole gets no captain while the others have room")
+@test("a squad sent home whole gets no captain, with the others full neither: the draft that fills it brings one")
 def _():
     s, cap = fort(), {"vacant_squad": 1, "vacant_empty": 1}
     assert L.captain_due(s, PLANNER_CONFIG, cap) == 0
     assert L.captain_due(s, PLANNER_CONFIG, {"vacant_squad": 2, "vacant_empty": 1}) == 1
     assert L.captain_due(s, PLANNER_CONFIG, {"vacant_squad": 1}) == 1
     assert L.captain_due(s, dict(PLANNER_CONFIG, gear_life_captain_on=False), cap) == 1
-    assert L.captain_due(fort(0, {i: 10 for i in MEN}), PLANNER_CONFIG, cap) == 1
+    assert L.captain_due(fort(0, {i: 10 for i in MEN}), PLANNER_CONFIG, cap) == 0
     assert "captain_due" in Path(PC.__file__).read_text(encoding="utf-8")
 
 
@@ -190,7 +190,7 @@ def _():
     assert a == {"type": "squad_share", "squad_id": 192, "train": 6}
     s = fort(men={192: 4, 200: 3})
     assert run(L.share_rule, s, gear_life_share_on=True)[0][0].action["train"] == 3
-    s["soldiers"]["squads"][0]["share"] = 3
+    s["soldiers"]["squads"][0].update(share=3, train=3)
     assert not run(L.share_rule, s, gear_life_share_on=True)[0]            # three men: all of them, nothing to change
     assert run(L.share_rule, s)[0][0].action == {"type": "squad_share", "squad_id": 192, "full": True}
 
@@ -285,7 +285,7 @@ squads[102].orders = zl({}); squads[100].cur_routine_idx = 2
 r = env.report(); assert(r.doing.ready.n == 5 and r.doing.order.n == 1 and not r.doing.training)
 -- clothes: his size, whole, free, in reach, no armour; not twice
 local function shoe(id, t) t.id = id; t.flags = t.flags or {on_ground = true}; t.wear = t.wear or 0; t.x = t.x or 1
-    t.maker_race = t.maker_race or 5; t.subtype = {armorlevel = t.lvl or 0}; t.getType = function() return 9 end; table.insert(items, t) end
+    t.maker_race = t.maker_race or 5; t.subtype = {armorlevel = t.lvl or 0}; t.getType = function() return 9 end; t.getSubtype = function() return 0 end; table.insert(items, t) end
 shoe(1, {lvl = 1}); shoe(2, {squad = true}); shoe(3, {x = 8}); shoe(4, {maker_race = 6}); shoe(5, {wear = 1}); shoe(6, {flags = {on_ground = true, owned = true}})
 assert(env.clothes({units = {1, 2}}).rejected)
 shoe(7, {}); units[3].military.squad_id = 100

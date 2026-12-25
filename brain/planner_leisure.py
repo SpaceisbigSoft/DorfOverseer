@@ -252,16 +252,19 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
 
     life = on(cfg, "gear_life_rest_on")                       # (0.111) ...so they go last
 
+    def few(q):
+        return life and _int(q.get("members")) <= int(cfg.get("gear_life_small", 2))
+
     def recent(q):
         t = book.get(str(q["id"]))
         return isinstance(t, int) and 0 <= now - t < again
 
     cands = sorted((q for q in training if squad_mostly_short(s, cfg, q["id"]) and not recent(q)),
-                   key=lambda q: (life and _int(q.get("members")) <= 2, -share(q) / max(1, _int(q.get("members"))), book.get(str(q["id"])) or 0, q["id"]))
+                   key=lambda q: (few(q), -share(q) / max(1, _int(q.get("members"))), book.get(str(q["id"])) or 0, q["id"]))
     by_need = not cands and lack > mt
     if by_need and n_off < max(1, len(big) // max(1, int(cfg.get("war_leisure_one_in", 3)))):
         # no squad is mostly short of company: the one longest without a month off
-        cands = sorted((q for q in training if not recent(q)), key=lambda q: (book.get(str(q["id"])) or 0, q["id"]))
+        cands = sorted((q for q in training if not recent(q)), key=lambda q: (few(q), book.get(str(q["id"])) or 0, q["id"]))
     still = sum(_int(q.get("members")) for q in training)
     for q in cands:
         if still - _int(q.get("members")) < 3:

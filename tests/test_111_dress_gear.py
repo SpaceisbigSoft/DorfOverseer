@@ -62,7 +62,7 @@ def _():
         eq.items_unassigned.FLASK, eq.items_assigned.FLASK = vec({[0] = 91, 92, 93, 94}), vec({})
         local old = env.dfhack.items.getPosition
         env.dfhack.items.getPosition = function(it) if at[it.id] then return at[it.id], 0, 0 end return old(it) end
-        sq8.carry_water = 0""", env, eq, sq8)
+        sq8.supplies = {carry_water = 0}""", env, eq, sq8)
     seq = lambda v: [v[i] for i in range(n(v))]
     r = env.flask_report()
     assert (r.flask_places, r.flasks_assigned, r.flasks_fillable) == (6, 0, 2), dict(r)     # 93 lies behind a door
