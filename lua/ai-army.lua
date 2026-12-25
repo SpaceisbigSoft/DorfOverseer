@@ -25,10 +25,10 @@ TRADES = {
     {'cook', 'COOK', {'COOK'}, 2},
     -- (round 2) the healers by skill too: where every labour is everybody's, ai-military-draft's count of
     -- hospital hands is never short, and the only surgeon was as free to go as anyone
-    {'doctor', 'DIAGNOSE', {'DIAGNOSE'}, 2},
-    {'surgeon', 'SURGERY', {'SURGERY'}, 1},
-    {'bone doctor', 'BONE_SETTING', {'SET_BONE'}, 1},
-    {'suturer', 'SUTURING', {'SUTURE'}, 1},
+    {'doctor', 'DIAGNOSE', {'DIAGNOSE'}, 2, heals = true},
+    {'surgeon', 'SURGERY', {'SURGERY'}, 1, heals = true},
+    {'bone doctor', 'BONE_SETTING', {'SET_BONE'}, 1, heals = true},
+    {'suturer', 'SUTURING', {'SUTURE'}, 1, heals = true},
 }
 ADULTS_EACH = 15          -- so many adults for each one kept of a trade
 
@@ -59,6 +59,7 @@ function trades_read()
         local ok, yes = pcall(function() return dfhack.units.isAdult(u) and u.military.squad_id == -1 end)
         if ok and yes then table.insert(free, u) end
     end
+    local healers, n_heal, sole = {}, 0, {}          -- (r3) of the four healers' works one hand is left for the guard's sake
     for _, t in ipairs(TRADES) do
         local rows, hands = {}, 0
         for _, u in ipairs(free) do
@@ -75,10 +76,15 @@ function trades_read()
             -- one who never did it is no loss, unless hardly anybody has the work at all
             if rows[i].s > 0 or hands <= keep then
                 out[rows[i].id] = out[rows[i].id] or t[1]
-                if hands == 1 or i == 1 and (not rows[2] or rows[2].s == 0) and rows[1].s > 0 then last[rows[i].id] = true end
+                if t.heals and not healers[rows[i].id] then healers[rows[i].id], n_heal = true, n_heal + 1 end
+                if hands == 1 or i == 1 and (not rows[2] or rows[2].s == 0) and rows[1].s > 0 then
+                    (t.heals and sole or last)[rows[i].id] = true
+                end
             end
         end
     end
+    -- four healers, each alone at his own work, were four more the guard of 3 could never have
+    for id in pairs(sole) do if n_heal == 1 then last[id] = true end end
     return out, last
 end
 
@@ -299,7 +305,8 @@ function disband(a, txt)
         local u = m.u
         local name = (txt or tostring)(dfhack.units.getReadableName(u))
         local to = vets[u.id] and table.remove(places, 1) or nil
-        local gone = a.dry_run or dfhack.military.removeFromSquad(u.id)
+        -- (r3) a veteran neither squad would have back went home too: then one fewer of the others
+        local gone = (to or not most or #home < most) and (a.dry_run or dfhack.military.removeFromSquad(u.id))
         if not gone then kept = kept + 1
         elseif to and (a.dry_run or dfhack.military.addToSquad(u.id, to.sid, to.at)) then
             table.insert(moved, {unit_id = u.id, squad_id = to.sid, name = name})

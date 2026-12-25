@@ -449,8 +449,10 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                  for q in squads]
         open_ = [(q, n) for q, n in open_ if n > 0 and not q.get("training_squad")
                  and not (q.get("training") and cfg.get("gear_on", True))]   # (0.105.47) volunteers only; (106 gear) the report's key is `training`
-        kept_out = [q for q, _ in open_ if q.get("id") in out_kill]
-        open_ = [(q, n) for q, n in open_ if q.get("id") not in out_kill]
+        from planner_army_size import _bound               # (r3) nor into one with a mission, set out or still assembling
+        bound = _bound(s)
+        kept_out = [q for q, _ in open_ if q.get("id") in out_kill | bound]
+        open_ = [(q, n) for q, n in open_ if q.get("id") not in out_kill | bound]
         if room is not None:
             # (106 gear) axes fill the melee squads and crossbows the crossbow squad; the guard goes anywhere
             guard = room["guard"] - have
@@ -496,9 +498,10 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                                           + (f" ({want - base_want} more for the civilians who badly want to train, "
                                              "while the fort is in crisis)" if want > base_want else "")
                                           + f": add {count} to {q.get('name') or 'a squad'}", first_few))
-        elif kept_out:
-            notes.append(f"{have} soldiers, the fort wants {want}{floor_tag}: the only squad with room is out to "
-                         "kill, and nobody is drafted into a fight")
+        elif kept_out and not (have < cfg.get("guard_min_soldiers", 3) and not {q.get("id") for q in kept_out} & out_kill):
+            notes.append(f"{have} soldiers, the fort wants {want}{floor_tag}: the only squad with room is "
+                         + ("out to kill, and nobody is drafted into a fight" if {q.get("id") for q in kept_out} & out_kill
+                            else "on a mission: filled once it is back"))
         elif room is not None and room[False] <= 0 and room["guard"] <= have:
             notes.append(f"{have} soldiers, the fort wants {want}{floor_tag}: {pace_why}")
         else:

@@ -397,6 +397,9 @@ end
 function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard)
     local sq = fort_squad(squad_id)
     if not sq then return {ok = false, rejected = true, error = 'no such squad in this fort'} end
+    -- (r3) a recruit of today went off with a squad that still assembled for its mission
+    local okb, bound = pcall(function() return reqscript('ai-army').on_mission(sq) end)
+    if okb and bound == true then return {ok = false, rejected = true, error = 'the squad has a mission: nobody joins it'} end
     local seated = not probe and seat_holder(sq)
     -- (0.104.5) a squad whose leader's office stands empty (Enxah: no militia
     -- commander or captain, both squads leaderless): the best fighter outside

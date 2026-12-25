@@ -293,6 +293,17 @@ def danger(memory, state, cfg=None) -> bool:
     return False
 
 
+def _no_change(rec) -> bool:
+    return str(_d(rec).get("w") or "").startswith(_att.NO_CHANGE)
+
+
+def _no_guard(p, state, cfg) -> bool:
+    """(r3) Fewer soldiers than the guard of 3: the draft and a new squad wait for nothing."""
+    n = _d(_d(state).get("military")).get("soldiers")
+    return (_d(getattr(p, "action", None)).get("type") in ("squad_fill", "make_squad")
+            and (not isinstance(n, int) or n < int(_d(cfg).get("guard_min_soldiers", 3) or 3)))
+
+
 def cap_ticks(p, r_or_rec: dict, cfg: dict, state=None) -> int:
     """(item7) The longest wait of this step's streak, in ticks: half a day for
     the SHORT_CAP_* safety steps, a day for a hospital post while patients wait,
@@ -306,7 +317,10 @@ def cap_ticks(p, r_or_rec: dict, cfg: dict, state=None) -> int:
         days = min(days, float(cfg.get("r112_wait_answer_max_days", WAIT_ANSWER_MAX_DAYS) or WAIT_ANSWER_MAX_DAYS))
     try:
         if _hc.step_class(p) == _hc.DEFENCE:
-            days = min(days, float(cfg.get("r112_defence_wait_max_days", DEFENCE_MAX_DAYS) or DEFENCE_MAX_DAYS))
+            week = float(cfg.get("r112_defence_wait_max_days", DEFENCE_MAX_DAYS) or DEFENCE_MAX_DAYS)
+            if _no_change(r_or_rec):       # (r3) done and nothing came of it, again and again: a week, two, four...
+                week *= 2 ** min(10, max(0, int(_d(r_or_rec).get("x") or 0) - _att.LEDGER_STREAK))
+            days = min(days, week)
     except Exception:  # noqa: BLE001
         pass
     if care_post(p):
@@ -515,6 +529,8 @@ def _ledger_wait(memory, p, state, now: int, cfg):
         if got is None:
             return None
         rec = got[1]
+        if _no_change(rec) and _no_guard(p, state, cfg):
+            return None
         from order_effect import vital_days
         if vital_days(p, cfg) is not None and supply_order_kept(state, _d(p.action).get("recipe"), _d(cfg)):
             return None                 # (0.109.1) drink or meals are short: never by the ledger

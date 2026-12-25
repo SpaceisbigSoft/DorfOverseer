@@ -465,7 +465,7 @@ def _():
     s = fort(militarism=100)
     s["missions"]["squads"] = s["missions"]["squads"][:1]
     sq = PM.sendable_squads(s)[0]
-    assert [q["id"] for q in sq] == [11], sq
+    assert sq == [], sq              # (0.110 r3) nor is one nobody can place a guard at home: the other stays too
     assert PM._squad_free(s["military"]["squads"][1], PM._away_squads(s)) == "not in the missions report"
 
 

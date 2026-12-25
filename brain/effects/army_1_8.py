@@ -30,12 +30,20 @@ def _fewer(before, now, action, result):
                   if isinstance(x, dict) and x.get("id") == action["disband"]), None)
         return None if _members(now) is None else (q is None or int(q.get("members") or 0) == 0)
     a, b = _members(before), _members(now)
-    return None if a is None or b is None else b < a
+    return None if a is None or b is None else _most(a - b, action)
+
+
+def _most(moved, action):
+    """(r3) At least half of all who were asked for since: one of ten sent home, and nine drafted back, is no trim."""
+    n = _d(action).get("count")
+    return moved > 0 and 2 * moved >= (n if isinstance(n, int) and not isinstance(n, bool) else 1)
 
 
 def _more(before, now, action, result):
-    a, b = _members(before), _members(now)
-    return None if a is None or b is None else b > a
+    a, b, was, is_ = _members(before), _members(now), _adults(before), _adults(now)
+    if a is None or b is None or was and is_ and is_ < was:
+        return None                      # soldiers who died since are no failed draft
+    return _most(b - a, action)
 
 
 def _workers(r):
@@ -56,8 +64,8 @@ def _green(r):
 
 
 EFFECTS = [
-    {"action": "squad_trim", "what": "the men (or the whole squad) are out of the squads", "within_days": 3, "check": _fewer},
-    {"action": "squad_fill", "what": "the squads have grown", "within_days": 3, "check": _more},
+    {"action": "squad_trim", "what": "the men (or the whole squad) are out of the squads", "within_days": 3, "check": _fewer, "adds": True},
+    {"action": "squad_fill", "what": "the squads have grown", "within_days": 3, "check": _more, "adds": True},
 ]
 MEASURES = [
     {"name": "adults outside the squads, %", "read": _workers, "good": ">= 45"},

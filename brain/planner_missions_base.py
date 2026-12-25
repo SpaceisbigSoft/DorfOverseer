@@ -104,7 +104,7 @@ def armed_home(s: dict, without=()) -> int:
     for q in _l(_d(s.get("military")).get("squads")):
         q = _d(q)
         a = _d(rows.get(q.get("id")))
-        if q.get("id") in without or _int(a.get("controller")) is not None:
+        if q.get("id") in without or q.get("id") not in rows or _int(a.get("controller")) is not None:
             continue
         there = (_int(q.get("members")) or 0) - (_int(a.get("away")) or 0) - (_int(a.get("gone")) or 0)
         n += max(0, min(there, _int(_d(q.get("power")).get("armed")) or 0))
@@ -123,9 +123,12 @@ def sendable_squads(s: dict, cfg: dict = PLANNER_CONFIG, ignore_pets: bool = Fal
     squads = [q for q in _l(mil.get("squads")) if isinstance(q, dict) and q.get("id") is not None]
     away = _away_squads(s)
     reserve = mission_reserve(s, cfg)
-    out_now = sum(_int(_d(a).get("away")) or 0 for a in away.values())
     # (0.110) one on a squad's roll but gone from the map (left, sent away) guards nothing
     lost = {k: _int(_d(a).get("gone")) or 0 for k, a in away.items()}
+    roll = {q["id"]: _int(q.get("members")) or 0 for q in squads}
+    # (r3) a squad set up for a mission and still assembling is as good as away: all of it
+    out_now = sum(max(_int(_d(a).get("away")) or 0,
+                      roll.get(k, 0) - lost[k] if _int(_d(a).get("controller")) is not None else 0) for k, a in away.items())
     home = _soldiers(s) - out_now - sum(lost.values())
     free = [q for q in squads if _squad_free(q, away) is None
             and (ignore_pets or not stuck_pets(s, [q["id"]]))]

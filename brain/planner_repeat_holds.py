@@ -14,6 +14,7 @@ real minutes both."""
 from __future__ import annotations
 
 from digest import _d, _l
+from planner_attempts import KIT_BACK, KIT_NONE
 from planner_core_base import TICKS_PER_DAY
 
 
@@ -80,6 +81,7 @@ def moon_release_held(memory, a: dict, now: int) -> dict | None:
 # back-off: an ok hand-out (DF taking the armour back, or the places filling
 # again) is judged on the next report (note_kit_tries, from planner_cycle.note_cycle).
 ASSIGN_KIT_BOOK = "assign_kit"
+KIT_STAYS_DAYS = 3
 
 
 def _assign_kit_outcome(a: dict, r: dict, state: dict, memory, now: int) -> None:
@@ -89,8 +91,9 @@ def _assign_kit_outcome(a: dict, r: dict, state: dict, memory, now: int) -> None
         return
     kit = _d(_d(_d(_d(state).get("military")).get("gear")).get("kit"))
     book = repeat_book(memory, ASSIGN_KIT_BOOK)
+    trial = _kit_rested(memory, a)
     book.clear()
-    book.update({"at": now, "action": {k: v for k, v in a.items() if k != "dry_run"},
+    book.update({"at": now, **({"trial": trial} if trial else {}), "action": {k: v for k, v in a.items() if k != "dry_run"},
                  "assigned": r.get("assigned") if isinstance(r.get("assigned"), int) else None,
                  "fillable": int(kit.get("fillable") or 0) if kit else None})
 
@@ -113,20 +116,43 @@ def _assign_kit_judge(s: dict, memory, kit: dict) -> None:
     at, now = book.get("at"), abs_tick(s)
     if not isinstance(at, int) or book.get("judged") or not at < now:
         return
-    book["judged"] = True
     act = book.get("action") if isinstance(book.get("action"), dict) else None
     if act is None:
         return
+    trial = book.get("trial")
+    if trial and not book.get("booked"):   # (r3) it rested already: it rests again till this one is seen to stay
+        book["booked"] = True
+        _kit_none(memory, act, now, s, trial)
     assigned, before = book.get("assigned"), book.get("fillable")
     now_fill = int(_d(kit).get("fillable") or 0)
     none = (isinstance(assigned, int) and assigned <= 0) or (
         isinstance(before, int) and now_fill > 0 and now_fill >= before)
     if not none:
+        # (r3) looked at till KIT_STAYS_DAYS are over: DF took the armour back a day later, and the next hand-out
+        # went out as if nothing had been (46 in half a year of the answering replay)
+        if now - at >= KIT_STAYS_DAYS * TICKS_PER_DAY:
+            from planner_attempts import attempt_key, record_effect
+            book["judged"] = True
+            record_effect(memory, attempt_key(act))
         return
+    book["judged"] = True
+    if trial:
+        return
+    # (no word the ledger's fingerprint reads as space or people: a changed one would end the streak)
+    _kit_none(memory, act, now, s, KIT_NONE if isinstance(assigned, int) and assigned <= 0 else
+              KIT_BACK + ": as many places without armour as before")
+
+
+def _kit_none(memory, act: dict, now: int, s: dict, why: str) -> None:
     from planner_attempts import attempt_key, record_no_effect
     from planner_core import Proposal
-    # (no word the ledger's fingerprint reads as space or people: the ok record
-    # between two carries no fingerprint, and a changed one would end the streak)
-    why = ("nothing assigned" if isinstance(assigned, int) and assigned <= 0 else
-           "the armour handed out did not stay: as many places without armour as before")
+    act = {k: v for k, v in act.items() if k != "dry_run"}
     record_no_effect(memory, attempt_key(act), now, s, None, why, Proposal("assign_kit", act, "", 3))
+
+
+def _kit_rested(memory, act: dict) -> str:
+    """The word its last rest was for, or ""."""
+    from planner_attempts import LEDGER_STREAK, NO_CHANGE, attempt_key, ledger_book
+    rec = _d(ledger_book(memory).get(attempt_key(act)))
+    why = str(rec.get("w") or rec.get("nw") or "")
+    return why if why.startswith(NO_CHANGE) and int(rec.get("s") or rec.get("ns") or 0) >= LEDGER_STREAK else ""
