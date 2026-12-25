@@ -49,6 +49,7 @@ class Proc:
         if plan.get("game"):
             pc.games.append(self.pid + 5000)
         self.leaves = plan.get("leaves", False)
+        pc.touch(self.folder / "log.txt")                   # (opened by the queue just now: by the made-up clock)
 
     def poll(self):
         if self.code is not None:

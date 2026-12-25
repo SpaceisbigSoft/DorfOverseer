@@ -30,8 +30,8 @@ from datetime import datetime
 from pathlib import Path
 
 CONFIG = {
-    "night_guard_on": False,     # 1.5: all of this file (OFF: WIP, no tests of its own yet, the watchdog never parsed by a PowerShell)
-    "night_queue_on": False,     # 1.3 (OFF: WIP, the queue has never been run, not even over the fake game): tools/night_queue.py starts and closes games by itself
+    "night_guard_on": True,      # 1.5: all of this file but the saves put back (night_saves.mend_own: always)
+    "night_queue_on": True,      # 1.3: tools/night_queue.py starts and closes games by itself, when started; no real game has shown it yet
     "crash_drill_on": True,      # 2.11: a "drill" job may kill what it started itself, on a copy
 }
 TRIES_MAX = 3                    # starts in a row without a load; loads of one save without a fort that stands
