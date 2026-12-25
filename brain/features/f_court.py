@@ -258,7 +258,7 @@ def furnish(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     # no more statues in here: cabinets and stands of the precious metal
     row = _row(s, r["zone_id"])
-    if not ((_int(row.get("statues")) or 0) >= opt(cfg, "court_statues_max") or _refused(e, s, cfg)):
+    if not _pieces(s) or (_int(row.get("statues")) or 0) < opt(cfg, "court_statues_max"):
         return
     open_ = [w for w in FINE_KINDS if not _shut(e, f"{r['unit_id']}|{w}|{r['kind']}", now, cfg)]
     ready = max(open_, key=lambda w: _free(p, w, "best"), default=None)
@@ -360,7 +360,7 @@ def court_rule(s, ctx, proposals, notes) -> None:
                                       f"{who}: the finest free statue (worth {x['best']}) goes in", 5))
         if (_int(x.get("fine")) or 0) > 1:
             return
-    m = metal(s, cfg)
+    m = metal(s, cfg) if not any(p.rule == "court_piece" and str(p.action["recipe"]).startswith("metal_") for p in proposals) else None
     if m and forge(s) and isinstance(s.get("orders"), list) and queued(s, {"metal_statue"}) == 0:
         proposals.append(Proposal("court_statue", {"type": "work_order", "recipe": "metal_statue", "amount": min(3, m[1]),
                                                    "material": f"INORGANIC:{m[0]}"},

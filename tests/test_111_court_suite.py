@@ -273,7 +273,7 @@ def _():
     a, _c = went(lord(orders=[{"recipe": "metal_statue", "amount_left": 1}], **full), mem(), **OFF)
     assert "court_piece" not in a, "the statues first"
     a, _c = went(lord(**full), mem(), **OFF)
-    assert a["court_piece"]["recipe"] == "metal_cabinet" and a["court_piece"]["material"] == "INORGANIC:SILVER", a
+    assert "court_statue" not in a and a["court_piece"]["recipe"] == "metal_cabinet" and a["court_piece"]["material"] == "INORGANIC:SILVER", a
     a, _c = went(lord({"Armorstand": {"n": 1, "best": 200}}, **full), mem(), **OFF)
     assert a["court_furnish"]["what"] == "Armorstand" and a["court_furnish"]["room"] == "office"
     assert went(lord(statues=10, bars={"STEEL": 50, "IRON": 50}), mem(), **OFF)[0] == {}

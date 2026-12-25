@@ -41,6 +41,12 @@ def _lived(r):
     return None if x is None else sum(1 for m in x["list"] if _d(m).get("lived") and not _d(m).get("short"))
 
 
+def _wait(r):
+    x = _sec(r)
+    st = _d(x.get("store")) if x is not None else {}
+    return None if not st else int(min(st.get("table") or 0, st.get("chair") or 0) < 1)
+
+
 def _days(r):
     x = _sec(r)
     return None if x is None or not x.get("now") else _d(x["now"]).get("days")
@@ -51,6 +57,7 @@ EFFECTS = [
     {"action": "mansion_step", "what": "the home is a stage further", "within_days": 2, "check": _stepped},
 ]
 MEASURES = [
+    {"name": "homes that could be made larger but for a table or chair", "read": lambda r: _wait(r), "good": "<= 0"},
     {"name": "joined homes lived in", "read": _lived, "good": ">= 1"},
     {"name": "days the stage under way has taken", "read": _days, "good": "<= 28"},
 ]

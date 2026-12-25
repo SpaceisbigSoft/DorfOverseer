@@ -266,6 +266,16 @@ function grand_boxes()
     return out
 end
 
+-- (0.111) A level the fort can't wait for, which found no place beside the plan's ground: the boxes without it, else nil.
+-- What the plan loses by it is passed over later, room by room (grand_site).
+GRAND_NEEDS = {hospital = true, farms = true, were_cells = true, tombs = true}
+function grand_gives_way(params, reserved)
+    if not (params.urgent or params.need or params.mood or GRAND_NEEDS[params.kind]) then return nil end
+    local out, any = {}, false
+    for _, r in ipairs(reserved) do if r.grand then any = true else table.insert(out, r) end end
+    return any and out or nil
+end
+
 -- What belongs to a project given up is free again. (A project no longer listed was finished long ago.)
 -- begun: some of it may be dug already, and is still the plan's own.
 local function let_go(o) o.p, o.begun = nil, true end
@@ -939,11 +949,12 @@ function grand_step(dry_run)
         c.wave, c.tries = s.wave, 0
     end
     c.at = tick
-    for _, i in ipairs(s.ring or {}) do d.plan.levels[s.k].segs[i].p = GRAND_OWN end
     local cells = {}
     for _, t in ipairs(s.cells) do if not t.on then table.insert(cells, {x = t.x, y = t.y, text = t.text}) end end
     local good, failed = true, nil
     if #cells > 0 then good, failed = qf_try('dig', cells, s.z, 0, 0, dry_run) end
+    -- (0.111) the way is the plan's own only once it is marked: a level started after a refusal digs it itself
+    if good then for _, i in ipairs(s.ring or {}) do d.plan.levels[s.k].segs[i].p = GRAND_OWN end end
     if not dry_run then save_grand(d) end          -- (a refusal counts as a try too)
     if not good then return {ok = false, step = s.step, error = ('the game would not cut the void of level %d (%s)'):format(s.k, tostring(failed))} end
     return {ok = true, step = s.step, level = s.k, wave = s.wave, waves = s.waves, tiles = #cells, elevation = ez(s.z), dry_run = dry_run or nil}
@@ -968,6 +979,15 @@ function grand_report()
     if ok then
         out.void = s.step
         if s.step == 'void' or s.step == 'cut' or s.step == 'hollow' then out.step = 'void' end
+        -- (0.111) a ring being cut is waited for, not asked for again (grand_step's own refusal)
+        local c, tick = d.cut[tostring(s.k)], now_tick()
+        local at = type(c) == 'table' and c.wave == s.wave and s.cells and tonumber(c.at) or nil
+        if at and tick >= at and tick - at < GRAND_WAVE_DAYS * 1200 then
+            local okj, jobs = pcall(job_tiles)
+            for _, t in ipairs(s.cells) do
+                if t.on or okj and jobs[t.x .. ',' .. t.y .. ',' .. s.z] ~= nil then out.step, out.void = 'build', 'cutting' break end
+            end
+        end
     end
     return out
 end

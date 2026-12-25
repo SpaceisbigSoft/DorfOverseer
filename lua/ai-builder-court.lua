@@ -404,12 +404,15 @@ function court_lock_door(c, locked)
     return ok and changed or false
 end
 
--- How many citizens stand inside the court's walls.
+-- How many citizens stand inside the court's walls, up its trees too; nil: not to be told (0.111: read as nobody,
+-- and the door locked behind them).
+COURT_TREE_LEVELS = 5
 function court_citizens_inside(c)
     local n = 0
     local ok, list = pcall(citizen_positions)
-    for _, p in ipairs(ok and list or {}) do
-        if p.z == c.z and math.abs(p.x - c.x) < c.r and math.abs(p.y - c.y) < c.r then n = n + 1 end
+    if not ok or type(list) ~= 'table' then return nil end
+    for _, p in ipairs(list) do
+        if p.z >= c.z and p.z <= c.z + COURT_TREE_LEVELS and math.abs(p.x - c.x) < c.r and math.abs(p.y - c.y) < c.r then n = n + 1 end
     end
     return n
 end
@@ -482,7 +485,7 @@ local function meeting_view(c, out)
         out.door_built = ds == 'built' or nil
         if ds == 'built' then out.locked = court_door_locked(c) end
         out.inside = court_citizens_inside(c)
-        out.lockable = ds == 'built' and not court_way_in(c) or false
+        out.lockable = ds == 'built' and out.inside ~= nil and not court_way_in(c) or false
     end
 end
 
@@ -505,7 +508,7 @@ function garden_court_status()
     -- (r9) how long the stage has waited; past COURT_WAIT_DAYS the brain
     -- asks the next step anyway (place_garden_court goes on)
     out.stage_days = stage_days(c)
-    out.wait_over = (c.stage == 'beds' or c.stage == 'furnish' or c.stage == 'secure')
+    out.wait_over = (c.stage == 'walls' or c.stage == 'beds' or c.stage == 'furnish' or c.stage == 'secure')
         and (out.stage_days or 0) >= COURT_WAIT_DAYS or nil
     -- (r9 c1) secured, the meeting area and its door
     out.done = (c.stage == 'done' or c.stage == 'plain') or nil
@@ -568,7 +571,7 @@ function place_garden_court(dry_run, opts)
     end
     local function wait(stage, n, what)
         -- (r9) an older save's stage gets its start now, so its wait ends too
-        if not dry_run and (stage == 'beds' or stage == 'furnish') and not c.stage_tick then
+        if not dry_run and (stage == 'walls' or stage == 'beds' or stage == 'furnish') and not c.stage_tick then
             c.stage_tick = now_tick(); save_court(c)
         end
         return out({ok = false, rejected = true, waiting = true, stage = stage, left = n,
@@ -613,7 +616,7 @@ function place_garden_court(dry_run, opts)
         local placed, why = apply('build', cells, c.z, 'the garden court\'s walls', dry_run)
         if not placed then return out({ok = false, error = why}) end
         if not dry_run then
-            c.stage = 'walls'
+            c.stage, c.stage_tick = 'walls', now_tick()
             record(c, cells, c.z)
             save_court(c)
         end
@@ -629,7 +632,8 @@ function place_garden_court(dry_run, opts)
                          y = c.door.y - (c.door.y > c.y and 1 or c.door.y < c.y and -1 or 0)}
 
     if c.stage == 'walls' then
-        if n.walls_planned > 0 then return wait('walls', n.walls_planned, 'wall tile(s)') end
+        -- (0.111) a wall tile nobody can build held the court for ever: 'secure' looks at the ring again at the end
+        if n.walls_planned > 0 and (stage_days(c) or 0) < COURT_WAIT_DAYS then return wait('walls', n.walls_planned, 'wall tile(s)') end
         -- the beds: the soil quarters (a quarter with rock, a tree or a building in it stays as it is)
         local beds, cells, paths = 0, {}, 0
         for _, b in ipairs(L.beds) do
@@ -805,10 +809,17 @@ function garden_court_meeting(dry_run, opts)
     local inside = court_citizens_inside(c)
     local way_in = court_way_in(c)
     local lock = door and not on and opts.lock == true and inside == 0 and not way_in
-    if door and not dry_run then court_lock_door(c, lock) end
+    if door and not dry_run then
+        court_lock_door(c, lock)
+        local is = court_door_locked(c)              -- (0.111) as it stands, not as it was asked for
+        if is ~= nil and is ~= lock then
+            res.ok, res.error = false, ('the garden court\'s door would not %s'):format(lock and 'lock' or 'open')
+            lock = is
+        end
+    end
     res.locked, res.inside = lock, inside
     if not on and opts.lock == true and not lock then
-        res.unlocked_why = not door and 'no door built' or inside > 0 and ('%d citizen(s) inside'):format(inside)
+        res.unlocked_why = not door and 'no door built' or inside == nil and 'who is inside could not be read' or inside > 0 and ('%d citizen(s) inside'):format(inside)
             or way_in
     end
     if not zn and not door then

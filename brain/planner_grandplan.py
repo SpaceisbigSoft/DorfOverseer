@@ -138,7 +138,7 @@ def offer(s: dict, ctx, proposals: list, notes: list) -> None:
     for p in proposals:
         a = p.action
         if (a.get("type") == "start_project" and a.get("kind") in KINDS
-                and not any(a.get(k) for k in ("urgent", "mood", "crossbows", "need", "dormitory", "grand"))
+                and not any(a.get(k) for k in ("urgent", "mood", "crossbows", "need", "dormitory", "grand", "ruler"))
                 and a.get("join") != "band"):
             p.action = dict(a, grand=True)
 

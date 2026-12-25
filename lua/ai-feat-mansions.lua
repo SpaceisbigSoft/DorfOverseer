@@ -354,6 +354,8 @@ function step(a)
         out.door = Bd.qf_try('build', {{x = 0, y = 0, text = 'd'}}, m.z, m.wall.x, m.wall.y, false) == true
         if not out.door and now - m.at < STAGE_DAYS * DAY then return {ok = false, waiting = true, error = 'the game would not place the door yet'} end
         next_stage(d, 'door')
+        -- (0.111) no door taken in a whole stage: not waited for a second one
+        if not out.door then d.now.at = now - STAGE_DAYS * DAY; U.site_put(KEY, d) end
     elseif m.stage == 'door' then
         -- (he died meanwhile, or the game won't have it for a whole stage: two bedrooms with a door between them)
         if not u then return give_up(d, out, 'its owner is gone') end
@@ -401,6 +403,8 @@ local function together(d)
                 local u = GAME.unit(a.assigned_unit_id)
                 if u and well(u) and GAME.give(b, u) then m.unit_id, m.name, m.moved = u.id, GAME.name(u), true end
             end
+            -- (0.111) he has another bedroom now (a noble's suite): the room behind this one is nobody's either
+            if a and b and a.assigned_unit_id == -1 and b.assigned_unit_id ~= -1 then GAME.free_zone(b) end
             if b then b.spec_sub_flag.active = a == nil or a.assigned_unit_id ~= -1 or b.assigned_unit_id ~= -1 end
         end)
     end
@@ -409,6 +413,13 @@ end
 function section()
     local d, now = state(), GAME.tick()
     local out = {list = {}}
+    -- (0.111) the finished homes are looked after while another is being made
+    if d.now and (not SEEN.kept or now < SEEN.kept or now - SEEN.kept >= SURVEY_DAYS * DAY) then
+        SEEN.kept = now
+        together(d)
+        for _, m in ipairs(d.list) do if m.moved then m.moved = nil; out.moved = true end end
+        if out.moved then U.site_put(KEY, d) end
+    end
     if d.now then
         local why = waits(d.now)
         out.now = {unit_id = d.now.unit_id, name = d.now.name, kind = d.now.kind, stage = d.now.stage, days = (now - d.now.at) // DAY,

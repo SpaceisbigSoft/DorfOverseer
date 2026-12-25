@@ -127,13 +127,17 @@ function court_place(a)
     if #mine < (tonumber(a.most) or 8) then
         for _, sp in ipairs(B().zone_spots(area)) do table.insert(spots, sp) end
     end
+    -- (0.111) asked for because a fine one lies ready: no poor one goes in its place, nor back where the poorest stood
+    local least = tonumber(a.best) and math.min(FINE, tonumber(a.best)) or 0
     local function brought(x, y)                 -- the finest somebody can carry there
-        for _, s in ipairs(list) do if reach(s.it, x, y, area.z) then return s end end
+        for _, s in ipairs(list) do if s.value >= least and reach(s.it, x, y, area.z) then return s end end
     end
     local last, cut, far = nil, 0, 0
     for _, sp in ipairs(spots) do
         local best = still_whole(open, sp.x, sp.y) and brought(sp.x, sp.y)
-        if best == false then cut = cut + 1
+        if best == false then
+            cut = cut + 1
+            if sp == kept then SPOTS[id], kept = nil, nil end      -- (0.111) something was set beside it meanwhile: the other statues are looked at again
         elseif not best then far = far + 1
         else
             local out = {ok = true, zone_id = id, x = sp.x, y = sp.y, value = best.value, statues = #mine + 1, asked = tonumber(a.best), dry_run = dry or nil}

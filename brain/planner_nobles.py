@@ -76,7 +76,10 @@ def noble_room_plan(s: dict, cfg: dict, memory=None) -> list:
                    if isinstance(r, dict))
     for n in nobles:
         positions = [str(p) for p in _l(n.get("positions"))]
-        for r in _l(n.get("rooms")):
+        rooms = _l(n.get("rooms"))
+        if _d(cfg).get("court_polish_on"):       # (0.111) the free statue to the room furthest from its worth, as the rule picks
+            rooms = sorted(rooms, key=lambda r: (_d(r).get("value") or 0) - (_d(r).get("need") or 0) if _d(r).get("zone_id") is not None else 0)
+        for r in rooms:
             if not isinstance(r, dict) or r.get("kind") not in KIND_WORDS:
                 continue
             kind, need = r["kind"], int(r.get("need") or 0)
