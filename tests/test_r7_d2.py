@@ -105,7 +105,7 @@ NAMES_6298B4A = (
     '_real_locations', '_record_any_outcome', '_recreation_rule', '_refused_wait', '_reserve_storage_rule',
     '_residency_rule', '_restraint_order', '_room_repair_rule', '_seed_reserve_rule', '_set_adopted',
     '_shelter_due', '_shelter_pick_rule', '_shelter_possible', '_shelter_squads_rule', '_shoes_recipe',
-    '_shrink_rule', '_siege_rules', '_slow_game_rules', '_smelting_rule', '_soap_rule', '_society_notes',
+    '_shrink_rule', '_siege_rules', '_slow_game_rules', '_soap_rule', '_society_notes',
     '_soldier_swap', '_spare_mechanisms_rule', '_squad_matchup_filter', '_staff_rule', '_stairwell_rule',
     '_stalled_days', '_steel_rule', '_stone_rule', '_stress_care', '_stuck_again_rule', '_stuck_before',
     '_stuck_orders_rule', '_stuck_rule', '_supply_rules', '_surface_basics', '_sync_offices_rule',

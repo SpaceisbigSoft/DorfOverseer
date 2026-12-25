@@ -323,3 +323,16 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.111) `lua/ai-scenario-hurry.lua` | (0.111 5.8, 5.9) The bench's hurry: the cavern scenes staged in minutes instead of a season |
 | (0.111) `lua/ai-stone-way.lua` | ai-stone-way (0.111): a short passage to a pocket of the fort's own diggings that nobody can walk to any more, when boulders and rough gems lie in it |
 | (0.111) `brain/ruler_dry.py` | The ruler's dry night (0.111, package 4.6) |
+| (0.111) `brain/cycle_calls.py` | (0.111, 2.7) A cycle's steps to the game in few calls |
+| (0.111) `brain/features/f_reuse.py` | (0.111 6.4) Empty rooms are used again before new rock is dug (lua/ai-feat-reuse.lua) |
+| (0.111) `brain/planner_guests.py` | (0.111, packages 2.10 and 4.4) The guests of an open fort, counted wherever the fort's stores, guard and doors are sized |
+| (0.111) `brain/planner_loop_rests.py` | (0.111) The same thing asked again while nothing came of it |
+| (0.111) `brain/planner_refuse_again.py` | planner_refuse_again (0.111): a standing order of the AI's that an older save took back |
+| (0.111) `brain/planner_study.py` | (0.111, package 6.1/P7) A library that writes |
+| (0.111) `brain/scenario_scenes.py` | (0.111, package 2.5) The cheapest staged scene for each thing no game has shown (docs/unseen.md is the list |
+| (0.111) `brain/scenario_switches.py` | (0.111) When is a switch on for one run? The bench's own answer |
+| (0.111) `brain/scenario_wayback.py` | (0.111, package 1.5 of the release rules |
+| (0.111) `lua/ai-feat-reuse.lua` | ai-feat-reuse (0.111 6.4, brain/features/f_reuse.py) |
+| (0.111) `lua/ai-scenario-scenes.lua` | ai-scenario-scenes (0.111, package 2.5): scenes for what no game has shown yet (brain/scenario_scenes.py |
+| (0.111) `lua/ai-society-study.lua` | ai-society-study (0.111): the library's scholars given time to write |
+| (0.111) `tools/night_rehearsal.py` | (0.111, packages 1.3 and 1.5) A rehearsal of the night |

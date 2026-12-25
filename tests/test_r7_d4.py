@@ -71,7 +71,7 @@ NAMES_AT_6298B4A["planner_industry"] = """
     "_labor_rules", "_labor_waiting_rule", "_lever_state", "_location", "_location_short", "_loop_count",
     "_number", "_office_held", "_order_slots_rule", "_orphan_jobs_rule", "_pasture_rule", "_picks_order",
     "_quarry_status", "_quarry_stock", "_real_locations", "_record_any_outcome", "_refused_wait",
-    "_restraint_order", "_seed_reserve_rule", "_shoes_recipe", "_slow_game_rules", "_smelting_rule",
+    "_restraint_order", "_seed_reserve_rule", "_shoes_recipe", "_slow_game_rules", 
     "_soap_rule", "_soldier_swap", "_spare_mechanisms_rule", "_stalled_days", "_standing_key", "_steel_rule",
     "_order_remake_rule", "remake_due", "IRON_ORES", "metal_buy_scale", "metal_trade_wants",
     "hospital_lacks",

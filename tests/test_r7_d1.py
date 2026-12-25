@@ -87,8 +87,8 @@ NAMES_6298B4A = (
     "temperament", "thirst_journal", "time", "timeline", "traceback", "update_eras", "update_quirks",
     "world_facts", "world_leave_due", "write_ledger", "write_soak",
 ) + (
-    "_same_fort", "world_of",   # (r9) added since: keeper-preset.json's entries matched by world too
-)
+    "_same_fort", "world_of",   # (r9) added since: keeper-preset.json's entries matched by world too,
+    "_more")
 
 
 @test("overseer exposes exactly the names it had at 6298b4a (and the few added since)")
