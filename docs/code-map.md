@@ -170,3 +170,9 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.109.5) `tools/merge_up.py` | After branches are merged: renew what every merge moves, show what changed, and check what merges break |
 | (0.109.5) `tools/ruler_menu.py` | The ruler's menu over saved reports: what a fort would be offered, and how often there is a real choice |
 | (0.109.5) `tools/release_prep.py` | One command for a new version: the number, the bench page, the night's page, the changelog, then merge_up |
+| (0.110.0) `brain/effect_ledger.py` | (0.110) The effect ledger: did what was ordered also happen? |
+| (0.110.0) `brain/effects/<lane>_<package>.py` | one file per package: its switch, what must be seen after each of its actions, what is measured, when it is done |
+| (0.110.0) `brain/morning_read.py` | (0.110) What a run left on the disk, read for the morning report (morning_report.py) |
+| (0.110.0) `brain/morning_report.py` | (0.110) The morning report: what one night showed, on one page, the worst first |
+| (0.110.0) `tools/morning.py` | The morning report (0.110): one page over any run folders, the worst first |
+| (0.110.0) `tools/switch_sets.py` | Which fort plays without which packages (0.110), so that one night with many packages still tells which did what |
