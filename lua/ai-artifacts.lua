@@ -451,16 +451,6 @@ local function is_display_job(j)
     return ok and yes == true
 end
 
-local function job_has_item(j, item_id)
-    local ok, yes = pcall(function()
-        for _, ref in ipairs(j.items) do
-            if ref.item and ref.item.id == item_id then return true end
-        end
-        return false
-    end)
-    return ok and yes == true
-end
-
 -- the fort's put-on-display jobs by item ({[item_id] = job_id}); nil when the job list is unreadable
 function display_jobs_by_item()
     local ok, out = pcall(function()
