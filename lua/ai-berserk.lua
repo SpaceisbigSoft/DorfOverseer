@@ -884,7 +884,10 @@ local function goers(S, b, u, men, his, at, crowd, t)
         if party(with_weapon(melee), S.spot, span, ok) then men, armed = melee, with_weapon(melee) end
     end
     local got = party(armed, S.spot, span, ok)
-    if got and (#got > 1 or his_w) then return got end
+    if got and (#got > 1 or his_w) then
+        if not at and t - b.since >= LATE then b.late = true end   -- (0.109.4) waited long enough: not called back again
+        return got
+    end
     local now_ = near('rush', S, b, u, men, his, at, crowd, others(u))
     if now_ then return now_ end
     -- one alone, or none: his hands empty, or nobody armed: the empty-handed go along
