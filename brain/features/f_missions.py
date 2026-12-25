@@ -29,6 +29,9 @@ FEATURE = {
         "missions_retry": True,           # a run stopped by the screen: tried again by itself, no "Needs you"
         "missions_contact_first": True,   # only Make contact until one messenger has gone and come home
         "missions_peace": True,           # no raid on a people at peace
+        "missions_party_on": True,        # (0.111) as many as the errand needs, no recruits, no remnants of a squad
+        "missions_party_skill": 3.0,
+        "missions_party_enough": 3.0,
         "missions_away_cap": True,        # never more than missions_away_share of the soldiers away
         "missions_away_share": 1 / 3,
         "missions_other_goals": False,    # 53.13's open trade, improve trade, make peace: never seen live

@@ -312,6 +312,14 @@ def _mission_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
                      f"(at least {cfg['mission_min_soldiers']} in whole squads, home, armed, without orders"
                      + ("; never more than a third of the army away" if on("missions_away_cap", cfg) else "") + ")")
         return
+    if on("missions_party_on", cfg):                   # (0.111) as many as it needs, no recruits, no remnants
+        from planner_missions_party import at_home, party
+        squads = party(s, cfg, target, squads)
+        sent = sum(max(0, (_int(q.get("members")) or 0) - (_int(_d(_away_squads(s).get(q["id"])).get("gone")) or 0)) for q in squads)
+        reserve = at_home(s, sent)                     # (in the words below: who stays, not the least that must)
+        if sent < cfg["mission_min_soldiers"]:
+            notes.append(f"a mission could {what}, but the squads free to go are recruits, or too few or weak for it: they stay home")
+            return
     names = ", ".join(game_text(q.get("name") or f"squad {q.get('id')}", 30) for q in squads[:4]) \
         + (f" and {len(squads) - 4} more" if len(squads) > 4 else "")
     goal = target["goal"]

@@ -514,7 +514,8 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
         pass
     if on and _ratio(rows, on, memory) >= bar:
         drop.update(id(p) for p in ps)
-        notes.append(f"{names}: the squads already out clear them ({_ratio(rows, on, memory):.1f}x; {bar_why}); "
+        from planner_muster_gate import on_them_words          # (0.111) who really is outside
+        notes.append(f"{names}: {on_them_words(s, on)} ({_ratio(rows, on, memory):.1f}x; {bar_why}); "
                      "the others stay home")
         return
     free = _free(s, squads, busy, cfg, memory)
@@ -523,6 +524,12 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
     party, r = _party(rows, on, pool, bar, memory)
     target_ids = None
     how = f"{len(party)} of the strongest squads clear them, the others stay home"
+    if r >= bar:
+        from planner_muster_gate import wider                  # (0.111) two squads against five, the nearest first
+        more = wider(s, memory, cfg, rows, on, party, _fit(rows, pool), bar, lambda qs: _ratio(rows, on + qs, memory))
+        if more:
+            party, r = more, _ratio(rows, on + more, memory)
+            how = f"{len(party)} squads clear them, the nearest that fight well first, the others stay home"
     if r < bar:
         how = None
         in_rows = [t for t in rows if t.get("id") in inside]

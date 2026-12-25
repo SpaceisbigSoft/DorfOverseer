@@ -169,6 +169,29 @@ function site_pop(s)
     return nil
 end
 
+-- (0.111) How many of a site's people can speak and learn, as DF counts "civilized population" (Findkiss: resident_count
+-- 4, and DF's screen offers Explore alone). Its groups and the living figures there; nil when any of it can't be read.
+-- Read to set the order of asking only: what DF counts exactly isn't known.
+function site_folk(s)
+    local n, all = 0, true
+    local function folk(race)
+        local cr = df.creature_raw.find(race)
+        local f = cr.caste[0].flags
+        return f.CAN_LEARN and f.CAN_SPEAK
+    end
+    local ok = pcall(function()
+        local groups, heads = s.populace.inhabitants, s.populace.nemesis
+        if #groups + #heads == 0 and (tonumber(s.resident_count) or 0) > 0 then all = false end      -- (a count and nobody named)
+        for _, ip in ipairs(each(groups)) do if ip.count > 0 and folk(ip.race) then n = n + ip.count end end
+        for _, id in ipairs(each(heads)) do
+            local nem = df.nemesis_record.find(id)
+            local hf = nem and nem.figure
+            if hf and hf.died_year == -1 and folk(hf.race) then n = n + 1 end
+        end
+    end)
+    return ok and all and int(n) or nil
+end
+
 function raid_sites()
     local okp, civ, group, fort_site = pcall(function()
         return df.global.plotinfo.civ_id, df.global.plotinfo.group_id, df.global.plotinfo.site_id
@@ -250,7 +273,7 @@ function raid_sites()
                        civ_id = civ_id and int(civ_id) or nil, owner_id = int(who), civ = civ_name,
                        owner_kind = owner_kind, relation = r or 'unknown',
                        hostile = hostile(r) or nil, at_war = (type(r) == 'string' and r:find('War') ~= nil) or nil,
-                       pop = pop}
+                       pop = pop, folk = site_folk(s)}
             -- no civilisation behind it (bandits, a monster's band): nobody's friend
             if not civ_id then e.bandit = true end
             return e

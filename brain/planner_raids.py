@@ -416,6 +416,8 @@ def raid_candidates(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=Non
             from planner_errands import turn_goals
             from planner_missions import allowed_goals
             out = turn_goals(s, out, memory, cfg, allowed_goals(s))
+        if on("missions_party_on", cfg):        # (0.111) no civilized soul read there: DF offers Explore alone; the last to ask
+            out.sort(key=lambda t: t.get("folk") == 0)
         if friends:
             passed.append("friends never raided: " + ", ".join(
                 f"civ {k} ({v})" for k, v in list(friends.items())[:4]))
