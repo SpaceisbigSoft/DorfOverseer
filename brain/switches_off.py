@@ -5,7 +5,10 @@ here is off whatever else says. Only settings that exist, are true or false and 
 planner's, the features' and those of the modules in ELSEWHERE. Any other name is said and passed
 over. What the game's side acts on reaches it as ever: the rules compare the bridge's modes with
 the settings each cycle, and a feature's `off` runs while its own switch is off.
-A name taken out of the list again: on, from the next start."""
+A name taken out of the list again: on, from the next start.
+
+(0.110) `"switches_on": [...]` for a test fort: a package that is off as shipped till a game has shown it, on in this
+fort alone. Only the names in TRIAL; a name in both lists is off."""
 
 from __future__ import annotations
 
@@ -16,15 +19,20 @@ ELSEWHERE = {"wild_fliers_on": "planner_fliers", "wild_fliers_gates_on": "planne
              "faster_report_on": "report_keep", "faster_turns_on": "report_keep", "gauntlet_on": "scenario_long", "siege_ground_on": "scenario_long"}
 OWN_LINE = ("fresh_start_early_on", "restart_backup_on")      # the keeper's, read from config.json by their own names
 
+KEY_ON = "switches_on"
+# built and tested, shut off as shipped until a game has shown them (the owner's word is asked elsewhere: not here)
+TRIAL = ("water_reserve_on", "defence_refuge_on", "defence_line_on", "caverns_choke_on", "drop_on")
+
 APPLIED: list[str] = []
+TRIED: list[str] = []
 _ASKED: list | None = None
 
 
-def _read(cfg: dict | None = None):
+def _read(cfg: dict | None = None, key: str = KEY):
     if cfg is None:
         from dfhack import read_config
         cfg = read_config()
-    return cfg.get(KEY) if isinstance(cfg, dict) else None
+    return cfg.get(key) if isinstance(cfg, dict) else None
 
 
 def asked(name: str) -> bool:
@@ -44,12 +52,28 @@ def apply(cfg: dict | None = None) -> list[str]:
     import features
     from planner_core import PLANNER_CONFIG
     APPLIED.clear()
-    want = _read(cfg)
-    if want is None:
+    TRIED.clear()
+    want, trial = _read(cfg), _read(cfg, KEY_ON)
+    if want is None and trial is None:
         return []
-    if not isinstance(want, list):
-        return [f"Warning: config.json's {KEY} is no list of names: nothing is switched off by it."]
     features.load()
+    said = []
+    if trial is not None and not isinstance(trial, list):
+        said.append(f"Warning: config.json's {KEY_ON} is no list of names: nothing is switched on by it.")
+        trial = None
+    for name in trial or []:
+        if name in TRIAL and isinstance(PLANNER_CONFIG.get(name), bool):
+            if name not in TRIED and name not in (want if isinstance(want, list) else []):
+                PLANNER_CONFIG[name] = True
+                TRIED.append(name)
+        else:
+            said.append(f"Warning: config.json's {KEY_ON} names {str(name)[:60]}, which is no package on trial. Passed over.")
+    if TRIED:
+        said.append(f"On trial in this fort (config.json {KEY_ON}): {', '.join(TRIED)}.")
+    if want is None:
+        return said
+    if not isinstance(want, list):
+        return said + [f"Warning: config.json's {KEY} is no list of names: nothing is switched off by it."]
     unknown = []
     for name in want:
         known = isinstance(name, str) and name.endswith("_on") and (
@@ -59,7 +83,7 @@ def apply(cfg: dict | None = None) -> list[str]:
         elif name not in APPLIED:
             PLANNER_CONFIG[name] = False
             APPLIED.append(name)
-    out = [line()] if APPLIED else []
+    out = said + ([line()] if APPLIED else [])
     if unknown:
         out.append(f"Warning: config.json's {KEY} names no switch the AI has: {', '.join(unknown)}. Passed over.")
     return out

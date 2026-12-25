@@ -160,5 +160,19 @@ def _():
         assert PLANNER_CONFIG["arrivals_leash_on"] is False
 
 
+@test("(0.110) switches_on: a package on trial goes on in this fort alone; off wins; no other switch can be put on by it")
+def _():
+    names = [n for n in so.TRIAL]
+    assert all(PLANNER_CONFIG.get(n) is False for n in names), "off as shipped"
+    with config(switches_on=[names[0], "ruler_mode", "homes_open_fort_on", names[1]], switches_off=[names[1]]) as said:
+        assert PLANNER_CONFIG[names[0]] is True and PLANNER_CONFIG[names[1]] is False
+        assert PLANNER_CONFIG.get("homes_open_fort_on") is False and so.TRIED == [names[0]]
+        assert sum("no package on trial" in x for x in said) == 2 and any("On trial" in x and names[0] in x for x in said), said
+    with config(switches_on="water_reserve_on") as said:
+        assert "no list" in said[0] and PLANNER_CONFIG["water_reserve_on"] is False
+    with config() as said:
+        assert said == [] and so.TRIED == []
+
+
 if __name__ == "__main__":
     finish()

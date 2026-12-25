@@ -114,7 +114,7 @@ def _():
         s["date"]["season"] = season
         s["env_hazards"] = {"frost": {"wells": [], "zones": []}}
         m.climate_freezes = freezes
-        P.reserve_rule(s, SimpleNamespace(cfg=dict(PLANNER_CONFIG), memory=m), p, [])
+        P.reserve_rule(s, SimpleNamespace(cfg=dict(PLANNER_CONFIG, water_reserve_on=True), memory=m), p, [])
         return [x.priority for x in p if x.rule == P.RULE]
     assert ask("summer", True) and ask("autumn", True)
     assert not ask("spring", True) and not ask("summer", False) and ask("spring", False, pop=12)
