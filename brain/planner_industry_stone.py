@@ -122,9 +122,9 @@ def _kiln_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         elif milk and not hides:
             notes.append("parchment for the library waits for a fresh hide (the tanners take them for leather)")
         elif lime and buckets and _has_shop(b, "Ashery"):
-            step = ("make_milk_of_lime", min(lime, short, 3), "milk of lime (for parchment) from quicklime")
+            step = ("make_milk_of_lime", min(lime, buckets, short, 3), "milk of lime (for parchment) from quicklime")
         elif caco3 and bags and fuel and _has_shop(b, "Kiln"):
-            step = ("make_quicklime", min(caco3, short, 3), "quicklime (for parchment) from limestone")
+            step = ("make_quicklime", min(caco3, bags, fuel, short, 3), "quicklime (for parchment) from limestone")
         elif not caco3:
             notes.append("no limestone, marble, chalk or dolomite boulders for quicklime: the library's paper "
                          "comes from plants instead (a quern and a screw press: planner_paper)")
@@ -448,7 +448,7 @@ def note_quarry(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> list:
     elif gain <= 0:
         why = "the stone the masons may use didn't rise (taken as soon as dug, or never reached)"
     else:
-        q["strikes"], q["why"] = 0, ""
+        q["strikes"], q["pauses"], q["why"] = 0, 0, ""     # (0.111) one good quarry: the next pause is a short one again
         return []
     q["strikes"] = int(q.get("strikes") or 0) + 1
     q["why"] = why
@@ -646,7 +646,8 @@ def _glass_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         return
     fuel, bags = int(sup.get("fuel") or 0), int(sup.get("sand_bags") or 0)
     empty_bags = int(sup.get("empty_bags") or 0)
-    wood = int(_d(s.get("stocks")).get("wood") or 0)
+    from planner_moods import reach_wood
+    wood = reach_wood(s)                # (0.111) logs a dwarf can walk to
     if not _has_shop(b, "GlassFurnace"):
         open_ = [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]
         if not _workshops_busy(open_):

@@ -79,7 +79,8 @@ def counted(heap: str, s: dict) -> int | None:
         return None if not isinstance(by, dict) else _int(_d(by.get(name)).get("n")) or 0
     if kind in ("rough", "cut"):
         by = _d(s.get(BOOK)).get(kind)
-        if isinstance(by, dict):
+        if isinstance(by, dict) and (name in by or _gem_row(s, kind).get("token") != name):     # (0.111) else one the trade
+            # section counts and this one leaves out (in a forbidden bin): its count, or it could never be written off
             return _int(_d(by.get(name)).get("n")) or 0
         g = _gem_row(s, kind)
         return _int(g.get("n")) if g.get("token") == name else None
@@ -179,6 +180,7 @@ def note(s: dict, state: dict, memory, cfg: dict) -> list:
         memory.ext.pop(BOOK, None)
         _restore(s, state)
         return []
+    from planner_stone_word import reach_on
     now, notes = abs_tick(s), []
     book = memory.ext.setdefault(BOOK, {})
     said = book.setdefault("said", {})
@@ -188,10 +190,12 @@ def note(s: dict, state: dict, memory, cfg: dict) -> list:
         dead = _dead(memory, now)
         for o in _open(s) if rows else ():
             heap = heap_of(o.get("recipe"), o.get("material"))
-            if not heap or heap in dead:
-                continue
+            if not heap or heap in dead and (not reach_on(cfg)
+                                             or (counted(heap, s) or 0) <= (_int(dead[heap].get("dead")) or 0)):
+                continue                                # (0.111: what came to a dead heap since can be turned down too)
             since = _int(_d(_d(getattr(memory, "order_watch", None)).get(str(o.get("id")))).get("since"))
-            hits = [r for r in rows if refused(heap, r) and since is not None and r["tick"] >= since]
+            hits = [r for r in rows if refused(heap, r) and since is not None and r["tick"] >= since
+                    and (heap not in dead or r["tick"] > dead[heap]["at"])]
             if not hits:
                 continue
             last, e = max(r["tick"] for r in hits), _d(said.get(heap))
@@ -301,6 +305,8 @@ def apply(s: dict, state: dict, memory, now: int, cfg: dict | None = None) -> No
             left = n - d
             row = _d(_d(sw.get("ore")).get(ore))        # in reach; else free by its own flags and its bin's
             reach = _int(row.get("reach")) if "reach" in row else _int(row.get("n"))
+            if by_reach and not row and isinstance(sw.get("ore"), dict) and sw["ore"]:
+                reach = 0                               # (0.111) the bridge saw all and none free: in a forbidden bin
             gone += d                                   # (what only lies out of reach is still the fort's: no more of it is mined)
             if reach is not None:
                 if by_reach:                            # (0.111) ore nobody can walk to keeps no vein from being mined
@@ -328,7 +334,7 @@ def apply(s: dict, state: dict, memory, now: int, cfg: dict | None = None) -> No
     if isinstance(tr, dict):
         new = dict(tr)
         for kind in ("rough", "cut"):
-            _gems(new, kind, sw.get(kind), dead)
+            _gems(new, kind, sw.get(kind), dead, by_reach)
         if new != tr:
             _put(s, state, "trade", new)
     if isinstance(s.get(BOOK), dict) or dead:
@@ -336,7 +342,7 @@ def apply(s: dict, state: dict, memory, now: int, cfg: dict | None = None) -> No
                               "out": sorted(dead)})
 
 
-def _gems(tr: dict, kind: str, by, dead: dict) -> None:
+def _gems(tr: dict, kind: str, by, dead: dict, strict: bool = True) -> None:
     """The commonest gem a dwarf takes, not the commonest counted."""
     key, row = kind + "_gem", _d(tr.get(kind + "_gem"))
     if isinstance(by, dict) and by:
@@ -349,7 +355,7 @@ def _gems(tr: dict, kind: str, by, dead: dict) -> None:
             if left > 0 and (best is None or (left, tok) > (best[1], best[0])):
                 best = (tok, left)
         own = _d(by.get(row.get("token")))
-        if (best and row and not _d(dead.get(f"{kind}:{row.get('token')}")) and best[1] <= (_int(row.get("n")) or 0)
+        if (best and row and (own or not strict) and not _d(dead.get(f"{kind}:{row.get('token')}")) and best[1] <= (_int(row.get("n")) or 0)
                 and (_int(own.get("reach")) is None or own["reach"] >= best[1])):
             return                                      # (none better than the bridge's own: its choice stands)
         new = {**row, "token": best[0], "n": best[1]} if best and row else None

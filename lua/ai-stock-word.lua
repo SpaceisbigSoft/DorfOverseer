@@ -100,21 +100,22 @@ local function each(kind, fn)
     local n = 0
     for _, it in ipairs(df.global.world.items.other[LISTS[kind]]) do
         n = n + 1
-        if n > WALK_MAX then return end
+        if n > WALK_MAX then return false end           -- (0.111) not all of it seen: no count (new ore stands last)
         -- (2.7) what it is first: most of six thousand boulders are plain stone, known by two numbers
         local k = key_of(kind, it)
         k = k and U.item_free(it, HELD_OK) and barred_by(it) == nil and k
-        if k and fn(it, k) == false then return end
+        if k and fn(it, k) == false then return true end
     end
+    return true
 end
 
 function flux_and_pockets(out, groups)
-    local flux, by = {n = 0, reach = groups and 0 or nil}, {}
+    local flux, by, whole = {n = 0, reach = groups and 0 or nil}, {}, true
     for _, kind in ipairs({'ore', 'rough'}) do
         local n = 0
         for _, it in ipairs(df.global.world.items.other[LISTS[kind]]) do
             n = n + 1
-            if n > WALK_MAX then break end
+            if n > WALK_MAX then whole = whole and kind ~= 'ore'; break end
             if U.item_free(it, HELD_OK) and barred_by(it) == nil then
                 local g, x, y, z = group_of(it)
                 local size, there = it:getStackSize(), groups and groups[g]
@@ -132,7 +133,7 @@ function flux_and_pockets(out, groups)
             end
         end
     end
-    out.flux = flux
+    out.flux = whole and flux or nil
     local list = {}
     for _, p in pairs(by) do if p.n >= POCKET_MIN then list[#list + 1] = p end end
     table.sort(list, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.group < b.group end)
@@ -144,14 +145,14 @@ function report()
     local out, groups = {}, groups_now()
     for kind in pairs(LISTS) do
         local by = {}
-        local ok = pcall(each, kind, function(it, k)
+        local ok, whole = pcall(each, kind, function(it, k)
             local e = by[k]
             if not e then e = {n = 0, reach = groups and 0 or nil}; by[k] = e end
             local size = it:getStackSize()
             e.n = e.n + size
             if groups and groups[(group_of(it))] then e.reach = e.reach + size end
         end)
-        if ok then out[kind] = by end
+        if ok and whole then out[kind] = by end
     end
     local all, n = {}, 0
     local ok = pcall(function()
@@ -177,7 +178,7 @@ function stock_look(a)
         return {ok = false, rejected = true, error = 'stock_look needs list (ore, rough or cut) and material'}
     end
     local groups, seen, total = groups_now(), {}, 0
-    each(kind, function(it, k)
+    local whole = each(kind, function(it, k)
         if k ~= want then return end
         total = total + 1
         if #seen >= LOOK_MAX then return end
@@ -215,5 +216,5 @@ function stock_look(a)
         end)
         seen[#seen + 1] = e
     end)
-    return {ok = true, list = kind, material = want, total = total, items = seen, dry_run = a.dry_run == true or nil}
+    return {ok = true, list = kind, material = want, total = total, items = seen, truncated = not whole or nil, dry_run = a.dry_run == true or nil}
 end

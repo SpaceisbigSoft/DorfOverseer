@@ -114,6 +114,29 @@ def _():
     assert s["supplies"]["thread_kinds"]["plant"] == 3
 
 
+@test("the outside reader: ore and gems in a forbidden bin are none; what came to a dead heap can be turned down too")
+def _():
+    s, m = fort(industry={"ore_stock": 24, "ore_stock_by": {"MAGNETITE": {"n": 24, "metals": ["IRON"]}, "HEMATITE": {"n": 2, "metals": ["IRON"]}}},
+                stock_word={"ore": {"HEMATITE": {"n": 2, "reach": 2}}, "rough": {"INORGANIC:SARD": {"n": 3, "reach": 3}}},
+                trade={"rough_gem": {"token": "INORGANIC:ONYX", "n": 20}}), Memory()
+    assert W.counted("rough:INORGANIC:ONYX", s) == 20 and W.counted("rough:INORGANIC:OPAL", s) == 0
+    note_cycle(s, m)
+    assert list(s["industry"]["ore_stock_by"]) == ["HEMATITE"] and s["trade"]["rough_gem"]["token"] == "INORGANIC:SARD", s["trade"]
+    o = {"id": 7, "recipe": "smelt_ore", "material": "INORGANIC:MAGNETITE", "by_ai": True, "amount_left": 5, "amount_total": 5}
+    m = Memory()
+    def look(day, n, tick=None):
+        s = fort(day=day, orders=[o], industry={"ore_stock": n, "ore_stock_by": {"MAGNETITE": {"n": n, "metals": ["IRON"]}}},
+                 stock_word={"ore": {"MAGNETITE": {"n": n, "reach": n}}})
+        if tick:
+            s["mood_help"]["cancels"] = [{"job": "Smelt magnetite ore", "why": "Needs magnetite", "n": 3, "tick": abs_tick(s) - DAY}]
+        note_cycle(s, m)
+        return s
+    look(98, 20)
+    assert not look(100, 20, True)["industry"]["ore_stock_by"]
+    assert look(104, 25)["industry"]["ore_stock_by"]["MAGNETITE"]["n"] == 5
+    assert not look(106, 25, True)["industry"]["ore_stock_by"]
+
+
 def quarried(out_before, su, cfg=PLANNER_CONFIG):
     m = Memory()
     note_quarry_dug(NS(action={"type": "quarry"}), {"ok": True, "tiles": 30, "x": 1, "y": 2, "z": 3},
@@ -131,6 +154,8 @@ def _():
     assert quarried(14, {"usable": 0, "counted": 14, "reach": 0}, OFF)["strikes"] == 1
     q = quarried(14, {"usable": 0, "counted": 21, "reach": 0})
     assert q["strikes"] == 1 and "walk" in q["why"], q
+    q = quarried(14, {"usable": 6, "counted": 21, "reach": 6})
+    assert (q["strikes"], q["pauses"]) == (0, 0), q
 
 
 def ask(s, m, cfg=PLANNER_CONFIG):
@@ -282,6 +307,10 @@ def _():
     """, env)
     r = env.report()
     assert (r.flux.n, r.flux.reach) == (4, 1), dict(r.flux)
+    most, env.WALK_MAX = env.WALK_MAX, 3
+    cut = env.report()
+    assert cut.ore is None and cut.flux is None and cut.rough is not None, dict(cut)       # a list not read to its end says nothing
+    env.WALK_MAX = most
     p = r.pockets[1]
     assert (p.n, p.ore, p.group, len(r.pockets)) == (4, 1, 9, 1), dict(p)
     import test_r33_bridge as R
