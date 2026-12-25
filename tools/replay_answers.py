@@ -13,6 +13,12 @@ date and what the answers do to it. Each action type meets each of four games, o
     idle      "ok", and nothing changes, ever
     refused   the game's own refusal, every time
 
+A fifth play is the healthy fort: everything works. There the rules meet each other's work, so three things are read
+from it (and from all plays with --base, side by side with an older tree):
+    to and fro  an object set back to what it was before within 28 days, FLIPS times a year or more (`setting`)
+    no turn     a rule asked look after look and never came under the action limit (`slots`)
+    note        a sentence that comes through the tree's own quiet notes to the night's log NOTES_MAX times and more
+
 A loop: a rule that asks for the same thing on the same target more than TARGET_MAX times and still does at the end, or
 the same action over many targets more than ACTION_MAX times. A good rule asks a few times, then rests for a season
 and says so: "says so" marks a loop whose rule is named in a note or a held line after its tries.
@@ -56,8 +62,8 @@ ACTION_MAX, ACTION_LATE = 12, 3         # over so many of one action over all ta
 
 
 def mode_of(kind: str, play: int) -> str:
-    """Which game this action type meets in this play: each of the four once in four plays."""
-    return MODES[(sum(map(ord, kind)) + play) % 4]
+    """Which game this action type meets in this play: each of the four once in four plays; the fifth is the healthy fort."""
+    return "works" if play == 4 else MODES[(sum(map(ord, kind)) + play) % 4]
 
 
 # ---- what an action does to the report (WRITERS) -------------------------------------------------------------
@@ -324,6 +330,10 @@ def _plots(w, a, r):
         _add(w, way, 1)
     if isinstance(a.get("tiles"), int):
         _add(w, "farms.tiles", a["tiles"])
+        if isinstance(_at(w, "farms.plot_list", False), list):
+            up = bool(a.get("surface") or a.get("outside"))
+            w["farms"]["plot_list"].append({"id": 70000 + len(w["farms"]["plot_list"]), "tiles": a["tiles"], "underground": not up,
+                                            "dead": False, "fallow": False, "options": 1, "options_any": 1, "brew_options": 1, "crops": ["", "", "", ""]})
 
 
 def _shop(w, a, r):
@@ -351,8 +361,8 @@ def _dug(w, a, r):
     d = q.get("dig") if q else None
     if isinstance(d, dict):
         d["dug"] = min(d.get("total") or 10 ** 6, (d.get("dug") or 0) + 60)
-        d["marked"] = max(0, (d.get("total") or 0) - d["dug"])
-        d["digging"] = min(4, d["marked"])
+        d["queued"], d["marked"] = max(0, (d.get("total") or 0) - d["dug"]), 0      # (marked: blueprint tiles, which nobody digs)
+        d["digging"] = min(4, d["queued"])
         if d.get("total") and d["dug"] >= d["total"]:
             q["phase"] = "furnish"
 
@@ -378,7 +388,7 @@ def _started(w, a, r):
         r["project_id"] = i
         row = {"id": i, "kind": a.get("kind"), "phase": "dig", "started": {k: d.get(k) for k in ("year", "tick", "day", "month", "season")}, "elevation": 20, "z": 100}
         p["open"] = [*_rows(w, "projects.open"), {**row, "next": False, "furniture": {}, "summary": {},
-                                                 "dig": {"total": 120, "dug": 20, "marked": 100, "digging": 4, "stuck": 0}}]
+                                                 "dig": {"total": 120, "dug": 20, "queued": 100, "marked": 0, "digging": 4, "stuck": 0}}]
         if isinstance(w.get("registry"), list):
             w["registry"] = [*w["registry"], dict(row)]
 
@@ -476,10 +486,252 @@ def _leashed(w, a, r):
         n["on"] = on
 
 
+def _trimmed(w, a, r):
+    """Men home; a squad given up is gone, its men home too or (`join`) in the others, as many soldiers as before."""
+    if a.get("disband") is None:
+        return _members(-1)(w, a, r)
+    q, m = _squad(w, a["disband"]), _at(w, "military", False)
+    n = q.get("members") or 0
+    if not q or not isinstance(m, dict):
+        return
+    m["squads"] = [x for x in _rows(w, "military.squads") if x is not q]
+    if a.get("join"):
+        for x in m["squads"]:
+            k = min(n, (x.get("size") or 10) - (x.get("members") or 0)) if x.get("id") in (a.get("into") or []) else 0
+            x["members"] = (x.get("members") or 0) + k
+            n -= k
+    for way in ("dwarves.in_squads", "military.soldiers", "military.gear.soldiers", "military.gear.on_duty"):
+        _add(w, way, -n)
+
+
+def _capped(w, a, r):
+    q = _at(w, "society", False)
+    if isinstance(q, dict):
+        q["pop_cap"] = a.get("cap") if a.get("cap") is not None else a.get("population_cap")
+        if a.get("strict") is not None:
+            q["strict_pop_cap"] = a["strict"]
+
+
+def _merged(way, *skip):
+    """The switches the bridge keeps, as they were sent (those its report has a place for)."""
+    def do(w, a, r):
+        q = _at(w, way, False)
+        if isinstance(q, dict):
+            new = a.get("switches") if isinstance(a.get("switches"), dict) else a
+            q.update({k: v for k, v in new.items() if k != "type" and k not in skip})
+    return do
+
+
+def _arrivals(w, a, r):
+    _merged("arrivals")(w, a, r)
+    if isinstance(_at(w, "arrivals", False), dict):
+        w["arrivals"]["on"] = True
+
+
+def _wells_watched(w, a, r):
+    q = _at(w, "well_safety", False)
+    if isinstance(q, dict):
+        q.update(todo=[], watching=True)
+
+
+def _shaft(w, a, r):
+    if a.get("close") is not None:
+        _lids(w, a, r)
+    for q in _rows(w, "projects.well_lids"):
+        if "watching" in q:
+            q["watching"] = True
+        if "reach" in a and isinstance(q.get("reach"), dict):
+            q["reach"]["on"] = a["reach"]
+
+
+def _works_mode(w, a, r):
+    q = _at(w, "works_finish", False)
+    if isinstance(q, dict):
+        q.update(mode=a.get("on"), first=a.get("first") or [])
+
+
+def _dig_crew(w, a, r):
+    q = _at(w, "dig_crew", False)
+    if isinstance(q, dict):
+        q["size"] = q["n"] = a.get("size")
+
+
+def _bench_crew(w, a, r):
+    q = _at(w, "bench_crew", False)
+    if isinstance(q, dict):
+        q["want"] = {k: v for k, v in a.items() if k != "type"}
+
+
+def _standing(w, a, r):
+    q = _at(w, "dead.standing", False)
+    if isinstance(q, dict):
+        for k, v in (a.get("orders") or {}).items():
+            k = next((x for x in q if x == k or x.endswith(k)), k)
+            q[k] = bool(v) if isinstance(q.get(k), bool) else v
+
+
+def _minds(w, a, r):
+    q = _at(w, "minds", False)
+    if isinstance(q, dict) and isinstance(q.get("list"), list):
+        q["list"] = [x for x in q["list"] if x.get("id") != a.get("unit_id")] if a.get("unit_id") else []
+        if not a.get("release"):
+            q["list"].append({"id": a.get("unit_id"), "days": 0, "cat": 1, "cat0": 1, "lt": 0, "lt0": 0, "name": "?"})
+
+
+def _food_pile(w, a, r):
+    rs, q = _rows(w, "food_store.piles"), _at(w, "food_store", False)
+    near = next((x for x in rs if x.get("shop_id") == a.get("building_id")), None)
+    if near:
+        i = 1 + max(x.get("id") or 0 for x in rs)
+        used = min(a.get("tiles") or 9, _d_int(q, "items", "loose") + _d_int(q, "items", "in_shops"))
+        q["piles"] = [*rs, {**near, "id": i, "ai": True, "tiles": a.get("tiles") or 9, "barrels": a.get("barrels") or 9, "used": used}]
+        for k in ("loose", "in_shops"):
+            if isinstance(q.get("items"), dict) and k in q["items"]:
+                q["items"][k] = 0
+
+
+def _d_int(q, *way):
+    for k in way:
+        q = q.get(k) if isinstance(q, dict) else None
+    return q if isinstance(q, int) else 0
+
+
+def _fire(w, a, r):
+    """Its paths shut; a grass fire is out by itself (`play`)."""
+    q = _at(w, "threats.fire", False)
+    if isinstance(q, dict):
+        q["guarded_tiles"] = 0 if a.get("lift") else 100
+
+
+def _smooth(w, a, r):
+    q = _at(w, "smoothing", False)
+    if isinstance(q, dict):
+        q.update(mode=not a.get("all"), open=min(q.get("open") or 0, a.get("cap") or 0), ready=0, spare=0)
+        if a.get("drop"):
+            q["later"] = 0
+
+
+def _brought(w, a, r):
+    c, t = _at(w, "carry", False), _at(w, "paper.to_carry", False)
+    if a.get("type") == "carry_first" and isinstance(c, dict):
+        c.update(waiting=0, by={}, show=0, fresh_show=0, held=0, plain=0)
+    if a.get("type") == "library_first" and isinstance(t, dict):
+        t.update(books=0, paper=0)
+
+
+def _redug(w, a, r):
+    for q in _rows(w, "projects.open"):
+        if isinstance(q.get("dig"), dict) and q["dig"].get("redig_due"):
+            q["dig"].update(queued=(q["dig"].get("queued") or 0) + q["dig"]["redig_due"], redig_due=0)
+
+
+def _unmarked(w, a, r):
+    d = (_row(w, "projects.open", "id", a.get("project_id")) or {}).get("dig")
+    if isinstance(d, dict):
+        d.update(queued=(d.get("queued") or 0) + (d.get("marked") or 0), marked=0)
+
+
+def _hall_crew(w, a, r):
+    q, n = _at(w, "show_halls", False), int(a.get("want") or 0)
+    if isinstance(q, dict):
+        q["crew"] = [{"id": 900000 + i, "days": 0, "job": "none", "name": "?"} for i in range(n)]
+
+
+def _quarry(w, a, r):
+    q, n = _at(w, "stone_use", False), int(a.get("count") or r.get("designated") or 20)
+    if isinstance(q, dict):
+        q["usable"], q["reach"] = (q.get("usable") or 0) + n // 2, (q.get("reach") or 0) + n // 2
+
+
+def _polished(w, a, r):
+    for q in _rows(w, "noble_demands.nobles"):
+        for x in q.get("rooms") or [] if isinstance(q.get("rooms"), list) else []:
+            if isinstance(x, dict) and x.get("zone_id") == a.get("zone_id"):
+                k = "smooth_left" if x.get("smooth_left") else "engrave_left"
+                x["value"] = (x.get("value") or 0) + 5 * ((x.get(k) or 0) + (x.get("polish_pending") or 0))
+                x[k] = x["polish_pending"] = 0
+
+
+def _bolts_split(w, a, r):
+    q = _squad(w, a.get("squad_id")).get("ammo")
+    if isinstance(q, dict):
+        q["reserve"] = a.get("reserve")
+
+
+def _bodies(w, a, r):
+    q = _at(w, "bodies", False)
+    if isinstance(q, dict):
+        q.update(mark=0, unmark=0, first=0, rot=0, over14=0, marked=0, jobs=0)
+
+
+def _fields(w, a, r):
+    """The plots stand as planned; its reply counts those left fallow, as the next report does."""
+    plots = [q for q in _rows(w, "farms.plot_list") if not q.get("dead") and q.get("fallow") and q.get("options")]
+    r["fallow"] = len(plots)
+
+
+def _defence_work(w, a, r):
+    """One step on, a stage a call; ready after three."""
+    q = _at(w, "defence", False)
+    if not isinstance(q, dict):
+        return
+    rs = q["works"] = [x for x in q.get("works") or [] if isinstance(x, dict)]
+    x = next((x for x in rs if x.get("kind") == a.get("kind") and x.get("spot") == a.get("spot")), None)
+    if x is None:
+        rs.append({"id": f"{a.get('kind')}:{a.get('spot')}", "kind": a.get("kind"), "spot": a.get("spot"), "state": "dig", "_n": 1})
+    else:
+        x["_n"] = (x.get("_n") or 1) + 1
+        x["state"] = "ready" if x["_n"] >= 3 else x.get("state")
+
+
+def _detail(w, a, r):
+    """The work detail goes to so many (labor.narrowed), or back to everybody."""
+    lb = _at(w, "labor", False)
+    q = _at(w, f"labor.jobs.{a.get('job')}", False)
+    if isinstance(lb, dict) and isinstance(q, dict):
+        n = lb["narrowed"] = dict(lb["narrowed"]) if isinstance(lb.get("narrowed"), dict) else {}
+        if a.get("widen"):
+            n.pop(a["job"], None)
+        else:
+            n[a["job"]] = {"keep": a.get("keep")}
+        q["mode"] = "EverybodyDoesThis" if a.get("widen") else "OnlySelectedDoesThis"
+
+
+def _display(w, a, r):
+    q = _at(w, "artifacts", False)
+    if isinstance(q, dict) and isinstance(q.get("displays"), list):
+        i = 1 + max([x.get("id") or 0 for x in _rows(w, "artifacts.displays")] or [0])
+        q["displays"].append({"id": i, "ai": True, "ai_room": True, "built": True, "cap": 1, "items": 0, "kind": a.get("kind"), "zone_id": a.get("zone_id")})
+        _add(w, f"artifacts.free.{a.get('kind')}", -1)
+
+
+def _zoo(w, a, r):
+    q = _at(w, "zoo_watch", False)
+    if isinstance(q, dict):
+        q.update({k: v for k, v, on in (("grounds", 1, a.get("zone")), ("stale", 0, a.get("tidy"))) if on})
+
+
+def _depot(w, a, r):
+    q = _at(w, "inner_depot", False)
+    if isinstance(q, dict):
+        q.update(step="done", why="", inside=True, waiting=True)
+
+
 WRITERS = {
+    "arrivals_set": _arrivals, "caverns_switches": _merged("caverns.switches"), "defence_switch": _merged("defence.switches"),
+    "well_safety": _wells_watched, "works_mode": _works_mode, "dig_crew": _dig_crew, "bench_crew": _bench_crew,
+    "finished_mode": _set("finished.mode", lambda a: a.get("on")), "set_standing_orders": _standing, "mind_quiet": _minds,
+    "food_pile": _food_pile, "kitchen_skill": _set("supplies.cooks.kitchen_min", lambda a: a.get("min_level") or 0), "fire_guard": _fire,
+    "smooth_tidy": _smooth, "carry_first": _brought, "library_first": _brought, "redig_projects": _redug, "unmark_project_dig": _unmarked,
+    "hall_crew": _hall_crew, "quarry": _quarry, "polish_room": _polished, "split_bolts": _bolts_split, "bodies_clear": _bodies,
+    "stores_fields": _fields, "defence_work": _defence_work, "zoo_training": _zoo, "inner_depot": _depot,
+    "adopt_uniform": lambda w, a, r: _squad(w, a.get("squad_id")).update(ai_uniform="Melee, metal armor"),
+    "set_uniform": lambda w, a, r: _squad(w, a.get("squad_id")).update(
+        uniform=True, ai_uniform=f"{'Crossbows' if a.get('ranged') else 'Melee'}, {a.get('kind') or 'metal'} armor"),
+    "narrow_detail": _detail, "trim_labor": _detail, "place_display": _display,
     "mission_opts": _sender, "arrivals_leash": _leashed,
     "squad_barracks": _barracks, "gear_barracks_move": _barracks, "gear_drill_zone": _barracks, "make_squad": _new_squad,
-    "squad_fill": _members(1), "squad_trim": _members(-1), "squad_release": _members(-1), "squad_routine": _routine,
+    "squad_fill": _members(1), "squad_trim": _trimmed, "squad_release": _members(-1), "squad_routine": _routine,
     "squad_orders": _orders_of, "squad_station": _orders_of, "shelter_squads": _sheltered, "hunt_send": _hunts,
     "assign_kit": _worn("armored", "helmed", "booted", "gloved", "legged", "shielded"), "assign_weapons": _worn("armed", "ranged_armed"),
     "fix_gear_gaps": _worn("armed", "shielded", "ranged_armed"), "assign_quivers": _worn("quivers_carried", "quivers_assigned"),
@@ -491,17 +743,98 @@ WRITERS = {
     "civ_alert": _set("civ_alert", lambda a: bool(a.get("on"))), "fight_watch": _set("fights.on", lambda a: bool(a.get("on"))),
     "weather_burrow": _set("society.weather_keep_in", lambda a: {"members": 9 if a.get("on") else 0}),
     "thirst_patient": _watered, "insane_water": _watered, "hospital_burrow": _patients, "bed_rest": _abed,
-    "place_well": lambda w, a, r: (_add(w, "buildings.other.Well", 1), _add(w, "thirst.wells", 1)), "well_shaft": _lids,
+    "place_well": lambda w, a, r: (_add(w, "buildings.other.Well", 1), _add(w, "thirst.wells", 1)), "well_shaft": _shaft,
     "water_zone": _water_zone, "clear_miasma": _carried, "mark_dump": _carried, "entomb_dead": _tomb, "coffins_anywhere": _coffin,
     "were_vault": _vault, "release_prisoners": _freed, "house_dwarves": _housed, "make_pasture": _set("society.grazers_unpastured", 0),
     "pasture": _set("society.grazers_unpastured", 0), "farm_plots": _plots, "place_mood_shop": _shop, "feeder_pile": _feeder,
     "assign_labor": _hands, "prioritize_dig": _dug, "start_project": _started, "finish_project": _ended("done"),
     "cancel_project": _ended("cancelled"), "furnish_project": _furnished,
-    "set_population_cap": _set("society.pop_cap", lambda a: a.get("cap") if a.get("cap") is not None else a.get("population_cap")),
+    "set_population_cap": _capped,
     "fell_near": _felled, "mood_fell": _felled, "park_project": _parked, "water_work": _water_work,
     "work_order": _ordered, "cancel_work_order": _unordered, "send_mission": _sent,
     "call_migrants": lambda w, a, r: (_add(w, "dwarves.total", 5), _add(w, "dwarves.adults", 5)),
 }
+
+
+# ---- what an action sets, for the to and fro ---------------------------------------------------------------------
+
+OBJECT = ("name", "id", "squad_id", "unit_id", "entrance_spot", "zone_id", "location_id", "kind")   # (planner_flips.OBJECT)
+FLIPS, BACK_DAYS, NOTES_MAX = 5, 28, 5
+
+
+def setting(a: dict, w: dict) -> list:
+    """[(object, value)] an action sets: two rules may set the same one (a squad out and home, an order made and cancelled)."""
+    t, on = a.get("type"), a.get("on") if isinstance(a.get("on"), bool) else a.get("enabled")
+    ids = [x for x in [a.get("squad_id"), *(a.get("squad_ids") or []), *(a.get("squads") or [])] if isinstance(x, int)]
+    if t in ("arm_gates", "open_gates"):
+        return [("gates", t)]
+    if t in ("squad_orders", "hunt_send", "hunt_recall", "shelter_squads"):
+        return [(f"squad {i} out", t == "hunt_send" or bool(a.get("kill"))) for i in ids]
+    if t == "squad_routine":
+        return [(f"squad {i} routine", a.get("routine")) for i in ids]
+    if t in ("squad_barracks", "gear_barracks_move"):
+        return [(f"squad {i} barracks", a.get("to") or a.get("zone_id")) for i in ids]
+    if t == "set_population_cap":
+        return [("population cap", a.get("cap") if a.get("cap") is not None else a.get("population_cap"))]
+    if t in ("make_squad", "squad_fill", "squad_trim", "squad_release"):
+        return [("soldiers", "more" if t in ("make_squad", "squad_fill") else "fewer")]
+    if t in ("start_project", "cancel_project"):
+        kind = a.get("kind") or (_row(w, "projects.open", "id", a.get("project_id")) or {}).get("kind")
+        return [(f"level {kind}", t)]
+    if t == "work_order":
+        return [(f"order {a.get('recipe')} {a.get('material') or ''}".strip(), "ordered")]
+    if t == "cancel_work_order":
+        o = _row(w, "orders", "id", a.get("order_id")) or {}
+        return [(f"order {o.get('recipe') or o.get('job')} {o.get('material') or ''}".strip(), "cancelled")]
+    if t == "seed_reserve":
+        return [(f"kitchen {x}", k) for k in ("ban", "lift") for x in a.get(k) or []]
+    if t in ("show_artifact", "unshow_artifact"):
+        return [(f"artifact {a.get('item_id')} shown", t == "show_artifact")]
+    if t in ("add_haulers", "relieve_haulers"):
+        return [("haulers", t)]
+    if t in ("trim_gathering", "gather_plants"):
+        return [("gathering", t)]
+    if t in ("assign_labor", "trim_labor", "narrow_detail"):
+        less = t == "trim_labor" or (t == "narrow_detail" and not a.get("widen"))
+        return [(f"labour {a.get('job')}", "fewer" if less else "more")]
+    if t == "water_work":
+        return [(f"water work {a.get('kind')} {a.get('shop') or ''}".strip(), "retire" if a.get("retire") else "build")]
+    if isinstance(on, bool):
+        return [(":".join([str(t)] + [str(a[k]) for k in OBJECT if isinstance(a.get(k), (int, str))]), on)]
+    return []
+
+
+def to_and_fro(sets: list, days: int) -> list[dict]:
+    """[(day, rule, object, value)] -> the objects set back within BACK_DAYS, FLIPS times a year or more."""
+    by: dict = defaultdict(list)
+    for day, rule, thing, value in sets:
+        by[thing].append((day, rule, str(value)))
+    out = []
+    for thing, rows in by.items():
+        back, rules, last = 0, Counter(), rows[0]
+        for q in rows[1:]:
+            if q[2] != last[2]:
+                if q[0] - last[0] < BACK_DAYS and not {q[1], last[1]} <= ROTA:
+                    back += 1
+                    rules[f"{last[1]} {last[2]} -> {q[1]} {q[2]}"] += 1
+            last = q
+        n = round(back * 336 / days, 1)
+        if back >= 2 and n >= FLIPS:
+            out.append({"object": thing, "a_year": n, "who": [k for k, _ in rules.most_common(3)]})
+    return sorted(out, key=lambda x: -x["a_year"])
+
+
+def shape(note: str) -> str:
+    """A note without its numbers and names of dwarves: two of one shape are one sentence."""
+    return re.sub(r"\d[\d,.]*", "#", re.sub(r"[^\x00-\x7f\"]+", "~", note))[:90]
+
+
+def daily_notes(told: list) -> list[dict]:
+    """[(day, note printed)] -> the sentences the night's log prints NOTES_MAX times and more in half a year."""
+    by: dict = defaultdict(list)
+    for day, words in told:
+        by[shape(words)].append(words)
+    return sorted(({"note": v[-1][:200], "times": len(v)} for v in by.values() if len(v) >= NOTES_MAX), key=lambda x: -x["times"])
 
 
 def answer(action: dict, mode: str, answers: dict, ids: list) -> dict:
@@ -544,6 +877,10 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
     except ImportError:
         effect_ledger = PLANNER_CONFIG = None
     try:
+        import quiet_notes as quiet
+    except ImportError:
+        quiet = None
+    try:
         from digest import normalize
     except ImportError:
         normalize = None
@@ -551,10 +888,17 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
     answers = json.loads(gzip.decompress(Path(answers_file).read_bytes()))
     w, m, ids = read_state(path), Memory(), [90000]
     w = {k: v for k, v in w.items() if not str(k).startswith("_") or k == "_errors"}
+    switches = _at(w, "caverns.switches", False)
+    if isinstance(switches, dict):           # a report older than a switch: the bridge of today names it (off till told on)
+        switches.setdefault("apart", False)
     asked: dict = defaultdict(list)          # (rule, type, target) -> days
     about: dict = {}
     said: dict = defaultdict(list)           # rule -> [day, words]
     crashes, undone, looks = [], [], weeks * 7 // STEP_DAYS
+    slots: dict = {}                         # rule -> {asked, went, full, run, worst} in looks
+    sets: list = []
+    told: list = []                          # [day, note as the night's log prints it]
+    before: set = set()
     for i in range(looks):
         day = i * STEP_DAYS
         if i:
@@ -566,6 +910,9 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
         for q in (_at(w, "waterworks.works", False) or {}).values() if isinstance(_at(w, "waterworks.works", False), dict) else ():
             if isinstance(q, dict) and isinstance(q.get("_replay_day"), int) and day - q["_replay_day"] >= 14:
                 q["dig_left"] = 0
+        f = _at(w, "threats.fire", False)
+        if isinstance(f, dict) and f.get("fires") and day >= 14:
+            f.update(fires=0, spots=[], jobs_near=0)     # a grass fire burns out
         s = pickle.loads(pickle.dumps(w, -1))
         for fn, a, r in undone:
             _write(fn, s, a, r, crashes, day)
@@ -593,6 +940,24 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
             rule, _, words = str(h).partition(": ")
             if not QUEUE.search(words):               # waiting for a slot is no word about the thing itself
                 said[rule].append([day, words[:160]])
+        went = {str(p.rule) for p in allowed}
+        full = {str(h).partition(": ")[0] for h in held if "action limit" in str(h)}
+        for rule in {str(p.rule) for p in props}:
+            q = slots.setdefault(rule, {"asked": 0, "went": 0, "full": 0, "run": 0, "worst": 0})
+            q["asked"] += 1
+            q["went"] += rule in went
+            if rule in went or rule not in full:
+                q["run"] = 0
+            else:
+                q["full"] += 1
+                q["run"] += 1
+                q["worst"] = max(q["worst"], q["run"])
+        words = [n for n in notes if isinstance(n, str)]
+        if quiet:                                    # a standing matter once; a failing rule each time its words (not numbers) change
+            loud = {re.sub(r"\d+", "#", n): n for n in words if quiet.loud(n)}
+            told += [[day, n] for n in quiet.fresh("replay", words, day) if not getattr(quiet, "OWN_WORK", FAILED).search(n)]
+            told += [[day, n] for k, n in loud.items() if k not in before]
+            before = set(loud)
         for n in notes:
             if isinstance(n, str):
                 hit = FAILED.match(n)
@@ -606,6 +971,8 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
             mode = mode_of(kind, number)
             r = answer(a, mode, answers, ids)
             fn = WRITERS.get(kind)
+            if mode == "works":
+                sets += [[day, str(p.rule), *x] for x in setting(a, w)]
             key = (str(p.rule), kind, attempt_text(a)[:300])
             asked[key].append(day)
             if key not in about:
@@ -626,7 +993,8 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
         except Exception as e:  # noqa: BLE001
             crashes.append([day, "record", f"{type(e).__name__}: {str(e)[:200]}"])
     rows = [{"rule": k[0], "type": k[1], "target": k[2], "days": v, **about[k]} for k, v in asked.items()]
-    Path(out).write_text(json.dumps({"rows": rows, "said": said, "crashes": crashes, "days": looks * STEP_DAYS}, ensure_ascii=False), encoding="utf-8")
+    Path(out).write_text(json.dumps({"rows": rows, "said": said, "crashes": crashes, "days": looks * STEP_DAYS,
+                                     "slots": slots, "sets": sets, "told": told}, ensure_ascii=False), encoding="utf-8")
     return 0
 
 
@@ -687,17 +1055,21 @@ def key_of(x: dict) -> str:
     return f"{x['rule']}/{x['type']}"
 
 
+DESIGN = {"hall_crew", "stores_fields"}         # held for a week, planned for a fortnight: asked again on time by design
+ROTA = {"train", "war_leisure"}                  # a squad's month of rest and its return
+
+
 def _routine_types() -> set:
     brain = str(HERE.parent / "brain")
     sys.path.append(brain)
     try:
         from morning_report import ROUTINE
-        return set(ROUTINE)
+        return set(ROUTINE) | DESIGN
     finally:
         sys.path.remove(brain)
 
 
-def replay(tree, states=None, weeks: int = 26, jobs: int = 2, plays=range(4), answers=None) -> dict:
+def replay(tree, states=None, weeks: int = 26, jobs: int = 2, plays=range(5), answers=None) -> dict:
     """All plays of all states of one tree: {"loops": [...], "crashes": [...], "plays"}. RuntimeError when one did not run."""
     if str(HERE) not in sys.path:
         sys.path.append(str(HERE))
@@ -709,6 +1081,7 @@ def replay(tree, states=None, weeks: int = 26, jobs: int = 2, plays=range(4), an
         raise RuntimeError("no reports found")
     todo = [(label if len(found) > 1 else Path(path).name.split(".")[0], path, n) for label, path in found for n in plays]
     tmp, running, loops, crashes, bad, done = Path(tempfile.mkdtemp(prefix="dfai-answers-")), [], [], Counter(), [], 0
+    slots, fro, notes = {}, {}, {}
     routine = _routine_types()
     env = {k: v for k, v in os.environ.items() if not k.startswith("DFAI_") and k not in ("APPDATA", "PYTHONPATH")}
     env.update(PYTHONHASHSEED="0", PYTHONUTF8="1", DFAI_STRATEGIST_SHADOW="0")
@@ -735,6 +1108,13 @@ def replay(tree, states=None, weeks: int = 26, jobs: int = 2, plays=range(4), an
             res = json.loads((work / "out.json").read_text(encoding="utf-8"))
             loops += loops_of(res, label, routine)
             crashes.update((who, words) for _, who, words in res["crashes"])
+            for rule, q in res["slots"].items():
+                if n == 4:
+                    slots.setdefault(rule, {})[label] = {k: q[k] for k in ("asked", "went", "full", "worst")}
+            for q in to_and_fro([x for x in res["sets"]], res["days"]) if n == 4 else ():
+                fro.setdefault(q["object"], {**q, "states": []})["states"].append(label)
+            for q in daily_notes(res["told"]) if n == 4 else ():
+                notes.setdefault(shape(q["note"]), {**q, "states": []})["states"].append(label)
             shutil.rmtree(work, ignore_errors=True)
     finally:
         for *_, proc in running:
@@ -742,7 +1122,8 @@ def replay(tree, states=None, weeks: int = 26, jobs: int = 2, plays=range(4), an
         shutil.rmtree(tmp, ignore_errors=True)
     if bad:
         raise RuntimeError("\n".join(bad))
-    return {"loops": gather(loops), "crashes": [{"who": a, "error": b, "n": n} for (a, b), n in crashes.most_common()], "plays": done, "weeks": weeks}
+    return {"loops": gather(loops), "crashes": [{"who": a, "error": b, "n": n} for (a, b), n in crashes.most_common()], "plays": done, "weeks": weeks,
+            "slots": slots, "to_and_fro": list(fro.values()), "notes": sorted(notes.values(), key=lambda x: -len(x["states"]))}
 
 
 def line(x: dict) -> str:
@@ -753,6 +1134,34 @@ def line(x: dict) -> str:
             + (f"; says so: {x['says'][:110]}" if x["says"] else ""))
 
 
+def no_turn(got: dict) -> list[tuple]:
+    """[(rule, state, row)]: over 14 looks (four weeks) on end without a slot, the longest first."""
+    rows = [(rule, state, q) for rule, by in got["slots"].items() for state, q in by.items() if q["worst"] > 14]
+    return sorted(rows, key=lambda x: (-x[2]["worst"], x[0], x[1]))
+
+
+def against(old: dict, new: dict) -> str:
+    """What the newer tree changed: loops, what is set to and fro, daily notes, and the old rules that lost their turn."""
+    out = ["# Against the older tree", ""]
+    a, b = ({key_of(x): x for x in g["loops"] if not x["routine"]} for g in (old, new))
+    out += [f"new loop {x['harm']}: {line(x)}" for k, x in b.items() if k not in a]
+    out += [f"worse loop {k}: {a[k]['n']} -> {x['n']}, {a[k]['plays']} -> {x['plays']} plays" for k, x in b.items() if k in a and x["harm"] > a[k]["harm"] + 2]
+    out += ["loops gone: " + ", ".join(k for k in a if k not in b), ""]
+    seen = {x["object"] for x in old["to_and_fro"]}
+    out += [f"new to and fro: {x['object']} {x['a_year']} a year: {'; '.join(x['who'])}" for x in new["to_and_fro"] if x["object"] not in seen]
+    seen = {shape(x["note"]) for x in old["notes"]}
+    out += [f"new note again and again ({len(x['states'])} states): {x['note']}" for x in new["notes"] if shape(x["note"]) not in seen]
+    for rule, by in sorted(old["slots"].items()):
+        lost = []
+        for state, q in by.items():
+            now = new["slots"].get(rule, {}).get(state)
+            if now and q["went"] and now["worst"] > max(7, 2 * q["worst"]) and now["went"] < q["went"]:
+                lost.append(f"{state} went {q['went']} -> {now['went']} of {now['asked']}, waited {q['worst']} -> {now['worst']} looks")
+        if lost:
+            out.append(f"lost its turn: {rule}: {'; '.join(lost[:4])}" + (f" and {len(lost) - 4} more" if lost[4:] else ""))
+    return "\n".join(out) + "\n"
+
+
 def markdown(got: dict, top: int = 20, known=()) -> str:
     real, daily = [x for x in got["loops"] if not x["routine"]], [x for x in got["loops"] if x["routine"]]
     out = [f"# Loops of half a year: {len(real)} ({got['plays']} plays)", ""]
@@ -760,6 +1169,9 @@ def markdown(got: dict, top: int = 20, known=()) -> str:
     if real[top:]:
         out += ["", "Further: " + ", ".join(f"{key_of(x)} {x['harm']} ({x['mode']} {x['n']})" for x in real[top:])]
     out += ["", "Daily by design: " + ", ".join(f"{key_of(x)} {x['n']}" for x in daily)]
+    out += ["", *(f"TO AND FRO {x['object']}: {x['a_year']} times a year ({len(x['states'])} states): {'; '.join(x['who'])}" for x in got["to_and_fro"])]
+    out += [f"NO TURN {rule}: {q['worst']} looks on end, went {q['went']} of {q['asked']} ({state})" for rule, state, q in no_turn(got)[:40]]
+    out += [f"NOTE {x['times']} times in half a year ({len(x['states'])} states): {x['note']}" for x in got["notes"]]
     out += ["", *(f"CRASH {c['who']}: {c['error']} x{c['n']}" for c in got["crashes"])]
     return "\n".join(out) + "\n"
 
@@ -776,6 +1188,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--top", type=int, default=20)
     ap.add_argument("--known")
+    ap.add_argument("--base", help="an older checkout, played beside this one: what the newer one changed")
+    ap.add_argument("--plays", default="0,1,2,3,4")
     ap.add_argument("--write-known", action="store_true")
     ap.add_argument("--json")
     ap.add_argument("--md")
@@ -783,7 +1197,9 @@ def main(argv: list[str]) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     try:
-        got = replay(a.tree, a.states, a.weeks, a.jobs)
+        plays = [int(x) for x in a.plays.split(",")]
+        got = replay(a.tree, a.states, a.weeks, a.jobs, plays)
+        old = replay(a.base, a.states, a.weeks, a.jobs, plays) if a.base else None
     except RuntimeError as e:
         print(f"REPLAY FAILED: {e}")
         return 2
@@ -793,7 +1209,7 @@ def main(argv: list[str]) -> int:
     real = [x for x in got["loops"] if not x["routine"]]
     if a.known and a.write_known:
         Path(a.known).write_text(json.dumps({key_of(x): known.get(key_of(x), "") for x in sorted(real, key=key_of)}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    text = markdown(got, a.top, known)
+    text = markdown(got, a.top, known) + ("\n" + against(old, got) if old else "")
     print(text)
     for path, body in ((a.md, text), (a.json, json.dumps(got, indent=1, ensure_ascii=False))):
         if path:
