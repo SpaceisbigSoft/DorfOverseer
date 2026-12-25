@@ -597,6 +597,7 @@ ARGS: dict[str, Builder] = {
 # shape their planner rules send; a name whose file isn't in this build is no error
 FEATURE_ARGS: dict[str, Builder] = {
     "seal_keep": lambda f: [{"on": True}],
+    "way_back": lambda f: [{}, {"keep_walls": True}],
     "seal_walls_down": lambda f: {},
     "cavern_choke": lambda f: [{"step": "build"}, {"step": "open"}, {"step": "shut", "why": "dry"}],
     "spare_insane": lambda f: {},

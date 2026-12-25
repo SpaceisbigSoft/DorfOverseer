@@ -99,13 +99,24 @@ foreach ($d in 'DF-AI','DF-AI-B','DF-AI-C','DF-AI-F') {
 
 **The first start** on a save of 0.109.0: the fort goes on with its own memory. In order: `Versions: Dwarf Fortress 53.17 and this DFHack match.`, `Switched off for this fort (config.json switches_off): ...` where that line is used, `loading the save 'autosave 3'` (or a newer one), `Connected: bridge 0.110.0, DFHack 53.17-r1`, `Unattended: announcements no longer pause the game`, `unpausing it in 30 s`, `Ledger: ... read back as saved with the game`, then `1 <month> y<year>: N proposal(s), M allowed`. The next cycles are short.
 
-**New on the first days, and right** (the four forts' memory and last seasonal reports through the new planner; not seen in a game):
-- **The smoothing:** the oldest jobs over 4 a grown dwarf are set aside, 800 a game day at most: about 6 days for F (4,294 open). They are in the save, marked again later. A short stop may show at each.
-- **A:** the green squad 211 becomes a second crossbow squad at once (a flock of 5 birds was there).
-- **C:** a field of 30 tiles under the sky, more kinds of drink planted, paper bound into quires. **F:** quires.
-- Old beds, doors and workshops get built, 20 a day at most: the smoothing marks under them are cleared.
-- The work leash is no longer asked for (it failed in every fort); `"arrivals_leash_on": true` in a fort's `config.json` turns it on.
-- With birds about, work near the gates rather than shut gates.
+**New on the first days, and right** (from the saved reports through the new planner; not seen in a game):
+
+| You see | Because |
+| --- | --- |
+| Soldiers go back to work, green squads whole, until 45% of the adults are workers | `gear_afford_on` |
+| 2 to 6 miners do nothing but dig; a level that stands gets a named cause | `dig_crew_on` |
+| Outdoor work stays near the gates; no squad runs after birds in the air | `arrivals_birds_on` |
+| Few trees felled, more things of stone, caravans asked for logs | `arrivals_birds_on` |
+| Bodies and rot carried off, some taken away after days (never the fort's own dead without a memorial) | `health_bodies_on` |
+| Halls smoothed one at a time by a small crew; the old heap of marks dropped | `showhalls_on`, `finished_on` |
+| Walls at the cavern seal's doors after a day | `seal_on` |
+| Full report every 4th calm day; fewer notes; new words in the saga | `faster_turns_on`, `saga_quiet_notes_on` |
+| "ordered, but never seen done: rests" | `effect_holds_on` |
+
+The first ten minutes of the first fort: `Connected: bridge 0.110.0`, proposals, no `Traceback`, no `feature ... not loaded`; nobody drafted in heaps; food and drink orders still placed; the gates as they were.
+In the morning, from the clone's folder: `python tools\morning.py "C:\Users\skulr\Documents\DF-AI-F" --hours 9` (all forts' folders in one line give one page: what was ordered and never happened, deaths, stalls).
+
+**Off as shipped, on in one test fort only:** `config.json` takes `"switches_on": ["water_reserve_on"]`; also `defence_refuge_on`, `defence_line_on`, `caverns_choke_on`, `drop_on`. No other name works there.
 
 **One switch off in one fort:** its `config.json` takes `"switches_off": ["wild_fliers_on"]`, any of the AI's settings that end in `_on` (the new ones: `docs/code-map.md`, `brain/planner_config*.py`, `brain/features/`). It is read when the overseer starts: stop that keeper and start it again. A name the AI doesn't know is said in a warning line and passed over; what is off stands in the log at the start and in each season's report. A comma missing in `config.json` makes the whole file unreadable: run block 1 after a change.
 
@@ -164,19 +175,22 @@ Close the keepers' window first (S, then Q); put in the folder name block 2 prin
 Copy-Item -Path 'C:\Users\skulr\Documents\launchers-before-PUT-THE-NUMBER-HERE\*' -Destination 'C:\Users\skulr\Documents' -Force
 ```
 
-## Back to 0.109.1
-0.109.1's planner reads the AI's memory as 0.109.2 wrote it: tried with the four forts' memory and seasonal reports (of 0.109.0's night), no crash, nothing lost. 0.109.1's Lua was tried on what 0.109.2 leaves in a save, on made-up forts only. Two things it would not take back, so they are undone first, with 0.109.2 still in place. Neither was in any of the four forts after the night of 24 Dec (no killer in a cell, no cistern): most likely there is nothing to undo.
+## Back to 0.109.3
+The version the forts had before. Read in the code and tried on made-up forts only: no game has gone back yet. Take a copy of the save first.
 
-1. Stop every keeper (S). **Leave the games open.** Nobody berserk and no alarm up: let either end first, with the game running. The shelter tiles painted round people then come out by themselves, within 25 ticks of his end (saved before that, they stay until 0.109.1 draws the shelter anew).
-2. Ask Claude to run the way back. In each open fort, through the bridge (`act`), in this order:
-   - Only with a cistern whose floodgate is open (`water.cistern_status`: `gate` open; not at `stage` opening): `{"type":"cistern_step","shut":true}`. A lever linked anew stands the wrong way round: 0.109.1's first emergency pull would answer "shut" and leave the water running. Refused with "no cistern lever linked now": `{"type":"cistern_step","relink":true}`, again until it is linked, then the shut. 0.109.1 opens it again by itself when it wants water.
-   - Only with a killer in a cell (`killers.cells`), **last, the game paused, and saved at once after**: `{"type":"killer_cell","units":[]}`. **Not to be left out there:** 0.109.2 gives a cell two piles, linked to the AI's food piles. 0.109.1 counts one of them only (it reads "no meals" and opens the doors for more), and when it frees the cell it leaves the meals' pile behind and the food piles linked to a pile that is gone; what DF does with such a link is not known, a crash is possible. The act **lets the killers out**; 0.109.1 locks them up again.
+1. Stop every keeper (S). **Leave the games open**, with no alarm up and nobody berserk.
+2. In each fort, let go what 0.110.0 holds in it. The first line only shows; the second does it, and lets the game run up to 10 days:
+```powershell
+python "C:\Users\skulr\Documents\DF-AI-F\brain\way_back.py"
+python "C:\Users\skulr\Documents\DF-AI-F\brain\way_back.py" --go
+```
+   It ends with "Nothing is left". With a great beast behind the cavern seal add `--keep-walls`. Through the bridge it is `{"type":"way_back","dry_run":true}`, then `{"type":"way_back"}`.
 3. Save and close every game yourself.
-4. Ask Claude to deliver 0.109.1 (the runner's `deliver` with base = 0.110.0's commit, head = `c0c77379`, then `verify`).
-5. A delivery never removes a file: 0.110.0's new ones stay behind (0.109.2 was never installed: its files count among them). 0.109.1 plays on with them, but says `feature decor not loaded`, and the next release that changes one stops with "files changed by hand". This moves them aside, into each folder's `logs`:
+4. Ask Claude to deliver 0.109.3 (the runner's `deliver` with base = 0.110.0's commit, head = `6b0f949a`, then `verify`).
+5. A delivery never removes a file: 0.110.0's new ones stay behind, and a feature file 0.109.3 doesn't know gets a "not loaded" line. This moves them aside, into each folder's `logs`:
 ```powershell
 & {
-$Back = '0.109.1'; $Commit = 'c0c77379'
+$Back = '0.109.3'; $Commit = '6b0f949a'
 $Docs = 'C:\Users\skulr\Documents'
 $Clone = 'C:\Users\skulr\Documents\Claude Project Creation Logs\Dorf AI Overseer\Work\DorfOverseer'
 $new = @(git -C $Clone diff --name-only --no-renames --diff-filter=A $Commit main -- lua brain tests docs)
@@ -200,18 +214,23 @@ if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing m
 - `lua`: `ai-action-book.lua`, `ai-army.lua`, `ai-barony.lua`, `ai-berserk-coming.lua`, `ai-berserk-near.lua`, `ai-berserk-wake.lua`, `ai-bodies.lua`, `ai-breach-watch.lua`, `ai-camera-taste.lua`, `ai-carry.lua`, `ai-cavern-open.lua`, `ai-cavern-site.lua`, `ai-choke.lua`, `ai-defence-audit.lua`, `ai-defence-breach.lua`, `ai-defence-plans.lua`, `ai-defence-works.lua`, `ai-depot-spot.lua`, `ai-feat-bench_crew.lua`, `ai-feat-court.lua`, `ai-feat-crafts.lua`, `ai-feat-decor.lua`, `ai-feat-defence.lua`, `ai-feat-dig_crew.lua`, `ai-feat-finished.lua`, `ai-feat-health.lua`, `ai-feat-idle.lua`, `ai-feat-mansions.lua`, `ai-feat-parley.lua`, `ai-feat-ruler-stance.lua`, `ai-feat-seal.lua`, `ai-feat-showhalls.lua`, `ai-feat-showpieces.lua`, `ai-feat-stores.lua`, `ai-feat-water.lua`, `ai-feat-works_finish.lua`, `ai-feat-zoo.lua`, `ai-lake-cistern.lua`, `ai-leash.lua`, `ai-mandates.lua`, `ai-mission-send-errands.lua`, `ai-mood-keep.lua`, `ai-scenario-dangers.lua`, `ai-scenario-how.lua`, `ai-scenario-siege.lua`, `ai-seal-doors.lua`, `ai-shaft-reach.lua`, `ai-shop-first.lua`, `ai-siege-wild.lua`, `ai-spare-melt.lua`, `ai-stock-word.lua`, `ai-unit-kinds.lua`, `ai-wounded.lua`
 - `docs`: `bench-0.109.2.md`, `bench-0.109.3.md`, `bench-0.109.4.md`, `bench-0.109.5.md`, `bench-0.110.0.md`, `clear-out-plan.md`, `gauntlet.md`, `night-plan-example.json`, `night-queue.md`, `peaceful-fort.md`, `release-plan.md`, `sliders-hollow.md`, `water-works-dry.md`; `tests`: `berserk_hunts.json`, `berserk_hunts.py`, `berserk_replay.py`, `defence_world.py`, `fixtures/army_run200.json`, `fixtures/errands_screens.json`, `fixtures/f1072/a-y257-winter.json.gz`, `fixtures/f110/answers.json.gz`, `fixtures/f110/deaths.json`, `fixtures/f110/health_run200.json`, `fixtures/f110/known-loops.json`, `fixtures/f110/night-actions.json`, `fixtures/f110/night-notes.json.gz`, `fixtures/f110/night-sagas.json.gz`, `fixtures/f110/ruler-257-winter.json.gz`, `fixtures/f110/ruler-258-summer.json.gz`, `fixtures/f110/states/a-y252-autumn.json.gz`, `fixtures/f110/states/a-y254-winter.json.gz`, `fixtures/f110/states/a-y256-autumn.json.gz`, `fixtures/f110/states/b-y253-winter.json.gz`, `fixtures/f110/states/c-y251-winter.json.gz`, `fixtures/f110/states/c-y254-winter.json.gz`, `fixtures/f110/states/f-y253-summer.json.gz`, `fixtures/f110/states/f-y256-autumn.json.gz`, `fixtures/f110/stores-run200.json`, `fixtures/morning_night_24dec.json.gz`, `fixtures/ruler_pace_runs.json`, `fixtures/snapshots/REC.json`, `night_fakes.py`, `test_first_place.py` and the new `test_110_*.py`, `test_1092_*.py`, `test_1093_*.py`, `test_1094_*.py`, `test_1095_*.py`
 
-**May be left as it is:**
-- "Do now" flags on carrying jobs: 0.109.1 takes them over and off again when the job is done, or after two weeks. A job moved to the front of its shop's list stays there. (Only if somebody turned `orders_first_rivals_on` on, off as shipped: first `{"type":"donow_mode","on":true,"rivals":false}`, or the jobs it holds stay suspended.)
-- Smoothing marks, on walls too: the dwarves finish them. What was set aside is on the same record and comes back. 0.109.1 again goes by age, and orders a hall engraved two weeks after its smoothing, smooth or not.
-- A relinked lever: 0.109.1 works it. One toppled later is not linked again.
-- Workshops put in a hall, corner coffins (with 40 or more on record, the full ones too, 0.109.1 plants no more), links of the cavern way, the inbox's stale entries.
-- Settings: `config.json` needs no change. A 0.109.2 name in `switches_off` gets a warning line and is passed over.
+**What 0.110.0 adds** to a fort, and what lets it go:
 
-## Further back, to 0.109.0
-The version these forts last played. Its planner reads 0.109.2's memory too (tried the same way). Steps 1 and 2 above, with these acts before the cell's: `{"type":"gear_far_mode","far":false,"rescue":false}`; `{"type":"set_uniform","squad_id":<id>,"kind":"metal"}` for the second crossbow squad (**not to be left out**; `second` under `ext.birds` in the memory); `{"type":"free_miners"}`; `{"type":"arrivals_leash","on":false}` where the leash was on; a copy of `timeline.csv`. Why, and what may be left out: this file at commit `c0c77379`. Then head = `f01f755a`, and in the block `$Back = '0.109.0'; $Commit = 'f01f755a'`.
+| Held in the fort | Left as it is, 0.109.3 | Undone by |
+| --- | --- | --- |
+| Digging, halls and bench crews: dwarves on "only assigned jobs", other labours taken off | doesn't know the halls and bench crews: those dwarves would do nothing else for good | `way_back` |
+| The work leash (a burrow) | has it off as shipped, and its members stay in | `way_back` |
+| Silk, glass and shells forbidden until a mood | never lets them go | `way_back` |
+| Zones asleep under an opening being dug; a shop shut for its renewal | they stay shut | `way_back` |
+| Walls at the seal's doors | the caverns stay shut behind them | `way_back` (masons, some days) |
+| The lake cistern's floodgate open; bucket tanks left empty | **nobody shuts the gate** | `way_back` |
+| Refuge and second line raised, the gallery's hatch open (all off as shipped) | people cut off, or a hole open | `way_back` |
+| Squads with maces or spears | hands them the fort's weapon again when enough lie spare | nothing |
+| A vampire in a cell | not tried: look at `killers.cells` first | ask Claude |
+| Kitchen skill, bin and clothing settings, trees marked, joined rooms, archers' room, bolt thrower, gatehouse cages, statues | stand and do no harm | nothing |
+| Records (`ai-overseer/...` in the save, `ext` in the AI's memory) | passed over | nothing |
 
-**What 0.109.3 adds to a save** (read in the code, not tried): one more entry in the AI's memory (`ext.fightrec`), one in the ruler's book (`dressed`), and nothing in the game's own. 0.109.1 has no use for them. The tries named above were made with 0.109.2.
+"Do now" flags, smoothing marks and moved benches: 0.109.3 has them too.
 
-**What 0.109.5 adds** (read in the code, not tried): entries in the AI's memory (`ext.stone_word`, `ext.caverns.doors_told`, the ruler's `hurry`, `go` and `worn` in `holdfast.siege`), and nothing new in the game's own save. A ruler's hall being dug at priority 2 stays there: with the ruler off that is worth a look. Squads given a barracks again keep it; 0.109.1 would move them, and lose it, again.
-
-**What 0.110.0 adds** to a save has not been read yet: look before a way back is taken.
+## Further back
+To 0.109.1 (`c0c77379`) or 0.109.0 (`f01f755a`): first back to 0.109.3 as above, then this file at commit `6b0f949a`, which has their steps. The acts it needs, each still one of the bridge's: `{"type":"cistern_step","shut":true}`, `{"type":"killer_cell","units":[]}` (last, paused, saved at once), `{"type":"free_miners"}`, `{"type":"arrivals_leash","on":false}`.

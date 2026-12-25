@@ -2,6 +2,19 @@
 
 Written by `tools/release_prep.py` from `brain/effects`. No tokens. **No result is written here yet.** How to run the scenarios and read them: `docs/bench-0.109.5.md` and the ones it names.
 
+**Where each scenario runs.** The commands: `docs/gauntlet.md`; many jobs in a night: `docs/night-queue.md`.
+
+| Run | Game and checkout | Save |
+| --- | --- | --- |
+| `gauntlet`, short, then the new dangers, then all | `D:\DF-Bench` (made once by `make-game`), `DFBench-0.110` | fort B's (60 citizens or more, over two drinks a head) |
+| `ground`, 2 armies, then 8 | the same, after the gauntlet | the same |
+| `cavern_open` | the same | fort B's: its way stood at the breach |
+| `beast_choke`, `beast_drop`, three times each | the same, with the package in `switches_on` | the same |
+| `water_reserve_on` | a long run on a copy | one whose wells freeze or stand over a cavern lake |
+| `ruler_scripted` | the same | fort C's |
+
+Never in a fort's own game: DF's quicksave writes over its autosaves.
+
 | Package | Switch | Done when |
 | --- | --- | --- |
 | 1.3 The night queue | `none` | four slots work 8 hours on one start: every job in summary.md done, none broke by the queue's own doing, every source save untouched, every fort's autosaves back |
