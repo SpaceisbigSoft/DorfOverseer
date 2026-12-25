@@ -602,10 +602,15 @@ def _apply(book, answer, offers, now, by, cfg) -> list[dict]:
         book.pop("_wait", None)
     if answer["stance"]:
         book["stance"] = {"name": answer["stance"], "until": now + _days(cfg, "ruler_stance_days")}
-    rows, had = {r.get("id"): r for r in offers}, {d["id"] for d in book["decrees"]}
+    # (0.109.4) an order's id comes again (the slabs, a second room, another name): only the very same one still to be
+    # carried out is not given twice. It was dropped without a word while the old one stood among the last four
+    rows = {r.get("id"): r for r in offers}
+    had = {d["id"]: d["what"] for d in book["decrees"] if d.get("seen") is None
+           and 0 <= now - d["at"] <= _days(cfg, "ruler_decree_days")}
     new = [{"id": d["id"], "kind": str(rows[d["id"]].get("kind") or "decree"), "what": d["param"], "at": now, "seen": None}
-           for d in answer["decrees"] if d["id"] in rows and d["id"] not in had]
-    book["decrees"] = (book["decrees"] + new)[-4:]
+           for d in answer["decrees"] if d["id"] in rows and (d["id"] not in had or had[d["id"]] != d["param"])]
+    given = {d["id"] for d in new}
+    book["decrees"] = ([d for d in book["decrees"] if d["id"] not in given] + new)[-4:]
     if answer["wish"]:
         book["wish"] = answer["wish"]
     if answer["line"]:
@@ -621,15 +626,17 @@ def _apply(book, answer, offers, now, by, cfg) -> list[dict]:
 # --- in the plan --------------------------------------------------------------------------------
 
 def _decree_steps(cat, book, s, cfg, now) -> list:
-    """The oldest decree not yet carried out, as the catalogue's step: [(its id, the proposal)]."""
+    """The decrees not yet carried out, the oldest first, as the catalogue's steps: [(its id, the proposal)]. All of
+    them (0.109.4): one the game refuses for good kept the other of its council waiting until both were too old."""
     if not callable(getattr(cat, "decree_step", None)):
         return []                          # the catalogue's push reads the book itself
+    out = []
     for d in book["decrees"]:
         if d.get("seen") is None and 0 <= now - d["at"] <= _days(cfg, "ruler_decree_days"):
             p = by_name(cat.decree_step, decree={"id": d["id"], "param": d["what"]}, s=s, cfg=cfg)
             if p is not None:
-                return [(d["id"], p)]
-    return []
+                out.append((d["id"], p))
+    return out
 
 
 def push(s, ctx, proposals, notes) -> None:
@@ -650,13 +657,14 @@ def push(s, ctx, proposals, notes) -> None:
     got = by_name(cat.push, lease=held[0] if held else None, s=s, ctx=SimpleNamespace(**vars(ctx)), memory=ctx.memory,
                   cfg=ctx.cfg, now=ctx.now, book=book, proposals=given, notes=notes, stance=book.get("stance"))
     steps = [(None, p) for p in (got if isinstance(got, list) else given) if id(p) not in ids]
+    most = ctx.cfg.get("ruler_push_max")
+    steps = steps[:most if type(most) is int else CONFIG["ruler_push_max"]]
     small = _decree_steps(cat, book, s, ctx.cfg, ctx.now)
     # one slot for both: they lead it by turns, so a decree refused for ever never holds the lease up
     steps = small + steps if ctx.now // DAY // 2 % 2 == 0 else steps + small
-    most = ctx.cfg.get("ruler_push_max")
-    steps = steps[:most if type(most) is int else CONFIG["ruler_push_max"]]
     proposals[:] = kept + [p for _d, p in steps]
-    LIVE["pushed"] = [(held[0]["id"] if held else None, d, p) for d, p in steps]      # (the step itself: its action may still change)
+    # (a stance's step is not the lease's: it must not turn "the rules did it" into the ruler's own work)
+    LIVE["pushed"] = [(held[0]["id"] if held and not getattr(p, "stance", False) else None, d, p) for d, p in steps]      # (the step itself: its action may still change)
 
 
 def record(action, reply, memory, now) -> None:
@@ -673,7 +681,8 @@ def record(action, reply, memory, now) -> None:
     cat, ok = catalogue(), reply.get("ok") is True
     decree = of[1] if of[1] is not None else action.get("decree")
     if callable(getattr(cat, "dispatched", None)):         # the catalogue keeps its own account too
-        by_name(cat.dispatched, s=None, action=action, reply=reply, memory=memory, now=now, book=book)
+        theirs = dict(book, leases=[]) if getattr(of[2], "stance", False) else book
+        by_name(cat.dispatched, s=None, action=action, reply=reply, memory=memory, now=now, book=theirs)
     elif ok and decree is None:
         for x in book.get("leases") or []:
             if x.get("id") == of[0]:

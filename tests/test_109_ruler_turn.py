@@ -206,7 +206,7 @@ def test_council_keep_empty_menu_and_wish():
 def test_council_valid_entries_names_and_stances():
     reply = {
         "agenda": [ITEM], "stance": "comfort",
-        "decrees": [{"id": "name_hall:12", "param": "Alåth-Ír's Hall 2"}, {"id": "mark:12", "param": "spiral"}],
+        "decrees": [{"id": "name_hall:12", "param": "Alåth-ír's Hall 2"}, {"id": "mark:12", "param": "spiral"}],
         "close": [], "line": "Let the masons begin.", "wish": "A library.",
     }
     assert _council(reply) == (reply, [])
