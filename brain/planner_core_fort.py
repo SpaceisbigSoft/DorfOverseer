@@ -619,7 +619,8 @@ def young_fort(s: dict, cfg: dict) -> bool:
     is not young however few its dwarves: 0.44's fort sat at 18 dwarves for a
     year, "young" all that time, so it made no crafts to sell, its wealth
     stayed low and no migrants came."""
-    pop = _d(s.get("dwarves")).get("total", 0) or 0
+    from fort_people import fort_people
+    pop = fort_people(s) or 0            # (0.110) not young again while a squad is out
     if not 0 < pop < cfg["young_fort"]:
         return False
     return not established(s, cfg)

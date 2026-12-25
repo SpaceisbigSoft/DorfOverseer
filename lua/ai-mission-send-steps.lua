@@ -238,7 +238,8 @@ function fold(t)
 end
 
 -- Pure: where the right panel begins (its rows' own words), or nil when none is read
-RIGHT_WORDS = {'Make contact', 'Make peace', 'Raid', 'Pillage', 'Raze', 'Demand', 'Conquer', 'Explore'}
+RIGHT_WORDS = {'Make contact', 'Make peace', 'Raid', 'Pillage', 'Raze', 'Demand', 'Conquer', 'Explore',
+               'Rescue', 'Recover', 'Free captives', 'Release other prisoners'}      -- (0.110) the side orders: every squads' mission has them (24 Dec)
 function right_edge(rows, from)
     local x
     for _, w in ipairs(RIGHT_WORDS) do
@@ -898,6 +899,13 @@ STEP_DEFS.intent = {name = 'intent', read_retry = true,
         local x0 = done and done.cx + PANEL_HALF or ROW_TICKS and right_edge(rows, #(rows[0] or '') // 4) or nil
         if not x0 then return false, 'not_found', '"Done assigning" is not on the screen' end
         local ok, r, why = press_word(G.intent_word, {rows = rows, area = {x0 = x0}})
+        -- (0.110) the panel drawn (its side orders read) and still no such row: DF doesn't offer it at this site
+        -- (Findkiss, "No civilized population": Explore alone, 66 raids asked there in the night of 24 Dec)
+        if ERRANDS and r == 'not_found' and (run.read_waited or 0) >= READ_WAIT_FRAMES and G.intent ~= 'EXPLORE'
+                and #find_words(rows, 'Free captives', {x0 = x0}) > 0 then
+            run.offers = st.intent
+            return false, 'not_offered', why
+        end
         if not ok then return false, r, why end
         run.intent_pressed = true
         return true
@@ -917,7 +925,7 @@ STEP_DEFS.intent = {name = 'intent', read_retry = true,
 -- squad's row is its place in the screen's squad list; every box is found
 -- and its row read ("No specific orders") before any is pressed.
 STEP_DEFS.squads = {name = 'squads', read_retry = true, wait = TICK_STEP_FRAMES,
-    expect = function(st, run) return on_details(st, run, 'SITE_INVASION') end,
+    expect = function(st, run) return on_details(st, run, (GOALS[run.goal] or {}).df) end,
     act = function(run)
         local st = read_state(run)
         local scr = world_screen()
@@ -1000,6 +1008,7 @@ STEP_DEFS.confirm = {name = 'confirm', read_retry = true,
         if G.squads and G.df == 'SITE_INVASION' then
             for _, sid in ipairs(run.squad_ids or {}) do
                 local has = squad_raid_order(sid, run.site_id)
+                if has == false and G.intent == 'EXPLORE' then has = nil end     -- (0.110) an exploration's order was never seen
                 if has == false then return 'wait', 'squad ' .. sid .. ' has no raid order for site ' .. run.site_id end
                 if has == nil then run.order_unverified = true end
             end
@@ -1077,4 +1086,4 @@ function step_names(goal)
 end
 
 -- (r9) this part's locals the next part uses
-PART_LOCALS.first_name, PART_LOCALS.contains = first_name, contains
+PART_LOCALS.first_name, PART_LOCALS.contains, PART_LOCALS.shown_names, PART_LOCALS.index_of = first_name, contains, shown_names, index_of

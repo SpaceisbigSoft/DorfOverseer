@@ -48,11 +48,12 @@ def day_row(day: int, state: dict, events: list[dict], *, ai_actions: int = 0, t
     # (r5 p2) a ghost put to rest is no ghost risen (an older bridge filed it under `ghost`)
     topics = [e.get("topic") for e in events if e.get("kind") == "report" and not is_rest(e)]
     counts = {field: topics.count(topic) for field, topic in REPORT_COUNTS.items()}
+    from fort_people import fort_people
     from planner_tree import day_numbers
     return {**counts, **day_numbers(s),
         "day": day,
         "date": f"{d.get('day')} {d.get('month')} {d.get('year')}",
-        "population": pop,
+        "population": fort_people(s) or pop,       # (0.110) with those out on a mission
         "adults": adults,
         "idle_pct": _pct(dw.get("idle_adults") or 0, adults),
         "idle_free_pct": idle_free_pct(dw),

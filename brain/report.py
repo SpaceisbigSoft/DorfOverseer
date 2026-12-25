@@ -42,7 +42,8 @@ def _numbers(state: dict, memory) -> list[str]:
     out = []
     pop = r.get("pop")
     if pop is None:
-        pop = _d(s.get("dwarves")).get("total")
+        from fort_people import fort_people
+        pop = fort_people(s)
     if pop is not None:
         out.append(f"{pop} dwarves")
     for k, label in (("drink_pd", "drinks"), ("meals_pd", "meals")):

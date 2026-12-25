@@ -8,6 +8,7 @@ again). planner_society re-exports every name here."""
 from __future__ import annotations
 
 from digest import _d, _l
+from fort_people import fort_people
 from rests import citizen_death  # (r5 p2) a ghost laid to rest is no death
 from planner_core import *  # noqa: F401,F403
 
@@ -27,7 +28,7 @@ def petition_orders_wanted(s: dict, cfg: dict) -> dict:
     monster hunters never ask to be citizens (DF wiki, Petition)."""
     traits = _d(_d(s.get("settings")).get("traits"))
     mil = traits.get("militarism", 0) or 0
-    citizens = int(_d(s.get("dwarves")).get("total") or 0)
+    citizens = int(fort_people(s) or 0)
     o = outsider_orders(traits)          # (0.96) Outsiders: guests from -30, nobody at -50 or lower
     g = o["guests"]
     return {"performer": g, "scholar": g, "sanctuary": g,
@@ -224,7 +225,7 @@ def _citizenship_notes(s: dict, cfg: dict, pending: list, notes: list, memory=No
         return
     vamp = [e for e in here if e.get("vampire")]
     names = ", ".join(str(e.get("name")) for e in here[:3] if e.get("name"))
-    citizens = int(_d(s.get("dwarves")).get("total") or 0)
+    citizens = int(fort_people(s) or 0)
     target = growth_target(s, cfg)
     wanted = petition_orders_wanted(s, cfg).get("citizenship") == 1 and player_rules(s).get("accept_visitors", True)
     if wanted and len(vamp) < len(here):

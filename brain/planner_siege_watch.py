@@ -356,7 +356,8 @@ def siege_summary(s: dict, memory, w: dict, now: int) -> dict | None:
     evs = _events(memory, start, now)
     deaths = sum(1 for e in evs if e.get("k") == "death")
     kills = sum(1 for e in evs if e.get("k") in ("kill", "beast_slain"))
-    pop = _d(s.get("dwarves")).get("total")
+    from fort_people import fort_people
+    pop = fort_people(s)
     survived = isinstance(pop, int) and pop > 0
     gates = []
     for gid, g in sorted(_d(w.get("gates")).items(), key=lambda kv: str(kv[0])):

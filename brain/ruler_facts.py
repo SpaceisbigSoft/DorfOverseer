@@ -59,7 +59,8 @@ def failed(s, *names) -> bool:
 
 
 def population(s) -> int | None:
-    n = None if failed(s, "dwarves") else num(_d(s.get("dwarves")).get("total"))
+    from fort_people import fort_people
+    n = None if failed(s, "dwarves") else num(fort_people(_d(s)))
     return int(n) if n is not None and n > 0 else None
 
 

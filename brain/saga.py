@@ -856,7 +856,8 @@ class Saga:
         """The levels, layers and heads, before the events are placed."""
         self.layers = [a for a in _l(_d(state.get("map")).get("layers")) if isinstance(a, dict) and a.get("discovered")]
         self.levels = [a for a in _l(state.get("registry")) if isinstance(a, dict)]
-        n = _d(state.get("dwarves")).get("total")
+        from fort_people import fort_people
+        n = fort_people(state)
         self.pop = n if _int(n) else None
         self.away = None
         if self.tales and self.pop is not None:           # (0.110, 4.5) the report counts who is on the map: the squads out are ours too

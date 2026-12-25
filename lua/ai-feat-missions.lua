@@ -10,16 +10,18 @@ local function sender() return reqscript('ai-mission-send') end
 FEATURE = {
     name = 'missions',
     actions = {
-        -- {row_ticks = bool, other_goals = bool, data_tick = bool}: the module's switches, set (a dry run says what they are)
+        -- {row_ticks = bool, other_goals = bool, data_tick = bool, errands = bool}: the module's switches, set (a dry run says what they are)
         mission_opts = function(a)
             local S = sender()
             if not a.dry_run then
                 if type(a.row_ticks) == 'boolean' then S.ROW_TICKS = a.row_ticks end
                 if type(a.other_goals) == 'boolean' then S.ENVOY_GOALS = a.other_goals end
                 if type(a.data_tick) == 'boolean' then S.DATA_TICK = a.data_tick end      -- (0.107)
+                if type(a.errands) == 'boolean' then S.errands_set(a.errands) end           -- (0.110)
             end
             return {ok = true, dry_run = a.dry_run and true or nil, row_ticks = S.ROW_TICKS == true,
-                    other_goals = S.ENVOY_GOALS == true, data_tick = S.DATA_TICK == true}
+                    other_goals = S.ENVOY_GOALS == true, data_tick = S.DATA_TICK == true,
+                    errands = S.ERRANDS == true}
         end,
         -- {goal = open_trade | improve_trade | request_peace, site_id}: the messenger sent by the World screen
         send_envoy = function(a)

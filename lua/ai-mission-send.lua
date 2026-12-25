@@ -635,7 +635,7 @@ PART_LOCALS = {U = U, now_tick = now_tick, log_path = log_path, focus_string = f
 -- ai-mission-send.lua is touched too, or the game restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'steps', 'data', 'run'}
+PARTS = {'steps', 'data', 'errands', 'run'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
 PART_VERSIONS = {['ai-mission-send'] = '0.109.5'}   -- (0.105.26) bumped with BRIDGE_VERSION

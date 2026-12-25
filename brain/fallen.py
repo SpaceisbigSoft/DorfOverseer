@@ -64,7 +64,8 @@ def citizens(state: dict) -> int | None:
     dw = state.get("dwarves") if isinstance(state, dict) else None
     if not isinstance(dw, dict) or "error" in dw:
         return None
-    n = dw.get("total")
+    from fort_people import fort_people
+    n = fort_people(state)               # (0.110) everybody out on a mission is no fallen fort
     return n if isinstance(n, int) and not isinstance(n, bool) else None
 
 

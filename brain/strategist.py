@@ -447,7 +447,8 @@ def detect(prev: dict | None, state: dict, events: list[dict]) -> list[str]:
     if prev is not None:
         # DF doesn't announce migrants to the event watcher (only nobles),
         # so a wave shows up as the population jumping.
-        grew = _d(s.get("dwarves")).get("total", 0) - _d(normalize(prev).get("dwarves")).get("total", 0)
+        from fort_people import fort_people                  # (0.110) a squad home again is no wave of migrants
+        grew = (fort_people(s) or 0) - (fort_people(normalize(prev)) or 0)
     if (len(arrivals) >= 3 or grew >= 3 or "migrants" in topics) and "migrants" not in kinds:
         kinds.append("migrants")
     if prev is not None:
