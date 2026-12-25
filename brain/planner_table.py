@@ -42,13 +42,13 @@ def conf(cfg, k):
     return DEFAULTS[k] if v is None else v
 
 
-def _whole(d, k):
+def _table_whole(d, k):
     v = _d(d).get(k)
     return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
 def _pop(s) -> int:
-    return max(1, _whole(s.get("dwarves"), "total") or 1)
+    return max(1, _table_whole(s.get("dwarves"), "total") or 1)
 
 
 # --- barrels ---------------------------------------------------------------------------------
@@ -56,7 +56,7 @@ def _pop(s) -> int:
 def unclaimed(s: dict, cfg: dict, n: int) -> int:
     """Of n empty barrels and pots, those no pile has claimed. The bridge doesn't say: n. With many standing
     empty in all, n too: then the piles take whatever is made, and more would not help."""
-    held = _whole(s.get("farms_watch"), "barrels_held")
+    held = _table_whole(s.get("farms_watch"), "barrels_held")
     if not conf(cfg, "farms_barrels_on") or held is None or n >= 10 + _pop(s) * float(conf(cfg, "farms_barrels_most_pd")):
         return n
     return max(0, n - held)
@@ -69,11 +69,11 @@ def keep_wanted(s: dict, cfg: dict) -> int:
     pd = drink_pd(s)
     if pd is not None and pd < farm_conf(cfg, "farms_brew_line"):
         most *= 2                      # A, autumn 252: 82 brews ordered, one at the stills; 9.5 drinks a dwarf fell to 2.7 as the meals rose
-    return most if (_whole(s.get("stocks"), "barrels") or 0) >= 4 * most else 0
+    return most if (_table_whole(s.get("stocks"), "barrels") or 0) >= 4 * most else 0
 
 
 def reserve_rule(s, ctx, proposals, notes) -> None:
-    have = _whole(s.get("farms_watch"), "barrels_reserved")
+    have = _table_whole(s.get("farms_watch"), "barrels_reserved")
     if have is None or {"stocks", "farms_watch", "dwarves"} & set(_d(s.get("_errors"))):
         return                                        # an older bridge, or unread
     if conf(ctx.cfg, "farms_barrels_on"):
@@ -86,7 +86,7 @@ def reserve_rule(s, ctx, proposals, notes) -> None:
             return
     proposals.append(Proposal("farms_reserve", {"type": "farms_reserve", "n": want},
                               f"{want} empty barrels are kept for the stills: the food piles claimed "
-                              f"{_whole(s.get('farms_watch'), 'barrels_held') or 0} empty ones, and a brewer finds none"
+                              f"{_table_whole(s.get('farms_watch'), 'barrels_held') or 0} empty ones, and a brewer finds none"
                               if want else "the food piles may claim every empty barrel again", 5))
 
 
@@ -102,7 +102,7 @@ def flour_bags(s: dict, cfg: dict) -> int:
     from planner_core import _has_shop
     from planner_farms import good_meals_short
     b, sup = _d(s.get("buildings")), _d(s.get("supplies"))
-    edible = _whole(sup.get("millable"), "edible") or 0
+    edible = _table_whole(sup.get("millable"), "edible") or 0
     if not conf(cfg, "farms_flour_on") or edible < 20 or not (_has_shop(b, "Quern") or _has_shop(b, "Millstone")) \
             or not good_meals_short(s, cfg, _pop(s), held=True):
         return 0
@@ -111,7 +111,7 @@ def flour_bags(s: dict, cfg: dict) -> int:
 
 def winter_waived(s: dict, cfg: dict) -> bool:
     """The winter's larger store of meals isn't cooked from poor food: the plants lie there to eat and to brew."""
-    n = _whole(s.get("supplies"), "brewable_plants")
+    n = _table_whole(s.get("supplies"), "brewable_plants")
     return bool(conf(cfg, "farms_winter_on")) and n is not None and n >= _pop(s) * conf(cfg, "farms_winter_pd")
 
 
@@ -120,7 +120,7 @@ def plot_seeds(s: dict, cfg: dict, total):
     crops = [c for c in _d(_d(s.get("farms")).get("crops")).values() if isinstance(c, dict)]
     if not conf(cfg, "farms_seeds_on") or total is None or not crops or "farms" in _d(s.get("_errors")):
         return total
-    return min(total, sum(_whole(c, "seeds") or 0 for c in crops if c.get("seasons") is None or _l(c.get("seasons"))))
+    return min(total, sum(_table_whole(c, "seeds") or 0 for c in crops if c.get("seasons") is None or _l(c.get("seasons"))))
 
 
 # --- thirst under the alarm ----------------------------------------------------------------------
@@ -137,6 +137,6 @@ def dry_alarm_at(s: dict, cfg: dict, dehydrated: int) -> int:
     o = s["others_on_map"]
     far = all(isinstance(t.get("distance_to_nearest_dwarf"), (int, float)) and t["distance_to_nearest_dwarf"] >= NEAR
               and t.get("can_reach_dwarves") is False for t in _l(o.get("threats")) if isinstance(t, dict) and not t.get("caged"))
-    if not far or _whole(o, "threats_that_can_reach_dwarves") or great_present(s):
+    if not far or _table_whole(o, "threats_that_can_reach_dwarves") or great_present(s):
         return dehydrated
     return min(dehydrated, int(_d(cfg).get("thirst_act_timer", 35000)))

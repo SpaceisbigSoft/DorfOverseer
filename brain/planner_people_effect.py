@@ -39,7 +39,7 @@ JUDGE = 28
 KINDS = {"quiet": "lighter days", "out": "out of the squad", "burrow": "the recreation burrow", "alone": "left at their work", "squad": "left in a squad"}
 
 
-def _whole(v):
+def _peopleef_whole(v):
     return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
@@ -54,10 +54,10 @@ def _worst(s: dict) -> dict | None:
         return None
     out = {}
     for r in _l(_d(s.get("minds")).get("list")):
-        if _whole(_d(r).get("id")) is not None and _whole(r.get("stress_now")) is not None:
+        if _peopleef_whole(_d(r).get("id")) is not None and _peopleef_whole(r.get("stress_now")) is not None:
             out[r["id"]] = r
     for x in _l(_d(s.get("needs")).get("stressed")):
-        if _whole(_d(x).get("id")) is not None and _whole(x.get("stress_now")) is not None:
+        if _peopleef_whole(_d(x).get("id")) is not None and _peopleef_whole(x.get("stress_now")) is not None:
             out[x["id"]] = {**out.get(x["id"], {}), **x}
     return out
 
@@ -79,7 +79,7 @@ def note(s: dict, memory, cfg: dict, now: int) -> list[dict]:
         return []
     full = len(_l(_d(s.get("needs")).get("stressed"))) >= LISTED
     marks = {k: v for k, v in _d(book.get("marks")).items()
-             if isinstance(v, list) and v and all(isinstance(m, list) and len(m) == 2 and _whole(m[0]) is not None and m[0] <= now for m in v)}
+             if isinstance(v, list) and v and all(isinstance(m, list) and len(m) == 2 and _peopleef_whole(m[0]) is not None and m[0] <= now for m in v)}
     for k in list(marks):
         marks[k] = [m for m in marks[k] if now - m[0] < KEEP * DAY]
         if not marks[k] or int(k) not in rows and (not full or now - marks[k][-1][0] >= GONE * DAY):
@@ -90,7 +90,7 @@ def note(s: dict, memory, cfg: dict, now: int) -> list[dict]:
             m.append([now, r["stress_now"]])
     book["marks"] = marks
     open_ = book["open"] = {k: e for k, e in _d(book.get("open")).items()
-                            if isinstance(e, dict) and e.get("kind") in KINDS and _whole(e.get("at")) is not None and e["at"] <= now and _whole(e.get("was"))}
+                            if isinstance(e, dict) and e.get("kind") in KINDS and _peopleef_whole(e.get("at")) is not None and e["at"] <= now and _peopleef_whole(e.get("was"))}
     for k, e in list(open_.items()):
         if now - e["at"] < JUDGE * DAY:
             continue
@@ -99,7 +99,7 @@ def note(s: dict, memory, cfg: dict, now: int) -> list[dict]:
         if v == "unread":
             continue
         t = book.setdefault("tally", {}).setdefault(e["kind"], {})
-        t[v] = (_whole(t.get(v)) or 0) + 1
+        t[v] = (_peopleef_whole(t.get(v)) or 0) + 1
         if e["kind"] not in ("alone", "squad"):
             lines.append({"kind": "care", "what": "person: " + KINDS[e["kind"]], "who": e.get("who"), "unit": int(k), "before": e["was"],
                           "after": _d(rows.get(int(k))).get("stress_now"), "days": (now - e["at"]) // DAY, "verdict": v})
@@ -153,7 +153,7 @@ def places(s: dict, cfg: dict, most: int) -> int:
     if not health_on(cfg, "health_people_places_on"):
         return most
     d = _d(s.get("dwarves"))
-    bad, total = _whole(_d(d.get("stress")).get("miserable")) or 0, _whole(d.get("total")) or 0
+    bad, total = _peopleef_whole(_d(d.get("stress")).get("miserable")) or 0, _peopleef_whole(d.get("total")) or 0
     return max(most, min(8, bad, total // 10))
 
 
@@ -161,22 +161,22 @@ def soldiers(s: dict, memory, cfg: dict, now: int) -> list:
     """Who has been unhappy in a squad for half a year (very unhappy: a season) and does not mend, one a month."""
     if not health_on(cfg, "health_people_on") or not health_on(cfg, "health_people_soldier_on"):
         return []
-    sent = _whole(_book(memory).get("sent"))
+    sent = _peopleef_whole(_book(memory).get("sent"))
     if sent is not None and 0 <= now - sent < 28 * DAY:
         return []
     out = []
     for x in _l(_d(s.get("needs")).get("stressed")):
-        if not isinstance(x, dict) or x.get("squad") is not True or x.get("leader") or x.get("child") or _whole(x.get("id")) is None:
+        if not isinstance(x, dict) or x.get("squad") is not True or x.get("leader") or x.get("child") or _peopleef_whole(x.get("id")) is None:
             continue
         days = {"very_unhappy": 84, "miserable": 84, "unhappy": 168}.get(x.get("stress"))
         if days and still(memory, x["id"], days, now):
             out.append(dict(x, stuck=days))
-    return sorted(out, key=lambda x: (-(_whole(x.get("stress_now")) or 0), x["id"]))
+    return sorted(out, key=lambda x: (-(_peopleef_whole(x.get("stress_now")) or 0), x["id"]))
 
 
 def mending(memory) -> list:
     """The ids no fill may draft: a squad is where the unhappy stay unhappy."""
-    return [i for i in _l(_d(_d(_d(getattr(memory, "ext", None)).get("health")).get("people")).get("home")) if _whole(i) is not None]
+    return [i for i in _l(_d(_d(_d(getattr(memory, "ext", None)).get("health")).get("people")).get("home")) if _peopleef_whole(i) is not None]
 
 
 def plain(s: dict, cfg: dict, proposals: list, notes: list) -> None:
@@ -184,8 +184,8 @@ def plain(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     if not health_on(cfg, "health_people_plain_on"):
         return
     d = _d(_d(s.get("dwarves")).get("stress"))
-    low = (_whole(d.get("miserable")) or 0) + (_whole(d.get("very_unhappy")) or 0)
-    inside = _whole(_d(_d(s.get("society")).get("recreation")).get("members")) or 0
+    low = (_peopleef_whole(d.get("miserable")) or 0) + (_peopleef_whole(d.get("very_unhappy")) or 0)
+    inside = _peopleef_whole(_d(_d(s.get("society")).get("recreation")).get("members")) or 0
     for p in list(proposals):
         a = _d(p.action)
         if a.get("type") != "recreation" or a.get("unhappy") is not True or a.get("release"):
@@ -202,8 +202,8 @@ def words(memory) -> str:
     """Which cure helped, beside those left alone, once enough are judged."""
     out = []
     for k, t in _d(_book(memory).get("tally")).items():
-        n = sum(_whole(v) or 0 for v in _d(t).values())
+        n = sum(_peopleef_whole(v) or 0 for v in _d(t).values())
         if k in KINDS and n >= 5:
-            good = (_whole(t.get("helped")) or 0) + (_whole(t.get("better")) or 0)
+            good = (_peopleef_whole(t.get("helped")) or 0) + (_peopleef_whole(t.get("better")) or 0)
             out.append(f"{KINDS[k]} {good} of {n}")
     return "unhappy citizens better 28 days on: " + ", ".join(sorted(out)) if out else ""
