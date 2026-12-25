@@ -65,19 +65,24 @@ def workers_floor(s: dict, cfg: dict, adults: int, before: int) -> int:
     return max(before, math.ceil(adults * float(cfg.get("gear_afford_workers", 0.45)) - 1e-9) + apart)
 
 
-def volunteers_room(s: dict, cfg: dict) -> int | None:
-    """How many more may join the training squad before the workers are under their share (None: no bound).
-    Its volunteers came on top of a full army, and as many soldiers were sent home for them."""
-    if not on(cfg, "gear_afford_on"):
-        return None
-    a, mil = _n(_d(s.get("dwarves")).get("adults")), _d(s.get("military"))
-    have = _n(mil.get("soldiers_all"))
-    have = _n(mil.get("soldiers")) if have is None else have
-    if not a or a < 0 or have is None:
+def share_cap(s: dict, cfg: dict) -> int | None:
+    """The most soldiers, a training squad's volunteers among them, that leave the workers their share of the
+    adults (None: not read). Without `civilians_min`, which a small fort's guard may pass."""
+    a = _n(_d(s.get("dwarves")).get("adults"))
+    if not on(cfg, "gear_afford_on") or not a or a < 0:
         return None
     from planner_recovery import soldiers_away
     a += soldiers_away(s)
-    return max(0, a - math.ceil(a * float(cfg.get("gear_afford_workers", 0.45)) - 1e-9) - have)
+    return a - math.ceil(a * float(cfg.get("gear_afford_workers", 0.45)) - 1e-9)
+
+
+def volunteers_room(s: dict, cfg: dict) -> int | None:
+    """How many more may join the training squad before the workers are under their share (None: no bound).
+    Its volunteers came on top of a full army, and as many soldiers were sent home for them."""
+    cap, mil = share_cap(s, cfg), _d(s.get("military"))
+    have = _n(mil.get("soldiers_all"))
+    have = _n(mil.get("soldiers")) if have is None else have
+    return None if cap is None or have is None else max(0, cap - have)
 
 
 def held_numbers(s: dict, memory, cfg: dict, want: int, floor_: dict, cap: int | None) -> tuple[int, int]:
@@ -154,8 +159,9 @@ def _home_whole(s: dict, memory, cfg: dict, squads: list, over: int, now: int) -
 def army_trim(s: dict, memory, cfg: dict, have: int, want: int, squads: list, mil: dict, militarism: float,
               floor_: dict, any_reach: bool, berserk_now: bool, proposals: list, notes: list, tag: str = "") -> None:
     """`have` soldiers, `want` the held number: a green squad home whole, or a few men, or why none now."""
-    from planner_military_squads import civilian_cap
-    over, now, cap = have - want, abs_tick(s), civilian_cap(s, cfg)
+    over, now, cap = have - want, abs_tick(s), share_cap(s, cfg)
+    if cap is not None:
+        cap = max(0, cap - max(0, (_n(mil.get("soldiers_all")) or 0) - (_n(mil.get("soldiers")) or 0)))
     begun = _trimmed(memory, now, 28) > 0 or (cap is not None and have > cap)      # (the workers' share has no margin)
     if over <= 0 or (over <= int(cfg.get("gear_afford_margin", 3)) and not begun):
         return
