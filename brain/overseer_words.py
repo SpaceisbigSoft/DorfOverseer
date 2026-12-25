@@ -270,7 +270,6 @@ SHORT_WORDS = {
     "relieve_haulers": "take key workers (or the AI's extra haulers) off hauling, or give it back",
     "paint_traffic": "mark high traffic on the AI's corridors and stairs, low on its rooms and fields",  # (0.105.41)
     "place_display": "build a pedestal or display case in one of the AI's temples, libraries, taverns or halls",  # (item 12)
-    "display_artifact": "put one of the fort's artifacts on display behind doors",
     "hunt_send": "hunt: send squads after a beast or an enemy",   # (0.105.45)
     "hunt_recall": "hunt back: call the hunting squads home",    # (0.105.45)
     "call_migrants": "call a migrant wave (DFHack's force Migrants) to a fallen fort DF sends none to",  # (0.105.46, I4)

@@ -19,12 +19,7 @@
 --   place_display(o, dry)    a free pedestal or display case built in one of
 --                       those rooms (beside a wall, never in front of a door);
 --                       remembered as the AI's own.
---   display_artifact(o, dry) an artifact of the AI's put on display in one
---                       of the AI's own display furniture (DF's "put item on
---                       display" job: a hauler carries it there). (item5) Never a
---                       second job while one for the item waits (answered ok,
---                       already); each job made is remembered by item (`tries`)
---                       and the report says for each of the AI's artifacts not
+--   report() says for each of the AI's artifacts not
 --                       on display why, where readable (`why_not` codes, `why`
 --                       words, `display`: the last job, waiting or gone).
 --
@@ -32,7 +27,7 @@
 -- (DFHack's internal/caravan/pedestal.lua): the item ASSIGNED to the display
 -- (a BUILDING_DISPLAY_FURNITURE ref on the item, its id in the building's
 -- displayed_items) and no job made; DF makes the job itself. A put-on-display
--- job on an item assigned to nothing is what display_artifact made: A, 5 Dec,
+-- job on an item assigned to nothing is what the old way (display_artifact, gone in 0.112) made: A, 5 Dec,
 -- 37 of them, all gone, none shown.
 --   show_artifact(o, dry)     assigned to a display of the AI's.
 --   takeout_artifact(o, dry)  an assigned one that no hauler fetched from its
@@ -78,7 +73,6 @@ ARTIFACTS_MAX = 60       -- artifacts listed in the report at most (the AI's fir
 DISPLAYS_MAX = 40
 ROOMS_MAX = 20
 REMEMBER_MAX = 100
-TRIES_MAX = 20           -- (item5) the put-on-display jobs made, remembered by item at most
 
 -- swapped by the tests --------------------------------------------------------
 function builder() return reqscript('ai-builder') end
@@ -493,20 +487,6 @@ function try_of(d, item_id)
     return nil
 end
 
--- a job made for item_id onto building_id remembered (the count of jobs made for it goes up)
-function note_try(item_id, building_id, job_id)
-    local d = registry()
-    local t, i = try_of(d, item_id)
-    if i then table.remove(d.tries, i) end
-    local at
-    pcall(function() at = U.abs_tick() end)
-    local rec = {item = item_id, building = building_id, job = job_id, at = at, n = (t and int(t.n) or 0) + 1}
-    table.insert(d.tries, rec)
-    while #d.tries > TRIES_MAX do table.remove(d.tries, 1) end
-    save(d)
-    return rec
-end
-
 -- job `jid` still waiting: true / false / nil (can't tell). DF takes a cancelled
 -- job off its building's jobs, so the building's list answers when readable.
 function job_alive(jid, b, by_item, item_id)
@@ -521,24 +501,6 @@ function job_alive(jid, b, by_item, item_id)
         if ok then return found end
     end
     if by_item then return false end
-    return nil
-end
-
--- the id of a put-on-display job waiting for this item (onto b or anywhere), else nil
-function pending_job(it, b, by_item, d)
-    local found
-    pcall(function()
-        for _, j in ipairs(b.jobs) do
-            if is_display_job(j) and job_has_item(j, it.id) then found = j.id; return end
-        end
-    end)
-    if found then return found end
-    if by_item and by_item[it.id] then return by_item[it.id] end
-    local t = try_of(d or registry(), it.id)
-    if t and int(t.job) then
-        local tb = int(t.building) and df.building.find(int(t.building)) or nil
-        if job_alive(t.job, tb, by_item, it.id) then return int(t.job) end
-    end
     return nil
 end
 
@@ -766,67 +728,6 @@ function place_display(o, dry_run)
         last = ok and tostring(err) or tostring(b)
     end
     return {ok = false, error = 'the game took the ' .. kind .. ' at none of the spots: ' .. tostring(last):sub(1, 120)}
-end
-
--- o: {item_id, building_id}
-function display_artifact(o, dry_run)
-    local it = df.item.find(o.item_id)
-    if not it then return reject('no item ' .. tostring(o.item_id)) end
-    if not it.flags.artifact then return reject('item ' .. it.id .. ' is no artifact') end
-    local a = record_of(it)
-    if not a or int(a.id) == nil or int(a.id) < first_id() then
-        return reject('that artifact was the fort\'s before the AI came: the player\'s to place')
-    end
-    local d = registry()
-    local b = df.building.find(o.building_id)
-    if not b or not is_mine_display(d, b.id) then
-        return reject('building ' .. tostring(o.building_id) .. ' is no display furniture the AI placed')
-    end
-    if not built(b) then return reject('that display is not built yet') end
-    local kind, n = display_state(b)
-    -- (item5) one job at a time for an item: a second one is never made while one waits
-    local pj = pending_job(it, b, display_jobs_by_item(), d)
-    if pj then
-        return {ok = true, already = true, job_id = pj, item_id = it.id, building_id = b.id, kind = kind,
-                note = 'its put-on-display job ' .. tostring(pj) .. ' still waits: no second one made'}
-    end
-    local cap = CAP[kind] or 1
-    local waiting = 0
-    pcall(function()
-        for _, j in ipairs(b.jobs) do
-            if j.job_type == df.job_type.PutItemOnDisplay then waiting = waiting + 1 end
-        end
-    end)
-    if n + waiting >= cap then return reject(('that %s holds %d already'):format(kind, n + waiting)) end
-    local st = state_of(it, U.item_kind(it), assigned_ids(), {})
-    if st ~= 'loose' then return reject('that artifact is ' .. st .. ': left where it is') end
-    local guard = haul_guard(it, b)
-    if guard then return reject('that artifact lies ' .. guard .. ': no hauler sent') end
-    local okj = pcall(function() return df.job_type.PutItemOnDisplay end)
-    if not (okj and df.job_type.PutItemOnDisplay and dfhack.job.attachJobItem and dfhack.job.linkIntoWorld) then
-        return reject('this DF version has no put-on-display job')
-    end
-    -- (r1 g7) the hauled role is df.job_role_type.Hauled in DFHack 53.17
-    -- (df.job_item_ref.T_role is nil there: A, 16 Nov, "ai-artifacts.lua:562:
-    -- attempt to index a nil value (field 'T_role')" 45 times, each leaving
-    -- an allocated job behind); read before any job is made
-    local okr, role = pcall(function() return df.job_role_type.Hauled end)
-    if not (okr and role ~= nil) then return reject('this DF version has no hauled job role') end
-    if dry_run then return {ok = true, dry_run = true, item_id = it.id, building_id = b.id, kind = kind} end
-    local job = df.job:new()
-    job.job_type = df.job_type.PutItemOnDisplay
-    job.pos = xyz2pos(b.centerx, b.centery, b.z)
-    dfhack.job.addGeneralRef(job, df.general_ref_type.BUILDING_HOLDER, b.id)
-    if not dfhack.job.attachJobItem(job, it, role, -1, -1) then
-        dfhack.job.linkIntoWorld(job, true)
-        dfhack.job.removeJob(job)
-        return {ok = false, error = 'the game would not attach the artifact to the display job'}
-    end
-    dfhack.job.linkIntoWorld(job, true)
-    b.jobs:insert('#', job)
-    local okt, t = pcall(note_try, it.id, b.id, job.id)      -- (item5) followed in the next reports
-    return {ok = true, job_id = job.id, item_id = it.id, building_id = b.id, kind = kind,
-            name = words(a.name), tries = okt and t and t.n or nil}
 end
 
 -- --- (0.106) shown the way the game's menu does it ---------------------------------

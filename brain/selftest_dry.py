@@ -543,7 +543,6 @@ ARGS: dict[str, Builder] = {
     "quarantine_syndromes": lambda f: {"days": int(c().get("syndrome_quarantine_days", 7)), "max": int(c().get("syndrome_quarantine_max", 20))},
     "clear_miasma": lambda f: {"max": int(c().get("miasma_clear_max", 50))},
     "place_display": lambda f: {"zone_id": f.zone, "kind": "pedestal"},
-    "display_artifact": lambda f: {"item_id": f.item, "building_id": f.building},
     "hunt_send": lambda f: {"squad_ids": f.squads[:1], "target_id": f.target},
     "hunt_recall": lambda f: {"squad_ids": f.squads[:1], "reason": "the self-test"},
     "build_killzone": lambda f: [{"entrance_id": f.entrance, "drawbridge": True},

@@ -1109,8 +1109,3 @@ function act_place_display(a)
     return reqscript('ai-artifacts').place_display({zone_id = id, kind = a.kind or 'pedestal'}, a.dry_run == true)
 end
 
-function act_display_artifact(a)
-    local item, bld = whole_number(a.item_id), whole_number(a.building_id)
-    if not item or not bld then return reject('display_artifact needs item_id and building_id') end
-    return reqscript('ai-artifacts').display_artifact({item_id = item, building_id = bld}, a.dry_run == true)
-end

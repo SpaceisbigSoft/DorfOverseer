@@ -476,7 +476,6 @@ ACTIONS = {
     end,
     -- (item 12) the artifacts shown: display furniture in the AI's rooms, an artifact put on it (lua/ai-artifacts.lua)
     place_display = act_place_display,
-    display_artifact = act_display_artifact,
     -- (D0) the Design track: a landmark's sites, its drawing built, its next stage (ai-bridge-design.lua)
     blueprint_sites = act_blueprint_sites,
     build_blueprint = act_build_blueprint,
@@ -888,7 +887,7 @@ for _, name in ipairs({
     'cavern_logging', 'keep_grove', 'bench_caps',   -- (item10) each dry run counts and changes nothing
     -- (0.105.41, item 11) each dry run counts (and names) and changes nothing
     'clean_contaminants', 'quarantine_syndromes', 'clear_miasma',
-    'place_display', 'display_artifact',   -- (item 12) each dry run checks and returns before it builds or makes a job
+    'place_display',   -- (item 12) each dry run checks and returns before it builds or makes a job
     'hunt_send', 'hunt_recall',   -- (0.105.45) each dry run checks the target and squads, and gives no order
     'build_killzone',   -- (0.105.45) each dry run plans (or counts) and places nothing
     'thirst_unforbid',   -- (0.105.46, I2) its dry run counts the drinks and lets none go

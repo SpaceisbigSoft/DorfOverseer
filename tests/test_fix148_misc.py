@@ -125,21 +125,12 @@ def _():
     assert "why_not" not in row()
     env.citizen_groups = lua.eval("function() return {[1] = true} end")
     env.walk_group = lua.eval("function(x, y, z) if x < 5 then return 2 end return 1 end")
-    r = py(env.display_artifact(T(lua, {"item_id": it.id, "building_id": d.id}), False))
-    assert r.get("rejected") and "reach" in r["error"], r
     assert row()["why_not"] == ["unreachable"] and "out of the citizens' reach" in row()["why"], row()
     env.walk_group = lua.eval("function(x, y, z) return 1 end")
     env.danger_spots = lua.eval("function() return {{x = 2, y = 2, z = 100}} end")
     assert row()["why_not"] == ["near_danger"], row()
     env.danger_spots = lua.eval("function() return {} end")
     assert "why_not" not in row()
-    # a try made, then the display cut off: the display's side
-    r = py(env.display_artifact(T(lua, {"item_id": it.id, "building_id": d.id}), False))
-    assert r["ok"], r
-    d.jobs[1] = None
-    it.flags.in_job = False
-    env.walk_group = lua.eval("function(x, y, z) if x >= 10 then return 0 end return 1 end")
-    assert row()["why_not"] == ["job_gone", "display_unreachable"], row()
 
 
 # --- cavern_way_build -----------------------------------------------------------------------

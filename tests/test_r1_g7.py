@@ -286,31 +286,6 @@ def display_setup(lua, env, w):
     return z, d, it
 
 
-@test("lua: display_artifact in DFHack 53.17 (df.job_role_type.Hauled, no df.job_item_ref.T_role): the job is "
-      "made with the hauled role (A: 45 Lua errors at ai-artifacts.lua:562)")
-def _():
-    need_lua()
-    lua, env, w = art_world(job_role=True, t_role=False)
-    _, d, it = display_setup(lua, env, w)
-    r = env.display_artifact(T(lua, {"item_id": it.id, "building_id": d.id}), False)
-    assert r.ok is True, dict(r)
-    job = w.jobs[1]
-    assert job["items"][1][2] == "Hauled" and job.job_type == "PutItemOnDisplay"
-
-
-@test("lua: no hauled role in this DF at all: refused before any job is made (none left allocated)")
-def _():
-    need_lua()
-    lua, env, w = art_world(job_role=False, t_role=False)
-    _, d, it = display_setup(lua, env, w)
-    made = []
-    lua.execute("local env, made = ...; local new = env.df.job.new; "
-                "env.df.job.new = function(...) made[#made + 1] = 1; return new(...) end", env, made)
-    r = env.display_artifact(T(lua, {"item_id": it.id, "building_id": d.id}), False)
-    assert r.rejected and "hauled job role" in r.error, dict(r)
-    assert len(list(w.jobs.keys())) == 0
-
-
 @test("lua: the report marks an artifact a figure from afar claims (`sought`, remote_claims) and counts the "
       "artifacts at risk (claimed by a civ or a figure); they sort before the rest")
 def _():

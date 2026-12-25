@@ -70,7 +70,7 @@ def longest(out, rule):
 
 
 NOISE = [prop(f"job{i}", 3) for i in range(8)]
-LOW = [prop("artifact_show", 6, {"type": "display_artifact"}), prop("engraving", 7, {"type": "engrave_project"}),
+LOW = [prop("artifact_show", 6, {"type": "show_artifact"}), prop("engraving", 7, {"type": "engrave_project"}),
        prop("noble_rooms", 7, {"type": "give_room"}), prop("trade", 8, {"type": "bring_goods"})]
 
 

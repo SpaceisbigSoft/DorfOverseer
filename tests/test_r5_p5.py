@@ -30,7 +30,7 @@ from harness import code_has, finish, have_lua, skip, test  # noqa: E402
 # (file, the test's title as it starts): each runs the code, no source text unmarked
 CONVERTED = [
     ('test_artifacts.py', '(fix5) the display list is buildings.other.DISPLAY_CASE '),
-    ('test_artifacts.py', 'bridge: place_display and display_artifact in ACTIONS an'),
+    ('test_artifacts.py', 'bridge: place_display in ACTIONS and DRY_OK, the artifact'),
     ('test_b7_floor_wiring.py', '10. the guards: a floor part that is no function (a numb'),
     ('test_b7_floor_wiring.py', '10. every floor part raising at once: the level is place'),
     ('test_b7_floor_wiring.py', '10. floor_release and floor_book_piles run after the sav'),
