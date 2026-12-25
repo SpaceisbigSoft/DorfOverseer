@@ -4,7 +4,7 @@ PART_VERSION = '0.110.0'
 -- The work: ai-defence-works (one engine, the bridges' watcher), ai-defence-plans (where they fit),
 -- ai-defence-audit (what a dwarf can walk to, the switches), ai-defence-breach (a wall opened from outside).
 --   defence_work {kind = refuge | line | room | bolts, spot = "x,y,z" of the way in, n = people}
---   defence_traps {days}: the traps that wait for a mechanic so long, first (ai-defence-traps)
+--   defence_traps {days}: the traps that wait for a mechanic so long, first (ai-defence-audit)
 --   defence_switch {switches = {audit = bool, ...}};  defence_mend {}
 
 local function W() return reqscript('ai-defence-works') end
@@ -34,14 +34,14 @@ FEATURE = {
             return r
         end,
         defence_mend = function(a) return BR().mend(a.dry_run == true) end,
-        defence_traps = function(a) return reqscript('ai-defence-traps').mend(a) end,      -- (0.112 5.6)
+        defence_traps = function(a) return A().traps_mend(a) end,      -- (0.112 5.6)
     },
     dry_ok = {'defence_work', 'defence_switch', 'defence_mend', 'defence_traps'},
     sections = {defence = function()
         local out = W().report()
         out.switches = A().all()
         out.breach = BR().report()
-        local okt, t = pcall(function() return reqscript('ai-defence-traps').report() end)
+        local okt, t = pcall(function() return A().traps_report() end)
         out.traps = okt and t or {error = tostring(t):sub(1, 120)}
         return out
     end},

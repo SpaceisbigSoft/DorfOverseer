@@ -44,7 +44,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     library = {rank = 8, days = 14, spare = true},     -- (0.109.1) only places nobody else wants; none while the ledger is off: paper and books carried to the library (ai-paper library_first)
     stance  = {rank = 9, days = 3, spare = true},      -- (0.110 7.4) the ruler's season: his own small orders (ai-feat-ruler-stance)
     renewal = {rank = 9, days = 3, spare = true},      -- (0.110 9.1) an old field or shop taken down at last (ai-feat-renewal)
-    traps   = {rank = 8, days = 3, spare = true},      -- (0.112) a sprung trap loaded or cleaned at last (ai-defence-traps)
+    traps   = {rank = 8, days = 3, spare = true},      -- (0.112) a sprung trap loaded or cleaned at last (ai-defence-audit)
     stores  = {rank = 8, days = 14, spare = true},     -- (0.109.2) likewise: what a hospital, tavern, temple or display was promised (ai-carry)
 }
 VITAL = 4                         -- ranks up to this one may take the whole ceiling

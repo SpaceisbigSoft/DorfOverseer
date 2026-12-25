@@ -271,7 +271,7 @@ def traps():
     need_lua()
     from lupa.lua53 import LuaRuntime
     lua = LuaRuntime(unpack_returned_tuples=True)
-    return lua, lua.execute(TRAPS, (ROOT / "lua/ai-defence-traps.lua").read_text(encoding="utf-8"))
+    return lua, lua.execute(TRAPS, (ROOT / "lua/ai-defence-audit.lua").read_text(encoding="utf-8"))
 
 
 @test("traps: fallen, jammed, caged-out ones counted with their days; a lever, an unbuilt one and an armed one not; the late jobs go first")
@@ -285,19 +285,19 @@ def _():
     W.trap(5, 3, 0, L([2, 1]))                      # loaded
     W.trap(6, 1, 1, L([2]), 1, None, 0)             # not built yet
     W.trap(7, 1, 1, L([2]), 1, 99)                  # a mechanic is on his way
-    r = back(W.T.report())
+    r = back(W.T.traps_report())
     assert (r["n"], r["out"]) == (5, 4) and r["kinds"]["cage"] == {"n": 2, "out": 1}, r
-    assert not back(W.T.mend(L({"days": 7})))["ok"]
+    assert not back(W.T.traps_mend(L({"days": 7})))["ok"]
     W.tick = W.tick + 8 * DAY
-    r = back(W.T.report())
+    r = back(W.T.traps_report())
     assert {(w["id"], w["days"], w["job"]) for w in r["waits"]} == {(2, 8, True), (3, 8, False), (4, 8, False), (7, 8, True)}, r
-    assert back(W.T.mend(L({"days": 7, "dry_run": True})))["jobs"] == 1 and W.asked[3] is True
-    r = back(W.T.mend(L({"days": 7})))
+    assert back(W.T.traps_mend(L({"days": 7, "dry_run": True})))["jobs"] == 1 and W.asked[3] is True
+    r = back(W.T.traps_mend(L({"days": 7})))
     assert r["ok"] and (W.asked[1], W.asked[2]) == ("traps", 1), r
     W.traps[2].state = 0                            # loaded, and sprung again later: its days begin anew
-    W.T.report()
+    W.T.traps_report()
     W.traps[2].state = 1
-    assert [w["days"] for w in back(W.T.report())["waits"] if w["id"] == 2] == [0]
+    assert [w["days"] for w in back(W.T.traps_report())["waits"] if w["id"] == 2] == [0]
 
 
 def ask(waits, alert=False, **cfg):
