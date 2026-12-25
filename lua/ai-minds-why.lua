@@ -80,13 +80,44 @@ function row(u)
     return out
 end
 
+-- (0.112) What comforts the happy have and the unhappy lack: the thoughts of the last 28 days that ease stress, by head, of
+-- those unhappy or worse and of the rest. Fort B, 25 Dec (the third game): 64 of 99 citizens had the euphoria of drink, by far
+-- the fort's largest comfort, and not one of its eight long unhappy in a whole year.
+-- {low = {n, eased = {"Syndrome 12.5", ...}}, rest = {...}}
+COMFORT_DAYS = 28
+function comforts(rows)
+    local since, sum, n = U.abs_tick() - COMFORT_DAYS * 1200, {low = {}, rest = {}}, {low = 0, rest = 0}
+    for _, r in ipairs(rows) do
+        local g = r.cat <= 2 and 'low' or 'rest'
+        n[g] = n[g] + 1
+        for _, em in ipairs(read(function() return r.u.status.current_soul.personality.emotions end) or {}) do
+            local when, d = read(function() return U.abs_tick(em.year, em.year_tick) end), divider(read(function() return em.type end))
+            if when and when >= since and d and d < 0 then
+                local name = thought(em)
+                sum[g][name] = (sum[g][name] or 0) - (num(read(function() return em.strength end)) or 0) / d
+            end
+        end
+    end
+    local out = {}
+    for g, by in pairs(sum) do
+        local list = {}
+        for k, v in pairs(by) do table.insert(list, {k, v / math.max(1, n[g])}) end
+        table.sort(list, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
+        local eased = {}
+        for i = 1, math.min(8, #list) do eased[i] = ('%s %.1f'):format(list[i][1], list[i][2]) end
+        out[g] = {n = n[g], eased = eased}
+    end
+    return out
+end
+
 function report()
     local day = U.abs_tick() // 1200
-    if CACHE and CACHE.day == day then return {list = CACHE.list, total = CACHE.total} end
-    local cands = {}
+    if CACHE and CACHE.day == day then return {list = CACHE.list, total = CACHE.total, comforts = CACHE.comforts} end
+    local cands, all = {}, {}
     for _, u in ipairs(U.citizens()) do
         local cat = num(read(function() return dfhack.units.getStressCategory(u) end))
         local lt = num(read(function() return u.status.current_soul.personality.longterm_stress end))
+        if cat then table.insert(all, {u = u, cat = cat}) end
         if cat and cat <= 2 and lt then table.insert(cands, {u = u, cat = cat, lt = lt}) end
     end
     table.sort(cands, function(a, b) if a.lt ~= b.lt then return a.lt > b.lt end return a.u.id < b.u.id end)
@@ -95,6 +126,7 @@ function report()
         local r = row(cands[i].u)
         if r then r.cat = cands[i].cat; table.insert(list, r) end
     end
-    CACHE = {day = day, list = list, total = #cands}
-    return {list = list, total = #cands}
+    local soft = read(function() return comforts(all) end)
+    CACHE = {day = day, list = list, total = #cands, comforts = soft}
+    return {list = list, total = #cands, comforts = soft}
 end

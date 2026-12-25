@@ -43,8 +43,13 @@ def turned(memory, now: int, cfg: dict) -> set:
     return {int(k) for k, t in _book(memory).items() if str(k).isdigit() and _int_or_blank(t) is not None and 0 <= now - t < out}
 
 
-def stuck(r: dict, days: int) -> bool:
-    """This row of the section minds: `days` of it and still as unhappy, his long-term stress rising all the while."""
+def stuck(r: dict, days: int, memory=None, cfg: dict | None = None, now: int = 0) -> bool:
+    """This row of the section minds: `days` of it and still as unhappy, his long-term stress rising all the while.
+    (0.112) By his stress itself where it is marked (`health_people_on`): the long-term one rises for the mending too."""
+    if health_on(cfg, "health_people_on"):
+        from planner_people_effect import still
+        n = _int_or_blank(r.get("days"))
+        return n is not None and n >= days and still(memory, r.get("id"), days, now) is True
     d, lt, lt0, cat = (_int_or_blank(r.get(k)) for k in ("days", "lt", "lt0", "cat"))
     return None not in (d, lt, lt0, cat) and d >= days and cat <= 1 and lt - lt0 >= PACE * d
 
@@ -62,9 +67,11 @@ def turn(s: dict, memory, cfg: dict, now: int, proposals: list) -> None:
     held = {r["id"] for r in rows} | turned(memory, now, cfg)
     citizens = _int_or_blank(_d(s.get("dwarves")).get("total")) or 0
     places = max(1, min(int(cfg["homes_minds_quiet_max"]), int(citizens * float(cfg["homes_minds_quiet_share"]))))
+    from planner_people_effect import places as roomy
+    places = roomy(s, cfg, places)
     waits = [x for x in pm.quiet_rows(s, cfg) if x["id"] not in held] if len(rows) >= places else []
     need = int(cfg.get("health_turn_days", 168)) // (2 if waits else 1)
-    late = [r for r in rows if stuck(r, need)]
+    late = [r for r in rows if stuck(r, need, memory, cfg, now)]
     if not late:
         return
     r = max(late, key=lambda r: (r["days"], -r["id"]))

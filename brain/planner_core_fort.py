@@ -382,7 +382,9 @@ def recently_home(s: dict, memory) -> list:
     # first: kept until a long time passes or their mood rises (planner_training)
     from planner_training import never_draft_ids
     never = never_draft_ids(s, memory)
+    from planner_people_effect import mending                       # (0.112) nor the unhappy who mend at home
     first = held + [i for i in never if i not in set(held)]
+    first += [i for i in mending(memory) if i not in set(first)]
     return (first + [i for i in out if i not in set(first)])[:100]
 
 

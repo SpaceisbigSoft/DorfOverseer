@@ -71,6 +71,11 @@ function stress_release(a)
     if u.military.squad_position == 0 then return no('a squad leader stays') end
     local why = in_danger(u)
     if why == false then return no('their stress could not be read') end
+    -- (0.112) unhappy in a squad for `stuck` days without mending (brain/planner_people_effect.py): no wait for worse
+    local okc, cat = pcall(dfhack.units.getStressCategory, u)
+    if not why and (math.tointeger(a.stuck) or 0) >= 84 and okc and type(cat) == 'number' and cat <= 2 then
+        why = ('unhappy in a squad for %d days'):format(a.stuck)
+    end
     if not why then return no('not near breaking') end
     local sq = df.squad.find(u.military.squad_id)
     if not sq then return no('their squad could not be read') end
@@ -106,6 +111,11 @@ local function mind(u)
     local okc, cat = pcall(dfhack.units.getStressCategory, u)
     local okl, lt = pcall(function() return u.status.current_soul.personality.longterm_stress end)
     return okc and type(cat) == 'number' and cat or nil, okl and type(lt) == 'number' and lt or nil
+end
+
+local function stress_of(u)
+    local ok, v = pcall(function() return u.status.current_soul.personality.stress end)
+    return ok and type(v) == 'number' and v or nil
 end
 
 local function name_of(u) local U = UT(); return U.name_of_raw(u, dfhack.df2utf) end   -- (r6) ai-util's, not protected
@@ -169,6 +179,12 @@ function minds_section()
     for _, id in ipairs((function() local k = {} for i in pairs(d.list) do table.insert(k, i) end table.sort(k) return k end)()) do
         local e, u = d.list[id], df.unit.find(tonumber(id))
         local why, mark = quiet_over(u)
+        -- (0.112) the mark was there before him, one of the AI's crews' (game 2: the hall crew let Sazir go on his sixth
+        -- day, "cleared by you", and he was refused for a season): from now on it is his
+        if why == 'cleared' and e.had and focus(u, true) then
+            e.had, changed = nil, true
+            why, mark = quiet_over(u)
+        end
         local cat, lt
         if u then cat, lt = mind(u) end
         if why then
@@ -182,7 +198,8 @@ function minds_section()
             carry_off(u, e)                      -- the work details give them back
             if #e.off ~= n then changed = true end
             table.insert(out.list, {id = tonumber(id), name = name_of(u), days = (now - (tonumber(e.since) or now)) // 1200,
-                                    cat0 = e.cat0, cat = cat, lt0 = e.lt0, lt = lt})
+                                    cat0 = e.cat0, cat = cat, lt0 = e.lt0, lt = lt,
+                                    stress_now = u and stress_of(u) or nil})
         end
     end
     for id, at in pairs(d.out) do
@@ -238,7 +255,7 @@ function mind_quiet(a)
     if cat > 1 then return no('not very unhappy') end
     local n = 0
     for _ in pairs(d.list) do n = n + 1 end
-    if n >= math.min(6, math.tointeger(a.max) or 1) then return no(('%d already on lighter days'):format(n)) end
+    if n >= math.min(8, math.tointeger(a.max) or 1) then return no(('%d already on lighter days'):format(n)) end
     local okf, had = pcall(function() return u.flags4.only_do_assigned_jobs end)
     if not okf then return no('this DF has no "only do assigned jobs"') end
     local out = {ok = true, unit_id = id, name = name_of(u), cat = cat, longterm = lt}

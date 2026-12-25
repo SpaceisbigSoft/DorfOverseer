@@ -448,13 +448,18 @@ def danger_release(s: dict, memory, cfg: dict, proposals: list) -> None:
         return
     going = {p.action.get("unit_id") for p in proposals
              if p.action.get("type") in ("squad_release", "squad_swap", "stress_release")}
-    for x in danger_rows(s, cfg):
+    from planner_people_effect import soldiers
+    for x in danger_rows(s, cfg) + soldiers(s, memory, cfg, abs_tick(s)):       # (0.112) and who does not mend in a squad
         if x["id"] in going:
             continue
         p = Proposal("stress_danger", {"type": "stress_release", "unit_id": x["id"]},
                      f"{x.get('name') or x['id']} is {str(x['stress']).replace('_', ' ')} (long-term stress "
                      f"{_n(x.get('longterm'))}) in a squad: out of it before it comes to a tantrum, and not drafted "
                      "again until content", 2)
+        if x.get("stuck"):
+            p.action["stuck"] = x["stuck"]
+            p.reason = (f"{x.get('name') or x['id']} has been {str(x['stress']).replace('_', ' ')} in a squad for {x['stuck']} days and does "
+                        "not mend there: home, and not drafted again until content")
         if _refused_wait(memory, p, abs_tick(s)) is None:
             proposals.append(p)
             return
