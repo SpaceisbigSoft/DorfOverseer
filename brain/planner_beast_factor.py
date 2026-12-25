@@ -81,6 +81,11 @@ def learned_factor(ff, t: dict) -> float:
     if not isinstance(ff, dict):
         ff = _d(getattr(ff, "fight_factor", None))
     t = _d(t)
+    from planner_fight_record import KEY, race_of          # (0.110 5.7) an ordinary invader: by its race
+    race = race_of(t)
+    got = ff.get(KEY + race) if race else None
+    if isinstance(got, (int, float)) and not isinstance(got, bool) and got > 0:
+        return float(got)
     kind = fight_key(t)
     traits = fight_traits(t)
 

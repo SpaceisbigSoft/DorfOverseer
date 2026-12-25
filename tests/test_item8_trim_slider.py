@@ -31,6 +31,7 @@ import planner_defence_floor as DF  # noqa: E402
 from planner_squad_trim import trim_plan  # noqa: E402
 from digest import normalize  # noqa: E402
 
+PLANNER_CONFIG["gear_afford_on"] = False       # (0.110 1.8) the pace of before; the new one: test_110_army_size
 CFG = dict(PLANNER_CONFIG)
 DAY = 1200
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))

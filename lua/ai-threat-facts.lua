@@ -324,6 +324,7 @@ function raw_facts(race, caste)
         FACTS_CACHE[key] = v
         return v
     end
+    pcall(function() v.race = cr.creature_id end)      -- (0.110 5.7) the odds learn by race (planner_fight_record)
     -- attacks
     local list = {}
     for _, a in ipairs(vec(c.body_info.attacks)) do

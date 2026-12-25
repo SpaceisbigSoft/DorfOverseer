@@ -1,4 +1,4 @@
-"""Each squad fight's estimate beside its outcome, for calibration (brain/planner_fight_record.py). Reads only."""
+"""Each squad fight's estimate beside its outcome, for calibration (brain/planner_fight_record.py), and what it teaches the odds."""
 from __future__ import annotations
 
 import planner_fight_record as fr

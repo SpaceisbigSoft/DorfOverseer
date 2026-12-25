@@ -1,0 +1,199 @@
+"""planner_army_size (0.110, 1.8): an army the fort can afford.
+
+The night of 24 Dec: 65 to 73 soldiers of about 101 adults for five years in all four
+forts, 31 civilians holding every trade, 65% of the adults asked for by the slider alone.
+The owner, 24 Dec 22:56: at least 45% of the adults stay workers, at Extreme Militarism too.
+
+  * the cap: the adults less `gear_afford_workers` of them (planner_military_squads.civilian_cap);
+    the training squad's volunteers are no workers either;
+  * steady numbers: the wanted number swung (A: 52, 66, 52, 85, 56 within two years: a need, an
+    enemy, a mission), each swing drafted a few and each return sent others home. Drafting goes
+    by the lowest number of the last two weeks, sending home by the highest of the last four, so
+    between the two nothing moves. A real danger's floor and the guard of 3 count at once; a
+    slider moved starts afresh;
+  * there within a season: a green squad the AI made (and only such) goes home whole, one in
+    `gear_afford_squad_days`; the rest a few a week, out of the greenest squad first. Veterans go
+    last, and only while the workers are under their floor;
+  * who may be drafted: lua/ai-army.lua may_draft; here `may_draft(report, unit id)`.
+`gear_afford_on` False: as in 0.109.5 (the bridge is told: army_mode)."""
+
+from __future__ import annotations
+
+import math
+
+from digest import _d, _l
+from planner_core import TICKS_PER_DAY, Proposal, abs_tick, is_ranged
+from planner_gear_state import gear_mem, on
+
+__all__ = ["CONFIG", "may_draft", "workers_floor", "held_numbers", "army_trim", "army_mode", "fill_first", "book_disband"]
+
+CONFIG = {
+    "gear_afford_on": True,            # (0.110 1.8) all of the above
+    "gear_afford_workers": 0.45,       # of the adults stay outside the squads, whatever the Militarism
+    "gear_afford_margin": 3,           # soldiers over the number before any goes home...
+    "gear_afford_week": 6,             # ...then this many a week
+    "gear_afford_squad_days": 14,      # a green squad home whole, one in so many days
+    "gear_afford_green": 5.0,          # mean weapon skill under this: green
+}
+WEEK = 7 * TICKS_PER_DAY
+
+
+def _n(v) -> int | None:
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def may_draft(s: dict, unit_id) -> bool | None:
+    """May this dwarf be put in a squad (or taken off his work)? False too for one of the best few
+    miners, smiths, smelters, fuel makers, masons and cooks. None: the report doesn't say."""
+    m = _d(_d(s).get("military"))
+    ids, pool = m.get("draft_ids"), _n(m.get("draft_pool"))
+    if isinstance(ids, dict) and not ids:
+        ids = []
+    if not isinstance(ids, list) or (pool is not None and pool != len(ids)):
+        return None
+    return unit_id in ids
+
+
+def workers_floor(s: dict, cfg: dict, adults: int, before: int) -> int:
+    """The workers kept (`before`: the floor by the older settings)."""
+    if not on(cfg, "gear_afford_on"):
+        return before
+    mil = _d(s.get("military"))
+    apart = max(0, (_n(mil.get("soldiers_all")) or 0) - (_n(mil.get("soldiers")) or 0))
+    return max(before, math.ceil(adults * float(cfg.get("gear_afford_workers", 0.45)) - 1e-9) + apart)
+
+
+def held_numbers(s: dict, memory, cfg: dict, want: int, floor_: dict, cap: int | None) -> tuple[int, int]:
+    """(the number to draft up to, the number to send home down to)."""
+    if memory is None or not on(cfg, "gear_afford_on"):
+        return want, want
+    m, week = gear_mem(memory), abs_tick(s) // WEEK
+    rows = [r for r in _l(m.get("wants")) if isinstance(r, list) and len(r) == 3 and week - 4 <= r[0] <= week]
+    if rows and rows[-1][0] == week:
+        rows[-1] = [week, min(rows[-1][1], want), max(rows[-1][2], want)]
+    else:
+        rows.append([week, want, want])
+    m["wants"] = rows
+    low = min(r[1] for r in rows if r[0] >= week - 2)
+    if float(_d(floor_).get("real") or 0) > 0:
+        low = max(low, int(floor_.get("soldiers") or 0))
+    low = min(want, max(low, int(cfg.get("guard_min_soldiers", 3))))
+    high = max(r[2] for r in rows)
+    if cap is not None:
+        high = max(want, min(high, cap))
+    return low, high
+
+
+def _trimmed(memory, now: int, days: float) -> int:
+    from planner_squad_trim import trimmed_since
+    return trimmed_since(memory, now, days)
+
+
+def _skill(q: dict) -> float:
+    v = _d(q.get("power")).get("skill")
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 99.0
+
+
+def _green(s: dict, memory, cfg: dict, squads: list) -> list:
+    """The green melee squads the AI itself made, the greenest first."""
+    made = set(getattr(memory, "squads_made", None) or [])
+    top = float(cfg.get("gear_afford_green", 5.0))
+    rows = [q for q in squads if q.get("id") in made and q.get("ai_uniform") and int(q.get("members") or 0) > 0
+            and not is_ranged(q) and not q.get("orders") and not q.get("training") and _skill(q) < top]
+    return sorted(rows, key=lambda q: (_skill(q), -int(q["members"]), q["id"]))
+
+
+def _whole(s: dict, memory, cfg: dict, squads: list, over: int, now: int) -> tuple[dict, list] | None:
+    """(the squad to send home whole, the squads that take its veterans)."""
+    t = gear_mem(memory).get("disbanded_at")
+    if isinstance(t, int) and 0 <= now - t < float(cfg.get("gear_afford_squad_days", 14)) * TICKS_PER_DAY:
+        return None
+    rows = {r.get("id"): r for r in _l(_d(s.get("army")).get("squads")) if isinstance(r, dict)}
+    for q in _green(s, memory, cfg, squads):
+        r = _d(rows.get(q["id"]))
+        if (r.get("office") != "MILITIA_CAPTAIN" or r.get("away") or r.get("here") != q["members"]
+                or int(q["members"]) - int(_n(r.get("vets")) or 0) > over):
+            continue
+        into = [x["id"] for x in squads if x.get("id") != q["id"] and x.get("ai_uniform") and not is_ranged(x)
+                and not x.get("orders") and not x.get("training") and x.get("leader")
+                and 0 < int(x.get("members") or 0) < min(10, int(x.get("size") or 10))
+                and _skill(x) >= float(cfg.get("gear_afford_green", 5.0))]
+        return q, into[:6]
+    return None
+
+
+def army_trim(s: dict, memory, cfg: dict, have: int, want: int, squads: list, mil: dict, militarism: float,
+              floor_: dict, any_reach: bool, berserk_now: bool, proposals: list, notes: list, tag: str = "") -> None:
+    """`have` soldiers, `want` the held number: a green squad home whole, or a few men, or why none now."""
+    over, now = have - want, abs_tick(s)
+    begun = _trimmed(memory, now, 28) > 0
+    if over <= 0 or (over <= int(cfg.get("gear_afford_margin", 3)) and not begun):
+        return
+    head = f"{have} soldiers, the fort wants {want}"
+    from planner_squad_trim import green_left, hold_why
+    why = hold_why(s, memory, cfg, floor_, any_reach, berserk_now)
+    if why is not None:
+        if why:
+            notes.append(f"{head}: {why}")
+        return
+    whole = _whole(s, memory, cfg, squads, over, now)
+    if whole:
+        q, into = whole
+        act = {"type": "squad_trim", "count": int(q["members"]), "disband": q["id"]}
+        if into:
+            act["into"] = into
+        proposals.append(Proposal("squad_trim", act,
+                                  f"{head}{tag}: {q.get('name') or 'squad ' + str(q['id'])} (mean skill "
+                                  f"{_skill(q):g}, the greenest the AI made) goes back to work whole, its veterans "
+                                  "to the other squads", 5))
+        return
+    week = _trimmed(memory, now, 7)
+    room = int(cfg.get("gear_afford_week", 6)) - week
+    if room <= 0:
+        notes.append(f"{head}: {week} sent home this week already: more next week")
+        return
+    from planner_military_squads import civilian_cap
+    act = {"type": "squad_trim", "count": min(over, int(cfg.get("max_trim_per_cycle", 2)), room)}
+    veterans = militarism >= cfg["trim_veterans_militarism"]
+    who = "the unhappiest and least skilled first"
+    if veterans:
+        green = green_left(mil, cfg, have)
+        cap = civilian_cap(s, cfg)
+        act["longing_too"] = True
+        if green is not None and green <= 0 and (cap is None or have <= cap):
+            notes.append(f"{head}: all of them are veterans or squad leaders, and workers enough are left: they stay")
+            return
+        if green is not None and green <= 0:
+            act.update(vets_last=True, veterans_stay=True, count=min(act["count"], have - cap))
+            who = "only veterans are left and the workers are too few: the least skilled first"
+        else:
+            act["veterans_stay"] = True
+            act["count"] = min(act["count"], act["count"] if green is None else green)
+            who = "the least skilled first, the veterans and the crossbow squads kept"
+    first = next(iter(_green(s, memory, cfg, squads)), None)
+    if first:
+        act["first"] = first["id"]
+    proposals.append(Proposal("squad_trim", act, f"{head} (Militarism {int(militarism):+d}{tag}): {act['count']} go "
+                              f"back to work, {who} ({week + act['count']} this week)", 5))
+
+
+def fill_first(cfg: dict, open_: list) -> list:
+    """The squads with room, those with men before one that was sent home whole."""
+    if not on(cfg, "gear_afford_on"):
+        return open_
+    return sorted(open_, key=lambda r: int(r[0].get("members") or 0) == 0)
+
+
+def book_disband(action: dict, reply: dict, memory, now) -> None:
+    """(the feature's record hook)"""
+    if _d(action).get("type") == "squad_trim" and action.get("disband") is not None and isinstance(now, int):
+        gear_mem(memory)["disbanded_at"] = now
+
+
+def army_mode(s: dict, cfg: dict, proposals: list) -> None:
+    """The bridge's side of the switch: the trades' best kept out of the draft."""
+    has, want = _d(s.get("army")).get("trades"), on(cfg, "gear_afford_on")
+    if isinstance(has, bool) and has != want:
+        proposals.append(Proposal("army_mode", {"type": "army_mode", "trades": want},
+                                  "the best at the fort's trades " + ("are" if want else "aren't") + " kept out of the "
+                                  "draft: as the AI's settings have it", 2))

@@ -2,7 +2,13 @@
 
 The siege bench of 24 Dec was judged 1.2x and ended 47 killed, nobody lost; the night's journals
 could not say whether that is usual: `combat_result` has no estimate and a sortie's names only the
-enemies left when the gates were last opened (1 of 50 there). Reads only: no rule uses it.
+enemies left when the gates were last opened (1 of 50 there).
+
+(0.110 5.7) Each such fight teaches the odds (`fightrec_learn_on`): forty enemies judged 1.01x were
+beaten 40 to 0, and the next forty would have been judged 1.01x again, the squads held back behind
+the gates. What a fight says of its enemies' race goes into memory.fight_factor["race:GOBLIN"], which
+planner_beast_factor.learned_factor reads for an invader that is no great danger: every rule that
+weighs squads against an army has it. `lesson` says how much a fight may teach.
 
   note_order     a kill order the game took (the features' record hook): the fight it belongs to (its
                  enemies overlap), who went and the odds of every squad out on it, by planner_matchup.judge.
@@ -19,10 +25,21 @@ read). killed, by_fort, left, lost, soldiers_now, days."""
 
 from __future__ import annotations
 
+import math
+
 from digest import _d, _l
 from planner_core import TICKS_PER_DAY, abs_tick
 
-CONFIG = {"fightrec_on": True}
+CONFIG = {
+    "fightrec_on": True,
+    "fightrec_learn_on": True,         # (0.110 5.7) the fights with ordinary invaders teach the odds
+    "fightrec_learn_min": 3,           # enemies in a fight before it teaches anything
+}
+FACTOR_LO, FACTOR_HI = 0.5, 3.0        # a race is never taken as weaker or stronger than this
+KEY = "race:"
+# (the share of the soldiers sent who died, the odds a fight won so stood for): none dead is a clear win,
+# a third dead an even fight
+WON = ((0.0, 2.5), (0.05, 2.0), (0.15, 1.5), (0.3, 1.2), (1e9, 1.0))
 OPEN_MAX, IDS_MAX = 4, 80         # fights under way, and enemies in each (the feature's memory stays small)
 IDLE = TICKS_PER_DAY              # no squad out at them this long: over
 _NOW: dict = {}                   # the cycle's report (not saved): the record hook gets none
@@ -60,13 +77,79 @@ def estimate(s: dict, memory, rows: list, squads: list) -> dict:
     size = [int(q.get("members") or 0) for q in squads]
     skill = sum(n * float(_d(q.get("power")).get("skill") or 0) for n, q in zip(size, squads))
     base = sum(threat_power({k: t.get(k) for k in ("size", "kinds", "great_danger")}) for t in rows)
-    return {"n": len(rows), "need": round(j["need"], 1), "base": round(base, 1), "army": round(j["army"], 1),
+    raw = judge(rows, squads)["need"]            # (0.110) without what was learned: a lesson starts from here
+    return {"n": len(rows), "need": round(j["need"], 1), "raw": round(raw, 1), "base": round(base, 1), "army": round(j["army"], 1),
             "ratio": round(j["ratio"], 2), "squads": len(squads), "soldiers": sum(size),
             "skill": round(skill / max(1, sum(size)), 1)}
 
 
+def race_of(t: dict) -> str:
+    """The race an ordinary invader is learned by ("": a great danger, an animal, or not read)."""
+    t = _d(t)
+    if not t.get("invader") or t.get("great_danger") or t.get("animal") or t.get("transformed"):
+        return ""
+    return ("UNDEAD " if "Undead" in _l(t.get("kinds")) else "") + str(t.get("race") or "")[:30] if t.get("race") else ""
+
+
+def lesson(line: dict, f_now: float) -> tuple[float, float] | None:
+    """(how strong this fight says they were against the plain reckoning, its weight), or None: it says
+    nothing. A fight won without a loss is only a bound (they were no stronger than that): it lowers,
+    never raises. One lost counts double."""
+    e = _d(line.get("est_most")) or _d(line.get("est"))
+    n, men = int(line.get("n") or 0), int(e.get("soldiers") or 0)
+    raw, army = float(e.get("raw") or 0), float(e.get("army") or 0)
+    if n <= 0 or men <= 0 or raw <= 0 or army <= 0:
+        return None
+    dead = int(line.get("lost") or 0) / men
+    weight = min(1.0, n / 20.0)
+    if not line.get("left") and int(line.get("by_fort") or 0) * 2 >= n:
+        f = army / raw / next(v for top, v in WON if dead <= top)
+        if dead == 0 and f >= f_now:
+            return None
+    elif int(line.get("left") or 0) * 2 >= n and dead >= 0.15:
+        f = army / raw / (0.6 if dead >= 0.3 else 0.8)
+        if f <= f_now:
+            return None
+    else:
+        return None                              # called back, traps' work, or they went away: not the squads' measure
+    f = min(FACTOR_HI, max(0.3, f))
+    return f, weight * (2.0 if f > f_now else 1.0)
+
+
+def learn(memory, line: dict, races: dict, least: int = 3) -> str:
+    """One fight's lesson for each race in it, by its share. The words, or ""."""
+    n = sum(v for v in races.values() if isinstance(v, int))
+    if n < least:
+        return ""
+    ff = memory.fight_factor if isinstance(getattr(memory, "fight_factor", None), dict) else {}
+    said = []
+    for race, k in sorted(races.items()):
+        key = KEY + race
+        was = ff.get(key) if isinstance(ff.get(key), (int, float)) else 1.0
+        got = lesson(line, was)
+        if got is None:
+            continue
+        w0 = 1.0 + (ff.get(key + "#n") if isinstance(ff.get(key + "#n"), (int, float)) else 0.0)
+        w = got[1] * k / n
+        f = math.exp((w0 * math.log(was) + w * math.log(got[0])) / (w0 + w))
+        ff[key], ff[key + "#n"] = round(min(FACTOR_HI, max(FACTOR_LO, f)), 3), round(min(5.0, w0 - 1.0 + w), 2)
+        said.append(f"{race.lower()} {was:g} to {ff[key]:g}")
+    if said:
+        memory.fight_factor = ff
+    return ", ".join(said)
+
+
+def forget(memory) -> None:
+    """Switched off: nothing learned so is read."""
+    ff = getattr(memory, "fight_factor", None)
+    for k in [k for k in ff if str(k).startswith(KEY)] if isinstance(ff, dict) else []:
+        del ff[k]
+
+
 def note_cycle(s: dict, memory, cfg: dict) -> None:
-    _NOW["s"] = s
+    _NOW["s"], _NOW["cfg"] = s, cfg
+    if memory is not None and not cfg.get("fightrec_learn_on", True):
+        forget(memory)
 
 
 def note_order(action: dict, reply: dict, memory, now: int) -> None:
@@ -92,6 +175,10 @@ def note_order(action: dict, reply: dict, memory, now: int) -> None:
             if n not in f["names"] and len(f["names"]) >= 8:
                 n = "others"
             f["names"][n] = f["names"].get(n, 0) + 1
+            r = race_of(t)
+            if r:
+                by = f.setdefault("races", {})
+                by[r] = by.get(r, 0) + 1
     f["on"] = now
     sid, squads = action.get("squad_id"), _squads(s)
     if sid not in f["sq"]:
@@ -150,5 +237,19 @@ def closed(s: dict, memory) -> list[dict]:
         line["text"] = (f"fight: {len(f['sq'])} squad(s) at {line['n']} enemies, judged {e.get('ratio')}x: "
                         f"{line['killed']} killed, {line['left']} left, {line['lost']} of the fort's killed by them, "
                         f"{days} day(s)")
+        won = line["left"] == 0 and line["by_fort"] * 2 >= line["n"]
+        most = _d(f.get("est_most")).get("ratio")
+        if line["n"] >= 3 and isinstance(most, (int, float)):
+            # the ledger the milestone asks for: fights won of those judged so
+            led = memory.ext["fightrec"].setdefault("judged", {})
+            r = led.setdefault("2x or better" if most >= 2 else "1x to 2x" if most >= 1 else "under 1x", [0, 0])
+            r[0], r[1] = r[0] + won, r[1] + 1
+            line["judged"] = {k: list(v) for k, v in led.items()}
+        cfg = _d(_NOW.get("cfg"))
+        if cfg.get("fightrec_learn_on", True):
+            got = learn(memory, line, _d(f.get("races")), int(cfg.get("fightrec_learn_min", 3)))
+            if got:
+                line["learned"] = got
+                line["text"] += f"; the odds learn from it (their strength: {got})"
         out.append(line)
     return out

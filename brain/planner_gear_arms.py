@@ -174,7 +174,9 @@ def arms_truth(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
                            int(cfg.get("gear_ahead", 5))))
     leather = [q for q in squads if "leather" in str(q.get("ai_uniform") or "").lower() and (q.get("members") or 0) > 0]
     metal_n = sum(int(q.get("members") or 0) for q in squads if "metal" in str(q.get("ai_uniform") or "").lower())
-    taken = squads if on(cfg, "gear_any_weapon_on") else None       # whose uniforms say which spare weapons count
+    from planner_squad_arms import apart                 # (0.110 7.4) squads with a weapon of their own: their own rule
+    foot_, own_bare = apart(memory, cfg, squads)
+    taken = foot_ if on(cfg, "gear_any_weapon_on") else None        # whose uniforms say which spare weapons count
     kinds = ["weapons", "body", "helms"]
     if "legged" in gear and metal_n:
         kinds += ["shields", "boots", "gloves", "pants"]   # (a leather uniform takes none of these)
@@ -185,7 +187,7 @@ def arms_truth(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
         held = int(gear.get(worn) or 0)
         if kind == "weapons":
             recipe = GEAR_WEAPONS[rules_["gear_weapon"]]
-            need, given, free = max(0, soldiers - ranged), _melee_given(s, gear), _spare_weapons(gear, rules_, taken)
+            need, given, free = max(0, soldiers - ranged - own_bare), _melee_given(s, gear), _spare_weapons(gear, rules_, taken)
             held = max(0, held - int(gear.get("ranged_armed") or 0))
         else:
             slot = _slot(gear, kind)
@@ -206,7 +208,7 @@ def arms_truth(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
         empty = need - given
         over = 0
         if kind == "weapons" and taken is not None:
-            split = spare_split(gear, rules_, squads, empty)
+            split = spare_split(gear, rules_, foot_, empty)
             if split["lack"]:                         # what no empty place takes is no spare for them
                 free, over = min(free, empty - split["lack"]), split["other"]
         missing = empty - free // pair - order
@@ -223,7 +225,7 @@ def arms_truth(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
         rows.append({"kind": kind, "recipe": recipe, "words": words, "need": need, "given": given, "held": held,
                      "spare": free, "order": order, "empty": empty, "target": target, "missing": max(0, missing)})
     by = {r["kind"]: r for r in rows}
-    _upgrade(s, cfg, rules_, gear, squads, by)
+    _upgrade(s, cfg, rules_, gear, foot_, by)
     if leather and gear.get("forges"):
         # the next squad to go from leather to metal: its shirts and helms lie
         # ready for all of it (planner_military dresses it once they do)
@@ -486,15 +488,17 @@ def draft_pace(s: dict, memory, cfg: dict, rules_: dict, citizens: int,
     ranged = [q for q in squads if is_ranged(q)]
     seats = sum(max(int(q.get("size") or 0), int(q.get("members") or 0)) for q in ranged)
     bows = min(seats, max(int(_n(gear.get("crossbows_total")) or 0), int(gear.get("ranged_armed") or 0)))
+    from planner_squad_arms import apart                 # (0.110 7.4)
+    all_squads, (squads, own_bare) = squads, apart(memory, cfg, squads)
     melee = _melee_given(s, gear) + _spare_weapons(gear, rules_, squads if on(cfg, "gear_any_weapon_on") else None)
     axes_due = bows_due = 0
     if not _cannot_make(s, memory, cfg, None):
         axes_due = queued(s, {GEAR_WEAPONS[rules_["gear_weapon"]]})
     if ranged:
         bows_due = min(max(0, seats - bows), queued(s, CROSSBOWS))
-    coming, train_n = axes_due + bows_due, _training(squads)
+    coming, train_n = axes_due + bows_due, _training(all_squads)
     shooters = sum(int(q.get("members") or 0) for q in ranged)
-    fighters = max(0, sum(int(q.get("members") or 0) for q in squads) - shooters - train_n)
+    fighters = max(0, sum(int(q.get("members") or 0) for q in all_squads) - shooters - train_n - own_bare)
     room = {False: max(0, melee + axes_due - fighters), True: max(0, bows + bows_due - shooters),
             "guard": floor}
     if on(cfg, "gear_any_weapon_on"):

@@ -539,9 +539,11 @@ function act_squad_swap(a)
 end
 
 function act_squad_trim(a)
+    if a.disband then return reqscript('ai-army').disband(a, txt) end      -- (0.110 1.8)
     local n = int_in(a.count, 1, 5)
     if not n then return reject('squad_trim needs count 1-5') end
-    return reqscript('ai-military').trim(n, a.dry_run == true, txt, a.veterans_stay == true, a.longing_too == true)
+    return reqscript('ai-military').trim(n, a.dry_run == true, txt, a.veterans_stay == true, a.longing_too == true,
+        {first = whole_number(a.first), vets_last = a.vets_last == true})
 end
 
 function act_squad_fill(a)
@@ -552,14 +554,14 @@ function act_squad_fill(a)
         local u = whole_number(v)
         if u then avoid[u] = true end
     end
-    return reqscript('ai-military').fill(id, n, txt, avoid, a.strict == true, a.keen_only == true)   -- (0.104.168)
+    return reqscript('ai-military').fill(id, n, txt, avoid, a.strict == true, a.keen_only == true, nil, a.guard == true)   -- (0.104.168)
 end
 
 -- A squad given a barracks to train in (lua/ai-military.lua).
 function act_squad_barracks(a)
     local sid, zid = whole_number(a.squad_id), whole_number(a.zone_id)
     if not sid or not zid then return reject('squad_barracks needs squad_id and zone_id') end
-    return reqscript('ai-military').assign_barracks(sid, zid, a.dry_run == true)
+    return reqscript('ai-military').assign_barracks(sid, zid, a.dry_run == true, a.walk == true)
 end
 
 -- (0.87) DF's standing orders that answer residency and citizenship

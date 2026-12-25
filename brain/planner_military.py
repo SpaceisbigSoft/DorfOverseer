@@ -294,12 +294,15 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     # squad screen does; one squad a cycle
     # a crossbow squad also trains at an archery range
     rngs = [b for b in _l(mil.get("ranges")) if isinstance(b, dict) and b.get("id") is not None]
+    from planner_squads_train import rooms_for     # (0.110 1.7) only a room the squad can walk to
+    walk = {"walk": True} if cfg.get("gear_on", True) and cfg.get("gear_walk_on", True) else {}
     if rngs:
         at_range = {sid for b in rngs for sid in _l(b.get("squads"))}
         for q in squads:
-            if is_ranged(q) and q.get("id") is not None and q["id"] not in at_range and (q.get("members") or 0) > 0:
+            near = rooms_for(s, cfg, q.get("id"), rngs)
+            if is_ranged(q) and q.get("id") is not None and q["id"] not in at_range and (q.get("members") or 0) > 0 and near:
                 proposals.append(Proposal("barracks_assign", {"type": "squad_barracks", "squad_id": q["id"],
-                                                              "zone_id": (min(rngs, key=lambda b: len(_l(b.get("squads")))) if cfg.get("gear_on", True) else rngs[0])["id"]},
+                                                              "zone_id": (min(near, key=lambda b: len(_l(b.get("squads")))) if cfg.get("gear_on", True) else near[0])["id"], **walk},
                                           f"{q.get('name') or 'a squad'} shoots crossbows: train at the archery range", 4))
                 break
     bks = [b for b in _l(mil.get("barracks")) if isinstance(b, dict) and b.get("id") is not None]
@@ -309,10 +312,11 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         from planner_barracks_left import left_alone
         using |= left_alone(mil, squads, memory, cfg)              # (0.109.5)
         for q in squads:
-            if q.get("id") is not None and q["id"] not in using and (q.get("members") or 0) > 0:
-                b = min(bks, key=lambda b: len(_l(b.get("squads"))))
+            near = rooms_for(s, cfg, q.get("id"), bks)
+            if q.get("id") is not None and q["id"] not in using and (q.get("members") or 0) > 0 and near:
+                b = min(near, key=lambda b: len(_l(b.get("squads"))))
                 proposals.append(Proposal("barracks_assign", {"type": "squad_barracks", "squad_id": q["id"],
-                                                              "zone_id": b["id"]},
+                                                              "zone_id": b["id"], **walk},
                                           f"{q.get('name') or 'a squad'} has no barracks: train there and keep its "
                                           "gear on the armour stands and racks", 4))
                 break
@@ -354,10 +358,16 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     cap = civilian_cap(s, cfg)                                                    # (0.105.2) enough left to work
     if cap is not None and not any_reach:
         want = min(want, max(cap, base_want) if cfg.get("gear_guard_on", True) else cap)   # (0.106.2) soldiers_wanted capped it, the danger's few and the guard past it
+    # (0.110 1.8) drafted up to the low of the last weeks, sent home down to the high
+    from planner_army_size import army_trim, fill_first, held_numbers
+    afford, lift, want_max = cfg.get("gear_on", True) and cfg.get("gear_afford_on", True), max(0, want - base_want), want
+    if afford and want >= base_want:
+        base_want, want_max = held_numbers(s, memory, cfg, base_want, floor_, cap)
+        want, want_max = base_want + lift, want_max + lift
     # (0.102) an army bigger than the fort wants (Militarism lowered, the fort
     # shrank) gives soldiers back to work a few at a time, while all is quiet.
     # Monastery kept 49 soldiers at Militarism -60 (it wanted ~10).
-    over = have - want
+    over = have - want_max
     from planner_war_hold import arm_check, armed_count
     try:
         arm_why, arm_lift = arm_check(s, cfg, rules_, memory)
@@ -377,7 +387,11 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     # adults with 14 keen civilians, the trim never ran. The trim goes on down
     # to the wanted number once begun, a squad's worth a season at most.
     # (0.109.1: the missions unread: who is away isn't known, and the wanted number is too low)
-    if over > 0 and rules_["fill_squads"] and "missions" not in _d(s.get("_errors")):
+    may_trim = over > 0 and rules_["fill_squads"] and "missions" not in _d(s.get("_errors"))
+    if may_trim and afford:
+        army_trim(s, memory, cfg, have, want_max, squads, mil, traits.get("militarism", 0) or 0, floor_, any_reach,
+                  berserk_now, proposals, notes, floor_tag)
+    elif may_trim:
         from planner_squad_trim import green_left, trim_plan
         veterans = (traits.get("militarism", 0) or 0) >= cfg["trim_veterans_militarism"]
         trim = trim_plan(s, memory, cfg, have, want, floor_, any_reach, berserk_now,
@@ -444,6 +458,10 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
             open_ = [(q, min(n, max(room["axes"] if "axes" in room and not is_ranged(q) and axes_only(q)
                                     else room[is_ranged(q)], guard))) for q, n in open_]
             open_ = [(q, n) for q, n in open_ if n > 0]
+            from planner_squad_arms import room_of           # (0.110 7.4) maces for the squad of maces
+            mace = [(q, n, room_of(memory, cfg, _d(mil.get("gear")), q)) for q, n in open_]
+            open_ = [(q, n if r is None else min(n, max(r, guard))) for q, n, r in mace if r is None or max(r, guard) > 0]
+        open_ = fill_first(cfg, open_)
         if open_:
             q, n = open_[0]
             count = min(n, want - have, cfg["max_fill_per_cycle"], n if pace is None else pace - have)
@@ -460,8 +478,10 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
             home = recently_home(s, memory)              # (0.104.138) not those just sent home
             if home:
                 act["avoid"] = home
+            if afford and have < cfg.get("guard_min_soldiers", 3):
+                act["guard"] = True           # (0.110 1.8) the guard of 3 may take one of the best at a trade
             from planner_draft_pool import draft_pool_left     # (R30c item24)
-            pool = draft_pool_left(mil, home)
+            pool = None if act.get("guard") else draft_pool_left(mil, home)
             if pool == 0 and q.get("leader"):
                 # (R30c item24) every dwarf the fill could draft was sent home lately
                 # (the report's `draft_ids` less `avoid`): A asked 78 times in 3 h,
@@ -556,7 +576,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         from planner_defence_floor import peaceful_ranged
         _ranged_squad_rule(s, g, squads, templates, cfg, proposals, getattr(memory, "squads_made", None),
                            peaceful_ranged(s, traits), memory=memory, traits=traits)
-        _uniform_weapon_rule(s, g, squads, rules_, proposals)
+        _uniform_weapon_rule(s, g, squads, rules_, proposals, memory, cfg)
     elif isinstance(g.get("squads"), int) and g["squads"] > (g.get("squads_with_uniform") or 0):
         n_bare = g["squads"] - (g.get("squads_with_uniform") or 0)
         if not rules_["make_gear"]:
