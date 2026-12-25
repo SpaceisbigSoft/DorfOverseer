@@ -119,6 +119,8 @@ def refusal_key(p: Proposal) -> str:
         keys = tuple(k for k in keys if k != "entrance_id")
     # (0.107.1) the ice's rule and the month's ask the same thing of the same water: one record
     rule = "water_traffic" if a.get("type") == "restrict_water" else p.rule
+    if a.get("type") == "restrict_water":       # (0.111) the fort's middle drifts by a tile or two: that is the same water
+        a = {**a, **{k: a[k] // 8 for k in ("x", "y") if isinstance(a.get(k), int)}}
     return rule + ":" + json.dumps({k: _key_value(a.get(k)) for k in keys if k in a},
                                      sort_keys=True, default=str)
 

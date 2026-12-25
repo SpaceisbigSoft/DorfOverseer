@@ -176,6 +176,7 @@ def _():
             allowed, held = planner.select([restrict(rule)], {"date": day(20)}, m)
             assert not allowed and "all restricted" in held[0] and "refused" not in held[0], held
         assert _refused_wait(m, restrict(x=124), now + 1) is None
+        assert _refused_wait(m, restrict(x=117, y=149), now + 1)      # (0.111) the middle moved by two tiles: no other water
         assert _refused_wait(m, restrict(), now + 85 * TICKS_PER_DAY) is None
 
 
