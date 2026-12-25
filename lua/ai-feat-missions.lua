@@ -21,7 +21,9 @@ FEATURE = {
             end
             return {ok = true, dry_run = a.dry_run and true or nil, row_ticks = S.ROW_TICKS == true,
                     other_goals = S.ENVOY_GOALS == true, data_tick = S.DATA_TICK == true,
-                    errands = S.ERRANDS == true}
+                    errands = S.ERRANDS == true,
+                    -- (0.110) the missions section shows them and is cached up to 3 days: with the old copy the brain set them each cycle
+                    stale = not a.dry_run and {'missions'} or nil, invalidates = not a.dry_run and {'missions'} or nil}
         end,
         -- {goal = open_trade | improve_trade | request_peace, site_id}: the messenger sent by the World screen
         send_envoy = function(a)

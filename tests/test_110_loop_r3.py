@@ -239,8 +239,15 @@ def _():
     p = Proposal("arrivals_leash", {"type": "arrivals_leash", "on": True, "radius": 40}, "", 3)
     m.action_log = {refusal_key(p): [now - i * 3 * 1200 for i in range(112)]}
     assert _loop_count(m, p, now) is None
-    lua = (ROOT / "lua" / "ai-bridge-sections.lua").read_text(encoding="utf-8")
-    assert re.search(r"mission_opts = \{'missions'\}", lua)
+    from lupa.lua53 import LuaRuntime
+    G = LuaRuntime().execute("""local text = ...
+        S = {errands_set = function(v) S.ERRANDS = v end}
+        reqscript = function() return S end
+        assert(load(text))()
+        return FEATURE""", (ROOT / "lua" / "ai-feat-missions.lua").read_text(encoding="utf-8"))
+    for dry in (True, False):
+        r = G.actions.mission_opts({"row_ticks": True, "dry_run": dry})
+        assert (r.stale and r.stale[1], r.invalidates and r.invalidates[1]) == ((None, None) if dry else ("missions", "missions"))
 
 
 @test("the replay's new writers satisfy the checks: the sender's switches, the leash drawn and let go")
