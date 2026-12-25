@@ -20,15 +20,17 @@ import effect_ledger as L  # noqa: E402
 import memstore  # noqa: E402
 
 OK = {"ok": True}
+N_FORT: list = []
 
 
 @contextlib.contextmanager
 def fort():
     """play(day, sections, *(action, answer)): one game day of the repo's own effect files; rows(): what was written."""
-    key = f"R111#{len(L._FORTS)}-{id(object())}"
+    N_FORT.append(1)
+    key = f"R111#{len(N_FORT)}"
     path = memstore.fort_dir(key) / L.FILE
-    if path.exists():
-        path.unlink()
+    for old in (path, path.with_name(L.OPEN_FILE)):
+        old.unlink(missing_ok=True)
 
     def play(day, sections, *done):
         s = {"date": {"year": 257, "tick": day * 1200}, "tier": "daily", **sections}
@@ -179,6 +181,36 @@ def _():
             play(d, orders())
         assert ("work_order", "the order is being worked", "never") in rows(), rows()
     assert L.SAVE_S <= 120
+
+
+@test("review: what a later day of an older save did is no witness; a superseded \"never\" stands on a partial report; a settled one takes no new ask")
+def _():
+    with fort() as (play, rows):
+        play(50, orders((1616, 2)))
+        play(100, orders((1616, 2)), ({"type": "cancel_work_order", "order_id": 1616}, {"cancelled": True}))
+        play(50, orders(), WEAVE)                           # the older save
+        play(51, orders((1616, 2)))
+        play(52, orders())
+        assert [r for r in rows() if r[0] == "work_order"] == [("work_order", "the order is being worked", "seen")], rows()
+
+    def squad(r):
+        return {"military": {"squads": [{"id": 1, "routine": r, "members": 9}]}}
+
+    def ask(r):
+        return {"type": "squad_routine", "squad_id": 1, "routine": r}, {}
+    with fort() as (play, rows):
+        play(1, squad("Constant training"), ask("Ready"))
+        for d in (2, 3, 4):
+            play(d, squad("Constant training"))
+        s = {"date": {"year": 257, "tick": 5 * 1200}, "tier": "day", **squad("Constant training")}
+        L.note_actions([(N(action=ask("Off duty")[0], rule="r"), dict(OK))], s, play.key, {})
+        L.cycle(s, play.key, {})
+        assert ("squad_routine", "never") in [(a, v) for a, _, v in rows()], rows()
+    with fort() as (play, rows):
+        play(1, squad("Constant training"), ask("Ready"))
+        play(2, squad("Ready"), ask("Off duty"), ask("Ready"))
+        live = [x for x in L._FORTS[play.key]["open"] if not x.get("past")]
+        assert {x["at"] - L._FORTS[play.key]["day"] for x in live} == {0} and all(x["asked"] == 1 for x in live), live
 
 
 if __name__ == "__main__":

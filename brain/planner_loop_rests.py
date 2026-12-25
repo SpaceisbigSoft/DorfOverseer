@@ -89,6 +89,20 @@ LOOPS = {
 }
 
 
+# what each reads: a report without one of these tells nothing
+READS = {"fell_near": ("wood", "stocks"), "mood_fell": ("wood", "stocks"), "slaughter_one": ("herd", "stocks", "supplies"),
+         "bootstrap_chair": ("buildings", "supplies", "order_desk"), "melt_spare": ("military", "disposal"), "assign_bolts": ("military",),
+         "mark_dump": ("disposal",), "farms_brew_kinds": ("supplies",), "hall_crew": ("show_halls",)}
+
+
+def facts_of(s: dict, a: dict) -> list | None:
+    """The facts, or None when a section they come from is missing or failed: no change, and nothing to count by."""
+    bad = _d(s.get("_errors"))
+    if any(k in bad or not s.get(k) for k in READS[a["type"]]):
+        return None
+    return LOOPS[a["type"]][2](s, a)
+
+
 def key_of(a: dict) -> str | None:
     t = a.get("type")
     if t not in LOOPS or a.get("dry_run") or a.get("unit_id") is not None or a.get("mood") or a.get("urgent"):
@@ -112,7 +126,7 @@ def rest_days(rec: dict, t: str) -> int:
 
 def hold_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     """The filter: what rests is taken out; what goes has its facts put down for the answer."""
-    if not ctx.cfg.get("idle_loops_on", True) or _d(getattr(ctx.memory, "crisis", None)).get("why"):
+    if not ctx.cfg.get("idle_loops_on", True) or ctx.memory is None or not isinstance(ctx.now, int) or _d(getattr(ctx.memory, "crisis", None)).get("why"):
         return
     from planner_refusal_streak import danger
     b = ctx.memory.ext.setdefault("idle", {}).setdefault("loops", {})
@@ -124,10 +138,10 @@ def hold_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             keep.append(p)
             continue
         t = a["type"]
-        facts, rec = LOOPS[t][2](s, a), _d(b.get(k))
+        facts, rec = facts_of(s, a), _d(b.get(k))
         if rec and not 0 <= now - _n(rec.get("at")) <= FORGET_DAYS * DAY:
             rec = {}                                 # (an older save, or long ago)
-        if rec and rec.get("at") and not _same(rec.get("f"), facts):
+        if facts is not None and rec and rec.get("at") and not _same(rec.get("f"), facts):
             rec = {"at": rec["at"], "n": 0, "f": facts}
         days = rest_days(rec, t)
         if days and now - rec["at"] < days * DAY - DAY // 2 and not (t == "assign_bolts" and danger(ctx.memory, s, ctx.cfg)):
@@ -137,7 +151,10 @@ def hold_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                 rec["said"] = True
             b[k] = rec
             continue
-        b[k] = {**rec, "ask": facts}
+        if facts is not None:
+            b[k] = {**rec, "ask": facts}
+        else:
+            _d(b.get(k)).pop("ask", None)
         keep.append(p)
     proposals[:] = keep
 

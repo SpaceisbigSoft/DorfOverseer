@@ -246,8 +246,10 @@ def note_actions(results, state: dict, key, cfg=None) -> int:
         rows = f["by"].get(a.get("type"))
         if not rows:
             continue
-        have = {(x["file"], x["what"], x["target"]): x for x in f["open"]} if have is None else have
-        _supersede(f, a, _target(a))
+        if a["type"] in SUBJECT:
+            _supersede(f, a, _target(a))
+            have = None
+        have = {(x["file"], x["what"], x["target"]): x for x in f["open"] if not x.get("past")} if have is None else have
         t = _target(a)[:400] + "".join(f"|{r[k]}" for k in ("key", "pile_id", "unit_id") if k in r and k not in a and isinstance(r[k], (str, int)))
         for q, e, spare in effects.chosen(rows, a, r, getattr(p, "rule", None)):
             old = have.get((q["file"], e["what"], t))
@@ -290,11 +292,11 @@ def _note_did(f: dict, results, tick: float) -> None:
     f["did"] = [q for q in did if 0 <= tick - q[0] <= DID_DAYS * DAY][-400:]
 
 
-def _since(f: dict, tick: float) -> dict:
+def _since(f: dict, tick: float, now: float) -> dict:
     """What of that came at or after this tick, for the checks (report key `_since`)."""
     out: dict = {"cancelled": set(), "reset": set(), "crumbled": 0}
     for at, kind, v in f.get("did") or []:
-        if at >= tick:
+        if tick <= at <= now:                        # (a later day of an older save never was)
             if kind == "crumbled":
                 out[kind] += v
             else:
@@ -313,9 +315,9 @@ def _supersede(f: dict, a: dict, target: str) -> None:
         if (x["action"] == a["type"] and not x["target"].startswith(target[:400]) and not x.get("verdict")
                 and all(x["a"].get(k) == a.get(k) for k in keys)):
             if x["took"] is not None and not x["back"]:
-                x["verdict"] = _in_time(x)
+                x.update(verdict=_in_time(x), past=True)       # (it takes no new ask)
             elif x["told"] and (x.get("no") or 0) > x["e"]["within_days"]:
-                x["verdict"] = "never"
+                x.update(verdict="never", past=True)
             else:
                 continue
         keep.append(x)
@@ -500,9 +502,10 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
         for x in f["open"]:
             if f["day"] is not None:                      # what later days showed is not so yet
                 x.update(told=False, took=None, back=0, no=None, asked=1)
-                for k in ("turns", "last_no", "told_at", "told_n", "kin", "verdict"):
+                for k in ("turns", "last_no", "told_at", "told_n", "kin", "verdict", "past"):
                     x.pop(k, None)
             x["next"] = min(x["next"], day + 1)
+        f["did"] = [q for q in f.get("did") or [] if q[0] <= _tick(state)]
     f["day"] = day
     now, t0, packed = {**_view(state), "_effect_held": f.get("held", 0)}, time.monotonic(), {}
     ages, tick, views = _ages(state), _tick(state), {}
@@ -515,7 +518,7 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
                 since = x.get("tick") or x["at"] * DAY
                 if since not in views:
                     stale = {k for k, v in ages.items() if k in now and tick - v * DAY < since}
-                    seen = {**{k: v for k, v in now.items() if k not in stale}, "_since": _since(f, since)}
+                    seen = {**{k: v for k, v in now.items() if k not in stale}, "_since": _since(f, since, tick)}
                     views[since] = (_Witness(seen, stale) if stale else seen, bool(stale))
                 was = {k: x.get(k) for k in ("back", "turns", "last_no")}
                 verdict = _look(x, packed[x["at"]], views[since][0], day, views[since][1])
@@ -529,7 +532,7 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
                 else:
                     _tell(f, x, "never", memory, state, cfg)
                     x["told_at"], x["told_n"] = day, x["asked"]
-        if verdict in ("never", "undone") and state.get("tier") == "day":      # (2.7) a slow section may be days old:
+        if x.get("verdict") is None and verdict in ("never", "undone") and state.get("tier") == "day":      # (2.7) a slow section may be days old:
             if verdict == "undone":
                 x.update({k: v for k, v in was.items() if v is not None})    # (this look counts for nothing, nor do its counts)
             verdict, x["next"] = None, day + 1                               # the full report has the word

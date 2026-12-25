@@ -47,6 +47,17 @@ def _():
     assert len(went) == 90 and not notes                                # it works: never held
 
 
+@test("review: a report without the section, or with a failed one, ends no rest and counts for nothing")
+def _():
+    def gaps(d):
+        return {} if d % 6 == 4 else {**wood(), "_errors": {"wood": "x"}} if d % 6 == 0 else wood()
+    went, _, _ = play({"type": "fell_near", "count": 1}, gaps, start=101)
+    assert len(went) <= 14, went
+    ps = [Proposal("r", {"type": "fell_near"}, "", 4)]
+    R.hold_rule(wood(), N(memory=Memory(), cfg={}, now=None), ps, [])
+    assert len(ps) == 1
+
+
 @test("the switch off, a crisis, an ask that somebody waits for, a refusal: as before")
 def _():
     a = {"type": "fell_near", "count": 1}

@@ -261,7 +261,7 @@ def _hands(before, now, a, r):
     """More do it than when it was asked (0.111: "somebody does it" was true before; fishing was given five times in 9 days)."""
     b, n = at(before, "labor.jobs"), at(now, "labor.jobs")
     b, n = [(s or {}).get(a.get("job")) if isinstance(s, dict) else None for s in (b, n)]
-    if not isinstance(n, dict) or not isinstance(n.get("doing"), int) or b is None or not isinstance(b.get("doing"), int):
+    if not isinstance(n, dict) or not isinstance(n.get("doing"), int) or not isinstance(b, dict) or not isinstance(b.get("doing"), int):
         return None
     return n["doing"] > b["doing"]
 
