@@ -36,6 +36,7 @@ import math
 import os
 import pickle
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -479,7 +480,8 @@ def answer(action: dict, mode: str, answers: dict, ids: list) -> dict:
     kind = str(action.get("type"))
     real = answers.get(kind) or {}
     if mode == "refused":
-        return {"ok": False, "action": kind, "error": real.get("no") or "refused (replay)"}
+        no = str(real.get("no") or "")                   # "wait for a slot" is asked again by design: no refusal to learn from
+        return {"ok": False, "action": kind, "error": no if no and not re.match(r"already \d+ unfinished", no) else "refused (replay)"}
     r = json.loads(json.dumps(real.get("ok") or {"action": kind}))
     r = {k: v for k, v in r.items() if k not in ("waiting", "nothing_to_do", "already", "dry_run")}
     r.update({k: action[k] for k in r if k in action and k != "action"})
