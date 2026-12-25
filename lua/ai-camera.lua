@@ -881,7 +881,7 @@ local function next_tour_stop()
         end
     end
     if not best and taste() then
-        local who = CAM.mode == 'on' and taste().anyone(CAM, HELP)
+        local who = CAM.mode == 'on' and (taste().life(CAM, HELP) or taste().anyone(CAM, HELP))
         if who then return who end
     end
     if not best and taste() then                             -- (0.110) every stop shown often enough lately: the longest unseen

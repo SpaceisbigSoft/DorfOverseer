@@ -490,6 +490,7 @@ ZONE_FURNITURE = {traction_bench = {key = 'R', what = 'a traction bench'},
                   chest = {key = 'h', what = 'a chest'},       -- (0.104.4) a tavern's goblets, a temple's instruments
                   chain = {key = 'v', what = 'a chain'},       -- (0.104.52) a jail's restraint
                   nest_box = {key = 'N', what = 'a nest box'}, -- (0.104.80) where the hens lay
+                  chair = {key = 'c', what = 'a chair'},      -- (0.110) a lenient fort's cells
                   bed = {key = 'b', what = 'a bed'}}           -- (item7) a hospital's beds by its population
 
 -- The zone's tiles: {x1, y1, x2, y2, z, has(x, y)} or nil (swapped by the tests).

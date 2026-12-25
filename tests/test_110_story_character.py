@@ -148,6 +148,21 @@ def _():
     assert culture.update_eras(h2, p, 252) is None, "the same style after an age is no new era"
 
 
+@test("sixty years of ages: the founding and the last changes of style stay on record; a save's odd shapes break nothing")
+def _():
+    eras = [style()] + [{"year": 251 + i, "title": f"a{i}", "style": {}, **({} if i in (1, 5) else {"event": "siege"})} for i in range(60)]
+    kept = C.trimmed(eras)
+    assert len(kept) == C.AGE_ERAS and kept[0] is eras[0] and kept[-1] is eras[-1] and eras[6] in kept
+    assert [e["year"] for e in kept] == sorted({e["year"] for e in kept})
+    assert quirks.facts({"eras": kept}, None, 310) == quirks.facts({"eras": eras}, None, 310)
+    for odd in ({"eras": [[], None]}, {"eras": {}}, {}):
+        quirks.facts(odd, None, 310)
+    h = {"eras": [style()], "beasts_slain": []}
+    C.age(h, report(253 * Y), 253 * Y)
+    h["beasts_slain"].append("Shulmik the Immeasurable Jackalowls of the Everlasting Night of Woe")
+    assert C.age(h, report(254 * Y), 254 * Y) == "The Age after Shulmik the Immeasurable Jackalowls"
+
+
 @test("an age turns the plan's wings, once")
 def _():
     m = SimpleNamespace(atlas={"plan": {"districts": [{"id": "homes", "kind": "homes", "name": "the Hearths", "lo": 1, "hi": 3, "dirs": ["north"],

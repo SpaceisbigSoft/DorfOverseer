@@ -1,0 +1,116 @@
+"""Sliders that showed nothing in a grown fort (0.110, 7.2): Craft, Piety and Justice.
+
+Replayed over 38 reports, Craft at +100 changed no action in any of them, Piety and Justice only which great hall
+comes next. Each meaning stays what the window says; each now has something it adds and something it withholds, in a
+fort that is fed, calm and past its first dwarves (`saga_sliders_citizens`):
+
+  Craft    "quantity over quality" - "fine work"     statues kept ready for the halls: none - 1 - 4
+  Piety    "ignores religion" - "devout: temples"    a temple is dressed with statues until it is worth
+                                                     nothing - 400 - 1,600 (DF's own first tier is 2,000)
+  Justice  "lenient" - "harsh"                       a cell has a bed and a chair - a bed - its chain alone
+
+One small thing at a time, days apart; nothing is ever taken away. Off (`saga_sliders_on`): as before.
+ext["saga"]["cells"]: {zone id of a cell: what was put into it}.
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import Proposal, abs_tick, food_per_dwarf, queued, stone_short, young_fort, zone_full_days
+from util import int_or_none as _int
+
+RULES = ("saga_statues", "saga_shrine", "saga_cell")
+CONFIG = {"saga_sliders_on": True, "saga_sliders_citizens": 40, "saga_shrine_value": 400,
+          "saga_statues_cooldown_ticks": 14 * 1200, "saga_shrine_cooldown_ticks": 7 * 1200, "saga_cell_cooldown_ticks": 7 * 1200}
+
+
+def _n(v) -> int:
+    return _int(v) or 0
+
+
+def statues_ready(craft: float) -> int:
+    """Craft: how many statues stand ready for the halls."""
+    return 0 if craft <= -50 else 1 if craft < 50 else 4 if craft >= 100 else 2
+
+
+def temple_worth(piety: float, base: int = 400) -> int:
+    """Piety: what a temple is dressed up to; 0: it isn't."""
+    return 0 if piety <= -50 else int(min(4.0, 2 ** (piety / 50)) * base)
+
+
+def cell_wants(justice: float) -> tuple:
+    """Justice: what a cell has beside its chain."""
+    return () if justice >= 50 else ("bed", "chair") if justice <= -50 else ("bed",)
+
+
+def no_temples(s: dict) -> bool:
+    """A fort that ignores religion: no hall of the gods is dressed (asked by f_showhalls too)."""
+    from planner_core import PLANNER_CONFIG
+    piety = _d(_d(s.get("settings")).get("traits")).get("piety", 0)
+    return PLANNER_CONFIG.get("saga_sliders_on") is True and isinstance(piety, (int, float)) and temple_worth(piety) == 0
+
+
+def calm(s: dict, ctx) -> bool:
+    cfg, bad = ctx.cfg, set(_d(s.get("_errors")))
+    if bad & {"dwarves", "stocks", "supplies", "orders", "others_on_map"} or s.get("civ_alert") is True or young_fort(s, cfg):
+        return False
+    if ctx.citizens < cfg["saga_sliders_citizens"] or _d(getattr(ctx.memory, "crisis", None)).get("since"):
+        return False
+    if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"):
+        return False
+    return (_n(_d(s.get("stocks")).get("drink")) >= ctx.citizens * cfg["good_times_drink_per_dwarf"]
+            and food_per_dwarf(s) >= cfg["good_times_food_per_dwarf"])
+
+
+def rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    cfg = ctx.cfg
+    if cfg.get("saga_sliders_on") is not True or not calm(s, ctx):
+        return
+    t, sup, now = ctx.traits, _d(s.get("supplies")), abs_tick(s)
+    craft, piety, justice = (t.get(k, 0) or 0 for k in ("craftsmanship", "piety", "justice"))
+
+    def place(rule_, zone, what, why):
+        cell = {rule_[5:]: True}                     # "cell" or "shrine": for record() and the effects; the bridge doesn't read it
+        proposals.append(Proposal(rule_, {"type": "place_in_zone", "zone_id": zone, "what": what, **cell}, why, 7))
+
+    want = statues_ready(craft)
+    have = _int(sup.get("statues"))
+    if want and have is not None and have < want and not queued(s, {"stone_statue", "metal_statue"}) and not stone_short(s, 20):
+        proposals.append(Proposal("saga_statues", {"type": "work_order", "recipe": "stone_statue", "amount": min(2, want - have)},
+                                  f"Craft {int(craft):+d}: {have} statue(s) ready for the halls, {want} kept", 7, True))
+    top = temple_worth(piety, cfg["saga_shrine_value"])
+    if top and have and "locations" not in _d(s.get("_errors")):
+        poor = [e for e in _l(_d(s.get("locations")).get("list")) if isinstance(e, dict) and e.get("type") == "TEMPLE" and _l(e.get("zones"))
+                and not e.get("inactive") and _int(e.get("value")) is not None and e["value"] < top
+                and zone_full_days(ctx.memory, _l(e["zones"])[0], now) is None]
+        if poor:
+            e = min(poor, key=lambda e: e["value"])
+            place("saga_shrine", e["zones"][0], "statue", f"Piety {int(piety):+d}: a temple worth {e['value']} of the {top} it should be: a statue in it")
+    things = cell_wants(justice)
+    if things and "justice" not in _d(s.get("_errors")):
+        cells = _d(_d(getattr(ctx.memory, "ext", None)).get("saga")).get("cells")
+        # (a chain still finds its floor: three free places at the least; nobody chained there now)
+        for j in sorted((j for j in _l(_d(s.get("justice")).get("jails")) if isinstance(j, dict) and _int(j.get("id")) is not None),
+                        key=lambda j: j["id"]):
+            got = _l(_d(cells).get(str(j["id"])))
+            what = next((w for w in things if w not in got), None)
+            if what and _n(j.get("free")) >= 3 and not _n(j.get("used")) and _n(sup.get(what + "s")) > 0 \
+                    and zone_full_days(ctx.memory, j["id"], now) is None:
+                place("saga_cell", j["id"], what, f"Justice {int(justice):+d}: a cell has a {what} beside its chain")
+                break
+
+
+def record(action: dict, reply: dict, memory, now: int) -> None:
+    """A cell furnished is remembered: the report doesn't say what stands in it."""
+    if action.get("type") != "place_in_zone" or action.get("cell") is not True or _d(reply).get("ok") is not True or _d(reply).get("dry_run"):
+        return
+    mine = memory.ext.get("saga")
+    if not isinstance(mine, dict):                # (a save turns an empty {} into [])
+        mine = memory.ext["saga"] = {}
+    if not isinstance(mine.get("cells"), dict):
+        mine["cells"] = {}
+    cells = mine["cells"]
+    k = str(action.get("zone_id"))
+    cells[k] = sorted({*_l(cells.get(k)), str(action.get("what"))})
+    while len(cells) > 60:
+        del cells[next(iter(cells))]

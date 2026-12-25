@@ -132,9 +132,10 @@ def founded(docs: Path, letter: str, preset: str, charter: str) -> list[tuple[bo
     seed = seed_of(f)
     own = f"{folder.name}.{cfg.get('dfhack_port') or 5000}~"
     out.append((None if not seed else own in seed, f"its seed: {seed or 'none yet'}"))
-    ch = charter_of(f)
-    out.append((None if not ch else True, "its ruler's charter: " + (str(ch.get("name") or ch.get("obsession") or "drawn") if ch else "none yet")))
-    out.append((f.preset == preset, f"the newest report's preset: {f.preset}, {len(f.states)} season(s) played"))
+    import ruler_charter
+    ch, meant = charter_of(f), ruler_charter.EXAMPLES[charter]["obsession"]
+    out.append((None if not ch else ch.get("obsession") == meant, f"its ruler's charter ({charter}: {meant}): {ch.get('obsession') if ch else 'none yet'}"))
+    out.append((None if f.preset == "?" else f.preset == preset, f"the newest report's preset: {f.preset}, {len(f.states)} season(s) played"))
     return out
 
 

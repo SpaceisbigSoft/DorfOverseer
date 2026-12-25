@@ -227,8 +227,11 @@ def update_eras(history: dict, profile: dict, year: int) -> str | None:
         return None
     title = era_title(profile)
     eras.append({"year": year, "title": title, "style": style})
-    from character import AGE_ERAS
-    del eras[:-(AGE_ERAS if any(e.get("event") for e in eras) else MAX_ERAS)]
+    if any(e.get("event") for e in eras):
+        from character import trimmed
+        eras[:] = trimmed(eras)
+    else:
+        del eras[:-MAX_ERAS]
     return title
 
 

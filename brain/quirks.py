@@ -18,7 +18,7 @@ Everything lives in the fort's culture history (kept in the save):
 from __future__ import annotations
 
 from weights import TRAIT_NAMES, data
-from util import as_dict as _d, date_tick as abs_tick
+from util import as_dict as _d, as_list, date_tick as abs_tick
 
 DAY = 1200
 LOG_MAX = 20
@@ -93,7 +93,7 @@ def facts(history: dict, stocks: dict | None, year: int, extra: dict | None = No
         wood, stone = max(0, stocks.get("wood") or 0), max(0, stocks.get("boulders") or 0)
         f["stone_per_wood"] = stone / max(1, wood)
         f["wood_per_stone"] = wood / max(1, stone)
-    eras = [e for e in history.get("eras") or [] if not e.get("event")]     # (0.110) an age is no change of style
+    eras = [e for e in as_list(history.get("eras")) if isinstance(e, dict) and not e.get("event")]     # (0.110) an age is no change of style
     changes = [e.get("year", 0) for e in eras[1:]]            # the first era is the founding
     f["eras_last_2_years"] = sum(1 for y in changes if y > year - 2)
     f["eras_last_year"] = sum(1 for y in changes if y > year - 1)

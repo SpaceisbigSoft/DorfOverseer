@@ -91,7 +91,7 @@ def play(docs, letter, year=250) -> dict:
     (d / "states" / f"{year}-autumn.json").write_text(json.dumps(s), encoding="utf-8")
     (d / "journal.jsonl").write_text("", encoding="utf-8")
     if ch:
-        (d / "ruler-log.jsonl").write_text(json.dumps({"event": "founded", "charter": {**ch, "name": c["ruler_charter"]}}) + "\n", encoding="utf-8")
+        (d / "ruler-log.jsonl").write_text(json.dumps({"event": "founded", "charter": ch}) + "\n", encoding="utf-8")
     (d / "memory.json").write_text(json.dumps({"kinds": {"culture": json.dumps({"data": {"culture": m.culture}})}}), encoding="utf-8")
     return m.culture
 
@@ -118,6 +118,11 @@ def _():
         code, text = run(docs, "--only", "D", "--as", "B", "--check")
         assert code == 0 and text.count("ok   ") == 5 and "The Abbot" in text, text
         assert run(docs, "--only", "D", "--as", "B", "--apply")[1].count("was right already") == 1
+        log = docs / "DF-AI-D/logs/forts/region4-1430/ruler-log.jsonl"
+        kept = log.read_text(encoding="utf-8")
+        log.write_text(json.dumps({"event": "founded", "charter": ruler_charter.EXAMPLES["The Hidden"]}) + "\n", encoding="utf-8")
+        assert "WRONG its ruler's charter" in run(docs, "--only", "D", "--as", "B", "--check")[1]
+        log.write_text(kept, encoding="utf-8")
         code, text = run(docs, "--only", "D", "--check")
         assert code == 1 and "Hermit hold" in text, "asked for the Hermit hold, it is none"
 

@@ -3,11 +3,12 @@
     python tools/slider_replay.py [--states <file or folder>...] [--sliders justice,piety] [--cycles 5] [--json out.json] [--why]
 
 Each report is planned for some game weeks with an empty memory (the steps of tools/replay_states.py),
-every action answered "ok". What the fort is asked to do at an end is compared with what it is asked at 0:
+every action answered "ok". What the plan asks at an end is compared with what it asks at 0:
 
     acts    another action, or an action's own numbers (rooms, piles, amounts): it adds or it withholds
     style   the same action in another style or at another place
-    -       nothing
+    went    of "acts", those where what differs was also sent within these few cycles (a busy fort sends a few
+            small things a cycle, the urgent ones first; the rest comes in a quieter hour)
 
 --why prints the actions. What it can't show: what the fort does next (it stands still), months of calm,
 what the game makes of it. Used by tests/test_110_story_sliders.py and docs/sliders-hollow.md.
@@ -53,7 +54,7 @@ def worker(listing: str, out: str) -> int:
         for name, v in [("", 0)] + [(n, e) for n in job["sliders"] for e in ENDS]:
             random.seed(0)
             clock[0] = 1_800_000_000.0
-            m, days, asked, styled, failed = Memory(), 0, set(), set(), []
+            m, days, asked, went, styled, failed = Memory(), 0, set(), set(), set(), []
             for c in range(job["cycles"]):
                 add_days, add_s = R.STEPS[c % len(R.STEPS)] if c else (0, 0)
                 days, clock[0] = days + add_days, clock[0] + add_s
@@ -63,13 +64,14 @@ def worker(listing: str, out: str) -> int:
                     planner.note_cycle(s, m)
                     props, _notes = planner.plan(s, m)
                     allowed, _held = planner.select(props, s, m)
-                    for p in allowed:
+                    went |= {bare(p.action) for p in allowed}
+                    for p in props:
                         asked.add(bare(p.action))
                         styled.add(R.canon(p.action))
                     planner.record([(p, {"ok": True}) for p in allowed], s, m)
                 except Exception as e:  # noqa: BLE001  (a crash is a result here)
                     failed.append(f"{type(e).__name__}: {e}"[:200])
-            mine[f"{name}{v:+d}" if name else "0"] = {"asked": sorted(asked), "styled": sorted(styled), "failed": failed}
+            mine[f"{name}{v:+d}" if name else "0"] = {"asked": sorted(asked), "went": sorted(went), "styled": sorted(styled), "failed": failed}
     Path(out).write_text(json.dumps(rows), encoding="utf-8")
     return 0
 
@@ -109,7 +111,7 @@ def difference(at0: dict, end: dict) -> tuple[list, list, bool]:
 
 
 def table(rows: dict, sliders: list) -> dict:
-    """{slider: {"-100": {"acts": reports, "adds": reports, "withholds": reports, "style": reports}, "+100": ..., "of": reports}}"""
+    """{slider: {"-100": {"acts": reports, "adds": reports, "withholds": reports, "went": reports, "style": reports}, "+100": ..., "of": reports}}"""
     out = {}
     for n in sliders:
         out[n] = {"of": len(rows)}
@@ -117,8 +119,8 @@ def table(rows: dict, sliders: list) -> dict:
             c = Counter()
             for r in rows.values():
                 new, gone, style = difference(r["0"], r[f"{n}{e:+d}"])
-                c.update(acts=bool(new or gone), adds=bool(new), withholds=bool(gone), style=bool(style and not (new or gone)))
-            out[n][f"{e:+d}"] = {k: c[k] for k in ("acts", "adds", "withholds", "style")}
+                c.update(acts=bool(new or gone), went=set(r["0"]["went"]) != set(r[f"{n}{e:+d}"]["went"]), adds=bool(new), withholds=bool(gone), style=bool(style and not (new or gone)))
+            out[n][f"{e:+d}"] = {k: c[k] for k in ("acts", "went", "adds", "withholds", "style")}
     return out
 
 
@@ -143,7 +145,7 @@ def main(argv=None) -> int:
     print(f"{len(rows)} reports, {a.cycles} cycles: in how many the slider acts (adds/withholds), +style only")
     for n, t in table(rows, sliders).items():
         print(f"{TRAIT_NAMES[n]:16}" + "   ".join(
-            f"{e}: {t[e]['acts']:2} ({t[e]['adds']}/{t[e]['withholds']}) +{t[e]['style']}" for e in ("-100", "+100")))
+            f"{e}: {t[e]['acts']:2} ({t[e]['adds']}/{t[e]['withholds']}, went {t[e]['went']}) +{t[e]['style']}" for e in ("-100", "+100")))
     bad = sorted({f"{k} {x}: {f}" for k, r in rows.items() for x, v in r.items() for f in v["failed"]})
     print("\n".join(bad[:20]))
     if a.why:

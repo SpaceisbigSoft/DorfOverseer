@@ -54,7 +54,9 @@ def halls(s: dict) -> list:
     x = _d(s.get("show_halls"))
     if x.get("error") or "show_halls" in _d(s.get("_errors")):
         return []
-    return [h for h in _l(x.get("halls")) if isinstance(h, dict) and _int(h.get("zone")) is not None]
+    from planner_slider_shows import no_temples          # (0.110, 7.2) Piety -50 and lower
+    skip = "temple" if no_temples(s) else None
+    return [h for h in _l(x.get("halls")) if isinstance(h, dict) and _int(h.get("zone")) is not None and h.get("kind") != skip]
 
 
 def rock_left(h: dict) -> int:

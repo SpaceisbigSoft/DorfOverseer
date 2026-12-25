@@ -97,6 +97,18 @@ def nth(n: int) -> str:
     return WORDS.get(n, f"{n}{end}")
 
 
+def trimmed(eras: list) -> list:
+    """The newest AGE_ERAS; the founding and the last change of style stay among them (quirks.facts counts by those)."""
+    if len(eras) <= AGE_ERAS:
+        return eras
+    keep = {0, *[i for i, e in enumerate(eras) if i and not e.get("event")][-3:]}
+    for i in range(len(eras) - 1, 0, -1):
+        if len(keep) >= AGE_ERAS:
+            break
+        keep.add(i)
+    return [eras[i] for i in sorted(keep)]
+
+
 def _counts(history: dict, state: dict) -> dict:
     """What an age is told by, as it stands now; None: not read."""
     from fort_people import fort_people
@@ -173,8 +185,9 @@ def age(history: dict, state: dict, now: int) -> str | None:
         if v is not None:
             mine[k] = max(v, mine[k]) if k == "crowd" and _int(mine.get(k)) else v
     mine["at"] = mine["dead_at"] = now
-    history["eras"] = (eras + [{"year": year, "title": title[:60], "style": eras[-1].get("style"), "event": what}])[-AGE_ERAS:]
-    return title[:60]
+    title = whole(title, 60)
+    history["eras"] = trimmed(eras + [{"year": year, "title": title, "style": eras[-1].get("style"), "event": what}])
+    return title
 
 
 # --- names ----------------------------------------------------------------------------

@@ -14,6 +14,8 @@ from __future__ import annotations
 import sys
 import zlib
 
+import planner_slider_shows as _shows
+
 CHRONICLE = {"death": "death", "slaying": "beast", "killing": "beast", "other_death": "beast", "beast": "beast",
              "artifact": "artifact", "curse": "curse", "turned": "curse", "ghost": "curse", "madness": "madness",
              "mood_failed": "madness", "wedding": "birth", "birth": "birth", "office": "birth", "notable": "birth"}
@@ -113,11 +115,16 @@ def note_cycle(s: dict, memory, cfg: dict):
 
 FEATURE = {
     "name": "saga",
-    "config": {"saga_on": True,
+    "config": {**_shows.CONFIG,        # (0.110, 7.2) Craft, Piety and Justice in a grown fort (brain/planner_slider_shows.py)
+               "saga_on": True,
                "saga_camera_taste_on": True,    # (0.110, 4.7) stories to their end, people before places (lua/ai-camera-taste.lua)
                "saga_character_on": True,       # (0.110, 7.3) quirks and ages after year one, names of their own (brain/character.py)
                "saga_quiet_notes_on": True,     # (0.110, 4.5) one log line a standing matter; Needs you only for his own acts (brain/quiet_notes.py)
                "saga_worth_on": True},     # (0.110, 4.5) people counted, raids and works told, a yearly chapter (brain/saga_tales.py)
     "sections": {"saga_people": {}},       # lua/ai-feat-saga.lua: couples and legends
     "note_cycle": note_cycle,
+    "rules": [("late", _shows.rule)],
+    "classes": {r: "expansion" for r in _shows.RULES},
+    "themes": {r: "what the fort cares for" for r in _shows.RULES},
+    "record": _shows.record,
 }
