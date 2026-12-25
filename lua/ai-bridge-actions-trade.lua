@@ -97,6 +97,7 @@ function far_reach_of(a)
         local B = reqscript('ai-builder')
         B.CISTERN_FAR_REACH = r
         B.SHORE_FAR_REACH = r
+        if a.brook ~= nil then B.CISTERN_RIVER_GOAL = a.brook == true end      -- (0.111) a brook one tile wide a source too
     end)
 end
 

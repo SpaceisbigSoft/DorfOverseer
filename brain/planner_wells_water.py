@@ -383,6 +383,8 @@ def _water_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
             act["tunnel"] = int(cfg["cistern_tunnel_max"])
         if "far_reach" in _far_args(cfg):   # (0.105.38; review: 0 sent too, far sources off)
             act["far_reach"] = _far_args(cfg)["far_reach"]
+        from planner_wells_caverns import brook_arg
+        act.update(brook_arg(cfg))
         if cfg.get("built_cistern_again") is False or cfg.get("built_on") is False:   # (0.106 built) a level cut short passed over, as before
             act["again"] = False
         return act

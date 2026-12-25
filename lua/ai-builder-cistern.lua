@@ -403,7 +403,7 @@ local function source_kind(w)
     return cavern and 'cavern lake' or (w.outside and 'surface pool' or 'underground pool')
 end
 
-CISTERN_RIVER_GOAL = false       -- (0.110 WIP) the survey's own river tile a source too: not yet tested
+CISTERN_RIVER_GOAL = false       -- (0.111) the survey's own river tile a source too (the brain's water_brook_on, action field `brook`)
 CISTERN_RIVER = true             -- (r2h1) a river or brook a source (down the shaft way only)
 CISTERN_RIVER_PENALTY = 20       -- (r2h1) a river's extra: a long tunnel, and its water stops in winter
 CISTERN_RIVER_LEVELS = 10        -- (r2h1) fort levels past the busiest tried for a river's shaft (act_survey_water)

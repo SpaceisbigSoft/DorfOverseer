@@ -454,6 +454,8 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
             step["tunnel"] = int(cfg["cistern_tunnel_max"])
         if "far_reach" in _far_args(cfg):
             step["far_reach"] = _far_args(cfg)["far_reach"]
+        from planner_wells_caverns import brook_arg
+        step.update(brook_arg(cfg))
         proposals[:] = [p for p in proposals if not (p.rule == "cistern" and _d(p.action).get("type") == "cistern_step"
                                                      and not any(k in p.action for k in ("shut", "retire", "relink")))]
         proposals.append(Proposal("winter_water", step,

@@ -480,6 +480,8 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
         step["tunnel"] = int(cfg["cistern_tunnel_max"])
     if "far_reach" in _far_args(cfg):  # (0.105.38) a far pool's tunnel: up to this (-1: the map's width; 0: none)
         step["far_reach"] = _far_args(cfg)["far_reach"]
+    from planner_wells_caverns import brook_arg
+    step.update(brook_arg(cfg))
     # (fix148) the step's waits and the retire cap (a module of their own: planner_wells' size)
     from planner_cistern_wait import cistern_waits, cistern_retire as _cistern_retire
     if cfg["cistern_hold"]:
