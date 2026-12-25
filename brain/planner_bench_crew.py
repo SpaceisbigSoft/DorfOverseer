@@ -51,7 +51,7 @@ CREW_MANY, CREW_MOST = 4, 2
 CREW_HANDS, CREW_SHARE = 14, 8
 MORE = ("crafter", "farmhand")
 HAULER = "hauler"
-HAUL_MANY, HAUL_FEW = 40, 15
+HAUL_MANY, HAUL_FEW, HAUL_SHOPS = 40, 15, 10
 CREW_BIG = 30                       # grown hands from which a trade may have a second
 
 
@@ -125,12 +125,13 @@ def crew_wanted(s: dict, memory, cfg: dict) -> dict | None:
 
 def _haulers(s: dict, cfg: dict, n: int, cur: int, since: dict, gone: dict, now: int) -> int:
     h = _d(s.get("hauling"))
+    shops = _int(_d(_d(s.get("carry")).get("shop")).get("waiting")) or 0     # things that lie in the workshops
     wait, idle = _int(_d(h.get("backlog")).get("waiting")), _int(_d(h.get("haulers")).get("idle_any"))
     if not cfg.get("orders_haulers_on", True) or n < CREW_HANDS - (2 if cur else 0):
         return 0
     if wait is None:
         return cur
-    for book, yes in ((since, wait >= HAUL_MANY and not idle), (gone, wait < HAUL_FEW)):
+    for book, yes in ((since, (wait >= HAUL_MANY or shops >= HAUL_SHOPS) and not idle), (gone, wait < HAUL_FEW and shops < HAUL_SHOPS // 2)):
         if not yes:
             book.pop(HAULER, None)
         elif not isinstance(book.get(HAULER), int) or book[HAULER] > now:

@@ -70,6 +70,7 @@ PART = {
     "copy_orders_days": 84,
     "library_first_cooldown_ticks": 2 * 1200,
     "carry_first_on": True,               # (0.109.2) the same for what hospitals, taverns, temples and displays were promised
+    "carry_shops_on": True,               # (0.111) and, behind those, a few of the haul jobs for what lies in the workshops
     "carry_first_cooldown_ticks": 600,
     "carry_first_trial": 9,               # so many marked, all ended and none moved: the mark does nothing here, no more asked
     "artifacts_haul_days": 28,            # an artifact whose put-on-display job waits for a hauler is waited for so long

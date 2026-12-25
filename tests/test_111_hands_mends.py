@@ -95,13 +95,13 @@ def _():
             assert r in got and (got[r].action.get("player_items") is True) is mine, (r, mine, got.get(r))
 
 
-@test("brain: many longing for friends while a quarter of the fort idles: a narrowed detail goes back to everybody")
+@test("brain: many longing for friends while a quarter of the fort idles: with both details narrowed one goes back to everybody")
 def _():
     real = PL.fort_idle_share
     try:
         PL.fort_idle_share = lambda s, c: 0.25
         s = {"needs": {"social": {"idle": 3, "citizens": 100}, "needs": {"BeWithFriends": {"badly": 40}}},
-             "labor": {"narrowed": {"farming": True}, "jobs": {"gathering": {"mode": "EverybodyDoesThis"}}}}
+             "labor": {"narrowed": {"farming": True, "gathering": True}, "jobs": {}}}
         out = []
         PL._free_time_rule(s, 100, dict(CFG), out, [])
     finally:

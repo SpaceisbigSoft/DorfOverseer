@@ -109,7 +109,9 @@ def _free_time_rule(s: dict, citizens: int, cfg: dict, proposals: list, notes: l
     fort_idle = fort_idle_share(s, citizens)
     waits = {job: narrowed_waiting(lb, job, cfg) for job in NARROW_LABOR}
     if friends >= citizens * cfg["free_time_friends_share"] and idle_share < cfg["free_time_idle_below"] \
-            and fort_idle < cfg.get("free_time_widen_idle", 0.2):      # (0.111) else it neither widened nor grew the crew
+            and not (len(set(NARROW_LABOR) & set(narrowed)) == len(NARROW_LABOR)
+                     and fort_idle >= cfg.get("free_time_widen_idle", 0.2)):
+        # (0.111: with both narrowed already and the fort idle it stopped here, and nothing was widened nor its crew grown)
         plots = int(_d(s.get("farms")).get("built") or 0)
         for job, keep in (("farming", max(3, min(12, plots))), ("gathering", 3)):
             if job in narrowed or _d(jobs.get(job)).get("mode") != "EverybodyDoesThis":

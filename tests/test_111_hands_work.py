@@ -215,5 +215,45 @@ end""", src[a:b] + "\n" + src[c:d])
     assert labor(1, 1, None, -1, 7) == 1 and labor(1, 1) is None and labor(2, 3) == 5
 
 
+@test("lua: things in the workshops are carried too, behind the hospital's, six at a time; counted apart from the promised")
+def _():
+    import test_1092_carry as RC
+    env, W, first = RC.game()
+    env.dfhack["items"].getHolderBuilding = lambda it: NS(getType=lambda *a: 2) if it.shop else None
+    env.df.building_type = NS(Workshop=2)
+    W.add(1, "BAG", 5)
+    for i in range(2, 11):
+        W.add(i, "TOY", 5, "StoreItemInStockpile")
+        W["items"][100 + i].shop = i != 10
+    r = env.report()
+    assert r.waiting == 1 and r.shop.waiting == 8 and r.shop.held == 0, dict(r.shop)
+    assert first().asked == 1, "as before without `shops`"
+    r = first(shops=True)
+    assert r.asked == 6 and list(W.asked.values())[0] == 1 and env.report().shop.held == 5
+    for i in list(W.asked.values()):
+        W.done(i, 20)
+    r = env.report()
+    assert r.shop.came == 5 and r.came == 1 and r.gone == 0, (dict(r.shop), r.came)
+
+
+@test("brain: the workshops' jobs asked for with the promised goods; not when it moves none, nor with the switch off")
+def _():
+    from test_1092_carry import ask
+    c = {"waiting": 0, "by": {}, "show": 0, "held": 0, "shop": {"waiting": 25, "held": 0}}
+    acts, why, _n = ask(c)
+    assert acts == ["carry_first"] and "25 haul jobs" in why[0]
+    assert ask(c, carry_shops_on=False)[0] == [] and ask({**c, "shop": {"waiting": 3}})[0] == []
+    assert ask({**c, "shop": {"waiting": 25, "held": 5}})[0] == []
+    got = ask({**c, "shop": {"waiting": 25, "gone": 24, "came": 0}})
+    assert got[0] == [] and got[2]
+    m = Memory()
+    s = fort(100, {}, haul=(20, 0), civ=29)
+    s["carry"] = c
+    crew(s, m)
+    s = fort(102, {}, haul=(20, 0), civ=29)
+    s["carry"] = c
+    assert crew(s, m) == {"hauler": 2}
+
+
 if __name__ == "__main__":
     finish()

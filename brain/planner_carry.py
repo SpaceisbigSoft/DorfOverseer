@@ -15,6 +15,8 @@ __all__ = ["carry_rule", "promised", "HOSPITAL_GOODS"]
 
 HOSPITAL_GOODS = ("powder", "thread", "cloth", "splints", "crutches", "soap", "buckets")
 PLACES = 3                  # ai-carry's CARRY_MAX
+SHOP_PLACES = 6             # ... and SHOP_MAX
+SHOP_FROM = 5               # so many haul jobs for things in the workshops before they are asked for
 
 
 def _n(v) -> int:
@@ -30,11 +32,31 @@ def promised(s: dict, keys=HOSPITAL_GOODS) -> dict | None:
     return {k: _n(by.get(k)) for k in keys if _n(by.get(k)) > 0}
 
 
+def _shops(cfg: dict, c: dict, goods: dict, proposals: list, notes: list) -> bool:
+    """(0.111) Goods lie in the workshops with tiles free (B, 25 Dec: 296): their haul jobs before other work too, behind
+    what was promised. True: asked, for both. Every day anew: DF drops these jobs after 1,000 ticks and makes others."""
+    b = _d(c.get("shop"))
+    if not cfg.get("carry_shops_on", True) or _n(b.get("waiting")) < SHOP_FROM or _n(b.get("held")) >= SHOP_PLACES - PLACES:
+        return False
+    if not _n(b.get("came")) and _n(b.get("gone")) >= 4 * SHOP_PLACES:
+        notes.append(f"{_n(b.get('waiting'))} haul jobs wait for things in the workshops; asking for them first moved none of "
+                     f"{_n(b.get('gone'))}: left to the haulers")
+        return False
+    also = sum(goods.values()) + _n(c.get("show"))
+    proposals.append(Proposal("carry_first", {"type": "carry_first", "shops": True},
+                              f"{_n(b.get('waiting'))} haul jobs wait for things that lie in the workshops"
+                              + (f" and {also} for the hospital, taverns and displays" if also else "")
+                              + ": a few of them before other work", 6))
+    return True
+
+
 def carry_rule(s, ctx, proposals, notes) -> None:
     cfg, c = ctx.cfg, _d(s.get("carry"))
     if not cfg.get("carry_first_on", True) or cfg.get("orders_donow_on") is False or s.get("civ_alert") is not False:
         return
     goods = promised(s, HOSPITAL_GOODS + ("goblets", "instruments")) or {}
+    if _shops(cfg, c, goods, proposals, notes):
+        return
     n, show, held = sum(goods.values()), _n(c.get("show")), _n(c.get("held"))
     if n + show <= 0:
         return

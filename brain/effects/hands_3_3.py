@@ -25,9 +25,14 @@ def _drill(r):
     return None if not n or d is None else round(100 * d / n)
 
 
+def _shops(r):
+    return num(r, "carry.shop.waiting")
+
+
 EFFECTS = [{"action": "carry_first", "what": "fewer things wait to be carried to the hospital, taverns and displays",
             "within_days": 5, "check": _carried}]
-MEASURES = [{"name": "haul jobs waiting", "read": lambda r: num(r, "hauling.backlog.waiting"), "good": "<= 40"},
+MEASURES = [{"name": "haul jobs waiting for things in the workshops", "read": _shops, "good": "<= 5"},
+            {"name": "haul jobs waiting", "read": lambda r: num(r, "hauling.backlog.waiting"), "good": "<= 40"},
             {"name": "days the oldest haul has waited", "read": lambda r: num(r, "hauling.backlog.oldest_days"), "good": "<= 5"},
             {"name": "men of squads on Ready at a job, % of looks", "read": _at_work, "good": ">= 30"},
             {"name": "men of squads on Ready at a drill of their own, % of looks", "read": _drill, "good": "<= 10"}]
