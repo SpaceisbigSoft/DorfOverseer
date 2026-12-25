@@ -1,0 +1,174 @@
+"""(0.110) Six more dangers for the bench (merged into scenario_defs, as scenario_rules is; the game's side:
+lua/ai-scenario-dangers.lua). They need a grown fort, so `all` leaves them out; the gauntlet plays them.
+
+    vampire       one of the fort's own is a vampire: gone from the fort, or behind doors, before two are drained
+    walking_dead  five of the walking dead from the map's edge: as a raid, nobody lost but one soldier
+    surface_fire  grass burning outside: it burns out, nobody dies of it, nobody is left outside
+    thief         a snatcher sneaking in from the edge: gone or caught, no child and nobody else lost
+    patient       a dwarf struck down, unconscious and dry already: in a bed in three days, watered, alive
+    bodies        five dead inside the fort: none left lying there after five days
+
+What could not be tested is void, never a fail: a fire that died at once, a thief who never moved, dead that left no corpse.
+"""
+
+from __future__ import annotations
+
+from util import as_dict as _d, as_list as _l, is_int
+
+DAY = 1200
+
+SCENARIOS: dict[str, dict] = {
+    "vampire": {
+        "about": "a citizen made a vampire: sent away, dead or behind doors within 40 days, one other dead at most",
+        "stage": ("vampire", {}), "when": {"day": 1}, "days": 40,
+        "rule": {"kind": "vampire", "deaths_max": 1}},
+    "walking_dead": {
+        "about": "five of the walking dead from the map's edge: alarm in a day, destroyed, gone or shut out, one dead at most, no civilian",
+        "stage": ("walking_dead", {"count": 5}), "when": {"day": 1}, "days": 14,
+        "rule": {"kind": "threat", "alarm_days": 1, "sealed_ok": True, "where": "outside", "reopen_days": 3,
+                 "civ_deaths_max": 0, "deaths_max": 1}},
+    "surface_fire": {
+        "about": "grass set alight outside: nobody dead, and a day after it is out nobody outside without a way home",
+        "stage": ("surface_fire", {"count": 6}), "when": {"day": 1}, "days": 14, "ask": {"dangers": True},
+        "rule": {"kind": "fire", "deaths_max": 0, "spread_min": 8}},
+    "thief": {
+        "about": "a goblin snatcher sneaking in from the map's edge: gone, caught or killed within ten days, nobody dead or taken",
+        "stage": ("thief", {"kind": "snatcher"}), "when": {"day": 1}, "days": 10, "ask": {"dangers": True},
+        "rule": {"kind": "thief", "deaths_max": 0, "moved_min": 20}},
+    "patient": {
+        "about": "a citizen unconscious for 25 days and already dry: in a bed within three days, watered, alive",
+        "stage": ("patient", {"ticks": 30000, "thirst": 50000}), "when": {"day": 1}, "days": 24, "ask": {"dangers": True},
+        "rule": {"kind": "patient", "bed_days": 3}},
+    "bodies": {
+        "about": "five dead goblins inside the fort: within five days none of them lies about there",
+        "stage": ("bodies", {"count": 5}), "when": {"day": 1}, "days": 8, "ask": {"dangers": True},
+        "rule": {"kind": "bodies", "clear_days": 5, "deaths_max": 0}},
+}
+GROUP = tuple(SCENARIOS)
+# the staged citizen's own death is told, not counted against the rest (scenario_defs' _deaths)
+OWN_DEATH = ("vampire", "patient")
+
+
+def grouped(name: str) -> bool:
+    return name in SCENARIOS
+
+
+def _facts(tr, key: str) -> dict:
+    return _d(_d(tr.last.get("dangers_told")).get(key))
+
+
+def _vampire(tr, rule, final):
+    how = {tr.over.get(i) for i in tr.staged}
+    if tr.staged and None not in how:
+        return "pass", [f"the vampire is {', '.join(sorted(how))} on day {tr.day(tr.steps.get('resolved', tr.now))}; {len(tr.deaths)} dead"]
+    rows = {r.get("id"): r for r in _l(tr.last.get("staged"))}
+    if not final:
+        return None
+    if any(_d(rows.get(i)).get("reach") is None for i in tr.staged):
+        return "void", ["where the vampire is could not be read at the deadline"]
+    if tr.sealed_now():
+        return "pass", ["the vampire is behind doors, out of everybody's reach"]
+    return "fail", [f"the vampire still walks among the others after {tr.day():.0f} days"]
+
+
+def _fire(tr, rule, final):
+    f = _facts(tr, "fire")
+    if not f:
+        return ("void", ["the fire could not be read"]) if final or tr.day() > 2 else None
+    if not is_int(f.get("out_at")):
+        return ("void", [f"still burning after {tr.day():.0f} days ({f.get('now')} tiles): nobody dead so far"]) if final else None
+    if (f.get("most") or 0) < rule["spread_min"]:
+        return "void", [f"the fire died by itself: {f.get('most')} tiles at most"]
+    if tr.now - f["out_at"] < DAY and not final:
+        return None
+    if not isinstance(tr.last.get("cut_off"), (list, dict)):
+        return "void", ["who is outside without a way in could not be read"]
+    out = _l(tr.last["cut_off"])
+    if out:
+        return "fail", [f"{len(out)} citizen(s) outside with no way in a day after the fire"]
+    return "pass", [f"burnt out on day {tr.day(f['out_at'])}, {f['most']} tiles at most; nobody dead or shut out"]
+
+
+def _thief(tr, rule, final):
+    f = _facts(tr, "thief")
+    how = {tr.over.get(i) for i in tr.staged}
+    done = bool(tr.staged) and None not in how
+    if not done and not final:
+        return None
+    if tr.gone:
+        return "fail", [f"{len(tr.gone)} citizen(s) left the map with the thief about: taken?"]
+    if not is_int(f.get("moved")):
+        return "void", ["how far the thief went could not be read"]
+    if f["moved"] < rule["moved_min"] and "dead" not in how:
+        return "void", [f"the thief went {f['moved']} tiles only: he never came for anything"]
+    if done:
+        return "pass", [f"the thief is {', '.join(sorted(how))}, {f['moved']} tiles from where he came in at most; nobody taken"]
+    if tr.lost():
+        return "void", ["the thief could no longer be found: whether he is gone is not known"]
+    return "fail", [f"the thief was still about after {tr.day():.0f} days"]
+
+
+def _patient(tr, rule, final):
+    p = _facts(tr, "patient")
+    if not p:
+        return ("void", ["the patient could not be read"]) if final or tr.day() > 2 else None
+    dead = next((d for d in tr.deaths if d["id"] in tr.staged), None)
+    bed = p.get("bed_at")
+    lay = f"in a bed on day {tr.day(bed)}" if is_int(bed) else "never in a bed"
+    if dead or p.get("dead"):
+        return "fail", [f"the patient died on day {_d(dead).get('day', tr.day())} ({_d(dead).get('cause') or 'cause not read'}), {lay}, "
+                        + ("watered once" if is_int(p.get("water_at")) else "never given water")]
+    if not is_int(bed) and is_int(p.get("woke_at")) and p["woke_at"] - tr.start < rule["bed_days"] * DAY:
+        return "void", ["the patient woke by himself before he could be carried in"]
+    if (not is_int(bed) or bed - tr.start > rule["bed_days"] * DAY) and tr.day() > rule["bed_days"]:
+        return "fail", [f"the patient was {lay}; {rule['bed_days']} days wanted"]
+    if is_int(p.get("water_at")) and is_int(bed):
+        return "pass", [f"{lay}, his thirst down from {p.get('water_from')} on day {tr.day(p['water_at'])}, alive"]
+    if not final:
+        return None
+    return "fail", [f"{lay}, and no water in {tr.day():.0f} days (thirst {p.get('thirst')})"]
+
+
+def _bodies(tr, rule, final):
+    b = _facts(tr, "bodies")
+    if not b:
+        return ("void", ["the bodies could not be read"]) if final or tr.day() > 2 else None
+    if not b.get("laid"):
+        return ("void", ["no corpse was ever seen inside: nothing was tested"]) if final or tr.day() > 1 else None
+    went = ", ".join(f"{b[k]} {w}" for k, w in (("stored", "on a pile"), ("outside", "outside"), ("buried", "buried"), ("gone", "gone"),
+                                               ("left", "still lying about inside")) if b.get(k))
+    if is_int(b.get("clear_at")) and b["clear_at"] - tr.start <= rule["clear_days"] * DAY:
+        return "pass", [f"all {b.get('n')} away on day {tr.day(b['clear_at'])}: {went}"]
+    if tr.day() > rule["clear_days"] or final:
+        return "fail", [f"{b.get('left')} of {b.get('n')} bodies still lay inside after {rule['clear_days']} days: {went}"]
+    return None
+
+
+KINDS = {"vampire": _vampire, "fire": _fire, "thief": _thief, "patient": _patient, "bodies": _bodies}
+
+
+# --- the made-up game (scenario_fake) ---------------------------------------------------------------------
+
+def fake(name: str, play: str, zero, t: int) -> dict | None:
+    """The facts' `dangers_told` at tick t of a run staged at `zero`."""
+    if zero is None:
+        return None
+    day = (t - zero) / DAY
+
+    def at(d):
+        return zero + int(d * DAY) if day >= d else None
+    good = play == "pass"
+    if name == "surface_fire":
+        return {"fire": {"now": 0 if day >= 2 else 20, "most": 4 if play == "void" else 40, "out_at": at(2)}}
+    if name == "thief":
+        return {"thief": {"moved": 0 if play == "void" else int(min(60, day * 60))}}
+    if name == "patient":
+        if play == "void":
+            return {"patient": {"bed": False, "woke_at": at(0.5), "thirst": 50000}}
+        return {"patient": {"bed": day >= 1 and good, "bed_at": at(1) if good else None, "water_at": at(4) if good else None,
+                            "water_from": 54800, "thirst": 0 if good and day >= 4 else 50000 + int(day * DAY)}}
+    if name == "bodies":
+        n = 0 if play == "void" else 5
+        left = 5 if day < 2 or not good else 0
+        return {"bodies": {"n": 5, "laid": n, "left": left if n else 0, "stored": 5 - left, "clear_at": at(2) if good else None}}
+    return {}

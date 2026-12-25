@@ -4,6 +4,7 @@ script of what happens to each staged danger ("pass", "fail" or "void")."""
 
 from __future__ import annotations
 
+import scenario_dangers
 import scenario_firsts
 import scenario_orders
 import scenario_siegerun
@@ -40,7 +41,7 @@ class FakeSlot:
                            "beast_cavern": {"sealed": False, "gone": 99}, "beast_surface": {"gone": 99},
                            "beast_gate": {"gone": 99}, "beast_bait": {"lured": None}, "beast_ambush": {"lured": None},
                            "grow": {"die": [(50, 20)], "cause": "THIRST"}, "thirst": {"drink_back": 99}, "berserk": {"gone": 99},
-                           "raid20": {"drink_end": 1}, "caravan": {"deal": None}, "two": {"gone": 99},
+                           "raid20": {"drink_end": 1}, "walking_dead": {"gone": 99}, "caravan": {"deal": None}, "two": {"gone": 99},
                            "ruler_off": {"opened": 1, "sent": 1, "acts": True}, "ruler_scripted": {"sent": 0},
                            "ruler_hang": {"stall": 180.0}, "ruler_live": {"result": "missed"}}
                           .get(name, {"die": [(8, 20), (8, 21), (8, 22)]}))
@@ -51,6 +52,10 @@ class FakeSlot:
                            "ruler_hang": {"hangs": 0}, "ruler_live": {"tokens": 0},
                            "beast_bait": {"room": None}, "beast_ambush": {"room": None}, "siege": {}}.get(
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
+        if name in ("vampire", "thief"):         # (0.110)
+            self.s.update(place=True, die=[], gone=99 if play == "fail" or name == "thief" and play == "void" else 2.0, blind_reach=name == "vampire" and play == "void")
+        elif scenario_dangers.grouped(name) and self.kind != "threat":
+            self.s.update(place=True, die=[])
         if scenario_firsts.grouped(name):        # (0.109) its own story: the day the effect is there
             self.s.update(place=True, die=[], **scenario_firsts.fake_script(name, play))
         if scenario_orders.grouped(name):        # (0.109.1)
@@ -171,6 +176,8 @@ class FakeSlot:
                 {"id": i, "found": True, "dead": True, "name": f"dwarf {i}", "cause": self.s["cause"]}
                 if self.s["fate_known"] else {"id": i, "found": False} for i in q["ids"]]}
         self.calls.append(op)
+        if op in ("tidy", "save", "gates", "siege_resume"):                    # (0.110) between two dangers
+            return {"ok": True, "removed": [], "n": 0, "what": op}
         if self.s["refuse"] > 0:
             self.s["refuse"] -= 1
             return {"ok": False, "rejected": True, "error": "there is already a threat on the map"}
@@ -184,10 +191,10 @@ class FakeSlot:
         self.stage_at = self.abs()
         if scenario_orders.grouped(op) and scenario_orders.fake_stage(op):
             return scenario_orders.fake_stage(op)
-        if op in ("thirst", "caravan", "goods", "siege"):
+        if op in ("thirst", "caravan", "goods", "siege", "surface_fire", "bodies"):
             return {"ok": True, "units": [], "what": op}
         n = int((q.get("args") or {}).get("count") or 1)
-        citizen = op in ("were_attach", "strand", "mood", "berserk")
+        citizen = op in ("were_attach", "strand", "mood", "berserk", "vampire", "patient")
         self.staged = [(1 if citizen else 900) + i for i in range(n)]
         return {"ok": True, "units": self.staged, "name": "the staged", "artifacts": 4,
                 **({"entrances": [1]} if op == "strand" else {})}
@@ -202,7 +209,7 @@ class FakeSlot:
         if (self.kind in ("grow", "ruler", "hang") or self.kind == "first" and not SCENARIOS[self.name]["stage"]) and self.stage_at is None:
             self.stage_at = t                         # (nothing is staged: its days are counted from the first look)
         phase = int((t - self.zero) / MOON_TICKS + 15) % 28
-        over = self.kind == "threat" and self.past("gone")
+        over = self.kind in ("threat", "thief", "vampire") and self.past("gone") and not self.s.get("blind_reach")
         living = [i for i in range(1, 41) if i not in dead]
         out_now = [i for i in self.staged if i < 900 and self.kind == "strand" and not self.past("in")]
         turned = self.kind == "were" and self.s["turn"] and phase in (27, 0) and bool(self.staged)
@@ -227,6 +234,9 @@ class FakeSlot:
             for r in rows:
                 r.update(dead=True)
         since = -1.0 if self.second_at is None else (t - self.second_at) / DAY       # the second danger's days
+        if self.kind == "vampire":                                               # (0.110)
+            for r in rows:
+                r.update(citizen=not over, active=not over, dead=False, reach=None if self.s.get("blind_reach") else True)
         foe_gone = since >= self.s["gone"]
         rows += [{"id": i, "found": True, "dead": foe_gone, "active": True, "hidden": False, "danger": True, "citizen": False,
                   "reach": True, "outside": True, "changed": False} for i in self.enemies]
@@ -263,6 +273,7 @@ class FakeSlot:
                            "stage": "slab", "inside": [], "killed": [{"id": i, "cause": "CAVEIN"} for i in self.staged] if fell else [],
                            "fired": {"beast": self.staged[0], "result": "killed", "fell_ticks": 5, "pulls": 1} if fell else None},
                 "siege": scenario_siegerun.fake(self.play, self.stage_at, t)[0] if self.kind == "siege" and self.stage_at else None,
+                "dangers_told": scenario_dangers.fake(self.name, self.play, self.stage_at, t) if scenario_dangers.grouped(self.name) else None,
                 "orders": scenario_orders.fake(self.name, self.s.get("orders_play"), self.gone_days(), self.staged),
                 "ordered": self.staged if self.past("ordered") else [], "cut_off": [7] if self.past("cut") else []}
 
@@ -277,3 +288,95 @@ def play(name: str, how: str = "pass", days: float | None = None, args: dict | N
     res = scenario_bench.Play(slot, name, days, args, clock=slot.clock, sleep=slot.sleep, log=log).run()
     res["dry_run"] = True
     return res
+
+
+class LongFake(FakeSlot):
+    """(0.110) A made-up slot for a whole gauntlet or siege ground (brain/scenario_long.py): the parts' own stories
+    one after another on one clock. `plays`: {part: "pass" | "fail" | "void"}, the rest as `how`; `scripts`: {part: script}."""
+
+    def __init__(self, how: str = "pass", plays: dict | None = None, scripts: dict | None = None, saves: bool = True):
+        super().__init__("smoke", "pass", {"drink": 20, "drink_end": 20})
+        self.how, self.plays, self.scripts, self.saves = how, plays or {}, scripts or {}, saves
+        self.begun, self.said, self.siege_args, self.lag, self.killed = [], [], [], 0, {}
+        self.dropped, self.reloaded, self.away = [], [], []
+
+    def begin_part(self, name: str) -> None:
+        t, zero, said = self.t, self.zero, self.said
+        keep = {k: getattr(self, k) for k in ("how", "plays", "scripts", "saves", "begun", "siege_args", "lag", "killed", "dropped", "reloaded", "away", "calls")}
+        FakeSlot.__init__(self, name, self.plays.get(name, self.how if name != "smoke" else "pass"),
+                          {"drink": 20, **({"drink_end": 20} if name == "smoke" else {}), **self.scripts.get(name, {})})
+        self.__dict__.update(keep)
+        self.t, self.zero, self.said = t, zero, said
+        if name != "smoke":
+            self.begun.append(name)
+
+    def cycles(self) -> int:
+        dead = self.killed.get(11)
+        if dead is not None and self.t - dead < self.lag:
+            return int(dead // 12)
+        return int(self.t // 12)
+
+    dry = True
+
+    def tidied(self, r: dict) -> dict:
+        """The citizens the bench took off the map are no longer listed."""
+        r["citizens"] = [i for i in r["citizens"] if i not in self.away]
+        r["staged"] = [x for x in r["staged"] if x["id"] not in self.away]
+        return r
+
+    def ask(self, op: str, **q) -> dict:
+        self.said.append((op, q))
+        if op == "siege":
+            civs = [{"id": 294, "race": "GOBLIN", "name": "The Aqua Doom", "reach": 36}, {"id": 312, "race": "HUMAN", "name": "The Third Horde", "reach": 21}]
+            if q.get("dry"):
+                return {"ok": True, "dry_run": True, "civs": civs}
+            self.siege_args.append(q["args"])
+        r = super().ask(op, **q)
+        if op == "tidy":
+            self.away = list(q["args"].get("ids") or [])
+        if op == "watch":
+            if self.name == "smoke":
+                self.tidied(r)
+            r["how"] = {"ticks": 9, "most": 3, "alone": 40, "shut": 2400, "contact": {"after": 700, "together": 3, "armed": 3, "squads": 1, "foes": 2},
+                        "ends": {"soldier": 3, "trap": 1, "archer": 2}, "refuge": {"most": 30, "of": 34}}
+        return r
+
+    # what scenario_long.LongSlot has more
+    no_save = None
+
+    def save_now(self, label: str):
+        self.info["not_saved"] = None if self.saves else "a fort's game is borrowed"
+        return f"/no/such/AI Run {label}" if self.saves else None
+
+    def drop(self, folder, closed: bool = False) -> None:
+        self.dropped.append(folder)
+
+    def reload(self, folder, step=None) -> None:
+        self.reloaded.append(folder)
+        if step:
+            step()
+
+    def rebind(self) -> bool:
+        return True
+
+    def game_ok(self) -> bool:
+        return True
+
+    def pid(self, who: str):
+        return {"overseer": 11, "keeper": 12}[who]
+
+    def pid_alive(self, pid) -> bool:
+        return pid not in self.killed
+
+    def kill_pid(self, pid) -> None:
+        """An overseer that is ended is started again by its keeper; `back_s`: how long that takes."""
+        self.calls.append(f"kill {pid}")
+        self.killed[pid] = self.t
+        if pid == 12 and not self.scripts.get("outlives"):
+            self.killed[11] = self.t
+        if pid == 11:
+            self.lag = self.scripts.get("back_s", 30)
+
+    def start_ai(self) -> None:
+        super().start_ai()
+        self.killed.clear()

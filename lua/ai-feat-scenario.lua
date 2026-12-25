@@ -1107,6 +1107,17 @@ STAGE.siege = function(a, dry)
     return r
 end
 
+-- (0.110) six more dangers, and what a long game needs between two (lua/ai-scenario-dangers.lua)
+TOOLS = {danger_about = danger_about, plain_name = plain_name, interior_group = interior_group, outside = outside, group = group,
+         were_cursed = were_cursed, edge_place = edge_place, read_back = read_back, surface_spot = surface_spot, drop_job = drop_job,
+         gates = gates, shut_all = shut_all, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on}
+for _, op in ipairs({'vampire', 'walking_dead', 'surface_fire', 'thief', 'patient', 'bodies', 'tidy', 'save', 'gates'}) do
+    STAGE[op] = function(a, dry) return reqscript('ai-scenario-dangers').stage(op, a, dry, TOOLS) end
+end
+STAGE.siege_resume = function(a)
+    return reqscript('ai-scenario-siege').resume(a.siege, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark})
+end
+
 -- one request {op, run, args, dry, units, ids}. Never throws.
 function handle(q)
     if type(q) ~= 'table' or type(q.op) ~= 'string' then return reject('a request needs op') end
@@ -1120,6 +1131,8 @@ function handle(q)
         ok, r = pcall(watch, q.units)
         if ok and q.orders then r.orders = try(function() return reqscript('ai-scenario-orders').facts() end) end      -- (0.109.1)
         if ok and q.siege then r.siege = try(function() return reqscript('ai-scenario-siege').facts() end) end
+        if ok and q.dangers then r.dangers_told = try(function() return reqscript('ai-scenario-dangers').facts() end) end
+        if ok and q.how then r.how = try(function() return reqscript('ai-scenario-how').facts() end) end
         if ok and q.firsts then r.names = try(function() return reqscript('ai-scenario-firsts').names() end) end
     elseif q.op == 'fate' then ok, r = pcall(fate, q.ids)
     elseif q.op == 'guard' then ok, r = pcall(guard, a, dry)
@@ -1134,6 +1147,11 @@ function handle(q)
         if ok and r.ok and not dry then
             -- (for the report section: the bench's own JSON is the record)
             pcall(mark_alarm)
+            if q.how then                           -- (0.110) how it is met, counted from here
+                pcall(function()
+                    reqscript('ai-scenario-how').begin(r.what == 'siege' and reqscript('ai-scenario-siege').ids or r.units or {}, TOOLS)
+                end)
+            end
             r.year, r.tick = df.global.cur_year, df.global.cur_year_tick        -- (0.109) the deadlines run from here
             r.recorded = pcall(U.site_put, STAGED_KEY, {op = q.op, units = r.units, tick = try(U.abs_tick)})
         end

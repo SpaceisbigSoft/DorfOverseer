@@ -1,0 +1,266 @@
+"""(0.110, package 5.1) The siege proving ground: army after army of DF's own through the years on one copy of a grown
+fort (brain/scenario_long.py has the game, the quiet between two, the saves, the command line).
+
+    python brain\\scenario_bench.py ground --slot-dir ... --game-dir ... --save (a grown fort's) --out ... [--armies 8] [--gap 84]
+
+Each army is DF's own event (lua/ai-scenario-siege.lua), a season after the last, the civilisations that can walk here in
+turn (goblins, humans, elves ...); digging allowed, and from the first day. The variants in turn:
+    plain    nothing is held back
+    inside   no squad out and no surface gate shut until an invader is inside: the breach is tried
+    reload   plain, and once a gate is seen shut with the army here: saved, closed, opened again; is it still shut, does the
+             siege go on. Needs a game folder of the bench's own (make-game)
+
+One line an army: who, how many, killed, lost, days shut, breaches, the kills by trap and by archer, civilians in the refuge.
+    held       it came and went, nobody ever got in
+    breached   somebody got in, and the fort dealt with it (brain/scenario_siegerun.py's rule)
+    fail       a quarter dead, no alarm in a day, a breach not seen or not answered, a gate that did not outlast the save
+    parley, no army, raid, void    no line that counts: the next army is asked for at once
+The ground passes with `--armies` lines that count and no fail. A fort with half its people gone ends it.
+"""
+
+from __future__ import annotations
+
+import scenario_long as SL
+from scenario_defs import DAY, as_list, shut_ids
+from util import as_dict as _d, is_int
+
+VARIANTS = ("plain", "inside", "plain", "reload")
+PARLEY_DAYS = 2
+ARMY_DAYS = 90                  # from the asking to the end of it
+NO_ARMY_MAX = 2                 # a civilisation that sent none twice is not asked again
+COUNTS = ("held", "breached", "fail")
+
+
+def merge_how(a, b) -> dict:
+    """The counts before a save and after its load as one: sums, the first of the firsts, the best of the bests."""
+    a, b = _d(a), _d(b)
+    if not a or not b:
+        return a or b
+    out = {**b, **{k: a[k] for k in ("contact", "civilian", "alarm") if a.get(k)}}
+    for k in ("ticks", "alone", "shut", "opened"):
+        out[k] = (a.get(k) or 0) + (b.get(k) or 0)
+    out["most"] = max(a.get("most") or 0, b.get("most") or 0)
+    if a.get("nearest") is not None:
+        out["nearest"] = min(a["nearest"], b.get("nearest") if b.get("nearest") is not None else a["nearest"])
+    for k in ("ends", "causes"):
+        x, y = _d(a.get(k)), _d(b.get(k))
+        out[k] = {w: (x.get(w) or 0) + (y.get(w) or 0) for w in {**x, **y}}
+    r = [x for x in (_d(a.get("refuge")), _d(b.get("refuge"))) if x]
+    if r:
+        out["refuge"] = max(r, key=lambda x: x.get("most") or 0)
+    return out
+
+
+class Ground(SL.Long):
+    title = "siege_ground"
+
+    def __init__(self, bench, slot, armies: int = 8, gap: float = 84, variants=VARIANTS, **kw):
+        super().__init__(bench, slot, **kw)
+        self.armies, self.gap, self.variants = armies, gap, tuple(variants)
+        ground = self
+
+        class Army(self.Part):
+            """One army: the siege's own rule, a parley waited out no longer than PARLEY_DAYS, the gate over a save."""
+
+            variant, how_before, gate, parley = "plain", None, None, None
+
+            def verdict(self):
+                tr = self.track
+                g = _d(getattr(tr, "siege", None))
+                if is_int(g.get("parley")) and tr.now > g["parley"] + PARLEY_DAYS * DAY and not g.get("breach"):
+                    self.parley = f"the army asks for a parley and has waited {(tr.now - g['parley']) / DAY:.1f} days"
+                    return "void", [self.parley]
+                if self.variant == "reload" and self.gate is None and g.get("state") == "here":
+                    ground.gate_over_save(self, g)
+                return super().verdict()
+        self.Army = Army
+
+    def gate_over_save(self, p, g: dict) -> None:
+        """A gate shut and an army before it: saved, closed, opened again."""
+        tr = p.track
+        shut = shut_ids(tr.last)
+        mine = (shut or set()) - (tr.base_shut or set())
+        if not mine:
+            return
+        save = self.slot.save_now("gate-shut")
+        if not save:
+            p.gate = {"tried": False, "why": self.slot.info.get("not_saved")}
+            return
+        p.gate = {"tried": True, "shut": sorted(mine), "day": tr.day(), "after": None}
+        p.how_before = merge_how(p.how_before, tr.last.get("how"))
+
+        def loaded():                                     # (the fort loaded, no overseer yet)
+            f = self.slot.ask("watch", units=[], siege=True)
+            now = shut_ids(f) if f.get("ok") is True else None
+            p.gate["after"] = None if now is None else sorted(now & mine)
+            r = self.slot.ask("siege_resume", args={"siege": g}, how=True)
+            p.gate["siege"] = "goes on" if r.get("ok") is True else str(r.get("error"))
+            here = set(as_list(f.get("citizens")))        # (who died between the save and the closing lives again)
+            tr.deaths[:] = [d for d in tr.deaths if d["id"] not in here]
+        self.last_save = save
+        self.slot.reload(save, loaded)
+        p.tick = p.moved_at = p.good_at = None            # (the date stands a little before the closing)
+        tr.note("saved, closed and opened again", shut=p.gate["shut"], after=p.gate["after"], siege=p.gate["siege"])
+
+    # one army
+
+    def line(self, p, civ: dict, outcome: str, reasons: list, began: float) -> dict:
+        row = self.told(p, outcome, reasons, began)
+        row.update(name=f"{len(self.rows) + 1} {str(civ.get('race') or '?').lower()}", civ=civ.get("name"), race=civ.get("race"), variant=p.variant)
+        tr = p.track
+        if tr is None:
+            return {**row, "kind": "void"}
+        g = _d(getattr(tr, "siege", None))
+        how = row["how"] = merge_how(p.how_before, tr.last.get("how"))
+        ends = _d(how.get("ends"))
+        killed = sum(n for k, n in ends.items() if k != "caged")
+        soldiers = sum(1 for d in tr.deaths if d.get("soldier"))
+        row.update(army=g.get("total") or 0, killed=killed, caged=ends.get("caged") or 0, lost=len(tr.deaths), lost_soldiers=soldiers,
+                   lost_civilians=len(tr.deaths) - soldiers, days_shut=round((how.get("shut") or 0) / DAY, 1),
+                   breaches=g.get("breaches") or int(bool(g.get("breach"))), trap_kills=(ends.get("trap") or 0) + (ends.get("caged") or 0),
+                   archer_kills=ends.get("archer") or 0, refuge=how.get("refuge"), digs=g.get("digs"), races=g.get("races"), roles=g.get("roles"),
+                   on_map_days=round((g["last_seen"] - g["arrived"]) / DAY, 1) if is_int(g.get("arrived")) and is_int(g.get("last_seen")) else None,
+                   gate=p.gate, siege_at_day=tr.day(g["arrived"]) if is_int(g.get("arrived")) else None, parley=p.parley or None)
+        row["kind"] = self.kind(p, g, outcome)
+        if p.gate and p.gate.get("tried") and row["kind"] in ("held", "breached") and p.gate["after"] != p.gate["shut"]:
+            row["kind"] = "fail"
+            row["reasons"] = [f"the gates {p.gate['shut']} were shut at the save and {p.gate['after']} of them after the load"] + row["reasons"]
+        return row
+
+    @staticmethod
+    def kind(p, g: dict, outcome: str) -> str:
+        """What the siege's verdict means here: the fort that held is a line that counts, not a void one."""
+        if outcome == "fail":
+            return "fail"
+        if p.parley or outcome == "void" and is_int(g.get("parley")) and not g.get("breach"):
+            return "parley"
+        if g.get("state") == "no_army" or not is_int(g.get("arrived")):
+            return "no army"
+        if not g.get("sieges"):
+            return "raid"
+        if outcome == "pass" or g.get("breach") and g.get("state") == "over":
+            return "breached"
+        return "held" if g.get("state") == "over" and g["last_seen"] - g["arrived"] >= DAY / 2 else "void"
+
+    def army(self, civ: dict, variant: str) -> dict:
+        began, p = self.clock(), None
+        self.slot.begin_part("smoke")
+        try:
+            _f, why, before = self.settle()
+            if why:
+                return {"name": f"{len(self.rows) + 1} {str(civ.get('race')).lower()}", "variant": variant, "kind": "void", "reasons": [why], **before}
+            save = self.slot.save_now("ground")
+            if save:
+                if self.spare:
+                    self.slot.drop(self.spare)
+                self.spare = self.last_save = save
+            self.slot.begin_part("siege")
+            args = {"way": "event", "civ": civ["id"], "dig_days": 0, **({"hold": "inside"} if variant == "inside" else {})}
+            p = self.Army("siege", days=ARMY_DAYS, args=args)
+            p.variant = variant
+            outcome, reasons = p.watch()
+        except self.bench.Void as e:
+            outcome, reasons = "void", [str(e)]
+            try:
+                self.mend()
+            except SL.Broken as b:
+                self.broken, reasons = b, reasons + [str(b)]
+        if p is None:
+            return {"name": f"{len(self.rows) + 1} {str(civ.get('race')).lower()}", "variant": variant, "kind": "void", "reasons": reasons}
+        row = self.line(p, civ, outcome, reasons, began)
+        if not self.broken:
+            row["taken_off"] = len(self.tidy(ids=[], all=True))
+        return row
+
+    broken = spare = None
+
+    def wait(self, days: float) -> None:
+        p, start = self.Part("smoke"), None
+        while True:
+            f = p.facts()
+            if f:
+                start = self.tick if start is None else start
+                if self.tick - start >= days * DAY:
+                    return
+            self.sleep(self.bench.POLL_S)
+
+    def play(self) -> None:
+        r = self.slot.ask("siege", args={"way": "event"}, dry=True)
+        civs = [c for c in as_list(r.get("civs")) if isinstance(c, dict)]
+        if r.get("ok") is not True or not civs:
+            raise self.bench.Void(f"no army can be asked for: {r.get('error') or r.get('refused') or 'no civilisation can walk here'}")
+        had, none, turn, civ = None, {}, 0, None
+        while self.counted() < self.armies and turn < 2 * self.armies + 4:
+            left_civs = [c for c in civs if none.get(c["id"], 0) < NO_ARMY_MAX]
+            if not left_civs:
+                self.stopped = "no civilisation sends an army any more"
+                return
+            if self.unsettled >= SL.UNSETTLED_MAX:
+                self.stopped = f"no quiet fort before {SL.UNSETTLED_MAX} armies in a row"
+                return
+            left, need = self.left(), self.minutes_for()
+            if left is not None and need > left:
+                self.stopped = f"another army needs about {need:.0f} real minutes, {max(0, left):.0f} left"
+                return
+            civ, variant = left_civs[turn % len(left_civs)], self.variants[self.counted() % len(self.variants)]
+            turn += 1
+            self.log(f"--- army {len(self.rows) + 1}: {civ.get('name')} ({civ.get('race')}), {variant}")
+            row = self.army(civ, variant)
+            self.rows.append(row)
+            if row["kind"] == "no army":
+                none[civ["id"]] = none.get(civ["id"], 0) + 1
+            self.log(f"{row['name']}: {row['kind'].upper()}: {'; '.join(map(str, row['reasons']))}")
+            self.write(self.result())
+            if self.broken:
+                raise self.broken
+            if row.get("citizens"):
+                had = had or row["citizens"]
+                if row["citizens"] - row.get("lost", 0) < had / 2:
+                    self.stopped = f"half the fort is gone ({row['citizens'] - row['lost']} of {had} left)"
+                    return
+            if row["kind"] in COUNTS and self.counted() < self.armies:
+                try:
+                    self.wait(self.gap)
+                except self.bench.Void as e:
+                    self.log(f"Between two armies: {e}")
+                    self.mend()
+
+    stopped = None
+
+    def minutes_for(self) -> float:
+        """An army and the season before the next, by what the last ones took (else 0.2 minutes a day)."""
+        days = [r["days"] + (r.get("waited_days") or 0) for r in self.rows if r.get("days")]
+        if days and self.tick and self.first_tick and self.tick > self.first_tick:
+            return (self.clock() - self.began) / 60 / ((self.tick - self.first_tick) / DAY) * (sum(days) / len(days) + self.gap / 2)
+        return 0.2 * (30 + self.gap / 2)
+
+    def after(self) -> None:
+        self.clear()
+
+    # the whole
+
+    def counted(self) -> int:
+        return sum(1 for r in self.rows if r["kind"] in COUNTS)
+
+    def verdict(self) -> tuple[str, list[str]]:
+        n, bad = self.counted(), [r["name"] for r in self.rows if r["kind"] == "fail"]
+        other = [r["name"] + " (" + r["kind"] + ")" for r in self.rows if r["kind"] not in COUNTS]
+        words = [f"{n} armies fought of {self.armies} wanted: {sum(r.get('killed') or 0 for r in self.rows)} killed, "
+                 f"{sum(r.get('lost') or 0 for r in self.rows)} lost"]
+        words += [f"failed: {', '.join(bad)}"] if bad else []
+        words += [f"not counted: {', '.join(other)}"] if other else []
+        words += [self.stopped] if self.stopped else []
+        return ("fail" if bad else "pass" if n >= self.armies else "void"), words
+
+    def table(self) -> str:
+        head = ("army", "variant", "result", "size", "killed", "lost", "shut", "breaches", "traps", "archers", "refuge")
+        rows = [head]
+        for r in self.rows:
+            ref = _d(r.get("refuge"))
+            rows.append((r["name"], r.get("variant") or "-", r["kind"], *(str(r[k]) if r.get(k) is not None else "-" for k in
+                         ("army", "killed", "lost", "days_shut", "breaches", "trap_kills", "archer_kills")),
+                         f"{ref.get('most')} of {ref.get('of')}" if ref else "-"))
+        w = [max(len(x[i]) for x in rows) for i in range(len(head))]
+        lines = ["  ".join(f"{v:{w[i]}}" for i, v in enumerate(x)).rstrip() for x in rows]
+        why = [f"{r['name']}: {'; '.join(map(str, r['reasons']))}" for r in self.rows if r["kind"] not in ("held", "breached")]
+        return "\n".join([lines[0], "-" * len(lines[0]), *lines[1:], *([""] + why if why else [])])
