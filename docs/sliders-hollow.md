@@ -68,7 +68,7 @@ one free statue. What a caravan brings shows in no report here: none has one at 
 
 ## What was added in 0.112 (`saga_gems_on`, `saga_veins_on`, brain/planner_slider_deeds.py)
 
-| Slider | What it does | On the 38 reports, the first look |
+| Slider | What it does | On the 38 reports, five looks |
 | --- | --- | --- |
 | Craft | from +50: cut gems lying idle (20 to 85 in 21 of 23 grown forts) set into the fort's furniture, 3 a fortnight, 6 at +100; six stay for the moods; not where Greed hoards them | +100 changes an order in 18: **over a third** |
 | Mining ambition | from +100: a vein of ore or gems a week beside the levels being dug | the Deep mine asked for one in 2 of 8 grown forts, now in over half |
