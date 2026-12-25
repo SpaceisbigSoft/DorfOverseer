@@ -11,7 +11,17 @@ Fort A's queen, y252 to y256: 24 stone statues, one to a room in turn, and four 
                  short; with none, the caravans are asked for gold and silver (planner_trade_wide).
 
 The smoothing and engraving stay planner_nobles'; its stone statues too, as long as there is no metal for better.
-ext: {"no": [zone, best, tick], "zone", "worth", "at", "rest": {zone: tick}, "want": bars}
+(0.111, lua/ai-court-rooms.lua) Beside the statues:
+  what is asked  DF's own demands first (a noble wants a table in his dining room, of that metal), then the chests,
+                 cabinets, racks and stands every office asks for: what lies free is put in, what is missing ordered.
+  artifacts      the fort's own artifact furniture, standing nowhere yet, goes into the court's room in hand: one can
+                 be worth more than ten statues.
+  fine pieces    a room that holds no more statues gets cabinets and stands of the spare precious metal.
+  the suite      a titled noble whose rooms are far from their worth: bedroom, office, dining room and tomb dug as one
+                 level by the dining hall (start_project suites{royal}), furnished, then given together.
+
+ext: {"no": [zone, best, tick], "zone", "worth", "at", "rest": {zone: tick}, "want": bars, "shut": {unit|what: tick},
+      "suite": {unit: tick dug for}, "suite_unit": unit}
 """
 
 from __future__ import annotations
@@ -29,6 +39,17 @@ CONFIG = {
     "court_room_days": 112,         # a room no richer for so long gives way to the next (for as long)
     "court_bars": 9,                # precious bars asked of a caravan while a room is short
     "court_no_days": 28,            # a room that would not take the best statue is left alone until there is a better one
+    "court_furnish_on": True,       # (0.111) the demands, the storage asked for, fine pieces
+    "court_artifacts_on": True,     # (0.111) the fort's own artifact furniture in the court's room
+    "court_suite_on": True,         # (0.111) the royal suite dug as one work and given
+    "court_suite_share": 0.5,       # the best room at under this share of its worth: a suite
+    "court_suite_adults": 40,
+    "court_suite_miners": 3,
+    "court_piece_worth": 100,       # a fine piece of furniture (a plain silver one)
+    "court_furnish_cooldown_ticks": 1200,
+    "court_piece_cooldown_ticks": 2 * TICKS_PER_DAY,
+    "court_suite_cooldown_ticks": 2 * TICKS_PER_DAY,
+    "court_suite_dig_cooldown_ticks": 28 * TICKS_PER_DAY,
     "court_place_cooldown_ticks": 1200,
     "court_statue_cooldown_ticks": 7 * TICKS_PER_DAY,
 }
@@ -74,6 +95,8 @@ def note(s: dict, memory, cfg: dict) -> None:
     e, now = memory.ext["court"], abs_tick(s)
     if "noble_demands" in _d(s.get("_errors")) or not isinstance(s.get("noble_demands"), dict):
         return
+    lord = suite_for(s, cfg, memory)
+    e["suite_unit"] = lord["unit_id"] if lord else None     # (0.111) whom a suite asked for now is for
     left = rooms(s, cfg, memory)
     span = opt(cfg, "court_room_days") * TICKS_PER_DAY
     rest = e["rest"] = {z: t for z, t in _d(e.get("rest")).items() if _int(t) is not None and 0 <= now - t < span}
@@ -120,22 +143,214 @@ def _refused(e: dict, s: dict, cfg: dict) -> bool:
         and s["court"]["best"] <= no[1] and 0 <= abs_tick(s) - no[2] < opt(cfg, "court_no_days") * TICKS_PER_DAY
 
 
+# --- (0.111) what is asked for, fine pieces, the suite --------------------------------------------
+
+STORE = {"boxes": "Box", "cabinets": "Cabinet", "racks": "Weaponrack", "stands": "Armorstand"}
+WORD = {"Box": "chest", "Cabinet": "cabinet", "Weaponrack": "weapon rack", "Armorstand": "armor stand", "Table": "table",
+        "Chair": "chair", "Statue": "statue", "Bed": "bed", "Coffin": "coffin"}
+FINE_KINDS = ("Cabinet", "Armorstand", "Weaponrack", "Box")
+ROOM_WORD = {"dining": "dining room"}
+
+
+def _pieces(s: dict) -> dict:
+    p = _d(_d(s.get("court")).get("pieces"))
+    return p if "court" not in _d(s.get("_errors")) and isinstance(p.get("free"), dict) or p.get("free") == [] else {}
+
+
+def _free(p: dict, what: str, key: str = "n") -> int:
+    return _int(_d(_d(p.get("free")).get(what)).get(key)) or 0
+
+
+def _shut(e: dict, key: str, now: int, cfg: dict) -> bool:
+    t = _int(_d(e.get("shut")).get(key))
+    return t is not None and 0 <= now - t < opt(cfg, "court_no_days") * TICKS_PER_DAY
+
+
+def _ways(what: str) -> list:
+    w = WORD[what].replace(" ", "_")
+    return ["wooden_bed"] if what == "Bed" else [f"stone_{w}", f"wooden_{w}", f"metal_{w}"]
+
+
+def _order(s: dict, cfg: dict, what: str, fine=None, token=None):
+    """The work order of one piece, or None (one is being made, or there is nothing for it)."""
+    from planner_mandates import can_make
+    ways = _ways(what)
+    if not isinstance(s.get("orders"), list) or queued(s, set(ways)):
+        return None
+    if token:                                            # the material DF's demand names
+        if not str(token).startswith("INORGANIC:"):
+            return None
+        metal_ = str(token).split(":", 1)[1] in bars(s)
+        ways = [w for w in ways if w.startswith("metal_" if metal_ else "stone_")]
+    elif fine:
+        return {"type": "work_order", "recipe": ways[-1], "amount": 1, "material": f"INORGANIC:{fine}"} if what != "Bed" else None
+    else:
+        ways = [w for w in ways if not w.startswith("metal_")]
+    for w in ways:
+        n, _m, _lack = can_make(w, token, 1, s, cfg)
+        if n >= 1:
+            return {"type": "work_order", "recipe": w, "amount": 1, **({"material": token} if token else {})}
+    return None
+
+
+def _wishes(s: dict, cfg: dict, memory, kinds) -> list:
+    """What the nobles ask for and have not: [(who, unit, what, room or None, token or None, why)], DF's own demands first."""
+    from planner_nobles import noble_rank
+    p, out = _pieces(s), []
+    if not p or not kinds:
+        return []
+    for d in _l(p.get("asks")):
+        d = _d(d)
+        if d.get("what") in WORD and d.get("room") and not d.get("met") and not d.get("no_room"):
+            out.append((d.get("name"), d.get("unit_id"), d["what"], d["room"], d.get("material_token"),
+                        f"demands a {WORD[d['what']]} in the {ROOM_WORD.get(d['room'], d['room'])}"))
+    have = {_d(h).get("unit_id"): _d(h) for h in _l(p.get("have"))}
+    for n in sorted((_d(n) for n in _l(_d(s.get("noble_demands")).get("nobles"))), key=noble_rank):
+        h = have.get(n.get("unit_id"))
+        for k, what in STORE.items() if h else ():
+            want, got = _int(_d(n.get("storage")).get(k)) or 0, _int(h.get(k))
+            if got is not None and got < want:
+                out.append((n.get("name"), n.get("unit_id"), what, None, None, f"has {got} of the {want} {k} the office asks for"))
+    return out
+
+
+def furnish(s: dict, ctx, proposals: list, notes: list) -> None:
+    """One piece put in and one ordered a cycle, the first wish that can be helped."""
+    from planner_core import noble_room_kinds
+    cfg, e, now, p = ctx.cfg, _d(ctx.memory.ext.get("court")), abs_tick(s), _pieces(s)
+    kinds = noble_room_kinds(_d(ctx.traits), ctx.memory)
+    put = made = False
+    free = {k: _free(p, k) for k in WORD}
+    if opt(cfg, "court_furnish_on"):
+        for who, uid, what, room, token, why in _wishes(s, cfg, ctx.memory, kinds):
+            if put and made:
+                break
+            if _shut(e, f"{uid}|{what}|{room or ''}", now, cfg):
+                continue
+            if free[what] > 0 and not (token and _shut(e, f"{uid}|{what}|{token}", now, cfg)):
+                if not put:
+                    put = True
+                    a = {"type": "court_furnish", "unit_id": uid, "what": what}
+                    a.update({k: v for k, v in (("room", room), ("material", token)) if v})
+                    proposals.append(Proposal("court_furnish", a, f"{who or 'a noble'} {why}: a free one goes in", 4 if room else 5))
+                continue
+            if not made:
+                a = _order(s, cfg, what, token=token)
+                if a:
+                    made = True
+                    proposals.append(Proposal("court_piece", a, f"{who or 'a noble'} {why}: one ordered", 4 if room else 6, True))
+        lost = next((d for d in map(_d, _l(p.get("asks"))) if not d.get("met") and d.get("what") not in WORD), None)
+        if lost:
+            notes.append(f"{lost.get('name')} demands {str(lost.get('item')).lower().replace('_', ' ')} in a room of theirs: "
+                         "the AI sets none of that")
+    r = next((r for r in rooms(s, cfg, ctx.memory) if r["zone_id"] == e.get("zone")), None)
+    if r is None or put:
+        return
+    who = f"{r['name'] or 'a noble'}'s {ROOM_WORD.get(r['kind'], r['kind'])} is worth {r['value'] or 0} of the {r['need']} asked"
+    if opt(cfg, "court_artifacts_on"):
+        for a in map(_d, _l(p.get("art"))):
+            if a.get("what") in WORD and not _shut(e, f"art|{a.get('item_id')}|{r['kind']}", now, cfg):
+                proposals.append(Proposal("court_furnish", {"type": "court_furnish", "unit_id": r["unit_id"], "what": a["what"],
+                                                            "room": r["kind"], "artifact": a.get("item_id")},
+                                          f"{who}: the fort's own artifact {WORD[a['what']]} (worth {a.get('value')}) goes in", 5))
+                return
+    if not opt(cfg, "court_furnish_on"):
+        return
+    # no more statues in here: cabinets and stands of the precious metal
+    row = _row(s, r["zone_id"])
+    if not ((_int(row.get("statues")) or 0) >= opt(cfg, "court_statues_max") or _refused(e, s, cfg)):
+        return
+    open_ = [w for w in FINE_KINDS if not _shut(e, f"{r['unit_id']}|{w}|{r['kind']}", now, cfg)]
+    ready = max(open_, key=lambda w: _free(p, w, "best"), default=None)
+    if ready and _free(p, ready, "best") >= opt(cfg, "court_piece_worth"):
+        proposals.append(Proposal("court_furnish", {"type": "court_furnish", "unit_id": r["unit_id"], "what": ready, "room": r["kind"]},
+                                  f"{who}: a fine {WORD[ready]} goes in", 6))
+        return
+    m = metal(s, cfg)
+    if m and forge(s) and open_ and not made and not queued(s, {"metal_statue"}):
+        a = _order(s, cfg, open_[0], fine=m[0])
+        if a:
+            proposals.append(Proposal("court_piece", a, f"{who}, and holds no more statues: a {m[0].lower().replace('_', ' ')} "
+                                                        f"{WORD[open_[0]]} made for it", 6, True))
+
+
+def suite_for(s: dict, cfg: dict, memory):
+    """The titled noble a suite is dug for: {unit_id, name}, whose best room of four is far from its worth."""
+    from planner_nobles import noble_room_plan, noble_rank
+    by: dict = {}
+    for r in noble_room_plan(s, cfg, memory):
+        if r.get("title") and r["given"] and r["need"] >= opt(cfg, "court_need"):
+            by.setdefault(r["unit_id"], []).append(r)
+    dug = _d(_d(memory.ext.get("court")).get("suite"))
+    for uid, rs in sorted(by.items(), key=lambda x: (noble_rank(x[1][0]), str(x[0]))):
+        if len(rs) == 4 and str(uid) not in dug and max((r["value"] or 0) / r["need"] for r in rs) < opt(cfg, "court_suite_share"):
+            return rs[0]
+    return None
+
+
+def suite(s: dict, ctx, proposals: list, notes: list) -> None:
+    from features.f_showhalls import fed, quiet
+    from planner_core import young_fort
+    cfg, x, pr = ctx.cfg, _d(s.get("court")), _d(s.get("projects"))
+    v, top = _d(x.get("suite")), None
+    if v.get("project_id") is not None and v.get("phase") not in ("done", "decorate") or not x.get("suite_read"):
+        return                                           # under way, or not read
+    if v.get("ready"):
+        from planner_nobles import noble_rank
+        owner = v.get("owner")
+        lords = sorted((_d(n) for n in _l(_d(s.get("noble_demands")).get("nobles")) if _d(n).get("title")), key=noble_rank)
+        top = next((n for n in lords if n.get("unit_id") == owner), None) if owner is not None else (lords or [None])[0]
+        if top and (_int(v.get("unowned")) or _int(v.get("old"))):
+            what = "the royal suite is ready" if _int(v.get("unowned")) else "the new rooms are worth the old ones by now"
+            proposals.append(Proposal("court_suite", {"type": "court_suite", "unit_id": top["unit_id"], "project_id": v["project_id"]},
+                                      f"{top.get('name')}: {what}", 4))
+        if v.get("unowned"):
+            return
+    r = suite_for(s, cfg, ctx.memory)
+    if r is None:
+        return
+    lab, open_ = _d(s.get("labor")), _l(pr.get("open"))
+    if (young_fort(s, cfg) or not quiet(s) or not fed(s, cfg) or (_int(lab.get("adults")) or 0) < opt(cfg, "court_suite_adults")
+            or (_int(lab.get("miners")) or 0) < opt(cfg, "court_suite_miners") or "projects" in _d(s.get("_errors"))
+            or len(open_) >= (_int(pr.get("max_open")) or 2) or any(_d(o).get("kind") == "suites" for o in open_)):
+        return
+    proposals.append(Proposal("court_suite_dig", {"type": "start_project", "kind": "suites", "suites": 2, "royal": True},
+                              f"{r['name'] or 'a noble'}'s best room is far from the {r['need']} the office asks: a royal suite dug as one "
+                              "work, bedroom, office, dining room and tomb", 7))
+
+
 def record(action, reply, memory, now) -> None:
     a, r, e = _d(action), _d(reply), memory.ext["court"]
+    if a.get("type") == "court_furnish" and not a.get("dry_run") and r.get("ok") is False:
+        shut = {k: t for k, t in _d(e.get("shut")).items() if _int(t) is not None and 0 <= now - t < 336 * TICKS_PER_DAY}
+        keys = [f"art|{a['artifact']}|{a.get('room')}"] if a.get("artifact") else [f"{a.get('unit_id')}|{a.get('what')}|" + (
+            a["material"] if a.get("material") else a.get("room") or "")]
+        shut.update({k: now for k in keys})
+        e["shut"] = dict(sorted(shut.items(), key=lambda x: -x[1])[:40])
+    if a.get("type") == "start_project" and a.get("royal") and not a.get("dry_run") and r.get("ok") and e.get("suite_unit") is not None:
+        e["suite"] = {**_d(e.get("suite")), str(e.get("suite_unit")): now}
     if a.get("type") == "court_place" and not a.get("dry_run") and r.get("ok") is False and not r.get("waiting"):
         e["no"] = [a.get("zone_id"), _int(a.get("best")) or 0, now]
+
+
+def _row(s: dict, zone) -> dict:
+    return next((x for n in _l(_d(s.get("noble_demands")).get("nobles")) for x in _l(_d(n).get("rooms"))
+                 if _d(x).get("zone_id") == zone), {})
 
 
 def court_rule(s, ctx, proposals, notes) -> None:
     from planner_traffic import _danger_near
     cfg, e = ctx.cfg, _d(ctx.memory.ext.get("court"))
+    if not s.get("civ_alert") and not _danger_near(s) and _read(s) and "noble_demands" not in _d(s.get("_errors")):
+        furnish(s, ctx, proposals, notes)
+        if opt(cfg, "court_suite_on"):
+            suite(s, ctx, proposals, notes)
     if e.get("zone") is None or s.get("civ_alert") or _danger_near(s) or not _read(s):
         return
     r = next((r for r in rooms(s, cfg, ctx.memory) if r["zone_id"] == e["zone"]), None)
     if r is None:
         return
-    row = next((x for n in _l(_d(s.get("noble_demands")).get("nobles")) for x in _l(_d(n).get("rooms"))
-                if _d(x).get("zone_id") == e["zone"]), {})
+    row = _row(s, e["zone"])
     who = f"{r['name'] or 'a noble'}'s {r['kind']} is worth {r['value'] or 0} of the {r['need']} asked"
     x = _d(s.get("court"))
     if (_int(x.get("best")) or 0) >= opt(cfg, "court_fine") and not _refused(e, s, cfg):
@@ -174,10 +389,14 @@ FEATURE = {
     "name": "court",
     "config": CONFIG,
     "rules": [("late", court_rule), ("filter", court_filter)],
-    "classes": {"court_place": "expansion", "court_statue": "expansion"},
+    "classes": {"court_place": "expansion", "court_statue": "expansion", "court_furnish": "expansion", "court_piece": "expansion",
+                "court_suite": "expansion", "court_suite_dig": "expansion"},
     "sections": {"court": {}},
-    "words": {"court_place": "a fine statue for the court"},
-    "themes": {"court_place": "rooms worthy of the nobles", "court_statue": "rooms worthy of the nobles"},
+    "words": {"court_place": "a fine statue for the court", "court_furnish": "what a noble's rooms want",
+              "court_suite": "the royal suite given"},
+    "themes": {"court_furnish": "rooms worthy of the nobles", "court_piece": "rooms worthy of the nobles",
+               "court_suite": "rooms worthy of the nobles", "court_suite_dig": "rooms worthy of the nobles",
+               "court_place": "rooms worthy of the nobles", "court_statue": "rooms worthy of the nobles"},
     "note_cycle": note,
     "record": record,
 }

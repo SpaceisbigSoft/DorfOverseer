@@ -194,7 +194,11 @@ end
 -- Every level the AI has dug (ai-builder level_areas), or {}.
 function ai_areas()
     local ok, a = pcall(function() return reqscript('ai-builder').level_areas() end)
-    return ok and type(a) == 'table' and a or {}
+    if not ok or type(a) ~= 'table' then return {} end
+    -- (0.111) the ground a plan of the whole fort keeps is not dug by the AI yet: a room of the player's in it stays as it is
+    local out = {}
+    for _, b in ipairs(a) do if type(b) ~= 'table' or not b.grand then table.insert(out, b) end end
+    return out
 end
 
 -- The map's engravings (df-structures: world.engravings; guarded, the
@@ -404,6 +408,9 @@ function survey(txt)
     local engraved = engravings_on(levels)
     local areas = (#rooms > 0) and ai_areas() or {}
     local read, jobs = 0, nil
+    -- (0.111) a royal suite's room is the one that counts, though the old one be worth more until it is let go
+    local oks, new = pcall(function() return reqscript('ai-court-rooms').suite_ids() end)
+    new = oks and type(new) == 'table' and new or {}
     for _, r in ipairs(rooms) do
         local e = {kind = r.kind, need = r.need}
         local best
@@ -411,7 +418,7 @@ function survey(txt)
             if read < ROOMS_MAX then
                 read = read + 1
                 local v, st, sp = zone_worth(z, engraved)
-                if not best or v > best.value then best = {z = z, value = v, statues = st, pending = sp} end
+                if not best or new[z.id] or v > best.value and not new[best.z.id] then best = {z = z, value = v, statues = st, pending = sp} end
             end
         end
         if best then

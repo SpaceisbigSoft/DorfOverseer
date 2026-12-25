@@ -474,6 +474,7 @@ function act_start_project(a)
     elseif a.kind == 'suites' then
         p.suites = int_in(a.suites, 1, 8)
         if not p.suites then return reject('suites needs suites 1-8') end
+        p.royal = a.royal == true or nil       -- (0.111) one noble's four rooms
     elseif a.kind == 'jail' then
         p.cells = int_in(a.cells, 1, 8)
         if not p.cells then return reject('jail needs cells 1-8') end

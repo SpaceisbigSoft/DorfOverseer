@@ -1049,12 +1049,13 @@ end
 -- the others the smallest goes)
 local function free_zones(zone_type)
     local list = {}
+    local okq, royal = pcall(function() return reqscript('ai-court-rooms').royal_zones() end)     -- (0.111) nobody else's
     for _, b in ipairs(df.global.world.buildings.all) do
         if b:getType() == df.building_type.Civzone and df.civzone_type[b.type] == zone_type
                 and b.assigned_unit_id == -1 then
             -- (0.109) nor the strip a renewal made the shared hall larger by
             local okr, strip = pcall(function() return zone_type == 'DiningHall' and reqscript('ai-feat-renewal').is_strip(b) end)
-            if not (okr and strip) then table.insert(list, b) end
+            if not (okr and strip) and not (okq and royal[b.id]) then table.insert(list, b) end
         end
     end
     return list

@@ -311,6 +311,11 @@ end
 -- The free bedrooms no one may be given: {[zone id] = true} (0.109: the census counts none of them either;
 -- were_inside, 23 Dec: "1 with no bedroom and 2 free", both cells, asked and refused four times)
 function held_rooms()
+    local calm = other_rooms()
+    pcall(function() for id in pairs(reqscript('ai-court-rooms').royal_zones()) do calm[id] = true end end)   -- (0.111) a royal suite waiting
+    return calm
+end
+function other_rooms()
     -- (0.104.169) never a room an AI calm burrow holds now (a dwarf in a
     -- tantrum kept there: lua/ai-society.lua, the calm-down burrows)
     local calm = {}
