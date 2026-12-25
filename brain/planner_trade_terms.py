@@ -259,7 +259,8 @@ def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]
     for key, n in metal_trade_wants(s, cfg, traits):
         want(key, n)
     short("CLOTH", max(cfg["cloth_min"], citizens * cfg["cloth_per_dwarf"]), _count(st, "cloth"))
-    short("SKIN_TANNED", max(cfg["trade_leather"], conf(cfg, "trade_leather_min")), _count(st, "leather"))
+    from planner_armoury import leather_wanted         # (0.110 3.2) and the soldiers' quivers and waterskins
+    short("SKIN_TANNED", max(cfg["trade_leather"], conf(cfg, "trade_leather_min")) + leather_wanted(s, cfg), _count(st, "leather"))
     # an anvil: only made at a forge that stands on one; the second forge's too
     forges = _count(gear, "forges")
     if forges is not None and forges < (2 if citizens >= 40 else 1) and _count(su, "anvils") == 0 and citizens >= 15:

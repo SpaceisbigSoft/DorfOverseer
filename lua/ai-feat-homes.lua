@@ -226,6 +226,9 @@ function mind_quiet(a)
     if not okf then return no('this DF has no "only do assigned jobs"') end
     local out = {ok = true, unit_id = id, name = name_of(u), cat = cat, longterm = lt}
     if a.dry_run then out.dry_run = true return out end
+    -- (0.110 3.3) out of the benches' crew first: its mark is the AI's, not yours
+    local okb, was = pcall(function() return reqscript('ai-feat-bench_crew').free(id) end)
+    if okb and was == true then had = false end
     if not focus(u, true) then return {ok = false, error = 'the game took no mark'} end
     details_again(u)
     local e = {since = UT().abs_tick(), cat0 = cat, lt0 = lt, had = had == true or nil}

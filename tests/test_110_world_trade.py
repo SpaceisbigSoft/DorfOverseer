@@ -23,7 +23,7 @@ from planner import Memory, PLANNER_CONFIG, note_cycle, plan  # noqa: E402
 from planner_core import Proposal, TICKS_PER_DAY  # noqa: E402
 
 CFG = dict(PLANNER_CONFIG, tradewide_on=True)
-OFF = dict(PLANNER_CONFIG, tradewide_on=False)
+OFF = dict(PLANNER_CONFIG, tradewide_on=False, orders_armoury_on=False)      # (0.110 3.2 asks leather for flasks too)
 A254 = json.loads(gzip.decompress((ROOT / "tests/fixtures/f1072/a-y254-autumn.json.gz").read_bytes()))
 HOME, HUMANS = 300, 312
 

@@ -38,6 +38,8 @@ AGAIN_DAYS = 90                 # refused again so soon after a heap's time was 
 SHUT_DAYS = 3                   # the bridge's rows of refusals reach so far back
 KEEP = 60
 COAL = {"coke_bituminous": "COAL_BITUMINOUS", "coke_lignite": "LIGNITE"}
+MOOT = ("ore", "coal", "rough", "cut")      # heaps that stand for one another: the write-off is the whole hold
+OWN = ("mood", "mandate")       # a life, or a noble's patience, hangs on these orders: never held or taken off for a heap
 BY_MATERIAL = {"smelt_ore": "ore", "cut_gems": "rough", "encrust_goods": "cut"}
 SUPPLY = {"tan_hide": "hides", "shear_creature": "wool", "milk_creature": "milk"}
 
@@ -98,7 +100,7 @@ def _gem_row(s: dict, kind: str) -> dict:
 
 
 def _words(heap: str) -> tuple:
-    """(words that must all stand in the refusal's job or reason, words of which one must)"""
+    """(words that must all stand in the refusal's reason, words of which one must stand in the job's name; () any job)"""
     kind, _, name = heap.partition(":")
     mat = name.rsplit(":", 1)[-1].lower().replace("_", " ").split()
     if kind == "ore":
@@ -116,20 +118,18 @@ def _words(heap: str) -> tuple:
     if kind == "hides":
         return [], ("tan ",)
     if kind == "bars":
-        return [*mat, "bars"], ("needs",)
-    return [name, kind], ("needs",)
+        return [*mat, "bars"], ()
+    return [name, kind], ()
 
 
 def refused(heap: str, row: dict) -> bool:
     """DF's cancel row ("Cut picture jasper", "Needs gem rough picture jaspers") names this heap."""
     job, why = str(row.get("job")).lower(), str(row.get("why")).lower()
-    if not why.startswith("needs") and not why.startswith("no creature"):
+    if not why.startswith("needs") and not why.startswith("no creature") or heap == "milk" and "bucket" in why:
         return False
     must, one = _words(heap)
-    text = f"{job} {why} "
-    if heap.startswith("rough:") and "rough" not in why:
-        return False
-    return all(w in text for w in must) and any(w in text for w in one)
+    # the goods in the reason: "Smelt magnetite ore: Needs refined coal" is a word on the fuel, not on the ore
+    return all(w in why for w in must) and (not one or any(w in f"{job} " for w in one))
 
 
 def write_off(memory, heap: str, s: dict, now: int, why: str, cfg: dict, seen: int | None = None) -> dict | None:
@@ -195,7 +195,8 @@ def note(s: dict, state: dict, memory, cfg: dict) -> list:
             if not hits:
                 continue
             last, e = max(r["tick"] for r in hits), _d(said.get(heap))
-            if _int(e.get("tick")) is None or not 0 <= now - e["tick"] <= CFG(cfg, "window") * TICKS_PER_DAY:
+            if (_int(e.get("tick")) is None or e["tick"] < since        # (it made something since, or is another order)
+                    or not 0 <= now - e["tick"] <= CFG(cfg, "window") * TICKS_PER_DAY):
                 e = {}
             if last > (_int(e.get("tick")) or -1):
                 # the bridge's row sums three days of refusals: at its first sight all of them, then one each time it moves
@@ -340,16 +341,35 @@ def left_of(heap: str | None, s: dict) -> int | None:
     return None if n is None else max(0, n - d)
 
 
-def order_held(p, s: dict, cfg: dict) -> str | None:
+def _spoken(heap: str, recipe, s: dict, cfg: dict, extra=()) -> int:
+    """What the AI's open orders (and this cycle's) take of it."""
+    from order_check import _claimed
+    if heap.startswith("bars:"):
+        from planner_gear_now import bars_yield
+        return _claimed(heap, s, cfg, extra, None, bars_yield(str(recipe or ""), s, cfg))
+    return (sum(_int(o.get("amount_left")) or 0 for o in _open(s) if heap_of(o.get("recipe"), o.get("material")) == heap)
+            + sum(_int(a.get("amount")) or 0 for a in extra if heap_of(a.get("recipe"), a.get("material")) == heap))
+
+
+def order_held(p, s: dict, cfg: dict, extra=()) -> str | None:
     """Why this order would come to nothing: its heap is written off. Not a mood's own order (a life hangs on it)."""
     a = p.action
-    if not on(cfg) or p.rule in ("mood", "mandate"):
+    if not on(cfg) or p.rule in OWN:
         return None
     heap = heap_of(a.get("recipe"), a.get("material"))
     left = left_of(heap, s)
-    if left is None or left > 0:
-        if left and isinstance(a.get("amount"), int) and a["amount"] > left:
-            p.action = dict(a, amount=left)
+    if left is None:
+        return None
+    if left > 0:
+        from order_check import order_needs             # (two bars a weapon; what other orders take is theirs)
+        need = order_needs(a.get("recipe"), a, cfg)["input"]
+        per = max(1, need[1]) if need and need[0] == heap else 1
+        n = (left - _spoken(heap, a.get("recipe"), s, cfg, extra)) // per
+        if n < 1:
+            return (f"{p.rule}: no {a.get('recipe')} order: {left} {words(heap)} are left that the dwarves didn't turn down, "
+                    f"spoken for or fewer than one takes ({per})")
+        if isinstance(a.get("amount"), int) and a["amount"] > n:
+            p.action = dict(a, amount=n)
         return None
     return (f"{p.rule}: no {a.get('recipe')} order: the dwarves turned down the {words(heap)} there is; "
             "ordered again when more comes or its time is over")
@@ -363,9 +383,11 @@ def drop_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if m is None or not on(cfg) or "orders" in _d(s.get("_errors")):
         return
     taken = {p.action.get("order_id") for p in proposals if p.action.get("type") == "cancel_work_order"}
+    own = {str(i) for i in _l(_d(m.ext.get(BOOK)).get("own"))}
     for o in _open(s):
         heap = heap_of(o.get("recipe"), o.get("material"))
-        if left_of(heap, s) != 0 or _int(_d(o.get("jobs")).get("working")) or o.get("id") in taken:
+        if left_of(heap, s) != 0 or _int(_d(o.get("jobs")).get("working")) or o.get("id") in taken \
+                or str(o.get("id")) in own:
             continue
         proposals.append(Proposal("stock_word", {"type": "cancel_work_order", "order_id": o.get("id")},
                                   f"the {o.get('recipe')} order waits for {words(heap)} the dwarves turned down: taken off, "
@@ -386,14 +408,23 @@ def drop_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 
 def record(action: dict, reply: dict, memory, now: int) -> None:
-    if action.get("type") != "stock_look" or action.get("dry_run") or memory is None:
-        return
+    if (action.get("type") != "stock_look" or action.get("dry_run") or memory is None or _d(reply).get("ok") is not True
+            or _d(reply).get("dry_run")):
+        return                                          # (refused: the refusals' own waits see to the next try)
     book = memory.ext.setdefault(BOOK, {})
     for heap, r in _d(book.get("heaps")).items():
         kind, _, name = heap.partition(":")
         if name == action.get("material") and ("ore" if kind == "coal" else kind) == action.get("list"):
             book.setdefault("looked", {})[heap] = _d(r).get("at")
     book["looked"] = {k: v for k, v in _d(book.get("looked")).items() if k in _d(book.get("heaps"))}
+
+
+def note_own(p, reply: dict, s: dict, memory, cfg: dict) -> None:
+    """record(): a mood's or a mandate's order was placed. The report doesn't say whose an order is; drop_rule must know."""
+    if p.rule not in OWN or p.action.get("type") != "work_order" or _d(reply).get("order_id") is None or not on(cfg):
+        return
+    book, open_ = memory.ext.setdefault(BOOK, {}), {str(o.get("id")) for o in _open(s)}
+    book["own"] = [i for i in _l(book.get("own")) if i in open_][-40:] + [str(reply["order_id"])]
 
 
 # --- holds by recipe and material -----------------------------------------------------
@@ -415,9 +446,31 @@ def note_stuck(memory, recipe, material, order: dict | None, s: dict, now: int, 
     o, j = _d(order), _d(_d(order).get("jobs"))
     heap = heap_of(recipe, material)
     if (heap and heap.split(":", 1)[0] != "bars" and _int(o.get("amount_left")) and o.get("amount_left") == o.get("amount_total")
-            and j.get("holders") != 0 and not _int(j.get("working")) and not _int(j.get("suspended"))
-            and not _shut_in(s, book, now)):
+            and (_int(j.get("n")) or 0) > 0 and (_int(j.get("holders")) or 0) > 0 and not _int(j.get("working"))
+            and not _int(j.get("suspended")) and not (j.get("permitted") or j.get("min_skill") or j.get("max_skill"))
+            and (heap.split(":", 1)[0] in MOOT or _d(s.get("order_hands")).get("luxury_waits") is not True)  # (nobody had time;
+            # an ore is left out all the same: the next one takes its place)
+            and not _shut_in(s, book, now) and _nothing_else(recipe, material, o, s, cfg)):
         write_off(memory, heap, s, now, "an order for it was given up with nothing made", cfg)
+
+
+def _nothing_else(recipe, material, o: dict, s: dict, cfg: dict) -> bool:
+    """No fuel, bench or worker was missing: then the goods are what the dwarves passed over."""
+    from order_check import order_feasible
+    return order_feasible(recipe, s, {"material": material}, cfg, exclude_id=o.get("id")).get("missing") in (None, "inputs")
+
+
+def heap_frees(memory, action: dict, tick, s: dict, cfg: dict) -> bool:
+    """The heap of the order that got stuck at `tick` was written off for it, and there is some again (new ore came, or
+    its time is over): the write-off was the hold. A second one on the recipe would keep the best heap chosen and
+    never smelted, and the next heap waiting behind it."""
+    if not on(cfg) or _int(tick) is None:
+        return False
+    heap = heap_of(action.get("recipe"), action.get("material"))
+    if not heap or heap.split(":", 1)[0] not in MOOT:
+        return False
+    r = _d(_d(_d(_d(getattr(memory, "ext", None)).get(BOOK)).get("heaps")).get(heap))
+    return _int(r.get("at")) is not None and r["at"] >= tick and left_of(heap, s) != 0
 
 
 def _mat(material) -> str:
@@ -434,6 +487,8 @@ def hold_for(memory, action: dict, sc: dict, s: dict, cfg: dict) -> dict:
     mats = _d(_d(_d(_d(getattr(memory, "ext", None)).get(BOOK)).get("stuck")).get(recipe))
     if any(_int(_d(v).get("tick")) == sc.get("tick") for v in mats.values()):
         sc = dict(mats[mat]) if mat in mats else {}
+        if sc and heap_frees(memory, action, sc.get("tick"), s, cfg):
+            sc = {}
     if sc and recipe in ("smelt_ore", "pig_iron", "steel") and metal_short(s, cfg):
         sc = dict(sc, n=1)
     return sc
