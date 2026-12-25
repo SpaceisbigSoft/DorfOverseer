@@ -236,6 +236,7 @@ function get_locations()
                     pcall(function() e.copied_artifacts = #b.copied_artifacts end)
                     pcall(function() e.books, e.blank = library_books(c) end)
                     pcall(function() e.books_out = books_out(c) end)
+                    pcall(function() e.copying = reqscript('ai-paper').copying(b, c) end)   -- (0.109.4) DF's copy orders
                     -- scholars no longer happy (the wiki: some dislike the post): given back
                     pcall(function()
                         for _, o in ipairs(b.occupations) do

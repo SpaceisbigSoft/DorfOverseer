@@ -265,7 +265,8 @@ def _books(s, memory) -> dict:
         raise ValueError("the report's paper.writing was not read")
     return {"writing": p["writing"], **{k: p.get(k) for k in ("sheets", "sheets_in_shops", "quires_blank", "quires_written", "scrolls_blank")},
             "libraries": [{"id": x.get("id"), "paper": _d(x.get("have")).get("paper"), "want": _d(x.get("want")).get("paper"),
-                           "books": x.get("books"), "blank": x.get("blank"), "jobs": x.get("jobs")} for x in lib], "carry": _carry(s)}
+                           "books": x.get("books"), "blank": x.get("blank"), "jobs": x.get("jobs"),
+                           "copying": x.get("copying"), "copies_want": _d(x.get("want")).get("copies")} for x in lib], "carry": _carry(s)}
 
 
 def _depot(s, memory) -> dict:

@@ -66,6 +66,8 @@ PART = {
     "paper_scroll_sheets_spare": 2,       # sheets kept back for quires before any is rolled into a scroll
     "paper_past_press_on": True,          # (0.109.1) more paper made while a few sheets wait in the press for a hauler
     "library_first_on": True,             # (0.109.1) paper and books carried to the library before other work, three at a time
+    "copy_orders_note_on": True,          # (0.109.4) a note when DF's copy orders stand open a season (brain/planner_scribe.py)
+    "copy_orders_days": 84,
     "library_first_cooldown_ticks": 2 * 1200,
     "carry_first_on": True,               # (0.109.2) the same for what hospitals, taverns, temples and displays were promised
     "carry_first_cooldown_ticks": 600,

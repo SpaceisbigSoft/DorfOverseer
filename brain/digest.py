@@ -474,6 +474,10 @@ def library_line(s: dict) -> str:
                      f"/{_n(_d(lib.get('want')).get('paper'))}" + (f" {posts}" if posts else "")
                      + (" closed_to_visitors" if isinstance(lib.get("flags"), list)
                         and "VISITORS_ALLOWED" not in lib["flags"] else ""))
+        cp = _d(lib.get("copying"))                      # (0.109.4) DF's own copy orders
+        if cp:
+            parts.append(f"copy orders:{_n(cp.get('open'))} claimed:{_n(cp.get('claimed'))} ever:{_n(cp.get('made'))}"
+                         f" originals shelved:{_n(cp.get('originals'))}")
     if w:
         parts.append(f"fort written:{_n(w.get('items'))} works:{_n(w.get('works'))} copies:{_n(w.get('copies'))}"
                      f" own:{_n(w.get('own'))}")

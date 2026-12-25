@@ -191,6 +191,8 @@ def _paper_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -
     if paper is not None:
         _sheet_pile(s, paper, proposals, notes)     # (item5) whatever else waits
         _carry(s, cfg, paper, proposals)
+        from planner_scribe import copy_note
+        copy_note(s, lib, paper, cfg, notes, memory)     # (0.109.4) why nothing is copied
     if paper is None or lib is None or young_fort(s, cfg):
         return
     # one step a cycle: nothing while a paper or kiln-chain order waits, or the
