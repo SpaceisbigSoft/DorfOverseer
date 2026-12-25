@@ -262,6 +262,25 @@ function item_free(it, allow)
     return item_unfree(it, allow) == nil
 end
 
+-- (0.113) Is the item part of or kept in no building? What a bench has made lies in it, held by it, till a hauler comes
+-- (B, 257: 25 to 44 pieces of furniture waited for one, up to 84 days): that is the fort's to use all the same.
+function item_loose(it)
+    local b = dfhack.items.getHolderBuilding(it)
+    if not b then return true end
+    local t = df.building_type[b:getType()]
+    return t == 'Workshop' or t == 'Furnace'
+end
+
+-- (0.113) The job that would carry this item to a store and that nobody has taken yet, else nil.
+STORE_JOBS = {StoreItemInStockpile = true, StoreItemInBin = true, StoreItemInBarrel = true}
+function idle_haul(it)
+    if not it.flags.in_job then return nil end
+    local ref = dfhack.items.getSpecificRef(it, df.specific_ref_type.JOB)
+    local j = ref and ref.data.job
+    if j and STORE_JOBS[df.job_type[j.job_type]] and not dfhack.job.getWorker(j) then return j end
+    return nil
+end
+
 -- --- near danger? -------------------------------------------------------------------
 --
 -- (0.105.27, moved from ai-military-gear) Where the live dangers stand, and

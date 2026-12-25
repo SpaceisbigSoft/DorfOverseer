@@ -147,7 +147,7 @@ local builder = {
     zone_spots = function() local o = {} for y = 1, H do for x = 1, W do if not at(x, y) then table.insert(o, {x = x, y = y}) end end end return o end}
 local env = setmetatable({}, {__index = _G})
 env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
-env.reqscript = function(n) return n == 'ai-builder' and builder or {item_free = function() return true end} end
+env.reqscript = function(n) return n == 'ai-builder' and builder or {item_loose = function(it) return not dfhack.items.getHolderBuilding(it) end, item_free = function() return true end} end
 env.df = {building_type = {Civzone = ZONE, Statue = STATUE}, building = {find = function(id) return id == 10 and zone or nil end},
           global = {world = {items = {other = {STATUE = free}}}}}
 env.dfhack = {items = {getValue = function(i) return i.value end, getHolderBuilding = function() end, getPosition = function(i) return i.x, i.y, i.z end},

@@ -36,8 +36,15 @@ STORE_SHARE = 3                    -- storage takes a third of a room's floor at
 GAME = GAME or {}                  -- (tests replace these)
 GAME.items = function(list) return df.global.world.items.other[list] end
 GAME.value = function(it) return tonumber(dfhack.items.getValue(it)) or 0 end
-GAME.free = function(it) return U.item_free(it) and not dfhack.items.getHolderBuilding(it) end
-GAME.art_free = function(it) return U.item_free(it, {artifact = true}) and not dfhack.items.getHolderBuilding(it) end
+-- (0.113) one still in the bench that made it is free, and so is one whose way to the store nobody has begun: B's captain
+-- had 12 racks made in nine months and the report saw none of them (5 tables, 5 chairs in store beside it, court 0)
+GAME.free = function(it) return U.item_free(it, U.idle_haul(it) and {in_job = true} or nil) and U.item_loose(it) end
+GAME.art_free = function(it) return U.item_free(it, {artifact = true}) and U.item_loose(it) end
+GAME.let_go = function(it)         -- the haul to the store off, so that the piece can be built with
+    if not it.flags.in_job then return true end
+    local j = U.idle_haul(it)
+    return j ~= nil and dfhack.job.removeJob(j) and not it.flags.in_job
+end
 GAME.own_art = function(it)        -- made in this fort (ai-artifacts' own reading)
     local A = reqscript('ai-artifacts')
     local a = A.record_of(it)
@@ -219,7 +226,9 @@ function court_furnish(a, open_tiles, still_whole)
                             local out = {ok = true, unit_id = u.id, zone_id = r.z.id, room = r.kind, what = a.what, value = p.value,
                                          item_id = p.it.id, x = sp.x, y = sp.y, dry_run = dry or nil}
                             if dry then return out end
-                            local ok, b, err = pcall(GAME.build, a.what, p.it, sp.x, sp.y, area.z)
+                            local okl, gone = pcall(GAME.let_go, p.it)
+                            local ok, b, err = false, 'its way to the store could not be stopped', nil
+                            if okl and gone then ok, b, err = pcall(GAME.build, a.what, p.it, sp.x, sp.y, area.z) end
                             if ok and b then return out end
                             last = tostring(ok and err or b):sub(1, 120)
                             break

@@ -337,7 +337,7 @@ function get_supplies()
                 -- (0.104.79) and those that can be milked (cows, goats, llamas...)
                 local okm, m = pcall(function()
                     local c = df.creature_raw.find(u.race).caste[u.caste]
-                    return c.flags.MILKABLE or (c.misc.milkable or 0) > 0
+                    return c.flags.MILKABLE == true     -- (0.113) misc.milkable is above 0 in every caste (ai-herd)
                 end)
                 if okm and m and dfhack.units.isAdult(u) and dfhack.units.isFemale(u) then
                     out.milkable = (out.milkable or 0) + 1

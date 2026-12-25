@@ -153,8 +153,11 @@ local function shearable(c)
     return ok and type(n) == 'number' and n > 0
 end
 
+-- (0.113) by its flag alone: caste.misc.milkable is the days between milkings (DF's MILKCOUNTER), above 0 in every
+-- caste. Read as "gives milk" it made cats, dogs and geese milkable: B counted 12 with milk now and had 3, so 22 orders
+-- in 9 months, half of them dropped ("No creature").
 local function milkable(c)
-    return flag(c, 'MILKABLE') or yes(function() return (c.misc.milkable or 0) > 0 end)
+    return flag(c, 'MILKABLE')
 end
 
 -- Milk ready now: an adult female of a milkable kind with no MilkCounter

@@ -31,7 +31,7 @@ function free_statues()
     local out = {}
     for _, it in ipairs(df.global.world.items.other.STATUE) do
         local ok, free = pcall(function()
-            return U.item_free(it) and not it.flags.artifact and not dfhack.items.getHolderBuilding(it)
+            return U.item_free(it) and not it.flags.artifact and U.item_loose(it)      -- (0.113) one still at the mason's is free too
         end)
         if ok and free then table.insert(out, {it = it, value = worth(it)}) end
     end
