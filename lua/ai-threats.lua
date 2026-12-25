@@ -574,8 +574,7 @@ end
 local function undead_report(cit, groups, txt)
     local out = {undead = 0, list = {}, clouds = 0, cloud_near = nil, cloud_outside_near = nil, surface_corpses = 0}
     for _, u in ipairs(report_units()) do
-        if loose(u) and not is(dfhack.units.isCitizen, u) and is(dfhack.units.isUndead, u)
-                and not is(dfhack.units.isBloodsucker, u) then               -- (0.111) a vampire strikes at sleepers only: no alarm
+        if loose(u) and not is(dfhack.units.isCitizen, u) and is(dfhack.units.isUndead, u) then
             out.undead = out.undead + 1
             local pos = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
             if #out.list < 10 then
@@ -583,6 +582,7 @@ local function undead_report(cit, groups, txt)
                                         outside = outside_at(pos.x, pos.y, pos.z) or nil,
                                         can_reach_dwarves = reaches(pos, groups),
                                         invader = is(dfhack.units.isInvader, u) or nil,
+                                        vampire = is(dfhack.units.isBloodsucker, u) or nil,   -- (0.111) strikes at sleepers only
                                         great = is(dfhack.units.isGreatDanger, u) or nil})   -- (0.105.0 review)
             end
         end

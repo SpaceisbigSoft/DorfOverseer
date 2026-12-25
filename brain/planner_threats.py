@@ -171,8 +171,9 @@ def threat_alert(s: dict, cfg: dict) -> str:
     surface, a great danger on the surface near those out there.
     (0.105.47) farther with Caution above 0, never nearer (brain/alarm_caution.py)."""
     from alarm_caution import near_for
+    from planner_lurkers import undead
     t = _d(s.get("threats"))
-    u = _d(t.get("undead"))
+    u = undead(_d(t.get("undead")), cfg)
     for x in _l(u.get("list")):
         # (0.105.0 review) only the dead that can walk to the dwarves (walled-off
         # cavern undead never could), near them; and not the dead a reanimating
@@ -545,7 +546,8 @@ UNDEAD_FAR = 40         # tiles: the walking dead this far off don't hold up the
 
 
 def _undead(s, cfg, t, proposals, notes):
-    u = _d(t.get("undead"))
+    from planner_lurkers import undead
+    u = undead(_d(t.get("undead")), cfg)
     if int(u.get("undead") or 0):
         notes.append(f"{u['undead']} of the walking dead on the map")
     if u.get("reanimating"):

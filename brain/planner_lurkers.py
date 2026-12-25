@@ -24,6 +24,7 @@ edge, taken back as a citizen for a cell. One in office is never sent: a cell at
 from __future__ import annotations
 
 from digest import _d, _l
+from util import is_int as _int
 
 CONFIG = {
     "lurkers_on": True,
@@ -48,12 +49,8 @@ def on(cfg, which: str) -> bool:
     return c.get("lurkers_on", True) is not False and c.get(f"lurkers_{which}_on", True) is not False
 
 
-def _c(cfg, k: str):
+def _set(cfg, k: str):
     return cfg.get(k, CONFIG[k]) if isinstance(cfg, dict) else CONFIG[k]
-
-
-def _int(v) -> bool:
-    return isinstance(v, int) and not isinstance(v, bool)
 
 
 def _state(memory) -> dict:
@@ -70,7 +67,7 @@ def unseen(row: dict) -> bool:
 def near(row: dict, cfg: dict, tiles: str = "lurkers_near") -> bool:
     """Inside, or this near a civilian; unread counts as near."""
     d = row.get("civ_near")
-    return bool(row.get("inside")) or not _int(d) or d <= _c(cfg, tiles)
+    return bool(row.get("inside")) or not _int(d) or d <= _set(cfg, tiles)
 
 
 def far(s: dict, cfg: dict) -> set:
@@ -101,12 +98,12 @@ def party(s: dict, memory, cfg: dict, rows: list, able: list, have: int = 0) -> 
             if isinstance(r, dict) and _int(r.get("tiles")):
                 tiles[r.get("id")] = min(tiles.get(r.get("id"), r["tiles"]), r["tiles"])
     able = list({q["id"]: q for q in able}.values())
-    n = min(int(_c(cfg, "lurkers_party")) - have, max(len(able) - 1, 0 if have else 1))
+    n = min(int(_set(cfg, "lurkers_party")) - have, max(len(able) - 1, 0 if have else 1))
     if n <= 0:
         return []
 
     def key(q):
-        fit = _ratio(foes, [q], memory) >= _c(cfg, "lurkers_match") if foes else False
+        fit = _ratio(foes, [q], memory) >= _set(cfg, "lurkers_match") if foes else False
         return (not fit, tiles.get(q["id"], 9999) if fit else 0, -_power(q), q["id"])
     order = sorted(able, key=key)
     if not have and n > 1:
@@ -138,7 +135,7 @@ def note(s: dict, memory, cfg: dict) -> None:
         if k not in rows or not _int(t) or t > now:
             del since[k]
     for k, t in list(off.items()):
-        if k not in rows or by(rows[k]) or not _int(t) or not 0 <= now - t < _c(cfg, "lurkers_again_days") * DAY:
+        if k not in rows or by(rows[k]) or not _int(t) or not 0 <= now - t < _set(cfg, "lurkers_again_days") * DAY:
             del off[k]
             since.pop(k, None)
     for k, x in rows.items():
@@ -149,7 +146,7 @@ def note(s: dict, memory, cfg: dict) -> None:
         if by(x):
             since[k] = now                       # (as long as he is near, no time runs out)
         since.setdefault(k, now)
-        if k not in off and now - since[k] >= _c(cfg, "lurkers_chase_days") * DAY:
+        if k not in off and now - since[k] >= _set(cfg, "lurkers_chase_days") * DAY:
             off[k] = now
     memory.ext["lurkers"] = dict(e, since=since, off=off)
 
@@ -199,14 +196,14 @@ def answer(s: dict, cfg: dict, memory, rows: list, able: list, proposals: list, 
         for q in out.values():
             if q.get("hunting") is None:
                 proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
-                                          f"{names}: {_c(cfg, 'lurkers_chase_days')} days after him outside and he runs yet: "
+                                          f"{names}: {_set(cfg, 'lurkers_chase_days')} days after him outside and he runs yet: "
                                           "home, and out again when he comes near", 1))
         notes.append(f"{names}: no more chase over open ground; the squads go when he comes near or in")
         return True
     now, since = abs_tick(s), _d(_state(memory).get("since"))
-    late = any(_int(since.get(str(i))) and now - since[str(i)] >= _c(cfg, "lurkers_more_ticks") for i in ids)
+    late = any(_int(since.get(str(i))) and now - since[str(i)] >= _set(cfg, "lurkers_more_ticks") for i in ids)
     free = [q for q in able if q["id"] not in out]
-    go = [] if out and not (len(out) < _c(cfg, "lurkers_party") and (late or any(near(x, cfg) for x in hit))) \
+    go = [] if out and not (len(out) < _set(cfg, "lurkers_party") and (late or any(near(x, cfg) for x in hit))) \
         else party(s, memory, cfg, hit, free, have=len(out))
     if not go and not out:
         return False
@@ -238,6 +235,17 @@ def for_a_cell(r: dict) -> str:
     return ""
 
 
+def undead(u: dict, cfg: dict) -> dict:
+    """The threats' undead without the vampires: they strike at sleepers only, and Inod, sent away, had the alarm up
+    for seven days as "the walking dead (...) near the dwarves", in both runs."""
+    rows = _l(u.get("list"))
+    left = [x for x in rows if not (isinstance(x, dict) and x.get("vampire") and not x.get("invader") and not x.get("great"))]
+    if len(left) == len(rows) or not on(cfg, "vampire"):
+        return u
+    n = u.get("undead")
+    return dict(u, list=left, **({"undead": max(0, n - len(rows) + len(left))} if _int(n) else {}))
+
+
 def not_sent(s: dict, cfg: dict) -> set:
     if not on(cfg, "vampire"):
         return set()
@@ -257,6 +265,6 @@ def leaving_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         age = r.get("step_ticks") if r.get("step") else r.get("ticks")
         notes.append(f"{who}, a vampire, was sent away {days} day(s) ago and is still here"
                      + (f" ({STEPS[i - 1][1]})" if i else ""))
-        if i < len(STEPS) and _int(age) and age >= _c(ctx.cfg, "lurkers_step_ticks"):
+        if i < len(STEPS) and _int(age) and age >= _set(ctx.cfg, "lurkers_step_ticks"):
             proposals.append(Proposal("cursed", {"type": "expel_dwarf", "unit_id": r["id"], "step": names[i]},
                                       f"{who} (a vampire) did not go: {STEPS[i][1]}", 1))
