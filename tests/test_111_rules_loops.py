@@ -114,6 +114,35 @@ def _():
     assert f_idle._loops in [f for _, f in f_idle.FEATURE["rules"]] and f_idle.FEATURE["record"] and f_idle.CONFIG["idle_loops_on"] is True
 
 
+@test("one version's count is not another fault's: the leash, 27 times \"command failed\" in 0.109, waits a day for the gate scan, not 84")
+def _():
+    import planner_core as C
+    p = Proposal("arrivals_leash", {"type": "arrivals_leash", "on": True}, "", 3)
+    m, no = Memory(), {"ok": False, "error": "the burrow command failed: burrow.lua:146 (burrow not found)"}
+    for i in range(27):
+        C.note_refusal(m, p, no, i * 300 * R.DAY // 10, "0.109.0")
+    now = 900 * R.DAY
+    C.note_refusal(m, p, {"ok": False, "error": "no surface way in known yet (the gate scan)"}, now, "0.110.0")
+    assert C._refused_wait(m, p, now + 10, "0.110.0") == 1, m.refusals
+    C.note_refusal(m, p, no, now, "0.111.0")
+    C.note_refusal(m, p, no, now, "0.112.0")                          # the same fault in a new version: counted on
+    assert C._refused_wait(m, p, now + 10, "0.112.0") == 2, m.refusals
+
+
+@test("just loaded, the bridge has mapped no gates: the leash is not asked for, said; mapped, it is")
+def _():
+    import test_106_arrivals as A
+    import planner_near_gates as NG
+    asked = []
+    for scanned in (False, True):
+        s = {"entrances": {"scanned": scanned, "entrances": []}, "arrivals": {"leash": {}}, "date": {"year": 257, "tick": 5}}
+        ps, notes = [], []
+        sw = N(expect=lambda *a: None, state=False)
+        NG._leash_step(s, Memory(), A.CFG, {}, sw, "99 citizens", ps, notes)
+        asked.append([p.rule for p in ps])
+    assert asked == [[], ["arrivals_leash"]], asked
+
+
 @test("a daily renewal is no loop in the reports: the seal's plan, a few things a call carried home")
 def _():
     import morning_report

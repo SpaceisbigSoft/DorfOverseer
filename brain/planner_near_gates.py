@@ -253,6 +253,9 @@ def _leash_step(s: dict, memory, cfg: dict, sec: dict, sw, why: str, proposals: 
     if leash.get("failed") and not old and not birds:
         notes.append(f"work leash: not on, {str(leash['failed'])[:120]}; tried again in a few days")
         return
+    if _d(s.get("entrances")).get("scanned") is False:       # (0.111) just loaded: the bridge has no gates to draw it round
+        notes.append(f"{what}: waits for the map of the ways in")
+        return
     logs = _d(section(s)).get("logs_near")
     if wood.state:
         notes.append(f"{what}: {'uncounted' if logs is None else logs} free log(s) within {radius} tiles of the "

@@ -197,6 +197,12 @@ def norm_reason(text) -> str:
     return re.sub(r"\s+", " ", t).strip()[:LEDGER_WHY_MAX]
 
 
+def other_fault(old, new) -> bool:
+    """(0.111) Two refusals that speak of different things."""
+    a, b = norm_reason(old), norm_reason(new)
+    return bool(a and b) and a[:40] != b[:40]
+
+
 def fingerprint(p, state, why: str = "") -> dict:
     """What a held attempt depends on: when it changes, the hold ends. Never
     the bridge's version."""
