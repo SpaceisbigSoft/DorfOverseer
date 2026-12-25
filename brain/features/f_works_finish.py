@@ -218,7 +218,7 @@ FEATURE = {
     "rules": [("works", finish_rule)],
     "off": off,
     "journal": journal,
-    "classes": {"works_mode": "survival"},
+    "classes": {"works_mode": "survival", "works_end": "expansion"},
     "sections": {"works_finish": {}},
     "words": {"works_mode": "keep the big works' ground free and dig them first"},
     "themes": {"works_mode": "works that finish"},
