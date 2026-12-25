@@ -20,6 +20,7 @@ import berserk_replay as R  # noqa: E402
 import scenario_rules as SR  # noqa: E402
 import test_109_berserk as TB  # noqa: E402
 import test_1091_berserk_together as T  # noqa: E402
+import test_1092_berserk_shut as SH  # noqa: E402
 
 lua_test = make_test(before=TB.need)
 STAKUD, BROKER, KEEPER, COOK = 16782, 16785, 16965, 16788
@@ -195,6 +196,63 @@ def _():
         g.W.units[16787].dead = True
         look(g, 2)
         assert ("134,149,168" in tiles(g)) is afresh, afresh
+
+
+@lua_test("(18:41, run 2) counted apart: only his hunters near him, a civilian near him, shut in alone; slipped out into a hall he is loose again though the doors stay locked")
+def _():
+    g = still("16:41")
+    he = g.at(STAKUD)
+    for uid in (16786, 16787, BROKER):
+        g.move(uid, he[0] - 5, he[1], he[2])
+    look(g, 2)                                                 # (drafted by the second look: civilians until then)
+    first = g.B.report().loose.civ
+    look(g, 4)
+    L = g.B.report().loose
+    assert L.among - first >= 100 and L.civ == first and L.shut == 0, dict(L)
+    g.move(COOK, he[0] + 5, he[1], he[2])
+    look(g, 2)
+    assert L.civ == first + 50, dict(L)
+    g = SH.bench()
+    g.lua.execute(R.STUBS, g.W, (ROOT / "lua" / "ai-berserk-near.lua").read_text(encoding="utf-8"))
+    look(g, 6)
+    L = g.B.report().loose
+    assert g.B.state().shut and L.shut >= 75 and L.ticks <= 25, (dict(L), g.log())
+    g.move(SH.MAD, 100, 149, 169)                              # out, in the corridor: no doors to shut
+    was = L.ticks
+    look(g, 3)
+    assert SH.shut(g) and g.row().state != "hunted" and not g.B.state().shut, (dict(g.row()), g.log())
+    assert g.B.report().loose.ticks >= was + 50, dict(g.B.report().loose)
+
+
+@lua_test("(18:41, run 2) the log's `men`: each one's job, who can't walk to him, and a soldier asleep, who is not counted")
+def _():
+    g = still()
+    g.lua.execute("""local W = ...
+      W.env.df.job_type = W.env.df.job_type or {}
+      W.env.df.job_type[7], W.env.df.job_type[8] = 'DrinkItem', 'Sleep'
+      W.units[16786].job = {current_job = {job_type = 7}}""", g.W)
+    look(g, 2)
+    assert "16786 weapon" in g.log("men")[-1][1] and " DrinkItem" in g.log("men")[-1][1], g.log("men")
+    g.lua.execute("local W = ... W.units[16786].counters.unconscious = 9 W.units[16786].job.current_job.job_type = 8", g.W)
+    look(g, 5)
+    assert "16786 not counted (unfit or asleep)" in g.log("men")[-1][1] and " Sleep" in g.log("men")[-1][1], g.log("men")
+    assert not g.B.report().near_error, g.B.report().near_error
+
+
+@test("(18:42, run 3) sent at tick 3, dead by 80, between two looks of the bench: an order was seen; hunters are no people in danger")
+def _():
+    loose = {"id": 7, "ticks": 53, "among": 53, "civ": 0, "at": 50, "shut": 0, "went": 3}
+    for went, seen in ((3, True), (None, False)):
+        notes = []
+        tr = NS(start=0, staged=[7], note=lambda what, **kw: notes.append((what, kw)))
+        f = SR.Facts({})
+        f._hunt(tr, {"log": [], "rows": [], "loose": {**loose, "went": went}})
+        f._hunt(tr, {"log": [], "rows": [], "loose": {**loose, "went": went}})
+        assert (f.ordered == {7}) is seen and len(notes) == seen, (went, notes)
+    say = lambda **kw: SR.loose_words(NS(hunt={"loose": {**loose, **kw}}))  # noqa: E731
+    assert say(ticks=478, among=400, at=25, shut=325, went=328) == ("loose 478 ticks and shut in alone for 325: 0 with civilians near, "
+                                                                    "400 with soldiers only, 25 at somebody; the first soldiers sent after 328")
+    assert "shut in" not in say() and "20 with civilians near, 33 with soldiers only" in say(civ=20)
 
 
 if __name__ == "__main__":

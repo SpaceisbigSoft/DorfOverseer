@@ -135,6 +135,9 @@ class Facts:
             self.hunt["row"] = rows[0]
         if isinstance(h.get("loose"), dict) and h["loose"].get("id") in tr.staged:
             self.hunt["loose"] = h["loose"]                 # (0.109.2) counted by the game's own look, 25 ticks apart
+            # sent and killed between two of these looks (3 to 80 ticks after, 24 Dec 18:42): the game's own count knows
+            if type(h["loose"].get("went")) is int:
+                self.told_order(tr, [h["loose"]["id"]], "a squad was sent at the insane, by the game's own log")
 
     def told_order(self, tr, ids, what: str) -> None:
         for i in ids:
@@ -299,8 +302,12 @@ def loose_words(more) -> str | None:
     n = {k: r.get(k) for k in ("ticks", "among", "at")}
     if not all(type(v) is int for v in n.values()):
         return None
-    went = r.get("went")
-    return (f"loose {n['ticks']} ticks: {n['among']} with people near, {n['at']} at somebody; "
+    went, civ, shut = r.get("went"), r.get("civ"), r.get("shut")
+    near, held = f"{n['among']} with people near", ""
+    if type(civ) is int and type(shut) is int:      # (his hunters are no people in danger; shut in alone is not loose)
+        near = f"{civ} with civilians near, {max(0, n['among'] - civ)} with soldiers only"
+        held = f" and shut in alone for {shut}" if shut else ""
+    return (f"loose {n['ticks']} ticks{held}: {near}, {n['at']} at somebody; "
             + (f"the first soldiers sent after {went}" if type(went) is int else "no soldier sent"))
 
 

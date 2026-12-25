@@ -316,7 +316,7 @@ end
 
 local function shut_in(S, u, list)
     local doors, why = room_doors(u, list)
-    if not doors then return false, why end
+    if not doors then S.shut = nil return false, why end      -- (he slipped out: he is loose, though the doors stay locked)
     local ids, new = {}, {}
     for id in pairs(doors) do
         local b = df.building.find(id)
@@ -1011,8 +1011,9 @@ local function trace(S, u, men, b, t)
             return false
         end)
         table.insert(out, ('%d %s x%d y%d z%d%s%s'):format(m.u.id, m.w or 'bare', m.u.pos.x, m.u.pos.y, m.u.pos.z,
-            b.go and b.go[m.u.id] and ' sent' or '', own and ' own order' or ''))
+            b.go and b.go[m.u.id] and ' sent' or '', own and ' own order' or '') .. (near('doing', m.u, u) or ''))
     end
+    for _, s in ipairs(near('absent', u, men) or {}) do table.insert(out, s) end
     local text = ('he x%d y%d z%d; '):format(u.pos.x, u.pos.y, u.pos.z) .. table.concat(out, '; ')
     if text ~= S.trace_was then S.trace_was, S.trace_n = text, (S.trace_n or 0) + 1; say('men', text) end
 end
