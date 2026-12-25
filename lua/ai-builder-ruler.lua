@@ -78,6 +78,90 @@ local function wild_far(u, x, y, z, look)
     return ok and far == true
 end
 
+-- (0.109.5) What the fort itself has shut away is no danger to the ruler's work either. The bench of 24 Dec: a
+-- library's lease was paused 8 times in 70 days for a forgotten beast 800 days behind the cavern seal (each time
+-- it came in sight) and for the fort's two cursed, changed inside their walled cells. The fort's own measures:
+--   a cursed one: ai-threats-actions cell_sealed, by which no squad is sent and no alarm sounds
+--   a great beast: on a cavern's tile, no way to walk to a dwarf, the seal of all caverns on record and each of its
+--     doors shut, no dwarf down there, and farther from every dwarf than the fort's alarm for one that breaks
+--     doors asks (planner_cavern_seal DESTROYER_ALARM_TILES, a level counts 3); once near, until RULER_WILD_OFF farther.
+-- What isn't read: a danger.
+RULER_SHUT_ON = true
+RULER_BELOW_NEAR = 40
+
+local function in_cell(u)
+    if not RULER_SHUT_ON then return false end
+    local ok, yes = pcall(function()
+        local T = reqscript('ai-threats')
+        local c = T.load_state().cells[tostring(u.id)]
+        return type(c) == 'table' and c.locked and T.cell_sealed(c, u) == true
+    end)
+    return ok and yes == true
+end
+
+-- The seal of all caverns stands and no dwarf is down there; the caverns' own features.
+local function caverns_shut()
+    local T = reqscript('ai-threats')
+    local rec, gids = T.load_state().sealed['all caverns'], T.cavern_gids()
+    if type(rec) ~= 'table' or rec.opening or not gids then return nil end
+    local n = 0
+    for _, id in ipairs(rec.ids or {}) do
+        if df.building.find(tonumber(id)).door_flags.forbidden ~= true then return nil end
+        n = n + 1
+    end
+    for id in pairs(rec.pulled or {}) do
+        if df.building.find(tonumber(id)).door_flags.closed ~= true then return nil end
+        n = n + 1
+    end
+    if n == 0 then return nil end
+    local people = citizen_positions()
+    if #people == 0 then return nil end
+    for _, p in ipairs(people) do
+        if T.on_cavern_tile(p.x, p.y, p.z, gids) then return nil end
+    end
+    return {gids = gids, people = people}
+end
+
+-- A great beast the fort has shut in the caverns, far from everybody?
+local function shut_below(u, groups, look)
+    if not RULER_SHUT_ON then return false end
+    local ok, yes = pcall(function()
+        if dfhack.units.isGreatDanger(u) ~= true or dfhack.units.isInvader(u) then return false end
+        if look.shut == nil then
+            local oks, shut = pcall(caverns_shut)
+            look.shut = oks and shut or false
+        end
+        if not look.shut then return false end
+        local x, y, z = dfhack.units.getPosition(u)
+        if groups[walk_group(x, y, z)] then return false end
+        local des = dfhack.maps.getTileFlags(x, y, z)
+        if not (des.feature_global or des.feature_local) then return false end
+        if look.shut.gids[dfhack.maps.getTileBlock(x, y, z).global_feature] ~= true then return false end
+        local reach = RULER_BELOW_NEAR + (RULER_WILD_NEAR[u.id] and RULER_WILD_OFF or 0)
+        for _, p in ipairs(look.shut.people) do
+            if math.max(math.abs(p.x - x), math.abs(p.y - y)) + 3 * math.abs(p.z - z) <= reach then
+                RULER_WILD_NEAR[u.id] = true
+                return false
+            end
+        end
+        RULER_WILD_NEAR[u.id] = nil
+        return true
+    end)
+    return ok and yes == true
+end
+
+-- The ids of those, seen or not (one that comes in sight is then known at once): the brain leaves the same ones out.
+function ruler_below()
+    local out, look, groups = {}, {}, citizen_groups()
+    for _, u in ipairs(df.global.world.units.active) do
+        local ok, live = pcall(function()
+            return not (u.flags1.inactive or dfhack.units.isDead(u) or u.flags1.caged or u.flags1.chained)
+        end)
+        if ok and live and shut_below(u, groups, look) then table.insert(out, u.id) end
+    end
+    return out
+end
+
 -- One unit: is it a danger to the fort's people? (true too when it can't be read)
 local function unit_danger(u, groups, look)
     local ok, bad = pcall(function()
@@ -86,6 +170,7 @@ local function unit_danger(u, groups, look)
         if un.isCitizen(u, true) or u.mood == df.mood_type.Berserk and reqscript('ai-berserk').was_own(u) then
             if u.mood == df.mood_type.Berserk then return true end
             return u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race      -- a werebeast's shape
+                and not in_cell(u)
         end
         if u.flags1.caged or u.flags1.chained then return false end
         if un.isInvader(u) then return true end
@@ -96,7 +181,7 @@ local function unit_danger(u, groups, look)
         local g = walk_group(x, y, z)
         if groups[g] == true then return true end
         if g ~= 0 and u.enemy.caste_flags.FLIER ~= true then return false end
-        return not wild_far(u, x, y, z, look)
+        return not wild_far(u, x, y, z, look) and not shut_below(u, groups, look)
     end)
     return not ok or bad == true
 end

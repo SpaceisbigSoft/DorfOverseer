@@ -37,6 +37,7 @@ RULER_SLOT_CONFIG = {
     "ruler_place_on": True,          # one building place beside the fort's
     "ruler_slot_on": True,           # one action slot beside the cycle's
     "ruler_same_danger_on": True,    # the lease waits while the game's side would refuse its start for danger
+    "ruler_shut_danger_on": True,    # (0.109.5) what the fort has shut away, and a cursed dwarf still in his own form, stop no work of his
     "ruler_dig_keep_on": True,       # miners kept for the lease's level while the fort has no digging of its own
     "ruler_hurry_on": True,          # (0.109.5) his level of a kind the fort needs now is dug at the fort's own priority (ruler_hurry)
     "ruler_cooldown_ticks": 1200,    # between two of the ruler's own steps (select reads it by the rule's name)
@@ -68,14 +69,44 @@ def _same_danger() -> bool:
     return PLANNER_CONFIG.get("ruler_same_danger_on", True) is True
 
 
+def _shut_away(s: dict) -> dict:
+    """(0.109.5) The report without what the fort itself holds for no danger, by its own measures: a changed
+    were sealed in its cell (loose_berserk: no squad goes, no alarm sounds) and a great beast behind the
+    cavern seal, farther from every dwarf than the alarm for one that breaks doors asks (named by the game's
+    side, lua ruler_below, and looked at again in this report's own row). The bench, 24 Dec: a library's
+    lease paused 8 times in 70 days for these two alone."""
+    from planner_config import PLANNER_CONFIG
+    from planner_military_weres import loose_berserk
+    o, h = _d(s.get("others_on_map")), s.get("hazards")
+    below = {i for i in _l(_d(s.get("projects")).get("ruler_below")) if type(i) is int}
+    near = PLANNER_CONFIG.get("seal_destroyer_alarm_tiles", 40)
+
+    def shut(t):
+        far = _d(t).get("distance_to_nearest_dwarf")
+        return (type(far) in (int, float) and far > near and t.get("id") in below and not t.get("invader")
+                and t.get("can_reach_dwarves") is not True and str(t.get("layer")).startswith("Cavern"))
+    s = dict(s)
+    if below and isinstance(o.get("threats"), list):
+        s["others_on_map"] = dict(o, threats=[t for t in o["threats"] if not shut(t)])
+    if isinstance(h, dict) and isinstance(h.get("berserk"), list):
+        s["hazards"] = dict(h, berserk=loose_berserk(s))
+    return s
+
+
 def danger(state, memory=None) -> str:
     """Why the ruler rests now ("" in a calm fort). The same strict reading as the game's fast speed:
     a threat about, the alarm, a siege, the gates shut, or a section that could not be read."""
     try:
         import game_speed
         from digest import normalize
+        from planner_config import PLANNER_CONFIG
         s = normalize(state)
+        shut = PLANNER_CONFIG.get("ruler_shut_danger_on", True) is True
+        if shut:
+            s = _shut_away(s)
         why = game_speed.danger(s, memory)
+        if shut and why == game_speed.NEAR_CHANGE:       # (changed and loose he is a danger; the game's side says the same)
+            why = game_speed._leased(s)
         if why:
             return why
         if _d(getattr(memory, "crisis", None)).get("why"):

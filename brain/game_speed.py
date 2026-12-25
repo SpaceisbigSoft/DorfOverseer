@@ -58,6 +58,8 @@ FPS_CONFIG = {
 
 READ = ("others_on_map", "civ_alert", "threats", "world", "hazards", "tantrums", "military")   # what danger() goes by
 
+NEAR_CHANGE = "a cursed dwarf near the change"       # (ruler_place.danger knows it by this)
+
 LAST: dict = {}                  # the last report's word (note_report)
 
 
@@ -109,8 +111,8 @@ def _were_near(s: dict) -> str:
         return "one of the fort's cursed is in beast form"
     if not _num(w.get("moon_phase")):
         return "a cursed dwarf in the fort and the moon is not known"
-    return "a cursed dwarf near the change" if moon_change_close(_l(w.get("changes")), w["moon_phase"],
-                                                                PLANNER_CONFIG) else ""
+    return NEAR_CHANGE if moon_change_close(_l(w.get("changes")), w["moon_phase"],
+                                               PLANNER_CONFIG) else ""
 
 
 def _leased(s: dict) -> str:
