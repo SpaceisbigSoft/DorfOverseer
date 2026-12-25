@@ -359,7 +359,7 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
         if a["type"] == "convict" and isinstance(memory.convict_watch, dict):   # (0.104.138)
             got_ = len(r.get("convicted") or []) or int(a.get("max") or 0)
             memory.convict_watch["given"] = int(memory.convict_watch.get("given") or 0) + got_
-        if a["type"] == "prioritize_dig" and isinstance(memory.dig_seen, dict):   # (0.104.129)
+        if a["type"] == "prioritize_dig" and not a.get("lower") and isinstance(memory.dig_seen, dict):   # (0.104.129)
             rec = memory.dig_seen.setdefault(str(a.get("project_id")), {"dug": None, "tick": now})
             if isinstance(rec, dict):
                 rec["raised_ok"] = now

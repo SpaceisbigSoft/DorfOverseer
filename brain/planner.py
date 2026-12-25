@@ -932,6 +932,9 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
     # 7. Building projects ------------------------------------------------------
     s.pop("_character_slot", None)          # (0.105.10 review) never a reservation from an earlier plan
     if can_use("projects"):
+        if cfg.get("ruler_mode", "off") != "off":   # (0.109.5) his level of a kind the fort needs now, before the digging rules
+            import ruler_hurry
+            _guard(ruler_hurry.look, s, traits, cfg, proposals, notes, can_use, memory)
         _guard(_project_rules, s, traits, cfg, proposals, notes, can_use, memory)
         # (R2 h3) a level waiting on the same pieces parked; a dig that never began re-checked
         _guard(slots_rules, s, memory, cfg, proposals, notes)

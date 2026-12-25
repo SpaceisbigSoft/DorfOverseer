@@ -254,13 +254,17 @@ end
 -- (0.104.128) the tiles of an open level still to dig raised to priority `pri`
 -- (0.109 review) lower (yield_dig): down to it, and only what is marked for digging now (a
 -- tile DF or the player took off is not marked again)
-function prioritize_project(id, pri, dry_run, lower)
+-- (0.109.5) hurry: the ruler's level at the urgent priority, while the fort itself needs one of its kind; lower with
+-- 4-7 puts his back (brain/ruler_hurry)
+function prioritize_project(id, pri, dry_run, lower, hurry)
+    local asked = math.tointeger(pri)
     pri = math.max(1, math.min(3, math.tointeger(pri) or URGENT_DIG_PRIORITY))
     local data = load_projects()
     local p = find(data, id)
     if not p then return {ok = false, rejected = true, error = 'no such AI project'} end
     if p.phase ~= 'dig' then return {ok = false, rejected = true, error = 'project is not being dug'} end
-    if is_ruler(p) then pri = 4 end       -- (0.109) the ruler's level: DF's ordinary priority at most, never before the fort's
+    -- (0.109) the ruler's level: DF's ordinary priority at most, never before the fort's
+    if is_ruler(p) then pri = hurry == true and URGENT_DIG_PRIORITY or lower and math.max(4, math.min(7, asked or 4)) or 4 end
     -- (0.105.30 live fixes) a channel level (a well's hole, dig_done 'open'):
     -- its tile is a floor to channel, which this (WALL tiles, 'd') can't raise
     -- and would turn into a plain dig; the brain no longer asks for wells

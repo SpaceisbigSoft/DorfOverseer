@@ -146,7 +146,7 @@ _SURVIVAL_RULES = {
     "disposal_dump", "disposal_empty", "disposal_melt", "disposal_melt_order", "redig", "disposal_orders", "disposal_outside", "disposal_outside_off",
     "disposal_place_dump", "disposal_dump_near", "disposal_move_dump",
     "disposal_unforbid", "dump", "refuse", "prune", "prune_keep_parts", "depot", "traffic_audit", "traffic_paint",
-    "cavern_logging_stop", "ruler_step",   # (0.109) the ruler's project under way, moved on
+    "cavern_logging_stop", "ruler_step", "ruler_hurry",   # (0.109) the ruler's project under way, moved on
     # trade (the wealth DF sends migrants by)
     "trade", "trade_deal", "call_trader", "open_trade", "close_trade", "unload_depot", "meeting",
 }

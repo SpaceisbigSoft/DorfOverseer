@@ -21,8 +21,8 @@ from digest import _d, _l
 
 __all__ = ["RULER_SLOT_CONFIG", "RULE", "STEP", "RULES", "MODES", "TYPES", "on", "danger", "split", "full", "took", "own_project", "waiting_tiles", "side"]
 
-RULE, STEP = "ruler", "ruler_step"
-RULES = (RULE, STEP)
+RULE, STEP, BACK = "ruler", "ruler_step", "ruler_hurry"      # (0.109.5) BACK: his level put back to being dug last, no cooldown
+RULES = (RULE, STEP, BACK)
 MODES = ("scripted", "frozen", "live")
 # what a lease, a stance's slot or a decree may ask for: work, never a gate, a squad or an alarm
 TYPES = frozenset({"start_project", "work_order", "give_room", "engrave_memorials", "place_slabs", "polish_room",
@@ -38,6 +38,7 @@ RULER_SLOT_CONFIG = {
     "ruler_slot_on": True,           # one action slot beside the cycle's
     "ruler_same_danger_on": True,    # the lease waits while the game's side would refuse its start for danger
     "ruler_dig_keep_on": True,       # miners kept for the lease's level while the fort has no digging of its own
+    "ruler_hurry_on": True,          # (0.109.5) his level of a kind the fort needs now is dug at the fort's own priority (ruler_hurry)
     "ruler_cooldown_ticks": 1200,    # between two of the ruler's own steps (select reads it by the rule's name)
 }
 RULER_DIG_RAISED = 4            # DF's ordinary digging priority: a ruler's dig left lying is raised this far, no further
@@ -165,8 +166,13 @@ def split(proposals: list, state: dict, memory, cfg: dict, held: list) -> tuple[
                 if a.get("type") in STEP_TYPES and a.get("project_id") in ids:
                     fort.remove(p)
                     if a["type"] == "prioritize_dig":
-                        a = dict(a, priority=RULER_DIG_RAISED)
-                    steps.append(Proposal("ruler_step", a, p.reason, p.priority))
+                        from ruler_hurry import step          # (0.109.5) at 2 while the fort itself needs it
+                        a = step(a, memory, cfg)
+                    if p.rule == BACK:
+                        steps.append(p)
+                        continue
+                    steps.append(Proposal("ruler_step", a, str(p.reason).replace(
+                        f"(priority {p.action.get('priority')})", f"(priority {a.get('priority')})"), p.priority))
         # (0.109 w3) the building steps of a great work a lease switched on (brain/ruler_works.py)
         import ruler_works
         works = [p for p in fort if ruler_works.mine(p, memory)] if _on(cfg, "ruler_slot_on") else []
@@ -216,7 +222,7 @@ def _twin(a: dict, b: dict) -> bool:
 
 def full(p, allowed: list, held: list) -> str:
     """Why the lease's step does not go this cycle ("" when it goes, beside the cycle's limit)."""
-    if p.rule == STEP:
+    if p.rule in (STEP, BACK):
         return ""
     if getattr(p, "own_slot", False):
         return "the ruler's work has its step this cycle" if any(getattr(q, "own_slot", False) for q in allowed) else ""

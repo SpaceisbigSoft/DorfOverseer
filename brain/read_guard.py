@@ -44,7 +44,8 @@ PLANNER_CONFIG.update({k: v for k, v in READ_GUARD_CONFIG.items() if k not in PL
 
 # rules that judge a failed section themselves (their step on it is deliberate):
 # hospital_burrow runs on the burrow's own status when `health` failed
-OWN_GUARD_RULES = frozenset({"hospital_burrow"})
+# ruler_hurry: his level goes back to being dug last when the water works are unread
+OWN_GUARD_RULES = frozenset({"hospital_burrow", "ruler_hurry"})
 
 # (item7) the guarded functions that make several rules' steps: rule -> the
 # report sections its steps are built from ("__base__": read for every rule).
