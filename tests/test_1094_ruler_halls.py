@@ -116,6 +116,21 @@ def _():
     assert refuse("CAVERN") == ["S1"] and refuse("SLOTS", "CAVERN") == ["S1"] and refuse() == ["S1"]
 
 
+@test("the ruler off: a level left from his time counts in the fort's backlog, and the fort's own landmark loses a "
+      "refused site, both as before 0.109.4")
+def _():
+    s = fort()
+    s["projects"]["open"] = [{"id": 77, "kind": "archery", "ruler": True, "phase": "dig", "dig": {"total": 400, "dug": 40}}]
+    assert place.waiting_tiles(s, CFG) == 360 and place.waiting_tiles(s, {**CFG, "ruler_mode": "off"}) == 0
+    m = Memory()
+    m.culture = {}
+    e = PD._new_landmark(m, {"kind": "great_hall", "for": None}, 0, "library")
+    e["status"] = "sites"
+    PD.note_design(SimpleNamespace(action={"type": "build_blueprint", "by": "library", "site": "S1"}),
+                   {"ok": False, "reasons": [{"code": "SLOTS", "words": "no building slot free"}]}, {}, m, 5)
+    assert e.get("tried") == ["S1"]
+
+
 @test("the ruler's undug tiles stop no level of the fort's: with them over the miners' line it begins as before")
 def _():
     import planner

@@ -107,8 +107,9 @@ def own_ids(state) -> set:
 
 
 def waiting_tiles(state, cfg) -> int:
-    """The ruler's tiles still to dig: they wait for the fort's, so the fort never waits for them."""
-    if _d(cfg).get("ruler_backlog_own_on", True) is not True:
+    """The ruler's tiles still to dig: they wait for the fort's, so the fort never waits for them. None with the
+    ruler off: a level left from his time is then counted as before."""
+    if not _on(cfg, "ruler_backlog_own_on"):
         return 0
     n = 0
     for p in _l(_d(_d(state).get("projects")).get("open")):
