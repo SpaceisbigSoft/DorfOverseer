@@ -101,7 +101,7 @@ def _():
         _reset()
         id_, p, _m = level(dug=n)
         assert not cut(id_).ok, n
-    for change in ("ruler", "grand", "dormitory", "stairs"):
+    for change in ("ruler", "grand", "dormitory", "stairs", "reused"):
         _reset()
         id_, p, _m = level()
         q = proj(id_)
@@ -114,6 +114,7 @@ def _():
         n = TB.designated_count()
         r = cut(id_)
         assert not r.ok and r.rejected and TB.designated_count() == n, change
+        assert len(A.section().levels) == 0, "nor offered to the brain"
     _reset()
     id_, p, _m = level()
     kept, B.walk_group = B.walk_group, TB.LUA.eval("function() return 0 end")
@@ -148,7 +149,7 @@ def _():
     r = cut(id_)
     assert r.ok and TB.designated_count() == 1, dict(r)
     d = B.dig_progress(proj(id_))
-    assert d.total - d.dug == 1
+    assert d.total == d.dug and B.furnish_project(id_, True).ok, "it waits for the hall no more"
 
 
 @test("rooms of a level given up, empty four weeks: bedrooms with a bed, a door in the way and a zone, nothing dug; a room with two ways or too few of them: no")
@@ -205,7 +206,7 @@ def ask(ready=4, rooms=24, wanted=20, age=30, still=0, alarm=False, cancel=False
          "asdug": {"levels": [{"id": 71, "rooms": rooms, "ready": ready, "left": 100}]},
          "projects": {"open": [{"id": 71, "kind": "bedrooms", "phase": phase, "started": {"year": 254, "tick": (200 - age) * DAY}}]}}
     m = NS(ext={"dig_crew": {"levels": {"71": {"since": now - still * DAY}}}})
-    ps = [Proposal("slots", {"type": "cancel_project", "project_id": 71}, "x", 5)] if cancel else []
+    ps = [Proposal("slots", {"type": "cancel_project", "project_id": 71}, "x", 5)] * 2 if cancel else []
     F.rule(s, NS(cfg={}, memory=m, now=now), ps, [])
     return [p.action["type"] for p in ps]
 
@@ -221,7 +222,7 @@ def _():
     assert ask(ready=20, age=28) == ["level_cut"] and ask(ready=20, age=27) == [] and ask(ready=19, age=28) == []
     assert ask(age=90, alarm=True) == [] and ask(age=90, wanted=0) == [] and ask(age=90, ready=3) == []
     assert ask(age=90, ready=2, wanted=2) == ["level_cut"], "two rooms for the two without one"
-    assert ask(ready=0, cancel=True) == ["cancel_project"] and ask(ready=24, age=90) == [] and ask(age=90, phase="furnish") == []
+    assert ask(ready=0, cancel=True) == ["cancel_project"] * 2 and ask(ready=24, age=90) == [] and ask(age=90, phase="furnish") == []
 
 
 if __name__ == "__main__":

@@ -51,6 +51,11 @@ local function may(p)
     if p.kind ~= 'bedrooms' or p.phase ~= 'dig' then return 'only a bedrooms level that is being dug is cut' end
     if p.grand or p.ruler or type(p.cells) ~= 'table' or type(p.anchor or p.stair) ~= 'table' then return 'that level is not the brain\'s own to cut' end
     if type(p.params) == 'table' and (p.params.dormitory or p.params.landmark or p.params.ruler) then return 'that level is one work' end
+    if p.reused then return 'it is made of rooms that stand already' end
+    for _, c in ipairs(p.stairs or {}) do
+        local t = p.stair and GAME.tile(p.stair.x, p.stair.y, c.z)
+        if not t or not tostring(t.shape):find('^STAIR') then return 'its stairs are not cut yet' end
+    end
 end
 
 function cut(a)
@@ -62,16 +67,13 @@ function cut(a)
     if not p then return reject('no such AI project') end
     local why = may(p)
     if why then return reject(why) end
-    for _, c in ipairs(p.stairs or {}) do
-        local t = p.stair and GAME.tile(p.stair.x, p.stair.y, c.z)
-        if not t or not tostring(t.shape):find('^STAIR') then return reject('its stairs are not cut yet') end
-    end
     local at = p.anchor or p.stair
     local keep, gone = {}, {}
     for _, r in ipairs(rooms_of(p)) do table.insert(r.ready and keep or gone, r) end
     if #keep == 0 then return reject('none of its rooms is whole and in reach yet') end
     if #gone == 0 then return reject('all its rooms are dug: nothing to cut') end
-    -- what is open, and what of its floor's hall is still to come, stays its own; the rest is let go
+    -- what is open stays its own; the rest is let go. Rock of its floor's hall keeps its marks (other levels hang on it), but
+    -- this level waits for it no more
     local hall, own, dig, undo, stairs = {}, {}, {}, {}, {}
     for _, l in ipairs(type(p.links) == 'table' and p.links or {}) do if type(l) == 'table' and l.x then hall[key(l.x, l.y)] = true end end
     for _, c in ipairs(p.cells.dig or {}) do
@@ -85,10 +87,10 @@ function cut(a)
         for y in pairs(col) do
             if not stairs[key(x, y)] then
                 local t = GAME.tile(at.x + x, at.y + y, p.z)
-                if hall[key(x, y)] or t and t.shape ~= 'WALL' then
+                if t and t.shape ~= 'WALL' then
                     own[key(x, y)] = true
                     table.insert(dig, {x = x, y = y, text = 'd'})
-                else
+                elseif not hall[key(x, y)] then
                     table.insert(undo, {x = x, y = y, text = 'd'})
                 end
             end

@@ -62,10 +62,11 @@ def late(s: dict, memory, cfg: dict, ending: set) -> list:
 
 def rule(s, ctx, proposals, notes) -> None:
     cfg = {k: ctx.cfg.get(k, v) for k, v in CONFIG.items()}
-    cancels = {_d(p.action).get("project_id"): p for p in proposals if _d(p.action).get("type") == "cancel_project"}
-    for id_, ready, rooms, why in late(s, ctx.memory, cfg, set(cancels)):
+    ends = lambda p: _d(p.action).get("project_id") if _d(p.action).get("type") == "cancel_project" else None  # noqa: E731
+    cancels = {ends(p) for p in proposals} - {None}
+    for id_, ready, rooms, why in late(s, ctx.memory, cfg, cancels):
         if id_ in cancels:
-            proposals[:] = [p for p in proposals if p is not cancels[id_]]
+            proposals[:] = [p for p in proposals if ends(p) != id_]
         proposals.append(Proposal("asdug", {"type": "level_cut", "project_id": id_},
                                   f"{ready} of the {rooms} rooms of the bedrooms level (project {id_}) are dug and {why}: "
                                   "it ends there and is furnished now, the rest is let go", 3))
