@@ -51,6 +51,8 @@ snatcher (ten days about), the vampire (sent away, never went). Not judged: the 
 | A cell for a vampire; an expelled vampire who stays | `vampire` |
 | Statues, beds, new wings, court rooms, mansions, a small hall worth 2000 | `long`, the morning page's packages |
 | Melting, flasks, rivals at the benches, refusals under 1.5% | `long`, the morning page's "ordered, never happened" |
+| Guest rooms a resident takes, a quester refused, a vampire among the guests (0.112) | `long`, preset Monastery: the morning page's package 4.4, "guest rooms a resident holds" over 0 |
+| Who died for want of care, and why (0.112, `wounded.lost`) | any night with a fight |
 | Visitors, a found site, tribute, trade envoy, barony screen | `long`, preset Monastery; seasons |
 | 1.3, 1.5 on Windows: the queue's start, end, a real save, taskkill | "Rehearse the night.bat" |
 | The watchdog's own starts | only once it is installed |

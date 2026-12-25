@@ -269,6 +269,8 @@ def _():
     assert e["check"](f.s, f.s, a, {}) is True and e["check"](f.s, f.s, dict(a, door="residents"), {}) is False
     assert e["check"](f.s, {}, a, {}) is None
     m = {x["name"]: x["read"] for x in p["measures"]}
+    assert m["private rooms standing open to visitors"](f.s) == 1, "(0.112) the hospital, as the game made it"
+    next(e for e in f.s["locations"]["list"] if e["type"] == "HOSPITAL")["flags"] = list(RES)
     assert m["taverns open to visitors"](f.s) == 1 and m["private rooms standing open to visitors"](f.s) == 0
     f.flags(1, OPEN)
     assert m["private rooms standing open to visitors"](f.s) == 1 and m["taverns open to visitors"]({}) is None

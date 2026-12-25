@@ -115,7 +115,9 @@ def rooms(f, free, wanted, cfg=CFG, **res):
 
 @test("a room for each resident without one, two free ones always left; back when citizens lack one; no residents, nothing asked")
 def _():
-    f = Fort("open", outsiders=60)
+    f = Fort("private", outsiders=60)
+    assert rooms(f, 9, 0)[0] is None, "no tavern lets them in"
+    f = Fort("open", outsiders=60, flags=OPEN)
     assert rooms(f, 9, 0)[0] == {"type": "rent_rooms", "n": 3} and rooms(f, 4, 0)[0]["n"] == 2
     a, notes = rooms(f, 2, 0)
     assert a is None and "no bedroom can be spared" in notes[0]

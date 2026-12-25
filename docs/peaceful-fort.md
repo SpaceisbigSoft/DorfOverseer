@@ -25,6 +25,9 @@ lives as a dwarf does. No fort has shown any of this in a game yet.
 | More visitors than dwarves | from 25 and three quarters of the citizens: all but the library shut until half as many | `taverns_guests_on` |
 | Armed strangers, three guards | one soldier more for each dozen visitors, six at most, by the season's most | `taverns_guests_on` |
 | A were or a vampire asks to stay | declined; while a were is known among the guests DF's own orders take nobody | `taverns_guests_on` |
+| A quester asks for an artifact | refused, always; the artifact counts as one somebody may come for | `taverns_asks_on` |
+| A vampire among the visitors | the doors shut as for a were; plotters and guests in disguise are named in the notes | `taverns_marked_on` |
+| Residents with no bed | a free bedroom each, put to the tavern as a guest room; two always left to the citizens | `taverns_rooms_on` |
 | An alarm | doors shut to new guests; those inside stay where they are; guests left outside never open a gate sooner | `taverns_guests_on` |
 | A hall promised and not built | it takes a building place of its own from 224 days before its year is out (112 before) | `homes_hall_left` |
 | A library that never writes | one or two scholars off other work for two weeks a season while there is paper | `taverns_study_on` |

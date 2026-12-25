@@ -49,8 +49,7 @@ local function person(a, party)
 end
 
 local function artifact_name(art)
-    return text(try(function() return dfhack.translation.translateName(art.name, true) end)
-                or try(function() return dfhack.TranslateName(art.name, true) end) or art.id)
+    return text(try(function() return dfhack.translation.translateName(art.name, true) end) or art.id)
 end
 
 -- is the thing here: on the map now

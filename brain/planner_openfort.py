@@ -133,6 +133,10 @@ def rooms_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                                   (f"{wanted} household(s) of the fort have no bedroom" if n else "nobody but citizens lives here")
                                   + f" and {empty} guest room(s) stand empty: {k} back to the citizens", 6))
         return
+    if bare > empty and not any(e.get("type") == "INN_TAVERN" and "NON_CITIZENS_ALLOWED" in _l(e.get("flags"))
+                                for e in _l(_d(s.get("locations")).get("list")) if isinstance(e, dict)):
+        notes.append(f"{bare} of {n} residents have no room, and no tavern lets them in to give them one")
+        return
     spare = free - wanted - int(ctx.cfg.get("taverns_rooms_spare", 2))
     k = min(max(0, bare - empty), spare, 25)
     if k > 0:
