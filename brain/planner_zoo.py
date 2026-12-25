@@ -6,15 +6,26 @@ counts as "in training" for good, so no other was ever asked. The bridge lays on
 floor and takes the dead orders off. A caged wild beast nobody will tame goes on show in a
 meeting hall (three at most).
 
-Switches: zoo_training_on, zoo_show_on.
+(0.112) Why no beast was ever caught or trained, from the reports of 25 Dec:
+  * five cages lay free and not one cage trap stood. The traps inside the gate (planner_defence, 5.6) wait for
+    five free mechanisms, the stock rule keeps four: with nothing else to link they could never be laid. Three
+    more are made for them (zoo_catch_on);
+  * the war's and the hunters' trainers asked for the same dog in the same cycle: the hunters' came first and
+    the war order was refused, every year (A: 5 of 5, F: 1 of 1). Now they share: whoever has the smaller part of
+    what it wants gets the odd one (zoo_share_on);
+  * two dogs "in training" since 251, still so six weeks after the ground was laid. The report now says what each
+    order waits on (zoo_watch.who: a pet, caged, on a chain, no trainer).
+
+Switches: zoo_training_on, zoo_show_on, zoo_catch_on, zoo_share_on.
 """
 
 from __future__ import annotations
 
 from digest import _d
-from planner_core import Proposal, TICKS_PER_DAY, abs_tick, young_fort
+from planner_core import Proposal, TICKS_PER_DAY, _has_shop, abs_tick, queued, stone_short, young_fort
 
-CONFIG = {"zoo_training_on": True, "zoo_show_on": True, "zoo_retry_days": 56, "zoo_show_max": 3}
+CONFIG = {"zoo_training_on": True, "zoo_show_on": True, "zoo_retry_days": 56, "zoo_show_max": 3,
+          "zoo_catch_on": True, "zoo_share_on": True}
 
 
 def conf(cfg, k):
@@ -31,10 +42,59 @@ def _failed(memory, kind, now, cfg) -> bool:
     return isinstance(t, int) and 0 <= now - t < conf(cfg, "zoo_retry_days") * TICKS_PER_DAY
 
 
+def share(proposals: list, s: dict, traits: dict, cfg: dict) -> None:
+    """One animal can't be trained for war and for the hunt: the two orders of this cycle parted."""
+    war = next((p for p in proposals if p.rule == "war_animals"), None)
+    hunt = next((p for p in proposals if p.rule == "train_hunt"), None)
+    if war is None or hunt is None:
+        return
+    from planner_husbandry import hunt_animals_wanted
+    an, herd = _d(_d(s.get("society")).get("animals")), _d(s.get("herd"))
+    n = min(_n(an.get("war_candidates")), _n(herd.get("hunt_candidates")))
+    a, b = _n(war.action.get("max")), _n(hunt.action.get("max"))
+    if a + b <= n:
+        return
+    want_hunt = max(1, hunt_animals_wanted(traits, cfg))
+    has_hunt = _n(herd.get("hunters")) / want_hunt
+    # (what is in training counts as the war's in the report: the trained alone are compared)
+    has_war = _n(an.get("war_trained")) / max(1, 2 * want_hunt)
+    for_hunt = min(b, n // 2 + (n % 2 if has_hunt < has_war else 0))
+    for p, k in ((hunt, for_hunt), (war, min(a, n - for_hunt))):
+        if k <= 0:
+            proposals.remove(p)
+        else:
+            p.action = dict(p.action, max=k)
+
+
+def catch(s: dict, ctx, proposals: list) -> None:
+    """The mechanisms the cage traps inside the gate wait for (planner_defence._cages lays them)."""
+    from culture import profile_from
+    from planner_defence import CONFIG as gate
+    cfg = ctx.cfg
+    c, each = _d(_d(s.get("siege_lane")).get("cages")), _n(cfg.get("defence_cages_a_gate", gate["defence_cages_a_gate"]))
+    ways = s.get("entrances")
+    mech = ways.get("free_mechanisms") if isinstance(ways, dict) else None
+    if cfg.get("defence_sneaks_on", gate["defence_sneaks_on"]) is not True or not isinstance(mech, int) or not each \
+            or not all(isinstance(c.get(k), int) for k in ("traps", "empty", "free")) \
+            or c["traps"] >= each or c["free"] - c["empty"] < each or mech >= each + 2:
+        return
+    if (queued(s, {"mechanisms"}) or any(_d(p.action).get("recipe") == "mechanisms" for p in proposals) or stone_short(s, 10)
+            or not _has_shop(_d(s.get("buildings")), "Mechanics")
+            or profile_from(ctx.traits, ctx.memory.culture)["traps"] in ("none", "cage")):
+        return
+    proposals.append(Proposal("zoo_catch", {"type": "work_order", "recipe": "mechanisms", "amount": each + 4 - mech},
+                              f"{c['free']} cages lie in store and no cage trap stands inside the gate: it wants {each + 2} free "
+                              f"mechanisms and there are {mech}", 7, True))
+
+
 def rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    if conf(ctx.cfg, "zoo_share_on"):
+        share(proposals, s, ctx.traits, ctx.cfg)
     w, now = _d(s.get("zoo_watch")), abs_tick(s)
     if not w or w.get("error") or young_fort(s, ctx.cfg) or s.get("civ_alert") is True:
         return
+    if conf(ctx.cfg, "zoo_catch_on") and not {"stocks", "orders", "buildings", "entrances"} & set(_d(s.get("_errors"))):
+        catch(s, ctx, proposals)
     if conf(ctx.cfg, "zoo_training_on"):
         an, herd = _d(_d(s.get("society")).get("animals")), _d(s.get("herd"))
         wanted = _n(w.get("orders")) + _n(an.get("war_candidates")) + _n(herd.get("tameable")) + _n(herd.get("hunt_candidates"))

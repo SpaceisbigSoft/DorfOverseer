@@ -2,7 +2,7 @@
 -- animals long gone taken off the list, and a caged wild beast put on show in a hall.
 -- The rules are in brain/planner_zoo.py.
 --@module = true
-PART_VERSION = '0.110.0'
+PART_VERSION = '0.112.0'
 
 -- constructBuilding is in library/lua/dfhack/buildings.lua, added to dfhack.buildings only by this
 pcall(function() require('dfhack.buildings') end)
@@ -147,6 +147,33 @@ function show(a)
     return {ok = false, error = why}
 end
 
+-- (0.112) What each order on the trainers' list waits on, six at most: two dogs stood on it for six years and
+-- nothing said why. Reads only; what a version lacks is left out.
+local function yes(f) local ok, v = pcall(f) return ok and v and true or nil end
+
+function waiting()
+    local out = {}
+    for _, a in ipairs(training_list()) do
+        if #out >= 6 then break end
+        local u = df.unit.find(a.animal_id)
+        local r = {id = a.animal_id, gone = not u or nil,
+                   war = yes(function() return a.flags.train_war end), hunt = yes(function() return a.flags.train_hunt end),
+                   any = yes(function() return a.flags.any_trainer end)}
+        if u then
+            r.dead = yes(function() return dfhack.units.isDead(u) or not dfhack.units.isActive(u) end)
+            r.pet = yes(function() return u.relationship_ids.PetOwner >= 0 end)
+            r.caged = yes(function() return u.flags1.caged end)
+            r.chained = yes(function() return u.flags1.chained end)
+            r.young = yes(function() return not dfhack.units.isAdult(u) end)
+            r.wild = yes(function() return not dfhack.units.isTame(u) end)
+            r.done = yes(function() return done(a) end)
+            r.pen = yes(function() return dfhack.units.getGeneralRef(u, df.general_ref_type.BUILDING_CIVZONE_ASSIGNED) end)
+        end
+        table.insert(out, r)
+    end
+    return #out > 0 and out or nil
+end
+
 local CACHE = {}
 function report()
     local now = U.now_tick(0)
@@ -158,6 +185,8 @@ function report()
         if cage and cage.flags.in_building then out.shown = out.shown + 1 end
     end
     out.asked = #shown()
+    local okw, who = pcall(waiting)
+    out.who = okw and who or nil
     CACHE = {out = out, t = now}
     return out
 end
