@@ -4,8 +4,10 @@ Two long games of the bench, each one command, no question asked, no tokens. Bot
 (`gauntlet_on`, `siege_ground_on` in `brain/scenario_long.py`; off by name in config.json's `switches_off`: the
 command then refuses with exit code 3).
 
-**No game has played either yet.** The Python runs against a made-up game and the Lua over strict fakes. Play the
-short game first; a first "fail" of a new danger may be the staging's fault (see "What only a game shows").
+**The first short game ran on 25 Dec 2026** (a copy of fort B, 14 minutes): the patient, the bodies (second go) and the
+killed overseer passed; the goblins failed first and passed alone. Its three faults are mended (`tests/test_110_first_game.py`).
+The other dangers and the siege ground no game has played yet: a first "fail" of a new danger may be the staging's fault
+(see "What only a game shows").
 
 | Command | What it plays | Result |
 | --- | --- | --- |
@@ -68,7 +70,8 @@ python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\
 Without `--dangers`. By its estimate about two hours, up to twice that with the waiting between two and the second goes.
 `--minutes N` begins nothing that would end after N real minutes and tells what was left out. A part that was void
 gets a second go at the end; a failed one is played again alone from the save made just before it: passed there, the
-fort was worn by what came before, which is told and is no fail (`--no-repeat` leaves that out).
+fort was worn by what came before, which is told and is no fail (`--no-repeat` leaves that out). Not so the very first
+danger: nothing wore the fort before it, so its fail stands.
 
 ```powershell
 python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\DF-Bench' --save $save --out "$out\full.json" --minutes 420

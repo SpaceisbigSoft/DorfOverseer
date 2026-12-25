@@ -201,6 +201,10 @@ class Track:
                 self.unknown.discard(i)
                 self.gone.add(i)
                 self.note("left the map", id=i, name=r.get("name"))
+            elif r.get("away") is True:                # (0.110) on a mission: DF takes them out of the units
+                self.unknown.discard(i)
+                self.gone.add(i)
+                self.note("away on a mission", id=i, name=r.get("name"))
             else:
                 self.unknown.add(i)
 

@@ -149,6 +149,11 @@ def sortie_out(s: dict, cfg: dict, memory=None, held_only: bool = True) -> list:
     any outside (the sortie the AI opened for, still out: _sortie_on)."""
     if s.get("civ_alert") is not True or not _d(s.get("entrances")).get("scanned"):
         return []
+    if held_only:
+        from planner_alarm_held import relief
+        out = relief(s, memory, cfg)        # (0.110) those beside the citizens shut out
+        if out:
+            return out
     o = _d(s.get("others_on_map"))
     rows = {t.get("id"): t for t in _l(o.get("threats")) if isinstance(t, dict) and t.get("id") is not None}
     from planner_holdfast import _inside_ids

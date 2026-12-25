@@ -200,3 +200,29 @@ function facts()
             alone = r.alone, shut = r.shut, opened = r.opened, refuge = r.refuge, ends = r.ends, causes = r.causes,
             errors = r.errors, error = r.error}
 end
+
+-- (0.110) Alive and away from the fort: in a squad with a mission, or with an army (the messenger). DF takes such a
+-- unit off the map, and may take it out of memory: found by its historical figure. {[unit id] = name}. The first game
+-- of 0.110: five soldiers on their way to a site "vanished", and the part was void.
+function away_units()
+    local out, G = {}, reqscript('ai-util').fort_entity()
+    local function add(h)
+        local f = h and h ~= -1 and df.historical_figure.find(h)
+        if f and f.died_year == -1 and f.unit_id ~= -1 then
+            out[f.unit_id] = 'unit ' .. f.unit_id
+        end
+    end
+    for _, sid in ipairs(G and G.squads or {}) do
+        pcall(function()
+            local sq = df.squad.find(sid)
+            if sq.assigned_army_controller_id == -1 then return end
+            for _, p in ipairs(sq.positions) do add(p.occupant) end
+        end)
+    end
+    for _, h in ipairs(G and G.histfig_ids or {}) do
+        pcall(function()
+            if df.historical_figure.find(h).info.whereabouts.army_id ~= -1 then add(h) end
+        end)
+    end
+    return out
+end

@@ -155,6 +155,19 @@ def _():
     assert r["outcome"] == "fail" and r["parts"][1]["outcome"] == "pass" and "alone" not in r["parts"][0], r
 
 
+@test("the first danger of the game failed and passed alone: nothing wore the fort before it, so the fail stands")
+def _():
+    s, d = SF.LongFake(plays={"goblins": "fail"}), new_dir()
+    s.slot, s.game, s.rundir = d, d, d
+
+    def popen(cmd, **_k):
+        Path(cmd[cmd.index("--out") + 1]).write_text(json.dumps({"scenario": "goblins", "outcome": "pass", "reasons": ["x"]}))
+        return SimpleNamespace(wait=lambda *_a: 0)
+    _g, r = gauntlet(s, names=["goblins", "ambush"], popen=popen, out=d / "g.json")
+    assert r["outcome"] == "fail" and r["parts"][0]["alone"]["outcome"] == "pass", r["reasons"]
+    assert "one of two" in "; ".join(r["reasons"]) and "failed here, passed alone" not in "; ".join(r["reasons"]), r["reasons"]
+
+
 @test("a void one gets a second go at the end; twelve valid verdicts are enough, fewer are void")
 def _():
     s = SF.LongFake(plays={"caravan": "void"})
@@ -528,8 +541,8 @@ def _():
             if write:
                 Path(cmd[cmd.index("--out") + 1]).write_text(json.dumps(write))
             return SimpleNamespace(wait=lambda *_a: code)
-        r = gauntlet(s, names=["goblins"], popen=popen, out=d / "g.json")[1]
-        return r["outcome"], r["parts"][0]["alone"]["outcome"], "scn-today" in r["parts"][0]["alone"].get("result", "")
+        r = gauntlet(s, names=["ambush", "goblins"], popen=popen, out=d / "g.json")[1]     # (not first: see unworn)
+        return r["outcome"], r["parts"][1]["alone"]["outcome"], "scn-today" in r["parts"][1]["alone"].get("result", "")
     ok = {"scenario": "goblins", "outcome": "pass", "reasons": []}
     assert go(ok, 0) == ("pass", "pass", True)
     assert go(None, 1) == ("fail", "void", True), "yesterday's pass"

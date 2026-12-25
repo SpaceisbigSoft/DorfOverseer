@@ -355,7 +355,7 @@ end
 
 -- what became of citizens no longer listed: dead (cause, killer), gone, or not found
 function fate(ids)
-    local rows = {}
+    local rows, away = {}, nil
     for _, id in ipairs(ids or {}) do
         local u = df.unit.find(id)
         local row = {id = id, found = u ~= nil}
@@ -372,6 +372,11 @@ function fate(ids)
                 local k = row.killer_id and df.unit.find(row.killer_id)
                 if k then row.killer = plain_name(k) end
             end)
+        end
+        if not row.dead and row.active ~= false then
+            -- (0.110) on a mission: no longer among the units
+            away = away or try(function() return reqscript('ai-scenario-how').away_units() end) or {}
+            if away[id] then row.away, row.name = true, row.name or away[id] end
         end
         table.insert(rows, row)
     end

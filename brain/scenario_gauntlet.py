@@ -7,7 +7,8 @@ at the first blow, the most together, ticks somebody stood alone against an enem
 
 A void one gets a second go at the end of the list (a caravan that was here already, an army that asked for a parley).
 A failed one is played once more alone, in a new game, from the save made just before it: failed there too, the fail
-stands; passed there, the fort was worn by what came before, and that is told and is no fail.
+stands; passed there, the fort was worn by what came before, and that is told and is no fail. The very first danger has
+nothing before it: failed there and passed alone is one of two, and stands.
 
     pass   no fail stands, and NEED verdicts are valid (all of them when fewer were asked for)
     fail   a danger failed twice, or failed with no save to try it alone from
@@ -249,8 +250,13 @@ class Gauntlet(SL.Long):
 
     # the whole
 
+    def unworn(self, r: dict) -> bool:
+        """The first danger of the game, on its first go: no wear can explain its fail."""
+        return r is self.rows[0] and "first_go" not in r
+
     def stands(self) -> list[dict]:
-        return [r for r in self.rows if r["outcome"] == "fail" and (r.get("alone") or {}).get("outcome") != "pass"]
+        return [r for r in self.rows if r["outcome"] == "fail"
+                and ((r.get("alone") or {}).get("outcome") != "pass" or self.unworn(r))]
 
     def verdict(self) -> tuple[str, list[str]]:
         n = {k: [r["name"] for r in self.rows if r["outcome"] == k] for k in ("pass", "fail", "void", "not played")}
@@ -258,6 +264,8 @@ class Gauntlet(SL.Long):
         bad = [r["name"] for r in self.stands()]
         words = [f"{valid} valid verdicts of {len(self.names)}: {len(n['pass'])} pass, {len(n['fail'])} fail"]
         words += [f"failed: {', '.join(bad)}"] if bad else []
+        words += [f"{r['name']} passed alone, but came first, with nothing before it to wear the fort: one of two"
+                  for r in self.stands() if (r.get("alone") or {}).get("outcome") == "pass"]
         worn = [x for x in n["fail"] if x not in bad]
         words += [f"failed here, passed alone: {', '.join(worn)}"] if worn else []
         words += [f"void: {', '.join(n['void'])}"] if n["void"] else []

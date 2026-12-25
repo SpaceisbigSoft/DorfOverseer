@@ -17,6 +17,10 @@ five that never came, nothing dug, nobody buried, no trade. Four rules, each its
     of drink or food (planner_siege_hold, from `all_out_min_ratio`), they go on: the alarm
     up, the gates opened for them (planner_gates_lockdown.sortie_out). `alarm_sortie_ticks` at
     most, and the same enemies not again for `alarm_sortie_rest_ticks`.
+  * relief (0.110): the same with citizens shut out beside them. Those make the enemies "able to reach the dwarves", so
+    none counted as held off and no sortie came: the first game of 0.110 (fort B's copy, 25 Dec) kept a squad of ten
+    with orders on five goblins (3.9x) behind the shut gates while two soldiers outside bled to death. When all an enemy
+    in reach can walk to is those outside, and the squads already sent are clearly the stronger, the gates open for them.
   * far: no work outside "while an enemy can reach the dwarves", however far: one that never
     came within 60 tiles stopped it all year. With the alarm down and none within
     `alarm_far_tiles` for `alarm_far_ticks` it goes on, till one is within `alarm_far_off_tiles`,
@@ -43,6 +47,7 @@ HELD_CONFIG = {
     "alarm_sortie_keep_ratio": 1.4,     # ...and go on down to this
     "alarm_sortie_ticks": 6 * TICKS_PER_DAY,
     "alarm_sortie_rest_ticks": 28 * TICKS_PER_DAY,
+    "alarm_relief_on": True,            # (0.110) the gates open for the squads sent at enemies beside citizens shut out
     "alarm_far_on": True,
     "alarm_far_tiles": 45,
     "alarm_far_off_tiles": 35,
@@ -339,6 +344,39 @@ def sortie_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> set
     notes.append(f"{names}: {len(out or party)} squad(s) go at the {len(ids)} held off outside ({r:.1f}x); the alarm "
                  "stays up meanwhile")
     return out | {q["id"] for q in party}
+
+
+def relief(s: dict, memory, cfg: dict) -> list:
+    """(0.110) The enemies a squad is sent at that reach only citizens the AI's own gates shut out: the gates open for the
+    squads. By DF's walk groups: each enemy in reach stands on the ground of one shut out, not on the fort's. [] when
+    anything can't be read, one is no plain invader, one is inside, or the squads sent aren't `alarm_sortie_ratio` times
+    as strong as all of them."""
+    from planner_core import can_fight, player_rules
+    from planner_gates_lockdown import ai_gates_shut
+    from planner_muster import held_view
+    from planner_war_hold import _ratio
+    if (not _c(cfg, "alarm_relief_on") or _unread(s) or s.get("civ_alert") is not True or great_present(s)
+            or player_rules(s).get("attack_policy") == "never" or not ai_gates_shut(s, memory)):
+        return []
+    e = s["entrances"]
+    home = _d(e.get("interior")).get("group")
+    if e.get("scanned") is not True or _l(e.get("intruders_inside")) or not _int(home) or home <= 0:
+        return []
+    ground = {r.get("group") for r in _l(e.get("stranded")) if isinstance(r, dict) and r.get("by_ai") is True
+              and not r.get("in_cavern") and r.get("cause") in ("gate_shut", "lockdown")}
+    ground = {g for g in ground if _int(g) and g > 0 and g != home}
+    ids, listed = _reach(s, cfg), {t.get("id"): t for t in _l(s["others_on_map"].get("threats")) if isinstance(t, dict)}
+    if not ground or not ids or any(i not in listed or listed[i].get("walk_group") not in ground for i in ids):
+        return []
+    rows = [listed[i] for i in ids] + [t for t in held_off_threats(s) if t.get("id") not in ids]
+    if any(not _plain(t) or not t.get("invader") for t in rows) or _talks(s, memory, cfg, rows):
+        return []
+    sent = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("ai_orders")
+            and can_fight(q, cfg) and not q.get("sheltering") and not q.get("guarding")
+            and set(_l(q.get("kill_ids"))) & set(ids)]
+    if not sent or _ratio(s, memory, rows, [held_view(q) for q in sent]) < _c(cfg, "alarm_sortie_ratio"):
+        return []
+    return sorted({i for q in sent for i in _l(q.get("kill_ids"))} & {t.get("id") for t in rows})
 
 
 def judged(memory, kill) -> bool:
