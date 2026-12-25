@@ -103,7 +103,7 @@ def _green(s: dict, memory, cfg: dict, squads: list) -> list:
     return sorted(rows, key=lambda q: (_skill(q), -int(q["members"]), q["id"]))
 
 
-def _whole(s: dict, memory, cfg: dict, squads: list, over: int, now: int) -> tuple[dict, list] | None:
+def _home_whole(s: dict, memory, cfg: dict, squads: list, over: int, now: int) -> tuple[dict, list] | None:
     """(the squad to send home whole, the squads that take its veterans)."""
     t = gear_mem(memory).get("disbanded_at")
     if isinstance(t, int) and 0 <= now - t < float(cfg.get("gear_afford_squad_days", 14)) * TICKS_PER_DAY:
@@ -136,7 +136,7 @@ def army_trim(s: dict, memory, cfg: dict, have: int, want: int, squads: list, mi
         if why:
             notes.append(f"{head}: {why}")
         return
-    whole = _whole(s, memory, cfg, squads, over, now)
+    whole = _home_whole(s, memory, cfg, squads, over, now)
     if whole:
         q, into = whole
         act = {"type": "squad_trim", "count": int(q["members"]), "disband": q["id"]}

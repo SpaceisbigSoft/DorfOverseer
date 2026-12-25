@@ -37,7 +37,7 @@ def _ids() -> dict:
     return WEAPON_IDS
 
 
-def _int(v) -> int:
+def _or0(v) -> int:
     return v if isinstance(v, int) and not isinstance(v, bool) else 0
 
 
@@ -55,7 +55,7 @@ def own_kinds(memory, cfg: dict, squads: list) -> dict:
 
 def _bare(q: dict) -> int:
     a = _d(q.get("power")).get("armed")
-    return max(0, _int(q.get("members")) - a) if isinstance(a, int) and not isinstance(a, bool) else 0
+    return max(0, _or0(q.get("members")) - a) if isinstance(a, int) and not isinstance(a, bool) else 0
 
 
 def apart(memory, cfg: dict, squads: list) -> tuple[list, int]:
@@ -67,7 +67,7 @@ def apart(memory, cfg: dict, squads: list) -> tuple[list, int]:
 def room_of(memory, cfg: dict, gear: dict, q: dict) -> int | None:
     """How many more such a squad may take (its own weapons lying free); None: not such a squad."""
     k = own_kinds(memory, cfg, [q]).get(q.get("id"))
-    return None if k is None else max(0, _int(_d(gear.get("spare_weapons")).get(_ids()[k])) - _bare(q))
+    return None if k is None else max(0, _or0(_d(gear.get("spare_weapons")).get(_ids()[k])) - _bare(q))
 
 
 def _arms(s: dict, sid) -> dict | None:
@@ -82,13 +82,13 @@ def choose(s: dict, cfg: dict, squads: list, kinds: dict, fort: str, militarism)
     def total(q, kind):
         return float(_d(_d(_arms(s, q["id"])).get(SKILL[kind])).get("sum") or 0)
     better = [(total(q, k) - total(q, fort), q, k) for q in foot for k in SKILL if k != fort
-              and total(q, k) > total(q, fort) and total(q, k) >= _int(q.get("members"))]
+              and total(q, k) > total(q, fort) and total(q, k) >= _or0(q.get("members"))]
     if better:
         _more, q, k = max(better, key=lambda x: (x[0], -x[1]["id"]))
         return q, k, f"its men know the {k} better than the {fort}"
     k = "mace" if militarism >= float(cfg.get("gear_kinds_warlike", 50)) else "spear"
     k = k if k != fort else ("spear" if k == "mace" else "mace")
-    green = [q for q in foot if total(q, fort) / max(1, _int(q.get("members"))) < float(cfg.get("gear_kinds_green", 5.0))]
+    green = [q for q in foot if total(q, fort) / max(1, _or0(q.get("members"))) < float(cfg.get("gear_kinds_green", 5.0))]
     if k in kinds.values() or not green:
         return None
     q = min(green, key=lambda q: (total(q, fort), q["id"]))
@@ -109,7 +109,7 @@ def squad_kinds(s, ctx, proposals, notes) -> None:
     from planner_squad_trim import trimmed_since
     if any(p.rule == "squad_trim" for p in proposals) or trimmed_since(memory, abs_tick(s), 28):
         return                                       # the army shrinks: the greenest squad may be the next to go home
-    squads = [q for q in _l(mil.get("squads")) if isinstance(q, dict) and _int(q.get("members")) > 0 and not is_ranged(q)
+    squads = [q for q in _l(mil.get("squads")) if isinstance(q, dict) and _or0(q.get("members")) > 0 and not is_ranged(q)
               and not q.get("training") and q.get("id") is not None]
     mine = ai_squad_ids(memory, squads)
     own = [q for q in squads if q["id"] in mine and q.get("ai_uniform") and not q.get("orders")]
@@ -117,7 +117,7 @@ def squad_kinds(s, ctx, proposals, notes) -> None:
     # a squad that has its own: the weapons its recruits lack
     for q in squads:
         k = kinds.get(q["id"])
-        if k and _order(s, cfg, gear, k, _bare(q) - _int(spare.get(_ids()[k])), q, "its recruits have none", proposals):
+        if k and _order(s, cfg, gear, k, _bare(q) - _or0(spare.get(_ids()[k])), q, "its recruits have none", proposals):
             return
     each = max(1, int(cfg.get("gear_kinds_squads", 4)))
     if len(kinds) >= min(2, len(squads) // each) or any(_bare(q) for q in squads):
@@ -127,7 +127,7 @@ def squad_kinds(s, ctx, proposals, notes) -> None:
     if not got:
         return
     q, k, why = got
-    n, have = _int(q["members"]), _int(spare.get(_ids()[k]))
+    n, have = _or0(q["members"]), _or0(spare.get(_ids()[k]))
     name = q.get("name") or f"squad {q['id']}"
     if have >= n:
         if any(p.action.get("type") in ("set_uniform", "set_uniform_weapon") and p.action.get("squad_id") == q["id"]
@@ -144,7 +144,7 @@ def _order(s: dict, cfg: dict, gear: dict, k: str, n: int, q: dict, why: str, pr
     if n <= 0 or not gear.get("forges") or any(p.rule in ("arms", "arms_kit") for p in proposals):
         return False                                 # (the soldiers' own needs come first at the forge)
     bars, keep = _d(gear.get("bars")), int(cfg.get("gear_kinds_bars", 10))
-    metal = next((m for m in GEAR_METALS if _int(bars.get(m)) >= n + keep), None)
+    metal = next((m for m in GEAR_METALS if _or0(bars.get(m)) >= n + keep), None)
     if not metal:
         return False
     proposals.append(Proposal("arms_kinds", {"type": "work_order", "recipe": GEAR_WEAPONS[k], "amount": n,

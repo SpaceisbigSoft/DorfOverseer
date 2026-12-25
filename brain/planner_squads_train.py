@@ -29,7 +29,7 @@ CONFIG = {
 }
 
 
-def _num(v) -> float | None:
+def _float(v) -> float | None:
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
@@ -131,7 +131,7 @@ def note_skill(s: dict, memory, cfg: dict) -> None:
             cut.setdefault(k, now)
         else:
             cut.pop(k, None)
-        v = _num(_d(q.get("power")).get("skill"))
+        v = _float(_d(q.get("power")).get("skill"))
         rows = [r for r in _l(sk.get(k)) if isinstance(r, list) and len(r) == 3 and r[0] <= day]
         if v is not None and (not rows or day - rows[-1][0] >= 28):
             rows.append([day, v, int(q["members"])])
@@ -159,7 +159,7 @@ def skill_line(s: dict, memory, cfg: dict) -> dict | None:
     m["skill_said"] = now
     out = []
     for q in _squads(s):
-        k, v = str(q["id"]), _num(_d(q.get("power")).get("skill"))
+        k, v = str(q["id"]), _float(_d(q.get("power")).get("skill"))
         has, walk = squad_rooms(s, q)
         since = _d(m.get("bare")).get(k)
         out.append({"id": q["id"], "members": int(q["members"]), "skill": v,
@@ -181,7 +181,7 @@ def flat_squads(s, ctx, proposals, notes) -> None:
         return
     m, day = gear_mem(memory), abs_tick(s) // TICKS_PER_DAY
     for q in _squads(s):
-        v = _num(_d(q.get("power")).get("skill"))
+        v = _float(_d(q.get("power")).get("skill"))
         if v is None or v >= float(cfg.get("gear_skill_enough", 20)) or resting(q) or not squad_rooms(s, q)[1]:
             continue
         days = int(cfg.get("gear_skill_flat_days", 56))
