@@ -49,6 +49,10 @@ function door_changed(b, why)
     return repath(why)
 end
 
+-- (0.109.5) the AI's own last change of each door's lock since the load: id -> {locked, why, tick}
+DOOR_LAST = DOOR_LAST or {}
+function door_last(id) return DOOR_LAST[id] end
+
 local function set_door_flag(b, name, v, why)
     v = v == true
     local ok, changed = pcall(function()
@@ -59,6 +63,9 @@ local function set_door_flag(b, name, v, why)
     if ok and changed then
         REPATH.writes = (REPATH.writes or 0) + 1
         repath(why)
+        if name == 'forbidden' then       -- (0.109.5) for ai-seal-doors: was it the AI that opened it?
+            pcall(function() DOOR_LAST[b.id] = {locked = v, why = tostring(why or '?'):sub(1, 20), tick = abs_tick()} end)
+        end
     end
     return ok and changed or false, ok
 end
@@ -110,7 +117,7 @@ SEAL_HELD = SEAL_HELD or {ids = {}, refused = {}, n = 0}
 if dfhack and dfhack.onStateChange then   -- (in the game a userdata-wrapped event, not a table)
     pcall(function()
         dfhack.onStateChange['ai-util-seal-held'] = function(sc)
-            if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then SEAL_HELD.ids, SEAL_HELD.known = {}, nil end
+            if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then SEAL_HELD.ids, SEAL_HELD.known, DOOR_LAST = {}, nil, {} end
         end
     end)
 end
