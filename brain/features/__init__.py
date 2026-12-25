@@ -59,7 +59,7 @@ from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 
-NAMES = ("upkeep", "squadown", "alarm", "weres", "gates", "caverns", "arrivals", "gear", "parley", "muster", "moods", "safety", "mood_guard",
+NAMES = ("upkeep", "squadown", "alarm", "weres", "gates", "caverns", "seal", "arrivals", "gear", "parley", "muster", "moods", "safety", "mood_guard",
          "trade", "benches", "wood", "built", "homes", "missions", "speed", "farms", "saga", "sixpage", "seasons",
          "artifacts", "drop", "fps", "scenario", "firstyear", "siege", "years", "buildtime", "bait", "stairsite",
          "renewal", "depot", "ambush", "grandplan", "orders", "tree", "marks", "smooth", "decor", "showhalls", "showpieces", "fightrec", "defence", "water", "stores", "crafts", "zoo", "mandates", "tradewide", "court",

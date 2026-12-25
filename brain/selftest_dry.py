@@ -596,6 +596,8 @@ ARGS: dict[str, Builder] = {
 # (hooks) the feature files' own actions (`dry_ok` in lua/ai-feat-<name>.lua), in the
 # shape their planner rules send; a name whose file isn't in this build is no error
 FEATURE_ARGS: dict[str, Builder] = {
+    "seal_keep": lambda f: [{"on": True}],
+    "seal_walls_down": lambda f: {},
     "spare_insane": lambda f: {},
     "defence_work": lambda f: [{"kind": "refuge", "n": 40}],
     "defence_switch": lambda f: {"switches": {"audit": True}},

@@ -323,6 +323,13 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
                 notes.append(f"{head}: the AI sends them away (Rules tab); a squad goes after them if they are "
                              "still here in a week")
                 continue
+            if r.get("citizen") and cfg.get("rare_dangers_on", True) is not False:
+                # (0.110, 2.5) no kill order names a citizen: the bridge (kill_target_ok) and planner_never refuse it,
+                # so the squad "sent" every cycle never went and the vampire walked free for good
+                cell_ids.append(r["id"])
+                notes.append(f"{head}: still here a week after the AI began sending them away, and no kill order names "
+                             "one of the fort's own: locked in a cell for good (a vampire neither eats nor drinks)")
+                continue
             q = _squad_for(s, r, cfg)
             if _just_sent(memory, r, s, cfg):
                 notes.append(f"{head}: a squad was sent after them")

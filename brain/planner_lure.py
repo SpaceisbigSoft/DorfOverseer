@@ -307,11 +307,19 @@ def _lure_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) ->
         bt = beast_tactic(s, memory, cfg, beast)
     except Exception:  # noqa: BLE001  (as before: the squads' word alone)
         bt = None
-    if bt is not None and bt.get("ready") and bt.get("tactic") in ("melee", "ranged"):
+    fight = bt is not None and bt.get("ready") and bt.get("tactic") in ("melee", "ranged")
+    # (0.110, 2.3) nights of 24 Dec, 86 times: the lure stood back for a fight that never came. The hunt is for a
+    # beast the fort has seen (planner_threats._cavern_beasts), and this one it had not: then the lure is its turn
+    unseen = beast.get("id") is not None and cfg.get("seal_on", True) is not False and beast.get("id") in {
+        _d(x).get("id") for x in _l(_d(s.get("deep")).get("unseen"))} - {
+        _d(x).get("id") for x in _l(_d(s.get("deep")).get("dangers"))}
+    if fight and not unseen:
         notes.append(f"{who}: the squads can take it ({bt.get('why')}): no lure; the seal opens for the fight once "
                      "they're posted")
         return
-    if bt is not None:
+    if fight:
+        words = "they fight only what the fort has seen"
+    elif bt is not None:
         words = bt.get("why") or ""
     else:
         win, words = _squads_win(s, memory, cfg, beast)
@@ -329,6 +337,10 @@ def _lure_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) ->
             # well rooms 15-20 levels up: no door opens onto cavern floor
             whys = ["no door of the AI's own on the seal's record: its cavern openings are wells' hatches over the "
                     "cavern, no walking way in"]
+        if fight:
+            notes.append(f"{who} is held below by the seal alone ({days} day(s)): the squads could take it once the fort "
+                         "sees it, and no cavern door has room behind it for a lure pocket")
+            return
         notes.append(f"{who} is sealed in the caverns {days} day(s), but no cavern door of the AI's has room behind "
                      "it for a lure pocket" + (f" ({whys[0]})" if whys else ""))
         return

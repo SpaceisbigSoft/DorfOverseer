@@ -64,10 +64,17 @@ def watch_of(s: dict) -> dict:
     return v if isinstance(v, dict) and "armed" in v else {}
 
 
+def _one_on() -> bool:
+    from planner_core import PLANNER_CONFIG
+    return PLANNER_CONFIG.get("weres_one_system_on") is not False
+
+
 def watch_alive(s: dict) -> bool:
     """Armed, on, not halted, its last beat fresh and its passes not failing."""
     v = watch_of(s)
     age = v.get("beat_age")
+    if age is None and _one_on():
+        age = v.get("loaded_age")           # (0.110) just loaded, armed, its first beat still to come
     return (v.get("armed") is True and v.get("on") is not False and not v.get("halted")
             and _num(age) and 0 <= age <= BEAT_AGE_MAX and not v.get("fails"))
 

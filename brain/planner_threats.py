@@ -57,6 +57,7 @@ THREAT_CONFIG = {
     "undead_near": 30,                       # the walking dead this close to a dwarf: the alarm
     "evil_cloud_near": 40,                   # an evil cloud this close to a dwarf out on the surface
     "surface_danger_near": 40,               # a great danger this close to a dwarf out there
+    "rare_dangers_on": False,                # (0.110, 2.5) answers to a vampire and to risen dead that could not work, mended
     "reanimate_corpses": 5,                  # bodies lying out in a reanimating land: rotted away
     "reanimation_cooldown_ticks": 7 * 1200,
     "moon_days": 25.85,                      # (0.106 weres) DF's moon: 403,200 / 13 = 31,015 ticks from one full moon to the next
@@ -531,6 +532,9 @@ def _interrupters(s, cfg, t, memory, proposals, notes):
                          + " | ".join(bits))
 
 
+UNDEAD_FAR = 40         # tiles: the walking dead this far off don't hold up the rotting of the bodies
+
+
 def _undead(s, cfg, t, proposals, notes):
     u = _d(t.get("undead"))
     if int(u.get("undead") or 0):
@@ -539,8 +543,15 @@ def _undead(s, cfg, t, proposals, notes):
         n = int(u.get("surface_corpses") or 0)
         if n:
             notes.append(f"the land here raises its dead: {n} body/bodies lie outside")
-        if (n >= _c(cfg, "reanimate_corpses") and not reachable_threats(s, _traits(s), cfg)
-                and not int(u.get("undead") or 0)):
+        # (0.110, 2.5) in such a land some of the dead always walk the surface, so "none on the map" never came and
+        # the bodies went on rising: only those near the dwarves, or whose distance isn't read, hold it up
+        dead = int(u.get("undead") or 0)
+        if dead and cfg.get("rare_dangers_on", True) is not False:
+            rows = [x for x in _l(u.get("list")) if isinstance(x, dict)]
+            if len(rows) >= min(dead, 10):
+                dead = sum(1 for x in rows if x.get("can_reach_dwarves") is not False
+                           and not (_num(x.get("distance")) and x["distance"] > UNDEAD_FAR))
+        if n >= _c(cfg, "reanimate_corpses") and not reachable_threats(s, _traits(s), cfg) and not dead:
             proposals.append(Proposal("reanimation", {"type": "prune_remains"},
                                       f"{n} bodies lie outside in a land that raises its dead: rot them away "
                                       "before they walk (entombed dead are kept)", 4))
@@ -592,7 +603,7 @@ def _were_outsiders(s, cfg, w, proposals, notes):
                               f"send {q.get('name') or 'the squad'} before the full moon changes them", 0))
 
 
-def were_cells_rule(s, cfg, w, rows, rules, proposals, notes):
+def were_cells_rule(s, cfg, w, rows, rules, proposals, notes, memory=None):
     """(0.105.115 item24) Cells a changed werebeast can't break. A werebeast in
     its beast form is a building destroyer (level 2): it breaks the door of a
     jail or bedroom cell. Walls and a raised drawbridge hold, so the cells of
@@ -608,7 +619,11 @@ def were_cells_rule(s, cfg, w, rows, rules, proposals, notes):
     anyone is cursed, an ordinary level; and "enough" counts the cells built
     (bridge and lever) and those of a level still being dug or furnished
     (coming), not the layout's cells on paper (n): a level finished with its
-    bridges unbuilt no longer stands for cells."""
+    bridges unbuilt no longer stands for cells.
+    (0.110) Retired while the rock vaults work (planner_one_were)."""
+    from planner_one_were import one_system
+    if one_system(s, cfg, memory):
+        return
     from util import int_or_zero as _int
     wc = _d(w.get("were_cells"))
     n = _int(wc.get("n")) if _num(wc.get("n")) else 0
@@ -791,9 +806,12 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
     rows = [x for x in _l(w.get("list")) if isinstance(x, dict) and x.get("id") is not None]
     cells = [x for x in _l(w.get("cells")) if isinstance(x, dict)]
     _were_outsiders(s, cfg, w, proposals, notes)
-    were_cells_rule(s, cfg, w, rows, rules, proposals, notes)    # (0.105.115 item24)
+    were_cells_rule(s, cfg, w, rows, rules, proposals, notes, memory)    # (0.105.115 item24)
+    from planner_one_were import let_rooms_go, one_system
+    one = one_system(s, cfg, memory)                   # (0.110) the vaults alone: no room made ready, no squad at one
     from planner_moon_guard import moon_guard_rule     # (R37 item4) a squad at a door-room cell over the change
-    moon_guard_rule(s, cfg, w, bool(rules["moon_cells"]), memory, proposals, notes)
+    if not one:
+        moon_guard_rule(s, cfg, w, bool(rules["moon_cells"]), memory, proposals, notes)
     if not rows and not cells and not (_num(w.get("dead_cells")) and w["dead_cells"] > 0):
         return
     # (0.105.115 item18) another rule tried to unlock a locked cell's door (refused)
@@ -863,14 +881,21 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
         ww = watch_of(s)
         for x in _l(ww.get("waiting"))[:3]:
             notes.append(f"{_d(x).get('name')}: cursed and not in a cell yet ({_d(x).get('why')}): tried again at every beat")
-        inside = [x for x in _l(ww.get("inside")) if isinstance(x, dict)]
+        pens = [x for x in _l(ww.get("inside")) if isinstance(x, dict) and x.get("pen")]
+        if pens:
+            notes.append(f"{len(pens)} insane walled in while a werebeast is loose: out when it is gone")
+        inside = [x for x in _l(ww.get("inside")) if isinstance(x, dict) and not x.get("pen")]
         if inside:
             notes.append(f"{len(inside)} cursed walled in over the full moon (phase {ms['phase']}): out in phase 2, "
                          "or on the sixth day at the latest")
         if not due:
             free = ww.get("free")
-            _were_to_bridge(w, rows, proposals)
-            if not _were_reserve(rows, proposals, int(free) if _num(free) else 0) and not live_cells \
+            if one:
+                from planner_moon import vault_places
+                let_rooms_go(s, w, due, vault_places(s, rows), rows, proposals)
+            else:
+                _were_to_bridge(w, rows, proposals)
+            if (one or not _were_reserve(rows, proposals, int(free) if _num(free) else 0)) and not live_cells \
                     and _num(w.get("dead_cells")) and w["dead_cells"] > 0:
                 act = {"type": "moon_cell", "ids": [], "release": True, "dead_only": True}
                 if not _moon_release_waits(s, memory, act, notes):

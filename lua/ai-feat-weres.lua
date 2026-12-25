@@ -63,6 +63,7 @@ DIG_LATE = 2 * 1200                -- someone cursed and a site still not dug: n
 VAULT_MAX = 16
 SUSPECT_TICKS = 32000              -- one moon and a bit
 FEED_THIRST, FEED_HUNGER = 25000, 40000
+PEN_QUIET, PEN_MAX = 600, 2        -- (0.110) the insane out this long after the last beast was seen; vaults dug for them
 LOG_KEEP, LOG_SHOWN = 60, 15
 OPEN_ABOVE = {EMPTY = true, RAMP_TOP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
 
@@ -81,6 +82,13 @@ GAME = GAME or {}
 GAME.tick = function() return df.global.cur_year * YEAR + df.global.cur_year_tick end
 GAME.mad = function() return W().mad_own() end
 GAME.still_mad = function(u) return u.mood == df.mood_type.Berserk end
+-- (0.110) the melancholy, raving and catatonic; the berserk are mad_look's
+GAME.insane = function()
+    local out = {}
+    for _, r in ipairs(reqscript('ai-insane').insane_units(false)) do if r.kind ~= 'berserk' then table.insert(out, r.u) end end
+    return out
+end
+GAME.outside = function(u) return dfhack.maps.getTileFlags(u.pos.x, u.pos.y, u.pos.z).outside == true end
 GAME.calm = function(u) return reqscript('makeown').remove_from_conflict(u) end
 GAME.year_tick = function() return df.global.cur_year_tick end
 GAME.reported_phase = function() return df.global.world.world_data.moon_phase end
@@ -466,11 +474,46 @@ function mad_look()
     return out
 end
 
-function enter(d, uid, u, key, list, t, mad)
+-- (0.110, 1.12) The insane kept in while a werebeast is loose: DF's insane heed no burrow, no alarm and no
+-- order (B, winter of 254: a raving glassmaker outside was a werepanther's first kill, 670 ticks after it
+-- came). Into a vault that no cursed one waits for, those outdoors and nearest to it first. Out again
+-- PEN_QUIET ticks after the last beast was seen, or on the time limit.
+function pen_insane(d, beasts, waiting, list, t)
+    if #beasts == 0 then return end
+    for _, r in pairs(d.inside) do if r.pen then r.seen = t end end
+    if d.no_pen then return end
+    local spare = -#waiting
+    for key, v in pairs(d.vaults) do if v.phase == 'ready' and not user_of(d, key) then spare = spare + 1 end end
+    local rows = {}
+    for _, u in ipairs(spare > 0 and GAME.insane() or {}) do
+        local rest = tonumber(d.rested[tostring(u.id)])
+        if not d.inside[tostring(u.id)] and not cursed(u) and not not_now(u) and not (rest and t >= rest and t - rest < STAY_MAX) then
+            local near = math.huge
+            for _, b in ipairs(beasts) do
+                near = math.min(near, math.max(math.abs(b.x - u.pos.x), math.abs(b.y - u.pos.y)) + 3 * math.abs(b.z - u.pos.z))
+            end
+            local ok, out = pcall(GAME.outside, u)
+            table.insert(rows, {u = u, near = near, out = ok and out == true})
+        end
+    end
+    table.sort(rows, function(a, b)
+        if a.out ~= b.out then return a.out end
+        if a.near ~= b.near then return a.near < b.near end
+        return a.u.id < b.u.id
+    end)
+    for _, r in ipairs(rows) do
+        if spare <= 0 then break end
+        local key = nearest_ready(d, r.u)
+        if not key then break end
+        if enter(d, tostring(r.u.id), r.u, key, list, t, nil, true) then spare = spare - 1 end
+    end
+end
+
+function enter(d, uid, u, key, list, t, mad, pen)
     local v = d.vaults[key]
     -- the record first, and read back: it alone gets them out again if this watcher
     -- stops (ai-werecells vault_rescue). Not written: nobody goes in
-    local rec = {key = key, tick = t, babies = {}, mad = mad}
+    local rec = {key = key, tick = t, babies = {}, mad = mad, pen = pen, seen = pen and t or nil}
     local from = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
     d.inside[uid] = rec
     local put = save_state(d)
@@ -506,7 +549,7 @@ function enter(d, uid, u, key, list, t, mad)
     mirror(uid, key, t, u, d)
     save_state(d)
     watch().counts.put_in = watch().counts.put_in + 1
-    say('in', unit_name(u) .. (mad and ', berserk' or '') .. ' into ' .. key .. (#rec.babies > 0 and ' with her baby' or ''))
+    say('in', unit_name(u) .. (mad and ', berserk' or pen and ', insane, a werebeast loose,' or '') .. ' into ' .. key .. (#rec.babies > 0 and ' with her baby' or ''))
     return true
 end
 
@@ -556,6 +599,10 @@ local function out_reason(r, u, p, t)
     r.tick = tonumber(r.tick) or t
     if t < r.tick then r.tick = t end                    -- (a clock gone back: counted from now)
     if t - r.tick >= STAY_MAX then return 'the time limit' end
+    if r.pen and not cursed(u) then
+        local seen = tonumber(r.seen) or r.tick
+        return (t < seen or t - seen >= PEN_QUIET) and 'no werebeast about any more' or nil
+    end
     return danger(p) == false and 'the danger is over' or nil
 end
 
@@ -943,7 +990,7 @@ function pass()
             if type(c) == 'table' and c.kind == 'vault' and not d.inside[uid] then mirror(uid, nil) end
         end
     end
-    local curse, own = {}, {}
+    local curse, own, beasts, pens = {}, {}, {}, 0
     if dng or slow then
         for _, u in ipairs(list) do
             if not is(dfhack.units.isDead, u) and (changed(u) or cursed(u)) then
@@ -952,7 +999,8 @@ function pass()
             end
         end
         S.cursed = #curse
-        note_suspects(d, loose_beasts(), list, t)
+        beasts = loose_beasts()
+        note_suspects(d, beasts, list, t)
     end
     S.waiting = {}
     if slow then S.digging = 0 end
@@ -971,12 +1019,21 @@ function pass()
             save_state(d)
             fallback(d, rest, curse)
         end
+        if dng or slow then
+            local okp, err = pcall(pen_insane, d, beasts, S.waiting, list, t)
+            if not okp then say('pen_failed', tostring(err):sub(1, 120)) end
+            save_state(d)
+        end
+        if slow and not d.no_pen then
+            local oki, ins = pcall(GAME.insane)
+            pens = oki and math.min(PEN_MAX, #ins) or 0
+        end
         if slow then
             -- one for each cursed, one over for the next bite, one for each hit; the brain's early wish at least
             local need = #curse > 0 and #curse + 1 or 0
             local mads = 0
             for _, r in pairs(d.inside) do mads = mads + (r.mad and 1 or 0) end
-            build(d, list, math.max(d.want, math.min(8, need + math.min(2, count(d.suspects)))) + mads, curse[1], t)
+            build(d, list, math.max(d.want, math.min(8, need + math.min(2, count(d.suspects)))) + mads + pens, curse[1], t)
         end
     end
     if slow then lower_bridges(d) end
@@ -1052,6 +1109,8 @@ end
 function on_load()
     if not dfhack.isMapLoaded() then return end
     rawset(_G, WATCH_KEY, fresh())
+    local okt, t = pcall(GAME.tick)
+    watch().loaded = okt and t or nil                -- (0.110) before the first beat the vaults stand all the same
     watch().on = load_state().enabled ~= false      -- off stays off over a reload (kept in the save); never told: on
     ensure()
 end
@@ -1075,6 +1134,7 @@ function act_watch(a)
     local d = load_state()
     d.enabled = a.on
     if a.dig_first ~= nil then d.no_first = a.dig_first == false or nil end
+    if a.pen ~= nil then d.no_pen = a.pen == false or nil end
     save_state(d)
     if not alive() then arm() end
     return {ok = true, on = S.on, armed = alive()}
@@ -1156,12 +1216,13 @@ function report()
     end
     local okt, t = pcall(GAME.tick)
     local out = {armed = alive(), on = S.on ~= false, halted = S.halted, phase = p, phase_from = src, danger = danger(p),
-                 beats = S.beats, fails = S.fails, beat_age = okt and S.last and t - S.last or nil, want = d.want, vaults = n, ready = ready, free = free,
+                 beats = S.beats, fails = S.fails, beat_age = okt and S.last and t - S.last or nil,
+                 loaded_age = okt and not S.last and S.loaded and t - S.loaded or nil, pen = not d.no_pen, want = d.want, vaults = n, ready = ready, free = free,
                  no_site = S.no_site, dig_first = not d.no_first, digging = S.digging, jobs = S.jobs, inside = {}, waiting = S.waiting, rows = {}, suspects = {}, counts = S.counts, error = S.error, log = {}}
     for uid, r in pairs(d.inside) do
         local u = GAME.find(tonumber(uid))
         table.insert(out.inside, {id = tonumber(uid), name = u and unit_name(u) or nil, key = r.key, ticks = okt and t - r.tick or nil,
-                                  babies = #(r.babies or {}), mad = r.mad, changed = u and changed(u) or nil, shut = holds(uid, u)})
+                                  babies = #(r.babies or {}), mad = r.mad, pen = r.pen, changed = u and changed(u) or nil, shut = holds(uid, u)})
     end
     for key, v in pairs(d.vaults) do
         if #out.rows < 12 then table.insert(out.rows, {key = key, phase = v.phase, why = v.why, days = okt and (t - (v.tick or t)) // 1200 or nil}) end

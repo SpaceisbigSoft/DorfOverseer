@@ -1,0 +1,397 @@
+--@ module = true
+PART_VERSION = '0.109.5'
+-- ai-feat-seal (0.110, 2.3): what the cavern seal holds by, and whether it holds.
+--
+-- A lock is no wall: A's door 1267 read open ten times under the standing seal, nobody knows by whom, and
+-- every forgotten beast breaks buildings. DF's creatures break no construction. So each door or hatch on the
+-- seal's record that has stood locked for WAIT ticks (at once when found open, or against a building
+-- destroyer) gets walls on every fort tile a creature could step to from it (one to MAX_WALLS, diagonals too):
+-- built from the fort's side, the lock kept behind them, taken down when the seal opens.
+-- No wall is put up
+--   * with one of the fort's own beyond the door (the seal's end, or their gate, lets them in first);
+--   * where it would part the fort's own ground (what is walkable round the walls must stay joined);
+--   * on a tile with a building, a stair or a ramp; at the cavern way's own pieces (its drawbridge and plug).
+--
+-- And the effect, not the order (`report`): is a sealed door's far side still the fort's own ground (`round`:
+-- another way in), can a beast of the plan walk to the dwarves with every lock on (`leak`).
+--
+--   seal_keep{...the seal call's own fields}  once a game day while the seal stands: the plan renewed (it went
+--             stale after three days, the 50-tick watcher with it), the watcher running, the walls looked at
+--   seal_walls_down{}   the walls taken down (the seal gone, and a wall left)
+--
+-- State: site data 'ai-overseer/seal-walls' = {walls = {["x,y,z"] = rec}, found = {[id] = n}}.
+-- Tests replace the functions of GAME.
+
+KEY = 'ai-overseer/seal-walls'
+WAIT, AGAIN, LOOK_EVERY = 1200, 1200, 300
+MAX_WALLS, BOX = 3, 6
+
+local function U() return reqscript('ai-util') end
+local function T() return reqscript('ai-threats') end
+local function W() return reqscript('ai-werecells') end
+
+GAME = GAME or {}
+GAME.tick = function() return U().abs_tick() end
+GAME.shape = function(x, y, z) return (W().shape_at(x, y, z)) end
+GAME.group = function(x, y, z) return W().walk_group(x, y, z) end
+GAME.find = function(id) return df.building.find(tonumber(id) or -1) end
+GAME.kind = function(b) return df.building_type[b:getType()] end
+GAME.at = function(p) return dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z)) end
+GAME.is_wall_plan = function(b) return df.building_type[b:getType()] == 'Construction' end
+GAME.constructed = function(p) return dfhack.constructions.findAtTile(xyz2pos(p.x, p.y, p.z)) ~= nil end
+GAME.place = function(p)
+    local B = reqscript('ai-builder')
+    return B.stat(B.quickfort_apply('build', {{x = p.x, y = p.y, text = 'Cw'}}, p.z, 0, 0), 'build_designated') >= 1
+end
+GAME.unplace = function(b) return dfhack.buildings.deconstruct(b) end
+GAME.remove = function(p) return dfhack.constructions.designateRemove(xyz2pos(p.x, p.y, p.z)) end
+GAME.citizens = function() return U().citizens(false, true) end
+GAME.way = function()                         -- the cavern way's plan, or nil
+    local CW = reqscript('ai-cavern-way')
+    return U().site_get(CW.SITE_KEY, {}).plan
+end
+GAME.unit = function(id) return df.unit.find(tonumber(id) or -1) end
+GAME.dead = function(u) return dfhack.units.isDead(u) end
+
+SEEN = SEEN or {}                             -- the last look: {tick, rows, leak}
+if dfhack and dfhack.onStateChange then
+    pcall(function()
+        dfhack.onStateChange['ai-feat-seal'] = function(sc)
+            if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then SEEN = {} end
+        end
+    end)
+end
+
+local function k(x, y, z) return ('%d,%d,%d'):format(x, y, z) end
+
+function load_state()
+    local d = U().site_get(KEY, {})
+    d = type(d) == 'table' and d or {}
+    d.walls = type(d.walls) == 'table' and d.walls or {}
+    d.found = type(d.found) == 'table' and d.found or {}
+    return d
+end
+local function save(d) return U().site_put(KEY, d) end
+
+-- The fort's own ground: the walk group most of its people stand in, and everybody's: {group = {names}}
+local function ground()
+    local n, best, who = {}, nil, {}
+    for _, u in ipairs(GAME.citizens()) do
+        local g = GAME.group(u.pos.x, u.pos.y, u.pos.z)
+        if g then
+            n[g] = (n[g] or 0) + 1
+            who[g] = who[g] or u
+            if not best or n[g] > n[best] then best = g end
+        end
+    end
+    return best, who
+end
+
+local function of_the_way(x, y, z)
+    local ok, plan = pcall(GAME.way)
+    if not ok or type(plan) ~= 'table' then return false end
+    local function on(p) return type(p) == 'table' and p.x == x and p.y == y and p.z == z end
+    if on(plan.door) or on(plan.out) then return true end
+    if type(plan.top) == 'table' and plan.top.x == x and plan.top.y == y then return true end    -- its stair's column
+    for _, p in ipairs(type(plan.tunnel) == 'table' and plan.tunnel or {}) do if on(p) then return true end end
+    return false
+end
+
+-- Where the walls of the door at x, y, z go. ours: {tile key = true}, the walls on record already.
+-- tiles; or nil, the word (`round`, `beyond`, `stairs`, `wide`, `parts`, `built`, `cut_off`) and why.
+function cut_set(x, y, z, ours, main, who)
+    if not main then return nil, 'unread', 'where the fort\'s people stand could not be read' end
+    local s = GAME.shape(x, y, z)
+    if s == 'STAIR_UP' or s == 'STAIR_UPDOWN' then
+        return nil, 'stairs', 'a stair goes on up through it: no wall shuts it'
+    end
+    local near, far, sides = {}, {}, {}
+    for dy = -1, 1 do
+        for dx = -1, 1 do
+            if dx ~= 0 or dy ~= 0 then
+                local tx, ty = x + dx, y + dy
+                if ours[k(tx, ty, z)] then
+                    table.insert(near, {x = tx, y = ty, z = z, ours = true})
+                else
+                    local g = GAME.group(tx, ty, z)
+                    if g == main then
+                        table.insert(near, {x = tx, y = ty, z = z})
+                        sides[dx .. ',' .. dy] = true
+                    elseif g then far[g] = true end
+                end
+            end
+        end
+    end
+    for side in pairs(sides) do
+        local dx, dy = side:match('^(-?%d),(-?%d)$')
+        dx, dy = tonumber(dx), tonumber(dy)
+        if (dx == 0 or dy == 0) and sides[(-dx) .. ',' .. (-dy)] then
+            return nil, 'round', 'both its sides are the fort\'s own ground: it parts nothing, another way leads round it'
+        end
+    end
+    if #near == 0 then return nil, 'cut_off', 'no fort ground beside it' end
+    for g in pairs(far) do
+        if who and who[g] then return nil, 'beyond', U().name_of(who[g]) .. ' is beyond it' end
+    end
+    if #near > MAX_WALLS then return nil, 'wide', #near .. ' tiles to wall (' .. MAX_WALLS .. ' at most)' end
+    local cut = {[k(x, y, z)] = true}
+    for _, p in ipairs(near) do cut[k(p.x, p.y, z)] = true end
+    for _, p in ipairs(near) do
+        if not p.ours then
+            if GAME.shape(p.x, p.y, z) ~= 'FLOOR' then return nil, 'stairs', ('x%d y%d beside it is a stair or a ramp'):format(p.x, p.y) end
+            if GAME.at(p) then return nil, 'built', ('a building stands at x%d y%d beside it'):format(p.x, p.y) end
+        end
+    end
+    -- the fort's ground round the walls stays joined, and the mason has a place to stand
+    local ring, first = {}, nil
+    local function open(ax, ay)
+        return math.abs(ax - x) <= BOX and math.abs(ay - y) <= BOX and not cut[k(ax, ay, z)] and GAME.group(ax, ay, z) == main
+    end
+    for _, p in ipairs(near) do
+        for dy = -1, 1 do
+            for dx = -1, 1 do
+                if open(p.x + dx, p.y + dy) then
+                    ring[k(p.x + dx, p.y + dy, z)] = true
+                    first = first or {p.x + dx, p.y + dy}
+                end
+            end
+        end
+    end
+    if not first then
+        for _, p in ipairs(near) do if not p.ours then return nil, 'parts', 'no fort floor beyond the walls for a mason to stand on' end end
+        return near
+    end
+    local seen, queue, head = {[k(first[1], first[2], z)] = true}, {first}, 1
+    while queue[head] do
+        local p = queue[head]
+        head = head + 1
+        for dy = -1, 1 do
+            for dx = -1, 1 do
+                local ax, ay = p[1] + dx, p[2] + dy
+                if not seen[k(ax, ay, z)] and open(ax, ay) then
+                    seen[k(ax, ay, z)] = true
+                    table.insert(queue, {ax, ay})
+                end
+            end
+        end
+    end
+    for t in pairs(ring) do
+        if not seen[t] then return nil, 'parts', 'walls there would part the fort\'s own ground' end
+    end
+    return near
+end
+
+-- One wall tile on record: 'built', 'waits' (planned), 'gone' (nothing there)
+local function tile_state(p)
+    if GAME.shape(p.x, p.y, p.z) == 'WALL' then return 'built' end
+    local b = GAME.at(p)
+    return b and GAME.is_wall_plan(b) and 'waits' or 'gone', b
+end
+
+local function own_walls(d, id)
+    local out, n = {}, 0
+    for key, r in pairs(d.walls) do
+        if r.door == id and not r.down then out[key] = true; n = n + 1 end
+    end
+    return out, n
+end
+
+-- The seal stands: its doors walled. rec: the seal's record {ids, tick, destroyer}; dry: said, nothing done.
+function walls_up(rec, dry)
+    local d, t = load_state(), GAME.tick()
+    local main, who = ground()
+    local rows, placed = {}, 0
+    if not dry then for _, r in pairs(d.walls) do r.down = nil end end          -- (sealed again before they were down)
+    for _, id in ipairs(type(rec) == 'table' and rec.ids or {}) do
+        local row = {door = id}
+        local b = GAME.find(id)
+        local ours, have = own_walls(d, id)
+        if b then row.x, row.y, row.z, row.kind = b.centerx, b.centery, b.z, GAME.kind(b) end
+        local waited = t - (tonumber(rec.stood) or t)
+        if b then
+            local okl, locked = pcall(function() return b.door_flags.forbidden == true end)
+            row.locked = okl and locked or false
+        end
+        if not b then
+            row.state, row.why = have > 0 and 'walled' or 'lost', 'the door is gone'
+        elseif of_the_way(b.centerx, b.centery, b.z) then
+            row.state = 'way'                                         -- its drawbridge or plug (ai-cavern-plug)
+        elseif have == 0 and waited < WAIT and not d.found[tostring(id)] and not rec.destroyer then
+            row.state = 'lock'
+        elseif not row.locked then
+            row.state = 'open'                                        -- the seal locks it first
+        else
+            local tiles, word, why = cut_set(b.centerx, b.centery, b.z, ours, main, who)
+            if not tiles then
+                row.state, row.why = word, why
+            else
+                local built, waits = 0, 0
+                for _, p in ipairs(tiles) do
+                    local key = k(p.x, p.y, p.z)
+                    local s = tile_state(p)
+                    local r = d.walls[key]
+                    if s == 'built' then built = built + 1
+                    elseif s == 'waits' then waits = waits + 1
+                    elseif not dry and (not r or t - (tonumber(r.asked) or 0) >= AGAIN) then
+                        r = r or {x = p.x, y = p.y, z = p.z, door = id, tick = t, n = 0}
+                        r.asked, r.n = t, (r.n or 0) + 1
+                        d.walls[key] = r
+                        save(d)                                       -- on record before it stands: it alone takes it down
+                        local ok, done = pcall(GAME.place, p)
+                        if ok and done then placed = placed + 1 else row.why = 'the game would not place a wall' end
+                        waits = waits + 1
+                    else waits = waits + 1 end
+                end
+                row.need, row.built = #tiles, built
+                row.state = built == #tiles and 'walled' or 'walling'
+            end
+        end
+        table.insert(rows, row)
+    end
+    if not dry then save(d) end
+    return rows, placed
+end
+
+-- The seal opened: every wall of ours down. Returns how many are left.
+function walls_down(dry)
+    local d, t, left = load_state(), GAME.tick(), 0
+    for key, r in pairs(d.walls) do
+        local s, b = tile_state(r)
+        if s == 'gone' then
+            if not dry then d.walls[key] = nil end
+        else
+            left = left + 1
+            if not dry and s == 'waits' then
+                pcall(GAME.unplace, b)
+                r.down = t
+            elseif not dry and t - (tonumber(r.down) or -AGAIN) >= AGAIN then
+                local okc, con = pcall(GAME.constructed, r)
+                if okc and con == false then d.walls[key] = nil; left = left - 1        -- (rock, not our wall)
+                else
+                    local ok, done = pcall(GAME.remove, r)
+                    r.down, r.down_failed = t, not (ok and done) or nil
+                end
+            end
+        end
+    end
+    if not dry then d.found = {}; save(d) end
+    return left
+end
+
+-- ai-threats' seal: a door of it found open (its lock is not to be trusted)
+function found_open(id)
+    local d = load_state()
+    d.found[tostring(id)] = (d.found[tostring(id)] or 0) + 1
+    save(d)
+end
+
+-- the plan's beasts that can walk to the fort's ground with the seal on: names
+local function leaks(plan)
+    local main, out = (ground()), {}
+    for _, id in ipairs(type(plan) == 'table' and type(plan.beast_ids) == 'table' and plan.beast_ids or {}) do
+        local u = GAME.unit(id)
+        if u and not GAME.dead(u) and main and GAME.group(u.pos.x, u.pos.y, u.pos.z) == main then
+            table.insert(out, U().name_of(u))
+        end
+    end
+    return out
+end
+
+local function seal_of(td)
+    for layer, rec in pairs(td.sealed or {}) do
+        if type(rec) == 'table' and not rec.opening then return rec, layer end
+    end
+end
+
+-- One look (the seal's watcher every LOOK_EVERY ticks, seal_keep, the report). Nothing done with `dry`.
+function look(dry)
+    local td, t = T().load_state(), GAME.tick()
+    local rec = seal_of(td)
+    if not rec then
+        SEEN = {tick = t, left = walls_down(dry)}
+        return SEEN
+    end
+    local rows, placed = walls_up({ids = rec.ids, stood = rec.tick, destroyer = rec.destroyer or (td.seal_plan or {}).destroyer}, dry)
+    SEEN = {tick = t, rows = rows, placed = placed, leak = leaks(td.seal_plan)}
+    return SEEN
+end
+
+function off() return load_state().off == true end
+
+function beat()                               -- from the seal's watcher, every 50 ticks
+    if off() then return end
+    local t = GAME.tick()
+    if SEEN.tick and t >= SEEN.tick and t - SEEN.tick < LOOK_EVERY then return end
+    return look(false)
+end
+
+function opened() if not off() or next(load_state().walls) then return walls_down(false) end end
+
+-- --- actions ---------------------------------------------------------------------------
+function act_keep(a)
+    local th = T()
+    local td = th.load_state()
+    local rec, layer = seal_of(td)
+    if type(a.on) == 'boolean' and not a.dry_run then
+        local d = load_state()
+        d.off = a.on == false or nil
+        save(d)
+    end
+    if a.on == false then
+        return {ok = true, on = false, left = walls_down(a.dry_run == true), dry_run = a.dry_run or nil}
+    end
+    if not rec then return {ok = false, rejected = true, nothing_to_do = true, error = 'nothing is sealed'} end
+    if a.dry_run then
+        local s = look(true)
+        return {ok = true, dry_run = true, doors = s.rows, leak = s.leak}
+    end
+    local plan = type(td.seal_plan) == 'table' and not td.seal_plan.recall_only and td.seal_plan or {layer = layer, openings = true}
+    for _, f in ipairs({'tiles', 'z1', 'z2', 'beast_zs', 'beast_ids'}) do if a[f] ~= nil then plan[f] = a[f] end end
+    -- (the seal stands: a door found open is locked at once, whoever is beyond is let in by their gate later)
+    plan.shut_out, plan.tick = true, GAME.tick()
+    td.seal_plan = plan
+    U().site_put(th.STATE_KEY, td)
+    pcall(th.seal_watch_start)
+    local s = look(false)
+    local bad = 0
+    for _, r in ipairs(s.rows or {}) do
+        if r.state == 'open' or r.state == 'lost' or r.state == 'round' then bad = bad + 1 end
+    end
+    return {ok = true, doors = s.rows, placed = s.placed, leak = #(s.leak or {}) > 0 and s.leak or nil,
+            holds = bad == 0 and #(s.leak or {}) == 0}
+end
+
+function act_down(a)
+    if seal_of(T().load_state()) then
+        return {ok = false, rejected = true, error = 'the caverns are sealed: the walls stay'}
+    end
+    local left = walls_down(a.dry_run == true)
+    if left == 0 then return {ok = false, rejected = true, nothing_to_do = true, error = 'no wall of the seal is left'} end
+    return {ok = true, left = left, dry_run = a.dry_run or nil}
+end
+
+function report()
+    local d, out = load_state(), {on = not off(), walls = 0, built = 0, rows = SEEN.rows, leak = SEEN.leak}
+    if seal_of(T().load_state()) then
+        out.sealed = true
+        local ok, s = pcall(look, true)               -- read afresh, nothing done
+        if ok then out.rows, out.leak = s.rows, s.leak end
+    else out.rows, out.leak = nil, nil end
+    for _, r in pairs(d.walls) do
+        out.walls = out.walls + 1
+        local s = tile_state(r)
+        if s == 'built' then out.built = out.built + 1 end
+        if r.down_failed then out.down_failed = (out.down_failed or 0) + 1 end
+    end
+    local n = 0
+    for _, v in pairs(d.found) do n = n + v end
+    out.found_open = n
+    return out
+end
+
+FEATURE = {
+    name = 'seal',
+    actions = {seal_keep = act_keep, seal_walls_down = act_down},
+    dry_ok = {'seal_keep', 'seal_walls_down'},
+    sections = {seal_walls = report},
+}

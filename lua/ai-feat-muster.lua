@@ -223,6 +223,20 @@ function has_own_order(sq, pos, r, mark)
     return false
 end
 
+-- (0.110, 1.12) at.green: sent at a werebeast, whose bite passes the curse on, the armed without a weapon
+-- skill or bare of body armour stay too, {unit id = true}; none of them while under two others would go.
+function raw_of(sq)
+    local raw, fit = {}, 0
+    for _, pos in ipairs(sq.positions) do
+        local u = occupant(pos)
+        if u and soldier_state(u).ready then
+            local ok, w = pcall(M.squad_power, {positions = {pos}})
+            if ok and (w.skill < 1 or w.armored < 1) then raw[u.id] = true else fit = fit + 1 end
+        end
+    end
+    return fit >= 2 and raw or {}
+end
+
 -- The squad's unarmed soldiers and where each stays: the spot; where that is
 -- no place to stand now (a hatch just shut), the tile he is on when that is
 -- inside. nil, why: one of them has no such place.
@@ -230,23 +244,26 @@ local function plan_stays(sq, at)
     local rows, spot = {}, walkable(at.x, at.y, at.z)
     local mark, was = U.site_get(STAY_KEY, {})[tostring(sq.id)], {}
     for _, r in ipairs(mark and mark.rows or {}) do was[r.i] = r end
+    local raw = at.green and raw_of(sq) or {}
     for i, pos in ipairs(sq.positions) do
         local u = occupant(pos)
         -- a soldier with an order of his own already (the player's): left to it
         -- (0.109) at.go {unit id = true}: sent as they are (ai-berserk: a miner with his pick)
         -- (0.109.1) at.rest: the armed not named stay as well (they would reach him one by one)
-        if u and not (at.go and at.go[u.id]) and not has_own_order(sq, pos, was[i], mark) and not needy(u) and (at.rest or not soldier_state(u).ready) then
+        if u and not (at.go and at.go[u.id]) and not has_own_order(sq, pos, was[i], mark) and not needy(u) and (at.rest or raw[u.id] or not soldier_state(u).ready) then
             local r = {i = i, unit = u.id, x = at.x, y = at.y, z = at.z}
             if not spot then
                 local x, y, z = dfhack.units.getPosition(u)
                 local f = x and dfhack.maps.getTileFlags(x, y, z)
                 if not f or f.outside or not walkable(x, y, z) then
+                    if raw[u.id] then goto next_one end          -- (armed: he goes with them, the squad is not held for him)
                     return nil, ('x%d y%d z%d is no place to stand, and soldier %d is not inside'):format(at.x, at.y, at.z, u.id)
                 end
                 r.x, r.y, r.z = x, y, z
             end
             table.insert(rows, r)
         end
+        ::next_one::
     end
     return rows
 end

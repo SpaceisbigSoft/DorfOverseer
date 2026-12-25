@@ -278,7 +278,28 @@ def together(s: dict, ids: set, mine: list, proposals: list, notes: list) -> Non
     notes.append(f"{len(ids)} werebeasts and too few armed soldiers for all: together at {n}, the others after")
 
 
-def were_fight_filter(s: dict, cfg: dict, proposals: list, notes: list) -> None:
+def spare_raw(s: dict, cfg: dict, mine: list, proposals: list, memory) -> None:
+    """(0.110, 1.12) The recruits of a squad sent at a were stay inside: `green` in stay_at (the game's side judges
+    man by man: no weapon in hand, no weapon skill, no body armour; all go when under two others would).
+    F, summer of 253: two cooks drafted that week, armed and unskilled, went with their squad and died."""
+    if cfg.get("weres_spared_on", True) is False:
+        return
+    at = None
+    for p in mine:
+        if not any(p is x for x in proposals) or _d(p.action).get("clear"):
+            continue
+        have = _d(p.action.get("stay_at"))
+        if not have and at is None:
+            from planner_muster import _spot
+            try:
+                at = _d(_spot(s, memory, cfg, proposals))
+            except Exception:  # noqa: BLE001  (no shelter read: they go as before)
+                at = {}
+        if have or at:
+            p.action = dict(p.action, stay_at=dict(have or at, green=True))
+
+
+def were_fight_filter(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
     """The kill orders of this cycle that name a were in beast form, squad by squad.
     Out in the open (every one of them read as outside, none of the fort's own
     civilians within 10 tiles of it): the crossbows, else the
@@ -322,6 +343,7 @@ def were_fight_filter(s: dict, cfg: dict, proposals: list, notes: list) -> None:
             proposals.remove(p)
     if cfg.get("weres_together_on", True) is not False:
         together(s, ids, mine, proposals, notes)
+    spare_raw(s, cfg, [p for p in mine if ids & set(_l(_d(p.action).get("kill")))], proposals, memory)
     if back:
         left = len(mine) - len(back)
         notes.append(f"a werebeast {'outdoors' if outdoors else 'indoors'}: {', '.join(back[:4])} kept from it (its bite "

@@ -45,8 +45,9 @@ def danger_here(s: dict, cfg: dict) -> str:
         reach = []
     if reach:
         return f"{len(reach)} enemy(s) can reach the dwarves"
-    from planner_military_weres import were_alert, were_beasts
-    if were_alert(s) or any(w["own"] for w in were_beasts(s)):
+    from planner_military_weres import were_alert, were_beasts, were_threat_rows
+    if (were_alert(s) or any(w["own"] for w in were_beasts(s))
+            or cfg.get("weres_spared_on", True) is not False and were_threat_rows(s)):       # (0.110: walking in or not)
         return "a werebeast is loose"
     from planner_birds import matters
     near = [t for t in _l(_d(s.get("others_on_map")).get("threats"))
