@@ -155,6 +155,27 @@ if R.LuaRuntime is not None:
                   {"type": "survey_water", "seconds": 2}, {"type": "scan_entrances", "seconds": 0.1}):
             assert bool(f(L.table_from(a))) is (not B.never_batched(a)), a
 
+    @test("lua: the shelter drawn: of rock only its tile type is read (four reads a tile before, of two million)")
+    def _():
+        import test_society as S
+        lua = R.LuaRuntime(unpack_returned_tuples=True)
+        env, got, df = lua.execute(S.SHELTER_FAKE, S.module_src("ai-society.lua"))
+        n = lua.execute(r"""local df = ...
+            N = {des = 0, tt = 0}
+            df.tiletype.attrs[2], df.tiletype_shape[2] = {shape = 2}, 'WALL'
+            for _, b in ipairs(df.global.world.map.map_blocks) do
+              for x = 0, 15 do for y = 1, 15 do b.tiletype[x][y] = 2; b.designation[x][y].hidden = true end end
+              for x = 0, 15 do
+                local d, t = b.designation[x], b.tiletype[x]
+                b.designation[x] = setmetatable({}, {__index = function(_, y) N.des = N.des + 1; return d[y] end})
+                b.tiletype[x] = setmetatable({}, {__index = function(_, y) N.tt = N.tt + 1; return t[y] end})
+              end
+            end
+            return N""", df)
+        r = env.refresh_shelter()
+        assert r.tiles == 28 * 16, dict(r)
+        assert n["des"] == 28 * 16 and n["tt"] == 28 * 256, dict(n)
+
 
 if __name__ == "__main__":
     finish()
