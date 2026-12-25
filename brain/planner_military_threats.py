@@ -693,8 +693,10 @@ def _hazard_rules(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
     for c in [c for c in _l(_d(s.get("deep")).get("cursed")) if isinstance(c, dict)]:
         held = cfg.get("rare_dangers_on", True) is not False and any(      # (0.110) sent off out of a locked cell: stuck in it
             isinstance(x, dict) and x.get("unit_id") == c.get("id") for x in _l(_d(s.get("killers")).get("cells")))
-        if c.get("kind") == "vampire" and rules_.get("expel_vampires", True) and c.get("id") is not None and not held:
-            proposals.append(Proposal("cursed", {"type": "expel_dwarf", "unit_id": c["id"]},
+        from planner_lurkers import not_sent, on as lurk_on            # (0.111) one in office, or one sent in vain: a cell
+        if c.get("kind") == "vampire" and rules_.get("expel_vampires", True) and c.get("id") is not None and not held \
+                and c["id"] not in not_sent(s, cfg):
+            proposals.append(Proposal("cursed", {"type": "expel_dwarf", "unit_id": c["id"], **({} if lurk_on(cfg, "vampire") else {"lurkers": False})},
                                       f"{c.get('name')} is a vampire (drinks sleeping dwarves' blood): send them away", 1))
     if (h.get("caged") or 0) > 0:
         notes.append(f"{h['caged']} invader(s) caught in cages: they stay caged (the prisoners rule decides "

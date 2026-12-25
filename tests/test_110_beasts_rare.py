@@ -37,13 +37,13 @@ def ask(rows, cells=(), rooms=5, cfg=None, squads=(SQUAD,)):
 def _():
     assert ask([vamp(seen_ticks=2000)])[0] == []
     assert ask([vamp()])[0] == [{"type": "killer_cell", "units": [1]}]
-    assert ask([vamp()], cfg=OFF)[0][0]["type"] == "squad_orders"
+    assert ask([vamp()], cfg=dict(OFF, lurkers_vampire_on=False))[0][0]["type"] == "squad_orders"
     cell = {"unit_id": 1, "locked": True, "foodless": True, "let_outs": 0}
     for seen in (700, 9000):                          # (the first sighting lost with the record: not let out again)
         got, _n = ask([vamp(seen_ticks=seen, cell={"locked": True})], [cell])
         assert got == [], (seen, got)
-    got, _n = ask([vamp(seen_ticks=700, cell={"locked": True})], [cell], cfg=OFF)
-    assert got == [{"type": "killer_cell", "units": [], "rare": False}], got
+    got, _n = ask([vamp(seen_ticks=700, cell={"locked": True})], [cell], cfg=dict(OFF, lurkers_vampire_on=False))
+    assert got == [{"type": "killer_cell", "units": [], "rare": False, "lurkers": False}], got
 
 
 @test("the vampire in a cell is not sent off the map out of it")

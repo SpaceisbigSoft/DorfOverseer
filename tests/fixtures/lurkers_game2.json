@@ -1,0 +1,232 @@
+{
+"note": "0.110's second game, 25 Dec 2026: the squads of scn-20261225150233-a2a9 (15 Galena 257), the snatcher's arrival and places by the journals",
+"squads": [
+{
+"id": 192,
+"name": "",
+"members": 3,
+"size": 10,
+"ai_orders": 0,
+"orders": 0,
+"ai_uniform": "Melee, metal armor |weapon:ITEM_WEAPON_AXE_BATTLE",
+"routine": "Constant training",
+"power": {
+"armed": 3,
+"armored": 3,
+"coverage": 1.0,
+"in_hand": 3,
+"melee_power": 8.6,
+"power": 8.6,
+"ranged": 0,
+"ranged_power": 0.0,
+"skill": 2.0,
+"weapons": {
+"iron": 2,
+"steel": 1
+}
+}
+},
+{
+"id": 200,
+"name": "",
+"members": 10,
+"size": 10,
+"ai_orders": 0,
+"orders": 0,
+"ai_uniform": "Crossbows, metal armor",
+"routine": "Ready",
+"power": {
+"armed": 10,
+"armored": 10,
+"coverage": 0.99,
+"in_hand": 10,
+"melee_power": 10.5,
+"power": 47.9,
+"ranged": 10,
+"ranged_power": 37.5,
+"skill": 5.9,
+"weapons": {
+"wood": 10
+}
+}
+},
+{
+"id": 201,
+"name": "",
+"members": 1,
+"size": 10,
+"ai_orders": 0,
+"orders": 0,
+"ai_uniform": "Melee, metal armor |weapon:ITEM_WEAPON_AXE_BATTLE",
+"routine": "Constant training",
+"power": {
+"armed": 1,
+"armored": 1,
+"coverage": 1.0,
+"in_hand": 1,
+"melee_power": 12.2,
+"power": 12.2,
+"ranged": 0,
+"ranged_power": 0.0,
+"skill": 35.0,
+"tired": 1,
+"weapons": {
+"steel": 1
+}
+}
+},
+{
+"id": 203,
+"name": "",
+"members": 10,
+"size": 10,
+"ai_orders": 0,
+"orders": 1,
+"ai_uniform": "Melee, metal armor |weapon:ITEM_WEAPON_AXE_BATTLE",
+"routine": "Constant training",
+"power": {
+"armed": 0,
+"armored": 0,
+"coverage": 0,
+"in_hand": 0,
+"melee_power": 0.0,
+"power": 0.0,
+"ranged": 0,
+"ranged_power": 0.0,
+"skill": 0
+}
+},
+{
+"id": 206,
+"name": "",
+"members": 10,
+"size": 10,
+"ai_orders": 0,
+"orders": 0,
+"ai_uniform": "Melee, metal armor |weapon:ITEM_WEAPON_AXE_BATTLE",
+"routine": "Ready",
+"power": {
+"armed": 10,
+"armored": 10,
+"coverage": 1.0,
+"in_hand": 10,
+"melee_power": 124.5,
+"power": 124.5,
+"ranged": 0,
+"ranged_power": 0.0,
+"skill": 31.9,
+"weapons": {
+"iron": 7,
+"steel": 3
+}
+}
+},
+{
+"id": 214,
+"name": "",
+"members": 8,
+"size": 10,
+"ai_orders": 0,
+"orders": 0,
+"ai_uniform": "Melee, metal armor |weapon:ITEM_WEAPON_AXE_BATTLE",
+"routine": "Ready",
+"power": {
+"armed": 8,
+"armored": 8,
+"coverage": 0.98,
+"in_hand": 8,
+"melee_power": 87.7,
+"power": 87.7,
+"ranged": 0,
+"ranged_power": 0.0,
+"skill": 24.3,
+"weapons": {
+"iron": 6,
+"steel": 2
+}
+}
+},
+{
+"id": 215,
+"name": "",
+"members": 7,
+"size": 10,
+"ai_orders": 0,
+"orders": 1,
+"ai_uniform": "Melee, metal armor |weapon:ITEM_WEAPON_AXE_BATTLE",
+"routine": "Constant training",
+"power": {
+"armed": 0,
+"armored": 0,
+"coverage": 0,
+"in_hand": 0,
+"melee_power": 0.0,
+"power": 0.0,
+"ranged": 0,
+"ranged_power": 0.0,
+"skill": 0
+}
+},
+{
+"id": 216,
+"name": "",
+"members": 1,
+"size": 10,
+"ai_orders": 0,
+"orders": 0,
+"ai_uniform": "Melee, metal armor |weapon:ITEM_WEAPON_AXE_BATTLE",
+"routine": "Ready",
+"power": {
+"armed": 1,
+"armored": 1,
+"coverage": 1.0,
+"in_hand": 1,
+"melee_power": 14.4,
+"power": 14.4,
+"ranged": 0,
+"ranged_power": 0.0,
+"skill": 23.0,
+"weapons": {
+"steel": 1
+}
+}
+}
+],
+"arrival": {
+"id": 19708,
+"name": "Goblin Snatcher",
+"tick": 188002,
+"pos": {
+"x": 38,
+"y": 1,
+"z": 161
+}
+},
+"entrances": [
+{
+"id": 1,
+"kind": "surface",
+"x": 137,
+"y": 123,
+"z": 165
+},
+{
+"id": 2,
+"kind": "surface",
+"x": 133,
+"y": 127,
+"z": 165
+},
+{
+"id": 3,
+"kind": "surface",
+"x": 108,
+"y": 149,
+"z": 165
+}
+],
+"vampire": {
+"id": 16788,
+"name": "Inod Mebzuthkizest \"Oarzeal\", Tavern Keeper vampire"
+}
+}

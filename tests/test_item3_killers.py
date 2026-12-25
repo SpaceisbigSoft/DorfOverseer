@@ -436,9 +436,9 @@ def state(killers=None, squads=None, expel=True, **extra):
 SQUAD = {"id": 40, "name": "The Axes", "members": 5, "power": {"armed": 5}}
 
 
-def run(s, memory=None):
+def run(s, memory=None, lurkers=True):
     props, notes = [], []
-    PK._killer_rule(s, dict(PLANNER_CONFIG), props, notes, memory)
+    PK._killer_rule(s, dict(PLANNER_CONFIG, lurkers_vampire_on=lurkers), props, notes, memory)
     return props, notes
 
 
@@ -480,16 +480,16 @@ def _():
         assert p == [] and words in n[0], (r, n)
 
 
-@test("brain: a vampire citizen is sent away first (Rules), (0.110) a cell after a week, as no kill order may name a citizen; a resident vampire gets the squad")
+@test("brain: a vampire citizen is sent away first (Rules), (0.110) a cell after a week, as no kill order may name a citizen; (lurkers_vampire_on off) a resident vampire gets the squad")
 def _():
     v = row(id=1, name="Vamp", kind="vampire", confidence="certain", kills=0, tags=["BLOODSUCKER"])
-    p, n = run(state({"list": [v], "cells": [], "rooms": 2}, squads=[SQUAD]))
+    p, n = run(state({"list": [v], "cells": [], "rooms": 2}, squads=[SQUAD]), lurkers=False)
     assert p == [] and "sends them away" in n[0], n
     v["seen_ticks"] = 8 * DAY
-    p, n = run(state({"list": [v], "cells": [], "rooms": 2}, squads=[SQUAD]))
-    assert [x.action for x in p] == [{"type": "killer_cell", "units": [1]}], p
+    p, n = run(state({"list": [v], "cells": [], "rooms": 2}, squads=[SQUAD]), lurkers=False)
+    assert [x.action for x in p] == [{"type": "killer_cell", "units": [1], "lurkers": False}], p
     r = dict(v, seen_ticks=1000, citizen=None, resident=True)
-    p, n = run(state({"list": [r], "cells": [], "rooms": 2}, squads=[SQUAD]))
+    p, n = run(state({"list": [r], "cells": [], "rooms": 2}, squads=[SQUAD]), lurkers=False)
     assert [x.action for x in p] == [{"type": "squad_orders", "squad_id": 40, "kill": [1]}], p
     assert "a resident, who can't be sent away" in p[0].reason
 
@@ -498,16 +498,16 @@ def _():
 def _():
     v = row(id=1, name="Vamp", kind="vampire", confidence="certain", kills=0, citizen=None, resident=True,
             squad_id=40)
-    p, n = run(state({"list": [v], "cells": [], "rooms": 2}, squads=[SQUAD]))
-    assert [x.action for x in p] == [{"type": "killer_cell", "units": [1]}] and "no squad" in n[0], (p, n)
+    p, n = run(state({"list": [v], "cells": [], "rooms": 2}, squads=[SQUAD]), lurkers=False)
+    assert [x.action for x in p] == [{"type": "killer_cell", "units": [1], "lurkers": False}] and "no squad" in n[0], (p, n)
     v2 = row(id=1, name="Vamp", kind="vampire", confidence="certain", kills=0)
-    p, n = run(state({"list": [v2], "cells": [], "rooms": 2}, squads=[SQUAD], expel=False))
-    assert [x.action for x in p] == [{"type": "killer_cell", "units": [1]}] and "keeps them" in n[0], (p, n)
+    p, n = run(state({"list": [v2], "cells": [], "rooms": 2}, squads=[SQUAD], expel=False), lurkers=False)
+    assert [x.action for x in p] == [{"type": "killer_cell", "units": [1], "lurkers": False}] and "keeps them" in n[0], (p, n)
     s = state({"list": [dict(v, squad_id=None)], "cells": [], "rooms": 2}, squads=[SQUAD])
     m = Memory()
     from planner_core import abs_tick
     m.kill_sent, m.kill_sent_at = {"40": [1]}, {"40": abs_tick(s)}
-    p, n = run(s, m)
+    p, n = run(s, m, lurkers=False)
     assert p == [] and "a squad was sent" in n[0], (p, n)
 
 

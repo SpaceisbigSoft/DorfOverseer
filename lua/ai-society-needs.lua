@@ -64,7 +64,7 @@ end
 -- DFHack's own emigration tool sends dwarves away: the least skilled adult
 -- citizen who isn't a noble, a soldier or chained (emigration's canLeave).
 -- unit_id: that citizen (a vampire the AI sends away), whatever their skills
-function expel_one(txt, unit_id)
+function expel_one(txt, unit_id, plain)          -- plain: (0.111) as before, nothing done for his going
     local ok, em = pcall(reqscript, 'emigration')
     if not ok or type(em.desert) ~= 'function' or type(em.canLeave) ~= 'function' then
         return {ok = false, error = "DFHack's emigration tool isn't available"}
@@ -82,6 +82,9 @@ function expel_one(txt, unit_id)
         if not (okb and vamp) then
             return {ok = false, rejected = true, error = 'only a vampire is sent away by name'}
         end
+        -- (0.111) his tavern's post kept him here: his posts left first; an office holder goes to a cell
+        local no = not plain and reqscript('ai-lurkers').ready(best)
+        if no then return {ok = false, rejected = true, error = no} end
     end
     for _, u in ipairs(unit_id and {} or report_citizens(true)) do
         local okc, can = pcall(em.canLeave, u)
@@ -103,6 +106,7 @@ function expel_one(txt, unit_id)
     local name = txt and txt(dfhack.units.getReadableName(best)) or tostring(best.id)
     local okd, err = pcall(em.desert, best, 'wild', civ)
     if not okd then return {ok = false, error = 'emigration failed: ' .. tostring(err)} end
+    if unit_id and not plain then pcall(function() reqscript('ai-lurkers').sent(best) end) end
     return {ok = true, unit_id = best.id, name = name}
 end
 

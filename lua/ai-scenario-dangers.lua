@@ -18,7 +18,7 @@
 --   save          {}               DFHack's quicksave asked for (DF writes an "autosave N": the bench allows it only
 --                                  in a game folder of its own)
 --   gates         {shut = true | false, ids}   every gated surface way in (ids: of them these), by the AI's own levers
--- facts()   {op, fire {now, most, out_at}, patient {...}, bodies {...}, thief {moved}}: what the rules ask
+-- facts()   {op, fire {now, most, out_at}, patient {...}, bodies {...}, thief {moved, seen_at, leaves_at, in_at, goals}}
 --@ module = true
 
 local U = reqscript('ai-util')
@@ -217,6 +217,10 @@ end
 
 -- --- the thief --------------------------------------------------------------------------------
 
+-- (0.111) A thief of DF's own runs for the map's edge once he is seen. One set down here has no such thought: his
+-- countdown to leaving stood at 99,999 ticks, and seen on day 1.5 he walked about for ten days (25 Dec 2026). So, seen,
+-- he is given two days to be caught in, and then goes as any stranger does. Never seen, he stays.
+RUN_AFTER = 2 * 1200
 THIEVES = {thief = {race = 'KOBOLD', profession = 'THIEF'}, snatcher = {race = 'GOBLIN', profession = 'SNATCHER'}}
 
 -- the part of the citizens who sleep now (nil: not read)
@@ -259,11 +263,27 @@ local function thief(a, dry, T)
     local u = df.unit.find(good[1])
     if u.profession ~= prof then pcall(function() u.profession = prof end) end
     if u.profession ~= prof then return {ok = false, units = good, error = 'he is there, but reads as no thief'} end
-    S = {op = 'thief', start = now(), id = u.id, at = {x = u.pos.x, y = u.pos.y, z = u.pos.z}, thief = {moved = 0}}
+    S = {op = 'thief', start = now(), id = u.id, at = {x = u.pos.x, y = u.pos.y, z = u.pos.z}, thief = {moved = 0, goals = {}}, goals = {}}
     every(S, function(run)
         local v = df.unit.find(run.id)
         if v and dfhack.units.isActive(v) then
-            run.thief.moved = math.max(run.thief.moved, math.abs(v.pos.x - run.at.x), math.abs(v.pos.y - run.at.y))
+            local f = run.thief
+            f.moved = math.max(f.moved, math.abs(v.pos.x - run.at.x), math.abs(v.pos.y - run.at.y))
+            if not f.in_at and T.outside(v.pos) == false and T.group(v.pos) == T.interior_group() then f.in_at = now() end
+            local goal = try(function() return df.unit_path_goal[v.path.goal] end)
+            if goal and not run.goals[goal] and #f.goals < 12 then
+                run.goals[goal] = true
+                table.insert(f.goals, goal)
+            end
+            if not f.seen_at and dfhack.units.isHidden(v) == false then
+                f.seen_at, f.leaves_at = now(), now() + RUN_AFTER
+                v.animal.leave_countdown = RUN_AFTER
+            end
+            -- (the countdown is DF's own, whether it is enough no game has shown: told again, as a visitor sent home is)
+            if f.leaves_at and now() >= f.leaves_at then
+                v.animal.leave_countdown = 0
+                v.flags1.forest = true
+            end
         end
     end)
     return {ok = true, units = good, name = T.plain_name(u), race = k.race, kind = a.kind or 'snatcher', spot = spot, asleep = asleep}

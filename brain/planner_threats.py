@@ -171,8 +171,9 @@ def threat_alert(s: dict, cfg: dict) -> str:
     surface, a great danger on the surface near those out there.
     (0.105.47) farther with Caution above 0, never nearer (brain/alarm_caution.py)."""
     from alarm_caution import near_for
+    from planner_lurkers import undead
     t = _d(s.get("threats"))
-    u = _d(t.get("undead"))
+    u = undead(_d(t.get("undead")), cfg)
     for x in _l(u.get("list")):
         # (0.105.0 review) only the dead that can walk to the dwarves (walled-off
         # cavern undead never could), near them; and not the dead a reanimating
@@ -338,7 +339,8 @@ def thief_watchers(s: dict, memory) -> list:
     crowd: on the AI's orders, stationed on a watch spot, not the player's
     and not the intruder guard's (planner_holdfast keeps those)."""
     from planner_holdfast import _hf
-    spots = [at for _, at in watch_spots(s, memory)]
+    from planner_lurkers import spots as ways_out
+    spots = [at for _, at in watch_spots(s, memory) + ways_out(s)]     # (0.111) and one at the way out
     guards = {str(k) for k in _d(_hf(memory).get("guards"))} if memory is not None else set()
     return [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("ai_orders")
             and q.get("stationed") and str(q.get("id")) not in guards and not q.get("kill_ids")
@@ -384,6 +386,11 @@ def _thieves(s, cfg, t, memory, proposals, notes):
     # (0.105.51) the pulse's others_on_map thieves merged in (thief_rows)
     rows = [x for x in thief_rows(s, t) if isinstance(x, dict) and x.get("id") is not None]
     inside = [x for x in rows if x.get("inside") or x.get("can_reach_dwarves") is True]
+    import planner_lurkers as lurk                   # (0.111)
+    mine = lurk.on(cfg, "thief")
+    if mine:
+        inside = [x for x in inside if not lurk.unseen(x)]       # DF has shown him to nobody: nothing is said of him either
+        rows = [x for x in rows if not lurk.unseen(x)]
     crowded = [x for x in inside if crowded_thief(x, cfg)]
     if crowded:
         hit_c = {x["id"] for x in crowded}
@@ -391,7 +398,10 @@ def _thieves(s, cfg, t, memory, proposals, notes):
                 and set(_l(q.get("kill_ids"))) & hit_c]
         _crowded_thieves(s, cfg, memory, crowded, on_c, proposals, notes)
         inside = [x for x in inside if x not in crowded]
-    if inside:
+    if inside and mine and lurk.answer(s, cfg, memory, inside, [q for q in thief_watchers(s, memory) if not lurk.at_way_out(s, q)]
+                                       + _able_squads(s, cfg), proposals, notes):
+        pass
+    elif inside:
         # (0.105.51) a squad waiting for a thief in a crowd goes first, once one is out of it
         able = thief_watchers(s, memory) + _able_squads(s, cfg)
         names = ", ".join(f"{x.get('name')} ({x.get('kind')})" for x in inside[:3])
@@ -536,7 +546,8 @@ UNDEAD_FAR = 40         # tiles: the walking dead this far off don't hold up the
 
 
 def _undead(s, cfg, t, proposals, notes):
-    u = _d(t.get("undead"))
+    from planner_lurkers import undead
+    u = undead(_d(t.get("undead")), cfg)
     if int(u.get("undead") or 0):
         notes.append(f"{u['undead']} of the walking dead on the map")
     if u.get("reanimating"):

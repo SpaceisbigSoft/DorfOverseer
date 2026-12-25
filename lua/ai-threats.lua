@@ -533,6 +533,7 @@ local function thieves_report(d, t, cit, groups, txt)
                              invader = is(dfhack.units.isInvader, u) or nil}
                 -- (0.105.51) the crowd round them: no squad sent into a tavern full of guests
                 pcall(function() row.crowd, row.location = crowd_of(u, report_units()) end)
+                pcall(function() reqscript('ai-lurkers').thief_facts(row, u) end)          -- (0.111) who is nearest
                 if mil and mil.kill_target_ok then
                     local okk, yes = pcall(mil.kill_target_ok, u)
                     row.kill_ok = okk and yes or false
@@ -581,6 +582,7 @@ local function undead_report(cit, groups, txt)
                                         outside = outside_at(pos.x, pos.y, pos.z) or nil,
                                         can_reach_dwarves = reaches(pos, groups),
                                         invader = is(dfhack.units.isInvader, u) or nil,
+                                        vampire = is(dfhack.units.isBloodsucker, u) or nil,   -- (0.111) strikes at sleepers only
                                         great = is(dfhack.units.isGreatDanger, u) or nil})   -- (0.105.0 review)
             end
         end

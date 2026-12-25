@@ -59,7 +59,7 @@ Read in `short.json`:
 | `bodies` | `laid` 5 | "no corpse was ever seen": the killing leaves none; void, no fault of the fort |
 | `overseer_killed` | "at work again after N s" | The keeper's console in the run's `logs` folder |
 
-Then the other new stagings, about 20 to 40 minutes (the vampire has 40 game days):
+Then the other new stagings, about 20 to 40 minutes (the vampire has 20 game days, the thief 12):
 
 ```powershell
 python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\DF-Bench' --save $save --out "$out\new.json" --dangers walking_dead surface_fire thief keeper_killed vampire

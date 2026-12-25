@@ -239,7 +239,7 @@ def thief_rows(s: dict, threats: dict | None = None) -> list:
         if r is None:
             r = by[t["id"]] = {"id": t["id"], "name": t.get("name"), "kind": t.get("thief"),
                                "invader": t.get("invader"), "inside": t["id"] in inside or None}
-        for k in ("can_reach_dwarves", "pos", "crowd", "location"):
+        for k in ("can_reach_dwarves", "pos", "crowd", "location", "hidden"):
             if k in t:
                 r[k] = t[k]
     return list(by.values())
