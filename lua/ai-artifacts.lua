@@ -75,7 +75,7 @@ HALL_LISTS = {DiningHall = 'ZONE_DINING_HALL', MeetingHall = 'ZONE_MEETING_HALL'
 WRITTEN_TOOLS = {ITEM_TOOL_SCROLL = true, ITEM_TOOL_QUIRE = true, ITEM_TOOL_CODEX = true}
 WRITTEN_TYPES = {BOOK = true, SHEET = true}
 ARTIFACTS_MAX = 300      -- artifacts listed in the report at most
-ARTIFACTS_FULL = 60      -- (0.112) ...of them with their reasons in words. It was the limit: fort A's 75 in its ninth year
+ARTIFACTS_FULL = 60      -- (0.112) ...of them with their reasons in words. It was the limit: a fort's 75 in its ninth year (copy of 24 Dec, 258)
                          -- lost the 15 newest (no name in the saga, no age after them)
 DISPLAYS_MAX = 40
 ROOMS_MAX = 60           -- (0.112: 20, reached in the ninth year; the newest halls were no rooms for a display)

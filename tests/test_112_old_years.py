@@ -1,4 +1,4 @@
-"""(0.112 old) What only grows or goes wrong with a fort's age: the newest artifacts cut from the report (fort A, year 258:
+"""(0.112 old) What only grows or goes wrong with a fort's age: the newest artifacts cut from the report (a fort's copy, year 258:
 75 on the map, 60 listed), the first gate's record dropped as "the oldest", deaths of old age counted as a crisis, and
 twelve made-up years on a real late report (tools/play_forward.py) that must stay within bounds.
 
