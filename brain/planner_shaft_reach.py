@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 
-__all__ = ["reach_on", "reach_clear", "reach_release", "reach_words", "reach_switch"]
+__all__ = ["reach_on", "reach_clear", "reach_release", "reach_words", "reach_switch", "reach_thirst"]
 
 
 def reach_on(cfg: dict | None = None) -> bool:
@@ -49,3 +49,21 @@ def reach_switch(gates: list, cfg: dict | None = None):
     rows = [_d(x.get("reach")) for x in gates if isinstance(x.get("reach"), dict)]
     want = reach_on(cfg)
     return want if any(r.get("on") is not want for r in rows) else None
+
+
+REACH_THIRST = 35000             # of 75000, the end: ten game days before "dehydrated", for the bucket's way to a bed
+
+
+def reach_thirst(s: dict, cfg: dict | None = None) -> str:
+    """Who has only well water to save them and has gone without so long that one shaft opens though a beast lives in
+    its layer: thirst wins over all but an enemy at the opening (24 Dec: B's two patients died waiting for "dehydrated").
+    Words, "" when nobody or switched off."""
+    if not reach_on(cfg):
+        return ""
+    from planner_shaft_guard import WELL_ONLY_THIRST
+    rows = [r for r in _l(_d(s.get("thirst")).get("list")) if isinstance(r, dict) and r.get("reason") in WELL_ONLY_THIRST
+            and isinstance(r.get("timer"), (int, float)) and r["timer"] >= REACH_THIRST]
+    if not rows:
+        return ""
+    return (", ".join(str(r.get("name") or f"unit {r.get('id')}") for r in rows[:3])
+            + (f" and {len(rows) - 3} more" if len(rows) > 3 else "") + " parched, with only well water to save them")

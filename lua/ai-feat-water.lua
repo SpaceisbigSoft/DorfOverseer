@@ -3,6 +3,13 @@ PART_VERSION = '0.109.5'
 -- (0.110 2.1) The fort's water that stays: the sealed cistern beside a cavern lake (lua/ai-lake-cistern.lua).
 -- The hatch by reach (lua/ai-shaft-reach.lua) goes with the well_shaft action and the wells' own rows.
 
+-- Whatever the AI left open is watched from the map's load on, brain or no brain: the shafts' hatches that go by reach,
+-- the reserve's gate. It also keeps every dig and site search off the reserve's rock.
+local function watch()
+    if reqscript('ai-shaft-reach').on() then reqscript('ai-builder').shaft_watch_start() end
+    reqscript('ai-lake-cistern').ensure()
+end
+
 FEATURE = {
     name = 'water',
     actions = {
@@ -13,4 +20,6 @@ FEATURE = {
     dry_ok = {'lake_cistern'},
     sections = {lake_cistern = function() return reqscript('ai-lake-cistern').report() end},
     pulse = {'lake_cistern'},
+    on_load = watch,
+    ensure = watch,
 }

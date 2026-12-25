@@ -16,7 +16,7 @@ RULE = "water_reserve"
 CONFIG = {
     "water_on": True,
     "water_well_truth_on": True,             # 1.13: "a well" is one that gives water
-    "water_shaft_reach_on": False,            # 2.1: the shaft's hatch by whether a beast could be there in time
+    "water_shaft_reach_on": True,            # 2.1: the shaft's hatch by whether a beast could be there in time
     "water_reserve_on": False,                # 2.1: the sealed cistern beside the cavern lake
     "water_said_once_on": False,              # a fact of the map said once
     "water_reserve_min_pop": 12,             # citizens before it is begun (7 founders have a fort to dig first)
