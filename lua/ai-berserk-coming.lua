@@ -33,10 +33,12 @@ LONG = 100                     -- off so long: another may be drafted in his pla
 STOP = 16                      -- the first this near him: are the others there?
 CLOSE, CLOSE_MIN = 8, 5        -- steps from him to the spot with nobody near him; left when he is nearer than CLOSE_MIN
 ROOMY = 6                      -- floor round the spot, of nine tiles
+FROM = 12                      -- of so many of them the way there is reckoned
 TIGHT, LOOSE_WAIT = 2, 100     -- they go in within so many tiles of each other
 BESIDE = 4                     -- so near him already: not called back (he runs twice as fast as they walk)
 OFF = 25                       -- the unarmed not sent, at least this far from him
 SEEN = 6                       -- a soldier so near him: looked at every 3 ticks
+QUICK = 200                    -- so many of those looks for one berserk: a soldier near him may be asleep, or behind a wall
 DROWSY = 57600                 -- counters2.sleepiness_timer, DFHack's mark (siege-engine.cpp)
 RECALLS = 3
 FAR = 15                       -- the spot farther from him than this: a new one (and ai-berserk-near rush)
@@ -56,35 +58,60 @@ function ready(v)
     return not (ok and BUSY[kind] or okt and (tonumber(t) or 0) >= DROWSY)
 end
 
+-- For the draft, the highest first: a weapon before none, then who is ready. (An armed man at his meal is done within
+-- some 300 ticks; two with empty hands are not enough for one with a pick at all.) Off: all alike.
+function rank(v) return on() and (B().TOOLS.weapon_of(v) and 2 or 0) + (ready(v) and 1 or 0) or 0 end
+
 -- May they go by the old rules? Not with nobody near him, while a squad of ours gathers or is about to (S.spot nil).
+-- (One squad of several that can't be posted frees nobody.)
 function free(S, u, list)
-    return not on() or S.gather_why ~= nil or S.spot ~= nil and next(S.posts or {}) == nil or folk(S, u, list) > 0
+    if not on() or folk(S, u, list) > 0 then return true end
+    local s = S.spot
+    if not s then return S.gather_why ~= nil end
+    for _, p in pairs(S.posts or {}) do if p.x == s.x and p.y == s.y and p.z == s.z then return false end end
+    return true
+end
+
+-- While he is shut in by us: those of the list on his side of the door. The others gather within two tiles of him, and
+-- "he is at somebody" opened it for the first of them.
+function reach(S, u, list)
+    if not on() or not S.shut or S.shut.id ~= u.id then return list end
+    local out, g = {}, dfhack.maps.getWalkableGroup(xyz2pos(u.pos.x, u.pos.y, u.pos.z))
+    for _, c in ipairs(list) do
+        if dfhack.maps.getWalkableGroup(xyz2pos(c.pos.x, c.pos.y, c.pos.z)) == g then table.insert(out, c) end
+    end
+    return out
 end
 
 -- Nobody near him: where they gather. CLOSE steps' walk from him; while he is shut in, the first floor past his door. As
 -- close as that so that nobody falls behind on the last steps (24 Dec, 13 runs against a pick: one alone at him, a soldier
--- died in 6 of 9; two or three, in 1 of 4). nil: ai-berserk's own spot, farther off.
-function spot(S, u, groups, ring)
-    if not on() or folk(S, u, B().TOOLS.others(u)) > 0 then return nil end
+-- died in 6 of 9; two or three, in 1 of 4). On the side of him they come from: beyond him they would pass him one by one.
+-- nil: ai-berserk's own spot, farther off; so too with two berserk (one near each would be another at every look).
+function spot(S, u, groups, ring, men)
+    if not on() or #(S.found or {}) > 1 or folk(S, u, B().TOOLS.others(u)) > 0 then return nil end
     local how = S.shut and S.shut.id == u.id and 'door' or 'open'
     local function good(p)
         local g = dfhack.maps.getWalkableGroup(xyz2pos(p.x, p.y, p.z))
         if not groups[g] then return false end
-        for _, x in ipairs(S.found or {}) do if x.id ~= u.id and apart(p, x.pos) < B().SPOT_MIN then return false end end
         local d = apart(p, u.pos)
         return how == 'door' or d >= CLOSE_MIN and d <= FAR
     end
     if S.spot and S.spot_how == how and good(S.spot) then return S.spot end
-    local floors, at = ring(S, u, how == 'door' and 2 or CLOSE), {}
+    local floors, at, from = ring(S, u, how == 'door' and 2 or CLOSE), {}, {}
     for _, p in ipairs(floors) do at[p.x .. ',' .. p.y .. ',' .. p.z] = true end
-    local best, room
-    for _, p in ipairs(floors) do                             -- (the nearest to him first)
-        if good(p) and not dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z)) then
-            local n = 0
-            for dx = -1, 1 do for dy = -1, 1 do if at[(p.x + dx) .. ',' .. (p.y + dy) .. ',' .. p.z] then n = n + 1 end end end
-            if not room or n > room then best, room = p, n end
-            if n >= ROOMY then break end
+    for _, armed in ipairs({true, false}) do
+        for _, m in ipairs(men or {}) do
+            if #from < FROM and (m.w ~= nil) == armed and (armed or #from == 0) then table.insert(from, {x = m.u.pos.x, y = m.u.pos.y, z = m.u.pos.z}) end
         end
+    end
+    -- the least of: their way there on the average, his steps to it, less the room round it
+    local best, bs
+    for _, p in ipairs(floors) do
+        local n, way = 0, 0
+        for dx = -1, 1 do for dy = -1, 1 do if at[(p.x + dx) .. ',' .. (p.y + dy) .. ',' .. p.z] then n = n + 1 end end end
+        for _, f in ipairs(from) do way = way + apart(p, f) / #from end
+        local s = way + 1.5 * p.d - math.min(n, ROOMY)
+        if (not bs or s < bs) and good(p) and not dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z)) then best, bs = p, s end
     end
     if not best then return nil end
     S.spot_how = how
@@ -92,8 +119,9 @@ function spot(S, u, groups, ring)
 end
 
 -- Who goes in: enough of those at the spot within TIGHT tiles of each other, in one look; when enough have stood there for
--- LOOSE_WAIT and never so close, within twice that. nil: nobody yet.
-function knot(S, b, men, his_w, ok, t)
+-- LOOSE_WAIT and never so close, within twice that; all of them as they stand once he comes at them (they were
+-- told off to another spot, their backs to him). nil: nobody yet.
+function knot(S, b, u, men, his_w, ok, t)
     if not S.spot then return nil end
     local there, armed = {}, {}
     for _, m in ipairs(men) do
@@ -105,7 +133,9 @@ function knot(S, b, men, his_w, ok, t)
     local list = his_w and #armed > 0 and armed or there
     if not ok(list) then b.there = nil return nil end
     b.there = b.there or t
-    for _, wide in ipairs({TIGHT, t - b.there >= LOOSE_WAIT and 2 * TIGHT or nil}) do
+    local comes = not S.shut and apart(S.spot, u.pos) < CLOSE_MIN
+    for _, m in ipairs(list) do comes = comes or not S.shut and apart(m.u.pos, u.pos) <= BESIDE end
+    for _, wide in ipairs({TIGHT, comes and 2 * B().READY or t - b.there >= LOOSE_WAIT and 2 * TIGHT or nil}) do
         local best, bp
         for _, a in ipairs(list) do for _, c in ipairs(list) do
             local set = {}
@@ -175,6 +205,7 @@ function contact(S, u, list, t)
     S.close = nil
     local L = S.loose
     if not L or L.id ~= u.id then return end
+    if S.shut then S.wounds = nil return end                  -- (they stand at his door)
     local n, armed, now_ = 0, 0, {}
     local function wounds(v)
         local ok, k = pcall(function() return #v.body.wounds end)
@@ -184,12 +215,16 @@ function contact(S, u, list, t)
     for _, c in ipairs(list) do
         if c.military.squad_id ~= -1 then
             local d = apart(c.pos, u.pos)
-            if d <= SEEN and not S.shut and not L.blow then S.close = true end
+            if d <= SEEN and not L.blow and on() then S.close = true end
             if d <= 1 then
                 n, armed = n + 1, armed + (B().TOOLS.weapon_of(c) and 1 or 0)
                 now_[c.id] = wounds(c)
             elseif d <= SEEN then now_[c.id] = wounds(c) end
         end
+    end
+    if S.close then
+        L.quick = (L.quick or 0) + 1
+        if L.quick > QUICK then S.close = nil end
     end
     local hit = false
     for id, k in pairs(now_) do hit = hit or S.wounds and S.wounds[id] and k > S.wounds[id] end
@@ -199,6 +234,11 @@ function contact(S, u, list, t)
         L.blow, L.blow_armed, L.blow_at = n, armed, t - L.first
         B().TOOLS.say('first blow', ('%d soldier(s) beside him, %d with a weapon'):format(n, armed))
     end
+end
+
+-- The berserk is over, or halted: nothing of it for the next one
+function over(S)
+    S.wounds, S.off_at, S.kept_off, S.spot_how, S.gather_why, S.idle = nil, nil, nil, nil, nil, nil
 end
 
 function mark(S, b, u, men, t)
@@ -228,13 +268,16 @@ function sure(men)
 end
 
 -- how many people in danger are near him: civilians, and soldiers asleep, unfit or at BUSY work (not those after him,
--- nor one who drinks or nods off at our own spot, which is this near him by design: his comrades stand round him)
+-- nor one who drinks at our own spot, which is this near him by design, or sleeps there while a comrade is up beside him)
 function folk(S, u, list)
     local weak = {}
     for _, v in ipairs(S.asleep or {}) do weak[v.id] = true end
     for id, why in pairs(S.idle or {}) do weak[id] = why ~= 'stands still' or nil end
     if S.spot then
-        for _, v in ipairs(list) do if weak[v.id] and apart(v.pos, S.spot) <= B().READY then weak[v.id] = nil end end
+        local function there(v) return apart(v.pos, S.spot) <= B().READY end
+        local up = false
+        for _, v in ipairs(list) do up = up or v.military.squad_id ~= -1 and not weak[v.id] and there(v) end
+        for _, v in ipairs(list) do if weak[v.id] and (up or (S.idle or {})[v.id]) and there(v) then weak[v.id] = nil end end
     end
     return reqscript('ai-berserk-near').folk_near(u, list, weak)
 end
@@ -263,7 +306,7 @@ function hold(S, b, u, men, his, at, t, list)
     local strung = calm and first.d <= STOP
     local n = 0
     for _, m in ipairs(coming) do
-        if not strung or m.d - first.d <= (b.wide or TIGHT) + 1 then n, p = n + 1, p + m.p end
+        if not strung or m.d - first.d <= (b.wide or TIGHT) + 1 or m.bow and m.d <= BOW then n, p = n + 1, p + m.p end
     end
     -- nobody near him: two need more than three do, as when they were sent (24 Dec 21:26: sent as three with 8.0 against 4.0,
     -- one fell asleep, the two left went on with 4.3 and both died)
