@@ -58,7 +58,7 @@ def ask(s):
 @test("A 10:17:27: no shaft is dug open into the layer of the beast the others are held shut for; said why")
 def _():
     acts, notes = ask(wells(32, 70, 74))
-    assert all(p.action.get("hold_break") is True for p in acts), acts
+    assert all(p.action.get("hold_break") == [89] for p in acts), acts
     assert not any("last level into the cavern" in p.reason for p in acts), acts
     assert any("not opened into the cavern" in x and "Paddlecrevice" in x for x in notes), notes
     acts, notes = ask(wells(32, 70, 74, beast=False))

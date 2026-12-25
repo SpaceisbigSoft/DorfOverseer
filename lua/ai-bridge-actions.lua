@@ -810,7 +810,16 @@ function act_well_shaft(a)
             if id then keep[id] = true end
         end
     end
-    return reqscript('ai-builder').well_shaft_step(a.close == true, a.dry_run == true, dry, keep, a.hold_break == true)
+    -- (0.109.4) hold_break: true (the fort shut in: no shaft), or the ids of those with a great beast in their layer
+    local hold = a.hold_break == true
+    if type(a.hold_break) == 'table' then
+        hold = {}
+        for _, v in ipairs(a.hold_break) do
+            local id = math.tointeger(v)
+            if id then hold[id] = true end
+        end
+    end
+    return reqscript('ai-builder').well_shaft_step(a.close == true, a.dry_run == true, dry, keep, hold)
 end
 
 function act_finish_project(a)
