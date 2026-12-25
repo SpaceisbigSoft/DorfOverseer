@@ -155,7 +155,8 @@ def envoy_plan(s: dict, memory, cfg: dict) -> dict | None:
     ms = _d(s.get("missions"))
     by = _d(_d(ms.get("send")).get("last_by_goal"))
     now = abs_tick(s)
-    wait = int(cfg.get("missions_other_days", 168)) * TICKS_PER_DAY
+    import planner_peoples as peoples               # (0.111) the errands in turn, by people
+    wait = peoples.errand_gap(cfg, int(cfg.get("missions_other_days", 168))) * TICKS_PER_DAY
     from planner_missions import _stopped, unavailable_sites, unreachable_sites
     from planner_raids import raid_stance
     for g in ENVOY_GOALS:
@@ -180,6 +181,9 @@ def envoy_plan(s: dict, memory, cfg: dict) -> dict | None:
     rows.sort(key=lambda x: (_int(x.get("dist")) if _int(x.get("dist")) is not None else 999, x["id"]))
     # (0.110) nobody has seen what an enemy does with an envoy: by the errands' switch alone, trade only
     peace_ok = (on("missions_other_goals", cfg) or on("missions_peace_envoy", cfg)) and raid_stance(s, cfg)[0] != "aggressive" and player_rules(s)["peace"] != "refuse"
+    if peoples.on(cfg):
+        return peoples.errand(s, memory, cfg, rows, lambda g: None if _stopped(s, g, cfg) else unavailable_sites(s, g, memory, cfg),
+                              peace_ok, traders)
     for g in ENVOY_GOALS:
         if _stopped(s, g, cfg):
             continue

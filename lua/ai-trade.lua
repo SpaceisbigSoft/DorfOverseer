@@ -674,6 +674,10 @@ function category(item)
         return nil
     end
     if FOOD_TYPES[tname] then return 'FOOD' end
+    if tname == 'BAG' then                   -- (0.111) an empty one
+        local W = trade_terms()
+        return W and W.TERMS.wide and #dfhack.items.getContainedItems(item) == 0 and 'BAG' or nil
+    end
     if tname == 'BOULDER' then return boulder_kind(item) end
     if tname == 'ROUGH' then   -- (item41) raw glass apart: a glass mood's
         local ok, k = pcall(function() return dfhack.matinfo.decode(item):getToken() end)
@@ -784,6 +788,7 @@ function want_matches(key, c)
     local base, fibre = tostring(key):match('^([A-Z_]+):([A-Z]+)$')
     return base ~= nil and (base == 'CLOTH' or base == 'THREAD' or fibre == 'NEW') and c.cat == base
         and type(c.sub) == 'string' and c.sub:upper() == fibre
+        or key == 'SEEDS:PLUMP' and c.cat == 'SEEDS' and c.sub == 'plump'       -- (0.111)
 end
 
 function pick_buys(cands, wants, budget)
@@ -902,6 +907,7 @@ local function sides(trade, txt)
                     if first then sub, first = f, false elseif sub ~= f then sub = false end
                     n = n + stack(c)
                 end
+                if #inside == 0 and tname == 'BAG' then cat, n = category(item), 1 end       -- (0.111)
                 if cat then table.insert(cands, {idx = i, cat = cat, n = n, value = perceived(item, mer),
                                                   sub = sub or nil, weight = weight_of(item),
                                                   name = (txt or tostring)(dfhack.items.getDescription(item, 0, true))}) end
@@ -1025,7 +1031,7 @@ function deal(wants, margin, dry_run, txt, extra, max_weight)
     -- nothing said whether any silk was on sale
     local on_sale = {}
     for i, w in ipairs(wants or {}) do
-        if i > ON_SALE_KEYS then break end
+        if i > (F and F.TERMS.wide and 3 or 1) * ON_SALE_KEYS then break end
         local n = 0
         for _, c in ipairs(cands) do if want_matches(w.key, c) then n = n + (c.n or 1) end end
         on_sale[w.key] = n

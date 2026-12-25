@@ -184,6 +184,9 @@ def _meeting_answer_rule(s: dict, cfg: dict, proposals: list, notes: list, memor
         first = liaison_first(s, cfg)
         if first:
             action["first"] = first
+        import planner_agreements as agreements        # (0.111) by the fort's own counts, as the main loop asks
+        if agreements.on(cfg):
+            action.update({k: v for k, v in agreements.asks(s, cfg, memory, first).items() if v})
     proposals.append(Proposal("meeting", action,
                               f"DF's meeting screen is open ({m.get('civ') or 'a diplomat'}, {topic}): answer it "
                               f"({peace}trade agreed, the tree quota kept, tribute: {rules['tribute']})", 0))

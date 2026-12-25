@@ -101,8 +101,9 @@ def _lived_in(row: dict) -> bool:
 
 
 def _sites(s: dict) -> list:
-    return [x for x in _l(_d(_d(s.get("missions")).get("sites")).get("nearest"))
-            if isinstance(x, dict) and _int(x.get("id")) is not None]
+    from planner_peoples import with_towns          # (0.111) the nearest are mostly monuments: the peoples' towns too
+    return with_towns(s, [x for x in _l(_d(_d(s.get("missions")).get("sites")).get("nearest"))
+                          if isinstance(x, dict) and _int(x.get("id")) is not None])
 
 
 def _messenger_held(s: dict) -> bool:
@@ -212,7 +213,8 @@ def contact_candidates(s: dict, memory=None, cfg: dict = PLANNER_CONFIG) -> list
         if e.get("st") == "sent" and 0 <= now - (_int(e.get("t")) or 0) < TICKS_PER_YEAR:
             continue
         out.append(x)
-    return sorted(out, key=lambda x: (int(_int(x.get("dist")) if _int(x.get("dist")) is not None else 999), x["id"]))
+    from planner_peoples import one_each
+    return one_each(sorted(out, key=lambda x: (int(_int(x.get("dist")) if _int(x.get("dist")) is not None else 999), x["id"])), sites, now)
 
 
 def initial_state(s: dict, memory=None, cfg: dict = PLANNER_CONFIG) -> dict:
@@ -395,6 +397,10 @@ def contact_plan(s: dict, memory=None, cfg: dict = PLANNER_CONFIG) -> dict:
         gap = int(cfg.get("contact_closed_situation_days" if stance == "closed" else "contact_situation_days",
                           84 if stance == "closed" else 28))
         return {"site": x, "kind": "situation", "why": why, "gap_days": gap}
+    from planner_peoples import contact
+    people = contact(s, cands, memory, cfg)          # (0.111) a people that could trade with the fort
+    if people is not None:
+        return people
     days = _routine_days(s, stance, cfg)
     if days is None:
         return {"site": None, "held": f"{why_stance}: nothing calls for it now (no war to end, no attack or "

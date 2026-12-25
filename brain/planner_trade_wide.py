@@ -31,6 +31,7 @@ CONFIG = {
     "tradewide_leather_max": 80,            # ...and at most
     "tradewide_drinks": 75,                 # units of drinks the fort has none of, a visit
     "tradewide_seeds": 10,
+    "tradewide_bags": 20,                   # (0.111) empty bags kept, one for four dwarves
     "tradewide_bars": 20,                   # bars of any metal, while there is a forge
     "tradewide_first_margin": 1.5,          # asked of a people never dealt with
     "tradewide_goods": 1.5,                 # times the crafts taken to the depot at a time (the dearest first)
@@ -179,6 +180,9 @@ def wide_wants(s: dict, cfg: dict, citizens: int, wants: list, urgent: int = 0, 
         more("DRINK:NEW", _opt(cfg, "tradewide_drinks"))
     if isinstance(st.get("seeds"), int):
         more("SEEDS:NEW", _opt(cfg, "tradewide_seeds"))
+        more("SEEDS:PLUMP", _opt(cfg, "tradewide_seeds"))      # (0.111) none sold as such while the fort has twenty
+    if isinstance(su.get("empty_bags"), int):
+        more("BAG", min(_n(_opt(cfg, "tradewide_bags")), max(5, citizens // 4)) - su["empty_bags"])
     if gear.get("forges"):
         if su.get("anvils") == 0 and citizens >= 30:
             more("ANVIL", 1)
