@@ -204,6 +204,24 @@ def shaft_layer_guard(s: dict, gates: list, mem: dict | None = None) -> dict:
     return out
 
 
+WELL_BREAK_BEAST_ON = True       # (0.109.4) the off switch of held_shaft_beast
+
+
+def held_shaft_beast(s: dict, lids: list) -> dict:
+    """(0.109.4) {project_id: why} for the shafts whose last level is still undug and that the guard
+    would keep shut if they were finished: not opened into the cavern now. A, 28 Opal 256: shafts 32, 70
+    and 74 held shut for Paddlecrevice, a forgotten beast that flies, and in the same call 89 dug open
+    into that layer; its hatch took months more. Let go while a dwarf dies of thirst and no other shaft is finished."""
+    held = [x for x in lids if x.get("held") and x.get("gate") == "no_hatch"]
+    if not held or not WELL_BREAK_BEAST_ON:
+        return {}
+    if shaft_thirst_lethal(s) and not any(x.get("gate") in ("open", "closed", "pulling") for x in lids):
+        return {}
+    guard = shaft_layer_guard(s, [x for x in lids if x.get("gate")])
+    return {x["project_id"]: str(guard[x["project_id"]].get("why") or "a great beast is in its layer")
+            for x in held if x.get("project_id") in guard}
+
+
 def _now(s: dict):
     d = _d(s.get("date"))
     if isinstance(d.get("year"), int) and isinstance(d.get("tick"), int):

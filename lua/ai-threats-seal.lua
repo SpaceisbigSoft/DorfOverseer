@@ -216,6 +216,15 @@ function recall_only(d, rec, layer, t, z1, z2, dry_run)
                 error = 'the ways into the caverns are sealed already: no recall alone'}
     end
     local below = citizens_in_caverns(z1, z2)
+    -- (0.109.4) and those in the cavern way's own dug tunnel, whom the planner counts as beyond its gate:
+    -- no cavern tile, so nobody was called up (B, 24 Dec 06:34-07:20: 29 calls, 0 below, 0 called up)
+    pcall(function()
+        local CW, have = reqscript('ai-cavern-way'), {}
+        for _, u in ipairs(below) do have[u.id] = true end
+        for _, u in ipairs(CW.beyond(U.site_get(CW.SITE_KEY, {}), false).us or {}) do
+            if not have[u.id] then table.insert(below, u) end
+        end
+    end)
     local cr = {ok = true, added = 0}
     if #below > 0 then
         local okr, r = pcall(function() return reqscript('ai-cavern-recall').call_up(below, dry_run) end)

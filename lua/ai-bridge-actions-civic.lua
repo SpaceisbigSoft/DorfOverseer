@@ -517,14 +517,21 @@ function act_squad_swap(a)
     local sid = u and u.military.squad_id or -1
     if sid == -1 then return reject('not in a squad') end
     local M = reqscript('ai-military')
-    local r = M.release(id, a.dry_run == true, txt)
-    if not r.ok or a.dry_run then return r end
+    local r = M.release(id, true, txt)
+    if not r.ok then return r end
     -- (0.104.138) never the one just sent home, nor those sent home lately
     local avoid = {[id] = true}
     for _, v in ipairs(type(a.avoid) == 'table' and a.avoid or {}) do
         local n = whole_number(v)
         if n then avoid[n] = true end
     end
+    -- (0.109.4) someone to take the place first: 11 of the night's 59 swaps sent the soldier home and drafted
+    -- nobody (B 252, 14 and 16 Galena: two in three days), "a keen one takes the place" in the log
+    local okp, q = pcall(M.fill, sid, 1, txt, avoid, a.strict == true, nil, true)
+    if okp and not q.ok then return {ok = false, rejected = true, no_successor = true, error = 'nobody to take the place: ' .. tostring(q.error)} end
+    if a.dry_run then return r end
+    r = M.release(id, false, txt)
+    if not r.ok then return r end
     local okf, f = pcall(M.fill, sid, 1, txt, avoid, a.strict == true)   -- (0.104.168) strict in a crisis
     return {ok = true, released = r.name, squad_id = sid, filled = okf and f or tostring(f)}
 end

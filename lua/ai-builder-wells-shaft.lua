@@ -260,7 +260,9 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
                     and (g.state ~= 'none_possible' or p.phase == 'dig') and not dry_run then
                 local top = st[1]
                 local lid = hatch_at(top.x, top.y, top.z)
-                if lid and lid.forbidden then util_module().lock_door(lid.b, false, 'well'); r.unlocked_lid = true end   -- (0.105.47) the walk map redone
+                if lid and lid.forbidden then
+                    if select(2, util_module().lock_door(lid.b, false, 'well')) == false then r.lid_held = true else r.unlocked_lid = true end   -- (0.109.4) refused: said
+                end   -- (0.105.47) the walk map redone
             end
             if g.state == 'none' or g.state == 'stray' or g.state == 'no_lever' then
                 -- rv 2, 8: the lever first (a stray hatch kept: linked when the lever stands)
@@ -502,7 +504,7 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
             why = 'waiting: ' .. tostring(r.below) .. ' is in the shaft or below its gate'
         end
         if not why and r.stage == 'waiting_siege' then      -- (0.107.4)
-            why = 'waiting: the fort is shut in by enemies, no shaft is opened into a cavern now'
+            why = 'waiting: the fort is shut in by enemies or a great beast is below, no shaft is opened into a cavern now'
         end
         if not why and r.stage == 'waiting_unread' then
             why = 'waiting: could not read whether a dwarf is in the shaft (ai-well-safety)'

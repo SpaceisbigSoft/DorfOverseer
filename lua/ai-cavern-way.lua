@@ -500,16 +500,16 @@ function dangers_near(p, radius, tiles)
     return out
 end
 
--- The citizens beyond the gate: {n, first}
+-- The citizens beyond the gate: {n, first, us}
 BEYOND_TILES = 60
 function beyond(d, shut)
-    local n, first = 0, nil
+    local us, first = {}, nil
     local plan = d.plan
     if type(plan) ~= 'table' then return {n = 0} end
     local tiles = way_tiles(plan)
     local lo, hi = tonumber(d.z_bottom) or plan.bottom_z, tonumber(d.z_top) or plan.bottom_z
     local g = shut and walk(plan.out.x, plan.out.y, plan.out.z) or 0
-    -- the cavern side in the fort's own walk area: nobody is cut off by this gate
+    -- the cavern side in the fort's own walk area: nobody is cut off
     if shut and (g == 0 or g == main_group()) then return {n = 0, joined = g ~= 0 or nil} end
     local door = plan.door
     pcall(function()
@@ -527,7 +527,7 @@ function beyond(d, shut)
                 end
             end
             if out then
-                n = n + 1
+                table.insert(us, u)
                 if not first then
                     local ok, nm = pcall(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end)
                     first = ok and nm or ('unit ' .. u.id)
@@ -535,10 +535,10 @@ function beyond(d, shut)
             end
         end
     end)
-    return {n = n, first = first}
+    return {n = #us, first = first, us = us}
 end
 
--- loose webs on the cavern side (the far tile's walk group), once a game day, read shut
+-- loose webs on the cavern side (the far tile's group), daily, read shut
 local function webs_beyond(out_tile, shut)
     if not out_tile then return nil end
     if not shut then return WEB_MEMO and WEB_MEMO.n or nil end

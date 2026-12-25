@@ -379,15 +379,16 @@ end
 -- (0.104.168) `strict`: the fort in crisis (never the very unhappy);
 -- `keen_only`: only those who badly want to fight or train (the places the
 -- keen lift added are theirs alone: none of them filled by combat skill)
-function fill(squad_id, count, txt, avoid, strict, keen_only)
+-- probe (0.109.4): only whether someone would take a place about to fall free; nothing is changed
+function fill(squad_id, count, txt, avoid, strict, keen_only, probe)
     local sq = fort_squad(squad_id)
     if not sq then return {ok = false, rejected = true, error = 'no such squad in this fort'} end
-    local seated = seat_holder(sq)
+    local seated = not probe and seat_holder(sq)
     -- (0.104.5) a squad whose leader's office stands empty (Enxah: no militia
     -- commander or captain, both squads leaderless): the best fighter outside
     -- the squads is appointed to it and takes the seat, as make_squad does
     local appointed_leader
-    if not seated and #sq.positions > 0 and sq.positions[0].occupant == -1 then
+    if not probe and not seated and #sq.positions > 0 and sq.positions[0].occupant == -1 then
         pcall(function()
             local fort = U.fort_entity()
             for idx, a in ipairs(fort and fort.positions.assignments or {}) do
@@ -421,7 +422,7 @@ function fill(squad_id, count, txt, avoid, strict, keen_only)
     for i, pos in ipairs(sq.positions) do
         if i > 0 and i < 10 and pos.occupant == -1 then table.insert(places, i) end
     end
-    local open = #places
+    local open = probe and 1 or #places
     count = math.min(count, open)
     if count < 1 then return {ok = false, rejected = true, error = 'the squad has no open places'} end
     -- (0.104.168) strict in a crisis; (0.105.21) eased for the keen: in C
@@ -485,6 +486,8 @@ function fill(squad_id, count, txt, avoid, strict, keen_only)
             kept = kept + 1
         elseif healer and care_short(care) then
             bar(c, post_bar(c.unit, care) or 'a hospital hand')    -- (item4) the healers drafted this call left too few
+        elseif probe then
+            return {ok = true, probe = true, unit_id = c.id}
         elseif place and dfhack.military.addToSquad(c.id, squad_id, place) then
             table.insert(added, {unit_id = c.id, name = txt(dfhack.units.getReadableName(c.unit))})
             if tools_kept and not training and tool_worker(c.unit) then drop_tools(c.unit) end     -- (106 gear)
