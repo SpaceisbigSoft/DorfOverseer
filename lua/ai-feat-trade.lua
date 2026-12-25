@@ -389,14 +389,28 @@ end
 BUY_METALS = {STEEL = true, IRON = true, BRONZE = true, BISMUTH_BRONZE = true}
 WIELD_SIZE = 60000     -- a dwarf holds no weapon whose minimum size is over this
 
+-- (0.112) WEAR:BODY, WEAR:LEGS, WEAR:FEET: clothes, no armour (its itemdef's level 0; not of metal), whole, of a
+-- size to be worn: our own people's and the elves' (60,000 as a dwarf), never the humans' (70,000). No socks or
+-- sandals: the fort's wardrobe (ai-society-needs NOT_WORN) doesn't count them as shoes.
+WEAR_PARTS = {ARMOR = 'WEAR:BODY', PANTS = 'WEAR:LEGS', SHOES = 'WEAR:FEET'}
+NOT_SHOES = {ITEM_SHOES_SOCKS = true, ITEM_SHOES_SANDAL = true}
+function wear_category(item)
+    local part = WEAR_PARTS[type_name(item)]
+    if not part or metal(item) or (tonumber(item.wear) or 1) > 0 then return nil end
+    local def = item.subtype
+    if (tonumber(def.armorlevel) or 1) ~= 0 or NOT_SHOES[def.id] then return nil end
+    return wearable(item:getMakerRace()) == true and part or nil
+end
+
 -- WEAPON:METAL (a melee weapon of a fighting metal a dwarf can hold),
 -- ARMOR:METAL (body armour), HELM:METAL (both of a size to be worn), or nil
 function gear_category(item)
     if not TERMS then return nil end
     local ok, cat = pcall(function()
         local t = type_name(item)
+        if t == 'PANTS' or t == 'SHOES' then return wear_category(item) end
         if t ~= 'WEAPON' and t ~= 'ARMOR' and t ~= 'HELM' then return nil end
-        if not BUY_METALS[metal(item) or ''] then return nil end
+        if not BUY_METALS[metal(item) or ''] then return wear_category(item) end
         if t == 'WEAPON' then
             local d = item.subtype
             if d.id:find('_TRAINING', 1, true) or d.id == 'ITEM_WEAPON_PICK' or (d.ranged_ammo or '') ~= '' then return nil end

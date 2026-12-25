@@ -387,6 +387,21 @@ local function seen_gate(d)
     end
 end
 
+-- Can wagons come to this fort at all? Only to one with a baron or higher, or the monarch, living in it (the
+-- wiki's Wagon page): 62 caravans of the night of 23-24 Dec, no wagon with any of them, and fort B's two depots stood side by
+-- side for want of a proof no caravan could bring. true, false, or nil: not read.
+function wagons_come()
+    return try(function()
+        local N = reqscript('ai-noble-demands')
+        for _, u in ipairs(dfhack.units.getCitizens(true)) do
+            local ps = {}
+            for _, np in ipairs(dfhack.units.getNoblePositions(u) or {}) do table.insert(ps, N.position_info(np)) end
+            if N.title_of(ps) then return true end
+        end
+        return false
+    end)
+end
+
 -- Do the wagons get there? true and by what, else false, why, and whether d.clear_since is to be
 -- written (since when our own check reads clear). Reads only with dry.
 function proven(d, dry)
@@ -405,7 +420,9 @@ function proven(d, dry)
             if not dry then d.clear_since = now(); save(d) end
             since = now()
         end
-        if now() - since >= (s.wagon_access == false and PROOF_DAYS_NO or PROOF_DAYS) * DAY then return true, 'our wagon check' end
+        -- (0.112) the game's "no" says nothing where no wagon can come at all: it is looked at as one comes
+        local no = s.wagon_access == false and wagons_come() ~= false
+        if now() - since >= (no and PROOF_DAYS_NO or PROOF_DAYS) * DAY then return true, 'our wagon check' end
         return false, 'our wagon check is clear; the game has not said so yet', fresh
     end
     if d.clear_since and not dry then d.clear_since = nil; save(d) end

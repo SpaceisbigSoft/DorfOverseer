@@ -52,6 +52,7 @@ GOOD_UNKNOWN, GOOD_WELL = (0.3, 0.08), (0.15, 0.04)
 EXPORTS = {"FIGURINE": "stone_figurine", "SCEPTER": "stone_scepter", "CROWN": "stone_crown", "AMULET": "stone_amulet",
            "BRACELET": "stone_bracelet", "RING": "stone_ring", "EARRING": "stone_earring", "GOBLET": "stone_mugs",
            "TOY": "stone_toy"}
+WARES = ("metal_crafts", "bone_crafts", "wood_crafts")       # (0.112) made to sell where no agreement asks (planner_trade_more.ware)
 CRAFT_RULES = ("crafts", "idle", "export")
 
 
@@ -202,7 +203,8 @@ def wide_wants(s: dict, cfg: dict, citizens: int, wants: list, urgent: int = 0, 
     if isinstance(st.get("thread"), int):
         more("THREAD", 20 - st["thread"])
     from planner_slider_deeds import hoard_wants               # (0.111 7.2) Greed +50: gems, gold and silver, last of all
-    return out + hoard_wants(s, cfg)
+    from planner_trade_more import wear_wants                  # (0.112) spare clothes of a dwarf's size
+    return out + wear_wants(s, cfg, citizens) + hoard_wants(s, cfg)
 
 
 def arms_level(s: dict) -> int:
@@ -264,14 +266,31 @@ def export_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     from planner_trade_terms import _shut
     b = best_export(s, memory, cfg)
+    from planner_trade_more import precious_ore, short_of, ware
     from planner_slider_deeds import trade_more                # (0.111 7.2) Trade focus +100: twice as many
     n = _n(_opt(cfg, "tradewide_export_amount")) * trade_more(s, cfg)
-    if not b or _shut(s, memory) or not _has_shop(_d(s.get("buildings")), "Craftsdwarfs") or stone_short(s, n + 20) \
-            or queued(s, {*EXPORTS.values(), "stone_crafts"}) > 0:
+    if _shut(s, memory):
         return
+    low = short_of(s, cfg)                                     # (0.112) little to sell, whatever the agreements pay for
+    ore = precious_ore(s, cfg) if low and not any(p.action.get("recipe") == "smelt_ore" for p in proposals) else None
+    if ore:
+        proposals.append(Proposal("export_ore", {"type": "work_order", "recipe": "smelt_ore", "amount": ore[1], "material": f"INORGANIC:{ore[0]}"},
+                                  f"the goods to sell are worth {low[0]}, a caravan's shopping some {low[1]}: smelt {ore[1]} "
+                                  f"{ore[0].lower().replace('_', ' ')} into bars for crafts (worth far more than rock's)", 6, True))
+    if not _has_shop(_d(s.get("buildings")), "Craftsdwarfs") or queued(s, {*EXPORTS.values(), *WARES, "stone_crafts"}) > 0:
+        return
+    if stone_short(s, n + 20):
+        b = None
     e, now = _ext(memory), abs_tick(s)
     last = e.get("export")
     if isinstance(last, int) and 0 <= now - last < _n(_opt(cfg, "tradewide_export_days")) * TICKS_PER_DAY:
+        return
+    made = ware(s, cfg, n, _n(_d(s.get("dwarves")).get("total"))) if low and not b else None
+    if made:
+        proposals.append(Proposal("export_stock", {"type": "work_order", **made[0]},
+                                  f"the goods to sell are worth {low[0]}, a caravan's shopping some {low[1]}: {made[0]['amount']} orders of "
+                                  f"goods of {made[1]} for the next one", 6, True))
+    if not b:
         return
     proposals.append(Proposal("export_stock", {"type": "work_order", "recipe": b[1], "amount": n},
                               f"{b[3] or 'a caravan'}'s agreement pays {b[2]}% for {b[0].lower()}s: {n} made for the next caravan",
@@ -280,7 +299,7 @@ def export_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 def record(action, reply, memory, now) -> None:
     a = _d(action)
-    if a.get("type") == "work_order" and a.get("recipe") in EXPORTS.values() and _d(reply).get("ok") and not a.get("dry_run"):
+    if a.get("type") == "work_order" and a.get("recipe") in (*EXPORTS.values(), *WARES) and _d(reply).get("ok") and not a.get("dry_run"):
         _ext(memory)["export"] = now
 
 
