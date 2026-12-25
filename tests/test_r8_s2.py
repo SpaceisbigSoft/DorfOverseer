@@ -24,7 +24,7 @@ from lua_modules_util import builder_part_src  # noqa: E402
 
 LUA_DIR = ROOT / "lua"
 STEM = "ai-builder-projects"
-LATER = [STEM + "-" + t for t in ("progress", "finish", "founding", "wayin", "polish")]
+LATER = [STEM + "-" + t for t in ("start", "progress", "finish", "founding", "wayin", "polish")]
 FAMILY = [STEM] + LATER
 HUB = (LUA_DIR / "ai-builder.lua").read_text(encoding="utf-8")
 TEXT = {n: (LUA_DIR / f"{n}.lua").read_text(encoding="utf-8") for n in FAMILY}
@@ -41,13 +41,13 @@ def _():
         assert size < 60 * 1024, (n, size)
 
 
-@test("hub: PARTS loads the five new parts right after 'projects', in this order, each once; "
+@test("hub: PARTS loads the new parts right after 'projects', in this order, each once; "
       "every file is there beside the hub")
 def _():
     parts = hub_parts()
     i = parts.index("projects")
     assert parts[i - 1] == "sites", parts
-    assert parts[i:i + 6] == [n[len("ai-builder-"):] for n in FAMILY], parts
+    assert parts[i:i + 7] == [n[len("ai-builder-"):] for n in FAMILY], parts
     assert len(parts) == len(set(parts)), parts
     for p in parts:
         assert (LUA_DIR / f"ai-builder-{p}.lua").is_file(), p
@@ -83,7 +83,7 @@ SCAFFOLD = [
     r"PROJECTS_PART_LOCALS\.founded_site = founded_site",
 ]
 SCAFFOLD_RE = re.compile("^(?:" + "|".join(SCAFFOLD) + ")$")
-TAKE_RE = re.compile(r"^(local ez = ez|local info, ez = info, ez|local \w+ = PROJECTS_PART_LOCALS\.\w+)$")
+TAKE_RE = re.compile(r"^(local ez = ez|local info, ez = info, ez|local \w+ = PROJECTS_PART_LOCALS\.\w+|local [\w, ]+ = PROJECTS_START_LOCALS\..*)$")   # (0.112) -start
 
 # sha256 of lua/ai-builder-projects.lua at 0.105.63 (a2b59e8), the last commit with it in one file
 OLD_SHA = "be215ea8b4887465636a9b2199e8e1f2d6eda8fc5b94862543d14a1c6a253e92"
@@ -168,7 +168,7 @@ def _():
         code = "\n".join(_strip(l) for l in t.split("\n"))
         for name in ("info", "ez"):
             if re.search(rf"(?<![\w.:]){name}\(", code):
-                assert re.search(rf"^local (info, )?{name}( = |, ez = )", t, re.M), (n, name)
+                assert re.search(rf"^local (info, )?{name}( = |, ez = |, stair_cells, )", t, re.M), (n, name)
 
 
 ENV = r"""
@@ -232,7 +232,8 @@ def _():
     for n in FAMILY:
         ok, err = chk(TEXT[n], n)
         assert ok, (n, err)
-    where = {"": ["load_projects", "save_projects", "join_workshop_level", "start_project"],
+    where = {"": ["load_projects", "save_projects", "join_workshop_level"],
+             "-start": ["start_project"],   # (0.112)
              "-progress": ["cells_of", "dig_progress", "furnish_progress", "slot_cap", "projects_report",
                            "registry_report"],
              "-finish": ["dedicate_temple", "retarget_hall", "prioritize_project", "unmark_project_dig",

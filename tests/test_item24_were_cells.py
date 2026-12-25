@@ -104,7 +104,8 @@ def _():
     assert "'were_cells'}" in (LUA_DIR / "ai-layouts.lua").read_text(encoding="utf-8")
     act = (LUA_DIR / "ai-bridge-actions.lua").read_text(encoding="utf-8")
     assert "elseif a.kind == 'were_cells' then" in act and "were_cells needs cells 1-8" in act
-    pj = (LUA_DIR / "ai-builder-projects.lua").read_text(encoding="utf-8")
+    pj = ((LUA_DIR / "ai-builder-projects.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA_DIR / "ai-builder-projects-start.lua").read_text(encoding="utf-8"))
     assert "were = kind == 'were_cells' and L.rooms_at or nil" in pj
     assert "cavern_well or (p.kind == 'were_cells' and p.phase ~= 'cancelled')" in pj   # never dropped
     sites = (LUA_DIR / "ai-builder-sites.lua").read_text(encoding="utf-8")

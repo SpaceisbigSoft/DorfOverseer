@@ -447,7 +447,8 @@ if LuaRuntime:
 
     @test("the farm search leaves the shut ground out (ai-builder-farms); nothing shut: as before")
     def _():
-        src = (ROOT / "lua" / "ai-builder-farms.lua").read_text(encoding="utf-8")
+        src = ((ROOT / "lua" / "ai-builder-farms.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-builder-farms-crops.lua").read_text(encoding="utf-8"))
         a, b = src.index("function find_farm_spots"), src.index("SOIL_RADIUS = 30")
         env = lua.execute("""local src = ...
             local env = setmetatable({FARM_SCAN_MARGIN = 5, FARM_SCAN_LEVELS = 9, FARM_MAX_SIDE = 3, FARM_MIN_SIDE = 2,
