@@ -100,4 +100,27 @@ def _():
     assert got[0].pop("circle") is True and got[0] == got[1], got
 
 
+
+@test("care judged by heads too: game 1's \"helped\" (51.5% to 38.3%, 17 heads to 18) is none; nobody let in is no trial; soldiers apart")
+def _():
+    import planner_care_effect as CE
+
+    def rep(total, soldiers, badly, badly_soldiers):
+        return {"dwarves": {"total": total, "in_squads": soldiers},
+                "needs": {"needs": {"BeWithFriends": {"badly": badly, "badly_soldiers": badly_soldiers}}}}
+    a, day = {"type": "recreation", "max": 8}, 1200
+    for after, says in ((rep(97, 50, 42, 24), "none"), (rep(99, 66, 33, 24), "helped"), (rep(99, 66, 54, 24), "hurt")):
+        book: dict = {}
+        CE.judge(book, rep(99, 66, 50, 33), 0)
+        assert not CE.opened(book, a, 0, "recreation", {"ok": True, "added": [], "members": 0}), "nobody went in"
+        assert CE.opened(book, a, 0, "recreation", {"ok": True, "added": ["Kol, Surgeon (for friends)"]})
+        rows = CE.judge(book, after, 28 * day)
+        assert [r["verdict"] for r in rows] == [says] and rows[0]["heads"][0] == 17, (says, rows)
+    book = {}
+    CE.judge(book, rep(99, 66, 50, 33), 0)
+    CE.opened(book, a, 0, "recreation", {"ok": True, "added": ["Lokum, Fish Dissector (soldier off duty)"]})
+    assert list(book["open"]) == ["recreation_soldiers"]
+    assert CE.opened({"now": {"BeWithFriends/civilians": 30.0}}, a, 5), "an older bridge's answer: as before"
+
+
 finish()

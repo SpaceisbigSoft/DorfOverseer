@@ -6,7 +6,7 @@ action opens one entry (the need's share before), judged 28 days later (56 for a
 or met (there was nothing to better). Two in a row that did not help and the action rests a season, then is
 tried again. Judged on the group it serves: the recreation burrow holds civilians, a squad's rest soldiers.
 
-The book is memory.ext["health"]["care"]: {now, open, last, tally, rest, wants}. Pure but for that dict."""
+The book is memory.ext["health"]["care"]: {now, heads, open, last, tally, rest, wants}. Pure but for that dict."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ NEW_PLACE = {"tavern": "MakeMerry", "temple": "PrayOrMeditate", "library": "Lear
 KINDS = {
     "give_trinkets": ("AcquireObject", "all", 28, True),
     "recreation": ("BeWithFriends", "civilians", 28, True),
+    "recreation_soldiers": ("BeWithFriends", "soldiers", 28, False),      # (0.111) its places for squads off duty, apart
     "social_places": ("BeWithFriends", "all", 28, True),
     "idle_crafting": ("CraftObject", "civilians", 28, False),
     "lavish": ("EatGoodMeal", "all", 28, False),
@@ -60,6 +61,18 @@ def share(s: dict, need: str, whom: str) -> float | None:
     return round(100.0 * max(0, n) / base, 1) if base > 0 else None
 
 
+def heads(s: dict) -> dict:
+    """(0.111) How many miss each, by the same keys as `readings`. Game 1, 25 Dec: "recreation helped, 51.5% to 38.3% of the
+    civilians" was 17 heads before and 18 after: soldiers sent home had made the group larger."""
+    out = {}
+    for need, whom, _days, _r in KINDS.values():
+        row = _d(_d(_d(s.get("needs")).get("needs")).get(need))
+        n, ns = _num(row.get("badly")), _num(row.get("badly_soldiers")) or 0
+        if n is not None:
+            out[f"{need}/{whom}"] = max(0, n if whom == "all" else ns if whom == "soldiers" else n - ns)
+    return out
+
+
 def readings(s: dict) -> dict:
     out = {}
     for need, whom, _days, _r in KINDS.values():
@@ -76,23 +89,33 @@ def verdict(before: float, after: float) -> str:
     return "helped" if before - after >= step else "hurt" if after - before >= step else "none"
 
 
-def opened(book: dict, a: dict, now: int, rule: str | None = None) -> bool:
+def opened(book: dict, a: dict, now: int, rule: str | None = None, reply: dict | None = None) -> bool:
     """After an action answered ok: its entry, one at a time for each kind. One done for a single dwarf (ONLY) is no
-    trial of the fort's share: it would rest the general giving."""
+    trial of the fort's share: it would rest the general giving. (0.111) With the bridge's `reply`, a round of the
+    recreation burrow that let nobody in is no trial either, and its soldiers are judged apart from its civilians."""
     kind = kind_of(a)
     if not kind or rule and rule != ONLY.get(kind, rule):
         return False
-    need, whom, _days, _r = KINDS[kind]
-    was = _d(book.get("now")).get(f"{need}/{whom}")
-    if was is None or kind in _d(book.get("open")):
-        return False
-    book.setdefault("open", {})[kind] = {"at": now, "was": was}
-    return True
+    kinds = [kind]
+    added = _d(reply).get("added")
+    if kind == "recreation" and (_d(reply).get("unchanged") or isinstance(added, (list, dict))):
+        names = [str(x) for x in _l(added)]
+        sol = sum("(soldier off duty)" in x for x in names)
+        kinds = (["recreation"] if len(names) > sol else []) + (["recreation_soldiers"] if sol else [])
+    done = False
+    for kind in kinds:
+        need, whom, _days, _r = KINDS[kind]
+        was, n = (_d(book.get(k)).get(f"{need}/{whom}") for k in ("now", "heads"))
+        if was is None or kind in _d(book.get("open")):
+            continue
+        book.setdefault("open", {})[kind] = {"at": now, "was": was, **({} if n is None else {"n": n})}
+        done = True
+    return done
 
 
 def judge(book: dict, s: dict, now: int) -> list[dict]:
     """The readings renewed, the due entries judged. Returns the verdicts."""
-    book["now"], done = readings(s), []
+    book["now"], book["heads"], done = readings(s), heads(s), []
     for kind, e in list(_d(book.get("open")).items()):
         if kind not in KINDS or not isinstance(e, dict) or (_num(e.get("at")) or 0) > now:
             del book["open"][kind]            # (an older save loaded: it never happened)
@@ -102,13 +125,15 @@ def judge(book: dict, s: dict, now: int) -> list[dict]:
         if now - e["at"] < days * DAY or is_ is None:
             continue
         del book["open"][kind]
-        v = verdict(e["was"], is_)
+        v, n, m = verdict(e["was"], is_), _num(e.get("n")), book["heads"].get(f"{need}/{whom}")
+        if n is not None and m is not None and (v == "helped" and m >= n or v == "hurt" and m <= n):
+            v = "none"                        # (0.111) the group grew or shrank, not the need
         t = book.setdefault("tally", {}).setdefault(kind, {})
         t[v] = t.get(v, 0) + 1
         last = (_l(_d(book.get("last")).get(kind)) + [v])[-2:]
         book.setdefault("last", {})[kind] = last
         row = {"kind": "care", "what": kind, "need": need, "whom": whom, "before": e["was"], "after": is_, "days": (now - e["at"]) // DAY,
-               "verdict": v}
+               "verdict": v, **({} if n is None or m is None else {"heads": [n, m]})}
         if may and len(last) == 2 and set(last) <= {"none", "hurt"}:        # ("met": nothing to better, no failure)
             book.setdefault("rest", {})[kind] = now + REST_DAYS * DAY
             book["last"][kind] = []           # after the rest it has two tries again
