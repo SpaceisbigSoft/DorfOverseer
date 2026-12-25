@@ -119,7 +119,7 @@ def _():
     pc.story = [{"played": dict.fromkeys(ALL, "pass"), "long": LONG}]
     code, out = pc.go()
     assert code == 0, out
-    assert "check" in pc.cmds[0] and "run" in pc.cmds[1] and len(pc.cmds) == 2
+    assert ("check" in pc.cmds[0] or "-Check" in pc.cmds[0]) and "run" in pc.cmds[1] and len(pc.cmds) == 2
     assert len(pc.plan["slots"]) == 1 and [j["kind"] for j in pc.plan["slots"][0]["jobs"]] == ["gauntlet", "long"]
     a = pc.plan["slots"][0]["jobs"][0]["args"]
     assert a[a.index("--dangers") + 1:] == ALL and int(a[a.index("--minutes") + 1]) == 30, a
