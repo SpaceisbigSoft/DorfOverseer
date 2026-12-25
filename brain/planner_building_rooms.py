@@ -444,8 +444,12 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
                      or (dug == 0 and days >= cfg["dig_raise_days"]))):
             pri = 1 if raised and (again or finish) and int(rec.get("raised_pri") or 0) == 2 and not first else 2
             keep = dig_keepers.keep_miners(s, cfg, dig) if fin_days > 0 and days >= fin_days else 0
+            spare = p.get("ruler") is True      # (0.109.4) the ruler's: only miners the fort's own digging can spare
+            if keep and spare and not dig_keepers.ruler_may_keep(s, memory, cfg, p, open_, seen, fin_days * TICKS_PER_DAY):
+                keep = 0
             proposals.append(Proposal("dig_first", {"type": "prioritize_dig", "project_id": p["id"], "priority": pri,
-                                                    **({"miners": keep} if keep else {})},
+                                                    **({"miners": keep} if keep else {}),
+                                                    **({"spare": True} if keep and spare else {})},
                                       f"{what}: {dug} of {total} tiles dug"
                                       + (f", none for {days} days" if days else "")
                                       + f": dig it before the rest (priority {pri})"

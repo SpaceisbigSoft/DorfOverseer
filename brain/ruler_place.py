@@ -36,6 +36,7 @@ RULER_SLOT_CONFIG = {
     "ruler_place_on": True,          # one building place beside the fort's
     "ruler_slot_on": True,           # one action slot beside the cycle's
     "ruler_same_danger_on": True,    # the lease waits while the game's side would refuse its start for danger
+    "ruler_dig_keep_on": True,       # miners kept for the lease's level while the fort has no digging of its own
     "ruler_cooldown_ticks": 1200,    # between two of the ruler's own steps (select reads it by the rule's name)
 }
 RULER_DIG_RAISED = 4            # DF's ordinary digging priority: a ruler's dig left lying is raised this far, no further
