@@ -20,10 +20,19 @@ from __future__ import annotations
 import zlib
 
 from digest import _d, _l
-from planner_core import Proposal
+from planner_core import PLANNER_CONFIG, Proposal
 from util import int_or_none as _int
 
-__all__ = ["on", "choice", "wants", "switched_off"]
+__all__ = ["on", "choice", "wants", "switched_off", "spot", "spot_at", "only_spots", "stone_for"]
+
+# (0.111) facts and materials, both ON: neither moves magma
+CONFIG = {
+    "magma_volume_on": True,       # magma of a few tiles is no magma to build on (off: any tile will do, as before)
+    "magma_safe_stone_on": True,   # the gate and its mechanisms ordered of a stone magma does not melt, by name
+}
+for _k, _v in CONFIG.items():
+    PLANNER_CONFIG.setdefault(_k, _v)
+SPOT = 100                         # lua/ai-waterworks-forge.lua MAGMA_SPOT: 7 to a full tile
 
 FORMS = ("row", "facing", "court")
 SHAPE_FORMS = {"plain": ("row", "facing"), "rounded": ("row", "court"), "nave": ("facing", "row"),
@@ -40,6 +49,61 @@ def on(cfg) -> bool:
     return _d(cfg).get("magma_forge_on") is True
 
 
+def _volume_on(cfg) -> bool:
+    return _d(cfg).get("magma_volume_on", True) is not False
+
+
+def spot(b, cfg=None) -> bool:
+    """A magma body too small for any work (fort B, 25 Dec: every one over the sea was a single tile in a cavern).
+    No volume in the report: never called so."""
+    v = _int(_d(b).get("volume"))
+    return _volume_on(cfg) and v is not None and v < SPOT
+
+
+def spot_at(w: dict, tile, cfg=None) -> bool:
+    """The body that this tile (the near box's highest magma) belongs to is a spot."""
+    t = _d(tile)
+    at = (t.get("x"), t.get("y"), t.get("z"))
+    for b in _l(_d(w).get("waters")):
+        if isinstance(b, dict) and b.get("kind") == "magma" and None not in at:
+            if any(at == (_d(b.get(k)).get("x"), _d(b.get(k)).get("y"), _d(b.get(k)).get("z")) for k in ("top", "nearest")):
+                return spot(b, cfg)
+    return False
+
+
+def only_spots(s: dict, cfg=None) -> str:
+    """Why no work is begun: all magma a stair reaches is single tiles. "" when that is not so."""
+    w = _d(s.get("water"))
+    low = _int(_d(w.get("middle")).get("z_low"))
+    n = deep = 0
+    for b in _l(w.get("waters")):
+        if not isinstance(b, dict) or b.get("kind") != "magma":
+            continue
+        z = _int(_d(b.get("top")).get("z", _d(b.get("nearest")).get("z")))
+        if low is not None and z is not None and low - (z + 1) > STAIR_MAX:
+            deep = max(deep, low - (z + 1))
+        elif spot(b, cfg):
+            n += 1
+        else:
+            return ""
+    if not n:
+        return ""
+    return (f"no magma workshop: the magma within a stair's reach is {n} place(s) of a few tiles, too little to stand 4/7 "
+            "under a workshop" + (f"; the rest lies {deep} levels under the fort ({STAIR_MAX} at most)" if deep else ""))
+
+
+def stone_for(row: dict, n: int, cfg=None):
+    """The stone a magma work's gate or mechanisms are ordered of: a token, "" none known (as before), None: the fort
+    has no such stone lying free."""
+    have = _d(row).get("magma_stones")
+    if _d(cfg).get("magma_safe_stone_on", True) is False or not isinstance(have, (list, dict)):
+        return ""
+    rows = [x for x in _l(have) if isinstance(x, dict) and x.get("token") and (_int(x.get("n")) or 0) > 0]
+    if not rows:
+        return None
+    return max(rows, key=lambda x: (min(_int(x["n"]), n), _int(x["n"])))["token"]
+
+
 def switched_off(row: dict, cfg, proposals: list) -> bool:
     """A hall behind its rock while the switch is off: called off (True)."""
     if on(cfg) or row.get("style") != "hall" or row.get("stage") not in ("planned", "digging"):
@@ -51,14 +115,15 @@ def switched_off(row: dict, cfg, proposals: list) -> bool:
     return True
 
 
-def choice(s: dict) -> str:
+def choice(s: dict, cfg=None) -> str:
     """The kind of magma a hall can be led from ("" none): never a cavern's, the sea only where a stair reaches it.
     The survey's "blocked" is not asked (the bridge walks the real way)."""
     w = _d(s.get("water"))
     low = _int(_d(w.get("middle")).get("z_low"))
     best = None
     for b in _l(w.get("waters")):
-        if not isinstance(b, dict) or b.get("kind") != "magma" or b.get("magma") not in RANK:
+        if not isinstance(b, dict) or b.get("kind") != "magma" or b.get("magma") not in RANK \
+                or spot(b, cfg):
             continue
         near = _d(b.get("nearest"))
         z = _int(near.get("z"))

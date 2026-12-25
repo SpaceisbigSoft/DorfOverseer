@@ -55,7 +55,7 @@ _EXPANSION_RULES = {
     "siege_engine", "siege_shop", "siege_parts", "siege_ammo", "siege_operator", "fortify_post",
     "gatehouse", "fortify", "gate_cut",
     # value, polish, show
-    "polish", "grandeur", "location_value", "noble_value", "encrust", "gems", "gem_cutting", "glass",
+    "polish", "grandeur", "location_value", "noble_value", "encrust", "gems", "gem_cutting", "glass", "obsidian",
     "instruments", "artifact_display", "artifact_furniture", "artifact_pedestals", "library_chest",
     # industry that can wait
     "export", "paper", "paper_press", "paper_shop", "alloy", "leather_gear", "industry", "bottleneck", "kiln", "idle",

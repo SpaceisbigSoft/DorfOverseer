@@ -42,7 +42,8 @@ def wish(s: dict, memory, traits: dict) -> dict:
         lang = {}
     fort = _d(s.get("fort"))
     seed = int(hashlib.sha1(f"{fort.get('name')}|{fort.get('fort_run') or fort.get('site_id')}|mist".encode()).hexdigest()[:6], 16)
-    forms = FORMS.get(lang.get("hall"))
+    hall = lang.get("hall")
+    forms = FORMS.get(hall if isinstance(hall, str) else str(_d(hall).get("shape")))
     if not forms:                      # no design language: the seed's own order
         names = ("fall", "curtain", "basin", "run")
         forms = names[seed % 4:] + names[:seed % 4]

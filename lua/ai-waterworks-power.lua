@@ -663,6 +663,11 @@ function plan_power(pw, src, old)
     return done(nil, why)
 end
 
+-- (0.111) the hatch over the shaft's stair free again: a mechanic has still to reach the switch gear under it
+function unlock_hatch(id)
+    pcall(function() reqscript('ai-util').lock_door(df.building.find(id), false, 'water') end)
+end
+
 -- One step of the pump stack's power. opts: {dry_run, shut, retire, reopen, why, source}
 function power_step(opts)
     opts = opts or {}
@@ -696,12 +701,35 @@ function power_step(opts)
     -- the power off at once (a pull on its way called off); true: it was on
     local function stop_power()
         if dry or not wk or not wk.lever_id then return false end
+        cancel_pulls(wk.lever_id)       -- (0.111) first: a dwarf on the way to an unengaged gear would switch it on later
         local g = switch_of()
         if not g or not g.built or not engaged(g) then return false end
-        cancel_pulls(wk.lever_id)
         pull(wk.lever_id, true)
         wk.engaged = false
         return true
+    end
+    -- the stack's pumps worked by hand (on), or left to the machine
+    local function stack_manual(on)
+        if dry then return end
+        local pw = st.works.pump
+        for _, b in ipairs(type(pw) == 'table' and pw.plan and pw.plan.builds or {}) do
+            if b.kind == 'ScrewPump' then
+                local bb = building(b.x, b.y, b.z, 'ScrewPump')
+                if bb and bb.built then set_pump_manual(bb.id, on) end
+            end
+        end
+    end
+    -- (0.111) the power is gone for good, or shut: the stack back to hand labour, unless it stands still itself
+    local function by_hand()
+        local pw = st.works.pump
+        if type(pw) == 'table' and pw.stage == 'done' and not pw.shut then stack_manual(true) end
+    end
+    -- someone in the shaft or on its stair (the foot's nook is the fort's side of its pump: not counted)
+    local function in_shaft(p)
+        local at = {}
+        for _, c in ipairs(p.pocket or {}) do if not p.shaft or c.z > p.shaft.z1 then at[key(c.x, c.y, c.z)] = true end end
+        for _, c in ipairs(citizens() or {}) do if at[key(c.x, c.y, c.z)] then return true end end
+        return false
     end
     local function shaft_wet(p)
         for _, c in ipairs(p.pocket or {}) do
@@ -720,6 +748,7 @@ function power_step(opts)
         if not wk then return {ok = false, rejected = true, error = 'no power work to shut'} end
         if dry then return {ok = true, dry_run = true, stage = wk.stage} end
         stop_power()
+        if opts.retire and wk.stage == 'running' then by_hand() end      -- (a mere shut is a flood's: no pumping by hand either)
         if opts.retire then
             wk.stage = 'retired'; wk.why = opts.why or 'retired'
             wk.shut, wk.shut_at = nil, nil
@@ -873,7 +902,7 @@ function power_step(opts)
         end
         if not h.built then return wait('being built: the hatch over the shaft\'s stair') end
         if dry then return {ok = true, dry_run = true, stage = 'linking'} end
-        lock_hatch(h.id)
+        unlock_hatch(h.id)              -- (0.111) locked once the gear under it is linked: before, nobody could reach it
         set_name(l.id, p.lever.name)
         local g = switch_of()
         local r = link(l.id, g.id)
@@ -882,7 +911,9 @@ function power_step(opts)
         return advance('linking')
     end
     if wk.stage == 'linking' then
+        local h = building(p.hatch.x, p.hatch.y, p.hatch.z, 'Hatch')
         if not is_linked(wk.lever_id, wk.gate_id) then
+            if h and not dry and not wk.hatch_free then unlock_hatch(h.id); wk.hatch_free = true; save() end    -- (a link begun by an older bridge)
             if link_pending(wk.lever_id) or dry then return wait('the lever is being linked to the power\'s gear') end
             wk.relinks = (wk.relinks or 0) + 1
             if wk.relinks > 3 then return hold('the lever\'s link to the power\'s gear was lost 3 times: the AI retires it') end
@@ -892,6 +923,12 @@ function power_step(opts)
             return wait('the link was lost: asked for again')
         end
         if dry then return {ok = true, dry_run = true, stage = 'running'} end
+        if not h or not h.built then
+            if not h then designate_all({p.hatch}, 'build') end
+            return wait('the hatch over the shaft\'s stair is placed again')
+        end
+        if in_shaft(p) then return wait('someone is still in the power shaft: its hatch is locked once they are out') end
+        lock_hatch(h.id)
         wk.engaged = true
         return advance('running')
     end
@@ -905,6 +942,7 @@ function power_step(opts)
         local g = switch_of()
         if not g then
             if dry then return {ok = true, dry_run = true, stage = 'held'} end
+            by_hand()
             return hold('the power\'s gear is gone: the AI retires it')
         end
         if pw.shut then
@@ -921,15 +959,6 @@ function power_step(opts)
             end
             if t ~= nil then known = true end
             if t then turning = true end
-        end
-        local function stack_manual(on)
-            if dry then return end
-            for _, b in ipairs(pw.plan and pw.plan.builds or {}) do
-                if b.kind == 'ScrewPump' then
-                    local bb = building(b.x, b.y, b.z, 'ScrewPump')
-                    if bb and bb.built then set_pump_manual(bb.id, on) end
-                end
-            end
         end
         if known and not turning and p.source == 'wheel' then
             -- (0.105.37 fix) a still wheel (its river frozen or low) is paused, not
@@ -971,6 +1000,7 @@ function power_step(opts)
             if now() - (wk.still_from or now()) > WIND_DAYS * DAY then
                 if dry then return {ok = true, dry_run = true, stage = 'held'} end
                 stop_power()
+                by_hand()
                 return hold(('the windmill has not turned in %d days (no wind on this map): the power stopped, '
                              .. 'the AI retires it'):format(WIND_DAYS))
             end
@@ -987,6 +1017,7 @@ function power_step(opts)
             if now() - (wk.short_from or now()) > POWER_SHORT_DAYS * DAY then
                 if dry then return {ok = true, dry_run = true, stage = 'held'} end
                 stop_power()
+                by_hand()
                 return hold(('the machine has %d power for the %d it needs, for %d days: the power stopped, the AI '
                              .. 'retires it'):format(mp.cur, mp.need, POWER_SHORT_DAYS))
             end

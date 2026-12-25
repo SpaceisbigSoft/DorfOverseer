@@ -538,6 +538,14 @@ function get_supplies()
         local _, mi = mat_flags(it)
         if mi and mi:getToken() == 'GLASS_GREEN' then out.green_glass = out.green_glass + it:getStackSize() end
     end)
+    pcall(function()                         -- (0.111 magma) windows lying ready for a hall
+        local n = 0
+        for _, it in ipairs(other.WINDOW) do
+            local f = it.flags
+            if not (f.in_building or f.in_job or f.forbid or f.construction or f.trader) then n = n + 1 end
+        end
+        out.windows_free = n
+    end)
     out.sand_bags = 0
     each('POWDER_MISC', function(it)
         local _, mi = mat_flags(it)
