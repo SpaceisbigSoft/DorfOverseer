@@ -498,6 +498,12 @@ def all_out(s: dict, memory, cfg: dict) -> str:
     if not isinstance(since, int):
         return ""
     days = siege_days(s, memory)
+    # (0.109.4) the days an army waited to talk and was let be (planner_parley) are no days of a siege nobody ends:
+    # one goblin near a dwarf for one cycle in the second week sent every squad out at 0.5x
+    from planner_core import TICKS_PER_DAY, abs_tick
+    let = rec.get("let_be")
+    if isinstance(let, int) and since <= let < abs_tick(s):
+        days = (abs_tick(s) - let) / TICKS_PER_DAY
     wait = float(cfg.get("siege_wait_max_days", 4))
     if days >= wait:
         return f"the siege has lasted {days:.1f} days ({wait:g} at most before the squads go out)"

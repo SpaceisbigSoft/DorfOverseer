@@ -365,8 +365,9 @@ def rest_filter(s: dict, ext: dict, cfg: dict, proposals: list, notes: list) -> 
         ext["rest"] = rest
     from planner_core import reachable_threats, _traits
     from planner_alarm import reach_near
+    from planner_siege_watch import invaders
     if rest and "others_on_map" not in _d(s.get("_errors")) and isinstance(s.get("others_on_map"), dict) \
-            and reach_near(s, cfg, reachable_threats(s, _traits(s), cfg)):
+            and reach_near(s, cfg, reachable_threats(s, _traits(s), cfg) + [t["id"] for t in invaders(s)]):   # (at the shut gate too)
         rest = {k: t for k, t in rest.items() if t == now}       # (0.109.4) an enemy near: only the thirsty are left out
     for p in list(proposals):
         a = p.action if isinstance(p.action, dict) else {}

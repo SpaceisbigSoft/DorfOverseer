@@ -398,6 +398,9 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
 
     ordered = {p.action.get("squad_id") for p in proposals if isinstance(p.action, dict)}
     ordered |= {i for p in proposals if isinstance(p.action, dict) for i in _nums(p.action.get("squads"))}
+    # (0.109.4) called off by this same cycle: no fight of theirs to join (_joins)
+    fled = {i for p in proposals if p.rule == "squad_recall" and isinstance(p.action, dict)
+            for i in [p.action.get("squad_id"), *_nums(p.action.get("squads"))]}
 
     if not groups and not book:
         return
@@ -444,7 +447,7 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         qs = [q for _p, q, _i in ps]
         why = "close, weak or on a dwarf: no waiting" if at else "no spot inside known to gather at"
         if (not go and key == "attack" and not isinstance(r, dict) and any(may_go(q, cfg) for q in qs)
-                and _joins(squads.values(), rs, cfg)):
+                and _joins([q for i, q in squads.items() if i not in fled], rs, cfg)):
             go, why = True, "after the squads already out: no waiting"
         if not go:
             if not isinstance(r, dict):

@@ -23,6 +23,8 @@ the flag gone: no parley, every rule as before.
          killed by one of them in the last day; a squad out on them (nobody is called back); the shelter short of drink
          or food (planner_matchup.all_out but for its count of days). Held again only with all of them
          `alarm_far_tiles` (45) away and parley_turn_days after.
+         The all-out attack's wait (siege_wait_max_days) counts from the end of the hold, not from the
+         day the army came: a fort too weak holds its gate first, as on any siege's first day.
 
 While it holds: no NEW kill order at that army and no archers posted for its sake alone (parley_filter);
 other enemies are fought as ever. The muster lets the squads off its spot by itself. Alarm, gates and
@@ -33,6 +35,8 @@ drink_rule (parley_drink_on) is wider than a parley: with an enemy in reach the 
 (planner_squad_owner.recall_rule) never runs, so a squad standing at the muster's spot, a gate or the
 archers' post was let off by nobody: soldiers at 37,000 thirst in that run. One squad at a time goes
 to drink, with no enemy near, one behind a gate that can't reach anybody yet too.
+(The bridge reports a squad on a station, the muster's too, as `sheltering`: the shelter's own rule lets those off,
+planner_army._shelter_squads_rule. In a game this rule is the gates' and the archers'.)
 
 State: memory.ext["parley"] = {a: {army id: {t, n, name, go, turn, hold, off, why, far, end, waited}}, d: {squad id: tick}, out}."""
 
@@ -234,6 +238,9 @@ def note_cycle(s: dict, memory, cfg: dict) -> list | None:
             _say(e, "waits" if r["hold"] else "as usual", f"{_who(r)} wants to talk; {r.get('why') or 'as usual'}")
         notes.append(f"{NEEDS_YOU}{said}. The petitions screen answers it, if you want to; the AI never does and gives no "
                      f"artifact away, and nothing waits for you. {r.get('why') or 'Every rule is as usual'}")
+    siege = _d(getattr(memory, "holdfast", None)).get("siege")
+    if isinstance(siege, dict) and any(r.get("hold") for r in book.values()):
+        siege["let_be"] = now                    # (planner_matchup.all_out: the siege's wait begins when this ends)
     return notes
 
 
