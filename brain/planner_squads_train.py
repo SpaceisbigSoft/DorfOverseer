@@ -18,7 +18,7 @@ from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, is_ranged
 from planner_gear_state import ai_squad_ids, gear_mem, on, resting
 
-__all__ = ["CONFIG", "rooms_for", "squad_rooms", "train_rooms", "note_skill", "skill_line"]
+__all__ = ["CONFIG", "rooms_for", "squad_rooms", "train_rooms", "note_skill", "skill_line", "book_room"]
 
 CONFIG = {
     "gear_walk_on": True,              # (0.110 1.7) all of the above
@@ -44,6 +44,21 @@ def _squads(s: dict) -> list:
 
 def _blocked(s: dict, sid) -> set:
     return next((set(_l(r.get("no_walk"))) for r in _rows(s, "squads") if r["id"] == sid), set())
+
+
+def book_room(action: dict, reply: dict, memory, now) -> None:
+    """(the feature's record hook) A room the game would not give this squad: another is tried, or the next squad."""
+    if (_d(action).get("type") == "squad_barracks" and _d(reply).get("ok") is False and isinstance(now, int)
+            and memory is not None and not action.get("dry_run")):
+        m = gear_mem(memory)
+        m["bad_room"] = {k: t for k, t in _d(m.get("bad_room")).items() if isinstance(t, int) and 0 <= now - t < 56 * TICKS_PER_DAY}
+        m["bad_room"][f"{action.get('squad_id')}:{action.get('zone_id')}"] = now
+
+
+def _not_refused(memory, cfg: dict, now: int, sid, zones: list) -> list:
+    bad, days = _d(gear_mem(memory).get("bad_room")), int(cfg.get("gear_barracks_bad_days", 56)) * TICKS_PER_DAY
+    return [z for z in zones if not (isinstance(bad.get(f"{sid}:{z.get('id')}"), int)
+                                     and 0 <= now - bad[f"{sid}:{z.get('id')}"] < days)]
 
 
 def rooms_for(s: dict, cfg: dict, sid, zones: list) -> list:
@@ -86,6 +101,9 @@ def train_rooms(s, ctx, proposals, notes) -> None:
             notes.append(f"{name} can walk to no {'archery range' if kind == 'ranges' else 'barracks'}: it learns "
                          "nothing until one is joined to the fort")
             continue
+        free = _not_refused(memory, cfg, now, q["id"], free)
+        if not free:
+            continue                             # the game refused each of them lately: the next squad's turn
         z = min(free, key=lambda z: len(_l(z.get("squads"))))
         proposals.append(Proposal("barracks_assign", {"type": "squad_barracks", "squad_id": q["id"], "zone_id": z["id"],
                                                       "walk": True},
@@ -98,7 +116,7 @@ def train_rooms(s, ctx, proposals, notes) -> None:
         has = [z for z in ranges if q["id"] in _l(z.get("squads"))]
         if not is_ranged(q) or q["id"] not in mine or not has or len(has) >= each or q.get("orders"):
             continue
-        z = next(iter(rooms_for(s, cfg, q["id"], empty)), None)
+        z = next(iter(_not_refused(memory, cfg, now, q["id"], rooms_for(s, cfg, q["id"], empty))), None)
         if z:
             proposals.append(Proposal("barracks_assign", {"type": "squad_barracks", "squad_id": q["id"],
                                                           "zone_id": z["id"], "walk": True},

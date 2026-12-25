@@ -166,8 +166,9 @@ function orders(squad_id, kill, clear, stay_at)
     -- off: a refused kill list leaves the shelter / gate order standing.
     local o = df.squad_order_kill_listst:new()
     local n, refused = 0, 0
+    local skipped = {}                     -- (0.110) not on the list: the odds learn nothing from them
     for _, id in ipairs(kill or {}) do
-        local u = df.unit.find(id)
+        local u, n0 = df.unit.find(id), n
         if u and not dfhack.units.isDead(u) then
             if kill_target_ok(u) then
                 o.units:insert('#', id)
@@ -176,6 +177,7 @@ function orders(squad_id, kill, clear, stay_at)
                 refused = refused + 1
             end
         end
+        if n == n0 then table.insert(skipped, id) end
     end
     if n == 0 then
         o:delete()
@@ -206,7 +208,8 @@ function orders(squad_id, kill, clear, stay_at)
     -- stamped with today's date where the order has one (DF ages orders)
     pcall(function() o.year = df.global.cur_year; o.year_tick = df.global.cur_year_tick end)
     sq.orders:insert('#', o)
-    return {ok = true, targets = n, replaced = removed, stay = stays and stays.n or nil, stay_error = stay_error}
+    return {ok = true, targets = n, skipped = #skipped > 0 and skipped or nil, replaced = removed,
+            stay = stays and stays.n or nil, stay_error = stay_error}
 end
 
 -- (0.104.83) Hold the gate: the AI's orders on the squad replaced by one
@@ -257,11 +260,17 @@ function room_used(info)
     return not (ok and w == 0)
 end
 
--- the squads using a zone, and those whose empty row was left behind (nil for none)
+-- (0.110) does the squad train there? A row for its gear or beds alone (uses 1, 4, 8) teaches nothing.
+function room_trains(info)
+    local ok, w = pcall(function() return info.mode.whole end)
+    return not (ok and type(w) == 'number' and w // 2 % 2 == 0)
+end
+
+-- the squads training in a zone, and those with a row there that don't (empty, or for gear alone; nil for none)
 function zone_squads(b)
     local squads, left = {}, nil
     for _, info in ipairs(b.squad_room_info) do
-        if room_used(info) then table.insert(squads, info.squad_id)
+        if room_trains(info) then table.insert(squads, info.squad_id)
         else left = left or {}; table.insert(left, info.squad_id) end
     end
     return squads, left
@@ -312,8 +321,12 @@ function assign_barracks(squad_id, zone_id, dry_run, walk)
     if not zone or not okz or not (ztype == df.civzone_type.Barracks or range) then
         return {ok = false, rejected = true, error = 'that is not a barracks zone'}
     end
+    local has = 0                              -- what it uses it for already (its gear, beds): kept
     for _, info in ipairs(zone.squad_room_info) do
-        if info.squad_id == squad_id and room_used(info) then return {ok = false, rejected = true, error = 'the squad already uses it'} end
+        if info.squad_id == squad_id then
+            if room_trains(info) then return {ok = false, rejected = true, error = 'the squad already uses it'} end
+            has = info.mode.whole
+        end
     end
     if walk then
         local okw, w = pcall(function() return reqscript('ai-army').squad_walks(sq, zone) end)
@@ -325,7 +338,7 @@ function assign_barracks(squad_id, zone_id, dry_run, walk)
     if dry_run then return {ok = true, dry_run = true} end
     -- an archery range: to train there only
     local only = range or is_drill(zone)       -- (0.107 x3) nor is gear kept on a training ground
-    local flags = only and 2 or BARRACKS_FLAGS
+    local flags = (only and 2 or BARRACKS_FLAGS) | has
     local ok, err = pcall(dfhack.military.updateRoomAssignments, squad_id, zone_id, flags)
     if not ok then
         ok, err = pcall(dfhack.military.updateRoomAssignments, squad_id, zone_id,
@@ -333,7 +346,7 @@ function assign_barracks(squad_id, zone_id, dry_run, walk)
     end
     if not ok then return {ok = false, error = 'the game refused: ' .. tostring(err):sub(1, 160)} end
     for _, info in ipairs(zone.squad_room_info) do
-        if info.squad_id == squad_id and room_used(info) then return {ok = true, squad_id = squad_id, zone_id = zone_id} end
+        if info.squad_id == squad_id and room_trains(info) then return {ok = true, squad_id = squad_id, zone_id = zone_id} end
     end
     return {ok = false, error = 'the squad was not added to the barracks'}
 end

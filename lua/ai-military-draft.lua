@@ -178,8 +178,8 @@ end
 
 -- (0.110 1.8) {[unit id] = trade}: the best few at each work the fort lives by (ai-army; {} when switched off)
 local function kept_trades()
-    local ok, k = pcall(function() return reqscript('ai-army').kept_trades() end)
-    return ok and type(k) == 'table' and k or {}
+    local ok, k, last = pcall(function() return reqscript('ai-army').trades_read() end)
+    return ok and type(k) == 'table' and k or {}, ok and type(last) == 'table' and last or {}
 end
 
 local function candidates(strict)
@@ -390,7 +390,8 @@ end
 -- `keen_only`: only those who badly want to fight or train (the places the
 -- keen lift added are theirs alone: none of them filled by combat skill)
 -- probe (0.109.4): only whether someone would take a place about to fall free; nothing is changed
--- guard (0.110 1.8): the fort has no guard of 3 yet: a kept trade's man may go too
+-- guard (0.110 1.8): the fort has no guard of 3 yet: a kept trade's man may go too, once nobody else is left
+-- (the brain asks for no more than the guard lacks), but never the last at his work
 function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard)
     local sq = fort_squad(squad_id)
     if not sq then return {ok = false, rejected = true, error = 'no such squad in this fort'} end
@@ -408,13 +409,16 @@ function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard)
                     for _, p in ipairs(fort.positions.own) do if p.id == a.position_id then pos = p end end
                     -- (0.105.99, verifier) the leader's seat kept from the breaking-down
                     -- and the tantrum-throwers too (draft_bar), the training squad's as well: a seat is an office
-                    local pool = {}
+                    local pool, spare = {}, {}
                     if pos then
                         local care = care_need()          -- (item4) nor a post holder or a needed healer
-                        local trades = guard and {} or kept_trades()
+                        local trades, last = kept_trades()
                         for _, c in ipairs(candidates()) do
-                            if not trades[c.id] and not draft_bar(c.unit) and not post_bar(c.unit, care) then table.insert(pool, c) end
+                            if not draft_bar(c.unit) and not post_bar(c.unit, care) and not last[c.id] then
+                                table.insert(trades[c.id] and spare or pool, c)
+                            end
                         end
+                        if guard and #pool == 0 then pool = spare end
                     end
                     local pick = pos and pick_soldiers(pool, 1)[1]
                     if pick and reqscript('ai-nobles').write_appointment(fort, a, idx, pos, pick.unit)
@@ -471,11 +475,15 @@ function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard)
     local training = okm and type(tmarks) == 'table' and tmarks[tostring(squad_id)] or false
     local okcare, care = pcall(care_need)
     if not okcare then care = nil end
-    local kept_c, trades = {}, guard and {} or kept_trades()
+    local trades, last_c = kept_trades()
+    local kept_c, second = {}, {}
     for _, c in ipairs(cands) do
         local why = (not training and draft_bar(c.unit)) or post_bar(c.unit, care)
             or trades[c.id] and ('one of the best at his work (' .. trades[c.id] .. ')') or nil
-        if why then bar(c, why) else table.insert(kept_c, c) end
+        if guard and why and trades[c.id] and not last_c[c.id] and not (not training and draft_bar(c.unit))
+                and not post_bar(c.unit, care) then
+            table.insert(second, c)
+        elseif why then bar(c, why) else table.insert(kept_c, c) end
     end
     cands = kept_c
     local added = {}
@@ -488,7 +496,10 @@ function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard)
     local tools_kept = gear_mode()
     -- (0.109.3) all of them in the draft's order, till `count` are in: one who may not go gives his turn to
     -- the next (C, 24 Dec: 14 candidates, one asked for, the first the last farmer: "1 tried", nobody added)
-    for _, c in ipairs((tools_kept and draft_order or pick_soldiers)(cands, #cands, avoid, okr and shoots or nil)) do
+    local pick = tools_kept and draft_order or pick_soldiers
+    local queue = pick(cands, #cands, avoid, okr and shoots or nil)
+    for _, c in ipairs(#second > 0 and pick(second, #second, avoid, okr and shoots or nil) or {}) do table.insert(queue, c) end
+    for _, c in ipairs(queue) do
         if #added >= count then break end
         tried = tried + 1
         local place = places[k]
@@ -893,9 +904,13 @@ function make_squad(dry_run, txt, opts)
             for _, c in ipairs(cands) do
                 if (training or not draft_bar(c.unit)) and not post_bar(c.unit, care) then table.insert(fit, c) end
             end
-            local trades, spare = kept_trades(), {}      -- (0.110 1.8) one of the last smiths leads only if nobody else can
-            for _, c in ipairs(fit) do if not trades[c.id] then table.insert(spare, c) end end
-            cands = #spare > 0 and spare or fit
+            local trades, last = kept_trades()           -- (0.110 1.8) one of the best leads only if nobody else can, the last never
+            local spare, may = {}, {}
+            for _, c in ipairs(fit) do
+                if not trades[c.id] then table.insert(spare, c) end
+                if not last[c.id] then table.insert(may, c) end
+            end
+            cands = #spare > 0 and spare or may
         end
         local pick = okc and pick_soldiers(cands, 1)[1]
         leader = type(opts) == 'table' and opts.leader or pick and pick.unit     -- (0.109: ai-berserk's own pick)

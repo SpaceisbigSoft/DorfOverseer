@@ -162,6 +162,93 @@ def _():
         CFG["gear_afford_on"] = True
 
 
+@test("review: veterans with no place stay in the reckoning: no squad home whole that leaves too few")
+def _():
+    s = fort_a(vets=6)
+    s["dwarves"].update(adults=119, total=123)                  # 65 may be soldiers: 4 over
+    assert "disband" in trims(s)[0][0].action
+    s = fort_a(vets=6)
+    s["dwarves"].update(adults=119, total=123)
+    for q in s["military"]["squads"]:
+        q["members"] = 10 if q["id"] in (214, 233) else q["members"]        # no room for them
+    s["military"]["soldiers"] = 69
+    assert "disband" not in trims(s)[0][0].action, trims(s)
+
+
+@test("review: one soldier past the workers' 45% goes home; under it the margin of 3 holds")
+def _():
+    s = fort_a()
+    s["dwarves"].update(adults=122, total=126)                  # 67 may be soldiers, 66 wanted, 69 there
+    assert trims(s)[0][0].action["count"] <= 2
+    s = fort_a(militarism=100)
+    s["dwarves"].update(adults=162, total=166)                  # 66 wanted, 89 may be: 3 over is let be
+    assert not trims(s)[0], trims(s)
+
+
+@test("review: the bridge counts the recruits left: none, and the veterans' turn comes")
+def _():
+    s = fort_a()
+    s["military"]["skilled_ids"] = list(range(60))
+    s["military"]["squads"] = [dict(q, power=dict(q["power"], skill=30.0)) for q in s["military"]["squads"]]
+    assert "vets_last" not in trims(s)[0][0].action
+    s["army"]["green"] = 0
+    assert trims(s)[0][0].action["vets_last"] is True
+
+
+@test("review: a squad whose leader the game keeps: the pace is kept, and it isn't asked again for a season")
+def _():
+    m, s = Memory(), fort_a()
+    act = {"type": "squad_trim", "disband": 211, "count": 10}
+    AS.book_disband(act, {"ok": True, "dry_run": True}, m, D.abs_tick(s))
+    AS.book_disband(act, {"ok": False, "rejected": True}, m, D.abs_tick(s))
+    assert trims(s, m)[0][0].action["disband"] == 211
+    AS.book_disband(act, {"ok": True, "kept": 1}, m, D.abs_tick(s))
+    assert "disband" not in trims(s, m)[0][0].action
+    assert trims(fort_a(15), m)[0][0].action.get("disband") not in (None, 211)
+
+
+@test("the training squad's volunteers never push the workers under 45%")
+def _():
+    from planner_training import training_cap
+    s = D.at(124, D.seven(), total=105, adults=101)
+    s["military"].update(soldiers=52, soldiers_all=52)
+    assert training_cap(s, CFG) == 3 and off(lambda: training_cap(s, CFG)) > 3
+    s["military"].update(soldiers=20, soldiers_all=20)
+    assert training_cap(s, CFG) == off(lambda: training_cap(s, CFG))
+
+
+@test("the guard's draft: only as many as the guard lacks may be the best at a trade")
+def _():
+    s = D.at(0, [dict(D.squad(10, 2))], total=60, adults=56)
+    s["military"]["soldiers"] = 2
+    acts = [p.action for p in D.by(plan(s, Memory())[0], "squad_fill")]
+    assert acts and acts[0]["guard"] is True and acts[0]["count"] == 1, acts
+
+
+@test("off duty: who, by whom, until when; who may rest without leaving fewer than 3 at training")
+def _():
+    from planner_off_duty import may_rest, off_duty
+    s, m = fort_a(), Memory()
+    m.squads_made = list(MADE)
+    now, qs = D.abs_tick(s), s["military"]["squads"]
+    s["military"]["routines"] = ["Off duty", "Constant training", "Ready"]
+    for q in qs:
+        q["routine"] = "Constant training"
+    a, b, c, d = (q["id"] for q in qs[:4])
+    qs[0]["routine"] = qs[1]["routine"] = "Ready"
+    qs[2]["routine"] = qs[3]["routine"] = "Off duty"
+    AS.gear_mem(m).update(rested_at={str(a): now - 5}, off_at={str(c): now - 7})
+    got = off_duty(s, m, CFG)
+    assert {k: v["by"] for k, v in got.items()} == {a: "ai", b: "player", c: "ai", d: "player"}, got
+    assert got[a]["until"] == now - 5 + 28 * D.DAY and got[c]["since"] == now - 7 and got[b]["until"] is None
+    assert set(may_rest(s, m, CFG)) == {q["id"] for q in qs[4:]}
+    s["military"]["squads"] = qs[:5]
+    assert may_rest(s, m, CFG) == []                            # the last one training
+    s["military"]["squads"] = qs
+    s["civ_alert"] = True
+    assert may_rest(s, m, CFG) == []
+
+
 @test("may_draft, by the report; the bridge is told the switch")
 def _():
     s = fort_a()
@@ -198,6 +285,7 @@ for i = 1, 40 do man(i) end
 units[1].skills = {FORGE_WEAPON = 9}; units[2].skills = {FORGE_WEAPON = 4, COOK = 3}; units[3].skills = {COOK = 8, SMELT = 1}
 units[4].skills = {MINING = 3}; units[4].status.labors[1] = false          -- a miner no more
 units[5].skills = {MINING = 12}
+labors.SURGERY = 8; for i = 1, 40 do units[i].status.labors[8] = true end; units[9].skills = {SURGERY = 6}
 man(50, {AXE = 2}); man(51); man(52, {AXE = 9}); man(53, {SWORD = 1}); squad(100, {50, 51, 52, 53})
 man(60, {AXE = 12}); man(61, {HAMMER = 7}); squad(101, {60, 61})
 local fort = {squads = zl(100, 101), positions = {own = zl({id = 1, code = 'MILITIA_CAPTAIN'}),
@@ -233,18 +321,27 @@ env.reqscript = function(n)
 end
 assert(load(army_src, 'ai-army', 't', env))()
 local K = env.kept_trades()
-assert(K[1] == 'weaponsmith' and K[2] == 'cook' and K[3] == 'smelter' and K[5] == 'miner' and not K[4] and not K[8], 'kept')
+local _, last = env.trades_read()
+assert(last[9] and last[3] and last[5] and not last[2] and not last[1], 'the last at it')
+assert(K[9] == 'surgeon' and K[1] == 'weaponsmith' and K[2] == 'cook' and K[3] == 'smelter' and K[5] == 'miner' and not K[4] and not K[8], 'kept')
 local function may(i) return (env.may_draft(units[i])) end
 assert(may(8) and not may(1) and not may(6) and not may(7) and not may(50))
 assert(select(2, env.may_draft(units[5])):find('miner'))
 -- the report: who can walk where, who is good at what
 local r = env.report()
 assert(r.squads[1].office == 'MILITIA_CAPTAIN' and r.squads[1].vets == 1 and r.squads[1].here == 4 and r.squads[1].arms.AXE.n == 2)
-assert(r.squads[1].walks[1] == 7 and r.squads[1].no_walk[1] == 8 and #r.kept == 4, #r.kept)
+assert(r.squads[1].walks[1] == 7 and r.squads[1].no_walk[1] == 8 and #r.kept == 5, #r.kept)
 -- a squad home whole: the veteran to the other squad, its rooms given up
 assert(env.disband({disband = 100, into = {101}, dry_run = true}).moved[1].unit_id == 52 and units[50].military.squad_id == 100)
 units[51].gone = true
 assert(env.disband({disband = 100}).error:find('away')); units[51].gone = nil
+assert(env.disband({disband = 100, into = {101}, most = 2}).rejected and units[50].military.squad_id == 100, 'more than may go')
+local add = env.dfhack.military.addToSquad                 -- the other squad won't have the veteran: he stays where he was
+env.dfhack.military.addToSquad = function(id, s, at) return s ~= 101 and add(id, s, at) end
+local half = env.disband({disband = 100, into = {101}})
+assert(half.ok and half.kept == 1 and not half.disbanded and #half.removed == 3 and units[52].military.squad_id == 100)
+env.dfhack.military.addToSquad = add
+for i, id in ipairs({50, 51, 53}) do add(id, 100, ({0, 1, 3})[i]) end
 local d = env.disband({disband = 100, into = {101}})
 assert(d.ok and d.disbanded == 100 and #d.removed == 3 and d.moved[1].unit_id == 52 and units[52].military.squad_id == 101)
 assert(units[52].military.squad_position == 2 and out_of[1] == '100:7' and squads[100].positions[0].occupant == -1)
@@ -261,6 +358,36 @@ def _():
     need_lua()
     from lupa.lua53 import LuaRuntime
     assert LuaRuntime(unpack_returned_tuples=True).execute(LUA, (ROOT / "lua" / "ai-army.lua").read_text(encoding="utf-8")) == "ok"
+
+
+GUARD = r"""
+-- 1 and 2 plain, 3 the best cook (others cook too), 4 the only smith
+citizens = {dwarf(4), dwarf(3), dwarf(1), dwarf(2)}
+KEPT, LAST = {[3] = 'cook', [4] = 'weaponsmith'}, {[4] = true}
+local function ask(n, guard) added = {}; squad(8); return env.fill(10, n, tostring, nil, nil, nil, nil, guard) end
+local r = ask(2, true)
+assert(r.ok and got() == '1,2', got())              -- the plain ones first, the guard's draft too
+r = ask(3, true)
+assert(r.ok and got() == '1,2,3', got())            -- then one of the best, never the last at it
+r = ask(4, true)
+assert(got() == '1,2,3' and r.kept_out["the fort's trades"] == 1, got())
+r = ask(4, false)
+assert(got() == '1,2' and r.kept_out["the fort's trades"] == 2, got())
+return 'ok'
+"""
+
+
+@test("lua fill: the guard of 3 takes a kept trade's man after everyone else, the last smith never")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    import test_item4_draft_keep as K
+    head = K.FILL_CASE[:K.FILL_CASE.index("-- B: the tavern keeper")]
+    said = "if name == 'ai-tantrums' then return T end"
+    assert said in head
+    head = head.replace("local env =", "local KEPT, LAST = {}, {}\nlocal env =", 1).replace(
+        said, said + " if name == 'ai-army' then return {trades_read = function() return KEPT, LAST end} end")
+    assert LuaRuntime(unpack_returned_tuples=True).execute(head + GUARD, K.module_src("ai-military.lua")) == "ok"
 
 
 if __name__ == "__main__":

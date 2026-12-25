@@ -72,6 +72,22 @@ def _():
     assert not [a for a in given(s, m) if a["squad_id"] == 211]
 
 
+@test("review: a room the game refused is not asked again for weeks: another, then the next squad's turn")
+def _():
+    m, s = Memory(), None
+    for day in (0, 4):
+        s = fort(day, ALL, {211: [718], 214: [718]})
+        ST.note_skill(s, m, CFG)
+    seen = []
+    for _i in range(6):
+        a = given(s, m)
+        if not a:
+            break
+        seen.append((a[0]["squad_id"], a[0]["zone_id"]))
+        ST.book_room(a[0], {"ok": False}, m, D.abs_tick(s))
+    assert len(set(seen)) == len(seen) and {i for i, _z in seen} >= {211, 214}, seen
+
+
 @test("run200: three of four ranges empty: the crossbow squad gets a second one, not a third")
 def _():
     s = fort(0, ALL)

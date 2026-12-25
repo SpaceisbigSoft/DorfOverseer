@@ -25,7 +25,8 @@ from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, is_ranged
 from planner_gear_state import gear_mem, on
 
-__all__ = ["CONFIG", "may_draft", "workers_floor", "held_numbers", "army_trim", "army_mode", "fill_first", "book_disband"]
+__all__ = ["CONFIG", "may_draft", "workers_floor", "held_numbers", "army_trim", "army_mode", "fill_first", "book_disband",
+           "volunteers_room"]
 
 CONFIG = {
     "gear_afford_on": True,            # (0.110 1.8) all of the above
@@ -33,6 +34,7 @@ CONFIG = {
     "gear_afford_margin": 3,           # soldiers over the number before any goes home...
     "gear_afford_week": 6,             # ...then this many a week
     "gear_afford_squad_days": 14,      # a green squad home whole, one in so many days
+    "gear_afford_stuck_days": 84,      # one the game kept (some of it): not asked again so long
     "gear_afford_green": 5.0,          # mean weapon skill under this: green
 }
 WEEK = 7 * TICKS_PER_DAY
@@ -61,6 +63,21 @@ def workers_floor(s: dict, cfg: dict, adults: int, before: int) -> int:
     mil = _d(s.get("military"))
     apart = max(0, (_n(mil.get("soldiers_all")) or 0) - (_n(mil.get("soldiers")) or 0))
     return max(before, math.ceil(adults * float(cfg.get("gear_afford_workers", 0.45)) - 1e-9) + apart)
+
+
+def volunteers_room(s: dict, cfg: dict) -> int | None:
+    """How many more may join the training squad before the workers are under their share (None: no bound).
+    Its volunteers came on top of a full army, and as many soldiers were sent home for them."""
+    if not on(cfg, "gear_afford_on"):
+        return None
+    a, mil = _n(_d(s.get("dwarves")).get("adults")), _d(s.get("military"))
+    have = _n(mil.get("soldiers_all"))
+    have = _n(mil.get("soldiers")) if have is None else have
+    if not a or a < 0 or have is None:
+        return None
+    from planner_recovery import soldiers_away
+    a += soldiers_away(s)
+    return max(0, a - math.ceil(a * float(cfg.get("gear_afford_workers", 0.45)) - 1e-9) - have)
 
 
 def held_numbers(s: dict, memory, cfg: dict, want: int, floor_: dict, cap: int | None) -> tuple[int, int]:
@@ -109,24 +126,29 @@ def _home_whole(s: dict, memory, cfg: dict, squads: list, over: int, now: int) -
     if isinstance(t, int) and 0 <= now - t < float(cfg.get("gear_afford_squad_days", 14)) * TICKS_PER_DAY:
         return None
     rows = {r.get("id"): r for r in _l(_d(s.get("army")).get("squads")) if isinstance(r, dict)}
+    stuck, wait = _d(gear_mem(memory).get("stuck")), float(cfg.get("gear_afford_stuck_days", 84)) * TICKS_PER_DAY
     for q in _green(s, memory, cfg, squads):
-        r = _d(rows.get(q["id"]))
+        r, t = _d(rows.get(q["id"])), stuck.get(str(q["id"]))
         if (r.get("office") != "MILITIA_CAPTAIN" or r.get("away") or r.get("here") != q["members"]
-                or int(q["members"]) - int(_n(r.get("vets")) or 0) > over):
+                or isinstance(t, int) and 0 <= now - t < wait):
             continue
-        into = [x["id"] for x in squads if x.get("id") != q["id"] and x.get("ai_uniform") and not is_ranged(x)
+        into = [x for x in squads if x.get("id") != q["id"] and x.get("ai_uniform") and not is_ranged(x)
                 and not x.get("orders") and not x.get("training") and x.get("leader")
                 and 0 < int(x.get("members") or 0) < min(10, int(x.get("size") or 10))
-                and _skill(x) >= float(cfg.get("gear_afford_green", 5.0))]
-        return q, into[:6]
+                and _skill(x) >= float(cfg.get("gear_afford_green", 5.0))][:6]
+        # only the veterans who find a place stay soldiers: the others count among those who go
+        places = sum(min(10, int(x.get("size") or 10)) - int(x["members"]) for x in into)
+        if int(q["members"]) - min(int(_n(r.get("vets")) or 0), places) <= over:
+            return q, [x["id"] for x in into]
     return None
 
 
 def army_trim(s: dict, memory, cfg: dict, have: int, want: int, squads: list, mil: dict, militarism: float,
               floor_: dict, any_reach: bool, berserk_now: bool, proposals: list, notes: list, tag: str = "") -> None:
     """`have` soldiers, `want` the held number: a green squad home whole, or a few men, or why none now."""
-    over, now = have - want, abs_tick(s)
-    begun = _trimmed(memory, now, 28) > 0
+    from planner_military_squads import civilian_cap
+    over, now, cap = have - want, abs_tick(s), civilian_cap(s, cfg)
+    begun = _trimmed(memory, now, 28) > 0 or (cap is not None and have > cap)      # (the workers' share has no margin)
     if over <= 0 or (over <= int(cfg.get("gear_afford_margin", 3)) and not begun):
         return
     head = f"{have} soldiers, the fort wants {want}"
@@ -139,7 +161,7 @@ def army_trim(s: dict, memory, cfg: dict, have: int, want: int, squads: list, mi
     whole = _home_whole(s, memory, cfg, squads, over, now)
     if whole:
         q, into = whole
-        act = {"type": "squad_trim", "count": int(q["members"]), "disband": q["id"]}
+        act = {"type": "squad_trim", "count": int(q["members"]), "disband": q["id"], "most": over}
         if into:
             act["into"] = into
         proposals.append(Proposal("squad_trim", act,
@@ -152,13 +174,12 @@ def army_trim(s: dict, memory, cfg: dict, have: int, want: int, squads: list, mi
     if room <= 0:
         notes.append(f"{head}: {week} sent home this week already: more next week")
         return
-    from planner_military_squads import civilian_cap
     act = {"type": "squad_trim", "count": min(over, int(cfg.get("max_trim_per_cycle", 2)), room)}
     veterans = militarism >= cfg["trim_veterans_militarism"]
     who = "the unhappiest and least skilled first"
     if veterans:
-        green = green_left(mil, cfg, have)
-        cap = civilian_cap(s, cfg)
+        green = _n(_d(s.get("army")).get("green"))                  # the bridge's own look; an older one: reckoned
+        green = green_left(mil, cfg, have) if green is None else green
         act["longing_too"] = True
         if green is not None and green <= 0 and (cap is None or have <= cap):
             notes.append(f"{head}: all of them are veterans or squad leaders, and workers enough are left: they stay")
@@ -186,8 +207,15 @@ def fill_first(cfg: dict, open_: list) -> list:
 
 def book_disband(action: dict, reply: dict, memory, now) -> None:
     """(the feature's record hook)"""
-    if _d(action).get("type") == "squad_trim" and action.get("disband") is not None and isinstance(now, int):
-        gear_mem(memory)["disbanded_at"] = now
+    if (_d(action).get("type") != "squad_trim" or action.get("disband") is None or not isinstance(now, int)
+            or action.get("dry_run") or _d(reply).get("dry_run") or memory is None):
+        return
+    m, sid = gear_mem(memory), str(action["disband"])
+    if reply.get("ok") is True:
+        m["disbanded_at"] = now                          # its men are home, or most of them: the pace goes by them
+    if reply.get("kept") or (reply.get("ok") is False and not reply.get("rejected")):
+        m["stuck"] = {k: t for k, t in _d(m.get("stuck")).items() if isinstance(t, int) and now - t < 336 * TICKS_PER_DAY}
+        m["stuck"][sid] = now                            # its leader wouldn't go: no more asked of this one
 
 
 def army_mode(s: dict, cfg: dict, proposals: list) -> None:

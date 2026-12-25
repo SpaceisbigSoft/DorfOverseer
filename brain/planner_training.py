@@ -138,7 +138,12 @@ def prepare_training(s: dict, cfg: dict = PLANNER_CONFIG) -> None:
 
 def training_cap(s: dict, cfg: dict) -> int:
     adults = _int(_d(s.get("dwarves")).get("adults")) or 0
-    return min(cfg["training_squad_max"], adults // max(1, cfg["training_squad_adults_per"]))
+    cap = min(cfg["training_squad_max"], adults // max(1, cfg["training_squad_adults_per"]))
+    from planner_army_size import volunteers_room           # (0.110 1.8) no volunteer past the workers' 45%
+    room = volunteers_room(s, cfg)
+    if room is None:
+        return cap
+    return min(cap, room + sum(_int(q.get("members")) or 0 for q in training_squads(s)[:1]))
 
 
 def _allowed(s: dict, cfg: dict) -> tuple[bool, str]:

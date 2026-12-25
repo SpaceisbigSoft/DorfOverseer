@@ -6,6 +6,7 @@ import planner_fight_record as fr
 FEATURE = {
     "name": "fightrec",
     "config": dict(fr.CONFIG),
+    "off": fr.off,
     "note_cycle": fr.note_cycle,
     "record": fr.note_order,
     "journal": fr.closed,

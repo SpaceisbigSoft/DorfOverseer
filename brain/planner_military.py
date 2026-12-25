@@ -479,7 +479,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
             if home:
                 act["avoid"] = home
             if afford and have < cfg.get("guard_min_soldiers", 3):
-                act["guard"] = True           # (0.110 1.8) the guard of 3 may take one of the best at a trade
+                act["guard"] = True           # (0.110 1.8) the guard of 3 may take one of the best at a trade...
+                act["count"] = count = min(count, cfg.get("guard_min_soldiers", 3) - have)        # ...no one after it
             from planner_draft_pool import draft_pool_left     # (R30c item24)
             pool = None if act.get("guard") else draft_pool_left(mil, home)
             if pool == 0 and q.get("leader"):

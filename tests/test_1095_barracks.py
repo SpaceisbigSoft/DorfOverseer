@@ -95,6 +95,12 @@ assert(#MIL.barracks_report()[1].squads == 0)
 r = MIL.assign_barracks(10, 1)
 assert(r.ok and rooms[1] == 14, r.error)
 assert(MIL.assign_barracks(10, 1).rejected, 'it uses it')
+-- (0.110) a row for its gear alone: no room to train in; given one, and the gear stays
+zones[3].squad_room_info = zl({squad_id = 10, mode = {whole = 9}})
+b = MIL.barracks_report()
+assert(#b[3].squads == 0 and b[3].left[1] == 10)
+r = MIL.assign_barracks(10, 3)
+assert(r.ok and rooms[3] == 15, tostring(r.error or rooms[3]))
 zones[1].squad_room_info[0].mode = nil                       -- a mode that can't be read: in use, as before
 assert(MIL.barracks_report()[1].squads[1] == 10)
 return 'ok'
