@@ -240,13 +240,14 @@ def _():
     m.action_log = {refusal_key(p): [now - i * 3 * 1200 for i in range(112)]}
     assert _loop_count(m, p, now) is None
     from lupa.lua53 import LuaRuntime
-    G = LuaRuntime().execute("""local text = ...
+    lu = LuaRuntime()
+    G = lu.execute("""local text = ...
         S = {errands_set = function(v) S.ERRANDS = v end}
         reqscript = function() return S end
         assert(load(text))()
         return FEATURE""", (ROOT / "lua" / "ai-feat-missions.lua").read_text(encoding="utf-8"))
     for dry in (True, False):
-        r = G.actions.mission_opts({"row_ticks": True, "dry_run": dry})
+        r = G.actions.mission_opts(lu.table_from({"row_ticks": True, "dry_run": dry}))
         assert (r.stale and r.stale[1], r.invalidates and r.invalidates[1]) == ((None, None) if dry else ("missions", "missions"))
 
 
