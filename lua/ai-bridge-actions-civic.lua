@@ -469,7 +469,7 @@ function act_send_mission(a)
     -- here: start() answers ok at once, and a run that stopped at its first
     -- step still refused their peace for good
     local r = reqscript('ai-mission-send').start({goal = goal, site_id = site, squad_ids = squads, hf_id = hf,
-                                                  artifact_id = art, dry_run = a.dry_run == true,
+                                                  artifact_id = art, dry_run = a.dry_run == true, or_explore = a.or_explore,
                                                   attacks = owner and {owner[1], owner[2]} or nil})
     return r
 end

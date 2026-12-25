@@ -214,7 +214,7 @@ def _():
 def _():
     import test_106_missions as M
     rows = [M.TR.site(4, 26, 12, pop=4, relation="TotalWar"), M.TR.site(6, 27, 14, pop=9, relation="TotalWar")]
-    rows[0]["folk"], rows[1]["folk"] = 0, 9
+    rows[0]["folk"], rows[1]["folk"] = None, 0          # (0.113) no count: ten of eleven had no "Raid"; a count of 0 was raided 60 times
     first = lambda cfg: M.PR.raid_candidates(M.fort(rows), cfg, M.mem())[0][0]["site_id"]  # noqa: E731
     assert first(M.CFG) == 6 and first(dict(M.CFG, missions_party_on=False)) == 4
 

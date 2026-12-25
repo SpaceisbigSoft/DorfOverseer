@@ -918,6 +918,12 @@ STEP_DEFS.intent = {name = 'intent', read_retry = true,
         if ERRANDS and r == 'not_found' and (run.read_waited or 0) >= READ_WAIT_FRAMES and G.intent ~= 'EXPLORE'
                 and #find_words(rows, 'Free captives', {x0 = x0}) > 0 then
             run.offers = st.intent == 'EXPLORE' and 'EXPLORE' or nil       -- (Findkiss: DF's own choice there)
+            -- (0.113) the squads are chosen and the screen is open: they explore it, as DF has it chosen already
+            if run.offers and run.or_explore and G.default_intent then
+                run.instead, run.goal, run.intent, run.attacks = run.goal, 'explore', 'EXPLORE', nil
+                left(run, 'intent: EXPLORE, DF offers no ' .. run.instead .. ' here')
+                return true
+            end
             return false, 'not_offered', why
         end
         if not ok then return false, r, why end

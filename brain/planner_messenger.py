@@ -35,7 +35,8 @@ ENVOY_GOALS = ("improve_trade", "open_trade", "request_peace")
 
 # (0.110) switches a config without them has off: older configs must behave as they did
 OPT_IN = ("missions_turns_on", "missions_errands_on", "missions_away_ours_on", "missions_peace_envoy",
-          "missions_outcomes_on", "missions_need_on", "missions_explore_folk_on", "missions_peace_any")
+          "missions_outcomes_on", "missions_need_on", "missions_explore_folk_on", "missions_peace_any",
+          "missions_or_explore_on")
 
 
 def on(key: str, cfg=None) -> bool:

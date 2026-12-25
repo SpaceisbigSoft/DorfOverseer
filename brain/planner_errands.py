@@ -121,6 +121,9 @@ def note_turns(s: dict, memory, cfg=None) -> None:
             continue                                 # (booked once: a refusal is not told again to a new owner)
         b["last"][g] = t
         k, who = str(sid), target_key(g, o)
+        if g == "explore" and o.get("instead") in WAR_GOALS:      # (0.113) the attack asked for had no row there
+            e = _d(b["never"].get(k))
+            b["never"][k] = {"at": t, "owner": _owner_now(s, sid), "goals": sorted({o["instead"], *_l(e.get("goals"))}), "offers": "EXPLORE"}
         if o.get("result") == "sent":
             if g in WAR_GOALS + ("explore", "rescue", "recover_artifact"):
                 if _int(o.get("sent_ac")) is None:   # (an older bridge doesn't say which mission it made)

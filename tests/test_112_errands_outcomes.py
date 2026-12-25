@@ -93,12 +93,12 @@ def _():
 
 @test("Findkiss: nobody who can speak lives there: explored at once; not when the count is unknown, at peace or too far")
 def _():
-    s, m = fort([CAMP]), mem()
-    p, notes = raid(s, m)
+    s, m, on = fort([CAMP]), mem(), {**CFG, "missions_explore_folk_on": True}
+    p, notes = raid(s, m, on)
     assert p and (p[0].action["goal"], p[0].action["site_id"]) == ("explore", 7), notes
     for kw in ({"folk": None}, {"folk": 3}, {"relation": "Peace", "civ_id": 20, "owner_id": 20}, {"dist": 41}):
-        assert PE.explore_targets(fort([{**CAMP, **kw}]), m, CFG) == [], kw
-    assert PE.explore_targets(s, m, {**CFG, "missions_explore_folk_on": False}) == []
+        assert PE.explore_targets(fort([{**CAMP, **kw}]), m, on) == [], kw
+    assert PE.explore_targets(s, m, CFG) == []                      # (0.113) off: the count says nothing of what DF offers
 
 
 @test("a site without \"Explore\" is passed over for good; the next one is explored, the goal waits for nothing")
@@ -107,7 +107,8 @@ def _():
     s["missions"]["send"]["last_by_goal"] = {"explore": {"goal": "explore", "result": "stopped", "step": "intent", "reason": "not_offered",
                                                          "site_id": 7, "tick": abs_tick(s)}}
     PE.note_turns(s, m, CFG)
-    assert goes(s, m)["site_id"] == 8 and goes(later(s, 900), m)["site_id"] == 8
+    on = {**CFG, "missions_explore_folk_on": True}
+    assert goes(s, m, on)["site_id"] == 8 and goes(later(s, 900), m, on)["site_id"] == 8
     assert not PE.refused_here(s, 7, m, "raid")
 
 

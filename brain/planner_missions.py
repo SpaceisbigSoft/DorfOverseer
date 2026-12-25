@@ -375,6 +375,8 @@ def _mission_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
                 action[k] = target[k]
         if goal in OFFENSIVE_GOALS and target.get("policy"):
             action["policy"] = target["policy"]      # (0.105.47, J17) why the bridge may let it go
+            if goal == "raid" and on("missions_or_explore_on", cfg) and "explore" in allowed_goals(s):
+                action["or_explore"] = True          # (0.113) no civilized soul there: explored on the same visit
         proposals.append(Proposal("mission", action,
                                   f"send {names} ({sent} soldiers; {reserve} stay home) to {what}, by the World "
                                   "screen" + (f": {target['why']}" if target.get("why") else ""), 7))
