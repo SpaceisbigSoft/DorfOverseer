@@ -4,12 +4,12 @@ Six read-only scripts (`tools/probes/*.lua`) ask a loaded save what no log says.
 
 ## Before the first time (the main chat does this)
 1. Push the branch, or merge it.
-2. Bring the clone in the log folder, `Work\DorfOverseer`, to that commit (`git fetch`, then `git checkout <commit>`). The launcher and the code are in it. The forts' own folders need nothing: no delivery, no install.
-3. In the clone: `python tools\probe_copies.py --check`. It changes nothing and says which saves it would copy and what is in the way.
+2. Put the code on the PC: an unpacked copy of the branch in the log folder's `Work\DorfOverseer-0.110` (25 Dec: done), so that the clone `Work\DorfOverseer` stays on `main` for releases. The launcher takes the code of the folder it lies in. The forts' own folders need nothing: no delivery, no install.
+3. In that folder, if wanted: `python tools\probe_copies.py --check`. It changes nothing and says which saves it would copy and what is in the way.
 
 ## The run (the owner)
 1. End the recording and close OBS. Stop the keepers and close every Dwarf Fortress.
-2. Open `Dorf AI Overseer\Work\DorfOverseer\tools\launch` in the log folder and double-click **Run the probes.bat**. A copy of that file in Documents works too.
+2. Open `Dorf AI Overseer\Work\DorfOverseer-0.110\tools\launch` in the log folder and double-click **Run the probes.bat**.
 3. Leave the game's window alone. About 5 to 20 minutes a fort (an estimate, never timed). A opens and closes first, then B.
 4. At the end the window names the folder: `Work\probes-<date>\`. Open `summary.md` there.
 
