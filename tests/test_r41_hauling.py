@@ -477,9 +477,9 @@ def _():
     assert r["ok"] and r["dry_run"] and u1.flags4.only_do_assigned_jobs is False, r
     r = py(env.relieve_cooks(T(lua, [1, 4]), False, False))
     assert r["ok"] and len(r["cooks"]) == 2, r
-    assert u1.flags4.only_do_assigned_jobs is True and labors(env, u1) == []
+    assert u1.flags4.only_do_assigned_jobs is False and labors(env, u1) == []      # (0.109.5) no mark
     st = w.site["ai-overseer/hauling"]
-    assert st.cooks["1"] and st.cooks["4"] and st.relieved["1"] is not None
+    assert st.cooks["1"] and st.cooks["4"] and st.off["1"] is not None and st.relieved["1"] is None
     assert env.key_reason(u1, st) == "cook" and env.key_reason(u1) is None
     h = py(env.report())["haulers"]
     assert h["relieved_stale"] == 0, h                  # key workers: not given back by the stale rule

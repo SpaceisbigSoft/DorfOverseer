@@ -19,6 +19,10 @@ local inc, usable = REPORT_PART_LOCALS.inc, REPORT_PART_LOCALS.usable
 -- hauling labour on, away_days = days on other work (not the kitchen, not
 -- eating, drinking or sleeping) since first seen so}; and the ids the AI
 -- keeps at the kitchen (ai-hauling's state, `cooks`).
+-- (0.109.5) Never a member of the recreation burrow: his labours are off on
+-- purpose, and asked for he got them back for a day, again and again (C, 24
+-- Dec: 110 of 121 asks). One whose hauling the AI switched off (`off`) doesn't
+-- haul, though DF gave it back since the last look (ai-hauling puts it off).
 COOK_AWAY = COOK_AWAY or {}      -- id -> tick first seen at other work (kept across reloads)
 local COOK_OK_JOBS = {PrepareMeal = true, Eat = true, DrinkItem = true, Sleep = true, Rest = true,
                       GoShopping = true, GoShopping2 = true, FillWaterskin = true, FillWaterskin2 = true}
@@ -27,13 +31,19 @@ local HAULS = {'HAUL_STONE', 'HAUL_WOOD', 'HAUL_BODY', 'HAUL_FOOD', 'HAUL_REFUSE
 function free_cooks()
     local list = {}
     local now = df.global.cur_year * 403200 + df.global.cur_year_tick
+    local rest, st = {}, {}
+    pcall(function() rest = reqscript('ai-labor').rec_member_ids() or {} end)
+    pcall(function() st = dfhack.persistent.getSiteData('ai-overseer/hauling', {}) or {} end)
+    local off = type(st) == 'table' and type(st.off) == 'table' and st.off or {}
     for _, u in ipairs(report_citizens(true)) do
         local ok, row = pcall(function()
+            if rest[u.id] then return nil end
             if not (dfhack.units.isAdult(u) and dfhack.units.isSane(u)) or (u.military.squad_id or -1) >= 0 then return nil end
             local r = dfhack.units.getNominalSkill(u, df.job_skill.COOK, true) or 0
             if r <= 0 then return nil end
             local hauls = false
             for _, l in ipairs(HAULS) do if u.status.labors[df.unit_labor[l]] then hauls = true end end
+            if off[tostring(u.id)] then hauls = false end
             local j = u.job.current_job
             local jt = j and df.job_type[j.job_type] or nil
             local away = 0
@@ -53,7 +63,6 @@ function free_cooks()
     for i = 1, math.min(3, #list) do top[i] = list[i] end
     local staffed = {}
     pcall(function()
-        local st = dfhack.persistent.getSiteData('ai-overseer/hauling', {})
         for k in pairs(type(st) == 'table' and type(st.cooks) == 'table' and st.cooks or {}) do
             table.insert(staffed, tonumber(k))
         end

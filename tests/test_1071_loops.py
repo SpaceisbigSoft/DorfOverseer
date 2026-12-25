@@ -102,6 +102,7 @@ def _():
     p["shaft_stairs"] = LUA.table_from({1: LUA.table_from({"x": 60, "y": 50, "z": 19, "key": "i"}),
                                         2: LUA.table_from({"x": 60, "y": 50, "z": 18, "key": "u"})})
     p["gallery"] = LUA.table_from({1: LUA.table_from({"x": 59, "y": 50})})
+    p["held"] = LUA.table_from({"z": 18, "stair": LUA.table_from({"x": 60, "y": 50})})     # (0.109.5) held by its record
     W.set(60, 50, 19, LUA.table_from({"designated": True, "dig_text": "i"}))
     W.set(59, 50, 20, LUA.table_from({"designated": True, "dig_text": "d"}))
     g.set_jobs(LUA.table_from({1: D37.job(60, 50, 19), 2: D37.job(59, 50, 20), 3: D37.job(50, 50, 20),

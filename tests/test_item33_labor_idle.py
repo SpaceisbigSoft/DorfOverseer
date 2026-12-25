@@ -228,4 +228,5 @@ def _():
     assert "relieve_cooks(ids, a.back == true" in civ
 
 
-finish()
+if __name__ == "__main__":
+    finish()

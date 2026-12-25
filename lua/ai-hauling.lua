@@ -561,6 +561,7 @@ local function haulers(st, game, mine)
                  by = {}, specialists = {}, relievable = 0, relieved = 0, relieved_stale = 0}
     local cands, keys = {}, {}
     local yours, relieved, off = st.yours or {}, st.relieved or {}, st.off or {}
+    local cooks = type(st.cooks) == 'table' and st.cooks or {}
     for _, u in ipairs(report_citizens(true)) do
         if grown(u) and not in_squad(u) then
             out.civilians = out.civilians + 1
@@ -569,7 +570,7 @@ local function haulers(st, game, mine)
             local n = hauls(u)
             local why = key_reason(u, st)
             local k = tostring(u.id)
-            if off[k] then out.light = (out.light or 0) + 1 end
+            if off[k] and not cooks[k] then out.light = (out.light or 0) + 1 end   -- (0.109.5) a kept cook is cook_staff's, not hauling_relieve_on's
             if relieved[k] or off[k] then
                 out.relieved = out.relieved + 1
                 if not why then out.relieved_stale = out.relieved_stale + 1 end
@@ -793,8 +794,9 @@ function relieve_haulers(count, back, dry_run, txt, shrink, light)
         for _, from in ipairs(light and {st.off} or {st.relieved, st.off}) do
             for k in pairs(from) do
                 local u = df.unit.find(tonumber(k))
-                if u then
-                    table.insert(list, {id = u.id, unit = u, key = key_reason(u, st) and 1 or 0, light = from == st.off})
+                local why = u and key_reason(u, st)
+                if u and not (light and type(st.cooks) == 'table' and st.cooks[k]) then
+                    table.insert(list, {id = u.id, unit = u, key = why and 1 or 0, light = from == st.off})
                 end
             end
         end
@@ -858,19 +860,40 @@ end
 -- want good meals: C (25 Nov) had its skill-17 cook hauling while a 9 cooked,
 -- A a skill-11 cook with the cooking labour off. `ids`: the cooks (the
 -- brain's pick, the best two); each gets the cooking labour (ai-labor
--- give_labor) and is taken off hauling: off the AI's haulers detail, or
--- marked a specialist ("only do assigned work details": the game's
--- "everybody" details, hauling among them, stop giving him labours; a
--- labour no detail carries, as cooking, stays). Remembered (st.cooks, and
--- st.relieved as any key worker the AI relieved), so they are key workers
--- (key_reason 'cook') and the hauling rules leave them so. A cook kept
+-- give_labor) and is taken off hauling. Remembered (st.cooks), so they are key
+-- workers (key_reason 'cook') and the hauling rules leave them so. A cook kept
 -- before but not in `ids` now, or every one with back = true, is given
 -- hauling back and forgotten.
+-- (0.109.5) No specialist mark: his hauling alone goes off (st.off, off again
+-- at each report), as the other key workers'. DF takes every labour no detail
+-- carries, cooking among them, from a marked dwarf when it works the labours
+-- out anew: 24 Dec, the best cook was asked for again within 3 days of 48 of
+-- the 50 narrow_detail days, and with him the kitchens at his skill had
+-- nobody. One the AI marked before is unmarked here. And never a member of the
+-- recreation burrow: his labours are off on purpose (ai-society-burrows takes
+-- them off at every report): most of C's 121 asks gave a cook at rest his
+-- labour back for a day.
+COOK_LIGHT_ON = true          -- false: marked as before 0.109.5
+
+-- The AI's mark off a cook, and with it what the mark cost him: his labours
+-- worked out anew, those he had kept on, cooking first of all.
+local function unmark_cook(st, u, L)
+    st.relieved[tostring(u.id)] = nil
+    local had = {}
+    pcall(function() for l, on in pairs(u.status.labors) do if on == true then table.insert(had, l) end end end)
+    set_specialist(u, false)
+    if dfhack.units.setAutomaticProfessions then pcall(dfhack.units.setAutomaticProfessions, u) end
+    for _, l in ipairs(had) do pcall(function() u.status.labors[l] = true end) end
+    if L and L.give_labor then pcall(L.give_labor, u, 'COOK') end
+    sync_hauling(u)
+end
+
 function relieve_cooks(ids, back, dry_run, txt)
     local st = state()
     local game, mine = find_details(st)
     settle(st, mine)
     st.cooks = type(st.cooks) == 'table' and st.cooks or {}
+    st.off = type(st.off) == 'table' and st.off or {}
     local want = {}
     if not back then
         for _, id in ipairs(ids or {}) do
@@ -881,26 +904,35 @@ function relieve_cooks(ids, back, dry_run, txt)
     local okt, now = pcall(U.abs_tick)
     local L
     pcall(function() L = reqscript('ai-labor') end)
-    local kept, back_names, cook_on = {}, {}, {}
-    for k in pairs(st.cooks) do
+    local rest = {}
+    pcall(function() rest = L.rec_member_ids() or {} end)
+    local kept, back_names, cook_on, resting = {}, {}, {}, {}
+    local was = {}
+    for k in pairs(st.cooks) do table.insert(was, k) end
+    for _, k in ipairs(was) do
         if not want[k] then
             local u = df.unit.find(tonumber(k))
             if u then table.insert(back_names, name_of(u, txt)) end
             if not dry_run then
-                if u and st.relieved[k] then
-                    set_specialist(u, false)
-                    sync_hauling(u)
+                if u and rest[u.id] then
+                    if st.relieved[k] then set_specialist(u, false) end   -- (at rest: his labours come back when he goes out)
+                elseif u and st.relieved[k] then
+                    unmark_cook(st, u, L)
+                elseif u and st.off[k] and not dfhack.units.isDead(u) then
+                    light_end(st, u)
                 end
-                st.relieved[k] = nil
-                st.cooks[k] = nil
+                st.relieved[k], st.off[k], st.cooks[k] = nil, nil, nil
             end
         end
     end
     for k in pairs(want) do
         local u = df.unit.find(tonumber(k))
-        if u and grown(u) and not in_squad(u) and not dfhack.units.isDead(u) then
+        if u and rest[u.id] then
+            table.insert(resting, name_of(u, txt))
+        elseif u and grown(u) and not in_squad(u) and not dfhack.units.isDead(u) then
             table.insert(kept, name_of(u, txt))
             if not dry_run then
+                if COOK_LIGHT_ON and st.relieved[k] then unmark_cook(st, u, L) end
                 st.cooks[k] = true
                 if L and L.give_labor and L.give_labor(u, 'COOK') then table.insert(cook_on, name_of(u, txt)) end
                 if mine and is_member(mine, u.id) then
@@ -910,9 +942,14 @@ function relieve_cooks(ids, back, dry_run, txt)
                 end
                 -- (one you set back yourself, st.yours, is left as you set it)
                 if hauls(u) > 0 and not specialist(u) and not st.yours[k] then
-                    set_specialist(u, true)
-                    st.relieved[k] = okt and now or 0
-                    sync_hauling(u)
+                    if not COOK_LIGHT_ON then
+                        set_specialist(u, true)
+                        st.relieved[k] = okt and now or 0
+                        sync_hauling(u)
+                    elseif game and mode_of(game) == 'EverybodyDoesThis' and next(detail_labors(u, game)) == nil then
+                        st.off[k] = okt and now or 0
+                        hauling_off(u)
+                    end
                 end
             end
         end
@@ -920,9 +957,11 @@ function relieve_cooks(ids, back, dry_run, txt)
     if not dry_run then save(st) end
     if #kept == 0 and #back_names == 0 then
         return {ok = false, rejected = true, error = back and 'the AI keeps no cook at the kitchen'
+                or #resting > 0 and 'the best cooks are in the recreation burrow, their labours off on purpose'
                 or 'none of those cooks is a free adult citizen'}
     end
-    return {ok = true, dry_run = dry_run or nil, cooks = kept, cooking_on = cook_on, back = back_names}
+    return {ok = true, dry_run = dry_run or nil, cooks = kept, cooking_on = cook_on, back = back_names,
+            resting = #resting > 0 and resting or nil}
 end
 
 -- (0.105.40b fix) The waiting items' first-seen ticks belong to the fort
