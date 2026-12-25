@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import finish, test  # noqa: E402
-from lupa import LuaRuntime  # noqa: E402
+from lupa.lua53 import LuaRuntime  # noqa: E402
 
 import gui_behaviour as GB  # noqa: E402
 import planner_taverns as T  # noqa: E402
