@@ -65,6 +65,8 @@ class Fort(World):
         if busy:
             rows.append(dict(id=2, kind="temple", phase="dig", ruler=True, dig=dict(dug=day * 3, total=10 ** 6)))
         s["projects"] = {"open": rows}
+        if day > 5 and os.environ.get("FORT_DANGER"):
+            s["projects"]["ruler_danger"] = os.environ["FORT_DANGER"]
         ov.LAST_FORT.update(key="k", date=s["date"], acting=True)
         return s
 ov = SimpleNamespace(LAST_FORT={}, fort_key=lambda s: "k", JOURNAL=fort / "journal.jsonl", STOP_FILE=logs / "STOP", say=lambda *a: None)
@@ -103,8 +105,9 @@ def slot(name, theirs=None, spend=False):
             dfhack.CONFIG_PATH = was
 
 
-def fort(s, days, call_s=180.0, **kw):
-    env = {**os.environ, "DFAI_LOG_DIR": str(s.rundir), "HOME": str(s.slot), "LOCALAPPDATA": str(s.slot)}
+def fort(s, days, call_s=180.0, danger="", **kw):
+    env = {**os.environ, "DFAI_LOG_DIR": str(s.rundir), "HOME": str(s.slot), "LOCALAPPDATA": str(s.slot),
+           "FORT_DANGER": danger}
     return subprocess.Popen([sys.executable, "-c", FORT, str(ROOT), str(s.rundir), str(days), str(call_s)], env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **kw)
 
@@ -291,6 +294,25 @@ def _():
     ev["dig"].update({"with": 1.0, "days_with": 4.0})
     got = judged("ruler_scripted", ev)
     assert got[0] == "pass" and "can't be told from this run alone" in " ".join(got[1]), got
+
+
+@test("(0.109.3) a lease the danger held back: no refusal is sent any more, so the days and the reason come from the cycles, into the verdict")
+def _():
+    with slot("ruler_scripted") as (s, _cfg):
+        s.ruler_settings()
+        out, err = fort(s, 200, danger="a danger is about").communicate(timeout=120)
+        ev = s.ruler()
+        assert ev["opened"] and "start_project" not in ev["steps"]["sent"] and not ev["steps"]["refused_n"], (ev, err)
+        assert list(ev["danger"]) == ["the game's side: a danger is about"] and ev["danger"][next(iter(ev["danger"]))] > 150, ev["danger"]
+    told = "days for danger, most: the game's side: a danger is about"
+    for sent, want in (({}, "fail"), ({"give_room": 1}, "void")):           # (a decree's step counts as one)
+        ev["steps"]["sent"] = sent
+        got = judged("ruler_scripted", ev)
+        assert got[0] == want and told in " ".join(got[1]), got
+    got = judged("ruler_scripted", {**ev, "opened": []})
+    assert got[0] == "fail" and told in got[1][0], got
+    ev.pop("danger")                                         # (a result of an older bench)
+    assert told not in " ".join(judged("ruler_scripted", ev)[1])
 
 
 @test("ruler_hang: a cycle that waited, slower cycles, a call never given up: fails; a model never asked: void")
