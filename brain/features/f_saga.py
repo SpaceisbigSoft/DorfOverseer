@@ -41,7 +41,8 @@ def _where(s: dict):
 
 def _mark(r: dict) -> str:
     """A row as the save remembers having told it (a story told again is another)."""
-    return f"{zlib.crc32(f"{r['id']}|{r['t']}|{r.get('text') or ''}".encode()):08x}"
+    told = f"{r['id']}|{r['t']}|{r.get('text') or ''}"
+    return f"{zlib.crc32(told.encode()):08x}"
 
 
 def tell(memory, s: dict, rows: list) -> None:
