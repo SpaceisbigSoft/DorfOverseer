@@ -337,7 +337,8 @@ local function bin_state()
                     if used[y * 4096 + x] then used.n = (used.n or 0) + 1 end
                 end
             end end
-            if tiles >= 6 and (used.n or 0) >= tiles and bins * 2 < tiles then
+            -- (0.111) four tiles of five: the last ones are always on some hauler's way (25 Dec: 10 of 114 free, 227 goods waiting)
+            if tiles >= 6 and (used.n or 0) * 5 >= tiles * 4 and bins * 2 < tiles then
                 out.full = out.full + 1
                 table.insert(out.list, {sp = sp, singles = tiles - bins})
             end
@@ -347,7 +348,7 @@ local function bin_state()
     for _, it in ipairs(df.global.world.items.other.BIN) do
         if empty_bin(it) then
             local b = dfhack.buildings.findAtTile(xyz2pos(dfhack.items.getPosition(it)))
-            if not (b and b:getType() == df.building_type.Stockpile and (goods_pile(b) or b.storage.max_bins > 0)) then
+            if not (b and b:getType() == df.building_type.Stockpile and b.storage.max_bins > 0) then
                 out.empty = out.empty + 1
             end
         end
@@ -373,6 +374,7 @@ function bin_pile(a)
     if st.made >= 3 then return {ok = false, rejected = true, error = 'the fort has three piles of bins'} end
     table.sort(st.list, function(p, q) if p.singles ~= q.singles then return p.singles > q.singles end return p.sp.id < q.sp.id end)
     local B, S = reqscript('ai-builder'), reqscript('ai-food-store')
+    local refused                          -- (0.111) one spot refused is not all: the smaller ones and the other piles are tried
     for _, row in ipairs(st.list) do
         local sp = row.sp
         local box = {x1 = sp.x1, y1 = sp.y1, x2 = sp.x2, y2 = sp.y2, z = sp.z}
@@ -381,7 +383,7 @@ function bin_pile(a)
             if r then
                 local cell = {{x = 0, y = 0, text = ('g(%dx%d)'):format(r.w, r.h)}}
                 local good, why = B.qf_try('place', cell, r.z, r.x, r.y, dry)
-                if not good then return {ok = false, error = 'the game refused the pile (' .. tostring(why) .. ')'} end
+                if not good then refused = 'the game refused the pile (' .. tostring(why) .. ')' goto next_size end
                 local out = {ok = true, dry_run = dry or nil, x = r.x, y = r.y, w = r.w, h = r.h, takes_from = 0}
                 if dry then return out end
                 local new = dfhack.buildings.findAtTile(xyz2pos(r.x, r.y, r.z))
@@ -400,9 +402,10 @@ function bin_pile(a)
                 out.pile_id = new.id
                 return out
             end
+            ::next_size::
         end
     end
-    return {ok = false, error = 'no free roofed floor near the full goods piles'}
+    return {ok = false, error = refused or 'no free roofed floor near the full goods piles'}
 end
 
 ---------------------------------------------------------------------------

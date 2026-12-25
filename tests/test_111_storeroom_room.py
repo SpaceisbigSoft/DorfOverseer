@@ -62,6 +62,18 @@ def _():
     assert S.storage_gap(fort(), P.cfg(stores_room_on=False)) == c["storage_gap_days"]
 
 
+@test("fort A: 102 of 114 goods tiles and 202 of 234 food tiles are full while the shops are; with haulers idle beside free tiles, not")
+def _():
+    s = fort(armor={}, wood={}, finished_goods={"tiles": 114, "used": 102, "loose": 246, "in_workshops": 211},
+             food={"tiles": 234, "used": 202, "loose": 631, "in_workshops": 387})
+    s["food_store"] = {"items": {"in_shops": 160}}
+    assert set(full_stores(s, P.cfg())) == {"finished_goods", "food"} and full_stores(s, P.cfg(stores_room_on=False)) == []
+    s["food_store"]["items"]["in_shops"] = 12
+    assert full_stores(s, P.cfg()) == ["finished_goods"], "387 in the shops, but seeds and drink"
+    s["logistics"]["storage"]["finished_goods"].update(tiles=81, used=56, loose=472)
+    assert full_stores(s, P.cfg()) == [], "fort B: room enough, nobody carries it there"
+
+
 @test("no crafts for idle hands or for sale at 60 in the workshops, again under 30; a mandate's and a dwarf's own wish stay")
 def _():
     def run(n, m, goods=80, **c):
@@ -105,6 +117,80 @@ def _():
       W.row = row
     """)
     assert dict(w.row) == {"clothes": 2, "clothes_cut_off": 1, "clothes_in_workshops": 1, "cut_off": 2}, dict(w.row)
+
+
+BINS = """
+  local it = function(x, y) return {x = x, y = y, z = 1, getType = function() return 3 end} end
+  local has = {}
+  for x = 1, 5 do for y = 1, 2 do if #has < W.n then table.insert(has, it(x, y)) end end end
+  local full = {id = 5, x1 = 1, x2 = 5, y1 = 1, y2 = 2, z = 1, has = has, settings = {flags = {finished_goods = true}}, storage = {max_bins = 0},
+                links = {give_to_pile = W.vec(), take_from_pile = W.vec()}, getType = function() return 9 end}
+  local new = {id = 6, x1 = 50, x2 = 54, y1 = 50, y2 = 54, z = 1, settings = {flags = {finished_goods = true}}, storage = {max_bins = 0},
+               links = {give_to_pile = W.vec(), take_from_pile = W.vec()}, getType = function() return 9 end}
+  W.b = {[6] = new}
+  W.at = function(p) return p.x >= 50 and new or p.x <= 5 and full or nil end
+  W.env.df.global.world.buildings.other.STOCKPILE = {full}
+  W.env.df.global.world.items.other.BIN = {{x = 1, y = 1, z = 1, flags = {on_ground = true}, getType = function() return 4 end}}
+  local tries = 0
+  W.B.qf_try = function() tries = tries + 1; W.tries = tries; return tries > W.no, 'in the way' end
+"""
+
+
+@test("bins: a pile eight tenths full wants its pile of bins; an empty bin on a pile that takes none is idle")
+def _():
+    for n, full in ((10, 1), (8, 1), (7, 0)):
+        lua, w = L.world()
+        lua.globals().W, w.n, w.no = w, n, 0
+        lua.execute(BINS)
+        b = w.mods.stores.FEATURE.sections.stores_watch().bins
+        assert (b.full, b.empty) == (full, 1), (n, dict(b))
+
+
+@test("bins: a spot the game refuses is not the last: the next size is tried; all refused, it says why")
+def _():
+    lua, w = L.world()
+    lua.globals().W, w.n, w.no = w, 10, 2
+    lua.execute(BINS)
+    r = L.act(lua, w, "stores", "stores_bin_pile")
+    assert r.ok and w.tries == 3, dict(r)
+    lua, w = L.world()
+    lua.globals().W, w.n, w.no = w, 10, 99
+    lua.execute(BINS)
+    r = L.act(lua, w, "stores", "stores_bin_pile")
+    assert r.ok is False and "in the way" in r.error and w.tries == 5, dict(r)
+
+
+@test("a feeder left on links alone, its shop's link gone, is opened again")
+def _():
+    from planner_piles import _feeder_links
+    for on in (False, True):
+        out = []
+        _feeder_links({"feeders": [{"pile_id": 9, "kind": "Masons", "linked": False, "links_only": True, "stray": True}]},
+                      P.cfg(feeder_links_on=on), out)
+        assert [p.action for p in out] == [{"type": "feeder_link", "pile_id": 9, "unlink": True}]
+
+
+@test("feeders: a link that fails leaves no half behind; a shop gone leaves a stray; a neighbour's tiles aren't counted")
+def _():
+    import test_r41_pile_links as R
+    lua, env, w = R.world()
+    shop, pile = R.ai_masons(lua, env, w)
+    main = w.pile(R.T(lua, {"x1": 40, "y1": 20, "x2": 44, "y2": 24}))
+    w.food_corners = R.T(lua, {"40,20,100": True})
+    w.used["41,21,100"] = True
+    ask = R.T(lua, {"pile_id": pile.id, "links_only": True})
+    keep = pile.links.give_to_workshop
+    pile.links.give_to_workshop = lua.eval("setmetatable({}, {__len = function() return 0 end, __index = {insert = function() error('no') end}})")
+    assert env.link_feeder(ask, False).ok is False and R.ids(w, shop.profile.links.take_from_pile) == []
+    pile.links.give_to_workshop = keep
+    assert env.link_feeder(ask, False).ok and env.report().feeders[1].stray is None
+    w.remove(main.id)
+    shop.profile.links.take_from_pile.erase(shop.profile.links.take_from_pile, 0)
+    row = env.report().feeders[1]
+    assert row.stray is True and row.linked is False
+    before = row.tiles
+    env.dfhack.buildings = lua.eval("{containsTile = function(sp, x, y) return x > sp.x1 end}")
+    assert 0 < env.report().feeders[1].tiles < before
 
 
 FEAT = r"""

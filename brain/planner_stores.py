@@ -65,6 +65,8 @@ CONFIG = {
     "stores_room_most": 6,             # ... and in all
     "stores_room_clutter": 100,        # finished goods and clothes in the workshops: the next level comes sooner...
     "stores_room_gap": 0.5,            # ... after this share of storage_gap_days
+    "stores_room_shop": 40,            # so many of a kind left in the workshops...
+    "stores_room_share": 0.8,          # ...and its piles count as full from this share on (0.9 else)
     "stores_stop_on": True,
     "stores_stop_at": 60,              # finished goods in the workshops: no more for idle hands or for sale...
     "stores_stop_back": 30,            # ... until fewer than this
@@ -462,6 +464,17 @@ def storage_piles(s: dict, cfg: dict, kinds: list, size: int) -> list:
     for turn in range(2, int(conf(cfg, "stores_room_rooms")) + 1):
         out += [k for k in kinds if want[k] >= turn][:max(0, int(conf(cfg, "stores_room_most")) - len(out))]
     return out
+
+
+def full_share(s: dict, cfg: dict, kind: str, usual: float) -> float:
+    """How full a kind's piles are when they count as full. The last tiles never fill (fort A, 25 Dec: 150 pieces of food
+    in the kitchens with 202 of 234 tiles used, 270 goods in the workshops with 102 of 114): sooner while they wait."""
+    if not conf(cfg, "stores_room_on"):
+        return usual
+    n = _d(_d(s.get("food_store")).get("items")).get("in_shops") if kind == "food" else None    # (the survey's own count has seeds in it)
+    if n is None:
+        n = _d(storage_rows(s, cfg).get(kind)).get("in_workshops")
+    return min(usual, float(conf(cfg, "stores_room_share"))) if _n(n) >= conf(cfg, "stores_room_shop") else usual
 
 
 def storage_gap(s: dict, cfg: dict) -> float:

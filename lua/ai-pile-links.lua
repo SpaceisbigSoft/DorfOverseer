@@ -212,7 +212,9 @@ local function pile_tiles(sp)
         for y = sp.y1, sp.y2 do
             for x = sp.x1, sp.x2 do
                 local des, occ = dfhack.maps.getTileFlags(x, y, sp.z)
-                if des and des.pile then
+                -- (0.111) this pile's own tile, not a neighbour's inside its box
+                local okc, own = pcall(function() return dfhack.buildings.containsTile(sp, x, y) end)
+                if des and des.pile and not (okc and own == false) then
                     tiles = tiles + 1
                     if occ and occ.item then used = used + 1 end
                 end
@@ -403,7 +405,8 @@ function report()
                                 main = main and main.id or (linked and f.main) or nil,
                                 tiles = tiles, used = used, jobs = jobs, working = working,
                                 empty_days = days_since(f.empty_since, now),
-                                idle_days = days_since(f.idle_since, now), unlinked = f.unlinked or nil})
+                                idle_days = days_since(f.idle_since, now), unlinked = f.unlinked or nil,
+                                stray = not linked and f.links_only or nil})   -- (0.111) its shop's link is gone, it still takes from links alone
             if not linked then unlinked = unlinked + 1 end
         end
     end
@@ -506,7 +509,11 @@ function link_feeder(o, dry_run)
         vec_add(l.take_from_pile, sp)
         vec_add(sp.links.give_to_workshop, b)
     end)
-    if not okl then return {ok = false, error = 'the game would not take the link: ' .. tostring(err):sub(1, 120)} end
+    if not okl then
+        pcall(function() vec_drop(l.take_from_pile, sp) end)            -- (0.111) no half a link: the shop could take from nowhere else
+        pcall(function() vec_drop(sp.links.give_to_workshop, b) end)
+        return {ok = false, error = 'the game would not take the link: ' .. tostring(err):sub(1, 120)}
+    end
     f.linked = true
     if main then
         local okm = pcall(function()
