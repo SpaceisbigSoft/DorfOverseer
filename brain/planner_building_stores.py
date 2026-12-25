@@ -308,7 +308,8 @@ def stuck_fallback(p, s: dict, memory, cfg: dict, now: int) -> dict | None:
 def full_stores(s: dict, cfg: dict) -> list:
     """Kinds whose stockpiles are nearly full (or missing) while things of
     that kind lie loose: fullest first."""
-    st = _d(_d(s.get("logistics")).get("storage"))
+    from planner_stores import storage_rows      # (0.111) clothing and what nobody can reach sorted out
+    st = storage_rows(s, cfg)
     if "error" in st:
         return []
     out = []

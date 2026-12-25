@@ -11,7 +11,7 @@ FEATURE = {
                    stores_bins_cooldown_ticks=28 * 1200, stores_cull_cooldown_ticks=3 * 1200,
                    stores_cheese_cooldown_ticks=1200),
     "rules": [("needs", _s.dress_rule), ("needs", _s.bins_rule), ("late", _s.herd_rule),
-              ("filter", _s.table_filter), ("filter", _s.bins_filter)],
+              ("filter", _s.table_filter), ("filter", _s.bins_filter), ("filter", _s.stop_filter)],
     "classes": {"stores_fields": "survival", "stores_dress": "survival", "stores_bins": "expansion",
                 "stores_bin_pile": "expansion", "stores_cull": "survival", "stores_cheese": "survival"},
     "sections": {"stores_watch": {}},

@@ -342,6 +342,7 @@ def _shut(s: dict, memory) -> bool:
 def terms_for(s: dict, cfg: dict, memory) -> dict:
     """The terms the bridge should deal by now."""
     from planner_moods import mood_trade_wants
+    from planner_stores import sell_terms                 # (0.111) every craft, the dearest load first
     must = []                       # a waiting mood's goods alone: the kit's (asked_wants) are bought within the cap
     for w in mood_trade_wants(s):
         if w["key"] not in must:
@@ -349,7 +350,8 @@ def terms_for(s: dict, cfg: dict, memory) -> dict:
     return {"retries": int(conf(cfg, "trade_retries")), "cap": float(conf(cfg, "trade_margin_cap")),
             **(surplus(s, cfg, memory) if not _shut(s, memory) else dict.fromkeys(("meals", "helms", "armor", "shields"), 0)),
             "keep_gems": int(conf(cfg, "trade_gems_keep")), "must": must[:12],
-            **WIDE.good_terms(s, cfg, memory, _traits(s) if isinstance(s.get("settings"), dict) else {})}
+            **WIDE.good_terms(s, cfg, memory, _traits(s) if isinstance(s.get("settings"), dict) else {}),
+            **sell_terms(s, cfg)}
 
 
 def _same(now: dict, want: dict) -> bool:
@@ -360,6 +362,8 @@ def _same(now: dict, want: dict) -> bool:
     if "wide" in want or "wide" in now:                  # (0.110 4.2) goodwill
         if any((_num(now.get(k)) or 0) != (_num(want.get(k)) or 0) for k in ("good_share", "good_profit")):
             return False
+    if any((now.get(k) is True) != (want.get(k) is True) for k in ("any_craft", "by_load")):      # (0.111)
+        return False
     if set(want["must"]) != set(x for x in _l(now.get("must")) if isinstance(x, str)):
         return False
     for k, slack in (("meals", 50), ("helms", 5), ("armor", 5), ("shields", 5)):

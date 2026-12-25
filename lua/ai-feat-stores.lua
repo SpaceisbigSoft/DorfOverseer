@@ -406,6 +406,48 @@ function bin_pile(a)
 end
 
 ---------------------------------------------------------------------------
+-- (0.111) Loose things sorted for the storage survey (ai-builder-rooms storage_survey)
+---------------------------------------------------------------------------
+
+-- Shirts, trousers and shoes of cloth or leather: DF puts them on a finished goods pile, never on an armour pile
+-- (the probes of 25 Dec: 77 and 51 "pieces of armour" in the clothier's and the leatherworks, armour piles half empty).
+function clothing(item)
+    local ok, level = pcall(function() return item.subtype.armorlevel end)
+    return ok and level == 0
+end
+
+-- The walk group most citizens stand in, or nil.
+function home_group()
+    local n, best = {}, nil
+    for _, u in ipairs(U.report_citizens()) do
+        local ok, g = pcall(function() return dfhack.maps.getWalkableGroup(xyz2pos(dfhack.units.getPosition(u))) end)
+        if ok and g and g ~= 0 then
+            n[g] = (n[g] or 0) + 1
+            if not best or n[g] > n[best] then best = g end
+        end
+    end
+    return best
+end
+
+-- sort(row, item[, x, y, z]) adds to a kind's row: clothes, clothes_in_workshops (both in `loose` already), and
+-- cut_off, clothes_cut_off: those lying where the citizens can't walk. x nil: it lies in a workshop.
+local ARMOUR = {ARMOR = true, HELM = true, PANTS = true, GLOVES = true, SHOES = true}
+function loose_sorter()
+    local ok, home = pcall(home_group)
+    if not ok then home = nil end
+    local function add(row, k) row[k] = (row[k] or 0) + 1 end
+    return function(row, item, x, y, z)
+        local okt, name = pcall(function() return df.item_type[item:getType()] end)
+        local cloth = okt and ARMOUR[name] and clothing(item)
+        if cloth then add(row, x and 'clothes' or 'clothes_in_workshops') end
+        if x and home then
+            local okg, g = pcall(function() return dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) end)
+            if okg and g ~= home then add(row, cloth and 'clothes_cut_off' or 'cut_off') end
+        end
+    end
+end
+
+---------------------------------------------------------------------------
 -- A grazer without grass, the hungriest first: never a pet, a war or hunting animal, a named
 -- one, one the AI keeps, or the last male or female of its kind; and only one that has itself
 -- gone a.days without a pasture.

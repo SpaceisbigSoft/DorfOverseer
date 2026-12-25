@@ -2,7 +2,10 @@
 -- tiles free)? READ ONLY, needs nothing but DFHack.
 --     dfhack-run lua -f <this file>
 -- One JSON line. kinds[kind]: n in workshops, oldest (its age), flags that could hold them, shops, no_pile (no open pile in
--- reach), linked_only (the shop gives only to its links), piles (free tiles without an item, walk group, links only).
+-- reach), linked_only (the shop gives only to its links), piles (free tiles without an item, walk group of any of its tiles,
+-- links only, bins on it, things in them). The probes of 25 Dec read the group from free tiles alone: "group 0" there was
+-- a FULL pile, not one out of reach. Also: types, clothes (they belong on a finished goods pile), what it is made of,
+-- and jobs: the hauling jobs by kind, with and without a dwarf.
 local json = require('json')
 local out = {probe = 'stores-shops', errors = {}}
 -- (each part stands alone: a name DFHack doesn't know costs that part or that one thing, and is told in `errors`)
@@ -39,11 +42,20 @@ for kind, types in pairs(KINDS) do part(kind, function()
     out.kinds[kind] = k
     each('a pile', df.global.world.buildings.other.STOCKPILE, function(sp)
         if not sp.settings.flags[kind] then return end
-        local p = {id = sp.id, free = 0, group = 0, only = sp.stockpile_flag.use_links_only}
+        local p = {id = sp.id, free = 0, tiles = 0, group = 0, only = sp.stockpile_flag.use_links_only,
+                   max_bins = get(function() return sp.storage.max_bins end), max_barrels = get(function() return sp.storage.max_barrels end)}
+        if kind == 'food' then p.meals = get(function() return sp.settings.food.prepared_meals end) end
+        for _, it in ipairs(get(function() return dfhack.buildings.getStockpileContents(sp) end) or {}) do
+            local t = df.item_type[it:getType()]
+            if t == 'BIN' or t == 'BARREL' then
+                p.boxes, p.boxed = (p.boxes or 0) + 1, (p.boxed or 0) + #dfhack.items.getContainedItems(it)
+            end
+        end
         for x = sp.x1, sp.x2 do for y = sp.y1, sp.y2 do
             local des, occ = dfhack.maps.getTileFlags(x, y, sp.z)
-            if des and des.pile and not occ.item and dfhack.buildings.containsTile(sp, x, y) then
-                p.free = p.free + 1
+            if des and des.pile and dfhack.buildings.containsTile(sp, x, y) then
+                p.tiles = p.tiles + 1
+                if not occ.item then p.free = p.free + 1 end
                 if p.group == 0 then p.group = walk(x, y, sp.z) end
             end
         end end
@@ -54,6 +66,10 @@ for kind, types in pairs(KINDS) do part(kind, function()
             local b = dfhack.items.getHolderBuilding(it)
             if not b or b:getType() ~= df.building_type.Workshop then return end
             k.n = k.n + 1
+            k.types, k.made_of = k.types or {}, k.made_of or {}
+            add(k.types, name)
+            if get(function() return it.subtype.armorlevel end) == 0 then k.clothes = (k.clothes or 0) + 1 end
+            add(k.made_of, get(function() return dfhack.matinfo.decode(it).mode end) or '?')
             add(k.shops, df.workshop_type[b.type])
             for _, f in ipairs(FLAGS) do if it.flags[f] then add(k.flags, f) end end
             k.oldest = math.max(k.oldest, it.age or 0)
@@ -64,4 +80,16 @@ for kind, types in pairs(KINDS) do part(kind, function()
         end)
     end
 end) end
+part('jobs', function()
+    out.jobs = {}
+    local link = df.global.world.jobs.list.next
+    while link do
+        local j = link.item
+        local name = df.job_type[j.job_type] or '?'
+        if name:find('^Store') or name == 'BringItemToDepot' or name == 'DumpItem' then
+            add(out.jobs, name .. (dfhack.job.getWorker(j) and ' taken' or ' waiting'))
+        end
+        link = link.next
+    end
+end)
 print(json.encode(out, {pretty = false}))

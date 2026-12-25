@@ -163,8 +163,9 @@ end
 
 -- A good the AI may sell, loose (not in a bin): stone, metal, gems or glass,
 -- and nothing the nobles ban from export.
+OTHERS = nil          -- (0.111) ai-feat-trade other_craft for one walk of the goods, or nil: stone, metal, gems and glass alone
 local function sellable(item)
-    return not unsellable(item) and trade_material(item)
+    return not unsellable(item) and (trade_material(item) or (OTHERS ~= nil and OTHERS(item)))
         and not (KEEP_TREASURES and treasure(item)) and not banned_now(item)
 end
 
@@ -217,6 +218,11 @@ local function goods(dep, limit)
     local out, value, count, bins = {}, 0, 0, {}
     BANNED, BANNED_KEPT = ban_checker(), 0
     local F, reserved, gems = trade_terms(), {}, 0      -- (0.106) the mood kit's cut gems stay home
+    OTHERS = nil
+    if F and F.TERMS.any_craft then
+        local okb, bad = pcall(F.objections)
+        if okb and bad then OTHERS = function(it) return F.other_craft(it, bad) end end
+    end
     if F and (F.TERMS.keep_gems or 0) > 0 then          -- before the walk: a bin with one in it stays too
         for _, item in ipairs(df.global.world.items.other.SMALLGEM or {}) do
             if gems >= F.TERMS.keep_gems then break end
@@ -584,12 +590,13 @@ function bring(count, dry_run, txt, keep_treasures, keep_trinkets, keep_cups)
     -- dfhack.items.isRequestedTradeGood); without that call, in list order
     local F0 = trade_terms()
     local dear = F0 and F0.TERMS.wide or false         -- (0.110 4.2) the most worth for each load carried
+    local by_load = F0 and F0.TERMS.by_load or false   -- (0.111) ... a bin is one load, whatever is in it
     pcall(function()
         for _, k in ipairs(keyed) do
             k.req, k.each = false, 0
             if dear then
                 for _, x in ipairs(k.items) do k.each = k.each + dfhack.items.getValue(x) end
-                k.each = k.each / math.max(1, #k.items)
+                if not by_load then k.each = k.each / math.max(1, #k.items) end
             end
             for _, x in ipairs(k.items) do
                 if dfhack.items.isRequestedTradeGood(x) then k.req = true break end
@@ -927,7 +934,7 @@ local function sides(trade, txt)
     for k, v in pairs(F and F.TERMS or {}) do left[k] = v end
     for i, item in ipairs(trade.good[FORT]) do
         local craft = GOOD_TYPE[item:getType()] and trade_material(item) or false
-        if F then craft = F.may_give(item, craft, bad) end
+        if F then craft = F.may_give(item, craft, bad, GOOD_TYPE[item:getType()] == true) end
         craft = craft and not is_container(item) and not banned(item) and not is_artifact(item)
         local kind = craft and F and F.sold_as(item) or nil
         if kind then
