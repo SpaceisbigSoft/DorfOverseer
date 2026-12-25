@@ -29,6 +29,10 @@ OVER = ("done", "retired", "running", "none", "refused", "built", "ready", "capp
 FREE = {"Floodgate": "floodgates_free", "Lever": "mechanisms_free", "Hatch": "hatches_free", "GrateWall": "grates_free"}
 WAY_WORDS = {"lever_building": "its lever is not built", "hatch_building": "its hatch is not built", "linking": "nobody has linked its lever",
              "door_building": "its door is not built", "bridge_building": "its drawbridge is not built",
+             # (0.112) to be placed yet: the step is asked for when its parts and the cavern allow it
+             "lever": "its lever is to be placed", "hatch": "its hatch is to be placed", "link": "its lever waits for mechanisms or a linker",
+             "bridge": "its drawbridge is to be placed", "bridge_lever": "its drawbridge's lever is to be placed",
+             "bridge_link": "its drawbridge's lever waits for mechanisms or a linker",
              "bridge_lever_building": "its drawbridge's lever is not built", "bridge_linking": "nobody has linked its drawbridge"}
 
 
@@ -61,6 +65,40 @@ def _parts(row: dict) -> str:
     none = [k for k in wait if row.get(FREE.get(k, "")) == 0]
     return ("no " + " and no ".join(sorted(set(none))).lower() + " free for it" if none
             else "nobody has built its " + ", ".join(sorted(set(wait))).lower())
+
+
+def furnish_wait(s: dict, p: dict) -> str:
+    """(0.112) What a level's pieces wait for, by the watch over what is built (25 Dec: two wells stood 20 to 30 days
+    with "its pieces are being built" while nobody had come)."""
+    from features.f_finished import unbuilt
+    fur = _d(p.get("furnish"))
+    rows = [r for r in unbuilt(s) if r["level"] == p.get("id") and r["cause"] != "building"]
+    if rows:
+        r = max(rows, key=lambda r: r["days"])
+        why = {"parts": f"waits for a {r['thing']}", "workers": f"nobody has the labour {r['thing']}", "reach": "no dwarf can get to it",
+               "mark": "a smoothing mark lies under it"}.get(r["cause"], r["thing"] or r["cause"])
+        if s.get("civ_alert") is True and r["cause"] == "idle":
+            why = "the alarm keeps the builders in the shelter"
+        return f"{len(rows)} piece(s) unbuilt, the {r['kind']} for {r['days']} days: {why}"
+    if s.get("civ_alert") is True:
+        return "the alarm keeps the builders in the shelter"
+    left = (_int(fur.get("placed")) or 0) - (_int(fur.get("done")) or 0)
+    return f"{left} of its pieces are being built" if left > 0 else "it is closed at the next look"
+
+
+def breach_wait(s: dict, cfg: dict, way: dict) -> str:
+    """(0.112) What the last tile into the cavern waits for, as planner_cavern_way asks it."""
+    from planner_cavern_plug import breach_held
+    from planner_cavern_way import _held_below
+    from planner_cavern_ways import breach_waits
+    held = _held_below(s, way)
+    if held:
+        return str(held)
+    if breach_held(way):
+        return "its drawbridge is not built and linked"
+    if way.get("doors_free") == 0:
+        return "no door is free for its end"
+    return str(breach_waits(s, cfg, way) or "its last tile is to be marked")
 
 
 def works(s: dict, cfg: dict) -> list:
@@ -103,7 +141,11 @@ def works(s: dict, cfg: dict) -> list:
     way = _sec(s, "cavern_way")
     if way.get("state") and way["state"] not in OVER:
         left = _int(way.get("dig_left"))
-        why = str(way.get("why") or "") or WAY_WORDS.get(way["state"]) or (why_no_digging(s, cfg) if way["state"] in ("dig", "digging") else "its next step")
+        try:
+            last = breach_wait(s, cfg, way) if way["state"] == "breach" else ""
+        except Exception:  # noqa: BLE001  (an odd report: only its words are lost)
+            last = ""
+        why = str(way.get("why") or "") or last or WAY_WORDS.get(way["state"]) or (why_no_digging(s, cfg) if way["state"] in ("dig", "digging") else "its next step")
         add("cavern_way", "the way into the cavern", str(way["state"]), left, why)
     des = _sec(s, "descent")
     if des.get("state") in ("working", "blocked"):
@@ -128,7 +170,7 @@ def works(s: dict, cfg: dict) -> list:
                    why_no_digging(s, cfg))
         else:
             left = sum(n for n in _d(_d(p.get("furnish")).get("waiting")).values() if isinstance(n, int))
-            why = "waits for " + ", ".join(sorted(_d(_d(p.get("furnish")).get("waiting")))) if left else "its pieces are being built"
+            why = "waits for " + ", ".join(sorted(_d(_d(p.get("furnish")).get("waiting")))) if left else furnish_wait(s, p)
         kind = p["kind"]
         name = {"well": "the well", "landmark": f"the landmark {_d(p.get('summary')).get('landmark') or ''}".rstrip()
                 + (f", level {_d(p.get('summary')).get('level')}" if _int(_d(p.get('summary')).get("level")) else ""),
@@ -179,12 +221,23 @@ def shut_out(s: dict, cfg: dict, rows: list, proposals: list) -> None:
                                   f"{line(r)}, and nothing else of it is being dug: given up, its building slot goes to what waits", 5))
 
 
+def well_stays(cfg: dict, rows: list, proposals: list) -> None:
+    """(0.112) A well dug and not built is no well: closed "to free its slot" (it holds none, it is a small need's), it was
+    forgotten and the next one dug beside it, unbuilt likewise (25 Dec, 94 and 97 at x68 and x69). It stays on the list,
+    its cause said and its piece built first, for works_finish_end_days."""
+    young = {int(r["id"].split(":")[1]) for r in rows if r["id"].startswith("well:") and r["stage"] == "furnish"
+             and r["days"] < cfg["works_finish_end_days"]}
+    proposals[:] = [q for q in proposals if not (_d(q.action).get("type") == "finish_project" and _d(q.action).get("stalled")
+                                                 and _d(q.action).get("project_id") in young)]
+
+
 def finish_rule(s, ctx, proposals, notes) -> None:
     cfg = {**ctx.cfg, **{k: ctx.cfg.get(k, v) for k, v in CONFIG.items()}}
     ext, sec = ctx.memory.ext["works_finish"], _sec(s, "works_finish")
     rows = sorted(follow(s, ext, ctx.now, cfg), key=lambda r: (-r["days"], r["id"]))
     notes.extend(line(r) for r in rows if r["days"] >= cfg["works_finish_say_days"])
     shut_out(s, cfg, rows, proposals)
+    well_stays(cfg, rows, proposals)
     if not isinstance(sec.get("mode"), bool):
         return                                      # (an older game script: only told)
     first = sorted(r["id"] for r in rows if r["days"] >= cfg["works_finish_first_days"] and r["left"]

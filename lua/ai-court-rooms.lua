@@ -56,6 +56,8 @@ GAME.build = function(what, it, x, y, z)
 end
 GAME.projects = function() return (B().projects_read_only or B().load_projects)().list or {} end      -- (read only)
 GAME.unit = function(id) return df.unit.find(id) end
+GAME.gone = function(u) return dfhack.units.isDead(u) end                        -- (0.112)
+GAME.tick = function() return reqscript('ai-util').abs_tick() end                 -- (0.112)
 GAME.give = function(z, u) return dfhack.buildings.setOwner(z, u) ~= false and z.assigned_unit_id == (u and u.id or -1) end
 GAME.zones_in = function(a)
     local out = {}
@@ -261,9 +263,36 @@ function suite_ids()
     return ok and out or {}
 end
 
+-- (0.112) whose a room is: the id of a living unit, or nil (nobody's, or a dead one's name still on it)
+local function whose(z)
+    local id = z.assigned_unit_id
+    if id == -1 then return nil end
+    local u = GAME.unit(id)
+    local ok, gone = pcall(GAME.gone, u)
+    if not u or ok and gone then return nil end
+    return id
+end
+
+-- (0.112) Kept for one noble no more: rooms of it are two dwarves' (it can't be given), or it stood a year and nobody
+-- asked for it. The rooms nobody has are anybody's then: another noble's, a household's.
+KEPT_DAYS = 336
+local function let_out(p, zones)
+    local one
+    for _, z in pairs(zones or {}) do
+        local id = whose(z)
+        if id and one and id ~= one then return true end
+        one = one or id
+    end
+    local f = p and p.furnish_started
+    local ok, now = pcall(GAME.tick)
+    if one or not ok or type(f) ~= 'table' or not tonumber(f.year) then return false end
+    return now - (f.year * 403200 + (tonumber(f.tick) or 0)) >= KEPT_DAYS * 1200
+end
+
 function royal_zones()
     local ok, out = pcall(function()
-        local ids, _, zones = {}, latest()
+        local ids, p, zones = {}, latest()
+        if let_out(p, zones) then return ids end
         for _, z in pairs(zones or {}) do if z.assigned_unit_id == -1 then ids[z.id] = true end end
         return ids
     end)
@@ -283,8 +312,9 @@ function suite_view()
     local out = {project_id = p.id, phase = p.phase, rooms = n, ready = n == 4 and (p.phase == 'done' or p.phase == 'decorate') or nil}
     local owner
     for _, z in pairs(zones) do
-        if z.assigned_unit_id ~= -1 then owner = owner == nil and z.assigned_unit_id or owner == z.assigned_unit_id and owner or false end
-        if z.assigned_unit_id == -1 then out.unowned = (out.unowned or 0) + 1 end
+        local id = whose(z)                   -- (0.112: a dead one's is nobody's: suite_give takes it as such already)
+        if id then owner = owner == nil and id or owner == id and owner or false end
+        if not id then out.unowned = (out.unowned or 0) + 1 end
     end
     out.owner = owner or nil
     out.split = owner == false or nil        -- rooms of it are two dwarves': it can't be given
@@ -304,7 +334,7 @@ function suite_give(a)
     local u = GAME.unit(tonumber(a.unit_id) or -1)
     if not u then return no('no such noble') end
     for _, z in pairs(zones) do
-        if z.assigned_unit_id ~= -1 and z.assigned_unit_id ~= u.id and GAME.unit(z.assigned_unit_id) then return no('somebody else has a room of it') end
+        if z.assigned_unit_id ~= -1 and z.assigned_unit_id ~= u.id and whose(z) then return no('somebody else has a room of it') end
     end
     local out = {ok = true, project_id = p.id, unit_id = u.id, given = 0, let_go = 0, dry_run = a.dry_run == true or nil}
     for _, k in ipairs(ORDER) do
