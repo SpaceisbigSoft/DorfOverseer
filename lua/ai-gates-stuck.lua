@@ -677,6 +677,7 @@ function open_entrance(id, dry_run, cavern_ok, spot)
         done = F.set_now(_ENV, e, false)
     else
         done = set_entrance(e, false)
+        if F and F.SWITCH.race ~= false then pcall(function() reqscript('ai-gate-race').opened(_ENV, e) end) end      -- (0.111)
     end
     pcall(gates_persist)
     -- (0.106.3) a part that shuts the way still and isn't on its way open: not
