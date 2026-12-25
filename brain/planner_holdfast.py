@@ -614,7 +614,8 @@ def siege_gate(s: dict, rows: list, memory=None) -> dict | None:
     (planner_siege_watch.gate_they_come_at), not the one nearest to whichever
     enemy is nearest to any gate (A, 26 Nov: gate 3 held, 31 came at gate 1)."""
     from planner_siege_watch import gate_they_come_at
-    return gate_they_come_at(s, rows, memory)[0]
+    from planner_siegecraft import wait_at           # (0.112) a hole they made or are making goes before any gate
+    return wait_at(memory) or gate_they_come_at(s, rows, memory)[0]
 
 
 def _siege_hold(s: dict, cfg: dict, rows: list, pool: list, names: str, add: list, busy: set, notes: list,

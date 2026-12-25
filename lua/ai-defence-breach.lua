@@ -6,6 +6,9 @@
 -- a way in nobody mapped: the entrances are mapped anew at once, and one that was not there before is the hole.
 -- Without that sign no new way in is ever taken for one. Not asked of a tile's look: of DF's own walking areas,
 -- which a raised bridge and a shut hatch part.
+-- (0.112) Or they were seen cutting: the tiles besiegers in sight work at (ai-army-kinds) are kept (`cut`), and a way
+-- in that was not there before beside one of them is the hole whatever the gates do: with the squads out the gate
+-- stands open, and a tunnel dug meanwhile was nobody's news.
 --   look()    each LOOK ticks while an invader is in sight, else every CALM ticks (then only `known` is kept)
 --   mend(dry) the hole walled up once no invader is left: reinforced walls where metal is to spare, else plain
 --             ones; only with another way out that a walk through the fort reaches with these walls standing, and
@@ -19,6 +22,7 @@ AGAIN = 1200                  -- between two mappings of a siege in which nothin
 APART = 5                     -- tiles from every known way in: another one
 MEND_MAX = 8                  -- tiles walled; a wider hole is the gates' rules' (a line further in)
 MEND_TRIES = 4
+CUTS_MAX = 40
 
 local function U() return reqscript('ai-util') end
 local function G() return reqscript('ai-gates') end
@@ -48,6 +52,9 @@ function GAME.invaders()
         return out
     end)
 end
+-- where besiegers in sight cut the rock now, and whether this tile is still a wall (nil: not read)
+function GAME.cuts() return try(function() return reqscript('ai-army-kinds').report().digs end) or {} end
+function GAME.solid(p) return try(function() return reqscript('ai-army-kinds').GAME.wall(p) end) end
 function GAME.home() return A().home_group() end
 -- {spots = {{x, y, z, tiles = {{x, y, z}}, deep_road, sealed}}, shut (every one of them)} or nil: not mapped
 function GAME.ways()
@@ -126,7 +133,7 @@ function look()
     if not ways then return #inv > 0 end
     local d, t = GAME.load(), GAME.tick()
     if #inv == 0 then
-        if d.siege then d.siege = nil; GAME.save(d) end
+        if d.siege then d.siege, d.cut = nil, nil; GAME.save(d) end
         if d.open or #ways.spots == 0 then return false end
         -- quiet: these are the fort's ways in
         local now_, was = {}, {}
@@ -144,22 +151,29 @@ function look()
     if not d.siege or t < d.siege then                -- the first look with invaders: the ways in as they are now
         GAME.map()
         ways = GAME.ways()
-        d.siege, d.known, d.mapped = t, {}, nil
+        d.siege, d.known, d.mapped, d.cut = t, {}, nil, {}
         for _, w in ipairs(ways and ways.spots or {}) do table.insert(d.known, {x = w.x, y = w.y, z = w.z}) end
         GAME.save(d)
         return true
     end
     if #(d.known or {}) == 0 then return true end
-    local new
+    d.cut = d.cut or {}
+    for _, p in ipairs(GAME.cuts()) do
+        if #d.cut < CUTS_MAX and not near(p, d.cut) then table.insert(d.cut, {x = p.x, y = p.y, z = p.z}); GAME.save(d) end
+    end
+    local through = false                            -- one of those they cut is a wall no more
+    for _, p in ipairs(d.cut) do through = through or GAME.solid(p) == false end
+    local new, gates_shut
     local function fresh()
         for _, w in ipairs(GAME.ways().spots) do
-            if not w.sealed and not w.deep_road and not near(w, d.known) then new = new or w end
+            if not w.sealed and not w.deep_road and not near(w, d.known) and (gates_shut or near(w, d.cut)) then new = new or w end
         end
     end
     local home, hole = GAME.home(), false
     for _, v in ipairs(inv) do if home and v.group == home and not v.inside then hole = true end end
     for _, w in ipairs(ways.spots) do if near(w, d.known) and not w.shut then hole = false end end
-    if hole then
+    gates_shut = hole
+    if hole or through then
         fresh()                                      -- (mapped by somebody else meanwhile)
         if not new and not (d.mapped and t >= d.mapped and t - d.mapped < AGAIN) then
             GAME.map()

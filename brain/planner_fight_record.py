@@ -19,6 +19,12 @@ weighs squads against an army has it. `lesson` says how much a fight may teach.
   closed         the line, once every enemy is dead or no squad has been out at them for a day (an
                  order given, taken back and given again is one fight).
 
+(0.112) `outcome`: won (half of them or more killed by the fort, none left), lost (more of the fort killed than of
+them, or half of them left and a sixth of the squads dead), else undecided: they went away, the squad was called back,
+the bench took them off the map. Undecided is no fight lost: `judged` counts it apart. In the four forts' 24 years
+(tools/fight_odds.py: 87 fights) 11 orders were judged 2x or better: 7 won, none lost, 4 undecided. And an enemy that
+only vanished (cause VANISH) was never killed: the first game's "5 killed" at 3.9x were two, and three taken away.
+
 The line (kind `fight_record`): enemies {name: n}; est (the odds when the first squads went) and
 est_most (when the most enemies were known): {n, need, base, army, ratio, squads, soldiers, skill};
 `base` is the enemies' strength by size and kind alone, so need / base is what planner_matchup's
@@ -247,6 +253,10 @@ def note_deaths(memory, events) -> None:
             if not isinstance(e, dict) or e.get("kind") != "death" or e.get("again"):
                 continue
             if e.get("unit_id") in f["ids"]:
+                if e.get("cause") == "VANISH":                     # (0.112) taken off the map: neither killed nor left
+                    if e["unit_id"] not in _ids(f.get("off")):
+                        f["off"] = _ids(f.get("off")) + [e["unit_id"]]
+                    continue
                 if e["unit_id"] not in f["dead"]:
                     f["dead"].append(e["unit_id"])
                     f["by_fort"] += e.get("killer_kind") == "citizen"
@@ -255,6 +265,15 @@ def note_deaths(memory, events) -> None:
                     f["lone"] = int(f.get("lone") or 0) + 1
                 else:
                     f["lost"] += 1
+
+
+def outcome(line: dict, won: bool) -> str:
+    if won:
+        return "won"
+    lost, men = int(line.get("lost") or 0), int(_d(line.get("est_most")).get("soldiers") or _d(line.get("est")).get("soldiers") or 0)
+    if lost > int(line.get("by_fort") or 0) or lost and int(line.get("left") or 0) * 2 >= line["n"] and men and lost / men >= 0.15:
+        return "lost"
+    return "undecided"
 
 
 def closed(s: dict, memory) -> list[dict]:
@@ -268,7 +287,7 @@ def closed(s: dict, memory) -> list[dict]:
         if now < f["t"]:                 # an older save loaded: that fight was never fought
             fights.remove(f)
             continue
-        living = set(f["ids"]) - set(f["dead"])
+        living = set(f["ids"]) - set(f["dead"]) - set(_ids(f.get("off")))
         if living and _out(s, living):
             f["on"] = now
         if living and now - f["on"] < IDLE:
@@ -293,11 +312,16 @@ def closed(s: dict, memory) -> list[dict]:
             line["never_out"] = True
             line["text"] += "; the squads sent never got outside: no word on the odds"
         won = line["left"] == 0 and line["by_fort"] * 2 >= line["n"]
+        line["outcome"] = outcome(line, won)
+        if f.get("off"):
+            line["taken_off"] = len(f["off"])
+            line["text"] += f"; {len(f['off'])} of them only vanished"
         most = _d(f.get("est_most")).get("ratio")
         if line["n"] >= 3 and isinstance(most, (int, float)) and not shut:
             # the ledger the milestone asks for: fights won of those judged so
             led = memory.ext["fightrec"].setdefault("judged", {})
-            r = led.setdefault("2x or better" if most >= 2 else "1x to 2x" if most >= 1 else "under 1x", [0, 0])
+            band = "2x or better" if most >= 2 else "1x to 2x" if most >= 1 else "under 1x"
+            r = led.setdefault("undecided" if line["outcome"] == "undecided" else band, [0, 0])
             r[0], r[1] = r[0] + won, r[1] + 1
             line["judged"] = {k: list(v) for k, v in led.items()}
         cfg = _d(_NOW.get("cfg"))

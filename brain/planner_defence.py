@@ -453,7 +453,6 @@ def breach_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     o = _hole(s) if ctx.cfg["defence_breach_on"] else None
     if not o:
         return
-    from planner_core import player_rules
     from planner_siege_watch import invaders
     where = f"x{o['x']} y{o['y']} z{o['z']}"
     inv = invaders(s)
@@ -470,6 +469,12 @@ def breach_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     if not s.get("civ_alert"):
         notes.append(f"a hole into the fort at {where} and invaders about: the alarm is the threat rules'")
+    man_the_hole(s, ctx, proposals, o, f"a hole into the fort at {where} and {len(inv)} invader(s) about")
+
+
+def man_the_hole(s: dict, ctx, proposals: list, o: dict, why: str) -> None:
+    """The free squads at the inner side of a hole that is there or (0.112, planner_siegecraft) being cut."""
+    from planner_core import player_rules
     if not player_rules(s).get("train_squads", True):
         return
     # the free squads to the hole's inner side (after the military's rules: a squad ordered this cycle, or one with
@@ -479,11 +484,22 @@ def breach_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     able = [q["id"] for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") is not None
             and q["id"] not in busy and can_post(q, ctx.cfg) and not q.get("kill_ids")
             and (int(q.get("orders") or 0) == 0 or bool(q.get("guarding")))]
+    # (0.112) those already sent to this very place, and guarding, are not sent again each cycle
+    m = ctx.memory.ext.setdefault("defence", {})
+    spot, was = f"{o['x']},{o['y']},{o['z']}", _d(m.get("manned"))
+    if ctx.cfg.get("defence_craft_on", True):
+        there = set(_l(was.get("squads"))) if was.get("spot") == spot and 0 <= ctx.now - (was.get("t") or 0) < TICKS_PER_DAY else set()
+        stay = {q["id"] for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") in there and q.get("guarding")}
+        new = [i for i in able if i not in stay]
+        if new:
+            m["manned"] = {"spot": spot, "t": ctx.now if not stay else was["t"], "squads": sorted(stay | set(new))}
+        elif able:
+            proposals[:] = [p for p in proposals if p.rule != "gate_guard"]
+        able = new
     if able:
         proposals[:] = [p for p in proposals if p.rule != "gate_guard"]
         proposals.append(Proposal("defence_breach", {"type": "guard_gate", "x": o["x"], "y": o["y"], "z": o["z"], "squads": able},
-                                  f"a hole into the fort at {where} and {len(inv)} invader(s) about: {len(able)} free squad(s) "
-                                  "hold it from inside", 0))
+                                  f"{why}: {len(able)} free squad(s) hold it from inside", 0))
 
 
 def breach_filter(s: dict, ctx, proposals: list, notes: list) -> None:

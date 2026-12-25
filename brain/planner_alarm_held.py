@@ -186,8 +186,9 @@ def held_over(s: dict, memory, cfg: dict) -> str:
     if _siege_size(dict(s, others_on_map={"threats": [dict(t, can_reach_dwarves=True) for t in rows]}), cfg,
                    [t.get("id") for t in rows]) and now - on["tick"] < _c(cfg, "reach_alarm_siege_days") * TICKS_PER_DAY:
         return ""
-    if hazard_alert(s, cfg) or unseen_intrusion(s, memory, cfg) or alarm_held(s, memory, cfg):
-        return ""
+    from planner_siegecraft import no_wall
+    if hazard_alert(s, cfg) or unseen_intrusion(s, memory, cfg) or alarm_held(s, memory, cfg) or no_wall(s, memory, cfg):
+        return ""                            # (0.112: besiegers who cut through the rock are held off by no gate)
     return (f"{HELD_WHY} ({len(rows)}) and every citizen has been in for {(now - g['held']['since']) // TICKS_PER_DAY} "
             "days: the shut gates protect them, so the alarm comes down and work goes on inside (the gates stay "
             "shut; it sounds again for one that gets near a dwarf, or a new one)")

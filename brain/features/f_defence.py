@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import planner_defence as _p
 import planner_defence_audit as _a
+import planner_siegecraft as _c
 
 
 def _note(s: dict, memory, cfg: dict) -> list:
     _a.note_audit(s, memory, cfg)
+    _c.note(s, memory, cfg)
     m = memory.ext.setdefault("defence", {})
     m["say"] = ((m.get("say") or []) + _a.audit_journal(s, memory, cfg))[-6:]
     return []
@@ -19,8 +21,8 @@ def _journal(s: dict, memory) -> list:
 
 FEATURE = {
     "name": "defence",
-    "config": dict(_p.CONFIG),
-    "rules": [("needs", _p.breach_rule), ("works", _p.switch_rule), ("works", _p.works_rule), ("late", _a.audit_rule),
+    "config": {**_p.CONFIG, **_c.CONFIG},
+    "rules": [("needs", _p.breach_rule), ("needs", _c.dig_rule), ("works", _p.switch_rule), ("works", _p.works_rule), ("late", _a.audit_rule),
               ("filter", _p.breach_filter)],
     "classes": {"defence_line": "defence", "defence_refuge": "defence", "defence_refill": "defence", "defence_room": "defence",
                 "defence_bolts": "defence", "defence_parts": "defence", "defence_breach": "defence", "defence_mend": "defence", "defence_cages": "defence",
