@@ -531,6 +531,7 @@ def _start(book, kind, front, message, model, cfg, now, run, rows) -> None:
     how = dict(cfg, strategist_backend=read_config().get("strategist_backend"),      # "api": refused there
                ruler_panel_cap=LIVE["panel_cap"])
     job = LIVE["job"] = ask.start(kind, front, message, model, estimate, how)
+    job.model = str(model or "")[:40]
     book["pending"] = {"ticket": job.id, "kind": kind, "asked": now, "run": run, "rows": rows}
 
 
@@ -579,7 +580,7 @@ def _harvest(book, the_menu, cat, s, memory, cfg, now, run, mode, notes) -> list
         offers = _offers(cat, book, s, memory, cfg, now, notes)
         menu = [x for x in the_menu() if x.get("id") in p["rows"]]
         answer, problems = turn.check_council(r["text"], menu, offers, book, now, cfg)
-    events = [{"event": "answer", "of": kind, "tokens": r.get("used"), "problems": [str(x)[:120] for x in problems[:8]]}]
+    events = [{"event": "answer", "of": kind, "model": getattr(job, "model", ""), "used": answer is not None, "tokens": r.get("used"), "problems": [str(x)[:120] for x in problems[:8]]}]
     LIVE["trouble"] = "unusable" if answer is None else ""
     if answer is None:
         LIVE["bad"] += 1

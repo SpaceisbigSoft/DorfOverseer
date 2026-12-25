@@ -1,14 +1,16 @@
 """The ruler's first live night, checked from both ends (docs/overnight.md, "One fort with the live ruler").
 Reads files only; no model is asked and no token spent, by either command.
 
+    python "C:\\...\\DF-AI-F\\brain\\ruler_night.py"            both, evening and morning: the page of the last night if there
+                                                         was one, then the check for the next
     python "C:\\...\\DF-AI-F\\brain\\ruler_night.py" before [--hours 9] [--want <version>]
     python "C:\\...\\DF-AI-F\\brain\\ruler_night.py" after  [--hours 24] [--logs <a bench run's folder>]
 
 before  GO, or what is missing: only this fort has ruler_mode live, its settings as advised, one version
         everywhere, room in the purse, and who would pay (Claude Code asked the same way each call asks it:
-        backends._signed_in). --hours: how long the night is.
-after   one page from the fort's own files: the calls and their tokens (ruler-log.jsonl, the purse), every
-        lease, the decrees (the book in memory.json), who died and what the game refused meanwhile (the journal).
+        backends._signed_in), and which models it will ask for. --hours: how long the night is.
+after   one page from the fort's own files: what the first live night was to show, the calls, their models and
+        tokens (ruler-log.jsonl, the purse), every lease, the signs that stop a work and which of them did, the decrees (the book in memory.json), who died and what the game refused meanwhile (the journal).
 """
 
 from __future__ import annotations
@@ -115,6 +117,19 @@ def auth_status() -> dict | None:
     return {k: d[k] for k in keep if k in d} if isinstance(d, dict) else None
 
 
+NAMES = re.compile(r"(fable|opus|sonnet|haiku|claude-[a-z0-9.-]+)", re.I)     # as Claude Code takes them
+
+
+def models(cfg: dict) -> dict:
+    """{"founding": name, "council": name}: whom his calls ask for (config.json, else ruler_loop's own)."""
+    import ruler_loop
+    out = {}
+    for kind in ("founding", "council"):
+        v = cfg.get(f"ruler_model_{kind}")
+        out[kind] = v if type(v) is str else ruler_loop.CONFIG[f"ruler_model_{kind}"]
+    return out
+
+
 def _login(now: float, hours: float) -> tuple[list, list, list]:
     import ruler_card
     good, bad, notes = [], [], []
@@ -195,6 +210,13 @@ def before(root: Path, hours: float = 9, want: str = "", now: float | None = Non
             good.append(f"{root.name}: ruler_mode live, subscription, {cap:,} tokens a day, no great works")
             if others and not any("ruler_mode" in x or "its ruler" in x for x in bad):
                 good.append(f"the other {others} fort(s): no ruler")
+    who = models(cfg)
+    odd = [f'"ruler_model_{k}": {json.dumps(v)}' for k, v in who.items() if not NAMES.fullmatch(v)]
+    if odd:
+        bad.append(f"models: {', '.join(odd)} is no model's name (opus, sonnet, haiku, or a full claude-... name)")
+    else:
+        good.append(f"models: {who['founding']} for the founding, {who['council']} for each council (that your plan offers them "
+                    "is known only when one answers)")
     try:
         age = now - (root / "logs" / "heartbeat").stat().st_mtime
     except OSError:
@@ -223,7 +245,7 @@ def before(root: Path, hours: float = 9, want: str = "", now: float | None = Non
     g, b, n = _login(now, hours)
     good, bad, notes = good + g, bad + b, notes + n
     notes.append('not seen from here: that "extra usage" is off in your claude.ai settings (look there yourself), and that a real '
-                 "answer comes (check_ai.py --ruler asks for one; that spends a little)")
+                 "answer comes (check_ai.py --ruler --spend-tokens asks each model for one line; that spends a little)")
     lines = [f"Before the night: {root.name}, {hours:g} hours"] + [f"  ok       {x}" for x in good] \
         + [f"  note     {x}" for x in notes] + [f"  MISSING  {x}" for x in bad]
     return not bad, lines + ["GO" if not bad else f"NOT YET: {len(bad)} thing(s) missing"]
@@ -285,6 +307,49 @@ def _sent(r) -> bool:
     return r.get("event") == "answer" or r.get("event") == "no_answer" and r.get("why") not in HELD | ruler_ask.UNSENT
 
 
+def _useless(log: list[dict], answers: list[dict]) -> int:
+    """Answers nothing came of (since 0.110 the line itself says so)."""
+    told = {(str(r.get("date")), "council" if r["event"] == "council" else "founding") for r in log
+            if r.get("event") in ("council", "founded") and r.get("by") == "live"}
+    return sum(r["used"] is False if "used" in r else (str(r.get("date")), r.get("of")) not in told for r in answers)
+
+
+WANTED = {"councils": 6, "valid": 0.9, "works": 2}            # the first live night (plan, 4.6)
+
+
+def _wanted(log, ended, refused_n: int, over: bool) -> list[str]:
+    """What the first live night was to show, each with its number and yes or no."""
+    answers = [r for r in log if r.get("event") == "answer"]
+    councils = sum(r.get("of") == "council" for r in answers)
+    valid = len(answers) - _useless(log, answers)
+    works = sum(r.get("result") == "met" and bool(r.get("did")) for r in ended)
+
+    def line(ok, words):
+        return f"- {'YES' if ok else 'NO '} {words}"
+    return [line(councils >= WANTED["councils"], f"{WANTED['councils']} councils answered: {councils}"),
+            line(bool(answers) and valid >= WANTED["valid"] * len(answers), f"9 answers of 10 could be used: {valid} of {len(answers)}"),
+            line(works >= WANTED["works"], f"{WANTED['works']} works finished by his own steps: {works}"),
+            line(not refused_n, "no step for survival or defence refused while he had a work open: "
+                 + (f"{refused_n} kind(s) to look at, below" if refused_n else "none")),
+            line(not over, "the tokens stayed under the cap")]
+
+
+def _stops(ended, log) -> list[str]:
+    """Every sign that ends a work (ruler_lease.STOP_CODES), and how often it did; the pauses beside them."""
+    import ruler_card
+    from ruler_lease import STOP_CODES
+    # (a sign from the game's side ends a work as "stopped" or, for danger and the dead, "danger")
+    n = Counter(r.get("why") if r.get("why") in STOP_CODES else "suspended too long" for r in ended
+                if r.get("result") in ("stopped", "danger") or r.get("why") in STOP_CODES)
+    out = [f"- {code}: {ruler_card.STOPS.get(code, 'held back too long')}: ended {k} work(s)" for code, k in n.most_common()]
+    rest = [f"{c} ({ruler_card.STOPS.get(c, c)})" for c in sorted(STOP_CODES) if c not in n]
+    out.append(("Not once: " if out else "None ended a work. Watched for: ") + ", ".join(rest) + ".")
+    waits = sum(r.get("event") == "suspended" for r in log)
+    if waits:
+        out.append(f"(Danger, or dwarves dying, held a work back {waits} time(s); it goes on when that is over.)")
+    return out
+
+
 def _calls(log: list[dict], live: bool, card: dict) -> list[str]:
     import ruler_card
     answers = [r for r in log if r.get("event") == "answer"]
@@ -292,9 +357,7 @@ def _calls(log: list[dict], live: bool, card: dict) -> list[str]:
     if not live and not answers and not lost:
         return ["The AI was never asked: this fort's chooser is the free one, which costs nothing."]
     out, sent = [], [r for r in lost if _sent(r)]
-    told = {(str(r.get("date")), "council" if r["event"] == "council" else "founding") for r in log
-            if r.get("event") in ("council", "founded") and r.get("by") == "live"}
-    useless = sum((str(r.get("date")), r.get("of")) not in told for r in answers)
+    useless = _useless(log, answers)
     by = Counter()
     for r in answers:
         by[str(r.get("of"))] += r["tokens"] if type(r.get("tokens")) is int else 0
@@ -304,6 +367,9 @@ def _calls(log: list[dict], live: bool, card: dict) -> list[str]:
                + (f"; {useless} answer(s) could not be used" if useless else "")
                + (f"; {v} thing(s) in them refused as off its menu or badly formed"
                   if (v := sum(len(r.get("problems") or []) for r in answers)) else "") + ".")
+    who = Counter((str(r.get("of")), r["model"]) for r in answers if r.get("model"))
+    if who:
+        out.append("Models: " + ", ".join(f"{m} answered {k} {kind} call(s)" for (kind, m), k in who.items()) + ".")
     dropped = [r for r in lost if r["event"] == "dropped"]
     for words, rows in (("failed", sent), ("given up", dropped),
                         ("held back before anything was sent", [r for r in lost if r not in sent and r not in dropped])):
@@ -511,9 +577,7 @@ def after(logs: Path, hours: float = 24) -> list[str]:
     out += [] if mine else ["None was opened."]
     if refused and not sent:
         out.insert(short, f"NOTHING IT CHOSE WAS EVER BEGUN: the game refused all {refused} steps (why: under the leases). Not another night so.")
-    waits = sum(r.get("event") == "suspended" for r in log)
-    if waits:
-        out.append(f"(Danger stopped the work {waits} time(s).)")
+    out += ["", "THE SIGNS THAT STOP A WORK"] + _stops(ended, log)
     memory = _json(folder / "memory.json")[0] or {}
     try:
         data = json.loads(memory["kinds"]["working"])["data"]
@@ -537,23 +601,46 @@ def after(logs: Path, hours: float = 24) -> list[str]:
     out += ["", "SURVIVAL AND DEFENCE RULES WHILE A LEASE WAS OPEN"]
     fails = [f"- {k} stopped with an error {v.get('n')} cycle(s) in a row: {v.get('why')}"
              for k, v in (data.get("guard_fails") or {}).items() if isinstance(v, dict)]
-    out += (fails + _failed(rows_now, inside) if spans else []) or ["None failed for good."]
+    failed = fails + _failed(rows_now, inside) if spans else []
+    out += failed or ["None failed for good."]
+    if live:
+        over = any(d["used"] > book["ceiling"] for k, d in book["days"].items() if k in days) if book else False
+        n = sum(not x.startswith("- and ") for x in failed)
+        out[short:short] = ["", "WHAT THE FIRST LIVE NIGHT WAS TO SHOW"] + _wanted(log, ended, n, over)
     out += [x for x in [_supplies(folder, spans)] if x]
     out.append("(A refused step is the game's no, asked for and not taken later. It does not say the ruler caused it.)")
     return out
+
+
+def wrote(logs: Path, hours: float, now: float | None = None) -> bool:
+    """Has a ruler of this fort written anything in the last hours?"""
+    now = time.time() if now is None else now
+    for p in (logs / "forts").glob("*/ruler-log.jsonl"):
+        try:
+            if now - p.stat().st_mtime < hours * 3600:
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
     p = argparse.ArgumentParser(description="The ruler's live night: before and after. No model call, no tokens.")
-    p.add_argument("what", choices=("before", "after"))
+    p.add_argument("what", nargs="?", choices=("before", "after"), help="left out: the last night's page if there is one, then the check")
     p.add_argument("--fort", default=str(Path(__file__).resolve().parent.parent), help="the fort's folder (default: this one)")
     p.add_argument("--hours", type=float, help="before: how long the night is (9); after: how far back to look (24)")
     p.add_argument("--want", default="", help="before: the version every folder must have")
     p.add_argument("--logs", help="after: a logs folder, or a bench run's (default: the fort's)")
     a = p.parse_args(argv)
     root = Path(a.fort).resolve()
+    if a.what is None:
+        if wrote(root / "logs", 24):
+            print("\n".join([*after(root / "logs", 24), "", "=" * 60, ""]))
+        go, lines = before(root, 9 if a.hours is None else a.hours, a.want)
+        print("\n".join(lines))
+        return 0 if go else 1
     if a.what == "before":
         go, lines = before(root, 9 if a.hours is None else a.hours, a.want)
         print("\n".join(lines))
