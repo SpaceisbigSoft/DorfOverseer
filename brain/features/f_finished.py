@@ -1,0 +1,140 @@
+"""(0.110 3.4) Finished means finished (lua/ai-feat-finished.lua).
+
+The night of 24 Dec: 162 of 323 levels were closed with 1,242 pieces unbuilt, and with its level off the list
+a piece had nobody to ask for it. Every unfinished building now has a level, an age, a cause and an owner:
+
+  cause      (planner_built.blocker)            owner
+  parts      a part is short                    the orders (planned_parts, built_again)
+  workers    nobody has the labour              the labour rule (built_again)
+  reach      no dwarf can get there             the digging; a level's piece is taken off after finished_drop_days
+  mark       a smoothing mark under it          the marks (f_marks)
+  idle       its parts are there, nobody comes  here: done first from finished_first_days on; placed again at 28
+                                                days (built_again, for a level's furniture too)
+  building   a dwarf is on it                   nobody needs to do anything
+
+A closed level is `whole` only when the map shows nothing unbuilt in it and its room has a zone. What was set
+aside to be smoothed is no longer kept as a heap (f_smooth): the halls' own reading asks for it.
+The list for others: s["_unbuilt"] = [{id, kind, days, cause, owner, level, level_kind, closed}].
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import TICKS_PER_DAY, Proposal
+from util import int_or_none as _int
+
+CONFIG = {
+    "finished_on": False,          # WIP: off until its own test file runs through (it hung) and a game has shown it
+    "finished_first_days": 10,     # its parts there and nobody building so long: its job goes first
+    "finished_again_days": 7,      # ...asked again
+    "finished_say_days": 60,       # unbuilt so long: said with its cause
+    "finished_drop_days": 168,     # a level's piece out of every dwarf's reach so long: taken off
+}
+OWNER = {"parts": "the orders", "workers": "the labour rule", "reach": "the digging", "mark": "the smoothing marks",
+         "idle": "the level's own rule", "building": "", "unknown": "nobody yet"}
+KEEP = ("Well", "Hatch", "Trap", "Lever", "Floodgate", "Door", "Bridge", "Support", "Cage", "Coffin")
+
+
+def _section(s: dict) -> dict:
+    x = _d(s.get("finished"))
+    return {} if x.get("error") or "finished" in _d(s.get("_errors")) else x
+
+
+def unbuilt(s: dict) -> list:
+    """Every unfinished building, joined to its level; [] when one of the two sections was not read."""
+    from planner_built import _read, blocker
+    x = _section(s)
+    if not x or not _read(s, "built_watch"):
+        return []
+    levels, out = _d(x.get("pieces")), []
+    for r in _l(s["built_watch"].get("list")):
+        if not isinstance(r, dict) or not isinstance(r.get("days"), (int, float)):
+            continue
+        cause, thing = blocker(r)
+        if cause == "idle" and "smooth" in str(r.get("why")):
+            cause, thing = "mark", ""
+        lv = _d(levels.get(str(r.get("id"))))
+        out.append({"id": r.get("id"), "kind": r.get("trap") or r.get("kind"), "days": int(r["days"]), "cause": cause,
+                    "thing": thing, "owner": OWNER.get(cause, "nobody yet"), "level": lv.get("level"), "level_kind": lv.get("kind"),
+                    "closed": lv.get("closed") is True, "held": r.get("suspended") is True or r.get("nojob") is True,
+                    "x": r.get("x"), "y": r.get("y"), "e": r.get("e")})
+    return out
+
+
+def finished_rule(s, ctx, proposals, notes) -> None:
+    x, cfg = _section(s), {k: ctx.cfg.get(k, v) for k, v in CONFIG.items()}
+    if not x:
+        return
+    if x.get("mode") is not True:
+        proposals.append(Proposal("finished_mode", {"type": "finished_mode", "on": True},
+                                  "a level counts as finished when nothing in it is unbuilt (finished_on)", 6))
+    rows = s["_unbuilt"] = unbuilt(s)
+    ext = ctx.memory.ext["finished"]
+    mine = [r for r in rows if r["level_kind"] and r["level_kind"] != "well"]
+    late = sorted((r for r in mine if r["cause"] == "idle" and not r["held"] and r["days"] >= cfg["finished_first_days"]),
+                  key=lambda r: (not r["closed"], -r["days"], r["id"]))[:12]
+    at = ext.get("first_at")
+    due = not isinstance(at, int) or not 0 <= ctx.now - at < cfg["finished_again_days"] * TICKS_PER_DAY
+    if late and due and x.get("mode") is True:
+        proposals.append(Proposal("pieces_first", {"type": "pieces_first", "ids": [r["id"] for r in late]},
+                                  f"{len(late)} piece(s) of furniture have their parts and nobody has come to build them (a "
+                                  f"{late[0]['kind']} for {late[0]['days']} days): they are done first", 4))
+    lost = [r for r in mine if r["cause"] == "reach" and r["days"] >= cfg["finished_drop_days"] and r["kind"] not in KEEP]
+    if lost and x.get("mode") is True:
+        proposals.append(Proposal("pieces_drop", {"type": "pieces_drop", "ids": [r["id"] for r in lost[:12]]},
+                                  f"{len(lost)} piece(s) stand where no dwarf has been able to get for {cfg['finished_drop_days']} "
+                                  "days: taken off their levels", 6))
+    old = sorted((r for r in rows if r["days"] >= cfg["finished_say_days"] and r["cause"] != "building"), key=lambda r: -r["days"])
+    if old:
+        notes.append(f"{len(old)} building(s) unbuilt for {cfg['finished_say_days']} days or more: " + "; ".join(
+            f"{r['kind']} at x{r['x']} y{r['y']} elevation {r['e']}" + (f" ({r['level_kind']} level {r['level'] or ''}".rstrip() + ")" if r["level_kind"] else "")
+            + f", {r['days']} days: {r['cause']}{' ' + r['thing'] if r['thing'] else ''}, with {r['owner']}" for r in old[:4]))
+
+
+def record(action, reply, memory, now) -> None:
+    if _d(action).get("type") == "pieces_first" and not _d(action).get("dry_run"):
+        _d(getattr(memory, "ext", None)).setdefault("finished", {})["first_at"] = now
+
+
+def journal(s, memory) -> list:
+    """A closed level that still lacks something, once, and once more when it is whole."""
+    x = _section(s)
+    if not x or not isinstance(x.get("closed"), int):
+        return []
+    ext = _d(getattr(memory, "ext", None)).setdefault("finished", {})
+    was, out, now = _d(ext.get("open")), [], {}
+    for r in _l(x.get("levels")):
+        if not isinstance(r, dict) or _int(r.get("id")) is None:
+            continue
+        k, left = str(r["id"]), _int(r.get("left")) or 0
+        now[k] = left
+        if k not in was:
+            kinds = ", ".join(f"{n} {t}" for t, n in sorted(_d(r.get("kinds")).items()))
+            out.append({"kind": "level", "state": "closed_unfinished", "id": r["id"], "level": r.get("kind"), "left": left,
+                        "text": f"the {r.get('kind')} level (project {r['id']}) is off the list but not finished: "
+                                + (f"{left} piece(s) unbuilt ({kinds})" if left else "its room has no zone")})
+    for k in was:
+        if k not in now:
+            out.append({"kind": "level", "state": "whole", "id": int(k), "text": f"level {k} is finished now: nothing in it is unbuilt"})
+    ext["open"] = dict(list(now.items())[:60])
+    return out[:8]
+
+
+def off(s, ctx, proposals, notes) -> None:
+    if _section(s).get("mode") is True:
+        proposals.append(Proposal("finished_mode", {"type": "finished_mode", "on": False}, "finished_on is off", 6))
+
+
+FEATURE = {
+    "name": "finished",
+    "config": CONFIG,
+    "rules": [("late", finished_rule)],
+    "off": off,
+    "record": record,
+    "journal": journal,
+    "classes": {"finished_mode": "expansion", "pieces_first": "expansion", "pieces_drop": "expansion"},
+    "sections": {"finished": {}},
+    "words": {"finished_mode": "when a level counts as finished", "pieces_first": "build the waiting furniture first",
+              "pieces_drop": "take off furniture nobody can get to"},
+    "themes": {"pieces_first": "finish what was ordered", "pieces_drop": "finish what was ordered"},
+}

@@ -14,6 +14,8 @@ PART_VERSION = '0.109.5'
 --                        under half of it, those set aside are marked again, up to it. all: every one
 --                        marked again, and keep_off off (the switch is off). (0.109.2) The rooms worth
 --                        least go first and those worth most come back first; worth = false: by age alone.
+--                        (0.110 3.4) drop = true: stores, workshops and corridors are not kept for later: what is over
+--                        the cap or set aside of them is let go (section `spare`: how many of those)
 --   keep_off(cells, z, x, y)   ai-builder's cells to smooth or engrave without those under what is not
 --                        yet built: these are set aside, marked once it stands
 -- Set aside is on record in the save, never lost. One being worked on, one done first ("do now")
@@ -131,7 +133,10 @@ function section()
     for _, j in ipairs(jobs) do count(j) end
     for k, t in pairs(later_tiles()) do
         out.later = out.later + 1
-        if not sites[k] then out.ready = out.ready + 1 end
+        if not sites[k] then
+            out.ready = out.ready + 1
+            if good and rank(t.x, t.y, t.z) > good then out.spare = (out.spare or 0) + 1 end
+        end
         count(t)
     end
     return out
@@ -173,6 +178,16 @@ function smooth_tidy(a)
         for i = 1, math.min(MOST, #rest, math.max(0, #jobs - cap)) do drop[i] = rest[i] end
         out.over = #drop
     end
+    -- (0.110 3.4) of stores, workshops, corridors: dropped, not kept. The rooms people use come back as before
+    local heap, spare = {}, function() return false end
+    if a.drop == true and not a.all then
+        local r, good = worth()
+        if good then spare = function(t) return r(t.x, t.y, t.z) > good end end
+        local sites = GAME.sites()
+        for k, t in pairs(later) do if not sites[k] and spare(t) then table.insert(heap, k) end end
+        out.dropped = #heap
+        for _, k in ipairs(heap) do later[k] = nil end
+    end
     local room = a.all and MOST or (#jobs * 2 <= cap and math.min(MOST, cap - #jobs) or 0)
     if room > 0 then
         local sites, ready = GAME.sites(), {}
@@ -188,10 +203,13 @@ function smooth_tidy(a)
         out.back = #put
     end
     local switch = is_on() == (a.all == true)
-    if #drop + #put == 0 and not switch then return reject('no smoothing to set aside or to mark again') end
+    if #drop + #put + #heap == 0 and not switch then return reject('no smoothing to set aside or to mark again') end
     if a.dry_run then return out end
     for _, t in ipairs(put) do later[tkey(t.x, t.y, t.z)] = nil end
-    for _, t in ipairs(drop) do later[tkey(t.x, t.y, t.z)] = {x = t.x, y = t.y, z = t.z, k = t.k} end
+    for _, t in ipairs(drop) do
+        if spare(t) then out.dropped = out.dropped + 1
+        else later[tkey(t.x, t.y, t.z)] = {x = t.x, y = t.y, z = t.z, k = t.k} end
+    end
     if U.site_put(KEY, pack(later)) == false then return {ok = false, error = 'could not save what is set aside: nothing changed'} end
     if switch then U.site_put(OFF_KEY, {off = a.all == true or nil}) end
     for _, j in ipairs(drop) do

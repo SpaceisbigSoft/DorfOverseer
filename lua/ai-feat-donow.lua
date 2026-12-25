@@ -35,6 +35,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     shops   = {rank = 5, days = 14},     -- a workshop for the moods
     food    = {rank = 5.5, days = 7},    -- (0.109.1) meals and drink while short (f_orders): before the walls
     dead    = {rank = 6, days = 14},     -- a memorial's slab
+    pieces  = {rank = 7, days = 14},     -- (0.110) a level's furniture with its parts there that nobody comes to build
     posts   = {rank = 6, days = 14},     -- (0.109.1) the archers' fortifications: one tile among thousands to be smoothed
     orders  = {rank = 7, days = 14},     -- a needed order's job that stood at its bench
     library = {rank = 8, days = 14, spare = true},     -- (0.109.1) only places nobody else wants; none while the ledger is off: paper and books carried to the library (ai-paper library_first)

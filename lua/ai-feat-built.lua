@@ -122,9 +122,15 @@ function own(b)
     return ok and yes == true
 end
 
+-- (0.110 3.4) or furniture of a level the AI built, while finished_on
+function level_piece(b)
+    local ok, yes = pcall(function() return AGAIN[kind_of(b)] ~= nil and reqscript('ai-feat-finished').level_piece(b) end)
+    return ok and yes == true
+end
+
 local function describe(b, rec, now, tools)
     local r = {id = b.id, kind = kind_of(b), x = b.centerx, y = b.centery, z = b.z, e = tools.ez(b.z),
-               days = math.max(0, (now - rec.t) // DAY), re = rec.re or nil, own = own(b) or nil}
+               days = math.max(0, (now - rec.t) // DAY), re = rec.re or nil, own = own(b) or level_piece(b) or nil}
     if r.kind == 'Trap' then r.trap = trap_of(b) end
     local j = job_of(b)
     local okp, planned = pcall(function() return tools.bp and tools.bp.isPlannedBuilding(b) end)
@@ -224,7 +230,7 @@ function pay_owed(st, now)
         elseif not okb or now - o.at < DAY or reqscript('ai-status').is_halted() then table.insert(keep, o)
         else
             o.at, o.n, changed = now, o.n + 1, true
-            if place(o.key, pos) then
+            if place(o.key, pos, o.room) then
                 local nb = dfhack.buildings.findAtTile(xyz2pos(o.x, o.y, o.z))
                 if nb then st.seen[tostring(nb.id)] = {t = o.t or now, k = kind_of(nb), x = o.x, y = o.y, z = o.z, re = true} end
             elseif o.n < OWED_TRIES then table.insert(keep, o) end
@@ -367,7 +373,7 @@ function replan_key(b, as)
     local oks, stage = pcall(function() return b:getBuildStage() end)
     if not oks or stage ~= 0 then return nil, 'it is begun: a dwarf has worked on it' end
     if tostring(b.name or '') ~= '' then return nil, 'it has a name' end
-    if not own(b) then return nil, 'the AI has no record of planning it' end
+    if not own(b) and not level_piece(b) then return nil, 'the AI has no record of planning it' end
     local kind, trap = kind_of(b), nil
     if kind == 'Trap' then trap = trap_of(b) end
     if as == 'stonefall' then
@@ -379,11 +385,11 @@ function replan_key(b, as)
     return key, nil, key
 end
 
-function place(key, pos)
+function place(key, pos, room)        -- room: (0.110) a level's furniture, no gate's
     local ok, good = pcall(function()
         return (builder().qf_try('build', {{x = 0, y = 0, text = key}}, pos.z, pos.x, pos.y, false))
     end)
-    if ok and good then pcall(function() reqscript('ai-gates').note_gate_planned(pos) end) end
+    if ok and good and not room then pcall(function() reqscript('ai-gates').note_gate_planned(pos) end) end
     if ok and good and key == 'Tw' then pcall(function() reqscript('ai-killzone').trap_blades_only(pos) end) end
     return ok and good == true
 end
@@ -406,17 +412,17 @@ function replan(a)
         if not key then why = why or no
         elseif a.dry_run then table.insert(out.placed, id)
         else
-            local pos = {x = b.centerx, y = b.centery, z = b.z}
+            local pos, room = {x = b.centerx, y = b.centery, z = b.z}, not own(b)
             dfhack.buildings.deconstruct(b)          -- not begun: gone at once, its parts let go
-            local good = place(key, pos)
+            local good = place(key, pos, room)
             if good then st.seen[tostring(id)] = nil
-            elseif old ~= key and place(old, pos) then       -- as it was, rather than nothing
+            elseif old ~= key and place(old, pos, room) then       -- as it was, rather than nothing
                 st.seen[tostring(id)] = nil
                 why = why or 'the game would not place it another way: put back as it was'
             else                                             -- its record stays: the watch says it is gone
                 why = ('the game would not place it again: nothing stands at x%d y%d now'):format(pos.x, pos.y)
                 out.lost = (out.lost or 0) + 1
-                table.insert(st.owed, {key = old, x = pos.x, y = pos.y, z = pos.z, at = now_tick(), n = 0,
+                table.insert(st.owed, {key = old, room = room or nil, x = pos.x, y = pos.y, z = pos.z, at = now_tick(), n = 0,
                                        t = type(st.seen[tostring(id)]) == 'table' and st.seen[tostring(id)].t or nil})
                 while #st.owed > OWED_MAX do table.remove(st.owed, 1) end
             end
