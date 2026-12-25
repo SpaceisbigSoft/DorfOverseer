@@ -128,7 +128,7 @@ function water_reach_words(kinds, from)
     local best
     for _, b in ipairs(w.bodies or {}) do
         local n = b.nearest
-        if kinds[b.kind] and type(n) == 'table' and n.x and n.y and n.z then
+        if kinds[b.kind] and type(n) == 'table' and n.x and n.y and n.z and (tonumber(b.salt_share) or 0) < 50 then   -- (0.112) the sea is no pond
             for _, f in ipairs(from) do
                 local d = math.max(math.abs(n.x - f.x), math.abs(n.y - f.y))
                 if not best or d < best.d then best = {d = d, n = n, kind = b.kind} end
@@ -137,7 +137,7 @@ function water_reach_words(kinds, from)
     end
     if not best then return '' end
     return ('the nearest %s is %d tiles off (x%d y%d elevation %d)'):format(REACH_WORDS[best.kind] or best.kind,
-        best.d, best.n.x, best.n.y, ez(best.n.z))
+        math.floor(best.d + 0.5), best.n.x, best.n.y, ez(best.n.z))      -- (0.112: the middle of the dwarves is no whole number)
 end
 
 -- (0.105.3) Hammerstirred (2 Nov): the surface pond lay 51 tiles from the
@@ -222,9 +222,14 @@ function find_shore_well_spot(reserved, reach)
     for _, a in ipairs(anchors) do
         if os.clock() > deadline then cut = true break end
         local stop = a.far and deadline or near_deadline
-        for z = a.z - 3, a.z + 3 do
-            for y = a.y - a.r, a.y + a.r do
+        -- (0.112) the open ground at the gate first, and its nearest rows (a stair's way in stands a level under it):
+        -- a slow game was cut off below it, and a brook 20 tiles off was "none within 40"
+        local over = not a.far and tile_info(a.x, a.y, a.z + 1)
+        local ground = over and over.outside and over.shape ~= 'EMPTY' and a.z + 1 or a.z
+        for _, z in ipairs(levels_near(ground, a.z - 3, a.z + 3)) do
+            for _, y in ipairs(levels_near(a.y, a.y - a.r, a.y + a.r)) do
                 if os.clock() > stop then cut = true break end
+                if best and not a.far and math.abs(y - a.y) + 5 * math.abs(z - a.z) > best_score then break end
                 for x = a.x - a.r, a.x + a.r do
                     -- (0.112) floors by their tile type first: 46,000 tiles round each way in were each read whole (1.5-1.9 s a
                     -- call on 25 Dec, and the look cut short before the second way in)

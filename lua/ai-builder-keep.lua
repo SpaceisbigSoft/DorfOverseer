@@ -255,6 +255,18 @@ function surface_farm_spots()
     return out
 end
 
+-- (0.112) z1..z2, the levels nearest `z` first: the searches below began four levels down in the rock, and a slow
+-- game's time was up before the ground itself was looked at ("no open ground" on a flat map).
+function levels_near(z, z1, z2)
+    local out = {}
+    for v = z1, z2 do table.insert(out, v) end
+    table.sort(out, function(a, b)
+        local da, db = math.abs(a - z), math.abs(b - z)
+        return da < db or (da == db and a > b)
+    end)
+    return out
+end
+
 -- A court site on open ground near the fort: {x, y, z, r, door, trees, court = true}, or nil and why.
 function find_keep_court(anchors)
     local groups = citizen_groups()
@@ -300,17 +312,17 @@ function find_keep_court(anchors)
     -- further out than the reach)
     local areas = {}
     for _, a in ipairs(anchors) do
-        table.insert(areas, {x = a.x, y = a.y, z1 = a.z - KEEP_COURT_LEVELS, z2 = a.z + 1, reach = KEEP_COURT_REACH})
+        table.insert(areas, {x = a.x, y = a.y, z = a.z, z1 = a.z - KEEP_COURT_LEVELS, z2 = a.z + 1, reach = KEEP_COURT_REACH})
     end
     for i, f in ipairs(farms) do
         if i > KEEP_COURT_FARMS then break end
-        table.insert(areas, {x = f.x, y = f.y, z1 = f.z - 1, z2 = f.z + 1, reach = KEEP_COURT_FARM_REACH})
+        table.insert(areas, {x = f.x, y = f.y, z = f.z, z1 = f.z - 1, z2 = f.z + 1, reach = KEEP_COURT_FARM_REACH})
     end
     local cands, seen = {}, {}
     local deadline = os.clock() + KEEP_COURT_SECONDS
     local cut = false
     for _, ar in ipairs(areas) do
-        for z = ar.z1, ar.z2 do
+        for _, z in ipairs(levels_near(ar.z, ar.z1, ar.z2)) do
             for y = ar.y - ar.reach, ar.y + ar.reach do
                 if os.clock() > deadline then cut = true break end
                 for x = ar.x - ar.reach, ar.x + ar.reach do
@@ -428,7 +440,7 @@ function find_keep_court(anchors)
         end
     end
     if best then return best end
-    return nil, last .. court_tally(tally, #cands)
+    return nil, (cut and 'search cut short: ' or '') .. last .. court_tally(tally, #cands)
 end
 
 -- (0.105.47) The court search's failures in words, the commonest first:

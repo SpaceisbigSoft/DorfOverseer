@@ -53,6 +53,7 @@ magma): lanes brook, magma and power say which.
 | `missions_peace_envoy` | the envoy does not come back | (0.112) `scenario_bench.py run --scenario first_peace` on fort B (Amusedtalk is at war with it, in reach) | he is home again, once; whether the standing changed |
 | `arrivals_breach_send_on` | a squad drawn away | `breach --switches-on arrivals_breach_send_on` | the squad meets them, the gates still held |
 | `orders_first_rivals_on` | other work held up | `shop_front` (group `orders`) | its own verdict says whether it is needed |
+| `dryland_small_on` | a cavern opened with no soldier in the fort | a fort of seven on an embark without open water (glacier, rock), its drink run down | the well stands, its hatch shut at the first danger, nobody lost to what came up |
 | `convict_on` | beatings kill | none cheap | the owner's word, not a scene |
 | `feeder_links_on`, `ruler_stores_on`, `magma_forge_on` | goods stuck; a promise not kept; magma | `long`; `ruler_scripted`; lane magma's | - |
 
@@ -71,6 +72,7 @@ magma): lanes brook, magma and power say which.
 | Melting, flasks, rivals at the benches, refusals under 1.5% | `long`, the morning page's "ordered, never happened" |
 | Guest rooms a resident takes, a quester refused, a vampire among the guests (0.112) | `long`, preset Monastery: the morning page's package 4.4, "guest rooms a resident holds" over 0 |
 | Who died for want of care, and why (0.112, `wounded.lost`) | any night with a fight |
+| (0.112) A stair through a glacier's ice; a stair of 1-3 levels over an aquifer under the whole embark | found a fort there by hand and let it run a season |
 | Visitors, a found site, tribute, trade envoy, barony screen | `long`, preset Monastery; seasons |
 | 1.3, 1.5 on Windows: the queue's start, end, a real save, taskkill | "Rehearse the night.bat" |
 | The watchdog's own starts | only once it is installed |

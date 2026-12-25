@@ -141,7 +141,7 @@ function ground_at(x, y, z, read)
     if t.shape == 'WALL' then                    -- a trunk stands on its own level, rock under it
         return {z = z + 1, k = above and above.material == 'TREE' and 'tree' or 'other', mat = t.material}
     end
-    if t.liquid or WATERS[t.material] then
+    if t.liquid or (WATERS[t.material] and not ground_ice(t, x, y, z)) then
         local kind = t.magma and 'magma' or t.salt and 'salt water' or WATERS[t.material] or 'water'
         return {z = z, k = t.magma and 'magma' or t.material == 'BROOK' and 'brook' or 'water', name = kind}
     end
@@ -158,7 +158,7 @@ function dry_below(x, y, z, read)
         local t = read(x, y, z - d)
         local why = not t and 'the end of the map' or t.aquifer and 'an aquifer' or t.liquid and 'water or magma'
             or t.feature and 'a cavern' or t.warm and 'warm stone' or t.shape ~= 'WALL' and 'open space'
-            or not NATURAL[t.material] and 'something built' or nil
+            or not NATURAL[t.material] and not ground_ice(t, x, y, z - d) and 'something built' or nil
         if why then return d - 1, why, soil end
         if t.material == 'SOIL' then soil = soil + 1 end
     end
@@ -693,6 +693,7 @@ end
 -- ask: {want = {..}, seed = a number or word (else drawn once a founding), share = {i, n}}
 function stair_site(ask, dry_run)
     ask = type(ask) == 'table' and ask or {}
+    pcall(function() reqscript('ai-ice').ICE_GROUND_ON = ask.ice ~= false end)       -- (0.112) stairsite_ice_on
     local rec = seed_record()
     local job = SITE_JOB
     if job and (job.map ~= map_key() or (rec and math.tointeger(tonumber(rec.seed)) ~= job.seed)

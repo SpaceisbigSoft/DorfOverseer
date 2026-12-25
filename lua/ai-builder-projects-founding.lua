@@ -53,38 +53,74 @@ function found_center()
     return {x = xs[(#xs + 1) // 2], y = ys[(#ys + 1) // 2], z = bz, what = 'the dwarves'}
 end
 
+-- (0.112 4.9) a glacier's ice is ground (lua/ai-ice.lua lasting); not where ai-ice can't be had
+FOUND_ICE_DEPTH = 20     -- levels the shaft may go down through it: the first level needs rock, not ice
+function ground_ice(t, x, y, z)
+    if not t or t.material ~= 'FROZEN_LIQUID' or t.liquid then return false end
+    local ok, yes = pcall(function() return reqscript('ai-ice').lasting(x, y, z) end)
+    return ok and yes == true
+end
+
 -- The column under a surface tile: {depth to the first rock level, or nil}
 -- or nil, why (aquifer, water, cavern, warm stone, open space, not natural).
 function found_column(x, y, z, read)      -- read (0.109): the survey's own, which stops when its slice is spent
     local rock
     read = read or tile_info
-    for d = 1, FOUND_MAX_DEPTH do
+    local ice = false
+    for d = 1, FOUND_ICE_DEPTH do
+        if d > FOUND_MAX_DEPTH and not ice then break end
         local t = read(x, y, z - d)
         if not t then return nil, 'the map ends' end
-        if t.aquifer then return nil, ('an aquifer %d level(s) down'):format(d) end
+        if t.aquifer then return nil, ('an aquifer %d level(s) down'):format(d), d - 1 end      -- (0.112) and the dry levels over it
         if t.liquid then return nil, ('water or magma %d level(s) down'):format(d) end
         if t.feature then return nil, ('a cavern %d level(s) down'):format(d) end
         if t.warm then return nil, ('warm stone %d level(s) down'):format(d) end
         if t.shape ~= 'WALL' then return nil, ('open space %d level(s) down'):format(d) end
-        if not NATURAL[t.material] then return nil, ('%s %d level(s) down'):format(tostring(t.material), d) end
+        local frozen = ground_ice(t, x, y, z - d)
+        ice = ice or frozen
+        if not NATURAL[t.material] and not frozen then
+            return nil, ('%s %d level(s) down'):format(t.material == 'FROZEN_LIQUID' and 'frozen water' or tostring(t.material), d)
+        end
         -- and around it: digging the stair opens its sides to anything beside
         for _, n in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}) do
             local nt = read(x + n[1], y + n[2], z - d)
-            if nt and nt.aquifer then return nil, ('an aquifer beside it %d level(s) down'):format(d) end
+            if nt and nt.aquifer then return nil, ('an aquifer beside it %d level(s) down'):format(d), d - 1 end
             if nt and nt.liquid then return nil, ('water or magma beside it %d level(s) down'):format(d) end
             if nt and nt.feature then return nil, ('a cavern beside it %d level(s) down'):format(d) end
             -- (0.100, review) open space beside the shaft (a ravine, a river's
             -- channel): the shaft would open into it
             if nt and nt.shape ~= 'WALL' then return nil, ('open space beside it %d level(s) down'):format(d) end
         end
-        if t.material ~= 'SOIL' and not rock then rock = d end
+        if t.material ~= 'SOIL' and not frozen and not rock then rock = d end
         if rock and d >= rock then break end
     end
+    if ice and not rock then return nil, ('ice and no rock %d level(s) down'):format(FOUND_ICE_DEPTH) end
     return {rock = rock}
 end
 
-function found_site(radius)
+-- (0.112 4.9) An aquifer under the whole embark: no stair to the rock can be dug through it, and until 0.112 no fort
+-- was founded at all. The dry soil over it is a fort's first home: a stair of 1-3 levels that ends above the water,
+-- where the ground round it is as dry. Its rooms go in soil; the levels keep off the wet ones by their own checks.
+FOUND_SHALLOW = 3
+local function shallow_depth(x, y, z, dry)
+    local n = math.min(dry or 0, FOUND_SHALLOW)
+    for _, c in ipairs({{8, 0}, {-8, 0}, {0, 8}, {0, -8}}) do
+        if n < 1 then return 0 end
+        local col, _, d = found_column(x + c[1], y + c[2], z)
+        if not col then n = math.min(n, d or 0) end
+    end
+    return n
+end
+
+-- shallow: a stair that ends over an aquifer is taken when there is no other
+function found_site(radius, shallow)
     radius = radius or FOUND_RADIUS
+    local over                      -- the best place over an aquifer: {x, y, z, depth}, its score
+    local function over_it(c)
+        if not (shallow and over) then return nil end
+        over.near = c.what
+        return over
+    end
     local c = found_center()
     if not c then return nil, 'no citizens and no wagon' end
     local best, best_score, why_not = nil, nil, {}
@@ -94,6 +130,7 @@ function found_site(radius)
     for r = 2, radius do
         -- (0.105.35) a wide search stops short of the bridge's answer time (tried again soon)
         if radius > FOUND_RADIUS and not best and os.clock() - t0 > SEARCH_SECONDS then
+            if over_it(c) then return over end
             return nil, ('the search stopped at %d tiles from %s (out of time)'):format(r - 1, c.what), true
         end
         for dx = -r, r do
@@ -103,7 +140,11 @@ function found_site(radius)
                     local t = (x > 1 and y > 1 and x < w - 2 and y < h - 2) and tile_info(x, y, c.z) or nil
                     if t and FOUND_SURFACE[t.shape] and not t.liquid and not t.building and not t.designated
                             and not banned[x * 100000 + y] then
-                        local col, why = found_column(x, y, c.z)
+                        local col, why, dry = found_column(x, y, c.z)
+                        if not col and shallow and (dry or 0) > 0 and (not over or math.min(dry, FOUND_SHALLOW) > over.depth) then
+                            local n = shallow_depth(x, y, c.z, dry)
+                            if n > (over and over.depth or 0) then over = {x = x, y = y, z = c.z, depth = n} end
+                        end
                         if col then
                             -- near the wagon, and rock not far down
                             local score = r + (col.rock and col.rock * 2 or 20)
@@ -120,6 +161,7 @@ function found_site(radius)
         if best and r >= 6 then break end          -- (looked far enough for a good one)
     end
     if not best then
+        if over_it(c) then return over end
         local list = {}
         for k in pairs(why_not) do table.insert(list, k) end
         table.sort(list)
@@ -265,17 +307,18 @@ function found_fort(dry_run, wide, site_ask)
         site, survey_why = s, w
     end
     if not site then
-        site, why, timed_out = found_site(wide and FOUND_WIDE_RADIUS or nil)
+        site, why, timed_out = found_site(wide and FOUND_WIDE_RADIUS or nil,
+            type(site_ask) == 'table' and site_ask.shallow == true)          -- (0.112) the survey has said no to the whole embark
         if not site then
             return {ok = false, error = (survey_why and survey_why .. '; ' or '') .. why, timed_out = timed_out or nil}
         end
     end
-    local depth = site.rock or 3
+    local depth = site.rock or site.depth or 3
     local cells = {{z = site.z, text = 'j'}}
     for d = 1, depth - 1 do table.insert(cells, {z = site.z - d, text = 'i'}) end
     table.insert(cells, {z = site.z - depth, text = 'u'})
     local out = {ok = true, x = site.x, y = site.y, z = site.z, elevation = ez(site.z), levels = depth,
-                 rock = site.rock ~= nil, near = site.near,
+                 rock = site.rock ~= nil, near = site.near, over_aquifer = site.depth and true or nil,
                  chosen = site.facts and site.facts.chosen or nil, site = site.facts, survey_why = survey_why}
     if dry_run then out.dry_run = true return out end
     local done, err = pcall(function()
