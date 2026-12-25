@@ -452,6 +452,76 @@ def _():
     assert got["refuge"]["state"] == "building" and got["refuge"]["stage"] == "stores" and got["line"]["state"] == "none", got
 
 
+@test("the refuge: the beast stands outside until those who hide are in, is set down inside far from the bridge, taken off once it was up")
+def _():
+    s = Scene()
+    lua = s.g.lua
+    s.W.g.world.raws.creatures = lua.eval("{all = {{creature_id = 'CYCLOPS'}, {creature_id = 'MINOTAUR'}}}")
+    s.W.T.put_beast = lua.eval("function(W) return function(race, p) W.next = W.next + 1; W.unit(W.next, p.x, {race = 2}); return {ok = true, race = race, units = {W.next}} end end")(s.W)
+    for x in range(1, 50):
+        s.W.gt.GATES.inside[x] = True
+    assert "no refuge" in s.ask("refuge")["error"]
+    row = {"kind": "refuge", "state": "ready", "linked": True, "up": False, "drink": 99, "meals": 99, "hiders": 8, "inside": 0, "in_use": False,
+           "box": {"x1": 1, "x2": 4, "y1": 1, "y2": 9, "z": 10}, "mouth": {"x": 5, "y": 5, "z": 10}}
+    work = s.g.to([row])
+    s.X.works = work
+    r = s.ask("refuge")
+    beast = s.W.units[r["units"][0]]
+    assert r["ok"] and r["race"] == "MINOTAUR" and beast.pos.x == 60, r
+    s.W.run(300)
+    assert beast.pos.x == 60 and "inside_at" not in s.told()["scene"]
+    work[1].in_use, work[1].inside = True, 7
+    s.W.run(100)
+    t = s.told()["scene"]
+    assert t["inside_at"] and t["hid"] == 7 and 32 <= beast.pos.x < 50, (t, beast.pos.x)
+    work[1].up = True
+    s.W.run(700)
+    t = s.told()["scene"]
+    assert t["up_at"] and t["gone_at"] and t["taken_off"] and s.g.gone() == r["units"], t
+    work[1].up = False
+    s.W.run(100)
+    t = s.told()["scene"]
+    assert t["down_at"] and not s.told().get("broken") and not s.told().get("error"), s.told()
+
+
+@test("the breach: no hole while a gate is open; one wall tile between the fort's floor and open ground opened, then found and closed")
+def _():
+    s = Scene()
+    lua = s.g.lua
+    lua.execute("""local W, X = ...
+      local env = W.env
+      X.wall = {[49] = true}
+      local E = {[0] = 'NONE', 'FLOOR', 'WALL'}
+      env.df.tiletype_shape = {[1] = 'FLOOR', [2] = 'WALL'}
+      env.df.tiletype_material = {[1] = 'STONE', [2] = 'SOIL'}
+      env.df.tiletype = {attrs = {[7] = {shape = 2, material = 1}, [8] = {shape = 1, material = 1}}, StoneFloor1 = 8, SoilFloor1 = 8}
+      env.dfhack.maps.getTileType = function(x) return X.wall[x] and 7 or 8 end
+      env.dfhack.maps.enableBlockUpdates = function() end
+      env.dfhack.maps.getTileBlock = function(x)
+        local col = setmetatable({}, {__newindex = function(_, _, v) assert(v == 8) X.wall[49] = nil end})
+        return {tiletype = {[x % 16] = col}, designation = {[x % 16] = {[5] = {hidden = true}}}}
+      end""", s.W, s.X)
+    for x in (47, 48):
+        s.W.gt.GATES.inside[x] = True
+    for x in (1, 2):
+        s.W.gt.GATES.entrances[x].x = 20
+    r = s.ask("breach")
+    assert r["ok"] and r["hole"]["how"] == "floor" and r["hole"]["wall"]["x"] == 49, r
+    s.W.run(600)
+    assert "opened_at" not in s.told()["scene"] and s.X.wall[49]
+    for x in (1, 2):
+        s.W.rows[x].shut = True
+    s.W.run(500)
+    t = s.told()
+    assert t["scene"]["opened_at"] and not s.X.wall[49] and s.W.g.world.reindex_pathfinding is True and not t.get("error"), t
+    s.X.breach = s.g.to({"open": {"x": 50, "y": 5, "z": 10}})
+    s.W.run(100)
+    assert s.told()["scene"]["found_at"]
+    s.X.wall[49] = True
+    s.W.run(100)
+    assert s.told()["scene"]["closed_at"] and not s.told().get("broken")
+
+
 @test("names: tiles, flags and lists the scenes use are DFHack 53.17's; every tool is handed over; the file sizes")
 def _():
     N = json.loads((ROOT / "tests/fixtures/df-names.json").read_text(encoding="utf-8"))["types"]

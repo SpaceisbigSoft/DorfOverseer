@@ -163,7 +163,7 @@ class Slot:
 
     def entry(self) -> dict:
         """The scenario's own data; (0.110) a long game (brain/scenario_long.py) has its own."""
-        return SCENARIOS[self.scenario]
+        return SCENARIOS.get(self.scenario) or {}          # (a long run of the night, a probe: no scenario of the bench)
 
     def writable(self, folder: Path) -> bool:
         """(0.110) May DF write over this "autosave N"? Never here (a long game in a game folder of its own: yes)."""
