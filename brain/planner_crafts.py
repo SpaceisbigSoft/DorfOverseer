@@ -6,7 +6,11 @@ shortage: porcelain only with fuel over what the smelters keep. Potash is in pla
 planner_bees. (0.111) crafts_hands_on: none of them while no hand is free, or while the luxury
 orders wait for hands (planner_order_hands).
 
-Switches: crafts_porcelain_on, crafts_toys_on, crafts_dyes_on. State: memory.ext["crafts"] =
+(0.112) Porcelain had nothing to be made of where it was first tried: short of building stone, three forts of
+four let the masons have their kaolinite (24 Dec) and never took it back: 112 boulders, then one. Other spare
+stone goes first now, and kaolinite is kept for the kiln again once there is stone enough (crafts_kaolin_on).
+
+Switches: crafts_kaolin_on, crafts_porcelain_on, crafts_toys_on, crafts_dyes_on. State: memory.ext["crafts"] =
 {kind: the tick last ordered}.
 """
 
@@ -25,6 +29,8 @@ CONFIG = {
     "crafts_porcelain_batch": 3,
     "crafts_porcelain_days": 28,
     "crafts_porcelain_max": 20,        # pieces of porcelain in the fort, then no more
+    "crafts_kaolin_on": True,
+    "crafts_kaolin_stone": 3,          # times "stone_low" of other building stone before kaolinite is kept again
     "crafts_toys_on": True,
     "crafts_toys_days": 84,
     "crafts_dyes_on": True,
@@ -57,6 +63,28 @@ def hands_free(s: dict, cfg: dict) -> bool:
     return _d(s.get("order_hands")).get("luxury_waits") is not True and (not isinstance(idle, int) or idle >= 1)
 
 
+def last_to_the_masons(free: list, cfg: dict) -> list:
+    """The spare stones the masons may be given ((boulders, name), the most first): kaolinite when no other is left."""
+    if not conf(cfg, "crafts_kaolin_on") or not conf(cfg, "crafts_porcelain_on"):
+        return free
+    return sorted(free, key=lambda x: x[1] == "KAOLINITE")
+
+
+def kaolin_back(s: dict, cfg: dict, w: dict, proposals: list) -> None:
+    """Kaolinite the masons were given goes back to being kept, with stone enough without it."""
+    if (not conf(cfg, "crafts_kaolin_on") or not conf(cfg, "crafts_porcelain_on") or not _has_shop(_d(s.get("buildings")), "Kiln")
+            or _n(w.get("porcelain")) >= conf(cfg, "crafts_porcelain_max") or any(_d(p.action).get("type") == "allow_stone" for p in proposals)):
+        return
+    use = _d(s.get("stone_use"))
+    if "KAOLINITE" in _d(use.get("economic")) or not isinstance(use.get("usable"), int):
+        return
+    n = sum(_n(_d(t).get("count")) for t in (s.get("stone_types") if isinstance(s.get("stone_types"), list) else [])
+            if _d(t).get("token") == "INORGANIC:KAOLINITE")
+    if n and use["usable"] - n >= conf(cfg, "crafts_kaolin_stone") * cfg["stone_low"]:
+        proposals.append(Proposal("crafts_kaolin", {"type": "allow_stone", "stone": "KAOLINITE", "keep": True},
+                                  f"{use['usable'] - n} boulders of other stone for the masons: kaolinite is kept for the kiln again (porcelain)", 8))
+
+
 def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     cfg, w = ctx.cfg, _d(s.get("crafts_watch"))
     if not w or w.get("error") or young_fort(s, cfg) or s.get("civ_alert") is True \
@@ -70,6 +98,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         if n > 0 and not queued(s, {recipe}) and _due(ctx.memory, kind, now, days or conf(cfg, f"crafts_{kind}_days")):
             proposals.append(Proposal(f"crafts_{kind}", {"type": "work_order", "recipe": recipe, "amount": n}, why, 8, True))
 
+    kaolin_back(s, cfg, w, proposals)
     clay = _n(_d(_d(_d(s.get("stone_use")).get("economic")).get("KAOLINITE")).get("n"))
     kiln = _d(w.get("kiln"))
     if (conf(cfg, "crafts_porcelain_on") and clay >= 5 and _has_shop(b, "Kiln") and (kiln.get("statue") or kiln.get("pot"))

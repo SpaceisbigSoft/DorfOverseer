@@ -66,6 +66,26 @@ The same 38 reports, five looks; 23 of them are forts of 40 or more. At +100, 0.
 Only in a grown, fed, calm fort; each piece a week apart and counted. A slider that was moved goes before one left at 0 for the
 one free statue. What a caravan brings shows in no report here: none has one at the depot.
 
+## What was added in 0.112 (`saga_gems_on`, `saga_veins_on`, brain/planner_slider_deeds.py)
+
+| Slider | What it does | On the 38 reports, the first look |
+| --- | --- | --- |
+| Craft | from +50: cut gems lying idle (20 to 85 in 21 of 23 grown forts) set into the fort's furniture, 3 a fortnight, 6 at +100; six stay for the moods; not where Greed hoards them | +100 changes an order in 18: **over a third** |
+| Mining ambition | from +100: a vein of ore or gems a week beside the levels being dug | the Deep mine asked for one in 2 of 8 grown forts, now in over half |
+
+## The six presets on the same reports (0.112, `python tools/preset_replay.py`)
+
+Each preset plans the same report for five game weeks. 0: the same orders; 1: none in common. Eight grown forts and three young, before the two
+additions above. No two presets ask the very same in any report; the everyday work of a fort is most of what they share.
+
+- Nearest: Hermit hold and Deep mine 0.20, War-hold and Deep mine 0.21 (by kind of order 0.11), Deep mine and Garden fort 0.23. **The Deep mine
+  was like everybody**: its own ore came last, behind every level's digging.
+- Furthest: Monastery and Hermit hold 0.34, Monastery and War-hold 0.34.
+- What one preset alone asks: the Garden fort breeders, pastures, plots, a keep, a garden court; the Merchant city a market hall, chests, wares for
+  sale; the Hermit hold weapon traps; the Monastery temple statues and lavish meals. The War-hold alone almost nothing (its army shows
+  in amounts); the Deep mine ore.
+- The next level dug is the same in all six (workshops in 5 of 8): the fort's needs decide it. The halls' shape differs in all six.
+
 ## The list for the owner
 
 Nothing here is done. 23 sliders are many; these are the ones to decide on, weakest first.
@@ -73,7 +93,7 @@ Nothing here is done. 23 sliders are many; these are the ones to decide on, weak
 | Slider | What it still does by itself | Proposal | What would be lost |
 | --- | --- | --- | --- |
 | **Spacing** | room between halls when a level is dug; two quirks (Warren, Hundred Stairs) | fold into Room size: "small and close" - "large and far apart" | small rooms far apart |
-| **Craft** | metal furniture, statues ready, blocks for floors, one more library | fold into Grandeur: "rough and plain" - "fine work, engraved, statues" | a plain fort of masters |
+| **Craft** | metal furniture, statues ready, blocks for floors, one more library; since 0.112 gems in the furniture | it shows now: keep, or fold into Grandeur: "rough and plain" - "fine work, engraved, statues" | a plain fort of masters |
 | **Depth** | the plan's bands when it is first drawn; the stair past the caverns from +100 | keep; it can't be felt after the first year. Say so in the window: "set it before you embark" | - |
 | **Room size** | bedrooms 2x2 to 4x4 at each new level | keep, with Spacing in it | - |
 | **Noble deference** | -: mandates and rooms ignored; +: suites early, finer rooms | keep | - |
