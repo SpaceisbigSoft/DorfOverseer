@@ -288,7 +288,7 @@ def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]
         short("SOAP", cfg["soap_keep"], soap)
         if soap is not None and soap < cfg["soap_keep"] and not su.get("tallow") and not su.get("fat"):
             want("TALLOW", cfg["soap_keep"] - soap)
-    return WIDE.wide_wants(s, cfg, citizens, out, urgent)
+    return WIDE.wide_wants(s, cfg, citizens, out, urgent, memory)
 
 
 def fallback_wants(cfg: dict, wants: list) -> list[dict]:

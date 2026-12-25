@@ -146,7 +146,7 @@ def first_margin(memory, civ, margin: float, cfg: dict) -> float:
 
 # --- what is bought besides ----------------------------------------------------------------
 
-def wide_wants(s: dict, cfg: dict, citizens: int, wants: list, urgent: int = 0) -> list:
+def wide_wants(s: dict, cfg: dict, citizens: int, wants: list, urgent: int = 0, memory=None) -> list:
     """`wants` (what the fort lacks) with a mandate's needs after its first `urgent` (a mood that
     waits, hunger, thirst) and the wider wants at its end."""
     from planner_mandates import wants as mandate_wants
@@ -159,6 +159,8 @@ def wide_wants(s: dict, cfg: dict, citizens: int, wants: list, urgent: int = 0) 
             got[w["key"]] -= less
         if w["count"] > less:
             out.append(dict(w, count=w["count"] - less))
+    from features.f_court import wants as court_wants          # (0.110 6.5) gold and silver for the court's statues
+    out += court_wants(cfg, memory)
     if not on(cfg):                                  # (a mandate's goods are bought by its own switch)
         return out
     st, su = _d(s.get("stocks")), _d(s.get("supplies"))

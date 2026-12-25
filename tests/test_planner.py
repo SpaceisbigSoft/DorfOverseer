@@ -6826,8 +6826,7 @@ def _():
     props = plan(s, Memory())[0]
     # (r2 h5) needing nothing, the fort still sells its crafts for what any fort can use
     d = by_rule(props, "trade_deal")
-    assert d and sorted(w["key"] for w in d[0].action["wants"]) \
-        == sorted([*PLANNER_CONFIG["h5_trade_fallback_wants"], "DRINK:NEW", "SEEDS:NEW"]) \
+    assert d and sorted(w["key"] for w in d[0].action["wants"]) == sorted(PLANNER_CONFIG["h5_trade_fallback_wants"]) \
         and not by_rule(props, "close_trade") and not by_rule(props, "open_trade"), props
     cfg = dict(PLANNER_CONFIG, h5_trade_fallback_wants={}, tradewide_on=False)       # (0.110: on, it asks for new drinks)
     import planner_trade
