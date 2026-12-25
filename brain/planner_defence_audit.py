@@ -107,7 +107,7 @@ def rows(s: dict, seen: dict | None = None, now: int | None = None) -> list:
     short = f"; a link takes 2 mechanisms, {free} free" if _is_int(free) and free < 2 else ""
     for lv in _l(ent.get("unlinked_levers")):
         if isinstance(lv, dict) and lv.get("id") is not None:
-            job = _d(lv.get("link_job") or lv.get("job"))
+            job = _d(lv.get("link"))
             add(f"l{lv['id']}", "a gate lever with no link", lv,
                 "its link can't be walked to" if job.get("reach") is False else "it works nothing yet" + short, job.get("reach"))
     for e in ways:

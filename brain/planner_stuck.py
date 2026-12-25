@@ -325,7 +325,7 @@ def _stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
     # siege isn't cancelled as stuck
     oth = _d(s.get("others_on_map"))
     paused = bool(_d(getattr(memory, "crisis", None)).get("why")) or \
-        int(oth.get("threats_that_can_reach_dwarves") or 0) > 0 or bool(_d(s.get("military")).get("siege"))
+        int(oth.get("threats_that_can_reach_dwarves") or 0) > 0 or bool(_d(s.get("disposal")).get("siege"))
     wells_waiting = {}
     for w in _l(_d(s.get("well_safety")).get("wells")):
         w = _d(w)

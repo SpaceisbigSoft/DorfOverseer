@@ -109,8 +109,8 @@ def _pinch(s: dict) -> dict:
     th, so = _d(s.get("thirst")), _d(s.get("society"))
     by = _d(_d(_d(s.get("dead")).get("deaths")).get("by_cause"))
 
-    def n(v):
-        return int(v) if isinstance(v, (int, float)) else 0
+    def n(v):                                    # (the watch keeps its last deaths as rows)
+        return len(v) if isinstance(v, list) else int(v) if isinstance(v, (int, float)) else 0
     deaths = n(th.get("deaths")) + n(by.get("THIRST")) + n(by.get("HUNGER"))
     short = (n(th.get("thirsty")) + n(th.get("dehydrated")) + n(th.get("new_deaths"))
              + n(so.get("starving")) + n(so.get("parched")))

@@ -103,7 +103,7 @@ def _craft(s, people) -> list:
         out += [(r, 3, "jewellery for the dwarves to wear and to sell") for r in JEWELS] + [("stone_mugs", 3, "mugs for the tables")]
     if _snum(stock.get("wood")) >= WOOD_KEPT + 60:
         out.append(("wood_crafts", 3, "trinkets of wood"))
-    if _snum(_d(s.get("supplies")).get("bones")) >= 30:
+    if _snum(_d(s.get("needs")).get("bones")) >= 30:
         out.append(("bone_crafts", 3, "trinkets of bone"))
     if _snum(stock.get("cut_gems")) >= 5 and _shops(s, "Jewelers"):
         out.append(("encrust_goods", 2, "gems set into the crafts"))
@@ -128,7 +128,7 @@ def _arm(s, people) -> list:
     if metal and clad and _snum(g.get("forges")) and fuel >= FUEL_KEPT:
         out += [(r, 2, "spare armour for the next recruits", f"INORGANIC:{metal}") for r in SUIT]
     if archers and _told(g.get("bolts")) and g["bolts"] < 60 * archers:
-        if _snum(sup.get("bones")) >= 30 and _shops(s, "Craftsdwarfs"):
+        if _snum(_d(s.get("needs")).get("bones")) >= 30 and _shops(s, "Craftsdwarfs"):
             out.append(("bone_bolts", 3, "bolts for the crossbows"))
         if _snum(stock.get("wood")) >= WOOD_KEPT + 20 and _shops(s, "Bowyers"):
             out.append(("wooden_bolts", 3, "bolts for the crossbows"))

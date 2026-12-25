@@ -954,6 +954,12 @@ local function in_combat(u)
     return ok and type(opp) == 'number' and opp ~= -1 or false
 end
 
+-- (0.112) the squad a cursed dwarf is in (nil: none): never the one that guards a cursed one's door (planner_moon_guard)
+local function squad_of(u)
+    local ok, id = pcall(function() return u.military.squad_id end)
+    return ok and type(id) == 'number' and id ~= -1 and id or nil
+end
+
 -- (0.105.114) E, 25 Nov: 30+ werebeasts were cursed at once and the list
 -- stopped at 10, so the brain's moon_cell named only those and the call let
 -- the others' cells go (a cell not named is freed)
@@ -1044,7 +1050,7 @@ local function were_report(d, t, txt)
             if own and (now_changed or cursed
                         or (is(dfhack.units.isNightCreature, u) and not is(dfhack.units.isBloodsucker, u))) then
                 local row = {id = u.id, name = name_of(u, txt), changed = now_changed or nil,
-                             by_syndrome = cursed or nil, fighting = in_combat(u) or nil}
+                             by_syndrome = cursed or nil, fighting = in_combat(u) or nil, squad_id = squad_of(u)}
                 -- (0.105.119 item31) since when the curse is known: days_cursed
                 local k = tostring(u.id)
                 seen[k] = tonumber(known[k]) or t

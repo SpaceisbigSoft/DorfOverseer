@@ -541,10 +541,11 @@ def lever_counts(b: dict, ents: list, have_ents: bool) -> tuple:
     for e in ents:
         for q in _l(e.get("equipment")):
             for lv in _l(_d(q).get("levers")):
-                lv = _d(lv)
-                if lv.get("id") is not None:
-                    seen[lv["id"]] = lv.get("name")
-    return len(seen), sum(1 for n in seen.values() if ai_lever_name(n))
+                if _whole(lv):                       # (0.112) the bridge gives their ids: whose they are isn't told
+                    seen[lv] = None
+                elif _d(lv).get("id") is not None:
+                    seen[lv["id"]] = str(lv.get("name") or "")
+    return len(seen), None if None in seen.values() else sum(1 for n in seen.values() if ai_lever_name(n))
 
 
 def measures(s: dict, j: dict) -> dict:
