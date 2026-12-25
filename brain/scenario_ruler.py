@@ -172,6 +172,9 @@ def watch(path: Path) -> None:
                 date = s.get("date") or {}
                 row = {"at": round(time.time(), 2), "tick": date["year"] * YEAR + date["tick"], "ms": round(ms, 1),
                        "mode": ruler_loop.mode_of(cfg), "call": ruler_loop.LIVE.get("job") is not None, "open": projects(s)}
+                if row["mode"] != "off":                 # (0.109.3) a lease in danger sends nothing: no refusal tells of it
+                    from ruler_place import danger
+                    row["danger"] = danger(s, memory) or None
                 with path.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(row, separators=(",", ":")) + "\n")
             except Exception:  # noqa: BLE001  (a measure never stops the fort)
@@ -226,6 +229,19 @@ def pace(rows: list[dict]) -> dict:
     return {"with": per(tiles["with"], days["with"]), "without": per(tiles["without"], days["without"]),
             "days_with": round(days["with"], 1), "days_without": round(days["without"], 1),
             "all": per(sum(tiles.values()), every), "ruler": per(own, own_days), "ruler_days": round(own_days, 1)}
+
+
+def held_back(rows: list[dict]) -> dict:
+    """(0.109.3) The game days the ruler rested for danger, by its reason, the longest first."""
+    days: Counter = Counter()
+    for a, b in zip(rows, rows[1:]):
+        try:
+            gone = (b["tick"] - a["tick"]) / DAY
+        except (KeyError, TypeError):
+            continue
+        if a.get("danger") and 0 < gone <= 3:
+            days[str(a["danger"])[:100]] += gone
+    return {k: round(v, 1) for k, v in days.most_common(5)}
 
 
 def times(rows: list[dict]) -> dict:
@@ -301,7 +317,7 @@ def read(rundir, journal: list[dict]) -> dict:
             "answers": len(tokens), "tokens": sum(spent.values()), "tokens_by": spent,
             "tokens_unread": sum(1 for t in tokens if type(t) is not int or t <= 0),
             "no_answer": dict(Counter(str(r.get("why")) for r in of("no_answer") + of("dropped"))),
-            "hangs": len(_rows(rundir / HANGS)), "steps": steps(journal), "dig": pace(seen), "times": times(seen)}
+            "hangs": len(_rows(rundir / HANGS)), "steps": steps(journal), "danger": held_back(seen), "dig": pace(seen), "times": times(seen)}
 
 
 # --- the judges: (track, rule, final) -> None or (outcome, reasons) ----------------------------------
@@ -319,6 +335,12 @@ def dig_words(d: dict) -> tuple[bool | None, str]:
                       f"fort's digging beside it, {d['days_without']:g} without): compare it with {OFF}")
     words = f"the fort's own digs: {d['with']:g} tiles a day beside the ruler's, {d['without']:g} without"
     return d["with"] >= SLOWED * d["without"], words
+
+
+def danger_words(ev: dict) -> str:
+    """Since 0.109.3 a lease waits while the game's side sees a danger, so no refused step names it any more."""
+    d = ev.get("danger") or {}
+    return f"; it rested {sum(d.values()):g} days for danger, most: {next(iter(d))} ({next(iter(d.values())):g})" if d else ""
 
 
 def _ruler(tr, rule, final):
@@ -343,11 +365,11 @@ def _ruler(tr, rule, final):
         if tr.others:
             return "void", ["no lease was opened, but a danger of the game's own came: "
                             + ", ".join(map(str, list(tr.others.values())[:3]))]
-        return "fail", [f"no lease was opened in {tr.day():.0f} days" + (f" ({ev['waiting']})" if ev["waiting"] else "")]
+        return "fail", [f"no lease was opened in {tr.day():.0f} days" + (f" ({ev['waiting']})" if ev["waiting"] else "") + danger_words(ev)]
     if not sent:
         return "fail", [f"{len(ev['opened'])} lease(s) opened, but no step of theirs was taken by the game"
                         + (f" ({ev['steps']['refused_n']} refused, most: {next(iter(ev['steps']['refused']))})"
-                           if ev["steps"]["refused_n"] else "")]
+                           if ev["steps"]["refused_n"] else "") + danger_words(ev)]
     kept, dig = dig_words(ev["dig"])
     if kept is False:
         return "fail", [f"the ruler's dig slowed the fort's: {dig}"]
@@ -360,6 +382,7 @@ def _ruler(tr, rule, final):
     if done & {"missed", "stopped"}:
         return "fail", ["no promise was kept, not even in part"] + words
     n = ev["now"]
+    words[0] += danger_words(ev)
     return "void", ["no lease came to its own end" + (f": {n['name']} at {n['last']} of {n['target']}, {n['days_left']} days left"
                                                     if n else "")] + words
 

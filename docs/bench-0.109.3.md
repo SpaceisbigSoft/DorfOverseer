@@ -13,7 +13,7 @@ Started by `Work\Start bench of 0.109.3.ps1`. Four test games on copies of saves
 
 | Answer | Then |
 | --- | --- |
-| `ruler_scripted`: refused for danger again | `steps.refused` in the result names it: the ruler stays off |
+| `ruler_scripted`: held back by danger again | No step is refused for it any more: the lease waits. `ruler.danger` in the result has the days, by reason (the game's side or the brain's), and a fail or void names the most. Far birds again: the ruler stays off |
 | `ruler_scripted` pass | With `ruler_hang` (0.109.2's bench): the ruler may have his one live night, if the owner says yes |
 | `siege`: a fail | The reason's part first. The fort was made to let them in: a fail is about the answer, not the gates |
 | `berserk` fails twice or more, or an error logged | Not released before it is understood |
