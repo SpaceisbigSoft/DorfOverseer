@@ -604,13 +604,13 @@ def _(pc):
 
 # --- whole, over the made-up game --------------------------------------------------------------------
 
-def real(name):
+def real(name, *made):
     def wrap(fn):
         def run():
             if not LINUX:
                 skip("needs /proc")
             import night_fakes as NF
-            with NF.Pc() as pc:
+            with NF.Pc(*made) as pc:
                 fn(pc)
         run.__module__ = fn.__module__
         return test(name)(run)
@@ -676,6 +676,22 @@ def _(pc):
     now = json.loads(run().read_text())
     assert (now["run_id"], now["first_tick"]) == (first["run_id"], first["first_tick"]), "the same copy, not a new one"
     assert pc.saves() == before and pc.mine() == [] and not (pc.game / "ai-night-aside").exists()
+
+
+@real("a real fort's runner killed in the night: its keeper and game play on, another runner saves and closes it, all told", "DF-AI-X", False)
+def _(pc):
+    (pc.slot / "logs" / "last-fort.json").write_text(json.dumps({"df_path": str(pc.game), "save_dir": "region4", "fort": "W#7", "world": "W"}))
+    write_plan(pc, {"kind": "fort"}, hours=0.06)
+    q = queue(pc, "run")
+    assert pc.wait(lambda: list((pc.slot / "logs").glob("forts/*/perf.jsonl")), 60), text_of(pc)
+    for pid, line in pc.mine():
+        if "night_long.py run" in line:
+            os.kill(pid, signal.SIGKILL)
+    assert q.wait(280) == 0, text_of(pc)
+    d = json.loads(next((pc.dir / "out").glob("*/summary.json")).read_text())["rows"]
+    r = json.loads(next((pc.dir / "out").glob("*/T-1-fort/result.json")).read_text())
+    assert len(d) == 1 and "ended in order by another" in d[0]["why"] and r["last_save"].startswith("autosave") and r["game_closed"] is True, (d, r)
+    assert pc.mine() == [], pc.mine()
 
 
 if __name__ == "__main__":
