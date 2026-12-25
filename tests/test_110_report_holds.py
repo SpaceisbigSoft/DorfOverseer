@@ -68,13 +68,24 @@ def _():
         assert check[kind](s, s, a, {}) is want, (kind, a)
 
 
-def play(kind, cfg, asks=30, check=lambda b, n, a, r: False, cls="works"):
+@test("no word from a report that lacks what was there before; an empty Lua list is a list; a long dig is no failure")
+def _():
+    check = {e["action"]: e["check"] for e in second()["effects"]}
+    s = report()
+    assert check["place_in_zone"]({}, s, {"what": "statue"}, {}) is None and check["furnish_project"]({}, s, {"project_id": 85}, {}) is None
+    assert check["paint_traffic"](s, {"traffic": {"pending": {}}}, {}, {"key": "p1"}) is True
+    w = {"waterworks": {"works": [{"kind": "moat", "stage": "digging"}]}}
+    assert check["water_work"](w, w, {"kind": "moat"}, {}) is None and check["water_work"]({}, w, {"kind": "moat"}, {}) is None
+    assert check["polish"](s, {"jobs": {"by_type": {"Dig": 2}}}, {}, {}) is None
+
+
+def play(kind, cfg, asks=30, check=lambda b, n, a, r: False, cls="works", **more):
     """A rule that asks each game day for a season; how often it was let go."""
     q = {"file": "t.py", "package": "1", "title": "", "done": "", "switches": [], "base": False, "survival": None, "needs": [], "measures": [], "effects": [
         {"action": kind, "what": "it is so", "check": check, "when": None, "rule": None, "within_days": 2.0, "hold_days": 0.0, "class": cls}]}
     real, m, went, key = effects.load, Memory(), 0, f"H#{kind}{id(cfg)}"
     effects.load = lambda *a, **k: [q]
-    p = N(action={"type": kind, "spot": "1,2,3"}, rule="r", priority=5, reason="")
+    p = N(action={"type": kind, "spot": "1,2,3", **more}, rule="r", priority=5, reason="")
     try:
         for d in range(asks):
             s = {"date": {"year": 250, "tick": d * 1200}, "tier": "daily", "dwarves": {"total": 7}}
@@ -99,6 +110,7 @@ def _():
         assert kind not in L.HOLD
     assert play("work_order", {})[0] == 30 and play("fortify_post", {"effect_holds_on": False})[0] == 30
     assert play("fortify_post", {}, check=lambda b, n, a, r: True)[0] == 30
+    assert play("water_work", {}, shut=True)[0] == 30 and play("water_work", {})[0] <= 5         # a floodgate is shut as often as asked
 
 
 @test("what may be rested is no survival effect, and has a check")

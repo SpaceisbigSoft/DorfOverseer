@@ -37,10 +37,10 @@ def _off_list(way, key, ask=None):
 
 
 def _jobs(*kinds):
-    """Somebody has such a job, or had one waiting taken."""
+    """Such jobs are there. None: they may all be done already, no count says so."""
     def check(before, now, a, r):
         v = at(now, "jobs.by_type")
-        return any(v.get(k) for k in kinds) if isinstance(v, dict) else None
+        return True if isinstance(v, dict) and any(v.get(k) for k in kinds) else None
     return check
 
 
@@ -67,6 +67,7 @@ def _crops(before, now, a, r):
 
 def _painted(before, now, a, r):
     v = at(now, "traffic.pending")
+    v = [] if v == {} else v
     return None if not isinstance(v, list) or not r.get("key") else not any((q.get("key") if isinstance(q, dict) else q) == r["key"] for q in v)
 
 
@@ -78,12 +79,12 @@ def _quiet(before, now, a, r):
 def _furnished(before, now, a, r):
     """Another piece of the level stands, or the level is past furnishing."""
     b, n = row(before, "projects.open", "id", a.get("project_id")), row(now, "projects.open", "id", a.get("project_id"))
-    if n is None:
+    if n is None or b is None:
         return None
     if not n or n.get("phase") not in ("furnish", "dig", (b or {}).get("phase")):
         return True
     old, new = num(b or {}, "furnish.done") or 0, num(n, "furnish.done")
-    return None if new is None else new > old or (num(n, "furnish.placed") or 0) <= new
+    return None if new is None else new > old or 0 < (num(n, "furnish.placed") or 0) <= new
 
 
 def _unloaded(before, now, a, r):
@@ -170,7 +171,7 @@ PIECES = {"statue": "Statue", "coffin": "Coffin", "table": "Table", "chair": "Ch
 def _piece(before, now, a, r):
     k = PIECES.get(str(a.get("what") or "").lower())
     b, n = (num(before, f"buildings.other.{k}"), num(now, f"buildings.other.{k}")) if k else (None, None)
-    return None if n is None else n > (b or 0)
+    return None if n is None or not isinstance(at(before, "buildings.other"), dict) else n > (b or 0)
 
 
 def _office(before, now, a, r):
@@ -217,11 +218,12 @@ def _shown(before, now, a, r):
 
 
 def _works(before, now, a, r):
-    """The work stands on the list, one step on if it did before."""
-    b, n = [next((q for q in rows(s, "waterworks.works") or [] if q.get("kind") == a.get("kind")), None) for s in (before, now)]
-    if rows(now, "waterworks.works") is None:
+    """The work stands on the list, a step on if it did before. At the same step: None, a long dig is no failure."""
+    b, n = rows(before, "waterworks.works"), rows(now, "waterworks.works")
+    if b is None or n is None:
         return None
-    return bool(n) and (not b or (n.get("state"), n.get("stage")) != (b.get("state"), b.get("stage")))
+    b, n = [next((q for q in x if q.get("kind") == a.get("kind")), None) for x in (b, n)]
+    return False if not n else True if not b or (n.get("state"), n.get("stage")) != (b.get("state"), b.get("stage")) else None
 
 
 def _tool(before, now, a, r):
@@ -236,7 +238,7 @@ def _trader(before, now, a, r):
 
 def _dig(before, now, a, r):
     b, n = row(before, "projects.open", "id", a.get("project_id")), row(now, "projects.open", "id", a.get("project_id"))
-    if n is None:
+    if n is None or b is None:
         return None
     if not n or n.get("phase") != "dig":
         return True

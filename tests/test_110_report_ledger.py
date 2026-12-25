@@ -219,6 +219,48 @@ def _():
         assert not L._FORTS[play.key]["open"]
 
 
+LATE_OWN = '''
+PACKAGE = "9.1"; SWITCH = None; TITLE = "Slow to tell"; DONE = ""
+EFFECTS = [{"action": "order", "what": "own", "within_days": 9, "check": lambda b, n, a, r: n.get("own"), "hold_days": 0},
+           {"action": "order", "what": "other", "within_days": 9, "check": lambda b, n, a, r: None, "hold_days": 0}]
+'''
+
+
+@test("one action, one word: the base's waits while the package's may still tell, also over a restart; the next time it counts anew")
+def _():
+    with ledger(LATE_OWN, PLAIN) as (play, rows):
+        play(1, None, "order")
+        play(2, orders=0)                                             # the base could say "seen" here
+        L.save(play.key)
+        L._FORTS.pop(play.key)
+        play(3, orders=0)
+        assert rows() == []
+        play(4, orders=0, own=True)
+        assert [(r["what"], r["verdict"]) for r in rows()] == [("own", "seen")], rows()
+        for d in range(5, 10):
+            play(d)
+        assert len(rows()) == 1 and not L._FORTS[play.key]["open"], rows()
+        play(10, None, "order")
+        for d in range(11, 20):
+            play(d, orders=0)                                         # this time only the base can tell
+        assert [(r["what"], r["verdict"]) for r in rows()][1:] == [("base order", "seen")], rows()
+
+
+@test("an older save: what the days after it showed is forgotten; a \"no\" of its last day and nothing after is unknown")
+def _():
+    with ledger(GOOD) as (play, rows):
+        play(10, 0, "grow")
+        play(12, 1)
+        play(11, 0)
+        x = L._FORTS[play.key]["open"][0]
+        assert x["took"] is None and not x["told"], x
+        play(30, 0, "grow2")
+        play(33, 0)
+        for d in range(34, 40):
+            play(d)
+        assert rows()[-1]["verdict"] == "unknown", rows()
+
+
 @test("the repo's packages: an order cleared, an order to brew and a mandate's order each go to the check that can tell")
 def _():
     by = effects.by_action(effects.load(again=True))
