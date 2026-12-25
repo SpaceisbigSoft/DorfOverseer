@@ -428,7 +428,7 @@ def record(action: dict, reply: dict, memory, now: int, cfg: dict, rule: str | N
     ok = reply.get("ok")
     reply = dict(reply, ok=ok if isinstance(ok, bool) else None)      # always there: None is "unknown"
     if rule:
-        reply["_rule"] = rule                                        # (0.110 r3) whose action it was
+        reply["_rule"] = str(rule)                                      # (whose action: several rules may use one)
     for _name, call in _hooks("record", memory, cfg, now):
         call(action, reply, memory, now)
 

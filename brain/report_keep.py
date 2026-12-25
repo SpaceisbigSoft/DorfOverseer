@@ -79,7 +79,7 @@ SLOW_CACHED = frozenset("""room_gaps planned needs registry noble_rooms location
     killzones benches logistics industry""".split())
 # built at each report, dear, about things that change over weeks. (Not here, though dear: supplies and
 # order_desk, read against live orders; infection, syndromes, deep: they kill.)
-SLOW_LIVE = frozenset("""labor offices siege_lane miasma wood farms farms_kitchen cleanup caverns stuck traffic
+SLOW_LIVE = frozenset("""labor offices siege_lane miasma wood farms farms_kitchen cleanup stuck traffic
     floors landmarks smoothing renewal forestry provisions hauling""".split())
 # (0.110) the slow sections of the second round of tracks, and older ones as slow to change: read by turns only
 SLOW_TURNS = frozenset("""stock_word bodies stores_watch crafts_watch zoo_watch finished show_halls built_watch
@@ -93,10 +93,12 @@ TURN_DAYS = {"offices": 4, "siege_lane": 4, "cleanup": 4, "traffic": 4, "landmar
              "paper": 4, "artifacts": 4, "killzones": 3, "benches": 4, "logistics": 4, "industry": 7}
 TURN_USUAL = 2
 # of the slow ones, those a fight, a siege or a shut-in fort may need: each day while there is danger
-DANGER_DAILY = frozenset("siege killzones siege_lane food_store provisions homes".split())
+# (stuck: a squad's kill order is called stuck after a day, a lever's pull after two; buildings: what an enemy breaks,
+# wells, traps and forges, is counted there. `caverns` is in every pulse: lua/ai-feat-caverns.lua)
+DANGER_DAILY = frozenset("siege killzones siege_lane food_store provisions homes stuck buildings".split())
 # actions that change none of these sections, whatever their rule read
 ORDER_ACTIONS = frozenset({"work_order", "cancel_work_order", "orders_first", "dismiss_alerts"})
-ORDER_LEAVES = frozenset({"labor", "offices", "siege_lane", "miasma", "cleanup", "caverns", "traffic", "floors",
+ORDER_LEAVES = frozenset({"labor", "offices", "siege_lane", "miasma", "cleanup", "traffic", "floors",
                           "landmarks", "smoothing"})
 # report keys that are no section (never aged)
 META = ("perf", "tier", "bridge_version", "protocol", "sections_extra")

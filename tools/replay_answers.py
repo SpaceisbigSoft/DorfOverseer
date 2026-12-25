@@ -442,7 +442,10 @@ def _water_work(w, a, r):
         if not isinstance(x.get("works"), dict):
             x["works"] = {}
         name = next((k for k in x["works"] if k.split(":")[0] == a.get("kind")), str(a.get("kind")) + (f":{a['shop']}" if a.get("shop") else ""))
-        x["works"][name] = {"kind": a.get("kind"), "stage": "done" if name in x["works"] else "digging"}
+        if name in x["works"]:
+            x["works"][name] = {"kind": a.get("kind"), "stage": "done"}
+        else:                                       # (the brain waits for the dig: dug in a fortnight, `play`)
+            x["works"][name] = {"kind": a.get("kind"), "stage": "digging", "dig_left": 20, "_replay_day": w.get("_day")}
 
 
 def _hurried(w, a, r):
@@ -451,7 +454,30 @@ def _hurried(w, a, r):
             o["amount_left"] = max(0, (o.get("amount_left") or 1) - 1)
 
 
+def _sender(w, a, r):
+    """The World-screen sender's switches as asked (those the report has)."""
+    q = _at(w, "missions.send", False)
+    if isinstance(q, dict):
+        q.update({k: v for k, v in a.items() if isinstance(v, bool) and k in q})
+
+
+def _leashed(w, a, r):
+    """The standing work burrow drawn, or let go."""
+    q, n = _at(w, "arrivals.leash", False), _at(w, "near_gates", False)
+    if isinstance(q, dict) and isinstance(n, dict):
+        on, d = a.get("on") is not False, w.get("date") or {}
+        for k in ("failed", "on", "birds", "radius", "guard", "soldiers"):
+            q.pop(k, None)
+        q.update({"birds" if on and a.get("birds") else "on": on, "wood": on and a.get("wood") is True,
+                  "tick": (d.get("year") or 0) * 403200 + (d.get("tick") or 0)})
+        if on:
+            q.update({k: a[k] for k in ("radius", "guard", "soldiers") if k in a})
+            n["radius"] = a.get("radius")
+        n["on"] = on
+
+
 WRITERS = {
+    "mission_opts": _sender, "arrivals_leash": _leashed,
     "squad_barracks": _barracks, "gear_barracks_move": _barracks, "gear_drill_zone": _barracks, "make_squad": _new_squad,
     "squad_fill": _members(1), "squad_trim": _members(-1), "squad_release": _members(-1), "squad_routine": _routine,
     "squad_orders": _orders_of, "squad_station": _orders_of, "shelter_squads": _sheltered, "hunt_send": _hunts,
@@ -537,6 +563,9 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
         w["_day"] = day
         if isinstance(w.get("orders"), list):       # an order of ours is worked within the week
             w["orders"] = [o for o in w["orders"] if not (isinstance(o, dict) and isinstance(o.get("_replay_day"), int) and day - o["_replay_day"] >= 7)]
+        for q in (_at(w, "waterworks.works", False) or {}).values() if isinstance(_at(w, "waterworks.works", False), dict) else ():
+            if isinstance(q, dict) and isinstance(q.get("_replay_day"), int) and day - q["_replay_day"] >= 14:
+                q["dig_left"] = 0
         s = pickle.loads(pickle.dumps(w, -1))
         for fn, a, r in undone:
             _write(fn, s, a, r, crashes, day)

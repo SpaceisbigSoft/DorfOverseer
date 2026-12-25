@@ -30,6 +30,7 @@ judges that one). Asked three times and still not so, it rests before its days a
 (r3) After such a rest one ask is a trial: the action rests again, twice as long, until it was seen done and stayed so.
 A defence step's rest is a week, then two, four...; a danger ends it (planner_refusal_streak), and so does a change of
 what it hangs on (planner_attempts.fingerprint). Squads are filled and made without a rest while there is no guard of 3.
+Some actions are held in one use of theirs only: HOLD_WHAT (one effect), HOLD_IF (a mark in the action), HOLD_RULES (one rule's).
 """
 
 from __future__ import annotations
@@ -46,11 +47,19 @@ HOLD = frozenset((
     "fortify_post", "place_siege_shop", "cancel_work_order", "park_project", "orders_first", "prioritize_dig", "free_dig_jobs",
     "pieces_first", "water_work", "fell_near", "wood_focus", "order_instrument", "show_artifact", "place_in_zone",
     "hall_work", "dedicate_spare", "landmark_resume", "renewal_begin", "send_mission", "train_cook", "kitchen_cheap", "kitchen_drinks", "paint_traffic",
-    "relieve_haulers", "feeder_pile", "social_places", "tool", "lake_cistern"))
+    "relieve_haulers", "feeder_pile", "social_places", "tool", "lake_cistern", "melt_spare", "inner_depot", "mission_opts"))
+# ...and of these only this one effect: a level begun three times that never was on the list
+HOLD_WHAT = frozenset((("start_project", "the level is on the list"),))
+# ...a cavern way's step before the rock is opened, by its own mark: "next" (planner_cavern_way). The rest of that
+# action shuts, plugs or lets somebody back in, and never rests
+HOLD_IF = {"cavern_way": "next"}
+# ...and this rule alone, where others ask the same action for what must not wait (bodies to the dump, the burrow for birds)
+HOLD_RULES = frozenset(("disposal_dump_near", "arrivals_leash"))
 HOLD_MAX_DAYS = 84
 NOT_SEEN = "ordered, but never seen done"
 FILE, OPEN_FILE = "effects.jsonl", "effects-open.json"
 DAY = 1200
+RESTS_DAYS, RESTS_MAX = 336, 200      # a streak in vain is remembered so long; so many of them
 OPEN_MAX = 300            # followed at once, a fort
 SAVE_S = 600
 FULL_DAYS = 28
@@ -76,6 +85,49 @@ def switch_state(name: str, cfg) -> bool | None:
         return v if isinstance(v, bool) else None
     except Exception:  # noqa: BLE001
         return None
+
+
+class _Witness(dict):
+    """A report without the sections from before the action; `asked`: did a check want one of these?"""
+
+    def __init__(self, base: dict, old):
+        super().__init__(base)
+        self.old, self.asked = old, False
+
+    def get(self, k, default=None):
+        self.asked = self.asked or k in self.old
+        return super().get(k, default)
+
+    def __getitem__(self, k):
+        self.asked = self.asked or k in self.old
+        return super().__getitem__(k)
+
+    def __contains__(self, k):
+        self.asked = self.asked or k in self.old
+        return super().__contains__(k)
+
+    def _all(self):
+        self.asked = True                  # (read whole, or copied: nobody knows what it looked for)
+
+    def __iter__(self):
+        self._all()
+        return super().__iter__()
+
+    def keys(self):
+        self._all()
+        return super().keys()
+
+    def values(self):
+        self._all()
+        return super().values()
+
+    def items(self):
+        self._all()
+        return super().items()
+
+    def copy(self):
+        self._all()
+        return dict(super().items())
 
 
 def _view(state: dict) -> dict:
@@ -134,11 +186,12 @@ def _fort(key, cfg, day) -> dict:
     import effects
     packs = effects.load()
     f = _FORTS[key] = {"packs": packs, "open": [], "snaps": {}, "day": None, "last": {}, "full": None, "saved": time.monotonic(),
-                       "by": effects.by_action(packs), "said": []}
+                       "by": effects.by_action(packs), "said": [], "rests": {}}
     checks = {(q["file"], e["action"], e["what"]): e for q in packs for e in q["effects"]}
     try:
         kept = json.loads((_folder(key) / OPEN_FILE).read_text(encoding="utf-8"))
         f["snaps"] = {int(k): v for k, v in kept["snaps"].items()}
+        f["rests"] = {k: v for k, v in (kept.get("rests") or {}).items() if isinstance(v, list) and len(v) == 2}
         for p in kept["open"]:
             e = checks.get((p["file"], p["action"], p["what"]))
             if e and p["at"] in f["snaps"]:
@@ -216,31 +269,52 @@ def _count(a: dict, r: dict) -> int:
     return n if isinstance(n, int) and not isinstance(n, bool) else 1
 
 
-def _again(x: dict, memory) -> bool:
+def _may_hold(x: dict) -> bool:
+    a = x["a"]
+    return not x.get("spare") and bool(
+        x["action"] in HOLD or (x["action"], x["what"]) in HOLD_WHAT or a.get(HOLD_IF.get(x["action"], ""))
+        or x.get("rule") in HOLD_RULES and not a.get("birds"))
+
+
+def _told(x: dict) -> int:
+    """How many of its asks the attempt ledger has heard of."""
+    return x.get("told_n", x["asked"]) if x.get("told_at") else 0
+
+
+def _vain(f: dict, x: dict) -> int:
+    """How often the attempt ledger was told that nothing came of this very action, since it last did. (That ledger's
+    record goes first when its rest is over and the book is full: the rests began at 28 days again and again.)"""
+    n, day = f.get("rests", {}).get(f"{x['action']}|{x['target']}") or (0, 0)
+    return n if 0 <= (f.get("day") or day) - day <= RESTS_DAYS else 0
+
+
+def _again(f: dict, x: dict, memory) -> bool:
     """(r3) It rested already for want of an effect: this ask is the trial after the rest."""
-    if memory is None or x["action"] not in HOLD or x.get("spare"):
+    if memory is None or not _may_hold(x):
         return False
     try:
-        from types import SimpleNamespace
-
         import planner_attempts as att
-        rec = att.ledger_book(memory).get(att.attempt_key(SimpleNamespace(action=x["a"], rule=x["rule"]))) or {}
-        return (str(rec.get("w") or rec.get("nw") or "").startswith(NOT_SEEN)
-                and int(rec.get("s") or rec.get("ns") or 0) >= att.LEDGER_STREAK)
+        rec = att.ledger_book(memory).get(att.attempt_key(x["a"])) or {}
+        why = str(rec.get("w") or rec.get("nw") or "")
+        return (_vain(f, x) >= att.LEDGER_STREAK
+                or (why.startswith(NOT_SEEN) or why == att.NO_EFFECT_WORDS) and int(rec.get("s") or rec.get("ns") or 0) >= att.LEDGER_STREAK)
     except Exception:  # noqa: BLE001
         return False
 
 
 def _look(x: dict, before: dict, now: dict, day: int, old: bool = False) -> str | None:
     """One look at one followed action; its verdict once there is one. `old`: some sections of this report are
-    from before the action and were left out."""
+    from before the action and were left out (a _Witness says whether the check wanted one of them)."""
     e = x["e"]
+    if isinstance(now, _Witness):
+        now.asked = False
     try:
         v = e["check"](before, now, x["a"], x["r"])
         v = None if v is None else bool(v)
     except Exception as err:  # noqa: BLE001
         v, x["err"] = None, f"{type(err).__name__}: {str(err)[:120]}"
     age, within = day - x["at"], e["within_days"]
+    old = now.asked if isinstance(now, _Witness) else old
     if v is not None:
         x["told"] = True
     if x["took"] is None:
@@ -312,7 +386,7 @@ def _in_time(x: dict) -> str:
 
 def _tell(f: dict, x: dict, verdict: str, memory, state, cfg) -> None:
     """The attempt ledger hears what came of it. Never raises."""
-    if memory is None or x["action"] not in HOLD or x.get("spare") or not switched(cfg, "effect_holds_on"):
+    if memory is None or not _may_hold(x) or not switched(cfg, "effect_holds_on"):
         return
     try:
         from types import SimpleNamespace
@@ -326,14 +400,22 @@ def _tell(f: dict, x: dict, verdict: str, memory, state, cfg) -> None:
         k = att.attempt_key(p)
         rec = att.ledger_book(memory).get(k) or {}
         mine = str(rec.get("w") or rec.get("nw") or "").startswith(NOT_SEEN)
+        rests, name = f.setdefault("rests", {}), f"{x['action']}|{x['target']}"
         if verdict in ("seen", "late") or (verdict == "unknown" and x.get("told_at")):
+            rests.pop(name, None)
             if mine:
                 att.record_effect(memory, k)              # only what was said here is taken back
-        elif verdict in ("never", "undone") and not x.get("told_at"):        # (told already, before its days were over)
+        elif verdict in ("never", "undone") and x["asked"] > _told(x):       # (told already, before its days were over)
             limit = {**(cfg or {}), "ledger_backstop_max_days": HOLD_MAX_DAYS}
-            had = int(rec.get("s") or rec.get("ns") or 0) if mine else 0
-            for _ in range(max(1, min(att.LEDGER_STREAK - had, x["asked"]))):
+            same = mine or str(rec.get("w") or rec.get("nw") or "") == att.NO_EFFECT_WORDS     # (the caller's word for it)
+            had = int(rec.get("s") or rec.get("ns") or 0) if same else 0
+            vain = _vain(f, x)
+            for _ in range(max(1, min(att.LEDGER_STREAK - had, x["asked"]), min(vain + 1, 8) - had)):
                 rec = att.record_no_effect(memory, k, abs_tick(state), state, limit, why=NOT_SEEN, p=p)      # no word of the effect: "room" or "level" in it would end the hold with every new level
+                had += 1
+            rests[name] = [int((rec or {}).get("s") or had), f["day"]]
+            for q in sorted(rests, key=lambda q: rests[q][1])[:-RESTS_MAX]:
+                del rests[q]
             f["held"] = f.get("held", 0) + bool(rec and rec.get("u"))
     except Exception:  # noqa: BLE001  (a word to another ledger stops nothing)
         pass
@@ -356,29 +438,37 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
         for x in f["open"]:
             if f["day"] is not None:                      # what later days showed is not so yet
                 x.update(told=False, took=None, back=0, no=None, asked=1)
-                for k in ("turns", "last_no", "told_at", "kin", "verdict"):
+                for k in ("turns", "last_no", "told_at", "told_n", "kin", "verdict"):
                     x.pop(k, None)
             x["next"] = min(x["next"], day + 1)
     f["day"] = day
     now, t0, packed = {**_view(state), "_effect_held": f.get("held", 0)}, time.monotonic(), {}
     ages, tick, views = _ages(state), _tick(state), {}
     for x in f["open"]:
-        verdict = x.get("verdict")
-        if verdict is None and x["next"] <= day and x["at"] < day and time.monotonic() - t0 < LOOK_S:
+        verdict, was = x.get("verdict"), {}
+        if verdict is None and (x["next"] <= day or x["asked"] > max(2, _told(x))) and x["at"] < day and time.monotonic() - t0 < LOOK_S:
             try:
                 if x["at"] not in packed:
                     packed[x["at"]] = _unpack(f["snaps"][x["at"]])
                 since = x.get("tick") or x["at"] * DAY
                 if since not in views:
                     stale = {k for k, v in ages.items() if k in now and tick - v * DAY < since}
-                    views[since] = ({k: v for k, v in now.items() if k not in stale} if stale else now, bool(stale))
+                    views[since] = (_Witness({k: v for k, v in now.items() if k not in stale}, stale) if stale else now, bool(stale))
+                was = {k: x.get(k) for k in ("back", "turns", "last_no")}
                 verdict = _look(x, packed[x["at"]], views[since][0], day, views[since][1])
             except Exception as err:  # noqa: BLE001  (its report from before can't be read)
                 verdict, x["err"] = "unknown", f"{type(err).__name__}: {str(err)[:120]}"
-            if verdict is None and not x.get("told_at") and (x["asked"] >= 3 and x["took"] is None and x.get("no") is not None or _again(x, memory)):
-                _tell(f, x, "never", memory, state, cfg)
-                x["told_at"] = day
+            # asked again after a rest: rested at once, longer, until it is seen done and stays so
+            if verdict is None and x["asked"] > _told(x) and (
+                    _again(f, x, memory) or x["asked"] >= 3 and x["took"] is None and x.get("no") is not None):
+                if state.get("tier") == "day":
+                    x["next"] = day + 1                                  # (as below: the full report has the word, a look falls on it)
+                else:
+                    _tell(f, x, "never", memory, state, cfg)
+                    x["told_at"], x["told_n"] = day, x["asked"]
         if verdict in ("never", "undone") and state.get("tier") == "day":      # (2.7) a slow section may be days old:
+            if verdict == "undone":
+                x.update({k: v for k, v in was.items() if v is not None})    # (this look counts for nothing, nor do its counts)
             verdict, x["next"] = None, day + 1                               # the full report has the word
         x["verdict"] = verdict
     ended = _settle(f["open"], day)
@@ -429,6 +519,6 @@ def save(key) -> None:
     try:
         from dfhack import write_atomic
         write_atomic(_folder(key) / OPEN_FILE, json.dumps(
-            {"snaps": f["snaps"], "open": [{k: v for k, v in x.items() if k != "e"} for x in f["open"]]}, ensure_ascii=False, default=str))
+            {"rests": f["rests"], "snaps": f["snaps"], "open": [{k: v for k, v in x.items() if k != "e"} for x in f["open"]]}, ensure_ascii=False, default=str))
     except Exception:  # noqa: BLE001
         pass

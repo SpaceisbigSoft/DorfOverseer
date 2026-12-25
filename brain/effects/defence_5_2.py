@@ -16,7 +16,9 @@ def everybody_in(before, now, action, result):
     ws = works(now, "refuge")
     if not ws or not isinstance(ws[0].get("inside"), int) or not isinstance(ws[0].get("hiders"), int):
         return None
-    return ws[0]["hiders"] > 0 and ws[0]["inside"] >= 0.9 * ws[0]["hiders"]
+    if ws[0]["hiders"] <= 0:
+        return None                      # (chosen in peace: nobody hides yet)
+    return ws[0]["inside"] >= 0.9 * ws[0]["hiders"]
 
 
 def _is_pick(action, result):

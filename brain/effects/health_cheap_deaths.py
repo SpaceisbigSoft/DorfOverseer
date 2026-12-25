@@ -26,6 +26,14 @@ def _timer(report, uid, what="thirst"):
     return None
 
 
+def _died(before, now):
+    """How many more of the fort's lie dead by the report's count, of anything; None: it can't be said."""
+    a, b = (_d(_d(_d(r).get("dead")).get("deaths")) for r in (before, now))
+    if _num(a.get("n")) is None or _num(b.get("n")) is None or a.get("since_year") != b.get("since_year"):
+        return None                     # (the count begins anew with each year)
+    return b["n"] - a["n"]
+
+
 def _helped(action, result):
     """[(unit id, "thirst" | "hunger", the number at the order or None)]: whom the bridge says it helped, with what."""
     rows = _d(result).get("units")
@@ -52,7 +60,9 @@ def _drank(before, now, action, result):
     seen = []
     for uid, what, was in asked:
         a, b = was if was is not None else _timer(before, uid, what), _timer(now, uid, what)
-        alive = _num(_d(_d(now).get("thirst")).get("new_deaths")) == 0 and _nobody_died(before, now)
+        off = action.get("type") != "patient_water" or _rows(now, "patient_water") is not None      # (his own list was read)
+        died = _died(before, now)
+        alive = off and _num(_d(_d(now).get("thirst")).get("new_deaths")) == 0 and (not died if what == "thirst" else died == 0)
         seen.append((True if alive else None) if b is None else None if a is None else b < a)
     return False if False in seen else None if None in seen else True
 

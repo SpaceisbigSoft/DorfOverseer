@@ -31,7 +31,7 @@ ROUTINE = {"scan_entrances", "dismiss_alerts", "survey_water", "approve_orders",
            "squad_station", "send_mission", "join_levels", "cistern_step", "unpause", "census", "recreation", "give_trinkets",
            "set_farm_crops", "seed_reserve", "paint_traffic", "break_fights", "orders_first", "assign_labor", "work_order", "bring_goods",
            "unload_depot", "squad_routine", "gather_plants", "alarm_work_in", "refresh_shelter", "fight_watch", "wood_focus", "speed_tuning",
-           "mood_rush"}
+           "mood_rush", "arrivals_leash"}
 WORKS_RULES = re.compile(r"cavern_way|landmark|mission|siege_shop|kiln|inner_depot|grove|artifact|instrument|library|polish|waterworks")
 RULE_CLASS = {"fortify_post": "defence", "arrivals_leash": "defence"}
 
