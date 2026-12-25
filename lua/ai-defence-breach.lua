@@ -53,7 +53,7 @@ function GAME.invaders()
     end)
 end
 -- where besiegers in sight cut the rock now, and whether this tile is still a wall (nil: not read)
-function GAME.cuts() return try(function() return reqscript('ai-army-kinds').report().digs end) or {} end
+function GAME.cuts() return try(function() return reqscript('ai-army-kinds').where() end) or {} end
 function GAME.solid(p) return try(function() return reqscript('ai-army-kinds').GAME.wall(p) end) end
 function GAME.home() return A().home_group() end
 -- {spots = {{x, y, z, tiles = {{x, y, z}}, deep_road, sealed}}, shut (every one of them)} or nil: not mapped

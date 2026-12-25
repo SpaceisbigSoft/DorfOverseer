@@ -132,7 +132,7 @@ def lua():
       e.GAME.attacks = function() return {[7] = W.cuts} end
       e.GAME.wall = function(p) return W.walls[p.x .. ',' .. p.y .. ',' .. p.z] ~= false end
       e.GAME.inside = function(x, y, z) if not W.mapped then return nil end return W.inside[x .. ',' .. y .. ',' .. z] == true end
-      W.report = e.report
+      W.report, W.where = e.report, e.where
       return W""")
 
 
@@ -152,6 +152,7 @@ def _():
     r = t()
     assert r.ok and (r.kinds.digger, r.kinds.ram, r.kinds.engineer, r.kinds.breaker) == (1, 1, 1, 1), dict(r.kinds)
     assert len(r.digs) == 1 and r.digs[1].x == 13 and (r.digs[1].to.x, r.digs[1].to.d) == (20, 7), "one a cluster, the nearest"
+    assert [p.x for p in w.where().values()] == [12], "the watch's own look: where, and no way in"
     w.walls["13,5,9"] = False
     assert t().digs[1].x == 12
     w.mapped = False

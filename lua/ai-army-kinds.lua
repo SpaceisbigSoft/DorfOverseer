@@ -13,7 +13,7 @@
 --@ module = true
 
 AT, APART, FAR = 3, 6, 14
-UNITS_MAX, DIGS_MAX = 60, 4
+UNITS_MAX, DIGS_MAX, CUTS_MAX = 60, 4, 24
 
 local function try(f, ...) local ok, v = pcall(f, ...); if ok then return v end end
 
@@ -94,6 +94,27 @@ local function way_in(p)
     end
 end
 
+-- the wall tiles being cut with one of them in sight beside it, no two within `apart` (0: every one)
+function cuts(units, attacks, apart)
+    local out = {}
+    for id, tiles in pairs(attacks) do
+        for _, p in ipairs(tiles) do
+            local by, known = false, false
+            for _, u in ipairs(units) do by = by or u.attack == id and near(u, p, AT) end
+            for _, q in ipairs(by and out or {}) do known = known or near(p, q, apart) end
+            if by and not known and #out < CUTS_MAX and try(GAME.wall, p) then table.insert(out, p) end
+        end
+    end
+    return out
+end
+
+-- for the breach's watch, every 100 ticks: only where, no search for the way in
+function where()
+    local units = try(GAME.units)
+    if not units or #units == 0 then return {} end
+    return cuts(units, try(GAME.attacks) or {}, 2)
+end
+
 function report()
     local units, attacks = try(GAME.units), try(GAME.attacks)
     if not units or not attacks then return {ok = false, kinds = {}, units = {}, digs = {}} end
@@ -105,17 +126,8 @@ function report()
             if #out.units < UNITS_MAX then table.insert(out.units, {id = u.id, kind = k}) end
         end
     end
-    local all = {}
-    for id, tiles in pairs(attacks) do
-        for _, p in ipairs(tiles) do
-            local by = false
-            for _, u in ipairs(units) do by = by or u.attack == id and near(u, p, AT) end
-            if by and try(GAME.wall, p) then
-                p.to = try(way_in, p)
-                table.insert(all, p)
-            end
-        end
-    end
+    local all = cuts(units, attacks, 0)
+    for _, p in ipairs(all) do p.to = try(way_in, p) end
     table.sort(all, function(a, b)
         local da, db = a.to and a.to.d or 99, b.to and b.to.d or 99
         if da ~= db then return da < db end
