@@ -423,9 +423,11 @@ function survey(txt)
     local dep = depot()
     local out = {depot = dep ~= nil, caravans = caravans(txt)}
     pcall(function() out.home_caravan = home_caravan() end)
+    pcall(function() out.home_civ = df.global.plotinfo.civ_id end)            -- (0.110 4.2)
     pcall(function()       -- (0.106) the terms in force, for the brain; false: none set
         local F = reqscript('ai-feat-trade')
         out.terms = F.TERMS or false
+        pcall(function() out.feelings = F.feelings() end)       -- (0.110 4.2) DF's word on each civ's trade
     end)
     -- (0.105.41, item 8) the nobles' export bans in force (lua/ai-bans.lua)
     pcall(function()
@@ -580,15 +582,22 @@ function bring(count, dry_run, txt, keep_treasures, keep_trinkets, keep_cups)
     end
     -- goods the caravans asked for go first (the game pays more for them:
     -- dfhack.items.isRequestedTradeGood); without that call, in list order
+    local F0 = trade_terms()
+    local dear = F0 and F0.TERMS.wide or false         -- (0.110 4.2) the most worth for each load carried
     pcall(function()
         for _, k in ipairs(keyed) do
-            k.req = false
+            k.req, k.each = false, 0
+            if dear then
+                for _, x in ipairs(k.items) do k.each = k.each + dfhack.items.getValue(x) end
+                k.each = k.each / math.max(1, #k.items)
+            end
             for _, x in ipairs(k.items) do
                 if dfhack.items.isRequestedTradeGood(x) then k.req = true break end
             end
         end
         table.sort(keyed, function(a, b)
             if a.req ~= b.req then return a.req end
+            if dear and a.each ~= b.each then return a.each > b.each end      -- (0.110 4.2)
             return a.i < b.i
         end)
     end)
@@ -773,7 +782,7 @@ function want_matches(key, c)
     local glass = tostring(key):match('^ROUGH:GLASS:([A-Z]+)$')
     if glass then return c.cat == 'ROUGH:GLASS' and type(c.sub) == 'string' and c.sub:upper() == glass end
     local base, fibre = tostring(key):match('^([A-Z_]+):([A-Z]+)$')
-    return base ~= nil and (base == 'CLOTH' or base == 'THREAD') and c.cat == base
+    return base ~= nil and (base == 'CLOTH' or base == 'THREAD' or fibre == 'NEW') and c.cat == base
         and type(c.sub) == 'string' and c.sub:upper() == fibre
 end
 
@@ -861,7 +870,10 @@ local function fibre_of(item)
             local g = tostring(dfhack.matinfo.decode(item):getToken()):match('^GLASS_([A-Z]+)')
             return g and g:lower() or nil
         end
-        if not FIBRE_TYPES[df.item_type[item:getType()]] then return nil end
+        if not FIBRE_TYPES[df.item_type[item:getType()]] then
+            local F = trade_terms()                -- (0.110 4.2) 'new': a drink or seed the fort has none of
+            return F and F.kind_new(item) or nil
+        end
         return reqscript('ai-moods').cloth_kind(item)
     end)
     return ok and k or nil
@@ -869,6 +881,7 @@ end
 
 local function sides(trade, txt)
     local mer = trade.mer
+    if trade_terms() then trade_terms().KINDS = nil end        -- (0.110 4.2) the fort's kinds read afresh
     local banned = ban_check()
     local cands, offers = {}, {}
     -- merchants: loose goods, goods in a bin one by one, a barrel or bag whole
@@ -972,6 +985,9 @@ function fill_deal(F, cands, offers, buys, spent, wants, extra, margin, max_weig
         paid = pays()
     end
     if F.fair(paid, spent, F.TERMS.cap) then return buys, spent end
+    local have = 0
+    for _, o in ipairs(offers) do have = have + o.value end
+    if #buys > 0 and F.goodwill_covers(paid, have) then return buys, spent end         -- (0.110 4.2)
     for _, key in ipairs(F.TERMS.must) do
         for _, b in ipairs(buys) do if want_matches(key, b) then return buys, spent end end
     end
@@ -1033,7 +1049,9 @@ function deal(wants, margin, dry_run, txt, extra, max_weight)
     end
     local buy_w = 0
     for _, b in ipairs(buys) do buy_w = buy_w + (b.weight or 0) end
-    local pays, paid = pick_offers(offers, math.ceil(spent * margin), max_weight and (max_weight + buy_w) or nil)
+    local least = math.ceil(spent * margin)
+    local target = F and F.give_target(spent, least, have, trade.mer.import_value) or least       -- (0.110 4.2) goodwill
+    local pays, paid = pick_offers(offers, target, max_weight and (max_weight + buy_w) or nil)
     local give_w = 0
     for _, o in ipairs(pays) do give_w = give_w + (o.weight or 0) end
     local bought, given = {}, {}
@@ -1045,7 +1063,8 @@ function deal(wants, margin, dry_run, txt, extra, max_weight)
         for _, o in ipairs(pays) do trade.goodflag[FORT][o.idx].selected = true end
     end
     local r = {ok = true, dry_run = dry_run or nil, on_sale = on_sale, buy_value = spent, give_value = paid, bought = bought, margin = margin,
-            fallback = fallback, max_weight = max_weight, civ = F and tonumber(trade.mer.entity) or nil,
+            fallback = fallback, max_weight = max_weight, goodwill = target > least and target - least or nil,
+            brought = tonumber(trade.mer.import_value), offered = have, civ = F and tonumber(trade.mer.entity) or nil,
             give_weight = math.floor(give_w * 10 + 0.5) / 10, buy_weight = math.floor(buy_w * 10 + 0.5) / 10,
             given = #given, given_sample = {table.unpack(given, 1, math.min(8, #given))},
             calibrated = buttons().Trade ~= nil,

@@ -84,6 +84,8 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
         per = cfg["bring_goods_full"] if full else max(10, min(120, round(40 * factor(traits or _traits(s), "trade"))))
         if mood_only:
             per = int(cfg.get("g6_mood_trade_goods", 10))      # (R1 g6) enough to pay for a mood's goods
+        elif TERMS.WIDE.on(cfg) and TERMS.enabled(cfg):
+            per = round(per * float(cfg.get("tradewide_goods") or 1))       # (0.110 4.2) the dearest first (lua bring)
         n_goods = max(1, min(per, goods_n))      # (0.106) 0 crafts: the meals and armour alone
         proposals.append(Proposal("trade", {"type": "bring_goods", "count": n_goods}
                                   | ({"keep_treasures": True} if keep else {})
@@ -179,6 +181,7 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
             civ = screen.get("civ")
             if TERMS.enabled(cfg) and civ is not None:
                 margin = TERMS.civ_margin(memory, civ, margin, cfg)     # (0.106) learned from this civ's refusals
+                margin = TERMS.WIDE.first_margin(memory, civ, margin, cfg)          # (0.110 4.2)
             proposals.append(Proposal("trade_deal", {"type": "trade_deal", "wants": wants,
                                                      "margin": margin,
                                                      "press": True, "close": True}
