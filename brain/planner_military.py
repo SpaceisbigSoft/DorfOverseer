@@ -306,6 +306,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     bks = [b for b in bks if not b.get("drill")] or bks        # (0.107 x3) the training ground until a real one stands
     if bks and squads:
         using = {sid for b in _l(mil.get("barracks")) if isinstance(b, dict) for sid in _l(b.get("squads"))}
+        from planner_barracks_left import left_alone
+        using |= left_alone(mil, squads, memory, cfg)              # (0.109.5)
         for q in squads:
             if q.get("id") is not None and q["id"] not in using and (q.get("members") or 0) > 0:
                 b = min(bks, key=lambda b: len(_l(b.get("squads"))))

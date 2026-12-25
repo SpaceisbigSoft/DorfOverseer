@@ -406,3 +406,7 @@ knocked out as well: the job tells them apart (one bench run, 24 Dec 19:51; how 
 unavailable for DF 50+; `full-heal.lua` ends a Rest job by the timer alone. Six runs of 24 Dec 21:21: the timer woke four of eight within 25 ticks
 (three slept again soon, one at once with a new Sleep job); the counter to 0 woke none of three. A sleeper reads timer 1, unconscious 2 at
 every look, so neither is a countdown. See `lua/ai-berserk-wake.lua`.
+
+**A squad out of a barracks (0.109.5).** `dfhack.military.updateRoomAssignments(squad, zone, 0)` deletes the room from
+`squad.rooms` but leaves the squad's row in `zone.squad_room_info`, its `mode` 0. A row alone doesn't mean the squad
+uses the zone: read `info.mode.whole` (0 = not used).
