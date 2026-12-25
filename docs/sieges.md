@@ -147,6 +147,8 @@ DF's flag `want_parley` on the invasion (`lua/ai-feat-parley.lua`, section `parl
 - **Weighed:** two armies that ask, together; for `parley_come_days` (3) all who set out (24 Dec: 16 of 49 on the map at the announcement).
 - **Ends although the flag stands:** the petition's end has passed, the demand was refused, or DF's mark on its units (`invader_waits_for_parley`) is gone after it was there (fields from the structures, not yet seen in a game).
 - **Thirst** (`parley_drink_on`, in any siege): a squad standing at the muster's spot, a gate or the archers' post was let off by no rule while an enemy was in reach (37,000 in that run). Now one squad at a time goes to drink, no enemy within 25 tiles, nor an invader at the shut gate; with an enemy near, one that has drunk may be posted again at once.
+- **All or none:** the all-out attack after `siege_wait_max_days` starts only when no squad holds the gate (archers at their post apart). Before, the one or two let off it to drink went at the whole army as "every squad". After a parley's hold ends, its wait begins afresh.
+- **No sortie at an army let be:** with the gates shut on it no alarm sounds "for the squads that go out" (`planner_alarm_held`).
 
 **The summary's dead:** up to 0.109.3 "Siege over" left out the deaths of the cycle that ended it, ours too: 34 said of 47, 4 of 41, 31 of 45.
 

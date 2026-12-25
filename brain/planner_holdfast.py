@@ -322,6 +322,9 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
     from planner_alarm_held import judged
     from planner_core import reachable_threats
     reach = set(reachable_threats(s, _d(_d(s.get("settings")).get("traits")), cfg))
+    # (0.109.4) called off this same cycle (the losses guard): their order still stands in the report, but
+    # they hold nobody any more. Counted, they sent the one squad kept home out alone after them
+    fled = _fell_back([p for p in proposals if p.priority == 0])
     drop, add = set(), []
     for key, ps in groups.items():
         if key & weres:
@@ -338,7 +341,7 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
             continue                     # an older bridge: no power to judge by (as before)
         sent_ids = {q["id"] for q in sent}
         on = [q for q in squads.values() if q["id"] not in sent_ids and q.get("ai_orders")
-              and _kill_set(q) & key]
+              and _kill_set(q) & key and q["id"] not in fled]
         bar, bar_why = strike_bar(rows, cfg, retreat)
         if many:
             # (0.105.48, K1) an ambush or a siege is judged too (60 goblins got
@@ -544,7 +547,17 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
                 every = _fit(rows, every)
                 r_every = _ratio(rows, on + every, memory)
                 lo = float(cfg.get("all_out_min_ratio", 0.25))
-                if every and r_every >= lo:
+                # (0.109.4) all of them or none: the squads that hold the gate are not free, and the one or two
+                # let off it to drink (planner_parley.drink_rule) went at the whole army as "every squad"
+                # (archers behind their fortifications are not waited for)
+                from planner_squad_owner import owners
+                at_gate = [q for q in squads.values() if q.get("guarding") and q.get("ai_orders") and not _players(q)
+                           and can_fight(q, cfg) and q["id"] not in {x["id"] for x in every}
+                           and _d(owners(memory).get(str(q["id"]))).get("what") != "post"]
+                if at_gate:
+                    notes.append(f"{names}: the wait is over ({ao}), but {len(at_gate)} squad(s) hold the gate: "
+                                 "the others don't go out without them")
+                elif every and r_every >= lo:
                     party, r, how = every, r_every, f"all-out, every squad and the militia: {ao}"
                 else:
                     notes.append(f"{names}: the wait is over ({ao}), but every squad together is only "

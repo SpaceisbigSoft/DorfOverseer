@@ -257,12 +257,23 @@ def _party(s: dict, memory, cfg: dict, rows: list, bar: float) -> tuple[list, fl
     return qs, _ratio(s, memory, rows, qs)
 
 
+def _talks(s: dict, memory, cfg: dict, rows: list) -> bool:
+    """(0.109.4) Among these is an army that waits to talk and is let be (planner_parley): no squad gets an order
+    at it, so no alarm "for the squads that go out" and no try used up."""
+    from planner_parley import held_ids
+    return bool(held_ids(s, memory, cfg) & {t.get("id") for t in rows})
+
+
 def _note_sortie(s: dict, memory, cfg: dict, g: dict, now: int) -> None:
     from planner_core import player_rules
     tried = {k: t for k, t in _d(g.get("sortie_tried")).items() if _int(t) and 0 <= now - t < _c(cfg, "alarm_sortie_rest_ticks")}
     rec, here = _d(g.get("sortie")), {t.get("id") for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)}
     rows = held_rows(s, cfg, True)
     want = [t for t in rows if _int(t.get("id"))]
+    if _talks(s, memory, cfg, rows):
+        g.pop("sortie", None)
+        g["sortie_tried"] = tried
+        return
     if rec:
         ids = [i for i in _l(rec.get("ids")) if i in here]
         since = _since(rec, now)
@@ -287,7 +298,8 @@ def _note_sortie(s: dict, memory, cfg: dict, g: dict, now: int) -> None:
 def sortie_raise(s: dict, memory, cfg: dict) -> str:
     """The alarm goes up before the gates open for the squads."""
     rec = _d(_gov(memory).get("sortie"))
-    if not rec or s.get("civ_alert") is not False or not held_rows(s, cfg, True):
+    rows = held_rows(s, cfg, True)
+    if not rec or s.get("civ_alert") is not False or not rows or _talks(s, memory, cfg, rows):
         return ""
     return f"the squads go out at the {len(rec['ids'])} enemies held off outside: the civilians in while the gates are open"
 
@@ -296,7 +308,7 @@ def sortie_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> set
     """The kill orders on the enemies the shut gates hold off; the squads that have or get one."""
     from planner_core import Proposal
     rec, rows = _d(_gov(memory).get("sortie")), held_rows(s, cfg, True)
-    if not rec or not rows or s.get("civ_alert") is not True:
+    if not rec or not rows or s.get("civ_alert") is not True or _talks(s, memory, cfg, rows):
         return set()
     ids = [t["id"] for t in rows]
     party, r = _party(s, memory, cfg, rows, _c(cfg, "alarm_sortie_ratio"))
