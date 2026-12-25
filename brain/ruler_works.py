@@ -21,7 +21,7 @@ read changes nothing: not known is never "nothing there".
 
 from __future__ import annotations
 
-import ruler_menu
+import ruler_offers
 from digest import _d, _l
 from ruler_place import danger, side
 
@@ -147,7 +147,7 @@ def phase(s, memory, kind) -> str:
             return "unknown"
         return "none" if not d.get("inside") else "done" if d["step"] == "done" else "begun"
     if kind == "landmark":
-        had, built = _d(entries(memory).get(kind)).get("had"), ruler_menu.landmarks_built(s, memory)
+        had, built = _d(entries(memory).get(kind)).get("had"), ruler_offers.landmarks_built(s, memory)
         if type(had) is int and type(built) is int and built > had:
             return "done"
         return "begun" if _d(_landmark(memory, kind)).get("status") == "building" else "none"
@@ -177,7 +177,7 @@ def _plan_rooms(s, _memory):
 
 VALUES = {"mist_falls": _mist, "magma_halls": _count("magma"), "nature_halls": _count("nature"), "plan_rooms": _plan_rooms,
           "inner_depots": _count("depot"), "ambushes": _count("ambush"), "bait_rooms": _count("bait"),
-          "landmarks": ruler_menu.landmarks_built, "missions_home": ruler_menu.missions_home}
+          "landmarks": ruler_offers.landmarks_built, "missions_home": ruler_offers.missions_home}
 
 
 # --- may it be chosen? --------------------------------------------------------------------
@@ -323,7 +323,7 @@ def _nature_row(s, memory, cfg, n, now):
 
 
 MAKERS = {"mist": _mist_row, "magma": _magma_row, "nature": _nature_row, "plan": _plan_row, "depot": _depot_row,
-          "ambush": _outside_row("ambush"), "bait": _outside_row("bait"), "landmark": ruler_menu.landmark}
+          "ambush": _outside_row("ambush"), "bait": _outside_row("bait"), "landmark": ruler_offers.landmark}
 
 
 def row(kind, s, memory, cfg) -> dict | None:
@@ -375,7 +375,7 @@ def _sync(s, memory, cfg) -> dict:
             hall = _d(lease.get("params")).get("hall")
             out[kind] = {**(e or {}), "id": lease.get("id"), "state": "on", "at": now, **({"hall": hall} if isinstance(hall, str) else {})}
             if kind == "landmark" and type(out[kind].get("had")) is not int:
-                out[kind]["had"] = ruler_menu.landmarks_built(s, memory)
+                out[kind]["had"] = ruler_offers.landmarks_built(s, memory)
             if kind in ("nature", "landmark") and _landmark(memory, kind):
                 out[kind]["seen"] = True
                 level = next(iter(_l(_landmark(memory, kind).get("project_ids"))), None)
@@ -409,9 +409,9 @@ def apply(s, memory, cfg) -> dict:
             over["ruler_water"] = kind
         if kind == "nature" and e["state"] == "on":
             over["ruler_nature"] = e.get("hall") or True
-        if kind == "landmark" and ruler_menu.on(cfg) and e["state"] == "on" and phase(s, memory, kind) != "done":      # (one a lease)
+        if kind == "landmark" and ruler_offers.on(cfg) and e["state"] == "on" and phase(s, memory, kind) != "done":      # (one a lease)
             over["ruler_landmark"] = e.get("hall") or True
-    over.update(ruler_menu.over(memory, cfg))
+    over.update(ruler_offers.over(memory, cfg))
     return {**cfg, **over} if over else cfg
 
 
@@ -473,7 +473,7 @@ ACTIONS = {"grand_plan": "plan", "inner_depot": "depot", "beast_ambush": "ambush
 
 def record(action, reply, memory) -> None:
     """A step the game took, counted on its lease."""
-    ruler_menu.record(action, reply, memory)
+    ruler_offers.record(action, reply, memory)
     a = _d(action)
     kind = a.get("kind") if a.get("type") == "water_work" else ACTIONS.get(a.get("type"))
     kind = _hall_kind(memory) if kind == "nature" else kind

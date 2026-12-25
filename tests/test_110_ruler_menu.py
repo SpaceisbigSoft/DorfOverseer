@@ -20,7 +20,7 @@ import ruler_catalog as C  # noqa: E402
 import ruler_facts as F  # noqa: E402
 import ruler_honest as H  # noqa: E402
 import ruler_lease as lease  # noqa: E402
-import ruler_menu as M  # noqa: E402
+import ruler_offers as M  # noqa: E402
 import ruler_turn as T  # noqa: E402
 import ruler_works as W  # noqa: E402
 import test_109_ruler_works as TW  # noqa: E402
@@ -96,9 +96,10 @@ def _():
 def _():
     s, m = fort()
     e = opened(s, m, "missions", first="far places")
-    cfg = W.apply(s, m, CFG)
+    base = dict(CFG, missions_errands_on=False)       # (the errands ask more of a report than this fake has: test_110_errands_*)
+    cfg = W.apply(s, m, base)
     assert cfg["ruler_mission_first"] == "explore"
-    assert PM.mission_target(s, CFG, m)[0]["goal"] == "recover_artifact" and PM.mission_target(s, cfg, m)[0]["goal"] == "explore"
+    assert PM.mission_target(s, base, m)[0]["goal"] == "recover_artifact" and PM.mission_target(s, cfg, m)[0]["goal"] == "explore"
     s["missions"]["targets"].append({"goal": "rescue", "site_id": 7, "dist": 99})
     assert PM.mission_target(s, cfg, m)[0]["goal"] == "rescue"
     for goal, ok in (("rescue", True), ("explore", False), ("explore", True)):

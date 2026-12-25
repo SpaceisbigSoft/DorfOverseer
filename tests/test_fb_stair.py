@@ -124,6 +124,7 @@ local U = {site_get = function(key, def) return W.site[key] or def end, site_put
 local env = setmetatable({}, {__index = _G})
 env.reqscript = function(n)
     if n == 'ai-util' then return U elseif n == 'ai-builder' then return B elseif n == 'ai-gates' then return G end
+    if n == 'ai-cavern-open' then return {own = function(d, piece, p) W.owned = piece end} end      -- (0.110 5.8) whose piece it is
     if n == 'ai-way-guard' and guard_src then          -- (fix2way) the real guard; ai-lure from W.lure
         if not W.guard then
             local genv = setmetatable({reqscript = function(m) return m == 'ai-lure' and (W.lure or {}) or {} end},

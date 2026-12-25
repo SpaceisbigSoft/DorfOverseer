@@ -13,7 +13,7 @@ from digest import _d, _l
 import ruler_works as works
 from ruler_hurry import hurried
 import ruler_honest
-import ruler_menu
+import ruler_offers
 import ruler_stance
 from ruler_place import RULER_SLOT_CONFIG, danger, own_project, side
 
@@ -21,7 +21,7 @@ __all__ = ["RULER_CONFIG", "MEASURES", "value", "values", "low_now", "flags", "s
            "population", "gear", "hospital_short"]
 
 DAY = 1200
-RULER_CONFIG = dict(RULER_SLOT_CONFIG, **works.CONFIG, **ruler_honest.CONFIG, **ruler_stance.CONFIG, **ruler_menu.CONFIG, **{
+RULER_CONFIG = dict(RULER_SLOT_CONFIG, **works.CONFIG, **ruler_honest.CONFIG, **ruler_stance.CONFIG, **ruler_offers.CONFIG, **{
     "ruler_restart_days": 14,         # a start answered yes is given this long to show in the report before another
     # the stop signs, each only once it has held ruler_low_days
     "ruler_low_days": 10,

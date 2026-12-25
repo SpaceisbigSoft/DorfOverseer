@@ -4,9 +4,9 @@
 
 ## An evening
 1. Write `night-plan.json` in Documents, beside "Start the night.bat" (copy the example, change the folders).
-2. `python DF-AI\tools\night_queue.py check night-plan.json`: what it would play and what is in the way. It starts nothing.
+2. In the clone's folder (`Dorf AI Overseer\Work\DorfOverseer` in the log folder, never a fort's: a delivery brings no tools there): `python tools\night_queue.py check night-plan.json`: what it would play and what is in the way. It starts nothing.
 3. Close every game, keeper and bench, then "Start the night.bat". It refuses while one of them runs, or a test suite, or with too little memory (5 GB a game and 2 spare) or disk (10 GB).
-4. To end early: Ctrl+C once in its window, or `python DF-AI\tools\night_queue.py stop`. Every game is saved and closed; that takes some minutes, with a slow save up to half an hour.
+4. To end early: Ctrl+C once in its window, or `python tools\night_queue.py stop`. Every game is saved and closed; that takes some minutes, with a slow save up to half an hour.
 
 In the morning the folder `out\<date>-night` holds `summary.md`, `morning.html` (tools/morning.py), `night.log` and a folder for each job.
 
@@ -34,7 +34,7 @@ Saves of several ages, kept whole and never written again: `python tools\startin
 
 ## If something breaks
 - A job gives no sign of life for 75 minutes: asked to end, then ended by force (a real fort: only its watcher is; the fort is then saved and closed by another).
-- The PC went down: with the watchdog installed the night is taken up again within 5 minutes of logging on. By hand: `python DF-AI\tools\night_queue.py resume`. A copy goes on where its last save was. Nothing runs until Windows is logged on.
+- The PC went down: with the watchdog installed the night is taken up again within 5 minutes of logging on. By hand: `python tools\night_queue.py resume`. A copy goes on where its last save was. Nothing runs until Windows is logged on.
 - Three starts in a row without a load, or no save left to load: nothing more is tried, `logs\revive-gave-up.json` says why.
 - Lines that need you are in each run's `logs\alerts.txt` and in `summary.md`.
 

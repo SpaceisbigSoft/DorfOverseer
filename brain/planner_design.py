@@ -658,7 +658,7 @@ def _ruler_landmark(s, cfg, memory, notes, now) -> dict | None:
 
 def _ruler_drawing(cfg, memory, notes, now) -> dict | None:
     """(0.110 8.6) The lease's landmark: the hall he chose from the library, one level deep, wherever the rock is whole."""
-    from ruler_menu import halls
+    from ruler_offers import halls
     left, ask = halls(memory), cfg.get("ruler_landmark")
     kind = ask if ask in left else next(iter(left), None)
     if kind is None:

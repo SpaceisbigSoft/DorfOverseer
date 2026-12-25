@@ -1,4 +1,4 @@
-"""0.110 8.6: a landmark and missions on the ruler's menu (brain/ruler_menu.py)."""
+"""0.110 8.6: a landmark and missions on the ruler's menu (brain/ruler_offers.py)."""
 
 PACKAGE = "8.6"
 SWITCH = "ruler_menu_on"

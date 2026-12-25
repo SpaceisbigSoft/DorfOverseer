@@ -18,7 +18,7 @@ inside, the ambush, the bait room) are in ruler_works: unproven in a real fort, 
 
 from __future__ import annotations
 
-import ruler_menu
+import ruler_offers
 import ruler_works as works
 from digest import _d, _l
 from ruler_facts import (MEASURES, RULER_CONFIG, failed, flags, gear, hospital_short, low_now, num,  # noqa: F401
@@ -226,7 +226,7 @@ def _renewal(s, memory, cfg, n):
 
 MAKERS = {"temple": _temple, "jail": _jail, "archery": _archery, "library": _library, "tavern": _tavern,
           "dining": _dining, "bedrooms": _bedrooms, "bolts": _bolts, "stores": _stores, "suits": _suits,
-          "renewal": _renewal, "missions": ruler_menu.missions}
+          "renewal": _renewal, "missions": ruler_offers.missions}
 
 
 def _second_forge(s, n, have) -> bool:
@@ -286,7 +286,7 @@ def offered_kinds(cfg) -> list:
     """(0.109.2) ROW_KINDS without what the settings keep off the menu: a charter must not promise what never comes."""
     cfg = _d(cfg)
     return [k for k in ROW_KINDS if not (k == "stores" and cfg.get("ruler_stores_on") is not True
-                                         or k in ruler_menu.KINDS and k not in ruler_menu.kinds(cfg)
+                                         or k in ruler_offers.KINDS and k not in ruler_offers.kinds(cfg)
                                          or k in works.KINDS and k not in works.PROVEN and _limit(cfg, "ruler_works_rows") < 1)]
 
 

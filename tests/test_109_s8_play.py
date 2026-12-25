@@ -21,6 +21,8 @@ TMP = tempfile.TemporaryDirectory()
 os.environ.update(DFAI_LOG_DIR=str(Path(TMP.name) / "logs"), DFAI_STRATEGIST_SHADOW="0")
 import ruler_lease  # noqa: E402
 import ruler_play as P  # noqa: E402
+import ruler_facts  # noqa: E402
+import ruler_stance  # noqa: E402
 import ruler_turn  # noqa: E402
 
 STATES = ROOT / "tests" / "fixtures" / "f106" / "states"
@@ -48,7 +50,7 @@ def _():
     kinds = [c["type"] for c in MADE]
     assert kinds.count("plain") == 5 and kinds.count("founding") == 2 and kinds.count("stall") >= 1, kinds
     for c in MADE:
-        assert c["front"] == (ruler_turn.FOUNDING_FRONT if c["type"] == "founding" else ruler_turn.FRONT)
+        assert c["front"] in ((ruler_turn.FOUNDING_FRONT, ruler_turn.founding_front(ruler_stance.names(ruler_facts.RULER_CONFIG))) if c["type"] == "founding" else (ruler_turn.FRONT, ruler_turn.front(ruler_stance.names(ruler_facts.RULER_CONFIG))))
         if c["type"] == "founding":
             continue
         assert (c["lease"] or len(c["able"]) >= 2) and len(c["message"]) <= ruler_turn._MESSAGE_LIMIT

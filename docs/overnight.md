@@ -136,7 +136,7 @@ $R = 'C:\Users\skulr\Documents\DF-AI-F'
 python "$R\brain\ruler_night.py" before --want 0.109.5 --hours 9
 ```
    If it says the sign-in ends before the night does: `claude`, then `/login`, and the check again. Whether the sign-in renews by itself is not known. When it does not, the ruler falls silent and the fort plays on.
-5. Once, before the first such night: `python "$R\brain\check_ai.py" --ruler`. This one **spends a little**: it asks each of the ruler's two models one line.
+5. Once, before the first such night: `python "$R\brain\check_ai.py" --ruler --spend-tokens`. This one **spends a little**: it asks each of the ruler's two models one line.
 6. Start that fort's keeper, block 4, then the rest. The ruler's first word can take some minutes; the Fort Watch page has its card.
 7. In the morning, before or after stopping:
 ```powershell
