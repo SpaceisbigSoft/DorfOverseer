@@ -110,6 +110,20 @@ def _():
         assert verdicts(rows) == ["seen", "undone"], rows()
 
 
+@test("(2.7) a day report may say seen, never 'never': a slow section in it may be days old, the full report has the word")
+def _():
+    with ledger(GOOD) as (play, rows):
+        play(1, 0, "grow2")
+        for d in range(2, 9):
+            play(d, 0, tier="day")
+        assert rows() == []
+        play(9, 0)
+        assert verdicts(rows) == ["never"], rows()
+        play(10, 0, "grow2")
+        play(11, 1, tier="day")
+        assert verdicts(rows) == ["never", "seen"], rows()
+
+
 @test("a section that failed is missing, not empty: no verdict from it but unknown")
 def _():
     with ledger(GOOD) as (play, rows):

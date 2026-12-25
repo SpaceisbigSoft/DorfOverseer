@@ -3,7 +3,7 @@
 -- a game day in perf.jsonl): what a slow fort is slow of. counts(): each unit of the active list in
 -- one kind: citizens (residents too), visitors, animals (the fort's), foes (invaders, great dangers),
 -- wild, others (merchants, diplomats), dead; `all`: every unit DF keeps, off the map too. A kind DF
--- can't be asked for is counted under others.
+-- can't be asked for is counted under others. Counted once a game day (KEEP_TICKS), not at every pulse.
 -- Not a command of its own.
 
 local function kind(u)
@@ -18,7 +18,18 @@ local function kind(u)
     return 'others'
 end
 
+KEEP_TICKS = 1200
+KEPT = nil          -- {t, site, out}
+
 function counts()
+    local okt, t, site = pcall(function() local U = reqscript('ai-util'); return U.abs_tick(), U.fort_id() end)
+    if okt and KEPT and KEPT.site == site and t >= KEPT.t and t - KEPT.t < KEEP_TICKS then return KEPT.out end
+    local out = count()
+    KEPT = okt and {t = t, site = site, out = out} or nil
+    return out
+end
+
+function count()
     local out = {citizens = 0, visitors = 0, animals = 0, foes = 0, wild = 0, others = 0, dead = 0}
     local okl, list = pcall(function() return reqscript('ai-util').units_active() end)
     for _, u in ipairs(okl and list or df.global.world.units.active) do

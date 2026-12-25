@@ -50,14 +50,24 @@ GAME.pos = function(u) return dfhack.units.getPosition(u) end
 GAME.give = function(j, u) return dfhack.job.addWorker(j, u) end
 GAME.worker = function(j) return dfhack.job.getWorker(j) end
 -- the dig jobs nobody holds {{job, x, y, z, kind, pri}}, and how many smoothing jobs stand open
+local KIND = {}                    -- a job type's number -> 'smooth', the name of a dig, or false (thousands of jobs, few types)
+local function class_of(jt)
+    local k = KIND[jt]
+    if k == nil then
+        local name = df.job_type[jt]
+        k = name and (DIGS[name] and name or (name:find('^Smooth') or name:find('^Detail')) and 'smooth') or false
+        KIND[jt] = k
+    end
+    return k
+end
 GAME.jobs = function()
     local out, smooth, link = {}, 0, df.global.world.jobs.list.next
     while link do
         local j = link.item
         link = link.next
-        local kind = j and df.job_type[j.job_type]
-        if kind and (kind:find('^Smooth') or kind:find('^Detail')) then smooth = smooth + 1 end
-        if kind and DIGS[kind] and not j.flags.suspend then
+        local kind = j and class_of(j.job_type)
+        if kind == 'smooth' then smooth = smooth + 1
+        elseif kind and not j.flags.suspend then
             local ok, w = pcall(GAME.worker, j)
             if ok and not w then table.insert(out, {job = j, x = j.pos.x, y = j.pos.y, z = j.pos.z, kind = kind}) end
         end
@@ -339,16 +349,33 @@ local function what_now(u)
     return tostring(df.job_type[j.job_type])
 end
 
+JOBS_EVERY = 1200                 -- the whole job list walked this often while nobody of the crew stands idle
+
 -- One look: what each does, and the idle given the digging that waits
 function look()
     local r = record()
     if not is_on(r) or #r.ids == 0 then return end
-    local jobs, smooth = GAME.jobs()
+    -- (2.7) the list only when somebody could be given a job, else once a game day for the counts
+    local t, idle = GAME.tick(), false
+    for _, id in ipairs(r.ids) do
+        local u = GAME.unit(id)
+        idle = idle or u ~= nil and not u.job.current_job
+    end
+    local walk = idle or S.waiting == nil or not S.walked or t < S.walked or t - S.walked >= JOBS_EVERY
+    local jobs, smooth = {}, S.smooth
+    if walk then jobs, smooth = GAME.jobs(); S.walked = t end
+    local by_group = {}                          -- (one test a walk group, not a member)
+    local function reached(i, j, g)
+        local m = by_group[g] or {}
+        by_group[g] = m
+        if m[i] == nil then m[i] = in_reach(j, g) end
+        return m[i]
+    end
     local seen, given, reach = {all = 0, dig = 0, idle = 0, need = 0, other = 0}, 0, {}
     local halted = GAME.halted()
     local oka, alarm = pcall(GAME.alarm)
     alarm = not oka or alarm
-    local digging = #jobs > 0
+    local digging = #jobs > 0 or not walk and S.waiting > 0
     for _, id in ipairs(r.ids) do
         local u = GAME.unit(id)
         if u then
@@ -363,7 +390,7 @@ function look()
             local okg, g = pcall(function() local x, y, z = GAME.pos(u) return GAME.group(x, y, z) end)
             local best, bs
             for i, j in ipairs(okg and jobs or {}) do
-                if not j.taken and in_reach(j, g) then
+                if not j.taken and reached(i, j, g) then
                     reach[i] = true
                     if class == 'idle' then
                         local x, y, z = GAME.pos(u)
@@ -379,8 +406,10 @@ function look()
             end
         end
     end
-    S.waiting, S.smooth, S.reach = #jobs, smooth, 0
-    for _ in pairs(reach) do S.reach = S.reach + 1 end
+    if walk then
+        S.waiting, S.smooth, S.reach = #jobs, smooth, 0
+        for _ in pairs(reach) do S.reach = S.reach + 1 end
+    end
     S.given = S.given + given
     if digging and not alarm then
         table.insert(S.looks, seen)

@@ -66,7 +66,9 @@ local function each(kind, fn)
     for _, it in ipairs(df.global.world.items.other[LISTS[kind]]) do
         n = n + 1
         if n > WALK_MAX then return end
-        local k = U.item_free(it, HELD_OK) and barred_by(it) == nil and key_of(kind, it)
+        -- (2.7) what it is first: most of six thousand boulders are plain stone, known by two numbers
+        local k = key_of(kind, it)
+        k = k and U.item_free(it, HELD_OK) and barred_by(it) == nil and k
         if k and fn(it, k) == false then return end
     end
 end

@@ -500,7 +500,8 @@ build_state_body = function(include_units, tier, extra)
             names = ordered
         end
     end
-    local ctx = {tier = tier}       -- (0.105.48, A1) a section may budget its walk by the tier
+    -- ('day': a pulse with the most of a full report beside it, brain/report_keep.py)
+    local ctx = {tier = added and #added >= 10 and 'day' or tier}       -- (0.105.48, A1) a section may budget its walk by the tier
     local clock = os.clock
     local t0 = clock()
     REPORT_MEMO = {}       -- (13c) lists more than one section reads, walked once
@@ -843,6 +844,7 @@ function run_action(action)
             SECTION_CACHE[name] = nil
             if name == 'constructions' then CONSTRUCTIONS_FRESH = true end
         end
+        pcall(function() reqscript('ai-military').gear_touched(action.type) end)      -- (0.110 2.7)
     end
     -- (0.104.141) a refusal that says the report is out of date ("already
     -- has a pile") clears the sections it names too

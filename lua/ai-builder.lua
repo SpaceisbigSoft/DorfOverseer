@@ -556,6 +556,7 @@ function qf_try(mode, cells, z, ax, ay, dry_run, need, loose)
     if dry_run then return true, nil, dry end
     local okr, real = pcall(quickfort_apply, mode, cells, z, ax, ay)
     if not okr or stat(real, key) < 1 then return false, 'run', real end
+    if mode == 'dig' then pcall(function() local U = reqscript('ai-util'); U.DIG_LEVELS = U.DIG_LEVELS or {}; U.DIG_LEVELS[z] = true end) end   -- (0.110 2.7) ai-labor counts there
     return true, nil, real
 end
 

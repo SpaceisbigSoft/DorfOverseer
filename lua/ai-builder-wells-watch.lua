@@ -186,6 +186,29 @@ local function feature_at(x, y, z)
     return nil
 end
 
+-- (0.110) the units it is about (alive, loose, a danger or hostile game): one walk a report for all the wells;
+-- the watcher, outside a report, walks each time.
+local function shaft_dangers()
+    local function walk()
+        local list = {}
+        for _, u in ipairs(df.global.world.units.active) do
+            pcall(function()
+                if not dfhack.units.isActive(u) or dfhack.units.isDead(u) or dfhack.units.isCitizen(u, true) then return end
+                if u.flags1.caged or u.flags1.chained then return end
+                local okf, fort = pcall(dfhack.units.isFortControlled, u)
+                if okf and fort then return end
+                local okt, tame = pcall(dfhack.units.isTame, u)
+                if okt and tame then return end
+                if dfhack.units.isDanger(u) or hostile_wild(u) then list[#list + 1] = u end
+            end)
+        end
+        return list
+    end
+    local ok, U = pcall(reqscript, 'ai-util')
+    if ok and type(U) == 'table' and U.report_memo then return U.report_memo('shaft_dangers', walk) end
+    return walk()
+end
+
 -- The worst danger for each well: {[i] = {u, v}} (v: shaft_judge's verdict),
 -- the nearest one, one in the shaft first. wells: {x, y, z, hz, shut}.
 function shaft_threats(wells)
@@ -194,16 +217,8 @@ function shaft_threats(wells)
         if w.cave == nil then w.cave = feature_at(w.x, w.y, w.hz - 1) or feature_at(w.x, w.y, w.hz) or false end
     end
     local dry = SHAFT_WATCH.dry == true
-    for _, u in ipairs(df.global.world.units.active) do
+    for _, u in ipairs(shaft_dangers()) do
         pcall(function()
-            if not dfhack.units.isActive(u) or dfhack.units.isDead(u) or dfhack.units.isCitizen(u, true) then return end
-            if u.flags1.caged or u.flags1.chained then return end
-            local okf, fort = pcall(dfhack.units.isFortControlled, u)
-            if okf and fort then return end
-            local okt, tame = pcall(dfhack.units.isTame, u)
-            if okt and tame then return end
-            local danger = dfhack.units.isDanger(u)
-            if not (danger or hostile_wild(u)) then return end
             local okg, great = pcall(dfhack.units.isGreatDanger, u)
             local c = {x = u.pos.x, y = u.pos.y, z = u.pos.z, great = (okg and great) or nil,
                        flier = unit_flies(u)}
@@ -462,7 +477,9 @@ function well_lids(probe, data)
                     end
                     -- (0.110 2.1) every great beast of the layer against the time the hatch needs
                     local okr, rv = pcall(function()
-                        return reqscript('ai-shaft-reach').verdict({x = an.x, y = an.y, z = p.z, hz = shaft_bottom(p)}, shut)
+                        local SR = reqscript('ai-shaft-reach')
+                        if not SR.on() then return {on = false} end        -- (nobody reads it: no look at the units)
+                        return SR.verdict({x = an.x, y = an.y, z = p.z, hz = shaft_bottom(p)}, shut)
                     end)
                     if okr then r.reach = rv end
                     if shut then

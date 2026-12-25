@@ -203,7 +203,7 @@ class Meter:
             # (R29 W7) by kind: the pulse between days, every other tier a full report
             # (0.110) "day": the pulse with all but the slow sections beside it (report_keep.day_tier)
             extra = st.get("sections_extra")
-            kind = ("full" if st.get("tier") != "pulse" else "day" if isinstance(extra, list) and len(extra) >= DAY_SECTIONS
+            kind = ("day" if st.get("tier") == "day" else "full" if st.get("tier") != "pulse" else "day" if isinstance(extra, list) and len(extra) >= DAY_SECTIONS
                     else "pulse")
             self.tiers.setdefault(key, {}).setdefault(kind, []).append(p["total_ms"])
             acc = self.secs.setdefault(key, {})

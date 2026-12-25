@@ -204,7 +204,7 @@ def _look(x: dict, before: dict, now: dict, day: int) -> str | None:
 
 def cycle(state: dict, key, cfg=None) -> list[str]:
     """At each full report, once a game day: the looks and the measures. The lines to say."""
-    if not key or not switched(cfg) or state.get("tier") not in (None, "daily", "survey"):
+    if not key or not switched(cfg) or state.get("tier") not in (None, "daily", "survey", "day"):
         return []
     day = _day_of(state)
     if day is None:
@@ -229,6 +229,8 @@ def cycle(state: dict, key, cfg=None) -> list[str]:
                 verdict = _look(x, packed[x["at"]], now, day)
             except Exception as err:  # noqa: BLE001  (its report from before can't be read)
                 verdict, x["err"] = "unknown", f"{type(err).__name__}: {str(err)[:120]}"
+        if verdict in ("never", "undone") and state.get("tier") == "day":      # (2.7) a slow section may be days old:
+            verdict, x["next"] = None, day + 1                               # the full report has the word
         if verdict is None:
             left.append(x)
             continue

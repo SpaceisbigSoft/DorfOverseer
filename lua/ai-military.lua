@@ -600,6 +600,31 @@ function squad_power(sq)
             wounded = wounded > 0 and wounded or nil, tired = tired > 0 and tired or nil}
 end
 
+-- (0.110, 2.7) The gear's count (every weapon, armour piece, bar and bolt of the fort, and why a place is empty) is
+-- the dearest part of this section and changes over days: with no squad ordered to anything by the AI and no alarm
+-- it is counted every second day (GEAR_KEEP), and anew after any action of the AI's but those of NOT_GEAR.
+GEAR_KEEP = 1.6 * 1200
+GEAR_KEPT = nil           -- {t, fort, out}
+NOT_GEAR = {}
+for _, n in ipairs({'work_order', 'cancel_work_order', 'orders_first', 'dismiss_alerts', 'give_trinkets', 'recreation', 'scan_entrances',
+                    'census', 'ledger_set', 'set_learned', 'save_memory', 'report_status', 'paint_traffic', 'prioritize_dig',
+                    'fortify_post', 'start_project', 'furnish_project', 'finish_project', 'game_speed', 'set_farm_crops',
+                    'survey_water', 'clear_miasma', 'place_well'}) do NOT_GEAR[n] = true end
+function gear_touched(action) if not NOT_GEAR[action] then GEAR_KEPT = nil end end
+
+function kept_gear(out)
+    local calm = pcall(function()
+        assert(df.global.plotinfo.alerts.civ_alert_idx == 0)
+        for _, q in ipairs(out.squads) do assert((q.ai_orders or 0) == 0) end
+    end)
+    local okt, t, fort = pcall(function() return U.abs_tick(), U.fort_id() end)
+    local k = GEAR_KEPT
+    if calm and okt and k and k.fort == fort and k.soldiers == out.soldiers and t >= k.t and t - k.t < GEAR_KEEP then return k.out end
+    local ok, g = pcall(gear_report)
+    GEAR_KEPT = ok and okt and U.REPORT_CTX and {t = t, fort = fort, soldiers = out.soldiers, out = g} or nil
+    return ok and g or {error = tostring(g):sub(1, 200)}
+end
+
 function report(txt)
     local routines = routine_names()
     -- (0.110, 2.7) each part's time, for the perf section's `parts`: the cost named, not guessed
@@ -697,8 +722,7 @@ function report(txt)
     local ok, gates = pcall(gate_levers)
     lap('levers')
     out.gates = ok and gates or {}
-    local okg, gear = pcall(gear_report)
-    out.gear = okg and gear or {error = tostring(gear):sub(1, 200)}
+    out.gear = kept_gear(out)
     lap('gear')
     local okb, bar = pcall(barracks_report)
     out.barracks = okb and bar or {}

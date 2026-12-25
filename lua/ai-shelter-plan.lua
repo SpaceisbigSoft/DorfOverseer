@@ -1153,6 +1153,8 @@ function report(txt, tier)
     table.sort(sig)
     local pick_sig = cur and table.concat(cur.levels, ',') or 'whole'
     local signature = table.concat(sig, ',') .. '|' .. pick_sig .. '|' .. lo .. '-' .. hi
+    -- (0.110, 2.7) a day report walks as a pulse does while no danger is inside, as a full one when one is
+    if tier == 'day' then tier = MEMO and inside_any(MEMO.grid, list) and 'daily' or 'pulse' end
     local budget = shelter_budget(tier, MEMO ~= nil)
     local dsig = danger_sig(list)
     local m = MEMO
@@ -1162,7 +1164,8 @@ function report(txt, tier)
     local base, gst, gdone, gtotal
     if not fresh then
         base, gst, gdone, gtotal = run_slices('shelter_grid', {
-            key = lo .. '-' .. hi, now = now, ttl = SHELTER_GRID_TICKS,
+            -- (0.110, 2.7) no danger inside and a plan made: the fort's tiles every third day (its digging moves them little)
+            key = lo .. '-' .. hi, now = now, ttl = m and not inside_any(m.grid, list) and 3 * SHELTER_GRID_TICKS or SHELTER_GRID_TICKS,
             items = function() return block_list(lo, hi) end,
             init = function() return {grid = {}, counts = {}} end,
             visit = grid_visit, finish = same_base, max_ms = budget})
