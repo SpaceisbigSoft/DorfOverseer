@@ -24,6 +24,11 @@ CONFIG = {
     # (0.111) old forts
     "health_infection_on": True, "health_still_days": 56,       # an old infection that stands still is no patient (planner_infection)
     "health_turn_on": True, "health_turn_days": 168, "health_turn_out_days": 84,     # lighter days that don't help end (planner_stress_years)
+    # (0.112) the unhappy, man by man (planner_people_effect)
+    "health_people_on": True,         # marks of each one's stress; lighter days end by it, not by the long-term stress
+    "health_people_places_on": True,         # lighter days for each of the miserable
+    "health_people_soldier_on": True,        # who stays unhappy in a squad for half a year goes home, one a month
+    "health_people_plain_on": True,          # no recreation burrow for the plain unhappy
     "health_caps_on": True, "health_dead_max": 200,             # what only grows: the dead on the active list, webs nobody can fetch
     "minds_turn_cooldown_ticks": 7 * TICKS_PER_DAY,
     "health_bodies_dry_days": 3,
@@ -228,6 +233,8 @@ def wounded_rule(s, ctx, proposals, notes) -> None:
 # --- 6.1 the care judged -------------------------------------------------------------------------
 
 def care_filter(s, ctx, proposals, notes) -> None:
+    import planner_people_effect as PE
+    PE.plain(s, ctx.cfg, proposals, notes)
     if not _on(ctx, "health_care_on"):
         return
     import planner_care_effect as CE
@@ -270,9 +277,10 @@ def duty_filter(s, ctx, proposals, notes) -> None:
 def minds_turn_rule(s, ctx, proposals, notes) -> None:
     import planner_stress_years as SY
     SY.turn(s, ctx.memory, ctx.cfg, ctx.now, proposals)
-    words = SY.coming(s, ctx.cfg)
-    if words:
-        notes.append(words)
+    from planner_people_effect import words as cures
+    for w in (SY.coming(s, ctx.cfg), cures(ctx.memory)):
+        if w:
+            notes.append(w)
 
 
 # --- every cycle -----------------------------------------------------------------------------------
@@ -295,6 +303,9 @@ def note_cycle(s, memory, cfg) -> list:
             if r["failed"]:
                 notes.append(f"the strange mood of {r['name']} failed after {r['days']} days: it lacked {', '.join(r['missing'])}")
         lines += patients(s, book, now)
+    import planner_people_effect as PE
+    lines += PE.note(s, memory, cfg, now)
+    PE.names(s, memory)
     if health_on(cfg, "health_care_on"):
         for r in CE.judge(book.setdefault("care", {}), s, now):
             lines.append(r)
@@ -316,6 +327,8 @@ def record(action, reply, memory, now) -> None:
     book = _book(memory)
     import planner_stress_years
     planner_stress_years.record(a, memory, now)
+    import planner_people_effect
+    planner_people_effect.record(a, r, memory, now)
     if a.get("type") in ("thirst_patient", "patient_water"):
         # the bridge's own list where it answers with one: whoever it passed by got nothing
         rows = [_d(u).get("id") for u in _l(r.get("units")) if _d(u).get("watered")] if a["type"] == "patient_water" and "units" in r else \

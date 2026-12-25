@@ -24,7 +24,7 @@ from planner_care import _infection_rule  # noqa: E402
 from planner_core import abs_tick  # noqa: E402
 from planner_industry_disposal import _clutter_rules  # noqa: E402
 
-CFG = dict(PLANNER_CONFIG)
+CFG = dict(PLANNER_CONFIG, health_people_on=False, health_people_places_on=False)      # (0.112) judged as 0.111 did: test_112_people_effect has the rest
 DAY = 1200
 
 

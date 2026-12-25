@@ -201,6 +201,8 @@ def quiet(s: dict, memory, cfg: dict, citizens: int, proposals: list) -> None:
     if {"needs", "dwarves"} & set(_d(s.get("_errors"))):
         return
     most = max(1, min(int(cfg["homes_minds_quiet_max"]), int(citizens * float(cfg["homes_minds_quiet_share"]))))
+    from planner_people_effect import places
+    most = places(s, cfg, most)                      # (0.112) each of the miserable
     if len(held) >= most:
         return
     from planner_core import _refused_wait
