@@ -9,8 +9,7 @@ hero. F lost its last 4 to two visiting humans. A (R-AD item 9):
 `artifact_display` hit a Lua error 45 times (df.job_item_ref.T_role).
 
 Tested here:
-  * lua/ai-artifacts.lua: display_artifact uses df.job_role_type.Hauled (no
-    T_role) and makes no job when the role is missing; the report marks an
+  * lua/ai-artifacts.lua: (display_artifact and its job went in 0.112) the report marks an
     artifact a figure from afar claims (remote_claims: `sought`) and counts
     the artifacts at risk.
   * brain/planner_visitors.py: while a claimed or sought artifact is in the
@@ -425,9 +424,6 @@ def _():
     assert code_has(br, "pcall(function() reqscript('ai-threats').note_report(ev, txt) end)")
     assert code_has(rep, "elseif dfhack.units.isDanger(u) or turned or cursed_threat then")   # (r34b) + a were outsider
     assert code_has(rep, "turned = turned or nil,")
-    art = (LUA_DIR / "ai-artifacts.lua").read_text(encoding="utf-8")
-    assert code_has(art, "dfhack.job.attachJobItem(job, it, role, -1, -1)")
-    assert not code_has(art, "df.job_item_ref.T_role.Hauled")
 
 
 if __name__ == "__main__":
