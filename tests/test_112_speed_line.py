@@ -32,6 +32,10 @@ class Server:
         threading.Thread(target=self.serve, daemon=True).start()
 
     def close(self):
+        try:
+            self.s.shutdown(socket.SHUT_RDWR)        # (a thread still in accept() keeps a closed port open for one more)
+        except OSError:
+            pass                                     # (Windows: not connected)
         self.s.close()
         time.sleep(0.02)
 

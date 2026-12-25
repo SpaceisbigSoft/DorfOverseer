@@ -322,12 +322,10 @@ class DFHack:
         except L.NotSent as e:
             if not e.refused:
                 L.fault(port)
-            elif L.line(port)["proved"]:
+            else:                                # (proved or not: no program is started against a closed port)
                 self._ok_at = None               # nobody listens: the game is closed (dfhack-run would say so, or crash)
                 raise GameNotRunning("Dwarf Fortress isn't running (nothing listens on DFHack's port "
                                      f"{port}). Start it from the DFHack entry in Steam.") from e
-            else:
-                L.rest(port)
             return None
         except TimeoutError as e:
             self._ok_at = None

@@ -78,11 +78,6 @@ def fault(port: int) -> None:
     st["rest"] = time.monotonic() + REST_S
 
 
-def rest(port: int) -> None:
-    """Nobody there: no fault of the line's."""
-    line(port)["rest"] = time.monotonic() + REST_S
-
-
 def readable(output: str) -> bool:
     for row in reversed(output.splitlines()):
         if row.strip().startswith("{"):
