@@ -120,6 +120,8 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
     if "missions" not in errors:
         notes += _step(note_missions, s, memory) or []          # (0.105.39) missions followed out and back
     if "stone_use" not in errors:
+        from planner_stone_word import note_stone
+        notes += _step(note_stone, s, state, memory, cfg) or []  # (0.109.5) boulders DF refuses the masons left out
         notes += _step(note_quarry, s, memory, cfg) or []       # (item7) the last quarry dug and counted
     if "food_store" not in errors:
         notes += _step(note_food, s, memory, cfg) or []         # (0.105.40b, M6) the rotten food followed

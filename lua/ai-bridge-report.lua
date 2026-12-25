@@ -639,14 +639,17 @@ end
 function boulder_census()
     local memo = REPORT_MEMO
     if memo and memo.boulders then return memo.boulders end
-    local c = {count = 0, free = 0, free_items = 0, stone = {}, by_mat = {}, stone_job = {}, stone_forbid = {}}
+    local c = {count = 0, free = 0, free_items = 0, stone = {}, by_mat = {}, stone_job = {}, stone_forbid = {}, loose = {}}
     for _, item in ipairs(df.global.world.items.other.BOULDER) do
         if usable(item) then
             local n = item:getStackSize()
             c.count = c.count + n
             if not item.flags.in_job then
                 c.free, c.free_items = c.free + n, c.free_items + 1
-                if item.mat_type == 0 then c.stone[item.mat_index] = (c.stone[item.mat_index] or 0) + n end
+                if item.mat_type == 0 then
+                    c.stone[item.mat_index] = (c.stone[item.mat_index] or 0) + n
+                    table.insert(c.loose, item)
+                end
                 local key = item:getMaterial() .. ':' .. item:getMaterialIndex()
                 c.by_mat[key] = (c.by_mat[key] or 0) + 1
             elseif item.mat_type == 0 then
@@ -747,6 +750,22 @@ function get_stone_use()
         if not stone_is_economic(economic, idx) then out.forbidden = out.forbidden + n end
     end
     pcall(function() out.quarry = reqscript('ai-industry').quarry_status() end)
+    -- (0.109.5) of the ordinary stone, how much lies where a citizen can walk to, and where the first
+    -- others lie (24 Dec: 22 counted for half a year, the masons refused every one)
+    pcall(function()
+        local groups = citizen_walk_groups()
+        if not groups then return end
+        local n, far = 0, {}
+        for _, it in ipairs(census.loose) do
+            if not stone_is_economic(economic, it.mat_index) then
+                local x, y, z = dfhack.items.getPosition(it)
+                local g = x and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0
+                if groups[g] then n = n + it:getStackSize()
+                elseif #far < 5 then far[#far + 1] = {x = x, y = y, z = z, group = g} end
+            end
+        end
+        out.reach, out.far = n, #far > 0 and far or nil
+    end)
     for idx, n in pairs(counts) do
         local inorg = df.global.world.raws.inorganics.all[idx] or df.global.world.raws.inorganics[idx]
         if inorg then

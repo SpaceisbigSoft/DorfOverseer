@@ -29,6 +29,7 @@ from order_check import LAVISH_NEEDS
 from planner_core import Proposal, _traits, abs_tick, reachable_threats, stuck_days, supply_order_kept
 from planner_core_base import TICKS_PER_DAY
 from planner_fuel_now import CONFIG as FUEL_CONFIG
+from planner_stone_word import CONFIG as STONE_CONFIG
 from util import int_or_none as _int
 
 RULE = "orders_first"
@@ -55,6 +56,7 @@ SOON = {"wooden_bed", "wooden_bucket", "wooden_splint", "wooden_crutch", "cloth_
 
 
 CONFIG.update(FUEL_CONFIG)          # (0.109.4) planner_fuel_now
+CONFIG.update(STONE_CONFIG)         # (0.109.5) planner_stone_word
 
 
 def _book(memory) -> dict:
