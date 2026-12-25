@@ -10,7 +10,7 @@ from digest import _d, _l
 from planner_core import *  # noqa: F401,F403
 from planner_slots import need_slots_free  # noqa: E402  (R2 h3) the small needs' pool
 
-__all__ = ["_far_args", "WELLS_CONFIG", "_shut_rows", "shut_wells", "_frost_wells", "WELL_MIN_DEPTH", "bad_wells", "usable_wells", "NO_WATER_WORDS", "water_zones_usable", "shut_columns", "drinkable_frost_wells", "frost_zone_case", "no_water_cancels", "jailed", "cavern_failure_now", "SHAFT_LINK_LOST_MAX", "SHAFT_DANGER_TILES", "SHAFT_DANGER_OPEN", "SHAFT_DRY_REACH", "_shaft_build_words", "shaft_judged", "shaft_danger_words", "shaft_far_walker", "shaft_water_short", "_shaft_turn", "cavern_danger", "_ice_now", "cavern_points", "cavern_action", "cavern_well_need", "unfound_cavern", "ai_opens_cavern", "cavern_soldiers_ready", "cavern_open_words", "cavern_open_danger", "cavern_well_safe"]
+__all__ = ["_far_args", "brook_arg", "WELLS_CONFIG", "_shut_rows", "shut_wells", "_frost_wells", "WELL_MIN_DEPTH", "bad_wells", "usable_wells", "NO_WATER_WORDS", "water_zones_usable", "shut_columns", "drinkable_frost_wells", "frost_zone_case", "no_water_cancels", "jailed", "cavern_failure_now", "SHAFT_LINK_LOST_MAX", "SHAFT_DANGER_TILES", "SHAFT_DANGER_OPEN", "SHAFT_DRY_REACH", "_shaft_build_words", "shaft_judged", "shaft_danger_words", "shaft_far_walker", "shaft_water_short", "_shaft_turn", "cavern_danger", "_ice_now", "cavern_points", "cavern_action", "cavern_well_need", "unfound_cavern", "ai_opens_cavern", "cavern_soldiers_ready", "cavern_open_words", "cavern_open_danger", "cavern_well_safe"]
 
 
 def _far_args(cfg: dict) -> dict:
@@ -22,6 +22,13 @@ def _far_args(cfg: dict) -> dict:
     if not far_on(cfg):
         out["far_reach"] = 0
     return out
+
+
+def brook_arg(cfg: dict) -> dict:
+    """(0.111) What the cistern's searches get: the survey's own tile of a brook looked at too (it is one tile wide, and
+    their samples take every second). Off as shipped: the field is not sent and the bridge stands on no."""
+    from util import conf_soft
+    return {"brook": True} if conf_soft(cfg, "water_brook_on") is True else {}
 
 # (0.105.33 B4) the wells' own settings (merged into PLANNER_CONFIG, as planner_threats does)
 WELLS_CONFIG = {

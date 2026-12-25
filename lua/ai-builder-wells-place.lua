@@ -483,6 +483,20 @@ function filled_wells_keep(want, count_only)
     return n
 end
 
+-- (0.111) The floors round the AI's own bucket cisterns: {{x1, y1, x2, y2, z}}. Their water is carried there by hand:
+-- fort B, spring 254, took it for a pool and set three wells round it, which emptied it to 2/7 and never gave any.
+function filled_chambers()
+    local out = {}
+    pcall(function()
+        for _, b in ipairs(df.global.world.buildings.other.ANY_ZONE) do
+            if b.type == df.civzone_type.Pond and b.name == FILLED_WELL_ZONE then
+                table.insert(out, {x1 = b.x1 - 4, y1 = b.y1 - 4, x2 = b.x2 + 4, y2 = b.y2 + 4, z = b.z})
+            end
+        end
+    end)
+    return out
+end
+
 -- A cistern that never filled, given up for a new one: its pond zone no longer
 -- kept filled (one hauler's trips for nothing, for years), its well left alone.
 function filled_well_stop_old()

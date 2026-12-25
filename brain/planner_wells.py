@@ -280,8 +280,9 @@ def chain_metal(s: dict, cfg: dict | None = None) -> str | None:
     return max(pool, key=lambda k: (bars[k], k))
 
 
-def well_parts_plan(s: dict, cfg: dict | None = None) -> tuple[list, list, list]:
-    """What a well still needs, from the fort's real stocks: (orders to give
+def well_parts_plan(s: dict, cfg: dict | None = None, lacks: dict | None = None) -> tuple[list, list, list]:
+    """(0.111) lacks: the parts the placed wells want by buildingplan (planner_wells_parts.well_lacks); None: by stock.
+    What a well still needs, from the fort's real stocks: (orders to give
     [(recipe, why)], workshops to build first, parts the AI can't make).
     A well takes a block, a bucket, a mechanism and a rope or chain. (fix41
     re-review) cfg: the plan's config, passed on to chain_metal."""
@@ -299,18 +300,24 @@ def well_parts_plan(s: dict, cfg: dict | None = None) -> tuple[list, list, list]
             return
         orders.append((recipe, why, extra or {}))
 
-    if not free_stock(s, "blocks"):
+    def short(part: str, in_stock) -> bool:
+        return not in_stock and (lacks is None or part in lacks)
+
+    if short("block", free_stock(s, "blocks")):
         want("stone_blocks", "a block")
-    if not su.get("buckets"):
+    if short("bucket", su.get("buckets")):
         if st.get("wood"):
             want("wooden_bucket", "a bucket")
         else:
             stuck.append("a bucket (no wood: autochop is on the way)")
-    if not free_stock(s, "mechanisms"):
-        want("mechanisms", "a mechanism")
+    # (0.111) those ahead of the well in buildingplan's queue take the first ones made
+    n = (lacks or {}).get("mechanism", 1)
+    if short("mechanism", free_stock(s, "mechanisms") >= n):
+        want("mechanisms", "a mechanism" if n == 1 else f"a mechanism ({n - 1} building(s) ahead of it want one too)",
+             {"amount": n} if n > 1 else None)
     rope_queued = queued(s, {"cloth_rope", "yarn_rope", "silk_rope", "weave_plant_cloth", "weave_yarn_cloth",
                              "weave_silk_cloth"})
-    if not free_stock(s, "chains") and not su.get("ropes") and not queued(s, {"metal_chain"}):
+    if short("chain", free_stock(s, "chains") or su.get("ropes")) and not queued(s, {"metal_chain"}):
         # (0.105.18) a chain at a forge, else the rope from the cloth the
         # fort has, else cloth woven from the thread it has. A waited from 06:51
         # to 08:41 (3 Nov) on plant cloth from 0 plant thread (13 yarn), with
@@ -353,7 +360,8 @@ def well_parts_plan(s: dict, cfg: dict | None = None) -> tuple[list, list, list]
 def _well_parts(s: dict, memory, cfg: dict, building: list, proposals: list, notes: list) -> None:
     """A well being made: order the parts it lacks, build the workshops that
     make them, and say what the AI can't make."""
-    orders, need_shops, stuck = well_parts_plan(s, cfg)
+    from planner_wells_parts import well_lacks
+    orders, need_shops, stuck = well_parts_plan(s, cfg, well_lacks(s, building, cfg))
     for recipe, why, extra in orders:
         proposals.append(Proposal("well_parts", {"type": "work_order", "recipe": recipe, "amount": 1, **extra},
                                   f"the new well needs {why}: make one", 3, True))
@@ -472,6 +480,8 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
         step["tunnel"] = int(cfg["cistern_tunnel_max"])
     if "far_reach" in _far_args(cfg):  # (0.105.38) a far pool's tunnel: up to this (-1: the map's width; 0: none)
         step["far_reach"] = _far_args(cfg)["far_reach"]
+    from planner_wells_caverns import brook_arg
+    step.update(brook_arg(cfg))
     # (fix148) the step's waits and the retire cap (a module of their own: planner_wells' size)
     from planner_cistern_wait import cistern_waits, cistern_retire as _cistern_retire
     if cfg["cistern_hold"]:

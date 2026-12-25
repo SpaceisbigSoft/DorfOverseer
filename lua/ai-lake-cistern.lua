@@ -24,6 +24,8 @@
 --   * switched off (`close`): its gate is shut and stays so;
 --   * the gate gone: the well is taken down and floored over (the shaft is a way up then).
 -- Stages: dig, gate, link, try_open, tunnel, try_shut, shaft, top, floor, well, plug, filling, done | capping, capped
+-- (0.111) With `seal` the room lies a level lower and, once full, the way to the lake is walled up from the inside:
+-- ai-lake-cistern-seal.lua, stages drain, down, wall, (floor), done; unwall before a refill.
 --
 --   step(opts)      the action `lake_cistern`: {dry_run, open_caverns, close}
 --   ensure()        after a load and every few seconds: its rock kept off, an open gate watched
@@ -52,6 +54,10 @@ SEARCH = SEARCH or nil
 ONLY = nil                -- {[cavern] = true}: the caverns a search may look in (nil: every one)
 CHECK = CHECK or nil      -- the lake walked again before an opening
 KEPT = KEPT or nil        -- the plan whose rock is kept off now
+SEAL = false              -- plan the shape that can be walled up (the brain's water_reserve_seal_on)
+
+local function S() return SEALER or reqscript('ai-lake-cistern-seal') end
+local function zb(p) return p.zb or p.zr end                      -- the room's level
 
 local DIR4 = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
 local DIR8 = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}
@@ -85,6 +91,7 @@ local function lake(t)
     return t ~= nil and t.liquid and not t.magma and not t.salt and (t.depth or 0) >= 4
         and t.material ~= 'RIVER' and t.material ~= 'BROOK'
 end
+function tile(x, y, z) return T(x, y, z) end
 local function capped(t) return t ~= nil and (t.shape == 'WALL' or t.shape == 'FLOOR') and not t.liquid end
 
 -- == The place ==
@@ -301,7 +308,12 @@ function find_place(breath)
                 for _, c in ipairs(cand) do
                     breath()
                     local cx, cy = c[1], c[2]
-                    if #zs > 0 and room_ok(cx, cy, zr) then
+                    local zroom, seal, land = zr, nil, nil
+                    if SEAL then
+                        zroom = zr - 1
+                        seal, land = S().shape_ok(_ENV, cx, cy, c[3], c[4], zr)
+                    end
+                    if #zs > 0 and (seal or not SEAL) and room_ok(cx, cy, zroom) then
                         rooms = rooms + 1
                         local good, bad = column_ok(cx, cy, zr + 1, zs[1] - 1)
                         if good then
@@ -327,6 +339,7 @@ function find_place(breath)
                                         return {v = 1, x = cx, y = cy, zw = zw, zr = zr, gallery = g, from = from,
                                                 tunnel = path, gate = path[1], plug = path[#path], water = water,
                                                 stair = {x = cx + 1, y = cy}, lever = {x = cx + 2, y = cy + 1},
+                                                seal = seal, land = land, zb = seal and zroom or nil,
                                                 cavern = b.cavern, lake = L.tiles}
                                     end
                                 end
@@ -390,6 +403,7 @@ local function room(p)
     return out
 end
 local function way(p, from) local o = {}; for i = from or 1, #p.tunnel - 1 do table.insert(o, p.tunnel[i]) end return o end
+function S_inner(p) return p.seal and S().inner(p) or {} end
 local function gate_of(p) return bld(p.gate.x, p.gate.y, p.zr) end
 local function lever_of(p) return bld(p.lever.x, p.lever.y, p.zw) end
 
@@ -411,8 +425,16 @@ function boxes(d)
     local p = d.plan
     if not p or d.stage == 'capped' then return {} end
     local out = {{x1 = p.x - HALF - 1, y1 = p.y - HALF - 1, x2 = p.x + HALF + 1, y2 = p.y + HALF + 1, z = p.zr}}
+    if p.zb then table.insert(out, {x1 = out[1].x1, y1 = out[1].y1, x2 = out[1].x2, y2 = out[1].y2, z = p.zb}) end
     for z = p.zr + 1, p.zw do table.insert(out, {x1 = p.x - 1, y1 = p.y - 1, x2 = p.x + 2, y2 = p.y + 1, z = z}) end
     for _, t in ipairs(p.tunnel) do table.insert(out, {x1 = t.x - 1, y1 = t.y - 1, x2 = t.x + 1, y2 = t.y + 1, z = p.zr}) end
+    -- (0.111) the lid over its water and the floor under it
+    for i = 1, #out do
+        local b = out[i]
+        if b.z <= p.zr then
+            for _, z in ipairs({b.z - 1, b.z + 1}) do table.insert(out, {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = z}) end
+        end
+    end
     return out
 end
 
@@ -441,9 +463,9 @@ local function mine(fn, ...)
     if not r[1] then error(r[2], 0) end
     return table.unpack(r, 2, r.n)
 end
-local function mark(cells, z, mode) return mine(B().designate, cells, z, mode) end
+function mark(cells, z, mode) return mine(B().designate, cells, z, mode) end
 -- dug at once by DFHack's dig-now: true when the tile is no longer what it was
-local function dig_now(x, y, z, key_)
+function dig_now(x, y, z, key_)
     local was = T(x, y, z)
     was = was and was.shape
     mark({{x = x, y = y, text = key_}}, z, 'dig')
@@ -455,29 +477,38 @@ end
 
 -- Rock (or a wall) all round where the water will stand, and a lid over it. nil, or where it is open.
 function open_at(p)
-    local own = {}
-    for _, c in ipairs(room(p)) do own[key(c.x, c.y)] = true end
-    for _, c in ipairs(p.tunnel) do own[key(c.x, c.y)] = true end
     local shaft = key(p.x, p.y)
     local stair = key(p.stair.x, p.stair.y)
     local function say(x, y, z) return ('x%d y%d elevation %d'):format(x, y, z + (B().OFFSET or 0)) end
-    local function look(c, plug)
+    local function look(c, z, own, plug)
         for _, d in ipairs(DIR8) do
             local x, y = c.x + d[1], c.y + d[2]
             if not own[key(x, y)] then
-                local t = T(x, y, p.zr)
-                if not (t and t.shape == 'WALL') and not (plug and t and t.liquid) then return say(x, y, p.zr) end
+                local t = T(x, y, z)
+                if not (t and t.shape == 'WALL') and not (plug and t and t.liquid) then return say(x, y, z) end
             end
         end
         local k = key(c.x, c.y)
-        if k ~= shaft and k ~= stair and not capped(T(c.x, c.y, p.zr + 1)) then return say(c.x, c.y, p.zr + 1) end
-        local here = T(c.x, c.y, p.zr)
-        if here and (here.shape == 'EMPTY' or here.shape == 'RAMP_TOP' or here.shape == 'STAIR_DOWN' or here.shape == 'STAIR_UPDOWN') then
-            return say(c.x, c.y, p.zr)
+        if k ~= shaft and k ~= stair then
+            local over = T(c.x, c.y, z + 1)
+            -- (the landing over the room: its own floor, wet or not)
+            if not capped(over) and not (z < p.zr and over and over.shape == 'FLOOR') then return say(c.x, c.y, z + 1) end
+        end
+        local here = T(c.x, c.y, z)
+        if here and (z == zb(p) or k ~= shaft and k ~= stair)
+                and (here.shape == 'EMPTY' or here.shape == 'RAMP_TOP' or here.shape == 'STAIR_DOWN' or here.shape == 'STAIR_UPDOWN') then
+            return say(c.x, c.y, z)
         end
     end
-    for _, c in ipairs(room(p)) do local w = look(c); if w then return w end end
-    for i, c in ipairs(p.tunnel) do local w = look(c, i == #p.tunnel); if w then return w end end
+    local own, low = {}, {}
+    for _, c in ipairs(room(p)) do low[key(c.x, c.y)] = true end
+    if not p.seal then own = low else own[shaft] = true end
+    for _, c in ipairs(p.tunnel) do own[key(c.x, c.y)] = true end
+    for _, c in ipairs(S_inner(p)) do own[key(c.x, c.y)] = true end
+    for _, c in ipairs(room(p)) do local w = look(c, zb(p), low); if w then return w end end
+    for i, c in ipairs(p.tunnel) do local w = look(c, p.zr, own, i == #p.tunnel); if w then return w end end
+    for _, c in ipairs(S_inner(p)) do local w = look(c, p.zr, own); if w then return w end end
+    if p.seal then local w = look({x = p.x, y = p.y}, p.zr, own); if w then return w end end
     for z = p.zr + 1, p.zw - 1 do
         for y = p.y - 1, p.y + 1 do
             for x = p.x - 1, p.x + 2 do
@@ -493,11 +524,17 @@ function open_at(p)
 end
 
 -- Living creatures in the room, the tunnel, the stair and the shaft.
-function anybody_below(p)
-    local n = B().units_on_tiles(room(p), p.zr) + B().units_on_tiles(way(p), p.zr)
-    for z = p.zr + 1, p.zw - 1 do n = n + B().units_on_tiles({{x = p.x, y = p.y}, p.stair}, z) end
+-- `ours`: the fort's own alone. Once water was let in, the lake's fish swim in it: they held the gate shut for good.
+function anybody_below(p, ours)
+    local n = B().units_on_tiles(room(p), zb(p), ours) + B().units_on_tiles(way(p), p.zr, ours)
+    if p.seal then n = n + B().units_on_tiles(S_inner(p), p.zr, ours) end
+    for z = zb(p) + 1, p.zw - 1 do n = n + B().units_on_tiles({{x = p.x, y = p.y}, p.stair}, z, ours) end
     return n
 end
+-- what a stair, a wall or a well needs undone (ai-lake-cistern-seal)
+function drop_building(b) pcall(dfhack.buildings.deconstruct, b.b) end
+function take_up(c, z) pcall(dfhack.constructions.designateRemove, xyz2pos(c.x, c.y, z)) end
+function full_at(p) return p.seal and S().FULL_LOW or FULL end
 
 -- Why the gate may not stand open now (nil: it may): a great beast that could be at the lake's side in time, or any
 -- other danger or hunter near it. Unread: it stays shut.
@@ -515,8 +552,9 @@ function danger_at(p, open)
     local ok2, hits = pcall(function()
         local a = {x = w.x, y = w.y, z = w.z, hz = w.hz, shut = not open}
         local b = {x = w.x, y = w.y, z = w.z, hz = math.min(p.zr + 10, p.zw - 1), shut = not open}
-        local r = B().shaft_threats({a, b})
-        return {r[1] or r[2]}
+        local r = B().shaft_threats({a})[1]
+        b.cave = a.cave                -- (0.111: ten levels up may be another cavern: then nothing over this lake counted)
+        return {r or B().shaft_threats({b})[1]}
     end)
     if not ok2 then return 'the dangers near the lake can\'t be read' end
     local hit = hits[1]
@@ -560,14 +598,14 @@ end
 local function must_shut(p, d)
     if d.off then return 'switched off' end
     if d.stage == 'tunnel' then return wet(way(p), p.zr) and 'water in its tunnel' or nil end
-    if d.stage ~= 'filling' then return AFTER[d.stage] and 'it is ' .. tostring(d.stage) or nil end
-    if depth_of(p) >= FULL then return 'full' end
+    if d.stage ~= 'filling' then return (AFTER[d.stage] or d.after) and 'it is ' .. tostring(d.stage) or nil end
+    if depth_of(p) >= full_at(p) then return 'full' end
     local bad = leaky(p)
     if bad then return bad end
-    if anybody_below(p) > 0 then return 'somebody is below' end
+    if anybody_below(p, true) > 0 then return 'somebody is below' end
     return danger_at(p, true)
 end
-AFTER = {filling = true, done = true, capping = true, plug = true}
+AFTER = {filling = true, done = true, capping = true, plug = true, drain = true, down = true, wall = true, unwall = true}
 
 -- It goes on until the gate itself reads shut: a pull that failed is pulled again, an error is no reason to stop.
 local function watch_tick()
@@ -578,7 +616,7 @@ local function watch_tick()
         local d = load_state()
         local p = d.plan
         local g = p and gate_of(p)
-        if not (g and g.type == 'Floodgate') or (g.closed and not g.opening) or not (d.stage == 'tunnel' or AFTER[d.stage]) then
+        if not (g and g.type == 'Floodgate') or (g.closed and not g.opening) or not (d.stage == 'tunnel' or AFTER[d.stage] or d.after) then
             over = true return
         end
         local why = must_shut(p, d)
@@ -586,7 +624,7 @@ local function watch_tick()
         local done = shut_now(p, d)
         WATCH.failed = done == false and (WATCH.failed or 0) + 1 or nil
         if why ~= 'full' and d.held ~= why then
-            d.held, d.held_at = why, now()
+            d.held, d.held_at = why, d.held and d.held_at or now()
             save_state(d)
         end
         if done and WATCH.said ~= why then WATCH.said = why; log('its gate is being shut: ' .. why) end
@@ -606,7 +644,7 @@ end
 function ensure()
     local d = load_state()
     keep_off(d)
-    if not d.plan or not (d.stage == 'tunnel' or AFTER[d.stage]) then return end
+    if not d.plan or not (d.stage == 'tunnel' or AFTER[d.stage] or d.after) then return end
     local g = gate_of(d.plan)
     if g and g.built and (not g.closed or g.opening) then watch_start() end
 end
@@ -622,7 +660,7 @@ end
 function depth_of(p)
     local least
     for _, c in ipairs(room(p)) do
-        local t = T(c.x, c.y, p.zr)
+        local t = T(c.x, c.y, zb(p))
         local v = t and t.liquid and not t.magma and t.depth or 0
         if not least or v < least then least = v end
     end
@@ -637,8 +675,9 @@ end
 
 -- What is still to be dug (counted for the report): the gallery, the well room, the stair, the room, the tunnel.
 function dig_left(p)
-    local n = walls_left(p.gallery, p.zw) + walls_left(well_room(p), p.zw) + walls_left(room(p), p.zr) + walls_left({p.gate}, p.zr)
-    for z = p.zr + 1, p.zw - 1 do n = n + walls_left({p.stair}, z) end
+    local n = walls_left(p.gallery, p.zw) + walls_left(well_room(p), p.zw) + walls_left(room(p), zb(p)) + walls_left({p.gate}, p.zr)
+        + walls_left(S_inner(p), p.zr)
+    for z = zb(p) + 1, p.zw - 1 do n = n + walls_left({p.stair}, z) end
     local top = T(p.stair.x, p.stair.y, p.zw)
     if not (top and (top.shape == 'STAIR_DOWN' or top.shape == 'STAIR_UPDOWN')) then n = n + 1 end
     return n
@@ -654,9 +693,10 @@ local function designate_all(p, dry)
     end
     local function is_stair(c) return c.x == p.stair.x and c.y == p.stair.y end
     local jobs = {{text(p.gallery, 'd2'), p.zw}, {text(well_room(p), 'd2', is_stair), p.zw}, {{{x = p.stair.x, y = p.stair.y, text = 'j2'}}, p.zw}}
-    for z = p.zw - 1, p.zr + 1, -1 do table.insert(jobs, {{{x = p.stair.x, y = p.stair.y, text = 'i2'}}, z}) end
-    table.insert(jobs, {{{x = p.stair.x, y = p.stair.y, text = 'u2'}}, p.zr})
-    table.insert(jobs, {text(room(p), 'd2', is_stair), p.zr})
+    for z = p.zw - 1, zb(p) + 1, -1 do table.insert(jobs, {{{x = p.stair.x, y = p.stair.y, text = 'i2'}}, z}) end
+    table.insert(jobs, {{{x = p.stair.x, y = p.stair.y, text = 'u2'}}, zb(p)})
+    table.insert(jobs, {text(room(p), 'd2', is_stair), zb(p)})
+    table.insert(jobs, {text(S_inner(p), 'd2', is_stair), p.zr})
     table.insert(jobs, {text({p.gate}, 'd2'), p.zr})
     return mark_jobs(jobs, dry)
 end
@@ -702,10 +742,12 @@ function close(d, dry)
         d.off = true
         save_state(d)
         shut_now(p, d)
-        if d.stage == 'tunnel' or AFTER[d.stage] then watch_start() end
+        if d.stage == 'tunnel' or AFTER[d.stage] or d.after then watch_start() end
     end
     return {ok = true, stage = d.stage, shutting = true, dry_run = dry or nil}
 end
+
+function gate_shut(gate, wall_up) return wall_up or (gate and gate.closed and not gate.opening) or false end
 
 function step(opts)
     opts = type(opts) == 'table' and opts or {}
@@ -739,6 +781,7 @@ function step(opts)
             ONLY = {}
             for _, c in ipairs(opts.caverns) do ONLY[tostring(c)] = true end
         else ONLY = nil end
+        if SEAL ~= (opts.seal == true) then SEAL, SEARCH = opts.seal == true, nil end
         local st, plan, why, whole = search()
         if st == 'looking' then return {ok = false, rejected = true, waiting = true, searching = true, error = 'looking for a place beside the cavern lake'} end
         if not plan then
@@ -756,7 +799,8 @@ function step(opts)
     local p = d.plan
     local gate, lever = gate_of(p), lever_of(p)
     -- the gate gone once the plug is dug: the shaft is a way up: the well down, a built floor over it
-    if (d.stage == 'filling' or d.stage == 'done') and not (gate and gate.type == 'Floodgate') then
+    local wall_up = p.seal and S().walled(_ENV, p)
+    if (d.stage == 'filling' or d.stage == 'done') and not wall_up and not (gate and gate.type == 'Floodgate') then
         if dry then return out{ok = true, dry_run = true, cap = true} end
         log('its gate is gone: the well is closed')
         return go('capping', {why = 'the gate is gone'})
@@ -837,7 +881,7 @@ function step(opts)
         local seen, bad = lake_checked(p)
         if seen == 'looking' then return wait('its lake is walked once more') end
         if not seen then return wait('no water is let in: ' .. bad, {lake_bad = bad}) end
-        local n = anybody_below(p)
+        local n = anybody_below(p, d.stage ~= 'plug')
         if n > 0 then return wait(('%d below: no water is let in'):format(n)) end
         local leak = leaky(p)
         if leak then return wait(leak .. ': no water is let in', {open_at = leak}) end
@@ -889,14 +933,15 @@ function step(opts)
     end
     if d.stage == 'shaft' then
         -- from the bottom up, a level at a time, from the stair beside it; the well's own floor last
-        for z = p.zr + 1, p.zw do
+        -- (0.111: that last one only when the well is about to be placed: nobody falls down it for want of a bucket)
+        for z = zb(p) + 1, p.seal and p.zw - 1 or p.zw do
             local t = T(p.x, p.y, z)
             if t and t.shape ~= 'EMPTY' and t.shape ~= 'RAMP_TOP' then
                 if t.designated or B().job_tiles()[p.x .. ',' .. p.y .. ',' .. z] then
                     return wait(('its shaft is being dug: %d level(s) left'):format(p.zw - z + 1))
                 end
                 local n = 0
-                for zz = p.zr, p.zw - 1 do n = n + B().units_on_tiles({{x = p.x, y = p.y}}, zz) end
+                for zz = zb(p), p.zw - 1 do n = n + B().units_on_tiles({{x = p.x, y = p.y}}, zz) end
                 if n > 0 then return wait('somebody stands under its shaft') end
                 if not dry and not mark({{x = p.x, y = p.y, text = 'h1'}}, z, 'dig') then
                     return refused('the game would not dig its shaft')
@@ -928,17 +973,21 @@ function step(opts)
             if not dry then pcall(dfhack.buildings.deconstruct, b.b) end
             return wait('its well is being taken down')
         end
-        local below = not cap and anybody_below(p) or 0
-        local function take_up() if not dry then pcall(dfhack.constructions.designateRemove, xyz2pos(at.x, at.y, p.zw)) end end
+        local below = not cap and anybody_below(p, d.after ~= nil) or 0
+        local function up_again() if not dry then take_up(at, p.zw) end end
         local stair = t and (t.shape == 'STAIR_DOWN' or t.shape == 'STAIR_UPDOWN')
         if stair and below == 0 then
-            take_up()
+            up_again()
             return wait('everybody is up: its stair is taken away again')
         elseif stair then
             return wait(('%d below come up its stair'):format(below), {below = below})
         elseif t and t.shape == 'FLOOR' and not b then
-            if below == 0 then return go(cap and 'capped' or 'well') end
-            take_up()
+            if below == 0 then
+                local after = d.after
+                if not dry then d.after, d.work = nil, nil end
+                return go(cap and 'capped' or after or 'well')
+            end
+            up_again()
             return wait(('%d below its floor: it is taken up again'):format(below), {below = below})
         end
         if below > 0 then              -- somebody fell in, or was not seen: their way out first
@@ -965,6 +1014,15 @@ function step(opts)
     end
     -- somebody fell down the open shaft while its well was awaited: the stair back first (`floor`), then all of it again
     if (d.stage == 'well' or d.stage == 'plug') and anybody_below(p) > 0 then return go('floor') end
+    -- (0.111) in the full room, its gate shut or walled: they can climb to the landing, a stair is built for them
+    if p.seal and not d.after and (d.stage == 'done' or d.stage == 'filling') and gate_shut(gate, wall_up) and anybody_below(p, true) > 0 then
+        if not dry then d.after = d.stage end
+        return go('floor')
+    end
+    if d.stage == 'well' and p.seal then
+        local why, bad = S().open_shaft(_ENV, p, dry)
+        if why then return bad and refused(why) or wait(why) end
+    end
     if d.stage == 'well' then return well_up() or go('plug') end
     if d.stage == 'capped' then return {ok = false, rejected = true, stage = d.stage, error = 'the reserve is closed for good'} end
     if d.stage == 'plug' then
@@ -981,7 +1039,7 @@ function step(opts)
         local deep = mine(B().dig_check_tiles, {{x = p.plug.x, y = p.plug.y}}, p.zr, (not dry) and 'lake_cistern' or nil)
         if deep then return wait('its plug is left alone: ' .. tostring(deep)) end
         if dry then return out{ok = true, dry_run = true, plug = true} end
-        B().forbid_items_on(room(p), p.zr); B().forbid_items_on(way(p), p.zr)
+        B().forbid_items_on(room(p), zb(p)); B().forbid_items_on(way(p), p.zr)
         if not dig_now(p.plug.x, p.plug.y, p.zr, 'd') then return refused('dig-now did not dig its plug') end
         d.open_since, d.held = now(), nil
         go('filling')
@@ -989,13 +1047,20 @@ function step(opts)
         local ok = B().pull(d.lever_id, true)
         return {ok = true, stage = 'filling', opened = ok and true or false}
     end
-    -- filling, done
+    -- filling, done, and between them the wall towards the lake
     local depth = depth_of(p)
+    if p.seal and (S().STAGES[d.stage] or wall_up or d.stage == 'done' and opts.seal == true) then
+        local r = S().after({L = _ENV, d = d, p = p, dry = dry, wait = wait, go = go, refused = refused, gate = gate, now = now, depth = depth,
+                             seal = opts.seal == true, leave = opts.open_caverns == true, up = wall_up, mend = mend, well_up = well_up, LOW = LOW,
+                             shut = function() shut_now(p, d); watch_start() end, danger = function() return danger_at(p, false) end})
+        r.depth = depth
+        return r
+    end
     if not gate.closed or gate.opening then
         local why = d.stage == 'done' and 'full' or must_shut(p, d)
         if not why and now() - (d.open_since or now()) > FILL_DAYS * 1200 then
             why = 'it does not fill'
-            if not dry then d.slow = now(); go('done') end
+            if not dry then d.slow, d.low_at = now(), now(); go('done') end
         end
         if not why then
             if not dry then
@@ -1014,7 +1079,7 @@ function step(opts)
         end
         if not dry then
             d.shut_since = since
-            if why ~= 'full' then d.held = why end
+            if why ~= 'full' then d.held, d.held_at = why, d.held and d.held_at or now() end
             save_state(d)
             shut_now(p, d)
             watch_start()
@@ -1025,9 +1090,14 @@ function step(opts)
     if d.shut_since and not dry then d.shut_since = nil; save_state(d) end
     local r = mend() or well_up()
     if r then r.depth = depth return r end
-    if d.stage == 'filling' and depth >= FULL then
-        if not dry then d.held, d.open_since, d.filled, d.slow = nil, nil, now(), nil end
-        return go('done', {depth = depth})
+    if d.stage == 'filling' and depth >= full_at(p) then
+        if not dry then d.held, d.held_at, d.open_since, d.filled, d.slow = nil, nil, nil, now(), nil end
+        return go(p.seal and opts.seal and 'drain' or 'done', {depth = depth})
+    end
+    -- (0.111) a danger has held it half full for weeks: walled up as it is, the rest another time
+    if p.seal and opts.seal and d.stage == 'filling' and d.held and depth >= 3 and now() - (tonumber(d.held_at) or now()) > S().HELD_DAYS * 1200 then
+        if not dry then d.low_at, d.held, d.held_at = now(), nil, nil end
+        return go('drain', {depth = depth})
     end
     if d.stage == 'done' and depth >= LOW then
         return {ok = false, rejected = true, done = true, stage = 'done', depth = depth, error = 'the reserve stands full enough'}
@@ -1039,11 +1109,11 @@ function step(opts)
     r = may_open()
     if r then
         r.depth = depth
-        if not dry and r.danger and d.held ~= r.danger then d.held = r.danger; save_state(d) end
+        if not dry and r.danger and d.held ~= r.danger then d.held, d.held_at = r.danger, d.held and d.held_at or now(); save_state(d) end
         return r
     end
     if dry then return out{ok = true, dry_run = true, open = true, depth = depth} end
-    d.held, d.slow, d.open_since = nil, nil, now()
+    d.held, d.held_at, d.slow, d.open_since = nil, nil, nil, now()
     if d.stage ~= 'filling' then d.stage, d.since = 'filling', now() end
     save_state(d)
     watch_start()
@@ -1060,10 +1130,12 @@ function report()
     if not p then out.searching = SEARCH ~= nil or nil; return out end
     out.well = {x = p.x, y = p.y, z = p.zw}
     out.off, out.lake_z = d.off, p.zr
+    if p.seal then out.sealed, out.seal = S().walled(_ENV, p), true; out.wet = S().STAGES[d.stage] and S().wet(_ENV, p) or nil end
     if d.stage == 'done' or d.tanks_off then
         pcall(function() out.tanks = B().filled_wells_keep(false, true) end)
         out.tanks_off = d.tanks_off
     end
+    if p.seal and (AFTER[d.stage] or d.after) then local n = anybody_below(p, true); out.below = n > 0 and n or nil end
     out.levels, out.tunnel, out.cavern = p.zw - p.zr, #p.tunnel, p.cavern
     out.since, out.begun, out.proven, out.filled, out.held, out.fails, out.slow = d.since, d.begun, d.proven, d.filled, d.held, d.fails, d.slow
     local g = gate_of(p)
@@ -1071,17 +1143,20 @@ function report()
     if d.stage == 'dig' then out.left = dig_left(p) elseif d.stage == 'tunnel' then out.left = walls_left(way(p, 2), p.zr)
     elseif d.stage == 'shaft' then
         out.left = 0
-        for z = p.zr + 1, p.zw do
+        for z = zb(p) + 1, p.seal and p.zw - 1 or p.zw do
             local t = T(p.x, p.y, z)
             if t and t.shape ~= 'EMPTY' and t.shape ~= 'RAMP_TOP' then out.left = out.left + 1 end
         end
     end
-    if d.stage == 'filling' or d.stage == 'done' then
+    if d.stage == 'filling' or d.stage == 'done' or d.after or p.seal and S().STAGES[d.stage] then
         out.depth = depth_of(p)
         out.unwatched = (out.gate == 'open' and not WATCH.on) or nil
         out.watch_error, out.pull_failed = WATCH.error, WATCH.failed
         local w = bld(p.x, p.y, p.zw)
         out.well_built = w ~= nil and w.type == 'Well' and w.built == true
+    end
+    if d.stage == 'well' or d.stage == 'floor' or d.stage == 'top' or d.stage == 'shaft' then
+        out.well_placed = bld(p.x, p.y, p.zw) ~= nil
     end
     if d.stage == 'gate' then
         local f, r = B().count_items('FLOODGATE')
