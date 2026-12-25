@@ -13,9 +13,11 @@
 --
 -- Never sealed in. The refuge's bridge goes up only for a danger INSIDE the fort, with everybody who hides in it
 -- or the danger close; it comes down when none is inside any more, for one of the fort's own left before it with
--- no danger near, and at once when a danger is in the hall itself. The second line follows its way in's own gate:
--- up while the gates hold it shut or, its gate gone, while a danger is near; down when that gate opens. Never up
--- with one of the fort's own between the two. A bridge with somebody on or beside it waits (ai-gates bridge_hold).
+-- no danger near, when it is the shelter no more, and at once when a danger is in the hall itself. The second line
+-- follows its way in's own gate, a live danger before it always asked for: up while the gates hold it shut or, its
+-- gate gone, while a danger is near; down when that gate opens or no danger is left. Never raised with one of the
+-- fort's own between the two. A bridge up that its lever works no more, or that will not come down, is taken down
+-- by hand. Switched off: let down once, then nobody's.
 --@ module = true
 
 SITE_KEY = 'ai-overseer/defence'
@@ -28,7 +30,10 @@ MECHANISMS = 3                 -- a lever's one, its link's two
 BEAT, CALM_BEAT = 25, 200
 NEAR_BRIDGE = 12               -- a danger so near the refuge's bridge: up, whoever is out
 LET_IN = 25                    -- ...none within this: down for one left outside
-LINE_NEAR = 40                 -- the gate of a way in gone, a danger within this: its second line stays up
+LINE_NEAR, LINE_FAR = 40, 60    -- the gate of a way in gone: up for a danger within the one, down past the other
+LINE_HOLD = 300                -- ...and at least so long as it was
+STUCK_MAX = 20                 -- beats a bridge that should come down stays up: taken down by hand (a dwarf's work)
+SWITCH_OF = {refuge = 'refuge', line = 'line', room = 'archers', bolts = 'archers'}
 KINDS = {refuge = 'the refuge', line = 'the second line', room = 'the archers\' room', bolts = 'a bolt thrower'}
 HAD = HAD or nil               -- the works as last read or written (the watcher's)
 
@@ -46,6 +51,7 @@ local function spot_of(e) return ('%d,%d,%d'):format(e.x, e.y, e.z) end
 
 GAME = GAME or {}
 function GAME.tick() return U().abs_tick() end
+function GAME.on(kind) return reqscript('ai-defence-audit').switch(SWITCH_OF[kind]) end
 function GAME.load() local d = U().site_get(SITE_KEY, {}); return type(d) == 'table' and d or {} end
 function GAME.save(d) U().site_put(SITE_KEY, d) end
 function GAME.read(x, y, z) return try(function() return kept('ai-builder').tile_info(x, y, z) end) end
@@ -258,6 +264,26 @@ local function hunt(name, key, fn, check)
     return S.hunt(name, {key = key, now = GAME.tick(), fn = fn, check = check})
 end
 
+-- where a bolt thrower fits behind an opening of this way in that stands already (ai-siege's own survey of it)
+function GAME.bolt_spot(e)
+    local S, inside, key, memo = reqscript('ai-siege'), G().GATES.inside, G().key, {}
+    if not inside then return nil end
+    local function T(x, y, z)
+        local k = key(x, y, z)
+        if memo[k] == nil then memo[k] = S.tile(x, y, z) or false end
+        return memo[k] or nil
+    end
+    local _, lists = S.survey(e, inside, T, {})
+    local function free(x, y)
+        local t = T(x, y, e.z)
+        return t and t.walk and not t.outside and not t.liquid and not t.occupied and not t.designated and inside[key(x, y, e.z)] == true
+    end
+    return P().bolt_site(lists.posts, function(x, y)
+        local t = T(x, y, e.z)
+        return t and t.shape == 'FORTIFICATION'
+    end, free, function(x, y) local t = T(x, y, e.z); return t and t.walk end)
+end
+
 function GAME.find(kind, w, opts)
     local Pl = P()
     if kind == 'refuge' then
@@ -288,8 +314,7 @@ function GAME.find(kind, w, opts)
                                  inside = function(x, y, z) return GT.inside[G().key(x, y, z)] == true and group(x, y, z) == home end}, g)
         end)
     elseif kind == 'bolts' then
-        local s = reqscript('ai-siege').bolt_spot(e.id)
-        return 'done', s, 'no opening with two free floor tiles in line behind it'
+        return 'done', GAME.bolt_spot(e), 'no opening with two free floor tiles in line behind it'
     end
 end
 
@@ -449,7 +474,10 @@ function step(kind, spot, opts, dry)
         if not c.x then why = 'no free floor for its lever where the dwarves are'; failed[#failed + 1] = c
         elseif GAME.build(c, dry) then
             n = n + 1
-            if not dry then GAME.placed(c) end
+            if not dry then
+                GAME.placed(c)
+                if w.tries then w.tries[c.n] = nil end
+            end
         else
             if c.spot and not dry then w.lever = nil end
             why = ('the game would not place the %s%s'):format(c.n, at_text(c))
@@ -516,14 +544,24 @@ function GAME.hiders()
 end
 function GAME.everyone()
     local out = {}
-    for _, u in ipairs(U().citizens(true)) do table.insert(out, {x = u.pos.x, y = u.pos.y, z = u.pos.z}) end
+    for _, u in ipairs(U().citizens(true)) do
+        table.insert(out, {x = u.pos.x, y = u.pos.y, z = u.pos.z, outside = G().inside_fort(u.pos) == false})
+    end
     return out
 end
+function GAME.home() return reqscript('ai-defence-audit').home_group() end
+function GAME.group(p) return reqscript('ai-defence-audit').group_of(p.x, p.y, p.z) end
 function GAME.up(r) return r.b.gate_flags.raised and not r.b.gate_flags.lowering or r.b.gate_flags.raising or false end
-function GAME.hold(r, close) return G().bridge_hold(r.b, close) end
+function GAME.moving(r) return r.b.gate_flags.raising or r.b.gate_flags.lowering or false end
+-- (a lowering waits only for somebody under it: those who wait beside it to get out must not keep it up)
+function GAME.hold(r, close)
+    if close then return G().bridge_hold(r.b, true) end
+    return G().bridge_occupied(r.b) == true or G().own_on_bridge(r.b) == true
+end
+function GAME.unbuild(r) return try(dfhack.buildings.deconstruct, r.b) ~= nil end
 function GAME.pull(lever) return G().pull_instant(lever) end
 -- is the shelter drawn over the refuge now? (the brain's pick)
-function GAME.in_use() return try(function() return reqscript('ai-shelter-plan').current_pick().box ~= nil end) == true end
+function GAME.in_use() return GAME.on('refuge') and try(function() return reqscript('ai-shelter-plan').current_pick().box ~= nil end) == true end
 -- the way in's own gate: 'shut', 'open', or 'gone' (nothing there closes it)
 function GAME.gate(w)
     local e = GAME.entrance(w.spot)
@@ -564,6 +602,7 @@ function refuge_wants(f)
         end
     end
     if f.up then
+        if near > LET_IN and not f.in_use then return false, 'it is the shelter no more' end
         if waiting and near > LET_IN then return false, 'one of the fort\'s own waits before it' end
         return nil
     end
@@ -572,63 +611,126 @@ function refuge_wants(f)
     if f.in_use and out_ == 0 then return true, 'all who hide are in' end
 end
 
--- f: {up, gate, dangers, pocket (own people between the two), at}
+-- f: {up, gate, dangers {x, y, z, inside, front (between the opening and the line)}, pocket (own people there),
+-- outside (own people out of the fort), at, bridge, age (ticks since it last moved; nil: long)}
 function line_wants(f)
-    local near
+    local near, close                  -- the nearest danger to the way in; to the bridge itself
     for _, v in ipairs(f.dangers) do
-        local d = v.inside and 0 or dist(v, f.at)
-        if not near or d < near then near = d end
+        if v.front or not v.inside then
+            local d, b = v.front and 0 or dist(v, f.at), dist(v, f.bridge)
+            if not near or d < near then near = d end
+            if not close or b < close then close = b end
+        end                            -- (one behind the line already: it is no line against that, but a way out)
     end
+    if not near then return false, 'no danger is before it' end
     if f.pocket > 0 then
-        if f.up then return false, 'one of the fort\'s own is before it' end
+        if f.up and close > NEAR_BRIDGE then return false, 'one of the fort\'s own is before it' end
         return nil
     end
+    if f.gate == 'open' then return false, 'its way in is open' end
     if f.gate == 'shut' then return true, 'its way in is shut' end
-    if f.gate == 'gone' and near and near <= LINE_NEAR then return true, 'its gate is gone and a danger is near' end
-    return false, 'its way in is open'
+    if (f.outside or 0) > 0 and close > NEAR_BRIDGE then return false, 'the fort\'s own are outside' end
+    if near <= LINE_NEAR then return true, 'its gate is gone and a danger is near' end
+    if near > LINE_FAR and (not f.age or f.age >= LINE_HOLD) then return false, 'no danger is near' end
+end
+
+-- how many of the fort's own stand before the line: on the ground it was planned with, or (once it is up) in the
+-- walk area before its bridge and cut off from the others (a room dug there since)
+local function before_line(w, folk, up, gate)
+    local n, set = 0, {}
+    for _, k in ipairs(w.site.pocket or {}) do set[k] = true end
+    local mine, home
+    if up and gate == 'shut' then
+        local b = w.site.bridge
+        for dx = -1, 1 do for dy = -1, 1 do
+            local p = {x = b.x + dx, y = b.y + dy, z = b.z}
+            if not mine and set[spot_of(p)] then local g = GAME.group(p); if g and g ~= 0 then mine = g end end
+        end end
+        home = GAME.home()
+    end
+    for _, c in ipairs(folk) do
+        if set[spot_of(c)] or mine and home and mine ~= home and GAME.group(c) == mine then n = n + 1 end
+    end
+    return n, set
 end
 
 LAST = nil                     -- what the watcher did last, for the report
+MEM = {}                       -- [work's id] = {stuck, moved}: the watcher's own (each report reads the works from the save anew)
+-- true: look again soon; and whether anything is left to watch
 function look()
     local d = HAD or load()
     local dangers, folk
-    local busy = false
+    local busy, watching = false, false
     for id, w in pairs(d.works) do
-        if w.linked_seen and (w.kind == 'refuge' or w.kind == 'line') then
-            pcall(function()
+        if w.site and (w.kind == 'refuge' or w.kind == 'line') then
+            local mem = MEM[id] or {}
+            MEM[id] = mem
+            local okw, err = pcall(function()
                 local L = layout_of(w)
-                local br, lv
+                local br, lv, at
                 for _, p in ipairs(L.pieces) do
                     if p.spot and w.lever then p.x, p.y, p.z = w.lever.x, w.lever.y, w.lever.z end
-                    if p.n == 'bridge' then br = GAME.look(p); w.b = p elseif p.n == 'lever' then lv = p.x and GAME.look(p) end
+                    if p.n == 'bridge' then br, at = GAME.look(p), p elseif p.n == 'lever' then lv = p.x and GAME.look(p) end
                 end
-                if not (br and br.built and lv and lv.built) then return end
-                dangers = dangers or GAME.dangers()
-                folk = folk or GAME.everyone()
-                local up = GAME.up(br) == true
+                if not (br and br.built) then mem.stuck = nil return end
+                local up, on = GAME.up(br) == true, GAME.on(w.kind)
+                if not on and not up then return end                -- (switched off and let down: nobody's any more)
+                watching = true
+                local works = lv and lv.built and w.linked_seen and GAME.linked(lv.id, br.id)
                 local want, why
-                if w.kind == 'refuge' then
-                    want, why = refuge_wants({up = up, in_use = GAME.in_use(), dangers = dangers, hiders = GAME.hiders(), bridge = w.b, safe = L.safe})
+                if not on then want, why = false, 'switched off'
+                elseif not works then
+                    -- it can't be shut again, and must not stay shut
+                    if up then want, why = false, 'its lever works it no more' end
                 else
-                    local pocket, set = 0, {}
-                    for _, k in ipairs(w.site.pocket or {}) do set[k] = true end
-                    for _, c in ipairs(folk) do if set[('%d,%d,%d'):format(c.x, c.y, c.z)] then pocket = pocket + 1 end end
-                    want, why = line_wants({up = up, gate = GAME.gate(w), dangers = dangers, pocket = pocket, at = w.at})
+                    dangers = dangers or GAME.dangers()
+                    if w.kind == 'refuge' then
+                        want, why = refuge_wants({up = up, in_use = GAME.in_use(), dangers = dangers, hiders = GAME.hiders(), bridge = at, safe = L.safe})
+                    else
+                        folk = folk or GAME.everyone()
+                        local gate = GAME.gate(w)
+                        local pocket, set = before_line(w, folk, up, gate)
+                        local rows, out_ = {}, 0
+                        for _, v in ipairs(dangers) do table.insert(rows, {x = v.x, y = v.y, z = v.z, inside = v.inside, front = set[spot_of(v)]}) end
+                        for _, c in ipairs(folk) do if c.outside then out_ = out_ + 1 end end
+                        local t = GAME.tick()
+                        want, why = line_wants({up = up, gate = gate, dangers = rows, pocket = pocket, outside = out_, at = w.at, bridge = at,
+                                                age = mem.moved and t >= mem.moved and t - mem.moved or nil})
+                    end
                 end
-                w.b = nil
-                if want ~= nil and want ~= up then
-                    busy = true
-                    local held = GAME.hold(br, want)
-                    if not held and GAME.pull(lv.id) then
-                        LAST = {id = id, up = want, why = why, tick = GAME.tick()}
-                        d.moves = (d.moves or 0) + 1
-                        w.moves = (w.moves or 0) + 1
+                if want == nil or want == up then mem.stuck = nil return end
+                busy = true
+                if GAME.moving(br) or GAME.hold(br, want) then return end
+                if works and GAME.pull(lv.id) then
+                    LAST = {id = id, up = want, why = why, tick = GAME.tick()}
+                    mem.moved = GAME.tick()
+                    d.moves = (d.moves or 0) + 1
+                    w.moves = (w.moves or 0) + 1
+                    if (mem.stuck or 0) == 0 then save(d) end
+                end
+                if want == false then
+                    mem.stuck = (mem.stuck or 0) + 1
+                    if not works or mem.stuck >= STUCK_MAX then          -- never sealed in: the bridge itself goes
+                        if GAME.unbuild(br) then
+                            LAST = {id = id, up = false, taken_down = true, why = why, tick = GAME.tick()}
+                            mem.stuck, w.downs = nil, (w.downs or 0) + 1
+                            save(d)
+                        end
                     end
                 end
             end)
+            if not okw then LOOK_ERROR = tostring(err):sub(1, 160); watching = true end
         end
     end
-    return busy or dangers ~= nil and #dangers > 0
+    return busy or dangers ~= nil and #dangers > 0, watching
+end
+LOOK_ERROR = nil
+
+-- (switched off) the shelter is no longer the refuge's hall
+function leave_refuge()
+    local SP = reqscript('ai-shelter-plan')
+    local p = SP.current_pick()
+    if p and p.box then return SP.pick(nil, {clear = true}, false) end
 end
 
 WATCH, TIMER = WATCH or 0, TIMER or nil
@@ -637,10 +739,8 @@ function watch_start()
     local mine = WATCH
     local function beat()
         if mine ~= WATCH then return end
-        local ok, busy = pcall(look)
-        local any = false
-        for _, w in pairs(HAD and HAD.works or {}) do any = any or w.linked_seen == true end
-        if ok and not any then TIMER = nil return end
+        local ok, busy, watching = pcall(look)
+        if ok and not watching then TIMER = nil return end
         TIMER = dfhack.timeout((not ok or busy) and BEAT or CALM_BEAT, 'ticks', beat)
     end
     beat()
@@ -648,9 +748,11 @@ end
 function watch_ensure()
     if TIMER ~= nil and try(dfhack.timeout_active, TIMER) ~= nil then return end
     local d = HAD or load()
-    for _, w in pairs(d.works) do if w.linked_seen then watch_start() return end end
+    for _, w in pairs(d.works) do
+        if w.site and (w.kind == 'refuge' or w.kind == 'line') then watch_start() return end
+    end
 end
-function unload() WATCH, TIMER, HAD, LAST = WATCH + 1, nil, nil, nil end
+function unload() WATCH, TIMER, HAD, LAST, MEM = WATCH + 1, nil, nil, nil, {} end
 
 -- == What others read ==
 
@@ -678,17 +780,17 @@ end
 
 function refuge_box()             -- behind the refuge's bridge, once it has one that works; and its level
     local w = (HAD or load()).works.refuge
-    if w and w.linked_seen then return layout_of(w).safe end
+    if w and w.linked_seen and GAME.on('refuge') then return layout_of(w).safe end
 end
 
 function report()
     local d = load()
-    local out, t = {works = {}, last = LAST, moves = d.moves}, GAME.tick()
+    local out, t = {works = {}, last = LAST, moves = d.moves, look_error = LOOK_ERROR}, GAME.tick()
     for id, w in pairs(d.works) do
         local L = layout_of(w)
         local ok, j = pcall(todo, w, L)
         local r = {id = id, kind = w.kind, spot = w.spot, x = w.at.x, y = w.at.y, z = w.site.z or w.site.bridge and w.site.bridge.z,
-                   days = math.max(0, (t - (w.since or t)) // DAY), given_up = w.given_up, moves = w.moves}
+                   days = math.max(0, (t - (w.since or t)) // DAY), given_up = w.given_up, moves = w.moves, linked = w.linked_seen == true or nil, taken_down = w.downs}
         if ok then
             r.state, r.stage, r.wait = j.stage == 'done' and 'ready' or 'building', j.stage, j.wait
             r.mechanisms = (j.stage == 'link' and 2) or (j.stage == 'build' and j.pieces and L.lever and not w.linked_seen and MECHANISMS) or nil
@@ -697,7 +799,7 @@ function report()
         if w.kind == 'line' then r.bridge, r.walls, r.traps = w.site.bridge, #w.site.walls, #w.site.traps end
         pcall(function()
             for _, p in ipairs(L.pieces) do
-                if p.n == 'bridge' then local b = GAME.look(p); r.up = b and b.b and b.built and GAME.up(b) or nil end
+                if p.n == 'bridge' then local b = GAME.look(p); if b and b.b and b.built then r.up = GAME.up(b) == true end end
             end
         end)
         if w.kind == 'refuge' then

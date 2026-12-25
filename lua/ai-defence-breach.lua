@@ -1,13 +1,15 @@
 -- ai-defence-breach (0.110 5.5): a wall opened from outside while invaders are about, found and closed after.
 --
 -- An army with diggers (DF 53) needs no gate. ai-breach-watch sees an invader once he IS inside; this sees the
--- hole. While the ways in are remembered in quiet (`known`), and an invader is on the map with every way in from
--- the surface shut, an invader outside whose walk area is the citizens' own has a way in nobody mapped: the
--- entrances are mapped anew at once, and one that was not there before is the hole. Not asked of a tile's look:
--- of DF's own walking areas, which a raised bridge and a shut hatch part.
+-- hole. The ways in are mapped when the first invader comes in sight (`known`: whatever the fort itself opened
+-- before is no hole). While every one of those is shut, an invader outside whose walk area is the citizens' own has
+-- a way in nobody mapped: the entrances are mapped anew at once, and one that was not there before is the hole.
+-- Without that sign no new way in is ever taken for one. Not asked of a tile's look: of DF's own walking areas,
+-- which a raised bridge and a shut hatch part.
 --   look()    each LOOK ticks while an invader is in sight, else every CALM ticks (then only `known` is kept)
 --   mend(dry) the hole walled up once no invader is left: reinforced walls where metal is to spare, else plain
---             ones; never the only way out of the fort. Then the entrances are mapped again.
+--             ones; only with another way out that a walk through the fort reaches with these walls standing, and
+--             that is open now. Without one the hole is left to the gates' rules. Then the entrances are mapped again.
 --   report()  {open = {x, y, z, tick, tiles, mending}, unmapped, last}
 --@ module = true
 
@@ -51,7 +53,7 @@ function GAME.home() return A().home_group() end
 function GAME.ways()
     local GT = G().GATES
     if not GT.scanned then return nil end
-    local out, shut = {}, true
+    local out = {}
     for _, e in ipairs(GT.entrances or {}) do
         if e.kind ~= 'cavern' then
             local tiles = {}
@@ -59,11 +61,35 @@ function GAME.ways()
                 local x, y, z = G().unkey(k)
                 table.insert(tiles, {x = x, y = y, z = z})
             end
-            table.insert(out, {x = e.x, y = e.y, z = e.z, tiles = tiles, deep_road = e.deep_road, sealed = e.sealed})
-            if not (GT.closed and GT.closed[e.id]) then shut = false end
+            table.insert(out, {x = e.x, y = e.y, z = e.z, tiles = tiles, deep_road = e.deep_road, sealed = e.sealed,
+                               shut = GT.closed ~= nil and GT.closed[e.id] == true})
         end
     end
-    return {spots = out, shut = shut and #out > 0}
+    return {spots = out}
+end
+-- with these tiles walled, can the citizens still get out to open ground? 'open', 'shut' (by a gate that is shut
+-- now), or nil: no other way
+function GAME.way_out(tiles)
+    local g, blocked = G(), {}
+    for _, p in ipairs(tiles) do blocked[g.key(p.x, p.y, p.z)] = true end
+    local starts = {}
+    for _, u in ipairs(U().citizens(true)) do table.insert(starts, {x = u.pos.x, y = u.pos.y, z = u.pos.z}) end
+    g.cache, g.edge_cache = {}, {}
+    local _, _, openings = g.explore(g.fort_starts(starts), blocked)
+    local best
+    for _, o in ipairs(openings or {}) do
+        if o.kind == 'surface' then
+            local x, y, z = g.unkey(o.inside)
+            local shut = false
+            for _, e in ipairs(g.GATES.entrances or {}) do
+                if g.GATES.closed and g.GATES.closed[e.id] and math.abs(e.z - z) <= 1
+                        and math.max(math.abs(e.x - x), math.abs(e.y - y)) <= 3 then shut = true end
+            end
+            if not shut then return 'open' end
+            best = 'shut'
+        end
+    end
+    return best
 end
 function GAME.map() G().scan(GAME.tick()) end
 function GAME.say(text) pcall(function() dfhack.gui.showAnnouncement('AI Overseer: ' .. text, COLOR_LIGHTRED, true) end) end
@@ -100,6 +126,7 @@ function look()
     if not ways then return #inv > 0 end
     local d, t = GAME.load(), GAME.tick()
     if #inv == 0 then
+        if d.siege then d.siege = nil; GAME.save(d) end
         if d.open or #ways.spots == 0 then return false end
         -- quiet: these are the fort's ways in
         local now_, was = {}, {}
@@ -113,18 +140,28 @@ function look()
         end
         return false
     end
-    if not d.known or d.open then return true end
+    if d.open then return true end
+    if not d.siege or t < d.siege then                -- the first look with invaders: the ways in as they are now
+        GAME.map()
+        ways = GAME.ways()
+        d.siege, d.known, d.mapped = t, {}, nil
+        for _, w in ipairs(ways and ways.spots or {}) do table.insert(d.known, {x = w.x, y = w.y, z = w.z}) end
+        GAME.save(d)
+        return true
+    end
+    if #(d.known or {}) == 0 then return true end
     local new
     local function fresh()
         for _, w in ipairs(GAME.ways().spots) do
             if not w.sealed and not w.deep_road and not near(w, d.known) then new = new or w end
         end
     end
-    fresh()                                          -- (mapped by somebody else meanwhile)
-    if not new and ways.shut and not (d.mapped and t >= d.mapped and t - d.mapped < AGAIN) then
-        local home, hole = GAME.home(), false
-        for _, v in ipairs(inv) do if home and v.group == home and not v.inside then hole = true end end
-        if hole then
+    local home, hole = GAME.home(), false
+    for _, v in ipairs(inv) do if home and v.group == home and not v.inside then hole = true end end
+    for _, w in ipairs(ways.spots) do if near(w, d.known) and not w.shut then hole = false end end
+    if hole then
+        fresh()                                      -- (mapped by somebody else meanwhile)
+        if not new and not (d.mapped and t >= d.mapped and t - d.mapped < AGAIN) then
             GAME.map()
             d.mapped = t
             fresh()
@@ -151,9 +188,30 @@ function mend(dry)
         return {ok = false, rejected = true, given_up = true, error = #o.tiles > MEND_MAX and 'the hole is too wide to wall up: a gate goes further in'
             or 'the game takes no wall there: a gate goes there'}
     end
-    local ways, other = GAME.ways(), false
-    for _, w in ipairs(ways and ways.spots or {}) do other = other or not near(w, {o}) end
-    if not other then return {ok = false, rejected = true, error = 'it is the fort\'s only way out: it stays, a gate goes there'} end
+    if not o.begun and not dry then
+        GAME.map()                   -- (is it still a way in, and the same one?)
+        local there
+        for _, w in ipairs((GAME.ways() or {}).spots or {}) do     -- (widened, its first tile may lie far off)
+            local same = near(w, {o})
+            for _, p in ipairs(w.tiles) do same = same or p.x == o.x and p.y == o.y and p.z == o.z end
+            if same then there = w end
+        end
+        if not there or there.sealed then
+            d.open, d.known = nil, nil
+            GAME.save(d)
+            return {ok = false, rejected = true, given_up = true, error = there and 'it has a gate now' or 'the hole is a way in no more'}
+        end
+        o.tiles = #there.tiles > 0 and there.tiles or o.tiles
+        GAME.save(d)                 -- (mend reads it from the save again)
+        if #o.tiles > MEND_MAX then return mend(dry) end
+    end
+    local out = GAME.way_out(o.tiles)
+    if out == nil then
+        if not dry then d.open, d.known = nil, nil; GAME.save(d) end      -- (the gates' rules may have it)
+        return {ok = false, rejected = true, given_up = true, error = 'it is the fort\'s only way out: it stays, a gate goes there'}
+    elseif out == 'shut' then
+        return {ok = false, rejected = true, waiting = true, error = 'the fort\'s other gates are still shut: they open first'}
+    end
     local want, planned = {}, 0
     for _, p in ipairs(o.tiles) do
         local s = GAME.standing(p)
@@ -167,7 +225,9 @@ function mend(dry)
     if dry then return {ok = true, dry_run = true, walls = #want} end
     local strong, n = GAME.bars() >= BARS_KEEP + #want, 0
     for _, p in ipairs(want) do if GAME.wall(p, strong) then n = n + 1 end end
-    if n < #want then o.tries = (o.tries or 0) + 1; GAME.save(d) end
+    o.begun = true
+    if n < #want then o.tries = (o.tries or 0) + 1 end
+    GAME.save(d)
     return {ok = n > 0, walls = n, reinforced = strong and n > 0 or nil, error = n == 0 and 'the game would not place the walls' or nil}
 end
 

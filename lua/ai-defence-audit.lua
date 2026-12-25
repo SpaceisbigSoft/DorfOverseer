@@ -7,7 +7,7 @@
 -- walk area where most citizens stand.
 --
 --   walked(joins, top)   the joins that count. Not known (no citizens, no walk data): all of them, as before.
---   switch(name)         a package's switch, as the brain last set it (true unless set off)
+--   switch(name)         a package's switch, as the brain last set it (never set: DEFAULT; only the audit is on)
 --   set_switches(t)
 -- What waits and why is told by the brain (planner_defence_audit) from the report's own sections.
 --@ module = true
@@ -20,11 +20,22 @@ function switches()
     local ok, d = pcall(U.site_get, SWITCH_KEY, {})
     return ok and type(d) == 'table' and d or {}
 end
-function switch(name) return switches()[name] ~= false end
+DEFAULT = {audit = true}
+NAMES = {'audit', 'refuge', 'line', 'archers', 'breach', 'sneaks'}
+function switch(name)
+    local v = switches()[name]
+    if v == nil then return DEFAULT[name] == true end
+    return v == true
+end
+function all()                -- what holds now, by name
+    local out = {}
+    for _, k in ipairs(NAMES) do out[k] = switch(k) end
+    return out
+end
 function set_switches(t, dry)
     local d, changed = switches(), {}
     for k, v in pairs(type(t) == 'table' and t or {}) do
-        if type(k) == 'string' and #k <= 20 and type(v) == 'boolean' and (d[k] ~= false) ~= v then
+        if type(k) == 'string' and #k <= 20 and type(v) == 'boolean' and (d[k] == nil and DEFAULT[k] == true or d[k] == true) ~= v then
             d[k] = v
             table.insert(changed, k)
         end
