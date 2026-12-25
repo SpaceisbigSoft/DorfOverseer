@@ -331,7 +331,12 @@ def _():
     assert go("digging", 1, over=lambda t, m: t["settings"].update(water_works=False))[0]
     def thirsty(t, m):
         m.farm_failure = "no soil"
+        t["farms"] = {"tiles": 4}
     assert go("digging", 1, over=thirsty, ended=False)[0], "one water work at a time: the fort's own first"
+    def fed(t, m):                      # (0.112) the search for soil failed once, but its plots are enough: nothing is waited for
+        m.farm_failure = "no soil"
+        t["farms"] = {"tiles": 900}
+    assert not go("digging", 1, over=fed, ended=False)[0]
     t["waterworks"] = {"works": {"mist": {"kind": "mist", "stage": "retired"}}, "refused": {}}
     assert W.apply(t, m, CFG) is CFG and not W.entries(m)
 

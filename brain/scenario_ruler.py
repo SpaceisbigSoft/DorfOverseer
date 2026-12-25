@@ -1,6 +1,7 @@
 """The scenario bench's ruler set (0.109): the token AI as the fort's ruler, tried on a copied save.
 
     ruler_off       nothing staged, 200 days without a ruler: the other half of each pair
+    ruler_frozen    (0.112) the same days by a live run's own founding, with no council after it (no call, no tokens)
     ruler_scripted  the same days with the free chooser (no call, no tokens)
     ruler_hang      `live` with a made-up model that never answers: the cycles must not wait for it
     ruler_dry       (0.111) `live` with a made-up model that answers from the page sent, and wrongly in every known way,
@@ -24,6 +25,7 @@ of the overseer's at its top (scenario_defs loads it).
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from collections import Counter
@@ -50,6 +52,11 @@ SCENARIOS: dict[str, dict] = {
                  "fort's own, a promise met or half met, nobody dead of neglect",
         "stage": None, "when": {"day": 0}, "days": 200, "ruler": {"ruler_mode": "scripted", "ruler_on": True, "ruler_charter": "The Maker"},      # (halls that end within the days: SLOW)
         "rule": {"kind": "ruler", "mode": "scripted", **_FORT}},
+    "ruler_frozen": {
+        "about": "(0.112, 10.3) the plan of a live run's founding, step by step, 200 days, no call and no tokens: that charter is "
+                 "given in DFAI_RULER_CHARTER (tools/ruler_pairs.py charter); without one the run is void",
+        "stage": None, "when": {"day": 0}, "days": 200, "ruler": {"ruler_mode": "frozen", "ruler_on": True},
+        "rule": {"kind": "ruler", "mode": "frozen", **_FORT}},
     "ruler_hang": {
         "about": "a made-up model that never answers, 60 days (no tokens): the cycles go on as fast as without a call",
         "stage": None, "when": {"day": 0}, "days": 60,
@@ -87,7 +94,8 @@ GAP_MORE = 1.5          # the middle time between two cycles, with a call out ag
 
 
 def spends(name: str) -> bool:
-    return name in SPENDS
+    """(0.112: a frozen ruler without a charter given would ask the model for one)"""
+    return name in SPENDS or name == "ruler_frozen" and not os.environ.get("DFAI_RULER_CHARTER")
 
 
 # --- the settings of one run ----------------------------------------------------------------
@@ -99,6 +107,8 @@ def settings(sc: dict, rundir, slot_name: str, theirs: dict) -> dict:
     if own is None:
         return {"config": {"ruler_mode": "off"} if theirs.get("ruler_mode") == "live" else {}}
     out, live = dict(own), own["ruler_mode"] == "live"
+    if own["ruler_mode"] == "frozen":
+        out["ruler_charter_given"] = given_charter()
     if live:
         out["ruler_spotlight"] = slot_name                         # councils from the first season on
     made_up = bool(sc.get("hang") or sc.get("dry"))
@@ -107,6 +117,20 @@ def settings(sc: dict, rundir, slot_name: str, theirs: dict) -> dict:
         out["pc_token_file"] = str((rundir / "ruler" / "tokens-today.json").resolve())
     return {"config": out, "hang": bool(sc.get("hang")), "watch": True, "live": live and not made_up,
             **({"dry": True} if sc.get("dry") else {})}
+
+
+def given_charter() -> dict:
+    """(0.112) The charter a frozen run plays by. None at hand: no run, for a frozen ruler would ask the model for one."""
+    path = os.environ.get("DFAI_RULER_CHARTER") or ""
+    try:
+        c = json.loads(Path(path).read_text(encoding="utf-8")) if path else None
+    except (OSError, ValueError):
+        c = None
+    from ruler_charter import clean
+    if not isinstance(c, dict) or not clean(c).get("plan"):
+        raise ValueError("ruler_frozen needs a live run's charter: DFAI_RULER_CHARTER names " + (path or "no file")
+                         + " (python tools/ruler_pairs.py charter)")
+    return c
 
 
 def write_settings(rundir, d: dict) -> None:
@@ -144,7 +168,7 @@ def install(rundir, bench: Path) -> dict:
             import ruler_loop
             ruler_ask.COMMAND = [sys.executable, "-u", str(Path(__file__).resolve().with_name("ruler_dry.py")), str(rundir.resolve())]
             ruler_loop.AGAIN_OTHER_S = 60
-            ruler_loop.AGAIN_S = {**ruler_loop.AGAIN_S, "daily budget": 60, "night budget": 60}
+            ruler_loop.AGAIN_S = {**ruler_loop.AGAIN_S, "daily budget": 60, "night budget": 60, "not signed in": 60}
             real_due = ruler_loop.council_due        # (a council whenever the days allow: a night's worth of calls in 120 days)
             ruler_loop.council_due = lambda book, mode, now, cfg, lit: real_due(book, mode, now, cfg, lit) or (
                 mode == "live" and ruler_loop._since(book["turns"].get("council"), now) >= ruler_loop._days(cfg, "ruler_council_days"))
@@ -508,7 +532,7 @@ def _dry(tr, rule, final):
     if not d:
         return "void", ["the made-up model was never asked (" + (", ".join(ev["no_answer"]) or ev["waiting"] or "no reason told") + ")"]
     from ruler_dry import SCRIPT
-    bad = [c for c in d["cases"] if c not in ("good", "fenced", "talk")]
+    bad = [c for c in d["cases"] if c not in ("good", "fenced", "talk", "taboo")]        # (taboo: the rest of that council holds)
     words = [f"{len(d['cases'])} call(s) to the made-up model, {len(bad)} of them bad, {d['told']} failure(s) told; "
              f"{d['spent']:,} of {d['ceiling']:,} made-up tokens; {len(ev['opened'])} lease(s) opened, {results_words(ev)}"]
     if d["spent"] > d["ceiling"]:

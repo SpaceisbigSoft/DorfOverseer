@@ -44,6 +44,7 @@ CONFIG = {
     "ruler_on": True,
     "ruler_mode": "off",               # off | scripted | frozen | live (config.json, or here)
     "ruler_charter": "",               # scripted: one of ruler_charter.EXAMPLES ("The Warden"); "": drawn from the seed
+    "ruler_charter_given": {},         # (0.112) frozen: the charter to play by, found elsewhere (the bench's pairs): then no founding is asked
     "ruler_spotlight": "auto",         # the fort with a council each season: its letter, folder or key; auto: another each day
     "ruler_model_founding": "opus",    # names as in backends.py (the subscription's)
     "ruler_model_council": "sonnet",
@@ -70,11 +71,17 @@ CONFIG = {
     "ruler_margin": 3,                 # ...so many times its estimate until the first one has told
     "ruler_flight_s": 600,
     "ruler_call_s": 180,
+    "ruler_patient_on": True,          # (0.112) a failed call and a bad answer are counted apart; the sign-in is looked at every half hour;
+                                       # a model the plan refuses is not asked again, the other one is
+    "ruler_keep_answers_on": True,     # (0.112) the AI's own words are kept in ruler-log.jsonl, for the morning and for tests
 }
 # real seconds before the purse is asked again, by what it said
-AGAIN_S = {"call in flight": 60, "daily budget": 1800, "night budget": 1800, "provider cooldown": 3600, ruler_call.PAID_KEY: 86400}
+AGAIN_S = {"call in flight": 60, "daily budget": 1800, "night budget": 1800, "provider cooldown": 3600, ruler_call.PAID_KEY: 86400,
+           "not signed in": 1800}      # (0.112) costs nothing to ask, and may be renewed: no longer and longer wait
 AGAIN_OTHER_S = 600
 SPOT_S = 600
+REFUSED = "the model was refused"      # ruler_call._kind_of's words
+KEPT_WORDS = 2500                      # characters of an answer kept
 BAD_ANSWERS = 3                        # answers in a row that couldn't be used: the turn counts as held
 
 CALLS = None                           # the tests: True/False in place of may_call()'s own look
@@ -86,7 +93,7 @@ def reset() -> None:
     LIVE.update(run=None, job=None, lit=None, sisters={}, spot_at=None, again_at=0.0, bad=0, needs={}, menu_at=None,
                 calm_since=None, first=None, out=[], line="", pushed=[], waiting="", said=set(),
                 # why the last call gave nothing, the one told of, the PC's tokens that day, a founding's model that failed
-                trouble="", told="", spent=None, second=False, panel_cap=0, late=[], honest=False, cfg={})
+                trouble="", told="", spent=None, second=False, useless=0, refused=[], panel_cap=0, late=[], honest=False, cfg={})
 
 
 reset()
@@ -210,7 +217,7 @@ def _brief(e: dict, words) -> dict:
         out.update({k: x[k] for k in ("id", "row", "name", "why", "result", "got", "did", "by", "target") if k in x})
         if "to" in x:
             out["target"] = x["to"]
-    out.update({k: v for k, v in e.items() if k not in ("event", "lease", "row")})
+    out.update({k: v for k, v in e.items() if k not in ("event", "lease", "row", "words") or k == "words" and e["event"] != "answer"})
     return {**out, "text": words} if words else out
 
 
@@ -420,6 +427,8 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
         if book["charter"] is None and LIVE["lit"] is None:       # the sister forts first: a cycle or two
             LIVE["waiting"] = LIVE["waiting"] or "waits for word of the other forts"
             return events
+    if mode == "frozen" and "founding" not in book["turns"] and cfg.get("ruler_charter_given") and charter.clean(cfg["ruler_charter_given"]).get("plan"):
+        events += [{**e, "by": "given"} for e in _set_charter(book, deepcopy(cfg["ruler_charter_given"]), now, True)]
     if mode != "scripted" and "founding" not in book["turns"]:
         if calls and LIVE["lit"] is not None and _ready(book):
             _ask_founding(book, _facts(cat, s, cfg, notes), cfg, now, run)
@@ -530,6 +539,7 @@ def _ask_founding(book, facts, cfg, now, run) -> None:
 
 
 def _start(book, kind, front, message, model, cfg, now, run, rows) -> None:
+    model = _model(model, cfg)
     from dfhack import read_config
     tokens = cfg.get("ruler_answer_tokens")
     estimate = turn.estimate(front, message, tokens if type(tokens) is int and tokens > 0 else 700)
@@ -538,6 +548,32 @@ def _start(book, kind, front, message, model, cfg, now, run, rows) -> None:
     job = LIVE["job"] = ask.start(kind, front, message, model, estimate, how)
     job.model = str(model or "")[:40]
     book["pending"] = {"ticket": job.id, "kind": kind, "asked": now, "run": run, "rows": rows}
+
+
+def _patient(cfg) -> bool:
+    return cfg.get("ruler_patient_on", True) is True
+
+
+def _wait_s(why, job, cfg) -> float:
+    """How long till the next call after this failure."""
+    if _patient(cfg):
+        name = getattr(job, "model", "")
+        if why == REFUSED and name and name not in LIVE["refused"]:
+            LIVE["refused"].append(name)
+            if _model(name, cfg) != name:
+                return AGAIN_S.get("call in flight", 60)       # (the other one, at once)
+    elif why == "not signed in":
+        why = ""                       # (as before 0.112)
+    return AGAIN_S.get(why, AGAIN_OTHER_S * 2 ** min(LIVE["bad"], 5))
+
+
+def _model(name, cfg):
+    """(0.112) The model to ask: `name`, or his other one when the plan has refused it since the start (a council's model
+    that was gone was asked again all night, each time for its estimate). Both refused: `name`, later and later."""
+    if not _patient(cfg) or name not in LIVE["refused"]:
+        return name
+    others = [cfg.get("ruler_model_council"), cfg.get("ruler_model_founding")]
+    return next((x for x in others if isinstance(x, str) and x and x not in LIVE["refused"]), name)
 
 
 def _harvest(book, the_menu, cat, s, memory, cfg, now, run, mode, notes) -> list[dict]:
@@ -577,7 +613,7 @@ def _harvest(book, the_menu, cat, s, memory, cfg, now, run, mode, notes) -> list
             LIVE["trouble"] = str(why)[:120]
         # (the council's model founds the next time: one the plan does not offer would else keep every council waiting)
         LIVE["second"] = LIVE["second"] or kind == "founding" and "denied" not in r and not r.get("limit")
-        LIVE["again_at"] = time.monotonic() + AGAIN_S.get(why, AGAIN_OTHER_S * 2 ** min(LIVE["bad"], 5))
+        LIVE["again_at"] = time.monotonic() + _wait_s(why, job, cfg)
         return [{"event": "no_answer", "of": kind, "why": str(why)[:120]}]
     if kind == "founding":
         answer, problems = turn.check_founding(r["text"], LIVE.get("facts") or {}, cfg)
@@ -589,15 +625,18 @@ def _harvest(book, the_menu, cat, s, memory, cfg, now, run, mode, notes) -> list
             and not (answer["agenda"] or answer["stance"] or answer["decrees"] or answer["close"]):
         answer = None                          # (0.111) all he said was refused: that is no "keep the course"
     events = [{"event": "answer", "of": kind, "model": getattr(job, "model", ""), "used": answer is not None, "tokens": r.get("used"), "problems": [str(x)[:120] for x in problems[:8]]}]
+    if cfg.get("ruler_keep_answers_on", True) is True:
+        events[0]["words"] = str(r.get("text") or "")[:KEPT_WORDS]
     LIVE["trouble"] = "unusable" if answer is None else ""
     if answer is None:
-        LIVE["bad"] += 1
+        count = "useless" if _patient(cfg) else "bad"      # (0.112: two calls that never came through and one bad answer were "three")
+        LIVE[count] += 1
         LIVE["again_at"] = time.monotonic() + AGAIN_OTHER_S
-        if LIVE["bad"] >= BAD_ANSWERS:         # the tokens went; it waits like a turn that was held
-            LIVE["bad"] = 0
+        if LIVE[count] >= BAD_ANSWERS:         # the tokens went; it waits like a turn that was held
+            LIVE["bad"] = LIVE["useless"] = 0
             book["turns"][kind] = now
         return events
-    LIVE["bad"] = 0
+    LIVE["bad"] = LIVE["useless"] = 0
     if kind == "founding":
         answer, moved = charter.apart(answer, list(LIVE["sisters"].values()), (LIVE.get("facts") or {}).get("grammar"))
         if moved:                              # too near a sister fort: its look, not its mind, steps aside

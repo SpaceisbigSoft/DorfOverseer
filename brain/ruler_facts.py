@@ -34,6 +34,7 @@ RULER_CONFIG = dict(RULER_SLOT_CONFIG, **works.CONFIG, **ruler_honest.CONFIG, **
     "ruler_stance_sliders": False,    # arm and grow move sliders too (ruler_push.stance_traits: costs safety steps)
     "ruler_stance_beside_on": True,  # (0.109.4) a stance has the slot too while the open lease has no step to send
     "ruler_last_pieces_on": True,     # (0.111) the pieces a hall of his still lacks when its level is closed are ordered (ruler_push)
+    "ruler_menu_true_on": True,       # (0.112) an order a mood's reserve would hold is not on the menu as one that can begin (ruler_push._let_go)
     "ruler_dress_on": True,           # (0.109.2) the build stance puts statues in the halls worth least (ruler_push._dress_hall)
     "ruler_dress_days": 14,           # days between two of them, and between two orders to carve some
     # the menu
