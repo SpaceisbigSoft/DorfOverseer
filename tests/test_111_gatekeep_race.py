@@ -178,5 +178,65 @@ def _():
     assert shut(G) and not was_in
 
 
+SQUAD = r"""
+local E, x, target, path_out = ...
+local G = E.G
+E.df.squad = {find = function(id) return id == 5 and {orders = {{kind = 'kill', units = {target}}}} or nil end}
+E.df.squad_order_kill_listst = {is_instance = function(_, o) return o.kind == 'kill' end}
+local function vec(t) return setmetatable({}, {__len = function() return #t end, __index = function(_, i) return t[i + 1] end}) end
+local u = {id = 50, name = 'soldier', flags1 = {}, flags2 = {}, enemy = {}, military = {squad_id = 5}, pos = x and {x = x, y = 149, z = 171} or {x = 100, y = 100, z = 170}}
+if path_out then u.path = {path = {x = vec({100, 108}), y = vec({100, 149}), z = vec({170, 171})}} end
+E.G.citizens[3] = u
+return u
+"""
+
+
+def squad(E, x=None, target=901, path_out=True):
+    return LUA.execute(SQUAD, E, x, target, path_out)
+
+
+def gone(G):
+    G.citizens[1].pos = t({"x": 100, "y": 100, "z": 170})
+
+
+@test("a squad sent at goblins 30 tiles off (seen as coming two looks nearer): the gate is not shut before it is through, nor behind it, "
+      "until one is within 12 tiles; switched off, or with no such order, it shuts at the next look")
+def _():
+    def go(**kw):
+        E, G, F, R = rig(foe=30, closed=False, comes=False)
+        gone(G)
+        F.SWITCH.sortie, F.SWITCH.race = kw.pop("on", True), False     # (else he is waited for himself, 4 tiles from the gate, to 7 tiles)
+        u = squad(E, **kw)
+        return E, G, F, u
+    E, G, F, u = go()
+    G.advance(105)
+    assert not shut(G), "20 tiles off: he is on his way"
+    u.pos = t({"x": 112, "y": 149, "z": 171})
+    G.advance(50)
+    assert not shut(G), "out, the gate open behind him"
+    i, _in, d = play(E, G)
+    assert shut(G) and 9 <= d <= 12, d
+    assert any("behind 1 soldier" in r.text for r in F.ST.log.values() if r.kind == "race")
+    for kw in ({"on": False}, {"target": 999}, {"path_out": False}):
+        E, G, F, u = go(**kw)
+        G.advance(105)
+        assert shut(G), kw
+
+
+@test("behind a squad: an enemy at a run is still kept out; a great danger must be over 32 tiles off")
+def _():
+    E, G, F, R = rig(foe=60, closed=False, comes=False, foe_pace=3)
+    gone(G)
+    squad(E, x=115)
+    _i, _in, d = play(E, G)
+    assert shut(G) and d >= 5, d
+    for far, held in ((40, True), (30, False)):
+        E, G, F, R = rig(foe=far, closed=False, comes=False, foe_pace=1000)
+        gone(G)
+        G.units[1].great = True
+        squad(E, x=115)
+        assert R.hold(E, E.GATES.entrances[1], seen(E)) is held, far
+
+
 if __name__ == "__main__":
     finish()

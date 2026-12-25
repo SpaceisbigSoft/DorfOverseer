@@ -16,6 +16,11 @@
 --   futile(G, e, vis)   before e is opened for those shut out: the watcher would shut it at its next look and nobody
 --                       is ahead of the enemy (the waiter asks again every 50 ticks)
 -- Off: gates_race_on (ai-feat-gates SWITCH.race).
+--
+-- Behind a squad (the owner's rule: the gates stay open behind squads that fight outside). A soldier with a kill order
+-- on an enemy outside, on his way out by this gate or out already with this gate the nearest to him: it is not shut while
+-- no enemy is within 12 tiles of it (SQUAD_SLOW more with a bridge in it, SLOW more for a great danger, a breaker or a
+-- flier). It was shut before the squad was through: the watcher counts whoever comes two looks nearer. Off: gates_sortie_on.
 --@module = true
 
 LOOK = 10
@@ -108,17 +113,73 @@ local function ahead(G, e, vis, who, t)
     return out, foe
 end
 
+-- the soldiers sent out by this gate, or out before it: {ids}, and the nearest enemy's distance
+SQUAD_SLOW = 10
+local function target_out(G, sq)
+    for _, o in ipairs(sq.orders) do
+        if df.squad_order_kill_listst:is_instance(o) then
+            for _, id in ipairs(o.units) do
+                local v = df.unit.find(id)
+                if v and dfhack.units.isAlive(v) and is_out(G, v.pos.x, v.pos.y, v.pos.z) then return true end
+            end
+        end
+    end
+    return false
+end
+local function nearest_gate(G, F, p)
+    local best, bd
+    for _, o in ipairs(G.GATES.entrances or {}) do
+        local d = o.kind ~= 'cavern' and F.reach_distance(G, o, p)
+        if d and (not bd or d < bd) then best, bd = o.id, d end
+    end
+    return best
+end
+local function sent(G, e, vis)
+    local F = feat()
+    if F.SWITCH.sortie == false then return {}, nil end
+    local best = math.huge
+    local bridge = slow(e) > 0 and SQUAD_SLOW or 0
+    for _, d in ipairs(vis) do
+        if not d.sealed then
+            local dd = F.reach_distance(G, e, d.pos)
+            if not dd then return {}, nil end
+            local okf, flies = pcall(function() return df.unit.find(d.id).enemy.caste_flags.FLIER ~= false end)
+            local need = (G.IMMINENT or 12) + bridge + ((d.great or d.smash or not okf or flies) and SLOW or 0)
+            best = math.min(best, dd)
+            if dd <= need then return {}, best end
+        end
+    end
+    local out, memo = {}, {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        local ok, yes = pcall(function()
+            local sid = u.military.squad_id
+            if sid == nil or sid < 0 then return false end
+            if memo[sid] == nil then local sq = df.squad.find(sid); memo[sid] = sq and target_out(G, sq) or false end
+            if not memo[sid] then return false end
+            if is_out(G, u.pos.x, u.pos.y, u.pos.z) then return nearest_gate(G, F, u.pos) == e.id end
+            local px, py, pz = u.path.path.x, u.path.path.y, u.path.path.z
+            for i = 0, #px - 1 do
+                if is_out(G, px[i], py[i], pz[i]) then return (F.reach_distance(G, e, {x = px[i], y = py[i], z = pz[i]}) or 99) <= 1 end
+            end
+            return false
+        end)
+        if ok and yes then table.insert(out, u.id) end
+    end
+    return out, best
+end
+
 local function known(id) WHO[id] = WHO[id] or {}; return WHO[id] end
 
-local function on()
-    local F = feat()
-    return F.on() and F.SWITCH.race ~= false
-end
+local function on() return feat().on() end
+local function racing() return feat().SWITCH.race ~= false end
+local LONG_LOOK, NEAR_FOE = 50, 40      -- (nobody racing and no enemy so near: looked at less often)
 
 local look
 
 local function finish(G, e, R, vis, t)
     RACES[e.id] = nil
+    local sent_out = 0
+    for _ in pairs(R.sent or {}) do sent_out = sent_out + 1 end
     local came, left = 0, 0
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         if R.names[u.id] then
@@ -138,6 +199,13 @@ local function finish(G, e, R, vis, t)
         G.GATES.close_near = G.GATES.close_near or {}
         G.GATES.close_near[e.id] = near < math.huge and near or nil
     end
+    if next(R.names) == nil and sent_out == 0 then return end
+    if next(R.names) == nil then
+        feat().note('race', ('the gate at %d,%d,%d stood open %d ticks more behind %d soldier(s) sent out; the nearest enemy %s tiles off '
+            .. 'as it shut'):format(e.x, e.y, e.z, math.max(0, t - R.start), sent_out, near < math.huge and tostring(near) or 'over 60'),
+            {spot = ('%d,%d,%d'):format(e.x, e.y, e.z)})
+        return
+    end
     feat().note('race', ('the gate at %d,%d,%d stood open %d ticks more for those ahead of the enemy: %d came in, %d did not; the '
         .. 'nearest enemy %s tiles off as it shut'):format(e.x, e.y, e.z, math.max(0, t - R.start), came, left,
         near < math.huge and tostring(near) or 'over 60'), {spot = ('%d,%d,%d'):format(e.x, e.y, e.z)})
@@ -153,8 +221,15 @@ look = function(id)
     local t = now()
     local vis = feat().read_dangers()               -- (unread: shut)
     local ok, who = false, {}
-    if vis and on() then ok, who = pcall(ahead, G, e, vis, known(id), t) end
-    if ok and #who == 0 and vis and not R.wanted and t - R.start <= (G.CHECK_TICKS or 100) then
+    local squad, foe_far = {}, nil
+    if vis and on() then
+        ok, who = true, {}
+        if racing() then ok, who = pcall(ahead, G, e, vis, known(id), t) end
+        local oks, s, far = pcall(sent, G, e, vis)
+        if oks then squad, foe_far = s, far end
+        if #squad > 0 then ok, who = true, ok and who or {} end
+    end
+    if ok and #who == 0 and #squad == 0 and vis and not R.wanted and t - R.start <= (G.CHECK_TICKS or 100) then
         -- just opened, and nobody (left) ahead: the watcher's look is near; shut before it only with an enemy near
         local okf, foe = pcall(enemy, G, feat(), e, vis)
         if okf and (not foe or foe > (G.IMMINENT or 12)) then
@@ -162,18 +237,20 @@ look = function(id)
             dfhack.timeout(LOOK, 'ticks', function() look(id) end)
             return
         end
-    elseif ok and #who == 0 and vis and not R.wanted then
+    elseif ok and #who == 0 and #squad == 0 and vis and not R.wanted then
         RACES[id] = nil                          -- (the watcher's looks go on)
         return
     end
-    if not ok or #who == 0 then
+    if not ok or #who == 0 and #squad == 0 then
         local okf, err = pcall(finish, G, e, R, vis, t)
         if not okf then DONE.error = tostring(err):sub(1, 160); RACES[id] = nil; pcall(feat().set_now, G, e, true) end
         return
     end
     for _, i in ipairs(who) do R.names[i] = true end
+    R.sent = R.sent or {}
+    for _, i in ipairs(squad) do R.sent[i] = true end
     R.seen = t
-    dfhack.timeout(LOOK, 'ticks', function() look(id) end)
+    dfhack.timeout(#who == 0 and foe_far and foe_far > NEAR_FOE and LONG_LOOK or LOOK, 'ticks', function() look(id) end)
 end
 
 function hold(G, e, vis)
@@ -181,11 +258,14 @@ function hold(G, e, vis)
         if not on() or e.kind == 'cavern' or not G.GATES.inside then return false end
         local t = now()
         local R = RACES[e.id]
-        local fresh = not R or t - (R.seen or R.start) > 5 * LOOK or t < R.start       -- (its timer went with a load)
+        local fresh = not R or t - (R.seen or R.start) > 2 * LONG_LOOK or t < R.start       -- (its timer went with a load)
         if fresh then R = {start = t, names = {}} end
-        local who = ahead(G, e, vis, known(e.id), t)
-        if #who == 0 then return false end          -- (one under way: its own look, a few ticks on, ends it)
+        local who = racing() and ahead(G, e, vis, known(e.id), t) or {}
+        local squad = sent(G, e, vis)
+        if #who == 0 and #squad == 0 then return false end          -- (one under way: its own look, a few ticks on, ends it)
         for _, i in ipairs(who) do R.names[i] = true end
+        R.sent = R.sent or {}
+        for _, i in ipairs(squad) do R.sent[i] = true end
         R.seen, R.wanted = t, true
         if fresh then
             RACES[e.id] = R
@@ -199,7 +279,7 @@ end
 
 function opened(G, e)
     return pcall(function()
-        if not on() or not G.GATES.armed or e.kind == 'cavern' or RACES[e.id] then return end
+        if not on() or not racing() or not G.GATES.armed or e.kind == 'cavern' or RACES[e.id] then return end
         local t = now()
         RACES[e.id] = {start = t, seen = t, names = {}}
         if not dfhack.timeout(LOOK, 'ticks', function() look(e.id) end) then RACES[e.id] = nil end
@@ -208,7 +288,7 @@ end
 
 function futile(G, e, vis)
     local ok, yes = pcall(function()
-        if not on() or not G.GATES.armed or e.kind == 'cavern' then return false end
+        if not on() or not racing() or not G.GATES.armed or e.kind == 'cavern' then return false end
         local t, prev = now(), G.GATES.danger_prev_tick
         local steps = G.danger_steps(vis, G.GATES.danger_prev, prev and t > prev and t - prev or nil)
         local _, lead = G.lead_distance(e, vis, steps, G.GATES.danger_prev)
