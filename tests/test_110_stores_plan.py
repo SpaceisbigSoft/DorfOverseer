@@ -397,6 +397,7 @@ def _():
     S.note_cycle(s, m, cfg())
     assert m.ext["stores"]["table"] == "feed"
     s["date"]["season"] = "winter"
+    s["supplies"]["brewable_plants"] = 100                 # (0.112: beside plenty of plants no larger store is cooked)
     assert S.table_target(s, m, cfg()) > target
     s["stocks"]["prepared_meals"] = 9999
     ban = lambda: [Proposal(r, {"type": t, "ban": b}, "", 8) for r, t, b in

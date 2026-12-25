@@ -170,11 +170,11 @@ def flour(s, notes=None):
     return props
 
 
-@test("E: good meals short, a quern, 28 edible millables of 52: mill 10 plants to flour")
+@test("E: good meals short, a quern, 28 edible millables of 52: mill 14 plants (0.112: ten before) to flour")
 def _():
     p = flour(meal_fort())
     assert len(p) == 1 and p[0].rule == "mill_flour", p
-    assert p[0].action == {"type": "work_order", "recipe": "mill_plants", "amount": 10}, p[0].action
+    assert p[0].action == {"type": "work_order", "recipe": "mill_plants", "amount": 14}, p[0].action
     assert p[0].is_order
 
 
