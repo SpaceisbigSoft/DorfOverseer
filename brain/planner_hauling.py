@@ -12,7 +12,8 @@ with a hauling labour) and the idle ones; the idle civilians who don't haul
 dwarves in a mood); the key specialists who haul (doctors and the chief
 medical dwarf, manager, bookkeeper, broker, the posts the AI staffs, a dwarf
 in a strange mood, a legendary worker) and through what (`via`: the AI's own
-detail, the game's Haulers detail at "everybody", or yours); the dwarves the
+detail, the game's Haulers detail at "everybody", `light` the same beside
+DF's own "everybody" details, or yours); the dwarves the
 AI relieved (`relieved`, and those no longer key, `relieved_stale`).
 
 The rule, with the fort's haulers wanted = the larger of a share of the
@@ -25,7 +26,10 @@ share of the civilians):
   * hauling_back: stalled, short and nobody left to add: the specialists the
     AI relieved given hauling back; and any it relieved who are no longer key;
   * hauling_relieve: no stall, and enough haulers without them: the key
-    specialists taken off hauling, a few at a time;
+    specialists taken off hauling, a few at a time; (0.109.4) never below
+    hauling_max_share of the civilians and the margin, the most a backlog can
+    ever want: so no backlog has them given back a few days later. Off with
+    hauling_relieve_on: those relieved the light way (`light`) given back;
   * (0.105.40b fix) hauling_shrink: haulers to spare (more than wanted and
     the margin, no stall) for `hauling_shrink_days` (note_hauling keeps the
     since in memory.hauling_surplus): the dwarves the AI put on its own
@@ -145,6 +149,13 @@ def _hauling_labor_rule(s: dict, cfg: dict, citizens: int, proposals: list, note
                                                    "back": True},
                                   f"{stale} dwarf(s) the AI took off hauling no longer hold a key post: "
                                   "hauling given back", 6))
+    relieve_on = cfg.get("hauling_relieve_on", True)
+    light = _int(hs.get("light"))
+    if not relieve_on and light > 0 and stale <= 0:
+        proposals.append(Proposal("hauling_back", {"type": "relieve_haulers", "count": min(cfg["hauling_relieve_max"], light),
+                                                   "back": True, "light": True},
+                                  "taking key workers off hauling is switched off: hauling given back", 6))
+        return
     if stalled and have < want:
         if mode == "NobodyDoesThis":
             notes.append(f"{jobs} and {have} dwarves haul: the {_d(h.get('detail')).get('name') or 'Haulers'} "
@@ -186,7 +197,9 @@ def _hauling_labor_rule(s: dict, cfg: dict, citizens: int, proposals: list, note
         notes.append(f"{len(blocked)} key worker(s) haul though {have} others do ({want} wanted): {names}; the AI "
                      f"leaves them hauling, as taking them off (the specialist mark) would also take them off your "
                      f"'{blocked[0].get('blocked_by')}' work detail, which everybody does")
-    if relievable <= 0:
+    # (0.109.4) the relief keeps the most haulers any backlog can want
+    room = have - max(want, math.floor(civilians * cfg["hauling_max_share"])) - cfg["hauling_relieve_margin"]
+    if relievable <= 0 or room <= 0 or not relieve_on:
         # (0.105.40b fix) the AI's own detail shrinks: spare haulers for a week
         old = _int(_d(h.get("ai_detail")).get("added_old"))
         since = _d(getattr(memory, "hauling_surplus", None)).get("since") if memory is not None else None
@@ -198,8 +211,8 @@ def _hauling_labor_rule(s: dict, cfg: dict, citizens: int, proposals: list, note
                                       f"for {(now - since) // TICKS_PER_DAY} day(s): {n} of those the AI put on its haulers "
                                       "work detail taken off it again", 7))
         return
-    n = min(cfg["hauling_relieve_max"], relievable, spare)
-    who = [x for x in _l(hs.get("specialists")) if isinstance(x, dict) and x.get("via") in ("ai", "everybody")]
+    n = min(cfg["hauling_relieve_max"], relievable, room)
+    who = [x for x in _l(hs.get("specialists")) if isinstance(x, dict) and x.get("via") in ("ai", "everybody", "light")]
     names = ", ".join(f"{x.get('name') or x.get('id')} ({x.get('why')})" for x in who[:n])
     proposals.append(Proposal("hauling_relieve", {"type": "relieve_haulers", "count": n},
                               f"{have} dwarves haul ({want} wanted for {waiting} job(s) waiting): {n} key "
