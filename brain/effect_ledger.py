@@ -43,7 +43,7 @@ HOLD = frozenset((
     "fortify_post", "place_siege_shop", "cancel_work_order", "park_project", "orders_first", "prioritize_dig", "free_dig_jobs",
     "pieces_first", "water_work", "fell_near", "wood_focus", "order_instrument", "show_artifact", "place_in_zone",
     "hall_work", "dedicate_spare", "landmark_resume", "renewal_begin", "send_mission", "train_cook", "kitchen_cheap", "kitchen_drinks", "paint_traffic",
-    "relieve_haulers", "feeder_pile", "social_places", "tool"))
+    "relieve_haulers", "feeder_pile", "social_places", "tool", "lake_cistern"))
 HOLD_MAX_DAYS = 84
 NOT_SEEN = "ordered, but never seen done"
 FILE, OPEN_FILE = "effects.jsonl", "effects-open.json"
@@ -291,7 +291,7 @@ def _tell(f: dict, x: dict, verdict: str, memory, state, cfg) -> None:
         from planner_core import abs_tick
         p = SimpleNamespace(action=x["a"], rule=x["rule"])
         from hold_classes import SAFE_FLAGS
-        if any(x["a"].get(k) for k in SAFE_FLAGS):
+        if any(x["a"].get(k) for k in (*SAFE_FLAGS, "close", "tanks")):
             return                                        # a step that shuts or ends a work goes as often as it is asked
         k = att.attempt_key(p)
         rec = att.ledger_book(memory).get(k) or {}

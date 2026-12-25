@@ -36,16 +36,23 @@ def _helped(action, result):
             for flag, what in (("watered", "thirst"), ("fed", "hunger")) if r.get(flag)]
 
 
+def _nobody_died(before, now):
+    """The count of the dead read in both reports and no higher; one of another span of years tells nothing."""
+    a, b = (_d(_d(_d(r).get("dead")).get("deaths")) for r in (before, now))
+    return _num(a.get("n")) is not None and _num(b.get("n")) is not None and b["n"] <= a["n"] \
+        and a.get("since_year") == b.get("since_year")
+
+
 def _drank(before, now, action, result):
     """The thirst (or hunger) itself is lower than at the order: a job or an "ok" is no water. One who is on no list any
-    more is under the reporting line, or dead: the former only where the report says that nobody died of it."""
+    more is under the reporting line, or dead: the former only where the reports say that nobody died, of thirst or of anything."""
     asked = _helped(action, result)
     if not asked or _rows(now, "thirst") is None:
         return None
     seen = []
     for uid, what, was in asked:
         a, b = was if was is not None else _timer(before, uid, what), _timer(now, uid, what)
-        alive = what == "thirst" and _num(_d(_d(now).get("thirst")).get("new_deaths")) == 0
+        alive = _num(_d(_d(now).get("thirst")).get("new_deaths")) == 0 and _nobody_died(before, now)
         seen.append((True if alive else None) if b is None else None if a is None else b < a)
     return False if False in seen else None if None in seen else True
 

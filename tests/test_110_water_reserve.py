@@ -481,6 +481,39 @@ def _():
     R.LAKE_LOOK = was
 
 
+@test("(r3) tanks given up and their zones gone since: asked once to be filled again, not for ever")
+def _():
+    R, G, bed, U, p = rig()
+    on(R, G, bed, "gate")
+    bed.lua.execute("local B = ...; B.filled_wells_keep = function() return 0 end", bed.B)
+    stat(R).tanks_off = True
+    assert step(R, bed, tanks="on", dry_run=True).ok and stat(R).tanks_off
+    assert step(R, bed, tanks="on").ok and not stat(R).tanks_off
+    assert not step(R, bed, tanks="on").ok
+
+
+@test("(r3) told which caverns are known, the search looks at no other's lake")
+def _():
+    R, G, bed, U, p = rig(plan=False)
+    names = [b.cavern for b in R.sources().values()]
+    assert names
+    R.ONLY = bed.lua.table_from({"Cavern9": True})
+    assert not list(R.sources().values())
+    R.ONLY = bed.lua.table_from({str(names[0]): True})
+    assert list(R.sources().values())
+
+
+@test("(r3) the levels of its shaft still to be dug are in the report")
+def _():
+    R, G, bed, U, p = rig()
+    on(R, G, bed, "shaft")
+    n = R.report().left
+    assert n == p.zw - p.zr
+    step(R, bed)
+    G.work()
+    assert R.report().left == n - 1
+
+
 # --- the brain --------------------------------------------------------------------------------------------
 import planner_lake_cistern as P  # noqa: E402
 from planner import PLANNER_CONFIG, Memory  # noqa: E402
@@ -606,6 +639,49 @@ def _():
     assert usable_wells(s) == 0
     s["env_hazards"]["frost"]["wells"][0]["depth"] = 3
     assert usable_wells(s) == 1 and usable_wells({"buildings": {"other": {"Well": 1}}}) == 1
+
+
+@test("(r3) the tunnel is asked for as soon as its gate stands open, then once a week")
+def _():
+    m = Memory()
+    row = lambda stage, left: {"stage": stage, "left": left, "gate": "open", "cavern": "Cavern1"}  # noqa: E731
+    assert not rule(world(row("dig", 9)), memory=m)[0]
+    assert rule(world(row("tunnel", 12)), memory=m)[0] and not rule(world(row("tunnel", 12)), memory=m)[0]
+    assert rule(world(row("tunnel", 12), date={"year": 251, "tick": 90000 + 7 * 1200}), memory=m)[0]
+
+
+@test("(r3) never open a cavern: the search is told the known ones; closing a way up is no step a hold may rest")
+def _():
+    assert rule(world({}, rule="never", found=False))[0] == [{"type": "lake_cistern", "caverns": ["Cavern1"]}]
+    assert rule(world({"stage": "capping", "gate": "none"}))[0][0].get("shut") is True
+
+
+@test("(r3) its answers to wait book no wait of 2 to 7 days, but where it waits for the cavern; its steps are no loop")
+def _():
+    from planner_core import LOOP_EXEMPT, Proposal, note_refusal
+    import planner_refusal_streak as RS
+    a = Proposal(P.RULE, {"type": "lake_cistern"}, "x", 4)
+    for more, waits in (({"searching": True}, False), ({"stage": "shaft"}, False), ({"stage": "capping"}, False),
+                        ({"danger": "a beast", "shutting": True}, False), ({"danger": "a beast"}, True), ({"asks_cavern": True}, True)):
+        m, s = Memory(), world({})
+        for i in range(4):
+            r = {"ok": False, "rejected": True, "waiting": True, "error": "so it is", **more}
+            note_refusal(m, a, r, 1000 + i, state=s)
+            RS.note(m, a, r, s, 1000 + i, PLANNER_CONFIG)
+        assert bool(m.refusals) is waits and bool(m.refusal_streaks) is waits, more
+    assert P.RULE in LOOP_EXEMPT
+
+
+@test("(r3) a step that changes nothing is told as such; never one while its gate is open, it is held for a danger, or it closes")
+def _():
+    from effect_ledger import HOLD
+    from effects import water_reserve as E
+    r = lambda **k: {"lake_cistern": k}  # noqa: E731
+    look, a = E.EFFECTS[0]["check"], {"type": "lake_cistern"}
+    assert "lake_cistern" in HOLD and look(r(), r(), a, {}) is False
+    assert look(r(stage="shaft", left=9), r(stage="shaft", left=8), a, {}) is True
+    for now in ({"stage": "filling", "gate": "open"}, {"stage": "filling", "gate": "shut", "held": "a beast"}, {"stage": "capping"}):
+        assert look(r(**now), r(**now), a, {}) is None, now
 
 
 if __name__ == "__main__":

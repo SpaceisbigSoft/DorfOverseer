@@ -411,6 +411,9 @@ def note(memory, p, r: dict, state: dict, now: int, cfg: dict, brief: bool = Fal
         return
     if p.rule in EMERGENCY or a.get("type") in OWN_PACE:
         return
+    from planner_cistern_wait import cistern_never_waits
+    if cistern_never_waits(p, r):              # (0.110 r3) as the general back-off has it
+        return
     waiting = bool(r.get("waiting"))
     why = (WAIT_PREFIX if waiting else "") + _why(r)
     why = why[:WHY_MAX]

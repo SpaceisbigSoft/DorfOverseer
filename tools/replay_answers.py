@@ -514,6 +514,10 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
         from planner_config import PLANNER_CONFIG
     except ImportError:
         effect_ledger = PLANNER_CONFIG = None
+    try:
+        from digest import normalize
+    except ImportError:
+        normalize = None
     random.seed(0)
     answers = json.loads(gzip.decompress(Path(answers_file).read_bytes()))
     w, m, ids = read_state(path), Memory(), [90000]
@@ -535,6 +539,8 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
             _write(fn, s, a, r, crashes, day)
         undone = []
         s.pop("_day", None)
+        if normalize:                               # (r3) as overseer_cycle does before the ledger looks: a section the old
+            normalize(s)                            # report lacks is an empty one, not "can't tell"
         if effect_ledger:
             try:
                 effect_ledger.cycle(s, "replay", PLANNER_CONFIG, m)

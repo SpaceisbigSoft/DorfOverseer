@@ -28,6 +28,7 @@ DAY = 1200
 KEEP_PARTS = 60          -- stacks of bone (and as many of each other useful part) kept from the dump
 READ_MAX = 8000          -- items looked at a call at most (the next call goes on where this one stopped)
 FROM = FROM or 0
+STOOD = STOOD or nil      -- {from, at}: the part of the items that waits for bodies_clear, since when
 SEEN_MAX = 900           -- first sights kept
 LIST_MAX = 12
 BODY = {CORPSE = true, CORPSEPIECE = true, REMAINS = true}
@@ -397,7 +398,11 @@ function report()
         if ok and d.outside then out.reach = out.reach + 1 end
     end
     -- (nothing to do among these: the next look is at the ones after; else bodies_clear finds the same ones)
-    if p.next and out.unmark + out.mark + out.first + out.rot == 0 then FROM = p.next end
+    -- (r3) nor longer than a day: in an alert nobody is sent for a body, and what was overdue in the later parts lay on
+    if p.next then
+        if not STOOD or STOOD.from ~= FROM or now < STOOD.at then STOOD = {from = FROM, at = now} end
+        if out.unmark + out.mark + out.first + out.rot == 0 or now - STOOD.at >= DAY then FROM, STOOD = p.next, nil end
+    end
     if now > 0 and changed(p.seen, st.seen) then
         st.seen = p.seen
         U.site_put(KEY, st)

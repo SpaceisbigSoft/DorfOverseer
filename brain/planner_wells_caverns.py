@@ -266,7 +266,7 @@ def shaft_water_short(s: dict, gates: list, cfg: dict | None = None) -> str:
     return ", ".join(why)
 
 
-def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list, memory=None) -> None:
+def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list, memory=None, cfg=None) -> None:
     """(group 2) The shaft gates by the bridge's verdict: shut where it finds a
     danger (its watcher has most likely done it already), opened where it
     finds none and the gate's hold (shut a day at least, the danger away
@@ -288,13 +288,13 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
     guard = shaft_layer_guard(s, gates)
     # (0.110 2.1) but not a shaft whose hatch is shut before any beast of its cavern could be at it
     from planner_shaft_reach import reach_clear, reach_on, reach_release, reach_switch, reach_thirst, reach_words
-    freed, reach_set = reach_release(gates, guard), reach_switch(gates)
+    freed, reach_set = reach_release(gates, guard, cfg), reach_switch(gates, cfg)
     # (item2 follow-up) each guarded shaft a Switch: shut at once, opened no
     # sooner than its real-time hold after (C 29 Nov: shut 23:08:58, opened 42 s later)
     # (0.110 2.1) not one no beast can reach: its margin is in tiles and the bridge holds it a day
-    switches = shaft_switches(s, memory, [x for x in live if not (reach_on() and reach_clear(x))], guard)
+    switches = shaft_switches(s, memory, [x for x in live if not (reach_on(cfg) and reach_clear(x))], guard)
     linked = [x for x in live if x.get("gate") in ("open", "closed", "pulling")]
-    lethal = (shaft_thirst_lethal(s) or reach_thirst(s)) if (short and guard) else ""
+    lethal = (shaft_thirst_lethal(s) or reach_thirst(s, cfg)) if (short and guard) else ""
     far_beast = lambda x: _d(x.get("watch_near")).get("by_reach") is True      # it could come in time, it isn't at the opening
     spare = None
     if lethal:

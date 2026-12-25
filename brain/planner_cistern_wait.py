@@ -74,8 +74,15 @@ def cistern_shut_now(st: dict) -> str | None:
 def cistern_never_waits(p, r) -> bool:
     """(0.109.2) An answer that books no wait: the floodgate's shut (its pull
     failed: asked again next cycle, water is coming in). A `rejected` shut
-    (nothing to shut, no lever) is a refusal like any other."""
+    (nothing to shut, no lever) is a refusal like any other.
+    (0.110 r3) And the lake reserve's "wait" (its search a slice further, a level of its shaft being dug, a lever pulled,
+    its shaft being closed): booked, each cost 2 to 7 days, so a search of 20 slices and a shaft of 40 levels took
+    years. Not so while it waits for the cavern itself (a danger, the lake, leave, a hole in its rock)."""
     a = _d(getattr(p, "action", None))
+    if a.get("type") == "lake_cistern":
+        r = _d(r)
+        return r.get("waiting") is True and (r.get("shutting") is True or not any(
+            r.get(k) for k in ("danger", "lake_bad", "asks_cavern", "open_at")))
     return a.get("type") == "cistern_step" and a.get("shut") is True and not _d(r).get("rejected")
 
 

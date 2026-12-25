@@ -245,6 +245,11 @@ def _():
     due = env.report().rot
     assert due == 4 and env.report().rot == 4
     assert _c(dry_run=True).rotted == 4
+    # (r3) ...or a day later: in an alert nobody takes it up, and the later parts wait behind it
+    at = env.FROM
+    w.now += 1200
+    env.report()
+    assert env.FROM != at
     seen = set(w.site["ai-overseer/bodies"].seen.keys())
     assert seen == {str(i) for i in range(1, 12)}, seen
     env.mode(lua.table_from({"on": False}))
