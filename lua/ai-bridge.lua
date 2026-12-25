@@ -129,7 +129,7 @@ NOT_IN_FORT = {ok = false, error = 'no fortress is loaded (the game is at a menu
 -- (D0) ai-bridge-design: the Design track's landmarks
 -- (r6) ai-bridge-report and ai-bridge-actions each in four files (by theme;
 -- each file's later parts right after it, in the order the one file had)
-BRIDGE_PARTS = {'ai-bridge-report', 'ai-bridge-report-civic', 'ai-bridge-report-supplies', 'ai-bridge-report-dead', 'ai-bridge-report-fort', 'ai-bridge-report-world', 'ai-bridge-orders', 'ai-bridge-orders-jobs', 'ai-bridge-actions', 'ai-bridge-actions-lore', 'ai-bridge-actions-fort', 'ai-bridge-actions-kitchen', 'ai-bridge-actions-works', 'ai-bridge-actions-trade', 'ai-bridge-actions-civic', 'ai-bridge-probes', 'ai-bridge-design'}
+BRIDGE_PARTS = {'ai-bridge-report', 'ai-bridge-report-civic', 'ai-bridge-report-supplies', 'ai-bridge-report-dead', 'ai-bridge-report-fort', 'ai-bridge-report-world', 'ai-bridge-orders', 'ai-bridge-orders-jobs', 'ai-bridge-actions', 'ai-bridge-actions-lore', 'ai-bridge-actions-fort', 'ai-bridge-actions-kitchen', 'ai-bridge-actions-works', 'ai-bridge-actions-trade', 'ai-bridge-actions-civic', 'ai-bridge-actions-stores', 'ai-bridge-probes', 'ai-bridge-design'}
 -- parts split off at the size limit stand right after the file they came from
 -- (0.105.26) Each part carries a marker, PART_VERSIONS['<part>'] = '<version>',
 -- the same string as BRIDGE_VERSION: one find-replace of the quoted version
