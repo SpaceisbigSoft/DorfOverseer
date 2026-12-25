@@ -294,19 +294,22 @@ function report()
     if jobs then
         out.open, out.taken, out.suspended, out.near_open, out.far_open = #jobs, 0, 0, 0, 0
         local mine = own_marks()
-        out.wide_open = 0                   -- (0.110) those marked beyond, for want of a near one
+        out.wide_open, out.wide_all = 0, 0                   -- (0.110) those marked beyond, for want of a near one
         out.near_all = 0                    -- (0.107) every one within NEAR_TILES, whatever keeps it from being cut
         for _, j in ipairs(jobs) do
             if j.taken then out.taken = out.taken + 1 end
             if j.suspended then out.suspended = out.suspended + 1 end
             local d = dist(sp, j)
             local _, where = F().tile_class(j.x, j.y, j.z)
-            if d and d > NEAR_TILES and (mine[key(j)] or {}).kind == 'wide' then out.wide_open = out.wide_open + 1 end
+            if d and d > NEAR_TILES and (mine[key(j)] or {}).kind == 'wide' then
+                out.wide_all = out.wide_all + 1
+                if not j.suspended and dangers and good_tree(j, sp, from, grove, dangers, true) then out.wide_open = out.wide_open + 1 end
+            end
             if not j.suspended and where == 'surface' and dangers and good_tree(j, sp, from, grove, dangers) then
                 out.near_open = out.near_open + 1
             end
             if d and d <= NEAR_TILES and where == 'surface' then out.near_all = out.near_all + 1 end
-            if d and d > FAR_TILES then out.far_open = out.far_open + 1 end
+            if d and d > FAR_TILES and not mine[key(j)] then out.far_open = out.far_open + 1 end
         end
     end
     pcall(function() out.trees_removed = df.global.plotinfo.trees_removed end)

@@ -295,10 +295,9 @@ def send(s: dict, memory, cfg: dict, proposals: list, notes: list, rows: list, f
         return kill(q, "")
     lim = float(conf(cfg, "wild_flier_post_tiles"))
     out, lev = able_posts(s, memory, cfg), int(conf(cfg, "wild_flier_post_levels")) if new else None
-    work = _xyz(next(iter(sites(s, cfg)), None)) if new else None        # (no place to stand known: by the others at work)
 
     def covered(r):
-        at = _spot(r) or work
+        at = _spot(r)
         return at and any(_by(p, at, lim, lev) for _q, p, _t in out)
     left = [r for r in down if not covered(r)]
     bad = worse(s, memory, cfg)
@@ -306,7 +305,7 @@ def send(s: dict, memory, cfg: dict, proposals: list, notes: list, rows: list, f
         notes.append(f"{names} ({what}): a squad stands guard there already")
         return
     if left:
-        at = next((x for x in map(_spot, left) if x), None) or work
+        at = next((x for x in map(_spot, left) if x), None)
         v = strongest(free, rows, cfg, veteran) if (
             not bad and len(out) < int(conf(cfg, "wild_flier_posts"))) else None
         if v is not None and _for_caravan(s, cfg, v, rows):

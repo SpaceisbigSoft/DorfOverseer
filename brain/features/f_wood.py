@@ -248,7 +248,7 @@ def _wide(s, w, cfg, wood, floor, lack) -> int:
             or wood * 2 >= floor):
         return 0
     from planner_birds import agitated
-    return 0 if agitated(s, cfg) else max(0, min(lack, 2 - int(w.get("wide_open") or 0)))
+    return 0 if agitated(s, cfg) else max(0, min(lack, 2 - int(w.get("wide_open") or 0), 6 - int(w.get("wide_all") or 0)))
 
 
 def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:

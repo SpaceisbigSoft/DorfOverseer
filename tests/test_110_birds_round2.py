@@ -90,6 +90,15 @@ def _():
     assert felled == 5 * PLANNER_CONFIG["tree_least_year"], felled
 
 
+@test("three marks, two of them cut off by a beast: their room is given back in the same year, after the hold's week")
+def _():
+    m = TT.memory(6)
+    look = lambda day, trees, open_: (lambda s: (s["date"].__setitem__("tick", day * 1200), TT.kept(s, m, dict(TT.FELL)))[1])(  # noqa: E731
+        TT.state(counter=4000, trees=trees, wood={"near_open": open_}))
+    assert look(10, 100, 0) and look(12, 100, 3) == [] and look(14, 101, 0) == []
+    assert look(20, 101, 0) == [{"type": "fell_near", "count": 2}]
+
+
 def spare(props, wood=60, usable=200, fuel=5, shops=None, orders=(), year=250, **cfg):
     s = TT.state(counter=1000, trees=50)
     s["date"]["year"], s["supplies"]["wood_reach"], s["supplies"]["fuel"] = year, wood, fuel
@@ -133,7 +142,7 @@ def _():
         s["others_on_map"]["threats"] = list(birds)
         return TW.acts(TW.props(s)[0], "fell_near")
     assert ask() == [{"type": "fell_near", "count": 2, "wide": True}], ask()
-    assert ask([TB.bird()]) == [] and ask(v=None) == [] and ask(wide_open=2) == [] and ask(near_open=1) == []
+    assert ask([TB.bird()]) == [] and ask(v=None) == [] and ask(wide_open=2) == [] and ask(wide_all=6) == [] and ask(near_open=1) == []
     assert ask(near_trees=5) == [{"type": "fell_near", "count": 3}]
 
 
@@ -171,21 +180,25 @@ def _():
     TW.tree(lua, w, 95)
     near = TW.call(lua, feat.fell_near, count=1, dry_run=True)
     wide = TW.call(lua, feat.fell_near, count=1, dry_run=True, wide=True)
+    TW.call(lua, feat.fell_near, count=1, wide=True)
+    w.job(95, 5)
+    r = feat.report()
+    assert r.far_open == 1 and r.wide_open == 0, "no record of it here: somebody else's"
     assert not near.ok and wide.ok and wide.nearest > 40, (near.error, wide.error)
 
 
 # --- the posts --------------------------------------------------------------------------------
 
-@test("one bird on a dwarf, two in the air: the kill order names the one; veterans stand by the work instead, and go at it only when no place is known")
+@test("one bird on a dwarf, two in the air: the kill order names the one; veterans stand where it struck, and go at it only when no place is known")
 def _():
     a, b = TB.bird(), TB.bird(i=18972)
     hit = [TB.field(a, attacking=True), TB.field(b)]
     p, _n = TB.wild_rule(T1.out_there([TB.sq(200, 9, 10.0, 90.0, 9)], [a, b], hit))
     assert [x.action["kill"] for x in p] == [[18971]], p
     vets = [TB.sq(203, 10, 116.0)]
-    p, _n = TB.wild_rule(T1.out_there(vets, [a], hit[:1]))
-    assert [(x.action["type"], x.action.get("x")) for x in p] == [("squad_station", 170)], "by the others at work"
-    p, _n = TB.wild_rule(T1.out_there(vets, [a, b], hit, sites=()))
+    p, _n = TB.wild_rule(T1.out_there(vets, [a, b], [TB.field(a, **TB.HIT), hit[1]]))
+    assert [(x.action["type"], x.action.get("x")) for x in p] == [("squad_station", 112)], p
+    p, _n = TB.wild_rule(T1.out_there(vets, [a, b], hit))
     assert [x.action["kill"] for x in p] == [[18971]], "no place known and a dwarf in its claws: at that one"
 
 

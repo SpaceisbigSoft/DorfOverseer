@@ -73,7 +73,6 @@ CONFIG = {
     "tree_wood_spare_on": True,      # ...stone for wood where it does as well, once logs are short after the first year
     "tree_stone_keep": 15,           # ...these stones left
     "tree_charcoal_keep": 30,        # ...and these logs by the charcoal burner
-    "tree_irritation_resume": 4,     # felling again once this many trees fit under the minimum
     "tree_irritation_hold_days": 7,  # ...and never sooner than this after a change
     "tree_irritation_lost": 5000,    # this far over the minimum it is past saving: the year's few trees whatever the room
     "tree_irritation_buy": 100,      # logs asked of a caravan at most
@@ -237,11 +236,11 @@ def note(s: dict, memory, cfg: dict) -> None:
     if left is None:
         return
     extra = left > 0 and _extra(_d(e["year"]), trees) > 0
-    want = True if left < 1 else False if left >= cfg["tree_irritation_resume"] or extra else None
+    want = left < 1        # (marks that fell away give their room back: tried again after the hold's days)
     at = _num(e.get("held_at"))
     if e.get("held") and left >= 1 and at is not None and int(at) // 403200 != year:
         want, extra = False, True            # last year's hold: the new year's trees may fall, be they fewer than the mark
-    if want is not None and want != bool(e.get("held")):
+    if want != bool(e.get("held")):
         # (holding waits for nothing: a tree too many can't be put back)
         if want or extra or at is None or now < at or now - at >= cfg["tree_irritation_hold_days"] * DAY:
             e["held"], e["held_at"] = want, now
