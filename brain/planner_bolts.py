@@ -10,6 +10,13 @@ one order never closed it. `stuck_order` cancelled the orders that stood at
 was ordered in another material meanwhile; the range shot the stock away
 (125 -> 61 -> 19 -> 0 in an hour). Called from
 planner_military_squads._ranged_squad_rule.
+
+(0.110, package 1.11, with arrivals_birds_on) Of the wood ordered in the last years of the night of 24 Dec
+wooden bolts took 72-84% in A, 69-79% in F, 37-68% in C, nearly all shot at the range; each tree angers
+the wild. So: bone first, metal while no soldier waits for a weapon, wood last and never more than
+bolts_wood_share of the wood ordered this year and last (`note_wood` keeps the book, memory.ext["bolt_wood"]);
+the range has bolts_practice_per_soldier at a time, the rest of a squad's bolts are for the fight, and what
+is made for the range is bolts_practice_year lots a soldier a year at most.
 """
 
 from __future__ import annotations
@@ -20,7 +27,73 @@ from planner_core import (GEAR_METALS, TICKS_PER_DAY, Proposal, _has_shop, abs_t
 
 __all__ = ["BOLT_RECIPES", "bolt_orders", "bolts_held", "bolts_order", "reserve_split", "bolts_low"]
 
+NUMBERS = {"bolts_wood_share": 0.15,         # wooden bolts' part of the wood ordered (two years)
+           "bolts_wood_free": 3,              # ...and these lots a year whatever the share
+           "bolts_practice_per_soldier": 10,  # bolts a soldier's range may use up at a time (the rest: combat only)
+           "bolts_practice_year": 2,          # lots (25) a soldier a year made for the range
+           "bolts_low_bars_keep": 5}          # bars left for armour while the squads are nearly out of bolts
 BOLT_RECIPES = ("metal_bolts", "wooden_bolts", "bone_bolts")
+
+
+def _answered(cfg) -> bool:
+    v = cfg.get("arrivals_birds_on") if isinstance(cfg, dict) else None
+    return True if v is None else bool(v)
+
+
+def _n(cfg, k):
+    v = cfg.get(k) if isinstance(cfg, dict) else None
+    return NUMBERS[k] if v is None else v
+
+
+def wood_book(memory) -> dict:
+    return _d(_d(getattr(memory, "ext", None)).get("bolt_wood"))
+
+
+def note_wood(s: dict, memory) -> None:
+    """Each cycle: the logs the orders seen for the first time ask for, bolts apart, this year's and last year's."""
+    from order_check import order_needs
+    ext = getattr(memory, "ext", None)
+    year, now = _d(s.get("date")).get("year"), abs_tick(s)
+    if not isinstance(ext, dict) or not isinstance(year, int) or "orders" in _d(s.get("_errors")):
+        return
+    b = _d(ext.get("bolt_wood"))
+    if b.get("year") != year:
+        kept = _d(b.get("now")) if b.get("year") == year - 1 else {}
+        b = {"year": year, "last": kept, "now": {}, "ids": b.get("ids") or []}
+    ids, new, now_ = set(b["ids"]), [], dict(_d(b.get("now")))
+    for o in _l(s.get("orders")):
+        i = o.get("id") if isinstance(o, dict) else None
+        if not isinstance(i, int):
+            continue
+        new.append(i)
+        n = o.get("amount_total")
+        n = n if isinstance(n, int) and n > 0 else o.get("amount_left")
+        if i in ids or not isinstance(n, int) or n <= 0 or _d(order_needs(o.get("recipe"))).get("input", None) != ("wood", 1):
+            continue
+        now_["all"] = now_.get("all", 0) + n
+        if o.get("recipe") == "wooden_bolts":
+            now_["bolts"] = now_.get("bolts", 0) + n
+    ext["bolt_wood"] = dict(b, now=now_, ids=sorted(new)[-200:], tick=now)
+
+
+def wood_share(memory) -> float | None:
+    """Wooden bolts' part of the wood ordered this year and last (None: nothing ordered)."""
+    b = wood_book(memory)
+    every = sum(_d(b.get(k)).get("all", 0) for k in ("now", "last"))
+    return sum(_d(b.get(k)).get("bolts", 0) for k in ("now", "last")) / every if every else None
+
+
+def wood_lots(memory, cfg) -> int:
+    """How many more lots of wooden bolts may be ordered now."""
+    b, share = wood_book(memory), float(_n(cfg, "bolts_wood_share"))
+    every, bolts = (sum(_d(b.get(k)).get(w, 0) for k in ("now", "last")) for w in ("all", "bolts"))
+    return max(int((share * every - bolts) / (1 - share)), int(_n(cfg, "bolts_wood_free")) - _d(b.get("now")).get("bolts", 0), 0)
+
+
+def practice_lots(memory, members: int, cfg, year) -> int:
+    """How many more lots may be made for the range this year."""
+    p = _d(_d(getattr(memory, "ext", None)).get("bolt_practice"))
+    return max(0, members * int(_n(cfg, "bolts_practice_year")) - (p.get("lots", 0) if p.get("year") == year else 0))
 
 
 def bolts_low(s: dict, memory, cfg: dict) -> bool:
@@ -106,6 +179,9 @@ def reserve_split(s: dict, cfg: dict, proposals: list) -> None:
         if q.get("id") is None or isinstance(res, bool) or not isinstance(res, int):
             continue                                    # none to split, or a bridge that can't
         n = min(int(q.get("members") or 0) * per, wanted // 2)
+        if _answered(cfg):                              # (0.110) all but the range's few
+            n = max(n, wanted - int(q.get("members") or 0) * int(_n(cfg, "bolts_practice_per_soldier")))
+            n = min(n, wanted - 1)
         # (0.109.1) split once, for the soldiers of that day: B kept 25 bolts for ten soldiers, A 100, C 125, and the
         # range shot the rest away. Raised as the squad grows (by two soldiers' worth at least), never lowered
         if res and not (a.get("raises") is True and cfg.get("bolts_reserve_grows_on") and n - res >= 2 * per):
@@ -167,6 +243,8 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
     if practice:
         cands.sort(key=lambda c: c[0] == "metal_bolts")
     skipped = []
+    if _answered(cfg):
+        cands, skipped, practice = _thrifty(s, g, cfg, memory, members, cands, bars, jobs)
     for recipe, n, extra, words in cands:
         if n < 1:
             continue
@@ -179,8 +257,50 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
         if held:
             skipped.append(f"{recipe.replace('_', ' ')}: {held}")
             continue
+        if practice and _answered(cfg):
+            action["practice"] = True
         proposals.append(Proposal("arms", action,
                                   f"{g.get('bolts') or 0} bolts for {members} crossbow soldiers ({want} wanted): "
                                   f"make {n} lot(s) {words}"
                                   + (f" ({'; '.join(skipped)})" if skipped else ""), 4, True))
         return
+
+
+def _thrifty(s: dict, g: dict, cfg: dict, memory, members: int, cands: list, bars: dict, jobs: int) -> tuple:
+    """(0.110) (the ways to make bolts in the order of the wood they spare, why one is left out, for the range?)."""
+    have, said = int(g.get("bolts") or 0), []
+    year = _d(s.get("date")).get("year")
+    fight = members * (int(cfg.get("bolts_per_soldier", 50)) - int(_n(cfg, "bolts_practice_per_soldier")))
+    practice = have >= fight
+    by = {c[0]: c for c in cands}
+    if "metal_bolts" not in by and g.get("forges") and bolts_low(s, memory, cfg):
+        keep = int(_n(cfg, "bolts_low_bars_keep"))       # nearly out: bars the armour would else have
+        metal = next((m for m in GEAR_METALS if (bars.get(m) or 0) > keep), None)
+        if metal:
+            by["metal_bolts"] = ("metal_bolts", min(jobs, int(bars[metal]) - keep), {"material": f"INORGANIC:{metal}"},
+                                 f"in {metal.lower()}")
+    if "wooden_bolts" in by:
+        c, lots = by["wooden_bolts"], wood_lots(memory, cfg)
+        if lots < c[1]:
+            said.append(f"wooden bolts: {'no' if not lots else 'only %d' % lots} lot(s) more, they are to stay under "
+                        f"{float(_n(cfg, 'bolts_wood_share')):.0%} of the wood ordered")
+        by["wooden_bolts"] = (c[0], min(c[1], lots), *c[2:])
+    armed = int(g.get("weapon_gaps") or 0) <= 0 and int(g.get("armed") or 0) >= int(g.get("soldiers") or 0)
+    order = ("bone_bolts", "metal_bolts", "wooden_bolts") if armed and not practice else \
+        ("bone_bolts", "wooden_bolts", "metal_bolts")
+    out = [by[k] for k in order if k in by]
+    if practice:
+        lots = practice_lots(memory, members, cfg, year)
+        out = [(c[0], min(c[1], lots), *c[2:]) for c in out if c[0] != "metal_bolts"]
+    return out, said, practice
+
+
+def record_practice(action: dict, reply: dict, memory, now) -> None:
+    """The lots ordered for the range, by the year (features/f_arrivals record)."""
+    ext = getattr(memory, "ext", None)
+    if not isinstance(ext, dict) or not str(_d(action).get("recipe") or "").endswith("_bolts") or not action.get("practice") \
+            or _d(reply).get("ok") is not True:
+        return
+    year = int(now) // 403200
+    p = _d(ext.get("bolt_practice"))
+    ext["bolt_practice"] = {"year": year, "lots": (p.get("lots", 0) if p.get("year") == year else 0) + int(action.get("amount") or 0)}

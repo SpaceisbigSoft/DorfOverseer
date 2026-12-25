@@ -14,9 +14,11 @@ outdoor work stays within arrivals_leash_radius of the gates once the fort has
 arrivals_leash_citizens or arrivals_leash_wealth, or for a season after a danger
 was on the surface. With few logs within reach of the leashed (or the count
 unread) the wood cutters and a few haulers go free: wood must never run out for it.
-(0.109.1) It is OFF as shipped: `"arrivals_leash_on": true` in a fort's config.json (read
-when the overseer starts) switches it on there, the agitated fliers' with it; the curfew
-is not its matter. It is on too while an agitated flier (a raven the woods sent) is about, and
+(0.110) It is ON as shipped, with arrivals_birds_on (package 1.11: with it, soldiers without
+orders are kept in it while agitated wildlife is about, a member who can't get home is let out,
+and it is drawn to arrivals_leash_angry_radius where the felling has angered the wild);
+`"arrivals_leash_on": false` in a fort's config.json (read when the overseer starts) switches it
+off there, true keeps it on whatever arrivals_birds_on says; the curfew is not its matter. It is on too while an agitated flier (a raven the woods sent) is about, and
 arrivals_leash_flier_days after: arrivals_leash_fliers_on. And it is ended, and left off for
 arrivals_leash_rest_days, when it does harm (leash_stop): members grown thirsty or
 hungry in it, far more jobs called off a day than before it, or drink or brewable plants
@@ -35,6 +37,8 @@ __all__ = ["CONFIG", "FEATURE", "leash_wanted", "leash_stop", "wood_free", "leas
            "adopt_alarm", "journal"]
 
 CONFIG = {
+    "arrivals_birds_on": True,            # (0.110) package 1.11's one switch: the leash as shipped, escorts for hunts, bolts and trees by budget
+    "arrivals_leash_angry_radius": 30,    # the leash where the wild is angry (planner_tree's warning): shorter ways out
     "arrivals_on": True,
     "arrivals_watch_on": True,            # the game's own watch for beasts
     "arrivals_invaders_on": True,         # ...and for armed invaders near a dwarf outside
@@ -43,7 +47,7 @@ CONFIG = {
     "arrivals_curfew_on": True,           # civilians near the gates from moon phase 26 to 1
     "arrivals_curfew_citizens": 30,       # ...in a fort of this many
     "arrivals_curfew_radius": 25,
-    "arrivals_leash_on": False,           # config.json's own word wins (_own_word)
+    "arrivals_leash_on": True,            # config.json's own word wins (_own_word)
     "arrivals_leash_radius": 40,
     "arrivals_leash_citizens": 70,
     "arrivals_leash_wealth": 80000,
@@ -70,7 +74,7 @@ def _own_word(cfg: dict) -> dict:
     try:
         from dfhack import read_config
         v = read_config().get("arrivals_leash_on")
-        return {**cfg, "arrivals_leash_on": v} if isinstance(v, bool) else cfg
+        return {**cfg, "arrivals_leash_on": v, "arrivals_leash_own": v} if isinstance(v, bool) else cfg
     except Exception:  # noqa: BLE001  (no config: as shipped)
         return cfg
 
@@ -129,10 +133,39 @@ def settings_step(s: dict, cfg: dict, proposals: list, memory=None) -> None:
                               + ("set as the config has them" if runs else "switched off"), 1))
 
 
-def leash_radius(cfg: dict) -> int:
+def answered(cfg: dict) -> bool:
+    return bool(_c(cfg, "arrivals_birds_on"))
+
+
+def leash_asked(cfg: dict) -> bool:
+    """The standing leash is this fort's: as shipped with package 1.11, or by config.json's own word."""
+    return bool(_c(cfg, "arrivals_leash_on")) and (answered(cfg) or _d(cfg).get("arrivals_leash_own") is True)
+
+
+def leash_extra(s: dict, cfg: dict) -> dict:
+    """(0.110) What goes with the leash's action: members who can't get home let out; soldiers with no orders
+    taken in while agitated wildlife is about. {}: switched off, or a bridge that doesn't know it."""
+    if not answered(cfg) or _d(_d(section(s)).get("leash")).get("v") != 2:
+        return {}
+    about = agitated_fliers(s) or any(isinstance(t, dict) and t.get("agitated") is True and t.get("can_reach_dwarves") is True
+                                      for t in _l(_d(s.get("others_on_map")).get("threats")))
+    return {"guard": True, **({"soldiers": True} if about else {})}
+
+
+def leash_extra_same(s: dict, cfg: dict) -> bool:
+    """The game holds the leash with what leash_extra asks (soldiers too many wait for the next look over it)."""
+    leash, want = _d(_d(section(s)).get("leash")), leash_extra(s, cfg)
+    return leash.get("v") != 2 or (leash.get("guard") is True) == ("guard" in want) and (
+        leash.get("soldiers") is True or "soldiers" not in want)
+
+
+def leash_radius(cfg: dict, memory=None) -> int:
     """Always wider than the danger's: the game tells the two burrows apart by it."""
     near = cfg.get("near_gates_radius", 25) if isinstance(cfg, dict) else 25
-    return min(60, max(int(_c(cfg, "arrivals_leash_radius")), int(near) + 1))
+    radius = int(_c(cfg, "arrivals_leash_radius"))
+    if answered(cfg) and _d(_d(getattr(memory, "ext", None)).get("tree")).get("warn") is True:
+        radius = min(radius, int(_c(cfg, "arrivals_leash_angry_radius")))
+    return min(60, max(radius, int(near) + 1))
 
 
 def agitated_fliers(s: dict) -> int:
@@ -152,7 +185,7 @@ def leash_wanted(s: dict, cfg: dict, book: dict, danger: bool, on: bool = False)
     fliers = agitated_fliers(s) if _c(cfg, "arrivals_leash_fliers_on") else 0
     if fliers and _int(now):
         book["flier_last"] = now
-    if not (_c(cfg, "arrivals_on") and _c(cfg, "arrivals_leash_on")) or section(s) is None:
+    if not (_c(cfg, "arrivals_on") and leash_asked(cfg)) or section(s) is None:
         return ""
     pop = _d(s.get("dwarves")).get("total")
     if not _int(pop) or pop < int(_c(cfg, "arrivals_leash_min_citizens")):
@@ -259,7 +292,20 @@ def adopt_alarm(s: dict, memory) -> bool:
     return True
 
 
+def _escorts(s: dict, ctx, proposals: list, notes: list) -> None:
+    from planner_birds import escort_rule
+    escort_rule(s, ctx, proposals, notes)
+
+
+def _record(action: dict, reply: dict, memory, now) -> None:
+    from planner_bolts import record_practice
+    record_practice(action, reply, memory, now)
+
+
 def _note_cycle(s: dict, memory, cfg: dict):
+    if answered(cfg):
+        from planner_bolts import note_wood
+        note_wood(s, memory)
     if adopt_alarm(s, memory):
         return ["the game's own watch raised the alarm for "
                 f"{_d(_d(section(s)).get('alarm')).get('name') or 'a danger'}: the AI's from here"]
@@ -311,11 +357,13 @@ def journal(s: dict, memory) -> list:
 FEATURE = {
     "name": "arrivals",
     "config": CONFIG,
+    "rules": [("needs", _escorts)],
     "sections": {"arrivals": {}},
     "classes": {"arrivals_set": "defence", "arrivals_leash": "defence"},
     "words": {"arrivals_set": "set the game's watch for beasts and the full moon's curfew",
               "arrivals_leash": "keep the civilians' work outside near the gates (the standing leash)"},
     "themes": {"arrivals_set": "watch for beasts", "arrivals_leash": "keep outdoor work near the gates"},
     "note_cycle": _note_cycle,
+    "record": _record,
     "journal": journal,
 }

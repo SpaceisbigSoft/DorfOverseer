@@ -14,6 +14,10 @@ the work everybody does. The rules, in the order they act:
                 were picked for. Off at wood_focus_off times the floor, when no
                 tree is marked, in an alarm, or when wood_focus_max_days brought no tree
                 down (then not again for wood_focus_rest_days).
+                (0.110, arrivals_birds_on: 58 of 178 changes in the night of 24 Dec went back within
+                28 days, 76 of them "no tree is marked", the last mark felled before the next was made)
+                on at wood_focus_from of the floor, off only after wood_focus_empty_days with no
+                mark, and after it is off not again for wood_focus_gap_days, but at a third of the floor.
   fell_near     the nearest reachable trees marked until wood_near_marks of
                 them are open; autochop picks over the whole map. No mark is
                 lifted: whose it is can't be told.
@@ -53,6 +57,9 @@ CONFIG = {
     "wood_focus_off": 1.5,           # the cutters freed for other work at this many floors
     "wood_focus_max_days": 28,       # ...or after this long with no tree felled
     "wood_focus_rest_days": 28,
+    "wood_focus_from": 0.75,         # (0.110) on under this part of the floor
+    "wood_focus_empty_days": 5,      # ...off once no tree has been marked this long
+    "wood_focus_gap_days": 28,       # ...and not on again sooner than this
     "wood_focus_hold_s": 120,        # real seconds between two flips
     "wood_stall_days": 14,
     "wood_axes_min": 2,
@@ -108,6 +115,24 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
         ext["focus_at"], ext["focus_felled"] = now, felled
 
 
+def _steady(s: dict, cfg: dict, ext: dict, on: bool, marked: int, short: int, floor: int, wood: int) -> tuple[int, int]:
+    """(0.110) (marked, short) as the focus should see them: two thresholds and a gap, so the last tree felled
+    before the next is marked, or a log more or less, changes nothing."""
+    now = abs_tick(s)
+    if on:
+        if marked:
+            ext.pop("focus_empty", None)
+            return marked, short
+        at = _int(ext.get("focus_empty"))
+        if at is None or now < at:
+            at = ext["focus_empty"] = now
+        return (0 if now - at >= cfg["wood_focus_empty_days"] * DAY else 1), short
+    ext.pop("focus_empty", None)
+    off = _int(ext.get("focus_off"))
+    recent = off is not None and 0 <= now - off < cfg["wood_focus_gap_days"] * DAY
+    return marked, short if wood < floor * (1 / 3 if recent else cfg["wood_focus_from"]) else 0
+
+
 def stalled_days(s: dict, memory) -> int:
     if _int(section(s).get("trees_removed")) is None or not calm(s):
         return 0
@@ -122,6 +147,8 @@ def _focus(s, ctx, w, short, floor, wood, proposals, notes) -> None:
     on = int(w.get("focus") or 0) > 0
     picked = w.get("mode") == "OnlySelectedDoesThis"     # (else every dwarf would be marked)
     marked, fit = int(w.get("open") or 0), [c for c in _l(w.get("cutters")) if not _d(c).get("unfit")]
+    if ctx.cfg.get("arrivals_birds_on", True):
+        marked, short = _steady(s, cfg, ctx.memory.ext.setdefault("wood", {}), on, marked, short, floor, wood)
     since = _int(ext.get("focus_at"))
     fruitless = on and since is not None and now - since >= cfg["wood_focus_max_days"] * DAY
     rest = _int(ext.get("rest"))
@@ -279,6 +306,8 @@ def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 
 def record(action: dict, reply: dict, memory, now) -> None:
+    if _d(action).get("type") == "wood_focus" and action.get("on") is False and _d(reply).get("ok") is True:
+        memory.ext.setdefault("wood", {})["focus_off"] = int(now)
     if _d(action).get("type") == "wood_focus" and action.get("fruitless") and _d(reply).get("ok") is True:
         memory.ext.setdefault("wood", {})["rest"] = int(now)
 

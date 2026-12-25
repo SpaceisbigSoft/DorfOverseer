@@ -847,7 +847,7 @@ def _():
     assert a == [{"type": "near_gates", "on": False}] and any("60 jobs" in n for n in notes)
 
 
-@test("off as shipped, the fliers' too; config.json's true or false decides, nothing else does; the curfew is kept as it was")
+@test("on as shipped (0.110, with arrivals_birds_on); config.json's true or false decides, nothing else does; the curfew is kept as it was")
 def _():
     import dfhack
     raven = {"id": 5, "name": "Agitated Raven", "agitated": True, "flier": True, "layer": "upper_levels"}
@@ -862,7 +862,9 @@ def _():
     finally:
         dfhack.read_config = real
     src = (ROOT / "brain/features/f_arrivals.py").read_text(encoding="utf-8")
-    assert '"arrivals_leash_on": False' in src and FA.FEATURE["config"] is FA.CONFIG
+    assert '"arrivals_leash_on": True' in src and FA.FEATURE["config"] is FA.CONFIG
+    assert FA.leash_asked({}) and not FA.leash_asked({"arrivals_birds_on": False})
+    assert FA.leash_asked({"arrivals_birds_on": False, "arrivals_leash_own": True})
     off = {**shipped, "arrivals_leash_on": False}
     assert run(st(a=arr(), pop=90, others_on_map={"threats": [raven]}), cfg=off)[0] == []
     assert run(st(a={"watch": False, "curfew": False, "on": False, "seen": []}, pop=30), cfg=off)[0][0]["curfew"] is True

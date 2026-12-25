@@ -34,6 +34,7 @@ from planner_military_squads import _ranged_squad_rule  # noqa: E402
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 CFG = dict(PLANNER_CONFIG)
 OFF = dict(CFG, wild_flier_melee_on=False, second_crossbow_squad_on=False)
+WAS = dict(CFG, arrivals_birds_on=False)      # (0.110) before package 1.11: tests/test_110_birds_answered.py has the new way
 AXES = "Melee, metal armor |weapon:ITEM_WEAPON_AXE_BATTLE"
 BOWS = "Crossbows, metal armor"
 DAY = 1200
@@ -120,7 +121,7 @@ def _():
 @test("a bird only passing over: strong crossbows or nobody, never melee; one that came down: the veterans")
 def _():
     b = bird()
-    p, n = wild_rule(fort(b255(), [b], [field(b)]))
+    p, n = wild_rule(fort(b255(), [b], [field(b)]), cfg=WAS)
     assert not p and any("no squad free" in x for x in n), (p, n)
     p, _n = wild_rule(fort(b255(), [b], [field(b, reach=True, spot={"x": 110, "y": 100, "z": 169})]))
     assert [x.action["squad_id"] for x in p] == [203], p
@@ -132,7 +133,7 @@ def _():
     b = bird()
     green = [sq(192, 10, 17.2), sq(201, 10, 17.9)]
     assert wild_rule(fort(green, [b], [field(b, **HIT)]))[0] == []
-    p, _n = wild_rule(fort(green + [sq(200, 7, 4.0, 23.4, 5)], [b], [field(b, **HIT)]))
+    p, _n = wild_rule(fort(green + [sq(200, 7, 4.0, 23.4, 5)], [b], [field(b, **HIT)]), cfg=WAS)
     assert [x.action["squad_id"] for x in p] == [200], p
     p, _n = wild_rule(fort(green + [sq(200, 7, 4.0, 23.4, 5, held=1)], [b], [field(b, **HIT)]))
     assert p == [], p                                         # the muster's stand-in: none
@@ -247,7 +248,7 @@ def _():
         back, orders = posted(fort(squads, [b] + foes, [field(b, **HIT)]), m)
         assert back == want and not orders, (len(foes), back, orders)
     assert wild_rule(fort(b255(held=1), [b] + [dict(GOB, can_reach_dwarves=False)], [field(b, **HIT)]))[0] == []
-    assert wild_rule(fort(b255(), [b] + [dict(GOB, can_reach_dwarves=False)], [field(b, **HIT)]))[0][0].action[
+    assert wild_rule(fort(b255(), [b] + [dict(GOB, can_reach_dwarves=False)], [field(b, **HIT)]), cfg=WAS)[0][0].action[
         "squad_id"] == 200                    # invaders outside: crossbows as before, no veterans posted
 
 
@@ -502,7 +503,7 @@ def _():
         s = all_policy(fort(squads, [b], civ_alert=True))
         m = Memory()
         F.note(s, m, CFG)
-        got = orders_of(s, m)
+        got = orders_of(s, m, WAS)
         assert [x[2] for x in got] == want, got
 
 

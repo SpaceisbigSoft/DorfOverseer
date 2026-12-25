@@ -459,7 +459,7 @@ def _():
     need_lua()
     from lupa.lua53 import LuaRuntime
     lua = LuaRuntime(unpack_returned_tuples=True)
-    src = part("ai-feat-arrivals.lua", "local function reasons(N", "-- (keep: {gates, radius}")
+    src = part("ai-leash.lua", "local function reasons(N", "-- (keep: {gates, radius}")
     n = lua.execute("""local src, near = ...
       local function plot(x, crop) return {x1 = x, y1 = 5, x2 = x + 4, y2 = 9, z = 10, plant_id = {[0] = -1, crop, -1, -1},
         getType = function() return 7 end, getBuildStage = function() return 1 end, getMaxBuildStage = function() return 1 end} end
