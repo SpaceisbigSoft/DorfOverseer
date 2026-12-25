@@ -7,7 +7,7 @@
 -- reqscript('ai-waterworks').name and the names defined there are in reach.
 
 if not WATERWORKS_PART_LOCALS then qerror('ai-waterworks-mist-work is a part of ai-waterworks; run ai-waterworks') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-mist-work'] = '0.109.4'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-mist-work'] = '0.109.5'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local key, depth_at, designate_all, undug = WATERWORKS_PART_LOCALS.key, WATERWORKS_PART_LOCALS.depth_at, WATERWORKS_PART_LOCALS.designate_all, WATERWORKS_PART_LOCALS.undug
 

@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.4'
+PART_VERSION = '0.109.5'
 -- ai-feat-gear (106 gear): the bridge's side of brain/features/f_gear.py.
 --   gear_tools {jobs}                      soldiers off the miners', woodcutters' and hunters' work
 --   gear_mode {on}                        the config's gear_on, told to the bridge

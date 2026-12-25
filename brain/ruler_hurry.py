@@ -116,7 +116,7 @@ def look(s, traits, cfg, proposals, notes, can_use, memory) -> None:
             place.side(memory).pop("hurry", None)
             return
         b["want"] = 0
-        proposals.append(Proposal(RULE, {"type": "prioritize_dig", "project_id": p["id"], "priority": b["rest"], "lower": True},
+        proposals.append(Proposal("ruler_hurry", {"type": "prioritize_dig", "project_id": p["id"], "priority": b["rest"], "lower": True},
                                   f"the ruler's {p.get('kind')} level (project {p['id']}) back to priority {b['rest']}: "
                                   "the hurry is switched off", 3))
         return

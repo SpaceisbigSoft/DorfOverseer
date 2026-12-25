@@ -41,6 +41,9 @@ except ImportError:
 
 LUA_DIR = ROOT / "lua"
 BASE_REF = "b1fa58f"   # (delivery) the merge39 commit E3 started from, pinned
+E3_REF = "f7d925f9"    # (0.109.5) E3 itself: the two proofs of its source compare these two commits. Today's files
+#                        have changed on purpose since, so in a full clone they were red for ever (skipped in a shallow
+#                        one); what the sections report today is held by the snapshots below
 
 
 VERSION_RE = re.compile(r"'0\.1\d\d\.\d+'")
@@ -53,17 +56,17 @@ def new(name: str) -> str:
     return VERSION_RE.sub("'V'", bridge_part_src(name))   # (r6) a split bridge part: its files together
 
 
-def old(name: str) -> str | None:
+def old(name: str, ref: str = BASE_REF) -> str | None:
     try:
-        return subprocess.run(["git", "show", f"{BASE_REF}:lua/{name}"], cwd=ROOT, capture_output=True,
+        return subprocess.run(["git", "show", f"{ref}:lua/{name}"], cwd=ROOT, capture_output=True,
                               check=True, text=True, encoding="utf-8").stdout and VERSION_RE.sub("'V'", subprocess.run(
-            ["git", "show", f"{BASE_REF}:lua/{name}"], cwd=ROOT, capture_output=True,
+            ["git", "show", f"{ref}:lua/{name}"], cwd=ROOT, capture_output=True,
             check=True, text=True, encoding="utf-8").stdout)
     except Exception:  # noqa: BLE001
         return None
 
 
-HAVE_OLD = old("ai-util.lua") is not None
+HAVE_OLD = old("ai-util.lua") is not None and old("ai-util.lua", E3_REF) is not None
 NO_OLD = f"a one-off proof of 0.105.40's refactor against merge39's source ({BASE_REF}), not in this clone"
 
 
@@ -532,15 +535,16 @@ def _():
     for name in MECHANICAL:
         o = old(name)
         assert o is not None, name
-        assert revert_switch(new(name)) == o, name
-        assert "report_units()" in new(name) or "report_citizens(" in new(name), name
+        e3 = old(name, E3_REF)
+        assert revert_switch(e3) == o, name
+        assert "report_units()" in e3 or "report_citizens(" in e3, name
 
 
 @test("ai-bridge-report: besides REPORT_CTX and the deep blocks, only the switch to the report's one walk")
 def _():
     if not HAVE_OLD:
         skip(NO_OLD)
-    src = new("ai-bridge-report.lua")
+    src = old("ai-bridge-report.lua", E3_REF)
     i = src.index("-- (0.105.40 E3) The per-report shared walks")
     j = src.index("function report_units()", i)
     j = src.index("\nend\n", j) + 5
@@ -563,7 +567,10 @@ def _():
 
 def threats_srcs(version: str) -> dict:
     get = old if version == "old" else new
-    return {"ai-threats": get("ai-threats.lua"), "ai-util": get("ai-util.lua")}
+    srcs = {"ai-threats": get("ai-threats.lua"), "ai-util": get("ai-util.lua")}
+    if version != "old":
+        srcs["ai-seal-doors"] = get("ai-seal-doors.lua")      # (0.109.5) the survey's `seal_doors`
+    return srcs
 
 
 def load_threats(lua, base, version: str):

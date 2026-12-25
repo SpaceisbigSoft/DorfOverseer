@@ -30,7 +30,7 @@
 --   tile; ai-builder-deepdepot checks a real road), nil when none was seen.
 
 if not PARTS then qerror('ai-builder-stairsite is a part of ai-builder; run ai-builder') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-stairsite'] = '0.109.4'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-stairsite'] = '0.109.5'   -- bumped with BRIDGE_VERSION
 
 SITE_SEED_KEY = 'ai-overseer/found_seed'
 SITE_STEP = 4             -- tiles between the grid's nodes

@@ -1,5 +1,5 @@
 --@ module = true
-PART_VERSION = '0.109.4'
+PART_VERSION = '0.109.5'
 -- ai-feat-tree: how angry the wild is at the felling (brain/planner_tree.py).
 --
 -- DF keeps a counter (plotinfo.outdoor_irritation). DFHack's docs

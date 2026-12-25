@@ -71,4 +71,4 @@ def not_shut(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     for r in {r.get("id"): r for r in _rows(s) if r.get("shut") is False and r.get("why") != "lost"}.values():
         ask_player(notes, f"the cavern seal's {_where(s, r)} stays unlocked though the AI locks it again and again: a great "
-                          "beast below can come in by it. Forbid it yourself, or have a wall built in its place")
+                          "beast below can come in by it. A wall in its place would hold")
