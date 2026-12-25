@@ -765,7 +765,10 @@ local function barracks(grid)
     for _, b in ipairs(okl and list or {}) do
         pcall(function()
             local squads = {}
-            for _, info in ipairs(b.squad_room_info) do table.insert(squads, info.squad_id) end
+            for _, info in ipairs(b.squad_room_info) do
+                local okm, w = pcall(function() return info.mode.whole end)      -- (0.109.5) 0: a row left behind
+                if not (okm and w == 0) then table.insert(squads, info.squad_id) end
+            end
             local p = {x = b.centerx, y = b.centery, z = b.z}
             local k = grid_key_near(grid, p, 3)
             if k then p.x, p.y, p.z = unkey(k) end

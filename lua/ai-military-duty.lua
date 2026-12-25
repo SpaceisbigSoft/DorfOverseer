@@ -248,24 +248,39 @@ local function is_drill(b)
     return ok and yes or nil
 end
 
+-- (0.109.5) is the squad's row in a zone's list in use? DFHack's updateRoomAssignments(squad, zone, 0)
+-- takes the zone off the squad's own list and leaves the row here, all its uses off: read as "still in",
+-- every gear_barracks_move was rolled back out of BOTH barracks (forts A and B, 24 Dec: six squads
+-- with nowhere to train for 2 to 5 years, skill 0.0). A mode that can't be read counts as in use.
+function room_used(info)
+    local ok, w = pcall(function() return info.mode.whole end)
+    return not (ok and w == 0)
+end
+
+-- the squads using a zone, and those whose empty row was left behind (nil for none)
+function zone_squads(b)
+    local squads, left = {}, nil
+    for _, info in ipairs(b.squad_room_info) do
+        if room_used(info) then table.insert(squads, info.squad_id)
+        else left = left or {}; table.insert(left, info.squad_id) end
+    end
+    return squads, left
+end
+
 function barracks_report()
     local out = {}
     local okl, list = pcall(function() return df.global.world.buildings.other.ZONE_BARRACKS end)
     for _, b in ipairs(okl and list or {}) do
-        local squads = {}
-        pcall(function()
-            for _, info in ipairs(b.squad_room_info) do table.insert(squads, info.squad_id) end
-        end)
-        table.insert(out, {id = b.id, squads = squads, drill = is_drill(b)})
+        local okz, squads, left = pcall(zone_squads, b)
+        table.insert(out, {id = b.id, squads = okz and squads or {}, left = okz and left or nil, drill = is_drill(b)})
     end
     if #out == 0 then
         -- (older DFHack: no ZONE_BARRACKS list) any civzone of the barracks type
         pcall(function()
             for _, b in ipairs(df.global.world.buildings.other.ACTIVITY_ZONE) do
                 if b.type == df.civzone_type.Barracks then
-                    local squads = {}
-                    for _, info in ipairs(b.squad_room_info) do table.insert(squads, info.squad_id) end
-                    table.insert(out, {id = b.id, squads = squads, drill = is_drill(b)})
+                    local squads, left = zone_squads(b)
+                    table.insert(out, {id = b.id, squads = squads, left = left, drill = is_drill(b)})
                 end
             end
         end)
@@ -298,7 +313,7 @@ function assign_barracks(squad_id, zone_id, dry_run)
         return {ok = false, rejected = true, error = 'that is not a barracks zone'}
     end
     for _, info in ipairs(zone.squad_room_info) do
-        if info.squad_id == squad_id then return {ok = false, rejected = true, error = 'the squad already uses it'} end
+        if info.squad_id == squad_id and room_used(info) then return {ok = false, rejected = true, error = 'the squad already uses it'} end
     end
     if not (dfhack.military and dfhack.military.updateRoomAssignments) then
         return {ok = false, rejected = true, error = 'this DFHack has no updateRoomAssignments'}
@@ -314,7 +329,7 @@ function assign_barracks(squad_id, zone_id, dry_run)
     end
     if not ok then return {ok = false, error = 'the game refused: ' .. tostring(err):sub(1, 160)} end
     for _, info in ipairs(zone.squad_room_info) do
-        if info.squad_id == squad_id then return {ok = true, squad_id = squad_id, zone_id = zone_id} end
+        if info.squad_id == squad_id and room_used(info) then return {ok = true, squad_id = squad_id, zone_id = zone_id} end
     end
     return {ok = false, error = 'the squad was not added to the barracks'}
 end
