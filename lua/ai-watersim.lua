@@ -140,7 +140,7 @@ function S:step()
     for _, p in ipairs(self.pumps) do
         self:kind(p.from); self:kind(p.to)
         local n = d[p.from]
-        if n > 0 then
+        if n > 1 then                       -- (0.112) the game's pumps want 2/7 at least
             local m = math.min(n, FULL - d[p.to])
             if m > 0 then self:put(p.to, d[p.to] + m) end
             local left = n - m

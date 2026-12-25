@@ -393,6 +393,11 @@ function step(kind, opts)
         -- (0.109 u3) warm stone beside the pipe loses its designation as it is found: designated again
         if n > 0 and (p.style == 'hall' or marks_again()) and not dry then designate_all(forge_undesignated(p.dig), 'dig') end
         if n > 0 then return wait(('%d tile(s) left to dig'):format(n)) end
+        if p.dig_now2 and not dry then          -- (0.112) the pump stack's open tiles: no miner's job
+            local w8 = pump_cut(p)
+            if w8 then return wait(w8) end
+            wk.dig2 = true
+        end
         if p.dig2 and not wk.dig2 then
             if dry then return {ok = true, dry_run = true, stage = 'digging'} end
             local ok = designate_all(p.dig2, 'dig')
