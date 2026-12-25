@@ -328,6 +328,9 @@ def _():
     assert chk["landmark_resume"]({}, {}, a, {}) is None and chk["renewal_begin"](None, None, {}, None) is None
     assert E.MEASURES[1]["read"](lm("built")) == 1 and all(x["read"]({}) is None for x in E.MEASURES)
     assert E.SWITCH in PLANNER_CONFIG
+    court = lambda st, **k: {"garden_court": dict({"stage": st}, **k)}  # noqa: E731
+    f = chk["place_garden_court"]
+    assert f({}, court("walls"), {}, {}) is True and f(court("walls"), court("walls"), {}, {}) is False and f({}, {}, {}, {}) is None
 
 
 finish()
