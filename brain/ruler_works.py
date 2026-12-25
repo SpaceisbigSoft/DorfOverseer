@@ -33,6 +33,8 @@ CONFIG = {
     "ruler_works_on": True,             # the great works may stand on the menu; off: what is begun is called off or
                                         # finished, and nothing is tended any more (a fall shut, an ambush disarmed)
     "ruler_works_rows": 2,              # so many of them at a time
+    "ruler_mist_if_on": True,           # (0.111, 8.6) the mist fall is on the menu only where the forts may build one (`mist_on`, off until a
+                                        # game has shown it); there it waits for his word. Off: his lease switches it on by itself
     "ruler_work_close_days": 168,       # a lease over: so long to bring what is begun to its end
 }
 # kind: (title, measure, deadline, (hands, stone, wood, days), more stop signs). Deadlines are guesses, generous
@@ -331,7 +333,10 @@ def row(kind, s, memory, cfg) -> dict | None:
     cfg = _full(cfg)
     if cfg.get("ruler_works_on") is not True or owner_off(s, kind):
         return None
-    if kind in SWITCH and kind != "depot" and all(cfg.get(k) == v for k, v in SWITCH[kind].items()):
+    if kind == "mist" and cfg.get("ruler_mist_if_on") is True:
+        if cfg.get("mist_on") is not True:
+            return None
+    elif kind in SWITCH and kind != "depot" and all(cfg.get(k) == v for k, v in SWITCH[kind].items()):
         return None                         # switched on for every fort: the rules do it
     now, n = _tick(s), _num(_d(s.get("dwarves")).get("total")) or 0
     if phase(s, memory, kind) != "none":
@@ -388,7 +393,7 @@ def _sync(s, memory, cfg) -> dict:
         if at == "none":
             continue                        # never begun, or called off: nothing of it is left to tend
         if at == "done":
-            if kind in KEPT and allowed:
+            if kind in KEPT and allowed and not owner_off(s, kind):      # (0.111) your Rules tab ends the tending too
                 out[kind] = {"id": e.get("id"), "state": "kept", "at": now}
             continue
         since = e.get("at") if e.get("state") == "closing" and type(e.get("at")) is int else now
@@ -398,6 +403,15 @@ def _sync(s, memory, cfg) -> dict:
             out[kind] = {**e, "state": "closing", "at": min(since, now)}
     side(memory)["works"] = out
     return out
+
+
+def _his_mist(s, memory, cfg) -> bool:
+    """(0.111) Where mist falls are allowed and he has them on his menu, none is begun before he chooses it. One that
+    is begun or stands is not touched, nor is a fort whose ruler is off or offers no great works."""
+    rows = _num(cfg.get("ruler_works_rows"))
+    return (cfg.get("ruler_mist_if_on") is True and cfg.get("mist_on") is True and cfg.get("ruler_works_on") is True
+            and cfg.get("ruler_mode") in ("scripted", "frozen", "live") and cfg.get("ruler_on", True) is not False
+            and (rows is None or rows >= 1) and "mist" not in entries(memory) and phase(s, memory, "mist") == "none")
 
 
 def apply(s, memory, cfg) -> dict:
@@ -411,6 +425,8 @@ def apply(s, memory, cfg) -> dict:
             over["ruler_nature"] = e.get("hall") or True
         if kind == "landmark" and ruler_offers.on(cfg) and e["state"] == "on" and phase(s, memory, kind) != "done":      # (one a lease)
             over["ruler_landmark"] = e.get("hall") or True
+    if _his_mist(s, memory, _d(cfg)):
+        over["mist_on"] = False
     over.update(ruler_offers.over(memory, cfg))
     return {**cfg, **over} if over else cfg
 

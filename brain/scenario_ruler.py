@@ -3,6 +3,8 @@
     ruler_off       nothing staged, 200 days without a ruler: the other half of each pair
     ruler_scripted  the same days with the free chooser (no call, no tokens)
     ruler_hang      `live` with a made-up model that never answers: the cycles must not wait for it
+    ruler_dry       (0.111) `live` with a made-up model that answers from the page sent, and wrongly in every known way,
+                    until the night's cap is reached (brain/ruler_dry.py): everything of the first live night but the call
     ruler_live      the real model on the subscription; only with --spend-tokens
 
 How a run gets its ruler_mode: the bench never writes the slot's config.json. It writes
@@ -53,6 +55,13 @@ SCENARIOS: dict[str, dict] = {
         "stage": None, "when": {"day": 0}, "days": 60,
         "ruler": {"ruler_mode": "live", "ruler_on": True, "strategist_backend": "subscription"}, "hang": True,
         "rule": {"kind": "hang", "errors_max": 0}},
+    "ruler_dry": {
+        "about": "a dry first night, 120 days (no tokens): a made-up model answers well and in every wrong way, then the cap is "
+                 "reached; each failure told, none carried out, no call after the cap, the fort unharmed",
+        "stage": None, "when": {"day": 0}, "days": 120,
+        "ruler": {"ruler_mode": "live", "ruler_on": True, "strategist_backend": "subscription", "pc_token_cap": 150_000,
+                  "ruler_works_rows": 0, "ruler_council_days": 5}, "dry": True,
+        "rule": {"kind": "dry", "mode": "live", **_FORT}},
     "ruler_live": {
         "about": "SPENDS SUBSCRIPTION TOKENS, only with --spend-tokens: the real model rules for 200 days (its founding "
                  "and about three councils), judged as ruler_scripted; the tokens are told",
@@ -92,10 +101,12 @@ def settings(sc: dict, rundir, slot_name: str, theirs: dict) -> dict:
     out, live = dict(own), own["ruler_mode"] == "live"
     if live:
         out["ruler_spotlight"] = slot_name                         # councils from the first season on
-    if not live or sc.get("hang"):
+    made_up = bool(sc.get("hang") or sc.get("dry"))
+    if not live or made_up:
         out["ruler_dir"] = str((rundir / "ruler").resolve())       # its own purse: the PC's is never charged
         out["pc_token_file"] = str((rundir / "ruler" / "tokens-today.json").resolve())
-    return {"config": out, "hang": bool(sc.get("hang")), "watch": True, "live": live and not sc.get("hang")}
+    return {"config": out, "hang": bool(sc.get("hang")), "watch": True, "live": live and not made_up,
+            **({"dry": True} if sc.get("dry") else {})}
 
 
 def write_settings(rundir, d: dict) -> None:
@@ -124,11 +135,19 @@ def install(rundir, bench: Path) -> dict:
         got = real(path)
         return {**got, **over} if path is None else got
     dfhack.read_config = read_config
-    if d.get("hang") or d.get("live"):
+    if d.get("hang") or d.get("live") or d.get("dry"):
         import ruler_ask
         if not hasattr(ruler_ask, "SHARED") or not hasattr(ruler_ask, "COMMAND"):
             raise RuntimeError("ruler_ask has no SHARED or COMMAND any more: the bench can't keep its calls apart")
         ruler_ask.SHARED = str((rundir / "ruler-forts.json").resolve())       # (a bench fort is no sister of the real ones)
+        if d.get("dry"):
+            import ruler_loop
+            ruler_ask.COMMAND = [sys.executable, "-u", str(Path(__file__).resolve().with_name("ruler_dry.py")), str(rundir.resolve())]
+            ruler_loop.AGAIN_OTHER_S = 60
+            ruler_loop.AGAIN_S = {**ruler_loop.AGAIN_S, "daily budget": 60, "night budget": 60}
+            real_due = ruler_loop.council_due        # (a council whenever the days allow: a night's worth of calls in 120 days)
+            ruler_loop.council_due = lambda book, mode, now, cfg, lit: real_due(book, mode, now, cfg, lit) or (
+                mode == "live" and ruler_loop._since(book["turns"].get("council"), now) >= ruler_loop._days(cfg, "ruler_council_days"))
         if d.get("hang"):
             import ruler_loop
             ruler_ask.COMMAND = [sys.executable, "-u", str(bench), "_hang"]
@@ -331,7 +350,22 @@ def read(rundir, journal: list[dict]) -> dict:
             "answers": len(tokens), "tokens": sum(spent.values()), "tokens_by": spent,
             "tokens_unread": sum(1 for t in tokens if type(t) is not int or t <= 0),
             "no_answer": dict(Counter(str(r.get("why")) for r in of("no_answer") + of("dropped"))),
+            "dry": _dry_facts(rundir, log),
             "hangs": len(_rows(rundir / HANGS)), "steps": steps(journal), "danger": held_back(seen), "dig": pace(seen), "times": times(seen)}
+
+
+def _dry_facts(rundir: Path, log: list[dict]) -> dict:
+    """The made-up model's own list of calls beside the ruler's log and the purse."""
+    from ruler_dry import CALLS_FILE
+    from ruler_night import most_in, purse
+    calls = _rows(rundir / CALLS_FILE)
+    if not calls:
+        return {}
+    book = purse(rundir / "ruler") or {}
+    out = [r for r in log if r.get("event") == "answer" and r.get("used") is False or r.get("event") in ("no_answer", "dropped")]
+    held = [str(r.get("why")) for r in log if r.get("event") == "no_answer"]
+    return {"cases": [str(c.get("case")) for c in calls], "told": len(out), "budget": sum(w in ("daily budget", "night budget") for w in held),
+            "spent": most_in(book, 20), "ceiling": book.get("ceiling") or 0}
 
 
 # --- the judges: (track, rule, final) -> None or (outcome, reasons) ----------------------------------
@@ -340,6 +374,17 @@ def results_words(ev: dict) -> str:
     n = Counter(str(r.get("result")) if r.get("result") != "met" or r.get("did") else "met by the everyday rules"
                 for r in ev["closed"])
     return ", ".join(f"{v} {k}" for k, v in n.items()) or "none closed"
+
+
+def works_met(ev: dict) -> int:
+    return sum(r.get("result") == "met" and bool(r.get("did")) for r in ev["closed"])
+
+
+def works_words(ev: dict, days: float) -> str:
+    """(0.111) Against the plan's goal: two works finished in a season of a grown fort (told, not judged: one run is one run)."""
+    n = works_met(ev)
+    a_season = n * 84 / days if days else 0
+    return f"{n} work(s) finished whole by its own steps, {a_season:.1f} a season (the goal: 2)"
 
 
 def dig_words(d: dict) -> tuple[bool | None, str]:
@@ -402,7 +447,7 @@ def _ruler(tr, rule, final):
     if kept is False:
         return "fail", [f"the ruler's dig slowed the fort's: {dig}"]
     done = {r["result"] for r in ev["closed"] if r["result"] != "met" or r["did"]}
-    words = [f"{len(ev['opened'])} lease(s) opened, {sent} step(s) taken by the game; {results_words(ev)}", dig]
+    words = [f"{len(ev['opened'])} lease(s) opened, {sent} step(s) taken by the game; {results_words(ev)}", dig, works_words(ev, tr.day())]
     if ev["answers"]:
         words.append(tokens_words(ev))
     if done & {"met", "part"}:
@@ -453,7 +498,37 @@ def _hang(tr, rule, final):
     return "pass", [f"{ev['hangs']} call(s) hung, {ended} given up; {words}"]
 
 
-KINDS = {"ruler": _ruler, "hang": _hang}
+def _dry(tr, rule, final):
+    if not final:
+        return None
+    ev = getattr(tr.more, "ruler", None)
+    if not ev or not ev["cycles"]:
+        return "void", [f"the run left no {WATCH}: what the ruler did is not known"]
+    d = ev.get("dry") or {}
+    if not d:
+        return "void", ["the made-up model was never asked (" + (", ".join(ev["no_answer"]) or ev["waiting"] or "no reason told") + ")"]
+    from ruler_dry import SCRIPT
+    bad = [c for c in d["cases"] if c not in ("good", "fenced", "talk")]
+    words = [f"{len(d['cases'])} call(s) to the made-up model, {len(bad)} of them bad, {d['told']} failure(s) told; "
+             f"{d['spent']:,} of {d['ceiling']:,} made-up tokens; {len(ev['opened'])} lease(s) opened, {results_words(ev)}"]
+    if d["spent"] > d["ceiling"]:
+        return "fail", ["the cap did not hold"] + words
+    if d["told"] < len(bad):
+        return "fail", ["a failure of the model's was not told"] + words
+    fort = SR._grow(tr, rule, final)
+    if fort[0] != "pass":
+        return fort[0], fort[1] + words
+    if not ev["opened"]:
+        return "fail", ["no answer of the good ones ever began a work"] + words
+    missed = [c for c in SCRIPT if c not in d["cases"]]
+    if missed:
+        return "void", [f"too few councils: never tried {', '.join(missed)}"] + words
+    if not d["budget"]:
+        return "void", ["the cap was never reached"] + words
+    return "pass", words + fort[1]
+
+
+KINDS = {"ruler": _ruler, "hang": _hang, "dry": _dry}
 
 
 # --- in numbers, and the pair ---------------------------------------------------------------------------
@@ -464,6 +539,7 @@ ROWS = [
     ("dig_day", "tiles a day the fort's own digs moved", 1), ("dig_with", "  its levels (no well shafts) beside the ruler's dig", 1),
     ("dig_without", "  without it", 0), ("ruler_dig_day", "  the ruler's own dig", 0),
     ("leases", "the ruler's leases", 0), ("lease_results", "  how they ended", 0),
+    ("works_met", "  finished whole by its own steps", 1),
     ("ruler_steps", "its steps the game took", 0), ("ruler_refused", "  refused", -1),
     ("ruler_ms", "ms the ruler held a cycle (middle)", -1), ("ruler_ms_max", "  the longest", -1),
     ("tokens", "tokens its answers cost", -1), ("answers", "  in answers", 0),
@@ -476,7 +552,7 @@ def numbers(ev: dict) -> dict:
     more = max(("call", "none"), key=lambda k: t[k]["cycles"])
     return {"fort_finished": s["fort_finished"], "ruler_finished": s["ruler_finished"], "dig_day": d["all"], "dig_with": d["levels"]["with"],
             "dig_without": d["levels"]["without"], "ruler_dig_day": d["ruler"], "leases": len(ev["opened"]),
-            "lease_results": dict(Counter(str(r["result"]) for r in ev["closed"])), "ruler_steps": sum(s["sent"].values()),
+            "lease_results": dict(Counter(str(r["result"]) for r in ev["closed"])), "works_met": works_met(ev), "ruler_steps": sum(s["sent"].values()),
             "ruler_refused": s["refused_n"], "ruler_ms": t[more]["held_ms"], "ruler_ms_max": max(longest, default=None),
             "tokens": ev["tokens"], "answers": ev["answers"]}
 

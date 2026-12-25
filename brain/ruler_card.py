@@ -46,6 +46,7 @@ DECREES = {"name_hall": "a hall is to be called", "name_squad": "a squad is to b
 # why there was no answer, for the owner: what it means and what he can do. Others are told as they are.
 TROUBLE = {
     "daily budget": "the day's token budget is used up; it asks again after midnight",
+    "night budget": "the token budget is used up for this night: it holds for any twenty hours, midnight or not",
     "provider cooldown": "it rests after the subscription's limit was reached",
     "rate limit": "the subscription's limit is reached; it rests for five hours or more",
     "overage": "Claude would have charged extra usage: the call was dropped, and no other is made for 28 days",
@@ -56,6 +57,10 @@ TROUBLE = {
     "api backend refused": "config.json asks for the paid API, and the ruler only uses the subscription",
     "purse unavailable": "its token count can't be read or written, so it asks nothing",
     "the model was refused": "the subscription does not offer the model it asked for",
+    **dict.fromkeys(("worker exited", "watchdog exited", "could not run call", "invalid reply", "reply too large", "backend failed"),
+                    "the program that asks the AI broke off without an answer"),
+    "could not start call": "the program that asks the AI could not be started on this PC",
+    "the service is overloaded": "Claude's service was overloaded just then",
     "timeout": "the AI did not answer in time", "unusable": "the AI's last answer could not be used",
     "the answer came too late": "the AI's last answer came too late for the fort"}
 QUIET = ("call in flight", "stopped", "killed", "the ruler is switched off")      # no trouble: another fort asks, or you said so
@@ -93,12 +98,13 @@ def measured(start, now, target, row) -> str:
 def result_words(row: dict) -> str:
     """What came of a promise, failures as plainly as the rest."""
     result, got = row.get("result"), row.get("got")
+    code = str(row.get("why") or "").partition(";")[0]            # ("food_low; the fort hurried it")
     if result == "met" and not row.get("did"):
         return "reached, but the everyday rules did it"
     words = RESULTS.get(result, str(result))
     if result == "met":
         return words + (f": {count(got, row.get('row'))} ({num(row.get('from'))} at the start)" if type(got) in (int, float) else "")
-    if result == "danger" and row.get("why") == "deaths":
+    if result == "danger" and code == "deaths":
         return "called off: too many dwarves died"
     if result == "part" and str(row.get("why")).startswith(("unfinished: ", "whole, but nobody")):      # (0.110: the bridge's own look)
         return f"{words}: {row['why'].removeprefix('unfinished: ')}" + (" stand" if row["why"].startswith("unfin") else "")
@@ -107,7 +113,7 @@ def result_words(row: dict) -> str:
             words = "the ruler let it go"
         words += f": {measured(row.get('from'), got, row.get('to'), row.get('row'))}"
     elif result == "stopped":
-        words += f": {STOPS.get(row.get('why'), row.get('why') or 'no reason kept')}"
+        words += f": {STOPS.get(code, row.get('why') or 'no reason kept')}"
     elif result == "owner" and row.get("why") == "the ruler was away":
         words = "ended: the ruler was off for more than ten days"
     return words
@@ -182,7 +188,9 @@ def build(book: dict, mode: str, now: int, line: str = "", lit=None, waiting=Non
           asking: bool = False, spent=None) -> dict:
     """`work`: how the open lease's building or order stands (ruler_facts.lease_work); `trouble`: why the last
     call gave nothing; `spent`: the PC's token count for the day (ruler_purse.today, with its "at")."""
-    lease = (book.get("leases") or [None])[0]
+    from ruler_lease import SMALL
+    leases = sorted(book.get("leases") or [], key=lambda e: e.get("kind") in SMALL)      # (0.111) the building work first
+    lease, beside = (leases or [None])[0], leases[1:]
     charter, council = book.get("charter") or {}, (book.get("turns") or {}).get("council")
     out = {"v": SCHEMA, "mode": mode, "spotlight": lit, "waiting": waiting, "now": None, "line": line or "",
            "next": [full_name(x) for x in book.get("agenda") or []],
@@ -195,6 +203,9 @@ def build(book: dict, mode: str, now: int, line: str = "", lit=None, waiting=Non
            "ambition": (charter.get("ambition") or [""])[0], "character": _charter_words(charter),
            "asking": bool(asking), "trouble": trouble_words(trouble), "spent": spent if isinstance(spent, dict) else None,
            "council_days": max(0, now - council) // DAY if type(council) is int and mode == "live" else None}
+    if beside:
+        out["beside"] = [{"name": full_name(e), "stands": measured(e["start"], e.get("last"), e["target"], e.get("row")),
+                          "days_left": max(0, e["deadline"] - now) // DAY} for e in beside[:1]]
     if lease:
         out["now"] = {"name": name_of(lease), "title": lease.get("title"), "why": lease.get("why"), "work": work or "",
                       "start": lease["start"], "last": lease.get("last"), "target": lease["target"],
@@ -243,6 +254,8 @@ def _section(c: dict) -> str:
             out.append(row("It stops if", ", or ".join(n["stop_if"])))
     else:
         out.append(row("Now", "nothing of its own" + (f": {c['waiting']}" if c.get("waiting") else "")))
+    for b in c.get("beside") or []:
+        out.append(row("Beside it", b["name"], f"{b['stands']}; {b['days_left']} days left"))
     if c.get("next"):
         out.append(row("Next", "; ".join(c["next"])))
     last = c.get("last") or []

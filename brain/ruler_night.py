@@ -35,7 +35,7 @@ ENOUGH = 20_000                  # a founding and two councils
 FORTS = re.compile(r"DF-AI(-[A-Z])?")
 DECREES = ("give_room", "name_hall", "name_squad", "place_slabs", "engrave_memorials")        # ruler_push.decree_step's
 # why no answer came, when nothing was sent (the purse's and ruler_ask's own words; ruler_ask.UNSENT beside them)
-HELD = {"daily budget", "provider cooldown", "call in flight", "clock moved back", "purse unavailable",
+HELD = {"daily budget", "night budget", "provider cooldown", "call in flight", "clock moved back", "purse unavailable",
         "the ruler is switched off", "stopped", "no thread"}
 
 
@@ -75,6 +75,18 @@ def purse(folder: Path):
     path = folder / ruler_purse.BOOK_NAME
     got = [ruler_purse._read(p)[0] for p in (path, path.with_suffix(path.suffix + ".bak"))]
     return max((b for b in got if b), key=lambda b: b["revision"], default=None)
+
+
+def _window_hours(cfg: dict) -> float:
+    import ruler_loop
+    v = cfg.get("ruler_window_h")
+    return v if type(v) in (int, float) and v >= 0 else ruler_loop.CONFIG["ruler_window_h"]
+
+
+def most_in(book, hours: float) -> int:
+    """(0.111) The most tokens the purse gave out in any so many hours, midnight or not."""
+    rows = [r for r in (book or {}).get("recent") or [] if isinstance(r, list) and len(r) == 2]
+    return max((sum(n for t, n in rows if 0 <= at - t < hours * 3600) for at, _n in rows), default=0)
 
 
 # --- before ---------------------------------------------------------------------------------------
@@ -233,6 +245,11 @@ def before(root: Path, hours: float = 9, want: str = "", now: float | None = Non
     forts = used.get("forts") if used.get("day") == today and isinstance(used.get("forts"), dict) else {}
     rest = sum(v for k, v in forts.items() if type(v) is int and not str(k).startswith("ruler:"))
     left = 0 if day.get("spent") else max(0, ceiling - rest - day.get("used", 0))
+    # (0.111) the same cap for a night: what the last twenty hours took is not there for this one
+    hard, window = cfg.get("ruler_hard_cap_on", True) is True, _window_hours(cfg)
+    if hard and book:
+        import ruler_purse
+        left = min(left, max(0, ceiling - ruler_purse._lately(book, now, window * 3600)))
     if book and book["blocked_until_s"] > now:
         bad.append(f"purse: it rests until {datetime.fromtimestamp(book['blocked_until_s']):%d %b %H:%M}: the subscription's limit "
                    "was reached, or a call would have cost extra")
@@ -241,7 +258,9 @@ def before(root: Path, hours: float = 9, want: str = "", now: float | None = Non
     else:
         good.append(f"purse: {left:,} of {ceiling:,} tokens left for the ruler today")
     if (datetime.fromtimestamp(now) + timedelta(hours=hours)).date().isoformat() != today:
-        notes.append(f"the night passes midnight, where the day's count begins again: at most {left + ceiling:,} tokens in all")
+        notes.append(f"the night passes midnight, where the day's count begins again: "
+                     + (f"the cap holds all the same, at most {ceiling:,} tokens in any {window:g} hours" if hard and window >= hours
+                        else f"at most {left + ceiling:,} tokens in all"))
     g, b, n = _login(now, hours)
     good, bad, notes = good + g, bad + b, notes + n
     notes.append('not seen from here: that "extra usage" is off in your claude.ai settings (look there yourself), and that a real '
@@ -339,8 +358,10 @@ def _stops(ended, log) -> list[str]:
     import ruler_card
     from ruler_lease import STOP_CODES
     # (a sign from the game's side ends a work as "stopped" or, for danger and the dead, "danger")
-    n = Counter(r.get("why") if r.get("why") in STOP_CODES else "suspended too long" for r in ended
-                if r.get("result") in ("stopped", "danger") or r.get("why") in STOP_CODES)
+    def code_of(r):                      # ("food_low; the fort hurried it")
+        code = str(r.get("why") or "").partition(";")[0]
+        return code if code in STOP_CODES else None
+    n = Counter(code_of(r) or "suspended too long" for r in ended if r.get("result") in ("stopped", "danger") or code_of(r))
     out = [f"- {code}: {ruler_card.STOPS.get(code, 'held back too long')}: ended {k} work(s)" for code, k in n.most_common()]
     rest = [f"{c} ({ruler_card.STOPS.get(c, c)})" for c in sorted(STOP_CODES) if c not in n]
     out.append(("Not once: " if out else "None ended a work. Watched for: ") + ", ".join(rest) + ".")
@@ -348,6 +369,17 @@ def _stops(ended, log) -> list[str]:
     if waits:
         out.append(f"(Danger, or dwarves dying, held a work back {waits} time(s); it goes on when that is over.)")
     return out
+
+
+def _wrong(problem) -> str:
+    """(0.111) A check's words (ruler_turn) for the owner."""
+    p = str(problem)
+    for known, said in (("malformed or cut", "it broke off in the middle"), ("requires one object", "it was no answer in the form asked for"),
+                        ("more than one object", "it held two answers"), ("unreadable", "it could not be read"), ("duplicate key", "it said the same thing twice"),
+                        ("offered", "it chose what was not offered"), ("requires a list", "a part of it had the wrong form")):
+        if known in p:
+            return said
+    return "a part of it had the wrong form"
 
 
 def _calls(log: list[dict], live: bool, card: dict) -> list[str]:
@@ -367,6 +399,9 @@ def _calls(log: list[dict], live: bool, card: dict) -> list[str]:
                + (f"; {useless} answer(s) could not be used" if useless else "")
                + (f"; {v} thing(s) in them refused as off its menu or badly formed"
                   if (v := sum(len(r.get("problems") or []) for r in answers)) else "") + ".")
+    wrong = Counter(w for r in answers if r.get("used") is False for w in {_wrong(p) for p in (r.get("problems") or [])[:1]})
+    if wrong:
+        out.append("What was wrong with them: " + "; ".join(f"{w} ({k})" for w, k in wrong.most_common()) + ". Nothing of them was carried out.")
     who = Counter((str(r.get("of")), r["model"]) for r in answers if r.get("model"))
     if who:
         out.append("Models: " + ", ".join(f"{m} answered {k} {kind} call(s)" for (kind, m), k in who.items()) + ".")
@@ -605,6 +640,7 @@ def after(logs: Path, hours: float = 24) -> list[str]:
     out += failed or ["None failed for good."]
     if live:
         over = any(d["used"] > book["ceiling"] for k, d in book["days"].items() if k in days) if book else False
+        over = over or cfg.get("ruler_hard_cap_on", True) is True and most_in(book, _window_hours(cfg)) > (book or {}).get("ceiling", 0)
         n = sum(not x.startswith("- and ") for x in failed)
         out[short:short] = ["", "WHAT THE FIRST LIVE NIGHT WAS TO SHOW"] + _wanted(log, ended, n, over)
     out += [x for x in [_supplies(folder, spans)] if x]

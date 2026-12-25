@@ -263,7 +263,7 @@ def _():
     assert C.said({"event": "council", "by": "scripted", "next": ["x"], "orders": [], "line": ""}) is None
     for why in ("stopped", "call in flight", "", None):
         assert C.trouble_words(why) == ""
-    assert "midnight" in C.trouble_words("daily budget") and "worker exited" in C.trouble_words("worker exited")
+    assert "midnight" in C.trouble_words("daily budget") and "broke off" in C.trouble_words("worker exited") and "odd (x)" in C.trouble_words("odd (x)")
     lease = {"id": 4, "row": "hall:jail", "name": "Cold Door", "title": "A jail", "why": "w", "start": 2, "last": 2, "target": 4,
              "opened": 0, "deadline": 60 * DAY, "stop_if": [], "state": "open", "did": 1}
     d = C.build({"leases": [lease], "charter": CHARTER, "turns": {"council": 0}}, "live", 5 * DAY, work="being dug, 40 of 90 tiles",

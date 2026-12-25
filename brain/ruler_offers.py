@@ -6,6 +6,7 @@
     missions_home / landmarks_built     their measures
     over(memory, cfg)                   the settings of this one plan while such a lease is open
     record(action, reply, memory)       a mission of the sort he chose went out: a step of his
+    great_hall(s, memory, cfg, n)       (0.111) the dining row's place taken by the plan's own great hall, or None
 
 Seen in games: the night of 24 Dec brought 20, 18, 17 and 15 missions home in the forts A, B, C and F (six years each), and
 a landmark one level deep was built in A, B and C in 77 to 149 days. Not seen finished, so not offered here: one of two
@@ -23,7 +24,10 @@ from digest import _d, _l
 __all__ = ["CONFIG", "KINDS", "GOALS", "kinds", "missions", "landmark", "missions_home", "landmarks_built", "halls", "over", "record",
            "mission_first"]
 
-CONFIG = {"ruler_menu_on": True}        # 8.6, the master: off, 0.109's menu
+CONFIG = {"ruler_menu_on": True,        # 8.6, the master: off, 0.109's menu
+          "ruler_great_hall_on": True}  # (0.111) the great hall instead of one more dining hall, where the plan keeps its place
+GREAT = "great hall"
+GREAT_STONE, GREAT_IDLE = 120, 4        # twice a dining hall's stone (docs/ruler-catalog.md: 60), and hands for the hall's four
 KINDS = ("landmark", "missions")
 GOALS = {"recover_artifact": "artifacts", "explore": "far places"}     # DF's goals that start no war, a rescue apart -> his word
 MORE = 2                                # missions home: one came back every 100 to 150 days
@@ -108,6 +112,42 @@ def landmark(s, memory, cfg, n, now) -> dict | None:
                       "the ruler's last building work is not finished" if own_project(s) else ""]}
 
 
+# --- the great hall (0.111) ------------------------------------------------------------------
+
+def great_hall(s, memory, cfg, n) -> dict | None:
+    """{"title", "params", "why"} when the plan keeps a place for its great hall and the fort can dig it now. No row of its own
+    (the page would grow): it stands where the ordinary dining hall stood. None was ever begun by the rules, which ask for
+    idle hands and a taste for looks first; the level itself is a dining hall like the 87 the forts finished, dressed
+    as a set piece, so its sizes stay theirs. The game finds no site for it: an ordinary hall is begun (_note_great)."""
+    from masterplan import open_slot
+    from planner_core import PLANNER_CONFIG
+    if not on(cfg) or _d(cfg).get("ruler_great_hall_on", True) is not True or memory is None or _refused_great(memory):
+        return None
+    zones, stocks, people = _d(_d(s.get("buildings")).get("zones")), _d(s.get("stocks")), _d(s.get("dwarves"))
+    stone = sum(v for k in ("boulders", "blocks") if type(v := stocks.get(k)) in (int, float))
+    idle = people.get("idle_free", people.get("idle_adults"))
+    if n < PLANNER_CONFIG["great_hall_min_citizens"] or not zones.get("DiningHall") or not open_slot(memory, GREAT) \
+            or stone < GREAT_STONE or type(idle) not in (int, float) or idle < GREAT_IDLE:
+        return None
+    return {"title": "The great hall", "params": {"tables": [30, 20, 40], "hall": [GREAT]},
+            "why": f"the plan keeps a place for it; {n} dwarves"}
+
+
+def _slot_book(memory) -> dict:
+    from ruler_place import side
+    return side(memory)
+
+
+def _refused_great(memory) -> bool:
+    return _d(_d(_d(getattr(memory, "ext", None)).get("ruler_slot"))).get("no_great") is True
+
+
+def _note_great(a, r, memory) -> None:
+    """Its start refused for good (no site; not a danger that passes): the lease goes on as an ordinary dining hall."""
+    if a.get("ruler") is True and a.get("set_piece") == GREAT and not a.get("dry_run") and r.get("ok") is False and not r.get("waiting"):
+        _slot_book(memory)["no_great"] = True
+
+
 # --- the leases -------------------------------------------------------------------------------
 
 def _lease(memory, kind) -> dict | None:
@@ -131,6 +171,7 @@ def over(memory, cfg) -> dict:
 
 def record(action, reply, memory) -> None:
     """His step is the mission of his own choosing; another sort that went out is the everyday rules' work."""
+    _note_great(_d(action), _d(reply), memory)
     a, e = _d(action), _lease(memory, "missions")
     if e is not None and a.get("type") == "send_mission" and a.get("goal") == _goal(e) and _d(reply).get("ok") is True and not a.get("dry_run"):
         e["did"] = (e["did"] if type(e.get("did")) is int else 0) + 1

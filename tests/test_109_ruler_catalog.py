@@ -71,7 +71,7 @@ def _():
             assert ok or (why == "blocked" and r["blockers"]), (name, r["id"], why)
             real += ok
     # (no report of before 0.109 has a `renewal` section or a great work's: test_109_s15_renewal, test_109_ruler_works; missions want one that came home: test_110_ruler_menu)
-    assert kinds == set(C.ROW_KINDS) - {"renewal"} - (set(W.KINDS) - {"mist", "landmark"}) - {"missions"}, set(C.ROW_KINDS) ^ kinds
+    assert kinds == set(C.ROW_KINDS) - {"renewal"} - (set(W.KINDS) - {"landmark"}) - {"missions"}, set(C.ROW_KINDS) ^ kinds
     assert real > 60, real
 
 

@@ -6,6 +6,17 @@ Research, 23 Dec 2026, for contract v2 (dev109). No production code changed. Rer
 
 **Measured again on 24 Dec 2026** on four forts of 0.109.0 (next section). Where the two disagree, the newer one holds; the rest of this page is the measurement of 5 Dec, kept as it was.
 
+## 0.111: what changed on the menu and in how works end
+
+- **Two seats** (`ruler_beside_on`, on): one work of building and, beside it, one of bolts, suits, renewal or missions. Those take 85 to 240 days and held the only seat, so no hall could begin. The action slot stays one, shared by turns.
+- **The last pieces** (`ruler_last_pieces_on`, on): a hall whose level the builders closed with pieces missing has just those ordered. 0.110 no longer called such a hall "met" (24 Dec: 11 of 13), but did nothing for it in the month it waited.
+- **The great hall** (`ruler_great_hall_on`, on) takes the dining row's place, with the same measure, where the plan keeps a place for one, the fort has 60 dwarves, 120 stone and 4 idle hands. Sizes stay those of the dining halls that were finished (20 to 40 tables). No site found: an ordinary dining hall. **Never seen in a game.**
+- **Mist** (`ruler_mist_if_on`, on) is offered only where `mist_on` is on, which is off until a game has shown a fall; there the rules leave it to him.
+- **Missions by goal** and **a landmark** of one level: as in 0.110.
+- The page for the council keeps its limit of 4,000 bytes, and the instructions are no longer than before.
+- **The cap** (`ruler_hard_cap_on`, on) holds for any 20 hours, so also for a night over midnight (before: 270,000 at a cap of 150,000), and a call reserves what calls really cost.
+- **A dry night** without tokens: `ruler_dry` on the bench (brain/ruler_dry.py), or tests/test_111_ruler_dry.py.
+
 ## The second measurement: 24 Dec, four forts on 0.109.0
 
 A, B, C and F, from spring 251 to 257 (about six years each, 121 seasonal reports with the first year, which ran on 0.105). Same save, site and preset as before. Rerun: `python tools/ruler_finished.py <folder> --since 251`, `python tools/ruler_menu.py <folder> [--last | --promises]`, `python tools/ruler_replay.py --reports <folder>`.

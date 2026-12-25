@@ -7,6 +7,7 @@
     closed(events, s, memory, cfg, now)    a hall's lease ended: its name goes on the hall, and the story hears of it
     name_steps(s, memory, cfg, now)        the steps that put the names on
     undertakings(memory)                   the last works with their place on the map (for the saga and the camera)
+    camera(memory, cfg, now)               (0.111, 4.7) his levels by name, and what his ended works came to, for lua/ai-camera-taste
 
 Evidence: the run of 24 Dec (0.109.4, 200 days). A library was "kept" 27 seconds after its level was closed as stalled
 with 11 of 13 pieces standing; its name, House of Ink, stood in our logs only; two rooms "of their own" were the
@@ -19,7 +20,7 @@ from __future__ import annotations
 from digest import _d, _l
 from ruler_place import side
 
-__all__ = ["CONFIG", "judge", "note_deaths", "grief", "look", "refused", "closed", "name_steps", "named", "undertakings", "note_asked"]
+__all__ = ["CONFIG", "judge", "note_deaths", "grief", "look", "refused", "closed", "name_steps", "named", "undertakings", "note_asked", "camera"]
 
 DAY = 1200
 CONFIG = {
@@ -32,6 +33,7 @@ CONFIG = {
     "ruler_deaths_share": 0.04,
     "ruler_decree_look_days": 14,     # a decree the game said yes to is looked for this long, then asked once more
     "ruler_names_on": True,           # 4.7: an undertaking's name on its hall, and its story told
+    "ruler_camera_on": True,          # (0.111, 4.7) his works on camera by their names: begun, dug out, and what stands at the end
 }
 USED = ("temple", "tavern", "library", "dining")          # (a jail or a range may well stand empty)
 HALLS = USED + ("jail", "archery", "craft", "nature", "landmark", "great_hall", "petition")
@@ -357,3 +359,39 @@ def note_named(action, reply, memory, now) -> None:
                 n["did"] = now
             elif _d(reply).get("rejected"):
                 n["no"] = (n.get("no") or 0) + 1
+
+
+# --- on camera (0.111) ----------------------------------------------------------------------
+
+TALE_DAYS = 10          # an ended work is news this long (the camera shows it once)
+
+
+def camera(memory, cfg, now) -> dict:
+    """{"his": {level id: name}, "tales": [{"key", "x", "y", "z", "label", "sub"}]}; {} switched off or with nothing to tell.
+    A work is "finished" only when his promise was met; one that stands in part is said so."""
+    if _d(cfg).get("ruler_camera_on", True) is not True or _d(cfg).get("ruler_mode", "off") == "off":
+        return {}
+    ext = _d(getattr(memory, "ext", None))
+    slot, his, tales = _d(ext.get("ruler_slot")), {}, []
+    leases = {str(_d(e).get("id")): _d(e) for e in _l(_d(ext.get("ruler")).get("leases"))}
+    for ident, e in leases.items():
+        pid = _d(_d(slot.get("starts")).get(ident)).get("project")
+        if pid is None:
+            pid = next((_d(w).get("project") for w in _d(slot.get("works")).values() if str(_d(w).get("id")) == ident), None)
+        if type(pid) in (int, float) and isinstance(e.get("name"), str) and e["name"]:
+            his[str(int(pid))] = e["name"][:60]
+    for x in _l(slot.get("told")):
+        x = _d(x)
+        if x.get("stage") not in ("finished", "named") or not isinstance(x.get("name"), str):
+            continue
+        if type(x.get("project")) in (int, float):
+            his[str(int(x["project"]))] = x["name"][:60]
+        if any(type(x.get(k)) is not int for k in ("x", "y", "z", "at")) or not 0 <= now - x["at"] < TALE_DAYS * DAY:
+            continue
+        done, want = _hnum(x.get("done")), _hnum(x.get("want"))
+        whole = x.get("result") == "met"
+        part = f" stands, {int(done)} of {int(want)} pieces in place" if None not in (done, want) and done < want else " stands, but nobody uses it yet"
+        what = str(x.get("title") or str(x.get("kind") or "hall").replace("_", " "))
+        tales.append({"key": str(x.get("id")), "x": x["x"], "y": x["y"], "z": x["z"], "label": x["name"] + (" is finished" if whole else part),
+                      "sub": f"the ruler's work: {what[:1].lower()}{what[1:]}"[:90]})
+    return {"his": his, "tales": tales[-3:]} if his or tales else {}

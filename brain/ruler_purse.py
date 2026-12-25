@@ -1,4 +1,12 @@
-"""Keep the real-day ruler budget and reservation shared by every fort on the PC."""
+"""Keep the real-day ruler budget and reservation shared by every fort on the PC.
+
+(0.111) Two holes in the cap closed, each only when `cfg` asks for it (ruler_ask.purse_cfg does):
+  ruler_window_h   the ceiling holds for any so many hours, not only for a calendar day: a night over midnight had two
+                   days' worth (270,000 at a cap of 150,000)
+  ruler_margin     a call reserves so many times its estimate until one has told what a call really costs here, then
+                   the estimate and what the last calls cost beyond theirs, the dearest of five: the year of fort A cost 9,500 a call where the text alone
+                   came to some 4,000, and a call let in on too small a guess ends over the cap
+"""
 
 from __future__ import annotations
 
@@ -31,6 +39,9 @@ _DEFAULT_FLIGHT_S = 600
 _FIRST_LIMIT_S = 5 * 3600
 _MAX_LIMIT_S = 7 * 86400
 _OVERAGE_S = 28 * 86400
+_WINDOW_MAX_S = 48 * 3600
+_CALLS_KEPT = 200
+_MORE_KEPT = 5
 _ERRORS = (OSError, TypeError, ValueError, OverflowError, RecursionError)
 
 
@@ -80,6 +91,32 @@ def _settings(cfg):
     gross = Fraction(cap if type(cap) is int else str(cap)) * Fraction(str(share))
     other = Fraction(elsewhere if type(elsewhere) is int else str(elsewhere))
     return math.floor(gross), max(0, math.floor(gross - other)), ttl
+
+
+def _window_s(cfg):
+    hours = cfg.get("ruler_window_h") if isinstance(cfg, dict) else None
+    return min(_WINDOW_MAX_S, int(hours * 3600)) if _nonnegative(hours) else 0
+
+
+def _reserve(book, cfg, guess):
+    """What a call reckoned at `guess` is let in on: that and the most the last calls cost beyond their own guess
+    (the program's own words round the page are the same each time); `ruler_margin` times it while none has told."""
+    margin = cfg.get("ruler_margin") if isinstance(cfg, dict) else None
+    if not _nonnegative(margin) or margin <= 0:
+        return guess
+    seen = [x for x in _rows(book, "more") if _count(x)]
+    return guess + max(seen) if seen else max(guess, math.ceil(guess * margin))
+
+
+def _rows(book, key):
+    return book[key] if isinstance(book.get(key), list) else []
+
+
+def _lately(book, now_s, window_s):
+    """The tokens charged in the last `window_s` seconds. A call from the future (a clock set back) still counts."""
+    return sum(row[1] for row in _rows(book, "recent")
+               if isinstance(row, list) and len(row) == 2 and _nonnegative(row[0]) and _count(row[1])
+               and now_s - row[0] < window_s)
 
 
 @contextmanager
@@ -284,6 +321,8 @@ def _settle(book, tokens):
     for field, label in (("by_fort", flight["fort"]), ("by_kind", flight["kind"])):
         counts = record[field]
         counts[label] = counts.get(label, 0) + tokens
+    recent = [*_rows(book, "recent"), [int(flight["asked_s"]), tokens]]
+    book["recent"] = recent[-_CALLS_KEPT:]
     book["flight"] = None
 
 
@@ -304,13 +343,18 @@ def _advance(book, day, now_s):
         _settle(book, flight["estimate"])
 
 
-def _left(book):
+def _left(book, now_s=None):
     record = book["days"][book["day"]]
     if record["spent"]:
         return 0
     flight = book["flight"]
     reserved = flight["estimate"] if flight is not None and flight["day"] == book["day"] else 0
-    return max(0, book["room"] - record["used"] - reserved)
+    left = max(0, book["room"] - record["used"] - reserved)
+    window = book.get("window_s")
+    if now_s is None or not _count(window) or not window:
+        return left
+    reserved = flight["estimate"] if flight is not None else 0
+    return max(0, min(left, book["ceiling"] - _lately(book, now_s, window) - reserved))
 
 
 def _denied(why):
@@ -335,12 +379,16 @@ def ask(dir, fort, kind, estimate, now_s, cfg):
                 return _denied("provider cooldown")
             if book["flight"] is not None:
                 return _denied("call in flight")
+            book["window_s"], guess = _window_s(cfg), estimate
+            estimate = _reserve(book, cfg, estimate)
             if estimate > _left(book):
                 return _denied("daily budget")
+            if estimate > _left(book, now_s):
+                return _denied("night budget")
 
             ticket = uuid.uuid4().hex
             book["flight"] = {
-                "ticket": ticket, "fort": fort, "kind": kind, "estimate": estimate,
+                "ticket": ticket, "fort": fort, "kind": kind, "estimate": estimate, "guess": guess,
                 "day": day, "asked_s": now_s, "ttl_s": ttl,
             }
             return {"ok": True, "ticket": ticket, "why": ""}
@@ -364,6 +412,8 @@ def done(dir, ticket, used, now_s, outcome):
             _roll_day(book, day)
 
             tokens = math.ceil(used) if _nonnegative(used) and used > 0 else flight["estimate"]
+            if outcome in ("ok", "good", "success") and _nonnegative(used) and used > 0 and _count(flight.get("guess")):
+                book["more"] = [*_rows(book, "more"), max(0, tokens - flight["guess"])][-_MORE_KEPT:]
             _settle(book, tokens)
             delay = 0
             if outcome == "limit":
@@ -405,7 +455,7 @@ def today(dir, now_s):
                     "by_fort": dict(record["by_fort"]),
                     "by_kind": dict(record["by_kind"]),
                     "calls": record["calls"],
-                    "left": _left(book) if day == book["day"] else 0,
+                    "left": _left(book, now_s) if day == book["day"] else 0,
                     "blocked_until_s": book["blocked_until_s"],
                 }
         except _ERRORS:

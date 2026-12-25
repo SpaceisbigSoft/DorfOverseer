@@ -97,7 +97,14 @@ def camera_extra(memory) -> dict:
     if cfg.get("saga_on") is not True or cfg.get("saga_camera_taste_on") is not True:
         return {"taste": False}
     mine = (getattr(memory, "ext", None) or {}).get("saga") or {}
-    return {"taste": True, "works": mine.get("works") or {}}
+    out = {"taste": True, "works": mine.get("works") or {}}
+    try:
+        from ruler_honest import camera        # (0.111, 4.7) the ruler's works by name, and what they came to
+        now = ((getattr(memory, "ext", None) or {}).get("ruler") or {}).get("_tick")
+        out.update(camera(memory, cfg, now) if isinstance(now, int) else {})
+    except Exception:  # noqa: BLE001  (the captions go on without them)
+        pass
+    return out
 
 
 def note_cycle(s: dict, memory, cfg: dict):

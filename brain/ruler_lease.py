@@ -521,6 +521,28 @@ def _lease_room(entry):
     return _size(widest) + 1
 
 
+# (0.111) works that need neither his building place nor miners: orders, a renewal, missions. They take most of a year (bolts
+# 85 days, suits 210, two missions home 240) and sat on the one seat while no hall could begin
+SMALL = frozenset({"bolts", "stores", "suits", "renewal", "missions"})
+
+
+def beside_on(cfg) -> bool:
+    return _mapping(cfg).get("ruler_beside_on") is True
+
+
+def _full(kind, cfg, leases):
+    """No seat for this kind: `ruler_max_open` works in all, or (0.111, `ruler_beside_on`) so many of each sort."""
+    most = _cfg(cfg, "ruler_max_open", 1)
+    if beside_on(cfg):
+        return sum((entry["kind"] in SMALL) == (kind in SMALL) for entry in leases) >= most
+    return len(leases) >= most
+
+
+def seat_free(book, cfg) -> bool:
+    leases = [entry for raw in _sequence(_mapping(book).get("leases")) if (entry := _lease(raw)) is not None]
+    return not _full("bolts", cfg, leases) or not _full("temple", cfg, leases)
+
+
 def _opening(state, row, now, cfg, leases):
     if row is None:
         return False, "invalid row"
@@ -534,7 +556,7 @@ def _opening(state, row, now, cfg, leases):
         return False, "blocked"
     if any(entry["state"] == "suspended" for entry in leases):
         return False, "suspended lease"
-    if len(leases) >= _cfg(cfg, "ruler_max_open", 1):
+    if _full(row["kind"], cfg, leases):
         return False, "too many leases"
     levers = set(row["levers"])
     if any(levers.intersection(entry["levers"]) for entry in leases):
@@ -732,6 +754,7 @@ def step(book, values, flags, now, cfg) -> list:
             _close(book, entry, "void", "no reading by the end of the deadline grace", now)
             continue
         if value is not None:
+            entry["blind_since"] = None        # (0.111) read again: a promise reached in its last days was still ended "void"
             active_ticks = now - entry["opened"] - entry["held_ticks"]
             for index, day in enumerate(_CHECK_DAYS):
                 if entry["checks"][index] is None and active_ticks >= day * DAY:
@@ -751,6 +774,9 @@ def step(book, values, flags, now, cfg) -> list:
     return events
 
 
+GONE_DAYS = 3
+
+
 def next_agenda(book, menu, now, cfg) -> tuple[dict, dict] | None:
     """Peek at the first usable entry while aging the entries that still have to wait."""
     if not _prepare(book, now):
@@ -768,6 +794,12 @@ def next_agenda(book, menu, now, cfg) -> tuple[dict, dict] | None:
         raw = rows.get(row_id)
         row = _row(raw)
         ok, why = _opening(book, row, now, cfg, book["leases"])
+        if raw is None:                 # (0.111) not on the menu of this one report: a section unread for a cycle wiped it out
+            since = waits.get(row_id, now)
+            if now - since < GONE_DAYS * DAY:
+                waiting[row_id] = since
+                kept.append(item)
+            continue
         if why in ("invalid row", "done", "already at target", "lease ids exhausted"):
             continue
         # Only what is wrong with the row itself ages it: waiting behind the open lease does not.

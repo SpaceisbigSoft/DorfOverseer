@@ -79,9 +79,9 @@ def cost(row) -> float:
     return hands(row) * 10 + (_n(c.get("stone")) + _n(c.get("wood"))) / 20 + _n(c.get("days")) / 20
 
 
-def feasible(book, menu, now, cfg) -> list[dict]:
-    """The rows that could open if no lease were in the way."""
-    free = dict(book, leases=[])
+def feasible(book, menu, now, cfg, beside=False) -> list[dict]:
+    """The rows that could open if no lease were in the way; `beside` (0.111): with those that run."""
+    free = book if beside else dict(book, leases=[])
     out, seen = [], set()
     for row in _list(menu):
         if isinstance(row, dict) and lease.can_open(free, row, now, cfg)[0] and row["id"] not in seen:
@@ -183,7 +183,10 @@ def scripted(book, menu, decrees, now, cfg, needs=None, state=None) -> dict:
         kind = plan.index(row["kind"]) if row["kind"] in plan else len(plan)
         return (tried[0] if isinstance(tried, list) and tried and type(tried[0]) is int else 0, kind,
                 -(age // NEED_STEP), hands(row), cost(row), row["id"])
-    rows = sorted((r for r in feasible(book, menu, now, cfg) if affordable(r, state) and r["id"] not in closing), key=key)
+    # (a lease that is let go now leaves its seat: only those that stay are in the way)
+    stay = dict(book, leases=[x for x in book["leases"] if x["id"] not in gone])
+    beside = lease.beside_on(cfg) and bool(stay["leases"])
+    rows = sorted((r for r in feasible(stay, menu, now, cfg, beside) if affordable(r, state) and r["id"] not in closing), key=key)
     if not rows:
         return _answer(book, [], decrees, now, gone)
     since = needs.get(rows[0]["id"])

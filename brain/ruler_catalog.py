@@ -174,7 +174,9 @@ def _dining(s, memory, cfg, n):
     have = value(s, "hall_tables")
     if have is None or have >= n * 0.6:
         return None
-    return {"now": have, "target": have + 15, "why": f"{have} tables in the dining halls for {n} dwarves"}
+    great = ruler_offers.great_hall(s, memory, cfg, n) or {}
+    return {"now": have, "target": have + 15, **great, "why": f"{have} tables in the dining halls for {n} dwarves"
+            + (f"; {great['why']}" if great else "")}
 
 
 def _bedrooms(s, memory, cfg, n):
@@ -287,6 +289,8 @@ def offered_kinds(cfg) -> list:
     cfg = _d(cfg)
     return [k for k in ROW_KINDS if not (k == "stores" and cfg.get("ruler_stores_on") is not True
                                          or k in ruler_offers.KINDS and k not in ruler_offers.kinds(cfg)
+                                         or k in works.KINDS and cfg.get("ruler_works_on", True) is not True
+                                         or k == "mist" and cfg.get("ruler_mist_if_on") is True and cfg.get("mist_on") is not True
                                          or k in works.KINDS and k not in works.PROVEN and _limit(cfg, "ruler_works_rows") < 1)]
 
 
@@ -347,7 +351,7 @@ def _rooms(s, memory, cfg) -> list:
             wanted[k] = wanted.get(k, 0) + 1
             asks.setdefault(_d(x).get("unit_id"), set()).add(k)
     spare = {k: (num(free.get(k)) or 0) - wanted.get(k, 0) for k in ("tomb", "dining", "bedroom")}
-    spare["tomb"] -= _limit(cfg, "ruler_room_keep_tombs") + (0 if failed(s, "dead") else num(s["dead"].get("unburied")) or 0)
+    spare["tomb"] -= _limit(cfg, "ruler_room_keep_tombs") + (99 if failed(s, "dead") else num(s["dead"].get("unburied")) or 0)      # (unread: none is given)
     homeless = {x.get("id") for x in _l(_d(s.get("needs")).get("stressed")) if isinstance(x, dict) and x.get("bedroom") is False}
     given = _d(side(memory).get("given"))
     # (0.110 2.8) never a dining room: the game's only free ones are the fort's own dining halls (24 Dec: two decrees
