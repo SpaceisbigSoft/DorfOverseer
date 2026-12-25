@@ -19,6 +19,7 @@ CONFIG = {
     "water_shaft_reach_on": True,            # 2.1: the shaft's hatch by whether a beast could be there in time
     "water_reserve_on": False,               # 2.1: the sealed cistern beside the cavern lake; on trial (switches_off.TRIAL): full, nobody watches its lake
     "water_said_once_on": True,              # a fact of the map said once
+    "water_well_parts_on": True,             # (0.111) a placed well's parts by buildingplan's own list
     "water_two_layers_on": True,             # 2.1: a second cavern well into another layer where no reserve can be
     "water_reserve_min_pop": 12,             # citizens before it is begun (7 founders have a fort to dig first)
     "water_reserve_stall_days": 28,          # the dig unmoved this long: said, with what is left
