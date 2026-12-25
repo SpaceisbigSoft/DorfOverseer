@@ -133,15 +133,19 @@ def _prisoner_water_rule(s: dict, cfg: dict, proposals: list, notes: list) -> No
         ids, why = None, f"{len(pr)} citizen(s) in the jail and no well to bring them water (they get no booze)"
     else:
         dry = [p for p in pr if int(p.get("thirst") or 0) >= cfg["prisoner_thirst_release"]]
-        if not dry:
+        # (0.111) nor do they eat but what is carried to them: hungry past DF's own mark (50000; 75000 starves)
+        thin = [p for p in pr if p not in dry and int(p.get("hunger") or 0) >= int(cfg.get("prisoner_hunger_release", 57600))]
+        if not dry and not thin:
             return
-        ids, why = [p["id"] for p in dry], f"{len(dry)} citizen(s) in the jail are going thirsty (the well's water isn't reaching them)"
+        ids = [p["id"] for p in dry + thin]
+        why = " and ".join(w for n, w in ((len(dry), f"{len(dry)} citizen(s) in the jail are going thirsty (the well's water isn't reaching them)"),
+                                          (len(thin), f"{len(thin)} citizen(s) in the jail are going hungry (nobody brings them food)")) if n)
     names = ", ".join(str(p.get("name")) for p in pr[:3] if p.get("name"))
     action = {"type": "release_prisoners"}
     if ids is not None:
         action["ids"] = ids
     proposals.append(Proposal("prisoners_water", action,
-                              f"{why}: let them go before they die of thirst" + (f" ({names})" if names else ""), 1))
+                              f"{why}: let them go before they die of {'thirst' if ids is None or dry else 'hunger'}" + (f" ({names})" if names else ""), 1))
 
 
 def _break_fights_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
@@ -408,6 +412,8 @@ def _recreation_rule(s: dict, cfg: dict, worst: list, proposals: list | None, me
             action.update(friends=friends, friend_days=cfg["recreation_friend_days"])
         if soldiers:
             action.update(soldiers=soldiers, soldier_days=int(cfg.get("recreation_soldier_days", 5)))
+        if (friends or soldiers) and cfg.get("taverns_on") and cfg.get("taverns_company_on"):
+            action["circle"] = True              # (0.111) those with no close friend too, and soldiers beside their friends
         proposals.append(Proposal("recreation", action,
                                   (f"{round(unhappy_share(s) * 100)}% of the fort unhappy or worse, "
                                    f"{max(len(low), n_unhappy)} civilian(s) unhappy or worse" if wide else

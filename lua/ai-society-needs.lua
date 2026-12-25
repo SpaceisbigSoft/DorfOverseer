@@ -673,6 +673,7 @@ function accept_cups(dry_run)
         for _, it in ipairs(forbidden) do
             pcall(function() it.flags.forbid = false; out.unforbidden = out.unforbidden + 1 end)
         end
+        out.unchanged = out.piles_set + out.materials_set + out.unforbidden == 0 or nil      -- (0.111)
     end
     return out
 end

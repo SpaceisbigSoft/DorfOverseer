@@ -277,11 +277,15 @@ function tavern_drink(a)
         sp, placed = pile_in(lv.zone), true
         if not sp then return {ok = false, error = 'the drink pile was placed and not found'} end
     elseif a.dry_run == true then return {ok = true, dry_run = true, pile_id = sp.id} end
-    return {ok = true, pile_id = sp.id, placed = placed or nil, drink_only = set_drink(sp)}
+    local right = set_drink(sp)
+    -- (0.111) a new pile's lists may still be empty: set at the next asking. One that stands and won't take it: no "ok"
+    if not right and not placed then return {ok = false, pile_id = sp.id, error = 'the drink pile would not take its settings'} end
+    return {ok = true, pile_id = sp.id, placed = placed or nil, drink_only = right}
 end
 
 function report()
     local out = {public = {}, levels = {}, how = setting()}
+    pcall(function() out.study = reqscript('ai-society-study').tend() end)     -- (0.111) the scholars' terms
     for _, r in ipairs(levels()) do
         local zone = r.zone
         r.zone = nil
@@ -298,7 +302,8 @@ end
 
 FEATURE = {
     name = 'taverns',
-    actions = {public_tavern = public_tavern, tavern_drink = tavern_drink},
-    dry_ok = {'public_tavern', 'tavern_drink'},
+    actions = {public_tavern = public_tavern, tavern_drink = tavern_drink,
+               study_term = function(a) return reqscript('ai-society-study').study_term(a) end},     -- (0.111)
+    dry_ok = {'public_tavern', 'tavern_drink', 'study_term'},
     sections = {taverns = report},
 }

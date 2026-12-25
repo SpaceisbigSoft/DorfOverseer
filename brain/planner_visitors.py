@@ -31,9 +31,18 @@ def petition_orders_wanted(s: dict, cfg: dict) -> dict:
     citizens = int(fort_people(s) or 0)
     o = outsider_orders(traits)          # (0.96) Outsiders: guests from -30, nobody at -50 or lower
     g = o["guests"]
+    # (0.111) DF's order takes everyone who asks: not past what the fort can keep, nor while a were is known among them
+    stay = not o["closed"]
+    if stay:
+        from planner_guests import cursed, full
+        now = _d(_d(s.get("petitions")).get("orders"))
+        if cursed(s, cfg):
+            o = dict(o, closed=True)
+        if o["closed"] or full(s, cfg, taking=any(now.get(k) == 1 for k in PETITION_KINDS[:-1])):
+            g, stay = 0, False
     return {"performer": g, "scholar": g, "sanctuary": g,
-            "monster_hunter": 1 if mil >= cfg["petition_hunters_militarism"] and not o["closed"] else 0,
-            "mercenary": 1 if mil >= cfg["petition_mercenaries_militarism"] and not o["closed"] else 0,
+            "monster_hunter": 1 if mil >= cfg["petition_hunters_militarism"] and stay else 0,
+            "mercenary": 1 if mil >= cfg["petition_mercenaries_militarism"] and stay else 0,
             "citizenship": 1 if (citizens < growth_target(s, cfg) - cfg["petition_citizen_margin"]
                                  and not o["closed"]) else 0}
 
@@ -62,6 +71,14 @@ def _pending_ids(pt: dict, kind: str) -> list:
             if isinstance(e, dict) and isinstance(e.get("id"), int) and petition_kind(e) == kind]
 
 
+def _part(book: dict, name: str) -> dict:
+    """(0.111) A dict inside a kept dict. The game's save gives an empty {} back as []: every note of a standing order
+    you changed then failed, unseen, for good."""
+    if not isinstance(book.get(name), dict):
+        book[name] = {}
+    return book[name]
+
+
 def orders_set_by_ai(s: dict, memory, wanted: dict, now: int) -> None:
     """(r10 p1) The AI set DF's petition standing orders (planner_record):
     what it set (a later different reading is yours), and for each kind set
@@ -75,11 +92,11 @@ def orders_set_by_ai(s: dict, memory, wanted: dict, now: int) -> None:
     for k, v in wanted.items():
         if k not in PETITION_KINDS or v not in (0, 1):
             continue
-        po.setdefault("set", {})[k] = v
+        _part(po, "set")[k] = v
         _d(po.get("yours")).pop(k, None)
         if v == 1:
-            po.setdefault("at", {})[k] = now
-            po.setdefault("before", {})[k] = _pending_ids(pt, k)[:50]
+            _part(po, "at")[k] = now
+            _part(po, "before")[k] = _pending_ids(pt, k)[:50]
             _d(po.get("swept")).pop(k, None)
         else:
             _d(po.get("at")).pop(k, None)
@@ -105,7 +122,7 @@ def note_petition_orders(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> None:
     st = _d(po.get("set"))
     for k, v in list(st.items()):
         if orders.get(k) in (0, 1) and orders.get(k) != v:
-            po.setdefault("yours", {})[k] = now
+            _part(po, "yours")[k] = now
             del st[k]
             _d(po.get("at")).pop(k, None)
             _d(po.get("before")).pop(k, None)
@@ -117,7 +134,7 @@ def note_petition_orders(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> None:
         if now - t >= cfg["r10p1_orders_sweep_days"] * TICKS_PER_DAY:
             if ids:                                  # nothing waited before: nothing to learn
                 still = set(_pending_ids(pt, k))
-                po.setdefault("swept", {})[k] = not any(i in still for i in ids)
+                _part(po, "swept")[k] = not any(i in still for i in ids)
             before.pop(k, None)
 
 
@@ -319,7 +336,9 @@ from util import conf_lookup as _h9  # noqa: E402  (r6 c2) was a copy here
 
 def residency_kind(e: dict) -> str:
     """What a petition to stay comes for (DF's reason): performer, scholar,
-    mercenary, monster_hunter, or other."""
+    mercenary, monster_hunter, sanctuary ((0.111) DF's seek_sanctuary, flight,
+    fear_of_persecution, be_brought_to_safety: was "other", so a vampire asking
+    for it didn't hold that order at ask), or other."""
     r = str(_d(e).get("reason") or "").lower()
     if "merc" in r or "warrior" in r:
         return "mercenary"
@@ -329,6 +348,8 @@ def residency_kind(e: dict) -> str:
         return "performer"
     if "stud" in r or "knowledge" in r or "scholar" in r or "research" in r:
         return "scholar"
+    if any(w in r for w in ("sanctuary", "flight", "persecution", "safety")):
+        return "sanctuary"
     return "other"
 
 
@@ -367,17 +388,23 @@ def residency_verdict(e: dict, s: dict, cfg: dict, stance: str, memory=None) -> 
         return False, "a vampire"
     if _d(e.get("applicant")).get("unit") is None:
         return False, "the visitor can't be found"
+    from planner_guests import cursed, full               # (0.111) a known were, or no place left
+    if cursed(s, cfg, e.get("applicant")):
+        return False, "a werebeast"
+    no = full(s, cfg)
     kind = residency_kind(e)
     fighters = petition_orders_wanted(s, cfg)
     if kind in ("mercenary", "monster_hunter") and not fighters.get(kind):
         return False, f"a {kind.replace('_', ' ')} (Militarism doesn't take them)"
     if stance == "accept":
-        return True, "a welcoming fort"
+        return (False, f"no place for another resident ({no})") if no else (True, "a welcoming fort")
     traits = _traits(s) if isinstance(s.get("settings"), dict) else {}
     o = traits.get("outsiders", 0) or 0
     room = residency_room(s, cfg)
     if room:
         return False, f"no room for a guest ({room})"
+    if no:
+        return False, f"no place for another resident ({no})"
     if memory is not None and heist_lockout(s, memory, cfg):
         return False, "a heist lately: the fort is shut to visitors"
     count = _d(_d(s.get("locations")).get("count"))
@@ -385,9 +412,9 @@ def residency_verdict(e: dict, s: dict, cfg: dict, stance: str, memory=None) -> 
         return False, "a performer, and the fort has no tavern"
     if kind == "scholar" and not count.get("LIBRARY"):
         return False, "a scholar, and the fort has no library"
-    if kind == "other" and o < 0:
+    if kind == "other" and o < 0:          # (0.111: not who seeks sanctuary: DF's order takes those from -30 on, likewise)
         return False, f"the fort keeps to itself (Outsiders {o}) and the visitor brings nothing it needs"
-    return True, f"Outsiders {o}, room for a guest" + ("" if kind == "other" else f", a {kind.replace('_', ' ')}")
+    return True, f"Outsiders {o}, room for a guest" + ("" if kind in ("other", "sanctuary") else f", a {kind.replace('_', ' ')}")
 
 
 def note_residency(s: dict, memory) -> None:
@@ -618,14 +645,18 @@ def note_heists(state: dict, memory, events: list) -> int:
                 sought[art] = now
                 keep = int(PLANNER_CONFIG.get("g7_sought_keep_max", 30) or 30)
                 memory.artifacts_sought = dict(sorted(sought.items(), key=lambda kv: kv[1])[-keep:])
-        if not who or (day, who) in have:
+        if not who:
+            continue
+        if e.get("kind") != "report":
+            # (item6) a killing kept apart too: the library shuts only for this (visitor_danger)
+            # (0.111) also when the same one was spotted as a thief that day: he was in `have`, his killing in no book
+            kills = [k for k in _l(getattr(memory, "visitor_kills", None)) if isinstance(k, list) and len(k) == 2]
+            if not any(isinstance(k[0], int) and k[0] // TICKS_PER_DAY == day and k[1] == who for k in kills):
+                memory.visitor_kills = (kills + [[now, who]])[-HEISTS_KEEP:]
+        if (day, who) in have:
             continue
         have.add((day, who))
         memory.heists.append([now, who])
-        if e.get("kind") != "report":
-            # (item6) a killing kept apart too: the library shuts only for this (visitor_danger)
-            kills = [k for k in _l(getattr(memory, "visitor_kills", None)) if isinstance(k, list) and len(k) == 2]
-            memory.visitor_kills = (kills + [[now, who]])[-HEISTS_KEEP:]
         n += 1
     memory.heists = [t for t in memory.heists if isinstance(t, list) and len(t) == 2][-HEISTS_KEEP:]
     return n
@@ -638,7 +669,7 @@ def visitor_danger(s: dict, memory, cfg: dict):
     library to visitors (LIBRARY_OPEN): the player (26 Nov) wants visiting
     scholars to come and write, so a heist, a stranger's meeting, a claimed
     artifact or the mayor's rest leave the library open."""
-    days = heist_lockout_days(s, cfg)
+    days = heist_lockout_days(s, cfg, memory)
     if days <= 0 or (isinstance(s.get("settings"), dict) and not player_rules(s)["heist_lockout"]):
         return None
     now = abs_tick(s)
@@ -744,7 +775,7 @@ def claimed_shut(s: dict, memory, cfg: dict):
     return None
 
 
-def heist_lockout_days(s: dict, cfg: dict) -> int:
+def heist_lockout_days(s: dict, cfg: dict, memory=None) -> int:
     """(0.105.26) How long a heist shuts the locations to visitors:
     `heist_lockout_days` (168), but `heist_lockout_days_welcoming` (28) in a
     fort whose point is visitors (Outsiders `visitor_shut_welcoming`, 100, or
@@ -752,7 +783,7 @@ def heist_lockout_days(s: dict, cfg: dict) -> int:
     days = int(cfg.get("heist_lockout_days") or 0)
     traits = _traits(s) if isinstance(s.get("settings"), dict) else {}
     from planner_petitions import open_fort      # (0.110) a fort open to all visitors: likewise
-    if days > 0 and (int(traits.get("outsiders", 0) or 0) >= int(cfg.get("visitor_shut_welcoming") or 100) or open_fort(s, cfg)):
+    if days > 0 and (int(traits.get("outsiders", 0) or 0) >= int(cfg.get("visitor_shut_welcoming") or 100) or open_fort(s, cfg, memory)):
         days = min(days, int(cfg.get("heist_lockout_days_welcoming", 28) or 0))
     return days
 
@@ -761,7 +792,7 @@ def heist_lockout(s: dict, memory, cfg: dict):
     """(0.105.24) The last heist still inside the lockout ([tick, who]), or None.
     (0.105.24) None too while the Rules switch heist_lockout is off.
     (0.105.26) The lockout's length: heist_lockout_days (shorter in a welcoming fort)."""
-    days = heist_lockout_days(s, cfg)
+    days = heist_lockout_days(s, cfg, memory)
     if days <= 0:
         return None
     if isinstance(s.get("settings"), dict) and not player_rules(s)["heist_lockout"]:
@@ -947,7 +978,8 @@ def note_locations(s: dict, memory, cfg: dict) -> None:
                                              **{str(i): abs_tick(s) for i in yours})
     w = memory.visitor_shut if isinstance(getattr(memory, "visitor_shut", None), dict) else {}
     now = abs_tick(s)
-    if isinstance(w.get("until"), int) and now >= w["until"]:
+    # (0.111) an open fort's rest is ended by planner_taverns.note, once its doors stand open again
+    if isinstance(w.get("until"), int) and now >= w["until"] and not (others and open_fort(s, cfg, memory)):
         held = [e["id"] for e in locs if e["id"] in mine and "VISITORS_ALLOWED" not in e["flags"]]
         if not held:
             from planner_society import _cause_citizens
@@ -1016,7 +1048,8 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
     was = was if isinstance(was.get("until"), int) else {}
     swamp = None if closed or ours else visitor_shut(s, memory, cfg)
     wary = None if closed or ours else stranger_shut(s, memory, cfg)       # (0.105.30 live fixes)
-    claimed = None if closed or ours else claimed_shut(s, memory, cfg)     # (r1 g7) artifacts heroes come for
+    # (0.111) never in a fort open to all visitors (the owner, 25 Dec: claimed artifacts shut no open door)
+    claimed = None if closed or ours or open_fort(s, cfg, memory) else claimed_shut(s, memory, cfg)     # (r1 g7) artifacts heroes come for
     danger = None if closed else visitor_danger(s, memory, cfg)    # (item6) the library's one reason
     lib_shut = bool(closed or ours or danger)
     now = abs_tick(s)
@@ -1061,7 +1094,7 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
         shut = [e["id"] for e in locs if e.get("type") in CLOSABLE_LOCATIONS and let_in & set(e["flags"])
                 and e["id"] not in left_open and e["id"] not in stale
                 and (lib_shut or e.get("type") not in LIBRARY_OPEN)]
-        lock_left = (heist_lockout_days(s, cfg) - (now - lock[0]) // TICKS_PER_DAY) if lock else 0
+        lock_left = (heist_lockout_days(s, cfg, memory) - (now - lock[0]) // TICKS_PER_DAY) if lock else 0
         swamp_left = -(-(int(swamp["until"]) - now) // TICKS_PER_DAY) if swamp else 0
         wary_left = -(-(int(wary["until"]) - now) // TICKS_PER_DAY) if wary else 0
         # (0.105.24) the mayor's rest said while it lasts, with what is shut
@@ -1131,7 +1164,7 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
     why = [f"Outsiders {traits.get('outsiders', 0)}"]
     if _l(getattr(memory, "heists", None)):
         why.append("the lockout after a theft is off on the Rules tab" if rules_.get("heist_lockout") is False
-                   else f"no heist for {heist_lockout_days(s, cfg)} days")
+                   else f"no heist for {heist_lockout_days(s, cfg, memory)} days")
     ws = getattr(memory, "stranger_shut", None)
     if (isinstance(ws, dict) and isinstance(ws.get("seen"), int)
             and 0 <= now - ws["seen"] < (int(cfg.get("stranger_shut_days", 7)) + 2) * TICKS_PER_DAY):

@@ -621,7 +621,9 @@ local function rec_keep(d, id, since, now, days, friend_days)
     end
     if d.friends and d.friends[id] then
         -- (0.104.80) in for friends: out after `friend_days`, or once the need is met
-        if now - since >= friend_days * 1200 then return false, 'time', u end
+        -- (0.111) one with no close friend at all: twice as long, to make one
+        local term = d.alone and d.alone[id] and 2 or 1
+        if now - since >= term * friend_days * 1200 then return false, 'time', u end
         if not badly_wants_friends(u) then return false, 'need met', u end
         return true, nil, u
     end
@@ -711,6 +713,7 @@ local function rec_let_out(d, b, id, u, now, dry_run, txt, released, why)
     d.members[id] = nil
     if d.pals then d.pals[id] = nil end
     if d.friends then d.friends[id] = nil end
+    if d.alone then d.alone[id] = nil end
     if d.soldiers then d.soldiers[id] = nil end     -- (0.105.97)
     d.out[id] = now
     table.insert(released, u and (txt or tostring)(dfhack.units.getReadableName(u)) or id)
@@ -800,7 +803,11 @@ end
 -- `unhappy` (0.105.51): the plain unhappy moved in too (rec_eligible).
 -- `soldiers`, `soldier_days` (0.105.97): places for off-duty soldiers badly
 -- missing friends, drink or prayer, a few days each.
-function recreation_tick(max, days, dry_run, txt, friends, friend_days, release, unhappy, soldiers, soldier_days)
+-- `circle` (0.111): the friends' places nobody with a close friend takes go to
+-- those who have none, two together at least (game 1, 25 Dec: 9 of 17 lonely
+-- civilians had no close friend and never got a place, 3 of 4 places empty);
+-- off-duty soldiers with a close friend inside, or coming, go in first.
+function recreation_tick(max, days, dry_run, txt, friends, friend_days, release, unhappy, soldiers, soldier_days, circle)
     max, days = max or 8, days or 28
     friends, friend_days = friends or 0, friend_days or 7
     soldiers, soldier_days = soldiers or 0, soldier_days or 5
@@ -907,20 +914,30 @@ function recreation_tick(max, days, dry_run, txt, friends, friend_days, release,
     -- one who can come along (brought in with them, a pal: d.pals), then
     -- those whose friends can't be read or can't come; never one with no
     -- close friend in the fort at all (F: two at -200000 held places).
-    local nofriend = 0
+    local nofriend, left = 0, nil
+    local by_hf = {}
+    if friends > 0 or circle and soldiers > 0 then
+        for _, u in ipairs(report_citizens(true)) do pcall(function() by_hf[u.hist_figure_id] = u end) end
+    end
     if friends > 0 and fcount < friends then
         local cits = report_citizens(true)
-        local by_hf = {}
-        for _, u in ipairs(cits) do pcall(function() by_hf[u.hist_figure_id] = u end) end
-        local fc = {}
+        local fc, alone = {}, 0
+        for id in pairs(d.alone or {}) do if d.members[id] then alone = alone + 1 end end
         for _, u in ipairs(cits) do
             local key = tostring(u.id)
+            if circle and not d.members[key] and u.military.squad_id == -1 and badly_wants_friends(u)
+                    and (d.out[key] or not rec_base(u)) then     -- why the lonely stay out, for the journal
+                left = left or {}
+                local w = d.out[key] and 'in lately' or rec_noble(u) and 'an office' or 'not fit now'
+                left[w] = (left[w] or 0) + 1
+            end
             if not d.members[key] and not d.out[key] and rec_base(u) then
                 local f = badly_wants_friends(u)
                 if f then
                     local close = close_friends(u, by_hf)
                     local tier, pal, palf = 2, nil, nil
                     if close and #close == 0 then tier = nil; nofriend = nofriend + 1 end
+                    if circle and close and #close == 0 then tier = 3; alone = alone + 1 end
                     for _, x in ipairs(close or {}) do
                         local xk = tostring(x.id)
                         local inside = d.members[xk] ~= nil
@@ -946,8 +963,10 @@ function recreation_tick(max, days, dry_run, txt, friends, friend_days, release,
         end)
         for _, c in ipairs(fc) do
             if fcount >= friends then break end
-            if not d.members[tostring(c.u.id)] and admit(c.u) then
+            local company = c.tier ~= 3 or alone >= 2 and (fcount + 2 <= friends or next(d.alone or {}) ~= nil)
+            if company and not d.members[tostring(c.u.id)] and admit(c.u) then
                 d.friends[tostring(c.u.id)] = true
+                if c.tier == 3 then d.alone = type(d.alone) == 'table' and d.alone or {}; d.alone[tostring(c.u.id)] = true end
                 fcount = fcount + 1
                 table.insert(added, (txt or tostring)(dfhack.units.getReadableName(c.u)) .. ' (for friends)')
                 local p = c.pal
@@ -974,7 +993,17 @@ function recreation_tick(max, days, dry_run, txt, friends, friend_days, release,
                 if w then table.insert(sc, {u = u, f = w}) end
             end
         end
-        table.sort(sc, function(a, c) if a.f ~= c.f then return a.f < c.f end return a.u.id < c.u.id end)
+        if circle then                -- who has a close friend inside, or among those who may come, before who has none
+            local may = {}
+            for _, c in ipairs(sc) do may[c.u.id] = true end
+            for _, c in ipairs(sc) do
+                c.near = 1
+                for _, x in ipairs(close_friends(c.u, by_hf) or {}) do
+                    if d.members[tostring(x.id)] or may[x.id] then c.near = 0 end
+                end
+            end
+        end
+        table.sort(sc, function(a, c) if a.near ~= c.near then return a.near < c.near end if a.f ~= c.f then return a.f < c.f end return a.u.id < c.u.id end)
         for _, c in ipairs(sc) do
             if scount >= soldiers then break end
             if admit(c.u) then
@@ -998,7 +1027,8 @@ function recreation_tick(max, days, dry_run, txt, friends, friend_days, release,
     local idle = #added == 0 and #released == 0 and not out_why and count + fcount + scount == 0
     return {ok = true, unchanged = idle or nil, burrow_id = b.id, tiles = tiles, added = added, released = released,
             members = count + fcount + scount, dry_run = dry_run or nil, out_why = out_why,
-            labors_off = laboff > 0 and laboff or nil, no_close_friend = nofriend > 0 and nofriend or nil}
+            labors_off = laboff > 0 and laboff or nil, no_close_friend = nofriend > 0 and nofriend or nil,
+            left_out = left}
 end
 
 -- (0.105.97) squad `sid` back on duty (act_squad_routine): its soldiers in

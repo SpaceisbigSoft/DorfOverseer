@@ -735,10 +735,11 @@ function get_justice()
             if (pu.prison_counter or 0) > 0 and #out.prisoners < 20 then
                 local u = punished_unit(pu)
                 if u and not dfhack.units.isDead(u) then
-                    local th = 0
+                    local th, hu = 0, nil
                     pcall(function() th = u.counters2.thirst_timer end)
+                    pcall(function() hu = u.counters2.hunger_timer end)       -- (0.111)
                     table.insert(out.prisoners, {id = u.id, name = txt(dfhack.units.getReadableName(u)),
-                                                 thirst = th, days = pu.prison_counter})
+                                                 thirst = th, hunger = hu, days = pu.prison_counter})
                 end
             end
         end

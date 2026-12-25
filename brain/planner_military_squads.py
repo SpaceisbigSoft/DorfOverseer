@@ -167,7 +167,8 @@ def soldiers_wanted(s: dict, citizens: int, cfg: dict, idle: bool = False, memor
     adults = _d(s.get("dwarves")).get("adults")
     adults = min(adults, citizens) if isinstance(adults, int) and not isinstance(adults, bool) else citizens
     if adults >= cfg.get("guard_min_adults", 15):
-        want = max(want, cfg.get("guard_min_soldiers", 3))
+        from planner_guests import guard as with_guests       # (0.111) more of them while visitors walk in and out
+        want = max(want, with_guests(s, cfg, adults, cfg.get("guard_min_soldiers", 3), memory))
     # (0.106.2) a small fort's standing guard, and the floor past the civilian cap for a
     # danger here or just gone. B's 11 dwarves, five goblins at the gate (the bench, 23
     # Dec): floor 3, cap 11 - 12 civilians = 0: "the squads are filled", and none was made

@@ -313,7 +313,7 @@ def record(action, reply, memory, now) -> None:
                 book["thirst"][uid]["n"] = (_num(book["thirst"][uid].get("n")) or 0) + 1
     if isinstance(book.get("care"), dict):
         import planner_care_effect as CE
-        CE.opened(book["care"], a, now, r.get("_rule"))
+        CE.opened(book["care"], a, now, r.get("_rule"), r)
 
 
 def off(s, ctx, proposals, notes) -> None:

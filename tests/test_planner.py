@@ -10845,7 +10845,13 @@ def _():
 @test("0.105.4 review: only visitors OUTSIDE count as shut out (a tavern's 20+ inside don't)")
 def _():
     assert "visitors shut out" not in _vanished(1, visitors=39)              # all inside: the day's wait instead
-    assert "39 visitors shut out" in _vanished(1, visitors=39, visitors_outside=39)
+    # (0.111 openfort, the owner: guests are never a reason to open a gate) they wait the day like everybody
+    assert "visitors shut out" not in _vanished(1, visitors=39, visitors_outside=39)
+    PLANNER_CONFIG["taverns_guests_on"], was = False, PLANNER_CONFIG["taverns_guests_on"]
+    try:
+        assert "39 visitors shut out" in _vanished(1, visitors=39, visitors_outside=39)
+    finally:
+        PLANNER_CONFIG["taverns_guests_on"] = was
     assert "visitors shut out" not in _vanished(1, visitors=39, visitors_outside=3)
 
 

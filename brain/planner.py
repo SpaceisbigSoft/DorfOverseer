@@ -258,7 +258,8 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
     _guard(_calm_burrow_rule, s, cfg, proposals, notes, memory)
 
     # 2. Drink ------------------------------------------------------------
-    def _drink_rule():
+    from planner_guests import mouths          # (0.111) an open fort's residents eat and drink too, its visitors are served drink
+    def _drink_rule(citizens=mouths(s, citizens, cfg, True)):
         if can_use("stocks", "orders"):
             per_job = cfg["drinks_per_job"]
             drink, pending = st.get("drink", 0), queued(s, BREW_RECIPES) * per_job
@@ -381,7 +382,7 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
     _guard(_drink_fruit_rule)
 
     # 3. Food --------------------------------------------------------------
-    def _food_rule():
+    def _food_rule(citizens=mouths(s, citizens, cfg)):
         if can_use("stocks", "orders"):
             per_job = cfg["meals_per_job"]
             meals, pending = st.get("prepared_meals", 0), queued(s, MEAL_RECIPES) * per_job
