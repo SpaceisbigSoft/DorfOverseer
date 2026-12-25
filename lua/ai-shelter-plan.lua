@@ -1153,8 +1153,6 @@ function report(txt, tier)
     table.sort(sig)
     local pick_sig = cur and table.concat(cur.levels, ',') or 'whole'
     local signature = table.concat(sig, ',') .. '|' .. pick_sig .. '|' .. lo .. '-' .. hi
-    -- (0.110, 2.7) a day report walks as a pulse does while no danger is inside, as a full one when one is
-    if tier == 'day' then tier = MEMO and inside_any(MEMO.grid, list) and 'daily' or 'pulse' end
     local budget = shelter_budget(tier, MEMO ~= nil)
     local dsig = danger_sig(list)
     local m = MEMO

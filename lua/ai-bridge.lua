@@ -501,7 +501,7 @@ build_state_body = function(include_units, tier, extra)
         end
     end
     local ctx = {tier = tier}       -- (0.105.48, A1) a section may budget its walk by the tier
-    if added and #added >= 10 then ctx.tier = 'day' end      -- (0.110 2.7) a pulse with the most of a full report beside it (brain/report_keep.py)
+    if added and #added >= 10 then ctx.tier = 'day' end      -- (0.110 2.7) most of a full report: the shelter's walk has its budget
     local clock = os.clock
     local t0 = clock()
     local okb, mb0 = pcall(collectgarbage, 'count')      -- (0.110) DFHack's Lua memory before and after, KB
