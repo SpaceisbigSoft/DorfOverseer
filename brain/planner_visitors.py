@@ -71,6 +71,14 @@ def _pending_ids(pt: dict, kind: str) -> list:
             if isinstance(e, dict) and isinstance(e.get("id"), int) and petition_kind(e) == kind]
 
 
+def _part(book: dict, name: str) -> dict:
+    """(0.111) A dict inside a kept dict. The game's save gives an empty {} back as []: every note of a standing order
+    you changed then failed, unseen, for good."""
+    if not isinstance(book.get(name), dict):
+        book[name] = {}
+    return book[name]
+
+
 def orders_set_by_ai(s: dict, memory, wanted: dict, now: int) -> None:
     """(r10 p1) The AI set DF's petition standing orders (planner_record):
     what it set (a later different reading is yours), and for each kind set
@@ -84,11 +92,11 @@ def orders_set_by_ai(s: dict, memory, wanted: dict, now: int) -> None:
     for k, v in wanted.items():
         if k not in PETITION_KINDS or v not in (0, 1):
             continue
-        po.setdefault("set", {})[k] = v
+        _part(po, "set")[k] = v
         _d(po.get("yours")).pop(k, None)
         if v == 1:
-            po.setdefault("at", {})[k] = now
-            po.setdefault("before", {})[k] = _pending_ids(pt, k)[:50]
+            _part(po, "at")[k] = now
+            _part(po, "before")[k] = _pending_ids(pt, k)[:50]
             _d(po.get("swept")).pop(k, None)
         else:
             _d(po.get("at")).pop(k, None)
@@ -114,7 +122,7 @@ def note_petition_orders(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> None:
     st = _d(po.get("set"))
     for k, v in list(st.items()):
         if orders.get(k) in (0, 1) and orders.get(k) != v:
-            po.setdefault("yours", {})[k] = now
+            _part(po, "yours")[k] = now
             del st[k]
             _d(po.get("at")).pop(k, None)
             _d(po.get("before")).pop(k, None)
@@ -126,7 +134,7 @@ def note_petition_orders(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> None:
         if now - t >= cfg["r10p1_orders_sweep_days"] * TICKS_PER_DAY:
             if ids:                                  # nothing waited before: nothing to learn
                 still = set(_pending_ids(pt, k))
-                po.setdefault("swept", {})[k] = not any(i in still for i in ids)
+                _part(po, "swept")[k] = not any(i in still for i in ids)
             before.pop(k, None)
 
 
@@ -404,7 +412,7 @@ def residency_verdict(e: dict, s: dict, cfg: dict, stance: str, memory=None) -> 
         return False, "a performer, and the fort has no tavern"
     if kind == "scholar" and not count.get("LIBRARY"):
         return False, "a scholar, and the fort has no library"
-    if kind in ("other", "sanctuary") and o < 0:
+    if kind == "other" and o < 0:          # (0.111: not who seeks sanctuary: DF's order takes those from -30 on, likewise)
         return False, f"the fort keeps to itself (Outsiders {o}) and the visitor brings nothing it needs"
     return True, f"Outsiders {o}, room for a guest" + ("" if kind in ("other", "sanctuary") else f", a {kind.replace('_', ' ')}")
 
@@ -1040,7 +1048,8 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
     was = was if isinstance(was.get("until"), int) else {}
     swamp = None if closed or ours else visitor_shut(s, memory, cfg)
     wary = None if closed or ours else stranger_shut(s, memory, cfg)       # (0.105.30 live fixes)
-    claimed = None if closed or ours else claimed_shut(s, memory, cfg)     # (r1 g7) artifacts heroes come for
+    # (0.111) never in a fort open to all visitors (the owner, 25 Dec: claimed artifacts shut no open door)
+    claimed = None if closed or ours or open_fort(s, cfg, memory) else claimed_shut(s, memory, cfg)     # (r1 g7) artifacts heroes come for
     danger = None if closed else visitor_danger(s, memory, cfg)    # (item6) the library's one reason
     lib_shut = bool(closed or ours or danger)
     now = abs_tick(s)

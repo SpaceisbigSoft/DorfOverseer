@@ -292,4 +292,35 @@ def _():
     assert V.heist_lockout_days(s, CFG, f.m) == V.heist_lockout_days(f.report(), CFG) == 28
 
 
+
+@test("the sliders' reader: a save that gave empty dicts back as [] loses no note of the orders; sanctuary is taken by the verdict as by "
+      "the order; claimed artifacts shut no door of an open fort even with planner_taverns off")
+def _():
+    f = Abbey()
+    f.m.petition_orders = {"set": [], "at": [], "before": [], "swept": [], "yours": []}
+    s = f.report()
+    V.orders_set_by_ai(s, f.m, {"performer": 1, "scholar": 0}, 1000)
+    assert f.m.petition_orders["set"] == {"performer": 1, "scholar": 0} and f.m.petition_orders["at"] == {"performer": 1000}
+    f.m.petition_orders["yours"] = []
+    s["petitions"]["orders"]["performer"] = 0                  # changed by you
+    V.note_petition_orders(s, f.m)
+    assert list(f.m.petition_orders["yours"]) == ["performer"], f.m.petition_orders
+    s["settings"]["traits"]["outsiders"] = -20
+    s["stocks"].update(drink=5000, prepared_meals=5000)
+    was, V.residency_room = V.residency_room, lambda *_a: None
+    try:
+        pet = {"id": 9, "type": "Residency", "reason": "seek_sanctuary", "applicant": {"unit": 7, "hf": 5, "on_map": True}}
+        assert V.petition_orders_wanted(s, CFG)["sanctuary"] == 1 and V.residency_verdict(pet, s, CFG, "weigh")[0] is True
+        assert V.residency_verdict({**pet, "reason": "whim"}, s, CFG, "weigh")[0] is False
+    finally:
+        V.residency_room = was
+    from test_110_taverns_doors import raw
+    cfg = {**CFG, "taverns_on": False}
+    f = Abbey("a-y256-autumn")
+    f.s["artifacts"] = raw()["artifacts"]
+    assert V.claimed_shut(f.report(), f.m, cfg), "someone may come for one"
+    f.run(4, cfg)
+    assert set(f.doors().values()) == {"everybody"}, f.doors()
+
+
 finish()
