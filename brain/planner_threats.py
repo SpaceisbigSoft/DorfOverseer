@@ -57,6 +57,7 @@ THREAT_CONFIG = {
     "undead_near": 30,                       # the walking dead this close to a dwarf: the alarm
     "evil_cloud_near": 40,                   # an evil cloud this close to a dwarf out on the surface
     "surface_danger_near": 40,               # a great danger this close to a dwarf out there
+    "rare_dangers_on": False,                # (0.110, 2.5) answers to a vampire and to risen dead that could not work, mended
     "reanimate_corpses": 5,                  # bodies lying out in a reanimating land: rotted away
     "reanimation_cooldown_ticks": 7 * 1200,
     "moon_days": 25.85,                      # (0.106 weres) DF's moon: 403,200 / 13 = 31,015 ticks from one full moon to the next
@@ -531,6 +532,9 @@ def _interrupters(s, cfg, t, memory, proposals, notes):
                          + " | ".join(bits))
 
 
+UNDEAD_FAR = 40         # tiles: the walking dead this far off don't hold up the rotting of the bodies
+
+
 def _undead(s, cfg, t, proposals, notes):
     u = _d(t.get("undead"))
     if int(u.get("undead") or 0):
@@ -539,8 +543,15 @@ def _undead(s, cfg, t, proposals, notes):
         n = int(u.get("surface_corpses") or 0)
         if n:
             notes.append(f"the land here raises its dead: {n} body/bodies lie outside")
-        if (n >= _c(cfg, "reanimate_corpses") and not reachable_threats(s, _traits(s), cfg)
-                and not int(u.get("undead") or 0)):
+        # (0.110, 2.5) in such a land some of the dead always walk the surface, so "none on the map" never came and
+        # the bodies went on rising: only those near the dwarves, or whose distance isn't read, hold it up
+        dead = int(u.get("undead") or 0)
+        if dead and cfg.get("rare_dangers_on", True) is not False:
+            rows = [x for x in _l(u.get("list")) if isinstance(x, dict)]
+            if len(rows) >= min(dead, 10):
+                dead = sum(1 for x in rows if x.get("can_reach_dwarves") is not False
+                           and not (_num(x.get("distance")) and x["distance"] > UNDEAD_FAR))
+        if n >= _c(cfg, "reanimate_corpses") and not reachable_threats(s, _traits(s), cfg) and not dead:
             proposals.append(Proposal("reanimation", {"type": "prune_remains"},
                                       f"{n} bodies lie outside in a land that raises its dead: rot them away "
                                       "before they walk (entombed dead are kept)", 4))
