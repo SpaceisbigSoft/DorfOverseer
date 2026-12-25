@@ -223,7 +223,7 @@ if R.LuaRuntime is not None:
             end
             env.os = setmetatable({time = function() return H.now end}, {__index = os})
             env.io = setmetatable({open = function(...) OPENS = OPENS + 1; return io.open(...) end}, {__index = io})
-            env.dfhack_flags = {}
+            env.dfhack_flags, env.FEATURE_ERRORS = {}, nil
             H.env = env
             local chunk
             function H.fresh() chunk = assert(load(src, '@' .. dir .. '/ai-bridge.lua', 't', env)) end
