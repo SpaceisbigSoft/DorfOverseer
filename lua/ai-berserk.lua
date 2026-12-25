@@ -138,7 +138,7 @@ end
 -- somebody read as berserk once and not yet twice?
 function unsure()
     for _, r in pairs(state().seen) do if r.n < CONFIRM then return true end end
-    return on() and state().near == true
+    return on() and (state().near or state().close) == true
 end
 
 -- A strange mood whose clock is nearly out: at 0 DF drives him mad (D and F, 5 Dec: berserk
@@ -591,11 +591,11 @@ local function draft(S, u, t, men, need)
         local okw, cursed = pcall(function() return reqscript('ai-threats').were_cursed(c) end)
         if fit(c) and dfhack.units.isAdult(c) and c.military.squad_id == -1 and not mothers[c.id] and groups[group(c.pos)]
                 and okh and not held and okw and not cursed and not Mi.draft_bar(c) then
-            table.insert(cands, {u = c, v = arms(c), d = far(c.pos, u.pos) + 3 * math.abs(c.pos.z - u.pos.z)})
+            table.insert(cands, {u = c, v = arms(c), r = near('coming', 'ready', c) ~= false, d = far(c.pos, u.pos) + 3 * math.abs(c.pos.z - u.pos.z)})
         end
     end
     -- (0.109.1) the best fighters first; of two alike the one without an office
-    table.sort(cands, function(a, b) return a.v > b.v or a.v == b.v and (a.d < b.d or a.d == b.d and a.u.id < b.u.id) end)
+    table.sort(cands, function(a, b) if a.r ~= b.r then return a.r end return a.v > b.v or a.v == b.v and (a.d < b.d or a.d == b.d and a.u.id < b.u.id) end)
     if #cands < least then S.draft_why = 'fewer than two adults fit for it' return end
     -- how many: two, and more with a weapon on them while they are too weak for him
     local want = least
@@ -803,7 +803,7 @@ local function finish(S)
     end
     near('over', S)
     posts_off(S)
-    S.bouts, S.spot, S.trace_n, S.trace_at, S.lent = nil, nil, nil, nil, nil
+    S.close, S.bouts, S.spot, S.trace_n, S.trace_at, S.lent = nil, nil, nil, nil, nil, nil
     if next(S.drafted) ~= nil then send_home(S) end
     S.rows, S.cut_at, S.cut_tick, S.found = {}, {}, nil, nil
     S.alarm_done, S.alarm_next, S.alarm_tries, S.draft_next, S.draft_why = nil, nil, nil, nil, nil
@@ -863,7 +863,7 @@ local function goers(S, b, u, men, his, at, crowd, t)
             for _, m in ipairs(still) do if not m.bow then table.insert(melee, m) end end
             return crowd and enough(melee, his, his_w, at) and melee or still
         end
-        b.go, b.back, b.since, b.late, b.called, b.held = nil, t, stay and b.since or t, nil, nil, nil
+        b.go, b.back, b.since, b.late, b.called, b.held = nil, t, stay and math.max(b.since, t - LATE / 2) or t, nil, nil, nil
         if stay then S.spot = nil end                         -- (a new one, near where he is now)
         say('back', (stay or ('%d left of those sent, strength %.1f against %.1f'):format(#still, p, his)) .. ': called back to go together')
     end
@@ -875,6 +875,8 @@ local function goers(S, b, u, men, his, at, crowd, t)
     end
     local span = at and SPAN_HELP or SPAN
     local function ok(set) return enough(set, his, his_w, at) end
+    -- (0.109.4) nobody near him: no hurry, they go in from close by as one
+    if not at and t - b.since < LATE and near('coming', 'free', S, u, others(u)) == false then return near('coming', 'knot', S, b, men, his_w, ok, t) end
     local armed = with_weapon(men)
     if crowd then
         local melee = {}
@@ -882,7 +884,10 @@ local function goers(S, b, u, men, his, at, crowd, t)
         if party(with_weapon(melee), S.spot, span, ok) then men, armed = melee, with_weapon(melee) end
     end
     local got = party(armed, S.spot, span, ok)
-    if got and (#got > 1 or his_w) then return got end
+    if got and (#got > 1 or his_w) then
+        if not at and t - b.since >= LATE then b.late = true end   -- (0.109.4) waited long enough: not called back again
+        return got
+    end
     local now_ = near('rush', S, b, u, men, his, at, crowd, others(u))
     if now_ then return now_ end
     -- one alone, or none: his hands empty, or nobody armed: the empty-handed go along
@@ -900,7 +905,7 @@ local function goers(S, b, u, men, his, at, crowd, t)
 end
 
 -- The floors SPOT_MIN to RING steps' walk from him (through the doors we locked), RING_TILES looked over at most
-local function ring(S, u)
+local function ring(S, u, least)
     local out, seen, queue, head, Basic = {}, {}, {}, 1, df.tiletype_shape_basic
     local function shape(x, y, z)
         return df.tiletype_shape.attrs[df.tiletype.attrs[dfhack.maps.getTileType(x, y, z)].shape].basic_shape
@@ -916,7 +921,7 @@ local function ring(S, u)
         local p = queue[head]
         head = head + 1
         local kind, g, door = shape(p.x, p.y, p.z), group(p), ours[p.x .. ',' .. p.y .. ',' .. p.z]
-        if p.d >= SPOT_MIN and kind == Basic.Floor then table.insert(out, p) end
+        if p.d >= (least or SPOT_MIN) and kind == Basic.Floor then table.insert(out, p) end
         if p.d < RING then
             for dy = -1, 1 do for dx = -1, 1 do
                 local q = group({x = p.x + dx, y = p.y + dy, z = p.z})
@@ -939,6 +944,8 @@ local function find_spot(S, u, men, list)
     local groups = {}
     for _, m in ipairs(men) do groups[group(m.u.pos)] = true end
     if #men == 0 then groups = groups_of(S, u) end
+    local by = near('coming', 'spot', S, u, groups, ring)      -- (0.109.4) nobody near him: close by, or at his shut door
+    if by then return by end
     local function away(p)
         local d
         for _, x in ipairs(S.found or {u}) do local a = apart(p, x.pos); if not d or a < d then d = a end end
@@ -984,14 +991,16 @@ local function gather(S, u, rows, men, list)
             local there = ok and type(got) == 'table' and (got.ok or tostring(got.error):find('stands there already', 1, true))
             if there then
                 table.insert(out, r.id)
-                local q = S.posts[r.id]
+                local q, r_new = S.posts[r.id], nil
                 if not q or q.x ~= p.x or q.y ~= p.y or q.z ~= p.z then
                     S.posts[r.id], new = {x = p.x, y = p.y, z = p.z}, true
                     local all = {}
                     for _, m in ipairs(r.men) do all[m.u.id] = true end
                     pcall(function() reqscript('ai-feat-muster').free(r.id, all) end)
                     pcall(function() reqscript('ai-feat-muster').others_let_go(r.id) end)
+                    r_new = true
                 end
+                near('coming', 'keep_off', S, u, r, list, r_new)
             else
                 S.gather_why = tostring(ok and type(got) == 'table' and got.error or got):sub(1, 120)
             end
@@ -1006,25 +1015,7 @@ local function gather(S, u, rows, men, list)
     return out
 end
 
--- who is where, with what, under which order: the only way to tell from a run what each did
-local function trace(S, u, men, b, t)
-    if S.trace_at and t - S.trace_at < TRACE_EVERY and t >= S.trace_at or (S.trace_n or 0) >= TRACE_MAX then return end
-    S.trace_at = t
-    local out = {}
-    for _, m in ipairs(men) do
-        local own = is(function()
-            for _, pos in ipairs(M().fort_squad(m.u.military.squad_id).positions) do
-                if occupant(pos) == m.u then return #pos.orders > 0 end
-            end
-            return false
-        end)
-        table.insert(out, ('%d %s x%d y%d z%d%s%s'):format(m.u.id, m.w or 'bare', m.u.pos.x, m.u.pos.y, m.u.pos.z,
-            b.go and b.go[m.u.id] and ' sent' or '', own and ' own order' or '') .. (near('doing', m.u, u) or ''))
-    end
-    for _, s in ipairs(near('absent', u, men) or {}) do table.insert(out, s) end
-    local text = ('he x%d y%d z%d; '):format(u.pos.x, u.pos.y, u.pos.z) .. table.concat(out, '; ')
-    if text ~= S.trace_was then S.trace_was, S.trace_n = text, (S.trace_n or 0) + 1; say('men', text) end
-end
+local function trace(...) near('trace', ...) end
 
 local function as_one(S, u, t, row, list, at)
     S.bouts = S.bouts or {}
@@ -1093,7 +1084,7 @@ local function as_one(S, u, t, row, list, at)
         for _, r in ipairs(sent) do
             for _, m in ipairs(r.men) do
                 if not r.go[m.u.id] and not r.bare then
-                    local p = (m.wait or not S.spot) and m.u.pos or S.spot
+                    local p = near('coming', 'off_spot', S, u, r.men, list) or (m.wait or not S.spot) and m.u.pos or S.spot
                     r.bare = {x = p.x, y = p.y, z = p.z, go = r.go, rest = true}
                 end
             end

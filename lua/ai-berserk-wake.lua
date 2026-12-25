@@ -9,17 +9,17 @@
 --
 -- How DF marks it: job Sleep, and counters.unconscious ("ko") above 0, the same counter as one knocked out (seen on
 -- the bench, 24 Dec 19:51: a soldier with job Sleep failed ai-berserk's `fit`, which asks for that counter at 0).
--- How he is woken, one try for each soldier and berserk, in two steps:
---   1. his Sleep job is told that it is done (completion_timer 0: DF then ends the job by itself, as at the end of
---      any sleep; DFHack's siren.lua and full-heal.lua do the same). Nothing else is written;
---   2. READ ticks later, only if he is still out: the counter to 0, as siren.lua does at once. Not when it has RISEN
---      since (knocked out meanwhile), nor when he is hurt by now, nor when he isn't needed any more.
--- siren.lua is marked "unavailable" for DF 50 and later, so neither step is proven on 53.17:
--- it is read back at each look and said: `woke` (after how long, by which step) or `sleeps on` (with job, timer and counter). Nothing is tried again.
+-- How he is woken, one try for each soldier and berserk: his Sleep job is told that it is done (completion_timer 0: DF
+-- ends the job by itself, as at the end of any sleep; DFHack's siren.lua and full-heal.lua do the same).
+-- Six runs of 24 Dec 21:21: four of eight woke within 25 ticks, one more lost the job and had a new Sleep job. Two of the
+-- four slept again at the next `men` line, one later; the fourth was off to fetch gear. So DF gives a tired one a new
+-- Sleep job (inferred), kill order or not. The counter written to 0 as well, as siren.lua does, woke none of three: taken
+-- out. His tiredness is not touched: that would be a need written away.
+-- Read back at the looks and said: `woke`, or `sleeps on` with the job (the same or a new one), timer, counter, tiredness.
 -- Off: safety_berserk_wake_on; berserk_kill{wake = false}.
 --@ module = true
 
-READ = 20                      -- ticks after a step before it is judged (the looks are 25 apart)
+READ = 20                      -- ticks after it before it is judged (the looks are 25 apart)
 -- anything of this above 0 beside `unconscious`: he may be out for that, not asleep
 HURT = {'winded', 'stunned', 'webbed', 'suffocation', 'pain', 'nausea', 'dizziness'}
 HURT2 = {'paralysis', 'numbness', 'fever'}
@@ -56,26 +56,23 @@ function bar(v)
     if not ok or sick then return ok and 'a patient' or 'can\'t tell whether he is a patient' end
 end
 
--- what became of those asked; `needed`: step 2 may be taken
-local function read_back(S, t, needed)
+local function tired(v) return num(function() return v.counters2.sleepiness_timer end) end
+local function id_of(v) return num(function() return job(v).id end) end
+
+-- what became of those asked
+local function read_back(S, t)
     for id, w in pairs(S.woken or {}) do
         local v = df.unit.find(id)
         if not v or dfhack.units.isDead(v) then w.over = true
         elseif not w.over and out(v) <= 0 and kind(job(v)) ~= 'Sleep' then
             w.over, w.up = true, true
-            say('woke', ('%d %d ticks after, %s%s'):format(id, t - w.at, w.second and 'the counter cleared' or 'his Sleep job ended',
-                w.told and ' (or by himself)' or ''))
-        elseif not w.over and not w.told and t - (w.second or w.at) >= READ then
-            local now_ = ('%s, timer %d, unconscious %d (%d before)'):format(kind(job(v)), timer(v), out(v), w.out)
+            say('woke', ('%d %d ticks after, his Sleep job ended%s (tired %d)'):format(id, t - w.at, w.told and ', or by himself' or '', tired(v)))
+        elseif not w.over and not w.told and t - w.at >= READ then
+            w.told = true
+            local same = kind(job(v)) ~= 'Sleep' and '' or id_of(v) == w.job and ' (the same job)' or ' (a new job)'
             local hurt = bar(v)
-            if needed and not w.second and kind(job(v)) ~= 'Rest' and out(v) > 0 and out(v) <= w.out and not hurt then
-                w.second = t
-                v.counters.unconscious = 0
-                say('wake again', id .. ' still out: ' .. now_ .. '; the counter cleared')
-            else
-                w.told = true
-                say('sleeps on', id .. ': ' .. now_ .. (hurt and ', ' .. hurt or ''))
-            end
+            say('sleeps on', ('%d: %s%s, timer %d, unconscious %d (%d before), tired %d%s'):format(id, kind(job(v)), same, timer(v), out(v), w.out,
+                tired(v), hurt and ', ' .. hurt or ''))
         end
     end
 end
@@ -84,7 +81,7 @@ end
 function look(S, u, t, men, his, at)
     if S.woken_for ~= u.id and not (S.woken_for and S.seen[S.woken_for]) then S.woken, S.woken_for = {}, u.id end
     if S.woken_for ~= u.id then return end                    -- (two berserk at a time: the first)
-    if not on() then return read_back(S, t, false) end
+    if not on() then return read_back(S, t) end
     local armed, all, have = {}, {}, {}
     for _, m in ipairs(men) do
         have[m.u.id] = true
@@ -93,7 +90,7 @@ function look(S, u, t, men, his, at)
     end
     local his_w = B().TOOLS.weapon_of(u) ~= nil
     local function enough(list) return B().enough(list, his, his_w, at) == true end
-    read_back(S, t, not enough(armed))
+    read_back(S, t)
     local rows = {}
     for _, v in ipairs(S.asleep or {}) do
         local w = S.woken[v.id]
@@ -116,9 +113,9 @@ function look(S, u, t, men, his, at)
             return
         end
         local was = timer(v)
-        S.woken[id] = {at = t, out = out(v)}
+        S.woken[id] = {at = t, out = out(v), job = id_of(v)}
         job(v).completion_timer = 0
-        say('wake', ('%d %s, %d tiles from him: his Sleep job told it is done (timer %d, unconscious %d)'):format(id, m.w or 'bare', m.d, was, out(v)))
+        say('wake', ('%d %s, %d tiles from him: his Sleep job told it is done (timer %d, unconscious %d, tired %d)'):format(id, m.w or 'bare', m.d, was, out(v), tired(v)))
         table.insert(list, m)
         if list ~= all then table.insert(all, m) end
     end
@@ -136,6 +133,6 @@ end
 
 -- The berserk is over, or halted: those still waiting read a last time
 function over(S)
-    if S.woken then read_back(S, df.global.cur_year * 403200 + df.global.cur_year_tick, false) end
+    if S.woken then read_back(S, df.global.cur_year * 403200 + df.global.cur_year_tick) end
     S.woken, S.woken_for, S.let_lie, S.asleep = nil, nil, nil, nil
 end
