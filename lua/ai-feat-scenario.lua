@@ -1101,8 +1101,10 @@ end
 -- (0.109.2) A real siege, DF's own army (lua/ai-scenario-siege.lua)
 STAGE.siege = function(a, dry)
     local g = danger_about(false)
-    if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
-    return reqscript('ai-scenario-siege').stage(a, dry, {entrances = entrances, ordered = ordered, alarm_on = alarm_on})
+    local r = g and reject('there is already a threat on the map (' .. plain_name(g) .. ')')
+        or reqscript('ai-scenario-siege').stage(a, dry, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark})
+    if a.hold and r.error and not r.error:find('hold=', 1, true) then r.error = ('siege hold=%s: %s'):format(tostring(a.hold), r.error) end
+    return r
 end
 
 -- one request {op, run, args, dry, units, ids}. Never throws.

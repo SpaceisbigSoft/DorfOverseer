@@ -19,12 +19,13 @@
 --      numbers in objects DF made are changed: nothing is created (DFHack's army-controller-sanity
 --      plugin names what must agree: army.controller_id with its controller, and that is left alone)
 --   civ = <id>: that one alone; min_citizens (60): a younger fort is refused
+--   hold = 'inside': the variant that lets a breach happen (see "the hold" below); off unless asked
 -- facts(): what came, tick by tick (the bench asks with every look): state 'waiting' | 'army' | 'here' |
 --   'over' | 'no_army', tried, sieges, raids, invaders (ever, alive, at most), roles, races, plans (what
 --   their paths go through, by DF's own record), digs, breach {tick, gates, race, role, cleared, ordered}.
 --
--- NOT KNOWN before the first run: whether DF sends an army for that event from 21-36 tiles (from 51-53,
--- over the water, it sent none on 25 Nov), and whether an army so led arrives.
+-- KNOWN since the first run (24 Dec 2026): for that event DF sent 50 goblins and dwarves of a civilisation
+-- whose nearest site by land is 36 tiles off, on the map on day 5.25. Not known: whether a led army arrives.
 --@ module = true
 
 local U = reqscript('ai-util')
@@ -36,6 +37,10 @@ OVER = 600                  -- no invader alive on the map this long: the siege 
 MARCH_FROM = 2              -- world tiles from the fort
 BLOCKS = 48                 -- an army's coordinates in a world tile (as ai-siege-invite's ARMY_SCALE)
 MIN_CITIZENS = 60
+
+HOLD_IN = 5                 -- (hold) so many invaders inside at once: the gates are the AI's again
+HOLD_GATES = 1200           -- (hold) or so long after the first of them
+HOLD_MAX = 14 * 1200        -- (hold) nobody inside so long after the first invader on the map: all is let go
 
 S = S or nil                -- the run under way (kept from one command to the next)
 
@@ -211,6 +216,106 @@ local function lead(run, m, t)
     return tr.queued
 end
 
+-- --- the hold (hold = 'inside') ---------------------------------------------------------
+--
+-- In the first run the squads met the army outside and beat it there, and with them kept in, the gates
+-- would have shut: neither alone lets anybody in. So both, and only until somebody is inside:
+--   * a kill order that names an invader of this siege is refused (ai-military's orders). At the first
+--     look (BEAT) with an invader inside that ends for good, wherever the invader ordered on stands
+--   * the surface gates' pieces are left as they are by the gate watcher, as the lure's are
+--     (ai-gates' lure_holds): until HOLD_IN are inside at once, or HOLD_GATES after the first
+-- All else is the AI's own throughout: alarm, shelter, stations inside, archers at the fortifications, traps.
+--
+-- No file of the bridge knows of this: two functions of two loaded modules are swapped in this game's
+-- memory, by a staging that only a marked copy gets, and put back at the hold's end. Nothing is saved.
+-- Each asks live() first, so a hold whose run is not this fort's, or whose looks have stopped, holds nothing.
+
+local function live(run)
+    if S ~= run or not run.hold or dfhack.isMapLoaded() ~= true then return false end
+    if not run.mark or try(run.tools.mark) ~= run.mark then return false end
+    local since = now() - run.looked
+    return since >= 0 and since <= 3 * BEAT and run.state ~= 'over' and run.state ~= 'no_army'
+end
+
+local function of_this_siege(run, id)
+    local u = df.unit.find(id)
+    if not u or u.invasion_id < run.first_id then return false end
+    for _, v in ipairs(df.global.plotinfo.invasions.list) do
+        if v.id == u.invasion_id then return v.civ_id >= 0 end
+    end
+    return false
+end
+
+-- one half let go for good: 'squads' or 'gates'
+local function let_go(run, half, why)
+    local h = run.hold
+    if h[half .. '_ended'] then return end
+    h[half .. '_ended'], h[half .. '_why'] = now(), why
+    if run.undo then pcall(run.undo[half]) end
+end
+
+local function hold_on(run)
+    local M, G = reqscript('ai-military'), reqscript('ai-gates')
+    local h, orders, holds = run.hold, M.orders, G.lure_holds
+    local function mine_orders(squad_id, kill, clear, stay_at)
+        if live(run) and not h.squads_ended and not clear then
+            for _, id in ipairs(kill or {}) do
+                if of_this_siege(run, id) then
+                    h.refused = h.refused + 1
+                    return {ok = false, rejected = true, error = 'the bench holds the squads in until an invader is inside (siege, hold=inside)'}
+                end
+            end
+        end
+        return orders(squad_id, kill, clear, stay_at)
+    end
+    local function mine_holds()
+        local was = holds()
+        if not live(run) or h.gates_ended then return was end
+        local out = {}
+        for id, v in pairs(was) do out[id] = v end
+        for _, e in ipairs(G.GATES.entrances or {}) do
+            if e.kind == 'surface' then for id in pairs(G.entrance_gate_ids(e)) do out[id] = true end end
+        end
+        return out
+    end
+    run.undo = {squads = function() if M.orders == mine_orders then M.orders = orders end end,
+                gates = function() if G.lure_holds == mine_holds then G.lure_holds = holds end end}
+    M.orders, G.lure_holds = mine_orders, mine_holds
+    return M.orders == mine_orders and G.lure_holds == mine_holds
+end
+
+-- after each look: is it time to let go?
+local function mind_hold(run)
+    local h, t = run.hold, now()
+    if not h then return end
+    local b = run.breach
+    if b then
+        let_go(run, 'squads', 'inside')
+        if #(run.within or {}) >= HOLD_IN or t - b.tick >= HOLD_GATES then let_go(run, 'gates', 'inside') end
+    end
+    local why = (run.state == 'over' or run.state == 'no_army') and run.state
+        or run.arrived and t - run.arrived >= HOLD_MAX and 'time' or nil
+    if why then
+        let_go(run, 'squads', why)
+        let_go(run, 'gates', why)
+    end
+end
+
+-- a surface way in that stands open now: without one there is nothing to keep open
+local function way_open(tools)
+    local rows = tools.entrances and tools.entrances()
+    if not rows then return nil end
+    local gated = {}
+    for _, e in ipairs(rows) do
+        gated[e.id] = true
+        if e.kind == 'surface' and e.shut == false then return true end
+    end
+    for _, e in ipairs(reqscript('ai-gates').GATES.entrances or {}) do
+        if e.kind == 'surface' and not gated[e.id] then return true end       -- (a way in with no gate)
+    end
+    return false
+end
+
 -- --- the look -------------------------------------------------------------------------
 
 local function names(enum, v) return tostring(enum[v] or v) end
@@ -296,7 +401,7 @@ local function look(run)
     local b = run.breach
     if b then
         b.most = math.max(b.most or 0, #within)
-        if not b.ordered and run.tools.ordered and #(run.tools.ordered(ids) or {}) > 0 then b.ordered = t end
+        if not b.ordered and run.tools.ordered and #(run.tools.ordered(within) or {}) > 0 then b.ordered = t end
         if #within == 0 then b.cleared = b.cleared or t elseif b.cleared then b.cleared = nil end   -- (in again)
     end
     if run.arrived then
@@ -322,10 +427,18 @@ end
 local function every(run)
     local function beat()
         if S ~= run or run.state == 'over' or run.state == 'no_army' then return end
+        run.looked = now()
         local ok, err = pcall(look, run)
+        if ok then ok, err = pcall(mind_hold, run) end
         if not ok then
             run.errors, run.error = (run.errors or 0) + 1, tostring(err):sub(1, 300)
-            if run.errors >= 20 then return end
+            if run.errors >= 20 then
+                if run.hold then
+                    let_go(run, 'squads', 'errors')
+                    let_go(run, 'gates', 'errors')
+                end
+                return
+            end
         end
         dfhack.timeout(BEAT, 'ticks', beat)
     end
@@ -338,7 +451,7 @@ function facts()
     return {state = r.state, way = r.way, since = r.tick, tried = r.tried, left = #r.left, sieges = r.sieges, raids = r.raids,
             army_at = r.army_at, arrived = r.arrived, siege_at = r.siege_at, last_seen = r.last_seen, alarm_at = r.alarm_at,
             total = r.total, alive = r.alive, most = r.most, roles = r.roles, races = r.races, plans = r.plans, digs = r.digs,
-            inside = r.within and #r.within or 0, inside_unread = r.inside_unread, breach = r.breach,
+            inside = r.within and #r.within or 0, inside_unread = r.inside_unread, breach = r.breach, hold = r.hold,
             errors = r.errors, error = r.error}
 end
 
@@ -349,6 +462,7 @@ function stage(a, dry, tools)
     if not least or least < 1 then return reject('siege: min_citizens is a number') end
     local only = a.civ ~= nil and math.tointeger(tonumber(a.civ)) or nil
     if a.civ ~= nil and not only then return reject('siege: civ is an id') end
+    if a.hold ~= nil and a.hold ~= 'inside' then return reject('siege: hold is inside, or left out') end
     if S and S.state ~= 'over' and S.state ~= 'no_army' then return reject('a siege is staged already') end
     local n = #dfhack.units.getCitizens(true, true)
     if n < least then return {ok = false, error = ('only %d citizens: a siege is for a grown fort (%d)'):format(n, least)} end
@@ -368,20 +482,34 @@ function stage(a, dry, tools)
         t = start_tile(fort_site())
         if not t then return {ok = false, error = 'no land beside the fort to lead the army to'} end
     end
+    local mark = a.hold and tools and tools.mark and try(tools.mark) or nil
+    if a.hold then
+        if not mark then return {ok = false, error = 'siege hold=inside: no scenario mark could be read: nothing is held'} end
+        if not way_open(tools) then
+            return reject('siege hold=inside: no surface way in reads open now: nobody could get in')
+        end
+    end
     if dry then
-        return {ok = true, dry_run = true, what = 'siege', way = way, civs = list, army = m and {id = m.army.id, size = m.n, civ = m.civ.id}}
+        return {ok = true, dry_run = true, what = 'siege', way = way, hold = a.hold, civs = list, army = m and {id = m.army.id, size = m.n, civ = m.civ.id}}
     end
     local was = {}
     local took, why = set_difficulty(was)
     if not took then return {ok = false, error = why, was = was} end
     local run = {way = way, tools = tools or {}, tick = now(), first_id = df.global.plotinfo.invasions.next_id, tried = {}, left = list,
-                 state = 'waiting', seen = {}, total = 0, alive = 0, roles = {}, races = {}, plans = {}, sieges = 0, raids = 0}
+                 state = 'waiting', seen = {}, total = 0, alive = 0, roles = {}, races = {}, plans = {}, sieges = 0, raids = 0,
+                 looked = now(), mark = mark, hold = a.hold and {what = a.hold, refused = 0} or nil}
     local good
     if way == 'event' then good = send(run, table.remove(list, 1)) else good = lead(run, m, t) end
     local tr = run.tried[1]
     if not good then return {ok = false, error = 'the army event or the army\'s goal did not read back', was = was, tried = run.tried} end
     S = run
+    if run.hold and try(hold_on, run) ~= true then
+        let_go(run, 'squads', 'errors')
+        let_go(run, 'gates', 'errors')
+        S = nil
+        return {ok = false, error = 'siege hold=inside: the hold did not take', was = was, tried = run.tried}
+    end
     every(run)
     return {ok = true, what = 'siege', units = {}, name = tr.name, way = way, civ = tr.id, race = tr.race, reach = tr.reach,
-            at_war = tr.at_war, army = tr.army, size = tr.size, was = was}
+            at_war = tr.at_war, army = tr.army, size = tr.size, hold = a.hold, was = was}
 end
