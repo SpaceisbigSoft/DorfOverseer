@@ -119,7 +119,7 @@ def _():
     assert sec()["later"] == 80 and sec()["spare"] == 50
     G.site(60, 9, 4)
     r = act(cap=20, drop=True)
-    assert r.dropped == 49 and sec()["later"] == 31 and sec()["spare"] is None, (r.dropped, sec())
+    assert r.dropped == 49 and sec()["later"] == 31 and sec().get("spare") is None, (r.dropped, sec())
     for i in range(200, 260):
         G.job(i, i, 9, 4)
     r = act(cap=20, drop=True)
