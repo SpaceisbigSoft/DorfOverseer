@@ -1,11 +1,11 @@
 """The metal a new soldier waits for (0.112, 3.2: dressed in 56 days).
 
-tools/dress_ledger.py over the four forts' six years (0.109, 24 Dec): 73 to 92% of the 120,000 soldier-days without greaves
-were places nothing was on order for; handed out and not worn, or lying free, were 4 to 10%. No iron, and why:
+tools/dress_ledger.py over the four forts' six years (0.109, 24 Dec): 81 to 93% of the 120,000 soldier-days without greaves
+were places nothing was on order for; handed out and not worn, or lying free, were 3 to 10%. No iron, and why:
 
   ore     the vein rule waits for under 50 tiles of digging to be left, and a growing fort always has more (182 in B). About 600
-          tiles of iron ore stood open in A and B: B mined it first in summer 255, after two years on 1 to 14 bars (16 days
-          later the forge ran, half a year later 61 of 63 had greaves); A and F never, C once. `ore_wanted`: while
+          tiles of iron ore stood open in A and B: B mined it first in summer 255, after a year and a half mostly under 15 bars (16 days
+          later the forge ran, half a year later 61 of 63 had greaves); A never, C once, F asked in its first year and was refused. `ore_wanted`: while
           the bars and the ore in store don't cover the bare places, a vein is mined whatever else waits.
   steel   makes pig iron of every iron bar over 6, and greaves ask for 10 (three pairs, 4 bars kept): `iron_held` keeps the
           bars the bare places need. Pig iron already made still becomes steel: that gives a bar more.
@@ -81,9 +81,10 @@ def ore_wanted(s: dict, memory, cfg: dict, metals) -> tuple[str, int, str] | Non
     metal = next((m for m in ("IRON", "COPPER") if m in metals), None)
     if have >= need or metal is None:
         return None
-    last = _int(_d(getattr(memory, "last_fired", None)).get("ore"))
-    if last is not None and 0 <= abs_tick(s) - last < int(cfg.get("gear_ore_days", 14)) * TICKS_PER_DAY:
-        return None
+    for rule in ("gear_ore", "ore"):                     # (the industry's own vein serves as well)
+        last = _int(_d(getattr(memory, "last_fired", None)).get(rule))
+        if last is not None and 0 <= abs_tick(s) - last < int(cfg.get("gear_ore_days", 14)) * TICKS_PER_DAY:
+            return None
     # not every tile leaves its ore: twice the tiles, ten at least
     n = min(int(cfg.get("gear_ore_most", 30)), max(10, 2 * math.ceil((need - have) / BARS_AN_ORE)))
     who = sum(bare(s).values())
@@ -99,3 +100,20 @@ def least(cfg: dict, row: dict, usual: int) -> int:
 def iron_gone(s: dict, cfg: dict, ore: int) -> bool:
     """No iron to come: copper serves shirts and helms too, and the limbs don't wait for them."""
     return on(cfg) and ore <= int(cfg.get("gear_iron_gone", 2)) and _bars(s).get("IRON", 0) <= int(cfg.get("gear_iron_gone", 2))
+
+
+def bare_ore(s, ctx, proposals: list, notes: list) -> None:
+    """(works) The vein, as a rule of its own: `ore` is an industry that waits in a crisis and for the digging."""
+    from planner_core import Proposal, _has_shop, _traits, mining_plan
+    cfg, b = ctx.cfg, _d(s.get("buildings"))
+    if (not on(cfg) or {"industry", "military", "labor", "buildings"} & set(_d(s.get("_errors")))
+            or not (_has_shop(b, "MetalsmithsForge") and _has_shop(b, "Smelter"))
+            or any(p.action.get("type") == "mine_ore" and p.action.get("metal") != "GEM" for p in proposals)):
+        return
+    ores = {k: v for k, v in _d(_d(s.get("industry")).get("ores")).items() if isinstance(v, dict) and (_int(v.get("tiles")) or 0) > 0}
+    mp = mining_plan(_traits(s) if isinstance(s.get("settings"), dict) else {}, cfg)
+    got = ore_wanted(s, ctx.memory, cfg, ores) if mp["veins"] else None
+    if got:
+        metal, n, why = got
+        proposals.append(Proposal("gear_ore", {"type": "mine_ore", "metal": metal, "count": min(n, int(mp["vein_tiles"]))},
+                                  f"{why}; {ores[metal]['tiles']} tiles of {metal.lower()} ore uncovered: mine the vein", 4))

@@ -11,7 +11,7 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, is_ranged, player_rules
 from planner_clothes import GEAR_CONFIG as CLOTHES_CONFIG, copper_limbs, leather_shop
-from planner_dress import CONFIG as DRESS_CONFIG
+from planner_dress import CONFIG as DRESS_CONFIG, bare_ore
 from planner_draft_guard import CONFIG as GUARD_CONFIG, note_danger
 from planner_draft_fight import CONFIG as FIGHT_CONFIG, note_hold
 from planner_military_few import CONFIG as FEW_CONFIG
@@ -317,11 +317,11 @@ FEATURE = {
     "name": "gear",
     "config": CONFIG,
     "rules": [("safety", far_mode), ("needs", tool_soldiers), ("needs", forge_first), ("needs", swap_near), ("needs", flask_give), ("works", even_barracks), ("works", drill_ground), ("works", train_rooms), ("works", flat_squads), ("works", life_rules), ("works", squad_kinds),
-              ("works", leather_shop), ("works", copper_limbs), ("filter", swap_brakes), ("filter", quivers_first), ("filter", calm_rooms)],
+              ("works", leather_shop), ("works", copper_limbs), ("works", bare_ore), ("filter", swap_brakes), ("filter", quivers_first), ("filter", calm_rooms)],
     "classes": {"arms_kit": "defence", "arms_kinds": "defence", "squad_kinds": "defence", "arms_bolts": "defence", "gear_tools": "defence", "gear_barracks": "defence",
                 "gear_barracks_move": "defence", "gear_mode": "defence", "gear_far_mode": "defence", "army_mode": "defence",
                 "squad_drink": "survival", "squad_share": "survival", "squad_merge": "defence", "clothes_home": "survival",
-                "gear_leather_shop": "defence", "gear_copper_limbs": "defence",
+                "gear_leather_shop": "defence", "gear_copper_limbs": "defence", "gear_ore": "defence",
                 "gear_now": "defence", "gear_flasks": "defence", "arms_near": "defence", "gear_drill": "defence", "gear_drill_zone": "defence"},
     "words": {"gear_flasks": "free flasks and waterskins to the soldiers without",
               "gear_now": "the soldiers' weapon first at the forge",
@@ -339,9 +339,9 @@ FEATURE = {
                "squad_drink": "lift the mood", "squad_share": "lift the mood", "squad_merge": "house the squads",
                "clothes_home": "clothes for all",
                "gear_mode": "arm and armour the soldiers", "gear_leather_shop": "arm and armour the soldiers",
-               "gear_copper_limbs": "arm and armour the soldiers", "gear_drill": "house the squads"},
+               "gear_copper_limbs": "arm and armour the soldiers", "gear_ore": "arm and armour the soldiers", "gear_drill": "house the squads"},
     "sections": {"gear_far": {}, "army": {}, "soldiers": {}},
-    "limit_exempt": ["gear_far_mode", "army_mode", "squad_drink", "gear_now", "arms_near", "gear_drill", "gear_leather_shop", "gear_copper_limbs"],   # (0.107 x3) seldom: no place taken from a gate
+    "limit_exempt": ["gear_far_mode", "army_mode", "squad_drink", "gear_now", "arms_near", "gear_drill", "gear_leather_shop", "gear_copper_limbs", "gear_ore"],   # (0.107 x3) seldom: no place taken from a gate
     "off": far_mode,
     "note_cycle": note,
     "record": record,

@@ -49,29 +49,31 @@ def fort(iron=8, ore=0, days=0, dig=182, **more):
 
 def industry(s, cfg=CFG, m=None):
     out, notes = [], []
-    planner._industry_rules(s, m or Memory(), cfg, 105, out, notes)
+    m = m or Memory()
+    planner._industry_rules(s, m, cfg, 105, out, notes)
+    D.bare_ore(s, NS(cfg=cfg, memory=m, traits={}), out, notes)
     return {p.rule: p for p in out}
 
 
 @test("bare soldiers and no iron: a vein is mined though 182 tiles of digging wait")
 def _():
-    p = industry(fort())["ore"]
+    p = industry(fort())["gear_ore"]
     assert p.action == {"type": "mine_ore", "metal": "IRON", "count": 20} and p.priority == 4, p.action
-    assert "ore" not in industry(fort(), OFF)                     # 0.111: 'dig' 182 is over the cap for good
-    assert "ore" not in industry(fort(iron=60))                   # the bars are there
-    assert "ore" not in industry(fort(ore=12))                    # the ore is
+    assert not {"ore", "gear_ore"} & set(industry(fort(), OFF))                     # 0.111: 'dig' 182 is over the cap for good
+    assert "gear_ore" not in industry(fort(iron=60))                   # the bars are there
+    assert "gear_ore" not in industry(fort(ore=12))                    # the ore is
     s = fort()
     s["civ_alert"] = True
-    assert "ore" not in industry(s)
+    assert "gear_ore" not in industry(s)
 
 
 @test("...once in a fortnight, copper where the rock has no iron")
 def _():
     s, m = fort(), Memory()
     m.last_fired["ore"] = abs_tick(s)
-    assert "ore" not in industry(fort(days=13), m=m) and "ore" in industry(fort(days=14), m=m)
+    assert "gear_ore" not in industry(fort(days=13), m=m) and "gear_ore" in industry(fort(days=14), m=m)
     s["industry"]["ores"].pop("IRON")
-    assert industry(s)["ore"].action["metal"] == "COPPER"
+    assert industry(s)["gear_ore"].action["metal"] == "COPPER"
     s["labor"]["miners"] = 0
     assert D.ore_wanted(s, Memory(), CFG, s["industry"]["ores"]) is None
 
@@ -190,6 +192,27 @@ def _():
             assert len(m.ext["gear"]["skill"]["200"] if "gear" in m.ext else T.gear_mem(m)["skill"]["200"]) == 1
     day = abs_tick(s) // 1200
     assert T.gain(T.gear_mem(m)["skill"]["200"], day, 5.1, 10, 56) == 0.6
+
+
+@test("lua: squad_power gives the shooters' crossbow skill beside each one's best")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    text = (ROOT / "lua" / "ai-military.lua").read_text(encoding="utf-8")
+    body = text[text.index("local function r1(x)"):text.index("weapons = next(weapons)")] + "}\nend\n"
+    r = LuaRuntime().execute("""
+df = {historical_figure = {find = function(i) return {unit_id = i} end}, unit = {find = function(i) return {id = i} end}}
+dfhack = {units = {isDead = function() return false end}}
+local FACTS = {{skill = 9, rskill = 4, ranged = true, ammo = 5, slots = {}}, {skill = 2, rskill = 5, ranged = true, ammo = 0, slots = {}},
+               {skill = 7, rskill = 0, ammo = 0, slots = {}}}
+local function soldier_facts(u) return FACTS[u.id] end
+local function soldier_power() return 1, 1 end
+local function coverage() return 1 end
+""" + body + """
+local p = squad_power({positions = {{occupant = 1}, {occupant = 2}, {occupant = 3}}})
+local q = squad_power({positions = {{occupant = 3}}})
+return p.bow .. '|' .. p.skill .. '|' .. tostring(q.bow)""")
+    assert r == "4.5|7.0|nil", r
 
 
 if __name__ == "__main__":
