@@ -863,12 +863,12 @@ local function goers(S, b, u, men, his, at, crowd, t)
             for _, m in ipairs(still) do if not m.bow then table.insert(melee, m) end end
             return crowd and enough(melee, his, his_w, at) and melee or still
         end
-        b.go, b.back, b.since, b.late, b.called, b.held = nil, t, t, nil, nil, nil
+        b.go, b.back, b.since, b.late, b.called, b.held = nil, t, stay and b.since or t, nil, nil, nil
         if stay then S.spot = nil end                         -- (a new one, near where he is now)
         say('back', (stay or ('%d left of those sent, strength %.1f against %.1f'):format(#still, p, his)) .. ': called back to go together')
     end
-    if b.back and t - b.back < BACK_TICKS and not at then return nil end
-    if not at then
+    if b.back and t - b.back < BACK_TICKS and not at and near('coming', 'wait', S, b, u, others(u)) ~= false then return nil end
+    if not at and t - b.since < LATE then                     -- (half a day waited: as they are)
         local free = {}
         for _, m in ipairs(men) do if not m.off then table.insert(free, m) end end
         men = free
@@ -1047,7 +1047,10 @@ local function as_one(S, u, t, row, list, at)
     local have = with_weapon(men)
     if b.gave then
         -- (given up: nobody is called again; the squads there are still go when they are enough)
-    elseif (armed == 0 or #have > 0 and not enough(near('coming', 'sure', have) or have, his, weapon_of(u) ~= nil, at)) and draft(S, u, t, have) then read() end
+    elseif armed == 0 or #have > 0 then
+        local sure = near('coming', 'sure', have) or have
+        if (armed == 0 or not enough(sure, his, weapon_of(u) ~= nil, at)) and draft(S, u, t, sure, #have > 0 and 0 or nil) then read() end
+    end
     if t - b.since >= LATE and #men < LATE_N and not b.called and not b.gave then
         b.called, S.draft_next = true, nil
         if draft(S, u, t, have, LATE_N - #men) then read() end

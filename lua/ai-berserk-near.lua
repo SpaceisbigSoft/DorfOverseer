@@ -80,10 +80,10 @@ local function among(u, list)
     return n
 end
 
--- of them the civilians
-function folk_near(u, list)
+-- of them the civilians, and those named in `also` {[id] = true}
+function folk_near(u, list, also)
     local folk = {}
-    for _, c in ipairs(list) do if c.military.squad_id == -1 then table.insert(folk, c) end end
+    for _, c in ipairs(list) do if c.military.squad_id == -1 or also and also[c.id] then table.insert(folk, c) end end
     return among(u, folk)
 end
 
@@ -122,7 +122,7 @@ function rush(S, b, u, men, his, at, crowd, list)
     elseif not S.shut then
         got, why = window(armed, RUSH_SPAN, 3, B().WIN * his), 'three or more near enough together'
         local careful = coming('on') == true
-        local people = (careful and folk_near or among)(u, list)
+        local people = careful and coming('folk', S, u, list) or among(u, list)
         -- (0.109.4) nobody near him: no hurry, and on a long way they string out
         if got and careful and people == 0 then
             local d
