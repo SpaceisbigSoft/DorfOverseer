@@ -477,6 +477,13 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
     -- 609 "1 open" before each of three seals) is said, "open or lost", and
     -- one that stands is locked again even when no tile or opening names it
     local open_or_lost = {}
+    -- (0.109.5) each one written down for the brain's journal, with who may have opened it (not one a lure holds open)
+    local okd, SD = pcall(reqscript, 'ai-seal-doors')
+    SD = not dry_run and okd and type(SD) == 'table' and SD or nil
+    local seen, held_open = {}, SD and lure_open_ids() or {}
+    local function see(b, id, why)
+        if SD and not seen[id] and not held_open[id] then pcall(function() seen[id] = SD.look(b, id, why) end) end
+    end
     local function where(b, id)
         local ok, w = pcall(function() return ('x%d y%d z%d'):format(b.centerx, b.centery, b.z) end)
         return ok and w or ('building ' .. tostring(id))
@@ -486,10 +493,12 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
         b = okb and b or nil
         if not b then
             table.insert(open_or_lost, {id = id, why = 'lost'})
+            see(nil, id, 'lost')
         else
             local okf, f = pcall(function() return b.door_flags.forbidden end)
             if okf and not f then
                 table.insert(open_or_lost, {id = id, why = 'found open', at = where(b, id)})
+                see(b, id, 'found open')
                 found[b.id] = found[b.id] or b
             end
         end
@@ -569,8 +578,15 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             if not (okf and f) then
                 n = n - 1
                 table.insert(open_or_lost, {id = id, why = 'would not lock', at = where(b, id)})
+                see(b, id, 'would not lock')
             end
         end
+    end
+    for id, row in pairs(seen) do                   -- (0.109.5) as it reads now, after the lock
+        pcall(function()
+            local b = df.building.find(id)
+            SD.note(row, b and b.door_flags.forbidden == true)
+        end)
     end
     -- (29 Nov, the forgotten-beast round: the stair group) the cavern way's own
     -- drawbridge in its tunnel raised whenever the seal locks, whatever the
