@@ -48,10 +48,34 @@ GAME.place = function(p)
 end
 GAME.unplace = function(b) return dfhack.buildings.deconstruct(b) end
 GAME.remove = function(p) return dfhack.constructions.designateRemove(xyz2pos(p.x, p.y, p.z)) end
+-- marked to be taken down, or a job at it (DF takes the mark off once a job has it); keep: both called off
+GAME.removing = function(p)
+    if dfhack.maps.getTileFlags(p.x, p.y, p.z).dig ~= df.tile_dig_designation.No then return true end
+    for _, j in require('utils').listpairs(df.global.world.jobs.list) do
+        if j.job_type == df.job_type.RemoveConstruction and j.pos.x == p.x and j.pos.y == p.y and j.pos.z == p.z then return true end
+    end
+    return false
+end
+GAME.keep = function(p)
+    dfhack.maps.getTileFlags(p.x, p.y, p.z).dig = df.tile_dig_designation.No
+    local gone = {}
+    for _, j in require('utils').listpairs(df.global.world.jobs.list) do
+        if j.job_type == df.job_type.RemoveConstruction and j.pos.x == p.x and j.pos.y == p.y and j.pos.z == p.z then table.insert(gone, j) end
+    end
+    for _, j in ipairs(gone) do dfhack.job.removeJob(j) end
+end
 GAME.citizens = function() return U().citizens(false, true) end
 GAME.way = function()                         -- the cavern way's plan, or nil
     local CW = reqscript('ai-cavern-way')
     return U().site_get(CW.SITE_KEY, {}).plan
+end
+-- what holds the cavern way, by its owner: true, or false and the words
+GAME.way_held = function()
+    local r = reqscript('ai-cavern-plug').seal_plug(true)
+    if r.held ~= 'bridge' then return r.held ~= nil, r.unheld or 'nothing on the way is known to hold' end
+    local CW = reqscript('ai-cavern-way')
+    if CW.status(U().site_get(CW.SITE_KEY, {})).bridge_up then return true end
+    return false, 'its drawbridge is down'
 end
 GAME.unit = function(id) return df.unit.find(tonumber(id) or -1) end
 GAME.dead = function(u) return dfhack.units.isDead(u) end
@@ -194,8 +218,12 @@ function cut_set(x, y, z, ours, main, who, kind)
 end
 
 -- One wall tile, r its record: 'built', 'waits' (planned), 'gone' (nothing of ours there: another's plan is no wall of the seal)
+-- One of ours marked to be taken down is no wall while the mark or its job is there: 'falls'. Unread: as built.
 local function tile_state(p, r)
-    if GAME.shape(p.x, p.y, p.z) == 'WALL' then return 'built' end
+    if GAME.shape(p.x, p.y, p.z) == 'WALL' then
+        local ok, falls = pcall(GAME.removing, p)
+        return r and ok and falls and 'falls' or 'built'
+    end
     local b = GAME.at(p)
     return b and GAME.is_wall_plan(b) and not (r and r.plan and r.plan ~= b.id) and 'waits' or 'gone', b
 end
@@ -221,6 +249,9 @@ function walls_up(rec, dry)
     local main, who = ground()
     local rows, placed = {}, 0
     if not dry then for _, r in pairs(d.walls) do r.down = nil end end          -- (sealed again before they were down)
+    if not dry then                               -- and the miners sent at them called back, as long as any is
+        for _, r in pairs(d.walls) do if tile_state(r, r) == 'falls' then pcall(GAME.keep, r) end end
+    end
     for _, id in ipairs(type(rec) == 'table' and rec.ids or {}) do
         local row = {door = id}
         local b = GAME.find(id)
@@ -238,7 +269,9 @@ function walls_up(rec, dry)
             if need and stand >= need then row.state, row.why = 'walled', 'the door is gone, its walls stand'
             else row.state, row.why = 'lost', ('the door is gone, %d of %s wall(s) stand'):format(stand, need and tostring(need) or 'its') end
         elseif of_the_way(b.centerx, b.centery, b.z) then
-            row.state = 'way'                                         -- its drawbridge or plug (ai-cavern-plug)
+            local ok, held, why = pcall(GAME.way_held)                -- its drawbridge, plug or rock (ai-cavern-plug)
+            row.state = ok and held and 'way' or 'way_open'
+            if row.state == 'way_open' then row.why = ok and why or 'what holds the cavern way could not be read' end
         elseif have == 0 and waited < WAIT and not d.found[tostring(id)] and not rec.destroyer then
             row.state = 'lock'
         elseif not row.locked then
@@ -383,7 +416,7 @@ function act_keep(a)
     local s = look(false)
     local bad = 0
     for _, r in ipairs(s.rows or {}) do
-        if r.state == 'open' or r.state == 'lost' or r.state == 'round' then bad = bad + 1 end
+        if r.state == 'open' or r.state == 'lost' or r.state == 'round' or r.state == 'way_open' then bad = bad + 1 end
     end
     return {ok = true, doors = s.rows, placed = s.placed, leak = #(s.leak or {}) > 0 and s.leak or nil,
             holds = bad == 0 and #(s.leak or {}) == 0}

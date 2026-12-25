@@ -89,7 +89,7 @@ def keep_rule(s, ctx, proposals, notes) -> None:
                               f"{names} below: the seal's {len(rows)} door(s) looked at, {n} walled, {len(todo)} by a "
                               "lock alone (a beast breaks doors, no wall)", 2))
     for r in rows:
-        if r.get("state") in ("round", "wide", "parts", "built", "stairs", "beyond", "lost") and r.get("why"):
+        if r.get("state") in ("round", "wide", "parts", "built", "stairs", "beyond", "lost", "way_open", "unread") and r.get("why"):
             notes.append(f"the cavern seal's door {r.get('door')} holds by its lock only: {r['why']}")
 
 

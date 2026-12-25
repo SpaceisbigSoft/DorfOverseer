@@ -145,6 +145,8 @@ def _pile_waits(c: dict) -> bool:
     so the killer is not let out every day; B, 23 Nov) not made yet, or
     holding no drink. A pile that could not be made (pile_error) waits for
     nothing the cell action can do: said, not proposed for."""
+    if c.get("foodless"):
+        return False                       # (0.110) a vampire: no pile
     if c.get("pile") is False:
         return not c.get("pile_error")
     # (0.105.97, verifier) locked and empty inside the gap between two
@@ -319,11 +321,12 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
                 notes.append(f"{head}: sending vampires away is off on the Rules tab, so the AI keeps them, locked "
                              "in a cell (a vampire neither eats nor drinks; it drinks no one's blood there)")
                 continue
-            if r.get("citizen") and seen < expel_wait:
+            rare = cfg.get("rare_dangers_on", True) is not False
+            if r.get("citizen") and seen < expel_wait and not (rare and cell):      # (0.110) one in a cell stays in it
                 notes.append(f"{head}: the AI sends them away (Rules tab); a squad goes after them if they are "
                              "still here in a week")
                 continue
-            if r.get("citizen") and cfg.get("rare_dangers_on", True) is not False:
+            if r.get("citizen") and rare:
                 # (0.110, 2.5) no kill order names a citizen: the bridge (kill_target_ok) and planner_never refuse it,
                 # so the squad "sent" every cycle never went and the vampire walked free for good
                 cell_ids.append(r["id"])
@@ -384,7 +387,7 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
     # and every other burrow (lua/ai-killers.lua keep_apart; B, 23 Nov)
     rows = {r["id"]: r for r in killer_rows(s)}
     # (0.105.114) the urgent ones: locked at once, no larder wait (below)
-    urgent = _urgent_holds(s, memory, cell_ids)
+    urgent = _urgent_holds(s, memory, cell_ids, cfg)
     dry = [i for i in dry if i not in urgent]
     stocking -= set(urgent)
     pending += [i for i in cell_ids if i in urgent and i not in pending and not held.get(i, {}).get("locked")]
@@ -400,7 +403,10 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
         notes.append(f"{len(pending)} to lock away and no jail zone or free bedroom for a cell: the AI's rooms "
                      "come first (a jail zone is made by the justice rules)")
         if not stale:
-            return
+            if not held or cfg.get("rare_dangers_on", True) is False:
+                return
+            cell_ids = [i for i in cell_ids if i in held]     # (0.110) the ones in a cell are looked after all the same
+            pending = []
     waits = [i for i in cell_ids if i in held and _pile_waits(held[i]) and i not in urgent and i not in stocking]
     if pending or stale or dry or squadded:
         why = []
@@ -431,6 +437,8 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
             what = " and ".join(lack) or "drink"
             why.append(f"{len(waits)} cell(s): the cell's pile waits for {what}")
         action = {"type": "killer_cell", "units": cell_ids}
+        if cfg.get("rare_dangers_on", True) is False:
+            action["rare"] = False
         if urgent:
             action["urgent"] = sorted(urgent)
         proposals.append(Proposal("killer", action, "; ".join(why), 1))
@@ -439,7 +447,7 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
 URGENT_KILL_TICKS = TICKS_PER_DAY
 
 
-def _urgent_holds(s: dict, memory, cell_ids: list) -> dict:
+def _urgent_holds(s: dict, memory, cell_ids: list, cfg: dict | None = None) -> dict:
     """(0.105.114) {unit id: why} of the held killers locked at once: a
     werebeast, one transformed now, one in a tantrum (or berserk), or one who
     killed a person within the last day. For them the cell's pile waits for
@@ -448,7 +456,11 @@ def _urgent_holds(s: dict, memory, cell_ids: list) -> dict:
     killer_cell rule ran about every minute on Dentconstruct (a werebeast,
     certain, people 2) with "the cell's pile waits for drink and meals"; the
     doors opened for the haulers again and again, he was out of his cell 30
-    of 77 cycles, killed two citizens at 08:00 and was struck down."""
+    of 77 cycles, killed two citizens at 08:00 and was struck down.
+    (0.110) The curse alone only from two phases before the full moon to its end, or with the moon
+    unread: else a calm one's empty pile was filled by nobody for the 56 days he is kept."""
+    from planner_moon import in_danger, phase_now
+    moon = _d(cfg).get("rare_dangers_on", True) is False or in_danger(phase_now(s), 2) is not False
     from planner_tantrums import tantrum_rows
     rows = {r["id"]: r for r in killer_rows(s)}
     tant = {r["id"]: r for r in tantrum_rows(s)}
@@ -465,7 +477,7 @@ def _urgent_holds(s: dict, memory, cell_ids: list) -> dict:
         k = _d(book.get(str(i)))
         recent = (isinstance(ago, int) and 0 <= ago < URGENT_KILL_TICKS and int(r.get("people") or r.get("kills") or 0) > 0) \
             or (now is not None and isinstance(k.get("last"), int) and 0 <= now - k["last"] < URGENT_KILL_TICKS)
-        if r.get("kind") == "werebeast":
+        if r.get("kind") == "werebeast" and moon:
             out[i] = "carries a werebeast curse"
         elif r.get("transformed") or c.get("urgent") == "transformed":
             out[i] = "is transformed"
@@ -473,7 +485,7 @@ def _urgent_holds(s: dict, memory, cell_ids: list) -> dict:
             out[i] = "is in a tantrum"
         elif recent:
             out[i] = "killed within the last day"
-        elif isinstance(c.get("urgent"), str):
+        elif isinstance(c.get("urgent"), str) and (moon or c["urgent"] != "were"):
             out[i] = {"were": "carries a werebeast curse"}.get(c["urgent"], "is not calm")
     return out
 

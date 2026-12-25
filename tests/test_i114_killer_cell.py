@@ -80,11 +80,21 @@ def _():
     m = Memory()
     row = krow(DENT, "Dentconstruct", kind="werebeast", conf="certain", people=2, ago=2000)
     s = state([row], cells=[empty_cell(DENT)])
+    # (0.110) the curse alone is an emergency only about the full moon: a calm one's pile is filled at other times
+    cells, notes = run(s, m)
+    assert cells and "waits for drink and meals" in cells[0].reason and "urgent" not in cells[0].action, cells
+    assert not any("at once" in n for n in notes), notes
+    old, _ = PK._urgent_holds(s, m, [DENT], dict(cfg, rare_dangers_on=False)), None
+    assert old == {DENT: "carries a werebeast curse"}
+    s["date"]["tick"] = 90000                                # phase 25: two before the danger
+    from planner_moon import phase_now
+    assert phase_now(s) == 25, phase_now(s)
     cells, notes = run(s, m)
     assert all("waits for" not in p.reason for p in cells), [p.reason for p in cells]
     assert any("Dentconstruct carries a werebeast curse: locked in the AI's cell at once" in n for n in notes), notes
     # not locked yet (out of the cell): the action runs, urgent passed, no word of the pile
     s = state([row], cells=[empty_cell(DENT, locked=False)])
+    s["date"]["tick"] = 90000
     cells, notes = run(s, m)
     assert cells and cells[0].action.get("urgent") == [DENT], [p.action for p in cells]
     assert "waits for" not in cells[0].reason, cells[0].reason

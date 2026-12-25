@@ -53,6 +53,9 @@ F.GAME.unplace = function(b) G.by[k(b.p.x, b.p.y, b.p.z)] = nil return true end
 F.GAME.remove = function(p) table.insert(G.removed, k(p.x, p.y, p.z)) return true end
 F.GAME.citizens = function() return G.cit end
 F.GAME.way = function() return G.way end
+F.GAME.way_held = function() return G.way_ok ~= false, 'NOT HELD: no working drawbridge' end
+F.GAME.removing = function(p) for _, key in ipairs(G.removed) do if key == k(p.x, p.y, p.z) then return true end end return false end
+F.GAME.keep = function(p) for i = #G.removed, 1, -1 do if G.removed[i] == k(p.x, p.y, p.z) then table.remove(G.removed, i) end end end
 F.GAME.unit = function(id) return G.units[id] end
 F.GAME.dead = function(u) return u.dead end
 function G.floor(x1, x2, y1, y2) for x = x1, x2 do for y = y1, y2 do G.tiles[k(x, y, 5)] = 'FLOOR' end end end
@@ -278,6 +281,38 @@ def _():
     w.G.td.sealed["all caverns"] = None
     w.F.opened()
     assert w.G.by["15,24,5"] is not None and w.G.by["14,24,5"] is None
+
+
+@test("lua: sealed again before the walls were down: the miners called back, and one still being taken down is no wall")
+def _():
+    need_lua()
+    w = World()
+    w.F.found_open(1267)
+    w.look()
+    w.G.build()
+    w.G.td.sealed["all caverns"] = None
+    assert w.F.opened() == 3 and len(list(w.G.removed.values())) == 3
+    w.seal([1267])
+    w.F.found_open(1267)
+    r = w.look()[0]
+    assert not list(w.G.removed.values()) and r["state"] == "walled", r
+    w.F.GAME.keep = w.lua.eval("function() error('refused') end")
+    w.G.removed[1] = "15,24,5"
+    r = w.look()[0]
+    assert r["state"] == "walling" and r["built"] == 2, r
+
+
+@test("lua: a door of the cavern way holds only when the way's bridge is up, its plug built or its rock whole")
+def _():
+    need_lua()
+    from effects import beasts_seal_proof as E
+    w = World()
+    w.G.way = w.lua.eval("{door = {x = 15, y = 25, z = 5}, tunnel = {}}")
+    assert w.look()[0]["state"] == "way"
+    w.G.way_ok = False
+    r = w.look()[0]
+    assert r["state"] == "way_open" and "NOT HELD" in r["why"] and r["state"] not in E.HELD, r
+    assert w.F.act_keep(w.lua.table_from({"on": True})).holds is False
 
 
 # ---- the planner -------------------------------------------------------------------------------

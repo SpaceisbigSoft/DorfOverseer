@@ -338,6 +338,7 @@ function state()
     local d = U.site_get(SITE_KEY, {})
     d.seen = type(d.seen) == 'table' and d.seen or {}
     d.cells = type(d.cells) == 'table' and d.cells or {}
+    RARE = d.rare_off ~= true
     return d
 end
 
@@ -489,6 +490,7 @@ local function let_out(uid, c, u, t, dry, memo)
     local tl, hl = THIRST_OUT, HUNGER_OUT
     pcall(function() tl, hl = out_levels(c, memo, t) end)
     if urgent_now(c, u, t) then tl, hl = THIRST_LAST, HUNGER_LAST end   -- (0.105.114) not calm: the last resort only
+    if foodless(u) then tl, hl = THIRST_LAST, HUNGER_LAST end
     if th < tl and hu < hl then return false end
     if not dry then
         set_doors(c, false)
@@ -1029,11 +1031,31 @@ function urgent_of(u)
             end
         end
     end)
+    if found and RARE and moon_far() then return nil end
     return found
 end
 
 -- the urgency now: the unit's own, or the brain's (the killer_cell action's
 -- `urgent`: a werebeast, one who killed within a day), kept a DAY
+-- (0.110, 2.5; the brain's rare_dangers_on, switched off: rare = false in the action, kept as d.rare_off) A curse is no emergency by itself: a were in
+-- dwarf form, the full moon not near, is fed as any other. Two phases of lead: the doors stand open for a day at most.
+-- The moon unread: an emergency, as before.
+function moon_far()
+    local ok, far = pcall(function()
+        local W = reqscript('ai-feat-weres')
+        local p = W.phase_now()
+        return p ~= nil and p >= W.OUT_FROM and p < W.IN_FROM - 2
+    end)
+    return ok and far == true
+end
+
+-- a vampire neither eats nor drinks: no pile for them, no door opened for the haulers
+function foodless(u)
+    if not RARE or not u then return false end
+    local ok, k = pcall(curse_kind, u)
+    return ok and k == 'vampire'
+end
+
 function urgent_now(c, u, t)
     local own = urgent_of(u)
     if own then return own end
@@ -1042,6 +1064,10 @@ function urgent_now(c, u, t)
 end
 
 local function larder_check(uid, c, z, t, dry, memo, u)
+    if foodless(u) then
+        if not dry then c.pile_error = nil end
+        return nil
+    end
     local sp, why = larder_make(uid, c, z, dry)
     if not dry then c.pile_error = (not sp) and why or nil end
     pcall(larder_keep_right, c, sp, dry)       -- (0.105.98) drink and meals only, each cycle
@@ -1066,6 +1092,10 @@ end
 -- rage while they stand open (the burrow holds no one in a tantrum)
 local function restocking(c, t, dry, memo, u)
     if not c.restock then return false end
+    if foodless(u) then
+        if not dry then c.restock, c.restock_end = nil, t end
+        return false
+    end
     if not raging(u) and not urgent_now(c, u, t) and larder_low(c, memo) and t - c.restock < RESTOCK_TICKS then return true end
     if not dry then c.restock, c.restock_end = nil, t end
     return false

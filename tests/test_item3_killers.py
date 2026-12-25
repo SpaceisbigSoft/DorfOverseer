@@ -480,14 +480,14 @@ def _():
         assert p == [] and words in n[0], (r, n)
 
 
-@test("brain: a vampire citizen is sent away first (Rules), a squad after a week; a resident vampire gets the squad")
+@test("brain: a vampire citizen is sent away first (Rules), (0.110) a cell after a week, as no kill order may name a citizen; a resident vampire gets the squad")
 def _():
     v = row(id=1, name="Vamp", kind="vampire", confidence="certain", kills=0, tags=["BLOODSUCKER"])
     p, n = run(state({"list": [v], "cells": [], "rooms": 2}, squads=[SQUAD]))
     assert p == [] and "sends them away" in n[0], n
     v["seen_ticks"] = 8 * DAY
     p, n = run(state({"list": [v], "cells": [], "rooms": 2}, squads=[SQUAD]))
-    assert [x.action for x in p] == [{"type": "squad_orders", "squad_id": 40, "kill": [1]}] and p[0].guard, p
+    assert [x.action for x in p] == [{"type": "killer_cell", "units": [1]}], p
     r = dict(v, seen_ticks=1000, citizen=None, resident=True)
     p, n = run(state({"list": [r], "cells": [], "rooms": 2}, squads=[SQUAD]))
     assert [x.action for x in p] == [{"type": "squad_orders", "squad_id": 40, "kill": [1]}], p

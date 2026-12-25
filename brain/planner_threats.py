@@ -57,7 +57,7 @@ THREAT_CONFIG = {
     "undead_near": 30,                       # the walking dead this close to a dwarf: the alarm
     "evil_cloud_near": 40,                   # an evil cloud this close to a dwarf out on the surface
     "surface_danger_near": 40,               # a great danger this close to a dwarf out there
-    "rare_dangers_on": False,                # (0.110, 2.5) answers to a vampire and to risen dead that could not work, mended
+    "rare_dangers_on": True,                # (0.110, 2.5) answers to a vampire and to risen dead that could not work, mended
     "reanimate_corpses": 5,                  # bodies lying out in a reanimating land: rotted away
     "reanimation_cooldown_ticks": 7 * 1200,
     "moon_days": 25.85,                      # (0.106 weres) DF's moon: 403,200 / 13 = 31,015 ticks from one full moon to the next
