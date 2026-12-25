@@ -348,7 +348,7 @@ def culture_update(state: dict, memory, events: list[dict], key: str) -> None:
     era = update_eras(memory.culture, profile, state["date"]["year"])
     event = None
     if PLANNER_CONFIG.get("saga_character_on") is True:     # (0.110, 7.3) or a great event begins an age (never in an era's own year)
-        now_an_age = character.age(memory.culture, state, abs_tick(state))
+        now_an_age = character.age(memory.culture, state, abs_tick(state), getattr(memory, "ext", None))
         if now_an_age and not era:
             era, event = now_an_age, memory.culture["eras"][-1].get("event")
     else:
@@ -362,8 +362,12 @@ def culture_update(state: dict, memory, events: list[dict], key: str) -> None:
             say(f"Plan: {line}")
             chronicle.add(memory, state, "plan", line)
     stocks = s["stocks"] if "stocks" not in s["_errors"] else None
-    for change in update_quirks(memory.culture, traits, stocks, state["date"], world_facts(state, memory),
-                                goes_on=PLANNER_CONFIG.get("saga_character_on") is True):
+    import late_years                                       # (0.111, 7.3) what only years give
+    late, known = late_years.late_on(), world_facts(state, memory)
+    if late:
+        known.update(late_years.facts(memory.culture, state, getattr(memory, "ext", None)))
+    for change in update_quirks(memory.culture, traits, stocks, state["date"], known,
+                                goes_on=PLANNER_CONFIG.get("saga_character_on") is True, late=late):
         say(f"Culture: {change}")
         journal({"kind": "culture", "fort": key, "quirk": change, "year": state["date"]["year"]})
         chronicle.add(memory, state, "quirk", change)

@@ -14,16 +14,18 @@ fort that is fed, calm and past its first dwarves (`saga_sliders_citizens`):
 
 One small thing at a time, days apart; nothing is ever taken away. Off (`saga_sliders_on`): as before.
 ext["saga"]["cells"]: {zone id of a cell: what was put into it}; ["dressed"]: {zone id of a hall: statues put in}.
+(0.111) What more the upper ends of five sliders do: planner_slider_deeds.py (`saga_deeds_on`).
 """
 
 from __future__ import annotations
 
 from digest import _d, _l
+import planner_slider_deeds as DEEDS
 from planner_core import Proposal, abs_tick, food_per_dwarf, queued, stone_short, young_fort, zone_full_days
 from util import int_or_none as _int
 
-RULES = ("saga_statues", "saga_shrine", "saga_tavern", "saga_court", "saga_cell")
-CONFIG = {"saga_sliders_on": True, "saga_sliders_citizens": 40, "saga_shrine_value": 400,
+RULES = ("saga_statues", "saga_shrine", "saga_tavern", "saga_court", "saga_cell", *DEEDS.RULES)
+CONFIG = {**DEEDS.CONFIG, "saga_sliders_on": True, "saga_sliders_citizens": 40, "saga_shrine_value": 400,
           "saga_hall_statues": 6,          # put into one hall by these rules: they stand in the way too
           "saga_statues_cooldown_ticks": 14 * 1200, "saga_shrine_cooldown_ticks": 7 * 1200, "saga_cell_cooldown_ticks": 7 * 1200,
           "saga_tavern_cooldown_ticks": 7 * 1200, "saga_court_cooldown_ticks": 7 * 1200}
@@ -79,11 +81,14 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         proposals.append(Proposal(rule_, {"type": "place_in_zone", "zone_id": zone, "what": what, **cell}, why, 7))
 
     want = statues_ready(craft)
+    want += DEEDS.more_statues(s, t, cfg)                # (0.111) for a slider that asks for one, whatever Craft says
+    stone = DEEDS.finest(s, t, cfg)
     have = _int(sup.get("statues"))
     if want and have is not None and have < want and not queued(s, {"stone_statue", "metal_statue"}) and not stone_short(s, 20):
-        proposals.append(Proposal("saga_statues", {"type": "work_order", "recipe": "stone_statue", "amount": min(2, want - have)},
+        proposals.append(Proposal("saga_statues", {"type": "work_order", "recipe": "stone_statue", "amount": min(2, want - have),
+                                                   **({"material": stone} if stone else {})},
                                   f"Craft {int(craft):+d}: {have} statue(s) ready for the halls, {want} kept", 7, True))
-    spare, mine = _n(have), _d(_d(getattr(ctx.memory, "ext", None)).get("saga"))
+    spare, mine = _n(have) - DEEDS.on_the_way(s, ctx.memory, now, cfg), _d(_d(getattr(ctx.memory, "ext", None)).get("saga"))
 
     def due(rule_):
         """Not in its days of rest: one that waits doesn't hold the only free statue from the next."""
@@ -102,8 +107,12 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         place(rule_, e["zones"][0], "statue", f"{why}: a {word} worth {e['value']} of the {top} it should be: a statue in it")
         return 1
     top = temple_worth(piety, cfg["saga_shrine_value"])
-    if top and spare > 0 and due("saga_shrine"):
-        spare -= dress("saga_shrine", "TEMPLE", "temple", top, f"Piety {int(piety):+d}")
+
+    def shrine():
+        return dress("saga_shrine", "TEMPLE", "temple", top, f"Piety {int(piety):+d}") if top and spare > 0 and due("saga_shrine") else 0
+    last = DEEDS.deeds_on(cfg) and piety < 50 <= max(guests, court)    # (0.111) a slider moved goes before one left at 0
+    if not last:
+        spare -= shrine()
     if guests >= 50 and spare > 0 and due("saga_tavern"):
         spare -= dress("saga_tavern", "INN_TAVERN", "tavern", temple_worth(guests, cfg["saga_shrine_value"]), f"Outsiders {int(guests):+d}")
     if court >= 50 and spare > 0 and "noble_demands" not in _d(s.get("_errors")):
@@ -114,8 +123,12 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
                  and zone_full_days(ctx.memory, r["zone_id"], now) is None]
         if rooms:
             r = min(rooms, key=lambda r: r["value"] / r["need"])
+            spare -= 1
             place("saga_court", r["zone_id"], "statue", f"Noble deference {int(court):+d}: a noble's {r.get('kind')} worth {r['value']}, "
                   f"up to {int(times * r['need'])} though the office asks {r['need']}: a statue in it")
+    if last:
+        spare -= shrine()
+    DEEDS.rule(s, ctx, proposals, dress, place, due, spare, mine)
     things = cell_wants(justice)
     if things and "justice" not in _d(s.get("_errors")):
         cells = mine.get("cells")
@@ -132,16 +145,21 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 def record(action: dict, reply: dict, memory, now: int) -> None:
     """What was put into a cell or a hall is remembered: the report doesn't say what stands there."""
-    hall = action.get("shrine") is True or action.get("tavern") is True
-    if action.get("type") != "place_in_zone" or not (hall or action.get("cell") is True) or _d(reply).get("ok") is not True or _d(reply).get("dry_run"):
+    hall = action.get("shrine") is True or action.get("tavern") is True or action.get("hall") is True
+    piece = action.get("seat") is True or action.get("coffer") is True
+    if action.get("type") != "place_in_zone" or not (hall or piece or action.get("cell") is True) or _d(reply).get("ok") is not True or _d(reply).get("dry_run"):
         return
     mine = memory.ext.get("saga")
     if not isinstance(mine, dict):                # (a save turns an empty {} into [])
         mine = memory.ext["saga"] = {}
-    name, k = "dressed" if hall else "cells", str(action.get("zone_id"))
+    name, k = "dressed" if hall else "set" if piece else "cells", str(action.get("zone_id"))
     if not isinstance(mine.get(name), dict):
         mine[name] = {}
     cells = mine[name]
-    cells[k] = _n(cells.get(k)) + 1 if hall else sorted({*_l(cells.get(k)), str(action.get("what"))})
+    if piece:
+        was, what = _d(cells.get(k)), str(action.get("what"))
+        cells[k] = {**was, what: _n(was.get(what)) + 1}
+    else:
+        cells[k] = _n(cells.get(k)) + 1 if hall else sorted({*_l(cells.get(k)), str(action.get("what"))})
     while len(cells) > 60:
         del cells[next(iter(cells))]

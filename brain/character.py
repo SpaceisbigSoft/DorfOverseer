@@ -61,10 +61,10 @@ def lived(held: dict) -> list[str]:
     return [q for q, info in held.items() if not by_sliders(info)]
 
 
-def resting(history: dict, qid: str, now: int) -> bool:
+def resting(history: dict, qid: str, now: int, years: int = REST_YEARS) -> bool:
     """It made room for another not long ago."""
     t = _d(history.get("quirk_rest")).get(qid)
-    return _int(t) and 0 <= now - t < REST_YEARS * YEAR_TICKS
+    return _int(t) and 0 <= now - t < years * YEAR_TICKS
 
 
 def room_for(history: dict, held: dict, why: str, limit: int, year: int, now: int, rules) -> str | None:
@@ -83,9 +83,9 @@ def room_for(history: dict, held: dict, why: str, limit: int, year: int, now: in
     return min(old, key=lambda q: held[q]["year"], default=None)
 
 
-def made_room(history: dict, qid: str, now: int) -> None:
+def made_room(history: dict, qid: str, now: int, years: int = REST_YEARS) -> None:
     history["quirk_swap"] = now
-    rest = {k: t for k, t in _d(history.get("quirk_rest")).items() if _int(t) and 0 <= now - t < REST_YEARS * YEAR_TICKS}
+    rest = {k: t for k, t in _d(history.get("quirk_rest")).items() if _int(t) and 0 <= now - t < years * YEAR_TICKS}
     rest[qid] = now
     history["quirk_rest"] = rest
 
@@ -139,6 +139,8 @@ def _event(history: dict, was: dict, now_: dict, year: int, first: int | None) -
         return "crowd", f"The Age of {CROWDS[now_['crowd'] - 1]} Dwarves"
     if more("arts"):
         return "treasure", f"The Age of the {now_['arts'] * TREASURES} Treasures"
+    if more("marches"):
+        return "march", "The Age of the Long Road"
     if first is not None and year > first and (year - first) % JUBILEE == 0:
         return "jubilee", f"The Age of the {nth(year - first)} Year"
     return None
@@ -150,13 +152,18 @@ def changed_year(history: dict) -> int | None:
     return max((y for y in ys if _int(y)), default=None)
 
 
-def age(history: dict, state: dict, now: int) -> str | None:
+def age(history: dict, state: dict, now: int, ext=None) -> str | None:
     """A new age, when a great event began one: its name (added to the eras), or None."""
     year = _d(state.get("date")).get("year")
     eras = [e for e in _l(history.get("eras")) if isinstance(e, dict)]
     if not _int(year) or not eras:
         return None
     is_ = _counts(history, state)
+    import late_years
+    late = late_years.late_on()
+    if late:                                      # (0.111) every third march home
+        n = _d(_d(_d(ext).get("saga")).get("count")).get("raid")
+        is_["marches"] = n // 3 if _int(n) else None
     mine = history.get("ages")
     if not isinstance(mine, dict) or not _int(mine.get("at")) or mine["at"] > now:
         # from here on: what the fort had done before the first look began no age
@@ -185,7 +192,7 @@ def age(history: dict, state: dict, now: int) -> str | None:
         if v is not None:
             mine[k] = max(v, mine[k]) if k == "crowd" and _int(mine.get(k)) else v
     mine["at"] = mine["dead_at"] = now
-    title = whole(title, 60)
+    title = whole(late_years.title(what, title, history, state, ext) if late else title, 60)
     history["eras"] = trimmed(eras + [{"year": year, "title": title, "style": eras[-1].get("style"), "event": what}])
     return title
 

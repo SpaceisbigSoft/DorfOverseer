@@ -2004,6 +2004,390 @@
    "clashes": [
     "great_shaft"
    ]
+  },
+  "old_halls": {
+   "name": "The Old Halls",
+   "names": [
+    "The Old Halls",
+    "The Worn Steps",
+    "The Grey Doors",
+    "The Smooth Thresholds",
+    "The Deep Years",
+    "The First Lamps"
+   ],
+   "late": true,
+   "does": "an old fort: idle hands engrave at half the idle share, and its story goes into the walls",
+   "ai": "The Old Halls: an old fort; carve its years into the walls.",
+   "earn": {
+    "all": [
+     {
+      "fact": "fort_years",
+      "min": 8
+     }
+    ]
+   },
+   "earn_days": 84,
+   "lose": {
+    "any": [
+     {
+      "slider": "grandeur",
+      "max": -70
+     }
+    ]
+   },
+   "lose_days": 168,
+   "rules": [
+    "engrave_history"
+   ],
+   "weights": {
+    "finish": {
+     "engraved": 0.4
+    }
+   }
+  },
+  "far_marchers": {
+   "name": "Far Marchers",
+   "names": [
+    "Far Marchers",
+    "The Homecomers",
+    "Road-wise",
+    "The Long Boots",
+    "Hill-crossers",
+    "The Returning Axes"
+   ],
+   "late": true,
+   "does": "its squads have marched and come home: the tavern before other halls, and a quarter more drink kept for their return",
+   "ai": "Far Marchers: its squads march and come home; keep the tavern warm for them.",
+   "earn": {
+    "all": [
+     {
+      "fact": "marches",
+      "min": 3
+     }
+    ]
+   },
+   "earn_days": 84,
+   "lose": {
+    "any": [
+     {
+      "slider": "welfare",
+      "max": -80
+     },
+     {
+      "fact": "drink_pd_season",
+      "max": 2
+     }
+    ]
+   },
+   "lose_days": 168,
+   "rules": [
+    "mead_hall"
+   ]
+  },
+  "treasure_house": {
+   "name": "Treasure-house",
+   "names": [
+    "Treasure-house",
+    "The Bright Hoard",
+    "House of Wonders",
+    "The Named Things",
+    "Keepers of Marvels",
+    "The Glittering Hold"
+   ],
+   "late": true,
+   "does": "a fort of many artifacts: its set pieces (garden, great hall) come before other halls, more statues in them",
+   "ai": "Treasure-house: twenty artifacts were made here; build halls worthy of them.",
+   "earn": {
+    "all": [
+     {
+      "fact": "treasures",
+      "min": 20
+     }
+    ]
+   },
+   "earn_days": 84,
+   "lose": {
+    "any": [
+     {
+      "fact": "treasures",
+      "max": 8
+     }
+    ]
+   },
+   "lose_days": 168,
+   "rules": [
+    "legend_pride"
+   ],
+   "weights": {
+    "statues": {
+     "three": 0.3,
+     "four": 0.3
+    }
+   }
+  },
+  "born_to_stone": {
+   "name": "Born to the Stone",
+   "names": [
+    "Born to the Stone",
+    "The Cradle Deeps",
+    "The Second Generation",
+    "Children of the Hall",
+    "The Home-born",
+    "The Grown Sprouts"
+   ],
+   "late": true,
+   "does": "many were born here: bedrooms dug well ahead of the births",
+   "ai": "Born to the Stone: many were born here; keep rooms ready for the next.",
+   "earn": {
+    "all": [
+     {
+      "fact": "births",
+      "min": 10
+     }
+    ]
+   },
+   "earn_days": 84,
+   "lose": {
+    "any": [
+     {
+      "fact": "children",
+      "max": 0
+     }
+    ]
+   },
+   "lose_days": 168,
+   "rules": [
+    "rooms_ahead"
+   ]
+  },
+  "moon_wary": {
+   "name": "Moon-wary",
+   "names": [
+    "Moon-wary",
+    "The Counted Moons",
+    "The Barred Nights",
+    "Wolf-watchers",
+    "The Pale Vigil",
+    "The Nights of Keys"
+   ],
+   "late": true,
+   "does": "has lived with the curse for many moons: a shrine is dug as soon as a quarter of the dwarves long to pray",
+   "ai": "Moon-wary: the curse has walked here for many moons; keep the gods close.",
+   "earn": {
+    "all": [
+     {
+      "fact": "moons",
+      "min": 6
+     }
+    ]
+   },
+   "earn_days": 84,
+   "lose": {
+    "any": [
+     {
+      "slider": "piety",
+      "max": -50
+     }
+    ]
+   },
+   "lose_days": 168,
+   "rules": [
+    "omens"
+   ]
+  },
+  "long_peace": {
+   "name": "The Long Peace",
+   "names": [
+    "The Long Peace",
+    "The Rusted Bars",
+    "The Dreaming Gates",
+    "The Idle Drawbridge",
+    "The Mild Years",
+    "The Unblown Horn"
+   ],
+   "late": true,
+   "does": "no siege for years: books before other halls, a second library",
+   "ai": "The Long Peace: no siege has come for years; let learning grow.",
+   "earn": {
+    "all": [
+     {
+      "fact": "sieges",
+      "min": 1
+     },
+     {
+      "fact": "years_since_siege",
+      "min": 4
+     }
+    ]
+   },
+   "earn_days": 84,
+   "lose": {
+    "any": [
+     {
+      "fact": "years_since_siege",
+      "max": 0
+     }
+    ]
+   },
+   "lose_days": 0,
+   "rules": [
+    "library_first"
+   ]
+  },
+  "crown_seat": {
+   "name": "Seat of the Crown",
+   "names": [
+    "Seat of the Crown",
+    "The Throne Deep",
+    "The Monarch's Stone",
+    "The Crowned Hold",
+    "The Royal Stair",
+    "The High Seat"
+   ],
+   "late": true,
+   "does": "the monarch lives here: every noble gets the rooms their office asks for, early, and grand halls are favoured",
+   "ai": "Seat of the Crown: the monarch lives here; nothing plain where they walk.",
+   "earn": {
+    "all": [
+     {
+      "fact": "crowned",
+      "min": 1
+     }
+    ]
+   },
+   "earn_days": 84,
+   "lose": {
+    "any": [
+     {
+      "fact": "crowned",
+      "max": 0
+     }
+    ]
+   },
+   "lose_days": 168,
+   "rules": [
+    "noble_pride"
+   ],
+   "weights": {
+    "finish": {
+     "engraved": 0.3
+    },
+    "statues": {
+     "four": 0.3
+    }
+   }
+  },
+  "house_of_masters": {
+   "name": "House of Masters",
+   "names": [
+    "House of Masters",
+    "The Hundred Hammers",
+    "The Master Benches",
+    "The Sure Hands",
+    "The Famous Chisels",
+    "The Proud Aprons"
+   ],
+   "late": true,
+   "does": "a fort of many legends: each room laid out in balance, engraved finish favoured",
+   "ai": "House of Masters: many legends work here; matched halls, fine finish.",
+   "earn": {
+    "all": [
+     {
+      "fact": "legendary",
+      "min": 25
+     }
+    ]
+   },
+   "earn_days": 168,
+   "lose": {
+    "any": [
+     {
+      "fact": "legendary",
+      "max": 8
+     }
+    ]
+   },
+   "lose_days": 168,
+   "rules": [
+    "symmetric"
+   ],
+   "weights": {
+    "finish": {
+     "engraved": 0.3
+    }
+   }
+  },
+  "hundred_hearths": {
+   "name": "Hundred Hearths",
+   "names": [
+    "Hundred Hearths",
+    "The Crowded Stair",
+    "The Full Tables",
+    "The Many Doors",
+    "The Humming Hold",
+    "The Busy Lanterns"
+   ],
+   "late": true,
+   "does": "a great town under the hill: more than one stairwell favoured, halls with a level of their own",
+   "ai": "Hundred Hearths: a great town now; more stairs, more room to pass.",
+   "earn": {
+    "all": [
+     {
+      "fact": "citizens",
+      "min": 100
+     }
+    ]
+   },
+   "earn_days": 168,
+   "lose": {
+    "any": [
+     {
+      "fact": "citizens",
+      "max": 60
+     }
+    ]
+   },
+   "lose_days": 168,
+   "weights": {
+    "stairwells": {
+     "several": 0.6
+    }
+   }
+  },
+  "battle_scarred": {
+   "name": "Battle-scarred",
+   "names": [
+    "Battle-scarred",
+    "The Notched Gate",
+    "The Mended Walls",
+    "The Hard Lesson",
+    "The Unbroken",
+    "The Shield-worn"
+   ],
+   "late": true,
+   "does": "five sieges and more were outlived: memorial halls before other halls",
+   "ai": "Battle-scarred: five sieges were outlived here; honour those who held.",
+   "earn": {
+    "all": [
+     {
+      "fact": "sieges",
+      "min": 5
+     }
+    ]
+   },
+   "earn_days": 84,
+   "lose": {
+    "any": [
+     {
+      "slider": "piety",
+      "max": -80
+     }
+    ]
+   },
+   "lose_days": 168,
+   "rules": [
+    "memorials_first"
+   ]
   }
  },
  "quirk_limits": {

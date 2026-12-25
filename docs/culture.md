@@ -225,3 +225,10 @@ options above. It cannot dig anything just by changing the style.
   `ai-overseer/mem/chronicle`, copied to `logs\forts\<fort>\memory.json`).
 - A copy goes into the save (display only) so the panel can show it, and is
   updated only when something changes, only in autopilot.
+
+## Late years (0.111, `saga_late_on`, brain/late_years.py)
+
+Ten quirks marked `late` in choices.json are earned by what only years give (the fort's age, marches home, treasures, births,
+moons lived through, a long peace, the crown, many legends, a hundred citizens, five sieges); each has six names, one a fort.
+A quirk that made room stays away eight years. Ages are named after the fort's newest treasure, its monarch or mayor, or the
+site it marched on. A fort that has traded, with Trade focus 0 or more, is no Hermit Kingdom because no caravan came.
