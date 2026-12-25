@@ -6,7 +6,7 @@ counts as "in training" for good, so no other was ever asked. The bridge lays on
 floor and takes the dead orders off. A caged wild beast nobody will tame goes on show in a
 meeting hall (three at most).
 
-Switches: zoo_training_on, zoo_show_on (off: the Lua that places the cage has no test yet).
+Switches: zoo_training_on, zoo_show_on.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from __future__ import annotations
 from digest import _d
 from planner_core import Proposal, TICKS_PER_DAY, abs_tick, young_fort
 
-CONFIG = {"zoo_training_on": True, "zoo_show_on": False, "zoo_retry_days": 56, "zoo_show_max": 3}
+CONFIG = {"zoo_training_on": True, "zoo_show_on": True, "zoo_retry_days": 56, "zoo_show_max": 3}
 
 
 def conf(cfg, k):

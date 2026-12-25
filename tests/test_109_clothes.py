@@ -27,6 +27,7 @@ from planner_moods import MOOD_CLOTH_BLOCKS, mood_blocked  # noqa: E402
 FIX = ROOT / "tests/fixtures/f109"
 A, B, C254 = (json.loads(gzip.decompress((FIX / f"clothes-{n}.json.gz").read_bytes()))
               for n in ("a-y252-winter", "b-y252-winter", "c-y254-summer"))
+PLAIN = dict(PLANNER_CONFIG, stores_spare_on=False)      # (0.110) without the few pieces sewn ahead of arrivals
 OFF = dict(PLANNER_CONFIG, homes_sew=False, gear_quivers_leather=False, gear_leather_shop=False, gear_copper_limbs=False)
 
 

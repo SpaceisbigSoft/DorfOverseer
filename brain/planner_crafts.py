@@ -25,8 +25,10 @@ CONFIG = {
     "crafts_porcelain_max": 20,        # pieces of porcelain in the fort, then no more
     "crafts_toys_on": True,
     "crafts_toys_days": 84,
-    "crafts_dyes_on": False,           # off: the dyer's shop and the dye count are proven by no test
+    "crafts_dyes_on": True,
     "crafts_dyes_days": 28,
+    "crafts_dyes_bags": 5,             # under this many empty bags ...
+    "crafts_dyes_soon": 7,             # ... dye every week: run200 had 29 of 50 bags full of powders, and no flour milled
 }
 KIND_OF = {"clay_statue": "porcelain", "clay_pot": "porcelain", "wooden_toy": "toys", "dye_cloth": "dyes"}
 
@@ -54,8 +56,8 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     now, b, su = abs_tick(s), _d(s.get("buildings")), _d(s.get("supplies"))
     wood = _n(_d(s.get("stocks")).get("wood")) - ctx.citizens * cfg["wood_per_dwarf"]
 
-    def order(kind, recipe, n, why):
-        if n > 0 and not queued(s, {recipe}) and _due(ctx.memory, kind, now, conf(cfg, f"crafts_{kind}_days")):
+    def order(kind, recipe, n, why, days=None):
+        if n > 0 and not queued(s, {recipe}) and _due(ctx.memory, kind, now, days or conf(cfg, f"crafts_{kind}_days")):
             proposals.append(Proposal(f"crafts_{kind}", {"type": "work_order", "recipe": recipe, "amount": n}, why, 8, True))
 
     clay = _n(_d(_d(_d(s.get("stone_use")).get("economic")).get("KAOLINITE")).get("n"))
@@ -73,7 +75,9 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if conf(cfg, "crafts_dyes_on") and _n(w.get("undyed")) >= 10 and _n(w.get("dye")) >= 3:
         if _has_shop(b, "Dyers"):
             order("dyes", "dye_cloth", min(5, _n(w.get("dye")), _n(w.get("undyed"))),
-                  f"{w['dye']} dye and {w['undyed']} plain cloth in store: dye some (finer clothes, dearer goods)")
+                  f"{w['dye']} dye and {w['undyed']} plain cloth in store: dye some (finer clothes, dearer goods, "
+                  "and the bag is free again)",
+                  conf(cfg, "crafts_dyes_soon") if _n(su.get("empty_bags")) < conf(cfg, "crafts_dyes_bags") else None)
         elif wood >= 10 and _due(ctx.memory, "dyers", now, 112):
             from planner_moods import _shop_coming, shop_placed
             if not _shop_coming(s, "Dyers") and not shop_placed(s, ctx.memory, "Dyers"):

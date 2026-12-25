@@ -251,6 +251,49 @@ def _():
     assert ps == []
 
 
+@test("9.3: dye in store: a dyer's shop once, then the cloth, every week while its bags are wanted")
+def _():
+    s, m = rep(orders=[]), mem()
+    s["crafts_watch"] = {"porcelain": 99, "toys": 99, "dye": 12, "undyed": 40, "dyed": 0, "kiln": {}}
+    s["stocks"]["wood"] = 5000
+    s["buildings"]["workshops"].pop("Dyers", None)
+    def asked(t=0):
+        ps, r = [], copy.deepcopy(s)
+        r["date"]["year"] += t // 336
+        r["date"]["tick"] += t % 336 * DAY
+        C.rule(r, ctx(m), ps, [])
+        return ps
+    ps = asked()
+    assert [p.action for p in ps] == [{"type": "place_mood_shop", "kind": "Dyers"}], ps
+    C.record(ps[0].action, {"ok": False}, m, S.abs_tick(s))
+    assert asked(10) == [], "refused: not again within a season"
+    s["buildings"]["workshops"]["Dyers"] = 1
+    ps = asked()
+    assert [p.action for p in ps] == [{"type": "work_order", "recipe": "dye_cloth", "amount": 5}], ps
+    C.record(ps[0].action, {"ok": True}, m, S.abs_tick(s))
+    s["supplies"]["empty_bags"] = 0
+    assert asked(6) == [] and len(asked(8)) == 1
+    s["supplies"]["empty_bags"] = 9
+    assert asked(8) == [] and len(asked(29)) == 1
+
+
+@test("9.4: one caged beast on show, a third at most; quiet for a season after a refusal and while one is being tamed")
+def _():
+    s, m = rep(), mem()
+    s["zoo_watch"] = {"grounds": 1, "stale": 0, "orders": 0, "beasts": 2, "asked": 2, "shown": 2}
+    def asked(c=None, before=()):
+        ps = list(before)
+        Z.rule(s, ctx(m, c or cfg()), ps, [])
+        return [p.rule for p in ps]
+    assert asked() == ["zoo_show"] and asked(cfg(zoo_show_on=False)) == []
+    assert asked(before=[Proposal("tame_wild", {"type": "x"}, "", 5)]) == ["tame_wild"]
+    s["zoo_watch"]["asked"] = 3
+    assert asked() == []
+    s["zoo_watch"]["asked"] = 0
+    Z.record({"type": "zoo_show"}, {"ok": False}, m, S.abs_tick(s))
+    assert asked() == []
+
+
 @test("9.4: a training ground when an animal waits for one, the dead orders off; quiet after a refusal")
 def _():
     s, m = rep(), mem()

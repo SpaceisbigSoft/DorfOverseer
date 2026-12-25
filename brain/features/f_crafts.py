@@ -6,7 +6,7 @@ import planner_crafts as _c
 
 FEATURE = {
     "name": "crafts",
-    "config": dict(_c.CONFIG, **{f"crafts_{k}_cooldown_ticks": 8400 for k in ("porcelain", "toys", "dyes", "dyers")}),
+    "config": dict(_c.CONFIG, **{f"crafts_{k}_cooldown_ticks": 7 * 1200 for k in ("porcelain", "toys", "dyes", "dyers")}),
     "rules": [("late", _c.rule)],
     "classes": {f"crafts_{k}": "expansion" for k in ("porcelain", "toys", "dyes", "dyers")},
     "sections": {"crafts_watch": {}},

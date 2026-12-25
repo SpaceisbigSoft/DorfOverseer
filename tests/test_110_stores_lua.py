@@ -71,6 +71,7 @@ local B = {FARM_CROPS_KEY = 'fc', farm_plot_buildings = function() return W.plot
   crop_in_season = function(r, s) return r.s[s] ~= nil end,
   crop_grows_on = function(r, p) return (r.under == true) == p.under end,
   qf_try = function(mode, cell, z, x, y, dry) W.placed = {mode = mode, text = cell[1].text, x = x, y = y}; return true end}
+W.B = B
 local F = {sown = function(b) return b.sown end, pick_record = function(d, k, s, n) return {t = {}} end, was_picked = function() return false end}
 env.reqscript = function(n)
   return ({['ai-util'] = U, ['ai-builder'] = B, ['ai-feat-farms'] = F,
@@ -222,6 +223,68 @@ def _():
     r = act(lua, w, "zoo", "zoo_training")
     left = w.env.df["global"].plotinfo.training.training_assignments
     assert r.ok and r.cleared == 3 and left.n == 1 and left[0].animal_id == 2 and w.freed == 3, dict(r)
+
+
+@test("dyes: dye powders, dyed and plain cloth told apart; what is forbidden or a trader's isn't counted")
+def _():
+    lua, w = world()
+    lua.globals().W = w
+    lua.execute("""
+      local function it(f, n, im, dye) return {flags = f or {}, improvements = im or {}, dye = dye, getStackSize = function() return n or 1 end} end
+      W.env.dfhack.matinfo = {decode = function(i) return {material = {flags = {IS_DYE = i.dye}}} end}
+      local other = W.env.df.global.world.items.other
+      other.STATUE, other.TOOL, other.TOY = {}, {}, {}
+      other.POWDER_MISC = {it(nil, 3, nil, true), it(nil, 5, nil, false), it({forbid = true}, 7, nil, true)}
+      other.CLOTH = {it(nil, 1, {{dye = {mat_type = -1}}}), it(nil, 1, {{dye = {mat_type = 420}}}), it(nil, 1, {{}}), it({trader = true})}
+    """)
+    r = w.mods["crafts"].FEATURE.sections.crafts_watch()
+    assert (r.dye, r.dyed, r.undyed) == (3, 1, 2), dict(r)
+    src = (ROOT / "lua/ai-siege.lua").read_text(encoding="utf-8")
+    assert "Dyers = 'wd'" in src, "quickfort's key of the dyer's shop (internal/quickfort/build.lua)"
+    assert "dye_cloth = {job = 'DyeCloth'}" in (ROOT / "lua/ai-bridge-orders.lua").read_text(encoding="utf-8")
+
+
+@test("zoo: a caged wild beast's own cage is built in a hall with free floor all round; never an invader's, a tame one's or a built cage")
+def _():
+    lua, w = world()
+    lua.globals().W = w
+    lua.execute("""
+      W.built, W.wall = {}, nil
+      local e = W.env
+      local function cage(f) return {flags = f or {}, x = 1, y = 1, z = 1, getType = function() return 8 end} end
+      local function beast(id, o, c) local u = o or {}; u.id, u.flags1, u.cage = id, {caged = true}, c or cage(); W.units[id] = u; return u end
+      e.df.item_type[8] = 'CAGE'
+      e.df.building_type.Cage = 33
+      e.df.civzone_type = {MeetingHall = 1, AnimalTraining = 2}
+      e.df.global.plotinfo.training.training_assignments = W.vec({{animal_id = 4, flags = {}}})
+      W.hall = {type = 1, x1 = 20, x2 = 24, y1 = 20, y2 = 24, z = 1}
+      e.df.global.world.buildings.other.ANY_ZONE = {W.hall}
+      W.active = {beast(1, {invader = true}), beast(2, {tame = true}), beast(3, nil, cage({in_building = true})), beast(4), beast(5, {great = true}),
+                  beast(9), beast(10)}
+      local u = e.dfhack.units
+      u.isAnimal, u.isUndead = function() return true end, function() return false end
+      u.isTame, u.isInvader, u.isGreatDanger = function(x) return x.tame == true end, function(x) return x.invader == true end, function(x) return x.great == true end
+      u.getContainer, u.getRaceReadableName = function(x) return x.cage end, function() return 'jaguar' end
+      e.dfhack.maps = {canWalkBetween = function() return not W.far end}
+      W.B.tile_info = function(x, y) return {shape = (x == W.wall) and 'WALL' or 'FLOOR'} end
+      e.dfhack.buildings.constructBuilding = function(i)
+        table.insert(W.built, i); i.items[1].flags.in_building = true; return {id = 77} end
+    """)
+    dry = act(lua, w, "zoo", "zoo_show", "{dry_run = true}")
+    assert dry.ok and dry.unit_id == 9 and len(w.built) == 0, dict(dry)
+    r = act(lua, w, "zoo", "zoo_show")
+    b = w.built[1]
+    assert r.ok and b.type == 33 and (b.pos.x, b.pos.y) == (21, 21), (dict(r), dict(b.pos))
+    assert b["items"][1] is not None and w.units[9].cage.flags.in_building
+    rep = w.mods["zoo"].FEATURE.sections.zoo_watch()
+    assert (rep.beasts, rep.asked, rep.shown) == (1, 1, 1), dict(rep)
+    w.wall = 22                                            # a pillar in the middle: every tile has it beside it
+    assert act(lua, w, "zoo", "zoo_show").ok is False and len(w.built) == 1
+    w.wall, w.far = None, True
+    assert act(lua, w, "zoo", "zoo_show").ok is False, "a hall the haulers can't walk to"
+    w.far = False
+    assert act(lua, w, "zoo", "zoo_show").ok and w.units[10].cage.flags.in_building
+    assert act(lua, w, "zoo", "zoo_show").rejected, "none left"
 
 
 @test("kiln: the reaction found by what it fires and makes")
