@@ -31,6 +31,12 @@
 --     specialist (only assigned work details), the AI remembering it did;
 --     given back when no longer key or when the hauling needs every hand.
 --     One you set back yourself is left as you set it.
+--   * (0.109.4) where only DF's own details, as DF ships them, stand beside
+--     the Haulers at "everybody" (every fort: Planters, Plant gatherers,
+--     Stonecutters, Engravers, Orderlies, Siege operators), no mark: his
+--     hauling labours alone switched off (st.off), and off again at each
+--     report, as DF gives them back when it works his labours out anew. The
+--     mark would cost him his trade then (labours no detail carries).
 -- The game's Haulers detail and every other detail are never changed; a
 -- Haulers detail set to "nobody" means nobody hauls (your choice), and one
 -- set to "only selected" means you pick the haulers (your choice): the AI
@@ -50,7 +56,7 @@ for _, l in ipairs(HAUL_LABORS) do HAUL_SET[l] = true end
 AI_DETAIL_NAME = 'AI haulers'
 AI_ICON = 'CUSTOM_8'                   -- the AI's detail's icon (the game's Haulers detail has HAULERS)
 LABOR_SCREEN = 'dwarfmode/Info/LABOR'  -- no detail made while a labor screen is open
-HAULING_KEY = 'ai-overseer/hauling'   -- {made, gone, relieved = {[id] = tick}, yours = {[id] = true}, added = {[id] = tick}}
+HAULING_KEY = 'ai-overseer/hauling'   -- {made, gone, relieved = {[id] = tick}, yours = {[id] = true}, added = {[id] = tick}, off = {[id] = tick}}
 SHRINK_AGE = 7 * 1200                  -- a dwarf the AI added is taken off its detail only after a week on it
 LEGENDARY = 15                         -- df.skill_rating Legendary
 ADD_MAX, RELIEVE_MAX = 10, 5           -- a call's caps
@@ -338,19 +344,42 @@ local function any_labor(d)
     return ok and yes == true
 end
 
+-- (0.109.4) The details DF itself ships at "everybody" beside the Haulers (read
+-- from five forts' saves, 24 Dec 2026: marked default, at everybody, in a fort
+-- nobody had touched). At everybody they are nobody's choice. Miners,
+-- Woodcutters, Hunters and Fisherdwarves come "only selected": one of those at
+-- everybody, or a detail you made, is yours as before.
+DF_EVERYBODY = {'PLANTERS', 'PLANT_GATHERERS', 'STONECUTTERS', 'ENGRAVERS', 'ORDERLIES', 'SIEGE_OPERATORS'}
+local function df_shipped(d)
+    local ok, yes = pcall(function()
+        if d.flags.no_modify ~= true then return false end
+        for _, name in ipairs(DF_EVERYBODY) do
+            local icon = enum(df.work_detail_icon_type, name)
+            if icon ~= nil and d.icon == icon then return true end
+        end
+        return false
+    end)
+    return ok and yes == true
+end
+
 -- (0.105.40b fix) Another "everybody" detail giving a dwarf some labour (any,
 -- not only hauling): the specialist mark would take him off that one too.
--- Its name (the first), or nil.
+-- The name of the first that is yours, or nil; and whether one is DF's own.
 local function other_everybody(game)
+    local shipped = false
     for _, d in ipairs(details() or {}) do
-        if d ~= game and mode_of(d) == 'EverybodyDoesThis' and any_labor(d) then return tostring(d.name) end
+        if d ~= game and mode_of(d) == 'EverybodyDoesThis' and any_labor(d) then
+            if not df_shipped(d) then return tostring(d.name), shipped end
+            shipped = true
+        end
     end
-    return nil
+    return nil, shipped
 end
 
 -- How a key dwarf hauls: 'ai' (the AI's detail), 'everybody' (the game's
 -- Haulers detail at everybody is the only "everybody" detail giving him any
--- labour, and nothing else of yours gives him hauling), else 'yours';
+-- labour, and nothing else of yours gives him hauling), 'light' (0.109.4: the
+-- same, but DF's own "everybody" details stand beside it), else 'yours';
 -- (0.105.40b fix 2) and, when only another "everybody" detail stands in the
 -- way, that detail's name (blocked_by).
 local function hauls_via(u, game, mine)
@@ -362,9 +391,9 @@ local function hauls_via(u, game, mine)
     if game and mode_of(game) == 'EverybodyDoesThis' and not specialist(u) then
         local rest = detail_labors(u, game)
         if next(rest) == nil then
-            local other = other_everybody(game)
+            local other, shipped = other_everybody(game)
             if other then return 'yours', other end
-            return 'everybody'
+            return shipped and 'light' or 'everybody'
         end
     end
     return 'yours'
@@ -396,6 +425,47 @@ local function settle(st, mine)
         end
     end
     return changed
+end
+
+-- (0.109.4) His hauling labours off, the others left as they are.
+local function hauling_off(u)
+    for _, l in ipairs(HAUL_LABORS) do
+        local id = enum(df.unit_labor, l)
+        if id ~= nil and has_labor(u, id) then pcall(function() u.status.labors[id] = false end) end
+    end
+end
+
+-- (0.109.4) Hauling given back as the details have it (not to one in the
+-- recreation burrow: all his labours are off there on purpose).
+local function light_end(st, u)
+    st.off[tostring(u.id)] = nil
+    local ok, rec = pcall(function() return reqscript('ai-labor').rec_member_ids() end)
+    if ok and type(rec) == 'table' and rec[u.id] then return end
+    sync_hauling(u)
+end
+
+-- (0.109.4) The ones whose hauling alone the AI switched off: kept off (DF
+-- gives it back when it works their labours out anew). Ended for the dead,
+-- soldiers, one marked a specialist or put on a detail with hauling, and once
+-- the Haulers detail is no longer "everybody". True when one ended.
+local function keep_off(st, game)
+    st.off = type(st.off) == 'table' and st.off or {}
+    local ids, ended = {}, false
+    for k in pairs(st.off) do table.insert(ids, k) end
+    for _, k in ipairs(ids) do
+        local u = df.unit.find(tonumber(k))
+        if not u or dfhack.units.isDead(u) then
+            st.off[k] = nil
+            ended = true
+        elseif in_squad(u) or specialist(u) or not game or mode_of(game) ~= 'EverybodyDoesThis'
+                or next(detail_labors(u, game)) ~= nil then
+            light_end(st, u)
+            ended = true
+        else
+            hauling_off(u)
+        end
+    end
+    return ended
 end
 
 -- --- the backlog -------------------------------------------------------------
@@ -490,7 +560,7 @@ local function haulers(st, game, mine)
     local out = {civilians = 0, idle = 0, any = 0, idle_any = 0, candidates = 0, player_specialists = 0,
                  by = {}, specialists = {}, relievable = 0, relieved = 0, relieved_stale = 0}
     local cands, keys = {}, {}
-    local yours, relieved = st.yours or {}, st.relieved or {}
+    local yours, relieved, off = st.yours or {}, st.relieved or {}, st.off or {}
     for _, u in ipairs(report_citizens(true)) do
         if grown(u) and not in_squad(u) then
             out.civilians = out.civilians + 1
@@ -499,7 +569,8 @@ local function haulers(st, game, mine)
             local n = hauls(u)
             local why = key_reason(u, st)
             local k = tostring(u.id)
-            if relieved[k] then
+            if off[k] then out.light = (out.light or 0) + 1 end
+            if relieved[k] or off[k] then
                 out.relieved = out.relieved + 1
                 if not why then out.relieved_stale = out.relieved_stale + 1 end
             elseif specialist(u) then
@@ -527,7 +598,7 @@ local function haulers(st, game, mine)
                     end
                     if via ~= 'yours' then out.relievable = out.relievable + 1 end
                 end
-            elseif free and not why and not specialist(u) and not hurt(u) and not in_mood(u) then
+            elseif free and not why and not off[k] and not specialist(u) and not hurt(u) and not in_mood(u) then
                 out.candidates = out.candidates + 1
                 table.insert(cands, {id = u.id, best = best_skill(u), unit = u})
             end
@@ -545,6 +616,7 @@ function report(txt)
     local out = {backlog = backlog(okt and now or nil)}
     local game, mine, others = find_details(st)
     settle(st, mine)                              -- (read only here: saved by the actions)
+    if keep_off(st, game) then save(st) end       -- (0.109.4)
     local h, _, keys = haulers(st, game, mine)
     out.haulers = h
     h.specialists = {}
@@ -676,10 +748,13 @@ end
 -- no longer key first); (0.105.40b fix) shrink = true takes off the AI's own
 -- detail up to `count` of the dwarves it added there a week or more ago (the
 -- most skilled first: the fort misses them most), never one you added.
-function relieve_haulers(count, back, dry_run, txt, shrink)
+-- (0.109.4) light = true, with back: only those whose hauling alone is off.
+function relieve_haulers(count, back, dry_run, txt, shrink, light)
     local st = state()
     local game, mine = find_details(st)
     settle(st, mine)
+    st.off = type(st.off) == 'table' and st.off or {}
+    if not dry_run then keep_off(st, game) end
     count = math.max(0, math.min(RELIEVE_MAX, count or 0))
     local names = {}
     if shrink then
@@ -713,9 +788,13 @@ function relieve_haulers(count, back, dry_run, txt, shrink)
     end
     if back then
         local list = {}
-        for k in pairs(st.relieved) do
-            local u = df.unit.find(tonumber(k))
-            if u then table.insert(list, {id = u.id, unit = u, key = key_reason(u, st) and 1 or 0}) end
+        for _, from in ipairs(light and {st.off} or {st.relieved, st.off}) do
+            for k in pairs(from) do
+                local u = df.unit.find(tonumber(k))
+                if u then
+                    table.insert(list, {id = u.id, unit = u, key = key_reason(u, st) and 1 or 0, light = from == st.off})
+                end
+            end
         end
         table.sort(list, function(a, b)
             if a.key ~= b.key then return a.key < b.key end
@@ -725,9 +804,13 @@ function relieve_haulers(count, back, dry_run, txt, shrink)
             local c = list[i]
             table.insert(names, name_of(c.unit, txt))
             if not dry_run then
-                set_specialist(c.unit, false)
-                sync_hauling(c.unit)
-                st.relieved[tostring(c.id)] = nil
+                if c.light then
+                    light_end(st, c.unit)
+                else
+                    set_specialist(c.unit, false)
+                    sync_hauling(c.unit)
+                    st.relieved[tostring(c.id)] = nil
+                end
             end
         end
         if not dry_run then save(st) end
@@ -739,7 +822,14 @@ function relieve_haulers(count, back, dry_run, txt, shrink)
     local done = 0
     for _, c in ipairs(keys) do
         if done >= count then break end
-        if c.via == 'ai' or c.via == 'everybody' then
+        if c.via == 'light' then
+            done = done + 1
+            table.insert(names, name_of(c.unit, txt) .. ' (' .. c.why .. ')')
+            if not dry_run then
+                st.off[tostring(c.id)] = okt and now or 0
+                hauling_off(c.unit)
+            end
+        elseif c.via == 'ai' or c.via == 'everybody' then
             done = done + 1
             table.insert(names, name_of(c.unit, txt) .. ' (' .. c.why .. ')')
             if not dry_run then

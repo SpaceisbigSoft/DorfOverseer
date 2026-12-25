@@ -732,8 +732,8 @@ def _():
     got, out, env = BB.forwarded("relieve_haulers", {"count": 2, "shrink": True, "dry_run": True}, "ai-hauling",
                                  "relieve_haulers")
     assert len(got) == 1, BB.to_py(out)
-    n_, back, dry, txt_, shrink = got[0][1]
-    assert (n_, back, dry, shrink) == (2, False, True, True) and BB.same(txt_, env.txt), got
+    n_, back, dry, txt_, shrink, light = got[0][1]
+    assert (n_, back, dry, shrink, light) == (2, False, True, True, False) and BB.same(txt_, env.txt), got
     got, _, _ = BB.forwarded("relieve_haulers", {"count": 1, "back": True}, "ai-hauling", "relieve_haulers")
     assert got[0][1][1:3] == [True, False], got
     got, out, _ = BB.forwarded("relieve_haulers", {"count": 1, "back": True, "shrink": True}, "ai-hauling",

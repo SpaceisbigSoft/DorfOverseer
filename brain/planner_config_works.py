@@ -231,6 +231,7 @@ PART = {
     "hauling_idle_max": 0,
     "hauling_add_max": 5,                 # idle civilians made haulers a call
     "hauling_relieve_max": 2,             # key workers taken off (or given back) hauling a call
+    "hauling_relieve_on": True,           # (0.109.4) off: no key worker taken off hauling, the lightly relieved given it back
     "hauling_relieve_margin": 2,          # ...only while this many haulers more than wanted remain
     "hauling_add_cooldown_ticks": 1200,
     "hauling_relieve_cooldown_ticks": 7 * 1200,
