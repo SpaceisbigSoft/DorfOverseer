@@ -179,6 +179,21 @@ def _():
     assert T1.R.take(TB.params(kind="bedrooms", rooms=2), B.load_projects(), None, True) is None
 
 
+@test("the outline of a level never dug is struck off, one with a tile dug or marked, and a well's, stays")
+def _():
+    T1.fort()
+    box = lambda x, **kw: {"x1": x, "y1": 20, "x2": x + 9, "y2": 27, "z": 72, "kind": "tombs", **kw}  # noqa: E731
+    data = W.persist["ai-overseer/projects"]
+    data.old_areas = T1.lt({1: box(5), 2: box(20), 3: box(35), 4: box(50, well=True), 5: box(65, kind="storage")})
+    T1.carve(22, 22, 22, 22, 72)
+    W.set(37, 22, 72, T1.lt({"designated": True}))
+    T1.look()
+    T1.look(1)
+    left = [a.x1 for a in W.persist["ai-overseer/projects"].old_areas.values()]
+    assert left == [20, 35, 50] and T1.R.section().cleaned == 2, left
+    assert W.persist["ai-overseer/projects"].dropped_done == 5, "the count of levels ever built stands"
+
+
 DAY = 1200
 
 

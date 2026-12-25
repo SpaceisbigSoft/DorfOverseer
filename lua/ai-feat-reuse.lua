@@ -16,7 +16,10 @@ PART_VERSION = '0.110.0'
 --                  (0.112) a bedrooms level too: beds, doors and zones in the rooms of levels given up
 --   take(...)      asked by start_project for a storage, workshops or bedrooms level once no standing workshops level has a free
 --                  room: a project whose digging is done already, so it is furnished, followed and closed like any other
---   section reuse  {mode, rooms = {{x, y, e, w, h, from, days}}, ready, tiles, used, last}
+--   old plans      (0.112) the outline of a level given up is kept for good, dug or not (31 of 38 on 24 Dec had not one tile
+--                  dug): the quarries, the renewal and the deep depot stay out of solid rock. One that is all rock at the
+--                  survey, with nothing marked in it, is struck off the record
+--   section reuse  {mode, cleaned, rooms = {{x, y, e, w, h, from, days}}, ready, tiles, used, last}
 --   action reuse_mode {on}   the config's reuse_on; off: nothing is surveyed and nothing taken
 
 KEY = 'ai-overseer/reuse'
@@ -230,7 +233,12 @@ local function jobs_of_survey(r)
         if open_to_use(p) then add(p.area, p.kind)
         elseif type(p.area) == 'table' then table.insert(keep, p.area) end
     end
-    for _, a in ipairs(type(data.old_areas) == 'table' and data.old_areas or {}) do if not a.well and (a.kind == nil or KINDS[a.kind]) then add(a, 'old level') end end
+    for _, a in ipairs(type(data.old_areas) == 'table' and data.old_areas or {}) do 
+        if type(a) == 'table' and not a.well then
+            if a.kind == nil or KINDS[a.kind] then add(a, 'old level') end
+            if int(a.x1) and int(a.y1) and int(a.x2) and int(a.y2) and int(a.z) then table.insert(out, {plan = a}) end
+        end
+    end
     -- the quarries' tiles are kept with the newest three only: taken down here while they are known
     local at = {}
     for _, q in ipairs(r.quarries) do at[rkey(q)] = true end
@@ -252,13 +260,38 @@ local function jobs_of_survey(r)
     return out, keep
 end
 
+-- (0.112) nothing of it was ever dug, and nothing is marked
+local function never_dug(a)
+    for y = a.y1, a.y2 do
+        for x = a.x1, a.x2 do
+            local t = GAME.tile(x, y, a.z)
+            if not t or t.shape ~= 'WALL' or t.designated or t.marked then return false end
+        end
+    end
+    return true
+end
+local function strike(plans, r)
+    if #plans == 0 then return end
+    local gone, data = {}, B().load_projects()
+    local function k(a) return table.concat({a.x1, a.y1, a.x2, a.y2, a.z}, ',') end
+    for _, a in ipairs(plans) do gone[k(a)] = true end
+    local left, n = {}, 0
+    for _, a in ipairs(type(data.old_areas) == 'table' and data.old_areas or {}) do
+        if type(a) == 'table' and not a.well and gone[k(a)] then n = n + 1 else table.insert(left, a) end
+    end
+    if n == 0 then return end
+    data.dropped_done = int(data.dropped_done) or #data.old_areas      -- (it was read from their number)
+    data.old_areas = left
+    if B().save_projects(data) then r.cleaned = (int(r.cleaned) or 0) + n end
+end
+
 local function survey(now)
     local r = record()
     if not SCAN then
         if r.at and now >= r.at and now - r.at < SURVEY_DAYS * DAY then return end
         local queue, keep = jobs_of_survey(r)
         for _, b in ipairs(GAME.kept()) do table.insert(keep, b) end
-        SCAN = {queue = queue, keep = keep, i = 0, found = {}}
+        SCAN = {queue = queue, keep = keep, i = 0, found = {}, plans = {}}
         U.site_put(KEY, r)
         return
     end
@@ -266,7 +299,8 @@ local function survey(now)
         SCAN.i = SCAN.i + 1
         local q = SCAN.queue[SCAN.i]
         if not q then break end
-        for _, room in ipairs(q.area and rooms_in(q.area) or {best_of(q.tiles, q.z)}) do
+        if q.plan and never_dug(q.plan) then table.insert(SCAN.plans, q.plan) end
+        for _, room in ipairs(q.plan and {} or q.area and rooms_in(q.area) or {best_of(q.tiles, q.z)}) do
             local twice = false
             for _, o in ipairs(SCAN.found) do if meet(box(o, 0), box(room, 0)) then twice = true end end
             room.from = q.from
@@ -287,7 +321,9 @@ local function survey(now)
             table.insert(new, room)
         end
     end
+    local plans = SCAN.plans
     SCAN, r.rooms, r.at = nil, new, now
+    strike(plans, r)
     U.site_put(KEY, r)
 end
 
@@ -459,7 +495,7 @@ function section()
     if r.on ~= true then return {mode = false} end
     local now, off = GAME.tick(), 0
     pcall(function() off = B().elevation_offset() end)
-    local out = {mode = true, rooms = {}, ready = 0, tiles = 0, used = int(r.n) or 0, last = r.last, error = LAST_ERROR}
+    local out = {mode = true, rooms = {}, ready = 0, tiles = 0, used = int(r.n) or 0, cleaned = int(r.cleaned), last = r.last, error = LAST_ERROR}
     for _, o in ipairs(r.rooms) do
         local days = (now - o.since) // DAY
         if days >= EMPTY_DAYS then out.ready, out.tiles = out.ready + 1, out.tiles + o.w * o.h end
