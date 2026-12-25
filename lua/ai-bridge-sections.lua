@@ -432,7 +432,14 @@ SECTIONS = {   -- (0.100) a module field: the tests swap in their own
     herd = function() return safe(function()
         local h = reqscript('ai-herd')
         pcall(h.upkeep)
-        return h.report()
+        local out = h.report()
+        -- (0.109.3) would slaughter_one find an animal to spare now? Its own dry run: the counts by kind can't
+        -- see the cats the AI keeps nor who can walk to a butcher (nil: not known, one waits for him already)
+        pcall(function()
+            local r = act_slaughter_one({type = 'slaughter_one', oldest = true, dry_run = true})
+            if r.ok then out.butcher_spare = true elseif not r.waiting then out.butcher_spare = false end
+        end)
+        return out
     end) end,
     -- (0.105.47) the Garden fort's garden court above ground: its stage, the
     -- walls, beds, statues and seats built or waiting (lua/ai-builder-court.lua; nil: none)

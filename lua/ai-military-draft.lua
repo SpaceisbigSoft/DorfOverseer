@@ -208,9 +208,12 @@ DRAFT_IDS_MAX = 200
 function draft_pool_ids()
     local okc, care = pcall(care_need)
     if not okc then care = nil end
+    local okh, hands = pcall(last_hands)
     local ids = {}
     for _, c in ipairs(candidates(false)) do
-        if not draft_bar(c.unit) and not post_bar(c.unit, care) then table.insert(ids, c.id) end
+        if not draft_bar(c.unit) and not post_bar(c.unit, care) and not is_last_hand(okh and hands, c.id) then
+            table.insert(ids, c.id)
+        end
     end
     return ids
 end
@@ -353,6 +356,14 @@ function last_hands()
     return out
 end
 
+-- (0.109.3) Does this dwarf do a work that too few outside the squads do (last_hands' read)? Never drafted.
+function is_last_hand(hands, id)
+    for _, tok in ipairs(hands and hands.of[id] or {}) do
+        if (hands.n[tok] or 0) <= (KEEP_HANDS[tok] or 1) then return true end
+    end
+    return false
+end
+
 -- (item4) "2 a post, 1 the hospital" (the reasons sorted, for the same words each time)
 function kept_words(by_why)
     local ks = {}
@@ -461,14 +472,14 @@ function fill(squad_id, count, txt, avoid, strict, keen_only)
     -- (r2h4) a crossbow squad's places go to those who shoot best
     local okr, shoots = pcall(function() return squad_is_ranged(sq, ai_uniforms()[tostring(squad_id)]) end)
     local tools_kept = gear_mode()
-    for _, c in ipairs((tools_kept and draft_order or pick_soldiers)(cands, count, avoid, okr and shoots or nil)) do
+    -- (0.109.3) all of them in the draft's order, till `count` are in: one who may not go gives his turn to
+    -- the next (C, 24 Dec: 14 candidates, one asked for, the first the last farmer: "1 tried", nobody added)
+    for _, c in ipairs((tools_kept and draft_order or pick_soldiers)(cands, #cands, avoid, okr and shoots or nil)) do
+        if #added >= count then break end
         tried = tried + 1
         local place = places[k]
         local mine = hands and hands.of[c.id]
-        local last = false
-        for _, tok in ipairs(mine or {}) do
-            if (hands.n[tok] or 0) <= (KEEP_HANDS[tok] or 1) then last = true end
-        end
+        local last = is_last_hand(hands, c.id)
         local healer = care and hospital_hand(c.unit)
         if last then
             kept = kept + 1

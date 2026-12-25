@@ -436,13 +436,17 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                 held.append(why_no)
                 continue
             # (0.107.3) a part another rule orders this very cycle: one order, not a copy cancelled 14 days on
-            from planner_work_clash import one_order
+            from planner_work_clash import one_handout, one_order
             why_one, more_ = one_order(p, allowed, cfg)
             if why_one:
                 if more_ > 0 and reserve_recipes:
                     from planner_moods import reserve_spend
                     reserve_spend(reserve_recipes, dict(p.action, amount=more_))
                 held.append(why_one)
+                continue
+            why_hand = one_handout(p, allowed, cfg)      # (0.109.3) the free weapons handed out once a cycle
+            if why_hand:
+                held.append(why_hand)
                 continue
             alt = free_squad_for(p, squads_claimed, state, cfg, proposed_sq, memory)
             if alt is not None:

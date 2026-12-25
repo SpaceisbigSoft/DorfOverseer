@@ -291,7 +291,9 @@ def _():
     BB.wired(section="herd", module="ai-herd", actions=acts, dry=acts, modules=["ai-herd"])
     mod, log = BB.stand_in(BB.lua().table_from({"marker": "r5p5"}))
     BB.hub({"ai-herd": mod}).SECTIONS.herd()
-    assert [c[0] for c in BB.calls(log)] == ["upkeep", "report"], BB.calls(log)      # the upkeep first
+    names = [c[0] for c in BB.calls(log)]
+    assert names[:2] == ["upkeep", "report"], names                                  # the upkeep first
+    assert set(names[2:]) <= {"kept_all", "butcher_shops"}, names     # (0.109.3) slaughter_one's dry run: reads only
     assert SECTION_DEFAULTS["herd"] == {}
     import overseer
     for name in ("herd_breeders", "tame_wild", "train_hunt", "herd_targets"):
