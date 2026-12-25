@@ -5,7 +5,7 @@ shows them. All commands below are the bench's `gauntlet` (docs/gauntlet.md); on
 (`--switches-on`, or the scene's own), never a fort's `config.json`.
 
 Seen on 25 Dec 2026 (four games, copies of fort B): goblins, two shut out, the walking dead, a surface fire, the snatcher, the patient, a soldier
-wounded outside, bodies, the killed overseer, the killed keeper: passed. The vampire: failed three times (sent away, never went; then taken back for a cell). `breach`
+wounded outside, bodies, the killed overseer, the killed keeper: passed. The vampire: failed in both its games, and alone (sent away, never went; then taken back for a cell). `breach`
 and `thief_night`: void twice each by their staging, mended in 0.112: the scene shuts the gates itself once the fort's watch has the goblins, and
 brings others if the first are dead; the night is made (six in ten made drowsy, the thief comes when 15% sleep: a fort's own share is about 5%, never 10%).
 `refuge` and `line` were being played as this was written.
@@ -32,7 +32,7 @@ python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\
 ```
 
 Read in it: `breach`: `pulls`, `bands` and `why` in its scene; `thief_night`: `staged.night` (how many were made drowsy) and `staged.asleep`. In the log: no "rule select failed";
-`carry_first` with `"shops": true`; the alarm down about half a day after the last enemy is dead (it took 1.2 to 1.8 days).
+`carry_first` with `"shops": true`; the alarm down sooner after the last enemy is dead (it took 1.2 to 1.8 days).
 
 "About" is calculated from 0.2 real minutes a game day and a minute between two dangers, not measured. The `works_*` scenes need forts of their own (a brook,
 magma): lanes brook, magma and power say which.
