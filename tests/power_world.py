@@ -179,7 +179,18 @@ local function gives(b)
   for _, t in ipairs(b.tiles) do if W.depth(t.x, t.y, t.z - 1) >= 4 and W.raw(t.x, t.y, t.z - 1).shape ~= 'ICE' then return 100 end end
   return 0
 end
+local parts, parts_of = nil, {}
 function W.machine(id)                                -- {cur, need, ids} of the machine this building is part of
+  local sig = {}
+  for i, b in ipairs(W.all) do sig[i] = b.off and 'o' or b.built and 'b' or '.' end
+  sig = table.concat(sig)
+  if sig ~= parts then parts, parts_of = sig, {} end        -- (the same pieces standing: the same machines)
+  local known = parts_of[id]
+  if known then
+    known.cur = 0
+    for _, b in ipairs(known.list) do known.cur = known.cur + gives(b) end
+    return known
+  end
   local first
   for _, b in ipairs(W.all) do if b.id == id then first = b end end
   if not first or not first.built or first.off then return nil end
@@ -193,7 +204,9 @@ function W.machine(id)                                -- {cur, need, ids} of the
       if MACHINE[b.kind] and b.built and not b.off and not seen[b.id] and joined(a, b) then seen[b.id] = true; q[#q + 1] = b end
     end
   end
-  return {cur = cur, need = need, ids = seen, n = #q}
+  local m = {cur = cur, need = need, ids = seen, n = #q, list = q}
+  for _, b in ipairs(q) do parts_of[b.id] = m end
+  return m
 end
 env.machine_power = function(id) local m = W.machine(id); return m and {cur = m.cur, need = m.need} end
 env.gear_engaged = function(id) for _, b in ipairs(W.all) do if b.id == id then return not b.off end end end
@@ -202,6 +215,23 @@ env.wheel_turning, env.windmill_turning = turning, turning
 env.set_pump_manual = function(id, on) W.hand[id] = on == true; return true end
 env.lock_hatch = function(id) W.locked[id] = true end
 env.unlock_hatch = function(id) W.locked[id] = nil end
+
+-- the fort's record is a copy, as in the game: what a step changes and does not save is lost
+local function copy(v) if type(v) ~= 'table' then return v end local o = {} for k, x in pairs(v) do o[k] = copy(x) end return o end
+dfhack.persistent.saveSiteData = function(k, v) W.saved[k] = copy(v) end
+dfhack.persistent.getSiteData = function(k, d) return W.saved[k] and copy(W.saved[k]) or d end
+-- W.kill = n: the n-th call of the game's hands from now on breaks off, and the step with it
+W.calls = 0
+function W.arm()
+  for _, name in ipairs({'designate', 'dig_now', 'link', 'set_name', 'cancel_pulls', 'pull', 'save_state', 'place_windmill', 'set_pump_manual', 'lock_hatch'}) do
+    local f = env[name]
+    env[name] = function(...)
+      W.calls = W.calls + 1
+      if W.kill and W.calls == W.kill then W.killed = name; error('killed in ' .. name) end
+      return f(...)
+    end
+  end
+end
 
 local gate_pull = env.pull
 W.gear_jobs = {}

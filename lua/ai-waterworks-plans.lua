@@ -221,7 +221,8 @@ local function moat_for(river, river_z2, feed_max, opts, es)
             -- the crossing: three trench tiles on the gate's line
             local bx1, by1 = cx + px * -1, cy + py * -1
             local bw, bh = (px ~= 0) and 3 or 1, (py ~= 0) and 3 or 1
-            local bdir = dir[2] == 1 and 'gx' or dir[2] == -1 and 'gw' or dir[1] == 1 and 'gd' or 'ga'
+            -- (0.112) a plain one raises to no side: a bridge that could be raised would hold the gate shut with nobody to work it
+            local bdir = opts.plain == true and 'gs' or dir[2] == 1 and 'gx' or dir[2] == -1 and 'gw' or dir[1] == 1 and 'gd' or 'ga'
             local bx, by = math.min(bx1, cx + px), math.min(by1, cy + py)
             p.bridge = {x = bx, y = by, z = z, w = bw, h = bh, drawbridge = opts.plain ~= true}
             table.insert(p.builds, {x = bx, y = by, z = z, text = ('%s(%dx%d)'):format(bdir, bw, bh), kind = 'Bridge'})

@@ -3,12 +3,16 @@
 --
 -- Called by ai-feat-scenario alone, which refuses every fort but a marked copy of the bench's own.
 --
---   works {kind = 'irrigation' | 'moat' | 'magma', leak = nil | 'filling' | 'after', quick = true, parts = true,
+--   works {kind = 'irrigation' | 'moat' | 'magma' | 'pump' | 'mist' | 'goods', leak = nil | 'filling' | 'after', quick = true, parts = true,
 --          pressure_step, high = 1, forge, shop}
 --     a pool is set into whole rock (the moat: into open ground) where the AI's own planner then finds a work beside
 --     it: the place is tried on paper first (the planner reads the map through ai-waterworks' T), so a place that is
 --     refused leaves no mark. Then the AI's own first step is made; the overseer asks for the rest, as in any fort.
 --     forge: the magma forge hall (magma_forge_on), its pool 5 x 5 and 3 levels high; else the one-pit workshop
+--     (0.112) pump: a pool 1 to 3 levels (high) under the lowest fort floor; power = true: once the stack is done its power is
+--            asked for as well (a wheel on a river, else a windmill). mist: no pool, the fort's own river: the fort plans it
+--            itself (mist_on), only looked at here. goods: 12 obsidian boulders laid down; what is made of obsidian and of glass
+--            from then on is counted. job = true (a magma shop): all charcoal and coke forbidden, one piece ordered at the forge
 --     quick: what is marked for the work is dug by DFHack (the digging has been seen in games, the water has not)
 --     parts: the floodgate, hatch and mechanisms laid down inside, of a stone that stands magma; an anvil and boulders for a magma shop
 --     high:  levels the pool stands (3: over the farm room's hall; with pressure_step the step round a corner is tried)
@@ -34,7 +38,7 @@ local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
 local N8 = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}
 
 function works() return reqscript('ai-waterworks') end
-WORK_KINDS = {irrigation = {w = 5, h = 5}, moat = {w = 7, h = 7}, magma = {w = 4, h = 4}, hall = {w = 5, h = 5}}      -- (hall: magma with `forge`)
+WORK_KINDS = {pump = {w = 5, h = 5}, irrigation = {w = 5, h = 5}, moat = {w = 7, h = 7}, magma = {w = 4, h = 4}, hall = {w = 5, h = 5}}      -- (hall: magma with `forge`)
 
 ---------------------------------------------------------------------------
 -- The pool: on paper, then in the rock
@@ -111,6 +115,11 @@ local function middle()
     return {x = sx // n, y = sy // n, low = zs[1], high = zs[#zs]}
 end
 
+function W_floor(x, y, z)
+    local t = works().T(x, y, z)
+    return t ~= nil and t.shape == 'FLOOR' and not t.outside and not t.building and not t.liquid
+end
+
 -- each place worth a look: f(x, y, z, survey) -> true to stop
 local function places(kind, k, high, mid, f)
     local W = works()
@@ -128,6 +137,24 @@ local function places(kind, k, high, mid, f)
                 end
             end
         end
+        return
+    end
+    if kind == 'pump' then
+        -- from each fort floor that could be over its stair: the pool where the stack's line begins (ai-waterworks-pump)
+        for r = 0, 24 do for dx = -r, r do for dy = -r, r, (math.abs(dx) == r) and 1 or math.max(1, 2 * r) do
+            local cx, cy = mid.x + dx, mid.y + dy
+            local t = W_floor(cx, cy, mid.low)
+            for i = 1, t and 4 or 0 do for _, s in ipairs({1, -1}) do
+                local d = N8[i]
+                local sx, sy = cx + 2 * d[2] * s - 4 * d[1], cy - 2 * d[1] * s - 4 * d[2]
+                local far = high % 2 == 1 and 8 or 1
+                if W_floor(sx + far * d[1], sy + far * d[2], mid.low) then
+                    local x, y = d[1] == 1 and sx - k.w + 1 or d[1] == -1 and sx or sx - 2, d[2] == 1 and sy - k.h + 1 or d[2] == -1 and sy or sy - 2
+                    local z = mid.low - 1 - high
+                    if f(x, y, z, {bodies = {{kind = 'pool', tiles = k.w * k.h, nearest = {x = sx, y = sy, z = z}}}, waters = {}}) then return end
+                end
+            end end
+        end end end
         return
     end
     local levels = {}
@@ -152,19 +179,27 @@ local function places(kind, k, high, mid, f)
 end
 
 -- nil and why, or {tiles, survey, plan}
-function find(kind, opts, high)
+function find(kind, opts, high, power)
     local W, k = works(), WORK_KINDS[opts.forge and 'hall' or kind]
     local mid = middle()
     if not mid then return nil, 'no citizens' end
-    local tried, stop, found, why = 0, os.clock() + (opts.forge and 3 or 1) * SECONDS, nil, nil
+    local tried, stop, found, why = 0, os.clock() + (opts.forge and 3 or power and 2 or 1) * SECONDS, nil, nil
     places(kind, k, high, mid, function(x, y, z, survey)
-        if tried >= TRIES or os.clock() > stop then return true end
-        if not ground_for(W, k, x, y, z, high, kind == 'moat') then return false end
+        if tried >= TRIES * (power and 6 or 1) or os.clock() > stop then return true end
+        local deep = kind == 'pump' and 1 or high              -- (the pump's `high` is its lift)
+        if not ground_for(W, k, x, y, z, deep, kind == 'moat') then return false end
         tried = tried + 1
-        local tiles = pool_tiles(k, x, y, z, high, kind == 'moat')
+        local tiles = pool_tiles(k, x, y, z, deep, kind == 'moat')
         local dry = {dry_run = true}
         for a, b in pairs(opts) do dry[a] = b end
         local r = on_paper(W, tiles, survey, kind == 'magma', function() return W.step(kind, dry) end)
+        if r.ok and r.plan and power then          -- (0.112) and its power on paper too
+            local pr = on_paper(W, tiles, survey, false, function()
+                local pl, no = W.plan_power({plan = r.plan})
+                return {ok = pl ~= nil, error = no}
+            end)
+            if not pr.ok then r = {ok = false, error = 'its power: ' .. tostring(pr.error)} end
+        end
         if r.ok and r.plan then found = {tiles = tiles, survey = survey, plan = r.plan} return true end
         why = why or r.error
     end)
@@ -199,7 +234,13 @@ end
 -- the work's parts at a dwarf inside, all of one stone that stands magma; the fort's own stay where they are
 WORK_ITEMS = {{'FLOODGATE', 1}, {'TRAPPARTS', 4}, {'HATCH_COVER', 1}}
 SHOP_PARTS = {{'ANVIL', 1}, {'BOULDER', 4}}
+PUMP_ITEMS = {{'TRAPPARTS', 8}, {'BLOCKS', 6}, {'PIPE_SECTION', 6}, {'TRAPCOMP', 6, 'ITEM_TRAPCOMP_ENORMOUSCORKSCREW'}}      -- (a pump: a block, a pipe, a corkscrew; axles, wheel and mill are the fort's own work)
+JOB_ITEMS = {{'BAR', 2}}
 STONES = {'BAUXITE', 'DOLOMITE', 'OBSIDIAN', 'ALUNITE', 'ANORTHOSITE'}
+-- (from the raws' own list, as ai-military-uniforms does: findSubtype gave none there)
+function subtype_of(id)
+    for i, d in ipairs(df.global.world.raws.itemdefs.trapcomps) do if d.id == id then return d.subtype or i end end
+end
 local function safe_stone(W)
     for _, s in ipairs(STONES) do
         local mi = dfhack.matinfo.find('INORGANIC:' .. s)
@@ -214,11 +255,13 @@ local function lay_parts(W, shop)
     local stone = safe_stone(W)
     if not maker or not stone then return 0, 'no dwarf to lay them by, or no stone in this world that stands magma' end
     local n, want = 0, {table.unpack(WORK_ITEMS)}
+    for _, p in ipairs(shop == 'pump' and PUMP_ITEMS or shop == 'job' and JOB_ITEMS or {}) do table.insert(want, p) end
+    if shop == 'pump' then shop = nil end
     for _, p in ipairs(shop and SHOP_PARTS or {}) do table.insert(want, p) end
     for _, p in ipairs(want) do
-        local mi = p[1] == 'ANVIL' and dfhack.matinfo.find('INORGANIC:IRON') or stone
+        local mi = (p[1] == 'ANVIL' or p[1] == 'BAR') and dfhack.matinfo.find('INORGANIC:IRON') or stone
         for _ = 1, p[2] do
-            local ok, items = pcall(dfhack.items.createItem, maker, df.item_type[p[1]], -1, mi.type, mi.index, false)
+            local ok, items = pcall(dfhack.items.createItem, maker, df.item_type[p[1]], p[3] and subtype_of(p[3]) or -1, mi.type, mi.index, false)
             if not ok or type(items) ~= 'table' or #items == 0 then return n, 'createItem ' .. p[1] .. ': ' .. tostring(items):sub(1, 80) end
             for _, it in ipairs(items) do it.flags.forbid = false; n = n + 1 end
         end
@@ -253,10 +296,70 @@ function leak_tile(W, p)
     return best
 end
 
+local COAL = {}
+local function each_item(kind, f) for _, it in ipairs(df.global.world.items.other[kind]) do f(it) end end
+local function token(it) return try(function() return dfhack.matinfo.decode(it):getToken() end) or '' end
+
+-- one piece ordered at the magma forge with no fuel to be had; {asked, done, fuel, made, error}
+local function forge_job(run, W, t)
+    local j = run.job
+    if not j then
+        j = {asked = t, made = 0}
+        run.job = j
+        each_item('BAR', function(it)                       -- (COAL:CHARCOAL, COAL:COKE)
+            if token(it):find('^COAL') and not it.flags.forbid then it.flags.forbid = true end
+        end)
+        j.next = df.global.item_next_id
+        local out = try(dfhack.run_command_silent, 'workorder', '{"amount_total":1,"job":"MakeCrafts","material":"INORGANIC:IRON"}')
+        if out == nil then j.error = 'the order could not be placed' end
+        return
+    end
+    if j.done then return end
+    j.fuel = 0
+    each_item('BAR', function(it) if token(it):find('^COAL') and not it.flags.forbid then j.fuel = j.fuel + 1 end end)
+    for _, kind in ipairs(CRAFTS) do each_item(kind, function(it)
+        if it.id >= j.next and token(it) == 'INORGANIC:IRON' then j.done, j.made = t, j.made + 1 end
+    end) end
+end
+CRAFTS = {'FIGURINE', 'AMULET', 'SCEPTER', 'CROWN', 'RING', 'EARRING', 'BRACELET'}
+GLASS = {'ROUGH', 'FLASK', 'WINDOW', 'GOBLET', 'BOX', 'TRAPPARTS'}
+
+-- what was made of obsidian and of glass since it was staged
+local function look_goods(run, t)
+    run.stage, run.stages.planned = run.stage or 'planned', run.stages.planned or t
+    local n, glass = 0, 0
+    for _, kind in ipairs(CRAFTS) do each_item(kind, function(it) if it.id >= run.next and token(it) == 'INORGANIC:OBSIDIAN' then n = n + 1 end end) end
+    for _, kind in ipairs(GLASS) do each_item(kind, function(it) if it.id >= run.next and token(it):find('^GLASS') then glass = glass + 1 end end) end
+    run.goods = {obsidian = n, glass = glass}
+end
+
+-- the stack's power, asked for once the stack is done, and what its machine shows
+local function look_power(run, W, t)
+    local st = W.load_state()
+    local pw = st.works.power
+    if not pw and st.works.pump.stage == 'done' and not st.works.pump.shut and (run.power_try or 0) <= t then
+        run.power_try = t + 1200
+        run.power = {asked = run.power and run.power.asked or t}
+        local r = W.step('power', {})
+        if not r.ok then run.power.refused = tostring(r.error):sub(1, 200) end
+        return
+    end
+    if not pw then return end
+    if run.quick and pw.stage == 'digging' then
+        for _, l in ipairs({pw.plan.dig, pw.plan.dig2 or {}}) do for _, c in ipairs(l) do
+            local tt = W.T(c.x, c.y, c.z)
+            if tt and tt.designated then W.dig_now(c.x, c.y, c.z) end
+        end end
+    end
+    run.power = {asked = run.power and run.power.asked or t, stage = pw.stage, why = pw.why, source = pw.plan.source, cur = pw.power, need = pw.power_need,
+                 paused = pw.paused, running = pw.stage == 'running' and (run.power and run.power.running or t) or nil}
+end
+
 local function look(run)
     local W, t = works(), now()
+    if run.kind == 'goods' then return look_goods(run, t) end
     local wk = W.load_state().works[run.id]
-    if type(wk) ~= 'table' then run.why = 'the work is gone from the record' return end
+    if type(wk) ~= 'table' then run.why = run.kind == 'mist' and 'no mist work begun yet' or 'the work is gone from the record' return end
     if wk.stage ~= run.stage then run.stage = wk.stage; run.stages[wk.stage] = run.stages[wk.stage] or t end
     run.why, run.dose, run.held_shut = wk.why, wk.dose, wk.shut
     local p = wk.plan
@@ -282,6 +385,13 @@ local function look(run)
             local tt = W.T(c.x, c.y, c.z)
             if tt and tt.liquid and (tt.magma or (tt.depth or 0) >= 4) then run.hurt[key(c.x, c.y, c.z)] = t end
         end
+    end
+    if run.ask_power then look_power(run, W, t) end
+    if run.ask_job and wk.stage == 'done' then forge_job(run, W, t) end
+    if run.kind == 'mist' then
+        local row = {}
+        pcall(W.mist_row, row, wk)
+        if row.flowing then run.flowing = run.flowing or t end
     end
     local lk = run.leak
     if not lk and run.want == 'filling' and wk.stage == 'filling' and (run.gate == 'opening' or run.gate == 'open')
@@ -326,13 +436,37 @@ end
 -- The staging
 ---------------------------------------------------------------------------
 
+-- no pool: the fort's own mist work looked at, or a pile of obsidian laid down
+function watch_only(a, dry)
+    local W = works()
+    if a.kind == 'mist' and W.load_state().works.mist then return reject('this fort has a mist work already') end
+    if dry then return {ok = true, dry_run = true, kind = a.kind} end
+    local n, short = 0, nil
+    if a.kind == 'goods' then
+        local mi = dfhack.matinfo.find('INORGANIC:OBSIDIAN')
+        for _, u in ipairs(mi and dfhack.units.getCitizens(true) or {}) do
+            if n == 0 and dfhack.units.isAdult(u) then
+                for _ = 1, 12 do
+                    local ok, items = pcall(dfhack.items.createItem, u, df.item_type.BOULDER, -1, mi.type, mi.index, false)
+                    if ok and type(items) == 'table' then n = n + #items else short = tostring(items):sub(1, 80) end
+                end
+            end
+        end
+        if n == 0 then return {ok = false, error = 'no obsidian could be laid down: ' .. tostring(short)} end
+    end
+    S = {kind = a.kind, id = a.kind, start = now(), stages = {}, hurt = {}, next = df.global.item_next_id}
+    follow(S)
+    return {ok = true, what = 'works', name = a.kind, units = {}, parts = n}
+end
+
 function stage(a, dry, T)
+    if a.kind == 'mist' or a.kind == 'goods' then return watch_only(a, dry) end
     local kind, k = a.kind, WORK_KINDS[a.kind]
-    if not k then return reject('works: kind irrigation, moat or magma') end
+    if not k then return reject('works: kind irrigation, moat, magma, pump, mist or goods') end
     if a.leak ~= nil and a.leak ~= 'filling' and a.leak ~= 'after' then return reject('works: leak filling or after') end
     if a.forge ~= nil and (type(a.forge) ~= 'table' or kind ~= 'magma') then return reject('works: forge is a table, for magma') end
     local high = math.tointeger(tonumber(a.high or a.forge and 3 or 1))
-    if not high or high < 1 or high > 4 or (high > 1 and kind ~= 'irrigation' and not a.forge) then return reject('works: high 1-4, the farm room\'s pond alone') end
+    if not high or high < 1 or high > 4 or (high > 1 and kind ~= 'irrigation' and kind ~= 'pump' and not a.forge) then return reject('works: high 1-4, the farm room\'s pond alone') end
     local g = T.danger_about(false)
     if g then return reject('there is already a threat on the map (' .. T.plain_name(g) .. ')') end
     if kind == 'moat' and df.global.cur_year_tick >= 302400 then return reject('it is winter: a pool outside would freeze') end
@@ -341,7 +475,7 @@ function stage(a, dry, T)
     local old = W.load_state().works[id]
     if old and old.stage ~= 'retired' then return reject('this fort has such a work under way already (' .. tostring(old.stage) .. ')') end
     local opts = {shop = a.shop, forge = a.forge, pressure_step = a.pressure_step == true, plain = true}
-    local at, why = find(kind, opts, high)
+    local at, why = find(kind, opts, high, a.power == true)
     if not at then return reject('works: ' .. why) end
     local spot = {x = at.tiles[1].x, y = at.tiles[1].y, z = at.tiles[1].z}
     if dry then return {ok = true, dry_run = true, kind = kind, spot = spot, dig = #at.plan.dig} end
@@ -351,8 +485,9 @@ function stage(a, dry, T)
     local r = on_paper(W, nil, at.survey, false, function() return W.step(kind, opts) end)
     if not r.ok then return {ok = false, error = 'the pool is there, but the first step was refused: ' .. tostring(r.error):sub(1, 200)} end
     local n, short = 0, nil
-    if a.parts ~= false then n, short = lay_parts(W, kind == 'magma') end
-    S = {kind = kind, id = id, start = now(), quick = a.quick ~= false, want = a.leak, stages = {}, hurt = {}}
+    if a.parts ~= false then n, short = lay_parts(W, kind == 'pump' and 'pump' or a.job and 'job' or kind == 'magma') end
+    S = {kind = kind, id = id, start = now(), quick = a.quick ~= false, want = a.leak, stages = {}, hurt = {},
+         ask_power = a.power == true, ask_job = a.job == true}
     look(S)
     follow(S)
     return {ok = true, what = 'works', name = id, units = {}, spot = spot, pool = wet, parts = n, parts_short = short, dig = #at.plan.dig}
@@ -363,6 +498,6 @@ function facts()
     local n = 0
     for _ in pairs(S.hurt) do n = n + 1 end
     return {kind = S.kind, id = S.id, stage = S.stage, why = S.why, shut = S.held_shut, stages = S.stages, gate = S.gate, opened_at = S.opened_at,
-            shut_at = S.shut_at, dose = S.dose, leak = S.leak, no_leak = S.no_leak, hurt = n, error = S.error,
+            shut_at = S.shut_at, dose = S.dose, leak = S.leak, power = S.power, job = S.job, goods = S.goods, flowing = S.flowing, no_leak = S.no_leak, hurt = n, error = S.error,
             broken = S.broken or now() - (S.looked or S.start) > (FAILS + 1) * BEAT or nil}
 end

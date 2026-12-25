@@ -231,7 +231,7 @@ def _needed(s, memory, cfg, irrigation, pump) -> bool:
     """Does the fort itself wait for a water work it can't live well without (and was not refused one)?"""
     from planner_core import player_rules
     no = _d(_d(_water(s)).get("refused"))
-    return bool(irrigation(s, memory) and player_rules(s)["irrigation"] and "irrigation" not in no
+    return bool(irrigation(s, memory, cfg) and player_rules(s)["irrigation"] and "irrigation" not in no
                 or pump(s, cfg) and "pump" not in no)
 
 

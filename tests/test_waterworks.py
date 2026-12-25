@@ -373,9 +373,8 @@ def _():
     assert any(b.kind == "Hatch" and not b.lock for b in p.builds.values())    # (0.112: whoever works the pumps goes through it)
     step(env, "pump")
     W.dig_all(p.dig)
-    step(env, "pump")
-    W.build_all()
-    step(env, "pump")
+    while step(env, "pump").stage == "building":        # (0.112: each pump once the one under it stands)
+        W.build_all()
     assert step(env, "pump").stage == "filling"
     assert step(env, "pump").plug_dug
     r = step(env, "pump")

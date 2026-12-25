@@ -108,8 +108,12 @@ def to_filling(env, W, kind):
         step(env, kind)
         W.dig_all(wk.plan.dig2)
     assert step(env, kind).stage == "building"
-    W.build_all()
-    assert step(env, kind).stage == "linking"
+    for _ in range(6):                      # (0.112: each pump once the one under it stands)
+        W.build_all()
+        r = step(env, kind)
+        if r.stage != "building":
+            break
+    assert r.stage == "linking", dict(r)
     assert step(env, kind).stage == "filling"
     r = step(env, kind)
     assert r.plug_dug, dict(r)

@@ -16,6 +16,17 @@ local function site(key) local d = U.site_get(key, {}); return type(d) == 'table
 local function size(t) local n = 0 for _ in pairs(type(t) == 'table' and t or {}) do n = n + 1 end return n end
 local function act(script, name) return reqscript(script).FEATURE.actions[name] end
 
+-- the water works whose gate stands open while they fill: {{kind, shop}}
+function filling(W)
+    local out = {}
+    for id, wk in pairs(W.load_state().works) do
+        local p = type(wk) == 'table' and wk.stage == 'filling' and type(wk.plan) == 'table' and wk.plan or nil
+        local g = p and p.gate and W.gate_state(W.building(p.gate.x, p.gate.y, p.gate.z, 'Floodgate'))
+        if g and g ~= 'closed' then table.insert(out, {kind = wk.kind, shop = tostring(id):match('^magma:(.+)$')}) end
+    end
+    return out
+end
+
 -- {what, held() -> n, undo(dry) -> the answer, slow = true: more calls are to be expected}
 STEPS = {
     {what = 'digging crew', slow = true, held = function()
@@ -51,6 +62,18 @@ STEPS = {
         local g = L.bld(p.gate.x, p.gate.y, p.zr)
         return g and g.type == 'Floodgate' and g.built and not (g.closed and not g.opening) and 1 or 0
     end, undo = function(dry) return act('ai-feat-water', 'lake_cistern')({close = true, dry_run = dry}) end},
+    {what = 'water reserve\'s stair open', slow = true, held = function()      -- (0.112) only this version closes it again
+        return reqscript('ai-lake-cistern-seal').ends(reqscript('ai-lake-cistern').load_state()) and 1 or 0
+    end, undo = function(dry) return act('ai-feat-water', 'lake_cistern')({close = true, dry_run = dry}) end},
+    {what = 'a water work filling, its gate open', slow = true, held = function()       -- (0.112) and only this one watches it
+        local W, n = reqscript('ai-waterworks'), 0
+        for _, k in ipairs(filling(W)) do n = n + 1 end
+        return n
+    end, undo = function(dry)
+        local W, last = reqscript('ai-waterworks'), {ok = true}
+        for _, k in ipairs(filling(W)) do last = W.step(k.kind, {shop = k.shop, shut = true, why = 'the way back', dry_run = dry or nil}) end
+        return last
+    end},
     {what = 'bucket tanks left empty for the reserve', held = function() return reqscript('ai-lake-cistern').load_state().tanks_off and 1 or 0 end,
      undo = function(dry) return act('ai-feat-water', 'lake_cistern')({tanks = 'on', dry_run = dry}) end},
     {what = 'refuge or second line raised', slow = true, always = function()

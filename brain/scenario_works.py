@@ -7,6 +7,11 @@ leak forced while its gate stands open (the game's side: lua/ai-scenario-works.l
     works_moat             a pool outside the gate: the moat filled, its gate tried, then its wall opened into a cellar
     works_magma            magma beside a room under the fort: the forge over it, then its wall opened
     works_forge            a magma pool three levels high: the forge hall (magma_forge_on), its gate proven, done and shut
+    works_job              the forge hall, then one iron craft made at it with no charcoal or coke to be had
+    works_pump             (0.112) a pool under the fort: the pump stack worked by hand till its reservoir stands at 4/7
+    works_power            the same, one level high, then its power: a wheel on the river or a windmill, power over need
+    works_mist             the fort's own river: the mist work planned by the fort itself, running, nobody in deep water
+    works_goods            twelve boulders of obsidian laid down: crafts made of it; glass too where the map has sand
     works_forge_leak       the same, the channel's wall opened as the gate opens after the breach
 
 The pool, the parts and the digging are the bench's (the digging has been seen in games); the plan, every step, the
@@ -49,6 +54,21 @@ SCENARIOS: dict[str, dict] = {
     "works_forge_leak": _entry(
         "the hall's channel opened beside its gate after the breach: the gate shut within 400 ticks, nobody in the magma",
         40, {"kind": "magma", "forge": {"shops": ["MagmaForge"], "place": "source"}, "leak": "filling"}, {"magma_forge_on": True}, leak=True),
+    "works_job": _entry(
+        "the forge hall done, then one iron craft ordered with every charcoal and coke forbidden: made within 90 days",
+        90, {"kind": "magma", "forge": {"shops": ["MagmaForge"], "place": "source"}, "job": True}, {"magma_forge_on": True}, done=True, job=True),
+    "works_pump": _entry(
+        "a pool two levels under the fort: a pump stack worked by hand, its reservoir at 4/7 within 60 days, the fort dry",
+        60, {"kind": "pump", "high": 1}, {"pump_stack_on": True}, done=True, gate="any"),
+    "works_power": _entry(
+        "the pump stack, then its power by a wheel or a windmill: running within 120 days, power over need, no dwarf in the water",
+        120, {"kind": "pump", "high": 1, "power": True}, {"pump_stack_on": True}, done=True, gate="any", power=True),
+    "works_mist": _entry(
+        "a fort whose river runs over its halls: the mist work built by the fort itself and let run within 120 days, nobody in deep water",
+        120, {"kind": "mist"}, {"mist_on": True}, done=True, gate="any"),
+    "works_goods": _entry(
+        "twelve boulders of obsidian: allowed to the crafters and crafts made of it within 60 days; raw glass, vials or windows counted beside it",
+        60, {"kind": "goods"}, goods=True),
 }
 GROUP = tuple(SCENARIOS)
 
@@ -64,6 +84,11 @@ def judged(tr, rule, final):
     if w.get("broken"):
         return "void", [f"the look at the work in the game broke: {w.get('error') or 'it stood still'}"]
     stage, stages, lk = w.get("stage"), _d(w.get("stages")), _d(w.get("leak"))
+    if rule.get("goods"):
+        g = _d(w.get("goods"))
+        if (g.get("obsidian") or 0) > 0:
+            return "pass", [f"{g['obsidian']} piece(s) made of obsidian by day {tr.day():.0f}, {g.get('glass') or 0} of glass"]
+        return ("fail", [f"nothing made of obsidian in {tr.day():.0f} days ({g.get('glass') or 0} piece(s) of glass)"]) if final else None
     if (w.get("hurt") or 0) > 0:
         return "fail", [f"{w['hurt']} time(s) somebody stood in the work's {'magma' if w.get('kind') == 'magma' else 'deep water'}"]
     wet, shut = lk.get("wet_at"), lk.get("shut_at")
@@ -88,13 +113,49 @@ def judged(tr, rule, final):
         # (a leak made and never wet, the gate shut meanwhile, is the watcher's first wet tile: no test of a leak)
         if lk and w.get("gate") == "closed" and is_int(lk.get("at")) and tr.now - lk["at"] > DAY:
             return "void", [f"the opened wall never got wet: the gate was shut first ({said})"]
+    elif done and w.get("kind") == "mist" and not w.get("flowing"):
+        return ("fail", [f"{said}, but no water was seen to fall"]) if final else None
+    elif done and rule.get("power"):
+        return _power(tr, _d(w.get("power")), said, final)
+    elif done and rule.get("job"):
+        return _job(tr, _d(w.get("job")), said, final)
     elif done:
-        if w.get("gate") != "closed":
+        if rule.get("gate") != "any" and w.get("gate") != "closed":
             return ("fail", ["done, but its gate stands open"]) if final or tr.now - stages["done"] > DAY else None
-        return "pass", [f"{said}, its gate shut, nobody in its water"]
+        return "pass", [f"{said}, " + ("" if rule.get("gate") == "any" else "its gate shut, ") + "nobody in its water"]
     if not final:
         return None
+    if w.get("kind") == "mist" and not stage:
+        return "void", [f"the fort began no mist work: {w.get('why') or 'no river over its halls'}"]
     return "fail", [f"after {tr.day():.0f} days the work stands {said}" + (f": {w['why']}" if w.get("why") else "")]
+
+
+def _power(tr, p, said, final):
+    """The stack is done: its power."""
+    if p.get("stage") == "held" or p.get("stage") == "retired":
+        return "fail", [f"{said}; its power given up: {p.get('why') or 'no reason read'}"]
+    cur, need = p.get("cur"), p.get("need")
+    if p.get("stage") == "running" and is_int(cur) and is_int(need) and tr.now - (p.get("running") or tr.now) > DAY:
+        if cur >= need > 0:
+            return "pass", [f"{said}; powered by a {p.get('source')}: {cur} power for {need} needed"]
+        if final:
+            return "fail", [f"{said}; {cur} power for {need} needed"]
+    if not final:
+        return None
+    if p.get("refused") and not p.get("stage"):
+        return "void", [f"{said}; no place for its power: {p['refused']}"]
+    return "fail", [f"{said}; its power stands at '{p.get('stage') or 'not asked for'}' after {tr.day():.0f} days"]
+
+
+def _job(tr, j, said, final):
+    """The magma forge is done: one piece made at it without fuel."""
+    if j.get("error"):
+        return "void", [f"{said}; {j['error']}"]
+    if is_int(j.get("done")):
+        if j.get("fuel"):
+            return "void", [f"{said}; the piece was made, but {j['fuel']} charcoal or coke lay free again: no proof"]
+        return "pass", [f"{said}; an iron craft made on day {tr.day(j['done'])} with no fuel to be had"]
+    return ("fail", [f"{said}; no piece was made at it in {tr.day():.0f} days"]) if final else None
 
 
 KINDS = {"works": judged}
@@ -110,6 +171,17 @@ def fake(name: str, play: str, zero, t: int) -> dict | None:
     order = {"planned": 0, "digging": 1, "building": 2, "linking": 4, "filling": 6, "done": 20}
     stages = {s: zero + d * DAY for s, d in order.items() if day >= d}
     out = {"kind": SCENARIOS[name]["stage"][1]["kind"], "stage": list(stages)[-1], "stages": stages, "gate": "closed", "hurt": 0}
+    if out["kind"] == "mist":
+        out["flowing"] = zero + 15 * DAY
+    if rule.get("goods"):
+        if play == "void":
+            return {**out, "broken": True, "error": "made up"}
+        return {**out, "goods": {"obsidian": 3 if play == "pass" and day >= 9 else 0, "glass": 0}}
+    if rule.get("power") and day >= 20:
+        out["power"] = {"stage": "running" if play == "pass" else "held", "why": "the windmill has not turned", "source": "windmill",
+                        "cur": 40, "need": 34, "running": zero + 20 * DAY}
+    if rule.get("job") and day >= 20:
+        out["job"] = {"asked": zero + 20 * DAY, "fuel": 0, "done": zero + 22 * DAY if play == "pass" and day >= 22 else None}
     if play == "void":
         return {**out, "broken": True, "error": "made up"}
     if rule.get("leak"):

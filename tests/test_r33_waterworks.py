@@ -114,8 +114,12 @@ def to_filling(env, W, kind, **kw):
         step(env, kind, **kw)
         W.dig_all(wk.plan.dig2)
     assert step(env, kind, **kw).stage == "building"
-    W.build_all()
-    assert step(env, kind, **kw).stage == "linking"
+    for _ in range(6):                      # (0.112: each pump once the one under it stands)
+        W.build_all()
+        r = step(env, kind, **kw)
+        if r.stage != "building":
+            break
+    assert r.stage == "linking", dict(r)
     assert step(env, kind, **kw).stage == "filling"
     r = step(env, kind, **kw)
     assert r.plug_dug, dict(r)
@@ -155,7 +159,7 @@ def _():
     assert not r.ok and "fort's inside" in r.error and "x50 y55" in r.error, dict(r)
 
 
-@test("waterworks (L5 365): pumped water climbs through open space (EMPTY) above the stack in the dry run")
+@test("waterworks (L5 365; 0.112): pumped water rises no higher than its pump, but no reservoir is dug under an open floor")
 def _():
     env, W = pump_world()
     r = step(env, "pump", dry_run=True)
@@ -163,8 +167,9 @@ def _():
     p = r.plan
     rv = p.reservoir                     # open space over a reservoir corner, a room above it
     W.set(rv.x + 1, rv.y + 1, rv.z + 1, T(shape="EMPTY"))
-    r2 = env.path_check(p)
-    assert not r2.ok and "spread past" in r2.why and (r2.at.x, r2.at.y, r2.at.z) == (rv.x + 1, rv.y + 1, rv.z + 1), dict(r2)
+    r2 = step(env, "pump", dry_run=True)
+    assert not r2.ok or (r2.plan.reservoir.x, r2.plan.reservoir.y) != (rv.x, rv.y), dict(r2)
+    assert env.pump_at(p.src, T(z_low=90), W.survey)[0] is None or r2.ok
 
 
 # --- the floodgate never bypassed -------------------------------------------------------
@@ -243,7 +248,7 @@ def _():
     env, W = pump_world()
     p = step(env, "pump", dry_run=True).plan
     # a pocket of water one level under the sump: met from a fort-side tile
-    sump = [c for c in p.dig.values() if c.z == 86 and c.text == "d" and cheb(c, p.plug) == 2][0]
+    sump = [c for c in p.wet.values() if c.z == 86 and cheb(c, p.plug) == 2][0]
     W.set(sump.x, sump.y, 86, T(shape="EMPTY"))
     W.set(sump.x, sump.y, 85, T(shape="FLOOR", liquid=True, depth=4))
     r = env.path_check(p)
@@ -462,6 +467,9 @@ def _():
                 water={"bodies": [{"kind": "pool", "tiles": 4, "nearest": {"x": 1, "y": 1, "z": 80}}],
                        "cistern": {"none": True}},
                 map={"dwarves": {"z_bottom": 90}})
+    from planner_core import PLANNER_CONFIG
+    assert not run(state(**base))[0]                         # (0.112) off until a game has shown one
+    PLANNER_CONFIG["pump_stack_on"] = True
     props, _ = run(state(**base))
     assert [p.action for p in props] == [{"type": "water_work", "kind": "pump"}], props
     s = state(**base)
@@ -472,6 +480,7 @@ def _():
     assert not run(s)[0]                                     # the water not below the fort
     s = state(**dict(base, settings={"traits": {"fortification": 0, "engineering": -50}}))
     assert not run(s)[0]                                     # Engineering too low
+    PLANNER_CONFIG["pump_stack_on"] = False
 
 
 if __name__ == "__main__":
