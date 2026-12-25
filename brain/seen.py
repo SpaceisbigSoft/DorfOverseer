@@ -228,7 +228,7 @@ def feature_tables(root: Path) -> dict:
             text = p.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        m = re.search(r"\b0\.\d+(?:\.\d+)?\b", "\n".join(text.splitlines()[:12]))
+        m = re.search(r"\b0\.\d+(?:\.\d+)?\b", "\n".join(x for x in text.splitlines()[:12] if "VERSION" not in x))
         head = m.group() + (".0" if m.group().count(".") == 1 else "") if m else None
         i = text.rfind("\nFEATURE")
         for kind, name in (("action", "actions"), ("section", "sections")):
