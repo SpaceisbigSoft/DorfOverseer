@@ -189,7 +189,8 @@ def spare_to_melt(g: dict, cfg: dict) -> tuple[dict, dict]:
     if "weapons" in bare:
         axes = sum(v for k, v in _d(g.get("spare_weapons")).items() if _int(v) and "AXE_BATTLE" in k)
         over = axes + sum(use.values()) - bare["weapons"][0] - KEEP_SPARE["weapons"]
-        for k in sorted(use, key=lambda k: (-use[k], k)):
+        # (7.4: a squad's maces or spears are gathered whole before they are handed over)
+        for k in sorted((k for k in use if not (cfg.get("gear_kinds_on") and k.endswith(("_MACE", "_SPEAR")))), key=lambda k: (-use[k], k)):
             n = min(over, use[k])
             if n > 0:
                 weapons[k], over = n, over - n
@@ -265,12 +266,15 @@ def leather_wanted(s: dict, cfg: dict) -> int:
     if not on(cfg):
         return 0
     from planner_clothes import quivers_short
+    s = s if isinstance(s.get("orders"), list) else dict(s, orders=[])
     return min(20, quivers_short(s) + _flasks_short(s))
 
 
 def flask_shop(s: dict, cfg: dict) -> int:
     """Soldiers without a waterskin when that is worth a leatherworks (5 and more), else 0."""
-    n = _bare(_gear(s)).get("flasks", (0, 0))[0] if on(cfg) else 0
+    if not on(cfg) or not (cfg.get("gear_on") and cfg.get("gear_leather_shop")):
+        return 0
+    n = _bare(_gear(s)).get("flasks", (0, 0))[0]
     return n if n >= 5 else 0
 
 

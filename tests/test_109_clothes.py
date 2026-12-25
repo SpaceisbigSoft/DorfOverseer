@@ -112,7 +112,8 @@ def _():
     s["stocks"].pop("leather_free", None)
     assert shops(s) == ["Tanners"]
     s["military"]["gear"]["quivers_assigned"] = s["military"]["gear"]["ranged_places"]
-    assert shops(s) == []
+    assert shops(s) == ["Tanners"], "(0.110 3.2) for the soldiers' waterskins too"
+    assert shops(s, dict(PLANNER_CONFIG, orders_armoury_on=False)) == []
 
 
 @test("the report counts finished trousers and shirts nobody owns, by kind (lua/ai-society-needs.lua)")

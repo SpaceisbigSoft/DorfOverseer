@@ -103,6 +103,13 @@ def _():
     assert sum(use.values()) - sum(v for k, v in w.items() if k in use) >= A.KEEP_SPARE["weapons"] + g.get("weapon_gaps", 0)
 
 
+@test("maces gathered for a squad of its own kind (7.4) are not melted; without that switch what lies over the reserve is")
+def _():
+    g = {"weapon_gaps": 0, "spare_weapons": {"ITEM_WEAPON_MACE": 9}}
+    assert A.spare_to_melt(g, {**CFG, "gear_kinds_on": True}) == ({}, {})
+    assert A.spare_to_melt(g, {**CFG, "gear_kinds_on": False}) == ({"ITEM_WEAPON_MACE": 3}, {})
+
+
 @test("nothing is melted with bars enough, nobody bare, no fuel, a siege, the alarm, gear making off; the marked wait for their order")
 def _():
     none = lambda cfg=CFG, **kw: run(A.melt_rule, fort(**kw), cfg=cfg)[0] == []
