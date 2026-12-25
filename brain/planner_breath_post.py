@@ -3,7 +3,7 @@
 B, 28 Slate 258: Smoxspu, a flying forgotten beast whose dust kills, could reach the dwarves by a well's rescue stair.
 The report said "no melee" and "the squads 122, the crossbows 52 against its 346", and in the same cycle all five
 squads were sent to stand in that stair, two steps from the cavern. Its dust took 33 of the fort's 99 there in 1,700
-ticks, 32 of them bled to death. A choke is where a cloud does most harm.
+ticks, 28 of them bled to death. A choke is where a cloud does most harm.
 
 So while a great danger of that kind (planner_matchup.melee_bar: dust, gas, a deadly cloud, webs, fire, a body of
 flame) can reach the dwarves, planner_shelter.squad_station_spot gives no choke but the barracks, for every caller but
