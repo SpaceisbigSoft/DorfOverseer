@@ -102,6 +102,18 @@ def _():
     assert s["stone_use"]["economic"]["KAOLINITE"]["n"] == 112 and s["stone_use"]["economic"]["COAL_BITUMINOUS"]["n"] == 4
 
 
+@test("thread a suture was cut from is none for the loom (B, 25 Dec: 3 of 3)")
+def _():
+    s, m = fort(supplies={"thread_kinds": {"plant": 3, "yarn": 2}, "thread_short": {"plant": 3, "yarn": 0}}), Memory()
+    s["buildings"]["workshops"]["Loom"] = 1
+    note_cycle(s, m)
+    note_cycle(s, m)
+    assert s["supplies"]["thread_kinds"] == {"plant": 0, "yarn": 2}, s["supplies"]
+    assert order_feasible("weave_plant_cloth", s).get("missing") == "inputs" and order_feasible("weave_yarn_cloth", s)["ok"]
+    note_cycle(s, m, OFF)
+    assert s["supplies"]["thread_kinds"]["plant"] == 3
+
+
 def quarried(out_before, su, cfg=PLANNER_CONFIG):
     m = Memory()
     note_quarry_dug(NS(action={"type": "quarry"}), {"ok": True, "tiles": 30, "x": 1, "y": 2, "z": 3},
@@ -293,10 +305,10 @@ def _():
     need_lua()
     import probe_copies as P
     import test_110_probes as T
-    w = T.World(T.HEAPS)
-    w.do("G.reports = {'Urist cancels Smelt magnetite ore: Needs magnetite.', 'Urist cancels Smelt magnetite ore: Needs magnetite.'}")
+    said = "'Urist cancels Smelt magnetite ore: Needs magnetite.'"
+    w = T.World(T.HEAPS.replace("G.reports = {", f"G.reports = {{{said}, {said}, "))
     d = w.run("probe-refused-heaps.lua")
-    assert not d["errors"] and d["refusals"] == {"Needs magnetite": {"n": 2, "job": "Smelt magnetite ore", "first": 2, "last": 2}}, d
+    assert not d["errors"] and d["refusals"]["Needs magnetite"] == {"n": 2, "job": "Smelt magnetite ore", "first": 2, "last": 2}, d
     assert any("Truly refused" in x and "2 times, last 2 days" in x for x in P.head_heaps(d)), P.head_heaps(d)
     d["refusals"] = {}
     assert any("only unused" in x for x in P.head_heaps(d)), P.head_heaps(d)

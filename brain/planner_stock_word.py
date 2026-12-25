@@ -249,6 +249,9 @@ def _restore(s: dict, state: dict) -> None:
     ind = _d(s.get("industry"))
     if "counted_flux" in ind:
         _put(s, state, "industry", {k: v for k, v in ind.items() if k != "counted_flux"} | {"flux_stock": ind["counted_flux"]})
+    su = _d(s.get("supplies"))
+    if "counted_thread" in su:
+        _put(s, state, "supplies", {k: v for k, v in su.items() if k != "counted_thread"} | {"thread_kinds": su["counted_thread"]})
     st = _d(s.get("stocks"))
     if "counted_rough_gems" in st:
         _put(s, state, "stocks", {k: v for k, v in st.items() if k != "counted_rough_gems"} | {"rough_gems": st["counted_rough_gems"]})
@@ -257,12 +260,19 @@ def _restore(s: dict, state: dict) -> None:
 
 
 def _reach_totals(s: dict, state: dict) -> None:
-    """(0.111) Flux and the rough gems' total by what a citizen can walk to. The bridge's flux counted the walls too: B's
+    """(0.111) Flux and the rough gems' total by what a citizen can walk to, thread by what a loom takes. The bridge's flux counted the walls too: B's
     pig iron and steel waited for 12 blocks of dolomite and chalk of which none could be had."""
     sw, ind, st = _d(s.get(BOOK)), _d(s.get("industry")), _d(s.get("stocks"))
     reach, have = _int(_d(sw.get("flux")).get("reach")), _int(ind.get("flux_stock"))
     if reach is not None and have is not None and reach < have:
         _put(s, state, "industry", {**ind, "flux_stock": reach, "counted_flux": have})
+    # thread a suture was cut from: no loom takes it (25 Dec, B: 3 plant threads, all 3 short, "Needs 1 unused collected
+    # plant thread", the order dropped and placed again)
+    su = _d(s.get("supplies"))
+    kinds, short = _d(su.get("thread_kinds")), _d(su.get("thread_short"))
+    whole = {k: max(0, v - (_int(short.get(k)) or 0)) if _int(v) is not None else v for k, v in kinds.items()}
+    if whole != kinds:
+        _put(s, state, "supplies", {**su, "thread_kinds": whole, "counted_thread": kinds})
     rows, have = [_d(v) for v in _d(sw.get("rough")).values()], _int(st.get("rough_gems"))
     if have is not None and rows and all(_int(v.get("reach")) is not None and _int(v.get("n")) is not None for v in rows):
         out = sum(max(0, v["n"] - v["reach"]) for v in rows)
