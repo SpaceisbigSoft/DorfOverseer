@@ -18,6 +18,8 @@ PART_VERSION = '0.110.0'
 --                      AI kill order is gone, the soldier is thirsty or
 --                      hungry, or after STAY_MAX_TICKS. It only takes the
 --                      AI's own marked orders away, so it runs while halted.
+--   (0.111)            `posts`, `where`, `out`, `call`: the gathering place inside each gate, where the squads
+--                      are, who is outside, and the call to those (ai-muster-call; action muster_call)
 -- Not seen in a game yet: that a soldier's own order goes before the squad's.
 
 local M = reqscript('ai-military')
@@ -45,9 +47,12 @@ end
 -- held: a real weapon in hand (no pick, no training weapon); ranged; bolts in the quiver
 function soldier_state(u)
     local held, ranged, bolts, quiver = false, false, 0, false
+    local R = df.inv_item_role_type
     for _, inv in ipairs(u.inventory) do
         local it = inv.item
-        local ty = it:getType()
+        -- (0.111) one he carries to a store, or that sticks in his wound, is not his to fight with
+        local other = R and inv.mode ~= nil and (inv.mode == R.Hauled or inv.mode == R.StuckIn)
+        local ty = not other and it:getType()
         if ty == df.item_type.WEAPON then
             local def = M.weapon_def(it)
             local id = def and def.id or ''
@@ -189,7 +194,7 @@ end
 
 -- The other parts that give one soldier an order of his own; each has ours(o, unit id) and
 -- let_go(squad id). A squad sent out: theirs come off first, so no soldier is claimed twice.
-OWNERS = {'ai-past-beast', 'ai-mood-guard'}
+OWNERS = {'ai-past-beast', 'ai-mood-guard', 'ai-muster-call'}
 
 local function another_owns(o, pos)
     for _, name in ipairs(OWNERS) do
@@ -277,7 +282,12 @@ local function ready_stays(sq, id, rows, gather)
     local old = marks[key]
     if #rows == 0 then
         -- (0.109) those that stand from before end with the new order
-        return function() return pcall(function() for _, r in ipairs(old and old.rows or {}) do lift(sq, r, old) end end) end
+        return function()
+            return pcall(function()
+                for _, r in ipairs(old and old.rows or {}) do lift(sq, r, old) end
+                if old then marks[key] = nil; U.site_put(STAY_KEY, marks) end      -- (0.111) else stay() said "already" of none
+            end)
+        end
     end
     local mark = {at = now(), year = df.global.cur_year, tick = df.global.cur_year_tick, rows = rows, gather = gather}
     local made = {}
@@ -495,22 +505,33 @@ function report()
         if ok and yes and #outside < 300 then table.insert(outside, u.id) end
     end
     local far = #outside > 0 and try(far_soldiers) or nil
-    return {squads = out, outside = outside, far = far and #far > 0 and far or nil, stay = {given = WATCH.given, ended = WATCH.ended, errors = WATCH.errors, error = WATCH.error,
+    -- (0.111) each by itself: one that fails is left out
+    local C = try(function() return reqscript('ai-muster-call') end)
+    local at = C and #outside > 0 and try(C.where) or nil
+    return {posts = at and try(C.posts) or nil, where = at and at.squads or nil, out = at and at.out or nil, call = C and try(C.report) or nil,
+            squads = out, outside = outside, far = far and #far > 0 and far or nil, stay = {given = WATCH.given, ended = WATCH.ended, errors = WATCH.errors, error = WATCH.error,
                                   watching = WATCH.token ~= nil}}
 end
 
 FEATURE = {
     name = 'muster',
-    actions = {muster_stay = stay},
-    dry_ok = {'muster_stay'},
+    actions = {muster_stay = stay,
+               muster_call = function(a)
+                   if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'muster_call needs on: true or false'} end
+                   if a.dry_run then return {ok = true, dry_run = true} end
+                   return reqscript('ai-muster-call').set(a.on)
+               end},
+    dry_ok = {'muster_stay', 'muster_call'},
     sections = {muster = report},
     pulse = {'muster'},
     on_load = function()
         -- a stay order from before the save: watched again, never left standing
         if next(U.site_get(STAY_KEY, {})) ~= nil then arm() end
+        pcall(function() reqscript('ai-muster-call').let_go() end)      -- (0.111) the brain calls anew where it is wanted
     end,
     on_unload = function(reason)
         if reason == 'removed' then pcall(sweep, true) end      -- nobody would lift the stays any more
         disarm()
+        pcall(function() reqscript('ai-muster-call').stop(reason == 'removed') end)
     end,
 }

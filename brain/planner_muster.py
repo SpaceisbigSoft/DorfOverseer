@@ -33,8 +33,10 @@ from util import paced_age          # (0.106 fps) the squads' walk is game time:
 from util import int_or_none as _int
 from real_hold import hold_s
 from planner_squad_owner import MUSTER_WHAT, _nums, _wall, _xyz
+import planner_muster_gate as gate          # (0.111) the place at the gate, the enemy's walk, two squads, the call
 
 CONFIG = {
+    **gate.CONFIG,
     "muster_on": True,
     "muster_limit_s": 30,          # the longest a fight outside waits for the squads to gather (real seconds)
     "muster_hurry_s": 20,          # the same with a dwarf attacked, or the enemy this close to one:
@@ -346,6 +348,12 @@ def note_cycle(s: dict, memory, cfg: dict) -> list[str] | None:
     last = e.get("last")
     e["gap"] = round(now - last, 1) if isinstance(last, (int, float)) and 0 < now - last < 3600 else 14.0
     e["last"] = now
+    from planner_core import abs_tick
+    t, t0 = abs_tick(s), e.get("last_t")          # (0.111) the same in game ticks
+    if isinstance(t, int):
+        if isinstance(t0, int) and 0 < t - t0 < 5000:
+            e["gap_t"] = t - t0
+        e["last_t"] = t
     return far_lines(s, memory, cfg)
 
 
@@ -354,6 +362,7 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         return
     from planner_core import Proposal, thief_ids
     from planner_holdfast import _inside_ids
+    gate.call_rule(s, memory, cfg, proposals, notes)
     if "military" in _d(s.get("_errors")) or not isinstance(_d(s.get("military")).get("squads"), list):
         return                                       # not read this cycle: nothing begins or ends by it
     now = _wall(s)
@@ -435,7 +444,10 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
                 proposals.append(p)
                 ps.append((p, squads[i], kill))
         rs = [rows[i] for i in kill]
-        at = _d(r).get("at") or _spot(s, memory, cfg, proposals)
+        # (0.111) just inside the gate they come to; the unarmed of those who go stay deep inside, not in the way in
+        at_gate = gate.gate_spot(s, memory, cfg, rs)
+        deep = _spot(s, memory, cfg, proposals) if at_gate or gate.conf(cfg, "muster_gate_on") else None
+        at = _d(r).get("at") or at_gate or deep or _spot(s, memory, cfg, proposals)
         # (0.107.2) a squad crosses the map in about a day: no longer than that
         limit = (hold_s(conf(cfg, "muster_hurry_s"), s, days=1, cycles=0).paced if _hurry(rs, cfg)
                  else hold_s(conf(cfg, "muster_limit_s"), s, days=1.5, cycles=0).paced)
@@ -446,6 +458,13 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         names = ", ".join(sorted({str(t.get("name") or "?") for t in rs}))[:60]
         qs = [q for _p, q, _i in ps]
         why = "close, weak or on a dwarf: no waiting" if at else "no spot inside known to gather at"
+        if not go and key == "attack" and any(may_go(q, cfg) for q in qs):
+            plain, most = gate.timing(s, memory, cfg, rs, [q for q in qs if may_go(q, cfg)], gap, _hurry(rs, cfg))
+            if plain:
+                go, why = True, plain
+            elif most is not None:
+                # no longer than their walk to the gate; at even odds one look long at least: they go together or stay
+                limit = min(limit, max(most, 1.5 * gap))
         if (not go and key == "attack" and not isinstance(r, dict) and any(may_go(q, cfg) for q in qs)
                 and _joins([q for i, q in squads.items() if i not in fled], rs, cfg)):
             go, why = True, "after the squads already out: no waiting"
@@ -482,12 +501,15 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
             drop([p for p, _q in left])
             for p, q in able:
                 p.reason += f" ({ready_n(q)} of {q.get('members')} armed; {why})"
-                stay(p, q, at, p.priority)
+                stay(p, q, deep or at, p.priority)
             if left:
                 notes.append(f"{names}: {', '.join(_name(q) for _p, q in left)[:80]} stay in (fewer than "
                              f"{cfg.get('min_squad_to_fight', 3)} soldiers with a weapon in hand, or bolts)")
             if isinstance(r, dict):
-                r["squads"] = [q["id"] for _p, q in left if _xyz(q.get("stationed")) == at]
+                # (0.111) and those kept back before, standing there still: not sent home by who joins later
+                r["squads"] = sorted({q["id"] for _p, q in left if _xyz(q.get("stationed")) == at}
+                                     | {i for i in _nums(r.get("squads")) if _gathered(memory, squads.get(i), at)
+                                        and i not in {q["id"] for _p, q in able}})
                 if able:
                     r["stage"], r["t_out"] = "out", now
                     sent = _d(r.get("sent"))

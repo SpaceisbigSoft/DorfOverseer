@@ -13,6 +13,9 @@ weighs squads against an army has it. `lesson` says how much a fight may teach.
   note_order     a kill order the game took (the features' record hook): the fight it belongs to (its
                  enemies overlap), who went and the odds of every squad out on it, by planner_matchup.judge.
   note_deaths    the bridge's death events: its enemies dead, the fort's people they killed.
+  met            (0.111) whether a soldier of the squads sent was ever seen outside, and who else was: a squad
+                 locked in behind the gate is no fight lost, and a lone soldier of another squad who died is
+                 not one of theirs (25 Dec: 3.9x, the squad inside, two others dead; the tally said "lost").
   closed         the line, once every enemy is dead or no squad has been out at them for a day (an
                  order given, taken back and given again is one fight).
 
@@ -33,6 +36,7 @@ from planner_core import TICKS_PER_DAY, abs_tick
 CONFIG = {
     "fightrec_on": True,
     "fightrec_learn_on": True,         # (0.110 5.7) the fights with ordinary invaders teach the odds
+    "fightrec_met_on": True,           # (0.111) a squad that never got out, and the dead of other squads, are no lesson
     "fightrec_learn_min": 3,           # enemies in a fight before it teaches anything
 }
 FACTOR_LO, FACTOR_HI = 0.5, 3.0        # a race is never taken as weaker or stronger than this
@@ -158,6 +162,25 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
     _NOW["s"], _NOW["cfg"] = s, cfg
     if memory is not None and not cfg.get("fightrec_learn_on", True):
         forget(memory)
+    if memory is not None:
+        note_met(s, memory, cfg)
+
+
+def note_met(s: dict, memory, cfg: dict) -> None:
+    """(0.111) While a fight is open: was one of its squads seen outside, and which soldiers of others were."""
+    if not cfg.get("fightrec_met_on", True) or not _d(_d(getattr(memory, "ext", None)).get("fightrec")).get("open"):
+        return
+    sec = _d(s.get("muster"))
+    where = _d(sec.get("where"))
+    for f in _own(memory):
+        n = [_d(where.get(str(i))).get("out") for i in f["sq"]]
+        n = [v for v in n if isinstance(v, int) and not isinstance(v, bool)]
+        if n:
+            f["met"] = max(int(f.get("met") or 0), sum(n))
+        apart = [r["id"] for r in _l(sec.get("out")) if isinstance(r, dict) and isinstance(r.get("id"), int)
+                 and r.get("squad") not in f["sq"]]
+        if apart:
+            f["apart"] = list(dict.fromkeys(_ids(f.get("apart")) + apart))[-40:]
 
 
 def note_order(action: dict, reply: dict, memory, now: int) -> None:
@@ -224,7 +247,10 @@ def note_deaths(memory, events) -> None:
                     f["dead"].append(e["unit_id"])
                     f["by_fort"] += e.get("killer_kind") == "citizen"
             elif e.get("killer_id") in f["ids"] and not e.get("animal") and not e.get("hostile"):
-                f["lost"] += 1
+                if e.get("unit_id") in _ids(f.get("apart")):        # (0.111) alone outside, of a squad not sent
+                    f["lone"] = int(f.get("lone") or 0) + 1
+                else:
+                    f["lost"] += 1
 
 
 def closed(s: dict, memory) -> list[dict]:
@@ -254,16 +280,24 @@ def closed(s: dict, memory) -> list[dict]:
         line["text"] = (f"fight: {len(f['sq'])} squad(s) at {line['n']} enemies, judged {e.get('ratio')}x: "
                         f"{line['killed']} killed, {line['left']} left, {line['lost']} of the fort's killed by them, "
                         f"{days} day(s)")
+        # (0.111) known where the squads stood, and none of theirs was ever outside, nor did the fort kill half of them
+        shut = f.get("met") == 0 and line["by_fort"] * 2 < line["n"]
+        if f.get("lone"):
+            line["lone"] = f["lone"]
+            line["text"] += f"; {f['lone']} soldier(s) of other squads died outside alone"
+        if shut:
+            line["never_out"] = True
+            line["text"] += "; the squads sent never got outside: no word on the odds"
         won = line["left"] == 0 and line["by_fort"] * 2 >= line["n"]
         most = _d(f.get("est_most")).get("ratio")
-        if line["n"] >= 3 and isinstance(most, (int, float)):
+        if line["n"] >= 3 and isinstance(most, (int, float)) and not shut:
             # the ledger the milestone asks for: fights won of those judged so
             led = memory.ext["fightrec"].setdefault("judged", {})
             r = led.setdefault("2x or better" if most >= 2 else "1x to 2x" if most >= 1 else "under 1x", [0, 0])
             r[0], r[1] = r[0] + won, r[1] + 1
             line["judged"] = {k: list(v) for k, v in led.items()}
         cfg = _d(_NOW.get("cfg"))
-        if cfg.get("fightrec_learn_on", True):
+        if cfg.get("fightrec_learn_on", True) and not shut:
             got = learn(memory, line, _d(f.get("races")), int(cfg.get("fightrec_learn_min", 3)))
             if got:
                 line["learned"] = got
