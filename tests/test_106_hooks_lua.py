@@ -29,7 +29,7 @@ VERSION = re.search(r"^BRIDGE_VERSION = '([^']+)'", HUB, re.M).group(1)
 NAMES = ("upkeep, squadown, alarm, weres, gates, caverns, arrivals, gear, muster, moods, safety, trade, benches, "
          "wood, built, homes, missions, speed, farms, saga, sixpage, seasons, artifacts, drop, fps, scenario, "
          "firstyear, siege, years, bait, naming, renewal, depot, ambush, grandplan, donow, tree, marks, smooth, "
-         "decor, parley, health, seal, defence, water, stores, crafts, zoo, ruler-stance, showhalls, showpieces, "
+         "decor, parley, health, seal, defence, water, stores, crafts, bees, potash, cartline, zoo, ruler-stance, showhalls, showpieces, "
          "mansions, dig_crew, finished, bench_crew, idle, works_finish, court, way_back, taverns, reuse").split(", ")
 
 GAME = r"""

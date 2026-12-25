@@ -23,7 +23,7 @@ from planner_trade import *  # noqa: F401,F403  (13c: split out by theme)
 from planner_labor import *  # noqa: F401,F403  (13c: split out by theme)
 from planner_farms import *  # noqa: F401,F403  (13c: split out by theme)
 
-__all__ = ["PASTURE_TILES_GUESS", "_pasture_rule", "_cloth_rule", "GEMS_GENEROUS_GREED", "_gems_rule", "_spare_mechanisms_rule", "_hauling_rule", "_surface_basics", "_keep_rule", "FEEDER_ORDER", "_feeder_rule", "spare_mechanisms", "EXCESS_SHOPS", "_excess_shops_rule", "_shoes_recipe"]
+__all__ = ["_mood_builds_jeweler", "PASTURE_TILES_GUESS", "_pasture_rule", "_cloth_rule", "GEMS_GENEROUS_GREED", "_gems_rule", "_spare_mechanisms_rule", "_hauling_rule", "_surface_basics", "_keep_rule", "FEEDER_ORDER", "_feeder_rule", "spare_mechanisms", "EXCESS_SHOPS", "_excess_shops_rule", "_shoes_recipe"]
 
 
 PASTURE_TILES_GUESS = 20       # (0.105.35) grass tiles an animal needs, when the bridge doesn't say

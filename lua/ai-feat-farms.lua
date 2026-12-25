@@ -496,7 +496,7 @@ local function still_kinds(w, plants)
 end
 
 -- Per still {kinds, jobs not named yet}; the brews named already by plant; how many more to name.
-local function brew_choice()
+local function brew_choice(all)
     local rows, waiting, named, n = {}, 0, {}, 0
     local plants = brew_plants()
     for _, w in ipairs(stills()) do
@@ -512,12 +512,13 @@ local function brew_choice()
         local ok, kinds = pcall(still_kinds, w, plants)       -- its links can't be read: left alone
         if ok then table.insert(rows, {kinds = kinds, jobs = jobs}) end
     end
-    return rows, named, math.max(0, math.min(KIND_JOBS, (waiting + 1) // 2) - n)
+    -- (0.111) all: one drink is most of the store and there is plenty: no waiting brew is left to the commonest
+    return rows, named, math.max(0, (all and waiting or math.min(KIND_JOBS, (waiting + 1) // 2)) - n)
 end
 
 function brew_kinds(a)
     local dry = a.dry_run == true
-    local rows, named, max = brew_choice()
+    local rows, named, max = brew_choice(a.all == true)
     local out, any = {ok = true, dry_run = dry or nil, named = 0, kinds = {}}, false
     for _, r in ipairs(rows) do
         any = any or #r.kinds > 0
@@ -541,6 +542,31 @@ function brew_kinds(a)
     return out
 end
 
+-- (0.111) The empty barrels and large pots a brewer can walk to and take, and how many
+-- more lie empty where none does: a brew that finds none is cancelled and made again
+-- ("needs empty food storage item"), 25 Dec with 21 counted empty all month.
+function barrels_free()
+    local groups, B = nil, reqscript('ai-builder')
+    groups = B.citizen_groups()
+    local free, away, spots = 0, 0, {}
+    for _, kind in ipairs({'BARREL', 'TOOL'}) do
+        for _, it in ipairs(df.global.world.items.other[kind]) do
+            local f = it.flags
+            if (kind == 'BARREL' or (it.subtype and it.subtype.id == 'ITEM_TOOL_LARGE_POT'))
+                    and not (f.forbid or f.dump or f.in_job or f.trader or f.removed or f.garbage_collect or f.in_building)
+                    and #dfhack.items.getContainedItems(it) == 0 then
+                local x, y, z = dfhack.items.getPosition(it)
+                if x and groups[B.walk_group(x, y, z)] and not dfhack.items.getHolderUnit(it) then free = free + 1
+                else
+                    away = away + 1
+                    if x and #spots < 3 then table.insert(spots, {x, y, z}) end
+                end
+            end
+        end
+    end
+    return free, away, spots
+end
+
 -- A danger come near the tiles put in the shelter for the stills: out again.
 local function watch_tiles()
     local S = state()
@@ -558,16 +584,24 @@ local function watch_tiles()
     U.site_put(TILE_KEY, left)
 end
 
+-- (0.111) one under the open sky never joins the shelter (still_spots): not asked for all alarm long
+local function roofed(w)
+    local ok, d = pcall(dfhack.maps.getTileFlags, xyz2pos(w.centerx, w.centery, w.z))
+    return ok and d ~= nil and d.outside == false
+end
+
 function report()
     local S = state()
     local out = {freed = S.freed, refused = S.refused, last = S.last, watching = S.timer ~= nil, error = S.error,
                  shelter_tiles = #S.tiles, taken_back = S.taken_back, stills = 0, brew_jobs = 0, brew_waiting = 0}
     local b = shelter()
+    local okb, free, away, spots = pcall(barrels_free)
+    if okb then out.barrels_free, out.barrels_away, out.barrels_where = free, away, away > 0 and spots or nil end
     local okh, held = pcall(function() return reqscript('ai-feat-donow').held() end)
     held = okh and held or {}                   -- (0.109) asked for, and waiting its turn
     for _, w in ipairs(stills()) do
         out.stills = out.stills + 1
-        if b and not inside(b, w.centerx, w.centery, w.z) then out.stills_outside = (out.stills_outside or 0) + 1 end
+        if b and roofed(w) and not inside(b, w.centerx, w.centery, w.z) then out.stills_outside = (out.stills_outside or 0) + 1 end
         for _, j in ipairs(w.jobs) do
             if brew_job(j) then
                 out.brew_jobs = out.brew_jobs + 1

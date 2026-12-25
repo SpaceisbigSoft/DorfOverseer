@@ -78,6 +78,9 @@ ORDER_RECIPES = {
     -- (0.110, 9.3) fired of clay, or porcelain of kaolinite: the reaction looked up by what it makes (ai-feat-crafts)
     clay_statue = {job = 'CustomReaction', kiln = 'statue'}, clay_pot = {job = 'CustomReaction', kiln = 'pot'},
     wooden_toy = {job = 'MakeToy', material_category = {'wood'}},
+    wooden_hive = {job = 'MakeTool', item_subtype = 'ITEM_TOOL_HIVE', material_category = {'wood'}},   -- (0.111) bees
+    wooden_minecart = {job = 'MakeTool', item_subtype = 'ITEM_TOOL_MINECART', material_category = {'wood'}},   -- (0.111) the stone line
+    wax_crafts = {job = 'CustomReaction', kiln = 'wax'},                       -- (looked up by what it takes and makes)
     make_milk_of_lime = {job = 'CustomReaction', reaction = 'MAKE_MILK_OF_LIME'},
     make_parchment = {job = 'CustomReaction', reaction = 'MAKE_PARCHMENT'},
     make_quire = {job = 'CustomReaction', reaction = 'MAKE_QUIRE'},

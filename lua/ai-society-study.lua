@@ -1,7 +1,6 @@
 -- ai-society-study (0.111): the library's scholars given time to write.
 -- The rule is in brain/planner_study.py; the action and the report run through ai-feat-taverns.
 --@module = true
-PART_VERSION = '0.110.0'
 -- Fort B, summer 257 (game 1, 25 Dec): a library since 251, eight blank quires, three scholars, and not one work of the
 -- fort's own; the three were milling, making flasks and making bolts. DF lets a dwarf study only when idle. So one or two
 -- of them at a time have their labours off for two weeks a season, as the recreation burrow's members do; no burrow:

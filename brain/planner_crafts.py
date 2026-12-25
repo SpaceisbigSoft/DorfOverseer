@@ -2,8 +2,9 @@
 
 run200 had 112 boulders of kaolinite and two kilns that stood idle for years, 42 plants that mill
 to dye, and children without a toy. Small batches, one order a kind at a time, never beside a
-shortage: porcelain only with fuel over what the smelters keep. Potash is not made: it feeds
-fields, and the fields already grow far more than the fort eats. Bees are not built yet.
+shortage: porcelain only with fuel over what the smelters keep. Potash is in planner_potash, bees in
+planner_bees. (0.111) crafts_hands_on: none of them while no hand is free, or while the luxury
+orders wait for hands (planner_order_hands).
 
 Switches: crafts_porcelain_on, crafts_toys_on, crafts_dyes_on. State: memory.ext["crafts"] =
 {kind: the tick last ordered}.
@@ -18,6 +19,7 @@ RECIPE_SHOPS.update({"clay_statue": "Kiln", "clay_pot": "Kiln", "dye_cloth": "Dy
 WOOD_ELSEWHERE["wooden_toy"] = "Craftsdwarfs"
 
 CONFIG = {
+    "crafts_hands_on": True,           # (0.111) only with a grown dwarf idle and no luxury held back
     "crafts_porcelain_on": True,
     "crafts_porcelain_fuel": 25,       # fuel in store before the kiln fires for show
     "crafts_porcelain_batch": 3,
@@ -47,11 +49,19 @@ def _due(memory, kind: str, now: int, days) -> bool:
     return not isinstance(t, int) or not 0 <= now - t < days * TICKS_PER_DAY
 
 
+def hands_free(s: dict, cfg: dict) -> bool:
+    """A free hand for a craft nobody needs (True when the report doesn't say, or the switch is off)."""
+    if not conf(cfg, "crafts_hands_on"):
+        return True
+    idle = _d(s.get("dwarves")).get("idle_free")
+    return _d(s.get("order_hands")).get("luxury_waits") is not True and (not isinstance(idle, int) or idle >= 1)
+
+
 def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     cfg, w = ctx.cfg, _d(s.get("crafts_watch"))
     if not w or w.get("error") or young_fort(s, cfg) or s.get("civ_alert") is True \
             or {"stocks", "supplies", "orders", "buildings"} & set(_d(s.get("_errors"))) \
-            or _d(getattr(ctx.memory, "crisis", None)).get("since"):
+            or _d(getattr(ctx.memory, "crisis", None)).get("since") or not hands_free(s, cfg):
         return
     now, b, su = abs_tick(s), _d(s.get("buildings")), _d(s.get("supplies"))
     wood = _n(_d(s.get("stocks")).get("wood")) - ctx.citizens * cfg["wood_per_dwarf"]
@@ -88,5 +98,10 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
 def record(action: dict, reply: dict, memory, now: int) -> None:
     kind = KIND_OF.get(action.get("recipe")) if action.get("type") == "work_order" else \
         "dyers" if action.get("type") == "place_mood_shop" and action.get("kind") == "Dyers" else None
-    if kind and not action.get("dry_run") and _d(reply).get("ok") is not None:
+    # (0.111) only what was taken: a refused order rested the craft for a month or three (a refused
+    # dyer's shop does wait: no floor for it today is none tomorrow)
+    took = _d(reply).get("ok") is True or kind == "dyers" and _d(reply).get("ok") is False
+    if kind and took and not action.get("dry_run") and not reply.get("dry_run"):
+        if not isinstance(memory.ext.get("crafts"), dict):
+            memory.ext["crafts"] = {}
         memory.ext["crafts"][kind] = now

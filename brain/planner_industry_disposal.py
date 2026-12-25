@@ -22,7 +22,7 @@ from planner_trade import *  # noqa: F401,F403  (13c: split out by theme)
 from planner_labor import *  # noqa: F401,F403  (13c: split out by theme)
 from planner_farms import *  # noqa: F401,F403  (13c: split out by theme)
 
-__all__ = ["_slow_game_rules", "_clutter_rules", "DISPOSAL_RULES", "DISPOSAL_REASON_WORDS", "disposal_report", "disposal_places_dump", "_standing_key", "_unknown_reachable", "_disposal_rules"]
+__all__ = ["_slow_game_rules", "_clutter_rules", "DISPOSAL_RULES", "DISPOSAL_REASON_WORDS", "disposal_report", "disposal_places_dump", "_standing_key", "_unknown_reachable", "_disposal_rules", "dump_asked"]
 
 
 def _slow_game_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: list, memory=None) -> None:

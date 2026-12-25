@@ -379,11 +379,23 @@ function cheap_cook_kinds(min_value)
             end
         end
     end
-    local keys = {}
+    local keys, holds = {}, kitchen_holds_load(true)
+    -- (0.111) kept from the cooks for another reason (the seed reserve, drink, the player):
+    -- no food left for them. 25 Dec: 2,792 "worthier" units, all but a few the plump helmets
+    -- the seed reserve holds, and the lavish meals cancelled for want of a cookable item
+    local function held_else(k)
+        local h = holds[kitchen_key_id(k)] or holds[kitchen_key_id({t = k.t, s = -1, mt = k.mt, mi = k.mi})]
+        if h then
+            for reason in pairs(h.reasons) do if reason ~= 'cheap' then return true end end
+            return h.ai ~= true
+        end
+        local ok, at = pcall(function() return dfhack.kitchen.findExclusion({Cook = true}, k.t, k.s, k.mt, k.mi) end)
+        return ok and type(at) == 'number' and at >= 0
+    end
     for _, e in pairs(kinds) do
         if e.n > 0 and e.v / e.n < min_value then
             table.insert(keys, {t = e.t, s = e.s, mt = e.mt, mi = e.mi})
-        else
+        elseif not held_else(e) then
             kept = kept + e.n
         end
     end
