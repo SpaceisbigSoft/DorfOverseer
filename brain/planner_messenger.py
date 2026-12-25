@@ -156,7 +156,7 @@ def envoy_plan(s: dict, memory, cfg: dict) -> dict | None:
     by = _d(_d(ms.get("send")).get("last_by_goal"))
     now = abs_tick(s)
     import planner_peoples as peoples               # (0.111) the errands in turn, by people
-    wait = peoples.errand_gap(cfg, int(cfg.get("missions_other_days", 168))) * TICKS_PER_DAY
+    wait = peoples.errand_gap(cfg, int(cfg.get("missions_other_days", 168)), memory) * TICKS_PER_DAY
     from planner_missions import _stopped, unavailable_sites, unreachable_sites
     from planner_raids import raid_stance
     for g in ENVOY_GOALS:

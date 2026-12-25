@@ -107,7 +107,7 @@ def contact(s: dict, cands: list, memory, cfg) -> dict | None:
     x = next((x for x in cands if x.get("people") and (_int(x.get("dist")) or 999) <= int(opt(cfg, "peoples_tiles"))), None)
     if x is None:
         return None
-    return {"site": x, "kind": "people", "gap_days": int(opt(cfg, "peoples_contact_days")),
+    return {"site": x, "kind": "people", "gap_days": _sooner(memory, cfg, int(opt(cfg, "peoples_contact_days"))),
             "why": f"{game_text(x.get('civ') or 'its people', 40)} never heard of the fort: after contact they may be asked to trade"}
 
 
@@ -133,8 +133,14 @@ def note_errands(s: dict, memory, cfg=None) -> None:
         del b["sent"][k]
 
 
-def errand_gap(cfg, days: int) -> int:
-    return min(days, int(opt(cfg, "peoples_errand_days"))) if on(cfg) else days
+def _sooner(memory, cfg, days: int) -> int:
+    """Half the wait when nobody comes from home any more."""
+    from planner_homeland import alone
+    return days // 2 if alone(memory, cfg) else days
+
+
+def errand_gap(cfg, days: int, memory=None) -> int:
+    return min(days, _sooner(memory, cfg, int(opt(cfg, "peoples_errand_days")))) if on(cfg) else days
 
 
 def _rank(memory, civ) -> int:
