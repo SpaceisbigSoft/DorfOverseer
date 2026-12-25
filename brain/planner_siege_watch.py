@@ -110,6 +110,7 @@ def note_siege_watch(s: dict, memory, cfg: dict | None = None) -> None:
             entry = siege_summary(s, memory, w, now)
             if entry:
                 _queue(h, entry)
+                h["siege_ended"] = {"w": w, "now": now}      # its last deaths may be in this cycle's events: siege_journal
             h.pop("siege_watch", None)
         return
     if w is None:
@@ -491,11 +492,30 @@ def _invite_wait(s: dict, memory, h: dict, now: int, cfg) -> None:
                            f"(tried {', '.join(tried)}; by {rec.get('how')}): {how}"})
 
 
-def siege_journal(memory) -> list:
-    """The journal entries waiting (each written once)."""
+def _last_events(s: dict, memory, ended: dict, events: list) -> dict | None:
+    """(0.109.4) The summary with the deaths this same cycle brought. A battle is often over between two
+    cycles, and the atlas notes its events only after the plan: the summary that ended the siege had left
+    them out, the fort's own dead too (24 Dec, three sieges: 34 killed said of 47, 4 of 41, 31 of 45)."""
+    from copy import deepcopy
+    from types import SimpleNamespace
+    import atlas
+    m = SimpleNamespace(atlas=deepcopy(_d(getattr(memory, "atlas", None))), holdfast=getattr(memory, "holdfast", None))
+    atlas.note_events(s, m, [e for e in _l(events) if isinstance(e, dict) and e.get("kind") == "death"])
+    return siege_summary(s, m, ended["w"], ended["now"])
+
+
+def siege_journal(memory, s: dict | None = None, events: list | None = None) -> list:
+    """The journal entries waiting (each written once); `events`: this cycle's, not yet in the atlas."""
     if memory is None:
         return []
     h = _hold(memory)
     out = [e for e in _l(h.get("journal")) if isinstance(e, dict)]
+    ended = h.pop("siege_ended", None)
+    if isinstance(ended, dict) and s is not None and events and _int(ended.get("now")) == abs_tick(s):
+        try:
+            full = _last_events(s, memory, ended, events)
+        except Exception:  # noqa: BLE001   (the summary as it was is better than none)
+            full = None
+        out = [full if full and e.get("what") == "siege_summary" and e.get("since") == full["since"] else e for e in out]
     h["journal"] = []
     return out

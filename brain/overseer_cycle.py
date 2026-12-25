@@ -335,7 +335,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                 say(f"Result: {e.get('text')}")
                 journal({"kind": "combat_result", "fort": key, "date": state["date"], **e})
             from planner_siege_watch import siege_journal      # (R29 W2) a siege invited, its summary at the end
-            for e in siege_journal(memory):
+            for e in siege_journal(memory, state, events):
                 say(f"Siege: {str(e.get('text') or e.get('what'))[:400]}")
                 journal({"kind": "siege", "fort": key, "date": state["date"], **e})
         cycle_step(memory, state, "journals", _journals)
