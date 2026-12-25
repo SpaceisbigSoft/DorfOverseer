@@ -1,0 +1,361 @@
+-- ai-waterworks-brook (0.111, 8.1 and 8.2): the water of the farm room and the moat, tried before it is dug and
+-- watched while it can run.
+--
+-- A part of ai-waterworks (see ai-waterworks-steps): every name here is reqscript('ai-waterworks').name.
+--
+--   works_trial(p)   the plan's water let run through ai-watersim: with the gate shut nothing passes it; with the
+--                    gate stuck open for good nothing leaves the planned tiles, and water does get there. The dry
+--                    run (path_check) only knows where water MAY go, not how high it is pushed.
+--   works_beat(S)    the watcher of every work with one gate (moat, irrigation, pump, one-pit magma): shuts the
+--                    gate by its lever, with no dwarf and no brain, when water gets out or somebody stands in it;
+--                    shuts the farm room's gate at its first wet tile; and pulls again until a gate that must be
+--                    shut IS shut (a pull can fail, an item on the gate's tile keeps it open).
+--
+-- What DF does (the wiki's Pressure, Floodgate and Irrigation pages, 25 Dec 2026):
+--   * pushed water rises as high as the full tile it falls on, a level under the top of what pushes, and never
+--     through a diagonal;
+--   * a floodgate obeys its lever after a delay; until then `closed` tells the old state (gate_moving);
+--   * an item on its tile keeps a floodgate open; once it is gone the gate shuts by itself;
+--   * a film of 1/7 dries, deeper water does not: a farm room filled to the brim would never be a field.
+-- The brain's switches: works_watch_on, works_trial_on, works_step_on (planner_config_works).
+
+if not WATERWORKS_PART_LOCALS then qerror('ai-waterworks-brook is a part of ai-waterworks; run ai-waterworks') end
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-brook'] = '0.110.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+
+local OPEN, key, N4, leak, depth_at = WATERWORKS_PART_LOCALS.OPEN, WATERWORKS_PART_LOCALS.key, WATERWORKS_PART_LOCALS.N4, WATERWORKS_PART_LOCALS.leak, WATERWORKS_PART_LOCALS.depth_at
+
+BROOK = {trial = true, step = false}      -- this call's settings (step: opts.trial, opts.pressure_step)
+TRIAL_STEPS = 500
+TRIAL_TRIES = 8         -- trials a call while a site is looked for (the chosen plan is always tried)
+HEAD_TILES = 1500       -- tiles of a body of water walked to find its highest level
+MOAT_SPLASH = 4         -- wet tiles of ground beside the moat that are no flood
+JAM_TICKS = 300         -- a gate told to shut and still open so long: what lies on its tile is moved off
+DOSES_MAX = 3           -- the farm room watered so often at most
+WATCH_TICKS = {open = 10, run = 50, idle = 100}
+WATCHED = {moat = true, irrigation = true, pump = true, magma = true}
+
+local trials_left = TRIAL_TRIES
+function brook_reset() trials_left = TRIAL_TRIES end
+
+---------------------------------------------------------------------------
+-- The trial
+---------------------------------------------------------------------------
+
+-- the highest level of the water that hangs together with this tile (never by a diagonal: pressure passes none)
+function water_top(src)
+    local seen, todo, top, n = {[key(src.x, src.y, src.z)] = true}, {src}, src.z, 0
+    while #todo > 0 and n < HEAD_TILES do
+        local c = table.remove(todo)
+        n, top = n + 1, math.max(top, c.z)
+        -- (up is looked at last, so taken first)
+        for _, d in ipairs({{0, 0, -1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}}) do
+            local x, y, z = c.x + d[1], c.y + d[2], c.z + d[3]
+            local k = key(x, y, z)
+            if not seen[k] then
+                local t = T(x, y, z)
+                if t and t.liquid and not t.magma then seen[k] = true; table.insert(todo, {x = x, y = y, z = z}) end
+            end
+        end
+    end
+    return top
+end
+
+local FALLS = {EMPTY = true, STAIR_DOWN = true, STAIR_UPDOWN = true, RAMP_TOP = true}
+local function trial_run(p, src, top, shut)
+    local W = water_sim()
+    local kind, mine = {}, {}
+    for _, c in ipairs(p.tiles) do kind[key(c.x, c.y, c.z)] = W.FLOOR; mine[key(c.x, c.y, c.z)] = true end
+    for _, l in ipairs({p.dig, {p.plug}}) do
+        for _, c in ipairs(l) do
+            local k = key(c.x, c.y, c.z)
+            -- (a moat's own channel may hold water; a stair's top on the fort's floor may not)
+            if c.text == 'h' then kind[k] = W.FALL; mine[k] = true
+            elseif c.text == 'j' or c.text == 'i' then kind[k] = W.FALL
+            else kind[k] = kind[k] or W.FLOOR end
+        end
+    end
+    local sk, gk = key(src.x, src.y, src.z), key(p.gate.x, p.gate.y, p.gate.z)
+    if shut then kind[gk] = W.SOLID end
+    local s = W.new{sources = {{x = src.x, y = src.y, z = src.z, top = top}}, seed = 11, tile = function(x, y, z)
+        local k = key(x, y, z)
+        if k == sk then return W.FLOOR end
+        if kind[k] then return kind[k] end
+        local t = T(x, y, z)
+        -- (what is wet already is left out: the source stands for all of it)
+        if not t or t.liquid or not OPEN[t.shape] then return W.SOLID end
+        return FALLS[t.shape] and W.FALL or W.FLOOR
+    end}
+    local out
+    local function spilt()
+        local n, first = 0, nil
+        for _, k in ipairs(s.list) do
+            if s.d[k] > 0 then
+                local x, y, z = W.at(k)
+                local kk = key(x, y, z)
+                if not mine[kk] and kk ~= sk then
+                    n, first = n + 1, first or {x = x, y = y, z = z}
+                end
+            end
+        end
+        return n > (p.kind == 'moat' and MOAT_SPLASH or 0) and first or nil
+    end
+    s:run(TRIAL_STEPS, function(q) if q.steps % 8 == 0 then out = spilt() end return out ~= nil end)
+    return s, out or spilt()
+end
+
+-- nil and what was found, or why the water is not to be let in; `pressed`: the source stands too high for this plan
+function works_trial(p)
+    if p.kind ~= 'moat' and p.kind ~= 'irrigation' then return nil end
+    local src = p.kind == 'moat' and p.river or p.src
+    if not src then return nil end
+    local top
+    if p.kind == 'moat' then top = math.max(p.pressure_top or src.z, src.z)
+    else top = math.max(src.z, water_top(src) - 1) end
+    local function at(c) return (' at x%d y%d, elevation %d'):format(c.x, c.y, ez(c.z)) end
+    local s, bad = trial_run(p, src, top, true)
+    if bad then return 'the trial: with its gate shut the water would still come out' .. at(bad), top > src.z end
+    local up = {}
+    for _, c in ipairs(p.upstream or {}) do up[key(c.x, c.y, c.z)] = true end
+    up[key(p.plug.x, p.plug.y, p.gate.z)] = true
+    for _, c in ipairs(p.wet) do
+        local k = key(c.x, c.y, c.z)
+        if not up[k] and s:depth(c.x, c.y, c.z) > 0 then
+            return 'the trial: the water would get past the shut gate' .. at(c), top > src.z
+        end
+    end
+    s, bad = trial_run(p, src, top, false)
+    if bad then
+        return ('the trial: with the gate stuck open the water would come out%s%s'):format(at(bad),
+            top > src.z and (' (its source stands %d level(s) higher and pushes it)'):format(top - src.z) or ''), top > src.z
+    end
+    local want = p.kind == 'moat' and s:depth(p.test.x, p.test.y, p.test.z) or 0
+    if p.room then
+        for x = p.room.x1, p.room.x2 do for y = p.room.y1, p.room.y2 do want = math.max(want, s:depth(x, y, p.room.z)) end end
+    end
+    if want < (p.kind == 'moat' and p.test.want or 1) then return 'the trial: too little water would get there', false end
+    p.trial = {steps = s.steps, top = top, depth = want}
+    return nil, false
+end
+
+-- while a site is looked for: nil (it passes, is not tried, or this call's trials are used up), or why
+function works_try(p)
+    if not BROOK.trial or trials_left <= 0 then return nil end
+    trials_left = trials_left - 1
+    local ok, why, pressed = pcall(works_trial, p)
+    if not ok then return nil end            -- (tried again on the chosen plan: works_trial_bad)
+    return why, pressed
+end
+
+-- the chosen plan, and again over what was really dug: why not, or nil. A trial that breaks lets no water in.
+function works_trial_bad(p)
+    if not BROOK.trial or (p.kind ~= 'moat' and p.kind ~= 'irrigation') then return nil end
+    if not pcall(water_sim) then return nil end          -- (no simulator beside it: the dry run alone, as before)
+    local ok, why = pcall(works_trial, p)
+    if not ok then return 'the trial of its water broke: ' .. tostring(why):sub(1, 120) end
+    return why
+end
+
+---------------------------------------------------------------------------
+-- The gate
+---------------------------------------------------------------------------
+
+-- 'open', 'closed', 'opening', 'closing', or nil (none, or not built)
+function gate_state(g)
+    if not g or not g.built then return nil end
+    return gate_moving(g.id) or (g.closed and 'closed' or 'open')
+end
+
+-- The gate told to shut, by its lever, at once. A gate already on its way shut is left alone (another pull would
+-- open it again), one on its way open is turned back. true: it was open or opening
+function gate_shut(lever_id, g)
+    if not lever_id then return false end
+    cancel_pulls(lever_id)
+    local m = gate_state(g)
+    if m == 'open' or m == 'opening' then pull(lever_id, true) return true end
+    return false
+end
+
+-- what lies on the gate's tile, moved to the work's next tile on the fort's side: how many
+function gate_clear(p)
+    local n = 0
+    pcall(function()
+        local up = {[key(p.plug.x, p.plug.y, p.gate.z)] = true}
+        for _, c in ipairs(p.upstream or {}) do up[key(c.x, c.y, c.z)] = true end
+        local mine, to = {}, nil
+        for _, c in ipairs(p.wet) do mine[key(c.x, c.y, c.z)] = true end
+        for _, d in ipairs(N4) do
+            local k = key(p.gate.x + d[1], p.gate.y + d[2], p.gate.z)
+            if mine[k] and not up[k] then to = xyz2pos(p.gate.x + d[1], p.gate.y + d[2], p.gate.z) end
+        end
+        if not to then return end
+        local ids = {}
+        for _, id in ipairs(dfhack.maps.getTileBlock(p.gate.x, p.gate.y, p.gate.z).items) do table.insert(ids, id) end
+        for _, id in ipairs(ids) do
+            local it = df.item.find(id)
+            if it and it.flags.on_ground and it.pos.x == p.gate.x and it.pos.y == p.gate.y and it.pos.z == p.gate.z
+                    and dfhack.items.moveToGround(it, to) then n = n + 1 end
+        end
+    end)
+    return n
+end
+
+---------------------------------------------------------------------------
+-- The watcher
+---------------------------------------------------------------------------
+
+-- water where it must not be: {x, y, z}, or nil. Before, a stair's top was never looked at: water climbing it
+-- into the fort was no leak
+function works_leak(p)
+    local lk = leak(p)
+    if lk or (p.kind ~= 'irrigation' and p.kind ~= 'moat') then return lk end
+    local mine = {}
+    for _, l in ipairs({p.tiles, p.kind == 'moat' and p.dig or {}}) do for _, c in ipairs(l) do mine[key(c.x, c.y, c.z)] = true end end
+    if p.kind == 'moat' then mine[key(p.plug.x, p.plug.y, p.plug.z)] = true end
+    local seen, n, first = {}, 0, nil
+    for _, c in ipairs(p.dig) do
+        if p.kind == 'moat' or not mine[key(c.x, c.y, c.z)] then
+            for dx = -1, 1 do for dy = -1, 1 do
+                local x, y = c.x + dx, c.y + dy
+                local k = key(x, y, c.z)
+                if not seen[k] and not mine[k] and math.max(math.abs(x - p.plug.x), math.abs(y - p.plug.y)) > 1 then
+                    seen[k] = true
+                    local t = T(x, y, c.z)
+                    if t and t.liquid then n, first = n + 1, first or {x = x, y = y, z = c.z} end
+                end
+            end end
+        end
+    end
+    return n > (p.kind == 'moat' and MOAT_SPLASH or 0) and first or nil
+end
+
+local function in_it(p)
+    local at = {}
+    for _, c in ipairs(p.wet) do at[key(c.x, c.y, c.z)] = true end
+    for _, c in ipairs(citizens() or {}) do
+        if at[key(c.x, c.y, c.z)] and depth_at(c) >= (p.kind == 'magma' and 1 or 4) then return c end
+    end
+end
+
+local function room_water(p)
+    local units, wet = 0, 0
+    for x = p.room.x1, p.room.x2 do for y = p.room.y1, p.room.y2 do
+        local d = depth_at({x = x, y = y, z = p.room.z})
+        units, wet = units + d, wet + (d > 0 and 1 or 0)
+    end end
+    return units, wet
+end
+
+local AFTER = {drying = true, finishing = true, done = true}
+-- ticks until the next look at this work, or nil: nothing more to watch
+local function beat_one(id, wk, S, t, save)
+    local p = wk.plan
+    local g = wk.lever_id and building(p.gate.x, p.gate.y, p.gate.z, 'Floodgate')
+    local m = gate_state(g)
+    if not m then return wk.stage ~= 'retired' and wk.lever_id and WATCH_TICKS.idle or nil end
+    if wk.stage == 'held' or wk.stage == 'retired' or wk.shut or p.kind == 'irrigation' and AFTER[wk.stage] then
+        if m == 'closed' then
+            if S.from[id] then
+                wk.shut_seen, S.from[id] = {tick = t, after = t - S.from[id]}, nil
+                save()
+            end
+            return wk.stage ~= 'retired' and WATCH_TICKS.idle or nil
+        end
+        S.from[id] = S.from[id] or t
+        gate_shut(wk.lever_id, g)
+        if t - S.from[id] > JAM_TICKS then
+            local n = gate_clear(p)
+            if n > 0 then log_line(('%s: %d item(s) kept the gate open: moved off its tile'):format(id, n)) end
+        end
+        return WATCH_TICKS.open
+    end
+    S.from[id] = nil
+    if wk.stage ~= 'filling' and wk.stage ~= 'done' then return WATCH_TICKS.idle end
+    if m == 'closed' then return wk.stage == 'filling' and WATCH_TICKS.run or WATCH_TICKS.idle end
+    local lk = works_leak(p)
+    if lk then
+        S.from[id] = t
+        gate_shut(wk.lever_id, g)
+        wk.leak = {tick = t, x = lk.x, y = lk.y, e = ez(lk.z)}
+        wk.stage, wk.why = 'held', ('liquid got out at x%d y%d, elevation %d: the floodgate was shut'):format(lk.x, lk.y, ez(lk.z))
+        save()
+        log_line(id .. ': ' .. wk.why)
+        return WATCH_TICKS.open
+    end
+    if wk.stage == 'filling' then
+        local c = in_it(p)
+        if c then
+            S.from[id] = t
+            gate_shut(wk.lever_id, g)
+            wk.shut, wk.shut_at, wk.shut_open = ('a dwarf stands in it at x%d y%d'):format(c.x, c.y), t, true
+            save()
+            return WATCH_TICKS.open
+        end
+        if p.kind == 'irrigation' then
+            local units, wet = room_water(p)
+            if wet > 0 then
+                S.from[id] = t
+                gate_shut(wk.lever_id, g)
+                wk.doses = (wk.doses or 0) + 1
+                wk.dose = {tick = t, units = units, wet = wet}
+                wk.opened_once, wk.gate_seen_open = true, wk.gate_seen_open or t
+                wk.stage, wk.since, wk.dry_low, wk.dry_low_at = 'drying', t, nil, nil
+                save()
+            end
+            return WATCH_TICKS.open
+        end
+        return WATCH_TICKS.run
+    end
+    return WATCH_TICKS.idle
+end
+
+function works_beat(S)
+    local st, t = load_state(), now()
+    if st.watch_off then return nil end
+    if S.last and t < S.last then S.from = {} end           -- (an earlier save was loaded)
+    S.last, S.from, S.error = t, S.from or {}, nil
+    local soon, dirty = nil, false
+    for id, wk in pairs(st.works) do
+        local p = type(wk) == 'table' and wk.plan
+        if type(p) == 'table' and WATCHED[p.kind] and p.style ~= 'hall' and p.gate then
+            -- (one work that can't be read never leaves another unwatched)
+            local ok, n = pcall(beat_one, id, wk, S, t, function() dirty = true end)
+            if not ok then S.error, n = tostring(n):sub(1, 160), WATCH_TICKS.run end
+            if n and (not soon or n < soon) then soon = n end
+        end
+    end
+    if dirty then save_state(st) end
+    return soon
+end
+
+local CODE = {}
+function works_watch_start()
+    if not dfhack.timeout then return false end
+    local S = dfhack[WATCH_KEY]
+    if type(S) ~= 'table' or S.code ~= CODE then S = {code = CODE, from = {}}; dfhack[WATCH_KEY] = S end
+    if S.timer and (not dfhack.timeout_active or dfhack.timeout_active(S.timer) ~= nil) then return false end
+    local function tick()
+        S.timer = nil
+        if dfhack[WATCH_KEY] ~= S then return end
+        local ok, n = pcall(works_beat, S)
+        if not ok then S.error, n = tostring(n):sub(1, 160), WATCH_TICKS.run end
+        if n then S.timer = dfhack.timeout(n, 'ticks', tick) end
+    end
+    S.timer = dfhack.timeout(WATCH_TICKS.open, 'ticks', tick)
+    return true
+end
+WATCH_KEY = 'ai_works_watch'
+
+-- (after a load the first report starts it again; it stops by itself when nothing is left to watch)
+function works_watch_resume(st)
+    if st.watch_off then return end
+    for _, wk in pairs(st.works) do
+        if type(wk) == 'table' and wk.lever_id and WATCHED[wk.kind] then works_watch_start() return end
+    end
+end
+
+function brook_row(row, wk)
+    row.dose, row.doses, row.shut_seen, row.leak = wk.dose, wk.doses, wk.shut_seen, wk.leak
+    row.trial = type(wk.plan) == 'table' and wk.plan.kind ~= 'mist' and wk.plan.trial or nil
+    local S = dfhack[WATCH_KEY]
+    if type(S) == 'table' then row.watch_error = S.error end
+end

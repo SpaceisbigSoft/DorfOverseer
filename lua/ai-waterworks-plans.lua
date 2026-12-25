@@ -204,6 +204,13 @@ local function moat_for(river, river_z2, feed_max, opts, es)
             -- (R29 W3) the dry run here, so a refused side lets the next one be tried
             local chk = dry_try(p)
             if chk then why = why or chk goto next end
+            -- (0.111) its water run through the simulator: a river pushed from higher reaches would go over the gate
+            local wet, pressed = works_try(p)
+            if wet then
+                if pressed then n_level = n_level + 1 end
+                why = why or wet
+                goto next
+            end
             return p
         end
         ::next::
@@ -422,11 +429,34 @@ local function off_cistern(p, cf)
     return nil
 end
 
+-- (0.111) The farm room's tunnel with one step sideways right behind the plug (sd: 1 or -1): pressure passes no
+-- diagonal, so water standing higher than the room only runs level into it. The two corners stay rock.
+-- Only when the brain asks for it (works_step_on, off until a game has shown it).
+local SIDES = {0, 1, -1}
+local function step_path(edge, wt, d, sd, z)
+    local plug = {x = wt.x + d[1], y = wt.y + d[2]}
+    local q = {x = plug.x + d[1] - d[2] * sd, y = plug.y + d[2] + d[1] * sd}
+    for _, c in ipairs({{plug.x + d[1], plug.y + d[2]}, {plug.x - d[2] * sd, plug.y + d[1] * sd}, {plug.x, plug.y}, {q.x, q.y}}) do
+        if not rock(T(c[1], c[2], z)) then return nil end
+    end
+    local path = {}
+    local x, y = edge.x, edge.y
+    while true do
+        if not rock(T(x, y, z)) or #path > 200 then return nil end
+        table.insert(path, {x = x, y = y})
+        if x == q.x and y == q.y then break end
+        x, y = x - d[1], y - d[2]
+    end
+    table.insert(path, plug)
+    return #path >= 3 and path or nil
+end
+
 function plan_irrigation()
     local fb = fort_box()
     if not fb then return nil, 'no citizens' end
     local why
     local far_deadline, far_out
+    local n_pressed, n_other = 0, 0           -- (0.111) sites tried; of them, those the source would push up into the fort
     local tries = {}
     for zf = fb.z_high, math.max(fb.z_low, fb.z_high - 3), -1 do table.insert(tries, {zf = zf}) end
     -- (r2h1) the river-fed cistern last: the fort's own still water first
@@ -459,6 +489,7 @@ function plan_irrigation()
             end
         end
         for _, wt in ipairs(waters) do
+            local pressed = false            -- (0.111) a straight way from this water was refused for its pressure
             for _, d in ipairs(N4) do
                 if wt.far and far_out then break end
                 for gap = 3, wt.far or IRR_REACH do
@@ -470,7 +501,10 @@ function plan_irrigation()
                         if os.clock() > far_deadline then far_out = true end
                     end
                     if wt.far and far_out then break end
-                    local cx, cy = wt.x + d[1] * (gap + 2), wt.y + d[2] * (gap + 2)
+                  for _, sd in ipairs(SIDES) do
+                    if sd == 0 and pressed then goto skip end
+                    if sd ~= 0 and (cf or not pressed or not BROOK.step or gap < 4) then break end
+                    local cx, cy = wt.x + d[1] * (gap + 2) - d[2] * sd, wt.y + d[2] * (gap + 2) + d[1] * sd
                     local above = T(cx - 2, cy - 2, zf)
                     local ok = true
                     -- (0.105.38) the fort floor over it first (a far source's long line is cheap to try)
@@ -481,7 +515,9 @@ function plan_irrigation()
                     if ok and above and above.shape == 'FLOOR' and not above.outside and not above.building then
                         -- the tunnel from the room's side to the water
                         local edge = {x = cx - d[1] * 3, y = cy - d[2] * 3}
-                        local path = l_path(edge, wt, function(x, y) return rock(T(x, y, z)) end)
+                        local path
+                        if sd == 0 then path = l_path(edge, wt, function(x, y) return rock(T(x, y, z)) end)
+                        else path = step_path(edge, wt, d, sd, z) end
                         if path and #path >= 2 then
                             local p = {kind = 'irrigation', dig = {}, builds = {}, tiles = {}, wet = {},
                                        gate = {x = path[1].x, y = path[1].y, z = z},
@@ -532,13 +568,24 @@ function plan_irrigation()
                                 -- "dry run: a building (civzone) in the way at x130 y143" 9 times,
                                 -- a bedroom beside the tunnel: the same first site every time)
                                 local chk = dry_try(p)
-                                if chk == nil then return p end
+                                if chk == nil then
+                                    -- (0.111) its water run through the simulator
+                                    local wet, push = works_try(p)
+                                    if wet == nil then return p end
+                                    if push then
+                                        pressed = true
+                                        n_pressed = n_pressed + 1
+                                    end
+                                    chk = wet
+                                end
+                                n_other = n_other + 1
                                 by = {why = chk}
                             end
                             why = why or by.why
                         end
                     end
                     ::skip::
+                  end
                 end
             end
         end
@@ -547,7 +594,8 @@ function plan_irrigation()
         return nil, (why and (why .. '; ') or '') .. 'the search for a far farm room ran out of time: tried again later', true
     end
     -- (fix148 W5) no site at all (no other reason met): a fact of the map
-    if why then return nil, why end
+    -- (0.111) every site refused for the water's height is one too: said once, then rested
+    if why then return nil, why, nil, (n_pressed > 0 and n_pressed == n_other) or nil end
     return nil, 'no still, fresh water beside solid rock under a fort level within reach', nil, true
 end
 
