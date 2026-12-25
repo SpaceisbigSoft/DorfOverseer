@@ -421,5 +421,168 @@ def _():
     assert w.site["ai-overseer/scenario"] is None
 
 
+# --- the variant hold=inside ------------------------------------------------------------------------
+
+@test("the variant's rule: the same, each reason under its name; the fort fallen with nobody inside is void")
+def _():
+    def held(ended=9.0, why="inside", breach=True):
+        def f(g, day):
+            if g:
+                g["hold"] = {"what": "inside", "refused": 6}
+                if day >= ended:
+                    g["hold"].update(squads_ended=g["since"] + int(ended * DAY), squads_why=why)
+            if not breach:
+                g.pop("breach", None)
+        return f
+    def early(g, day):                          # (in before the dead of day 8)
+        held(6.5)(g, day)
+        if day >= 6.5:
+            g["breach"] = {"tick": g["since"] + int(6.5 * DAY), "ordered": g["since"] + 7 * DAY}
+    for want, kw in (("pass", {"change": held()}), ("fail", {"change": held(), "told": ()}), ("fail", {"change": early, "die": 26}),
+                     ("void", {"change": held(14, "over", False)}), ("void", {"change": held(14, "over", False), "die": 26})):
+        got = run(30, **kw)
+        assert got[0] == want and got[1][0].startswith("variant hold=inside (") and "6 kill order(s) refused" in got[1][0], (want, got)
+    assert "let go on day 9.0: an invader was inside" in run(30, change=held())[1][0]
+    got = run(30, change=held(14, "over", False), die=26)
+    assert "nobody ever got in" in got[1][0] and "the fort fell" in got[1][0], got
+    assert "variant" not in run(30)[1][0]
+
+
+HOLD = r"""
+local W = ...
+local env, g = W.env, W.g
+W.mark, W.gone = 'scn-1', {}
+env.dfhack.isMapLoaded = function() return W.unloaded ~= true end
+env.df.unit = {find = function(id) for _, u in env.ipairs(g.world.units.active) do if u.id == id then return u end end end}
+local old = env.reqscript
+W.M = {orders = function(id, kill, clear) W.sent = {id = id, n = kill and #kill, clear = clear} return {ok = true} end}
+local G = old('ai-gates')
+G.GATES.entrances = {{id = 1, kind = 'surface', equipment = {{id = 11}}, outer = {{id = 12}}}, {id = 2, kind = 'cavern', equipment = {{id = 21}}}}
+G.entrance_gate_ids = function(e)
+  local t = {}
+  for _, l in ipairs({e.equipment or {}, e.outer or {}}) do for _, p in ipairs(l) do t[p.id] = true end end
+  return t
+end
+W.lure = {[21] = true}
+G.lure_holds = function() return W.lure end
+W.G, W.first_orders, W.first_holds = G, W.M.orders, G.lure_holds
+env.reqscript = function(n) if n == 'ai-military' then return W.M end return old(n) end
+W.tools.mark = function() return W.mark end
+W.tools.ordered = function(ids)            -- as ai-feat-scenario's: those of `ids` a kill order names
+  local out = {}
+  for _, id in ipairs(ids) do for _, o in ipairs(W.orders) do if o == id then out[#out + 1] = id end end end
+  return out
+end
+function W.back() return W.M.orders == W.first_orders, G.lure_holds == W.first_holds end
+"""
+
+
+def hold_world():
+    lua, W, stage = world()
+    lua.execute(HOLD, W)
+    W.shut = False
+    W.tools.entrances = lua.eval("function(W) return function() return {{id = 1, kind = 'surface', shut = W.shut}, {id = 2, kind = 'cavern', shut = false}} end end")(W)
+    kill = lambda *ids: py(W.M.orders(5, lua.table_from(ids), False))  # noqa: E731
+    return lua, W, stage, kill, lambda: set(W.G.lure_holds().keys())
+
+
+@test("Lua: hold=inside: no kill order on a besieger, the surface gates left alone; the squads free at the first one inside, the gates at five")
+def _():
+    need_lua()
+    lua, W, stage, kill, held = hold_world()
+    r = stage(hold="inside")
+    assert r["ok"] and r["hold"] == "inside", r
+    W.invade(True)
+    a = [W.unit(i, 2, 1) for i in range(1, 8)]
+    W.g.world.units.active.insert(W.g.world.units.active, "#", lua.eval("{id = 99, race = 5, invasion_id = -1, pos = {x=1,y=0,z=0}, flags1 = {}}"))
+    W.run(100)
+    assert held() == {11, 12, 21} and W.lure[11] is None, "the lure's own record is not written to"
+    r = kill(99, 3)
+    assert r["ok"] is False and r["rejected"] and "hold=inside" in r["error"] and W.sent is None, r
+    assert kill(99)["ok"] and W.M.orders(5, None, True).ok, "another enemy, and calling back, are the AI's"
+    a[0].pos.x = 500
+    W.run(100)
+    f = py(W.env.facts())
+    assert f["breach"]["id"] == 1 and f["hold"]["squads_why"] == "inside" and f["hold"]["refused"] == 1, f
+    assert "gates_ended" not in f["hold"] and held() == {11, 12, 21}
+    assert kill(3)["ok"], "at any of them, inside or not"
+    assert W.back()[0] is True, "the module's own function stands again"
+    W.orders = lua.table_from([3])
+    W.run(100)
+    assert "ordered" not in py(W.env.facts())["breach"], "an order on one still outside answers no breach"
+    for u in a[1:5]:
+        u.pos.x = 500
+    W.run(100)
+    f = py(W.env.facts())
+    assert f["inside"] == 5 and f["hold"]["gates_why"] == "inside" and f["breach"]["ordered"], f
+    assert held() == {21} and W.back() == (True, True)
+    json.dumps(f)
+
+
+@test("Lua: the hold ends by itself: a day after one got in, 14 days with nobody in, no army; it holds nothing once its looks stop, or in another fort")
+def _():
+    need_lua()
+    lua, W, stage, kill, held = hold_world()
+    assert stage(hold="inside")["ok"]
+    W.invade(True)
+    u = W.unit(1, 2, 1)
+    W.run(200)
+    u.pos.x = 500
+    W.run(1100)
+    assert held() == {11, 12, 21}
+    W.run(300)
+    assert held() == {21} and W.back() == (True, True)
+
+    lua, W, stage, kill, held = hold_world()
+    assert stage(hold="inside")["ok"]
+    W.invade(True)
+    W.unit(1, 2, 1)
+    W.run(13 * 1200)
+    assert not kill(1)["ok"]
+    W.run(1400)
+    assert kill(1)["ok"] and W.back() == (True, True) and py(W.env.facts())["hold"]["squads_why"] == "time"
+
+    lua, W, stage, kill, held = hold_world()
+    assert stage(hold="inside")["ok"]
+    W.run(12 * 1200)
+    f = py(W.env.facts())
+    assert f["state"] == "no_army" and f["hold"]["gates_why"] == "no_army" and W.back() == (True, True), f
+
+    for stop in ("W.mark = 'scn-2'", "W.mark = nil", "W.unloaded = true", "W.tick = W.tick + 400", "W.tick = W.tick - 400"):
+        lua, W, stage, kill, held = hold_world()
+        assert stage(hold="inside")["ok"]
+        W.invade(True)
+        W.unit(1, 2, 1)
+        W.run(100)
+        assert not kill(1)["ok"], stop
+        lua.execute("local W = ... " + stop, W)
+        assert kill(1)["ok"] and held() == {21}, stop
+
+
+@test("Lua: hold: never unasked, nor without the bench's mark or an open way in, nor under another name; no file of the bridge names it")
+def _():
+    need_lua()
+    lua, W, stage, kill, held = hold_world()
+    assert stage()["ok"] and W.back() == (True, True) and "hold" not in py(W.env.facts())
+    lua, W, stage, kill, held = hold_world()
+    assert stage(hold="outside")["rejected"]
+    W.shut = True
+    assert "nobody could get in" in stage(hold="inside")["error"]
+    W.shut, W.mark = False, None
+    assert "no scenario mark" in stage(hold="inside")["error"]
+    assert W.back() == (True, True) and W.g.timed_events.n == 0 and W.diff.siege_frequency == 25
+    names = [p.name for p in (ROOT / "lua").glob("*.lua") if "hold=inside" in p.read_text(encoding="utf-8")]
+    assert names == ["ai-scenario-siege.lua"], names
+
+
+@test("the hold's two swaps reach the real code: the bridge orders squads by ai-military's `orders`, every gate look asks `lure_holds`")
+def _():
+    src = lambda n: (ROOT / f"lua/{n}.lua").read_text(encoding="utf-8")  # noqa: E731
+    assert "reqscript('ai-military').orders(id, ids, false, a.stay_at)" in src("ai-bridge-actions-civic")
+    assert "\nfunction orders(squad_id, kill, clear, stay_at)" in src("ai-military-duty")
+    assert "\nfunction lure_holds()" in src("ai-gates-watch") and "local lure = lure_holds()" in src("ai-gates-watch-look")
+    assert "mark = run_mark" in src("ai-feat-scenario")
+
+
 if __name__ == "__main__":
     finish()

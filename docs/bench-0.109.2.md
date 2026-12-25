@@ -10,7 +10,7 @@ Started by `Work\Start bench of 0.109.2.ps1` (24 Dec 2026, code `a09c927a`): fou
 | E | the early save (11 dwarves) | `berserk` three times, `way=set` |
 | C | fort B's `region4` | `siege` with `way=event`, then with `way=march` |
 
-**C's two ways share one folder:** the march writes over the event's `batch.json` and `1-siege.json`. Copy both away when the event ends, or give the march an `--out-dir` of its own; else only the window of `run-C` and the slot's `logs\scenario-runs` still tell of the event. A result's `args` says which way it was.
+**C's two ways don't overwrite each other:** each batch writes into a dated folder of its own (`C\<date>-<time>-batch\`), with its own `batch.json` and `1-siege.json`. A result's `args` says which way it was.
 
 ## Reading any result
 

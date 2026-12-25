@@ -17,6 +17,12 @@ THE PASS RULE. All of:
   5. at the end no invader is inside
 A siege the fort outlives with nobody ever inside is void, not a pass: the fort held, and what a breach
 would do is still not known. The verdict says so, and names the dead by cause either way.
+
+THE VARIANT hold=inside (args; lua/ai-scenario-siege.lua "the hold"). The first real siege (24 Dec 2026) was
+beaten outside by the squads, so 4 went untested. Here no squad is let at the besiegers, and the surface
+gates do not shut, until an invader is inside; then the squads are the AI's again at once, the gates once
+five are in or a day has gone. The same rule, and each reason begins with the variant's name. One more
+void: the fort fallen with nobody ever inside, which is the hold's own doing and says nothing of 4.
 """
 
 from __future__ import annotations
@@ -75,6 +81,10 @@ def note(tr, f: dict) -> None:
                     ("alarm_at", "the alarm stands")):
         if is_int(g.get(k)) and not is_int(was.get(k)):
             tr.note(what, at=tr.day(g[k]))
+    h, before = _dict(g.get("hold")), _dict(was.get("hold"))
+    for k, what in (("squads", "the hold: the squads are the AI's again"), ("gates", "the hold: the gates are the AI's again")):
+        if is_int(h.get(k + "_ended")) and not is_int(before.get(k + "_ended")):
+            tr.note(what, at=tr.day(h[k + "_ended"]), why=h.get(k + "_why"), refused=h.get("refused"))
     b, old = _dict(g.get("breach")), _dict(was.get("breach"))
     if b and not old:
         tr.note("BREACH: an invader inside", at=tr.day(b["tick"]), race=b.get("race"), role=b.get("role"),
@@ -146,7 +156,29 @@ def _siege(tr, rule: dict, final: bool):
     return "pass", [f"breached on day {tr.day(b['tick'])} ({b.get('race')}, {b.get('role')}; {how}), seen and answered; {end}; {told} of {had}; {what_came(g)}"]
 
 
-KINDS = {"siege": _siege}
+def _judged(tr, rule: dict, final: bool):
+    """_siege; in the variant hold=inside every reason begins with its name and how the hold ended."""
+    got = _siege(tr, rule, final)
+    g = _dict(getattr(tr, "siege", None))
+    h = _dict(g.get("hold"))
+    what = h.get("what") or _dict(getattr(tr, "staged_reply", None)).get("hold")
+    if got is None or not what:
+        return got
+    out, reasons = got
+    if out == "fail" and reasons[0].startswith("the fort fell") and not _dict(g.get("breach")):
+        out, reasons = "void", ["the answer to a breach is untested, nobody ever got in; with the squads held in, " + reasons[0]]
+    ends = {"inside": "an invader was inside", "time": "nobody had got in for 14 days", "over": "the siege was over",
+            "no_army": "no army came", "errors": "the hold broke"}
+    if is_int(h.get("squads_ended")):
+        state = f"let go on day {tr.day(h['squads_ended'])}: {ends.get(h.get('squads_why'), h.get('squads_why'))}"
+    else:
+        state = "never let go" if h else "not read"
+    name = (f"variant hold={what} (no squad sent out and no surface gate shut until an invader is inside; {state}; "
+            f"{h.get('refused') or 0} kill order(s) refused): ")
+    return out, [name + reasons[0], *reasons[1:]]
+
+
+KINDS = {"siege": _judged}
 
 
 # --- the made-up game (scenario_fake, the tests) ----------------------------------------------------

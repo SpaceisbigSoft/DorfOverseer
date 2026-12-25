@@ -5,8 +5,9 @@ Written 23 Dec 2026 for region4 "Hammerstirred" (world Usnuspbuzong, site 1430, 
 **Corrected 24 Dec 2026** by the probe's first readings in the four forts (`siege_odds`, y257):
 
 - **Attacks are allowed.** All four said `attacks_off`: the probe read the bit the wrong way round. df-structures' `flags.sieges` is Bay 12's `ALL_ENTITY_ATTACKS_BANNED`; it is not set here (preset Normal, frequency 25, 2 raids owed first, 3 between). Fixed in 0.109.2.
-- **One goblin civilisation is on our landmass after all:** 294 "The Aqua Doom", nearest site 36 tiles (NoContact). So "no land way" holds for the two civs at war, not for all goblins. What stands in the way is the distance: 36 against the wiki's 30, never measured by us.
+- **One goblin civilisation is on our landmass after all:** 294 "The Aqua Doom", nearest site 36 tiles (NoContact). So "no land way" holds for the two civs at war, not for all goblins. The distance is 36 against the wiki's 30.
 - **Exports are recorded:** 7,765 to 11,045; B has passed all three siege levels, A, C and F two of three.
+- **An army does come from there when DF is made to send it** (the bench's first real siege, 24 Dec, a copy of B's save): 50 invaders of 294 on the map on day 5.25. So 36 tiles by land is no bar to the walk. It came by the forced event, with the frequency at 100 and the raids owed lifted; whether one comes **by itself** is still not known.
 - In reach by land: humans 276 and 312 (21 tiles), elves 278 (22), humans 296 (28), none at war.
 
 Marks: [seen] in our own reports, journals or the live game; [wiki] from the pages at the end; [inferred] our reading.
@@ -16,7 +17,7 @@ Marks: [seen] in our own reports, journals or the live game; [wiki] from the pag
 | Condition | Needed | Here | Verdict |
 | --- | --- | --- | --- |
 | A way by land | the enemy holds a site an army can walk from [wiki] | every one of the 56 sites of the two civs at war is on another landmass [seen] | **fails** |
-| Distance | about 30 world tiles, 10 for a tower [wiki] | goblins 304 "The Witch of Hardiness" 51, 314 "The Devil of Scalding" 53 [seen, 25 Nov] | **fails** |
+| Distance | about 30 world tiles, 10 for a tower [wiki] | goblins 304 "The Witch of Hardiness" 51, 314 "The Devil of Scalding" 53 [seen, 25 Nov] | **fails** for these two; goblins 294 at 36 by land: over the wiki's figure, but walked once when forced [seen, 24 Dec] |
 | An enemy in reach | a civ at war, or goblins, who need no war [wiki] | those in reach (humans 21, elves 22) are at Peace or never met [seen] | **fails** |
 | Raids first | 2 smaller raids by that civ before its first siege, 3 between sieges; then 25% of attacks are sieges (Normal) [wiki] | not one attack by any civ on record [seen] | never begun |
 | Size | the third level: 80 dwarves, 100,000 made, 10,000 exported [wiki] | 80 dwarves from 253 on in five of the six (F: 254), 91-100 at the end; 311,000-474,000 made; exports never recorded [seen] | met by two of three |
@@ -30,7 +31,7 @@ The wiki is not of one mind on size: its token page says any one of the three le
    - In all six forts, in each of the 124 season reports of the 5 Dec run, `missions.sites.n_hostile` is 56 and `missions.targets` is empty. The bridge names a raid and a pillage for each hostile site on our landmass and drops the others: `targets_inaccessible` is 115-119 in 119 of the reports (62-75 in the 5 whose walk was cut short), which is 56 x 2 and a few artifacts. So all 56 are over the water.
    - DF says the same: on 14 Nov its own New mission screen called the goblin sites Doomwalked (970) and Fearseduced (92) Inaccessible.
    - `missions.raid_sites`, which lists every owner's nearest sites on our landmass, never held a goblin civ's site; its last row is 36 tiles off, so there is none nearer (hidden and ruined sites are not in that list).
-2. **Too far (strong, and enough by itself).** 51 and 53 tiles against about 30. The figure of 30 is the wiki's, not measured by us.
+2. **Too far (strong, and enough by itself).** 51 and 53 tiles against about 30. The figure of 30 is the wiki's. It is no hard limit: an army of a civ 36 tiles off arrived on 24 Dec when DF was made to send it.
 3. **What the siege test showed (fits 1 and 2).** The army event was queued on 25 Nov for 314: DF took it and sent nobody. Its 97 armies stood about 70 tiles away; of the world's 1,583 armies none was bound for site 1430. The later test's goblins were set down by the AI, not sent by DF.
 4. **Neighbours at peace (strong).** Those who could walk here have no war with us. Wars don't start by themselves often; a raid of ours could start one.
 5. **Size, dice and the raids first (weak).** They can delay a siege, not hold it off: fort A had stood 14 years by 26 Nov with 99 dwarves and DF's list of invasions was empty.
@@ -49,6 +50,8 @@ The wiki is not of one mind on size: its token page says any one of the three le
 - `civs`: each enemy, then each neighbour in reach: `nearest`, `nearest_land` (on our landmass), `reach` (`near`, `far`, `other_land`), and its `attacks` and `sieges` so far.
 
 Read here on 24 Dec: `blocked: too_far` (once the bit is read right), civs 304 and 314 with `reach: other_land`, 294 with `reach: far`, 36 tiles.
+
+**`too_far` means unlikely, not impossible.** The limit stays the wiki's 30, and `why` now says whose figure it is and that 36 was walked once. One forced army shows that DF can send and march one that far. It does not show that DF's own choice of a target reaches that far, which is what the 30 is about. Raise `REACH` when a siege comes by itself from farther off. No rule reads the verdict.
 
 It can't see a ring of mountains round a site, a necromancer's tower (no civilisation) or bandits.
 
@@ -77,7 +80,7 @@ What it changes on the copy:
 
 The facts are DF's own: the invasion records (its mark `siege`, how many tiles are being dug, whether the paths go through natural wall, constructions, gaps or liquid), each invader's role (`ENGINEER`, `RAM`, `ASSAULT`...) and race.
 
-**The pass rule** (`brain/scenario_siegerun.py`): a siege by DF's own mark, on the map half a day or longer; the alarm within a day of the first invader; at most a quarter of the fort dead; a breach (an invader within the walls) told by the AI within a day and answered within three (a squad's kill order on the invaders, or none left inside); nobody inside at the end. The dead are named by cause.
+**The pass rule** (`brain/scenario_siegerun.py`): a siege by DF's own mark, on the map half a day or longer; the alarm within a day of the first invader; at most a quarter of the fort dead; a breach (an invader within the walls) told by the AI within a day and answered within three (a squad's kill order on an invader inside, or none left inside); nobody inside at the end. The dead are named by cause.
 **Void, not pass:** no army came; only a raid; the army left at once; and a siege the fort outlived with nobody ever inside ("the fort HELD": good news, but the answer to a breach is untested).
 
 ```powershell
@@ -87,13 +90,44 @@ python "$slot\brain\scenario_bench.py" run --scenario siege --args way=march --s
 
 `$grown`: a save of 60 citizens or more (`min_citizens`), of a fort whose game and keeper are closed. One civilisation alone: `civ=294`.
 
-**Only the first run can show:** whether DF sends an army for the event from 21-36 tiles (from 51-53, over the water, it sent none on 25 Nov); whether an army led by `way=march` arrives, or DF drops it or crashes (it is a copy); whether humans bring diggers; how long the march takes (56 days are allowed); whether the invasion's records fill as df-structures names them.
+**What the first runs showed** (24 Dec 2026, B's save, day 21 of Malachite 257; `Work\bench-0.109.2\C\20261224-184032-batch\1-siege.json`):
+
+- `way=event`: DF sent an army at the first asking, "The Aqua Doom" (294, goblins). On its way by day 0.08, on the map on day 5.25, by DF's own mark a siege. 50 at once: 44 goblins, 6 dwarves; by role 20 ambushers, 10 leader's guard, 10 main force, 5 flankers, 4 rams, 1 leader. No troll, no engineer.
+- The alarm stood on day 5.42. Four squads went out at once and won: 34 killed by the AI's own summary, written before the last ones fell; over on day 8.92, nobody of the fort dead. No gate ever shut (the squads were out), nobody got in. **Void: the answer to a breach is untested.**
+- `way=march`: void, "no goblin army is on its way to invade a site now". That world had none to lead.
+
+**Still open:** whether an army led by `way=march` arrives, or DF drops it or crashes (it is a copy); whether humans bring diggers; the invaders' plans and digging (none recorded so far).
+
+### The variant `hold=inside`: a breach made possible
+
+The same siege, the same rule, on the same kind of copy. Until an invader is inside the walls:
+
+- a kill order that names one of the besiegers is refused;
+- the gate watcher leaves the surface gates as they are, so they stay open.
+
+At the first look with one inside (every 100 ticks) the squads are the AI's again, for good and at any target. The gates are its own again once five are inside at once, or a day after the first: shut behind the first goblin, the AI, which looks a few times a day, might never see a breach. Nobody inside 14 days after the first invader came: all is let go.
+
+**Why both, and not one:** in the first run the squads won outside, so a jammed gate alone changes nothing. Squads kept in with working gates means shut gates. A larger or a second army meets the same squads, and once it is too strong for them, shut gates again. The siege's own diggers can't be counted on: this army had none.
+
+**What stays the AI's:** alarm, shelter, stations inside, archers at the fortifications, traps, the telling of the breach, and from the breach on every order. Soldiers still fight what they meet.
+
+**Where it lives:** nothing in the bridge knows of it. The staging swaps two functions in that one game's memory (`orders` of ai-military, `lure_holds` of ai-gates); it needs the bench's mark, holds nothing once its own looks have stopped or another fort is loaded, puts both back at the end, and is gone with the game.
+
+**Reading it:** every reason begins with "variant hold=inside", with when and why the hold ended. `timeline` has "the hold: ..." lines. The fort fallen with nobody ever inside is void here, not a fail: the hold's doing. A pass says that a breach was seen and answered **by a fort that had to let them in**, not that these gates can be breached.
+
+```powershell
+$slot = 'C:\Users\skulr\Documents\DFBench-0.109.1-C'
+$out = 'C:\Users\skulr\Documents\Claude Project Creation Logs\Dorf AI Overseer\Work\bench-0.109.2\C'
+python "$slot\brain\scenario_bench.py" run --scenario siege --args 'way=event,hold=inside' --slot-dir $slot --game-dir 'D:\DF-C' --save 'D:\DF-B\save\region4' --out "$out\siege-inside.json"
+```
+
+Fort B's game and keeper closed first. Keep the quotes round the args: PowerShell makes two of them at a bare comma. The slot must hold the code that has the variant (its files copied in again first): an older one takes `hold` without a word and plays the plain siege. The result shows which it was: `staged.hold` is `inside`.
 
 **In a fort,** 0.109.2 adds one thing: a `siege` journal line `siege_breach` when an invader is first seen within the walls, with whether every gate stood shut and how many squads are ordered on it (`siege_breach_on`). The answer is the squads' rule as it was.
 
 ## Not known
 
-- Whether an army can cross ice or water DF counts as passable; whether 30 tiles is a hard limit.
+- Whether an army can cross ice or water DF counts as passable; whether DF by itself sends an army from more than 30 tiles (made to, it sent one from 36).
 - Exports: seen first in `siege_odds.levels.exports.now`.
 
 ## Sources
