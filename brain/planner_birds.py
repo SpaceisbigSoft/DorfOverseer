@@ -130,13 +130,13 @@ def killer_bird(t: dict, cfg=None) -> bool:
     return is_bird(t, cfg) and (_num(t.get("kills")) or 0) >= 1
 
 
-def near_bird(s: dict, cfg, ids=None) -> bool:
+def near_bird(s: dict, cfg, ids=None, chase: bool = False) -> bool:
     """An agitated flier (one of `ids`, when given) alive within wild_flier_keep_tiles of a dwarf, or any
     bird striking near one."""
     if not on(cfg):
         return False
-    # (0.110) a kill order (`ids`) ends sooner than a post: a bird up and away again is not chased across the map
-    lim = float(conf(cfg, "wild_flier_post_tiles" if ids is not None and answered(cfg) else "wild_flier_keep_tiles"))
+    # (0.110) a kill order (`chase`) ends sooner than a post: a bird up and away again is not chased across the map
+    lim = float(conf(cfg, "wild_flier_post_tiles" if chase and answered(cfg) else "wild_flier_keep_tiles"))
     return any((ids is None or t["id"] in ids) and _num(t.get("distance_to_nearest_dwarf")) is not None
                and t["distance_to_nearest_dwarf"] <= lim for t in agitated(s, cfg)) or any(
                    ids is None or r["id"] in ids for r in striking(s, cfg))
@@ -327,7 +327,7 @@ def send(s: dict, memory, cfg: dict, proposals: list, notes: list, rows: list, f
                                       f"({'moves to' if moved else 'stands guard at'} x{at['x']} y{at['y']} z{at['z']}, "
                                       f"{ratio(rows, v):.1f}x the biggest)", pri))
             return
-        if v is not None and new:                # (never hand to hand after a bird)
+        if v is not None and new and not hit:    # (hand to hand at a bird only while it has a dwarf)
             notes.append(f"{names} ({what}): no crossbow squad strong enough is free and no place to stand is known")
             return
         if v is not None:

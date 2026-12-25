@@ -191,7 +191,7 @@ def _kill_holds(s: dict, cfg: dict, q: dict, rec: dict) -> str:
         return "whether their target can reach the dwarves isn't known"
     now = _wall(s)
     from planner_birds import near_bird
-    if near_bird(s, cfg, set(live)):                 # (0.109.1) in the air a bird has no reach and is soon back
+    if near_bird(s, cfg, set(live), chase=True):                 # (0.109.1) in the air a bird has no reach and is soon back
         rec["seen"] = now
         return "an agitated flier of theirs is alive near the dwarves"
     if set(live) & _near_ids(s, cfg):

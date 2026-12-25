@@ -176,7 +176,7 @@ def _():
 
 # --- the posts --------------------------------------------------------------------------------
 
-@test("one bird on a dwarf, two in the air: the kill order names the one; veterans never get one, also with no place known")
+@test("one bird on a dwarf, two in the air: the kill order names the one; veterans stand by the work instead, and go at it only when no place is known")
 def _():
     a, b = TB.bird(), TB.bird(i=18972)
     hit = [TB.field(a, attacking=True), TB.field(b)]
@@ -185,14 +185,15 @@ def _():
     vets = [TB.sq(203, 10, 116.0)]
     p, _n = TB.wild_rule(T1.out_there(vets, [a], hit[:1]))
     assert [(x.action["type"], x.action.get("x")) for x in p] == [("squad_station", 170)], "by the others at work"
-    assert TB.wild_rule(T1.out_there(vets, [a], hit[:1], sites=()))[0] == []
+    p, _n = TB.wild_rule(T1.out_there(vets, [a, b], hit, sites=()))
+    assert [x.action["kill"] for x in p] == [[18971]], "no place known and a dwarf in its claws: at that one"
 
 
 @test("a bird that struck and is 40 tiles off again: the kill order is no longer held for it, a post is; near still, both are")
 def _():
     far, near = (TB.fort([], [TB.bird(d=d)]) for d in (40, 20))
-    assert not PB.near_bird(far, CFG, {18971}) and PB.near_bird(far, CFG) and PB.near_bird(near, CFG, {18971})
-    assert PB.near_bird(far, TB.WAS, {18971}), "switched off: as before"
+    assert not PB.near_bird(far, CFG, {18971}, True) and PB.near_bird(far, CFG) and PB.near_bird(near, CFG, {18971}, True)
+    assert PB.near_bird(far, TB.WAS, {18971}, True), "switched off: as before"
 
 
 def shooting(held):

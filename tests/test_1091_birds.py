@@ -197,7 +197,8 @@ def _():
     assert back([bird(d=10)], cfg=OFF) == [203]
 
 
-@test("a squad on its kill order is not called back while its bird is within 60 tiles; before, after 90 s")
+@test("a squad on its kill order is not called back while its bird is within 60 tiles (0.110: 25, no chase "
+      "after one up and away); before, after 90 s")
 def _():
     m = Memory()
     s = fort(b255(), [bird()])
@@ -212,7 +213,8 @@ def _():
         props = []
         SO.recall_rule(s, m, cfg, squads, props, [])
         return [p.action["squad_id"] for p in props]
-    assert back(55, OFF) == [203] and back(55, CFG) == [] and back(75, CFG) == [203]
+    assert back(55, OFF) == [203] and back(55, WAS) == [] and back(75, WAS) == [203]
+    assert back(20, CFG) == [] and back(55, CFG) == [203]
 
 
 @test("a bird by the post: no second squad; one far from it: another veteran, and with two out the older post moves")
