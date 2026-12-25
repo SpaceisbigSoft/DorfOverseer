@@ -139,6 +139,26 @@ def _():
     assert not W.lost(s, m, e, abs_tick(s))
 
 
+@test("his landmark waits for a place of his own: no level of the fort's is held back for it, as for the fort's own overdue one")
+def _():
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from features import f_showpieces
+    from planner_core import Proposal
+    s, m = fort()
+    opened(s, m, "landmark")
+    TW.planned(s, m)
+    ctx, left = SimpleNamespace(memory=m, traits={}, cfg=CFG), []
+    for his in (True, False):
+        PD.active_landmark(m)["ruler"] = his
+        ps = [Proposal("bottleneck", {"type": "start_project", "kind": "workshops"}, "x", 5)]
+        with patch.object(f_showpieces, "overdue", lambda *_a: True), patch.object(PD, "landmark_times", lambda *_a: None), \
+                patch.object(PD, "open_slots", lambda _s: 1):
+            f_showpieces.hold_filter(s, ctx, ps, [])
+        left.append(len(ps))
+    assert left == [1, 0], left
+
+
 @test("a landmark no site was found for ends its lease; one given back before the first pick goes with the lease")
 def _():
     s, m = fort()

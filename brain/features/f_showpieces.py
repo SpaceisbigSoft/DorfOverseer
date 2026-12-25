@@ -98,7 +98,8 @@ def hold_filter(s, ctx, proposals, notes) -> None:
     """The landmark that is due and lacks only a slot: ordinary levels leave it the next one."""
     import planner_design as pd
     e = pd.active_landmark(ctx.memory)
-    if (not e or e.get("status") == "building" or not overdue(s, ctx.memory, ctx.cfg)
+    # (0.110 8.6) the ruler's own has a building place beside the fort's: no level of the fort's waits for it
+    if (not e or e.get("ruler") is True or e.get("status") == "building" or not overdue(s, ctx.memory, ctx.cfg)
             or pd.landmark_times(s, ctx.memory, ctx.traits, ctx.cfg) is not None):
         return
     if pd.open_slots(s) > 1:

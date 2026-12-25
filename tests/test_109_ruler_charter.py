@@ -268,7 +268,7 @@ def _():
     assert C.ROW_KINDS is ruler_turn.ROW_KINDS
     for c in [*C.ARCHETYPES, *C.EXAMPLES.values()]:
         assert C.order(c) == c["plan"], c["plan"]
-    assert C.order({"plan": ["temple", "landmark", "temple", "jail", 3]}) == ["temple", "jail"]
+    assert C.order({"plan": ["temple", "lighthouse", "temple", "jail", 3]}) == ["temple", "jail"]
 
 
 @test("every taboo named to the AI is one the plan keeps, with words and a unit for its cost")
