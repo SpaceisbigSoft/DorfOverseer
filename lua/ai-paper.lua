@@ -538,3 +538,92 @@ function writing()
     end)
     return w
 end
+
+-- (0.109.4) Why a library's scribe copies nothing (A: no copy in 4 years with paper, a post and works there): DF's own
+-- copy orders, read only. b: the location (abstract_building), c: its contents. `info` false: DF keeps no order list
+-- there; `made` the orders DF ever made (next_id); `open`, `claimed` (a unit has it); `at` where the originals the open
+-- orders name are (shelf, inside: in its rooms on no shelf, carried, elsewhere, gone); `busy` those a job holds (one
+-- never given out holds its book all the same), `forbidden`; `originals` the artifact works on its shelves and in its
+-- chests; `list` the first orders; `staff` its scribes and scholars and what each does now.
+COPY_LIST = 6
+
+local function doing(u)
+    local j = u.job.current_job
+    if j then return tostring(df.job_type[j.job_type]) end
+    local ok, ev = pcall(dfhack.units.getMainSocialEvent, u)
+    if ok and ev then return tostring(df.activity_event_type[ev:getType()]) end
+    return 'idle'
+end
+
+function copying(b, c)
+    local out = {info = false, open = 0, claimed = 0, busy = 0, forbidden = 0, originals = 0}
+    local zones, shelf = {}, {}
+    for _, bid in ipairs(c.building_ids) do
+        local z = df.building.find(bid)
+        if z then
+            table.insert(zones, z)
+            for _, ib in ipairs(z.contained_buildings) do
+                local bt = df.building_type[ib:getType()]
+                if (bt == 'Bookcase' or bt == 'Box') and not shelf[ib.id] then
+                    shelf[ib.id] = true
+                    pcall(function()
+                        for _, ci in ipairs(ib.contained_items) do
+                            if ci.use_mode ~= df.building_item_role_type.PERM and ci.item.flags.artifact
+                                    and #contents_of(ci.item) > 0 then out.originals = out.originals + 1 end
+                        end
+                    end)
+                end
+            end
+        end
+    end
+    local function place(it)
+        if not it then return 'gone' end
+        if dfhack.items.getHolderUnit(it) then return 'carried' end
+        local h = dfhack.items.getHolderBuilding(it)
+        if h and shelf[h.id] then return 'shelf' end
+        local x, y, z = dfhack.items.getPosition(it)
+        for _, r in ipairs(x and zones or {}) do
+            if z == r.z and x >= r.x1 and x <= r.x2 and y >= r.y1 and y <= r.y2 then return 'inside' end
+        end
+        return 'elsewhere'
+    end
+    pcall(function()
+        local info = b.scribeinfo
+        if not info then return end
+        out.info, out.made = true, info.next_id
+        for _, o in ipairs(info.scribejobs) do
+            if df.abstract_building_order_type[o.type] == 'COPY_ITEM' then
+                out.open = out.open + 1
+                local e = {item = o.target_id, work = o.relevant_id}
+                if o.unit_id ~= -1 then out.claimed, e.unit_id = out.claimed + 1, o.unit_id end
+                pcall(function()
+                    local it = df.item.find(o.target_id)
+                    e.at = place(it)
+                    out.at = out.at or {}
+                    out.at[e.at] = (out.at[e.at] or 0) + 1
+                    if it and it.flags.in_job then out.busy, e.busy = out.busy + 1, true end
+                    if it and it.flags.forbid then out.forbidden, e.forbidden = out.forbidden + 1, true end
+                end)
+                if out.open <= COPY_LIST then
+                    pcall(function() e.title = dfhack.df2utf(df.written_content.find(o.relevant_id).title) end)
+                    out.list = out.list or {}
+                    table.insert(out.list, e)
+                end
+            end
+        end
+    end)
+    pcall(function()
+        for _, o in ipairs(b.occupations) do
+            local post = df.occupation_type[o.type]
+            local u = (post == 'SCRIBE' or post == 'SCHOLAR') and o.unit_id ~= -1 and df.unit.find(o.unit_id)
+            if u then
+                local e = {post = post, unit_id = u.id}
+                pcall(function() e.doing = doing(u) end)
+                pcall(function() e.hauls = u.status.labors[df.unit_labor.HAUL_ITEM] == true end)
+                out.staff = out.staff or {}
+                table.insert(out.staff, e)
+            end
+        end
+    end)
+    return out
+end
