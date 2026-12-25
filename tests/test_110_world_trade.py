@@ -108,7 +108,7 @@ def _():
     s["buildings"]["workshops"]["Craftsdwarfs"] = 1
     s["stone_use"] = {"usable": 300}
     s["civ_alert"] = False
-    ctx = NS(cfg=CFG, memory=m)
+    ctx = NS(cfg=dict(CFG, trademore_on=False), memory=m)      # (0.112: on, it smelts platinum too)
     ps = [Proposal("crafts", {"type": "work_order", "recipe": "stone_crafts", "amount": 10}, "idle", 6, True)]
     W.exports(s, ctx, ps, [])
     assert ps[0].action["recipe"] == "stone_ring" and "215%" in ps[0].reason
