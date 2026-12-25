@@ -61,8 +61,9 @@ def _():
     parts = re.findall(r"'([\w-]+)'", re.search(r"^BRIDGE_PARTS = \{(.*?)\}", HUB, re.M).group(1))
     assert not set(parts) & set(NEW), parts
     # the hub ends as the one file did: the module return, then the command printed
-    assert HUB.rstrip().endswith("if dfhack_flags.module then\n    return\nend\n\n"
-                                 "print(json.encode(main({...}), {pretty = false}))")
+    # ((0.111) and its tables kept for the next commands: test_111_speed_calls)
+    assert ("if dfhack_flags.module then\n    return\nend\n\n"
+            "local function run(args) print(json.encode(main(args), {pretty = false})) end\nrun({...})\n") in HUB
 
 
 @test("parts: each new file is a bridge part (no module), refuses to run alone, carries its version mark; "
