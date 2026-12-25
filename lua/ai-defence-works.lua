@@ -931,3 +931,38 @@ function report()
     if next(out.refused) == nil then out.refused = nil end
     return out
 end
+
+-- (0.111, brain/scenario_defence.py) what the bench asks at each look: does every bridge that should come down come
+-- down, and is anybody shut in or out by one meanwhile. ready: the refuge and a line stand and work.
+-- {state, up = {ids}, refuge_up, cut = {ids of citizens}, before, moves, taken_down, kept, dangers}
+function bench()
+    local d = load()
+    local folk, out = {}, {state = 'building', up = {}, cut = {}, moves = d.moves or 0, taken_down = 0, kept = KEPT_WAY, error = LOOK_ERROR}
+    for _, u in ipairs(U().citizens(true)) do table.insert(folk, {id = u.id, x = u.pos.x, y = u.pos.y, z = u.pos.z}) end
+    local okd, dangers = pcall(GAME.dangers)
+    out.dangers = okd and #dangers or nil
+    local have, home = {}, GAME.home()
+    for id, w in pairs(d.works) do
+        if (w.kind == 'refuge' or w.kind == 'line') and w.site then
+            out.taken_down = out.taken_down + (w.downs or 0)
+            local L, up = layout_of(w), nil
+            for _, p in ipairs(L.pieces) do
+                if p.n == 'bridge' then local r = GAME.look(p); if r and r.built then up = GAME.up(r) == true end end
+            end
+            if up ~= nil and w.linked_seen and (w.kind == 'line' or w.done) then have[w.kind] = true end
+            if up then
+                table.insert(out.up, id)
+                if w.kind == 'refuge' then out.refuge_up = true end
+                for _, c in ipairs(folk) do
+                    local n
+                    if w.kind == 'line' then n = before_line(w, {c}, true, GAME.gate(w))
+                    else n = home and not in_box(L.safe, c) and dist(c, {x = L.mouth.x, y = L.mouth.y, z = L.mouth.z}) <= 6 and 1 or 0 end
+                    if n > 0 then table.insert(out.cut, c.id) end
+                end
+            end
+        end
+    end
+    if have.refuge and have.line then out.state = 'ready' end
+    table.sort(out.up)
+    return out
+end

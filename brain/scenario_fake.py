@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import scenario_dangers
 import scenario_caverns
+import scenario_defence
 import scenario_firsts
 import scenario_orders
 import scenario_siegerun
@@ -59,6 +60,8 @@ class FakeSlot:
             self.s.update(place=True, die=[], cut=0.1 if name == "surface_fire" and play == "fail" else None)
         if scenario_caverns.grouped(name):       # (0.110)
             self.s.update(scenario_caverns.fake_script(name, play))
+        if scenario_defence.grouped(name):       # (0.111)
+            self.s.update(scenario_defence.fake_script(name, play))
         if scenario_firsts.grouped(name):        # (0.109) its own story: the day the effect is there
             self.s.update(place=True, die=[], **scenario_firsts.fake_script(name, play))
         if scenario_orders.grouped(name):        # (0.109.1)
@@ -214,7 +217,7 @@ class FakeSlot:
         if (self.kind in ("grow", "ruler", "hang") or self.kind == "first" and not SCENARIOS[self.name]["stage"]) and self.stage_at is None:
             self.stage_at = t                         # (nothing is staged: its days are counted from the first look)
         phase = int((t - self.zero) / MOON_TICKS + 15) % 28
-        over = self.kind in ("threat", "thief", "vampire") and self.past("gone") and not self.s.get("blind_reach")
+        over = self.kind in ("threat", "thief", "vampire", "bridges") and self.past("gone") and not self.s.get("blind_reach")
         living = [i for i in range(1, 41) if i not in dead]
         out_now = [i for i in self.staged if i < 900 and self.kind == "strand" and not self.past("in")]
         turned = self.kind == "were" and self.s["turn"] and phase in (27, 0) and bool(self.staged)
@@ -279,6 +282,8 @@ class FakeSlot:
                            "fired": {"beast": self.staged[0], "result": "killed", "fell_ticks": 5, "pulls": 1} if fell else None},
                 **(scenario_caverns.fake(self.name, self.s["room"] is not None and self.past_start(self.s["room"]),
                                          self.past("shut"), fell, self.staged) if scenario_caverns.grouped(self.name) else {}),
+                **(scenario_defence.fake(self.s["room"] is not None and self.past_start(self.s["room"]), self.past("shut") and
+                                         (not over or self.s["stay"])) if scenario_defence.grouped(self.name) else {}),
                 "siege": scenario_siegerun.fake(self.play, self.stage_at, t)[0] if self.kind == "siege" and self.stage_at else None,
                 "dangers_told": scenario_dangers.fake(self.name, self.play, self.stage_at, t) if scenario_dangers.grouped(self.name) else None,
                 "orders": scenario_orders.fake(self.name, self.s.get("orders_play"), self.gone_days(), self.staged),
