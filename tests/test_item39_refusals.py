@@ -34,7 +34,7 @@ def by_rule(props, rule):
 
 
 def lua(name: str) -> str:
-    return (LUA / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+    return __import__("lua_modules_util").whole_src(name).replace("\r\n", "\n")
 
 
 # --- eggs ------------------------------------------------------------------------------

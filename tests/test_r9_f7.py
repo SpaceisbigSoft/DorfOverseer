@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import test, finish, need_lua  # noqa: E402
-from lua_modules_util import module_src  # noqa: E402
+from lua_modules_util import module_src, whole_src  # noqa: E402
 
 import overseer  # noqa: E402
 
@@ -136,7 +136,7 @@ def _():
 
 @test("place_dump: the texts name ai-builder-dump, where place_dump_zone lives")
 def _():
-    civic = (ROOT / "lua" / "ai-bridge-actions-civic.lua").read_text(encoding="utf-8")
+    civic = whole_src("ai-bridge-actions-civic.lua")
     body = civic[civic.index("-- A garbage dump zone"):civic.index("function act_place_dump")]
     body += civic[civic.index("function act_place_dump"):civic.index("return r\nend", civic.index("function act_place_dump"))]
     assert "ai-builder-surface" not in body and body.count("ai-builder-dump") == 2, body

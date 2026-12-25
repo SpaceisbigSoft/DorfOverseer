@@ -223,7 +223,7 @@ def _():
 def _():
     rep = (ROOT / "lua" / "ai-bridge-report-supplies.lua").read_text(encoding="utf-8")
     hl = (ROOT / "lua" / "ai-hauling.lua").read_text(encoding="utf-8")
-    civ = (ROOT / "lua" / "ai-bridge-actions-civic.lua").read_text(encoding="utf-8")
+    civ = whole_src("ai-bridge-actions-civic.lua")
     assert "function free_cooks()" in rep and "out.cooks.free, out.cooks.staffed = free_cooks()" in rep
     assert "function relieve_cooks(ids, back, dry_run, txt)" in hl and "key_reason(u, st)" in hl
     assert "relieve_cooks(ids, a.back == true" in civ

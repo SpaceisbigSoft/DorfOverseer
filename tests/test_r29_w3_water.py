@@ -39,7 +39,7 @@ YEAR = 403200
 
 
 def lua(name: str) -> str:
-    return (LUA_DIR / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+    return __import__("lua_modules_util").whole_src(name).replace("\r\n", "\n")
 
 
 def state(works=None, refused=None, orders=None, **over):

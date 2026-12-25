@@ -248,7 +248,7 @@ def _():
     assert PLANNER_CONFIG["deep_descent"] is False
     st = lua_text("ai-overseer-settings.lua")
     assert re.search(r"^\s*deep_descent = false,", st, re.M), "Rules default"
-    presets = st[st.index("BUILTIN_PRESETS = {"):st.index("-- (applied: an optional table")]
+    presets = st[st.index("BUILTIN_PRESETS = {"):st.index("SETTINGS_PART_LOCALS = {")]
     assert "deep_descent" not in presets, "a preset names deep_descent"
     keys = st[st.index("PRESET_RULE_KEYS = {"):st.index("BUILTIN_PRESET_RULES = {")]
     assert "deep_descent" not in keys, "presets may set deep_descent"

@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import test, finish, need_lua  # noqa: E402
-from lua_modules_util import module_src  # noqa: E402
+from lua_modules_util import module_src, whole_src  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "brain"))
 import hold_classes as hc  # noqa: E402
@@ -174,7 +174,7 @@ def _():
     assert quarry_size(fort(usable=0), CFG) == 60                 # 20 boulders: 80 tiles, capped
     assert quarry_size(fort(preset="Garden fort", usable=0), CFG) == 26     # the slider's 13 (Mining -60): 26
     assert quarry_size(fort(usable=30), CFG) == 32                # at least quarry_min_tiles (8) boulders
-    act = (ROOT / "lua" / "ai-bridge-actions-civic.lua").read_text(encoding="utf-8")
+    act = whole_src("ai-bridge-actions-civic.lua")
     assert "int_in(a.count or 30, 1, 60)" in act
 
 

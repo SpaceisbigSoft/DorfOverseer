@@ -40,7 +40,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import test, finish, need_lua, code_has  # noqa: E402
-from lua_modules_util import bridge_part_src  # noqa: E402
+from lua_modules_util import bridge_part_src, whole_src  # noqa: E402
 
 from planner import Memory, PLANNER_CONFIG  # noqa: E402
 from planner_core import player_rules  # noqa: E402
@@ -50,7 +50,7 @@ import planner_welfare as W  # noqa: E402
 CFG = PLANNER_CONFIG
 LUA = ROOT / "lua"
 DISPOSAL = (LUA / "ai-disposal.lua").read_text(encoding="utf-8")
-CIVIC = (LUA / "ai-bridge-actions-civic.lua").read_text(encoding="utf-8")
+CIVIC = whole_src("ai-bridge-actions-civic.lua")
 SUPPLIES = (LUA / "ai-bridge-report-dead.lua").read_text(encoding="utf-8")   # (0.105.113) get_dead, split off ai-bridge-report-supplies
 SURFACE = (LUA / "ai-builder-surface.lua").read_text(encoding="utf-8")
 DUMPB = (LUA / "ai-builder-dump.lua").read_text(encoding="utf-8")

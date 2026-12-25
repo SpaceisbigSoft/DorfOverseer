@@ -48,7 +48,7 @@ TYPE_MEMBERS = {"find", "get_vector", "new", "sizeof", "is_instance", "delete", 
 ALLOWED = {
     # dfhack.TranslateName: DFHack before 50.15; read only when dfhack.translation is missing
     **{(f, "dfhack.TranslateName"): "fallback for DFHack < 50.15" for f in (
-        "ai-artifacts.lua", "ai-diplomacy.lua", "ai-bridge.lua", "ai-camera.lua",
+        "ai-artifacts.lua", "ai-diplomacy.lua", "ai-bridge.lua", "ai-camera-finds.lua",
         "ai-missions.lua", "ai-raids.lua", "ai-nobles.lua", "ai-trade.lua", "ai-thirst.lua")},
     ("ai-bridge-actions-fort.lua", "df.global.announcements"): "second try after df.global.d_init.announcements",
     ("ai-constructions.lua", "df.global.world.constructions"): "second try after world.event.constructions",
