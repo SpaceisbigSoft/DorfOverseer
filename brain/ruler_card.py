@@ -187,7 +187,9 @@ def build(book: dict, mode: str, now: int, line: str = "", lit=None, waiting=Non
           asking: bool = False, spent=None) -> dict:
     """`work`: how the open lease's building or order stands (ruler_facts.lease_work); `trouble`: why the last
     call gave nothing; `spent`: the PC's token count for the day (ruler_purse.today, with its "at")."""
-    lease = (book.get("leases") or [None])[0]
+    from ruler_lease import SMALL
+    leases = sorted(book.get("leases") or [], key=lambda e: e.get("kind") in SMALL)      # (0.111) the building work first
+    lease, beside = (leases or [None])[0], leases[1:]
     charter, council = book.get("charter") or {}, (book.get("turns") or {}).get("council")
     out = {"v": SCHEMA, "mode": mode, "spotlight": lit, "waiting": waiting, "now": None, "line": line or "",
            "next": [full_name(x) for x in book.get("agenda") or []],
@@ -200,6 +202,9 @@ def build(book: dict, mode: str, now: int, line: str = "", lit=None, waiting=Non
            "ambition": (charter.get("ambition") or [""])[0], "character": _charter_words(charter),
            "asking": bool(asking), "trouble": trouble_words(trouble), "spent": spent if isinstance(spent, dict) else None,
            "council_days": max(0, now - council) // DAY if type(council) is int and mode == "live" else None}
+    if beside:
+        out["beside"] = [{"name": full_name(e), "stands": measured(e["start"], e.get("last"), e["target"], e.get("row")),
+                          "days_left": max(0, e["deadline"] - now) // DAY} for e in beside[:1]]
     if lease:
         out["now"] = {"name": name_of(lease), "title": lease.get("title"), "why": lease.get("why"), "work": work or "",
                       "start": lease["start"], "last": lease.get("last"), "target": lease["target"],
@@ -248,6 +253,8 @@ def _section(c: dict) -> str:
             out.append(row("It stops if", ", or ".join(n["stop_if"])))
     else:
         out.append(row("Now", "nothing of its own" + (f": {c['waiting']}" if c.get("waiting") else "")))
+    for b in c.get("beside") or []:
+        out.append(row("Beside it", b["name"], f"{b['stands']}; {b['days_left']} days left"))
     if c.get("next"):
         out.append(row("Next", "; ".join(c["next"])))
     last = c.get("last") or []

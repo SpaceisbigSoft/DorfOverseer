@@ -174,7 +174,9 @@ def _dining(s, memory, cfg, n):
     have = value(s, "hall_tables")
     if have is None or have >= n * 0.6:
         return None
-    return {"now": have, "target": have + 15, "why": f"{have} tables in the dining halls for {n} dwarves"}
+    great = ruler_offers.great_hall(s, memory, cfg, n) or {}
+    return {"now": have, "target": have + 15, **great, "why": f"{have} tables in the dining halls for {n} dwarves"
+            + (f"; {great['why']}" if great else "")}
 
 
 def _bedrooms(s, memory, cfg, n):

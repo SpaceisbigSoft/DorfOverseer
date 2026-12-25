@@ -92,8 +92,16 @@ An example, invented for another site; make your own:
 
 
 
-def front(stances=STANCES) -> str:
-    """The council's instructions with the stances on offer (0.110 7.4: three; the switch off: 0.109's five)."""
+def front(stances=STANCES, beside=False) -> str:
+    """The council's instructions with the stances on offer (0.110 7.4: three; the switch off: 0.109's five).
+    `beside` (0.111): two seats, one for building and one for orders and missions."""
+    if beside:
+        text = front(stances)
+        # (as long as it was: the instructions are paid for at each call)
+        for old, new in (("the undertaking that runs now, one at a time.", "a hall and one of bolts, suits, renewal, missions."),
+                         ("its rows begin one after another, the first\nwhen no lease runs.", "a row begins when its\nseat is free: take one of each sort.")):
+            text = text.replace(old, new)
+        return text
     if tuple(stances) == STANCES:
         return FRONT
     return FRONT.replace("one of build, arm, craft, comfort, grow", "one of " + ", ".join(stances)).replace(

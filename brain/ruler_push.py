@@ -17,6 +17,7 @@ gives: the fort's own proposals are then the very same with a lease as without.
 
 from __future__ import annotations
 
+import ruler_offers
 import ruler_stance
 import ruler_works as works
 from digest import _d, _l
@@ -72,7 +73,7 @@ def _copies(proposals, rules, recipes=None) -> list:
 
 # --- the halls ----------------------------------------------------------------------------
 
-def _hall_action(s, lease) -> dict | None:
+def _hall_action(s, lease, memory=None) -> dict | None:
     kind, params = lease.get("kind"), _d(lease.get("params"))
 
     def pick(key, allowed, default):
@@ -91,7 +92,10 @@ def _hall_action(s, lease) -> dict | None:
     if kind == "tavern":
         return {"kind": "tavern", "tables": pick("tables", (8, 12, 16), 8)}
     if kind == "dining":
-        return {"kind": "dining", "tables": pick("tables", (20, 30, 40), 20)}
+        a = {"kind": "dining", "tables": pick("tables", (20, 30, 40), 20)}
+        # (0.111) the plan's great hall, unless the game had no site for it
+        great = params.get("hall") == ruler_offers.GREAT and not (memory is not None and ruler_offers._refused_great(memory))
+        return dict(a, set_piece=ruler_offers.GREAT) if great else a
     if kind == "bedrooms":
         short = value(s, "adults_roomless")
         if not short:
@@ -122,10 +126,21 @@ def _dress(p, s, memory, cfg) -> None:
             continue
 
 
-def _last_pieces(s, memory, lease, cfg) -> list:
+def _closed_hall(s, memory, lease, cfg) -> dict | None:
+    """(0.111) His hall whose level the builders closed with pieces missing, as a project: nobody ordered those any more
+    (24 Dec: a library with 11 of 13, "part" since 0.110 after a month in which nothing was done for the last two)."""
+    from ruler_honest import hall_row, honest, missing
+    if _d(cfg).get("ruler_last_pieces_on", True) is not True or not honest(cfg):
+        return None
+    r = hall_row(s, memory, lease.get("id"))
+    got = missing(r) if r and r.get("phase") != "furnish" else None
+    return {"phase": "furnish", "furnish": {"waiting": _d(r.get("waiting"))}} if got and got[0] < got[1] else None
+
+
+def _last_pieces(s, memory, lease, cfg, closed=None) -> list:
     """The furniture the lease's own hall waits for and no open order makes: just those pieces, of what there
     is (the fort's own furniture rule asks for them too, but among all its other wishes)."""
-    p = _lease_project(s, side(memory), lease)
+    p = closed or _lease_project(s, side(memory), lease)
     if p is None or p.get("phase") == "dig" or failed(s, "orders", "stocks", "buildings"):
         return []
     import customs
@@ -162,6 +177,9 @@ def _start_hall(s, memory, lease, cfg, now) -> list:
             kind != "bedrooms" and any(_d(p).get("kind") == kind for p in s["projects"]["open"])):
         return []                               # the fort builds one itself
     last = _d(_d(side(memory).get("starts")).get(str(lease.get("id"))))
+    left = _closed_hall(s, memory, lease, cfg)
+    if left:
+        return _last_pieces(s, memory, lease, cfg, left)
     have, start, target = value(s, lease.get("measure"), memory), num(lease.get("start")), num(lease.get("target"))
     if None not in (have, start, target) and (have >= target if target > start else have <= target):
         return []                               # it stands: the lease is closed a day later, and no second is begun meanwhile
@@ -171,7 +189,7 @@ def _start_hall(s, memory, lease, cfg, now) -> list:
     gap = (RULER_CONFIG["ruler_restart_days"] if gap is None else gap) * DAY
     if type(last.get("at")) is int and 0 <= now - last["at"] < gap:
         return []                               # begun: the report shows it soon
-    a = _hall_action(s, lease)
+    a = _hall_action(s, lease, memory)
     if a is None:
         return []
     from planner_core import level_refused

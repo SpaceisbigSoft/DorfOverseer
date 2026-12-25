@@ -58,6 +58,7 @@ CONFIG = {
     "ruler_calm_days": 1,              # calm this long before a suspended lease goes on
     "ruler_gap_days": 10,              # the ruler away for longer (switched off): its lease ends as yours
     "ruler_max_open": 1,
+    "ruler_beside_on": True,           # (0.111) one work of building and one of orders or missions at a time; off: one in all
     "ruler_min_age_days": 30,
     "ruler_suspend_max_days": 120,
     "ruler_push_max": 4,               # steps offered to one plan (select() lets one go)
@@ -347,8 +348,7 @@ def _note_needs(menu, now) -> None:
 
 def _open(book, the_menu, now, mode, cfg) -> list[dict]:
     """The agenda's next item that can open becomes the lease."""
-    most = cfg.get("ruler_max_open")
-    if not book["agenda"] or len(book["leases"]) >= (most if type(most) is int else 1):
+    if not book["agenda"] or not lease.seat_free(book, cfg):
         return []
     for _try in range(3):
         got = lease.next_agenda(book, the_menu(), now, cfg)
@@ -380,6 +380,7 @@ def council_due(book, mode, now, cfg, lit) -> bool:
     gone = _since(last, now)
     idle = not book["agenda"] and not book["leases"]
     if mode != "live":
+        idle = idle or lease.beside_on(cfg) and not book["agenda"] and lease.seat_free(book, cfg)
         return idle and gone >= _days(cfg, "ruler_arm_days")
     closed = max([r["closed"] for r in book["ledger"]], default=None)
     if lit:
@@ -452,7 +453,8 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
         return events
     # (a hall under way blocks the other halls: a live council still looks at a lease old enough to be closed)
     review = mode == "live" and any(turn.may_close(x, now, cfg) for x in book["leases"])
-    if not review and not dead and not arms.feasible(book, menu, now, cfg):
+    beside = mode != "live" and lease.beside_on(cfg) and bool(book["leases"])
+    if not review and not dead and not arms.feasible(book, menu, now, cfg, beside):
         LIVE["waiting"] = "nothing on its menu can begin now"
         if mode != "live":
             book["turns"]["council"] = now
@@ -462,7 +464,7 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
         state = _safe(notes, "slice", {}, cat.slice_, **have)
     if mode == "live":
         text = turn.council_message(book["charter"], book, state, menu, offers, cfg, now)
-        _start(book, "council", turn.front(ruler_stance.names(cfg)), text, cfg.get("ruler_model_council"), cfg, now, run, _shown(text))
+        _start(book, "council", turn.front(ruler_stance.names(cfg), lease.beside_on(cfg)), text, cfg.get("ruler_model_council"), cfg, now, run, _shown(text))
         return events
     answer = getattr(arms, mode)(book, menu, offers, now, cfg, LIVE["needs"], state)
     book["turns"]["council"] = now
@@ -667,11 +669,23 @@ def push(s, ctx, proposals, notes) -> None:
     held = [x for x in book["leases"] if x.get("state") == "open"]
     if not held and any(x.get("state") == "suspended" for x in book["leases"]):
         return
-    kept, copies = list(proposals), deepcopy(proposals)    # it gets copies: the fort's own can't be changed
-    given, ids = list(copies), {id(p) for p in copies}     # (`copies` stays: an id is one's own only while it lives)
-    got = by_name(cat.push, lease=held[0] if held else None, s=s, ctx=SimpleNamespace(**vars(ctx)), memory=ctx.memory,
-                  cfg=ctx.cfg, now=ctx.now, book=book, proposals=given, notes=notes, stance=book.get("stance"))
-    steps = [(None, p) for p in (got if isinstance(got, list) else given) if id(p) not in ids]
+    kept, whose, keep = list(proposals), {}, []
+
+    def ask(entry, stance) -> list:
+        copies = deepcopy(proposals)                       # it gets copies: the fort's own can't be changed
+        given, ids = list(copies), {id(p) for p in copies}
+        got = by_name(cat.push, lease=entry, s=s, ctx=SimpleNamespace(**vars(ctx)), memory=ctx.memory,
+                      cfg=ctx.cfg, now=ctx.now, book=book, proposals=given, notes=notes, stance=stance)
+        out = [p for p in (got if isinstance(got, list) else given) if id(p) not in ids]
+        keep.append((copies, out))                         # (they stay: an id is one's own only while it lives)
+        whose.update({id(p): entry["id"] if entry and not getattr(p, "stance", False) else None for p in out})
+        return out
+    if len(held) > 1:                                      # (0.111) two works share the slot by turns; the stance has what they leave
+        first = ctx.now // DAY // 4 % 2
+        steps = [(None, p) for e in (held if not first else held[::-1]) for p in ask(e, None)]
+        steps = steps or [(None, p) for p in ask(held[0], book.get("stance"))]
+    else:
+        steps = [(None, p) for p in ask(held[0] if held else None, book.get("stance"))]
     most = ctx.cfg.get("ruler_push_max")
     steps = steps[:most if type(most) is int else CONFIG["ruler_push_max"]]
     small = _decree_steps(cat, book, s, ctx.cfg, ctx.now)
@@ -682,7 +696,7 @@ def push(s, ctx, proposals, notes) -> None:
     steps = small + steps if ctx.now // DAY // 2 % 2 == 0 else steps + small
     proposals[:] = kept + [p for _d, p in steps]
     # (a stance's step is not the lease's: it must not turn "the rules did it" into the ruler's own work)
-    LIVE["pushed"] = [(held[0]["id"] if held and not getattr(p, "stance", False) else None, d, p) for d, p in steps]      # (the step itself: its action may still change)
+    LIVE["pushed"] = [(whose.get(id(p), held[0]["id"] if held and not getattr(p, "stance", False) else None), d, p) for d, p in steps]      # (the step itself: its action may still change)
 
 
 def record(action, reply, memory, now) -> None:
@@ -700,6 +714,8 @@ def record(action, reply, memory, now) -> None:
     decree = of[1] if of[1] is not None else action.get("decree")
     if callable(getattr(cat, "dispatched", None)):         # the catalogue keeps its own account too
         theirs = dict(book, leases=[]) if getattr(of[2], "stance", False) else book
+        if theirs is book and of[0] is not None and len(book.get("leases") or []) > 1:      # (0.111) counted on the work it was for
+            theirs = dict(book, leases=[x for x in book["leases"] if x.get("id") == of[0]])
         by_name(cat.dispatched, s=None, action=action, reply=reply, memory=memory, now=now, book=theirs)
     elif ok and decree is None:
         for x in book.get("leases") or []:
@@ -802,7 +818,7 @@ def _work_words(book, s, memory, now) -> str:
     """How the open lease's building or order stands: a hall's own number moves only on its last day."""
     try:
         from ruler_facts import lease_work
-        return str(lease_work(s, memory, book["leases"][0], now).get("work") or "") if book["leases"] else ""
+        return str(lease_work(s, memory, min(book["leases"], key=lambda e: e.get("kind") in lease.SMALL), now).get("work") or "") if book["leases"] else ""
     except Exception:  # noqa: BLE001  (an odd report: nothing said)
         return ""
 

@@ -521,6 +521,28 @@ def _lease_room(entry):
     return _size(widest) + 1
 
 
+# (0.111) works that need neither his building place nor miners: orders, a renewal, missions. They take most of a year (bolts
+# 85 days, suits 210, two missions home 240) and sat on the one seat while no hall could begin
+SMALL = frozenset({"bolts", "stores", "suits", "renewal", "missions"})
+
+
+def beside_on(cfg) -> bool:
+    return _mapping(cfg).get("ruler_beside_on") is True
+
+
+def _full(kind, cfg, leases):
+    """No seat for this kind: `ruler_max_open` works in all, or (0.111, `ruler_beside_on`) so many of each sort."""
+    most = _cfg(cfg, "ruler_max_open", 1)
+    if beside_on(cfg):
+        return sum((entry["kind"] in SMALL) == (kind in SMALL) for entry in leases) >= most
+    return len(leases) >= most
+
+
+def seat_free(book, cfg) -> bool:
+    leases = [entry for raw in _sequence(_mapping(book).get("leases")) if (entry := _lease(raw)) is not None]
+    return not _full("bolts", cfg, leases) or not _full("temple", cfg, leases)
+
+
 def _opening(state, row, now, cfg, leases):
     if row is None:
         return False, "invalid row"
@@ -534,7 +556,7 @@ def _opening(state, row, now, cfg, leases):
         return False, "blocked"
     if any(entry["state"] == "suspended" for entry in leases):
         return False, "suspended lease"
-    if len(leases) >= _cfg(cfg, "ruler_max_open", 1):
+    if _full(row["kind"], cfg, leases):
         return False, "too many leases"
     levers = set(row["levers"])
     if any(levers.intersection(entry["levers"]) for entry in leases):
