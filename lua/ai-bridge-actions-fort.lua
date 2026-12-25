@@ -28,19 +28,6 @@ function act_import_orders(a)
     return {ok = true, library = a.library, added = #df.global.world.manager_orders.all - before}
 end
 
--- (0.104.116) Spider webs removed (DFHack's clear-webs, webs only): a
--- fort's caverns held 10,000 of them, a fifth of the items on the map.
-function act_clear_webs(a)
-    if not dfhack.findScript('clear-webs') then
-        return {ok = false, error = 'DFHack has no clear-webs script in this version'}
-    end
-    local before = #df.global.world.items.other.ANY_WEBS
-    if a.dry_run then return {ok = true, dry_run = true, webs = before} end
-    local out, rv = dfhack.run_command_silent('clear-webs', '--websOnly')
-    if rv ~= CR_OK then return {ok = false, error = 'clear-webs failed: ' .. tostring(out):sub(1, 160)} end
-    return {ok = true, removed = before - #df.global.world.items.other.ANY_WEBS}
-end
-
 -- (0.105.3) B (2 Nov): 5,530 spider webs on the ground, a third of the
 -- 17,471 items, the game at 1-3 FPS. Only the loose webs outside the fort's
 -- areas go (no creature stuck in them, not forbidden, owned, carried or in

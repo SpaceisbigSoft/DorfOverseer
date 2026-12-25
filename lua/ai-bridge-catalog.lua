@@ -18,7 +18,6 @@ ACTIONS = {
     set_rules = act_set_rules,           -- (0.105.20) logs/rules-request.json
     apply_preset = act_apply_preset,     -- (0.105.4) keeper.py --preset
     census = act_census,
-    clear_webs = act_clear_webs,
     remove_webs = act_remove_webs,       -- (0.105.3)
     scrub_dead_units = act_scrub_dead_units,
     scan_entrances = act_scan_entrances,
@@ -846,7 +845,7 @@ for _, name in ipairs({
     'accept_cups', 'add_doctor_post', 'allow_burial', 'answer_meeting', 'apply_preset', 'approve_orders',
     'assign_kit', 'assign_quivers', 'assign_weapons', 'bench_jobs', 'bootstrap_chair', 'break_fights',
     'fight_watch',   -- (item1) its dry run says what it would do and changes nothing
-    'build_crossing', 'build_gatehouse', 'calm_burrow', 'clear_orphan_jobs', 'clear_webs', 'close_meeting',
+    'build_crossing', 'build_gatehouse', 'calm_burrow', 'clear_orphan_jobs', 'close_meeting',
     'cut_entrance', 'dig_stairwell', 'fire_guard', 'fix_gear_gaps', 'free_slabs', 'free_stray_gear',
     'gate_dogs', 'guard_gate', 'hospital_burrow', 'house_dwarves', 'furnish_liked', 'join_levels', 'keep_mousers',
     'kitchen_fat', 'kitchen_drinks', 'kitchen_cheap', 'seed_reserve', 'ledger_set', 'location_access', 'mark_run', 'mood_free_items', 'moon_cell', 'nest_boxes',

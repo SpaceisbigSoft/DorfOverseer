@@ -231,7 +231,6 @@ SHORT_WORDS = {
     "cut_entrance": "hatches on the stairs down from a wide opening",
     "farm_thresholds": "set which crops the farms favour (autofarm)",
     "pull_gate": "pull the AI gate lever",
-    "clear_webs": "clear the spider webs",  # (0.104.116)
     "remove_webs": "remove spider webs far from the fort",  # (0.105.3)
     "mood_shelter": "let a strange mood's workshop and materials into the shelter",  # (0.105.47, J1)
     "hospital_release": "give a strange mood the hospital's thread or cloth (or put the hospital's quotas back)",  # (item2)

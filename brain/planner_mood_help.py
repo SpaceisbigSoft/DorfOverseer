@@ -213,7 +213,7 @@ def silk_wanted(s: dict, cfg: dict | None = None) -> str:
 
 
 def webs_hold(s: dict, cfg: dict | None = None) -> str:
-    """remove_webs (and clear_webs) wait while silk is wanted and the webs a
+    """remove_webs waits while silk is wanted and the webs a
     weaver can reach are no more than `mood_webs_keep` ('' if they needn't);
     the reason in words."""
     cfg = cfg or PLANNER_CONFIG

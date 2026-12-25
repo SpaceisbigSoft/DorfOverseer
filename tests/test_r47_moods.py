@@ -5,7 +5,7 @@ run, 49 timed out, 5 cancelled by the AI's own alarm), and the fixes:
    yarn, plant), not DFHack's isSuitableItem/Material; the bridge's cloth
    counts by the same test (cloth_kind).
 2. Silk: collect_webs at a Loom for a mood and the silk reserve; the webs
-   stay (remove_webs, clear_webs) while silk is wanted.
+   stay (remove_webs) while silk is wanted.
 3. The alarm: a gathering mood's workshop and item tiles go into the AI
    shelter (fill_shelter, refresh_shelter_due, the mood_shelter action and
    rule); the governor's far fire and other-layer cavern beasts hold.
@@ -334,7 +334,7 @@ def _():
     m.census = {"tick": planner_core.abs_tick(s), "items": {"counts": {"webs": 30000, "webs_removable": 29000}}}
     props, notes = [], []
     planner_industry._clutter_rules(s, CFG, props, notes, m)
-    assert not [p for p in props if p.action.get("type") in ("remove_webs", "clear_webs")], props
+    assert not [p for p in props if p.action.get("type") == "remove_webs"], props
     assert any("spider webs stay" in n for n in notes), notes
     s["moods"] = {"list": []}
     props, notes = [], []

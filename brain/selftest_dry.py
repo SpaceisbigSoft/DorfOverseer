@@ -411,7 +411,6 @@ ARGS: dict[str, Builder] = {
                                   {"entrance_id": f.entrance, "kind": "weapon", "count": 2}],
     "calm_burrow": lambda f: {"max": int(c()["calm_burrow_max"]), "days": int(c()["calm_burrow_days"])},
     "clear_orphan_jobs": lambda f: {},
-    "clear_webs": lambda f: {},
     "close_meeting": lambda f: {},
     "cut_entrance": lambda f: {"entrance_id": f.entrance},
     "dig_stairwell": lambda f: {"dir": "north", "elev_lo": 100, "elev_hi": 120, "district": None},
