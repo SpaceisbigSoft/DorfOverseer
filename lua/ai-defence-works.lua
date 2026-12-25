@@ -72,7 +72,18 @@ function GAME.dig(cells, dry)
     return (B().qf_try('dig', rel, a.z, a.x, a.y, dry, 1, false))
 end
 function GAME.build(p, dry)
-    return (B().qf_try(p.mode, {{x = 0, y = 0, text = p.text}}, p.z, p.x, p.y, dry, 1, false))
+    local ok, run, st = B().qf_try(p.mode, {{x = 0, y = 0, text = p.text}}, p.z, p.x, p.y, dry, 1, false)
+    if ok then return true end
+    -- (0.111) what quickfort counted, for the reason told
+    local said = {}
+    if type(st) == 'table' then
+        for k, v in pairs(st) do
+            local n = type(v) == 'table' and tonumber(v.value) or tonumber(v)
+            if n and n > 0 then table.insert(said, tostring(k) .. ' ' .. n) end
+        end
+        table.sort(said)
+    elseif st ~= nil then said[1] = tostring(st):sub(1, 60) end
+    return false, tostring(run) .. ' run' .. (#said > 0 and ': ' .. table.concat(said, ', ') or '')
 end
 -- what stands for a piece: {id, built, b} or nil
 function GAME.look(p)
@@ -269,7 +280,8 @@ local function hunt(name, key, fn, check)
 end
 
 -- where a bolt thrower fits behind an opening of this way in that stands already (ai-siege's own survey of it)
-function GAME.bolt_spot(e)
+local BOLT_FLOOR = {FLOOR = true, BOULDER = true, PEBBLES = true}      -- (0.111: a ramp is walkable too, and takes no engine)
+function GAME.bolt_spot(e, bad)
     local S, inside, key, memo = reqscript('ai-siege'), G().GATES.inside, G().key, {}
     if not inside then return nil end
     local function T(x, y, z)
@@ -280,12 +292,18 @@ function GAME.bolt_spot(e)
     local _, lists = S.survey(e, inside, T, {})
     local function free(x, y)
         local t = T(x, y, e.z)
-        return t and t.walk and not t.outside and not t.liquid and not t.occupied and not t.designated and inside[key(x, y, e.z)] == true
+        return t and BOLT_FLOOR[t.shape] and not t.outside and not t.liquid and not t.occupied and not t.designated and inside[key(x, y, e.z)] == true
     end
+    local last
     return P().bolt_site(lists.posts, function(x, y)
         local t = T(x, y, e.z)
         return t and t.shape == 'FORTIFICATION'
-    end, free, function(x, y) local t = T(x, y, e.z); return t and t.walk end)
+    end, free, function(x, y) local t = T(x, y, e.z); return t and t.walk end, function(x, y)
+        if bad and bad[('%d,%d,%d'):format(x, y, e.z)] then last = last or 'the game would not place it' return false end
+        local ok, why = GAME.build({mode = 'build', text = 'it', x = x, y = y, z = e.z}, true)
+        if not ok then last = 'the game would not place it' .. (why and ' (' .. why .. ')' or '') .. at_text({x = x, y = y, z = e.z}) end
+        return ok
+    end), last
 end
 
 function GAME.find(kind, w, opts)
@@ -318,7 +336,8 @@ function GAME.find(kind, w, opts)
                                  inside = function(x, y, z) return GT.inside[G().key(x, y, z)] == true and group(x, y, z) == home end}, g)
         end)
     elseif kind == 'bolts' then
-        return 'done', GAME.bolt_spot(e), 'no opening with two free floor tiles in line behind it'
+        local s, no = GAME.bolt_spot(e, GAME.load().bad)
+        return 'done', s, no or 'no opening with two free floor tiles in line behind it'
     end
 end
 
@@ -478,17 +497,28 @@ function step(kind, spot, opts, dry)
             end
         end
         if not c.x then why = 'no free floor for its lever where the dwarves are'; failed[#failed + 1] = c
-        elseif GAME.build(c, dry) then
-            n = n + 1
-            if not dry then
-                GAME.placed(c)
-                if w.tries then w.tries[c.n] = nil end
-            end
         else
-            if c.spot and not dry then w.lever = nil end
-            why = ('the game would not place the %s%s'):format(c.n, at_text(c))
-            failed[#failed + 1] = c
+            local built, said = GAME.build(c, dry)
+            if built then
+                n = n + 1
+                if not dry then
+                    GAME.placed(c)
+                    if w.tries then w.tries[c.n] = nil end
+                end
+            else
+                if c.spot and not dry then w.lever = nil end
+                why = ('the game would not place the %s%s%s'):format(c.n, at_text(c), said and ' (' .. said .. ')' or '')
+                failed[#failed + 1] = c
+            end
         end
+    end
+    if not dry and kind == 'bolts' and #failed > 0 then
+        -- (0.111) one tile and nothing dug for it: this one is no good, another behind an opening is looked for (none: it rests)
+        d.bad = d.bad or {}
+        d.bad[spot_of(failed[1])] = GAME.tick()
+        d.works[id] = nil
+        save(d)
+        return wait(why .. ': another place is looked for', {stage = 'search'})
     end
     if not dry then
         w.tries, w.skip = w.tries or {}, w.skip or {}
@@ -905,6 +935,7 @@ function report()
             r.mechanisms = (j.stage == 'link' and 2) or (j.stage == 'build' and j.pieces and L.lever and not w.linked_seen and MECHANISMS) or nil
             r.wants = j.pieces and j.pieces[1].n or j.waits_for and j.waits_for.n or nil
         else r.state, r.wait = 'unread', tostring(j):sub(1, 120) end
+        r.small = w.site.small
         if w.kind == 'line' then r.bridge, r.walls, r.traps = w.site.bridge, #w.site.walls, #w.site.traps end
         pcall(function()
             for _, p in ipairs(L.pieces) do

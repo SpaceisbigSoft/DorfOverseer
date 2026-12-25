@@ -188,8 +188,12 @@ def _():
         for y in range(5, 16):
             w.tiles[f"{x},{y},{Z}"] = T(lua, floor())
     e = entrance(lua, w)
+    env.CORRIDOR_SHORT = 3                      # (0.111: 2 will do where there is none of 3)
     p, why = env.plan_corridor(e, w.M(), False)
     assert p is None and "only 2 long" in why, why
+    env.CORRIDOR_SHORT = 2
+    p = env.plan_corridor(e, w.M(), False)
+    assert p["length"] == 2 and len(p["tiles"]) == 2, p
     # a closet: the citizens are somewhere the corridor never leads
     lua, env, w = world()
     fort(lua, w, room=False)

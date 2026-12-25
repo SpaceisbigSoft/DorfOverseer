@@ -253,6 +253,7 @@ end
 function W.dwarf(x, y, z) table.insert(W.folk, {pos = P(x, y, z), military = {squad_id = -1}}); return #W.folk end
 function W.move(i, x, y, z) W.folk[i].pos = P(x, y, z) end
 function W.foe(x, y, z) W.dangers = x and {P(x, y, z)} or {} end
+W.siege, W.KZ = mods['ai-siege'], mods['ai-killzone']
 W.WK, W.BR, W.FE, W.G, W.A, W.PL = WK, BR, FE, G, mods['ai-defence-audit'], mods['ai-defence-plans']
 return W
 """
