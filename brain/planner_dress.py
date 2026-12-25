@@ -64,7 +64,7 @@ def iron_held(s: dict, cfg: dict) -> int:
     if not on(cfg):
         return 0
     b = _bars(s)
-    return max(0, bars_due(s, cfg) - sum(v for k, v in b.items() if k not in ("IRON", "STEEL")))
+    return max(0, bars_due(s, cfg) - sum(v for k, v in b.items() if k != "IRON"))
 
 
 def ore_wanted(s: dict, memory, cfg: dict, metals) -> tuple[str, int, str] | None:
@@ -72,11 +72,11 @@ def ore_wanted(s: dict, memory, cfg: dict, metals) -> tuple[str, int, str] | Non
     if not on(cfg) or memory is None or s.get("civ_alert") is True or not (_int(_d(s.get("labor")).get("miners")) or 0):
         return None
     from planner_core import player_rules
-    need, have = bars_due(s, cfg), sum(_bars(s).values())
+    # (copper is the second best: neither its ore nor its bars stand in for iron that can be had)
+    need, have = bars_due(s, cfg), sum(v for k, v in _bars(s).items() if k != "COPPER" or "IRON" not in metals)
     if need < 1 or not player_rules(s)["make_gear"]:
         return None
     ore = {m: _ore(s, m) for m in ("IRON", "COPPER")}
-    # (copper is the second best: it does not stand in for iron that can be had)
     have += BARS_AN_ORE * (ore["IRON"] if "IRON" in metals else sum(ore.values()))
     metal = next((m for m in ("IRON", "COPPER") if m in metals), None)
     if have >= need or metal is None:
@@ -98,7 +98,8 @@ def least(cfg: dict, row: dict, usual: int) -> int:
 
 
 def iron_gone(s: dict, cfg: dict, ore: int) -> bool:
-    """No iron to come: copper serves shirts and helms too, and the limbs don't wait for them."""
+    """No iron in store: copper serves shirts and helms too, and the limbs don't wait for them. (Iron still in the rock takes
+    weeks, and may lie where nobody gets at it: `ore_wanted` mines it meanwhile, and copper is better than a bare chest.)"""
     return on(cfg) and ore <= int(cfg.get("gear_iron_gone", 2)) and _bars(s).get("IRON", 0) <= int(cfg.get("gear_iron_gone", 2))
 
 

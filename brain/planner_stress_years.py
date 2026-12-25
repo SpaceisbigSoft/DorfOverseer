@@ -64,7 +64,7 @@ def turn(s: dict, memory, cfg: dict, now: int, proposals: list) -> None:
     if not pm.on(cfg, "homes_minds_quiet"):
         return
     rows = [r for r in sec["list"] if isinstance(r, dict) and _int_or_blank(r.get("id")) is not None]
-    held = {r["id"] for r in rows} | turned(memory, now, cfg)
+    held = {r["id"] for r in rows} | turned(memory, now, cfg) | set(_l(sec.get("out")))     # (as planner_minds.quiet: no place for them)
     citizens = _int_or_blank(_d(s.get("dwarves")).get("total")) or 0
     places = max(1, min(int(cfg["homes_minds_quiet_max"]), int(citizens * float(cfg["homes_minds_quiet_share"]))))
     from planner_people_effect import places as roomy
@@ -76,9 +76,11 @@ def turn(s: dict, memory, cfg: dict, now: int, proposals: list) -> None:
         return
     r = max(late, key=lambda r: (r["days"], -r["id"]))
     from planner_core import Proposal
+    how = (f"(his stress stands at {r.get('stress_now', '?')})" if health_on(cfg, "health_people_on")
+           else f"(long-term stress {r.get('lt0')} to {r.get('lt')})")
     proposals.append(Proposal("minds_turn", {"type": "mind_quiet", "unit_id": r["id"], "release": True},
-                              f"{r.get('name') or r['id']}: {r['days']} lighter days have not helped (long-term stress {r['lt0']} to "
-                              f"{r['lt']}): they end, " + (f"the place goes to {waits[0].get('name') or waits[0]['id']}, and " if waits else "")
+                              f"{r.get('name') or r['id']}: {r['days']} lighter days have not helped {how}: they end, "
+                              + (f"the place goes to {waits[0].get('name') or waits[0]['id']}, and " if waits else "")
                               + "the recreation burrow's turn comes", 4))
 
 
