@@ -259,8 +259,13 @@ def _():
          "dig": {"dug": 2, "total": 24, "digging": 1}},
         {"id": 26, "kind": "bedrooms", "phase": "dig", "started": old, "dig": {"dug": 3, "total": 90}},
         {"id": 27, "kind": "tombs", "phase": "dig", "started": old, "dig": {"dug": 0, "total": 40}}]}
-    acts = {p.action["project_id"]: p.action for p in by_rule(plan(s, Memory())[0], "project")
-            if p.action.get("type") == "cancel_project"}
+    def ends(cfg):
+        return {p.action["project_id"]: p.action for p in plan(copy.deepcopy(s), Memory(), cfg)[0] if p.action.get("type") == "cancel_project"}
+    # (0.110 1.9) one owner judges an ordinary level's stalled dig: two years with nothing dug is enough, but its spot
+    # is not blamed where nothing says it cannot be reached; one part dug is judged by when its last tile fell
+    acts = ends(dict(PLANNER_CONFIG))
+    assert acts[25].get("cavern_well") and acts[27] == {"type": "cancel_project", "project_id": 27} and 26 not in acts, acts
+    acts = ends(dict(PLANNER_CONFIG, dig_crew_on=False))
     assert acts[25] == {"type": "cancel_project", "project_id": 25, "cavern_well": True}, acts
     assert "unreached" not in acts[26] and acts[27].get("unreached") is True, acts
 

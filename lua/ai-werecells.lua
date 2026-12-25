@@ -877,7 +877,7 @@ local function let_all_go(rec, hold)
         local u = df.unit.find(id)
         if u then let_go(u, (rec.own or {})[tostring(id)]) end
     end
-    Ut.site_put(MINERS_KEY, {ids = {}, rest = rec.rest, hold = hold or rec.hold})
+    Ut.site_put(MINERS_KEY, {ids = {}, rest = rec.rest, hold = hold or rec.hold, back = rec.back})
 end
 
 -- (0.109.1) Drink or meals are short: every hand back to its own work, and nobody kept for HOLD ticks (asked again

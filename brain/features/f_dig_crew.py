@@ -26,6 +26,7 @@ CONFIG = {
     "dig_crew_lower_days": 7,      # a smaller one is wanted so long before it shrinks
     "dig_crew_cooldown_ticks": 1200,
 }
+UNREAD_DAYS = 3                    # drink or meals not counted for so long: as if they were short
 STEPS = ((5, 2), (60, 3), (120, 4), (200, 5))
 
 
@@ -51,10 +52,10 @@ def tiles(s: dict) -> int | None:
 
 def size(s: dict, cfg: dict, was: int) -> int | None:
     """How many the digging wants and the fort can spare; None: can't be told (as it is)."""
-    from dig_keepers import FED, fed
+    from dig_keepers import FED, fed, stocks_read
     n, lb = tiles(s), _d(s.get("labor"))
     adults, picks = _int(lb.get("adults")), _int(lb.get("picks"))
-    if n is None or adults is None:
+    if n is None or adults is None or was and not stocks_read(s):
         return None
     if n <= 0 or adults < _c(cfg, "dig_crew_adults_min") or not fed(s, cfg, 1.0 if was else FED):
         return 0
@@ -69,7 +70,11 @@ def crew_rule(s, ctx, proposals, notes) -> None:
     want = size(s, ctx.cfg, was)
     if want is None:
         want = was
-    from dig_keepers import fed
+    from dig_keepers import fed, stocks_read
+    if stocks_read(s):
+        ext.pop("unread", None)
+    elif was and not 0 <= ctx.now - ext.setdefault("unread", ctx.now) < UNREAD_DAYS * TICKS_PER_DAY:
+        want = 0                        # (one report without them changes nothing; days of it do)
     hungry = want == 0 and not fed(s, ctx.cfg)
     if want >= was or hungry:
         ext.pop("lower", None)
@@ -86,10 +91,12 @@ def crew_rule(s, ctx, proposals, notes) -> None:
                else "nothing is left to dig: the digging crew goes back to other work")
         proposals.append(Proposal(RULE, {"type": "dig_crew", "size": want}, why, 1 if hungry else 3))
         ext.pop("lower", None)
-    if known and hungry:          # (0.109.1's rule for the kept miners: this step does it)
+    if known and hungry and was:  # (0.109.1's rule for the kept miners: this step does it; with no crew yet those of old still go)
         proposals[:] = [p for p in proposals if p.action.get("type") != "free_miners"]
     import dig_owner
-    said = dig_owner.settle(s, ctx.memory, ctx.cfg, proposals, notes, want if known else 0)
+    # (those who truly may mine, not how many were asked for: with none the raise asks for miners as before)
+    stand = _int(sec.get("n"))
+    said = dig_owner.settle(s, ctx.memory, ctx.cfg, proposals, notes, 0 if not known else want if want != was or stand is None else stand)
     ext["short"] = dig_owner.wants_hands(said)
 
 

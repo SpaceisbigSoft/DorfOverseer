@@ -6,12 +6,14 @@ PART_VERSION = '0.109.5'
 -- answered for a piece any more once its level was off the list. Here each unfinished building is given its level,
 -- open or closed, and each closed level what it still lacks; what the piece waits for is ai-feat-built's to say.
 --
---   section finished   {mode, pieces = {[id] = {level, kind, closed}}, levels = {{id, kind, e, left, kinds, zone}}, closed, whole}
+--   section finished   {mode} alone while finished_on is off, else {mode, pieces = {[id] = {level, kind, closed, sure}}, levels = {{id, kind, e, left, kinds, zone}}, closed, whole}
+--                      sure: the level's own drawing has it (only such a one is ever taken off);
 --                      levels: the closed ones that are not finished; zone = false: its room has no zone;
 --                      closed: how many closed levels are on record, whole: of them with nothing left
 --   action finished_mode {on}   the config's finished_on: a level's own furniture may be placed again (ai-feat-built replan)
 --   action pieces_first {ids}   furniture of a level whose parts are there and that nobody builds: its job done first
---   action pieces_drop  {ids}   a level's piece no dwarf can get to, taken off (never a door, a lever, a well ...)
+--   action pieces_drop  {ids}   a piece the level's own drawing has and no dwarf can get to, looked at again here,
+--                      taken off (never a door, a lever, a well ...)
 
 KEY = 'ai-overseer/finished'
 IDS_MAX = 12
@@ -65,17 +67,26 @@ end
 
 local SKIP = {Construction = true, Stockpile = true, Civzone = true}
 
--- a piece of a level the AI built (its record still there, or its outline)
-function level_piece(b)
+-- a piece of a level the AI built (its record still there, or its outline). sure: to be taken off or placed again:
+-- only one the level's own drawing has; an outline alone may hold the player's furniture
+function level_piece(b, sure)
     if not is_on() then return false end
     local ok, r = pcall(function()
         if SKIP[F().kind_of(b)] then return nil end
         return (levels_test())(b)
     end)
-    return ok and r ~= nil and r.kind ~= 'well'
+    return ok and r ~= nil and r.kind ~= 'well' and (not sure or r.mine ~= nil)
 end
 
+LAST = LAST or nil                 -- read again once half a game day has passed (every building is walked)
 function section()
+    if not is_on() then return {mode = false} end
+    local now = U.abs_tick()
+    if not LAST or now < LAST.tick or now - LAST.tick >= 600 then LAST = {tick = now, out = read()} end
+    return LAST.out
+end
+
+function read()
     local test, rows = levels_test()
     local out = {mode = is_on(), pieces = {}, levels = {}, closed = 0, whole = 0}
     local left, zoned = {}, {}
@@ -88,7 +99,7 @@ function section()
         elseif F().unfinished(b) and not SKIP[F().kind_of(b)] then
             local r = test(b)
             if r then
-                out.pieces[tostring(b.id)] = {level = r.id, kind = r.kind, closed = r.closed or nil}
+                out.pieces[tostring(b.id)] = {level = r.id, kind = r.kind, closed = r.closed or nil, sure = r.mine and true or nil}
                 left[r] = left[r] or {n = 0, kinds = {}}
                 left[r].n = left[r].n + 1
                 local k = F().kind_of(b)
@@ -111,7 +122,7 @@ function section()
     return out
 end
 
-local function each(a, fn)
+local function each(a, fn, sure)
     if type(a.ids) ~= 'table' or #a.ids == 0 then return nil, 'it needs ids' end
     local got, why = {}, nil
     for i, id in ipairs(a.ids) do
@@ -121,7 +132,7 @@ local function each(a, fn)
         local no
         if not b then no = 'no such building'
         elseif not F().unfinished(b) then no = 'it is built'
-        elseif not level_piece(b) then no = 'no level of the AI has it'
+        elseif not level_piece(b, sure) then no = sure and 'no level of the AI is known to have placed it' or 'no level of the AI has it'
         else no = fn(b, got) end
         why = why or no
     end
@@ -138,9 +149,11 @@ function pieces_first(a)
     end)
     if not got then return reject('pieces_first: ' .. why) end
     if #got == 0 then return reject(why or 'nothing to hurry') end
+    local D = reqscript('ai-feat-donow')
+    if not D.is_on() then return reject('the list of jobs done first is switched off: nobody would take the flags off again') end
     local jobs, ids = {}, {}
     for i, g in ipairs(got) do jobs[i], ids[i] = g.job, g.id end
-    local r = reqscript('ai-feat-donow').want('pieces', jobs, {dry = a.dry_run == true, whole = true})
+    local r = D.want('pieces', jobs, {dry = a.dry_run == true, whole = true})
     return {ok = true, ids = ids, first = r.first, waiting = r.waiting, already = r.already, dry_run = a.dry_run or nil}
 end
 
@@ -149,8 +162,14 @@ function pieces_drop(a)
         if (B().KEEP_KINDS or {})[F().kind_of(b)] then return 'such a piece is never taken off' end
         local j = GAME.job(b)
         if j and GAME.worker(j) or b:getBuildStage() ~= 0 then return 'it is begun' end
-        if a.dry_run or pcall(GAME.drop, b) then table.insert(out, b.id) end
-    end)
+        if not F().out_of_reach(b) then return 'a dwarf can get to it now, or it can\'t be told' end
+        local id = b.id                  -- (one not begun is gone at once: `b` is not to be read after)
+        if a.dry_run then table.insert(out, id) return end
+        local ok, done = pcall(GAME.drop, b)
+        if not ok or done == false or GAME.find(id) then return 'the game did not take it off' end
+        table.insert(out, id)
+    end, true)
+    LAST = nil
     if not got then return reject('pieces_drop: ' .. why) end
     if #got == 0 then return reject(why or 'nothing to take off') end
     return {ok = true, dropped = got, dry_run = a.dry_run or nil}
@@ -159,6 +178,11 @@ end
 function mode(a)
     if type(a.on) ~= 'boolean' then return reject('finished_mode needs on') end
     if not a.dry_run and U.site_put(KEY, {on = a.on}) ~= true then return {ok = false, error = 'could not save it with the fort'} end
+    if not a.dry_run then
+        LAST, SEEN = nil, {}
+        -- what goes first for a level goes first no more
+        if not a.on then pcall(function() reqscript('ai-feat-donow').want('pieces', {}, {whole = true}) end) end
+    end
     return {ok = true, on = a.on, dry_run = a.dry_run or nil}
 end
 

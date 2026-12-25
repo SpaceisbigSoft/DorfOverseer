@@ -565,6 +565,10 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         if r and id_.startswith("magma:") and forge.on(cfg) and not r.get("hall") and not r.get("retired"):
             return True             # (0.109 w3) the one-pit workshop was refused: a hall looks for another place, by another way
         wait = cfg["waterworks_retry_ticks"]
+        # (0.110 3.5) given up behind a room of the fort's own: its ground is kept free now, so planned again at once
+        if r and cfg.get("works_finish_on") is True and "in the way" in str(r.get("why")) \
+                and isinstance(r.get("tick"), int) and now - r["tick"] >= 3 * 1200:
+            return True
         if isinstance(r, dict) and r.get("later"):
             # (0.105.38 review) a search cut short by its time budget: soon again
             wait = cfg.get("waterworks_later_retry_ticks", 3 * 1200)

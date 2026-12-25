@@ -39,6 +39,7 @@ from planner import Memory, PLANNER_CONFIG  # noqa: E402
 import masterplan_floors as MF  # noqa: E402
 
 CFG = dict(PLANNER_CONFIG)
+CFG = dict(CFG, floors_last_on=False)       # (0.110 6.4) the next floors always named too: test_110_dig_floors
 
 # ---------------------------------------------------------------------------- the brain
 

@@ -21,7 +21,8 @@ import planner  # noqa: E402,F401  (loads the features)
 from planner import Memory, PLANNER_CONFIG, plan, select  # noqa: E402
 
 CFG = dict(PLANNER_CONFIG)
-OFF = dict(CFG, buildtime_on=False)
+CFG_109 = dict(CFG, dig_crew_on=False)          # (0.110 1.9) one owner judges a stalled dig now: these are the rules without him
+OFF = dict(CFG_109, buildtime_on=False)
 YEAR = 403200
 
 
@@ -36,7 +37,7 @@ def later(s: dict, days: int) -> dict:
     return s
 
 
-def given_up(s: dict, cfg=CFG) -> set:
+def given_up(s: dict, cfg=CFG_109) -> set:
     return {p.action["project_id"] for p in plan(copy.deepcopy(s), Memory(), cfg)[0]
             if p.action.get("type") == "cancel_project"}
 
@@ -57,9 +58,10 @@ def alone(s, m=None, cfg=CFG) -> dict:
 def _():
     s = later(state("e-y254-spring"), 12)               # 64 and 58 days old, nothing dug
     assert {54, 55} <= given_up(s, OFF), "the old rule gave them up"
-    assert {54, 55} <= given_up(s, dict(CFG, buildtime_dig_waits=False))
+    assert {54, 55} <= given_up(s, dict(CFG_109, buildtime_dig_waits=False))
     assert not {54, 55} & given_up(s)
-    notes = plan(copy.deepcopy(s), Memory(), CFG)[1]
+    assert not {54, 55} & given_up(s, CFG), "nor by the digging's one owner"
+    notes = plan(copy.deepcopy(s), Memory(), CFG_109)[1]
     assert any("project 54" in n and "keeps its place" in n for n in notes), notes
 
 
@@ -90,7 +92,7 @@ def _():
         t["projects"]["max_open"] = cap
         ps = [Proposal("project", {"type": "cancel_project", "project_id": i, "unreached": True}, "", 4) for i in (54, 55)]
         ps.append(Proposal("bottleneck", {"type": "start_project", "kind": "workshops", "urgent": urgent}, "", 4))
-        dig_waits(t, CFG, ps, [])
+        dig_waits(t, CFG_109, ps, [])
         return len(ps) - 1
     n = len(s["projects"]["open"])
     assert left(n - 2, True) == 1 and left(n - 1, True) == 0 and left(n - 2, False) == 0

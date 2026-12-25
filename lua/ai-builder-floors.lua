@@ -22,6 +22,9 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-floors'] = '0.109
 FLOOR_SECONDS = 1.5          -- the floor search's share of a start_project (the classic search keeps its own 4 s)
 FLOORS_TRY = 3               -- floors `place` is really tried on, for one level
 FLOOR_LEVELS_SCAN = 8        -- levels looked at in all (a level with no free direction costs only its survey)
+FLOOR_LAST_TRY = 5           -- (0.110 6.4, the hint's `lasting`) ...instead of FLOORS_TRY: more floors are offered then
+FLOOR_LAST_SCAN = 12
+FLOOR_LAST_SECONDS = 2.5
 FLOOR_STAIRS = 3             -- stairs tried: the hint's first, then the most used
 FLOOR_KINDS = {bedrooms = true, suites = true, jail = true, dining = true, storage = true, workshops = true,
                temple = true, memorial = true, garden = true, hospital = true, barracks = true, archery = true,
@@ -849,7 +852,7 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
                axial = type(uinfo.style) == 'table' and uinfo.style.grand == true
                    and #units == 1 and units[1].mode == 'hall',
                stairs = stairs, reserved = reserved, data = data, band = plan_band(plan),
-               deadline = os.clock() + FLOOR_SECONDS, marks = {}, looked = 0, tried = 0}
+               deadline = os.clock() + (hint.lasting and FLOOR_LAST_SECONDS or FLOOR_SECONDS), marks = {}, looked = 0, tried = 0}
     if type(c.data) ~= 'table' then c.data = load_projects() end
 
     local notes, late = {}, false
@@ -872,9 +875,11 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
     -- levels looked at), so the first stair's full floors leave the others a try
     local more = stair_tries(hint)
     local list = floor_stairs(stairs, hint, plan)
-    local try_cap, look_cap = FLOORS_TRY, FLOOR_LEVELS_SCAN
+    local most_tries = hint.lasting and FLOOR_LAST_TRY or FLOORS_TRY
+    local most_looks = hint.lasting and FLOOR_LAST_SCAN or FLOOR_LEVELS_SCAN
+    local try_cap, look_cap = most_tries, most_looks
     for si, stair in ipairs(list) do
-        try_cap, look_cap = FLOORS_TRY + (si - 1) * more, FLOOR_LEVELS_SCAN + (si - 1) * more * 2
+        try_cap, look_cap = most_tries + (si - 1) * more, most_looks + (si - 1) * more * 2
         for _, lv in ipairs(floor_levels(stair, hint, c.band, ceil_z)) do
             if os.clock() > c.deadline then late = true break end
             if c.looked >= look_cap or c.tried >= try_cap then break end
@@ -948,8 +953,8 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
         end
         if c.big and FLOOR_BIG_STOP ~= false then break end
         if late or os.clock() > c.deadline then late = true break end
-        local last_cap = FLOORS_TRY + (#list - 1) * more
-        if c.looked >= FLOOR_LEVELS_SCAN + (#list - 1) * more * 2 or c.tried >= last_cap then break end
+        local last_cap = most_tries + (#list - 1) * more
+        if c.looked >= most_looks + (#list - 1) * more * 2 or c.tried >= last_cap then break end
     end
     if late then table.insert(notes, 'out of time') end
     if #notes == 0 then table.insert(notes, 'no level of the stairs to try') end
@@ -1072,6 +1077,18 @@ end
 function floor_site(params, stairs, reserved, data, ceil_z)
     CACHE = {}
     local ok, site, L2, marks, big = pcall(floor_search, params, stairs, reserved, data, ceil_z)
+    -- (0.110 6.4) too big for a run of this grammar: at once again with the run it needs. Each new size was dug the
+    -- old way once before the brain knew its need (24 Dec: 19 of 118 levels off the floors), and took up a floor's ground
+    if ok and not site and type(big) == 'table' and math.tointeger(big.need) and type(params.floor) == 'table'
+            and params.floor.lasting == true and (math.tointeger(params.floor.run_max) or 0) < big.need then
+        local again, floor = {}, {}
+        for k, v in pairs(params) do again[k] = v end
+        for k, v in pairs(params.floor) do floor[k] = v end
+        floor.run_max, again.floor = big.need, floor
+        local ok2, s2, w2, m2 = pcall(floor_search, again, stairs, reserved, data, ceil_z)
+        if ok2 and s2 then site, L2 = s2, w2
+        elseif ok2 then L2, marks = (tostring(L2) .. '; with a longer run: ' .. tostring(w2)):sub(1, FLOOR_WHY_MAX), m2 end
+    end
     CACHE = nil
     if not ok then error(site, 0) end
     if site then return site, L2 end

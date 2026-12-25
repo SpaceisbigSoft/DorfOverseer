@@ -1,0 +1,195 @@
+"""(0.110 3.5) Works that finish (lua/ai-feat-works_finish.lua).
+
+The night of 24 Dec: C's irrigation was dug for 220 days and given up behind a workshop put on its plug; B's stood at
+"digging" 290 days with 35 tiles left; A's well at 49 of 59 tiles after 877.
+
+  ground   the tiles of every work are kept out of every search for a site (the bridge's side)
+  digging  the crew takes a work's tiles before a level's, those of one that has stood `works_finish_first_days` before all;
+           a tile the game took the mark off is marked again
+  line     every work under way: stage, days since anything of it moved, what it waits for; said from
+           `works_finish_say_days` on, and in the journal once at `works_finish_stand_days`
+The list for others: s["_works"] = [{id, name, stage, left, days, blocker}].
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import TICKS_PER_DAY, Proposal
+from util import int_or_none as _int
+
+CONFIG = {
+    "works_finish_on": True,
+    "works_finish_first_days": 7,         # nothing of it moved so long: its digging goes before all other
+    "works_finish_say_days": 7,
+    "works_finish_stand_days": 28,
+}
+OVER = ("done", "retired", "running", "none", "refused", "built", "ready", "capped", "bridge_given_up")
+FREE = {"Floodgate": "floodgates_free", "Lever": "mechanisms_free", "Hatch": "hatches_free", "GrateWall": "grates_free"}
+WAY_WORDS = {"lever_building": "its lever is not built", "hatch_building": "its hatch is not built", "linking": "nobody has linked its lever",
+             "door_building": "its door is not built", "bridge_building": "its drawbridge is not built",
+             "bridge_lever_building": "its drawbridge's lever is not built", "bridge_linking": "nobody has linked its drawbridge"}
+
+
+def _sec(s: dict, k: str) -> dict:
+    v = _d(s.get(k))
+    return {} if "error" in v or k in _d(s.get("_errors")) else v
+
+
+def why_no_digging(s: dict, cfg: dict) -> str:
+    """What keeps the miners from a work's tiles, as far as the report tells."""
+    from dig_keepers import fed
+    lb, crew = _sec(s, "labor"), _sec(s, "dig_crew")
+    if s.get("civ_alert") is True:
+        return "the alarm keeps the miners in the shelter"
+    if lb.get("picks") == 0:
+        return "the fort has no pick a civilian may use"
+    if lb.get("miners") == 0:
+        return "nobody in the fort is a miner"
+    if not fed(s, cfg):
+        return "drink or meals are short: the miners brew, plant and cook"
+    if _int(crew.get("reach")) == 0 and _int(crew.get("waiting")):
+        return "no dig job is in the crew's reach"
+    return "no miner has taken its tiles"
+
+
+def _parts(row: dict) -> str:
+    wait = [str(k) for k in _l(row.get("build_wait"))]
+    if not wait:
+        return ""
+    none = [k for k in wait if row.get(FREE.get(k, "")) == 0]
+    return ("no " + " and no ".join(sorted(set(none))).lower() + " free for it" if none
+            else "nobody has built its " + ", ".join(sorted(set(wait))).lower())
+
+
+def works(s: dict, cfg: dict) -> list:
+    """Every big work under way: {id, name, stage, left, blocker, sig}."""
+    from planner_water import STAGE_WORDS, WORK_WORDS
+    out = []
+
+    def add(id_, name, stage, left, blocker, *more):
+        out.append({"id": id_, "name": name, "stage": stage, "left": left, "blocker": blocker,
+                    "sig": "|".join(str(x) for x in (stage, left, *more))})
+    ww = _sec(s, "waterworks").get("works")
+    for id_, r in sorted(_d(ww).items()):
+        if not isinstance(r, dict) or r.get("stage") in OVER:
+            continue
+        stage, left = str(r.get("stage")), _int(r.get("dig_left"))
+        if r.get("shut"):
+            why = f"its floodgate was shut ({r['shut']})"
+        elif r.get("why"):
+            why = str(r["why"])
+        elif stage == "digging" and left:
+            why = f"the game took the mark off {r['dig_again']} of its tiles" if _int(r.get("dig_again")) else why_no_digging(s, cfg)
+        elif stage == "building":
+            why = _parts(r) or "its pieces"
+        else:
+            why = STAGE_WORDS.get(stage, stage)
+        name = f"the {r['shop']} over the magma" if r.get("shop") else WORK_WORDS.get(r.get("kind"), str(id_))
+        add(str(id_), name, stage, left if stage == "digging" else _int(r.get("build_left")), why, r.get("depth"), r.get("wet"), r.get("gate"))
+    cis = _d(_sec(s, "water").get("cistern_status"))
+    if cis.get("stage") and cis["stage"] not in OVER:
+        left = _int(cis.get("dig_left"))
+        why = (str(cis.get("link_why") or cis.get("why") or "") or (why_no_digging(s, cfg) if left else "")
+               or ("no floodgate free for it" if cis.get("floodgates_free") == 0 and cis["stage"] == "build" else "its next step"))
+        add("cistern", "the cistern", str(cis["stage"]), left, why, cis.get("level"), cis.get("depth"))
+    lake = _sec(s, "lake_cistern")
+    if lake.get("stage") and lake["stage"] not in OVER:
+        left = _int(lake.get("dig_left"))
+        add("lake_cistern", "the sealed cistern by the cavern lake", str(lake["stage"]), left,
+            str(lake.get("why") or "") or (why_no_digging(s, cfg) if left else "its next step"))
+    way = _sec(s, "cavern_way")
+    if way.get("state") and way["state"] not in OVER:
+        left = _int(way.get("dig_left"))
+        why = str(way.get("why") or "") or WAY_WORDS.get(way["state"]) or (why_no_digging(s, cfg) if way["state"] in ("dig", "digging") else "its next step")
+        add("cavern_way", "the way into the cavern", str(way["state"]), left, why)
+    des = _sec(s, "descent")
+    if des.get("state") in ("working", "blocked"):
+        left = (_int(des.get("steps")) or 0) - (_int(des.get("steps_done")) or 0)
+        add("descent", "the stair past the cavern", des["state"], left, str(des.get("why") or "") or why_no_digging(s, cfg))
+    for p in _l(_sec(s, "projects").get("open")):
+        if not isinstance(p, dict) or p.get("kind") != "well" or _int(p.get("id")) is None:
+            continue
+        dig = _d(p.get("dig"))
+        if p.get("phase") == "dig":
+            left = max(0, (_int(dig.get("total")) or 0) - (_int(dig.get("dug")) or 0))
+            waiting = [str(w) for w in _l(dig.get("waiting"))]
+            why = (str(dig["well_check"])[:120] if dig.get("well_check") else
+                   f"{dig['held']} of its tiles are held back till the shaft under them is safe" if _int(dig.get("held")) and _int(dig.get("held")) >= left else
+                   f"DF calls its digging off ({waiting[0]})" if waiting and all("damp" in w or "warm" in w for w in waiting) else
+                   why_no_digging(s, cfg))
+        else:
+            left = sum(n for n in _d(_d(p.get("furnish")).get("waiting")).values() if isinstance(n, int))
+            why = "waits for " + ", ".join(sorted(_d(_d(p.get("furnish")).get("waiting")))) if left else "its pieces are being built"
+        add(f"well:{p['id']}", f"the well (project {p['id']})", str(p.get("phase")), left, why, dig.get("dug"))
+    return out
+
+
+def follow(s: dict, ext: dict, now: int, cfg: dict) -> list:
+    """The works with `days`: since anything of them moved."""
+    was, new = _d(ext.get("at")), {}
+    rows = works(s, cfg)
+    for r in rows:
+        w = _d(was.get(r["id"]))
+        t = w.get("t") if w.get("sig") == r["sig"] and isinstance(w.get("t"), int) and w["t"] <= now else now
+        new[r["id"]] = {"sig": r["sig"], "t": t, "told": w.get("told") is True and t == w.get("t")}
+        r["days"] = (now - t) // TICKS_PER_DAY
+    # (a section not read this once: its clock is kept, not begun anew)
+    broken = {"waterworks", "water", "cavern_way", "descent", "projects", "lake_cistern"} & {
+        k for k in set(_d(s.get("_errors"))) | {k for k in s if isinstance(s.get(k), dict) and "error" in s[k]}}
+    if broken:
+        new = {**was, **new}
+    ext["at"] = new
+    s["_works"] = [{k: v for k, v in r.items() if k != "sig"} for r in rows]
+    return rows
+
+
+def line(r: dict) -> str:
+    left = f", {r['left']} left" if r.get("left") else ""
+    return f"{r['name']}: {r['stage'].replace('_', ' ')}{left}, nothing moved for {r['days']} days: {r['blocker']}"
+
+
+def finish_rule(s, ctx, proposals, notes) -> None:
+    cfg = {**ctx.cfg, **{k: ctx.cfg.get(k, v) for k, v in CONFIG.items()}}
+    ext, sec = ctx.memory.ext["works_finish"], _sec(s, "works_finish")
+    rows = sorted(follow(s, ext, ctx.now, cfg), key=lambda r: (-r["days"], r["id"]))
+    notes.extend(line(r) for r in rows if r["days"] >= cfg["works_finish_say_days"])
+    if not isinstance(sec.get("mode"), bool):
+        return                                      # (an older game script: only told)
+    first = sorted(r["id"] for r in rows if r["days"] >= cfg["works_finish_first_days"] and r["left"]
+                   and r["stage"] in ("digging", "dig", "working") and ":" not in r["id"].replace("magma:", ""))[:8]
+    if sec["mode"] is not True or sorted(str(x) for x in _l(sec.get("first"))) != first:
+        proposals.append(Proposal("works_mode", {"type": "works_mode", "on": True, "first": first},
+                                  "the digging of " + ", ".join(r["name"] for r in rows if r["id"] in first) + " goes before all other: it stands still"
+                                  if first else "the ground of the big works is kept out of every search for a site (works_finish_on)", 4))
+
+
+def journal(s, memory) -> list:
+    """A work that has stood works_finish_stand_days, once each time."""
+    at = _d(_d(_d(getattr(memory, "ext", None)).get("works_finish")).get("at"))
+    out = []
+    for r in _l(s.get("_works")):
+        k = at.get(r.get("id"))
+        if isinstance(k, dict) and r.get("days", 0) >= CONFIG["works_finish_stand_days"] and not k.get("told"):
+            k["told"] = True
+            out.append({"kind": "work", "state": "stands", "id": r["id"], "stage": r["stage"], "days": r["days"],
+                        "blocker": r["blocker"], "text": line(r)})
+    return out[:6]
+
+
+def off(s, ctx, proposals, notes) -> None:
+    if _sec(s, "works_finish").get("mode") is True:
+        proposals.append(Proposal("works_mode", {"type": "works_mode", "on": False}, "works_finish_on is off", 6))
+
+
+FEATURE = {
+    "name": "works_finish",
+    "config": CONFIG,
+    "rules": [("works", finish_rule)],
+    "off": off,
+    "journal": journal,
+    "classes": {"works_mode": "survival"},
+    "sections": {"works_finish": {}},
+    "words": {"works_mode": "keep the big works' ground free and dig them first"},
+    "themes": {"works_mode": "works that finish"},
+    "limit_exempt": ["works_mode"],
+}

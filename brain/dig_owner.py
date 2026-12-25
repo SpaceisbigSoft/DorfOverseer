@@ -7,20 +7,22 @@ way. Now each cycle gives a level one named cause, and the cause says what is do
 
   cause       what it is                                   what follows
   unreached   no dwarf can get beside any of its tiles     given up, the spot left alone a while
-  stone       warm, damp or hidden rock at every job       given up likewise
+  stone       warm or damp rock at every tile in reach     given up likewise
   lost        nothing of it is designated any more         (the project rules mark it again or end it)
   alarm, food, no_miner, no_pick, elsewhere, idle          its site is kept, its clock stands still
   taken       a dwarf holds its jobs and digs nothing      they are let go (dig_jobs)
   no_job      designated, DF made no job of it             raised
 
 A level is raised once (once more, to the front, a fortnight on). While one stands for want of hands no
-ordinary new level is begun. Wells, ways in and landmarks keep their own rules.
+ordinary new level is begun, for HOLD_MOST days at most. After slow_dig_days without a tile a level goes,
+however much of it is dug. Wells, ways in and landmarks keep their own rules.
 """
 
 from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick
+from planner_core_base import stamp_tick
 from util import int_or as _int
 
 HANDS = ("no_miner", "no_pick", "idle", "food", "elsewhere")      # it waits for somebody to dig it
@@ -29,6 +31,8 @@ AGAIN_DAYS = 14                 # from the first raise to the second, and last
 STONE_DAYS = 28                 # warm or damp at every job so long: given up
 SAID_DAYS = 7                   # a cause is told from here on
 HOLD_DAYS = {"elsewhere": 28}   # ordinary new levels wait from here (the others: 14)
+HOLD_MOST = 84                  # ...and no longer than to here: one level must not hold the whole fort up
+ROCK = ("warm stone", "damp", "aquifer")        # (not "hidden": every tile inside solid rock is)
 
 
 def on(cfg: dict) -> bool:
@@ -46,10 +50,20 @@ def _open(s: dict) -> list:
             if isinstance(p, dict) and p.get("phase") == "dig" and isinstance(p.get("id"), int)]
 
 
+def bad_rock(dig: dict, waiting: list) -> bool:
+    """Is every tile a dwarf can get beside warm or damp? By the bridge's `rock`, or (older) by waiting
+    lines that name every job there is; a sample alone never says so."""
+    rock = dig.get("rock")
+    if isinstance(rock, dict):
+        return rock.get("partial") is not True and _int(rock.get("near"), 0) > 0 and rock.get("sound") == 0
+    jobs = _int(dig.get("digging"), 0) + _int(dig.get("queued"), 0)
+    return 0 < jobs <= len(waiting) and all(any(b in w for b in ROCK) for w in waiting)
+
+
 def cause(s: dict, cfg: dict, p: dict, moving: set) -> tuple[str, str]:
     """(cause, in words) of a level nobody digs now. moving: ids of levels that got a tile of late."""
-    from dig_keepers import DIG_BARRED, fed
-    from planner_slots import REACH_WORDS, cut_off
+    from dig_keepers import fed
+    from planner_slots import cut_off
     dig, lb = _d(p.get("dig")), _d(s.get("labor"))
     waiting = [str(w) for w in _l(dig.get("waiting"))]
     held, queued = _int(dig.get("digging"), 0), _int(dig.get("queued"), 0)
@@ -65,9 +79,8 @@ def cause(s: dict, cfg: dict, p: dict, moving: set) -> tuple[str, str]:
         if lb.get("picks") == 0:
             return "no_pick", "the fort has no pick a civilian may use"
         return "no_miner", "nobody in the fort is a miner"
-    rock = [b for b in DIG_BARRED if b not in REACH_WORDS]
-    if waiting and all(any(b in w for b in rock) for w in waiting):
-        return "stone", f"DF calls its digging off ({waiting[0]})"
+    if bad_rock(dig, waiting):
+        return "stone", f"DF calls its digging off ({waiting[0] if waiting else 'warm or damp rock'})"
     if held:
         return "taken", f"{held} of its jobs are held by a dwarf who digs nothing"
     if any(q["id"] in moving or _int(_d(q.get("dig")).get("digging"), 0) for q in _open(s) if q["id"] != p["id"]):
@@ -86,7 +99,8 @@ def cause(s: dict, cfg: dict, p: dict, moving: set) -> tuple[str, str]:
 
 def book(s: dict, memory, cfg: dict) -> dict:
     """{project id: {cause, words, days, blame}} of every level owned here that stands still; days: with no
-    tile dug, blame: of those the ones the spot answers for."""
+    tile dug, blame: how long this very cause has been seen, if it is one the spot answers for (an alarm or
+    want of hands between stops that clock; another cause of the spot's own starts it anew)."""
     ext = memory.ext.setdefault("dig_crew", {})
     old, now, new, out = _d(ext.get("levels")), abs_tick(s), {}, {}
     rows = _open(s)
@@ -97,7 +111,10 @@ def book(s: dict, memory, cfg: dict) -> dict:
             # (since: from its start where nothing was dug and it is new to this book)
             seen = _d(_d(memory.dig_seen).get(str(p["id"])))
             since = seen["tick"] if seen.get("dug") == dug and isinstance(seen.get("tick"), int) else now
-            was = {"dug": dug, "since": min(since, now), "at": min(since, now), "blame": 0, "moved": bool(was)}
+            begun = stamp_tick(p.get("started"))
+            if not dug and not was and isinstance(begun, int):
+                since = min(since, begun)       # (a save from before this book: nothing dug since it was begun)
+            was = {"dug": dug, "since": min(since, now), "at": now, "blame": 0, "moved": bool(was)}
         new[str(p["id"])] = was
     moving = {p["id"] for p in rows if new[str(p["id"])].get("moved")
               and now - new[str(p["id"])]["since"] < 3 * TICKS_PER_DAY}
@@ -112,7 +129,10 @@ def book(s: dict, memory, cfg: dict) -> dict:
             continue
         why, words = cause(s, cfg, p, moving)
         if why not in KEPT:
-            r["blame"] = r.get("blame", 0) + max(0, now - r.get("at", now))
+            if r.get("blamed") != why:
+                r["blamed"], r["blame"] = why, 0
+            elif r.get("cause") == why:
+                r["blame"] = r.get("blame", 0) + max(0, now - r.get("at", now))
         if r.get("cause") != why:
             r["cause"], r["from"] = why, now
         r["at"] = now
@@ -162,19 +182,34 @@ def settle(s: dict, memory, cfg: dict, proposals: list, notes: list, crew: int) 
             proposals.append(Proposal("slots", {"type": "cancel_project", "project_id": id_, "unreached": True},
                                       f"{what}: {c['words']}: give it up and keep off that spot a while", 4))
             ending.add(id_)
-        elif c["days"] >= cfg["slow_dig_days"] and dug * 2 < total:
+        elif c["days"] >= cfg["slow_dig_days"]:
             proposals.append(Proposal("slots", {"type": "cancel_project", "project_id": id_},
                                       f"{what}: {c['words']}: a year is enough, its slot goes to what waits (the spot is not to blame)", 5))
             ending.add(id_)
         elif c["days"] >= SAID_DAYS:
             notes.append(f"{what}: {c['words']}" + (": its site is kept" if c["cause"] in HANDS else ""))
+    # (0.109's dig_waits did so at 56 days) an urgent level finds no place at all: the one that stands longest
+    # with nothing dug, for want of hands, gives way to it; the spot is not to blame
+    from planner_slots import BRIDGE_URGENT_EXTRA
+    pr = _d(s.get("projects"))
+    n_open, most = len(_l(pr.get("open"))), pr.get("max_open")
+    if (isinstance(most, int) and n_open >= most + BRIDGE_URGENT_EXTRA and not ending & set(rows)
+            and any(_d(q.action).get("type") == "start_project" and _d(q.action).get("urgent") for q in proposals)):
+        old = sorted((-c["days"], i) for i, c in said.items() if c["cause"] in HANDS and not rows[i].get("urgent")
+                     and c["days"] >= cfg["unreached_dig_days"] and not _int(_d(rows[i].get("dig")).get("dug"), 0))
+        if old:
+            i = old[0][1]
+            proposals.append(Proposal("slots", {"type": "cancel_project", "project_id": i},
+                                      f"the {rows[i].get('kind')} level (project {i}: nothing dug for {said[i]['days']} days): "
+                                      f"{said[i]['words']}: it gives way to an urgent level that finds no place", 4))
     s["_dig_causes"] = [{"id": i, "kind": rows[i].get("kind"), **c} for i, c in said.items()]
     return said
 
 
 def wants_hands(said: dict) -> list:
     """The levels that have stood so long for want of somebody to dig them that nothing new is to be begun."""
-    return [i for i, c in said.items() if c["cause"] in HANDS and c["days"] >= HOLD_DAYS.get(c["cause"], 14)]
+    return [i for i, c in said.items() if c["cause"] in HANDS
+            and HOLD_DAYS.get(c["cause"], 14) <= c["days"] < HOLD_MOST]
 
 
 def ordinary(a: dict) -> bool:

@@ -204,6 +204,7 @@ function farm_plots(params, now, dry_run)
     local data = load_projects()
     local reserved = {}
     for _, p in ipairs(open_projects(data)) do table.insert(reserved, p.area) end
+    add_work_boxes(reserved)            -- (0.110 3.5)
     SURFACE_SCAN = nil
     -- (0.105.5) underground = true: subterranean floor only, never the surface
     UNDER_ONLY = params.underground == true
@@ -1139,6 +1140,7 @@ function make_pasture(params, dry_run)
     local data = load_projects()
     local reserved = {}
     for _, p in ipairs(open_projects(data)) do table.insert(reserved, p.area) end
+    add_work_boxes(reserved)            -- (0.110 3.5)
     local need = 20
     pcall(function()
         local soc = reqscript('ai-society')

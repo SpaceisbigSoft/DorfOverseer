@@ -90,6 +90,7 @@ def waits_its_turn(s: dict, p: dict, cfg: dict) -> bool:
 def dig_waits(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     if not on(cfg, "buildtime_dig_waits") or not projects_read(s):
         return
+    import dig_owner
     by_id = {p.get("id"): p for p in _open(s)}
     cap = _d(s.get("projects")).get("max_open")
     crowded = (isinstance(cap, int) and len(by_id) >= cap + BRIDGE_URGENT_EXTRA
@@ -97,6 +98,8 @@ def dig_waits(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     for q in list(proposals):
         a = _d(q.action)
         p = by_id.get(a.get("project_id"))
+        if q.rule == "slots" and dig_owner.owns(p, cfg):
+            continue                    # (0.110 1.9) given up by its named cause: judged already
         if a.get("type") == "cancel_project" and a.get("unreached") and p and waits_its_turn(s, p, cfg):
             if crowded:                 # an urgent level finds no place at all: one gives way to it, as before
                 crowded = False

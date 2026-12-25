@@ -116,6 +116,12 @@ local function reached(b, groups)
     return nil
 end
 
+-- (0.110 3.4) out of every citizen's reach now, and that known for certain
+function out_of_reach(b)
+    local ok, groups = pcall(function() return builder().citizen_groups() end)
+    return ok and reached(b, groups) == false
+end
+
 -- Did the AI plan it? Not known: no.
 function own(b)
     local ok, yes = pcall(function() return reqscript('ai-gates').ai_planned_building(b) end)
@@ -124,7 +130,7 @@ end
 
 -- (0.110 3.4) or furniture of a level the AI built, while finished_on
 function level_piece(b)
-    local ok, yes = pcall(function() return AGAIN[kind_of(b)] ~= nil and reqscript('ai-feat-finished').level_piece(b) end)
+    local ok, yes = pcall(function() return AGAIN[kind_of(b)] ~= nil and reqscript('ai-feat-finished').level_piece(b, true) end)
     return ok and yes == true
 end
 

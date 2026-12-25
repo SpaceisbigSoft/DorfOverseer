@@ -625,7 +625,23 @@ function zone_types(x, y, z)
 end
 
 function tile_taken(x, y, z)
-    return building_at(x, y, z) or #zone_types(x, y, z) > 0
+    return building_at(x, y, z) or #zone_types(x, y, z) > 0 or work_at(x, y, z) ~= nil
+end
+
+-- (0.110 3.5) the big work (moat, cistern, cavern way ...) whose plan holds this tile, or nil
+local WORKS                            -- (asked for every tile of a search: the script is looked up once)
+function work_at(x, y, z)
+    local ok, id = pcall(function()
+        WORKS = WORKS or reqscript('ai-feat-works_finish')
+        return WORKS.at(x, y, z)
+    end)
+    return ok and id or nil
+end
+
+-- and all their ground, for a search that keeps clear of boxes: added to `list`, which is returned
+function add_work_boxes(list)
+    pcall(function() for _, b in ipairs(reqscript('ai-feat-works_finish').boxes()) do table.insert(list, b) end end)
+    return list
 end
 
 ---------------------------------------------------------------------------

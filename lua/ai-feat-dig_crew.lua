@@ -9,10 +9,12 @@ PART_VERSION = '0.109.5'
 -- assigned work". The lists he was on are kept in the save and given back.
 --
 --   the record     ai-werecells' MINERS_KEY (ids: ai-labor keeps those off other work already), with
---                  crew = {size, since, lists = {[id] = {list keys}}}; miners_on, miners_back and miners_free come here
---   section dig_crew   {size, n, members = {{id, name, job, pick}}, waiting, reach, given, leaked, smooth, looks = {all, dig, idle, need, other}}
+--                  crew = {size, since, lists = {[id] = {list keys}}}; miners_on, miners_back and miners_free come here;
+--                  back = {[id] = {lists, own, tries}}: let go on record, and still to be given his work back
+--   section dig_crew   {size, n (who may mine), members = {{id, name, job, pick}}, waiting, reach, given, leaked, smooth, looks = {all, dig, idle, need, other}}
 --                  waiting: dig jobs nobody holds; reach: of them in reach of the crew; given: jobs handed over;
 --                  leaked: times a member had other work again; smooth: open smoothing and engraving jobs;
+--                  barred: true while nobody can be made a miner (no miners' work detail in use);
 --                  looks: what the crew did at the looks of the last LOOKS_KEEP while there was digging to do
 --   action dig_crew    {size, dry_run}: 0 lets them all go
 -- `ensure` looks after them every DOG_FRAMES: who is hurt, drafted or the last brewer is replaced; one who
@@ -25,6 +27,10 @@ KEY = 'ai-overseer/vault-miners'
 SIZE_MAX = 6
 LOOKS_KEEP = 40
 GIVE_MAX = 3                       -- jobs handed over at one look
+TRY_MAX = 8                        -- ...and tried
+REST_TICKS = 600                   -- a job handed over, or refused, is not tried again sooner (longer each time)
+BACK_TRIES = 20
+BARRED_TICKS = 1200                -- the miners' work detail not in use: nobody sought for so long
 NEEDS = {Sleep = true, Rest = true, Eat = true, DrinkItem = true, Drink = true, FillWaterskin = true, SeekInfant = true}
 READY = {PickupEquipment = true}   -- fetching the pick: on the way to the digging
 DIGS = {Dig = true, DigChannel = true, CarveUpwardStaircase = true, CarveDownwardStaircase = true,
@@ -32,6 +38,7 @@ DIGS = {Dig = true, DigChannel = true, CarveUpwardStaircase = true, CarveDownwar
 VITAL = {'PLANT', 'BREWER', 'COOK'}
 
 S = S or {looks = {}, given = 0, leaked = 0}
+S.tried = S.tried or {}            -- job id -> {n, till}
 
 local function reject(why) return {ok = false, rejected = true, error = why} end
 local function W() return reqscript('ai-werecells') end
@@ -154,16 +161,35 @@ local function only_mine(u)
     return #off
 end
 
+local function selected(d)
+    local mode = df.work_detail_mode[d.flags.mode]
+    return mode ~= 'EverybodyDoesThis' and mode ~= 'NobodyDoesThis'
+end
+
+-- is any miners' work detail in use? (the player may have switched it off: his word)
+function some_mine()
+    for _, d in ipairs(GAME.details()) do
+        if d.allowed_labors[df.unit_labor.MINE] and df.work_detail_mode[d.flags.mode] ~= 'NobodyDoesThis' then return true end
+    end
+    return false
+end
+
+local function mine_key(lists, d)
+    lists.mine = lists.mine or {}
+    local k = key_of(d)
+    for _, x in ipairs(lists.mine) do if x == k then return end end
+    table.insert(lists.mine, k)
+end
+
 -- He stands on the miners' list alone, marked, with no other labour. lists: where he stood before (added to).
--- true when something had to be put right
+-- true when something had to be put right; and whether he may mine now
 local function hold(u, lists)
     local changed = false
     for _, d in ipairs(GAME.details()) do
         if d.allowed_labors[df.unit_labor.MINE] then
-            local mode = df.work_detail_mode[d.flags.mode]
-            if mode ~= 'EverybodyDoesThis' and mode ~= 'NobodyDoesThis' and not on_list(d, u.id) then
+            if selected(d) and not on_list(d, u.id) then
                 list_add(d, u.id)
-                lists.mine = true                   -- (off it again when he is let go)
+                mine_key(lists, d)                  -- (off this one again when he is let go; one he was on before stays his)
                 changed = true
             end
         elseif on_list(d, u.id) then
@@ -177,7 +203,11 @@ local function hold(u, lists)
     end
     if not u.flags4.only_do_assigned_jobs then u.flags4.only_do_assigned_jobs, changed = true, true end
     if changed or not holds(u, 'MINE') then pcall(GAME.recompute, u) end
-    return only_mine(u) > 0 or changed
+    -- everybody mines, but one marked "only assigned work" is not everybody: given to him alone
+    if not holds(u, 'MINE') and some_mine() then
+        pcall(function() u.status.labors[df.unit_labor.MINE] = true end)
+    end
+    return only_mine(u) > 0 or changed, holds(u, 'MINE')
 end
 
 local function release(u, lists, own)
@@ -185,8 +215,8 @@ local function release(u, lists, own)
     for _, d in ipairs(GAME.details()) do
         local k = key_of(d)
         for _, x in ipairs(lists) do if x == k then list_add(d, u.id) end end
-        if lists.mine and d.allowed_labors[df.unit_labor.MINE] and on_list(d, u.id) then
-            d.assigned_units:erase(on_list(d, u.id))
+        for _, x in ipairs(lists.mine or {}) do
+            if x == k and on_list(d, u.id) then d.assigned_units:erase(on_list(d, u.id)) end
         end
     end
     u.flags4.only_do_assigned_jobs = false
@@ -194,20 +224,42 @@ local function release(u, lists, own)
     for _, name in ipairs(own or {}) do pcall(function() u.status.labors[df.unit_labor[name]] = true end) end
 end
 
--- JSON keeps no table that is both a list and a map: {list keys} and `mine` apart
+-- JSON keeps no table that is both a list and a map: {list keys} and `mine` (the miners' lists he was put on) apart
 local function lists_out(l) return {keys = {table.unpack(l)}, mine = l.mine} end
 local function lists_in(l)
     local out = {}
     for _, k in ipairs(type(l) == 'table' and l.keys or {}) do table.insert(out, k) end
-    out.mine = type(l) == 'table' and l.mine or nil
+    if type(l) == 'table' and type(l.mine) == 'table' then
+        out.mine = {}
+        for _, k in ipairs(l.mine) do table.insert(out.mine, k) end
+    end
     return out
 end
 
+-- Off the crew on record, his work still owed to him (pay_back gives it)
 local function let_go(r, id)
-    local k, u = tostring(id), GAME.unit(id)
-    if u then pcall(release, u, lists_in(r.crew.lists[k]), (r.own or {})[k]) end
+    local k = tostring(id)
+    r.back = r.back or {}
+    r.back[k] = {lists = r.crew.lists[k], own = (r.own or {})[k], tries = 0}
     r.crew.lists[k] = nil
     for _, t in ipairs({'at', 'had', 'own'}) do if r[t] then r[t][k] = nil end end
+end
+
+-- What is owed given back: the record is saved before (a crash or a save that fails leaves nobody marked for
+-- good, nor taken again) and after. How many had it.
+local function pay_back(r)
+    if type(r.back) ~= 'table' or next(r.back) == nil then return 0 end
+    local n = 0
+    for k, b in pairs(r.back) do
+        local u = GAME.unit(math.tointeger(tonumber(k)))
+        local ok = u == nil or pcall(release, u, lists_in(b.lists), b.own)
+        b.tries = (tonumber(b.tries) or 0) + 1
+        if ok then n = n + 1 end
+        if ok or b.tries >= BACK_TRIES then r.back[k] = nil end
+    end
+    if next(r.back) == nil then r.back = nil end
+    U.site_put(KEY, r)
+    return n
 end
 
 -- the labours he holds that no list carries: given to him alone, lost at a new reckoning
@@ -243,10 +295,12 @@ function refresh()
     local r = record()
     if not is_on(r) then return 0 end
     local now, all = GAME.tick(), GAME.citizens()
+    pay_back(r)
     if r.hold and now < r.hold then return 0 end
     r.hold = nil
     r.at, r.had, r.own, r.rest = r.at or {}, r.had or {}, r.own or {}, r.rest or {}
     r.crew.lists = r.crew.lists or {}
+    if S.barred and (now < S.barred or now - S.barred >= BARRED_TICKS) then S.barred = nil end
     local keep, gone, inn = {}, {}, {}
     for _, id in ipairs(r.ids) do
         local u = GAME.unit(id)
@@ -256,12 +310,12 @@ function refresh()
         else table.insert(gone, id) end
     end
     local fresh = {}
-    if #keep < r.crew.size then
+    if #keep < r.crew.size and not S.barred then
         local rec = {}
         pcall(function() rec = reqscript('ai-labor').rec_member_ids() end)
         for _, u in ipairs(all) do
             -- (somebody's own mark, a dwarf on lighter days or a specialist, is not ours to take)
-            if not inn[u.id] and fit(u) and not rec[u.id] and not u.flags4.only_do_assigned_jobs then
+            if not inn[u.id] and not (r.back or {})[tostring(u.id)] and fit(u) and not rec[u.id] and not u.flags4.only_do_assigned_jobs then
                 local had = {}
                 for _, name in ipairs(VITAL) do if holds(u, name) then table.insert(had, name) end end
                 if not last_hand(u, had, all) then table.insert(fresh, {u = u, had = had, w = worth(u)}) end
@@ -271,7 +325,10 @@ function refresh()
     end
     for _, id in ipairs(gone) do let_go(r, id) end
     r.ids = keep
-    if #gone > 0 then U.site_put(KEY, r) end
+    if #gone > 0 then
+        if U.site_put(KEY, r) ~= true then return able(record()) end     -- (as it was: tried again at the next look)
+        pay_back(r)
+    end
     -- (on record first, then marked: a crash between leaves nobody marked for good)
     for _, f in ipairs(fresh) do
         local k = tostring(f.u.id)
@@ -280,43 +337,66 @@ function refresh()
             r.at[k], r.had[k], r.own[k] = now, f.had, own_labors(f.u)
             local lists = {}
             for _, d in ipairs(GAME.details()) do
-                if on_list(d, f.u.id) and not d.allowed_labors[df.unit_labor.MINE] then table.insert(lists, key_of(d)) end
+                local on = on_list(d, f.u.id)
+                if d.allowed_labors[df.unit_labor.MINE] then
+                    if not on and selected(d) then mine_key(lists, d) end       -- (on record before `hold` puts him there)
+                elseif on then table.insert(lists, key_of(d)) end
             end
-            if not holds(f.u, 'MINE') then lists.mine = true end
             r.crew.lists[k] = lists_out(lists)
             table.insert(r.ids, f.u.id)
             if U.site_put(KEY, r) ~= true then
                 table.remove(r.ids)
                 r.crew.lists[k] = nil
-                return #r.ids
+                return able(r)
             end
-            pcall(hold, f.u, lists)
+            local okh, _, mines = pcall(hold, f.u, lists)
+            if not okh or not mines then                 -- he cannot be made a miner: his own work back at once
+                table.remove(r.ids)
+                let_go(r, f.u.id)
+                U.site_put(KEY, r)
+                pay_back(r)
+                S.barred = now
+                break
+            end
         end
     end
     local dirty = false
     for _, id in ipairs(keep) do
         local k = tostring(id)
         local lists = lists_in(r.crew.lists[k])
-        local n = #lists
+        local n, m = #lists, #(lists.mine or {})
         local ok, off = pcall(hold, inn[id], lists)
         if ok and off then S.leaked = S.leaked + 1 end
-        if #lists ~= n or lists.mine and not (r.crew.lists[k] or {}).mine then r.crew.lists[k], dirty = lists_out(lists), true end
+        if #lists ~= n or #(lists.mine or {}) ~= m then r.crew.lists[k], dirty = lists_out(lists), true end
     end
     if dirty then U.site_put(KEY, r) end
-    return #r.ids
+    return able(r)
 end
 
--- everybody back to his own work; hold: nobody taken again before that tick
-function let_all_go(hold_till)
+-- how many of the crew may mine
+function able(r)
+    local n = 0
+    for _, id in ipairs(r.ids or {}) do
+        local u = GAME.unit(id)
+        if u and holds(u, 'MINE') then n = n + 1 end
+    end
+    return n
+end
+
+-- everybody back to his own work; hold: nobody taken again before that tick; over: the crew itself is ended.
+-- How many, and false when it could not be saved: then nothing has changed
+function let_all_go(hold_till, over)
     local r = record()
-    if type(r.crew) ~= 'table' then return 0 end
+    if type(r.crew) ~= 'table' then return 0, true end
     r.crew.lists = r.crew.lists or {}
     local n = #r.ids
     for _, id in ipairs(r.ids) do let_go(r, id) end
     r.ids = {}
     r.hold = hold_till
-    U.site_put(KEY, r)
-    return n
+    if over then r.crew = nil end
+    if U.site_put(KEY, r) ~= true then return 0, false end
+    pay_back(r)
+    return n, true
 end
 
 -- --- at work ------------------------------------------------------------------------------
@@ -331,6 +411,14 @@ function in_reach(j, g)
     end
     -- a stair is cut from the one right over or under it too
     return j.kind:find('Stair', 1, true) ~= nil and (GAME.group(j.x, j.y, j.z + 1) == g or GAME.group(j.x, j.y, j.z - 1) == g)
+end
+
+-- (0.110 3.5) a big work's tiles before a level's, those of one that stands still before all
+local WORKS
+local function rank(j)
+    local n = GAME.priority(j.x, j.y, j.z)
+    local ok, w = pcall(function() WORKS = WORKS or reqscript('ai-feat-works_finish') return WORKS.rank(j.x, j.y, j.z) end)
+    return ok and w and math.min(n, w) or n
 end
 
 local function what_now(u)
@@ -348,7 +436,18 @@ function look()
     local halted = GAME.halted()
     local oka, alarm = pcall(GAME.alarm)
     alarm = not oka or alarm
-    local digging = #jobs > 0
+    local digging, tries, now = #jobs > 0, 0, GAME.tick()
+    for k, t in pairs(S.tried) do if now >= t.till + 7 * 1200 or now < t.till - 7 * 1200 then S.tried[k] = nil end end
+    local function rests(j)
+        local t = S.tried[tostring(j.job.id)]
+        return t ~= nil and now < t.till
+    end
+    local function tried(j)          -- (handed over and waiting again, or refused: the next one's turn)
+        local k = tostring(j.job.id)
+        local t = S.tried[k] or {n = 0}
+        S.tried[k], t.n = t, t.n + 1
+        t.till = now + REST_TICKS * math.min(t.n, 6)
+    end
     for _, id in ipairs(r.ids) do
         local u = GAME.unit(id)
         if u then
@@ -361,21 +460,29 @@ function look()
             end
             seen.all, seen[class] = seen.all + 1, seen[class] + 1
             local okg, g = pcall(function() local x, y, z = GAME.pos(u) return GAME.group(x, y, z) end)
-            local best, bs
+            local can = {}
             for i, j in ipairs(okg and jobs or {}) do
                 if not j.taken and in_reach(j, g) then
                     reach[i] = true
-                    if class == 'idle' then
+                    if class == 'idle' and not rests(j) then
                         local x, y, z = GAME.pos(u)
-                        local s = GAME.priority(j.x, j.y, j.z) * 10000 + math.abs(j.x - x) + math.abs(j.y - y) + 10 * math.abs(j.z - z)
-                        if not bs or s < bs then best, bs = j, s end
+                        table.insert(can, {j = j, i = i, s = rank(j) * 10000 + math.abs(j.x - x) + math.abs(j.y - y) + 10 * math.abs(j.z - z)})
                     end
                 end
             end
             local okp, pick = pcall(GAME.pick, u)
-            if best and okp and pick and not halted and not alarm and given < GIVE_MAX then
-                local ok, done = pcall(GAME.give, best.job, u)
-                if ok and done then best.taken, given = true, given + 1 end
+            if #can > 0 and okp and pick and not halted and not alarm then
+                table.sort(can, function(a, b) if a.s ~= b.s then return a.s < b.s end return a.i < b.i end)
+                for _, c in ipairs(can) do
+                    if given >= GIVE_MAX or tries >= TRY_MAX then break end
+                    tries = tries + 1
+                    local ok, done = pcall(GAME.give, c.j.job, u)
+                    tried(c.j)
+                    if ok and done and u.job.current_job then              -- (he holds it: the game's word, not the call's)
+                        c.j.taken, given = true, given + 1
+                        break
+                    end
+                end
             end
         end
     end
@@ -390,8 +497,8 @@ end
 
 function ensure()
     local r = record()
-    if not is_on(r) then return end
-    if GAME.halted() then if #r.ids > 0 then let_all_go() end return end
+    if not is_on(r) then pay_back(r) return end
+    if GAME.halted() then if #r.ids > 0 then let_all_go() else pay_back(r) end return end
     refresh()
     look()
 end
@@ -408,7 +515,7 @@ function section()
             table.insert(out.members, {id = id, name = U.name_of_raw(u, dfhack.df2utf), job = what_now(u), pick = okp and pick or nil})
         end
     end
-    out.n = #out.members
+    out.n, out.barred = able(r), S.barred and true or nil
     for _, l in ipairs(S.looks) do for k, n in pairs(l) do out.looks[k] = out.looks[k] + n end end
     return out
 end
@@ -420,10 +527,8 @@ function act(a)
     if a.dry_run then return {ok = true, dry_run = true, size = size, n = #r.ids} end
     if not dfhack.units.setAutomaticProfessions then return reject('this DFHack cannot work labours out anew') end
     if size == 0 then
-        local n = let_all_go()
-        r = record()
-        r.crew = nil
-        U.site_put(KEY, r)
+        local n, saved = let_all_go(nil, true)
+        if not saved then return {ok = false, error = 'could not save that the crew goes home: it stands as it was'} end
         return {ok = true, size = 0, n = 0, freed = n}
     end
     if type(r.crew) ~= 'table' then
