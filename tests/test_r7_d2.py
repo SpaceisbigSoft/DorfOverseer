@@ -117,7 +117,7 @@ NAMES_6298B4A = (
     '_well_lid_rule', '_well_parts', '_well_rule', '_well_safety_rule', '_winter_water_rule', '_wish_met',
     '_wish_words', '_workshops_busy', '_world_cleanup_rule', '_world_notes', 'abs_tick', 'agenda',
     'ai_gates_shut', 'alarm_held', 'alert_ages', 'all_clear', 'annotations', 'apply_customs',
-    'approve_on_place', 'ask_player', 'book_unfought', 'brew_jobs_open', 'brew_recipe', 'brewable_counts',
+    'approve_on_place', 'ask_player', 'book_unfought', 'brew_jobs_open', 'brewable_counts',
     'brief_timeout', 'called_off_ids', 'can_fight', 'care_waiting', 'cavern_action', 'cavern_danger',
     'cavern_points', 'cavern_well_need', 'cavern_well_safe', 'chain_metal', 'character_slot_filter',
     'character_slot_reserved', 'cistern_pop', 'citizens_taste', 'civilian_cap', 'cooldown_key', 'crisis',

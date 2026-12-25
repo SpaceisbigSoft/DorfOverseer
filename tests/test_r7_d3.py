@@ -44,7 +44,7 @@ NAMES_6298B4A = """
     _l _lever_state _location _location_short _lone_thieves _loop_count _num_ _number _office_held
     _real_locations _record_any_outcome _refused_wait _restraint_order _soldier_swap _stalled_days
     _stuck_again_rule _stuck_before _traits _watchdog_notes _weapon_gaps _wild_free_squads
-    _workshops_busy abs_tick agenda all_clear annotations asdict ask_player brew_recipe brewable_counts
+    _workshops_busy abs_tick agenda all_clear annotations asdict ask_player brewable_counts
     brief_timeout can_fight can_post can_send care_waiting cooldown_key crowded_thief dataclass effective_config emergency
     established factor field food_per_dwarf free_stock game_day great_present growth_mode growth_target
     has_farms has_rule held_off_threats held_weapons idle_line is_ranged is_release jobs_reported json justice_held
@@ -57,7 +57,7 @@ NAMES_6298B4A = """
     timeout_streak unmet unstored_cups update_idle watch_since wild_pack wild_rows wildlife_threat
     wildlife_threats winter_factor wool_route young_fort zone_full_days
 """.split()
-ALL_MD5_6298B4A = "d11584e8cdd06fd87fcb0c4f5282e1a3"     # "\\n".join(planner_core.__all__) at 6298b4a
+ALL_MD5_6298B4A = "b4c3d383160e783367c3a5076d23cb08"     # "\\n".join(planner_core.__all__) at 6298b4a
 
 
 def _names(mod) -> list:
@@ -131,7 +131,7 @@ def _():
     code = ("import sys; sys.path.insert(0, sys.argv[1]); import importlib\n"
             "for m in sys.argv[2:]: importlib.import_module(m)\n"
             "import planner_core as c\n"
-            "assert len([n for n in dir(c) if not (n.startswith('__') and n.endswith('__'))]) == 187\n"
+            "assert len([n for n in dir(c) if not (n.startswith('__') and n.endswith('__'))]) == 186\n"
             "import planner\nassert planner.Memory is c.Memory\n")
     for o in orders:
         r = subprocess.run([sys.executable, "-c", code, str(BRAIN)] + o, capture_output=True, text=True, timeout=120)

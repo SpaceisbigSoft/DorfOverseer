@@ -2,7 +2,7 @@
 -- animals long gone taken off the list, and a caged wild beast put on show in a hall.
 -- The rules are in brain/planner_zoo.py.
 --@module = true
-PART_VERSION = '0.112.0'
+PART_VERSION = '0.110.0'
 
 -- constructBuilding is in library/lua/dfhack/buildings.lua, added to dfhack.buildings only by this
 pcall(function() require('dfhack.buildings') end)

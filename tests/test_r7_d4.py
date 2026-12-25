@@ -78,7 +78,7 @@ NAMES_AT_6298B4A["planner_industry"] = """
     "_stone_rule", "_stuck_again_rule", "_stuck_before", "_stuck_orders_rule", "_supply_rules",
     "_surface_basics", "_trade_rules", "_traits", "_unknown_reachable", "_unsuspend_rule", "_watchdog_notes",
     "_weapon_gaps", "_workshops_busy", "abs_tick", "agenda", "all_clear", "annotations", "asdict", "ask_player",
-    "brew_jobs_open", "brew_recipe", "brewable_counts", "brief_timeout", "can_fight", "can_post", "can_send", "held_weapons", "care_waiting",
+    "brew_jobs_open", "brewable_counts", "brief_timeout", "can_fight", "can_post", "can_send", "held_weapons", "care_waiting",
     "cooldown_key", "crisis_brew_room", "crops_owned", "crowded_thief", "customs", "dataclass",
     "disposal_places_dump", "disposal_report", "drink_below_target", "drink_crisis", "drink_known_short",
     "drink_lacks_containers", "drink_short", "drink_swap_wanted", "drink_target_per_dwarf", "effective_config",
@@ -132,7 +132,7 @@ NAMES_AT_6298B4A["planner_building"] = """
     "_watchdog_notes", "_water_rules", "_water_traffic_rule", "_water_zone_rule", "_weapon_gaps",
     "_well_dig_rule", "_well_lid_rule", "_well_parts", "_well_rule", "_winter_water_rule", "_workshops_busy",
     "abs_tick", "agenda", "ai_opens_cavern", "all_clear", "annotations", "apply_customs", "ask_player",
-    "bad_wells", "barracks_wanted", "brew_recipe", "brewable_counts", "brief_timeout", "can_fight", "can_post", "can_send", "held_weapons",
+    "bad_wells", "barracks_wanted", "brewable_counts", "brief_timeout", "can_fight", "can_post", "can_send", "held_weapons",
     "care_waiting", "cavern_action", "cavern_danger", "cavern_failure_now", "cavern_open_danger",
     "cavern_open_words", "cavern_points", "cavern_soldiers_ready", "cavern_well_need", "cavern_well_safe",
     "chain_metal", "character_slot_filter", "character_slot_reserved", "cistern_pop", "climate_freezes_now",
@@ -163,7 +163,7 @@ NAMES_AT_6298B4A["planner_building"] = """
 # (item6, 26 Nov) planner_wells gained CISTERN_PULL_DAYS, CISTERN_PULL_KEY, _cistern_pull_wait (B's cistern shut every cycle)
 NAMES_AT_6298B4A["planner_wells"] = """
     "ADJUST_BOUNDS", "AGENDA_THEMES", "ALL_FOOD", "BREW_RECIPES", "BUILDABLE_SHOPS", "CHAIN_SKIP",
-    "CISTERN_PULL_DAYS", "CISTERN_PULL_KEY", "CISTERN_RELINK_ROUNDS", "CISTERN_RETRY_SEALS", "CISTERN_SHUT_RULE", "CISTERN_WORDS", "COOLDOWN_KEYS",
+    "CISTERN_RELINK_ROUNDS", "CISTERN_RETRY_SEALS", "CISTERN_SHUT_RULE", "CISTERN_WORDS", "COOLDOWN_KEYS",
     "CROWD_LOCATIONS", "DISPOSAL_ACTION_MAX", "DISPOSAL_LEVELS", "EMERGENCY", "GEAR_METALS", "GEAR_WEAPONS",
     "GREAT_LIKE_KINDS", "IDLE_OLD_LINES", "JOB_SHOPS", "LABOR_CAPS", "LIMIT_EXEMPT", "LOCATION_UNITS",
     "LOOP_EXEMPT", "LOOP_LIMITS", "LOOP_LIMIT_DEFAULT", "MAINTAIN_SKIPS", "MANDATE_RECIPES", "MEAL_RECIPES",
@@ -185,7 +185,7 @@ NAMES_AT_6298B4A["planner_wells"] = """
     "_stuck_before", "_traits", "_watchdog_notes", "_water_rules", "_water_traffic_rule", "_water_zone_rule",
     "_weapon_gaps", "_well_lid_rule", "_well_parts", "_well_rule", "_winter_cistern_wait", "_winter_water_rule",
     "_workshops_busy", "abs_tick", "agenda", "ai_opens_cavern", "all_clear", "annotations", "ask_player",
-    "bad_wells", "brew_recipe", "brewable_counts", "brief_timeout", "can_fight", "can_post", "can_send", "held_weapons", "care_waiting",
+    "bad_wells", "brewable_counts", "brief_timeout", "can_fight", "can_post", "can_send", "held_weapons", "care_waiting",
     "cavern_action", "cavern_danger", "cavern_failure_now", "cavern_open_danger", "cavern_open_words",
     "cavern_points", "cavern_soldiers_ready", "cavern_well_need", "cavern_well_safe", "chain_metal",
     "cistern_pop", "climate_freezes_now", "cooldown_key", "crowded_thief", "drinkable_frost_wells",
@@ -203,7 +203,7 @@ NAMES_AT_6298B4A["planner_wells"] = """
     "thief_rows", "thread_plants_here", "timeout_streak", "unfound_cavern", "unmet", "unstored_cups",
     "update_idle", "usable_wells", "watch_since", "water_summary", "water_zones_usable", "well_parts_plan",
     "wild_pack", "wild_rows", "wildlife_threat", "wildlife_threats", "winter_cistern_action", "winter_factor",
-    "winter_water_need", "winter_wells", "wool_route", "young_fort", "zone_full_days", "_cistern_pull_wait",
+    "winter_water_need", "winter_wells", "wool_route", "young_fort", "zone_full_days", 
     "brook_arg"
 """
 NAMES_AT_6298B4A = {k: [x.strip().strip('"') for x in v.replace("\n", " ").split(",") if x.strip()]

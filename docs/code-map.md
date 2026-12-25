@@ -369,3 +369,44 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.111) `brain/planner_squad_life.py` | planner_squad_life (0.111; packages 1.7, 6.2, 1.8) |
 | (0.111) `lua/ai-soldiers.lua` | ai-soldiers (0.111; packages 1.7, 6.2, 1.8) |
 | (0.111) `tools/probes/soldier-work.lua` | soldier-work (0.111): what keeps a soldier from a civil job? READ ONLY, needs nothing but DFHack |
+| (0.112) `brain/direct_line.py` | (0.112, 2.7) The game spoken to over DFHack's own port, without starting dfhack-run for every call |
+| (0.112) `brain/dress_book.py` | How long a soldier waits to be dressed (0.112, 3.2 |
+| (0.112) `brain/features/f_asdug.py` | (0.112 6.4) A bedrooms level is lived in as it is dug (lua/ai-feat-asdug.lua) |
+| (0.112) `brain/features/f_trademore.py` | (0.112, 4.2) Clothes bought, goods kept in store to sell, each caravan written down (brain/planner_trade_more.py) |
+| (0.112) `brain/planner_dress.py` | The metal a new soldier waits for (0.112, 3.2 |
+| (0.112) `brain/planner_gates_stranded.py` | the citizens stranded outside or below brought in (split out of planner_gates_stuck in 0.112, moved unchanged) |
+| (0.112) `brain/planner_known.py` | (0.112 4.8) Known before it is asked: what the report's section `known` (lua/ai-feat-idle.lua) says an action would answer, counted by the action's own test |
+| (0.112) `brain/planner_level_needed.py` | (0.112) The level the fort needs to live |
+| (0.112) `brain/planner_mission_outcomes.py` | (0.112, 4.3 and 4.2) What a mission came to |
+| (0.112) `brain/planner_openfort.py` | (0.112, packages 4.4 and 2.10) What the open fort still left lying |
+| (0.112) `brain/planner_people_effect.py` | (0.112, 6.1) The care for the unhappy, judged man by man by the stress itself |
+| (0.112) `brain/planner_siegecraft.py` | (0.112, 5.5) An army that opens a way of its own |
+| (0.112) `brain/planner_squad_names.py` | (0.112, 7.4) Every squad has a name of its own, by the fort's character |
+| (0.112) `brain/planner_table.py` | (0.112) What stood between a full store and a glass or a good plate |
+| (0.112) `brain/planner_trade_more.py` | (0.112, 4.2) What the caravans of the night of 23-24 Dec left on the table, and every visit written down |
+| (0.112) `brain/ruler_page.py` | Three parts of the ruler's morning page (0.112, package 4.6 |
+| (0.112) `brain/ruler_ready.py` | Is the ruler's live night ready? (0.112, package 4.6) What ruler_night.before adds to its list |
+| (0.112) `brain/saga_news.py` | New kinds of events in the saga (0.112, 4.5) |
+| (0.112) `brain/window_words.py` | Words the in-game window can show whole (0.112, 7.5) |
+| (0.112) `lua/ai-army-kinds.lua` | ai-army-kinds (0.112, 5.5): who in an army on the map can open a way of their own, and where they are at it |
+| (0.112) `lua/ai-berserk-party.lua` | the party that goes to a berserk one as one, the look that starts and ends it, the report |
+| (0.112) `lua/ai-bridge-actions-lore.lua` | the actions that keep things in the save |
+| (0.112) `lua/ai-bridge-dry.lua` | DRY_OK, the actions whose dry run changes nothing |
+| (0.112) `lua/ai-bridge-state.lua` | build_state, the report built section by section |
+| (0.112) `lua/ai-builder-farms-crops.lua` | what grows where: the crops' seasons, each plot's crop set, the crops' and farms' reports |
+| (0.112) `lua/ai-builder-projects-start.lua` | start_project: a new project's site, its plan laid and its dig ordered |
+| (0.112) `lua/ai-cavern-way-build.lua` | build_step: the cavern way's gate, lever and link, one step at a time |
+| (0.112) `lua/ai-feat-asdug.lua` | ai-feat-asdug (0.112 6.4, brain/features/f_asdug.py) |
+| (0.112) `lua/ai-guests.lua` | ai-guests (0.112, packages 4.4 and 2.10) |
+| (0.112) `lua/ai-lake-cistern-step.lua` | the reserve's work, one step at a time, and its report row |
+| (0.112) `lua/ai-scenario-people.lua` | the bench's dangers that sit in one citizen |
+| (0.112) `lua/ai-society-fill.lua` | fill_shelter: which tiles of the fort the shelter's burrow covers |
+| (0.112) `lua/ai-threats-cells.lua` | moon_cell: the werebeast's, the vampire's and the insane one's cells, worked through on each call |
+| (0.112) `lua/ai-well-safety-rescue.lua` | the dwarves shut below a well's shaft: a stair planned and dug to them |
+| (0.112) `tools/both_sides.py` | (0.112 4.8) Do the brain and the bridge speak of the same things? Read from the source of both, no game |
+| (0.112) `tools/caravan_rows.py` | (0.112) Every caravan of a fort's journals as a row |
+| (0.112) `tools/dress_ledger.py` | From ore to a dressed soldier, out of a fort's journals |
+| (0.112) `tools/fight_odds.py` | (0.112, 5.7) What the squads' odds were worth |
+| (0.112) `tools/play_forward.py` | An old fort made of a real report: played on for years without a game (0.112, 3.11 and 10.1) |
+| (0.112) `tools/preset_replay.py` | How far two presets part on the same fort (0.112, 7.1) |
+| (0.112) `tools/ruler_pairs.py` | Does the live ruler earn its keep? (package 10.3) Pairs of runs from one save, judged by someone who is not told what they are |

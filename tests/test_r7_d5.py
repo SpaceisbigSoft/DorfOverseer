@@ -67,7 +67,7 @@ NAMES = {
     "_soldiers_wanted", "_stalled_days", "_stranded_rule", "_stuck_again_rule", "_stuck_before",
     "_train_mode_held", "_training_rotation", "_traits", "_trap_rule", "_uniform_weapon_rule",
     "_war_animal_rule", "_watchdog_notes", "_weapon_gaps", "_workshops_busy", "abs_tick", "agenda",
-    "ai_gates_shut", "alert_ages", "all_clear", "annotations", "asdict", "ask_player", "brew_recipe",
+    "ai_gates_shut", "alert_ages", "all_clear", "annotations", "asdict", "ask_player", 
     "brewable_counts", "brief_timeout", "called_off_ids", "can_fight", "can_post", "can_send", "held_weapons", "care_waiting", "civilian_cap",
     "cooldown_key", "crossbows_wanted", "crossing_value", "crowded_thief", "dataclass", "destroyer_gate_due",
     "effective_config", "emergency", "established", "factor", "facts_mult", "few_alert_over", "few_near",
@@ -76,7 +76,7 @@ NAMES = {
     "growth_target", "has_farms", "has_rule", "hazard_alert", "held_levels", "held_off_threats",
     "hunted_outside", "idle_hands", "idle_line", "is_ranged", "is_release", "jobs_reported", "json", "judge",
     "justice_held", "keen_lift", "labor_given", "layout_style", "level_refused", "levels_done",
-    "limit_exempt", "lockdown_released", "lone_alert_over", "lone_intruders", "machinery_wanted", "main_gate",
+    "limit_exempt", "lockdown_released", "lone_alert_over", "lone_intruders", "main_gate",
     "manager_needs_office", "masons_jammed", "masterplan", "matchup", "math", "mining_plan", "mood_kind",
     "mood_on_hand", "mood_waits", "new_history", "no_effect_wait", "no_melee_great", "no_shelter",
     "noble_room_kinds", "normalize", "note_gate_stuck", "note_gate_stuck_cycle", "note_labor_given",
@@ -113,14 +113,14 @@ NAMES = {
     "_soldier_swap", "_sortie_on", "_stalled_days", "_stranded_relook", "_stranded_rule", "_stuck_again_rule",
     "_stuck_before", "_surface_entrances", "_traits", "_trap_rule", "_watchdog_notes", "_way_in_area",
     "_way_in_doing", "_way_in_rule", "_weapon_gaps", "_wings_rule", "_workshops_busy", "abs_tick", "agenda",
-    "ai_gates_shut", "all_clear", "annotations", "ask_player", "brew_recipe", "brewable_counts",
+    "ai_gates_shut", "all_clear", "annotations", "ask_player", "brewable_counts",
     "brief_timeout", "can_fight", "can_post", "can_send", "held_weapons", "care_waiting", "cavern_wall_style", "cooldown_key", "crowded_thief",
     "destroyer_gate_due", "effective_config", "emergency", "established", "factor", "few_alert_over",
     "few_near", "few_ordinary", "field", "food_per_dwarf", "fort_years", "free_stock", "game_day",
     "gate_exhausted", "gate_invaders", "gatehouse_asked", "gatehouse_wanted", "great_present", "growth_mode",
     "growth_target", "has_farms", "has_rule", "held_off_threats", "hunted_outside", "idle_line", "is_ranged",
     "is_release", "jobs_reported", "justice_held", "labor_given", "level_refused", "levels_done",
-    "limit_exempt", "lockdown_released", "lone_alert_over", "lone_intruders", "machinery_wanted", "main_gate",
+    "limit_exempt", "lockdown_released", "lone_alert_over", "lone_intruders", "main_gate",
     "manager_needs_office", "masons_jammed", "mining_plan", "mood_kind", "mood_on_hand", "mood_waits",
     "no_effect_wait", "noble_room_kinds", "note_gate_stuck", "note_gate_stuck_cycle", "note_labor_given",
     "note_lockdown", "note_no_effect", "note_refusal", "note_second_way", "note_zone_full",
@@ -147,12 +147,12 @@ ALL = {
     "planner_gates": ["sortie_out", "_gate_rules", "_stranded_rule", "player_gate_row", "split_pieces", "stuck_rows",
     "note_gate_stuck", "note_gate_stuck_cycle", "note_second_way", "_second_way_rule", "WAY_IN_KINDS",
     "GATE_STUCK_TRIED", "STRANDED_CONFIG", "GATE_PART_RECIPES", "GATE_PART_STUCK_DAYS", "_gate_parts_rule",
-    "_free_gate_levers", "_lever_far_enough", "machinery_wanted", "_lever_hatches_ok", "_link_wanted",
-    "_lever_rule", "_trap_rule", "_gatehouse_rule", "fort_years", "destroyer_gate_due", "gatehouse_wanted",
-    "gatehouse_asked", "GATEHOUSE_WAGON", "_near_spot", "lone_intruders", "few_ordinary", "few_alert_over",
-    "few_near", "hunted_outside", "ai_gates_shut", "_Rec", "_lockdown", "lockdown_released",
-    "lone_alert_over", "_lockdown_ids", "_lockdown_cap_why", "note_lockdown", "quick_clear",
-    "PASTURE_ACTIONS", "_pasture_hold", "gate_invaders", "main_gate", "_gate_guard_rule", "_gate_dogs_rule"],
+    "_free_gate_levers", "_lever_far_enough", "_lever_hatches_ok", "_link_wanted", "_lever_rule", "_trap_rule",
+    "_gatehouse_rule", "fort_years", "destroyer_gate_due", "gatehouse_wanted", "gatehouse_asked",
+    "GATEHOUSE_WAGON", "_near_spot", "lone_intruders", "few_ordinary", "few_alert_over", "few_near",
+    "hunted_outside", "ai_gates_shut", "_Rec", "_lockdown", "lockdown_released", "lone_alert_over",
+    "_lockdown_ids", "_lockdown_cap_why", "note_lockdown", "quick_clear", "PASTURE_ACTIONS", "_pasture_hold",
+    "gate_invaders", "main_gate", "_gate_guard_rule", "_gate_dogs_rule"],
 }
 # the top-level statements of both originals at 6298b4a (imports, __all__ and
 # the module docstrings left out): how many, and the md5 of their sorted AST md5s
@@ -184,7 +184,8 @@ ALL = {
 # _lever_rule, _second_way_rule, sortie_out, quick_clear, main_gate, _gate_dogs_rule
 # (0.111, merge_up) changed: _military_rules, soldiers_wanted, _ranged_squad_rule, _lone_squad, _hazard_rules,
 # _lever_rule, _second_way_rule, sortie_out, quick_clear, main_gate, _gate_dogs_rule
-BASE_NODES = (123, "241ad02b4c5671bd9fbcc9c63741eac3")   # (0.110: sortie_out asks planner_alarm_held.relief first) (0.109.5: a squad left without a barracks gets one) (0.109.5: the trim told how many recruits are left) (0.109.5: the odds given to all_out, so days alone end a siege's wait at good odds only) (0.109: no squad of the brain beside the game's own at a berserk dwarf) (0.107: gate guards turn round for an enemy inside, squads hold the choke under attack-everything, the siege party at the edge) (0.107.1: a gate not stuck by the game's word rests; no link asked with under 2 mechanisms free) (0.106.3: note_second_way passes over one up a tree) (0.106.2: the defence floor past the civilian cap) (0.106: muster, squad ownership, gear, insane spared, gates by spot) (0.105.151 merge, items 11-19) cave_safe also counts unseen great beasts; (item11) _gate_stuck_rule: steps 2-3 in a siege for citizens shut outside with the enemy outside (planner_gate_rescue), the highest step kept (top); (R37 item4) the recall leaves the moon guard's squads too (planner_beast_hold.recall_kept); (G2+G3, 0.105.150) gate_jobs by the piece's jobs, the link fix; (G3) gatehouse_wanted: a lost gatehouse asked again (planner_gatehouse_lid); (fix148 B4/B7/B8) the traps/fortify waits doubled, the lever deadlock, the ground refusal a tile on; (0.105.143) the recall skips the beast hunt's squads; (FB fix) melee fights marked (_note_fight melee); (FB round) a forgotten beast: melee at clear odds only; (0.105.140) beasts by traits; (0.105.138) beasts inside fought; (0.105.137) attack everything keeps the safety cuts; (r36) the AI gate lever block moved to planner_military_gatelever, the stalker path
+# (0.112, merge_up) changed: machinery_wanted, _lever_rule, _way_in_rule
+BASE_NODES = (122, "bd4a032d80f5b25b03a998cea822e916")   # (0.110: sortie_out asks planner_alarm_held.relief first) (0.109.5: a squad left without a barracks gets one) (0.109.5: the trim told how many recruits are left) (0.109.5: the odds given to all_out, so days alone end a siege's wait at good odds only) (0.109: no squad of the brain beside the game's own at a berserk dwarf) (0.107: gate guards turn round for an enemy inside, squads hold the choke under attack-everything, the siege party at the edge) (0.107.1: a gate not stuck by the game's word rests; no link asked with under 2 mechanisms free) (0.106.3: note_second_way passes over one up a tree) (0.106.2: the defence floor past the civilian cap) (0.106: muster, squad ownership, gear, insane spared, gates by spot) (0.105.151 merge, items 11-19) cave_safe also counts unseen great beasts; (item11) _gate_stuck_rule: steps 2-3 in a siege for citizens shut outside with the enemy outside (planner_gate_rescue), the highest step kept (top); (R37 item4) the recall leaves the moon guard's squads too (planner_beast_hold.recall_kept); (G2+G3, 0.105.150) gate_jobs by the piece's jobs, the link fix; (G3) gatehouse_wanted: a lost gatehouse asked again (planner_gatehouse_lid); (fix148 B4/B7/B8) the traps/fortify waits doubled, the lever deadlock, the ground refusal a tile on; (0.105.143) the recall skips the beast hunt's squads; (FB fix) melee fights marked (_note_fight melee); (FB round) a forgotten beast: melee at clear odds only; (0.105.140) beasts by traits; (0.105.138) beasts inside fought; (0.105.137) attack everything keeps the safety cuts; (r36) the AI gate lever block moved to planner_military_gatelever, the stalker path
 
 
 def _defined(name: str) -> list[str]:
