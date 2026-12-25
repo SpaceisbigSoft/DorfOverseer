@@ -51,6 +51,7 @@ SPLIT += ("ai-blueprints.lua", "ai-layouts.lua")   # (r9 t8)
 SPLIT += ("ai-util.lua",)   # (r9 t9) the shared helpers: UTIL_SRC carries its parts
 SPLIT += ("ai-killers.lua",)   # (0.105.113) ai-killers-cell: the cell row's pile, keep_apart, cell, report
 SPLIT += ("ai-fights.lua",)   # (0.105.119) ai-fights-scan: beatings, cursed chokes, scan_units, the holds
+SPLIT += ("ai-lake-cistern.lua",)   # (0.112) step and report beside it
 SPLIT += ("ai-siege.lua",)   # (0.105.123) ai-siege-invite: the Rules' "Invite a siege (test)"
 
 
@@ -61,6 +62,15 @@ def split_parts(name: str) -> list[str]:
     listed = re.search(r"^PARTS = (\{[^}]*\})", hub, re.M)
     stem = name[:-4]
     return [f"{stem}-{p}" for p in re.findall(r"'([\w-]+)'", listed.group(1))] if listed else []
+
+
+def hub_src(name: str) -> str:
+    """(0.112) lua/<name> read; a hub's parts' texts handed to it in a PART_SOURCES before its first line (its
+    line numbers stay), so that a test may load the text as it did when the module was one file."""
+    parts = split_parts(name)
+    src = (LUA_DIR / name).read_text(encoding="utf-8")
+    return src if not parts else "local PART_SOURCES = {" + ", ".join(
+        f"[{_lua_string(p)}] = {_lua_string((LUA_DIR / (p + '.lua')).read_text(encoding='utf-8'))}" for p in parts) + "}; " + src
 
 
 def util_src() -> str:

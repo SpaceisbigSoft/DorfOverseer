@@ -214,8 +214,8 @@ class Bed:
 
     def __init__(self, name: str):
         import ground_world as GW
-        from lua_modules_util import module_src
-        self.name, self.src = name, module_src
+        from lua_modules_util import hub_src, module_src
+        self.name, self.src, self.hub_src = name, module_src, hub_src
         self.lua, self.B, self.W = GW.LUA, GW.B, GW.W
         self.M = self.lua.execute(LAY, self.W, self.B)
         self.gate = None
@@ -273,7 +273,7 @@ class Bed:
         env = self.lua.eval("setmetatable({}, {__index = _G})")
         env.LAST_SURVEY, env.BUILDER = self.survey, self.B
         self.lua.execute("local s, e = ...; assert(load(s, 'ai-lake-cistern', 't', e))()",
-                         (ROOT / "lua" / "ai-lake-cistern.lua").read_text(encoding="utf-8"), env)
+                         self.hub_src("ai-lake-cistern.lua"), env)
         seal = self.lua.eval("setmetatable({}, {__index = _G})")
         self.lua.execute("local s, e = ...; assert(load(s, 'ai-lake-cistern-seal', 't', e))()",
                          (ROOT / "lua" / "ai-lake-cistern-seal.lua").read_text(encoding="utf-8"), seal)
