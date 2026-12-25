@@ -141,7 +141,7 @@ def _():
         kept = Path(d) / "morning.json"
         got = morning.run([root, Path(d) / "none"], before=[kept])
         assert "Against the earlier run" in got["md"] and "Gone:" not in got["md"] and "no fort's journal there" in got["md"]
-        assert morning.run([root], since=morning.datetime(2026, 12, 25))["forts"] == []
+        assert morning.run([root], since=morning.datetime(2099, 12, 25))["forts"] == []
         box = Path(d) / "suggestions.json"
         box.write_text(json.dumps({"entries": {"k": {"id": "ab12", "rule": "lock", "state": "open", "title": "lock refused", "count": 6, "first_seen": "2026-12-20"},
                                                "l": {"id": "cd34", "rule": "other", "state": "open"}, "m": {"id": "ef56", "rule": "lock", "state": "built"}}}))

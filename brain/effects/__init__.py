@@ -39,6 +39,9 @@ BROKEN: dict[str, str] = {}           # file, or file:entry -> why it was left o
 _LOADED: dict = {}                    # folder -> the packages of it
 CLASSES = ("survival", "defence", "works")
 OVER = ("median", "last", "mean", "max", "min", "sum")
+# they look, count or say: nothing in the fort can show that they were done
+LOOKS = frozenset(("scan_entrances", "survey_water", "dismiss_alerts", "census", "blueprint_sites", "thirst_probe", "stock_look", "cavern_garden_plan",
+                   "report_status", "save_memory", "save_game", "unpause"))
 WITHIN_DAYS = 7
 HOLD_DAYS = 3
 _GOOD = re.compile(r"^\s*(<=|>=|==|=|<|>)?\s*(-?\d+(?:\.\d+)?)\s*(%?)")

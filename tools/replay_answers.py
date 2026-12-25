@@ -16,7 +16,8 @@ date and what the answers do to it. Each action type meets each of four games, o
 A loop: a rule that asks for the same thing on the same target more than TARGET_MAX times and still does at the end, or
 the same action over many targets more than ACTION_MAX times. A good rule asks a few times, then rests for a season
 and says so: "says so" marks a loop whose rule is named in a note or a held line after its tries.
-Worst first: class (survival, defence 3, works 2) x game x log2(1 + times a year). What is done daily by design
+Worst first: class (survival, defence 3, works 2) x game x log2(1 + times a year). The effect ledger plays along: what it tells the
+attempt ledger rests a rule here as in a fort. What is done daily by design
 (morning_report.ROUTINE), work orders among it, stands apart.
 
 --known: loops listed there are shown but don't fail; --write-known writes the list.
@@ -462,6 +463,11 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
         raise SystemExit(f"planner came from {planner.__file__}, not from {brain}")
     import hold_classes
     from planner_never import gate
+    try:
+        import effect_ledger                 # (0.110) since it tells the attempt ledger what never came, it is part of the play
+        from planner_config import PLANNER_CONFIG
+    except ImportError:
+        effect_ledger = PLANNER_CONFIG = None
     random.seed(0)
     answers = json.loads(gzip.decompress(Path(answers_file).read_bytes()))
     w, m, ids = read_state(path), Memory(), [90000]
@@ -483,6 +489,11 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
             _write(fn, s, a, r, crashes, day)
         undone = []
         s.pop("_day", None)
+        if effect_ledger:
+            try:
+                effect_ledger.cycle(s, "replay", PLANNER_CONFIG, m)
+            except Exception as e:  # noqa: BLE001
+                crashes.append([day, "effect_ledger", f"{type(e).__name__}: {str(e)[:200]}"])
         try:
             notes = list(planner.note_cycle(s, m) or [])
             props, more = planner.plan(s, m)
@@ -526,6 +537,8 @@ def play(tree: str, path: str, number: int, weeks: int, answers_file: str, out: 
                 undone.append((fn, json.loads(json.dumps(a, default=str)), r))
         try:
             planner.record(results, s, m)
+            if effect_ledger:
+                effect_ledger.note_actions(results, s, "replay", PLANNER_CONFIG)
         except Exception as e:  # noqa: BLE001
             crashes.append([day, "record", f"{type(e).__name__}: {str(e)[:200]}"])
     rows = [{"rule": k[0], "type": k[1], "target": k[2], "days": v, **about[k]} for k, v in asked.items()]

@@ -103,11 +103,17 @@ def _():
         play(3, 0)
         play(4, 1)
         play(5, 1)
+        assert verdicts(rows) == []                      # the days it must hold begin anew
+        play(6, 1)
         assert verdicts(rows) == ["seen"], rows()
-        play(6, 0, "grow")
-        for d, x in ((7, 1), (8, 0), (9, 0)):
+        play(7, 0, "grow")
+        for d, x in ((8, 1), (9, 0), (10, 0)):
             play(d, x)
         assert verdicts(rows) == ["seen", "undone"], rows()
+        play(20, 0, "grow")
+        for d in range(21, 27):
+            play(d, d % 2)                               # to and fro
+        assert verdicts(rows) == ["seen", "undone", "undone"], rows()
 
 
 @test("a section that failed is missing, not empty: no verdict from it but unknown")

@@ -309,7 +309,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                                  default=[])   # before note_cycle: it reads the tools
         import effect_ledger                        # (0.110) did what was ordered also happen: logs/forts/<fort>/effects.jsonl
         if autopilot:
-            for line in cycle_step(memory, state, "effects", lambda: effect_ledger.cycle(state, key, PLANNER_CONFIG)) or []:
+            for line in cycle_step(memory, state, "effects", lambda: effect_ledger.cycle(state, key, PLANNER_CONFIG, memory)) or []:
                 say(line)
         cycle_step(memory, state, "expire_adjustments", lambda: expire_adjustments(memory, state))
         from planner_fliers import note_kills
