@@ -105,6 +105,8 @@ end
 
 -- A fresh embark: the fort's first staircase (lua/ai-builder.lua found_fort).
 function act_found_fort(a)
+    -- (0.112) stairsite_ice_on when no site is asked for (else stair_site sets it)
+    if type(a.site) ~= 'table' then pcall(function() reqscript('ai-ice').ICE_GROUND_ON = a.ice ~= false end) end
     return reqscript('ai-builder').found_fort(a.dry_run == true, a.wide == true,   -- (0.105.35) wide: further out
                                              type(a.site) == 'table' and a.site or nil)   -- (0.109) chosen from the whole embark
 end

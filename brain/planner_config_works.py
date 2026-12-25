@@ -141,8 +141,8 @@ PART = {
     # ...and citizens cut off with no gate to blame (no split): dig_way_in
     "way_in_after_days": 2,             # ...once they've been out this many game days
     "way_in_min_stranded": 1,           # ...and at least this many are
-    # (merge32 review) ...refused: again in an area after 1, 2, 4 days, and after this many refusals only the Needs you;
-    # one dug there and they're still out: no more there
+    # (merge32 review) ...refused: again in an area after 1, 2, 4, then every 8 days; one dug there and they're still
+    # out: no more there
     "way_in_single_days": 3,            # ...one dwarf alone: once out this many game days
     "way_in_area_tiles": 20,            # ...an "area": within this many tiles of the last one
     # (0.105.33) a second way to the surface by design (planner_gates _second_way_rule):

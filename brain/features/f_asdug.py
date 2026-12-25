@@ -33,9 +33,9 @@ def _sec(s: dict, k: str) -> dict:
 
 def late(s: dict, memory, cfg: dict, ending: set) -> list:
     """[(project id, whole rooms, all rooms, why)] of the bedrooms levels to end where they are."""
-    wanted = _int(_sec(s, "homes").get("rooms_wanted")) or 0
-    if wanted <= 0:
-        return []
+    wanted = _int(_sec(s, "homes").get("rooms_wanted"))
+    if wanted is None and not ending or wanted is not None and wanted <= 0:
+        return []                      # (homes not read this cycle: only a level about to be given up is judged)
     open_, now, out = {p.get("id"): p for p in _l(_sec(s, "projects").get("open")) if isinstance(p, dict)}, abs_tick(s), []
     book = _d(_d(_d(getattr(memory, "ext", None)).get("dig_crew")).get("levels"))
     for r in _l(_sec(s, "asdug").get("levels")):
@@ -49,7 +49,7 @@ def late(s: dict, memory, cfg: dict, ending: set) -> list:
         still = (now - since) // TICKS_PER_DAY if since is not None and since <= now else 0
         if p["id"] in ending:
             out.append((p["id"], ready, rooms, "it was about to be given up"))
-        elif s.get("civ_alert") is True or ready < min(cfg["asdug_rooms_min"], wanted):
+        elif wanted is None or s.get("civ_alert") is True or ready < min(cfg["asdug_rooms_min"], wanted):
             continue
         elif ready >= wanted and age >= cfg["asdug_enough_days"]:
             out.append((p["id"], ready, rooms, f"there is a room for each of the {wanted} household(s) without one"))
