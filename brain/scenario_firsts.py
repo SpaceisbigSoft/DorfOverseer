@@ -72,7 +72,7 @@ SCENARIOS: dict[str, dict] = {
         "depot", "the depot hall dug, its gate seen to shut, then joined to the fort", 95,
         config={"depot_where": "inside"}),
 }
-GROUP = tuple(SCENARIOS)
+GROUP = tuple(n for n in SCENARIOS if n != "first_peace")      # (0.112: that one only when asked for by name)
 FIELD = {               # where a later report shows it
     "contact": "missions.sites.nearest[].relation of the site sent to: not NoContact (and memory missions_seen.proven)",
     "peace": "missions.send.last_by_goal.request_peace: sent; memory missions_seen.messenger_back; the relation in world.civs[] / raid_sites",

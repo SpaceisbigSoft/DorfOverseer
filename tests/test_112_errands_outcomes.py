@@ -265,6 +265,20 @@ def _():
         CFG["missions_outcomes_on"] = True
 
 
+@test("the bench's peace scene: void without an enemy in reach, a pass once he is home, played only when asked for by name")
+def _():
+    import scenario_firsts as F
+    s = fort([{**A, "owner_kind": "NomadicGroup"}])
+    row = F.READ["peace"](s, mem())
+    assert row["enemies"] == {"4": "TotalWar"} and F.lacks("peace", {"f": row, "pop": 90}) is None
+    assert F.lacks("peace", {"f": {**row, "enemies": {}}, "pop": 90}) and F.lacks("peace", {"f": {**row, "proven": None}, "pop": 90})
+    r = F.fake_read("first_peace", True, False, now=99)["good"]
+    a, b = r[0]["f"], r[-1]["f"]
+    assert "home again" in F.shown("peace", a, b, None) and F.shown("peace", a, {**b, "back": 1}, None) is None
+    assert "did not come home" in F.short_of("peace", a, {**b, "back": 1}, None)
+    assert "first_peace" in F.SCENARIOS and "first_peace" not in F.GROUP
+
+
 # --- the bridge -------------------------------------------------------------------------------------------------
 
 @test("the bridge: DF's flag is `spoils`: a delivery that isn't is tribute; the last reports' events and the fort's own dead")
