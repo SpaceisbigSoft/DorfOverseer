@@ -65,7 +65,10 @@ def rewrite(folder: Path, tales: bool = True) -> saga.Saga:
             s.march(marches[0], date_tick(marches.pop(0)["date"]))
         y, season = saga.season_of(n)
         pop = (told.get(f"story:{y}:{season}") or {}).get("pop")
-        away = -1 if tales and pop is not None and s.on_the_road(end) else None
+        old_row = told.get(f"story:{y}:{season}") or {}
+        away = old_row.get("away") if old_row.get("whole") else -1 if tales and pop is not None and s.on_the_road(end) else None
+        if not tales and isinstance(away, int) and away > 0:
+            pop -= away
         s.tell(n, pop=pop, away=away, again=True)
     s.rows.sort(key=lambda r: r["t"])
     return s

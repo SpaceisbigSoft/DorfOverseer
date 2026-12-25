@@ -213,10 +213,12 @@ function set_brain(t)
         if type(s) == 'string' then table.insert(n, s:sub(1, 100)) end
         if #n >= 6 then break end
     end
+    local had = CAM.brain.taste == true
     CAM.brain = {districts = d, news = n, at = now()}
     -- (0.106) the switch, the cast (what the saga says of a dwarf) and the last shot the brain has
     if type(t.director) == 'boolean' then CAM.brain.director = t.director end
     if type(t.taste) == 'boolean' then CAM.brain.taste = t.taste end
+    if had and CAM.brain.taste ~= true then pcall(function() reqscript('ai-camera-taste').leave(CAM) end) end
     CAM.brain.works = {}
     for id, name in pairs(type(t.works) == 'table' and t.works or {}) do
         if type(name) == 'string' then CAM.brain.works[tostring(id)] = name:sub(1, 60) end
@@ -574,6 +576,9 @@ function find_levels()
     if not ok then return end
     local first = CAM.proj == nil
     CAM.proj = CAM.proj or {}
+    local phase = {}
+    for _, p in ipairs(list) do phase[tostring(p.id)] = p.phase end
+    local function open(id) return phase[id] ~= nil and phase[id] ~= 'done' and phase[id] ~= 'failed' and phase[id] ~= 'cancelled' end
     for _, p in ipairs(list) do
         local id, a = tostring(p.id), p.area
         local was = CAM.proj[id]
@@ -582,13 +587,16 @@ function find_levels()
             local kind = tostring(p.kind or 'new')
             local work = taste() and taste().work_name(CAM, p.id)          -- (0.110) a named work, by its name
             if was == nil and (p.phase == 'dig' or p.phase == 'furnish') then
-                add_event({x = c.x, y = c.y, z = c.z, prio = 45, kind = 'event', key = 'start' .. id, cat = 'level',
+                add_event({x = c.x, y = c.y, z = c.z, prio = 45, kind = 'event', key = 'start' .. (work or id), cat = 'level',
                            label = work and ('The work on ' .. work .. ' begins') or ('The AI starts a %s level'):format(kind), sub = news_for(kind)})
             elseif was and was ~= 'done' and p.phase == 'done' then
+                local whole = work and taste().done_label(CAM, p.id, work, open)
+                if work and not whole then goto next end
                 add_event({x = c.x, y = c.y, z = c.z, prio = work and 63 or 48, kind = 'event', key = 'done' .. id, cat = 'level',
-                           label = work and (work .. ' is finished') or ('The new %s level is finished'):format(kind), sub = news_for(kind)})
+                           label = whole or ('The new %s level is finished'):format(kind), sub = news_for(kind)})
             end
         end
+        ::next::
         CAM.proj[id] = p.phase
     end
 end
@@ -871,6 +879,10 @@ local function next_tour_stop()
                         sub = (n > 0 and ('%d %s here'):format(n, n == 1 and 'dwarf' or 'dwarves')) or (working and 'at work') or nil}
             end
         end
+    end
+    if not best and taste() then
+        local who = CAM.mode == 'on' and (taste().life(CAM, HELP) or taste().anyone(CAM, HELP))
+        if who then return who end
     end
     if not best and taste() then                             -- (0.110) every stop shown often enough lately: the longest unseen
         for _, s in ipairs(CAM.tour) do

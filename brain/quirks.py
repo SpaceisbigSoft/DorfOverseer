@@ -18,7 +18,7 @@ Everything lives in the fort's culture history (kept in the save):
 from __future__ import annotations
 
 from weights import TRAIT_NAMES, data
-from util import date_tick as abs_tick
+from util import as_dict as _d, as_list, date_tick as abs_tick
 
 DAY = 1200
 LOG_MAX = 20
@@ -93,7 +93,7 @@ def facts(history: dict, stocks: dict | None, year: int, extra: dict | None = No
         wood, stone = max(0, stocks.get("wood") or 0), max(0, stocks.get("boulders") or 0)
         f["stone_per_wood"] = stone / max(1, wood)
         f["wood_per_stone"] = wood / max(1, stone)
-    eras = history.get("eras") or []
+    eras = [e for e in as_list(history.get("eras")) if isinstance(e, dict) and not e.get("event")]     # (0.110) an age is no change of style
     changes = [e.get("year", 0) for e in eras[1:]]            # the first era is the founding
     f["eras_last_2_years"] = sum(1 for y in changes if y > year - 2)
     f["eras_last_year"] = sum(1 for y in changes if y > year - 1)
@@ -161,6 +161,10 @@ def fade_text(qid: str) -> str:
     return " or ".join(parts) + hold
 
 
+def q_name(qid: str) -> str:
+    return (data()["quirks"].get(qid) or {}).get("name") or qid
+
+
 def _dict(history: dict, key: str) -> dict:
     v = history.get(key)
     if not isinstance(v, dict):
@@ -169,8 +173,10 @@ def _dict(history: dict, key: str) -> dict:
 
 
 def update(history: dict, traits: dict, stocks: dict | None, date: dict,
-           extra: dict | None = None) -> list[str]:
-    """Check every quirk; earn and lose them. Returns what changed, in words."""
+           extra: dict | None = None, goes_on: bool = False) -> list[str]:
+    """Check every quirk; earn and lose them. Returns what changed, in words.
+    goes_on: (0.110, 7.3) places as brain/character.py gives them."""
+    import character
     qs, limits = data()["quirks"], data()["quirk_limits"]
     now, year = abs_tick(date), int(date.get("year", 0))
     f = facts(history, stocks, year, extra)
@@ -208,6 +214,8 @@ def update(history: dict, traits: dict, stocks: dict | None, date: dict,
             continue
         w = watch.setdefault(qid, {})
         ok, strength, texts = _test(q["earn"], traits, f)
+        if goes_on and ok and (character.resting(history, qid, now) or _test(q["lose"], traits, f)[0]):
+            ok = False                     # it made room not long ago, or would be lost again
         if not ok:
             w.pop("earn", None)
             continue
@@ -218,11 +226,21 @@ def update(history: dict, traits: dict, stocks: dict | None, date: dict,
     last = history.get("quirk_last")
     spaced = last is None or now - last >= limits["days_between"] * DAY
     for strength, qid, texts in ready:
-        if not spaced or len(held) >= limits["max"]:
+        if not spaced or not goes_on and len(held) >= limits["max"]:
             break
         if any(c in held for c in qs[qid].get("clashes", [])):
             continue                       # waits until the other one is gone
         why = ", ".join(texts)
+        if goes_on:
+            out = character.room_for(history, held, why, limits["max"], year, now, lambda x: _d(qs.get(x)).get("rules"))
+            if out is None:
+                continue
+            if out:
+                del held[out]
+                watch.pop(out, None)
+                character.made_room(history, out, now)
+                log.append({"year": year, "quirk": out, "change": "faded", "why": f"{q_name(out)} made room for {q_name(qid)}"})
+                changes.append(f"the fort is no longer {q_name(out)}: those years are behind it")
         held[qid] = {"year": year, "why": why}
         history["quirk_last"] = now
         watch.pop(qid, None)

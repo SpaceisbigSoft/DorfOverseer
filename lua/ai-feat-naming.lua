@@ -16,7 +16,7 @@ NAMES_KEY = 'ai-overseer/names'
 NAME_MAX = 40
 HALL_TYPES = {MeetingHall = true, DiningHall = true, Barracks = true, ArcheryRange = true, Dormitory = true, Dungeon = true}
 SCREEN_WORDS = {'make contact', 'make peace', 'raid', 'pillage', 'raze', 'demand', 'conquer', 'explore', 'remove',
-                'done assigning', 'no specific orders'}
+                'rescue', 'recover', 'free captives', 'release other prisoners', 'done assigning', 'no specific orders'}
 -- the letters beyond a-z in DF's font (CP437): one it lacks would show as another sign
 LETTERS = {}
 for _, c in utf8.codes('ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜáíóúñÑß') do LETTERS[c] = true end

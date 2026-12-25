@@ -24,7 +24,7 @@ from __future__ import annotations
 import zlib
 
 import saga_words as W
-from saga import (SEASONS, article, cap, first_name, heroes, highlights, listed, parse, person, same, title, were, who)
+from saga import (SEASONS, _int, _name_key, article, cap, first_name, heroes, highlights, listed, parse, person, same, title, were, who)
 
 SPELL = 6 * 1200              # a turned dwarf's killings this long after the turning are its own
 SMALL = 40                    # a slaying under this score is small prey
@@ -55,6 +55,30 @@ def people(rows: list, part: str = "dwarf") -> list[dict]:
     return out
 
 
+class Folk:
+    """Many people to ask same() of at once (a long saga asks it of every beast)."""
+
+    def __init__(self, folk):
+        self.units, self.names, self.unitless = set(), set(), set()
+        for p in folk:
+            name = _name_key(str(p.get("name")))
+            if _int(p.get("unit")):
+                self.units.add(p["unit"])
+            else:
+                self.unitless.add(name)
+            self.names.add(name)
+
+    def __contains__(self, p: dict) -> bool:
+        name = _name_key(str(p.get("name")))
+        if _int(p.get("unit")):
+            return p["unit"] in self.units or bool(name) and name in self.unitless
+        return bool(name) and name in self.names
+
+
+def killers_of(rows: list) -> Folk:
+    return Folk(person(x, "killer") for x in rows if x["kind"] == "death")
+
+
 def _killed_in(rows: list, r: dict) -> bool:
     p = person(r, "dwarf")
     return any(x["kind"] == "death" and r["t"] <= x["t"] <= r["t"] + SPELL
@@ -68,7 +92,21 @@ def told_turning(rows: list, r: dict) -> bool:
     return first or _killed_in(rows, r)
 
 
-def small_prey(rows: list, r: dict) -> bool:
+def without_moons(rows: list) -> list:
+    """The rows, of a curse's turnings only those worth telling."""
+    deaths, out, had = [r for r in rows if r["kind"] == "death"], [], []
+    for r in sorted((r for r in rows if r["kind"] == "turned"), key=lambda r: r["t"]):
+        p = person(r, "dwarf")
+        first = not any(t < r["t"] and same(q, p) for t, q in had)
+        if first:
+            had.append((r["t"], p))
+        elif not _killed_in(deaths, r):
+            out.append(r["id"])
+    dull = set(out)
+    return [r for r in rows if r["id"] not in dull]
+
+
+def small_prey(killers: Folk, r: dict) -> bool:
     """An animal in a temper or a nameless creature that killed none of ours."""
     if r["kind"] not in ("slaying", "killing", "other_death") or (r.get("score") or 0) >= SMALL:
         return False
@@ -77,7 +115,7 @@ def small_prey(rows: list, r: dict) -> bool:
         return False
     if parse(str(d.get("name")) + ", x")["native"] and '"' in str(d.get("name")) and not str(d.get("role")).startswith("agitated"):
         return False
-    return not any(x["kind"] == "death" and same(person(x, "killer"), d) for x in rows)
+    return d not in killers
 
 
 def prey_line(t: W.Teller, rs: list) -> str:
@@ -174,7 +212,7 @@ def pop_line(t: W.Teller, rows: list, y: int, season: str, pop, away, must: bool
     if away == -1:
         return f"{pop} were at home when the season closed; the squads were still on the road."
     was = _pop_row(rows, y, season)
-    old = was.get("pop") if was.get("away") != -1 else None
+    old = was.get("pop") if was.get("whole") and was.get("away") != -1 else None
     road = f"; {away} of them are out with the squads" if isinstance(away, int) and away > 0 else ""
     if old == pop and not must and not road:
         return ""
@@ -218,7 +256,8 @@ def season_tale(rows: list, y: int, season: str, fort: str = "", pop=None, away=
     if not now:
         return ""
     now.sort(key=lambda r: r["t"])
-    prey = [r for r in now if small_prey(rows, r)]
+    killers = killers_of(rows)
+    prey = [r for r in now if small_prey(killers, r)]
     prey = prey if len(prey) > 1 else []
     skip = {r["id"] for r in prey} | {r["id"] for r in now if r["kind"] == "turned" and not told_turning(rows, r)}
     plain = [r for r in now if r["id"] not in skip]
@@ -289,11 +328,17 @@ def year_name(rows: list, y: int) -> str:
             offer(22, "the wedding")
         elif k in ("quirk", "era") and "no longer" not in r["what"] and "haunted" not in r["what"]:
             offer(12, "the " + r["what"].split(" (")[0].replace("The fort became ", "").replace("A new style of building began: ", "")
+                  .replace("An age began: The ", "")
                   .replace("the ", "", 1))
+    for kind, one, many in (("birth", "one birth", "births"), ("level", "one new level", "new levels")):
+        n = sum(1 for r in now if r["kind"] == kind)
+        if n:
+            offer(8, f"the {one if n == 1 else f'{W.num(n)} {many}'}")
     for _s, name in sorted(best, key=lambda b: -b[0]):
         if name not in had:
             return name
-    return ""
+    n = len({r.get("y") for r in rows if r["kind"] == "story" and (r.get("y") or 0) < y}) + 1
+    return f"the {nth(n)} year in the book" if now else ""      # nothing in it to name it by, or every such name had
 
 
 def curse_lines(t: W.Teller, now: list, rows: list, y: int) -> list[str]:
@@ -332,7 +377,7 @@ def war_lines(t: W.Teller, now: list, rows: list, y: int) -> list[str]:
         out.append(line + ".")
     away = [s for s in dict.fromkeys(site_of(r) for r in rows if r["kind"] == "raid" and (r.get("y") or 0) == y - 1) if s not in sites]
     if away and sites:
-        out.append(f"{listed(away)} was left alone this year.")
+        out.append(f"No squad came home from {listed(away)} this year.")
     return out
 
 
@@ -367,7 +412,8 @@ def year_tale(rows: list, y: int, fort: str = "", pop=None, away=None) -> str:
 
     def count(n, one, many):
         return f"{W.num(n)} {one if n == 1 else many}"
-    dead, arts, prey = of("death"), of("artifact"), [r for r in now if small_prey(rows, r)]
+    killers = killers_of(rows)
+    dead, arts, prey = of("death"), of("artifact"), [r for r in now if small_prey(killers, r)]
     slain = [r for r in of("slaying") if r not in prey]
     bits = [count(len(v), a, b) for v, a, b in (
         (dead, "of ours dead", "of ours dead"), (slain, "great enemy slain" if slain and slain[0]["score"] >= 60 else "enemy slain", "enemies slain"),
@@ -411,7 +457,7 @@ def year_tale(rows: list, y: int, fort: str = "", pop=None, away=None) -> str:
                    + listed([person(r, "dead").get("call") or "someone" for r in dead]) + ".")
     if isinstance(pop, int) and away != -1:
         was = _pop_row(rows, y, None)
-        old = was.get("pop") if was.get("away") != -1 else None
+        old = was.get("pop") if was.get("whole") and was.get("away") != -1 else None
         d = f", {abs(pop - old)} {'more' if pop > old else 'fewer'} than the year before" if isinstance(old, int) and old != pop else ""
         out.append(f"{pop} dwarves saw the year out{d}.")
     return " ".join(W.fix(s) for s in out)
@@ -421,15 +467,15 @@ def year_tale(rows: list, y: int, fort: str = "", pop=None, away=None) -> str:
 
 def cast_rows(rows: list) -> list:
     """The rows the cast is judged by: small prey makes nobody a hero."""
-    return [r for r in rows if not small_prey(rows, r)]
+    killers = killers_of(rows)
+    return [r for r in rows if not small_prey(killers, r)]
 
 
 def book(rows: list, fort: str) -> str:
     """saga.md: the names, the best moments, then a chapter a year."""
     from saga import story
     out = [f"# The saga of {fort}", "", "Written by the AI overseer's own records; made anew each season. No tokens.", ""]
-    big = [r for r in rows if not (r["kind"] == "turned" and not told_turning(rows, r))]
-    big = cast_rows(big)
+    big = cast_rows(without_moons(rows))
     cast = heroes(big)
     if cast:
         out += ["## Names to know", ""] + [f"- {h['line']}" for h in cast] + [""]

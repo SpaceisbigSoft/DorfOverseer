@@ -98,6 +98,13 @@ when and why it was earned, what it does, and what would make it fade.
 Restless and Traditionalist exclude each other. More quirks arrive with the
 systems they bend (see the roadmap).
 
+### After the first year (0.110, `saga_character_on`, brain/character.py)
+
+- A quirk earned by the sliders alone (Warren, Trapsmiths) has places of its own (4); the 4 above are for what the fort lived through.
+- When those are full, the oldest one held 2 years makes room for a new one, once a year at the most, and rests 4 years.
+  One that guards the fort (soldiers, traps, stores of drink, the dead laid to rest) never makes room.
+- No quirk is earned while what would end it holds.
+
 ## Customs (sliders, 0.105.29, brain/customs.py)
 
 Customs are small fixed habits a fort keeps while its sliders hold them: no
@@ -158,6 +165,13 @@ Craftsmanship, Grandeur); see [building.md](building.md#construction-010530).
 When the style changes, because you moved a slider or history pushed it, a new
 era starts, e.g. "Dark Engraved Pillared era". Levels built in each era keep
 that era's look, so an old fort shows its history. The last 12 eras are kept.
+
+**Ages** (0.110): a great event begins an age, an era in the style the fort has: a monarch, a great beast slain, a siege,
+5 dead in a year, the 50th, 100th, 150th and 200th dwarf, every 10th artifact, every 5th year, or two years without any change.
+One a year at the most. The plan opens a new wing and the design language moves on, as with any era.
+
+**Names** (0.110): each of the six forts has two words of its own for every kind of district and six for its library halls
+("The Hollow Shield Hall"). Forts begun before keep theirs.
 
 ## What the AI builds with it
 
