@@ -155,7 +155,7 @@ def _():
     assert "no citizens" in b.stage(kind="irrigation").error
 
 
-@test("bench: the farm room from a pool in the rock to its plots: passed, seven parts laid down, the pool's water its own")
+@test("bench: the farm room from a pool in the rock to its plots: passed, six parts laid down, the pool's water its own")
 def _():
     b = Bench()
     start = b.W.tick

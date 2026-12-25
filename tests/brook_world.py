@@ -61,10 +61,13 @@ function W.set(x, y, z, f)
 end
 function W.begin(dry)
   W.sim = Sim.new{tile = class, sources = W.sources, seed = 3, dry = dry or 60}
+  local wet = {}                                   -- (in order: the same run every time)
   for k, t in pairs(W.tiles) do
     local x, y, z = k:match('^(%d+),(%d+),(%d+)$')
-    if (t.depth or 0) > 0 then W.sim:kind(Sim.key(math.tointeger(x), math.tointeger(y), math.tointeger(z))) end
+    if (t.depth or 0) > 0 then table.insert(wet, Sim.key(math.tointeger(x), math.tointeger(y), math.tointeger(z))) end
   end
+  table.sort(wet)
+  for _, k in ipairs(wet) do W.sim:kind(k) end
 end
 function W.depth(x, y, z)
   local t = W.raw(x, y, z)

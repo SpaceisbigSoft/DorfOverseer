@@ -26,7 +26,7 @@ PART = {
     "waterworks_later_retry_ticks": 3 * 1200,    # (0.105.38 review) a search cut short (its time budget): 3 days on
     "waterworks_retry_ticks": 28 * 1200,  # a work refused (no site, path blocked): tried again 4 weeks on
     # (0.111 8.2) the farm room and the moat (lua/ai-waterworks-brook.lua)
-    "works_watch_on": True,            # a watcher in the game shuts a work's gate at a leak, and the farm room's at its first wet tile
+    "works_watch_on": True,            # a watcher in the game shuts a work's gate at a leak, and the farm room's once its floor is wet
     "works_trial_on": True,            # the water run through a small copy of DF's before it is dug, and again before it is let in
     "works_step_on": False,            # water standing over the farm room taken round one corner (pressure passes none): no game has shown it
     "irrigation_short_only_on": True,  # a farm room in stone only while the fort's plots are short of their target

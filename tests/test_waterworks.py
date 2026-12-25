@@ -496,7 +496,7 @@ def _():
 def _():
     class M:
         farm_failure = "no soil near the fort"
-    s = state(settings={"traits": {}})
+    s = state(settings={"traits": {}}, farms={"tiles": 20})        # (0.111) and the plots short
     props, _ = run(s, M())
     assert props and props[0].action == {"type": "water_work", "kind": "irrigation"}
 

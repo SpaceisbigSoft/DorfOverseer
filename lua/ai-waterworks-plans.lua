@@ -115,6 +115,7 @@ local function moat_for(river, river_z2, feed_max, opts, es)
         end
         for _, side in ipairs(sides) do
         local dir = side.dir
+        for _, way in ipairs({true, false}) do      -- (0.111) the feed's other way round tried too when all else of the first is refused
         n_sides = n_sides + 1
         do
             local z = side.z
@@ -141,7 +142,7 @@ local function moat_for(river, river_z2, feed_max, opts, es)
             -- its corner never at the floodgate: the tile before the gate would
             -- touch the plug diagonally and the water go round the gate
             local feed, cornered
-            for _, xfirst in ipairs({true, false}) do
+            for _, xfirst in ipairs({way}) do
                 local f = l_path(start, river, function(x, y) return ground(x, y, z) end, xfirst)
                 while f and #f > 0 do
                     local l = f[#f]
@@ -221,6 +222,7 @@ local function moat_for(river, river_z2, feed_max, opts, es)
             return p
         end
         ::next::
+        end
         end
     end
     return nil, why or 'no gate fit for a moat', nil, (n_sides > 0 and n_level == n_sides) or nil
@@ -531,7 +533,7 @@ function plan_irrigation()
                                        plug = {x = path[#path].x, y = path[#path].y, z = z, text = 'd'},
                                        room = {x1 = cx - 2, y1 = cy - 2, x2 = cx + 2, y2 = cy + 2, z = z},
                                        src = {x = wt.x, y = wt.y, z = z},
-                                       test = {mode = 'wet', z = z}}
+                                       corner = sd ~= 0 or nil, test = {mode = 'wet', z = z}}
                             if cf then
                                 -- (r2h1) fed from the river's cistern: its tiles stop the dry
                                 -- run's walk (they are the source), and it names the cistern

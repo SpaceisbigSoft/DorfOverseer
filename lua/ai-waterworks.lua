@@ -94,12 +94,6 @@ function occupants(box)
         return z >= box.z1 and z <= box.z2 and x >= box.x1 and x <= box.x2 and y >= box.y1 and y <= box.y2
     end
     pcall(function()
-        for _, u in ipairs(dfhack.units.getCitizens(true)) do
-            local x, y, z = dfhack.units.getPosition(u)
-            if x and inside(x, y, z) then out[key(x, y, z)] = 'a citizen' end
-        end
-    end)
-    pcall(function()
         for _, b in ipairs(df.global.world.buildings.all) do
             if b.z >= box.z1 and b.z <= box.z2 and b.x2 >= box.x1 and b.x1 <= box.x2
                     and b.y2 >= box.y1 and b.y1 <= box.y2 then
@@ -120,6 +114,13 @@ function occupants(box)
                     if inside_ext then out[key(x, y, b.z)] = why end
                 end end
             end
+        end
+    end)
+    -- (0.111) the citizens last: one on the work's own gate or bridge was written over by it, and that taken out again
+    pcall(function()
+        for _, u in ipairs(dfhack.units.getCitizens(true)) do
+            local x, y, z = dfhack.units.getPosition(u)
+            if x and inside(x, y, z) then out[key(x, y, z)] = 'a citizen' end
         end
     end)
     return out
@@ -764,7 +765,7 @@ function path_check(p, layout_only)
         end
         local below = T(c.x, c.y, c.z - 1)
         local here = T(c.x, c.y, c.z)
-        if below and (here == nil or here.shape == 'EMPTY' or here.shape == 'STAIR_DOWN'
+        if below and (here == nil or here.shape == 'EMPTY' or here.shape == 'STAIR_DOWN' or here.shape == 'RAMP_TOP'
                       or here.shape == 'STAIR_UPDOWN' or planned[k] and p.down and p.down[k]) then
             visit(c.x, c.y, c.z - 1)
         end

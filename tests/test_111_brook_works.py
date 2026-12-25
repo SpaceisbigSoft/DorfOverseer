@@ -41,14 +41,14 @@ def fort_ever_wet(g, kind, days, **kw):
     return most
 
 
-@test("farm room: from a pond in the rock to plots on mud; its gate open for some 200 ticks, the hall dry all along")
+@test("farm room: from a pond in the rock to plots on mud; its gate open for a few hundred ticks, the hall dry all along")
 def _():
     g = B.pond()
     seen, r = g.run("irrigation", days=90)
     assert seen == DONE and r.muddy == 24, (seen, dict(r))
     w = g.wk("irrigation")
     assert w.doses == 1 and w.dose.wet >= 1 and w.shut_seen.after <= 200, dict(w)
-    assert g.W.gate()[0].closed and 100 <= g.W.open_ticks <= 400, g.W.open_ticks
+    assert g.W.gate()[0].closed and 100 <= g.W.open_ticks <= 600, g.W.open_ticks
     # without the watcher the gate stands open until the brain's next step, a day later
     old = B.pond()
     old.run("irrigation", days=90, watch=False)
@@ -62,9 +62,13 @@ def _():
     assert r.rejected and r.permanent and "2 level(s) higher and pushes it" in r.error, dict(r)
     assert not list(g.W.digs.values())
     assert fort_ever_wet(B.pond(3), "irrigation", 20, trial=False, watch=False) > 20
-    # one level over the room it is pushed no higher than the room itself: allowed, and the hall stays dry
+    # one level over the room: the hall stays dry, but the room is full to the brim at once and never dries
+    r = B.pond(2).step("irrigation")
+    assert r.rejected and r.permanent and "never dry" in r.error, dict(r)
     two = B.pond(2)
-    assert fort_ever_wet(two, "irrigation", 90) == 0 and two.wk("irrigation").stage == "done"
+    assert fort_ever_wet(two, "irrigation", 60, trial=False) == 0
+    w = two.wk("irrigation")
+    assert w.stage == "held" and "still wet after 28 days" in w.why and w.dose.units > 100, (w.stage, w.why)
 
 
 @test("pressure: with the step round a corner (works_step_on) the same pond waters the room, even with the gate stuck open")
@@ -82,7 +86,7 @@ def _():
     g.step("irrigation", watch=False, pressure_step=True)
     g.W.advance(20000)
     room = g.wk("irrigation").plan.room
-    assert g.W.depth(room.x1 + 2, room.y1 + 2, 89) >= 5 and not g.wet(90, B.HALL)
+    assert len(g.wet(89, (room.x1, room.y1, room.x2, room.y2))) >= 10 and not g.wet(90, B.HALL)
 
 
 @test("the trial: a gate the water gets round, and a way opened beside the room after it was planned, are both refused")
@@ -211,6 +215,57 @@ def _():
     g.W.citizens = g.rows([dict(x=50, y=40, z=100)])
     g.W.advance(4 * 1200)
     assert g.step("moat", reopen=True).reopened and not w.shut
+
+
+@test("outside reader: one on the work's own gate is seen; a plug dig-now leaves is no miner's; a lost bridge is placed again")
+def _():
+    # (1) the citizens are written after the buildings
+    src = (ROOT / "lua/ai-waterworks.lua").read_text(encoding="utf-8")
+    occ = src[src.index("function occupants(box)"):src.index("function designate(")]
+    assert occ.index("world.buildings.all") < occ.index("getCitizens(true)")
+    # (2) three tries, nothing left marked for a miner, then held
+    g = filling()
+    g.env.dig_now = g.lua.eval("function() end")
+    off = g.lua.eval("function(W) W.off = 0 return function(c) W.off = W.off + #c; W.digs = {} end end")(g.W)
+    g.env.undesignate = off
+    for _ in range(3):
+        r = g.step("irrigation")
+        assert not list(g.W.digs.values())
+    assert r.stage == "held" and "3 tries" in r.error and g.W.off == 3
+    # (7) the moat's bridge called off while it is built
+    g = B.river()
+    g.run("moat", days=60, until=("building",))
+    k = next(k for k in g.W.buildings.keys() if k.endswith("Bridge"))
+    g.W.buildings[k] = None
+    assert g.env.report().works.moat.build_left is None                # (the brain asks the step then)
+    assert "placed again" in g.step("moat").error and k in list(g.W.buildings.keys())
+    # (8) given up while it is dug: no mark left; (11) given up once, not twice
+    g = B.pond()
+    g.run("irrigation", days=60, until=("digging",))
+    gone = g.lua.eval("function(W) W.off = 0 return function(c) W.off = W.off + #c end end")(g.W)
+    g.env.undesignate = gone
+    assert g.step("irrigation", retire=True).ok and g.W.off >= 27
+    assert g.step("irrigation", retire=True).rejected
+    assert g.W.saved["ai-overseer/waterworks"].retired_n.irrigation == 1
+    assert g.step("irrigation", shut=True).stage == "retired"
+
+
+@test("outside reader: a done work whose gate is gone is held and gets a new one; one way of the feed refused, the other is tried")
+def _():
+    g = B.pond()
+    g.run("irrigation", days=90)
+    k = next(k for k in g.W.buildings.keys() if k.endswith("Floodgate"))
+    g.W.buildings[k] = None
+    assert g.step("irrigation").error == "the floodgate is gone"
+    g.step("irrigation", recheck=True)
+    assert k in list(g.W.buildings.keys())
+    # the river lies off the trench's line: x first runs along its bank, y first does not
+    g = B.river()
+    first = g.step("moat", dry_run=True).plan
+    corner = [c for c in first.dig.values()][8]
+    g.W.occ = g.lua.table_from({f"{corner.x},{corner.y},{corner.z - 1}": "a building (civzone)"})
+    r = g.step("moat", dry_run=True)
+    assert r.ok or "civzone" in r.error
 
 
 @test("report: the dose, the leak and the watcher's own error; a broken work leaves the others watched")

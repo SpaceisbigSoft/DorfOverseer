@@ -8,7 +8,7 @@
 --                    run (path_check) only knows where water MAY go, not how high it is pushed.
 --   works_beat(S)    the watcher of every work with one gate (moat, irrigation, pump, one-pit magma): shuts the
 --                    gate by its lever, with no dwarf and no brain, when water gets out or somebody stands in it;
---                    shuts the farm room's gate at its first wet tile; and pulls again until a gate that must be
+--                    shuts the farm room's gate as soon as its floor is wet; and pulls again until a gate that must be
 --                    shut IS shut (a pull can fail, an item on the gate's tile keeps it open).
 --
 -- What DF does (the wiki's Pressure, Floodgate and Irrigation pages, 25 Dec 2026):
@@ -16,7 +16,8 @@
 --     through a diagonal;
 --   * a floodgate obeys its lever after a delay; until then `closed` tells the old state (gate_moving);
 --   * an item on its tile keeps a floodgate open; once it is gone the gate shuts by itself;
---   * a film of 1/7 dries, deeper water does not: a farm room filled to the brim would never be a field.
+--   * a film of 1/7 dries, deeper water does not: a farm room filled to the brim would never be a field. A pond even
+--     one level higher than the room fills it so, at once; level water runs in slowly enough for its gate.
 -- The brain's switches: works_watch_on, works_trial_on, works_step_on (planner_config_works).
 
 if not WATERWORKS_PART_LOCALS then qerror('ai-waterworks-brook is a part of ai-waterworks; run ai-waterworks') end
@@ -30,6 +31,7 @@ TRIAL_TRIES = 8         -- trials a call while a site is looked for (the chosen 
 HEAD_TILES = 1500       -- tiles of a body of water walked to find its highest level
 MOAT_SPLASH = 4         -- wet tiles of ground beside the moat that are no flood
 JAM_TICKS = 300         -- a gate told to shut and still open so long: what lies on its tile is moved off
+DOSE = 8                -- sevenths in the farm room at which its gate is shut (it takes its time: more comes in)
 DOSES_MAX = 3           -- the farm room watered so often at most
 WATCH_TICKS = {open = 10, run = 50, idle = 100}
 WATCHED = {moat = true, irrigation = true, pump = true, magma = true}
@@ -108,9 +110,9 @@ function works_trial(p)
     if p.kind ~= 'moat' and p.kind ~= 'irrigation' then return nil end
     local src = p.kind == 'moat' and p.river or p.src
     if not src then return nil end
-    local top
+    local top, stands
     if p.kind == 'moat' then top = math.max(p.pressure_top or src.z, src.z)
-    else top = math.max(src.z, water_top(src) - 1) end
+    else stands = water_top(src); top = math.max(src.z, stands - 1) end
     local function at(c) return (' at x%d y%d, elevation %d'):format(c.x, c.y, ez(c.z)) end
     local s, bad = trial_run(p, src, top, true)
     if bad then return 'the trial: with its gate shut the water would still come out' .. at(bad), top > src.z end
@@ -133,6 +135,11 @@ function works_trial(p)
         for x = p.room.x1, p.room.x2 do for y = p.room.y1, p.room.y2 do want = math.max(want, s:depth(x, y, p.room.z)) end end
     end
     if want < (p.kind == 'moat' and p.test.want or 1) then return 'the trial: too little water would get there', false end
+    -- water over the source tile pushes: the room would be full to the brim in moments, and full water never dries
+    if stands and stands > src.z and not p.corner then
+        return ('the trial: the water stands %d level(s) higher than the farm room and would fill it to the brim: it would never dry')
+            :format(stands - src.z), true
+    end
     p.trial = {steps = s.steps, top = top, depth = want}
     return nil, false
 end
@@ -197,6 +204,15 @@ function gate_clear(p)
         end
     end)
     return n
+end
+
+-- the work's pieces that do not stand on the map, not even as a site: {{x, y, z, text}}
+function works_missing(p)
+    local out = {}
+    if not building(p.gate.x, p.gate.y, p.gate.z, 'Floodgate') then table.insert(out, {x = p.gate.x, y = p.gate.y, z = p.gate.z, text = 'x'}) end
+    if not building(p.lever.x, p.lever.y, p.lever.z, 'Trap') then table.insert(out, {x = p.lever.x, y = p.lever.y, z = p.lever.z, text = 'Tl'}) end
+    for _, b in ipairs(p.builds or {}) do if not building(b.x, b.y, b.z, b.kind) then table.insert(out, b) end end
+    return out
 end
 
 ---------------------------------------------------------------------------
@@ -292,7 +308,7 @@ local function beat_one(id, wk, S, t, save)
         end
         if p.kind == 'irrigation' then
             local units, wet = room_water(p)
-            if wet > 0 then
+            if units >= DOSE then
                 S.from[id] = t
                 gate_shut(wk.lever_id, g)
                 wk.doses = (wk.doses or 0) + 1
