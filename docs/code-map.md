@@ -346,3 +346,13 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.111) `lua/ai-feat-bees.lua` | ai-feat-bees (0.111, 9.3): a hive or two by the way in, their colonies, honey, wax and mead |
 | (0.111) `lua/ai-feat-cartline.lua` | ai-feat-cartline (0.111, 9.5): one minecart line that brings stone up from a deep level |
 | (0.111) `lua/ai-feat-potash.lua` | ai-feat-potash (0.111, 9.3): one small field fertilized with potash |
+| (0.111) `brain/features/f_agreements.py` | (0.111, 4.2) What the liaison is asked to bring (brain/planner_agreements.py) |
+| (0.111) `brain/features/f_heirs.py` | (0.111, 4.3) Another taught before the last master is gone (brain/planner_heirs.py) |
+| (0.111) `brain/features/f_homeland.py` | (0.111, 4.3) A fort whose own civilisation is gone or silent (brain/planner_homeland.py) |
+| (0.111) `brain/features/f_peoples.py` | (0.111, 4.2 and 4.3) The peoples whose caravans could come (brain/planner_peoples.py) |
+| (0.111) `brain/planner_agreements.py` | (0.111, 4.2) What the liaison is asked to bring |
+| (0.111) `brain/planner_heirs.py` | (0.111, 4.3) Another taught before the last master is gone (lua/ai-feat-world.lua, section `heirs`) |
+| (0.111) `brain/planner_homeland.py` | (0.111, 4.3) A fort whose own civilisation is gone, or no longer sends anybody (lua/ai-feat-world.lua, `homeland`) |
+| (0.111) `brain/planner_peoples.py` | (0.111, 4.2 and 4.3) The peoples whose caravans could come |
+| (0.111) `lua/ai-agreements.lua` | ai-agreements (0.111, 4.2): on the liaison's Requests screen, which metals and which stones |
+| (0.111) `lua/ai-feat-world.lua` | ai-feat-world (0.111): who could follow the fort's last masters, and whether anybody is left at home |
