@@ -36,8 +36,10 @@ STORE_SHARE = 3                    -- storage takes a third of a room's floor at
 GAME = GAME or {}                  -- (tests replace these)
 GAME.items = function(list) return df.global.world.items.other[list] end
 GAME.value = function(it) return tonumber(dfhack.items.getValue(it)) or 0 end
-GAME.free = function(it) return U.item_free(it) and not dfhack.items.getHolderBuilding(it) end
-GAME.art_free = function(it) return U.item_free(it, {artifact = true}) and not dfhack.items.getHolderBuilding(it) end
+-- (0.113) one left lying in the shop that made it is free too (ai-util in_shop)
+local function lies(it) return dfhack.items.getHolderBuilding(it) == nil or U.in_shop(it) end
+GAME.free = function(it) return U.item_free(it) and lies(it) end
+GAME.art_free = function(it) return U.item_free(it, {artifact = true}) and lies(it) end
 GAME.own_art = function(it)        -- made in this fort (ai-artifacts' own reading)
     local A = reqscript('ai-artifacts')
     local a = A.record_of(it)
