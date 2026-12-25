@@ -99,8 +99,9 @@ or for all your forts; Shift-V again goes back to the culture. Details:
 
 ## The Rules tab
 
-Ctrl-Shift-O, **Rules** tab: what the AI may build and do on its own. Every
-control is listed below in the window's order, with its default. Changes are
+Ctrl-Shift-O, **Rules** tab: what the AI may build and do on its own. Point at
+a line with the mouse and the foot of the window says in a few words what it
+does (0.112; on the Army tab too). Every control is listed below in the window's order, with its default. Changes are
 saved with the fort and apply at the AI's next check.
 
 On/off switches can also be set from outside the game. Put
@@ -194,8 +195,8 @@ hall, basic workshops and stockpiles are always built when missing.
   with drink, until calm. The burrows retire themselves in a fort where
   dwarves in a tantrum are seen outside them 90% of 40+ times: DF doesn't
   hold them to a burrow (0.105.24).
-- **Tribute a civilisation asks** (0.105.0): *refuse (the sum asked can't be
-  read yet)* (the default), *always pay* or *always refuse*. It answers a
+- **Tribute a civilisation asks** (0.105.0): *always refuse* (the default)
+  or *always pay*; the setting's old value `small` refuses too. It answers a
   meeting's tribute demand. The default was meant to pay a small tribute and
   refuse a large one, but the amount the AI read was a topic index, not a
   sum, so since 0.105.48 it refuses every tribute until the sum can be read.
@@ -223,6 +224,10 @@ hall, basic workshops and stockpiles are always built when missing.
   them, are with visitors. Then they reopen and are looked at afresh. Never
   at Outsiders 100+. A location you shut is never reopened. A library the
   AI shut before item6 is opened again.
+- **Stairs down through a cavern layer** (`deep_descent`, 0.105.48; on the
+  Rules tab since 0.112): a closed stair through a cavern to the rock below,
+  with workshops down there. *On*: this fort may build it. *Deep mines* (the
+  default): only a fort with Depth and Mining ambition both 100 or more does.
 - **Construct halls, gate wings, floors** (`construct`, on, 0.105.30): the
   AI builds above ground by its sliders: the surface hall (Garden fort,
   Merchant city), the wall arms at a gatehouse (War-hold), block floors over
@@ -350,9 +355,9 @@ too. The AI makes and sends squads itself (see [military.md](military.md)).
 - **When hiding, squads wait in the shelter** (on, 0.105.0): while the AI
   hides from a great danger, the squads wait with the civilians.
 - **Weapon to make:** *battle axes* (the default), *spears* or *maces*.
-- **Invaders caught in cages:** *keep them caged* (the default), *release
-  outside (asks you)* or *put to death (asks you)*. Only keeping can be done
-  safely through DFHack; the other two are said, and the prisoners are kept.
+- **Invaders caught in cages:** *keep them caged* (the default) or *put to
+  death in the AI pit*. They can't be set free safely through DFHack, so
+  that choice left the window in 0.112 (an old `release` keeps them caged).
 - **Lock werebeasts in at the full moon** (on): a werebeast citizen is locked
   in a cell round the full moon.
 - **Seal a cavern a beast is in** (on): the way down is locked while a beast

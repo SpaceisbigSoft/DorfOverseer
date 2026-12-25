@@ -397,8 +397,9 @@ class Saga:
     def add(self, rid: str, kind: str, t: int, people: list, what: str, score: int, thread: str = "", x=None, **extra):
         if rid in self.ids:
             return None
+        from thinking import several
         row = {"v": FORMAT, "id": rid, **when(t), "kind": kind, "score": max(0, min(100, int(score))),
-               "thread": thread or rid, "people": people, "what": cap(" ".join(what.split()))}
+               "thread": thread or rid, "people": people, "what": cap(" ".join(several(what).split()))}
         if len(row["what"]) > WHAT_MAX:
             row["what"] = row["what"][:WHAT_MAX - 3].rsplit(" ", 1)[0] + "..."
         ev = x or {}

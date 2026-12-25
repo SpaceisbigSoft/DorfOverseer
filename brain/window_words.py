@@ -28,6 +28,8 @@ def plain(text, most: int, marks: bool = False):
     """`text` in letters the bridge keeps, at most `most` of them. marks: it keeps % and / there."""
     if not isinstance(text, str):
         return text
+    from thinking import several
+    text = several(text)
     for rx, word in _SAY:
         text = rx.sub(word, text)
     if not marks:
