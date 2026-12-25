@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import Proposal, TICKS_PER_DAY, abs_tick
+from planner_health_switch import health_on
 from util import int_or_none as _num
 
 CONFIG = {
@@ -27,14 +28,8 @@ MAD = {"melancholy", "raving", "berserk", "catatonic", "traumatized"}
 NO_DUMP_DAYS = 7               # a dump out of every dwarf's reach this long is moved (a gate shut for a day is none)
 
 
-def switch(cfg, name: str) -> bool:
-    """For the base rules' hook lines: one of this file's switches, with the file's own."""
-    c = _d(cfg)
-    return bool(c.get("health_on", True) and c.get(name, CONFIG.get(name, True)))
-
-
 def _on(ctx, name: str) -> bool:
-    return switch(ctx.cfg, name)
+    return health_on(ctx.cfg, name)
 
 
 def _sec(s: dict, name: str) -> dict:
@@ -226,13 +221,13 @@ def note_cycle(s, memory, cfg) -> list:
             book["no_dump"] = now
     else:
         book.pop("no_dump", None)
-    if switch(cfg, "health_moods_on"):
+    if health_on(cfg, "health_moods_on"):
         for r in mood_ends(s, book, now):
             lines.append(r)
             if r["failed"]:
                 notes.append(f"the strange mood of {r['name']} failed after {r['days']} days: it lacked {', '.join(r['missing'])}")
         lines += patients(s, book, now)
-    if switch(cfg, "health_care_on"):
+    if health_on(cfg, "health_care_on"):
         for r in CE.judge(book.setdefault("care", {}), s, now):
             lines.append(r)
             notes.append(f"care judged: {r['what'].replace('_', ' ')} {r['verdict']}: {r['need']} badly missed by {r['before']}% of the "

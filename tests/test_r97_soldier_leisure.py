@@ -240,9 +240,9 @@ CIVIC = (ROOT / "lua" / "ai-bridge-actions-civic.lua").read_text(encoding="utf-8
 POSTS = (ROOT / "lua" / "ai-society-posts.lua").read_text(encoding="utf-8")
 
 
-@test("the bridge: recreation takes soldiers 0-10 for 2-14 days; a squad back on duty lets its soldiers out at once")
+@test("the bridge: recreation takes soldiers 0-20 for 2-14 days; a squad back on duty lets its soldiers out at once")
 def _():
-    assert "int_in(a.soldiers or 0, 0, 10), int_in(a.soldier_days or 5, 2, 14)" in WORKS
+    assert "int_in(a.soldiers or 0, 0, 20), int_in(a.soldier_days or 5, 2, 14)" in WORKS
     assert "release, unhappy, soldiers, soldier_days)" in BURROWS
     assert "recreation_release_squad(id, txt)" in CIVIC and "'off duty', 1, true" in CIVIC
     assert "'recreation_release_squad'" in POSTS

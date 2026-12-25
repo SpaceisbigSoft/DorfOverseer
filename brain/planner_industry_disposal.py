@@ -159,8 +159,8 @@ def _clutter_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None
     bodies = sum(ground.get(k, 0) for k in ("CORPSE", "CORPSEPIECE", "REMAINS"))
     unburied = _d(s.get("dead")).get("unburied")
     few_bodies = bodies >= cfg["corpses_ground_min"] and unburied == 0
-    from features.f_health import switch
-    if heavy and isinstance(unburied, int) and unburied > 0 and switch(cfg, "health_bodies_on"):
+    from planner_health_switch import health_on
+    if heavy and isinstance(unburied, int) and unburied > 0 and health_on(cfg, "health_bodies_on"):
         return             # (0.110) the bridge spares their corpses then, but not the loose parts of them
     if not (heavy or few_bodies):
         return

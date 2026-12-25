@@ -113,7 +113,7 @@ local function jobs(zs)
         local j = link.item
         local r = j and JOBS[df.job_type[j.job_type] or '']
         if r and read(function() return dfhack.job.getWorker(j) == nil end) ~= false then
-            local u = read(function() return dfhack.job.getGeneralRef(j, df.general_ref_type.UNIT_PATIENTREF):getUnit() end)
+            local u = read(function() return dfhack.job.getGeneralRef(j, df.general_ref_type.UNIT_PATIENT):getUnit() end)
             if u then
                 local bled = bleeds(u)
                 if bled or r == 1 then table.insert(out, {job = j, bled = bled, blood = blood(u), rank = r}) end

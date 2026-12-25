@@ -192,8 +192,8 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
     mts = mtd.get("badly_soldiers")
     mt = _int(mts) if isinstance(mts, int) else _int(mtd.get("badly"))
     cit = max(1, int(_d(s.get("dwarves")).get("total") or 0))
-    from features.f_health import switch
-    worst_first = switch(cfg, "health_soldiers_on")
+    from planner_health_switch import health_on
+    worst_first = health_on(cfg, "health_soldiers_on")
     # (0.110 6.2) the worst need decides: A, 258: 26 soldiers badly wanted to train, 34 friends, drink or prayer, and
     # the first alone kept every squad at it
     if mt >= max(5, cit * float(cfg.get("train_all_share", 0.15))) and not (worst_first and short > mt):

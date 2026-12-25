@@ -768,7 +768,7 @@ def _():
     assert p and p[0].action == {"type": "start_project", "kind": "workshops", "shops": ["Butchers"]}, props
     props, _ = run(fort(section(butchery={"corpses": 37, "butchers": 58}), shops={"Butchers": 3}))
     assert not by(props, "butchery_shop")
-    props, _ = run(fort(section(butchery={"corpses": 10, "butchers": 58}), shops={"Butchers": 1}))
+    props, _ = run(fort(section(butchery={"corpses": 9, "butchers": 58}), shops={"Butchers": 1}))     # (0.110 2.4: from 10 a shop, was 25)
     assert not by(props, "butchery_shop")
 
 

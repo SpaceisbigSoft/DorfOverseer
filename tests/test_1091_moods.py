@@ -92,7 +92,7 @@ def _():
         s = fort()
         s["supplies"]["sand_layers"] = sand
         w = {x["key"]: x["count"] for x in MK.stock_wants(s, CFG)}
-        assert w == {"CLOTH:SILK": 3, "ROUGH:GLASS:GREEN": 3}, w
+        assert w == {"CLOTH:SILK": 5, "ROUGH:GLASS:GREEN": 4}, w      # (0.110 1.12) 3 and 3 before: some are put by
 
 
 @test("a mood's glass is asked by its own kind")

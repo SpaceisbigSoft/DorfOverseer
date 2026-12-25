@@ -30,9 +30,6 @@ def rediag_allowed(bed: dict, cfg: dict) -> bool:
     """The re-diagnosis trial: on in the config, and not after
     bed_rest_rediag_give_up failures with none helped (the bridge keeps the
     counts in the save)."""
-    from features.f_health import switch
-    if switch(cfg, "health_wounded_on"):
-        return False           # (0.110 2.9, decided) 3 tried, none helped: an old infection DF counts treated is left alone
     st = _d(bed.get("stats"))
     failed, helped = int(st.get("rediag_failed") or 0), int(st.get("rediag_helped") or 0)
     return bool(cfg["bed_rest_rediag"]) and not (failed >= cfg["bed_rest_rediag_give_up"] and helped == 0)

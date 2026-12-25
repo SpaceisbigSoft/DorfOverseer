@@ -57,7 +57,7 @@ env.dfhack = {df2utf = function(s) return s end, units = {getReadableName = func
   job = {getWorker = function(j) return j.worker end, getGeneralRef = function(j) return j.patient and {getUnit = function() return j.patient end} or nil end},
   matinfo = {decode = function(it) return {getToken = function() return it.tok end} end}}
 env.df = {unit = {find = function(id) return W.units[id] end}, item = {find = function(id) for _, l in pairs(W.items) do for _, it in ipairs(l) do if it.id == id then return it end end end end},
-  mood_type = {Fell = 4}, general_ref_type = {UNIT_PATIENTREF = 1}, job_type = {'RecoverWounded', 'Suture', 'Sleep'},
+  mood_type = {Fell = 4}, general_ref_type = {UNIT_PATIENT = 1}, job_type = {'RecoverWounded', 'Suture', 'Sleep'},
   global = {world = {items = {other = W.items}, jobs = {list = {}}}}}
 env.reqscript = function(n)
   if n == 'ai-util' then return U end
@@ -193,7 +193,8 @@ def _():
     assert acts == [{"type": "wounded_first"}] and "55% of the blood" in notes[0]
     assert ask(FH.wounded_rule, real(wounded=sec), health_wounded_on=False) == ([], [])
     from planner_bedrest import rediag_allowed
-    assert not rediag_allowed({"stats": {}}, PLANNER_CONFIG) and rediag_allowed({"stats": {}}, dict(PLANNER_CONFIG, health_wounded_on=False))
+    assert rediag_allowed({"stats": {}}, PLANNER_CONFIG)      # three tries a fort (bed_rest_rediag_give_up), then left alone
+    assert not rediag_allowed({"stats": {"rediag_failed": 3}}, PLANNER_CONFIG)
     from planner_care import _infection_rule
     props = []
     _infection_rule({"infection": {"infected": 4, "untreated": 4, "hospital_zones": 1, "diagnosers": 0, "failed": 99, "helped": 0}},
