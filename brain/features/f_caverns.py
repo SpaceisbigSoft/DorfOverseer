@@ -5,6 +5,7 @@ workers called up, no hunt through a seal, no cages against forgotten beasts
 
 from __future__ import annotations
 
+import planner_cavern_choke as K
 import planner_cavern_wood as C
 import planner_cavern_ways as W
 import planner_seal_doors as D
@@ -29,6 +30,12 @@ FEATURE = {
         "caverns_open_on": True,              # (0.110 5.8) the way opened for good: a waiting dig job counts, builders reach it, more places
         "caverns_door_told_on": True,         # (0.109.5) a door of the seal found open: a journal line; Needs you when it won't shut
         "caverns_switches_cooldown_ticks": 100,
+        "caverns_choke_on": False,            # (0.110 5.9) crossbows beside the way's tunnel: off until the bench's beast_choke has passed
+        "caverns_choke_min_citizens": 30,
+        "caverns_choke_build_cooldown_ticks": 300,
+        "caverns_choke_open_cooldown_ticks": 100,
+        "caverns_choke_post_cooldown_ticks": 100,
+        "caverns_choke_shut_cooldown_ticks": 100,
         "caverns_wood_on": True,              # (0.110 5.8) a few trees by its door felled while the way is open for silk
         "caverns_wood_trees": 6,
         "caverns_wood_days": 1.5,             # ...marked in the first days of an opening only (it lasts 3 at most)
@@ -36,10 +43,12 @@ FEATURE = {
         "caverns_wood_cooldown_ticks": 1200,
         "caverns_wood_stop_cooldown_ticks": 300,
     },
-    "rules": [("late", W.way_recall), ("late", D.not_shut), ("works", C.fetch), ("filter", W.no_hunt_opening)],
-    "classes": {"caverns_switches": "defence", "caverns_wood": "expansion", "caverns_wood_stop": "survival"},
+    "rules": [("late", W.way_recall), ("late", D.not_shut), ("works", C.fetch), ("late", K.choke), ("filter", W.no_hunt_opening), ("filter", K.keep)],
+    "classes": {"caverns_switches": "defence", "caverns_wood": "expansion", "caverns_wood_stop": "survival",
+                "caverns_choke_build": "expansion", "caverns_choke_open": "defence", "caverns_choke_post": "defence",
+                "caverns_choke_shut": "defence", "cavern_choke": "defence"},
     "sections": {"caverns": {}},
-    "words": {"caverns_switches": "set the cavern rules"},
+    "words": {"caverns_switches": "set the cavern rules", "cavern_choke": "the crossbows' gallery beside the cavern way: build, open or shut it"},
     "themes": {"caverns_switches": "a guarded way onto the cavern floor", "caverns_wood": "fell cavern trees for wood",
                "caverns_wood_stop": "call the woodcutters back"},
     "note_cycle": _note_cycle,

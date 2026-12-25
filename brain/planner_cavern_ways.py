@@ -141,6 +141,9 @@ def way_recall(s: dict, ctx, proposals: list, notes: list) -> None:
     n = _d(w).get("beyond")
     if not w or w.get("gate") != "open" or not isinstance(n, int) or n <= 0:
         return
+    from planner_cavern_choke import holds
+    if holds(s):
+        return                                   # (5.9) the squad on its stair: the drawbridge is up
     if rock_holds(cfg, w) and w.get("state") != "breaching":
         # (0.110) still rock before the cavern: whoever is in the way is its own builder (B: 29 calls up).
         # (r2) not while the last tile is dug: that miner may be through it any moment

@@ -553,6 +553,8 @@ local function watch_tick()
         if not d.plan or not d.lever_id or not d.hatch_id then CW_WATCH.on = false; return end
         local h = df.building.find(d.hatch_id)
         if not h then CW_WATCH.on = false; return end
+        local okc, held = pcall(function() return reqscript('ai-choke').holds() end)      -- (0.110 5.9) its hatch open for the gallery, the bridge up
+        if okc and held == true then return end
         -- (fb round) open while either piece is
         local st = status(d)
         if st.closed or (door_flags(h).closed and not (st.bridge_linked and not st.bridge_up)) then

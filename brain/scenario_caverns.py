@@ -3,6 +3,8 @@
     cavern_open  best on a copy whose way is part built (B, 24 Dec: one tile short): the AI finishes it by itself,
                  then a forgotten beast is set down 8-20 tiles beyond its door. Pass: the way's gate shut within
                  a day of it and still shut at the end, nobody beyond it, nobody dead
+    beast_choke  the way built, then the gallery beside it (its switch on for this copy alone), then a forgotten beast.
+                 Pass: it dies with the squad at the openings; a beast that breathes or webs is void (nobody is let down)
     beast_drop   the way built, then the Drop over its tunnel (its switch on for this copy alone), then a
                  forgotten beast beyond the door. Pass: that beast killed by the FALL, by the Drop's own record
 
@@ -27,6 +29,12 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("beast_cavern", {}), "when": {"ready": "drop", "days": 168}, "days": 28,
         "config": {"drop_on": True, "drop_min_citizens": 7},
         "rule": {"kind": "dropfall", "deaths_max": 0}},
+    "beast_choke": {
+        "about": "the AI digs a gallery beside its cavern way, then a forgotten beast beyond the door: shot dead from behind the "
+                 "openings within 28 days, nobody lost",
+        "stage": ("beast_cavern", {}), "when": {"ready": "choke", "days": 168}, "days": 28,
+        "config": {"caverns_choke_on": True, "caverns_choke_min_citizens": 7},
+        "rule": {"kind": "chokekill", "deaths_max": 0}},
 }
 
 
@@ -60,6 +68,8 @@ def note(tr, f: dict, t: int) -> None:
                 tr.note("the cavern way stands open with the beast about")
             got["open_late"] = True
         got["now"], got["beyond"] = shut, w.get("beyond")
+    elif kind == "chokekill":
+        _note_choke(tr, f)
     elif kind == "dropfall":
         d = _facts(f, "drop")
         if d is None:
@@ -80,6 +90,41 @@ def note(tr, f: dict, t: int) -> None:
             got.update({"in": True, "result": fired["result"], "cause": fired.get("cause")})
             tr.note(f"the slab's fall: {fired['result']}", fell_ticks=fired.get("fell_ticks"),
                     killed_ticks=fired.get("killed_ticks"), pulls=fired.get("pulls"), cause=fired.get("cause"))
+
+
+def _note_choke(tr, f: dict) -> None:
+    c = _facts(f, "choke")
+    if c is None:
+        return
+    got = getattr(tr, "choke", None)
+    if got is None:
+        got = tr.choke = {"manned": None, "near": False, "unsafe": None}
+    if c.get("target"):
+        got["near"] = True
+    got["unsafe"] = c.get("unsafe") or got["unsafe"]
+    if c.get("hatch") and c.get("hatch_for") == "fight" and (c.get("inside") or 0) > 0 and got["manned"] is None:
+        got["manned"] = tr.day()
+        tr.note("the squad is down by the gallery", inside=c.get("inside"))
+
+
+def _chokekill(tr, rule: dict, final: bool):
+    got = getattr(tr, "choke", None)
+    if got is None:
+        return ("void", ["the gallery could not be read after the staging"]) if final or tr.day() > 1 else None
+    if "resolved" in tr.steps:
+        if set(tr.over.values()) != {"dead"}:
+            return "void", ["the beast left or was caught: not shot"]
+        if got["manned"] is None or tr.day(tr.steps["resolved"]) < got["manned"]:
+            return "void", ["the beast died with nobody seen in the gallery: not known to be shot"]
+        return "pass", [f"the beast died with the squad at the openings since day {got['manned']} (the log says of what)"]
+    if not final:
+        return None
+    if tr.lost():
+        return "void", ["the staged beast could no longer be found"]
+    if got["manned"] is None and got["unsafe"]:
+        return "void", [f"no squad was let down, rightly: {got['unsafe']}"]
+    return "fail", ["the beast lives; " + (f"the squad stood there from day {got['manned']}" if got["manned"] is not None else
+                                           "it was near the way and no squad came" if got["near"] else "it never came near the way")]
 
 
 def _wayshut(tr, rule: dict, final: bool):
@@ -139,14 +184,14 @@ def _dropfall(tr, rule: dict, final: bool):
                     f"the Drop stood armed and the beast never came in, in {tr.day():.0f} days"]
 
 
-KINDS = {"wayshut": _wayshut, "dropfall": _dropfall}
+KINDS = {"wayshut": _wayshut, "dropfall": _dropfall, "chokekill": _chokekill}
 
 
 def fake_script(name: str, play: str) -> dict:
     """A made-up run's story (scenario_fake)."""
     s = {"place": True, "die": [], "room": 3, "lured": 2, "shut": 0.4, "sealed": name == "cavern_open"}
     if play == "fail":
-        s.update({"cavern_open": {"shut": None}, "beast_drop": {"lured": None}}[name])
+        s.update({"cavern_open": {"shut": None}, "beast_drop": {"lured": None}, "beast_choke": {"lured": None}}[name])
     elif play == "void":
         s["room"] = None
     return s
@@ -154,6 +199,8 @@ def fake_script(name: str, play: str) -> dict:
 
 def fake(name: str, ready: bool, shut: bool, fell: bool, staged: list) -> dict:
     return {"cavern_way": {"state": "ready" if ready else "breach", "shut": shut or not staged, "beyond": 0},
+            "choke": {"state": "ready" if ready else "building", "stage": "ready" if ready else "carve",
+                      **({"target": {"id": staged[0]}, "hatch": True, "hatch_for": "fight", "inside": 5} if staged else {})},
             "drop": {"state": ("resting" if fell else "armed" if staged else "ready") if ready else "building", "stage": "ring",
                      "inside": staged if fell else [], "bait": "animal",
                      "fired": {"beast": staged[0], "result": "killed", "cause": "CAVEIN", "fell_ticks": 4, "pulls": 1}
