@@ -19,16 +19,16 @@ from util import int_or_none as _int
 ERRANDS = ("explore", "recover_artifact")
 
 
-def _num(v):
+def _party_num(v):
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
 def _power(q: dict) -> float:
-    return _num(_d(q.get("power")).get("power")) or 0.0
+    return _party_num(_d(q.get("power")).get("power")) or 0.0
 
 
 def fit(q: dict, cfg: dict) -> bool:
-    skill = _num(_d(q.get("power")).get("skill"))
+    skill = _party_num(_d(q.get("power")).get("skill"))
     return ((_int(q.get("members")) or 0) >= int(cfg.get("min_squad_to_fight", 3))
             and (skill is None or skill >= float(cfg.get("missions_party_skill", 3.0))))
 
@@ -41,7 +41,7 @@ def party(s: dict, cfg: dict, target: dict, squads: list) -> list:
     goal = target.get("goal")
     if goal in ERRANDS:
         return able[-1:]
-    need = _num(target.get("need"))
+    need = _party_num(target.get("need"))
     if need is None or goal == "rescue":
         return able
     enough = need * float(cfg.get("raid_ratio", 2.0)) * float(cfg.get("missions_party_enough", 3.0))
