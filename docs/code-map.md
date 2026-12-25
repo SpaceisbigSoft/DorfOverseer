@@ -366,3 +366,6 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.111) `lua/ai-lurkers.lua` | ai-lurkers (0.111): who hides among the dwarves, or creeps up to them |
 | (0.111) `lua/ai-scenario-works.lua` | ai-scenario-works (0.111, package 8.1): the works bench |
 | (0.111) `lua/ai-waterworks-brook.lua` | ai-waterworks-brook (0.111, 8.1 and 8.2) |
+| (0.111) `brain/planner_squad_life.py` | planner_squad_life (0.111; packages 1.7, 6.2, 1.8) |
+| (0.111) `lua/ai-soldiers.lua` | ai-soldiers (0.111; packages 1.7, 6.2, 1.8) |
+| (0.111) `tools/probes/soldier-work.lua` | soldier-work (0.111): what keeps a soldier from a civil job? READ ONLY, needs nothing but DFHack |
