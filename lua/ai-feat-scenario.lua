@@ -864,7 +864,7 @@ do
         assert(loadfile(path, 't', _ENV))()
     end
 end
-if PEOPLE_VERSION ~= PART_VERSION then PART_VERSION = tostring(PEOPLE_VERSION) end     -- (one left behind shows in stale_parts)
+if PART_VERSIONS['ai-scenario-people'] ~= PART_VERSION then PART_VERSION = tostring(PART_VERSIONS['ai-scenario-people']) end     -- (one left behind shows in stale_parts)
 local mood, thirst, berserk = SCENARIO_LOCALS.mood, SCENARIO_LOCALS.thirst, SCENARIO_LOCALS.berserk
 
 RAID_MAX = 30                   -- ai-spawn's SPAWN_MAX

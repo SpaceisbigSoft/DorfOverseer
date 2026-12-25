@@ -88,7 +88,8 @@ def probe(brain: Path) -> dict:
     if r.returncode or "\n@@" not in r.stdout:
         raise SystemExit(f"BROKEN  the planner in {brain} does not import:\n{r.stderr[-2500:]}")
     got = json.loads(r.stdout.rsplit("\n@@", 1)[1])
-    got["nodes"] = [n for o in FAMILY for f in [o] + FAMILY[o] for n in nodes(brain / f"{f}.py")]
+    got["nodes"] = [n for o in FAMILY for f in [o] + FAMILY[o]
+                    if (brain / f"{f}.py").exists() for n in nodes(brain / f"{f}.py")]      # (0.112) a part split off since the base
     return got
 
 

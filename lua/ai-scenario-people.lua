@@ -4,7 +4,7 @@
 -- environment, so every name here is reqscript('ai-feat-scenario').name and the names defined there are in reach.
 
 if not SCENARIO_LOCALS then qerror('ai-scenario-people is a part of ai-feat-scenario; run ai-feat-scenario') end
-PEOPLE_VERSION = '0.110.0'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-scenario-people'] = '0.110.0'   -- bumped with BRIDGE_VERSION
 
 local try, reject, plain_name, outside, group, interior_group, were_cursed, usable, stock, count_of, danger_about, moody, drop_job = SCENARIO_LOCALS.try, SCENARIO_LOCALS.reject, SCENARIO_LOCALS.plain_name, SCENARIO_LOCALS.outside, SCENARIO_LOCALS.group, SCENARIO_LOCALS.interior_group, SCENARIO_LOCALS.were_cursed, SCENARIO_LOCALS.usable, SCENARIO_LOCALS.stock, SCENARIO_LOCALS.count_of, SCENARIO_LOCALS.danger_about, SCENARIO_LOCALS.moody, SCENARIO_LOCALS.drop_job   -- the hub's locals
 

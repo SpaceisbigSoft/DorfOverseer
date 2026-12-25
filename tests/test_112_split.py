@@ -74,7 +74,7 @@ def _():
         for pair in given.split(", "):
             assert env[tab][pair.split(" = ")[0]] is not None, (hub, pair)
         if hub == "ai-feat-scenario":
-            assert env.PART_VERSION == env.PEOPLE_VERSION == version
+            assert env.PART_VERSION == env.PART_VERSIONS[part] == version
         else:
             assert dict(env.PART_VERSIONS.items()) == {hub: version, part: version}, hub
 
