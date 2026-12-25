@@ -610,6 +610,11 @@ def _glass_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     a glass furnace (and a wood furnace when there's no fuel), a sand zone on
     sand the dwarves reach, charcoal for fuel, bags filled with sand at the
     furnace, then the crafts. Only where the geology has sand."""
+    import planner_glass                    # (0.111 magma) glass for what is short; obsidian
+    planner_glass.obsidian(s, cfg, proposals)
+    if planner_glass.on(cfg):
+        planner_glass.rule(s, cfg, proposals, notes)
+        return
     sup = _d(s.get("supplies"))
     layers, zones = _l(sup.get("sand_layers")), int(sup.get("sand_zones") or 0)
     if not layers and not zones:

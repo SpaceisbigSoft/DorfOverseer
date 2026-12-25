@@ -439,7 +439,7 @@ function step(kind, opts)
             if b.lock then lock_hatch(bb.id) end
             if b.kind == 'Bridge' then wk.bridge_id = bb.id end
         end
-        local r = link(l.id, g.id, p.style == 'hall' and mechanism_safe or nil)
+        local r = link(l.id, g.id, p.kind == 'magma' and mechanism_safe or nil)
         if not r.ok then return r end
         wk.lever_id, wk.gate_id = l.id, g.id
         return advance('linking')
@@ -449,7 +449,7 @@ function step(kind, opts)
             if link_pending(wk.lever_id) or dry then return wait('the lever is being linked to the floodgate') end
             wk.relinks = (wk.relinks or 0) + 1
             if wk.relinks > 3 then return hold('the lever\'s link to the floodgate was lost 3 times: the AI retires it') end
-            local r = link(wk.lever_id, wk.gate_id, p.style == 'hall' and mechanism_safe or nil)
+            local r = link(wk.lever_id, wk.gate_id, p.kind == 'magma' and mechanism_safe or nil)
             save()
             if not r.ok then return r end
             return wait('the link was lost: asked for again')
@@ -874,7 +874,7 @@ function report()
                 if n == 0 and not seg and p.dig2 and wk.dig2 then n = left_to_dig(p.dig2) end
                 row.dig_left = n
                 -- (R29 W3) magma: dug, it waits for magma-safe parts the brain then orders
-                if n == 0 and not seg and wk.kind == 'magma' then row.magma_parts = magma_parts() end
+                if n == 0 and not seg and wk.kind == 'magma' then row.magma_parts, row.magma_stones = magma_parts(), magma_safe_stones() end
                 -- (0.109 u3) tiles whose designation the game took off (warm stone found): the brain asks the step again
                 if n > 0 and (p.style == 'hall' or marks_again()) then row.dig_again = #forge_undesignated(seg and seg_cells(p, wk.seg or 1) or p.dig) end
             elseif wk.stage == 'building' and p.gate and p.lever then

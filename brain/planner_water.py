@@ -148,7 +148,7 @@ def magma_soldiers_wait(s: dict, cfg: dict) -> str | None:
     z_low = _fort_z_low(w)
     opens = False
     for b in _l(w.get("waters")):
-        if not isinstance(b, dict) or b.get("kind") != "magma" or b.get("blocked"):
+        if not isinstance(b, dict) or b.get("kind") != "magma" or b.get("blocked") or forge.spot(b, cfg):
             continue
         if _too_deep(z_low, _d(b.get("top")).get("z", _d(b.get("nearest")).get("z"))):
             continue
@@ -186,7 +186,7 @@ def magma_choice(s: dict, cfg: dict) -> tuple[str, bool]:
         return _too_deep(z_low, z)
 
     top = _d(_d(w.get("magma")).get("top_nearest"))
-    if top and not too_deep(top.get("z")):
+    if top and not too_deep(top.get("z")) and not forge.spot_at(w, top, cfg):
         return "near", False
     if not far_on(cfg):
         return "", False
@@ -194,7 +194,7 @@ def magma_choice(s: dict, cfg: dict) -> tuple[str, bool]:
     mode = player_rules(s)["open_caverns"]
     cands = []
     for b in _l(w.get("waters")):
-        if not isinstance(b, dict) or b.get("kind") != "magma" or b.get("blocked"):
+        if not isinstance(b, dict) or b.get("kind") != "magma" or b.get("blocked") or forge.spot(b, cfg):
             continue
         z = _d(b.get("top")).get("z", _d(b.get("nearest")).get("z"))
         if too_deep(z):
@@ -442,7 +442,7 @@ def _work_notes(id_: str, row: dict, s: dict, proposals: list, notes: list, floo
                                   (f"the pump stack's reservoir isn't rising" if row.get("stalled") else
                                    f"the pump stack's {row.get('manual')} screw pump(s) are set to be worked by hand")
                                   + f": put {n} dwarf(s) on the pump operator labour (one a pump)", 3))
-    _parts_orders(kind, row, s, stage, words, proposals, notes)
+    _parts_orders(kind, row, s, stage, words, proposals, notes, cfg)
     for part, key in (("floodgate", "floodgates_free"), ("mechanisms", "mechanisms_free")):
         if row.get(key) == 0 and stage == "building":
             notes.append(f"{words} waits for {part} (none free)")
@@ -478,7 +478,8 @@ def _queued(s: dict, recipe: str) -> bool:
     return not isinstance(s.get("orders"), list) or queued(s, {recipe}) > 0
 
 
-def _parts_orders(kind, row: dict, s: dict, stage, words: str, proposals: list, notes: list) -> None:
+def _parts_orders(kind, row: dict, s: dict, stage, words: str, proposals: list, notes: list,
+                  cfg: dict | None = None) -> None:
     """(R29 W3) A work waiting on a part nobody makes: the order for it.
     Building: each piece still unbuilt (the report's `build_wait`) whose part
     has none free and none carried to a job, and no order queued. Magma, dug:
@@ -505,7 +506,12 @@ def _parts_orders(kind, row: dict, s: dict, stage, words: str, proposals: list, 
             recipe, what = MAGMA_PART_RECIPES[key]
             if short <= 0 or _queued(s, recipe):
                 continue
-            proposals.append(Proposal(f"waterworks_{kind}", {"type": "work_order", "recipe": recipe, "amount": short},
+            stone = forge.stone_for(row, short, cfg)
+            if stone is None:
+                notes.append(f"{words} is dug and waits for {short} magma-safe {what}(s): no stone that stands magma lies free")
+                continue
+            proposals.append(Proposal(f"waterworks_{kind}", {"type": "work_order", "recipe": recipe, "amount": short,
+                                                             **({"material": stone} if stone else {})},
                                       f"{words} is dug and waits for {short} magma-safe {what}(s): a mason makes "
                                       "them of stone", 4, is_order=True))
 
@@ -630,12 +636,14 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     choice, opens = magma_choice(s, cfg) if shop else ("", False)
     hall = shop and forge.on(cfg)
     if hall:                       # (0.109 u3) the magma forge hall: any pipe, volcano, pool or sea a hall can be led from
-        choice, opens = forge.choice(s), False
+        choice, opens = forge.choice(s, cfg), False
     wait = magma_soldiers_wait(s, cfg) if shop and not choice else None
     if shop and rules_["magma_workshops"] and (mg or choice or wait) and eng > -150:
         id_ = f"magma:{shop}"
         if not choice:
-            if wait:
+            if forge.only_spots(s, cfg):
+                say_fact(s, memory, notes, "magma", forge.only_spots(s, cfg), cfg=cfg)
+            elif wait:
                 notes.append(wait)
             elif near_magma_too_deep(s):
                 say_fact(s, memory, notes, "magma", f"magma was found, but deeper than a stair reaches ({MAGMA_STAIR_MAX} levels under "

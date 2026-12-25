@@ -31,6 +31,66 @@ FORGE_LEVELS = 6           -- a pipe is tapped this many levels over or under wh
 FORGE_SECONDS = 3          -- the search's time where it is not spread over calls (ai-slices hunt)
 FORGE_WANT = 4             -- magma this deep (of 7) under every hole before a shop is placed
 FORGE_PROOF_DAYS = 28      -- the gate not proven, or the breach dry, this long: held
+MAGMA_VOLUME_ON = true     -- (0.111) magma is weighed before a work is dug to it (false: any one tile will do, as before)
+MAGMA_SPOT = 100           -- less than this (7 = a full tile): no work is led from it (brain/planner_magma_forge.py SPOT)
+MAGMA_SHARE = 2            -- a body holds this many times what the work takes, so it still stands at the breach after
+
+---------------------------------------------------------------------------
+-- (0.111) How much magma there is. Fort B, 25 Dec: every magma body over the sea was ONE tile in a cavern (volume 7):
+-- a gate, a pit and a cavern opened for a pit that could never fill to 4/7.
+---------------------------------------------------------------------------
+
+-- a body too small for any work; one with no volume read is never called so (an old survey)
+function magma_spot(b)
+    local v = type(b) == 'table' and tonumber(b.volume)
+    return MAGMA_VOLUME_ON and v ~= nil and v < MAGMA_SPOT
+end
+
+-- the near box's highest magma (a tile, not a body): is the body it belongs to a spot? Any other body on its own
+-- tile or none known: no
+function magma_spot_at(w, m)
+    for _, b in ipairs(type(w) == 'table' and type(w.waters) == 'table' and w.waters or {}) do
+        for _, t in ipairs({type(b) == 'table' and b.kind == 'magma' and b.top or false, type(b) == 'table' and b.kind == 'magma' and b.nearest or false}) do
+            if t and m and t.x == m.x and t.y == m.y and t.z == m.z then return magma_spot(b) end
+        end
+    end
+    return false
+end
+
+-- why a body can't fill a plan's channel, or nil
+local function too_little(b, p)
+    local v = tonumber(b.volume)
+    local takes = 7 * #p.wet
+    if not MAGMA_VOLUME_ON or not v or v >= MAGMA_SHARE * takes then return nil end
+    return ('it holds %d of magma (7 to a tile), the channel and basin take %d: it would run dry'):format(v, takes)
+end
+
+-- the magma-safe stone lying free for a mason: {{token, n}}, the most of it first (not ore, flux or other stone the
+-- masons may not use; not forbidden, not in a job or building). The brain orders the gate and mechanisms of it by name:
+-- "any stone" gives siltstone as often as not, and the work waits on a part that can never be used.
+function magma_safe_stones()
+    local ok, out = pcall(function()
+        local B = reqscript('ai-builder')
+        local economic, n, safe = df.global.plotinfo.economic_stone, {}, {}
+        for _, it in ipairs(df.global.world.items.other.BOULDER) do
+            if it.mat_type == 0 and not it.flags.forbid and not it.flags.in_job and not B.item_held(it) then
+                local i = it.mat_index
+                if safe[i] == nil then
+                    local e = i < #economic and economic[i] or 0
+                    local mi = dfhack.matinfo.decode(0, i)
+                    safe[i] = (e == 0 or e == false) and mi ~= nil and mi.material.flags.IS_STONE == true and item_magma_safe(it)
+                end
+                if safe[i] then n[i] = (n[i] or 0) + 1 end
+            end
+        end
+        local list = {}
+        for i, c in pairs(n) do table.insert(list, {token = dfhack.matinfo.decode(0, i):getToken(), n = c}) end
+        table.sort(list, function(a, b) return a.n > b.n or (a.n == b.n and a.token < b.token) end)
+        while #list > 4 do table.remove(list) end
+        return list
+    end)
+    return ok and out or nil
+end
 
 ---------------------------------------------------------------------------
 -- The forms: tiles from (0, 0), the holes under an outer tile of each shop. `cut`: the hall's bare corners left rock.
@@ -642,14 +702,15 @@ function find_forge(o, breath, memo)
     local mid = forge_middle()
     if not mid then return nil, 'no citizens' end
     local w = water_survey()
-    local bodies = {}
+    local bodies, spots = {}, 0
     -- the survey's "blocked" is not asked: it calls every pipe blocked, by the pipe's own rim (lua/ai-water.lua reach_of)
     for _, b in ipairs(type(w) == 'table' and type(w.waters) == 'table' and w.waters or {}) do
         if type(b) == 'table' and b.kind == 'magma' and type(b.nearest) == 'table' and b.magma ~= 'underworld'
                 and b.magma ~= 'cavern' then       -- (the way is never led through a cavern)
-            table.insert(bodies, b)
+            if magma_spot(b) then spots = spots + 1 else table.insert(bodies, b) end
         end
     end
+    if #bodies == 0 and spots > 0 then return nil, 'only a few tiles of magma lie outside the caverns: too little to fill a basin' end
     if #bodies == 0 then return nil, 'no magma found outside the caverns (or an old survey)' end
     table.sort(bodies, function(a, b)
         local ra, rb = MAGMA_RANK[a.magma] or 2, MAGMA_RANK[b.magma] or 2
@@ -673,7 +734,7 @@ function find_forge(o, breath, memo)
                 if r then
                     local p = forge_plan(r, o.shops, m)
                     p.source = {magma = b.magma, d = b.nearest.d, level = z}
-                    local bad = job_too_big(p)
+                    local bad = too_little(b, p) or job_too_big(p)
                     if not bad then
                         local chk = path_check(p)
                         if not chk.ok then bad = ('dry run: %s at x%d y%d, elevation %d'):format(chk.why, chk.at.x, chk.at.y, chk.at.e) end

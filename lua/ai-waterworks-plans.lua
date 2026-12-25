@@ -750,11 +750,12 @@ function plan_magma(shop, opts)
     if not fb then return nil, 'no citizens' end
     local w = water_survey()
     local m = w and w.magma and w.magma.top_nearest
+    if m and magma_spot_at(w, m) then m = nil end      -- (0.111 magma) a single tile fills no pit
     local cands, why, held = {}, nil, nil
     local cav_held, n_fact = false, 0     -- (fix148 W5) a body the switch keeps out; the candidates' facts
     local blocked_why, wet_cands = nil, {}
     if m then table.insert(cands, {m = m}) end
-    for _, b in ipairs(far_sources(w, function(b) return b.kind == 'magma' end, nil, function(b)
+    for _, b in ipairs(far_sources(w, function(b) return b.kind == 'magma' and not magma_spot(b) end, nil, function(b)
             return 10000 * (MAGMA_RANK[b.magma] or 2) end, 8)) do
         local t = b.top or b.nearest
         -- (R29 W3) the survey's "blocked" is its estimate's (one shaft at the
