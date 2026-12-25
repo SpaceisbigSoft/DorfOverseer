@@ -581,6 +581,7 @@ SECTION_MAX_DAYS = {
 CACHE_INVALIDATES = {
     place_in_zone = {'justice'}, convict = {'justice'},
     give_room = {'noble_rooms'}, appoint = {'noble_rooms'}, quick_location = {'locations'},
+    mission_opts = {'missions'},   -- (0.110) its switches read again: with the copy of up to 3 days the brain set them each cycle
     send_mission = {'missions'},   -- (0.105.24) the sender's status read again
     add_posts = {'locations'}, staff_location = {'locations'}, vacate_post = {'locations', 'health'}, retarget_hall = {'locations', 'registry'},
     answer_petition = {'petitions', 'locations'}, petition_orders = {'petitions'},

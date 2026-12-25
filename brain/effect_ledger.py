@@ -26,7 +26,8 @@ Off: effect_ledger_on.
 ledger (planner_attempts.record_no_effect), which rests that very action on that very target after three such asks,
 28 days, then 56, at most HOLD_MAX_DAYS, sooner if the fort changes; a defence step only in peace and for a week. In
 HOLD stands only what loses nobody by waiting: no care, food, trade, gate or alarm (nor assign_kit: planner_repeat_holds
-judges that one). Asked three times and still not so, it rests before its days are over.
+judges that one). HOLD_RULES: the same for one rule of an action others may not wait with. Asked three times and still not so, it rests before its days are over;
+once it has rested, one more ask that shows nothing is enough for the next, longer rest.
 """
 
 from __future__ import annotations
@@ -43,7 +44,9 @@ HOLD = frozenset((
     "fortify_post", "place_siege_shop", "cancel_work_order", "park_project", "orders_first", "prioritize_dig", "free_dig_jobs",
     "pieces_first", "water_work", "fell_near", "wood_focus", "order_instrument", "show_artifact", "place_in_zone",
     "hall_work", "dedicate_spare", "landmark_resume", "renewal_begin", "send_mission", "train_cook", "kitchen_cheap", "kitchen_drinks", "paint_traffic",
-    "relieve_haulers", "feeder_pile", "social_places", "tool"))
+    "relieve_haulers", "feeder_pile", "social_places", "tool", "mission_opts"))
+# held for this rule alone, where others ask the same action for what must not wait (bodies to the dump, the burrow for birds)
+HOLD_RULES = frozenset(("disposal_dump_near", "arrivals_leash"))
 HOLD_MAX_DAYS = 84
 NOT_SEEN = "ordered, but never seen done"
 FILE, OPEN_FILE = "effects.jsonl", "effects-open.json"
@@ -73,6 +76,49 @@ def switch_state(name: str, cfg) -> bool | None:
         return v if isinstance(v, bool) else None
     except Exception:  # noqa: BLE001
         return None
+
+
+class _Witness(dict):
+    """A report without the sections from before the action; `asked`: did a check want one of these?"""
+
+    def __init__(self, base: dict, old):
+        super().__init__(base)
+        self.old, self.asked = old, False
+
+    def get(self, k, default=None):
+        self.asked = self.asked or k in self.old
+        return super().get(k, default)
+
+    def __getitem__(self, k):
+        self.asked = self.asked or k in self.old
+        return super().__getitem__(k)
+
+    def __contains__(self, k):
+        self.asked = self.asked or k in self.old
+        return super().__contains__(k)
+
+    def _all(self):
+        self.asked = True                  # (read whole, or copied: nobody knows what it looked for)
+
+    def __iter__(self):
+        self._all()
+        return super().__iter__()
+
+    def keys(self):
+        self._all()
+        return super().keys()
+
+    def values(self):
+        self._all()
+        return super().values()
+
+    def items(self):
+        self._all()
+        return super().items()
+
+    def copy(self):
+        self._all()
+        return dict(super().items())
 
 
 def _view(state: dict) -> dict:
@@ -203,14 +249,17 @@ def note_actions(results, state: dict, key, cfg=None) -> int:
 
 def _look(x: dict, before: dict, now: dict, day: int, old: bool = False) -> str | None:
     """One look at one followed action; its verdict once there is one. `old`: some sections of this report are
-    from before the action and were left out."""
+    from before the action and were left out (a _Witness says whether the check wanted one of them)."""
     e = x["e"]
+    if isinstance(now, _Witness):
+        now.asked = False
     try:
         v = e["check"](before, now, x["a"], x["r"])
         v = None if v is None else bool(v)
     except Exception as err:  # noqa: BLE001
         v, x["err"] = None, f"{type(err).__name__}: {str(err)[:120]}"
     age, within = day - x["at"], e["within_days"]
+    old = now.asked if isinstance(now, _Witness) else old
     if v is not None:
         x["told"] = True
     if x["took"] is None:
@@ -280,9 +329,25 @@ def _in_time(x: dict) -> str:
     return "late" if x["took"] > within and (x.get("no") or 0) >= within else "seen"
 
 
+def _may_hold(x: dict) -> bool:
+    return x["action"] in HOLD or x.get("rule") in HOLD_RULES and not x["a"].get("birds")
+
+
+def _rested(memory, x: dict) -> bool:
+    """Has this very order rested for never being seen done, and nothing came of it since? One more ask is enough then."""
+    if memory is None or not _may_hold(x):
+        return False
+    try:
+        import planner_attempts as att
+        rec = att.ledger_book(memory).get(att.attempt_key(x["a"])) or {}
+        return str(rec.get("w") or rec.get("nw") or "").startswith(NOT_SEEN) and int(rec.get("s") or rec.get("ns") or 0) >= att.LEDGER_STREAK
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _tell(f: dict, x: dict, verdict: str, memory, state, cfg) -> None:
     """The attempt ledger hears what came of it. Never raises."""
-    if memory is None or x["action"] not in HOLD or x.get("spare") or not switched(cfg, "effect_holds_on"):
+    if memory is None or not _may_hold(x) or x.get("spare") or not switched(cfg, "effect_holds_on"):
         return
     try:
         from types import SimpleNamespace
@@ -333,7 +398,7 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
     now, t0, packed = {**_view(state), "_effect_held": f.get("held", 0)}, time.monotonic(), {}
     ages, tick, views = _ages(state), _tick(state), {}
     for x in f["open"]:
-        verdict = x.get("verdict")
+        verdict, was = x.get("verdict"), {}
         if verdict is None and x["next"] <= day and x["at"] < day and time.monotonic() - t0 < LOOK_S:
             try:
                 if x["at"] not in packed:
@@ -341,14 +406,20 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
                 since = x.get("tick") or x["at"] * DAY
                 if since not in views:
                     stale = {k for k, v in ages.items() if k in now and tick - v * DAY < since}
-                    views[since] = ({k: v for k, v in now.items() if k not in stale} if stale else now, bool(stale))
+                    views[since] = (_Witness({k: v for k, v in now.items() if k not in stale}, stale) if stale else now, bool(stale))
+                was = {k: x.get(k) for k in ("back", "turns", "last_no")}
                 verdict = _look(x, packed[x["at"]], views[since][0], day, views[since][1])
             except Exception as err:  # noqa: BLE001  (its report from before can't be read)
                 verdict, x["err"] = "unknown", f"{type(err).__name__}: {str(err)[:120]}"
-            if verdict is None and x["asked"] >= 3 and x["took"] is None and x.get("no") is not None and not x.get("told_at"):
-                _tell(f, x, "never", memory, state, cfg)
-                x["told_at"] = day
+            if verdict is None and (x["asked"] >= 3 or _rested(memory, x)) and x["took"] is None and x.get("no") is not None and not x.get("told_at"):
+                if state.get("tier") == "day":
+                    x["next"] = day + 1                                  # (as below: the full report has the word, a look falls on it)
+                else:
+                    _tell(f, x, "never", memory, state, cfg)
+                    x["told_at"] = day
         if verdict in ("never", "undone") and state.get("tier") == "day":      # (2.7) a slow section may be days old:
+            if verdict == "undone":
+                x.update({k: v for k, v in was.items() if v is not None})    # (this look counts for nothing, nor do its counts)
             verdict, x["next"] = None, day + 1                               # the full report has the word
         x["verdict"] = verdict
     ended = _settle(f["open"], day)

@@ -27,7 +27,8 @@ def _built(report):
     return None if rows is None else sum(r.get("status") in ("built", "done") or bool(r.get("done")) for r in rows)
 
 
-EFFECTS = [{"action": "build_blueprint", "what": "the ruler's landmark stands", "within_days": 260, "check": _stands}]
+EFFECTS = [{"action": "build_blueprint", "what": "the ruler's landmark stands", "within_days": 260, "check": _stands,
+            "when": lambda a, r: a.get("ruler") is True}]
 MEASURES = [{"name": "landmarks built", "read": _built, "good": "one more for each lease"}]
 DONE = "a landmark lease and a missions lease each end 'met' by the ruler's own steps, in two forts " \
        "(journal: kind ruler, what closed, id great:landmark and work:missions, did 1 or more)"

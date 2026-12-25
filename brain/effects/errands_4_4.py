@@ -13,8 +13,11 @@ def _l(v):
 
 
 def _pending(r):
-    v = _d(_d(r).get("petitions")).get("pending")
-    return v if isinstance(v, list) else None
+    p = _d(_d(r).get("petitions"))
+    v = p.get("pending")
+    if v is None and "error" not in p and "orders" in p:
+        return []                      # (none waits: the bridge leaves the list out)
+    return v if isinstance(v, list) else [] if v == {} else None
 
 
 def _halls(r):

@@ -422,11 +422,13 @@ def note_cycle(s: dict, memory, cfg: dict, now: int) -> list[str]:
     return notes
 
 
-def record(action: dict, reply: dict, memory, now: int, cfg: dict) -> None:
+def record(action: dict, reply: dict, memory, now: int, cfg: dict, rule: str | None = None) -> None:
     if memory is None:
         return
     ok = reply.get("ok")
     reply = dict(reply, ok=ok if isinstance(ok, bool) else None)      # always there: None is "unknown"
+    if rule:
+        reply["_rule"] = str(rule)                                      # (whose action: several rules may use one)
     for _name, call in _hooks("record", memory, cfg, now):
         call(action, reply, memory, now)
 

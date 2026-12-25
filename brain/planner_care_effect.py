@@ -76,10 +76,11 @@ def verdict(before: float, after: float) -> str:
     return "helped" if before - after >= step else "hurt" if after - before >= step else "none"
 
 
-def opened(book: dict, a: dict, now: int) -> bool:
-    """After an action answered ok: its entry, one at a time for each kind."""
+def opened(book: dict, a: dict, now: int, rule: str | None = None) -> bool:
+    """After an action answered ok: its entry, one at a time for each kind. Another rule's use of an action that is
+    rested for one rule (ONLY) is no trial of it."""
     kind = kind_of(a)
-    if not kind:
+    if not kind or rule is not None and rule != ONLY.get(kind, rule):
         return False
     need, whom, _days, _r = KINDS[kind]
     was = _d(book.get("now")).get(f"{need}/{whom}")

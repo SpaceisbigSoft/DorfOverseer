@@ -12,7 +12,11 @@ def _marked(r):
 
 
 def _felled(r):
-    n = (r.get("diplomacy") or {}).get("trees_removed") if isinstance(r, dict) and isinstance(r.get("diplomacy"), dict) else None
+    """DF's own count: from the wood section, read every other day (diplomacy's copy of it is up to a week old)."""
+    n = None
+    for sec in ("wood", "diplomacy"):
+        d = r.get(sec) if isinstance(r, dict) else None
+        n = d.get("trees_removed") if n is None and isinstance(d, dict) else n
     return n if isinstance(n, int) and not isinstance(n, bool) else None
 
 

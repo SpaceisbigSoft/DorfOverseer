@@ -124,9 +124,10 @@ def _felled(before, now, a, r):
 
 def _petition(before, now, a, r):
     p = at(now, "petitions")
-    if not isinstance(p, dict) or "error" in p:
+    if not isinstance(p, dict) or "error" in p or "orders" not in p or a.get("id") is None:
         return None
-    return not any(q.get("id") == a.get("id") for q in rows(now, "petitions.list") or [])
+    left = [] if p.get("pending") is None else rows(now, "petitions.pending")       # (none waits: the bridge leaves the list out)
+    return None if left is None else not any(q.get("id") == a["id"] for q in left)
 
 
 def _terms(before, now, a, r):
@@ -250,6 +251,13 @@ def _dig(before, now, a, r):
     return None if new is None else new > (num(b or {}, "dig.dug") or 0)
 
 
+def _switches(before, now, a, r):
+    """The World-screen sender's switches stand as asked (those the bridge knows)."""
+    q = at(now, "missions.send")
+    keys = [k for k, v in a.items() if isinstance(v, bool) and isinstance(q.get(k), bool)] if isinstance(q, dict) else []
+    return all(q[k] == a[k] for k in keys) if keys else None
+
+
 def _said(key):
     """Worth watching only if the answer counts something under that word."""
     return lambda a, r: bool(r.get(key))
@@ -302,8 +310,9 @@ EFFECTS = [
     _e("park_project", "the level is parked", 1, _parked),
     _e("unforbid_items", "less is forbidden", 2, _unforbidden, when=_said("unforbidden")),
     _e("show_artifact", "the artifact is on show", 28, _shown),
-    _e("water_work", "the work is a step further", 28, _works),
+    _e("water_work", "the work is a step further", 28, _works, when=lambda a, r: not any(a.get(k) for k in ("shut", "retire", "recheck", "reopen")), hold_days=28),
     _e("tool", "the tool is as asked", 1, _tool),
+    _e("mission_opts", "the sender's switches are as asked", 3, _switches, hold_days=3),
     _e("muster_stay", "the squad is kept at the muster", 1, lambda b, n, a, r: None if num(n, "muster.stay.given") is None else num(n, "muster.stay.given") > 0, "defence", when=_said("stay")),
     _e("renew_well_dig", "its tiles are being dug", 14, _dig, "survival"),
 ]

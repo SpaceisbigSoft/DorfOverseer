@@ -150,14 +150,15 @@ end
 -- FULL_EVERY-th; whoever is new, changed or was a danger is asked at each. nil (can't be read so): always asked.
 FULL_EVERY = 3
 local HARMLESS, LOOKS = {}, 0
+local function read_mark(u)
+    local a, b, c, d = u.flags1.whole, u.flags2.whole, u.flags3.whole, u.flags4.whole
+    if type(a) ~= 'number' or type(b) ~= 'number' or type(c) ~= 'number' or type(d) ~= 'number' then return nil end
+    local e, f = u.curse.add_tags1.whole, u.curse.add_tags2.whole          -- (a syndrome's: crazed, against all life)
+    if type(e) ~= 'number' or type(f) ~= 'number' then return nil end
+    return table.concat({a, b, c, d, e, f, u.race, u.civ_id, u.mood}, ':')
+end
 local function mark(u)
-    local ok, m = pcall(function()
-        local a, b, c, d = u.flags1.whole, u.flags2.whole, u.flags3.whole, u.flags4.whole
-        if type(a) ~= 'number' or type(b) ~= 'number' or type(c) ~= 'number' or type(d) ~= 'number' then return nil end
-        local e, f = u.curse.add_tags1.whole, u.curse.add_tags2.whole          -- (a syndrome's: crazed, against all life)
-        if type(e) ~= 'number' or type(f) ~= 'number' then return nil end
-        return table.concat({a, b, c, d, e, f, u.race, u.civ_id, u.mood}, ':')
-    end)
+    local ok, m = pcall(read_mark, u)          -- (no new function for each unit: ten looks a second at a raised cap)
     return ok and m or nil
 end
 
@@ -198,20 +199,21 @@ function look(sealed, fights)
 end
 
 -- (0.110) the real seconds of silence that count as away: at a raised cap the game goes on faster
-local function away_s(cap)
+local function away_s(cap, fights)
     local S = state()
     cap = cap or S.set
-    if not S.fights or not cap or cap <= 100 then return AWAY_S end
+    if fights == nil then fights = S.fights end
+    if not fights or not cap or cap <= 100 then return AWAY_S end
     return math.min(AWAY_S, math.max(AWAY_LEAST_S, AWAY_S * 100 / cap))
 end
 
-local function halted_or_away(cap)
+local function halted_or_away(cap, fights)
     local ok, why = pcall(function()
         local st = reqscript('ai-status')
         if st.is_halted() then return 'halted' end
         local seen = st.LAST_SEEN
         local age = type(seen) == 'number' and os.time() - seen or nil
-        if not age or age < 0 or age > away_s(cap) then return 'the overseer is silent' end
+        if not age or age < 0 or age > away_s(cap, fights) then return 'the overseer is silent' end
     end)
     if not ok then return "the overseer's state could not be read" end
     return why
@@ -269,17 +271,18 @@ function act_game_speed(a)
     for _, id in ipairs(type(a.sealed) == 'table' and a.sealed or {}) do
         if type(id) == 'number' then sealed[id] = true end
     end
-    S.fights = a.fights == true or nil
+    local fights = a.fights == true
     HARMLESS = {}                        -- (who is sealed in may have changed)
     if cap > low then
-        local gone = halted_or_away(cap)
+        local gone = halted_or_away(cap, fights)
         if gone then return answer(S, {ok = false, error = 'not raised: ' .. gone}) end
-        local d = look(sealed, S.fights)
+        local d = look(sealed, fights)
+        HARMLESS = {}                    -- (seen with the new list: a watcher that goes on with the old one looks anew)
         if d then return answer(S, {ok = false, error = 'not raised: ' .. d.why, danger = d}) end
     end
     local ok, err = setfps(S, cap)
     if not ok then return answer(S, {ok = false, error = err}) end
-    S.low, S.sealed = low, sealed
+    S.low, S.sealed, S.fights = low, sealed, fights or nil      -- (a refused call changes nothing of a watcher that runs)
     if cap > low then
         S.lowered, S.seen = nil, nil
         start(S)

@@ -488,7 +488,7 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
         _hook("note_fortify", note_fortify, p, r, state, memory, now)
         _hook("note_water_facts", _water_facts, p, r, state, memory, now)            # (fix148 W4/W5) no way, map facts
         import features                                             # (hooks) local, as above
-        _hook("features", features.record, p.action, r, memory, now, cfg)            # the feature files' record hooks, each on its own
+        _hook("features", features.record, p.action, r, memory, now, cfg, p.rule)            # the feature files' record hooks, each on its own
         a = p.action if isinstance(p.action, dict) else {}
         _hook("squads", _squads, p, r, ok, a)
         _hook("booked", _booked, p, r, ok, a)      # the cooldown and the log, after the hooks as before
