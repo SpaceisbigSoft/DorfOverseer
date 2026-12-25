@@ -192,7 +192,10 @@ def _paper_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -
         _sheet_pile(s, paper, proposals, notes)     # (item5) whatever else waits
         _carry(s, cfg, paper, proposals)
         from planner_scribe import copy_note
-        copy_note(s, lib, paper, cfg, notes, memory)     # (0.109.4) why nothing is copied
+        try:                                             # (a note only: never the rule's undoing)
+            copy_note(s, lib, paper, cfg, notes, memory)     # (0.109.4) why nothing is copied
+        except Exception:  # noqa: BLE001
+            pass
     if paper is None or lib is None or young_fort(s, cfg):
         return
     # one step a cycle: nothing while a paper or kiln-chain order waits, or the
