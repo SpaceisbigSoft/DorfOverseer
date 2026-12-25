@@ -120,6 +120,21 @@ def _():
     assert ps[0].action["type"] == "work_order", "as before"
 
 
+@test("a statue goes on a tile nobody is to polish; where every tile is marked, on one of them all the same")
+def _():
+    real = g.B.tile_info
+    try:
+        g.B.tile_info = g.lua.eval("""function(x, y) if x < 1 or y < 1 or x > 3 or y > 3 then return {shape = 'WALL'} end
+            return {shape = 'FLOOR', smoothing = MARK == 'all' or not (x == 3 and y == 2)} end""")
+        area = g.lua.eval("{x1 = 1, y1 = 1, x2 = 3, y2 = 3, z = 5, has = function() return true end}")
+        s = g.B.zone_spots(area)
+        assert (s[1].x, s[1].y) == (3, 2) and len(s) == 9, dict(s[1])
+        g.lua.execute("MARK = 'all'")
+        assert len(g.B.zone_spots(area)) == 9 and g.B.zone_spots(area)[1].walls == 1
+    finally:
+        g.B.tile_info = real
+
+
 @test("two staircases where the plan drew them, and the fort still whole as it grows (before: never, in 24 drawings)")
 def _():
     n = 0
