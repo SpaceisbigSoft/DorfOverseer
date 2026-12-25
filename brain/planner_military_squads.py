@@ -731,9 +731,9 @@ def _lone_squad(s: dict, memory, cfg: dict, squads: list, lone: list, rows: dict
     if any(p.rule == "squad_attack" and want & set(_l(p.action.get("kill"))) for p in proposals):
         return                              # the thieves rule (planner_threats) sent one this cycle
     # (a squad still on the siege's old orders may go too: a free one first)
-    # (0.111) never one on the player's own orders; those with the most weapons in hand first
+    # (0.111) one on the player's own orders only when there is no other; those with the most weapons in hand first
     from planner_muster import ready_n
-    squads = [q for q in squads if int(q.get("orders") or 0) <= int(q.get("ai_orders") or 0)]
+    squads = [q for q in squads if int(q.get("orders") or 0) <= int(q.get("ai_orders") or 0) and can_fight(q, cfg)] or squads
     able = [q for q in squads if can_fight(q, cfg) and q.get("id") is not None]
     if not able:
         # (0.105.35) nothing waits for the player: the best squad with anyone

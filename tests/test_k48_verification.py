@@ -143,7 +143,7 @@ def _():
 
 
 GIT_REF = re.compile(r'"git"[^\n]*"(?:show|archive|cat-file)"|git show \w+:|"archive", "main"')
-ONE_OFF = {"test_r40_gates_scan.py", "test_r40_sections.py"}     # skip, counted, without their old commit
+ONE_OFF = {"test_r40_gates_scan.py", "test_r40_sections.py", "test_111_bench_rehearsal.py"}     # skip, counted, without their old commit
 
 
 @test("no test compares with a git ref or branch (but the two one-off proofs, which skip without it)")

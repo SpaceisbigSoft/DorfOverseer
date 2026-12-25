@@ -43,7 +43,7 @@ def meals_standing(r):
 PACKAGE = "3.7"
 SWITCH = "farms_kinds_follow_on"
 TITLE = "Other drinks followed to the store"
-EFFECTS = [{"action": "farms_brew_kinds", "what": "five more drinks of another kind", "within_days": 7, "check": came}]
+EFFECTS = [{"action": "farms_brew_kinds", "what": "five more drinks of another kind", "within_days": 14, "check": came}]
 MEASURES = [{"name": "drinks that aren't of the commonest kind", "read": others, "good": ">= 100"},
             {"name": "empty barrels and pots in reach", "read": lambda r: _num_at(r, "farms_watch", "barrels_free"), "good": ">= 10"},
             {"name": "meals still ordered", "read": meals_standing, "good": "<= 20"}]

@@ -126,7 +126,7 @@ def _():
     assert "SOCIETY_PART_LOCALS" not in burrows
     # every ai-society-*.lua beside the hub is a part or the companion
     found = sorted(p.stem for p in LUA_DIR.glob("ai-society-*.lua") if not p.stem.startswith("ai-society-burrows-"))   # (r9) its own parts
-    assert found == sorted(PARTS + ["ai-society-burrows"]), found
+    assert found == sorted(PARTS + ["ai-society-burrows", "ai-society-study"]), found   # (0.111) study: a module of its own
     # the hub is still the module; it loads the parts last (nothing follows the loader)
     assert "\n--@module = true\n" in HUB and HUB.endswith(LOADER)
     # split_src: the hub and its parts, in load order

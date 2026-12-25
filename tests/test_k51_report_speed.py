@@ -279,7 +279,7 @@ def _():
     assert M.SECTION_CACHE_DAYS["killzones"] == 1 and M.SECTION_MAX_DAYS["killzones"] == 2
     assert M.SECTION_CACHE_DAYS["forestry"] is None        # sliced in its module, its dangers read each report
     assert M.SECTION_CACHE_DAYS["shelter_plan"] is None    # sliced in its module, in the pulse
-    src = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
+    src = (LUA_DIR / "ai-bridge-features.lua").read_text(encoding="utf-8")       # (0.111: perf_section)
     assert "'shelter_grid', 'shelter_walk', 'forest_census'" in src     # perf.slices shows the census's passes
 
 

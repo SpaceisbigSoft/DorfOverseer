@@ -80,9 +80,9 @@ end
 GAME.demands = function(u)         -- {{room, item, material_token}}
     local out = {}
     for _, d in ipairs(u.status.demands) do
-        -- (df.demand_room; an older structure keeps the enum inside unit_demand)
+        -- (df.demand_room)
         local okp, place = pcall(function() return df.demand_room[d.place] end)
-        if not okp then place = df.unit_demand.T_place[d.place] end
+        if not okp then place = nil end
         local e = {room = DEMAND_ROOM[place], item = df.item_type[d.item_type]}
         if d.mat_type >= 0 then
             local mi = dfhack.matinfo.decode(d.mat_type, d.mat_index)

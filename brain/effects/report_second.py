@@ -275,15 +275,6 @@ def _carried(before, now, a, r):
     return w[1] < c[1] or None not in (c[0], w[0]) and w[0] > c[0]
 
 
-def _other_drink(before, now, a, r):
-    """(0.111) More drink than before of any kind but the commonest (13 asks on 25 Dec, and 99% stayed one kind)."""
-    b, n = [at(s, "supplies.drink_by_kind") for s in (before, now)]
-    if not isinstance(b, dict) or not isinstance(n, dict) or not n:
-        return None
-    b, n = [sorted(v for v in x.values() if isinstance(v, (int, float))) for x in (b, n)]
-    return sum(n[:-1]) > sum(b[:-1]) or len(n) > len(b)
-
-
 def _masons_stone(before, now, a, r):
     """(0.111) The masons have more stone they take (a vein of carnelian is none)."""
     b, n = num(before, "stone_use.usable"), num(now, "stone_use.usable")
@@ -353,7 +344,6 @@ EFFECTS = [
     _e("mission_opts", "the sender's switches are as asked", 3, _switches, hold_days=3),
     _e("muster_stay", "the squad is kept at the muster", 1, lambda b, n, a, r: None if num(n, "muster.stay.given") is None else num(n, "muster.stay.given") > 0, "defence", when=_said("stay")),
     _e("carry_first", "what was asked for is carried to its place", 7, _carried, when=_said("first")),
-    _e("farms_brew_kinds", "another drink than the commonest grows", 14, _other_drink, when=_said("named")),
     _e("quarry", "the masons have more stone they take", 28, _masons_stone, when=_said("tiles")),
     _e("slaughter_one", "a tame animal fewer", 14, _butchered),
     _e("renew_well_dig", "its tiles are being dug", 14, _dig, "survival"),

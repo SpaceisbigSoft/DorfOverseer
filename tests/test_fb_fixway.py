@@ -130,7 +130,7 @@ def _():
     # finished meanwhile: the bridge counts again
     d.bridge_given_up = T(lua, {"tick": 1000, "why": "x"})
     br.built = True
-    assert py(w.env.status(d))["state"] == "bridge_lever"
+    assert py(w.env.status(d))["state"] == "ready"           # (0.111) built but not linked: it counts once it is
     # failed placings
     lua, w = ST.cw_world()
     w.way()

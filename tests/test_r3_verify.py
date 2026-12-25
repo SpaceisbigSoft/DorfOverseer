@@ -102,7 +102,7 @@ def _():
     PF.LAST_SENT.clear()
     assert got == {}, f"a hint never sent with this line was journaled: {got}"
     src = py_family_src("overseer")
-    i = src.index("for p in allowed:")
+    i = src.index("for i, p in enumerate(allowed):")
     assert "floor_forget_sent()" in src[i:i + 300], "the overseer must forget the last hint before each proposal"
 
 

@@ -203,7 +203,8 @@ def _():
     rows = R.run(GROWN, list(FIVE), cycles=3, parallel=1)
     assert not [f for r in rows.values() for v in r.values() for f in v["failed"]]
     t = R.table(rows, list(FIVE))
-    assert all(t[n]["+100"]["adds"] >= 3 for n in FIVE), t
+    # (trade: two; the merged 0.111 asks for much of it without the slider: planner_trade_wide, planner_agreements)
+    assert all(t[n]["+100"]["adds"] >= (2 if n == "trade" else 3) for n in FIVE), t
 
 
 if __name__ == "__main__":

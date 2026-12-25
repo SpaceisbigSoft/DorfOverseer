@@ -287,7 +287,7 @@ def _():
     i_strat = src.index('cycle_step(memory, state, "strategist"')
     i_sel = src.index('cycle_step(memory, state, "select"')
     i_gate = src.index("never_step(allowed, held, state, memory, key, say, journal)")
-    i_loop = src.index("for p in allowed:")
+    i_loop = src.index("for i, p in enumerate(allowed):")
     i_act = src.index("r = bridge.act(floor_action(")
     assert i_strat < i_sel < i_gate < i_loop < i_act
 

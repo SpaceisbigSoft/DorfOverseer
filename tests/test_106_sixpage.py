@@ -359,7 +359,7 @@ def _():
     assert "build" in T.LIVE["held"], held
     src = (ROOT / "brain" / "overseer_cycle.py").read_text(encoding="utf-8")
     at = src.index("never_step(allowed, held, state")
-    assert at < src.index('if cfg.get("sixpage_on", True):') < src.index(".note_held(held)") < src.index("for p in allowed:", at)
+    assert at < src.index('if cfg.get("sixpage_on", True):') < src.index(".note_held(held)") < src.index("for i, p in enumerate(allowed):", at)
 
 
 if __name__ == "__main__":

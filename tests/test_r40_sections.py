@@ -878,7 +878,9 @@ def _():
     rep = new("ai-bridge-report.lua")
     r0 = rep.index("-- (0.105.40 E3) The per-report shared walks")
     r1 = rep.index("\nend\n", rep.index("function report_units()", r0)) + 5
-    chunk = rep[r0:r1] + "\n" + hubsrc[start:end]
+    feats = new("ai-bridge-features.lua")          # (0.111) perf's lines live there
+    f0 = feats.index("function perf_section(")
+    chunk = rep[r0:r1] + "\n" + feats[f0:feats.index("\nend\n", f0) + 5] + "\n" + hubsrc[start:end]
     env = lua.execute(r"""
         local base, chunk, util = ...
         local env = setmetatable({}, {__index = base})
