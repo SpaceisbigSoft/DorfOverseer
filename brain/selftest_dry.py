@@ -454,8 +454,6 @@ ARGS: dict[str, Builder] = {
     "bed_rest": lambda f: {"max": 1, "cap": 4, "keep_free": 1, "rediag": True},
     "restrict_water": lambda f: {"levels": [f.z], "x": f.xyz["x"], "y": f.xyz["y"], "radius": 60},
     "scrub_dead_units": lambda f: {},
-    "seal_keep": lambda f: [{"on": True}],
-    "seal_walls_down": lambda f: {},
     "seal_cavern": lambda f: [{"layer": "all caverns", "open": True}, {"layer": "all caverns", "openings": True},
                               {"layer": "Cavern1", "tiles": [dict(f.xyz)]}],
     "seal_well_stairs": lambda f: {},
@@ -598,6 +596,8 @@ ARGS: dict[str, Builder] = {
 # (hooks) the feature files' own actions (`dry_ok` in lua/ai-feat-<name>.lua), in the
 # shape their planner rules send; a name whose file isn't in this build is no error
 FEATURE_ARGS: dict[str, Builder] = {
+    "seal_keep": lambda f: [{"on": True}],
+    "seal_walls_down": lambda f: {},
     "spare_insane": lambda f: {},
     "siege_lane": lambda f: [{"entrance_id": 1, "step": "walls"}, {"entrance_id": 1, "step": "traps", "n": 2}],
     "berserk_hold": lambda f: {"on": True},
