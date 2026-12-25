@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import logging.handlers
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -21,6 +22,31 @@ EXPECTED_PROTOCOL = 1
 LOG_DIR = logs_dir()   # (13c) DFAI_LOG_DIR in tests
 
 
+class _KeepsWriting(logging.handlers.RotatingFileHandler):
+    """(0.109.5) Another program holds bridge.log open (a backup, an indexer, a reader): Windows then refuses the
+    rename. The plain handler lost every line from then on and printed a traceback for each (the bench of 24 Dec:
+    629 in 11 minutes). This one writes on in the same file and tries again RETRY_S later."""
+    RETRY_S = 60.0
+    _next = 0.0
+
+    def shouldRollover(self, record):
+        return time.monotonic() >= self._next and super().shouldRollover(record)
+
+    def doRollover(self):
+        if self.stream:
+            self.stream.close()
+            self.stream = None
+        probe = self.baseFilename + ".turn"
+        try:                                    # (first the file itself: the older copies are moved only if it can be)
+            os.rename(self.baseFilename, probe)
+            os.rename(probe, self.baseFilename)
+            super().doRollover()
+        except OSError:
+            self._next = time.monotonic() + self.RETRY_S
+            if self.stream is None:
+                self.stream = self._open()      # (appends)
+
+
 def _setup_logger() -> logging.Logger:
     LOG_DIR.mkdir(exist_ok=True)
     log = logging.getLogger("bridge")
@@ -28,7 +54,7 @@ def _setup_logger() -> logging.Logger:
         # Capped: at most ~142 MB in total (bridge.log plus 70 older copies:
         # (0.100.1) a whole night's calls, for the morning's review;
         # (0.109.1) 24 h of them: 2 MB lasts 20-35 min, and 20 copies held 10 h).
-        handler = logging.handlers.RotatingFileHandler(
+        handler = _KeepsWriting(
             LOG_DIR / "bridge.log", maxBytes=2_000_000, backupCount=70, encoding="utf-8")
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         log.addHandler(handler)
