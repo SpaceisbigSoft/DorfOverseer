@@ -83,6 +83,7 @@ def note_cycle(s: dict, memory, cfg: dict):
 FEATURE = {
     "name": "saga",
     "config": {"saga_on": True,
+               "saga_quiet_notes_on": True,     # (0.110, 4.5) one log line a standing matter; Needs you only for his own acts (brain/quiet_notes.py)
                "saga_worth_on": True},     # (0.110, 4.5) people counted, raids and works told, a yearly chapter (brain/saga_tales.py)
     "sections": {"saga_people": {}},       # lua/ai-feat-saga.lua: couples and legends
     "note_cycle": note_cycle,
