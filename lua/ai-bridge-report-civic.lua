@@ -288,6 +288,10 @@ function get_locations()
                         e.zones = e.zones or {}
                         table.insert(e.zones, bid)
                         zones[#zones + 1] = df.building.find(bid)
+                        pcall(function()                          -- (0.110 2.8) the name the game shows (name_hall)
+                            local shown = zones[#zones].name
+                            if shown ~= '' then e.name = e.name or dfhack.df2utf(shown) end
+                        end)
                     end
                 end)
                 -- (0.104.4) chests standing in its zones: a tavern keeps its goblets

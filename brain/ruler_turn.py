@@ -301,6 +301,8 @@ def _memory_page(book: dict, now) -> list[dict]:
     for decree in (x for x in _list(book.get("decrees")) if type(x) is dict):
         page = _some(decree, "id", ("what", "param"))
         page["carried_out"] = decree.get("seen") is not None
+        if not page["carried_out"] and decree.get("gone") is not None:
+            page["carried_out"] = "it could not be done"
         if _is_tick(decree.get("at"), now):
             page["given"] = _span(now - decree["at"]) + " ago"
         out.append({"decree": page})

@@ -380,7 +380,7 @@ def _():
     try:
         w.run(12)
         assert "give_room" in took and "start_project" in took, took
-        assert w.book["decrees"][0]["seen"] is not None and took.count("give_room") == 1, w.book["decrees"]
+        assert w.book["decrees"][0]["did"] is not None and took.count("give_room") == 1, w.book["decrees"]
         ended = w.what("closed")[0]
         assert ended["result"] == "met" and ended["did"] == took.count("start_project"), (ended, took)      # counted once, by the catalogue
     finally:

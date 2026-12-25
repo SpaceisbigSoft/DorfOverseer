@@ -50,6 +50,8 @@ def ruler(s, ctx, proposals, notes):
 def record(action, reply, memory, now):
     ruler_works.record(action, reply, memory)
     ruler_hurry.record(action, reply, memory)
+    if loop.LIVE["honest"]:
+        loop.taboo_word(action, reply, memory)
     if loop.LIVE["pushed"]:
         loop.record(action, reply, memory, now)
 

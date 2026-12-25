@@ -124,7 +124,7 @@ def _():
     s, m = fort(), Memory()
     L.reset()
     b, given = lease.book(m.ext), []
-    b["decrees"] = [{"id": f"room:{u}", "kind": "room", "what": "dining", "at": abs_tick(s), "seen": None} for u in (11, 12)]
+    b["decrees"] = [{"id": f"room:{u}", "kind": "room", "what": "bedroom", "at": abs_tick(s), "seen": None} for u in (11, 12)]
     for _day in range(40):
         ps = pushed(s, m)
         ok, _held = planner.select(ps, s, m, CFG)
@@ -137,7 +137,7 @@ def _():
         s["date"]["tick"] += DAY
         if s["date"]["tick"] >= lease.YEAR:
             s["date"].update(tick=s["date"]["tick"] - lease.YEAR, year=s["date"]["year"] + 1)
-    seen = {d["id"]: d["seen"] for d in m.ext["ruler"]["decrees"]}
+    seen = {d["id"]: d.get("did") for d in m.ext["ruler"]["decrees"]}
     assert given[0] == 11 and given.count(12) == 1, given
     assert seen["room:11"] is None and seen["room:12"] is not None
     L.reset()

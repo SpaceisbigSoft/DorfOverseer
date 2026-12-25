@@ -15,7 +15,7 @@ FILE = "ruler.json"
 DAY = 1200
 STOPS = {"danger_long": "danger stays too long", "food_low": "food runs low", "drink_low": "drink runs low",
          "clothes_low": "clothes run out", "haul_worse": "hauling falls behind", "site_lost": "the site is lost",
-         "owner_off": "you switch it off"}
+         "owner_off": "you switch it off", "deaths": "too many dwarves died"}
 RESULTS = {"met": "kept", "part": "kept in part", "missed": "not kept in time", "stopped": "given up",
            "danger": "called off for danger", "void": "could not be measured", "owner": "stopped by you"}
 MODES = {"live": "the AI rules", "scripted": "the free chooser rules, no AI", "frozen": "following the plan of its founding"}
@@ -96,6 +96,10 @@ def result_words(row: dict) -> str:
     words = RESULTS.get(result, str(result))
     if result == "met":
         return words + (f": {count(got, row.get('row'))} ({num(row.get('from'))} at the start)" if type(got) in (int, float) else "")
+    if result == "danger" and row.get("why") == "deaths":
+        return "called off: too many dwarves died"
+    if result == "part" and str(row.get("why")).startswith(("unfinished: ", "whole, but nobody")):      # (0.110: the bridge's own look)
+        return f"{words}: {row['why'].removeprefix('unfinished: ')}" + (" stand" if row["why"].startswith("unfin") else "")
     if result in ("part", "missed"):
         if row.get("why") == "the ruler let it go":
             words = "the ruler let it go"
@@ -115,6 +119,13 @@ def full_name(entry: dict) -> str:
     """The ruler's own name for a work and what the work is."""
     name, what = name_of(entry), entry.get("title") or work_of(entry.get("row"))
     return f"{name} ({what})" if what and what.casefold() != name.casefold() else name
+
+
+def decree_state(d: dict) -> str:
+    """(0.110) A decree between the game's yes and the report that shows it, or given up; "" else."""
+    if d.get("seen") is not None:
+        return ""
+    return "could not be done" if d.get("gone") is not None else "ordered, not seen yet" if d.get("did") is not None else ""
 
 
 def trouble_words(why) -> str:
@@ -143,6 +154,14 @@ def said(event: dict) -> str | None:
         return f"The ruler begins {full_name(e)}" + (f": {e['why']}" if e.get("why") else "")
     if what == "closed":
         return f"The ruler's {full_name(event['row'])}: {result_words(event['row'])}"
+    if what == "taboo":
+        return event.get("words")
+    if what == "undertaking" and event.get("stage") == "named":
+        return f"The game shows it now: {event.get('name')} is the name on the ruler's hall"
+    if what == "decree" and event.get("result") != "seen":
+        words = {"lost": "was undone again", "refused": "the game would not have it", "unread": "could not be seen in the fort"}
+        return f"A decree of the ruler's ({DECREES.get(event.get('kind'), 'an order')} {event.get('what')}): " \
+               + words.get(event.get("result"), "not carried out") + (f": {event['why']}" if event.get("why") else "")
     if what == "founded" and event.get("by") == "live":
         return f"The fort has a ruler. {_charter_words(event.get('charter'))}"
     if what == "council":
@@ -167,7 +186,8 @@ def build(book: dict, mode: str, now: int, line: str = "", lit=None, waiting=Non
            "next": [full_name(x) for x in book.get("agenda") or []],
            "last": [{"name": full_name(r), "words": result_words(r), "good": r["result"] == "met" and bool(r.get("did")),
                      "days": max(0, now - r["closed"]) // DAY} for r in (book.get("ledger") or [])[::-1][:3]],
-           "decrees": [{"kind": d["kind"], "what": str(d.get("what") or ""), "seen": d.get("seen") is not None}
+           "decrees": [{"kind": d["kind"], "what": str(d.get("what") or ""), "seen": d.get("seen") is not None,
+                        **({"state": state} if (state := decree_state(d)) else {})}
                        for d in (book.get("decrees") or [])[::-1][:2]],
            "stance": (book.get("stance") or {}).get("name"), "wish": book.get("wish") or "",
            "ambition": (charter.get("ambition") or [""])[0], "character": _charter_words(charter),
@@ -211,7 +231,7 @@ def _section(c: dict) -> str:
     if n:
         title = f" ({n['title']})" if n.get("title") and n["title"] != n["name"] else ""
         stands = n.get("stands") or f"{num(n.get('last'))} now, {num(n['target'])} promised"
-        state = "waits until the danger is over" if n.get("waits") else f"{n['days_left']} days left"
+        state = ("rests while the fort mourns its dead" if c.get("grief") else "waits until the danger is over") if n.get("waits") else f"{n['days_left']} days left"
         out.append(row("Now", f"{n['name']}{title}", f"{stands}; {state}"))
         if n.get("work"):
             out.append(row("The work", n["work"]))
@@ -231,11 +251,11 @@ def _section(c: dict) -> str:
     if c.get("decrees"):
         out.append(row("Decrees", "; ".join(
             f'{DECREES.get(d["kind"], d["kind"].replace("_", " "))}{" " + d["what"] if d["what"] else ""}'
-            f' ({"done" if d["seen"] else "not done yet"})' for d in c["decrees"])))
+            f' ({"done" if d["seen"] else d.get("state") or "not done yet"})' for d in c["decrees"])))
     if c.get("stance"):
         out.append(row("This season it favours", STANCES.get(c["stance"], c["stance"])))
     if c.get("character"):
-        out.append(row("Its character", c["character"]))
+        out.append(row("Its character", c["character"], f"its taboo gave way for {c['exceptions']}" if c.get("exceptions") else ""))
     if c.get("wish"):
         out.append(row("It wishes for", c["wish"]))
     if c.get("line"):

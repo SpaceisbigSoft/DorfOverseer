@@ -256,7 +256,7 @@ def test_danger_counts_total_suspension_and_uses_strict_limit():
 
 def test_stop_codes_with_no_measurement_including_while_suspended():
     own = {"food_low", "drink_low", "clothes_low", "haul_worse", "site_lost"}
-    assert ruler.STOP_CODES == own | {"danger_long", "owner_off"}
+    assert ruler.STOP_CODES == own | {"danger_long", "owner_off", "deaths"}
     for code in ruler.STOP_CODES:
         state = ruler.book({})
         offer = row(stop_if=[code])
@@ -264,7 +264,7 @@ def test_stop_codes_with_no_measurement_including_while_suspended():
         assert not closed(observe(state, None, D, {code: 1, "unknown": True}))
         ruler.suspend(state, 2 * D)
         result, = closed(observe(state, None, 3 * D, {code: True}))
-        expected = "stopped" if code in own else {"danger_long": "danger", "owner_off": "owner"}[code]
+        expected = "stopped" if code in own else {"danger_long": "danger", "deaths": "danger", "owner_off": "owner"}[code]
         assert (result["result"], result["why"], result["got"]) == (expected, code, None)
         assert ("hall:great" in state["locked"]) == (code in own)
 

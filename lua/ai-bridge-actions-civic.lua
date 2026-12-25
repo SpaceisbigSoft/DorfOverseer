@@ -497,7 +497,9 @@ end
 function act_give_room(a)
     local id = whole_number(a.unit_id)
     if not id or type(a.kind) ~= 'string' then return reject('give_room needs unit_id and kind') end
-    return reqscript('ai-nobles').give_room(id, a.kind, a.dry_run == true, txt)
+    local r = reqscript('ai-nobles').give_room(id, a.kind, a.dry_run == true, txt)
+    if a.ruler == true then pcall(function() reqscript('ai-builder').note_ruler_room(id, a.kind, r) end) end   -- (0.110 2.8)
+    return r
 end
 
 function act_squad_release(a)

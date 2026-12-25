@@ -32,6 +32,7 @@ import ruler_ask as ask
 import ruler_call
 import ruler_card as cards
 import ruler_charter as charter
+import ruler_honest as honest
 import ruler_lease as lease
 import ruler_turn as turn
 
@@ -80,7 +81,7 @@ def reset() -> None:
     LIVE.update(run=None, job=None, lit=None, sisters={}, spot_at=None, again_at=0.0, bad=0, needs={}, menu_at=None,
                 calm_since=None, first=None, out=[], line="", pushed=[], waiting="", said=set(),
                 # why the last call gave nothing, the one told of, the PC's tokens that day, a founding's model that failed
-                trouble="", told="", spent=None, second=False, panel_cap=0)
+                trouble="", told="", spent=None, second=False, panel_cap=0, late=[], honest=False, cfg={})
 
 
 reset()
@@ -265,7 +266,7 @@ def cycle(s, memory, cfg) -> list[str]:
     if type(settings.get("real_day_token_cap")) is int:            # (not read this time: the last one holds)
         LIVE["panel_cap"] = settings["real_day_token_cap"]
 
-    events: list[dict] = []
+    events, LIVE["late"], LIVE["cfg"] = list(LIVE["late"]), [], cfg
     ext = memory.ext
     raw = ext.get("ruler")
     pending = raw.get("pending") if isinstance(raw, dict) else None
@@ -284,7 +285,8 @@ def cycle(s, memory, cfg) -> list[str]:
     if book["stance"] and book["stance"]["until"] <= now:
         book["stance"] = None
 
-    peril = danger(s, memory)
+    # (0.110 2.8) dwarves dying: his work rests with the fort, and is given up when they are many
+    peril = bool(_safe(notes, "count of the dead", "", honest.note_deaths, s, memory, cfg, now)) or danger(s, memory)
     if peril:
         LIVE["calm_since"] = None
         lease.suspend(book, now)
@@ -299,6 +301,9 @@ def cycle(s, memory, cfg) -> list[str]:
     values = {x["measure"]: _safe(notes, "measure", None, cat.value, measure=x["measure"], **have) for x in book["leases"]}
     flags = _safe(notes, "stop flags", {}, cat.flags, **have) if book["leases"] else {}
     events += _drain(book) + lease.step(book, values, flags, now, cfg)
+    for fn, args in ((honest.begun, (s, memory, book, cfg, now)), (honest.closed, (events, s, memory, cfg, now)),
+                     (honest.named, (s, memory, cfg, now)), (honest.look, (s, memory, book, cfg, now))):
+        events += _safe(notes, "look at what stands", [], fn, *args)
     for e in events:
         if e.get("event") == "closed":
             LIVE["needs"].pop(e["row"]["row"], None)
@@ -401,7 +406,8 @@ def _set_charter(book, chosen, now, done: bool) -> list[dict]:
 
 def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> list[dict]:
     events: list[dict] = []
-    LIVE["waiting"] = "waits until the danger is over" if peril else ""
+    LIVE["waiting"] = "" if not peril else "rests while the fort mourns its dead" if honest.honest(cfg) and honest.grief(memory) \
+        else "waits until the danger is over"
     calls = mode in ("live", "frozen") and may_call(s)
     if calls or own_cycle(s):
         _look_up(s, book, cfg, mode)
@@ -605,7 +611,7 @@ def _apply(book, answer, offers, now, by, cfg) -> list[dict]:
     # (0.109.4) an order's id comes again (the slabs, a second room, another name): only the very same one still to be
     # carried out is not given twice. It was dropped without a word while the old one stood among the last four
     rows = {r.get("id"): r for r in offers}
-    had = {d["id"]: d["what"] for d in book["decrees"] if d.get("seen") is None
+    had = {d["id"]: d["what"] for d in book["decrees"] if d.get("seen") is None and d.get("gone") is None
            and 0 <= now - d["at"] <= _days(cfg, "ruler_decree_days")}
     new = [{"id": d["id"], "kind": str(rows[d["id"]].get("kind") or "decree"), "what": d["param"], "at": now, "seen": None}
            for d in answer["decrees"] if d["id"] in rows and (d["id"] not in had or had[d["id"]] != d["param"])]
@@ -632,7 +638,7 @@ def _decree_steps(cat, book, s, cfg, now) -> list:
         return []                          # the catalogue's push reads the book itself
     out = []
     for d in book["decrees"]:
-        if d.get("seen") is None and 0 <= now - d["at"] <= _days(cfg, "ruler_decree_days"):
+        if d.get("seen") is None and d.get("did") is None and d.get("gone") is None and 0 <= now - d["at"] <= _days(cfg, "ruler_decree_days"):
             p = by_name(cat.decree_step, decree={"id": d["id"], "param": d["what"]}, s=s, cfg=cfg)
             if p is not None:
                 out.append((d["id"], p))
@@ -642,8 +648,8 @@ def _decree_steps(cat, book, s, cfg, now) -> list:
 def push(s, ctx, proposals, notes) -> None:
     """The steps of the open lease (none: a stance may still use the slot) and of a decree. It can only
     add, and only so many; what the fort's own rules planned stays as it is, in its order."""
-    LIVE["pushed"] = []
-    if mode_of(ctx.cfg) == "off" or danger(s, ctx.memory):
+    LIVE["pushed"], LIVE["honest"] = [], honest.honest(ctx.cfg)
+    if mode_of(ctx.cfg) == "off" or danger(s, ctx.memory) or honest.honest(ctx.cfg) and honest.grief(ctx.memory):
         return
     cat = catalogue()
     book = ctx.memory.ext.get("ruler")
@@ -660,6 +666,9 @@ def push(s, ctx, proposals, notes) -> None:
     most = ctx.cfg.get("ruler_push_max")
     steps = steps[:most if type(most) is int else CONFIG["ruler_push_max"]]
     small = _decree_steps(cat, book, s, ctx.cfg, ctx.now)
+    if honest.honest(ctx.cfg):
+        honest.note_asked(s, ctx.memory, [d for d in book["decrees"] if d.get("seen") is None and d.get("gone") is None])
+    small += [(None, p) for p in honest.name_steps(s, ctx.memory, ctx.cfg, ctx.now)]
     # one slot for both: they lead it by turns, so a decree refused for ever never holds the lease up
     steps = small + steps if ctx.now // DAY // 2 % 2 == 0 else steps + small
     proposals[:] = kept + [p for _d, p in steps]
@@ -687,10 +696,26 @@ def record(action, reply, memory, now) -> None:
         for x in book.get("leases") or []:
             if x.get("id") == of[0]:
                 x["did"] = (x["did"] if type(x.get("did")) is int else 0) + 1
-    if ok and decree is not None:
+    honest.note_named(action, reply, memory, now)
+    if decree is not None:
         for d in book.get("decrees") or []:
-            if d.get("id") == decree and d.get("seen") is None:
-                d["seen"] = now
+            if d.get("id") == decree and d.get("seen") is None and d.get("gone") is None:
+                if not LIVE["honest"]:
+                    d["seen"] = now if ok else None      # (as before 0.110)
+                elif ok:                       # (0.110 2.8) its yes; carried out only when a report shows it (honest.look)
+                    d["did"] = now
+                else:
+                    LIVE["late"] += honest.refused(d, reply, now)
+
+
+def taboo_word(action, reply, memory) -> None:
+    """(0.110 2.8) The taboo's exceptions, said the first time each."""
+    try:
+        words = charter.note_sent(action, reply, memory)
+    except Exception:  # noqa: BLE001  (a count, no more)
+        return
+    if words:
+        LIVE["late"].append({"event": "taboo", "words": words})
 
 
 def planned(plan, s, memory, cfg):
@@ -780,6 +805,9 @@ def _write_card(book, s, run, mode, now, memory=None) -> None:
                        _work_words(book, s, memory, now), LIVE["trouble"] if mode != "scripted" else "",
                        book["pending"] is not None, LIVE["spent"])
     data.update(written=time.time(), run=run, needs=LIVE["needs"])
+    if honest.honest(LIVE["cfg"]) and memory is not None:       # (0.110 2.8)
+        gave = charter.exceptions(memory)
+        data.update(({"exceptions": gave["words"]} if gave else {}), **({"grief": True} if honest.grief(memory) else {}))
     job = (_card_path(), json.dumps(data, ensure_ascii=False))
     with _CARD_LOCK:
         _CARD["next"] = job                    # one still waiting is out of date

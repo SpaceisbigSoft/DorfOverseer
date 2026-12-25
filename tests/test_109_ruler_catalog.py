@@ -390,7 +390,7 @@ def _():
 
 @test("decrees: a room for an office holder and a slab for the dead now; names only when the bridge has the action")
 def _():
-    s, m = fort(), Memory()
+    s, m, CFG = fort(), Memory(), dict(globals()["CFG"], ruler_honest_on=False)      # (0.110: on, no dining room: test_110_ruler_honest)
     kinds = {r["kind"] for r in C.decrees(s, m, CFG)}
     assert kinds and kinds <= {"room", "slab"}, kinds
     rows = C.decrees(s, m, CFG, ("name_hall", "name_squad"))

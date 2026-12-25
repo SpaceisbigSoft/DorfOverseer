@@ -347,6 +347,8 @@ def decree_step(decree, s, cfg):
         kind, _, key = str(ident).partition(":")
         if not on(cfg):
             return None
+        if kind == "room" and param == "dining" and _d(cfg).get("ruler_honest_on", True) is True:
+            return None                         # (0.110) given before this version: the hall stays everybody's
         if kind == "room" and key.isdigit() and param in ("bedroom", "tomb", "dining", "office"):
             return _proposal({"type": "give_room", "unit_id": int(key), "kind": param}, "the ruler honours a dwarf")
         if kind == "slab" and type(param) is int and 1 <= param <= 3:
@@ -372,7 +374,7 @@ def dispatched(action, reply, memory, now, book) -> bool:
     leases = [e for e in _l(_d(book).get("leases")) if isinstance(e, dict)]
     if t in ("give_room", "name_hall", "name_squad"):
         key, what = ((str(a.get("unit_id")), a.get("kind")) if t == "give_room" else
-                     (f"hall:{a.get('location_id')}", a.get("name")) if t == "name_hall" else
+                     (f"hall:{a.get('location_id') if a.get('location_id') is not None else 'z%s' % a.get('zone_id')}", a.get("name")) if t == "name_hall" else
                      (f"squad:{a.get('squad_id')}", a.get("name")))
         given = own["given"] = dict(_d(own.get("given")))
         given[key] = [*_l(given.get(key)), what][-3:]

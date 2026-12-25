@@ -489,7 +489,7 @@ def apply(charter, memory, state, cfg=None) -> dict:
     if rec != old:
         memory.culture["charter"] = rec
     if own.get("taboo", old.get("taboo")) != rec.get("taboo"):
-        for k in ("cost", "seen", "lost"):         # another taboo: its cost starts at nothing
+        for k in ("cost", "seen", "lost", "spared"):         # another taboo: its cost starts at nothing
             own.pop(k, None)
     own["taboo"] = rec.get("taboo")
     customs.set_taboo(rec.get("taboo"))
@@ -572,6 +572,36 @@ def taboo_filter(s, ctx, proposals, notes) -> None:
     if said:
         c = cost(ctx.memory)
         notes.append(f"the ruler's taboo ({t}): {', '.join(said)}; {c['n']} {c['unit']} so far")
+
+
+def note_sent(action, reply, memory) -> str:
+    """(0.110 2.8) An order the game took against the letter of the taboo: the kinds it leaves free (tables, chairs, doors),
+    a young fort's, one of a fort without stone. Counted, and told: the first of each piece in words ("" else). In the
+    run of 24 Dec eighteen went out in 200 days and nobody was told the taboo has exceptions."""
+    a, t = _d(action), _d(_d(getattr(memory, "culture", None)).get("charter")).get("taboo")
+    if t not in (NO_WOOD, NO_STATUES) or a.get("type") != "work_order" or _d(reply).get("ok") is not True or a.get("dry_run"):
+        return ""
+    from planner_building_stores import WOODEN_FURNITURE
+    recipe = a.get("recipe")
+    if recipe not in (set(WOODEN_FURNITURE.values()) if t == NO_WOOD else {"stone_statue"}):
+        return ""
+    e = _own(memory)
+    spared = e["spared"] = {k: v for k, v in _d(e.get("spared")).items() if _n(v)}
+    first = recipe not in spared
+    spared[recipe] = _n(spared.get(recipe)) + max(1, _n(a.get("amount")))
+    what = str(recipe).replace("wooden_", "wooden ").replace("_", " ")
+    why = "the taboo leaves it free" if t == NO_WOOD and not customs.forbids_recipe(recipe) else \
+        "no stone for it" if t == NO_WOOD else "for the gods, the dead or a mood"
+    return f"The ruler's taboo ({t}) gave way: {what} ordered, {why}" if first else ""
+
+
+def exceptions(memory) -> dict | None:
+    """{"n", "words"}: what was ordered against its letter so far, None for nothing."""
+    e = _d(_d(getattr(memory, "ext", None)).get("charter"))
+    rows = {k: _n(v) for k, v in _d(e.get("spared")).items() if _n(v)}
+    if not rows:
+        return None
+    return {"n": sum(rows.values()), "words": ", ".join(f"{n} {k.replace('_', ' ')}{'s' if n > 1 else ''}" for k, n in sorted(rows.items(), key=lambda x: (-x[1], x[0]))[:4])}
 
 
 # A life or the fort's safety hangs on these: no taboo reaches them.

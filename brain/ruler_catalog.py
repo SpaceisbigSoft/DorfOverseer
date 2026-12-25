@@ -30,7 +30,7 @@ __all__ = ["RULER_CONFIG", "ROW_KINDS", "CRAFTS", "MEASURES", "menu", "decrees",
            "flags", "slice_", "push", "decree_step", "dispatched", "STANCE_BUNDLES", "stance_traits", "ROOM_NAMES"]
 
 HALLS = ("temple", "jail", "archery", "library", "tavern", "dining", "bedrooms", "craft")
-STOPS = ["danger_long", "owner_off", "food_low", "drink_low"]
+STOPS = ["danger_long", "owner_off", "food_low", "drink_low", "deaths"]
 # kind: (title, measure, deadline in days, cost (hands 1-5, stone, wood, days as a rule), params, stop signs)
 TABLE = {
     "temple": ("A new temple", "temples", 130, (2, 20, 10, 102), {"size": ["shrine", "grand"]}, ["site_lost"]),
@@ -345,12 +345,15 @@ def _rooms(s, memory, cfg) -> list:
     spare["tomb"] -= _limit(cfg, "ruler_room_keep_tombs") + (0 if failed(s, "dead") else num(s["dead"].get("unburied")) or 0)
     homeless = {x.get("id") for x in _l(_d(s.get("needs")).get("stressed")) if isinstance(x, dict) and x.get("bedroom") is False}
     given = _d(side(memory).get("given"))
+    # (0.110 2.8) never a dining room: the game's only free ones are the fort's own dining halls (24 Dec: two decrees
+    # took 16 tables from the fort, which dug 266 tiles for new ones). An office that asks for one gets it by the rules
+    all_kinds = ("bedroom", "tomb") if _d(cfg).get("ruler_honest_on", True) is True else ("bedroom", "dining", "tomb")
     rows = []
     for uid, name in _notable(s):
         had = _l(given.get(str(uid)))
         # (a tomb is an insult to the living, but for the noble whose office demands one: his is counted in `wanted`)
         mine = asks.get(uid, set())
-        kinds = [k for k in ("bedroom", "dining", "tomb") if spare[k] + (k in mine) > 0 and k not in had
+        kinds = [k for k in all_kinds if spare[k] + (k in mine) > 0 and k not in had
                  and (k != "bedroom" or uid in homeless) and (k != "tomb" or k in mine)]
         if kinds:
             rows.append({"id": f"room:{uid}", "kind": "room", "title": _words(f"A room of their own for {name}", 80),
@@ -390,7 +393,8 @@ def _names(s, memory, actions) -> list:
     given, rows = _d(side(memory).get("given")), []
     if "name_hall" in actions and not failed(s, "locations"):
         halls = [x for x in _l(s["locations"].get("list")) if isinstance(x, dict) and type(x.get("id")) is int
-                 and x.get("type") in HALL_WORDS and f"hall:{x['id']}" not in given and not x.get("over_dining")]
+                 and x.get("type") in HALL_WORDS and f"hall:{x['id']}" not in given and not x.get("over_dining")
+                 and not str(x.get("name") or "").startswith("AI ")]
         every = [x for x in _l(s["locations"]["list"]) if isinstance(x, dict) and x.get("type") in HALL_WORDS]
         for x in halls[-2:]:
             word, twins = HALL_WORDS[x["type"]], [y.get("id") for y in every if y["type"] == x["type"]]
@@ -424,10 +428,5 @@ def decrees(s, memory, cfg, actions=()) -> list[dict]:
 
 def decree_seen(s, decree) -> bool | None:
     """Does the report show a decree carried out? None: it can't tell (the bridge's yes is all there is)."""
-    ident, what = str(_d(decree).get("id")), _d(decree).get("what")
-    kind, _, key = ident.partition(":")
-    where = {"name_hall": ("locations", "list"), "name_squad": ("military", "squads")}.get(kind)
-    if where is None or failed(s, where[0]):
-        return None
-    row = next((x for x in _l(s[where[0]].get(where[1])) if isinstance(x, dict) and str(x.get("id")) == key), None)
-    return None if row is None or not isinstance(row.get("name"), str) else str(what) in row["name"]
+    from ruler_honest import name_seen
+    return name_seen(s, _d(decree).get("id"), _d(decree).get("what"))
