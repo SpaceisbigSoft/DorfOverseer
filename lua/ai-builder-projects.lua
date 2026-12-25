@@ -838,6 +838,9 @@ function start_project(params, now, dry_run)
         if okj then join_why = jwhy else join_why = 'failed: ' .. tostring(jr) end
     end
     params.join_steps = nil
+    -- (0.111 6.4) then rooms that stand empty, before new rock
+    local oke, er = pcall(function() return reqscript('ai-feat-reuse').take(params, data, now, dry_run) end)
+    if oke and er then return er end
     local stairs, why = find_stairs(STAIRS_TO_TRY)
     -- (0.107 firstyear) the dwarves all away from the stairs (out gathering, in the shelter)
     if not stairs and params.near_stairs_only ~= true and type(known_stairs) == 'function' then
