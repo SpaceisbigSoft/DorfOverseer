@@ -33,10 +33,10 @@ STEP_TYPES = frozenset({"furnish_project", "finish_project", "engrave_project", 
 # the config defaults of this file (ruler_facts.RULER_CONFIG is the whole; f_ruler merges it)
 RULER_SLOT_CONFIG = {
     "ruler_mode": "off",             # off | scripted | frozen | live
+    "ruler_backlog_own_on": True,    # (0.109.4) its tiles still to dig don't count when the fort asks if its miners have enough
     "ruler_place_on": True,          # one building place beside the fort's
     "ruler_slot_on": True,           # one action slot beside the cycle's
     "ruler_same_danger_on": True,    # the lease waits while the game's side would refuse its start for danger
-    "ruler_backlog_own_on": True,    # (0.109.4) its tiles still to dig don't count when the fort asks if its miners have enough
     "ruler_cooldown_ticks": 1200,    # between two of the ruler's own steps (select reads it by the rule's name)
 }
 RULER_DIG_RAISED = 4            # DF's ordinary digging priority: a ruler's dig left lying is raised this far, no further
