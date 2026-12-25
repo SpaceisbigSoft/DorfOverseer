@@ -278,7 +278,8 @@ end
 -- (0.105.26) Flasks and waterskins: a squad set to carry water (carry_water,
 -- ai-military) fills nothing without one. Each soldier's place and its
 -- `flask` (df-structures squad_position_equipmentst), and the free ones
--- (DF hands those out itself). {flask_places, flasks_assigned, flasks_free}
+-- (DF hands those out itself, but not all: assign_flasks).
+-- {flask_places, flasks_assigned, flasks_carried, flasks_free, flasks_fillable}
 function flask_report()
     local out = {flask_places = 0, flasks_assigned = 0, flasks_free = 0}
     local fort = U.fort_entity()
@@ -289,7 +290,13 @@ function flask_report()
             if pos.occupant ~= -1 then
                 out.flask_places = out.flask_places + 1
                 local okf, fid = pcall(function() return pos.equipment.flask end)
-                if okf and fid ~= nil and fid ~= -1 then out.flasks_assigned = out.flasks_assigned + 1 end
+                if okf and fid ~= nil and fid ~= -1 then
+                    out.flasks_assigned = out.flasks_assigned + 1
+                    pcall(function()                                   -- (0.111) on him, as quivers_carried
+                        local u, hf = dfhack.items.getHolderUnit(df.item.find(fid)), df.historical_figure.find(pos.occupant)
+                        if u and hf and u.id == hf.unit_id then out.flasks_carried = (out.flasks_carried or 0) + 1 end
+                    end)
+                end
             end
         end
     end
@@ -305,7 +312,77 @@ function flask_report()
             end
         end
     end)
+    -- (0.111) DF's own hand-out leaves some out (17 soldiers without one for 21 days, 13 free): what assign_flasks could give
+    if out.flasks_free > 0 and out.flasks_assigned < out.flask_places then
+        local okd, r = pcall(assign_flasks, true, 50)
+        out.flasks_fillable = okd and type(r) == 'table' and r.would_assign or 0
+    end
     return out
+end
+
+-- (0.111) A free flask or waterskin, the nearest he can walk to, for each soldier on the map without one: the
+-- place's `flask` and its list of items to carry, as DF's own are kept (probe-squads, 25 Dec: each given one
+-- stands in assigned_items) and as assign_quivers does. A squad set to carry no water is left alone.
+function assign_flasks(dry_run, limit)
+    local fort, eq = U.fort_entity(), equipment_lists()
+    if not fort or not eq then return {ok = false, rejected = true, error = 'no fort, or no equipment lists'} end
+    limit = limit or 10
+    local una, claimed, pool = eq_ids(eq, 'items_unassigned', 'FLASK'), {}, {}
+    local places = {}
+    for _, sq in ipairs(fort_squads()) do
+        local okc, water = pcall(function() return sq.carry_water end)
+        for _, pos in ipairs(sq.positions) do
+            local okf, fid = pcall(function() return pos.equipment.flask end)
+            if okf and type(fid) == 'number' and fid ~= -1 then claimed[fid] = true end
+            pcall(function() for _, id in ipairs(pos.equipment.assigned_items) do claimed[id] = true end end)
+            if okf and fid == -1 and pos.occupant ~= -1 and not (okc and water == 0) and soldier_here(pos) then
+                table.insert(places, {pos = pos, sq = sq})
+            end
+        end
+    end
+    for _, it in ipairs(#places > 0 and gear_items('FLASK') or {}) do
+        local f = it.flags
+        if una[it.id] and not claimed[it.id] and not (f.forbid or f.owned or f.trader or f.removed or f.garbage_collect
+                or f.dump or f.melt or f.hostile or f.in_job or f.construction or f.in_building or f.artifact)
+                and not (f.in_inventory and held_by_unit(it)) then
+            local x, y, z = dfhack.items.getPosition(it)
+            if x then table.insert(pool, {it = it, pos = xyz2pos(x, y, z)}) end
+        end
+    end
+    local had, n, squads, far = #pool, 0, {}, far_test(true)
+    for i = #pool, 1, -1 do
+        local p = pool[i].pos
+        if far(p.x, p.y, p.z) then table.remove(pool, i) end
+    end
+    for _, r in ipairs(places) do
+        if n >= limit or #pool == 0 then break end
+        local u = df.unit.find(df.historical_figure.find(r.pos.occupant).unit_id)
+        local x, y, z = dfhack.units.getPosition(u)
+        local best, bd
+        for i, c in ipairs(x and pool or {}) do
+            local d = math.abs(c.pos.x - x) + math.abs(c.pos.y - y) + 3 * math.abs(c.pos.z - z)
+            if (not bd or d < bd) and dfhack.maps.canWalkBetween(xyz2pos(x, y, z), c.pos) then best, bd = i, d end
+        end
+        if best then
+            local id = table.remove(pool, best).it.id
+            if not dry_run then
+                r.pos.equipment.flask = id
+                vec_add(r.pos.equipment.assigned_items, id)
+                vec_remove(eq.items_unassigned.FLASK, id)
+                vec_add(eq.items_assigned.FLASK, id)
+                squads[r.sq] = true
+            end
+            n = n + 1
+        end
+    end
+    if dry_run then return {ok = true, dry_run = true, would_assign = n} end
+    if n == 0 then
+        return {ok = false, rejected = true, error = #places == 0 and 'every soldier here has a flask or waterskin'
+                or had == 0 and 'no free flask or waterskin' or 'no soldier without one can walk to a free flask'}
+    end
+    for sq in pairs(squads) do pcall(function() sq.ammo.update.flask = true end) end
+    pcall(function() df.global.plotinfo.equipment.update.flask = true end)
+    return {ok = true, assigned = n, left = #pool}
 end
 
 -- Give each crossbow soldier without one a free quiver: the place's quiver

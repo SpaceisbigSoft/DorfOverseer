@@ -687,7 +687,7 @@ function assign_weapons(dry_run, limit, away)
     local ledger = (not dry_run) and check_ledger(eq) or nil
     local colours = fix_weapon_colours(dry_run)
     local names = safe_routines()
-    local done, swapped, out = 0, 0, {}
+    local done, swapped, wanting, out = 0, 0, 0, {}
     for _, sid in ipairs(fort.squads) do
         local sq = df.squad.find(sid)
         for pi, pos in ipairs(sq and sq.positions or {}) do
@@ -700,6 +700,7 @@ function assign_weapons(dry_run, limit, away)
                 local rows = {}
                 for _, spec in ipairs(u and ux and weapon_specs_empty(pos) or {}) do table.insert(rows, {spec = spec}) end
                 for _, a in ipairs(away and u and ux and away_specs(pos, u) or {}) do table.insert(rows, a) end
+                wanting = wanting + #rows
                 for _, row in ipairs(rows) do
                     local spec = row.spec
                     if done >= limit then break end
@@ -746,6 +747,12 @@ function assign_weapons(dry_run, limit, away)
     if done == 0 and colours == 0 then
         -- (0.104.80) nothing to hand out is a refusal: the brain backs off
         -- (asked every cycle after DF took over the arming, 18:24)
+        -- (0.111) asked for the far weapons, and the gates opened just before (25 Dec, 11:59:28 and 12:00:02): no
+        -- soldier wants one now, and that is no failure to back off from
+        if away and wanting == 0 then
+            return {ok = false, rejected = true, waiting = true, left = #pool, ledger = ledger, specs = specs,
+                    error = 'every soldier has a weapon he can walk to again'}
+        end
         return {ok = false, rejected = true, left = #pool, ledger = ledger, specs = specs,
                 error = 'no free weapon fits the empty weapon places'}
     end

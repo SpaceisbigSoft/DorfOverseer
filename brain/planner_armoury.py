@@ -283,9 +283,12 @@ def flask_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     cfg = ctx.cfg
     if not on(cfg) or not player_rules(s)["make_gear"] or not _has_shop(_d(s.get("buildings")), "MetalsmithsForge"):
         return
-    if any(p.rule == "flasks_order" for p in proposals):
-        return                                          # leather or glass does it
     n = _flasks_short(s)
+    if any(p.rule == "flasks_order" for p in proposals):
+        if cfg.get("gear_flasks_on") is not True:
+            return                                      # leather or glass does it
+        # (0.111) ...for as many as it makes (25 Dec: one hide to spare, 28 soldiers; every such order kept the metal waiting)
+        n -= sum(int(p.action.get("amount") or 0) for p in proposals if p.rule == "flasks_order")
     if n <= 0 or not _fuelled(s) and not _d(_d(s.get("buildings")).get("workshops")).get("MagmaForge"):
         return
     from order_check import _claimed
@@ -300,6 +303,8 @@ def flask_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if free <= 0:
         return
     amount = min(free, -(-n // FLASKS_A_BAR), 4)
+    if cfg.get("gear_flasks_on") is True:               # (0.111) not "nothing to make one of" beside the order that makes them
+        notes[:] = [x for x in notes if "without a waterskin or flask: no leather and leather works" not in x]
     proposals.append(Proposal("flask_metal", {"type": "work_order", "recipe": "metal_flask", "amount": amount, "material": f"INORGANIC:{metal}"},
                               f"{n} soldier(s) without a waterskin or flask and no leather to spare: {amount} bar(s) of "
                               f"{metal.lower()} make {FLASKS_A_BAR} flasks each", 5, True))

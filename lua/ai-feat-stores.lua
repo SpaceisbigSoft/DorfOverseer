@@ -197,17 +197,23 @@ end
 local PARTS = {{'pants', 'PANTS'}, {'shoes', 'SHOES'}, {'body', 'ARMOR'}}
 
 local function worn_types(u)
-    local out, mode = {}, df.inv_item_role_type.Worn
+    local out, ids, mode = {}, {}, df.inv_item_role_type.Worn
     for _, inv in ipairs(u.inventory) do
-        if inv.mode == mode then out[df.item_type[inv.item:getType()]] = true end
+        if inv.mode == mode then
+            out[df.item_type[inv.item:getType()]] = true
+            if inv.item.id then ids[inv.item.id] = true end
+        end
     end
-    return out
+    return out, ids
 end
 
 -- Every filled place of the squads the AI dressed: f(key, position, unit, bare, given).
 -- bare: a part he wears nothing on and his uniform has no piece for; given: a piece for every part.
+-- (0.111, with gear_on) idle: a part he wears nothing on though a piece is given (it lies out of his reach, or in
+-- another's hands: one man in each fort, 25 Dec); unworn: some given piece he doesn't have on.
 local function each_place(f)
     local M = reqscript('ai-military')
+    local look = M.gear_mode ~= nil and M.gear_mode() ~= false
     for sid in pairs(M.ai_uniforms()) do
         local sq = df.squad.find(tonumber(sid) or -1)
         for i = 0, (sq and #sq.positions or 0) - 1 do
@@ -215,16 +221,20 @@ local function each_place(f)
             local hf = pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
             local u = hf and df.unit.find(hf.unit_id)
             if u and dfhack.units.isActive(u) and not dfhack.units.isDead(u) then
-                local worn, bare, given = worn_types(u), false, true
+                local worn, ids = worn_types(u)
+                local bare, given, idle, unworn = false, true, false, false
                 for _, part in ipairs(PARTS) do
-                    local have = 0
+                    local have, his = 0, false
                     for _, spec in ipairs(pos.equipment.uniform[df.uniform_category[part[1]]]) do
                         if #spec.assigned > 0 then have = have + 1 end
+                        for _, id in ipairs(spec.assigned) do his = his or ids[id] == true end
                     end
                     if have == 0 then given = false end
                     if have == 0 and not worn[part[2]] then bare = true end
+                    if look and have > 0 and not worn[part[2]] then idle = true end
+                    if look and have > 0 and not his and part[1] ~= 'shoes' then unworn = true end      -- (his own shoes keep the boots off)
                 end
-                f(sid .. ':' .. i, pos, u, bare, given)          -- (i from 0: a DF vector)
+                f(sid .. ':' .. i, pos, u, bare, given, idle, unworn)          -- (i from 0: a DF vector)
             end
         end
     end
@@ -249,8 +259,10 @@ function dress(a, count_only)
     local dry, off = count_only or a.dry_run == true, a.off == true
     local over, now, live = store(DRESS_KEY), now_tick(), {}
     local out = {ok = true, dry_run = dry or nil, due = 0, back = 0, over = 0, bare = 0}
-    each_place(function(key, pos, u, bare, given)
+    each_place(function(key, pos, u, bare, given, idle, unworn)
         live[key] = true
+        local wait = (bare and 1 or 2) * BARE_DAYS * DAY              -- (0.111) a piece just given is fetched first
+        bare = bare or idle
         if bare then
             out.bare = out.bare + 1
             if not SEEN[key] or SEEN[key] > now then SEEN[key] = now end
@@ -263,7 +275,8 @@ function dress(a, count_only)
             if not dry then pos.equipment.flags.replace_clothing = true; over[key] = nil end
         end
         if at then
-            if off or (given and (now < at or now - at >= OVER_DAYS * DAY)) then
+            -- (0.111) given and not on him: he would stand bare again; a man off duty is not waited for for ever
+            if off or (given and (now < at or now - at >= (unworn and 4 or 1) * OVER_DAYS * DAY)) then
                 out.back = out.back + 1
                 if not dry then pos.equipment.flags.replace_clothing = true; over[key] = nil end
             else
@@ -273,7 +286,7 @@ function dress(a, count_only)
                     if not dry then pos.equipment.flags.replace_clothing = false end
                 end
             end
-        elseif not off and bare and now - SEEN[key] >= BARE_DAYS * DAY and pos.equipment.flags.replace_clothing then
+        elseif not off and bare and now - SEEN[key] >= wait and pos.equipment.flags.replace_clothing then
             out.due = out.due + 1
             if not dry then
                 pos.equipment.flags.replace_clothing = false

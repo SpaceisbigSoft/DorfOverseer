@@ -152,7 +152,7 @@ def _():
     mil["gear"]["all_bars"] = {"LEAD": 4, "ZINC": 4}
     s = fort(military=mil, stock_word={"dead": {"bars:LEAD": 4}})
     assert run(A.flask_rule, s)[0][0].action["material"] == "INORGANIC:ZINC", "lead the dwarves turned down"
-    leather = Proposal("flasks_order", {"type": "work_order", "recipe": "leather_waterskin", "amount": 5}, "x", 4, True)
+    leather = Proposal("flasks_order", {"type": "work_order", "recipe": "leather_waterskin", "amount": 59}, "x", 4, True)
     assert run(A.flask_rule, fort(), out=[leather])[0] == [leather]
     assert A.leather_wanted(fort(), CFG) == 20 and A.leather_wanted(fort(), OFF) == 0
     assert A.flask_shop(fort(), CFG) == 59 and A.flask_shop(fort(), OFF) == 0
