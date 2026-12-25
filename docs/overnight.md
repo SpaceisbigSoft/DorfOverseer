@@ -156,7 +156,7 @@ python "$R\brain\ruler_night.py" after
 ```
    One page: calls, tokens against the cap, each promise with what was measured and whose work it was, the decrees, the dead, and the survival steps the game refused meanwhile. It looks 24 hours back (`--hours 12` for less). For a bench run: `--logs "<the run's folder in logs\scenario-runs>"`.
 
-**The tokens:** the ruler may use 90% of the cap, 135,000 **a calendar day**, so a night over midnight can use two days' worth. The whole fort plays on when they are gone.
+**The tokens:** the ruler may use 90% of the cap, 135,000, **in any 20 hours** (0.111: not a calendar day, so a night over midnight has one day's worth). The whole fort plays on when they are gone.
 
 **Switching it off:** write `"ruler_mode": "off"` in that `config.json` and save. New calls stop at once; one already out ends within about 3 minutes, and its answer is still used. The undertaking that is open and its steps go on until that keeper is stopped (S) and started again: only then is the ruler gone. Do this in the morning too, or the next night has a ruler again.
 
