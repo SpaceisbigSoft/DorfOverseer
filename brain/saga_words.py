@@ -37,6 +37,7 @@ class Teller:
     def __init__(self, rows: list, seed: str, turn: int):
         self.rows, self.turn, self.seed, self.used = rows, turn, seed, {}
         self.named: list[dict] = []
+        self.people = False                   # (0.110) people counted, not turnings (saga_tales.py)
         self.start = turn * 100800            # deeds from before this season make a dwarf's name
 
     def pick(self, slot: str, options: list) -> str:
@@ -82,7 +83,7 @@ def _threads(rows: list) -> list[list]:
     out: dict = {}
     for r in rows:
         if r["kind"] in ("story", "aim", "migrants", "caravan", "rest", "birth", "wedding", "artifact", "legend", "notable",
-                         "other_death", "killing", "thief", "quirk", "era", "work", "office", "ruler"):
+                         "other_death", "killing", "thief", "quirk", "era", "work", "office", "ruler", "raid", "level"):
             continue
         out.setdefault(r.get("thread") or r["id"], []).append(r)
     return list(out.values())
@@ -158,7 +159,8 @@ def _curse(t: Teller, rs: list, full: list) -> list[str]:
 
     def mark(r):
         done.add(r["id"])
-    for r in rs:
+    # (0.110) the game's word of a coming can stand after the killing: the beast first, or its dead are told three times
+    for r in sorted(rs, key=lambda r: r["kind"] not in ("curse", "slaying")) if t.people else rs:
         if r["id"] in done:
             continue
         mark(r)
@@ -173,7 +175,7 @@ def _curse(t: Teller, rs: list, full: list) -> list[str]:
                 come = min((x for x in dead + [end] if x), key=lambda x: x["t"])
             line = f"{t.who(b)} came on {day(come)}"
             if dead:
-                line += f", killed {listed([t.who(person(x, 'dead')) for x in dead])}"
+                line += f"{' and' if t.people and not end else ','} killed {listed([t.who(person(x, 'dead')) for x in dead])}"
             for x in dead + [x for x in (end,) if x] + [x for x in rs if x["kind"] == "curse" and same(person(x, "beast"), b)]:
                 mark(x)
             if end:
@@ -189,7 +191,8 @@ def _curse(t: Teller, rs: list, full: list) -> list[str]:
                 mark(x)
             all_ = [r] + others
             names = listed([t.who(person(x, "dwarf")) for x in all_])
-            also = " as well" if any(x["kind"] == "turned" and x["t"] < r["t"] for x in full) else ""
+            also = " as well" if any(x["kind"] == "turned" and x["t"] < r["t"] and not (
+                t.people and same(person(x, "dwarf"), person(r, "dwarf"))) for x in full) else ""
             each = article(into) if len(all_) == 1 else into + "s"
             out.append(t.pick("turned", [f"On {day(r)} {names} turned into {each}{also}.",
                                          f"{names} turned into {each}{also} on {day(r)}.",
@@ -207,7 +210,8 @@ def _curse(t: Teller, rs: list, full: list) -> list[str]:
                 out += _spree(t, person(r, "killer"), hits, None)
             else:
                 out += _spree(t, person(r, "dead"), [], r)
-    if full[-1] in rs and sum(1 for r in full if r["kind"] == "turned") >= 2:
+    turned = [r for r in full if r["kind"] == "turned"]
+    if full[-1] in rs and len(turned) >= 2 and not (t.people and all(same(person(r, "dwarf"), person(turned[0], "dwarf")) for r in turned)):
         out.append(t.pick("curse", ["Who bit whom, nobody wrote down.", "The moon keeps its own rolls.",
                                     "The curse does not ask what a dwarf's trade is."]))
     return out
@@ -363,20 +367,19 @@ def _pop_before(rows: list, y: int, season: str) -> int | None:
     return v if isinstance(v, int) else None
 
 
-def season_story(rows: list, y: int, season: str, fort: str = "", pop: int | None = None) -> str:
-    """The season's story, "" when the records hold nothing of it."""
-    now = [r for r in rows if r.get("y") == y and r.get("season") == season and r["kind"] != "story"]
-    if not now:
-        return ""
-    now.sort(key=lambda r: r["t"])
-    t = Teller(rows, fort, y * 4 + SEASONS.index(season))
-    strange = [r for r in now if r["kind"] == "killing" or r["kind"] == "other_death"
-               and not (r.get("thread") or "").startswith("beast:")]
+def strange_of(now: list) -> list:
+    """The strangers who died here, no part of a beast's story."""
+    return [r for r in now if r["kind"] == "killing" or r["kind"] == "other_death"
+            and not (r.get("thread") or "").startswith("beast:")]
+
+
+def season_lines(t: Teller, now: list) -> list[str]:
+    """The season's threads, told in time: beasts, curses, sieges, lives."""
+    strange = strange_of(now)
     threads = _threads(now)
     for r in [r for r in now if r["kind"] == "other_death" and r not in strange]:
         th = next((x for x in threads if x[0].get("thread") == r.get("thread")), None)
         th.append(r) if th else threads.append([r])
-    arts = [r for r in now if r["kind"] == "artifact"]
     parts: list[tuple] = []
     for rs in threads:
         rs.sort(key=lambda r: r["t"])
@@ -405,7 +408,20 @@ def season_story(rows: list, y: int, season: str, fort: str = "", pop: int | Non
             out += _beast(t, rs)
         else:
             out += _life(t, rs)
-    blood = bool(must) or any(r["kind"] in ("slaying", "killing", "other_death", "death") for r in now)
+    return out
+
+
+def season_story(rows: list, y: int, season: str, fort: str = "", pop: int | None = None) -> str:
+    """The season's story, "" when the records hold nothing of it."""
+    now = [r for r in rows if r.get("y") == y and r.get("season") == season and r["kind"] != "story"]
+    if not now:
+        return ""
+    now.sort(key=lambda r: r["t"])
+    t = Teller(rows, fort, y * 4 + SEASONS.index(season))
+    strange = strange_of(now)
+    arts = [r for r in now if r["kind"] == "artifact"]
+    out = season_lines(t, now)
+    blood = any(r["kind"] in ("slaying", "killing", "other_death", "death") for r in now)
     quiet = not out and not strange and not blood
     # (0.108.1) said only when there is nothing better to say: it stood before every second season's own news
     if quiet and not arts and not any(r["kind"] in ("wedding", "birth", "office", "notable", "work") for r in now):

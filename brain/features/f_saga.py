@@ -75,14 +75,15 @@ def note_cycle(s: dict, memory, cfg: dict):
     if at is None:
         return None
     import saga
-    saga.note(s, *at)
+    saga.note(s, *at, tales=cfg.get("saga_worth_on") is True)
     tell(memory, s, saga.read(at[0]))
     return None
 
 
 FEATURE = {
     "name": "saga",
-    "config": {"saga_on": True},
+    "config": {"saga_on": True,
+               "saga_worth_on": True},     # (0.110, 4.5) people counted, raids and works told, a yearly chapter (brain/saga_tales.py)
     "sections": {"saga_people": {}},       # lua/ai-feat-saga.lua: couples and legends
     "note_cycle": note_cycle,
 }
