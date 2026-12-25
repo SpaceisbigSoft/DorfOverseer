@@ -252,7 +252,7 @@ BRIDGE_MODULES = {
     'ai-hauling', 'ai-hazards', 'ai-health', 'ai-homes', 'ai-hunt', 'ai-leather-gear',
     'ai-industry', 'ai-industry-explore', 'ai-insane', 'ai-joins', 'ai-killer-kind', 'ai-killers', 'ai-killzone', 'ai-labor', 'ai-layouts', 'ai-military', 'ai-military-gear',
     'ai-mission-send', 'ai-missions', 'ai-moods', 'ai-noble-demands', 'ai-nobles', 'ai-overlay',
-    'ai-mandates', 'ai-court-rooms', 'ai-barony', 'ai-depot-spot',   -- (0.110) mandates' orders; the barony
+    'ai-mandates', 'ai-court-rooms', 'ai-barony', 'ai-depot-spot', 'ai-agreements',   -- (0.110) mandates' orders; the barony
     'ai-overseer-settings', 'ai-paper', 'ai-pile-links', 'ai-ping', 'ai-provisions', 'ai-reports', 'ai-siege',
     'ai-shelter-plan', 'ai-society', 'ai-society-burrows', 'ai-status', 'ai-syndromes', 'ai-threats', 'ai-title', 'ai-trade', 'ai-traffic',
     'ai-stuck',   -- (0.105.45)

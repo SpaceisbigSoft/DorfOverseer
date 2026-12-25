@@ -54,6 +54,7 @@ DEFAULTS = {
     "trade_stop_after_deal": True,      # (0.107) no more goods hauled out once this visit's deal is made
     "trade_goods_wait_days": 3,         # (0.107) the deal waits this long for goods still on their way (0: never)
     "trade_first_goods": 30,            # (0.107) goods to sell the fort has ready for the autumn caravan (0: no such rule)
+    "trade_first_depot": True,          # (0.111) a depot stands before the first autumn, in a small fort too
     "trade_cups_home": True,            # (0.109) cups to drink from stay home: one a dwarf to 10, then one for three
     "trade_first_arms": 3,              # (0.107) soldiers armed before cloth and leather are bought
 }
@@ -455,6 +456,19 @@ def kept_cups(s: dict, cfg: dict) -> int:
 FIRST_WINDOW = (201_600 - 70 * TICKS_PER_DAY, 201_600 + 12 * TICKS_PER_DAY)     # before the home caravan (Limestone)
 FIRST_ORDER = 12                # orders of rock mugs (each makes several)
 FIRST_AGAIN = 21                # days between two of them, two a year
+
+
+def first_caravan_due(s: dict, cfg: dict, citizens: int) -> bool:
+    """(0.111) A depot before the first autumn, also in a fort of five to nine or without farms yet: DF sends the caravan
+    from home whatever the fort's size (B, 250: its depot placed on 20 Limestone, the merchants came on the 26th, met
+    by a depot six days old and goods still on their way). From midsummer to the middle of Limestone, with food in store."""
+    if not enabled(cfg) or not conf(cfg, "trade_first_depot") or citizens < 5 or s.get("civ_alert") is True:
+        return False
+    tick = _d(s.get("date")).get("tick")
+    from planner_core import food_per_dwarf
+    drink = _count(_d(s.get("stocks")), "drink")
+    return (isinstance(tick, int) and FIRST_WINDOW[0] <= tick < 201_600 + 14 * TICKS_PER_DAY
+            and food_per_dwarf(s) >= 4 and drink is not None and drink >= 2 * citizens)
 
 
 def first_goods_rule(s: dict, ctx, proposals: list, notes: list) -> None:

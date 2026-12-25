@@ -852,12 +852,24 @@ function answer_meeting(a, txt)
             for i, t in ipairs(tabs) do has[t] = #plain_prios[i] > 0 end
             for _, w in ipairs(first) do if has[w] then table.insert(sold, w) end end
             if #first > 0 then out.first = #sold > 0 and table.concat(sold, ' ') or 'none sold' end
+            local function tick_all(lists)
+                local n, left = 0, tabs
+                if type(a.metals) == 'table' or type(a.stones) == 'table' then       -- (0.111) which metals, which stone
+                    local done
+                    n, done = reqscript('ai-agreements').tick(tabs, lists, st.civ_id,
+                        {metals = a.metals, stones = a.stones, first = first, wishes = wishes}, FIRST_PRIORITY, WISH_PRIORITY)
+                    left = {}
+                    for i, t in ipairs(tabs) do left[i] = done[t] and '' or t end
+                end
+                return n + tick_wishes(left, lists, first, FIRST_PRIORITY) + tick_wishes(left, lists, wishes)
+            end
+            if a.metals or a.stones then out.asked = table.concat(first, ' ') .. ' / ' .. table.concat(wishes, ' ') end
             if a.dry_run then
                 local copy = {}
                 for i, l in pairs(plain_prios) do copy[i] = {table.unpack(l)} end
-                return tick_wishes(tabs, copy, first, FIRST_PRIORITY) + tick_wishes(tabs, copy, wishes)
+                return tick_all(copy)
             end
-            local set = tick_wishes(tabs, plain_prios, first, FIRST_PRIORITY) + tick_wishes(tabs, plain_prios, wishes)
+            local set = tick_all(plain_prios)
             for i, p in pairs(prios) do
                 for k = 1, #p.list do if p.vec[k - 1] ~= p.list[k] then p.vec[k - 1] = p.list[k] end end
             end

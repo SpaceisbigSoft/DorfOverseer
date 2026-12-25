@@ -80,6 +80,7 @@ end
 
 -- The fort's own drinks and seeds, by material: {DRINK = {[token] = units}, SEEDS = {...}}
 NEW_UNDER = {DRINK = 25, SEEDS = 5}
+PLUMP_UNDER = 20
 KINDS = nil
 function read_kinds()
     KINDS = {}
@@ -105,7 +106,11 @@ function kind_new(item)
         if not NEW_UNDER[name] then return nil end
         if not KINDS then read_kinds() end
         local tok = dfhack.matinfo.decode(item):getToken()
-        return ((KINDS[name] or {})[tok] or 0) < NEW_UNDER[name] and 'new' or nil
+        local n = (KINDS[name] or {})[tok] or 0
+        if name == 'SEEDS' and tok:find('MUSHROOM_HELMET_PLUMP', 1, true) then      -- (0.111) every dwarf fort's own crop
+            return n < PLUMP_UNDER and 'plump' or nil
+        end
+        return n < NEW_UNDER[name] and 'new' or nil
     end)
     return ok and v or nil
 end

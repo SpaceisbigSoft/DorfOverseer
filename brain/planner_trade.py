@@ -169,7 +169,7 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
                                       if int(n) > 0 and not any(w["key"] == k for w in wants)]
         if extra and TERMS.enabled(cfg):
             extra = TERMS.fallback_wants(cfg, wants)          # (0.106) food and drink last
-        if extra and all(str(w["key"]).endswith(":NEW") for w in wants):
+        if extra and all(str(w["key"]).endswith((":NEW", ":PLUMP")) for w in wants):
             # (0.110 4.2) nothing lacked but drinks and seeds it never had: those, and what any fort can use
             wants, extra = wants + extra, []
         if not wants and screen.get("by_ai"):

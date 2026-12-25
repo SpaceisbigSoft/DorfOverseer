@@ -268,9 +268,10 @@ def _surface_basics(s: dict, cfg: dict, citizens: int, proposals: list) -> None:
         proposals.append(Proposal("refuse", {"type": "place_surface", "kind": "refuse"},
                                   why("refuse", "no refuse pile: put one outside, near the way in (rot left "
                                       "indoors makes miasma)"), 5))
+    from planner_trade_terms import first_caravan_due       # (0.111) it comes in the first autumn, to seven dwarves too
     fed = not young_fort(s, cfg) or has_farms(s) or food_per_dwarf(s) >= cfg["found_food_per_dwarf"]
     if (not _d(b.get("other")).get("TradeDepot") and not _d(b.get("being_built")).get("TradeDepot")
-            and citizens >= 10 and fed and not clearing.get("depot")):
+            and (citizens >= 10 and fed or first_caravan_due(s, cfg, citizens)) and not clearing.get("depot")):
         proposals.append(Proposal("depot", {"type": "place_surface", "kind": "depot"},
                                   why("depot", "no trade depot: build one outside, so caravans can trade "
                                       "(cloth, rope, metal, seeds the fort can't make)"), 6))

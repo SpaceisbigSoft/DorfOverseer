@@ -105,7 +105,7 @@ MEETING_STEPS = {"open_meeting": "opened", "answer_meeting": "answered", "close_
 LEFT_WORDS = ("left unhappy", "has left", "have left", "complete a meeting", "is leaving", "are leaving",
               "will be leaving")
 _KEEP = ("ok", "error", "answer", "why", "topic", "pressed", "needs_button", "left_to_player", "screen",
-         "clicking", "rejected", "popups", "via", "waiting", "wishes_ticked", "first")
+         "clicking", "rejected", "popups", "via", "waiting", "wishes_ticked", "first", "asked")
 
 
 def _journal_on() -> bool:

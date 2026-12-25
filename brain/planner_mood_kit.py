@@ -263,7 +263,8 @@ def liaison_action() -> dict:
     if first is None:                 # no cycle yet since the start
         first = list(LIAISON_ALWAYS) if on() and opt(None, "moods_liaison_on") else []
     from planner_mandates import barony           # (0.110 4.1) a barony offered is taken, by the last cycle's own switch
-    return {"type": "answer_meeting"} | ({"first": list(first)} if first else {}) | barony(_LIAISON.get("cfg"))
+    from planner_agreements import fields         # (0.111) and what the fort itself is short of
+    return {"type": "answer_meeting"} | ({"first": list(first)} if first else {}) | fields() | barony(_LIAISON.get("cfg"))
 
 
 def stock_wants(s: dict, cfg: dict) -> list[dict]:

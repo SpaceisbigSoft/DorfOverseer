@@ -93,6 +93,8 @@ def note_calls(o: dict, s: dict, memory, cfg: dict, now: int) -> None:
 
 def call_window(o: dict, now: int, cfg: dict) -> tuple[bool, str]:
     """(may a wave be called now, else why not)."""
+    if o.get("homeless"):                             # (0.111, planner_homeland)
+        return False, "nobody is left of the fort's own civilisation to come"
     if not enabled(cfg):
         return True, ""
     if o.get("own_here"):

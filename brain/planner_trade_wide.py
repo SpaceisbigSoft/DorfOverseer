@@ -31,7 +31,9 @@ CONFIG = {
     "tradewide_leather_max": 80,            # ...and at most
     "tradewide_drinks": 75,                 # units of drinks the fort has none of, a visit
     "tradewide_seeds": 10,
+    "tradewide_bags": 20,                   # (0.111) empty bags kept, one for four dwarves
     "tradewide_bars": 20,                   # bars of any metal, while there is a forge
+    "tradewide_steel_a_level": 10,          # (0.111) steel bars kept for each level (from 3 on) the wealth has reached
     "tradewide_first_margin": 1.5,          # asked of a people never dealt with
     "tradewide_goods": 1.5,                 # times the crafts taken to the depot at a time (the dearest first)
     "tradewide_export_pct": 120,            # an agreement's price from which a kind is made for it
@@ -97,6 +99,12 @@ def note_feelings(s: dict, memory, cfg: dict) -> None:
     e = _ext(memory)
     names = {str(c.get("id")): c.get("name") for c in _l(_d(s.get("world")).get("civs")) if isinstance(c, dict)}
     home = _d(s.get("trade")).get("home_civ")
+    lv = arms_level(s)
+    if lv > _n(e.get("level")):                      # (0.111) said once a level
+        e["level"] = lv
+        e["log"].append({"kind": "danger_level", "level": lv,
+                         "text": f"the fort's wealth has reached level {lv} of 5 on the scale that draws sieges: "
+                                 f"{lv * _n(_opt(cfg, 'tradewide_steel_a_level'))} bars of steel are kept for its soldiers"})
     for civ, f in _d(_d(s.get("trade")).get("feelings")).items():
         f = _d(f)
         word, year = f.get("word"), f.get("year")
@@ -181,14 +189,28 @@ def wide_wants(s: dict, cfg: dict, citizens: int, wants: list, urgent: int = 0, 
         more("DRINK:NEW", _opt(cfg, "tradewide_drinks"))
     if isinstance(st.get("seeds"), int):
         more("SEEDS:NEW", _opt(cfg, "tradewide_seeds"))
+        more("SEEDS:PLUMP", _opt(cfg, "tradewide_seeds"))      # (0.111) none sold as such while the fort has twenty
+    if isinstance(su.get("empty_bags"), int):
+        more("BAG", min(_n(_opt(cfg, "tradewide_bags")), max(5, citizens // 4)) - su["empty_bags"])
     if gear.get("forges"):
         if su.get("anvils") == 0 and citizens >= 30:
             more("ANVIL", 1)
         more("BAR:METAL", _opt(cfg, "tradewide_bars"))
+        steel = _d(gear.get("bars")).get("STEEL")
+        if arms_level(s) and (steel is None or isinstance(steel, int)):       # (0.111) what draws sieges pays for steel
+            more("BAR:STEEL", _n(_opt(cfg, "tradewide_steel_a_level")) * arms_level(s) - _n(steel))
     if isinstance(st.get("thread"), int):
         more("THREAD", 20 - st["thread"])
     from planner_slider_deeds import hoard_wants               # (0.111 7.2) Greed +50: gems, gold and silver, last of all
     return out + hoard_wants(s, cfg)
+
+
+def arms_level(s: dict) -> int:
+    """(0.111) How far the fort's wealth has gone on DF's scale of sieges (lua/ai-siege-odds.lua: 0-5): from 3 on, with
+    soldiers to wear it, more steel is kept the higher it stands. 0: nothing asked."""
+    from planner_core import player_rules
+    n = _n(_d(_d(_d(s.get("siege_odds")).get("levels")).get("wealth")).get("level"))
+    return n if n >= 3 and _n(_d(s.get("military")).get("soldiers")) >= 10 and player_rules(s).get("make_gear", True) else 0
 
 
 # --- what is made for them -------------------------------------------------------------------

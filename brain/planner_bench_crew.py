@@ -107,6 +107,8 @@ def crew_wanted(s: dict, memory, cfg: dict) -> dict | None:
         elif cur and t in gone and now - gone[t] >= int(cfg.get("orders_crew_idle_days", 14)) * TICKS_PER_DAY:
             ask = cur - 1
             gone[t] = now
+        from planner_heirs import crew as heirs          # (0.111) a pupil beside the last master of a trade
+        ask = max(ask, heirs(s, memory, cfg, t, there))
         want[t] = min(CREW_MOST, ask)
     room = 0 if n < CREW_HANDS - (2 if any(was.values()) else 0) else max(1, n // CREW_SHARE)
     line = _first(s, cfg)
