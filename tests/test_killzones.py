@@ -468,10 +468,6 @@ def _():
     assert rows[1]["traps"]["built"] == 1 and rows[1]["traps"]["full"] == 1, rows[1]["traps"]
     w.buildings[f"8,10,{Z}"] = T(lua, {"kind": "cage", "built": True, "id": 51})
     assert {e["id"]: e for e in py(env.report())["entrances"]}[1]["state"] == "standing"
-    r = py(env.reset_cage_traps(1, False))
-    assert r["ok"] is False and r["waiting"] and r["full"] == 1 and "animal stockpile" in r["error"], r
-    assert "itself" in r["note"]
-    assert py(env.reset_cage_traps(2, False))["rejected"]
 
 
 @test("TRAPAVOID: read from the unit's caste flags, else the caste raws; nil when neither reads")
@@ -490,17 +486,17 @@ def _():
 
 # --- 5. the bridge's wiring and the settings --------------------------------------------------
 
-@test("bridge: the killzones section (safe, cached a day), both actions (checked, on DRY_OK), the module listed")
+@test("bridge: the killzones section (safe, cached a day), the action (checked, on DRY_OK), the module listed")
 def _():
     need_lua()
     # (r5 p5) the loaded hub's tables and a stand-in ai-killzone (tests/bridge_behaviour.py), not its text
     import bridge_behaviour as BB
     BB.wired(section="killzones", module="ai-killzone", txt=True, cache_days=1,
-             actions=["build_killzone", "reset_cage_traps"], dry=["build_killzone", "reset_cage_traps"],
+             actions=["build_killzone"], dry=["build_killzone"],
              modules=["ai-killzone"], invalidates={"build_killzone": ["killzones"]})
     assert SECTION_DEFAULTS["killzones"] == {}
     import overseer
-    assert "build_killzone" in overseer.SHORT_WORDS and "reset_cage_traps" in overseer.SHORT_WORDS
+    assert "build_killzone" in overseer.SHORT_WORDS
     assert BB.hub().ORDER_RECIPES.metal_trap_blades.job == "MakeTrapComponent"
 
     def send(a):

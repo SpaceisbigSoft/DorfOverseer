@@ -195,7 +195,6 @@ SHORT_WORDS = {
     "invite_beast": "set one of the world's forgotten beasts down in the cavern beyond the AI cavern way (the Rules' test switch, once)",   # (0.105.142)
     "build_killzone": "set traps in the narrow way in behind a gate or cavern opening, and a drawbridge",   # (0.105.45)
     "cavern_way": "the guarded cavern way: dig it a step, or open or shut its gate",   # (item3)
-    "reset_cage_traps": "see that the kill zone's full cage traps can be emptied and loaded again",
     "squad_barracks": "give a squad its barracks",
     "open_trade": "open the trade screen at the depot",
     "close_trade": "close the trade screen",

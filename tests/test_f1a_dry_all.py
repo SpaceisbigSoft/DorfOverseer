@@ -54,7 +54,7 @@ def _():
 def _():
     acts = sd.catalog_actions()
     assert len(acts) > 250, len(acts)
-    assert {"unpause", "work_order", "reset_cage_traps", "assign_quivers", "cut_entrance"} <= acts
+    assert {"unpause", "work_order", "assign_quivers", "cut_entrance"} <= acts
     missing = [n for n in sd.dry_ok_actions() if n not in acts]
     assert not missing, missing
 

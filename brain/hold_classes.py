@@ -176,7 +176,7 @@ _EXPANSION_ACTIONS = {
 
 _DEFENCE_ACTIONS = {
     "civ_alert", "weather_burrow", "scan_entrances", "build_gate_doors", "fortify_entrance", "arm_gates",
-    "link_lever", "place_traps", "reset_cage_traps", "place_gate_lever", "unstick_gate", "open_gates",
+    "link_lever", "place_traps", "place_gate_lever", "unstick_gate", "open_gates",
     "close_threatened_gates", "free_gate_jobs", "clear_gate", "pull_gate", "guard_gate", "gate_dogs",
     "setup_shelter", "refresh_shelter", "shelter_squads", "shelter_pick", "near_gates", "expel_dwarf",
     "fix_gear_gaps", "assign_quivers", "squad_bolts", "assign_bolts", "split_bolts", "squad_fill", "squad_swap", "squad_trim", "make_squad",

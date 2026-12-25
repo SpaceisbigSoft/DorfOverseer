@@ -21,9 +21,6 @@
 --                         mechanisms and weapons), a drawbridge flat or over
 --                         a channel dug first (one step a call: channel, the
 --                         ramp it leaves removed, the bridge), a lever
---   reset_cage_traps(id)  full cages in the zone's cage traps: DF itself
---                         hauls them to an animal stockpile and loads an
---                         empty cage; this says what that waits for
 --
 -- How often enemies came each way is the brain's: the atlas keeps it per
 -- entrance (threats, deaths, kills; brain/atlas.py note_events), and
@@ -875,48 +872,6 @@ function build_killzone(id, n, kind, drawbridge, dry_run, starts)
     }
     save_records(recs)
     if #failed > 0 then out.failed = table.concat(failed, '; '):sub(1, 300) end
-    return out
-end
-
--- reset_cage_traps: the zone's full cage traps. DF re-arms a cage trap by
--- itself: a hauler (Animal Hauling) carries the full cage to an animal
--- stockpile and an empty cage is loaded. So nothing is moved here; this says
--- what that waits for: an animal stockpile, empty cages. ok = false while one
--- is missing (waiting), with the count.
-function reset_cage_traps(id, dry_run)
-    local G = gates()
-    local e = G.entrance(id)
-    if not e then return {ok = false, rejected = true, error = 'no such entrance (scan first)'} end
-    local rec = record_for(e)
-    if not rec then return {ok = false, rejected = true, error = 'no kill zone of the AI\'s at that entrance'} end
-    local full, cages = 0, 0
-    for _, t in ipairs(type(rec.traps) == 'table' and rec.traps or {}) do
-        local b = building_info(t.x, t.y, t.z)
-        if b and b.kind == 'cage' then
-            cages = cages + 1
-            if b.full then full = full + 1 end
-        end
-    end
-    local piles = 0
-    pcall(function()
-        for _, sp in ipairs(df.global.world.buildings.other.STOCKPILE) do
-            if sp.settings.flags.animals then piles = piles + 1 end
-        end
-    end)
-    local free = count_free('CAGE')
-    local out = {ok = true, entrance_id = e.id, cage_traps = cages, full = full, animal_piles = piles,
-                 free_cages = free, dry_run = dry_run or nil,
-                 note = 'DF re-arms a full cage trap itself: a hauler takes the cage to an animal stockpile and '
-                     .. 'loads an empty one'}
-    if full == 0 then out.note = 'no cage trap there holds a catch' return out end
-    local needs = {}
-    if piles == 0 then table.insert(needs, 'an animal stockpile (where full cages go)') end
-    if free < full then table.insert(needs, ('%d more empty cage(s)'):format(full - free)) end
-    if #needs > 0 then
-        out.ok, out.waiting = false, true
-        out.error = ('%d full cage trap(s) wait for %s'):format(full, table.concat(needs, ' and '))
-        out.needs = needs
-    end
     return out
 end
 

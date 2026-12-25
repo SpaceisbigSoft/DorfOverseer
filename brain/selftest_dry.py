@@ -548,7 +548,6 @@ ARGS: dict[str, Builder] = {
     "hunt_recall": lambda f: {"squad_ids": f.squads[:1], "reason": "the self-test"},
     "build_killzone": lambda f: [{"entrance_id": f.entrance, "drawbridge": True},
                                  {"entrance_id": f.entrance, "traps": 4, "kind": "cage", "drawbridge": False}],
-    "reset_cage_traps": lambda f: {"entrance_id": f.entrance},
     "thirst_unforbid": lambda f: {"unit_id": f.unit, "max": 5},
     "forbid_secrets": lambda f: {"ids": [f.item], "on": True},
     "thirst_way": lambda f: {"unit_id": f.unit, "max_dig": 30},

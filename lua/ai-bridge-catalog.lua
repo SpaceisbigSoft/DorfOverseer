@@ -633,11 +633,6 @@ ACTIONS = {
         end
         return reqscript('ai-killzone').build_killzone(id, n, kind, a.drawbridge == true, a.dry_run == true)
     end,
-    reset_cage_traps = function(a)
-        local id = math.tointeger(tonumber(a.entrance_id))
-        if not id then return reject('reset_cage_traps needs entrance_id') end
-        return reqscript('ai-killzone').reset_cage_traps(id, a.dry_run == true)
-    end,
     -- (0.105.46, I4) a migrant wave called to a fallen fort DF sends none to
     -- (DFHack's force Migrants; lua/ai-recovery.lua, brain/planner_recovery.py)
     call_migrants = function(a)
@@ -895,7 +890,7 @@ for _, name in ipairs({
     'clean_contaminants', 'quarantine_syndromes', 'clear_miasma',
     'place_display', 'display_artifact',   -- (item 12) each dry run checks and returns before it builds or makes a job
     'hunt_send', 'hunt_recall',   -- (0.105.45) each dry run checks the target and squads, and gives no order
-    'build_killzone', 'reset_cage_traps',   -- (0.105.45) each dry run plans (or counts) and places nothing
+    'build_killzone',   -- (0.105.45) each dry run plans (or counts) and places nothing
     'thirst_unforbid',   -- (0.105.46, I2) its dry run counts the drinks and lets none go
     'forbid_secrets',    -- (0.105.95) its dry run changes no flag
     'thirst_way', 'thirst_patient', 'thirst_probe',   -- (R1 g2) each dry run plans or counts and changes nothing
