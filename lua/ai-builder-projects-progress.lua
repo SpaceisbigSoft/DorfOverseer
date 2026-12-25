@@ -622,6 +622,11 @@ function projects_report()
                 local ok, why = pcall(ruler_danger)
                 return not ok and 'the danger could not be judged' or why or nil
             end)(),
+            -- (0.109.5) the great beasts shut in the caverns, by the same look
+            ruler_below = (function()
+                local ok, ids = pcall(ruler_below)
+                return ok and #ids > 0 and ids or nil
+            end)(),
             -- (R2 h3) the small needs' pool: free places (need_slot_free)
             need_slots_free = (function()
                 local ok, n = pcall(need_slots_used, open_projects(data))
