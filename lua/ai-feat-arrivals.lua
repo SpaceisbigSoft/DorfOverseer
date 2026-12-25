@@ -28,6 +28,7 @@ PART_VERSION = '0.109.3'
 -- after that): armed ones in sight, new to the watch, within INVADER_NEAR tiles
 -- of a dwarf outside whom they can walk to: the same alarm, call in and arming,
 -- once for all that are about. Every other raid is the planner's, as before.
+-- (0.109.4) An invader within the walls: written down and answered (ai-breach-watch).
 -- (0.109.2) An agitated bird at a civilian or near one outside: the alarm alone (ai-birds-watch).
 --
 -- The leash and the curfew use the "AI near gates" burrow (ai-near-gates). The
@@ -92,10 +93,10 @@ local function fresh(S)
     S.known, S.eps, S.list = {}, {}, {}
     S.beats, S.walks, S.ms, S.ms_max, S.errors = 0, 0, 0, 0, 0
     S.sig, S.started, S.alarm, S.layers = nil, nil, nil, nil
-    S.foes, S.foe_pos, S.foe_tick, S.birds = {}, nil, nil, nil
+    S.foes, S.foe_pos, S.foe_tick, S.birds, S.breach = {}, nil, nil, nil, nil
 end
 
-DEFAULTS = {watch = false, birds = 'off', invaders = true, curfew = false, gates = true, curfew_min = 30, curfew_radius = 25}
+DEFAULTS = {watch = false, birds = 'off', breach = 'off', invaders = true, curfew = false, gates = true, curfew_min = 30, curfew_radius = 25}
 
 local function saved()
     local d = U.site_get(SITE_KEY, {})
@@ -596,6 +597,13 @@ function look()
                 if not W or not N then return end                -- (nothing of it in the report: the brain knows)
                 W.look(S, now, {mode = S.cfg.birds, sig = sig, outs = outs_now, reach = N.reach,
                                 sound = function(ep, t) sound(S, ep, t) end, call_in = function(o) return call_in(o, 0, true) end})
+            end)
+            if not ok then S.errors, S.error = S.errors + 1, short(err) end
+        end
+        if S.beats % 2 == 0 then                                 -- (0.109.4)
+            local W = mod('ai-breach-watch')
+            local ok, err = pcall(function()
+                if W then W.look(S, now, {mode = S.cfg.breach, sig = sig, invader = invader, sound = function(ep, t) sound(S, ep, t) end}) end
             end)
             if not ok then S.errors, S.error = S.errors + 1, short(err) end
         end
@@ -1193,9 +1201,13 @@ local function act_set(a)
     if a.birds ~= nil and a.birds ~= 'on' and a.birds ~= 'attack' and a.birds ~= 'off' then
         return {ok = false, rejected = true, error = "birds must be 'on', 'attack' or 'off'"}
     end
+    if a.breach ~= nil and a.breach ~= 'watch' and a.breach ~= 'send' and a.breach ~= 'off' then
+        return {ok = false, rejected = true, error = "breach must be 'watch', 'send' or 'off'"}
+    end
     if a.dry_run then return {ok = true, dry_run = true} end
     local S = state()
     local d = saved()
+    d.breach = a.breach or 'off'
     d.invaders, d.birds = a.invaders ~= false, a.birds or 'off'
     d.watch, d.curfew, d.gates, d.curfew_min, d.curfew_radius = a.watch, a.curfew, a.gates, min, radius
     save(d)
@@ -1243,6 +1255,9 @@ function report()
     local okb, birds = pcall(function() return reqscript('ai-birds-watch').report(S, d.birds) end)
     out.birds = okb and birds.mode or nil                        -- (no such file: the brain asks for nothing)
     out.birds_watch = okb and birds or nil
+    local okw, breach = pcall(function() return reqscript('ai-breach-watch').report(S, d.breach) end)
+    out.breach = okw and breach.mode or nil
+    out.breach_watch = okw and breach or nil
     out.moon = {phase = moon_phase(df.global.cur_year_tick), on = d.cur ~= nil, now = d.cur and
                 {since = d.cur.since, radius = d.cur.radius, mode = d.cur.mode, outside = d.cur.outside, called_in = d.cur.called_in,
                  all_near = d.cur.all_near} or nil, last = S.last_curfew, why = S.curfew_why}

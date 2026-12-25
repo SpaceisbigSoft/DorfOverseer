@@ -136,6 +136,8 @@ python "$slot\brain\scenario_bench.py" batch --scenarios siege siege siege siege
 
 **In a fort,** 0.109.2 adds one thing: a `siege` journal line `siege_breach` when an invader is first seen within the walls, with whether every gate stood shut and how many squads are ordered on it (`siege_breach_on`). The answer is the squads' rule as it was.
 
+**Since 0.109.4** the game's own watch looks inside too, every 100 ticks (`lua/ai-breach-watch.lua`), as the AI's own looks are hundreds of ticks apart. Each breach is written down (`arrivals.breach_watch.seen`: who, where, when, the gates, how many, over when), the AI is woken for a cycle and tells it once (`by: watch`), and the alarm sounds if it wasn't up (`arrivals_breach_on`). Squads **with no order at all** go at those more than ten tiles from every way in, and are called off once none of them is inside (`arrivals_breach_send_on`; not where the Rules forbid attacks, not at a great danger). A squad under any order stays its giver's. In the bench `breach.watched` counts as seen, so a short breach the fort clears is now a pass that says who saw it. The breach of 24 Dec at x108 y149 z169, in the shaft under gate 2, would be written down, but it is within ten tiles of the gate: nobody would be sent for it.
+
 ## Not known
 
 - What an army that seeks a parley does when nobody comes for longer than 14 days, or is refused.

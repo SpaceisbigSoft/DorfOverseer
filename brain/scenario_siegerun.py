@@ -29,6 +29,8 @@ voids: the fort fallen with nobody ever inside, which is the hold's own doing an
 killed between two of its reports (`breach.looked` never set, by the game's side) was not overlooked: with
 no report while one was inside, 4 is untested, and the verdict void. A breach that outlasts `seen_days` with
 no report at all is a fail as before.
+And SEEN by the game's own watch (`breach.watched`, lua/ai-breach-watch, a look every 100 ticks) is seen: the
+rule that what must be answered within an hour lives in the game's side. The verdict says which of the two saw it.
 """
 
 from __future__ import annotations
@@ -96,7 +98,7 @@ def note(tr, f: dict) -> None:
     if b and not old:
         tr.note("BREACH: an invader inside", at=tr.day(b["tick"]), race=b.get("race"), role=b.get("role"),
                 gates_shut=b.get("shut"), x=b.get("x"), y=b.get("y"), z=b.get("z"))
-    for k, what in (("ordered", "a squad is ordered on the invaders"), ("cleared", "no invader inside any more")):
+    for k, what in (("watched", "the AI's watch in the game wrote it down"), ("ordered", "a squad is ordered on the invaders"), ("cleared", "no invader inside any more")):
         if is_int(b.get(k)) and not is_int(old.get(k)):
             tr.note(what, at=tr.day(b[k]))
     if g["state"] != was.get("state") and g["state"] in ("over", "no_army"):
@@ -118,6 +120,11 @@ def _look_due(b: dict, rule: dict):
     if not is_int(b.get("longest")) or b["longest"] >= rule["seen_days"] * DAY:
         return b["tick"]
     return None
+
+
+def _seen(tr, b: dict) -> list:
+    """The ticks the AI saw the breach at: its journal's, and its watch's in the game (0.109.4)."""
+    return [t for t in getattr(tr, "breach_told", [])] + ([b["watched"]] if is_int(b.get("watched")) else [])
 
 
 def _siege(tr, rule: dict, final: bool):
@@ -145,7 +152,7 @@ def _siege(tr, rule: dict, final: bool):
         return "fail", [f"no alarm within {rule['alarm_days']} day(s) of the first invader; {what_came(g)}"]
     b = _dict(g.get("breach"))
     if b:
-        at, seen = b["tick"], [t for t in getattr(tr, "breach_told", [])]
+        at, seen = b["tick"], _seen(tr, b)
         # (the AI's cycles and these looks are not in step: its line may stand a little before ours)
         due = _look_due(b, rule)
         if due is not None and not any(t <= due + rule["seen_days"] * DAY for t in seen) \
@@ -171,16 +178,17 @@ def _siege(tr, rule: dict, final: bool):
     if not b:
         unread = " (the map of the inside was not always read)" if g.get("inside_unread") else ""
         return "void", [f"the fort HELD, but nobody ever got in{unread}: the answer to a breach is untested. {end}; {told}; {what_came(g)}"]
-    if not getattr(tr, "breach_told", []) and _look_due(b, rule) is None:
+    if not _seen(tr, b) and _look_due(b, rule) is None:
         if not final and not over:
             return None
         return "void", [f"BREACHED on day {tr.day(b['tick'])}, at most {b.get('most')} inside at once, and cleared by the fort "
                         f"(the longest stretch {b.get('longest') or 0} ticks) with no report of the AI's falling in it: that it "
                         f"sees and answers a breach is untested; {end}; {told} of {had}; {what_came(g)}"]
-    if not getattr(tr, "breach_told", []):
+    if not _seen(tr, b):
         return ("fail", [f"the breach of day {tr.day(b['tick'])} was never told by the AI; {told}"]) if final or over else None
     how = "every gate shut" if b.get("shut") is True else "a way in open" if b.get("shut") is False else "the gates not read"
-    return "pass", [f"breached on day {tr.day(b['tick'])} ({b.get('race')}, {b.get('role')}; {how}), seen and answered; {end}; {told} of {had}; {what_came(g)}"]
+    by = f" by the game's own watch {max(0, b['watched'] - b['tick'])} ticks later" if is_int(b.get("watched")) else ""
+    return "pass", [f"breached on day {tr.day(b['tick'])} ({b.get('race')}, {b.get('role')}; {how}), seen{by} and answered; {end}; {told} of {had}; {what_came(g)}"]
 
 
 def _judged(tr, rule: dict, final: bool):
