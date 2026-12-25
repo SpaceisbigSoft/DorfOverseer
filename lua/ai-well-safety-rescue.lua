@@ -44,6 +44,14 @@ function rescue_plan(p, target)
         local cx, cy = bottom.x + d[1], bottom.y + d[2]
         if not (cx == g.x and cy == g.y) then table.insert(cands, {x = cx, y = cy}) end
     end
+    -- (0.112) first of all one corridor tile away from the well's stairs, where a wall can shut it for good (ai-stair-plug)
+    pcall(function()
+        local P = reqscript('ai-stair-plug')
+        for _, d in ipairs(P.on() and DIR4 or {}) do
+            local plug, col = P.side(bottom, g, d)
+            if plug and diggable(plug.x, plug.y, plug.z) then table.insert(cands, {x = col.x, y = col.y, plug = plug}) end
+        end
+    end)
     local best, why = nil, 'no rock to dig a stair through from the well\'s stairs down to where they stand'
     for _, c in ipairs(cands) do
         local cells = {}
@@ -79,9 +87,9 @@ function rescue_plan(p, target)
                 if t and t.shape == 'EMPTY' and t.feature then air = air + 1 end
             end
         end
-        if ok and foot and (not best or air < best.air or (air == best.air and #cells < #best.cells)) then
-            best = {cells = cells, foot = foot, air = air}
-        end
+        local better = not best or air < best.air or (air == best.air and #cells < #best.cells)
+        if best and (c.plug ~= nil) ~= (best.plug ~= nil) then better = c.plug ~= nil end
+        if ok and foot and better then best = {cells = cells, foot = foot, air = air, plug = c.plug} end
     end
     if best then return best end
     return nil, why
@@ -121,6 +129,14 @@ function rescue(x, y, z, pid, dry_run)
                     :format(tostring(d.name or 'a danger'), dd), {waiting = true, danger = d.name, danger_d = dd})
             end
         end
+    end
+    -- 0. (0.112) a wall of ours on their way up: down with it, the stair's hatch opened too
+    local okw, down = pcall(function() return reqscript('ai-stair-plug').open_for(p, target, dry_run) end)
+    if okw and down then
+        local h = type(p.rescue) == 'table' and type(p.rescue.hatch) == 'table' and p.rescue.hatch or nil
+        local hb = h and building_on(h.x, h.y, h.z) or nil
+        if not dry_run and hb and hb.type == 'Hatch' and hb.locked then unlock(hb) end
+        return down
     end
     -- 1. the way back is only held shut: the well's door or lid unlocked
     local bottom
@@ -165,23 +181,25 @@ function rescue(x, y, z, pid, dry_run)
     off = okoff and off or 0
     local out = {ok = true, project_id = p.id, stair = #plan.cells, dry_run = dry_run or nil,
                  foot = {x = plan.foot.x, y = plan.foot.y, elevation = plan.foot.z + off}}
-    for _, c in ipairs(plan.cells) do
+    local digs = {table.unpack(plan.cells)}
+    if plan.plug then table.insert(digs, 1, {x = plan.plug.x, y = plan.plug.y, z = plan.plug.z, key = 'd'}) end
+    for _, c in ipairs(digs) do
         local okd, st = pcall(B.quickfort_apply, 'dig', {{x = 0, y = 0, text = c.key .. RESCUE_PRIORITY}}, c.z, c.x, c.y, 'run', true)
         if not okd or B.stat(st, 'dig_designated') ~= 1 then
             return refuse(('the game would not dig the stair out at x%d y%d z%d'):format(c.x, c.y, c.z))
         end
     end
     if dry_run then return out end
-    for _, c in ipairs(plan.cells) do
+    for _, c in ipairs(digs) do
         pcall(B.quickfort_apply, 'dig', {{x = 0, y = 0, text = c.key .. RESCUE_PRIORITY}}, c.z, c.x, c.y)
     end
     local old_hatch = type(p.rescue) == 'table' and type(p.rescue.hatch) == 'table' and p.rescue.hatch or nil
     local top = plan.cells[1]
     if type(p.rescue) == 'table' and type(p.rescue.cells) == 'table' then   -- (0.106) the first stair is still there
         p.rescue_old = type(p.rescue_old) == 'table' and p.rescue_old or {}
-        table.insert(p.rescue_old, {cells = p.rescue.cells, hatch = p.rescue.hatch})
+        table.insert(p.rescue_old, {cells = p.rescue.cells, hatch = p.rescue.hatch, plug = p.rescue.plug})
     end
-    p.rescue = {cells = plan.cells, x = x, y = y, z = z, tick = now_tick(),
+    p.rescue = {cells = plan.cells, plug = plan.plug, x = x, y = y, z = z, tick = now_tick(),
                 tries = (type(p.rescue) == 'table' and tonumber(p.rescue.tries) or 0) + 1,
                 -- (K48-K4) the old stair's hatch kept on record when it stands on the new one's top
                 hatch = (old_hatch and top and old_hatch.x == top.x and old_hatch.y == top.y and old_hatch.z == top.z)
