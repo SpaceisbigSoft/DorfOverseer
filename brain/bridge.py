@@ -81,7 +81,7 @@ REPORT_TIMEOUT_S = 30.0      # (0.100.1) the full report's own time limit
 # polls don't (every 2 s while the game runs or waits paused: the watch on
 # the game, not the AI's work)
 CALL_MS = {"ms": 0.0, "calls": 0}
-CALL_MS_SKIP = frozenset({"status"})
+CALL_MS_SKIP = frozenset({"status", "version"})     # (0.111) version: the first call after a save waits for DF to end it (2-6 s)
 CALL_POLL = {"ms": 0.0, "calls": 0}     # (0.111) those polls, counted apart (perf.jsonl polls, poll_ms)
 
 

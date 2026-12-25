@@ -39,7 +39,13 @@ def lua_mb(report):
     return v[1] if isinstance(v, list) and len(v) == 2 and isinstance(v[1], (int, float)) else None
 
 
+def scripts_asked(report):
+    v = _perf(report).get("scripts")
+    return v.get("asked") if isinstance(v, dict) and isinstance(v.get("asked"), (int, float)) else None
+
+
 MEASURES = [
+    {"name": "script look-ups a report no longer makes on the disk", "read": scripts_asked, "good": "any: each was three or more file reads"},
     {"name": "with threats on the map: days since the oldest section they need was read", "read": oldest_in_danger, "good": "<= 1.1"},
     {"name": "DFHack's Lua memory after a report, MB", "read": lua_mb, "good": "steady over the years"},
     {"name": "the report's ms", "read": report_ms, "good": "<= 1000 as the mean of two days in a fort of 90+"},
