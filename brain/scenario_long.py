@@ -22,6 +22,7 @@ the parts are played all the same, without a copy before each, and the result sa
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import re
 import shutil
@@ -31,14 +32,15 @@ from datetime import datetime
 from pathlib import Path
 
 DAY = 1200
-# (WIP, 24 Dec 2026) both OFF until the Lua side has its tests and one short game was played: set True to try them
 CONFIG = {
-    "gauntlet_on": False,            # package 2.5: off, the command refuses
-    "siege_ground_on": False,        # package 5.1
+    "gauntlet_on": True,            # package 2.5: off, the command refuses
+    "siege_ground_on": True,        # package 5.1
     "long_settle_days": 14,         # waited for a quiet fort at most
     "long_quiet_ticks": 600,        # quiet this long together
     "long_clear_days": 3,           # a danger of the game's own about this long: taken off too
     "long_drink_floor": 2.0,        # a head
+    "long_gate_days": 1,            # nothing about, no alarm, and a gate shut since the game began still shut: the bench opens it
+    "long_gate_wait_days": 3,       # still shut so long after: played all the same if another way in is open
     "long_save_free_gb": 3.0,       # less room on the disk: no copies
     "long_back_s": 600,             # a drill: the overseer at work again within this
 }
@@ -68,31 +70,29 @@ class Broken(Exception):
     """The game itself is gone and can't be brought back: no more parts."""
 
 
-def kill_pid(pid: int) -> None:
-    """This process alone, not its children. Never with os.kill(pid, 0) near by: on Windows that is Ctrl+C."""
-    if os.name == "nt":
-        subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, timeout=30)
-    else:
-        try:
-            os.kill(pid, 9)
-        except ProcessLookupError:
-            pass
+def kill_pid(pid: int) -> bool:
+    """This process alone, not its children. True when it is gone."""
+    import night_guard
+    return night_guard.kill(pid)
 
 
-def pid_alive(pid: int) -> bool | None:
-    try:
-        if os.name != "nt":
-            stat = Path(f"/proc/{pid}/stat")
-            if stat.is_file():
-                return stat.read_text().rpartition(")")[2].split()[0] != "Z"
-            os.kill(pid, 0)
-            return True
-        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"], capture_output=True, text=True, timeout=30)
-        return f'"{pid}"' in out.stdout if out.returncode == 0 else None
-    except ProcessLookupError:
-        return False
-    except (OSError, subprocess.SubprocessError):
-        return None
+def pid_alive(pid: int) -> bool:
+    import night_guard
+    return night_guard.pid_alive(pid)
+
+
+def runs_as(pid: int, who: str) -> bool:
+    """Is this process the bench's own `who` (keeper, overseer)? By its command line: Windows gives a dead
+    process' number to another."""
+    import night_guard
+    return bool(re.search(rf"scenario_bench\.py\W+_{who}\b", night_guard.command_line(pid) or ""))
+
+
+def surface_shut(f: dict) -> set | None:
+    """The gated surface ways in that stand shut; None: one of them could not be read."""
+    from scenario_defs import as_list, shut_ids
+    rows = f.get("entrances")
+    return shut_ids({"entrances": [r for r in as_list(rows) if r.get("kind") != "cavern"] if isinstance(rows, list) else rows})
 
 
 # --- the slot, for a long game ----------------------------------------------------------------------------
@@ -152,6 +152,11 @@ def slot_class(bench):
                 return False
             self.bind(folder)
             return self.ask("check").get("mark") == self.run_id
+
+        def bind_last(self) -> None:
+            """Before the game is closed: the autosave the fort is called by now (the AI may have asked for it) is the run's."""
+            if self.proc is not None and self.proc.poll() is None:
+                self.rebind()
 
         site_id = None
 
@@ -247,10 +252,13 @@ def slot_class(bench):
             if self.no_save:
                 return
             import scenario_clean
-            for d in self.root.glob("autosave*"):        # (this folder held none but the bench's when it began)
-                if (d / "world.sav").is_file() and not scenario_clean.is_link(d):
-                    self.bind(d)
+            for d in sorted(self.root.glob("autosave*")):
+                if not (d / "world.sav").is_file():
+                    continue
+                if self.writable(d) and not scenario_clean.is_link(d):        # (its mark and its stamp, as they were set in the run)
                     scenario_clean.remove(d)
+                else:
+                    self.info.setdefault("autosaves_left", []).append(d.name)
 
         def journal_since(self, began: str) -> list[dict]:
             """The journal's rows from `began` on: the newest two files of it hold them."""
@@ -276,8 +284,19 @@ def slot_class(bench):
         def begin_part(self, name: str) -> None:
             pass
 
-        def kill_pid(self, pid: int) -> None:
-            kill_pid(pid)
+        def kill_pid(self, pid: int) -> bool:
+            """Gone? The keeper by its own handle; the overseer, which the keeper started, by its number."""
+            if self.keeper is not None and pid == self.keeper.pid:
+                self.keeper.kill()
+                try:
+                    self.keeper.wait(30)
+                except subprocess.TimeoutExpired:
+                    return False
+                return True
+            return kill_pid(pid)
+
+        def runs_as(self, pid: int, who: str) -> bool:
+            return runs_as(pid, who)
 
         def pid_alive(self, pid: int):
             return pid_alive(pid)
@@ -347,7 +366,7 @@ class Long:
                 if f:
                     game.tick = self.tick
                     if game.first_tick is None:
-                        game.first_tick = self.tick
+                        game.first_tick, game.shut_first = self.tick, surface_shut(f)
                 return f
         self.Part = Part
 
@@ -384,6 +403,8 @@ class Long:
         """What is left of a part taken off the map; told, never fatal."""
         try:
             r = self.slot.ask("tidy", args=args)
+            if r.get("ok") is not True:
+                self.log(f"Not tidied: {r.get('error') or r.get('refused')}")
             gone = r.get("removed") if r.get("ok") is True else []
             return gone if isinstance(gone, list) else []
         except Exception as e:  # noqa: BLE001
@@ -401,6 +422,9 @@ class Long:
             return "what the last part left is not off the map yet"
         if f.get("alarm") is not False:
             return "the alarm stands" if f.get("alarm") else "the alarm could not be read"
+        why = self.gates(f)
+        if why:
+            return why
         drink = per_head(f).get("drink")
         if drink is None:
             return "the drink could not be counted"
@@ -408,18 +432,44 @@ class Long:
             return f"{drink:g} drinks a head, {cfg('long_drink_floor'):g} wanted"
         return None
 
+    shut_first: set | None = None               # the surface gates that stood shut when the game began
+    gates_given_up = False
+
+    def gates(self, f: dict) -> str | None:
+        """A surface gate shut by the last part, with nothing about any more: the next part would take it for the fort's own way."""
+        if self.shut_first is None:
+            return None                          # (never read in this fort: nothing to hold it against)
+        shut = surface_shut(f)
+        if shut is None:
+            return "gates: not read"
+        still = shut - self.shut_first
+        if not still:
+            self.gates_given_up = False
+            return None
+        if self.gates_given_up and any(r.get("shut") is False and r.get("kind") != "cavern" for r in f["entrances"]):
+            return None
+        return f"gates: {sorted(still)} still shut with nothing about"
+
+    def open_gates(self, told: dict, ids: list) -> None:
+        try:
+            r = self.slot.ask("gates", args={"shut": False, "ids": ids})
+            told["opened"] = r.get("entrances") if r.get("ok") is True else str(r.get("error") or r.get("refused"))
+        except Exception as e:  # noqa: BLE001  (told; the wait goes on)
+            told["opened"] = f"{type(e).__name__}: {str(e)[:120]}"
+        self.log(f"The bench opens the gates: {told['opened']}")
+
     def settle(self, off=()) -> tuple[dict | None, str | None, dict]:
         """Waits for a quiet fort: (the facts, None, told) or (None, why, told). `off`: units just taken off the map."""
         p = self.Part("smoke")
         off, start, quiet, cleared, why, f = set(off), None, None, 0, "no facts", None
         told: dict = {"cleared": []}
-        first = None
+        gate_at, asked = None, 0
+        self.gates_given_up = False
         while True:
             f = p.facts()
             if f:
                 t = self.tick
                 start = t if start is None else start
-                first = first or f
                 why = self.loose(f, off)
                 if why is None:
                     quiet = t if quiet is None else quiet
@@ -430,6 +480,13 @@ class Long:
                         return f, None, told
                 else:
                     quiet = None
+                    gate_at = (t if gate_at is None else gate_at) if why.startswith("gates: [") else None
+                    if gate_at is not None and t - gate_at >= cfg("long_gate_days") * DAY and asked < 2:
+                        asked += 1                       # (twice: somebody may have stood on the bridge)
+                        self.open_gates(told, sorted((surface_shut(f) or set()) - (self.shut_first or set())))
+                        gate_at = t
+                    elif gate_at is not None and asked == 2 and t - gate_at >= (cfg("long_gate_wait_days") - 1) * DAY:
+                        self.gates_given_up, told["gates_shut"] = True, sorted(surface_shut(f) or [])
                     if why.startswith("still about") and t - start > (cleared + 1) * cfg("long_clear_days") * DAY:
                         cleared += 1
                         told["cleared"] += self.tidy(ids=[], all=True)
@@ -457,19 +514,22 @@ class Long:
             if c not in keep:
                 self.slot.drop(c, closed=True)
 
-    def mend(self) -> None:
-        """After a part that broke off: is there still a game and an overseer? Else they are brought back, or Broken."""
+    def mend(self) -> bool:
+        """After a part that broke off: is there still a game and an overseer? Else they are brought back, or Broken.
+        True: from a save, so whoever the broken part staged, cursed or lost is as he was before it."""
         if self.slot.game_ok():
             if not self.slot.ai_alive():
                 self.log("The keeper is gone: started again")
                 self.slot.start_ai()
-            return
+            return False
         if self.last_save is None or self.reloads >= RELOADS_MAX:
             raise Broken("the game is gone" + ("" if self.last_save else " and there is no save of this run to go on from"))
         self.reloads += 1
         self.log(f"The game is gone: opened again from {self.last_save}")
         self.slot.reload(self.last_save)
         self.tick = None
+        self.people = set()
+        return True
 
     # the whole
 
@@ -514,17 +574,27 @@ class Long:
             signal.signal(signal.SIGINT, signal.SIG_IGN)
         except ValueError:
             pass
-        for name, step in (("stopping the overseer", s.stop_ai), ("closing the game", s.close), ("the saves after the run", s.saves_after)):
+        ended = True
+        for name, step, must in (("the last autosave", s.bind_last, False), ("stopping the overseer", s.stop_ai, True), ("closing the game", s.close, True)):
             try:
                 step()
             except Exception as e:  # noqa: BLE001
-                bad.append(f"{name}: {type(e).__name__}: {e}")
+                if must:
+                    ended = False
+                    bad.append(f"{name}: {type(e).__name__}: {e}")
+        if ended:
+            try:
+                s.saves_after()
+            except Exception as e:  # noqa: BLE001
+                bad.append(f"the saves after the run: {type(e).__name__}: {e}")
+        else:
+            bad.append("the game or the overseer may still run: no save was deleted, nothing is played again alone")
         try:
             s.release()
         except OSError:
             pass
         try:
-            if stopped is None:
+            if stopped is None and ended:
                 self.after()
         except Exception as e:  # noqa: BLE001
             bad.append(f"after the game: {type(e).__name__}: {e}")
@@ -576,6 +646,9 @@ def main(argv: list[str], bench) -> int:
         a = parser(cmd).parse_args(argv[1:])
     except SystemExit as e:
         return 3 if e.code else 0
+    if a.minutes is not None and not (math.isfinite(a.minutes) and a.minutes > 0):
+        say("--minutes needs a number over 0")
+        return 3
     switch = {"gauntlet": "gauntlet_on", "ground": "siege_ground_on"}[cmd]
     if switched_off(switch):
         say(f"{switch} is off: nothing is played")
@@ -631,7 +704,7 @@ def _game(cmd: str, a):
         import scenario_gauntlet as SG
         return SG.Gauntlet, {"names": SG.checked(a.dangers), "repeat": not a.no_repeat}
     import scenario_ground as SGR
-    if a.armies < 1 or a.gap < 0:
+    if a.armies < 1 or not (math.isfinite(a.gap) and a.gap >= 0):
         raise ValueError("--armies is 1 or more, --gap 0 or more")
     return SGR.Ground, {"armies": a.armies, "gap": a.gap, "variants": tuple(a.variants or SGR.VARIANTS)}
 

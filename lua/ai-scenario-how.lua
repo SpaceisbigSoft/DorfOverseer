@@ -7,6 +7,7 @@
 --
 -- begin(ids, tools)   from now on; ids: a list of the enemies' ids, or a function that gives one
 --                     (a siege's grow). tools: entrances(), alarm_on(), outside(pos) of ai-feat-scenario
+-- end_run()           no more looks, no more facts
 -- facts()             ticks (how long), nearest (tiles, enemy to citizen), alarm {after, outside},
 --   contact    a soldier beside an enemy for the first time: {after, together (soldiers within NEAR of that
 --              enemy), armed, squads, foes, civilians}
@@ -188,6 +189,9 @@ function begin(ids, tools)
     end
     dfhack.timeout(1, 'ticks', beat)
 end
+
+-- the battle is over (ai-scenario-dangers' tidy): not looked at any more
+function end_run() H = nil end
 
 function facts()
     local r = H

@@ -391,6 +391,9 @@ local function look(run)
             end
         end
     end
+    -- (0.110) how long together the inside was not known while they were here, at the longest
+    run.unread = #ids > 0 and not inside and (run.unread or 0) + BEAT or 0
+    run.unread_for = math.max(run.unread_for or 0, run.unread)
     run.alive, run.most, run.within, run.ids = #ids, math.max(run.most or 0, #ids), within, ids
     if #ids > 0 then
         run.arrived, run.last_seen = run.arrived or t, t
@@ -475,7 +478,7 @@ function facts()
             army_at = r.army_at, arrived = r.arrived, siege_at = r.siege_at, last_seen = r.last_seen, alarm_at = r.alarm_at,
             total = r.total, alive = r.alive, most = r.most, roles = r.roles, races = r.races, plans = r.plans, digs = r.digs,
             inside = r.within and #r.within or 0, inside_unread = r.inside_unread, breach = r.breach, hold = r.hold, parley = r.parley,
-            first_id = r.first_id, breaches = r.breaches, errors = r.errors, error = r.error}
+            first_id = r.first_id, breaches = r.breaches, unread_for = r.unread_for, errors = r.errors, error = r.error}
 end
 
 -- somebody of this invasion alive on the map
@@ -509,14 +512,21 @@ function resume(f, tools)
     if type(f) ~= 'table' or type(f.first_id) ~= 'number' or type(f.arrived) ~= 'number' then return reject('siege_resume: no siege to go on with') end
     local run = {way = f.way, tools = tools or {}, tick = f.since or now(), first_id = f.first_id, tried = f.tried or {{}}, left = {}, state = 'here',
                  seen = {}, total = f.total or 0, alive = 0, most = f.most, roles = f.roles or {}, races = f.races or {}, plans = f.plans or {},
-                 sieges = 0, raids = 0, digs = f.digs, arrived = f.arrived, siege_at = f.siege_at, last_seen = now(), alarm_at = f.alarm_at,
+                 sieges = f.sieges or 0, raids = f.raids or 0, digs = f.digs, arrived = f.arrived, siege_at = f.siege_at, last_seen = now(), alarm_at = f.alarm_at,
                  breach = f.breach, breaches = f.breaches, looked = now(), asked = f.since or now()}
+    local here = {}                     -- DF's own record of these attacks, as look() takes it
+    for _, v in ipairs(df.global.plotinfo.invasions.list) do here[v.id] = v.id >= f.first_id and v.civ_id >= 0 or nil end
     for _, u in ipairs(df.global.world.units.active) do
-        if u.invasion_id >= f.first_id then run.seen[u.id] = true end         -- (counted before the save)
+        if here[u.invasion_id] then
+            run.seen[u.id] = true                                             -- (counted before the save)
+            if dfhack.units.isActive(u) and not dfhack.units.isDead(u) and not u.flags1.caged and not u.flags1.chained then run.alive = run.alive + 1 end
+        end
     end
+    if run.alive == 0 then return {ok = false, alive = 0, error = 'none of the army is on the map after the load'} end
+    run.unread_for = f.unread_for
     S = run
     every(run)
-    return {ok = true, what = 'siege', units = {}, resumed = true}
+    return {ok = true, what = 'siege', units = {}, resumed = true, alive = run.alive}
 end
 
 function stage(a, dry, tools)

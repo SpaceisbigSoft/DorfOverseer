@@ -15,13 +15,14 @@
 --                                  conscious again; all: every other threat in sight too, and a siege's run ended
 --   save          {}               DFHack's quicksave asked for (DF writes an "autosave N": the bench allows it only
 --                                  in a game folder of its own)
---   gates         {shut = true | false}   every gated surface way in, by the AI's own levers
+--   gates         {shut = true | false, ids}   every gated surface way in (ids: of them these), by the AI's own levers
 -- facts()   {op, fire {now, most, out_at}, patient {...}, bodies {...}, thief {moved}}: what the rules ask
 --@ module = true
 
 local U = reqscript('ai-util')
 
 BEAT = 50
+FAILS = 20                    -- so many looks in a row that broke: no more of them
 FIRE_REACH = 12
 VAMPIRE, S = 'VAMPCURSE', S or nil
 
@@ -42,7 +43,11 @@ local function every(run, fn)
     local function beat()
         if S ~= run or dfhack.isMapLoaded() ~= true then return end
         local ok, err = pcall(fn, run)
-        if not ok then run.error = tostring(err):sub(1, 200) end
+        if ok then run.looked, run.fails = now(), 0
+        else
+            run.error, run.fails = tostring(err):sub(1, 200), (run.fails or 0) + 1
+            if run.fails >= FAILS then run.broken = true return end       -- (what it last told is old: told so, no verdict)
+        end
         dfhack.timeout(BEAT, 'ticks', beat)
     end
     dfhack.timeout(BEAT, 'ticks', beat)
@@ -139,8 +144,10 @@ local function walking_dead(a, dry, T)
         end
         if dfhack.units.isUndead(u) == true then dead = dead + 1 end
     end
-    if dead < #good then
-        return {ok = false, units = good, error = ('%d of %d read as the walking dead'):format(dead, #good)}
+    if dead < n then
+        -- (fewer than asked for are no such attack, and living ones would be about in the fort)
+        for _, id in ipairs(good) do pcall(T.vanish, df.unit.find(id)) end
+        return {ok = false, units = good, error = ('%d asked for, %d on the map, %d read as the walking dead: taken off again'):format(n, #good, dead)}
     end
     return {ok = true, units = good, name = 'the walking dead', race = race, spot = spot, syndrome = syn}
 end
@@ -237,9 +244,11 @@ local function in_bed(u)
     end)
 end
 
+KO_MAX = 32000                -- unit.counters.unconscious is an int16
+
 local function patient(a, dry, T)
-    local ticks, thirst = count_of(a.ticks, 30000, 60000), count_of(a.thirst, 50000, 70000)
-    if not ticks or not thirst then return reject('patient: ticks 1-60000, thirst 1-70000') end
+    local ticks, thirst = count_of(a.ticks, 30000, KO_MAX), count_of(a.thirst, 50000, 70000)
+    if not ticks or not thirst then return reject('patient: ticks 1-' .. KO_MAX .. ', thirst 1-70000') end
     local why = clear_map(T)
     if why then return reject(why) end
     local pick
@@ -255,8 +264,11 @@ local function patient(a, dry, T)
     pick.counters.unconscious = ticks
     pick.counters2.thirst_timer = thirst
     if not pick.health then
-        pick.health = df.unit_health_info:new()
-        pick.health.unit_id = pick.id
+        -- (a set of flags for each body part, as DF's own have: DF reads them by the part's number)
+        local h = df.unit_health_info:new()
+        h.unit_id = pick.id
+        h.body_part_flags:resize(#pick.body.body_plan.body_parts)
+        pick.health = h
     end
     -- (as a fresh wound that needs a bed: DF's own flags, from which it makes the job to carry him in)
     for _, k in ipairs({'rq_diagnosis', 'needs_healthcare', 'should_not_move'}) do pick.health.flags[k] = true end
@@ -348,7 +360,10 @@ local function tidy(a, dry, T)
     end
     for _, id in ipairs(a.wake or {}) do
         local u = df.unit.find(id)
-        if u and not dry then u.counters.unconscious = 0 end
+        if u and not dry then
+            u.counters.unconscious = 0
+            pcall(function() if u.health then u.health.flags.should_not_move = false end end)
+        end
     end
     if a.all then
         local d = dfhack.units
@@ -364,6 +379,7 @@ local function tidy(a, dry, T)
     if not dry then
         S = nil
         pcall(function() reqscript('ai-scenario-siege').end_run() end)
+        pcall(function() reqscript('ai-scenario-how').end_run() end)
     end
     return {ok = true, dry_run = dry or nil, removed = out, n = #out}
 end
@@ -381,9 +397,10 @@ end
 local function gates(a, dry, T)
     local G = T.gates()
     if not G or not G.GATES.scanned then return reject('the entrances are not mapped yet') end
-    local list, ids = {}, {}
+    local list, ids, want = {}, {}, nil
+    if type(a.ids) == 'table' then want = {} for _, id in ipairs(a.ids) do want[id] = true end end
     for _, e in ipairs(G.GATES.entrances or {}) do
-        if e.kind ~= 'cavern' and #(e.equipment or {}) > 0 then
+        if e.kind ~= 'cavern' and (not want or want[e.id]) and #(e.equipment or {}) > 0 then
             table.insert(list, e)
             table.insert(ids, e.id)
         end
@@ -410,5 +427,7 @@ end
 
 function facts()
     if not S or S.start > now() then return nil end
-    return {op = S.op, ran = now() - S.start, fire = S.fire, patient = S.patient, bodies = S.bodies, thief = S.thief, error = S.error}
+    return {op = S.op, ran = now() - S.start, fire = S.fire, patient = S.patient, bodies = S.bodies, thief = S.thief, error = S.error,
+            -- (broken: its looks failed one after another, or have stopped)
+            broken = S.broken or now() - (S.looked or S.start) > (FAILS + 1) * BEAT or nil}
 end

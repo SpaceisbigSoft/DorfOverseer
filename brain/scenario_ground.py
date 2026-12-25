@@ -21,12 +21,13 @@ The ground passes with `--armies` lines that count and no fail. A fort with half
 from __future__ import annotations
 
 import scenario_long as SL
-from scenario_defs import DAY, as_list, shut_ids
+from scenario_defs import DAY, as_list, missing_evidence, shut_ids
 from util import as_dict as _d, is_int
 
 VARIANTS = ("plain", "inside", "plain", "reload")
 PARLEY_DAYS = 2
 ARMY_DAYS = 90                  # from the asking to the end of it
+UNREAD_TICKS = 600              # so long without knowing the inside, the army here: "nobody got in" is not known
 NO_ARMY_MAX = 2                 # a civilisation that sent none twice is not asked again
 COUNTS = ("held", "breached", "fail")
 
@@ -72,6 +73,8 @@ class Ground(SL.Long):
                     return "void", [self.parley]
                 if self.variant == "reload" and self.gate is None and g.get("state") == "here":
                     ground.gate_over_save(self, g)
+                if self.gate and self.gate.get("lost"):
+                    return "void", [f"after the load: {self.gate['siege']}"]
                 return super().verdict()
         self.Army = Army
 
@@ -86,6 +89,16 @@ class Ground(SL.Long):
         if not save:
             p.gate = {"tried": False, "why": self.slot.info.get("not_saved")}
             return
+        # (the game ran on while it was saved: only a gate shut before and after it was shut in the save)
+        try:
+            mine &= shut_ids(self.slot.ask("watch", units=[])) or set()
+        except Exception as e:  # noqa: BLE001
+            self.log(f"The gates after the save: {type(e).__name__}: {str(e)[:120]}")
+            mine = set()
+        if not mine:
+            p.gate = {"tried": False, "why": "no gate stood shut before and after the save"}
+            self.slot.drop(save)
+            return
         p.gate = {"tried": True, "shut": sorted(mine), "day": tr.day(), "after": None}
         p.how_before = merge_how(p.how_before, tr.last.get("how"))
 
@@ -94,7 +107,9 @@ class Ground(SL.Long):
             now = shut_ids(f) if f.get("ok") is True else None
             p.gate["after"] = None if now is None else sorted(now & mine)
             r = self.slot.ask("siege_resume", args={"siege": g}, how=True)
-            p.gate["siege"] = "goes on" if r.get("ok") is True else str(r.get("error"))
+            on = r.get("ok") is True and is_int(r.get("alive")) and r["alive"] > 0
+            p.gate["siege"] = "goes on" if on else str(r.get("error") or "whether the army is still there was not told")
+            p.gate["alive"], p.gate["lost"] = r.get("alive"), not on
             here = set(as_list(f.get("citizens")))        # (who died between the save and the closing lives again)
             tr.deaths[:] = [d for d in tr.deaths if d["id"] not in here]
         self.last_save = save
@@ -122,28 +137,51 @@ class Ground(SL.Long):
                    on_map_days=round((g["last_seen"] - g["arrived"]) / DAY, 1) if is_int(g.get("arrived")) and is_int(g.get("last_seen")) else None,
                    gate=p.gate, siege_at_day=tr.day(g["arrived"]) if is_int(g.get("arrived")) else None, parley=p.parley or None)
         row["kind"] = self.kind(p, g, outcome)
-        if p.gate and p.gate.get("tried") and row["kind"] in ("held", "breached") and p.gate["after"] != p.gate["shut"]:
+        if row["kind"] == "void":
+            row["reasons"] += [x for x in self.unseen(p, g) if x not in row["reasons"]]
+        if p.gate and p.gate.get("tried") and p.gate["after"] is None and row["kind"] in ("held", "breached"):
+            row["kind"] = "void"
+            row["reasons"] = ["whether the gates stood shut after the load could not be read"] + row["reasons"]
+        elif p.gate and p.gate.get("tried") and p.gate["after"] not in (None, p.gate["shut"]) and row["kind"] != "fail":
             row["kind"] = "fail"
             row["reasons"] = [f"the gates {p.gate['shut']} were shut at the save and {p.gate['after']} of them after the load"] + row["reasons"]
         return row
 
     @staticmethod
     def kind(p, g: dict, outcome: str) -> str:
-        """What the siege's verdict means here: the fort that held is a line that counts, not a void one."""
+        """What the siege's verdict means here: the fort that held is a line that counts, not a void one.
+        But never on evidence that isn't there."""
         if outcome == "fail":
             return "fail"
+        if p.gate and p.gate.get("lost"):
+            return "void"
         if p.parley or outcome == "void" and is_int(g.get("parley")) and not g.get("breach"):
             return "parley"
         if g.get("state") == "no_army" or not is_int(g.get("arrived")):
             return "no army"
         if not g.get("sieges"):
             return "raid"
-        if outcome == "pass" or g.get("breach") and g.get("state") == "over":
+        if outcome == "pass":
             return "breached"
-        return "held" if g.get("state") == "over" and g["last_seen"] - g["arrived"] >= DAY / 2 else "void"
+        if Ground.unseen(p, g):
+            return "void"
+        if g.get("state") != "over" or g["last_seen"] - g["arrived"] < DAY / 2:
+            return "void"
+        # (cleared between two reports of the AI's: whether it answers is untested there, but the fort did deal with it)
+        return "held" if not g.get("breach") else "breached" if is_int(_d(g["breach"]).get("cleared")) else "void"
+
+    @staticmethod
+    def unseen(p, g: dict) -> list:
+        """What is missing to say that the fort held, or dealt with them."""
+        bad = missing_evidence(p.track, getattr(p, "ai", None) or {})
+        if is_int(g.get("errors")) and g["errors"] >= 20:
+            bad.append("the look at the siege broke")
+        if not g.get("breach") and (g.get("unread_for") or 0) >= UNREAD_TICKS:
+            bad.append(f"where the inside is was not read for {g['unread_for']} ticks with the army here")
+        return bad
 
     def army(self, civ: dict, variant: str) -> dict:
-        began, p = self.clock(), None
+        began, p, again = self.clock(), None, False
         self.slot.begin_part("smoke")
         try:
             _f, why, before = self.settle()
@@ -162,12 +200,14 @@ class Ground(SL.Long):
         except self.bench.Void as e:
             outcome, reasons = "void", [str(e)]
             try:
-                self.mend()
+                again = self.mend()
             except SL.Broken as b:
                 self.broken, reasons = b, reasons + [str(b)]
         if p is None:
             return {"name": f"{len(self.rows) + 1} {str(civ.get('race')).lower()}", "variant": variant, "kind": "void", "reasons": reasons}
         row = self.line(p, civ, outcome, reasons, began)
+        if again:                                         # (from before this army was asked for, or the gate's own save)
+            row["opened_again"] = True
         if not self.broken:
             row["taken_off"] = len(self.tidy(ids=[], all=True))
         return row
@@ -182,6 +222,9 @@ class Ground(SL.Long):
                 start = self.tick if start is None else start
                 if self.tick - start >= days * DAY:
                     return
+            left = self.left()
+            if left is not None and left <= 0:
+                return                                    # (play() tells it before the next army)
             self.sleep(self.bench.POLL_S)
 
     def play(self) -> None:
