@@ -548,7 +548,7 @@ end
 -- What ai-leash works with: this file's state, reads and answers.
 K.host({state = state, saved = saved, save = save, is = is, short = short, mod = mod, outsiders = outsiders, call_in = call_in,
         gate_module = gate_module, cavern_levels = cavern_levels, curfew_phase = function(p) return curfew_phase(p) end, curfew_last = CURFEW_LAST,
-        now_tick = now_tick, beat = function() return BEAT end})
+        beat = function() return BEAT end})
 function logs_near(radius) return K.logs_near(radius) end
 
 -- One look. Returns nothing; what it did stands in the report.
@@ -605,6 +605,7 @@ function look()
         S.started = true
     end
     K.curfew_step(S, phase, now)
+    K.orders_step(S)
     if S.beats % 4 == 0 and (S.cfg.leash.on or S.cfg.cur) then
         local N, nd = K.near_state()
         if N and S.cfg.leash.on and not S.cfg.cur and nd.on ~= true then
@@ -776,7 +777,7 @@ function report()
                  exempt = live and d.leash.exempt or nil, reasons = live and #(d.leash.boxes or {}) or nil,
                  tick = d.leash.tick, ms = d.leash.ms, let_go = d.leash.let_go, freed = S.freed, failed = d.leash.failed,
                  v = 2, guard = live and d.leash.guard or nil, soldiers = live and d.leash.soldiers or nil,       -- (0.110)
-                 off_duty = live and d.leash.soldiers and S.off_duty or nil, stranded = S.stranded}
+                 off_duty = live and d.leash.soldiers and S.off_duty or nil, stranded = S.stranded, let_go_failed = S.let_go_failed}
     local now = now_tick()
     if now then out.leash.parched, out.leash.cancels = K.parched(S, now), K.cancels(now) end
     out.logs_near = K.logs_near(live and d.leash.radius or 40)

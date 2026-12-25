@@ -241,6 +241,16 @@ def _axe(s, w, cfg, proposals, notes) -> None:
         notes.append(f"{what}: forged as soon as there is a forge and the bars")
 
 
+def _wide(s, w, cfg, wood, floor, lack) -> int:
+    """(0.110) How many trees farther out to mark: none is left near the fort, logs are under half of what is wanted,
+    no agitated bird is about; two at a time (autochop, which found them before, is off for the wild's sake)."""
+    if (not cfg.get("arrivals_birds_on", True) or w.get("v") != 2 or w.get("near_trees") != 0 or w.get("near_open")
+            or wood * 2 >= floor):
+        return 0
+    from planner_birds import agitated
+    return 0 if agitated(s, cfg) else max(0, min(lack, 2 - int(w.get("wide_open") or 0), 6 - int(w.get("wide_all") or 0)))
+
+
 def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     w, cfg, memory = section(s), ctx.cfg, ctx.memory
     if not w or _int(w.get("open")) is None:
@@ -269,7 +279,8 @@ def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     lack = cfg["wood_near_marks"] - int(w.get("near_open") or 0)
     if room is not None:
         lack = min(lack, room)
-    lack = min(lack, int(w.get("near_trees") or 0))
+    wide = _wide(s, w, cfg, wood, floor, lack)
+    lack = wide or min(lack, int(w.get("near_trees") or 0))
     if _int(w.get("near_all")) is not None:          # (0.107) marks are never lifted: they mustn't pile up
         most = cfg["wood_near_all"]
         # (0.107.3) all of them cut off or by a danger and no tree down for weeks: a second lot, or
@@ -278,7 +289,9 @@ def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             most *= 2
         lack = min(lack, most - w["near_all"])
     if lack > 0:
-        proposals.append(Proposal("fell_near", {"type": "fell_near", "count": lack},
+        proposals.append(Proposal("fell_near", {"type": "fell_near", "count": lack, **({"wide": True} if wide else {})},
+                                  f"{wood} logs in reach, {floor} wanted, and no tree near the fort is left: mark the "
+                                  f"{lack} nearest beyond" if wide else
                                   f"{wood} logs in reach, {floor} wanted, and {w.get('near_open') or 0} of the "
                                   f"{w.get('open')} marked tree(s) near the fort: mark {lack} close by", 3))
     # who cuts

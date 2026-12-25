@@ -139,6 +139,7 @@ function fell_tree(x, y, z)
         local plant = dfhack.maps.getPlantAtTile(x, y, z)
         if plant then dfhack.designations.markPlant(plant) end
     end)
+    pcall(function() reqscript('ai-feat-tree').own_add(x, y, z, 'site') end)   -- (0.110) never lifted as too far out
     local d = dfhack.maps.getTileFlags(x, y, z)
     if d and d.dig == df.tile_dig_designation.No then
         d.dig = df.tile_dig_designation.Default   -- dig guard: a plant, not rock (0.105.40b)

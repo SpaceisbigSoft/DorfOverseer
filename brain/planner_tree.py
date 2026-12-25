@@ -70,7 +70,9 @@ CONFIG = {
     "tree_crisis_year": 4,           # ...this many a year at most
     "tree_far_on": True,             # ...marks far from the ways in lifted
     "tree_far_cooldown_ticks": 7 * DAY,
-    "tree_irritation_resume": 4,     # felling again once this many trees fit under the minimum
+    "tree_wood_spare_on": True,      # ...stone for wood where it does as well, once logs are short after the first year
+    "tree_stone_keep": 15,           # ...these stones left
+    "tree_charcoal_keep": 30,        # ...and these logs by the charcoal burner
     "tree_irritation_hold_days": 7,  # ...and never sooner than this after a change
     "tree_irritation_lost": 5000,    # this far over the minimum it is past saving: the year's few trees whatever the room
     "tree_irritation_buy": 100,      # logs asked of a caravan at most
@@ -130,7 +132,7 @@ def _note_year(s: dict, memory, cfg: dict) -> None:
         age = _years(s, memory)
         may = cfg["tree_lost_year"] if e.get("lost") else cfg["tree_first_year"] if age == 0 or age is None and trees < 5 \
             else int((_num(w.get("decay")) or 0) // PER_TREE) + max(0, free) // 2
-        y = e["year"] = {"y": year, "trees": trees, "may": int(may)}
+        y = e["year"] = {"y": year, "trees": trees, "may": int(may), **({"first": True} if age == 0 else {})}
     now, more = abs_tick(s), _d(y.get("more"))
     if (reach_wood(s) <= cfg["tree_crisis_logs"] and allowance(s, memory, cfg) < 1 and not _marked(s)
             and y.get("crisis", 0) < cfg["tree_crisis_year"]
@@ -189,7 +191,8 @@ def in_play(s: dict, memory, cfg: dict) -> bool:
 
 def _marked(s: dict) -> int:
     """The marks a cutter can take now (one nobody can reach would hold the room for ever)."""
-    return int(_num(_d(s.get("wood")).get("near_open")) or 0)
+    w = _d(s.get("wood"))
+    return int(_num(w.get("near_open")) or 0) + int(_num(w.get("wide_open")) or 0)
 
 
 def note(s: dict, memory, cfg: dict) -> None:
@@ -233,9 +236,11 @@ def note(s: dict, memory, cfg: dict) -> None:
     if left is None:
         return
     extra = left > 0 and _extra(_d(e["year"]), trees) > 0
-    want = True if left < 1 else False if left >= cfg["tree_irritation_resume"] or extra else None
+    want = left < 1        # (marks that fell away give their room back: tried again after the hold's days)
     at = _num(e.get("held_at"))
-    if want is not None and want != bool(e.get("held")):
+    if e.get("held") and left >= 1 and at is not None and int(at) // 403200 != year:
+        want, extra = False, True            # last year's hold: the new year's trees may fall, be they fewer than the mark
+    if want != bool(e.get("held")):
         # (holding waits for nothing: a tree too many can't be put back)
         if want or extra or at is None or now < at or now - at >= cfg["tree_irritation_hold_days"] * DAY:
             e["held"], e["held_at"] = want, now
@@ -275,6 +280,62 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
                      "new year (moods and stuck climbers aside)")
 
 
+STONE_FOR = {"wooden_table": "stone_table", "wooden_chair": "stone_chair", "wooden_door": "stone_door",
+             "wooden_cabinet": "stone_cabinet", "wooden_chest": "stone_chest", "wooden_coffin": "stone_coffin",
+             "wooden_armor_stand": "stone_armor_stand", "wooden_weapon_rack": "stone_weapon_rack",
+             "wooden_barrel": "stone_large_pot", "wooden_cups": "stone_mugs", "wood_crafts": "stone_crafts"}
+# (planned_parts: buildings that ask for wood by name)
+WOOD_ITSELF = ("mandate", "planned_parts", "mood", "mood_reserve", "burial_coffins", "drink", "well_parts")
+
+
+def spare_wood(s: dict, ctx, proposals: list) -> list:
+    """(0.110) After the first year, with fewer logs in reach than the fort wants: what stone does as well is made of
+    stone (half of the wood B ordered in seven years), and charcoal leaves the beds, bins and buckets their logs."""
+    from order_check import _has_shop, order_needs
+    from planner_bolts import bolts_held
+    from planner_core import queued
+    from planner_labor import wood_need
+    from planner_moods import mood_wants_bar
+    cfg, y = ctx.cfg, _d(_ext(ctx.memory).get("year"))
+    wood, floor = wood_need(s, max(1, ctx.citizens), cfg)
+    if not cfg.get("tree_wood_spare_on", True) or wood >= floor or y.get("first") \
+            or {"stocks", "orders", "buildings"} & set(_d(s.get("_errors"))):
+        return proposals
+    from culture import profile_from
+    try:
+        timbered = profile_from(ctx.traits, getattr(ctx.memory, "culture", None)).get("palette") == "wood"
+    except Exception:  # noqa: BLE001
+        timbered = False
+    use = _d(s.get("stone_use")).get("usable")
+    stone = (use if isinstance(use, int) else 0) - int(cfg["tree_stone_keep"])
+    out, asked = [], {str(p.action.get("recipe")) for p in proposals if p.action.get("type") == "work_order"}
+    for p in proposals:
+        a = p.action
+        r, n = a.get("recipe"), a.get("amount")
+        if a.get("type") != "work_order" or not isinstance(n, int) or p.rule in WOOD_ITSELF:
+            out.append(p)
+            continue
+        if r == "make_charcoal" and not mood_wants_bar(s):
+            spare = wood - int(cfg["tree_charcoal_keep"])
+            if spare < 1 and not _num(_d(s.get("supplies")).get("fuel")):
+                spare = 2                                # none at all: the forge must not stand still for good
+            if spare < 1:
+                continue
+            p.action = {**a, "amount": min(n, spare)}
+        elif r in STONE_FOR and not timbered and stone >= n and not a.get("material"):
+            new = STONE_FOR[r]
+            act = {**a, "recipe": new}
+            if _has_shop(_d(s.get("buildings")), order_needs(new).get("shop")) and not bolts_held(new, act, s, ctx.memory, cfg):
+                if queued(s, {new}) >= n or new in asked:
+                    continue                             # (on order already)
+                asked.add(new)
+                stone -= n
+                p.action = act
+                p.reason += " (of stone: logs are few)"
+        out.append(p)
+    return out
+
+
 def keep(s: dict, ctx, proposals: list, notes: list) -> None:
     """The filter: autochop stays off, fell_near keeps to the budget, a caravan is asked for the logs that are short."""
     if not in_play(s, ctx.memory, ctx.cfg):
@@ -293,7 +354,7 @@ def keep(s: dict, ctx, proposals: list, notes: list) -> None:
         elif a.get("type") == "trade_deal":
             _ask_logs(s, ctx, p)
         out.append(p)
-    proposals[:] = out
+    proposals[:] = spare_wood(s, ctx, out)
 
 
 def _ask_logs(s: dict, ctx, p) -> None:

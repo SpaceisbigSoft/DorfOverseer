@@ -69,11 +69,18 @@ CONFIG = {
 }
 
 
+OLD_EXAMPLE = "true = the work leash in this fort"      # how config.example.json explained its `false` up to 0.109
+
+
 def _own_word(cfg: dict) -> dict:
-    """config.json's `arrivals_leash_on`, true or false; anything else is not taken."""
+    """config.json's `arrivals_leash_on`, true or false; anything else is not taken. A false with the old
+    example's words beside it was copied, not chosen: as shipped, and said (_leash_said)."""
     try:
         from dfhack import read_config
-        v = read_config().get("arrivals_leash_on")
+        conf = read_config()
+        v = conf.get("arrivals_leash_on")
+        if v is False and str(conf.get("_arrivals_leash_on") or "").startswith(OLD_EXAMPLE):
+            return {**cfg, "arrivals_leash_copied": True}
         return {**cfg, "arrivals_leash_on": v, "arrivals_leash_own": v} if isinstance(v, bool) else cfg
     except Exception:  # noqa: BLE001  (no config: as shipped)
         return cfg
@@ -230,6 +237,10 @@ def leash_stop(s: dict, cfg: dict, book: dict, birds: bool = False, standing: bo
     rest = _d(book.get(rkey))
     if _int(rest.get("at")) and 0 <= now - rest["at"] < int(_c(cfg, days)) * TICKS_PER_DAY:
         return str(rest.get("why") or "it did harm")
+    # (0.110) one burrow, two reasons for it: let go for harm under the one, it isn't drawn at once for the other
+    rest = _d(book.get("leash_rest" if birds else "birds_rest")) if answered(cfg) else {}
+    if _int(rest.get("at")) and 0 <= now - rest["at"] < int(_c(cfg, "arrivals_birds_rest_days")) * TICKS_PER_DAY:
+        return str(rest.get("why") or "it did harm")
     leash, near = _d(_d(a).get("leash")), _d(s.get("near_gates"))
     n, why = leash.get("cancels"), _want(s, cfg)
     if not (standing if birds else leash.get("on") is True):
@@ -298,14 +309,37 @@ def _escorts(s: dict, ctx, proposals: list, notes: list) -> None:
 
 
 def _record(action: dict, reply: dict, memory, now) -> None:
-    from planner_bolts import record_practice
+    from planner_bolts import book_wood, record_practice
+    book_wood(action, reply, memory, now)
     record_practice(action, reply, memory, now)
+
+
+def _leash_said(s: dict, memory, cfg: dict) -> list:
+    """(0.110) Once a game year: what this fort's config.json has to do with the leash being off or on."""
+    if not answered(cfg):
+        return []
+    line = ("the work leash is on: the false in config.json came with the old example (its words stand beside it); to keep "
+            "the leash off, take the line _arrivals_leash_on out") if _d(cfg).get("arrivals_leash_copied") is True else \
+        "the work leash is off: this fort's config.json says arrivals_leash_on: false" \
+        if _d(cfg).get("arrivals_leash_own") is False else ""
+    ext, year = getattr(memory, "ext", None), _d(s.get("date")).get("year")
+    if not line or not isinstance(ext, dict) or not _int(year):
+        return []
+    book = ext.setdefault("arrivals", {})
+    if book.get("leash_said") == year:
+        return []
+    book["leash_said"] = year
+    return [line]
 
 
 def _note_cycle(s: dict, memory, cfg: dict):
     if answered(cfg):
         from planner_bolts import note_wood
         note_wood(s, memory)
+    return _leash_said(s, memory, cfg) + _alarm_said(s, memory)
+
+
+def _alarm_said(s: dict, memory) -> list:
     if adopt_alarm(s, memory):
         return ["the game's own watch raised the alarm for "
                 f"{_d(_d(section(s)).get('alarm')).get('name') or 'a danger'}: the AI's from here"]

@@ -73,7 +73,7 @@ def _():
 def _():
     m, b = Memory(), TB.bird(d=45)
     squads = TB.on_post(m)                                              # 203 at x112
-    here, far, far2 = {**SITE, "x": 114, "y": 104}, SITE, {**SITE, "x": 30, "y": 200}
+    here, far, far2 = {**SITE, "x": 114, "y": 104, "z": 169}, SITE, {**SITE, "x": 30, "y": 200}
     assert orders(out_there(squads, [b], sites=[here]), m) == []
     assert orders(out_there(squads, [b], sites=[here, far]), m)[0][:2] == ("squad_station", 206)
     one = dict(CFG, wild_flier_posts=1)
@@ -232,7 +232,7 @@ def booked(every, bolts, year=254):
 @test("bone first, then metal, wood last; a soldier without a weapon: metal after wood; before: metal, or wood")
 def _():
     assert bolt(100, bones=50) == [("bone_bolts", 10)] and bolt(100) == [("metal_bolts", 10)]
-    assert bolt(100, bars=0) == [("wooden_bolts", 3)], "three lots a year whatever the share"
+    assert bolt(150, bars=0) == [("wooden_bolts", 3)], "three lots a year whatever the share"
     assert bolt(100, booked(200, 10), weapon_gaps=2) == [("wooden_bolts", 10)]
     assert bolt(100, booked(200, 60), weapon_gaps=2) == [("metal_bolts", 10)]
     assert bolt(100, weapon_gaps=2, cfg=WAS) == [("wooden_bolts", 10)]
@@ -245,7 +245,7 @@ def _():
                                                         {"id": 2, "recipe": "stone_door", "amount_total": 50}]}
     BO.note_wood(s, m)
     for i in range(30):
-        got = bolt(0, m, bars=0, year=255)
+        got = bolt(150, m, bars=0, year=255)
         if not got:
             break
         made += got[0][1]
@@ -334,12 +334,15 @@ def _():
     from lupa.lua53 import LuaRuntime
     L = LuaRuntime(unpack_returned_tuples=True)
     L.execute("""gone = {}; mood = -1
+      site = {}
       reqscript = function(n)
+        if n == 'ai-util' then return {site_get = function(k, d) return site[k] or d end, site_put = function(k, v) site[k] = v return true end,
+          now_tick = function() return 1000 end} end
         if n == 'ai-feat-wood' then return {FAR_TILES = 75, spots = function() return {{x = 0, y = 0, z = 10}} end,
           dist = function(sp, p) return p.x end,
           fell_jobs = function() return {{x = 80, y = 1, z = 10}, {x = 90, y = 1, z = 10, taken = true}, {x = 20, y = 1, z = 10}, {x = 99, y = 1, z = 1}} end} end
         return {tile_class = function(x, y, z) return 1, z == 10 and 'surface' or 'cavern' end} end
-      dfhack = {units = {getCitizens = function() return {{mood = mood}} end}, maps = {getPlantAtTile = function(x) return x end},
+      dfhack = {units = {getCitizens = function() return {{mood = mood, pos = {x = 1, y = 1, z = 10}}} end}, maps = {getPlantAtTile = function(x) return x end},
         designations = {unmarkPlant = function(x) table.insert(gone, x) return true end}}""")
     L.execute((ROOT / "lua/ai-feat-tree.lua").read_text(encoding="utf-8"))
     far = L.globals().FEATURE.actions.tree_far
