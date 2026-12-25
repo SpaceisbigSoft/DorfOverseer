@@ -9,6 +9,7 @@ CONFIG = {
     "idle_on": True,                  # the whole file (package 3.10)
     "idle_flips_on": True,            # an object set to and fro waits 28 days for its next change (never defence or an emergency)
     "idle_loops_on": True,            # (0.111) the same ask with nothing come of it rests, longer each time, till the facts change (planner_loop_rests)
+    "idle_known_on": True,            # (0.112) what the report says the game would refuse isn't asked (planner_known)
     "idle_waits_on": True,            # a rule silent for days while its occasion is there is named in the notes
 }
 
@@ -28,6 +29,11 @@ def _loops(s, ctx, proposals, notes) -> None:
     hold_rule(s, ctx, proposals, notes)
 
 
+def _known(s, ctx, proposals, notes) -> None:
+    from planner_known import known_rule
+    known_rule(s, ctx, proposals, notes)
+
+
 def _record(action, reply, memory, now) -> None:
     from planner_loop_rests import record
     record(action, reply, memory, now)
@@ -36,7 +42,7 @@ def _record(action, reply, memory, now) -> None:
 FEATURE = {
     "name": "idle",
     "config": CONFIG,
-    "rules": [("filter", _waits), ("filter", _flips), ("filter", _loops)],
+    "rules": [("filter", _waits), ("filter", _flips), ("filter", _loops), ("filter", _known)],
     "record": _record,
-    "sections": {"action_book": {}},
+    "sections": {"action_book": {}, "known": {}},
 }

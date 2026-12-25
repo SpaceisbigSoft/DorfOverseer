@@ -364,12 +364,20 @@ class Py:
     def run(self):
         for f, fns in self.fns.items():
             for fn in fns.values():
-                roots = {a.arg: () for a in fn.args.args if a.arg in ROOTS} if f not in OTHER else {}
+                names = {a.arg for a in fn.args.args}
+                roots = {a: () for a in names if a in ROOTS or a == "now" and "before" in names} if f not in OTHER else {}
                 if roots:
                     self.call(f, fn, roots)
         while self.todo:
             f, fn, env = self.todo.pop()
             Walk(self, f, fn, dict(env)).go()
+        for f, t in self.trees.items():                      # up("a.b"), down("a.b"), share("a.b", "a.c") of the effect files
+            for n in ast.walk(t):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and self.imports[f].get(n.func.id, ("",))[0] == "_ways" \
+                        and n.func.id in ("up", "down", "share"):
+                    for a in n.args:
+                        if text(a) and "." in text(a):
+                            self.used[tuple(text(a).split("."))].add((f, n.lineno, "number"))
         return self.used
 
     def call(self, f, fn, env):
@@ -422,6 +430,14 @@ class Walk:
             if isinstance(fn, ast.Attribute) and fn.attr in ("values", "items"):
                 base = self.path(fn.value)
                 return base + ("*",) if base is not None else None
+            if isinstance(fn, ast.Name) and fn.id in ("num", "at", "rows", "row") and len(args) > 1 and text(args[1]) \
+                    and self.py.imports[self.f].get(fn.id, ("",))[0] == "_ways":              # (num(now, "military.gear.bolts"))
+                base = self.path(args[0])
+                if base is None or text(args[1]).startswith("_"):
+                    return None
+                p = base + tuple(text(args[1]).split("."))
+                self.use(p, n, {"num": "number", "rows": "list", "row": "list"}.get(fn.id))
+                return p + ("*",) if fn.id == "row" else p
             if isinstance(fn, ast.Name) and args:
                 if fn.id in SAME:
                     p = self.path(args[0])
