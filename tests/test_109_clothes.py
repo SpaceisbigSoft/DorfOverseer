@@ -27,6 +27,7 @@ from planner_moods import MOOD_CLOTH_BLOCKS, mood_blocked  # noqa: E402
 FIX = ROOT / "tests/fixtures/f109"
 A, B, C254 = (json.loads(gzip.decompress((FIX / f"clothes-{n}.json.gz").read_bytes()))
               for n in ("a-y252-winter", "b-y252-winter", "c-y254-summer"))
+PLAIN = dict(PLANNER_CONFIG, stores_spare_on=False)      # (0.110) without the few pieces sewn ahead of arrivals
 OFF = dict(PLANNER_CONFIG, homes_sew=False, gear_quivers_leather=False, gear_leather_shop=False, gear_copper_limbs=False)
 
 
@@ -62,19 +63,19 @@ def _():
     s = copy.deepcopy(B)
     s["supplies"]["cloth_kinds"] = {"plant": 0, "silk": 0, "yarn": 9}
     s["needs"]["clothing"]["without"] = {"shoes": 0, "legs": 9, "body": 0}
-    assert sewn(s) == [("yarn_trousers", 6)]
+    assert sewn(s, PLAIN) == [("yarn_trousers", 6)]
     s["needs"]["clothing"]["free_clothes"] = {"legs": {"ITEM_PANTS_PANTS": 7, "ITEM_PANTS_GREAVES": 30}, "body": []}
-    assert sewn(s) == [("yarn_trousers", 2)]
+    assert sewn(s, PLAIN) == [("yarn_trousers", 2)]
     s["needs"]["clothing"]["free_clothes"]["legs"]["ITEM_PANTS_PANTS"] = 9
-    assert sewn(s) == []
+    assert sewn(s, PLAIN) == []
     del s["needs"]["clothing"]["free_clothes"]
     s["orders"].append({"id": 9001, "recipe": "yarn_trousers", "by_ai": True, "amount_left": 9, "amount_total": 9})
-    assert sewn(s) == []
+    assert sewn(s, PLAIN) == []
     s["orders"].pop()
     s["supplies"]["cloth_kinds"]["silk"] = 19                             # nine of them are the tailor's
-    assert sewn(s) == []
+    assert sewn(s, PLAIN) == []
     s["supplies"]["cloth_kinds"] = {"plant": 3, "silk": 3, "yarn": 3}
-    assert sewn(s) == []
+    assert sewn(s, PLAIN) == []
     for r in ("cloth_trousers", "silk_shirt", "yarn_shoes"):
         assert r in MOOD_CLOTH_BLOCKS[CLOTH_KIND[r]] and order_needs(r)["shop"] == "Clothiers"
     lua = (ROOT / "lua/ai-bridge-orders.lua").read_text(encoding="utf-8")

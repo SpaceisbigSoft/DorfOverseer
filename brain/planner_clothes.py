@@ -99,7 +99,7 @@ def sew(s: dict, cfg: dict, citizens: int, proposals: list, memory=None) -> None
         return
     proposals[:] = [p for p in proposals if not (p.rule == "comfort" and p.action.get("recipe") == "cloth_shoes")]
     from planner_stores import spare_wanted
-    lack, spare = {}, spare_wanted(s, cfg)
+    lack, ahead, spare = {}, {}, spare_wanted(s, cfg)
     for part, word in PIECES:
         n = without.get(part)
         if _num(n) and n >= max(3, citizens * float(cfg.get("barefoot_share", 0.05))):
@@ -110,7 +110,9 @@ def sew(s: dict, cfg: dict, citizens: int, proposals: list, memory=None) -> None
         elif _num(n) and spare:                            # (0.110, 3.6) some ahead of the migrants
             due = queued(s, {f"{k}_{word}" for k in KINDS.values()} | ({"leather_shoes"} if part == "shoes" else set()))
             if spare - _free_pieces(cl, part, cfg) - due > 0:
-                lack[part] = spare - _free_pieces(cl, part, cfg) - due
+                ahead[part] = spare - _free_pieces(cl, part, cfg) - due
+    if not any(n > 0 for n in lack.values()):              # (never of the cloth the bare wait for)
+        lack = ahead
     from order_check import _claimed
     from planner_moods import MOOD_RESERVES, mood_reserve_counts
     from planner_mood_kit import kit_want
@@ -135,7 +137,8 @@ def sew(s: dict, cfg: dict, citizens: int, proposals: list, memory=None) -> None
     kind, part, word = max(ways, key=lambda x: (room[x[0]], lack[x[1]]))
     n = min(room[kind], lack[part], short, int(cfg["homes_sew_batch"]))
     proposals.append(Proposal("homes_sew", {"type": "work_order", "recipe": f"{KINDS[kind]}_{word}", "amount": n},
-                              f"{without[part]} of {citizens} citizens have no {word}"
+                              (f"a few {word} ahead of the next arrivals" if lack is ahead else
+                               f"{without[part]} of {citizens} citizens have no {word}")
                               + (f" and DFHack's tailor leaves the last {TAILOR_KEEPS} cloth of a kind alone" if tailor
                                  else "")
                               + f": sew {n} of the {cloth[kind]} {kind} cloth", 4, True))

@@ -20,6 +20,7 @@ FEATURE = {
     "themes": {"stores_fields": "tend the farms", "stores_dress": "clothes for all",
                "stores_bins": "shorten the hauling", "stores_cull": "tend the herd", "stores_cheese": "cook good meals"},
     "limit_exempt": ["stores_fields", "stores_dress"],
+    "off": _s.off_rule,
     "note_cycle": _s.note_cycle,
     "record": _s.record,
 }

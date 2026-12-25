@@ -480,6 +480,8 @@ function farm_plot_list(seeds, season, all)
         -- nothing the fort has seeds of grows here in any season (DF's menu
         -- shows only "Leave fallow")
         p.dead = p.options_any == 0 or nil
+        -- (0.110, 1.13) sowing is what empties the store of seed: a crop in the ground now or lately
+        pcall(function() local S = reqscript('ai-feat-farms'); p.lately = S.sown_lately(b) or nil; p.sown = S.sown(b) or nil end)
         table.insert(out, p)
     end
     return out

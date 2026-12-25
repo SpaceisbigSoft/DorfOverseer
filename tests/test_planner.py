@@ -5342,7 +5342,7 @@ def _():
     assert d and d[0].action == {"type": "work_order", "recipe": "milk_creature", "amount": 4}, d
     s["supplies"]["milk"] = 7
     d = by_rule(plan(s, Memory())[0], "dairy")
-    assert d and d[0].action == {"type": "work_order", "recipe": "make_cheese", "amount": 5}, d
+    assert d and d[0].action == {"type": "work_order", "recipe": "make_cheese", "amount": 7}, d    # (0.110) all the milk in store
     s["stocks"]["cheese"] = 100
     assert not by_rule(plan(s, Memory())[0], "dairy")
 

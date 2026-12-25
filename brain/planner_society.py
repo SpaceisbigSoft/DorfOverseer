@@ -767,10 +767,10 @@ def _booze_variety_rule(s: dict, memory, cfg: dict, proposals: list, notes: list
     spare = [k for k in brew if k not in planted and grows(crops[k])]
     # (0.109.1) from the plots themselves: 52 of 65 asks changed nothing (a surface
     # crop named while the one live surface plot grew hemp, or one plot already changed)
-    swap = _bz.crop_swap(s) if _bz.on(cfg) else ()
+    swap = _bz.crop_swap(s, cfg) if _bz.on(cfg) else ()
     if swap != ():
         planted, spare = ([swap[0]], [swap[1]]) if swap else ([], [])
-    if crops_owned(s, memory) and len(planted) <= 1 and spare:
+    if crops_owned(s, memory, cfg) and len(planted) <= 1 and spare:
         proposals.append(Proposal("booze_variety", {"type": "set_farm_crops", "variety": True,
                                                     "drink": drink_known_short_s(s, cfg)},
                                   f"{n} citizens are upset at drinking the same booze and the farms grow "

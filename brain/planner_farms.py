@@ -59,7 +59,7 @@ def _crop_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
     crops = {k: v for k, v in _d(farms.get("crops")).items() if isinstance(v, dict)}
     if not crops or not has_farms(s):
         return
-    if crops_owned(s, memory) or memory.farm_crops_player:
+    if crops_owned(s, memory, cfg) or memory.farm_crops_player:
         # (0.105.7 review) the AI sets the plots itself (autofarm off), or the
         # player took them back: autofarm's thresholds would switch it on
         # again (act_farm_thresholds enables it) in the very cycle
@@ -67,7 +67,9 @@ def _crop_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
         # (0.110) ... but a thirsty fort's surface seeds want a field whoever sets the crops: this
         # return kept the surface field from every fort the AI farms
         import planner_stores as _st
-        if _st.conf(cfg, "stores_fields_on") and not memory.farm_crops_player and drink_short(s, cfg):
+        from planner_booze import field_danger
+        if _st.conf(cfg, "stores_fields_on") and not memory.farm_crops_player and drink_short(s, cfg) \
+                and not field_danger(s):
             _surface_farm_rule(farms, _seeded(crops), int(_d(s.get("stocks")).get("drink") or 0),
                                max(1, int(_d(s.get("dwarves")).get("total") or 1)), cfg, proposals)
         return
@@ -128,7 +130,7 @@ def farm_plots_live(s: dict, cfg: dict | None = None) -> list:
     return _st.sown_fields([p for p in _l(_d(s.get("farms")).get("plot_list")) if isinstance(p, dict)], cfg)
 
 
-def crops_owned(s: dict, memory) -> bool:
+def crops_owned(s: dict, memory, cfg: dict | None = None) -> bool:
     """(0.105.7 review) The AI sets the plots' crops now (autofarm off): it
     did, the player hasn't taken them back, and the report still lists the
     plots with one that can grow something. Else autofarm is the fallback
@@ -136,7 +138,7 @@ def crops_owned(s: dict, memory) -> bool:
     at all otherwise)."""
     if memory is None or getattr(memory, "farm_steer", "") != "crops" or getattr(memory, "farm_crops_player", False):
         return False
-    return any(not p.get("dead") for p in farm_plots_live(s))
+    return any(not p.get("dead") for p in farm_plots_live(s, cfg))
 
 
 def drink_known_short(s: dict, cfg: dict) -> bool:

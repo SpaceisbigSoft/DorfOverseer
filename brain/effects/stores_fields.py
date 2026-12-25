@@ -39,7 +39,7 @@ def drink_share(r):
 
 
 def planted(before, now, action, result):
-    """The plan's first crop of the season stands on a plot."""
+    """A crop of the plan stands on a plot; for a thirsty fort one of those a still can use."""
     i, plots = _season(now), _at(now, "farms", "plot_list")
     if i is None or not isinstance(plots, list):
         return None
@@ -47,7 +47,8 @@ def planted(before, now, action, result):
     if not want:
         return None
     have = {p["crops"][i] for p in plots if isinstance(p, dict) and len(p.get("crops") or []) > i}
-    return any(k in have for k, _ in want)
+    first = [k for k, _ in want if k in (action.get("first") or [])]
+    return any(k in have for k in first or [k for k, _ in want])
 
 
 PACKAGE = "3.7"
