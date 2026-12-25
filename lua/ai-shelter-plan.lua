@@ -1164,8 +1164,7 @@ function report(txt, tier)
     local base, gst, gdone, gtotal
     if not fresh then
         base, gst, gdone, gtotal = run_slices('shelter_grid', {
-            -- (0.110, 2.7) no danger inside and a plan made: the fort's tiles every third day (its digging moves them little)
-            key = lo .. '-' .. hi, now = now, ttl = m and not inside_any(m.grid, list) and 3 * SHELTER_GRID_TICKS or SHELTER_GRID_TICKS,
+            key = lo .. '-' .. hi, now = now, ttl = SHELTER_GRID_TICKS,
             items = function() return block_list(lo, hi) end,
             init = function() return {grid = {}, counts = {}} end,
             visit = grid_visit, finish = same_base, max_ms = budget})

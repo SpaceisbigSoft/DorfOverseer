@@ -145,7 +145,7 @@ local function squad_out()
     end
 end
 
--- (0.110) What tells a creature that was no danger from the one it is now: its race, civilisation, mood and
+-- (0.110) What tells a creature that was no danger from the one it is now: its race, civilisation, mood, curses and
 -- flags as DF keeps them. With all of these unchanged the full test is not asked again at every look, only at each
 -- FULL_EVERY-th; whoever is new, changed or was a danger is asked at each. nil (can't be read so): always asked.
 FULL_EVERY = 3
@@ -154,7 +154,9 @@ local function mark(u)
     local ok, m = pcall(function()
         local a, b, c, d = u.flags1.whole, u.flags2.whole, u.flags3.whole, u.flags4.whole
         if type(a) ~= 'number' or type(b) ~= 'number' or type(c) ~= 'number' or type(d) ~= 'number' then return nil end
-        return table.concat({a, b, c, d, u.race, u.civ_id, u.mood}, ':')
+        local e, f = u.curse.add_tags1.whole, u.curse.add_tags2.whole          -- (a syndrome's: crazed, against all life)
+        if type(e) ~= 'number' or type(f) ~= 'number' then return nil end
+        return table.concat({a, b, c, d, e, f, u.race, u.civ_id, u.mood}, ':')
     end)
     return ok and m or nil
 end

@@ -224,6 +224,7 @@ def _():
           if rawget(u, f) == nil then rawset(u, f, {}) end
           rawset(u[f], 'whole', 0)                        -- (the word DF keeps; the strict fakes know the names only)
         end
+        rawset(u, 'curse', {add_tags1 = {whole = 0}, add_tags2 = {whole = 0}})
         rawset(u, 'mood', -1) rawset(u, 'civ_id', 5) rawset(u, 'race', 7)
       end""")
     n0 = lambda: lua("local n = G.asked; G.asked = 0; return n")  # noqa: E731
@@ -242,6 +243,15 @@ def _():
         assert G.F.sections.game_speed().danger.why == "an invader"
     n = n0()
     assert n == 3, ("the one it was is asked, not the whole map", n)
+    # (Gemini's look) crazed by a syndrome, not a flag of its own changed: at the next look
+    for k in range(3):
+        lua("local u = G.units[#G.units]; G.is[u.id] = {}; u.curse.add_tags1.whole = 0")
+        assert act(cap=300, low=100)["ok"]
+        for _ in range(k):
+            G.beat()
+        lua("local u = G.units[#G.units]; G.is[u.id] = {isDanger = true}; u.curse.add_tags1.whole = 4096")
+        G.beat()
+        assert G.E.fps == 100, k
 
 
 if __name__ == "__main__":
