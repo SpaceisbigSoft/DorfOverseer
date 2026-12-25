@@ -25,6 +25,7 @@ RULER_CONFIG = dict(RULER_SLOT_CONFIG, **works.CONFIG, **{
     "ruler_drink_low": 3,             # drinks a dwarf; one report in ten is under 5
     "ruler_clothes_low": 0.4,         # this share with nothing on the body, or in tatters
     "ruler_haul_worse": 60,           # hauling jobs that wait long: over this and over twice the count at the opening
+    "ruler_whole_hall_on": True,      # (0.109.4) a hall's promise is kept when its level is finished, not when its zone is laid
     "ruler_danger_long_days": 60,     # a lease held back by danger this long is ended ("danger", no penalty)
     "ruler_stance_sliders": False,    # arm and grow move sliders too (ruler_push.stance_traits: costs safety steps)
     "ruler_dress_on": True,           # (0.109.2) the build stance puts statues in the halls worth least (ruler_push._dress_hall)
@@ -38,6 +39,8 @@ RULER_CONFIG = dict(RULER_SLOT_CONFIG, **works.CONFIG, **{
     "ruler_room_keep_tombs": 2,       # free tombs left for the dead when one is given away
 })
 HALL_NAMES = {"hall_tables": "dining_tables", "adults_roomless": "adults_without_bedroom"}
+# (0.109.4) counted by their zone, which the game has from the day the level is dug: no furniture need stand
+ZONED = ("temples", "taverns", "libraries", "jail_cells", "archery_ranges")
 ROOM_WORDS = ("bedroom", "tomb", "dining", "office")
 
 
@@ -218,7 +221,8 @@ def low_now(s, cfg) -> dict:
 
 def flags(s, memory, cfg, book, now) -> dict:
     """The stop signs for ruler_lease.step(): {code: True}. A shortage counts once it has held
-    ruler_low_days; what can't be read neither starts nor ends one."""
+    ruler_low_days; what can't be read neither starts nor ends one. And "unfinished": the ids of the
+    leases whose own hall is counted already but still being furnished."""
     c = dict(RULER_CONFIG, **{k: v for k, v in _d(cfg).items() if num(v) is not None})
     out: dict = {}
     own, leases = side(memory), [e for e in _l(_d(book).get("leases")) if isinstance(e, dict)]
@@ -256,6 +260,9 @@ def flags(s, memory, cfg, book, now) -> dict:
             out["danger_long"] = True
         if _site_lost(s, e, own, now) or e.get("kind") in works.KINDS and works.lost(s, memory, e, now):
             out["site_lost"] = True
+        if (_d(cfg).get("ruler_whole_hall_on", True) is True and e.get("measure") in ZONED
+                and _d(_lease_project(s, own, e)).get("phase") == "furnish"):
+            out.setdefault("unfinished", []).append(e.get("id"))
         try:
             if e.get("kind") in works.KINDS and works.owner_off(s, e["kind"]):
                 out["owner_off"] = True

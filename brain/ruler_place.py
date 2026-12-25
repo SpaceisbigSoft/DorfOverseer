@@ -19,7 +19,7 @@ import json
 
 from digest import _d, _l
 
-__all__ = ["RULER_SLOT_CONFIG", "RULE", "STEP", "RULES", "MODES", "TYPES", "on", "danger", "split", "full", "took", "own_project", "side"]
+__all__ = ["RULER_SLOT_CONFIG", "RULE", "STEP", "RULES", "MODES", "TYPES", "on", "danger", "split", "full", "took", "own_project", "waiting_tiles", "side"]
 
 RULE, STEP = "ruler", "ruler_step"
 RULES = (RULE, STEP)
@@ -36,6 +36,7 @@ RULER_SLOT_CONFIG = {
     "ruler_place_on": True,          # one building place beside the fort's
     "ruler_slot_on": True,           # one action slot beside the cycle's
     "ruler_same_danger_on": True,    # the lease waits while the game's side would refuse its start for danger
+    "ruler_backlog_own_on": True,    # (0.109.4) its tiles still to dig don't count when the fort asks if its miners have enough
     "ruler_cooldown_ticks": 1200,    # between two of the ruler's own steps (select reads it by the rule's name)
 }
 RULER_DIG_RAISED = 4            # DF's ordinary digging priority: a ruler's dig left lying is raised this far, no further
@@ -98,6 +99,24 @@ def own_project(state) -> dict | None:
     return None
 
 
+def own_ids(state) -> set:
+    """The ids of the ruler's unfinished projects: a landmark's levels are a project each."""
+    return {p["id"] for p in _l(_d(_d(state).get("projects")).get("open"))
+            if isinstance(p, dict) and p.get("ruler") is True and type(p.get("id")) is int}
+
+
+def waiting_tiles(state, cfg) -> int:
+    """The ruler's tiles still to dig: they wait for the fort's, so the fort never waits for them."""
+    if _d(cfg).get("ruler_backlog_own_on", True) is not True:
+        return 0
+    n = 0
+    for p in _l(_d(_d(state).get("projects")).get("open")):
+        if isinstance(p, dict) and p.get("ruler") is True and p.get("phase") == "dig":
+            d = {k: v if type(v) is int and v > 0 else 0 for k, v in _d(p.get("dig")).items()}
+            n += max(0, d.get("total", 0) - d.get("dug", 0) - d.get("stuck", 0) - d.get("marked", 0))
+    return n
+
+
 def _readable(state) -> bool:
     pr = _d(state).get("projects")
     return (isinstance(pr, dict) and "error" not in pr and isinstance(pr.get("open"), list)
@@ -135,13 +154,13 @@ def split(proposals: list, state: dict, memory, cfg: dict, held: list) -> tuple[
         if not on(cfg):
             held += [f"{RULE}: the ruler is off" for _ in mine]
             return fort, []
-        q = own_project(state)
+        ids = own_ids(state)
         steps = []
-        if q and q.get("id") is not None and _on(cfg, "ruler_slot_on"):
+        if ids and _on(cfg, "ruler_slot_on"):
             from planner_core import Proposal
             for p in list(fort):
                 a = _d(p.action)
-                if a.get("type") in STEP_TYPES and a.get("project_id") == q["id"]:
+                if a.get("type") in STEP_TYPES and a.get("project_id") in ids:
                     fort.remove(p)
                     if a["type"] == "prioritize_dig":
                         a = dict(a, priority=RULER_DIG_RAISED)
