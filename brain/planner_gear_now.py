@@ -16,7 +16,13 @@ free, after hauling and digging.
 waiting at it, and in the months with soldiers unarmed it gave the army four pieces of armour to each
 weapon (F: 7 axes ordered on day 391, the last made about day 460; 8 of 36 bare, iron and fuel in store).
 Only a shop's first job is taken (ai-shop-first), and an order's days count anew with each piece made: every
-axe waited the five days of orders_first again."""
+axe waited the five days of orders_first again.
+
+(0.109.4) The same night, and nothing to put first: no axe was ordered. (1) A, 28 soldiers, 6 bare: "waiting for 3
+bars" beside 22 iron bars, up to all 22 claimed by open orders of shields, gauntlets, helms, boots and 6 picks. DF
+reserves no bar, the AI's own count does (order_check._claimed): for the bare places those goods' claims don't count
+(bars_yield). (2) An axe order cancelled as stuck, or trimmed beside its copy, kept every new one off for up to 56 days
+(A, days 721-754, 769-796 and 2224-2280, 41 bars in store): 7 at most while soldiers are bare (bare_hold_over)."""
 
 from __future__ import annotations
 
@@ -25,7 +31,7 @@ from planner_core import Proposal, _traits, player_rules, reachable_threats
 from planner_gear_state import on
 from util import int_or_none as _int
 
-__all__ = ["CONFIG", "forge_first", "bare_kinds"]
+__all__ = ["CONFIG", "forge_first", "bare_kinds", "bare_melee", "bars_yield", "bare_hold_over"]
 
 CONFIG = {
     "gear_now_on": True,        # the lacking weapons', armour's and shields' jobs first in a danger
@@ -33,9 +39,14 @@ CONFIG = {
     "gear_now_cooldown_ticks": 600,
     "gear_bare_first_on": True,     # (0.109.3) in peace too: soldiers without a weapon and none free, its job soon first ...
     "gear_bare_first_days": 1,      # ... after so long with nobody at it (any other order: orders_first_days)
+    "gear_bare_bars_on": True,      # (0.109.4) ... its bars before armour's, picks', crafts' and furniture's claims on them
+    "gear_bare_hold_on": True,      # (0.109.4) ... and no old stuck order of it holds a new one off longer than ...
+    "gear_bare_hold_days": 7,       # ... this
 }
 
 WEAPONS = {"metal_battle_axe", "metal_spear", "metal_mace"}
+# whose claims stand against a bare soldier's weapon too: the well's, the dead's, the second forge's, the crossbows'
+KEEP_CLAIM = {"metal_chain", "metal_bucket", "metal_anvil", "metal_coffin", "metal_bolts"}
 KINDS = (("weapons", WEAPONS), ("body armour", {"metal_mail_shirt", "metal_breastplate"}), ("shields", {"metal_shield"}))
 
 
@@ -51,6 +62,29 @@ def bare_kinds(s: dict, cfg: dict) -> frozenset:
     from planner_gear_arms import CROSSBOWS
     bows = _int(g.get("weapon_gaps_ranged")) or 0
     return frozenset((GEAR_WEAPONS.values() if gaps > bows else ())) | frozenset(CROSSBOWS if bows > 0 else ())
+
+
+def bare_melee(s: dict, cfg: dict) -> int:
+    """How many places wait for a melee weapon that is neither free nor on order."""
+    from planner_core import GEAR_WEAPONS, queued
+    kinds = set(GEAR_WEAPONS.values())
+    if not on(cfg, "gear_bare_bars_on") or not kinds & bare_kinds(s, cfg):
+        return 0
+    g = _d(_d(s.get("military")).get("gear"))
+    n = [_int(g.get(k)) or 0 for k in ("weapon_gaps", "weapon_gaps_ranged", "weapon_gaps_fillable")]
+    return max(0, n[0] - n[1] - n[2] - queued(s, kinds))
+
+
+def bars_yield(recipe, s: dict, cfg: dict):
+    """The recipes whose claims on the bars count against this one; None: all (no weapon a bare soldier waits for)."""
+    kinds = bare_kinds(s, cfg) if on(cfg, "gear_bare_bars_on") else ()
+    return KEEP_CLAIM | set(kinds) if recipe in kinds else None
+
+
+def bare_hold_over(recipe, days: int, s: dict, cfg: dict) -> bool:
+    """An order cancelled as stuck so many days ago holds back no more weapons for bare soldiers."""
+    return (on(cfg, "gear_bare_hold_on") and days >= int(cfg.get("gear_bare_hold_days", 7))
+            and recipe in bare_kinds(s, cfg))
 
 
 def _lacking(mil: dict) -> set:

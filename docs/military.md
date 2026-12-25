@@ -56,6 +56,11 @@ whatever the Militarism slider says. From then on the AI:
   While a soldier stands without a weapon and none is free, its job goes
   first at the forge (or the bowyer's) after a day, not five (0.109.3,
   `gear_bare_first_on`): one forge gave four pieces of armour to a weapon.
+  Its bars come before what open orders of armour, picks, crafts or furniture
+  would take (0.109.4, `gear_bare_bars_on`; only as many as are bare), and an
+  order of it cancelled as stuck holds the next one a week at most, not up to
+  eight (`gear_bare_hold_on`). With under 5 charcoal and coke left, until 10,
+  their jobs go first after a day too (`orders_fuel_on`).
   When it hides from a great danger, the squads wait in the civilian
   shelter (Rules tab: "When hiding, squads wait in the shelter").
   **Openings with something in them (bridge 0.34+):** when the opening itself

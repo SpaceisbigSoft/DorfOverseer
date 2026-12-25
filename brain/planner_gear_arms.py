@@ -401,6 +401,15 @@ def arms_orders(s: dict, memory, cfg: dict, truth: dict, short: list, proposals:
                for m in metals]
         got = [(m, c) for m, c in got if c > 0]
         metal, can = next(((m, c) for m, c in got if c >= want), max(got, key=lambda x: x[1], default=("", 0)))
+        if can < max(1, least) and key == "weapons":  # (0.109.4) the bare soldiers' own, before armour's claims on the bars
+            from planner_gear_now import bare_melee, bars_yield
+            bare = min(want, bare_melee(s, cfg))
+            only = bars_yield(recipe, s, cfg) if bare else None
+            got = [(m, min(bars[m], bars_in[m] - _claimed(f"bars:{m}", s, cfg, only=only)) // cost)
+                   for m in metals] if only else []
+            better = next(((m, c) for m, c in got if c >= bare), max(got, key=lambda x: x[1], default=("", 0)))
+            if better[1] > 0:
+                metal, can, want, least = *better, bare, 1
         if can < max(1, least):
             waits = waits or f"soldiers lack {what}: waiting for {max(1, least) * cost + keep} bars of weapon-grade metal"
             if prime and metal:
