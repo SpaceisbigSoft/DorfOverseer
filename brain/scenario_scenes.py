@@ -39,6 +39,12 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("refuge", {}), "when": {"ready": "refuge", "days": 168}, "days": 8, "ask": {"scenes": True},
         "config": {"defence_refuge_on": True, "defence_refuge_min_citizens": 7},
         "rule": {"kind": "bridge", "sent_days": 2, "up_days": 1.6, "down_days": 1, "deaths_max": 2, "in_share": 0.8}},
+    "refuge_stocked": {
+        "about": "as refuge, but its piles filled by hand from the fort's own on the copy: whether its bridge holds, whatever "
+                 "the haulers do",
+        "stage": ("refuge", {}), "when": {"ready": "refuge", "days": 168, "hurry": "refuge_stores"}, "days": 8, "ask": {"scenes": True},
+        "config": {"defence_refuge_on": True, "defence_refuge_min_citizens": 7},
+        "rule": {"kind": "bridge", "sent_days": 2, "up_days": 1.6, "down_days": 1, "deaths_max": 2, "in_share": 0.8}},
     "line": {
         "about": "a second line built, then five goblins: its bridge up while the gate is shut, down within a day after, "
                  "nobody cut off",
@@ -273,7 +279,7 @@ KINDS = {"reserve": _judged(_reserve), "sealed": _judged(_sealed), "refill": _ju
 
 def fake_script(name: str, play: str) -> dict:
     s = {"place": True, "die": [], "gone": 2.0, "room": 3}
-    if name in ("refuge", "line", "reserve_destroyer", "reserve_low") and play == "void":
+    if name in ("refuge", "refuge_stocked", "line", "reserve_destroyer", "reserve_low") and play == "void":
         s["room"] = None
     return s
 
@@ -296,7 +302,7 @@ def fake(name: str, play: str, zero, t: int) -> dict | None:
     elif name == "breach":
         s = {"opened_at": None if play == "void" else at(1), "found_at": at(1.3) if good else None, "over_at": at(4 if good else 3),
              "closed_at": at(6) if good else None}
-    elif name == "refuge":
+    elif name in ("refuge", "refuge_stocked"):
         s = {"kind": "refuge", "sent_at": at(0.3), "inside_at": at(1), "up_at": at(1.2), "gone_at": at(1.8), "down_at": at(2.1) if good else None,
              "hid": 30, "hiders": 34, "cut": 0}
     elif name in ("reserve", "reserve_beasts"):

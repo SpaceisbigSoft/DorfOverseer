@@ -10,6 +10,7 @@
 --   {op = "hurry", args = {what = "way" | "choke" | "drop", clear = true}}
 --     clear: a great beast already about (but the Underworld's) is taken off the copy first, as `tidy` does: fort
 --     B's own beast kept its caverns sealed, and no second one is staged beside it.
+--   (0.112) what = "refuge_stores": the refuge's piles filled out of the fort's own; answers {carried, left} too
 --   answers {ok, dug, built, removed, left}; asked again and again until the scene is ready.
 --
 -- A tile one of the fort's stands on, or a hole under him, is left for the next look.
@@ -130,7 +131,39 @@ end
 
 -- == The op ==
 
+-- (0.112) the refuge's piles filled by hand, out of the fort's own (nothing is made): the scene `refuge_stocked`, so
+-- that its bridge can be tried whatever the haulers do. Asked again and again; before the piles stand it waits.
+STORES = {{name = 'AI refuge drink', kind = 'DRINK', want = 'want_drink', have = 'drink'}, {name = 'AI refuge meals', kind = 'FOOD', want = 'want_meals', have = 'meals'}}
+function GAME.refuge()
+    for _, w in ipairs(reqscript('ai-defence-works').report().works) do if w.kind == 'refuge' and w.state == 'ready' then return w end end
+end
+function GAME.pile(name)
+    for _, b in ipairs(df.global.world.buildings.other.STOCKPILE) do if tostring(b.name) == name then return b end end
+end
+function GAME.carry(it, at) return dfhack.items.moveToGround(it, xyz2pos(at.x, at.y, at.z)) end
+function stores(dry)
+    local out, w = {ok = true, what = 'hurry', dug = 0, built = 0, carried = 0, left = 0, removed = {}, dry_run = dry or nil}, GAME.refuge()
+    if not w then out.wait = 'the refuge does not stand yet' return out end
+    local F = reqscript('ai-defence-audit').FILL
+    for _, s in ipairs(STORES) do
+        local b, lack = GAME.pile(s.name), (w[s.want] or 0) - (w[s.have] or 0)
+        if b and lack > 0 then
+            local free = F.free(b, {})
+            for _, row in ipairs((F.sources(s.kind, nil))) do
+                if lack <= 0 or #free == 0 then break end
+                if dry or try(GAME.carry, row.it, free[1]) then
+                    table.remove(free, 1)
+                    out.carried, lack = out.carried + 1, lack - row.units
+                end
+            end
+            out.left = out.left + math.max(0, lack)
+        end
+    end
+    return out
+end
+
 function stage(a, dry, T)
+    if a.what == 'refuge_stores' then return stores(dry) end
     local out = {ok = true, what = 'hurry', dug = 0, built = 0, left = 0, removed = {}, dry_run = dry or nil}
     if a.clear then
         for _, u in ipairs(GAME.greats(T)) do

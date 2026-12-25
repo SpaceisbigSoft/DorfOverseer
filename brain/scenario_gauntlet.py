@@ -156,7 +156,7 @@ class Gauntlet(SL.Long):
                 for n in own if f else ():
                     key = when[n].get("ready")
                     d = f.get(key) if key else {"state": "ready"}
-                    if isinstance(d, dict) and d.get("state") == "ready":
+                    if isinstance(d, dict) and d.get("state") in ("ready", "stuck"):      # (0.112: stuck: its own wait says why at once)
                         return n
                 began = p.tick if began is None else began
                 if len(own) < 2 or began is not None and (p.tick - began) / DAY > min(when[n]["days"] for n in waits) / 2:
@@ -261,7 +261,7 @@ class Gauntlet(SL.Long):
                 p.sc = {**p.sc, "when": {"day": 0}}
             outcome, reasons = p.watch()
         except self.bench.Void as e:
-            outcome, reasons = "void", [str(e)]
+            outcome, reasons = getattr(e, "outcome", "void"), [str(e)]
             try:
                 again = self.mend()
             except SL.Broken as b:

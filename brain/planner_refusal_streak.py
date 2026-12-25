@@ -92,6 +92,7 @@ TRANSIENT_RULES = {
     "way_out", "way_out_dig", "hospital", "hospital_burrow", "hospital_guard", "doctor_patient", "doctor_post",
     "rescue_labor", "infected_rest", "traction_rest", "insane", "insane_water", "patient_water", "break_fights", "fight_watch", "calm_burrow", "jail_urgent",
     "mood", "mood_shelter", "cave_in_dig_out", "prisoners_water", "tavern_urgent",
+    "defence_refill",    # (0.112) an empty refuge is asked for till it is full
 }
 TRANSIENT_ACTIONS = {
     "civ_alert", "thirst_unforbid", "thirst_way", "thirst_patient", "thirst_probe", "open_entrance",

@@ -329,7 +329,7 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             if not isinstance(getattr(memory, "shops_seen", None), dict):
                 memory.shops_seen = {}
             seen = memory.shops_seen
-            for w in set(p.action.get("shops") or []):
+            for w in set(_l(p.action.get("shops"))):      # (carry_first's "shops" is a yes: 25 Dec, held every other cycle)
                 # (0.99.4) a start that added a shop doesn't count toward "twice"
                 # (region2: 1 -> 3 Craftsdwarfs from two starts, then held for good)
                 if str(w) in seen and shop_count(b, str(w)) > int(seen[str(w)] or 0):
@@ -344,7 +344,7 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                     # from one that didn't: one more try, from today's count
                     memory.shops_started[str(w)] = 1
                     seen[str(w)] = shop_count(b, str(w))
-            again = [w for w in (p.action.get("shops") or []) if (memory.shops_started or {}).get(str(w), 0) >= 2]
+            again = [w for w in _l(p.action.get("shops")) if (memory.shops_started or {}).get(str(w), 0) >= 2]
             # (0.105.36) a strange mood's level is never held by this guard: the
             # count is per shop, whoever started it, and a mood fails in 30-40 days
             if (p.action.get("type") == "start_project" and p.action.get("kind") == "workshops" and again
@@ -383,7 +383,7 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                     # (0.105.36) only the held shops are left out (was: the whole
                     # level, so two starts that carried the added Still held every
                     # workshops level); held whole when none of its own shops is left
-                    shops = list(p.action.get("shops") or [])
+                    shops = list_l(p.action.get("shops"))
                     added = {str(w) for w in (p.action.get("added_shops") or [])}
                     kept = [w for w in shops if str(w) not in out]
                     own = [w for w in shops if str(w) not in added]

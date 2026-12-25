@@ -154,3 +154,161 @@ function traps_mend(a)
     local r = reqscript('ai-feat-donow').want('traps', jobs, {dry = dry})
     return {ok = true, dry_run = dry or nil, jobs = #jobs, first = r.first, waiting = r.waiting}
 end
+
+-- == The refuge's stores (0.112 5.2) ==
+-- The first refuge a game built (25 Dec, a copy of fort B) stood 27 days with its drink and its meals pile at 0. Each was
+-- linked to four of the fort's own piles that held plenty (1,164 drink, 981 meals), and the game had made not one food
+-- haul: everything the fort eats stands in barrels in a pile already, and nothing loose was about. A link is a wish; a
+-- job is an order. So the loads are ordered here, as the game's own jobs (StoreItemInStockpile: the tile, the labour,
+-- the item), a few at a time, first in line (ai-feat-donow, class `refuge`), until the pile holds what it should.
+--   fill(w, rows, dry)  rows {{n = 'drink' | 'meals', kind = 'DRINK' | 'FOOD', b = pile, want}}; w the work's record, its
+--                       `fill` kept there. {made, heading, taken, lacks, why (what keeps them empty, in words)}
+FILL_LOADS = 6                 -- loads on their way to one pile at most
+FILL_KEEP = 2                  -- the fort's other piles keep so many units a citizen
+FILL_TRUST = 12                -- so many loads ordered and nothing come: the game drops them
+FILL_REST = 14 * 1200          -- ...ordered again after this
+
+FILL = {}                      -- (what the tests replace)
+function FILL.citizens() return #U.citizens(true) end
+-- the free tiles of a pile no load is on its way to
+function FILL.free(b, taken)
+    local out = {}
+    for y = b.y1, b.y2 do for x = b.x1, b.x2 do
+        local des, occ = dfhack.maps.getTileFlags(x, y, b.z)
+        if des and des.pile and occ and not occ.item and not taken[x .. ',' .. y] then table.insert(out, {x = x, y = y, z = b.z}) end
+    end end
+    return out
+end
+-- the units of a kind in an item (or what it holds), and whether nothing else is in it
+local function units_of(it, kind)
+    if df.item_type[it:getType()] == kind then return it:getStackSize(), true end
+    local n, pure = 0, true
+    for _, c in ipairs(dfhack.items.getContainedItems(it)) do
+        if df.item_type[c:getType()] == kind then n = n + c:getStackSize() else pure = false end
+    end
+    return n, pure
+end
+-- the loads on their way: {n, taken, units, tiles}; the tile, not the pile, is what the job names
+function FILL.heading(b, kind)
+    local out, link = {n = 0, taken = 0, units = 0, tiles = {}, jobs = {}}, df.global.world.jobs.list.next
+    while link do
+        local j = link.item
+        link = link.next
+        if j and df.job_type[j.job_type] == 'StoreItemInStockpile' and j.pos.z == b.z and j.pos.x >= b.x1 and j.pos.x <= b.x2
+                and j.pos.y >= b.y1 and j.pos.y <= b.y2 then
+            out.n = out.n + 1
+            pcall(function() for _, r in ipairs(j.items) do out.units = out.units + (units_of(r.item, kind)) end end)
+            out.tiles[j.pos.x .. ',' .. j.pos.y] = true
+            if try(dfhack.job.getWorker, j) then out.taken = out.taken + 1 else table.insert(out.jobs, j) end
+        end
+    end
+    return out
+end
+-- what of this kind stands in the fort's own food piles: {{it, units}}, the biggest first; all their units; why some are left
+function FILL.sources(kind, home)
+    local PL, rows, all, no = reqscript('ai-pile-links'), {}, 0, {}
+    local own = PL.own_set()
+    local function take(it, n)
+        local why
+        if not U.item_free(it) then why = 'taken' else
+            local x, y, z = dfhack.items.getPosition(it)
+            if not x or home and group_of(x, y, z) ~= home then why = 'away' end
+        end
+        if why then no[why] = (no[why] or 0) + n else table.insert(rows, {it = it, units = n}) end
+    end
+    for _, o in ipairs(df.global.world.buildings.other.STOCKPILE) do
+        if o.settings.flags.food and not tostring(o.name or ''):find('^AI refuge') and not tostring(o.name or ''):find('^AI cell ')
+                and PL.is_own(o, own) then
+            for _, it in ipairs(dfhack.buildings.getStockpileContents(o)) do
+                pcall(function()
+                    local n, pure = units_of(it, kind)
+                    all = all + n
+                    if n > 0 and pure then take(it, n)                          -- (a barrel of drink, a stack of meals)
+                    elseif n > 0 and kind == 'FOOD' and U.item_free(it) then                        -- meals among other food: each by itself
+                        for _, c in ipairs(dfhack.items.getContainedItems(it)) do
+                            if df.item_type[c:getType()] == kind then take(c, c:getStackSize()) end
+                        end
+                    end
+                end)
+            end
+        end
+    end
+    table.sort(rows, function(p, q) if p.units ~= q.units then return p.units > q.units end return p.it.id < q.it.id end)
+    return rows, all, no
+end
+-- one load, as the game orders it; the job, or nil and why
+function FILL.order(it, at)
+    local role = try(function() return df.job_role_type.Hauled end)
+    if role == nil or not df.job_type.StoreItemInStockpile then return nil, 'this version has no such job' end
+    local j = df.job:new()
+    j.job_type = df.job_type.StoreItemInStockpile
+    j.pos = xyz2pos(at.x, at.y, at.z)
+    j.item_subtype = df.unit_labor.HAUL_FOOD                  -- (df-structures: for this job, its labour)
+    local ok = try(dfhack.job.attachJobItem, j, it, role, -1, -1)
+    dfhack.job.linkIntoWorld(j, true)
+    if not ok then try(dfhack.job.removeJob, j) return nil, 'the game would not give the load to a job' end
+    return j
+end
+function FILL.first(jobs) return reqscript('ai-feat-donow').want('refuge', jobs) end
+-- half its tiles may hold an empty barrel the game sends for: the meals go into it, and a barrel is let in at all
+function FILL.barrels(b)
+    local want = ((b.x2 - b.x1 + 1) * (b.y2 - b.y1 + 1)) // 2
+    if b.storage.max_barrels ~= want then b.storage.max_barrels = want end
+end
+function FILL.stock(b, kind) return reqscript('ai-defence-works').GAME.stock(b, kind) end
+
+local WORD = {drink = 'drink', meals = 'meals'}
+function fill(w, rows, dry)
+    local out, now, home = {made = 0, heading = 0, taken = 0, lacks = false}, U.abs_tick(), home_group()
+    local said, first = {}, {}
+    w.fill = type(w.fill) == 'table' and w.fill or {}
+    for _, r in ipairs(rows) do
+        local b, have = r.b, FILL.stock(r.b, r.kind)
+        local rec = type(w.fill[r.n]) == 'table' and w.fill[r.n] or {ordered = 0, had = have}
+        w.fill[r.n] = rec
+        if have ~= rec.had then rec.ordered, rec.had, rec.gave = 0, have, nil end        -- (it moves: counted anew)
+        if have < r.want then
+            out.lacks = true
+            local function no(why) table.insert(said, ('%s %d of %d: %s'):format(WORD[r.n] or r.n, have, r.want, why)) end
+            if not dry then pcall(FILL.barrels, b) end
+            local g = group_of(b.x1, b.y1, b.z)
+            local h = FILL.heading(b, r.kind)
+            out.heading, out.taken = out.heading + h.n, out.taken + h.taken
+            for _, j in ipairs(h.jobs) do table.insert(first, j) end
+            local free = FILL.free(b, h.tiles)
+            if rec.gave and (now < rec.gave or now - rec.gave >= FILL_REST) then rec.gave, rec.ordered = nil, 0 end
+            if home and g and g ~= home then no('nobody can walk to its pile (a bridge, a door or the rock between)')
+            elseif rec.gave then no(('%d loads were ordered and none came: the game dropped them'):format(rec.ordered))
+            elseif #free == 0 and h.n == 0 then no('its pile is full of other things or empty barrels')
+            else
+                local src, all, left = FILL.sources(r.kind, home)
+                local spare = all - FILL_KEEP * FILL.citizens()
+                local lack, made, bad = r.want - have - h.units, 0, nil
+                if #src == 0 and h.n == 0 then
+                    no(all == 0 and 'the fort\'s own piles hold none'
+                        or (left.away or 0) > (left.taken or 0) and 'what the fort has stands where nobody can walk' or 'all the fort has is taken by other work or forbidden')
+                elseif spare <= 0 and h.n == 0 then no(('the fort has only %d, %d a head stay with it'):format(all, FILL_KEEP))
+                else
+                    for _, s in ipairs(src) do
+                        if made + h.n >= FILL_LOADS or made >= #free or lack <= 0 then break end
+                        if s.units <= spare then
+                            local j, why = true, nil
+                            if not dry then j, why = FILL.order(s.it, free[made + 1]) end
+                            if not j then bad = why break end
+                            if not dry then table.insert(first, j) end
+                            made, lack, spare = made + 1, lack - s.units, spare - s.units
+                        end
+                    end
+                    out.made, rec.ordered = out.made + made, rec.ordered + (dry and 0 or made)
+                    if made + h.n > 0 then no(('%d load(s) on their way, %d in hand'):format(made + h.n, h.taken))
+                    else no(bad or 'every load there is would leave the fort short') end
+                    if h.n == 0 and rec.ordered >= FILL_TRUST then rec.gave = now end
+                end
+            end
+        end
+    end
+    if #first > 0 and not dry then local r = try(FILL.first, first); out.first = r and r.first or nil end
+    out.why = #said > 0 and table.concat(said, '; ') or nil
+    w.fill.why = out.why
+    return out
+end

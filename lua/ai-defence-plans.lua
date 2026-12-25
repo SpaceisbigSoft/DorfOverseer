@@ -483,6 +483,10 @@ function room_site(ctx, g)
         if not top or c > n[top] or c == n[top] and w < top then top = w end
     end
     if not top then return nil, 'no open ground level with the rock near the gate' end
+    -- (0.112) said as it lies there: what the ground lacks
+    if top == 'an open space' and best == 1 then
+        return nil, ('no solid rock beside this gate: behind each of the %d places looked at the ground is dug out or open to the sky already'):format(all)
+    end
     return nil, ('%s (%d of %d places %s)'):format(top, n[top], all,
         best == 1 and 'with rock or a wall before them' or best == 2 and 'with a face for its openings' or 'with room for it')
 end
