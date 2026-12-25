@@ -506,7 +506,14 @@ function danger_at(p, open)
         local g = v.great[1] or {}
         return ('%s, %s tiles off'):format(tostring(g.name or 'a great beast'), tostring(g.d))
     end
-    local ok2, hits = pcall(function() return B().shaft_threats({{x = w.x, y = w.y, z = w.z, hz = w.hz, shut = not open}}) end)
+    -- the lesser dangers by the watcher's near ranges, asked twice: from the water's level, and from ten levels up
+    -- (it looks below `hz` alone, and a cavern is high: a bat over the lake, a troll on a ledge)
+    local ok2, hits = pcall(function()
+        local a = {x = w.x, y = w.y, z = w.z, hz = w.hz, shut = not open}
+        local b = {x = w.x, y = w.y, z = w.z, hz = math.min(p.zr + 10, p.zw - 1), shut = not open}
+        local r = B().shaft_threats({a, b})
+        return {r[1] or r[2]}
+    end)
     if not ok2 then return 'the dangers near the lake can\'t be read' end
     local hit = hits[1]
     if hit then
@@ -531,9 +538,11 @@ local function wet(tiles, z)
     return false
 end
 
--- true: shut, or shutting now
+-- true: shut, or shutting now; false: the pull failed; nil: it still opens (a pull now would be lost or turn it about
+-- unseen): asked again at the next beat. Three looks of distance (danger_at) hold for that too.
 local function shut_now(p, d)
     local g = gate_of(p)
+    if g and g.built and g.opening then return nil end
     if not (g and g.built) or g.closed or g.closing then return true end
     if not d.lever_id then return false end
     pcall(B().cancel_lever_pulls, d.lever_id)            -- (one more pull would open it again)
@@ -571,13 +580,13 @@ local function watch_tick()
         local why = must_shut(p, d)
         if not why then return end
         local done = shut_now(p, d)
-        WATCH.failed = (not done) and (WATCH.failed or 0) + 1 or nil
+        WATCH.failed = done == false and (WATCH.failed or 0) + 1 or nil
         if why ~= 'full' and d.held ~= why then
             d.held, d.held_at = why, now()
             save_state(d)
         end
         if done and WATCH.said ~= why then WATCH.said = why; log('its gate is being shut: ' .. why) end
-        if not done and WATCH.failed == 1 then log('its gate did not answer its lever (' .. why .. '): pulled again') end
+        if WATCH.failed == 1 then log('its gate did not answer its lever (' .. why .. '): pulled again') end
     end)
     WATCH.error = (not ok) and tostring(err):sub(1, 160) or nil
     if over then WATCH = {on = false} return end
@@ -890,6 +899,7 @@ function step(opts)
         if n > 0 then return wait(('%d below: the stair stays until they are up'):format(n)) end
         local bad = open_at(p)
         if bad then return wait('it is open at ' .. bad .. ': nothing is closed or let in', {open_at = bad}) end
+        if B().units_on_tiles({p.stair}, p.zw) > 0 then return wait('somebody stands on its stair') end
         if dry then return go('floor') end
         -- in this very moment, with nobody below: a miner sent to it takes days, and a hauler goes down meanwhile
         if not dig_now(p.stair.x, p.stair.y, p.zw, 'h1') then return refused('dig-now did not take its stair away') end
@@ -939,6 +949,8 @@ function step(opts)
         end
         return wait('a floor is being built over it')
     end
+    -- somebody fell down the open shaft while its well was awaited: the stair back first (`floor`), then all of it again
+    if (d.stage == 'well' or d.stage == 'plug') and anybody_below(p) > 0 then return go('floor') end
     if d.stage == 'well' then return well_up() or go('plug') end
     if d.stage == 'capped' then return {ok = false, rejected = true, stage = d.stage, error = 'the reserve is closed for good'} end
     if d.stage == 'plug' then

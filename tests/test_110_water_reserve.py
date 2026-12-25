@@ -234,6 +234,54 @@ def _():
     assert shape(bed, p.stair, p.zw) == "FLOOR"
 
 
+@test("somebody standing on the stair itself: it is not dug from under them; one who falls down the shaft before the well "
+      "stands gets the stair back, then floor and well again (Gemini 3, 4)")
+def _():
+    R, G, bed, U, p = rig()
+    on(R, G, bed, "top")
+    G.units[1] = bed.lua.table_from({"x": p.stair.x, "y": p.stair.y, "z": p.zw})
+    assert "stands on its stair" in step(R, bed).error and shape(bed, p.stair, p.zw).startswith("STAIR")
+    G.units[1] = None
+    for stage in ("well", "plug"):
+        on(R, G, bed, stage)
+        G.units[1] = bed.lua.table_from({"x": p.x, "y": p.y, "z": p.zr})
+        for _i in range(5):
+            step(R, bed)
+            G.work()
+        assert shape(bed, p.stair, p.zw) == "STAIR_DOWN" and stat(R).stage == "floor", stage
+        G.units[1] = None
+    on(R, G, bed, "filling")
+    assert shape(bed, p.stair, p.zw) == "FLOOR"
+
+
+@test("a gate still opening is not taken for shut: no pull is wasted on it, and it is shut at the first beat it stands open; a "
+      "lesser danger over the lake or on a ledge counts as one in it (Gemini 1, 2)")
+def _():
+    R, G, bed, U, p = rig()
+    on(R, G, bed, "filling")
+    g = gate(G, p)
+    g.closed, g.opening = True, True
+    G.danger = "a beast"
+    n = len(G.pulls)
+    G.beat()
+    assert len(G.pulls) == n and G.timer and not R.report().pull_failed
+    g.closed, g.opening = False, False
+    G.beat()
+    assert g.closed
+    R.DANGER_FN = None
+    old = R.reqscript
+    bed.lua.execute("""local R, B, old = ...
+        R.reqscript = function(n) if n == 'ai-shaft-reach' then return {verdict = function() return {read = true, clear = true} end} end return old(n) end
+        -- the real test's rule in one line: only what is below hz, within 25
+        BAT = nil
+        B.shaft_threats = function(ws) local o = {}
+          for i, w in ipairs(ws) do if BAT and BAT.z < w.hz and math.max(math.abs(BAT.x - w.x), w.hz - BAT.z) <= 25 then o[i] = {u = BAT, v = {}} end end return o end
+        R.dfhack.units = {getReadableName = function() return 'a bat' end}""", R, bed.B, old)
+    assert R.danger_at(p, True) is None
+    bed.lua.globals().BAT = bed.lua.table_from({"x": p.water.x + 5, "y": p.water.y, "z": p.zr + 4})
+    assert "a bat" in R.danger_at(p, True)
+
+
 @test("dig-now does nothing: the stair stands, no floor goes over it")
 def _():
     R, G, bed, U, p = rig()
