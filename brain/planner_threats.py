@@ -57,7 +57,7 @@ THREAT_CONFIG = {
     "undead_near": 30,                       # the walking dead this close to a dwarf: the alarm
     "evil_cloud_near": 40,                   # an evil cloud this close to a dwarf out on the surface
     "surface_danger_near": 40,               # a great danger this close to a dwarf out there
-    "rare_dangers_on": False,                # (0.110, 2.5) answers to a vampire and to risen dead that could not work, mended
+    "rare_dangers_on": True,                # (0.110, 2.5) answers to a vampire and to risen dead that could not work, mended
     "reanimate_corpses": 5,                  # bodies lying out in a reanimating land: rotted away
     "reanimation_cooldown_ticks": 7 * 1200,
     "moon_days": 25.85,                      # (0.106 weres) DF's moon: 403,200 / 13 = 31,015 ticks from one full moon to the next
@@ -892,7 +892,7 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
             free = ww.get("free")
             if one:
                 from planner_moon import vault_places
-                let_rooms_go(s, w, due, vault_places(s, rows), rows, proposals)
+                let_rooms_go(s, w, due, vault_places(s, rows, coming_too=False), rows, proposals)
             else:
                 _were_to_bridge(w, rows, proposals)
             if (one or not _were_reserve(rows, proposals, int(free) if _num(free) else 0)) and not live_cells \

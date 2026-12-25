@@ -38,8 +38,10 @@ local function near(b)
         for _, u in ipairs(dfhack.units.getUnitsInBox(b.centerx - NEAR, b.centery - NEAR, b.z - 1,
                                                       b.centerx + NEAR, b.centery + NEAR, b.z + 1)) do
             if #out >= 5 then break end
-            if not dfhack.units.isDead(u) then
-                table.insert(out, {id = u.id, name = get(U.name_of, u), x = u.pos.x, y = u.pos.y, z = u.pos.z,
+            -- (0.110) DFHack calls a ghost dead, and it was left out: but a ghost walks through a locked door and leaves it open
+            local ghost = get(dfhack.units.isGhost, u) == true or nil
+            if ghost or not dfhack.units.isDead(u) then
+                table.insert(out, {id = u.id, ghost = ghost, own = get(dfhack.units.isCitizen, u, true) and true or nil, name = get(U.name_of, u), x = u.pos.x, y = u.pos.y, z = u.pos.z,
                                    job = get(function() return df.job_type[u.job.current_job.job_type] end)})
             end
         end
@@ -59,6 +61,14 @@ function look(b, id, why)
         r.intruder = get(function() return b.door_flags.used_by_intruder end) or nil
         r.invaders = get(function() return b.door_flags.taken_by_invaders end) or nil
         r.near = near(b)
+        r.item = get(function()                  -- (0.110) an item in the doorway: DF locks no door on one
+            for _, it in ipairs(dfhack.maps.getTileBlock(r.x, r.y, r.z).items) do
+                local i = df.item.find(it)
+                if i and i.flags.on_ground and i.pos.x == r.x and i.pos.y == r.y and i.pos.z == r.z then
+                    return dfhack.items.getDescription(i, 0)
+                end
+            end
+        end)
     end
     return r
 end

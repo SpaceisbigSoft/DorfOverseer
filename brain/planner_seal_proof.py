@@ -15,7 +15,7 @@ from digest import _d, _l
 from planner_core import Proposal, abs_tick
 from util import is_num
 
-__all__ = ["CONFIG", "keep_rule", "leak_rule", "down_rule", "off_rule", "keep_action"]
+__all__ = ["CONFIG", "keep_rule", "leak_rule", "down_rule", "off_rule", "keep_action", "record"]
 
 CONFIG = {
     "seal_on": True,                        # (0.110, 2.3) walls at the seal's doors, their effect looked at
@@ -25,6 +25,7 @@ CONFIG = {
     "seal_leak_again_days": 7,              # ...and no sooner again than this
 }
 ALL_CAVERNS = "all caverns"
+RETRY = 600                                 # a scan proposed and not done: proposed again after this
 
 
 def _sec(s: dict) -> dict:
@@ -88,7 +89,7 @@ def keep_rule(s, ctx, proposals, notes) -> None:
                               f"{names} below: the seal's {len(rows)} door(s) looked at, {n} walled, {len(todo)} by a "
                               "lock alone (a beast breaks doors, no wall)", 2))
     for r in rows:
-        if r.get("state") in ("round", "wide", "parts", "built", "stairs", "beyond", "lost") and r.get("why"):
+        if r.get("state") in ("round", "wide", "parts", "built", "stairs", "beyond", "lost", "way_open", "unread") and r.get("why"):
             notes.append(f"the cavern seal's door {r.get('door')} holds by its lock only: {r['why']}")
 
 
@@ -103,17 +104,28 @@ def leak_rule(s, ctx, proposals, notes) -> None:
         was = ext["leak"] = {"since": now}
     if now - was["since"] < ctx.cfg.get("seal_leak_days", 1) * 1200:
         return
-    notes.append(f"the caverns are sealed and {who[0]} can still walk to the dwarves: a way in that no door of the "
-                 "seal is on; the entrances are mapped again to find it")
     last = was.get("asked")
+    notes.append(f"the caverns are sealed and {who[0]} can still walk to the dwarves: a way in that no door of the "
+                 "seal is on" + ("; the entrances were mapped again and it is not found yet" if isinstance(last, int)
+                                 else "; the entrances are mapped again to find it"))
     if isinstance(last, int) and 0 <= now - last < ctx.cfg.get("seal_leak_again_days", 7) * 1200:
         return
     if any(_d(p.action).get("type") == "scan_entrances" for p in proposals):
         return
-    was["asked"] = now
+    if isinstance(was.get("tried"), int) and 0 <= now - was["tried"] < RETRY:
+        return
+    was["tried"] = now                               # (the week runs from a scan the game did: `record`)
     proposals.append(Proposal("seal_leak", {"type": "scan_entrances"},
                               f"{who[0]} can walk to the dwarves though every way on record is locked: map the "
                               "entrances again, what is found gets its door", 1))
+
+
+def record(action, reply, memory, now) -> None:
+    """A scan the game did, whoever asked for it: the week until the next one runs from here."""
+    if _d(action).get("type") == "scan_entrances" and _d(reply).get("ok") is True and isinstance(now, int):
+        was = _d(memory.ext.get("seal")).get("leak")
+        if isinstance(was, dict) and isinstance(was.get("tried"), int):
+            was["asked"] = now
 
 
 def down_rule(s, ctx, proposals, notes) -> None:
@@ -125,6 +137,7 @@ def down_rule(s, ctx, proposals, notes) -> None:
 
 def off_rule(s, ctx, proposals, notes) -> None:
     v = _sec(s)
-    if v and v.get("on") is not False:
+    walls = v.get("walls") if is_num(v.get("walls")) else 0
+    if v and (v.get("on") is not False or walls > 0):        # (0.110 r2) asked again until the last wall is down
         proposals.append(Proposal("seal_keep", {"type": "seal_keep", "on": False},
                                   "the seal's walls are switched off: those standing come down", 3))

@@ -247,7 +247,7 @@ def guard_order(s: dict, squads: list) -> list:
     return [q for *_x, q in sorted(fit, key=lambda x: x[:3])]
 
 
-def together(s: dict, ids: set, mine: list, proposals: list, notes: list) -> None:
+def together(s: dict, ids: set, mine: list, proposals: list, notes: list, spared: bool = False) -> None:
     """(0.109) No more beasts at a time than two armed soldiers each: the others wait. The bench, 23 Dec
     22:44: three recruits sent at three beasts in three rooms, each alone; two died, 6.39 and 7.19 days on.
     First the one already fought, then the one with most civilians by it."""
@@ -257,10 +257,18 @@ def together(s: dict, ids: set, mine: list, proposals: list, notes: list) -> Non
     if not out:
         return
 
+    from planner_moon import watch_of
+    look = {x.get("id"): x for x in _l(watch_of(s).get("squads")) if isinstance(x, dict)}
+
     def armed(q) -> int:
         w = _d(_d(q).get("power"))
         n = w.get("in_hand") if isinstance(w.get("in_hand"), int) else w.get("armed")
-        return n if isinstance(n, int) else 0
+        n = n if isinstance(n, int) else 0
+        one = _d(look.get(_d(q).get("id")))
+        if spared and _n(one.get("n")):      # (r2) those the order leaves inside fight nobody; all go when under two would
+            fit = _n(one["n"]) - max(_n(one.get(k)) or 0 for k in ("unarmed", "bare", "green"))
+            n = min(n, fit) if fit >= 2 else n
+        return n
     on = {q["id"]: q for q in squads.values() if q.get("ai_orders") and ids & set(_l(q.get("kill_ids")))}
     going = set(on) | {p.action.get("squad_id") for p in out}
     n = max(1, sum(armed(squads.get(i)) for i in going) // 2)
@@ -326,7 +334,7 @@ def were_fight_filter(s: dict, cfg: dict, proposals: list, notes: list, memory=N
     elif "part" in have:
         go = {"part"}
     else:
-        return
+        go = {"no"}                          # whoever was to go; its recruits stay all the same (spare_raw)
     back = []
     for p in mine:
         if kinds[id(p)] in go:
@@ -342,7 +350,7 @@ def were_fight_filter(s: dict, cfg: dict, proposals: list, notes: list, memory=N
         else:
             proposals.remove(p)
     if cfg.get("weres_together_on", True) is not False:
-        together(s, ids, mine, proposals, notes)
+        together(s, ids, mine, proposals, notes, cfg.get("weres_spared_on", True) is not False)
     spare_raw(s, cfg, [p for p in mine if ids & set(_l(_d(p.action).get("kill")))], proposals, memory)
     if back:
         left = len(mine) - len(back)

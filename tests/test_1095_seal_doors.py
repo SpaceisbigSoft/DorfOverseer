@@ -57,6 +57,22 @@ def _():
     assert r.near[1].id == 5 and r.near[1].job == "BuildLever", dict(r.near[1])
 
 
+@test("(0.110) a ghost by the door is named: DFHack calls it dead, and it was left out; so is an item in the doorway")
+def _():
+    from planner_seal_doors import opener
+    L, E, M, door = rig()
+    g7.seal(L, E)
+    door.door_flags.forbidden = False
+    E.dfhack.units.isGhost = L.eval("function(u) return u.id == 6 end")
+    E.dfhack.units.isDead = L.eval("function(u) return u.id >= 6 end")
+    E.G.near = g7.T(L, [{"id": n, "name": f"u{n}", "pos": {"x": 111, "y": 153, "z": 134}, "job": {}} for n in (5, 6, 7)])
+    g7.seal(L, E)
+    r, = rows(M)
+    assert [(u.id, u.ghost) for u in r.near.values()] == [(5, None), (6, True)]
+    assert "a ghost" in opener({"near": [{"id": 6, "name": "u6", "ghost": True}]})
+    assert "a sock lies in the doorway" in opener({"item": "a sock"})
+
+
 @test("lua: opened by the AI (a lure's or a drop's unlock is let through): its rule is named; not one held open on purpose")
 def _():
     L, E, M, door = rig()

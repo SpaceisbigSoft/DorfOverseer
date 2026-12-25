@@ -79,15 +79,16 @@ def watch_alive(s: dict) -> bool:
             and _num(age) and 0 <= age <= BEAT_AGE_MAX and not v.get("fails"))
 
 
-def vault_places(s: dict, rows: list) -> int:
+def vault_places(s: dict, rows: list, coming_too: bool = True) -> int:
     """The cursed (`rows`) a vault holds or can: shut in one now, one free and read as
-    shut, one begun under VAULT_COMING_DAYS ago (one stuck longer is no place)."""
+    shut, one begun under VAULT_COMING_DAYS ago (one stuck longer is no place).
+    coming_too False: only what stands now."""
     v = watch_of(s)
     ids = {_d(x).get("id") for x in rows}
     held = sum(1 for x in _l(v.get("inside")) if _d(x).get("id") in ids and x.get("shut") is True)
     coming = sum(1 for x in _l(v.get("rows")) if _d(x).get("phase") in ("dig", "wall")
                  and _num(x.get("days")) and x["days"] < VAULT_COMING_DAYS)
-    return held + (int(v["free"]) if _num(v.get("free")) else 0) + coming
+    return held + (int(v["free"]) if _num(v.get("free")) else 0) + (coming if coming_too else 0)
 
 
 def moon_state(s: dict, w: dict) -> dict:

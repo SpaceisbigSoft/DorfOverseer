@@ -40,7 +40,10 @@ def opener(r: dict) -> str:
         out = f"not the AI: its last write locked it ('{last.get('why')}', {last.get('ago')} ticks before)"
     else:
         out = "no write of the AI's to its lock since the game was loaded"
-    near = [f"{u.get('name') or u.get('id')}" + (f" ({u['job']})" if u.get("job") else "")
+    if r.get("item"):
+        out += f"; {r['item']} lies in the doorway"
+    near = [f"{u.get('name') or u.get('id')}" + (" (a ghost: it goes through locked doors and leaves them open)" if u.get("ghost")
+                                                 else f" ({u['job']})" if u.get("job") else "")
             for u in _l(r.get("near")) if isinstance(u, dict)]
     return out + (f"; near it: {', '.join(near)}" if near else "; nobody near it" if r.get("why") != "lost" else "")
 

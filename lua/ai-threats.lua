@@ -379,6 +379,7 @@ local function flows_typed(set)
     return df.global.flows
 end
 
+FIRES_READ = 300
 local function fire_points()
     local pts = {}
     pcall(function()
@@ -386,6 +387,14 @@ local function fire_points()
             if f.density > 0 and FIRE_FLOWS[df.flow_type[f.type]] then
                 table.insert(pts, {x = f.pos.x, y = f.pos.y, z = f.pos.z})
             end
+        end
+    end)
+    -- (0.110, 2.5) burning grass is no flow: DF keeps it in event.fires (as DFHack's extinguish reads it), and a
+    -- fire on the surface was never seen. The first FIRES_READ of them: a meadow burns in hundreds
+    pcall(function()
+        for i, f in ipairs(df.global.world.event.fires) do
+            if i >= FIRES_READ then break end
+            table.insert(pts, {x = f.pos.x, y = f.pos.y, z = f.pos.z})
         end
     end)
     return pts

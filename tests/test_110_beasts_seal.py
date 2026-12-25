@@ -48,11 +48,14 @@ F.GAME.kind = function(b) return b.kind end
 F.GAME.at = function(p) return G.by[k(p.x, p.y, p.z)] end
 F.GAME.is_wall_plan = function(b) return b.kind == 'Construction' end
 F.GAME.constructed = function(p) return G.rock ~= true end
-F.GAME.place = function(p) G.placed = G.placed + 1; G.by[k(p.x, p.y, p.z)] = {kind = 'Construction', p = p} return true end
+F.GAME.place = function(p) if G.refuse then return false end; G.placed = G.placed + 1; G.by[k(p.x, p.y, p.z)] = {kind = 'Construction', p = p, id = 9000 + G.placed} return true end
 F.GAME.unplace = function(b) G.by[k(b.p.x, b.p.y, b.p.z)] = nil return true end
 F.GAME.remove = function(p) table.insert(G.removed, k(p.x, p.y, p.z)) return true end
 F.GAME.citizens = function() return G.cit end
 F.GAME.way = function() return G.way end
+F.GAME.way_held = function() return G.way_ok ~= false, 'NOT HELD: no working drawbridge' end
+F.GAME.removing = function(p) for _, key in ipairs(G.removed) do if key == k(p.x, p.y, p.z) then return true end end return false end
+F.GAME.keep = function(p) for i = #G.removed, 1, -1 do if G.removed[i] == k(p.x, p.y, p.z) then table.remove(G.removed, i) end end end
 F.GAME.unit = function(id) return G.units[id] end
 F.GAME.dead = function(u) return u.dead end
 function G.floor(x1, x2, y1, y2) for x = x1, x2 do for y = y1, y2 do G.tiles[k(x, y, 5)] = 'FLOOR' end end end
@@ -203,6 +206,115 @@ def _():
     assert ask(on=True).nothing_to_do
 
 
+@test("lua: two doors across a corridor two tiles wide: the first one's walls count for the second, and the fort is not cut in two")
+def _():
+    need_lua()
+    w = World()
+    for x in range(10, 21):
+        for y in (20, 21, 22):
+            w.G.tiles[f"{x},{y},5"] = "WALL"                    # the hall: rows 23 and 24 are left
+    for u, x in zip(w.G.cit.values(), (11, 19)):
+        u.pos.x, u.pos.y = x, 23
+    w.G.floor(14, 16, 18, 21)
+    w.G.door(1268, 15, 22)                                      # the second door, in the north wall, a gallery beyond it
+    w.seal([1267, 1268], destroyer="Paddlecrevice")
+    rows = {r["door"]: r for r in w.look()}
+    assert rows[1267]["state"] == "walling" and rows[1268]["state"] == "parts", rows
+    w.G.build()
+    assert w.F.GAME.group(11, 23, 5) == w.F.GAME.group(19, 23, 5)
+    assert {r["door"]: r for r in w.look()}[1268]["state"] == "parts"
+
+
+@test("lua: a hatch is judged by the ground under it: a dwarf below, or a level that can't be read, and nothing is walled")
+def _():
+    need_lua()
+
+    def hatch(below, man=None):
+        w = World()
+        w.G.door(77, 12, 24, "Hatch")
+        w.G.tiles["12,24,5"] = "STAIR_DOWN"
+        if below:
+            w.G.tiles["12,24,4"] = "FLOOR"
+        if man:
+            w.lua.eval("function(G) table.insert(G.cit, {name = 'Below', pos = {x = 12, y = 24, z = 4}}) end")(w.G)
+        for x in range(10, 21):                                 # (in a corner of the hall: its walls part nothing)
+            w.G.tiles[f"{x},24,5"] = "WALL" if x != 12 else "STAIR_DOWN"
+        w.seal([77], destroyer="x")
+        return w.look()[0], w.walls()
+    row, walls = hatch(True)
+    assert row["state"] == "walling" and len(walls) == 3, (row, walls)
+    row, walls = hatch(True, man=True)
+    assert row["state"] == "beyond" and not walls, row
+    row, walls = hatch(False)
+    assert row["state"] == "unread" and not walls, row
+
+
+@test("lua: the door broken: walled only when every wall it needed stands; a record is no wall")
+def _():
+    need_lua()
+    w = World()
+    w.F.found_open(1267)
+    w.look()
+    w.G.by["14,24,5"] = None
+    w.G.tiles["14,24,5"] = "WALL"
+    w.G.blds[1267] = None
+    r = w.look()[0]
+    assert r["state"] == "lost" and r["built"] == 1 and r["need"] == 3, r
+    w.G.build()
+    assert w.look()[0]["state"] == "walled"
+
+
+@test("lua: a wall the game would not place leaves no claim: what others build on that tile later is not taken down, nor another's plan of a wall")
+def _():
+    need_lua()
+    w = World()
+    w.F.found_open(1267)
+    w.G.refuse = True
+    assert w.look()[0]["state"] == "walling" and not w.walls()
+    w.G.by["15,24,5"] = w.lua.eval("{kind = 'Construction', id = 5, p = {x = 15, y = 24, z = 5}}")
+    w.G.td.sealed["all caverns"] = None
+    assert w.F.opened() == 0 and w.G.by["15,24,5"] is not None
+    w = World()
+    w.F.found_open(1267)
+    w.look()
+    w.G.by["15,24,5"] = w.lua.eval("{kind = 'Construction', id = 5, p = {x = 15, y = 24, z = 5}}")     # ours cancelled, another's there
+    w.G.td.sealed["all caverns"] = None
+    w.F.opened()
+    assert w.G.by["15,24,5"] is not None and w.G.by["14,24,5"] is None
+
+
+@test("lua: sealed again before the walls were down: the miners called back, and one still being taken down is no wall")
+def _():
+    need_lua()
+    w = World()
+    w.F.found_open(1267)
+    w.look()
+    w.G.build()
+    w.G.td.sealed["all caverns"] = None
+    assert w.F.opened() == 3 and len(list(w.G.removed.values())) == 3
+    w.seal([1267])
+    w.F.found_open(1267)
+    r = w.look()[0]
+    assert not list(w.G.removed.values()) and r["state"] == "walled", r
+    w.F.GAME.keep = w.lua.eval("function() error('refused') end")
+    w.G.removed[1] = "15,24,5"
+    r = w.look()[0]
+    assert r["state"] == "walling" and r["built"] == 2, r
+
+
+@test("lua: a door of the cavern way holds only when the way's bridge is up, its plug built or its rock whole")
+def _():
+    need_lua()
+    from effects import beasts_seal_proof as E
+    w = World()
+    w.G.way = w.lua.eval("{door = {x = 15, y = 25, z = 5}, tunnel = {}}")
+    assert w.look()[0]["state"] == "way"
+    w.G.way_ok = False
+    r = w.look()[0]
+    assert r["state"] == "way_open" and "NOT HELD" in r["why"] and r["state"] not in E.HELD, r
+    assert w.F.act_keep(w.lua.table_from({"on": True})).holds is False
+
+
 # ---- the planner -------------------------------------------------------------------------------
 
 BEAST = {"id": 16704, "name": "Paddlecrevice", "kind": "forgotten beast", "layer": "Cavern1", "flier": True}
@@ -243,6 +355,12 @@ def _():
     left = {"on": True, "walls": 3, "built": 3}
     assert ask(S.down_rule, fort(left, sealed=False))[0] == [{"type": "seal_walls_down"}] and not ask(S.down_rule, fort(left))[0]
     assert ask(S.off_rule, fort(sec))[0] == [{"type": "seal_keep", "on": False}] and not ask(S.off_rule, fort(dict(sec, on=False)))[0]
+    # (r2) a wall whose removal failed: asked again though it reads off, and off with a wall left is no effect
+    assert ask(S.off_rule, fort(dict(sec, on=False, walls=2)))[0] == [{"type": "seal_keep", "on": False}]
+    from effects import beasts_seal_proof as E
+    off = {"on": False}
+    assert E.EFFECTS[0]["check"]({}, fort(dict(sec, on=False, walls=2)), off, {}) is False
+    assert E.EFFECTS[0]["check"]({}, fort(dict(sec, on=False)), off, {}) is True
 
 
 @test("planner: a leak a day long: the entrances mapped again, once a week; closed: forgotten")
@@ -251,9 +369,15 @@ def _():
     ctx, sec = Ctx(), {"on": True, "sealed": True, "walls": 0, "rows": [], "leak": ["Paddlecrevice"]}
     assert not ask(S.leak_rule, fort(sec), ctx)[0]
     assert ask(S.leak_rule, fort(sec, tick=101300), ctx)[0] == [{"type": "scan_entrances"}]
+    # (r2) proposed is not done: again half a day later; the week runs from the scan the game answered
+    assert not ask(S.leak_rule, fort(sec, tick=101500), ctx)[0] and ask(S.leak_rule, fort(sec, tick=102000), ctx)[0]
+    from planner_core import abs_tick
+    S.record({"type": "scan_entrances"}, {"ok": False}, ctx.memory, abs_tick(fort(sec, tick=102000)))
+    assert "asked" not in ctx.memory.ext["seal"]["leak"]
+    S.record({"type": "scan_entrances"}, {"ok": True}, ctx.memory, abs_tick(fort(sec, tick=102000)))
     got, notes = ask(S.leak_rule, fort(sec, tick=103000), ctx)
     assert not got and "can still walk" in notes[0]
-    assert ask(S.leak_rule, fort(sec, tick=101300 + 7 * 1200), ctx)[0]
+    assert ask(S.leak_rule, fort(sec, tick=102000 + 7 * 1200), ctx)[0]
     ask(S.leak_rule, fort(dict(sec, leak=None), tick=112000), ctx)
     assert "leak" not in ctx.memory.ext["seal"]
 

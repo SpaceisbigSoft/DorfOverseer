@@ -14,5 +14,6 @@ FEATURE = {
     "words": {"seal_keep": "look at the cavern seal", "seal_walls_down": "take the seal's walls down"},
     "themes": {"seal_keep": "seal the caverns", "seal_walls_down": "seal the caverns", "seal_leak": "seal the caverns"},
     "limit_exempt": ["seal_keep", "seal_walls_down"],
+    "record": S.record,
     "off": S.off_rule,
 }

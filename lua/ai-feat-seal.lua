@@ -19,7 +19,8 @@ PART_VERSION = '0.109.5'
 --             stale after three days, the 50-tick watcher with it), the watcher running, the walls looked at
 --   seal_walls_down{}   the walls taken down (the seal gone, and a wall left)
 --
--- State: site data 'ai-overseer/seal-walls' = {walls = {["x,y,z"] = rec}, found = {[id] = n}}.
+-- State: site data 'ai-overseer/seal-walls' = {walls = {["x,y,z"] = rec}, found = {[id] = n},
+-- need = {[id] = tiles its walls take}, asked = {["x,y,z"] = tick}}. rec.plan: the building id of our own plan there.
 -- Tests replace the functions of GAME.
 
 KEY = 'ai-overseer/seal-walls'
@@ -37,7 +38,9 @@ GAME.group = function(x, y, z) return W().walk_group(x, y, z) end
 GAME.find = function(id) return df.building.find(tonumber(id) or -1) end
 GAME.kind = function(b) return df.building_type[b:getType()] end
 GAME.at = function(p) return dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z)) end
-GAME.is_wall_plan = function(b) return df.building_type[b:getType()] == 'Construction' end
+GAME.is_wall_plan = function(b)
+    return df.building_type[b:getType()] == 'Construction' and b:getSubtype() == df.construction_type.Wall
+end
 GAME.constructed = function(p) return dfhack.constructions.findAtTile(xyz2pos(p.x, p.y, p.z)) ~= nil end
 GAME.place = function(p)
     local B = reqscript('ai-builder')
@@ -45,10 +48,34 @@ GAME.place = function(p)
 end
 GAME.unplace = function(b) return dfhack.buildings.deconstruct(b) end
 GAME.remove = function(p) return dfhack.constructions.designateRemove(xyz2pos(p.x, p.y, p.z)) end
+-- marked to be taken down, or a job at it (DF takes the mark off once a job has it); keep: both called off
+GAME.removing = function(p)
+    if dfhack.maps.getTileFlags(p.x, p.y, p.z).dig ~= df.tile_dig_designation.No then return true end
+    for _, j in require('utils').listpairs(df.global.world.jobs.list) do
+        if j.job_type == df.job_type.RemoveConstruction and j.pos.x == p.x and j.pos.y == p.y and j.pos.z == p.z then return true end
+    end
+    return false
+end
+GAME.keep = function(p)
+    dfhack.maps.getTileFlags(p.x, p.y, p.z).dig = df.tile_dig_designation.No
+    local gone = {}
+    for _, j in require('utils').listpairs(df.global.world.jobs.list) do
+        if j.job_type == df.job_type.RemoveConstruction and j.pos.x == p.x and j.pos.y == p.y and j.pos.z == p.z then table.insert(gone, j) end
+    end
+    for _, j in ipairs(gone) do dfhack.job.removeJob(j) end
+end
 GAME.citizens = function() return U().citizens(false, true) end
 GAME.way = function()                         -- the cavern way's plan, or nil
     local CW = reqscript('ai-cavern-way')
     return U().site_get(CW.SITE_KEY, {}).plan
+end
+-- what holds the cavern way, by its owner: true, or false and the words
+GAME.way_held = function()
+    local r = reqscript('ai-cavern-plug').seal_plug(true)
+    if r.held ~= 'bridge' then return r.held ~= nil, r.unheld or 'nothing on the way is known to hold' end
+    local CW = reqscript('ai-cavern-way')
+    if CW.status(U().site_get(CW.SITE_KEY, {})).bridge_up then return true end
+    return false, 'its drawbridge is down'
 end
 GAME.unit = function(id) return df.unit.find(tonumber(id) or -1) end
 GAME.dead = function(u) return dfhack.units.isDead(u) end
@@ -68,7 +95,7 @@ function load_state()
     local d = U().site_get(KEY, {})
     d = type(d) == 'table' and d or {}
     d.walls = type(d.walls) == 'table' and d.walls or {}
-    d.found = type(d.found) == 'table' and d.found or {}
+    for _, w in ipairs({'found', 'need', 'asked'}) do d[w] = type(d[w]) == 'table' and d[w] or {} end
     return d
 end
 local function save(d) return U().site_put(KEY, d) end
@@ -97,9 +124,11 @@ local function of_the_way(x, y, z)
     return false
 end
 
--- Where the walls of the door at x, y, z go. ours: {tile key = true}, the walls on record already.
--- tiles; or nil, the word (`round`, `beyond`, `stairs`, `wide`, `parts`, `built`, `cut_off`) and why.
-function cut_set(x, y, z, ours, main, who)
+-- Where the walls of the door at x, y, z go. ours: {tile key = true}, every wall on record already, this door's or
+-- another's, standing or still to be built: all of them count as wall (two doors across a corridor two tiles wide:
+-- each one's three walls leave the other row free, both together cut it).
+-- tiles; or nil, the word (`round`, `beyond`, `stairs`, `wide`, `parts`, `built`, `cut_off`, `unread`) and why.
+function cut_set(x, y, z, ours, main, who, kind)
     if not main then return nil, 'unread', 'where the fort\'s people stand could not be read' end
     local s = GAME.shape(x, y, z)
     if s == 'STAIR_UP' or s == 'STAIR_UPDOWN' then
@@ -130,6 +159,12 @@ function cut_set(x, y, z, ours, main, who)
         end
     end
     if #near == 0 then return nil, 'cut_off', 'no fort ground beside it' end
+    if kind == 'Hatch' then                       -- its far side is the level below, not beside it
+        local g = GAME.group(x, y, z - 1)
+        if not g then return nil, 'unread', 'what is under the hatch could not be read' end
+        if g == main then return nil, 'round', 'the ground under it is the fort\'s own: it parts nothing, another way leads round it' end
+        far[g] = true
+    end
     for g in pairs(far) do
         if who and who[g] then return nil, 'beyond', U().name_of(who[g]) .. ' is beyond it' end
     end
@@ -145,7 +180,8 @@ function cut_set(x, y, z, ours, main, who)
     -- the fort's ground round the walls stays joined, and the mason has a place to stand
     local ring, first = {}, nil
     local function open(ax, ay)
-        return math.abs(ax - x) <= BOX and math.abs(ay - y) <= BOX and not cut[k(ax, ay, z)] and GAME.group(ax, ay, z) == main
+        return math.abs(ax - x) <= BOX and math.abs(ay - y) <= BOX and not cut[k(ax, ay, z)]
+            and not ours[k(ax, ay, z)] and GAME.group(ax, ay, z) == main
     end
     for _, p in ipairs(near) do
         for dy = -1, 1 do
@@ -181,19 +217,30 @@ function cut_set(x, y, z, ours, main, who)
     return near
 end
 
--- One wall tile on record: 'built', 'waits' (planned), 'gone' (nothing there)
-local function tile_state(p)
-    if GAME.shape(p.x, p.y, p.z) == 'WALL' then return 'built' end
+-- One wall tile, r its record: 'built', 'waits' (planned), 'gone' (nothing of ours there: another's plan is no wall of the seal)
+-- One of ours marked to be taken down is no wall while the mark or its job is there: 'falls'. Unread: as built.
+local function tile_state(p, r)
+    if GAME.shape(p.x, p.y, p.z) == 'WALL' then
+        local ok, falls = pcall(GAME.removing, p)
+        return r and ok and falls and 'falls' or 'built'
+    end
     local b = GAME.at(p)
-    return b and GAME.is_wall_plan(b) and 'waits' or 'gone', b
+    return b and GAME.is_wall_plan(b) and not (r and r.plan and r.plan ~= b.id) and 'waits' or 'gone', b
 end
 
+-- every wall on record {key = true}; how many are this door's, and how many of those stand
 local function own_walls(d, id)
-    local out, n = {}, 0
+    local out, n, built = {}, 0, 0
     for key, r in pairs(d.walls) do
-        if r.door == id and not r.down then out[key] = true; n = n + 1 end
+        if not r.down then
+            out[key] = true
+            if r.door == id then
+                n = n + 1
+                if tile_state(r, r) == 'built' then built = built + 1 end
+            end
+        end
     end
-    return out, n
+    return out, n, built
 end
 
 -- The seal stands: its doors walled. rec: the seal's record {ids, tick, destroyer}; dry: said, nothing done.
@@ -202,10 +249,13 @@ function walls_up(rec, dry)
     local main, who = ground()
     local rows, placed = {}, 0
     if not dry then for _, r in pairs(d.walls) do r.down = nil end end          -- (sealed again before they were down)
+    if not dry then                               -- and the miners sent at them called back, as long as any is
+        for _, r in pairs(d.walls) do if tile_state(r, r) == 'falls' then pcall(GAME.keep, r) end end
+    end
     for _, id in ipairs(type(rec) == 'table' and rec.ids or {}) do
         local row = {door = id}
         local b = GAME.find(id)
-        local ours, have = own_walls(d, id)
+        local ours, have, stand = own_walls(d, id)
         if b then row.x, row.y, row.z, row.kind = b.centerx, b.centery, b.z, GAME.kind(b) end
         local waited = t - (tonumber(rec.stood) or t)
         if b then
@@ -213,34 +263,45 @@ function walls_up(rec, dry)
             row.locked = okl and locked or false
         end
         if not b then
-            row.state, row.why = have > 0 and 'walled' or 'lost', 'the door is gone'
+            -- (records are no walls: every tile the door needed stands, or the way is open)
+            local need = tonumber(d.need[tostring(id)])
+            row.need, row.built = need, stand
+            if need and stand >= need then row.state, row.why = 'walled', 'the door is gone, its walls stand'
+            else row.state, row.why = 'lost', ('the door is gone, %d of %s wall(s) stand'):format(stand, need and tostring(need) or 'its') end
         elseif of_the_way(b.centerx, b.centery, b.z) then
-            row.state = 'way'                                         -- its drawbridge or plug (ai-cavern-plug)
+            local ok, held, why = pcall(GAME.way_held)                -- its drawbridge, plug or rock (ai-cavern-plug)
+            row.state = ok and held and 'way' or 'way_open'
+            if row.state == 'way_open' then row.why = ok and why or 'what holds the cavern way could not be read' end
         elseif have == 0 and waited < WAIT and not d.found[tostring(id)] and not rec.destroyer then
             row.state = 'lock'
         elseif not row.locked then
             row.state = 'open'                                        -- the seal locks it first
         else
-            local tiles, word, why = cut_set(b.centerx, b.centery, b.z, ours, main, who)
+            local tiles, word, why = cut_set(b.centerx, b.centery, b.z, ours, main, who, row.kind)
             if not tiles then
                 row.state, row.why = word, why
             else
-                local built, waits = 0, 0
+                local built = 0
+                if not dry then d.need[tostring(id)] = #tiles end
                 for _, p in ipairs(tiles) do
                     local key = k(p.x, p.y, p.z)
-                    local s = tile_state(p)
                     local r = d.walls[key]
+                    local s = tile_state(p, r)
+                    local asked = tonumber(d.asked[key]) or r and tonumber(r.asked)
                     if s == 'built' then built = built + 1
-                    elseif s == 'waits' then waits = waits + 1
-                    elseif not dry and (not r or t - (tonumber(r.asked) or 0) >= AGAIN) then
+                    elseif s == 'gone' and not dry and (not asked or t < asked or t - asked >= AGAIN) then
                         r = r or {x = p.x, y = p.y, z = p.z, door = id, tick = t, n = 0}
-                        r.asked, r.n = t, (r.n or 0) + 1
-                        d.walls[key] = r
+                        r.asked, r.n, r.plan = t, (r.n or 0) + 1, nil
+                        d.asked[key], d.walls[key] = t, r
                         save(d)                                       -- on record before it stands: it alone takes it down
                         local ok, done = pcall(GAME.place, p)
-                        if ok and done then placed = placed + 1 else row.why = 'the game would not place a wall' end
-                        waits = waits + 1
-                    else waits = waits + 1 end
+                        local is, plan = tile_state(p)
+                        if ok and done and is == 'waits' then
+                            placed, r.plan = placed + 1, plan.id
+                        else                                          -- (nothing of ours there: what others build on it later is theirs)
+                            d.walls[key], row.why = nil, 'the game would not place a wall'
+                        end
+                    end
                 end
                 row.need, row.built = #tiles, built
                 row.state = built == #tiles and 'walled' or 'walling'
@@ -256,7 +317,7 @@ end
 function walls_down(dry)
     local d, t, left = load_state(), GAME.tick(), 0
     for key, r in pairs(d.walls) do
-        local s, b = tile_state(r)
+        local s, b = tile_state(r, r)
         if s == 'gone' then
             if not dry then d.walls[key] = nil end
         else
@@ -274,7 +335,7 @@ function walls_down(dry)
             end
         end
     end
-    if not dry then d.found = {}; save(d) end
+    if not dry then d.found, d.need, d.asked = {}, {}, {}; save(d) end
     return left
 end
 
@@ -355,7 +416,7 @@ function act_keep(a)
     local s = look(false)
     local bad = 0
     for _, r in ipairs(s.rows or {}) do
-        if r.state == 'open' or r.state == 'lost' or r.state == 'round' then bad = bad + 1 end
+        if r.state == 'open' or r.state == 'lost' or r.state == 'round' or r.state == 'way_open' then bad = bad + 1 end
     end
     return {ok = true, doors = s.rows, placed = s.placed, leak = #(s.leak or {}) > 0 and s.leak or nil,
             holds = bad == 0 and #(s.leak or {}) == 0}
@@ -379,7 +440,7 @@ function report()
     else out.rows, out.leak = nil, nil end
     for _, r in pairs(d.walls) do
         out.walls = out.walls + 1
-        local s = tile_state(r)
+        local s = tile_state(r, r)
         if s == 'built' then out.built = out.built + 1 end
         if r.down_failed then out.down_failed = (out.down_failed or 0) + 1 end
     end

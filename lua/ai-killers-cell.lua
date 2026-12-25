@@ -15,6 +15,7 @@ local U, assign, burrow_named, changed, citizen, count_rooms, dead, free, in_zon
 -- the cell row's pile: pile (its id, or false), drink, food, pile_empty,
 -- let_outs, stocking (the doors open for the haulers), pile_error
 function larder_row(row, c, memo, u)
+    if foodless(u) then row.foodless, row.let_outs = true, tonumber(c.let_outs) or 0 return end        -- (0.110) a vampire: no pile
     local drink, food = larder_stock(c, memo)
     row.pile = (drink ~= nil) and tonumber(c.pile) or false
     row.drink, row.food = drink, food
@@ -276,6 +277,8 @@ function cell(o, dry)
     local urg = {}
     for _, id in ipairs(o.urgent or {}) do urg[tostring(id)] = true end
     if not o.release_only then
+        RARE = o.rare ~= false                      -- (0.110) the brain's switch
+        if not dry then d.rare_off = not RARE or nil end
         for uid, c in pairs(d.cells) do
             if type(c) == 'table' and not dry then c.urgent_brain = urg[uid] and t or nil end
         end
