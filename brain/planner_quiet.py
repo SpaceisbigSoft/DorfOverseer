@@ -64,6 +64,11 @@ def _books(s: dict, cfg: dict) -> str:
     # (0.109.1) `books_out`: read, and lying where the reader put them down
     if not rows or any(e.get("books") or e.get("books_out") for e in rows) or "books" not in rows[0]:
         return ""
+    # (0.109.4) books_out misses a written quire, both miss a work in hand (A held 6, 2 its own; shelves bare in 44 of 63 reports):
+    # works by the fort's citizens or its scribes, wherever they lie, are books
+    w = _d(_d(s.get("paper")).get("writing"))
+    if w.get("own") or w.get("copies"):
+        return ""
     return "the library has no books"
 
 
