@@ -52,8 +52,8 @@ def _():
     s = state()
     acts, notes, m = ask(s)
     by = {r["id"]: (r["cause"], r["owner"], r["level"], r["closed"]) for r in s["_unbuilt"]}
-    assert by == {814: ("reach", "the digging", None, False), 1348: ("idle", "the level's own rule", 99, True),
-                  1352: ("idle", "the level's own rule", 99, True), 1363: ("parts", "the orders", 101, False),
+    assert by == {814: ("reach", "the digging", None, False), 1348: ("idle", "the list of what is built first", 99, True),
+                  1352: ("idle", "the list of what is built first", 99, True), 1363: ("parts", "the orders", 101, False),
                   1373: ("mark", "the smoothing marks", None, True)}, by
     assert acts == [{"type": "pieces_first", "ids": [1348, 1352]}], acts
     assert "5 building(s) unbuilt for 60 days" in notes[0] and "Bridge at x100 y160" in notes[0], notes

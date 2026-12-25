@@ -11,14 +11,18 @@ PART_VERSION = '0.110.0'
 --                      levels: the closed ones that are not finished; zone = false: its room has no zone;
 --                      closed: how many closed levels are on record, whole: of them with nothing left
 --   action finished_mode {on}   the config's finished_on: a level's own furniture may be placed again (ai-feat-built replan)
---   action pieces_first {ids}   furniture of a level whose parts are there and that nobody builds: its job done first
+--   action pieces_first {ids, any}   furniture of a level whose parts are there and that nobody builds: its job done first;
+--                      (0.111) any: what stands on no level too (a lever, a gate's piece, a shop on free floor), never a wall
 --   action pieces_drop  {ids}   a piece the level's own drawing has and no dwarf can get to, looked at again here,
---                      taken off (never a door, a lever, a well ...)
+--                      taken off (never a door, a lever, a well ...); (0.111) spent: one a dwarf can get to, of the kinds a
+--                      room does without (SPARE), whose parts never came
 
 KEY = 'ai-overseer/finished'
 IDS_MAX = 12
 ZONED = {bedrooms = true, dining = true, temple = true, tavern = true, library = true, hospital = true, tombs = true,
          barracks = true, jail = true, archery = true, suites = true}
+
+SPARE = {Statue = true, Cabinet = true, Box = true, Armorstand = true, Weaponrack = true, Bookcase = true}
 
 local U = reqscript('ai-util')
 local function B() return reqscript('ai-builder') end
@@ -129,7 +133,7 @@ function read()
     return out
 end
 
-local function each(a, fn, sure)
+local function each(a, fn, sure, any)
     if type(a.ids) ~= 'table' or #a.ids == 0 then return nil, 'it needs ids' end
     local got, why = {}, nil
     for i, id in ipairs(a.ids) do
@@ -139,7 +143,7 @@ local function each(a, fn, sure)
         local no
         if not b then no = 'no such building'
         elseif not F().unfinished(b) then no = 'it is built'
-        elseif not level_piece(b, sure) then no = sure and 'no level of the AI is known to have placed it' or 'no level of the AI has it'
+        elseif not level_piece(b, sure) and not (any and is_on() and not SKIP[F().kind_of(b)]) then no = sure and 'no level of the AI is known to have placed it' or 'no level of the AI has it'
         else no = fn(b, got) end
         why = why or no
     end
@@ -153,7 +157,7 @@ function pieces_first(a)
         if j.flags.suspend then return 'its job is held up' end
         if GAME.worker(j) then return 'a dwarf is on it' end
         table.insert(out, {id = b.id, job = j})
-    end)
+    end, nil, a.any == true)
     if not got then return reject('pieces_first: ' .. why) end
     if #got == 0 then return reject(why or 'nothing to hurry') end
     local D = reqscript('ai-feat-donow')
@@ -169,7 +173,9 @@ function pieces_drop(a)
         if (B().KEEP_KINDS or {})[F().kind_of(b)] then return 'such a piece is never taken off' end
         local j = GAME.job(b)
         if j and GAME.worker(j) or b:getBuildStage() ~= 0 then return 'it is begun' end
-        if not F().out_of_reach(b) then return 'a dwarf can get to it now, or it can\'t be told' end
+        if a.spent == true then
+            if not SPARE[F().kind_of(b)] then return 'a room does not do without such a piece' end
+        elseif not F().out_of_reach(b) then return 'a dwarf can get to it now, or it can\'t be told' end
         local id = b.id                  -- (one not begun is gone at once: `b` is not to be read after)
         if a.dry_run then table.insert(out, id) return end
         local ok, done = pcall(GAME.drop, b)

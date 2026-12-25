@@ -75,7 +75,7 @@ PARTS = {"box": ("stone_chest", {"stone_chest", "wooden_chest", "metal_chest", "
          "statue": ("stone_statue", {"stone_statue", "metal_statue"}),
          "bookcase": ("stone_bookcase", {"stone_bookcase", "wooden_bookcase"}),
          "floodgate": ("stone_floodgate", {"stone_floodgate"})}
-AGAIN = {"Door", "Bed", "Table", "Chair", "Cabinet", "Box", "Statue", "Armorstand", "Weaponrack",
+AGAIN = {"Door", "Bed", "Table", "Chair", "Cabinet", "Box", "Statue", "Armorstand", "Weaponrack", "Coffin",
          "StoneFallTrap", "WeaponTrap", "CageTrap"}      # lua/ai-feat-built.lua's AGAIN and TRAPS
 GROUPS_MAX = 10
 IDS_KEPT = 12            # ids kept of a group
