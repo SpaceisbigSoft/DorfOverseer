@@ -268,6 +268,8 @@ function walls_up(rec, dry)
         if b then
             local okl, locked = pcall(function() return b.door_flags.forbidden == true end)
             row.locked = okl and locked or false
+            local oku, un = pcall(function() return b:getBuildStage() < b:getMaxBuildStage() end)
+            row.unbuilt = oku and un or nil                           -- (0.112) ordered, not built: its lock holds nobody
         end
         if not b then
             -- (records are no walls: every tile the door needed stands, or the way is open)
