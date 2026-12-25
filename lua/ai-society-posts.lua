@@ -117,6 +117,18 @@ function vacate_post(loc_id, unit_id, dry_run, txt)
     return {ok = true, post = job, name = name}
 end
 
+-- (0.112) How many could take a post now, by the test of staff_location itself: with none the brain doesn't ask
+-- (44 of 91 asks in the four forts of 24 Dec: "nobody free").
+function staff_free()
+    local T, n = tantrums(), 0
+    local ledger = T and select(2, pcall(T.load)) or nil
+    if type(ledger) ~= 'table' then ledger = nil end
+    for _, u in ipairs(report_citizens(true)) do
+        if can_staff(u, T, ledger) and u.hist_figure_id ~= -1 then n = n + 1 end
+    end
+    return n
+end
+
 function staff_location(loc_id, occ_type, dry_run, txt)
     local loc = find_location(loc_id)
     if not loc then return {ok = false, rejected = true, error = 'no such location in this fort'} end

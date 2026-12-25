@@ -659,7 +659,8 @@ function get_supplies()
     each('BED', function(it) out.beds = out.beds + 1 end)
     -- (0.105.51) free doors, cabinets and chairs: the idle-hands rule's stock
     -- furniture (made while the blocks are at their cap) stops at a count
-    out.doors, out.cabinets, out.chairs = 0, 0, 0
+    out.doors, out.cabinets, out.chairs, out.chests = 0, 0, 0, 0
+    each('BOX', function(it) out.chests = out.chests + 1 end)      -- (0.112) read by the ruler's stance, never written
     each('DOOR', function(it) out.doors = out.doors + 1 end)
     each('CABINET', function(it) out.cabinets = out.cabinets + 1 end)
     each('CHAIR', function(it) out.chairs = out.chairs + 1 end)

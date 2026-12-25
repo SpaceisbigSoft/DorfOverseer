@@ -291,7 +291,7 @@ def danger(s: dict) -> dict:
     others = [t for t in threats if t not in reach]
     inv = [t for t in others if t.get("invader")]
     great = [t for t in others if t.get("great_danger") and not t.get("invader")]
-    if inv or (_d(s.get("military")).get("siege") and not n):
+    if inv or (_d(s.get("disposal")).get("siege") and not n):
         why.append((2, f"under siege: {who(inv)}" if inv else "under siege"))
     if great:
         why.append((2, f"{who(great)} is on the map"))

@@ -369,8 +369,10 @@ function report()
     pcall(function() sheets_held(out) end)
     pcall(function() out.writing = writing() end)
     pcall(function()
+        -- (0.112) counted as library_first will find them: 8 of 8 asks refused in half a year (24 Dec), what waited lay out of reach
         local p, b = library_jobs()
-        out.to_carry = {paper = #p, books = #b}
+        local rp, rb = in_reach(p), in_reach(b)
+        out.to_carry = {paper = #rp, books = #rb, far = #p + #b - #rp - #rb}
     end)
     return out
 end
@@ -402,18 +404,26 @@ function library_jobs()
     return paper, books
 end
 
+-- Of these jobs those whose thing lies where a citizen can walk.
+function in_reach(jobs)
+    local out = {}
+    if #jobs == 0 then return out end
+    local okg, groups = pcall(function() return reqscript('ai-builder').citizen_groups() end)
+    for _, j in ipairs(jobs) do
+        local ok, there = pcall(function()
+            local x, y, z = dfhack.items.getPosition(j.items[0].item)
+            return not okg or groups[dfhack.maps.getWalkableGroup(xyz2pos(x, y, z))] ~= nil
+        end)
+        if ok and there then table.insert(out, j) end
+    end
+    return out
+end
+
 function library_first(a)
     local paper, books = library_jobs()
-    local okg, groups = pcall(function() return reqscript('ai-builder').citizen_groups() end)
     local list = {}
-    for k, jobs in ipairs({paper, books}) do
-        for _, j in ipairs(jobs) do
-            local ok, there = pcall(function()
-                local x, y, z = dfhack.items.getPosition(j.items[0].item)
-                return not okg or groups[dfhack.maps.getWalkableGroup(xyz2pos(x, y, z))] ~= nil
-            end)
-            if ok and there then table.insert(list, {j = j, k = k, n = ASKED[j.id] or 0}) end
-        end
+    for k, jobs in ipairs({in_reach(paper), in_reach(books)}) do
+        for _, j in ipairs(jobs) do table.insert(list, {j = j, k = k, n = ASKED[j.id] or 0}) end
     end
     if #list == 0 then return {ok = false, rejected = true, error = 'no paper or book within reach waits to be carried'} end
     table.sort(list, function(p, q)

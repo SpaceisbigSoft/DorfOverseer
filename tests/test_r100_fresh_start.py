@@ -528,7 +528,7 @@ def _():
 
 @test("verifier: a siege named without its invaders is a threat: the max wait never closes the game in one")
 def _():
-    why, threat = fs.calm_verdict({"others_on_map": {"threats": []}, "military": {"siege": True}})
+    why, threat = fs.calm_verdict({"others_on_map": {"threats": []}, "disposal": {"siege": True}})       # (0.112: where the bridge says it)
     assert "a siege" in why and threat is True, (why, threat)
     why, threat = fs.calm_verdict({"others_on_map": {"threats": []}, "tantrums": {"loose": 1}})
     assert why and threat is False

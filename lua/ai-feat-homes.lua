@@ -206,6 +206,9 @@ function minds_section()
         if now - (tonumber(at) or 0) >= QUIET_OUT_DAYS * 1200 or now < (tonumber(at) or 0) then d.out[id] = nil; changed = true end
     end
     if changed then UT().site_put(QUIET_KEY, d) end
+    -- (0.112) who may not go back yet: 8 asks for one dwarf refused in three weeks (25 Dec), the brain knew nothing of it
+    for id in pairs(d.out) do out.out = out.out or {}; table.insert(out.out, tonumber(id)) end
+    if out.out then table.sort(out.out) end
     if #ended > 0 then out.ended = ended end
     return out
 end

@@ -208,6 +208,7 @@ def quiet(s: dict, memory, cfg: dict, citizens: int, proposals: list) -> None:
     from planner_core import _refused_wait
     from planner_stress_years import turned
     held |= turned(memory, abs_tick(s), cfg)        # (0.111) half a year of it did not help him: the burrow's turn
+    held |= set(_l(sec.get("out")))                 # (0.112) or the game keeps him off them: his mark was cleared lately
     for x in quiet_rows(s, cfg):
         if x["id"] in held:
             continue

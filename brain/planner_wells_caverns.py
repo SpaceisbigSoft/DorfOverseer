@@ -531,7 +531,7 @@ def cavern_well_need(s: dict, cfg: dict, patients: int) -> str:
         return f"{jailed(s)} dwarf(s) in the jail need water (prisoners get no booze)"
     if drink < cfg["cavern_well_drink_pd"]:
         return f"drink is down to {drink:.1f} a dwarf"
-    hospital = _d(_d(s.get("buildings")).get("zones")).get("Hospital") or _d(s.get("locations")).get("HOSPITAL")
+    hospital = _d(_d(s.get("locations")).get("count")).get("HOSPITAL")
     if pop >= cfg["cavern_well_hospital_pop"] and hospital:
         return f"a fort of {pop} with a hospital and no water for it"
     if pop >= cfg["cavern_well_hospital_pop"] and (_d(s.get("military")).get("soldiers") or 0) > 0:

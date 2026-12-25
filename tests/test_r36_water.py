@@ -189,7 +189,7 @@ def _():
 def well_state(lid):
     return {"settings": {"traits": {}}, "dwarves": {"total": 60, "needs_medical_care": 0},
             "society": {"parched": 0}, "stocks": {"drink": 900}, "military": {"soldiers": 6},
-            "buildings": {"other": {"Well": 1}, "zones": {"Hospital": 1}},
+            "buildings": {"other": {"Well": 1}}, "locations": {"count": {"HOSPITAL": 1}},
             "projects": {"open": [], "max_open": 2, "well_lids": [lid]},
             "date": {"year": 5, "tick": 1000, "season": "spring"}, "deep": {}, "others_on_map": {},
             "map": {"layers": []}}

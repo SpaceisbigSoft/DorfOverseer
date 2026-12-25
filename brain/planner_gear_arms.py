@@ -140,7 +140,7 @@ def readiness(s: dict) -> dict:
             g = _n(gear.get("melee_given"))
             if g is not None:
                 # (crossbows: those in hand; each place's crossbow is ranged_report's)
-                g += int(_n(gear.get("ranged_given")) or gear.get("ranged_armed") or 0)
+                g += int(gear.get("ranged_armed") or 0)
         else:
             g = _n(_slot(gear, kind).get("given"))
         out[kind] = [h, g]

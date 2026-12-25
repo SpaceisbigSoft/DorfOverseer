@@ -98,8 +98,7 @@ def out_ids(cfg: dict, squads: list, proposals: list) -> set:
     """The squads out to kill, or sent this cycle: nobody is drafted into them."""
     if not _conf(cfg, "gear_draft_hold_on"):
         return set()
-    out = {q.get("id") for q in squads if q.get("hunting") is not None
-           or (_l(q.get("kill_ids")) and not q.get("sheltering"))}
+    out = {q.get("id") for q in squads if _l(q.get("kill_ids")) and not q.get("sheltering")}      # (a hunt is a kill order too)
     for p in proposals:
         a = _d(p.action)
         if a.get("type") == "squad_orders" and a.get("kill"):

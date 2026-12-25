@@ -135,7 +135,7 @@ def calm_verdict(state: dict, memory=None) -> tuple[list[str], bool]:
         why.append(f"{reach} threat(s) can reach the dwarves")
     if invaders:
         why.append(f"{len(invaders)} invader(s) on the map (a siege or a raid)")
-    siege = not invaders and bool(_d(s.get("military")).get("siege"))
+    siege = not invaders and bool(_d(s.get("disposal")).get("siege"))
     if siege:
         why.append("a siege")
     if great and not reach:

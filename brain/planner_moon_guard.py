@@ -186,7 +186,7 @@ def moon_guard_rule(s: dict, cfg: dict, w: dict, enabled: bool, memory, proposal
                     or int(q.get("parched") or 0) or q.get("kill_ids")):
                 return False
             # never a squad with a cursed dwarf in it (the bridge takes them out of it at the cell)
-            return not (cursed & {i for i in _l(q.get("member_ids")) if _int(i) is not None})
+            return q["id"] not in {x.get("squad_id") for x in rows}
         pick = q0 if q0 is not None and ok(q0) else None
         if pick is None:
             free = [q for q in squads if not q.get("ai_orders") and ok(q)]
