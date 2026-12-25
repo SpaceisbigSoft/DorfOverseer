@@ -186,7 +186,7 @@ def _():
 @test("F3a: the cycle's code marks the sections stale instead of clearing the kept report")
 def _():
     src = (ROOT / "brain" / "overseer_cycle.py").read_text(encoding="utf-8")
-    assert "report_keep.after_actions(_ov.LAST_FULL, results)" in src
+    assert "report_keep.after_actions(_ov.LAST_FULL, results, calm=" in src
     assert "_ov.LAST_FULL.clear()" not in src
 
 

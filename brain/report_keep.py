@@ -21,9 +21,27 @@ hour) or KEPT_CRITICAL_REAL_S (three real minutes): the next pulse asks for them
 again beside the stale ones (REFRESH_CRITICAL), and a rule that read one still
 past its limit has its steps that name ids or tiles held (read_guard: stale,
 not unread).
+
+(0.110, 2.7) The full report every second calm day. In the night of 24 Dec 95% of
+the days with an action had one whose answer names no section, so the kept report was
+cleared and the pulse almost never ran (0.06 a day against 1.2 full reports, which were
+two thirds of the AI's time). Now, in a grown fort (a full report of FASTER_CONFIG
+faster_report_min_ms) with nothing dangerous about:
+- every second day is read as a day report (day_tier): the pulse and every other
+  section but the slow ones (SLOW_CACHED: the bridge itself keeps them for days;
+  SLOW_LIVE: dear, and nothing dies of a day's wait). A section this file doesn't
+  know is read each day;
+- an action that names no section no longer clears the kept report: the next report
+  reads all but the slow ones, and those of SLOW_LIVE that the rule which acted had
+  read (read_guard notes them on its proposals). A step of no known rule, or anything
+  done in danger, clears it as before;
+- a day report that shows a danger is followed by the full one at once.
+`faster_report_on` False: exactly the old rule.
 """
 
 from __future__ import annotations
+
+from planner_core import PLANNER_CONFIG
 
 KEEP_AFTER_ACTIONS = True     # False: every acting cycle clears the kept report (the old rule)
 
@@ -38,6 +56,24 @@ KEPT_CRITICAL_DAYS = 1 / 4    # six game hours (~3 pulses; one hour re-read them
 KEPT_CRITICAL_REAL_S = 180    # three real minutes (a paused or slow game)
 REFRESH_CRITICAL = True       # False: the pulse never asks for them; read_guard alone holds
 TICKS_PER_DAY = 1200
+DAY_TICKS = TICKS_PER_DAY
+FASTER_CONFIG = {
+    "faster_report_on": True,        # (0.110, 2.7) False: the full report each game day, as before
+    "faster_report_min_ms": 600,     # the last full report cost this much: a grown fort
+}
+PLANNER_CONFIG.update({k: v for k, v in FASTER_CONFIG.items() if k not in PLANNER_CONFIG})
+# cached by the bridge (SECTION_CACHE_DAYS): a day's report would mostly be sent the same copy
+SLOW_CACHED = frozenset("""room_gaps planned needs registry noble_rooms locations petitions diplomacy crossings
+    missions homes citizens_taste disposal constructions food_store noble_demands pile_links siege paper artifacts
+    killzones benches logistics industry""".split())
+# built at each report, dear, about things that change over weeks. (Not here, though dear: supplies and
+# order_desk, read against live orders; infection, syndromes, deep: they kill.)
+SLOW_LIVE = frozenset("""labor offices siege_lane miasma wood farms farms_kitchen cleanup caverns stuck traffic
+    floors landmarks smoothing renewal forestry provisions hauling""".split())
+# actions that change none of these sections, whatever their rule read
+ORDER_ACTIONS = frozenset({"work_order", "cancel_work_order", "orders_first", "dismiss_alerts"})
+ORDER_LEAVES = frozenset({"labor", "offices", "siege_lane", "miasma", "cleanup", "caverns", "traffic", "floors",
+                          "landmarks", "smoothing"})
 # report keys that are no section (never aged)
 META = ("perf", "tier", "bridge_version", "protocol", "sections_extra")
 
@@ -56,16 +92,115 @@ def invalidated(results) -> list[str] | None:
     return names
 
 
-def after_actions(last_full: dict, results) -> list[str] | None:
+def after_actions(last_full: dict, results, calm: bool = False) -> list[str] | None:
     """After an acting cycle: mark the changed sections stale in the kept
-    report, or clear it (None returned) when that can't be known."""
+    report, or clear it (None returned) when that can't be known. calm: nothing
+    dangerous in the report acted on (the 2.7 rule may stand in for a full one)."""
     names = invalidated(results) if KEEP_AFTER_ACTIONS else None
+    if names is None and calm and KEEP_AFTER_ACTIONS and grown(last_full):
+        names = _by_rule(last_full, results)
     if names is None or not isinstance(last_full.get("state"), dict):
         last_full.clear()
         return None
     stale = last_full.setdefault("stale", [])
     stale += [n for n in names if n not in stale]
     return list(stale)
+
+
+# --- (0.110, 2.7) the full report every second calm day ---------------------------------
+
+def _cfg(k):
+    return PLANNER_CONFIG.get(k, FASTER_CONFIG[k])
+
+
+def calm(state=None) -> bool:
+    """Nothing dangerous: by this report, or (none given) by the last cycle's (game_speed)."""
+    try:
+        import json
+        import game_speed
+        if state is not None:
+            from digest import normalize
+            s = json.loads(json.dumps(state))        # (the rules' own shape: an empty Lua table is no unread section)
+            s.pop("_errors", None)
+            return not game_speed.danger(normalize(s) or s)
+        return game_speed.LAST["at"] is not None and not game_speed.LAST["why"]
+    except Exception:  # noqa: BLE001  (not known to be calm)
+        return False
+
+
+def grown(last_full: dict) -> bool:
+    """On, and the kept full report was a dear one."""
+    full = last_full.get("state")
+    p = full.get("perf") if isinstance(full, dict) else None
+    ms = p.get("total_ms") if isinstance(p, dict) else None
+    return bool(_cfg("faster_report_on")) and isinstance(ms, (int, float)) and ms >= _cfg("faster_report_min_ms")
+
+
+def limit_ticks(last_full: dict) -> int:
+    """How old the kept report may be for a pulse to stand on it."""
+    return 2 * DAY_TICKS if grown(last_full) and calm() else DAY_TICKS
+
+
+def day_tier(last_full: dict, now: int) -> str:
+    """The tier of the cycle a new game day starts at tick `now` (year and all): "day" when
+    the last full report is under two days old in a calm grown fort, else "daily"."""
+    full = last_full.get("state")
+    d = full.get("date") if isinstance(full, dict) else None
+    t = _tick(full)
+    if t is None or not isinstance(d.get("year"), int) or not grown(last_full) or not calm():
+        return "daily"
+    year, tick = divmod(now, 336 * DAY_TICKS)
+    return "day" if d["year"] == year and 0 <= tick - t < 2 * DAY_TICKS else "daily"
+
+
+def day_sections(last_full: dict) -> list[str]:
+    """The sections of the kept report a day report reads beside the pulse's own."""
+    full = last_full.get("state")
+    if not isinstance(full, dict):
+        return []
+    p = full.get("perf")
+    known = p.get("sections") if isinstance(p, dict) else None      # (what the bridge calls a section)
+    if not isinstance(known, dict):
+        return []
+    skip = SLOW_CACHED | SLOW_LIVE | {"date"} | set(META) | set(last_full.get("pulse_keys") or [])
+    return sorted(k for k in full if k in known and k not in skip)
+
+
+def own_keys(pulse: dict, asked) -> list[str]:
+    """The pulse's own sections, those it was asked for beside them left out."""
+    extra = pulse.get("sections_extra")
+    out = set(extra) if isinstance(extra, list) else set(asked)
+    return [k for k in pulse if isinstance(k, str) and k not in out]
+
+
+def drop_gone(last_full: dict, pulse: dict, asked) -> None:
+    """A section asked for and built that is nil now (the bridge names it in sections_extra):
+    out of the kept report too."""
+    full, built = last_full.get("state"), pulse.get("sections_extra")
+    if isinstance(full, dict) and isinstance(built, list):
+        for n in asked:
+            if n in built and n not in pulse:
+                full.pop(n, None)
+
+
+def _by_rule(last_full: dict, results) -> list[str] | None:
+    """What to read again after actions some of which name no section (see the top)."""
+    names = day_sections(last_full)
+    for p, r in results or []:
+        got = invalidated([(p, r)])
+        if got is None:
+            reads = getattr(p, "reads", None)
+            kind = (getattr(p, "action", None) or {}).get("type")
+            if not isinstance(r, dict) or not isinstance(r.get("ok"), bool):
+                return None                       # a lost answer: nobody knows what it did
+            if kind in ORDER_ACTIONS:
+                got = (reads or frozenset()) & (SLOW_LIVE - ORDER_LEAVES)
+            elif reads is None:
+                return None
+            else:
+                got = reads & SLOW_LIVE
+        names += [n for n in sorted(got) if n not in names]
+    return names
 
 
 def stale(last_full: dict) -> list[str]:

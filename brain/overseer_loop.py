@@ -431,8 +431,9 @@ def _run(args) -> int:
                     pace.begin(time.monotonic())
                     if controls["urgent_pace"]:
                         pace.ask(_ov.LAST_FULL)
-                    one_cycle(bridge, args.autopilot, backend, controls,
-                              tier="daily" if daily or trade_now else "pulse")
+                    import report_keep         # (0.110, 2.7) every second calm day read as a day report
+                    tier = report_keep.day_tier(_ov.LAST_FULL, now) if daily and not trade_now else "daily" if trade_now else "pulse"
+                    one_cycle(bridge, args.autopilot, backend, controls, tier=tier)
                     in_cycle = False
                     pace.end(time.monotonic(), now, _ov.PERF_LAST.get("urgent"), say,
                              early=not (daily or trade_now))

@@ -87,6 +87,22 @@ function make_reader()
     end
 end
 
+-- (0.110, 2.7) `read` for a caller that asks a tile's shape first and nothing more of rock and air:
+-- those by their tile type alone. The way's report read some 230 tiles whole for its joined levels,
+-- nearly all rock, at every report (most of its 60-100 ms).
+function rock_first(read)
+    local names = {}
+    return function(x, y, z)
+        local ok, shape = pcall(function()
+            local tt = dfhack.maps.getTileType(x, y, z)
+            if tt and names[tt] == nil then names[tt] = df.tiletype_shape[df.tiletype.attrs[tt].shape] or false end
+            return tt and names[tt]
+        end)
+        if ok and (shape == 'WALL' or shape == 'EMPTY') then return {shape = shape} end
+        return read(x, y, z)
+    end
+end
+
 function map_blocks()
     if DIMS_FN then return DIMS_FN() end
     return df.global.world.map.x_count_block, df.global.world.map.y_count_block

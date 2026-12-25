@@ -40,6 +40,7 @@ from datetime import datetime
 TICKS_PER_DAY = 1200
 TICKS_PER_YEAR = TICKS_PER_DAY * 28 * 12   # (R29 W7) a game year
 SECTIONS_KEPT = 6               # (R29 W7) the day's costliest sections kept in a row
+DAY_SECTIONS = 10               # (0.110) a pulse with this many sections beside it is a day report
 PERF_FILE = "perf.jsonl"
 # (0.109.1) one file alone holds 24 h of play (a row is ~500 bytes, 230 an hour on 24 Dec): it was 1 MB, 7-9 h
 PERF_MAX_BYTES = 4_000_000      # ~8000 rows, then perf.old.jsonl
@@ -200,8 +201,11 @@ class Meter:
         if _num(p.get("total_ms")) and "error" not in p:
             self.reports.setdefault(key, []).append(p["total_ms"])
             # (R29 W7) by kind: the pulse between days, every other tier a full report
-            kind = "pulse" if st.get("tier") == "pulse" else "full"
-            self.tiers.setdefault(key, {"full": [], "pulse": []})[kind].append(p["total_ms"])
+            # (0.110) "day": the pulse with all but the slow sections beside it (report_keep.day_tier)
+            extra = st.get("sections_extra")
+            kind = ("full" if st.get("tier") != "pulse" else "day" if isinstance(extra, list) and len(extra) >= DAY_SECTIONS
+                    else "pulse")
+            self.tiers.setdefault(key, {}).setdefault(kind, []).append(p["total_ms"])
             acc = self.secs.setdefault(key, {})
             cached = _d(p.get("cached"))
             for k, v in _d(p.get("sections")).items():
@@ -217,7 +221,7 @@ class Meter:
             return None
         ms = max(0.0, call_ms - b["ms"])
         rep = sorted(self.reports.get(key) or [])
-        tiers = self.tiers.get(key) or {"full": [], "pulse": []}
+        tiers = {"full": [], "day": [], "pulse": [], **(self.tiers.get(key) or {})}
         wall = self.clock() - b["wall"] if _num(b.get("wall")) else None
         top = sorted(_d(self.secs.get(key)).items(), key=lambda kv: (-kv[1], kv[0]))[:SECTIONS_KEPT]
         pop = _d(st.get("dwarves")).get("total")
@@ -230,6 +234,9 @@ class Meter:
                "pop": pop if _num(pop) else None,
                "full": len(tiers["full"]), "full_ms": median(tiers["full"]),
                "pulse": len(tiers["pulse"]), "pulse_ms": median(tiers["pulse"]),
+               # (0.110) the day reports, all reports' ms together, and who is on the map (Lua unit_kinds)
+               "day": len(tiers["day"]), "day_ms": median(tiers["day"]), "reports_ms": round(sum(rep), 1),
+               "units": p.get("units") if isinstance(p.get("units"), dict) else None,
                "wall_s": round(wall, 1) if _num(wall) and wall > 0 else None,
                # (a share only over a real second or more: a test's or a replay's instant row has none)
                "ai_share": round(ms / (wall * 1000), 3) if _num(wall) and wall >= 1 else None,

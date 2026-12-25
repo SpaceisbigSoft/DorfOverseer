@@ -310,6 +310,9 @@ def call(fn, args: tuple, kw: dict, s: dict, proposals: list, notes: list, cfg: 
         return None
     finally:
         if view is not None:
+            for p in proposals:
+                if id(p) not in before:
+                    p.reads = frozenset(k for k in view.read if isinstance(k, str))    # (0.110, 2.7) report_keep._by_rule
             try:
                 hold(s, view.read, proposals, before, cfg, getattr(fn, "__name__", "rule"), notes, said)
             except Exception as e:  # noqa: BLE001

@@ -520,12 +520,14 @@ def get_state(bridge: Bridge, tier: str = "daily") -> dict:
     the full report."""
     from bridge_safety import drop_stale
     import report_keep                      # (F3a) here: overseer's names are counted (tests/test_r7_d1.py)
-    if tier == "pulse" and LAST_FULL.get("state"):
+    if tier in ("pulse", "day") and LAST_FULL.get("state"):
         stale = report_keep.stale(LAST_FULL)    # (F3a) the sections the last actions changed
         mono = time.monotonic()
         # (item7) the time-critical kept sections past their short limit asked again too
         carried = LAST_FULL.get("pulse_keys") or []
         stale = stale + [n for n in report_keep.critical_due(LAST_FULL, mono) if n not in stale and n not in carried]
+        more = [n for n in report_keep.day_sections(LAST_FULL) if n not in stale] if tier == "day" else []    # (0.110, 2.7)
+        limit, must, stale = report_keep.limit_ticks(LAST_FULL), stale, stale + more
         try:
             pulse = (bridge.state(include_units=False, tier="pulse", sections=stale) if stale
                      else bridge.state(include_units=False, tier="pulse"))
@@ -535,13 +537,16 @@ def get_state(bridge: Bridge, tier: str = "daily") -> dict:
             return pulse
         full = LAST_FULL["state"]
         if (isinstance(pulse, dict) and pulse.get("tier") == "pulse" and pulse.get("fort") == full.get("fort")
-                and report_keep.has_sections(pulse, stale)
+                and report_keep.has_sections(pulse, [n for n in must if n not in (pulse.get("sections_extra") or [])])
                 and isinstance(pulse.get("date"), dict) and isinstance(full.get("date"), dict)):
             d0, d1 = full["date"], pulse["date"]
             t0, t1 = d0.get("tick") or 0, d1.get("tick") or 0
-            # under a day old (a new year always gets a full report)
-            fresh = d1.get("year") == d0.get("year") and 0 <= t1 - t0 < PLAN_EVERY_TICKS
+            # under a day old, (0.110) two in a calm grown fort (a new year always gets a full report)
+            fresh = d1.get("year") == d0.get("year") and 0 <= t1 - t0 < limit
+            if fresh and tier == "day" and not report_keep.calm({**full, **pulse}):
+                fresh = False               # (0.110, 2.7) a danger came: the full report now
             if fresh:
+                report_keep.drop_gone(LAST_FULL, pulse, stale)
                 report_keep.absorb(LAST_FULL, pulse, stale, mono)   # (F3a) kept for the next pulses
                 merged = json.loads(json.dumps(full))
                 merged.update(pulse)
@@ -553,7 +558,7 @@ def get_state(bridge: Bridge, tier: str = "daily") -> dict:
                 except Exception:  # noqa: BLE001  (an age mark never stops the cycle)
                     pass
                 report_keep.seen(LAST_FULL, pulse, mono)
-                LAST_FULL["pulse_keys"] = [k for k in pulse if isinstance(k, str) and k not in stale]
+                LAST_FULL["pulse_keys"] = report_keep.own_keys(pulse, stale)
                 return merged
         if isinstance(pulse, dict) and pulse.get("tier") is None and isinstance(pulse.get("date"), dict):
             # a bridge from before 0.31 ignores --tier and sends the full report: use it

@@ -655,7 +655,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
             if results:
                 # the fort changed: (F3a) the sections the actions changed are read again next
                 # cycle, beside the pulse; an action that doesn't say which: the full report
-                report_keep.after_actions(_ov.LAST_FULL, results)
+                report_keep.after_actions(_ov.LAST_FULL, results, calm=report_keep.calm(state))
                 # (0.105.48, K6) each on its own: record() first (the cooldowns, the
                 # alarm's and gate's ownership), then the rest whatever it did
                 cycle_step(memory, state, "record", lambda: record(results, state, memory, cfg))
