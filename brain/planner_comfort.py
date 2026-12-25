@@ -354,7 +354,8 @@ def bags_wait(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     has its share of bags (they fill with seeds as fast as they are made)."""
     if not on(cfg, "homes_clothes"):
         return
-    n = clothes_short(s, cfg)
+    from planner_stores import cloth_lack
+    n = cloth_lack(s, cfg, clothes_short(s, cfg))        # (0.110) not the soldiers their uniform keeps bare
     bags = _d(_d(s.get("supplies")).get("bag_use")).get("bags")
     citizens = _n(_d(s.get("dwarves")).get("total"))
     if not n or not _num(bags) or bags < citizens * float(cfg["homes_bags_enough"]):

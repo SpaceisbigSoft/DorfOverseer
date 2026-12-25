@@ -67,6 +67,17 @@ function sown(b)
     return yes
 end
 
+-- Sown now, or seen sown within a month (between a harvest and the next sowing)? By this
+-- script's own looks, forgotten when it is loaded again.
+SOWN_AT = SOWN_AT or {}
+local LATELY = 28 * 1200
+function sown_lately(b)
+    local now = df.global.cur_year * 403200 + df.global.cur_year_tick
+    if sown(b) == true then SOWN_AT[b.id] = now return true end
+    local at = SOWN_AT[b.id]
+    return at ~= nil and now >= at and now - at < LATELY
+end
+
 -- The record of plot `key` for season slot s (0-3), whose next (or present)
 -- turn is season number n; a new turn starts a new one.
 function pick_record(data, key, s, n)

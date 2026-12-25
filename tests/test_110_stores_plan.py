@@ -58,7 +58,7 @@ def just_sown(s):
     for c in s["farms"]["crops"].values():
         c["seeds"] = 0
     for p in s["farms"]["plot_list"]:
-        p.update(options=0, options_any=0, dead=True)
+        p.update(options=0, options_any=0, dead=True, sown=any(p["crops"]) or None)
     return s
 
 
@@ -223,12 +223,16 @@ def _():
     ps = []
     S.herd_rule(s, ctx(m), ps, [])
     assert ps == []
-    m.ext["stores"]["bare_since"] = S.abs_tick(s) - 15 * DAY
+    s["stores_watch"]["herd"] = {"days": [13, 2]}
     S.herd_rule(s, ctx(m), ps, [])
-    assert [p.rule for p in ps] == ["stores_cull"], ps
-    s["society"]["grazers_unpastured"] = 0
-    S.note_cycle(s, m, cfg())
-    assert "bare_since" not in m.ext["stores"]
+    assert ps == [], "none of them has gone two weeks itself"
+    s["stores_watch"]["herd"] = {"days": [15, 2]}
+    S.herd_rule(s, ctx(m), ps, [])
+    assert [p.action for p in ps] == [{"type": "stores_cull", "days": 14}], ps
+    S.record(ps[0].action, {"ok": False, "rejected": True}, m, S.abs_tick(s))
+    ps = []
+    S.herd_rule(s, ctx(m), ps, [])
+    assert ps == [], "refused: not asked again at every cooldown"
 
 
 @test("9.3: porcelain from the kaolinite at hand with fuel to spare, a month apart")
@@ -253,9 +257,8 @@ def _():
     s["zoo_watch"] = {"grounds": 0, "stale": 2, "orders": 2, "beasts": 0, "asked": 0, "shown": 0}
     ps = []
     Z.rule(s, ctx(m), ps, [])
-    assert ps[0].action == {"type": "zoo_training", "zone": True}, ps
-    Z.record(ps[0].action, {"ok": False}, m, S.abs_tick(s))
-    s["zoo_watch"]["stale"] = 0
+    assert ps[0].action == {"type": "zoo_training", "zone": True, "tidy": True}, ps
+    Z.record(ps[0].action, {"ok": False}, m, S.abs_tick(s))          # (the dead orders still stand there)
     ps = []
     Z.rule(s, ctx(m), ps, [])
     assert ps == []
@@ -287,6 +290,95 @@ def _():
     out = planner.plan(s, m)
     text = json.dumps([str(x) for x in (out if isinstance(out, (list, tuple)) else [out])])
     assert "feature_stores" not in text and "feature_zoo" not in text and "feature_crafts" not in text, text[-900:]
+
+
+@test("review: a crop set but never sown is no field and no seed; a feature switched off switches its packages off")
+def _():
+    s = rep()
+    for p in s["farms"]["plot_list"]:
+        p.update(dead=True, crops=["X"] * 4)
+    assert not [p for p in PF.farm_plots_live(s, cfg()) if not p.get("dead")]
+    plots = [{"tiles": 20, "underground": True, "crops": ["A"] * 4}]
+    s["farms"].update(season="summer", crops={k: {"seeds": n, "stock": 0, "brews": "plant", "underground": True, "seasons": ["summer"]}
+                                              for k, n in (("A", 0), ("B", 60))})
+    assert S.fields_plan(s, mem(), cfg(), 20, plots, 20)["summer"] == [["B", 20]]
+    plots[0]["sown"] = True
+    assert "A" in dict(S.fields_plan(s, mem(), cfg(), 20, plots, 20)["summer"])
+    assert not S.conf(cfg(stores_on=False), "stores_fields_on") and S.conf(cfg(stores_on=False), "stores_spare") == 6
+    s["stores_watch"]["dress"] = {"over": 3}
+    ps = []
+    S.off_rule(s, ctx(c=cfg(stores_on=False)), ps, [])
+    assert ps[0].action == {"type": "stores_dress", "off": True} and features.FEATURES["stores"]["off"]
+
+
+@test("review: no field under the sky while an agitated flier or the alarm is about, thirsty or not")
+def _():
+    s = rep(others_on_map={"threats": [{"name": "raven", "agitated": True, "flier": True}]})
+    s["farms"]["plots_surface"] = 0
+    s["farms"]["plot_list"] = [p for p in s["farms"]["plot_list"] if p["underground"]]
+    s["stocks"]["drink"] = 10
+    s["supplies"].update(brewable_plants=0, brewable_growths=0)
+    for c in s["farms"]["crops"].values():
+        c["seeds"] = 3 if c.get("underground") else c["seeds"]
+    for change, want in (({}, 0), ({"others_on_map": {"threats": []}}, 1), ({"others_on_map": {}, "civ_alert": True}, 0)):
+        ps = []
+        PF._crop_rules(dict(s, **change), mem(), cfg(), ps, [])
+        assert len(ps) == want, (change, ps)
+
+
+@test("3.7 table: one plan: two thresholds, the winter's store counts, no ban on cheap food without worthy food")
+def _():
+    s, m = rep(), mem()
+    s["date"]["season"] = "summer"
+    target = S.table_target(s, m, cfg())
+    s["stocks"].update(prepared_meals=int(target) + 1, cheese=0, meat=0)
+    s["supplies"].update(meal_servings=99999, flour=0)
+    S.note_cycle(s, m, cfg())
+    assert m.ext["stores"]["table"] == "good"
+    s["stocks"]["prepared_meals"] = int(target * 0.9)
+    S.note_cycle(s, m, cfg())
+    assert m.ext["stores"]["table"] == "good" and S.table_mode(s, mem(), cfg()) == "feed"
+    s["stocks"]["prepared_meals"] = int(target * 0.8)
+    S.note_cycle(s, m, cfg())
+    assert m.ext["stores"]["table"] == "feed"
+    s["date"]["season"] = "winter"
+    assert S.table_target(s, m, cfg()) > target
+    s["stocks"]["prepared_meals"] = 9999
+    ban = lambda: [Proposal(r, {"type": t, "ban": b}, "", 8) for r, t, b in
+                   (("meal_drink", "kitchen_drinks", True), ("meal_cheap", "kitchen_cheap", True), ("meal_cheap", "kitchen_cheap", False))]
+    ps = ban()
+    S.table_filter(s, ctx(mem()), ps, [])
+    assert [p.action["ban"] for p in ps if "ban" in p.action] == [False], ps
+    s["stocks"]["meat"], ps = 40, ban()
+    S.table_filter(s, ctx(mem()), ps, [])
+    assert len([p for p in ps if "ban" in p.action]) == 3
+
+
+@test("3.7 flour: run200's bags: the 19 bare are soldiers no cloth helps, so bags are sewn again; a bare civilian still holds them")
+def _():
+    from planner_comfort import bags_wait
+    s = rep()
+    s["needs"]["clothing"]["without"] = {"shoes": 5, "legs": 19, "body": 1}
+    bags = lambda: [order("yarn_bag", 5, "bags")]
+    for bare, on, left in ((19, True, 1), (0, True, 0), (19, False, 0)):
+        s["stores_watch"]["dress"], ps = {"bare": bare}, bags()
+        bags_wait(s, cfg(stores_dress_on=on), ps, [])
+        assert len(ps) == left, (bare, on, ps)
+
+
+@test("review: the cloth goes to the bare first, a few pieces ahead only when nobody lacks any")
+def _():
+    from planner_clothes import sew
+    s = rep(orders=[])
+    s["dwarves"]["total"], s["society"]["pop_cap"], s["tools"]["tailor"] = 40, 100, False
+    s["needs"]["clothing"].update(without={"shoes": 0, "legs": 0, "body": 3}, free_clothes={"legs": {}, "body": []}, wearable={})
+    s["supplies"]["cloth_kinds"] = {"plant": 0, "silk": 0, "yarn": 30}
+    ps = []
+    sew(s, cfg(), 40, ps, Memory())
+    assert [(p.action["recipe"], p.action["amount"]) for p in ps] == [("yarn_shirt", 3)], ps
+    s["needs"]["clothing"]["without"]["body"], ps = 0, []
+    sew(s, cfg(), 40, ps, Memory())
+    assert len(ps) == 1 and "ahead" in ps[0].reason, ps
 
 
 if __name__ == "__main__":

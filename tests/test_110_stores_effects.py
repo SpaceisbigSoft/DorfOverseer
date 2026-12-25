@@ -43,6 +43,15 @@ def _():
     assert n == 12, n
 
 
+@test("fields: for a thirsty fort only a brewable crop on a plot counts")
+def _():
+    import importlib
+    f = importlib.import_module("effects.stores_fields").planted
+    now = {"farms": {"season": "summer", "plot_list": [{"crops": ["", "KITCHEN", "", ""]}]}}
+    a = {"plan": {"summer": [["BREW", 10], ["KITCHEN", 2]]}}
+    assert f({}, now, a, {}) is True and f({}, now, dict(a, first=["BREW"]), {}) is False
+
+
 @test("the numbers of run200 as the evidence has them")
 def _():
     got = {x["name"]: x["read"](R) for _, m in files() for x in m.MEASURES}

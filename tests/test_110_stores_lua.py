@@ -95,8 +95,8 @@ function W.soldier(place, pants)
     uniform = {pants = {spec(pants)}, shoes = {spec(true)}, body = {spec(true)}}}}
   W.units[10 + place] = {id = 10 + place, inventory = {{mode = 2, item = {getType = function() return 2 end}},
     {mode = 2, item = {getType = function() return 3 end}}}}
-  W.sq[7] = W.sq[7] or {id = 7, positions = {}}
-  table.insert(W.sq[7].positions, pos); return pos
+  W.sq[7] = W.sq[7] or {id = 7, positions = vec()}      -- (from 0, as DF's)
+  W.sq[7].positions:insert('#', pos); return pos
 end
 return W
 """
@@ -199,6 +199,12 @@ def _():
       W.active = {g(1, 0, 5), g(2, 0, 50), g(3, 0, 90, true), g(4, 1, 99), g(5, 0, 95)}
       W.unpastured, W.kept = W.active, {[5] = true}
     """)
+    days = lambda: sorted(w.mods["stores"].FEATURE.sections.stores_watch().herd.days.values())
+    assert days() == [0, 0], days()
+    assert act(lua, w, "stores", "stores_cull").ok is False, "none has gone two weeks"
+    w.tick += 15 * 1200
+    lua.execute("table.insert(W.active, {id = 9, race = 1, sex = 0, flags2 = {}, name = {}, counters2 = {hunger_timer = 999}})")
+    assert days() == [0, 15, 15], "the newcomer has a count of its own"
     r = act(lua, w, "stores", "stores_cull")
     assert r.ok and r.unit_id == 2 and w.active[2].flags2.slaughter is True, dict(r)
     assert act(lua, w, "stores", "stores_cull").rejected, "one waits already"
@@ -230,6 +236,55 @@ def _():
     """)
     k = w.mods["crafts"].kiln_reaction
     assert k("statue") == "FIRE_STATUE" and k("pot") == "FIRE_POT" and k("hive") is None
+
+
+@test("fields: a thirsty fort's one plot goes to the brew, not to the two tiles of a kitchen crop")
+def _():
+    lua, w = world()
+    a = w.plot(1, 1, 12, -1, False)
+    act(lua, w, "stores", "stores_fields", "{first = {'PLUMP'}, plan = {summer = {{'PLUMP', 10}, {'PIGTAIL', 2}}}}")
+    assert a.plant_id[1] == 0, a.plant_id[1]
+
+
+@test("fields: a plan nothing can grow is refused and changes nothing; one half met leaves what grows, but not a crop at rest")
+def _():
+    for rest, want in (("{}", 2), ("{'BERRY'}", -1)):
+        lua, w = world()
+        sky, low = w.plot(1, 200, 10, 2, False), w.plot(2, 200, 10, -1, False)
+        w.site.fc = lua.eval("{set = {['1'] = {2, 2, 2, 2}}}")
+        r = act(lua, w, "stores", "stores_fields", "{plan = {summer = {{'PIGTAIL', 20}}}}")
+        assert r.ok is False and sky.plant_id[1] == 2, dict(r)
+        low.centerx = 1
+        r = act(lua, w, "stores", "stores_fields", "{rest = %s, plan = {summer = {{'PIGTAIL', 20}}}}" % rest)
+        assert r.ok and low.plant_id[1] == 1 and sky.plant_id[1] == want and r.unmet == 10, (dict(r), sky.plant_id[1])
+
+
+@test("dress: a new uniform that replaces clothes again is seen as due and put right")
+def _():
+    lua, w = world()
+    bare = w.soldier(0, False)
+    rep = w.mods["stores"].FEATURE.sections.stores_watch
+    rep()
+    w.tick += 6 * 1200
+    act(lua, w, "stores", "stores_dress")
+    bare.equipment.flags.replace_clothing = True
+    w.tick += 1200
+    assert rep().dress.due == 1
+    act(lua, w, "stores", "stores_dress")
+    assert bare.equipment.flags.replace_clothing is False
+
+
+@test("bins: an empty bin on a pile that uses bins is no idle one; one stored as furniture, or on the floor, is")
+def _():
+    lua, w = world()
+    lua.globals().W = w
+    lua.execute("""
+      local function pile(n) return {id = n, storage = {max_bins = n}, settings = {flags = {}}, getType = function() return 9 end} end
+      W.at = function(p) return ({pile(5), pile(0)})[p.x] end
+      local function bin(x) return {x = x, y = 1, z = 1, flags = {on_ground = true}, getType = function() return 4 end} end
+      W.env.df.global.world.items.other.BIN = {bin(1), bin(2), bin(3)}
+    """)
+    assert w.mods["stores"].FEATURE.sections.stores_watch().bins.empty == 2
 
 
 if __name__ == "__main__":

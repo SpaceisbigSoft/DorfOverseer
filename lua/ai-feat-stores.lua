@@ -12,6 +12,7 @@ local BINS_KEY = 'ai-overseer/bin-piles'       -- the ids of the piles made here
 local BARE_DAYS = 5          -- bare this long, his uniform a piece short: over clothes
 local OVER_DAYS = 14         -- worn over clothes this long at least
 local DAY = 1200
+local CULL_DAYS = 14
 SEEN = SEEN or {}            -- "squad:place" -> the tick he was first seen bare, since the script was loaded
 
 local function now_tick() return U.now_tick(0) end
@@ -25,15 +26,22 @@ end
 -- The season's fields. a.plan = {spring = {{'CROP_ID', tiles}, ...}, ...}.
 -- A plot keeps a crop the plan wants; a sown one keeps what is in it until the
 -- harvest; a crop the player chose stays (it counts). The rest take the crops
--- still short, the few-tiled crops first and on the smallest plot that will do;
--- what nobody needs lies fallow.
+-- still short, the few-tiled crops first and on the smallest plot that will do
+-- (a.first: these before all others, the brewable ones of a thirsty fort); what
+-- nobody needs lies fallow. When too few plots can take the crops planned, a
+-- plot keeps a crop that grows there (but one of a.rest, with plenty in store);
+-- when none can take any this season, nothing is changed and that is said.
 ---------------------------------------------------------------------------
 
 -- rows: {{idx, left}} for one season; free: plots still open. grows(plot, idx) -> bool.
 -- Returns {plot index -> idx}.
 function deal(rows, free, grows)
     local out = {}
-    table.sort(rows, function(a, b) if a.left ~= b.left then return a.left < b.left end return a.idx < b.idx end)
+    table.sort(rows, function(a, b)
+        if (a.first == true) ~= (b.first == true) then return a.first == true end
+        if a.left ~= b.left then return a.left < b.left end
+        return a.idx < b.idx
+    end)
     table.sort(free, function(a, b) if a.tiles ~= b.tiles then return a.tiles < b.tiles end return a.n < b.n end)
     for _, r in ipairs(rows) do
         while r.left > 0 do
@@ -51,13 +59,19 @@ function deal(rows, free, grows)
     return out
 end
 
-local function plan_rows(list)
+local function set_of(list)
+    local out = {}
+    for _, v in ipairs(type(list) == 'table' and list or {}) do out[v] = true end
+    return out
+end
+
+local function plan_rows(list, first)
     local rows = {}
     for _, e in ipairs(type(list) == 'table' and list or {}) do
         local id, n = e[1], math.tointeger(tonumber(e[2]))
         if type(id) == 'string' and n and n > 0 and n <= 2000 then
             for i, raw in ipairs(df.global.world.raws.plants.all) do
-                if raw.id == id then table.insert(rows, {idx = i, id = id, left = n}) break end
+                if raw.id == id then table.insert(rows, {idx = i, id = id, left = n, first = first[id] or nil}) break end
             end
         end
     end
@@ -73,18 +87,18 @@ function fields(a)
     local data, now_s = B.farm_crops_data(), B.current_season()
     if type(data.set) ~= 'table' then data.set = {} end
     local cur_n = (tonumber(df.global.cur_year) or 0) * 4 + now_s
-    local places, raws = {}, {}
+    local places, raws, first, rest, sets = {}, {}, set_of(a.first), set_of(a.rest), {}
     local function raw(i)
         if i == nil or i < 0 then return nil end
         if raws[i] == nil then raws[i] = df.plant_raw.find(i) or false end
         return raws[i] or nil
     end
     for i, b in ipairs(plots) do places[i] = B.plot_place(b.centerx, b.centery, b.z) end
-    local out = {ok = true, dry_run = dry or nil, plots = #plots, changed = 0, fallow = 0, sown = 0, tiles = 0, kept = 0}
+    local out = {ok = true, dry_run = dry or nil, plots = #plots, changed = 0, fallow = 0, sown = 0, tiles = 0, kept = 0, unmet = 0}
     for k = 0, 3 do
         local s = (now_s + k) % 4
-        local rows, want = plan_rows(a.plan[SEASON[s + 1]]), {}
-        for _, r in ipairs(rows) do want[r.idx] = r end
+        local rows, want, asked = plan_rows(a.plan[SEASON[s + 1]], first), {}, 0
+        for _, r in ipairs(rows) do want[r.idx] = r; asked = asked + r.left end
         local free = {}
         local function count(idx, tiles)
             if want[idx] then want[idx].left = want[idx].left - tiles end
@@ -123,11 +137,22 @@ function fields(a)
             local r = raw(idx)
             return r ~= nil and B.crop_in_season(r, s) and B.crop_grows_on(r, places[p.n])
         end)
+        local unmet = 0
+        for _, r in ipairs(rows) do unmet = unmet + math.max(0, r.left) end
+        if k == 0 then
+            out.unmet = unmet
+            if asked > 0 and unmet == asked then
+                return {ok = false, unmet = unmet, error = 'no plot can take any crop of the plan this season'}
+            end
+        end
         for _, p in ipairs(all) do
             local idx = got[p.n] or dealt[p.n] or -1
+            if idx < 0 and p.cur >= 0 and unmet > 0 and not rest[raw(p.cur).id] then
+                idx, unmet = p.cur, unmet - p.tiles
+            end
             if p.b.plant_id[s] ~= idx then
                 out.changed = out.changed + 1
-                if not dry then p.b.plant_id[s] = idx end
+                table.insert(sets, {b = p.b, s = s, idx = idx})
             end
             if k == 0 then
                 if idx < 0 then out.fallow = out.fallow + 1 else out.tiles = out.tiles + p.tiles end
@@ -145,6 +170,7 @@ function fields(a)
         end
     end
     if not dry then
+        for _, w in ipairs(sets) do w.b.plant_id[w.s] = w.idx end
         data.ai = true
         U.site_put(B.FARM_CROPS_KEY, data)
     end
@@ -171,7 +197,8 @@ local function each_place(f)
     local M = reqscript('ai-military')
     for sid in pairs(M.ai_uniforms()) do
         local sq = df.squad.find(tonumber(sid) or -1)
-        for i, pos in ipairs(sq and sq.positions or {}) do
+        for i = 0, (sq and #sq.positions or 0) - 1 do
+            local pos = sq.positions[i]
             local hf = pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
             local u = hf and df.unit.find(hf.unit_id)
             if u and dfhack.units.isActive(u) and not dfhack.units.isDead(u) then
@@ -184,7 +211,7 @@ local function each_place(f)
                     if have == 0 then given = false end
                     if have == 0 and not worn[part[2]] then bare = true end
                 end
-                f(sid .. ':' .. (i - 1), pos, u, bare, given)
+                f(sid .. ':' .. i, pos, u, bare, given)          -- (i from 0: a DF vector)
             end
         end
     end
@@ -220,8 +247,11 @@ function dress(a, count_only)
                 out.back = out.back + 1
                 if not dry then pos.equipment.flags.replace_clothing = true; over[key] = nil end
             else
-                if not dry then pos.equipment.flags.replace_clothing = false end      -- (a new uniform set it again)
                 out.over = out.over + 1
+                if pos.equipment.flags.replace_clothing then          -- (a new uniform set it again)
+                    out.due = out.due + 1
+                    if not dry then pos.equipment.flags.replace_clothing = false end
+                end
             end
         elseif not off and bare and now - SEEN[key] >= BARE_DAYS * DAY and pos.equipment.flags.replace_clothing then
             out.due = out.due + 1
@@ -256,7 +286,8 @@ local function empty_bin(it)
     return #dfhack.items.getContainedItems(it) == 0
 end
 
--- {full = the piles full with no bin on them, empty = empty bins off every pile, made}
+-- {full = the piles full with no bin on them, empty = empty bins in no use (on no pile, or on
+-- one that takes no bins and only stores them), made}
 local function bin_state()
     local piles, out = {}, {full = 0, empty = 0, piles = 0, made = 0, list = {}}
     for _, sp in ipairs(df.global.world.buildings.other.STOCKPILE) do
@@ -284,7 +315,9 @@ local function bin_state()
     for _, it in ipairs(df.global.world.items.other.BIN) do
         if empty_bin(it) then
             local b = dfhack.buildings.findAtTile(xyz2pos(dfhack.items.getPosition(it)))
-            if not (b and b:getType() == df.building_type.Stockpile and goods_pile(b)) then out.empty = out.empty + 1 end
+            if not (b and b:getType() == df.building_type.Stockpile and (goods_pile(b) or b.storage.max_bins > 0)) then
+                out.empty = out.empty + 1
+            end
         end
     end
     for _, id in ipairs(store(BINS_KEY)) do if df.building.find(id) then out.made = out.made + 1 end end
@@ -342,10 +375,28 @@ end
 
 ---------------------------------------------------------------------------
 -- A grazer without grass, the hungriest first: never a pet, a war or hunting animal, a named
--- one, one the AI keeps, or the last male or female of its kind.
+-- one, one the AI keeps, or the last male or female of its kind; and only one that has itself
+-- gone a.days without a pasture.
 ---------------------------------------------------------------------------
 
-function cull(a)
+local BARE_KEY = 'ai-overseer/grazers-bare'      -- unit id -> the tick it was first seen without a pasture
+
+-- Every grazer without a pasture and since when; those that got one, died or left are forgotten.
+local function bare_since(units, now)
+    local old, new, changed = store(BARE_KEY), {}, false
+    for _, u in ipairs(units) do
+        local key = tostring(u.id)
+        local at = tonumber(old[key])
+        if not at or at > now then at, changed = now, true end
+        new[key] = at
+    end
+    for key in pairs(old) do if new[key] == nil then changed = true end end
+    if changed then U.site_put(BARE_KEY, new) end
+    return new
+end
+
+-- The ones the butcher may have, each with the days it has gone without: {{u, days}, ...}.
+local function spare_grazers()
     local H, S = reqscript('ai-herd'), reqscript('ai-society')
     local kept = H.kept_all()
     local n = {}
@@ -355,13 +406,26 @@ function cull(a)
             n[k] = (n[k] or 0) + 1
         end
     end
-    local best, most
-    for _, u in ipairs(S.unpastured_grazers()) do
-        if u.flags2.slaughter then return {ok = false, rejected = true, error = 'one already waits for the butcher'} end
-        if not kept[u.id] and not dfhack.units.isWar(u) and not dfhack.units.isHunter(u) and not dfhack.units.isPet(u)
+    local list, now, out, waiting = S.unpastured_grazers(), now_tick(), {}, false
+    local since = bare_since(list, now)
+    for _, u in ipairs(list) do
+        if u.flags2.slaughter then waiting = true
+        elseif not kept[u.id] and not dfhack.units.isWar(u) and not dfhack.units.isHunter(u) and not dfhack.units.isPet(u)
                 and not u.name.has_name and dfhack.units.isAdult(u) and (n[u.race .. ':' .. u.sex] or 0) > 1 then
-            local hunger = u.counters2.hunger_timer
-            if not most or hunger > most then best, most = u, hunger end
+            table.insert(out, {u = u, days = (now - since[tostring(u.id)]) // DAY})
+        end
+    end
+    return out, waiting
+end
+
+function cull(a)
+    local list, waiting = spare_grazers()
+    if waiting then return {ok = false, rejected = true, error = 'one already waits for the butcher'} end
+    local best, most
+    for _, r in ipairs(list) do
+        if r.days >= (tonumber(a.days) or CULL_DAYS) then
+            local hunger = r.u.counters2.hunger_timer
+            if not most or hunger > most then best, most = r.u, hunger end
         end
     end
     if not best then return {ok = false, rejected = true, error = 'no spare grazer without grass'} end
@@ -381,6 +445,11 @@ function report()
     if ok then out.dress.over = out.dress.over + d.back end
     local okb, b = pcall(bin_state)
     out.bins = okb and {full = b.full, empty = b.empty, piles = b.piles, made = b.made} or {error = tostring(b):sub(1, 120)}
+    local okh, spare, waiting = pcall(spare_grazers)
+    if okh then
+        out.herd = {days = {}}
+        if not waiting then for _, r in ipairs(spare) do table.insert(out.herd.days, r.days) end end
+    else out.herd = {error = tostring(spare):sub(1, 120)} end
     CACHE = {out = out, t = now}
     return out
 end

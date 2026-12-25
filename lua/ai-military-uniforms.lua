@@ -122,6 +122,12 @@ function pick_template(names, kind, ranged)
     return best
 end
 
+-- (0.110) over(squad id, place): the uniform is worn over clothes there by ai-feat-stores' choice
+local function over_test()
+    local ok, D = pcall(reqscript, 'ai-feat-stores')
+    return ok and type(D) == 'table' and D.over_clothes or function() return false end
+end
+
 local function clear_uniform(pos)
     for cat = 0, df.uniform_category._last_item do
         local v = pos.equipment.uniform[cat]
@@ -134,7 +140,7 @@ local function clear_uniform(pos)
 end
 
 local function apply_template(uf, sq)
-    local n, rc_err = 0, nil
+    local n, rc_err, over = 0, nil, over_test()
     for p = 0, #sq.positions - 1 do
         local pos = sq.positions[p]
         clear_uniform(pos)
@@ -162,7 +168,8 @@ local function apply_template(uf, sq)
         -- a pig tail shoe keeps the steel one off (region2: 30 on duty, none
         -- armed or helmed; uniform-unstick: "... blocking a missing uniform item")
         -- (13c) a DF without the flag: said in the result (it was silently skipped)
-        local okr, err = pcall(function() pos.equipment.flags.replace_clothing = true end)
+        -- (0.110) but for the man this file's replace_clothing leaves in his clothes
+        local okr, err = pcall(function() pos.equipment.flags.replace_clothing = not over(sq.id, p) end)
         if not okr then rc_err = tostring(err):sub(1, 120) end
         pcall(function() pos.equipment.nickname = uf.name end)
     end
@@ -216,9 +223,7 @@ end
 -- Returns how many positions changed.
 function replace_clothing(dry_run)
     local mine, n = ai_uniforms(), 0
-    -- (0.110) but for the man who would go bare (ai-feat-stores)
-    local okd, D = pcall(reqscript, 'ai-feat-stores')
-    local over = okd and type(D) == 'table' and D.over_clothes or function() return false end
+    local over = over_test()                 -- (0.110) but for the man who would go bare
     for key in pairs(mine) do
         local sq = fort_squad(tonumber(key))
         if sq then

@@ -393,7 +393,7 @@ def _cavern_farm_rule(s, pv, cfg, citizens, proposals, notes, memory, rules_) ->
     if seeds < cfg["seeds_per_plot"]:
         return
     from planner_farms import farm_plots_live, drink_known_short
-    under = sum(_int(p.get("tiles")) for p in farm_plots_live(s) if p.get("underground") and not p.get("dead"))
+    under = sum(_int(p.get("tiles")) for p in farm_plots_live(s, cfg) if p.get("underground") and not p.get("dead"))
     short = food_per_dwarf(s) < cfg["found_food_per_dwarf"] or drink_known_short(s, cfg)
     failed = bool(getattr(memory, "farm_failure", "")) if memory is not None else False
     if not (failed or (under == 0 and short)):
