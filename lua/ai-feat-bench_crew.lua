@@ -8,7 +8,14 @@ PART_VERSION = '0.110.0'
 -- (as the digging crew, ai-feat-dig_crew, and the halls' finishers, ai-feat-showhalls; never the same dwarves).
 -- Nobody else loses the work: a crew is there besides, and grows skilled at it.
 --
---   action bench_crew  {smith = 0-3, mason = 0-3, cook = 0-3, weaver = 0-3, dry_run}: how many of each; 0 lets them go
+--   action bench_crew  {smith = 0-3, mason, cook, weaver, crafter, farmhand, hauler, dry_run}: how many of each; 0 lets them go
+--   (0.111) A mason no longer smooths: STONECUTTER is DF 53's smoothing too, 3,000 tiles of it stood open and two of three
+--   places went to it. New: a crafter (wooden and bone bolts), a farmhand (milking, shearing, milling, cheese) and haulers,
+--   who only haul: 127 haul jobs waited, 9 were taken, and none of the 25 who may haul was free (fort B, 25 Dec 2026).
+--   action bench_free  {squad_id, dry_run}: a squad on "Ready" for its month of work trains in no room meanwhile. DF's
+--   soldiers off duty drill alone in their barracks rather than work while they may (the wiki's Scheduling page). Its
+--   gear stays there; `ensure` gives the room back once the squad is on another routine, at a halt too.
+--   section bench_crew.ready {n, job, busy, drill, none}: what the men of squads on Ready were seen at (summed looks)
 --   section bench_crew {want = {smith = n}, members = {{id, name, trade, skill, days, job}}, looks = {all, bench, idle, need, other}}
 -- The best at the trade first, then he who does least else. Never the last who can brew, plant or cook, nor one with
 -- an office, a post, a mood, a wound or a mark of yours. `ensure` sees that DF's new reckonings give nobody his other
@@ -23,12 +30,16 @@ DAY = 1200
 TRADES = {
     smith = {labors = {'FORGE_WEAPON', 'FORGE_ARMOR', 'FORGE_FURNITURE', 'METAL_CRAFT', 'SMELT', 'BURN_WOOD'},
              skills = {'FORGE_WEAPON', 'FORGE_ARMOR', 'FORGE_FURNITURE', 'METALCRAFT', 'SMELT'}},
-    mason = {labors = {'STONE_CARVER', 'STONECUTTER', 'STONE_CRAFT', 'MECHANIC'}, skills = {'CARVE_STONE', 'CUT_STONE', 'MASONRY', 'MECHANICS'}},
+    mason = {labors = {'STONE_CARVER', 'STONE_CRAFT', 'MECHANIC'}, skills = {'CARVE_STONE', 'STONECRAFT', 'MECHANICS'}},
     cook = {labors = {'COOK', 'BREWER'}, skills = {'COOK', 'BREWING'}},
     weaver = {labors = {'WEAVER', 'CLOTHESMAKER', 'PROCESS_PLANT', 'LEATHER', 'TANNER', 'SPINNER'},
               skills = {'WEAVING', 'CLOTHESMAKING', 'LEATHERWORK', 'TANNER'}},
+    crafter = {labors = {'WOOD_CRAFT', 'BONE_CARVE'}, skills = {'WOODCRAFT', 'BONECARVE'}},
+    farmhand = {labors = {'MILK', 'SHEARER', 'MILLER', 'MAKE_CHEESE'}, skills = {'MILK', 'SHEARING', 'MILLING', 'CHEESEMAKING'}},
+    hauler = {labors = {'HAUL_STONE', 'HAUL_WOOD', 'HAUL_BODY', 'HAUL_FOOD', 'HAUL_REFUSE', 'HAUL_ITEM', 'HAUL_FURNITURE',
+                        'HAUL_ANIMALS', 'HAUL_TRADE', 'HAUL_WATER'}, skills = {}},     -- (no skill: he whom no bench misses)
 }
-ORDER = {'cook', 'smith', 'mason', 'weaver'}
+ORDER = {'cook', 'smith', 'mason', 'weaver', 'crafter', 'farmhand', 'hauler'}
 KEEPS = {DIAGNOSE = true, SURGERY = true, BONE_SETTING = true, SUTURING = true, DRESSING_WOUNDS = true,
          FEED_WATER_CIVILIANS = true, RECOVER_WOUNDED = true, PULL_LEVER = true}
 VITAL = {'BREWER', 'PLANT', 'COOK'}
@@ -262,6 +273,103 @@ function refresh(dry)
     return count, plan, true
 end
 
+-- --- a squad's month of work (0.111) -----------------------------------------------------
+
+FREE_KEY = 'ai-overseer/bench-free'      -- {[squad id] = {[zone id] = the uses its row had}}
+TRAIN = 2                                -- squad_use_flags.train
+GAME.squad = function(id) return df.squad.find(id) end
+GAME.squads = function() local f = U.fort_entity() return f and f.squads or {} end
+GAME.routine = function(sq) return tostring(df.global.plotinfo.alerts.routines[sq.cur_routine_idx].name) end
+GAME.rooms = function()
+    local out = {}
+    for _, b in ipairs(df.global.world.buildings.other.ACTIVITY_ZONE) do
+        if b.type == df.civzone_type.Barracks or b.type == df.civzone_type.ArcheryRange then table.insert(out, b) end
+    end
+    return out
+end
+GAME.use = function(squad, zone, uses) return dfhack.military.updateRoomAssignments(squad, zone, uses) end
+
+local function freed_state()
+    local d = U.site_get(FREE_KEY, {})
+    return type(d) == 'table' and d or {}
+end
+
+-- does this room still count as the squad's (ai-military-duty: else it would be given back the same day)?
+function freed(squad, zone)
+    local ok, yes = pcall(function() return freed_state()[tostring(squad)][tostring(zone)] ~= nil end)
+    return ok and yes
+end
+
+local function is_ready(sq)
+    local ok, r = pcall(GAME.routine, sq)
+    return ok and r:lower() == 'ready'
+end
+
+function rooms_back()
+    local d = freed_state()
+    if next(d) == nil then return end
+    local halted, dirty = GAME.halted(), false
+    for k, rooms in pairs(d) do
+        local sq = GAME.squad(tonumber(k))
+        if not sq then d[k] = nil dirty = true
+        elseif halted or not is_ready(sq) then
+            local here, kept = {}, nil
+            for _, b in ipairs(GAME.rooms()) do here[tostring(b.id)] = true end
+            for z, uses in pairs(rooms) do
+                if here[z] and not pcall(GAME.use, tonumber(k), tonumber(z), uses) then kept = kept or {}; kept[z] = uses end
+            end
+            d[k] = kept
+            dirty = true
+        end
+    end
+    if dirty then U.site_put(FREE_KEY, d) end
+end
+
+function act_free(a)
+    local id = math.tointeger(a.squad_id)
+    local sq = id and GAME.squad(id)
+    if not sq then return no('bench_free: no such squad') end
+    if not is_ready(sq) then return no('bench_free: only a squad on Ready') end
+    local d, rooms = freed_state(), {}
+    if d[tostring(id)] then return no('bench_free: its rooms are free of it already') end
+    for _, b in ipairs(GAME.rooms()) do
+        for _, info in ipairs(b.squad_room_info) do
+            local w = info.squad_id == id and info.mode.whole or 0
+            if w // TRAIN % 2 == 1 then rooms[tostring(b.id)] = w end
+        end
+    end
+    if next(rooms) == nil then return no('bench_free: it trains in no room') end
+    if a.dry_run then return {ok = true, dry_run = true} end
+    d[tostring(id)] = rooms                   -- (on record first: a crash between leaves no squad without its room)
+    if U.site_put(FREE_KEY, d) ~= true then return {ok = false, error = 'could not save it with the fort'} end
+    local n = 0
+    for z, uses in pairs(rooms) do if pcall(GAME.use, id, tonumber(z), uses - TRAIN) then n = n + 1 end end
+    return {ok = n > 0, rooms = n, error = n == 0 and 'the game refused' or nil}
+end
+
+READY = READY or {n = 0, job = 0, busy = 0, drill = 0, none = 0}
+function look_ready()
+    if GAME.halted() then return end
+    for _, id in ipairs(GAME.squads()) do
+        local sq = GAME.squad(id)
+        if sq and is_ready(sq) then
+            for _, p in ipairs(sq.positions) do
+                local hf = p.occupant ~= -1 and df.historical_figure.find(p.occupant)
+                local u = hf and GAME.unit(hf.unit_id)
+                if u then
+                    local at = 'none'
+                    if u.job.current_job then
+                        local name = tostring(df.job_type[u.job.current_job.job_type])
+                        at = NEEDS[name] and 'busy' or 'job'
+                    elseif #u.social_activities > 0 then at = 'busy'
+                    elseif #u.individual_drills > 0 then at = 'drill' end
+                    READY.n, READY[at] = READY.n + 1, READY[at] + 1
+                end
+            end
+        end
+    end
+end
+
 local function any(d)
     for _, n in pairs(d.want) do if (tonumber(n) or 0) > 0 then return true end end
     return next(d.members) ~= nil
@@ -279,6 +387,7 @@ local function look()
                 return tostring(df.job_type[j.job_type]), dfhack.job.getHolder(j)
             end)
             local class = ok and (not name and 'idle' or NEEDS[name] and 'need' or at and 'bench' or 'other') or 'other'
+            if class == 'other' and trade == 'hauler' then class = 'bench' end      -- (his work has no bench)
             if class == 'idle' then
                 local okb, busy = pcall(function() return #u.social_activities > 0 end)
                 if okb and busy then class = 'need' end
@@ -293,6 +402,8 @@ local function look()
 end
 
 function ensure()
+    pcall(rooms_back)
+    pcall(look_ready)
     local d = state()
     if not any(d) then return end
     if GAME.halted() then
@@ -307,7 +418,9 @@ end
 
 function section()
     local d, now = state(), GAME.tick()
-    local out = {want = {}, members = {}, leaked = S.leaked, looks = {all = 0, bench = 0, idle = 0, need = 0, other = 0}}
+    local gone = {}
+    for k in pairs(freed_state()) do table.insert(gone, tonumber(k)) end
+    local out = {ready = READY, freed = #gone > 0 and gone or nil, want = {}, members = {}, leaked = S.leaked, looks = {all = 0, bench = 0, idle = 0, need = 0, other = 0}}
     for _, t in ipairs(ORDER) do out.want[t] = tonumber(d.want[t]) or 0 end
     for k, m in pairs(d.members) do
         local u = GAME.unit(tonumber(k))
@@ -345,8 +458,8 @@ end
 
 FEATURE = {
     name = 'bench_crew',
-    actions = {bench_crew = act},
-    dry_ok = {'bench_crew'},
+    actions = {bench_crew = act, bench_free = act_free},
+    dry_ok = {'bench_crew', 'bench_free'},
     sections = {bench_crew = section},
     ensure = ensure,
 }

@@ -186,6 +186,7 @@ def ledger_rule(s, ctx, proposals, notes) -> None:
 def record(action: dict, reply: dict, memory, now: int) -> None:
     stock_word.record(action, reply, memory, now)
     order_life.record(action, reply, memory, now)
+    bench_crew.record(action, reply, memory, now)
     order_life.note_gate(action, reply, memory, now)
     if action.get("type") != "orders_first" or action.get("dry_run") or _d(reply).get("ok") is not True:
         return
@@ -203,16 +204,17 @@ FEATURE = {
               ("late", armoury.melt_rule), ("late", armoury.flask_rule), ("late", armoury.say),
               ("filter", order_life.cause_filter)],
     "classes": {RULE: "survival", "donow_mode": "survival", "stock_word": "survival", "stock_look": "expansion",
-                "order_over": "survival", "meal_gate": "survival", "bench_crew": "survival", "bench_turn": "survival",
+                "order_over": "survival", "meal_gate": "survival", "bench_crew": "survival", "bench_turn": "survival", "bench_free": "survival",
                 "melt_spare": "survival", "melt_now": "survival", "flask_metal": "survival"},
     "sections": {"do_now": {}, "stock_word": {}, "bench_crew": {}},
     "words": {"orders_first": "a needed job that stood at its bench goes first",
               "donow_mode": "how jobs done before others are counted",
               "melt_spare": "arms nobody takes, marked to melt",
               "bench_crew": "who works at the benches and does nothing else",
+              "bench_free": "a squad at work for a month has no room to drill in",
               "stock_look": "look why a heap is turned down"},
-    "themes": {k: "the work orders kept moving" for k in (RULE, "donow_mode", "stock_word", "stock_look", "order_over", "meal_gate", "bench_crew", "bench_turn")}
+    "themes": {k: "the work orders kept moving" for k in (RULE, "donow_mode", "stock_word", "stock_look", "order_over", "meal_gate", "bench_crew", "bench_turn", "bench_free")}
     | {k: "the soldiers' arms" for k in ("melt_spare", "melt_now", "flask_metal")},
-    "limit_exempt": [RULE, "stock_word", "stock_look", "order_over", "bench_crew", "bench_turn", "melt_spare"],             # once a day, and it adds no work: no place taken from the fort's
+    "limit_exempt": [RULE, "stock_word", "stock_look", "order_over", "bench_crew", "bench_turn", "bench_free", "melt_spare"],             # once a day, and it adds no work: no place taken from the fort's
     "record": record,
 }

@@ -278,6 +278,7 @@ def _():
     later = copy.deepcopy(s)
     later["date"]["tick"] += 30 * TICKS_PER_DAY
     m.census["tick"] = abs_tick(later)
+    m.ext["disposal"] = {"seen_on": {"gather_refuse": abs_tick(s) + TICKS_PER_DAY}}      # (0.111: it was on, then somebody set it off)
     got, notes = run(later, m)
     assert "disposal_orders" not in got and any("left as you set it" in n for n in notes), notes
 

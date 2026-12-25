@@ -225,6 +225,26 @@ def _standing_key(standing: dict, name: str) -> str | None:
     return None
 
 
+def _refuse_again(s: dict, cfg: dict, memory, now: int, order: str, is_on: bool, asked) -> bool:
+    """(0.111) An order the AI switched on and that is off again: ours to switch on once more?
+
+    B's copy (25 Dec 2026) was an autosave from before the switch: the book said "switched on", DF said off, and "left as
+    you set it" left 34 marked things outside for good. The same comes after every crash and every older save loaded. In a
+    run with nobody at the keyboard no player set it: asked again after disposal_again_days. With a player: only while
+    the order was never seen on after it was asked (then it was lost with a save, not set by them).
+    disposal_again_on off: as before."""
+    if memory is None or not cfg.get("disposal_again_on", True):
+        return False
+    seen = memory.ext.setdefault("disposal", {}).setdefault("seen_on", {})
+    if is_on:
+        seen[order] = now
+        return False
+    if asked is None or 0 <= now - asked < int(cfg.get("disposal_again_days", 2)) * TICKS_PER_DAY:
+        return False
+    at = seen.get(order)
+    return s.get("unattended") is True or not isinstance(at, int) or not asked <= at <= now
+
+
 def _unknown_reachable(fb: dict, reason: dict) -> tuple[int, str]:
     """(0.105.28) The forbidden items of no game reason the fort can reach
     outside the caverns (census forbidden.unknown_reachable), and where they
@@ -317,8 +337,10 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     # 1. the game's refuse order: the haulers take corpses and remains to the refuse pile.
     # The dead-items orders stay as they are (the rules below unforbid instead)
     key = _standing_key(st_, "gather_refuse")
+    if key is not None:
+        again = _refuse_again(s, cfg, memory, now, "gather_refuse", bool(st_.get(key)), last("disposal_orders"))
     if key is not None and not st_.get(key):
-        if last("disposal_orders") is None:
+        if last("disposal_orders") is None or again:
             proposals.append(Proposal("disposal_orders", {"type": "set_standing_orders", "orders": {key: 1}},
                                       "the game's standing order to gather refuse is off, so corpses and remains "
                                       "lie where they fell: switch it on", 6))
@@ -372,6 +394,7 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     reach = _outside_danger(s, dis, cfg)
     t_on, t_off = last("disposal_outside"), last("disposal_outside_off")
     ai_on = t_on is not None and (t_off is None or t_off < t_on)
+    again_out = okey is not None and _refuse_again(s, cfg, memory, now, "gather_refuse_outside", bool(st_.get(okey)), t_on)
     if okey is not None and st_.get(okey) and ai_on and (reach or out_n == 0):
         proposals.append(Proposal("disposal_outside_off", {"type": "set_standing_orders", "orders": {okey: 0}},
                                   ("a danger can reach the dwarves" if reach else
@@ -382,7 +405,7 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
             and any(isinstance(z, dict) for z in _l(dis.get("dump_zones")))):
         # (merge) after the AI's own switch-off, two days clear before on again: a danger
         # seen and gone each cycle doesn't flip the order every cycle
-        if t_on is None or (t_off is not None and t_off >= t_on
+        if t_on is None or again_out and (t_off is None or t_off < t_on) or (t_off is not None and t_off >= t_on
                             and not 0 <= now - t_off < cfg.get("disposal_outside_rearm_ticks", 600)):
             proposals.append(Proposal("disposal_outside", {"type": "set_standing_orders", "orders": {okey: 1}},
                                       f"{out_n} items marked for the garbage dump lie outside and the game's "
