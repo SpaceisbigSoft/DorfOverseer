@@ -29,7 +29,7 @@ from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, player_rules, queued, reachable_threats
 from util import int_or_none as _int
 
-__all__ = ["CONFIG", "door_rule", "heard", "how", "note", "owned", "public_ids", "public_rule", "record", "shut_cause", "stand_of"]
+__all__ = ["CONFIG", "door_rule", "heard", "how", "note", "owned", "private_deep", "public_ids", "public_rule", "record", "shut_cause", "stand_of"]
 
 CONFIG = {
     "taverns_on": True,                # off: the doors as planner_visitors has them, no second tavern
@@ -380,6 +380,29 @@ def _ways(memory, traits: dict, citizens: int, toward) -> dict:
     if toward:
         out["dirs"] = list(dict.fromkeys([toward] + _l(out.get("dirs"))))[:4]
     return out
+
+
+def private_deep(s: dict, ctx, proposals: list, notes: list) -> None:
+    """With a tavern for visitors by the way in, the citizens' own is dug among the fort's halls: the custom that puts a
+    trading fort's tavern by the gate (customs.market_gate) is not theirs then."""
+    if how(s, ctx.memory) != "public":
+        return
+    for p in proposals:
+        a = p.action
+        if a.get("type") != "start_project" or a.get("kind") != "tavern" or "market_gate" not in _l(a.get("customs")):
+            continue
+        import masterplan
+        from culture import new_history, profile_from
+        t = dict(_traits(s))
+        t["outsiders"] = min(t.get("outsiders", 0) or 0, 49)          # (market_gate asks for Outsiders 50)
+        h = masterplan.hint(ctx.memory, "tavern", traits=t, profile=profile_from(t, ctx.memory.culture or new_history()),
+                            action=a, citizens=max(1, int(_d(s.get("dwarves")).get("total") or 0)))
+        a["customs"] = [c for c in a["customs"] if c != "market_gate"]
+        if h:
+            doors = _d(a.get("plan")).get("doors")
+            a["plan"] = dict(h, doors=doors) if doors else h
+        else:
+            a.pop("plan", None)
 
 
 def _supply(s: dict, ctx, levels: list, proposals: list) -> None:

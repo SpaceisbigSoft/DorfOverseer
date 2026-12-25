@@ -139,6 +139,21 @@ reads as `ai`, its default then).
   key reads `hallway`, and only its next levels change, never a standing
   one. From outside: `{"rules": {"floor_layout": "classic"}}`. No preset
   sets it. See [building.md](building.md), "Hallway-first floors".
+- **Taverns:** (`taverns`, 0.110; beside the fort's goal) who may come in.
+  *private* (the default): every tavern, temple, library and guildhall is for
+  the citizens only; artifact hunters, spies and hidden weres come as visitors.
+  *private and one public* (`public`): the taverns that stand stay private and
+  the AI digs one more for visitors, by the way in and away from the bedrooms,
+  tombs, cells and shown artifacts, with its own keeper, goblets and drink. No
+  artifact is shown in it. It begins at 60 citizens, once the citizens have a
+  tavern of their own; while it waits, a note says for what. *open to all
+  visitors* (`open`; the Monastery preset brings it): taverns, temples and
+  libraries let everybody in, guildhalls the residents; not in a fort that
+  keeps to itself (Outsiders -50 or lower). In both, a danger, a werebeast
+  known among the visitors, a heist or a visitor's killing shuts those doors
+  to visitors for a while (residents may stay). A door you change yourself on
+  DF's location screen is left so until this line is changed. From outside:
+  `{"rules": {"taverns": "public"}}`.
 - **DF pop cap from Growth/Maintain** (on): the AI sets DF's population cap,
   which decides how many migrants come, to the Growth target, or to the held
   size under Maintain. It lasts for the session; the AI sets it again after a

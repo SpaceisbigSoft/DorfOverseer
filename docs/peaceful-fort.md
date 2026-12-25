@@ -4,6 +4,12 @@ Every fort watched since 5 December was the same War-hold, shut to visitors. The
 forts is the **Monastery**: guests welcome (Outsiders +60), Welfare +80, Piety +150, few soldiers (Militarism -60),
 attack policy "never", ruler's charter "The Abbot", scripted (no tokens). It is founded once and goes on every night.
 
+Its doors are open (the owner, 25 Dec): the preset sets the Rules line "Taverns" to *open to all visitors*, so its taverns,
+temples and libraries let everybody in and its guildhalls the residents. There is no switch to remember. A heist shuts them
+four weeks (the library stays open), a visitor's killing four weeks with the library, a danger or a known were until a week
+after it was last seen, the mayor swamped by visitors eight weeks. No artifact is shown in a room visitors enter. The other
+forts stay as they are, citizens only.
+
 It is played in folder **D** (`DF-AI-D`, the game `D:\DF-D`), which has rested since 23 December, so A, B, C and F
 keep their old forts. D's old fort is moved aside, not deleted. With another letter in place of D it goes the same way.
 
@@ -30,7 +36,7 @@ python "$Tools\six_forts.py" --only D --as B --apply
 python "$Tools\six_forts.py" --only D --as B --check
 ```
 
-   Right: `config.json ready`, `D = Monastery`, the keeper gave it `Monastery`. Seed, charter and the report's preset
+   Right: `config.json ready`, `D = Monastery`, the keeper gave it `Monastery`. Seed, doors ("open"), charter and the report's preset
    show "none yet" until the first season is written. Then stop the keeper (S in its window) and close the game.
 
 ## Every night from then on
@@ -51,6 +57,7 @@ says what is in the way and starts nothing.
   when the fort was founded.
 - `python "$Tools\fort_differences.py" --fort A="$HOME\Documents\DF-AI" --fort D="$HOME\Documents\DF-AI-D"`: each part
   should beat the twins' figure beside it.
+- `its doors (Rules, "Taverns"): open`, and in the report `locations`: VISITORS_ALLOWED at each tavern, temple and library.
 - What to look for, since no fort has shown it on this code: petitions answered or left lying; guests, performers and
   scholars coming; quarrels and thefts by guests; three guards and nobody attacking: what a siege does then.
 

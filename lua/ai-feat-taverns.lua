@@ -96,6 +96,15 @@ local function near(a, b)
     return a.z == b.z and a.x1 - APART <= b.x2 and a.x2 + APART >= b.x1 and a.y1 - APART <= b.y2 and a.y2 + APART >= b.y1
 end
 
+-- The ground round the public taverns, for the builder: no later level (a dormitory, a vault) is dug beside one.
+function boxes()
+    local out = {}
+    for _, r in ipairs(levels()) do
+        table.insert(out, {x1 = r.x1 - APART, y1 = r.y1 - APART, x2 = r.x2 + APART, y2 = r.y2 + APART, z = r.z})
+    end
+    return out
+end
+
 -- What of the inner halls lies beside the box, or nil. Throws when it can't be read: no level then.
 function inner_beside(box)
     for _, p in ipairs(B().load_projects().list) do

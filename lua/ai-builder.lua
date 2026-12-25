@@ -642,6 +642,7 @@ end
 -- and all their ground, for a search that keeps clear of boxes: added to `list`, which is returned
 function add_work_boxes(list)
     pcall(function() for _, b in ipairs(reqscript('ai-feat-works_finish').boxes()) do table.insert(list, b) end end)
+    pcall(function() for _, b in ipairs(reqscript('ai-feat-taverns').boxes()) do table.insert(list, b) end end)   -- (0.110) no room beside the visitors'
     return list
 end
 

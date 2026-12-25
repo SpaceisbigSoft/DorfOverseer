@@ -15,7 +15,7 @@ def _note(s, memory, cfg):
 FEATURE = {
     "name": "taverns",
     "config": _t.CONFIG,
-    "rules": [("needs", _t.door_rule), ("works", _t.public_rule)],
+    "rules": [("needs", _t.door_rule), ("works", _t.public_rule), ("filter", _t.private_deep)],
     "classes": {"taverns_doors": "survival", "taverns_public": "expansion", "taverns_drink": "expansion",
                 "taverns_goblets": "expansion", "public_tavern": "expansion", "tavern_drink": "expansion"},
     "sections": {"taverns": {}},
