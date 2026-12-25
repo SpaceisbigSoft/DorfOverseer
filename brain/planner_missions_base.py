@@ -97,6 +97,20 @@ def _squad_free(q: dict, away: dict) -> str | None:
     return None
 
 
+def armed_home(s: dict, without=()) -> int:
+    """(0.110) Soldiers with a weapon who are at home and stay: no squad of `without`, none under a
+    mission's controller (set up counts as gone), none away or off the map. What wasn't read counts as none."""
+    rows, n = _away_squads(s), 0
+    for q in _l(_d(s.get("military")).get("squads")):
+        q = _d(q)
+        a = _d(rows.get(q.get("id")))
+        if q.get("id") in without or _int(a.get("controller")) is not None:
+            continue
+        there = (_int(q.get("members")) or 0) - (_int(a.get("away")) or 0) - (_int(a.get("gone")) or 0)
+        n += max(0, min(there, _int(_d(q.get("power")).get("armed")) or 0))
+    return n
+
+
 def sendable_squads(s: dict, cfg: dict = PLANNER_CONFIG, ignore_pets: bool = False) -> tuple[list, int, int]:
     """(squads, soldiers sent, reserve): whole squads that may go, the
     strongest first, while the soldiers left home stay at the reserve or
@@ -109,18 +123,23 @@ def sendable_squads(s: dict, cfg: dict = PLANNER_CONFIG, ignore_pets: bool = Fal
     squads = [q for q in _l(mil.get("squads")) if isinstance(q, dict) and q.get("id") is not None]
     away = _away_squads(s)
     reserve = mission_reserve(s, cfg)
-    home = _soldiers(s) - sum(_int(_d(a).get("away")) or 0 for a in away.values())
+    out_now = sum(_int(_d(a).get("away")) or 0 for a in away.values())
+    # (0.110) one on a squad's roll but gone from the map (left, sent away) guards nothing
+    lost = {k: _int(_d(a).get("gone")) or 0 for k, a in away.items()}
+    home = _soldiers(s) - out_now - sum(lost.values())
     free = [q for q in squads if _squad_free(q, away) is None
             and (ignore_pets or not stuck_pets(s, [q["id"]]))]
     # (0.106 missions) never more than a third of the army away, whatever the sliders say
-    gone = _soldiers(s) - home
+    gone = out_now
     most = int(_soldiers(s) * float(cfg.get("missions_away_share", 1 / 3)) + 1e-9) if on("missions_away_cap", cfg) else 10 ** 6
     free.sort(key=lambda q: (-float(_d(q.get("power")).get("power") or 0), -(_int(q.get("members")) or 0),
                              q.get("id")))
     out, sent = [], 0
     for q in free:
-        n = _int(q.get("members")) or 0
-        if home - sent - n >= reserve and gone + sent + n <= most:
+        n = max(0, (_int(q.get("members")) or 0) - lost.get(q["id"], 0))
+        # (0.110) and three of those who stay hold a weapon: recruits without one are no guard
+        if home - sent - n >= reserve and gone + sent + n <= most \
+                and armed_home(s, {x["id"] for x in out} | {q["id"]}) >= int(cfg.get("guard_min_soldiers", 3)):
             out.append(q)
             sent += n
     if sent < cfg["mission_min_soldiers"]:

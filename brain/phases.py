@@ -131,7 +131,8 @@ def judge(state: dict, memory, events: list[dict] | None = None) -> str:
     ph = _state(memory)
     now = _now(state)
     today = now // DAY
-    pop = _d(state.get("dwarves")).get("total") or 0
+    from fort_people import fort_people
+    pop = fort_people(state) or 0            # (0.110) a squad out makes no founding fort
     # a siege: an invasion seen lately, or threats able to reach the dwarves
     # (an older save: forget invasions and danger days that haven't happened yet)
     ph["invasions"] = [t for t in ph.get("invasions") or [] if isinstance(t, int) and t <= now]

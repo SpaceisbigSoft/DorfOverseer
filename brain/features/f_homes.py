@@ -4,6 +4,7 @@ from __future__ import annotations
 import planner_clothes as cl
 import planner_comfort as pc
 import planner_minds as pm
+import planner_petitions as pt
 from planner_core import MULTI_PER_CYCLE, PLANNER_CONFIG, STUCK_HOLD_EXEMPT
 
 # several dwarves in one cycle (one each at most with homes_stress off: the rules give one)
@@ -58,6 +59,7 @@ def _record(action, reply, memory, now):
 def _note(s, memory, cfg):
     pc.note_homes(s, memory, cfg)
     pc.note_temple(s, memory, cfg)
+    pt.note_petitions(s, memory, cfg)
 
 
 def _journal(s, memory):
@@ -66,7 +68,7 @@ def _journal(s, memory):
 
 FEATURE = {
     "name": "homes",
-    "config": dict(pc.CONFIG, **pm.CONFIG, **cl.HOMES_CONFIG, homes_furniture_cooldown_ticks=1200, homes_temple_cooldown_ticks=7 * 1200,
+    "config": dict(pc.CONFIG, **pm.CONFIG, **pt.CONFIG, **cl.HOMES_CONFIG, homes_furniture_cooldown_ticks=1200, homes_temple_cooldown_ticks=7 * 1200,
                    homes_ghost_slab_cooldown_ticks=3 * 1200, homes_slabs_cooldown_ticks=28 * 1200,
                    stress_danger_cooldown_ticks=1200,
                    minds_quiet_cooldown_ticks=1200, minds_slab_cooldown_ticks=3 * 1200,

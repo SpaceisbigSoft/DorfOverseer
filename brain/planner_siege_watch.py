@@ -117,7 +117,8 @@ def note_siege_watch(s: dict, memory, cfg: dict | None = None) -> None:
         return
     if w is None:
         dw = _d(s.get("dwarves"))
-        w = {"since": now, "pop0": dw.get("total"), "ids": [], "peak": 0, "reach": 0, "gates": {}, "squads": {},
+        from fort_people import fort_people
+        w = {"since": now, "pop0": fort_people(s) if dw else None, "ids": [], "peak": 0, "reach": 0, "gates": {}, "squads": {},
              "killzones": {}, "alarm": False, "caravan": 0}
         inv_rec = _invited(s, memory)
         if inv_rec and 0 <= now - inv_rec["tick"] <= 60 * TICKS_PER_DAY:

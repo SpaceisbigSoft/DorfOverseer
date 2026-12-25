@@ -903,7 +903,7 @@ STEP_DEFS.intent = {name = 'intent', read_retry = true,
         -- (Findkiss, "No civilized population": Explore alone, 66 raids asked there in the night of 24 Dec)
         if ERRANDS and r == 'not_found' and (run.read_waited or 0) >= READ_WAIT_FRAMES and G.intent ~= 'EXPLORE'
                 and #find_words(rows, 'Free captives', {x0 = x0}) > 0 then
-            run.offers = st.intent
+            run.offers = st.intent == 'EXPLORE' and 'EXPLORE' or nil       -- (Findkiss: DF's own choice there)
             return false, 'not_offered', why
         end
         if not ok then return false, r, why end
@@ -1008,7 +1008,7 @@ STEP_DEFS.confirm = {name = 'confirm', read_retry = true,
         if G.squads and G.df == 'SITE_INVASION' then
             for _, sid in ipairs(run.squad_ids or {}) do
                 local has = squad_raid_order(sid, run.site_id)
-                if has == false and G.intent == 'EXPLORE' then has = nil end     -- (0.110) an exploration's order was never seen
+                if has == false and ERRANDS and G.intent == 'EXPLORE' then has = nil end     -- (0.110) an exploration's order was never seen
                 if has == false then return 'wait', 'squad ' .. sid .. ' has no raid order for site ' .. run.site_id end
                 if has == nil then run.order_unverified = true end
             end

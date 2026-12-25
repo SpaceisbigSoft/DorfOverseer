@@ -919,7 +919,8 @@ def note_locations(s: dict, memory, cfg: dict) -> None:
     # (0.106 homes) one made citizens-only: opened to residents again is yours too; with that
     # rule off, one that lets residents in as it did before is as you had it
     from planner_comfort import access_book, on
-    acc, ours = access_book(memory), on(cfg, "homes_citizens_only")
+    from planner_petitions import open_fort      # (0.110 4.4) off: the owner's citizens only stands
+    acc, ours = access_book(memory), on(cfg, "homes_citizens_only") and not open_fort(s, cfg)
     yours = {e["id"] for e in locs if e["id"] in mine
              and ("VISITORS_ALLOWED" in e["flags"]
                   or (ours and str(e["id"]) in acc and "NON_CITIZENS_ALLOWED" in e["flags"]))
@@ -1003,7 +1004,8 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
     # (0.106 homes; the player, 26 Nov 20:32, in place of "libraries open") citizens only in
     # every fort: a location you opened again stays yours, but for a theft since (the lockout)
     from planner_comfort import access_book, on
-    ours = on(cfg, "homes_citizens_only")
+    from planner_petitions import open_fort
+    ours = on(cfg, "homes_citizens_only") and not open_fort(s, cfg)
     lock = None if closed else heist_lockout(s, memory, cfg)
     was = dict(memory.visitor_shut) if isinstance(getattr(memory, "visitor_shut", None), dict) else {}
     was = was if isinstance(was.get("until"), int) else {}

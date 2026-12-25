@@ -302,6 +302,9 @@ def _location_petition_rules(s: dict, cfg: dict, proposals: list, notes: list, r
             if not w.get("profession"):
                 return
             action["profession"] = w["profession"]
+            from planner_petitions import halls_modest
+            if halls_modest(w, traits, cfg):
+                action["size"] = "shrine"            # (0.110 4.4) the small hall: built only to end the asking
         elif w.get("religion") is not None:
             action["religion"] = w["religion"]
         elif w.get("deity_hf") is not None:
@@ -356,6 +359,15 @@ def _location_petition_rules(s: dict, cfg: dict, proposals: list, notes: list, r
         # prayer is still met by the temple-to-all-gods rule (prayer_uncovered).
         lean, why = petition_lean(w, traits)
         if lean <= cfg["petition_decline_lean"]:
+            from planner_petitions import guild_word        # (0.110 4.4) the trade that keeps asking
+            word = guild_word(s, w, memory, cfg, unbuilt, hold, wish_key(w) in agreed_keys)
+            if word:
+                why = word[1] if word[0] else f"{why}; {word[1]}"
+            if word and word[0]:
+                proposals.append(Proposal("petition_answer", {"type": "answer_petition", "id": w.get("id"),
+                                                              "accept": True, "wish": wish_key(w)},
+                                          f"a petition asks for {_wish_words(w)}: {why}", 6))
+                return
             proposals.append(Proposal("petition_answer", {"type": "answer_petition", "id": w.get("id"),
                                                           "accept": False, "wish": wish_key(w)},
                                       f"a petition asks for {_wish_words(w)}: decline ({why})", 6))

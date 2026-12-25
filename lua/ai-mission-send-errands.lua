@@ -136,7 +136,10 @@ STEP_DEFS.pick = {name = 'pick', read_retry = true, wait = PICK_WAIT * (PICK_CLI
             run.ac_id, run.selected_ac = st.ac_id, st.selected_ac
             local got = target_of(run, L)
             if got ~= run[L.id] then return 'bad', 'the mission is for ' .. tostring(got) .. ', not ' .. tostring(run[L.id]), 'wrong_row' end
-            if type(st.ac_site) == 'number' and st.ac_site >= 0 then run.site_id = st.ac_site end      -- (where DF says to go)
+            -- DF sends them elsewhere than the brain judged (its peace, its dangers): the brain looks again
+            if type(st.ac_site) == 'number' and st.ac_site >= 0 and st.ac_site ~= run.site_id then
+                return 'bad', L.what .. ' is at site ' .. st.ac_site .. ' by DF, not ' .. tostring(run.site_id), 'other_site'
+            end
             run.picked = P.spots[P.try]
             return 'ok'
         end

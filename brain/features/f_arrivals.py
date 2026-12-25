@@ -194,7 +194,8 @@ def leash_wanted(s: dict, cfg: dict, book: dict, danger: bool, on: bool = False)
         book["flier_last"] = now
     if not (_c(cfg, "arrivals_on") and leash_asked(cfg)) or section(s) is None:
         return ""
-    pop = _d(s.get("dwarves")).get("total")
+    from fort_people import fort_people
+    pop = fort_people(s)                 # (0.110) the leash doesn't come off while a squad is out
     if not _int(pop) or pop < int(_c(cfg, "arrivals_leash_min_citizens")):
         return ""
     slack = 0.85 if on else 1.0

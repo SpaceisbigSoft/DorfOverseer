@@ -154,7 +154,7 @@ def _():
       "the boxes next time; the log copied to the fort's own folder")
 def _():
     s = TM.fort([])
-    s["missions"]["send"].update(row_ticks=True, other_goals=False)
+    s["missions"]["send"].update(row_ticks=True, other_goals=True)       # (0.110 4.3: the errands are on)
     p: list = []
     ME.opts_rule(s, CFG, p, Memory())
     assert p == []
