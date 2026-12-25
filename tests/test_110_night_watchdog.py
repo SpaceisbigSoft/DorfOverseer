@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,7 +59,7 @@ def wanted(d: Path, fort: str, minutes: float) -> None:
     os.utime(f, (time.time() - 60 * minutes,) * 2)
 
 
-@test("only a fort whose keeper died is started: not one stopped in order, long gone, held by the owner or resting; three times an hour at most")
+@test("only a fort whose keeper died is started: not one stopped in order, long gone, held by the owner or resting; three times at most, however long ago, until it has lived for an hour or the owner starts it")
 def _():
     t, d = docs()
     with t:
@@ -73,14 +73,27 @@ def _():
         text = look(d)
         assert text.count("its keeper died: would start it") == 1 and " B War-hold: its keeper died" in text, text
         assert "D War-hold: not running, left stopped (owner stop: by S, why: bed)" in text, text
-        now = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-        (d / "DF-AI" / "logs" / "watchdog-starts.txt").write_text(f"{now} fort B\n" * 3)
-        text = look(d)
-        assert "would start it" not in text and "started 3 times within an hour" in text, text
+        starts = d / "DF-AI" / "logs" / "watchdog-starts.txt"
+        for ago in (timedelta(0), timedelta(hours=5)):       # (until 0.110 r3 an hour later it began again, for ever)
+            starts.write_text(f"{datetime.now() - ago:%Y-%m-%dT%H:%M:%S} fort B\n" * 3)
+            text = look(d)
+            assert "would start it" not in text and "started 3 times and gone again" in text, text
+        starts.write_text(f"{datetime.now():%Y-%m-%dT%H:%M:%S} fort B\n" * 3 + f"{datetime.now():%Y-%m-%dT%H:%M:%S} fort C\n")
+        since = d / "DF-AI-B" / "logs" / "keeper-wanted.json"
+        for minutes, left in ((30, 4), (90, 1)):             # (Clear-Starts itself: a dry run writes nothing)
+            since.write_text(json.dumps({"since": (datetime.now() - timedelta(minutes=minutes)).isoformat(timespec="seconds")}))
+            r = subprocess.run([SHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                                f". '{d / 'keepers-common.ps1'}'; if ((Get-WantedSince $Forts[1]) -gt 60) {{ Clear-Starts 'fort B' }}"],
+                               capture_output=True, text=True, errors="replace", timeout=120)
+            assert not r.stderr.strip() and len(starts.read_text().split("\n")) - 1 == left, (minutes, r.stderr, starts.read_text())
         lock = folder_lock(d / "DF-AI-B" / "logs")
         try:
             wanted(d, "DF-AI-B", 60)
             assert "looked at again next run" in look(d)
+            hung = d / "DF-AI-B" / "logs" / "watchdog-hung"
+            hung.write_text("x")
+            os.utime(hung, (time.time() - 600,) * 2)
+            assert "hangs" not in look(d), "no keeper of its own there: a run that borrows its game holds the lock"
         finally:
             lock.close()
 

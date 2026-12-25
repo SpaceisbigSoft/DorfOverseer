@@ -28,14 +28,16 @@ Saves of several ages, kept whole and never written again: `python tools\startin
 ## What it does with your saves and games
 - A source save is only read. Copies are played.
 - DF writes "autosave 1..3" whatever is loaded. While a copy plays in a fort's game, that fort's own autosaves lie in `<game>\ai-night-aside`, and are put back afterwards. What the run saved goes to `<game>\old-saves\<run>`.
-- If the night broke off, the fort's own keeper puts them back before it starts anything. It waits while the game still runs.
+- If the night broke off, the fort's own keeper puts them back before it starts anything. It waits while the game still runs, or while it can't be told whether it does (`unattended.log` says "needs you").
 - It closes only games it started itself. A game that already runs in a slot is left alone, and that job isn't played.
 - **A real fort that can't be saved is not closed.** Its keeper goes back to work, that slot plays nothing more, and the summary says THE FORT STILL RUNS. Save and close it by hand.
 
 ## If something breaks
 - A job gives no sign of life for 75 minutes: asked to end, then ended by force (a real fort: only its watcher is; the fort is then saved and closed by another).
 - The PC went down: with the watchdog installed the night is taken up again within 5 minutes of logging on. By hand: `python tools\night_queue.py resume`. A copy goes on where its last save was. Nothing runs until Windows is logged on.
-- Three starts in a row without a load, or no save left to load: nothing more is tried, `logs\revive-gave-up.json` says why.
+- Three starts in a row without a load, eight loads without an hour of play after one, or no save left to load: nothing more is tried, `logs\revive-gave-up.json` says why.
+- The watchdog starts a dead keeper three times at most until it has lived for an hour or you start it; a night 3 times an hour and 8 times in all. After that `DF-AI\logs\watchdog.log` says so. While a night that broke off is not cleared up, no fort is started: `python tools\night_queue.py resume`.
+- "Can't be told" (Windows doesn't say which game runs) always means: nothing is started, closed or moved; it is asked again.
 - Lines that need you are in each run's `logs\alerts.txt` and in `summary.md`.
 
 ## Switches (config.json, `"night_queue_on": false` or in `switches_off`)

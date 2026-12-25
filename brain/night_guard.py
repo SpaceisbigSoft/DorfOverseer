@@ -38,6 +38,7 @@ TRIES_MAX = 3                    # starts in a row without a load; loads of one 
 TOTAL_MAX = 8                    # ... and loads in all
 GAVE_UP = "revive-gave-up.json"
 GOOD_S = 600                     # the fort up this long: it is back
+LONG_GOOD_S = 3600               # ... and this long: the loads so far no longer count towards TOTAL_MAX
 TOUCH_S = 60
 LOW_GB, LOW_CLEAR_GB = 10.0, 12.0
 BAD_GB, BAD_CLEAR_GB = 3.0, 4.0
@@ -223,9 +224,11 @@ def end() -> None:
 def beat(now: float | None = None) -> None:
     """Still alive (a touch once a minute: a rewrite could be cut short by a blue screen)."""
     now = time.time() if now is None else now
-    if now - _BEAT["at"] < TOUCH_S:
+    if 0 <= now - _BEAT["at"] < TOUCH_S:          # (a clock set back must not stop the beat)
         return
     _BEAT["at"] = now
+    if not on("night_guard_on"):                  # switched off meanwhile: gone, not left to grow old ("it hangs")
+        return end()
     try:
         os.utime(logs() / "keeper-wanted.json", None)
     except OSError:
@@ -286,7 +289,8 @@ class Tries:
     """The reviver's tries that did not end in a fort standing for GOOD_S. Three starts in a row that never
     reached a load: the end. Three loads of one save, as it was written (a fort that comes up and is gone
     within minutes counts too: until 0.110 that went on for ever): the next older save's turn. TOTAL_MAX
-    loads in all, or no save left: the end."""
+    loads in all without LONG_GOOD_S of play (a fort that dies a quarter of an hour after each load went on
+    for ever too), or no save left: the end."""
 
     def __init__(self, log, clock=time.time):
         self.log, self.clock, self.up_since, self.said = log, clock, None, False
@@ -296,8 +300,11 @@ class Tries:
         now = self.clock()
         if state == "world" and site not in (None, ""):
             self.up_since = now if self.up_since is None else self.up_since
-            if (self.starts or self.total) and now - self.up_since >= GOOD_S:
-                self.starts, self.total, self.loads, self.said = 0, 0, {}, False
+            up = now - self.up_since
+            if (self.starts or self.total) and up >= GOOD_S:
+                # (given up, and up again: somebody has seen to it)
+                self.total = 0 if self.said or up >= LONG_GOOD_S else self.total
+                self.starts, self.loads, self.said = 0, {}, False
                 try:
                     (logs() / GAVE_UP).unlink(missing_ok=True)
                 except OSError:
@@ -329,6 +336,10 @@ class Tries:
 
     def start(self) -> None:
         self.starts += 1
+
+    def refused(self) -> None:
+        """The title screen would not begin a load: no try of any save, and no start that came to a load."""
+        self.total += 1
 
     def load(self, folder: str, stamp) -> None:
         self.starts, self.total = 0, self.total + 1

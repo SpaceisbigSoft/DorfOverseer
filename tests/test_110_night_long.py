@@ -130,6 +130,7 @@ def _():
 def _():
     with NF.Pc("DF-AI-X", bench_slot=False) as pc:
         (pc.slot / "logs" / "last-fort.json").write_text(json.dumps({"df_path": str(pc.game), "save_dir": "region4", "fort": "W#7", "world": "W"}))
+        (pc.slot / "logs" / "revive-gave-up.json").write_text('{"why": "last week"}')
         d = pc.job(kind="fort", years=0.2, until=time.time() + 90)
         assert pc.start(d).wait(120) == 0, told(d)
         r = pc.result(d)

@@ -752,6 +752,8 @@ class Night:
                             "(the PC slept?): nobody is taken for hanging because of it.")
                         for s in self.slots:
                             s.woke = now
+                            if s.d["job"] and (s.d["job"]["asked"] or 0) > now:      # (set back: its grace goes on from now)
+                                s.d["job"]["asked"] = now
                     last = now
                     for s in self.slots:
                         try:

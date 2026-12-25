@@ -187,29 +187,28 @@ def mend_own(log, sleep=None, stop=lambda: False) -> bool:
     import revive
     from dfhack import PROJECT_ROOT, logs_dir
     from util import own_df_folder
-    try:
-        if logs_dir().resolve() != (PROJECT_ROOT / "logs").resolve():
-            return True                  # the keeper of a run on a copy: what lies aside is aside for it
-        game = own_df_folder()
-    except Exception as e:  # noqa: BLE001
-        log(f"Night: whether saves lie aside can't be told ({type(e).__name__}: {str(e)[:120]})")
-        return True
-    if not game or not pending(game):
-        return True
-    said = None
+    said, game = None, "the game's folder"
     while True:
         try:
-            if revive.own_game_state() is True:
+            if logs_dir().resolve() != (PROJECT_ROOT / "logs").resolve():
+                return True              # the keeper of a run on a copy: what lies aside is aside for it
+            game = own_df_folder()
+            if not game or not pending(game):
+                return True
+            state = revive.own_game_state()
+            if state is True:
                 why = "its game runs: close it (the night's copy may be loaded in it, not this fort)"
+            elif state is not False:     # (0.110 r3) not known is not closed: a running game would write over them
+                why = "whether its game runs can't be told: nothing is moved until it can"
             else:
                 got = put_back(game)
                 log(f"Night: a night broke off: this fort's own saves are back in place ({', '.join(got['back']) or 'none'})"
                     + (f"; what the night's run had saved is under {Path(game) / 'old-saves'}" if got["run"] else "") + ".")
                 return True
-        except (OSError, ValueError, KeyError) as e:
+        except Exception as e:  # noqa: BLE001  (whatever it is: the reviver must not load the night's copy)
             why = f"they could not be put back ({type(e).__name__}: {str(e)[:160]})"
         if why != said:
-            log(f"Night: needs you: this fort's autosaves still lie aside in {Path(game) / ASIDE} from a night that broke "
+            log(f"Night: needs you: this fort's autosaves may still lie aside in {Path(game) / ASIDE} from a night that broke "
                 f"off, and {why}. Nothing is started or loaded before; tried again every {MEND_S} s.")
             said = why
         for _ in range(MEND_S):

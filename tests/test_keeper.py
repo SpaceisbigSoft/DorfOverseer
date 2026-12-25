@@ -6,6 +6,7 @@ FPS guard, and the season report (brain/report.py).
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import time
@@ -162,25 +163,58 @@ def _():
 @test("keeper: a stuck overseer (no heartbeat) is stopped and restarted")
 def _():
     # (13c) a fresh heartbeat keeps it running; only a stale one stops it
-    # (with STALE_S = 0 the old test passed whatever the heartbeat said)
-    saved = keeper.STALE_S, keeper.heartbeat_age
-    keeper.STALE_S = 600
-    ages = iter([5.0, 590.0, 601.0])
-    procs, sleeps = [], []
+    procs, sleeps, clock, old = [], [], [0.0], keeper.Silence
 
     def popen(cmd, **kw):
         procs.append(FakeProc(hang=True, lines=()))
         return procs[-1]
     orig_sleep = time.sleep
-    keeper.time.sleep = sleeps.append
-    keeper.heartbeat_age = lambda: next(ages)
+
+    def nap(s):
+        sleeps.append(s)
+        clock[0] += 50
+        if len(sleeps) in (3, 6):                    # it beats at 150 s and at 300 s, then never again
+            keeper.HEARTBEAT.write_text(str(len(sleeps)))
+            os.utime(keeper.HEARTBEAT, (len(sleeps), len(sleeps)))
+    keeper.time.sleep, keeper.Silence = nap, lambda: old(lambda: clock[0])
     try:
         code, why = keeper.run_once(False, popen)
     finally:
-        keeper.STALE_S, keeper.heartbeat_age = saved
-        keeper.time.sleep = orig_sleep
+        keeper.time.sleep, keeper.Silence = orig_sleep, old
     assert code is None and procs[0].killed and "stopped answering for 10 minutes" in why, why
-    assert len(sleeps) == 2, sleeps                  # two fresh readings watched, killed on the stale one
+    assert len(sleeps) == 6 + 13, len(sleeps)        # over 600 s after the last beat
+
+
+@test("keeper (0.110 r3): the PC slept or its clock was set forward: a healthy overseer isn't taken for a stuck one")
+def _():
+    clock = [0.0]
+    q = keeper.Silence(lambda: clock[0])
+    keeper.HEARTBEAT.write_text("x")
+    os.utime(keeper.HEARTBEAT, (1, 1))               # by the wall clock: decades old
+    assert q.look() == 0
+    clock[0] += 5
+    assert q.look() == 5
+    clock[0] += 8 * 3600                             # asleep; this clock too counts it on Windows
+    assert q.look() <= 65 < keeper.STALE_S
+    clock[0] += 5
+    os.utime(keeper.HEARTBEAT, (2, 2))
+    assert q.look() == 0
+
+
+@test("keeper (0.110 r3): whatever goes wrong while it watches, no overseer is left behind for the next one to meet")
+def _():
+    procs, old = [], keeper.chores
+
+    def bad():
+        raise ValueError("x")
+    keeper.chores = bad
+    try:
+        keeper.run_once(False, lambda cmd, **kw: procs.append(FakeProc(hang=True, lines=())) or procs[-1])
+        raise AssertionError("not raised")
+    except ValueError:
+        assert procs[0].killed
+    finally:
+        keeper.chores = old
 
 
 @test("FPS guard: low only after a minute of samples under 20, and clears above 30 (no flicker)")

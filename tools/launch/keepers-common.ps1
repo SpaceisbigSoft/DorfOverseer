@@ -256,7 +256,7 @@ function Start-KeeperProcess($f, [string]$preset = '', [bool]$watchdog = $false)
     $f.Preset = $preset
     New-Item -ItemType Directory -Force -Path (Join-Path $dir 'logs') | Out-Null
     # a stop asked of the keeper that is gone would stop the new one
-    if (-not $watchdog) { Clear-StopFile $f }
+    if (-not $watchdog) { Clear-StopFile $f; Clear-Starts "fort $($f.L)" }
     $line = "python `"$(Get-KeeperPath $f)`" --revive --preset `"$preset`" 2>> logs\keeper-console.txt"
     # S may have been pressed since the first look
     if ($watchdog -and (Get-OwnerStop $f)) { return 'held' }
@@ -322,6 +322,25 @@ function Get-WantedAge($f) {
     $p = Get-WantedFile $f
     if (-not (Test-Path -LiteralPath $p)) { return $null }
     return ((Get-Date) - (Get-Item -LiteralPath $p).LastWriteTime).TotalMinutes
+}
+
+# Minutes since that keeper began, by its marker's own word; 0 when it can't be told
+function Get-WantedSince($f) {
+    try {
+        $d = [System.IO.File]::ReadAllText((Get-WantedFile $f)) | ConvertFrom-Json
+        return ((Get-Date) - [datetime]$d.since).TotalMinutes
+    } catch { return 0 }
+}
+
+# The watchdog's count of its own starts of $what (keeper-watchdog.ps1 Test-MayStart) begun anew
+$StartsFile = Join-Path $MainLogs 'watchdog-starts.txt'
+function Clear-Starts([string]$what) {
+    if (-not (Test-Path -LiteralPath $StartsFile)) { return }
+    try {
+        $all = @([System.IO.File]::ReadAllLines($StartsFile))
+        $keep = @($all | Where-Object { $_.Length -gt 20 -and $_.Substring(20) -ne $what -and $_.Substring(20) -ne "$what said" })
+        if ($keep.Count -ne $all.Count) { [System.IO.File]::WriteAllLines($StartsFile, [string[]]$keep) }
+    } catch { }
 }
 
 # The night queue (tools\night_queue.py; DF-AI\logs\night\night.json, its lock beside it).
