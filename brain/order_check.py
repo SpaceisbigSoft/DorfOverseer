@@ -482,8 +482,8 @@ def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | Non
     if rec and isinstance(rec.get("tick"), int):
         days = (now - rec["tick"]) // TICKS_PER_DAY
         wait = int(cfg.get("order_miss_days", 56))
-        from planner_gear_now import bare_hold_over
-        if bare_hold_over(recipe, days, s, cfg):
+        from planner_order_life import hold_over
+        if hold_over(p, days, s, cfg):
             return None
         if 0 <= days < wait and not _changed(rec, snapshot(recipe, s, a, cfg)):
             what = rec.get("what") or "nothing the report shows"

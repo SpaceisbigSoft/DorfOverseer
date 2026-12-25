@@ -223,9 +223,11 @@ def fields_rule(s: dict, memory, cfg: dict, citizens: int, plots: list, proposal
     plan = fields_plan(s, memory, cfg, citizens, plots, target)
     if not plan or not any(plan.values()) and not resting(s, b.get("rest"), cfg, citizens):
         return False
-    rest = resting(s, b.get("rest"), cfg, citizens)
+    rest, dry = resting(s, b.get("rest"), cfg, citizens), thirsty(s, cfg)
     sig, last = fields_sig(s, plots, rest), _d(b.get("fields"))
-    if last.get("sig") == sig and (_fallow(plots) <= _n(last.get("fallow"))
+    first = sorted(k for k, c in _crops(s).items() if c.get("brews")) if dry else []
+    # (0.110 r3) drink fell short since the plan was sent: the brewable crops go first now, not at its next turn
+    if last.get("sig") == sig and not (first and last.get("first") is False and not _within(last.get("t"), now, 1)) and (_fallow(plots) <= _n(last.get("fallow"))
                                    or _within(last.get("t"), now, 1)) and \
             _within(last.get("t"), now, conf(cfg, "stores_fields_again_days")):
         return True
@@ -234,7 +236,7 @@ def fields_rule(s: dict, memory, cfg: dict, citizens: int, plots: list, proposal
     proposals.append(Proposal(
         "stores_fields", {"type": "stores_fields", "plan": plan, "sig": sig, "rest": rest,
                           "under": sorted(k for k, c in _crops(s).items() if c.get("underground")),
-                          "first": sorted(k for k, c in _crops(s).items() if c.get("brews")) if thirsty(s, cfg) else []},
+                          "first": first},
         f"the season's fields for a target of {target} tiles: "
         + (", ".join(f"{names.get(k, k)} {n}" for k, n in here) or "none")
         + (f"; at rest with plenty in store: {', '.join(names.get(k, k) for k in rest[:4])}" if rest else "")
@@ -292,13 +294,15 @@ def table_plan(s: dict, memory, cfg: dict) -> dict | None:
             "cheese": min(int(conf(cfg, "stores_table_cheese")), milk) if milk >= 5 else 0}
 
 
-def _refused(a: dict, plan: dict) -> bool:
+def _refused(a: dict, plan: dict, dry: bool = False) -> bool:
     from planner_core import MEAL_RECIPES
     r = a.get("recipe") if a.get("type") == "work_order" else None
     if r in MEAL_RECIPES:
         return not plan["lavish" if r == "prepare_lavish_meal" else "plain"]
     if r == "milk_creature":
         return not plan["milk"]
+    if a.get("type") == "kitchen_drinks" and dry:       # (0.110 r3) drink is short: none of it goes into the pots
+        return False
     return a.get("type") in ("kitchen_drinks", "kitchen_cheap") and a.get("ban") is True and not plan["ban"]
 
 
@@ -307,7 +311,8 @@ def table_filter(s: dict, ctx, proposals: list, notes: list) -> None:
     plan = table_plan(s, ctx.memory, ctx.cfg)
     if plan is None:
         return
-    held = [p for p in proposals if _refused(p.action, plan)]
+    dry = thirsty(s, ctx.cfg)
+    held = [p for p in proposals if _refused(p.action, plan, dry)]
     if held:
         proposals[:] = [p for p in proposals if not any(p is h for h in held)]
         if any(str(h.action.get("recipe")).endswith("_meal") for h in held):
@@ -439,7 +444,7 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
     b = book(memory)
     if t == "stores_fields":
         if r.get("ok") is True:
-            b["fields"] = {"sig": action.get("sig"), "t": now, "fallow": _n(r.get("fallow"))}
+            b["fields"] = {"sig": action.get("sig"), "t": now, "fallow": _n(r.get("fallow")), "first": bool(action.get("first"))}
             b.pop("fields_failed", None)
         elif r.get("ok") is False:
             b["fields_failed"] = now

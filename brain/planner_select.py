@@ -287,8 +287,8 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             if p.action.get("type") == "work_order" and sc and supply_order_kept(state, p.action.get("recipe"), cfg):
                 sc = {}
             if p.action.get("type") == "work_order" and isinstance(sc.get("tick"), int):
-                from planner_gear_now import bare_hold_over        # (0.109.4) a week, while soldiers have no weapon
-                if bare_hold_over(p.action.get("recipe"), (now - sc["tick"]) // TICKS_PER_DAY, state, cfg):
+                from planner_order_life import hold_over        # (0.109.4) a week, while soldiers have no weapon; what is needed now
+                if hold_over(p, (now - sc["tick"]) // TICKS_PER_DAY, state, cfg):
                     sc = {}
             if sc and p.rule == "mechanisms":
                 from planner_built import link_order      # (0.109) a gate's lever link never waits for an old cancel

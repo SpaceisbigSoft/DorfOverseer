@@ -320,13 +320,14 @@ def _soap_rule(s: dict, cfg: dict, proposals: list, notes: list, say, memory=Non
     # that takes no urgent slot (F, winter 254: 4 of 5 bars put the entrance's traps off) and no ban.
     # Bars lying loose count once (Enxah, winter y73: 2 of 4 in the hospital, 8 wanted, 24 infected:
     # "half of it is enough" took the fat ban off while 529 tallow lay beside the kitchens)
-    low = (soap + stored if whole else soap) < keep
+    low = short = (soap + stored if whole else soap) < keep
     from planner_health_switch import health_on
     if whole and int(_d(s.get("health")).get("infected") or 0) >= cfg["soap_rush_infected"] and health_on(cfg, "health_wounded_on"):
         # (0.110 2.9) with this many wounds festering the bars count once, and a quarter gone is short (3 of 5, 4 of 8);
         # the last bar or two are a top-up, no alarm (6 of 7 stopped the cooks and took an urgent slot)
         low = 4 * soap < 3 * keep
-    if not low and memory is not None and memory.fat_ban:     # (the alarm is over, not only at the full stock)
+    # (0.110 r3) with festering wounds the ban begins under three quarters and ends as it does without them
+    if not low and not short and memory is not None and memory.fat_ban:     # (the alarm is over, not only at the full stock)
         proposals.append(Proposal("fat_ban", {"type": "kitchen_fat", "ban": False},
                                   f"{soap} soap kept: fat and tallow may be cooked again", 5))
     if soap >= keep and not lacks:

@@ -80,10 +80,12 @@ def _held(recipe: str, s: dict, memory, cfg: dict, now: int) -> bool:
     from order_check import hold_lifted, order_gate
     from planner_core_fort import stuck_hold_days
     from planner_moods import mood_blocked
+    from planner_order_life import hold_over
     p = Proposal("homes_sew", {"type": "work_order", "recipe": recipe, "amount": 1}, "", 4, True)
     sc = _d(_d(getattr(memory, "stuck_cancelled", None)).get(recipe))
     stuck = (_num(sc.get("tick")) and 0 <= now - sc["tick"] < stuck_hold_days(sc, cfg) * TICKS_PER_DAY
-             and not (int(sc.get("n") or 1) < 2 and hold_lifted(p, s, memory, cfg)))
+             and not (int(sc.get("n") or 1) < 2 and hold_lifted(p, s, memory, cfg))
+             and not hold_over(p, (now - sc["tick"]) // TICKS_PER_DAY, s, cfg))
     return bool(stuck or recipe in mood_blocked(s)[0] or order_gate(p, s, memory, cfg, now))
 
 

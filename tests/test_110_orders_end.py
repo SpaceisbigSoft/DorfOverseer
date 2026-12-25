@@ -112,9 +112,9 @@ def _():
         assert s["order_life"]["never"] == (["wooden_splint"] if i == 2 else []), s["order_life"]
     assert any("never made: wooden splint" in n for n in notes) and s["order_life"]["causes"] == {"hands": 3}
 
-    def ask(day, cfg=PLANNER_CONFIG):
+    def ask(day, cfg=PLANNER_CONFIG, rule="mandates_like"):          # (the wounded's own waits a week: test_110_orders_r3)
         s = fort(day)
-        p = Proposal("hospital", {"type": "work_order", "recipe": "wooden_splint", "amount": 5}, "x", 2, True)
+        p = Proposal(rule, {"type": "work_order", "recipe": "wooden_splint", "amount": 5}, "x", 2, True)
         return planner.order_gate(p, s, m, cfg, abs_tick(s)), p.action["amount"]
     assert "none of the 3" in (ask(240)[0] or "")
     assert "none of the 3" not in (ask(240, OFF)[0] or "")
