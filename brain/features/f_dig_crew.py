@@ -86,10 +86,12 @@ def crew_rule(s, ctx, proposals, notes) -> None:
                else "nothing is left to dig: the digging crew goes back to other work")
         proposals.append(Proposal(RULE, {"type": "dig_crew", "size": want}, why, 1 if hungry else 3))
         ext.pop("lower", None)
-    if known and hungry:          # (0.109.1's rule for the kept miners: this step does it)
+    if known and hungry and was:  # (0.109.1's rule for the kept miners: this step does it; with no crew yet those of old still go)
         proposals[:] = [p for p in proposals if p.action.get("type") != "free_miners"]
     import dig_owner
-    said = dig_owner.settle(s, ctx.memory, ctx.cfg, proposals, notes, want if known else 0)
+    # (those who truly may mine, not how many were asked for: with none the raise asks for miners as before)
+    stand = _int(sec.get("n"))
+    said = dig_owner.settle(s, ctx.memory, ctx.cfg, proposals, notes, 0 if not known else want if want != was or stand is None else stand)
     ext["short"] = dig_owner.wants_hands(said)
 
 

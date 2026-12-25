@@ -268,6 +268,33 @@ function dig_progress(p, redig, dry_run)
         if next(groups or {}) == nil then reach.partial = true end  -- no citizen's walk group read
         out.reach = reach
     end
+    -- (0.110 1.9) is every tile a dwarf can get beside warm or damp? The 5 `waiting` lines are a sample, and
+    -- `hidden` is said of any tile inside solid rock. Asked only when none of those lines is a sound tile in reach;
+    -- stops at the first such tile. near: tiles in reach looked at, sound: of them dry and cold
+    if #waiting > 0 and #undug > 0 then
+        local clean = false
+        for _, w in ipairs(waiting) do
+            if not (w:find('warm stone', 1, true) or w:find('damp', 1, true) or w:find('aquifer', 1, true)
+                    or w:find("can't reach", 1, true) or w:find('no open ground', 1, true)) then clean = true end
+        end
+        if not clean then
+            local rock = {checked = 0, near = 0, sound = 0, tiles = #undug}
+            for _, c in ipairs(undug) do
+                if rock.checked >= REACH_CHECK_MAX then rock.partial = true; break end
+                rock.checked = rock.checked + 1
+                local okr, rw = pcall(reach_words, c[1], c[2], c[3])
+                if not okr then rock.partial = true; break end
+                if rw == 'reachable' then
+                    rock.near = rock.near + 1
+                    local okk, risk = pcall(risk_words, c[1], c[2], c[3])
+                    local bad = false
+                    for _, r in ipairs(okk and risk or {}) do if r ~= 'hidden' then bad = true end end
+                    if not bad then rock.sound = 1; break end
+                end
+            end
+            out.rock = rock
+        end
+    end
     if top_waits > 0 then shaft_open = false end      -- (0.105.47)
     if p.shaft then out.shaft_open = shaft_open end
     if redug > 0 then out.redesignated = redug end

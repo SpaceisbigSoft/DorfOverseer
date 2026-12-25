@@ -28,7 +28,8 @@ CONFIG = {
     "finished_first_days": 10,     # its parts there and nobody building so long: its job goes first
     "finished_again_days": 7,      # ...asked again
     "finished_say_days": 60,       # unbuilt so long: said with its cause
-    "finished_drop_days": 168,     # a level's piece out of every dwarf's reach so long: taken off
+    "finished_drop_days": 168,     # a level's piece unbuilt so long...
+    "finished_cut_days": 84,       # ...and out of every dwarf's reach at every look for so long: taken off
 }
 OWNER = {"parts": "the orders", "workers": "the labour rule", "reach": "the digging", "mark": "the smoothing marks",
          "idle": "the level's own rule", "building": "", "unknown": "nobody yet"}
@@ -61,6 +62,22 @@ def unbuilt(s: dict) -> list:
     return out
 
 
+def cut_since(s: dict, rows: list, ext: dict, now: int) -> dict:
+    """{id: tick}: since when each piece has been out of reach at every look; once in reach, its clock starts anew."""
+    from planner_built import _read
+    was = _d(ext.get("cut"))
+    if not _section(s) or not _read(s, "built_watch"):
+        return was
+    more = {str(i) for i in _l(_d(s.get("built_watch")).get("more"))}
+    new = {k: t for k, t in was.items() if k in more and isinstance(t, int) and t <= now}     # (not among the rows: not looked at)
+    for r in rows:
+        if r["cause"] == "reach":
+            t = was.get(str(r["id"]))
+            new[str(r["id"])] = t if isinstance(t, int) and t <= now else now
+    ext["cut"] = new
+    return new
+
+
 def finished_rule(s, ctx, proposals, notes) -> None:
     x, cfg = _section(s), {k: ctx.cfg.get(k, v) for k, v in CONFIG.items()}
     if not x:
@@ -79,10 +96,12 @@ def finished_rule(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal("pieces_first", {"type": "pieces_first", "ids": [r["id"] for r in late]},
                                   f"{len(late)} piece(s) of furniture have their parts and nobody has come to build them (a "
                                   f"{late[0]['kind']} for {late[0]['days']} days): they are done first", 4))
-    lost = [r for r in mine if r["cause"] == "reach" and r["days"] >= cfg["finished_drop_days"] and r["kind"] not in KEEP]
+    cut = cut_since(s, rows, ext, ctx.now)
+    lost = [r for r in mine if r["cause"] == "reach" and r["days"] >= cfg["finished_drop_days"] and r["kind"] not in KEEP
+            and ctx.now - cut.get(str(r["id"]), ctx.now) >= cfg["finished_cut_days"] * TICKS_PER_DAY]
     if lost and x.get("mode") is True:
         proposals.append(Proposal("pieces_drop", {"type": "pieces_drop", "ids": [r["id"] for r in lost[:12]]},
-                                  f"{len(lost)} piece(s) stand where no dwarf has been able to get for {cfg['finished_drop_days']} "
+                                  f"{len(lost)} piece(s) stand where no dwarf has been able to get for {cfg['finished_cut_days']} "
                                   "days: taken off their levels", 6))
     old = sorted((r for r in rows if r["days"] >= cfg["finished_say_days"] and r["cause"] != "building"), key=lambda r: -r["days"])
     if old:

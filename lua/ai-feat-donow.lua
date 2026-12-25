@@ -285,6 +285,8 @@ function resting()
     return out
 end
 
+function is_on() return not load_state().off end
+
 function report()
     local d = load_state()
     local out = {mode = not d.off, place = d.place ~= false, rivals = d.rivals_on == true, moved = MOVED, on = 0, waiting = 0, classes = {}, off = next(OFF) and OFF or nil}

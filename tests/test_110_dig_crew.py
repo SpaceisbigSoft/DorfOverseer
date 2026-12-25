@@ -91,7 +91,7 @@ def _():
 @test("brain: warm or damp rock at every job: given up at 28 days; a level that gets its tiles is left alone")
 def _():
     wet = copy.deepcopy(STORE)
-    wet["dig"]["waiting"] = [JOB + ", damp (water or an aquifer beside it)"]
+    wet["dig"]["waiting"] = [JOB + ", damp (water or an aquifer beside it)"] * 3
     c = of(run(40, lambda d: (wet,))[0], "cancel_project")
     assert c and 28 <= c[0][0] <= 30, c
 
@@ -275,7 +275,7 @@ def _():
 def _():
     lua, G, act = world()
     lua.execute("""for x = 1, 9 do G.group[x .. ',1,1'] = 5 end
-        G.jobs = {{x = 3, y = 2}, {x = 8, y = 2}, {x = 30, y = 2}} G.pri = {[8] = 1}""")
+        G.jobs = {{id = 3, x = 3, y = 2}, {id = 8, x = 8, y = 2}, {id = 30, x = 30, y = 2}} G.pri = {[8] = 1}""")
     act(2)
     lua.execute("G.alarm = true; E.look()")
     assert len(G.gave) == 0
@@ -294,6 +294,126 @@ def _():
     lua.execute("G.full = true")
     assert not act(2).ok and not any(G.u[i].flags4.only_do_assigned_jobs for i in range(1, 7))
     assert act(9).rejected and lua.eval("E.act({size = 2, dry_run = true})").dry_run
+
+
+@test("review 1: a level half dug that stops holds the ordinary starts for 84 days at most, and is given up after a year without a tile")
+def _():
+    half = copy.deepcopy(STORE)
+    half["dig"].update(dug=12)
+    got, _n, _m = run(int(CFG["slow_dig_days"]) + 3, lambda d: (half,))
+    starts = {d for d, _p in of(got, "start_project")}
+    assert 20 not in starts and 80 not in starts and 85 in starts, sorted(starts)[:20]
+    c = of(got, "cancel_project")
+    assert c and c[0][0] >= CFG["slow_dig_days"] and "unreached" not in c[0][1].action, c
+
+
+@test("review 2: drink short and no crew yet: the miners kept by the old rule are still let go; with a crew one step does both")
+def _():
+    def ask(size):
+        s = state(crew=size, stocks={"drink": 5, "prepared_meals": 5})
+        m = Memory()
+        m.ext["dig_crew"] = {}
+        ps = [Proposal("free_miners", {"type": "free_miners"}, "short", 1)]
+        F.crew_rule(s, SimpleNamespace(memory=m, cfg=CFG, now=abs_tick(s)), ps, [])
+        return [p.action["type"] for p in ps]
+    assert ask(0) == ["free_miners"] and ask(3) == ["dig_crew"]
+
+
+@test("review 4: five inner tiles, or five damp ones, condemn no level: only every tile in reach being warm or damp does")
+def _():
+    def c(**dig):
+        p = copy.deepcopy(STORE)
+        p["dig"].update(queued=9, **dig)
+        s = state(levels=(p,))
+        return O.cause(s, CFG, s["projects"]["open"][0], set())[0]
+    inner = [JOB + ", no open ground beside it, hidden"] * 5
+    damp = [JOB + ", damp (water or an aquifer beside it)"] * 5
+    assert c(waiting=inner) == "idle" and c(waiting=damp) == "idle"
+    assert c(waiting=damp, rock={"checked": 9, "near": 6, "sound": 0, "tiles": 9}) == "stone"
+    assert c(waiting=damp, rock={"checked": 7, "near": 6, "sound": 1, "tiles": 9}) == "idle"
+    assert c(waiting=damp, rock={"checked": 9, "near": 6, "sound": 0, "tiles": 99, "partial": True}) == "idle"
+    assert c(waiting=inner, rock={"checked": 9, "near": 0, "sound": 0, "tiles": 9}) == "idle"
+
+
+@test("review 5: thirty days without a job are not the damp rock's; an alarm stops its clock, it does not start it anew")
+def _():
+    no_job, wet = copy.deepcopy(STORE), copy.deepcopy(STORE)
+    no_job["dig"].update(queued=0, waiting=[])
+    wet["dig"]["waiting"] = [JOB + ", damp (water or an aquifer beside it)"] * 3
+    got = run(75, lambda d: (no_job if d < 30 else wet,), civ_alert=lambda d: 40 <= d < 50)[0]
+    c = of(got, "cancel_project")
+    assert c and 67 <= c[0][0] <= 71, c
+
+
+@test("an urgent level finds no place at all: the level that stands longest for want of hands gives way, its spot not blamed")
+def _():
+    lv = [dict(copy.deepcopy(STORE), id=i, started={"year": 256, "tick": 300000 + i}) for i in (90, 91, 92, 93, 94)]
+    s, m = state(levels=lv), Memory()
+    m.ext["dig_crew"] = {}
+
+    def ends(urgent, most=3):
+        t = copy.deepcopy(s)
+        t["projects"]["max_open"] = most
+        ps = [Proposal("tombs", {"type": "start_project", "kind": "tombs", "urgent": urgent}, "", 3)]
+        O.settle(t, m, CFG, ps, [], 3)
+        return [p.action for p in ps if p.action["type"] == "cancel_project"]
+    from planner_slots import BRIDGE_URGENT_EXTRA as X
+    assert ends(True, 5 - X) == [{"type": "cancel_project", "project_id": 90}], ends(True, 5 - X)
+    assert ends(False, 5 - X) == [] and ends(True, 6 - X) == []
+
+
+@lua_test("review 3: the miners' list switched off by the player: nobody is taken, nobody loses his work, and it is said")
+def _():
+    lua, G, act = world()
+    lua.execute("G.details[1].flags.mode = 2; G.recompute_ = G.recompute; for _, u in ipairs(G.list()) do u.status.labors[1] = false end")
+    lua.execute("""local r = G.recompute; E.GAME.recompute = function(u) r(u); u.status.labors[1] = false end""")
+    before = [G.labs(i) for i in range(1, 7)]
+    r = act(2)
+    assert r.n == 0 and [G.labs(i) for i in range(1, 7)] == before, [G.labs(i) for i in range(1, 7)]
+    assert not any(G.u[i].flags4.only_do_assigned_jobs for i in range(1, 7)) and G.on(2, 1)
+    sec = lua.eval("E.section()")
+    assert sec.n == 0 and sec.barred is True, dict(sec)
+
+
+@lua_test("review 3: everybody mines: one marked for assigned work only is given the mining himself")
+def _():
+    lua, G, act = world()
+    lua.execute("G.details[1].flags.mode = 1; for _, u in ipairs(G.list()) do G.recompute(u) end")
+    lua.execute("""local r = G.recompute; E.GAME.recompute = function(u) r(u); if u.flags4.only_do_assigned_jobs then u.status.labors[1] = false end end""")
+    assert act(2).n == 2 and lua.eval("E.section().n") == 2 and G.labs(1) == "MINE"
+
+
+@lua_test("review 6: the crew sent home and the save fails: said so, nothing changed; saved, nobody comes back; one whose lists can't be written yet is tried again")
+def _():
+    lua, G, act = world()
+    before = G.labs(1)
+    act(2)
+    lua.execute("G.full = true")
+    r = act(0)
+    assert not r.ok and "stands as it was" in r.error and G.labs(1) == "MINE", dict(r)
+    lua.execute("""G.full = false; G.broken = true
+        E.GAME.details = function() if G.broken then error('unread') end return G.details end""")
+    assert act(0).ok
+    assert G.labs(1) == "MINE"                                       # (not given back yet: still owed)
+    lua.execute("G.broken = false; E.ensure()")
+    assert G.labs(1) == before and lua.eval("E.record().back") is None, G.labs(1)
+
+
+@lua_test("review 7: a job the game refuses, or throws at, gives way to the next one in the same look, and rests")
+def _():
+    lua, G, act = world()
+    lua.execute("""for x = 1, 9 do G.group[x .. ',1,1'] = 5 end
+        G.jobs = {{id = 3, x = 3, y = 2}, {id = 8, x = 8, y = 2}} G.pri = {[8] = 1}
+        local give = E.GAME.give
+        G.asked = {}
+        E.GAME.give = function(j, u) table.insert(G.asked, j.id) if j.id == 8 then return G.lie or false end return give(j, u) end""")
+    act(1)
+    lua.execute("E.look()")
+    assert list(G.asked.values()) == [8, 3] and list(G.gave.values()) == [1], list(G.asked.values())
+    lua.execute("G.u[1].job.current_job = nil; G.jobs[1].held = false; E.look()")
+    assert list(G.asked.values()) == [8, 3], "both rest"
+    lua.execute("G.lie = true; G.tick = G.tick + 700; E.look()")
+    assert list(G.asked.values()) == [8, 3, 8, 3] and lua.eval("E.section().given") == 2, "said ok, and he holds nothing: not given"
 
 
 if __name__ == "__main__":
