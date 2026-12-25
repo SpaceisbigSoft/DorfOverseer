@@ -99,7 +99,7 @@ def note_missions(s: dict, memory, cfg=None) -> list[str]:
     done = seen.setdefault("done", [])      # controllers already followed home (DF may keep them listed a while)
     now = abs_tick(s)
     notes += note_send_runs(s, seen, pending)          # (R29) each World-screen run, step by step
-    notes += note_messenger_trips(s, seen, pending, now, memory)   # (R29) the messenger's Make contact out and back
+    notes += note_messenger_trips(s, seen, pending, now, memory, cfg)   # (R29) the messenger's Make contact out and back
     # (0.110) a list that wasn't read, or not to its end (the report's ten), brings nobody home
     listed = ms.get("controllers")
     if "missions" in _d(s.get("_errors")) or not isinstance(listed, list) \
@@ -164,7 +164,7 @@ def note_missions(s: dict, memory, cfg=None) -> list[str]:
                  + " came back"]
         if (_int(reports.get("n")) or 0) > int(t.get("reports") or 0):
             # (0.112) this mission's own report: the messenger's may have come in after it
-            title = (OC.report_of(s, goal, t.get("site")) or _d(reports.get("last"))).get("title")
+            title = (OC.report_of(s, goal, t.get("site"), t.get("reports")) or _d(reports.get("last"))).get("title")
             if title:
                 e["report"] = game_text(title, 60)
                 words.append(f'its report: "{e["report"]}"')
@@ -203,6 +203,7 @@ def note_missions(s: dict, memory, cfg=None) -> list[str]:
         line = "; ".join(words)
         chronicle.add(memory, s, "mission", line)
         notes.append(line)
+    OC.note_gone(s, memory, cfg)
     del pending[:-JOURNAL_MAX]
     del done[:-2 * TRACK_MAX]
     return dep_notes + notes

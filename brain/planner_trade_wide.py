@@ -277,15 +277,19 @@ def export_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         proposals.append(Proposal("export_ore", {"type": "work_order", "recipe": "smelt_ore", "amount": ore[1], "material": f"INORGANIC:{ore[0]}"},
                                   f"the goods to sell are worth {low[0]}, a caravan's shopping some {low[1]}: smelt {ore[1]} "
                                   f"{ore[0].lower().replace('_', ' ')} into bars for crafts (worth far more than rock's)", 6, True))
-    if not _has_shop(_d(s.get("buildings")), "Craftsdwarfs") or queued(s, {*EXPORTS.values(), *WARES, "stone_crafts"}) > 0:
+    from planner_trade import precious_metal
+    from features.f_court import holds_metal
+    spare = not holds_metal(s, memory, cfg)
+    metal = precious_metal(s, cfg) if low and spare else None            # (a forge's work, and worth more than any agreement's rock)
+    if not (metal or _has_shop(_d(s.get("buildings")), "Craftsdwarfs")) or queued(s, {*EXPORTS.values(), *WARES, "stone_crafts"}) > 0:
         return
-    if stone_short(s, n + 20):
+    if metal or stone_short(s, n + 20):
         b = None
     e, now = _ext(memory), abs_tick(s)
     last = e.get("export")
     if isinstance(last, int) and 0 <= now - last < _n(_opt(cfg, "tradewide_export_days")) * TICKS_PER_DAY:
         return
-    made = ware(s, cfg, n, _n(_d(s.get("dwarves")).get("total"))) if low and not b else None
+    made = ware(s, cfg, n, _n(_d(s.get("dwarves")).get("total")), spare) if low and not b else None
     if made:
         proposals.append(Proposal("export_stock", {"type": "work_order", **made[0]},
                                   f"the goods to sell are worth {low[0]}, a caravan's shopping some {low[1]}: {made[0]['amount']} orders of "

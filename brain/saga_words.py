@@ -177,7 +177,7 @@ def _curse(t: Teller, rs: list, full: list) -> list[str]:
             b = person(r, "beast") or person(r, "dead")
             one = (lambda q: same(q, b) or _longer(q, b)) if t.people else (lambda q: same(q, b))
             end = r if r["kind"] == "slaying" else next((x for x in rs if x["kind"] == "slaying" and one(person(x, "dead"))), None)
-            dead = [x for x in rs if x["kind"] == "death" and same(person(x, "killer"), b)]
+            dead = [x for x in rs if x["kind"] == "death" and one(person(x, "killer"))]
             come = next((x for x in rs if x["kind"] == "curse" and one(person(x, "beast"))), None)
             called = [x for x in rs if x["kind"] == "curse" and one(person(x, "beast"))]
             if end:

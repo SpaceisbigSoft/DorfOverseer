@@ -50,16 +50,19 @@ def share(proposals: list, s: dict, traits: dict, cfg: dict) -> None:
         return
     from planner_husbandry import hunt_animals_wanted
     an, herd = _d(_d(s.get("society")).get("animals")), _d(s.get("herd"))
-    n = min(_n(an.get("war_candidates")), _n(herd.get("hunt_candidates")))
+    wars, hunts = _n(an.get("war_candidates")), _n(herd.get("hunt_candidates"))
+    n = min(wars, hunts)
     a, b = _n(war.action.get("max")), _n(hunt.action.get("max"))
+    own_war, own_hunt = min(a, wars - n), min(b, hunts - n)      # those only the one side can take are not shared
+    a, b = a - own_war, b - own_hunt
     if a + b <= n:
         return
     want_hunt = max(1, hunt_animals_wanted(traits, cfg))
     has_hunt = _n(herd.get("hunters")) / want_hunt
     # (what is in training counts as the war's in the report: the trained alone are compared)
     has_war = _n(an.get("war_trained")) / max(1, 2 * want_hunt)
-    for_hunt = min(b, n // 2 + (n % 2 if has_hunt < has_war else 0))
-    for p, k in ((hunt, for_hunt), (war, min(a, n - for_hunt))):
+    for_hunt = min(b, max(n - a, n // 2 + (n % 2 if has_hunt < has_war else 0)))
+    for p, k in ((hunt, own_hunt + for_hunt), (war, own_war + min(a, n - for_hunt))):
         if k <= 0:
             proposals.remove(p)
         else:

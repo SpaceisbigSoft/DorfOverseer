@@ -73,14 +73,14 @@ def short_of(s: dict, cfg: dict):
     return None if have >= want else (int(have), want)
 
 
-def ware(s: dict, cfg: dict, n: int, citizens: int):
+def ware(s: dict, cfg: dict, n: int, citizens: int, precious: bool = True):
     """({recipe, amount, material}, of what) for goods to sell: gold and silver to spare first (a craft is worth its
     material), then rock (the fort of 258 had 351 stones, all but a few of them ores and clays the masons leave alone),
-    then bone and wood; None when nothing is to spare."""
+    then bone and wood; None when nothing is to spare. `precious` False: gold and silver are kept for the court."""
     from planner_bans import banned_items
     from planner_core import stone_short
     from planner_trade import precious_metal
-    metal = precious_metal(s, cfg)
+    metal = precious_metal(s, cfg) if precious else None
     if metal:
         over = _n(_d(_d(_d(s.get("military")).get("gear")).get("all_bars")).get(metal)) - _n(_d(cfg).get("precious_crafts_bars"))
         return {"recipe": "metal_crafts", "amount": max(3, min(n, over)), "material": f"INORGANIC:{metal}"}, metal.lower().replace("_", " ")

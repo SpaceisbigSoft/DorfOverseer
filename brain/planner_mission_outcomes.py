@@ -98,7 +98,9 @@ def beats(s: dict, t: dict, squads: list, cfg: dict, memory=None) -> bool:
     need = need_of(s, t, cfg, memory)
     if need is None:
         return True
-    from planner_missions_party import party
+    from planner_missions_party import _power, party
+    if not on("missions_party_on", cfg):          # (all of them go then: party() judges nothing)
+        return sum(_power(q) for q in squads) >= need * float(cfg.get("raid_ratio", 2.0))
     return bool(party(s, cfg, {**t, "need": need}, squads, memory))
 
 
@@ -162,21 +164,36 @@ def set_out(s: dict, memory, t: dict, squads, cfg=None) -> None:
     if not on("missions_outcomes_on", cfg):
         return
     rows = {_d(q).get("id"): _d(q) for q in _l(_d(s.get("missions")).get("squads"))}
-    t["men"] = {str(i): (_int(_d(rows.get(i)).get("members")) or 0) - (_int(_d(rows.get(i)).get("gone")) or 0) for i in squads or []}
+    # (the bridge counts nobody as `gone` in a squad with a controller: how many were, before it had one)
+    before = _d(book(memory).get("off_map"))
+    t["gone"] = {str(i): before[str(i)] for i in squads or [] if _int(before.get(str(i))) is not None}
+    t["men"] = {str(i): (_int(_d(rows.get(i)).get("members")) or 0) - (t["gone"].get(str(i)) or _int(_d(rows.get(i)).get("gone")) or 0)
+                for i in squads or []}
     civ = _civ_at(s, t.get("site_id"))
     if civ is not None:
         t["civ"], t["feel"] = civ, _feel(memory, civ)
     t["stand"] = standings(s)
 
 
+def note_gone(s: dict, memory, cfg=None) -> None:
+    """How many of each squad at home are on its roll but gone from the map, for the next mission's count."""
+    if on("missions_outcomes_on", cfg) and memory is not None:
+        old = _d(book(memory).get("off_map"))
+        rows = [_d(q) for q in _l(_d(s.get("missions")).get("squads"))]
+        book(memory, True)["off_map"] = {str(q["id"]): old.get(str(q["id"])) if _int(q.get("controller")) is not None else _int(q.get("gone")) or 0
+                                         for q in rows if q.get("id") is not None}
+
+
 # --- home ---------------------------------------------------------------------------------------------------------
 
-def report_of(s: dict, goal: str, site) -> dict:
+def report_of(s: dict, goal: str, site, since=None) -> dict:
     """DF's report of the mission to this site: of the last few the newest whose title names it (the bridge's
-    `recent`; an older bridge's `last`, if it does)."""
+    `recent`; an older bridge's `last`, if it does). `since`: how many reports there were as it left: those are others'."""
     r = _d(_d(s.get("missions")).get("reports"))
     name = str(site or "").strip('"').lower()
     rows = [_d(x) for x in _l(r.get("recent"))] or [_d(r.get("last"))]
+    if _int(since) is not None and _int(r.get("n")) is not None:
+        rows = rows[:max(0, r["n"] - since)]
     hits = [x for x in rows if name and name in str(x.get("title") or "").lower()]
     word = GOAL_TITLES.get(goal, "").lower()
     return next((x for x in hits if word and word in str(x.get("title")).lower()), hits[0] if hits else {})
@@ -191,7 +208,11 @@ def _lost(s: dict, t: dict, rep: dict) -> int | None:
                 for k, m in men.items() if k in rows and isinstance(m, int))
     if n is None:
         return fewer if men else None
-    return max(n, fewer) if n else n        # (DF's report says nobody fell: one sent home or out of the squad since is no loss)
+    if n or rep.get("full"):                # (a list of events that is full may have left out the last deaths)
+        return max(n, fewer)
+    # DF's report says nobody fell: one out of the squad since is no loss; one still in it and nowhere on the map (taken) is
+    was = _d(t.get("gone"))
+    return sum(max(0, (_int(rows[k].get("gone")) or 0) - g) for k, g in was.items() if k in rows and isinstance(g, int))
 
 
 def _watch(b: dict, t: dict, now: int) -> None:
@@ -210,7 +231,7 @@ def envoy_home(s: dict, memory, t: dict, e: dict, cfg=None) -> list:
     """The messenger's errand over: what DF's report says of it, and the peoples' standing watched from here on."""
     if not on("missions_outcomes_on", cfg) or memory is None:
         return []
-    ev = _d(report_of(s, t.get("goal"), t.get("site")).get("events"))
+    ev = _d(report_of(s, t.get("goal"), t.get("site"), t.get("reports")).get("events"))
     words = [w for k, w in SAID if ev.get(k)][:1]
     if ev:
         e["events"] = {game_text(str(k), 40): v for k, v in list(ev.items())[:10]}
@@ -226,7 +247,7 @@ def came_home(s: dict, memory, t: dict, e: dict, cfg=None) -> list:
         return []
     b, now = book(memory, True), abs_tick(s)
     goal, sid = t.get("goal"), t.get("site_id")
-    rep = report_of(s, goal, t.get("site"))
+    rep = report_of(s, goal, t.get("site"), t.get("reports"))
     ev, words = _d(rep.get("events")), []
     sp = _d(_d(_d(s.get("missions")).get("spoils")).get("last"))
     went = sum(v for v in _d(t.get("men")).values() if isinstance(v, int))

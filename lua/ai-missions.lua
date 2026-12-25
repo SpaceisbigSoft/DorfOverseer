@@ -339,7 +339,7 @@ end
 -- mission and spoils reports
 
 -- (0.112) The last RECENT_REPORTS mission reports, newest first: {title, year, events = {["WAR_PLUNDERED_SITE"] = n},
--- dead = n}: DF's own list of what happened out there (each campaign's history events), by its event types, and how
+-- dead = n, full = true (more may have happened than it lists)}: DF's own list of what happened out there (each campaign's history events), by its event types, and how
 -- many of the fallen are of the fort's group. Read quietly: a field that can't be read leaves its key out.
 RECENT_REPORTS = 4
 function recent_reports(items)
@@ -360,6 +360,7 @@ function recent_reports(items)
         local events, n, dead = {}, 0, 0
         local ok = pcall(function()
             for _, c in ipairs(each(r.campaigns)) do
+                if (tonumber(c.events_count) or 0) >= 64 then e.full = true end      -- DF's own list holds 64, no more
                 for k = 0, math.min(64, tonumber(c.events_count) or 0) - 1 do
                     local ev = df.history_event.find(c.event_id[k])
                     if ev then
