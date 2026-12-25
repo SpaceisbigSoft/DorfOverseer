@@ -218,12 +218,16 @@ def _shown(before, now, a, r):
 
 
 def _works(before, now, a, r):
-    """The work stands on the list, a step on if it did before. At the same step: None, a long dig is no failure."""
-    b, n = rows(before, "waterworks.works"), rows(now, "waterworks.works")
-    if b is None or n is None:
-        return None
-    b, n = [next((q for q in x if q.get("kind") == a.get("kind")), None) for x in (b, n)]
-    return False if not n else True if not b or (n.get("state"), n.get("stage")) != (b.get("state"), b.get("stage")) else None
+    """The work stands in the book ({"moat": {...}, "magma:MagmaForge": {...}}), a step on if it did before. At the
+    same step: None, a long dig is no failure."""
+    got = []
+    for s in (before, now):
+        v = at(s, "waterworks.works")
+        if not isinstance(v, (dict, list)):
+            return None
+        got.append(next((q for k, q in v.items() if k.split(":")[0] == a.get("kind") and isinstance(q, dict)), None) if isinstance(v, dict) else None)
+    b, n = got
+    return False if not n else True if not b or n.get("stage") != b.get("stage") else None
 
 
 def _tool(before, now, a, r):

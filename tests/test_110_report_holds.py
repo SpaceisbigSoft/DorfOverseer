@@ -74,8 +74,9 @@ def _():
     s = report()
     assert check["place_in_zone"]({}, s, {"what": "statue"}, {}) is None and check["furnish_project"]({}, s, {"project_id": 85}, {}) is None
     assert check["paint_traffic"](s, {"traffic": {"pending": {}}}, {}, {"key": "p1"}) is True
-    w = {"waterworks": {"works": [{"kind": "moat", "stage": "digging"}]}}
+    w = {"waterworks": {"works": {"moat": {"stage": "digging"}}}}
     assert check["water_work"](w, w, {"kind": "moat"}, {}) is None and check["water_work"]({}, w, {"kind": "moat"}, {}) is None
+    assert check["water_work"]({"waterworks": {"works": []}}, w, {"kind": "moat"}, {}) is True and check["water_work"](w, {"waterworks": {"works": {}}}, {"kind": "moat"}, {}) is False
     assert check["polish"](s, {"jobs": {"by_type": {"Dig": 2}}}, {}, {}) is None
 
 

@@ -433,13 +433,13 @@ def _parked(w, a, r):
 
 
 def _water_work(w, a, r):
+    """In the book of works by its name; asked again: a step on."""
     x = _at(w, "waterworks")
     if isinstance(x, dict):
-        old = _row(w, "waterworks.works", "kind", a.get("kind"))
-        if old:
-            old["stage"] = old["state"] = "done"
-        else:
-            x["works"] = [*_rows(w, "waterworks.works"), {"kind": a.get("kind"), "stage": "digging", "state": "digging"}]
+        if not isinstance(x.get("works"), dict):
+            x["works"] = {}
+        name = next((k for k in x["works"] if k.split(":")[0] == a.get("kind")), str(a.get("kind")) + (f":{a['shop']}" if a.get("shop") else ""))
+        x["works"][name] = {"kind": a.get("kind"), "stage": "done" if name in x["works"] else "digging"}
 
 
 def _hurried(w, a, r):

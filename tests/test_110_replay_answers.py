@@ -96,13 +96,15 @@ ACTIONS = {        # what a real fort's report (A, winter 254) can show, with an
     "make_pasture": {}, "pasture": {}, "farm_plots": {"tiles": 9}, "place_mood_shop": {"kind": "Jewelers"}, "feeder_pile": {"building_id": 15},
     "assign_labor": {"job": "mining", "count": 2}, "prioritize_dig": {"project_id": 84}, "start_project": {"kind": "bedrooms"},
     "finish_project": {"project_id": 84}, "set_population_cap": {"cap": 90}, "work_order": {"recipe": "wooden_bin", "amount": 2},
-    "call_migrants": {}, "place_well": {}, "cavern_way": {"step": "build"}}
+    "call_migrants": {}, "place_well": {}, "cavern_way": {"step": "build"},
+    "water_work": {"kind": "moat"}, "park_project": {"project_id": 84}, "fell_near": {}, "mood_fell": {}, "cancel_project": {"project_id": 84}}
 
 
 @test("what a writer puts into the report satisfies the ledger's own check of that action")
 def _():
     import effects.report_base as B
-    checks = {e["action"]: e["check"] for e in B.EFFECTS}
+    import effects.report_second as C
+    checks = {e["action"]: e["check"] for e in B.EFFECTS + C.EFFECTS}
     ans = json.loads(gzip.decompress((R.F110 / "answers.json.gz").read_bytes()))
     bad = []
     for kind, more in ACTIONS.items():
