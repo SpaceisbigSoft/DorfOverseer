@@ -35,11 +35,13 @@ def _resumed(before, now, action, result):
         return None
     if x.get("status") == "built":
         return True
-    dug = [_dug(now, i) for i in ids]
-    if all(d is None for d in dug):
-        return x.get("status") == "building"            # past the digging, or given up again
-    was = [_dug(before, i) or 0 for i in ids]
-    return any((d or 0) > w for d, w in zip(dug, was))
+    # what was open before is the bridge's own count (a level given up is not among the open ones)
+    old = _d(result).get("dug")
+    old = old if isinstance(old, list) and len(old) == len(ids) else [_dug(before, i) for i in ids]
+    pairs = [(d, w) for d, w in zip([_dug(now, i) for i in ids], old) if d is not None and w is not None]
+    if not pairs:
+        return None if x.get("status") == "building" else False
+    return any(d > w for d, w in pairs)
 
 
 def _begun(before, now, action, result):

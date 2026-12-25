@@ -322,6 +322,60 @@ def _():
     assert H.hall_crew(lua.eval("{want = 0}")).rejected
 
 
+@test("the only two brewers are not both taken; one made a miner since, or the last left of his trade, goes back; the file gone: all go")
+def _():
+    lua, g = world()
+    W, H = g.W, g.H
+    W.unit(1, lua.eval("{'BREWER', 'ENGRAVER'}"), lua.eval("{skill = 9}"))
+    W.unit(2, lua.eval("{'BREWER', 'ENGRAVER'}"), lua.eval("{skill = 8}"))
+    W.unit(3, lua.eval("{'ENGRAVER'}"), lua.eval("{skill = 1}"))
+    crew = lambda: [x.id for x in H.section().crew.values()]  # noqa: E731
+    H.hall_crew(lua.eval("{want = 2, days = 7}"))
+    assert crew() == [1, 3], crew()
+    W.units[3].status.labors[0] = True                                  # given a pick
+    H.hall_crew(lua.eval("{want = 2, days = 7}"))
+    assert crew() == [1] and not W.units[3].flags4.only_do_assigned_jobs
+    W.units[2].military.squad_id = 4                                    # the other brewer drafted: nobody else to take
+    W.units[3].status.labors[0], W.units[3].noble = False, True
+    r = H.hall_crew(lua.eval("{want = 2, days = 7}"))
+    assert r.ok and r.crew == 0 and r.let_go == 1 and "BREWER" in W.on(W.units[1]), dict(r)
+    W.units[2].military.squad_id = -1
+    H.hall_crew(lua.eval("{want = 1, days = 7}"))
+    assert crew() == [1]
+    H.FEATURE.on_unload("map")
+    assert crew() == [1]
+    H.FEATURE.on_unload("removed")
+    assert crew() == [] and not W.units[1].flags4.only_do_assigned_jobs and "BREWER" in W.on(W.units[1])
+
+
+@test("a temple refused, or given and seen to change nothing, isn't asked again while the temples stay the same: the shrine's wait counts")
+def _():
+    m, act = mem(), {"type": "dedicate_spare", "deity_hf": 538}
+    def ask(day, n=2):
+        ps = [shrine(deity_hf=538)]
+        F.temple_rule(state(day, projects=full(), **temples(n)), ctx(m), ps, [])
+        return ps[0].action
+    assert ask(0) == act
+    F._record(act, {"ok": False, "rejected": True}, m, F.abs_tick(state(0)))
+    assert ask(1)["type"] == "start_project" and ask(47).get("urgent")
+    assert ask(48, n=3) == act and ask(115) == act
+
+
+@test("no second statue on a reading older than the first")
+def _():
+    m, s = mem(), state()
+    F.note(s, m, PLANNER_CONFIG)
+    h = s["show_halls"]["halls"][2]
+    h.update(rough=0, smooth=120, engraved=120, value=900, statues=5, days=0)
+    assert rules(s, m)["showhalls_statue"]["type"] == "place_in_zone"
+    F._record({"type": "place_in_zone", "zone_id": 933, "what": "statue"}, {"ok": True}, m, F.abs_tick(s))
+    later = state(302, rows=[h])
+    h["days"] = 2
+    assert "showhalls_statue" not in rules(later, m)
+    h["days"] = 0
+    assert "showhalls_statue" in rules(later, m)
+
+
 @test("a crew member has had his 28 days: another's turn, and 28 days' rest")
 def _():
     lua, g = world()

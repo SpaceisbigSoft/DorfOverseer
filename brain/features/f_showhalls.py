@@ -12,7 +12,8 @@ levels were ever looked at for polish, so no hall of the first three years was; 
   temples            a temple asked for while the building slots are full: one of two or more temples to every god is given to
                      that god, no digging; else after `showhalls_temple_days` the level is urgent (two places past the slots).
 
-ext: {"zone", "since", "best", "moved", "tries", "rest": {zone: tick}, "done": {zone: value}, "asked": tick, "say": []}
+ext: {"zone", "since", "best", "moved", "tries", "rest": {zone: tick}, "done": {zone: value}, "asked": tick, "say": [],
+      "given": {god: [tick, spare temples then]}, "spare": n, "statue_at": tick}
 """
 
 from __future__ import annotations
@@ -179,6 +180,11 @@ def note(s: dict, memory, cfg) -> list:
     return out
 
 
+def _read_since(h: dict, tick, now: int) -> bool:
+    """The hall was read after the last statue was set there (a hall not in the bridge's hand: every 7 days only)."""
+    return not isinstance(tick, int) or now < tick or now - (_n(h.get("days")) + 1) * TICKS_PER_DAY >= tick
+
+
 def work_rule(s, ctx, proposals, notes) -> None:
     x, cfg = _d(s.get("show_halls")), ctx.cfg
     h, crew = in_hand(s, ctx.memory), _l(x.get("crew"))
@@ -204,7 +210,8 @@ def work_rule(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal("showhalls_work", {"type": "hall_work", "zone_id": h["zone"], "step": step},
                                   f"the {h['kind']} (zone {h['zone']}, worth {_n(h.get('value'))} of {opt(cfg, 'showhalls_value')}) is the "
                                   f"hall in hand: {step} {n} tiles", 5))
-    elif rock_left(h) <= FEW and statues_wanted(h, ctx.memory, cfg, abs_tick(s)) and not _n(h.get("statues_pending")):
+    elif (rock_left(h) <= FEW and statues_wanted(h, ctx.memory, cfg, abs_tick(s)) and not _n(h.get("statues_pending"))
+            and _read_since(h, book(ctx.memory).get("statue_at"), abs_tick(s))):
         if _n(_d(s.get("supplies")).get("statues")) > 0:
             proposals.append(Proposal("showhalls_statue", {"type": "place_in_zone", "zone_id": h["zone"], "what": "statue"},
                                       f"the {h['kind']} is worth {_n(h.get('value'))} of {opt(cfg, 'showhalls_value')}: a statue", 5))
@@ -239,13 +246,24 @@ def _god(w: dict) -> dict:
     return {k: w[k] for k in ("religion", "deity_hf") if _int(w.get(k)) is not None and (k == "religion" or w.get("religion") is None)}
 
 
+def _refused(b: dict, god: dict, spare: int, now: int) -> bool:
+    """This god was given a temple before, or refused one, and as many spare ones stand as then: not asked again for long."""
+    b["spare"] = spare
+    was = _l(_d(b.get("given")).get(_key(god)))
+    return len(was) == 2 and was[1] == spare and 0 <= now - was[0] < 112 * TICKS_PER_DAY
+
+
+def _key(a: dict) -> str:
+    return f"r{a['religion']}" if a.get("religion") is not None else f"g{a.get('deity_hf')}"
+
+
 def temple_rule(s, ctx, proposals, notes) -> None:
     b, cfg, now = book(ctx.memory), ctx.cfg, abs_tick(s)
     asked = next((p for p in proposals if p.action.get("type") == "start_project" and p.action.get("kind") == "temple"), None)
     spare = spare_temples(s)
     if asked is not None and slots_full(s, asked.action, cfg):
         god = _god(asked.action)
-        if god and spare:
+        if god and spare and not _refused(b, god, spare, now):
             asked.rule, asked.action = "showhalls_temple", dict(god, type="dedicate_spare")
             asked.reason += " (the building slots are full: one of the temples to every god is given to it)"
             return
@@ -263,13 +281,19 @@ def temple_rule(s, ctx, proposals, notes) -> None:
         return
     from planner_locations import _wish_met, _wish_words
     for w in _l(_d(s.get("petitions")).get("agreed")):
-        if isinstance(w, dict) and w.get("loc") == "TEMPLE" and _god(w) and not _wish_met(s, w):
+        if isinstance(w, dict) and w.get("loc") == "TEMPLE" and _god(w) and not _wish_met(s, w) \
+                and not _refused(b, _god(w), spare, now):
             proposals.append(Proposal("showhalls_temple", dict(_god(w), type="dedicate_spare"),
                                       f"the fort agreed to {_wish_words(w)}: one of its temples to every god is given to it", 5))
             return
 
 
 def _record(action, reply, memory, now) -> None:
+    b = book(memory)
+    if action.get("type") == "dedicate_spare" and not action.get("dry_run") and reply.get("dry_run") is not True:
+        b.setdefault("given", {})[_key(action)] = [now, _n(b.get("spare"))]
+    if action.get("type") == "place_in_zone" and action.get("zone_id") == b.get("zone") and reply.get("ok") is True and not action.get("dry_run"):
+        b["statue_at"] = now
     if action.get("type") != "hall_work" or action.get("dry_run"):
         return
     tries = book(memory).setdefault("tries", {})

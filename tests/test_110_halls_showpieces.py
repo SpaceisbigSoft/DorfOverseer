@@ -195,6 +195,78 @@ def _():
             assert "in use" in r["past"][-1]["became"]
 
 
+@test("miners with 900 tiles waiting get no landmark's level on top")
+def _():
+    s, m = half()
+    s["labor"]["dig"] = 900
+    assert asked(s, m) == []
+
+
+@test("a level in the way now is no reason for ever; the game taking no mark, or a save failing, leaves all as it was")
+def _():
+    ids, z = two_levels()
+    G = game()
+    a = lt({"landmark_id": 1})
+    p = lambda: next(q for q in D.lua_list(B.load_projects().list) if q.id == ids[1])  # noqa: E731
+    areas = B.project_areas
+    other = LUA.eval("function(b, id) local real = b.open_projects; b.open_projects = function(d) "
+                     "local l = real(d); for _, q in ipairs(d.list) do if q.id == id then local c = {id = 99}; "
+                     "for k, v in pairs(q) do if k ~= 'id' then c[k] = v end end table.insert(l, c) end end return l end return real end")(B, ids[1])
+    try:
+        r = G.resume(a)
+        assert not r.ok and not r.gone and "another level" in r.error, dict(r)
+    finally:
+        B.open_projects = other
+    assert B.project_areas is not None and areas is not None
+    keep = B.prioritize_project
+    B.prioritize_project = LUA.eval("function() return {ok = false, error = 'took none'} end")
+    try:
+        r = G.resume(a)
+    finally:
+        B.prioritize_project = keep
+    assert r.ok is False and not r.gone and p().phase == "cancelled", dict(r)
+    assert D.lua_list(B.landmarks_report().list)[0].status == "dropped"
+    put = B.site_put
+    B.site_put = LUA.eval("function(key, put) return function(k, v) if k == key then return false end return put(k, v) end end")(B.LANDMARKS_KEY, put)
+    try:
+        r = game().resume(a)
+    finally:
+        B.site_put = put
+    assert r.ok is False and p().phase == "cancelled", dict(r)
+    r = G.resume(a)
+    assert r.ok and D.lua_list(r.dug)[0] == 0
+
+
+@test("renewal: a shop shut to general orders stands in for none; its own state is saved before it is shut; an error's end opens it")
+def _():
+    w = R.world(R.SHOPS)
+    R.lua.execute("local W = ...; for _, b in pairs(W.b) do if b.id ~= 1 then b.profile.flags = {block_general_orders = true} end end", w)
+    assert not (R.days(w, 40)[-1].get("can") or {}).get("workshop")
+    w = R.world(R.SHOPS)
+    R.days(w, 33)
+    w.b[1].profile.flags = R.lua.table_from({"block_general_orders": False})
+    assert w.env.begin(R.lua.table_from({"kind": "workshop", "push": True})).ok
+    R.lua.execute("local W = ...; W.b[1].contained_items = {{use_mode = 0, item = {id = 9, flags = {}}}}", w)
+    R.lua.execute("local W = ...; local U = W.env.reqscript('ai-util'); W.put_ = U.site_put; U.site_put = function() return false end", w)
+    R.days(w, 1, work=False)
+    assert w.b[1].profile.flags.block_general_orders is False, "nothing saved: not shut"
+    R.lua.execute("local W = ...; W.env.reqscript('ai-util').site_put = W.put_", w)
+    R.days(w, 1, work=False)
+    assert w.b[1].profile.flags.block_general_orders is True
+    assert w.env.unpush(True).ok and w.env.report().now.push
+    assert w.env.unpush().ok and w.b[1].profile.flags.block_general_orders is False
+    r = R.days(w, 40, work=False)[-1]
+    assert "in use" in r["past"][-1]["became"] and w.env.unpush().rejected
+
+
+@test("switched off with a renewal hurried: it is calmed, once")
+def _():
+    for push, n in ((True, 1), (None, 0)):
+        ps = []
+        F.FEATURE["off"]({"renewal": {"now": {"kind": "workshop", "push": push}}}, None, ps, [])
+        assert [p.action["type"] for p in ps] == ["renewal_calm"] * n
+
+
 @test("the brain sends the push with a renewal; what the effects read")
 def _():
     ps = [Proposal("renewal_begin", {"type": "renewal_begin", "kind": "fields"}, "", 6)]
@@ -204,7 +276,10 @@ def _():
     chk = {e["action"]: e["check"] for e in E.EFFECTS}
     lm = lambda st: {"landmarks": {"list": [{"id": 4, "status": st, "levels": 2}]}, "projects": {"open": [{"id": 9, "dig": {"dug": 3}}]}}  # noqa: E731
     a = {"landmark_id": 4}
-    assert chk["landmark_resume"]({}, lm("building"), a, {"project_ids": [9]}) is True
+    assert chk["landmark_resume"]({}, lm("building"), a, {"project_ids": [9]}) is None, "nothing to compare with"
+    assert chk["landmark_resume"]({}, lm("building"), a, {"project_ids": [9], "dug": [3]}) is False, "the old three tiles"
+    assert chk["landmark_resume"]({}, lm("building"), a, {"project_ids": [9], "dug": [2]}) is True
+    assert chk["landmark_resume"]({}, {"landmarks": lm("building")["landmarks"]}, a, {"project_ids": [9], "dug": [2]}) is None
     assert chk["landmark_resume"](lm("building"), lm("building"), a, {"project_ids": [9]}) is False
     assert chk["landmark_resume"]({}, {}, a, {}) is None and chk["renewal_begin"](None, None, {}, None) is None
     assert E.MEASURES[1]["read"](lm("built")) == 1 and all(x["read"]({}) is None for x in E.MEASURES)
