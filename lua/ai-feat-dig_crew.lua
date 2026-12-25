@@ -413,6 +413,13 @@ function in_reach(j, g)
     return j.kind:find('Stair', 1, true) ~= nil and (GAME.group(j.x, j.y, j.z + 1) == g or GAME.group(j.x, j.y, j.z - 1) == g)
 end
 
+-- (0.110 3.5) a big work's tiles before a level's, those of one that stands still before all
+local function rank(j)
+    local n = GAME.priority(j.x, j.y, j.z)
+    local ok, w = pcall(function() return reqscript('ai-feat-works_finish').rank(j.x, j.y, j.z) end)
+    return ok and w and math.min(n, w) or n
+end
+
 local function what_now(u)
     local j = u.job.current_job
     if not j then return 'none' end
@@ -458,7 +465,7 @@ function look()
                     reach[i] = true
                     if class == 'idle' and not rests(j) then
                         local x, y, z = GAME.pos(u)
-                        table.insert(can, {j = j, i = i, s = GAME.priority(j.x, j.y, j.z) * 10000 + math.abs(j.x - x) + math.abs(j.y - y) + 10 * math.abs(j.z - z)})
+                        table.insert(can, {j = j, i = i, s = rank(j) * 10000 + math.abs(j.x - x) + math.abs(j.y - y) + 10 * math.abs(j.z - z)})
                     end
                 end
             end

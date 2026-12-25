@@ -483,7 +483,10 @@ function load_state()
     d.refused = type(d.refused) == 'table' and d.refused or {}
     return d
 end
-function save_state(d) pcall(dfhack.persistent.saveSiteData, STATE_KEY, d) end
+function save_state(d)
+    pcall(dfhack.persistent.saveSiteData, STATE_KEY, d)
+    pcall(function() reqscript('ai-feat-works_finish').forget() end)      -- (0.110 3.5) its ground is read again
+end
 
 ---------------------------------------------------------------------------
 -- Tiles

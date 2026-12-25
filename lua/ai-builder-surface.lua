@@ -215,6 +215,7 @@ function place_surface(kind, dry_run, opts)
     local data = load_projects()
     local reserved = {}
     for _, p in ipairs(open_projects(data)) do table.insert(reserved, p.area) end
+    add_work_boxes(reserved)            -- (0.110 3.5)
     -- a spot already being cleared: wait for the trees, then place there
     local clearing = clearing_spots()
     local spot, why, cut

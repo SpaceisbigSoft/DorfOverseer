@@ -1060,7 +1060,7 @@ function stairwell_cells(x, y, z, lo_z)
     for zz = z - 1, lo_z, -1 do
         local t, low = info(x, y, zz), zz == lo_z
         if fort_space(t) and t.shape == 'FLOOR' and not t.building and not t.designated
-                and not building_at(x, y, zz) and #zone_types(x, y, zz) == 0 then
+                and not tile_taken(x, y, zz) then
             table.insert(cells, {z = zz, key = low and 'Cu' or 'Cx', mode = 'build'})
         else
             local ok, w = natural_wall(t)
@@ -1151,7 +1151,7 @@ stairwell_search = function(params, dry_run)
                     local tt = info(x, y, z)
                     local ok = tt and tt.shape == 'FLOOR' and not tt.liquid and not tt.outside and not tt.building
                         and not tt.designated and group ~= 0 and walk_group(x, y, z) == group
-                        and not building_at(x, y, z) and #zone_types(x, y, z) == 0
+                        and not tile_taken(x, y, z)
                     if ok then
                         for _, st in ipairs(near) do
                             if math.max(math.abs(st.x - x), math.abs(st.y - y)) < min_d then ok = false end

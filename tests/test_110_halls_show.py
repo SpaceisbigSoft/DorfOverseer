@@ -126,7 +126,7 @@ def _():
     s["show_halls"]["halls"][2].update(rough=0, waiting=90)
     ps = []
     f_smooth.tidy_rule(s, ctx(m), ps, [])
-    assert ps[0].action == {"type": "smooth_tidy", "cap": 130, "forget": True}, ps[0].action
+    assert {k: v for k, v in ps[0].action.items() if k != "drop"} == {"type": "smooth_tidy", "cap": 130, "forget": True}, ps[0].action     # (drop: 3.4's switch)
     ps = []
     f_smooth.tidy_rule(s, ctx(m, showhalls_on=False), ps, [])
     assert not ps                                       # (98 open is over half of 124: nothing comes back, as in run200)

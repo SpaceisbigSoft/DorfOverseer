@@ -31,7 +31,8 @@ OPEN = "x140 y141 z169: Dig, no worker (dessource, priority 1)"          # the r
 def raises(days=30, cfg=CFG, waiting=(OPEN,), miners=4, queued=9, **labor):
     m, out = Memory(), []
     for day in range(days):
-        s = {"date": {"year": 251, "tick": 10660 + day * TICKS_PER_DAY}, "labor": dict({"miners": miners}, **labor)}
+        s = {"date": {"year": 251, "tick": 10660 + day * TICKS_PER_DAY}, "labor": dict({"miners": miners}, **labor),
+             "stocks": {"drink": 900, "prepared_meals": 900}}      # (0.110: food not counted is no food)
         lv = {"id": 17, "kind": "tavern", "phase": "dig", "urgent": True,
               "dig": {"dug": 55, "total": 118, "digging": 0, "queued": queued, "waiting": list(waiting)}}
         ps = []

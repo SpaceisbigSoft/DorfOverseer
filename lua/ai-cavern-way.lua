@@ -125,7 +125,7 @@ end
 -- == The game side ==
 
 local function load() local d = U.site_get(SITE_KEY, {}); return type(d) == 'table' and d or {} end
-local function save(d) U.site_put(SITE_KEY, d) end
+local function save(d) U.site_put(SITE_KEY, d); pcall(function() reqscript('ai-feat-works_finish').forget() end) end
 local function now() local ok, t = pcall(U.abs_tick); return ok and t or 0 end
 
 local function offset()

@@ -12,6 +12,12 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-steps'] = '0.1
 local seg_cells, dug, designate_all, undug, left_to_dig, leak, depth_at = WATERWORKS_PART_LOCALS.seg_cells, WATERWORKS_PART_LOCALS.dug, WATERWORKS_PART_LOCALS.designate_all, WATERWORKS_PART_LOCALS.undug, WATERWORKS_PART_LOCALS.left_to_dig, WATERWORKS_PART_LOCALS.leak, WATERWORKS_PART_LOCALS.depth_at
 
 -- One step of the work of `kind`. opts: {dry_run, shut, retire, shop, plain}
+-- (0.110 3.5) DF takes a mark off damp rock as it is found: every work's lost tiles are marked again, not the hall's alone
+function marks_again()
+    local ok, on = pcall(function() return reqscript('ai-feat-works_finish').is_on() end)
+    return ok and on == true
+end
+
 function step(kind, opts)
     opts = opts or {}
     FAR = {reach = opts.far_reach, job_max = opts.job_max, segment = opts.segment}      -- (0.105.38)
@@ -341,7 +347,7 @@ function step(kind, opts)
         -- plan (something may have opened beside it meanwhile), then the next
         local i = wk.seg or 1
         local n = left_to_dig(seg_cells(p, i))
-        if n > 0 and p.style == 'hall' and not dry then designate_all(forge_undesignated(seg_cells(p, i)), 'dig') end
+        if n > 0 and (p.style == 'hall' or marks_again()) and not dry then designate_all(forge_undesignated(seg_cells(p, i)), 'dig') end
         if n > 0 then return wait(('%d tile(s) left to dig (segment %d of %d)'):format(n, i, #p.stages)) end
         local chk = path_check(p)
         if not chk.ok then
@@ -363,7 +369,7 @@ function step(kind, opts)
     if wk.stage == 'digging' then
         local n = left_to_dig(p.dig)
         -- (0.109 u3) warm stone beside the pipe loses its designation as it is found: designated again
-        if n > 0 and p.style == 'hall' and not dry then designate_all(forge_undesignated(p.dig), 'dig') end
+        if n > 0 and (p.style == 'hall' or marks_again()) and not dry then designate_all(forge_undesignated(p.dig), 'dig') end
         if n > 0 then return wait(('%d tile(s) left to dig'):format(n)) end
         if p.dig2 and not wk.dig2 then
             if dry then return {ok = true, dry_run = true, stage = 'digging'} end
@@ -870,7 +876,7 @@ function report()
                 -- (R29 W3) magma: dug, it waits for magma-safe parts the brain then orders
                 if n == 0 and not seg and wk.kind == 'magma' then row.magma_parts = magma_parts() end
                 -- (0.109 u3) tiles whose designation the game took off (warm stone found): the brain asks the step again
-                if n > 0 and p.style == 'hall' then row.dig_again = #forge_undesignated(seg and seg_cells(p, wk.seg or 1) or p.dig) end
+                if n > 0 and (p.style == 'hall' or marks_again()) then row.dig_again = #forge_undesignated(seg and seg_cells(p, wk.seg or 1) or p.dig) end
             elseif wk.stage == 'building' and p.gate and p.lever then
                 local n = 0
                 local g = building(p.gate.x, p.gate.y, p.gate.z, 'Floodgate')

@@ -266,7 +266,7 @@ local function reserved_boxes()
     for _, p in ipairs(open_projects(load_projects())) do
         for _, a in ipairs(project_areas(p)) do table.insert(out, a) end
     end
-    return out
+    return add_work_boxes(out)          -- (0.110 3.5)
 end
 
 -- What lies near a site: {'river', 'magma', 'cavern', 'aquifer'} (in that order).

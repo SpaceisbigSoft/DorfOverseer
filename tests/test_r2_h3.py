@@ -400,8 +400,8 @@ def _():
     planner.plan(s, m)
     assert "55" in m.dig_seen
     m.dig_seen["55"]["tick"] = abs_tick(s) - 30 * TICKS_PER_DAY
-    m.ext["dig_crew"].clear()                       # (0.110 1.9) the one owner's own clock (brain/dig_owner.py) begins there too
-    props, _ = planner.plan(s, m)
+    # (0.110 1.9) the one owner (brain/dig_owner.py) counts from when he first saw the cause; without him, the rule of old
+    props, _ = planner.plan(s, m, dict(planner.PLANNER_CONFIG, dig_crew_on=False))
     assert any(p.rule == "slots" and p.action.get("type") == "cancel_project" and p.action.get("unreached")
                for p in props), [(p.rule, p.action) for p in props if p.action.get("project_id") == 55]
 

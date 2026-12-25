@@ -180,7 +180,7 @@ function level_areas()
         for _, b in ipairs(deep.passage_boxes or {}) do table.insert(out, b) end
     end
     pcall(function() for _, b in ipairs(reqscript('ai-defence-works').boxes()) do table.insert(out, b) end end)   -- (0.110)
-    return out
+    return add_work_boxes(out)
 end
 
 
@@ -859,6 +859,7 @@ function start_project(params, now, dry_run)
         end
     end
     for _, r in ipairs(refused_sites()) do table.insert(reserved, r) end
+    add_work_boxes(reserved)            -- (0.110 3.5)
     -- (0.105.26) the area reserve holds on its own level only: B's stair
     -- column nobody reached was still offered at every other level. A stair
     -- a level was given up on as out of reach isn't used again, at any
