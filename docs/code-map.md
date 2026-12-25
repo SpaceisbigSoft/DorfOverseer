@@ -176,3 +176,88 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `brain/morning_report.py` | (0.110) The morning report: what one night showed, on one page, the worst first |
 | (0.110.0) `tools/morning.py` | The morning report (0.110): one page over any run folders, the worst first |
 | (0.110.0) `tools/switch_sets.py` | Which fort plays without which packages (0.110), so that one night with many packages still tells which did what |
+| (0.110.0) `brain/features/f_crafts.py` | (0.110) Porcelain, toys, dyed cloth: brain/planner_crafts.py, lua/ai-feat-crafts.lua |
+| (0.110.0) `brain/features/f_defence.py` | (0.110) The defence's own works and its audit (brain/planner_defence.py, brain/planner_defence_audit.py |
+| (0.110.0) `brain/features/f_health.py` | Feature `health` (0.110): bodies gone before they smell (2.4), the moods' rare goods put by and the patients judged by their thirst (1.12), the bleeding first and the wait for a bed measured (2.9), the care for needs judged by its ... |
+| (0.110.0) `brain/features/f_mandates.py` | (0.110, 4.1) A noble's mandates followed to their end (brain/planner_mandates.py) |
+| (0.110.0) `brain/features/f_seal.py` | (0.110, 2.3) seal: walls at the cavern seal's doors, and whether it holds (planner_seal_proof.py |
+| (0.110.0) `brain/features/f_showhalls.py` | (0.110 6.3) Halls worth visiting (lua/ai-feat-showhalls.lua) |
+| (0.110.0) `brain/features/f_showpieces.py` | (0.110 9.1) Showpieces: a landmark begun in time and built to its end, renewal that completes (lua/ai-feat-showpieces.lua) |
+| (0.110.0) `brain/features/f_stores.py` | (0.110) Fields by need, the table, clothes, bins, the herd's grass |
+| (0.110.0) `brain/features/f_tradewide.py` | (0.110, 4.2) Trade that matters (brain/planner_trade_wide.py) |
+| (0.110.0) `brain/features/f_water.py` | (0.110) Water that stays: brain/planner_lake_cistern.py (the reserve), planner_shaft_reach.py (the shaft's hatch by reach), planner_well_truth.py (a well is one that gives water), planner_water_said.py (a fact of the map said once) |
+| (0.110.0) `brain/features/f_zoo.py` | (0.110) A training ground, and beasts on show |
+| (0.110.0) `brain/fort_people.py` | (0.110, 1.13) The fort's people, those out on a mission too |
+| (0.110.0) `brain/night_drill.py` | (0.110, 2.11) Crash drills: in a long run on a copy (brain/night_long.py), five things go wrong on purpose, one after another, and each time the fort must be back in play within ten minutes with nobody's hand on it |
+| (0.110.0) `brain/night_guard.py` | (0.110, 1.5) Never a lost night: what the keeper itself keeps an eye on |
+| (0.110.0) `brain/night_long.py` | (0.110, 1.3) One long run of the night queue |
+| (0.110.0) `brain/night_saves.py` | (0.110, 1.3) The saves of the night queue |
+| (0.110.0) `brain/planner_army_size.py` | planner_army_size (0.110, 1.8): an army the fort can afford |
+| (0.110.0) `brain/planner_care_effect.py` | (0.110 6.1) The care for needs, judged by the need itself |
+| (0.110.0) `brain/planner_crafts.py` | (0.110, 9.3) Crafts the fort never tried |
+| (0.110.0) `brain/planner_defence.py` | (0.110 5.2-5.5) The defence's own works: a refuge that holds, a second line behind every way in, the archers' room, a bolt thrower, and a wall opened from outside answered and closed |
+| (0.110.0) `brain/planner_defence_audit.py` | (0.110 3.8) What of the defence was ordered and what stands |
+| (0.110.0) `brain/planner_errands.py` | (0.110) The squads' trips taken in turn, and the errands beyond pillage |
+| (0.110.0) `brain/planner_lake_cistern.py` | (0.110 2.1) Water that stays: the reserve, a sealed cistern beside the cavern lake with a well of its own over it (lua/ai-lake-cistern.lua |
+| (0.110.0) `brain/planner_mandates.py` | (0.110, 4.1) A noble's mandate followed to its end |
+| (0.110.0) `brain/planner_missions_base.py` | (0.110, split out of planner_missions) The missions' goals and words, the reserve that stays home, the squads free to go, and what of the danger could not be read |
+| (0.110.0) `brain/planner_missions_follow.py` | (0.110, split out of planner_missions) Each mission followed out and home |
+| (0.110.0) `brain/planner_missions_stops.py` | (0.110, split out of planner_missions) The World-screen sender's stopped runs |
+| (0.110.0) `brain/planner_missions_way.py` | (0.110, split out of planner_missions) A mission's setting out |
+| (0.110.0) `brain/planner_one_were.py` | planner_one_were (0.110, 2.2): the rock vault is the fort's one were system |
+| (0.110.0) `brain/planner_order_hands.py` | No more luxury than there are hands (0.110, 3.3 first part) |
+| (0.110.0) `brain/planner_order_life.py` | Orders that end (0.110, 3.1): each of the AI's orders from placed to ended, in one book |
+| (0.110.0) `brain/planner_seal_proof.py` | planner_seal_proof (0.110, 2.3): the cavern seal by what it holds, not by what was ordered |
+| (0.110.0) `brain/planner_shaft_reach.py` | (0.110 2.1) A cavern well's hatch judged by whether a beast can be there before it is shut (lua/ai-shaft-reach.lua |
+| (0.110.0) `brain/planner_squad_arms.py` | planner_squad_arms (0.110, 7.4): squads with weapons of their own |
+| (0.110.0) `brain/planner_squads_train.py` | planner_squads_train (0.110, 1.7): every squad trains |
+| (0.110.0) `brain/planner_stock_word.py` | The game's word on stock (0.110, 1.10): a heap DF refuses is no stock |
+| (0.110.0) `brain/planner_stores.py` | (0.110) What the fort keeps: fields, the table, clothes on backs, bins, the herd's grass |
+| (0.110.0) `brain/planner_trade_wide.py` | (0.110, 4.2) Trade that matters: bigger wants, the goods the agreements pay for, and the civilisations' feelings read and answered |
+| (0.110.0) `brain/planner_water_said.py` | (0.110 water) A fact of the map is said once, not each time its turn comes round |
+| (0.110.0) `brain/planner_well_truth.py` | (0.110 1.13) One truth for "a well": it gives water, it isn't only built |
+| (0.110.0) `brain/planner_zoo.py` | (0.110, 9.4) Animals trained and shown. |
+| (0.110.0) `brain/ruler_honest.py` | The ruler's word held against the game (0.110, packages 2.8 and 4.7) |
+| (0.110.0) `brain/ruler_stance.py` | Three stances with weight (0.110, package 7.4) |
+| (0.110.0) `brain/saga_tales.py` | A saga worth reading (0.110, 4.5): the season's tale and the year's chapter |
+| (0.110.0) `brain/scenario_dangers.py` | (0.110) Six more dangers for the bench (merged into scenario_defs, as scenario_rules is |
+| (0.110.0) `brain/scenario_gauntlet.py` | (0.110, package 2.5) The gauntlet: nineteen dangers and two crash drills one after another in ONE game, one start, nobody at the keyboard (brain/scenario_long.py has the game, the quiet between two, the saves, the command line) |
+| (0.110.0) `brain/scenario_ground.py` | (0.110, package 5.1) The siege proving ground |
+| (0.110.0) `brain/scenario_long.py` | (0.110) One long game of the scenario bench |
+| (0.110.0) `lua/ai-army.lua` | ai-army (0.110, packages 1.7, 1.8 and 7.4) |
+| (0.110.0) `lua/ai-barony.lua` | ai-barony (0.110, 4.1): the barony taken, and its holder chosen, when the liaison offers one |
+| (0.110.0) `lua/ai-bodies.lua` | ai-bodies (0.110 2.4): the dead that lie about the fort and what is marked for the dump, seen to the day they lie there and not when they smell |
+| (0.110.0) `lua/ai-camera-taste.lua` | ai-camera-taste (0.110, 4.7): what ai-camera shows when it has a choice |
+| (0.110.0) `lua/ai-defence-audit.lua` | ai-defence-audit (0.110 3.8): what of the defence can really be got to |
+| (0.110.0) `lua/ai-defence-breach.lua` | ai-defence-breach (0.110 5.5): a wall opened from outside while invaders are about, found and closed after |
+| (0.110.0) `lua/ai-defence-plans.lua` | ai-defence-plans (0.110): where the defence's own works go, and what each is made of |
+| (0.110.0) `lua/ai-defence-works.lua` | ai-defence-works (0.110): the defence's own works, built one small step at a time and each judged by the MAP, not by what was asked |
+| (0.110.0) `lua/ai-depot-spot.lua` | ai-depot-spot (0.110, 4.2): why the game won't place the trade depot in its dug hall, and what is done about it |
+| (0.110.0) `lua/ai-feat-crafts.lua` | ai-feat-crafts (0.110, 9.3): what the kiln can fire, and what the new crafts have made |
+| (0.110.0) `lua/ai-feat-defence.lua` | ai-feat-defence (0.110): the defence's own works, as the brain asks for them (brain/planner_defence.py) |
+| (0.110.0) `lua/ai-feat-health.lua` | ai-feat-health (0.110): the bodies about the fort (ai-bodies), the wounded's wait for a bed (ai-wounded) and what is put by for a strange mood (ai-mood-keep), plugged into the bridge |
+| (0.110.0) `lua/ai-feat-ruler-stance.lua` | ai-feat-ruler-stance (0.110 7.4): the benches of the ruler's season |
+| (0.110.0) `lua/ai-feat-seal.lua` | ai-feat-seal (0.110, 2.3): what the cavern seal holds by, and whether it holds |
+| (0.110.0) `lua/ai-feat-showhalls.lua` | ai-feat-showhalls (0.110 6.3, brain/features/f_showhalls.py) |
+| (0.110.0) `lua/ai-feat-showpieces.lua` | ai-feat-showpieces (0.110 9.1, brain/features/f_showpieces.py) |
+| (0.110.0) `lua/ai-feat-stores.lua` | ai-feat-stores (0.110): the season's fields, clothes under the armour, a pile for the bins, and the grazers no grass was found for |
+| (0.110.0) `lua/ai-feat-water.lua` | (0.110 2.1) The fort's water that stays: the sealed cistern beside a cavern lake (lua/ai-lake-cistern.lua) |
+| (0.110.0) `lua/ai-feat-zoo.lua` | ai-feat-zoo (0.110, 9.4): a training ground for the animal trainers, training orders for animals long gone taken off the list, and a caged wild beast put on show in a hall |
+| (0.110.0) `lua/ai-lake-cistern.lua` | (0.110 2.1) The reserve: a sealed cistern beside the cavern lake, under its own well |
+| (0.110.0) `lua/ai-leash.lua` | ai-leash (0.110, split from ai-feat-arrivals) |
+| (0.110.0) `lua/ai-mandates.lua` | ai-mandates (0.110, 4.1): the work orders a noble's mandate may ask for that the AI had no recipe for |
+| (0.110.0) `lua/ai-mission-send-errands.lua` | ai-mission-send-errands (0.110): a citizen rescued and an artifact recovered, from DF's own lists of them |
+| (0.110.0) `lua/ai-mood-keep.lua` | ai-mood-keep (0.110 1.12): what no fort can make in time, put by for the next strange mood |
+| (0.110.0) `lua/ai-scenario-dangers.lua` | ai-scenario-dangers (0.110, packages 2.5 and 5.1) |
+| (0.110.0) `lua/ai-scenario-how.lua` | ai-scenario-how (0.110, packages 2.5 and 5.1) |
+| (0.110.0) `lua/ai-shaft-reach.lua` | (0.110 2.1) A cavern well's shaft judged by reach |
+| (0.110.0) `lua/ai-stock-word.lua` | ai-stock-word (0.110): what lies in the fort by kind, so that a heap DF refuses can be left out and the next one tried |
+| (0.110.0) `lua/ai-unit-kinds.lua` | ai-unit-kinds (0.110, 2.7): who is on the map, by kind, for the report's perf section (one row a game day in perf.jsonl) |
+| (0.110.0) `lua/ai-wounded.lua` | ai-wounded (0.110 2.9): how long the wounded lie before they are in a hospital bed, and the bleeding first |
+| (0.110.0) `tools/night_queue.py` | (0.110, 1.3) The night queue: one start in the evening, several games at work, everything closed in the morning |
+| (0.110.0) `tools/probes/probe-encrust.lua` | does gem setting work, and what does its order look like? READ ONLY |
+| (0.110.0) `tools/probes/probe-refused-heaps.lua` | why DF turns down stone, ore and gems that are on the books |
+| (0.110.0) `tools/probes/probe-rot-haul.lua` | probe-rot-haul (0.110 2.4): why what is marked for the dump is not carried there |
+| (0.110.0) `tools/probes/stores-trousers.lua` | (0.110 stores) Read only, changes nothing |
+| (0.110.0) `tools/starting_points.py` | (0.110, 1.3) Starting points: saves of several ages kept whole, for the night queue ("save" |
+| (0.110.0) `tools/works_dry.py` | (0.110 release 8, without the game) Every water and magma work planned by the AI's own Lua on maps read out of saves |
