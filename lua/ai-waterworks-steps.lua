@@ -682,7 +682,6 @@ function step(kind, opts)
             -- enough: a little water muddies the floor. (0.105.33) Shut, not
             -- toggled: the lever pulled only while the floodgate is open
             shut_now(g)
-            if not st.watch_off then wk.doses = (wk.doses or 0) + 1 end
             return advance('drying', {wet = wet})
         end
     end
