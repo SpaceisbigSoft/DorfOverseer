@@ -269,3 +269,10 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `lua/ai-cavern-site.lua` | (0.110 5.8, split from ai-cavern-way) Where the cavern way fits |
 | (0.110.0) `lua/ai-feat-dig_crew.lua` | ai-feat-dig_crew (0.110 1.9, brain/features/f_dig_crew.py) |
 | (0.110.0) `lua/ai-feat-finished.lua` | ai-feat-finished (0.110 3.4, brain/features/f_finished.py) |
+| (0.110.0) `brain/features/f_court.py` | (0.110 6.5) A royal court: the rooms of the monarch, the duke, the count and the baron brought to the worth their office asks, one room after the other, with the finest statues the fort can make (lua/ai-feat-court.lua) |
+| (0.110.0) `brain/features/f_mansions.py` | (0.110 9.2) Joined rooms (lua/ai-feat-mansions.lua) |
+| (0.110.0) `brain/planner_off_duty.py` | planner_off_duty (0.110, for 6.2): one answer to "who is off duty, since when, by whom, and who may go" |
+| (0.110.0) `brain/planner_petitions.py` | (0.110, 4.4) One modest guildhall for a trade that keeps asking, a "no" that is remembered, and the open fort (off) |
+| (0.110.0) `brain/planner_wells_layers.py` | (0.110 2.1) A second cavern well into ANOTHER cavern layer |
+| (0.110.0) `lua/ai-feat-court.lua` | ai-feat-court (0.110 6.5, brain/features/f_court.py) |
+| (0.110.0) `lua/ai-feat-mansions.lua` | ai-feat-mansions (0.110 9.2, brain/features/f_mansions.py) |
