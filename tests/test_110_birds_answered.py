@@ -258,7 +258,7 @@ def _():
     assert m.ext["bolt_wood"]["last"]["all"] == made + other and m.ext["bolt_wood"]["now"] == {}
 
 
-@test("the range: ten bolts a soldier, the rest for the fight; two lots a soldier a year made for it, of bone and wood; nearly "
+@test("the range: ten bolts a soldier, the rest for the fight; eight lots a soldier a year made for it, of bone and wood; nearly "
       "out: metal down to five bars")
 def _():
     s = copy.deepcopy(TB.BASE)
@@ -267,7 +267,7 @@ def _():
     assert cut(CFG) == [400] and cut(WAS) == []
     assert bolt(420, bones=50) == [("bone_bolts", 4)] and bolt(420, booked(1000, 0)) == [("wooden_bolts", 4)]
     m = Memory()
-    act = {"type": "work_order", "recipe": "bone_bolts", "amount": 18, "practice": True}
+    act = {"type": "work_order", "recipe": "bone_bolts", "amount": 78, "practice": True}
     BO.record_practice(act, {"ok": True}, m, 254 * 403200 + 5)
     assert bolt(420, m, bones=50) == [("bone_bolts", 2)]
     BO.record_practice(act, {"ok": True}, m, 254 * 403200 + 5)

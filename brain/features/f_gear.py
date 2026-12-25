@@ -11,6 +11,7 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, is_ranged, player_rules
 from planner_clothes import GEAR_CONFIG as CLOTHES_CONFIG, copper_limbs, leather_shop
+from planner_dress import CONFIG as DRESS_CONFIG
 from planner_draft_guard import CONFIG as GUARD_CONFIG, note_danger
 from planner_draft_fight import CONFIG as FIGHT_CONFIG, note_hold
 from planner_military_few import CONFIG as FEW_CONFIG
@@ -61,6 +62,7 @@ CONFIG = {
     **NOW_CONFIG,                      # (planner_gear_now) the lacking weapon first at the forge in a danger
     **AWAY_CONFIG,                     # (planner_gear_away) a given weapon nobody can walk to is none
     **FLASK_CONFIG,                    # (0.111, planner_gear_flasks) flasks handed out; no barracks changed in an alarm
+    **DRESS_CONFIG,                    # (0.112, planner_dress) the metal bare soldiers wait for
     **FEW_CONFIG,                      # (planner_military_few) one or two armed soldiers
     **GUARD_CONFIG,                    # (0.106.2) soldiers in a small fort (planner_draft_guard)
     **FIGHT_CONFIG,                    # (0.109.1) nobody drafted into a fight (planner_draft_fight)

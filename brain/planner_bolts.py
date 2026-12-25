@@ -30,7 +30,7 @@ __all__ = ["BOLT_RECIPES", "bolt_orders", "bolts_held", "bolts_order", "reserve_
 NUMBERS = {"bolts_wood_share": 0.15,         # wooden bolts' part of the wood ordered (two years)
            "bolts_wood_free": 3,              # ...and these lots a year whatever the share
            "bolts_practice_per_soldier": 10,  # bolts a soldier's range may use up at a time (the rest: combat only)
-           "bolts_practice_year": 2,          # lots (25) a soldier a year made for the range
+           "bolts_practice_year": 8,          # lots (25) a soldier a year made for the range (0.112: was 2; see bars_first)
            "bolts_low_bars_keep": 5,          # bars left for armour while the squads are nearly out of bolts
            "bolts_low_wood_keep": 4}          # ...and logs; wood then for one fill of the fight's bolts a year, whatever the share
 BOLT_RECIPES = ("metal_bolts", "wooden_bolts", "bone_bolts")
@@ -323,7 +323,23 @@ def _thrifty(s: dict, g: dict, cfg: dict, memory, members: int, cands: list, bar
         out = [(c[0], min(c[1], lots), *c[2:]) for c in out if c[0] != "metal_bolts"]
     else:
         out = [(c[0], min(c[1], lack), *c[2:]) for c in out]
+    if not low and bars_first(s, cfg):
+        out = [c for c in out if c[0] != "metal_bolts"]
     return out, said, practice
+
+
+def bars_first(s: dict, cfg: dict) -> bool:
+    """(0.112) No iron shot away while a soldier's place waits for its armour. What the range uses up is made good as
+    the fight's share, in metal (B's copy, 25 Dec: nine lots of iron bolts in forty days, none of them for a fight).
+
+    What a level costs: fort A made 1,357 lots in six years for some nine archers, B 264 for ten; their mean crossbow
+    skill came to 16.6 and 4.5 (out of the squads' ranged_power). Both make about five points a bolt, and a level is
+    500 points and 100 more each time: 200 bolts at skill 4, 400 at 15. At two lots a year nobody learns to shoot;
+    eight, of bone and the wood allowed (bolts_wood_share), are two levels a year for a beginner."""
+    if not _d(cfg).get("gear_bolts_after_armour_on"):
+        return False
+    from planner_dress import bare
+    return sum(bare(s).values()) > 0
 
 
 def record_practice(action: dict, reply: dict, memory, now) -> None:

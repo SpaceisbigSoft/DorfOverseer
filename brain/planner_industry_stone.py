@@ -186,7 +186,13 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
     mp = mining_plan(_traits(s) if isinstance(s.get("settings"), dict) else {}, cfg)   # (0.96) Mining
     # (item4) the digging a vein waits for and its pace, by the miners and Mining (planner_prospect)
     from planner_prospect import ore_paced, vein_dig_cap
-    if (mp["veins"] and total < mp["bars_below"] and (lb.get("dig") or 0) < vein_dig_cap(s, cfg)
+    from planner_dress import ore_wanted                 # (0.112) bare soldiers' ore, whatever other digging waits
+    bare_ore = ore_wanted(s, memory, cfg, ores) if mp["veins"] else None
+    if bare_ore:
+        metal, n, why = bare_ore
+        proposals.append(Proposal("ore", {"type": "mine_ore", "metal": metal, "count": min(n, mp["vein_tiles"])},
+                                  f"{why}; {ores[metal]['tiles']} tiles of {metal.lower()} ore uncovered: mine the vein", 4))
+    elif (mp["veins"] and total < mp["bars_below"] and (lb.get("dig") or 0) < vein_dig_cap(s, cfg)
             and (lb.get("miners") or 0) > 0 and stock < mp["ore_stock_max"] and ore_paced(s, memory, cfg)):
         # (0.105.40 M7) a fort without iron: tin for bronze once copper is in hand
         from planner_alloys import tin_ore_first
@@ -278,6 +284,10 @@ def _steel_rule(s: dict, cfg: dict, bars: dict, furnaces: dict, fuel: int, propo
                          "dug: no steel until some is")
         return
     if pig < 1:
+        from planner_dress import iron_held               # (0.112) not of the bars bare soldiers wait for
+        spare_iron = min(spare_iron, iron - iron_held(s, cfg))
+        if spare_iron <= 0:
+            return
         n = max(1, min(spare_iron // 2, flux, fuel if not magma else 99, cfg["steel_batch"]))
         proposals.append(Proposal("steel", {"type": "work_order", "recipe": "pig_iron", "amount": n},
                                   f"{iron} iron bars and {flux} flux stone: make {n} pig iron (the first step "
