@@ -499,7 +499,15 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         notes += [n for n in guard_lines(memory) if n not in notes]
         # (0.104.0) how long each Needs you and failing-rule line has stood (the run check)
         health_check.track_standing(key, todo, notes, abs_tick(state))
-        show_changed(key, [f"  NEEDS YOU: {n}" for n in todo] + [f"  note: {n}" for n in notes]
+        shown = notes
+        if cfg.get("saga_quiet_notes_on") is True:        # (0.110, 4.5) one line a standing matter; a Needs you only for what he can do
+            import quiet_notes
+            todo, own = quiet_notes.his(todo)
+            notes += [n for n in own if n not in notes]
+            for n in quiet_notes.printed(memstore.fort_dir(key) if autopilot else None, key, notes, abs_tick(state) // 1200, date_str(state)):
+                say(f"  note: {n}")
+            shown = [n for n in notes if quiet_notes.loud(n)]
+        show_changed(key, [f"  NEEDS YOU: {n}" for n in todo] + [f"  note: {n}" for n in shown]
                      + [f"  held: {h}" for h in held],
                      **({"keep": True} if state.get("urgent_pace") else {}))
 

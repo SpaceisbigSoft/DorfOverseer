@@ -70,19 +70,53 @@ def tell(memory, s: dict, rows: list) -> None:
     mine["told"] = [m for m in told if m in keep][-MARKS_MAX:]
 
 
+def for_camera(memory, s: dict, rows: list) -> None:
+    """(0.110, 4.7) What the camera is told of the saga: the living cast, a line each,
+    and the names of the fort's works by their levels' ids. Kept with the memory."""
+    import saga
+    mine = memory.ext.setdefault("saga", {})
+    cast = {}
+    for h in saga.heroes(rows, 24):
+        if h["alive"] and isinstance(h.get("unit"), int) and len(cast) < 12:
+            cast[str(h["unit"])] = h["deeds"][-1][:70]
+    mine["cast"] = cast
+    lm = s.get("landmarks")
+    works = {}
+    for e in (lm.get("list") if isinstance(lm, dict) else None) or []:
+        if isinstance(e, dict) and e.get("name"):
+            for i in e.get("project_ids") or []:
+                works[str(i)] = str(e["name"])[:60]
+    mine["works"] = dict(list(works.items())[-10:])
+
+
+def camera_extra(memory) -> dict:
+    """For overseer_words.camera_feed."""
+    from planner_core import PLANNER_CONFIG as cfg
+    if cfg.get("saga_on") is not True or cfg.get("saga_camera_taste_on") is not True:
+        return {"taste": False}
+    mine = (getattr(memory, "ext", None) or {}).get("saga") or {}
+    return {"taste": True, "works": mine.get("works") or {}}
+
+
 def note_cycle(s: dict, memory, cfg: dict):
     at = _where(s)
     if at is None:
         return None
     import saga
-    saga.note(s, *at)
-    tell(memory, s, saga.read(at[0]))
+    saga.note(s, *at, tales=cfg.get("saga_worth_on") is True)
+    rows = saga.read(at[0])
+    tell(memory, s, rows)
+    if cfg.get("saga_camera_taste_on") is True:
+        for_camera(memory, s, rows)
     return None
 
 
 FEATURE = {
     "name": "saga",
-    "config": {"saga_on": True},
+    "config": {"saga_on": True,
+               "saga_camera_taste_on": True,    # (0.110, 4.7) stories to their end, people before places (lua/ai-camera-taste.lua)
+               "saga_quiet_notes_on": True,     # (0.110, 4.5) one log line a standing matter; Needs you only for his own acts (brain/quiet_notes.py)
+               "saga_worth_on": True},     # (0.110, 4.5) people counted, raids and works told, a yearly chapter (brain/saga_tales.py)
     "sections": {"saga_people": {}},       # lua/ai-feat-saga.lua: couples and legends
     "note_cycle": note_cycle,
 }

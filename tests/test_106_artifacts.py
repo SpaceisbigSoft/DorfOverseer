@@ -732,7 +732,7 @@ def _():
     assert list(seen[1].values()) == ["show", 3, 4, True] and seen[2][1] == "unshow" and seen[2][4] is False
     assert env.FEATURE.sections.camera_shots().run == 1
     for n in ("ai-artifacts", "ai-camera", "ai-feat-artifacts"):
-        assert (ROOT / "lua" / f"{n}.lua").stat().st_size < 55000, n
+        assert (ROOT / "lua" / f"{n}.lua").stat().st_size < 60000, n      # (0.110) the limit of every Lua file
 
 
 if __name__ == "__main__":

@@ -288,6 +288,7 @@ BRIDGE_MODULES = {
     'ai-berserk-coming',   -- (0.109.4) who of those sent is really on his way; called back when strung out
     'ai-mood-guard',   -- (0.109) a strange mood in its last day: soldiers near, the others away
     'ai-patient-water',   -- (0.109.1) the thirst of an unconscious patient near death set back
+    'ai-camera-taste',   -- (0.110) the camera's choice between the news: stories to their end, people before places
     'ai-pace-watch',   -- (0.107.2) the status poll's counts for the urgent pace
     'ai-beast-invite',   -- (0.105.142) the Rules' "Invite a forgotten beast (test)"
 }

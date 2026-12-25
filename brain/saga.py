@@ -299,7 +299,8 @@ def heroes(rows: list, n: int = 8) -> list[dict]:
 class Saga:
     """One fort's saga in hand: rows, and the bookkeeping between looks."""
 
-    def __init__(self, folder=None, rows=None, st=None):
+    def __init__(self, folder=None, rows=None, st=None, tales=False):
+        self.tales = tales                 # (0.110, 4.5) saga_worth_on: saga_tales.py tells, raids and levels are rows
         self.folder = Path(folder) if folder is not None else None
         self.rows: list[dict] = rows if rows is not None else (read(folder) if folder is not None else [])
         self.ids = {r["id"] for r in self.rows}
@@ -310,9 +311,10 @@ class Saga:
         self.late: set = set()             # seasons already told that got a row since
         self.live = False                  # the state in hand is of now (places and heads counted)
         self.pop = None
+        self.away = None                   # ours out on the map, by the report's own count
         self.layers: list = []
         self.levels: list = []
-        for k, v in (("cast", {}), ("moods", {}), ("base", {})):
+        for k, v in (("cast", {}), ("moods", {}), ("base", {}), ("out", {})):
             if not isinstance(self.st.get(k), dict):
                 self.st[k] = v
         if not self.st["cast"]:
@@ -428,7 +430,7 @@ class Saga:
                 if m >= told:
                     continue
                 self.drop(rid)
-                self.tell(m, pop=(old or {}).get("pop"))
+                self.tell(m, pop=(old or {}).get("pop"), away=(old or {}).get("away"), again=True)
 
     def came(self, row: dict, t: int, text: str, rid: str | None = None) -> None:
         """What came of an earlier event."""
@@ -469,6 +471,7 @@ class Saga:
                     r["came"] = [c for c in r["came"] if c not in late]
                     self.changed = True
             self.st["moods"] = {k: m for k, m in self.st["moods"].items() if m.get("t", 0) <= t}
+            self.st["out"] = {k: m for k, m in self.st["out"].items() if m.get("t", 0) <= t}
             self.st["base"] = {}                          # offices, couples and legends: looked at afresh, nothing told
             self.st["told"] = season_no(t)
         elif _int(now) and t <= now:
@@ -484,8 +487,15 @@ class Saga:
             self.tell(n)
         self.st["told"] = season_no(t)
 
-    def tell(self, n: int, pop: int | None = None) -> None:
+    def on_the_road(self, end: int) -> bool:
+        """A squad was out when this moment came, by the journal's own lines."""
+        return any(isinstance(m, dict) and 0 <= end - m.get("t", end + 1) < YEAR_TICKS for m in self.st["out"].values())
+
+    def tell(self, n: int, pop: int | None = None, away: int | None = None, again: bool = False) -> None:
         import saga_words
+        if self.tales:
+            self.tell_well(n, pop, away, again)
+            return
         y, season = season_of(n)
         end = (n + 1) * SEASON_TICKS - 1
         pop = pop if pop is not None or n + 1 < self.st.get("told", 0) else self.pop if self.live else None
@@ -500,7 +510,48 @@ class Saga:
                 self.add(f"story:{y}", "story", end, [], f"the story of the year {y}", 0, span="year", text=text,
                          top=[r["id"] for r in highlights(self.rows, y, n=10)], pop=pop)
 
+    def tell_well(self, n: int, pop, away, again: bool) -> None:
+        """(0.110, 4.5) The season's tale and, in winter, the year's chapter
+        (saga_tales.py). `pop` counts those on the road; `away` says how many
+        (-1: a squad was out and nobody had counted it)."""
+        import saga_tales
+        y, season = season_of(n)
+        end = (n + 1) * SEASON_TICKS - 1
+        if not again and pop is None and self.live:
+            pop, away = self.pop, self.away
+            if isinstance(pop, int) and away is None and self.on_the_road(end):
+                away = -1
+        big = [r for r in self.rows if r["kind"] != "turned" or saga_tales.told_turning(self.rows, r)]
+        seed = self.st.get("seed") or ""
+        text = saga_tales.season_tale(self.rows, y, season, fort=seed, pop=pop, away=away)
+        if text:
+            self.add(f"story:{y}:{season}", "story", end, [], f"the story of the {season} of {y}", 0, span="season",
+                     text=text, top=[r["id"] for r in highlights(big, y, season)], pop=pop, away=away)
+        if season == "winter":
+            name = saga_tales.year_name(self.rows, y)
+            text = saga_tales.year_tale(self.rows, y, fort=seed, pop=pop, away=away)
+            if text:
+                self.add(f"story:{y}", "story", end, [], f"the story of the year {y}", 0, span="year", text=text, chapter=name,
+                         top=[r["id"] for r in highlights(big, y, n=10)], pop=pop, away=away)
+
     # --- the journal ---
+    def march(self, e: dict, t: int) -> None:
+        """(0.110, 4.5) A mission's line: who set out, and what came home."""
+        site = " ".join(str(e.get("site") or "").replace('"', "").split())
+        if not site or e.get("messenger") or e.get("goal") == "make_contact":
+            return
+        out = self.st["out"]
+        if e.get("event") == "out":
+            out[site] = {"t": t, "squads": len(_l(e.get("squads"))) or None}
+        elif e.get("event") == "back":
+            gone = out.pop(site, None) or {}
+            days = e.get("days") if isinstance(e.get("days"), (int, float)) else None
+            n = _d(e.get("spoils")).get("items")
+            goal = str(e.get("goal") or "")
+            what = f"the squads came home from {site}" + (f" with {n} things" if _int(n) and n > 0 else "")
+            self.add(f"raid:{t // DAY_TICKS}:{key_of(site)}", "raid", t, [], what, 14, f"site:{key_of(site)}", site=site, goal=goal,
+                     items=n if _int(n) else None, days=days, squads=gone.get("squads"))
+
     def take(self, e: dict) -> None:
         """One journal line."""
         kind = e.get("kind")
@@ -545,6 +596,9 @@ class Saga:
             what = f"a siege of {n} was {'outlasted' if e.get('survived') else 'suffered'}"
             self.add(f"siege:{s if _int(s) else t}", "siege", t, [], what, 55 if n >= 15 else 45, n=n,
                      days=days if isinstance(days, (int, float)) else None)
+        elif kind == "mission":
+            if self.tales and e.get("event") in ("out", "back"):
+                self.march(e, t)
         elif kind == "ruler" and e.get("what") in ("opened", "closed") and _int(e.get("id")):
             # (0.109) what the ruler set out to do and what came of it; only what its own steps did is a "work"
             name = " ".join(str(e.get("name") or e.get("row") or "").split())
@@ -804,6 +858,12 @@ class Saga:
         self.levels = [a for a in _l(state.get("registry")) if isinstance(a, dict)]
         n = _d(state.get("dwarves")).get("total")
         self.pop = n if _int(n) else None
+        self.away = None
+        if self.tales and self.pop is not None:           # (0.110, 4.5) the report counts who is on the map: the squads out are ours too
+            a = _d(_d(state.get("missions")).get("fort")).get("away")
+            if _int(a):
+                self.away = max(0, a)
+                self.pop += self.away
 
     def look(self, state: dict) -> None:
         """What only the report tells. The first look, and the first after an
@@ -840,6 +900,14 @@ class Saga:
                 if "works" in base and name not in base["works"]:
                     self.add(f"work:{key_of(name)}", "work", t, [], f"{name} was finished", 22)
             base["works"] = done
+        reg = sec("registry", list) if self.tales else None
+        if reg is not None:                               # (0.110, 4.5) a level cut and furnished
+            done = [a for a in reg if isinstance(a, dict) and a.get("phase") == "done" and _int(a.get("id")) and a.get("kind") != "well"]
+            for a in done:
+                if "levels" in base and a["id"] not in base["levels"]:
+                    k = str(a.get("kind") or "new").replace("_", " ")
+                    self.add(f"level:{a['id']}", "level", t, [], f"the {k} level was finished", 9, level=k)
+            base["levels"] = sorted(set(_l(base.get("levels"))) | {a["id"] for a in done})[-400:]
         self.people(_d(sec("saga_people")), base, t)
 
     def names(self, state: dict) -> None:
@@ -905,8 +973,9 @@ class Saga:
             self.rows.sort(key=lambda r: r["t"])
             write_atomic(self.folder / FILE, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in self.rows))
         if self.changed or any(r["kind"] == "story" for r in self.fresh):
+            import saga_tales
             import saga_words
-            write_atomic(self.folder / BOOK, saga_words.book(self.rows, self.st.get("fort") or "the fort"))
+            write_atomic(self.folder / BOOK, (saga_tales if self.tales else saga_words).book(self.rows, self.st.get("fort") or "the fort"))
         write_atomic(self.folder / STATE_FILE, json.dumps(self.st, ensure_ascii=False))
         self.fresh, self.changed = [], False
 
@@ -948,8 +1017,8 @@ def _files(journal: Path) -> list[Path]:
 
 
 WANTED = ('"kind": "event"', '"kind": "mood"', '"kind": "season"', '"kind": "siege"', '"kind": "culture"', '"kind": "thirst_death"',
-          '"kind": "ruler"')
-LINE_KINDS = {"event", "mood", "season", "siege", "culture", "thirst_death", "ruler"}
+          '"kind": "ruler"', '"kind": "mission"')
+LINE_KINDS = {"event", "mood", "season", "siege", "culture", "thirst_death", "ruler", "mission"}
 
 
 def new_lines(journal: Path, st: dict):
@@ -991,14 +1060,14 @@ def new_lines(journal: Path, st: dict):
                         yield {"kind": "date", "date": e["date"]}
 
 
-def note(state: dict, folder, journal, key: str | None = None) -> list[dict]:
+def note(state: dict, folder, journal, key: str | None = None, tales: bool = False) -> list[dict]:
     """One look: the journal's new lines, then the report. Returns the new rows."""
     folder, journal = Path(folder), Path(journal)
     from util import load_json
     now = date_tick(state.get("date"))
     if now < YEAR_TICKS:
         return []                                         # a failed date is no date
-    s = Saga(folder, st=load_json(folder / STATE_FILE, {}))
+    s = Saga(folder, st=load_json(folder / STATE_FILE, {}), tales=tales)
     first = not _int(s.st.get("now"))
     s.look_places(state)
     if not first and now < s.st["now"]:

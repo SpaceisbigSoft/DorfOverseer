@@ -80,7 +80,9 @@ apart at death), `enemy`, `stranger`, `beast` (an animal); `known`: deeds before
 | `thief`, `caravan` | - | |
 | `quirk`, `era`, `work`, `aim` | - | the fort itself: a quirk, a style, a finished landmark, the season's push (`choice`) |
 | `ruler` | - | an undertaking of the ruler begun, or ended without its doing (`result`); one it carried out is a `work` |
-| `story` | - | `span` (`season` or `year`), `text`, `top` (ids of the best moments), `pop` when known |
+| `raid` | - | `site`, `goal`, `items` brought home, `days`, `squads` (0.110) |
+| `level` | - | `level`: the kind of level finished (0.110) |
+| `story` | - | `span` (`season` or `year`), `text`, `top` (ids of the best moments), `pop` when known (0.110: with those on the road), `away` how many of them are out (-1: some, not counted), `chapter` the year's name |
 
 New kinds may come; the version `v` changes only if a field changes its meaning.
 
