@@ -336,3 +336,13 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.111) `lua/ai-scenario-scenes.lua` | ai-scenario-scenes (0.111, package 2.5): scenes for what no game has shown yet (brain/scenario_scenes.py |
 | (0.111) `lua/ai-society-study.lua` | ai-society-study (0.111): the library's scholars given time to write |
 | (0.111) `tools/night_rehearsal.py` | (0.111, packages 1.3 and 1.5) A rehearsal of the night |
+| (0.111) `brain/features/f_bees.py` | (0.111) Hives, honey, wax and mead: brain/planner_bees.py, lua/ai-feat-bees.lua |
+| (0.111) `brain/features/f_cartline.py` | (0.111) One minecart line for deep stone |
+| (0.111) `brain/features/f_potash.py` | (0.111) A small field fertilized with potash |
+| (0.111) `brain/planner_bees.py` | (0.111, 9.3) Bees: two hives by the way in, honey, wax and mead |
+| (0.111) `brain/planner_cartline.py` | (0.111, 9.5) One minecart line that brings stone up from a deep level to the masons |
+| (0.111) `brain/planner_potash.py` | (0.111, 9.3) Potash: ash from spare wood, potash from ash, and one small field fertilized with it |
+| (0.111) `lua/ai-cartline-plan.lua` | ai-cartline-plan (0.111, 9.5): the course of one minecart line from a deep level up to a stone pile, on a map given as two tests, so that it is tried on a drawn map |
+| (0.111) `lua/ai-feat-bees.lua` | ai-feat-bees (0.111, 9.3): a hive or two by the way in, their colonies, honey, wax and mead |
+| (0.111) `lua/ai-feat-cartline.lua` | ai-feat-cartline (0.111, 9.5): one minecart line that brings stone up from a deep level |
+| (0.111) `lua/ai-feat-potash.lua` | ai-feat-potash (0.111, 9.3): one small field fertilized with potash |
