@@ -582,6 +582,7 @@ def ai_opens_cavern(s: dict, cfg: dict, winter: str = "") -> tuple[bool, str]:
     and water freeze, winter_water_need's why): short of water too, below
     Caution +100, as drink running out is (B: every patient of every winter
     died of thirst); the soldiers are still wanted."""
+    import planner_dryland
     tr = _traits(s) if isinstance(s.get("settings"), dict) else {}
     caution = tr.get("caution", 0) or 0
     militarism = tr.get("militarism", 0) or 0
@@ -599,6 +600,8 @@ def ai_opens_cavern(s: dict, cfg: dict, winter: str = "") -> tuple[bool, str]:
                                           f"{prisoners} jailed" if prisoners else "") if x)
     elif winter and caution < 100:
         short = winter
+    elif known and caution < 100 and planner_dryland.short(s, cfg):       # (0.112) no other water anywhere
+        short = planner_dryland.short(s, cfg)
     elif not known:
         return False, "the fort's drink is not known (no stocks report): not counted as short"
     elif drink < cfg["cavern_well_drink_pd"] and caution < 100:
@@ -608,6 +611,8 @@ def ai_opens_cavern(s: dict, cfg: dict, winter: str = "") -> tuple[bool, str]:
     else:
         return False, "the fort isn't short of water"
     ok, soldiers, need = cavern_soldiers_ready(s, cfg)
+    if not ok and planner_dryland.no_squad_yet(s, cfg):
+        return True, f"{short}, and a fort this small has no squad to wait for"
     if not ok:
         return False, f"{short}, but only {soldiers} armed soldier(s) to meet what comes out ({need} wanted)"
     return True, f"{short}, and {soldiers} armed soldiers to meet what comes out"

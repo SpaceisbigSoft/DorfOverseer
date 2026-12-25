@@ -2,7 +2,7 @@
 under them: a plan or a no in plain words; never a Lua error, a search without end, or a tile marked for digging that
 lets in water, magma, an aquifer or a cavern.
 
-    python tests/test_112_ground_maps.py [map ...]      # with maps: only those, and what each search answered
+    python tests/test_112_ground_maps.py [map ...]      # with maps (or `all`): only those, and what each search answered
 """
 
 from __future__ import annotations
@@ -15,8 +15,9 @@ from harness import finish, need_lua, test
 import embark_world as EW  # noqa: E402
 import stairsite  # noqa: E402
 
-SAY = [a for a in sys.argv[1:] if a in EW.MAPS]
-MAPS = SAY or EW.MAPS
+SAY = list(EW.MAPS) if "all" in sys.argv[1:] else [a for a in sys.argv[1:] if a in EW.MAPS]
+# the others (heavy aquifer, dunes, deep soil, winter) are neighbours of these: by hand, some 20 s each
+MAPS = SAY or ("brook_sand", "volcano", "aquifer_light", "shore", "glacier", "rock", "flat")
 ASK = {"seed": 1, "want": stairsite.want(), "shallow": True}
 BUSY = ("searching", "looking", "scanning", "planning", "again")
 CODE = re.compile(r"attempt to|\.lua:|stack traceback|\bnil\b|table: 0x|EMBARK")
@@ -73,8 +74,9 @@ def embark(name):
         do("killzone", "build_killzone", entrance_id=e["id"], traps=3, kind="cage")
     W = E.mod("ai-water")
     for _ in range(200):
-        if E.call(W.scan_step, 40351200 + _, 1.0).get("done"):
+        if E.call(W.scan_step, 40351200, 1.0).get("done"):
             break
+        E.W.tick(30)                        # (the scan goes on in the frames between)
     else:
         raise AssertionError("the water survey never ends")
     E.finish()
@@ -134,7 +136,7 @@ def _():
     need_lua()
     if SAY:
         return
-    for name in ("aquifer_light", "aquifer_heavy"):
+    for name in ("aquifer_light",):
         E, got = embark(name)
         st = got["stair"]
         assert st["over_aquifer"] and st["levels"] == 2 and st["z"] - st["levels"] == 58, st

@@ -161,11 +161,14 @@ def _well_rule(s: dict, memory, traits: dict, cfg: dict, proposals: list, notes:
             memory.well_failure = ""
     # (0.104.13) the injured or the parched waiting: the well takes one of the
     # urgent slots (as soap, tombs and the hospital do) and is dug first
-    urgent = bool(patients or parched or prisoners)
+    from planner_dryland import short as dry_short
+    dry = dry_short(s, cfg)                  # (0.112) no open water on the land and the drink running down
+    urgent = bool(patients or parched or prisoners or dry)
     limit = (pr.get("max_open") or 2) + (2 if urgent else 0)
     who = " and ".join(x for x in (f"{patients} injured" if patients else "",
                                     f"{parched} parched" if parched else "",
                                     f"{prisoners} jailed" if prisoners else "") if x)
+    who = who or ("all the" if dry else "")
     def say_failure(cavern_coming: bool) -> None:
         if not memory.well_failure:
             return
@@ -197,7 +200,7 @@ def _well_rule(s: dict, memory, traits: dict, cfg: dict, proposals: list, notes:
                      f"tried again after {days} days, on another spot (or to the cavern)")
     # no ordinary spot: the AI decides whether a well into a cavern is worth it
     if memory.well_failure and not cavern_failure and len(open_) < limit:
-        need = cavern_well_need(s, cfg, patients) or (f"{parched} parched dwarves need water" if parched else "")
+        need = cavern_well_need(s, cfg, patients) or (f"{parched} parched dwarves need water" if parched else "") or dry
         safe = cavern_well_safe(s, cfg, urgent)
         if safe is True and shaft_danger:
             safe = f"{shaft_danger} is near the cavern well"

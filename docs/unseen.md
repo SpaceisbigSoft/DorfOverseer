@@ -36,6 +36,7 @@ snatcher (ten days about), the vampire (sent away, never went). Not judged: the 
 | `missions_peace_envoy` | the envoy does not come back | `first_contact` with `--switches-on` cannot show it: needs an enemy that would talk | he is home again, once |
 | `arrivals_breach_send_on` | a squad drawn away | `breach --switches-on arrivals_breach_send_on` | the squad meets them, the gates still held |
 | `orders_first_rivals_on` | other work held up | `shop_front` (group `orders`) | its own verdict says whether it is needed |
+| `dryland_small_on` | a cavern opened with no soldier in the fort | a fort of seven on an embark without open water (glacier, rock), its drink run down | the well stands, its hatch shut at the first danger, nobody lost to what came up |
 | `convict_on` | beatings kill | none cheap | the owner's word, not a scene |
 | `feeder_links_on`, `ruler_stores_on`, `magma_forge_on` | goods stuck; a promise not kept; magma | `long`; `ruler_scripted`; lane magma's | - |
 
@@ -51,6 +52,7 @@ snatcher (ten days about), the vampire (sent away, never went). Not judged: the 
 | A cell for a vampire; an expelled vampire who stays | `vampire` |
 | Statues, beds, new wings, court rooms, mansions, a small hall worth 2000 | `long`, the morning page's packages |
 | Melting, flasks, rivals at the benches, refusals under 1.5% | `long`, the morning page's "ordered, never happened" |
+| (0.112) A stair through a glacier's ice; a stair of 1-3 levels over an aquifer under the whole embark | found a fort there by hand and let it run a season |
 | Visitors, a found site, tribute, trade envoy, barony screen | `long`, preset Monastery; seasons |
 | 1.3, 1.5 on Windows: the queue's start, end, a real save, taskkill | "Rehearse the night.bat" |
 | The watchdog's own starts | only once it is installed |
