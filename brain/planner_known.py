@@ -8,10 +8,7 @@ answer, counted by the action's own test. A step it would refuse isn't sent, and
 from __future__ import annotations
 
 from digest import _d, game_text
-
-
-def _whole(v) -> bool:
-    return isinstance(v, int) and not isinstance(v, bool)
+from util import is_int
 
 
 def refused(s: dict, a: dict) -> str | None:
@@ -19,7 +16,7 @@ def refused(s: dict, a: dict) -> str | None:
     k = _d(s.get("known"))
     if "known" in _d(s.get("_errors")):
         return None
-    if a.get("type") == "staff_location" and _whole(k.get("staff_free")) and k["staff_free"] < 1:
+    if a.get("type") == "staff_location" and is_int(k.get("staff_free")) and k["staff_free"] < 1:
         return "nobody is free for a post now (every adult is a soldier, holds an office or a post, is hurt or too unhappy)"
     why = _d(k.get("refused")).get(a.get("type"))
     if isinstance(why, str) and not any(a.get(x) for x in ("release", "urgent", "unit_id")):
