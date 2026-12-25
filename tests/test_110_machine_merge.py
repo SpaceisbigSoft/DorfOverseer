@@ -1,0 +1,127 @@
+"""(0.110, 1.1b) tools/merge_up.py on a copy of this repository after a made-up merge: it renews the pins so
+that their tests pass again, says what changed, fills the docs' lists, and names what a merge broke.
+
+    python tests/test_110_machine_merge.py
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+from harness import finish, test  # noqa: E402
+
+TMP = Path(tempfile.mkdtemp(prefix="dfai-mergeup-"))
+COPY = TMP / "repo"
+
+
+def run(*a, cwd=COPY):
+    r = subprocess.run([str(x) for x in a], cwd=cwd, capture_output=True, text=True, encoding="utf-8", timeout=900)
+    return r.returncode, r.stdout + r.stderr
+
+
+def text(p):
+    return (COPY / p).read_text(encoding="utf-8")
+
+
+def put(p, s):
+    (COPY / p).parent.mkdir(parents=True, exist_ok=True)
+    (COPY / p).write_bytes(s.encode("utf-8"))
+
+
+def swap(p, a, b):
+    s = text(p)
+    assert a in s, (p, a)
+    put(p, s.replace(a, b, 1))
+
+
+def commit(words):
+    run("git", "add", "-A")
+    c, out = run("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", words)
+    assert c == 0, out
+
+
+HAVE_GIT = shutil.which("git") and subprocess.run(["git", "-C", str(ROOT), "rev-parse"], capture_output=True).returncode == 0
+if not HAVE_GIT:                       # a fort's folder: no git, nothing merged there
+    print("SKIPPED: no git here")
+    finish()
+    sys.exit(0)
+
+c, out = run("git", "clone", "-q", "--shared", ROOT, COPY, cwd=TMP)
+assert c == 0, out
+for f in ("tools/merge_up.py",):       # as they stand here, committed or not
+    shutil.copy(ROOT / f, COPY / f)
+commit("the tool as it stands")
+c, out = run(sys.executable, "tools/merge_up.py", "--no-tests")
+assert c == 0, out
+commit("lists")
+WANT = re.search(r'VERSION = "([^"]+)"', text("brain/expected_bridge.py")).group(1)
+
+
+@test("nothing merged: nothing is due")
+def _():
+    c, out = run(sys.executable, "tools/merge_up.py", "--check")
+    assert c == 0 and "0 files due; 0 broken" in out, out
+
+
+@test("a good merge: settings, statements and names are shown and pinned, the lists filled, the marks set; the pin tests pass")
+def _():
+    swap("brain/planner_config_rounds.py", "PART = {", 'PART = {\n    "zz_new_on": True,')
+    swap("brain/planner_military.py", "\ndef _military_rules(", "\nZZ_CONST = 7\n\n\ndef _military_rules(")
+    swap("brain/planner_gates.py", "from __future__ import annotations\n", "from __future__ import annotations\nfrom util import as_dict as zz_dict\n")
+    s = text("brain/planner_config_works.py")
+    m = re.search(r'^    "(\w+)": 3,', s, re.M)
+    put("brain/planner_config_works.py", s.replace(m.group(0), f'    "{m.group(1)}": 4,', 1))
+    put("brain/planner_zz.py", '"""planner_zz: a made-up module for the merge\'s test, with a line of its own. More.\n"""\n')
+    put("lua/ai-zz.lua", "--@module = true\nPART_VERSION = '0.1.2'\n-- ai-zz (0.110): what the made-up part does in the game,\n"
+        "-- and where. More.\nZ = 1\n")
+    put("brain/effects/zz_one.py", 'PACKAGE = "1.1"\nSWITCH = "zz_new_on"\nTITLE = "t"\nDONE = "d"\n'
+        'EFFECTS = [{"action": "a", "what": "w", "within_days": 1, "check": lambda b, n, a, r: None}]\n'
+        'MEASURES = [{"name": "m", "read": lambda r: None, "good": "<= 5"}]\n')
+    commit("merged")
+    assert run(sys.executable, "tests/test_r7_d6.py")[0] != 0
+    c, out = run(sys.executable, "tools/merge_up.py", "--no-tests", "--label", "0.110.0")
+    assert c == 0, out
+    for want in ("+ zz_new_on = True", f"LOOK ~ {m.group(1)}: 3 -> 4", "ZZ_CONST", "+zz_dict", "1 changed", "0 broken"):
+        assert want in out, (want, out)
+    assert f"PART_VERSION = '{WANT}'" in text("lua/ai-zz.lua")
+    way = text("docs/overnight.md")
+    assert "`planner_zz.py`" in way and "`ai-zz.lua`" in way and "`effects/zz_one.py`" in way
+    cm = text("docs/code-map.md")
+    assert "| (0.110.0) `brain/planner_zz.py` | a made-up module for the merge's test, with a line of its own |" in cm, cm[-900:]
+    assert "`lua/ai-zz.lua` | ai-zz (0.110): what the made-up part does in the game, and where |" in cm, cm[-900:]
+    for t in ("tests/test_r7_d4.py", "tests/test_r7_d5.py", "tests/test_r7_d6.py", "tests/test_109_v1-preflight.py"):
+        c, out = run(sys.executable, t)
+        assert c == 0, (t, out[-1500:])
+    commit("renewed")
+    c, out = run(sys.executable, "tools/merge_up.py", "--check")
+    assert c == 0 and "0 files due; 0 broken" in out, out       # and the next one starts from here
+
+
+@test("a bad merge: a file too big, a function twice, a helper's name taken, a key twice, a switch nobody has, a feature on no list")
+def _():
+    put("lua/ai-zz.lua", text("lua/ai-zz.lua") + "-- " + "x" * 60_000 + "\n")
+    put("brain/planner_zz.py", '"""zz"""\n\n\ndef _int(v):\n    return 1\n\n\ndef two():\n    pass\n\n\ndef two():\n    pass\n\n\nD = {"a": 1, "a": 2}\n')
+    swap("brain/effects/zz_one.py", "zz_new_on", "zz_nowhere_on")
+    put("brain/features/f_zz.py", 'FEATURE = {"name": "zz"}\n')
+    put("lua/ai-feat-zz.lua", "--@module = true\nPART_VERSION = '%s'\n" % WANT)
+    put("lua/ai-gates-works.lua", text("lua/ai-gates-works.lua") + "\nfunction zz_same() end\n")
+    put("lua/ai-gates-wings.lua", text("lua/ai-gates-wings.lua") + "\nfunction zz_same() end\n")
+    c, out = run(sys.executable, "tools/merge_up.py", "--check")
+    assert c == 1, out
+    for want in ("lua/ai-zz.lua: 60", "planner_zz.py: its own _int", "two defined 2 times", "key 'a' 2 times", "'zz_nowhere_on' is no setting",
+                 "f_zz.py: not on the loader's list", "ai-feat-zz.lua: not on FEATURE_NAMES", "lua function zz_same is in"):
+        assert re.search("BROKEN .*" + re.escape(want), out), (want, out)
+
+
+if __name__ == "__main__":
+    try:
+        finish()
+    finally:
+        shutil.rmtree(TMP, ignore_errors=True)
