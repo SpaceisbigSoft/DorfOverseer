@@ -66,7 +66,7 @@ end
 
 function set_switches(t, dry_run)
     local d = {}
-    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages'}) do
+    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open'}) do
         if type(t) == 'table' and t[k] == false then d[k] = false end
     end
     if not dry_run then U().site_put(SWITCH_KEY, d) end
@@ -438,7 +438,14 @@ function breach_gate(d, st, set_pieces, dry_run)
     end
     local v = verdict(d)
     if not v.closed then return wait(words(v), v) end
-    if not st.bridge_up then
+    -- (0.110) seen raised once for this drawbridge, not again before every try (B: 39 rounds of it)
+    local okn, once = pcall(function() return reqscript('ai-cavern-open').on() end)
+    once = okn and once == true
+    if once and st.bridge_up and d.bridge_rose ~= st.bridge.id and not dry_run then
+        d.bridge_rose = st.bridge.id
+        U().site_put(CW().SITE_KEY, d)
+    end
+    if not st.bridge_up and not (once and d.bridge_rose == st.bridge.id) then
         -- seen raised once before anything opens (a bridge that won't rise is no barrier)
         local okb, by = pcall(function() return CW().beyond(d, false) end)
         if not okb or type(by) ~= 'table' or (tonumber(by.n) or 0) > 0 then return wait('someone is in its tunnel') end

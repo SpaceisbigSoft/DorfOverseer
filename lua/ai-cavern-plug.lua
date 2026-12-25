@@ -326,7 +326,11 @@ end
 -- them), or nil and why not (the seal holds the hatch shut and no level joins)
 function reach(d)
     local okj, joins = pcall(function() return CW().column_joins(read, d.plan) end)
-    if okj and type(joins) == 'table' and #joins > 0 then return 'joined' end
+    if okj and type(joins) == 'table' and #joins > 0 then
+        -- (0.110) a level the citizens can't walk to brings no builder
+        local oko, cut = pcall(function() local O = reqscript('ai-cavern-open'); return O.on() and O.joined(joins) == false end)
+        if not (oko and cut == true) then return 'joined' end
+    end
     local oks, sealed = pcall(function() return next(reqscript('ai-threats').load_state().sealed or {}) ~= nil end)
     if oks and not sealed then return 'gate' end
     return nil, 'no fort level reaches the way\'s column and the seal holds its hatch shut: the plug\'s builders '
