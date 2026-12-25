@@ -7,6 +7,7 @@ real writers (ruler_loop, ruler_ask, ruler_purse, memstore) with a made-up model
 from __future__ import annotations
 
 import contextlib
+import copy
 import io
 import json
 import os
@@ -213,29 +214,36 @@ def play(home, reply, days, mode="live", refuse=(), extra=None, back=None, usabl
     ov = SimpleNamespace(LAST_FORT={"key": "k#1", "acting": True}, fort_key=lambda _s: "k#1", say=lambda *_a: None,
                          JOURNAL=fort / "journal.jsonl", STOP_FILE=home / "STOP")
 
-    def stamp():
-        return datetime.now().isoformat(timespec="seconds")
+    lines, append, saved = [], memstore.append_journal, None
+
+    def write(path, entry):
+        """Both logs' own writer, a second a line (a real cycle takes 12 s; this fort plays a night in one)."""
+        lines.append(path)
+        noon = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
+        append(path, {**entry, "time": (noon + timedelta(seconds=len(lines))).isoformat(timespec="seconds")})
     try:
         with patch.object(overseer_cycle, "_ov", ov), patch.object(L, "_card_path", lambda: logs / ruler_card.FILE), \
                 patch.object(dfhack, "read_config", lambda path=None: json.loads((root / "config.json").read_text())), \
-                patch.object(memstore, "fort_dir", lambda _k: fort):
+                patch.object(memstore, "fort_dir", lambda _k: fort), patch.object(memstore, "append_journal", write):
             for i in range(days):
-                if back and i == back[0]:
-                    w.now -= back[1] * DAY                    # an older save
+                if back and i == back[0] - back[1]:
+                    saved = copy.deepcopy(w.memory)
+                if back and i == back[0]:                     # that older save is loaded: its memory too, the call under way is not
+                    w.now, w.memory = w.now - back[1] * DAY, saved
                 date = ov.LAST_FORT["date"] = w.state()["date"]
                 L.LIVE["again_at"] = 0.0
                 n = len(w.log)
                 _notes, ps = w.day()
                 settle()
                 for _t, line in w.log[n:]:
-                    memstore.append_journal(ov.JOURNAL, {"time": stamp(), "fort": "k#1", "date": date, **line})
+                    memstore.append_journal(ov.JOURNAL, {"fort": "k#1", "date": date, **line})
                 for p in ps:                                   # (as overseer_cycle writes a decision)
                     ok = p.action.get("kind") not in w.broken
                     memstore.append_journal(ov.JOURNAL, {
-                        "time": stamp(), "kind": "decision", "fort": "k#1", "date": date, "rule": p.rule, "reason": p.reason, "action": p.action,
+                        "kind": "decision", "fort": "k#1", "date": date, "rule": p.rule, "reason": p.reason, "action": p.action,
                         "mode": "autopilot", "result": {"ok": ok, **({} if ok else {"error": "the ruler's building waits: a danger is about"})}})
                 for line in (extra or {}).get(i, ()):
-                    line = {"time": stamp(), "fort": "k#1", **line}
+                    line = {"fort": "k#1", **line}
                     if "event" in line:                        # (an event line carries its own tick)
                         line["event"] = {"year": date["year"], "tick": date["tick"], **line["event"]}
                     else:
@@ -320,7 +328,17 @@ def _():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         logs, w, model = play(Path(tmp), agenda, 60, back=(40, 39))
         text = "\n".join(N.after(logs))
-        assert "UNDONE" in text and f"{len(model.asked)} call(s) made" in text, text
+        # (a call that was out at the reload has no line: then the report says so itself)
+        made, lost = (int(text.split(x)[0].split()[-1]) if x in text else 0 for x in (" call(s) made", " MORE CALL(S) PAID FOR"))
+        assert "UNDONE" in text and made + lost == len(model.asked), (len(model.asked), text)
+        # a call whose answer came to a save that never asked: ruler_loop._harvest drops it without a word, the purse has it
+        purse_, now = logs.parent.parent / "purse", time.time()
+        ruler_purse.done(purse_, ruler_purse.ask(purse_, "DF-AI-C", "council", 4000, now, GOOD)["ticket"], 3500, now, "ok")
+        text = "\n".join(N.after(logs))
+        assert f"{lost + 1} MORE CALL(S) PAID FOR" in text and f"{made} call(s) made" in text, text
+    # the older save still waits for a call that was answered before it was loaded: told as dropped, no second call
+    twice = [{"event": "answer", "of": "founding", "tokens": 9}, {"event": "dropped", "why": "the call was lost at a restart"}]
+    assert N._calls(twice, True, {})[0].startswith("1 call(s) made, 1 answered") and "1 given up" in N._calls(twice, True, {})[1]
     a = {"time": "2026-12-24T20:00:00", "date": {"year": 250, "tick": 0}, "event": "opened", "lease": {"id": 1}}
     b = {"time": "2026-12-24T21:00:00", "date": {"year": 250, "tick": 50 * DAY}, "event": "closed", "row": {"id": 1}}
     c = {"time": "2026-12-24T21:10:00", "date": {"year": 250, "tick": 20 * DAY}, "event": "check"}
