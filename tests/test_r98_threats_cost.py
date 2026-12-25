@@ -43,8 +43,10 @@ except ImportError:
 LUA = ROOT / "lua"
 SURVEY = (LUA / "ai-threats-survey.lua").read_text(encoding="utf-8")
 WATCH = (LUA / "ai-builder-wells-watch.lua").read_text(encoding="utf-8")
-SAFETY = (LUA / "ai-well-safety.lua").read_text(encoding="utf-8")
-PROJECTS = (LUA / "ai-builder-projects.lua").read_text(encoding="utf-8")
+SAFETY = ((LUA / "ai-well-safety.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA / "ai-well-safety-rescue.lua").read_text(encoding="utf-8"))
+PROJECTS = ((LUA / "ai-builder-projects.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA / "ai-builder-projects-start.lua").read_text(encoding="utf-8"))
 GSCAN = (LUA / "ai-gates-scan.lua").read_text(encoding="utf-8")
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 

@@ -204,7 +204,8 @@ def _():
     assert E.read(10) is True and not E.read(11) and not E.read(12) and not E.read(13)
     E.now = 5000 + 3 * 1200
     assert not E.read(10)
-    way = (ROOT / "lua/ai-cavern-way.lua").read_text(encoding="utf-8")
+    way = ((ROOT / "lua/ai-cavern-way.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua/ai-cavern-way-build.lua").read_text(encoding="utf-8"))
     body = way[way.index("local function read(x, y, z)"):way.index("local function forbid(")]
     assert "reqscript('ai-cavern-dig').jobbed(t, x, y, z)" in body
 

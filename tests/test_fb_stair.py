@@ -51,7 +51,7 @@ LUA_DIR = ROOT / "lua"
 
 
 def lua_src(name: str) -> str:
-    return (LUA_DIR / name).read_text(encoding="utf-8")
+    return __import__("lua_modules_util").hub_src(name)   # (0.112) a hub's parts with it
 
 
 def _quiet(name):

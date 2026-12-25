@@ -96,7 +96,8 @@ def _():
 
 @test("W4 lua: the rescue's refusal for a stair that can't be dug carries no_way")
 def _():
-    src = (ROOT / "lua" / "ai-well-safety.lua").read_text(encoding="utf-8")
+    src = ((ROOT / "lua" / "ai-well-safety.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-well-safety-rescue.lua").read_text(encoding="utf-8"))
     assert "if not plan then return refuse(why, {no_way = true}) end" in src
 
 

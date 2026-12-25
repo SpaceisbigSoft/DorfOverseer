@@ -167,7 +167,7 @@ class Fort:
         W.cits = L.table_from([L.table_from({"id": 1, "pos": L.table_from({"x": 15, "y": 15, "z": 20})})])
         W.registry = L.table_from([L.table_from({"kind": "storage", "phase": "done", "z": 20, "bounds": L.table_from(
             {"x1": 10, "y1": 10, "x2": 15, "y2": 15})})])
-        srcs = L.table_from({f"ai-cavern-{m}": (ROOT / "lua" / f"ai-cavern-{m}.lua").read_text(encoding="utf-8")
+        srcs = L.table_from({f"ai-cavern-{m}": __import__("lua_modules_util").hub_src(f"ai-cavern-{m}.lua")
                              for m in MODS} | {"ai-way-guard": (ROOT / "lua" / "ai-way-guard.lua").read_text(encoding="utf-8")})
         self.W = L.execute(WORLD, srcs, W)
         self.cfg = dict(PLANNER_CONFIG, caverns_open_on=open_on)

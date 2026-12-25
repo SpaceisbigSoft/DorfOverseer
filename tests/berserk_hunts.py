@@ -50,6 +50,8 @@ W.B.room_doors = function() if room() then return {[59] = {x = 113, y = 154, z =
 
 def read(name, base=None):
     p = Path(base or ROOT / "lua") / name
+    if base is None and p.is_file():
+        return __import__("lua_modules_util").hub_src(name)   # (0.112) a hub's parts with it
     return p.read_text(encoding="utf-8") if p.is_file() else None
 
 
