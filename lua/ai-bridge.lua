@@ -256,6 +256,7 @@ BRIDGE_MODULES = {
     'ai-cavern-dig',   -- (item16) the cavern way's dig: cells quickfort refuses kept blocked
     'ai-mood-help',   -- (0.105.47, J1) job cancels, webs, the moods' tiles in the shelter
     'ai-screen-buttons', 'ai-meeting-open',   -- (0.105.47) buttons kept for every save; the meeting opened
+    'ai-unit-kinds',   -- (0.110) who is on the map, for perf
     'ai-tantrums',   -- (0.105.47) the tantrum ledger, posts, hospital guards
     'ai-fights',     -- (item1) the in-game fight watcher
     'ai-mission-way',   -- (0.105.47) a mission's travellers' way off the map, the gate hold
@@ -634,6 +635,8 @@ function perf_section(sections, cached, total_ms, tick)
         end)
         return {
             slices = slices,
+            units = (function() local oku, n = pcall(function() return reqscript('ai-unit-kinds').counts() end); return oku and n or nil end)(),
+            parts = (function() local okp, m = pcall(function() return sections.military and reqscript('ai-military').PART_MS end); return okp and m and {military = m} or nil end)(),
             sections = sections, cached = cached,
             total_ms = math.floor(total_ms * 10 + 0.5) / 10,
             units_walks = tonumber(walks.units_walks) or 0,

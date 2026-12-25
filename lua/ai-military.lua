@@ -602,7 +602,11 @@ end
 
 function report(txt)
     local routines = routine_names()
+    -- (0.110, 2.7) each part's time, for the perf section's `parts`: the cost named, not guessed
+    local ms, lap_at = {}, os.clock()
+    local function lap(name) local n = os.clock(); ms[name] = math.floor((n - lap_at) * 1000 + 0.5); lap_at = n end
     local out = {squads = {}, soldiers = 0, routines = routines, gates = {}}
+    PART_MS = ms
     pcall(prune_shelter_marks)          -- (0.105.0 review) the shelter orders gone: unmarked
     local fort = U.fort_entity()
     local ai_names = ai_uniform_names(txt)      -- (13c) read once, not once a squad
@@ -689,10 +693,13 @@ function report(txt)
         out.uniform_templates = {}
         for _, uf in ipairs(fort.uniforms) do table.insert(out.uniform_templates, txt(uf.name)) end
     end)
+    lap('squads')
     local ok, gates = pcall(gate_levers)
+    lap('levers')
     out.gates = ok and gates or {}
     local okg, gear = pcall(gear_report)
     out.gear = okg and gear or {error = tostring(gear):sub(1, 200)}
+    lap('gear')
     local okb, bar = pcall(barracks_report)
     out.barracks = okb and bar or {}
     local okr, rng = pcall(ranges_report)
@@ -706,6 +713,7 @@ function report(txt)
     end)
     -- (R30c item24) who squad_fill could draft (ai-military-draft draft_pool_ids):
     -- the count, and the ids while there are at most DRAFT_IDS_MAX
+    lap('rooms')
     pcall(function()
         local ids = draft_pool_ids()
         out.draft_pool = #ids
@@ -725,6 +733,7 @@ function report(txt)
             end
         end
     end)
+    lap('draft')
     return out
 end
 

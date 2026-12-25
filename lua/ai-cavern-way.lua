@@ -805,7 +805,7 @@ local function adopt(d, st)
     return true
 end
 
--- (fixway) The drawbridge's steps timed. Changes d: 'gave_up', 'retry', 'started', 'cleared' or nil.
+-- (fixway) The bridge's steps timed: 'gave_up', 'retry', 'started', 'cleared' or nil.
 function bridge_progress(d, state, t)
     if type(d.bridge_given_up) == 'table' then
         -- (0.105.146) given up for a trap on its tile (C): retried now
@@ -1225,7 +1225,7 @@ function report(layers)
     local plan = d.plan
     local st = status(d)
     pcall(adopt, d, st)
-    do      -- (fixway) the drawbridge's steps timed each report (they need no brain call)
+    do      -- (fixway) the bridge's steps, no brain call
         local okp, pr = pcall(bridge_progress, d, st.state, now())
         if okp and pr then
             save(d)
@@ -1249,7 +1249,7 @@ function report(layers)
         local f = door_flags(st.door.b)
         out.door_locked = f.locked or nil
     end
-    -- (fb round) the drawbridge, and the fort levels joined to the column
+    -- the drawbridge, the levels joined
     local bs = bridge_spot(plan)
     out.bridge = el(bs)
     out.bridge_id = st.bridge and st.bridge.id or nil
@@ -1264,7 +1264,7 @@ function report(layers)
     if type(d.bridge_try) == 'table' then
         out.bridge_try = {since = d.bridge_try.since, fails = d.bridge_try.fails, last = d.bridge_try.last}
     end
-    local okj, joins = pcall(column_joins, read, plan)
+    local okj, joins = pcall(column_joins, (reqscript('ai-cavern-ways').rock_first or function() return read end)(read), plan)
     if okj and #joins > 0 then
         out.joined = {}
         for _, j in ipairs(joins) do table.insert(out.joined, {x = j.x, y = j.y, z = j.z, elevation = j.z + off}) end
