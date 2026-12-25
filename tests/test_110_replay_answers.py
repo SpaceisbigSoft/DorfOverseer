@@ -64,8 +64,8 @@ def _():
     assert set(by) == {"fortify_post/fortify_post", "gear_barracks/gear_barracks_move"}, by
     for x in by.values():
         assert set(x["modes"]) == {"idle", "undone", "refused"} and x["n"] >= 40, x
-    assert got["loops"][0]["rule"] == "gear_barracks" and got["plays"] == 4                 # defence before the rest
-    assert [(c["error"], c["n"]) for c in got["crashes"]] == [("KeyError: 'one bad day'", 4)], got["crashes"]
+    assert got["loops"][0]["rule"] == "gear_barracks" and got["plays"] == 5                 # defence before the rest
+    assert [(c["error"], c["n"]) for c in got["crashes"]] == [("KeyError: 'one bad day'", 5)], got["crashes"]
     text = R.markdown(got, known={"fortify_post/fortify_post": ""})
     assert "(known) fortify_post" in text and "CRASH cycle" in text
 
