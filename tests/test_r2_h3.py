@@ -475,4 +475,23 @@ def _():
     assert r["press"]["code"] == "PRESS_PLANT_PAPER" and r["press"]["inputs"] == 4, dict(r["press"])
 
 
+@test("r3: a level that took its slot back with the same pieces missing isn't parked to and fro: 30 days, then 60; said; new pieces: anew")
+def _():
+    s, m, asked, said = fort(), Memory(), [], 0
+    for day in range(0, 260, 2):
+        t = fort()
+        t["date"] = dict(s["date"], tick=s["date"]["tick"] + (day % 100) * TICKS_PER_DAY, year=s["date"]["year"])
+        lv = furnish_level(56, "suites", {"Statue": 2}, day)
+        lv["parked"] = bool(asked) and asked[-1] == day - 2          # parked at the next look, in its slot again after that
+        t["projects"] = {"open": [lv], "max_open": 3}
+        real, SL.abs_tick = SL.abs_tick, lambda _s, d=day: 10 ** 6 + d * TICKS_PER_DAY
+        try:
+            props, notes = park(t, m)
+        finally:
+            SL.abs_tick = real
+        asked += [day for p in props if p.action["type"] == "park_project"]
+        said += any("took its building slot back" in n for n in notes)
+    assert asked == [30, 64, 128, 252], asked
+    assert said > 20 and m.furnish_seen["56"]["back"] >= 2
+
 finish()

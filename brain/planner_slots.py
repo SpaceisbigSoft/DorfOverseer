@@ -115,6 +115,7 @@ def _park_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None
         if p["id"] in busy:
             continue                    # another rule finishes or gives it up this cycle
         if p.get("parked") is True:
+            rec["was"] = True
             pdays = p.get("parked_days") if isinstance(p.get("parked_days"), int) else days
             unmade = sorted(x for x in kinds if x in UNOBTAINABLE_KINDS and x not in KEEP_KINDS)
             if unmade and set(kinds) <= set(unmade):     # (a waiting workshop: the 0.105.51 give-up's, at its age)
@@ -135,6 +136,16 @@ def _park_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None
                              + (f" ({', '.join(kept)} never taken off)" if kept and pdays >= int(cfg["h3_park_drop_days"])
                                 else ""))
             continue
+        # (0.110 r3) back in its slot though the very same pieces are missing: another rule or a player took it back.
+        # Not parked again at once, to and fro: after as long a wait as at first, then twice that
+        if rec.pop("was", None):
+            rec["back"], rec["from"] = min(int(rec.get("back") or 0) + 1, 4), now
+        if rec.get("back") and isinstance(rec.get("from"), int):
+            wait = int(cfg["h3_park_days"]) * 2 ** (rec["back"] - 1) - max(0, now - rec["from"]) // TICKS_PER_DAY
+            if wait > 0:
+                notes.append(f"{what} took its building slot back though it still lacks {pieces}: "
+                             f"left there {wait} more day(s) before it waits apart again")
+                continue
         if days >= int(cfg["h3_park_days"]):
             proposals.append(Proposal("slots", {"type": "park_project", "project_id": p["id"], "sig": sig},
                                       f"{what} has waited {days} days for the same pieces ({pieces}): it stops "

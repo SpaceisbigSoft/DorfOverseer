@@ -54,12 +54,26 @@ def late(report):
     return max([0] + [o.get("days") or 0 for o in t.get("overstay") or [] if isinstance(o, dict)])
 
 
+def _left(r):
+    """Tiles of the wagon road still to dig ("111 tile(s) to dig")."""
+    why = str(_d(_d(r).get("inner_depot")).get("why") or "").split(" ")[0]
+    return int(why) if why.isdigit() else None
+
+
+def depot_on(before, now, action, result):
+    """Its digging or placing got on: another step, or fewer tiles left."""
+    if _d(_d(before).get("inner_depot")).get("step") not in ("dig", "depot") or not action.get("mend"):
+        return None
+    step, was, left = _d(_d(now).get("inner_depot")).get("step"), _left(before), _left(now)
+    if step is None:
+        return None
+    return step not in ("dig", "depot") or (was is not None and left is not None and left < was)
+
+
 EFFECTS = [
     {"action": "trade_deal", "what": "the leather bought lies in the fort", "within_days": 3, "check": bought_leather},
     {"action": "bring_goods", "what": "the fort's goods are at the depot", "within_days": 5, "check": goods_there},
-    {"action": "inner_depot", "what": "a depot stands inside", "within_days": 28,
-     "check": lambda b, n, a, r: None if _d(_d(b).get("inner_depot")).get("step") not in ("dig", "depot") or not a.get("mend")
-     else _d(_d(n).get("inner_depot")).get("step") not in ("dig", "depot", None)},
+    {"action": "inner_depot", "what": "the depot inside is a step further", "within_days": 28, "check": depot_on},
 ]
 MEASURES = [
     {"name": "worst trade feeling (0 terrible, 4 good)", "read": feeling, "good": ">= 2"},

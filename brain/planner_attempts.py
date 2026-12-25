@@ -73,6 +73,7 @@ LEDGER_TARGET_MAX = 32
 LEDGER_TYPE_MAX = 32
 LEDGER_RULE_MAX = 24
 NO_EFFECT_WORDS = "done, nothing changed"
+NOT_SEEN_WORDS = "ordered, but never seen done"      # (0.110 r3) the effect ledger's words for the same thing
 TARGET_KEYS = ("building_id", "project_id", "zone_id", "entrance_id", "site_id", "pile_id", "location_id",
                "squad_id", "unit_id", "item_id", "workshop")
 _LUA_ERROR = re.compile(r"\.lua:\d+:|attempt to (index|call|compare|perform|concatenate)|stack traceback")
@@ -107,7 +108,8 @@ def _canon(v):
 # in the key every attempt was a new one and the streak never reached LEDGER_STREAK
 # (farms, new_pasture, burial, cavern_farm). Left out of the key when a plain number; a
 # spot (an `at` x/y/z) or a list stays.
-QUANTITY_KEYS = frozenset({"tiles", "count", "amount", "max", "min", "limit", "quantity", "beds", "tables", "at"})
+QUANTITY_KEYS = frozenset({"tiles", "count", "amount", "max", "min", "limit", "quantity", "beds", "tables", "at",
+                           "miners"})      # (0.110 r3) with miners to keep or without: the same raise
 
 
 def _quantity(k, v) -> bool:
@@ -321,6 +323,8 @@ def _book_outcome(memory, p, out: str, target: str, why: str, now: int, state, c
            "o": out, "t": _cut(target, LEDGER_TARGET_MAX), "at": now}
     if rule:
         rec["r"] = rule
+    if out == "ok" and old.get("o") == "none" and old["at"] == now and _holding(old, now):
+        return old                             # (0.110 r3) this very answer, just booked as "nothing changed": its hold stands
     if out == "ok":
         rec.update(n=0, s=0)
         if old.get("o") == "none" or (old.get("o") == "ok" and old.get("ns")):
@@ -330,7 +334,8 @@ def _book_outcome(memory, p, out: str, target: str, why: str, now: int, state, c
         book[key] = rec
         _ledger_prune(book, now, cfg)
         return rec
-    same = (old.get("o") == out and old.get("t") == target and old.get("w") == why
+    alike = old.get("w") == why or {old.get("w"), why} == {NO_EFFECT_WORDS, NOT_SEEN_WORDS}      # (one streak, whoever saw it)
+    same = (old.get("o") == out and old.get("t") == target and alike
             and old.get("f", {}) == fp)
     s = int(old.get("s") or 0) + 1 if same else 1
     n = int(old.get("n") or 0) + 1 if old.get("o") not in (None, "ok") else 1

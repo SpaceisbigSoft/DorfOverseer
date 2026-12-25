@@ -23,10 +23,10 @@ and what is still followed outlives a restart (effects-open.json, at most SAVE_S
 Off: effect_ledger_on.
 
 (0.110, 3.9) One thing steers (effect_holds_on): "never" and "undone" of the actions in HOLD are told to the attempt
-ledger (planner_attempts.record_no_effect), which rests that very action on that very target after three such asks,
+ledger (planner_attempts.record_no_effect), which rests that very action on that very target after three such asks (one, once it rested),
 28 days, then 56, at most HOLD_MAX_DAYS, sooner if the fort changes; a defence step only in peace and for a week. In
 HOLD stands only what loses nobody by waiting: no care, food, trade, gate or alarm (nor assign_kit: planner_repeat_holds
-judges that one). Asked three times and still not so, it rests before its days are over.
+judges that one; of the depot inside only its digging and placing, told by the step in the action). Asked three times and still not so, it rests before its days are over.
 """
 
 from __future__ import annotations
@@ -43,7 +43,9 @@ HOLD = frozenset((
     "fortify_post", "place_siege_shop", "cancel_work_order", "park_project", "orders_first", "prioritize_dig", "free_dig_jobs",
     "pieces_first", "water_work", "fell_near", "wood_focus", "order_instrument", "show_artifact", "place_in_zone",
     "hall_work", "dedicate_spare", "landmark_resume", "renewal_begin", "send_mission", "train_cook", "kitchen_cheap", "kitchen_drinks", "paint_traffic",
-    "relieve_haulers", "feeder_pile", "social_places", "tool"))
+    "relieve_haulers", "feeder_pile", "social_places", "tool", "inner_depot"))
+# (0.110 r3) ...and of these only this one effect: a level begun three times that never was on the list
+HOLD_WHAT = frozenset((("start_project", "the level is on the list"),))
 HOLD_MAX_DAYS = 84
 NOT_SEEN = "ordered, but never seen done"
 FILE, OPEN_FILE = "effects.jsonl", "effects-open.json"
@@ -280,9 +282,20 @@ def _in_time(x: dict) -> str:
     return "late" if x["took"] > within and (x.get("no") or 0) >= within else "seen"
 
 
+def _needs(x: dict, memory) -> int:
+    """So many asks in vain, and the thing rests before its days are over: three; one if it has rested for this before."""
+    try:
+        import planner_attempts as att
+        rec = (getattr(memory, "repeat_book", None) or {}).get(att.LEDGER_BOOK, {}).get(att.attempt_key(x["a"])) or {}
+        told = str(rec.get("w") or rec.get("nw") or "") in (NOT_SEEN, att.NO_EFFECT_WORDS)
+        return 1 if told and int(rec.get("s") or rec.get("ns") or 0) >= att.LEDGER_STREAK else 3
+    except Exception:  # noqa: BLE001
+        return 3
+
+
 def _tell(f: dict, x: dict, verdict: str, memory, state, cfg) -> None:
     """The attempt ledger hears what came of it. Never raises."""
-    if memory is None or x["action"] not in HOLD or x.get("spare") or not switched(cfg, "effect_holds_on"):
+    if memory is None or not (x["action"] in HOLD or (x["action"], x["what"]) in HOLD_WHAT) or x.get("spare") or not switched(cfg, "effect_holds_on"):
         return
     try:
         from types import SimpleNamespace
@@ -301,7 +314,8 @@ def _tell(f: dict, x: dict, verdict: str, memory, state, cfg) -> None:
                 att.record_effect(memory, k)              # only what was said here is taken back
         elif verdict in ("never", "undone") and not x.get("told_at"):        # (told already, before its days were over)
             limit = {**(cfg or {}), "ledger_backstop_max_days": HOLD_MAX_DAYS}
-            had = int(rec.get("s") or rec.get("ns") or 0) if mine else 0
+            same = mine or str(rec.get("w") or rec.get("nw") or "") == att.NO_EFFECT_WORDS     # (the caller's word for it)
+            had = int(rec.get("s") or rec.get("ns") or 0) if same else 0
             for _ in range(max(1, min(att.LEDGER_STREAK - had, x["asked"]))):
                 rec = att.record_no_effect(memory, k, abs_tick(state), state, limit, why=NOT_SEEN, p=p)      # no word of the effect: "room" or "level" in it would end the hold with every new level
             f["held"] = f.get("held", 0) + bool(rec and rec.get("u"))
@@ -345,7 +359,7 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
                 verdict = _look(x, packed[x["at"]], views[since][0], day, views[since][1])
             except Exception as err:  # noqa: BLE001  (its report from before can't be read)
                 verdict, x["err"] = "unknown", f"{type(err).__name__}: {str(err)[:120]}"
-            if verdict is None and x["asked"] >= 3 and x["took"] is None and x.get("no") is not None and not x.get("told_at"):
+            if verdict is None and x["asked"] >= _needs(x, memory) and x["took"] is None and x.get("no") is not None and not x.get("told_at"):
                 _tell(f, x, "never", memory, state, cfg)
                 x["told_at"] = day
         if verdict in ("never", "undone") and state.get("tier") == "day":      # (2.7) a slow section may be days old:

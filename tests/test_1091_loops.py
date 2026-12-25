@@ -295,7 +295,7 @@ def _():
     lab = lambda: list(w.G.cit[2].status.labors.values())  # noqa: E731
     assert marks() == [2, 3] and lab() == [True] + [False] * 5, lab()
     w.x("E.W.miners_free(false)")
-    assert lab() == [True, True, False, False, True, True], lab()      # (the second is on his own list: DF gives it back)
+    assert lab() == [True, False, False, False, True, True], lab()      # (the second is on his own list: DF's to give back, not kept for him)
 
 
 @lua_test("lua labour rule: a kept miner is no candidate for the other work, nor counted as skilled and off it")

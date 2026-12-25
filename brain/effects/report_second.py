@@ -207,6 +207,11 @@ def _parked(before, now, a, r):
     return None if q is None else True if not q else bool(q.get("parked"))
 
 
+def _order_runs(before, now, a, r):
+    orders = rows(now, "orders")
+    return None if orders is None else any(q.get("active") for q in orders)
+
+
 def _unforbidden(before, now, a, r):
     b, n = num(before, "cleanup.items.forbidden"), num(now, "cleanup.items.forbidden")
     return None if b is None or n is None else n < b or n == 0
@@ -300,6 +305,7 @@ EFFECTS = [
     _e("hunt_recall", "the squad hunts no more", 1, _home, "defence"),
     _e("set_standing_orders", "the standing orders are as asked", 1, _standing),
     _e("park_project", "the level is parked", 1, _parked),
+    _e("bootstrap_chair", "an order of the fort has started", 14, _order_runs, "survival"),
     _e("unforbid_items", "less is forbidden", 2, _unforbidden, when=_said("unforbidden")),
     _e("show_artifact", "the artifact is on show", 28, _shown),
     _e("water_work", "the work is a step further", 28, _works),

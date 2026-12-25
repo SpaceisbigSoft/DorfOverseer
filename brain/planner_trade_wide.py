@@ -218,6 +218,9 @@ def exports(s: dict, ctx, proposals: list, notes: list) -> None:
     for p in proposals:
         if p.action.get("type") == "inner_depot":
             p.action = dict(p.action, mend=True)            # lua/ai-depot-spot.lua
+            step = _d(s.get("inner_depot")).get("step")
+            if step in ("dig", "depot"):                    # (0.110 r3) named, so that a rest of this step never holds the gate's
+                p.action["step"] = step
     crafts = [p for p in proposals if p.rule in CRAFT_RULES and p.action.get("recipe") == "stone_crafts"]
     if not crafts:
         return
