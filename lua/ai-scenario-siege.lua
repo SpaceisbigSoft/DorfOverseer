@@ -350,12 +350,13 @@ end
 local function look(run)
     local t = now()
     -- DF's own record of the attacks made since the staging, by a civilisation
-    local live = {}
+    local live, talk = {}, false
     run.sieges, run.raids = 0, 0
     for _, v in ipairs(df.global.plotinfo.invasions.list) do
         if v.id >= run.first_id and v.civ_id >= 0 then
             live[v.id] = v
             if v.flags.siege then run.sieges = run.sieges + 1 else run.raids = run.raids + 1 end
+            talk = talk or try(function() return v.flags.want_parley end) == true
             run.digs = math.max(run.digs or 0, v.next_dig_progress_ind)
             for _, p in ipairs(v.plan) do
                 for _, k in ipairs({'path_has_liquid', 'path_has_construction', 'path_has_gap', 'path_has_natural_wall'}) do
@@ -364,6 +365,8 @@ local function look(run)
             end
         end
     end
+    -- (0.109.4) an army that asks for a parley stands at the map's edge and waits (24 Dec 2026: 14 days)
+    run.parley = talk and (run.parley or t) or nil
     local G = reqscript('ai-gates')
     local inside = G.GATES and G.GATES.scanned and G.GATES.inside or nil
     if not inside then run.inside_unread = true end
@@ -401,6 +404,17 @@ local function look(run)
     local b = run.breach
     if b then
         b.most = math.max(b.most or 0, #within)
+        -- (0.109.4) did the AI look while somebody was inside? brain_tick is the date of its last report
+        -- (ai-gates' brain_seen): one built between two looks that both found an invader inside. The first
+        -- real breach was over in 96 ticks, between two reports: that is no failing to see
+        local seen = G.GATES.brain_tick
+        if #within > 0 then
+            if run.in_at and type(seen) == 'number' and seen >= run.in_at and seen <= t then b.looked = b.looked or seen end
+            run.in_since, run.in_at = run.in_since or t, t
+            b.longest = math.max(b.longest or 0, t - run.in_since)
+        else
+            run.in_since, run.in_at = nil, nil
+        end
         if not b.ordered and run.tools.ordered and #(run.tools.ordered(within) or {}) > 0 then b.ordered = t end
         if #within == 0 then b.cleared = b.cleared or t elseif b.cleared then b.cleared = nil end   -- (in again)
     end
@@ -451,7 +465,7 @@ function facts()
     return {state = r.state, way = r.way, since = r.tick, tried = r.tried, left = #r.left, sieges = r.sieges, raids = r.raids,
             army_at = r.army_at, arrived = r.arrived, siege_at = r.siege_at, last_seen = r.last_seen, alarm_at = r.alarm_at,
             total = r.total, alive = r.alive, most = r.most, roles = r.roles, races = r.races, plans = r.plans, digs = r.digs,
-            inside = r.within and #r.within or 0, inside_unread = r.inside_unread, breach = r.breach, hold = r.hold,
+            inside = r.within and #r.within or 0, inside_unread = r.inside_unread, breach = r.breach, hold = r.hold, parley = r.parley,
             errors = r.errors, error = r.error}
 end
 

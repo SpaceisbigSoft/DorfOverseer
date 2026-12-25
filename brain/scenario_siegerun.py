@@ -21,8 +21,14 @@ would do is still not known. The verdict says so, and names the dead by cause ei
 THE VARIANT hold=inside (args; lua/ai-scenario-siege.lua "the hold"). The first real siege (24 Dec 2026) was
 beaten outside by the squads, so 4 went untested. Here no squad is let at the besiegers, and the surface
 gates do not shut, until an invader is inside; then the squads are the AI's again at once, the gates once
-five are in or a day has gone. The same rule, and each reason begins with the variant's name. One more
-void: the fort fallen with nobody ever inside, which is the hold's own doing and says nothing of 4.
+five are in or a day has gone. The same rule, and each reason begins with the variant's name. Two more
+voids: the fort fallen with nobody ever inside, which is the hold's own doing and says nothing of 4; and
+(0.109.4) an army that asks for a parley, which waits at the map's edge and comes to no gate.
+
+(0.109.4) SEEN means: at a look. The AI reads the fort a few times a day. An invader who came in and was
+killed between two of its reports (`breach.looked` never set, by the game's side) was not overlooked: with
+no report while one was inside, 4 is untested, and the verdict void. A breach that outlasts `seen_days` with
+no report at all is a fail as before.
 """
 
 from __future__ import annotations
@@ -32,6 +38,7 @@ from collections import Counter
 from util import is_int
 
 DAY = 1200
+PARLEY_DAYS = 2             # (0.109.4) hold=inside: an army waiting to talk so long is not waited out
 
 SCENARIOS: dict[str, dict] = {
     "siege": {
@@ -78,7 +85,7 @@ def note(tr, f: dict) -> None:
         tr.note(f"asked for the army of {t.get('name') or t.get('id')}", race=t.get("race"), tiles=t.get("reach"),
                 at_war=t.get("at_war"), queued=t.get("queued"), size=t.get("size"))
     for k, what in (("army_at", "an army is on its way"), ("arrived", "invaders on the map"), ("siege_at", "DF calls it a siege"),
-                    ("alarm_at", "the alarm stands")):
+                    ("alarm_at", "the alarm stands"), ("parley", "the army asks for a parley: it waits at the map's edge")):
         if is_int(g.get(k)) and not is_int(was.get(k)):
             tr.note(what, at=tr.day(g[k]))
     h, before = _dict(g.get("hold")), _dict(was.get("hold"))
@@ -100,6 +107,17 @@ def what_came(g: dict) -> str:
     return (f"{g.get('total') or 0} invaders, {g.get('most') or 0} at once ({_names(g.get('races'))}; roles: {_names(g.get('roles'))}"
             + (f"; {g['digs']} dug tiles" if g.get("digs") else "")
             + (f"; their ways: {', '.join(sorted(k[9:].replace('_', ' ') for k in _dict(g.get('plans'))))}" if _dict(g.get("plans")) else "") + ")")
+
+
+def _look_due(b: dict, rule: dict):
+    """(0.109.4) From when the AI had to see the breach: its first report while one was inside; the breach
+    itself when it outlasted `seen_days` without one, or the game's side doesn't say (an older copy). None:
+    nobody was inside at any report."""
+    if is_int(b.get("looked")):
+        return b["looked"]
+    if not is_int(b.get("longest")) or b["longest"] >= rule["seen_days"] * DAY:
+        return b["tick"]
+    return None
 
 
 def _siege(tr, rule: dict, final: bool):
@@ -129,8 +147,11 @@ def _siege(tr, rule: dict, final: bool):
     if b:
         at, seen = b["tick"], [t for t in getattr(tr, "breach_told", [])]
         # (the AI's cycles and these looks are not in step: its line may stand a little before ours)
-        if not any(t <= at + rule["seen_days"] * DAY for t in seen) and tr.now > at + (rule["seen_days"] + 1) * DAY:
-            return "fail", [f"a breach on day {tr.day(at)} that the AI did not see within {rule['seen_days']} day(s); {told}"]
+        due = _look_due(b, rule)
+        if due is not None and not any(t <= due + rule["seen_days"] * DAY for t in seen) \
+                and tr.now > due + (rule["seen_days"] + 1) * DAY:
+            return "fail", [f"a breach on day {tr.day(at)} that the AI did not see within {rule['seen_days']} day(s)"
+                            + (f" of its look at the fort on day {tr.day(due)}" if due != at else "") + f"; {told}"]
         done = [b[k] for k in ("ordered", "cleared") if is_int(b.get(k))]
         if (not done or min(done) > at + rule["answer_days"] * DAY) and tr.now > at + rule["answer_days"] * DAY:
             return "fail", [f"a breach on day {tr.day(at)} not answered within {rule['answer_days']} days: no squad ordered on them, "
@@ -150,6 +171,12 @@ def _siege(tr, rule: dict, final: bool):
     if not b:
         unread = " (the map of the inside was not always read)" if g.get("inside_unread") else ""
         return "void", [f"the fort HELD, but nobody ever got in{unread}: the answer to a breach is untested. {end}; {told}; {what_came(g)}"]
+    if not getattr(tr, "breach_told", []) and _look_due(b, rule) is None:
+        if not final and not over:
+            return None
+        return "void", [f"BREACHED on day {tr.day(b['tick'])}, at most {b.get('most')} inside at once, and cleared by the fort "
+                        f"(the longest stretch {b.get('longest') or 0} ticks) with no report of the AI's falling in it: that it "
+                        f"sees and answers a breach is untested; {end}; {told} of {had}; {what_came(g)}"]
     if not getattr(tr, "breach_told", []):
         return ("fail", [f"the breach of day {tr.day(b['tick'])} was never told by the AI; {told}"]) if final or over else None
     how = "every gate shut" if b.get("shut") is True else "a way in open" if b.get("shut") is False else "the gates not read"
@@ -162,6 +189,10 @@ def _judged(tr, rule: dict, final: bool):
     g = _dict(getattr(tr, "siege", None))
     h = _dict(g.get("hold"))
     what = h.get("what") or _dict(getattr(tr, "staged_reply", None)).get("hold")
+    if what and not _dict(g.get("breach")) and is_int(g.get("parley")) and tr.now > g["parley"] + PARLEY_DAYS * DAY:
+        # (0.109.4) no gate is tried by it: the days left would tell nothing
+        got = "void", [f"the army asks for a parley and has waited at the map's edge for {(tr.now - g['parley']) / DAY:.1f} days: no "
+                       f"gate was tried, the answer to a breach is untested. Run it again: other armies attack at once; {what_came(g)}"]
     if got is None or not what:
         return got
     out, reasons = got
