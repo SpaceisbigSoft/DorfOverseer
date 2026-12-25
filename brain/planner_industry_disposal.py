@@ -92,7 +92,7 @@ def _clutter_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None
     # webs are its only source here: I7a, 20 moods died on silk while remove_webs
     # took 20,000-36,000 webs a fort); the far ones go once plenty lie in reach
     from planner_mood_help import webs_hold
-    hold = webs_hold(s, cfg) if (isinstance(far, int) or heavy) else ""
+    hold = webs_hold(s, cfg) if isinstance(far, int) else ""
     if hold and (isinstance(far, int) and far >= (cfg["remove_webs_slow_min"] if slow else cfg["remove_webs_min"])):
         notes.append(hold)
         # (0.111, 10.1) C and F held 11,806 and 8,211 webs for the weavers for years, every one on a tile nobody has
@@ -116,13 +116,6 @@ def _clutter_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None
                                       f"{far} spider webs lie far from the fort ({ic.get('webs')} in all, "
                                       f"{items} items on the map): remove up to {cfg['remove_webs_max']}"
                                       + (f"; the {near} near the fort stay for the weavers" if near else ""), 7))
-    elif heavy and slow and not hold:
-        # (0.104.116) a census from an older bridge: every web, a season apart
-        webs = ic.get("webs")
-        if isinstance(webs, int) and webs >= cfg["webs_clear_min"] and due("webs", 84):
-            proposals.append(Proposal("webs", {"type": "clear_webs"},
-                                      f"{webs} spider webs lie in the caverns, a big share of the {items} items "
-                                      "slowing the game: clear them (DFHack's clear-webs)", 7))
     # (0.104.158) dead creatures on the game's unit list: DFHack's
     # fix/dead-units scrubs the slaughtered, nameless and foreign dead a month
     # old, never the fort's own race (its isOwnRace test; merchants' and
@@ -214,6 +207,12 @@ def disposal_report(s: dict) -> dict | None:
     from an older bridge or when it failed: then no disposal action exists."""
     d = s.get("disposal")
     return d if isinstance(d, dict) and "error" not in d else None
+
+
+def dump_asked(proposals: list) -> bool:
+    """(0.111) A garbage dump is on its way this cycle already (miasma_dump, the slow game's): one is enough."""
+    return any(p.action.get("type") == "place_dump" and not p.action.get("move")
+               or p.action.get("type") == "place_surface" and p.action.get("kind") == "dump" for p in proposals)
 
 
 def disposal_places_dump(s: dict, rules: dict | None = None) -> bool:
@@ -479,7 +478,7 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     junk = worn + sum(reason.get(r, 0) for r in dump_why if r != "own_dead")
     traits = _traits(s) if isinstance(s.get("settings"), dict) else {}
     inside = (int(traits.get("outsiders", 0) or 0) <= -50 or int(traits.get("surface", 0) or 0) <= -50)
-    if not zones and (junk >= cfg["disposal_dump_min"] or int(dis.get("marked_dump") or 0) > 0):
+    if not zones and not dump_asked(proposals) and (junk >= cfg["disposal_dump_min"] or int(dis.get("marked_dump") or 0) > 0):
         proposals.append(Proposal("disposal_place_dump", {"type": "place_dump", "inside": inside},
                                   f"{junk} worn or useless items lie about and there is no garbage dump: make one "
                                   + ("inside the fort, near the entrance (a fort that keeps to itself)" if inside

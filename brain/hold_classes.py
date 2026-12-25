@@ -56,7 +56,7 @@ _EXPANSION_RULES = {
     "gatehouse", "fortify", "gate_cut",
     # value, polish, show
     "polish", "grandeur", "location_value", "noble_value", "encrust", "gems", "gem_cutting", "glass", "obsidian",
-    "instruments", "artifact_display", "artifact_furniture", "artifact_pedestals", "library_chest",
+    "instruments", "artifact_furniture", "artifact_pedestals", "library_chest",
     # industry that can wait
     "export", "paper", "paper_press", "paper_shop", "alloy", "leather_gear", "industry", "bottleneck", "kiln", "idle",
     "war_animals", "quarry", "ore", "prospect", "explore", "reserve_storage", "cavern_logging", "cavern_farm",
@@ -84,7 +84,7 @@ _DEFENCE_RULES = {
     "cavern_way_shut",   # (item3) the guarded cavern way's gate shut for a danger
     "cavern_way_plug", "cavern_way_plug_now",   # (G1) the cavern way walled shut while no drawbridge works
     "squad_make", "squad_fill", "squad_trim", "squad_attack", "squad_recall", "soldier_swap", "train",
-    "uniform", "uniform_adopt", "unstick_uniforms", "assign_kit", "assign_weapons", "barracks_assign", "kit",
+    "uniform", "uniform_adopt", "unstick_uniforms", "assign_kit", "assign_weapons", "barracks_assign",
     "arms", "arms_forge", "anvil", "bolts", "crossbow_shop", "quivers", "quivers_order", "gear_fix", "gear_fix_order", "stray_gear",
     "flasks_order", "shelter", "shelter_flee", "shelter_pick", "shelter_refresh", "shelter_squads",
     "shelter_supply", "archer_post", "caravan_guard", "wild_hunt", "cursed", "killer", "prisoners",
@@ -116,7 +116,7 @@ _SURVIVAL_RULES = {
     "bed_rest",   # (item5)
     "soap", "soap_rush", "syndrome_clean", "syndrome_quarantine", "miasma_clear", "miasma_dump", "miasma_refuse",
     "rescue_labor", "stranded", "insane", "insane_water", "cave_in_dig_out", "way_in", "way_out", "way_out_dig", "second_way",
-    "webs", "remove_webs",
+    "remove_webs",
     # the dead
     "burial", "burial_coffins", "burial_corner", "burial_others", "burial_assign", "coffins", "slabs", "slabs_free", "slabs_ahead",
     "slabs_ahead_blanks", "slabs_ahead_place", "slabs_ghost", "slabs_orders", "tombs_ghosts", "ghost_mason", "ghost_masons", "dead_units",

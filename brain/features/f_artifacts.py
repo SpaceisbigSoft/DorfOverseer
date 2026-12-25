@@ -32,7 +32,7 @@ from planner_core import TICKS_PER_DAY, Proposal, abs_tick, queued, stone_short
 from util import int_or_none as _id, paced_age
 
 CONFIG = {
-    "artifacts_on": True,
+    "artifacts_on": True,                # off: nothing is put on display (0.111: the older way never showed one and is gone)
     "artifacts_camera_on": True,         # the director's second version (off: 0.104.90's); the log runs either way
     "artifacts_open_halls": True,        # no room behind doors: unclaimed ones in a hall closed to visitors
     "artifacts_wait_days": 3,            # an assignment waited for: game days...

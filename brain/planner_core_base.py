@@ -86,7 +86,7 @@ STEER_PROTECTED = EMERGENCY | {"shelter", "alerts", "squad_recall", "water", "we
                                "water_traffic", "waterworks_shut",
                                # the gate that closes in an attack; the undead, curses, webs; the heist lockout
                                "gate_lever", "gate_doors", "gate_parts", "cursed", "reanimation",
-                               "siege_cleanup", "webs", "remove_webs", "location_access",
+                               "siege_cleanup", "remove_webs", "location_access",
                                # (0.105.26 seal fix) a soldier's water; doors on a cavern opening, the
                                # caverns sealed against a great beast; citizens shut outside
                                "flasks_order", "cavern_openings", "seal_cavern", "stranded",

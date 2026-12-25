@@ -656,8 +656,6 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
         _guard(_shrink_rule, s, memory, cfg, citizens, proposals)
         _guard(_migrants_rule, s, memory, cfg, proposals, notes)   # (0.105.46, I4) no migrants to a fallen fort
         _guard(_drought_rule, s, memory, cfg, proposals, notes)    # (r2 h9) no migrants for seasons: why, and what the AI can do
-    if can_use("military", "buildings", "orders"):
-        _guard(_smelting_rule, s, memory, cfg, rules_, proposals, notes)
 
     # 6c. Military: fill and train the player's squads, send them at threats,
     # close the gate ---------------------------------------------------------

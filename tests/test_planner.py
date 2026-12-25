@@ -5207,8 +5207,11 @@ def _():
     s["stocks"]["rough_gems"] = 34
     s["buildings"]["workshops"].pop("Jewelers", None)
     s["projects"]["open"] = []
+    s["settings"] = {**(s.get("settings") or {}), "mood_workshops": False}       # (0.111) else mood_reserve builds it on free floor
     g = by_rule(plan(s, Memory())[0], "gems")
     assert g and g[0].action == {"type": "start_project", "kind": "workshops", "shops": ["Jewelers"]}, g
+    s["settings"]["mood_workshops"] = True
+    assert not by_rule(plan(s, Memory())[0], "gems")
     s["buildings"]["workshops"]["Jewelers"] = 1
     s["tools"]["autogems"] = False
     t = [p for p in by_rule(plan(s, Memory())[0], "tools") if p.action["name"] == "autogems"]
@@ -5728,22 +5731,6 @@ def _():
     s["settings"]["appoint_nobles"] = False
     _, notes = plan(s, Memory())
     assert any("sheriff (justice)" in n and "captain" not in n for n in notes), notes
-
-
-@test("smelting: metal low and a smelter -> DFHack's smelting orders, once; no smelter -> needs you")
-def _():
-    s = geared(bars={"IRON": 10, "COPPER": 5})
-    m = Memory()
-    p, _ = plan(s, m)
-    sm = by_rule(p, "smelting")
-    assert sm and sm[0].action == {"type": "import_orders", "library": "smelting"}, sm
-    record([(sm[0], {"ok": True, "added": 40})], s, m)
-    assert m.libraries_imported == ["smelting"] and not by_rule(plan(s, m)[0], "smelting")
-    s["buildings"]["furnaces"].pop("MagmaSmelter")
-    s["buildings"]["furnaces"].pop("Smelter", None)
-    _, notes = plan(s, Memory())
-    assert any("no ore uncovered" in n for n in notes), notes               # no smelter: wait for ore
-    assert not by_rule(plan(geared(), Memory())[0], "smelting")            # plenty of bars
 
 
 @test("pastures (older bridge, no grass figures): into an existing pasture; none -> the AI makes one by a guess (0.105.35)")
@@ -7581,7 +7568,7 @@ def _():
     assert not by_rule(plan(s, Memory())[0], "polish")
 
 
-@test("leather to metal once there are bars for it (a leather uniform takes no iron helms), with mail ordered")
+@test("leather to metal once there are bars for it (a leather uniform takes no iron helms)")
 def _():
     s = geared(soldiers=3, on_duty=3, armed=0, armored=3, helmed=0, squads=1, squads_with_uniform=1,
                bars={"IRON": 28, "STEEL": 6}, spare={"weapons": 3, "body": 0, "helms": 3})
@@ -7592,8 +7579,7 @@ def _():
     props = plan(s, Memory())[0]
     u = by_rule(props, "uniform")
     assert u and u[0].action == {"type": "set_uniform", "squad_id": 32, "kind": "metal"}, u
-    k = by_rule(props, "kit")
-    assert k and k[0].action["recipe"] == "metal_mail_shirt" and k[0].action["amount"] == 3, k
+    assert not by_rule(props, "kit")                                         # (0.111) arms and arms_kit order the mail by the gaps
     s["military"]["gear"]["bars"] = {"IRON": 5}
     assert not by_rule(plan(s, Memory())[0], "uniform")                       # too few bars: leather stays
 

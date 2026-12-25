@@ -119,6 +119,8 @@ def refusal_key(p: Proposal) -> str:
         keys = tuple(k for k in keys if k != "entrance_id")
     # (0.107.1) the ice's rule and the month's ask the same thing of the same water: one record
     rule = "water_traffic" if a.get("type") == "restrict_water" else p.rule
+    if a.get("type") == "restrict_water":       # (0.111) the fort's middle drifts by a tile or two: that is the same water
+        a = {**a, **{k: a[k] // 8 for k in ("x", "y") if isinstance(a.get(k), int)}}
     return rule + ":" + json.dumps({k: _key_value(a.get(k)) for k in keys if k in a},
                                      sort_keys=True, default=str)
 
@@ -320,6 +322,10 @@ def note_refusal(memory: Memory, p: Proposal, r: dict, now: int, bridge: str | N
                 memory.refusals[key]["v"] = str(bridge)
             return
     n = int(old.get("n") or 0) + 1
+    from planner_attempts import other_fault
+    if bridge and old.get("v") not in (None, str(bridge)) and other_fault(old.get("why"), r.get("error")):
+        n = 1        # (0.111) another version's count of another fault (B, 25 Dec: 27 calls of a leash whose command failed
+        #              in 0.109, then one "not known yet" at the load of 0.110: no leash for 84 days)
     days = min(REFUSAL_MAX_DAYS, REFUSAL_FIRST_DAYS * 2 ** (n - 1))
     if r.get("nothing_to_do") and p.action.get("type") == "well_safety":
         # (0.106.3) asked for only when the bridge lists something to do: "nothing to do" means the

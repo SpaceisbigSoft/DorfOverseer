@@ -211,9 +211,16 @@ def _gems_rule(s: dict, cfg: dict, proposals: list, traits: dict | None = None, 
                                   "(cut gems sell for far more, and are set into crafts)", 6, True))
     open_ = [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]
     if (rough >= cfg["gems_cut_at"] and not _has_shop(s["buildings"], "Jewelers") and not young_fort(s, cfg)
-            and not _workshops_busy(open_)):
+            and not _workshops_busy(open_) and not _mood_builds_jeweler(s)):
         proposals.append(Proposal("gems", {"type": "start_project", "kind": "workshops", "shops": ["Jewelers"]},
                                   f"{rough} rough gems and no jeweller's workshop: build one (cut gems sell well)", 8))
+
+
+def _mood_builds_jeweler(s: dict) -> bool:
+    """(0.111) mood_reserve places a jeweller's on free floor for any rough gem (all four forts of 24 Dec): no level dug for one.
+    Not in a fort too small for moods, or where the player keeps the mood workshops off."""
+    from planner_moods import MOOD_SHOPS_MIN_CITIZENS
+    return (int(_d(s.get("dwarves")).get("total") or 0) >= MOOD_SHOPS_MIN_CITIZENS and bool(player_rules(s)["mood_workshops"]))
 
 
 def _spare_mechanisms_rule(s: dict, cfg: dict, traits: dict, proposals: list) -> None:

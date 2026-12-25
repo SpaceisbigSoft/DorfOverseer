@@ -34,25 +34,19 @@ Not before both have happened:
 ## Part B: rules that never acted (207 of 526)
 Never acting is no reason by itself: 63 had no occasion (no siege, no vampire), 35 found all as wanted, 23 belong to another character than War-hold, 16 to another map. **None of these 137 may go.**
 
-**Can go now, once each is looked at again:**
+**Gone in 0.111** (branch t11-rules; plans of saved reports the same):
 
-| Rule | Why | Risk |
-|---|---|---|
-| `smelting` (`planner_industry_stone`) | returns whenever `industry.ore_stock_by` is in the report: this bridge always sends it | none, if no older bridge is meant to work with this brain |
-| `webs` (`planner_industry_disposal`) | the same with `census.webs_removable`; `remove_webs` does it | none |
-| old `artifact_display` (`planner_artifacts`) | returns while `artifacts_on`; `artifact_show` does it (34 done) | only with `artifacts_on` off: take that switch away with it |
-| bridge actions `spare_insane`, `cavern_garden_plan` | nothing in the brain sends them, only the dry-run test | none |
-
-**Not dead after all:** `gate` waits for a lever that the player named "AI gate": a road for a player's fort, so it stays while such forts are played. Of the five bridge actions the audit called unsent, `farms_free_hands`, `drop_disarm` and `reset_cage_traps` are named in the brain's own files today: look again before touching them.
-
-**One of two:**
-
-| Pair | Proposal |
+| Rule | What came in its place |
 |---|---|
-| `ice_traffic`, `water_traffic` (333 of 357 acts changed nothing) | one rule that reads the tiles before it asks |
-| `kit` beside `arms`, `arms_kit` | drop `kit` |
-| `gems` beside `mood_reserve` (which built the shop in all four forts) | drop `gems`, or let it speak first |
-| `disposal_place_dump` beside `miasma_dump` | one rule |
+| `smelting` | the AI's own smelting orders |
+| `webs` | `remove_webs` |
+| old `artifact_display` and its holds, some 260 lines | `artifact_show`. With `artifacts_on` off nothing is put on display any more; the old way had shown none of 27 |
+| `kit` | `arms`, `arms_kit` |
+| bridge action `spare_insane` | the sweep runs by itself |
+
+**One of two, made one:** `ice_traffic` and `water_traffic` share one rest of 28 days, which no longer ends when the fort's middle drifts by a tile. `gems` digs a level only where `mood_reserve` places no jeweller's (moods' workshops off, or under 20 dwarves). One garbage dump a cycle, whoever asks.
+
+**Stays:** `cavern_garden_plan` is a dry look used by hand (docs/study-site.md). `gate` waits for a lever that the player named "AI gate". The bridge's half of the old display (`display_artifact`) and `clear_webs` are sent by nothing now: they may go with the next change of those Lua files.
 
 **Wait for the long run of 0.110** (each was given its missing step, or something close, by another package): the cavern way's six rules, `beast_hunt` and the lure's three, the siege engine's four, `disposal_empty` and `disposal_melt_order`, the waterworks' six. **If one has still not acted after that run, it goes together with the thing it serves**, not alone.
 

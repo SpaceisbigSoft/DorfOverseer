@@ -31,7 +31,9 @@ EXPECTED = {"scan_entrances", "dismiss_alerts", "approve_orders", "recreation", 
             # filled the top of every fort's list in the 2-5 Nov run (survey_water
             # x541-884, give_trinkets x278-596) and hid the real loops
             "survey_water", "cistern_step", "open_trade", "trade_deal", "close_trade", "call_trader", "unpause",
-            "give_trinkets"}
+            "give_trinkets",
+            # (0.111) the seal's plan renewed each day (stale after three); a few things a call carried to their places
+            "seal_keep", "carry_first"}
 
 
 def _what(a: dict) -> str:

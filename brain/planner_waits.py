@@ -99,6 +99,8 @@ def watch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                          f"({WAITS.get(rule, ('', '?', ''))[1]})")
 
 
+# (0.111) taken out: each could never act with this bridge, or another rule does the same (docs/clear-out-plan.md, part B)
+GONE = frozenset(("smelting", "webs", "kit", "artifact_display"))
 WAITS = {
     "alloy": ("map", "no tin, zinc or bismuth bars ever; needs n>0 of a metal pair (stops at that test in every state read)", "r41_alloys"),
     "ambush_arm": ("off", "ambush_on False until the bench's beast_ambush passes", "109_ambush"),
@@ -107,7 +109,6 @@ WAITS = {
     "animal_trainer": ("character", "only at a high Husbandry band with wild animals to tame, or war animals wanted; War-hold has neither", "husbandry"),
     "archer_post": ("occasion", "besiegers or a great beast outside AND a free crossbow squad with bolts; no siege came (goblins \"too_far\")", "siege"),
     "arms_near": ("occasion", "a weapon held by a soldier cut off outside for a day", "109_gear_away"),
-    "artifact_display": ("shadowed", "returns at once while artifacts_on: feature rule artifact_show does it (34 done); old code left in", "artifacts"),
     "artifact_takeout": ("occasion", "an artifact boxed in a bag or chest with a display job", "106_artifacts"),
     "bait_parts": ("off", "bait_on False until beast_bait passes", "109_beast_bait"),
     "bait_room": ("off", "bait_on False", "109_beast_bait"),
@@ -219,11 +220,10 @@ WAITS = {
     "keep": ("character", "Surface 50+", "construct_planner"),
     "killer": ("occasion", "a vampire or a murderer to hunt or jail; killers list empty, weres go to walled cells", "fix148_society"),
     "killzone": ("map", "entrance 1: \"the 1-wide stretch 2 tiles in is only 2 long (3 wanted)\"; entrance 2 has the gatehouse's corridor", "106_caverns"),
-    "killzone_parts": ("map", "follows killzone", ""),
-    "kit": ("held", "proposed once, held: metal kept for moods; arms and arms_kit order the same gear", "106_gear"),
+    "killzone_parts": ("map", "follows killzone", "111_rules_idle"),
     "kitchen": ("shadowed", "kitchen ban flag flips only when drink is short; meal_drink does the cooking ban (143 done)", "k48_cycle_guards"),
-    "landmark_level": ("gated", "a design level started again after a loss; landmark starts its own", ""),
-    "landmark_step": ("character", "only landmarks on the surface or being opened; both landmarks were dug in rock and are done", ""),
+    "landmark_level": ("gated", "a design level started again after a loss; landmark starts its own", "111_rules_idle"),
+    "landmark_step": ("character", "only landmarks on the surface or being opened; both landmarks were dug in rock and are done", "111_rules_idle"),
     "law_swap": ("occasion", "a law officer who killed citizens", "i115_law_beatings"),
     "leather_gear": ("shadowed", "every soldier place wanted in metal; leather kept for moods", "item10"),
     "location_value": ("character", "an agreed temple or guildhall petition; all 122 petitions declined", "planner"),
@@ -277,7 +277,6 @@ WAITS = {
     "slabs_free": ("occasion", "ghosts with a slab claimed elsewhere", "planner"),
     "slabs_orders": ("settled", "no stale or endless memorial orders", "item7_memorials"),
     "slaughter": ("shadowed", "\"no spare tame animal\"; mood_reserve and mood do the killing (24 and 13)", "106_missions"),
-    "smelting": ("dead", "a bridge that doesn't send industry.ore_stock_by: planner_stock_word took its place", "f10_rule_properties"),
     "soap_rush": ("occasion", "infected wounded, no soap and all parts ready at once", "109_s2_hospital"),
     "soil_floor": ("character", "Grandeur or Craftsmanship high", "construct_planner"),
     "strategist": ("off", "the AI strategist is switched off (ai_frequency 0)", "r4_k4"),
@@ -299,13 +298,12 @@ WAITS = {
     "waterworks_power": ("gated", "a finished pump stack", "x_e3"),
     "waterworks_power_run": ("gated", "a running power work", "x_fix"),
     "waterworks_pump": ("map", "wells exist, so no pump is wanted", "x_e3"),
-    "waterworks_pump_labor": ("gated", "a pump stack", ""),
+    "waterworks_pump_labor": ("gated", "a pump stack", "111_rules_idle"),
     "waterworks_shut": ("gated", "an open waterwork that floods", "waterworks"),
     "way_out": ("occasion", "only a fort sealed in for days with no danger", "r47_way_out"),
     "way_out_dig": ("occasion", "as way_out", "r47_way_out"),
-    "webs": ("dead", "a bridge that doesn't send census.webs_removable: remove_webs took its place", "census"),
     "well_rescue": ("occasion", "nobody fell into a well shaft", "r47_wellsafe"),
     "weres_watch": ("settled", "mode message only", "106_weres"),
     "wood_axe_back": ("settled", "9 free axes in store", "1074_review_army"),
 }
-UNTESTED = {"killzone_parts", "landmark_level", "landmark_step", "waterworks_pump_labor"}
+UNTESTED: set = set()       # (0.111) each has a test that makes it act

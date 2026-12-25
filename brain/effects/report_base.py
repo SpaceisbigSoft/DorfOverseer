@@ -3,7 +3,7 @@ A package that names one of these actions takes its place (BASE)."""
 
 from __future__ import annotations
 
-from effects._ways import at, down, num, row, rows, share, up
+from effects._ways import at, down, num, row, rows, share, since, up
 
 PACKAGE = "1.6"
 SWITCH = None
@@ -112,7 +112,8 @@ def _hurried(before, now, a, r):
     was = {o.get("id"): o.get("amount_left") for o in old}
     left = {o.get("id"): o.get("amount_left") for o in new}
     got = [i for i in a.get("orders") or [] if i in was]
-    return None if not got else any(i not in left or (left[i] or 0) < (was[i] or 0) for i in got)
+    off = since(now, "cancelled")
+    return None if not got else any((i not in left and i not in off) or (left.get(i, was[i]) or 0) < (was[i] or 0) for i in got)
 
 
 # --- gates and walls ---------------------------------------------------------------------------------------
@@ -196,8 +197,10 @@ def _indoors(before, now, a, r):
 # --- the living and the dead ------------------------------------------------------------------------------
 
 def _drank(before, now, a, r):
-    """The dwarf is off the thirsty list, or his thirst is lower than it was."""
+    """The dwarf is off the thirsty list, or his thirst is lower than it was (not by the AI's own reset, 0.111)."""
     ids = a.get("units") if isinstance(a.get("units"), list) else [a.get("unit_id")]
+    if a.get("type") == "thirst_patient" and since(now, "reset") & set(ids):
+        return False
     new, old = rows(now, "thirst.list"), rows(before, "thirst.list")
     if new is None:
         return None
@@ -233,6 +236,7 @@ def _lids(before, now, a, r):
 def _rot(before, now, a, r):
     """What was marked has been carried off: the heap of marked things is smaller than right after the marking."""
     b, n, k = num(before, "disposal.marked_dump"), num(now, "disposal.marked_dump"), r.get("marked")
+    n = None if n is None else n + since(now, "crumbled")           # (0.111) crumbled or let off the list is not carried off
     return None if b is None or n is None or not isinstance(k, int) else n < b + k and n <= max(b, k)
 
 
@@ -254,9 +258,12 @@ def _fed_pile(before, now, a, r):
 
 
 def _hands(before, now, a, r):
+    """More do it than when it was asked (0.111: "somebody does it" was true before; fishing was given five times in 9 days)."""
     b, n = at(before, "labor.jobs"), at(now, "labor.jobs")
     b, n = [(s or {}).get(a.get("job")) if isinstance(s, dict) else None for s in (b, n)]
-    return None if not isinstance(n, dict) or not isinstance(n.get("doing"), int) else n["doing"] > 0
+    if not isinstance(n, dict) or not isinstance(n.get("doing"), int) or not isinstance(b, dict) or not isinstance(b.get("doing"), int):
+        return None
+    return n["doing"] > b["doing"]
 
 
 def _dig_moves(before, now, a, r):
@@ -300,7 +307,7 @@ def _worked(before, now, a, r):
         return None
     q = next((o for o in rs if o.get("id") == i), None)
     if q is None:
-        return True
+        return i not in since(now, "cancelled")            # (0.111) taken off by the AI itself: nothing came of it
     left, total = q.get("amount_left"), q.get("amount_total")
     return (at(q, "jobs.working") or 0) > 0 or (isinstance(left, int) and isinstance(total, int) and left < total)
 
@@ -363,7 +370,7 @@ EFFECTS = [
     _e("farm_plots", "more plots are built", 56, up("farms.built"), S, hold_days=0),
     _e("place_mood_shop", "the workshop stands", 28, _shop, S, hold_days=0),
     _e("feeder_pile", "the workshop has its pile", 3, _fed_pile, W),
-    _e("assign_labor", "somebody does that work", 7, _hands, S, hold_days=0),
+    _e("assign_labor", "more dwarves do that work, and keep it", 3, _hands, S, hold_days=7, when=lambda a, r: bool(r.get("assigned"))),
     _e("prioritize_dig", "its tiles are being dug", 14, _dig_moves, W, hold_days=0),
     _e("start_project", "its tiles are being dug", 28, _dig_moves, W, hold_days=0),
     _e("finish_project", "the level is done", 3, _finished, W),

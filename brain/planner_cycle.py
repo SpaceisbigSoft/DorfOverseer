@@ -149,9 +149,6 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
     if "military" not in errors:
         from planner_repeat_holds import note_kit_tries
         _step(note_kit_tries, s, memory)                        # (fix148 X5) an assign_kit that changed nothing
-    if "artifacts" not in errors:
-        from planner_artifacts import note_display_tries
-        notes += _step(note_display_tries, s, memory, cfg) or []   # (item5) a display job ok but no artifact shown
     # (0.104.89) the strategist's raised and held rules run out
     if isinstance(getattr(memory, "steer", None), dict):
         for k in [k for k, v in memory.steer.items() if not (isinstance(v, dict) and isinstance(v.get("until"), int)
