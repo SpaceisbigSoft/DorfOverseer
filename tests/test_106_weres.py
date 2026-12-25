@@ -75,7 +75,7 @@ def _():
 # ---- the world ---------------------------------------------------------------------------------
 
 WORLD = r"""
-local feat, were = ...
+local feat, were, own = ...
 local G = {t = 0, year = 252, tiles = {}, units = {}, jobs = {}, saved = {}, cit = {}, th = {cells = {}, digs = {}}, moon = {},
            writes = 0, why = nil, builders_inside = false, dig_after = 2400, wall_after = 1200, down_after = 1200, relocks = 0,
            reported = nil, buildings = {}, marked = {}}
@@ -104,6 +104,9 @@ local UTIL = {site_get = function(key, d) return G.saved[key] or d end, site_put
     repath_summary = function() return {writes = G.writes, why = G.why} end,
     lock_door = function(b, on, why) b.door_flags.forbidden = on; G.writes = G.writes + 1; G.why = why; G.relocks = G.relocks + 1 return true, true end,
     fort_entity = function() return {squads = {}} end}
+local OWN = setmetatable({}, {__index = e})
+assert(load(own, 'own', 't', OWN))()
+UTIL.own_labors = OWN.own_labors
 local TH = {STATE_KEY = 'th'}
 TH.were_cursed = function(u) return u.cursed == true end
 TH.load_state = function() G.saved.th = G.saved.th or {cells = {}, digs = {}} return G.saved.th end
@@ -191,11 +194,17 @@ return e
 """
 
 
+def own_labors_src():
+    """The two functions of ai-util that say which labours are a dwarf's own."""
+    s = (LUA_DIR / "ai-util.lua").read_text(encoding="utf-8")
+    return s[s.index("function detail_gives"):s.index("local function list_of(vec)")]
+
+
 class World:
     def __init__(self):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         self.E = self.lua.execute(WORLD, (LUA_DIR / "ai-feat-weres.lua").read_text(encoding="utf-8"),
-                                  (LUA_DIR / "ai-werecells.lua").read_text(encoding="utf-8"))
+                                  (LUA_DIR / "ai-werecells.lua").read_text(encoding="utf-8"), own_labors_src())
         self.G, self.F = self.E.G, self.E.F
         self.x("G.unit(1, 'Urist', 20)")
 

@@ -30,12 +30,14 @@ GIVE_MAX = 3                       -- jobs handed over at one look
 TRY_MAX = 8                        -- ...and tried
 REST_TICKS = 600                   -- a job handed over, or refused, is not tried again sooner (longer each time)
 BACK_TRIES = 20
-BARRED_TICKS = 1200                -- the miners' work detail not in use: nobody sought for so long
+BARRED_TICKS = 1200                -- no miner could be made of the one taken: nobody sought for so long, twice as long each time
+BARRED_MOST = 28 * 1200
 NEEDS = {Sleep = true, Rest = true, Eat = true, DrinkItem = true, Drink = true, FillWaterskin = true, SeekInfant = true}
 READY = {PickupEquipment = true}   -- fetching the pick: on the way to the digging
 DIGS = {Dig = true, DigChannel = true, CarveUpwardStaircase = true, CarveDownwardStaircase = true,
         CarveUpDownStaircase = true, CarveRamp = true, RemoveStairs = true}
-VITAL = {'PLANT', 'BREWER', 'COOK'}
+-- (0.110 r3: and the forge's trades, as the halls' crew: the last smith makes the picks)
+VITAL = {'PLANT', 'BREWER', 'COOK', 'SMELT', 'FORGE_WEAPON', 'FORGE_ARMOR', 'FORGE_FURNITURE', 'METAL_CRAFT'}
 
 S = S or {looks = {}, given = 0, leaked = 0}
 S.tried = S.tried or {}            -- job id -> {n, till}
@@ -272,17 +274,6 @@ local function pay_back(r)
     return n
 end
 
--- the labours he holds that no list carries: given to him alone, lost at a new reckoning
-local function own_labors(u)
-    local out = {}
-    for l, has in ipairs(u.status.labors) do
-        local name, carried = type(l) == 'string' and l or df.unit_labor[l], false
-        for _, d in ipairs(GAME.details()) do if d.allowed_labors[l] then carried = true end end
-        if has and name and not carried then table.insert(out, name) end
-    end
-    return out
-end
-
 local function level_of(u, sk)
     local ok, n = pcall(dfhack.units.getNominalSkill, u, sk, true)
     return ok and tonumber(n) or 0
@@ -310,11 +301,16 @@ function refresh()
     r.hold = nil
     r.at, r.had, r.own, r.rest = r.at or {}, r.had or {}, r.own or {}, r.rest or {}
     r.crew.lists = r.crew.lists or {}
-    if S.barred and (now < S.barred or now - S.barred >= BARRED_TICKS) then S.barred = nil end
+    local okm, mining = pcall(some_mine)
+    mining = not okm or mining                            -- (unread: as it was)
+    if not mining then S.barred, S.bars = now, 0          -- (switched off by the player: nobody is tried, till it is on again)
+    elseif S.barred and (S.bars == 0 or now < S.barred or now - S.barred >= math.min(BARRED_MOST, BARRED_TICKS * 2 ^ ((S.bars or 1) - 1))) then
+        S.barred = nil
+    end
     local keep, gone, inn = {}, {}, {}
     for _, id in ipairs(r.ids) do
         local u = GAME.unit(id)
-        if u and fit(u) and #keep < r.crew.size and not last_hand(u, r.had[tostring(id)] or {}, all) then
+        if u and mining and fit(u) and #keep < r.crew.size and not last_hand(u, r.had[tostring(id)] or {}, all) then
             table.insert(keep, id)
             inn[id] = u
         else table.insert(gone, id) end
@@ -344,7 +340,7 @@ function refresh()
         local k = tostring(f.u.id)
         if #r.ids >= r.crew.size then break end
         if not last_hand(f.u, f.had, all) then            -- (one taken a moment ago may have been the other)
-            r.at[k], r.had[k], r.own[k] = now, f.had, own_labors(f.u)
+            r.at[k], r.had[k], r.own[k] = now, f.had, U.own_labors(f.u, GAME.details())
             local lists = {}
             for _, d in ipairs(GAME.details()) do
                 local on = on_list(d, f.u.id)
@@ -365,9 +361,10 @@ function refresh()
                 let_go(r, f.u.id)
                 U.site_put(KEY, r)
                 pay_back(r)
-                S.barred = now
+                S.barred, S.bars = now, (S.bars or 0) + 1
                 break
             end
+            S.bars = 0
         end
     end
     local dirty = false
@@ -444,10 +441,15 @@ function look()
     local r = record()
     if not is_on(r) or #r.ids == 0 then return end
     -- (2.7) the list only when somebody could be given a job, else once a game day for the counts
-    local t, idle = GAME.tick(), false
+    local t, idle, halted = GAME.tick(), false, GAME.halted()
+    local oka, alarm = pcall(GAME.alarm)
+    alarm = not oka or alarm
     for _, id in ipairs(r.ids) do
         local u = GAME.unit(id)
-        idle = idle or u ~= nil and not u.job.current_job
+        if u and not idle and not halted and not alarm and not u.job.current_job then
+            local okp, pick = pcall(GAME.pick, u)      -- (none to dig with: nothing could be given to him)
+            idle = okp and pick == true
+        end
     end
     local walk = idle or S.waiting == nil or not S.walked or t < S.walked or t - S.walked >= JOBS_EVERY
     local jobs, smooth = {}, S.smooth
@@ -460,9 +462,6 @@ function look()
         return m[i]
     end
     local seen, given, reach = {all = 0, dig = 0, idle = 0, need = 0, other = 0}, 0, {}
-    local halted = GAME.halted()
-    local oka, alarm = pcall(GAME.alarm)
-    alarm = not oka or alarm
     local digging, tries, now = #jobs > 0 or (not walk and S.waiting > 0), 0, GAME.tick()
     for k, t in pairs(S.tried) do if now >= t.till + 7 * 1200 or now < t.till - 7 * 1200 then S.tried[k] = nil end end
     local function rests(j)

@@ -51,7 +51,8 @@ def tidy_rule(s, ctx, proposals, notes) -> None:
         hall = f_showhalls.in_hand(s, ctx.memory) is not None
         most = f_showhalls.tidy_cap(s, ctx, most)
         heap = _int(x.get("halls")) or 0 if hall else 0
-    drop = ctx.cfg.get("finished_on") is True      # (0.110 3.4) no heap: 2,902 tiles lay aside on 24 Dec, 71 came back in 200 days
+    # (by the rooms' worth, so not without it)
+    drop = ctx.cfg.get("finished_on") is True and bool(ctx.cfg.get("smooth_worth_on", True))      # (0.110 3.4) no heap: 2,902 tiles lay aside on 24 Dec, 71 came back in 200 days
     spare = _int(x.get("spare")) or 0 if drop else 0
     if n > most * 3 // 2:
         why = f"{n} smoothing jobs are open, more than the hands can do: the oldest set aside, down to {most}"

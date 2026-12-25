@@ -112,8 +112,10 @@ def book(s: dict, memory, cfg: dict) -> dict:
             seen = _d(_d(memory.dig_seen).get(str(p["id"])))
             since = seen["tick"] if seen.get("dug") == dug and isinstance(seen.get("tick"), int) else now
             begun = stamp_tick(p.get("started"))
-            if not dug and not was and isinstance(begun, int):
-                since = min(since, begun)       # (a save from before this book: nothing dug since it was begun)
+            if not was and isinstance(begun, int):
+                # (a save from before this book: nothing dug since it was begun; a level given up and taken up
+                # again: what stood before that is not counted)
+                since = begun if not dug else max(since, begun)
             was = {"dug": dug, "since": min(since, now), "at": now, "blame": 0, "moved": bool(was)}
         new[str(p["id"])] = was
     moving = {p["id"] for p in rows if new[str(p["id"])].get("moved")

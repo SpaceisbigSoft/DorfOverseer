@@ -297,34 +297,6 @@ local function skill(u)
     return best
 end
 
--- does this work detail give its labours to him? (the mode unread: it may)
-local function gives(w, id)
-    local ok, yes = pcall(function()
-        local mode = df.work_detail_mode[w.flags.mode]
-        if mode == 'EverybodyDoesThis' then return true end
-        if mode == 'NobodyDoesThis' then return false end
-        for _, x in ipairs(w.assigned_units) do if x == id then return true end end
-        return false
-    end)
-    return not ok or yes
-end
-
-local function own_labors(u)
-    local out = {}
-    pcall(function()
-        local list = df.global.plotinfo.labor_info.work_details
-        for l, on in ipairs(u.status.labors) do
-            local name = type(l) == 'string' and l or df.unit_labor[l]
-            if on and name then
-                local carried = false
-                for _, w in ipairs(list) do if w.allowed_labors[l] and gives(w, u.id) then carried = true end end
-                if not carried then table.insert(out, name) end
-            end
-        end
-    end)
-    return out
-end
-
 local function details_again(u)
     if dfhack.units.setAutomaticProfessions then pcall(dfhack.units.setAutomaticProfessions, u) end
 end
@@ -341,6 +313,19 @@ local function bind(u)
         for _, l in ipairs(off) do u.status.labors[l] = false end
         for _, n in ipairs(CREW_LABORS) do if df.unit_labor[n] ~= nil then u.status.labors[df.unit_labor[n]] = true end end
     end)
+end
+
+-- has a new reckoning given him work back from a list he still stands on?
+local function leaked(u)
+    local ok, yes = pcall(function()
+        if not u.flags4.only_do_assigned_jobs or u.status.labors[df.unit_labor.MINE] then return false end      -- (hall_crew lets him go)
+        for l, on in ipairs(u.status.labors) do
+            local name = type(l) == 'string' and l or df.unit_labor[l]
+            if on and name and not CREW_KEEPS[name] then return true end
+        end
+        return false
+    end)
+    return ok and yes == true
 end
 
 local function let_go(u, own)
@@ -393,7 +378,7 @@ function hall_crew(a)
     for _, u in ipairs(keep) do table.insert(c.ids, u.id) end
     for _, u in ipairs(new) do
         table.insert(c.ids, u.id)
-        c.since[tostring(u.id)], c.own[tostring(u.id)], c.trades[tostring(u.id)] = now, own_labors(u), trades_of(u)
+        c.since[tostring(u.id)], c.own[tostring(u.id)], c.trades[tostring(u.id)] = now, U.own_labors(u), trades_of(u)
     end
     c.till = #c.ids > 0 and now + math.max(1, math.min(14, math.tointeger(a.days) or 7)) * DAY or nil
     if a.done then d.at = nil; pcall(function() reqscript('ai-feat-decor').changed() end) end
@@ -414,7 +399,9 @@ function settle()
     for _, id in ipairs(c.ids) do
         local u = GAME.unit(id)
         if dig[id] then table.insert(gone, {id = id})
-        elseif u and able(u) and not over then table.insert(ids, id)
+        elseif u and able(u) and not over then
+            table.insert(ids, id)
+            if leaked(u) then pcall(bind, u) end
         else table.insert(gone, {id = id, u = u, own = c.own[tostring(id)]}) end
     end
     if #gone == 0 then return end

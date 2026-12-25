@@ -126,6 +126,14 @@ def _():
     assert not tidy(True, False, open=100, later=90, ready=90)
 
 
+@test("r3: smooth_worth_on off: no room's worth is asked, so nothing is let go by it")
+def _():
+    ps = []
+    s = {"smoothing": {"mode": True, "open": 900, "later": 90, "ready": 90, "spare": 90}, "labor": {"adults": 31}}
+    FS.tidy_rule(s, NS(cfg=dict(CFG, finished_on=True, showhalls_on=False, smooth_worth_on=False), memory=Memory(), now=1), ps, [])
+    assert [p.action.get("worth") for p in ps] == [False] and "drop" not in ps[0].action, ps
+
+
 try:
     from lupa.lua53 import LuaRuntime
 except ImportError:

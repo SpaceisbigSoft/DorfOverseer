@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import finish, make_test, test  # noqa: E402
+from test_106_weres import own_labors_src  # noqa: E402
 
 import planner  # noqa: E402,F401
 import dig_owner as O  # noqa: E402
@@ -153,7 +154,12 @@ def need():
 lua_test = make_test(before=need)
 
 WORLD = r"""
-local src, wsrc = ...
+OWN = function(env, src)
+    local e = setmetatable({}, {__index = env})
+    assert(load(src, 'own', 't', e))()
+    return e.own_labors
+end
+local src, usrc = ...
 G = {site = {}, tick = 1000, group = {}, jobs = {}, u = {}, gave = {}}
 local LAB = {MINE = 1, PLANT = 2, BREWER = 3, COOK = 4, HAUL_FOOD = 5, DIAGNOSE = 6, STONECUTTER = 7}
 local UL = {}
@@ -198,7 +204,7 @@ env.dfhack = {units = {isAdult = function() return true end, isDead = function(u
     setAutomaticProfessions = G.recompute}, df2utf = function(x) return x end}
 local W = {MINER_KEEPS = {MINE = true, DIAGNOSE = true}, miners_free = function() G.freed = true return 0 end}
 env.reqscript = function(n)
-    if n == 'ai-util' then return {site_get = function(k, d) return G.site[k] and G.copy(G.site[k]) or d end,
+    if n == 'ai-util' then return {own_labors = OWN(env, usrc), site_get = function(k, d) return G.site[k] and G.copy(G.site[k]) or d end,
         site_put = function(k, v) if G.full then return false end G.site[k] = G.copy(v) return true end,
         citizens = function() return G.list() end, abs_tick = function() return G.tick end, name_of_raw = function(u) return 'u' .. u.id end} end
     if n == 'ai-werecells' then return W end
@@ -233,7 +239,7 @@ function G.on(d, i) for k = 0, #G.details[d].assigned_units - 1 do if G.details[
 
 def world():
     lua = LuaRuntime(unpack_returned_tuples=True)
-    lua.execute(WORLD, (ROOT / "lua" / "ai-feat-dig_crew.lua").read_text(encoding="utf-8"), "")
+    lua.execute(WORLD, (ROOT / "lua" / "ai-feat-dig_crew.lua").read_text(encoding="utf-8"), own_labors_src())
     return lua, lua.globals().G, lambda n: lua.eval(f"E.act({{size = {n}}})")
 
 
@@ -437,6 +443,111 @@ def _():
     assert [p.action["type"] for p in ps] == ["free_miners"]
     got, _n, _m = run(6, stocks=lambda d: {} if d >= 1 else {"drink": 1400, "prepared_meals": 1200})
     assert [d for d, p in of(got, "dig_crew") if p.action["size"] == 0][:1] == [4], [(d, p.action) for d, p in of(got, "dig_crew")]
+
+
+@lua_test("r3: a labour that only another dwarf's list carries, or a list nobody uses, is given back to him who had it by hand")
+def _():
+    lua, G, act = world()
+    # hauling: a list of others only; brewing: on a list switched off; mining: by hand, on no miners' list
+    lua.execute("""G.details[3].flags.mode = 3
+        G.details[4] = {name = 'Brewers', icon = 5, flags = {mode = 2}, allowed_labors = {[3] = true}, assigned_units = G.details[3].assigned_units}
+        for _, u in ipairs(G.list()) do G.recompute(u) end
+        G.details[1].assigned_units:erase(0)
+        for i = 1, 6 do G.u[i].status.labors[5], G.u[i].status.labors[3] = i == 1, true end
+        G.u[1].status.labors[1] = true; G.u[1].skill = 20""")
+    before = G.labs(1)
+    assert "HAUL_FOOD" in before and "BREWER" in before and "MINE" in before, before
+    act(1)
+    assert G.labs(1) == "MINE", G.labs(1)
+    act(0)
+    assert G.labs(1) == before and not G.on(1, 1), (G.labs(1), before)
+
+
+@lua_test("r3: the last who can smelt or forge is not taken to dig")
+def _():
+    lua, G, act = world()
+    lua.execute("""E.VITAL = {'PLANT', 'BREWER', 'COOK', 'STONECUTTER'}""")       # (the fake knows seven labours: one stands for the forge)
+    src = (ROOT / "lua" / "ai-feat-dig_crew.lua").read_text(encoding="utf-8")
+    assert all(f"'{n}'" in src.split("VITAL = {")[1].split("}")[0] for n in ("SMELT", "FORGE_WEAPON", "FORGE_ARMOR", "METAL_CRAFT"))
+    lua.execute("for i = 2, 6 do G.u[i].status.labors[7] = false end; G.u[1].skill = 20")
+    act(1)
+    assert not lua.eval("E.is_member(1)") and lua.eval("E.section().n") == 1
+
+
+@lua_test("r3: the miners' list switched off: nobody is tried day after day, a crew that stands goes home; on again: taken at once")
+def _():
+    lua, G, act = world()
+    act(2)
+    before = "PLANT"
+    lua.execute("""G.details[1].flags.mode = 2; G.n = 0
+        local r = E.GAME.recompute; E.GAME.recompute = function(u) G.n = G.n + 1; r(u) end
+        local put = G.copy
+        E.ensure()""")
+    assert lua.eval("#E.record().ids") == 0 and before in G.labs(1) and not G.u[1].flags4.only_do_assigned_jobs
+    n = G.n
+    for _i in range(5):
+        lua.execute("G.tick = G.tick + 1300; E.ensure()")
+    assert G.n == n and lua.eval("E.section().barred") is True, (G.n, n)      # (old: one drafted, stripped and freed each day)
+    lua.execute("G.details[1].flags.mode = 3; E.ensure()")
+    assert lua.eval("E.section().n") == 2 and lua.eval("E.section().barred") is None
+
+
+@lua_test("r3: the game gives the one taken no mining labour: tried again after a day, then two, four")
+def _():
+    lua, G, act = world()
+    lua.execute("""G.n = 0
+        E.GAME.recompute = function(u) if u.flags4.only_do_assigned_jobs then G.n = G.n + 1 end end
+        local real = E.GAME.details
+        for i = 1, 6 do G.u[i].status = {labors = setmetatable({}, {__index = {false, true, true, true, true, false, true}, __newindex = function(t, k, v) if k ~= 1 then rawset(t, k, v) end end,
+            __ipairs = nil})} end""")
+    act(1)
+    days = []
+    for d in range(1, 17):
+        n = G.n
+        lua.execute("G.tick = G.tick + 1200; E.ensure()")
+        if G.n > n:
+            days.append(d)
+    assert days == [1, 3, 7, 15], days
+
+
+@lua_test("r3: the whole job list is not walked at each look for an idle one with no pick, nor in an alarm")
+def _():
+    lua, G, act = world()
+    lua.execute("local j = E.GAME.jobs; G.n = 0; E.GAME.jobs = function() G.n = G.n + 1 return j() end")
+    act(1)
+    lua.execute("G.u[1].inventory = {}; E.look(); E.look(); E.look()")
+    assert G.n == 1, G.n
+    lua.execute("G.u[1].inventory = {{item = {subtype = {skill_melee = 9}}}}; G.alarm = true; E.look(); E.look()")
+    assert G.n == 1, G.n
+    lua.execute("G.alarm = false; E.look(); E.look()")
+    assert G.n == 3, G.n
+
+
+@test("r3: a level given up and taken up again (a landmark's) starts its clock anew; one from before this book keeps its own")
+def _():
+    m = Memory()
+    m.ext["dig_crew"] = {}
+    m.dig_seen = {"97": {"dug": 0, "tick": 1200, "raised_ok": 1300, "raised_pri": 1}}
+    s = state(day=60)
+    now = abs_tick(s)
+    base = {"year": 257, "tick": s["date"]["tick"]}
+    s["projects"]["open"][0]["started"] = base
+    assert O.book(s, m, CFG) == {}, "taken up today"
+    m.ext["dig_crew"] = {}
+    s["projects"]["open"][0]["started"] = {"year": 257, "tick": s["date"]["tick"] - 30 * TICKS_PER_DAY}
+    assert O.book(s, m, CFG)[97]["days"] == 30
+    from features import f_showpieces as SP
+    SP._record({"type": "landmark_resume", "landmark_id": 4}, {"ok": True, "project_ids": [97]}, m, now)
+    assert "97" not in m.dig_seen
+
+
+@test("r3: nobody can be made a miner: said")
+def _():
+    m, s, notes = Memory(), state(), []
+    m.ext["dig_crew"] = {}
+    s["dig_crew"].update(barred=True, n=0)
+    F.crew_rule(s, SimpleNamespace(memory=m, cfg=CFG, now=abs_tick(s)), [], notes)
+    assert any("no work detail for mining" in n for n in notes), notes
 
 
 if __name__ == "__main__":

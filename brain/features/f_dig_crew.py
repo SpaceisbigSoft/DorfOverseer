@@ -84,6 +84,9 @@ def crew_rule(s, ctx, proposals, notes) -> None:
             since = ext["lower"] = ctx.now
         if ctx.now - since < _c(ctx.cfg, "dig_crew_lower_days") * TICKS_PER_DAY:
             want = was
+    if sec.get("barred") is True and was:
+        notes.append("nobody can be made a miner (no work detail for mining is in use, or the game gives nobody the labour): "
+                     "no digging crew until that changes")
     if known and want != was:
         why = ("drink or meals are short: the digging crew goes back to brewing, planting and cooking" if hungry
                else f"{tiles(s)} tile(s) to dig and {_d(s.get('labor')).get('adults')} grown hands outside the squads: "

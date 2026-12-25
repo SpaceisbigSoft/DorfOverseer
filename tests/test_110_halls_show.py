@@ -209,7 +209,7 @@ def _():
 # --- the game's side ---------------------------------------------------------------------------
 
 FAKE = r"""
-local src, dsrc, ssrc = ...
+local src, dsrc, ssrc, usrc = ...
 local function enum(l) local e = {} for i, n in ipairs(l) do e[i - 1] = n; e[n] = i - 1 end return e end
 local W = {tick = 1000 * 1200, sites = {}, jobs = {}, later = {}, engr = {}, tiles = {}, marked = {}, zones = {}, units = {}, detailed = 0}
 local E = {}
@@ -229,6 +229,7 @@ E.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
 local mods = {}
 mods['ai-util'] = {site_get = function(k, d) return W.sites[k] or d end, site_put = function(k, v) W.sites[k] = v return true end,
   abs_tick = function() return W.tick end, citizens = function() return W.units end, name_of_raw = function(u) return 'u' .. u.id end}
+do local e = setmetatable({}, {__index = E}) assert(load(usrc, 'own', 't', e))() mods['ai-util'].own_labors = e.own_labors end
 mods['ai-threats'] = {were_cursed = function() return false end}
 mods['ai-feat-homes'] = {is_quiet = function() return false end}
 mods['ai-noble-demands'] = {ai_areas = function() return {{x1 = 0, y1 = 0, x2 = 99, y2 = 99, z = 5}} end,
@@ -273,10 +274,11 @@ return {W = W, H = H, D = D, S = S, E = E}
 
 def world():
     need_lua()
+    from test_106_weres import own_labors_src
     from test_builder import LUA
     src = lambda n: (ROOT / "lua" / f"{n}.lua").read_text(encoding="utf-8").replace("--@module = true", "")  # noqa: E731
-    g = LUA.execute(FAKE.replace("local src, dsrc, ssrc = ...", "local src, dsrc, ssrc = ..."), src("ai-feat-showhalls"),
-                    src("ai-feat-decor"), src("ai-feat-smooth"))
+    g = LUA.execute(FAKE, src("ai-feat-showhalls"),
+                    src("ai-feat-decor"), src("ai-feat-smooth"), own_labors_src())
     g.W.zones[933] = LUA.eval("{id = 933, kind = 'tavern', x1 = 10, y1 = 10, x2 = 14, y2 = 14, z = 5}")
     g.W.zones[13] = LUA.eval("{id = 13, kind = 'temple', x1 = 30, y1 = 10, x2 = 33, y2 = 14, z = 5}")
     g.W.zones[7] = LUA.eval("{id = 7, kind = 'tavern', x1 = 30, y1 = 10, x2 = 33, y2 = 14, z = 9}")
@@ -483,6 +485,37 @@ def _():
         assert B.dedicate_temple(p, LUA.eval("{deity_hf = 535}")) == 4 and LUA.globals().LOC.deity_data.Deity == 535
     finally:
         LUA.execute("df.abstract_building_type, df.religious_practice_type, dfhack.world, dfhack.buildings = table.unpack(KEPT, 1, 4)")
+
+
+@test("r3: a new reckoning gives one of the crew his other work back: taken off at the next look, not in three days")
+def _():
+    lua, g = world()
+    u = g.W.unit(1, lua.eval("{'ENGRAVER', 'HAUL_STONE'}"), lua.eval("{skill = 9}"))
+    g.H.hall_crew(lua.eval("{want = 1, days = 7}"))
+    g.E.dfhack.units.setAutomaticProfessions(u)
+    assert "HAUL_STONE" in g.W.on(u)
+    g.H.settle()
+    assert g.W.on(u) == "ENGRAVER STONECUTTER", g.W.on(u)
+    n = g.W.detailed
+    g.H.settle()
+    assert g.W.detailed == n, "nothing to put right: nothing done"
+
+
+@test("r3: a crew stands down to the urgent line itself, and one report without the stocks sends nobody home")
+def _():
+    m = mem()
+    F.note(state(), m, PLANNER_CONFIG)
+    from planner_core import PLANNER_CONFIG as C
+    meals = int(1.2 * C["urgent_meals_per_dwarf"] * state()["dwarves"]["total"])
+    drink = int(1.2 * C["urgent_drink_per_dwarf"] * state()["dwarves"]["total"])
+    low = {"stocks": {"drink": drink, "prepared_meals": meals}}
+    r = rules(state(**low), m)
+    assert "showhalls_crew" not in r and "showhalls_release" not in r, r
+    for kw, want in ((low, True), ({"stocks": {"drink": 900}}, False)):
+        s = state(**kw)
+        s["show_halls"]["crew"] = [{"id": 1}]
+        r = rules(s, m)
+        assert "showhalls_release" not in r and ("showhalls_crew" in r) is want, (kw, r)
 
 
 finish()

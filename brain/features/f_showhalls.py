@@ -116,18 +116,19 @@ def quiet(s: dict) -> bool:
     return s.get("civ_alert") is False and "civ_alert" not in _d(s.get("_errors"))
 
 
-def fed(s: dict, cfg: dict) -> bool:
+def fed(s: dict, cfg: dict, crew: bool = False) -> bool:
     from dig_keepers import FED
     from dig_keepers import fed as enough
     try:
-        return enough(s, cfg, FED)
+        return enough(s, cfg, 1.0 if crew else FED)
     except KeyError:
         return True
 
 
-def crew_wanted(s: dict, cfg: dict) -> int:
+def crew_wanted(s: dict, cfg: dict, crew: bool = False) -> int:
+    """crew: one stands already: it stays down to the urgent line itself, as the digging crew's."""
     w = _n(_d(s.get("labor")).get("adults"))
-    if w < opt(cfg, "showhalls_min_workers") or not quiet(s) or not fed(s, cfg):
+    if w < opt(cfg, "showhalls_min_workers") or not quiet(s) or not fed(s, cfg, crew):
         return 0
     return 3 if w >= 45 else 2
 
@@ -190,8 +191,11 @@ def _read_since(h: dict, tick, now: int) -> bool:
 def work_rule(s, ctx, proposals, notes) -> None:
     x, cfg = _d(s.get("show_halls")), ctx.cfg
     h, crew = in_hand(s, ctx.memory), _l(x.get("crew"))
-    want = crew_wanted(s, cfg) if h and rock_left(h) > FEW else 0
-    if want == 0 and (crew or (h is None and x.get("at") is not None)):
+    want = crew_wanted(s, cfg, bool(crew)) if h and rock_left(h) > FEW else 0
+    from dig_keepers import stocks_read
+    # (one report without the stocks sends nobody home; nor is the crew asked for again: its week runs out by itself)
+    unread = bool(crew) and want == 0 and h is not None and rock_left(h) > FEW and quiet(s) and not stocks_read(s)
+    if want == 0 and not unread and (crew or (h is None and x.get("at") is not None)):
         proposals.append(Proposal("showhalls_release", {"type": "hall_crew", "want": 0, "done": h is None},
                                   "the finishing crew goes back to all its work" if crew else "no hall is in hand any more", 4))
     if not h or young_fort(s, cfg) or not quiet(s):
