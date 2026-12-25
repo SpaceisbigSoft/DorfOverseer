@@ -21,7 +21,8 @@ OWN_LINE = ("fresh_start_early_on", "restart_backup_on")      # the keeper's, re
 
 KEY_ON = "switches_on"
 # built and tested, shut off as shipped until a game has shown them (the owner's word is asked elsewhere: not here)
-TRIAL = ("water_reserve_on", "defence_refuge_on", "defence_line_on", "caverns_choke_on", "drop_on")
+TRIAL = ("water_reserve_on", "defence_refuge_on", "defence_line_on", "caverns_choke_on", "drop_on",
+         "grandplan_on", "mist_on")            # (0.111: weeks of digging each: only a long run on a copy shows them, docs/unseen.md)
 
 APPLIED: list[str] = []
 TRIED: list[str] = []

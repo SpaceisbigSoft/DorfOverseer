@@ -148,12 +148,19 @@ class Gauntlet(SL.Long):
         if waits:
             if not self.together:
                 self.use(self.group)
-            f = self.Part("smoke").facts() or {}
-            for n in own:
-                key = (SCENARIOS.get(scene(n)) or {"when": {}})["when"].get("ready")
-                d = f.get(key) if key else {"state": "ready"}
-                if isinstance(d, dict) and d.get("state") == "ready":
-                    return n
+            p, began = self.Part("smoke"), None
+            when = {n: (SCENARIOS.get(scene(n)) or {"when": {}})["when"] for n in own}
+            while True:                                      # (all of them are being built: whichever stands first)
+                f = p.facts()
+                for n in own if f else ():
+                    key = when[n].get("ready")
+                    d = f.get(key) if key else {"state": "ready"}
+                    if isinstance(d, dict) and d.get("state") == "ready":
+                        return n
+                began = p.tick if began is None else began
+                if len(own) < 2 or began is not None and (p.tick - began) / DAY > min(when[n]["days"] for n in waits) / 2:
+                    break                                    # (its own wait goes on, and says why it is not ready)
+                self.sleep(self.bench.POLL_S)
         return (own or todo)[0]
 
     # one part

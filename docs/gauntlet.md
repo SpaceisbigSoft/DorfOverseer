@@ -77,6 +77,21 @@ danger: nothing wore the fort before it, so its fail stands.
 python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\DF-Bench' --save $save --out "$out\full.json" --minutes 420
 ```
 
+## New in 0.111
+
+What is still to be shown, game by game: `docs/unseen.md`.
+
+- **Scenes** (`--dangers scenes`): `shut_out`, `wounded_out`, `thief_night`, `breach`; `walls`: `refuge`, `line`. Other sets: `short`, `new`, `cavern`, `morning`.
+- **A run's own switches**: `--switches-on NAME ...`, `--switches-off NAME ...` for `run`, `batch`, `gauntlet`, `ground`. For the overseer of that run
+  alone; a name nobody knows ends it before the save is copied. The result's `switches` says what it played with.
+- **One load for more**: `goblins goblins:2 goblins:3` plays one danger three times in one game. Dangers with settings of their own come last, in one
+  group: only the overseer starts again. `--together`: those settings from the first danger on (what has to be built is built meanwhile). The first
+  danger is not saved before (the copy the game was loaded from is that save), and none waits a day more once the fort is quiet.
+- **`way_back`**, always the last: the overseer stopped, `brain/way_back.py` lets go, and the game's own fields say whether anybody is still held.
+  `--older FOLDER`: that older version's bench then plays `smoke` on the save that is left. The folder: a checkout of the older version, made a test
+  slot once with its own `scenario_bench.py make-slot --from "$HOME\Documents\DFBench-0.110"` (the rehearsal does this by itself).
+- A fire that still burns at the end is judged by whom it cost, and put out before the next danger.
+
 ## 3. The siege ground
 
 First two armies, one of them the reload variant; then the eight.
@@ -112,8 +127,6 @@ row end the game.
 ## What only a game shows
 
 - Does DF carry a dwarf to bed who was struck down by hand (unconscious, dry, the care flags set)?
-- Does a snatcher made by hand move and steal? Gone fewer than 20 tiles: void.
-- Do the vampire's and the undead's flags hold past the first ticks?
-- Do goblins killed at once leave corpses?
-- Does the AI see a fire set in `world.event.fires`? Its own fire report reads flows.
+- Do the walking dead stay now (0.111: the goblins' flags and civilisation, and set back when they turn for the edge)?
+- Does the hole of `breach` count as a way in for DF's paths, and does the fort's own watch find it?
 - Does a siege go on after a save and a load?
