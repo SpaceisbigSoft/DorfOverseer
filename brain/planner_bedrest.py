@@ -44,6 +44,16 @@ def who_words(w: dict) -> str:
     return f"{name} ({what}{', a healer' if w.get('healer') else ''}): {w.get('why') or 'up'}"
 
 
+def healer_words(cand: dict) -> str:
+    """(0.109.5) Whom the bridge would name (healer_pick): one of no skill is no
+    "best" (the four forts' journals to 24 Dec: 30 of the 35 named). He is
+    still the right one: DF lets any dwarf with the labour diagnose, badly, and
+    without one no patient is treated at all."""
+    if cand.get("skill") == 0:
+        return "a healthy citizen with no skill at it (nobody healthy has any)"
+    return "the healthy citizen best at it"
+
+
 def _bed_rest_rule(s: dict, cfg: dict, proposals: list | None, notes: list) -> None:
     """Who waits for bed rest and why (a note), and the bridge asked to put
     up to bed_rest_max to bed (and keep a healer) while beds are free, at most
@@ -80,7 +90,7 @@ def _bed_rest_rule(s: dict, cfg: dict, proposals: list | None, notes: list) -> N
     healer = healthy == 0 and bool(cand)
     if healthy == 0:
         notes.append("no healthy dwarf able to diagnose (each one with the labour is a patient, resting or unable)"
-                     + (": the AI gives the labour to the healthy citizen best at it" if cand
+                     + (f": the AI gives the labour to {healer_words(cand)}" if cand
                         else ", and no healthy citizen can take it"))
     if proposals is None or not inf.get("hospital_zones"):
         return                                   # the hospital rules build one first
@@ -107,7 +117,7 @@ def _bed_rest_rule(s: dict, cfg: dict, proposals: list | None, notes: list) -> N
                    + f": up to {m} put to bed in the hospital for the doctors"
                    + (" (one heavy old infection diagnosed again, as a trial)" if rediag and asked < m else ""))
     if healer:
-        why.append("nobody healthy can diagnose: the labour given to the healthy citizen best at it")
+        why.append(f"nobody healthy can diagnose: the labour given to {healer_words(cand)}")
     prio = 1 if bleeding else 2 if (asked or healer) else 3
     proposals.append(Proposal("bed_rest", {"type": "bed_rest", "max": max(1, m), "cap": cap, "keep_free": keep,
                                            "rediag": rediag},

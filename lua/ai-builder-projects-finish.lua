@@ -89,6 +89,13 @@ function retarget_hall(id, target, dry_run)
     return out
 end
 
+local DIGS = {Dig = true, CarveUpwardStaircase = true, CarveDownwardStaircase = true, CarveUpDownStaircase = true,
+              CarveRamp = true, DigChannel = true}
+local function digs(j)
+    local kind = df.job_type and df.job_type[j.job_type]
+    return type(kind) ~= 'string' or DIGS[kind] == true      -- (not known: as before)
+end
+
 -- (0.104.134) the dig jobs on a level's tiles that nobody holds taken away,
 -- and DF makes them again from the designation; (0.104.135) DF drops a tile's
 -- dig designation with its job: each such tile is designated again at `level`
@@ -100,12 +107,24 @@ end
 -- main stair stood 14 to 55 days at "0 of 212 dug" with one job, the staircase,
 -- at priority 4, while each raise answered "210 tiles" (tiles nobody could reach yet).
 -- A shaft's step or a gallery tile not designated may be held on purpose: left out.
+-- (0.109.5) But DF clears the designation once it has made the job (dig.cpp reads the jobs for it), so each tile that
+-- stood as "Dig, no worker" was taken for a held one: 24 Dec, A, B and F: each of the 26 asks for a well or a way in freed 0 and
+-- renewed 0, the shafts' own channels among them, which were never looked at. A tile with a dig job counts now,
+-- unless the shaft's order holds it back.
 function way_tiles(p)
-    local out = {}
+    local out, jobs = {}, nil
+    local a, h = anchor_of(p), type(p.held) == 'table' and p.held or nil
+    local function being_dug(x, y, z)
+        jobs = jobs or job_tiles(true)
+        local j = jobs[x .. ',' .. y .. ',' .. z]
+        if not j or not digs(j) then return false end
+        if h and z == h.z and (x == a.x and y == a.y or h.stair and x == h.stair.x and y == h.stair.y) then return false end
+        return not (type(p.up) == 'table' and type(well_up_waits) == 'function' and well_up_waits(p, x, y, z))
+    end
     local function add(x, y, z, key, done, held)
         if not (x and y and z) then return end
         local t = tile_info(x, y, z)
-        if t and not done(t.shape) and not (held and not t.designated) then
+        if t and not done(t.shape) and not (held and not t.designated and not being_dug(x, y, z)) then
             table.insert(out, {x = x, y = y, z = z, key = key})
         end
     end
@@ -123,6 +142,12 @@ function way_tiles(p)
     end
     for _, g in ipairs(type(p.gallery) == 'table' and p.gallery or {}) do
         add(g.x, g.y, p.z, 'd', function(sh) return sh ~= 'WALL' end, true)
+    end
+    -- (0.109.5) the shaft's channels under the well's own (that one is renew_well_dig's)
+    for _, zk in ipairs(type(p.shaft) == 'table' and p.shaft or {}) do
+        if zk ~= p.z then
+            add(a.x, a.y, zk, 'h', function(sh) return sh ~= 'WALL' and sh ~= 'FLOOR' and sh ~= 'RAMP' end, true)
+        end
     end
     -- (0.107.4) a winter cistern's chamber, one level down: with the hole open its stalled dig jobs were in nobody's reach
     for _, c in ipairs(type(p.chamber) == 'table' and p.chamber or {}) do
@@ -186,13 +211,6 @@ end
 -- (dig_stall_days with nothing dug). Returns {ok, freed, renewed}: workers
 -- let go and jobs renewed, counted apart. A channel level (dig_done 'open')
 -- is never renewed: its tiles are floors a plain 'd' can't designate again.
-local DIGS = {Dig = true, CarveUpwardStaircase = true, CarveDownwardStaircase = true, CarveUpDownStaircase = true,
-              CarveRamp = true, DigChannel = true}
-local function digs(j)
-    local kind = df.job_type and df.job_type[j.job_type]
-    return type(kind) ~= 'string' or DIGS[kind] == true      -- (not known: as before)
-end
-
 function free_dig_jobs(id)
     local data = load_projects()
     local p = find(data, id)
