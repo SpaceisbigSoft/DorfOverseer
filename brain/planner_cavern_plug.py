@@ -184,6 +184,16 @@ def plug_rule(s: dict, cfg: dict, w: dict, proposals: list, notes: list, memory=
             proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
                                       "the cavern way's gate opened for the builder who takes its plug down", 4))
             return True
+    if state == "removing" and w.get("gate") == "open":
+        # (0.110 r3) its drawbridge down and its wall going: no other rule looked at the danger while it was taken away
+        from planner_cavern_way import _way_conf, way_danger
+        why, dist = way_danger(s, cfg, w, None)
+        beyond, close = int(_d(w).get("beyond") or 0), int(_way_conf(cfg, "cavern_way_close_tiles"))
+        if why and (not beyond or dist is not None and dist <= close):
+            proposals.append(Proposal("cavern_way_shut", {"type": "cavern_way", "step": "shut", "shut": True, "why": why[:60]},
+                                      f"the cavern way's gate, open to take its plug away: {why}"
+                                      + (f" ({beyond} citizen(s) still beyond it)" if beyond else ""), 0))
+            return True
     if state == "removing":
         notes.append("the cavern way's drawbridge works: its plug is being taken down")
         return True

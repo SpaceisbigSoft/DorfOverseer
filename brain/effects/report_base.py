@@ -335,7 +335,7 @@ EFFECTS = [
     _e("link_lever", "the lever is linked", 14, _linked, D),
     _e("fortify_entrance", "the gate has a new piece", 28, _gate_piece, D, hold_days=0),
     _e("build_gatehouse", "the gatehouse stands", 84, _gate_piece, D, hold_days=0),
-    _e("place_siege_shop", "the siege workshop stands", 56, up("siege.shops"), D, hold_days=0),
+    _e("place_siege_shop", "the siege workshop stands", 56, up("siege.shops"), D, hold_days=14),
     _e("arm_gates", "the gates are armed", 1, _armed, D, hold_days=0),
     _e("open_gates", "no gate is shut", 2, _opened, S, hold_days=0),
     _e("open_entrance", "that gate is open", 2, _opened_one, S, hold_days=0),

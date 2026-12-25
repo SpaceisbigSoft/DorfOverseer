@@ -77,7 +77,7 @@ SHUT = {"complete": True, "closed": True, "n_open": 0, "open": []}
 @test("no last tile into the cavern without a whole survey that says every other way is shut: none, unfinished, "
       "one open, a cavern joined already: held and said; all shut: asked. Switched off: asked as before")
 def _():
-    asked = lambda p: any(x.action == {"type": "cavern_way", "step": "build"} for x in p)   # noqa: E731
+    asked = lambda p: any(x.action.get("type") == "cavern_way" and x.action.get("step") == "build" for x in p)   # noqa: E731
     for ways, word in ((None, "not surveyed yet"), ({"complete": False, "closed": False, "why": "still being"}, "still"),
                        ({"complete": True, "closed": False, "n_open": 1, "words": "1 way(s) ... a stair at x134"}, "x134"),
                        ({"closed": True}, "not whole")):

@@ -128,8 +128,17 @@ def record(action, reply, memory, now) -> None:
             was["asked"] = now
 
 
+def _stay_up(v: dict, notes: list) -> None:
+    """(0.110 r3) A wall the game would not mark for removal is asked for again each day; it is said."""
+    n = v.get("down_failed")
+    if is_num(n) and n > 0:
+        notes.append(f"{n} wall(s) of the cavern seal could not be marked for removal: tried again each day")
+
+
 def down_rule(s, ctx, proposals, notes) -> None:
     v = _sec(s)
+    if v and not _sealed(s):
+        _stay_up(v, notes)
     if v and not _sealed(s) and is_num(v.get("walls")) and v["walls"] > 0 and not v.get("sealed"):
         proposals.append(Proposal("seal_walls_down", {"type": "seal_walls_down"},
                                   f"nothing is sealed any more and {v['walls']} wall(s) of the seal stand: down with them", 2))

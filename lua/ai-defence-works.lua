@@ -710,8 +710,11 @@ function look()
                 end
                 if want == false then
                     mem.stuck = (mem.stuck or 0) + 1
-                    if not works or mem.stuck >= STUCK_MAX then          -- never sealed in: the bridge itself goes
+                    local t = GAME.tick()
+                    local ordered = mem.razed == br.id and t >= mem.razed_at and t - mem.razed_at < DAY      -- (a dwarf is on his way: once a day)
+                    if (not works or mem.stuck >= STUCK_MAX) and not ordered then          -- never sealed in: the bridge itself goes
                         if GAME.unbuild(br) then
+                            mem.razed, mem.razed_at = br.id, t
                             LAST = {id = id, up = false, taken_down = true, why = why, tick = GAME.tick()}
                             mem.stuck, w.downs = nil, (w.downs or 0) + 1
                             save(d)

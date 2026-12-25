@@ -51,10 +51,15 @@ GAME.remove = function(p) return dfhack.constructions.designateRemove(xyz2pos(p.
 -- marked to be taken down, or a job at it (DF takes the mark off once a job has it); keep: both called off
 GAME.removing = function(p)
     if dfhack.maps.getTileFlags(p.x, p.y, p.z).dig ~= df.tile_dig_designation.No then return true end
-    for _, j in require('utils').listpairs(df.global.world.jobs.list) do
-        if j.job_type == df.job_type.RemoveConstruction and j.pos.x == p.x and j.pos.y == p.y and j.pos.z == p.z then return true end
-    end
-    return false
+    -- (0.110 r3) the job list walked once a report, not once a wall
+    local at = U().report_memo('remove_construction_at', function()
+        local t = {}
+        for _, j in require('utils').listpairs(df.global.world.jobs.list) do
+            if j.job_type == df.job_type.RemoveConstruction then t[('%d,%d,%d'):format(j.pos.x, j.pos.y, j.pos.z)] = true end
+        end
+        return t
+    end)
+    return at[('%d,%d,%d'):format(p.x, p.y, p.z)] == true
 end
 GAME.keep = function(p)
     dfhack.maps.getTileFlags(p.x, p.y, p.z).dig = df.tile_dig_designation.No

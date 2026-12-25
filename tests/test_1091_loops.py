@@ -50,7 +50,8 @@ def _():
     assert asks(e, (dict(TS.entrance(smooth=2), id=7, x=99),))[1][0].action["entrance_id"] == 7
     assert asks(dict(e, smooth=0, carve=1))[1], "smoothed: the carving is asked for"
     k = next(iter(m.repeat_book["fortify"]))
-    m.repeat_book["fortify"][k]["at"] -= 85 * DAY
+    for b in m.repeat_book["fortify"][k]["steps"].values():          # (0.110 r3: a count for each step)
+        b["at"] -= 85 * DAY
     assert asks(e)[1], "a season on"
 
 
