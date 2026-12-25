@@ -126,7 +126,7 @@ function court_place(a)
         if best == false then cut = cut + 1
         elseif not best then far = far + 1
         else
-            local out = {ok = true, zone_id = id, x = sp.x, y = sp.y, value = best.value, statues = #mine + 1, dry_run = dry or nil}
+            local out = {ok = true, zone_id = id, x = sp.x, y = sp.y, value = best.value, statues = #mine + 1, asked = tonumber(a.best), dry_run = dry or nil}
             if dry then return out end
             local ok, b, err = pcall(dfhack.buildings.constructBuilding,
                                      {type = df.building_type.Statue, pos = xyz2pos(sp.x, sp.y, area.z), items = {best.it}})
