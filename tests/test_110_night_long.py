@@ -138,5 +138,76 @@ def _():
         assert not (pc.slot / "logs" / "keeper-wanted.json").exists(), "stopped in order: the watchdog must not start it"
 
 
+@test("a planned restart inside a long run: saved, closed, opened again by a new keeper; the run follows it and goes on")
+def _():
+    with NF.Pc() as pc:
+        before = pc.saves()
+        d = pc.job(years=0.9, until=time.time() + 150, config={"fresh_start_hours": 0.0012})
+        assert pc.start(d).wait(170) == 0, told(d)
+        r = pc.result(d)
+        log = (Path(r["logs"]) / "unattended.log").read_text()
+        assert "this keeper started again after the planned close" in log, log[-3000:]
+        assert r["outcome"] == "done" and r["years"] >= 0.9 and r["keepers_started_again"] == 0, r
+        assert pc.saves() == before and pc.mine() == [] and not r["trouble"], (r["trouble"], pc.mine())
+
+
+@test("a real fort whose last save fails is not closed: two tries, its keeper back at work, said loudly")
+def _():
+    with NF.Pc("DF-AI-X", bench_slot=False) as pc:
+        (pc.slot / "logs" / "last-fort.json").write_text(json.dumps({"df_path": str(pc.game), "save_dir": "region4", "fort": "W#7", "world": "W"}))
+        (pc.game / "nosave").write_text("")
+        d = pc.job(kind="fort", years=0.1, until=time.time() + 90)
+        pc.start(d).wait(120)
+        r = pc.result(d)
+        assert "could not be saved" in r["left_open"] and any("STILL RUNS" in t for t in r["trouble"]), r
+        assert any("save and close it by hand" in x for x in r["alerts"]), r["alerts"]
+        alive = [x for _p, x in pc.mine()]
+        assert any(x.rstrip().endswith("df.exe") for x in alive) and any("keeper.py" in x for x in alive), alive
+
+
+@test("a copy whose last save fails is closed all the same")
+def _():
+    with NF.Pc() as pc:
+        (pc.game / "nosave").write_text("")
+        before = pc.saves()
+        d = pc.job(years=0.1, until=time.time() + 90)
+        assert pc.start(d).wait(120) == 0, told(d)
+        assert "left_open" not in pc.result(d) and pc.mine() == [] and pc.saves() == before
+
+
+@test("a marker left by a dead keeper whose number is another program's by now: never taken for the keeper, never killed")
+def _():
+    import subprocess
+    with NF.Pc() as pc:
+        other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(100)"])
+        try:
+            sys.path.insert(0, str(pc.slot / "brain"))
+            import night_guard
+            import night_long
+            for name in ("keeper-wanted.json", "overseer-child.json"):
+                for born in ({}, {"born": 1}):
+                    (pc.dir / name).write_text(json.dumps({"pid": other.pid, **born}))
+                    s = night_long.Common()
+                    s.rundir, s.info = pc.dir, {}
+                    assert s.keeper_pid() is None and s.overseer_pid() is None
+                    s.stop_keeper("the end")
+                    assert other.poll() is None
+            assert night_guard.same(other.pid, night_guard.born(other.pid))
+        finally:
+            other.kill()
+            other.wait()
+
+
+@test("a job's own switches_off holds for its drills (void, nothing struck); night_guard_on can't be switched off in a run")
+def _():
+    with NF.Pc() as pc:
+        d = pc.job(until=time.time() + 60, drill=["all"], config={"switches_off": ["crash_drill_on"]})
+        assert pc.start(d).wait(60) == 2, told(d)
+        r = pc.result(d)
+        assert r["drill"] == [] and "crash_drill_on is off" in r["why"] and "Drill:" not in (d / "log.txt").read_text(), r
+        d = pc.job("two", until=time.time() + 60, config={"switches_off": ["night_guard_on"]})
+        assert pc.start(d).wait(60) == 2 and "night_guard_on can't be off" in pc.result(d)["why"]
+
+
 if __name__ == "__main__":
     finish()

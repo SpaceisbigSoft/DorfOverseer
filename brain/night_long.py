@@ -217,11 +217,14 @@ class Common:
         if self.keeper_pid() is None:
             self.end_leftovers()
             return
-        write_json(self.rundir / "keeper-stop", {"by": "the night queue", "why": why, "logs": str(self.rundir.resolve()),
-                                                 "at": datetime.now().isoformat(timespec="seconds")})
-        end = time.monotonic() + STOP_S
+        end, asked = time.monotonic() + STOP_S, float("-inf")
         while time.monotonic() < end and self.keeper_pid() is not None:
+            if time.monotonic() - asked > 10 * POLL_S and not (self.rundir / "keeper-stop").exists():
+                asked = time.monotonic()             # (a keeper that just starts takes an old stop file away)
+                write_json(self.rundir / "keeper-stop", {"by": "the night queue", "why": why, "logs": str(self.rundir.resolve()),
+                                                         "at": datetime.now().isoformat(timespec="seconds")})
             time.sleep(min(1.0, POLL_S))
+        (self.rundir / "keeper-stop").unlink(missing_ok=True)
         if self.keeper_pid() is not None:
             self.info["keeper_killed"] = True
             for _ in range(3):                       # (a planned restart hands over: the new one too)
@@ -511,7 +514,7 @@ class Long:
         if self.job.get("years") and self.years() >= self.job["years"]:
             return "done", f"{self.job['years']:g} game years played"
         if self.drill and self.drill.finished:
-            return ("done", "the drill is over") if self.drill.rows else ("void", "crash_drill_on is off: nothing was drilled")
+            return "done", "the drill is over"
         return None
 
     def play(self) -> tuple[str, str]:
@@ -549,6 +552,8 @@ class Long:
                 s.attach()
                 out["outcome"], out["why"] = "broke", "its runner had died: ended in order by another"
             else:
+                if self.drill and self.drill.finished:
+                    raise Void("; ".join(f"{x['fault']}: {x['why']}" for x in self.drill.rows) or "crash_drill_on is off: nothing is drilled")
                 s.begin()
                 out["outcome"], out["why"] = self.play()
         except Void as e:

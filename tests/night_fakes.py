@@ -49,6 +49,7 @@ def cmd(a):
         return json.dumps(dict(ok=True, folder=want))
     if a[0] == 'ai-title': return json.dumps(dict(ok=True, folder=loaded, steps=[]))
     if a[0] == 'quicksave':
+        if (home / 'nosave').exists(): return 'saved'
         n = max([p.stat().st_mtime_ns, int(p.name[-1])] for p in save.glob('autosave ?')) if list(save.glob('autosave ?')) else [0, 0]
         d = save / ('autosave %d' % (n[1] % 3 + 1)); d.mkdir(exist_ok=True)
         (d / 'world.sav').write_bytes(json.dumps(dict(tick=tick(), mark=site_mark)).encode() + b'\\n' + b'x' * 9000)
@@ -139,7 +140,7 @@ def main():
         if d.get('loaded'):
             with (fort / 'perf.jsonl').open('a') as f: f.write(json.dumps({'time': datetime.now().isoformat(), 'tick': d['tick']}) + '\\n')
             revive.write_last_fort(d['home'], d['loaded'], 'W@r#7', world='W')
-            (logs / 'calm.json').write_text(json.dumps({'why': [], 'threat': False}))
+            (logs / 'calm.json').write_text(json.dumps({'why': [], 'threat': False, 'cycle_at': time.time(), 'status_at': time.time(), 'in_fort': True}))
         time.sleep(0.2)
 if __name__ == '__main__': main()
 """
