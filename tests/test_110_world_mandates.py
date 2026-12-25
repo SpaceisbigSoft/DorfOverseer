@@ -150,6 +150,96 @@ def _():
     assert M.wants(fort(mandates=[{"item": "ANVIL", "remaining": 1}]), CFG) == [{"key": "BAR:IRON", "count": 1}]
 
 
+def go(rule, recipe, n=1, metal=None):
+    return Proposal(rule, {"type": "work_order", "recipe": recipe, "amount": n} | ({"material": f"INORGANIC:{metal}"} if metal else {}),
+                    "", 4, True)
+
+
+def kept(s, ps, cfg=CFG, traits=None):
+    from types import SimpleNamespace as NS
+    M.keep(s, NS(cfg=cfg, traits=traits or {}, memory=Memory()), ps, [])
+    return [p.rule for p in ps]
+
+
+@test("review: nothing is kept for a noble who isn't obeyed, nor under the alarm, nor from a pick")
+def _():
+    coin = {"item": "COIN", "remaining": 1, "days_left": 90, "material": "iron", "material_token": "INORGANIC:IRON"}
+    s = lambda **kw: fort(mandates=[coin], bars={"IRON": 1}, **{"civ_alert": False, **kw})         # noqa: E731
+    helm = lambda: [go("gear", "metal_helm", 1, "IRON")]                                           # noqa: E731
+    assert kept(s(), helm()) == []
+    x = s(offices={"offices": {}})
+    assert kept(x, helm(), traits={"deference": -100}) == ["gear"]
+    assert kept(s(civ_alert=True), helm()) == ["gear"]
+    assert kept(s(), [go("picks", "metal_pick", 1, "IRON")]) == ["picks"]
+
+
+@test("review: what is kept: a breastplate's three bars, one purse for all orders, and the way it is made by")
+def _():
+    statue = {"item": "STATUE", "remaining": 1, "days_left": 90, "material": "iron", "material_token": "INORGANIC:IRON"}
+    s = fort(mandates=[statue], bars={"IRON": 4}, civ_alert=False)
+    assert kept(s, [go("gear", "metal_breastplate", 1, "IRON")]) == []
+    assert kept(s, [go("a", "metal_helm", 1, "IRON"), go("b", "metal_helm", 1, "IRON")]) == ["a"]
+    row = {"id": 7, "by_ai": True, "recipe": "metal_low_boots", "amount_left": 3, "amount_total": 3, "material": "INORGANIC:COPPER"}
+    s = fort(mandates=[boots()], leather=2, bars={"COPPER": 3}, orders=[row], civ_alert=False)
+    assert kept(s, [go("flasks", "leather_waterskin", 2), go("gear", "metal_helm", 1, "COPPER")]) == ["flasks"]
+
+
+@test("review: an order that came to nothing is not given again and again: another way, then two weeks' rest")
+def _():
+    m, man = Memory(), {"item": "GOBLET", "remaining": 3, "days_left": 110}
+    s = fort(mandates=[man])
+    seen = []
+    for day in range(0, 20):
+        s = fort(day, [dict(man, days_left=110 - day)])
+        for a in orders(s, m=m)[0]:
+            seen.append((day, a["recipe"]))
+            record([(Proposal("mandate", dict(a, type="work_order"), "", 3), {"ok": True, "order_id": 7})], s, m)
+    assert seen[0] == (0, "stone_mugs") and seen[1] == (2, "wooden_cups"), seen
+    assert [d for d, r in seen if r == "stone_mugs"] == [0, 16] or len(seen) <= 4, seen
+
+
+@test("review: another metal's order or refusal says nothing of this one; never a third way, whatever the order")
+def _():
+    coin = {"item": "COIN", "remaining": 2, "days_left": 90, "material": "gold", "material_token": "INORGANIC:GOLD"}
+    row = {"id": 7, "by_ai": True, "recipe": "metal_coins", "amount_left": 3, "amount_total": 3, "material": "INORGANIC:COPPER"}
+    s, m = fort(mandates=[coin], bars={"GOLD": 5, "COPPER": 9}, orders=[row]), Memory()
+    want = [{"recipe": "metal_coins", "amount": 2, "material": "INORGANIC:GOLD"}]
+    assert orders(s, m=m)[0] == want
+    M.record({"type": "work_order", "recipe": "metal_coins", "material": "INORGANIC:COPPER"}, {"ok": False, "rejected": True}, m,
+             s["date"]["year"] * 403200 + s["date"]["tick"])
+    assert orders(s, m=m)[0] == want
+    rows = [dict(row, recipe=r, material=None, id=i) for i, r in enumerate(("wooden_cups", "metal_goblet"))]
+    man = {"item": "GOBLET", "remaining": 3, "days_left": 110}
+    m = Memory()
+    note_cycle(fort(0, [man], orders=rows), m, CFG)
+    assert orders(fort(30, [dict(man, days_left=80)], orders=rows), m=m)[0] == []
+
+
+@test("review: a count that wasn't read is no end; the effect speaks for its own mandate alone")
+def _():
+    from effects import world_mandates as E
+    m = Memory()
+    note_cycle(fort(0, [boots(3, 98)]), m, CFG)
+    for bad in ({"remaining": None}, {"days_left": None}):
+        note_cycle(fort(3, [dict(boots(3, 95), **bad)]), m, CFG)
+    note_cycle(fort(5, [boots(3, 93)]), m, CFG)
+    assert [e["kind"] for e in M.journal({}, m)] == ["mandate_new"]
+    a = {"type": "work_order", "recipe": "leather_low_boots"}
+    before = fort(0, [boots(3, 20), {"item": "SLAB", "remaining": 1, "days_left": 90}])
+    assert E.order_made(before, fort(1, [boots(2, 19)]), a, {}) is True
+    assert E.order_made(before, fort(1, [boots(3, 19)]), a, {}) is False, "the slab isn't the boots'"
+    assert E.order_made(before, fort(21, [], crimes=4), a, {}) is None
+
+
+@test("review: the switch off in the fort's own settings: no barony between the cycles either")
+def _():
+    import planner_mood_kit as MK
+    MK.note_cycle(fort(), Memory(), OFF)
+    assert "barony" not in MK.liaison_action()
+    MK.note_cycle(fort(), Memory(), CFG)
+    assert MK.liaison_action()["barony"] is True
+
+
 @test("every recipe the mandates name is one the bridge knows")
 def _():
     need_lua()

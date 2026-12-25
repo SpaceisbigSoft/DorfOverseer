@@ -241,6 +241,7 @@ def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]
     # planner_mood_kit fills it every cycle, mood or none) and before what isn't
     for key, line, have in sorted((m for m in meals if m[2] is not None and m[2] < 4 * citizens), key=lambda m: m[2]):
         want(key, line - have)
+    urgent = len(out)                                # (0.110 4.2) a mood's and a hungry fort's go before a noble's
     for w in asked_wants(memory):
         want(w["key"], w["count"])
     for w in reserve_trade_wants(s, cfg):
@@ -287,7 +288,7 @@ def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]
         short("SOAP", cfg["soap_keep"], soap)
         if soap is not None and soap < cfg["soap_keep"] and not su.get("tallow") and not su.get("fat"):
             want("TALLOW", cfg["soap_keep"] - soap)
-    return WIDE.wide_wants(s, cfg, citizens, out)
+    return WIDE.wide_wants(s, cfg, citizens, out, urgent)
 
 
 def fallback_wants(cfg: dict, wants: list) -> list[dict]:

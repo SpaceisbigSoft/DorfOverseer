@@ -46,7 +46,8 @@ RECIPES = {
 -- the craftsdwarf's single pieces, in rock, wood and metal
 for item, job in pairs({figurine = 'MakeFigurine', scepter = 'MakeScepter', crown = 'MakeCrown', toy = 'MakeToy'}) do
     RECIPES['stone_' .. item] = {job = job, kind = 'stone'}
-    RECIPES['wooden_' .. item] = {job = job, material_category = {'wood'}}
+    -- (the wooden toy is ai-bridge-orders' own, for the children)
+    if item ~= 'toy' then RECIPES['wooden_' .. item] = {job = job, material_category = {'wood'}} end
     RECIPES['metal_' .. item] = {job = job, kind = 'metal'}
 end
 for item, job in pairs({amulet = 'MakeAmulet', bracelet = 'MakeBracelet', ring = 'MakeRing', earring = 'MakeEarring'}) do

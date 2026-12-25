@@ -427,7 +427,7 @@ function survey(txt)
     pcall(function()       -- (0.106) the terms in force, for the brain; false: none set
         local F = reqscript('ai-feat-trade')
         out.terms = F.TERMS or false
-        pcall(function() out.feelings = F.feelings() end)       -- (0.110 4.2) DF's word on each civ's trade
+        pcall(function() if F.TERMS and F.TERMS.wide then out.feelings = F.feelings() end end)       -- (0.110 4.2) DF's word on each civ's trade
     end)
     -- (0.105.41, item 8) the nobles' export bans in force (lua/ai-bans.lua)
     pcall(function()
@@ -1052,6 +1052,10 @@ function deal(wants, margin, dry_run, txt, extra, max_weight)
     local least = math.ceil(spent * margin)
     local target = F and F.give_target(spent, least, have, trade.mer.import_value) or least       -- (0.110 4.2) goodwill
     local pays, paid = pick_offers(offers, target, max_weight and (max_weight + buy_w) or nil)
+    if target > least and not F.fair(paid, spent, F.TERMS.cap) and not F.goodwill_covers(paid, have) then
+        target = least                       -- (goods of 400 apiece overshoot what goodwill may cost: the plain price)
+        pays, paid = pick_offers(offers, target, max_weight and (max_weight + buy_w) or nil)
+    end
     local give_w = 0
     for _, o in ipairs(pays) do give_w = give_w + (o.weight or 0) end
     local bought, given = {}, {}

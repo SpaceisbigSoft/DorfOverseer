@@ -231,6 +231,10 @@ def _noble_rooms_rule(s: dict, cfg: dict, proposals: list, memory=None) -> None:
     them by Deference (0.96, noble_room_kinds)."""
     nr = _d(s.get("noble_rooms"))
     free = dict(_d(nr.get("free")))
+    # (0.110, 1.13) lua/ai-nobles.lua counts the halls to spare; `mandates_halls_on` off: all but one, as before
+    any_hall = cfg.get("mandates_halls_on", True) is False and "dining_any" in free
+    if any_hall:
+        free["dining"] = free["dining_any"]
     kinds_given = noble_room_kinds(_traits(s) if isinstance(s.get("settings"), dict) else {}, memory)
     # (0.100.2) the manager's office first, whatever Deference says: it's
     # where work orders are taken up, not a noble's comfort
@@ -245,7 +249,8 @@ def _noble_rooms_rule(s: dict, cfg: dict, proposals: list, memory=None) -> None:
             if given and (free.get(kind) or 0) > 0:
                 free[kind] -= 1
                 proposals.append(Proposal("noble_rooms", {"type": "give_room", "unit_id": n.get("unit_id"),
-                                                          "kind": kind, "name": n.get("name")},
+                                                          "kind": kind, "name": n.get("name")}
+                                          | ({"any_hall": True} if any_hall and kind == "dining" else {}),
                                           f"{n.get('name')} has no {kind} of their own"
                                           f"{' (dining room)' if kind == 'dining' else ''}: give them a free one", 4))
 

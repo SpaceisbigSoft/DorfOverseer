@@ -146,14 +146,23 @@ def first_margin(memory, civ, margin: float, cfg: dict) -> float:
 
 # --- what is bought besides ----------------------------------------------------------------
 
-def wide_wants(s: dict, cfg: dict, citizens: int, wants: list) -> list:
-    """`wants` (what the fort lacks) with a mandate's needs put first and the wider wants after it."""
+def wide_wants(s: dict, cfg: dict, citizens: int, wants: list, urgent: int = 0) -> list:
+    """`wants` (what the fort lacks) with a mandate's needs after its first `urgent` (a mood that
+    waits, hunger, thirst) and the wider wants at its end."""
     if not on(cfg):
         return wants
     from planner_mandates import wants as mandate_wants
     st, su = _d(s.get("stocks")), _d(s.get("supplies"))
     gear = _d(_d(s.get("military")).get("gear"))
-    out = [dict(w, count=w["count"]) for w in mandate_wants(s, cfg)] + [dict(w) for w in wants]
+    noble = [dict(w) for w in mandate_wants(s, cfg)]
+    got = {w["key"]: w["count"] for w in noble}
+    out = [dict(w) for w in wants[:urgent]] + noble
+    for w in wants[urgent:]:                         # (the same goods asked further down: less what is asked already)
+        less = min(got.get(w["key"], 0), w["count"])
+        if less:
+            got[w["key"]] -= less
+        if w["count"] > less:
+            out.append(dict(w, count=w["count"] - less))
 
     def more(key: str, n) -> None:
         n = _n(n) - sum(w["count"] for w in out if w["key"] == key)

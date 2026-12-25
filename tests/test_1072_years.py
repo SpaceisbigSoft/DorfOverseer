@@ -100,7 +100,9 @@ def quivers(cfg=PLANNER_CONFIG):
 
 @test("years 2: a mandate for a thing there is a recipe for is met: quivers, engine parts, arms, jewellery")
 def _():
-    assert quivers(OFF) == [] and quivers() == [2]
+    # (0.110: planner_mandates.py knows them too, whatever years_on says; both off is the old way)
+    assert quivers(dict(OFF, mandates_on=False)) == [] and quivers() == [2]
+    assert quivers(dict(PLANNER_CONFIG, mandates_on=False)) == [2]
     assert asked(item="CATAPULTPARTS") == [{"recipe": "catapult_parts", "amount": 2}]
     assert asked(item="AMULET") == [{"recipe": "stone_amulet", "amount": 2}]
     assert asked(item="HELM", subtype="ITEM_HELM_HELM") == [{"recipe": "metal_helm", "amount": 2, "material": "INORGANIC:IRON"}]

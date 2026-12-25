@@ -123,6 +123,63 @@ function inside_areas(box, areas)
     return false
 end
 
+-- (0.110, 1.13) A dining hall is everybody's: one is a noble's own only when the tables in the
+-- other halls nobody owns still seat SEAT_SHARE of the fort (planner_config dining_seat_share).
+-- 24 Dec: two halls of 8 tables each given away, and the fort dug 266 tiles for new ones.
+SEAT_SHARE = 0.5
+
+-- Pure: which of the free halls {{zone, area, common}} may be given, the smallest first. tables: for each table
+-- the set of free halls it stands in ({[zone id] = true}). An empty hall is no dining room, one with a
+-- meeting hall, tavern or temple laid over it is the fort's.
+function spare_halls(halls, tables, citizens, share)
+    local need, gone, out = math.ceil(citizens * (share or SEAT_SHARE)), {}, {}
+    table.sort(halls, function(a, b) return a.area < b.area or (a.area == b.area and a.zone.id < b.zone.id) end)
+    for _, h in ipairs(halls) do
+        local own, left = 0, 0
+        for _, at in ipairs(tables) do
+            if at[h.zone.id] then own = own + 1 end
+            for id in pairs(at) do
+                if id ~= h.zone.id and not gone[id] then left = left + 1 break end
+            end
+        end
+        if own > 0 and left > 0 and left >= need and not h.common then
+            gone[h.zone.id] = true
+            table.insert(out, h.zone)
+        end
+    end
+    return out
+end
+
+-- Of `free` (the dining hall zones nobody owns) those to spare now; nil when the tables can't be read.
+function halls_to_spare(free, citizens)
+    local ok, out = pcall(function()
+        local T, CIV = df.building_type.Table, df.building_type.Civzone
+        if not T then return nil end
+        local halls, tables, meeting = {}, {}, {}
+        for _, b in ipairs(df.global.world.buildings.all) do
+            local t = b:getType()
+            if t == T then
+                local at = {}
+                for _, z in ipairs(dfhack.buildings.findCivzonesAt(xyz2pos(b.x1, b.y1, b.z)) or {}) do
+                    if df.civzone_type[z.type] ~= 'DiningHall' then      -- (looked at below)
+                    elseif z.assigned_unit_id == -1 then at[z.id] = true
+                    else at = {} break end
+                end
+                table.insert(tables, at)
+            elseif t == CIV and df.civzone_type[b.type] == 'MeetingHall' then table.insert(meeting, b) end
+        end
+        for _, z in ipairs(free) do
+            local common = false
+            for _, m in ipairs(meeting) do
+                if m.z == z.z and m.x1 <= z.x2 and m.x2 >= z.x1 and m.y1 <= z.y2 and m.y2 >= z.y1 then common = true end
+            end
+            table.insert(halls, {zone = z, area = (z.x2 - z.x1 + 1) * (z.y2 - z.y1 + 1), common = common})
+        end
+        return spare_halls(halls, tables, citizens)
+    end)
+    return ok and out or nil
+end
+
 -- --- the game (each swapped by the tests) -------------------------------------
 
 -- ai-builder's tile_info plus where.

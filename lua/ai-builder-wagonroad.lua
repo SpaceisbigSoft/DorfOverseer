@@ -478,6 +478,7 @@ function place_deep_depot(dry_run, opts)
     if failed == 'dry' and opts and opts.mend then        -- (0.110 4.2) why not, and what can be done: lua/ai-depot-spot.lua
         local okh, h = pcall(function()
             return reqscript('ai-depot-spot').help(d, {info = info, built = wagon_building, remove = remove_building,
+                box = function(id) local b = df.building.find(id) return b and {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2} end,
                 try = function(x, y, z) return (qf_try('build', {{x = 0, y = 0, text = 'D'}}, z, x, y, true)) end,
                 dig = function(x, y, z, k) return (qf_try('dig', {{x = 0, y = 0, text = k}}, z, x, y)) end}, dry_run)
         end)
