@@ -507,7 +507,9 @@ function fill_shelter(b, only)
     local info = {excluded = 0, margin = SHELTER_MARGIN, margin_levels = SHELTER_MARGIN_Z}
     local lo, hi = fort_levels()
     if not lo then return 0, info end
+    local cut                                  -- (0.110) the refuge's hall alone
     if only then
+        pcall(function() cut = reqscript('ai-shelter-plan').outside_box() end)
         info.levels = {}
         for z in pairs(only) do
             lo, hi = math.min(lo, z), math.max(hi, z)
@@ -607,7 +609,7 @@ function fill_shelter(b, only)
                 for y = 0, 15 do
                     local d = block.designation[x][y]
                     if not d.hidden and not d.outside and not d.feature_local and not d.feature_global
-                            and d.flow_size == 0 then
+                            and d.flow_size == 0 and not (cut and cut(bx + x, by + y)) then
                         local tt = block.tiletype[x][y]
                         local shape = df.tiletype_shape[df.tiletype.attrs[tt].shape]
                         local k = (bx + x) .. ',' .. (by + y) .. ',' .. z

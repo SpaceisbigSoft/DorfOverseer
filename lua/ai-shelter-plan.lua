@@ -471,6 +471,11 @@ function dangers(txt, ents)
             local wild = pack[u.id] == true
             if not wild and not dfhack.units.isDanger(u) then return nil end
             local great, inv = dfhack.units.isGreatDanger(u) == true, dfhack.units.isInvader(u) == true
+            -- (0.110) a cyclops, a giant, a minotaur: DFHack's isGreatDanger leaves them out (ai-gates counts them)
+            if not great then
+                local oks, semi = pcall(dfhack.units.isSemiMegabeast, u)
+                great = oks and semi == true
+            end
             if not (great or inv or wild) then return nil end
             return {id = u.id, x = u.pos.x, y = u.pos.y, z = u.pos.z, great = great or nil, invader = inv or nil,
                     wild = wild or nil,
@@ -756,6 +761,14 @@ function pick_levels()
         if n then out[math.floor(n)] = true end
     end
     return next(out) and out or nil
+end
+
+-- (0.110 5.2) The pick is the refuge's hall, not its whole level: is this tile outside it? nil: no such pick.
+-- (ai-society fill_shelter asks for each tile of the picked level)
+function outside_box()
+    local b = (current_pick() or {}).box
+    if type(b) ~= 'table' then return nil end
+    return function(x, y) return x < b.x1 or x > b.x2 or y < b.y1 or y > b.y2 end
 end
 
 -- the barracks: {id, x, y, z, squads} (a walkable tile in it when there is one)
@@ -1090,7 +1103,7 @@ end
 function report(txt, tier)
     local out = {current = nil}
     local cur = current_pick()
-    if cur then out.current = {levels = cur.levels, why = cur.why, way_in = cur.way_in, tick = cur.tick} end
+    if cur then out.current = {levels = cur.levels, why = cur.why, way_in = cur.way_in, tick = cur.tick, refuge = cur.box ~= nil or nil} end
     local okn, now = pcall(U.abs_tick)
     now = okn and now or 0
     local ents = entrances()
@@ -1229,6 +1242,14 @@ function pick(levels, opts, dry_run)
     if type(levels) ~= 'table' or #levels == 0 or #levels > 6 then
         return {ok = false, rejected = true, error = 'shelter_pick needs levels: a list of 1-6 z levels'}
     end
+    local hall                       -- (0.110 5.2) the refuge alone
+    if opts.refuge then
+        local okb, b = pcall(function() return reqscript('ai-defence-works').refuge_box() end)
+        if not okb or type(b) ~= 'table' or #levels ~= 1 or levels[1] ~= b.z then
+            return {ok = false, rejected = true, error = 'no refuge stands on that level'}
+        end
+        hall = b
+    end
     local lo, hi = S.shelter_level_range()
     for _, z in ipairs(levels) do
         if lo and (z < lo or z > hi) then
@@ -1238,7 +1259,7 @@ function pick(levels, opts, dry_run)
     if dry_run then return {ok = true, dry_run = true, levels = levels} end
     local before = U.site_get(SHELTER_PICK_KEY, {})
     U.site_put(SHELTER_PICK_KEY, {levels = levels, tick = U.abs_tick(), why = opts.why and tostring(opts.why):sub(1, 200),
-                                  way_in = opts.way_in})
+                                  way_in = opts.way_in, box = hall})
     MEMO = nil
     local r = S.refresh_shelter()
     if not r or (r.tiles or 0) == 0 then

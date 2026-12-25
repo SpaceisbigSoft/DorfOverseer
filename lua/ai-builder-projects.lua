@@ -179,6 +179,7 @@ function level_areas()
         -- (0.109) and its passage to the fort, a box a straight run
         for _, b in ipairs(deep.passage_boxes or {}) do table.insert(out, b) end
     end
+    pcall(function() for _, b in ipairs(reqscript('ai-defence-works').boxes()) do table.insert(out, b) end end)   -- (0.110)
     return out
 end
 

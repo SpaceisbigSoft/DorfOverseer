@@ -1,0 +1,728 @@
+-- ai-defence-works (0.110): the defence's own works, built one small step at a time and each judged by the MAP,
+-- not by what was asked: the refuge (5.2), the second line behind a way in (5.3), the archers' room and a bolt
+-- thrower (5.4). ai-defence-plans says where they go and what they are made of; here one engine digs and builds
+-- them all, and a watcher works their bridges.
+--
+--   step(kind, spot, opts, dry)  the next step of a work, its place looked for first (spread over several calls)
+--   todo(w, L)                   pure but for the reads: {stage, wait, cells | piece}; what is missing is asked for
+--                                again: a mark taken back, a bed carried off, a bridge that fell
+--   feed(w)                      the refuge's two piles take from the fort's own that hold what they lack
+--   look()                       the watcher: the bridges raised and lowered (NEVER SEALED IN, below)
+--   report()                     the works' rows of the `defence` section
+--   boxes()                      the ground the works keep (ai-builder level_areas: no other dig comes near)
+--
+-- Never sealed in. The refuge's bridge goes up only for a danger INSIDE the fort, with everybody who hides in it
+-- or the danger close; it comes down when none is inside any more, for one of the fort's own left before it with
+-- no danger near, and at once when a danger is in the hall itself. The second line follows its way in's own gate:
+-- up while the gates hold it shut or, its gate gone, while a danger is near; down when that gate opens. Never up
+-- with one of the fort's own between the two. A bridge with somebody on or beside it waits (ai-gates bridge_hold).
+--@ module = true
+
+SITE_KEY = 'ai-overseer/defence'
+DAY = 1200
+RETRY = 84 * DAY               -- a place looked for in vain: again after a season
+REDIGS_MAX = 6                 -- its marks taken back so often: given up
+TRIES_MAX = 4                  -- a piece the game would not place so often: left out (given up when it must stand)
+PIECES_STEP = 6
+MECHANISMS = 3                 -- a lever's one, its link's two
+BEAT, CALM_BEAT = 25, 200
+NEAR_BRIDGE = 12               -- a danger so near the refuge's bridge: up, whoever is out
+LET_IN = 25                    -- ...none within this: down for one left outside
+LINE_NEAR = 40                 -- the gate of a way in gone, a danger within this: its second line stays up
+KINDS = {refuge = 'the refuge', line = 'the second line', room = 'the archers\' room', bolts = 'a bolt thrower'}
+HAD = HAD or nil               -- the works as last read or written (the watcher's)
+
+local KEPT = {}
+local function kept(name) local m = KEPT[name]; if not m then m = reqscript(name); KEPT[name] = m end return m end
+local function U() return reqscript('ai-util') end
+local function B() return reqscript('ai-builder') end
+local function G() return reqscript('ai-gates') end
+local function P() return reqscript('ai-defence-plans') end
+local function try(f, ...) local ok, v = pcall(f, ...); if ok then return v end end
+local function at_text(c) return (' at x%d y%d z%d'):format(c.x, c.y, c.z) end
+local function spot_of(e) return ('%d,%d,%d'):format(e.x, e.y, e.z) end
+
+-- == The game (tests replace these) ==
+
+GAME = GAME or {}
+function GAME.tick() return U().abs_tick() end
+function GAME.load() local d = U().site_get(SITE_KEY, {}); return type(d) == 'table' and d or {} end
+function GAME.save(d) U().site_put(SITE_KEY, d) end
+function GAME.read(x, y, z) return try(function() return kept('ai-builder').tile_info(x, y, z) end) end
+function GAME.forbid(x, y, z)
+    local ok, why = pcall(function() return kept('ai-util').dig_forbidden(x, y, z) end)
+    if not ok then return 'the dig guard could not be asked' end
+    return why
+end
+-- a job stands on the tile (DF clears some marks once it has made the job)
+function GAME.job(c) return try(function() return B().job_tiles()[('%d,%d,%d'):format(c.x, c.y, c.z)] end) ~= nil end
+function GAME.dig(cells, dry)
+    local a, rel = cells[1], {}
+    for _, c in ipairs(cells) do table.insert(rel, {x = c.x - a.x, y = c.y - a.y, text = c.k}) end
+    return (B().qf_try('dig', rel, a.z, a.x, a.y, dry, 1, false))
+end
+function GAME.build(p, dry)
+    return (B().qf_try(p.mode, {{x = 0, y = 0, text = p.text}}, p.z, p.x, p.y, dry, 1, false))
+end
+-- what stands for a piece: {id, built, b} or nil
+function GAME.look(p)
+    if p.kind == 'Construction' then
+        local t = GAME.read(p.x, p.y, p.z)
+        if t and t.shape == 'WALL' then return {built = true} end
+    end
+    local list = {}
+    if p.kind == 'Zone' then
+        list = try(dfhack.buildings.findCivzonesAt, xyz2pos(p.x, p.y, p.z)) or {}
+    elseif p.kind == 'Stockpile' then
+        for _, b in ipairs(try(function() return df.global.world.buildings.other.STOCKPILE end) or {}) do
+            if b.z == p.z and p.x >= b.x1 and p.x <= b.x2 and p.y >= b.y1 and p.y <= b.y2 then table.insert(list, b) end
+        end
+    else
+        list = {try(dfhack.buildings.findAtTile, xyz2pos(p.x, p.y, p.z))}
+    end
+    for _, b in ipairs(list) do
+        local kind = try(function() return df.building_type[b:getType()] end)
+        local right = kind == p.kind or p.kind == 'Zone' and kind == 'Civzone'
+        if right and p.trap then right = try(function() return df.trap_type[b.trap_type] end) == p.trap end
+        if right then
+            return {id = b.id, b = b, built = p.mode ~= 'build' or try(function() return b:getBuildStage() >= b:getMaxBuildStage() end) == true}
+        end
+    end
+end
+function GAME.taken(p) return try(dfhack.buildings.findAtTile, xyz2pos(p.x, p.y, p.z)) ~= nil end
+function GAME.placed(p)           -- the new building named, and set right
+    local r = GAME.look(p)
+    if not r or not r.b then return end
+    if p.name then pcall(function() r.b.name = p.name end) end
+    if p.kind == 'Stockpile' then GAME.pile_set(r.b, p.n) end
+    if p.kind == 'SiegeEngine' then pcall(function() reqscript('ai-siege').engine_set(r.b, p.out, p.name) end) end
+end
+
+-- a pile of the refuge: drink alone, or prepared meals alone (written and read back: a new pile's lists may still
+-- be empty; asked again at each feed)
+function GAME.pile_right(b, what)
+    return try(function()
+        local f = b.settings.food
+        local function on(v) return v == true or v == 1 end
+        return on(f.prepared_meals) == (what == 'meals') and #f.drink_plant > 0 and on(f.drink_plant[0]) == (what == 'drink')
+            and (#f.meat == 0 or not on(f.meat[0]))
+    end) == true
+end
+function GAME.pile_set(b, what)
+    if what == 'bolts' then return end
+    pcall(function()
+        local f = b.settings.food
+        for k in pairs(f) do
+            pcall(function()
+                local v = f[k]
+                if type(v) == 'userdata' or type(v) == 'table' then
+                    local want = what == 'drink' and (k == 'drink_plant' or k == 'drink_animal')
+                    for i = 0, #v - 1 do if type(v[i]) == 'number' then v[i] = want and 1 or 0 else v[i] = want end end
+                end
+            end)
+        end
+        if type(f.prepared_meals) == 'number' then f.prepared_meals = what == 'meals' and 1 or 0 else f.prepared_meals = what == 'meals' end
+    end)
+    pcall(function() b.storage.max_bins = 0 end)
+    pcall(function() b.storage.max_barrels = 0 end)     -- (drink comes in its own; the setting only sends for empty ones)
+end
+
+local function vec_find(v, id) for i = 0, #v - 1 do if v[i] and v[i].id == id then return i end end end
+local function vec_put(v, b)
+    if vec_find(v, b.id) then return end
+    local i = 0
+    while i < #v and v[i].id < b.id do i = i + 1 end
+    v:insert(i, b)
+end
+-- the units of a kind (DRINK, FOOD) lying in a pile
+function GAME.stock(b, kind)
+    local n = 0
+    pcall(function()
+        local function look(it)
+            if not it.flags.forbid and df.item_type[it:getType()] == kind then n = n + it:getStackSize() end
+        end
+        for _, it in ipairs(dfhack.buildings.getStockpileContents(b)) do
+            look(it)
+            pcall(function() for _, c in ipairs(dfhack.items.getContainedItems(it)) do look(c) end end)
+        end
+    end)
+    return n
+end
+FEEDS = 4
+-- the pile takes from the FEEDS fullest of the AI's own piles that hold what it lacks; the links made
+function GAME.feed(b, kind)
+    local PL = reqscript('ai-pile-links')
+    local own, rows, n = PL.own_set(), {}, 0
+    for i = 0, #b.links.take_from_pile - 1 do
+        if GAME.stock(b.links.take_from_pile[i], kind) > 0 then n = n + 1 end
+    end
+    if n >= FEEDS then return 0 end
+    for _, o in ipairs(df.global.world.buildings.other.STOCKPILE) do
+        local name = tostring(o.name or '')
+        if o.id ~= b.id and o.settings.flags.food and not name:find('^AI refuge') and not name:find('^AI cell ')
+                and not vec_find(b.links.take_from_pile, o.id) and PL.is_own(o, own) then
+            local has = GAME.stock(o, kind)
+            if has > 0 then table.insert(rows, {b = o, has = has}) end
+        end
+    end
+    table.sort(rows, function(p, q) if p.has ~= q.has then return p.has > q.has end return p.b.id < q.b.id end)
+    local made = 0
+    for i = 1, math.min(#rows, FEEDS - n) do
+        vec_put(rows[i].b.links.give_to_pile, b)
+        vec_put(b.links.take_from_pile, rows[i].b)
+        made = made + 1
+    end
+    return made
+end
+
+function GAME.lever_spot(w)
+    local starts = {}
+    for _, u in ipairs(U().citizens(true)) do table.insert(starts, {x = u.pos.x, y = u.pos.y, z = u.pos.z}) end
+    G().cache, G().edge_cache = {}, {}
+    return G().lever_spot(G().fort_starts(starts), w.at)
+end
+function GAME.linked(lever, target)
+    for _, l in ipairs(G().lever_links()[target] or {}) do if l == lever then return true end end
+    return false
+end
+function GAME.linking(lever)
+    return try(function()
+        for _, j in ipairs(df.building.find(lever).jobs) do
+            if j.job_type == df.job_type.LinkBuildingToTrigger then return true end
+        end
+        return false
+    end) == true
+end
+function GAME.link(lever, target) return G().link_lever(lever, target, false) end
+function GAME.mechanisms() return try(function() return G().free_mechanism_count(30) end) end
+
+-- the ways in as last mapped: {{x, y, z, id, e}} or nil
+function GAME.entrance(spot)
+    local GT = G().GATES
+    if not GT.scanned then return nil, 'the entrances are not mapped yet' end
+    local best, bd
+    local x, y, z = tostring(spot):match('^(%-?%d+),(%-?%d+),(%-?%d+)$')
+    x, y, z = tonumber(x), tonumber(y), tonumber(z)
+    for _, e in ipairs(GT.entrances or {}) do      -- (a wall built moves an entrance's first tile a little)
+        if x and e.kind ~= 'cavern' and math.abs(e.z - z) <= 1 then
+            local d = math.max(math.abs(e.x - x), math.abs(e.y - y))
+            if d <= 3 and (not bd or d < bd) then best, bd = e, d end
+        end
+    end
+    if best then return best end
+    return nil, 'no such way in any more'
+end
+
+-- == The searches ==
+
+local function group(x, y, z) return try(dfhack.maps.getWalkableGroup, xyz2pos(x, y, z)) end
+
+-- the fort's floor deep enough, best level first: under every way in from the surface, near the beds, wide of the gates
+DEEP = 4
+function GAME.anchors(breath)
+    local GT, home = G().GATES, reqscript('ai-defence-audit').home_group()
+    if not GT.scanned or not GT.inside then return nil, 'the entrances are not mapped yet' end
+    if not home then return nil, 'where the citizens can walk could not be read' end
+    local low
+    for _, e in ipairs(GT.entrances) do if e.kind ~= 'cavern' and (not low or e.z < low) then low = e.z end end
+    if not low then return nil, 'no way in is mapped' end
+    local beds, n = 0, 0
+    pcall(function() for _, b in ipairs(df.global.world.buildings.other.BED) do beds, n = beds + b.z, n + 1 end end)
+    local bz = n > 0 and beds / n or low - DEEP - 2
+    local by = {}
+    for k in pairs(GT.inside) do
+        local x, y, z = kept('ai-gates').unkey(k)
+        if z <= low - DEEP and (x + y) % 2 == 0 then by[z] = by[z] or {}; table.insert(by[z], {x = x, y = y, z = z}) end
+    end
+    local zs = {}
+    for z in pairs(by) do table.insert(zs, z) end
+    table.sort(zs, function(a, b) local da, db = math.abs(a - bz), math.abs(b - bz); if da ~= db then return da < db end return a < b end)
+    local out = {}
+    for _, z in ipairs(zs) do
+        table.sort(by[z], function(a, b) if a.x ~= b.x then return a.x < b.x end return a.y < b.y end)
+        for _, a in ipairs(by[z]) do
+            if breath then breath() end
+            local t = GAME.read(a.x, a.y, a.z)
+            if t and t.shape == 'FLOOR' and not t.building and not t.liquid and not t.feature and group(a.x, a.y, a.z) == home then
+                table.insert(out, a)
+            end
+        end
+    end
+    return out
+end
+
+-- searches spread over calls (ai-slices hunt): state, site, why
+local function hunt(name, key, fn, check)
+    local ok, S = pcall(reqscript, 'ai-slices')
+    if not ok or type(S) ~= 'table' or type(S.hunt) ~= 'function' then return 'done', fn() end
+    return S.hunt(name, {key = key, now = GAME.tick(), fn = fn, check = check})
+end
+
+function GAME.find(kind, w, opts)
+    local Pl = P()
+    if kind == 'refuge' then
+        if not G().GATES.scanned then return nil, nil, 'the entrances are not mapped yet' end
+        local n = math.max(12, math.min(150, math.floor(tonumber(opts.n) or 40)))
+        return hunt('defence-refuge', 'n' .. (n // 10), function(breath)
+            local a, why = GAME.anchors(breath)
+            if not a then return nil, why end
+            if #a == 0 then return nil, 'the fort has no floor ' .. DEEP .. ' levels under its ways in' end
+            return Pl.refuge_site({read = GAME.read, forbid = GAME.forbid, anchors = a, breath = breath}, n)
+        end)
+    end
+    local e, why = GAME.entrance(w.spot)
+    if not e then return nil, nil, why end
+    if kind == 'line' then
+        return hunt('defence-line', w.spot, function(breath)
+            local starts = {}
+            for _, u in ipairs(U().citizens(true)) do table.insert(starts, {x = u.pos.x, y = u.pos.y, z = u.pos.z}) end
+            local KZ = reqscript('ai-killzone')
+            local M = KZ.game_map(G(), G().fort_starts(starts))
+            return Pl.line_site(e, M, {KZ.walk_in(e, M)}, breath)
+        end)
+    elseif kind == 'room' then
+        local g = e.gatehouse_bridge or e
+        local GT, home = G().GATES, reqscript('ai-defence-audit').home_group()
+        return hunt('defence-room', w.spot, function(breath)
+            return Pl.room_site({read = GAME.read, forbid = GAME.forbid, breath = breath,
+                                 inside = function(x, y, z) return GT.inside[G().key(x, y, z)] == true and group(x, y, z) == home end}, g)
+        end)
+    elseif kind == 'bolts' then
+        local s = reqscript('ai-siege').bolt_spot(e.id)
+        return 'done', s, 'no opening with two free floor tiles in line behind it'
+    end
+end
+
+-- == The next step ==
+
+local WALLED = {WALL = true}
+local function dug(t, k)
+    if k == 'd' then return not WALLED[t.shape] end
+    if t.shape == 'FORTIFICATION' then return true end
+    if k == 's' then return t.smoothed == true or t.shape ~= 'WALL' end
+    return false
+end
+
+-- w: the work's record; L its layout. {stage = 'dig' | 'build' | 'link' | 'done', cells | pieces, wait}
+function todo(w, L)
+    local most = 1
+    for _, l in ipairs({L.digs, L.pieces}) do for _, c in ipairs(l) do most = math.max(most, c.p) end end
+    local bridge, lever
+    for p = 1, most do
+        local open, cells = 0, {}
+        for _, c in ipairs(L.digs) do
+            if c.p == p then
+                local t = GAME.read(c.x, c.y, c.z)
+                if not t then return {stage = 'dig', wait = 'its tiles can\'t be read'} end
+                if not dug(t, c.k) then
+                    open = open + 1
+                    if not t.designated and not t.smoothing and not GAME.job(c) then table.insert(cells, c) end
+                end
+            end
+        end
+        if open > 0 then
+            return {stage = 'dig', phase = p, open = open, cells = #cells > 0 and cells or nil,
+                    wait = #cells == 0 and (open .. ' tile(s) being dug or carved') or nil}
+        end
+        local missing, building, first = {}, 0, nil
+        for _, c in ipairs(L.pieces) do
+            if c.p == p and not (w.skip and w.skip[c.n]) then
+                if c.spot then local s = w.lever; c.x, c.y, c.z = s and s.x, s and s.y, s and s.z end
+                local r = c.x and GAME.look(c) or nil
+                if not r then table.insert(missing, c)
+                elseif not r.built then building, first = building + 1, first or c
+                elseif c.n == 'bridge' then bridge = r elseif c.n == 'lever' then lever = r end
+                if (c.n == 'bridge' or c.n == 'lever') and not (r and r.built) then w.linked_seen = nil end   -- (lost: linked anew)
+            end
+        end
+        if #missing > 0 then return {stage = 'build', phase = p, pieces = missing} end
+        if building > 0 then return {stage = 'build', phase = p, wait = ('%s being built'):format(first.n), waits_for = first} end
+        if L.lever and bridge and lever and not w.linked_seen then
+            if GAME.linked(lever.id, bridge.id) then w.linked_seen = true
+            elseif GAME.linking(lever.id) then return {stage = 'link', wait = 'its lever is being linked'}
+            else return {stage = 'link', lever = lever.id, bridge = bridge.id} end
+        end
+    end
+    return {stage = 'done'}
+end
+
+-- == The action ==
+
+local function layout_of(w) return P().LAYOUTS[w.kind](w.site) end
+local function id_of(kind, spot) return kind == 'refuge' and 'refuge' or kind .. ':' .. tostring(spot) end
+
+local function load() local d = GAME.load(); d.works = d.works or {}; d.no = d.no or {}; HAD = d; return d end
+local function save(d) GAME.save(d); HAD = d end
+local function wait(why, more)
+    local r = {ok = false, waiting = true, rejected = true, error = why}
+    for k, v in pairs(more or {}) do r[k] = v end
+    return r
+end
+
+local function refuse(d, id, w, why, dry)
+    if not dry then
+        local n = d.no[id] and d.no[id].n or 0
+        d.no[id] = {why = tostring(why):sub(1, 160), tick = GAME.tick(), n = n + 1}
+        if w and w.site then            -- (what stands of it stays; the record goes, unless its bridge works)
+            if w.linked_seen then w.given_up = d.no[id].why else d.works[id] = nil end
+        end
+        save(d)
+    end
+    return {ok = false, rejected = true, refused = true, error = ('no %s: %s'):format((KINDS[w.kind]):gsub('^the ', ''):gsub('^a ', ''), why)}
+end
+
+function step(kind, spot, opts, dry)
+    if not KINDS[kind] then return {ok = false, rejected = true, error = 'no such work'} end
+    if kind ~= 'refuge' and type(spot) ~= 'string' then return {ok = false, rejected = true, error = 'which way in?'} end
+    local d, id = load(), id_of(kind, spot)
+    local w = d.works[id] or {kind = kind, spot = spot}
+    if w.given_up then return {ok = false, rejected = true, error = 'given up: ' .. w.given_up} end
+    if not w.site then
+        local no = d.no[id]
+        local t = GAME.tick()
+        if no and t >= no.tick and t - no.tick < RETRY * math.min(4, no.n or 1) then
+            return {ok = false, rejected = true, refused = true, error = 'no place for it: ' .. no.why}
+        end
+        local state, site, why = GAME.find(kind, w, opts or {})
+        if state == nil then return wait(why or 'nothing is mapped yet') end
+        if state == 'looking' then return {ok = true, searching = true, stage = 'search', dry_run = dry or nil} end
+        if state == 'changed' then return wait('the ground changed while its place was looked for') end
+        if state == 'late' then why = 'the search took too long' end
+        if not site then return refuse(d, id, w, why or 'no place', dry) end
+        w.site, w.since = site, t
+        w.at = w.kind == 'refuge' and {x = site.x, y = site.y, z = site.z} or nil
+        if not w.at then local x, y, z = spot:match('^(%-?%d+),(%-?%d+),(%-?%d+)$'); w.at = {x = tonumber(x), y = tonumber(y), z = tonumber(z)} end
+        if dry then return {ok = true, dry_run = true, stage = 'site', site = site} end
+        d.works[id], d.no[id] = w, nil
+        save(d)
+    end
+    local L = layout_of(w)
+    local j = todo(w, L)
+    if j.stage == 'done' then
+        if not w.done and not dry then w.done = GAME.tick(); save(d) end
+        if kind == 'refuge' then return feed(w, L, dry) end
+        return {ok = false, rejected = true, nothing_to_do = true, stage = 'done', error = 'it stands'}
+    end
+    if j.wait then
+        if not dry then save(d) end
+        return wait(j.wait, {stage = j.stage})
+    end
+    if j.stage == 'dig' then
+        -- only sound rock is marked, whatever was seen when the place was chosen
+        local bad
+        if w.site and (w.redigs or 0) >= REDIGS_MAX then bad = 'its digging is taken back each time' end
+        for _, c in ipairs(j.cells) do
+            local t = GAME.read(c.x, c.y, c.z)
+            local why = P().rock_fault(t, c.k == 'd' and (GAME.read(c.x, c.y, c.z + 1) or false) or nil) or GAME.forbid(c.x, c.y, c.z)
+            if why then bad = bad or (why .. at_text(c)) end
+        end
+        if bad then return refuse(d, id, w, bad, dry) end
+        if not GAME.dig(j.cells, dry) then
+            if not dry then w.redigs = (w.redigs or 0) + 1; save(d) end
+            return {ok = false, error = 'the game would not take the dig', stage = 'dig'}
+        end
+        if not dry then
+            if #j.cells < j.open or w.marked and w.marked[tostring(j.phase)] then w.redigs = (w.redigs or 0) + 1 end
+            w.marked = w.marked or {}
+            w.marked[tostring(j.phase)] = true
+            save(d)
+        end
+        return {ok = true, dry_run = dry or nil, stage = 'dig', tiles = #j.cells, at = {x = j.cells[1].x, y = j.cells[1].y, z = j.cells[1].z}}
+    end
+    if j.stage == 'link' then
+        local free = GAME.mechanisms()
+        if free and free < 2 then return wait('its lever\'s link takes 2 mechanisms, ' .. free .. ' free', {stage = 'link', mechanisms = 2 - free}) end
+        if dry then return {ok = true, dry_run = true, stage = 'link'} end
+        local r = GAME.link(j.lever, j.bridge)
+        return {ok = r.ok == true, error = r.error, stage = 'link'}
+    end
+    local n, failed, why = 0, {}, nil
+    for i, c in ipairs(j.pieces) do
+        if n >= PIECES_STEP then break end
+        if c.spot and not c.x then
+            local s = GAME.lever_spot(w)
+            if s then
+                c.x, c.y, c.z = s.x, s.y, s.z
+                if not dry then w.lever = {x = s.x, y = s.y, z = s.z} end
+            end
+        end
+        if not c.x then why = 'no free floor for its lever where the dwarves are'; failed[#failed + 1] = c
+        elseif GAME.build(c, dry) then
+            n = n + 1
+            if not dry then GAME.placed(c) end
+        else
+            if c.spot and not dry then w.lever = nil end
+            why = ('the game would not place the %s%s'):format(c.n, at_text(c))
+            failed[#failed + 1] = c
+        end
+    end
+    if not dry then
+        w.tries, w.skip = w.tries or {}, w.skip or {}
+        for _, c in ipairs(failed) do
+            w.tries[c.n] = (w.tries[c.n] or 0) + 1
+            if w.tries[c.n] >= TRIES_MAX then
+                if c.must then return refuse(d, id, w, why, dry) end
+                w.skip[c.n] = true
+            end
+        end
+        save(d)
+    end
+    if n == 0 then return {ok = false, error = why, stage = 'build'} end
+    return {ok = true, dry_run = dry or nil, stage = 'build', placed = n, what = j.pieces[1].n}
+end
+
+-- the refuge's piles set right and linked: {ok, drink, meals, links}
+function feed(w, L, dry)
+    local made, out = 0, {ok = false, stage = 'feed'}
+    for _, p in ipairs(L.pieces) do
+        if p.kind == 'Stockpile' then
+            local r = GAME.look(p)
+            if r and r.b then
+                local kind = p.n == 'drink' and 'DRINK' or 'FOOD'
+                out[p.n] = GAME.stock(r.b, kind)
+                if not dry then
+                    if not GAME.pile_right(r.b, p.n) then GAME.pile_set(r.b, p.n) end
+                    local ok, k = pcall(GAME.feed, r.b, kind)
+                    if ok then made = made + k else out.error = tostring(k):sub(1, 120) end
+                end
+            end
+        end
+    end
+    out.links = made
+    out.ok = made > 0 or dry == true
+    if not out.ok then out.rejected, out.nothing_to_do = true, true; out.error = out.error or 'its piles take from the fort\'s already' end
+    return out
+end
+
+-- == The bridges ==
+
+-- the dangers that can matter to a door inside the fort: {{x, y, z, inside}}
+function GAME.dangers()
+    local out = {}
+    for _, v in ipairs((G().visible_dangers())) do
+        if not v.sealed and (v.invader or v.great or v.smash) then
+            table.insert(out, {x = v.pos.x, y = v.pos.y, z = v.pos.z, inside = G().inside_fort(v.pos) == true})
+        end
+    end
+    return out
+end
+-- those who hide: the citizens in no squad, and children. {{x, y, z}}
+function GAME.hiders()
+    local out = {}
+    for _, u in ipairs(U().citizens(true)) do
+        if u.military.squad_id == -1 then table.insert(out, {x = u.pos.x, y = u.pos.y, z = u.pos.z}) end
+    end
+    return out
+end
+function GAME.everyone()
+    local out = {}
+    for _, u in ipairs(U().citizens(true)) do table.insert(out, {x = u.pos.x, y = u.pos.y, z = u.pos.z}) end
+    return out
+end
+function GAME.up(r) return r.b.gate_flags.raised and not r.b.gate_flags.lowering or r.b.gate_flags.raising or false end
+function GAME.hold(r, close) return G().bridge_hold(r.b, close) end
+function GAME.pull(lever) return G().pull_instant(lever) end
+-- is the shelter drawn over the refuge now? (the brain's pick)
+function GAME.in_use() return try(function() return reqscript('ai-shelter-plan').current_pick().box ~= nil end) == true end
+-- the way in's own gate: 'shut', 'open', or 'gone' (nothing there closes it)
+function GAME.gate(w)
+    local e = GAME.entrance(w.spot)
+    if not e then return 'gone' end
+    local n, shut = 0, 0
+    for _, g in ipairs(e.equipment or {}) do
+        local b = df.building.find(g.id)
+        if b then
+            n = n + 1
+            if G().piece_shut(g, b) ~= false then shut = shut + 1 end
+        end
+    end
+    if n == 0 then return 'gone' end
+    return shut == n and 'shut' or 'open'
+end
+
+local function dist(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) + 3 * math.abs(a.z - b.z) end
+local function in_box(b, p) return p.z == b.z and p.x >= b.x1 and p.x <= b.x2 and p.y >= b.y1 and p.y <= b.y2 end
+
+-- f: {up, in_use, dangers, hiders, bridge, safe (box)}: true raise, false lower, nil as it is; and why
+function refuge_wants(f)
+    local near, inside
+    for _, v in ipairs(f.dangers) do
+        if in_box(f.safe, v) then return false, 'a danger is in the hall itself' end
+        if v.inside then
+            inside = true
+            local d = dist(v, f.bridge)
+            if not near or d < near then near = d end
+        end
+    end
+    if not inside then return false, 'no danger is inside the fort' end
+    local out_, waiting, home = 0, false, 0
+    for _, c in ipairs(f.hiders) do
+        if in_box(f.safe, c) then home = home + 1
+        else
+            out_ = out_ + 1
+            if dist(c, f.bridge) <= 6 then waiting = true end
+        end
+    end
+    if f.up then
+        if waiting and near > LET_IN then return false, 'one of the fort\'s own waits before it' end
+        return nil
+    end
+    if home == 0 then return nil end                                  -- (an empty hall is nobody's)
+    if near <= NEAR_BRIDGE and not waiting then return true, 'a danger is close' end
+    if f.in_use and out_ == 0 then return true, 'all who hide are in' end
+end
+
+-- f: {up, gate, dangers, pocket (own people between the two), at}
+function line_wants(f)
+    local near
+    for _, v in ipairs(f.dangers) do
+        local d = v.inside and 0 or dist(v, f.at)
+        if not near or d < near then near = d end
+    end
+    if f.pocket > 0 then
+        if f.up then return false, 'one of the fort\'s own is before it' end
+        return nil
+    end
+    if f.gate == 'shut' then return true, 'its way in is shut' end
+    if f.gate == 'gone' and near and near <= LINE_NEAR then return true, 'its gate is gone and a danger is near' end
+    return false, 'its way in is open'
+end
+
+LAST = nil                     -- what the watcher did last, for the report
+function look()
+    local d = HAD or load()
+    local dangers, folk
+    local busy = false
+    for id, w in pairs(d.works) do
+        if w.linked_seen and (w.kind == 'refuge' or w.kind == 'line') then
+            pcall(function()
+                local L = layout_of(w)
+                local br, lv
+                for _, p in ipairs(L.pieces) do
+                    if p.spot and w.lever then p.x, p.y, p.z = w.lever.x, w.lever.y, w.lever.z end
+                    if p.n == 'bridge' then br = GAME.look(p); w.b = p elseif p.n == 'lever' then lv = p.x and GAME.look(p) end
+                end
+                if not (br and br.built and lv and lv.built) then return end
+                dangers = dangers or GAME.dangers()
+                folk = folk or GAME.everyone()
+                local up = GAME.up(br) == true
+                local want, why
+                if w.kind == 'refuge' then
+                    want, why = refuge_wants({up = up, in_use = GAME.in_use(), dangers = dangers, hiders = GAME.hiders(), bridge = w.b, safe = L.safe})
+                else
+                    local pocket, set = 0, {}
+                    for _, k in ipairs(w.site.pocket or {}) do set[k] = true end
+                    for _, c in ipairs(folk) do if set[('%d,%d,%d'):format(c.x, c.y, c.z)] then pocket = pocket + 1 end end
+                    want, why = line_wants({up = up, gate = GAME.gate(w), dangers = dangers, pocket = pocket, at = w.at})
+                end
+                w.b = nil
+                if want ~= nil and want ~= up then
+                    busy = true
+                    local held = GAME.hold(br, want)
+                    if not held and GAME.pull(lv.id) then
+                        LAST = {id = id, up = want, why = why, tick = GAME.tick()}
+                        d.moves = (d.moves or 0) + 1
+                        w.moves = (w.moves or 0) + 1
+                    end
+                end
+            end)
+        end
+    end
+    return busy or dangers ~= nil and #dangers > 0
+end
+
+WATCH, TIMER = WATCH or 0, TIMER or nil
+function watch_start()
+    WATCH = WATCH + 1
+    local mine = WATCH
+    local function beat()
+        if mine ~= WATCH then return end
+        local ok, busy = pcall(look)
+        local any = false
+        for _, w in pairs(HAD and HAD.works or {}) do any = any or w.linked_seen == true end
+        if ok and not any then TIMER = nil return end
+        TIMER = dfhack.timeout((not ok or busy) and BEAT or CALM_BEAT, 'ticks', beat)
+    end
+    beat()
+end
+function watch_ensure()
+    if TIMER ~= nil and try(dfhack.timeout_active, TIMER) ~= nil then return end
+    local d = HAD or load()
+    for _, w in pairs(d.works) do if w.linked_seen then watch_start() return end end
+end
+function unload() WATCH, TIMER, HAD, LAST = WATCH + 1, nil, nil, nil end
+
+-- == What others read ==
+
+function boxes()
+    local out = {}
+    for _, w in pairs((HAD or load()).works) do
+        pcall(function() for _, b in ipairs(layout_of(w).boxes) do table.insert(out, b) end end)
+    end
+    return out
+end
+
+function posts(e)                 -- the archers' room of this way in, once its openings stand
+    local w
+    for _, o in pairs((HAD or load()).works) do
+        if o.kind == 'room' and math.abs(o.at.z - e.z) <= 1 and math.max(math.abs(o.at.x - e.x), math.abs(o.at.y - e.y)) <= 3 then w = o end
+    end
+    if not w then return {} end
+    local L = layout_of(w)
+    for _, c in ipairs(L.digs) do
+        local t = GAME.read(c.x, c.y, c.z)
+        if not t or not dug(t, c.k) then return {} end
+    end
+    return L.posts
+end
+
+function refuge_box()             -- behind the refuge's bridge, once it has one that works; and its level
+    local w = (HAD or load()).works.refuge
+    if w and w.linked_seen then return layout_of(w).safe end
+end
+
+function report()
+    local d = load()
+    local out, t = {works = {}, last = LAST, moves = d.moves}, GAME.tick()
+    for id, w in pairs(d.works) do
+        local L = layout_of(w)
+        local ok, j = pcall(todo, w, L)
+        local r = {id = id, kind = w.kind, spot = w.spot, x = w.at.x, y = w.at.y, z = w.site.z or w.site.bridge and w.site.bridge.z,
+                   days = math.max(0, (t - (w.since or t)) // DAY), given_up = w.given_up, moves = w.moves}
+        if ok then
+            r.state, r.stage, r.wait = j.stage == 'done' and 'ready' or 'building', j.stage, j.wait
+            r.mechanisms = (j.stage == 'link' and 2) or (j.stage == 'build' and j.pieces and L.lever and not w.linked_seen and MECHANISMS) or nil
+            r.wants = j.pieces and j.pieces[1].n or j.waits_for and j.waits_for.n or nil
+        else r.state, r.wait = 'unread', tostring(j):sub(1, 120) end
+        if w.kind == 'line' then r.bridge, r.walls, r.traps = w.site.bridge, #w.site.walls, #w.site.traps end
+        pcall(function()
+            for _, p in ipairs(L.pieces) do
+                if p.n == 'bridge' then local b = GAME.look(p); r.up = b and b.b and b.built and GAME.up(b) or nil end
+            end
+        end)
+        if w.kind == 'refuge' then
+            r.box, r.n, r.level, r.mouth = L.safe, w.site.n, w.site.z, L.mouth
+            r.beds, r.want_drink, r.want_meals = 0, w.site.n * P().DRINKS_EACH, w.site.n * 2
+            for _, p in ipairs(L.pieces) do
+                local b = GAME.look(p)
+                if b and b.built then
+                    if p.kind == 'Bed' then r.beds = r.beds + 1 end
+                    if p.n == 'drink' then r.drink = GAME.stock(b.b, 'DRINK') elseif p.n == 'meals' then r.meals = GAME.stock(b.b, 'FOOD') end
+                end
+            end
+            local home, all = 0, GAME.hiders()
+            for _, c in ipairs(all) do if in_box(L.safe, c) then home = home + 1 end end
+            r.inside, r.hiders, r.in_use = home, #all, GAME.in_use()
+        end
+        table.insert(out.works, r)
+    end
+    table.sort(out.works, function(a, b) return a.id < b.id end)
+    out.refused = {}
+    for id, no in pairs(d.no) do
+        if not d.works[id] then
+            out.refused[id] = {why = no.why, retry_days = math.max(0, (RETRY * math.min(4, no.n or 1) - (t - no.tick)) // DAY)}
+        end
+    end
+    if next(out.refused) == nil then out.refused = nil end
+    return out
+end

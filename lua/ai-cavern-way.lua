@@ -107,8 +107,7 @@ function plan_cells(plan)
     return out
 end
 
--- (fb round) The tunnel's drawbridge spot: its first tile, raised toward the
--- cavern. {x, y, z, dir} or nil (a tunnel under 3 tiles).
+-- The drawbridge's spot: the tunnel's first tile {x, y, z, dir}
 local BRIDGE_DIR = {['1,0'] = 'gd', ['-1,0'] = 'ga', ['0,1'] = 'gx', ['0,-1'] = 'gw'}
 function bridge_spot(plan)
     if type(plan) ~= 'table' or type(plan.tunnel) ~= 'table' or #plan.tunnel < 3 then return nil end
@@ -120,7 +119,7 @@ function bridge_spot(plan)
     return {x = p.x, y = p.y, z = p.z, dir = BRIDGE_DIR[dx .. ',' .. dy] or 'gw'}
 end
 
--- (fb round) Fort levels onto the column below its top: {{z, x, y}} (pure)
+-- Fort levels a dwarf walks from onto the column: {{z, x, y}}
 function column_joins(read, plan)
     local out = {}
     if type(plan) ~= 'table' or type(plan.top) ~= 'table' then return out end
@@ -140,7 +139,8 @@ function column_joins(read, plan)
         end
         if #out >= JOINED_MAX then break end
     end
-    return out
+    local ok, w = pcall(function() return reqscript('ai-defence-audit').walked(out, t) end)
+    return ok and w or out
 end
 
 -- The straight tunnel from (x, y, z) in direction d (rock all round), or nil
@@ -847,8 +847,7 @@ local function bridge_failed(d, why, t)
     save(d)
 end
 
--- (fixway) The gate opened for the drawbridge's builders where no fort level
--- reaches the column; nil: nothing needed.
+-- The gate opened for the bridge's builders if no level joins
 local function open_for_bridge(d, st, plan, dry_run, t)
     if not st.hatch_closed or not st.lever then return nil end
     local okj, joins = pcall(column_joins, read, plan)

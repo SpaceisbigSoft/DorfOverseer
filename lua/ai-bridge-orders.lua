@@ -252,6 +252,7 @@ ORDER_RECIPES = {
     -- the ballista's arrowheads at the forge
     ballista_parts = {job = 'ConstructBallistaParts', material_category = {'wood'}},
     catapult_parts = {job = 'ConstructCatapultParts', material_category = {'wood'}},
+    bolt_thrower_parts = {job = 'ConstructBoltThrowerParts', material_category = {'wood'}},   -- (0.110) DF 53's third engine
     ballista_arrowheads = {job = 'MakeBallistaArrowHead', kind = 'metal'},
     ballista_arrows = {job = 'AssembleSiegeAmmo', item_subtype = 'ITEM_SIEGEAMMO_BALLISTA', material_category = {'wood'}},
     metal_spear = {job = 'MakeWeapon', item_subtype = 'ITEM_WEAPON_SPEAR', kind = 'metal'},

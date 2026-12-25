@@ -1,0 +1,428 @@
+"""(0.110 5.2-5.5) The defence's own works: a refuge that holds, a second line behind every way in, the archers'
+room, a bolt thrower, and a wall opened from outside answered and closed.
+
+The night of 24 Dec: 334 refusals of a shelter away from a great danger against 2 (no drink on any level far
+from it), no second line anywhere, no ballista in 24 fort-years (no 5x5 of free floor behind an opening, and
+nobody dug one). lua/ai-defence-works.lua finds the places and builds, one step a call; here is who gets what,
+when, and what the refuge is used for.
+
+  works_rule    in quiet times (planner_siege_lane.lane_quiet) the next step of each work; the mechanisms,
+                engine parts they lack; the refuge's piles linked again when low, and each season
+  refuge_pick   a great danger or a siege on the map and the refuge has its bridge, drink and meals for those
+                who hide: the shelter is its hall (planner_shelter asks first); never past an intruder
+  with_lead     a danger OUTSIDE has its way to the gate still before it: half of that counts for the
+                civilians' walk (237 of the 334 said "none the civilians surely reach first", most of them
+                with the beast far off on the map)
+  breach_rule   a new hole in the fort while invaders are about (lua/ai-defence-breach.lua): the squads to its
+                inner side; closed with a wall once they are gone; no gate is built into it meanwhile
+"""
+from __future__ import annotations
+
+from digest import _d, _l, game_text
+from planner_core import TICKS_PER_DAY, Proposal, abs_tick, can_post, queued, young_fort
+from util import int_or_none as _int, is_int as _is_int
+
+__all__ = ["CONFIG", "section", "work", "line_at", "works_rule", "refuge_row", "refuge_holds", "refuge_pick", "with_lead",
+           "breach_rule", "breach_filter", "switch_rule"]
+
+CONFIG = {
+    "defence_on": True,
+    "defence_audit_on": True,          # 3.8  what waits and why; a join counts only where a dwarf can walk
+    "defence_audit_days": 60,
+    "defence_refuge_on": False,         # 5.2
+    "defence_refuge_min_citizens": 25,
+    "defence_refuge_cooldown_ticks": 300,
+    "defence_refill_cooldown_ticks": 3 * TICKS_PER_DAY,
+    "defence_line_on": False,           # 5.3
+    "defence_line_min_citizens": 15,
+    "defence_line_cooldown_ticks": 300,
+    "defence_archers_on": False,        # 5.4
+    "defence_archers_min_citizens": 30,
+    "defence_room_cooldown_ticks": 300,
+    "defence_bolts_cooldown_ticks": 1200,
+    "defence_parts_cooldown_ticks": TICKS_PER_DAY,
+    "defence_breach_on": False,         # 5.5
+    "defence_breach_cooldown_ticks": 100,
+    "defence_mend_cooldown_ticks": 300,
+    "defence_sneaks_on": False,         # 5.6  a lone thief or were is no siege; animals for the gate
+}
+SWITCHES = ("audit", "refuge", "line", "archers", "breach", "sneaks")
+SEASON = 84 * TICKS_PER_DAY
+WAIT_ASK = TICKS_PER_DAY               # a step under way is looked at again once a day
+
+
+def section(s: dict) -> dict:
+    d = s.get("defence")
+    return d if isinstance(d, dict) and "error" not in d and "defence" not in _d(s.get("_errors")) else {}
+
+
+def _works(s: dict) -> list:
+    return [w for w in _l(section(s).get("works")) if isinstance(w, dict)]
+
+
+def work(s: dict, kind: str) -> dict | None:
+    return next((w for w in _works(s) if w.get("kind") == kind), None)
+
+
+def _spot(e: dict) -> str:
+    return f"{e.get('x')},{e.get('y')},{e.get('z')}"
+
+
+def _near(a: dict, b: dict, far: int = 3) -> bool:
+    try:
+        return abs(a["z"] - b["z"]) <= 1 and max(abs(a["x"] - b["x"]), abs(a["y"] - b["y"])) <= far
+    except (KeyError, TypeError):
+        return False
+
+
+def _at_of(w: dict) -> dict:
+    try:
+        x, y, z = (int(v) for v in str(w.get("spot")).split(","))
+        return {"x": x, "y": y, "z": z}
+    except ValueError:
+        return {}
+
+
+def work_at(s: dict, kind: str, e: dict) -> dict | None:
+    """This kind's work of the way in `e` (a wall built moves an entrance's first tile a little)."""
+    return next((w for w in _works(s) if w.get("kind") == kind and _near(_at_of(w), e)), None)
+
+
+def line_at(s: dict, e: dict) -> dict | None:
+    return work_at(s, "line", e)
+
+
+def _refused(s: dict, wid: str) -> str:
+    r = _d(_d(section(s).get("refused")).get(wid))
+    return str(r.get("why") or "refused") if (_int(r.get("retry_days")) or 0) > 0 else ""
+
+
+# --- the switches ------------------------------------------------------------------------------
+
+def switch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    sec = section(s)
+    if not sec:
+        return
+    have = _d(sec.get("switches"))
+    want = {k: bool(ctx.cfg.get(f"defence_{k}_on", True)) for k in SWITCHES}
+    if any((have.get(k) is not False) != v for k, v in want.items()):
+        proposals.append(Proposal("defence_switch", {"type": "defence_switch", "switches": want},
+                                  "the defence's switches as the settings have them", 6))
+
+
+# --- the works -----------------------------------------------------------------------------------
+
+def hiders(s: dict) -> int:
+    """Those a refuge is for: everybody in no squad."""
+    dw = _d(s.get("dwarves"))
+    return max(0, (_int(dw.get("total")) or 0) - (_int(dw.get("in_squads")) or 0))
+
+
+def _step(s, ctx, m, proposals, rule, w, act, what, prio) -> bool:
+    """The next step asked for; one under way looked at once a day. True: something of it is going on."""
+    now = ctx.now
+    if w and w.get("wait"):
+        asked = _d(m.get("asked")).get(rule)
+        if _is_int(asked) and 0 <= now - asked < WAIT_ASK:
+            return True
+    m.setdefault("asked", {})[rule] = now
+    proposals.append(Proposal(rule, {"type": "defence_work", **act}, what + (f" ({w['stage']})" if w and w.get("stage") else ""), prio))
+    return True
+
+
+def _parts(s: dict, proposals: list, recipe: str, n: int, why: str) -> None:
+    if n > 0 and not queued(s, {recipe}) and not any(_d(p.action).get("recipe") == recipe for p in proposals):
+        proposals.append(Proposal("defence_parts", {"type": "work_order", "recipe": recipe, "amount": n}, why, 5, True))
+
+
+def _mechanisms(s: dict, proposals: list, w: dict, what: str) -> bool:
+    """False: it waits for mechanisms (ordered)."""
+    need = _int(w.get("mechanisms")) or 0
+    free = _int(_d(s.get("entrances")).get("free_mechanisms"))
+    if not need or free is None or free >= need:
+        return True
+    _parts(s, proposals, "mechanisms", need - free, f"{what} wants {need} mechanism(s) for its bridge's lever, {free} free")
+    return free >= 1 and w.get("stage") != "link"
+
+
+def _gated(e: dict) -> bool:
+    return bool(e.get("sealed")) and e.get("kind") == "surface"
+
+
+def _bridged(e: dict) -> bool:
+    return any(isinstance(g, dict) and g.get("kind") == "bridge" for g in _l(e.get("equipment")) + _l(e.get("outer")))
+
+
+def works_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    from planner_siege_lane import _links_short, lane_quiet
+    sec, cfg = section(s), ctx.cfg
+    if not sec or young_fort(s, cfg) or not lane_quiet(s, ctx.memory, ctx.traits, cfg):
+        return
+    if _d(getattr(ctx, "rules", None)).get("fortify_entrances") is False:
+        return
+    m = ctx.memory.ext.setdefault("defence", {})
+    ways = [e for e in _l(_d(s.get("entrances")).get("entrances")) if isinstance(e, dict) and _is_int(e.get("x"))]
+    short = _links_short(s)
+    if cfg["defence_line_on"] and ctx.citizens >= cfg["defence_line_min_citizens"] and not short:
+        for e in ways:
+            if not _gated(e) or _bridged(e) or e.get("deep_road") or e.get("gatehouse") in ("possible", "wagon"):
+                continue                        # (a gatehouse to come is the gates' own rule's)
+            w = line_at(s, e)
+            if w and (w.get("state") == "ready" or w.get("given_up")):
+                continue
+            wid = f"line:{_spot(e)}"
+            if not w and _refused(s, wid):
+                continue
+            where = f"the way in at x{e['x']} y{e['y']}"
+            if w and not _mechanisms(s, proposals, w, f"the second line behind {where}"):
+                break
+            _step(s, ctx, m, proposals, "defence_line", w, {"kind": "line", "spot": (w or {}).get("spot") or _spot(e)},
+                  f"a second line behind {where}: a drawbridge across the narrowest place inside, cage traps before it "
+                  "(a beast that breaks the hatch gets no further)", 5)
+            break
+    _refuge(s, ctx, m, proposals, notes, short)
+    _archers(s, ctx, m, proposals, notes, ways)
+
+
+def _refuge(s, ctx, m, proposals, notes, short) -> None:
+    cfg = ctx.cfg
+    if not cfg["defence_refuge_on"] or ctx.citizens < cfg["defence_refuge_min_citizens"]:
+        return
+    w, n = refuge_row(s), max(20, hiders(s) + 10)
+    if w and w.get("given_up"):
+        return
+    if w and w.get("state") == "ready":
+        low = (_int(w.get("drink")) or 0) < (_int(w.get("want_drink")) or 0) or (_int(w.get("meals")) or 0) < (_int(w.get("want_meals")) or 0)
+        last = m.get("filled")
+        if low or not _is_int(last) or not 0 <= ctx.now - last < SEASON:
+            m["filled"] = ctx.now
+            proposals.append(Proposal("defence_refill", {"type": "defence_work", "kind": "refuge", "n": n},
+                                      f"the refuge at elevation {_elev(s, w.get('level'))} holds {w.get('drink') or 0} of "
+                                      f"{w.get('want_drink')} drink and {w.get('meals') or 0} of {w.get('want_meals')} meals: "
+                                      "its piles take from the fort's fullest", 6))
+        return
+    if not w and _refused(s, "refuge"):
+        notes.append(f"no place for a refuge: {game_text(_refused(s, 'refuge'), 120)}")
+        return
+    if w and (short or not _mechanisms(s, proposals, w, "the refuge")):
+        return
+    _step(s, ctx, m, proposals, "defence_refuge", w, {"kind": "refuge", "n": n},
+          f"a refuge for {n}: a hall in deep rock behind one drawbridge, with its own drink, meals and beds", 5)
+
+
+def _archers(s, ctx, m, proposals, notes, ways) -> None:
+    from planner_siege import engines_wanted, siege_lean, siege_of, threat_seen
+    cfg, st = ctx.cfg, _d(s.get("settings"))
+    if not cfg["defence_archers_on"] or ctx.citizens < cfg["defence_archers_min_citizens"] or not siege_of(s):
+        return
+    engines = st.get("siege_engines") is not False and engines_wanted(siege_lean(s), cfg) > 0
+    if not engines and not (st.get("archer_posts") is not False and threat_seen(ctx.memory)):
+        return
+    from planner_gates_lockdown import main_gate
+    main = main_gate(s, ctx.memory)
+    order = sorted([e for e in ways if _gated(e)], key=lambda e: (not _bridged(e), main is not None and e.get("id") != main.get("id")))
+    begun = False
+    for e in order:                             # one room; the main gate first, another where it has no slope
+        w = work_at(s, "room", e)
+        if not w and _refused(s, f"room:{_spot(e)}"):
+            continue
+        if w and (w.get("state") == "ready" or w.get("given_up")):
+            begun = w.get("state") == "ready"
+            if begun:
+                break
+            continue
+        _step(s, ctx, m, proposals, "defence_room", w, {"kind": "room", "spot": (w or {}).get("spot") or _spot(e)},
+              f"an archers' room by the gate at x{e['x']} y{e['y']}: three openings in the slope, posts, bolts, and a "
+              "ballista with free floor round it", 6)
+        begun = True
+        break
+    if not engines:
+        return
+    sg = siege_of(s)
+    rows = {(_d(e).get("id")): e for e in _l(sg.get("entrances")) if isinstance(e, dict)}
+    for e in order:
+        w, row = work_at(s, "bolts", e), rows.get(e.get("id")) or {}
+        if w and w.get("state") == "ready":
+            return                              # one works first
+        if not w and (not row.get("posts") or _refused(s, f"bolts:{_spot(e)}")):
+            continue
+        if w and w.get("wants") == "engine" and w.get("wait"):
+            have = _int(_d(sg.get("ammo")).get("bolt_parts")) or 0
+            if have < 1 and _has_siege_shop(s, sg):
+                _parts(s, proposals, "bolt_thrower_parts", 1, "the bolt thrower behind the opening waits for its part")
+        _step(s, ctx, m, proposals, "defence_bolts", w, {"kind": "bolts", "spot": (w or {}).get("spot") or _spot(e)},
+              f"a bolt thrower behind an opening by the gate at x{e['x']} y{e['y']}: it takes one tile and the fort's own bolts", 6)
+        return
+
+
+def _has_siege_shop(s: dict, sg: dict) -> bool:
+    from planner_core import _has_shop
+    return _has_shop(_d(s.get("buildings")), "Siege") or int(sg.get("shops") or 0) > 0
+
+
+def _elev(s: dict, z):
+    off = _int(_d(s.get("map")).get("elevation_offset")) or 0
+    return z + off if _is_int(z) else "?"
+
+
+# --- the refuge in use --------------------------------------------------------------------------
+
+def refuge_row(s: dict) -> dict | None:
+    return work(s, "refuge")
+
+
+def refuge_holds(s: dict) -> tuple[bool, str]:
+    """Can those who hide live in it now? and what it lacks. (Two drinks and a meal each: the door may open again
+    in days; building goes on meanwhile.)"""
+    w = refuge_row(s)
+    if not w:
+        return False, "there is no refuge"
+    n = _int(w.get("hiders")) or hiders(s)
+    drink, meals = _int(w.get("drink")), _int(w.get("meals"))
+    if w.get("up") is None or drink is None or meals is None:
+        return False, "it is still being built"
+    if drink < 2 * n:
+        return False, f"it holds {drink} drink for {n}"
+    if meals < n:
+        return False, f"it holds {meals} meal(s) for {n}"
+    return True, ""
+
+
+def _way(plan: dict, wid):
+    return next((e for e in _l(plan.get("ways_in")) if isinstance(e, dict) and e.get("id") == wid), None)
+
+
+def with_lead(plan: dict, cfg: dict) -> dict:
+    """The plan with the threat's walk to each level from where it IS: half its straight way to the entrance added
+    (half: it may be fast, and fly). Each way in by the danger nearest to it; an intruder's own walk as it is."""
+    if not cfg.get("defence_refuge_on"):
+        return plan
+    lead: dict = {}
+    for t in _l(plan.get("dangers")):
+        if not isinstance(t, dict) or t.get("inside") or any(_int(t.get(k)) is None for k in "xyz"):
+            continue
+        for wid in [t.get("way_in")] + _l(t.get("door_ways")):
+            e = _way(plan, wid)
+            if not e or any(_int(e.get(k)) is None for k in "xyz"):
+                continue
+            d = (max(abs(t["x"] - e["x"]), abs(t["y"] - e["y"])) + 3 * abs(t["z"] - e["z"])) // 2
+            lead[wid] = min(d, lead.get(wid, d))
+    if not lead or max(lead.values()) <= 0:
+        return plan
+    # (a level's d_threat is the nearest way's: the least lead of all ways, so no other way is made shorter than it is)
+    least = min(lead.get(_d(e).get("id"), 0) for e in _l(plan.get("ways_in"))) if _l(plan.get("ways_in")) else 0
+    if least <= 0:
+        return plan
+
+    def far(c):
+        if not isinstance(c, dict) or _int(c.get("d_threat")) is None or _d(c.get("way_in")).get("kind") == "intruder":
+            return c
+        return {**c, "d_threat": c["d_threat"] + least}
+    out = {**plan, "candidates": [far(c) for c in _l(plan.get("candidates"))]}
+    if isinstance(plan.get("current_walk"), dict):
+        out["current_walk"] = far(plan["current_walk"])
+    return out
+
+
+def _in(box: dict, p: dict) -> bool:
+    try:
+        return p["z"] == box["z"] and box["x1"] <= p["x"] <= box["x2"] and box["y1"] <= p["y"] <= box["y2"]
+    except (KeyError, TypeError):
+        return False
+
+
+def refuge_pick(s: dict, cfg: dict, plan: dict, proposals: list, notes: list) -> bool:
+    """planner_shelter's first question while a great danger or a siege is on the map. True: the refuge is the
+    shelter (in use, or asked for now) and nothing else is picked."""
+    if not cfg.get("defence_refuge_on"):
+        return False
+    w = refuge_row(s)
+    if not w:
+        return False
+    used = _d(plan.get("current")).get("refuge") is True
+    holds, lacks = refuge_holds(s)
+    dangers = [t for t in _l(plan.get("dangers")) if isinstance(t, dict)]
+    if any(_in(_d(w.get("box")), t) for t in dangers):
+        if used:
+            notes.append("a danger is in the refuge itself: the civilians leave it")
+        return False
+    if used:
+        n = _int(w.get("hiders")) or hiders(s)
+        if (_int(w.get("drink")) or 0) >= max(1, n // 2):
+            return True                         # held for the whole of the danger, its bridge up when one is inside
+        notes.append(f"the refuge runs dry ({w.get('drink') or 0} drink for {n}): another shelter is looked for")
+        return False
+    if not holds:
+        notes.append(f"a great danger or siege on the map: the refuge can't be used: {lacks}")
+        return False
+    c = next((c for c in _l(plan.get("candidates")) if isinstance(c, dict) and c.get("z") == w.get("level")), None)
+    inside = [t for t in dangers if t.get("inside")]
+    if (_int(_d(c).get("civ_exposed")) or 0) > 0 or (inside and c is None):
+        notes.append("a danger is inside the fort on the way to the refuge: the civilians are not sent past it")
+        return False
+    if inside:
+        d = min([x for x in (_int(c.get("d_threat")), _int(c.get("d_inside"))) if x is not None], default=None)
+        if d is not None and d - (_int(c.get("civ_p90")) or 0) < int(cfg.get("shelter_pick_margin", 5)):
+            notes.append("a danger inside the fort would reach the refuge with the civilians: they stay where they are")
+            return False
+    names = ", ".join(str(t.get("name") or "a danger") for t in dangers[:2])
+    proposals.append(Proposal("shelter_pick", {"type": "shelter_pick", "levels": [w["level"]], "refuge": True,
+                                               "why": f"the refuge: {w.get('drink')} drink, {w.get('meals')} meals, one drawbridge"},
+                              f"{game_text(names, 80)}: the civilians go to the refuge at elevation {_elev(s, w.get('level'))} "
+                              f"({w.get('drink')} drink and {w.get('meals')} meals for {_int(w.get('hiders')) or hiders(s)}; its bridge "
+                              "is raised if anything gets in, and comes down after)", 0))
+    return True
+
+
+# --- a wall opened from outside -----------------------------------------------------------------
+
+def _hole(s: dict) -> dict | None:
+    o = _d(section(s).get("breach")).get("open")
+    return o if isinstance(o, dict) and _is_int(o.get("x")) else None
+
+
+def breach_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    o = _hole(s) if ctx.cfg["defence_breach_on"] else None
+    if not o:
+        return
+    from planner_core import player_rules
+    from planner_siege_watch import invaders
+    where = f"x{o['x']} y{o['y']} z{o['z']}"
+    inv = invaders(s)
+    m = ctx.memory.ext.setdefault("defence", {})
+    if m.get("hole") != o.get("tick"):
+        m["hole"] = o.get("tick")
+        m["say"] = (_l(m.get("say")) + [{"kind": "siege", "what": "hole", "x": o["x"], "y": o["y"], "z": o["z"], "tick": o.get("tick"),
+                                         "text": f"BREACH: a new way into the fort at {where}, dug or broken by those outside; "
+                                                 f"{len(inv)} invader(s) on the map"}])[-6:]
+    if not inv:
+        if not _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"):
+            proposals.append(Proposal("defence_mend", {"type": "defence_mend"},
+                                      f"the invaders are gone: the hole they opened at {where} is walled up", 2))
+        return
+    if not s.get("civ_alert"):
+        notes.append(f"a hole into the fort at {where} and invaders about: the alarm is the threat rules'")
+    if not player_rules(s).get("train_squads", True):
+        return
+    # the free squads to the hole's inner side (after the military's rules: a squad ordered this cycle, or one with
+    # a kill order, keeps it)
+    busy = {q for p in proposals if p.rule != "gate_guard" for q in _l(_d(p.action).get("squads")) + [_d(p.action).get("squad_id")]
+            if _is_int(q)}
+    able = [q["id"] for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") is not None
+            and q["id"] not in busy and can_post(q, ctx.cfg) and not q.get("kill_ids")
+            and (int(q.get("orders") or 0) == 0 or bool(q.get("guarding")))]
+    if able:
+        proposals[:] = [p for p in proposals if p.rule != "gate_guard"]
+        proposals.append(Proposal("defence_breach", {"type": "guard_gate", "x": o["x"], "y": o["y"], "z": o["z"], "squads": able},
+                                  f"a hole into the fort at {where} and {len(inv)} invader(s) about: {len(able)} free squad(s) "
+                                  "hold it from inside", 0))
+
+
+def breach_filter(s: dict, ctx, proposals: list, notes: list) -> None:
+    """No gate, trap or lever goes into the hole: it is walled up."""
+    o = _hole(s) if ctx.cfg["defence_breach_on"] else None
+    if not o:
+        return
+    ids = {e.get("id") for e in _l(_d(s.get("entrances")).get("entrances")) if isinstance(e, dict) and _near(e, o, 5)}
+    build = {"fortify_entrance", "build_gate_doors", "place_traps", "build_gatehouse", "place_gate_lever", "cut_entrance"}
+    proposals[:] = [p for p in proposals if _d(p.action).get("type") not in build or p.action.get("entrance_id") not in ids]

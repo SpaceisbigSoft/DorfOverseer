@@ -601,7 +601,7 @@ def _():
     by = {}
     for p in props:
         by.setdefault(p.rule, []).append(p.action)
-    assert by["siege_parts"] == [{"type": "work_order", "recipe": "ballista_parts", "amount": 1}], by
+    assert by["siege_parts"] == [{"type": "work_order", "recipe": "ballista_parts", "amount": 3}], by   # (0.110) three a ballista
     heads = [a for a in by["siege_ammo"] if a["recipe"] == "ballista_arrowheads"]
     assert heads and heads[0]["amount"] == 10 and heads[0]["material"] == "INORGANIC:IRON", by["siege_ammo"]
     assert by["siege_operator"] == [{"type": "assign_labor", "job": "SIEGEOPERATE", "count": 1}]

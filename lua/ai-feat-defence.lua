@@ -1,0 +1,39 @@
+--@module = true
+PART_VERSION = '0.109.5'
+-- ai-feat-defence (0.110): the defence's own works, as the brain asks for them (brain/planner_defence.py).
+-- The work: ai-defence-works (one engine, the bridges' watcher), ai-defence-plans (where they fit),
+-- ai-defence-audit (what a dwarf can walk to, the switches), ai-defence-breach (a wall opened from outside).
+--   defence_work {kind = refuge | line | room | bolts, spot = "x,y,z" of the way in, n = people}
+--   defence_switch {switches = {audit = bool, ...}};  defence_mend {}
+
+local function W() return reqscript('ai-defence-works') end
+local function A() return reqscript('ai-defence-audit') end
+local function BR() return reqscript('ai-defence-breach') end
+
+local function ensure()
+    W().watch_ensure()
+    BR().ensure()
+end
+
+FEATURE = {
+    name = 'defence',
+    actions = {
+        defence_work = function(a)
+            local r = W().step(a.kind, type(a.spot) == 'string' and a.spot or nil, {n = a.n}, a.dry_run == true)
+            if a.dry_run ~= true then ensure() end
+            return r
+        end,
+        defence_switch = function(a) return A().set_switches(a.switches, a.dry_run == true) end,
+        defence_mend = function(a) return BR().mend(a.dry_run == true) end,
+    },
+    dry_ok = {'defence_work', 'defence_switch', 'defence_mend'},
+    sections = {defence = function()
+        local out = W().report()
+        out.switches = A().switches()
+        out.breach = BR().report()
+        return out
+    end},
+    on_load = function() W().unload(); BR().unload(); ensure() end,
+    on_unload = function() W().unload(); BR().unload() end,
+    ensure = ensure,
+}

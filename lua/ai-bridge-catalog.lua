@@ -596,7 +596,7 @@ ACTIONS = {
                 table.insert(levels, n)
             end
         end
-        return reqscript('ai-shelter-plan').pick(levels, {clear = a.clear == true, why = a.why,
+        return reqscript('ai-shelter-plan').pick(levels, {clear = a.clear == true, why = a.why, refuge = a.refuge == true,
                                                           way_in = type(a.way_in) == 'table' and a.way_in or nil},
                                                  a.dry_run == true)
     end,

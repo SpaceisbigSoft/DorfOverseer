@@ -212,6 +212,18 @@ def _weather(s: dict, cfg: dict) -> str:
         return ""
 
 
+BALLISTA_PARTS = 3      # (0.110) DFHack 53.17 buildings.lua, siegeengine_input: quantity 3 (1 a ballista was ordered)
+
+
+def _kinds(sg: dict) -> tuple[int, int]:
+    """The AI's ballistae (planned, built): a bolt thrower takes other parts and the soldiers' bolts."""
+    rows = [g for g in _l(sg.get("engines")) if isinstance(g, dict) and g.get("ai")]
+    if not rows:
+        return int(sg.get("planned") or 0), int(sg.get("built") or 0)
+    mine = [g for g in rows if g.get("kind") in (None, "ballista")]
+    return sum(1 for g in mine if not g.get("built")), sum(1 for g in mine if g.get("built"))
+
+
 # --- siege engines --------------------------------------------------------------------------
 
 def _engine_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
@@ -266,15 +278,16 @@ def _engine_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
             notes.append("siege engines wanted, but no gated entrance has fortifications with free roofed floor "
                          "behind them for a ballista yet (they are carved first)")
     ammo = _d(sg.get("ammo"))
-    planned, built = int(sg.get("planned") or 0), int(sg.get("built") or 0)
+    planned, built = _kinds(sg)
     # parts for the engines placed and waiting (buildingplan holds them for parts)
     if planned and has_shop:
         have = int(ammo.get("ballista_parts") or 0) + queued(s, {"ballista_parts"})
-        if have < planned:
+        want_parts = planned * BALLISTA_PARTS
+        if have < want_parts:
             proposals.append(Proposal("siege_parts", {"type": "work_order", "recipe": "ballista_parts",
-                                                      "amount": planned - have},
-                                      f"{planned} ballista(e) placed wait for parts: make {planned - have} at the "
-                                      "siege workshop", 5, True))
+                                                      "amount": want_parts - have},
+                                      f"{planned} ballista(e) placed wait for parts ({BALLISTA_PARTS} each): make "
+                                      f"{want_parts - have} at the siege workshop", 5, True))
     if built and has_shop:
         target = built * _c(cfg, "siege_ammo_per_engine")
         arrows = int(ammo.get("siege_ammo") or 0) + queued(s, {"ballista_arrows"})
@@ -291,11 +304,14 @@ def _engine_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
                 elif heads == 0:
                     notes.append(f"{built} ballista(e) with {arrows} arrows: arrowheads need metal bars and a forge "
                                  "(none to spare yet)")
-            if heads > 0:
+            # (0.110) arrows of the heads that lie there: one only ordered is no material yet, and
+            # DF cancels an order whose material is missing
+            there = int(ammo.get("arrowheads") or 0)
+            if there > 0:
                 proposals.append(Proposal("siege_ammo", {"type": "work_order", "recipe": "ballista_arrows",
-                                                         "amount": min(n, heads)},
+                                                         "amount": min(n, there)},
                                           f"{built} ballista(e) and {arrows} arrows (wanted {target}): "
-                                          f"{min(n, heads)} arrows at the siege workshop", 5, True))
+                                          f"{min(n, there)} arrows at the siege workshop", 5, True))
     if built:
         ops = sg.get("operators")
         want_ops = min(built * _c(cfg, "siege_operators_per_engine"), _c(cfg, "siege_operators_max"))
