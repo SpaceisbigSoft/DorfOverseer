@@ -142,6 +142,12 @@ function shaft_hatch_covers()
     return ok and n or 0
 end
 
+-- (0.113) floored over at its top, stairs and shaft (ai-stair-cut): no way in any more
+function well_floored(p)
+    local ok, v = pcall(function() return reqscript('ai-stair-cut').closed(p) end)
+    return ok and v == true
+end
+
 -- (0.105.33 L5) A cavern well given up (the game refused the well, or it was
 -- cancelled) over a shaft dug open into the cavern: its shaft still opens
 -- the fort to the cavern, so its gate and lid are still kept (the gate
@@ -151,6 +157,7 @@ function shaft_left_open(p)
         and type(p.shaft) == 'table' and #p.shaft > 0
         and type(p.shaft_stairs) == 'table' and p.shaft_stairs[1] ~= nil
         and shaft_bottom_open(p)
+        and not well_floored(p)
 end
 
 -- The cavern wells whose shaft gate and lid the AI keeps.
