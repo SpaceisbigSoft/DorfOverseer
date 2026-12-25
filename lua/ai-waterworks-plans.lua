@@ -102,6 +102,31 @@ function moat_sides(e)
     return out
 end
 
+-- (0.111) The river's banks nearest to a gate: the survey names one tile, and a tree beside it refused every moat
+-- (the real `brook` map). Looked for along lines out from the gate, BANKS of them at most, the nearest first.
+BANKS = 6
+local function moat_banks(river, es, reach)
+    local out, seen = {}, {}
+    for _, e in ipairs(es) do
+        for off = -24, 24, 6 do
+            for _, d in ipairs(N4) do
+                for far = 4, reach + 8 do
+                    local x, y = e.x + d[1] * far - d[2] * off, e.y + d[2] * far + d[1] * off
+                    local t = T(x, y, river.z)
+                    if t and t.liquid and not t.magma and (t.material == 'RIVER' or t.material == 'BROOK') then
+                        local k = key(x, y, river.z)
+                        if not seen[k] then seen[k] = true; table.insert(out, {x = x, y = y, z = river.z, far = math.max(far, math.abs(off))}) end
+                        break
+                    end
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.far < b.far or (a.far == b.far and (a.x < b.x or (a.x == b.x and a.y < b.y))) end)
+    while #out > BANKS do table.remove(out) end
+    return out
+end
+
 local function moat_for(river, river_z2, feed_max, opts, es)
     local why
     -- (fix148 W5) every side of every gate refused because the river is not
@@ -239,7 +264,13 @@ function plan_moat(opts)
     if not river then return nil, 'no river or brook near the fort' end
     local es = entrances()
     if #es == 0 then return nil, 'no surface entrance found (scan the entrances first)' end
-    return moat_for(river, river_z2, MOAT_FEED_MAX, opts, es)
+    local p, why, later, fact = moat_for(river, river_z2, MOAT_FEED_MAX, opts, es)
+    if p or fact or not opts.banks then return p, why, later, fact end
+    for _, b in ipairs(moat_banks(river, es, MOAT_FEED_MAX)) do
+        p = moat_for(b, river_z2, MOAT_FEED_MAX, opts, es)
+        if p then return p end
+    end
+    return nil, why
 end
 
 -- W4: screw pumps lifting still water from a level below to a 3x3

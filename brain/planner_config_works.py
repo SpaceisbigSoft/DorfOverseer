@@ -29,6 +29,7 @@ PART = {
     "works_watch_on": True,            # a watcher in the game shuts a work's gate at a leak, and the farm room's once its floor is wet
     "works_trial_on": True,            # the water run through a small copy of DF's before it is dug, and again before it is let in
     "works_step_on": False,            # water standing over the farm room taken round one corner (pressure passes none): no game has shown it
+    "moat_banks_on": False,            # other places on the river's bank tried when the nearest will not do: no game has shown a moat
     "irrigation_short_only_on": True,  # a farm room in stone only while the fort's plots are short of their target
     "waterworks_moat_cooldown_ticks": 1200, "waterworks_magma_cooldown_ticks": 1200,
     "waterworks_irrigation_cooldown_ticks": 1200, "waterworks_pump_cooldown_ticks": 1200,

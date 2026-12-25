@@ -71,7 +71,7 @@ function W.begin(dry)
 end
 function W.depth(x, y, z)
   local t = W.raw(x, y, z)
-  if t.magma then return t.depth or 0 end
+  if t.magma and not W.all_magma then return t.depth or 0 end
   if not W.sim then return t.depth or 0 end
   local k = Sim.key(x, y, z)
   if W.sim.class[k] == nil then return t.depth or 0 end
@@ -130,6 +130,7 @@ env.T = function(x, y, z)
   for k, v in pairs(W.raw(x, y, z)) do c[k] = v end
   local d = W.depth(x, y, z)
   c.liquid, c.depth = d > 0 or nil, d > 0 and d or nil
+  if W.all_magma and d > 0 then c.magma = true end
   return c
 end
 env.occupants = function() return W.occ end
@@ -170,6 +171,18 @@ env.set_name = function() end
 env.log_line = function(s) table.insert(W.log, s) end
 env.job_on = function() return false end
 env.ez = function(z) return z end
+-- a world whose only liquid is magma: it flows as water does, without pressure
+function W.magma_world()
+  W.all_magma = true
+  W.sim.push = function() return nil end
+  env.mechanism_safe, env.gate_mechanisms_safe = function() return true end, function() return true end
+  env.magma_parts = function() return {floodgates = 1, hatches = 1, mechanisms = 4} end
+  env.building_magma_safe, env.magma_filter = function() return true end, function() return {} end
+  env.everyone, env.dig_guard_why = env.citizens, function() return nil end
+  env.citizen_groups = function() return {[1] = true} end
+  env.walk_group = function(x, y, z) return z == 90 and W.raw(x, y, z).shape == 'FLOOR' and 1 or 0 end
+  env.place_magma_shop = function(x, y, z, shop) ids = ids + 1; W.buildings[key(x, y, z) .. 'Workshop'] = {id = ids, built = false} return true end
+end
 env.reqscript = function(n) error('no ' .. n .. ' here') end
 return env
 """

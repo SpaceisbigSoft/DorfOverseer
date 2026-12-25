@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import test, finish  # noqa: E402
-for _p in (ROOT / "tests", ROOT / "brain"):
+for _p in (ROOT / "tools", ROOT / "tests", ROOT / "brain"):
     sys.path.insert(0, str(_p))
 try:
     import lupa.lua53  # noqa: F401
@@ -82,6 +82,7 @@ def _():
     assert abs(last.x - plug.x) == 1 and abs(last.y - plug.y) == 1, (dict(last), dict(plug))
     # stuck open: nobody and nothing shuts it
     g = B.pond(3)
+    g.W.begin(4000)                                                    # (little dries: the worst case)
     g.run("irrigation", days=60, until=("filling",), pressure_step=True, watch=False)
     g.step("irrigation", watch=False, pressure_step=True)
     g.W.advance(20000)
@@ -193,6 +194,18 @@ def _():
     r = g.step("moat")
     assert r.rejected and r.permanent and "over the moat's gate" in r.error, dict(r)
     assert B.river(1).step("moat").ok
+
+
+@test("moat: on the real brook's ground a tree beside the river's nearest tile refused it; another bank is tried with the switch")
+def _():
+    import works_dry as D
+    bed = D.Bed("brook")
+    bed.gate = bed.lua.table_from({"id": 1, "x": 64, "y": 96, "z": bed.top, "kind": "surface"})
+    assert bed.run("moat")["plan"] is None
+    p = bed.run("moat", banks=True)["plan"]
+    assert p is not None and p.trial.depth >= 3 and len(p.dig) <= 60, p
+    cfg = dict(PLANNER_CONFIG)
+    assert cfg["moat_banks_on"] is False and cfg["works_step_on"] is False
 
 
 @test("watcher: switched off nothing is watched; a dwarf in the filling moat shuts it, and it is asked to open again")

@@ -206,7 +206,7 @@ function step(kind, opts)
         -- (fix148 W5) `permanent`: the refusal is a fact of the map (the river not one
         -- level under the gate, no still water beside rock, the magma not below the
         -- fort): the brain holds it a game year (and real hours), not a month
-        if kind == 'moat' then plan, why, later, permanent = plan_moat({plain = opts.plain})
+        if kind == 'moat' then plan, why, later, permanent = plan_moat({plain = opts.plain, banks = opts.banks == true})
         elseif kind == 'magma' then plan, why, later, permanent, looking = (opts.forge and plan_forge or plan_magma)(opts.shop, {forge = opts.forge, open_caverns = opts.open_caverns == true, fixes = opts.fixes})
         else plan, why, later, permanent = PLANNERS[kind]() end
         permanent = (permanent and not later) and true or nil
@@ -490,6 +490,7 @@ function step(kind, opts)
             save()
         end
         if dry then return {ok = true, dry_run = true, stage = 'filling'} end
+        works_watch_resume(st)               -- (0.111)
         return advance('filling', {})
     end
     if wk.stage == 'filling' then

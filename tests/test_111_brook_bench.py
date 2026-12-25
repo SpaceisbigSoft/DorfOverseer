@@ -37,11 +37,12 @@ W.b, W.made, W.danger, W.season = b, {}, nil, 0
 b.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
 local TT = {StoneFloor1 = 'FLOOR', OpenSpace = 'EMPTY'}
 b.df = {global = {cur_year = 0}, tiletype = {StoneFloor1 = 'StoneFloor1', OpenSpace = 'OpenSpace'}, tile_dig_designation = {No = 0},
-        tile_liquid = {Water = 0, Magma = 1}, item_type = {FLOODGATE = 1, TRAPPARTS = 2, HATCH_COVER = 3}}
+        tile_liquid = {Water = 0, Magma = 1}, item_type = {FLOODGATE = 1, TRAPPARTS = 2, HATCH_COVER = 3, ANVIL = 4, BOULDER = 5}}
 setmetatable(b.df.global, {__index = function(_, k) if k == 'cur_year_tick' then return W.tick + W.season end end})
 b.dfhack = {isMapLoaded = function() return true end, timeout = dfhack.timeout,
   units = {getCitizens = function() return {{id = 1}} end, isAdult = function() return true end},
-  matinfo = {find = function(t) assert(t == 'INORGANIC:OBSIDIAN') return {type = 0, index = 7} end},
+  matinfo = {find = function(t) return t ~= 'INORGANIC:BAUXITE' and {type = 0, index = 7, material = {heat = {mat_fixed_temp = 60001,
+    melting_point = t == 'INORGANIC:DOLOMITE' and 11000 or 60001, boiling_point = 60001, ignite_point = 60001, heatdam_point = 60001}}} or nil end},
   items = {createItem = function(u, t, sub, mt, mi) table.insert(W.made, t) return {{flags = {}}} end},
   maps = {getTileFlags = function() return {} end, enableBlockUpdates = function() end,
     getTileBlock = function(x, y, z)
@@ -52,6 +53,7 @@ b.dfhack = {isMapLoaded = function() return true end, timeout = dfhack.timeout,
     end}}
 b.reqscript = function(n)
   if n == 'ai-waterworks' then return env end
+  if n == 'ai-slices' then W.slices = W.slices or {HUNT_ON = true} return W.slices end
   assert(n == 'modtools/spawn-liquid', n)
   return {spawnLiquid = function(p, d, kind) if not W.dry_pool then W.set(p.x, p.y, p.z, {depth = d, magma = kind == 1 or nil}) end end}
 end
@@ -223,6 +225,44 @@ def _():
     assert b.g.env.T(s.x, s.y, s.z).magma
 
 
+def hall(leak=None, **kw):
+    b = Bench()
+    b.W.magma_world()
+    start = b.W.tick
+    r = b.stage(kind="magma", forge=b.g.t(shops=b.g.lua.table_from(["MagmaForge"]), place="source"), leak=leak)
+    assert r.ok, dict(r)
+    assert b.W.slices.HUNT_ON is True and b.g.env.FORGE_SECONDS == 3          # (as they were)
+    return b, start
+
+
+def play_hall(b, days, stop, **kw):
+    b.g.wk = lambda kind, old=b.g.wk: old("magma:MagmaForge")
+    return b.play("magma", days, stop, **kw)
+
+
+@test("bench: the forge hall beside a magma pool three levels high: gate proven, breached, filled, the forge built, the gate shut")
+def _():
+    b, start = hall()
+    assert b.g.wk("magma:MagmaForge").plan.style == "hall"
+    f = play_hall(b, 60, lambda f: f.stage == "done" and f.gate == "closed")
+    w = b.g.wk("")
+    assert f.stage == "done" and w.gate_proven and w.breached_at and w.gate_proven.tick <= w.breached_at, plain(f)
+    out, why = verdict("works_forge", b, start)
+    assert out == "pass", why
+
+
+@test("bench: the hall's channel opened beside its gate after the breach: the watcher shuts it in time, off it stays open")
+def _():
+    b, start = hall(leak="filling")
+    f = play_hall(b, 40, lambda f: f.leak and f.leak.shut_at)
+    assert f.leak and f.leak.at > b.g.wk("").breached_at and f.leak.shut_at, plain(f)
+    out, why = verdict("works_forge_leak", b, start)
+    assert out == "pass", why
+    b, start = hall(leak="filling")
+    f = play_hall(b, 40, lambda f: f.leak and f.leak.wet_at and b.W.tick - f.leak.wet_at > 400, watch=False)
+    assert f.leak and (not f.leak.shut_at or f.leak.shut_at - f.leak.wet_at > 400), plain(f)
+
+
 @test("judge: somebody in the water, a gate shut too late, a work given up are fails; what was not seen is void")
 def _():
     rule = SD.SCENARIOS["works_moat"]["rule"]
@@ -258,7 +298,7 @@ def _():
     for t in ("StoneFloor1", "OpenSpace"):
         assert t in NAMES["tiletype"]["v"] and f"tiletype.{t}" in SRC
     parts = re.findall(r"\{'(\w+)', \d\}", SRC)
-    assert len(parts) == 3 and all(p in NAMES["item_type"]["v"] for p in parts), parts
+    assert len(parts) == 5 and all(p in NAMES["item_type"]["v"] for p in parts), parts
     f = (ROOT / "lua/ai-feat-scenario.lua").read_text(encoding="utf-8")
     assert "STAGE.works = " in f and "r.works_told = " in f and len(f.encode()) < 60000
     assert "'ai-scenario-works'," in (ROOT / "lua/ai-bridge.lua").read_text(encoding="utf-8")

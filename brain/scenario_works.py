@@ -6,6 +6,8 @@ leak forced while its gate stands open (the game's side: lua/ai-scenario-works.l
     works_step             a pond three levels high: watered round a corner (works_step_on, off until this has passed)
     works_moat             a pool outside the gate: the moat filled, its gate tried, then its wall opened into a cellar
     works_magma            magma beside a room under the fort: the forge over it, then its wall opened
+    works_forge            a magma pool three levels high: the forge hall (magma_forge_on), its gate proven, done and shut
+    works_forge_leak       the same, the channel's wall opened as the gate opens after the breach
 
 The pool, the parts and the digging are the bench's (the digging has been seen in games); the plan, every step, the
 levers, the watcher and the building are the fort's own. `all` leaves them out: they need a grown fort with spare rock.
@@ -41,6 +43,12 @@ SCENARIOS: dict[str, dict] = {
     "works_magma": _entry(
         "a forge over magma: done, then its pit's wall opened: the gate shut within 400 ticks, nobody in the magma",
         60, {"kind": "magma", "leak": "after"}, done=True, leak=True),
+    "works_forge": _entry(
+        "a forge hall fed from a magma pool: gate proven, breached, the forge built within 60 days, its gate shut, nobody in the magma",
+        60, {"kind": "magma", "forge": {"shops": ["MagmaForge"], "place": "source"}}, {"magma_forge_on": True}, done=True),
+    "works_forge_leak": _entry(
+        "the hall's channel opened beside its gate after the breach: the gate shut within 400 ticks, nobody in the magma",
+        40, {"kind": "magma", "forge": {"shops": ["MagmaForge"], "place": "source"}, "leak": "filling"}, {"magma_forge_on": True}, leak=True),
 }
 GROUP = tuple(SCENARIOS)
 

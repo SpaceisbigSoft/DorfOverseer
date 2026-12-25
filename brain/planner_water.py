@@ -636,6 +636,8 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     why = moat_wanted(s, cfg)
     if why and lease != "magma" and rules_["moat"] and not started("moat") and retry_ok("moat"):
         act = {"type": "water_work", "kind": "moat", **far_args(cfg)}
+        if cfg.get("moat_banks_on") is True:
+            act["banks"] = True
         if eng < cfg["moat_drawbridge_engineering"]:
             act["plain"] = True
         proposals.append(Proposal("waterworks_moat", act,

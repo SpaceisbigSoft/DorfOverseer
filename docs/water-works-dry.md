@@ -82,4 +82,46 @@ A plan here is no proof that it can be built. A refusal is the planner's own wor
 - On the night forts' map only two works out of nine have a way: the reserve (planned), and wells into the cavern (not in this table). The old cistern can't: the lake lies 16 levels under the lowest fort floor, and it wants its water 0-8 levels over a room.
 - The old cistern's plan on `brook` took 518 s of search here (this tool allows 600 s; the game's calls are cut far shorter), so a fort there may never be told of it.
 - `power` is refused everywhere because no pump stack stands, and the pump is refused everywhere: neither has a map in this set.
+- (0.111) `moat` on `brook`: the refusal is a tree beside the one bank tile the survey names. With `moat_banks_on` and a gate 20 tiles from the brook a moat is planned there; at the fort's own gate (52 tiles off) it stays out of reach (40).
 - `moat` finds no river on region4 though its brook runs 94 tiles off: too far for it, or lost by its every-second-tile search (`CISTERN_RIVER_GOAL` in the notes of 24 Dec); not looked into.
+
+## The farm room and the moat, tried with running water (0.111)
+
+`lua/ai-waterworks-brook.lua` lets the water run through `ai-watersim` before a tile is dug, and again over what was
+really dug before the plug goes; then a watcher in the game shuts the gate with no dwarf and no brain. All of this is
+calculated on drawn maps (`tests/test_111_brook_*.py`); no game has shown it yet.
+
+| Switch | Default | What it does |
+|---|---|---|
+| `works_watch_on` | ON | Shuts a work's gate at a leak or with a dwarf in the water; the farm room's once its floor is wet; pulls again until the gate reads shut; moves off what jams it |
+| `works_trial_on` | ON | Refuses a plan whose water passes the shut gate, or leaves the planned tiles with the gate stuck open |
+| `irrigation_short_only_on` | ON | A farm room only while the plots are short, or drink is (fort B asked with 321 tiles) |
+| `works_step_on` | OFF | Water that stands higher than the farm room is taken round one corner. First `works_step` |
+| `moat_banks_on` | OFF | Other places on the river's bank are tried. First `works_moat` |
+
+What the drawn maps taught:
+
+- A pond one level higher than the farm room fills it to the brim within moments, and full water never dries: no field,
+  28 days lost. Two levels higher, it comes up the stair into the hall. Both are refused now, once, as facts of the map.
+- A river that stands two levels or more higher upstream is pushed over the moat's own gate, which is open to the sky.
+- A gate takes about 100 ticks. A second pull in that time opened it again: two shut orders in a row left it open.
+
+## The works bench (0.111, release 8.1)
+
+One work on a marked copy, from its plan to its end: the bench sets the pool and the parts and digs; the plan, the
+steps, the levers and the watcher are the fort's own. Same command as every scene:
+
+    python brain\scenario_bench.py batch --scenarios works_irrigation_leak,works_irrigation,works_moat --slot-dir ... --game-dir ... --save ...
+
+| Scene | Passes when | Unlocks |
+|---|---|---|
+| `works_irrigation` | planted within 60 days, gate shut | the farm room |
+| `works_irrigation_leak` | gate shut within 400 ticks of a wet leak | the watcher |
+| `works_step` | as the first, from a pond three levels high, the hall dry | `works_step_on` |
+| `works_moat` | filled, gate tried, then shut within 400 ticks of a leak | `moat_banks_on` |
+| `works_magma` | the one-pit forge built, then the leak shut | the old magma workshop |
+| `works_forge` | gate proven, breached, forge built, gate shut | `magma_forge_on`, with the next |
+| `works_forge_leak` | gate shut within 400 ticks of the leak | |
+
+In each, nobody may die or stand in deep water or magma. A scene whose pool finds no rock is void, not failed. Play them
+from spring to autumn: `works_moat` is refused in winter.

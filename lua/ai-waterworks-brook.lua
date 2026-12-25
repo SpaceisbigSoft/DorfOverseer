@@ -6,7 +6,7 @@
 --   works_trial(p)   the plan's water let run through ai-watersim: with the gate shut nothing passes it; with the
 --                    gate stuck open for good nothing leaves the planned tiles, and water does get there. The dry
 --                    run (path_check) only knows where water MAY go, not how high it is pushed.
---   works_beat(S)    the watcher of every work with one gate (moat, irrigation, pump, one-pit magma): shuts the
+--   works_beat(S)    the watcher of every work with one gate (moat, irrigation, pump, magma: the one pit and the hall): shuts the
 --                    gate by its lever, with no dwarf and no brain, when water gets out or somebody stands in it;
 --                    shuts the farm room's gate as soon as its floor is wet; and pulls again until a gate that must be
 --                    shut IS shut (a pull can fail, an item on the gate's tile keeps it open).
@@ -221,8 +221,9 @@ end
 
 -- water where it must not be: {x, y, z}, or nil. Before, a stair's top was never looked at: water climbing it
 -- into the fort was no leak
-function works_leak(p)
+function works_leak(p, wk)
     local lk = leak(p)
+    if not lk and p.style == 'hall' then return forge_leak(p, wk) end
     if lk or (p.kind ~= 'irrigation' and p.kind ~= 'moat') then return lk end
     local mine = {}
     for _, l in ipairs({p.tiles, p.kind == 'moat' and p.dig or {}}) do for _, c in ipairs(l) do mine[key(c.x, c.y, c.z)] = true end end
@@ -268,7 +269,8 @@ local function beat_one(id, wk, S, t, save)
     local g = wk.lever_id and building(p.gate.x, p.gate.y, p.gate.z, 'Floodgate')
     local m = gate_state(g)
     if not m then return wk.stage ~= 'retired' and wk.lever_id and WATCH_TICKS.idle or nil end
-    if wk.stage == 'held' or wk.stage == 'retired' or wk.shut or p.kind == 'irrigation' and AFTER[wk.stage] then
+    if wk.stage == 'held' or wk.stage == 'retired' or wk.shut or p.kind == 'irrigation' and AFTER[wk.stage]
+            or p.style == 'hall' and wk.stage == 'done' then
         if m == 'closed' then
             if S.from[id] then
                 wk.shut_seen, S.from[id] = {tick = t, after = t - S.from[id]}, nil
@@ -287,7 +289,7 @@ local function beat_one(id, wk, S, t, save)
     S.from[id] = nil
     if wk.stage ~= 'filling' and wk.stage ~= 'done' then return WATCH_TICKS.idle end
     if m == 'closed' then return wk.stage == 'filling' and WATCH_TICKS.run or WATCH_TICKS.idle end
-    local lk = works_leak(p)
+    local lk = works_leak(p, wk)
     if lk then
         S.from[id] = t
         gate_shut(wk.lever_id, g)
@@ -332,7 +334,7 @@ function works_beat(S)
     local soon, dirty = nil, false
     for id, wk in pairs(st.works) do
         local p = type(wk) == 'table' and wk.plan
-        if type(p) == 'table' and WATCHED[p.kind] and p.style ~= 'hall' and p.gate then
+        if type(p) == 'table' and WATCHED[p.kind] and p.gate then
             -- (one work that can't be read never leaves another unwatched)
             local ok, n = pcall(beat_one, id, wk, S, t, function() dirty = true end)
             if not ok then S.error, n = tostring(n):sub(1, 160), WATCH_TICKS.run end
