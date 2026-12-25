@@ -1,4 +1,5 @@
 """(0.110 3.10) The rules that never acted in the night runs of 24 Dec 2026 (207 of 526), and what each waits for.
+Those seen to act since moved from WAITS to ACTED; those taken out: GONE.
 
 WAITS[rule] = (why, what it waits for, the test that wakes it): `why` is one of
   occasion   the danger or lack it is for did not come
@@ -96,9 +97,22 @@ def watch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         rest = 2 * _n(ctx.cfg.get(f"{rule}_cooldown_ticks")) // DAY
         if days >= max(SILENT_DAYS, rest):
             notes.append(f"rule {rule} is silent though what it waits for has been there {days} days "
-                         f"({WAITS.get(rule, ('', '?', ''))[1]})")
+                         f"({ACTED[rule][0] if rule in ACTED else WAITS.get(rule, ('', '?', ''))[1]})")
 
 
+# (0.112) acted in the games of 0.110 and 0.111 (25 Dec: game1, game2): (what it waits for, its test, what it did there)
+ACTED = {
+    "arms_near": ("a weapon held by a soldier cut off outside for a day", "109_gear_away", "weapons given to 2 soldiers cut off outside"),
+    "cave_in_dig_out": ("a dwarf walled in by a cave-in", "110_idle_rules", "a dwarf walled in, refused: no open ground of theirs to come up to"),
+    "envoy": ("missions_other_goals on, and a site worth an errand", "106_missions", "the messenger sent to improve trade"),
+    "farms_field": ("\"a field for other drinks waits: Agitated Raven is about\": birds nobody hunts block it", "1091_society", "24 tiles sown under the sky"),
+    "fire_guard": ("a fire within fire_guard_near tiles of a dwarf", "110_idle_rules", "2,935 tiles restricted round a fire"),
+    "mission_opts": ("the bridge's switches unlike the config's", "106_missions", "the sender's switches set"),
+    "near_gates_refresh": ("strays while the near-gates burrow is on (12 short spells); acted in the earlier 5 Dec run", "1063_beast", "newcomers taken into the burrow"),
+    "patient_water": ("a patient unconscious in bed and close to dying", "1092_patient_water", "a patient's thirst set back through DFHack"),
+    "petition_build": ("a petition agreed to and not yet built", "planner", "a guildhall for the craftsmen begun"),
+    "redig": ("a project whose marks were lost", "110_idle_rules", "a landmark's lost mark set again"),
+}
 # (0.111) taken out: each could never act with this bridge, or another rule does the same (docs/clear-out-plan.md, part B)
 GONE = frozenset(("smelting", "webs", "kit", "artifact_display"))
 WAITS = {
@@ -108,7 +122,6 @@ WAITS = {
     "ambush_parts": ("off", "ambush_on False", "109_ambush"),
     "animal_trainer": ("character", "only at a high Husbandry band with wild animals to tame, or war animals wanted; War-hold has neither", "husbandry"),
     "archer_post": ("occasion", "besiegers or a great beast outside AND a free crossbow squad with bolts; no siege came (goblins \"too_far\")", "siege"),
-    "arms_near": ("occasion", "a weapon held by a soldier cut off outside for a day", "109_gear_away"),
     "artifact_takeout": ("occasion", "an artifact boxed in a bag or chest with a display job", "106_artifacts"),
     "bait_parts": ("off", "bait_on False until beast_bait passes", "109_beast_bait"),
     "bait_room": ("off", "bait_on False", "109_beast_bait"),
@@ -123,7 +136,6 @@ WAITS = {
     "calm_burrow": ("occasion", "stressed dwarves over the threshold and a hospital/calm room free; stops there in every state read", "1072_minds"),
     "care_clean": ("settled", "28 cleaners hold the labour", "r35_people"),
     "care_diagnose": ("settled", "2 diagnosers present", "110_health_people"),
-    "cave_in_dig_out": ("occasion", "a dwarf walled in by a cave-in; list empty (42 cave_in events in B trapped nobody)", "110_idle_rules"),
     "cavern_logging": ("gated", "wood short, but a beast unseen below stops it (\"no cavern tree is marked while it lives\"); also needs cavern trees in reach (0)", "item10"),
     "cavern_logging_stop": ("gated", "undoes cavern_logging marks; none were ever made", "item10"),
     "cavern_openings": ("map", "a cavern entrance with a door spot; openings are stairs and well shafts, where walls and doors cannot stand", "item7"),
@@ -170,14 +182,11 @@ WAITS = {
     "drop_keep": ("off", "drop_on False", "106_drop"),
     "drop_parts": ("off", "drop_on False", "106_drop"),
     "dump": ("occasion", "only while the overseer calls the game slow; and \"destroy\" makes disposal place the dump", "disposal_fixes"),
-    "envoy": ("off", "missions_other_goals False, so no other errands are asked", "106_missions"),
     "excess_shops": ("occasion", "only over 2 soap makers or 2 screw presses", "planner"),
     "expel": ("character", "only in Growth \"shrink\" mode; goal here is expand", "planner"),
     "export": ("held", "held at the cycle's action limit when proposed on 24 Dec; mostly no caravan agreement asks for a makeable good", "world"),
-    "farms_field": ("gated", "\"a field for other drinks waits: Agitated Raven is about\": birds nobody hunts block it", "1091_society"),
     "farms_mode": ("settled", "mode message only", "106_farms"),
     "fat_ban": ("shadowed", "meal_drink shares its cooldown; needs soap low and fat in store with infected at once", "109_s2_hospital"),
-    "fire_guard": ("occasion", "a fire within fire_guard_near tiles of a dwarf", "110_idle_rules"),
     "flood": ("map", "2+ wet dwarves beside an open cistern; no cistern", "r35_mil"),
     "food_standing": ("settled", "game's kitchen/butcher standing orders already on", "provisions"),
     "free_miners": ("occasion", "only when miners are kept from digging with food short", "1091_loops"),
@@ -238,17 +247,13 @@ WAITS = {
     "meeting": ("occasion", "a diplomat's meeting screen never stood open when read; the 160 journalled meetings close by themselves", "1091_moods"),
     "miasma_refuse": ("settled", "the refuse pile already lies outside", "syndromes"),
     "minds_silk": ("shadowed", "a silk web supply with cloth short; homes_sew and minds_cloth use plant cloth", "1072_minds"),
-    "mission_opts": ("settled", "mode message only", "106_missions"),
     "mission_pets": ("occasion", "squads kept home only by their pets", "r47_raids"),
     "mission_way": ("shadowed", "a mission waiting behind shut gates; open_gates and way_out handle it", "r47_mission_send"),
     "mood_guard": ("settled", "mode message only", "109_moodguard"),
     "mood_opts": ("settled", "mode message only", "106_moods"),
-    "near_gates_refresh": ("occasion", "strays while the near-gates burrow is on (12 short spells); acted in the earlier 5 Dec run", "1063_beast"),
     "necro_corpses": ("occasion", "a necromancer siege; none", "captives"),
     "pair_chairs": ("settled", "0 lone chairs left in the taverns with chairs (4 and 20); A's oldest tavern has no chair at all", "item39_refusals"),
     "paper_pile": ("settled", "a sheet pile exists (feeder made it)", "item5_sheets"),
-    "patient_water": ("shadowed", "the action thirst_patient was done 127 times by rule thirst; this feature rule found nobody left", "1092_patient_water"),
-    "petition_build": ("character", "all 122 petitions declined, so nothing agreed waits to be built", "planner"),
     "petition_retarget": ("character", "as petition_build", "planner"),
     "pit_prisoners": ("character", "prisoners \"keep\" in the Rules; caged list empty", "captives"),
     "prisoner_pit": ("character", "as pit_prisoners", "captives"),
@@ -258,7 +263,6 @@ WAITS = {
     "quick_temple": ("shadowed", "a real temple was dug first (homes_temple); quick_tavern acted", "planner"),
     "reanimation": ("occasion", "no reanimating ground here", "110_idle_rules"),
     "recovery_migrants": ("shadowed", "recovery ends or waves come first; migrant_call and migrant_drought made the 12 calls", "106_trade"),
-    "redig": ("occasion", "no project lost its marks", "110_idle_rules"),
     "renewal_switch": ("settled", "mode message only", "109_s15_renewal"),
     "rescue_labor": ("settled", "everybody rescues (\"EverybodyDoesThis\")", "threats"),
     "reserve_storage": ("character", "a high Stockpile slider", "item5_hermit"),
@@ -289,7 +293,7 @@ WAITS = {
     "thief_watch": ("occasion", "a thief seen in a crowd of visitors", "k48_thieves_crowd"),
     "traction_rest": ("occasion", "nobody waits for traction", "small_open"),
     "training_squad": ("character", "Welfare over a floor; -40 here", "r47_training"),
-    "tree_autochop": ("off", "tree_irritation_on False", "1091_tree_irritation"),
+    "tree_autochop": ("occasion", "DFHack's autochop found on in savage land (its switch tree_irritation_on is on); the AI leaves it off", "1091_tree_irritation"),
     "uniform_adopt": ("settled", "every AI squad carries the AI's uniform", "planner"),
     "unsuspend": ("occasion", "an AI order whose job a workshop suspended", "planner"),
     "vault_open": ("settled", "the game-side watch lets the weres out itself", "106_weres"),

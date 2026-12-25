@@ -4,7 +4,6 @@ from __future__ import annotations
 PACKAGE = "8.3-8.5"
 SWITCH = "glass_uses_on"
 TITLE = "Magma, power and mist led safely; glass and obsidian made"
-POWER_STAGES = ("planned", "digging", "building", "linking", "running")
 
 
 def _at(r, *keys):

@@ -207,7 +207,7 @@ def _():
                    ["get_orders", "act_work_order", "orphan_jobs", "act_tool"]   # (0.105.119) -orders-jobs
                    if stem == "ai-bridge-orders" else
                    ["parse_plan", "parse_floor", "act_import_orders", "act_seed_reserve", "slaughter_pick_mood",
-                    "act_display_artifact", "kitchen_hold", "send_mission_rules"]):
+                    "act_place_display", "kitchen_hold", "send_mission_rules"]):
             assert f"{fn}:function" in g, (stem, fn)
         if stem == "ai-bridge-orders":
             assert env.REPORT_PART_LOCALS is None and env.ACTIONS_PART_LOCALS is None   # none shared

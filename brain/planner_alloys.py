@@ -70,7 +70,6 @@ VALUE_ALLOYS = ("ROSE_GOLD", "STERLING_SILVER", "ELECTRUM", "BLACK_BRONZE", "BIL
 VANILLA_VALUES = {"COPPER": 2, "TIN": 1, "BISMUTH": 1, "ZINC": 2, "SILVER": 10, "GOLD": 30,
                   "BRONZE": 5, "BISMUTH_BRONZE": 6, "BRASS": 7, "ELECTRUM": 20, "BILLON": 7,
                   "BLACK_BRONZE": 11, "ROSE_GOLD": 20, "STERLING_SILVER": 20}
-IRON_METALS = ("IRON", "PIG_IRON", "STEEL")
 # (fix41) the bronze's parts that are not copper: gear metal while the fort alloys bronze
 BRONZE_PARTS = ("TIN", "BISMUTH")
 

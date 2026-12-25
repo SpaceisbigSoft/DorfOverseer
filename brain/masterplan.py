@@ -1009,7 +1009,6 @@ def note_stairwell(memory, district: str, x: int, y: int) -> None:
 # stands the deep districts' new levels go under it (deep_band).
 CROSS_VERTICALITY = 100    # the Deep mine is 120
 DEEP_BAND = 6              # levels of the band under the crossing
-DEEP_CLEAR = 2             # rock levels between the cavern's layer and the band (lua/ai-descent.lua BELOW_ROCK)
 
 
 def crosses_caverns(traits: dict | None) -> bool:
@@ -1046,7 +1045,7 @@ def cavern_to_cross(memory) -> dict | None:
 
 def deep_band(memory, kind: str, bottom: int, next_top: int | None = None, height: int = DEEP_BAND) -> dict | None:
     """(0.105.47) Where a level of this kind goes under the crossing: the
-    band from `bottom` (the crossing's lowest step, DEEP_CLEAR under the
+    band from `bottom` (the crossing's lowest step, 2 levels of rock (lua/ai-descent.lua BELOW_ROCK) under the
     cavern's layer) `height` levels down, kept CAVERN_MARGIN over the next
     deep layer; the level used least so far, the highest first (the band
     fills from the stair down). {elev_lo, elev_hi, elev_target, extend,

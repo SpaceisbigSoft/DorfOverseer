@@ -49,7 +49,7 @@ __all__ = ["SEAL_WAIT_TICKS", "SEAL_QUIET_TICKS", "seal_book", "beast_far_side",
            "great_on_map", "far_side_refused", "wait_since", "quiet_left", "note_seen", "unseen_flier_walks",
            "DESTROYER_ALARM_TILES", "beast_destroyer", "seal_may_not_hold",
            "RECALL_TICKS_NEAR", "RECALL_TICKS_FAR", "RECALL_NEAR_TILES", "RECALLING", "recall_ticks",
-           "recall_refused", "recall_words", "NOT_HELD", "not_held_refused"]
+           "recall_refused", "NOT_HELD", "not_held_refused"]
 
 SEAL_WAIT_TICKS = 200       # a far-side refusal this old: sealed with shut_out (lua SEAL_WAIT_TICKS)
 SEAL_QUIET_TICKS = 400      # the seal opens no sooner after the last great danger was on the map
@@ -229,26 +229,6 @@ def not_held_refused(memory, now=None) -> int:
     if keys and isinstance(now, int):
         seal_book(memory)["not_held"] = now
     return len(keys)
-
-
-def recall_words(result: dict) -> str:
-    """(fb-round) A seal result's recall line: who was called up, how many
-    were still below at the lock, how long the seal waited ("" if none)."""
-    r = _d(_d(result).get("recall"))
-    if not r:
-        return ""
-    names = [str(x) for x in _l(r.get("names")) if x][:4]
-    out = f"{r.get('below', 0)} citizen(s) in the caverns called up"
-    if names:
-        out += f" ({', '.join(names)})"
-    if _num(r.get("waited")):
-        out += f", the seal waited {int(r['waited'])} ticks"
-    if r.get("lock_why"):
-        out += f" ({r['lock_why']})"
-    left = _d(result).get("left_below")
-    if _num(left) and left:
-        out += f"; {int(left)} still below at the lock, let back in by their gate once the caverns hold no great danger"
-    return out
 
 
 def note_seen(memory, now) -> None:

@@ -235,19 +235,5 @@ def _():
         assert j["real_day"] == "2026-11-21" and j["pc_today"] == j["tokens"], j
 
 
-@test("journal: tokens_by_fort_day sums reviews and stories per fort per real day, ignoring the rest")
-def _():
-    lines = [{"time": "2026-11-21T10:00:00", "fort": "A#1", "kind": "review", "tokens": 5000},
-             {"time": "2026-11-21T11:00:00", "fort": "A#1", "kind": "review", "tokens": 4000},
-             {"time": "2026-11-21T12:00:00", "fort": "A#1", "kind": "story", "tokens": 900},
-             {"time": "2026-11-22T00:10:00", "fort": "A#1", "kind": "review", "tokens": 100},
-             {"time": "2026-11-21T10:00:00", "fort": "B#2", "kind": "review", "tokens": 7000},
-             {"time": "2026-11-21T10:00:00", "fort": "B#2", "kind": "review_skipped", "estimate": 9000},
-             {"time": "2026-11-21T10:00:00", "fort": "B#2", "kind": "review", "tokens": "lots"},
-             "junk", None]
-    assert tokens.tokens_by_fort_day(lines) == {("A#1", "2026-11-21"): 9900, ("A#1", "2026-11-22"): 100,
-                                                ("B#2", "2026-11-21"): 7000}
-
-
 if __name__ == "__main__":
     finish()

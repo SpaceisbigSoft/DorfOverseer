@@ -63,7 +63,7 @@ end
 local function uses(zone, squad_id)
     for _, info in ipairs(zone.squad_room_info) do
         if info.squad_id == squad_id then
-            -- (0.109.5) a row with every use off is one DFHack left behind (ai-military-duty room_used)
+            -- (0.109.5) a row with every use off is one DFHack left behind (ai-military-duty zone_squads)
             local ok, w = pcall(function() return info.mode.whole end)
             return not (ok and w == 0)
         end

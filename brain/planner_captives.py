@@ -46,11 +46,9 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core import PLANNER_CONFIG, Proposal, TICKS_PER_DAY, abs_tick, can_fight, player_rules, reachable_threats, _traits
 
-__all__ = ["CAPTIVES_KEYS", "decide", "_captives_rule", "_necro_rule", "note_captives", "undead_odds"]
+__all__ = ["decide", "_captives_rule", "_necro_rule", "note_captives", "undead_odds"]
 
 # (the tuning numbers are in PLANNER_CONFIG, brain/planner_config.py: pit_*, undead_*, necro_*)
-CAPTIVES_KEYS = ("pit_min_drop", "pit_batch", "undead_overwhelm_min", "undead_per_soldier",
-                 "undead_per_soldier_raiser", "necro_corpses_min", "necro_tower_near")
 
 YEAR = 336 * TICKS_PER_DAY
 

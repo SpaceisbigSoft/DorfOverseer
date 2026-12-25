@@ -85,19 +85,6 @@ def brewable_counts(s: dict) -> tuple[int, int]:
     return int(st.get("plants") or 0), int(st.get("plant_growths") or 0)
 
 
-def brew_recipe(s: dict) -> str | None:
-    """(13c) The brew recipe a still can do now: from plants if any can be
-    brewed, else from fruit, else None. (0.105.23) From fruit when there is
-    more of it than of plants: B (the Monastery) had 4 brewable plants, and a
-    brew of 10 from plants found 4 and stood still."""
-    plants, fruit = brewable_counts(s)
-    # (an older bridge's raw growths are mostly leaves, not fruit: plants first then)
-    counted = isinstance(_d(s.get("supplies")).get("brewable_plants"), int)
-    if plants > 0 and (plants >= fruit or not counted):
-        return "brew_drink"
-    return "brew_drink_from_fruit" if fruit > 0 else None
-
-
 def _watchdog_notes(s: dict, memory, cfg: dict, notes: list) -> None:
     """Work that has stopped without anyone saying so (0.48's fort: smelting
     orders that could never start, crafts the trade code couldn't see):

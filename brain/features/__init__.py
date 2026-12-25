@@ -70,7 +70,6 @@ KEYS = {"name": str, "config": dict, "rules": (list, tuple), "classes": dict, "s
         "themes": dict, "emergency": (list, tuple, set, frozenset), "no_cooldown": (list, tuple, set, frozenset),
         "limit_exempt": (list, tuple, set, frozenset), "note_cycle": None, "record": None, "journal": None,
         "off": None}
-HOOKS = ("note_cycle", "record", "journal")
 EXT_WARN = 4096                  # the contract: a feature's memory stays under this (said when over)
 EXT_BYTES = 32768                # the cap, for a runaway only: past it an update is refused (_settle)
 

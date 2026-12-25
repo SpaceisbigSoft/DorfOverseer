@@ -9,8 +9,7 @@ hero. F lost its last 4 to two visiting humans. A (R-AD item 9):
 `artifact_display` hit a Lua error 45 times (df.job_item_ref.T_role).
 
 Tested here:
-  * lua/ai-artifacts.lua: display_artifact uses df.job_role_type.Hauled (no
-    T_role) and makes no job when the role is missing; the report marks an
+  * lua/ai-artifacts.lua: (display_artifact and its job went in 0.112) the report marks an
     artifact a figure from afar claims (remote_claims: `sought`) and counts
     the artifacts at risk.
   * brain/planner_visitors.py: while a claimed or sought artifact is in the
@@ -286,31 +285,6 @@ def display_setup(lua, env, w):
     return z, d, it
 
 
-@test("lua: display_artifact in DFHack 53.17 (df.job_role_type.Hauled, no df.job_item_ref.T_role): the job is "
-      "made with the hauled role (A: 45 Lua errors at ai-artifacts.lua:562)")
-def _():
-    need_lua()
-    lua, env, w = art_world(job_role=True, t_role=False)
-    _, d, it = display_setup(lua, env, w)
-    r = env.display_artifact(T(lua, {"item_id": it.id, "building_id": d.id}), False)
-    assert r.ok is True, dict(r)
-    job = w.jobs[1]
-    assert job["items"][1][2] == "Hauled" and job.job_type == "PutItemOnDisplay"
-
-
-@test("lua: no hauled role in this DF at all: refused before any job is made (none left allocated)")
-def _():
-    need_lua()
-    lua, env, w = art_world(job_role=False, t_role=False)
-    _, d, it = display_setup(lua, env, w)
-    made = []
-    lua.execute("local env, made = ...; local new = env.df.job.new; "
-                "env.df.job.new = function(...) made[#made + 1] = 1; return new(...) end", env, made)
-    r = env.display_artifact(T(lua, {"item_id": it.id, "building_id": d.id}), False)
-    assert r.rejected and "hauled job role" in r.error, dict(r)
-    assert len(list(w.jobs.keys())) == 0
-
-
 @test("lua: the report marks an artifact a figure from afar claims (`sought`, remote_claims) and counts the "
       "artifacts at risk (claimed by a civ or a figure); they sort before the rest")
 def _():
@@ -450,9 +424,6 @@ def _():
     assert code_has(br, "pcall(function() reqscript('ai-threats').note_report(ev, txt) end)")
     assert code_has(rep, "elseif dfhack.units.isDanger(u) or turned or cursed_threat then")   # (r34b) + a were outsider
     assert code_has(rep, "turned = turned or nil,")
-    art = (LUA_DIR / "ai-artifacts.lua").read_text(encoding="utf-8")
-    assert code_has(art, "dfhack.job.attachJobItem(job, it, role, -1, -1)")
-    assert not code_has(art, "df.job_item_ref.T_role.Hauled")
 
 
 if __name__ == "__main__":

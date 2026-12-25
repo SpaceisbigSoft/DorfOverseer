@@ -648,7 +648,6 @@ def _():
     p = []
     PF._grove_rule(s, CFG, 20, p, n)
     assert p == []
-    assert "trees:" in PF.forestry_line(s)
 
 
 # --- 5. leather armour (lua) ------------------------------------------------------------------

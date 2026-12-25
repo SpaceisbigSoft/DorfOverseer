@@ -18,7 +18,6 @@ ACTIONS = {
     set_rules = act_set_rules,           -- (0.105.20) logs/rules-request.json
     apply_preset = act_apply_preset,     -- (0.105.4) keeper.py --preset
     census = act_census,
-    clear_webs = act_clear_webs,
     remove_webs = act_remove_webs,       -- (0.105.3)
     scrub_dead_units = act_scrub_dead_units,
     scan_entrances = act_scan_entrances,
@@ -477,7 +476,6 @@ ACTIONS = {
     end,
     -- (item 12) the artifacts shown: display furniture in the AI's rooms, an artifact put on it (lua/ai-artifacts.lua)
     place_display = act_place_display,
-    display_artifact = act_display_artifact,
     -- (D0) the Design track: a landmark's sites, its drawing built, its next stage (ai-bridge-design.lua)
     blueprint_sites = act_blueprint_sites,
     build_blueprint = act_build_blueprint,
@@ -633,11 +631,6 @@ ACTIONS = {
             return reject('build_killzone: drawbridge is true or false')
         end
         return reqscript('ai-killzone').build_killzone(id, n, kind, a.drawbridge == true, a.dry_run == true)
-    end,
-    reset_cage_traps = function(a)
-        local id = math.tointeger(tonumber(a.entrance_id))
-        if not id then return reject('reset_cage_traps needs entrance_id') end
-        return reqscript('ai-killzone').reset_cage_traps(id, a.dry_run == true)
     end,
     -- (0.105.46, I4) a migrant wave called to a fallen fort DF sends none to
     -- (DFHack's force Migrants; lua/ai-recovery.lua, brain/planner_recovery.py)
@@ -846,7 +839,7 @@ for _, name in ipairs({
     'accept_cups', 'add_doctor_post', 'allow_burial', 'answer_meeting', 'apply_preset', 'approve_orders',
     'assign_kit', 'assign_quivers', 'assign_weapons', 'bench_jobs', 'bootstrap_chair', 'break_fights',
     'fight_watch',   -- (item1) its dry run says what it would do and changes nothing
-    'build_crossing', 'build_gatehouse', 'calm_burrow', 'clear_orphan_jobs', 'clear_webs', 'close_meeting',
+    'build_crossing', 'build_gatehouse', 'calm_burrow', 'clear_orphan_jobs', 'close_meeting',
     'cut_entrance', 'dig_stairwell', 'fire_guard', 'fix_gear_gaps', 'free_slabs', 'free_stray_gear',
     'gate_dogs', 'guard_gate', 'hospital_burrow', 'house_dwarves', 'furnish_liked', 'join_levels', 'keep_mousers',
     'kitchen_fat', 'kitchen_drinks', 'kitchen_cheap', 'seed_reserve', 'ledger_set', 'location_access', 'mark_run', 'mood_free_items', 'moon_cell', 'nest_boxes',
@@ -894,9 +887,9 @@ for _, name in ipairs({
     'cavern_logging', 'keep_grove', 'bench_caps',   -- (item10) each dry run counts and changes nothing
     -- (0.105.41, item 11) each dry run counts (and names) and changes nothing
     'clean_contaminants', 'quarantine_syndromes', 'clear_miasma',
-    'place_display', 'display_artifact',   -- (item 12) each dry run checks and returns before it builds or makes a job
+    'place_display',   -- (item 12) each dry run checks and returns before it builds or makes a job
     'hunt_send', 'hunt_recall',   -- (0.105.45) each dry run checks the target and squads, and gives no order
-    'build_killzone', 'reset_cage_traps',   -- (0.105.45) each dry run plans (or counts) and places nothing
+    'build_killzone',   -- (0.105.45) each dry run plans (or counts) and places nothing
     'thirst_unforbid',   -- (0.105.46, I2) its dry run counts the drinks and lets none go
     'forbid_secrets',    -- (0.105.95) its dry run changes no flag
     'thirst_way', 'thirst_patient', 'thirst_probe',   -- (R1 g2) each dry run plans or counts and changes nothing

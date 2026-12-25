@@ -245,11 +245,9 @@ def _():
     assert acts and acts[0]["guard"] is True and acts[0]["count"] == 1, acts
 
 
-@test("may_draft, by the report; the bridge is told the switch")
+@test("the bridge is told the switch")
 def _():
     s = fort_a()
-    assert AS.may_draft(s, RUN["military"]["draft_ids"][0]) is True and AS.may_draft(s, 16785) is False
-    assert AS.may_draft({"military": {}}, 1) is None
     p = []
     AS.army_mode(s, CFG, p)
     assert p == []

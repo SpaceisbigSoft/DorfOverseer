@@ -17,6 +17,7 @@ import calibrate
 import customs
 import learning
 import memstore
+from backends import backoff_active, backoff_state, note_failure, note_success, safe_error as _scrub  # noqa: F401
 from planner import PLANNER_CONFIG, TICKS_PER_DAY, Memory, Proposal, abs_tick, level_refused
 from strategist import (check_answer, detect, instructions, review_message, shown_rules, seen_actions,
                         strategist_orders)
@@ -522,58 +523,6 @@ def maybe_review(state: dict, memory: Memory, bank: TokenBank, backend, bridge_i
                                  "blueprint": answer.blueprint is not None,
                                  "reasons": [planner_design.reason_text(x) for x in answer.blueprint_reasons]}
     return out
-
-
-def _scrub(e) -> str:
-    """(r4 W3) Error text with any API key removed (backends.scrub)."""
-    try:
-        from backends import scrub
-        return scrub(e)
-    except Exception:  # noqa: BLE001
-        return "(error text withheld)"
-
-
-def backoff_active(memory, now: int) -> dict | None:
-    """(r4 W2) The back-off record while it still runs (any AI call waits), else None."""
-    bo = backoff_state(memory)
-    u = bo.get("until")
-    return bo if isinstance(u, int) and bo.get("fails") and now < u else None
-
-
-def backoff_state(memory) -> dict:
-    """(r4 k2, B8) The back-off record ({} when the last call worked)."""
-    bo = getattr(memory, "ai_backoff", None)
-    return bo if isinstance(bo, dict) else {}
-
-
-def note_failure(memory, now: int, e: BaseException) -> dict:
-    """(r4 k2, B8) A failed call: counted, and the next try waits first_days,
-    doubling with each failure in a row up to max_days; a rate or usage limit
-    waits at least limit_days."""
-    from backends import is_rate_limit
-    cfg = PLANNER_CONFIG
-    first = max(1, int(cfg.get("r4k2_backoff_first_days", 2) or 1))
-    most = max(first, int(cfg.get("r4k2_backoff_max_days", 28) or first))
-    prev = backoff_state(memory)
-    fails = int(prev.get("fails") or 0) + 1 if isinstance(prev.get("fails"), int) else 1
-    limited = is_rate_limit(e)
-    wait = min(most, first * 2 ** min(fails - 1, 20))
-    if limited:
-        wait = max(wait, min(most, int(cfg.get("r4k2_backoff_limit_days", 7) or 0)))
-    overage = getattr(e, "overage", False) is True
-    if overage:
-        wait = most          # (r4 merge) extra usage in play: off for the longest wait; the player looks
-    bo = {"fails": fails, "wait_days": wait, "until": now + wait * TICKS_PER_DAY, "since": prev.get("since", now),
-          "rate_limited": limited, "overage": overage, "error": f"{type(e).__name__}: {_scrub(e)}"[:200]}
-    memory.ai_backoff = bo
-    return bo
-
-
-def note_success(memory) -> dict | None:
-    """(r4 k2, B8) A call that worked ends the back-off; returns what it was."""
-    bo = backoff_state(memory)
-    memory.ai_backoff = {}
-    return {"fails": bo["fails"], "since": bo.get("since")} if bo.get("fails") else None
 
 
 def _action_words(a: dict) -> str:

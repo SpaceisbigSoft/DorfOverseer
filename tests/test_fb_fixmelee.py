@@ -104,7 +104,6 @@ def _():
     assert m.fight["melee"] is True and m.fight["ids"] == [900]
     assert PBP.fight_on(s, m, {"fight_freeze_days": 3}, {900})
     assert not PBP.fight_on(s, m, {"fight_freeze_days": 3}, {901})          # another beast
-    assert PBP.melee_on(s, {900}) and not PBP.melee_on(ffort(FB, 1.5), {900})
     assert not PBP.fight_on(later(s, 4), m, {"fight_freeze_days": 3}, {900})   # over 3 days
     m2 = Memory()
     _note_fight(s, m2, [FB])                                              # a ranged record

@@ -27,7 +27,7 @@
      one behind the AI's seal is judged (a win: the seal's kill plan's).
   5. residency: a neutral fort (Outsiders between the stances) answered no
      petition to stay (E 30 waiting up to 78 days, F 10): declined after
-     `r2h7_residency_neutral_days`.
+     its days (gone with the setting in 0.112).
 
     python tests/test_r2_h7.py
 """

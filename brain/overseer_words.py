@@ -198,7 +198,6 @@ SHORT_WORDS = {
     "invite_beast": "set one of the world's forgotten beasts down in the cavern beyond the AI cavern way (the Rules' test switch, once)",   # (0.105.142)
     "build_killzone": "set traps in the narrow way in behind a gate or cavern opening, and a drawbridge",   # (0.105.45)
     "cavern_way": "the guarded cavern way: dig it a step, or open or shut its gate",   # (item3)
-    "reset_cage_traps": "see that the kill zone's full cage traps can be emptied and loaded again",
     "squad_barracks": "give a squad its barracks",
     "open_trade": "open the trade screen at the depot",
     "close_trade": "close the trade screen",
@@ -234,7 +233,6 @@ SHORT_WORDS = {
     "cut_entrance": "hatches on the stairs down from a wide opening",
     "farm_thresholds": "set which crops the farms favour (autofarm)",
     "pull_gate": "pull the AI gate lever",
-    "clear_webs": "clear the spider webs",  # (0.104.116)
     "remove_webs": "remove spider webs far from the fort",  # (0.105.3)
     "mood_shelter": "let a strange mood's workshop and materials into the shelter",  # (0.105.47, J1)
     "hospital_release": "give a strange mood the hospital's thread or cloth (or put the hospital's quotas back)",  # (item2)
@@ -275,7 +273,6 @@ SHORT_WORDS = {
     "relieve_haulers": "take key workers (or the AI's extra haulers) off hauling, or give it back",
     "paint_traffic": "mark high traffic on the AI's corridors and stairs, low on its rooms and fields",  # (0.105.41)
     "place_display": "build a pedestal or display case in one of the AI's temples, libraries, taverns or halls",  # (item 12)
-    "display_artifact": "put one of the fort's artifacts on display behind doors",
     "hunt_send": "hunt: send squads after a beast or an enemy",   # (0.105.45)
     "hunt_recall": "hunt back: call the hunting squads home",    # (0.105.45)
     "call_migrants": "call a migrant wave (DFHack's force Migrants) to a fallen fort DF sends none to",  # (0.105.46, I4)

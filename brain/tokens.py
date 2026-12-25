@@ -221,22 +221,6 @@ def pc_add_today(today: date, used: int, fort: str | None = None) -> None:
         pass
 
 
-def tokens_by_fort_day(entries) -> dict:
-    """(r4 k3) Journal lines -> {(fort, real day): tokens}: every review, design
-    call and chronicle story that spent tokens ("tokens" on a review or story
-    line, "time" the real-world time the journal stamps)."""
-    out: dict = {}
-    for e in entries or []:
-        if not isinstance(e, dict) or e.get("kind") not in ("review", "story"):
-            continue
-        t = e.get("tokens")
-        if isinstance(t, bool) or not isinstance(t, (int, float)) or t <= 0:
-            continue
-        day = str(e.get("time") or "")[:10]
-        k = (str(e.get("fort") or "?"), day)
-        out[k] = out.get(k, 0) + int(t)
-    return out
-
 TICKS_PER_DAY = 1200
 TICKS_PER_MONTH = 28 * TICKS_PER_DAY
 TICKS_PER_YEAR = 12 * TICKS_PER_MONTH

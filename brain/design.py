@@ -29,7 +29,6 @@ import culture
 
 MODES = ("scripts", "guided", "architect")
 HALLS = tuple(culture.HALLS)               # plain rounded pillared + octagonal round cruciform nave
-NEW_HALLS = ("octagonal", "round", "cruciform", "nave")
 MOTIFS = ("spiral", "ring", "cross", "star", "axe", "hammer", "shield", "tree", "wave", "flame",
           "mountain", "sun", "moon", "eye", "serpent", "key", "none")
 FORMS = ("rows", "ring", "cross", "spiral", "star", "wave")

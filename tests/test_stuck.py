@@ -538,14 +538,14 @@ def _():
     assert mine(p) == [] and "3 like it retired this year already" in n[0], n
 
 
-@test("brain: the sweep's limit a cycle, one note a thing, the notes capped; the soak count and past_count")
+@test("brain: the sweep's limit a cycle, one note a thing, the notes capped; the soak count")
 def _():
     rows = [dict(LEVER, id=i, key=f"lever:{i}") for i in range(1, 10)]
     m = Memory()
     p, n = run(state(rows), m)
     assert len(mine(p)) == PLANNER_CONFIG["stuck_sweep_actions_max"]
     assert len(n) == PLANNER_CONFIG["stuck_sweep_notes_max"] + 1 and "3 more thing(s)" in n[-1], n
-    assert PS.soak_summary(m) == {"past": 9, "kinds": {"lever": 9}} and PS.past_count(m) == 9
+    assert PS.soak_summary(m) == {"past": 9, "kinds": {"lever": 9}}
     assert PS.soak_summary(Memory()) is None
 
 

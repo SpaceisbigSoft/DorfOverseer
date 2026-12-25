@@ -163,14 +163,6 @@ local function drink_groups()
     return out, dm, wl, wz
 end
 
-local function shape_name(x, y, z)
-    local ok, sh = pcall(function()
-        local tt = dfhack.maps.getTileType(x, y, z)
-        return df.tiletype_shape[df.tiletype.attrs[tt].shape]
-    end)
-    return ok and sh or nil
-end
-
 -- The gate pieces the AI shut itself (ai-gates' GATES.mine, by building id),
 -- and whether the gates are shut against enemies now.
 local function gates_facts()

@@ -36,14 +36,13 @@ from quirks import has_rule
 from digest import _d, _l
 from planner_core import *  # noqa: F401,F403
 
-__all__ = ["HALL_STAGES", "HALL_OPEN", "KEEP_OPEN", "HALL_MAX_INTERIOR", "SOIL_FLOOR_KINDS",
+__all__ = ["HALL_OPEN", "KEEP_OPEN", "HALL_MAX_INTERIOR", "SOIL_FLOOR_KINDS",
            "construct_quiet", "hall_kind", "hall_status", "keep_wanted", "keep_open", "hall_open",
            "keep_failures", "planned_constructions", "hall_next", "hall_opts", "hall_blocks_needed", "_hall_rule", "_construction_blocks_rule",
            "wings_wanted", "_wings_rule", "cavern_wall_style", "soil_floor_wanted", "_soil_floor_rule",
            "note_construct_cycle", "note_construct", "construct_memory"]
 
-# The hall's stages (lua/ai-builder-halls.lua place_hall), in order.
-HALL_STAGES = ("clearing", "walls", "floor", "roof", "furnish", "zone", "done")
+# The hall's stages (lua/ai-builder-halls.lua place_hall), in order: clearing, walls, floor, roof, furnish, zone, done.
 # A project "builds" (one at a time) from its clearing to its roof.
 HALL_OPEN = ("clearing", "walls", "floor", "roof")
 KEEP_OPEN = ("clearing", "walls", "stair", "roof")

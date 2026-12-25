@@ -636,7 +636,6 @@ CACHE_INVALIDATES.place_siege_shop = {'siege'}
 CACHE_INVALIDATES.build_killzone = {'killzones', 'siege'}   -- (0.105.45) the zone read again after each step
 CACHE_INVALIDATES.clear_miasma = {'disposal'}   -- (0.105.41, item 11) items marked for the dump
 CACHE_INVALIDATES.place_display = {'artifacts'}      -- (item 12)
-CACHE_INVALIDATES.display_artifact = {'artifacts'}
 CACHE_INVALIDATES.forbid_secrets = {'artifacts'}     -- (0.105.95)
 -- (fix41) a kitchen's or still's feeder pile is a food pile, and a storage
 -- level's furnish step lays its food piles: the food store read again

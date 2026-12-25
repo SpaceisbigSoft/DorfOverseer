@@ -28,7 +28,7 @@ from ruler_turn import ROW_KINDS
 from ruler_push import (STANCE_BUNDLES, can_begin, decree_step, dispatched, push, stance_traits)  # noqa: F401
 
 __all__ = ["RULER_CONFIG", "ROW_KINDS", "CRAFTS", "MEASURES", "menu", "decrees", "decree_seen", "value", "values",
-           "flags", "slice_", "push", "decree_step", "dispatched", "STANCE_BUNDLES", "stance_traits", "ROOM_NAMES"]
+           "flags", "slice_", "push", "decree_step", "dispatched", "STANCE_BUNDLES", "stance_traits"]
 
 HALLS = ("temple", "jail", "archery", "library", "tavern", "dining", "bedrooms", "craft")
 STOPS = ["danger_long", "owner_off", "food_low", "drink_low", "deaths"]
@@ -58,7 +58,6 @@ CRAFTS = {
 }
 FORGE_PEOPLE = 50
 SUITS_STEP = 5            # fewer suits than this are no work worth a season
-ROOM_NAMES = {"bedroom": "bedroom", "tomb": "tomb", "dining": "dining room", "office": "office"}
 
 
 def _limit(cfg, key):

@@ -98,10 +98,6 @@ MEASURES = measures_for(3)
 DIRECTIONS = ("lower", "higher")
 
 
-class SpecError(ValueError):
-    pass
-
-
 # ----------------------------------------------------------------- the spec
 
 def load_spec(path) -> dict:

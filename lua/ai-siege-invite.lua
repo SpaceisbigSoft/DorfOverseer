@@ -112,11 +112,6 @@ function rank_civs(rows, tried_before)
     return out
 end
 
--- (0.105.122's name) the civ ranked first
-function pick_civ(rows)
-    return rank_civs(rows)[1]
-end
-
 local function invite_event_type()
     for _, n in ipairs(INVITE_EVENTS) do
         local ok, v = pcall(function() return df.timed_event_type[n] end)

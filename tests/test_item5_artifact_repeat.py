@@ -115,33 +115,6 @@ def lua_world():
     return TA, lua, env, w, d, it
 
 
-@test("lua: no second put-on-display job while one waits for the item (ok, already); a job gone: a new one, the "
-      "tries counted; the report says waiting, then gone")
-def _():
-    need_lua()
-    TA, lua, env, w, d, it = lua_world()
-    go = lambda: TA.py(env.display_artifact(TA.T(lua, {"item_id": it.id, "building_id": d.id}), False))  # noqa: E731
-    r = go()
-    assert r["ok"] and not r.get("already") and r["tries"] == 1, r
-    first_job = r["job_id"]
-    rep = TA.py(env.report())
-    row = [a for a in rep["artifacts"] if a["item_id"] == it.id][0]
-    assert row["why_not"][0] == "job_pending" and row["display"]["pending"] is True, row
-    assert rep["counts"]["display_pending"] == 1
-    r = go()
-    assert r["ok"] and r["already"] and r["job_id"] == first_job and len(TA.py(w.jobs)) == 1, r
-    # the job cancelled: off the building, the item free again
-    d.jobs[1] = None
-    it.flags.in_job = False
-    rep = TA.py(env.report())
-    row = [a for a in rep["artifacts"] if a["item_id"] == it.id][0]
-    assert row["state"] == "loose" and row["why_not"][0] == "job_gone", row
-    assert "gone" in row["why"] and row["display"]["tries"] == 1 and row["display"]["pending"] is False, row
-    assert rep["counts"]["display_gone"] == 1
-    r = go()
-    assert r["ok"] and not r.get("already") and r["tries"] == 2 and r["job_id"] != first_job, r
-
-
 @test("lua: the reasons read: forbidden, held by someone, in a container, a book (a bookcase's), out of reach; "
       "the game unable to say: no reason, nothing breaks")
 def _():
@@ -159,18 +132,14 @@ def _():
     rows = {a["item_id"]: a for a in TA.py(env.report())["artifacts"]}
     assert rows[it.id]["why_not"] == ["in_container"], rows[it.id]
     env.dfhack["items"]["getContainer"] = None
-    TA.py(env.display_artifact(TA.T(lua, {"item_id": it.id, "building_id": d.id}), False))
-    d.jobs[1] = None
-    it.flags.in_job = False
     env.danger_spots = lua.eval("function() return {{x = 2, y = 2, z = 100}} end")
     rows = {a["item_id"]: a for a in TA.py(env.report())["artifacts"]}
-    assert rows[it.id]["why_not"] == ["job_gone", "near_danger"], rows[it.id]
+    assert rows[it.id]["why_not"] == ["near_danger"], rows[it.id]
 
 
 @test("lua source: the job list walk, the tries and the reasons guarded (pcall); under 60 KB")
 def _():
     assert "function display_jobs_by_item()" in LUA and "df.global.world.jobs.list" in LUA
-    assert "pcall(note_try, it.id, b.id, job.id)" in LUA and "pending_job(it, b, display_jobs_by_item(), d)" in LUA
     assert "pcall(why_not, it, st, d, by_item)" in LUA
     assert len(LUA.encode("utf-8")) < 60 * 1024
 

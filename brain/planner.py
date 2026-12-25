@@ -280,7 +280,7 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
                 # material's DRINK_MAT): region2's 325 growths were all leaves
                 # and the like, and the fruit order's jobs were cancelled
                 # ("Needs unrotten fermentable leaf or fruit") while drink fell.
-                # (0.105.33) brewable_counts, as brew_recipe reads them
+                # (0.105.33) brewable_counts, of both kinds
                 plants, fruit = brewable_counts(s)
                 # (0.99.3) one AI brew order per source at a time: the stills work
                 # through one, and the copies waiting their turn looked stuck, were

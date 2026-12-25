@@ -418,14 +418,8 @@ def _listening_pid(port: int, netstat_out: str) -> int | None:
     return None
 
 
-def _pids_of_exe(exe: str, run) -> list[int]:
-    """(0.105.48, K8) The process ids of the Dwarf Fortress whose .exe is `exe`
-    (PowerShell's Get-Process, as df_running): [] when none, or when it can't tell."""
-    return _exe_pids(exe, run) or []
-
-
 def _exe_pids(exe: str, run) -> list[int] | None:
-    """(0.105.48, K17) As _pids_of_exe, but None when it can't tell
+    """(0.105.48, K17) The process ids of the Dwarf Fortress whose .exe is `exe` (as df_running); None when it can't tell
     (PowerShell failed): "none running" and "unknown" differ for a launch."""
     try:
         r = run(["powershell", "-NoProfile", "-Command",

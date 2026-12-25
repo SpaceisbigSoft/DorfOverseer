@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 
-__all__ = ["BREATH_WEIGHT", "facts_mult", "squad_weights", "squad_split", "judge", "matchup", "fight_bar", "strike_bar", "weakened", "clusters", "groups_apart", "all_out", "siege_days", "losses_turned", "fire_breather", "melee_bar", "shoots", "ranged_only", "fight_bar_of", "beast_plan", "TACTICS", "fight_judged", "INSIDE_FLOOR", "inside_floor", "fight_or_hide"]
+__all__ = ["BREATH_WEIGHT", "facts_mult", "squad_weights", "squad_split", "judge", "matchup", "fight_bar", "strike_bar", "weakened", "clusters", "groups_apart", "all_out", "siege_days", "losses_turned", "fire_breather", "melee_bar", "shoots", "ranged_only", "fight_bar_of", "beast_plan", "fight_judged", "INSIDE_FLOOR", "inside_floor", "fight_or_hide"]
 
 # (0.105.45) a breath's weight against squads that close in (the highest of
 # its kinds counts): fire and dragonfire burn a squad in its armour, deadly
@@ -570,7 +570,6 @@ def losses_turned(squads: list, start: dict, cfg: dict) -> str:
 #   lure    the pocket's drawbridges shut it in (it avoids traps), then the crossbows.
 # The fight tactics wait until the squads are ready; meanwhile the beast is
 # kept sealed or lured, and what is missing is said.
-TACTICS = ("melee", "ranged", "cage", "lure")
 TACTIC_WORDS = {"melee": "the squads close in", "ranged": "crossbows from behind fortifications",
                 "cage": "a cage trap line (the lure pocket)", "lure": "lured into the pocket and shut in, then shot"}
 

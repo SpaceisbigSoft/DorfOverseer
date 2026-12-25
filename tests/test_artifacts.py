@@ -2,7 +2,7 @@
 a fake fort (the report: the artifacts and where each is, the AI's and the
 player's by the first id, the claims of other civs, the display furniture,
 the AI's rooms with their doors and open ways out; place_display only in the
-AI's rooms; display_artifact only the AI's loose artifact onto the AI's
+AI's rooms; show_artifact only the AI's loose artifact onto the AI's
 furniture with room, as DF's put-on-display job), the bridge's wiring, the
 guards that keep an artifact from being sold, melted, dumped or destroyed,
 and the brain (brain/planner_artifacts.py).
@@ -330,105 +330,6 @@ def _():
     assert py(env.place_display(T(lua, {"zone_id": z.id, "kind": "throne"}), False))["rejected"]
 
 
-@test("display_artifact: the AI's loose artifact onto the AI's built furniture with room: a put-on-display job "
-      "(the artifact hauled, the furniture its holder)")
-def _():
-    need_lua()
-    lua, env, w = world()
-    first(env, w, lua, 0)
-    temple(lua, w)
-    d = w.display(T(lua, {"x": 11, "y": 11}))
-    w.with_jobs(d)
-    reg = env.registry()
-    reg.displays[1] = d.id
-    w.site["ai-overseer/artifacts"] = reg
-    it = w.art(T(lua, {"id": 3}))
-    r = py(env.display_artifact(T(lua, {"item_id": it.id, "building_id": d.id}), True))
-    assert r["ok"] and r["dry_run"] and not py(w.jobs), r
-    r = py(env.display_artifact(T(lua, {"item_id": it.id, "building_id": d.id}), False))
-    assert r["ok"] and r["name"] == "Art3", r
-    job = w.jobs[1]
-    assert job.job_type == "PutItemOnDisplay" and job.pos.x == 11
-    assert job.refs[1][1] == "BUILDING_HOLDER" and job.refs[1][2] == d.id
-    assert job["items"][1][1].id == it.id and job["items"][1][2] == "Hauled"
-    assert d.jobs[1].id == job.id
-    # a pedestal holds one: the job waiting fills it
-    other = w.art(T(lua, {"id": 4}))
-    r = py(env.display_artifact(T(lua, {"item_id": other.id, "building_id": d.id}), False))
-    assert r["rejected"] and "holds 1" in r["error"], r
-
-
-@test("display_artifact: refused for the player's artifact, the player's furniture, unbuilt furniture, a carried, "
-      "forbidden or busy artifact, a plain item, a DF without the job")
-def _():
-    need_lua()
-    lua, env, w = world()
-    first(env, w, lua, 2)
-    temple(lua, w)
-    mine_d = w.display(T(lua, {"x": 11, "y": 11}))
-    theirs_d = w.display(T(lua, {"x": 12, "y": 11}))
-    unbuilt = w.display(T(lua, {"x": 13, "y": 11, "built": False}))
-    for b in (mine_d, theirs_d, unbuilt):
-        w.with_jobs(b)
-    reg = env.registry()
-    reg.displays[1] = mine_d.id
-    reg.displays[2] = unbuilt.id
-    w.site["ai-overseer/artifacts"] = reg
-    old = w.art(T(lua, {"id": 1}))
-    old.pos = T(lua, {"x": 3, "y": 3, "z": 100})
-    good = w.art(T(lua, {"id": 5}))
-    carried = w.art(T(lua, {"id": 6, "holder_u": {"id": 1}, "flags": {"artifact": True, "in_inventory": True}}))
-    forbidden = w.art(T(lua, {"id": 7, "flags": {"artifact": True, "forbid": True}}))
-    plain = w.tool("pedestal")
-
-    def go(item, b):
-        return py(env.display_artifact(T(lua, {"item_id": item.id, "building_id": b.id}), False))
-    assert "before the AI" in go(old, mine_d)["error"]
-    assert "no display furniture the AI placed" in go(good, theirs_d)["error"]
-    assert "not built" in go(good, unbuilt)["error"]
-    assert "carried" in go(carried, mine_d)["error"]
-    assert "forbidden" in go(forbidden, mine_d)["error"]
-    assert "no artifact" in go(plain, mine_d)["error"]
-    env.df.job_type.PutItemOnDisplay = None
-    assert "no put-on-display job" in go(good, mine_d)["error"]
-    assert not py(w.jobs)
-
-
-@test("(fix5) display_artifact: no hauler sent for an artifact near a danger or out of the citizens' reach "
-      "(or to a display out of reach); the game unable to say: as before")
-def _():
-    need_lua()
-    lua, env, w = world()
-    first(env, w, lua, 0)
-    temple(lua, w)
-    d = w.display(T(lua, {"x": 11, "y": 11}))
-    w.with_jobs(d)
-    reg = env.registry()
-    reg.displays[1] = d.id
-    w.site["ai-overseer/artifacts"] = reg
-    it = w.art(T(lua, {"id": 3}))                       # at (1, 1, 100)
-
-    def go():
-        return py(env.display_artifact(T(lua, {"item_id": it.id, "building_id": d.id}), True))
-    assert go()["ok"]
-    env.danger_spots = lua.eval("function() return {{x = 2, y = 2, z = 100}} end")
-    r = go()
-    assert r["rejected"] and "near a danger" in r["error"], r
-    env.danger_spots = lua.eval("function() return {{x = 12, y = 12, z = 100}} end")
-    r = go()
-    assert r["rejected"] and "the display" in r["error"], r
-    env.danger_spots = lua.eval("function() return {} end")
-    env.citizen_groups = lua.eval("function() return {[1] = true} end")
-    env.walk_group = lua.eval("function(x, y, z) if x < 5 then return 2 end return 1 end")
-    r = go()
-    assert r["rejected"] and "reach" in r["error"], r
-    env.walk_group = lua.eval("function(x, y, z) if x >= 10 then return 0 end return 1 end")
-    r = go()
-    assert r["rejected"] and "reach (the display)" in r["error"], r
-    env.walk_group = lua.eval("function(x, y, z) if x == 11 and y == 11 then return 0 end return 1 end")
-    assert go()["ok"]                                   # the pedestal's own tile unwalkable, beside it in reach
-
-
 @test("(fix5) the display list is buildings.other.DISPLAY_CASE (df-structures' name), every building the fallback; "
       "the display_artifacts switch on the Rules tab, set on refresh, clear of the other controls")
 def _():
@@ -447,13 +348,13 @@ def _():
 
 # --- 3. the bridge and the guards ----------------------------------------------------------
 
-@test("bridge: place_display and display_artifact in ACTIONS and DRY_OK, the artifacts section (cached a day, "
+@test("bridge: place_display in ACTIONS and DRY_OK, the artifacts section (cached a day, "
       "cleared by the actions), ai-artifacts in BRIDGE_MODULES; the handlers check their arguments")
 def _():
     need_lua()
     # (r5 p5) the loaded hub's tables and a stand-in ai-artifacts (tests/bridge_behaviour.py), not its text
     import bridge_behaviour as BB
-    acts = ["place_display", "display_artifact"]
+    acts = ["place_display"]
     BB.wired(section="artifacts", module="ai-artifacts", actions=acts, dry=acts, handlers=acts, cache_days=1,
              modules=["ai-artifacts"], invalidates={a: ["artifacts"] for a in acts})
     lua = LuaRuntime(unpack_returned_tuples=True)
@@ -466,8 +367,7 @@ def _():
         env.int_in = function(v, lo, hi) local n = math.tointeger(tonumber(v)); if n == nil or n < lo or n > hi then return nil end return n end
         env.reqscript = function(n)
             assert(n == 'ai-artifacts')
-            return {place_display = function(o, dry) seen[#seen + 1] = {'place', o, dry}; return {ok = true} end,
-                    display_artifact = function(o, dry) seen[#seen + 1] = {'show', o, dry}; return {ok = true} end}
+            return {place_display = function(o, dry) seen[#seen + 1] = {'place', o, dry}; return {ok = true} end}
         end
         assert(load(src, 'actions', 't', env))()
         return env, seen
@@ -475,12 +375,9 @@ def _():
     env, seen = f(ACTS)
     assert env.act_place_display(T(lua, {})).rejected
     assert env.act_place_display(T(lua, {"zone_id": 3, "kind": "throne"})).rejected
-    assert env.act_display_artifact(T(lua, {"item_id": 3})).rejected
     assert env.act_place_display(T(lua, {"zone_id": 3, "dry_run": True})).ok
     last = seen[len(seen)]
     assert last[1] == "place" and last[2].kind == "pedestal" and last[3] is True
-    assert env.act_display_artifact(T(lua, {"item_id": 3, "building_id": 4})).ok
-    assert seen[len(seen)][2].building_id == 4 and seen[len(seen)][3] is False
     src = (LUA_DIR / "ai-artifacts.lua").read_text(encoding="utf-8")
     assert lua.eval("function(s) local f, e = load(s, 'c', 't', {}); return e end")(src) is None
     assert "--@ module = true" in src                    # contract: DFHack loads it as a module
@@ -591,7 +488,7 @@ def _():
         assert k in CFG, k
     import overseer
     import planner_core
-    for a in ("place_display", "display_artifact"):
+    for a in ("place_display", "show_artifact"):
         assert a in overseer.SHORT_WORDS
     assert planner_core.AGENDA_THEMES["artifact_display"] == "show the fort's artifacts"
     settings = (LUA_DIR / "ai-overseer-settings.lua").read_text(encoding="utf-8")

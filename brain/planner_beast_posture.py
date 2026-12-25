@@ -35,7 +35,7 @@ from __future__ import annotations
 from digest import _d, _l
 
 __all__ = ["LINE_KINDS", "BEAST_MELEE_CLEAR", "line_beast", "clear_bar", "line_ids", "clear_odds",
-           "line_posture", "fight_on", "melee_on", "line_levels", "station_words",
+           "line_posture", "fight_on", "line_levels", "station_words",
            "NO_ANSWER_ALL_OUT_DAYS", "NO_ANSWER_CALL_OFFS", "bad_traits", "no_answer_stage", "no_answer",
            "all_out_ids"]
 
@@ -94,19 +94,6 @@ def fight_on(s: dict, memory, cfg: dict | None, ids=None) -> bool:
         return True
     had = {i for i in _l(f.get("ids")) if isinstance(i, int)}
     return not had or bool(had & want)
-
-
-def melee_on(s: dict, ids) -> set:
-    """The melee squads (not shooters) with an AI kill order on one of `ids` now."""
-    from planner_matchup import shoots
-    want = {i for i in ids or () if isinstance(i, int)}
-    out = set()
-    for q in _l(_d(s.get("military")).get("squads")):
-        if not isinstance(q, dict) or not q.get("ai_orders") or shoots(q):
-            continue
-        if {x for x in _l(q.get("kill_ids")) if isinstance(x, int)} & want:
-            out.add(q.get("id"))
-    return out
 
 
 def clear_odds(info: dict, cfg: dict | None, going: bool = False) -> tuple[bool, str]:

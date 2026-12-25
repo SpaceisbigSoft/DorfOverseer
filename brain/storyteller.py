@@ -4,7 +4,7 @@ telling the past season's story from the chronicle's own plain entries,
 added to the chronicle as a "story" entry.
 
 It is paid for from the same token bank as the strategist and obeys the same
-real-world daily cap, at about STORY_TOKENS a season (a small model, no
+real-world daily cap, at about 1,000 tokens a season (a small model, no
 extra thinking). It never spends the emergency reserve: a story is the first
 thing to go when tokens are short.
 """
@@ -19,7 +19,6 @@ from tokens import budget_settings
 
 CHARS_PER_TOKEN = 4
 ANSWER_TOKENS = 300
-STORY_TOKENS = 1000            # what the panel says a story costs (input + answer, roughly)
 ENTRIES = 14                   # chronicle lines the story is told from
 
 INSTRUCTIONS = (
@@ -83,7 +82,7 @@ def maybe_tell(state: dict, memory, bank, backend, today=None) -> StoryOutcome:
     # (r4 W2) the chronicle obeys the strategist's back-off (a failing or limited connection, and
     # the 28-day stop when pay-as-you-go extra usage was in play)
     from planner import abs_tick as _abs
-    from review import backoff_active
+    from backends import backoff_active
     bo = backoff_active(memory, _abs(state))
     if bo:
         out.say.append("AI chronicle skipped: the AI connection waits (" + ("extra usage was in play"
@@ -101,11 +100,10 @@ def maybe_tell(state: dict, memory, bank, backend, today=None) -> StoryOutcome:
         reply = backend.ask(INSTRUCTIONS, msg, important=False,
                             effort={"model": "small", "thinking": 0, "answer_tokens": ANSWER_TOKENS})
     except Exception as e:  # noqa: BLE001 - a connection problem: no story this season
-        from review import note_failure, _scrub
-        from backends import is_rate_limit
+        from backends import is_rate_limit, note_failure, safe_error
         if is_rate_limit(e) or getattr(e, "overage", False):
             note_failure(memory, _abs(state), e)      # (r4 W2) a limit or extra usage: every AI call waits
-        out.say.append(f"AI chronicle failed: {type(e).__name__}: {_scrub(e)[:160]}")
+        out.say.append(f"AI chronicle failed: {type(e).__name__}: {safe_error(e)[:160]}")
         return out
     out.used = reply.budget_tokens
     from planner import abs_tick

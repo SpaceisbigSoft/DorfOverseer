@@ -169,14 +169,14 @@ _EXPANSION_ACTIONS = {
     "training_squad", "polish", "polish_room", "blueprint_sites", "build_blueprint", "landmark_step",
     "place_hall", "build_wings", "floor_rooms", "place_keep", "place_garden_court", "keep_grove",
     "place_siege_engine", "place_siege_shop", "fortify_post", "build_gatehouse", "cut_entrance",
-    "display_artifact", "place_display", "build_crossing", "cross_cavern", "deep_depot", "mine_ore", "quarry", "explore_dig",
+    "place_display", "build_crossing", "cross_cavern", "deep_depot", "mine_ore", "quarry", "explore_dig",
     "cavern_logging", "cavern_farm", "join_levels", "dig_stairwell", "tame_wild", "train_hunt", "herd_breeders",
     "train_war", "make_pit", "order_instrument", "furnish_liked", "sand_zone", "import_orders", "retarget_hall",
 }
 
 _DEFENCE_ACTIONS = {
     "civ_alert", "weather_burrow", "scan_entrances", "build_gate_doors", "fortify_entrance", "arm_gates",
-    "link_lever", "place_traps", "reset_cage_traps", "place_gate_lever", "unstick_gate", "open_gates",
+    "link_lever", "place_traps", "place_gate_lever", "unstick_gate", "open_gates",
     "close_threatened_gates", "free_gate_jobs", "clear_gate", "pull_gate", "guard_gate", "gate_dogs",
     "setup_shelter", "refresh_shelter", "shelter_squads", "shelter_pick", "near_gates", "expel_dwarf",
     "fix_gear_gaps", "assign_quivers", "squad_bolts", "assign_bolts", "split_bolts", "squad_fill", "squad_swap", "squad_trim", "make_squad",
@@ -193,7 +193,7 @@ _SURVIVAL_ACTIONS = {
     # water, wells, the waterworks' own steps, hazards
     "survey_water", "water_zone", "restrict_water", "place_well", "renew_well_dig", "seal_well_stairs",
     "well_shaft", "well_safety", "well_rescue", "cistern_step", "water_work", "retire_water_zones",
-    "magma_guard", "magma_reclaim", "lure_shut", "forbid_secrets", "thirst_unforbid", "thirst_way", "thirst_patient", "thirst_probe", "clear_webs", "remove_webs", "clean_contaminants",
+    "magma_guard", "magma_reclaim", "lure_shut", "forbid_secrets", "thirst_unforbid", "thirst_way", "thirst_patient", "thirst_probe", "remove_webs", "clean_contaminants",
     "quarantine_syndromes", "clear_miasma", "insane_guard", "insane_water",
     # ways in and out for the stranded
     "open_entrance", "dig_way_in", "way_out_open", "way_out_leave", "close_world", "redig_projects", "location_access",

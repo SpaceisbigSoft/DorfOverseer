@@ -36,15 +36,9 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick
 
-__all__ = ["furnish_sig", "STAGED_DIG_KINDS", "staged_dig", "cut_off", "miners_elsewhere", "HANDLED_KINDS", "KEEP_KINDS", "UNOBTAINABLE_KINDS", "need_of", "needs_pass", "_park_rule", "_dig_check_rule",
+__all__ = ["furnish_sig", "STAGED_DIG_KINDS", "staged_dig", "cut_off", "miners_elsewhere", "KEEP_KINDS", "UNOBTAINABLE_KINDS", "need_of", "needs_pass", "_park_rule", "_dig_check_rule",
            "need_slots_free", "slots_rules", "cap_full_pass"]
 
-# Pieces some rule of the AI orders or makes for a waiting level (planner_building's
-# FURNITURE_RECIPES, the restraints' chains, the statues' decor_only finish, the
-# workshops' give-up, the well rule's parts and lids, the slabs and benches)
-HANDLED_KINDS = {"Bed", "Door", "Table", "Chair", "Cabinet", "Box", "Statue", "Armorstand", "Weaponrack",
-                 "Coffin", "Bookcase", "Chain", "Workshop", "Furnace", "Well", "Hatch", "Slab", "TractionBench",
-                 "Cage"}
 # never taken off however long they wait (a well without its well, a lid over a shaft),
 # (y2 W3) nor a way's pieces: doors, gates and traps (DF's Trap is a lever or a
 # pressure plate too: they work some other module's floodgate, bridge or shaft

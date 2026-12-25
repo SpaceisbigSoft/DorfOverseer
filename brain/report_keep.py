@@ -361,12 +361,6 @@ def built(pulse) -> set:
     return out
 
 
-def has_sections(report, names) -> bool:
-    """Whether a report carries every asked section (an older bridge ignores
-    --sections: then the full report is read)."""
-    return isinstance(report, dict) and all(n in report for n in names or [])
-
-
 def absorb(last_full: dict, report: dict, names, mono: float | None = None) -> None:
     """The freshly read sections written into the kept report; nothing stale left.
     (item7) Each one's read time noted (the report's tick, `mono` real seconds)."""
