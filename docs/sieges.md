@@ -125,7 +125,7 @@ Fort B's game and keeper closed first. Keep the quotes round the args: PowerShel
 
 **The variant's first two runs** (24 Dec 2026, 0.109.3, `Work\bench-0.109.3\C\20261224-195001-batch`; one save, two armies):
 
-- `1-siege.json`, void: 49 invaders and nobody inside in 14 days, with both surface ways open. DF's announcement says why: the army came "seeking a parley". It never came nearer than 135 tiles to a gate; let go on day 19.25, the squads killed 41 near the east edge, none lost. So this was **not** a fort they would not enter: they waited to talk. The AI doesn't know a parley: it keeps the alarm up and would send its squads.
+- `1-siege.json`, void: 49 invaders and nobody inside in 14 days, with both surface ways open. DF's announcement says why: the army came "seeking a parley". It never came nearer than 135 tiles to a gate; let go on day 19.25, the squads killed 41 near the east edge, none lost. So this was **not** a fort they would not enter: they waited to talk. The AI didn't know a parley yet: it kept the alarm up and would have sent its squads.
 - `2-siege.json`: another army, no parley. Ambushers at gate 2 (x108 y149) on day 7.4, where soldiers without any order killed eight; three goblins **inside** by that gate on day 13.75, dead in the shaft under it within 96 ticks, another in on day 14.4-14.7. Two soldiers dead in the siege. Its verdict, "the AI did not see", was unfair: the AI's reports were of day 13.48 and 14.05, none while the three were in.
 
 **Since 0.109.4** a breach counts as overlooked only if a report of the AI's fell into it (`breach.looked`), or it lasted a day; else the verdict is void, "BREACHED ... untested". An army asking for a parley (`parley`, DF's own flag) ends the variant as void after two days. What comes is DF's dice, and so is a report falling into so short a breach: ask for several runs at once.
@@ -136,9 +136,22 @@ python "$slot\brain\scenario_bench.py" batch --scenarios siege siege siege siege
 
 **In a fort,** 0.109.2 adds one thing: a `siege` journal line `siege_breach` when an invader is first seen within the walls, with whether every gate stood shut and how many squads are ordered on it (`siege_breach_on`). The answer is the squads' rule as it was.
 
+## An army that asks for a parley (0.109.4, `parley_on`)
+
+DF's flag `want_parley` on the invasion (`lua/ai-feat-parley.lua`, section `parley`): it came for an artifact, sends a petition and waits at the map's edge. Rules in `brain/planner_parley.py`; not read is no parley.
+
+- **Told:** a Needs you while it stands, and `parley` lines in the journal (`asks`, `waits`, `as usual`, `over`): who, how many, which artifact (DF's own word, else those their people claim), the petition's end. **Never answered, no artifact given.**
+- **Poor odds: the squads stay in.** Every squad together against the army: they attack from `parley_go_ratio` (1.25), and once let go stay in again only under `parley_hold_ratio` (1.0), a day apart at least (`parley_turn_days`). The 1.0-1.2x in the logs is the smallest party that reaches 1x; all together the three sieges of 24 Dec were about 1.5x, so that fort still attacks. What the wait does away with is a weak fort's all-out attack after 4 days, at 0.25x.
+- **Over at once,** all rules as before: the flag gone, any invader within 35 tiles of a dwarf (`alarm_far_off_tiles`) or inside, a caravan or a citizen struck, a squad out on them (nobody is called back), the shelter dry. Again only with all of them 45 tiles off (`alarm_far_tiles`) and a day on.
+- **Alarm, gates, work outside: unchanged.** Only the stills, kitchens and stores under the roof are let into the shelter at once, not after three days.
+- **Thirst** (`parley_drink_on`, in any siege): a squad standing at the muster's spot, a gate or the archers' post was let off by no rule while an enemy was in reach (37,000 in that run). Now one squad at a time goes to drink, no enemy within 25 tiles.
+
+**The summary's dead:** up to 0.109.3 "Siege over" left out the deaths of the cycle that ended it, ours too: 34 said of 47, 4 of 41, 31 of 45.
+
 ## Not known
 
 - What an army that seeks a parley does when nobody comes for longer than 14 days, or is refused.
+- Whether DF sets `want_parley` in such a siege, when it drops, and whether `unit.status.parleys` names the artifact before a yes (from the structures; no game has shown it).
 - Whether an army can cross ice or water DF counts as passable; whether DF by itself sends an army from more than 30 tiles (made to, it sent one from 36).
 - Exports: seen first in `siege_odds.levels.exports.now`.
 

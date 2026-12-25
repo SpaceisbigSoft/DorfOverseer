@@ -565,3 +565,8 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **`fight_record`** (journal, one line a fight): the odds judged, killed, left, lost. Compare fliers apart from walkers: a crossbow squad against giant birds was judged 1.2-1.7x and killed none.
 - **Fewer refusals:** `gear_fix` "nothing to fix", `mood_reserve` "no spare tame animal", `squad_fill` "0 added".
 - **The ruler** (only where on): `start_project` with `ruler: true` taken with ravens far off, and still refused with a danger near (`projects.ruler_danger` says why). Under the `build` stance a statue in the least worthy hall, 14 days apart.
+
+## 0.109.4: an army that wants to talk
+- **A parley** (`parley_on`): Needs you "an army of ... asks for a parley", with the artifact and the petition's end. Look whether both are right, against the petitions screen; when the flag drops; and what the army does then. `parley` journal lines say each turn (`waits` / `as usual`) with the odds.
+- **A squad at its post drinks:** `squad_recall` "at their post are thirsty or hungry", one squad at a time, back at the post after. No soldier should pass 30,000 thirst in a siege now.
+- **"Siege over"**: its killed should match the saga's.

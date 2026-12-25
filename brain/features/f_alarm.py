@@ -409,7 +409,9 @@ def work_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     sup, now = _d(getattr(m, "shelter_supply", None)), abs_tick(s)
     dry = bool(sup.get("no_water"))
-    if not _int(now) or now - up["t"] < _c(cfg, "alarm_work_dry_days" if dry else "alarm_work_days") * TICKS_PER_DAY:
+    from planner_parley import standing        # (0.109.4) an army that only waits to talk: no three days first
+    wait = 0 if standing(s, m, cfg) else _c(cfg, "alarm_work_dry_days" if dry else "alarm_work_days")
+    if not _int(now) or now - up["t"] < wait * TICKS_PER_DAY:
         return
     from planner_switch import enemy_within
     if any(p.action == {"type": "civ_alert", "on": False} for p in proposals) \
