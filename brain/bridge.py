@@ -6,6 +6,7 @@ logs/bridge.log so a session can be replayed and debugged later.
 
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 import logging.handlers
@@ -169,6 +170,18 @@ BATCH_NEVER = frozenset({
     "send_envoy"})     # (0.106 missions) as send_mission
 
 
+# (0.110 4.8) every write numbered, and marked with the bridge version this Python was made for
+# (lua/ai-action-book.lua): a number seen before gets its kept answer, so one resend is safe
+RUN_MARK = os.urandom(4).hex()
+_NUMBERS = itertools.count(1)
+RESEND_REST_S = 60.0            # a resend that got no answer either: none again for this long
+
+
+def _plain(action: dict) -> dict:
+    """The action without its number and version, as the log has always had it."""
+    return {k: v for k, v in action.items() if k not in ("_n", "_v")}
+
+
 class BridgeError(DFHackError):
     """The bridge script answered, but with an error. (F2b) reply: that answer
     (its target: a site, a building), when there was one."""
@@ -190,6 +203,7 @@ class Bridge:
         self.out_dir: Path | None = None
         # (0.105.40) actions held for the next call (defer): [(action, on_result)]
         self.pending: list = []
+        self._resend_at = float("-inf")
 
     def _call(self, *args: str, timeout: float | None = None) -> dict:
         if getattr(self, "pending", None):
@@ -407,15 +421,44 @@ class Bridge:
         no = _names_nobody(action)
         if no:
             return no
-        payload = json.dumps(action, separators=(",", ":"))
+        action = self._stamp(action)
+        payload = json.dumps(_plain(action), separators=(",", ":"))
         start = time.perf_counter()
-        reply = self.df.run_json("ai-bridge", "act", payload)
+        reply = self._ask("act", json.dumps(action, separators=(",", ":")), "_n" in action)
         ms = (time.perf_counter() - start) * 1000
         note_call_ms(ms)
         self._log_act(payload, reply, ms)
         if not reply.get("ok") and not reply.get("rejected"):
             raise _refused(reply)
         return reply
+
+    def can_number(self) -> bool:
+        """(0.110 4.8) The bridge's `version` says it keeps the numbers of what it ran."""
+        v = getattr(self, "version", None)
+        return isinstance(v, dict) and type(v.get("numbers")) is int and _safe("safety_honest_bridge_on")
+
+    def _stamp(self, action: dict) -> dict:
+        if "_n" in action or not self.can_number():
+            return action
+        from expected_bridge import EXPECTED_BRIDGE_VERSION
+        return {**action, "_n": f"{RUN_MARK}-{next(_NUMBERS)}", "_v": EXPECTED_BRIDGE_VERSION}
+
+    def _ask(self, cmd: str, text: str, numbered: bool, timeout: float | None = None):
+        """One call; when it brought no readable answer and all in it is numbered, once more."""
+        kw = {"timeout": timeout} if timeout else {}
+        try:
+            return self.df.run_json("ai-bridge", cmd, text, **kw)
+        except (NotStarted, GameNotRunning):
+            raise
+        except (DFHackError, ValueError) as e:
+            if not numbered or time.monotonic() < getattr(self, "_resend_at", float("-inf")):
+                raise
+            self.log.warning("%s %s -> %s; asked once more (numbered: it can't run twice)", cmd, text, e)
+        try:
+            return self.df.run_json("ai-bridge", cmd, text, **kw)
+        except (DFHackError, ValueError):
+            self._resend_at = time.monotonic() + RESEND_REST_S
+            raise
 
     def _log_act(self, payload: str, reply: dict, ms: float) -> None:
         level = logging.INFO if reply.get("ok") else logging.WARNING
@@ -492,6 +535,8 @@ class Bridge:
         """Send held actions (and a host action last); return the host's reply
         as act() would (raising as it would)."""
         host_reply = None
+        held = [(self._stamp(a), cb) for a, cb in held]         # (before the cut: the numbers count in the size)
+        host = self._stamp(host) if host is not None else None
         for chunk in self._chunks(held, host):
             has_host = chunk[-1][2]
             if len(chunk) == 1:
@@ -536,10 +581,11 @@ class Bridge:
         answer or a malformed one came and a real action was in it."""
         payloads = [json.dumps(a, separators=(",", ":")) for a in actions]
         text = batch_text(payloads)
+        numbered = all("_n" in a for a in actions)
         start = time.perf_counter()
         limit = self.df.timeout_s + 2.0 * (len(actions) - 1)
         try:
-            reply = self.df.run_json("ai-bridge", "batch", text, timeout=limit)
+            reply = self._ask("batch", text, numbered, limit)
         except (NotStarted, GameNotRunning) as e:
             # (0.105.40 review) dfhack-run never started (a command line too
             # long, the program gone) or nothing listened: nothing ran, so
@@ -559,7 +605,7 @@ class Bridge:
         results = reply.get("results") if isinstance(reply, dict) else None
         if not isinstance(reply, dict) or not reply.get("ok") or not isinstance(results, list) or len(results) != len(actions) \
                 or not all(isinstance(r, dict) for r in results):
-            if has_host and not _nothing_ran(reply) and _safe("safety_batch_on"):
+            if has_host and not numbered and not _nothing_ran(reply) and _safe("safety_batch_on"):
                 self.log.error("batch of %d %s -> malformed answer %s (%.0f ms); not sent again", len(actions),
                                text, json.dumps(reply), ms)
                 return DFHackError("malformed answer to batch: it may have run, so nothing is sent again")
@@ -567,7 +613,7 @@ class Bridge:
             return None
         times = reply.get("times") if isinstance(reply.get("times"), list) else []
         # each action's own line, as act writes it (its time in the game)
-        for i, (p, r) in enumerate(zip(payloads, results)):
+        for i, (p, r) in enumerate(zip((json.dumps(_plain(a), separators=(",", ":")) for a in actions), results)):
             t = times[i] if i < len(times) and isinstance(times[i], (int, float)) else 0
             self._log_act(p, r, t)
         self.log.info("batch of %d -> ok (%.0f ms, %s ms in the game)", len(actions), ms, reply.get("ms"))
