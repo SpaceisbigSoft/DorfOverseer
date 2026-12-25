@@ -128,7 +128,7 @@ def _():
 
 @test("sizes: every Lua file under 60 KB, planner.py under 92,000 bytes")
 def _():
-    for f in ("ai-cavern-way.lua", "ai-bridge-catalog.lua", "ai-bridge-sections.lua", "ai-threats-survey.lua",
+    for f in ("ai-cavern-way.lua", "ai-cavern-site.lua", "ai-bridge-catalog.lua", "ai-bridge-sections.lua", "ai-threats-survey.lua",
               "ai-gates-scan.lua", "ai-lure.lua", "ai-overseer-settings.lua", "gui/ai-overseer-rules.lua"):
         assert (LUA_DIR / f).stat().st_size < 60_000, f
     assert (ROOT / "brain" / "planner.py").stat().st_size < 92_000
@@ -188,8 +188,7 @@ def _():
 def _():
     props, _ = run(state({"state": "none"}, settings={"traits": {"caution": 80}}))
     assert props and props[0].action["caution"] == 80 and "away from the homes" in props[0].reason
-    cw = lua("ai-cavern-way.lua")
-    assert "cautious and homes[z]" in cw
+    assert "cautious and homes[z]" in lua("ai-cavern-site.lua")
     props, notes = run(state({"state": "refused", "why": "no straight way", "retry_ticks": 5 * TICKS_PER_DAY}))
     assert not props and any("no cavern way: no straight way" in n for n in notes)
 
@@ -359,9 +358,10 @@ def _():
 # --- the Lua plan (lupa) ---------------------------------------------------------------
 
 HARNESS = r"""
-local src = ...
+local src, site_src = ...
 local env = setmetatable({reqscript = function() return {} end}, {__index = _G})
 assert(load(src, 'ai-cavern-way', 't', env))()
+assert(load(site_src, 'ai-cavern-site', 't', env))()      -- (0.110) the search in its own file
 local tiles = {}
 local function k(x, y, z) return x .. ',' .. y .. ',' .. z end
 local function read(x, y, z) return tiles[k(x, y, z)] or {shape = 'WALL', material = 'STONE'} end
@@ -406,7 +406,7 @@ def _():
     need_lua()
     from lupa.lua53 import LuaRuntime
     rt = LuaRuntime(unpack_returned_tuples=True)
-    r = rt.execute(HARNESS, lua("ai-cavern-way.lua"))
+    r = rt.execute(HARNESS, lua("ai-cavern-way.lua"), lua("ai-cavern-site.lua"))
     assert r["top_x"] == 14 and r["door_x"] == 29 and r["out_x"] == 30 and r["bottom"] == 5 and r["len"] == 15
     assert r["first"] == "j" and r["last"] == "door"
     for k in ("short", "water", "side", "above", "guard", "resume", "v12", "v15", "v15b", "v30"):
