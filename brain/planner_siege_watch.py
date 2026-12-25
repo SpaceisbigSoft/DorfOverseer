@@ -139,6 +139,8 @@ def note_siege_watch(s: dict, memory, cfg: dict | None = None) -> None:
     if sp.get("burrow") or sp.get("pick"):
         w["shelter_plan"] = sp.get("burrow") or sp.get("pick")
     _track(w, inv, now)
+    if (cfg or {}).get("defence_sneaks_on", True):
+        _who(w, inv)
     if _c(cfg, "siege_breach_on"):
         _watched(s, h, w, now)
         _breach(s, h, w, inv, now)
@@ -238,6 +240,32 @@ def _breach(s: dict, h: dict, w: dict, inv: list, now: int) -> None:
                "text": f"BREACH: {len(within)} invader(s) inside the fort, first {first.get('name') or first['id']}{where}; "
                        + ("every gate is shut: they dug, broke or built a way in" if shut else "a gate or another way in stands open")
                        + (f"; {after} squad(s) are ordered on them" if after else "; no squad is ordered on them yet")})
+
+
+SIEGE_LEAST = 4         # (0.110 5.6) fewer than this, not called by the test switch: no army
+
+
+def _who(w: dict, inv: list) -> None:
+    """(0.110 5.6) Who they are, the first few: {id: [name, "were" | "sneak" | "invader"]}. The night of 24 Dec
+    booked ten "sieges": eight lone weres and two sneaking humans."""
+    who = w.setdefault("who", {})
+    for t in inv:
+        old = who.get(str(t["id"]))
+        if old is None and len(who) >= SIEGE_LEAST:
+            continue
+        kind = "were" if t.get("were_curse") or t.get("transformed") else "sneak" if t.get("hidden") or t.get("ambush") else "invader"
+        if old is None or kind != "invader":
+            who[str(t["id"])] = [str(t.get("name") or t["id"])[:60], kind if old is None or old[1] != "were" else "were"]
+
+
+def is_siege(w: dict) -> bool:
+    """An army: called by the test switch, or enough of them. (A watch from before `who`: as it was told then.)"""
+    return bool(w.get("invited")) or not w.get("who") or len(_l(w.get("ids"))) >= SIEGE_LEAST
+
+
+def _intruders(w: dict) -> str:
+    words = {"were": "a werebeast", "sneak": "a sneaker", "invader": "an invader"}
+    return "; ".join(f"{n} ({words.get(k, k)})" for n, k in _d(w.get("who")).values())
 
 
 def _track(w: dict, inv: list, now: int) -> None:
@@ -385,15 +413,18 @@ def siege_summary(s: dict, memory, w: dict, now: int) -> dict | None:
         for g in gates if g.get("closed") or g["threats"] or g["deaths"] or g["kills"] or isinstance(g.get("near"), int)
     )[:600]
     squads = sorted(_d(w.get("squads")).values())
-    text = (f"Siege over: {who}, {len(ids)} invaders (at most {w.get('peak')} at once, {w.get('reach')} in reach), "
-            f"{days} days; the fort {'survived' if survived else 'fell'} ({w.get('pop0')} citizens at the start, "
+    army = is_siege(w)
+    text = ((f"Siege over: {who}, {len(ids)} invaders (at most {w.get('peak')} at once, {w.get('reach')} in reach), "
+             if army else f"No siege: {_intruders(w)} came and went, ")
+            + f"{days} days; the fort {'survived' if survived else 'fell'} ({w.get('pop0')} citizens at the start, "
             f"{pop} now); {deaths} citizens died, {kills} enemies killed; the alarm "
             + ("sounded" + (f" (shelter: {w['shelter']})" if w.get("shelter") else "") if w.get("alarm") else "never sounded")
             + f"; squads: {', '.join(squads) if squads else 'none sent'}; gates shut {len(shut)} of {len(gates)}"
             + (f" ({gate_words})" if gate_words else "")
             + (f"; {w['caravan']} hostile(s) at a caravan" if w.get("caravan") else "")
             + (f"; {w['breach'].get('most')} at most inside the walls" if isinstance(w.get("breach"), dict) else ""))
-    return {"what": "siege_summary", "invited": bool(inv) or None, "civ": inv.get("civ"), "since": start,
+    return {"what": "siege_summary" if army else "intruders_gone", "who": None if army else [v[1] for v in _d(w.get("who")).values()],
+            "invited": bool(inv) or None, "civ": inv.get("civ"), "since": start,
             "until": end, "days": days, "invaders": len(ids), "peak": w.get("peak"), "reach": w.get("reach"),
             "nearest": w.get("nearest"), "survived": survived, "citizens_start": w.get("pop0"), "citizens_end": pop,
             "deaths": deaths, "kills": kills, "alarm": bool(w.get("alarm")), "shelter": w.get("shelter"),
@@ -549,6 +580,6 @@ def siege_journal(memory, s: dict | None = None, events: list | None = None) -> 
             full = _last_events(s, memory, ended, events)
         except Exception:  # noqa: BLE001   (the summary as it was is better than none)
             full = None
-        out = [full if full and e.get("what") == "siege_summary" and e.get("since") == full["since"] else e for e in out]
+        out = [full if full and e.get("what") in ("siege_summary", "intruders_gone") and e.get("since") == full["since"] else e for e in out]
     h["journal"] = []
     return out

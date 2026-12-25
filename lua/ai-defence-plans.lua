@@ -274,7 +274,13 @@ function line_site(e, M, walk, breath)
     for d = 0, best.d - 1 do
         for _, k in ipairs(layers[d] or {}) do
             local p = pos(k)
-            if d >= LINE_GAP and #layers[d] == 1 and #s.traps < LINE_TRAPS and usable(k) then table.insert(s.traps, p) end
+            -- a trap where whatever comes must step: with this tile shut nothing gets to the bridge
+            if d >= LINE_GAP and #s.traps < LINE_TRAPS and best.front[k] and usable(k) then
+                local got = flood(layers[0], function(o) return o == k end)
+                local round = false
+                for _, c in ipairs(best.cut) do round = round or got[c] end
+                if not round then table.insert(s.traps, p) end
+            end
         end
     end
     for k in pairs(best.front) do local p = pos(k); table.insert(s.pocket, kk(p.x, p.y, p.z)) end

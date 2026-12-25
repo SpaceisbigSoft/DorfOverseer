@@ -36,15 +36,18 @@ CONFIG = {
     "defence_line_on": False,           # 5.3
     "defence_line_min_citizens": 15,
     "defence_line_cooldown_ticks": 300,
-    "defence_archers_on": False,        # 5.4
+    "defence_archers_on": True,         # 5.4
     "defence_archers_min_citizens": 30,
     "defence_room_cooldown_ticks": 300,
     "defence_bolts_cooldown_ticks": 1200,
     "defence_parts_cooldown_ticks": TICKS_PER_DAY,
-    "defence_breach_on": False,         # 5.5
+    "defence_breach_on": True,          # 5.5
     "defence_breach_cooldown_ticks": 100,
     "defence_mend_cooldown_ticks": 300,
-    "defence_sneaks_on": False,         # 5.6  a lone thief or were is no siege; animals for the gate
+    "defence_cages_cooldown_ticks": TICKS_PER_DAY,
+    "defence_sneaks_on": True,          # 5.6  a lone thief or were is no siege; a few cage traps inside each main gate
+    "defence_cages_a_gate": 3,
+    "defence_cages_retry_days": 56,
 }
 SWITCHES = ("audit", "refuge", "line", "archers", "breach", "sneaks")
 SEASON = 84 * TICKS_PER_DAY
@@ -194,6 +197,41 @@ def works_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             break
     _refuge(s, ctx, m, proposals, notes, short)
     _archers(s, ctx, m, proposals, notes, ways)
+    _cages(s, ctx, m, proposals, ways)
+
+
+def _cages(s, ctx, m, proposals, ways) -> None:
+    """(5.6) A few cage traps inside each main gate that has its other traps already (24 Dec: eight cages free, not
+    one cage trap in three of four forts). Only what lies in store: a trap a mechanism, a cage each."""
+    from planner_gates import _near_spot
+    from culture import profile_from
+    cfg, memory = ctx.cfg, ctx.memory
+    if not cfg["defence_sneaks_on"] or any(_d(p.action).get("type") == "place_traps" for p in proposals):
+        return
+    if profile_from(ctx.traits, memory.culture)["traps"] in ("none", "cage"):      # (the fort's creed; the traps rule's own)
+        return
+    c, each = _d(_d(s.get("siege_lane")).get("cages")), int(cfg["defence_cages_a_gate"])
+    have, empty, free = _int(c.get("traps")), _int(c.get("empty")), _int(c.get("free"))
+    mech = _int(_d(s.get("entrances")).get("free_mechanisms"))
+    if have is None or empty is None or free is None or mech is None:
+        return
+    reg = _d(_d(memory.atlas).get("registry"))
+    near = {k.split(":", 1)[1]: v for k, v in reg.items() if k.startswith("traps:")
+            or k.startswith("gate:") and _d(v).get("variant") == "gatehouse"}
+    gates = [e for e in ways if _gated(e) and not e.get("deep_road") and _near_spot(e, near)][:2]
+    asked = m.setdefault("cages", {})
+    if have >= each * len(gates) or free - empty < each or mech < each + 2:        # (two left for a lever's link)
+        return
+    wait = int(cfg["defence_cages_retry_days"]) * TICKS_PER_DAY
+    for e in gates:
+        at = asked.get(_spot(e))
+        if _is_int(at) and 0 <= ctx.now - at < wait:
+            continue
+        asked[_spot(e)] = ctx.now
+        proposals.append(Proposal("defence_cages", {"type": "place_traps", "entrance_id": e["id"], "kind": "cage", "count": each},
+                                  f"{each} cage traps just inside the gate at x{e['x']} y{e['y']}: {free} empty cages lie in store "
+                                  "(a thief or a beast that gets in is caught alive)", 6))
+        return
 
 
 def _refuge(s, ctx, m, proposals, notes, short) -> None:
