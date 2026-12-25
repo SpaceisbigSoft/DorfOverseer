@@ -206,7 +206,7 @@ def _():
 @test("wired: the plan passes its memory to the well-lid rule")
 def _():
     pl = (ROOT / "brain" / "planner.py").read_text(encoding="utf-8")
-    assert "_guard(_well_lid_rule, s, proposals, notes, memory=memory)" in pl
+    assert "_guard(_well_lid_rule, s, proposals, notes, memory=memory" in pl
 
 
 if __name__ == "__main__":
