@@ -629,6 +629,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "gear_barracks_move": lambda f: {"squad_id": f.squad, "from": f.zone, "to": f.building},
     "gear_now": lambda f: {"orders": [MISSING_ID]},
     "orders_first": lambda f: {"orders": [MISSING_ID]},
+    "stance_bench": lambda f: [{"orders": [MISSING_ID]}, {"orders": []}],
     "donow_mode": lambda f: [{"on": True}, {"on": False}],
     "free_miners": lambda f: {},
     "smooth_tidy": lambda f: [{"cap": 40}, {"all": True}, {"cap": 40, "forget": True}],

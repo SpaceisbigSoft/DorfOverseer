@@ -12,13 +12,15 @@ import re
 from digest import _d, _l
 import ruler_works as works
 from ruler_hurry import hurried
+import ruler_honest
+import ruler_stance
 from ruler_place import RULER_SLOT_CONFIG, danger, own_project, side
 
 __all__ = ["RULER_CONFIG", "MEASURES", "value", "values", "low_now", "flags", "slice_", "num", "failed", "open_kinds", "shops_coming",
            "population", "gear", "hospital_short"]
 
 DAY = 1200
-RULER_CONFIG = dict(RULER_SLOT_CONFIG, **works.CONFIG, **{
+RULER_CONFIG = dict(RULER_SLOT_CONFIG, **works.CONFIG, **ruler_honest.CONFIG, **ruler_stance.CONFIG, **{
     "ruler_restart_days": 14,         # a start answered yes is given this long to show in the report before another
     # the stop signs, each only once it has held ruler_low_days
     "ruler_low_days": 10,
@@ -256,6 +258,8 @@ def flags(s, memory, cfg, book, now) -> dict:
         elif old is not None:
             low.pop("haul_worse", None)
     own["low"], own["haul"] = low, haul
+    if ruler_honest.honest(cfg) and ruler_honest.grief(memory) == "stop":
+        out["deaths"] = True
     _note_progress(s, memory, own, leases, now)
     for e in leases:
         since = e.get("since")
@@ -263,9 +267,13 @@ def flags(s, memory, cfg, book, now) -> dict:
             out["danger_long"] = True
         if _site_lost(s, e, own, now) or e.get("kind") in works.KINDS and works.lost(s, memory, e, now):
             out["site_lost"] = True
-        if (_d(cfg).get("ruler_whole_hall_on", True) is True and e.get("measure") in ZONED
-                and _d(_lease_project(s, own, e)).get("phase") == "furnish"):
+        # (0.110 2.8) what stands of it, whatever its record says; without the bridge's word on it, as in 0.109.4
+        word = _hall_word(s, memory, e, now, cfg)
+        if word == "wait" or (word is None and _d(cfg).get("ruler_whole_hall_on", True) is True and e.get("measure") in ZONED
+                              and _d(_lease_project(s, own, e)).get("phase") == "furnish"):
             out.setdefault("unfinished", []).append(e.get("id"))
+        elif isinstance(word, tuple):
+            out.setdefault("partly", {})[e.get("id")] = word[1]
         if hurried(memory, e.get("id")):
             out.setdefault("hurried", []).append(e.get("id"))
         try:
@@ -277,6 +285,13 @@ def flags(s, memory, cfg, book, now) -> dict:
         except Exception:  # noqa: BLE001  (the switches unread: as they were)
             pass
     return out
+
+
+def _hall_word(s, memory, e: dict, now, cfg):
+    try:
+        return ruler_honest.judge(s, memory, e, now, cfg) if ruler_honest.honest(cfg) else None
+    except Exception:  # noqa: BLE001  (an odd report value: as without the bridge's word)
+        return None
 
 
 def _site_lost(s, e: dict, own: dict, now) -> bool:
@@ -390,6 +405,11 @@ def lease_work(s, memory, e: dict, now) -> dict:
         return out                               # not known: nothing said
     p, start = _lease_project(s, own, e), _d(_d(own.get("starts")).get(str(e.get("id"))))
     if p is None:
+        r_, got = ruler_honest.hall_row(s, memory, e.get("id")), None
+        if r_ and (got := ruler_honest.missing(r_)) and got[1]:
+            out["work"] = f"closed by the builders, {got[0]} of {got[1]} pieces stand" + (
+                "" if got[0] < got[1] or not isinstance(r_.get("used"), bool) else ", in use" if r_["used"] else ", nobody seen in it yet")
+            return out
         out["work"] = ("its building is gone from the site: finished or given up" if start.get("seen") else
                        f"told to begin {_days_since(start['at'], now)}, no site seen yet" if type(start.get("at")) is int
                        else "not begun: no building site")

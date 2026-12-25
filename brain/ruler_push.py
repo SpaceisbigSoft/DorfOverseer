@@ -17,6 +17,7 @@ gives: the fort's own proposals are then the very same with a lease as without.
 
 from __future__ import annotations
 
+import ruler_stance
 import ruler_works as works
 from digest import _d, _l
 from ruler_facts import RULER_CONFIG, _lease_project, failed, gear, hospital_short, num, population, shops_coming, value
@@ -310,8 +311,9 @@ def push(s, memory, lease, cfg, proposals=(), stance=None) -> list:
             # was open (nearly all of the 190 days on the bench of 24 Dec)
             if steps or _d(cfg).get("ruler_stance_beside_on") is not True:
                 return steps
-        name = _d(stance).get("name") if isinstance(stance, dict) else stance
-        steps = _copies(proposals, _d(STANCE_BUNDLES.get(name)).get("rules") or ())[:4]
+        name = ruler_stance.of(_d(stance).get("name") if isinstance(stance, dict) else stance, cfg)
+        own = ruler_stance.steps(s, memory, name, cfg, proposals, now)          # (0.110 7.4) its own orders first
+        steps = own + _copies(proposals, _d(STANCE_BUNDLES.get(name)).get("rules") or ())[:4]
         steps += _dress_hall(s, memory, cfg, proposals, now) if name == "build" else []
         for p in steps:
             p.stance = True
@@ -347,6 +349,8 @@ def decree_step(decree, s, cfg):
         kind, _, key = str(ident).partition(":")
         if not on(cfg):
             return None
+        if kind == "room" and param == "dining" and _d(cfg).get("ruler_honest_on", True) is True:
+            return None                         # (0.110) given before this version: the hall stays everybody's
         if kind == "room" and key.isdigit() and param in ("bedroom", "tomb", "dining", "office"):
             return _proposal({"type": "give_room", "unit_id": int(key), "kind": param}, "the ruler honours a dwarf")
         if kind == "slab" and type(param) is int and 1 <= param <= 3:
@@ -372,7 +376,7 @@ def dispatched(action, reply, memory, now, book) -> bool:
     leases = [e for e in _l(_d(book).get("leases")) if isinstance(e, dict)]
     if t in ("give_room", "name_hall", "name_squad"):
         key, what = ((str(a.get("unit_id")), a.get("kind")) if t == "give_room" else
-                     (f"hall:{a.get('location_id')}", a.get("name")) if t == "name_hall" else
+                     (f"hall:{a.get('location_id') if a.get('location_id') is not None else 'z%s' % a.get('zone_id')}", a.get("name")) if t == "name_hall" else
                      (f"squad:{a.get('squad_id')}", a.get("name")))
         given = own["given"] = dict(_d(own.get("given")))
         given[key] = [*_l(given.get(key)), what][-3:]

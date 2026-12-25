@@ -313,7 +313,7 @@ def _():
 
 @test("push: the fort's own waiting steps are copied for bolts, stores and a stance; never a gate, a squad or a level")
 def _():
-    s = fort()
+    s, CFG = fort(), dict(globals()["CFG"], ruler_stances_on=False)      # (0.110: a stance's own orders go first, test_110_ruler_stance)
     fort_steps = [Proposal("arms", {"type": "work_order", "recipe": "bone_bolts", "amount": 2}, "b", 4, True),
                   Proposal("arms", {"type": "work_order", "recipe": "metal_helm", "amount": 2}, "h", 4, True),
                   Proposal("gems", {"type": "start_project", "kind": "workshops", "shops": ["Jewelers"]}, "g", 6),
@@ -348,7 +348,7 @@ def _():
       "under the statues' taboo, for another stance, with a lease, in danger, switched off or with the ruler off")
 def _():
     import customs
-    s, m = fort(), Memory()
+    s, m, CFG = fort(), Memory(), dict(globals()["CFG"], ruler_stances_on=False)
     s["supplies"]["statues"] = 1
     halls = {e["zones"][0]: e["value"] or 0 for e in s["locations"]["list"]
              if e["type"] in ("TEMPLE", "INN_TAVERN", "LIBRARY", "GUILDHALL") and e["zones"]}
@@ -390,7 +390,7 @@ def _():
 
 @test("decrees: a room for an office holder and a slab for the dead now; names only when the bridge has the action")
 def _():
-    s, m = fort(), Memory()
+    s, m, CFG = fort(), Memory(), dict(globals()["CFG"], ruler_honest_on=False)      # (0.110: on, no dining room: test_110_ruler_honest)
     kinds = {r["kind"] for r in C.decrees(s, m, CFG)}
     assert kinds and kinds <= {"room", "slab"}, kinds
     rows = C.decrees(s, m, CFG, ("name_hall", "name_squad"))

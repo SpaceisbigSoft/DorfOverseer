@@ -153,7 +153,7 @@ def _():
     jail = [t for t, x in w.log if x["what"] == "opened" and x["row"] == "hall:jail"]
     assert 1 <= len(jail) <= 2, jail                                              # missed twice: locked for three years
     assert {x["row"] for x in w.what("opened")} == {f"hall:{k}" for k in KINDS}   # each need gets its turn
-    assert sum(d["seen"] is not None for d in w.book["decrees"]) >= 2, w.book["decrees"]
+    assert sum(d.get("did") is not None for d in w.book["decrees"]) >= 2, w.book["decrees"]
     assert len(w.what("opened")) - len(w.what("closed")) in (0, 1)
     said = [e["t"] for e in w.memory.chronicle["entries"] if e["t"].startswith("The ruler")]
     assert any(": kept" in t for t in said) and any("not kept in time: still 0 prison cells, 2 promised" in t for t in said), said

@@ -373,6 +373,10 @@ def _lease_lines(x: dict, card: dict, steps: dict) -> list[str]:
 
 def _decrees(log: list[dict], rows: list[dict], book: dict) -> list[str]:
     done = {str(d.get("id")): d.get("seen") is not None for d in book.get("decrees") or [] if isinstance(d, dict)}
+    # (0.110 2.8) by the report that showed it (the log's own "decree" lines), not by the game's yes alone
+    said = {str(r.get("id")): r.get("result") for r in log if r.get("event") == "decree"}
+    done.update({k: True for k, v in said.items() if v == "seen"})
+    gone = {k for k, v in said.items() if v != "seen" and not done.get(k)}
     acts = [r for r in rows if r.get("kind") == "decision" and r.get("rule") == "ruler" and (r.get("result") or {}).get("ok") is True]
     out = []
     for r in log:
@@ -381,7 +385,8 @@ def _decrees(log: list[dict], rows: list[dict], book: dict) -> list[str]:
         for words, (ident, _what) in zip(r.get("orders") or [], r.get("decrees") or []):
             tail = str(ident).partition(":")[2]
             took = any(tail in {str(v) for v in r2["action"].values()} and (_tick(r2) or 0) >= (_tick(r) or 0) for r2 in acts)
-            out.append(f"- {words} ({_when_words(r)}): " + ("carried out" if took or done.get(str(ident)) else "not seen carried out"))
+            out.append(f"- {words} ({_when_words(r)}): " + ("carried out" if done.get(str(ident)) else "NOT CARRIED OUT" if str(ident) in gone
+                       else "the game said yes, the fort does not show it yet" if took else "not seen carried out"))
     return out
 
 

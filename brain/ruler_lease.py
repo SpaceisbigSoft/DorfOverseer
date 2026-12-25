@@ -8,7 +8,7 @@ from fractions import Fraction
 DAY = 1200
 YEAR = 403200
 STOP_CODES = frozenset({
-    "danger_long", "food_low", "drink_low", "clothes_low", "haul_worse", "site_lost", "owner_off",
+    "danger_long", "food_low", "drink_low", "clothes_low", "haul_worse", "site_lost", "owner_off", "deaths",
 })
 
 _LIMIT = (1 << 63) - 1
@@ -193,7 +193,12 @@ def _decree(raw):
     what = _json_value(raw.get("what"))
     if what is _BAD or _size(what) > _PARAM_BYTES:
         what = ""
-    return {"id": decree_id, "kind": kind, "what": what, "at": at, "seen": _integer(raw.get("seen"), at)}
+    out = {"id": decree_id, "kind": kind, "what": what, "at": at, "seen": _integer(raw.get("seen"), at)}
+    # (0.110) when the game said yes, when it was given up, how often it was asked again and refused
+    for key in ("did", "gone", "tries", "no"):
+        if (value := _integer(raw.get(key), at if key in ("did", "gone") else 1)) is not None:
+            out[key] = value
+    return out
 
 
 def _charter(raw):
@@ -442,7 +447,7 @@ def _clock(state, now):
         for row in state["ledger"]:
             _shift(row, ("opened", "closed"), change)
         for decree in state["decrees"]:
-            _shift(decree, ("at", "seen"), change)
+            _shift(decree, ("at", "seen", "did", "gone"), change)
         _shift(state["turns"], ("council", "founding"), change)
         waits = state.get("_wait", {})
         _shift(waits, waits, change)
@@ -655,7 +660,7 @@ def _stop(entry, flags):
         return None
     for code in ("danger_long", "owner_off", *entry["stop_if"]):
         if code in active and code in entry["stop_if"]:
-            return {"danger_long": "danger", "owner_off": "owner"}.get(code, "stopped"), code
+            return {"danger_long": "danger", "deaths": "danger", "owner_off": "owner"}.get(code, "stopped"), code
     return None
 
 
@@ -683,6 +688,7 @@ def _deadline(entry, value, now):
 def step(book, values, flags, now, cfg) -> list:
     """`flags`: the stop signs, and "unfinished", the ids of the leases whose own hall is counted before it is
     furnished (0.109.4): one at its target waits for the end of its work, and is worth "part" until then.
+    "partly" (0.110): {id: why} of the halls that are over and not whole, or whole and used by nobody.
     "hurried" (0.109.5): those whose level was dug at the fort's own priority; the row of the ledger says so."""
     if not _prepare(book, now):
         return []
@@ -690,6 +696,7 @@ def step(book, values, flags, now, cfg) -> list:
     ledger = book["ledger"]
     unfinished = _sequence(_mapping(flags).get("unfinished"))
     hurried = _sequence(_mapping(flags).get("hurried"))
+    partly = _mapping(_mapping(flags).get("partly"))
 
     def shut(entry, result, why):
         _close(book, entry, result, why + "; the fort hurried it" if entry["id"] in hurried else why, now)
@@ -704,11 +711,13 @@ def step(book, values, flags, now, cfg) -> list:
         if (decision is None or decision[0] == "stopped") and entry["held_ticks"] + elapsed > max_held:
             decision = "danger", "suspended too long"
         counted = _at_target(entry, value)
-        at_target = counted and entry["id"] not in unfinished
+        at_target = counted and entry["id"] not in unfinished and entry["id"] not in partly
         if decision is not None and decision[0] in ("danger", "stopped") and at_target:
             decision = "met", "target held"          # what stands is no failure, whatever stops the work now
         elif decision is not None and decision[0] == "stopped" and counted:
             decision = "part", decision[1]           # dug and counted, not yet furnished
+        elif decision is None and counted and entry["id"] in partly and not suspended:
+            decision = "part", str(partly[entry["id"]])
         if decision is not None:
             shut(entry, *decision)
             continue

@@ -260,3 +260,109 @@ function mark_ruler(r)
     r.ruler = ok and done == true
     return r.ruler
 end
+
+-- (0.110 2.8) What stands of the ruler's halls. Until now a hall's lease was kept once its level left the "furnish"
+-- phase: a level whose last pieces were never built was closed as finished too (24 Dec: a library with 11 of its 13
+-- pieces, "kept"). Now every hall of his is looked at until it is whole, whatever its record says:
+--   {id, kind, phase, placed, done, waiting = {Table = 1}, promised = {Table = 2, ...}, zones = {ids}, name, x, y, z, used}
+-- used: a citizen was in the finished hall with nothing to carry or build (one who only eats or drinks there too).
+RULER_HALLS_MAX = 6
+RULER_USED = {}           -- project id -> true, since this script was loaded (the brain keeps what it saw)
+local USE_JOBS = {'Eat', 'Drink', 'Read', 'Ponder', 'Discuss', 'Write', 'Pray', 'Perform', 'Listen'}
+
+local function at_leisure(u)
+    local job = u.job.current_job
+    if not job then return true end
+    local name = tostring(df.job_type[job.job_type])
+    for _, w in ipairs(USE_JOBS) do
+        if name:sub(1, #w) == w then return true end
+    end
+    return false
+end
+
+local function in_use(p)
+    if RULER_USED[p.id] then return true end
+    local a = p.area
+    for _, u in ipairs(df.global.world.units.active) do
+        local ok, here = pcall(function()
+            if not dfhack.units.isCitizen(u) then return false end
+            local x, y, z = dfhack.units.getPosition(u)
+            return z == a.z and x >= a.x1 and x <= a.x2 and y >= a.y1 and y <= a.y2 and at_leisure(u)
+        end)
+        if ok and here then
+            RULER_USED[p.id] = true
+            return true
+        end
+    end
+    return false
+end
+
+-- Its zones, and the first name one of them shows (never the names the AI finds its own zones by).
+local function hall_zones(p)
+    local out, a, name = {}, p.area, nil
+    local mine = own_tile_test(p)
+    for _, b in ipairs((buildings_on(a.z))) do
+        if b.z == a.z and b:getType() == df.building_type.Civzone and b.x1 >= a.x1 and b.x2 <= a.x2
+                and b.y1 >= a.y1 and b.y2 <= a.y2 and (not mine or mine(b)) then
+            table.insert(out, b.id)
+            pcall(function()
+                local shown = dfhack.df2utf(b.name)
+                if shown ~= '' and not shown:match('^AI ') then name = name or shown end
+            end)
+        end
+    end
+    return out, name
+end
+
+function ruler_halls(data)
+    local out = {}
+    local list = data and data.list or load_projects().list
+    for i = #list, 1, -1 do
+        local p = list[i]
+        if #out >= RULER_HALLS_MAX then break end
+        if is_ruler(p) and p.phase ~= 'dig' then
+            local ok, r = pcall(function()
+                local f = furnish_progress(p)
+                local zones, name = hall_zones(p)
+                local r = {id = p.id, kind = p.kind, phase = p.phase, placed = f.placed, done = f.done,
+                           waiting = f.waiting, promised = p.furniture, zones = zones, name = name, z = p.z,
+                           x = (p.area.x1 + p.area.x2) // 2, y = (p.area.y1 + p.area.y2) // 2}
+                -- (looked for only in a hall that stands: carriers and builders are no use of it)
+                if f.placed > 0 and f.done >= f.placed then
+                    local oku, used = pcall(in_use, p)
+                    if oku then r.used = used end
+                end
+                return r
+            end)
+            if ok then table.insert(out, r) end
+        end
+    end
+    return out
+end
+
+-- (0.110 2.8) The rooms he gave away, and who has them today: the giving's own yes is no proof.
+RULER_ROOMS_MAX = 6
+function note_ruler_room(unit_id, kind, r)
+    if type(r) ~= 'table' or r.ok ~= true or r.dry_run or not math.tointeger(r.zone) then return false end
+    local ok, done = pcall(function()
+        local data = load_projects()
+        local list = type(data.ruler_rooms) == 'table' and data.ruler_rooms or {}
+        table.insert(list, {unit_id = unit_id, kind = kind, zone = r.zone})
+        while #list > RULER_ROOMS_MAX do table.remove(list, 1) end
+        data.ruler_rooms = list
+        return save_projects(data) and true or false
+    end)
+    return ok and done == true
+end
+
+function ruler_rooms(data)
+    local out = {}
+    for _, g in ipairs(type(data) == 'table' and type(data.ruler_rooms) == 'table' and data.ruler_rooms or {}) do
+        local ok, owner = pcall(function()
+            local z = df.building.find(g.zone)
+            return z and z.assigned_unit_id or -1
+        end)
+        if ok then table.insert(out, {unit_id = g.unit_id, kind = g.kind, zone = g.zone, owner = owner}) end
+    end
+    return out
+end

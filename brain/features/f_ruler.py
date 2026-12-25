@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ruler_hurry
 import ruler_loop as loop
+import ruler_stance
 import ruler_works
 
 ERROR = ""
@@ -50,6 +51,10 @@ def ruler(s, ctx, proposals, notes):
 def record(action, reply, memory, now):
     ruler_works.record(action, reply, memory)
     ruler_hurry.record(action, reply, memory)
+    if loop.LIVE["run"] is not None:
+        ruler_stance.sent(action, reply, memory, now)
+    if loop.LIVE["honest"]:
+        loop.taboo_word(action, reply, memory)
     if loop.LIVE["pushed"]:
         loop.record(action, reply, memory, now)
 
@@ -67,7 +72,7 @@ FEATURE = {
     "name": "ruler",
     "config": _config(),
     "rules": [("filter", ruler)],        # after every rule and pass of the fort's own: it only adds
-    "classes": {"ruler": "expansion"},   # a crisis or a recovery holds it like any other new work
+    "classes": {"ruler": "expansion", "stance_bench": "expansion"},   # a crisis or a recovery holds it like any other new work
     "note_cycle": note_cycle,
     "record": record,
     "journal": journal,

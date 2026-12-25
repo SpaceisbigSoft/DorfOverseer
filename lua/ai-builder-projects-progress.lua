@@ -627,6 +627,15 @@ function projects_report()
                 local ok, ids = pcall(ruler_below)
                 return ok and #ids > 0 and ids or nil
             end)(),
+            -- (0.110 2.8) what stands of his halls, and who has the rooms he gave (ai-builder-ruler)
+            ruler_halls = (function()
+                local ok, l = pcall(ruler_halls, data)
+                return ok and #l > 0 and l or nil
+            end)(),
+            ruler_rooms = (function()
+                local ok, l = pcall(ruler_rooms, data)
+                return ok and #l > 0 and l or nil
+            end)(),
             -- (R2 h3) the small needs' pool: free places (need_slot_free)
             need_slots_free = (function()
                 local ok, n = pcall(need_slots_used, open_projects(data))
