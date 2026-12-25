@@ -118,6 +118,37 @@ foreach ($d in 'DF-AI','DF-AI-B','DF-AI-C','DF-AI-F') {
 foreach ($d in 'DF-AI','DF-AI-B','DF-AI-C','DF-AI-F') { Write-Host "== $d" -ForegroundColor Cyan; Get-Content -LiteralPath "C:\Users\skulr\Documents\$d\logs\unattended-status.txt" -Encoding UTF8; Get-Content -LiteralPath "C:\Users\skulr\Documents\$d\logs\soak-report.txt" -Encoding UTF8 -TotalCount 25 -ErrorAction SilentlyContinue }
 ```
 
+## One fort with the live ruler (only when you have chosen it; it spends subscription tokens)
+Only after both ruler benches (`ruler_scripted`, `ruler_hang`) passed. One fort, one night; the others run as above. Fort F stands for the one you choose: change the letter in `$R`, and use that fort's own "Start keeper" file.
+
+1. In claude.ai, Settings: "extra usage" is off. No program here can see that.
+2. That fort's keeper is stopped (S, Y). Open its `config.json` in Notepad and put these four lines in (each once; a comma between lines), then save as plain UTF-8, not "UTF-8 with BOM":
+```
+"ruler_mode": "live",
+"strategist_backend": "subscription",
+"pc_token_cap": 150000,
+"ruler_works_rows": 0
+```
+3. Block 1 above. For this fort it now shows `ruler_mode is live` **in red: expected, for this one fort only**. In any other fort it is wrong.
+4. The check, free, no tokens. It says GO, or names what is missing. `--hours`: how long the night is.
+```powershell
+$R = 'C:\Users\skulr\Documents\DF-AI-F'
+python "$R\brain\ruler_night.py" before --want 0.109.2 --hours 9
+```
+   If it says the sign-in ends before the night does: `claude`, then `/login`, and the check again. Whether the sign-in renews by itself is not known. When it does not, the ruler falls silent and the fort plays on.
+5. Once, before the first such night: `python "$R\brain\check_ai.py" --ruler`. This one **spends a little**: it asks each of the ruler's two models one line.
+6. Start that fort's keeper, block 4, then the rest. The ruler's first word can take some minutes; the Fort Watch page has its card.
+7. In the morning, before or after stopping:
+```powershell
+$R = 'C:\Users\skulr\Documents\DF-AI-F'
+python "$R\brain\ruler_night.py" after
+```
+   One page: calls, tokens against the cap, each promise with what was measured and whose work it was, the decrees, the dead, and the survival steps the game refused meanwhile. It looks 24 hours back (`--hours 12` for less). For a bench run: `--logs "<the run's folder in logs\scenario-runs>"`.
+
+**The tokens:** the ruler may use 90% of the cap, 135,000 **a calendar day**, so a night over midnight can use two days' worth. The whole fort plays on when they are gone.
+
+**Switching it off:** write `"ruler_mode": "off"` in that `config.json` and save. New calls stop at once; one already out ends within about 3 minutes, and its answer is still used. The undertaking that is open and its steps go on until that keeper is stopped (S) and started again: only then is the ruler gone. Do this in the morning too, or the next night has a ruler again.
+
 ## Stopping: S, not K
 In the keepers' window press **S**, then **Y**, then a word why (or Enter). Wait for "Every keeper has stopped." (up to 90 s). The games stay open: save and close each one yourself. Then **Q** closes the window, and Ctrl-C ends the page's window.
 
