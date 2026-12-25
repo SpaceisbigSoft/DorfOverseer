@@ -114,5 +114,46 @@ def _():
     assert next(iter(w.W.disk().works.values())).linked_seen is True
 
 
+@test("a second way that took longer to dig than the retry days: the entrances are mapped again first, no third hole is dug")
+def _():
+    import planner_gates
+    from planner_core import TICKS_PER_DAY
+    s = {"date": {"year": 250, "tick": 200000}, "dwarves": {"total": 60}, "others_on_map": {}, "projects": {"open": []}, "registry": [], "map": {},
+         "settings": {}, "entrances": {"scanned": True, "entrances": [{"id": 1, "kind": "surface", "x": 10, "y": 10, "z": 50}]}}
+    from planner_core import abs_tick
+    for days in (30, 90):
+        m = Memory()
+        m.second_way = {"ok": True, "project_id": 5, "tick": abs_tick(s) - days * TICKS_PER_DAY}
+        out: list = []
+        planner_gates._second_way_rule(s, m, CFG, {}, out, [], {})
+        assert not out and m.rescan_entrances is True and m.second_way.get("rescanned"), (days, out)
+
+
+@test("a gatehouse's bridge the AI raised, unbooked since: who stands before it is shut out by the AI's gate, not the player's")
+def _():
+    import test_1063_gate as TG
+    E, G, F = TG.rig(up=True, hatch_shut=False, booked=False)
+    rows = list(E.stranded_citizens().list.values())
+    assert rows and rows[0].by_ai is True, [dict(r) for r in rows]
+    E.GATES.mine = TG.t({})
+    rows = list(E.stranded_citizens().list.values())
+    assert not (rows and rows[0].by_ai), "the player's own stays the player's"
+
+
+@test("a kill zone's channel whose dig mark was lost is ready for a step (the mark again); one marked still is waited for")
+def _():
+    import test_killzones as TK
+    for marked, ready in ((True, None), (False, True)):
+        lua, env, w = TK.world()
+        TK.fort(lua, w)
+        TK.entrance(lua, w)
+        TK.entrance(lua, w, eid=2, x=5, y=3)
+        TK.py(env.build_killzone(1, 2, "mixed", True, False))
+        rec = env.records()[next(iter(TK.py(env.records())))]
+        rec.stage = "channel"
+        w.now[f"7,10,{TK.Z}"] = TK.T(lua, {"walk": True, "shape": "FLOOR", "designated": marked})
+        assert TK.py(env.record_state(rec))["bridge"].get("step_ready") is ready, marked
+
+
 if __name__ == "__main__":
     finish()

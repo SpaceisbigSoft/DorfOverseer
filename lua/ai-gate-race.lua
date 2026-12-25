@@ -305,3 +305,7 @@ function report()
     if DONE.n == 0 and n == 0 and not DONE.error then return nil end
     return {under_way = n, held = DONE.n, came_in = DONE.came, error = DONE.error}
 end
+
+if dfhack.onStateChange then      -- (another fort's units and gates bear the same numbers)
+    dfhack.onStateChange['ai-gate-race'] = function(sc) if sc == SC_MAP_UNLOADED then RACES, WHO = {}, {} end end
+end
