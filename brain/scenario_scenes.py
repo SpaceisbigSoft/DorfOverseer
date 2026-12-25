@@ -1,0 +1,315 @@
+"""(0.111, package 2.5) The cheapest staged scene for each thing no game has shown (docs/unseen.md is the list; merged
+into scenario_defs, as scenario_dangers is; the game's side: lua/ai-scenario-scenes.lua). They need a grown fort.
+
+    shut_out     the first game's fault: two soldiers shut out beside five goblins, the army inside. The squad sent at them has
+                 to get out: orders given behind gates that stay shut are a fail (`alarm_relief_on` off: always)
+    breach       goblins, every gate shut, then a hole in the rock: found within a day, closed within ten days after
+    refuge       `defence_refuge_on` for this copy alone: the AI builds it, everybody who hides goes in, a beast gets into the
+                 fort: the bridge up within a day, down within a day after the beast is gone, nobody left cut off
+    line         `defence_line_on` the same way: up while the gate is shut, down within a day after, nobody cut off
+    reserve      `water_reserve_on` for this copy alone: the lake cistern built and filled in 120 days, sealed, nobody drowned
+    reserve_beasts     the same, with a forgotten beast near the lake as it fills, and again as the masons wall it up
+    reserve_destroyer  the reserve stands; a breaker of buildings in its lake for 30 days: the well still draws
+    reserve_low        the reserve stands; its room let down to 2/7: refilled and sealed again
+    thief_night  a snatcher near an open gate while part of the fort sleeps (the rule of `thief`)
+    wounded_out  a soldier struck down outside: in a bed in three days, watered, alive (the rule of `patient`)
+"""
+
+from __future__ import annotations
+
+from scenario_dangers import SCENARIOS as DANGERS
+from util import as_dict as _d, is_int
+
+DAY = 1200
+
+SCENARIOS: dict[str, dict] = {
+    "shut_out": {
+        "about": "two soldiers shut out beside five goblins, a squad inside sent at them: the gates open for it, no soldier "
+                 "stands with orders behind shut gates while they fight alone",
+        "stage": ("shut_out", {"count": 5, "out": 2}), "when": {"day": 1}, "days": 8, "ask": {"scenes": True},
+        "rule": {"kind": "relief", "stuck_ticks": 1500, "deaths_max": 3}},
+    "breach": {
+        "about": "five goblins, every gate shut, then a hole in the rock: found within a day, closed within ten days after "
+                 "they are gone, three dead at most",
+        "stage": ("breach", {"count": 5}), "when": {"day": 1}, "days": 24, "ask": {"scenes": True},
+        "rule": {"kind": "hole", "open_days": 4, "found_days": 1, "closed_days": 10, "deaths_max": 3}},
+    "refuge": {
+        "about": "the refuge built, then a beast before the gate and set down inside: all who hide are in, its bridge up "
+                 "within a day, down within a day after, nobody cut off",
+        "stage": ("refuge", {}), "when": {"ready": "refuge", "days": 168}, "days": 8, "ask": {"scenes": True},
+        "config": {"defence_refuge_on": True, "defence_refuge_min_citizens": 7},
+        "rule": {"kind": "bridge", "sent_days": 2, "up_days": 1.6, "down_days": 1, "deaths_max": 2, "in_share": 0.8}},
+    "line": {
+        "about": "a second line built, then five goblins: its bridge up while the gate is shut, down within a day after, "
+                 "nobody cut off",
+        "stage": ("line", {"count": 5}), "when": {"ready": "line", "days": 168}, "days": 8, "ask": {"scenes": True},
+        "config": {"defence_line_on": True, "defence_line_min_citizens": 7},
+        "rule": {"kind": "bridge", "shut_days": 3, "up_days": 1, "down_days": 1, "deaths_max": 2}},
+    "thief_night": {
+        **DANGERS["thief"],
+        "about": "a snatcher near an open gate while a tenth of the fort sleeps: gone, caught or killed within ten days, "
+                 "nobody dead or taken",
+        "stage": ("thief", {"kind": "snatcher", "near": "gate", "asleep": 0.1})},
+    "wounded_out": {
+        **DANGERS["patient"],
+        "about": "a soldier struck down outside, 15 to 25 tiles from a gate: in a bed within three days, watered, alive",
+        "stage": ("patient", {"ticks": 30000, "thirst": 25000, "who": "soldier", "near": "gate"})},
+}
+_RESERVE = {"config": {"water_reserve_on": True}, "ask": {"scenes": True}}
+SCENARIOS.update({
+    "reserve": {
+        "about": "the water reserve built beside the cavern lake, filled and sealed within 120 days: 5/7 deep, its well up, nobody "
+                 "drowned, no water over the lake's level",
+        "stage": ("reserve", {}), "when": {"day": 0}, "days": 120, **_RESERVE,
+        "rule": {"kind": "reserve", "depth": 5}},
+    "reserve_beasts": {
+        "about": "the same with a beast near the lake as it fills and as it is walled up: the gate shut to it in time, the "
+                 "masons up, then filled and sealed all the same",
+        "stage": ("reserve", {"beasts": ["filling", "wall"]}), "when": {"day": 0}, "days": 150, **_RESERVE,
+        "rule": {"kind": "reserve", "depth": 5, "beasts": 2, "deaths_max": 0}},
+    "reserve_destroyer": {
+        "about": "a swimming breaker of buildings in the sealed reserve's lake for 30 days: the well still draws, no beast in the room",
+        "stage": ("reserve_after", {"what": "destroyer"}), "when": {"ready": "reserve", "days": 120}, "days": 30, **_RESERVE,
+        "rule": {"kind": "sealed", "deaths_max": 0}},
+    "reserve_low": {
+        "about": "the sealed reserve let down to 2/7: opened, filled and sealed again within 60 days",
+        "stage": ("reserve_after", {"what": "low"}), "when": {"ready": "reserve", "days": 120}, "days": 60, **_RESERVE,
+        "rule": {"kind": "refill", "depth": 5}},
+})
+GROUP = tuple(SCENARIOS)
+CUT_TICKS = 600                 # own people cut off so long together: no moment's passing
+
+
+def grouped(name: str) -> bool:
+    return name in SCENARIOS
+
+
+def _judged(rule_fn):
+    def judged(tr, rule, final):
+        told = _d(tr.last.get("scene"))
+        if told.get("broken"):
+            return "void", [f"the look at the scene in the game broke: {told.get('error') or 'it stood still'}"]
+        s = told.get("scene")
+        if not isinstance(s, dict):
+            return ("void", ["the scene could not be read"]) if final or tr.day() > 1 else None
+        return rule_fn(tr, rule, final, s)
+    return judged
+
+
+def _on(tr, v) -> str:
+    return f"on day {tr.day(v)}" if is_int(v) else "never"
+
+
+def _relief(tr, rule, final, s):
+    stuck, ordered = s.get("stuck") or 0, s.get("ordered") or 0
+    helped, opened = s.get("helped_at"), s.get("opened_at")
+    words = f"{ordered} soldier(s) with orders on them inside; {stuck} ticks behind shut gates; gates open {_on(tr, opened)}, " \
+            f"others out {_on(tr, helped)}; {s.get('alive')} of {s.get('men')} alive"
+    if stuck > rule["stuck_ticks"]:
+        return "fail", [f"those sent to help stood behind the fort's own shut gates: {words}"]
+    if is_int(s.get("dead_at")) and not is_int(helped):
+        if stuck >= rule["stuck_ticks"] // 4:
+            return "fail", [f"both died while the help stood behind shut gates: {words}"]
+        return "void", [f"both were dead before anybody could have come: {words}"]
+    if is_int(s.get("over_at")):
+        if is_int(helped) or is_int(opened) and opened < s["over_at"]:
+            return "pass", [f"the way was open for the help, the goblins are gone {_on(tr, s['over_at'])}: {words}"]
+        return "void", [f"the goblins were gone before help was sent: {words}"]
+    if final:
+        return "fail", [f"after {tr.day():.0f} days the goblins are still about: {words}"]
+    return None
+
+
+def _hole(tr, rule, final, s):
+    opened, found, over, closed = (s.get(k) for k in ("opened_at", "found_at", "over_at", "closed_at"))
+    if not is_int(opened):
+        if is_int(over):
+            return "void", ["the goblins were gone before every gate was shut: no hole was made"]
+        if final or tr.day() > rule["open_days"]:
+            return "void", [f"the gates were never all shut for {rule['open_days']} days: no hole was made"]
+        return None
+    came = f"; goblins inside {_on(tr, s.get('came_at'))}" if is_int(s.get("came_at")) else ""
+    if not is_int(found):
+        if is_int(closed):
+            return "pass", [f"closed {_on(tr, closed)}, never named a breach{came}"]
+        end = min(over, tr.now) if is_int(over) else tr.now
+        if end - opened > rule["found_days"] * DAY:
+            return "fail", [f"the hole at x{s.get('x')} y{s.get('y')} z{s.get('z')} stood open {(end - opened) / DAY:.1f} days with goblins "
+                            f"about and was not found{came}"]
+        if is_int(over) and tr.now - over > DAY:
+            return "void", [f"the goblins were gone {(over - opened) / DAY:.1f} days after the hole: too soon to tell{came}"]
+        return ("void", ["too late to tell"]) if final else None
+    words = f"open {_on(tr, opened)}, found {_on(tr, found)}{came}"
+    if found - opened > rule["found_days"] * DAY:
+        return "fail", [f"the hole was found late: {words}"]
+    if is_int(closed):
+        return "pass", [f"{words}, closed {_on(tr, closed)}"]
+    if is_int(over) and tr.now - over > rule["closed_days"] * DAY:
+        return "fail", [f"{words}; {rule['closed_days']} days after the last goblin it still stands open"]
+    return ("fail" if is_int(over) else "void", [f"{words}; not closed by the end"]) if final else None
+
+
+def _bridge(tr, rule, final, s):
+    refuge = s.get("kind") == "refuge"
+    what = "the refuge" if refuge else "the second line"
+    due = s.get("inside_at") if refuge else s.get("shut_at")
+    up, gone, down = s.get("up_at"), s.get("gone_at"), s.get("down_at")
+    if refuge and not is_int(s.get("sent_at")):
+        if is_int(gone):
+            return "void", ["the beast was gone before anybody was sent to the refuge"]
+        return ("fail", [f"nobody was sent to the refuge in {tr.day():.1f} days with a beast before the gate"]) \
+            if final or tr.day() > rule["sent_days"] else None
+    if not is_int(due):
+        if is_int(gone):
+            return "void", ["the danger was gone before it was the bridge's turn"]
+        return ("void", [f"it never came to {what}'s turn" + ("" if refuge else ": the gate was not shut")]) \
+            if final or tr.day() > rule.get("shut_days", 4) else None
+    if not is_int(up):
+        late = (min(gone, tr.now) if is_int(gone) else tr.now) - due
+        if late > rule["up_days"] * DAY or final:
+            return "fail", [f"{what}'s bridge was not up {late / DAY:.1f} days after it had to be"]
+        return ("void", ["the danger was gone before the bridge could be up"]) if is_int(gone) else None
+    if refuge and (s.get("hid") or 0) < rule["in_share"] * (s.get("hiders") or 0):
+        return "fail", [f"only {s.get('hid')} of {s.get('hiders')} who hide were in the refuge when the beast got in"]
+    if not is_int(gone):
+        return ("void", ["the danger was still about at the end"]) if final else None
+    if not is_int(down):
+        if tr.now - gone > rule["down_days"] * DAY or final:
+            return "fail", [f"{what}'s bridge is still up {(tr.now - gone) / DAY:.1f} days after the danger"]
+        return None
+    if down - gone > rule["down_days"] * DAY:
+        return "fail", [f"{what}'s bridge came down {(down - gone) / DAY:.1f} days after the danger"]
+    if tr.now - down < 300 and not final:
+        return None                              # (the walk areas are DF's own: some ticks behind)
+    if (s.get("cut_long") or 0) > CUT_TICKS or s.get("cut"):
+        return "fail", [f"{s.get('cut_most')} of the fort's own were cut off, {s.get('cut_long')} ticks together at most"]
+    return "pass", [f"{what}: up {(up - due) / DAY:.2f} days after it had to be, down {(down - gone) / DAY:.2f} days after the danger, "
+                    + (f"{s.get('hid')} of {s.get('hiders')} inside, " if refuge else "") + "nobody cut off"]
+
+
+def _stages(tr, s) -> str:
+    rows = s.get("stages") if isinstance(s.get("stages"), list) else []
+    return " > ".join(f"{_d(r).get('stage')} {tr.day(_d(r).get('at')):.0f}" for r in rows if is_int(_d(r).get("at")))[-420:]
+
+
+def _wet(tr, s):
+    """What no reserve may do, at any time: a fail, or None."""
+    drowned = [d for d in tr.deaths if str(d.get("cause")).startswith("DROWN")]
+    if drowned:
+        return "fail", [f"{len(drowned)} citizen(s) drowned ({', '.join(str(d.get('name')) for d in drowned[:3])}): {_stages(tr, s)}"]
+    if is_int(s.get("high_at")):
+        return "fail", [f"water stood over the lake's own level at {s.get('high')} {_on(tr, s['high_at'])}: {_stages(tr, s)}"]
+    if is_int(s.get("unwatched_at")):
+        return "fail", [f"its gate stood open with nobody watching it {_on(tr, s['unwatched_at'])}: {_stages(tr, s)}"]
+    return None
+
+
+def _beasts(tr, s, wanted: int):
+    rows = [b for b in s.get("beasts") or [] if isinstance(b, dict)] if isinstance(s.get("beasts"), list) else []
+    for b in rows:
+        what = f"the beast at its {b.get('stage')} ({b.get('race')}, {'swims' if b.get('swims') else 'does not swim'}, {b.get('near')} tiles at the nearest)"
+        if b.get("inside"):
+            return "fail", [f"{what} got into the room"]
+        if b.get("open_near") is not None:
+            return "fail", [f"the gate stood open with {what}, {b['open_near']} tiles from the plug"]
+        if b.get("below_late"):
+            return "fail", [f"{b['below_late']} mason(s) still below a day after {what} came"]
+    if len(rows) < wanted:
+        return "void", [f"{len(rows)} of {wanted} beasts were set down: " + ", ".join(str(b.get("stage")) for b in rows)]
+    if all((b.get("near") or 999) > 30 for b in rows):
+        return "void", ["no beast ever came within 30 tiles of the lake's plug: nothing was tested by them"]
+    return None
+
+
+def _reserve(tr, rule, final, s):
+    bad = _wet(tr, s)
+    if bad:
+        return bad
+    if is_int(s.get("done_at")):
+        if (s.get("most") or 0) < rule["depth"] or s.get("well") is not True:
+            return "fail", [f"called done with {s.get('most')}/7 of water, its well {'up' if s.get('well') else 'not up'}: {_stages(tr, s)}"]
+        why = _beasts(tr, s, rule.get("beasts", 0)) if rule.get("beasts") else None
+        return why or ("pass", [f"full ({s.get('most')}/7), {'sealed' if s.get('sealed') else 'shut'} and its well up {_on(tr, s['done_at'])}: {_stages(tr, s)}"])
+    if not final:
+        return None
+    if s.get("none") or s.get("stage") in ("none", "search", None):
+        return "void", [f"no reserve was begun in {tr.day():.0f} days: {s.get('none') or s.get('stage') or 'nothing said'}"]
+    return "fail", [f"not finished in {tr.day():.0f} days, at '{s.get('stage')}'" + (f", held by {s['held']}" if s.get("held") else "") + f": {_stages(tr, s)}"]
+
+
+def _sealed(tr, rule, final, s):
+    bad = _wet(tr, s)
+    if bad:
+        return bad
+    if is_int(s.get("inside_at")):
+        return "fail", [f"{s.get('race')} got in {_on(tr, s['inside_at'])}"]
+    if is_int(s.get("no_well_at")) or (s.get("dry_ticks") or 0) > DAY:
+        return "fail", [f"the well stopped giving water (well gone {_on(tr, s.get('no_well_at'))}, {(s.get('dry_ticks') or 0) / DAY:.1f} days too low)"]
+    words = f"{s.get('race')} ({'swims' if s.get('swims') else 'does not swim'}, {'breaks buildings' if s.get('breaks') else 'breaks none'}), " \
+            f"{s.get('near')} tiles from the gate at the nearest; the gate gone {_on(tr, s.get('gate_gone_at'))}"
+    if is_int(s.get("gone_at")) and s["gone_at"] - tr.start < 10 * DAY:
+        return "void", [f"it was gone {_on(tr, s['gone_at'])}: {words}"]
+    if not final and not is_int(s.get("gone_at")):
+        return None
+    if not (s.get("swims") and s.get("breaks") and s.get("in_lake")):
+        return "void", [f"no swimming breaker of buildings was in the lake: {words}"]
+    return "pass", [f"the well drew all the time: {words}"]
+
+
+def _refill(tr, rule, final, s):
+    bad = _wet(tr, s)
+    if bad:
+        return bad
+    if is_int(s.get("done_at")):
+        return ("pass" if (s.get("depth") or 0) >= rule["depth"] else "fail"), [f"sealed again at {s.get('depth')}/7 {_on(tr, s['done_at'])}: {_stages(tr, s)}"]
+    return ("fail", [("never opened for a refill" if not s.get("left_done") else f"not full and sealed again, at '{s.get('stage')}'") + f": {_stages(tr, s)}"]) \
+        if final else None
+
+
+KINDS = {"reserve": _judged(_reserve), "sealed": _judged(_sealed), "refill": _judged(_refill), "relief": _judged(_relief), "hole": _judged(_hole), "bridge": _judged(_bridge)}
+
+
+# --- the made-up game (scenario_fake) ---------------------------------------------------------------------
+
+def fake_script(name: str, play: str) -> dict:
+    s = {"place": True, "die": [], "gone": 2.0, "room": 3}
+    if name in ("refuge", "line", "reserve_destroyer", "reserve_low") and play == "void":
+        s["room"] = None
+    return s
+
+
+def fake(name: str, play: str, zero, t: int) -> dict | None:
+    """The facts' `scene` at tick t of a run staged at `zero`."""
+    if zero is None:
+        return None
+    day = (t - zero) / DAY
+
+    def at(d):
+        return zero + int(d * DAY) if day >= d else None
+    good = play == "pass"
+    if name == "shut_out":
+        if play == "void":
+            s = {"men": 2, "alive": 2, "stuck": 0, "ordered": 0, "over_at": at(0.5)}
+        else:
+            s = {"men": 2, "alive": 2, "ordered": 6, "stuck": int(min(day, 0.3 if good else 9) * DAY),
+                 "opened_at": at(0.3) if good else None, "helped_at": at(0.4) if good else None, "over_at": at(2) if good else None}
+    elif name == "breach":
+        s = {"opened_at": None if play == "void" else at(1), "found_at": at(1.3) if good else None, "over_at": at(4 if good else 3),
+             "closed_at": at(6) if good else None}
+    elif name == "refuge":
+        s = {"kind": "refuge", "sent_at": at(0.3), "inside_at": at(1), "up_at": at(1.2), "gone_at": at(1.8), "down_at": at(2.1) if good else None,
+             "hid": 30, "hiders": 34, "cut": 0}
+    elif name in ("reserve", "reserve_beasts"):
+        s = {"stage": "search", "none": "no lake"} if play == "void" else {
+            "stages": [{"stage": "dig", "at": at(0)}, *([{"stage": "done", "at": at(50)}] if good and day >= 50 else [])], "stage": "done" if good and day >= 50 else "dig",
+            "done_at": at(50) if good else None, "most": 5, "sealed": True, "well": True,
+            "beasts": [{"stage": x, "race": "FORGOTTEN_BEAST_1", "swims": True, "near": 12} for x in ("filling", "wall")]}
+    elif name == "reserve_destroyer":
+        s = {"race": "FORGOTTEN_BEAST_1", "swims": True, "breaks": True, "in_lake": True, "near": 2, "inside_at": None if good else at(5)}
+    elif name == "reserve_low":
+        s = {"left_done": day >= 1, "done_at": at(20) if good else None, "depth": 5, "stage": "done" if good else "filling"}
+    elif name == "line":
+        s = {"kind": "line", "shut_at": at(0.6), "up_at": at(0.8), "gone_at": at(1.4), "down_at": at(1.7) if good else None, "cut": 0}
+    else:
+        return None
+    return {"op": name, "scene": s}

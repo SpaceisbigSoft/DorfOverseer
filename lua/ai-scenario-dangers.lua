@@ -6,12 +6,14 @@
 --
 -- stage(op, args, dry, T):
 --   vampire       {}               a grown civilian with the world's vampire curse (as were_attach has the weres')
---   walking_dead  {count = 5, race = 'HUMAN'}   the dead walking in from the map's edge
+--   walking_dead  {count = 5, race = 'HUMAN'}   the dead walking in over open ground, 30 tiles or more from the depot
 --   surface_fire  {count = 6}      grass set alight outside, as DFHack's firestarter does
---   thief         {kind = 'thief' | 'snatcher'}   one, sneaking, at the map's edge
---   patient       {ticks = 30000, thirst = 50000}   a grown civilian struck down, in need of care and already dry
+--   thief         {kind = 'thief' | 'snatcher', near = 'gate', asleep = 0.1}   one, sneaking, at the map's edge
+--                 (near: 15-25 tiles from an open gate; asleep: only while so large a part of the fort sleeps)
+--   patient       {ticks = 30000, thirst = 50000, who = 'soldier', near = 'gate'}   a grown civilian struck down, in need
+--                 of care and already dry (who: a soldier; near: put outside, 15-25 tiles from an open gate)
 --   bodies        {count = 5, race = 'GOBLIN'}  so many dead inside the fort
---   tidy          {ids, wake, all}  between two dangers: these units off the map without a corpse; those of `wake`
+--   tidy          {ids, wake, all, fire}  between two dangers (fire: put out, by DFHack's own `extinguish`): these units off the map without a corpse; those of `wake`
 --                                  conscious again; all: every other threat in sight too, and a siege's run ended
 --   save          {}               DFHack's quicksave asked for (DF writes an "autosave N": the bench allows it only
 --                                  in a game folder of its own)
@@ -58,17 +60,20 @@ local function clear_map(T)
     if g then return 'there is already a threat on the map (' .. T.plain_name(g) .. ')' end
 end
 
-local function civilians(T)
+local function grown(T, soldier)
     local ig, out = T.interior_group(), {}
     if not ig or ig <= 0 then return out end
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        if dfhack.units.isAdult(u) and u.military.squad_id == -1 and not u.flags1.has_mood and not u.flags1.caged
+        if dfhack.units.isAdult(u) and (u.military.squad_id ~= -1) == soldier and not u.flags1.has_mood and not u.flags1.caged
                 and not u.flags1.chained and T.outside(u.pos) == false and T.group(u.pos) == ig then
             table.insert(out, u)
         end
     end
     return out
 end
+
+local function civilians(T) return grown(T, false) end
+local function soldiers(T) return grown(T, true) end
 
 -- --- the curse and the dead ----------------------------------------------------------------
 
@@ -124,11 +129,16 @@ local function walking_dead(a, dry, T)
     if not n then return reject('walking_dead: count 1-20') end
     local why = clear_map(T)
     if why then return reject(why) end
-    local spot, no = T.edge_place()
+    -- (0.111) Not at the edge, and not as mere marauders of no civilisation: on 25 Dec three of the five were off the
+    -- map after 12 ticks, the others within half a day, as the Cyclopes of 23 Dec had been. What keeps the goblins here: their
+    -- flags and their civilisation; and ai-beast-stay, which sets one that turns for the edge back.
+    local spot, no = T.surface_spot()
     if not spot then return reject(no) end
     local race = a.race or 'HUMAN'
     if dry then return {ok = true, dry_run = true, race = race, spot = spot, count = n} end
-    local ids, whyn = reqscript('ai-spawn').spawn_units{race = race, count = n, pos = spot, spread = 3, civ_id = -1, flags = {'marauder'}}
+    local t = reqscript('ai-military').spawn_test_threat(1, 'GOBLIN', true, nil, spot)
+    local ids, whyn = reqscript('ai-spawn').spawn_units{race = race, count = n, pos = spot, spread = 3, civ_id = t and t.civ or -1,
+                                                        flags = {'marauder', 'active_invader', 'invader_origin'}}
     local good = T.read_back(ids)
     if #good == 0 then return {ok = false, error = ('none is on the map: ' .. tostring(whyn)):sub(1, 400)} end
     local SU, dead, syn = require('syndrome-util'), 0, nil
@@ -149,7 +159,12 @@ local function walking_dead(a, dry, T)
         for _, id in ipairs(good) do pcall(T.vanish, df.unit.find(id)) end
         return {ok = false, units = good, error = ('%d asked for, %d on the map, %d read as the walking dead: taken off again'):format(n, #good, dead)}
     end
-    return {ok = true, units = good, name = 'the walking dead', race = race, spot = spot, syndrome = syn}
+    local kept, why_not = 0, nil
+    for _, id in ipairs(good) do
+        local called, ok, way = pcall(function() return reqscript('ai-beast-stay').stay(id, spot) end)
+        if called and ok then kept = kept + 1 else why_not = tostring(called and way or ok):sub(1, 160) end
+    end
+    return {ok = true, units = good, name = 'the walking dead', race = race, spot = spot, syndrome = syn, kept = kept, stay_error = why_not}
 end
 
 -- --- the fire -------------------------------------------------------------------------------
@@ -204,12 +219,31 @@ end
 
 THIEVES = {thief = {race = 'KOBOLD', profession = 'THIEF'}, snatcher = {race = 'GOBLIN', profession = 'SNATCHER'}}
 
+-- the part of the citizens who sleep now (nil: not read)
+local function sleeping()
+    return try(function()
+        local n, all = 0, dfhack.units.getCitizens(true)
+        for _, u in ipairs(all) do
+            local j = u.job.current_job
+            local k = j and df.job_type[j.job_type]
+            if k == 'Sleep' or k == 'Rest' then n = n + 1 end
+        end
+        return #all > 0 and n / #all or nil
+    end)
+end
+
 local function thief(a, dry, T)
     local k = THIEVES[a.kind or 'snatcher']
     if not k then return reject('thief: kind thief or snatcher') end
+    if a.near ~= nil and a.near ~= 'gate' then return reject('thief: near is gate') end
     local why = clear_map(T)
     if why then return reject(why) end
-    local spot, no = T.edge_place()
+    local asleep = sleeping()
+    if a.asleep and not (asleep and asleep >= a.asleep) then
+        return reject(('too few asleep for a thief at night: %s of %s'):format(asleep and ('%.2f'):format(asleep) or 'not read', tostring(a.asleep)))
+    end
+    local spot, no
+    if a.near then spot, no = T.near_spot('gate') else spot, no = T.edge_place() end
     if not spot then return reject(no) end
     local civ
     if k.race == 'GOBLIN' then
@@ -232,7 +266,7 @@ local function thief(a, dry, T)
             run.thief.moved = math.max(run.thief.moved, math.abs(v.pos.x - run.at.x), math.abs(v.pos.y - run.at.y))
         end
     end)
-    return {ok = true, units = good, name = T.plain_name(u), race = k.race, kind = a.kind or 'snatcher', spot = spot}
+    return {ok = true, units = good, name = T.plain_name(u), race = k.race, kind = a.kind or 'snatcher', spot = spot, asleep = asleep}
 end
 
 -- --- the patient --------------------------------------------------------------------------------
@@ -251,16 +285,25 @@ local function patient(a, dry, T)
     if not ticks or not thirst then return reject('patient: ticks 1-' .. KO_MAX .. ', thirst 1-70000') end
     local why = clear_map(T)
     if why then return reject(why) end
-    local pick
-    for _, u in ipairs(civilians(T)) do
+    if a.who ~= nil and a.who ~= 'soldier' or a.near ~= nil and a.near ~= 'gate' then return reject('patient: who is soldier, near is gate') end
+    local pick, spot
+    for _, u in ipairs(a.who == 'soldier' and soldiers(T) or civilians(T)) do
         if u.counters.unconscious <= 0 and in_bed(u) == false and dfhack.units.isSane(u) and #(try(dfhack.units.getNoblePositions, u) or {}) == 0 then
             pick = u
             break
         end
     end
-    if not pick then return reject('no grown civilian inside who is up and holds no office') end
+    if not pick then return reject(('no grown %s inside who is up and holds no office'):format(a.who or 'civilian')) end
+    if a.near then
+        local no
+        spot, no = T.near_spot('gate')
+        if not spot then return reject(no) end
+    end
     if dry then return {ok = true, dry_run = true, units = {pick.id}} end
     T.drop_job(pick)
+    if spot and (not try(dfhack.units.teleport, pick, xyz2pos(spot.x, spot.y, spot.z)) or T.outside(pick.pos) ~= true) then
+        return {ok = false, units = {pick.id}, error = 'he could not be put outside'}
+    end
     pick.counters.unconscious = ticks
     pick.counters2.thirst_timer = thirst
     if not pick.health then
@@ -286,7 +329,7 @@ local function patient(a, dry, T)
         if p.thirst < was - 1000 and not p.water_at then p.water_at, p.water_from = now(), was end
         if p.out <= 0 and not p.woke_at then p.woke_at = now() end
     end)
-    return {ok = true, units = {pick.id}, name = T.plain_name(pick), ticks = ticks, thirst = thirst}
+    return {ok = true, units = {pick.id}, name = T.plain_name(pick), ticks = ticks, thirst = thirst, spot = spot}
 end
 
 -- --- the bodies -----------------------------------------------------------------------------------
@@ -314,15 +357,27 @@ function lying(ids, T)
     return out
 end
 
+local function piled(p)
+    for _, s in ipairs(try(function() return df.global.world.buildings.other.STOCKPILE end) or {}) do
+        if s.z == p.z and p.x >= s.x1 and p.x <= s.x2 and p.y >= s.y1 and p.y <= s.y2 then return true end
+    end
+    return false
+end
+
 local function bodies(a, dry, T)
     local n = count_of(a.count, 5, 20)
     if not n then return reject('bodies: count 1-20') end
     local why = clear_map(T)
     if why then return reject(why) end
-    local who = civilians(T)[1]
-    if not who then return reject('no grown civilian inside to lay them by') end
-    local pos, SP = {x = who.pos.x, y = who.pos.y, z = who.pos.z}, reqscript('ai-spawn')
-    if #SP.spawn_tiles(pos, 3) < n then return reject('no room for so many there') end
+    local SP, pos = reqscript('ai-spawn'), nil
+    -- (0.111) bare floor all round: laid on a corpse pile they were "away" at the first look
+    for _, who in ipairs(civilians(T)) do
+        local p = {x = who.pos.x, y = who.pos.y, z = who.pos.z}
+        local tiles, free = SP.spawn_tiles(p, 3), true
+        for i, t in ipairs(tiles) do free = free and (i > n or not piled(t)) end
+        if #tiles >= n and free then pos = p break end
+    end
+    if not pos then return reject('no grown civilian inside with room beside him for so many, off the piles') end
     if dry then return {ok = true, dry_run = true, spot = pos, count = n} end
     local ids, whyn = SP.spawn_units{race = a.race or 'GOBLIN', count = n, pos = pos, spread = 3, civ_id = -1, flags = {}}
     local good = T.read_back(ids)
@@ -365,6 +420,11 @@ local function tidy(a, dry, T)
             pcall(function() if u.health then u.health.flags.should_not_move = false end end)
         end
     end
+    local fire
+    if a.fire and (burning() or 0) > 0 and not dry then          -- (0.111: 1,657 tiles still burnt when the next danger came)
+        dfhack.run_command_silent('extinguish', '--all')
+        fire = burning()
+    end
     if a.all then
         local d = dfhack.units
         for _, u in ipairs(df.global.world.units.active) do
@@ -380,8 +440,9 @@ local function tidy(a, dry, T)
         S = nil
         pcall(function() reqscript('ai-scenario-siege').end_run() end)
         pcall(function() reqscript('ai-scenario-how').end_run() end)
+        pcall(function() reqscript('ai-scenario-scenes').end_run() end)      -- (0.111)
     end
-    return {ok = true, dry_run = dry or nil, removed = out, n = #out}
+    return {ok = true, dry_run = dry or nil, removed = out, n = #out, still_burning = fire}
 end
 
 local function saving() return try(function() return df.global.plotinfo.main.autosave_request end) == true end

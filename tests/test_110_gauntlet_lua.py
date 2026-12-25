@@ -335,8 +335,8 @@ def _():
     r = g.ask("walking_dead", count=5)
     assert r["ok"] is False and "5 asked for, 1 on the map" in r["error"] and g.gone() == r["units"] and len(r["units"]) == 1, r
     assert g.ask("walking_dead", count=21)["rejected"]
-    g.W.no_edge = True
-    assert g.ask("walking_dead")["error"] == "no edge"
+    g.W.no_spot = True
+    assert g.ask("walking_dead")["error"] == "no open ground"
 
 
 @test("fire: six grass tiles outside alight, DF's own fields; counted until it is out, and again if it flares up; no grass: refused")

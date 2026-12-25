@@ -88,7 +88,9 @@ import scenario_firsts  # noqa: E402
 import scenario_orders  # noqa: E402
 import scenario_rules  # noqa: E402
 import scenario_ruler  # noqa: E402
+import scenario_scenes  # noqa: E402
 import scenario_slot  # noqa: E402
+import scenario_switches  # noqa: E402
 import scenario_times  # noqa: E402
 from scenario_cli import (BATCH_HELP, CLEAN_HELP, EXIT, Stop, bad_out, parse_args, result_row, say,  # noqa: E402
                           table)
@@ -146,7 +148,8 @@ class Slot:
     once DFAI_LOG_DIR points at the run's own folder (several read it on import)."""
 
     def __init__(self, slot_dir, game_dir, save: str, scenario: str, now: datetime | None = None,
-                 spend: bool = False):
+                 spend: bool = False, on=(), off=()):
+        self.on, self.off = list(on), list(off)      # (0.111) this run's own switches (brain/scenario_switches.py)
         self.spend = spend                       # (0.109) may ruler_live call the real model?
         self.slot, self.game, self.save, self.scenario = Path(slot_dir), Path(game_dir), save, scenario
         self.now = now or datetime.now()
@@ -160,7 +163,7 @@ class Slot:
 
     def entry(self) -> dict:
         """The scenario's own data; (0.110) a long game (brain/scenario_long.py) has its own."""
-        return SCENARIOS[self.scenario]
+        return SCENARIOS.get(self.scenario) or {}          # (a long run of the night, a probe: no scenario of the bench)
 
     def writable(self, folder: Path) -> bool:
         """(0.110) May DF write over this "autosave N"? Never here (a long game in a game folder of its own: yes)."""
@@ -188,7 +191,14 @@ class Slot:
         if not self.exe or not same_path(own_df_folder(), self.game):
             raise Void(f"the slot's df_launch ({self.exe}) is not the .exe of the game folder {self.game}")
         self.idle()
+        self.known_switches()
         self.make_copy()
+
+    def known_switches(self) -> None:
+        config = self.entry().get("config") or {}
+        bad = scenario_switches.unknown(self.on, self.off, config) if self.on or self.off or config else []
+        if bad:
+            raise Void(f"the AI has no such switch or setting: {', '.join(bad)}: the run would test nothing")
 
     def borrow(self) -> None:
         """(0.109) Whose lua the game loads: this slot's own; or, in a test slot (brain/scenario_slot.py),
@@ -442,8 +452,12 @@ class Slot:
         if scenario_ruler.spends(self.scenario) and not self.spend:
             raise Void(f"{self.scenario} spends subscription tokens: not started without --spend-tokens")
         d = scenario_ruler.settings(self.entry(), self.rundir, self.slot.resolve().name, read_config())
-        scenario_ruler.write_settings(self.rundir, d)
         self.info["ruler_config"] = d["config"] or None
+        plan, over = scenario_switches.settings(self.entry().get("config"), self.on, self.off, read_config())
+        d["config"] = {**d["config"], **over}
+        scenario_ruler.write_settings(self.rundir, d)
+        write_json(self.rundir / RUN_CONFIG, plan)      # for this run's overseer alone (run_config)
+        self.info["switches"] = scenario_switches.told(plan, over)
 
     def ruler(self) -> dict:
         return scenario_ruler.read(self.rundir, self.journal())
@@ -463,8 +477,6 @@ class Slot:
         self.ruler_settings()
         scenario_firsts.write_settings(self.rundir, self.scenario)
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        if self.entry().get("config"):            # (0.109) for this run's overseer alone (_overseer)
-            write_json(self.rundir / RUN_CONFIG, self.entry()["config"])
         self.console = (self.rundir / "keeper-console.txt").open("a", encoding="utf-8")      # (0.110: may be started again)
         self.keeper = subprocess.Popen([sys.executable, "-u", str(THIS), "_keeper"], cwd=str(ROOT),
                                        stdin=subprocess.DEVNULL, stdout=self.console, stderr=subprocess.STDOUT,
@@ -672,6 +684,7 @@ class Play:
                 self.log(f"  without weapons or armour: {r.get('equip_error') or 'none was put on'}")
             return r, "", False
         # a danger half made is no scenario, and trying again would add to it
+        self.half = as_list(r.get("units"))      # (0.111: what stands of it, for a long game to take off)
         return None, r.get("error") or r.get("refused") or "no unit was named", bool(r.get("rejected") and not r.get("unmarked"))
 
     def then(self, f: dict) -> None:
@@ -752,7 +765,10 @@ class Play:
                 gone = tr.missing(f)
                 gone += [i for t in tracks[1:] for i in t.missing(f) if i not in gone]
                 if gone:
-                    r = self.slot.ask("fate", ids=gone)
+                    try:
+                        r = self.slot.ask("fate", ids=gone)
+                    except Exception as e:  # noqa: BLE001  (0.111: a slow frame ended the whole gauntlet; asked again at the next look)
+                        self.last_error, r = f"{type(e).__name__}: {str(e)[:200]}", {}
                     rows = as_list(r.get("rows")) if r.get("ok") is True else [{"id": i} for i in gone]
                     for t in tracks:
                         mine = t.missing(f)
@@ -772,6 +788,7 @@ class Play:
             self.sleep(POLL_S)
 
     end_state = end_why = None
+    half: list = []
 
     def end_report(self) -> None:
         """The fort at the end, for the numbers. No verdict hangs on it: never raises."""
@@ -929,12 +946,13 @@ def cmd_run(a) -> int:
         cmd = [sys.executable, "-u", str(theirs), "run", "--scenario", a.scenario, "--slot-dir", str(slot),
                "--game-dir", a.game_dir, "--save", a.save, "--out", str(out)]
         cmd += (["--days", str(a.days)] if a.days else []) + (["--args", a.args] if a.args else []) \
-            + (["--spend-tokens"] if a.spend_tokens else []) + (["--how"] if a.how else [])
+            + (["--spend-tokens"] if a.spend_tokens else []) + (["--how"] if a.how else []) + switch_args(a)
         env = {k: v for k, v in os.environ.items() if k != "DFAI_LOG_DIR"}
         # (subprocess.run would kill it a quarter second after Ctrl+C, its game left running)
         with Stop("Stopping: the overseer is stopped and the game closed first.") as stop:
             return stop.wait(subprocess.Popen(cmd, cwd=str(slot), env=env))
-    p = Play(Slot(slot, a.game_dir, a.save, a.scenario, spend=a.spend_tokens), a.scenario, a.days, parse_args(a.args))
+    p = Play(Slot(slot, a.game_dir, a.save, a.scenario, spend=a.spend_tokens, on=scenario_switches.names(a.switches_on),
+                  off=scenario_switches.names(a.switches_off)), a.scenario, a.days, parse_args(a.args))
     if a.how:
         p.more_facts = {"how": True}
     res = p.run()
@@ -943,6 +961,12 @@ def cmd_run(a) -> int:
     except OSError as e:
         say(f"The run's time was not kept: {e}")
     return finish(res, out)
+
+
+def switch_args(a) -> list[str]:
+    """(0.111) This run's own switches, as a command line hands them on."""
+    on, off = (scenario_switches.names(getattr(a, k, None)) for k in ("switches_on", "switches_off"))
+    return (["--switches-on", ",".join(on)] if on else []) + (["--switches-off", ",".join(off)] if off else [])
 
 
 def cmd_compare(a) -> int:
@@ -1056,7 +1080,7 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
             say(f"--- {i + 1} of {len(names)}: {name}")
             s = {**s, "save": saves_of.get(name, a.save)}
             try:
-                stop.wait(popen(run_cmd(name, s, out, a.days, args, getattr(a, "spend_tokens", False))))
+                stop.wait(popen(run_cmd(name, s, out, a.days, args, getattr(a, "spend_tokens", False)) + switch_args(a)))
             except OSError as e:
                 say(f"{name} could not be started: {e}")
             rows.append(result_row(name, s, out))
@@ -1076,7 +1100,7 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
     if names:
         if names == ["all"]:
             names = [n for n in SCENARIOS if (not scenario_ruler.spends(n) or getattr(a, "spend_tokens", False))
-                     and not any(m.grouped(n) for m in (scenario_firsts, scenario_orders, scenario_dangers))]      # (they need saves of their own)
+                     and not any(m.grouped(n) for m in (scenario_firsts, scenario_orders, scenario_dangers, scenario_scenes))]      # (they need saves of their own)
         bad = [n for n in names if n not in SCENARIOS]
         if bad:
             say(f"no scenario {', '.join(bad)}; there are: {', '.join(SCENARIOS)}, or all")
@@ -1127,7 +1151,7 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
                 break
             out = out_dir / f"{i + 1}-{re.sub(r'[^A-Za-z0-9_-]+', '_', Path(s['slot_dir']).name)}.json"
             log = out.with_suffix(".log").open("w", encoding="utf-8")
-            cmd = run_cmd(a.scenario, s, out, s.get("days") or a.days, s.get("args") or parse_args(a.args), getattr(a, "spend_tokens", False))
+            cmd = run_cmd(a.scenario, s, out, s.get("days") or a.days, s.get("args") or parse_args(a.args), getattr(a, "spend_tokens", False)) + switch_args(a)
             runs.append((s, out, popen(cmd, stdout=log, stderr=subprocess.STDOUT), log))
             say(f"{s['slot_dir']}: started ({out.with_suffix('.log').name})")
         for s, out, proc, log in runs:
@@ -1190,11 +1214,13 @@ def run_config(rundir, config: dict) -> dict:
     if p is None or not p.is_file():
         return {}
     d = json.loads(p.read_text(encoding="utf-8"))
-    bad = [k for k in d if k not in config]
+    import switches_off
+    bad = [k for k in d if k not in config and k not in switches_off.ELSEWHERE]
     if bad:
         raise KeyError(f"no such planner setting: {', '.join(bad)}")
     config.update(d)
-    say(f"This run's own settings: {d}")
+    if d:
+        say(f"This run's own settings: {d}")
     return d
 
 
@@ -1268,6 +1294,8 @@ def main(argv=None) -> int:
         p.add_argument("--days", type=float, default=0, help="the deadline in game days after the staging")
         if p is not d:
             p.add_argument("--spend-tokens", action="store_true", help="ruler_live may call the real model (subscription tokens)")
+            p.add_argument("--switches-on", nargs="+", metavar="NAME", help="on for this run alone, whatever config.json says")
+            p.add_argument("--switches-off", nargs="+", metavar="NAME", help="off for this run alone")
         p.add_argument("--args", help="the staging's arguments, e.g. count=3 or kind=fell,skill=mason (or JSON)")
     b.add_argument("--scenarios", nargs="+", metavar="NAME", help="these, in this order, in one slot; all: every one")
     b.add_argument("--minutes", type=float, help="with --scenarios: start none that would end after this many real minutes")

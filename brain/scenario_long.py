@@ -160,10 +160,14 @@ def slot_class(bench):
 
         site_id = None
 
+        want_held, held_first = False, None
+
         def ready(self) -> None:
             first = self.start_report
             super().ready()
             self.site_id = self.ask("check").get("site_mark")
+            if self.want_held and self.held_first is None:     # (0.111: before the overseer's first step)
+                self.held_first = self.ask("held", args={})
             if first is not None:
                 self.start_report = first
 
@@ -505,7 +509,11 @@ class Long:
         self.people = set()
         if not gone:
             return None
-        r = self.slot.ask("fate", ids=gone)
+        try:
+            r = self.slot.ask("fate", ids=gone)
+        except Exception as e:  # noqa: BLE001  (0.111: told beside the parts, never the end of them)
+            self.log(f"Who died between two parts could not be read: {type(e).__name__}: {str(e)[:120]}")
+            return None
         return [{k: x.get(k) for k in ("id", "name", "cause", "killer")} for x in as_list(r.get("rows")) if x.get("dead") is True] or None
 
     def clear(self, keep=()) -> None:
@@ -630,8 +638,12 @@ def parser(cmd: str) -> argparse.ArgumentParser:
     ap.add_argument("--out", help="the result JSON")
     ap.add_argument("--minutes", type=float, help="begin nothing that would end after this many real minutes")
     ap.add_argument("--dry-run", choices=list(EXIT), help="against a made-up game: nothing is started")
+    ap.add_argument("--switches-on", nargs="+", metavar="NAME", help="on for this game alone, whatever config.json says")
+    ap.add_argument("--switches-off", nargs="+", metavar="NAME", help="off for this game alone")
     if cmd == "gauntlet":
-        ap.add_argument("--dangers", nargs="+", metavar="NAME", help="only these, in this order (else all)")
+        ap.add_argument("--dangers", nargs="+", metavar="NAME", help="only these, in this order (else all); a set: short, new, scenes, walls, cavern, morning")
+        ap.add_argument("--together", action="store_true", help="the settings some dangers need are on from the first one")
+        ap.add_argument("--older", metavar="FOLDER", help="after way_back: a test slot with the older version, which plays what is left")
         ap.add_argument("--no-repeat", action="store_true", help="a failed one is not played again alone from its save")
     else:
         ap.add_argument("--armies", type=int, default=8, help="so many lines that count (8)")
@@ -687,7 +699,8 @@ def main(argv: list[str], bench) -> int:
             import sys
             with bench.Stop("Stopping: the overseer is stopped and the game closed first.") as stop:
                 return stop.wait(subprocess.Popen([sys.executable, "-u", str(theirs), *argv], cwd=str(folder), env=env))
-        slot = slot_class(bench)(folder, a.game_dir, a.save, cmd)
+        import scenario_switches
+        slot = slot_class(bench)(folder, a.game_dir, a.save, cmd, on=scenario_switches.names(a.switches_on), off=scenario_switches.names(a.switches_off))
         g = game_class(bench, slot, out=out, minutes=a.minutes, **kw)
         res = g.run()
     print("\n" + res["table"] + "\n", flush=True)
@@ -702,7 +715,7 @@ def main(argv: list[str], bench) -> int:
 def _game(cmd: str, a):
     if cmd == "gauntlet":
         import scenario_gauntlet as SG
-        return SG.Gauntlet, {"names": SG.checked(a.dangers), "repeat": not a.no_repeat}
+        return SG.Gauntlet, {"names": SG.checked(a.dangers), "repeat": not a.no_repeat, "together": a.together, "older": a.older}
     import scenario_ground as SGR
     if a.armies < 1 or not (math.isfinite(a.gap) and a.gap >= 0):
         raise ValueError("--armies is 1 or more, --gap 0 or more")

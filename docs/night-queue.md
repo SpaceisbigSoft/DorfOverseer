@@ -2,6 +2,9 @@
 
 `tools/night_queue.py` plays a list of jobs in up to four games side by side, watches them, ends what hangs and closes everything at a set time. It spends no tokens. Example plan: `docs/night-plan-example.json`.
 
+## First: a rehearsal
+Double-click `tools\launch\Rehearse the night.bat` in the clone (`Work\DorfOverseer`). It looks what is in the way and says in plain words what to close; plays about an hour in the bench's own game, on copies: some dangers, the way back, then a fort until the time is over; saves, closes, and opens one page. Stopped, or the PC went down: the same double-click goes on with what is left. `--check` only looks, `--new` begins again. Everything lies in `Work\night-rehearsal`; its state is its own, so the watchdog never takes it for a real night.
+
 ## An evening
 1. Write `night-plan.json` in Documents, beside "Start the night.bat" (copy the example, change the folders).
 2. In the clone's folder (`Dorf AI Overseer\Work\DorfOverseer` in the log folder, never a fort's: a delivery brings no tools there): `python tools\night_queue.py check night-plan.json`: what it would play and what is in the way. It starts nothing.
@@ -20,7 +23,7 @@ In the morning the folder `out\<date>-night` holds `summary.md`, `morning.html` 
 | `gauntlet`, `ground` | the bench's long games; refused by `check` while their switch is off in that slot | `args` |
 | `command` | anything that ends by itself | `command`; `{python}`, `{slot_dir}`, `{game_dir}`, `{save}`, `{out_dir}`, `{minutes}` are filled in |
 
-`save` is a folder name in the game's saves, a full path, or `point:<name>`. It may stand in the slot, for all its jobs. `config` takes only: `switches_off`, `ruler_mode` (off or scripted), `ruler_charter`, `game_speed_cap`, `fresh_start_hours`, `fresh_start_max_wait_hours`, `fort_seed`, `restart_backup_on`.
+`save` is a folder name in the game's saves, a full path, or `point:<name>`. It may stand in the slot, for all its jobs. `config` takes only: `switches_off`, `switches_on` (packages on trial, in that copy alone), `ruler_mode` (off or scripted), `ruler_charter`, `game_speed_cap`, `fresh_start_hours`, `fresh_start_max_wait_hours`, `fort_seed`, `restart_backup_on`.
 
 ## Starting points
 Saves of several ages, kept whole and never written again: `python tools\starting_points.py add --store D:\DF-starting-points --name year6 --from "D:\DF-F\save\region4" --year 6` (its game closed). `check` looks whether each is still as it was.

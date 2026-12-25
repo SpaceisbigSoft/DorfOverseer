@@ -1,0 +1,62 @@
+# What no game has shown yet, and the cheapest scene for each (0.111)
+
+Each game costs about 80 seconds to load, whatever it proves. So: one game, many scenes. Rows come out of this list when a result file
+shows them. All commands below are the bench's `gauntlet` (docs/gauntlet.md); only the switches of that one game are changed
+(`--switches-on`, or the scene's own), never a fort's `config.json`.
+
+Seen on 25 Dec 2026 (copies of fort B, 0.110): goblins (5 of 6 passed), the patient, bodies, the killed overseer, the killed keeper. Not well: the
+snatcher (ten days about), the vampire (sent away, never went). Not judged: the walking dead (they walked off the map: mended here).
+
+## The games, in this order
+
+| Game | Command after `gauntlet ... --dangers` | Shows | About |
+| --- | --- | --- | --- |
+| 1 | `scenes walking_dead surface_fire way_back --older <0.109.3 slot>` | the gates open for the help; a wounded soldier outside; a thief at night; a hole found and closed; the way back | 40 min |
+| 2 | `walls --together` | refuge and second line, built in one waiting | 45 min |
+| 3 | `cavern` (fort B: its way is one tile short) | the cavern way finished and shut; the archers' gallery | 60 min |
+| 4 | the whole list, no `--dangers` | the rest of the 19 dangers | 2 h |
+| 5a | `water`, then `reserve_beasts` in a game of its own (fort B; Rules "open caverns" not "never") | the water reserve | 45 min, 35 min |
+| 5 | `ground --armies 8` | DF's own armies, a save and a load in the middle | a night |
+| 6 | a `long` job of the night queue with `"config": {"switches_on": [...]}` | grand plan, mist, water reserve, and what needs seasons | a night |
+
+"About" is calculated from 0.2 real minutes a game day, not measured.
+
+## Switches that are off
+
+| Switch | Danger if it is wrong | Scene | On when |
+| --- | --- | --- | --- |
+| `defence_refuge_on` | people shut in or out | `refuge` | all in, the bridge up within 1.6 days, down within a day after, nobody cut off, twice |
+| `defence_line_on` | the same | `line` | the same |
+| `water_reserve_on` | flood, a beast up the well | `reserve` (built, then a breaker of buildings in its lake, then let down to 2/7), `reserve_beasts` | `reserve`, `reserve_beasts` and `reserve_destroyer` passed |
+| `caverns_choke_on` | a squad beside a beast | `beast_choke` | the beast shot, nobody lost |
+| `drop_on` | the slab on dwarves | `beast_drop` | the beast killed by the fall |
+| `bait_on`, `ambush_on` | a beast let in | `beast_bait`, `beast_ambush` | caught, or killed by the fall |
+| `grandplan_on` | digging for nothing, a level opened wrongly | `long`, two years | its marks on the map stand (`tools/grandplan_marks.py`) |
+| `mist_on` | flood in the dining hall | `long`, on a map with a brook | lane brook's scene |
+| `missions_peace_envoy` | the envoy does not come back | `first_contact` with `--switches-on` cannot show it: needs an enemy that would talk | he is home again, once |
+| `arrivals_breach_send_on` | a squad drawn away | `breach --switches-on arrivals_breach_send_on` | the squad meets them, the gates still held |
+| `orders_first_rivals_on` | other work held up | `shop_front` (group `orders`) | its own verdict says whether it is needed |
+| `convict_on` | beatings kill | none cheap | the owner's word, not a scene |
+| `feeder_links_on`, `ruler_stores_on`, `magma_forge_on` | goods stuck; a promise not kept; magma | `long`; `ruler_scripted`; lane magma's | - |
+
+`homes_open_fort_on` is on since 25 Dec (the owner's word); a `long` job with the preset Monastery shows it.
+
+## Built and on, never seen
+
+| What | Cheapest look |
+| --- | --- |
+| A squad called back or sent out while gates are shut | `shut_out` |
+| Kill orders on birds, the leash, escorts | `birds leash` |
+| Dig crew, halls crew, bench crew, zones asleep, mood goods let go | `way_back`: it reads who is still held |
+| A cell for a vampire; an expelled vampire who stays | `vampire` |
+| Statues, beds, new wings, court rooms, mansions, a small hall worth 2000 | `long`, the morning page's packages |
+| Melting, flasks, rivals at the benches, refusals under 1.5% | `long`, the morning page's "ordered, never happened" |
+| Visitors, a found site, tribute, trade envoy, barony screen | `long`, preset Monastery; seasons |
+| 1.3, 1.5 on Windows: the queue's start, end, a real save, taskkill | "Rehearse the night.bat" |
+| The watchdog's own starts | only once it is installed |
+
+## One fault as a scene: `shut_out`
+
+The first game's fault (25 Dec): two soldiers shut out beside five goblins, a squad with orders behind the shut gates. The scene makes just that and
+counts the ticks soldiers with kill orders stand behind the fort's own shut gates while one of the two is alive out there. Over 1,500 it fails.
+With `--switches-off alarm_relief_on` it must fail: that is its own proof, worth doing once.
