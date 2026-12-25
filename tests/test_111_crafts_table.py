@@ -153,6 +153,22 @@ def _():
     assert not run(F.other_brew_rule, s, ctx(mem(), farms_kinds_follow_on=False))[0]
 
 
+@test("kitchen: the ban for spare meals has two lines: a meal eaten does not lift it (it came and went each cycle)")
+def _():
+    s = rep()
+    m = mem()
+    line = 99 * PLANNER_CONFIG["meals_per_dwarf"] * PLANNER_CONFIG.get("kitchen_ban_meals_factor", 3)
+    s["stocks"].update(prepared_meals=int(line) - 5, drink=int(99 * PLANNER_CONFIG["drink_recovered_per_dwarf"]) + 5)
+
+    def asked(banned):
+        m.kitchen_ban, p = banned, []
+        PF._kitchen_rule(s, m, PLANNER_CONFIG, p)
+        return [x.action["ban"] for x in p if x.action["type"] == "kitchen_brewables"]
+    assert asked(False) == [] and asked(True) == []
+    s["stocks"]["prepared_meals"] = int(line * 0.8)
+    assert asked(True) == [False]
+
+
 # --- the bridge ----------------------------------------------------------------------------
 
 import harness  # noqa: E402
@@ -199,6 +215,14 @@ if T106.LuaRuntime is not None:
           env.df.global.world.items.other.TOOL = {b(6, {subtype = {id = 'ITEM_TOOL_LARGE_POT'}}), b(7, {subtype = {id = 'ITEM_TOOL_JUG'}})}""", W)
         free, away, spots = W.feat.barrels_free()
         assert (free, away) == (3, 1) and spots[1][1] == 999, (free, away)
+
+    @test("bridge: a still under the open sky is not asked into the shelter all alarm long")
+    def _():
+        _lua, W = T106.world()
+        W.still(1)
+        assert W.feat.report().stills_outside == 1
+        W.sky["120,144,169"] = True
+        assert W.feat.report().stills_outside is None
 
     T1091 = world_of("test_1091_society")
 

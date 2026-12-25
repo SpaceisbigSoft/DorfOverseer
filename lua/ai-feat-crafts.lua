@@ -23,8 +23,29 @@ local function makes(r, want)
     return false
 end
 
+-- (0.111) The raws' reaction that makes crafts of a bees' wax cake.
+local function wax_reaction()
+    for _, r in ipairs(df.global.world.raws.reactions.reactions) do
+        local wax, crafts = false, false
+        for _, g in ipairs(r.reagents) do
+            local ok, v = pcall(function() return g.reaction_class end)
+            if ok and tostring(v):find('WAX', 1, true) then wax = true end
+        end
+        for _, p in ipairs(r.products) do
+            local ok, t = pcall(function() return df.item_type[p.item_type] end)
+            if ok and t == 'CRAFTS' then crafts = true end
+        end
+        if (wax or tostring(r.code):find('WAX', 1, true)) and crafts then return r.code end
+    end
+    return nil
+end
+
 -- The raws' reaction that fires clay (or kaolinite: porcelain) into this thing, or nil.
 function kiln_reaction(kind)
+    if kind == 'wax' then
+        FOUND.wax = FOUND.wax or wax_reaction()
+        return FOUND.wax
+    end
     local want = KILN_MAKES[kind]
     if not want then return nil end
     if FOUND[kind] then return FOUND[kind] end
@@ -44,6 +65,14 @@ local function counts(it)
     return not (f.removed or f.garbage_collect or f.trader or f.hostile or f.forbid)
 end
 
+-- (0.111) one the dyer may take: not in a hospital's chest, a building or another job
+local function takes(it)
+    local f = it.flags
+    if not counts(it) or f.in_job or f.dump or f.in_building then return false end
+    local ok, box = pcall(dfhack.items.getContainer, it)
+    return not (ok and box and box.flags.in_building)
+end
+
 local CACHE = {}
 function report()
     local now = U.now_tick(0)
@@ -57,7 +86,7 @@ function report()
             if counts(it) and it.mat_type == 0 then
                 if fired[it.mat_index] == nil then
                     local raw = df.inorganic_raw.find(it.mat_index)
-                    fired[it.mat_index] = raw ~= nil and raw.id:find('^CERAMIC_') ~= nil
+                    fired[it.mat_index] = raw ~= nil and raw.id == 'CERAMIC_PORCELAIN'     -- (0.111) not earthenware and stoneware
                 end
                 if fired[it.mat_index] then out.porcelain = out.porcelain + 1 end
             end
@@ -65,7 +94,7 @@ function report()
     end
     for _, it in ipairs(other.TOY) do if counts(it) then out.toys = out.toys + 1 end end
     for _, it in ipairs(other.POWDER_MISC) do
-        if counts(it) then
+        if takes(it) then
             local m = dfhack.matinfo.decode(it)
             if m and m.material.flags.IS_DYE then out.dye = out.dye + it:getStackSize() end
         end
@@ -78,7 +107,7 @@ function report()
                 if ok and yes then dyed = true end
             end
             local k = dyed and 'dyed' or 'undyed'
-            out[k] = out[k] + 1
+            if dyed or takes(it) then out[k] = out[k] + 1 end
         end
     end
     CACHE = {out = out, t = now}

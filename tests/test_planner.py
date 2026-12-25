@@ -1308,7 +1308,7 @@ def _():
     m = Memory()
     props, notes = plan(copy.deepcopy(s), m)[:2]
     sf = [p for p in props if p.rule == "surface_farm"]
-    assert sf and sf[0].action == {"type": "farm_plots", "tiles": 60, "dig": False, "outside": True}, sf
+    assert sf and sf[0].action == {"type": "farm_plots", "tiles": 60, "dig": False, "outside": True, "surface": True}, sf
     s["farms"]["crops"].pop("TURNIP")
     s["farms"]["crops"]["MUSHROOM_HELMET_PLUMP"]["seeds"] = 0
     props, notes = plan(copy.deepcopy(s), m)[:2]

@@ -735,7 +735,7 @@ local function crops_report()
     end
     -- (0.105.5) per plot: its crops by season, whether this season's grows
     -- there, how many crops in store could, and plots where none ever could
-    local okp, list = pcall(farm_plot_list, seed_stock(), season)
+    local okp, list = pcall(farm_plot_list, seed_stock(), season, true)
     local out = {crops = crops, season = SEASON_FLAGS[season + 1]:lower(),
                  plots_underground = plots_under, plots_surface = plots_above}
     if okp then

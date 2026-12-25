@@ -584,6 +584,12 @@ local function watch_tiles()
     U.site_put(TILE_KEY, left)
 end
 
+-- (0.111) one under the open sky never joins the shelter (still_spots): not asked for all alarm long
+local function roofed(w)
+    local ok, d = pcall(dfhack.maps.getTileFlags, xyz2pos(w.centerx, w.centery, w.z))
+    return ok and d ~= nil and d.outside == false
+end
+
 function report()
     local S = state()
     local out = {freed = S.freed, refused = S.refused, last = S.last, watching = S.timer ~= nil, error = S.error,
@@ -595,7 +601,7 @@ function report()
     held = okh and held or {}                   -- (0.109) asked for, and waiting its turn
     for _, w in ipairs(stills()) do
         out.stills = out.stills + 1
-        if b and not inside(b, w.centerx, w.centery, w.z) then out.stills_outside = (out.stills_outside or 0) + 1 end
+        if b and roofed(w) and not inside(b, w.centerx, w.centery, w.z) then out.stills_outside = (out.stills_outside or 0) + 1 end
         for _, j in ipairs(w.jobs) do
             if brew_job(j) then
                 out.brew_jobs = out.brew_jobs + 1

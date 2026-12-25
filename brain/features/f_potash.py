@@ -1,0 +1,16 @@
+"""(0.111) A small field fertilized with potash: brain/planner_potash.py, lua/ai-feat-potash.lua."""
+
+from __future__ import annotations
+
+import planner_potash as _p
+
+FEATURE = {
+    "name": "potash",
+    "config": dict(_p.CONFIG, potash_make_cooldown_ticks=2 * 1200, potash_feed_cooldown_ticks=7 * 1200, potash_done_cooldown_ticks=1200),
+    "rules": [("late", _p.rule)],
+    "classes": {k: "expansion" for k in ("potash_make", "potash_feed", "potash_done")},
+    "sections": {"potash_watch": {}},
+    "words": {"potash_feed": "potash on a field", "potash_done": "the field is fed"},
+    "themes": {k: "tend the farms" for k in ("potash_make", "potash_feed", "potash_done")},
+    "record": _p.record,
+}

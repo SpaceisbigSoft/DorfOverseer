@@ -41,7 +41,8 @@ def _surface_farm_rule(farms: dict, seeded: dict, drink: int, citizens: int, cfg
     if (int(farms.get("plots_surface") or 0) == 0 and surface_brew >= cfg["surface_farm_seeds"]
             and under_brew < plots_under * cfg["seeds_per_plot"]):
         n = min(cfg["surface_farm_tiles"], surface_brew)
-        proposals.append(Proposal("surface_farm", {"type": "farm_plots", "tiles": n, "dig": False, "outside": True},
+        proposals.append(Proposal("surface_farm", {"type": "farm_plots", "tiles": n, "dig": False, "outside": True,
+                                                   "surface": True},      # (0.111) else soil indoors took the tiles
                                   f"drink is short ({drink} for {citizens}): the {plots_under} plots are "
                                   f"underground with {under_brew} seeds of underground crops to brew, and "
                                   f"{surface_brew} seeds of surface crops wait: lay out {n} tiles of plots "
@@ -276,7 +277,9 @@ def _kitchen_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     # (0.105.17) a ban kept for spare meals lifts only 20% over the target (B
     # flipped it at 305 and 315 drink for 44, a target of ~308)
     margin = 1.2 if memory.kitchen_ban else 1.0
+    # (0.111) and the meals have two lines too: one eaten lifted the ban, one cooked set it again
     spare_meals = (meals >= citizens * cfg["meals_per_dwarf"] * cfg.get("kitchen_ban_meals_factor", 3)
+                   * (0.85 if memory.kitchen_ban else 1.0)
                    and drink < citizens * cfg["drink_per_dwarf"] * margin)
     if (drink_short(s, cfg) or spare_meals) and not memory.kitchen_ban:
         why = (f"drink is short ({drink} for {citizens})" if drink_short(s, cfg) else
