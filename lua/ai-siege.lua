@@ -90,8 +90,7 @@ function tile(x, y, z)
         designated = des.dig ~= df.tile_dig_designation.No,
     }
     pcall(function() if des.smooth ~= 0 then out.designated = true end end)
-    -- (0.110 3.5) a big work's own ground is not free (C's irrigation ended behind a workshop put on its plug)
-    pcall(function() if not out.occupied and reqscript('ai-feat-works_finish').at(x, y, z) then out.occupied = true end end)
+    out.occupied = out.occupied or builder().work_at(x, y, z) ~= nil
     pcall(function() out.aquifer = des.water_table == true end)
     return out
 end
