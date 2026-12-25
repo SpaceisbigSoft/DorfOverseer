@@ -364,9 +364,12 @@ local CULTURE_KEY = OVERSEER_PART_LOCALS.CULTURE_KEY   -- (r9) the culture part'
 OverseerWindow = defclass(OverseerWindow, widgets.Window)
 OverseerWindow.ATTRS{
     frame_title = 'AI Overseer: fortress personality',
-    frame = {w = EFFECTIVE_L + 10, h = 42},
+    -- (0.112) DFHack takes 4 off each way (its frame and an inset of 1): 120 x 40 inside, 28 rows a page.
+    -- At 122 x 42 the tabs broke into two rows (Camera's over the page's first line) and the Rules tab's
+    -- last two rows, the camera's and two of the fights' switches, were never on the screen
+    frame = {w = EFFECTIVE_L + 12, h = 44},
     resizable = true,
-    resize_min = {w = EFFECTIVE_L + 10, h = 40},
+    resize_min = {w = EFFECTIVE_L + 12, h = 44},
 }
 
 -- (0.105.33 review) The window's settings and the ones saved under it.
@@ -452,24 +455,34 @@ function OverseerWindow:init()
             subviews = pages,
         },
         widgets.Divider{frame = {b = 8, h = 1}, frame_style_l = false, frame_style_r = false},
+        -- (0.112) the foot is the open tab's: the selected slider's, or on the Rules and Army tabs what the
+        -- switch under the mouse does (their page's explain()); it named a slider on every tab
         widgets.Label{
             frame = {b = 6, l = 0},
-            text = {{text = function() return self:selected_summary() end}},
+            text = {{text = function() return self:foot(1) or self:selected_summary() end}},
         },
         widgets.Label{
             frame = {b = 5, l = 2},
-            text = {{text = function() return self:selected_ends() end, pen = COLOR_GREY}},
+            text = {{text = function() return self:foot(2) or self:selected_ends() end,
+                     pen = function() return self:on_sliders() and COLOR_GREY or COLOR_LIGHTCYAN end}},
         },
         widgets.Label{
             frame = {b = 4, l = 2},
-            text = {{text = function() return self:selected_now() end, pen = COLOR_LIGHTCYAN}},
+            text = {{text = function() return self:foot(3) or self:selected_now() end, pen = COLOR_LIGHTCYAN}},
+        },
+        widgets.Label{
+            frame = {b = 3, l = 2},
+            visible = function() return not self:on_sliders() end,
+            text = {{text = function() return self:foot(4) or '' end, pen = COLOR_LIGHTCYAN}},
         },
         widgets.Label{
             frame = {b = 2, l = 2},
+            visible = function() return self:on_sliders() end,
             text = {{text = function() return self:selected_leans() end, pen = COLOR_GREY}},
         },
         widgets.EditField{
             view_id = 'exact',
+            visible = function() return self:on_sliders() end,
             frame = {b = 3, l = 0, w = 60},
             label_text = 'Exact value for the selected trait (-100 to 100): ',
             key = 'CUSTOM_CTRL_E',
@@ -479,6 +492,7 @@ function OverseerWindow:init()
         widgets.HotkeyLabel{
             frame = {b = 1, l = 0},
             key = 'CUSTOM_SHIFT_R',
+            visible = function() return self:on_sliders() end,
             label = 'Reset trait',
             auto_width = true,
             on_activate = function() self:set_value(self.selected, 0, false) end,
@@ -486,6 +500,7 @@ function OverseerWindow:init()
         widgets.HotkeyLabel{
             frame = {b = 1, l = 20},
             key = 'CUSTOM_SHIFT_X',
+            visible = function() return self:on_sliders() end,
             label = 'Reset all',
             auto_width = true,
             on_activate = self:callback('confirm_reset_all'),
@@ -506,10 +521,29 @@ function OverseerWindow:init()
         },
         widgets.Label{
             frame = {b = 0, l = 0},
-            text = {{text = 'Click a trait name to select it. Settings save automatically with this fort.',
-                     pen = COLOR_GREY}},
+            text = {{text = function()
+                return (self:on_sliders() and 'Click a name to select it. ' or '')
+                    .. 'Settings save automatically with this fort.'
+            end, pen = COLOR_GREY}},
         },
     }
+end
+
+-- (0.112) the open tab: one with sliders (the traits', AI & tokens), or not
+function OverseerWindow:open_page()
+    return self.subviews.pages and self.subviews.pages:getSelectedPage() or nil
+end
+
+function OverseerWindow:on_sliders()
+    local pg = self:open_page()
+    return pg == nil or pg.toggles ~= nil
+end
+
+-- line i of the foot on a tab without sliders (nil on one with)
+function OverseerWindow:foot(i)
+    if self:on_sliders() then return nil end
+    local pg = self:open_page()
+    return pg.explain and pg:explain()[i] or ''
 end
 
 function OverseerWindow:trait(id)

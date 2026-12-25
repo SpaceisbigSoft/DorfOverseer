@@ -152,7 +152,8 @@ def spark(rows: list[dict], key: str, words: str, floor0: bool = True) -> str:
     span, wide = (hi - lo) or 1, (pts[-1][0] - pts[0][0]) or 1
     xy = [(1 + 94 * (d - pts[0][0]) / wide, 22 - 19 * (v - lo) / span) for d, v in pts]
     line = " ".join(f"{x:.1f},{y:.1f}" for x, y in xy)
-    title = E(f"{words}, last {int(wide)} days: {num(pts[0][1], 1)} to {num(pts[-1][1], 1)} (highest {num(hi, 1)})")
+    d = 0 if all(float(v).is_integer() for _, v in pts) else 1          # (0.112) "99 dwarves", not "99.0"
+    title = E(f"{words}, last {int(wide)} days: {num(pts[0][1], d)} to {num(pts[-1][1], d)} (highest {num(hi, d)})")
     return (f'<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="{title}"><title>{title}</title>'
             f'<polyline points="{line}"/></svg>')
 

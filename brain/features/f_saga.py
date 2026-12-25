@@ -113,7 +113,7 @@ def note_cycle(s: dict, memory, cfg: dict):
     if at is None:
         return None
     import saga
-    saga.note(s, *at, tales=cfg.get("saga_worth_on") is True)
+    saga.note(s, *at, tales=cfg.get("saga_worth_on") is True, news=cfg.get("saga_news_on") is True)
     rows = saga.read(at[0])
     tell(memory, s, rows)
     import late_years
@@ -133,6 +133,7 @@ FEATURE = {
                "saga_late_on": True,            # (0.111, 7.3) quirks and ages only years give, a fort's own names for them (brain/late_years.py)
                "saga_quiet_notes_on": True,     # (0.110, 4.5) one log line a standing matter; Needs you only for his own acts (brain/quiet_notes.py)
                "saga_notes_book_on": True,      # (0.111, 4.5) what was printed is kept over a restart; the AI's own workings to notes.log alone
+               "saga_news_on": True,            # (0.112, 4.5) a vampire sent away, a breach, an heir, a people met (brain/saga_news.py)
                "saga_worth_on": True},     # (0.110, 4.5) people counted, raids and works told, a yearly chapter (brain/saga_tales.py)
     "sections": {"saga_people": {}},       # lua/ai-feat-saga.lua: couples and legends
     "note_cycle": note_cycle,

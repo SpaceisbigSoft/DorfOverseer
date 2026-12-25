@@ -53,7 +53,7 @@ def effects(state: dict, cfg: dict | None = None) -> dict:
     if v("militarism") >= 30:
         mil.append("mercenaries may stay")
     if v("militarism") >= cfg["archery_more_militarism"]:
-        mil.append("barracks and ranges grow with the army")      # (0.104.161)
+        mil.append("more barracks and ranges")      # (0.104.161)
     out["militarism"] = "; ".join(mil)
 
     mode, n = growth_mode(state, cfg)

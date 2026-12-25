@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import zlib
 
-from saga import (SEASONS, article, cap, first_name, heroes, highlights, listed, person, same, title, were, when, who,
+from saga import (SEASONS, _name_key, article, cap, first_name, heroes, highlights, listed, person, same, title, were, when, who,
                   known_for, story)
 
 ORDER = {"beast": 1, "curse": 1, "slaying": 2, "death": 2}
@@ -37,6 +37,7 @@ class Teller:
     def __init__(self, rows: list, seed: str, turn: int):
         self.rows, self.turn, self.seed, self.used = rows, turn, seed, {}
         self.named: list[dict] = []
+        self.news = False                     # (0.112) levels said by what they are for (saga_news.py)
         self.people = False                   # (0.110) people counted, not turnings (saga_tales.py)
         self.start = turn * 100800            # deeds from before this season make a dwarf's name
 
@@ -83,7 +84,8 @@ def _threads(rows: list) -> list[list]:
     out: dict = {}
     for r in rows:
         if r["kind"] in ("story", "aim", "migrants", "caravan", "rest", "birth", "wedding", "artifact", "legend", "notable",
-                         "other_death", "killing", "thief", "quirk", "era", "work", "office", "ruler", "raid", "level"):
+                         "other_death", "killing", "thief", "quirk", "era", "work", "office", "ruler", "raid", "level",
+                         "exile", "breach", "heir", "contact"):
             continue
         out.setdefault(r.get("thread") or r["id"], []).append(r)
     return list(out.values())
@@ -135,7 +137,7 @@ def _beast(t: Teller, rs: list) -> list[str]:
                 f"{bb} met {k} {at}{t.where(end)}, and that was the end of it."]))
             if before:
                 names = listed([person(r, "dead").get("call") for r in before])
-                out.append(t.pick("paid", [f"That answers for {names} as well.", f"It had also killed {names}."]))
+                out.append(t.pick("paid", [f"That answers for {names}{'' if t.people and not dead else ' as well'}.", f"It had also killed {names}."]))
             elif len(dead) > 1:
                 out.append(t.pick("closed", [f"That closed an account of {num(len(dead))}.", "The debt is struck from the book."]))
         else:
@@ -152,6 +154,13 @@ def _beast(t: Teller, rs: list) -> list[str]:
     return out
 
 
+def _longer(a: dict, b: dict) -> bool:
+    """(0.112) One name and more of it: "Gospo Taramshasttol" came, and "Gospo Taramshasttol Inspuzothla Oñir" was
+    killed: one were-creature, told as two."""
+    x, y = sorted((_name_key(str(p.get("name"))) for p in (a, b)), key=len)
+    return " " in x and y.startswith(x + " ")
+
+
 def _curse(t: Teller, rs: list, full: list) -> list[str]:
     """A were-creature and what came of it, one dwarf at a time (`full`: the season's whole curse)."""
     out, done = [], set()
@@ -166,9 +175,11 @@ def _curse(t: Teller, rs: list, full: list) -> list[str]:
         mark(r)
         if r["kind"] in ("curse", "slaying"):
             b = person(r, "beast") or person(r, "dead")
-            end = r if r["kind"] == "slaying" else next((x for x in rs if x["kind"] == "slaying" and same(person(x, "dead"), b)), None)
+            one = (lambda q: same(q, b) or _longer(q, b)) if t.people else (lambda q: same(q, b))
+            end = r if r["kind"] == "slaying" else next((x for x in rs if x["kind"] == "slaying" and one(person(x, "dead"))), None)
             dead = [x for x in rs if x["kind"] == "death" and same(person(x, "killer"), b)]
-            come = next((x for x in rs if x["kind"] == "curse" and same(person(x, "beast"), b)), None)
+            come = next((x for x in rs if x["kind"] == "curse" and one(person(x, "beast"))), None)
+            called = [x for x in rs if x["kind"] == "curse" and one(person(x, "beast"))]
             if end:
                 b = person(end, "dead")
             if come is None or (end and end["t"] < come["t"]):     # the game's word can come after the kill
@@ -176,7 +187,7 @@ def _curse(t: Teller, rs: list, full: list) -> list[str]:
             line = f"{t.who(b)} came on {day(come)}"
             if dead:
                 line += f"{' and' if t.people and not end else ','} killed {listed([t.who(person(x, 'dead')) for x in dead])}"
-            for x in dead + [x for x in (end,) if x] + [x for x in rs if x["kind"] == "curse" and same(person(x, "beast"), b)]:
+            for x in dead + [x for x in (end,) if x] + called:
                 mark(x)
             if end:
                 same_day = day(end) == day(come)
@@ -325,7 +336,8 @@ def _small(t: Teller, rows: list, quiet: bool) -> list[str]:
                                             f"A {c} was born to {p} on {day(r)}." if c in ("boy", "girl")
                                             else f"{p} bore {c} on {day(r)}."]))
             elif r["kind"] == "work":
-                out.append(t.pick("work", [f"{r['what']} on {day(r)}.", f"On {day(r)} {r['what']}."]))
+                what = r["what"]
+                out.append(t.pick("work", [f"{what} on {day(r)}.", f"On {day(r)} {what[:1].lower() + what[1:] if what.startswith('The ') else what}."]))
             else:
                 out.append(f"{r['what']}." if r["kind"] == "office" else f"{r['what']} on {day(r)}.")
     if quiet:

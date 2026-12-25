@@ -187,8 +187,9 @@ def text_for(state: dict, memory, todo: list[str], fps, tale: list[str] | None =
         lines.append("- **This season the AI works to:** " + "; ".join(goals))
     story = chronicle.lines(memory, 8)
     if story:
+        from thinking import several
         lines.append("- **Lately:**")
-        lines += [f"  - {x}" for x in reversed(story)]
+        lines += [f"  - {several(x)}" for x in reversed(story)]
     sieges = defence.lesson_lines(memory, 4)
     if sieges:
         lines.append("- **Gates in sieges:** " + "; ".join(sieges))

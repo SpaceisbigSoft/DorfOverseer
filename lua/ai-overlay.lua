@@ -34,7 +34,9 @@ end
 
 local function fit(s, w)
     s = df_text(s)
-    return #s > w and (s:sub(1, w - 3) .. '...') or s
+    if #s <= w then return s end
+    s = s:sub(1, w - 3)
+    return (s:match('^(.*%S)%s+%S*$') or s) .. '...'      -- (0.112) between two words
 end
 
 AIStatusOverlay = defclass(AIStatusOverlay, overlay.OverlayWidget)
@@ -161,6 +163,16 @@ function AIStatusOverlay:refresh()
         head = {{text = s.mode, pen = COLOR_WHITE}, ' ', {text = s.acting,
                 pen = s.acting == 'acting' and COLOR_LIGHTGREEN or COLOR_YELLOW}}
     end
+    -- (0.112) what the overseer says of itself is longer than the room left of the camera's buttons
+    if self:camera_on() then
+        local room = WIDTH - 2 - 29
+        local first, rest = head[1], ''
+        for i = 2, #head do rest = rest .. (type(head[i]) == 'table' and head[i].text or head[i]) end
+        if #first.text + #rest > room then
+            rest = rest:sub(1, 3) == ' - ' and '' or fit(rest, room - #first.text)
+            head = {first, {text = rest, pen = COLOR_YELLOW}}
+        end
+    end
     self.subviews.head:setText(head)
 
     local lines = {}
@@ -181,7 +193,7 @@ function AIStatusOverlay:refresh()
         local okc, cam = pcall(function() return reqscript('ai-camera').status() end)
         if okc and cam and cam.mode ~= 'off' and cam.showing then
             line('Camera: ' .. cam.showing .. (cam.held and (' (waiting: ' .. cam.held .. ')') or ''), COLOR_LIGHTCYAN)
-            line(('  %s next, %s stay; the AI window\'s Camera tab lists what it showed'):format(
+            line(('  %s next, %s stay (tab Camera)'):format(
                 cam.keys and cam.keys.skip or '', cam.keys and cam.keys.stay or ''), COLOR_GREY)
         end
     else

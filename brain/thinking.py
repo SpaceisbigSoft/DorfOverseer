@@ -74,6 +74,14 @@ def _plural(m) -> str:
     return f"{n}{mid} {word}"
 
 
+def several(text: str) -> str:
+    """(0.112) "8 weapon trap(s)" as "8 weapon traps", "59 legendary dwarf(s)" as "59 legendary dwarves"."""
+    if "(s)" not in text:
+        return text
+    t = re.sub(r"\b(\d+)((?: [a-z-]+){0,2}) ([A-Za-z]+)\(s\)", _plural, text)
+    return re.sub(r"\bdwarfs\b", "dwarves", t.replace("(s)", "s"))
+
+
 PLAINER = (
     (r"leaned by (\w+) [+-]\d+", lambda m: f"the fort leans to {m.group(1).lower()}"),
     (r"\border \d+ x milk creature\b", "milk the animals"),
@@ -163,6 +171,12 @@ def hold_words(why: str, refused: str | None = None) -> tuple[str, str]:
     if m:
         return "hold", (f"the last order for it got stuck {m.group(1)} days ago; again when the missing thing "
                         f"comes, or in {m.group(2)} days")
+    m = re.search(r"^held: [^:]{1,60}: (.+?)(?: x(\d+))?; asks again in (\d+) day", w)
+    if m:                                     # (0.112) the planner's own form: "held: trim gathering: # of the # ...: x6; asks again in 178 day(s)"
+        what = plain(re.sub(r"#(?: of the #)?\s*", "", m[1]), 100)
+        n = int(m[2] or 1)
+        return "hold", (f"{'tried ' + str(n) + ' times' if n > 1 else 'tried'}, and it did not help ({what}); "
+                        f"next try in {m[3]} day{'s' if m[3] != '1' else ''}, sooner if the fort changes")
     return "hold", plain(w, 150)
 
 

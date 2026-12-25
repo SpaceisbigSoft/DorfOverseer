@@ -379,6 +379,7 @@ def push_culture(bridge: Bridge, state: dict, memory) -> None:
     s = normalize(state)
     if "settings" in s["_errors"] or not memory.culture:
         return
+    import window_words
     traits = _d(s["settings"].get("traits"))
     profile = profile_from(traits, memory.culture)
     stones = s.get("stone_types") if isinstance(s.get("stone_types"), list) else []
@@ -390,7 +391,7 @@ def push_culture(bridge: Bridge, state: dict, memory) -> None:
                "beasts_slain": len(memory.culture.get("beasts_slain", [])),
                "sieges": memory.culture.get("sieges", 0),
                "choices": [{k: c[k] for k in ("name", "choice", "why", "by_ai", "later")}
-                           for c in explain(traits, memory.culture)],
+                           for c in window_words.built(explain(traits, memory.culture), profile)],
                "quirks": [{k: q[k] for k in ("name", "since", "why", "does", "fade")}
                           for q in describe_quirks(memory.culture)],
                "plan": masterplan.lines(memory),
@@ -404,6 +405,7 @@ def push_culture(bridge: Bridge, state: dict, memory) -> None:
             payload["design"] = list(dl)[:6]
     except Exception:  # noqa: BLE001  (only words for the panel)
         pass
+    payload = window_words.culture(payload)       # (0.112) in letters the bridge keeps, no line cut in a word
     # (0.97.1, B9) a short hash is kept, not the whole payload (it was stored
     # in the memory, and could push the save's memory past its budget)
     fingerprint = hashlib.sha1(json.dumps(payload, sort_keys=True).encode()).hexdigest()
@@ -438,7 +440,8 @@ PUSHED_REST: dict = {}      # (0.112) id(memory) -> (the payload's print without
 
 def push_learned(bridge: Bridge, state: dict, memory) -> None:
     """Copy what the AI has learned into the save for the panel, only when it changed."""
-    payload = learned_payload(state, memory)
+    import window_words
+    payload = window_words.learned(learned_payload(state, memory))
     fingerprint = hashlib.sha1(json.dumps(payload, sort_keys=True).encode()).hexdigest()   # (B9)
     seen = memory.learning.get("pushed") if isinstance(memory.learning, dict) else None
     if fingerprint == seen:

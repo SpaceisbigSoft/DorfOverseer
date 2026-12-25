@@ -19,12 +19,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "brain"))
 
 import saga  # noqa: E402
+import saga_news  # noqa: E402
 import saga_words  # noqa: E402
 from util import date_tick  # noqa: E402
 
 
 def build(folder: Path, states: bool = True, tales: bool = False) -> saga.Saga:
-    s = saga.Saga(rows=[], tales=tales)
+    s = saga.Saga(rows=[], tales=tales, news=tales)
     looks = []
     for p in (folder / "states").glob("*.json") if states else ():
         try:
@@ -53,7 +54,7 @@ def rewrite(folder: Path, tales: bool = True) -> saga.Saga:
     """The fort's kept rows, their stories told again; marches from the journals."""
     old = saga.read(folder)
     told = {r["id"]: r for r in old if r["kind"] == "story"}
-    s = saga.Saga(rows=[r for r in old if r["kind"] not in ("story", "raid")], tales=tales)
+    s = saga.Saga(rows=[r for r in old if r["kind"] not in ("story", "raid")], tales=tales, news=tales)
     key = json.loads(next(iter((folder / "journal.jsonl").open(encoding="utf-8")), "{}")).get("fort")
     s.st["seed"] = str(key or folder.name)
     marches = [e for e in saga.new_lines(folder / "journal.jsonl", {}) if e.get("kind") == "mission" and e.get("event") in ("out", "back")]
@@ -62,7 +63,8 @@ def rewrite(folder: Path, tales: bool = True) -> saga.Saga:
     for n in range(seasons[0], seasons[-1] + 1) if seasons else ():
         end = (n + 1) * saga.SEASON_TICKS - 1
         while tales and marches and date_tick(marches[0]["date"]) <= end:
-            s.march(marches[0], date_tick(marches.pop(0)["date"]))
+            s.march(marches[0], date_tick(marches[0]["date"]))
+            saga_news.line(s, marches[0], date_tick(marches.pop(0)["date"]))
         y, season = saga.season_of(n)
         pop = (told.get(f"story:{y}:{season}") or {}).get("pop")
         old_row = told.get(f"story:{y}:{season}") or {}

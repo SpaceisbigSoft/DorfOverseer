@@ -311,7 +311,8 @@ def heroes(rows: list, n: int = 8) -> list[dict]:
 class Saga:
     """One fort's saga in hand: rows, and the bookkeeping between looks."""
 
-    def __init__(self, folder=None, rows=None, st=None, tales=False):
+    def __init__(self, folder=None, rows=None, st=None, tales=False, news=False):
+        self.news = news and tales         # (0.112) saga_news_on: vampires sent away, breaches, heirs, peoples met
         self.tales = tales                 # (0.110, 4.5) saga_worth_on: saga_tales.py tells, raids and levels are rows
         self.folder = Path(folder) if folder is not None else None
         self.rows: list[dict] = rows if rows is not None else (read(folder) if folder is not None else [])
@@ -407,8 +408,9 @@ class Saga:
     def add(self, rid: str, kind: str, t: int, people: list, what: str, score: int, thread: str = "", x=None, **extra):
         if rid in self.ids:
             return None
+        from thinking import several
         row = {"v": FORMAT, "id": rid, **when(t), "kind": kind, "score": max(0, min(100, int(score))),
-               "thread": thread or rid, "people": people, "what": cap(" ".join(what.split()))}
+               "thread": thread or rid, "people": people, "what": cap(" ".join(several(what).split()))}
         if len(row["what"]) > WHAT_MAX:
             row["what"] = row["what"][:WHAT_MAX - 3].rsplit(" ", 1)[0] + "..."
         ev = x or {}
@@ -545,7 +547,7 @@ class Saga:
                 away = -1
         big = saga_tales.without_moons(self.rows)
         seed = self.st.get("seed") or ""
-        text = saga_tales.season_tale(self.rows, y, season, fort=seed, pop=pop, away=away)
+        text = saga_tales.season_tale(self.rows, y, season, fort=seed, pop=pop, away=away, news=self.news)
         if text:
             self.add(f"story:{y}:{season}", "story", end, [], f"the story of the {season} of {y}", 0, span="season",
                      text=text, top=[r["id"] for r in highlights(big, y, season)], pop=pop, away=away,
@@ -595,6 +597,9 @@ class Saga:
                          f"beast:{b.get('unit')}", ev, tags=["great"])
             elif k == "report":
                 self.report(ev, t)
+                if self.news:
+                    import saga_news
+                    saga_news.report(self, ev, t)
             return
         date = e.get("date")
         if not isinstance(date, dict) or date_tick(date) < YEAR_TICKS:
@@ -604,6 +609,9 @@ class Saga:
             return
         t = date_tick(date)
         self.clock(t, SLACK)
+        if self.news:
+            import saga_news
+            saga_news.line(self, e, t)
         if kind == "mood" and isinstance(e.get("name"), str):
             c = self._learn(parse(e["name"]), e.get("unit_id"))
             if c:
@@ -1042,8 +1050,8 @@ def _files(journal: Path) -> list[Path]:
 
 
 WANTED = ('"kind": "event"', '"kind": "mood"', '"kind": "season"', '"kind": "siege"', '"kind": "culture"', '"kind": "thirst_death"',
-          '"kind": "ruler"', '"kind": "mission"')
-LINE_KINDS = {"event", "mood", "season", "siege", "culture", "thirst_death", "ruler", "mission"}
+          '"kind": "ruler"', '"kind": "mission"', '"kind": "heir"')
+LINE_KINDS = {"event", "mood", "season", "siege", "culture", "thirst_death", "ruler", "mission", "heir"}
 
 
 def new_lines(journal: Path, st: dict):
@@ -1085,14 +1093,14 @@ def new_lines(journal: Path, st: dict):
                         yield {"kind": "date", "date": e["date"]}
 
 
-def note(state: dict, folder, journal, key: str | None = None, tales: bool = False) -> list[dict]:
+def note(state: dict, folder, journal, key: str | None = None, tales: bool = False, news: bool = False) -> list[dict]:
     """One look: the journal's new lines, then the report. Returns the new rows."""
     folder, journal = Path(folder), Path(journal)
     from util import load_json
     now = date_tick(state.get("date"))
     if now < YEAR_TICKS:
         return []                                         # a failed date is no date
-    s = Saga(folder, st=load_json(folder / STATE_FILE, {}), tales=tales)
+    s = Saga(folder, st=load_json(folder / STATE_FILE, {}), tales=tales, news=news)
     first = not _int(s.st.get("now"))
     s.look_places(state)
     if not first and now < s.st["now"]:

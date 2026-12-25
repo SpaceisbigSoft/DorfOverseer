@@ -132,7 +132,10 @@ def camera_feed(memory) -> dict:
         act = a.get("action") if isinstance(a, dict) else None
         if not isinstance(act, dict) or act.get("type") in CAMERA_QUIET:
             continue
-        line = f"{short(act)}: {a.get('reason', '')}".rstrip(": ")[:100]
+        line = f"{short(act)}: {a.get('reason', '')}".rstrip(": ")
+        if len(line) > 100:                     # (0.112) a caption ends after a word ("wood 102/102 tiles used, 130 loose; fo")
+            from thinking import plain
+            line = plain(line, 100)
         if act.get("type") == "start_project":
             if line not in _CAMERA_LEVELS:
                 _CAMERA_LEVELS.insert(0, line)

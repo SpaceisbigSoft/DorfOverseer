@@ -82,6 +82,10 @@ apart at death), `enemy`, `stranger`, `beast` (an animal); `known`: deeds before
 | `ruler` | - | an undertaking of the ruler begun, or ended without its doing (`result`); one it carried out is a `work` |
 | `raid` | - | `site`, `goal`, `items` brought home, `days`, `squads` (0.110) |
 | `level` | - | `level`: the kind of level finished (0.110) |
+| `exile` | dwarf | a vampire found among ours and sent away (0.112, `saga_news_on`) |
+| `breach` | - | enemies within the walls: `n`, `shut` when every gate was shut (0.112) |
+| `heir` | - | `trade`, `step`: `taught` (pupils beside its last master), `lost` (nobody left who can) (0.112) |
+| `contact` | - | `site` a messenger was at for the first time, `days` (0.112) |
 | `story` | - | `span` (`season` or `year`), `text`, `top` (ids of the best moments), `pop` when known (0.110: with those on the road), `away` how many of them are out (-1: some, not counted), `chapter` the year's name |
 
 New kinds may come; the version `v` changes only if a field changes its meaning.

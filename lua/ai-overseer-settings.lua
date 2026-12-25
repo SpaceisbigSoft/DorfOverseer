@@ -71,10 +71,10 @@ TRAIT_GROUPS = {
     }},
     {name = 'Society', traits = {
         {id = 'militarism', name = 'Militarism',
-         low = 'Small army: 5% soldiers (Extreme: down to none)', high = 'Large army: 40% (Extreme: up to 90%)'},
+         low = 'Small army: 5% soldiers (Extreme: down to none)', high = 'Large army: 40% (Extreme: up to 55%)'},
         {id = 'growth', name = 'Growth',
-         low = 'Low: about 25 dwarves (Extreme: dwarves slowly sent away)',
-         high = 'High: about 250 (Extreme: up to no cap); 0 = about 100'},
+         low = 'About 25 dwarves (Extreme: sent away one by one)',
+         high = 'About 250 (Extreme: no cap); 0 = about 100'},
         {id = 'welfare', name = 'Welfare',
          low = 'Ignore happiness', high = 'Pamper the dwarves'},
         {id = 'deference', name = 'Noble deference',
@@ -151,7 +151,7 @@ ATTACK_POLICIES = {'ordinary', 'all', 'never'}
 CLEAR_ALERTS = {'quiet', 'all', 'none'}
 -- (0.104.88) the camera director (lua/ai-camera.lua), while the keeper runs unattended
 CAMERA_MODES = {'on', 'tour', 'off'}
-CAMERA_NAMES = {on = 'follows what happens, tours between', tour = 'tours the fort only', off = 'off (the view is yours)'}
+CAMERA_NAMES = {on = 'follows what happens', tour = 'tours the fort only', off = 'off (the view is yours)'}
 -- (0.104.90) how long the camera stays at each place
 CAMERA_PACES = {'normal', 'slow', 'fast'}
 CAMERA_PACE_NAMES = {normal = 'normal (20-40 s a place)', slow = 'slow (longer at each place)', fast = 'fast (shorter stops)'}
@@ -159,7 +159,7 @@ CAMERA_PACE_NAMES = {normal = 'normal (20-40 s a place)', slow = 'slow (longer a
 TRIBUTE_CHOICES = {'small', 'pay', 'refuse'}
 -- (0.105.48 r2) 'small' refuses every tribute until the sum asked can be read
 -- (ai-diplomacy TRIBUTE_SUM_KNOWN: DF gives a topic index, not a sum)
-TRIBUTE_NAMES = {small = "refuse (sum not known yet)", pay = 'always pay', refuse = 'always refuse'}
+TRIBUTE_NAMES = {small = 'refuse', pay = 'always pay', refuse = 'always refuse'}
 -- (0.105.41, item 8) what the AI answers when a civilisation's diplomat
 -- proposes peace (DF gives the fort no way to offer it): the AI decides
 -- (the default: yes from a civ that has besieged the fort twice or more and

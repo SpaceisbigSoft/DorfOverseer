@@ -140,8 +140,17 @@ function RulesPage:init()
         initial_option = p.settings.traffic ~= false,
         on_change = function(v) p:set_field('traffic', v) end,
     })
-    table.insert(views, widgets.Label{frame = {t = 8 + hrow, l = 58}, text = {
-        {text = 'high on its corridors and stairs, low on rooms and fields', pen = COLOR_GREY}}})
+    -- (0.112) (0.105.48) the stair through a cavern layer had a setting and no switch; off, the AI goes
+    -- by the fort's character (brain/planner_descent.py by_character)
+    table.insert(views, widgets.ToggleHotkeyLabel{
+        view_id = 'deep_descent',
+        frame = {t = 8 + hrow, l = 56, w = 62},
+        label = 'Stairs down through a cavern layer:',
+        label_width = 46,
+        options = {{label = 'On', value = true, pen = COLOR_GREEN}, {label = 'Deep mines', value = false}},
+        initial_option = p.settings.deep_descent == true,
+        on_change = function(v) p:set_field('deep_descent', v) end,
+    })
     -- (0.105.41, item 11) syndrome care, under the hospital burrow's help line (the row is free)
     table.insert(views, widgets.ToggleHotkeyLabel{
         view_id = 'syndrome_care',
@@ -184,10 +193,10 @@ function RulesPage:init()
         label_width = 30,
         options = (function()
             local out = {}
-            for _, m in ipairs(S.TRIBUTE_CHOICES) do table.insert(out, {label = S.TRIBUTE_NAMES[m], value = m}) end
+            for _, m in ipairs({'refuse', 'pay'}) do table.insert(out, {label = S.TRIBUTE_NAMES[m], value = m}) end
             return out
         end)(),
-        initial_option = p.settings.tribute or 'small',
+        initial_option = tribute_shown(p.settings.tribute),
         on_change = function(v) p:set_field('tribute', v) end,
     })
     table.insert(views, widgets.ToggleHotkeyLabel{
@@ -426,7 +435,7 @@ function RulesPage:init()
     table.insert(views, widgets.ToggleHotkeyLabel{
         view_id = 'accept_visitors',
         frame = {t = t + 9, l = 0, w = 60},
-        label = 'Let useful visitors stay (and become citizens):',
+        label = 'Let useful visitors stay, become citizens:',
         label_width = 46,
         initial_option = p.settings.accept_visitors,
         on_change = function(v) p:set_field('accept_visitors', v) end,
@@ -514,7 +523,7 @@ function MilitaryPage:init()
     for i, f in ipairs({{'fill_squads', 'Raise and fill squads:'},
                         {'train_squads', 'Put idle squads on training:'},
                         {'gate_lever', 'Close gates and link levers:'},
-                        {'build_gate_doors', 'Put doors on entrances that have none:'},
+                        {'build_gate_doors', 'Doors for entrances without one:'},
                         {'fortify_entrances', 'Wall entrances, trap behind:'},
                         {'make_gear', 'Make weapons, armour and helms:'},
                         {'appoint_nobles', 'Appoint the six officials:'}}) do
@@ -679,10 +688,10 @@ function MilitaryPage:init()
         label_width = 34,
         options = (function()
             local out = {}
-            for _, m in ipairs(S.PRISONER_CHOICES) do table.insert(out, {label = S.PRISONER_NAMES[m], value = m}) end
+            for _, m in ipairs({'keep', 'kill'}) do table.insert(out, {label = S.PRISONER_NAMES[m], value = m}) end
             return out
         end)(),
-        initial_option = p.settings.prisoners or 'keep',
+        initial_option = prisoners_shown(p.settings.prisoners),
         on_change = function(v) p:set_field('prisoners', v) end,
     })
     for i, f in ipairs({{'moon_cells', 'Lock werebeasts in at the full moon:'},
@@ -803,12 +812,13 @@ function RulesPage:refresh()
     self.subviews.end_tantrums:setOption(s.end_tantrums ~= false, false)           -- (item3)
     self.subviews.spare_beatings:setOption(s.spare_beatings ~= false, false)       -- (R29 W8)
     self.subviews.cavern_way:setOption(s.cavern_way ~= false, false)               -- (item3)
-    self.subviews.tribute:setOption(s.tribute or 'small', false)                   -- (0.105.0)
+    self.subviews.tribute:setOption(tribute_shown(s.tribute), false)                   -- (0.105.0)
     self.subviews.make_contact:setOption(s.make_contact ~= false, false)           -- (0.105.0)
     self.subviews.send_messenger:setOption(s.send_messenger == true, false)        -- (0.105.24)
     self.subviews.heist_lockout:setOption(s.heist_lockout ~= false, false)         -- (0.105.24)
     self.subviews.shut_to_visitors:setOption(s.shut_to_visitors ~= false, false)   -- (0.105.24)
     self.subviews.construct:setOption(s.construct ~= false, false)                 -- (0.105.30)
+    self.subviews.deep_descent:setOption(s.deep_descent == true, false)            -- (0.112)
     self.subviews.traffic:setOption(s.traffic ~= false, false)                     -- (0.105.41)
     self.subviews.display_artifacts:setOption(s.display_artifacts ~= false, false) -- (fix5, item 12)
     for _, k in ipairs({'moat', 'magma_workshops', 'irrigation', 'magma_reclaim'}) do   -- (0.105.0; 0.105.41)
@@ -838,7 +848,7 @@ function MilitaryPage:refresh()
     self.subviews.training_squad:setOption(s.training_squad ~= false, false)        -- (0.105.47)
     self.subviews.invite_siege:setOption(s.invite_siege == true, false)             -- (R29 W2)
     self.subviews.gear_weapon:setOption(s.gear_weapon, false)
-    self.subviews.prisoners:setOption(s.prisoners or 'keep', false)                -- (0.105.0)
+    self.subviews.prisoners:setOption(prisoners_shown(s.prisoners), false)                -- (0.105.0)
     self.subviews.moon_cells:setOption(s.moon_cells ~= false, false)
     self.subviews.seal_caverns:setOption(s.seal_caverns ~= false, false)
     self.subviews.disposal:setOption(s.disposal or 'destroy', false)                      -- (0.105.27)
@@ -856,3 +866,134 @@ function MilitaryPage:refresh()
     self.subviews.peace:setOption(S.PEACE_NAMES[s.peace] and s.peace or 'ai', false)   -- (0.105.41, item 8)
 end
 
+---------------------------------------------------------------------------
+-- (0.112) What each switch of the Rules and Army tabs does, in plain words:
+-- shown at the window's foot while the mouse is on it. Every control of the
+-- two tabs has its lines here (tests/test_112_window_text.py).
+---------------------------------------------------------------------------
+
+SWITCH_HELP = {
+    fort_goal = 'Expand digs bedrooms ahead of the migrants, up to the Growth slider\'s number. Maintain keeps as many '
+        .. 'dwarves as there are now, takes no migrants, and starts no new memorials, temples or libraries.',
+    taverns = 'Private: only citizens come in, so no spies, thieves or hidden weres among the guests. One public: from 60 '
+        .. 'citizens the AI digs a second tavern for visitors, away from the bedrooms. Open: temples and libraries too.',
+    memorial_pace = 'How many halls the AI may dig in honour of the great beasts the fort has killed.',
+    landmark_pace = 'How often the AI builds one great work for its looks alone. Only while Design (AI & tokens tab) is '
+        .. 'Guided or Architect.',
+    set_pop_cap = 'The AI sets the game\'s own limit on migrants to the Growth slider\'s number. Off: your own limit in the '
+        .. 'game\'s settings holds.',
+    call_migrants = 'When almost everybody has died and the game sends nobody, the AI calls one wave of migrants.',
+    floor_layout = 'Main hall: a wide hall runs from the stairs through each floor and the rooms lie along it. Classic: every '
+        .. 'level finds its own place near the stairs. What is already dug stays.',
+    level_tombs = 'Coffins and slabs, so that the dead rest and nobody is haunted.',
+    level_hospital = 'Beds, a well and supplies for the wounded.',
+    level_tavern = 'A place to drink, sing and meet friends: the cheapest good mood there is.',
+    level_library = 'Desks, books and writing tools; scholars and scribes work here.',
+    level_barracks = 'Rooms where the squads train and sleep. Built in forts with Militarism above the middle.',
+    level_archery = 'Targets for the crossbow squads. Built only when the fort has one.',
+    level_garden = 'Statues to walk among, dug when the fort is well fed and safe.',
+    level_jail = 'Cells and chains for the sheriff. Without them, some punishments become beatings.',
+    level_temple = 'A temple when the fort is devout, or when many dwarves miss praying.',
+    spare_beatings = 'A convict to be beaten is let off, because a beating can kill. Off: the game\'s own justice.',
+    cavern_way = 'One guarded stair down to the first cavern, with a gate that opens only for a job down there.',
+    hospital_burrow = 'Patients stay near the beds, drink and food until they are healed; anyone very thirsty or hungry is '
+        .. 'let out at once. Off: all are let out.',
+    syndrome_care = 'Dwarves with something poisonous or catching on their skin wait in the hospital, and it is washed off.',
+    traffic = 'Dwarves are steered through the AI\'s corridors and stairs, and round its rooms and fields.',
+    deep_descent = 'A closed stair through a cavern to the rock below, with workshops down there. On: this fort may build it. '
+        .. 'Deep mines: only a fort with Depth and Mining ambition both high does.',
+    display_artifacts = 'Artifacts made here stand on pedestals behind doors, where dwarves can admire them. Off: in the stores.',
+    calm_burrow = 'A dwarf in a tantrum goes to a free bedroom with drink, away from the patients, until calm.',
+    world_cleanup = 'Takes away what slows the game and no dwarf can reach. Safe: blood, old records, worthless lost junk. Full: '
+        .. 'also lost goods, and enemies nobody can reach for a season. Never artifacts or things of yours.',
+    tribute = 'What the AI answers when a stronger people asks the fort for tribute. The game does not tell the AI how much '
+        .. 'is asked, so there is no "only if it is little".',
+    make_contact = 'A messenger is appointed and visits the nearest towns, one after another, so that others know the fort.',
+    send_messenger = 'The AI opens the World screen for a moment and sends the messenger itself. Off: it says where to send one.',
+    heist_lockout = 'After an artifact is stolen or a visitor kills, taverns and temples are closed to visitors for half a year.',
+    shut_to_visitors = 'When visitors take up the mayor\'s meetings and citizens wait in vain, the doors close to visitors for '
+        .. 'two months.',
+    construct = 'Building with blocks: a hall above ground, walls beside the gates, floors over bare soil.',
+    order_supplies = 'Barrels, pots, bags, buckets, splints and thread are ordered before they run out.',
+    mood_workshops = 'A dwarf in a strange mood goes mad without the right workshop: the AI builds it in time.',
+    engrave_slabs = 'A slab with the name of a dead dwarf whose body cannot be buried; it lays the ghost to rest.',
+    import_smelting = 'Ore is smelted as soon as metal bars run low.',
+    alert_shelter = 'The safe area inside the fort where everybody goes when the alarm sounds.',
+    pasture_animals = 'Grazing animals starve indoors without grass: the AI keeps a pasture for them.',
+    give_trinkets = 'Dwarves who long to own something get a ring or a figurine from the stores.',
+    water_works = 'Cisterns, wells and channels. The three switches beside it are parts of this one.',
+    moat = 'Where a river is near, a ditch filled with its water in front of the gate.',
+    magma_workshops = 'Forges, smelters and glass furnaces on magma need no fuel. Built only where magma can be reached safely.',
+    irrigation = 'Water let over a stone floor leaves mud, and mud can be farmed.',
+    magma_reclaim = 'Spilt magma turns to rock where dwarves walk. The AI digs that rock away, never beside liquid.',
+    expel_vampires = 'A vampire found among the citizens is sent away, at most one a week. Off: it stays in the fort.',
+    accept_visitors = 'Mercenaries, scholars and performers who ask to live here may, as far as the Outsiders slider goes.',
+    clear_alerts = 'The icons down the left of the screen: which of them the AI clears for you.',
+    answer_locations = 'When a guild or a faith asks for a hall, the AI says yes or no by the sliders, and builds what it promised.',
+    open_caverns = 'A well may break into a cavern nobody has seen, and that lets great beasts in. AI decides: only when water '
+        .. 'is short and there are armed soldiers.',
+    camera = 'While the fort runs with nobody at the keyboard, the view moves to what happens. It never moves while you play.',
+    camera_pace = 'How long the view stays at each place.',
+    fight_watch = 'Two citizens in a fist fight are pulled apart before it becomes a feud.',
+    end_tantrums = 'A dwarf in a tantrum who attacks somebody is calmed at once. Off: the game takes its course.',
+    -- the Army tab
+    lure_beasts = 'A great beast shut in a cavern is led into a room behind a door and caught or shut in there.',
+    attack_policy = 'Whom the squads go out to fight. Never: the AI only sounds the alarm and closes the gates.',
+    fill_squads = 'The AI forms squads and fills the empty places. How many soldiers: the Militarism slider; at least '
+        .. '45 adults of 100 stay workers.',
+    train_squads = 'Squads with nothing to do train. Off: they go back to their own work.',
+    gate_lever = 'In danger the gates close and afterwards they open again. A lever is linked to each gate the AI builds.',
+    build_gate_doors = 'A way into the fort that nothing can close gets a door.',
+    fortify_entrances = 'Wide entrances are walled down to one gate, with traps behind it.',
+    make_gear = 'Weapons, shields, armour and helms for the soldiers who lack them.',
+    appoint_nobles = 'Manager, bookkeeper, broker, chief medical dwarf, sheriff, captain of the guard.',
+    squads_shelter = 'When a danger is too great to fight, the squads stand between it and the shelter. Off: they fight on.',
+    gear_weapon = 'What the AI has forged for soldiers without a weapon.',
+    disposal = 'What happens to forbidden and worn-out things. Each choice does what the ones before it do too; the last also '
+        .. 'has DFHack empty the dump when it is full.',
+    disposal_player_items = 'Things forbidden for no reason the game gives are taken to be yours and left alone. On: they are '
+        .. 'handled like the rest.',
+    keep_enemy_gear = 'Weapons and armour of dead enemies are stored. Off: what is of no use is melted down.',
+    siege_engines = 'Ballistae behind the gates, in forts with Fortification or Engineering high.',
+    archer_posts = 'In a siege the crossbow squads shoot from behind fortifications.',
+    caravan_guard = 'A squad goes out to a caravan that is attacked on its way here.',
+    wildlife_hunts = 'Dangerous animals near dwarves who work outside are hunted.',
+    training_squad = 'Dwarves who long to fight may train in a squad that is never sent out. For forts with high Welfare.',
+    prisoners = 'Invaders caught in cage traps. Put to death: they are dropped into a deep pit. They cannot be set free safely.',
+    raid_policy = 'Who may be raided. AI decides: a warlike fort chooses freely, others only strike back. Only while Missions '
+        .. 'is set to all.',
+    moon_cells = 'A dwarf with the curse is locked in a room of their own around the full moon. Off: they walk free.',
+    peace = 'What the AI answers when a people at war with the fort sends a diplomat to offer peace.',
+    seal_caverns = 'The way down is closed while a beast is there that the squads cannot take.',
+    hunting = 'One or two hunters go out while no danger is about.',
+    cavern_farms = 'Fields on the caverns\' own soil, near the way in, while no beast is there.',
+    cavern_logging = 'Giant mushrooms are felled when wood runs short and the way in is watched.',
+    missions = 'What squads may leave the map for. Some soldiers always stay at home, and nobody goes while a danger is near.',
+    killzones = 'The way in is made narrow and lined with traps, with a drawbridge over a drop.',
+    send_missions = 'The AI opens the World screen for a moment and sends the squad itself. Off: it says whom to send where.',
+    hunt = 'Squads go after a danger that has not reached the fort yet, when they are clearly stronger. Never in a siege.',
+    invite_siege = 'For a test of the defences: one enemy army is called to this fort. The switch then turns itself off, and it '
+        .. 'works once in a fort\'s life.',
+}
+
+local FOOT_W = 114
+-- the lines at the window's foot: the name of the switch under the mouse, and what it does
+local function explain(page)
+    for _, v in ipairs(page.subviews) do
+        local help = v.view_id and SWITCH_HELP[v.view_id]
+        if help and v:getMousePos() then
+            local out = {(tostring(v.label):gsub(':$', ''))}
+            for _, x in ipairs(help:wrap(FOOT_W, {return_as_table = true})) do table.insert(out, x) end
+            return out
+        end
+    end
+    return {'Point at a line with the mouse: what it does is told here.'}
+end
+
+-- two settings of older saves that do what another does: 'small' refuses (the sum asked is never known),
+-- 'release' keeps them caged (no safe way to open a cage)
+function tribute_shown(v) return v == 'pay' and 'pay' or 'refuse' end
+function prisoners_shown(v) return v == 'kill' and 'kill' or 'keep' end
+
+function RulesPage:explain() return explain(self) end
+function MilitaryPage:explain() return explain(self) end
