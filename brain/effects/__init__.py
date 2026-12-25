@@ -10,7 +10,8 @@
     DONE = "the milestone sentence from the plan, in numbers"
 
 May also be there:
-    BASE = True           its effects stand only for actions no other file speaks for
+    BASE = True           its effects stand only for actions no other file speaks for (and a package that gives
+                          such an action no class of its own keeps the base's)
     SURVIVAL = True       never off in the same fort as every other survival package (switch_sets)
     NEEDS = ["1.7"]       off together with those (switch_sets)
     an effect's "when"    fn(action, result) -> bool: which answers are worth watching
@@ -68,7 +69,7 @@ def _effect(e) -> dict:
     cls = e.get("class")
     return {"action": e["action"], "what": str(e.get("what") or e["action"]), "check": e["check"], "when": e.get("when"),
             "within_days": max(1.0, _days(e.get("within_days"), WITHIN_DAYS)), "hold_days": _days(e.get("hold_days"), HOLD_DAYS),
-            "class": cls if cls in CLASSES else "works"}
+            "class": cls if cls in CLASSES else None}
 
 
 def _measure(m) -> dict:
@@ -138,8 +139,12 @@ def load(folder=None, again: bool = False) -> list[dict]:
         except BaseException as e:  # noqa: BLE001  (a file that calls exit() at its top, too)
             broken[p.name] = f"{type(e).__name__}: {str(e)[:200]}"
     spoken = {e["action"] for q in out if not q["base"] for e in q["effects"]}
+    known = {e["action"]: e["class"] for q in out if q["base"] for e in q["effects"] if e["class"]}
     for q in out:
+        for e in q["effects"]:
+            e["class"] = e["class"] or known.get(e["action"], "works")
         if q["base"]:
+            q["classes"] = {e["action"]: e["class"] for e in q["effects"]}         # of the spoken for, too
             q["effects"] = [e for e in q["effects"] if e["action"] not in spoken]
     out.sort(key=lambda q: (number_key(q["package"]), q["file"]))
     _LOADED[here] = out

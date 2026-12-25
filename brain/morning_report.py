@@ -51,8 +51,18 @@ def _class(rule, types, effects_class) -> str:
     return c if c in ("survival", "defence") else "works"
 
 
+def _of_the_night(forts, regs) -> list:
+    """The packages that could speak in these logs: the base, and those the forts' own ledgers name. A package
+    written later must not change the report of an old night (24 Dec: the barracks fell from 5th to 11th)."""
+    had = {file for f in forts for file in (*f["packages"], *f["effects"])}
+    return [q for q in regs if q["base"] or q["file"] in had]
+
+
 def effect_classes(regs) -> dict:
-    return {e["action"]: e["class"] for q in regs for e in q["effects"]}
+    out: dict = {}
+    for q in sorted(regs, key=lambda q: not q["base"]):
+        out.update({**(q.get("classes") or {}), **{e["action"]: e["class"] for e in q["effects"]}})
+    return out
 
 
 def _one(kind, cls, key, text, by: dict, factor=1.0, rule=None) -> dict:
@@ -83,6 +93,7 @@ def kind_of_killer(name) -> str:
 
 
 def findings(forts: list[dict], regs=()) -> list[dict]:
+    regs = _of_the_night(forts, regs)
     cls_of, out = effect_classes(regs), []
     want = {e["action"]: e["what"] for q in regs for e in q["effects"]}
 

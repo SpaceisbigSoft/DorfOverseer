@@ -39,6 +39,20 @@ def _():
     assert not any(w in t for t in said for w in ("survey_water", "dismiss_alerts", "scan_entrances")), said
 
 
+@test("an old night's findings stay the same whatever packages were written since; a package without a class of its own keeps the base's")
+def _():
+    import effects
+    new = {**REG[0], "file": "new.py", "effects": [{"action": a, "what": "?", "class": "works"} for a in ("gear_barracks_move", "fortify_post", "arrivals_leash", "cavern_way")]}
+    regs = effects.load()
+    base = [q for q in regs if q["base"]]
+    assert R.findings(NIGHT, base) == R.findings(NIGHT, regs) == R.findings(NIGHT, regs + [new])
+    e = next(e for q in regs if not q["base"] for e in q["effects"] if e["action"] == "gear_barracks_move")
+    assert e["class"] == "defence" == R.effect_classes(regs)["gear_barracks_move"], e
+    # a fort whose ledger knew the package: its word counts
+    knew = [{**f, "packages": {"new.py": {"on": True}}} for f in NIGHT]
+    assert any(x["rule"] == "gear_barracks" and x["class"] == "works" for x in R.findings(knew, base + [new]))
+
+
 def journal(folder, rows):
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / "journal.jsonl").open("w", encoding="utf-8") as fh:
