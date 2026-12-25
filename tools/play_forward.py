@@ -150,6 +150,7 @@ def play(state: dict, memory: dict | None = None, events=(), years: float = 12, 
         fort.saved = {k: {"fort": memory["fort"], "text": t} for k, t in memory["kinds"].items()}
     said = []
     overseer.say = said.append
+    overseer.THROTTLE_MEMORY_SAVE = False         # (long steps read the memory anew each time: every kind must be in the save)
     rows, spent, cycles, fails = [], 0.0, 0, {}
     end, mark = int(years * 336), 336
     start_wall, real = time.time(), time.time

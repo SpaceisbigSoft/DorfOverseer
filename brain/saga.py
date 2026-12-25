@@ -268,17 +268,23 @@ def story(rows: list, year=None, season=None) -> str:
 def heroes(rows: list, n: int = 8) -> list[dict]:
     """The cast: ours who did something, by the weight of their deeds; the dead are kept."""
     cast: list[dict] = []
+    by: dict = {}                            # (0.112) unit or name -> places in the cast to look at (it was the whole cast a name)
     for r in rows:
         for p in _l(r.get("people")):
             if not isinstance(p, dict) or p.get("side") != "ours":
                 continue
-            c = next((c for c in cast if same(c["p"], p)), None)
-            if c is None:
-                c = {"p": dict(p), "alive": True, "deeds": []}
-                cast.append(c)
+            i = next((i for i in sorted(by.get(p.get("unit"), set()) | by.get(_name_key(str(p.get("name"))), set()))
+                      if same(cast[i]["p"], p)), None)
+            if i is None:
+                i = len(cast)
+                cast.append({"p": dict(p), "alive": True, "deeds": []})
+            c = cast[i]
             for k in ("unit", "call", "name"):
                 if p.get(k) and len(str(p[k])) >= len(str(c["p"].get(k) or "")):
                     c["p"][k] = p[k]
+            if _int(c["p"].get("unit")):
+                by.setdefault(c["p"]["unit"], set()).add(i)
+            by.setdefault(_name_key(str(c["p"].get("name"))), set()).add(i)
             if p.get("role") and not were(p["role"]):
                 c["p"]["role"] = p["role"]
             if p.get("part") == "dead" and r["kind"] == "death":
@@ -369,7 +375,7 @@ class Saga:
                         r["what"] = r["what"].replace(old + " ", p["call"] + " ", 1)[:WHAT_MAX]
                     self.changed = self.changed or not any(x is r for x in self.fresh)
 
-    def person(self, text, part: str, side: str, unit=None, sex=None, t=None, state=None) -> dict:
+    def person(self, text, part: str, side: str, unit=None, sex=None, t=None, state=None, known=True) -> dict:
         n = parse(text)
         c = self._learn(n, unit, sex) if side == "ours" or n["eng"] else {}
         if c.get("many") and not _int(unit):
@@ -390,7 +396,12 @@ class Saga:
             p["sex"] = sex or c["s"]
         if state:
             p["state"] = state
-        p["known"] = known_for(self.rows, p, t) if ours else []
+        if known:                              # (0.112) else know() when he is told of: the whole saga is read for it
+            p["known"] = known_for(self.rows, p, t) if ours else []
+        return p
+
+    def know(self, p: dict, t: int) -> dict:
+        p["known"] = known_for(self.rows, p, t)
         return p
 
     def add(self, rid: str, kind: str, t: int, people: list, what: str, score: int, thread: str = "", x=None, **extra):
@@ -900,11 +911,11 @@ class Saga:
             for n in nob:
                 if isinstance(n, dict) and _int(n.get("unit_id")) and n.get("position") in OFFICE_SCORE:
                     now[n["position"]] = n["unit_id"]
-                    p = self.person(n.get("name"), "dwarf", "ours", n["unit_id"], t=t)
+                    p = self.person(n.get("name"), "dwarf", "ours", n["unit_id"], t=t, known=False)
                     was = _d(base.get("nobles"))
                     if "nobles" in base and was.get(n["position"]) != n["unit_id"]:
                         office = parse(n.get("name"))["role"] or n["position"].lower().replace("_", " ")
-                        self.add(f"office:{n['position']}:{n['unit_id']}:{t // YEAR_TICKS}", "office", t, [p],
+                        self.add(f"office:{n['position']}:{n['unit_id']}:{t // YEAR_TICKS}", "office", t, [self.know(p, t)],
                                  f"{p['call']} became {office}", OFFICE_SCORE[n["position"]], office=office)
             base["nobles"] = dict(_d(base.get("nobles")), **now)
         lm = _d(sec("landmarks")).get("list")
@@ -956,23 +967,23 @@ class Saga:
         old = set(_l(base.get("couples")))
         for c in pairs:
             k = f"{min(c['a'], c['b'])}-{max(c['a'], c['b'])}"
-            a, b = (self.person(c.get(n), "dwarf", "ours", c[u], t=t) for n, u in (("a_name", "a"), ("b_name", "b")))
+            a, b = (self.person(c.get(n), "dwarf", "ours", c[u], t=t, known=False) for n, u in (("a_name", "a"), ("b_name", "b")))
             if not first and k not in old and c["a"] in had and c["b"] in had:     # both lived here before: no couple that came
-                self.add(f"wedding:{k}", "wedding", t, [a, b], f"{who(a)} and {who(b)} were married", 16)
+                self.add(f"wedding:{k}", "wedding", t, [self.know(a, t), self.know(b, t)], f"{who(a)} and {who(b)} were married", 16)
             old.add(k)
         legends = set(_l(base.get("legends")))
         cut, base["cut"] = bool(s.get("left_out")) or bool(base.get("cut")), bool(s.get("left_out"))   # a list cut short: who is new isn't known
         for q in _l(s.get("legends")):
             if not isinstance(q, dict) or not _int(q.get("id")) or not q.get("skill"):
                 continue
-            p = self.person(q.get("name"), "dwarf", "ours", q["id"], t=t)
+            p = self.person(q.get("name"), "dwarf", "ours", q["id"], t=t, known=False)
             if not first and not cut and q["id"] not in legends:
                 skill = str(q["skill"]).lower()
                 if q["id"] in had:
-                    self.add(f"legend:{q['id']}", "legend", t, [p], f"{who(p)} became a legendary {skill}",
+                    self.add(f"legend:{q['id']}", "legend", t, [self.know(p, t)], f"{who(p)} became a legendary {skill}",
                              18 if q.get("craft") else 11, skill=skill)
                 else:
-                    self.add(f"notable:{q['id']}", "notable", t, [p], f"{who(p)} came to the fort, a legendary {skill}", 18,
+                    self.add(f"notable:{q['id']}", "notable", t, [self.know(p, t)], f"{who(p)} came to the fort, a legendary {skill}", 18,
                              skill=skill)
             legends.add(q["id"])
         base["ids"], base["couples"], base["legends"] = [i for i in ids if _int(i)], sorted(old), sorted(legends)
