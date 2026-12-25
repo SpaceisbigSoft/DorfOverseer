@@ -297,3 +297,5 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `brain/ruler_offers.py` | Two more kinds on the ruler's menu, of what the forts have been seen to finish by themselves (0.110, package 8.6) |
 | (0.110.0) `tools/death_cases.py` | (0.110, 2.6) Every death a test: the citizens' deaths of a night's journals as cases, each staged again on a real report |
 | (0.110.0) `tools/replay_answers.py` | (0.110, 2.6) A replay that answers back: which rules go on ordering what never happens, or is undone again |
+| (0.110.0) `brain/planner_slider_shows.py` | Sliders that showed little or nothing in a grown fort (0.110, 7.2) |
+| (0.110.0) `tools/slider_replay.py` | What each slider changes in saved reports (0.110, 7.2) |
