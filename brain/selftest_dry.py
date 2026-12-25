@@ -600,7 +600,6 @@ FEATURE_ARGS: dict[str, Builder] = {
     "way_back": lambda f: [{}, {"keep_walls": True}],
     "seal_walls_down": lambda f: {},
     "cavern_choke": lambda f: [{"step": "build"}, {"step": "open"}, {"step": "shut", "why": "dry"}],
-    "spare_insane": lambda f: {},
     "defence_work": lambda f: [{"kind": "refuge", "n": 40}],
     "defence_switch": lambda f: {"switches": {"audit": True}},
     "defence_mend": lambda f: {},

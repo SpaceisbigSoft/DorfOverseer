@@ -220,10 +220,10 @@ WAITS = {
     "keep": ("character", "Surface 50+", "construct_planner"),
     "killer": ("occasion", "a vampire or a murderer to hunt or jail; killers list empty, weres go to walled cells", "fix148_society"),
     "killzone": ("map", "entrance 1: \"the 1-wide stretch 2 tiles in is only 2 long (3 wanted)\"; entrance 2 has the gatehouse's corridor", "106_caverns"),
-    "killzone_parts": ("map", "follows killzone", ""),
+    "killzone_parts": ("map", "follows killzone", "111_rules_idle"),
     "kitchen": ("shadowed", "kitchen ban flag flips only when drink is short; meal_drink does the cooking ban (143 done)", "k48_cycle_guards"),
-    "landmark_level": ("gated", "a design level started again after a loss; landmark starts its own", ""),
-    "landmark_step": ("character", "only landmarks on the surface or being opened; both landmarks were dug in rock and are done", ""),
+    "landmark_level": ("gated", "a design level started again after a loss; landmark starts its own", "111_rules_idle"),
+    "landmark_step": ("character", "only landmarks on the surface or being opened; both landmarks were dug in rock and are done", "111_rules_idle"),
     "law_swap": ("occasion", "a law officer who killed citizens", "i115_law_beatings"),
     "leather_gear": ("shadowed", "every soldier place wanted in metal; leather kept for moods", "item10"),
     "location_value": ("character", "an agreed temple or guildhall petition; all 122 petitions declined", "planner"),
@@ -298,7 +298,7 @@ WAITS = {
     "waterworks_power": ("gated", "a finished pump stack", "x_e3"),
     "waterworks_power_run": ("gated", "a running power work", "x_fix"),
     "waterworks_pump": ("map", "wells exist, so no pump is wanted", "x_e3"),
-    "waterworks_pump_labor": ("gated", "a pump stack", ""),
+    "waterworks_pump_labor": ("gated", "a pump stack", "111_rules_idle"),
     "waterworks_shut": ("gated", "an open waterwork that floods", "waterworks"),
     "way_out": ("occasion", "only a fort sealed in for days with no danger", "r47_way_out"),
     "way_out_dig": ("occasion", "as way_out", "r47_way_out"),
@@ -306,4 +306,4 @@ WAITS = {
     "weres_watch": ("settled", "mode message only", "106_weres"),
     "wood_axe_back": ("settled", "9 free axes in store", "1074_review_army"),
 }
-UNTESTED = {"killzone_parts", "landmark_level", "landmark_step", "waterworks_pump_labor"}
+UNTESTED: set = set()       # (0.111) each has a test that makes it act

@@ -192,10 +192,9 @@ end
 
 FEATURE = {
     name = 'safety',
-    actions = {spare_insane = function(a) return sweep(a.dry_run == true) end, berserk_hold = act_hold, berserk_kill = act_kill, mood_guard = act_guard,
+    actions = {berserk_hold = act_hold, berserk_kill = act_kill, mood_guard = act_guard,
                patient_water = function(a) return reqscript('ai-patient-water').water(a) end},
-    dry_ok = {'spare_insane', 'berserk_hold', 'berserk_kill', 'mood_guard', 'patient_water'},
-    halted_ok = {'spare_insane'},
+    dry_ok = {'berserk_hold', 'berserk_kill', 'mood_guard', 'patient_water'},
     sections = {insane_spared = function() return report() end,
                 patient_water = function() return reqscript('ai-patient-water').report() end},
     pulse = {'insane_spared', 'patient_water'},
