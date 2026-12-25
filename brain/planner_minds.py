@@ -204,6 +204,8 @@ def quiet(s: dict, memory, cfg: dict, citizens: int, proposals: list) -> None:
     if len(held) >= most:
         return
     from planner_core import _refused_wait
+    from planner_stress_years import turned
+    held |= turned(memory, abs_tick(s), cfg)        # (0.111) half a year of it did not help him: the burrow's turn
     for x in quiet_rows(s, cfg):
         if x["id"] in held:
             continue

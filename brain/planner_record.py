@@ -144,6 +144,8 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
                 if isinstance(r.get("webs"), int):
                     ic_["webs"] = r["webs"]
                 cen_["webs_left"] = {"more": bool(r.get("more")), "tick": now}
+                if p.action.get("hidden") and isinstance(cen_["items"].get("webs"), dict):      # (0.111) the unseen alone were taken
+                    cen_["items"]["webs"]["hidden"] = r["hidden_left"] if isinstance(r.get("hidden_left"), int) else 0
         if p.action.get("type") == "dig_stairwell" and ok is True and isinstance(r.get("x"), int):
             # (0.104.82) the district's levels grow from it
             masterplan.note_stairwell(memory, str(p.action.get("district")), r["x"], r["y"])

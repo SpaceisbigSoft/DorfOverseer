@@ -32,7 +32,7 @@ for _k in ("care_clean", "care_diagnose"):
     AGENDA_THEMES.setdefault(_k, "care for the infected")
 
 
-def _infection_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
+def _infection_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
     """Who walks about infected, why nobody treats them, and the idle ones
     put to bed in a free hospital bed (the worst first), unless DF kept none
     of the last ones sent resting."""
@@ -42,6 +42,14 @@ def _infection_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         return
     untreated, bleeding = int(inf.get("untreated") or 0), int(inf.get("bleeding") or 0)
     worst = [w for w in _l(inf.get("worst")) if isinstance(w, dict)]
+    from planner_infection import split
+    still, words = split(s, memory, cfg)
+    if words:                                    # (0.111) old ones that stand still are no patients
+        notes.append(words)
+        n, untreated = n - len(still), max(0, untreated - len(still))
+        worst = [w for w in worst if w.get("id") not in still]
+        if n <= 0:
+            return
     text = (f"{n} citizens have infected wounds, {untreated} with no treatment asked (a doctor treats a dwarf "
             "only once diagnosed, and one up and working never is)")
     if bleeding:
@@ -51,7 +59,7 @@ def _infection_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     # (0.105.94) B (probe-beds-who): every infected wound already diagnosed,
     # needs_healthcare false: DF counts them treated, so no doctor sees them
     # and the bed rule (it takes DF's patients only) can't send them
-    chronic, not_pat = int(inf.get("chronic") or 0), int(inf.get("not_patients") or 0)
+    chronic, not_pat = (max(0, int(inf.get(k) or 0) - len(still)) for k in ("chronic", "not_patients"))
     if not_pat:
         text += (f"; {not_pat} of them DF doesn't count as patients"
                  + (f" ({chronic} with every infected wound already diagnosed: DF counts them treated)"

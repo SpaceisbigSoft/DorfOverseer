@@ -174,13 +174,13 @@ def _():
     record([(d[0], {"ok": True, "removed": 6500})], s, m)
     assert not [p for p in plan(copy.deepcopy(s), m)[0] if p.rule == "dead_units"]
     # (0.105.3) B: 151 scrubbable at 1-3 FPS: scrubbed while slow from 100
-    # (two weeks apart); at full speed still 1,000 a month
+    # (two weeks apart); at full speed 1,000 a month (0.111: 200, health_dead_max)
     m.census["units"]["counts"]["dead_scrubbable"] = 300
     m.last_fired.pop("dead_units", None)
     assert [p for p in plan(copy.deepcopy(s), m)[0] if p.rule == "dead_units"]
     m.census["units"]["counts"]["dead_scrubbable"] = 60
     assert not [p for p in plan(copy.deepcopy(s), m)[0] if p.rule == "dead_units"]
-    m.census["units"]["counts"]["dead_scrubbable"] = 300
+    m.census["units"]["counts"]["dead_scrubbable"] = 150
     s.pop("fps_low")
     assert not [p for p in plan(copy.deepcopy(s), m)[0] if p.rule == "dead_units"]
 

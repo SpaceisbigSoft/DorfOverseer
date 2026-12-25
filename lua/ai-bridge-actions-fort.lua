@@ -49,7 +49,7 @@ end
 function act_remove_webs(a)
     local n = int_in(a.max or 2000, 1, 5000)
     if not n then return reject('remove_webs needs max 1-5000') end
-    return reqscript('ai-census').remove_webs(n, a.dry_run == true)
+    return reqscript('ai-census').remove_webs(n, a.dry_run == true, a.hidden == true)
 end
 
 -- (0.104.158) Dead units scrubbed from the active list by DFHack's own

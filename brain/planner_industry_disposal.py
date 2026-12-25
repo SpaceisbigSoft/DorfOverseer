@@ -95,6 +95,16 @@ def _clutter_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None
     hold = webs_hold(s, cfg) if (isinstance(far, int) or heavy) else ""
     if hold and (isinstance(far, int) and far >= (cfg["remove_webs_slow_min"] if slow else cfg["remove_webs_min"])):
         notes.append(hold)
+        # (0.111, 10.1) C and F held 11,806 and 8,211 webs for the weavers for years, every one on a tile nobody has
+        # seen (0 within a weaver's reach): those go all the same, the seen ones stay
+        from planner_health_switch import health_on
+        unseen = _d(_d(cen.get("items")).get("webs")).get("hidden") if health_on(cfg, "health_caps_on") else None
+        more = bool(_d(cen.get("webs_left")).get("more"))
+        if (isinstance(unseen, int) and unseen >= (cfg["remove_webs_slow_min"] if slow else cfg["remove_webs_min"])
+                and due("remove_webs", cfg["remove_webs_more_days"] if more else cfg["remove_webs_days"])):
+            proposals.append(Proposal("remove_webs", {"type": "remove_webs", "max": cfg["remove_webs_max"], "hidden": True},
+                                      f"{unseen} of the {far} spider webs far from the fort lie where nobody has ever been: no "
+                                      f"weaver can fetch them, remove up to {cfg['remove_webs_max']} (the seen ones stay for silk)", 7))
         far = None
     if isinstance(far, int):
         more = bool(_d(cen.get("webs_left")).get("more"))
@@ -121,8 +131,8 @@ def _clutter_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None
     uc = _d(_d(cen.get("units")).get("counts"))
     scrub = uc.get("dead_scrubbable")
     if isinstance(scrub, int):
-        lo, days = ((cfg["dead_scrub_slow_min"], cfg["dead_scrub_slow_days"]) if slow
-                    else (cfg["dead_scrub_min"], cfg["dead_scrub_days"]))
+        from planner_cleanup import dead_bar
+        lo, days = dead_bar(cfg, slow), cfg["dead_scrub_slow_days"] if slow else cfg["dead_scrub_days"]
         if scrub >= lo and due("dead_units", days):
             proposals.append(Proposal("dead_units", {"type": "scrub_dead_units"},
                                       f"{uc.get('dead')} of the {uc.get('total')} creatures on the game's list are dead "
