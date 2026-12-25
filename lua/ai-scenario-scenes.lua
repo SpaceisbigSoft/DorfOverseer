@@ -17,7 +17,6 @@
 -- facts()   the scene's own record, looked at every BEAT ticks: {op, ran, broken, error, scene = {...}}
 -- bench()   {refuge = {state, stage, wait}, line = {...}}: is it built? (the bench waits for "ready")
 --@ module = true
-PART_VERSION = '0.110.0'
 
 BEAT, SLOW = 25, 100
 FAILS = 20                    -- so many looks in a row that broke: no more of them
