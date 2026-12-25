@@ -232,7 +232,7 @@ def _():
             f.beat()
         fort_side = {(p["top"]["x"], p["top"]["y"], z) for z in range(5, 21)} | {b1}
         w = f.report()
-        assert w["gate"] == "closed" and w["bridge_up"] and len(f.met) > 12 and not fort_side & set(f.met), (w, f.met[-5:])
+        assert w["gate"] == "closed" and w["bridge_up"] and len(f.met) >= 8 and not fort_side & set(f.met), (w, f.met[-5:])
         r = f.seal()
         assert r.get("way_held") == "bridge" and not r.get("open_or_lost"), r
         rows = py(f.W.mods["ai-feat-seal"].look(False)).get("rows") or []

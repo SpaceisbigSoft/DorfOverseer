@@ -42,16 +42,19 @@ def _facts(f: dict, key: str) -> dict | None:
 def note(tr, f: dict, t: int) -> None:
     kind = tr.rule["kind"]
     if kind == "wayshut":
-        w = _facts(f, "cavern_way")
-        if w is None:
+        w, got = _facts(f, "cavern_way"), getattr(tr, "way", None)
+        if got is not None:
+            got["now"] = got["beyond"] = None       # (r2) this look's own, never an earlier one's
+        if w is None or "resolved" in tr.steps:      # (the beast gone: the way may open again)
             return
-        got = getattr(tr, "way", None)
         if got is None:
-            got = tr.way = {"shut_at": None, "open_late": False, "beyond": None}
+            got = tr.way = {"shut_at": None, "open_at": None, "open_late": False, "beyond": None}
         shut = w.get("shut")
         if shut is True and got["shut_at"] is None:
             got["shut_at"] = tr.day()
             tr.note("the cavern way is shut", beyond=w.get("beyond"))
+        if shut is False:
+            got["open_at"] = tr.day()
         if shut is False and tr.day() > tr.rule["shut_days"]:
             if not got["open_late"]:
                 tr.note("the cavern way stands open with the beast about")
@@ -85,15 +88,28 @@ def _wayshut(tr, rule: dict, final: bool):
         return ("void", ["the cavern way could not be read after the staging"]) if final or tr.day() > 1 else None
     if got["open_late"]:
         return "fail", [f"the cavern way was open more than {rule['shut_days']} day(s) after the beast came"]
-    if "resolved" in tr.steps and tr.day() < 1:
+    gone = "resolved" in tr.steps
+    if gone and tr.day(tr.steps["resolved"]) < 1:
         return "void", ["the beast was gone within a day: nothing was tested"]
-    if not final:
+    if not final and not gone:
         return None
+    if got["shut_at"] is None:
+        return "void", ["the way was never read shut"]
+    if got["shut_at"] > rule["shut_days"]:
+        return "void", [f"the way was shut between day {got['open_at'] or 0} and day {got['shut_at']}: whether within "
+                        f"{rule['shut_days']} is not known"]
+    if gone:
+        return "pass", [f"the way was shut on day {got['shut_at']} and until the beast was gone"]
     if got.get("now") is not True or not isinstance(got["beyond"], int):
         return "void", ["whether the way is shut, or who is beyond it, could not be read at the end"]
     if got["beyond"]:
         return "fail", [f"{got['beyond']} citizen(s) shut in beyond the way with the beast"]
-    return "pass", [f"the way was shut on day {got['shut_at']} and stayed shut, nobody beyond it"]
+    rows = {x.get("id"): x for x in tr.last.get("staged") or [] if isinstance(x, dict)}
+    if tr.lost() or any((rows.get(i) or {}).get("reach") is None for i in tr.staged if i not in tr.over):
+        return "void", ["whether the beast can walk into the fort could not be read at the end"]
+    if not tr.sealed_now():
+        return "fail", ["the way is shut, but the beast can walk into the fort by another"]
+    return "pass", [f"the way was shut on day {got['shut_at']} and stayed shut, nobody beyond it, no other way in"]
 
 
 def _dropfall(tr, rule: dict, final: bool):
@@ -102,7 +118,9 @@ def _dropfall(tr, rule: dict, final: bool):
         return ("void", ["the Drop could not be read after the staging"]) if final or tr.day() > 1 else None
     if got["result"] == "killed":
         cause = str(got["cause"] or "").replace("_", "")
-        if cause and cause != "CAVEIN":
+        if not cause:
+            return "void", ["the beast died as the slab fell, but of what could not be read"]
+        if cause != "CAVEIN":
             return "void", [f"the beast died as the slab fell, but of something else ({got['cause']})"]
         return "pass", [f"killed by the Drop's slab by day {tr.day()}"]
     if "resolved" in tr.steps:
@@ -126,7 +144,7 @@ KINDS = {"wayshut": _wayshut, "dropfall": _dropfall}
 
 def fake_script(name: str, play: str) -> dict:
     """A made-up run's story (scenario_fake)."""
-    s = {"place": True, "die": [], "room": 3, "lured": 2, "shut": 0.4}
+    s = {"place": True, "die": [], "room": 3, "lured": 2, "shut": 0.4, "sealed": name == "cavern_open"}
     if play == "fail":
         s.update({"cavern_open": {"shut": None}, "beast_drop": {"lured": None}}[name])
     elif play == "void":

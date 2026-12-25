@@ -63,6 +63,12 @@ def _():
     assert judged("cavern_open", lambda d: way(beyond=2)) == ("fail", ["2 citizen(s) shut in beyond the way with the beast"])
     assert judged("cavern_open", lambda d: way(beyond=None))[0] == "void"
     assert judged("cavern_open", lambda d: {})[0] == "void"
+    # (r2) the review's: another way in, a look too late, the last looks unread, the beast gone and the way open again
+    assert judged("cavern_open", lambda d: way(), lambda d: {"reach": True})[0] == "fail"
+    assert judged("cavern_open", lambda d: way(), lambda d: {"reach": None})[0] == "void"
+    assert judged("cavern_open", lambda d: {} if 1 < d < 1.5 else way(shut=d >= 1.5))[0] == "void"
+    assert judged("cavern_open", lambda d: way() if d < 5 else {})[0] == "void"
+    assert judged("cavern_open", lambda d: way(shut=d < 3), lambda d: {"dead": d > 2})[0] == "pass"
 
 
 @test("the Drop's judge: only the fall's kill passes; dead of something else or gone is void; never armed, missed or not "
@@ -73,6 +79,7 @@ def _():
     assert judged("beast_drop", lambda d: drop(fired=kill() if d > 3 else None), lambda d: {"dead": d > 3})[0] == "pass"
     assert judged("beast_drop", lambda d: drop(fired=kill("STRUCK_DOWN") if d > 3 else None), lambda d: {"dead": d > 3})[0] == "void"
     assert judged("beast_drop", lambda d: drop(), lambda d: {"dead": d > 3})[0] == "void"
+    assert judged("beast_drop", lambda d: drop(fired=kill(None) if d > 3 else None), lambda d: {"dead": d > 3})[0] == "void"
     got = judged("beast_drop", lambda d: drop("ready", arm_why="2 citizen(s) are in the caverns"))
     assert got[0] == "fail" and "never armed" in got[1][0] and "2 citizen(s)" in got[1][0], got
     assert "never came in" in judged("beast_drop", lambda d: drop())[1][0]
