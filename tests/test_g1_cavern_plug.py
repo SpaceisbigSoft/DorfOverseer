@@ -229,7 +229,7 @@ def _():
     assert any("waits: its drawbridge is not built and linked" in n for n in notes), notes
     shut = {"complete": True, "closed": True, "n_open": 0, "open": []}      # (0.106 caverns) every other way shut
     props, _n = run(state(dict(B_WAY, bridge_linked=True, bridge_id=30, guard="bridge", ways=shut)))
-    assert any(p.action == {"type": "cavern_way", "step": "build"} for p in props), props
+    assert any(p.action == {"type": "cavern_way", "step": "build", "next": "breach 30"} for p in props), props
     old = {k: v for k, v in dict(B_WAY, ways=shut).items() if k not in ("breached", "plug")}
     props, _n = run(state(old))
     assert any(p.action == {"type": "cavern_way", "step": "build"} for p in props), props

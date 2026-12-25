@@ -162,13 +162,14 @@ local function open_for_plug(d, st, p, dry_run, t, down)
     if okn and type(near) == 'table' and #near > 0 then
         return wait(('%s is near the plug\'s tile: its builders wait'):format(tostring(near[1].name)))
     end
+    if bridge then
+        local okh, held_, who = pcall(function() return reqscript('ai-gates').bridge_hold(st.bridge.b, false) end)
+        if not okh or held_ then return wait('the drawbridge can\'t be lowered now: ' .. tostring(okh and who or 'who is under it could not be read')) end
+    end
     if dry_run then return {ok = true, dry_run = true, stage = 'open_for_plug'} end
     local okp, pulled = pcall(function()
         local G = reqscript('ai-gates')
-        if bridge then
-            if G.bridge_hold(st.bridge.b, false) then return false end
-            if not G.pull_instant(st.bridge_lever.id) then return false end
-        end
+        if bridge and not G.pull_instant(st.bridge_lever.id) then return false end
         return not st.hatch_closed or G.pull_instant(st.lever.id)
     end)
     if not (okp and pulled) then return {ok = false, error = 'the gate would not open for the plug\'s builders'} end

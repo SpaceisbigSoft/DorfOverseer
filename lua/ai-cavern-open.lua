@@ -55,7 +55,10 @@ function fresh(p, held)
             if j.pos.x == p.x and j.pos.y == p.y and j.pos.z == p.z and reqscript('ai-cavern-dig').is_dig(j)
                     and (held or not dfhack.job.getWorker(j)) then gone[#gone + 1] = j end
         end
-        for _, j in ipairs(gone) do if pcall(dfhack.job.removeJob, j) then n = n + 1 end end
+        for _, j in ipairs(gone) do
+            local okr, off = pcall(dfhack.job.removeJob, j)            -- (false without an error: it stays)
+            if okr and off ~= false then n = n + 1 end
+        end
         if n > 0 then reqscript('ai-builder').job_tiles(true); reqscript('ai-cavern-dig').forget() end
         n = {n, #gone - n}
     end)

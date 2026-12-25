@@ -224,7 +224,7 @@ function mend(dry)
     end
     if dry then return {ok = true, dry_run = true, walls = #want} end
     local strong, n = GAME.bars() >= BARS_KEEP + #want, 0
-    for _, p in ipairs(want) do if GAME.wall(p, strong) then n = n + 1 end end
+    for _, p in ipairs(want) do if GAME.wall(p, strong) or strong and GAME.wall(p, false) then n = n + 1 end end
     o.begun = true
     if n < #want then o.tries = (o.tries or 0) + 1 end
     GAME.save(d)

@@ -319,6 +319,15 @@ def _parts_wait(s: dict, w: dict, state: str, proposals: list, notes: list) -> b
     return True
 
 
+def _next(w: dict, state: str) -> dict:
+    """(0.110 r3) The way's next step, placed or marked again and again with nothing to show for it (24 Dec, B: 39 rounds at
+    the breach): named, so that the effect ledger may rest that step. Not once the rock is open: what stands there guards."""
+    act = {"type": "cavern_way", "step": "build"}
+    if w.get("breached") is not False or state not in ("lever", "hatch", "link", "breach", "bridge", "bridge_lever", "bridge_link"):
+        return act
+    return {**act, "next": f"{state} {w.get('bridge_id') or ''}".strip()}      # (another drawbridge: asked anew)
+
+
 def _bridge_step(s: dict, cfg: dict, w: dict, state: str, proposals: list, notes: list) -> bool:
     """(fixway) The drawbridge's next step with the gate shut: placing it, its
     lever and the link order (`_parts_wait` first), or, while it is being
@@ -328,7 +337,7 @@ def _bridge_step(s: dict, cfg: dict, w: dict, state: str, proposals: list, notes
     if state in ("bridge", "bridge_lever", "bridge_link"):
         if _parts_wait(s, w, state, proposals, notes):
             return True
-        proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
+        proposals.append(Proposal("cavern_way_build", _next(w, state),
                                   f"the cavern way's next step ({BRIDGE_WORDS.get(state)})", 4))
         return True
     if state in ("bridge_building", "bridge_linking"):
@@ -499,7 +508,7 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
             if why:
                 notes.append(f"the cavern way's last tile into the cavern waits: {why}")
                 return
-        proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
+        proposals.append(Proposal("cavern_way_build", _next(w, state),
                                   f"the cavern way's next step ({state.replace('_', ' ')})", 4 if _open_on(cfg) else 6))
         return
     if state in BRIDGE_STATES:
@@ -509,7 +518,7 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
         if on and gate == "open" and state in ("bridge", "bridge_lever", "bridge_link") \
                 and not _parts_wait(s, w, state, proposals, notes):
             # placing and the link order need no open gate: asked for while it stays open for a job
-            proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
+            proposals.append(Proposal("cavern_way_build", _next(w, state),
                                       f"the cavern way's next step ({BRIDGE_WORDS.get(state)})", 4))
         if w.get("breached") is False:
             return                      # (G1) built before the breach: rock still holds the way, no job yet
@@ -568,7 +577,7 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
         if any(r.get("open") for r in _lure_rows(s, _door_key(w))):
             shut("a lure opened its door: the stair shut behind it", 0)
             return
-        if job == "plug" and (_d(w.get("plug")).get("needed") or _d(w.get("plug")).get("state") == "removing" or not _open_on(cfg)):
+        if job == "plug" and (_d(w.get("plug")).get("needed") or not _open_on(cfg)):
             # (G1) open for the plug's builders: shut only for a danger right at the way (they wall it off)
             dist = way_danger(s, cfg, w, None)[1]
             if dist is not None and dist <= int(_way_conf(cfg, "cavern_way_close_tiles")):
