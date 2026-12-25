@@ -10,8 +10,7 @@
 if not GEAR_PART_LOCALS then qerror('ai-military-gear-kit is a part of ai-military-gear; run ai-military-gear') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-gear-kit'] = '0.110.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
-local M = GEAR_PART_LOCALS.M
-local U, fort_squads, eq_ids, gear_items, claimed_items, free_gear, vec_remove, vec_add, item_fits = GEAR_PART_LOCALS.U, GEAR_PART_LOCALS.fort_squads, GEAR_PART_LOCALS.eq_ids, GEAR_PART_LOCALS.gear_items, GEAR_PART_LOCALS.claimed_items, GEAR_PART_LOCALS.free_gear, GEAR_PART_LOCALS.vec_remove, GEAR_PART_LOCALS.vec_add, GEAR_PART_LOCALS.item_fits   -- (r8) handed on by the files before
+local U, M, fort_squads, eq_ids, gear_items, claimed_items, free_gear, vec_remove, vec_add, item_fits = GEAR_PART_LOCALS.U, GEAR_PART_LOCALS.M, GEAR_PART_LOCALS.fort_squads, GEAR_PART_LOCALS.eq_ids, GEAR_PART_LOCALS.gear_items, GEAR_PART_LOCALS.claimed_items, GEAR_PART_LOCALS.free_gear, GEAR_PART_LOCALS.vec_remove, GEAR_PART_LOCALS.vec_add, GEAR_PART_LOCALS.item_fits   -- (r8) handed on by the files before
 
 -- (0.105.8) Every armour slot, as for weapons and shields: why each empty
 -- entry stays empty, and how a pair is kept on an entry. E (2 Nov): 10 spare
