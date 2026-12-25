@@ -186,6 +186,15 @@ def _hauling_labor_rule(s: dict, cfg: dict, citizens: int, proposals: list, note
         return
     if stalled:
         return
+    # (0.109.4) no stall, but the drafts or the dead took the haulers and left the relieved: a small fort's few
+    # jobs (under hauling_backlog_min) never stall, and nobody carried its food
+    least = haulers_wanted(civilians, 0, cfg)
+    if have < least and relieved > stale and mode != "NobodyDoesThis":
+        n = min(cfg["hauling_relieve_max"], least - have, relieved - stale)
+        proposals.append(Proposal("hauling_back", {"type": "relieve_haulers", "count": n, "back": True},
+                                  f"only {have} of {civilians} dwarves haul ({least} at least): {n} key worker(s) the "
+                                  "AI took off hauling given it back", 4))
+        return
     spare = have - want - cfg["hauling_relieve_margin"]
     if spare <= 0:
         return

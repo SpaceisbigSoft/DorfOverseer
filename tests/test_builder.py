@@ -1774,6 +1774,11 @@ def _():
         s = B.well_shaft_step(False, False)
         B.well_safety_call = verdict
         assert s.wells[1].stage == "waiting_unread" and not W.get(70, 58, 63).designated, dict(s.wells[1])
+        # (0.109.4) a table holds the named shafts alone, not this one for another's beast
+        s = B.well_shaft_step(False, True, None, None, LUA.table_from({int(lid.project_id): True}))
+        assert s.wells[1].stage == "waiting_siege", dict(s.wells[1])
+        s = B.well_shaft_step(False, True, None, None, LUA.table_from({9999: True}))
+        assert s.ok and s.wells[1].stage == "break_through", dict(s.wells[1])
         s = B.well_shaft_step(True, True)
         assert s.ok and s.wells[1].stage == "break_through" and not W.get(70, 58, 63).designated   # dry run
         s = B.well_shaft_step(False, False)

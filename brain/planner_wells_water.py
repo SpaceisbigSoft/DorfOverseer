@@ -163,7 +163,7 @@ def _well_lid_rule(s: dict, proposals: list, notes: list, memory=None) -> None:
     if siege or beast:                       # (0.107.4) a call for another well's gate doesn't break this one through
         for p in proposals:
             if _d(p.action).get("type") == "well_shaft":
-                p.action["hold_break"] = True
+                p.action["hold_break"] = True if siege else sorted(beast)     # (0.109.4) a shaft into another layer goes on
     mech = free_stock(s, "mechanisms")
     far_at = _d(s.get("stocks")).get("mechanisms_unwalkable_at")
     if far_at:                                                    # (0.104.156)

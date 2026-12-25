@@ -190,7 +190,8 @@ end
 -- call, and marked (layer_guard, brain_shut) so the watcher doesn't open them
 -- once the beast is beyond its own shaft's reach; a later call without the id
 -- opens it again by the usual rules.
--- (0.107.4) hold_break: no shaft is opened into its cavern in this call (the fort is shut in by enemies)
+-- (0.107.4) hold_break: no shaft is opened into its cavern in this call (the fort is shut in by enemies);
+-- (0.109.4) a table {[project_id] = true}: those alone (a great beast in their layer)
 function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
     local data = load_projects()
     local wells, changed = {}, false
@@ -287,7 +288,7 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
                 local near = own_hit(p)                                 -- (K48-K4b)
                 if mech < 2 or covers < 1 then
                     r.stage, r.mechanisms, r.hatch_covers = 'waiting_parts', mech, covers
-                elseif hold_break then
+                elseif hold_break == true or type(hold_break) == 'table' and hold_break[p.id] then
                     r.stage = 'waiting_siege'
                 elseif near then
                     r.stage, r.danger = 'waiting_danger', danger_name(near)
