@@ -96,6 +96,7 @@ def _():
         was = sorted(p for p in root.parent.rglob("*"))
         go, text = check(root, want="0.109.2")
         assert go and text.endswith("GO") and "MISSING" not in text, text
+        assert "models: opus for the founding, sonnet for each council" in text, text
         assert "135,000 of 135,000" in text and "0.109.2 in 3 folder(s)" in text and "the other 2 fort(s): no ruler" in text, text
         assert was == sorted(p for p in root.parent.rglob("*"))
 
@@ -107,6 +108,7 @@ def _():
             ({"ruler_on": False}, None, "ruler_on"), ({"strategist_backend": "api"}, None, '"strategist_backend": "subscription"'),
             ({"pc_token_cap": 0}, None, '"pc_token_cap": 150000'), ({"pc_token_cap": None}, None, '"pc_token_cap": 150000'),
             ({"pc_token_cap": 250000}, None, '"pc_token_cap": 150000'), ({"ruler_works_rows": None}, None, '"ruler_works_rows": 0'),
+            ({"ruler_model_council": "gpt-9"}, None, 'ruler_model_council": "gpt-9"'), ({"ruler_model_founding": ""}, None, "no model's name"),
             ({"ruler_day_share": 1}, None, "ruler_day_share"), ({"switches_off": ["ruler_place_on"]}, None, "ruler_place_on"),
             (None, {"ruler_mode": "live"}, 'DF-AI-B: "ruler_mode" is "live"'), (None, {"ruler_mode": "scripted"}, 'is "scripted"')):
         with forts(own, others) as root:
@@ -200,7 +202,7 @@ def _():
 
 # --- after ----------------------------------------------------------------------------------------
 
-def play(home, reply, days, mode="live", refuse=(), extra=None, back=None, usable=True):
+def play(home, reply, days, mode="live", refuse=(), extra=None, back=None, usable=True, shows=True):
     """World's fort under the real loop in a fort folder, every line written by its own writer. Returns the logs folder."""
     root = home / HOME / "DF-AI-C"
     logs, fort = root / "logs", root / "logs" / "forts" / "k-1"
@@ -209,6 +211,7 @@ def play(home, reply, days, mode="live", refuse=(), extra=None, back=None, usabl
     (root / "config.json").write_text(json.dumps({**GOOD, "ruler_mode": mode, "pc_token_file": str(purse_ / "tokens-today.json")}))
     model = Model(reply)
     w = World(broken=refuse).install()
+    w.shows = shows
     live(w, model, purse_, ruler_council_days=20, ruler_min_age_days=5)
     w.cfg["ruler_mode"] = mode
     ov = SimpleNamespace(LAST_FORT={"key": "k#1", "acting": True}, fort_key=lambda _s: "k#1", say=lambda *_a: None,
@@ -287,12 +290,70 @@ def _():
         assert f"{n * 3500:,} of 135,000 tokens" in text and f"{n} call(s) (DF-AI-C" in text and "OVER THE CAP" not in text, text
         assert "Bell Hall (" in text and "kept: 2 " in text and "step(s) of the ruler's own taken by the game" in text, text
         assert "(1 by its own work, 0 by the everyday" in text, text
-        assert "A room for Urist: Urist" in text and "carried out" in text, text
+        assert "A room for Urist: Urist" in text and "): carried out" in text and "NOT CARRIED" not in text, text
         assert "THE DEAD: 1" in text and "Urist Oak, Miner: thirst inside, thirst (a lease was open)" in text and "Calf" not in text, text
         assert "- drink (work_order), 1 time(s): no barrel" in text and "gate_lever" not in text and "mission" not in text, text
-        assert len(text.splitlines()) < 60
+        assert len(text.splitlines()) < 75
+        assert "Models: opus answered 1 founding call(s), sonnet answered" in text, text
+        assert f"- NO  6 councils answered: {n - 1}" in text and f"- YES 9 answers of 10 could be used: {n} of {n}" in text, text
+        assert "- NO  2 works finished by his own steps: 1" in text and "- YES the tokens stayed under the cap" in text, text
+        assert "- NO  no step for survival or defence refused while he had a work open: 1 kind(s)" in text, text
+        assert "None ended a work. Watched for: " in text and "food_low (food runs low)" in text and "deaths (too many" in text, text
         if "--show" in sys.argv:
             print(text)
+
+
+@test("after: which signs stopped his works, by their codes; the check of the models asks nobody without its second word")
+def _():
+    text = "\n".join(N._stops([{"result": "stopped", "why": "food_low"}, {"result": "danger", "why": "deaths"}, {"result": "danger", "why": "suspended too long"},
+                               {"result": "met", "why": "target held"}], [{"event": "suspended"}]))
+    assert "- food_low: food runs low: ended 1" in text and "- deaths: too many" in text and "- suspended too long: held back" in text, text
+    assert "Not once: clothes_low" in text and "held a work back 1 time(s)" in text, text
+    import check_ai
+    asked, out = [], io.StringIO()
+    fake = lambda r: asked.append(r["model"]) or {"error": None, "text": "ok", "used": 5}      # noqa: E731
+    with patch.object(ruler_call, "_subscription", fake), patch.object(dfhack, "read_config", lambda *_a: {"ruler_model_council": "haiku"}), \
+            patch.object(check_ai, "get_backend", lambda: asked.append("backend")), contextlib.redirect_stdout(out):
+        with patch.object(sys, "argv", ["check_ai.py", "--ruler"]):
+            assert check_ai.main() == 2 and not asked
+        with patch.object(sys, "argv", ["check_ai.py", "--ruler", "--spend-tokens"]):
+            assert check_ai.main() == 0 and asked == ["opus", "haiku"]
+    assert "founding: opus" in out.getvalue() and "no token spent" in out.getvalue()
+
+
+@test("one command, evening and morning: the check alone before the first night, the page and then the check after one")
+def _():
+    def run(root):
+        out = io.StringIO()
+        with patch.object(N, "signed_in", lambda: ""), patch.object(N, "auth_status", lambda: STATUS), contextlib.redirect_stdout(out):
+            return N.main(["--fort", str(root)]), out.getvalue()
+    with forts() as root:
+        code, text = run(root)
+        assert code == 0 and text.startswith("Before the night") and "The ruler's night" not in text, text
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        logs, _w, _m = play(Path(tmp), agenda, 25)
+        text = run(logs.parent)[1]
+        assert text.startswith("The ruler's night") and "Before the night" in text, text
+
+
+@test("after: a decree's end in the game's own terms: shown, lost, refused, not to be read, the same id a second time")
+def _():
+    def at(day, **r):
+        return {"date": {"year": 250, "tick": day * DAY, "day": day, "month": "Slate"}, **r}
+    log = [at(1, event="council", orders=["Name it: Old", "A room: bedroom", "Slabs"], decrees=[["name_hall:7", "Old"], ["room:3", "bedroom"],
+                                                                                            ["slab:raise", 2]]),
+           at(4, event="decree", id="name_hall:7", what="Old", result="seen"),
+           at(5, event="decree", id="room:3", what="bedroom", result="refused", why="already has one"),
+           at(20, event="council", orders=["Name it: New", "A room: tomb"], decrees=[["name_hall:7", "New"], ["room:4", "tomb"]]),
+           at(30, event="decree", id="slab:raise", what=2, result="unread"),
+           at(50, event="decree", id="name_hall:7", what="New", result="lost")]
+    got = [x.partition("): ")[2] for x in N._decrees(log, [], {"decrees": [{"id": "room:4", "what": "tomb", "seen": None}]})]
+    assert got[0] == "carried out" and got[1] == "REFUSED by the game: already has one" and "no report can show" in got[2], got
+    assert got[3].startswith("NOT CARRIED OUT") and got[4] == "not seen carried out", got
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        logs, _w, _m = play(Path(tmp), agenda, 40, shows=False)
+        text = "\n".join(N.after(logs))
+        assert "NOT CARRIED OUT" not in text and "no report can show whether it was done" in text, text
 
 
 @test("after: calls that failed or never left say why; a night without one answer says so")

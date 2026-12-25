@@ -160,7 +160,8 @@ def _readable(state) -> bool:
 
 def _refused(p, state, cfg, why_danger: str) -> str:
     a = _d(p.action)
-    if a.get("type") not in TYPES or a.get("urgent") or a.get("need") or a.get("mood"):
+    off = a.get("type") == "cancel_work_order" and a.get("stance") and a.get("ruler") is True      # (0.110: an order of his own, back)
+    if a.get("type") not in TYPES and not off or a.get("urgent") or a.get("need") or a.get("mood"):
         return "not a step of the ruler's"
     if not _on(cfg, "ruler_slot_on"):
         return "the ruler's own action slot is off"
@@ -177,6 +178,22 @@ def _refused(p, state, cfg, why_danger: str) -> str:
     return ""
 
 
+MOURNS = "the fort mourns its dead"
+NEW_WORK = ("furnish_project", "engrave_project", "prioritize_dig")     # (finishing, calling off, setting aside go on)
+
+
+def _mourns(memory, cfg) -> bool:
+    """(0.110) His dead count holds the level he has begun too, not only his next step."""
+    from ruler_honest import grief, honest
+    return honest(cfg) and bool(grief(memory))
+
+
+def _needed(a: dict, memory) -> bool:
+    """A level put back to being dug last, or one the fort itself needs now (ruler_hurry), is no work of his alone."""
+    b = _d(side(memory).get("hurry"))
+    return a.get("lower") is True or bool(b.get("want")) and b.get("id") == a.get("project_id")
+
+
 def split(proposals: list, state: dict, memory, cfg: dict, held: list) -> tuple[list, list]:
     """(the fort's proposals, the ruler's steps to look at after them). Steps that may not go are
     said in `held`. Whatever fails here, the fort's own proposals come back whole."""
@@ -190,13 +207,16 @@ def split(proposals: list, state: dict, memory, cfg: dict, held: list) -> tuple[
             held += [f"{RULE}: the ruler is off" for _ in mine]
             return fort, []
         ids = own_ids(state)
-        steps = []
+        steps, mourns = [], _mourns(memory, cfg)
         if ids and _on(cfg, "ruler_slot_on"):
             from planner_core import Proposal
             for p in list(fort):
                 a = _d(p.action)
                 if a.get("type") in STEP_TYPES and a.get("project_id") in ids:
                     fort.remove(p)
+                    if mourns and a["type"] in NEW_WORK and not _needed(a, memory):
+                        held.append(f"{STEP}: the ruler's work rests: {MOURNS}")
+                        continue
                     if a["type"] == "prioritize_dig":
                         from ruler_hurry import step          # (0.109.5) at 2 while the fort itself needs it
                         a = step(a, memory, cfg)
@@ -208,7 +228,7 @@ def split(proposals: list, state: dict, memory, cfg: dict, held: list) -> tuple[
         # (0.109 w3) the building steps of a great work a lease switched on (brain/ruler_works.py)
         import ruler_works
         works = [p for p in fort if ruler_works.mine(p, memory)] if _on(cfg, "ruler_slot_on") else []
-        why = danger(state, memory) if works or mine else ""
+        why = (danger(state, memory) or (MOURNS if mourns else "")) if works or mine else ""
         for p in works:
             fort.remove(p)
             if why:

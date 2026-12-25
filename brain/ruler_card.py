@@ -28,12 +28,14 @@ UNITS = {"temple": ("temple", "temples"), "jail": ("prison cell", "prison cells"
          "suits": ("suit of body armour", "suits of body armour"), "renewal": ("old part made new", "old parts made new"),
          "mist": ("mist hall", "mist halls"), "magma": ("magma forge hall", "magma forge halls"),
          "nature": ("hall towards the land", "halls towards the land"), "plan": ("room of the great plan", "rooms of the great plan"),
-         "depot": ("inner depot", "inner depots"), "ambush": ("falling slab", "falling slabs"), "bait": ("bait room", "bait rooms")}
+         "depot": ("inner depot", "inner depots"), "ambush": ("falling slab", "falling slabs"), "bait": ("bait room", "bait rooms"),
+         "landmark": ("landmark", "landmarks"), "missions": ("mission brought home", "missions brought home")}
 WORK = {"temple": "a temple", "jail": "a jail", "archery": "an archery range", "library": "a library hall", "tavern": "a tavern",
         "dining": "a large dining hall", "bedrooms": "a bedroom for everyone", "bolts": "bolts", "stores": "a stocked hospital",
         "suits": "suits of armour", "renewal": "an old part made new", "mist": "a waterfall of mist", "magma": "a magma forge hall",
         "nature": "a hall towards the land", "plan": "the fort drawn whole", "depot": "a depot inside a gate",
-        "ambush": "a falling slab for a great beast", "bait": "a baited trap room"}
+        "ambush": "a falling slab for a great beast", "bait": "a baited trap room", "landmark": "a landmark hall",
+        "missions": "missions sent and brought home"}
 SHOPS = {"Craftsdwarfs": "a craft shop", "Jewelers": "a jeweller's shop", "Leatherworks": "a leather works",
          "Clothiers": "a clothier's shop", "Loom": "a loom", "MetalsmithsForge": "a second forge",
          "Mechanics": "a mechanic's shop", "Bowyers": "a bowyer's shop"}

@@ -76,7 +76,11 @@ def _():
         r["renewal"] = {"n": 0, "past": [], "can": {"fields": {"key": "fields:1", "what": "3 bare fields"}}}
         r["registry"] = [{"id": 1, "kind": "workshops", "started": {"year": 240}}]
     for kind in ROW_KINDS:
-        def seen(props, allowed, held, cycle, lease, kind=kind):
+        at = {}
+
+        def seen(props, allowed, held, cycle, lease, kind=kind, at=at):
+            for p in allowed if lease else ():
+                at.setdefault(p.rule, cycle)
             if any(p.rule == "ruler" for p in allowed):
                 went.add(kind)
         for r in some:
@@ -84,9 +88,13 @@ def _():
             if lease is None:
                 continue
             offered.add(kind)
+            at.clear()
             ok, lost = G.check(G.real_plan(seen=seen), [r], lease)
-            assert ok, (kind, lost)
-    great = set(ruler_works.KINDS)       # (their sections are 0.109's: test_109_ruler_works)
+            # (the landmark's search is the ruler's own step now: the fort's next in line goes a cycle sooner, none is lost)
+            if kind == "landmark":
+                lost = [x for x in lost if at.get(x["rule"], 9) >= x["cycle"]]
+            assert ok or kind == "landmark" and not lost, (kind, lost)
+    great = set(ruler_works.KINDS) - {"landmark"} | {"missions"}       # (their sections are 0.109's: test_109_ruler_works)
     assert offered == set(ROW_KINDS) - great, set(ROW_KINDS) - great ^ offered
     assert {"temple", "jail", "archery", "library", "tavern", "dining", "craft", "bedrooms", "renewal"} <= went, went
 

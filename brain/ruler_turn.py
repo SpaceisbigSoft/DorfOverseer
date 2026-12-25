@@ -11,7 +11,7 @@ STANCES = ("build", "arm", "craft", "comfort", "grow")
 # (each is kept in the plan and has a counted cost: ruler_charter.taboo_filter; the words are customs.TABOO_*)
 TABOOS = ("no wood furniture", "no arms sold to traders", "statues only for gods and the dead", "no hall above ground")
 # the kinds of undertaking, one list for the menu (ruler_catalog), the charter's plan and the free arms
-ROW_KINDS = ("temple", "jail", "archery", "library", "tavern", "dining", "craft", "bedrooms", "bolts", "stores", "suits", "renewal",
+ROW_KINDS = ("temple", "jail", "archery", "library", "tavern", "dining", "craft", "bedrooms", "bolts", "stores", "suits", "renewal", "missions", "landmark",
              "mist", "magma", "nature", "plan", "depot", "ambush", "bait")      # the great works: ruler_works.KINDS
 _DANGERS = ("hides", "holds", "baits", "duels")
 
@@ -79,7 +79,8 @@ plan: up to eight kinds from CHOICES, the order in which you want them.
   temple, tavern, library (the hall only), jail, dining (a large dining hall), bedrooms (one for every
   adult), craft (workshops for trades it lacks), archery (a range for crossbow soldiers), bolts,
   stores (a stocked hospital), suits (spare armour for a few more soldiers, most of a year of work),
-  renewal (an old part of the fort made new, from its fourth year). Great works, offered only where the land
+  renewal (an old part of the fort made new, from its fourth year), missions (more of them sent and brought
+  home, the sort you name first), landmark (a hall drawn whole, with a name). Great works, offered only where the land
   and the fort allow: mist (river water falling by a hall), magma (forges fed by it), nature (a hall towards
   a volcano, cliff or water), plan (new levels in one design), depot (the market inside a gate), ambush (a slab
   to drop on a great beast), bait (a trap room outside).

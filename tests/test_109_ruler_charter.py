@@ -268,7 +268,7 @@ def _():
     assert C.ROW_KINDS is ruler_turn.ROW_KINDS
     for c in [*C.ARCHETYPES, *C.EXAMPLES.values()]:
         assert C.order(c) == c["plan"], c["plan"]
-    assert C.order({"plan": ["temple", "landmark", "temple", "jail", 3]}) == ["temple", "jail"]
+    assert C.order({"plan": ["temple", "lighthouse", "temple", "jail", 3]}) == ["temple", "jail"]
 
 
 @test("every taboo named to the AI is one the plan keeps, with words and a unit for its cost")
@@ -466,8 +466,8 @@ def _():
     C.sync(m, s, ON)
     assert m.ext["ruler"]["stance"] is None and C.cost(m)["n"] == 3
     m.ext["ruler"]["charter"] = charter(stance="grow", taboo=C.NO_STATUES)
-    C.sync(m, s, ON)
-    assert m.ext["ruler"]["stance"]["name"] == "grow", "another charter has its own first stance"
+    C.sync(m, s, ON)                # (0.110 7.4: "grow" goes on as "craft")
+    assert m.ext["ruler"]["stance"]["name"] == "craft", "another charter has its own first stance"
 
 
 @test("review: a charter's statues and a kind's emphasis together stay one step over the sliders")

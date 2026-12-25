@@ -57,6 +57,8 @@ def honest(cfg) -> bool:
 def hall_row(s, memory, lease_id) -> dict | None:
     """What stands of the lease's own hall (lua ai-builder-ruler ruler_halls)."""
     pid = _d(_d(side(memory).get("starts")).get(str(lease_id))).get("project")
+    if pid is None:                            # (0.110 8.6: a landmark's level is begun by the landmarks' own rule)
+        pid = next((_d(w).get("project") for w in _d(side(memory).get("works")).values() if _d(w).get("id") == lease_id), None)
     if pid is None:
         return None
     return next((r for r in _l(_d(_d(s).get("projects")).get("ruler_halls")) if isinstance(r, dict) and r.get("id") == pid), None)
@@ -78,14 +80,20 @@ def judge(s, memory, lease, now, cfg):
     ident, kind = _d(lease).get("id"), _d(lease).get("kind")
     row = hall_row(s, memory, ident) if kind in HALLS else None
     got = missing(row) if row else None
-    if got is None:
-        return None
     book = side(memory).setdefault("halls", {})
+    if got is None:
+        # (one look without the hall proves nothing: what was last seen of it stands. Never seen: an older bridge)
+        r = _d(book.get(str(ident)))
+        got = (r["done"], r["want"]) if kind in HALLS and None not in (_hnum(r.get("done")), _hnum(r.get("want"))) else None
+        if got is None:
+            return None
+        row = {"used": r.get("use")}         # (gone from the list it is being furnished no more: its month runs)
     for k in [k for k in book if k != str(ident)][:-KEEP]:
         book.pop(k)
     r = book.setdefault(str(ident), {})
-    r.update(done=got[0], want=got[1])
+    r.update(done=got[0], want=got[1], use=row.get("used"))
     if row.get("phase") == "furnish":
+        r.pop("left", None)
         return "wait"
     if got[0] < got[1]:
         r.pop("stood", None)
@@ -121,9 +129,21 @@ def note_deaths(s, memory, cfg, now) -> str:
           and 0 <= now - x[0] < _limit_of(cfg, "ruler_deaths_days") * DAY]
     if got is not None:
         since, n = got
-        if b.get("y") == since and type(b.get("n")) is int and n > b["n"]:
-            at.append([now, n - b["n"]])
-        b = dict(b, y=since, n=n)              # (a new year drops the oldest from the count: it begins afresh)
+        had = b["n"] if type(b.get("n")) is int else n
+        old, seen = (int(_hnum(b.get(k)) or 0) for k in ("old", "in"))
+        fresh = 0
+        if b.get("y") == since:
+            fresh = n - had
+        elif type(b.get("y")) is int and since == b["y"] + 1:
+            # a new year drops the oldest from the count: those known to be its own (`old`) are taken off what was
+            # counted. The rest of what is new died since the last look (`in`: seen dying in the year now the older one)
+            fresh, old, seen = n - max(0, had - old), seen, 0
+        else:
+            old = seen = 0
+        if fresh > 0:
+            at.append([now, fresh])
+            seen += fresh
+        b = {**b, "y": since, "n": n, "old": old, "in": seen}
     elif not b:
         return ""
     dead, was = sum(x[1] for x in at), b.get("word", "")
@@ -198,9 +218,21 @@ def look(s, memory, book, cfg, now) -> list[dict]:
                 d["did"], d["tries"] = None, 1                    # (once more)
             else:
                 d["gone"] = now
+                if shown is False:
+                    _not_given(memory, d)
                 out.append({"event": "decree", "id": d["id"], "kind": d["kind"], "what": d["what"],
                             "result": "lost" if shown is False else "unread"})
     return out
+
+
+def _not_given(memory, d) -> None:
+    """The honour a report shows was never had may be offered again. (One nobody can read stays given: the game said yes.)"""
+    kind, _, key = str(d.get("id")).partition(":")
+    key = {"room": key, "name_hall": f"hall:{key}", "name_squad": f"squad:{key}"}.get(kind)
+    given = _d(side(memory).get("given"))
+    if key in given:
+        left = [x for x in _l(given[key]) if x != d.get("what")]
+        side(memory)["given"] = {**{k: v for k, v in given.items() if k != key}, **({key: left} if left else {})}
 
 
 def refused(d: dict, reply, now) -> list[dict]:

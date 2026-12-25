@@ -99,12 +99,14 @@ def lease_for(report: dict, kind: str, own=None, cfg=None) -> dict | None:
     return None
 
 
-def real_plan(own=None, stance=None, mode="scripted", seen=None, cfg_=None):
+def real_plan(own=None, stance=None, mode="scripted", seen=None, cfg_=None, idle=False):
     """plan_fn over the real planner. own(report) -> {"culture", "atlas"}; stance: a name used when the
-    lease is {"stance": name}; cfg_: ruler config on top of the defaults. seen(proposals, allowed, held, cycle, lease) is told of every cycle."""
+    lease is {"stance": name}; cfg_: ruler config on top of the defaults. idle: the fort
+    without a lease has its ruler too, one with nothing to send (a report with his level under way: that level is his in both). seen(proposals, allowed, held, cycle, lease) is told of every cycle."""
     import planner
     import ruler_catalog
     import ruler_loop
+    import ruler_stance
     from digest import normalize
     from planner_core import abs_tick
     from planner_core_base import effective_config
@@ -127,7 +129,7 @@ def real_plan(own=None, stance=None, mode="scripted", seen=None, cfg_=None):
                         s["settings"]["traits"] = traits
                 planner.note_cycle(s, m)
                 cfg = effective_config(m.adjust, planner.PLANNER_CONFIG)
-                if lease:
+                if lease or idle:
                     cfg = {**cfg, **ruler_cfg}
                 if work:                   # (a great work's switch, and its steps in the ruler's slot, as in the cycle)
                     m.ext["ruler"] = {"leases": [work]}
@@ -138,8 +140,11 @@ def real_plan(own=None, stance=None, mode="scripted", seen=None, cfg_=None):
                 if seen:
                     seen(props, allowed, held, c, lease)
                 planner.record([(p, {"ok": True}) for p in allowed], s, m)
-                for p in allowed:
+                for i, p in enumerate(allowed):
                     ruler_catalog.dispatched(p.action, {"ok": True}, m, abs_tick(s), {"leases": [work] if work else []})
+                    if name:               # (0.110: a stance's own orders; made at once here, the report being a saved one)
+                        ruler_stance.sent(p.action, {"ok": True, "order_id": 900000 + 100 * c + i}, m, abs_tick(s))
+                        ruler_stance.look(dict(normalize(s), orders=[]), m, abs_tick(s) + 4 * DAY)
                 out.append(allowed)
         return out
     return plan_fn

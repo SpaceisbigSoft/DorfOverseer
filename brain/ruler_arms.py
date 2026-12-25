@@ -46,6 +46,8 @@ WORDS = {
     "depot": (("The Shut Market", "Scales Under Stone", "Gate of Bargains"), "Guests and goods belong behind a gate"),
     "ambush": (("The Waiting Stone", "The Sky's Fist", "One Heavy Answer"), "Some beasts laugh at cages"),
     "bait": (("The Laid Table", "Dinner for Giants", "The Polite Trap"), "Let the brutes come to a table we chose"),
+    "landmark": (("The Drawn Hall", "What We Will Be Known By", "The Standing Boast"), "Let them know this mountain by its hall"),
+    "missions": (("The Long Road Out", "Boots on Far Stone", "Out and Home Again"), "A fort that never looks out is only a hole"),
     "suits": (("Steel for the Line", "Mail Before Mourning", "Armourer's Year"), "Unarmoured soldiers die first"),
 }
 HALL_NAMES = ("Copperwake", "Old Lantern", "Gravel and Song", "Stoneward", "the First Pick", "Long Winters",

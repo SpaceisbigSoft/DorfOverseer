@@ -1,8 +1,9 @@
 """Check that the AI strategist can reach Claude. Costs a few hundred tokens.
 
     python brain/check_ai.py
-    python brain/check_ai.py --ruler      the two models the ruler asks (ruler_mode "live"), each once, on the
-                                          subscription only: do this before its first fort
+    python brain/check_ai.py --ruler      which two models the ruler asks (ruler_mode "live"); asks nobody, costs nothing
+    python brain/check_ai.py --ruler --spend-tokens
+                                          asks each of them one line, on the subscription only: before its first fort
 
 Tells you which route it used (API key or your Pro/Max subscription) and how
 many tokens the test took. Doesn't need the game running.
@@ -40,15 +41,20 @@ TEST_INSTRUCTIONS = ("You are testing a connection. Answer with exactly this JSO
                      '{"note":"connection works","actions":[]}')
 
 
-def ruler() -> int:
-    """The ruler's own road (ruler_call), a line to each of its models; refuses a paid key like the real call."""
-    import ruler_call
+def ruler(spend: bool = False) -> int:
+    """The ruler's own road (ruler_call), a line to each of its models; refuses a paid key like the real call.
+    Without `spend` nothing is asked: the names, and what it would take."""
     from dfhack import read_config
-    from ruler_loop import CONFIG
-    theirs, bad = read_config(), 0
-    for kind in ("founding", "council"):
-        key = f"ruler_model_{kind}"
-        model = theirs.get(key) or CONFIG[key]
+    from ruler_night import models
+    who, bad = models(read_config()), 0
+    if spend is not True:
+        for kind, model in who.items():
+            print(f"{kind}: {model}")
+        print("Nothing was asked and no token spent. To ask each of them one line (a few hundred tokens of your subscription):\n"
+              "  python brain/check_ai.py --ruler --spend-tokens")
+        return 2
+    import ruler_call
+    for kind, model in who.items():
         got = ruler_call._subscription({"model": model, "front": TEST_INSTRUCTIONS, "message": "Test."})
         if got["error"] or not got["text"].strip():
             bad += 1
@@ -63,7 +69,7 @@ def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
     if "--ruler" in sys.argv[1:]:
-        return ruler()
+        return ruler("--spend-tokens" in sys.argv[1:])
     try:
         backend = get_backend()
     except BackendUnavailable as e:

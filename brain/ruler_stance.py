@@ -5,14 +5,16 @@ another, and the bench such an order lies on is manned first (lua/ai-feat-ruler-
     of(name, cfg)                   an older choice under its new name (comfort is building, growing is crafts for the store)
     steps(s, memory, name, cfg, proposals, now)   its own order, or the word to the bench; [] when one is under way
     sent(action, reply, memory, now)              an answered step: the order is counted as his
-    look(s, memory, now)            orders gone from the manager's list are done: the season's count
+    look(s, memory, now)            orders the game said are filled: the season's count. Gone without its word: told as not known
     counts(memory)                  {season number: {stance: orders finished}}
 
 Why: 56 reports of 24 Dec (rep4/stances): a stance could only repeat steps the fort's rules had waiting, so build had
 nothing, and arm, comfort and grow only what the fort sends later anyway; craft was held 19 times in 200 days for
 orders that lay at a bench nobody came to.
 A stance never takes what the fort needs: no order while the fort itself has or plans one of its kind, stone and logs
-kept back, metal only where every soldier is clad, at most OPEN at a time, only in the ruler's own action slot.
+kept back, metal only where every soldier is known to be clad, at most OPEN at a time, only in the ruler's own action
+slot. One that lies a month is taken back before the next is given. The bench's place is lent for days and asked for
+again while his season is calm: with the ruler off, or in danger, it ends by itself.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ __all__ = ["CONFIG", "NAMES", "names", "of", "steps", "sent", "look", "counts"]
 DAY = 1200
 SEASON = 84 * DAY
 CONFIG = {
-    "ruler_stances_on": False,      # 7.4, the master (WIP: off until reviewed and seen): off, 0.109's five stances, which only repeat the fort's own steps
+    "ruler_stances_on": True,       # 7.4, the master: off, 0.109's five stances, which only repeat the fort's own steps
     "ruler_stance_gap_days": 5,     # between two of his own orders
     "ruler_stance_open": 2,         # so many of them under way at most
 }
@@ -33,11 +35,19 @@ NAMES = ("build", "craft", "arm")
 FIVE = ("build", "arm", "craft", "comfort", "grow")
 WAS = {"comfort": "build", "grow": "craft"}
 STONE_KEPT, WOOD_KEPT = 15, 40      # usable stones and logs his orders leave lying
-WAITS_DAYS = 28                     # an order lying longer than this no longer holds the next one back
+WAITS_DAYS = 28                     # an order lying longer than this is taken back
+OFFERED = 2                         # ways a plan is shown, best first
+BACK_DAYS = 5                       # ...asked again so much later when the game would not
+BENCH_DAYS = 3                      # the bench's lease is asked for again (lua LEASE_DAYS: 8)
+FAILED_DAYS, NEVER_DAYS = 3, 28     # after an error, and after a plain no
+
+
+def _told(v) -> bool:
+    return type(v) in (int, float) and v == v and abs(v) < 1e12
 
 
 def _snum(v):
-    return v if type(v) in (int, float) and v == v and abs(v) < 1e12 else 0
+    return v if _told(v) else 0
 
 
 def on(cfg) -> bool:
@@ -69,9 +79,10 @@ def _build(s, people) -> list:
     if not _shops(s, "Masons") or not _stone(s, 4):
         return []
     import customs
-    if _snum(sup.get("statues")) < 6 and customs.TABOO != customs.TABOO_STATUES:
+    if _told(sup.get("statues")) and sup["statues"] < 6 and customs.TABOO != customs.TABOO_STATUES:
         out.append(("stone_statue", 2, "statues for the halls"))
-    if _snum(stock.get("blocks_free", stock.get("blocks"))) < 4 * people:
+    blocks = stock.get("blocks_free", stock.get("blocks"))
+    if _told(blocks) and blocks < 4 * people:
         out.append(("stone_blocks", 4, "blocks for walls and floors"))
     # (spare pieces for the next rooms: they wait in no store longer than the fort digs them)
     for recipe, have in (("stone_cabinet", "cabinets"), ("stone_chest", "chests"), ("stone_door", "doors"), ("stone_table", "tables"),
@@ -108,14 +119,15 @@ def _arm(s, people) -> list:
     m = _d(s.get("military"))
     g, stock, sup, out = _d(m.get("gear")), _d(s.get("stocks")), _d(s.get("supplies")), []
     archers = sum(int(_snum(q.get("members"))) for q in _l(m.get("squads")) if isinstance(q, dict) and is_ranged(q))
-    clad = not _snum(g.get("weapon_gaps")) and all(
-        _snum(_d(_d(g.get("kit")).get(k)).get("given")) >= _snum(_d(_d(g.get("kit")).get(k)).get("entries")) for k in ("body", "helms"))
+    kit = [_d(_d(g.get("kit")).get(k)) for k in ("body", "helms")]         # (what is not told is no soldier clad)
+    clad = g.get("weapon_gaps") == 0 and _told(g["weapon_gaps"]) and all(
+        _told(k.get("given")) and _told(k.get("entries")) and k["given"] >= k["entries"] for k in kit)
     bars = _d(g.get("bars"))
     metal = next((x for x in GEAR_METALS if _snum(bars.get(x)) >= 10), None)
     fuel = _snum(sup.get("fuel"))
     if metal and clad and _snum(g.get("forges")) and fuel >= FUEL_KEPT:
         out += [(r, 2, "spare armour for the next recruits", f"INORGANIC:{metal}") for r in SUIT]
-    if archers and _snum(g.get("bolts")) < 40 * archers:
+    if archers and _told(g.get("bolts")) and g["bolts"] < 60 * archers:
         if _snum(sup.get("bones")) >= 30 and _shops(s, "Craftsdwarfs"):
             out.append(("bone_bolts", 3, "bolts for the crossbows"))
         if _snum(stock.get("wood")) >= WOOD_KEPT + 20 and _shops(s, "Bowyers"):
@@ -152,26 +164,58 @@ def _ids(s) -> set | None:
     return {o.get("id") for o in rows if isinstance(o, dict)}
 
 
+# the game's own words for a piece, where the recipe's last word is not among them
+WORDS = {"stone_chest": ("chest", "coffer", "box"), "stone_chair": ("chair", "throne"), "leather_waterskin": ("waterskin", "flask"),
+         "metal_mail_shirt": ("mail",), "smelt_ore": ("smelt", "ore"), "encrust_goods": ("encrust",)}
+
+
+def _filled(s, o, used: set) -> bool | None:
+    """Did the game say this order was filled ("Make stone ring (3) has been completed.")? None: no word of it can be had."""
+    rows = _d(s.get("ruler_stance")).get("filled")
+    if not isinstance(rows, (list, dict)) or "ruler_stance" in _d(s.get("_errors")):
+        return None
+    words = WORDS.get(o["recipe"]) or (o["recipe"].rpartition("_")[2].rstrip("s"),)
+    for r in _l(rows):
+        if (isinstance(r, dict) and r.get("id") not in used and r.get("n") == o.get("n") and _told(r.get("at")) and r["at"] >= o["at"] - DAY
+                and any(w in str(r.get("what")).lower() for w in words)):
+            used.add(r.get("id"))
+            return True
+    return False
+
+
+def _count(w: dict, book: str, o: dict, now) -> int:
+    done = w.setdefault(book, {})
+    season = done.setdefault(str(now // SEASON), {})
+    season[o["stance"]] = season.get(o["stance"], 0) + 1
+    for k in sorted(done, key=int)[:-8]:
+        done.pop(k)
+    return season[o["stance"]]
+
+
+def _event(o, now, **more) -> dict:
+    return {"event": "stance_order", "stance": o["stance"], "recipe": o["recipe"], "amount": o["n"], "days": (now - o["at"]) // DAY, **more}
+
+
 def look(s, memory, now) -> list[dict]:
-    """His orders the manager has struck off: done, unless we took them off ourselves (sent)."""
+    """His orders the manager has struck off, unless we took them back ourselves (sent): made when the game said so, else
+    not known (one whose jobs were dropped, or that you took off, leaves the list too)."""
     w, ids, out = _d(side(memory).get("stance")), _ids(s), []
     if not w.get("open") or ids is None:
         return out
-    left = []
+    left, used = [], set(_l(w.get("used")))
     for o in _l(w.get("open")):
         if o["id"] in ids:
             left.append(dict(o, seen=True))
         elif not o.get("seen") and now - o["at"] < 3 * DAY:
             left.append(o)                       # (the report may be older than the order)
-        elif o.get("seen"):
-            done = w.setdefault("done", {})
-            season = done.setdefault(str(now // SEASON), {})
-            season[o["stance"]] = season.get(o["stance"], 0) + 1
-            for k in sorted(done, key=int)[:-8]:
-                done.pop(k)
-            out.append({"event": "stance_order", "stance": o["stance"], "recipe": o["recipe"], "amount": o["n"], "days": (now - o["at"]) // DAY,
-                        "season": season[o["stance"]]})
-    w["open"] = left
+        elif o.get("seen") or _filled(s, o, set(used)):        # (small ones are made between two reports)
+            made = _filled(s, o, used)
+            out.append(_event(o, now, **({"season": _count(w, "done", o, now)} if made
+                                         else {"unsure": "the game did not say it was filled" if made is False else "no word of it",
+                                               "season": _count(w, "unsure", o, now)})))
+        else:
+            out.append(_event(o, now, unsure="never seen on the manager's list", season=_count(w, "unsure", o, now)))
+    w["open"], w["used"] = left, sorted(x for x in used if type(x) is int)[-12:]
     return out
 
 
@@ -179,31 +223,44 @@ def counts(memory) -> dict:
     return _d(_d(side(memory).get("stance")).get("done"))
 
 
-def _bench_step(w):
-    """The bridge told which orders to have manned first; again when the set has changed."""
+def _bench_step(w, now):
+    """The bridge told which orders to have manned first; again when the set has changed, and every BENCH_DAYS."""
     ids = sorted(o["id"] for o in _l(w.get("open")))
-    if ids == _l(w.get("bench")):
+    at, rest = w.get("bench_at"), w.get("bench_rest")
+    if type(rest) is int and now < rest <= now + NEVER_DAYS * DAY:
+        return None                       # (it failed, or this bridge has no such step: the orders go on without it)
+    if ids == _l(w.get("bench")) and (not ids or type(at) is int and 0 <= now - at < BENCH_DAYS * DAY):
         return None
     from ruler_push import _proposal
     return _proposal({"type": "stance_bench", "orders": ids}, "the season's own orders: their benches manned first" if ids
                      else "the season's own orders are done: their benches as any other")
 
 
+def _back_step(w, now):
+    """One that lies a month at a bench nobody comes to is taken back: the count of those open never grows past it."""
+    o = next((o for o in _l(w.get("open")) if now - o["at"] >= WAITS_DAYS * DAY
+              and not (type(o.get("back")) is int and 0 <= now - o["back"] < BACK_DAYS * DAY)), None)
+    if o is None:
+        return None
+    from ruler_push import _proposal
+    return _proposal({"type": "cancel_work_order", "order_id": o["id"], "stance": o["stance"]},
+                     f"the season's order of {o['recipe'].replace('_', ' ')} lies {(now - o['at']) // DAY} days unmade: taken back")
+
+
 def steps(s, memory, name, cfg, proposals, now) -> list:
     if not on(cfg) or not isinstance(memory.ext, dict):
         return []
     w = _d(side(memory).get("stance"))
-    bench = _bench_step(w) if w else None
-    if bench is not None:
-        return [bench]
+    first = (_back_step(w, now) or _bench_step(w, now)) if w else None
+    if first is not None:
+        return [first]
     maker, people = MAKERS.get(of(name, cfg)), int(_snum(_d(s.get("dwarves")).get("total")))
     errors = _d(s.get("_errors"))
     if maker is None or people < 1 or _ids(s) is None or any(k in errors for k in ("stocks", "supplies", "buildings", "military")):
         return []
-    fresh = [o for o in _l(w.get("open")) if now - o["at"] < WAITS_DAYS * DAY]
     gap, most = _d(cfg).get("ruler_stance_gap_days"), _d(cfg).get("ruler_stance_open")
     gap = (gap if type(gap) in (int, float) and gap >= 0 else CONFIG["ruler_stance_gap_days"]) * DAY
-    if len(fresh) >= (most if type(most) is int else CONFIG["ruler_stance_open"]) or (type(w.get("at")) is int and 0 <= now - w["at"] < gap):
+    if len(_l(w.get("open"))) >= (most if type(most) is int else CONFIG["ruler_stance_open"]) or (type(w.get("at")) is int and 0 <= now - w["at"] < gap):
         return []
     from planner_core import queued
     from ruler_push import _proposal
@@ -212,27 +269,40 @@ def steps(s, memory, name, cfg, proposals, now) -> list:
     rows = [r for r in maker(s, people) if r[0] not in planned and r[0] not in lying and not queued(s, {r[0]})]
     if not rows:
         return []
-    last = _l(w.get("last"))
-    r = min(rows, key=lambda x: last.index(x[0]) if x[0] in last else -1)        # (the one longest ago)
-    act = {"type": "work_order", "recipe": r[0], "amount": r[1], "stance": of(name, cfg)}
-    if len(r) > 3:
-        act["material"] = r[3]
-    return [_proposal(act, f"the ruler's season ({of(name, cfg)}): {r[2]}")]
+    last, out = _l(w.get("last")), []
+    rows.sort(key=lambda x: last.index(x[0]) if x[0] in last else -1)            # (the one longest ago)
+    # one goes; the next stand behind it, for the fort's own checks may hold the first for good (logs kept for a mood)
+    for r in rows[:OFFERED]:
+        act = {"type": "work_order", "recipe": r[0], "amount": r[1], "stance": of(name, cfg)}
+        if len(r) > 3:
+            act["material"] = r[3]
+        out.append(_proposal(act, f"the ruler's season ({of(name, cfg)}): {r[2]}"))
+    return out
 
 
 def sent(action, reply, memory, now) -> bool:
     a, r = _d(action), _d(reply)
-    if a.get("type") == "cancel_work_order" and r.get("ok") is True:       # (taken off is not done)
+    if a.get("type") == "cancel_work_order" and not a.get("dry_run"):       # (taken off is not done)
         w = _d(side(memory).get("stance"))
-        if w.get("open"):
-            w["open"] = [o for o in w["open"] if o["id"] != a.get("order_id")]
+        o = next((o for o in _l(w.get("open")) if o["id"] == a.get("order_id")), None)
+        if o is not None and r.get("ok") is True:
+            w["open"] = [x for x in w["open"] if x is not o]
+            # (gem setting: DF never ends such an order, planner_order_life takes it off when the gems are set)
+            life = _d(_d(_d(_d(memory.ext).get("order_life")).get("open")).get(str(o["id"])))
+            if o["recipe"] == "encrust_goods" and _snum(life.get("set")) >= _snum(o.get("n")) > 0:
+                _count(w, "done", o, now)
+        elif o is not None:
+            o["back"] = now
         return False
     if a.get("ruler") is not True or a.get("dry_run"):
         return False
     if a.get("type") == "stance_bench":
         w = _work(memory)
-        if r.get("ok") is True or r.get("rejected"):                      # (an older bridge has no such step: not asked again)
-            w["bench"] = list(_l(a.get("orders")))
+        if r.get("ok") is True:
+            w["bench"], w["bench_at"] = list(_l(a.get("orders"))), now
+            w.pop("bench_rest", None)
+        else:
+            w["bench_rest"] = now + (NEVER_DAYS if r.get("rejected") else FAILED_DAYS) * DAY
         return True
     if a.get("type") != "work_order" or not a.get("stance"):
         return False

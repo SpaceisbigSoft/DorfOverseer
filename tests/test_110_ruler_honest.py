@@ -25,6 +25,7 @@ import ruler_charter  # noqa: E402
 import ruler_facts as F  # noqa: E402
 import ruler_honest as H  # noqa: E402
 import ruler_lease as lease  # noqa: E402
+import ruler_place as place  # noqa: E402
 import ruler_loop as L  # noqa: E402
 import ruler_push as P  # noqa: E402
 import test_109_ruler_place as TP  # noqa: E402
@@ -95,6 +96,71 @@ def _():
     assert H.missing(jail) == (8, 8) and H.missing({"kind": "tavern", "placed": 42, "done": 42, "promised": {"Table": 40, "Box": 2, "Door": 1}}) == (42, 42)
 
 
+@test("a report without the hall's row proves nothing: the 11 of 13 pieces seen before still hold, and end 'part'")
+def _():
+    case = library()
+    assert days(case, 4) is None
+    del case[0]["projects"]["ruler_halls"]
+    result, why, day = days((*case[:3], case[3] + 6 * D, CFG), 60)
+    assert (result, why) == ("part", "unfinished: 11 of 13 pieces") and 18 <= day <= 24, (result, why, day)
+    case = library(phase="furnish")                       # given up while it was furnished: a month, not for ever
+    assert days(case, 20) is None
+    row = case[0]["projects"].pop("ruler_halls")
+    result, why, day = days((*case[:3], case[3] + 22 * D, CFG), 60)
+    assert result == "part" and 26 <= day <= 32, (result, why, day)
+    case = library(phase="furnish")
+    case[0]["projects"].pop("ruler_halls"), days(case, 2)
+    case[0]["projects"]["ruler_halls"] = row
+    assert days((*case[:3], case[3] + 40 * D, CFG), 20) is None
+
+
+@test("too many dead come before a lack of food, and end a lease begun before that sign was known, without blame")
+def _():
+    for stops in (list(C.STOPS), ["danger_long", "food_low"]):
+        s, m, b, now, cfg = library()
+        b["leases"][0]["stop_if"], b["leases"][0]["last"] = stops, 1
+        e, = [e for e in lease.step(b, {"libraries": 1}, {"food_low": True, "deaths": True}, now, cfg) if e["event"] == "closed"]
+        assert (e["row"]["result"], e["row"]["why"]) == ("danger", "deaths") and not b["locked"], e
+
+
+@test("the turn of the year hides no dead: three who died between its two reports stop the work; those counted before do not")
+def _():
+    s, m = report(), Memory()
+    now = abs_tick(s)
+
+    def day(n, dead, since, year=0):
+        s["dead"]["deaths"] = {"since_year": since, "n": dead, "by_cause": {}}
+        return H.note_deaths(s, m, CFG, now + n * D)
+    s["dwarves"]["total"] = 60
+    assert day(0, 0, 257) == "" and day(3, 3, 258) == "stop"
+    m = Memory()                                          # 4 of the older year leave the count, 3 fresh ones hide behind them
+    assert [day(0, 0, 256), day(10, 4, 256), day(60, 4, 257), day(100, 4, 257)] == ["", "stop", "", ""]
+    assert day(150, 3, 258) == "stop"
+    m = Memory()                                          # nothing known of the years before: the smaller count says nothing
+    assert day(0, 9, 257) == "" and day(3, 6, 258) == "" and day(4, 6, 258) == ""
+
+
+@test("while the fort mourns, the level he has begun rests too: no furnishing, no raising; ending it and what the fort needs go on")
+def _():
+    s, m = report(), Memory()
+    p = next(p for p in s["projects"]["open"] if p.get("ruler") is True)
+    from planner_core import Proposal
+
+    def split(**hurry):
+        rows = [Proposal("project", {"type": t, "project_id": p["id"], **({"priority": 4} if t == "prioritize_dig" else {})}, "x", 5)
+                for t in ("furnish_project", "engrave_project", "prioritize_dig", "finish_project", "cancel_project")]
+        F.side(m)["hurry"] = {"id": p["id"], "at": 6, "rest": 6, **hurry} if hurry else {}
+        held = []
+        _fort, steps = place.split(rows, s, m, CFG, held)
+        return [x.action["type"] for x in steps], held
+    assert len(split()[0]) == 5
+    F.side(m)["deaths"] = {"word": "pause", "at": [], "dead": 2}
+    got, held = split()
+    assert got == ["finish_project", "cancel_project"] and "mourns" in held[0], (got, held)
+    assert "prioritize_dig" in split(want=4)[0]
+    assert len(place.split([Proposal("project", {"type": "furnish_project", "project_id": p["id"]}, "x", 5)], s, m, OFF, [])[1]) == 1
+
+
 @test("no decree gives a dining room: in the run's own reports the bookkeeper was offered the fort's 13 x 10 hall")
 def _():
     for name in ("257-winter", "258-summer"):
@@ -113,6 +179,7 @@ def _():
     b["decrees"] = [{"id": "name_hall:3", "kind": "name_hall", "what": "Old Lantern", "at": now, "seen": None, "did": now},
                     {"id": "name_squad:189", "kind": "name_squad", "what": "Ash and Iron", "at": now, "seen": None, "did": now},
                     {"id": "room:16784", "kind": "room", "what": "bedroom", "at": now, "seen": None, "did": now}]
+    F.side(m)["given"] = {"hall:3": ["Old Lantern"], "16784": ["bedroom"], "9": ["tomb"]}
     b = lease.book(m.ext)
     assert H.look(s, m, b, CFG, now + D) == [] and all(d["seen"] is None for d in b["decrees"])
     hall = next(x for x in s["locations"]["list"] if x["id"] == 3)
@@ -125,6 +192,7 @@ def _():
     b["decrees"][2]["did"] = now + 21 * D
     b = lease.book(m.ext)
     e = H.look(s, m, b, CFG, now + 40 * D)
+    assert F.side(m)["given"] == {"hall:3": ["Old Lantern"], "9": ["tomb"]}      # (what was never had may be offered again)
     assert [x["result"] for x in e] == ["lost"] and "undone" in K.said(e[0]) and lease.book(m.ext)["decrees"][2]["gone"]
 
 
@@ -267,6 +335,13 @@ def _():
       local function now() return B.ruler_halls()[1] end
       local out = {short = now()}
       list[2].flags.exists = true
+      -- (0.110) two tables of a library whose six shelves are still to come: who eats there is no use of it
+      df.global.world.units.active = {{job = {current_job = {job_type = 8}}}}
+      out.early = now()
+      df.global.world.units.active = {}
+      local d = B.load_projects()
+      d.list[1].furniture = {Table = 2, Door = 1}
+      B.save_projects(d)
       out.empty = now()
       df.global.world.units.active = {{job = {current_job = {job_type = 7}}}}
       out.carrier = now()
@@ -282,6 +357,7 @@ def _():
     end""")(B, r.project_id)
     assert (look.short.phase, look.short.done, look.short.placed, look.short.used, look.short.name) == ("done", 1, 2, None, "House of Ink")
     assert list(look.short.zones.values()) == [20] and look.short.promised.Bookcase == 6
+    assert look.early.done == 2 and look.early.used is None
     assert (look.empty.used, look.carrier.used, look.used.used, look.after.used) == (False, False, True, True)
     assert [(x.unit_id, x.owner) for x in look.rooms.values()] == [(44, 44), (45, -1)]
 

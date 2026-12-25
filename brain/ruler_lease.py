@@ -658,8 +658,9 @@ def _stop(entry, flags):
         active = {code for item in flags if (code := _choice(item, STOP_CODES)) is not None}
     else:
         return None
-    for code in ("danger_long", "owner_off", *entry["stop_if"]):
-        if code in active and code in entry["stop_if"]:
+    # (0.110) too many dead come first, for a lease begun before that sign was known too: danger's doing, no blame
+    for code in ("deaths", "danger_long", "owner_off", *entry["stop_if"]):
+        if code in active and (code == "deaths" or code in entry["stop_if"]):
             return {"danger_long": "danger", "deaths": "danger", "owner_off": "owner"}.get(code, "stopped"), code
     return None
 
