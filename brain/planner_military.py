@@ -560,14 +560,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                                           f"metal armour and helms for all {n} of {q.get('name') or 'a squad'}, "
                                           f"or {round(bars_total)} bars to make them: change its uniform from "
                                           "leather to metal", 5))
-                # the leather armour they wear counts as armour: order the mail
-                short = n - int(spare.get("body") or 0) - queued(s, {"metal_mail_shirt"})
-                metal_tok = _best_metal(s, max(1, short))
-                if short > 0 and metal_tok:
-                    proposals.append(Proposal("kit", {"type": "work_order", "recipe": "metal_mail_shirt",
-                                                      "amount": short, "material": metal_tok},
-                                              f"{q.get('name') or 'a squad'} goes from leather to metal: make "
-                                              f"{short} mail shirt(s) in {metal_tok.split(':')[-1].lower()}", 5, True))
+                # (0.111) the mail is ordered by arms and arms_kit, by the gaps the new uniform shows
         # squads the AI made before 0.82 copied the AI's uniform without saying
         # it was the AI's: mark it so, so the AI may change it later
         for q in squads:

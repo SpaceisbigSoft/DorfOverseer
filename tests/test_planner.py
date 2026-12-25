@@ -7565,7 +7565,7 @@ def _():
     assert not by_rule(plan(s, Memory())[0], "polish")
 
 
-@test("leather to metal once there are bars for it (a leather uniform takes no iron helms), with mail ordered")
+@test("leather to metal once there are bars for it (a leather uniform takes no iron helms)")
 def _():
     s = geared(soldiers=3, on_duty=3, armed=0, armored=3, helmed=0, squads=1, squads_with_uniform=1,
                bars={"IRON": 28, "STEEL": 6}, spare={"weapons": 3, "body": 0, "helms": 3})
@@ -7576,8 +7576,7 @@ def _():
     props = plan(s, Memory())[0]
     u = by_rule(props, "uniform")
     assert u and u[0].action == {"type": "set_uniform", "squad_id": 32, "kind": "metal"}, u
-    k = by_rule(props, "kit")
-    assert k and k[0].action["recipe"] == "metal_mail_shirt" and k[0].action["amount"] == 3, k
+    assert not by_rule(props, "kit")                                         # (0.111) arms and arms_kit order the mail by the gaps
     s["military"]["gear"]["bars"] = {"IRON": 5}
     assert not by_rule(plan(s, Memory())[0], "uniform")                       # too few bars: leather stays
 

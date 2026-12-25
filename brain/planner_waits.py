@@ -100,7 +100,7 @@ def watch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 
 # (0.111) taken out: each could never act with this bridge, or another rule does the same (docs/clear-out-plan.md, part B)
-GONE = frozenset(("smelting", "webs"))
+GONE = frozenset(("smelting", "webs", "kit"))
 WAITS = {
     "alloy": ("map", "no tin, zinc or bismuth bars ever; needs n>0 of a metal pair (stops at that test in every state read)", "r41_alloys"),
     "ambush_arm": ("off", "ambush_on False until the bench's beast_ambush passes", "109_ambush"),
@@ -222,7 +222,6 @@ WAITS = {
     "killer": ("occasion", "a vampire or a murderer to hunt or jail; killers list empty, weres go to walled cells", "fix148_society"),
     "killzone": ("map", "entrance 1: \"the 1-wide stretch 2 tiles in is only 2 long (3 wanted)\"; entrance 2 has the gatehouse's corridor", "106_caverns"),
     "killzone_parts": ("map", "follows killzone", ""),
-    "kit": ("held", "proposed once, held: metal kept for moods; arms and arms_kit order the same gear", "106_gear"),
     "kitchen": ("shadowed", "kitchen ban flag flips only when drink is short; meal_drink does the cooking ban (143 done)", "k48_cycle_guards"),
     "landmark_level": ("gated", "a design level started again after a loss; landmark starts its own", ""),
     "landmark_step": ("character", "only landmarks on the surface or being opened; both landmarks were dug in rock and are done", ""),

@@ -84,7 +84,7 @@ _DEFENCE_RULES = {
     "cavern_way_shut",   # (item3) the guarded cavern way's gate shut for a danger
     "cavern_way_plug", "cavern_way_plug_now",   # (G1) the cavern way walled shut while no drawbridge works
     "squad_make", "squad_fill", "squad_trim", "squad_attack", "squad_recall", "soldier_swap", "train",
-    "uniform", "uniform_adopt", "unstick_uniforms", "assign_kit", "assign_weapons", "barracks_assign", "kit",
+    "uniform", "uniform_adopt", "unstick_uniforms", "assign_kit", "assign_weapons", "barracks_assign",
     "arms", "arms_forge", "anvil", "bolts", "crossbow_shop", "quivers", "quivers_order", "gear_fix", "gear_fix_order", "stray_gear",
     "flasks_order", "shelter", "shelter_flee", "shelter_pick", "shelter_refresh", "shelter_squads",
     "shelter_supply", "archer_post", "caravan_guard", "wild_hunt", "cursed", "killer", "prisoners",
