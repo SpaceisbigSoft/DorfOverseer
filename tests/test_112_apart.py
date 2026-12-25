@@ -218,5 +218,73 @@ def _():
     assert list(f.w.removed.values()) == ["128,131,166"]
 
 
+# --- 28 Slate to 2 Felsite 258: Smoxspu comes up all the same ---
+
+def inside(beast=None, squads=None, z=141):
+    """The day after: it is in the fort, at the stair (x134 y131), z141."""
+    b = dict(beast or ML.BEAST, pos={"x": 134, "y": 131, "z": z}, layer="upper_levels", inside=True)
+    s = ML.fort(b)
+    s["entrances"] = {"intruders_inside": [16696], "entrances": []}
+    s["shelter_plan"]["barracks"] = [{"x": 130, "y": 128, "z": 141, "walkable": True, "squads": [192, 200, 203, 214, 215]},
+                                     {"x": 124, "y": 164, "z": 168, "walkable": True, "squads": []}]
+    if squads:
+        s["military"]["squads"] = squads
+    return s
+
+
+def orders(s, **cfg):
+    from planner_military_threats import _no_melee_beasts
+    p, notes = [], []
+    th = {t["id"]: t for t in s["others_on_map"]["threats"]}
+    _no_melee_beasts(s, Memory(), {**PLANNER_CONFIG, **cfg}, th, set(th), s["military"]["squads"], p, notes)
+    return p, notes
+
+
+@test("the squads wait in a barracks it is not near, though theirs is beside it, and don't change while it is far; near all of them: the farthest")
+def _():
+    s = inside()
+    spot = PS.squad_station_spot(s, PLANNER_CONFIG)
+    assert (spot["kind"], spot["z"]) == ("barracks", 168), spot
+    for q in s["military"]["squads"]:
+        q["stationed"] = {"x": 124, "y": 164, "z": 168}
+    s["others_on_map"]["threats"][0]["pos"]["z"] = 157                 # (it climbs; both are far: they stay)
+    assert PS.squad_station_spot(s, PLANNER_CONFIG)["z"] == 168
+    s["others_on_map"]["threats"][0]["pos"].update(x=126, y=160, z=165)
+    assert PS.squad_station_spot(s, PLANNER_CONFIG)["z"] == 141, "it is at theirs now: the other one"
+    s["shelter_plan"]["barracks"][0].update(x=120, y=150, z=165)
+    assert PS.squad_station_spot(s, PLANNER_CONFIG)["z"] == 168 or PS.squad_station_spot(s, PLANNER_CONFIG)["z"] == 165
+
+
+@test("crossbows, however strong, don't stand in the open before its dust: no choke, no kill order, one on it called back; before webs they do")
+def _():
+    strong = [ML.squad(200, 9000.0, 9000.0), ML.squad(203, 129.3)]
+    p, notes = orders(inside(squads=strong))
+    assert not [x for x in p if x.action["type"] == "squad_station" or x.action.get("kill")], [x.action for x in p]
+    assert any("no fortification stands between" in n for n in notes), notes
+    on = [dict(strong[0], ai_orders=1, orders=1, kill_ids=[16696])]
+    p, _n = orders(inside(squads=on))
+    assert [x.action for x in p if x.action["type"] == "squad_orders"] == [{"type": "squad_orders", "squad_id": 200, "clear": True}], [x.action for x in p]
+    webs = {k: v for k, v in ML.BEAST.items() if k not in ("breath", "breath_fx")}
+    webs["breath"] = ["web"]
+    s = inside(webs, strong)
+    s["shelter_plan"]["current"] = {"levels": [150]}
+    p, _n = orders(s)
+    assert [x.action["squad_id"] for x in p if x.action["type"] == "squad_station"] == [200], [x.action for x in p]
+    p, _n = orders(inside(squads=strong), post_off_breath_on=False)
+    assert [x for x in p if x.action["type"] == "squad_station" or x.action.get("kill")], "switched off: as before"
+
+
+@test("the whole evening through the hiding rule: at the alarm, inside, on their level: nobody is ever sent within 25 tiles of it")
+def _():
+    for pos in ((150, 110, 133), (134, 131, 139), (134, 131, 141), (134, 131, 153), (128, 158, 166)):
+        s = inside()
+        s["others_on_map"]["threats"][0]["pos"] = dict(zip("xyz", pos))
+        p, _n = ML.shelter(s)
+        for x in p:
+            at = x.action.get("station")
+            assert at, x.action
+            assert max(abs(at["x"] - pos[0]), abs(at["y"] - pos[1])) + 3 * abs(at["z"] - pos[2]) >= 25, (pos, at)
+
+
 if __name__ == "__main__":
     finish()

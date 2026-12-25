@@ -585,6 +585,9 @@ def squad_station_spot(s: dict, cfg: dict, proposals: list | None = None, archer
     bars = [b for b in _l(plan.get("barracks")) if isinstance(b, dict) and b.get("walkable")
             and all(_int(b.get(k)) is not None for k in ("x", "y", "z")) and b["z"] not in on]
     bars.sort(key=lambda b: (-len(set(_l(b.get("squads"))) & squads), b["z"] not in wet))
+    if away:
+        from planner_breath_post import stand_off
+        bars = stand_off(away, bars, [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)])
     if bars:
         b = bars[0]
         return {"x": b["x"], "y": b["y"], "z": b["z"], "kind": "barracks", "drink": b["z"] in wet,

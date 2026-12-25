@@ -199,7 +199,7 @@ def _():
     p = []
     W.switches_rule({}, CFG, p)
     s = {"caverns": {"switches": {k: True for k in W.LUA_SWITCHES}}}
-    W.switches_rule(s, dict(CFG, caverns_apart_on=True), p)       # (0.111) apart ships off
+    W.switches_rule(s, dict(CFG, caverns_apart_on=True, caverns_plug_wells_on=True), p)       # (0.111) apart ships off
     assert not p
     W.switches_rule(s, OFF, p)
     assert p[0].action == {"type": "caverns_switches", "feet": False, "breach": False, "resite": False,
