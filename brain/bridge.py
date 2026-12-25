@@ -295,14 +295,13 @@ class Bridge:
         reply = self._call(*args, timeout=REPORT_TIMEOUT_S if tier != "pulse" or sections else None)
         path = Path(reply["file"])
         self.out_dir = path.parent          # where the game reads and writes our files
-        if join and isinstance(reply.get("events_file"), str):
-            self._keep_events(reply)        # (first: the game has forgotten them)
+        got = self._keep_events(reply) if join and isinstance(reply.get("events_file"), str) else []      # (first: the game has forgotten them)
         state = json.loads(path.read_text(encoding="utf-8", errors="replace"))
         if join:
             f = as_dict(state.get("fort"))
             here = (f.get("world"), f.get("site_id"))
             if EVENTS_KEPT["fort"] not in (None, here) and here != (None, None):       # (another fort's: not told here)
-                EVENTS_KEPT["list"] = []
+                EVENTS_KEPT["list"] = got           # (what came with this report is this fort's own)
             EVENTS_KEPT["fort"] = here if here != (None, None) else EVENTS_KEPT["fort"]
         state["_meta"] = {"build_ms": reply.get("build_ms"), "file": str(path)}
         if tier != "pulse" or _safe("safety_stale_on"):      # (0.106) a pulse too
@@ -361,7 +360,7 @@ class Bridge:
         tmp.write_text(json.dumps(data), encoding="utf-8")
         return bool(self.act({"type": "save_memory"}).get("ok"))
 
-    def _keep_events(self, reply: dict) -> None:
+    def _keep_events(self, reply: dict) -> list:
         """(0.111) The events a report brought: kept until events() is asked, by a new Bridge too (EVENTS_KEPT)."""
         got = []
         if reply.get("events_count") != 0:
@@ -370,6 +369,7 @@ class Bridge:
             except (OSError, ValueError) as e:
                 self.log.error("the events that came with a report could not be read: %s", e)
         EVENTS_KEPT["list"] = ((EVENTS_KEPT["list"] or []) + got)[-EVENTS_MAX:]
+        return got
 
     def events(self) -> list[dict]:
         """Collect events queued in-game since the last call (deaths, arrivals,

@@ -110,7 +110,9 @@ def finished_rule(s, ctx, proposals, notes) -> None:
                                   f"{len(lost)} piece(s) stand where no dwarf has been able to get for {cfg['finished_cut_days']} "
                                   "days: taken off their levels", 6))
     spent = [r for r in mine if r["sure"] and r["kind"] in SPARE and r["cause"] in ("parts", "idle") and r["days"] >= cfg["finished_end_days"]]
-    if spent and not lost and x.get("mode") is True and (not isinstance(at, int) or not 0 <= ctx.now - at < cfg["finished_again_days"] * TICKS_PER_DAY):
+    # (0.111: a clock of its own: one lost piece the game never lets go kept every spent one waiting)
+    asked, at = any(_d(p.action).get("type") == "pieces_drop" for p in proposals), ext.get("spent_at")
+    if spent and not asked and x.get("mode") is True and (not isinstance(at, int) or not 0 <= ctx.now - at < cfg["finished_again_days"] * TICKS_PER_DAY):
         spent.sort(key=lambda r: (-r["days"], r["id"]))
         proposals.append(Proposal("pieces_drop", {"type": "pieces_drop", "ids": [r["id"] for r in spent[:12]], "spent": True},
                                   f"{len(spent)} piece(s) a room does without (a {spent[0]['kind']} for {spent[0]['days']} days) never got "
@@ -124,6 +126,8 @@ def finished_rule(s, ctx, proposals, notes) -> None:
 
 def record(action, reply, memory, now) -> None:
     k = {"pieces_first": "first_at", "pieces_drop": "drop_at"}.get(_d(action).get("type"))
+    if k == "drop_at" and _d(action).get("spent"):
+        k = "spent_at"
     if k and not _d(action).get("dry_run"):
         _d(getattr(memory, "ext", None)).setdefault("finished", {})[k] = now
 

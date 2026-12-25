@@ -246,6 +246,7 @@ def update(history: dict, traits: dict, stocks: dict | None, date: dict,
         if any(c in held for c in qs[qid].get("clashes", [])):
             continue                       # waits until the other one is gone
         why = ", ".join(texts)
+        name = late_years.own_name(qs[qid], history.get("seed")) if qs[qid].get("names") else None
         if goes_on:
             out = character.room_for(history, held, why, limits["max"], year, now, lambda x: _d(qs.get(x)).get("rules"))
             if out is None:
@@ -255,11 +256,11 @@ def update(history: dict, traits: dict, stocks: dict | None, date: dict,
                 del held[out]
                 watch.pop(out, None)
                 character.made_room(history, out, now, late_years.REST_YEARS_LATE if late else character.REST_YEARS)
-                log.append({"year": year, "quirk": out, "change": "faded", "why": f"{gone} made room for {q_name(qid)}"})
+                log.append({"year": year, "quirk": out, "change": "faded", "why": f"{gone} made room for {name or q_name(qid)}"})
                 changes.append(f"the fort is no longer {gone}: those years are behind it")
         held[qid] = {"year": year, "why": why}
-        if qs[qid].get("names"):
-            held[qid]["name"] = late_years.own_name(qs[qid], history.get("seed"))
+        if name:
+            held[qid]["name"] = name
         history["quirk_last"] = now
         watch.pop(qid, None)
         log.append({"year": year, "quirk": qid, "change": "earned", "why": why})

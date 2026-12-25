@@ -111,7 +111,7 @@ def key_of(a: dict) -> str | None:
         return None
     if t == "mark_dump":
         return f"{t}:" + ("near" if a.get("near") else ",".join(sorted(map(str, _l(a.get("reasons"))))) or "all")
-    return t
+    return f"{t}:all" if t == "farms_brew_kinds" and a.get("all") else t         # (all the brews: another ask than some)
 
 
 def _same(a, b) -> bool:

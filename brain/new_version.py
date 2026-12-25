@@ -174,13 +174,19 @@ def petition_words(symbols: str) -> str | None:
     return None
 
 
+def knows_df(pack: Pack) -> list[str]:
+    """The versions of Dwarf Fortress for Windows this DFHack is made for."""
+    from bridge_safety import _version
+    tables = re.findall(r"<symbol-table\b[^>]*\bname=['\"]([^'\"]+)['\"]", pack.read("hack/symbols.xml").decode("utf-8", "replace"))
+    return sorted({v for v in map(_version, [t for t in tables if "win" in t.lower() and "LOCAL" not in t]) if v})
+
+
 def look(pack: Pack, df: Path | None, lua: Path = ROOT / "lua", fixture: Path = FIXTURE) -> tuple[list[str], list[str], list[str]]:
     """(what is good, what is not, what could not be told)."""
-    from bridge_safety import _version, df_version
+    from bridge_safety import df_version
     good, bad, open_ = [], [], []
     symbols = pack.read("hack/symbols.xml").decode("utf-8", "replace")
-    tables = re.findall(r"<symbol-table\b[^>]*\bname=['\"]([^'\"]+)['\"]", symbols)
-    knows = sorted({v for v in map(_version, [t for t in tables if "win" in t.lower() and "LOCAL" not in t]) if v})
+    knows = knows_df(pack)
     have = df_version(df) if df else None
     if have is None:
         open_.append(f"this DFHack is for Dwarf Fortress {', '.join(knows) or '?'}"
@@ -338,6 +344,7 @@ class Game:
             bad += [f"self-test: {name}: {detail[:200]}" for level, name, detail in selftest.RESULTS if level == "FAIL"]
             if not selftest.RESULTS:
                 bad.append("self-test: it did not run: " + out.getvalue().strip()[-200:])
+            out.seek(0)
             out.truncate(0)
             with contextlib.redirect_stdout(out):
                 code = selftest.main(["--dry-all"])
@@ -464,9 +471,8 @@ def own(brain: Path, pack: Pack, running=None) -> str:
         if state is not False:
             raise No("this fort's game is open: close it first" if state else "whether this fort's game is open can't be told: nothing done")
         from bridge_safety import df_version
-        with_zip = pack.read("hack/symbols.xml").decode("utf-8", "replace")
         have = df_version(game)
-        if have and f"v0.{have} win" not in with_zip:
+        if have and have not in knows_df(pack):
             raise No(f"the game is Dwarf Fortress {have}; this DFHack is not made for it")
         stamp = time.strftime("%Y%m%d-%H%M%S")
         for name in ("hack", "stonesense", INI, "dfhooks.dll"):

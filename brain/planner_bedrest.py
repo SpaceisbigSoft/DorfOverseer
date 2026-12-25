@@ -76,7 +76,9 @@ def _bed_rest_rule(s: dict, cfg: dict, proposals: list | None, notes: list, memo
     from planner_infection import growing, split
     still, _said = split(s, memory, cfg)
     if still:
-        chronic = max(0, chronic - len(still))
+        # (rediag_waiting counts those up only, `still` those in a bed too; `who` names all of them while under six)
+        up = still if len(who) >= 6 else {w.get("id") for w in who} & still
+        chronic = max(0, chronic - len(up))
         who = [w for w in who if w.get("kind") != "rediag" or w.get("id") not in still]
         if not chronic:
             rediag = False
