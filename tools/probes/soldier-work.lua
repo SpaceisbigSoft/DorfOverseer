@@ -75,4 +75,4 @@ part('jobs', function()
         link = link.next
     end
 end)
-print(json.encode(out))
+print(json.encode(out, {pretty = false}))

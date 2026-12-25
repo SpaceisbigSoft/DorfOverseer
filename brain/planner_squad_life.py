@@ -65,7 +65,7 @@ def turns(cfg: dict, squads: list) -> list:
     nor does it keep the training up (B: two squads of one man held two of the three turns)."""
     if not on(cfg, "gear_life_rest_on"):
         return squads
-    return [q for q in squads if _n(q.get("members")) > int(cfg.get("gear_life_small", 2))]
+    return [q for q in squads if _n(q.get("members")) > int(cfg.get("gear_life_small", 2))] or squads
 
 
 # --- who trains, and since when not ------------------------------------------------------------------

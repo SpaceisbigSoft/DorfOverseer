@@ -45,6 +45,8 @@ end
 for _, n in ipairs({'building_workshopst', 'building_furnacest', 'building_bridgest', 'building_hatchst', 'building_trapst', 'itemimprovement_coveredst'}) do
     df[n] = {is_instance = function(_, o) return is(n, o) end}
 end
+local CLASS = {DumpItem = 'Hauling', Eat = 'LifeSupport'}
+rawset(df.job_type, 'attrs', setmetatable({}, {__index = function(_, i) return {type = df.job_type_class[CLASS[df.job_type[i]] or 'Manufacture']} end}))
 df = named(df, 'df')
 
 -- the ground: every tile a floor of walk group 1 unless told otherwise
@@ -159,7 +161,7 @@ local dfhack = {
     units = named({isCitizen = function(u) return G.citizen[u] == true end, isOwnGroup = function(u) return G.citizen[u] == true end,
         getCitizens = function() local l = {} for _, u in ipairs(G.units) do if G.citizen[u] then l[#l + 1] = u end end return l end,
         getPosition = function(u) return u.pos.x, u.pos.y, u.pos.z end, isAdult = function() return true end, isBaby = function() return false end,
-        isDead = function() return false end, isActive = function() return true end}, 'dfhack.units'),
+        isDead = function() return false end, isActive = function() return true end, getNominalSkill = function() return 0 end}, 'dfhack.units'),
     buildings = named({containsTile = function(b, x, y) return group_of(b, x, y) end,
         findAtTile = function(p) for _, r in ipairs(G.buildings) do local b = r.o if b.z == p.z and group_of(b, p.x, p.y) and r.kind ~= 'Civzone' then return b end end end},
         'dfhack.buildings'),
@@ -184,15 +186,17 @@ function H.close()
     local other = setmetatable({}, {__index = function(_, k) if k == 'IN_PLAY' then return vec(all) end return of(k) end})
     df.global = named({cur_year = 105, cur_year_tick = 4000, pause_state = true,
         standing_orders_gather_refuse = 1, standing_orders_gather_refuse_outside = 0, standing_orders_dump_corpses = 1, standing_orders_dump_bones = 1,
-        plotinfo = named({burrows = named({list = vec(G.burrows or {})}, 'burrows'), economic_stone = vec(G.econ or {}),
+        plotinfo = named({group_id = 1, alerts = named({routines = vec(G.routines or {})}, 'alerts'), burrows = named({list = vec(G.burrows or {})}, 'burrows'), economic_stone = vec(G.econ or {}),
                           training = named({training_assignments = vec(G.training or {})}, 'training')}, 'plotinfo'),
-        world = named({units = named({all = vec(G.units)}, 'units'), items = named({all = vec(all), other = other}, 'items'),
+        world = named({activities = named({all = vec(G.activities or {})}, 'activities'), units = named({all = vec(G.units)}, 'units'), items = named({all = vec(all), other = other}, 'items'),
             buildings = named({all = vec(bs), other = named({WORKSHOP_JEWELER = vec(jewel), STOCKPILE = vec(piles), ANY_ZONE = vec(zones)}, 'buildings.other')}, 'buildings'),
             manager_orders = named({all = vec(G.orders or {})}, 'manager_orders'), jobs = named({list = head}, 'jobs'),
             status = named({reports = vec(reports)}, 'status'), map = named({map_blocks = vec(G.blocks or {})}, 'map'),
             raws = named({reactions = named({reactions = vec(G.reactions or {})}, 'reactions')}, 'raws')}, 'world')}, 'df.global')
 end
 df.squad = {find = function(id) return G.squads and G.squads[id] end}
+df.historical_entity = {find = function() return named({squads = vec(G.fort_squads or {})}, 'historical_entity') end}
+df.historical_figure = {find = function(id) for _, u in ipairs(G.units) do if u.hist_figure_id == id then return named({unit_id = u.id}, 'historical_figure') end end end}
 df.unit = {find = function(id) for _, u in ipairs(G.units) do if u.id == id then return u end end end}
 
 -- the probe's own world: nothing but what DFHack's console gives, no global set, one line printed
@@ -243,7 +247,8 @@ end
 
 ENUMS = ("item_type", "job_type", "building_type", "workshop_type", "furnace_type", "civzone_type", "tiletype_shape", "tiletype_material",
          "tile_dig_designation", "tile_building_occ", "tile_liquid", "specific_ref_type", "general_ref_type", "inv_item_role_type",
-         "uniform_category", "animal_training_level", "unit_labor")
+         "uniform_category", "animal_training_level", "unit_labor", "job_type_class", "activity_event_type", "squad_order_type",
+         "squad_civilian_uniform_type", "squad_sleep_option_type", "squad_water_level_type", "job_skill")
 
 
 def plain(t):
@@ -284,7 +289,7 @@ class World:
         enums = {n: [v for v in names[n]["v"]] for n in ENUMS}
         items = {k: f"item_{k.lower().replace('_', '')}st" for k in enums["item_type"]}
         items = {k: v if v in types else "item_actual" for k, v in items.items()}
-        N = t({"enums": t({k: t(v) for k, v in enums.items()}), "first": t({k: 1 if v[0] == "NONE" else 0 for k, v in enums.items()}),
+        N = t({"enums": t({k: t(v) for k, v in enums.items()}), "first": t({k: 1 if v[0] == "NONE" or k.startswith("squad_") else 0 for k, v in enums.items()}),
                "parent": t({k: v["p"] for k, v in types.items() if v.get("p")}), "item": t(items)})
         self.lua.execute(WORLD, self.H, N)
         if build:

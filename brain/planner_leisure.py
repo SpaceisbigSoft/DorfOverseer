@@ -240,8 +240,8 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
         # (0.110 6.2) half of them while most are short
         if 2 * sum(1 for q in big if squad_mostly_short(s, cfg, q["id"])) >= len(big):
             max_off = max(max_off, len(big) // 2)
-    n_off = len(turns(cfg, resting))
-    if n_off >= max_off or len(turns(cfg, training)) < 3:
+    n_off = sum(1 for q in resting if q in big)
+    if n_off >= max_off or sum(1 for q in training if q in big) < 3:
         return
     friends = friends_counted(s, cfg)
     sq = squad_shortage(s)

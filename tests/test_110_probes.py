@@ -35,7 +35,7 @@ FILES = sorted(p.name for p in PROBES.glob("*.lua"))
 
 @test("probes: nothing but DFHack, no write of any kind in them, one JSON line")
 def _():
-    assert len(FILES) == 6, FILES
+    assert len(FILES) == 7, FILES
     for n in FILES:
         src = (PROBES / n).read_text(encoding="utf-8")
         code = re.sub(r"--[^\n]*", "", src)
@@ -46,7 +46,7 @@ def _():
         # what stands left of a "=" is the probe's own table or local, never the game's
         for m in re.finditer(r"(?m)^\s*((?:df|dfhack|it|u|b|j|o|f|q|c|inv|des|occ|sp|z|a|block)(?:\.\w+|\[[^\]]*\])+[^=\n~<>]*)=(?!=)", code):
             left = m[1].strip()
-            assert left.startswith(("b.n", "b.by_piece", "b.soldiers", "b.civilians", "b.given", "b.none", "b.replace", "c.n", "c.suspended")), (n, left)
+            assert left.startswith(("b.n", "b.by_piece", "b.soldiers", "b.civilians", "b.given", "b.none", "b.replace", "c.n", "c.suspended", "out.squads", "row.")), (n, left)
         assert code.count("print(") == 1 and code.rstrip().endswith("print(json.encode(out, {pretty = false}))"), n
 
 
@@ -400,7 +400,7 @@ def _():
         (pc.pcs["A"].game / "dies").touch()
         code, out, said = play(pc, "AB")
         a = result(out)
-        assert code == 1 and a["outcome"] == "part" and len(a["probes"]) == 6 and "half day" in a["trouble"][0] and a["untouched"], a
+        assert code == 1 and a["outcome"] == "part" and len(a["probes"]) == 7 and "half day" in a["trouble"][0] and a["untouched"], a
         assert result(out, "B")["outcome"] == "done" and pc.saves() == before and pc.mine() == [], said
 
 
@@ -511,7 +511,7 @@ def _():
 @pc_test("--dry-run plays all of it and says how it went")
 def _():
     r = subprocess.run([sys.executable, str(ROOT / "tools" / "probe_copies.py"), "--dry-run", "--forts", "B"], capture_output=True, text=True, timeout=120)
-    assert r.returncode == 0 and "8 of 8 questions answered" in r.stdout and "saves are as they were; 0 processes left" in r.stdout, r.stdout + r.stderr
+    assert r.returncode == 0 and "9 of 9 questions answered" in r.stdout and "saves are as they were; 0 processes left" in r.stdout, r.stdout + r.stderr
 
 
 @test("the wrong use; the launcher: ASCII, says how long, how to stop, where the answers are, and passes its words on")

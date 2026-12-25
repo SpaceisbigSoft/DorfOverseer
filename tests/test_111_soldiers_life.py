@@ -13,6 +13,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
+sys.path.insert(0, str(ROOT / "tools"))
 from harness import finish, need_lua, test  # noqa: E402
 
 import planner_care as PC  # noqa: E402
@@ -301,6 +302,76 @@ def _():
     from lupa.lua53 import LuaRuntime
     got = LuaRuntime(unpack_returned_tuples=True).execute(LUA, (ROOT / "lua" / "ai-soldiers.lua").read_text(encoding="utf-8"))
     assert got == "ok"
+
+
+PROBE = r"""
+G.fort_squads, G.routines = {4}, {{name = 'Constant training'}}
+local train = ({min_count = 10, order = {getType = function() return df.squad_order_type.TRAIN end}})
+local function on(i) return {assigned_order_idx = i} end
+local mo = ({orders = vec{train}, uniform_mode = 0, sleep_mode = 0, order_assignments = vec{on(0), on(0), on(-1)}})
+local function place(id) return S('squad_position', {occupant = id}) end
+G.squads = {[4] = S('squad', {id = 4, orders = vec{}, cur_routine_idx = 0, supplies = {carry_water = 1, carry_food = 2},
+    schedule = {routine = {[0] = {month = {[0] = mo}}}}, positions = vec{place(70), place(71), place(72), place(-1)}})}
+H.unit{id = 1, hist_figure_id = 70, social_activities = vec{}, _labors = {HAUL_REFUSE = true}}
+H.unit{id = 2, hist_figure_id = 71, social_activities = vec{}, _labors = {}}
+local dump = H.job{id = 90, job_type = 'DumpItem', pos = {x = 40, y = 40, z = 10}}
+H.unit{id = 3, hist_figure_id = 72, social_activities = vec{}, _labors = {}, job = {current_job = H.job{id = 91, job_type = 'Eat', pos = {x = 40, y = 40, z = 10}}}}
+G.activities = {({events = vec{{getType = function() return df.activity_event_type.Sparring end, participants = {units = vec{2}}}}})}
+"""
+
+
+@test("lua: a squad of one joins another with all its men, the leader too; no places enough: nobody moves")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    import test_110_army_size as A
+    head = A.LUA[:A.LUA.index("local K = env.kept_trades()")]
+    lua = head + r"""
+squad(100, {50, 51})
+for i = 2, 9 do squads[101].positions[i].occupant = 60 end
+squads[101].positions[9].occupant = -1
+assert(env.disband({disband = 100, into = {101}, join = true}).error:find('places') and units[50].military.squad_id == 100)
+squads[101].positions[8].occupant = -1
+local r = env.disband({disband = 100, into = {101}, join = true})
+assert(r.ok and r.disbanded == 100 and #r.moved == 2 and #r.removed == 0, 'all moved')
+assert(units[50].military.squad_id == 101 and units[51].military.squad_id == 101 and out_of[1] == '100:7')
+return 'ok'
+"""
+    assert LuaRuntime(unpack_returned_tuples=True).execute(lua, (ROOT / "lua" / "ai-army.lua").read_text(encoding="utf-8")) == "ok"
+
+
+@test("lua: the survey counts the squads nobody is in, and a new captain goes to one with men first")
+def _():
+    need_lua()
+    import test_care as C
+    a = C.BASE_A[:2] + [{"id": 203, "pos": 3, "squad": 60}, {"id": 204, "pos": 3, "squad": 61}]
+    a[1] = {"id": 202, "pos": 2, "hf": 17, "squad": 50}
+    env, _ent, _seated = C.nobles(a)
+    env.df.squad.find = env.load(
+        "return function(id) return {id = id, positions = {{occupant = id == 61 and 5 or -1}, {occupant = -1}}} end")()
+    o = env.survey().offices.MILITIA_CAPTAIN
+    assert o.vacant_squad == 2 and o.vacant_empty == 1, dict(o)
+    assert env.appoint("MILITIA_CAPTAIN", False).squad_id == 61
+
+
+@test("the probe: the month's order, who is on it, the flasks, the jobless and what nobody took")
+def _():
+    need_lua()
+    from probe_world import PROBES, World
+    d = World(PROBE).run("soldier-work.lua")
+    assert not d["errors"], d["errors"]
+    q = d["squads"][0]
+    assert q["men"] == 3 and q["month_orders"] == [{"type": "TRAIN", "min_count": 10}] and q["water"] == "Water", q
+    assert q["does"] == {"nothing": 1, "Sparring": 1, "live": 1} and [(u["unit"], u["ordered"]) for u in q["jobless"]] == [(1, True), (2, True)], q
+    assert d["untaken"] == {"DumpItem": 1}, d["untaken"]
+    src = (PROBES / "soldier-work.lua").read_text(encoding="utf-8")
+    for w in ("min_count = so.min_count", "assigned_order_idx >= 0", "sq.supplies.carry_water"):
+        assert w in src
+    import probe_copies as PCO
+    got = PCO.head_soldiers({"squads": [{"id": 4, "routine": "Constant training", "water": "Water", "men": 3, "does": {"work: DumpItem": 1, "nothing": 2},
+                                         "month_orders": [{"type": "TRAIN", "min_count": 10}], "jobless": [{"ordered": True, "burrows": 0}, {"drill": "Sparring", "burrows": 0}]}],
+                             "untaken": {"DumpItem": 11}})
+    assert "3 men, 1 at work, 2 without a job (1 of them on the order, 1 drilling, 0 in a burrow)" in got[0] and "11 civil jobs" in got[1], got
 
 
 @test("the shelter's order sets the supplies where they stand")
