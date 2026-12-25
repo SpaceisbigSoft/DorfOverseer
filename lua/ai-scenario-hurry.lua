@@ -14,7 +14,6 @@
 --
 -- A tile one of the fort's stands on, or a hole under him, is left for the next look.
 --@ module = true
-PART_VERSION = '0.110.0'
 
 local DIGS = {Dig = 'Default', DigChannel = 'Channel', CarveUpwardStaircase = 'UpStair', CarveDownwardStaircase = 'DownStair',
               CarveUpDownStaircase = 'UpDownStair', CarveRamp = 'Ramp'}
