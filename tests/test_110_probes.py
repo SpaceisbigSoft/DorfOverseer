@@ -197,7 +197,7 @@ def _():
     d = w.run("stores-shops.lua")
     k = d["kinds"]["finished_goods"]
     assert not d["errors"] and (k["n"], k["oldest"], k["no_pile"], k["linked_only"]) == (3, 30, 0, 0) and k["shops"] == {"Craftsdwarfs": 3}, (d["errors"], k)
-    assert k["piles"] == [{"id": 77, "free": 1, "group": 1, "only": False}] and d["kinds"]["armor"]["n"] == 0
+    assert [{x: p[x] for x in ("id", "free", "group", "only")} for p in k["piles"]] == [{"id": 77, "free": 1, "group": 1, "only": False}] and d["kinds"]["armor"]["n"] == 0
     w.do("rawset(G.buildings[2].o.stockpile_flag, 'use_links_only', true)")
     assert w.run("stores-shops.lua")["kinds"]["finished_goods"]["no_pile"] == 3
 

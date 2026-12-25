@@ -310,7 +310,10 @@ local function press_once(name, txt, hold)
                 value = value + perceived(it, mer)
                 local ours = GOOD_TYPE[it:getType()] and trade_material(it) or false
                 -- (0.106) nor a banned good, nor wood to elves
-                if F then ours = ours and F.may_give(it, ours, F.objects_to(mer)) and not banned(it) end
+                if F then
+                    local bad = F.objects_to(mer)
+                    ours = (ours and F.may_give(it, ours, bad) or GOOD_TYPE[it:getType()] and F.other_craft(it, bad) or false) and not banned(it)
+                end
                 if not ours or is_artifact(it) then
                     only_crafts = false     -- (0.100) an artifact asked for: the counter-offer isn't taken
                 end

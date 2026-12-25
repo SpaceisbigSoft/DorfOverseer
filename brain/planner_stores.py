@@ -21,6 +21,16 @@ Each package has a switch of its own (CONFIG below); off, the rules are 0.109.5'
       the full one that takes the goods out of it.
   stores_herd_on   (3.6) Grazers no grass was found for go to the butcher before they starve.
 
+0.111, from the probes on forts A and B of 25 Dec (227 and 296 goods in the workshops, the goods piles 95% full):
+
+  stores_room_on   (3.6) Storage by what really wants it: clothing counts as finished goods (DF stores it there; it
+      was counted as armour, whose piles stood half empty), things nobody can walk to don't count; a level for full
+      piles holds up to three piles of a kind instead of one of 21 tiles, and comes after 84 days instead of 168
+      while the workshops are cluttered.
+  stores_stop_on   (3.6) No crafts for idle hands or for sale while the workshops are cluttered with those made.
+  stores_sell_on   (4.2) Wood, bone and shell crafts are for sale too, to caravans that take no offence; the dearest
+      load goes first (a full bin is one walk).
+
 State: memory.ext["stores"], written in note_cycle and record only.
 """
 
@@ -50,6 +60,18 @@ CONFIG = {
     "stores_spare": 6,                 # free pieces of each kind kept for the next arrivals
     "stores_bins_on": True,
     "stores_bins_empty": 6,            # empty bins off the piles: no more are made
+    "stores_room_on": True,
+    "stores_room_rooms": 3,            # piles of one kind in a storage level at most...
+    "stores_room_most": 6,             # ... and in all
+    "stores_room_clutter": 100,        # finished goods and clothes in the workshops: the next level comes sooner...
+    "stores_room_gap": 0.5,            # ... after this share of storage_gap_days
+    "stores_room_shop": 40,            # so many of a kind left in the workshops...
+    "stores_room_share": 0.8,          # ...and its piles count as full from this share on (0.9 else)
+    "stores_stop_on": True,
+    "stores_stop_at": 60,              # finished goods in the workshops: no more for idle hands or for sale...
+    "stores_stop_back": 30,            # ... until fewer than this
+    "stores_stop_goods": 30,           # ... and never with fewer goods to sell than this
+    "stores_sell_on": True,
     "stores_herd_on": True,
     "stores_herd_days": 14,            # days a grazer waits for grass before the butcher has one
 }
@@ -397,6 +419,102 @@ def bins_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                               f"and {w['empty']} empty bins lie about: a small pile of bins that takes the goods out of them", 5))
 
 
+# --- 3.6 (0.111): room for what is made ------------------------------------------------------------------
+
+# things of a kind to a tile, as a bin or a barrel holds them (a guess on the low side: too much room does no harm)
+PER_TILE = {"finished_goods": 5, "food": 8, "cloth": 5, "leather": 5, "gems": 10, "ammo": 5, "weapons": 3, "armor": 3}
+
+
+def storage_rows(s: dict, cfg: dict) -> dict:
+    """logistics.storage with its loose things sorted: clothing with the finished goods, what no citizen can walk to left
+    out. As the bridge sent it while stores_room_on is off, or from an older bridge."""
+    st = _d(_d(s.get("logistics")).get("storage"))
+    if not conf(cfg, "stores_room_on") or "error" in st:
+        return st
+    out = {k: dict(r) if isinstance(r, dict) else r for k, r in st.items()}
+    ar, fg = _d(out.get("armor")), _d(out.get("finished_goods"))
+    if ar and fg:
+        lie, shop, off = (_n(ar.get(k)) for k in ("clothes", "clothes_in_workshops", "clothes_cut_off"))
+        ar["loose"] = max(0, _n(ar.get("loose")) - lie - shop)
+        fg["loose"] = _n(fg.get("loose")) + max(0, lie - off) + shop
+        if shop:
+            ar["in_workshops"] = max(0, _n(ar.get("in_workshops")) - shop)
+            fg["in_workshops"] = _n(fg.get("in_workshops")) + shop
+    for r in out.values():
+        if isinstance(r, dict) and _n(r.get("cut_off")):
+            r["loose"] = max(0, _n(r.get("loose")) - _n(r.get("cut_off")))
+    return out
+
+
+def cluttered(s: dict, cfg: dict) -> int:
+    """Finished goods, clothes among them, lying in the workshops."""
+    return _n(_d(storage_rows(s, cfg).get("finished_goods")).get("in_workshops"))
+
+
+def storage_piles(s: dict, cfg: dict, kinds: list, size: int) -> list:
+    """The piles of a level for these full kinds: as many of each as its loose things fill, each kind one first."""
+    kinds = kinds[:4]
+    if not conf(cfg, "stores_room_on"):
+        return kinds
+    st, tiles = storage_rows(s, cfg), max(9, size * size - 4)
+    # (stone: one pile, its tiles have a cap of their own by Industriousness)
+    want = {k: 1 if k == "stone" else min(int(conf(cfg, "stores_room_rooms")),
+                   math.ceil(_n(_d(st.get(k)).get("loose")) / (tiles * PER_TILE.get(k, 1)))) for k in kinds}
+    out = list(kinds)
+    for turn in range(2, int(conf(cfg, "stores_room_rooms")) + 1):
+        out += [k for k in kinds if want[k] >= turn][:max(0, int(conf(cfg, "stores_room_most")) - len(out))]
+    return out
+
+
+def full_share(s: dict, cfg: dict, kind: str, usual: float) -> float:
+    """How full a kind's piles are when they count as full. The last tiles never fill (fort A, 25 Dec: 150 pieces of food
+    in the kitchens with 202 of 234 tiles used, 270 goods in the workshops with 102 of 114): sooner while they wait."""
+    if not conf(cfg, "stores_room_on"):
+        return usual
+    n = _d(_d(s.get("food_store")).get("items")).get("in_shops") if kind == "food" else None    # (the survey's own count has seeds in it)
+    if n is None:
+        n = _d(storage_rows(s, cfg).get(kind)).get("in_workshops")
+    return min(usual, float(conf(cfg, "stores_room_share"))) if _n(n) >= conf(cfg, "stores_room_shop") else usual
+
+
+def storage_gap(s: dict, cfg: dict) -> float:
+    """Days between two levels for full piles."""
+    gap = cfg["storage_gap_days"]
+    if conf(cfg, "stores_room_on") and cluttered(s, cfg) >= conf(cfg, "stores_room_clutter"):
+        gap *= float(conf(cfg, "stores_room_gap"))
+    return gap
+
+
+STOP_RULES = ("crafts", "idle", "export", "export_stock")
+
+
+def stopped(s: dict, memory, cfg: dict) -> bool:
+    if not conf(cfg, "stores_stop_on") or "logistics" in _errors(s):
+        return False
+    line = conf(cfg, "stores_stop_back" if _read(memory).get("stop") else "stores_stop_at")
+    return (_n(_d(_d(_d(s.get("logistics")).get("storage")).get("finished_goods")).get("in_workshops")) >= line
+            and _n(_d(s.get("trade")).get("goods")) >= conf(cfg, "stores_stop_goods"))
+
+
+def stop_filter(s: dict, ctx, proposals: list, notes: list) -> None:
+    """No crafts for idle hands or for sale while those made fill the workshops (each more slows the shop)."""
+    from planner_trade_wide import EXPORTS
+    if not stopped(s, ctx.memory, ctx.cfg):
+        return
+    made = {"stone_crafts", "metal_crafts", "wood_crafts", "bone_crafts", *EXPORTS.values()}
+    held = [p for p in proposals if p.rule in STOP_RULES and p.action.get("type") == "work_order"
+            and p.action.get("recipe") in made]
+    if held:
+        proposals[:] = [p for p in proposals if not any(p is h for h in held)]
+        n = _d(_d(_d(s.get("logistics")).get("storage")).get("finished_goods")).get("in_workshops")
+        notes.append(f"{n} finished goods lie in the workshops: no more crafts to sell until they are stored or sold")
+
+
+def sell_terms(s: dict, cfg: dict) -> dict:
+    """The trade terms' part: which crafts go to the depot, and in what order."""
+    return {"any_craft": True, "by_load": True} if conf(cfg, "stores_sell_on") else {}
+
+
 # --- 3.6: the herd's grass --------------------------------------------------------------------------------
 
 def _keeps_all(memory) -> bool:
@@ -435,6 +553,8 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
     mode = table_mode(s, memory, cfg)
     if mode:
         b["table"] = mode
+    if "logistics" not in _errors(s):
+        b["stop"] = stopped(s, memory, cfg)
 
 
 def record(action: dict, reply: dict, memory, now: int) -> None:

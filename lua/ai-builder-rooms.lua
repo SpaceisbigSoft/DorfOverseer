@@ -410,6 +410,9 @@ function storage_survey()
         end
     end
     local other = df.global.world.items.other
+    -- (0.111) what the numbers hide: clothing among the armour (DF stores it with the finished goods), things nobody can walk to
+    local sort
+    pcall(function() sort = reqscript('ai-feat-stores').loose_sorter() end)
     for kind, types in pairs(STORE_KINDS) do
         for _, tname in ipairs(types) do
             local okl, list = pcall(function() return other[tname] end)
@@ -418,10 +421,14 @@ function storage_survey()
                     if loose(item) then
                         local x, y, z = dfhack.items.getPosition(item)
                         local des = x and dfhack.maps.getTileFlags(x, y, z)
-                        if des and not des.pile then out[kind].loose = out[kind].loose + 1 end
+                        if des and not des.pile then
+                            out[kind].loose = out[kind].loose + 1
+                            if sort then sort(out[kind], item, x, y, z) end
+                        end
                     elseif STORE_FROM_WORKSHOPS[kind] and in_workshop(item) then
                         out[kind].loose = out[kind].loose + 1
                         out[kind].in_workshops = (out[kind].in_workshops or 0) + 1
+                        if sort then sort(out[kind], item) end
                     end
                 end
             end

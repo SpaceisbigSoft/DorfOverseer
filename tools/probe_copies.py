@@ -514,7 +514,11 @@ def _counts2(d: dict) -> str:
 
 def head_shops(d: dict, _first=None) -> list[str]:
     return [f"{k}: {x['n']} in workshops (oldest {x['oldest']}), no open pile in reach for {x['no_pile']}, held by shop links {x['linked_only']}, "
-            f"flags: {_counts(x['flags'])}; {sum(p['free'] for p in x['piles'])} free tiles in {len(x['piles'])} piles." for k, x in sorted(d["kinds"].items())]
+            f"flags: {_counts(x['flags'])}; {sum(p['free'] for p in x['piles'])} free tiles in {len(x['piles'])} piles"
+            + (f" of {sum(p.get('tiles') or 0 for p in x['piles'])}, {sum(p['group'] == 0 for p in x['piles'])} of them out of reach" if any("tiles" in p for p in x["piles"]) else "")
+            + (f"; {x['clothes']} are clothes (for a finished goods pile)" if x.get("clothes") else "")
+            + (f"; {_counts(x['types'])}" if x.get("types") else "") + "." for k, x in sorted(d["kinds"].items())] + (
+        [f"Hauling jobs: {_counts(d['jobs'])}."] if d.get("jobs") else [])
 
 
 def head_trousers(d: dict, _first=None) -> list[str]:
