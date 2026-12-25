@@ -24,6 +24,30 @@ def drink_short(s: dict, cfg: dict) -> bool:
     return drink < citizens * cfg["urgent_drink_per_dwarf"] and brewable < citizens
 
 
+def _seeded(crops: dict) -> dict:
+    """The crops a plot can grow: seeds in stock and a season (trees have none)."""
+    return {k: v for k, v in crops.items() if int(v.get("seeds") or 0) > 0
+            and (v.get("seasons") is None or _l(v.get("seasons")))}
+
+
+def _surface_farm_rule(farms: dict, seeded: dict, drink: int, citizens: int, cfg: dict, proposals: list) -> None:
+    # (0.99.6) region2: 10 plots, all underground, nothing planted (25
+    # plump helmet seeds, 3 cave wheat) while 500+ seeds of brewable
+    # surface crops waited: plots on the surface's soil for them
+    under_brew = sum(int(v.get("seeds") or 0) for k, v in seeded.items() if v.get("brews") and v.get("underground"))
+    surface_brew = sum(int(v.get("seeds") or 0) for k, v in seeded.items()
+                       if v.get("brews") and not v.get("underground"))
+    plots_under = int(farms.get("plots_underground") or 0)
+    if (int(farms.get("plots_surface") or 0) == 0 and surface_brew >= cfg["surface_farm_seeds"]
+            and under_brew < plots_under * cfg["seeds_per_plot"]):
+        n = min(cfg["surface_farm_tiles"], surface_brew)
+        proposals.append(Proposal("surface_farm", {"type": "farm_plots", "tiles": n, "dig": False, "outside": True},
+                                  f"drink is short ({drink} for {citizens}): the {plots_under} plots are "
+                                  f"underground with {under_brew} seeds of underground crops to brew, and "
+                                  f"{surface_brew} seeds of surface crops wait: lay out {n} tiles of plots "
+                                  "on the surface's soil for them", 2))
+
+
 def _crop_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     """(0.99.6) Crops for drink: while drink is short, autofarm's thresholds
     favour the crops a still can brew (the fort has seeds of) and hold back
@@ -40,29 +64,20 @@ def _crop_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
         # player took them back: autofarm's thresholds would switch it on
         # again (act_farm_thresholds enables it) in the very cycle
         # set_farm_crops switched it off
+        # (0.110) ... but a thirsty fort's surface seeds want a field whoever sets the crops: this
+        # return kept the surface field from every fort the AI farms
+        import planner_stores as _st
+        if _st.conf(cfg, "stores_fields_on") and not memory.farm_crops_player and drink_short(s, cfg):
+            _surface_farm_rule(farms, _seeded(crops), int(_d(s.get("stocks")).get("drink") or 0),
+                               max(1, int(_d(s.get("dwarves")).get("total") or 1)), cfg, proposals)
         return
     citizens = max(1, int(_d(s.get("dwarves")).get("total") or 1))
     drink = int(_d(s.get("stocks")).get("drink") or 0)
     # crops a plot can grow: seeds in stock and a season (trees have none)
-    seeded = {k: v for k, v in crops.items() if int(v.get("seeds") or 0) > 0
-              and (v.get("seasons") is None or _l(v.get("seasons")))}
+    seeded = _seeded(crops)
     brew = sorted(k for k, v in seeded.items() if v.get("brews"))
     if drink_short(s, cfg):
-        # (0.99.6) region2: 10 plots, all underground, nothing planted (25
-        # plump helmet seeds, 3 cave wheat) while 500+ seeds of brewable
-        # surface crops waited: plots on the surface's soil for them
-        under_brew = sum(int(v.get("seeds") or 0) for k, v in seeded.items() if v.get("brews") and v.get("underground"))
-        surface_brew = sum(int(v.get("seeds") or 0) for k, v in seeded.items()
-                           if v.get("brews") and not v.get("underground"))
-        plots_under = int(farms.get("plots_underground") or 0)
-        if (int(farms.get("plots_surface") or 0) == 0 and surface_brew >= cfg["surface_farm_seeds"]
-                and under_brew < plots_under * cfg["seeds_per_plot"]):
-            n = min(cfg["surface_farm_tiles"], surface_brew)
-            proposals.append(Proposal("surface_farm", {"type": "farm_plots", "tiles": n, "dig": False, "outside": True},
-                                      f"drink is short ({drink} for {citizens}): the {plots_under} plots are "
-                                      f"underground with {under_brew} seeds of underground crops to brew, and "
-                                      f"{surface_brew} seeds of surface crops wait: lay out {n} tiles of plots "
-                                      "on the surface's soil for them", 2))
+        _surface_farm_rule(farms, seeded, drink, citizens, cfg, proposals)
         if not brew:
             # (0.105.35) nothing waits for the player: the AI's own trade asks
             # the next caravan for drink, and the gatherers bring in shrubs and their seeds
@@ -105,10 +120,12 @@ def _crop_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
                                       "dwarves, the brewable ones most", 4))
 
 
-def farm_plots_live(s: dict) -> list:
+def farm_plots_live(s: dict, cfg: dict | None = None) -> list:
     """(0.105.5) The report's plots one by one (a bridge from 0.105.5 on;
-    an older one: [])."""
-    return [p for p in _l(_d(s.get("farms")).get("plot_list")) if isinstance(p, dict)]
+    an older one: []). (0.110, 1.13) a sown plot is a field, whatever the
+    seeds left in store say: planner_stores.sown_fields."""
+    import planner_stores as _st
+    return _st.sown_fields([p for p in _l(_d(s.get("farms")).get("plot_list")) if isinstance(p, dict)], cfg)
 
 
 def crops_owned(s: dict, memory) -> bool:
@@ -142,7 +159,7 @@ def _farm_crops_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     if memory is None:
         return
     mode_rule(s, cfg, proposals)       # (0.106) farms_on for the bridge: here, since a feature off runs no rule
-    plots = farm_plots_live(s)
+    plots = farm_plots_live(s, cfg)
     if not plots:
         return
     if memory.farm_crops_player:
@@ -174,6 +191,9 @@ def _farm_crops_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     from planner_years import fibre_due, fibre_plots      # (0.107) fibre crops while many lack clothes
     fibre = 0 if short else fibre_plots(s, cfg)
     more = bool(fibre) and memory.farm_steer == "crops" and fibre_due(s, memory, cfg, fibre)
+    import planner_stores as _st
+    if not unset and _st.fields_rule(s, memory, cfg, citizens, plots, proposals):
+        return                         # (0.110, 3.7) the season's plan has the plots
     if not idle and not unset and not swap and not more:
         return
     action = {"type": "set_farm_crops", "drink": short}
@@ -656,7 +676,7 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
     # nothing the fort had seeds of in any season (DF's menu: only "Leave
     # fallow"; its seeds nearly all underground crops) while two ran out of
     # drink: the report says so plot by plot, and such plots don't count
-    live = farm_plots_live(s)
+    live = farm_plots_live(s, cfg)
     if live:
         have = sum(int(p.get("tiles") or 0) for p in live if not p.get("dead"))
     under_seeds = sum(int(v.get("seeds") or 0) for v in crops
@@ -693,6 +713,9 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
     want = min(cfg["max_farm_tiles"], want + extra)
     if have + coming >= want * cfg["farm_refill_share"]:
         return
+    import planner_stores as _st
+    if have and _st.plants_plenty(s, memory, cfg, citizens):
+        return                         # (0.110, 3.7) plants for a year and more lie in store: no more land
     if memory.farm_failure:
         # Only the player's problem when the fort is going hungry or thirsty;
         # while it's fed, a smaller field than the rule of thumb is fine.

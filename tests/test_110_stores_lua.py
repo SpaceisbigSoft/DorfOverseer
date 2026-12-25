@@ -1,0 +1,236 @@
+"""(0.110 stores) lua/ai-feat-stores.lua and lua/ai-feat-zoo.lua on a small made-up fort:
+the season's fields dealt, uniforms over clothes for the bare, the pile for the bins, the
+grazer without grass, dead training orders, the kiln's reaction.
+
+    python tests/test_110_stores_lua.py
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+from harness import test, finish  # noqa: E402
+
+from lupa.lua53 import LuaRuntime  # noqa: E402
+
+WORLD = r"""
+local srcs = ...
+local W = {site = {}, tick = 100 * 1200, plots = {}, uniforms = {['7'] = 'Steel'}, sq = {}, units = {}, unpastured = {}}
+local env = setmetatable({}, {__index = _G})
+W.env = env
+local function vec(t)
+  t = t or {}
+  local v = {n = #t}
+  for i, x in ipairs(t) do v[i - 1] = x end
+  v.insert = function(self, at, x)
+    if at == '#' then at = self.n end
+    for i = self.n, at + 1, -1 do self[i] = self[i - 1] end
+    self[at] = x; self.n = self.n + 1
+  end
+  v.erase = function(self, at) for i = at, self.n - 2 do self[i] = self[i + 1] end self[self.n - 1] = nil; self.n = self.n - 1 end
+  return setmetatable(v, {__len = function(s) return s.n end})
+end
+W.vec = vec
+env.ipairs = function(t)
+  local mt = getmetatable(t)
+  if mt and mt.__len then
+    return function(s, i) i = i + 1; if i < s.n then return i, s[i] end end, t, -1
+  end
+  return ipairs(t)
+end
+env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
+local raws = vec({{id = 'PLUMP', s = {[0] = 1, 1, 1, 1}, under = true}, {id = 'PIGTAIL', s = {[1] = 1, [2] = 1}, under = true},
+                  {id = 'BERRY', s = {[0] = 1, 1, 1, 1}}})
+W.hf = {}
+env.df = {
+  global = {cur_year = 5, plotinfo = {equipment = {update = {}}, training = {}}, world = {
+    raws = {plants = {all = raws}, reactions = {reactions = {}}},
+    buildings = {other = {STOCKPILE = {}, ANY_ZONE = {}, WORKSHOP_ANY = {}}}, items = {other = {BIN = {}}}}},
+  plant_raw = {find = function(i) return raws[i] end},
+  uniform_category = {pants = 'pants', shoes = 'shoes', body = 'body'},
+  inv_item_role_type = {Worn = 2},
+  item_type = {[1] = 'PANTS', [2] = 'SHOES', [3] = 'ARMOR', [4] = 'BIN', [5] = 'STATUE', [6] = 'TOOL'},
+  building_type = {Stockpile = 9}, building = {find = function(id) return W.b and W.b[id] end},
+  squad = {find = function(id) return W.sq[id] end},
+  historical_figure = {find = function(id) return {unit_id = id} end},
+  unit = {find = function(id) return W.units[id] end},
+}
+env.dfhack = {items = {getContainedItems = function() return {} end, getSubtypeDef = function(t, s) return {id = s} end,
+    getPosition = function(it) return it.x, it.y, it.z end},
+  buildings = {findAtTile = function(p) return W.at and W.at(p) end, containsTile = function() return true end,
+    getStockpileContents = function(sp) return sp.has or {} end},
+  units = {isActive = function(u) return not u.away end, isDead = function(u) return u.dead == true end, isWar = function(u) return u.war == true end,
+    isHunter = function() return false end, isPet = function(u) return u.pet == true end, isAdult = function() return true end}}
+local U = {now_tick = function() return W.tick end, site_get = function(k, d) return W.site[k] or d end,
+  site_put = function(k, v) W.site[k] = v; return true end, units_active = function() return W.active or {} end}
+local B = {FARM_CROPS_KEY = 'fc', farm_plot_buildings = function() return W.plots end, current_season = function() return W.season or 1 end,
+  farm_crops_data = function() W.site.fc = W.site.fc or {set = {}}; return W.site.fc end,
+  plot_place = function(x) return {under = x < 100} end,
+  crop_in_season = function(r, s) return r.s[s] ~= nil end,
+  crop_grows_on = function(r, p) return (r.under == true) == p.under end,
+  qf_try = function(mode, cell, z, x, y, dry) W.placed = {mode = mode, text = cell[1].text, x = x, y = y}; return true end}
+local F = {sown = function(b) return b.sown end, pick_record = function(d, k, s, n) return {t = {}} end, was_picked = function() return false end}
+env.reqscript = function(n)
+  return ({['ai-util'] = U, ['ai-builder'] = B, ['ai-feat-farms'] = F,
+    ['ai-military'] = {ai_uniforms = function() return W.uniforms end},
+    ['ai-herd'] = {kept_all = function() return W.kept or {} end, fort_animal = function() return true end},
+    ['ai-society'] = {unpastured_grazers = function() return W.unpastured end},
+    ['ai-food-store'] = {inside_rect = function(box, w, h) return {x = 50, y = 50, z = 1, w = w, h = h} end}})[n]
+end
+W.mods = {}
+for name, src in pairs(srcs) do
+  local e = setmetatable({}, {__index = env})
+  assert(load(src, name, 't', e))()
+  W.mods[name] = e
+end
+function W.plot(id, x, w, crops, sown)
+  local b = {id = id, centerx = x, centery = 1, z = 1, x1 = 1, x2 = w, y1 = 1, y2 = 1, plant_id = {[0] = crops, crops, crops, crops}, sown = sown}
+  table.insert(W.plots, b); return b
+end
+function W.soldier(place, pants)
+  local spec = function(n) return {assigned = vec(n and {1} or {})} end
+  local pos = {occupant = 10 + place, equipment = {flags = {replace_clothing = true},
+    uniform = {pants = {spec(pants)}, shoes = {spec(true)}, body = {spec(true)}}}}
+  W.units[10 + place] = {id = 10 + place, inventory = {{mode = 2, item = {getType = function() return 2 end}},
+    {mode = 2, item = {getType = function() return 3 end}}}}
+  W.sq[7] = W.sq[7] or {id = 7, positions = {}}
+  table.insert(W.sq[7].positions, pos); return pos
+end
+return W
+"""
+
+
+def world():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    srcs = lua.table_from({n: (ROOT / f"lua/ai-feat-{n}.lua").read_text(encoding="utf-8") for n in ("stores", "zoo", "crafts")})
+    w = lua.execute("return function(...) " + WORLD + " end")(srcs)
+    return lua, w
+
+
+def act(lua, w, mod, name, code="{}"):
+    return w.mods[mod].FEATURE.actions[name](lua.eval(code))
+
+
+@test("fields: the sown plot stays, a wanted crop stays, the short crop gets the plot that fits, the rest fallow")
+def _():
+    lua, w = world()
+    a, b, c, d = w.plot(1, 1, 10, 0, True), w.plot(2, 1, 6, 1, False), w.plot(3, 1, 12, 0, False), w.plot(4, 1, 4, 0, False)
+    w.site.fc = lua.eval("{set = {['3'] = {0, 0, 0, 0}, ['4'] = {0, 0, 0, 0}, ['2'] = {1, 1, 1, 1}}}")
+    r = act(lua, w, "stores", "stores_fields", "{plan = {summer = {{'PIGTAIL', 18}}}}")
+    assert r.ok and [x.plant_id[1] for x in (a, b, c, d)] == [0, 1, 1, -1], [x.plant_id[1] for x in (a, b, c, d)]
+    assert r.fallow == 1 and r.sown == 1 and r.tiles == 28, dict(r)
+    assert a.plant_id[0] == 0, "the player's crop in a season to come stays (never set by the AI)"
+
+
+@test("fields: a dry run changes nothing; no underground crop goes under the sky")
+def _():
+    lua, w = world()
+    a, sky = w.plot(1, 1, 10, -1, False), w.plot(2, 200, 10, -1, False)
+    r = act(lua, w, "stores", "stores_fields", "{dry_run = true, plan = {summer = {{'PLUMP', 40}}}}")
+    assert r.changed == 1 and a.plant_id[1] == -1
+    act(lua, w, "stores", "stores_fields", "{plan = {summer = {{'PLUMP', 40}}}}")
+    assert a.plant_id[1] == 0 and sky.plant_id[1] == -1
+
+
+@test("dress: five days bare and the uniform goes over clothes; with the piece given and two weeks past, back")
+def _():
+    lua, w = world()
+    bare, whole = w.soldier(0, False), w.soldier(1, True)
+    w.units[11].inventory = lua.eval("{{mode=2,item={getType=function() return 1 end}},{mode=2,item={getType=function() return 2 end}},"
+                                     "{mode=2,item={getType=function() return 3 end}}}")
+    rep = w.mods["stores"].FEATURE.sections.stores_watch
+    assert rep().dress.due == 0
+    w.tick += 6 * 1200
+    assert rep().dress.due == 1
+    r = act(lua, w, "stores", "stores_dress")
+    assert r.ok and bare.equipment.flags.replace_clothing is False and whole.equipment.flags.replace_clothing is True
+    assert w.mods["stores"].over_clothes(7, 0) and not w.mods["stores"].over_clothes(7, 1)
+    w.tick += 20 * 1200
+    assert rep().dress.back == 0, "still no piece for him"
+    bare.equipment.uniform.pants = lua.eval("{{assigned = {1}}}")
+    w.tick += 1200
+    assert rep().dress.back == 1
+    act(lua, w, "stores", "stores_dress")
+    assert bare.equipment.flags.replace_clothing is True and not w.mods["stores"].over_clothes(7, 0)
+
+
+@test("dress: the package switched off puts every uniform back")
+def _():
+    lua, w = world()
+    bare = w.soldier(0, False)
+    w.mods["stores"].FEATURE.sections.stores_watch()
+    w.tick += 6 * 1200
+    act(lua, w, "stores", "stores_dress")
+    assert bare.equipment.flags.replace_clothing is False
+    act(lua, w, "stores", "stores_dress", "{off = true}")
+    assert bare.equipment.flags.replace_clothing is True
+
+
+@test("bins: a pile full of single things gets a small pile beside it that takes from it, a bin a tile")
+def _():
+    lua, w = world()
+    lua.globals().W = w
+    lua.execute("""
+      local it = function(x, y) return {x = x, y = y, z = 1, getType = function() return 3 end} end
+      local has = {}
+      for x = 1, 3 do for y = 1, 3 do table.insert(has, it(x, y)) end end
+      local full = {id = 5, x1 = 1, x2 = 3, y1 = 1, y2 = 3, z = 1, has = has, settings = {flags = {finished_goods = true}},
+                    links = {give_to_pile = W.vec(), take_from_pile = W.vec()}, getType = function() return 9 end}
+      local new = {id = 6, x1 = 50, x2 = 54, y1 = 50, y2 = 54, z = 1, settings = {flags = {finished_goods = true}}, storage = {max_bins = 0},
+                   links = {give_to_pile = W.vec(), take_from_pile = W.vec()}, getType = function() return 9 end}
+      W.b = {[6] = new}
+      W.at = function(p) return p.x >= 50 and new or nil end
+      W.env.df.global.world.buildings.other.STOCKPILE = {full}
+      W.full, W.new = full, new
+    """)
+    r = act(lua, w, "stores", "stores_bin_pile")
+    assert r.ok and r.takes_from == 1 and w.new.storage.max_bins == 25, dict(r)
+    assert w.new.links.take_from_pile[0].id == 5 and w.full.links.give_to_pile[0].id == 6
+
+
+@test("cull: the hungriest spare grazer; never a pet, a kept one or the last of its kind")
+def _():
+    lua, w = world()
+    lua.globals().W = w
+    lua.execute("""
+      local function g(id, sex, hunger, pet) return {id = id, race = 1, sex = sex, flags2 = {}, name = {}, pet = pet, counters2 = {hunger_timer = hunger}} end
+      W.active = {g(1, 0, 5), g(2, 0, 50), g(3, 0, 90, true), g(4, 1, 99), g(5, 0, 95)}
+      W.unpastured, W.kept = W.active, {[5] = true}
+    """)
+    r = act(lua, w, "stores", "stores_cull")
+    assert r.ok and r.unit_id == 2 and w.active[2].flags2.slaughter is True, dict(r)
+    assert act(lua, w, "stores", "stores_cull").rejected, "one waits already"
+
+
+@test("zoo: training orders for the dead, the gone and the trained come off the list, the others stay")
+def _():
+    lua, w = world()
+    lua.globals().W = w
+    lua.execute("""
+      local function o(id) return {animal_id = id, flags = {train_war = true}, delete = function() W.freed = (W.freed or 0) + 1 end} end
+      W.units[1], W.units[2], W.units[4] = {dead = true}, {}, {war = true}
+      W.env.df.global.plotinfo.training.training_assignments = W.vec({o(1), o(2), o(3), o(4)})
+    """)
+    r = act(lua, w, "zoo", "zoo_training")
+    left = w.env.df["global"].plotinfo.training.training_assignments
+    assert r.ok and r.cleared == 3 and left.n == 1 and left[0].animal_id == 2 and w.freed == 3, dict(r)
+
+
+@test("kiln: the reaction found by what it fires and makes")
+def _():
+    lua, w = world()
+    lua.globals().W = w
+    lua.execute("""
+      W.env.df.global.world.raws.reactions.reactions = {
+        {code = 'MAKE_OTHER', reagents = {{has_material_reaction_product = 'GYPSUM'}}, products = {{item_type = 5}}},
+        {code = 'FIRE_STATUE', reagents = {{has_material_reaction_product = 'FIRED_MAT'}}, products = {{item_type = 5}}},
+        {code = 'FIRE_POT', reagents = {{has_material_reaction_product = 'FIRED_MAT'}}, products = {{item_type = 6, item_subtype = 'ITEM_TOOL_LARGE_POT'}}}}
+    """)
+    k = w.mods["crafts"].kiln_reaction
+    assert k("statue") == "FIRE_STATUE" and k("pot") == "FIRE_POT" and k("hive") is None
+
+
+if __name__ == "__main__":
+    finish()

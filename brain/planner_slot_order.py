@@ -46,7 +46,7 @@ SURVIVAL_RULES = frozenset({
     # drink and food
     "drink", "drink_fruit", "food", "food_standing", "food_store", "food_store_level", "farms", "farm_crops",
     "surface_farm", "crops", "kitchen", "seed_reserve", "seed_brew", "fat_ban", "meal_drink", "containers", "farms_brew",
-    "farms_brew_now", "farms_brew_kinds", "farms_kinds", "farms_field", "farms_containers", "farms_free_hands", "fishery", "butchery_labor", "butchery_shop", "slaughter",
+    "farms_brew_now", "farms_brew_kinds", "farms_kinds", "farms_field", "farms_containers", "farms_free_hands", "stores_fields", "stores_cheese", "stores_cull", "fishery", "butchery_labor", "butchery_shop", "slaughter",
     "hunting", "hunting_stop", "fruit_pickers", "fruit_zone", "fruit_resume", "gather", "pasture", "new_pasture",
     "firstyear_basics",
     # the wounded and the sick

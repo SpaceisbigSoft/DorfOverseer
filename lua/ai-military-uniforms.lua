@@ -216,6 +216,9 @@ end
 -- Returns how many positions changed.
 function replace_clothing(dry_run)
     local mine, n = ai_uniforms(), 0
+    -- (0.110) but for the man who would go bare (ai-feat-stores)
+    local okd, D = pcall(reqscript, 'ai-feat-stores')
+    local over = okd and type(D) == 'table' and D.over_clothes or function() return false end
     for key in pairs(mine) do
         local sq = fort_squad(tonumber(key))
         if sq then
@@ -224,7 +227,7 @@ function replace_clothing(dry_run)
                 -- (13c) read and set directly: a DF without the flag raises an
                 -- error the unstick action reports (the pcalls here hid it, and
                 -- the count said 0)
-                if not pos.equipment.flags.replace_clothing then
+                if not pos.equipment.flags.replace_clothing and not over(sq.id, p) then
                     if not dry_run then pos.equipment.flags.replace_clothing = true end
                     n = n + 1
                 end

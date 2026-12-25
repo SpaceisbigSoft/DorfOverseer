@@ -75,6 +75,9 @@ ORDER_RECIPES = {
     yarn_bag = {job = 'ConstructBag', material_category = {'yarn'}},
     make_quicklime = {job = 'CustomReaction', reaction = 'MAKE_QUICKLIME'},  -- the kiln and paper chains (0.86)
     make_plaster_powder = {job = 'CustomReaction', reaction = 'MAKE_PLASTER_POWDER'},
+    -- (0.110, 9.3) fired of clay, or porcelain of kaolinite: the reaction looked up by what it makes (ai-feat-crafts)
+    clay_statue = {job = 'CustomReaction', kiln = 'statue'}, clay_pot = {job = 'CustomReaction', kiln = 'pot'},
+    wooden_toy = {job = 'MakeToy', material_category = {'wood'}},
     make_milk_of_lime = {job = 'CustomReaction', reaction = 'MAKE_MILK_OF_LIME'},
     make_parchment = {job = 'CustomReaction', reaction = 'MAKE_PARCHMENT'},
     make_quire = {job = 'CustomReaction', reaction = 'MAKE_QUIRE'},
@@ -367,6 +370,11 @@ function material_matches(r, order)
     return order.mat_type == mi.type and (mi.index == -1 or order.mat_index == mi.index)
 end
 
+local function kiln_code(kind)
+    local ok, code = pcall(function() return reqscript('ai-feat-crafts').kiln_reaction(kind) end)
+    return ok and code or nil
+end
+
 local function recipe_of(order)
     local job = df.job_type[order.job_type]
     local kind = order_kind(order)
@@ -384,6 +392,7 @@ local function recipe_of(order)
         local reaction = (r.alloy and alloy_reaction(r)) or r.reaction
             or (r.reaction_find and coke_reaction(r.reaction_find)) or ''
         if r.paper and r.job == job then reaction = paper_reaction(r.paper) or '' end   -- (item9)
+        if r.kiln and r.job == job then reaction = kiln_code(r.kiln) or '' end          -- (0.110)
         if r.job == job
                 and reaction == order.reaction_name
                 and (not r.meal_ingredients or r.meal_ingredients == order.mat_type)
@@ -693,6 +702,11 @@ function act_work_order(a)
         for k, v in pairs(recipe) do if k ~= 'reaction_find' then copy[k] = v end end
         copy.reaction = code
         recipe = copy
+    end
+    if recipe and recipe.kiln then
+        local code = kiln_code(recipe.kiln)
+        if not code then return reject('the game has no kiln reaction for ' .. a.recipe) end
+        recipe = {job = recipe.job, reaction = code}
     end
     if recipe and recipe.paper then         -- (item9) paper, scrolls, codices
         local code = paper_reaction(recipe.paper)
