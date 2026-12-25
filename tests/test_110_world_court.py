@@ -67,10 +67,24 @@ def _():
     a, _c = went(queen(bars={"GOLD": 12, "SILVER": 40}), mem())
     assert a["court_statue"]["material"] == "INORGANIC:SILVER" and a["court_statue"]["amount"] == 3
     a, _c = went(queen(best=750, fine=1), mem())
-    assert a == {"court_place": {"type": "court_place", "zone_id": 10, "most": 10}}, a
+    assert a == {"court_place": {"type": "court_place", "zone_id": 10, "most": 10, "best": 750}}, a
     assert went(queen(best=750, fine=1, pending=1), mem())[0] == {}
     assert went(queen(best=750, fine=1, civ_alert=True), mem())[0] == {}
     assert went(queen(bars={"STEEL": 90, "IRON": 90}), mem())[0] == {}, "never the arms' metal"
+
+
+@test("second review: a statue the room refused isn't sent again until a better one lies there, and gold is worked; unread: nothing")
+def _():
+    m, s = mem(), queen(best=250, fine=2, bars={"GOLD": 30})
+    a, _c = went(s, m)
+    assert list(a) == ["court_place"]
+    F.record(a["court_place"], {"ok": False, "rejected": True}, m, F.abs_tick(s))
+    assert list(went(queen(2, best=250, fine=2, bars={"GOLD": 30}), m)[0]) == ["court_statue"]
+    assert "court_place" in went(queen(3, best=750, fine=3, bars={"GOLD": 30}), m)[0]
+    assert went(queen(bars={"GOLD": 30}, court={}), mem())[0] == {}
+    m = mem()
+    went(queen(military={"gear": {"error": "x"}}), m)
+    assert F.wants(PLANNER_CONFIG, m) == []
 
 
 @test("no trinkets of the court's gold, no stone statue where a fine one waits; a caravan is asked for gold")
@@ -137,7 +151,7 @@ env.reqscript = function(n) return n == 'ai-builder' and builder or {item_free =
 env.df = {building_type = {Civzone = ZONE, Statue = STATUE}, building = {find = function(id) return id == 10 and zone or nil end},
           global = {world = {items = {other = {STATUE = free}}}}}
 env.dfhack = {items = {getValue = function(i) return i.value end, getHolderBuilding = function() end, getPosition = function(i) return i.x, i.y, i.z end},
-    maps = {canWalkBetween = function() return true end},
+    maps = {canWalkBetween = function(a) return a.x ~= G.shut end},
     buildings = {constructBuilding = function(a) table.insert(G.built, a) return {} end,
                  deconstruct = function(b) table.insert(G.gone, b.id)
                      for i, c in ipairs(zone.contained_buildings) do if c == b then table.remove(zone.contained_buildings, i) end end end}}
@@ -179,6 +193,11 @@ def _():
     assert r.ok and r.swap == 25 and list(g.gone.values()) == [50] and len(g.built) == 1, dict(r)
     r = place(most=1)
     assert r.ok and r.swap is None and (r.x, r.y) == (3, 1) and len(g.built) == 2, dict(r)
+    # one that stands in the only way stays: nothing finer could take its place (else the room was stripped one by one)
+    env, g, place = game(3, 1)
+    g.statue(50, 2, 1, 25)
+    r = place(most=1)
+    assert not r.ok and not len(g.gone), dict(r)
     env, g, place = game(3, 1)
     g.statue(50, 3, 1, 700)
     r = place(most=1)

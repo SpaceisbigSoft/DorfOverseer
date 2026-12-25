@@ -217,6 +217,24 @@ def _():
     assert orders(fort(30, [dict(man, days_left=80)], orders=rows), m=m)[0] == []
 
 
+@test("second review: two nobles, one thing: both know of the order; what is bought: one purse, nothing uncounted")
+def _():
+    m = Memory()
+    man = [{"item": "TABLE", "remaining": 1, "days_left": 90, "by": b} for b in ("the mayor", "the duke")]
+    note_cycle(fort(0, man), m, CFG)
+    M.record({"type": "work_order", "recipe": "wooden_table", "amount": 1}, {"ok": True}, m, 5)
+    assert all(v["tried"] == {"wooden_table": 5} for v in m.ext["mandates"]["open"].values())
+    plate = [{"item": "ARMOR", "subtype": "ITEM_ARMOR_BREASTPLATE", "remaining": 5, "days_left": 90, "by": b} for b in ("a", "b")]
+    assert sum(w["count"] for w in M.wants(fort(mandates=plate, bars={"IRON": 20}), CFG)) == 10
+    row = {"id": 7, "by_ai": True, "recipe": "metal_battle_axe", "amount_left": 5, "amount_total": 5, "material": "INORGANIC:BRONZE"}
+    axes = [{"item": "WEAPON", "subtype": "ITEM_WEAPON_AXE_BATTLE", "remaining": 5, "days_left": 90}]
+    assert M.wants(fort(mandates=axes, bars={"BRONZE": 20}, orders=[row]), CFG) == []
+    s = fort(mandates=[boots()] + axes)
+    s["stocks"].pop("leather")
+    s["military"]["gear"] = {"error": "x"}
+    assert M.wants(s, CFG) == [], M.wants(s, CFG)
+
+
 @test("review: a count that wasn't read is no end; the effect speaks for its own mandate alone")
 def _():
     from effects import world_mandates as E

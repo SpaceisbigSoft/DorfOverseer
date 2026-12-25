@@ -275,7 +275,7 @@ def _queued_for(s: dict, recipe: str, token) -> bool:
     """An order of this recipe stands, in the mandate's own material when it names one."""
     if not token:
         return queued(s, {recipe}) > 0
-    mine = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("material") in (None, "", token)]
+    mine = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("material") == token]
     return queued(dict(s, orders=mine), {recipe}) > 0
 
 
@@ -381,7 +381,10 @@ def _way(m: dict, s: dict, cfg: dict, memory) -> tuple:
     ways = recipes_for(m)
     on_order = next(((r, t) for r, t in ways if _queued_for(s, r, t)), None)
     if on_order:
-        return (*on_order, False)
+        r, token = on_order
+        n = min(_n(m.get("remaining")), _n(cfg.get("mandate_max"), 10))
+        amount, material, _lack = can_make(r, token, n, s, cfg)
+        return r, material or token, amount >= n
     recipe, material, amount, _why = choose(m, s, cfg, memory, abs_tick(s))
     if recipe:
         return recipe, material, amount >= min(_n(m.get("remaining")), _n(cfg.get("mandate_max"), 10))
@@ -414,16 +417,19 @@ def wants(s: dict, cfg: dict) -> list:
     out = []
     for k, stock in (("leather", "leather"), ("cloth", "cloth")):
         short = need[k] - _n(st.get(stock))
-        if need[k] and short > 0:
+        if need[k] and short > 0 and isinstance(st.get(stock), int):
             out.append({"key": "SKIN_TANNED" if k == "leather" else "CLOTH", "count": short})
-    for m in makes(s):
-        r, token, enough = _way(m, s, cfg, None)
-        if r and not enough and material_of(r) == "metal":
+    gear = _d(s.get("military")).get("gear")
+    read = isinstance(gear, dict) and "error" not in gear and (isinstance(gear.get("all_bars"), dict) or isinstance(gear.get("bars"), dict))
+    for m in makes(s) if read else ():                  # (bars nobody counted are not bought)
+        r, token, _enough = _way(m, s, cfg, None)
+        if r and material_of(r) == "metal":
             metal = token.split(":", 1)[1] if token else "IRON" if r in ARMS or r == "metal_anvil" else "METAL"
             n = min(_n(m.get("remaining")), 10) * TWO_BARS.get(r, 1)
             have = bars.get(metal, 0) if metal != "METAL" else sum(bars.values())
             if have < n:
-                out.append({"key": f"BAR:{metal}", "count": n - have})
+                out.append({"key": f"BAR:{metal}", "count": n - max(0, have)})
+            bars[metal] = bars.get(metal, 0) - n        # one purse for all of them
             if r == "metal_anvil" and have < n:
                 out.append({"key": "ANVIL", "count": 0})        # (a bought one doesn't meet it: DF counts what is made)
     return [w for w in out if w["count"] > 0]
@@ -568,8 +574,7 @@ def record(action, reply, memory, now) -> None:
         if any(r_ == str(a.get("recipe")) and t in (None, a.get("material")) for r_, t in ways):
             v["tried"] = {**_d(v.get("tried")), str(a.get("recipe")): now}
             v["orders"] = (_l(v.get("orders")) + [f"{a.get('recipe')} x{a.get('amount')}"])[-6:]
-            v["moved"] = now                       # the order's own time to show something
-            return
+            v["moved"] = now                       # the order's own time to show something (two nobles' for the same: both)
 
 
 def journal(s: dict, memory) -> list:

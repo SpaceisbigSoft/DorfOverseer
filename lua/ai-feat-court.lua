@@ -8,7 +8,7 @@ PART_VERSION = '0.109.5'
 -- a room without room for more it takes the place of the poorest.
 --
 --   section court        {best = worth of the finest free statue, fine = how many are worth FINE or more}
---   action court_place   {zone_id, most = statues at most}: that statue built on a free tile of the room, never one
+--   action court_place   {zone_id, most = statues at most, best (the brain's own note)}: that statue built on a free tile of the room, never one
 --                        that would cut the room in two; else the poorest there taken down first (swap = its worth)
 
 local U = reqscript('ai-util')
@@ -108,8 +108,8 @@ function court_place(a)
     if zone.assigned_unit_id == -1 then return no('zone ' .. id .. ' is nobody\'s room') end
     local mine, busy = standing(zone)
     if busy then return {ok = false, rejected = true, waiting = true, error = 'a statue there is being built or taken down'} end
-    local best = free_statues()[1]
-    if not best then return no('no free statue') end
+    local list = free_statues()
+    if #list == 0 then return no('no free statue') end
     local area, spots = B().zone_area(id), {}
     local open = open_tiles(area)
     local kept = SPOTS[id]
@@ -117,10 +117,14 @@ function court_place(a)
     if #mine < (tonumber(a.most) or 8) then
         for _, sp in ipairs(B().zone_spots(area)) do table.insert(spots, sp) end
     end
+    local function brought(x, y)                 -- the finest somebody can carry there
+        for _, s in ipairs(list) do if reach(s.it, x, y, area.z) then return s end end
+    end
     local last, cut, far = nil, 0, 0
     for _, sp in ipairs(spots) do
-        if not still_whole(open, sp.x, sp.y) then cut = cut + 1
-        elseif not reach(best.it, sp.x, sp.y, area.z) then far = far + 1
+        local best = still_whole(open, sp.x, sp.y) and brought(sp.x, sp.y)
+        if best == false then cut = cut + 1
+        elseif not best then far = far + 1
         else
             local out = {ok = true, zone_id = id, x = sp.x, y = sp.y, value = best.value, statues = #mine + 1, dry_run = dry or nil}
             if dry then return out end
@@ -132,12 +136,21 @@ function court_place(a)
     end
     if last then return {ok = false, error = 'the game took the statue at no tile of the room: ' .. last} end
     if far > 0 then return no('nobody can carry the finest statue to that room') end
-    local poor = mine[1]
+    -- the poorest whose place a finer one may take: a statue there leaves the room whole, and can be carried there
+    local poor, best
+    for _, m in ipairs(SPOTS[id] and {} or mine) do
+        local k = m.b.x1 .. ',' .. m.b.y1
+        open[k] = true
+        best = still_whole(open, m.b.x1, m.b.y1) and brought(m.b.x1, m.b.y1)
+        open[k] = nil
+        if best then poor = m break end
+    end
     if poor and best.value >= poor.value * SWAP_TIMES + SWAP_OVER then
         local out = {ok = true, zone_id = id, swap = poor.value, value = best.value, x = poor.b.x1, y = poor.b.y1,
                      statues = #mine, dry_run = dry or nil}
         if dry then return out end
-        if not pcall(dfhack.buildings.deconstruct, poor.b) then return {ok = false, error = 'the poorest statue could not be taken down'} end
+        local ok, gone = pcall(dfhack.buildings.deconstruct, poor.b)
+        if not ok or gone == false then return {ok = false, error = 'the poorest statue could not be taken down'} end
         SPOTS[id] = {x = poor.b.x1, y = poor.b.y1}
         return out
     end

@@ -150,7 +150,7 @@ function spare_halls(halls, tables, citizens, share)
     return out
 end
 
--- Of `free` (the dining hall zones nobody owns) those to spare now; nil when the tables can't be read.
+-- Of `free` (the dining hall zones nobody owns) those to spare now: none when the tables can't be read.
 function halls_to_spare(free, citizens)
     local ok, out = pcall(function()
         local T, CIV = df.building_type.Table, df.building_type.Civzone
@@ -158,7 +158,7 @@ function halls_to_spare(free, citizens)
         local halls, tables, meeting = {}, {}, {}
         for _, b in ipairs(df.global.world.buildings.all) do
             local t = b:getType()
-            if t == T then
+            if t == T and b:getBuildStage() >= b:getMaxBuildStage() then      -- (one that stands: a site seats nobody)
                 local at = {}
                 for _, z in ipairs(dfhack.buildings.findCivzonesAt(xyz2pos(b.x1, b.y1, b.z)) or {}) do
                     if df.civzone_type[z.type] ~= 'DiningHall' then      -- (looked at below)
@@ -177,7 +177,8 @@ function halls_to_spare(free, citizens)
         end
         return spare_halls(halls, tables, citizens)
     end)
-    return ok and out or nil
+    if not ok then return {} end
+    return out
 end
 
 -- --- the game (each swapped by the tests) -------------------------------------

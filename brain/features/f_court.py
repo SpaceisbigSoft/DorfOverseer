@@ -11,7 +11,7 @@ Fort A's queen, y252 to y256: 24 stone statues, one to a room in turn, and four 
                  short; with none, the caravans are asked for gold and silver (planner_trade_wide).
 
 The smoothing and engraving stay planner_nobles'; its stone statues too, as long as there is no metal for better.
-ext: {"zone", "since", "worth", "at", "rest": {zone: tick}, "want": bars}
+ext: {"no": [zone, best, tick], "zone", "worth", "at", "rest": {zone: tick}, "want": bars}
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ CONFIG = {
     "court_statues_max": 10,        # statues in one room
     "court_room_days": 112,         # a room no richer for so long gives way to the next (for as long)
     "court_bars": 9,                # precious bars asked of a caravan while a room is short
+    "court_no_days": 28,            # a room that would not take the best statue is left alone until there is a better one
     "court_place_cooldown_ticks": 1200,
     "court_statue_cooldown_ticks": 7 * TICKS_PER_DAY,
 }
@@ -64,8 +65,7 @@ def metal(s: dict, cfg: dict):
 def forge(s: dict) -> bool:
     fuel = _d(s.get("supplies")).get("fuel")
     b = _d(s.get("buildings"))
-    return _has_shop(b, "MetalsmithsForge") and (_int(fuel) is None or fuel >= 3
-                                                 or bool(_d(b.get("workshops")).get("MagmaForge")))
+    return _has_shop(b, "MetalsmithsForge") and ((_int(fuel) or 0) >= 3 or bool(_d(b.get("workshops")).get("MagmaForge")))
 
 
 def note(s: dict, memory, cfg: dict) -> None:
@@ -94,6 +94,9 @@ def note(s: dict, memory, cfg: dict) -> None:
 
 def _want(s: dict, cfg: dict) -> int:
     """Precious bars to buy: none while there is metal to work or no forge."""
+    gear = _d(_d(s.get("military")).get("gear"))
+    if "error" in gear or not isinstance(gear.get("all_bars"), dict):
+        return 0                                        # not counted
     return 0 if metal(s, cfg) or not forge(s) else int(opt(cfg, "court_bars"))
 
 
@@ -105,10 +108,27 @@ def wants(cfg: dict, memory) -> list:
     return [{"key": "BAR:GOLD", "count": n}, {"key": "BAR:SILVER", "count": n}]
 
 
+def _read(s: dict) -> bool:
+    return "court" not in _d(s.get("_errors")) and _int(_d(s.get("court")).get("best")) is not None
+
+
+def _refused(e: dict, s: dict, cfg: dict) -> bool:
+    """The room turned down a statue as good as the best there is now."""
+    no = _l(e.get("no"))
+    return len(no) == 3 and no[0] == e.get("zone") and _int(_d(s.get("court")).get("best")) is not None \
+        and s["court"]["best"] <= no[1] and 0 <= abs_tick(s) - no[2] < opt(cfg, "court_no_days") * TICKS_PER_DAY
+
+
+def record(action, reply, memory, now) -> None:
+    a, r, e = _d(action), _d(reply), memory.ext["court"]
+    if a.get("type") == "court_place" and not a.get("dry_run") and r.get("ok") is False and not r.get("waiting"):
+        e["no"] = [a.get("zone_id"), _int(a.get("best")) or 0, now]
+
+
 def court_rule(s, ctx, proposals, notes) -> None:
     from planner_traffic import _danger_near
     cfg, e = ctx.cfg, _d(ctx.memory.ext.get("court"))
-    if e.get("zone") is None or s.get("civ_alert") or _danger_near(s):
+    if e.get("zone") is None or s.get("civ_alert") or _danger_near(s) or not _read(s):
         return
     r = next((r for r in rooms(s, cfg, ctx.memory) if r["zone_id"] == e["zone"]), None)
     if r is None:
@@ -117,9 +137,10 @@ def court_rule(s, ctx, proposals, notes) -> None:
                 if _d(x).get("zone_id") == e["zone"]), {})
     who = f"{r['name'] or 'a noble'}'s {r['kind']} is worth {r['value'] or 0} of the {r['need']} asked"
     x = _d(s.get("court"))
-    if (_int(x.get("best")) or 0) >= opt(cfg, "court_fine"):
+    if (_int(x.get("best")) or 0) >= opt(cfg, "court_fine") and not _refused(e, s, cfg):
         if not _int(row.get("statues_pending")):
-            proposals.append(Proposal("court_place", {"type": "court_place", "zone_id": e["zone"], "most": int(opt(cfg, "court_statues_max"))},
+            proposals.append(Proposal("court_place", {"type": "court_place", "zone_id": e["zone"], "most": int(opt(cfg, "court_statues_max")),
+                                                       "best": x["best"]},
                                       f"{who}: the finest free statue (worth {x['best']}) goes in", 5))
         if (_int(x.get("fine")) or 0) > 1:
             return
@@ -133,9 +154,9 @@ def court_rule(s, ctx, proposals, notes) -> None:
 def court_filter(s, ctx, proposals, notes) -> None:
     """While the court has metal or a fine statue for a room, no stone one goes in there and no trinket takes the bars."""
     e = _d(ctx.memory.ext.get("court"))
-    if e.get("zone") is None:
+    if e.get("zone") is None or not _read(s):
         return
-    fine = (_int(_d(s.get("court")).get("best")) or 0) >= opt(ctx.cfg, "court_fine")
+    fine = (_int(_d(s.get("court")).get("best")) or 0) >= opt(ctx.cfg, "court_fine") and not _refused(e, s, ctx.cfg)
     m = forge(s) and metal(s, ctx.cfg)
 
     def drop(p) -> bool:
@@ -157,4 +178,5 @@ FEATURE = {
     "words": {"court_place": "a fine statue for the court"},
     "themes": {"court_place": "rooms worthy of the nobles", "court_statue": "rooms worthy of the nobles"},
     "note_cycle": note,
+    "record": record,
 }

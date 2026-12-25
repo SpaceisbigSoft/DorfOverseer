@@ -151,7 +151,9 @@ def wide_wants(s: dict, cfg: dict, citizens: int, wants: list, urgent: int = 0, 
     waits, hunger, thirst) and the wider wants at its end."""
     from planner_mandates import wants as mandate_wants
     noble = [dict(w) for w in mandate_wants(s, cfg)]
-    got = {w["key"]: w["count"] for w in noble}
+    got: dict = {}
+    for w in noble:
+        got[w["key"]] = got.get(w["key"], 0) + w["count"]
     out = [dict(w) for w in wants[:urgent]] + noble
     for w in wants[urgent:]:                         # (the same goods asked further down: less what is asked already)
         less = min(got.get(w["key"], 0), w["count"])

@@ -1065,7 +1065,7 @@ local function area(b)
     return ok and a or math.huge
 end
 
--- (0.110, 1.13) the halls the fort can spare (lua/ai-noble-demands.lua); nil when the tables can't be read
+-- (0.110, 1.13) the halls the fort can spare (lua/ai-noble-demands.lua)
 local function halls_to_spare()
     local ok, out = pcall(function()
         return reqscript('ai-noble-demands').halls_to_spare(free_zones('DiningHall'), #report_citizens(true))

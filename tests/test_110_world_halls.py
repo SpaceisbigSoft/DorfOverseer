@@ -20,7 +20,8 @@ local function zone(id, t, x1, x2, y1, y2, unit)
                        getType = function() return CIV end})
 end
 local function tables(n, x, y)
-    for i = 0, n - 1 do table.insert(all, {id = 1000 + #all, x1 = x + i % 8, y1 = y + i // 8, z = 5, getType = function() return TABLE end}) end
+    for i = 0, n - 1 do table.insert(all, {id = 1000 + #all, x1 = x + i % 8, y1 = y + i // 8, z = 5, getType = function() return TABLE end,
+        getBuildStage = function() return SITES and 0 or 1 end, getMaxBuildStage = function() return 1 end}) end
 end
 zone(480, 3, 0, 19, 0, 9); tables(BIG, 0, 0)
 zone(481, 3, 30, 42, 0, 9); tables(SMALL, 30, 0)
@@ -82,6 +83,21 @@ def _():
     assert game(20, 48, 8, tavern=True).rooms_survey().free.dining == 0
     assert game(20, 48, 0).rooms_survey().free.dining == 0
     assert game(20, 0, 8).rooms_survey().free.dining == 0
+
+
+@test("review: tables not built yet seat nobody; tables that can't be read: no hall is given")
+def _():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    g = lua.globals()
+    g.PEOPLE, g.BIG, g.SMALL, g.TAVERN, g.SITES = 20, 48, 8, False, True
+    g.DEMANDS, g.NOBLES = module_src("ai-noble-demands.lua"), module_src("ai-nobles.lua")
+    env = lua.execute(GAME)
+    assert env.rooms_survey().free.dining == 0
+    g.SITES = False
+    env = lua.execute(GAME)
+    assert env.rooms_survey().free.dining == 1
+    env.dfhack.buildings.findCivzonesAt = None
+    assert env.rooms_survey().free.dining == 0 and not env.give_room(5, "dining", False).ok
 
 
 @test("the brain: the bridge's count is followed; the switch off asks for any hall")
