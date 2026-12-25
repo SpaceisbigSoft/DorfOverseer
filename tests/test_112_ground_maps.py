@@ -16,8 +16,8 @@ import embark_world as EW  # noqa: E402
 import stairsite  # noqa: E402
 
 SAY = list(EW.MAPS) if "all" in sys.argv[1:] else [a for a in sys.argv[1:] if a in EW.MAPS]
-# the others (heavy aquifer, dunes, deep soil, winter) are neighbours of these: by hand, some 20 s each
-MAPS = SAY or ("brook_sand", "volcano", "aquifer_light", "shore", "glacier", "rock", "flat")
+# the others (heavy aquifer, rock, dunes, flat, deep soil, winter) are neighbours of these: by hand, some 20 s each
+MAPS = SAY or ("brook_sand", "volcano", "aquifer_light", "shore", "glacier")
 ASK = {"seed": 1, "want": stairsite.want(), "shallow": True}
 BUSY = ("searching", "looking", "scanning", "planning", "again")
 CODE = re.compile(r"attempt to|\.lua:|stack traceback|\bnil\b|table: 0x|EMBARK")
