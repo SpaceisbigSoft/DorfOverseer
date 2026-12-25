@@ -37,7 +37,7 @@ two drinks a head.
 
 ## 1. The first short game
 
-Four dangers, the new stagings first, and one drill. About 20 to 30 real minutes (calculated, 0.2 a game day).
+Four dangers, the new stagings first, and one drill. About 15 to 25 real minutes (calculated: 0.2 a game day, at the deadlines' lengths).
 
 ```powershell
 $slot = "$HOME\Documents\DFBench-0.110"
@@ -57,7 +57,7 @@ Read in `short.json`:
 | `bodies` | `laid` 5 | "no corpse was ever seen": the killing leaves none; void, no fault of the fort |
 | `overseer_killed` | "at work again after N s" | The keeper's console in the run's `logs` folder |
 
-Then the other new stagings, about 60 to 90 minutes, since the vampire alone may take 40 game days:
+Then the other new stagings, about 20 to 40 minutes (the vampire has 40 game days):
 
 ```powershell
 python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\DF-Bench' --save $save --out "$out\new.json" --dangers walking_dead surface_fire thief keeper_killed vampire
@@ -65,7 +65,7 @@ python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\
 
 ## 2. The whole list
 
-Without `--dangers`. By its estimate some 80 real minutes of game days, more with the waiting between two; give it a night.
+Without `--dangers`. By its estimate about two hours, up to twice that with the waiting between two and the second goes.
 `--minutes N` begins nothing that would end after N real minutes and tells what was left out. A part that was void
 gets a second go at the end; a failed one is played again alone from the save made just before it: passed there, the
 fort was worn by what came before, which is told and is no fail (`--no-repeat` leaves that out).
