@@ -539,7 +539,7 @@ end
 function act_squad_trim(a)
     local n = int_in(a.count, 1, 5)
     if not n then return reject('squad_trim needs count 1-5') end
-    return reqscript('ai-military').trim(n, a.dry_run == true, txt, a.veterans_stay == true)
+    return reqscript('ai-military').trim(n, a.dry_run == true, txt, a.veterans_stay == true, a.longing_too == true)
 end
 
 function act_squad_fill(a)

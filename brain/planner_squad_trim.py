@@ -13,8 +13,9 @@ in E): the fill could only ever add.
 
 The trim (lua/ai-military-draft.lua trim: the unhappiest and those badly
 missing friends, a drink or prayer first, then the least skilled at arms;
-never a squad leader, one who longs to fight, a squad out on orders or the
-training squad):
+never a squad leader, one who longs to fight (0.109.5: in a warlike fort, whose
+veterans stay, the recruits who long to train go last instead: `trim_longing_on`),
+a squad out on orders or the training squad):
 - begins once the soldiers are more than `trim_margin_min` (or
   `trim_margin_share` of the wanted number) over it, and once begun (a trim
   in the last `trim_continue_days`) goes on down to the wanted number, which
@@ -34,7 +35,7 @@ from __future__ import annotations
 from digest import _d
 from planner_core import TICKS_PER_DAY, _traits, abs_tick
 
-__all__ = ["trim_plan", "trimmed_since", "note_slider"]
+__all__ = ["green_left", "trim_plan", "trimmed_since", "note_slider"]
 
 
 def note_slider(s: dict, memory) -> None:
@@ -71,9 +72,10 @@ def _held_keen_lift(s: dict, memory, cfg: dict) -> bool:
 
 
 def trim_plan(s: dict, memory, cfg: dict, have: int, want: int, floor_: dict | None,
-              any_reach: bool, berserk_now: bool) -> dict:
+              any_reach: bool, berserk_now: bool, green: int | None = None) -> dict:
     """{count, why} to send `count` soldiers home now; {note} when the army is
-    over the wanted number but none go now (said); {} when nothing is to say."""
+    over the wanted number but none go now (said); {} when nothing is to say.
+    `green`: how many of them may go at all (green_left), None: not known."""
     over = have - want
     if over <= 0:
         return {}
@@ -97,6 +99,8 @@ def trim_plan(s: dict, memory, cfg: dict, have: int, want: int, floor_: dict | N
         return {"note": "a fight is under way: the extra soldiers go home once it is over"}
     if _held_keen_lift(s, memory, cfg):
         return {}     # (0.104.168) the keen lift raised the wanted number on purpose; said by the fill
+    if green is not None and green <= 0:        # (0.109.5) said, not asked of the bridge for ever
+        return {"note": "all of them are veterans or squad leaders, who are never sent home at this Militarism"}
     season_max = int(cfg.get("trim_season_max", 4))
     days = float(cfg.get("trim_season_days", 84))
     season = trimmed_since(memory, now, days)
@@ -107,5 +111,15 @@ def trim_plan(s: dict, memory, cfg: dict, have: int, want: int, floor_: dict | N
             return {"note": f"{season} sent home this season already (a squad's worth at most): the rest go "
                             "later in the year"}
         return {"note": f"{week} sent home this week already: a few more next week"}
-    count = min(over, int(cfg["max_trim_per_cycle"]), left)
+    count = min(over, int(cfg["max_trim_per_cycle"]), left, over if green is None else green)
     return {"count": count, "why": f"{season + count} of at most {season_max} this season"}
+
+
+def green_left(mil: dict, cfg: dict, have: int) -> int | None:
+    """(0.109.5) The soldiers a warlike fort's trim may take: all but the bridge's `skilled_ids` (the leaders,
+    the skilled, each squad's best three). None: not known. A crossbow squad's recruits aren't told apart
+    here: the bridge's refusal names them."""
+    ids = mil.get("skilled_ids")
+    if not cfg.get("trim_longing_on", True) or not isinstance(ids, list):
+        return None
+    return max(0, have - len(ids))
