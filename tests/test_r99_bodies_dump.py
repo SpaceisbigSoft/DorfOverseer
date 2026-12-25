@@ -138,6 +138,7 @@ def _():
     s = st()
     m = Memory()
     m.last_fired["disposal_outside"] = abs_tick(s) - 2 * CFG["disposal_outside_cooldown_ticks"]
+    m.ext["disposal"] = {"seen_on": {"gather_refuse_outside": abs_tick(s) - 1200}}       # (0.111: it was on, then somebody set it off)
     got, notes = disposal(s, m)
     assert "disposal_outside" not in got and any("left as you set it" in n and "from outside" in n for n in notes)
     m.last_fired["disposal_outside"] = abs_tick(s) - 10
@@ -187,7 +188,7 @@ def _():
 def _():
     from hold_classes import RULE_CLASS
     assert "disposal_outside" in RULE_CLASS
-    assert CFG["disposal_outside_cooldown_ticks"] == 28 * 1200
+    assert CFG["disposal_outside_cooldown_ticks"] == 2 * 1200      # (0.111 hands) a month held the rearm back
 
 
 # --- the fort's own forbidden dead in reach -----------------------------------------------

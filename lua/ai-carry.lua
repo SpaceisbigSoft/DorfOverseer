@@ -21,7 +21,10 @@
 --   loose_instruments    (0.109.5) hand-held instruments that lie in the fort and belong to no location yet
 --@module = true
 
-CARRY_MAX = 3
+--   (0.111) shop         {waiting, held, came, gone}: haul jobs for things that lie in a workshop. carry_first{shops = true}
+--                        asks for those too, last, up to SHOP_MAX in all. Fort B, 25 Dec: 296 finished goods in the shops,
+--                        25 tiles free, some 25 jobs at a time: DF drops one untaken after 1,000 ticks and makes it again
+CARRY_MAX, SHOP_MAX = 3, 6
 HOLD_DAYS = 7
 DAY = 1200
 HOSPITAL = {'powder', 'thread', 'cloth', 'splints', 'crutches', 'soap', 'buckets'}
@@ -32,7 +35,16 @@ TALLY = TALLY or {tried = 0, came = 0, gone = 0, plain = 0, plain_came = 0}
 
 local U = reqscript('ai-util')
 
-local RANK = {show = 8, goblets = 9, instruments = 9}
+local RANK = {show = 8, goblets = 9, instruments = 9, shop = 20}
+local STORE = {StoreItemInStockpile = true, StoreItemInBin = true, StoreItemInBarrel = true}
+
+local function in_shop(it)
+    local ok, yes = pcall(function()
+        local b = dfhack.items.getHolderBuilding(it)
+        return b ~= nil and b:getType() == df.building_type.Workshop
+    end)
+    return ok and yes == true
+end
 for i, k in ipairs(HOSPITAL) do RANK[k] = i end
 
 KINDS = {SPLINT = 'splints', CRUTCH = 'crutches', BUCKET = 'buckets', THREAD = 'thread', CLOTH = 'cloth', BAR = 'soap',
@@ -49,6 +61,7 @@ end
 -- another save's job numbers mean nothing here (ai-feat-built, on_load and on_unload)
 function forget()
     ASKED, SEEN, TALLY = {}, {}, {tried = 0, came = 0, gone = 0, plain = 0, plain_came = 0}
+    AWAY = {ids = {}}
 end
 
 -- {{j, id, what, item, x, y, z}}: every such job, taken ones with `taken`
@@ -66,13 +79,22 @@ function jobs()
                                    taken = dfhack.job.getWorker(j) ~= nil or nil})
             end)
         end
+        if STORE[t] then
+            pcall(function()
+                local it = j.items[0].item
+                if not in_shop(it) then return end
+                local x, y, z = dfhack.items.getPosition(it)
+                table.insert(out, {j = j, id = j.id, item = it.id, x = x, y = y, z = z, what = 'shop',
+                                   taken = dfhack.job.getWorker(j) ~= nil or nil})
+            end)
+        end
         link = link.next
     end
     return out
 end
 
 local function mark(e)
-    if not e.mark then e.mark = true; TALLY.tried = TALLY.tried + 1 end
+    if not e.mark then e.mark = true; if not e.shop then TALLY.tried = TALLY.tried + 1 end end
 end
 
 local function moved(e)
@@ -86,7 +108,7 @@ end
 local function follow(list)
     local now = {}
     for _, r in ipairs(list) do
-        local e = SEEN[r.id] or {item = r.item, x = r.x, y = r.y, z = r.z}
+        local e = SEEN[r.id] or {item = r.item, x = r.x, y = r.y, z = r.z, shop = r.what == 'shop' or nil}
         if r.j.flags.do_now and ASKED[r.id] then mark(e) end
         now[r.id] = e
     end
@@ -94,7 +116,12 @@ local function follow(list)
         if not now[id] then
             local ok, came = pcall(moved, e)
             came = ok and came
-            if e.mark then
+            if e.shop then             -- (a count of their own: DF drops these by itself, and that says nothing of a hospital's)
+                if e.mark then
+                    local k = came and 'shop_came' or 'shop_gone'
+                    TALLY[k] = (TALLY[k] or 0) + 1
+                end
+            elseif e.mark then
                 local k = came and 'came' or 'gone'
                 TALLY[k] = TALLY[k] + 1
             else
@@ -115,10 +142,15 @@ end
 function report()
     local list, t = jobs(), U.abs_tick()
     follow(list)
-    local out = {waiting = 0, by = {}, show = 0, held = 0, fresh_show = 0, away = 0}
+    local out = {waiting = 0, by = {}, show = 0, held = 0, fresh_show = 0, away = 0, shop = {waiting = 0, held = 0}}
     local away = AWAY.at and t >= AWAY.at and t - AWAY.at < HOLD_DAYS * DAY and AWAY.ids or {}
     for _, r in ipairs(list) do
-        if not r.taken then
+        if r.what == 'shop' then
+            if not r.taken and not away[r.id] then
+                out.shop.waiting = out.shop.waiting + 1
+                if young(r.id, t) then out.shop.held = out.shop.held + 1 end
+            end
+        elseif not r.taken then
             out.waiting = out.waiting + 1
             if away[r.id] then out.away = out.away + 1 end
             if r.what == 'show' then
@@ -128,7 +160,9 @@ function report()
             if young(r.id, t) then out.held = out.held + 1 end
         end
     end
-    for k, v in pairs(TALLY) do out[k] = v end
+    for k, v in pairs(TALLY) do
+        if k:find('^shop_') then out.shop[k:sub(6)] = v else out[k] = v end
+    end
     if next(out.by) == nil then out.by = nil end          -- (an empty table reaches Python as a list)
     return out
 end
@@ -136,9 +170,10 @@ end
 function carry_first(a)
     local t, list, away = U.abs_tick(), {}, {}
     local okg, groups = pcall(function() return reqscript('ai-builder').citizen_groups() end)
+    okg = okg and type(groups) == 'table' and next(groups) ~= nil      -- (nobody's place could be read: nothing is out of reach)
     for _, r in ipairs(jobs()) do
         local rank = RANK[r.what]
-        if rank and not r.taken then
+        if rank and not r.taken and (r.what ~= 'shop' or a.shops == true) then
             local ok, there = pcall(function()
                 return not r.j.flags.suspend and (not okg or groups[dfhack.maps.getWalkableGroup(xyz2pos(r.x, r.y, r.z))] ~= nil)
             end)
@@ -155,20 +190,21 @@ function carry_first(a)
         -- a display's job is the shortest-lived: DF drops an untaken one and makes it again
         local ps, qs = p.what == 'show' and p.n == 0, q.what == 'show' and q.n == 0
         if ps ~= qs then return ps end
+        if (p.what == 'shop') ~= (q.what == 'shop') then return q.what == 'shop' end
         if p.young ~= q.young then return p.young end
         if p.n ~= q.n then return p.n < q.n end
         if p.rank ~= q.rank then return p.rank < q.rank end
         return p.id < q.id
     end)
     local take, names = {}, {}
-    for i = 1, math.min(#list, CARRY_MAX) do take[i], names[i] = list[i].j, list[i].what end
+    for i = 1, math.min(#list, a.shops == true and SHOP_MAX or CARRY_MAX) do take[i], names[i] = list[i].j, list[i].what end
     local r = reqscript('ai-feat-donow').want('stores', take, {whole = true, dry = a.dry_run == true or nil})
     if not a.dry_run then
         for i = 1, #take do
             local e = list[i]
             if not e.young then ASKED[e.id] = {n = e.n + 1, at = t} end
             if e.j.flags.do_now then              -- (now: it may be done before the next report)
-                SEEN[e.id] = SEEN[e.id] or {item = e.item, x = e.x, y = e.y, z = e.z}
+                SEEN[e.id] = SEEN[e.id] or {item = e.item, x = e.x, y = e.y, z = e.z, shop = e.what == 'shop' or nil}
                 mark(SEEN[e.id])
             end
         end

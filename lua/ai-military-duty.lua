@@ -270,7 +270,8 @@ end
 function zone_squads(b)
     local squads, left = {}, nil
     for _, info in ipairs(b.squad_room_info) do
-        if room_trains(info) then table.insert(squads, info.squad_id)
+        local okf, lent = pcall(function() return reqscript('ai-feat-bench_crew').freed(info.squad_id, b.id) end)   -- (0.111 hands) its month of work: still its room
+        if room_trains(info) or (okf and lent == true) then table.insert(squads, info.squad_id)
         else left = left or {}; table.insert(left, info.squad_id) end
     end
     return squads, left

@@ -26,6 +26,7 @@ CONFIG = {
     "health_turn_on": True, "health_turn_days": 168, "health_turn_out_days": 84,     # lighter days that don't help end (planner_stress_years)
     "health_caps_on": True, "health_dead_max": 200,             # what only grows: the dead on the active list, webs nobody can fetch
     "minds_turn_cooldown_ticks": 7 * TICKS_PER_DAY,
+    "health_bodies_dry_days": 3,
     "bodies_clear_cooldown_ticks": 600, "bodies_dump_cooldown_ticks": 28 * TICKS_PER_DAY,
     "wounded_first_cooldown_ticks": 150, "mood_keep_cooldown_ticks": TICKS_PER_DAY,
 }
@@ -56,8 +57,9 @@ def bodies_rule(s, ctx, proposals, notes) -> None:
     on = _on(ctx, "health_bodies_on")
     days = max(3, _num(ctx.cfg.get("health_bodies_days")) or 14)
     indoor = max(1, _num(ctx.cfg.get("health_bodies_indoor_days")) or 3)
-    if isinstance(b.get("on"), bool) and (b["on"] != on or on and "days" in b and (b["days"], b.get("indoor_days")) != (days, indoor)):
-        proposals.append(Proposal("bodies_mode", {"type": "bodies_mode", "on": on, **({"days": days, "indoor_days": indoor} if on else {})},
+    dry = max(0, _num(ctx.cfg.get("health_bodies_dry_days", 3)) or 0)     # (0.111 hands) a shop's dry waste; 0: as the rest
+    if isinstance(b.get("on"), bool) and (b["on"] != on or on and "days" in b and ((b["days"], b.get("indoor_days")) != (days, indoor) or b.get("dry_days", dry) != dry)):
+        proposals.append(Proposal("bodies_mode", {"type": "bodies_mode", "on": on, **({"days": days, "indoor_days": indoor, **({"dry_days": dry} if "dry_days" in b else {})} if on else {})},
                                   "the bridge's look after the dead lying about follows the setting health_bodies_on", 5))
     if not on:
         return

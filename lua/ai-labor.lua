@@ -720,7 +720,26 @@ end
 SKILLED = 3                -- df.skill_rating Competent
 -- (0.105.48, A2-5) the labour of a workshop's skill-less jobs (53.17: stone
 -- furniture is the stone carver's; MASON builds walls)
-JOB_SHOP_LABOR = {Masons = 'STONE_CARVER', Carpenters = 'CARPENTER'}
+JOB_SHOP_LABOR = {Masons = 'STONE_CARVER', Carpenters = 'CARPENTER', Leatherworks = 'LEATHER', Clothiers = 'CLOTHESMAKER',
+                  MetalsmithsForge = 'FORGE_FURNITURE', MagmaForge = 'FORGE_FURNITURE'}
+-- (0.111) bolts and crafts: DF names one skill for each material (skill_wood, skill_stone, skill_metal) and none for the
+-- job, so no report said whose work they were. B, 25 Dec: a wooden bolts job stood 28 days, asked first at 19, "for want
+-- of hands", without a labour or a number of holders beside it.
+local function material_labor(job, kind)
+    local a, key = df.job_type.attrs[job.job_type], nil
+    if kind == 'MetalsmithsForge' or kind == 'MagmaForge' then key = 'skill_metal'
+    elseif kind == 'Craftsdwarfs' then
+        local c = job.material_category
+        if c and (c.bone or c.shell or c.horn or c.tooth) then return df.unit_labor.BONE_CARVE end
+        local item
+        pcall(function() item = df.item_type[job.job_items.elements[0].item_type] end)
+        if c and c.wood or item == 'WOOD' then key = 'skill_wood'
+        elseif job.mat_type == 0 or item == 'BOULDER' then key = 'skill_stone' end
+    end
+    local sk = key and a[key]
+    local l = sk and sk >= 0 and df.job_skill.attrs[sk].labor
+    return l and l >= 0 and l or nil
+end
 local REACTION_LABOR
 
 local REACTION_SKILL
@@ -787,6 +806,8 @@ function job_labor(job)
         local b = dfhack.job.getHolder(job)
         return b and df.workshop_type[b.type] or nil
     end)
+    local okm, ml = pcall(material_labor, job, okh and kind or nil)
+    if okm and ml then return ml end
     if okh and kind and JOB_SHOP_LABOR[kind] then return df.unit_labor[JOB_SHOP_LABOR[kind]] end
     return nil
 end
@@ -835,7 +856,12 @@ function waiting_work(limit)
                                 detail = wd and tostring(wd.name) or nil, mode = mode})
         end
     end
-    table.sort(rows, function(a, b) return a.jobs > b.jobs end)
+    -- (0.111) work nobody at all can do first, hauling last (ai-hauling counts it): past the limit nobody was put on it
+    local function place(r) return r.holders == 0 and 0 or tostring(r.labor):find('^HAUL_') and 2 or 1 end
+    table.sort(rows, function(a, b)
+        if place(a) ~= place(b) then return place(a) < place(b) end
+        return a.jobs > b.jobs
+    end)
     local out = {}
     for i = 1, math.min(limit or 12, #rows) do out[i] = rows[i] end
     return out
@@ -1072,6 +1098,11 @@ end
 -- cavern water); 26 had fishing as their best skill and 4 of the 8 miserable
 -- were fisherdwarves, alone at the water for days, missing friends, crafts
 -- and prayer. Those breaking down (stress category 1 or worse) are never kept.
+local function gone(u)
+    local ok, dead = pcall(function() return dfhack.units.isDead(u) end)
+    return ok and dead == true
+end
+
 function trim(job, keep, dry_run, txt)
     local J = job_spec(job)
     if not J or not JOBS[job] then return {ok = false, rejected = true, error = 'unknown job: ' .. tostring(job)} end
@@ -1086,7 +1117,7 @@ function trim(job, keep, dry_run, txt)
     local calm, all = {}, {}
     for _, id in ipairs(ids_of(wd)) do
         local u = df.unit.find(id)
-        if u then
+        if u and not gone(u) and grown(u) and not in_squad(u) then      -- (0.111) the dead and the drafted hold no place
             local okc, cat = pcall(dfhack.units.getStressCategory, u)
             local noble = false
             pcall(function() noble = #dfhack.units.getNoblePositions(u) > 0 end)
@@ -1253,7 +1284,8 @@ function trim_gathering(keep, dry_run)
                 unmarked = unmarked + 1
             end
         end)
-        if pcall(dfhack.job.removeJob, j) then done = done + 1 end
+        local okr, gone = pcall(dfhack.job.removeJob, j)
+        if okr and gone ~= false then done = done + 1 end
     end
     if done == 0 then return {ok = false, error = 'the game would not cancel the gathering jobs'} end
     return {ok = true, jobs = #jobs + zoned, cancelled = done, left = #jobs + zoned - done,

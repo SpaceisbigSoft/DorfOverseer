@@ -321,13 +321,16 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
             notes.append(f"a siege is on: the {fb.get('total')} forbidden items wait until it is over")
         return
 
+    from planner_refuse_again import refuse_again
     st_ = _d(_d(s.get("dead")).get("standing"))
     unburied = _d(s.get("dead")).get("unburied")
     # 1. the game's refuse order: the haulers take corpses and remains to the refuse pile.
     # The dead-items orders stay as they are (the rules below unforbid instead)
     key = _standing_key(st_, "gather_refuse")
+    if key is not None:
+        again = refuse_again(s, cfg, memory, now, "gather_refuse", bool(st_.get(key)), last("disposal_orders"))
     if key is not None and not st_.get(key):
-        if last("disposal_orders") is None:
+        if last("disposal_orders") is None or again:
             proposals.append(Proposal("disposal_orders", {"type": "set_standing_orders", "orders": {key: 1}},
                                       "the game's standing order to gather refuse is off, so corpses and remains "
                                       "lie where they fell: switch it on", 6))
@@ -357,6 +360,9 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
         without a position counts as near."""
         if s.get("civ_alert") is True:
             return True
+        n = dis.get("marked_dump_danger")            # (0.111) one beside a thing to be fetched, however far the dump is
+        if isinstance(n, int) and n > 0:
+            return True
         tiles = cfg.get("disposal_outside_danger_tiles", 40)
         zones = [z for z in _l(dis.get("dump_zones")) if isinstance(z, dict)
                  and all(isinstance(z.get(k), int) for k in ("x", "y", "z"))]
@@ -381,6 +387,7 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     reach = _outside_danger(s, dis, cfg)
     t_on, t_off = last("disposal_outside"), last("disposal_outside_off")
     ai_on = t_on is not None and (t_off is None or t_off < t_on)
+    again_out = okey is not None and refuse_again(s, cfg, memory, now, "gather_refuse_outside", bool(st_.get(okey)), t_on)
     if okey is not None and st_.get(okey) and ai_on and (reach or out_n == 0):
         proposals.append(Proposal("disposal_outside_off", {"type": "set_standing_orders", "orders": {okey: 0}},
                                   ("a danger can reach the dwarves" if reach else
@@ -391,7 +398,7 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
             and any(isinstance(z, dict) for z in _l(dis.get("dump_zones")))):
         # (merge) after the AI's own switch-off, two days clear before on again: a danger
         # seen and gone each cycle doesn't flip the order every cycle
-        if t_on is None or (t_off is not None and t_off >= t_on
+        if t_on is None or again_out and (t_off is None or t_off < t_on) or (t_off is not None and t_off >= t_on
                             and not 0 <= now - t_off < cfg.get("disposal_outside_rearm_ticks", 600)):
             proposals.append(Proposal("disposal_outside", {"type": "set_standing_orders", "orders": {okey: 1}},
                                       f"{out_n} items marked for the garbage dump lie outside and the game's "
@@ -444,7 +451,8 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
         else:
             most = min(cfg["disposal_melt_max"], DISPOSAL_ACTION_MAX)
             proposals.append(Proposal("disposal_melt", {"type": "mark_melt", "max": most, "keep_masterwork": True,
-                                                         "keep_enemy_gear": keep_enemy},
+                                                         "keep_enemy_gear": keep_enemy,
+                                                         **({"player_items": True} if player_items else {})},
                                       (f"{metal} worn or enemy metal items lie loose" if meltable is not None
                                        else f"{metal} metal items lie forbidden")
                                       + f": mark up to {most} surplus or worn ones to "
@@ -491,7 +499,7 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
             notes.append("worn clothes rot away this cycle (the game runs slowly): nothing marked for the dump")
         else:
             most = min(cfg["disposal_dump_max"], DISPOSAL_ACTION_MAX)
-            proposals.append(Proposal("disposal_dump", {"type": "mark_dump", "reasons": dump_why, "max": most},
+            proposals.append(Proposal("disposal_dump", {"type": "mark_dump", "reasons": dump_why, "max": most, **({"player_items": True} if player_items else {})},
                                       f"{worn} worn clothes and other junk lie about"
                                       + (f" ({reason.get('other_dead')} with the enemy's and animals' dead)"
                                          if "other_dead" in dump_why and reason.get("other_dead") else "")

@@ -309,6 +309,7 @@ local function pass(ctx, st, now)
         if not ok then what, why = nil, 'unread' end
         if not what then out.left[why] = (out.left[why] or 0) + 1 return end
         local row = {it = it, kind = kind, x = x, y = y, z = z, place = tile(x, y, z) or '?'}
+        row.dry_shop = what == 'wait' and dry(it, kind) and not useful(it, kind) and not U.on_ground(it)
         local at = tonumber(st.seen[key])
         if what ~= 'unmark' and (at or n < SEEN_MAX) then
             if not at then n = n + 1 end
@@ -333,14 +334,25 @@ local function changed(a, b)
     return false
 end
 
+-- (0.111) Skulls, hooves and other dry waste of no use in a workshop: it harms nobody but clutters the bench, and its dump
+-- jobs stood before the haulers for a fortnight and none was taken (A and B, 25 Dec: 63 and 62 of 66 marks, all in one
+-- shop; in the first game of 0.110 all 49 crumbled after 14 days, none hauled). It goes after DRY_DAYS.
+local function shop_waste(row)
+    return DRY_DAYS and row.dry_shop == true
+end
+
 local function due(row, days, indoor_days)
     if row.days == nil then return false end
+    if shop_waste(row) and row.days >= DRY_DAYS then return true end
     return row.days >= (row.place == 'indoors' and not dry(row.it, row.kind) and indoor_days or days)
 end
 
+DRY_DAYS = nil                  -- set by limits() from the config's (health_bodies_dry_days); nil: as the rest
 DAYS, INDOOR_DAYS = 14, 3        -- until bodies_mode brings the config's (kept in the save)
 
 local function limits(st, a)
+    local dry_days = math.tointeger(tonumber(a and a.dry_days) or tonumber(st.dry_days))
+    DRY_DAYS = dry_days and dry_days > 0 and dry_days or nil
     return math.max(3, math.tointeger(tonumber(a and a.days) or tonumber(st.days)) or DAYS),
            math.max(1, math.tointeger(tonumber(a and a.indoor_days) or tonumber(st.indoor_days)) or INDOOR_DAYS)
 end
@@ -363,7 +375,7 @@ function report()
     local ctx, held = context(), asked()
     local days, indoor = limits(st)
     local p = pass(ctx, st, now)
-    local out = {on = true, days = days, indoor_days = indoor, marked = #p.wait, unmark = #p.unmark, mark = #p.mark, left = p.left, places = {},
+    local out = {on = true, days = days, indoor_days = indoor, dry_days = DRY_DAYS or 0, marked = #p.wait, unmark = #p.unmark, mark = #p.mark, left = p.left, places = {},
                  parts = p.parts, jobs = 0, taken = 0, first = 0, rot = 0, oldest_days = 0, indoors3 = 0, over14 = 0,
                  dumps = {}, reach = 0, list = {}, capped = p.capped, rotted = tonumber(st.rotted) or 0}
     local okj, jobs = pcall(dump_jobs)
@@ -477,11 +489,12 @@ function clear(a)
     return res
 end
 
--- bodies_mode{on, days, indoor_days}
+-- bodies_mode{on, days, indoor_days, dry_days}
 function mode(a)
     if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'bodies_mode: on is true or false'} end
     local st = state()
     st.days, st.indoor_days = limits(st, a)
+    st.dry_days = a.dry_days ~= nil and math.max(0, math.tointeger(tonumber(a.dry_days)) or 0) or st.dry_days
     st.off = not a.on and true or nil
     U.site_put(KEY, st)
     if not a.on then pcall(function() reqscript('ai-feat-donow').want('bodies', {}, {whole = true}) end) end

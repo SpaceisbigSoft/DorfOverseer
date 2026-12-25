@@ -13,6 +13,13 @@ run200, 24 Dec: 331 of 645 cancelled orders had a job waiting at a bench that 26
           the army or joins it, so the workers' 45% floor (planner_army_size) is as it was. Never with an enemy in reach,
           under the alarm, in the week after a danger, nor so that under half the armed squads train.
 Both under `orders_hands_on`; `orders_crew_on` and `orders_turns_on` for one alone.
+
+(0.111) The first game, B, 25 Dec: "mason 1442" was smoothing (STONECUTTER), and two of the three places went to it for 32
+days while the smith waited three days for his and wooden bolts, milking and shearing had no trade at all.
+  crew more  `orders_crew_more_on`: a crafter and a farmhand too, and behind the cook the trade that waited longest.
+  haulers    `orders_haulers_on`: one to three who only haul, beside the eighth, while HAUL_MANY haul jobs wait and no hauler
+             is free for `orders_crew_days`; let go when under HAUL_FEW wait for `orders_crew_idle_days`.
+  work       `orders_turns_work_on` (OFF: no game has shown it): a squad on its month of work has no room to drill in.
 """
 
 from __future__ import annotations
@@ -26,17 +33,25 @@ CONFIG = {
     "orders_crew_on": True,
     "orders_crew_days": 2,          # a trade's jobs untaken so long before it gets hands of its own
     "orders_crew_idle_days": 14,    # no job of the trade for so long before one goes
+    "orders_crew_more_on": True,
+    "orders_haulers_on": True,
+    "orders_turns_work_on": False,
     "orders_turns_on": True,
     "orders_turns_quiet_days": 7,   # no danger for so long before a squad stands its month at the benches
 }
 TRADES = {
     "cook": ("COOK", "BREWER"),
     "smith": ("FORGE_WEAPON", "FORGE_ARMOR", "FORGE_FURNITURE", "METAL_CRAFT", "SMELT", "BURN_WOOD"),
-    "mason": ("STONE_CARVER", "STONECUTTER", "STONE_CRAFT", "MECHANIC"),
+    "mason": ("STONE_CARVER", "STONE_CRAFT", "MECHANIC"),
     "weaver": ("WEAVER", "CLOTHESMAKER", "PROCESS_PLANT", "LEATHER", "TANNER", "SPINNER"),
+    "crafter": ("WOOD_CRAFT", "BONE_CARVE"),
+    "farmhand": ("MILK", "SHEARER", "MILLER", "MAKE_CHEESE"),
 }                                   # as in the Lua file
 CREW_MANY, CREW_MOST = 4, 2
 CREW_HANDS, CREW_SHARE = 14, 8
+MORE = ("crafter", "farmhand")
+HAULER = "hauler"
+HAUL_MANY, HAUL_FEW, HAUL_SHOPS = 40, 15, 10
 CREW_BIG = 30                       # grown hands from which a trade may have a second
 
 
@@ -74,8 +89,12 @@ def crew_wanted(s: dict, memory, cfg: dict) -> dict | None:
     b = memory.ext.setdefault(BOOK, {})
     since, gone = b.setdefault("wait", {}), b.setdefault("quiet", {})
     want = {}
+    more = cfg.get("orders_crew_more_on", True)
     for t, (there, waiting) in _trade_jobs(s).items():
         cur = _int(was.get(t)) or 0
+        if t in MORE and not (more and t in was):       # switched off, or an older bridge
+            want[t] = 0
+            continue
         for book, yes in ((since, waiting > 0), (gone, there == 0)):
             at = _int(book.get(t))
             if not yes:
@@ -90,13 +109,40 @@ def crew_wanted(s: dict, memory, cfg: dict) -> dict | None:
             gone[t] = now
         want[t] = min(CREW_MOST, ask)
     room = 0 if n < CREW_HANDS - (2 if any(was.values()) else 0) else max(1, n // CREW_SHARE)
-    order = sorted(_first(s, cfg), key=lambda t: not _int(was.get(t)))      # (who stands at a bench stays: no swaps at 20 bars)
+    line = _first(s, cfg)
+    if more:                                            # the cook first, then who waited longest
+        line = [line[0]] + sorted(line[1:] + list(MORE), key=lambda t: since.get(t, now))
+    order = sorted(line, key=lambda t: not _int(was.get(t)))      # (who stands at a bench stays: no swaps at 20 bars)
     one = {t: 0 for t in TRADES}
     for step in (1, 2):                                 # each its first before any its second
         for t in order:
             if want[t] >= step and room > 0:
                 one[t], room = step, room - 1
-    return one
+    if HAULER in was:
+        one[HAULER] = _haulers(s, cfg, n, _int(was.get(HAULER)) or 0, since, gone, now)
+    return {t: k for t, k in one.items() if t in was or t not in MORE}
+
+
+def _haulers(s: dict, cfg: dict, n: int, cur: int, since: dict, gone: dict, now: int) -> int:
+    h = _d(s.get("hauling"))
+    shops = _int(_d(_d(s.get("carry")).get("shop")).get("waiting")) or 0     # things that lie in the workshops
+    wait, idle = _int(_d(h.get("backlog")).get("waiting")), _int(_d(h.get("haulers")).get("idle_any"))
+    if not cfg.get("orders_haulers_on", True) or n < CREW_HANDS - (2 if cur else 0):
+        return 0
+    if wait is None:
+        return cur
+    for book, yes in ((since, (wait >= HAUL_MANY or shops >= HAUL_SHOPS) and not idle), (gone, wait < HAUL_FEW and shops < HAUL_SHOPS // 2)):
+        if not yes:
+            book.pop(HAULER, None)
+        elif not isinstance(book.get(HAULER), int) or book[HAULER] > now:
+            book[HAULER] = now
+    most = 1 + (n >= 24) + (n >= 40)
+    if HAULER in since and now - since[HAULER] >= int(cfg.get("orders_crew_days", 2)) * TICKS_PER_DAY:
+        return most
+    if cur and HAULER in gone and now - gone[HAULER] >= int(cfg.get("orders_crew_idle_days", 14)) * TICKS_PER_DAY:
+        gone[HAULER] = now
+        return cur - 1
+    return min(cur, most)
 
 
 def crew_rule(s: dict, ctx, proposals: list, notes: list) -> None:
@@ -107,7 +153,7 @@ def crew_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     was = _d(_d(s.get("bench_crew")).get("want"))
     if not (on(cfg) and cfg.get("orders_crew_on", True)):
         if any(_int(v) for v in was.values()):
-            proposals.append(Proposal("bench_crew", {"type": "bench_crew", **{t: 0 for t in TRADES}},
+            proposals.append(Proposal("bench_crew", {"type": "bench_crew", **{t: 0 for t in was}},
                                       "the fixed hands at the benches are switched off: back to all their work", 3))
         return
     if s.get("civ_alert") is True:
@@ -117,6 +163,9 @@ def crew_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     jobs = _trade_jobs(s)
     text = ", ".join(f"{n} {t}{'s' if n > 1 else ''}" for t, n in want.items() if n) or "nobody"
+    carry = _int(_d(_d(s.get("hauling")).get("backlog")).get("waiting"))
+    if carry and want.get(HAULER, 0) != (_int(was.get(HAULER)) or 0):
+        jobs[HAULER] = (carry, carry)
     proposals.append(Proposal("bench_crew", {"type": "bench_crew", **want},
                               f"jobs waiting for hands: {', '.join(f'{t} {w}' for t, (_a, w) in jobs.items() if w) or 'none'}: "
                               f"{text} at the benches and at no other work", 4))
@@ -129,6 +178,8 @@ def turn_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     from planner_gear_state import ai_squad_ids, armed_of, gear_mem, is_ready, rest_routine, resting
     m, cfg = ctx.memory, ctx.cfg
     mil = _d(s.get("military"))
+    if m is not None:
+        _free_rule(s, m, cfg, _l(mil.get("squads")), proposals)
     if (m is None or not on(cfg) or not cfg.get("orders_turns_on", True) or _d(s.get(BOOK)).get("luxury_waits") is not True
             or not player_rules(s)["train_squads"] or "military" in _d(s.get("_errors")) or s.get("civ_alert") is True):
         return
@@ -155,6 +206,36 @@ def turn_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     q = min(can, key=lambda q: (_int(last.get(str(q["id"]))) or 0, -(_int(q.get("members")) or 0), q["id"]))
     d = _d(s.get(BOOK))
-    proposals.append(Proposal("bench_turn", {"type": "squad_routine", "squad_id": q["id"], "routine": rest},
+    proposals.append(Proposal("bench_turn", {"type": "squad_routine", "squad_id": q["id"], "routine": rest, **({"work": True} if work_on(cfg) else {})},
                               f"{d.get('waiting')} jobs wait at the benches for {d.get('hands')} civilians: {q.get('name') or 'a squad'} "
                               f"({q.get('members')}) works a month in uniform ({rest}), then trains again", 4))
+
+
+def work_on(cfg) -> bool:
+    return bool(on(cfg) and cfg.get("orders_turns_work_on", False))
+
+
+def record(action: dict, reply: dict, memory, now: int) -> None:
+    """A squad sent to work a month (not one that rests: planner's war_leisure sends those to the taverns)."""
+    if memory is not None and action.get("type") == "squad_routine" and action.get("work") and _d(reply).get("ok") is True:
+        memory.ext.setdefault(BOOK, {}).setdefault("turns", {})[str(action.get("squad_id"))] = now
+
+
+def _free_rule(s: dict, m, cfg: dict, squads: list, proposals: list) -> None:
+    """Its room to drill in is lent out for the month: the bridge gives it back by itself once it is off Ready."""
+    from planner_core import Proposal
+    from planner_gear_state import is_ready
+    turns = _d(_d(m.ext.get(BOOK)).get("turns"))
+    by = {str(q.get("id")): q for q in squads if isinstance(q, dict)}
+    for k, at in list(turns.items()):
+        if k not in by or at > abs_tick(s) or not is_ready(by[k].get("routine")) and abs_tick(s) - at > TICKS_PER_DAY:
+            turns.pop(k)
+    sec = _d(s.get("bench_crew"))
+    if not work_on(cfg) or "ready" not in sec or s.get("civ_alert") is True:
+        return
+    for k in turns:
+        if is_ready(by[k].get("routine")) and by[k]["id"] not in _l(sec.get("freed")):
+            proposals.append(Proposal("bench_free", {"type": "bench_free", "squad_id": by[k]["id"]},
+                                      f"{by[k].get('name') or 'a squad'} works this month: no room to drill in meanwhile, "
+                                      "or its men drill alone and take no job", 4))
+            return
