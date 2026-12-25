@@ -331,7 +331,7 @@ def matchup(t, squads: list, factor=None, inside: bool = False) -> tuple[float, 
 # fire breather: crossbows only; a great danger whose abilities the AI can't
 # read). An enemy all wounded or falling back lowers the bar; a group apart
 # from the main body (stragglers, a rearguard, one wandering invader) is a
-# strike of its own; a siege that lasts (`siege_wait_max_days`), a shelter
+# strike of its own; a siege that lasts (`siege_wait_max_days`, 0.109.5: at good odds only), a shelter
 # short of drink or food, thirst deaths or the unhappy share rising end the
 # wait (an all-out attack); the losses guard (a third lost, half wounded)
 # still calls the squads back. Every decision says why.
@@ -487,9 +487,11 @@ def siege_days(s: dict, memory) -> float:
     return max(0, abs_tick(s) - since) / TICKS_PER_DAY
 
 
-def all_out(s: dict, memory, cfg: dict) -> str:
+def all_out(s: dict, memory, cfg: dict, ratio=None, ids=()) -> str:
     """Why the wait is over ("" while it isn't): the siege has lasted
-    `siege_wait_max_days`; the shelter is short of drink or food (its last
+    `siege_wait_max_days` and (0.109.5, planner_siege_hold) the odds are good
+    (`ratio`: every squad together against the enemies `ids`; not given: the
+    days end nothing); the shelter is short of drink or food (its last
     fill, with the alarm up); citizens died of thirst during it; the unhappy
     share rose `siege_unhappy_rise` since it began, to `siege_unhappy_min` at
     least. Then every able squad goes, militia and crossbows too."""
@@ -505,15 +507,21 @@ def all_out(s: dict, memory, cfg: dict) -> str:
     if isinstance(let, int) and since <= let < abs_tick(s):
         days = (abs_tick(s) - let) / TICKS_PER_DAY
     wait = float(cfg.get("siege_wait_max_days", 4))
-    if days >= wait:
+    from planner_siege_hold import days_count, worn_on
+    why = worn_on(s, rec, cfg, _worn(s, memory, cfg, rec))
+    if why:
+        return why
+    if days >= wait and days_count(s, rec, cfg, ratio, ids):
         return f"the siege has lasted {days:.1f} days ({wait:g} at most before the squads go out)"
-    sup = _d(getattr(memory, "shelter_supply", None)) if memory is not None else {}
-    if s.get("civ_alert") is True:
-        short = [str(sup[k]) for k in ("no_water", "drink_short", "no_food") if sup.get(k)]
-        if sup.get("dry") and not short:
-            short = ["no drink in the shelter"]
-        if short:
-            return f"the shelter runs short ({'; '.join(short)[:80]})"
+    return ""
+
+
+def _worn(s: dict, memory, cfg: dict, rec: dict) -> str:
+    """The fort can't hold on ("" if it can): short of drink or food, dead of thirst, the mood."""
+    from planner_siege_hold import fort_short
+    since, short = rec["since"], fort_short(s, memory, cfg)
+    if short:
+        return short
     dead = [d for d in _l(_d(s.get("thirst")).get("deaths"))
             if isinstance(d, dict) and isinstance(d.get("tick"), int) and d["tick"] >= since
             and d.get("reason") != "insane"]       # (0.105.110) an insane dwarf never drinks: no word on the shelter

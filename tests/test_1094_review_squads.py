@@ -113,10 +113,10 @@ def _():
     # nobody asks to talk any more: four days at the gate as in any siege, then the wait is over as before
     from planner_matchup import all_out
     f.cycle(12, SC.army(30, 150))
-    assert not all_out(f.s, f.m, CFG) and f.m.holdfast["siege"]["let_be"]
+    assert not all_out(f.s, f.m, CFG, 1.3, [7000]) and f.m.holdfast["siege"]["let_be"]
     for d in quarters(12.25, 16.25):
         f.cycle(d, SC.army(30, 150))
-    assert "the siege has lasted" in all_out(f.s, f.m, CFG)
+    assert "the siege has lasted" in all_out(f.s, f.m, CFG, 1.3, [7000])     # (0.109.5) at good odds
 
 
 @test("three squads fall back beaten: the one kept home doesn't go at thirty alone in the same cycle")
@@ -182,7 +182,11 @@ def _():
             q.update(at="free")
         f.m.claims["squads"]["14"].update(what=what, rule=rule)
         f.m.holdfast["siege"]["since"] -= 5 * 1200
-        f.cycle(0.1, SC.army(30, 150))
+        CFG["siege_hold_on"] = False                     # (0.109.5: with it on those at the gate go too)
+        try:
+            f.cycle(0.1, SC.army(30, 150))
+        finally:
+            CFG["siege_hold_on"] = True
         assert ("post" in f.now() or "kill" in f.now()) == goes, (what, f.now())
 
 
