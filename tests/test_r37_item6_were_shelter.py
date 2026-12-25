@@ -202,7 +202,8 @@ def _():
     body = acts[i:acts.index("\nend\n", i)]
     assert "a.kind == 'were_cells' and a.dry_run ~= true" in body
     assert "reqscript('ai-society').were_cells_to_shelter(false)" in body
-    soc = (LUA_DIR / "ai-society.lua").read_text(encoding="utf-8")
+    soc = ((LUA_DIR / "ai-society.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA_DIR / "ai-society-fill.lua").read_text(encoding="utf-8"))
     assert soc.count("pcall(add_were_cells, b, ") == 2
     assert "r.were_tiles, r.were_excluded = info.were_tiles, info.were_excluded" in soc
     # only the were_cells levels: open_levels names the kind

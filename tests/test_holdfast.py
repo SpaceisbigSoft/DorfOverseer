@@ -294,7 +294,8 @@ def _():
 
 @test("lua: ai-society's shelter margins count a door-only gate open while a destroyer is on the map")
 def _():
-    src = (ROOT / "lua" / "ai-society.lua").read_text(encoding="utf-8")
+    src = ((ROOT / "lua" / "ai-society.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-society-fill.lua").read_text(encoding="utf-8"))
     assert "if dgroups and door_only(e) then return false end" in src
     assert "function door_only(e)" in src
 

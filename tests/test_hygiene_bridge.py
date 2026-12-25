@@ -309,7 +309,7 @@ def _():
       env.WALKS = walks
       return env
     """, (LUA_DIR / "ai-society.lua").read_text(encoding="utf-8"),
-        L.table_from({p: (LUA_DIR / (p + ".lua")).read_text(encoding="utf-8") for p in ("ai-society-animals", "ai-society-needs", "ai-society-posts")}))
+        L.table_from({p: (LUA_DIR / (p + ".lua")).read_text(encoding="utf-8") for p in ("ai-society-fill", "ai-society-animals", "ai-society-needs", "ai-society-posts")}))
     r = S.pasture_report()
     assert S.WALKS.n == 1, S.WALKS.n
     old_needs, old_ai = S.pasture_needs(), S.ai_pastures()
