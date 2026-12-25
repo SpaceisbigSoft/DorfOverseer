@@ -128,7 +128,7 @@ function water_reach_words(kinds, from)
     local best
     for _, b in ipairs(w.bodies or {}) do
         local n = b.nearest
-        if kinds[b.kind] and type(n) == 'table' and n.x and n.y and n.z then
+        if kinds[b.kind] and type(n) == 'table' and n.x and n.y and n.z and (tonumber(b.salt_share) or 0) < 50 then   -- (0.112) the sea is no pond
             for _, f in ipairs(from) do
                 local d = math.max(math.abs(n.x - f.x), math.abs(n.y - f.y))
                 if not best or d < best.d then best = {d = d, n = n, kind = b.kind} end

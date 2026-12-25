@@ -693,6 +693,7 @@ end
 -- ask: {want = {..}, seed = a number or word (else drawn once a founding), share = {i, n}}
 function stair_site(ask, dry_run)
     ask = type(ask) == 'table' and ask or {}
+    pcall(function() reqscript('ai-ice').ICE_GROUND_ON = ask.ice ~= false end)       -- (0.112) stairsite_ice_on
     local rec = seed_record()
     local job = SITE_JOB
     if job and (job.map ~= map_key() or (rec and math.tointeger(tonumber(rec.seed)) ~= job.seed)

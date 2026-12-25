@@ -29,6 +29,8 @@ CONFIG = {
     "stairsite_seed": 0,        # 0: the fort's own seed (brain/fort_seed.py); else forts with the same number choose alike
     "stairsite_rough": True,    # hillsides and woods judged as they are (0.109 u4); False: any slope or tree counts against
     "stairsite_nature": True,   # the volcano, river or cliff near the stair becomes part of the fort (brain/nature.py)
+    "stairsite_shallow_on": True,   # (0.112) an aquifer under the whole embark: a stair of 1-3 levels in the dry soil over it
+    "stairsite_ice_on": True,       # (0.112) the ice of a glacier is ground (it never melts there); False: no fort on one
 }
 # as lua/ai-builder-stairsite.lua SITE_WANT
 WANT = {"near": 1.5, "water": 1.0, "soil": 0.8, "trees": 0.5, "rock": 0.5, "deep": 1.2, "ore": 0.3, "room": 0.8,
@@ -111,5 +113,9 @@ def ask_filter(s, ctx, proposals, notes) -> None:
         for key in ("rough", "nature"):
             if cfg.get("stairsite_" + key, True) is False:
                 ask[key] = False
+        if cfg.get("stairsite_shallow_on", True):
+            ask["shallow"] = True
+        if cfg.get("stairsite_ice_on", True) is False:
+            ask["ice"] = False
         p.action = dict(p.action, site=ask)
         p.reason += "; the place is chosen from the whole embark, by what this fort wants most"
