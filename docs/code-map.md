@@ -313,3 +313,6 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.111) `brain/planner_wells_parts.py` | (0.111 reserve) What a new well really still lacks |
 | (0.111) `lua/ai-lake-cistern-seal.lua` | (0.111) The reserve's last steps: once it is full, the way to the lake walled up from the inside |
 | (0.111) `lua/ai-minds-why.lua` | ai-minds-why (0.111, 10.1): what keeps the few unhappy for years |
+| (0.111) `brain/planner_missions_party.py` | (0.111 muster) Which of the squads free to go do go on a mission |
+| (0.111) `brain/planner_muster_gate.py` | (0.111 muster) What comes before the fight |
+| (0.111) `lua/ai-muster-call.lua` | ai-muster-call (0.111 muster): no soldier meets the enemy alone |

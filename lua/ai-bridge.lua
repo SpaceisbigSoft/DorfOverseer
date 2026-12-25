@@ -228,6 +228,7 @@ end
 -- `--@ module = true`, but this one and the parts, which are no modules);
 -- `modules` loads each. tests/test_fix26_bridge.py keeps it in step with lua/.
 BRIDGE_MODULES = {
+    'ai-muster-call',   -- (0.111)
     'ai-army', 'ai-leash', 'ai-action-book',   -- (0.110.0)
     'ai-bodies', 'ai-wounded', 'ai-mood-keep', 'ai-minds-why', 'ai-stock-word',   -- (0.110) ore, coal and gems by kind, and how much of each a dwarf can walk to
     'ai-spare-melt',   -- (0.110 3.2) arms nobody takes, melted
