@@ -242,7 +242,9 @@ def _():
     s = fort(gobs, squads)
     props, _ = plan(s, Memory())
     sent = sorted(p.action["squad_id"] for p in by(props, "squad_attack"))
-    assert sent == [10], sent                                       # (was [10, 11] at the 2x bar)
+    assert sent == [10, 11], sent                                   # (0.111: two squads from four enemies on)
+    props, _ = plan(s, Memory(), dict(PLANNER_CONFIG, muster_two_on=False))
+    assert sorted(p.action["squad_id"] for p in by(props, "squad_attack")) == [10]      # (was [10, 11] at the 2x bar)
     big = fort([goblin(8000 + i) for i in range(40)], squads)       # need 400: short
     big["entrances"]["intruders_inside"] = [8000, 8001]
     props, _ = plan(big, Memory())

@@ -366,6 +366,27 @@ def _():
     assert C.set(False).let_go == 1 and g.own(7, 1)[0] == 0
 
 
+@test("the whole planner at the first look: two squads get their kill orders at once, the soldier outside is called in")
+def _():
+    import planner
+    import test_110_first_game as F
+    s = F.night()
+    foes = goblins()
+    s["others_on_map"].update(threats=foes, threats_that_can_reach_dwarves=5)
+    s["military"]["squads"] = [squad(*r) for r in SQUADS]
+    s["military"]["soldiers"] = 66
+    s["civ_alert"] = False
+    s["entrances"].update(armed=False, stranded=[], stranded_total=0, entrances=copy.deepcopy(GATES))
+    s["muster"] = dict(scene(foes)["muster"], out=[{"id": 17493, "squad": 206, "x": 108, "y": 145, "z": 170, "ready": True}])
+    m = Memory()
+    planner.note_cycle(s, m, CFG)
+    props, notes = planner.plan(s, m, CFG)
+    done = [p.action for p in planner.select(props, s, m)[0]]
+    sent = sorted(a["squad_id"] for a in done if a["type"] == "squad_orders" and a.get("kill"))
+    assert sent == [214, 215], (sent, [n for n in notes if "Goblin" in str(n)])
+    assert {"type": "muster_call", "on": True} in done, sorted({a["type"] for a in done})
+
+
 # --- the outside reader's finds that were real -------------------------------------------------------
 
 @test("a lone enemy inside: never the player's own squad; the most weapons in hand first; the player's crossbows keep their dress")
