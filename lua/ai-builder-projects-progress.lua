@@ -617,6 +617,11 @@ function projects_report()
     -- kept closed ones (20 at most); done_total every level ever finished
     return {open = out, decorating = decorating, finished = finished, done_total = done_total(data),
             max_open = okc and cap or MAX_OPEN_PROJECTS,
+            -- (0.109.3) why the ruler's place is shut for danger: his lease waits by the game's own reading
+            ruler_danger = (function()
+                local ok, why = pcall(ruler_danger)
+                return not ok and 'the danger could not be judged' or why or nil
+            end)(),
             -- (R2 h3) the small needs' pool: free places (need_slot_free)
             need_slots_free = (function()
                 local ok, n = pcall(need_slots_used, open_projects(data))

@@ -27,8 +27,59 @@ function ruler_project(open)
     return nil
 end
 
+-- (0.109.3) Wild animals in the air far from the fort are no danger to a dig: five agitated ravens 146 tiles
+-- off, at the map's edge for months, had every start of the ruler's refused while the brain read calm.
+-- Only an agitated animal the gates call small wildlife (ai-gates-watch: no invader, great beast, night
+-- creature or undead), that shares no walk group with a dwarf. How near it may come, to a dwarf, a way
+-- in from the surface or the depot (across, a level counts 3, as the report counts):
+--   a killer's size (ai-killer-birds SIZE)  60, the brain's wild_fliers_far_tiles, reach_alarm_near_tiles_fast
+--   smaller ones (a raven)                  20, ai-birds-watch NEAR
+-- One that was near counts until it is RULER_WILD_OFF tiles farther. What isn't read: a danger.
+RULER_WILD_ON = true
+RULER_WILD_FAR, RULER_WILD_SMALL, RULER_WILD_OFF = 60, 20, 20
+RULER_WILD_NEAR = {}      -- the ids that were near at the last look
+
+-- Where the fort's people are and come out.
+local function wild_spots()
+    local out = citizen_positions()
+    if #out == 0 then error('no dwarf read') end
+    local G = reqscript('ai-gates')
+    for _, e in ipairs(G.GATES.entrances or {}) do
+        if e.kind ~= 'cavern' then
+            for k in pairs(e.outs or {}) do
+                local x, y, z = G.unkey(k)
+                table.insert(out, {x = x, y = y, z = z})
+            end
+        end
+    end
+    for _, d in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
+        table.insert(out, {x = d.centerx, y = d.centery, z = d.z})
+    end
+    return out
+end
+
+-- An agitated animal too far off to matter? false when anything of it can't be read.
+local function wild_far(u, x, y, z, look)
+    local ok, far = pcall(function()
+        if not RULER_WILD_ON or dfhack.units.isAgitated(u) ~= true then return false end
+        if reqscript('ai-gates').small_wildlife(u) ~= true then return false end
+        look.spots = look.spots or wild_spots()
+        local reach = u.body.size_info.size_cur < reqscript('ai-killer-birds').SIZE and RULER_WILD_SMALL or RULER_WILD_FAR
+        if RULER_WILD_NEAR[u.id] then reach = reach + RULER_WILD_OFF end
+        for _, p in ipairs(look.spots) do
+            if math.max(math.abs(p.x - x), math.abs(p.y - y)) + 3 * math.abs(p.z - z) <= reach then
+                RULER_WILD_NEAR[u.id] = true
+                return false
+            end
+        end
+        RULER_WILD_NEAR[u.id] = nil
+        return true
+    end)
+    return ok and far == true
+end
+
 -- One unit: is it a danger to the fort's people? (true too when it can't be read)
-local function unit_danger(u, groups)
+local function unit_danger(u, groups, look)
     local ok, bad = pcall(function()
         local un = dfhack.units
         if u.flags1.inactive or un.isDead(u) then return false end
@@ -43,7 +94,9 @@ local function unit_danger(u, groups)
         local x, y, z = un.getPosition(u)
         if not x then return true end
         local g = walk_group(x, y, z)
-        return g == 0 or groups[g] == true or u.enemy.caste_flags.FLIER == true
+        if groups[g] == true then return true end
+        if g ~= 0 and u.enemy.caste_flags.FLIER ~= true then return false end
+        return not wild_far(u, x, y, z, look)
     end)
     return not ok or bad == true
 end
@@ -56,8 +109,9 @@ function ruler_danger()
     local okg, groups = pcall(citizen_groups)
     if not okg or type(groups) ~= 'table' then return 'where the dwarves are could not be read' end
     local oku, found = pcall(function()
+        local look = {}
         for _, u in ipairs(df.global.world.units.active) do
-            if unit_danger(u, groups) then return true end
+            if unit_danger(u, groups, look) then return true end
         end
         return false
     end)
