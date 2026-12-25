@@ -467,7 +467,7 @@ local function web_verdict(it, boxes, stuck)
 end
 
 -- (0.105.3) every web looked at once: the ones that can go, and the rest by why
-function webs_survey()
+function webs_survey(hidden_only)
     local boxes, stuck = fort_boxes(WEB_MARGIN), webbed_spots()
     local out = {total = 0, removable = 0, hidden = 0, pick = {},
                  kept = {gone = 0, held = 0, owned = 0, forbidden = 0, stuck = 0, fort = 0}}
@@ -478,7 +478,7 @@ function webs_survey()
         if v == true then
             out.removable = out.removable + 1
             if hidden then out.hidden = out.hidden + 1 end
-            table.insert(out.pick, it)
+            if hidden or not hidden_only then table.insert(out.pick, it) end
             local z = tostring(it.pos.z)
             per_z[z] = (per_z[z] or 0) + 1
         else
@@ -491,12 +491,14 @@ end
 
 -- (0.105.3) up to `max` of those webs removed (dfhack.items.remove, each in
 -- a pcall, as clear-webs does), so one call stays quick
-function remove_webs(max, dry_run)
+-- (0.111) `hidden_only`: none but those on tiles nobody has seen, which no weaver can fetch
+function remove_webs(max, dry_run, hidden_only)
     local t0 = os.clock()
-    local w = webs_survey()
+    local w = webs_survey(hidden_only)
     local res = {webs = w.total, removable = w.removable, hidden = w.hidden, kept = w.kept, levels = w.levels}
     if dry_run then res.ok, res.dry_run = true, true; return res end
-    if w.removable == 0 then
+    local can = hidden_only and w.hidden or w.removable
+    if can == 0 then
         res.ok, res.rejected = false, true
         res.error = 'no loose web outside the fort\'s areas (' .. w.total .. ' webs, all kept)'
         return res
@@ -510,7 +512,8 @@ function remove_webs(max, dry_run)
     if removed == 0 then res.error = 'the game removed none of the ' .. failed .. ' webs tried' end
     res.webs = w.total - removed
     res.removable_left = w.removable - removed
-    res.more = res.removable_left > 0
+    if hidden_only then res.hidden_left = can - removed end
+    res.more = can - removed > 0
     res.ms = math.floor((os.clock() - t0) * 1000)
     return res
 end

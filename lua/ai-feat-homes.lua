@@ -195,6 +195,23 @@ end
 
 function mind_quiet(a)
     local d = quiet_state()
+    -- (0.111, 10.1) one alone whom half a year of lighter days did not help: his place goes to another, and the
+    -- recreation burrow (it takes nobody on lighter days) may have him; not back within QUIET_OUT_DAYS
+    if a.release and a.unit_id ~= nil then
+        local id = math.tointeger(a.unit_id)
+        local e = id and d.list[tostring(id)]
+        if not e then return no('not on lighter days') end
+        local u, now = df.unit.find(id), UT().abs_tick()
+        local cat, lt
+        if u then cat, lt = mind(u) end
+        local out = {ok = true, released = 1, unit_id = id, days = (now - (tonumber(e.since) or now)) // 1200,
+                     cat0 = e.cat0, cat = cat, lt0 = e.lt0, longterm = lt, dry_run = a.dry_run == true or nil}
+        if a.dry_run then return out end
+        quiet_end(d, tostring(id), u)
+        d.out[tostring(id)] = now
+        UT().site_put(QUIET_KEY, d)
+        return out
+    end
     if a.release then
         local n = 0
         for _, id in ipairs((function() local k = {} for i in pairs(d.list) do table.insert(k, i) end return k end)()) do
@@ -210,7 +227,7 @@ function mind_quiet(a)
     local u, key = df.unit.find(id), tostring(id)
     if not u or not dfhack.units.isCitizen(u) then return no('no such citizen') end
     if d.list[key] then return no('already on lighter days') end
-    if d.out[key] then return no('you cleared the mark yourself lately') end
+    if d.out[key] then return no('off lighter days lately (you cleared the mark, or they did not help)') end
     local okl, live = pcall(function() return dfhack.units.isAdult(u) and dfhack.units.isSane(u) end)
     if not okl or live ~= true then return no('not a sane adult') end
     if u.military.squad_id ~= -1 then return no('a soldier: out of the squad first') end

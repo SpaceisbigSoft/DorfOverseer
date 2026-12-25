@@ -14,6 +14,7 @@ FEATURE = {
     dry_ok = {'bodies_clear', 'wounded_first', 'mood_keep'},
     sections = {
         bodies = of('ai-bodies', 'report'), wounded = of('ai-wounded', 'report'), mood_keep = of('ai-mood-keep', 'report'),
+        minds_why = of('ai-minds-why', 'report'),      -- (0.111) what keeps the few unhappy for years
     },
     ensure = function() reqscript('ai-mood-keep').ensure() end,
 }

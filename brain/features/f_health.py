@@ -21,6 +21,11 @@ CONFIG = {
     "health_wounded_on": True,        # 2.9
     "health_care_on": True,           # 6.1
     "health_soldiers_on": True,       # 6.2 (planner_off_duty: one owner of who rests)
+    # (0.111) old forts
+    "health_infection_on": True, "health_still_days": 56,       # an old infection that stands still is no patient (planner_infection)
+    "health_turn_on": True, "health_turn_days": 168, "health_turn_out_days": 84,     # lighter days that don't help end (planner_stress_years)
+    "health_caps_on": True, "health_dead_max": 200,             # what only grows: the dead on the active list, webs nobody can fetch
+    "minds_turn_cooldown_ticks": 7 * TICKS_PER_DAY,
     "bodies_clear_cooldown_ticks": 600, "bodies_dump_cooldown_ticks": 28 * TICKS_PER_DAY,
     "wounded_first_cooldown_ticks": 150, "mood_keep_cooldown_ticks": TICKS_PER_DAY,
 }
@@ -248,6 +253,16 @@ def duty_filter(s, ctx, proposals, notes) -> None:
               ctx.citizens < ctx.cfg["train_min_citizens"] or (_num(ctx.traits.get("militarism")) or 0) <= -50)
 
 
+# --- (0.111, 10.1) the few unhappy for years ------------------------------------------------------------
+
+def minds_turn_rule(s, ctx, proposals, notes) -> None:
+    import planner_stress_years as SY
+    SY.turn(s, ctx.memory, ctx.cfg, ctx.now, proposals)
+    words = SY.coming(s, ctx.cfg)
+    if words:
+        notes.append(words)
+
+
 # --- every cycle -----------------------------------------------------------------------------------
 
 def note_cycle(s, memory, cfg) -> list:
@@ -260,6 +275,8 @@ def note_cycle(s, memory, cfg) -> list:
             book["no_dump"] = now
     else:
         book.pop("no_dump", None)
+    import planner_infection
+    planner_infection.note(s, memory, cfg, now)
     if health_on(cfg, "health_moods_on"):
         for r in mood_ends(s, book, now):
             lines.append(r)
@@ -285,6 +302,8 @@ def record(action, reply, memory, now) -> None:
     if a.get("dry_run") or r.get("ok") is not True:
         return
     book = _book(memory)
+    import planner_stress_years
+    planner_stress_years.record(a, memory, now)
     if a.get("type") in ("thirst_patient", "patient_water"):
         # the bridge's own list where it answers with one: whoever it passed by got nothing
         rows = [_d(u).get("id") for u in _l(r.get("units")) if _d(u).get("watered")] if a["type"] == "patient_water" and "units" in r else \
@@ -309,14 +328,15 @@ def off(s, ctx, proposals, notes) -> None:
 FEATURE = {
     "name": "health",
     "config": CONFIG,
-    "rules": [("safety", wounded_rule), ("needs", bodies_rule), ("needs", mood_keep_rule), ("needs", patient_note), ("needs", shells_rule),
+    "rules": [("safety", wounded_rule), ("needs", bodies_rule), ("needs", mood_keep_rule), ("needs", patient_note), ("needs", shells_rule), ("needs", minds_turn_rule),
               ("filter", care_filter), ("filter", duty_filter)],
-    "classes": {k: "survival" for k in ("bodies_clear", "bodies_mode", "bodies_dump", "wounded_first", "mood_keep", "mood_shells")},
-    "sections": {"bodies": {}, "wounded": {}, "mood_keep": {}},
+    "classes": {k: "survival" for k in ("bodies_clear", "bodies_mode", "bodies_dump", "wounded_first", "mood_keep", "mood_shells", "minds_turn")},
+    "sections": {"bodies": {}, "wounded": {}, "mood_keep": {}, "minds_why": {}},
     "words": {"bodies_clear": "the dead and what rots indoors taken away", "bodies_mode": "the look after the dead lying about",
               "wounded_first": "the bleeding carried in and tended first", "mood_keep": "silk and glass put by for a strange mood"},
     "themes": {"bodies_clear": "clear what rots indoors", "bodies_mode": "clear what rots indoors", "bodies_dump": "clear what rots indoors",
-               "wounded_first": "care for the wounded", "mood_keep": "materials for a strange mood", "mood_shells": "materials for a strange mood"},
+               "wounded_first": "care for the wounded", "mood_keep": "materials for a strange mood", "mood_shells": "materials for a strange mood",
+               "minds_turn": "time off for the unhappiest"},
     "emergency": ["wounded_first"],
     "limit_exempt": ["wounded_first", "bodies_mode", "mood_keep"],
     "note_cycle": note_cycle,

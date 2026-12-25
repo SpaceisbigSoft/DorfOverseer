@@ -830,11 +830,12 @@ def _():
     from planner_core import abs_tick
     s = fort_state(section(units__dead_removable=10 ** 4))
     now = abs_tick(s)
+    bar = PC.dead_bar(CFG, False)                                              # (0.111) one bar for both rules
     m = Memory()
     m.cleanup_seen = {"dry": {"dead@safe": 1}}
-    m.census = {"tick": now, "units": {"counts": {"dead_scrubbable": CFG["dead_scrub_min"]}}}
+    m.census = {"tick": now, "units": {"counts": {"dead_scrubbable": bar}}}
     assert not [p for p in mine(s, m)[0] if p.rule == "cleanup_dead"]          # the scrub takes them
-    m.census["units"]["counts"]["dead_scrubbable"] = CFG["dead_scrub_min"] - 1
+    m.census["units"]["counts"]["dead_scrubbable"] = bar - 1
     assert [p for p in mine(s, m)[0] if p.rule == "cleanup_dead"]              # under its bar: this rule's
     m.census = {"tick": now - 40 * 1200, "units": {"counts": {"dead_scrubbable": 10 ** 5}}}
     assert [p for p in mine(s, m)[0] if p.rule == "cleanup_dead"]              # a census too old says nothing

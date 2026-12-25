@@ -80,6 +80,17 @@ def _slow(s: dict) -> bool:
     return bool(s.get("fps_low"))
 
 
+def dead_bar(cfg: dict, slow: bool) -> int:
+    """How many dead the scrub waits for. (0.111, 10.1) 1,000 at full speed was never reached: after eight years 268,
+    351, 450 and 168 dead geese, ducks and crundles stood on the game's active list, half of all it walks each tick
+    and each report, 40 more a season."""
+    if slow:
+        return cfg.get("dead_scrub_slow_min", 100)
+    from planner_health_switch import health_on
+    lo = cfg.get("dead_scrub_min", 1000)
+    return min(lo, int(cfg.get("health_dead_max", 200))) if health_on(cfg, "health_caps_on") else lo
+
+
 def _scrub_takes_dead(s: dict, cfg: dict, memory, now: int) -> bool:
     """(r9, B3) The two dead-unit rules merged: DFHack's fix/dead-units
     (scrub_dead_units, planner_industry_disposal _clutter_rules) takes every
@@ -94,8 +105,7 @@ def _scrub_takes_dead(s: dict, cfg: dict, memory, now: int) -> bool:
     scrub = _d(_d(cen.get("units")).get("counts")).get("dead_scrubbable")
     if not isinstance(scrub, int) or isinstance(scrub, bool):
         return False
-    lo = cfg.get("dead_scrub_slow_min", 100) if _slow(s) else cfg.get("dead_scrub_min", 1000)
-    return scrub >= lo
+    return scrub >= dead_bar(cfg, _slow(s))
 
 
 def cleanup_thresholds(s: dict, cfg: dict, c: dict) -> dict:

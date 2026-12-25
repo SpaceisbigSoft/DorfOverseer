@@ -54,7 +54,7 @@ def healer_words(cand: dict) -> str:
     return "the healthy citizen best at it"
 
 
-def _bed_rest_rule(s: dict, cfg: dict, proposals: list | None, notes: list) -> None:
+def _bed_rest_rule(s: dict, cfg: dict, proposals: list | None, notes: list, memory=None) -> None:
     """Who waits for bed rest and why (a note), and the bridge asked to put
     up to bed_rest_max to bed (and keep a healer) while beds are free, at most
     bed_rest_cap of the AI's sleepers at once, bed_rest_keep_free beds left
@@ -71,6 +71,19 @@ def _bed_rest_rule(s: dict, cfg: dict, proposals: list | None, notes: list) -> N
     rediag = rediag_allowed(bed, cfg)
     st = _d(bed.get("stats"))
     who = [w for w in _l(bed.get("who")) if isinstance(w, dict)]
+    # (0.111, 2.9) an old infection whose load has stood still for a season needs nobody (B: 117, 91 and 75, the same for
+    # two years); one that grows again is worth a new trial, though the last ones failed
+    from planner_infection import growing, split
+    still, _said = split(s, memory, cfg)
+    if still:
+        chronic = max(0, chronic - len(still))
+        who = [w for w in who if w.get("kind") != "rediag" or w.get("id") not in still]
+        if not chronic:
+            rediag = False
+    grows = growing(s, memory, cfg)
+    if chronic and not rediag and cfg["bed_rest_rediag"] and grows:
+        rediag = True
+        notes.append(grows)
     if treat or chronic:
         parts = []
         if treat:
