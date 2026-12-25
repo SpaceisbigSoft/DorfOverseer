@@ -360,7 +360,8 @@ class Track:
 def _deaths(tr: Track, rule: dict) -> str | None:
     """Why the deaths so far break the rule, or None. For a curse the staged
     dwarves' own deaths are told but not counted: the rule is about the rest."""
-    rows = [d for d in tr.deaths if not (rule["kind"] in ("were", "insane", *SDA.OWN_DEATH) and d["staged"]) and d["id"] not in tr.expected]
+    rows = [d for d in tr.deaths if not (rule["kind"] in ("were", "insane", *SDA.OWN_DEATH) and d["staged"]) and d["id"] not in tr.expected
+            and not SDA.not_his(rule, d, tr.staged)]
     if "deaths_max" in rule and len(rows) > rule["deaths_max"]:
         return f"{len(rows)} citizens died, {rule['deaths_max']} allowed"
     civ = [d for d in rows if not d["soldier"]]

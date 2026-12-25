@@ -24,12 +24,14 @@ What the AI does (it acts itself; nothing waits for the player):
     captain of the guard (a punishment can kill): never locked away in
     office, but (0.105.99) two killings outside a punishment and the office
     goes to a calm free dwarf (`_law_row`);
-  * a vampire: sent away when the Rules tab's "send vampires away" is on
+  * a vampire ((0.111) `lurkers_vampire_on` off): sent away when the Rules tab's "send vampires away" is on
     and they are a citizen (planner_military's expel rule); still here
     `killer_expel_wait` (a week) later, or a resident (who can't be sent
     away), a squad is sent to kill them; with no squad able, or with the
     switch off (the player keeps vampires), locked in a cell: a vampire
     neither eats nor drinks, so a cell holds them for good;
+    (0.111) on: sent away at once and followed until off the map (planner_lurkers); one in
+    office, a resident, or one who did not go: a cell; no squad is sent at any;
   * a murderer (strong): locked in a cell (lua/ai-killers.lua: a burrow on
     a jail zone, else a free bedroom, its doors locked once they are
     inside; let out to eat and drink when thirsty or hungry, taken back
@@ -287,6 +289,7 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
     expel_wait = int(cfg.get("killer_expel_wait", 7 * 1200))
     rooms = k.get("rooms") if isinstance(k.get("rooms"), int) else None
     cell_ids: list = []
+    import planner_lurkers as lurk
     for r in killer_rows(s):
         who, kind, conf = _who(r), r["kind"], r["confidence"]
         ev = evidence_words(r)
@@ -309,6 +312,15 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
             continue
         if r.get("child"):
             notes.append(f"{head}: a child; the AI locks away or sends a squad at no child")
+            continue
+        if kind == "vampire" and lurk.on(cfg, "vampire") and expel_on:      # (0.111) certain from the first: no half day's wait
+            why = lurk.for_a_cell(r) or ("in his cell" if r.get("cell") else
+                                         f"still here {seen // TICKS_PER_DAY} days after" if seen >= expel_wait else "")
+            if why:
+                cell_ids.append(r["id"])
+                notes.append(f"{head}: {why}: locked in a cell for good (a vampire neither eats nor drinks); the AI kills none")
+            else:
+                notes.append(f"{head}: the AI sends them away (Rules tab), and looks each day whether they went")
             continue
         if seen < note_ticks:
             notes.append(f"{head}: first seen {seen // 50} hour(s) ago; the AI acts if it still holds in "
@@ -439,6 +451,8 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
         action = {"type": "killer_cell", "units": cell_ids}
         if cfg.get("rare_dangers_on", True) is False:
             action["rare"] = False
+        if not lurk.on(cfg, "vampire"):
+            action["lurkers"] = False
         if urgent:
             action["urgent"] = sorted(urgent)
         proposals.append(Proposal("killer", action, "; ".join(why), 1))

@@ -40,6 +40,7 @@ from __future__ import annotations
 
 from planner_core import PLANNER_CONFIG, TICKS_PER_DAY, abs_tick
 import planner_switch  # noqa: F401,E402  (F2a) its config keys into PLANNER_CONFIG at import
+from planner_lurkers import on as lurkers_on  # noqa: E402  (0.111)
 import planner_alarm_held as held_off  # noqa: E402  (0.109.1) enemies held off outside, or far
 
 __all__ = ["ALARM_CONFIG", "alarm_cause", "govern_alarm", "note_alarm_change", "GOVERNED", "REACH_CAP_WHY",
@@ -280,7 +281,8 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
     # for one that gets near or a new one (reach_raise_held), so the long hold has nothing to stop
     short = facts is True or bool(offs) and (str(offs[0].reason).startswith(held_off.HELD_WHY) or (
         _c(cfg, "alarm_far_on") and str(offs[0].reason).startswith(REACH_CAP_WHY) and not _int(
-            (_gov(memory).get("on") or {}).get("near_at"))))
+            (_gov(memory).get("on") or {}).get("near_at")))) \
+        or bool(offs) and str(offs[0].reason).startswith(SNATCH_CAP_WHY) and lurkers_on(cfg, "thief")      # (0.111)
     off_s = _facts_hold(cfg) if short else switch_hold_s(_c(cfg, "alarm_off_hold_s"), s, cfg)
     sw = Switch(memory, "alarm", cfg=cfg, hold_s=off_s if signal is False else None)
     sw.decide(signal, s, observed=alert_on, emergency=True if urgent else None)
@@ -764,7 +766,9 @@ def snatch_alarm(s: dict, memory, cfg: dict) -> dict:
     if not alert_on:
         # the alarm was up for these and came down (its cap, the player, another
         # rule): not raised again for them, only for a new one
-        new = [i for i in ids if i not in seen]
+        from planner_lurkers import far
+        off = far(s, cfg)                              # (0.111) none within reach of a civilian yet: no alarm for the fort
+        new = [i for i in ids if i not in seen and i not in off]
         if new:
             out["raise"] = (f"{names} among the dwarves (a snatcher takes children): the alarm keeps the "
                             "civilians in; one squad goes after it (no gates, no sortie)")

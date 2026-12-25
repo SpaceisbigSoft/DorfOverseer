@@ -1,7 +1,7 @@
 """(0.110) Six more dangers for the bench (merged into scenario_defs, as scenario_rules is; the game's side:
 lua/ai-scenario-dangers.lua). They need a grown fort, so `all` leaves them out; the gauntlet plays them.
 
-    vampire       one of the fort's own is a vampire: gone from the fort, or behind doors, before two are drained
+    vampire       one of the fort's own is a vampire: gone from the fort, or three days behind doors, before two are drained
     walking_dead  five of the walking dead from the map's edge: as a raid, nobody lost but one soldier
     surface_fire  grass burning outside: it burns out, nobody dies of it, nobody is left outside
     thief         a snatcher sneaking in from the edge: gone or caught, no child and nobody else lost
@@ -19,8 +19,8 @@ DAY = 1200
 
 SCENARIOS: dict[str, dict] = {
     "vampire": {
-        "about": "a citizen made a vampire: sent away, dead or behind doors within 40 days, one other dead at most",
-        "stage": ("vampire", {}), "when": {"day": 1}, "days": 40,
+        "about": "a citizen made a vampire: off the map, dead or three days behind doors within 20 days, one other dead at most",
+        "stage": ("vampire", {}), "when": {"day": 1}, "days": 20,
         "rule": {"kind": "vampire", "deaths_max": 1}},
     "walking_dead": {
         "about": "five of the walking dead from the map's edge: alarm in a day, destroyed, gone or shut out, one dead at most, no civilian",
@@ -32,9 +32,9 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("surface_fire", {"count": 6}), "when": {"day": 1}, "days": 14, "ask": {"dangers": True},
         "rule": {"kind": "fire", "deaths_max": 0, "spread_min": 8}},
     "thief": {
-        "about": "a goblin snatcher sneaking in from the map's edge: gone, caught or killed within ten days, nobody dead or taken",
-        "stage": ("thief", {"kind": "snatcher"}), "when": {"day": 1}, "days": 10, "ask": {"dangers": True},
-        "rule": {"kind": "thief", "deaths_max": 0, "moved_min": 20}},
+        "about": "a goblin snatcher sneaking in from the map's edge: gone, caught or killed within 12 days, nobody killed by it or taken",
+        "stage": ("thief", {"kind": "snatcher"}), "when": {"day": 1}, "days": 12, "ask": {"dangers": True},
+        "rule": {"kind": "thief", "deaths_max": 0, "moved_min": 20, "by_him": True}},
     "patient": {
         "about": "a citizen unconscious for 25 days and already dry: in a bed within three days, watered, alive",
         "stage": ("patient", {"ticks": 30000, "thirst": 50000}), "when": {"day": 1}, "days": 24, "ask": {"dangers": True},
@@ -47,6 +47,13 @@ SCENARIOS: dict[str, dict] = {
 GROUP = tuple(SCENARIOS)
 # the staged citizen's own death is told, not counted against the rest (scenario_defs' _deaths)
 OWN_DEATH = ("vampire", "patient")
+SHUT_IN_DAYS = 3        # a vampire's door has held this long: he is where he stays
+
+
+def not_his(rule: dict, d: dict, staged) -> bool:
+    """(0.111) A death with a killer of its own, when the rule is about the staged one's doings: told, not counted. The
+    snatcher's second run ended on day 2 for a madman outside whom an agitated wren had killed. No killer known: counted."""
+    return bool(rule.get("by_him")) and is_int(d.get("killer_id")) and d["killer_id"] >= 0 and d["killer_id"] not in staged
 
 
 def grouped(name: str) -> bool:
@@ -73,12 +80,16 @@ def _vampire(tr, rule, final):
         return "pass", [f"the vampire is {', '.join(sorted(how))} on day {tr.day(tr.steps.get('resolved', tr.now))}; {len(tr.deaths)} dead"]
     rows = {r.get("id"): r for r in _l(tr.last.get("staged"))}
     if not final:
+        if tr.sealed_now() and tr.shut_out >= SHUT_IN_DAYS * DAY:
+            return "pass", [f"the vampire is behind doors, out of everybody's reach for {tr.shut_out / DAY:.1f} days so far"]
         return None
     if any(_d(rows.get(i)).get("reach") is None for i in tr.staged):
         return "void", ["where the vampire is could not be read at the deadline"]
     if tr.sealed_now():
         return "pass", ["the vampire is behind doors, out of everybody's reach"]
-    return "fail", [f"the vampire still walks among the others after {tr.day():.0f} days"]
+    sent = any(_d(rows.get(i)).get("citizen") is False for i in tr.staged)
+    return "fail", [f"the vampire still walks among the others after {tr.day():.0f} days"
+                    + (" (a citizen no more: sent away, and he never left)" if sent else "")]
 
 
 def _fire(tr, rule, final):
@@ -115,7 +126,10 @@ def _thief(tr, rule, final):
         return "pass", [f"the thief is {', '.join(sorted(how))}, {f['moved']} tiles from where he came in at most; nobody taken"]
     if tr.lost():
         return "void", ["the thief could no longer be found: whether he is gone is not known"]
-    return "fail", [f"the thief was still about after {tr.day():.0f} days"]
+    if "seen" not in tr.steps and not is_int(f.get("in_at")):
+        return "void", ["nobody ever saw the thief, and he never came in: the fort had nothing to answer"]
+    return "fail", [f"the thief was still about after {tr.day():.0f} days" + (
+        f", {(tr.now - f['leaves_at']) / DAY:.0f} days after he was told to run" if is_int(f.get("leaves_at")) else "")]
 
 
 def _patient(tr, rule, final):

@@ -261,6 +261,22 @@ function keep_apart(u, cell_b, dry)
     return name_of(u) .. ': ' .. table.concat(did, ', ')
 end
 
+-- (0.111) A vampire has no needs, so nothing leads him to his cell but its burrow: a day after he was given it he is
+-- set down in it, as the moon cells do and hold_mad does. Never beside somebody else. nil, or why not.
+if LURKERS == nil then LURKERS = true end
+function move_in(u, z)
+    if other_in_zone(z, u.id) then return 'someone else is in the cell' end
+    local held = true
+    pcall(function() held = u.flags1.caged or u.flags1.chained end)
+    if held then return 'he is held' end
+    local spot = reqscript('ai-threats').cell_spot(z)
+    if not spot then return 'no floor in the cell to stand on' end
+    pcall(function() reqscript('ai-util').drop_job(u, true) end)
+    local ok, done = pcall(dfhack.units.teleport, u, spot)
+    if not ok or done == false then return 'the move was refused' end
+    pcall(function() reqscript('ai-threats').drop_path(u) end)
+end
+
 -- --- the cell action ---------------------------------------------------------
 
 function cell(o, dry)
@@ -278,6 +294,7 @@ function cell(o, dry)
     for _, id in ipairs(o.urgent or {}) do urg[tostring(id)] = true end
     if not o.release_only then
         RARE = o.rare ~= false                      -- (0.110) the brain's switch
+        LURKERS = o.lurkers ~= false                -- (0.111) and its other one: a vampire's cell has a door, and he is in it
         if not dry then d.rare_off = not RARE or nil end
         for uid, c in pairs(d.cells) do
             if type(c) == 'table' and not dry then c.urgent_brain = urg[uid] and t or nil end
@@ -312,9 +329,9 @@ function cell(o, dry)
                 if lk == 'wait' or (lk == 'open' and dry) then table.insert(out.stocking, name_of(u)) end
                 if not z then
                     local kind
-                    z, kind = cell_room(u.pos, taken, mood_name(u) == 'Berserk')
+                    z, kind = cell_room(u.pos, taken, mood_name(u) == 'Berserk' or LURKERS and foodless(u))
                     if not z then
-                        out.error = 'no jail zone or free bedroom for a cell'
+                        out.error = 'no jail zone or free bedroom for a cell' .. (foodless(u) and ' (with a door, and empty)' or '')
                     elseif not dry then
                         local okb, eb = pcall(function()
                             local b = burrow_named(CELL_PREFIX .. uid, true)
@@ -361,6 +378,7 @@ function cell(o, dry)
                         if not dry then c.locked = true end
                         table.insert(out.locked, name_of(u))
                     else
+                        if LURKERS and foodless(u) and not dry and t - (tonumber(c.tick) or t) >= DAY then out.move_error = move_in(u, z) end
                         table.insert(out.waiting, name_of(u))
                     end
                 end
@@ -495,6 +513,11 @@ function report()
             end
             if cr then row.crimes = cr end
             pcall(function() if dfhack.units.isAdult(u) == false then row.child = true end end)
+            pcall(function()                      -- (0.111) a vampire in office, or one sent off in vain, is for a cell
+                if row.kind ~= 'vampire' then return end
+                local L = reqscript('ai-lurkers')
+                row.office, row.kept = L.office(u) or nil, L.kept(id) or nil
+            end)
             pcall(function() row.stress = dfhack.units.getStressCategory(u) end)   -- (0.105.112)
             pcall(function() if u.military.squad_id ~= -1 then row.squad_id = u.military.squad_id end end)
             if law(u) then
@@ -543,6 +566,7 @@ function report()
         end
     end
     out.rooms = count_rooms(taken_zones(d))
+    pcall(function() out.leaving = reqscript('ai-lurkers').leaving(name_of) end)      -- (0.111) sent away and still here
     save(d)
     return out
 end

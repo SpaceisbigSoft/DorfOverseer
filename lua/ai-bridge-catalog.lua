@@ -275,7 +275,7 @@ ACTIONS = {
             if n then table.insert(urgent, n) end
         end
         -- release_only: the thirsty and hungry let out, nobody locked in (run_action sets it while halted)
-        return reqscript('ai-killers').cell({units = ids, urgent = urgent, rare = a.rare, release_only = a.release_only == true},
+        return reqscript('ai-killers').cell({units = ids, urgent = urgent, rare = a.rare, lurkers = a.lurkers, release_only = a.release_only == true},
                                             a.dry_run == true)
     end,
     -- (0.105.46, I2) the drink forbidden in a parched dwarf's walk group let

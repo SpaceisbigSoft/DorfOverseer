@@ -177,7 +177,7 @@ def _():
     assert not by(plan(far, Memory())[0], "wild_hunt")
 
 
-@test("plan: a kobold thief inside: no alarm, no gates; the thieves rule's one squad")
+@test("plan: a kobold thief inside: no alarm, no gates; the thieves rule's squads (two together since 0.111)")
 def _():
     k = goblin(9001, name="kobold thief", invader=False, size=20000, distance_to_nearest_dwarf=5)
     s = fort([k], [sq(10 + i, 60) for i in range(6)])
@@ -190,7 +190,7 @@ def _():
     assert not alarm_on(props) and not by(props, "gates", "arm_gates"), \
         [(p.rule, p.action) for p in props if p.rule in ("threat_alert", "gates")]
     kills = [p for p in by(props, typ="squad_orders") if 9001 in (p.action.get("kill") or [])]
-    assert len(kills) == 1, [(p.rule, p.action) for p in kills]
+    assert len(kills) == 2, [(p.rule, p.action) for p in kills]
 
 
 @test("hunt: a target another rule sent a squad at this cycle (the wildlife guard's falcon) is not hunted too")

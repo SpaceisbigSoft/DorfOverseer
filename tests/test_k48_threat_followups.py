@@ -119,7 +119,7 @@ def _():
     assert on and "snatcher" in on[0].reason, [(p.rule, p.action, p.reason) for p in props if p.rule == "threat_alert"]
     assert not by(props, "gates", "arm_gates"), [(p.rule, p.action) for p in props if p.rule == "gates"]
     kills = [p for p in by(props, typ="squad_orders") if 9001 in (p.action.get("kill") or [])]
-    assert len(kills) == 1, [(p.rule, p.action) for p in kills]
+    assert len(kills) == 2, [(p.rule, p.action) for p in kills]
     t = snatch_fort("thief")
     m = Memory()
     note_cycle(t, m)

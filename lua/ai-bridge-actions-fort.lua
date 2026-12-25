@@ -464,6 +464,7 @@ function act_expel_dwarf(a)
     local id = a.unit_id ~= nil and whole_number(a.unit_id) or nil
     -- (0.106) somebody was named and can't be read: never another in their place
     if a.unit_id ~= nil and not id then return reject('expel_dwarf: unit_id can\'t be read: nobody is sent away') end
+    if a.step ~= nil then return reqscript('ai-lurkers').step(a, a.dry_run == true) end    -- (0.111) one sent and still here
     local now = abs_tick()
     local okg, last = pcall(dfhack.persistent.getSiteData, EXPEL_KEY, {})
     local tick = okg and type(last) == 'table' and tonumber(last.tick) or nil

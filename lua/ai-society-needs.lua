@@ -82,6 +82,9 @@ function expel_one(txt, unit_id)
         if not (okb and vamp) then
             return {ok = false, rejected = true, error = 'only a vampire is sent away by name'}
         end
+        -- (0.111) his tavern's post kept him here: his posts left first; an office holder goes to a cell
+        local no = reqscript('ai-lurkers').ready(best)
+        if no then return {ok = false, rejected = true, error = no} end
     end
     for _, u in ipairs(unit_id and {} or report_citizens(true)) do
         local okc, can = pcall(em.canLeave, u)
@@ -103,6 +106,7 @@ function expel_one(txt, unit_id)
     local name = txt and txt(dfhack.units.getReadableName(best)) or tostring(best.id)
     local okd, err = pcall(em.desert, best, 'wild', civ)
     if not okd then return {ok = false, error = 'emigration failed: ' .. tostring(err)} end
+    if unit_id then pcall(function() reqscript('ai-lurkers').sent(best) end) end
     return {ok = true, unit_id = best.id, name = name}
 end
 

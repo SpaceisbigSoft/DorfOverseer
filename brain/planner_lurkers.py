@@ -1,0 +1,262 @@
+"""(0.111) A thief in sight answered by enough of the right soldiers, for a time; a vampire followed until he is gone.
+
+The gauntlet of 25 Dec 2026 (0.110, twice): a goblin snatcher walked about for ten days, a vampire for forty.
+
+The thief, by the journal:
+  * the kill order went out in the very cycle he was set down, 170 tiles off and hidden: DF had told nobody of
+    him before day 1.5 ("An ambush! Curse them!"). The threats' list leaves the hidden out, the merge with the
+    pulse's rows brought him back. Now: hidden and outside the walls, no squad goes (`unseen`); one hidden inside
+    stays the stalkers' rule's (planner_stalker_inside), and the near-gates burrow is drawn as before;
+  * it went to squad 192, three recruits of skill 2, the first in the list, with two squads of skill 24 and 32 and ten
+    crossbows idle; nobody else ever went, for ten days. One soldier reached him, on day 8.5, alone. Now two squads
+    go together (`party`): bolts first, which no thief outruns, and the nearest that is a match for him;
+  * no chase ended. Outside it is given up after `lurkers_chase_days` (`note`): an armed dwarf seldom catches a
+    thief on open ground, and the wild takes those strung out over it. They go again when he comes near or in;
+  * once he is within the walls another squad stands at the nearest way out (`way_out`).
+  * the alarm went up when he was seen, 150 tiles from the nearest door (`far`), and its cap of half a day held for
+    nothing: the ten real minutes of an AI alarm kept it up nine days (planner_alarm._alarm_switch).
+
+The vampire: sent away in his first hour, he never went (lua/ai-lurkers.lua). Now the bridge names him (`killers.leaving`)
+until he is off the map, and `leaving_rule` takes the next step a day later each: told again, set down at the map's
+edge, taken back as a citizen for a cell. One in office is never sent: a cell at once. None is killed, resident or not.
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+
+CONFIG = {
+    "lurkers_on": True,
+    "lurkers_thief_on": True,          # who goes at a thief, for how long, and when the alarm goes up for one
+    "lurkers_vampire_on": True,        # a vampire sent away followed; a cell for one in office or a resident, no squad
+    "lurkers_party": 2,                # squads at one thief
+    "lurkers_match": 3.0,              # a squad this many times his match is as good as any: the nearest goes
+    "lurkers_more_ticks": 600,         # one squad alone at him this long: another
+    "lurkers_chase_days": 3,           # a chase outside ends
+    "lurkers_again_days": 7,           # and may begin again
+    "lurkers_near": 30,                # tiles from a civilian: near
+    "lurkers_alarm_near": 60,          # a snatcher farther than this from every civilian, outside: no alarm yet
+    "lurkers_step_ticks": 1200,        # between two steps with a vampire who does not go
+}
+DAY = 1200
+STEPS = (("walk", "told again to go, his posts taken off him"), ("edge", "set down at the map's edge, to walk off it"),
+         ("take_back", "taken back in, for a cell"))
+
+
+def on(cfg, which: str) -> bool:
+    c = cfg if isinstance(cfg, dict) else {}
+    return c.get("lurkers_on", True) is not False and c.get(f"lurkers_{which}_on", True) is not False
+
+
+def _c(cfg, k: str):
+    return cfg.get(k, CONFIG[k]) if isinstance(cfg, dict) else CONFIG[k]
+
+
+def _int(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _state(memory) -> dict:
+    return _d(_d(getattr(memory, "ext", None)).get("lurkers"))
+
+
+# --- the thief --------------------------------------------------------------------------------
+
+def unseen(row: dict) -> bool:
+    """Hidden by DF still, and not within the walls."""
+    return row.get("hidden") is True and not row.get("inside")
+
+
+def near(row: dict, cfg: dict, tiles: str = "lurkers_near") -> bool:
+    """Inside, or this near a civilian; unread counts as near."""
+    d = row.get("civ_near")
+    return bool(row.get("inside")) or not _int(d) or d <= _c(cfg, tiles)
+
+
+def far(s: dict, cfg: dict) -> set:
+    """The snatchers no civilian is near: no alarm for them yet."""
+    if not on(cfg, "thief"):
+        return set()
+    from planner_core import thief_rows
+    return {x["id"] for x in thief_rows(s) if not near(x, cfg, "lurkers_alarm_near")}
+
+
+def _squads(s: dict) -> list:
+    return [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") is not None]
+
+
+def _on_him(s: dict, tid) -> list:
+    return [q for q in _squads(s) if q.get("ai_orders") and tid in _l(q.get("kill_ids"))]
+
+
+def party(s: dict, memory, cfg: dict, rows: list, able: list, have: int = 0) -> list:
+    """The squads to send at these thieves, `have` being on them: one that shoots, and the nearest that is a match
+    for them (none is: the strongest). One fit squad stays home, whatever is asked."""
+    from planner_core import is_ranged
+    from planner_holdfast import _power, _ratio, _target_rows
+    foes = _target_rows(s, [x["id"] for x in rows])
+    tiles: dict = {}
+    for x in rows:
+        for r in _l(x.get("squads")):
+            if isinstance(r, dict) and _int(r.get("tiles")):
+                tiles[r.get("id")] = min(tiles.get(r.get("id"), r["tiles"]), r["tiles"])
+    able = list({q["id"]: q for q in able}.values())
+    n = min(int(_c(cfg, "lurkers_party")) - have, max(len(able) - 1, 0 if have else 1))
+    if n <= 0:
+        return []
+
+    def key(q):
+        fit = _ratio(foes, [q], memory) >= _c(cfg, "lurkers_match") if foes else False
+        return (not fit, tiles.get(q["id"], 9999) if fit else 0, -_power(q), q["id"])
+    order = sorted(able, key=key)
+    if not have and n > 1:
+        shoot = next((q for q in order if is_ranged(q) and not key(q)[0]), None)
+        if shoot is not None:
+            order.remove(shoot)
+            order.insert(0, shoot)
+    return order[:n]
+
+
+def given_up(memory, tid) -> bool:
+    return str(tid) in _d(_state(memory).get("off"))
+
+
+def note(s: dict, memory, cfg: dict) -> None:
+    """Before planning: how long each thief outside has been chased, and which chase is over."""
+    if not on(cfg, "thief") or "others_on_map" in _d(s.get("_errors")):
+        return
+    from planner_core import abs_tick, thief_rows
+    now, e = abs_tick(s), _state(memory)
+    if not _int(now):
+        return
+    since, off = dict(_d(e.get("since"))), dict(_d(e.get("off")))
+    rows = {str(x["id"]): x for x in thief_rows(s)}
+
+    def by(x):                                   # (the pulse has no distances: nothing told, nothing changed)
+        return bool(x.get("inside")) or _int(x.get("civ_near")) and near(x, cfg)
+    for k, t in list(since.items()):
+        if k not in rows or not _int(t) or t > now:
+            del since[k]
+    for k, t in list(off.items()):
+        if k not in rows or by(rows[k]) or not _int(t) or not 0 <= now - t < _c(cfg, "lurkers_again_days") * DAY:
+            del off[k]
+            since.pop(k, None)
+    for k, x in rows.items():
+        if not _on_him(s, x["id"]):
+            if k not in off:
+                since.pop(k, None)
+            continue
+        if by(x):
+            since[k] = now                       # (as long as he is near, no time runs out)
+        since.setdefault(k, now)
+        if k not in off and now - since[k] >= _c(cfg, "lurkers_chase_days") * DAY:
+            off[k] = now
+    memory.ext["lurkers"] = dict(e, since=since, off=off)
+
+
+def spots(s: dict) -> list:
+    """The ways in from the surface: [(what, {x, y, z})]."""
+    return [(f"way out at x{e['x']} y{e['y']}", {c: e[c] for c in "xyz"})
+            for e in _l(_d(s.get("entrances")).get("entrances"))
+            if isinstance(e, dict) and e.get("kind") != "cavern" and all(_int(e.get(c)) for c in "xyz")]
+
+
+def at_way_out(s: dict, q: dict) -> bool:
+    p = _d(q.get("stationed"))
+    return any(all(p.get(c) == at[c] for c in "xyz") for _w, at in spots(s))
+
+
+def _way_out(s, cfg, rows, free, proposals, notes) -> None:
+    """One within the walls: a squad where he would go out with a child."""
+    inside = [x for x in rows if x.get("inside")]
+    p = _d(inside[0].get("pos")) if inside else {}
+    if not p or not free or any(at_way_out(s, q) for q in _squads(s) if q.get("ai_orders")):
+        return
+    ways = [(w, at) for w, at in spots(s) if all(_int(p.get(c)) for c in "xyz")]
+    if not ways:
+        return
+    from planner_core import Proposal
+    what, at = min(ways, key=lambda w: max(abs(w[1]["x"] - p["x"]), abs(w[1]["y"] - p["y"])) + 3 * abs(w[1]["z"] - p["z"]))
+    from planner_holdfast import _power
+    q = max(free, key=_power)
+    proposals.append(Proposal("thief_watch", {"type": "squad_station", "squad_id": q["id"], **at, "what": what},
+                              f"{inside[0].get('name')} is inside: {q.get('name') or 'a squad'} stands at the {what}, "
+                              "the nearest to him", 0))
+
+
+def answer(s: dict, cfg: dict, memory, rows: list, able: list, proposals: list, notes: list) -> bool:
+    """The squads at the thieves in sight (planner_threats._thieves, those in a crowd aside). False: none is free,
+    or DF counts none as an enemy: the old rule says so and sends whoever has a weapon."""
+    from planner_core import Proposal, abs_tick
+    hit = [x for x in rows if x.get("kill_ok") is not False]
+    if not hit:
+        return False
+    ids = [x["id"] for x in hit][:10]
+    names = ", ".join(f"{x.get('name')} ({x.get('kind')}{', outside' if x.get('inside') is False else ''})" for x in hit[:3])
+    out = {q["id"]: q for i in ids for q in _on_him(s, i)}
+    over = [x for x in hit if given_up(memory, x["id"])]
+    if len(over) == len(hit):
+        for q in out.values():
+            if q.get("hunting") is None:
+                proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
+                                          f"{names}: {_c(cfg, 'lurkers_chase_days')} days after him outside and he runs yet: "
+                                          "home, and out again when he comes near", 1))
+        notes.append(f"{names}: no more chase over open ground; the squads go when he comes near or in")
+        return True
+    now, since = abs_tick(s), _d(_state(memory).get("since"))
+    late = any(_int(since.get(str(i))) and now - since[str(i)] >= _c(cfg, "lurkers_more_ticks") for i in ids)
+    free = [q for q in able if q["id"] not in out]
+    go = [] if out and not (len(out) < _c(cfg, "lurkers_party") and (late or any(near(x, cfg) for x in hit))) \
+        else party(s, memory, cfg, hit, free, have=len(out))
+    if not go and not out:
+        return False
+    for q in go:
+        proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ids},
+                                  f"{names} {'in reach of the dwarves' if all(x.get('inside') is False for x in hit) else 'in the fort'}: "
+                                  f"send {q.get('name') or 'the squad'}" + (f" with {len(go) - 1} more" if len(go) > 1 else
+                                                                            " too" if out else ""), 0))
+    if out:
+        notes.append(f"{names}: {len(out)} squad(s) after them")
+    _way_out(s, cfg, hit, [q for q in free if q not in go], proposals, notes)
+    return True
+
+
+# --- the vampire --------------------------------------------------------------------------------
+
+def leaving(s: dict) -> list:
+    return [r for r in _l(_d(s.get("killers")).get("leaving")) if isinstance(r, dict) and _int(r.get("id"))]
+
+
+def for_a_cell(r: dict) -> str:
+    """Why this vampire is locked in and not sent away ("": he is sent)."""
+    if r.get("kept"):
+        return "sent away once, he did not go"
+    if r.get("office"):
+        return "he holds an office, which can't be sent away with him"
+    if not r.get("citizen"):
+        return "a resident, who can't be sent away"
+    return ""
+
+
+def not_sent(s: dict, cfg: dict) -> set:
+    if not on(cfg, "vampire"):
+        return set()
+    return {r.get("id") for r in _l(_d(s.get("killers")).get("list"))
+            if isinstance(r, dict) and r.get("kind") == "vampire" and for_a_cell(r)}
+
+
+def leaving_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    """One sent away and still on the map: the next step."""
+    from planner_core import Proposal
+    if not on(ctx.cfg, "vampire"):
+        return
+    names = [k for k, _w in STEPS]
+    for r in leaving(s):
+        who, days = r.get("name") or "a vampire", (r.get("ticks") or 0) // DAY
+        i = names.index(r["step"]) + 1 if r.get("step") in names else 0
+        age = r.get("step_ticks") if r.get("step") else r.get("ticks")
+        notes.append(f"{who}, a vampire, was sent away {days} day(s) ago and is still here"
+                     + (f" ({STEPS[i - 1][1]})" if i else ""))
+        if i < len(STEPS) and _int(age) and age >= _c(ctx.cfg, "lurkers_step_ticks"):
+            proposals.append(Proposal("cursed", {"type": "expel_dwarf", "unit_id": r["id"], "step": names[i]},
+                                      f"{who} (a vampire) did not go: {STEPS[i][1]}", 1))

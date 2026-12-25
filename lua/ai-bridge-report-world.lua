@@ -385,7 +385,7 @@ function get_deep()
     local function kind_of(u)
         for _, k in ipairs(KINDS) do
             local ok, v = pcall(dfhack.units[k[1]], u)
-            if ok and v then return k[2] end
+            if ok and v and not (k[2] == 'undead' and dfhack.units.isBloodsucker(u)) then return k[2] end   -- (0.111) no vampire
         end
     end
     for _, u in ipairs(report_units()) do
