@@ -210,13 +210,13 @@ def _():
 @test("every rule that never acted says what it waits for, in one table; the test named is there; the list of the untested only shrinks")
 def _():
     kinds = {"occasion", "settled", "gated", "character", "map", "off", "shadowed", "held", "dead"}
-    assert len(WA.WAITS) + len(WA.GONE) == 207 and not WA.GONE & set(WA.WAITS) and not [r for r, w in WA.WAITS.items() if len(w) != 3 or w[0] not in kinds or not w[1]]
-    lost = [(r, w[2]) for r, w in WA.WAITS.items() if w[2] and not (ROOT / "tests" / f"test_{w[2]}.py").is_file()]
+    assert len(WA.WAITS) + len(WA.ACTED) + len(WA.GONE) == 207 and not (WA.GONE | set(WA.ACTED)) & set(WA.WAITS) and not [r for r, w in WA.WAITS.items() if len(w) != 3 or w[0] not in kinds or not w[1]]
+    lost = [(r, w[2]) for r, w in [*WA.WAITS.items(), *((r, (None, a[0], a[1])) for r, a in WA.ACTED.items())] if w[2] and not (ROOT / "tests" / f"test_{w[2]}.py").is_file()]
     assert not lost, lost
     assert {r for r, w in WA.WAITS.items() if not w[2]} == WA.UNTESTED == set()
     from hold_classes import RULE_CLASS
     assert not [r for r in WA.UNTESTED if RULE_CLASS.get(r) in ("survival", "defence")]
-    assert set(WA.OCCASION) <= set(WA.WAITS)
+    assert set(WA.OCCASION) <= set(WA.WAITS) | set(WA.ACTED)
 
 
 if __name__ == "__main__":
