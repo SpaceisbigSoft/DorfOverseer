@@ -306,12 +306,12 @@ def change(pg, view_id, value):
 
 
 def visible_rows(win) -> int:
-    """The rows a page shows: the window's height less its frame (2), the tabs (3) and the foot (9)."""
-    return int(win.frame.h) - 2 - 3 - 9
+    """The rows a page shows: the window's height less its frame and inset (4: DFHack 53.17's widgets.Window), the tabs (3) and the foot (9)."""
+    return int(win.frame.h) - 4 - 3 - 9
 
 
 def inner_width(win) -> int:
-    return int(win.frame.w) - 2
+    return int(win.frame.w) - 4
 
 
 def culture_lines(win, culture) -> list[str]:
