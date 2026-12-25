@@ -447,20 +447,6 @@ def _cistern_parts(s: dict, st: dict, proposals: list, notes: list | None = None
                                   4, is_order=True))
 
 
-CISTERN_PULL_KEY = "cistern_pull"       # (item6) the top-up pull's record (r33b: Memory.repeat_book, planner_cistern_pull)
-CISTERN_PULL_DAYS = 3                   # (r33b) game days between two asks (planner_cistern_pull.CISTERN_PULL_PACE_DAYS)
-
-
-def _cistern_pull_wait(s: dict, st: dict, memory, notes: list) -> bool:
-    """(item6, R32 e) The built cistern's top-up pull (shut when full, open when
-    low): not asked for again while a dwarf is on the way to the lever (B: "the
-    cistern is 7/7 deep: shut the floodgate" every cycle, ~25 s, the bridge
-    answering "a dwarf is already on the way"). (r33b) Paced in game days, real
-    minutes and brain cycles (planner_cistern_pull: B's job came and went, a
-    soldier taking it and dropping it, and a game day was ~1 cycle). True:
-    wait (a note said why); an ask counts towards the stuck (instant) pull."""
-    from planner_cistern_pull import cistern_pull_plan
-    return cistern_pull_plan(s, st, memory, notes) == "wait"
 
 
 def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rules_: dict) -> None:

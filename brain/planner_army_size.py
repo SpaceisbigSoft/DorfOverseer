@@ -14,7 +14,7 @@ The owner, 24 Dec 22:56: at least 45% of the adults stay workers, at Extreme Mil
   * there within a season: a green squad the AI made (and only such) goes home whole, one in
     `gear_afford_squad_days`; the rest a few a week, out of the greenest squad first. Veterans go
     last, and only while the workers are under their floor;
-  * who may be drafted: lua/ai-army.lua may_draft; here `may_draft(report, unit id)`.
+  * who may be drafted: lua/ai-army.lua may_draft.
 `gear_afford_on` False: as in 0.109.5 (the bridge is told: army_mode)."""
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, is_ranged
 from planner_gear_state import gear_mem, on
 
-__all__ = ["CONFIG", "may_draft", "workers_floor", "held_numbers", "army_trim", "army_mode", "fill_first", "book_disband",
+__all__ = ["CONFIG", "workers_floor", "held_numbers", "army_trim", "army_mode", "fill_first", "book_disband",
            "volunteers_room"]
 
 CONFIG = {
@@ -42,18 +42,6 @@ WEEK = 7 * TICKS_PER_DAY
 
 def _n(v) -> int | None:
     return v if isinstance(v, int) and not isinstance(v, bool) else None
-
-
-def may_draft(s: dict, unit_id) -> bool | None:
-    """May this dwarf be put in a squad (or taken off his work)? False too for one of the best few
-    miners, smiths, smelters, fuel makers, masons and cooks. None: the report doesn't say."""
-    m = _d(_d(s).get("military"))
-    ids, pool = m.get("draft_ids"), _n(m.get("draft_pool"))
-    if isinstance(ids, dict) and not ids:
-        ids = []
-    if not isinstance(ids, list) or (pool is not None and pool != len(ids)):
-        return None
-    return unit_id in ids
 
 
 def workers_floor(s: dict, cfg: dict, adults: int, before: int) -> int:

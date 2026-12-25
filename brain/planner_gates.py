@@ -18,7 +18,7 @@ from planner_gates_stuck import _row_danger, _flags_text, _gate_stuck_rule, _way
 from planner_gates_lockdown import *  # noqa: F401,F403  (r7: split out by theme)
 from planner_gates_lockdown import _sortie_on, _Rec, _lockdown, _lockdown_ids, _lockdown_cap_why, _pasture_hold, _gate_guard_rule, _gate_dogs_rule  # noqa: F401  (* skips the underscored names)
 
-__all__ = ["sortie_out", "_gate_rules", "_stranded_rule", "player_gate_row", "split_pieces", "stuck_rows", "note_gate_stuck", "note_gate_stuck_cycle", "note_second_way", "_second_way_rule", "WAY_IN_KINDS", "GATE_STUCK_TRIED", "STRANDED_CONFIG", "GATE_PART_RECIPES", "GATE_PART_STUCK_DAYS", "_gate_parts_rule", "_free_gate_levers", "_lever_far_enough", "machinery_wanted", "_lever_hatches_ok", "_link_wanted", "_lever_rule", "_trap_rule", "_gatehouse_rule", "fort_years", "destroyer_gate_due", "gatehouse_wanted", "gatehouse_asked", "GATEHOUSE_WAGON", "_near_spot", "lone_intruders", "few_ordinary", "few_alert_over", "few_near", "hunted_outside", "ai_gates_shut", "_Rec", "_lockdown", "lockdown_released", "lone_alert_over", "_lockdown_ids", "_lockdown_cap_why", "note_lockdown", "quick_clear", "PASTURE_ACTIONS", "_pasture_hold", "gate_invaders", "main_gate", "_gate_guard_rule", "_gate_dogs_rule"]
+__all__ = ["sortie_out", "_gate_rules", "_stranded_rule", "player_gate_row", "split_pieces", "stuck_rows", "note_gate_stuck", "note_gate_stuck_cycle", "note_second_way", "_second_way_rule", "WAY_IN_KINDS", "GATE_STUCK_TRIED", "STRANDED_CONFIG", "GATE_PART_RECIPES", "GATE_PART_STUCK_DAYS", "_gate_parts_rule", "_free_gate_levers", "_lever_far_enough", "_lever_hatches_ok", "_link_wanted", "_lever_rule", "_trap_rule", "_gatehouse_rule", "fort_years", "destroyer_gate_due", "gatehouse_wanted", "gatehouse_asked", "GATEHOUSE_WAGON", "_near_spot", "lone_intruders", "few_ordinary", "few_alert_over", "few_near", "hunted_outside", "ai_gates_shut", "_Rec", "_lockdown", "lockdown_released", "lone_alert_over", "_lockdown_ids", "_lockdown_cap_why", "note_lockdown", "quick_clear", "PASTURE_ACTIONS", "_pasture_hold", "gate_invaders", "main_gate", "_gate_guard_rule", "_gate_dogs_rule"]
 
 
 # (0.105.26) citizens stranded outside (lua/ai-gates.lua stranded_citizens)
@@ -414,12 +414,6 @@ def _lever_far_enough(lever: dict, e: dict) -> bool:
     return abs(lz - ez) > 3 or max(abs(lx - ex), abs(ly - ey)) >= 20
 
 
-def machinery_wanted(traits: dict) -> bool:
-    """(0.105.12, 14.1 step 4) A fort that cares for its machinery or its
-    walls works its gates by lever: Engineering 40+ or Fortification 60+."""
-    return ((traits or {}).get("engineering", 0) or 0) >= 40 or ((traits or {}).get("fortification", 0) or 0) >= 60
-
-
 def _lever_hatches_ok(e: dict, cfg: dict) -> bool:
     """(0.105.23) An entrance whose hatches get levers: not a cut (its many
     hatches, a lever each), at most hatch_lever_max_hatches of them."""
@@ -454,8 +448,7 @@ def _lever_rule(s: dict, memory, cfg: dict, es: list, now: int, proposals: list,
     is itself away from that gate), is linked to it, so a dwarf can close it
     from inside, away from the danger. Two free mechanisms are needed; if
     there aren't, they're ordered.
-    (0.105.23, 14.1 step 4a) A fort that works its gates by machinery
-    (machinery_wanted) gets a lever for its hatches too (hatch_levers): the
+    (0.105.23, 14.1 step 4a; R32 b: every fort) The gate gets a lever for its hatches too (hatch_levers): the
     gate watcher drives a hatch on a lever by DFHack's instant pull, and a
     hatch the link shut is opened at once. One lever for each gate: a free
     lever is linked once, and the next gate gets a lever of its own.

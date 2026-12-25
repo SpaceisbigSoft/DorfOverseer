@@ -1422,24 +1422,6 @@ def _():
     plan(copy.deepcopy(s2), Memory())
 
 
-@test("brew_recipe (13c): only what a still can brew (needs_drink ordered fruit that drink_fruit cancelled)")
-def _():
-    from planner import brew_recipe
-    s = fort()
-    s.setdefault("supplies", {}).update(brewable_plants=0, brewable_growths=0)
-    s["stocks"].update(plants=0, plant_growths=325)
-    assert brew_recipe(s) is None
-    s["supplies"]["brewable_growths"] = 12
-    assert brew_recipe(s) == "brew_drink_from_fruit"
-    s["supplies"]["brewable_plants"] = 5
-    assert brew_recipe(s) == "brew_drink_from_fruit"           # (0.105.23) more fruit than plants: the fruit
-    s["supplies"]["brewable_plants"] = 12
-    assert brew_recipe(s) == "brew_drink"
-    del s["supplies"]["brewable_plants"]                     # an older bridge: the raw stocks
-    s["stocks"]["plants"] = 3
-    assert brew_recipe(s) == "brew_drink"
-
-
 @test("drink (0.104.71; 0.105.26 no needs_drink): one brew in the cycle the drink rule brews")
 def _():
     s = fort()
@@ -11108,11 +11090,6 @@ def _():
     s["supplies"].update(brewable_plants=150, brewable_growths=20)
     d = by_rule(plan(copy.deepcopy(s), Memory())[0], "drink")
     assert d and d[0].action["recipe"] == "brew_drink" and d[0].action["amount"] <= 150, d
-    # (0.105.26) needs_drink removed: brew_recipe still picks what a still can brew
-    from planner import brew_recipe
-    n = fort()
-    n["supplies"].update(brewable_plants=3, brewable_growths=0)
-    assert brew_recipe(n) == "brew_drink"
 
 
 @test("4b temples (0.105.23): the urgent temple by need carries a size the bridge takes (fort E: refused 83 times)")

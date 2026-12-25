@@ -48,7 +48,7 @@ from digest import _d, _l
 from planner_core import AGENDA_THEMES, LOOP_EXEMPT, Proposal, player_rules
 from planner_labor import trees_this_year, wood_need
 
-__all__ = ["_cavern_logging_rule", "_grove_rule", "caverns_watched", "forestry_line"]
+__all__ = ["_cavern_logging_rule", "_grove_rule", "caverns_watched"]
 
 AGENDA_THEMES.update({"cavern_logging": "fell cavern trees for wood", "cavern_logging_stop": "call the woodcutters back",
                       "grove": "keep a grove of young trees", "grove_guard": "keep the axes off the grove"})
@@ -201,19 +201,3 @@ def _grove_rule(s: dict, cfg: dict, citizens: int, proposals: list, notes: list,
     proposals.append(Proposal("grove_guard", {"type": "keep_grove", "guard": True},
                               f"{g.get('marked')} tree(s) in the AI's grove marked for felling: unmark them "
                               "(the grove grows the fort's wood for later years)", 6))
-
-
-def forestry_line(s: dict) -> str:
-    """The forestry in one line; "" without the section."""
-    f = _d(s.get("forestry"))
-    if not f or "error" in f:
-        return ""
-    sur, cave = _d(f.get("surface")), _d(f.get("cavern"))
-    bits = [f"trees: {sur.get('trees', 0)} surface ({sur.get('saplings', 0)} saplings), "
-            f"{cave.get('trees', 0)} cavern ({cave.get('reachable', 0)} in reach)"]
-    if f.get("ai_marked"):
-        bits.append(f"{f['ai_marked']} marked by the AI")
-    g = _d(f.get("grove"))
-    if g:
-        bits.append(f"grove {g.get('trees', 0)} trees, {g.get('saplings', 0)} saplings")
-    return "; ".join(bits)

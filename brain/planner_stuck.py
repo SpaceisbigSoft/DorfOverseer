@@ -62,7 +62,7 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core import MULTI_PER_CYCLE, NEEDS_YOU, TICKS_PER_DAY, TICKS_PER_YEAR, Proposal, abs_tick, supply_order_kept
 
-__all__ = ["stuck_rows", "stuck_key", "_stuck_rule", "note_stuck", "soak_summary", "past_count", "STUCK_RULE"]
+__all__ = ["stuck_rows", "stuck_key", "_stuck_rule", "note_stuck", "soak_summary", "STUCK_RULE"]
 
 STUCK_RULE = "stuck_sweep"
 MULTI_PER_CYCLE.add(STUCK_RULE)       # several things a cycle (capped by stuck_sweep_actions_max)
@@ -497,11 +497,6 @@ def note_stuck(p, r: dict, memory, now: int) -> None:
     if getattr(p, "stuck_step", 1) >= 2 and getattr(p, "stuck_family", None):
         fams = book.setdefault("families", {})
         fams[p.stuck_family] = (_l(fams.get(p.stuck_family)) + [now])[-8:]
-
-
-def past_count(memory) -> int:
-    past = _d(_d(getattr(memory, "stuck_seen", None)).get("past"))
-    return sum(v for v in past.values() if isinstance(v, int))
 
 
 def soak_summary(memory) -> dict | None:

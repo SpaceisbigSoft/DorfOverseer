@@ -104,16 +104,11 @@ def _():
     assert called not in m.refusals and not g2.alarm_on(props), props
 
 
-@test("recall_ticks from the config; recall_words says who, how long, who is still below")
+@test("recall_ticks from the config")
 def _():
     assert pcs.recall_ticks(True) == 300 and pcs.recall_ticks(False) == 1200
     assert pcs.recall_ticks(True, {"seal_recall_near_ticks": 120}) == 120
     assert pcs.recall_ticks(False, {"seal_recall_far_ticks": "x"}) == 1200
-    w = pcs.recall_words({"recall": {"below": 2, "names": ["Goden", "Tun"], "waited": 250,
-                                     "lock_why": "Wickedguises came near a way down"}, "left_below": 1})
-    assert "2 citizen(s) in the caverns called up (Goden, Tun)" in w and "waited 250 ticks" in w, w
-    assert "came near a way down" in w and "1 still below at the lock" in w, w
-    assert pcs.recall_words({}) == "" and pcs.recall_words({"ok": True}) == ""
 
 
 # --- the bridge ----------------------------------------------------------------------
