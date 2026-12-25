@@ -77,12 +77,13 @@ def planner_rules() -> set:
         names |= {f"cleanup_{kind}", f"cleanup_{kind}_dry"}
     names |= {"quick_temple", "quick_tavern"}
     names |= {f"waterworks_{k}" for k in planner_water.WORK_WORDS}
-    names.add("strategist")
+    names |= {"strategist", "crafts_porcelain", "crafts_toys", "crafts_dyes"}
     known_dynamic = {("planner_cleanup.py", "f'cleanup_{kind}_dry'"), ("planner_cleanup.py", "f'cleanup_{kind}'"),
                      ("planner_locations.py", "'quick_' + kind"), ("planner_water.py", "f'waterworks_{kind}'"),
                      ("planner_select.py", "p.rule"), ("planner_holdfast.py", "first.rule"),
                      ("planner_industry.py", "p.rule"), ("review.py", "rule"),
-                     ("planner_muster.py", "str(r.get('rule') or key)")}
+                     ("planner_muster.py", "str(r.get('rule') or key)"),
+                     ("planner_crafts.py", "f'crafts_{kind}'")}
     new = sorted(set(dynamic) - known_dynamic)
     assert not new, f"a rule name made at run time this test doesn't know: {new}"
     return names
