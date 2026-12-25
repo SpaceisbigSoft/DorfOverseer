@@ -521,6 +521,18 @@ def _shelter_squads_rule(s: dict, memory, cfg: dict, proposals: list, notes: lis
             ready = [q for q in squads if (q.get("members") or 0) > 0 and not is_bare(q, cfg)
                      and str(q["id"]) not in rest and not int(q.get("parched") or 0)
                      and not (q.get("orders") or 0) > int(q.get("ai_orders") or 0)]
+            # (0.112) a beast no melee may face: away from the choke its breath fills, but for the crossbows that match it
+            from planner_breath_post import breath_archers, breath_rows
+            breath = breath_rows(s, cfg)
+            if breath:
+                shoot = breath_archers(s, memory, cfg, breath, ready)
+                front = squad_station_spot(s, cfg, proposals, archers=True) if shoot else None
+                if front:
+                    ready = [q for q in ready if q["id"] not in shoot]      # (_no_melee_beasts posts them there)
+                gone = [q for q in ready if not spot and q.get("stationed")]
+                proposals.extend(Proposal("squad_recall", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
+                                          f"{q.get('name') or 'the squad'} leaves its post: no melee squad waits where "
+                                          "the beast's breath reaches", 0) for q in gone)
             if spot:
                 at = {"x": spot["x"], "y": spot["y"], "z": spot["z"]}
                 if spot.get("drink") is False:
@@ -534,8 +546,8 @@ def _shelter_squads_rule(s: dict, memory, cfg: dict, proposals: list, notes: lis
                                                                  "squads": [q["id"] for q in out], "station": at},
                                               f"the dwarves hide from a great danger"
                                               + (f", {ts}" if ts else "") + f": {len(out)} squad(s) stand "
-                                              f"between it and the civilians' shelter, at x{at['x']} y{at['y']} "
-                                              f"z{at['z']} ({spot['why']})", 0))
+                                              + ("back, " if breath else "between it and the civilians' shelter, ")
+                                              + f"at x{at['x']} y{at['y']} z{at['z']} ({spot['why']})", 0))
                 return
             notes.append("the dwarves hide from a great danger: no choke between it and the shelter and no "
                          "barracks away from it, so the squads keep their routine (never in the civilians' shelter)")

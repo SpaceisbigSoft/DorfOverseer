@@ -859,7 +859,7 @@ def _no_melee_beasts(s: dict, memory, cfg: dict, threats: dict, cloud: set, squa
     ahead = [i for i in todo if i in lines and beast_not_below(s, threats.get(i))]
     if ahead and free:
         from planner_shelter import squad_station_spot
-        spot = squad_station_spot(s, cfg, proposals)
+        spot = squad_station_spot(s, cfg, proposals, archers=True)
         if spot and spot.get("kind") == "choke":
             at = {"x": spot["x"], "y": spot["y"], "z": spot["z"]}
             posted = []

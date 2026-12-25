@@ -117,6 +117,7 @@ PART = {
     "shelter_pick_food_per_civ": 2,       # food units a civilian (as the bridge's SHELTER_FOOD_PER_CITIZEN)
     "shelter_pick_wide_levels": 6,        # a shelter that can't hold them in shelter_pick_max_levels: up to this many
     "shelter_widen_ticks": 600,           # no danger that can come this long: the whole fort again, alarm up or not
+    "post_off_breath_on": True,           # (0.112) no squad waits at a choke for a beast whose breath, webs or fire bar melee
     "shelter_choke_min_tiles": 10,        # the squads' choke this many steps from the shelter at least
     "shelter_choke_max_width": 4,         # ...and no wider than this (walkable neighbours on its level)
     # (0.105.45) the sweep for things stuck "in progress" (brain/planner_stuck.py, lua/ai-stuck.lua):
