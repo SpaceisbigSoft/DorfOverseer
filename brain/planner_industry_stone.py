@@ -122,9 +122,9 @@ def _kiln_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         elif milk and not hides:
             notes.append("parchment for the library waits for a fresh hide (the tanners take them for leather)")
         elif lime and buckets and _has_shop(b, "Ashery"):
-            step = ("make_milk_of_lime", min(lime, short, 3), "milk of lime (for parchment) from quicklime")
+            step = ("make_milk_of_lime", min(lime, buckets, short, 3), "milk of lime (for parchment) from quicklime")
         elif caco3 and bags and fuel and _has_shop(b, "Kiln"):
-            step = ("make_quicklime", min(caco3, short, 3), "quicklime (for parchment) from limestone")
+            step = ("make_quicklime", min(caco3, bags, fuel, short, 3), "quicklime (for parchment) from limestone")
         elif not caco3:
             notes.append("no limestone, marble, chalk or dolomite boulders for quicklime: the library's paper "
                          "comes from plants instead (a quern and a screw press: planner_paper)")
@@ -381,6 +381,12 @@ def _quarry_stock(su: dict) -> int:
     return int((su["counted"] if "counted" in su else su.get("usable")) or 0) + int(su.get("in_job") or 0)
 
 
+def _out_of_reach(su: dict) -> int | None:
+    """Loose ordinary boulders no citizen can walk to (None: the bridge doesn't say)."""
+    n, reach = su["counted"] if "counted" in su else su.get("usable"), su.get("reach")
+    return max(0, n - reach) if isinstance(n, int) and isinstance(reach, int) else None
+
+
 def _quarry_status(su: dict, q: dict) -> dict | None:
     """The bridge's word on the last quarry's tiles, when it is the one the
     memory holds (same spot), else None."""
@@ -420,6 +426,15 @@ def note_quarry(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> list:
         else:
             return []
     gain = _quarry_stock(su) - int(q.get("before") or 0)
+    # (0.111) judged by where its stone lies, not by what is left of it: stone used as soon as it is dug is what a quarry is
+    # for (two such quarries stopped all for 7 to 28 days), stone that fell where nobody can walk to is none
+    from planner_stone_word import reach_on
+    out_now, out_then = _out_of_reach(su), q.get("out_before")
+    by_reach = reach_on(cfg) and isinstance(out_now, int) and isinstance(out_then, int)
+    if by_reach:
+        gain -= max(0, out_now - out_then)
+        if dug and out_now <= out_then and int(su.get("forbidden") or 0) <= int(q.get("forbidden_before") or 0):
+            gain = max(1, gain)
     forbid_up = int(su.get("forbidden") or 0) - int(q.get("forbidden_before") or 0)
     q["settled"], q["gain"] = True, gain
     if stalled and gain <= 0:
@@ -428,10 +443,12 @@ def note_quarry(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> list:
         why = "its tiles were never dug (the marks were dropped)"
     elif gain <= 0 and forbid_up > 0:
         why = f"its stone lies forbidden ({su.get('forbidden')} boulders of ordinary stone forbidden)"
+    elif gain <= 0 and by_reach and out_now > out_then:
+        why = f"its stone lies where no dwarf can walk to ({out_now} boulders)"
     elif gain <= 0:
         why = "the stone the masons may use didn't rise (taken as soon as dug, or never reached)"
     else:
-        q["strikes"], q["why"] = 0, ""
+        q["strikes"], q["pauses"], q["why"] = 0, 0, ""     # (0.111) one good quarry: the next pause is a short one again
         return []
     q["strikes"] = int(q.get("strikes") or 0) + 1
     q["why"] = why
@@ -483,7 +500,7 @@ def note_quarry_dug(p, r: dict, state: dict, memory, now: int) -> None:
     prev = getattr(memory, "quarry_seen", None)
     prev = prev if isinstance(prev, dict) else {}
     memory.quarry_seen = {"tick": now, "tiles": int(r.get("tiles") or 0), "x": r.get("x"), "y": r.get("y"),
-                          "z": r.get("z"), "stone": r.get("stone"), "before": _quarry_stock(su),
+                          "z": r.get("z"), "stone": r.get("stone"), "before": _quarry_stock(su), "out_before": _out_of_reach(su),
                           "forbidden_before": int(su.get("forbidden") or 0), "settled": False,
                           "strikes": int(prev.get("strikes") or 0), "pauses": int(prev.get("pauses") or 0)}
 
@@ -634,7 +651,8 @@ def _glass_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         return
     fuel, bags = int(sup.get("fuel") or 0), int(sup.get("sand_bags") or 0)
     empty_bags = int(sup.get("empty_bags") or 0)
-    wood = int(_d(s.get("stocks")).get("wood") or 0)
+    from planner_moods import reach_wood
+    wood = reach_wood(s)                # (0.111) logs a dwarf can walk to
     if not _has_shop(b, "GlassFurnace"):
         open_ = [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]
         if not _workshops_busy(open_):

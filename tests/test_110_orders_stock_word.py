@@ -185,7 +185,7 @@ def _():
     s = fort()
     s["stock_word"] = {"ore": {"MAGNETITE": {"n": 24, "reach": 0}, "HEMATITE": {"n": 20, "reach": 20}}}
     note_cycle(s, m)
-    assert smelt(s, m) == [HEM] and s["industry"]["ore_stock"] == 61
+    assert smelt(s, m) == [HEM] and s["industry"]["ore_stock"] == 20      # (0.111) what nobody can walk to, or the bridge finds not free, keeps no vein waiting
 
 
 @test("one look a heap at what holds it, and not from an older bridge")

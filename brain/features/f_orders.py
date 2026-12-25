@@ -29,6 +29,7 @@ import planner_bench_crew as bench_crew
 import planner_order_hands as order_hands
 import planner_order_life as order_life
 import planner_stock_word as stock_word
+import planner_stone_way as stone_way
 from digest import _d, _l
 from order_check import LAVISH_NEEDS
 from planner_core import Proposal, _traits, abs_tick, reachable_threats, stuck_days, supply_order_kept
@@ -63,6 +64,7 @@ SOON = {"wooden_bed", "wooden_bucket", "wooden_splint", "wooden_crutch", "cloth_
 CONFIG.update(FUEL_CONFIG)          # (0.109.4) planner_fuel_now
 CONFIG.update(STONE_CONFIG)         # (0.109.5) planner_stone_word
 CONFIG.update(stock_word.CONFIG)    # (0.110) what DF refuses is no stock, by heap
+CONFIG.update(stone_way.CONFIG)     # (0.111) a passage to cut-off stone
 CONFIG.update(order_hands.CONFIG)   # (0.110) no more luxury than there are hands
 CONFIG.update(bench_crew.CONFIG)    # (0.110) fixed smiths, masons, cooks, weavers; squads take turns at the benches
 CONFIG.update(armoury.CONFIG)       # (0.110) from ore to worn piece
@@ -185,6 +187,7 @@ def ledger_rule(s, ctx, proposals, notes) -> None:
 
 def record(action: dict, reply: dict, memory, now: int) -> None:
     stock_word.record(action, reply, memory, now)
+    stone_way.record(action, reply, memory, now)
     order_life.record(action, reply, memory, now)
     order_life.note_gate(action, reply, memory, now)
     if action.get("type") != "orders_first" or action.get("dry_run") or _d(reply).get("ok") is not True:
@@ -198,11 +201,11 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
 FEATURE = {
     "name": "orders",
     "config": CONFIG,
-    "rules": [("works", first_rule), ("late", ledger_rule), ("late", stock_word.drop_rule), ("late", order_life.end_rule),
+    "rules": [("works", first_rule), ("late", ledger_rule), ("late", stock_word.drop_rule), ("works", stone_way.way_rule), ("late", order_life.end_rule),
               ("late", order_life.gate_rule), ("works", bench_crew.crew_rule), ("late", bench_crew.turn_rule),
               ("late", armoury.melt_rule), ("late", armoury.flask_rule), ("late", armoury.say),
               ("filter", order_life.cause_filter)],
-    "classes": {RULE: "survival", "donow_mode": "survival", "stock_word": "survival", "stock_look": "expansion",
+    "classes": {RULE: "survival", "donow_mode": "survival", "stock_word": "survival", "stock_look": "expansion", "stone_way": "expansion",
                 "order_over": "survival", "meal_gate": "survival", "bench_crew": "survival", "bench_turn": "survival",
                 "melt_spare": "survival", "melt_now": "survival", "flask_metal": "survival"},
     "sections": {"do_now": {}, "stock_word": {}, "bench_crew": {}},
@@ -210,8 +213,9 @@ FEATURE = {
               "donow_mode": "how jobs done before others are counted",
               "melt_spare": "arms nobody takes, marked to melt",
               "bench_crew": "who works at the benches and does nothing else",
+              "stone_way": "dig a passage to stone nobody can walk to",
               "stock_look": "look why a heap is turned down"},
-    "themes": {k: "the work orders kept moving" for k in (RULE, "donow_mode", "stock_word", "stock_look", "order_over", "meal_gate", "bench_crew", "bench_turn")}
+    "themes": {k: "the work orders kept moving" for k in (RULE, "donow_mode", "stock_word", "stock_look", "stone_way", "order_over", "meal_gate", "bench_crew", "bench_turn")}
     | {k: "the soldiers' arms" for k in ("melt_spare", "melt_now", "flask_metal")},
     "limit_exempt": [RULE, "stock_word", "stock_look", "order_over", "bench_crew", "bench_turn", "melt_spare"],             # once a day, and it adds no work: no place taken from the fort's
     "record": record,

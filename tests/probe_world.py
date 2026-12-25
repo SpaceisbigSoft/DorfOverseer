@@ -180,7 +180,7 @@ function H.close()
     local prev = head
     for _, j in ipairs(G.jobs) do local l = named({item = j, next = false}, 'job_list_link') prev.next = l prev = l end
     local reports = {}
-    for i, t in ipairs(G.reports or {}) do reports[i] = S('report', {text = t}) end
+    for i, t in ipairs(G.reports or {}) do reports[i] = S('report', {text = t, year = 105, time = 1600, repeat_count = 0}) end
     local other = setmetatable({}, {__index = function(_, k) if k == 'IN_PLAY' then return vec(all) end return of(k) end})
     df.global = named({cur_year = 105, cur_year_tick = 4000, pause_state = true,
         standing_orders_gather_refuse = 1, standing_orders_gather_refuse_outside = 0, standing_orders_dump_corpses = 1, standing_orders_dump_bones = 1,

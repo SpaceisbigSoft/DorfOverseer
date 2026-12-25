@@ -79,7 +79,8 @@ def counted(heap: str, s: dict) -> int | None:
         return None if not isinstance(by, dict) else _int(_d(by.get(name)).get("n")) or 0
     if kind in ("rough", "cut"):
         by = _d(s.get(BOOK)).get(kind)
-        if isinstance(by, dict):
+        if isinstance(by, dict) and (name in by or _gem_row(s, kind).get("token") != name):     # (0.111) else one the trade
+            # section counts and this one leaves out (in a forbidden bin): its count, or it could never be written off
             return _int(_d(by.get(name)).get("n")) or 0
         g = _gem_row(s, kind)
         return _int(g.get("n")) if g.get("token") == name else None
@@ -179,6 +180,7 @@ def note(s: dict, state: dict, memory, cfg: dict) -> list:
         memory.ext.pop(BOOK, None)
         _restore(s, state)
         return []
+    from planner_stone_word import reach_on
     now, notes = abs_tick(s), []
     book = memory.ext.setdefault(BOOK, {})
     said = book.setdefault("said", {})
@@ -188,10 +190,12 @@ def note(s: dict, state: dict, memory, cfg: dict) -> list:
         dead = _dead(memory, now)
         for o in _open(s) if rows else ():
             heap = heap_of(o.get("recipe"), o.get("material"))
-            if not heap or heap in dead:
-                continue
+            if not heap or heap in dead and (not reach_on(cfg)
+                                             or (counted(heap, s) or 0) <= (_int(dead[heap].get("dead")) or 0)):
+                continue                                # (0.111: what came to a dead heap since can be turned down too)
             since = _int(_d(_d(getattr(memory, "order_watch", None)).get(str(o.get("id")))).get("since"))
-            hits = [r for r in rows if refused(heap, r) and since is not None and r["tick"] >= since]
+            hits = [r for r in rows if refused(heap, r) and since is not None and r["tick"] >= since
+                    and (heap not in dead or r["tick"] > dead[heap]["at"])]
             if not hits:
                 continue
             last, e = max(r["tick"] for r in hits), _d(said.get(heap))
@@ -211,7 +215,7 @@ def note(s: dict, state: dict, memory, cfg: dict) -> list:
                                  f"books: left out for {(r['until'] - now) // TICKS_PER_DAY} days, the next heap is tried")
         for k in [k for k, e in said.items() if not 0 <= now - (_int(_d(e).get("tick")) or 0) <= CFG(cfg, "window") * TICKS_PER_DAY]:
             del said[k]
-    apply(s, state, memory, now)
+    apply(s, state, memory, now, cfg)
     return notes
 
 
@@ -246,12 +250,46 @@ def _restore(s: dict, state: dict) -> None:
             if "counted_" + kind in tr:
                 new[kind + "_gem"] = tr["counted_" + kind]
         _put(s, state, "trade", new)
+    ind = _d(s.get("industry"))
+    if "counted_flux" in ind:
+        _put(s, state, "industry", {k: v for k, v in ind.items() if k != "counted_flux"} | {"flux_stock": ind["counted_flux"]})
+    su = _d(s.get("supplies"))
+    if "counted_thread" in su:
+        _put(s, state, "supplies", {k: v for k, v in su.items() if k != "counted_thread"} | {"thread_kinds": su["counted_thread"]})
+    st = _d(s.get("stocks"))
+    if "counted_rough_gems" in st:
+        _put(s, state, "stocks", {k: v for k, v in st.items() if k != "counted_rough_gems"} | {"rough_gems": st["counted_rough_gems"]})
     if "dead" in _d(s.get(BOOK)):
         _put(s, state, BOOK, {k: v for k, v in s[BOOK].items() if k not in ("dead", "out")})
 
 
-def apply(s: dict, state: dict, memory, now: int) -> None:
+def _reach_totals(s: dict, state: dict) -> None:
+    """(0.111) Flux and the rough gems' total by what a citizen can walk to, thread by what a loom takes. The bridge's flux counted the walls too: B's
+    pig iron and steel waited for 12 blocks of dolomite and chalk of which none could be had."""
+    sw, ind, st = _d(s.get(BOOK)), _d(s.get("industry")), _d(s.get("stocks"))
+    reach, have = _int(_d(sw.get("flux")).get("reach")), _int(ind.get("flux_stock"))
+    if reach is not None and have is not None and reach < have:
+        _put(s, state, "industry", {**ind, "flux_stock": reach, "counted_flux": have})
+    # thread a suture was cut from: no loom takes it (25 Dec, B: 3 plant threads, all 3 short, "Needs 1 unused collected
+    # plant thread", the order dropped and placed again)
+    su = _d(s.get("supplies"))
+    kinds, short = _d(su.get("thread_kinds")), _d(su.get("thread_short"))
+    whole = {k: max(0, v - (_int(short.get(k)) or 0)) if _int(v) is not None else v for k, v in kinds.items()}
+    if whole != kinds:
+        _put(s, state, "supplies", {**su, "thread_kinds": whole, "counted_thread": kinds})
+    rows, have = [_d(v) for v in _d(sw.get("rough")).values()], _int(st.get("rough_gems"))
+    if have is not None and rows and all(_int(v.get("reach")) is not None and _int(v.get("n")) is not None for v in rows):
+        out = sum(max(0, v["n"] - v["reach"]) for v in rows)
+        if out:
+            _put(s, state, "stocks", {**st, "rough_gems": max(0, have - out), "counted_rough_gems": have})
+
+
+def apply(s: dict, state: dict, memory, now: int, cfg: dict | None = None) -> None:
     _restore(s, state)
+    from planner_stone_word import reach_on
+    by_reach = reach_on(cfg)
+    if by_reach:
+        _reach_totals(s, state)
     dead = _dead(memory, now)
     sw = _d(s.get(BOOK))
     ind = _d(s.get("industry"))
@@ -267,8 +305,12 @@ def apply(s: dict, state: dict, memory, now: int) -> None:
             left = n - d
             row = _d(_d(sw.get("ore")).get(ore))        # in reach; else free by its own flags and its bin's
             reach = _int(row.get("reach")) if "reach" in row else _int(row.get("n"))
+            if by_reach and not row and isinstance(sw.get("ore"), dict) and sw["ore"]:
+                reach = 0                               # (0.111) the bridge saw all and none free: in a forbidden bin
             gone += d                                   # (what only lies out of reach is still the fort's: no more of it is mined)
             if reach is not None:
+                if by_reach:                            # (0.111) ore nobody can walk to keeps no vein from being mined
+                    gone += max(0, left - reach)
                 left = min(left, reach)
             if left > 0:
                 new[ore] = {**v, "n": left}
@@ -292,7 +334,7 @@ def apply(s: dict, state: dict, memory, now: int) -> None:
     if isinstance(tr, dict):
         new = dict(tr)
         for kind in ("rough", "cut"):
-            _gems(new, kind, sw.get(kind), dead)
+            _gems(new, kind, sw.get(kind), dead, by_reach)
         if new != tr:
             _put(s, state, "trade", new)
     if isinstance(s.get(BOOK), dict) or dead:
@@ -300,7 +342,7 @@ def apply(s: dict, state: dict, memory, now: int) -> None:
                               "out": sorted(dead)})
 
 
-def _gems(tr: dict, kind: str, by, dead: dict) -> None:
+def _gems(tr: dict, kind: str, by, dead: dict, strict: bool = True) -> None:
     """The commonest gem a dwarf takes, not the commonest counted."""
     key, row = kind + "_gem", _d(tr.get(kind + "_gem"))
     if isinstance(by, dict) and by:
@@ -313,7 +355,7 @@ def _gems(tr: dict, kind: str, by, dead: dict) -> None:
             if left > 0 and (best is None or (left, tok) > (best[1], best[0])):
                 best = (tok, left)
         own = _d(by.get(row.get("token")))
-        if (best and row and not _d(dead.get(f"{kind}:{row.get('token')}")) and best[1] <= (_int(row.get("n")) or 0)
+        if (best and row and (own or not strict) and not _d(dead.get(f"{kind}:{row.get('token')}")) and best[1] <= (_int(row.get("n")) or 0)
                 and (_int(own.get("reach")) is None or own["reach"] >= best[1])):
             return                                      # (none better than the bridge's own: its choice stands)
         new = {**row, "token": best[0], "n": best[1]} if best and row else None

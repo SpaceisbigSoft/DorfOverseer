@@ -486,6 +486,13 @@ def head_heaps(d: dict, _first=None) -> list[str]:
     out += [f"{k}: {h['n']}, {_counts(h['why'], 8)}" for k, h in named]
     free = [k for k, h in heaps.items() if h["why"].get("free")]
     out = out or ["No such stone, ore or gem was found."]
+    if isinstance(d.get("refusals"), (dict, list)):          # (0.111) which of the free ones DF really turned down, and when
+        said = [(k, w, r) for k in free for w, r in _map(d["refusals"]).items() if r.get("last", 99) <= 14
+                and all(x in w.lower() for x in k.lower().replace("(rough)", "").replace("_", " ").split())]
+        if said:
+            return out + ["**Truly refused though free:** " + "; ".join(f"{k}: {heaps[k]['why']['free']} free, \"{w}\" {r['n']} times, last {r['last']} "
+                          "days ago" for k, w, r in said[:8]) + ". See their samples, `orders` and `jobs`."]
+        return out + (["No free heap was turned down in the last 14 days: what is \"free\" is only unused."] if free else [])
     return out + ([f"\"free\" (nothing seen bars them, so a refusal has another cause) holds for: {', '.join(free[:12])}."] if free else [])
 
 

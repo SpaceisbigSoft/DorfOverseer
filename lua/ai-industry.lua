@@ -925,6 +925,8 @@ end
 -- 4 tiles a boulder wanted).
 QUARRY_MAX = 60
 QUARRY_REACH = 3          -- tiles from the first one (a chamber, not a tunnel); more for a bigger quarry
+QUARRY_GOOD = 12          -- (0.111) a chamber this big is taken at once (about three boulders)...
+QUARRY_TRIES = 6          -- ...after so many smaller ones the largest of them
 QUARRY_SCAN_MAX = 200000  -- (0.105.33 review) floor tiles read at most looking for the wall
 
 local function economic(idx)
@@ -1084,7 +1086,8 @@ function quarry(count, dry_run)
         if tried_near(x, y, z, tried) then return false end   -- (0.104.122) marked lately, never dug
         local idx = stone_at(x, y, z)
         local inorg = idx and inorganic(idx)
-        return inorg ~= nil and quarry_stone(idx, economic(idx), #metals_of(idx) > 0), idx
+        -- (0.111) a gem's vein is no stone for the masons: B's second quarry (25 Dec) was one tile of carnelian
+        return inorg ~= nil and not is_gem(idx) and quarry_stone(idx, economic(idx), #metals_of(idx) > 0), idx
     end
     -- (0.105.33 review) outward from the citizens' middle, nearest first,
     -- stopping once no nearer wall can come: the old scan read every tile of
@@ -1093,6 +1096,7 @@ function quarry(count, dry_run)
     -- distance D has its walls at D-1..D+1, so past best_d + 1 nothing wins.
     -- QUARRY_SCAN_MAX caps the floor tiles read when no wall is found.
     local best, best_d, best_idx
+    local passed = {}           -- (0.111) tiles of chambers found too small
     local function try_floor(x, y, z)
         if not walkable(x, y, z) then return end
         local g = dfhack.maps.getWalkableGroup(xyz2pos(x, y, z))
@@ -1100,7 +1104,7 @@ function quarry(count, dry_run)
         for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
             local tx, ty = x + d[1], y + d[2]
             local dist = math.abs(tx - a.cx) + math.abs(ty - a.cy) + 3 * math.abs(z - a.cz)
-            if not best_d or dist < best_d then
+            if (not best_d or dist < best_d) and not passed[tx .. ',' .. ty .. ',' .. z] then
                 local good, idx = ok_tile(tx, ty, z, true)
                 if good then best, best_d, best_idx = {x = tx, y = ty, z = z}, dist, idx end
             end
@@ -1110,6 +1114,9 @@ function quarry(count, dry_run)
     local dy_max = math.max(math.abs(a.y1 - a.cy), math.abs(a.y2 - a.cy))
     local dz_max = math.max(math.abs(a.z1 - a.cz), math.abs(a.z2 - a.cz))
     local read = 0
+    local function find_wall()
+    best, best_d, best_idx = nil, nil, nil
+    read = 0
     for D = 0, dx_max + dy_max + 3 * dz_max do
         if (best_d and D > best_d + 1) or read >= QUARRY_SCAN_MAX then break end
         for dz = 0, math.min(dz_max, D // 3) do
@@ -1130,27 +1137,43 @@ function quarry(count, dry_run)
             end
         end
     end
+    return best
+    end
+    -- (0.111) the chamber behind a wall: any ordinary stone, not the first tile's kind alone
+    local reach = math.max(QUARRY_REACH, math.ceil(math.sqrt(count)))      -- (r34a) 60 tiles: 8
+    local function chamber(from)
+        local out, seen, queue, head = {}, {}, {from}, 1
+        seen[from.x .. ',' .. from.y] = true
+        while head <= #queue and #out < count do
+            local t = queue[head]
+            head = head + 1
+            table.insert(out, t)
+            for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
+                local nx, ny = t.x + d[1], t.y + d[2]
+                local k = nx .. ',' .. ny
+                if not seen[k] and math.abs(nx - from.x) <= reach and math.abs(ny - from.y) <= reach then
+                    seen[k] = true
+                    if ok_tile(nx, ny, t.z, false) then table.insert(queue, {x = nx, y = ny, z = t.z}) end
+                end
+            end
+        end
+        return out
+    end
+    -- (0.111) the nearest wall with room behind it: a pocket of one tile between two rooms gives no boulder (C, 24 Dec:
+    -- quarries of 1, 1, 4 and 4 tiles, each a spot and days spent). None has room: the largest seen.
+    local marked, first, first_idx = nil, nil, nil
+    for _ = 1, QUARRY_TRIES do
+        if not find_wall() then break end
+        local tiles = chamber(best)
+        if not marked or #tiles > #marked then marked, first, first_idx = tiles, best, best_idx end
+        if #tiles >= math.min(count, QUARRY_GOOD) then break end
+        for _, t in ipairs(tiles) do passed[t.x .. ',' .. t.y .. ',' .. t.z] = true end
+    end
+    best, best_idx = first, first_idx
     if not best then
         return {ok = false, rejected = true,
                 error = 'no wall of ordinary (non-economic) stone beside the dwarves\' ground, away from the levels'
                         .. (#tried > 0 and (' (%d spot(s) marked lately left alone)'):format(#tried) or '')}
-    end
-    local marked, seen, queue, head = {}, {}, {best}, 1
-    seen[best.x .. ',' .. best.y] = true
-    local reach = math.max(QUARRY_REACH, math.ceil(math.sqrt(count)))      -- (r34a) 60 tiles: 8
-    while head <= #queue and #marked < count do
-        local t = queue[head]
-        head = head + 1
-        table.insert(marked, t)
-        for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
-            local nx, ny = t.x + d[1], t.y + d[2]
-            local k = nx .. ',' .. ny
-            if not seen[k] and math.abs(nx - best.x) <= reach and math.abs(ny - best.y) <= reach then
-                seen[k] = true
-                local good, idx = ok_tile(nx, ny, t.z, false)
-                if good and idx == best_idx then table.insert(queue, {x = nx, y = ny, z = t.z}) end
-            end
-        end
     end
     local inorg = inorganic(best_idx)
     local out = {ok = true, stone = inorg and inorg.id or nil, tiles = #marked, x = best.x, y = best.y, z = best.z,
