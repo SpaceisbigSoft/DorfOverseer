@@ -717,8 +717,7 @@ local function crops_report()
     end
     for _, it in ipairs(other.PLANT) do
         if seed_free(it) then
-            local raw = df.plant_raw.find(it:getMaterialIndex())
-            local c = raw and crops[raw.id]
+            local c = crop(it:getMaterialIndex())       -- (0.111) with every seed sown too: 2,800 plump helmets read as 0
             if c then c.stock = c.stock + it:getStackSize() end
         end
     end

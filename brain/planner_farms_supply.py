@@ -36,6 +36,12 @@ DEFAULTS = {
     "farms_relift_days": 112,          # a seed ban back within this of its lifting: held to a higher seed count
     "farms_meals_keep": 10,            # meals a dwarf kept home before any is surplus
     "farms_meals_surplus_max": 300,    # surplus meals said at most
+    "farms_table_trim_on": True,       # (0.111) standing meal orders the table's plan would not place now are taken off
+    "farms_seed_rest_on": True,        # (0.111) no seed brew of a crop at rest while its drink fills the store
+    "farms_kinds_follow_on": True,     # (0.111) named brews followed to the store: all that wait, a small order, a rest when nothing comes
+    "farms_kinds_tries": 4,            # asks without a drop more of the other drinks ...
+    "farms_kinds_rest_days": 14,       # ... then none for this long
+    "farms_kinds_order_days": 7,       # a small brew order for the other plants, at most this often
 }
 LIFT_MAX = 4                           # seeds wanted for a lift: h6_seed_lift x this at most
 LIFTS_KEEP = 24
@@ -131,11 +137,29 @@ def lift_factor(memory, cfg: dict, crop: str) -> int:
     return min(LIFT_MAX, 1 + int(rec[1])) if isinstance(rec, list) and len(rec) == 2 else 1
 
 
+def seed_rests(s: dict, memory, cfg: dict, crop: str, crops: dict) -> bool:
+    """(0.111) A crop the season's plan leaves unsown (months of its plants in store) while its own drink is
+    most of the store: no brew for its seed. 25 Dec: 10 more brews of plump helmet with 2,783 in store
+    and 977 of 990 drinks their wine. Its seeds come back with the brews once it is wanted."""
+    from planner_stores import conf as st_conf, lopsided, resting
+    if not conf(cfg, "farms_seed_rest_on") or not farms_on(cfg) or not st_conf(cfg, "stores_fields_on") or not lopsided(s, cfg):
+        return False
+    by = _d(_d(s.get("supplies")).get("drink_by_kind"))
+    most = max(by, key=lambda k: by[k] if isinstance(by[k], int) else 0)
+    was = _d(_d(getattr(memory, "ext", None)).get("stores")).get("rest")
+    return f":{crop}:" in f":{most}:" and crop in resting(s, was, cfg, _citizens(s))
+
+
 def record(action: dict, reply: dict, memory, now: int) -> None:
     """The feature's `record`: what a ban covered, and the seed bans' comings and goings."""
     t, r, b = action.get("type"), _d(reply), book(memory)
+    if action.get("type") == "work_order" and action.get("why") == "other_drinks" and not action.get("dry_run"):
+        b["kinds_order"] = now
     if r.get("ok") is not True or action.get("dry_run"):
         return
+    if t == "farms_brew_kinds":
+        k = _d(b.get("kinds"))
+        b["kinds"] = {"at": now, "n": int(k.get("n") or 0) + 1, "was": k.get("was", b.get("others"))}
     if t in ("kitchen_cheap", "kitchen_drinks"):
         bans = b.setdefault("bans", {})
         if action.get("ban") is True and r.get("short") is not True:
@@ -163,6 +187,11 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
     for t in ("kitchen_cheap", "kitchen_drinks"):
         b["seen_" + t] = store_kinds(s, t)
     b["surplus_meals"] = surplus_meals(s, memory, cfg)
+    n, k = other_drinks(s), _d(b.get("kinds"))
+    if n is not None:
+        b["others"] = n
+        if k and (k.get("was") is None or n >= k["was"] + 5 or n < k["was"]):      # it came (or was drunk): counted afresh
+            b["kinds"] = {"at": k.get("at"), "n": 0 if k.get("was") is not None and n >= k["was"] + 5 else k.get("n", 0), "was": n}
 
 
 # --- the trader's meals --------------------------------------------------------------------
@@ -199,6 +228,85 @@ def brew_plants_low(s: dict, cfg: dict) -> bool:
     if "supplies" in _d(s.get("_errors")) or None in (_num_at(sup, "brewable_plants"), _num_at(sup, "brewable_growths")):
         return False
     return sum(brewable_counts(s)) < _citizens(s)
+
+
+def other_drinks(s: dict) -> int | None:
+    """The drinks in store that aren't of the commonest kind (None: unread)."""
+    by = _d(s.get("supplies")).get("drink_by_kind")
+    if "supplies" in _d(s.get("_errors")) or not isinstance(by, dict):
+        return None
+    v = [int(n) for n in by.values() if isinstance(n, (int, float)) and not isinstance(n, bool)]
+    return sum(v) - max(v) if v else 0
+
+
+def kinds_rest(s: dict, memory, cfg: dict) -> str:
+    """(0.111) Why no more brews are named now, "" when they may be. 25 Dec: 13 asks in 32 days, 22
+    brews named, and 99% of the drink stayed plump helmet wine: each brew was cancelled and made again."""
+    k = _d(_read(memory).get("kinds"))
+    if not conf(cfg, "farms_kinds_follow_on") or int(k.get("n") or 0) < conf(cfg, "farms_kinds_tries"):
+        return ""
+    now, at = abs_tick(s), k.get("at")
+    if not isinstance(at, int) or not 0 <= now - at < conf(cfg, "farms_kinds_rest_days") * TICKS_PER_DAY:
+        return ""
+    w = _d(s.get("farms_watch"))
+    free, away = _num_at(w, "barrels_free"), _num_at(w, "barrels_away")
+    return (f"{k['n']} times waiting brews were asked for another plant and no other drink came to the store"
+            + (f" ({free} empty barrels and pots in reach, {away} out of it)" if free is not None else "")
+            + ": asked again later")
+
+
+def table_trim(s: dict, ctx, proposals, notes) -> None:
+    """(0.111) The table's plan (planner_stores) held new meal orders back, but those placed before stood
+    on: 28 fine and 18 lavish meals with 2 meat and no cheese or flour in store, cancelled for want of a
+    cookable item for a month, and the few that were cooked were poor ones. The AI's own are taken off."""
+    from planner_core import MEAL_RECIPES
+    from planner_stores import table_plan
+    if not farms_on(ctx.cfg) or not conf(ctx.cfg, "farms_table_trim_on") or "orders" in _d(s.get("_errors")):
+        return
+    plan = table_plan(s, ctx.memory, ctx.cfg)
+    if plan is None or plan["mode"] != "good":
+        return
+    for o in _l(s.get("orders")):
+        r = _d(o).get("recipe")
+        if r not in MEAL_RECIPES or o.get("by_ai") is not True or o.get("repeats") or not _num_at(o, "amount_left") \
+                or plan["lavish" if r == "prepare_lavish_meal" else "plain"] or not isinstance(o.get("id"), int):
+            continue
+        if any(p.action.get("order_id") == o["id"] for p in proposals):
+            continue
+        proposals.append(Proposal("farms_table", {"type": "cancel_work_order", "order_id": o["id"]},
+                                  f"{o['amount_left']} {r.replace('_', ' ')}(s) still stand, the meals are at their target and "
+                                  f"{plan['worthy']} units of cheese, flour and meat are in store: they would be poor ones, or "
+                                  "none. Taken off; good ones are ordered when there is food for them", 6))
+        return
+
+
+def other_brew_rule(s: dict, ctx, proposals, notes) -> None:
+    """(0.111) One drink over 60% of a full store, other plants waiting and no brew open that could
+    take them: a small order, whose jobs farms_brew_kinds then asks for those plants."""
+    import planner_booze as _bz
+    from planner_stores import lopsided
+    cfg, w = ctx.cfg, _d(s.get("farms_watch"))
+    if not farms_on(cfg) or not conf(cfg, "farms_kinds_follow_on") or not _bz.on(cfg) or not lopsided(s, cfg):
+        return
+    pd = drink_pd(s)
+    if pd is None or pd < conf(cfg, "farms_brew_line") or s.get("civ_alert") is True or "orders" in _d(s.get("_errors")):
+        return
+    at, now = _read(ctx.memory).get("kinds_order"), abs_tick(s)
+    if isinstance(at, int) and 0 <= now - at < conf(cfg, "farms_kinds_order_days") * TICKS_PER_DAY:
+        return
+    if kinds_rest(s, ctx.memory, cfg) or queued(s, BREW_RECIPES) > 0 or not _num_at(w, "stills") \
+            or any(p.action.get("recipe") in BREW_RECIPES for p in proposals):
+        return
+    kinds = {k: n for k, n in _d(_d(s.get("farms_kitchen")).get("brew_kinds")).items() if isinstance(n, int) and n >= 5}
+    free = _num_at(w, "barrels_free")
+    n = min(4, len(kinds) * 2, 4 if free is None else int(free) - 2)
+    if n < 1:
+        return
+    proposals.append(Proposal("farms_other_brew", {"type": "work_order", "recipe": "brew_drink", "amount": n,
+                                                   "why": "other_drinks"},
+                              "most of the drink is of one kind and " + ", ".join(
+                                  f"{v} {k.lower().replace('_', ' ')}" for k, v in sorted(kinds.items())[:4])
+                              + f" wait unbrewed: {n} brew(s), asked for those plants by name", 6, True))
 
 
 def _kept_in(s: dict) -> bool:
@@ -241,7 +349,9 @@ def containers_rule(s, ctx, proposals, notes) -> None:
     opened = brew_jobs_open(s)
     gap = math.ceil(ctx.citizens * (drink_target_per_dwarf(s, ctx.memory, cfg) - pd) / per) - opened
     more = min(gap, sum(brewable_counts(s)) - opened, int(conf(cfg, "farms_containers_ahead")))
-    free = sup["empty_barrels"] + int(sup.get("empty_pots") or 0) - opened
+    free = sup["empty_barrels"] + int(sup.get("empty_pots") or 0)
+    reach = _num_at(s.get("farms_watch"), "barrels_free")           # (0.111) those a brewer can get at
+    free = (free if reach is None else min(free, int(reach))) - opened
     short = more - max(0, free) - queued(s, CONTAINER_RECIPES)
     if more <= 0 or short < 5:
         return

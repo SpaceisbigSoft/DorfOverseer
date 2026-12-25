@@ -469,6 +469,8 @@ def _seed_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
     # the still gives the seed back: a few underground plants brewed
     short = [k for k, c in crops.items() if farmable(c) and c.get("underground") and c.get("brews")
              and n(c, "seeds") < reserve and n(c, "stock") >= cfg["h6_seed_brew_min"]]
+    from planner_farms_supply import seed_rests
+    short = [k for k in short if not seed_rests(s, memory, cfg, k, crops)]      # (0.111)
     if not short or queued(s, BREW_RECIPES) > 0:
         return
     if any(p.action.get("type") == "work_order" and p.action.get("recipe") in BREW_RECIPES for p in proposals):

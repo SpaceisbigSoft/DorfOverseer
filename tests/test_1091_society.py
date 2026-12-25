@@ -269,7 +269,7 @@ def _():
     s = bored({"PH": 1304}, farms_watch={"brew_waiting": 3}, farms_kitchen={"brew_kinds": {"GRASS_TAIL_PIG": 22}})
     p: list = []
     B.kinds_rule(s, ctx, p, [])
-    assert p and p[0].action == {"type": "farms_brew_kinds"} and "grass tail pig" in p[0].reason, p
+    assert p and p[0].action == {"type": "farms_brew_kinds", "all": True} and "grass tail pig" in p[0].reason, p
     for t in (dict(s, stocks={"drink": 200}), dict(s, farms_kitchen={}), dict(s, farms_watch={}),
               bored({"PH": 600, "A": 90, "B": 90}, farms_watch=s["farms_watch"], farms_kitchen=s["farms_kitchen"])):
         p = []        # (0.110: with stores_fields_on a drink over 60% of the store asks too, three kinds or not)
@@ -290,7 +290,7 @@ def _():
     m = Memory()
     m.farm_steer = "crops"
     got = {p.rule: p.action for p in plan(s, m)[0]}
-    assert got.get("farms_kinds") == {"type": "farms_brew_kinds"} and got["farms_field"]["surface"] is True, sorted(got)
+    assert got.get("farms_kinds") == {"type": "farms_brew_kinds", "all": True} and got["farms_field"]["surface"] is True, sorted(got)
     assert got["booze_variety"]["variety"] is True
 
 
