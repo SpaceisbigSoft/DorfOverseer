@@ -35,6 +35,7 @@ CONFIG = {
 DECOR = {"encrust_goods": "cut"}    # recipe -> the stock_word list its material is counted in
 DECOR_BLIND_DAYS = 28               # a bridge that doesn't count gems by kind: such an order is taken off after this
 RECENT = 200
+GATE_REST_MAX = 56
 KEEP_RECIPES = 60
 VITAL = ("brew_", "prepare_", "make_charcoal", "wooden_barrel", "wooden_bucket", "metal_pick")     # never held
 # rules that order only what is short: the wounded's goods and soap, the wells' parts, the last picks
@@ -325,8 +326,14 @@ def gate_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             b["gate_down"] = now
             b.pop("gate_try", None)
             b.pop("gate_tries", None)
-        elif now - asked >= min(8, 2 ** max(0, tries - 1)) * TICKS_PER_DAY:
-            b.pop("gate_try", None)                     # "ok" and still shut: asked again, later each time
+        else:                                           # "ok" and still shut: asked again, later each time; a week apart
+            from planner_core_base import supply_order_kept         # at most while meals are short, else the rest goes on doubling
+            wait = min(8 if supply_order_kept(s, "prepare_fine_meal", cfg) else GATE_REST_MAX, 2 ** max(0, tries - 1))
+            if now - asked >= wait * TICKS_PER_DAY:
+                b.pop("gate_try", None)
+            elif tries >= 3:
+                notes.append(f"the kitchens were opened to any cook {tries} times and still take only skill {low}+: asked again in "
+                             f"{wait - (now - asked) // TICKS_PER_DAY} day(s)")
     if gate_rest(m, now, cfg) or _int(b.get("gate_try")) is not None:
         kept = [p for p in proposals if not (p.action.get("type") == "kitchen_skill" and (_int(p.action.get("min_level")) or 0) > 0)]
         if len(kept) != len(proposals):

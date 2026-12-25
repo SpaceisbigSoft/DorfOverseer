@@ -546,10 +546,10 @@ def note_order_loop(p, r: dict, s: dict, memory, now: int, cfg: dict = PLANNER_C
     prev = _d(book["misses"].get(miss_key(recipe, material)))
     n = 1
     if isinstance(prev.get("tick"), int) and 0 <= now - prev["tick"] < int(cfg.get("stuck_again_days", 90)) * TICKS_PER_DAY:
-        n = int(_int(prev.get("n")) or 1) + 1
+        n = int(_int(prev.get("n")) or 1) + (prev.get("id") != a.get("order_id"))      # (0.110 r3) one order counts once
     book["misses"][miss_key(recipe, material)] = {
         "tick": now, "missing": chk.get("missing"), "what": str(why or "")[:160],
-        "snap": snapshot(recipe, s, act, cfg), "n": n}
+        "snap": snapshot(recipe, s, act, cfg), "n": n, "id": a.get("order_id")}
     # bounded: the oldest dropped past 200 recipes
     if len(book["misses"]) > 200:
         for k in sorted(book["misses"], key=lambda k: _d(book["misses"][k]).get("tick") or 0)[:-200]:

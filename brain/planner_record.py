@@ -279,14 +279,15 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
             prev = _d(memory.stuck_cancelled.get(str(a["stuck"])))
             n = 1
             if isinstance(prev.get("tick"), int) and now - prev["tick"] < cfg["stuck_again_days"] * TICKS_PER_DAY:
-                n = int(prev.get("n") or 1) + 1
+                # (0.110 r3) the same order cancelled again, for it still stood on the list, is not a second one that stuck
+                n = int(prev.get("n") or 1) + (prev.get("id") != a.get("order_id"))
             # (item17) an order that had made most of its lots (F's wooden
             # bolts at "1 left", cancelled three times: the hold went 28 ->
             # 56 -> 112 days, 57 game days with no bolt order at war) was
             # working: its stall is the last lot's, so the hold isn't doubled
             if _nearly_done(state, a.get("order_id"), memory, cfg):
                 n = 1
-            memory.stuck_cancelled[str(a["stuck"])] = {"tick": now, "n": n}
+            memory.stuck_cancelled[str(a["stuck"])] = {"tick": now, "n": n, "id": a.get("order_id")}
         if a["type"] == "trade_deal" and isinstance(memory.culture, dict) and r.get("traded"):
             memory.culture["trades"] = int(memory.culture.get("trades") or 0) + 1     # (0.103.5) Merchant Princes
             memory.culture["last_trade_year"] = int(_d(state.get("date")).get("year") or 0)   # (0.103.18)

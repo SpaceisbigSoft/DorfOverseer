@@ -145,6 +145,10 @@ def _opened(before, now, a, r):
 
 
 def _cook(before, now, a, r):
+    w = now.get("welfare")
+    if isinstance(w, dict) and w and "error" not in w:       # who the kitchens are kept for; no `cook`: nobody (lua/ai-welfare.lua)
+        unit = (w.get("cook") or {}).get("unit")
+        return unit is None if a.get("release") else unit is not None
     v = at(now, "supplies.cooks.staffed")
     return r.get("unit_id") in v if isinstance(v, list) and r.get("unit_id") is not None else None
 

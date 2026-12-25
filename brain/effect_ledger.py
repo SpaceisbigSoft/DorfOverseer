@@ -42,7 +42,7 @@ HOLD = frozenset((
     "fix_gear_gaps", "assign_bolts", "assign_quivers", "gear_now", "free_stray_gear", "squad_trim", "squad_barracks", "gear_barracks_move",
     "fortify_post", "place_siege_shop", "cancel_work_order", "park_project", "orders_first", "prioritize_dig", "free_dig_jobs",
     "pieces_first", "water_work", "fell_near", "wood_focus", "order_instrument", "show_artifact", "place_in_zone",
-    "hall_work", "dedicate_spare", "landmark_resume", "renewal_begin", "send_mission", "train_cook", "kitchen_cheap", "kitchen_drinks", "paint_traffic",
+    "hall_work", "dedicate_spare", "landmark_resume", "renewal_begin", "send_mission", "train_cook", "kitchen_cheap", "kitchen_drinks", "paint_traffic", "melt_spare",
     "relieve_haulers", "feeder_pile", "social_places", "tool"))
 HOLD_MAX_DAYS = 84
 NOT_SEEN = "ordered, but never seen done"

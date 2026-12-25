@@ -164,5 +164,84 @@ def _():
     assert rep().dress.back == 0
 
 
+@test("one order cancelled three times, for it still stood on the list, is one that stuck: its recipe held 28 days, not 112")
+def _():
+    from planner import record
+    m = Memory()
+    o = {"id": 7, "recipe": "smelt_ore", "material": "INORGANIC:HEMATITE", "amount_left": 5, "amount_total": 5}
+
+    def cancel(day, oid):
+        s = E.fort(day, [dict(o, id=oid)])
+        note_cycle(s, m)
+        record([(Proposal("stuck_order", {"type": "cancel_work_order", "order_id": oid, "stuck": "smelt_ore"}, "", 6), {"ok": True})], s, m)
+        return (m.stuck_cancelled["smelt_ore"]["n"], m.order_loop["misses"]["smelt_ore|INORGANIC:HEMATITE"]["n"],
+                m.ext["stock_word"]["stuck"]["smelt_ore"]["INORGANIC:HEMATITE"]["n"])
+    assert [cancel(d, 7) for d in (100, 102, 104)] == [(1, 1, 1)] * 3
+    assert cancel(140, 8) == (2, 2, 2), "another one is"
+
+
+def asks(rule, days, step=1):
+    out, d = [], 100
+    while d < 100 + days:
+        if rule(d):
+            out.append(d - 100)
+        d += step
+    return out
+
+
+@test("the kitchen's gate, opened and still shut: a week apart at most while meals are short, twice as long each time once they are not")
+def _():
+    o = {"id": 50, "recipe": "prepare_fine_meal", "amount_left": 28, "amount_total": 39, "jobs": {"n": 1, "working": 0, "holders": 26, "min_skill": 7}}
+    for meals, most, last in ((9999, 9, 64), (3, 30, 8)):
+        m, notes = Memory(), []
+
+        def look(day):
+            s = E.fort(day, [o], supplies={"cooks": {"kitchen_min": 7, "best": 9}}, stocks={"prepared_meals": meals, "wood": 9})
+            s["civ_alert"] = False
+            note_cycle(s, m)
+            out, n = E.rules(s, m)
+            notes.extend(n)
+            for p in out:
+                L.note_gate(p.action, {"ok": True}, m, abs_tick(s))
+            return any(p.rule == "meal_gate" for p in out)
+        got = asks(look, 182)
+        gaps = [b - a for a, b in zip(got, got[1:])]
+        assert 3 < len(got) <= most and gaps[:4] == [1, 2, 4, 8] and max(gaps) == (56 if last == 64 else 8), (meals, got)
+        assert any("still take only skill 7+" in n for n in notes)
+
+
+@test("a spare animal a fortnight for the leather reserve: when three brought nothing the next waits longer, till hides or bones change")
+def _():
+    from planner_mood_help import note_mood_help
+    from planner_moods import _reserve_slaughter_recent
+    m, leather = Memory(), [0]
+
+    def look(day):
+        s = E.fort(day, needs={"bones": 0}, stocks={"leather": leather[0]})
+        if _reserve_slaughter_recent(s, m, CFG):
+            return False
+        note_mood_help(Proposal("mood_reserve", {"type": "slaughter_one"}, "", 5), {"ok": True}, s, m, abs_tick(s))
+        return True
+    got = asks(look, 182)
+    assert got == [0, 14, 28, 56, 112], got
+    leather[0] = 1
+    assert look(100 + 126), "leather came: a fortnight again"
+
+
+@test("the effects of melt_spare and train_cook tell: a store that didn't shrink is no melting, no trainee no training; both may rest")
+def _():
+    import effect_ledger
+    from effects import orders_3_2 as A, report_second as R
+    gear = lambda n: {"disposal": {"marked_melt": 0}, "military": {"gear": {"spare": {"weapons": n, "helms": 2}, "spare_weapons": {"ITEM_WEAPON_BOW": n}}}}
+    a = {"type": "melt_spare", "weapons": {"ITEM_WEAPON_BOW": 2}}
+    assert A._bars(gear(3), gear(3), a, {"marked": 2}) is False and A._bars(gear(3), gear(1), a, {"marked": 2}) is True
+    assert A._bars(gear(3), {"disposal": {"marked_melt": 0}}, a, {"marked": 2}) is None
+    assert R._cook({}, {"welfare": {"coffin_items": 1}}, {}, {"unit_id": 5}) is False
+    assert R._cook({}, {"welfare": {"cook": {"unit": 5}}}, {}, {"unit_id": 5}) is True
+    assert R._cook({}, {"welfare": {"cook": {"unit": 5}}}, {"release": True}, {}) is False
+    assert R._cook({}, {"supplies": {"cooks": {"staffed": [5]}}}, {}, {"unit_id": 5}) is True
+    assert {"melt_spare", "train_cook"} <= effect_ledger.HOLD
+
+
 if __name__ == "__main__":
     finish()
