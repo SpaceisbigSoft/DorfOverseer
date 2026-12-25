@@ -426,7 +426,9 @@ function step(kind, spot, opts, dry)
         save(d)
     end
     local L = layout_of(w)
+    local was = w.linked_seen
     local j = todo(w, L)
+    if w.linked_seen ~= was and not dry then save(d) end          -- (0.111 review: a lever linked anew was known in this copy alone)
     if j.stage == 'done' then
         if not w.done and not dry then w.done = GAME.tick(); save(d) end
         if kind == 'refuge' then return feed(w, L, dry) end
@@ -574,10 +576,10 @@ function crossing(units, b, own)
 end
 function GAME.hold(r, close)
     if close then
-        -- (the gates' own rule lets an enemy near by outweigh somebody beside the bridge; an inner bridge never does)
+        -- (the gates' own rule lets an enemy near by outweigh whoever is about to step on the bridge; an inner bridge never does)
         if G().bridge_hold(r.b, true) then return true end
         local w = G().bridge_watch(r.b)
-        if w.near or w.on or w.unknown then return true end
+        if w.on or w.unknown then return true end
         local civ = try(function() return df.global.plotinfo.civ_id end)
         return crossing(df.global.world.units.active, r.b, function(u)
             return not dfhack.units.isDead(u) and not dfhack.units.isDanger(u) and (dfhack.units.isCitizen(u, true) or civ ~= nil and u.civ_id == civ)
@@ -620,12 +622,14 @@ function refuge_wants(f)
         end
     end
     if not inside then return false, 'no danger is inside the fort' end
-    local out_, waiting, home = 0, false, 0
+    local out_, waiting, home, ahead = 0, false, 0, false
     for _, c in ipairs(f.hiders) do
         if in_box(f.safe, c) then home = home + 1
         else
             out_ = out_ + 1
-            if dist(c, f.bridge) <= 6 then waiting = true end
+            -- (0.111 review: on the bridge's own level; and one the danger has overtaken is not waited for)
+            local d = c.z == f.bridge.z and dist(c, f.bridge)
+            if d and d <= 6 then waiting = true; ahead = ahead or d + 1 < near end
         end
     end
     if f.up then
@@ -634,7 +638,7 @@ function refuge_wants(f)
         return nil
     end
     if home == 0 then return nil end                                  -- (an empty hall is nobody's)
-    if near <= NEAR_BRIDGE and not waiting then return true, 'a danger is close' end
+    if near <= NEAR_BRIDGE and not ahead then return true, 'a danger is close' end
     if f.in_use and out_ == 0 then return true, 'all who hide are in' end
 end
 
@@ -891,7 +895,9 @@ function report()
     local out, t = {works = {}, last = LAST, moves = d.moves, look_error = LOOK_ERROR}, GAME.tick()
     for id, w in pairs(d.works) do
         local L = layout_of(w)
+        local was = w.linked_seen
         local ok, j = pcall(todo, w, L)
+        if w.linked_seen ~= was then save(d) end
         local r = {id = id, kind = w.kind, spot = w.spot, x = w.at.x, y = w.at.y, z = w.site.z or w.site.bridge and w.site.bridge.z,
                    days = math.max(0, (t - (w.since or t)) // DAY), given_up = w.given_up, moves = w.moves, linked = w.linked_seen == true or nil, taken_down = w.downs}
         if ok then

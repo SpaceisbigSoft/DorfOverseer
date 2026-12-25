@@ -170,7 +170,7 @@ def sortie_out(s: dict, cfg: dict, memory=None, held_only: bool = True) -> list:
             hunted |= outside & {x for x in q["kill_ids"] if isinstance(x, int)}
     if not hunted:
         return []
-    if any(rows[i].get("great_danger") and i not in hunted for i in outside & held):
+    if any(rows[i].get("great_danger") and i not in hunted for i in outside):         # (0.111: one that came while the gates stood open is held off by nothing)
         return []
     return sorted(hunted)
 
@@ -427,6 +427,7 @@ def main_gate(s: dict, memory) -> dict | None:
           if isinstance(e, dict) and all(isinstance(e.get(k), int) for k in ("x", "y", "z"))]
     if not es:
         return None
+    es = [e for e in es if e.get("kind") == "surface"] or es      # (0.111) a cavern's opening under the stair is no main gate
     spine = _d(_d(_d(getattr(memory, "atlas", None)).get("plan")).get("spine"))
     if isinstance(spine.get("x"), int) and isinstance(spine.get("y"), int):
         return min(es, key=lambda e: abs(e["x"] - spine["x"]) + abs(e["y"] - spine["y"]))

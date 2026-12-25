@@ -522,7 +522,8 @@ function record_state(rec)
         -- the next step of a channelled bridge can go: the channel dug, the ramp removed
         if rec.stage == 'channel' then
             local t = tile_now(br.x, br.y, br.z)
-            st.bridge.step_ready = t ~= nil and not t.walk and t.shape ~= 'FLOOR' or nil
+            -- (0.111) dug, or its mark lost (advance marks it again: nobody asked it to, and the zone stood still for good)
+            st.bridge.step_ready = t ~= nil and (not t.walk and t.shape ~= 'FLOOR' or not t.designated) or nil
         elseif rec.stage == 'ramp' then
             st.bridge.step_ready = true        -- (0.105.48, K2) the ramp stays: the bridge goes on
         end

@@ -475,7 +475,10 @@ def _lever_rule(s: dict, memory, cfg: dict, es: list, now: int, proposals: list,
         return 0 if wanted else 1
     es = sorted(es, key=bridge_first)
     levers = _free_gate_levers(s)
-    if not levers:
+    # (0.111) a free lever that suits no gate that wants one (it stands at the gate itself) is no lever: another is placed
+    unfit = levers and len(levers) <= 2 and not any(
+        _lever_far_enough(lv, e) for e in es for lv in levers if _link_wanted(s, e, lv["id"], hatches=hatches and _lever_hatches_ok(e, cfg)))
+    if not levers or unfit:
         # (0.105.12) a gate no lever works: a lever of its own. (R32 b) a
         # drawbridge too (one whose lever is gone or at the gate: nothing
         # placed a new one), whatever the fort's leanings. Not while an AI
@@ -524,7 +527,7 @@ def _lever_rule(s: dict, memory, cfg: dict, es: list, now: int, proposals: list,
             if why and "traceback" in why:
                 wait = TICKS_PER_DAY            # a fault in the bridge, not the fort: try again tomorrow
             if why and isinstance(when, int) and 0 <= now - when < wait:
-                if short:
+                if short and not queued(s, {"mechanisms"}) and not any(p.rule == "mechanisms" for p in proposals):
                     proposals.append(Proposal("mechanisms", {"type": "work_order", "recipe": "mechanisms",
                                                              "amount": 2},
                                               "2 mechanisms to link the AI gate lever to a drawbridge", 4,
