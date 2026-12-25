@@ -105,10 +105,21 @@ def _stands(b: dict, key: str) -> bool:
 
 def look(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     """Once a plan, before the digging rules: how his open level is to be dug now. Adds the step that puts it back."""
-    if memory is None or not _on(cfg):
+    if memory is None or not (_on(cfg) or _book(memory)):
         return
     from planner_core import NO_COOLDOWN, Proposal, abs_tick
     NO_COOLDOWN.add(RULE)                     # what comes first does not wait two days for the miners
+    if not _on(cfg):                          # switched off (or the ruler): a level still hurried goes back, once
+        b, p = _book(memory), place.own_project(s)
+        if (p is None or p.get("id") != b.get("id") or p.get("phase") != "dig" or type(b.get("at")) is not int
+                or type(b.get("rest")) is not int or b["at"] >= b["rest"]):
+            place.side(memory).pop("hurry", None)
+            return
+        b["want"] = 0
+        proposals.append(Proposal(RULE, {"type": "prioritize_dig", "project_id": p["id"], "priority": b["rest"], "lower": True},
+                                  f"the ruler's {p.get('kind')} level (project {p['id']}) back to priority {b['rest']}: "
+                                  "the hurry is switched off", 3))
+        return
     own, p = place.side(memory), place.own_project(s)
     if p is None or p.get("phase") != "dig" or p.get("kind") not in KINDS or type(p.get("id")) is not int:
         own.pop("hurry", None)

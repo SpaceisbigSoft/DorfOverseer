@@ -684,13 +684,14 @@ def beast_plan(t: dict, squads: list, bar: float, factor=None, trap_avoid=None) 
 
 class _Peek:
     """(r9, audit A6 #13) The memory as fight_or_hide reads it, with its own
-    copies of what that writes (called_off, fight, fight_factor): the writes
-    stay here. Everything else is read from the real memory."""
+    copies of what that writes (called_off, fight, fight_factor; 0.109.5 the
+    siege's marks in holdfast, asked here with only some of the squads): the
+    writes stay here. Everything else is read from the real memory."""
 
     def __init__(self, memory):
         import copy
         self._m = memory
-        for k in ("called_off", "fight", "fight_factor"):
+        for k in ("called_off", "fight", "fight_factor", "holdfast"):
             object.__setattr__(self, k, copy.deepcopy(getattr(memory, k, None)))
 
     def __getattr__(self, k):

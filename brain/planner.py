@@ -932,7 +932,8 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
     # 7. Building projects ------------------------------------------------------
     s.pop("_character_slot", None)          # (0.105.10 review) never a reservation from an earlier plan
     if can_use("projects"):
-        if cfg.get("ruler_mode", "off") != "off":   # (0.109.5) his level of a kind the fort needs now, before the digging rules
+        # (0.109.5) his level of a kind the fort needs now, before the digging rules (ruler off: one still hurried is put back)
+        if cfg.get("ruler_mode", "off") != "off" or _d(_d(getattr(memory, "ext", None)).get("ruler_slot")).get("hurry"):
             import ruler_hurry
             _guard(ruler_hurry.look, s, traits, cfg, proposals, notes, can_use, memory)
         _guard(_project_rules, s, traits, cfg, proposals, notes, can_use, memory)
