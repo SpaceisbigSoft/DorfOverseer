@@ -322,3 +322,4 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.111) `lua/ai-court-rooms.lua` | ai-court-rooms (0.111 6.5, for lua/ai-feat-court.lua) |
 | (0.111) `lua/ai-scenario-hurry.lua` | (0.111 5.8, 5.9) The bench's hurry: the cavern scenes staged in minutes instead of a season |
 | (0.111) `lua/ai-stone-way.lua` | ai-stone-way (0.111): a short passage to a pocket of the fort's own diggings that nobody can walk to any more, when boulders and rough gems lie in it |
+| (0.111) `brain/ruler_dry.py` | The ruler's dry night (0.111, package 4.6) |
