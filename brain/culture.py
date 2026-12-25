@@ -74,7 +74,8 @@ def beast_name(full: str) -> str:
     epithet = re.sub(r"(?i)^the\s+", "", m.group(2).strip()) if m else ""
     name = f"{m.group(1).split()[0]} the {epithet}" if m else (full or "").split(",")[0]
     name = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z' ]", "", name)).strip()
-    return name[:40].strip() or "the Nameless"
+    from character import whole
+    return whole(name, 40) or "the Nameless"
 
 
 def note_events(history: dict, events: list[dict]) -> list[str]:
@@ -226,7 +227,8 @@ def update_eras(history: dict, profile: dict, year: int) -> str | None:
         return None
     title = era_title(profile)
     eras.append({"year": year, "title": title, "style": style})
-    del eras[:-MAX_ERAS]
+    from character import AGE_ERAS
+    del eras[:-(AGE_ERAS if any(e.get("event") for e in eras) else MAX_ERAS)]
     return title
 
 

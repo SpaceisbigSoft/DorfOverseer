@@ -386,7 +386,8 @@ def _env(bp: dict | None, kind: str) -> tuple:
 
 
 def clean_name(name, fallback: str = "The Landmark") -> str:
-    t = " ".join("".join(ch for ch in str(name or "") if ch.isalpha() or ch in "' ").split())[:40].strip()
+    from character import whole
+    t = whole(" ".join("".join(ch for ch in str(name or "") if ch.isalpha() or ch in "' ").split()), 40)
     return t if NAME_RE.match(t or "") else fallback
 
 
@@ -397,6 +398,9 @@ def _new_landmark(memory, wish: dict, now: int, by: str) -> dict:
     lm["next"] = n + 1
     name = clean_name((bp or {}).get("name") if by == "library" else None,
                       clean_name(f"The {wish['kind'].replace('_', ' ').title()}"))
+    if by == "library" and bp:                 # (0.110, 7.3) every fort had "The Shield Hall"
+        from character import hall_name
+        name = clean_name(hall_name(name, _d(getattr(memory, "culture", None)).get("seed"), n), name)
     if wish.get("for"):
         name = clean_name(f"{name} of {wish['for']}", name)
     e = {"id": n, "kind": wish["kind"], "for": wish.get("for"), "name": name, "status": "due", "by": by,

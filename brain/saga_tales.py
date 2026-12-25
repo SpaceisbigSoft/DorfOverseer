@@ -328,6 +328,7 @@ def year_name(rows: list, y: int) -> str:
             offer(22, "the wedding")
         elif k in ("quirk", "era") and "no longer" not in r["what"] and "haunted" not in r["what"]:
             offer(12, "the " + r["what"].split(" (")[0].replace("The fort became ", "").replace("A new style of building began: ", "")
+                  .replace("An age began: The ", "")
                   .replace("the ", "", 1))
     for kind, one, many in (("birth", "one birth", "births"), ("level", "one new level", "new levels")):
         n = sum(1 for r in now if r["kind"] == kind)

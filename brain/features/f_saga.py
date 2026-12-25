@@ -115,6 +115,7 @@ FEATURE = {
     "name": "saga",
     "config": {"saga_on": True,
                "saga_camera_taste_on": True,    # (0.110, 4.7) stories to their end, people before places (lua/ai-camera-taste.lua)
+               "saga_character_on": True,       # (0.110, 7.3) quirks and ages after year one, names of their own (brain/character.py)
                "saga_quiet_notes_on": True,     # (0.110, 4.5) one log line a standing matter; Needs you only for his own acts (brain/quiet_notes.py)
                "saga_worth_on": True},     # (0.110, 4.5) people counted, raids and works told, a yearly chapter (brain/saga_tales.py)
     "sections": {"saga_people": {}},       # lua/ai-feat-saga.lua: couples and legends

@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import hashlib
 
+import character
 import customs
 import design
 import fields
@@ -379,7 +380,7 @@ def district_name(kind: str, palette: str, seed: str, naming: dict | None = None
     Ashforges', "Ral's Forges"); with none, exactly as before."""
     if isinstance(naming, dict) and naming:
         return _named(kind, palette, seed, naming)
-    nouns = NOUNS.get(kind) or [kind.title()]
+    nouns = character.nouns(kind, seed) or NOUNS.get(kind) or [kind.title()]
     noun = nouns[_seed(seed, kind) % len(nouns)]
     adj = ADJECTIVES.get(palette, "")
     return f"the {adj} {noun}".replace("  ", " ") if adj else f"the {noun}"
@@ -388,7 +389,7 @@ def district_name(kind: str, palette: str, seed: str, naming: dict | None = None
 def _named(kind: str, palette: str, seed: str, naming: dict) -> str:
     tone = naming.get("tone") if naming.get("tone") in TONE_ADJECTIVES else "plain"
     words = [w for w in naming.get("words") or [] if isinstance(w, str) and w.replace("'", "").isalpha()]
-    nouns = (TONE_NOUNS.get(tone) or {}).get(kind) or NOUNS.get(kind) or [kind.title()]
+    nouns = character.nouns(kind, seed) or (TONE_NOUNS.get(tone) or {}).get(kind) or NOUNS.get(kind) or [kind.title()]
     h = _seed(seed, kind, "naming")
     noun = nouns[h % len(nouns)]
     word = words[(h // 7) % len(words)] if words else None

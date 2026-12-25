@@ -631,7 +631,7 @@ class Saga:
             text = str(e.get(k) or "")
             if text:
                 h = hashlib.sha256(text.encode()).hexdigest()[:8]
-                what = text if k == "quirk" else f"a new style of building began: {text}"
+                what = text if k == "quirk" else f"an age began: {text}" if e.get("event") else f"a new style of building began: {text}"
                 self.add(f"{k}:{t // YEAR_TICKS}:{h}", k, t, [], what, score)
 
     # --- deaths ---

@@ -26,6 +26,7 @@ import memstore
 import outcomes
 import phases
 import timeline
+import character
 from culture import explain, new_history, pick_stone, profile_from, style_guide, update_eras
 from quirks import describe as describe_quirks
 from quirks import update as update_quirks
@@ -345,15 +346,22 @@ def culture_update(state: dict, memory, events: list[dict], key: str) -> None:
     # remember each area's choice: it's kept until something clearly beats it
     memory.culture["choices"] = {a: c["id"] for a, c in choose_all(traits, memory.culture).items()}
     era = update_eras(memory.culture, profile, state["date"]["year"])
+    event = None
+    if PLANNER_CONFIG.get("saga_character_on") is True:     # (0.110, 7.3) or a great event begins an age (never in an era's own year)
+        now_an_age = character.age(memory.culture, state, abs_tick(state))
+        if now_an_age and not era:
+            era, event = now_an_age, memory.culture["eras"][-1].get("event")
     if era:
         say(f"Culture: a new era begins: {era}")
-        journal({"kind": "culture", "fort": key, "era": era, "year": state["date"]["year"]})
+        journal({"kind": "culture", "fort": key, "era": era, "year": state["date"]["year"],
+                 **({"event": event} if event else {})})
         chronicle.add(memory, state, "era", f"a new era began: {era}")
         for line in masterplan.new_era(memory, len(memory.culture.get("eras") or []), profile, traits):
             say(f"Plan: {line}")
             chronicle.add(memory, state, "plan", line)
     stocks = s["stocks"] if "stocks" not in s["_errors"] else None
-    for change in update_quirks(memory.culture, traits, stocks, state["date"], world_facts(state, memory)):
+    for change in update_quirks(memory.culture, traits, stocks, state["date"], world_facts(state, memory),
+                                goes_on=PLANNER_CONFIG.get("saga_character_on") is True):
         say(f"Culture: {change}")
         journal({"kind": "culture", "fort": key, "quirk": change, "year": state["date"]["year"]})
         chronicle.add(memory, state, "quirk", change)
