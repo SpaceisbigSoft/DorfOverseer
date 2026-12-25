@@ -62,7 +62,8 @@ def _frost_wells(s: dict) -> list:
         # (r2 h2) a winter cistern (a pond zone on the well) with under 3/7 of
         # water: the bucket comes up empty (a well needs 3/7), so it is dry yet
         d = w.get("depth")
-        if (w.get("pond") and w.get("water") == "water" and isinstance(d, int) and not isinstance(d, bool)
+        # (0.110) any well's: a lake fallen to 2/7 gives no more than a tank that low
+        if (w.get("water") == "water" and isinstance(d, int) and not isinstance(d, bool)
                 and d < WELL_MIN_DEPTH):
             w = dict(w, water="dry", shallow=True)
         out.append(w)

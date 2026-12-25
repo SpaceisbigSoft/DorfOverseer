@@ -664,6 +664,14 @@ function mark_jobs(jobs, dry)
     return true
 end
 
+-- The bucket tanks given up while the reserve holds water, filled again when it holds none.
+function tanks(want, dry)
+    local n = B().filled_wells_keep(want, dry)
+    if n == 0 then return {ok = false, rejected = true, error = 'no bucket tank to change'} end
+    if not dry then local d = load_state(); d.tanks_off = (not want) or nil; save_state(d) end
+    return {ok = true, tanks = n, filled = want, dry_run = dry or nil}
+end
+
 -- Switched off: its gate shut and kept so (the watcher sees to it); nothing else is touched.
 function close(d, dry)
     local p, g = d.plan, d.plan and gate_of(d.plan)
@@ -686,6 +694,7 @@ function step(opts)
     pcall(function() B().OFFSET = B().elevation_offset() end)
     local d = load_state()
     if opts.close then return close(d, dry) end
+    if opts.tanks == 'off' or opts.tanks == 'on' then return tanks(opts.tanks == 'on', dry) end
     if d.off and not dry then d.off = nil; save_state(d) end
     local function out(t) t.stage = t.stage or d.stage; return t end
     local function wait(why, more)
@@ -1025,6 +1034,10 @@ function report()
     if not p then out.searching = SEARCH ~= nil or nil; return out end
     out.well = {x = p.x, y = p.y, z = p.zw}
     out.off, out.lake_z = d.off, p.zr
+    if d.stage == 'done' or d.tanks_off then
+        pcall(function() out.tanks = B().filled_wells_keep(false, true) end)
+        out.tanks_off = d.tanks_off
+    end
     out.levels, out.tunnel, out.cavern = p.zw - p.zr, #p.tunnel, p.cavern
     out.since, out.begun, out.proven, out.filled, out.held, out.fails, out.slow = d.since, d.begun, d.proven, d.filled, d.held, d.fails, d.slow
     local g = gate_of(p)

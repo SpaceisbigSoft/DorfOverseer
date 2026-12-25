@@ -14,7 +14,7 @@ FEATURE = {
     name = 'water',
     actions = {
         lake_cistern = function(a)
-            return reqscript('ai-lake-cistern').step({dry_run = a.dry_run == true, open_caverns = a.open_caverns == true, close = a.close == true})
+            return reqscript('ai-lake-cistern').step({dry_run = a.dry_run == true, open_caverns = a.open_caverns == true, close = a.close == true, tanks = a.tanks})
         end,
     },
     dry_ok = {'lake_cistern'},

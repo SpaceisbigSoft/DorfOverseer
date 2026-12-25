@@ -467,6 +467,22 @@ function filled_well_ready(f, now)
     return f.depth >= FILL_FULL or (now == true and f.depth >= FILL_MIN) or f.days >= FILL_DAYS_MAX
 end
 
+-- (0.110 2.1) The bucket tanks' zones: `want` false: none kept filled any more (the reserve gives the water, the
+-- haulers go back to work; the wells stand and give what is in them), true: filled again. How many changed.
+function filled_wells_keep(want, count_only)
+    local n = 0
+    pcall(function()
+        for _, b in ipairs(df.global.world.buildings.other.ANY_ZONE) do
+            if b.type == df.civzone_type.Pond and b.name == FILLED_WELL_ZONE
+                    and (b.zone_settings.pond.flag.keep_filled and true or false) ~= want then
+                if not count_only then b.zone_settings.pond.flag.keep_filled = want end
+                n = n + 1
+            end
+        end
+    end)
+    return n
+end
+
 -- A cistern that never filled, given up for a new one: its pond zone no longer
 -- kept filled (one hauler's trips for nothing, for years), its well left alone.
 function filled_well_stop_old()

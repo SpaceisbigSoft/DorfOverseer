@@ -479,12 +479,85 @@ def _():
         assert not off(world({"stage": "dig", "gate": "none"})) and not off(world({"stage": "done", "gate": "shut"})) and not off(world({}))
 
 
+    off = world({"stage": "done", "gate": "shut", "depth": 6, "tanks_off": True})
+    p = []
+    FEATURE["off"](off, None, p, [])
+    assert [x.action for x in p] == [{"type": "lake_cistern", "tanks": "on"}]
+
+
+@test("the effects' checks: a step further, a close, the tanks; a report without the section tells nothing")
+def _():
+    from effects import water_reserve as E, water_shaft_reach as H
+    look = E.EFFECTS[0]["check"]
+    r = lambda **k: {"lake_cistern": k}  # noqa: E731
+    assert look(r(stage="dig", left=90), r(stage="dig", left=40), {}, {}) and look(r(stage="dig", left=1), r(stage="gate"), {}, {})
+    assert not look(r(stage="dig", left=90), r(stage="dig", left=90), {}, {}) and look({}, {}, {}, {}) is None
+    assert look(r(stage="filling", gate="open"), r(stage="filling", gate="shut"), {"close": True}, {})
+    assert not look(r(stage="filling", gate="open"), r(stage="filling", gate="open"), {"close": True}, {})
+    assert E.open_unwatched(r(stage="filling", gate="open", unwatched=True)) == 1 and E.open_unwatched({}) is None
+    lids = lambda *g: {"projects": {"well_lids": list(g)}}  # noqa: E731
+    row = {"gate": "open", "project_id": 1, "reach": {"read": True, "clear": False}}
+    assert H.open_in_reach(lids(row)) == 1 and H.open_in_reach({}) is None
+    assert H.opened({}, lids(row), {"close": False}, {}) is True and H.opened({}, lids(row), {"keep_shut": [1]}, {}) is None
+
+
 @test("the brain: a full reserve holds water only while its well stands, and one that lost it is stepped on")
 def _():
     row = {"stage": "done", "depth": 6, "gate": "shut", "well_built": True, "cavern": "Cavern1"}
     assert P.reserve_holds(world(row)) and not rule(world(row))[0]
     row["well_built"] = False
     assert not P.reserve_holds(world(row)) and rule(world(row))[0]
+
+
+@test("the brain: the bucket tanks are given up once the reserve is full, not before; filled again after a dry week, or when "
+      "the reserve is closed for good")
+def _():
+    m = Memory()
+
+    def tanks(row, tick=90000, on=True):
+        s, p = world(row), []
+        s["date"]["tick"] = tick
+        P.tank_rule(s, SimpleNamespace(cfg={**PLANNER_CONFIG, "water_reserve_on": on}, memory=m), p, [])
+        return [x.action.get("tanks") for x in p]
+    full = {"stage": "done", "depth": 6, "gate": "shut", "well_built": True, "tanks": 2}
+    assert tanks({"stage": "filling", "depth": 5, "gate": "open", "tanks": 2}) == []
+    assert tanks(full) == ["off"] and tanks(dict(full, tanks=0)) == [] and tanks(dict(full, well_built=False)) == []
+    m = Memory()
+    off = dict(full, tanks=0, tanks_off=True)
+    assert tanks(off) == [] and tanks(dict(off, depth=1)) == [] and tanks(dict(off, depth=1), 90000 + 6 * 1200) == []
+    assert tanks(dict(off, depth=1), 90000 + 7 * 1200) == ["on"]
+    assert tanks(off, 90000 + 8 * 1200) == [] and tanks(dict(off, depth=1), 90000 + 9 * 1200) == [], "the week begins anew"
+    m = Memory()
+    gone = {"stage": "capped", "tanks": 0, "tanks_off": True}
+    assert tanks(gone) == [] and tanks(gone, 90000 + 7 * 1200) == ["on"]
+
+
+@test("the bridge's side of it: the AI's own pond zones alone, and a dry run counts only")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime()
+    src = (ROOT / "lua" / "ai-builder-wells-place.lua").read_text(encoding="utf-8")
+    src = src[src.index("function filled_wells_keep("):src.index("-- A cistern that never filled")]
+    lua.execute("""
+        local function z(name, t, keep) return {name = name, type = t, zone_settings = {pond = {flag = {keep_filled = keep}}}} end
+        ZONES = {z('AI winter cistern', 5, true), z('mine', 5, true), z('AI winter cistern', 6, true)}
+        df = {civzone_type = {Pond = 5}, global = {world = {buildings = {other = {ANY_ZONE = ZONES}}}}}
+        FILLED_WELL_ZONE = 'AI winter cistern'""" + "\n" + src)
+    g = lua.globals()
+    keep = lambda i: g.ZONES[i].zone_settings.pond.flag.keep_filled  # noqa: E731
+    assert g.filled_wells_keep(False, True) == 1 and keep(1)
+    assert g.filled_wells_keep(False) == 1 and not keep(1) and keep(2) and keep(3)
+    assert g.filled_wells_keep(False) == 0 and g.filled_wells_keep(True) == 1 and keep(1)
+
+
+@test("a well over 2/7 of water gives none, whatever it stands over; one with no reading is taken at its word")
+def _():
+    from planner_wells_caverns import usable_wells
+    s = {"buildings": {"other": {"Well": 1}}, "env_hazards": {"frost": {"wells": [{"id": 1, "x": 1, "y": 1, "z": 9, "water": "water", "depth": 2}]}}}
+    assert usable_wells(s) == 0
+    s["env_hazards"]["frost"]["wells"][0]["depth"] = 3
+    assert usable_wells(s) == 1 and usable_wells({"buildings": {"other": {"Well": 1}}}) == 1
 
 
 if __name__ == "__main__":

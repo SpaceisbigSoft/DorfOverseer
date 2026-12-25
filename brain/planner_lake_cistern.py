@@ -10,15 +10,15 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core import Proposal, abs_tick, player_rules, queued, TICKS_PER_DAY
 
-__all__ = ["CONFIG", "RULE", "reserve_rule", "reserve_off", "reserve_holds", "reserve_coming", "reserve_stage"]
+__all__ = ["CONFIG", "RULE", "reserve_rule", "reserve_off", "tank_rule", "reserve_holds", "reserve_coming", "reserve_stage"]
 
 RULE = "water_reserve"
 CONFIG = {
     "water_on": True,
     "water_well_truth_on": True,             # 1.13: "a well" is one that gives water
     "water_shaft_reach_on": True,            # 2.1: the shaft's hatch by whether a beast could be there in time
-    "water_reserve_on": False,                # 2.1: the sealed cistern beside the cavern lake
-    "water_said_once_on": False,              # a fact of the map said once
+    "water_reserve_on": True,                # 2.1: the sealed cistern beside the cavern lake
+    "water_said_once_on": True,              # a fact of the map said once
     "water_reserve_min_pop": 12,             # citizens before it is begun (7 founders have a fort to dig first)
     "water_reserve_stall_days": 28,          # the dig unmoved this long: said, with what is left
     "water_reserve_cooldown_ticks": 300,
@@ -102,6 +102,31 @@ def reserve_off(s: dict, ctx, proposals: list, notes: list) -> None:
     if r.get("stage") and "error" not in r and (r.get("gate") == "open" or (r["stage"] == "filling" and not r.get("off"))):
         proposals.append(Proposal(RULE, {"type": "lake_cistern", "close": True},
                                   "the reserve beside the cavern lake is switched off: its gate is shut", 2))
+    if r.get("tanks_off"):
+        proposals.append(Proposal("water_tanks", {"type": "lake_cistern", "tanks": "on"},
+                                  "the reserve is switched off: the bucket tanks are filled again", 3))
+
+
+def tank_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    """The bucket tanks (a pond zone under a well, filled by one hauler's trips for years) given up once the reserve is
+    full, and filled again when it gives no water for a week: thirst wins."""
+    r, ext = _row(s), getattr(ctx.memory, "ext", None)
+    if not r.get("stage") or not isinstance(ext, dict) or not _on(ctx.cfg):
+        return
+    b, now = ext.setdefault("water", {}), abs_tick(s)
+    if not reserve_holds(s):
+        b.setdefault("dry_since", now)
+    else:
+        b.pop("dry_since", None)
+    dry = b.get("dry_since")
+    if r.get("tanks_off") and isinstance(dry, int) and (now - dry >= 7 * TICKS_PER_DAY or now < dry):
+        proposals.append(Proposal("water_tanks", {"type": "lake_cistern", "tanks": "on"},
+                                  "the reserve gives no water: the bucket tanks are filled again", 3))
+    elif (r["stage"] == "done" and reserve_holds(s) and r["depth"] >= 6 and isinstance(r.get("tanks"), int)
+          and r["tanks"] > 0):
+        proposals.append(Proposal("water_tanks", {"type": "lake_cistern", "tanks": "off"},
+                                  f"the reserve is full: {r['tanks']} bucket tank(s) are no longer filled, the haulers go "
+                                  "back to work", 5))
 
 
 def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:

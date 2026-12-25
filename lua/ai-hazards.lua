@@ -976,7 +976,7 @@ local function frost_part(cits)
         end)
         pond = okp and pond or nil
         table.insert(out.wells, {id = w.id, x = w.x, y = w.y, z = w.z, water = water, outside = outside or nil,
-                                 pond = pond, depth = pond and depth or nil})
+                                 pond = pond, depth = depth})      -- (0.110) every well's: under 3/7 the bucket comes up empty
     end
     for _, zn in ipairs(water_zones()) do
         if type(zn) == 'table' and zn.x then

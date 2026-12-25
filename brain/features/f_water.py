@@ -7,10 +7,11 @@ import planner_lake_cistern as _p
 FEATURE = {
     "name": "water",
     "config": dict(_p.CONFIG),
-    "rules": [("needs", _p.reserve_rule)],
-    "classes": {_p.RULE: "survival", "water_reserve_parts": "survival", "lake_cistern": "survival"},
+    "rules": [("needs", _p.reserve_rule), ("needs", _p.tank_rule)],
+    "classes": {_p.RULE: "survival", "water_reserve_parts": "survival", "water_tanks": "survival", "lake_cistern": "survival"},
     "off": _p.reserve_off,
     "sections": {"lake_cistern": {}},
     "words": {"lake_cistern": "build the next step of the sealed cistern beside the cavern lake"},
-    "themes": {_p.RULE: "water that stays", "water_reserve_parts": "water that stays"},
+    "themes": {_p.RULE: "water that stays", "water_reserve_parts": "water that stays",
+               "water_tanks": "water that stays"},
 }

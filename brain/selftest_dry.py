@@ -474,7 +474,7 @@ ARGS: dict[str, Builder] = {
     "trim_labor": lambda f: {"job": "fishing", "keep": 2},
     "unforbid_dead": lambda f: {"max": 20},
     "unsuspend_orders": lambda f: {},
-    "well_shaft": lambda f: [{"close": False}, {"close": True}],
+    "well_shaft": lambda f: [{"close": False}, {"close": True}, {"tanks": "off"}],
     "refresh_shelter": lambda f: {},
     "weather_burrow": lambda f: [{"on": True}, {"on": False}],
     "polish_room": lambda f: {"zone_id": f.zone},

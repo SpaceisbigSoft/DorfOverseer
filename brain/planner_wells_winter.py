@@ -240,6 +240,9 @@ def winter_water_need(s: dict, memory, cfg: dict) -> str:
     winter, surface = ww
     if winter > 0 or _cistern_works(s):
         return ""
+    from planner_lake_cistern import reserve_holds       # (0.110 2.1)
+    if reserve_holds(s):
+        return ""
     from planner_ice import _frost
     if any(isinstance(z, dict) and z.get("outside") is not True and z.get("water") == "water"
            and not _cistern_zone(s, z) for z in _l(_frost(s).get("zones"))):
