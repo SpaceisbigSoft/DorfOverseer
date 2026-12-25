@@ -271,6 +271,12 @@ function targets(R, civ, group, fort_site, sc)
                    dist = dist_to(s), civ_id = who and int(who) or nil, civ = ent_name(who),
                    hostile = hostile(r), at_war = type(r) == 'string' and r:find('War') ~= nil,
                    _rank = rank or 0}
+        -- (0.112) what kind of place and how many live there, for every goal: a rescue too is judged by its strength
+        pcall(function()
+            local tn = enum_name(df.world_site_type, s.type)
+            if tn and not tonumber(tn) then e.type = tn end
+        end)
+        pcall(function() local n = s.resident_count; if type(n) == 'number' and n > 0 then e.pop = int(n) end end)
         for k, v in pairs(fields) do e[k] = v end
         table.insert(found[goal], e)
         return true

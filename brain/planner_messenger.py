@@ -34,7 +34,8 @@ ENVOY_GOALS = ("improve_trade", "open_trade", "request_peace")
 
 
 # (0.110) switches a config without them has off: older configs must behave as they did
-OPT_IN = ("missions_turns_on", "missions_errands_on", "missions_away_ours_on", "missions_peace_envoy")
+OPT_IN = ("missions_turns_on", "missions_errands_on", "missions_away_ours_on", "missions_peace_envoy",
+          "missions_outcomes_on", "missions_need_on", "missions_explore_folk_on", "missions_peace_any")
 
 
 def on(key: str, cfg=None) -> bool:
@@ -159,7 +160,8 @@ def envoy_plan(s: dict, memory, cfg: dict) -> dict | None:
     wait = peoples.errand_gap(cfg, int(cfg.get("missions_other_days", 168)), memory) * TICKS_PER_DAY
     from planner_missions import _stopped, unavailable_sites, unreachable_sites
     from planner_raids import raid_stance
-    for g in ENVOY_GOALS:
+    asked = on("missions_peace_envoy", cfg) and on("missions_peace_any", cfg)
+    for g in ("request_peace",) if asked else ENVOY_GOALS:
         t = _int(_d(by.get(g)).get("tick"))
         if _d(by.get(g)).get("result") == "sent" and t is not None and 0 <= now - t < wait:
             return None
@@ -178,9 +180,21 @@ def envoy_plan(s: dict, memory, cfg: dict) -> dict | None:
                  if isinstance(r, dict) and _int(r.get("site_id")) is not None and r.get("owner_kind") == "SiteGovernment"
                  and r["site_id"] not in gone and r["site_id"] not in have]
         rows = [x for x in rows if x.get("type") != "Monument"]
+        if on("missions_peace_envoy", cfg):          # (0.112) an enemy's camp holds no "site government": he was never found
+            have = {x["id"] for x in rows}
+            rows += [{"id": r["site_id"], "name": r.get("site"), "dist": r.get("dist"), "owner_civ": r.get("civ_id"),
+                      "relation": r.get("relation"), "type": r.get("type")}
+                     for r in _l(_d(ms.get("raid_sites")).get("rows"))
+                     if isinstance(r, dict) and _int(r.get("site_id")) is not None and r.get("relation") in HOSTILE
+                     and _int(r.get("civ_id")) is not None and r["site_id"] not in gone and r["site_id"] not in have]
     rows.sort(key=lambda x: (_int(x.get("dist")) if _int(x.get("dist")) is not None else 999, x["id"]))
     # (0.110) nobody has seen what an enemy does with an envoy: by the errands' switch alone, trade only
-    peace_ok = (on("missions_other_goals", cfg) or on("missions_peace_envoy", cfg)) and raid_stance(s, cfg)[0] != "aggressive" and player_rules(s)["peace"] != "refuse"
+    peace_ok = asked or ((on("missions_other_goals", cfg) or on("missions_peace_envoy", cfg)) and raid_stance(s, cfg)[0] != "aggressive" and player_rules(s)["peace"] != "refuse")
+    if asked:                        # (0.112) the bench's scene: this errand and no other
+        no = unavailable_sites(s, "request_peace", memory, cfg)
+        x = next((x for x in rows if x.get("relation") in HOSTILE and x["id"] not in no), None)
+        return None if x is None or _stopped(s, "request_peace", cfg) else \
+            {"goal": "request_peace", "site": x, "why": "at war with the fort: an offer of peace"}
     if peoples.on(cfg):
         return peoples.errand(s, memory, cfg, rows, lambda g: None if _stopped(s, g, cfg) else unavailable_sites(s, g, memory, cfg),
                               peace_ok, traders)
@@ -267,7 +281,18 @@ def note_send_runs(s: dict, seen: dict, pending: list) -> list[str]:
     return notes
 
 
-def note_messenger_trips(s: dict, seen: dict, pending: list, now: int) -> list[str]:
+ERRAND_WORDS = {"make_contact": "make contact", "open_trade": "open trade", "improve_trade": "ask for more trade", "request_peace": "offer peace"}
+
+
+def _errand_of(send: dict, cid) -> str:
+    """(0.112) What this messenger went for: the run that made his controller. Every trip was told as "make contact"."""
+    for g, o in _d(send.get("last_by_goal")).items():
+        if _int(_d(o).get("sent_ac")) is not None and str(o["sent_ac"]) == str(cid) and (_d(o).get("goal") or g) in ERRAND_WORDS:
+            return str(_d(o).get("goal") or g)
+    return "make_contact"
+
+
+def note_messenger_trips(s: dict, seen: dict, pending: list, now: int, memory=None) -> list[str]:
     """(R29, Phase 13b's exit: a messenger appointed, sent and back) The
     fort's own Diplomacy controllers with a messenger on them (the report's
     `controllers`, `epp`, a count; not one a stopped run left behind) followed: an
@@ -301,9 +326,14 @@ def note_messenger_trips(s: dict, seen: dict, pending: list, now: int) -> list[s
         trips[cid] = {"site": site, "site_id": c.get("site_id"), "since": now,
                       "hf": _int(_d(ms.get("messenger")).get("holder_hf"))}
         seen["messenger_sent"] = (_int(seen.get("messenger_sent")) or 0) + 1
-        pending.append({"event": "out", "goal": "make_contact", "site": site, "site_id": c.get("site_id"),
+        goal = _errand_of(send, cid)
+        if goal != "make_contact":
+            trips[cid]["goal"] = goal
+        from planner_mission_outcomes import set_out
+        set_out(s, memory, trips[cid], [])
+        pending.append({"event": "out", "goal": goal, "site": site, "site_id": c.get("site_id"),
                         "messenger": True})
-        notes.append("the messenger set off to make contact" + (f" with {site}" if site else ""))
+        notes.append(f"the messenger set off to {ERRAND_WORDS.get(goal, 'make contact')}" + (f" with {site}" if site else ""))
     home_hf = _home_hf(s)            # a controller gone alone is no proof: he may have died out there
     for cid in list(trips):
         c = current.get(cid)
@@ -324,9 +354,13 @@ def note_messenger_trips(s: dict, seen: dict, pending: list, now: int) -> list[s
             seen["proven"] = now     # (0.106) gone and come back: the sender works
         seen["messenger_back"] = (_int(seen.get("messenger_back")) or 0) + 1
         days = max(0, (now - int(t.get("since") or now)) // TICKS_PER_DAY)
-        pending.append({"event": "back", "goal": "make_contact", "site": t.get("site"), "site_id": t.get("site_id"),
-                        "messenger": True, "days": days})
-        notes.append("the messenger's mission to make contact" + (f" with {t['site']}" if t.get("site") else "")
+        goal = t.get("goal") or "make_contact"
+        e = {"event": "back", "goal": goal, "site": t.get("site"), "site_id": t.get("site_id"), "messenger": True, "days": days}
+        from planner_mission_outcomes import envoy_home
+        more = envoy_home(s, memory, {**t, "goal": goal}, e)
+        pending.append(e)
+        notes.append(f"the messenger's mission to {ERRAND_WORDS.get(goal, 'make contact')}" + (f" with {t['site']}" if t.get("site") else "")
                      + f" is over after {days} day(s) (" + ("he is home" if c is not None else
-                                                             "its controller gone from the world") + ")")
+                                                             "its controller gone from the world") + ")"
+                     + "".join(f"; {w}" for w in more))
     return notes

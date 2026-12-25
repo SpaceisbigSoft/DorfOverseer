@@ -45,6 +45,12 @@ FEATURE = {
         "missions_errand_days": 84,       # one exploration or artifact errand in so many days
         "missions_explore_again_years": 10,
         "missions_peace_envoy": False,    # ...the offer of peace to an enemy too (off: he may not come back; never seen)
+        # (0.112) brain/planner_mission_outcomes.py
+        "missions_outcomes_on": True,     # the fallen, the tribute, the peoples' feelings since: told, and learned from
+        "missions_need_on": True,         # a rescue, an artifact, an exploration judged by who lives there, as a raid is
+        "missions_explore_folk_on": True, # a site where nobody can speak is explored without a raid refused there first
+        "missions_explore_tiles": 40,
+        "missions_peace_any": False,      # the bench's `first_peace` alone: the peace offered whatever the fort's character, before all else
         "missions_envoy_try_days": 28,    # one try of the messenger's other errands in so many days
     },
     "classes": {"mission_opts": "expansion", "envoy": "expansion", "send_envoy": "expansion"},

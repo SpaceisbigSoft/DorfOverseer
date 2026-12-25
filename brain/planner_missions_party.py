@@ -7,7 +7,8 @@ soldiers, the strongest again and three recruits of skill 0, to explore a ruin D
   * no recruits (mean skill under missions_party_skill) and no remnant of a squad (under min_squad_to_fight);
   * to explore, or fetch an artifact: one squad, the least strong that is fit; the strongest guard the fort;
   * a raid and its like: the strongest, no more of them than missions_party_enough times what the site asks for;
-  * a rescue: all the free, fit ones, as before.
+  * a rescue: all the free, fit ones, as before; (0.112) nobody where even all of them don't clearly beat who lives
+    there, and an errand's one squad must beat them too, or more go (missions_need_on, planner_mission_outcomes).
 Off: missions_party_on."""
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ def fit(q: dict, cfg: dict, lost: int = 0) -> bool:
             and (skill is None or skill >= float(cfg.get("missions_party_skill", 3.0))))
 
 
-def party(s: dict, cfg: dict, target: dict, squads: list) -> list:
+def party(s: dict, cfg: dict, target: dict, squads: list, memory=None) -> list:
     """Those of `squads` (strongest first) that go for this target; [] when none is fit."""
     if not on("missions_party_on", cfg):
         return squads
@@ -42,19 +43,27 @@ def party(s: dict, cfg: dict, target: dict, squads: list) -> list:
     away = _away_squads(s)
     able = [q for q in squads if fit(q, cfg, _int(_d(away.get(q.get("id"))).get("gone")) or 0)]
     goal = target.get("goal")
-    if goal in ERRANDS:
-        return able[-1:]
     need = _party_num(target.get("need"))
-    if need is None or goal == "rescue":
+    ratio = float(cfg.get("raid_ratio", 2.0))
+    if need is None and goal in (*ERRANDS, "rescue"):
+        from planner_mission_outcomes import need_of
+        need = need_of(s, target, cfg, memory)       # (0.112) an errand too is judged by who lives there
+    if goal in ERRANDS:                              # one squad, the least strong that clearly beats them; else as a raid
+        one = next((q for q in reversed(able) if need is None or _power(q) >= need * ratio), None)
+        if one is not None or need is None:
+            return [one] if one else []
+    if goal == "rescue" and need is not None:
+        return able if sum(_power(x) for x in able) >= need * ratio else []
+    if need is None:
         return able
-    enough = need * float(cfg.get("raid_ratio", 2.0)) * float(cfg.get("missions_party_enough", 3.0))
+    enough = need * ratio * float(cfg.get("missions_party_enough", 3.0))
     out: list = []
     for q in able:
         out.append(q)
         if sum(_power(x) for x in out) >= enough:
             break
     # (the greens were counted when the site was judged: without them it must still be clearly beaten)
-    return out if sum(_power(x) for x in out) >= need * float(cfg.get("raid_ratio", 2.0)) else []
+    return out if sum(_power(x) for x in out) >= need * ratio else []
 
 
 def at_home(s: dict, sent: int) -> int:
