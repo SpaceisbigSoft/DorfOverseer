@@ -403,4 +403,6 @@ more. Whether ending a drink by hand is safe is in no source we have.
 A sleeper has job Sleep (`flags.special`, so `removeWorker` refuses it) and `counters.unconscious` above 0 (DF's `ko`), the counter of one
 knocked out as well: the job tells them apart (one bench run, 24 Dec 19:51; how high it stands isn't known). `job.flags.noise`
 (SLEEP_DISTURBED) only gives thoughts. To wake: DFHack's `siren.lua` sets `completion_timer` 0 and the counter 0, but is tagged
-unavailable for DF 50+; `full-heal.lua` ends a Rest job by the timer alone. Neither is proven by us: see `lua/ai-berserk-wake.lua`.
+unavailable for DF 50+; `full-heal.lua` ends a Rest job by the timer alone. Six runs of 24 Dec 21:21: the timer woke four of eight within 25 ticks
+(three slept again soon, one at once with a new Sleep job); the counter to 0 woke none of three. A sleeper reads timer 1, unconscious 2 at
+every look, so neither is a countdown. See `lua/ai-berserk-wake.lua`.

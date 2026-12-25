@@ -74,13 +74,13 @@ def ids(g, what):
     return [int(x[1].split()[0].rstrip(":")) for x in g.log(what)]
 
 
-@lua_test("too few awake: those asleep are woken, the nearest first, and they count and go; the counter is never written when the job's end is enough")
+@lua_test("too few awake: those asleep are woken, the nearest first, and they count and go")
 def _():
     g = fort()
     look(g, 2)
     assert ids(g, "wake") == [NEAR, FAR] and g.row().armed == 1, g.log()
     look(g, 3)
-    assert NEAR in ids(g, "woke") and not g.log("wake again"), g.log()
+    assert NEAR in ids(g, "woke"), g.log()
     assert g.row().armed == 3 and g.row().state == "gathering", dict(g.row())
     for i, uid in enumerate((NEAR, FAR)):                      # (nobody walks in this fake: they come to the spot)
         g.move(uid, 111 - i, 149, 169)
@@ -101,19 +101,23 @@ def _():
     assert not g.log("wake") and g.W.units[FAR].counters.unconscious == 40, g.log()
 
 
-@lua_test("the job's end alone doesn't wake him: the counter once, then `woke`; DF ignores both: `sleeps on`, one try, nothing more")
+@lua_test("DF ignores it: `sleeps on` once with the same job, a new one told apart; one try, and no counter is ever written")
 def _():
     g = fort()
-    look(g, 6, "counter")
-    assert NEAR in ids(g, "wake again") and any("counter cleared" in x[1] for x in g.log("woke")), g.log()
-    g = fort()
-    for _ in range(12):
-        look(g, 1, "ignores")
-        for uid in (NEAR, FAR):                                # (put back by the game each time)
-            g.W.units[uid].counters.unconscious = 40
-    for what in ("wake", "wake again", "sleeps on"):
+    look(g, 12, "ignores")
+    for what in ("wake", "sleeps on"):
         assert sorted(ids(g, what)) == sorted((NEAR, FAR)), (what, g.log())
-    assert not g.log("woke") and "sleeps on" in g.log("men")[-1][1], g.log()
+    assert all("the same job" in x[1] for x in g.log("sleeps on")) and not g.log("woke") and "sleeps on" in g.log("men")[-1][1], g.log()
+    assert g.W.units[NEAR].counters.unconscious == g.W.units[FAR].counters.unconscious == 40
+    g = fort()
+    for uid in (NEAR, FAR):
+        g.W.units[uid].job.current_job.id = 5
+    look(g, 2, "ignores")
+    for uid in (NEAR, FAR):                                    # (24 Dec 21:22, 16787: timer -1, unconscious 0, job Sleep)
+        g.W.units[uid].counters.unconscious = 0
+        g.W.units[uid].job.current_job.id, g.W.units[uid].job.current_job.completion_timer = 6, -1
+    look(g, 2, "ignores")
+    assert all("a new job" in x[1] for x in g.log("sleeps on")) and len(g.log("sleeps on")) == 2, g.log()
 
 
 @lua_test("never one hurt, ill, in pain, drunk, a patient, a child, one out without a Sleep job, one who can't walk to him, a civilian")
@@ -143,17 +147,6 @@ def _():
     g.move(16788, 112, 149, 169)
     look(g, 6)
     assert 16788 not in ids(g, "wake") and g.W.units[16788].counters.unconscious == 40, g.log()
-
-
-@lua_test("knocked out, or hurt, after the first step: the counter is left as it is")
-def _():
-    for change in ("u.counters.unconscious = 90", "u.sick = true"):
-        g = fort()
-        look(g, 2, "ignores")
-        assert NEAR in ids(g, "wake")
-        g.lua.execute("local u = ... " + change, g.W.units[NEAR])
-        look(g, 5, "ignores")
-        assert NEAR not in ids(g, "wake again") and NEAR in ids(g, "sleeps on") and g.W.units[NEAR].counters.unconscious >= 40, g.log()
 
 
 @lua_test("switched off, halted, no berserk or another madness: nobody is woken; a second berserk later: each may be tried again")

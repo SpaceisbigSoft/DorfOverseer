@@ -307,8 +307,14 @@ def loose_words(more) -> str | None:
     if type(civ) is int and type(shut) is int:      # (his hunters are no people in danger; shut in alone is not loose)
         near = f"{civ} with civilians near, {max(0, n['among'] - civ)} with soldiers only"
         held = f" and shut in alone for {shut}" if shut else ""
+    # (0.109.4) counted every 3 ticks near him: tells two ways of going at him apart in fewer runs than deaths do
+    met = ""
+    for what, key in (("the first blow", "blow"), ("the first meeting (no wound read)", "met")):
+        if type(r.get(key)) is int:
+            met = f"; {r[key]} soldier(s) beside him at {what}, {r.get(key + '_armed')} with a weapon, at tick {r.get(key + '_at')}"
+            break
     return (f"loose {n['ticks']} ticks{held}: {near}, {n['at']} at somebody; "
-            + (f"the first soldiers sent after {went}" if type(went) is int else "no soldier sent"))
+            + (f"the first soldiers sent after {went}" if type(went) is int else "no soldier sent") + met)
 
 
 KINDS = {"grow": _grow, "stock": _stock, "insane": _insane, "caravan": _caravan}

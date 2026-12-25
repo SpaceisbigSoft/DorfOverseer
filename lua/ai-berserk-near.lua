@@ -330,11 +330,37 @@ function absent(u, men)
     return out
 end
 
+local function one_true(f)
+    local ok, v = pcall(f)
+    return ok and v == true
+end
+
+-- who is where, with what, under which order: the only way to tell from a run what each did
+function trace(S, u, men, b, t)
+    if S.trace_at and t - S.trace_at < B().TRACE_EVERY and t >= S.trace_at or (S.trace_n or 0) >= B().TRACE_MAX then return end
+    S.trace_at = t
+    local out = {}
+    for _, m in ipairs(men) do
+        local own = one_true(function()
+            for _, pos in ipairs(reqscript('ai-military').fort_squad(m.u.military.squad_id).positions) do
+                if B().TOOLS.occupant(pos) == m.u then return #pos.orders > 0 end
+            end
+            return false
+        end)
+        table.insert(out, ('%d %s x%d y%d z%d%s%s'):format(m.u.id, m.w or 'bare', m.u.pos.x, m.u.pos.y, m.u.pos.z,
+            b.go and b.go[m.u.id] and ' sent' or '', own and ' own order' or '') .. doing(m.u, u))
+    end
+    for _, s in ipairs(absent(u, men)) do table.insert(out, s) end
+    local text = ('he x%d y%d z%d; '):format(u.pos.x, u.pos.y, u.pos.z) .. table.concat(out, '; ')
+    if text ~= S.trace_was then S.trace_was, S.trace_n = text, (S.trace_n or 0) + 1; B().TOOLS.say('men', text) end
+end
+
 -- one look, before the soldiers' orders
 function look(S, found, t)
     local u = found[1]
     local list = B().TOOLS.others(u)
     count(S, u, list, t)
     people(S, u, list, t)
+    coming('contact', S, u, list, t)
     if on() then turn_back(S, found, t) elseif held(S) then over(S) end
 end
