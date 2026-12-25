@@ -343,7 +343,7 @@ def _():
 @test("wiring: the module listed, the action's plug step and its dry run, the hooks in the way, sizes")
 def _():
     assert "'ai-cavern-plug'," in lua("ai-bridge.lua")
-    cat = lua("ai-bridge-catalog.lua")
+    cat = lua("ai-bridge-catalog.lua") + lua("ai-bridge-dry.lua")
     assert "elseif a.step == 'plug' then" in cat and "reqscript('ai-cavern-plug').act({urgent = a.urgent == true}, " \
         "a.dry_run == true)" in cat
     from selftest_dry import ARGS

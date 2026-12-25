@@ -83,7 +83,7 @@ def silky(w, **kw):
 
 @test("bridge: the action, its dry run, its halted shut, the section in the pulse, the module listed")
 def _():
-    cat = lua("ai-bridge-catalog.lua")
+    cat = lua("ai-bridge-catalog.lua") + lua("ai-bridge-dry.lua")
     assert "cavern_way = function(a)" in cat and "reqscript('ai-cavern-way')" in cat
     assert "'cavern_way',     -- (item3)" in cat
     assert "cavern_way = 'release_only'" in lua("ai-bridge-halted.lua")

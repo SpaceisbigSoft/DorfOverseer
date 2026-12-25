@@ -14,7 +14,8 @@ from digest import _d, _l
 from planner_core import *  # noqa: F401,F403
 from planner_construct import _wings_rule, cavern_wall_style  # (0.105.30) wing walls, the Hermit's cavern walls
 from planner_gates_stuck import *  # noqa: F401,F403  (r7: split out by theme)
-from planner_gates_stuck import _row_danger, _flags_text, _gate_stuck_rule, _way_in_doing, _way_in_area, _way_in_rule, _surface_entrances, _second_way_rule, _stranded_relook, _stranded_rule  # noqa: F401  (* skips the underscored names)
+from planner_gates_stuck import _row_danger, _flags_text, _gate_stuck_rule, _way_in_doing, _way_in_area, _way_in_rule, _surface_entrances, _second_way_rule  # noqa: F401  (* skips the underscored names)
+from planner_gates_stranded import _stranded_relook, _stranded_rule  # noqa: F401  (0.112: split off planner_gates_stuck)
 from planner_gates_lockdown import *  # noqa: F401,F403  (r7: split out by theme)
 from planner_gates_lockdown import _sortie_on, _Rec, _lockdown, _lockdown_ids, _lockdown_cap_why, _pasture_hold, _gate_guard_rule, _gate_dogs_rule  # noqa: F401  (* skips the underscored names)
 

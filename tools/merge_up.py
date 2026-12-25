@@ -39,7 +39,7 @@ LUA_LIMIT, LUA_NEAR = 60_000, 58_000
 NAMED = ("overseer", "planner", "planner_core", "planner_industry", "planner_building", "planner_wells",
          "planner_military", "planner_gates")
 FAMILY = {"planner_military": ["planner_military_squads", "planner_military_threats"],
-          "planner_gates": ["planner_gates_stuck", "planner_gates_lockdown"]}
+          "planner_gates": ["planner_gates_stuck", "planner_gates_stranded", "planner_gates_lockdown"]}
 MARK = re.compile(r"(^\s*(?:PART_VERSION|BRIDGE_VERSION)\s*=\s*|^PART_VERSIONS = \{\['[\w/-]+'\]\s*=\s*"
                   r"|PART_VERSIONS\['[\w/-]+'\]\s*=\s*)(['\"])(\d+(?:\.\d+)+)\2", re.M)
 

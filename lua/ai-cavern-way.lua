@@ -971,7 +971,7 @@ for _, part in ipairs(PARTS) do
     local name = 'ai-cavern-way-' .. part
     local src = type(PART_SOURCES) == 'table' and PART_SOURCES[name] or nil
     if src then
-        assert(load(src, name, 't', _ENV))()
+        assert(_ENV.load(src, name, 't', _ENV))()     -- (Lua's: `load` is this file's own local)
     else
         local path = part_path(name)
         if not path then error('ai-cavern-way: ' .. name .. '.lua is missing (it goes beside ai-cavern-way.lua)') end
