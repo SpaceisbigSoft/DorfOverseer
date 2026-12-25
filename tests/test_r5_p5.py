@@ -210,14 +210,14 @@ def _():
     from lupa.lua53 import LuaRuntime
     import test_builder as TB
     import test_b7_floor_wiring as B7
-    src = (ROOT / "lua" / "ai-builder-projects.lua").read_text(encoding="utf-8")
+    src = (ROOT / "lua" / "ai-builder-projects-start.lua").read_text(encoding="utf-8")
     assert REFACTOR_FROM in src, "the switch moved: update REFACTOR_FROM"
     new = src.replace(REFACTOR_FROM, REFACTOR_TO)
     assert code_has(src, "and floor_mode() == 'hallway'") and not code_has(new, "and floor_mode() == 'hallway'")
     tmp = Path(tempfile.mkdtemp(prefix="r5p5-lua-"))
     try:
         shutil.copytree(ROOT / "lua", tmp / "lua")
-        (tmp / "lua" / "ai-builder-projects.lua").write_text(new, encoding="utf-8")
+        (tmp / "lua" / "ai-builder-projects-start.lua").write_text(new, encoding="utf-8")
         lua = LuaRuntime(unpack_returned_tuples=True)
         lua.globals().LUA_DIR = str(tmp / "lua")
         B, W = lua.execute(TB.HARNESS, (tmp / "lua" / "ai-layouts.lua").read_text(encoding="utf-8"),

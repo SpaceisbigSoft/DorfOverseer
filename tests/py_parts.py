@@ -24,7 +24,7 @@ PY_SPLIT = {
     "planner_building": ["planner_building_stores", "planner_building_rooms"],                  # d4
     "planner_wells": ["planner_wells_caverns", "planner_wells_water"],                          # d4
     "planner_military": ["planner_military_squads", "planner_military_threats"],                # d5
-    "planner_gates": ["planner_gates_stuck", "planner_gates_lockdown"],                         # d5
+    "planner_gates": ["planner_gates_stuck", "planner_gates_stranded", "planner_gates_lockdown"],                         # d5
     "planner_config": ["planner_config_base", "planner_config_society", "planner_config_works",
                        "planner_config_features", "planner_config_rounds"],                    # d6
 }

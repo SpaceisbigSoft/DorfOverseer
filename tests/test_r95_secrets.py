@@ -91,7 +91,8 @@ def _():
 @test("the bridge: forbid_secrets in the catalog and DRY_OK; the artifacts section carries `secrets`; "
       "ai-secrets.lua compiles")
 def _():
-    cat = (ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     assert "forbid_secrets = function(a)" in cat and "'forbid_secrets'," in cat
     sec = (ROOT / "lua" / "ai-bridge-sections.lua").read_text(encoding="utf-8")
     assert "reqscript('ai-secrets').report()" in sec

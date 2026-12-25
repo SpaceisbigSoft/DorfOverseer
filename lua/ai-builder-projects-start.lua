@@ -1,0 +1,354 @@
+-- ai-builder-projects-start: start_project: a new project's site, its plan laid and its dig ordered.
+--
+-- (0.112) A part of ai-builder, not a script of its own: ai-builder.lua loads it into its own environment, right after
+-- ai-builder-projects, so every name here is reqscript('ai-builder').name and the names defined there are in reach.
+
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-start'] = '0.110.0'   -- bumped with BRIDGE_VERSION
+
+local ez, stair_cells, site_dig_cells, extra_list, plain_rooms = PROJECTS_START_LOCALS.ez, PROJECTS_START_LOCALS.stair_cells, PROJECTS_START_LOCALS.site_dig_cells, PROJECTS_START_LOCALS.extra_list, PROJECTS_START_LOCALS.plain_rooms   -- the locals of ai-builder-projects
+
+-- params: kind + layout params (rooms, room_size, tables, piles, shops).
+-- dry_run: find the site and check it with Quickfort, but change nothing.
+function start_project(params, now, dry_run)
+    OFFSET = elevation_offset()
+    local kind = params.kind
+    -- (0.105.54) a workshops level is planned for several shops (workshop_spares)
+    if kind == 'workshops' then
+        params.spare, params.spare_for = workshop_spares(params)
+    end
+    local L, err = layouts.make(kind, params)
+    if not L then return {ok = false, rejected = true, error = err} end
+    local data = load_projects()
+    local open = open_projects(data)
+    -- (a farm level gets one more slot: food comes before everything else)
+    -- (urgent: what a well or a strange mood is waiting for; a dwarf's
+    -- sanity or the fort's water doesn't wait for a bedroom level)
+    -- (0.104.12) two urgent ones beyond the two (Enxah: soap for festering
+    -- wounds and tombs for 35 dead both waited on one extra slot)
+    -- (R1 g6) a workshops level a strange mood waits for (params.mood) takes no
+    -- slot: R-AD, A's jeweller's refused 19 times and D's 15 by "already N
+    -- unfinished building projects" while moods wanted a cut gem; two died
+    -- (urgent workshops levels open at most MOOD_SHOP_OPEN_MAX: one stuck
+    -- furnishing is no "coming" shop to the brain, so another would follow)
+    -- (R2 h3) one pool with the other small needs (need_slot_free): a paper shop, a
+    -- well, a still or kitchen while drink or meals are short
+    local mood_shop = need_slot_free(open, params, kind)
+    -- (r2h4) the crossbow squad's Bowyer's workshop (params.crossbows, the bridge
+    -- lets it through for a lone Bowyers) takes no slot either: one such level
+    -- open at a time, and not past MOOD_SHOP_OPEN_MAX urgent workshops levels
+    local bowyer_shop = params.crossbows == true and kind == 'workshops'
+    if bowyer_shop then
+        local n = 0
+        for _, q in ipairs(open) do
+            local qp = type(q.params) == 'table' and q.params or {}
+            if q.kind == 'workshops' and (q.crossbows == true or qp.crossbows == true) then
+                bowyer_shop = false
+            elseif q.kind == 'workshops' and (q.urgent == true or qp.urgent == true) then
+                n = n + 1
+            end
+        end
+        bowyer_shop = bowyer_shop and n < MOOD_SHOP_OPEN_MAX
+        mood_shop = mood_shop or bowyer_shop
+    end
+    -- (0.109) the ruler's lease: its own place beside the fort's, one, none in danger (ai-builder-ruler)
+    local own_place = params.ruler == true
+    if own_place then
+        local no = ruler_refusal(open)
+        if no then return no end
+    end
+    if not mood_shop and not own_place and #open >= slot_cap(open) + (params.urgent == true and URGENT_EXTRA or (kind == 'farms' and 1 or 0))
+        + (kind == 'were_cells' and 2 or 0) then
+        return {ok = false, rejected = true,
+                error = ('already %d unfinished building projects'):format(#open)}
+    end
+    -- (layout B) hallway-first floors: a new level is offered to its floor's main hall first
+    -- (floor_site, ai-builder-floors.lua), and placed as before when the floor says no. Off
+    -- (the Rules switch at classic, a kind that stays classic, the floor parts absent, the
+    -- settings unreadable) nothing below runs differently.
+    local floors_on = type(floor_site) == 'function' and type(floor_mode) == 'function'
+        and FLOOR_KINDS and FLOOR_KINDS[kind] and params.floor ~= false and params.join ~= false
+        and floor_mode() == 'hallway'
+    -- (0.105.54) a workshop goes into a standing workshops level first (join_workshop_level)
+    -- (layout B) with the floors on only into a free room now; the level is extended after the floor refused
+    local join_why
+    if floors_on and kind == 'workshops' then params.join_steps = {'free'} end
+    if kind == 'workshops' then
+        local ceil0 = math.tointeger(params.max_elev)
+        local okj, jr, jwhy = pcall(join_workshop_level, params, data, now, dry_run, open,
+                                    ceil0 and (ceil0 - OFFSET) or nil)
+        if okj and jr then return jr end
+        if okj then join_why = jwhy else join_why = 'failed: ' .. tostring(jr) end
+    end
+    params.join_steps = nil
+    -- (0.111 6.4) then rooms that stand empty, before new rock
+    local oke, er = pcall(function() return reqscript('ai-feat-reuse').take(params, data, now, dry_run) end)
+    if oke and er then return er end
+    local stairs, why = find_stairs(STAIRS_TO_TRY)
+    -- (0.107 firstyear) the dwarves all away from the stairs (out gathering, in the shelter)
+    if not stairs and params.near_stairs_only ~= true and type(known_stairs) == 'function' then
+        local okk, ks = pcall(known_stairs, data.list)
+        if okk then stairs = ks end
+    end
+    if not stairs then return {ok = false, error = why} end
+    local reserved = {}
+    for _, p in ipairs(open) do table.insert(reserved, p.area) end
+    -- (0.105.22) nor where a level was given up as out of reach lately
+    local banned = {}
+    for _, p in ipairs(data.list) do
+        if p.unreached and type(p.area) == 'table' and tonumber(p.cancelled_year)
+                and df.global.cur_year - p.cancelled_year < UNREACHED_YEARS then
+            table.insert(reserved, p.area)
+            if type(p.stair) == 'table' and math.tointeger(p.stair.x) and math.tointeger(p.stair.y) then
+                banned[math.tointeger(p.stair.x) * 100000 + math.tointeger(p.stair.y)] = true
+            end
+        end
+    end
+    for _, r in ipairs(refused_sites()) do table.insert(reserved, r) end
+    add_work_boxes(reserved)            -- (0.110 3.5)
+    -- (0.105.26) the area reserve holds on its own level only: B's stair
+    -- column nobody reached was still offered at every other level. A stair
+    -- a level was given up on as out of reach isn't used again, at any
+    -- level, while no citizen can walk to it (its walk group isn't one of
+    -- theirs; unknown counts as not reached)
+    if next(banned) then
+        stairs = unreached_stairs_dropped(stairs, banned)
+        if #stairs == 0 then
+            return {ok = false, error = 'every staircase near the dwarves leads only to levels given up as '
+                                        .. 'out of reach (no citizen can walk to it)'}
+        end
+    end
+    -- (0.105.47, R2 item 3) a hospital off the stairs (ai-builder-sites stair_gap_ok):
+    -- its own stair's and the main stair's (the most used, the first listed)
+    if kind == 'hospital' then
+        L.stair_gap = HOSPITAL_STAIR_GAP
+        L.main_stair = stairs[1]
+    end
+    local plan = type(params.plan) == 'table' and params.plan or nil
+    -- (0.105.23, 14.1 step 4c) max_elev: no level above it (the Deep mine keeps under the surface)
+    local ceil = math.tointeger(params.max_elev)
+    local site, why2, floor_why, floor_marks, floor_big
+    -- (0.109 u1) the fort's own plan first (params.grand); every other level keeps off its ground
+    local grand_why
+    if params.grand == true and type(grand_site) == 'function' then
+        local okg, s1, L1 = pcall(grand_site, params, reserved, data, ceil and (ceil - OFFSET) or nil)
+        if okg and s1 then site, L = s1, L1 else grand_why = tostring(okg and L1 or s1):sub(1, 200) end
+    end
+    if not site and type(grand_boxes) == 'function' then
+        for _, r in ipairs(grand_boxes()) do table.insert(reserved, r) end
+    end
+    if floors_on and not site then
+        local okf, s2, L2, marks, big = pcall(floor_site, params, stairs, reserved, data, ceil and (ceil - OFFSET) or nil)
+        -- (dev109) a charter's clusters found no place: the usual rows, on a floor or the classic way
+        if not (okf and s2) then
+            local plain = plain_rooms(kind, params)
+            if plain then
+                L = plain
+                okf, s2, L2, marks, big = pcall(floor_site, params, stairs, reserved, data, ceil and (ceil - OFFSET) or nil)
+            end
+        end
+        if okf and s2 then
+            site, L = s2, L2      -- everything below reads the floor's composed layout
+        else
+            floor_why = tostring(okf and L2 or s2):sub(1, 300)      -- (nil, why, marks) or the error
+            floor_marks = okf and marks or nil
+            floor_big = okf and type(big) == 'table' and big or nil   -- (r3 g2) too big for a run: for the brain
+        end
+    end
+    if not site and floors_on and kind == 'workshops' then          -- the classic way: a standing level extended
+        params.join_steps = nil
+        local okj, jr, jwhy = pcall(join_workshop_level, params, data, now, dry_run, open, ceil and (ceil - OFFSET) or nil)
+        if okj and jr then jr.not_on_floor = floor_why; jr.floor_big = floor_big; return jr end
+        if okj then join_why = jwhy or join_why else join_why = 'failed: ' .. tostring(jr) end
+    end
+    -- (r3 g2) with the floors on, the classic level keeps clear of the floors' hubs and planned halls
+    local reserved_open = reserved
+    -- (r3 V2) a level sent classic on purpose (floor = false: too big for any run, a holy level with only
+    -- soil left, a field custom, a landmark) keeps clear too, while the fort's floors are on
+    local keep_on = floors_on or (type(floor_mode) == 'function' and FLOOR_KINDS ~= nil and FLOOR_KINDS[kind]
+        and (params.floor == false or params.join == false)
+        and select(2, pcall(floor_mode)) == 'hallway')
+    if not site and keep_on and type(floor_keep_boxes) == 'function' then
+        local okk, keep = pcall(floor_keep_boxes, params, stairs)
+        if okk and type(keep) == 'table' and #keep > 0 then
+            reserved = {}
+            for _, r in ipairs(reserved_open) do table.insert(reserved, r) end
+            for _, r in ipairs(keep) do table.insert(reserved, r) end
+        end
+    end
+    if not site then
+        site, why2 = choose_site(L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil)
+        local plain = not site and plain_rooms(kind, params) or nil      -- (dev109) as above
+        if plain then
+            L = plain
+            site, why2 = choose_site(L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil)
+        end
+    end
+    -- (0.111) what the fort can't wait for finds no other place: the plan's ground gives way (ai-builder-grandplan)
+    local give = not site and type(grand_gives_way) == 'function' and grand_gives_way(params, reserved)
+    if give then site, why2 = choose_site(L, stairs, give, plan, ceil and (ceil - OFFSET) or nil) end
+    reserved = reserved_open
+    if not site and floor_big then return {ok = false, error = why2, not_on_floor = floor_why, floor_big = floor_big} end
+    if not site then return {ok = false, error = why2, not_on_floor = floor_why} end
+
+    -- Dry run: Quickfort must agree that every tile can be designated.
+    local dig = site_dig_cells(L, site.extra)
+    if params.urgent == true then dig = prioritized(dig, URGENT_DIG_PRIORITY) end   -- (0.104.128)
+    if own_place then dig = ruler_dig(dig) end      -- (0.109) after the fort's own digging
+    local expected = count(L.tiles) + count(site.extra)
+    local a, stair = site.anchor, site.stair
+    local dry = quickfort_apply('dig', dig, site.z, a.x, a.y, 'run', true)
+    if stat(dry, 'dig_designated') ~= expected or stat(dry, 'dig_invalid_tiles') > 0
+            or stat(dry, 'out_of_bounds') > 0 or stat(dry, 'invalid_keys') > 0 then
+        if not dry_run then pcall(mark_refused_site, site.area) end
+        return {ok = false, error = ('dry run disagreed: %d of %d tiles designatable'):format(
+            stat(dry, 'dig_designated'), expected)
+            .. (type(dry) == 'table' and dry.dig_guard_why and ((' (%d refused: %s: left alone: it guards the underworld)'):format(
+                stat(dry, 'dig_guard_refused'), dry.dig_guard_why)) or '')}   -- (0.105.40b) the dig guard's
+    end
+
+    local stairs_cells = site.extend and stair_cells(stair, site.z) or {}
+    -- (r35a) the stairs tried too before anything is designated: a refused stair tile
+    -- (an old bottom DF won't re-dig, a tile already marked) undid the whole level every
+    -- time and the search chose the same site again (D, 26 Nov: 19 times since 11:50)
+    for _, c in ipairs(stairs_cells) do
+        local s = quickfort_apply('dig', {{x = 0, y = 0, text = c.text}}, c.z, stair.x, stair.y, 'run', true)
+        if stat(s, 'dig_designated') ~= 1 then
+            local okt, tt = pcall(function() return df.tiletype[dfhack.maps.getTileType(stair.x, stair.y, c.z)] end)
+            local okf, fl = pcall(function() return dfhack.maps.getTileFlags(stair.x, stair.y, c.z) end)
+            if not okf then fl = nil end
+            local why = ('%s at x%d y%d z%d%s'):format(okt and tostring(tt) or 'unreadable tile', stair.x, stair.y, ez(c.z),
+                (fl and fl.dig ~= df.tile_dig_designation.No) and ', already marked for digging' or '')
+            if not dry_run then pcall(mark_bad_extension, stair.x, stair.y, why) end
+            return {ok = false, error = ('the stairs down can\'t be dug (%s): that staircase isn\'t extended for a season; another site next time'):format(why)}
+        end
+    end
+    local build, furniture = entry_door(L, site, params.style)
+    local decor = decoration_cells(L, site, build)
+    -- (group 6) the open ground over the level's middle (the scorecard's surface for it)
+    local gx, gy = a.x, a.y
+    if type(site.area) == 'table' and site.area.x1 and site.area.x2 and site.area.y1 and site.area.y2 then
+        gx, gy = (site.area.x1 + site.area.x2) // 2, (site.area.y1 + site.area.y2) // 2
+    end
+    local okg, gz = pcall(ground_above, gx, gy, site.z)
+    if not okg then gz = nil end
+    local ground = gz and {ground_z = gz, ground_elevation = ez(gz), cover = gz - site.z - 1} or {}
+    local where = {stair = {x = stair.x, y = stair.y, z_top = stair.z_top, z_bottom = stair.z_bottom,
+                            elevation_top = ez(stair.z_top), elevation_bottom = ez(stair.z_bottom)},
+                   anchor = a, corridor = site.corridor, new_corridor = site.new_corridor}
+    if dry_run then
+        return {ok = true, dry_run = true, kind = kind, z = site.z, elevation = ez(site.z), not_joined = join_why,
+                extends_stairs = site.extend, in_district = site.in_district,
+                stair = where.stair, anchor = a, corridor = site.corridor, new_corridor = site.new_corridor,
+                area = site.area, tiles = expected, summary = L.summary, furniture = furniture,
+                decoration = {smooth = #decor.smooth, engrave = #decor.engrave},
+                ground_z = ground.ground_z, ground_elevation = ground.ground_elevation, cover = ground.cover,
+                grand = site.grand and {level = site.grand.level, family = site.grand.family}, not_in_plan = grand_why,
+                floor = site.floor_result, not_on_floor = floor_why}     -- (layout B)
+    end
+
+    -- The level first, then the stairs; if anything goes wrong part-way,
+    -- take back everything this call designated.
+    local done, result = pcall(function()
+        local real = quickfort_apply('dig', dig, site.z, a.x, a.y)
+        local n = stat(real, 'dig_designated')
+        for _, c in ipairs(stairs_cells) do
+            local s = quickfort_apply('dig', {{x = 0, y = 0, text = c.text}}, c.z, stair.x, stair.y)
+            if stat(s, 'dig_designated') ~= 1 then
+                pcall(mark_bad_extension, stair.x, stair.y, ('refused on z%d'):format(ez(c.z)))   -- (r35a)
+                error(('could not designate the stairs on z%d'):format(ez(c.z)))
+            end
+        end
+        return n
+    end)
+    if not done then
+        undo_dig(dig, stairs_cells, site.z, a, stair)
+        return {ok = false, error = 'designating failed and was undone: ' .. tostring(result)}
+    end
+    local p = {
+        id = data.next_id, kind = kind, phase = 'dig',
+        urgent = params.urgent == true or nil,     -- (0.105.48, A3 14) the report's row carries it
+        crossbows = params.crossbows == true or nil,   -- (r2h4) the crossbow squad's Bowyer's: one open at a time
+        params = {rooms = params.rooms, room_size = params.room_size, tables = params.tables, beds = params.beds,
+                  dormitory = params.dormitory,
+                  piles = params.piles, shops = params.shops, size = params.size,
+                  plots = params.plots, plot_w = params.plot_w,
+                  name = params.name, style = params.style,
+                  spare = params.spare, spare_for = params.spare_for,   -- (0.105.54) its free rooms
+                  deity_hf = params.deity_hf, religion = params.religion, profession = params.profession},
+        stair = {x = stair.x, y = stair.y}, anchor = {x = a.x, y = a.y},
+        z = site.z, area = site.area, corridor = site.corridor, new_corridor = site.new_corridor,
+        stairs = stairs_cells, summary = L.summary, furniture = furniture,
+        links = extra_list(site.extra),   -- (0.105.41) the corridor to the level: ai-traffic's High tiles
+        areas = site.areas,               -- (layout B) the new hall's box, kept beside the rooms' (project_areas)
+        floor = site.floor,               -- (layout B) {id, slots, hall, piles}: the floor this level is part of
+        -- the exact cells, so later steps never depend on regenerating the layout
+        cells = {dig = dig, build = build, place = L.place, zone = L.zone,
+                 smooth = decor.smooth, engrave = decor.engrave,
+                 were = kind == 'were_cells' and L.rooms_at or nil},   -- (0.105.115 item24) ai-werecells' cells
+        started = now, designated = result,
+        plan = plan, in_district = site.in_district,   -- the overseer's hint, and whether it was met
+        -- (0.105.54) its free rooms; (V4) none on a floor: unit_params drops the spares there and
+        -- join_workshop_level skips floor levels, so save_projects must not keep it as a "free level"
+        free_left = (kind == 'workshops' and not site.floor and (params.spare or 0) > 0) and params.spare or nil,
+    }
+    -- (layout B) a floor's level: its new hall tiles are its links (links = site.links or extra_list(site.extra))
+    if site.links then p.links = site.links end
+    if site.grand then p.grand = {level = site.grand.level, family = site.grand.family}; p.cells.dig = site.grand.all end   -- (0.109 u1)
+    data.next_id = data.next_id + 1
+    table.insert(data.list, p)
+    local saved = save_projects(data)
+    if not saved then
+        undo_dig(dig, stairs_cells, site.z, a, stair)
+        return {ok = false, error = 'could not save the project with the fort, so it was undone'}
+    end
+    if site.grand and not grand_commit(site, p.id) then      -- (0.109 u1) not booked: its rooms would be given twice
+        for i = #data.list, 1, -1 do if data.list[i].id == p.id then table.remove(data.list, i) end end
+        if not save_projects(data) then
+            return {ok = false, project_id = p.id, error = 'the plan could not be saved, and its project could not be taken back'}
+        end
+        undo_dig(dig, stairs_cells, site.z, a, stair)
+        return {ok = false, error = 'the fort\'s plan could not be saved, so the level was undone'}
+    end
+    -- (layout B) the floor's record: the level booked on it, or why it went the classic way
+    if site.floor and type(floor_commit) == 'function' then
+        pcall(floor_commit, site, p.id)
+    elseif floors_on and floor_why and type(floor_fallback) == 'function' then
+        pcall(floor_fallback, kind, floor_why, ez(site.z), floor_marks)
+    end
+    return {ok = true, project_id = p.id, kind = kind, z = site.z, elevation = ez(site.z),
+            grand = p.grand, not_in_plan = grand_why,                -- (0.109 u1)
+            floor = site.floor_result, not_on_floor = floor_why,     -- (layout B)
+            floor_big = floor_big,                                   -- (r3 g2) {need, run_max, kind}: too big for a run
+            extends_stairs = site.extend, in_district = site.in_district,
+            stair = {x = stair.x, y = stair.y},
+            anchor = a, corridor = site.corridor, new_corridor = site.new_corridor,   -- (0.105.33) Spacing
+            tiles = expected, designated = result, summary = L.summary,
+            ground_z = ground.ground_z, ground_elevation = ground.ground_elevation, cover = ground.cover,  -- (group 6)
+            not_joined = join_why,     -- (0.105.54) why no standing workshops level took the shops
+            warning = (result ~= expected) and ('only %d of %d tiles designated'):format(result, expected) or nil}
+end
+
+-- (R2 h3) start_project_level, and the small need it was started for (params.need,
+-- NEED_KINDS) kept on the new project (`need`): it is counted in the needs' pool
+-- (need_slot_free) and not in the ordinary cap (slot_cap). The level is made by
+-- several paths (a new level, a standing level's free room, an extension, a
+-- floor), so the mark is put on once the project exists.
+start_project_level = start_project
+function start_project(params, now, dry_run)
+    local r = start_project_level(params, now, dry_run)
+    if type(params) == 'table' and params.ruler == true and not dry_run then mark_ruler(r) end   -- (0.109)
+    local need = type(params) == 'table' and project_need(params, params.kind) or nil
+    if need and not dry_run and type(r) == 'table' and r.ok and math.tointeger(r.project_id) then
+        pcall(function()
+            local data = load_projects()
+            local p
+            for _, q in ipairs(data.list) do if q.id == r.project_id then p = q end end
+            if p and p.need == nil then
+                p.need = need
+                save_projects(data)
+            end
+        end)
+        r.need = need
+    end
+    return r
+end

@@ -1070,7 +1070,7 @@ def lua_world(mark="r1"):
     lua = LuaRuntime(unpack_returned_tuples=True)
     H = lua.table()
     install(lua, H)
-    env, w = lua.execute(LUA_WORLD, (ROOT / "lua/ai-feat-scenario.lua").read_text(encoding="utf-8"), H)
+    env, w = lua.execute(LUA_WORLD, __import__("lua_modules_util").hub_src("ai-feat-scenario.lua"), H)
     w.decode = lambda t: lua.table_from(json.loads(t))
     tmp = tempfile.mkdtemp(prefix="dfai-scn-lua-")
     TMPS.append(tmp)
@@ -1341,7 +1341,8 @@ def _():
     assert len(env.FEATURE.actions) == 0 and back(env.FEATURE.sections.scenario()) == {}
     ask, w, env, back = lua_world()
     assert back(env.FEATURE.sections.scenario())["run_id"] == "r1"
-    cat = (ROOT / "lua/ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((ROOT / "lua/ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua/ai-bridge-dry.lua").read_text(encoding="utf-8"))
     assert "ai-feat-scenario'" not in cat or "were_attach" not in cat
 
 

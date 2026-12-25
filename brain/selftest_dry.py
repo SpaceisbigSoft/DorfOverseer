@@ -2,7 +2,7 @@
 
     python brain/selftest.py --dry-all [--port N]
 
-The bridge's DRY_OK set (lua/ai-bridge-catalog.lua) names the actions whose
+The bridge's DRY_OK set (lua/ai-bridge-dry.lua) names the actions whose
 dry run changes nothing in the fort. Each one is sent here with dry_run true
 and the arguments the planner sends it (the shapes of its rules' action
 dicts, the ids taken from this fort's own report where it has them), so the
@@ -25,13 +25,14 @@ from typing import Callable
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "lua" / "ai-bridge-catalog.lua"
+DRY = ROOT / "lua" / "ai-bridge-dry.lua"      # (0.112) DRY_OK, split off the catalog
 
 MISSING_ID = 999999      # an id no fort has: the handler's own refusal is the answer
 
 
 # --- DRY_OK, read from the catalog ------------------------------------------
 
-def dry_ok_actions(path: Path = CATALOG) -> list[str]:
+def dry_ok_actions(path: Path = DRY) -> list[str]:
     """The names in the catalog's DRY_OK list, in its order (comments left
     out): the block from `DRY_OK = {}` to `do DRY_OK[name] = true end`, and
     any `DRY_OK.name = true` / `DRY_OK['name'] = true` set later."""

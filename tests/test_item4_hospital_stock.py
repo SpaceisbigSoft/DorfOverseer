@@ -135,7 +135,8 @@ def _():
     assert H.RULE_CLASS["hospital_stock"] == H.SURVIVAL and H.ACTION_CLASS["hospital_cap"] == H.SURVIVAL
     w = overseer.short({"type": "hospital_cap", "caps": []})
     assert w == overseer.SHORT_WORDS["hospital_cap"] and "hospital" in w, w
-    cat = (LUA / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((LUA / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     assert "hospital_cap = function(a) return reqscript('ai-mood-help').act_hospital_cap(a, txt, a.dry_run == true) end," in cat
     assert "'hospital_cap'," in cat
     sec = (LUA / "ai-bridge-sections.lua").read_text(encoding="utf-8")

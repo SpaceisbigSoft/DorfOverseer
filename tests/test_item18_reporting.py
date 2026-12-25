@@ -40,7 +40,7 @@ BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(enc
 
 
 def src(name: str) -> str:
-    return (LUA / name).read_text(encoding="utf-8")
+    return __import__("lua_modules_util").hub_src(name)   # (0.112) a hub's parts with it
 
 
 def runtime():

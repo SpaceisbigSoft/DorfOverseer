@@ -111,7 +111,8 @@ def _():
 def _():
     t = (ROOT / "lua" / "ai-threats.lua").read_text(encoding="utf-8")
     assert "pcall(cell_sealed, c, u)" in t and "row.sealed" in t
-    a = (ROOT / "lua" / "ai-threats-actions.lua").read_text(encoding="utf-8")
+    a = ((ROOT / "lua" / "ai-threats-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-threats-cells.lua").read_text(encoding="utf-8"))
     assert "function drop_path(u)" in a and "    drop_path(u)\n    return true" in a
     assert "function cell_sealed(c, u)" in a and "out.not_sealed" in a
     for f in ("ai-threats.lua", "ai-threats-actions.lua"):

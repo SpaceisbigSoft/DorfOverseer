@@ -40,7 +40,7 @@ OFF = dict(CFG, caverns_on=False)
 
 
 def lua_src(name):
-    return (ROOT / "lua" / name).read_text(encoding="utf-8")
+    return __import__("lua_modules_util").hub_src(name)   # (0.112) a hub's parts with it
 
 
 def _quiet(name):
@@ -895,7 +895,7 @@ def _():
               "ai-cavern-junctions", "ai-well-safety", "ai-killzone", "ai-feat-caverns"):
         src = lua_src(n + ".lua")
         assert chk(src) is None, (n, chk(src))
-        assert len(src.encode()) < 60_000, n
+        assert (ROOT / "lua" / (n + ".lua")).stat().st_size < 60_000, n
     src = lua_src("ai-feat-caverns.lua")
     assert "PART_VERSION = '" in src and "caverns_switches" in src and "pulse = {'caverns'}" in src
 

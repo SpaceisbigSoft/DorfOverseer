@@ -377,7 +377,8 @@ def _():
 
 @test("3: the shelter's fill, its redraw skip and the action wire in the moods' tiles")
 def _():
-    soc = (ROOT / "lua" / "ai-society.lua").read_text(encoding="utf-8")
+    soc = ((ROOT / "lua" / "ai-society.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-society-fill.lua").read_text(encoding="utf-8"))
     assert soc.count("reqscript('ai-mood-help').add_mood_spots(b, false)") == 2
     # (r5 p5) the loaded hub run on a stand-in ai-mood-help (tests/bridge_behaviour.py), not its text
     import bridge_behaviour as BB

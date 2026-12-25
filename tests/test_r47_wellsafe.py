@@ -255,7 +255,7 @@ def boot():
     builder = (ROOT / "lua" / "ai-builder.lua").read_text(encoding="utf-8")
     B, W = lua.execute(_const("test_builder.py", "HARNESS"), layouts, builder)
     lua.execute("df = {global = {cur_year = 148, cur_year_tick = 100}}")
-    WS = lua.execute(WS_LOAD, B, (ROOT / "lua" / "ai-well-safety.lua").read_text(encoding="utf-8"))
+    WS = lua.execute(WS_LOAD, B, __import__("lua_modules_util").hub_src("ai-well-safety.lua"))
     return lua, B, W, WS
 
 

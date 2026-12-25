@@ -169,7 +169,8 @@ def _():
 
 @test("the wiring: action, dry run, cache, words, rule classes, report fields, the module listed")
 def _():
-    cat = (LUA / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((LUA / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     assert "prune_memorial_orders = function(a) return reqscript('ai-memorials').prune_orders(a.dry_run == true) end" in cat
     assert "'prune_memorial_orders'," in cat[cat.index("DRY_OK = {}"):]
     assert "CACHE_INVALIDATES.prune_memorial_orders = {'dead'}" in (LUA / "ai-bridge-sections.lua").read_text(encoding="utf-8")

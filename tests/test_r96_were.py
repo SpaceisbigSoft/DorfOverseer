@@ -59,7 +59,8 @@ def _():
 @test("lua: moon_cell takes a cursed soldier out of the squad (removeFromSquad, said in unsquad) before the cell; "
       "the squad fill's draftable refuses a cursed dwarf; both files compile")
 def _():
-    act = (ROOT / "lua" / "ai-threats-actions.lua").read_text(encoding="utf-8")
+    act = ((ROOT / "lua" / "ai-threats-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-threats-cells.lua").read_text(encoding="utf-8"))
     body = act[act.index("function moon_cell("):]
     i = body.index("dfhack.military.removeFromSquad(u.id)")
     assert i < body.index("cell_room(u.pos, taken, u.id, d)") and "out.unsquad" in body[:i + 400]

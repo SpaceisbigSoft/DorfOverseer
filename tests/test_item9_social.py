@@ -162,7 +162,8 @@ def _():
 
 @test("3: the bridge: social_places in ACTIONS and DRY_OK, taverns/temples 1-6; the report's inactive")
 def _():
-    cat = (ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     assert "social_places = act_social_places," in cat and "'social_places'," in cat
     works = (ROOT / "lua" / "ai-bridge-actions-works.lua").read_text(encoding="utf-8")
     body = works[works.index("function act_social_places(a)"):]

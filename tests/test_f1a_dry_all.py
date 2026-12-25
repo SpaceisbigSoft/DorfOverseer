@@ -1,7 +1,7 @@
 """(F1a) Every DRY_OK action dry-run at delivery: brain/selftest_dry.py and
 `python brain/selftest.py --dry-all`.
 
-The bridge's DRY_OK list is read from lua/ai-bridge-catalog.lua; every name
+The bridge's DRY_OK list is read from lua/ai-bridge-dry.lua; every name
 on it needs an argument builder (a new action without one fails here), every
 builder gives planner-shaped dry-run actions on a real fort's report and on
 an empty one, and the run fails on Lua error text and passes a clean refusal.
@@ -42,7 +42,8 @@ def _():
     for n in ("start_project", "farm_plots", "were_cells", "social_places", "fight_watch", "unforbid_dead"):
         assert n in names, n
     # an independent count: the quoted names between the list's two ends
-    text = (ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    text = ((ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     block = text[text.index("DRY_OK = {}"):text.index("do DRY_OK[name] = true end")]
     block = re.sub(r"--[^\n]*", "", block)
     assert set(names) >= set(re.findall(r"'([a-z_0-9]+)'", block))
@@ -70,7 +71,8 @@ def _():
 @test("a DRY_OK list with a new name and no builder is caught")
 def _():
     import tempfile
-    text = (ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    text = ((ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     text = text.replace("    'were_cells',", "    'were_cells', 'brand_new_thing',   -- (test)")
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / "cat.lua"

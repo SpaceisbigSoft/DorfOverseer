@@ -29,12 +29,12 @@ sys.path.insert(0, str(ROOT / "brain"))
 LUA_DIR = ROOT / "lua"
 HUB = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
 BRIDGE_PARTS = ["ai-bridge-report", "ai-bridge-report-civic", "ai-bridge-report-supplies", "ai-bridge-report-dead", "ai-bridge-report-fort", "ai-bridge-report-world",
-    "ai-bridge-orders", "ai-bridge-orders-jobs", "ai-bridge-actions", "ai-bridge-actions-fort", "ai-bridge-actions-kitchen", "ai-bridge-actions-works", "ai-bridge-actions-trade", "ai-bridge-actions-civic",
+    "ai-bridge-orders", "ai-bridge-orders-jobs", "ai-bridge-actions", "ai-bridge-actions-lore", "ai-bridge-actions-fort", "ai-bridge-actions-kitchen", "ai-bridge-actions-works", "ai-bridge-actions-trade", "ai-bridge-actions-civic",
     "ai-bridge-probes", "ai-bridge-design"]   # (D0); (r6) report and actions split by theme
 # (r8) the hub's own two files (ACTIONS...; SECTIONS and the cache), run where their lines stood in it
 HUB_PARTS = re.findall(r"'([\w-]+)'", re.search(r"^HUB_PARTS = \{(.*?)\}", HUB, re.M).group(1))
-assert HUB_PARTS == ["ai-bridge-catalog", "ai-bridge-halted", "ai-bridge-sections", "ai-bridge-features"], HUB_PARTS
-BUILDER_PARTS = ["ai-builder-" + p for p in ("sites", "projects", "projects-progress", "projects-finish", "projects-founding", "projects-wayin", "projects-polish", "stairsite", "ruler", "grandplan", "farms", "wells", "wells-shaft", "wells-watch", "wells-place", "cistern", "cistern-status", "cistern-step", "surface", "keep", "deepdepot", "wagonroad", "dump", "rooms", "rooms-walls", "halls",
+assert HUB_PARTS == ["ai-bridge-catalog", "ai-bridge-dry", "ai-bridge-halted", "ai-bridge-sections", "ai-bridge-features", "ai-bridge-state"], HUB_PARTS
+BUILDER_PARTS = ["ai-builder-" + p for p in ("sites", "projects", "projects-start", "projects-progress", "projects-finish", "projects-founding", "projects-wayin", "projects-polish", "stairsite", "ruler", "grandplan", "farms", "farms-crops", "wells", "wells-shaft", "wells-watch", "wells-place", "cistern", "cistern-status", "cistern-step", "surface", "keep", "deepdepot", "wagonroad", "dump", "rooms", "rooms-walls", "halls",
                                               "landmarks", "landmarks-place", "landmarks-stages", "court",    # (D0), (r9) its parts; (0.105.47) the garden court
                                               "floorstore", "floorpiles", "floors")]   # (layout B) the floors' record; piles; the site on a floor
 # (13e) the gates' hub and parts, as the hub lists them
@@ -166,7 +166,7 @@ def _():
         n = p.read_text(encoding="utf-8").count(f"'{VERSION}'")
         if n:
             hits[p.relative_to(LUA_DIR).with_suffix("").as_posix()] = n   # (r9) gui/ parts by their script name
-    assert hits == {"ai-bridge": 1, **{n: 1 for n in MARKED + FEATURE_FILES}}, hits
+    assert hits == {"ai-bridge": 1, **{n: 1 for n in MARKED + FEATURE_FILES + ["ai-scenario-people"]}}, hits   # (0.112) a part of ai-feat-scenario
 
 
 @test("version: lists a part whose mark differs or is missing; none when all match")

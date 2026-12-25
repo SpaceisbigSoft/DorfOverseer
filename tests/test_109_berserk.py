@@ -178,7 +178,7 @@ return W
 class World:
     def __init__(self, soldiers="ITEM_WEAPON_AXE_BATTLE", room=False):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
-        read = lambda n: (ROOT / "lua" / n).read_text(encoding="utf-8")  # noqa: E731
+        from lua_modules_util import hub_src as read   # (0.112) a hub's parts with it
         self.W = self.lua.execute(WORLD, read("ai-berserk.lua"), read("ai-military-duty.lua"))
         W = self.W
         for z in (169, 168, 167, 166):

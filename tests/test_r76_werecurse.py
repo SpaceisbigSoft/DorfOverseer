@@ -116,7 +116,8 @@ def _():
     src = (ROOT / "lua" / "ai-threats.lua").read_text(encoding="utf-8")
     body = src[src.index("local function were_report("):src.index("-- great dangers on the surface")]
     assert "were_cursed(u)" in body and "by_syndrome" in body
-    acts = (ROOT / "lua" / "ai-threats-actions.lua").read_text(encoding="utf-8")
+    acts = ((ROOT / "lua" / "ai-threats-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-threats-cells.lua").read_text(encoding="utf-8"))
     cell = acts[acts.index("local function cell_room("):acts.index("-- (0.105.40b fix) The doors ai-insane")]
     assert "next(zone_doors(z)) == nil" in cell and "z.assigned_unit_id == uid" in cell
     assert "cell_room(u.pos, taken, u.id, d)" in acts

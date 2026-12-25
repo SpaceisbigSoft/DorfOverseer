@@ -323,7 +323,8 @@ def _():
 
 @test("item2: the bridge's side: keep_shut passed, kept shut gates marked so the watcher leaves them, reported")
 def _():
-    act = (ROOT / "lua" / "ai-bridge-actions.lua").read_text(encoding="utf-8")
+    act = ((ROOT / "lua" / "ai-bridge-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-bridge-actions-lore.lua").read_text(encoding="utf-8"))
     assert "well_shaft_step(a.close == true, a.dry_run == true, dry, keep, hold)" in act
     sh = (ROOT / "lua" / "ai-builder-wells-shaft.lua").read_text(encoding="utf-8")
     assert "function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)" in sh

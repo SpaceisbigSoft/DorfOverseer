@@ -654,7 +654,7 @@ def src(name: str) -> str:
 
 @test("bridge: fight_watch in ACTIONS and DRY_OK, the fights section safe() and in the pulse, the module listed")
 def _():
-    cat = src("ai-bridge-catalog.lua")
+    cat = src("ai-bridge-catalog.lua") + src("ai-bridge-dry.lua")
     assert re.search(r"^\s+fight_watch = function\(a\) return reqscript\('ai-fights'\)\.act\(a, a\.dry_run == true\) end,", cat, re.M)
     dry = cat[cat.index("DRY_OK = {}"):]
     assert "'fight_watch'" in dry[:dry.index("}) do")]

@@ -212,7 +212,8 @@ def _():
 
 @test("the bridge: split_bolts is an action, honours a dry run, and forwards from ai-military")
 def _():
-    cat = (LUA_DIR / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((LUA_DIR / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA_DIR / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     assert "split_bolts = act_split_bolts" in cat and "'split_bolts'," in cat
     assert "function act_split_bolts(a)" in (LUA_DIR / "ai-bridge-actions-fort.lua").read_text(encoding="utf-8")
     assert "'split_bolts'" in (LUA_DIR / "ai-military.lua").read_text(encoding="utf-8")

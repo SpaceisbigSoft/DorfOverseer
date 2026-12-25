@@ -179,7 +179,8 @@ assert(load(src .. '\\nARM_UP = arm_up'))()
 def _():
     need_lua()
     from lupa.lua53 import LuaRuntime
-    src = (ROOT / "lua" / "ai-berserk.lua").read_text(encoding="utf-8")
+    src = ((ROOT / "lua" / "ai-berserk.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-berserk-party.lua").read_text(encoding="utf-8"))
     i = src.index("local function arm_up(S, t)")
     for kind, keep in (("Haul", "true"), ("Sleep", "false")):
         lua = LuaRuntime(unpack_returned_tuples=True)

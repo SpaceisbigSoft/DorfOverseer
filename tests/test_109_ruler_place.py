@@ -182,7 +182,8 @@ def _():
 
 @test("lua: the bridge's start_project hands `ruler` on and drops every other claim to a place")
 def _():
-    src = (LUA_DIR / "ai-bridge-actions.lua").read_text(encoding="utf-8")
+    src = ((LUA_DIR / "ai-bridge-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA_DIR / "ai-bridge-actions-lore.lua").read_text(encoding="utf-8"))
     body = src[src.index("if a.ruler == true then"):]
     line = body[:body.index("end")]
     assert all(x in line for x in ("p.ruler", "p.urgent", "p.mood", "p.crossbows", "p.need"))

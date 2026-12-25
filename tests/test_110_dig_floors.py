@@ -74,7 +74,8 @@ def _():
 
 @test("lua: the bridge passes `lasting` on as true or false, nothing else")
 def _():
-    src = (ROOT / "lua" / "ai-bridge-actions.lua").read_text(encoding="utf-8")
+    src = ((ROOT / "lua" / "ai-bridge-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-bridge-actions-lore.lua").read_text(encoding="utf-8"))
     assert "'neck', 'spill', 'lasting'}" in src
     b = (ROOT / "lua" / "ai-builder-floors.lua").read_text(encoding="utf-8")
     assert "hint.lasting and FLOOR_LAST_TRY or FLOORS_TRY" in b

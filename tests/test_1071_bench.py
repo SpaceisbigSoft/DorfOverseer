@@ -365,7 +365,7 @@ def lua_world(mark="r1"):
     lua = LuaRuntime(unpack_returned_tuples=True)
     H = lua.table()
     install(lua, H)
-    env, w = lua.execute(WORLD, (ROOT / "lua/ai-feat-scenario.lua").read_text(encoding="utf-8"), H)
+    env, w = lua.execute(WORLD, __import__("lua_modules_util").hub_src("ai-feat-scenario.lua"), H)
     lua.execute(MORE, env, w, H)
     w.decode = lambda t: lua.table_from(json.loads(t))
     w.env, w.run = env, lua.execute

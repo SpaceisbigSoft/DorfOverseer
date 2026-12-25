@@ -25,9 +25,13 @@ from lua_modules_util import COMPANIONS, SPLIT, module_src, split_parts, split_s
 
 LUA_DIR = ROOT / "lua"
 HUB_NAME = "ai-society"
-PARTS = ["ai-society-animals", "ai-society-needs", "ai-society-posts"]
+PARTS = ["ai-society-fill", "ai-society-animals", "ai-society-needs", "ai-society-posts"]
+# (0.112) handed on for ai-society-fill
+FILL = ["open_tt", "fort_levels", "near_entrance", "entrances_for_block", "deep_depot_tiles", "drink_and_wells",
+        "entrance_keys", "ai_surface_boxes"]
 # the file-scope locals of the hub each part takes back
-TAKES = {"ai-society-animals": ["report_citizens", "report_units", "utils"],
+TAKES = {"ai-society-fill": ["U", "report_citizens"] + FILL,
+         "ai-society-animals": ["report_citizens", "report_units", "utils"],
          "ai-society-needs": ["U", "report_citizens"],
          "ai-society-posts": ["U", "report_citizens", "report_units"]}
 HUB = (LUA_DIR / "ai-society.lua").read_text(encoding="utf-8")
@@ -39,7 +43,8 @@ OLD_SIZE = 139915
 SPLIT_VERSION = "0.105.63"
 
 HAND_OVER = ("SOCIETY_PART_LOCALS = {U = U, report_citizens = report_citizens, "
-             "report_units = report_units, utils = utils}")
+             "report_units = report_units, utils = utils,\n    -- (0.112) for ai-society-fill\n    "
+             + ", ".join(f"{n} = {n}" for n in FILL) + "}")
 TAIL_START = "-- (r8) this file's locals the later parts use, handed on (each takes them"
 LOADER = r"""local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')
@@ -68,7 +73,7 @@ SCAFFOLD_RE = re.compile("^(?:" + "|".join([
     r"",
     r"--.*",
     re.escape(HAND_OVER),
-    r"PARTS = \{'animals', 'needs', 'posts'\}",
+    r"PARTS = \{'fill', 'animals', 'needs', 'posts'\}",
     r"PART_VERSIONS = \{\['ai-society'\] = '[^']+'\}   -- .*",
     r"if not SOCIETY_PART_LOCALS then qerror\('ai-society-\w+ is a part of ai-society; run ai-society'\) end",
     r"PART_VERSIONS = PART_VERSIONS or \{\}; PART_VERSIONS\['ai-society-\w+'\] = '[^']+'   -- .*",
@@ -116,7 +121,7 @@ def _():
       "ai-society-burrows is no part (a companion module, as before)")
 def _():
     listed = re.search(r"^PARTS = \{(.*?)\}$", HUB, re.M).group(1)
-    assert re.findall(r"'([\w-]+)'", listed) == ["animals", "needs", "posts"], listed
+    assert re.findall(r"'([\w-]+)'", listed) == ["fill", "animals", "needs", "posts"], listed
     assert split_parts("ai-society.lua") == PARTS
     assert "ai-society.lua" in SPLIT
     assert COMPANIONS["ai-society.lua"] == ["ai-society-burrows"]
@@ -259,7 +264,7 @@ def _():
     marks = dict(split.PART_VERSIONS.items())
     assert set(marks) == {HUB_NAME, *PARTS}, marks
     assert len(set(marks.values())) == 1, marks
-    assert list(split.PARTS.values()) == ["animals", "needs", "posts"]
+    assert list(split.PARTS.values()) == ["fill", "animals", "needs", "posts"]
 
 
 @test("load: the locals handed on are the hub's own (ai-util's module, utils, the report's walks: one "
@@ -268,7 +273,7 @@ def _():
     need_lua()
     L, a, b, split, one = _load()
     shared = split.SOCIETY_PART_LOCALS
-    assert set(shared.keys()) == {"U", "report_citizens", "report_units", "utils"}, list(shared.keys())
+    assert set(shared.keys()) == {"U", "report_citizens", "report_units", "utils", *FILL}, list(shared.keys())
     assert shared.utils.required == "utils"
     assert L.eval("rawequal")(shared.U, split.reqscript("ai-util")) and shared.U.report_citizens is not None
     # the report's walks go to ai-util's, looked up each call: a swap there is seen by a part

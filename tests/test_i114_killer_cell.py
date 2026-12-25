@@ -132,7 +132,8 @@ def _():
 
 @test("bridge catalog: killer_cell passes urgent on to the cell")
 def _():
-    cat = (ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     body = re.search(r"killer_cell = function\(a\).*?\n    end,", cat, re.S).group(0)
     assert "urgent = urgent" in body and "a.urgent" in body, body
 

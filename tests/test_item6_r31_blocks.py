@@ -121,7 +121,8 @@ def _():
 
 @test("cavern way (lua): the report says the mechanisms and doors a waiting step wants")
 def _():
-    src = (LUA / "ai-cavern-way.lua").read_text(encoding="utf-8")
+    src = ((LUA / "ai-cavern-way.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA / "ai-cavern-way-build.lua").read_text(encoding="utf-8"))
     assert "if st.state == 'link' then out.mechanisms = mechanisms() end" in src
     assert "out.doors_free = free_doors()" in src
 

@@ -460,7 +460,8 @@ def _():
     assert planner_farms.drink_swap_wanted(s, plots) is False
     plot["brew_options"] = 1
     assert planner_farms.drink_swap_wanted(s, planner_farms.farm_plots_live(s)) is True
-    lua = (ROOT / "lua" / "ai-builder-farms.lua").read_text(encoding="utf-8")
+    lua = ((ROOT / "lua" / "ai-builder-farms.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-builder-farms-crops.lua").read_text(encoding="utf-8"))
     assert "p.brew_options = nb" in lua
 
 

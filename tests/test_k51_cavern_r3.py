@@ -328,7 +328,7 @@ def _():
     assert E.module_flags_reset("ai-builder: attempt to index a nil value") is None
     assert E.module_flags_reset(r"x.lua:1: ai-gates: Cannot be used as a module") is None    # not loaded: nothing
     # the bridge tries the section once more after it
-    b = (ROOT / "lua" / "ai-bridge.lua").read_text(encoding="utf-8")
+    b = (ROOT / "lua" / "ai-bridge-state.lua").read_text(encoding="utf-8")     # (0.112) build_state's file
     i = b.index("local v, nocache = SECTIONS[name](ctx)")
     seg = b[i:i + 700]
     assert "module_flags_reset(v.error)" in seg and seg.count("SECTIONS[name](ctx)") == 2, seg

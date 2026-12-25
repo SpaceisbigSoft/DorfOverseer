@@ -248,7 +248,8 @@ def _():
 
 @test("2. the farms report gives the held seed bans (seed_bans)")
 def _():
-    farms = (LUA / "ai-builder-farms.lua").read_text(encoding="utf-8")
+    farms = ((LUA / "ai-builder-farms.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA / "ai-builder-farms-crops.lua").read_text(encoding="utf-8"))
     assert "out.seed_bans = okb and held or nil" in farms and "'ai-overseer/kitchen-seeds'" in farms
     bridge = bridge_hub_src()
     assert "seed_reserve = act_seed_reserve" in bridge and "'seed_reserve'" in bridge

@@ -29,7 +29,7 @@ from harness import test, finish, skip, need_lua  # noqa: E402
 from lua_modules_util import bridge_hub_src, split_src  # noqa: E402
 
 LUA_DIR = ROOT / "lua"
-NEW = ["ai-bridge-catalog", "ai-bridge-halted", "ai-bridge-sections", "ai-bridge-features"]
+NEW = ["ai-bridge-catalog", "ai-bridge-dry", "ai-bridge-halted", "ai-bridge-sections", "ai-bridge-features", "ai-bridge-state"]
 HUB = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
 TEXT = {n: (LUA_DIR / f"{n}.lua").read_text(encoding="utf-8") for n in NEW}
 
@@ -55,7 +55,7 @@ def _():
     at = HUB.index
     assert (at("for _, name in ipairs(BRIDGE_PARTS) do") < at("function run_hub_part(") < at("run_hub_part('ai-bridge-catalog')")
             < at("MAX_RUN_TICKS = ") < at("function version_info()") < at("local function cmd_modules()")
-            < at("run_hub_part('ai-bridge-sections')") < at("function build_state(") < at("local COMMANDS = {")
+            < at("run_hub_part('ai-bridge-sections')") < at("run_hub_part('ai-bridge-state')") < at("local COMMANDS = {")
             < at("if dfhack_flags.module then"))
     # BRIDGE_PARTS itself is as it was: the two are not loaded twice
     parts = re.findall(r"'([\w-]+)'", re.search(r"^BRIDGE_PARTS = \{(.*?)\}", HUB, re.M).group(1))
@@ -84,8 +84,8 @@ def _():
 
     def defs(pat):
         return [n for n, t in where.items() if re.search(pat, t, re.M)]
-    for name in ("ACTIONS", "DRY_OK"):
-        assert defs(rf"^{name} = ") == ["ai-bridge-catalog"], name
+    assert defs(r"^ACTIONS = ") == ["ai-bridge-catalog"] and defs(r"^DRY_OK = ") == ["ai-bridge-dry"]     # (0.112)
+    assert defs(r"^function build_state\(") == ["ai-bridge-state"]
     for name in ("DISPLAY_ONLY", "RELEASE_WHILE_HALTED"):        # (0.106) moved out at the size limit
         assert defs(rf"^{name} = ") == ["ai-bridge-halted"], name
     for name in ("SECTIONS", "PULSE_SECTIONS", "TIERS", "SECTION_CACHE_DAYS", "SECTION_MAX_DAYS",
@@ -94,7 +94,7 @@ def _():
     for pat in (r"^local function safe\(", r"^function fort_key\(", r"^function deep_hazard_section\("):
         assert defs(pat) == ["ai-bridge-sections"], pat
     for pat in (r"^BRIDGE_VERSION = ", r"^BRIDGE_PARTS = ", r"^BRIDGE_MODULES = ", r"^function version_info\(",
-                r"^function build_state\(", r"^function run_action\(", r"^function cmd_batch\(",
+                r"^function run_action\(", r"^function cmd_batch\(",
                 r"^local COMMANDS = ", r"^local function main\("):
         assert defs(pat) == ["ai-bridge"], pat
 
@@ -201,7 +201,7 @@ def _():
     assert locs["ai-bridge-sections"] == {"safe"}, locs["ai-bridge-sections"]
     assert locs["ai-bridge-halted"] == set(), locs["ai-bridge-halted"]
     assert {"json", "utils", "STATE_FILE", "EVENTS_FILE", "MEMORY_FROM_SAVE", "HERE", "cancel_run", "cmd_modules",
-            "build_state_body", "COMMANDS", "main"} <= locs["ai-bridge"], locs["ai-bridge"]
+            "COMMANDS", "main"} <= locs["ai-bridge"], locs["ai-bridge"]
     family = set().union(*locs.values())
     for n, t in texts.items():
         code = [_strip(l) for l in t.split("\n")]

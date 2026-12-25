@@ -217,7 +217,7 @@ def bench_world():
     L = LuaRuntime(unpack_returned_tuples=True)
     H = L.table()
     install(L, H)
-    env, w = L.execute(constant("test_106_scenario.py", "LUA_WORLD"), lua_src("ai-feat-scenario.lua"), H)
+    env, w = L.execute(constant("test_106_scenario.py", "LUA_WORLD"), __import__("lua_modules_util").hub_src("ai-feat-scenario.lua"), H)
     w.decode = lambda t: L.table_from(json.loads(t))
     tmp = tempfile.TemporaryDirectory()
     w.save_path = tmp.name

@@ -97,21 +97,25 @@ def _():
     assert H.RULE_CLASS["were_cells"] == H.DEFENCE and H.ACTION_CLASS["were_cells"] == H.DEFENCE
     assert overseer.short({"type": "were_cells"}) == "link the werebeast cells' levers to their drawbridges"
     assert overseer.short({"type": "start_project", "kind": "were_cells"}) == "dig a new werebeast cell level"
-    cat = (LUA_DIR / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
+    cat = ((LUA_DIR / "ai-bridge-catalog.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA_DIR / "ai-bridge-dry.lua").read_text(encoding="utf-8"))
     assert "were_cells = function(a) return reqscript('ai-werecells').link(a.dry_run == true) end," in cat
     assert "    'were_cells',     -- (0.105.115 item24)" in cat
     assert "    'ai-werecells',   -- (0.105.115 item24)" in (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
     assert "'were_cells'}" in (LUA_DIR / "ai-layouts.lua").read_text(encoding="utf-8")
-    act = (LUA_DIR / "ai-bridge-actions.lua").read_text(encoding="utf-8")
+    act = ((LUA_DIR / "ai-bridge-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA_DIR / "ai-bridge-actions-lore.lua").read_text(encoding="utf-8"))
     assert "elseif a.kind == 'were_cells' then" in act and "were_cells needs cells 1-8" in act
-    pj = (LUA_DIR / "ai-builder-projects.lua").read_text(encoding="utf-8")
+    pj = ((LUA_DIR / "ai-builder-projects.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA_DIR / "ai-builder-projects-start.lua").read_text(encoding="utf-8"))
     assert "were = kind == 'were_cells' and L.rooms_at or nil" in pj
     assert "cavern_well or (p.kind == 'were_cells' and p.phase ~= 'cancelled')" in pj   # never dropped
     sites = (LUA_DIR / "ai-builder-sites.lua").read_text(encoding="utf-8")
     assert "were_cells = true}" in sites and "'^were%d+%((%d+)x(%d+)%)$'" in sites
     th = (LUA_DIR / "ai-threats.lua").read_text(encoding="utf-8")
     assert "out.were_cells = reqscript('ai-werecells').report(d.cells)" in th
-    ta = (LUA_DIR / "ai-threats-actions.lua").read_text(encoding="utf-8")
+    ta = ((LUA_DIR / "ai-threats-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA_DIR / "ai-threats-cells.lua").read_text(encoding="utf-8"))
     assert "W().set_raised(wc, true, dry_run)" in ta and "W().set_raised(wc, false, dry_run)" in ta
     assert "for id in pairs(W().piece_ids()) do out[id] = true end" in ta
     for f in ("ai-werecells.lua", "ai-threats-actions.lua", "ai-threats.lua", "ai-bridge-catalog.lua",

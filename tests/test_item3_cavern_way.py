@@ -39,7 +39,7 @@ CFG = dict(PLANNER_CONFIG)
 
 
 def lua(name: str) -> str:
-    return (LUA_DIR / name).read_text(encoding="utf-8")
+    return __import__("lua_modules_util").hub_src(name)   # (0.112) a hub's parts with it
 
 
 DOOR = {"x": 40, "y": 20, "z": 100, "elevation": -30}
@@ -83,7 +83,7 @@ def silky(w, **kw):
 
 @test("bridge: the action, its dry run, its halted shut, the section in the pulse, the module listed")
 def _():
-    cat = lua("ai-bridge-catalog.lua")
+    cat = lua("ai-bridge-catalog.lua") + lua("ai-bridge-dry.lua")
     assert "cavern_way = function(a)" in cat and "reqscript('ai-cavern-way')" in cat
     assert "'cavern_way',     -- (item3)" in cat
     assert "cavern_way = 'release_only'" in lua("ai-bridge-halted.lua")

@@ -419,7 +419,8 @@ def _():
 def _():
     need_lua()
     lua, _w = farm_world()
-    src = (ROOT / "lua" / "ai-builder-farms.lua").read_text(encoding="utf-8")
+    src = ((ROOT / "lua" / "ai-builder-farms.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-builder-farms-crops.lua").read_text(encoding="utf-8"))
     src = src[src.index("FARM_MAX_SIDE"):src.index("SOIL_RADIUS = 30")]
     find = lua.execute("""local src, feat, near = ...
       return function(gx, soil_max)

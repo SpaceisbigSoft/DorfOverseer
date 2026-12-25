@@ -183,7 +183,8 @@ def world():
     lua = LuaRuntime(unpack_returned_tuples=True)
     H = lua.table()
     install(lua, H)
-    src = [(ROOT / "lua" / f).read_text(encoding="utf-8") for f in ("ai-builder-farms.lua", "ai-feat-farms.lua")]
+    src = [(ROOT / "lua" / f).read_text(encoding="utf-8") for f in ("ai-builder-farms.lua", "ai-builder-farms-crops.lua", "ai-feat-farms.lua")]
+    src[:2] = ["\n".join(src[:2])]     # (0.112) the crops in a file of their own
     return lua, lua.execute(WORLD, H, *src, donow(lua))
 
 
