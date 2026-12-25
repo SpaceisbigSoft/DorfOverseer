@@ -13,6 +13,25 @@ forts stay as they are, citizens only.
 It is played in folder **D** (`DF-AI-D`, the game `D:\DF-D`), which has rested since 23 December, so A, B, C and F
 keep their old forts. D's old fort is moved aside, not deleted. With another letter in place of D it goes the same way.
 
+## What its guests cost, and what they may not do (0.111)
+
+A visitor neither eats, drinks nor sleeps of itself but is served drink in a tavern; a resident (a petition to stay, granted)
+lives as a dwarf does. No fort has shown any of this in a game yet.
+
+| Danger | What the AI does | Switch |
+|---|---|---|
+| Guests drink the fort dry | drink kept for residents in full and for visitors a third; meals for residents; the taverns shut to visitors under 2 drinks a mouth, open again over 5 | `taverns_guests_on` |
+| Residents without end | a quarter of the citizens at most, none while drink (3 a mouth) or food (5 a dwarf) is low; the rest are declined; citizenship stays open | `taverns_guests_on` |
+| More visitors than dwarves | from 25 and three quarters of the citizens: all but the library shut until half as many | `taverns_guests_on` |
+| Armed strangers, three guards | one soldier more for each dozen visitors, six at most, by the season's most | `taverns_guests_on` |
+| A were or a vampire asks to stay | declined; while a were is known among the guests DF's own orders take nobody | `taverns_guests_on` |
+| An alarm | doors shut to new guests; those inside stay where they are; guests left outside never open a gate sooner | `taverns_guests_on` |
+| A hall promised and not built | it takes a building place of its own from 224 days before its year is out (112 before) | `homes_hall_left` |
+| A library that never writes | one or two scholars off other work for two weeks a season while there is paper | `taverns_study_on` |
+| Dwarves with no friend at all | the recreation burrow's empty places, two weeks, two together at least | `taverns_company_on` |
+
+It has no jail (its preset), so nobody goes thirsty in one; in the other forts a prisoner nobody waters or feeds is let go.
+
 ## Founding it (once, by day)
 
 Before: this version is in `DF-AI-D`, the PC's clone of the repo is pulled to it, and D's game and keeper are closed.
@@ -58,6 +77,8 @@ says what is in the way and starts nothing.
 - `python "$Tools\fort_differences.py" --fort A="$HOME\Documents\DF-AI" --fort D="$HOME\Documents\DF-AI-D"`: each part
   should beat the twins' figure beside it.
 - `its doors (Rules, "Taverns"): open`, and in the report `locations`: VISITORS_ALLOWED at each tavern, temple and library.
+- In the report: `petitions.residents_n` under a quarter of the citizens, `others_on_map.visitors`, `taverns.study`,
+  `paper.writing.own`; in the notes "visitors kept out of ..." with its reason.
 - What to look for, since no fort has shown it on this code: petitions answered or left lying; guests, performers and
   scholars coming; quarrels and thefts by guests; three guards and nobody attacking: what a siege does then.
 
