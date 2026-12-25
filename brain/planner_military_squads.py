@@ -537,7 +537,11 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
     if len(ranged) > want_n and not peaceful:
         # one crossbow squad is enough: the others back to their melee uniform
         keep = best if best is not None and is_ranged(best) else max(ranged, key=lambda q: q["id"])
-        q = gives_back(memory, ranged) or min((q for q in ranged if q["id"] != keep["id"]), key=lambda q: q["id"])
+        # (0.111) one the AI dressed: never the player's own crossbows
+        q = gives_back(memory, ranged) or min((q for q in ranged if q["id"] != keep["id"] and q.get("ai_uniform")),
+                                              key=lambda q: q["id"], default=None)
+        if q is None:
+            return
         proposals.append(Proposal("uniform", {"type": "set_uniform", "squad_id": q["id"], "kind": kind_of(q)},
                                   f"{len(ranged)} crossbow squads: {q.get('name') or 'an older squad'} goes back "
                                   "to close combat", 4))
@@ -726,6 +730,9 @@ def _lone_squad(s: dict, memory, cfg: dict, squads: list, lone: list, rows: dict
     if any(p.rule == "squad_attack" and want & set(_l(p.action.get("kill"))) for p in proposals):
         return                              # the thieves rule (planner_threats) sent one this cycle
     # (a squad still on the siege's old orders may go too: a free one first)
+    # (0.111) never one on the player's own orders; those with the most weapons in hand first
+    from planner_muster import ready_n
+    squads = [q for q in squads if int(q.get("orders") or 0) <= int(q.get("ai_orders") or 0)]
     able = [q for q in squads if can_fight(q, cfg) and q.get("id") is not None]
     if not able:
         # (0.105.35) nothing waits for the player: the best squad with anyone
@@ -743,7 +750,7 @@ def _lone_squad(s: dict, memory, cfg: dict, squads: list, lone: list, rows: dict
                      "meanwhile, and the squads are armed first")
         return
     q = max(able, key=lambda q: (not q.get("ai_orders") or bool(q.get("sheltering")),
-                                 int(_d(q.get("power")).get("armed") or 0), int(q.get("members") or 0)))
+                                 ready_n(q), int(q.get("members") or 0)))
     proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"],
                                                "kill": with_live(s, q, lone[:10])},
                               f"only {names} left, inside the fort: send {q.get('name') or 'the squad'} "

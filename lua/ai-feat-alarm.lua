@@ -94,8 +94,7 @@ function foes()
         out.watch[tostring(id)] = fate(id)
         out.n = out.n + 1
     end
-    if out.n == 0 then return out end
-    out.lurk = 0
+    out.lurk = 0          -- (0.111) looked for with nobody watched too: with the alarm down the gates' lift took "not looked" for none
     local ok = pcall(function()
         for _, u in ipairs(units()) do
             local hidden = is(dfhack.units.isHidden, u)
@@ -240,7 +239,7 @@ function work_in(a)
             end
         end
     end)
-    if not okw then r.error = 'the buildings: ' .. tostring(werr):sub(1, 120) end
+    if not okw then r.ok, r.error = false, 'the buildings: ' .. tostring(werr):sub(1, 120) end
     return r
 end
 

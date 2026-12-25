@@ -366,5 +366,47 @@ def _():
     assert C.set(False).let_go == 1 and g.own(7, 1)[0] == 0
 
 
+# --- the outside reader's finds that were real -------------------------------------------------------
+
+@test("a lone enemy inside: never the player's own squad; the most weapons in hand first; the player's crossbows keep their dress")
+def _():
+    import planner_military_squads as SQ
+    thief = {"id": 5, "name": "Goblin", "size": 6000, "inside": True}
+    mine = squad(*SQUADS[4], orders=1)
+    bare = squad(*SQUADS[3])
+    bare["power"].update(in_hand=4, weapons={"iron": 4})
+
+    def sent(squads):
+        props = []
+        SQ._lone_squad(scene(goblins(), squads=squads), Memory(), CFG, squads, [5], {5: thief}, props, [])
+        return [p.action["squad_id"] for p in props]
+    assert sent([mine, bare]) == [203] and sent([mine]) == []
+    assert sent([bare, squad(*SQUADS[5])]) == [214], "four weapons in hand of ten given, eight of eight"
+
+
+@test("squads kept back at the spot stay so when another joins the fight")
+def _():
+    m, foes = Memory(), goblins(at=(140, -60, 165), near=150)
+    at = {"x": 131, "y": 133, "z": 164}
+    MU._book(m)["m"] = {"attack": {"t": 990.0, "at": at, "limit": 30, "stage": "out", "squads": [214], "kill": IDS}}
+    qs = [squad(*r) for r in SQUADS]
+    qs[5].update(ai_orders=1, orders=1, stationed=dict(at))
+    p, _n = muster(scene(foes, squads=qs), m)
+    assert T.kinds(p) == [("squad_orders", 203)] and m.ext["muster"]["m"]["attack"]["squads"] == [214], m.ext["muster"]["m"]
+
+
+@test("lua: a weapon he carries to a store or that sticks in him is none in hand; hidden enemies counted with nobody watched")
+def _():
+    lua, env, f, _sq, _c, _n = T.lua_side()
+    lua.execute("""local env = ...
+        env.df.inv_item_role_type = {Hauled = 0, Weapon = 1, StuckIn = 7}""", env)
+    u = env.UNITS[env.IDS[1]]
+    assert f.soldier_state(u).held is True
+    u.inventory[1].mode = 0
+    assert f.soldier_state(u).held is False
+    src = (ROOT / "lua" / "ai-feat-alarm.lua").read_text(encoding="utf-8")
+    assert "if out.n == 0 then return out end" not in src
+
+
 if __name__ == "__main__":
     finish()

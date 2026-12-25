@@ -506,7 +506,10 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
                 notes.append(f"{names}: {', '.join(_name(q) for _p, q in left)[:80]} stay in (fewer than "
                              f"{cfg.get('min_squad_to_fight', 3)} soldiers with a weapon in hand, or bolts)")
             if isinstance(r, dict):
-                r["squads"] = [q["id"] for _p, q in left if _xyz(q.get("stationed")) == at]
+                # (0.111) and those kept back before, standing there still: not sent home by who joins later
+                r["squads"] = sorted({q["id"] for _p, q in left if _xyz(q.get("stationed")) == at}
+                                     | {i for i in _nums(r.get("squads")) if _gathered(memory, squads.get(i), at)
+                                        and i not in {q["id"] for _p, q in able}})
                 if able:
                     r["stage"], r["t_out"] = "out", now
                     sent = _d(r.get("sent"))

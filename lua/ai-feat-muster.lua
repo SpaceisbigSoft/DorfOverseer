@@ -47,9 +47,12 @@ end
 -- held: a real weapon in hand (no pick, no training weapon); ranged; bolts in the quiver
 function soldier_state(u)
     local held, ranged, bolts, quiver = false, false, 0, false
+    local R = df.inv_item_role_type
     for _, inv in ipairs(u.inventory) do
         local it = inv.item
-        local ty = it:getType()
+        -- (0.111) one he carries to a store, or that sticks in his wound, is not his to fight with
+        local other = R and inv.mode ~= nil and (inv.mode == R.Hauled or inv.mode == R.StuckIn)
+        local ty = not other and it:getType()
         if ty == df.item_type.WEAPON then
             local def = M.weapon_def(it)
             local id = def and def.id or ''
@@ -279,7 +282,12 @@ local function ready_stays(sq, id, rows, gather)
     local old = marks[key]
     if #rows == 0 then
         -- (0.109) those that stand from before end with the new order
-        return function() return pcall(function() for _, r in ipairs(old and old.rows or {}) do lift(sq, r, old) end end) end
+        return function()
+            return pcall(function()
+                for _, r in ipairs(old and old.rows or {}) do lift(sq, r, old) end
+                if old then marks[key] = nil; U.site_put(STAY_KEY, marks) end      -- (0.111) else stay() said "already" of none
+            end)
+        end
     end
     local mark = {at = now(), year = df.global.cur_year, tick = df.global.cur_year_tick, rows = rows, gather = gather}
     local made = {}

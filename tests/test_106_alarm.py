@@ -451,7 +451,7 @@ def _():
         E.unit(5, {danger = true, hidden = true, z = 2}); E.unit(6, {danger = true, f1 = {incoming = true, inactive = true}})
     """)
     f = E.FEATURE
-    assert dict(f.sections.alarm_foes(None).watch) == {} and f.sections.alarm_foes(None).lurk is None
+    assert dict(f.sections.alarm_foes(None).watch) == {} and f.sections.alarm_foes(None).lurk is not None     # (0.111) looked for with nobody watched too
     r = f.actions.alarm_watch(L.table_from({"ids": L.table_from([1, 2, 3, 4, 5, 6, 77])}))
     assert r.ok and r.watching == 7
     s = f.sections.alarm_foes(None)
