@@ -526,22 +526,33 @@ def man_the_hole(s: dict, ctx, proposals: list, o: dict, why: str) -> None:
     able = [q["id"] for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") is not None
             and q["id"] not in busy and can_post(q, ctx.cfg) and not q.get("kill_ids")
             and (int(q.get("orders") or 0) == 0 or bool(q.get("guarding")))]
-    # (0.112) those already sent to this very place, and guarding, are not sent again each cycle
+    # (0.112) those already sent to this very place (posted, below), and guarding, are not sent again each cycle
     m = ctx.memory.ext.setdefault("defence", {})
     spot, was = f"{o['x']},{o['y']},{o['z']}", _d(m.get("manned"))
     if ctx.cfg.get("defence_craft_on", True):
         there = set(_l(was.get("squads"))) if was.get("spot") == spot and 0 <= ctx.now - (was.get("t") or 0) < TICKS_PER_DAY else set()
         stay = {q["id"] for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") in there and q.get("guarding")}
         new = [i for i in able if i not in stay]
-        if new:
-            m["manned"] = {"spot": spot, "t": ctx.now if not stay else was["t"], "squads": sorted(stay | set(new))}
-        elif able:
+        if able and not new:
             proposals[:] = [p for p in proposals if p.rule != "gate_guard"]
         able = new
     if able:
         proposals[:] = [p for p in proposals if p.rule != "gate_guard"]
         proposals.append(Proposal("defence_breach", {"type": "guard_gate", "x": o["x"], "y": o["y"], "z": o["z"], "squads": able},
                                   f"{why}: {len(able)} free squad(s) hold it from inside", 0))
+
+
+def posted(action: dict, reply: dict, memory, now: int) -> None:
+    """(0.112 review) Who the game took to which place, once it did: written as asked, a guard order that was not carried
+    out left squads that guard some other gate counted as standing at the hole for a day. All guard one burrow
+    (ai-society), so an order for another place takes everybody there."""
+    if action.get("type") != "guard_gate" or reply.get("ok") is not True or reply.get("dry_run"):
+        return
+    m = memory.ext.setdefault("defence", {})
+    spot, was = f"{action.get('x')},{action.get('y')},{action.get('z')}", _d(m.get("manned"))
+    sent = reply["squads"] if isinstance(reply.get("squads"), list) else _l(action.get("squads"))
+    same = was.get("spot") == spot and 0 <= now - (was.get("t") or 0) < TICKS_PER_DAY
+    m["manned"] = {"spot": spot, "t": was["t"] if same else now, "squads": sorted({*(_l(was.get("squads")) if same else ()), *sent})}
 
 
 def breach_filter(s: dict, ctx, proposals: list, notes: list) -> None:

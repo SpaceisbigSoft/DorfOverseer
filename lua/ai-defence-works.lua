@@ -427,6 +427,8 @@ local function near_no(d, kind, spot)
         if k == kind and tonumber(c) == tonumber(z) and math.max(math.abs(a - x), math.abs(b - y)) <= 3 then return no end
     end
 end
+-- (0.112) a bolt thrower refused before 0.112 was asked for quickfort's nine tiles: no word on the one it takes
+local function old_no(id, no) return id:find('^bolts') ~= nil and not no.v and tostring(no.why):find('build_unsuitable') ~= nil end
 local function wait(why, more)
     local r = {ok = false, waiting = true, rejected = true, error = why}
     for k, v in pairs(more or {}) do r[k] = v end
@@ -453,7 +455,7 @@ function step(kind, spot, opts, dry)
     if w.given_up then return {ok = false, rejected = true, error = 'given up: ' .. w.given_up} end
     if not w.site then
         local no = d.no[id] or near_no(d, kind, spot)
-        if no and kind == 'bolts' and not no.v and no.why:find('build_unsuitable') then no = nil end      -- (0.112: before it, quickfort's nine tiles)
+        if no and old_no(kind, no) then no = nil end
         local t = GAME.tick()
         if no and t >= no.tick and t - no.tick < RETRY * math.min(4, no.n or 1) then
             return {ok = false, rejected = true, refused = true, error = 'no place for it: ' .. no.why}
@@ -1057,7 +1059,7 @@ function report()
     table.sort(out.works, function(a, b) return a.id < b.id end)
     out.refused = {}
     for id, no in pairs(d.no) do
-        if not d.works[id] then
+        if not d.works[id] and not old_no(id, no) then
             out.refused[id] = {why = no.why, retry_days = math.max(0, math.ceil((RETRY * math.min(4, no.n or 1) - (t - no.tick)) / DAY))}
         end
     end

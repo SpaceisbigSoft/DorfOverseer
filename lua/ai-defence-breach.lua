@@ -23,6 +23,7 @@ APART = 5                     -- tiles from every known way in: another one
 MEND_MAX = 8                  -- tiles walled; a wider hole is the gates' rules' (a line further in)
 MEND_TRIES = 4
 CUTS_MAX = 40
+SOON = 300                    -- ...and after another tile they cut is through (d.at: the tiles under their picks; d.due)
 
 local function U() return reqscript('ai-util') end
 local function G() return reqscript('ai-gates') end
@@ -133,7 +134,7 @@ function look()
     if not ways then return #inv > 0 end
     local d, t = GAME.load(), GAME.tick()
     if #inv == 0 then
-        if d.siege then d.siege, d.cut = nil, nil; GAME.save(d) end
+        if d.siege then d.siege, d.cut, d.at, d.due = nil, nil, nil, nil; GAME.save(d) end
         if d.open or #ways.spots == 0 then return false end
         -- quiet: these are the fort's ways in
         local now_, was = {}, {}
@@ -151,16 +152,24 @@ function look()
     if not d.siege or t < d.siege then                -- the first look with invaders: the ways in as they are now
         GAME.map()
         ways = GAME.ways()
-        d.siege, d.known, d.mapped, d.cut = t, {}, nil, {}
+        d.siege, d.known, d.mapped, d.cut, d.at, d.due = t, {}, nil, {}, {}, nil
         for _, w in ipairs(ways and ways.spots or {}) do table.insert(d.known, {x = w.x, y = w.y, z = w.z}) end
         GAME.save(d)
         return true
     end
     if #(d.known or {}) == 0 then return true end
-    d.cut = d.cut or {}
+    d.cut, d.at = d.cut or {}, d.at or {}
     for _, p in ipairs(GAME.cuts()) do
         if #d.cut < CUTS_MAX and not near(p, d.cut) then table.insert(d.cut, {x = p.x, y = p.y, z = p.z}); GAME.save(d) end
+        local had = false
+        for _, q in ipairs(d.at) do had = had or q.x == p.x and q.y == p.y and q.z == p.z end
+        if not had then
+            if #d.at >= CUTS_MAX then table.remove(d.at, 1) end
+            table.insert(d.at, {x = p.x, y = p.y, z = p.z}); GAME.save(d)
+        end
     end
+    -- (0.112 review) the tunnel's mouth was through first, was mapped, and AGAIN hid the last tile for a day
+    for i = #d.at, 1, -1 do if GAME.solid(d.at[i]) == false then table.remove(d.at, i); d.due = true; GAME.save(d) end end
     local through = false                            -- one of those they cut is a wall no more
     for _, p in ipairs(d.cut) do through = through or GAME.solid(p) == false end
     local new, gates_shut
@@ -173,11 +182,11 @@ function look()
     for _, v in ipairs(inv) do if home and v.group == home and not v.inside then hole = true end end
     for _, w in ipairs(ways.spots) do if near(w, d.known) and not w.shut then hole = false end end
     gates_shut = hole
-    if hole or through then
+    if hole or through or d.due then
         fresh()                                      -- (mapped by somebody else meanwhile)
-        if not new and not (d.mapped and t >= d.mapped and t - d.mapped < AGAIN) then
+        if not new and not (d.mapped and t >= d.mapped and t - d.mapped < (d.due and SOON or AGAIN)) then
             GAME.map()
-            d.mapped = t
+            d.mapped, d.due = t, nil
             fresh()
             LAST = {tick = t, found = new ~= nil}
             GAME.save(d)

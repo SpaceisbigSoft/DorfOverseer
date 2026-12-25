@@ -301,19 +301,25 @@ function cell_shut(c, u)
 end
 
 -- (0.112) every WATCH_TICKS of ai-feat-weres: a door we locked and found unlocked is locked again, counted. (F, 24 Dec: bedroom
--- doors of the moon cells read unlocked seven times in four days with no write of ours.)
+-- doors of the moon cells read unlocked seven times in four days with no write of ours.) (0.112 review) Only on him, alone: he is
+-- out of it: locked no more in the books, so the cell action has him back; somebody else in there gets out first.
 function doors_look(t)
     local d, changed = state(), false
-    for _, c in pairs(d.cells) do
-        if type(c) == 'table' and c.locked and not c.restock then
+    for uid, c in pairs(d.cells) do
+        local u, z, lost = df.unit.find(tonumber(uid)), nil, false
+        if type(c) == 'table' and c.locked and not c.restock and u and not dead(u) then z = c.zone and zone_by_id(c.zone) end
+        if z then
             for _, id in ipairs(c.doors or {}) do
                 pcall(function()
                     local b = df.building.find(id)
-                    if b and not b.door_flags.forbidden and select(2, U.lock_door(b, true, 'killers')) then
+                    if not b or b.door_flags.forbidden then return end
+                    if not in_zone(z, u.pos.x, u.pos.y, u.pos.z) then lost = true return end
+                    if not other_in_zone(z, u.id) and select(2, U.lock_door(b, true, 'killers')) then
                         c.relocked, c.relocked_at, changed = (tonumber(c.relocked) or 0) + 1, t, true
                     end
                 end)
             end
+            if lost then c.locked, changed = false, true end
         end
     end
     if changed then save(d) end

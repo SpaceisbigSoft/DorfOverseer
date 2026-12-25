@@ -38,5 +38,6 @@ FEATURE = {
     "emergency": ["defence_breach"],
     "off": _p.off,
     "note_cycle": _note,
+    "record": _p.posted,
     "journal": _journal,
 }

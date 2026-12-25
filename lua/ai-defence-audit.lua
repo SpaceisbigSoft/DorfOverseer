@@ -130,8 +130,15 @@ end
 function traps_report()
     local out, r, now = walk()
     r.waits = {}
+    -- (0.112 review) the jobs nobody took first, the oldest of each first: eight cage traps with no cage hid every one of them
+    local rows, rest = {}, {}
     for _, o in ipairs(out) do
-        local j = trap_job(o.b)
+        o.job = trap_job(o.b)
+        table.insert(o.job and not try(dfhack.job.getWorker, o.job) and rows or rest, o)
+    end
+    for _, o in ipairs(rest) do table.insert(rows, o) end
+    for _, o in ipairs(rows) do
+        local j = o.job
         local shut = false
         for _, ci in ipairs(o.b.contained_items) do shut = shut or try(function() return ci.item.flags.forbid end) == true end
         if shut then r.forbidden = (r.forbidden or 0) + 1 end

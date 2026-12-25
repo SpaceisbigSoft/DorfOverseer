@@ -43,7 +43,10 @@ def cycle(s, c):
     c.now = abs_tick(s)
     C.note(s, c.memory, c.cfg)
     got = ask(D.breach_rule, s, c)[0]
-    return got + ask(C.dig_rule, s, c)[0]
+    got += ask(C.dig_rule, s, c)[0]
+    for p in got:
+        D.posted(p.action, {"ok": True}, c.memory, c.now)
+    return got
 
 
 @test("two trolls with picks cut six tiles from the inside: told once, the free squads behind that rock, once and not each cycle")
