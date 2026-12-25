@@ -1,35 +1,25 @@
 # DF AI Overseer: Handoff
 
-25 Dec 2026 (03:15), 0.110.0 built and merged, not yet played · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
+25 Dec 2026 (16:30), 0.111 built and merged, 0.110 played twice on the bench · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
 
 ## Standing instructions
 
 Every chat follows the project doc **"DF AI Overseer Standing Instructions"**: read this handoff first and follow its plan and working rules; ask for access to the local log folder at the start (or ask for the files a task needs); read the local files when a task needs them; at the end of every version or milestone, update the changelog, the plan, the start notes, the local files, save this handoff back to the project and send it. Keep this note small: history goes to the archive file.
-
-## How this document is organised
-
-- **What this is**: the project and where it stands now (the latest version).
-- **Current plan and checklist**: the road to completion, phase by phase, ticked as done. Updated whenever the plan changes.
-- **How to work**: the agreed working rules (standing decisions, key and cost rules, how changes are tested and shipped).
-- **Where things live**: folders, the game and DFHack, commands, and what each code file does.
-- **Files kept outside this note**: the local reference files and when to read or update each.
-- **Starting the next step**: notes for the next chat only. When they're done, they move to the archive file.
-- **Changelog**: one line per version, newest first.
 
 ## What this is
 The AI Overseer runs a Dwarf Fortress fort through DFHack while the player watches. A Python brain reads the fort through a Lua bridge, plans with a free local planner (and an optional AI strategist that spends tokens), and acts in the game. The player steers it with sliders, a Rules tab and a Needs you tab in the in-game window. It's for the player's own use only.
 
 **AI module work (Phase 14.3, 14a-14d) has its own note: `handoff-ai.md` (project doc "DF AI Overseer AI Module Handoff"), rewritten 29 Nov for the offline rule-writer; read it with this one.**
 
-**Where it stands (25 Dec, 02:30):** **0.109.3 is installed in all six folders** and has never run in a real fort. **0.110.0 is built and merged in `dev-0.110`**: most packages of the Release Plan, reviewed three times; no game has played it (START HERE). The real forts last ran the night of 24 Dec on 0.109.0: 25.3 fort-years, 25 dead, 17 by birds.
+**Where it stands (25 Dec, 16:30):** **0.109.3 is installed in all six folders** and has never run in a real fort. **0.110 has played two bench games** on copies of fort B (25 Dec). **0.111 is built and merged in `dev-0.111`**: every open track of the Release Plan, reviewed by Gemini, full suite green on his PC (902 files); no game has played it (START HERE). The real forts last ran the night of 24 Dec on 0.109.0.
 
 **The PC:** the 03:42 blue screen of 23 Dec came seconds after Claude started a 28-worker test suite on top of six games. The owner put the undervolt from -0.180 to -0.160 V that day at 14:01 (RAM 7000); that mix is not proven stable. His words: stability "will be dealt with later" (30 Nov): don't press it.
 
-**The branches:** **`main` = 0.109.3 (6b0f949a).** Next: `dev-0.110` = 0.110.0. Off by default, besides the table in START HERE: `arrivals_breach_send_on`, `mist_on`, `magma_forge_on`, `grandplan_on`, `bait_on`, `ambush_on`, `ruler_stores_on`; on since 0.110: `arrivals_leash_on`, `tree_irritation_on`. One fort's own: config.json `"switches_off"`, and `"switches_on"` for the five on trial, then its keeper restarted.
+**The branches:** **`main` = 0.109.3 (6b0f949a).** `dev-0.110` (8e6c96bb) = what the bench played; **`dev-0.111` (f2fa4613 + docs) = the newest** (its version mark still says 0.110.0: bump at release). Off as shipped: the list `TRIAL` in `brain/switches_off.py` and the table in START HERE. One fort's own: config.json `"switches_off"` and `"switches_on"`, then its keeper restarted.
 
 ## Current plan and checklist
 
-**The order of work is the "DF AI Overseer Release Plan"** (project doc, log folder, `docs/release-plan.md`): 80 packages in releases 0.110 to 0.120, each with sub-tasks and a milestone a log can show. **The owner, 24 Dec 22:24-22:56:** no small steps, nothing retested for hours, no talk of 1.0 before everything works, **all tracks built at once and many things tested in one night** (its section 0: 8 to 12 nights). **25 Dec: the building half is done, build 1 stands; night 1 is next.** His PC is free any night. Yes to: 45% of adults stay workers even at Extreme Militarism; the night queue starts and closes games by itself; the watchdog. The phase list below is history and detail.
+**The order of work is the "DF AI Overseer Release Plan"** (project doc, log folder, `docs/release-plan.md`): 80 packages in releases 0.110 to 0.120, each with sub-tasks and a milestone a log can show. **The owner, 24 Dec 22:24-22:56:** no small steps, nothing retested for hours, no talk of 1.0 before everything works, **all tracks built at once and many things tested in one night** (its section 0: 8 to 12 nights). **25 Dec: builds 1 (0.110) and 2 (0.111) stand, two bench games played; the third game, then night 1, is next.** His PC is free any night. Yes to: 45% of adults stay workers even at Extreme Militarism; the night queue starts and closes games by itself; the watchdog. The phase list below is history and detail.
 
 The road to completion: each phase a few rounds, each checked against the live keeper log; what can lose the fort first, the agent last. Open gaps per phase: the Gap Checklist file. **The full text of every phase below (dates, the history of each decision, what each round built): the archive, "Moved out 22 Nov 2026 (12:00)"; read it before changing a phase.** The 26 Nov audit notes on phases 11-13e: the Gap Checklist, and the archive 30 Nov 00:30. Order (agreed 21 Nov 11:20, the audit): survival before features; then make built things run; then the agent. 
 
@@ -169,41 +159,40 @@ In the local log folder (`C:\Users\skulr\Documents\Claude Project Creation Logs\
 Inside the project folder: `DF-AI\docs\` (code-level design notes: building, military, culture, controls, testing, local-planner) and `DF-AI\logs\` (run logs, season reports, soak report).
 
 ## Starting the next step
-**START HERE (25 Dec, 02:30): 0.110.0 is built and merged; the next thing it needs is a game.** All twenty tracks and two more rounds are in `dev-0.110` (GitHub, 1a4443a0). Last full suite on his PC, 01:58: 827 files, one red, mended since; after it came only `way_back` (its tests and neighbours pass). **One full run is due before the first game** (`run_tests` `branch`); not while OBS records a tape (it did at 02:10). **No game has played any of it, nothing is installed or started.** `main` and the forts are still 0.109.3.
+**START HERE (25 Dec, 16:30): 0.111 is built, merged and green; the next thing it needs is the third game.**
 
-**What was done, 24 Dec 23:27 to 25 Dec 02:30:** the 22 track branches merged; round 2, twenty builders on the half done and not begun packages; round 3, seven on the faults of the merged whole. Reviews: Codex on every track and on the whole by topic (its limit is used up since 23:47, his word), Gemini on the whole again. Reports: `Work\plan-0.110\rep-0.110.tgz` (rep2 a lane, rep3 a topic: **read the lane's report before touching its files**); reviews in `rev110a`, `rev110b`, `topc`, `topa`, `top2` there.
+1. **The third game, by his double-click:** `Work\Start the third game.bat` (`third_game_0111.py`, `code-0.111-f2fa4613.zip` beside it; it puts the code into `Documents\DFBench-0.110` and plays in `D:\DF-Bench`). Part 1: shut_out, goblins, thief, vampire, walking_dead, wounded_out, breach, thief_night; part 2: refuge and line, their switches on in that copy. 60 to 90 minutes (a guess). Results: `Work\gauntlet-0.110\<time>-third\` (`dangers.json`, `walls.json`, `window.log`). A new scene's first fail may be the staging's fault.
+2. Mend what it shows. Then the games of `docs/unseen.md` in its order (one game, many scenes), brook's scenes `works_irrigation_leak`, `works_irrigation`, `works_moat` (not in winter), magma's `works_forge`.
+3. `tools\launch\Rehearse the night.bat` (a short night: five dangers and a long run), then the first real night on copies.
+4. `release` (bump the version to 0.111.0), one fort alone for ten minutes, then the others. After an install: `python brain\setup_check.py`.
 
-**Off as shipped:**
+**What the first two games showed (0.110, fort B's copy):** goblins fail then pass, then 4 of 4 with nobody lost, after the mend (a squad locked in behind its own gate because enemies beside shut-out dwarves counted as "in reach": `alarm_relief_on`); patient, bodies, fire, killed overseer, killed keeper pass; walking dead void twice (staging, mended); **thief and vampire failed twice**: three recruits were sent at a hidden thief while the good squads stayed home; the expelled vampire kept his tavern post and never left, and was then on no list (`lurkers_*`, all on). The probes on A and B: stone not reachable, ore free, dump jobs lack hands, soldiers bare. The AI's time in game 1: 814 s a game year; modelled 480 to 600 now, goal 450.
 
-| Switch | Why | Before it goes on |
-| --- | --- | --- |
-| `water_reserve_on` (lake cistern) | full, nobody watches its lake: a swimming breaker of doors might come up the well | one test fort |
-| `defence_refuge_on`, `defence_line_on` | raise bridges on people | a staged danger: up in it, down within a day, nobody cut off |
-| `caverns_choke_on`, `drop_on` | no fall, no kill seen | benches `beast_choke`, `beast_drop` |
-| `ruler_mode` | tokens | his yes |
+**Reports, read the lane's before touching its files:** `Work\plan-0.111\reports-0.111.tgz` (`rep111/<lane>.md`, 24 lanes; `plan/review/<topic>.md` = Gemini's list on the merged whole: about 80 finds, some 45 mended with tests in `tests/test_111_mend_*.py`, the rest wrong or left). 0.110's: `Work\plan-0.110\rep-0.110.tgz`, `rep5-0.110.tgz`.
 
-The first five go on in one fort by config.json `"switches_on": [...]`; any package goes off by `"switches_off": [...]`; then the keeper restarted.
+**Off as shipped (built, tested on drawn maps only):**
 
-**In order:**
-1. The full suite once on the PC (he: "not tonight", 25 Dec; probes and taverns came after the last whole run). `docs/overnight.md` read once (new: `brain/way_back.py` lets go what 0.110 holds in a fort before 0.109.3 goes back; a table says what; never tried in a game) and `docs/gauntlet.md`.
-2. **The first short game** (he: "not tonight", 25 Dec 02:14; ask again): `make-game` (a game folder of the bench's own, `D:\DF-Bench`), then `gauntlet --dangers goblins patient bodies overseer_killed`, 15 to 25 minutes. A first fail of a new danger may be the staging's fault. Then the new dangers, the full list, `ground` with 2 armies, then 8.
-3. **The read-only probes on copies of forts A and B: he said yes (25 Dec 02:14), never run in a game.** With OBS closed and no game or keeper up he double-clicks `Work\DorfOverseer-0.110\tools\launch\Run the probes.bat` (`docs/probes.md`; that folder is an unpacked copy of dev-0.110, the clone stays on main; 5 to 20 minutes a fort, a guess); the answers: `Work\probes-<date>\summary.md`. Why DF refuses the ore, gems and stone is still unknown.
-4. `start-night.ps1 -Check`, one short long run on a copy, then a staged night (the plan's section 0; switch sets: `tools/switch_sets.py`; a new peaceful fort: `docs/peaceful-fort.md`, resting folder D).
-5. Repairs from that night, `release`, one fort alone for ten minutes, then the others.
+| Switch | Before it goes on |
+| --- | --- |
+| `defence_refuge_on`, `defence_line_on` | the third game's part 2: up in time, down within a day, nobody cut off, twice |
+| `water_reserve_on`, `water_brook_on`, `works_step_on`, `moat_banks_on` | scenes `reserve*`, `works_*` |
+| `magma_forge_on`, `magma_pit_on` (the old one-pit shop: Claude shut it off) | scene `works_forge` |
+| `caverns_choke_on`, `drop_on`, `caverns_apart_on` | `beast_choke`, `beast_drop`; rock parting beasts seen once |
+| `grandplan_on`, `mist_on`, `bees_on`, `cartline_on`, `orders_turns_work_on` | a `long` run |
+| `gear_life_share_on`, `gear_life_clothes_on` | fort B's copy, 14 days: in `soldiers.doing` idle falls, work rises |
+| `ruler_mode` | his yes (tokens) |
 
-**Not reached or not built:** the AI's time (about 730 s a game year by a model, goal 450; next: fewer calls to the game, each costs 70 to 85 ms); 8.2 to 8.5 water and magma works; bees, potash; empty rooms used again (6.4); gate dogs; the grand plan; 10.2 only planned (`docs/clear-out-plan.md`). Five sliders still show too little at +100 (Greed, Outsiders, Craft, Trade, Deference).
+Irrigation and the moat stay on by the player's Rules, as before; new: a watcher shuts the gate of a leaking work (`works_watch_on`).
 
-**Open for the owner:** (1) the first short game; (2) should the visitors' tavern stay shut in a fort that keeps to itself (Outsiders -50 or lower)? Now the Rules line wins, and artifacts that others claim no longer shut an open door; (3) three embark saves by hand (brook and sand, volcano, goblins near), by about night 5; (4) tokens for a first live ruler night (cap 150,000 proposed; `claude auth status` runs out 25 Dec 21:03); (5) `docs/sliders-hollow.md`: Craft into Grandeur? Spacing into Room size? (he kept those two apart on 11 Nov); (6) the watchdog: new, tried with `-DryRun` only; not before a night on a copy went well.
+**Open for the owner:** (1) the third game; (2) should the public tavern stay shut in a fort that keeps to itself (Outsiders at -50 or lower)? Now the Rules line wins; (3) three embark saves by hand (brook and sand, volcano, goblins near); (4) tokens for a first live ruler night (cap 150,000 in any 20 hours proposed); (5) `docs/sliders-hollow.md`: slider merges (he kept Spacing and Room size apart on 11 Nov); (6) the watchdog, not before a night on a copy went well; (7) 72 memory claims wait for `/confirmall`; (8) the Google Drive backup is three weeks old.
 
-**Known and left (code):** a game opened by hand in a night slot during its job counts as the night's and is closed; a beast that never leaves keeps the caverns shut; the opener of fort A's door 1267 is not found (the recorder now names ghosts and items too); the replay's 30-odd listed loops are judged one by one in `rep3`.
+**Known and left:** `ai-lake-cistern.lua` (21 bytes), `ai-threats-actions.lua`, `ai-society.lua` are at the 60,000-byte limit: split before the next change there; `ruler_works._needed` uses the old irrigation rule; an unowned split royal suite stays reserved; half the meals good needs more flour; crossbow skill grows 0.1 a season; a killed game takes minutes to come back (a minute's grace kept); wagons can't reach fort B's inside depot; a night slot's game opened by hand is closed as the night's.
 
-**Leftovers, for his OK:** those of 24 Dec (the archive, 25 Dec 02:30); in `Work\plan-0.110`: `rev110*`, `top*`, `off-*`, `rec-m0110.tgz`; branches `r2-*`, `r3-*` and nine `t-*` on GitHub (all merged).
-
-**Offload ideas, for him to pick:** (a) `run_tests` answers with only the red files and their first error lines; (b) a full test run in the cloud costs an agent's tokens in waiting: a helper command that runs named tests of a pushed branch for an agent.
+**Leftovers, for his OK:** those of 25 Dec 03:20 (the archive); "AI Run ..." save copies in `D:\DF-Bench` (`scenario_bench.py clean`); in `Work\plan-0.111`: `look`, `m111*`, `off-*`.
 
 **CPU-heavy work goes to his PC (his word, 24 Dec 01:00), not the 2-core cloud:** the full suite takes ~80 s there: push the branch, `run_tests` `branch`; one suite at a time, by the main chat only; agents run filtered tests (`args`) on `t-<name>` branches. Never beside running forts.
 
-**Offload:** Codex and Agy through Claude Helper `run_command` `offload` (memory: "offload"); Codex gets only .py, .md and .txt files (rename .lua and .diff), under 400,000 characters a job.
+**Offload:** Claude Helper `run_command` `offload` with `--model=auto:<task>` picks the model since 1.5 (memory #24287); Codex's limit was used up 24 Dec 23:47: `--backend=agy`. Codex gets only .py, .md and .txt files (rename .lua and .diff), under 400,000 characters a job. Check Gemini's findings against the callers: about 1 in 4 is wrong (#27984).
 
 **Known and left:** `DWARF_SIZE` 60000 is on the wrong scale on purpose (a calibration test says why).
 
@@ -212,11 +201,10 @@ The first five go on in one fort by config.json `"switches_on": [...]`; any pack
 **Restarting one fort fresh:** Claude Helper `fresh_fort` (safe since 0.2.41: keeps `screen-buttons.json`, writes `last-fort.json` `{df_path, save_dir: region4}`, touches `lua\gui` too): stop its keeper (`keepers` `action: stop`), `close_game`, then `fresh_fort` preview and `apply` with its `expect`; start the keeper with `--preset`. The manual steps: the archive.
 
 ## Changelog
-One line per version, newest first (0.109.1: the archive, "Moved out 24 Dec 2026 (23:30)"; 0.109.0: "Moved out 24 Dec 2026 (18:41)"; 0.108.1: "Moved out 24 Dec 2026 (02:45)"; 0.107 and older: "(01:30)"; 0.105.151 and older: the archive file, "Moved out 23 Dec 2026", "Moved out 19 Dec 2026", "Moved out 5 Dec 2026 (20:47)", "Moved out 30 Nov 2026 (00:50)", "Moved out 30 Nov 2026 (00:30)", "Moved out 26 Nov 2026 (20:30)", "Moved out 26 Nov 2026 (14:20)", "Changelog rows moved out", "Moved out 25 Nov 2026 (21:25)" and "(22:55)"): what changed, and whether it has run in the game ("in game" = seen working live; "built" = tested, not yet seen).
+One line per version, newest first (0.109.5: the archive, "Moved out 25 Dec 2026 (16:30)"; 0.109.4: "(03:20)"; 0.109.1: the archive, "Moved out 24 Dec 2026 (23:30)"; 0.109.0: "Moved out 24 Dec 2026 (18:41)"; 0.108.1: "Moved out 24 Dec 2026 (02:45)"; 0.107 and older: "(01:30)"; 0.105.151 and older: the archive file, "Moved out 23 Dec 2026", "Moved out 19 Dec 2026", "Moved out 5 Dec 2026 (20:47)", "Moved out 30 Nov 2026 (00:50)", "Moved out 30 Nov 2026 (00:30)", "Moved out 26 Nov 2026 (20:30)", "Moved out 26 Nov 2026 (14:20)", "Changelog rows moved out", "Moved out 25 Nov 2026 (21:25)" and "(22:55)"): what changed, and whether it has run in the game ("in game" = seen working live; "built" = tested, not yet seen).
 
 | Version | Date | What changed | Status |
 | --- | --- | --- | --- |
-| 0.110.0 | Dec 25 | All tracks of the Release Plan built side by side: an army the fort can afford, a digging crew, orders that end, birds, one were system, the seal walled, bodies and wounded, water by reach, stores and table, mandates and trade, errands, defence audit and archers' room, caverns opened, halls and joined rooms, an honest ruler, character that goes on, cheaper reports; the night queue, the gauntlet, the effect ledger, a replay that answers back, a way back, public and private taverns, probes on copies | built, merged (`dev-0.110`), three reviews; no game, not installed |
-| 0.109.5 | Dec 24 | Squads get a barracks again (moves undid themselves since 252), recruits who long to train can go home, stone the masons refuse is no stone, a siege at bad odds is held until the fort can't, sealed beasts don't pause the ruler, his urgent halls hurried, sealed doors recorded, a held log writes on; all of 0.109.4 with soldiers going at a berserk as one | full suite green; no game; not released |
-| 0.109.4 | Dec 24 | Soldiers go at a berserk dwarf together, sleepers woken; a parley told, squads kept in at poor odds; thirsty squads let off a post; late squads follow at once; an invader inside seen by a 100-tick watch; siege summary counts all dead; weapons for bare soldiers before armour's claim on bars, fuel jobs first when nearly out; key workers off hauling (never worked before); no shaft opened under a beast; the ruler: levels the dwarves reach, spare miners, a hall "met" only when furnished, stances beside a lease; copy orders reported | benched 24 Dec 21:19: siege breach pass, berserk 3 of 6, ruler fail by one unfair mark; folded into 0.109.5 |
+| 0.111 | Dec 25 | All open tracks again, twenty builders and an outside review: thief and vampire dealt with, a gate that waits for its own, soldiers who drink and train in turns, one missed people met and wants told to the liaison, no field for what is in store, trades with a pupil, empty rooms used again, a royal wing, stone reached by digging, old forts kept light, works proven in a water trial, fewer calls in a cycle, right verdicts in the morning, a bench of scenes, a setup check | built, merged (`dev-0.111`), 902 files green; no game, not installed |
+| 0.110.0 | Dec 25 | All tracks of the Release Plan built side by side: an army the fort can afford, a digging crew, orders that end, birds, one were system, the seal walled, bodies and wounded, water by reach, stores and table, mandates and trade, errands, defence audit and archers' room, caverns opened, halls and joined rooms, an honest ruler, character that goes on, cheaper reports; the night queue, the gauntlet, the effect ledger, a replay that answers back, a way back, public and private taverns, probes on copies | two bench games on 25 Dec (thief, vampire failed); not installed |
 | 0.109.3 | Dec 24 | The ruler's starts no longer refused for far birds, a first-night check and report; bare soldiers' weapon job first after a day; gear, mood and squad-filling refusals mended; `fight_record`; berserk counts; a siege bench that lets them in; and all of 0.109.2: halls smoothed before engraved, small shops in halls, hospital goods and displays asked for first, a berserk among people met at once, a lost cistern lever linked again, `siege_odds` read right, no paid way for the ruler, stale inbox entries closed | benched (0.109.2: 6 pass, 3 void, 1 fail; 0.109.3: 4 pass, 1 void, 2 fail); installed 24 Dec 20:42; not run in a real fort |
