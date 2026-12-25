@@ -376,14 +376,17 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     # to the wanted number once begun, a squad's worth a season at most.
     # (0.109.1: the missions unread: who is away isn't known, and the wanted number is too low)
     if over > 0 and rules_["fill_squads"] and "missions" not in _d(s.get("_errors")):
-        from planner_squad_trim import trim_plan
-        trim = trim_plan(s, memory, cfg, have, want, floor_, any_reach, berserk_now)
+        from planner_squad_trim import green_left, trim_plan
+        veterans = (traits.get("militarism", 0) or 0) >= cfg["trim_veterans_militarism"]
+        trim = trim_plan(s, memory, cfg, have, want, floor_, any_reach, berserk_now,
+                         green_left(mil, cfg, have) if veterans else None)
         if trim.get("count"):
             count = trim["count"]
             act_ = {"type": "squad_trim", "count": count}
-            veterans = (traits.get("militarism", 0) or 0) >= cfg["trim_veterans_militarism"]
             if veterans:
                 act_["veterans_stay"] = True
+                if cfg.get("trim_longing_on", True):
+                    act_["longing_too"] = True       # (0.109.5) recruits who long to train, once nobody else is left
             proposals.append(Proposal("squad_trim", act_,
                                       f"{have} soldiers, the fort wants {want} (Militarism "
                                       f"{int(traits.get('militarism', 0) or 0):+d}{floor_tag}): {count} go back to "

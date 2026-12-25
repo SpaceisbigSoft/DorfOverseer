@@ -536,13 +536,16 @@ end
 -- prayer go first (trim_misery), then the least suited as before.
 -- veterans: (0.109.1, the owner, 24 Dec) a warlike fort's trim: the skilled and the
 -- crossbow squads' soldiers never, the least skilled at arms before the unhappiest.
-function trim(count, dry_run, txt, veterans)
+-- longing: (0.109.5) with veterans, once nobody else is left, the least skilled of those who long to
+-- train too, the least longing first. Two forts, 24 Dec: 69 soldiers for 55 and 64 for 51, 17-25 of them
+-- recruits of skill 0 who all longed to train on Constant training: refused 7 times in a row.
+function trim(count, dry_run, txt, veterans, longing)
     if not (dfhack.military and type(dfhack.military.removeFromSquad) == 'function') then
         return {ok = false, rejected = true, error = 'this DFHack cannot take a dwarf out of a squad'}
     end
     local fort = U.fort_entity()
     if not fort then return {ok = false, error = 'no fort government (entity) found'} end
-    local list = {}
+    local list, why = {}, {}
     local okt, TS = pcall(reqscript, 'ai-training-squad')     -- (0.105.47) never the training squad's
     local tmarks = okt and TS.marks() or {}
     for _, sid in ipairs(fort.squads) do
@@ -552,12 +555,16 @@ function trim(count, dry_run, txt, veterans)
             local okr, r = pcall(function() return squad_is_ranged(sq, ai_uniforms()[tostring(sid)]) end)
             shoots = okr and r or false
         end
+        if shoots then why['in a crossbow squad'] = true end
+        if sq and not shoots and #sq.orders > 0 then why['out on orders'] = true end
         if sq and #sq.orders == 0 and not tmarks[tostring(sid)] and not shoots then
             for i, pos in ipairs(sq.positions) do
                 if i > 0 and pos.occupant ~= -1 then
                     local hf = df.historical_figure.find(pos.occupant)
                     local u = hf and df.unit.find(hf.unit_id)
-                    if u and dfhack.units.isCitizen(u) and not wants_fight(u) then
+                    local longs = u and wants_fight(u) or false
+                    if longs and not (veterans and longing) then why['longing to train'] = true end
+                    if u and dfhack.units.isCitizen(u) and (not longs or veterans and longing) then
                         local combat, best = 0, 0
                         for _, sk in ipairs(u.status.current_soul and u.status.current_soul.skills or {}) do
                             local name, is_combat = df.job_skill[sk.id] or '', false
@@ -565,7 +572,8 @@ function trim(count, dry_run, txt, veterans)
                             if is_combat then combat = combat + sk.rating
                             elseif sk.rating > best then best = sk.rating end
                         end
-                        table.insert(list, {u = u, squad = sid, score = combat * 3 - best, combat = combat, misery = trim_misery(u)})
+                        table.insert(list, {u = u, squad = sid, score = combat * 3 - best, combat = combat, misery = trim_misery(u),
+                                            longs = longs, focus = longs and fight_focus(u) or 0})
                     end
                 end
             end
@@ -577,11 +585,13 @@ function trim(count, dry_run, txt, veterans)
     for _, id in ipairs(oks and sk or {}) do keep[id] = true end
     if veterans then
         if not oks then return {ok = false, error = 'the skilled soldiers could not be read'} end
-        for i = #list, 1, -1 do if keep[list[i].u.id] then table.remove(list, i) end end
+        for i = #list, 1, -1 do if keep[list[i].u.id] then why['veterans'] = true table.remove(list, i) end end
     end
     table.sort(list, function(a, b)
         if (keep[a.u.id] or false) ~= (keep[b.u.id] or false) then return not keep[a.u.id] end
+        if a.longs ~= b.longs then return not a.longs end
         if veterans and a.combat ~= b.combat then return a.combat < b.combat end
+        if a.focus ~= b.focus then return a.focus > b.focus end
         if a.misery ~= b.misery then return a.misery > b.misery end   -- (0.105.97) the unhappiest first
         if a.score ~= b.score then return a.score < b.score end
         return a.u.id < b.u.id
@@ -591,10 +601,17 @@ function trim(count, dry_run, txt, veterans)
         local c = list[i]
         local name = (txt or tostring)(dfhack.units.getReadableName(c.u))
         if dry_run or dfhack.military.removeFromSquad(c.u.id) then
-            table.insert(out, {unit_id = c.u.id, squad_id = c.squad, name = name, misery = c.misery > 0 and c.misery or nil})
+            table.insert(out, {unit_id = c.u.id, squad_id = c.squad, name = name, misery = c.misery > 0 and c.misery or nil,
+                               longs = c.longs or nil})
         end
     end
-    if #out == 0 then return {ok = false, rejected = true, error = 'no soldier who could go back to work'} end
+    if #out == 0 then
+        local words = {}
+        for w in pairs(why) do table.insert(words, w) end
+        table.sort(words)          -- (0.109.5) kinds only, no counts: the pause after a refusal goes by its words
+        return {ok = false, rejected = true, error = 'no soldier who could go back to work'
+                .. (#words > 0 and ' (the rest: ' .. table.concat(words, ', ') .. ')' or '')}
+    end
     return {ok = true, removed = out, dry_run = dry_run or nil}
 end
 
