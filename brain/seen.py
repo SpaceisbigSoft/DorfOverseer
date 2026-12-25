@@ -194,10 +194,53 @@ def _find(lines: list[str], pattern: str) -> int | None:
     return None
 
 
+_LUA = re.compile(r"--\[\[.*?\]\]|--[^\n]*|\[\[.*?\]\]|\"(?:\\\\.|[^\"\\\\\n])*\"|'(?:\\\\.|[^'\\\\\n])*'|[A-Za-z_]\w*|[^\s\w]|\d[\w.]*", re.S)
+_OPENS, _CLOSES = {"function", "if", "do", "repeat", "{", "(", "["}, {"end", "until", "}", ")", "]"}
+
+
+def table_keys(text: str, name: str) -> dict[str, str]:
+    """(0.110) The keys of `name = {...}` in Lua code, each with the code and comments since the one before:
+    several on a line, functions of any length as values, strings and comments aside."""
+    toks = [(m.group(), m.start()) for m in _LUA.finditer(text)]
+    code = [(t, i) for t, i in toks if not t.startswith("--")]
+    start = next((k for k in range(len(code) - 2) if code[k][0] == name and code[k + 1][0] == "=" and code[k + 2][0] == "{"), None)
+    out: dict[str, str] = {}
+    if start is None:
+        return out
+    depth, since = 1, code[start + 2][1]
+    for k in range(start + 3, len(code)):
+        t = code[k][0]
+        if depth == 1 and code[k - 1][0] in "{," and re.match(r"[A-Za-z_]", t) and k + 1 < len(code) and code[k + 1][0] == "=":
+            out[t], since = text[since:code[k][1]], code[k][1]
+        depth += (t in _OPENS) - (t in _CLOSES)
+        if depth == 0:
+            break
+    return out
+
+
+def feature_tables(root: Path) -> dict:
+    """(0.110) {"action": {...}, "section": {...}} of the feature files (lua/ai-feat-*.lua, FEATURE's `actions` and
+    `sections`): most of what came since 0.106 is only there. Dated by a tag in the entry's own comment, else by the
+    first version the file's head names."""
+    out: dict = {"action": {}, "section": {}}
+    for p in sorted((root / "lua").glob("ai-feat-*.lua")):
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        m = re.search(r"\b0\.\d+(?:\.\d+)?\b", "\n".join(x for x in text.splitlines()[:12] if "VERSION" not in x))
+        head = m.group() + (".0" if m.group().count(".") == 1 else "") if m else None
+        i = text.rfind("\nFEATURE")
+        for kind, name in (("action", "actions"), ("section", "sections")):
+            for k, before in table_keys(text[i:] if i >= 0 else "", name).items():
+                out[kind].setdefault(k, tag_version(before) or head)
+    return out
+
+
 def registry(root: Path = ROOT) -> dict:
     """{"action": {name: version}, "section": {...}, "switch": {...}} from the
-    code in `root` (lua/ai-bridge.lua's ACTIONS and SECTIONS, the defaults
-    in lua/ai-overseer-settings.lua), the hand table applied."""
+    code in `root` (lua/ai-bridge.lua's ACTIONS and SECTIONS, (0.110) the feature
+    files' own, the defaults in lua/ai-overseer-settings.lua), the hand table applied."""
     out = {"action": {}, "section": {}, "switch": {}}
 
     def read(p: Path) -> list[str]:
@@ -213,6 +256,9 @@ def registry(root: Path = ROOT) -> dict:
         i = _find(bridge, pat)
         if i is not None:
             out[kind] = parse_table(bridge, i)
+    for kind, names in feature_tables(root).items():
+        for n, v in names.items():
+            out[kind].setdefault(n, v)
     settings = read(root / "lua" / "ai-overseer-settings.lua")
     i = _find(settings, r"^function defaults\(\)")
     if i is not None:

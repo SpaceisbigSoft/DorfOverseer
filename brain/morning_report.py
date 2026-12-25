@@ -30,7 +30,8 @@ ROUTINE = {"scan_entrances", "dismiss_alerts", "survey_water", "approve_orders",
            "open_trade", "close_trade", "trade_terms", "trade_deal", "call_trader", "arm_gates", "civ_alert", "alarm_watch", "squad_orders",
            "squad_station", "send_mission", "join_levels", "cistern_step", "unpause", "census", "recreation", "give_trinkets",
            "set_farm_crops", "seed_reserve", "paint_traffic", "break_fights", "orders_first", "assign_labor", "work_order", "bring_goods",
-           "unload_depot", "squad_routine", "gather_plants", "alarm_work_in", "refresh_shelter", "fight_watch", "wood_focus", "speed_tuning"}
+           "unload_depot", "squad_routine", "gather_plants", "alarm_work_in", "refresh_shelter", "fight_watch", "wood_focus", "speed_tuning",
+           "mood_rush"}
 WORKS_RULES = re.compile(r"cavern_way|landmark|mission|siege_shop|kiln|inner_depot|grove|artifact|instrument|library|polish|waterworks")
 RULE_CLASS = {"fortify_post": "defence", "arrivals_leash": "defence"}
 
@@ -51,8 +52,19 @@ def _class(rule, types, effects_class) -> str:
     return c if c in ("survival", "defence") else "works"
 
 
+def _of_the_night(forts, regs) -> list:
+    """The packages that could speak in these logs: the base, and those the forts' own ledgers name. A package
+    written later must not change the report of an old night (24 Dec: the barracks fell from 5th to 11th)."""
+    had = {file for f in forts for file in (*f["packages"], *f["effects"])}
+    return [q for q in regs if q["base"] or q["file"] in had]
+
+
 def effect_classes(regs) -> dict:
-    return {e["action"]: e["class"] for q in regs for e in q["effects"]}
+    return {e["action"]: e["class"] for q in _base_first(regs) for e in q["effects"]}
+
+
+def _base_first(regs) -> list:
+    return sorted(regs, key=lambda q: not q["base"])
 
 
 def _one(kind, cls, key, text, by: dict, factor=1.0, rule=None) -> dict:
@@ -83,8 +95,9 @@ def kind_of_killer(name) -> str:
 
 
 def findings(forts: list[dict], regs=()) -> list[dict]:
+    regs = _of_the_night(forts, regs)
     cls_of, out = effect_classes(regs), []
-    want = {e["action"]: e["what"] for q in regs for e in q["effects"]}
+    want = {e["action"]: e["what"] for q in _base_first(regs) for e in q["effects"]}
 
     def add(*a, **k):
         out.append(_one(*a, **k))

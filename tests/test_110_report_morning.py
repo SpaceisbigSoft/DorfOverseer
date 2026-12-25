@@ -97,6 +97,20 @@ REG = [{"file": "p.py", "package": "9.1", "title": "Naps", "done": "Nobody tired
        {"file": "r.py", "package": "9.2", "title": "Rare", "done": "", "switches": [], "base": False, "survival": None, "needs": [], "effects": [], "measures": []}]
 
 
+@test("an old night's findings stay the same whatever packages were written since; a package without a class of its own keeps the base's")
+def _():
+    import effects
+    new = {**REG[0], "file": "new.py", "effects": [{"action": a, "what": "?", "class": "works"} for a in ("gear_barracks_move", "fortify_post", "arrivals_leash", "cavern_way")]}
+    regs = effects.load()
+    base = [q for q in regs if q["base"]]
+    assert R.findings(NIGHT, base) == R.findings(NIGHT, regs) == R.findings(NIGHT, regs + [new])
+    e = next(e for q in regs if not q["base"] for e in q["effects"] if e["action"] == "gear_barracks_move")
+    assert e["class"] == "defence" == R.effect_classes(regs)["gear_barracks_move"], e
+    # a fort whose ledger knew the package: its word counts
+    knew = [{**f, "packages": {"new.py": {"on": True}}} for f in NIGHT]
+    assert any(x["rule"] == "gear_barracks" and x["class"] == "works" for x in R.findings(knew, base + [new]))
+
+
 @test("packages: met by the last season's numbers, not met by what never came true, no occasion; the fort without it beside the one with it")
 def _():
     with run_folder("A", rows_of(True, 4, ["seen"] * 9)) as a, run_folder("B", rows_of(False, 30, ["never"] * 3)) as b:
@@ -127,7 +141,7 @@ def _():
         kept = Path(d) / "morning.json"
         got = morning.run([root, Path(d) / "none"], before=[kept])
         assert "Against the earlier run" in got["md"] and "Gone:" not in got["md"] and "no fort's journal there" in got["md"]
-        assert morning.run([root], since=morning.datetime(2026, 12, 25))["forts"] == []
+        assert morning.run([root], since=morning.datetime(2099, 12, 25))["forts"] == []
         box = Path(d) / "suggestions.json"
         box.write_text(json.dumps({"entries": {"k": {"id": "ab12", "rule": "lock", "state": "open", "title": "lock refused", "count": 6, "first_seen": "2026-12-20"},
                                                "l": {"id": "cd34", "rule": "other", "state": "open"}, "m": {"id": "ef56", "rule": "lock", "state": "built"}}}))

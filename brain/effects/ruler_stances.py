@@ -48,7 +48,7 @@ def _soldier_spare(report):
 
 
 EFFECTS = [
-    {"action": "work_order", "what": "the season's own order is made", "within_days": 28, "check": _done},
+    {"action": "work_order", "when": lambda a, r: bool(a.get("stance")), "what": "the season's own order is made", "within_days": 28, "check": _done},
     {"action": "stance_bench", "what": "its bench job is taken first", "within_days": 5, "check": _bench},
 ]
 MEASURES = [
