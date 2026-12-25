@@ -393,7 +393,7 @@ end
 local function floor_levels(stair, hint, band, ceil_z)
     local reach = (band and band.extend) or PLAN_EXTEND
     local through, below, seen = {}, {}, {}
-    local reached = stair_reach(stair)      -- (0.109.4) not under a shut hatch (ai-builder-sites)
+    local reached = stair_reach(stair)      -- (0.109.4) not under a shut hatch (ai-builder-halls)
     local function take(z, extend)
         if seen[z] or (ceil_z and z > ceil_z) or z < 1 then return end
         seen[z] = true

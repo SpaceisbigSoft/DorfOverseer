@@ -693,28 +693,13 @@ function spine_first(stairs, plan, band)
     return stairs
 end
 
--- (0.109.4) f(z): can a dwarf stand on this level of the stairs? The AI's cavern way keeps a hatch shut over
--- its stair: a tombs level, a temple and the ruler's library were laid at x99 y160 z163 under it, none ever
--- dug (unreached_stairs_dropped keeps the column for its walked top). False only for a walk group no citizen
--- is in; none, or unread: as before.
-STAIR_REACHED_ON = true
-function stair_reach(stair)
-    local ok, groups = false, nil
-    if STAIR_REACHED_ON then ok, groups = pcall(citizen_groups) end
-    if not ok or type(groups) ~= 'table' or next(groups) == nil then return function() return true end end
-    return function(z)
-        local okg, g = pcall(walk_group, stair.x, stair.y, z)
-        return not okg or not g or g == 0 or groups[g] == true
-    end
-end
-
 -- One staircase's levels to try, in order: {z, extend}. Levels it passes
 -- through (nearest the dwarves first), then levels below its bottom. With a
 -- band: the band's levels first (nearest the target), the rest in that same
 -- order after; only_band leaves the rest out.
 function stair_levels(stair, band, only_band, may_extend)
     local through, below = {}, {}
-    local reached = stair_reach(stair)      -- (0.109.4) not under a shut hatch; no new steps under one either
+    local reached = stair_reach(stair)      -- (0.109.4: ai-builder-halls) not under a shut hatch; no new steps under one either
     for z = stair.z_bottom, stair.z_top do if reached(z) then table.insert(through, z) end end
     table.sort(through, function(a, b)
         return math.abs(a - stair.citizen_z) < math.abs(b - stair.citizen_z)

@@ -799,3 +799,18 @@ function place_hall(kind, dry_run, opts)
 
     return out({ok = false, rejected = true, done = true, stage = 'done', error = ('%s is finished'):format(HALL_KINDS[kind])})
 end
+
+-- (0.109.4) f(z): can a dwarf stand on this level of the stairs? The AI's cavern way keeps a hatch shut over
+-- its stair: a tombs level, a temple and the ruler's library were laid at x99 y160 z163 under it, none ever
+-- dug (unreached_stairs_dropped keeps the column for its walked top). False only for a walk group no citizen
+-- is in; none, or unread: as before.
+STAIR_REACHED_ON = true
+function stair_reach(stair)
+    local ok, groups = false, nil
+    if STAIR_REACHED_ON then ok, groups = pcall(citizen_groups) end
+    if not ok or type(groups) ~= 'table' or next(groups) == nil then return function() return true end end
+    return function(z)
+        local okg, g = pcall(walk_group, stair.x, stair.y, z)
+        return not okg or not g or g == 0 or groups[g] == true
+    end
+end
