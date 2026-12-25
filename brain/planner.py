@@ -773,6 +773,8 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
                                   "builds the fort from any staircase down that appears")
             wide = bool(memory.found_failure)
             action = {"type": "found_fort", "wide": True} if wide else {"type": "found_fort"}
+            if cfg.get("stairsite_on") is False and cfg.get("stairsite_ice_on") is False:
+                action["ice"] = False           # (0.112) no `site` to carry it (brain/stairsite.py)
             proposals.append(Proposal("found", action,
                                       f"a new fort with no staircase: dig the first stair shaft down from beside "
                                       f"{fd.get('near') or 'the dwarves'}"

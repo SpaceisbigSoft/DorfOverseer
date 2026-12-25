@@ -274,7 +274,8 @@ local function whose(z)
 end
 
 -- (0.112) Kept for one noble no more: rooms of it are two dwarves' (it can't be given), or it stood a year and nobody
--- asked for it. The rooms nobody has are anybody's then: another noble's, a household's.
+-- asked for it. The rooms nobody has are anybody's then: another noble's, a household's. (The first of them given away
+-- after that year holds the other three for nobody: whoever has it, the date alone decides.)
 KEPT_DAYS = 336
 local function let_out(p, zones)
     local one
@@ -285,7 +286,7 @@ local function let_out(p, zones)
     end
     local f = p and p.furnish_started
     local ok, now = pcall(GAME.tick)
-    if one or not ok or type(f) ~= 'table' or not tonumber(f.year) then return false end
+    if not ok or type(f) ~= 'table' or not tonumber(f.year) then return false end
     return now - (f.year * 403200 + (tonumber(f.tick) or 0)) >= KEPT_DAYS * 1200
 end
 

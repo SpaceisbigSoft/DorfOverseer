@@ -61,7 +61,9 @@ def _():
     assert kept(E) == [] and E.suite_view().unowned == 4
     W.unit(1)
     E.GAME.give(new[2], W.units[1])
-    assert len(kept(E)) == 3, "one has a room of it: the rest is his"
+    assert kept(E) == [], "one of its rooms given away after the year: the other three are not locked again"
+    lua.execute("NOW = 251 * 403200")
+    assert len(kept(E)) == 3, "within the year the rest is his"
 
 
 if __name__ == "__main__":
