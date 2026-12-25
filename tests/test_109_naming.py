@@ -154,7 +154,7 @@ def _():
     for bad in ("Raiders", "The Removed", "No specific orders", "red axes", "Red Axes Two", "Axes", "é7 é"):
         r = g.act("name_squad", squad_id=1, name=bad)
         assert r["ok"] is False and r["rejected"], (bad, r)
-    words = re.search(r"RIGHT_WORDS = \{(.*?)\}", (LUA_DIR / "ai-mission-send-steps.lua").read_text(encoding="utf-8")).group(1)
+    words = re.search(r"RIGHT_WORDS = \{(.*?)\}", (LUA_DIR / "ai-mission-send-steps.lua").read_text(encoding="utf-8"), re.S).group(1)
     ours = SRC[SRC.index("SCREEN_WORDS = {"):].split("}")[0]
     for w in re.findall(r"'([^']+)'", words):
         assert f"'{w.lower()}'" in ours, f"the mission screen's {w} is not kept out of squad names"
