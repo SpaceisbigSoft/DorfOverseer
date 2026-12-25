@@ -302,7 +302,8 @@ def _():
 
 @test("lua source: the change lasts the full-moon date; file sizes")
 def _():
-    src = (ROOT / "lua" / "ai-threats-actions.lua").read_text(encoding="utf-8")
+    src = ((ROOT / "lua" / "ai-threats-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-threats-cells.lua").read_text(encoding="utf-8"))
     assert "(ph == 27 or ph == 0)" in src
     for f in ("ai-threats-actions.lua", "ai-threats.lua"):
         assert len((ROOT / "lua" / f).read_bytes().replace(b"\r", b"")) < 60_000, f

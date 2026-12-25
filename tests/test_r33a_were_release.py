@@ -98,7 +98,8 @@ def _():
 @test("lua source: dead_only and all validated by the bridge and passed on; free() keeps the living's cells")
 def _():
     w = (ROOT / "lua" / "ai-bridge-actions-works.lua").read_text(encoding="utf-8")
-    act = (ROOT / "lua" / "ai-threats-actions.lua").read_text(encoding="utf-8")
+    act = ((ROOT / "lua" / "ai-threats-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-threats-cells.lua").read_text(encoding="utf-8"))
     assert "moon_cell: dead_only is true or false" in w and "moon_cell: all is true or false" in w
     assert "reserve = a.reserve == true}, a)" in w
     assert "if raw.dead_only == true then opts.dead_only = true end" in act

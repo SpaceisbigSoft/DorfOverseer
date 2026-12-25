@@ -111,7 +111,8 @@ def _():
     assert "were_cells = true}" in sites and "'^were%d+%((%d+)x(%d+)%)$'" in sites
     th = (LUA_DIR / "ai-threats.lua").read_text(encoding="utf-8")
     assert "out.were_cells = reqscript('ai-werecells').report(d.cells)" in th
-    ta = (LUA_DIR / "ai-threats-actions.lua").read_text(encoding="utf-8")
+    ta = ((LUA_DIR / "ai-threats-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (LUA_DIR / "ai-threats-cells.lua").read_text(encoding="utf-8"))
     assert "W().set_raised(wc, true, dry_run)" in ta and "W().set_raised(wc, false, dry_run)" in ta
     assert "for id in pairs(W().piece_ids()) do out[id] = true end" in ta
     for f in ("ai-werecells.lua", "ai-threats-actions.lua", "ai-threats.lua", "ai-bridge-catalog.lua",

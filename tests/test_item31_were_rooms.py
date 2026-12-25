@@ -118,7 +118,8 @@ def _():
 
 @test("lua source: in_zone takes only a plain table as a box (z.were threw on a DF zone); reserve checked; file sizes")
 def _():
-    act = (ROOT / "lua" / "ai-threats-actions.lua").read_text(encoding="utf-8")
+    act = ((ROOT / "lua" / "ai-threats-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-threats-cells.lua").read_text(encoding="utf-8"))
     body = act[act.index("local function in_zone("):act.index("function touches_zone")]
     assert "if type(z) == 'table' then return true end" in body and "if z.were then" not in act
     w = (ROOT / "lua" / "ai-bridge-actions-works.lua").read_text(encoding="utf-8")

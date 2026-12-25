@@ -1194,7 +1194,7 @@ PART_LOCALS = {U = U, report_citizens = report_citizens, report_units = report_u
 -- (r8) The rest of the threats lives in parts beside this file
 -- (ai-threats-<part>.lua): survey (the cavern openings and their seal's
 -- state, who keeps the dwarves from drink and food, survey() itself),
--- actions (fire_guard, the prisoners' room, the moon cell) and seal
+-- actions (fire_guard, the prisoners' room), cells ((0.112) moon_cell) and seal
 -- (0.105.119: seal_cavern, the fire breathers). Each runs in this module's
 -- own environment, so its names stay reqscript('ai-threats').name for the
 -- bridge and the other modules, and a test's swap (T.survey = ...) reaches every part. They load in this
@@ -1203,7 +1203,7 @@ PART_LOCALS = {U = U, report_citizens = report_citizens, report_units = report_u
 -- restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'survey', 'actions', 'seal'}
+PARTS = {'survey', 'actions', 'cells', 'seal'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
 PART_VERSIONS = {['ai-threats'] = '0.110.0'}   -- (0.105.26) bumped with BRIDGE_VERSION

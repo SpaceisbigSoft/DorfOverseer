@@ -134,7 +134,8 @@ def _():
 
 @test("X1 lua source: a release with nobody let out and only errors or kept says no_effect (ok kept)")
 def _():
-    act = (ROOT / "lua" / "ai-threats-actions.lua").read_text(encoding="utf-8")
+    act = ((ROOT / "lua" / "ai-threats-actions.lua").read_text(encoding="utf-8") + "\n"
+            + (ROOT / "lua" / "ai-threats-cells.lua").read_text(encoding="utf-8"))
     i = act.index("out.no_effect = true")
     blk = act[i - 400:i]
     assert "release and not dry_run and #out.released == 0 and (out.dead or 0) == 0 and (out.errors or out.kept)" in blk
