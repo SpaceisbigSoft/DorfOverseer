@@ -106,7 +106,7 @@ function shaft_judge(c, w, opts)
     local mobile = (c.flier == true) or (c.climber ~= false)
     local reach
     if c.flier == true then
-        reach = math.max(SHAFT_NEAR, c.need or 0)       -- (0.110 2.1) a great one: as far as it goes in two looks
+        reach = SHAFT_NEAR
     elseif mobile then
         reach = SHAFT_CLIMB
     else
@@ -186,6 +186,12 @@ local function feature_at(x, y, z)
     return nil
 end
 
+-- (0.110 2.1) ai-shaft-reach while its switch is on, else nil
+function reach_module()
+    local ok, m = pcall(function() local r = reqscript('ai-shaft-reach'); return r.on() and r end)
+    return ok and m or nil
+end
+
 -- The worst danger for each well: {[i] = {u, v}} (v: shaft_judge's verdict),
 -- the nearest one, one in the shaft first. wells: {x, y, z, hz, shut}.
 function shaft_threats(wells)
@@ -194,6 +200,7 @@ function shaft_threats(wells)
         if w.cave == nil then w.cave = feature_at(w.x, w.y, w.hz - 1) or feature_at(w.x, w.y, w.hz) or false end
     end
     local dry = SHAFT_WATCH.dry == true
+    local reach = not dry and reach_module() or nil        -- (short of water: only a danger near the opening counts)
     for _, u in ipairs(df.global.world.units.active) do
         pcall(function()
             if not dfhack.units.isActive(u) or dfhack.units.isDead(u) or dfhack.units.isCitizen(u, true) then return end
@@ -203,14 +210,10 @@ function shaft_threats(wells)
             local okt, tame = pcall(dfhack.units.isTame, u)
             if okt and tame then return end
             local danger = dfhack.units.isDanger(u)
-            if not (danger or hostile_wild(u)) then return end
             local okg, great = pcall(dfhack.units.isGreatDanger, u)
+            if not (danger or (reach and okg and great) or hostile_wild(u)) then return end
             local c = {x = u.pos.x, y = u.pos.y, z = u.pos.z, great = (okg and great) or nil,
                        flier = unit_flies(u)}
-            if c.great and c.flier then                   -- (0.110 2.1) ai-shaft-reach, nil when it is off
-                local okr, n = pcall(function() return reqscript('ai-shaft-reach').need(u, true) end)
-                c.need = okr and n or nil
-            end
             local uf, asked
             for i, w in ipairs(wells) do
                 if c.z < w.hz then
@@ -225,6 +228,11 @@ function shaft_threats(wells)
                     end
                 end
                 local v = shaft_judge(c, w, {shut = w.shut, dry = dry})
+                -- (0.110 2.1) a great beast that could be at the hatch within two looks, though out of the ranges above
+                if not v and reach and c.great then
+                    local r = reach.row(u, w, w.shut)
+                    if r and r.near then v = {d = r.d, mobile = true, great = true, reach = r.need, by_reach = true} end
+                end
                 if v then
                     v.flier = c.flier or nil
                     v.climber = (c.climber == true) or nil
@@ -268,12 +276,15 @@ local function shaft_watch_tick()
     SHAFT_WATCH.timer = nil
     if not SHAFT_WATCH.on then return end
     -- (0.105.48, K3) halted: no hatch shut; looked at again later
-    if ai_halted() then
+    -- (0.110 2.1) but with the hatches going by reach they stand open while a great beast lives far off (the layer
+    -- guard had them shut before the halt): one that comes still finds them shut. Nothing is opened.
+    local halted = ai_halted()
+    if halted and not reach_module() then
         SHAFT_WATCH.halted = true
         SHAFT_WATCH.timer = dfhack.timeout(SHAFT_WATCH_TICKS, 'ticks', shaft_watch_tick)
         return
     end
-    SHAFT_WATCH.halted = nil
+    SHAFT_WATCH.halted = halted or nil
     local ok, err = pcall(function()
         local wells = {}
         local data = watch_projects(SHAFT_WATCH)      -- (K48-K4b, A4 17) not decoded every beat
@@ -295,6 +306,7 @@ local function shaft_watch_tick()
         local hits = shaft_threats(wells)
         for i, hit in pairs(hits) do
             local w = wells[i]
+            if halted and not (hit.v and hit.v.great) then goto next_hit end
             local g = gate_mem(w.id)
             g.seen = now
             local okw, tw = pcall(function() return os.time() end)
@@ -317,13 +329,14 @@ local function shaft_watch_tick()
                 SHAFT_WATCH.last = {project_id = w.id, tick = df.global.cur_year_tick, year = df.global.cur_year,
                                     unit = hit.u and hit.u.id or nil}
             end
+            ::next_hit::
         end
         -- (K48-K4) the watcher opens what it (or well_shaft, for a danger)
         -- shut, once no danger is judged near and the hold has run out: with
         -- the brain stopped the wells no longer stay shut for good. Never a
         -- given-up shaft, one the brain shut for its own reason, or one with
         -- a citizen on its shut hatch.
-        for i, w in ipairs(wells) do
+        for i, w in ipairs(halted and {} or wells) do
             local sg = w.p.shaft_gate
             -- (K48-K4b) a gate shut with no mark at all (0.105.47's watcher shut
             -- without one, or a new gate built shut) and no danger near: adopted,
@@ -365,6 +378,7 @@ function well_lids(probe, data)
     OFFSET = elevation_offset()
     local out = {}
     data = data or load_projects()      -- (13c) projects_report passes its own
+    local greats, greats_read
     for _, p in ipairs(data.list) do
         local st = p.shaft_stairs
         if shaft_kept(p) then
@@ -458,11 +472,13 @@ function well_lids(probe, data)
                                         pos = {x = u.pos.x, y = u.pos.y, z = u.pos.z},
                                         d = v.d, reach = v.reach, great = v.great, flier = v.flier,
                                         climber = v.climber, mobile = v.mobile and true or false,
-                                        in_shaft = v.in_shaft}
+                                        in_shaft = v.in_shaft, by_reach = v.by_reach}
                     end
                     -- (0.110 2.1) every great beast of the layer against the time the hatch needs
                     local okr, rv = pcall(function()
-                        return reqscript('ai-shaft-reach').verdict({x = an.x, y = an.y, z = p.z, hz = shaft_bottom(p)}, shut)
+                        local R = reqscript('ai-shaft-reach')
+                        if not greats and R.on() then greats, greats_read = R.greats() end       -- (one walk a report)
+                        return R.verdict({x = an.x, y = an.y, z = p.z, hz = shaft_bottom(p)}, shut, {greats = greats, read = greats_read})
                     end)
                     if okr then r.reach = rv end
                     if shut then

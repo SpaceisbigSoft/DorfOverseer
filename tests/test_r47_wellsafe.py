@@ -121,11 +121,13 @@ def _():
     assert [x.action for x in p] == [{"type": "well_safety"}], [x.action for x in p]
     assert "door at the fort end" in p[0].reason and "watcher" in p[0].reason
     m = Memory()
-    s["well_safety"]["log"] = [{"tick": 500, "kind": "beside_shaft", "text": "Urist stands beside cavern well 7's open shaft"},
+    # (0.110) one beside an open shaft is no news any more (300 lines a night): the bridge's log alone keeps it
+    s["well_safety"]["log"] = [{"tick": 500, "kind": "in_shaft", "text": "Urist stands beside cavern well 7's open shaft"},
+                               {"tick": 550, "kind": "beside_shaft", "text": "Bembul stands beside cavern well 7's open shaft"},
                                {"tick": 600, "kind": "level", "text": "dug up to z64"}]
     p, n = [], []
     planner_wellsafe._well_safety_rule(s, CFG, p, n, m)
-    assert any("Urist stands beside" in x for x in n) and not any("z64" in x for x in n), n
+    assert any("Urist stands beside" in x for x in n) and not any("z64" in x or "Bembul" in x for x in n), n
     p, n = [], []
     planner_wellsafe._well_safety_rule(s, CFG, p, n, m)          # seen: not said again
     assert not any("Urist" in x for x in n), n

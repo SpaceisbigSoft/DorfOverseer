@@ -112,6 +112,8 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
             # (r1 g3) a refusal for a full slot list says nothing of the water
             # (the cavern well now follows any other refusal)
             memory.extra_well_failure = str(r.get("error") or "refused")[:300]
+    elif t == "place_well" and a.get("other_layer"):
+        pass                                     # (0.110) planner_wells_layers keeps its own: no word on the first cavern
     elif t == "place_well" and a.get("filled"):
         # (r2 h2) the winter cistern: its refusal says nothing of an ordinary
         # well or a cavern well (their waits hang on those)

@@ -467,6 +467,22 @@ function filled_well_ready(f, now)
     return f.depth >= FILL_FULL or (now == true and f.depth >= FILL_MIN) or f.days >= FILL_DAYS_MAX
 end
 
+-- (0.110 2.1) The bucket tanks' zones: `want` false: none kept filled any more (the reserve gives the water, the
+-- haulers go back to work; the wells stand and give what is in them), true: filled again. How many changed.
+function filled_wells_keep(want, count_only)
+    local n = 0
+    pcall(function()
+        for _, b in ipairs(df.global.world.buildings.other.ANY_ZONE) do
+            if b.type == df.civzone_type.Pond and b.name == FILLED_WELL_ZONE
+                    and (b.zone_settings.pond.flag.keep_filled and true or false) ~= want then
+                if not count_only then b.zone_settings.pond.flag.keep_filled = want end
+                n = n + 1
+            end
+        end
+    end)
+    return n
+end
+
 -- A cistern that never filled, given up for a new one: its pond zone no longer
 -- kept filled (one hauler's trips for nothing, for years), its well left alone.
 function filled_well_stop_old()
@@ -485,6 +501,26 @@ function filled_well_stop_old()
     return n
 end
 
+-- (0.110 2.1) the cavern (the block's map feature) a tile lies in, or nil
+function cavern_feature(x, y, z)
+    local ok, f = pcall(function() return dfhack.maps.getTileBlock(x, y, z).global_feature end)
+    return ok and type(f) == 'number' and f >= 0 and f or nil
+end
+
+-- The caverns the standing cavern wells draw from: {[feature] = true}, and how many.
+function caverns_used(data)
+    local out, n = {}, 0
+    for _, p in ipairs(data.list) do
+        if p.kind == 'well' and p.phase ~= 'cancelled' and type(p.shaft) == 'table' and #p.shaft > 0 then
+            local a, low = anchor_of(p), p.shaft[1]
+            for _, z in ipairs(p.shaft) do low = math.min(low, z) end
+            local f = cavern_feature(a.x, a.y, low - 1) or cavern_feature(a.x, a.y, low)
+            if f and not out[f] then out[f], n = true, n + 1 end
+        end
+    end
+    return out, n
+end
+
 -- (0.107.4) no verdict (ai-well-safety not loaded, or it threw) is no permission to
 -- dig into a cavern: nil when place_gate answered, else the refusal.
 local function no_verdict(gate, asked)
@@ -494,6 +530,17 @@ local function no_verdict(gate, asked)
 end
 
 function place_well(params, now, dry_run)
+    if not (params.cavern and params.other_layer) then return place_well_in(params, now, dry_run) end
+    local used, n = caverns_used(load_projects())
+    if n == 0 then return {ok = false, rejected = true, error = 'no cavern well stands: no other layer to look for'} end
+    CAVERN_USED = used
+    local ok, r = pcall(place_well_in, params, now, dry_run)
+    CAVERN_USED = nil
+    if not ok then error(r, 0) end
+    return r
+end
+
+function place_well_in(params, now, dry_run)
     OFFSET = elevation_offset()
     local data = load_projects()
     local open = open_projects(data)
@@ -527,7 +574,8 @@ function place_well(params, now, dry_run)
         -- (0.105.24) a cavern well given up because the game wouldn't place
         -- the well over its dug shaft (C, F) is taken up again first, with a
         -- floor dug beside the shaft's top: no second shaft into the cavern
-        local okr, rv = pcall(revive_cavern_well, data, pri, dry_run)
+        local okr, rv
+        if not CAVERN_USED then okr, rv = pcall(revive_cavern_well, data, pri, dry_run) end      -- (0.110: that one is in the old layer)
         if okr and rv then return rv end
         gate, asked = well_safety_call('place_gate', data, params, now)
         refuse = no_verdict(gate, asked) or gate.reject
@@ -538,7 +586,7 @@ function place_well(params, now, dry_run)
         -- (0.105.4 review) a "no spot" kept since the last survey: not searched again
         -- (third review: the near box's save counts as a survey, near_tick)
         local okw, wl = pcall(function() return reqscript('ai-water').last() end)
-        local stamp = ('%s/%s'):format(okw and type(wl) == 'table' and tostring(wl.near_tick or wl.tick) or '-', tostring(params.gallery))
+        local stamp = ('%s/%s'):format(okw and type(wl) == 'table' and tostring(wl.near_tick or wl.tick) or '-', tostring(params.gallery) .. (CAVERN_USED and '/other' or ''))
         local today = type(now) == 'table' and ((tonumber(now.year) or 0) * 403200 + (tonumber(now.tick) or 0)) // 1200 or nil
         local c = CAVERN_NO_SPOT
         if c and c.stamp == stamp and today and c.day and today >= c.day and today - c.day < CAVERN_NO_SPOT_DAYS then

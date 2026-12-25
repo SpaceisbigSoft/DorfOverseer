@@ -229,7 +229,8 @@ def _():
     got = {k.split(":")[0] for k in a.split()}
     funcs = {k.split(":")[0] for k in a.split() if k.endswith(":function") and k != "OPEN_SHAPE:function"}
     # (0.107.2 y2) the small winter cistern filled before its well
-    new = {"WELLS_PART_LOCALS", "FILLED_WELL_TILES_MAX", "FILL_FULL", "FILL_MIN", "FILL_DAYS_MAX"}
+    new = {"WELLS_PART_LOCALS", "FILLED_WELL_TILES_MAX", "FILL_FULL", "FILL_MIN", "FILL_DAYS_MAX",
+           "WELL_OTHER_DROP"}        # (0.110 2.1) a well into another cavern layer
     assert got - funcs - new == set(OLD_GLOBALS.split()), \
         sorted((got - funcs - new) ^ set(OLD_GLOBALS.split()))
     # every global function of the one file, counted (45, and OPEN_SHAPE) and the ones other modules call by name
@@ -238,7 +239,8 @@ def _():
     # ((0.105.116 item28) 48: filled_well_exit, filled_well_occupant, filled_well_stair_near: the cistern's way out)
     # ((0.105.119 item39) 49: shaft_lever_spot_for, the lever's spot for the watch part's report)
     # ((0.107.2 y2) 53: filled_well_small, filled_well_filling, filled_well_ready, filled_well_stop_old)
-    assert len(funcs) == 53, len(funcs)
+    # ((0.110 2.1) 58: reach_module, filled_wells_keep, cavern_feature, caverns_used, place_well_in)
+    assert len(funcs) == 58, len(funcs)
     for fn in ("water_below", "find_well_spot", "find_shore_well_spot", "find_cavern_well_spot",
                "find_gallery_well_spot", "designate", "shaft_gate_state", "well_shaft_step", "hostile_wild",
                "shaft_judge", "shaft_threats", "shaft_watch_start", "well_lids", "seal_well_stairs",

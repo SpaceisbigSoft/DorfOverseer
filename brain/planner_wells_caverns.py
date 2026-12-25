@@ -62,7 +62,8 @@ def _frost_wells(s: dict) -> list:
         # (r2 h2) a winter cistern (a pond zone on the well) with under 3/7 of
         # water: the bucket comes up empty (a well needs 3/7), so it is dry yet
         d = w.get("depth")
-        if (w.get("pond") and w.get("water") == "water" and isinstance(d, int) and not isinstance(d, bool)
+        # (0.110) any well's: a lake fallen to 2/7 gives no more than a tank that low
+        if (w.get("water") == "water" and isinstance(d, int) and not isinstance(d, bool)
                 and d < WELL_MIN_DEPTH):
             w = dict(w, water="dry", shallow=True)
         out.append(w)
@@ -286,13 +287,15 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
                                      shaft_switch_expect)
     guard = shaft_layer_guard(s, gates)
     # (0.110 2.1) but not a shaft whose hatch is shut before any beast of its cavern could be at it
-    from planner_shaft_reach import reach_release, reach_switch, reach_words
+    from planner_shaft_reach import reach_clear, reach_on, reach_release, reach_switch, reach_thirst, reach_words
     freed, reach_set = reach_release(gates, guard), reach_switch(gates)
     # (item2 follow-up) each guarded shaft a Switch: shut at once, opened no
     # sooner than its real-time hold after (C 29 Nov: shut 23:08:58, opened 42 s later)
-    switches = shaft_switches(s, memory, live, guard)
+    # (0.110 2.1) not one no beast can reach: its margin is in tiles and the bridge holds it a day
+    switches = shaft_switches(s, memory, [x for x in live if not (reach_on() and reach_clear(x))], guard)
     linked = [x for x in live if x.get("gate") in ("open", "closed", "pulling")]
-    lethal = shaft_thirst_lethal(s) if (short and guard) else ""
+    lethal = (shaft_thirst_lethal(s) or reach_thirst(s)) if (short and guard) else ""
+    far_beast = lambda x: _d(x.get("watch_near")).get("by_reach") is True      # it could come in time, it isn't at the opening
     spare = None
     if lethal:
         def water_from(x: dict) -> bool:
@@ -301,13 +304,14 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
             wn = _d(x.get("watch_near"))
             return x.get("gate") == "open" or (x in shut_now and (not wn or shaft_far_walker(wn)))
         if not any(water_from(x) for x in linked):
-            cands = [x for x in linked if x.get("project_id") in guard and not _d(x.get("watch_near"))]
+            cands = [x for x in linked if x.get("project_id") in guard and (not _d(x.get("watch_near")) or far_beast(x))]
             pool = [x for x in cands if x.get("gate") == "open"] or cands
             if pool:
                 spare = max(pool, key=lambda x: guard_distance(x, guard[x["project_id"]]))
     keep = sorted(x["project_id"] for x in linked if x.get("project_id") in guard and x is not spare)
     to_shut = [x for x in gates if x.get("gate") in ("open", "pulling")
-               and (_d(x.get("watch_near")) or x.get("cancelled") or x.get("project_id") in keep)]
+               and ((_d(x.get("watch_near")) and not (x is spare and far_beast(x))) or x.get("cancelled")
+                    or x.get("project_id") in keep)]
     if to_shut:
         near = next((_d(x.get("watch_near")) for x in to_shut if _d(x.get("watch_near"))), None)
         kept = [x for x in to_shut if x.get("project_id") in keep and not _d(x.get("watch_near"))]
@@ -334,7 +338,7 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
         return
     opens, far, held, guarded = [], [], [], []
     for x in shut_now:
-        near = _d(x.get("watch_near"))
+        near = {} if x is spare and far_beast(x) else _d(x.get("watch_near"))
         hold = x.get("shut_hold") or 0
         if x.get("project_id") in keep:
             guarded.append(x)
@@ -374,7 +378,8 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list,
             notes.append(f"the cavern well's shaft is shut while {words} is near: still counted as a well, "
                          "opened again once it has been away a while")
     act = {"type": "well_shaft", "close": False}
-    want_dry = bool(short) and bool(far or (opens and any((x.get("shut_hold") or 0) > 0 for x in opens)))
+    want_dry = bool(short) and bool(far or (opens and any((x.get("shut_hold") or 0) > 0 for x in opens))
+                                    or (spare is not None and (dry_on or far_beast(spare))))
     if want_dry != dry_on and (want_dry or not short):
         act["dry"] = want_dry
     if keep:

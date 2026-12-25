@@ -103,10 +103,14 @@ def kept(p):
 def _():
     m = Memory()
     shut_all(m)
+    heard = []
     for k in range(1, SHAFT_GUARD_HOLD_S // 30):
         p, notes = cycle(state(gates(), tick=T0 + 3000 * k, wall=42.0 * k), m)
         assert kept(p), (k, [(x.action, x.reason) for x in p])
-        assert any("The Acrid Beaches" in n and "out of sight" in n for n in notes), notes
+        heard += [n for n in notes if "The Acrid Beaches" in n and "out of sight" in n]
+    # (0.110) said once a shaft and month, no longer every cycle (A: 283 times in one night)
+    months = SHAFT_GUARD_HOLD_S // 30 * 3000 // (28 * TICKS_PER_DAY) + 1
+    assert len(WELLS) <= len(heard) <= len(WELLS) * months, len(heard)
     assert str(BEAST) in m.shaft_beasts["beasts"]
 
 
@@ -114,10 +118,12 @@ def _():
 def _():
     m = Memory()
     shut_all(m)
+    heard = []
     for k, w in enumerate((42.0, 300.0, 2 * SHAFT_GUARD_HOLD_S, 3 * SHAFT_BEAST_CLEAR_S), start=1):
         p, notes = cycle(state(gates(), tick=T0 + 3000 * k, wall=w, threats=[acrid_seen()]), m)
         assert kept(p), (w, [(x.action, x.reason) for x in p])
-        assert any("seen in Cavern1" in n for n in notes), notes
+        heard += [n for n in notes if "seen in Cavern1" in n]
+    assert len(heard) == len(WELLS), heard                 # (0.110) once a shaft, not every cycle
 
 
 @test("dead (a death event): forgotten, the shafts held the Switch's real-time hold, then opened once")
