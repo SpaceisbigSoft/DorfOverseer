@@ -291,7 +291,7 @@ def _():
 @test("too little digging on one side: told, not guessed")
 def _():
     ev = SF.FakeSlot("ruler_scripted").ruler()
-    ev["dig"].update({"with": 1.0, "days_with": 4.0})
+    ev["dig"]["levels"].update({"with": 1.0, "days_with": 4.0, "tiles_with": 4})
     got = judged("ruler_scripted", ev)
     assert got[0] == "pass" and "can't be told from this run alone" in " ".join(got[1]), got
 

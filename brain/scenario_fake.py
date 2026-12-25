@@ -135,7 +135,10 @@ class FakeSlot:
                 "steps": {"sent": {"start_project": s["sent"]} if on and s["sent"] else {}, "refused": {}, "refused_n": 0,
                           "ruler_finished": 1 if on else 0, "fort_finished": 5},
                 "dig": {"with": s["dig_with"] if on else None, "without": 32.0, "days_with": 40.0 if on else 0.0, "days_without": 90.0,
-                        "all": 31.0, "ruler": 8.0 if on else None, "ruler_days": 40.0 if on else 0.0},
+                        "all": 31.0, "ruler": 8.0 if on else None, "ruler_days": 40.0 if on else 0.0,
+                        "levels": {"with": s["dig_with"] if on else None, "without": 32.0, "days_with": 40.0 if on else 0.0, "days_without": 90.0,
+                                   "tiles_with": round(40 * s["dig_with"]) if on else 0, "tiles_without": 2880},
+                        "shafts": {"with": None, "without": None, "days_with": 0.0, "days_without": 0.0, "tiles_with": 0, "tiles_without": 0}},
                 "times": {"call": {"cycles": 20, "held_ms": 6.0, "held_ms_max": 12.0, "gap_s": 9.0, "gap_s_max": s["stall"]},
                           "none": {"cycles": 60, "held_ms": 5.0, "held_ms_max": 11.0, "gap_s": 8.5, "gap_s_max": 15.0}}}
 

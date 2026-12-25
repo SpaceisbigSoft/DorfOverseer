@@ -67,6 +67,8 @@ SCENARIOS: dict[str, dict] = {
 # the judges' numbers
 DIG_DAYS = 10           # days of the fort's own digging wanted on each side before its pace is compared
 SLOWED = 0.5            # in one run (a fort's digs differ by themselves): only under half the pace is a fail
+SHAFTS = ("well",)      # (0.109.5) dug one tile after another, the rest held till then
+SHAFT_TILES = 10        # tiles a shaft would have moved by itself beside the ruler's dig, before its pace is judged
 PAIR_SLOWED = 0.8       # against the pair
 ROWS_MIN = 5            # cycles with a call out, and without, before their times are compared
 HELD_MS = 50            # contract: nothing of the ruler's holds a cycle longer; here the middle one, over that without a call
@@ -196,8 +198,12 @@ def _mid(v: list):
 
 def pace(rows: list[dict]) -> dict:
     """Tiles a day the fort's own projects dug, while the ruler's was being dug too ("with") and while it
-    was not, over the days on which the fort had one to dig; the ruler's own beside them."""
-    days, tiles = {"with": 0.0, "without": 0.0}, {"with": 0, "without": 0}
+    was not, over the days on which the fort had one to dig; the ruler's own beside them.
+    (0.109.5) "levels" and "shafts" hold the same apart: a well's shaft gives its miner one tile at a time, a hall
+    a hundred, and days with only a shaft open are no measure of days with a hall (the bench, 24 Dec)."""
+    kinds = ("any", "levels", "shafts")
+    days = {k: {"with": 0.0, "without": 0.0} for k in kinds}
+    tiles = {k: {"with": 0, "without": 0} for k in kinds}
     own_days, own = 0.0, 0
     for a, b in zip(rows, rows[1:]):
         try:
@@ -205,30 +211,38 @@ def pace(rows: list[dict]) -> dict:
             if not 0 < gone <= 3:
                 continue                     # an older save, or days nobody saw
             after = {p["id"]: p for p in b["open"]}
-            got, any_dig = {True: 0, False: 0}, {True: False, False: False}
+            got, his, his_dig = {}, 0, False
             for p in a["open"]:
                 if p["phase"] != "dig" or not p["total"] or p["dug"] >= p["total"]:
                     continue
-                q, mine = after.get(p["id"]), p["ruler"]
-                any_dig[mine] = True
+                q, n = after.get(p["id"]), 0
                 if q is not None:
                     now = q["dug"] if q["phase"] == "dig" else p["total"]      # (furnished since: all of it is dug)
-                    got[mine] += max(0, now - p["dug"])
+                    n = max(0, now - p["dug"])
+                if p["ruler"]:
+                    his, his_dig = his + n, True
+                else:
+                    for k in ("any", "shafts" if p.get("kind") in SHAFTS else "levels"):
+                        got[k] = got.get(k, 0) + n
         except (KeyError, TypeError):
             continue
-        if any_dig[True]:
-            own_days, own = own_days + gone, own + got[True]
-        if any_dig[False]:
-            k = "with" if any_dig[True] else "without"
-            days[k] += gone
-            tiles[k] += got[False]
-    every = days["with"] + days["without"]
+        if his_dig:
+            own_days, own = own_days + gone, own + his
+        side = "with" if his_dig else "without"
+        for k, n in got.items():
+            days[k][side] += gone
+            tiles[k][side] += n
 
     def per(n, d):
         return round(n / d, 1) if d else None
-    return {"with": per(tiles["with"], days["with"]), "without": per(tiles["without"], days["without"]),
-            "days_with": round(days["with"], 1), "days_without": round(days["without"], 1),
-            "all": per(sum(tiles.values()), every), "ruler": per(own, own_days), "ruler_days": round(own_days, 1)}
+
+    def sides(k):
+        d, t = days[k], tiles[k]
+        return {"with": per(t["with"], d["with"]), "without": per(t["without"], d["without"]),
+                "days_with": round(d["with"], 1), "days_without": round(d["without"], 1)}
+    return {**sides("any"), "all": per(sum(tiles["any"].values()), sum(days["any"].values())),
+            "ruler": per(own, own_days), "ruler_days": round(own_days, 1),
+            **{k: {**sides(k), "tiles_with": tiles[k]["with"], "tiles_without": tiles[k]["without"]} for k in kinds[1:]}}
 
 
 def held_back(rows: list[dict]) -> dict:
@@ -329,12 +343,26 @@ def results_words(ev: dict) -> str:
 
 
 def dig_words(d: dict) -> tuple[bool | None, str]:
-    """(did the ruler's dig leave the fort's its pace, or None: not to be told; in words)."""
-    if min(d["days_with"], d["days_without"]) < DIG_DAYS or not d["without"]:
-        return None, (f"whether its dig slowed the fort's can't be told from this run alone ({d['days_with']:g} days of the "
-                      f"fort's digging beside it, {d['days_without']:g} without): compare it with {OFF}")
-    words = f"the fort's own digs: {d['with']:g} tiles a day beside the ruler's, {d['without']:g} without"
-    return d["with"] >= SLOWED * d["without"], words
+    """(did the ruler's dig leave the fort's its pace, or None: not to be told; in words).
+    (0.109.5) Like against like: the fort's levels against its levels, its shafts against its shafts; either
+    under half its pace is a slowdown. A shaft moves a tile in weeks by itself: it is judged once SHAFT_TILES were due."""
+    kept, words = None, []
+    for k, name in (("levels", "levels"), ("shafts", "well shafts")):
+        r = d[k]
+        n, m, was, now = r["days_with"], r["days_without"], r["tiles_without"], r["tiles_with"]
+        if not n and not m:
+            continue
+        said = f"{name} {now} tiles in {n:g} days beside the ruler's, {was} in {m:g} without"
+        if min(n, m) < DIG_DAYS or not was or (k == "shafts" and was / m * n < SHAFT_TILES):
+            words.append(said + " (too little to judge)")
+            continue
+        ok = now / n >= SLOWED * was / m
+        kept = ok if kept is None else kept and ok
+        words.append(said + f" ({now / n:.1f} and {was / m:.1f} a day)")
+    if kept is None:
+        return None, (f"whether its dig slowed the fort's can't be told from this run alone ({'; '.join(words) or 'the fort dug nothing'}): "
+                      f"compare it with {OFF}")
+    return kept, "the fort's own digs: " + "; ".join(words)
 
 
 def danger_words(ev: dict) -> str:
@@ -433,7 +461,7 @@ KINDS = {"ruler": _ruler, "hang": _hang}
 # (key, words, which way is better), after scenario_health.ROWS, for a ruler scenario's result only
 ROWS = [
     ("fort_finished", "levels the fort's own rules finished", 1), ("ruler_finished", "  the ruler's", 1),
-    ("dig_day", "tiles a day the fort's own digs moved", 1), ("dig_with", "  beside the ruler's dig", 1),
+    ("dig_day", "tiles a day the fort's own digs moved", 1), ("dig_with", "  its levels (no well shafts) beside the ruler's dig", 1),
     ("dig_without", "  without it", 0), ("ruler_dig_day", "  the ruler's own dig", 0),
     ("leases", "the ruler's leases", 0), ("lease_results", "  how they ended", 0),
     ("ruler_steps", "its steps the game took", 0), ("ruler_refused", "  refused", -1),
@@ -446,8 +474,8 @@ def numbers(ev: dict) -> dict:
     t, d, s = ev["times"], ev["dig"], ev["steps"]
     longest = [x for x in (t["call"]["held_ms_max"], t["none"]["held_ms_max"]) if x is not None]
     more = max(("call", "none"), key=lambda k: t[k]["cycles"])
-    return {"fort_finished": s["fort_finished"], "ruler_finished": s["ruler_finished"], "dig_day": d["all"], "dig_with": d["with"],
-            "dig_without": d["without"], "ruler_dig_day": d["ruler"], "leases": len(ev["opened"]),
+    return {"fort_finished": s["fort_finished"], "ruler_finished": s["ruler_finished"], "dig_day": d["all"], "dig_with": d["levels"]["with"],
+            "dig_without": d["levels"]["without"], "ruler_dig_day": d["ruler"], "leases": len(ev["opened"]),
             "lease_results": dict(Counter(str(r["result"]) for r in ev["closed"])), "ruler_steps": sum(s["sent"].values()),
             "ruler_refused": s["refused_n"], "ruler_ms": t[more]["held_ms"], "ruler_ms_max": max(longest, default=None),
             "tokens": ev["tokens"], "answers": ev["answers"]}
