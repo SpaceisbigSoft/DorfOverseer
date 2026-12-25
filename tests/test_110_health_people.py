@@ -359,9 +359,75 @@ def rest(**cfg):
 
 @test("soldiers: A's own summer 258: 26 long to train, more lack friends, drink or prayer: a squad rests (it never did)")
 def _():
-    got = rest(health_soldiers_on=True)
+    got = rest()
     assert [p.rule for p in got] == ["war_leisure"], got
-    assert rest() == []      # (off until it is whole)
+    assert rest(health_soldiers_on=False) == []
+
+
+def three(*routines, **more):
+    s = real()
+    s["military"]["squads"] = [{"id": i, "name": f"S{i}", "members": 5, "routine": r, **more.get(f"q{i}", {})} for i, r in enumerate(routines, 1)]
+    return s
+
+
+def order(sid, routine, prio=4):
+    return Proposal("train", {"type": "squad_routine", "squad_id": sid, "routine": routine}, "x", prio)
+
+
+@test("soldiers: crafting missed by most, no squad short of company: the one longest without a month off rests, one in three")
+def _():
+    import planner_off_duty as OD
+    s = real()
+    assert OD.worst_need(s) == ("CraftObject", 40)
+    for row in s["society"]["recreation"]["squads"].values():
+        row.update(short=0, short_np=0)
+    s["needs"]["needs"]["MartialTraining"]["badly_soldiers"] = 0
+    global REAL
+    keep, REAL = REAL, s
+    try:
+        got = rest()
+        assert len(got) == 1 and "badly miss CraftObject" in got[0].reason and "another squad trains" in got[0].reason, got
+        assert rest(health_soldiers_on=False) == []
+        s["needs"]["needs"]["MartialTraining"]["badly_soldiers"] = 41        # more long to train
+        assert rest() == []
+    finally:
+        REAL = keep
+
+
+@test("off duty, one owner: one routine a squad, no rest under an order or in a danger, the last squad trains on; back to training always")
+def _():
+    import planner_off_duty as OD
+    con = "Constant training"
+
+    def left(s, *ps, **kw):
+        ps, notes = list(ps), []
+        OD.settle(s, PLANNER_CONFIG, ps, notes, kw.get("danger", False), kw.get("all_may", False))
+        assert bool(notes) == kw.get("said", True), notes
+        return [(p.action.get("squad_id"), p.action.get("routine")) for p in ps]
+    assert left(three(con, con), order(1, "Ready"), order(1, con, 2)) == [(1, con)]
+    assert left(three(con, con, con, q1={"orders": 1}, q2={"sheltering": True}), *[order(i, "Ready") for i in (1, 2, 3)]) == [(3, "Ready")]
+    assert left(three(con, "Ready"), order(1, "Ready"), order(2, con), danger=True) == [(2, con)]
+    assert left(three(con, "Ready"), order(1, "Ready")) == []
+    assert left(three(con, "Ready"), order(1, "Ready"), order(2, con), said=False) == [(1, "Ready"), (2, con)]
+    assert left(three(con, con), order(1, "Off duty"), order(2, "Off duty"), all_may=True, said=False) == [(1, "Off duty"), (2, "Off duty")]
+    assert OD.off_squads(three("Ready", con, "Off duty", q3={"ai_orders": "x"}), PLANNER_CONFIG) == {1: 5}
+
+
+@test("no shell, water to fish in and no fishery: one is built, once, in its turn; a mood that asks for a shell gets it at once")
+def _():
+    def ask_shell(shops=None, water=5, raw=0, props=(), **cfg):
+        s = real(mood_stock={"shells": 0}, labor={"fish_water": water}, stocks={"raw_fish": raw}, projects={"open": []},
+                 buildings={"workshops": {"Still": 1, **(shops or {})}}, civ_alert=False)
+        out, notes = list(props), []
+        c = ctx(**cfg)
+        c.citizens = 60
+        FH.shells_rule(s, c, out, notes)
+        return [p.rule for p in out], notes
+    assert ask_shell() == (["mood_shells"], []) and ask_shell(water=0) == ([], [])
+    assert ask_shell({"Fishery": 1}, raw=9)[0] == [] and "9 raw fish" in ask_shell({"Fishery": 1}, raw=9)[1][0]
+    assert ask_shell(health_moods_on=False) == ([], [])
+    p = Proposal("fishery", {"type": "start_project", "kind": "workshops", "shops": ["Fishery"]}, "x", 3)
+    assert ask_shell(props=[p]) == (["fishery"], [])
 
 
 @test("the effect files: every action known to the bridge or the planner, checks and measures answer None on nothing")

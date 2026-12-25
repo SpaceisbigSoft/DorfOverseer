@@ -20,7 +20,7 @@ CONFIG = {
     "health_kit_silk": 5, "health_kit_glass": 4,        # wanted of the caravans (once a year each)
     "health_wounded_on": True,        # 2.9
     "health_care_on": True,           # 6.1
-    "health_soldiers_on": False,      # 6.2, OFF: half done (no one owner of who is off duty yet)
+    "health_soldiers_on": True,       # 6.2 (planner_off_duty: one owner of who rests)
     "bodies_clear_cooldown_ticks": 600, "bodies_dump_cooldown_ticks": 28 * TICKS_PER_DAY,
     "wounded_first_cooldown_ticks": 150, "mood_keep_cooldown_ticks": TICKS_PER_DAY,
 }
@@ -107,6 +107,28 @@ def mood_keep_rule(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal("mood_keep", {"type": "mood_keep", "silk": ws, "glass": wg},
                                   "silk cloth and raw green glass put by for the next strange mood (6 and 3 of the 8 that failed "
                                   "lacked them; what was bought had been cut up)", 5))
+
+
+def shells_rule(s, ctx, proposals, notes) -> None:
+    """No shell in the fort: turtles, mussels and oysters carry them, and only a fishery takes them out (no caravan sells
+    one). With water to fish in, or a raw catch lying there, and no fishery: one is built, in the ordinary turn."""
+    if not _on(ctx, "health_moods_on") or s.get("civ_alert") or ctx.citizens < 20:
+        return
+    if _num(_sec(s, "mood_stock").get("shells")) != 0:
+        return
+    from planner_core import _has_shop, _workshops_busy, shop_count
+    b, raw = _d(s.get("buildings")), _num(_d(s.get("stocks")).get("raw_fish")) or 0
+    water = _num(_d(s.get("labor")).get("fish_water")) or 0
+    if not b or _has_shop(b, "Fishery"):
+        if raw and shop_count(b, "Fishery"):
+            notes.append(f"no shell for a strange mood; {raw} raw fish wait at the fishery (turtles, mussels and oysters have one)")
+        return
+    if not (raw or water) or _workshops_busy([p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]) \
+            or any("Fishery" in _l(_d(p.action).get("shops")) for p in proposals):
+        return
+    proposals.append(Proposal("mood_shells", {"type": "start_project", "kind": "workshops", "shops": ["Fishery"]},
+                              "no shell for a strange mood, water to fish in and no fishery: one, for the shells of turtles, mussels "
+                              "and oysters (and the catch for the kitchen)", 6))
 
 
 def _missing(m: dict) -> list:
@@ -215,6 +237,17 @@ def care_filter(s, ctx, proposals, notes) -> None:
     proposals[:] = keep
 
 
+# --- 6.2 who is off duty ---------------------------------------------------------------------------
+
+def duty_filter(s, ctx, proposals, notes) -> None:
+    if not _on(ctx, "health_soldiers_on"):
+        return
+    from planner_core import reachable_threats
+    import planner_off_duty as OD
+    OD.settle(s, ctx.cfg, proposals, notes, bool(s.get("civ_alert") or reachable_threats(s, ctx.traits, ctx.cfg)),
+              ctx.citizens < ctx.cfg["train_min_citizens"] or (_num(ctx.traits.get("militarism")) or 0) <= -50)
+
+
 # --- every cycle -----------------------------------------------------------------------------------
 
 def note_cycle(s, memory, cfg) -> list:
@@ -276,13 +309,14 @@ def off(s, ctx, proposals, notes) -> None:
 FEATURE = {
     "name": "health",
     "config": CONFIG,
-    "rules": [("safety", wounded_rule), ("needs", bodies_rule), ("needs", mood_keep_rule), ("needs", patient_note), ("filter", care_filter)],
-    "classes": {k: "survival" for k in ("bodies_clear", "bodies_mode", "bodies_dump", "wounded_first", "mood_keep")},
+    "rules": [("safety", wounded_rule), ("needs", bodies_rule), ("needs", mood_keep_rule), ("needs", patient_note), ("needs", shells_rule),
+              ("filter", care_filter), ("filter", duty_filter)],
+    "classes": {k: "survival" for k in ("bodies_clear", "bodies_mode", "bodies_dump", "wounded_first", "mood_keep", "mood_shells")},
     "sections": {"bodies": {}, "wounded": {}, "mood_keep": {}},
     "words": {"bodies_clear": "the dead and what rots indoors taken away", "bodies_mode": "the look after the dead lying about",
               "wounded_first": "the bleeding carried in and tended first", "mood_keep": "silk and glass put by for a strange mood"},
     "themes": {"bodies_clear": "clear what rots indoors", "bodies_mode": "clear what rots indoors", "bodies_dump": "clear what rots indoors",
-               "wounded_first": "care for the wounded", "mood_keep": "materials for a strange mood"},
+               "wounded_first": "care for the wounded", "mood_keep": "materials for a strange mood", "mood_shells": "materials for a strange mood"},
     "emergency": ["wounded_first"],
     "limit_exempt": ["wounded_first", "bodies_mode", "mood_keep"],
     "note_cycle": note_cycle,
