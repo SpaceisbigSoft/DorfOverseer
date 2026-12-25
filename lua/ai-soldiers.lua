@@ -119,31 +119,40 @@ end
 
 local PARTS = {'SHOES', 'PANTS', 'ARMOR'}
 
-local function worn(u)
-    local out = {}
-    for _, inv in ipairs(u.inventory) do
-        if inv.mode == df.inv_item_role_type.Worn then out[df.item_type[inv.item:getType()]] = true end
+-- how many of the kind he wears or owns, wherever they lie, and one of them (9: it can't be read)
+local function has(u, kind)
+    local seen, n, one = {}, 0, nil
+    local function count(it)
+        if it and not seen[it.id] and df.item_type[it:getType()] == kind then seen[it.id], n, one = true, n + 1, it end
     end
-    return out
-end
-
--- does he own one already, wherever it lies?
-local function owns(u, kind)
-    local ok, yes = pcall(function()
+    local ok = pcall(function()
+        for _, inv in ipairs(u.inventory) do if inv.mode == df.inv_item_role_type.Worn then count(inv.item) end end
         for _, id in ipairs(u.owned_items) do
             local it = df.item.find(id)
-            if it and df.item_type[it:getType()] == kind and (it.wear or 0) < 2 then return true end
+            if it and (it.wear or 0) < 2 then count(it) end
         end
-        return false
     end)
-    return not ok or yes
+    return ok and n or 9, one
 end
 
-local function free_piece(kind, u, group, taken)
+-- on the floor, or in a bin that stands there (`in_inventory` is set on a binned thing too)
+local function lies_free(it)
+    if it.flags.on_ground then return not it.flags.in_inventory end
+    local ok, yes = pcall(function()
+        local c = dfhack.items.getContainer(it)
+        local f = c and df.item_type[c:getType()] == 'BIN' and c.flags
+        return f and f.on_ground and not (f.forbid or f.dump or f.trader or f.in_job or f.hostile)
+    end)
+    return ok and yes or false
+end
+
+-- `mate`: the shoe it must match
+local function free_piece(kind, u, group, taken, mate)
     for _, it in ipairs(df.global.world.items.other[kind]) do
         local f = it.flags
-        if f.on_ground and not (taken[it.id] or f.forbid or f.dump or f.owned or f.trader or f.in_job or f.in_inventory
+        if not (taken[it.id] or f.forbid or f.dump or f.owned or f.trader or f.in_job or f.in_building
                 or f.removed or f.garbage_collect or f.hostile or f.artifact) and (it.wear or 0) == 0
+                and (not mate or it:getSubtype() == mate:getSubtype()) and lies_free(it)
                 and not dfhack.items.isSquadEquipment(it) and it.maker_race == u.race then
             local cloth = pcall(function() assert(not (it.subtype.armorlevel > 0)) end)        -- no soldier's armour
             local x, y, z = dfhack.items.getPosition(it)
@@ -157,11 +166,14 @@ function clothes(a)
     for _, id in ipairs(type(a.units) == 'table' and a.units or {}) do
         local u = int(id) and df.unit.find(id)
         if u and dfhack.units.isCitizen(u) and u.military.squad_id == -1 and #out < 12 then
-            local has, x, y, z = worn(u), dfhack.units.getPosition(u)
+            local x, y, z = dfhack.units.getPosition(u)
             local group = x and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0
             for _, kind in ipairs(PARTS) do
-                local it = group > 0 and not has[kind] and not owns(u, kind) and free_piece(kind, u, group, taken)
-                if it then
+                local n, mate = has(u, kind)
+                for _ = n + 1, group > 0 and (kind == 'SHOES' and 2 or 1) or 0 do      -- a shoe is for one foot
+                    local it = free_piece(kind, u, group, taken, mate)
+                    if not it then break end
+                    mate = it
                     taken[it.id] = true
                     local ok, r = true, true
                     if not a.dry_run then ok, r = pcall(dfhack.items.setOwner, it, u) end

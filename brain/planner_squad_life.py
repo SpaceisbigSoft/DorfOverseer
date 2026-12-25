@@ -25,7 +25,7 @@ __all__ = ["CONFIG", "life_rules", "life_off", "captain_due", "turns", "rest_tic
 CONFIG = {
     "gear_life_drink_on": True,        # flasks filled with any drink, not water alone
     "gear_life_merge_on": True,        # squads too small to spar join the others
-    "gear_life_captain_on": True,      # no captain for a squad nobody is in while the others have room
+    "gear_life_captain_on": True,      # no captain for a squad nobody is in: the draft brings one
     "gear_life_rest_on": True,         # the rests counted by men, a few days under four weeks, the guard kept
     "gear_life_share_on": False,       # a part of each squad trains, the others live and work (seen in no game yet)
     "gear_life_clothes_on": False,     # free clothes for the men sent home (seen in no game yet)
@@ -144,6 +144,9 @@ def share_rule(s, ctx, proposals, notes) -> None:
             continue
         n, size = _n(q.get("members")), _n(q.get("size")) or 10
         want = max(3, int(n * float(ctx.cfg.get("gear_life_share", 0.6)) + 0.5)) if yes and n > 3 else size
+        t = r.get("train")
+        if t is None or t == want or t < size and t != r.get("share"):
+            continue                       # no order to train now, there already, or the player's own number: the next squad
         have = r.get("share") if r.get("share") is not None else size
         if want == have or want != size and have != size and abs(want - have) < 2:
             continue
@@ -238,10 +241,9 @@ def life_rules(s, ctx, proposals, notes) -> None:
 # --- the captain of nobody ---------------------------------------------------------------------------------
 
 def captain_due(s: dict, cfg: dict, office: dict) -> int:
-    """How many squads want a captain: one sent home whole only once the others are full."""
+    """How many squads want a captain: none for one nobody is in. When the fort wants more men than the others hold, the
+    draft that fills it appoints its leader too (ai-military-draft fill); a captain alone would train with nobody."""
     n, none = _n(office.get("vacant_squad")), _n(office.get("vacant_empty"))
     if not none or not on(cfg, "gear_life_captain_on"):
         return n
-    room = any(0 < _n(q.get("members")) < min(10, _n(q.get("size")) or 10) and not q.get("training") and q.get("leader")
-               for q in _squads(s))
-    return n - none if room else n
+    return max(0, n - none)
