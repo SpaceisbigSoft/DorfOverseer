@@ -376,6 +376,17 @@ def results_words(ev: dict) -> str:
     return ", ".join(f"{v} {k}" for k, v in n.items()) or "none closed"
 
 
+def works_met(ev: dict) -> int:
+    return sum(r.get("result") == "met" and bool(r.get("did")) for r in ev["closed"])
+
+
+def works_words(ev: dict, days: float) -> str:
+    """(0.111) Against the plan's goal: two works finished in a season of a grown fort (told, not judged: one run is one run)."""
+    n = works_met(ev)
+    a_season = n * 84 / days if days else 0
+    return f"{n} work(s) finished whole by its own steps, {a_season:.1f} a season (the goal: 2)"
+
+
 def dig_words(d: dict) -> tuple[bool | None, str]:
     """(did the ruler's dig leave the fort's its pace, or None: not to be told; in words).
     (0.109.5) Like against like: the fort's levels against its levels, its shafts against its shafts; either
@@ -436,7 +447,7 @@ def _ruler(tr, rule, final):
     if kept is False:
         return "fail", [f"the ruler's dig slowed the fort's: {dig}"]
     done = {r["result"] for r in ev["closed"] if r["result"] != "met" or r["did"]}
-    words = [f"{len(ev['opened'])} lease(s) opened, {sent} step(s) taken by the game; {results_words(ev)}", dig]
+    words = [f"{len(ev['opened'])} lease(s) opened, {sent} step(s) taken by the game; {results_words(ev)}", dig, works_words(ev, tr.day())]
     if ev["answers"]:
         words.append(tokens_words(ev))
     if done & {"met", "part"}:
@@ -528,6 +539,7 @@ ROWS = [
     ("dig_day", "tiles a day the fort's own digs moved", 1), ("dig_with", "  its levels (no well shafts) beside the ruler's dig", 1),
     ("dig_without", "  without it", 0), ("ruler_dig_day", "  the ruler's own dig", 0),
     ("leases", "the ruler's leases", 0), ("lease_results", "  how they ended", 0),
+    ("works_met", "  finished whole by its own steps", 1),
     ("ruler_steps", "its steps the game took", 0), ("ruler_refused", "  refused", -1),
     ("ruler_ms", "ms the ruler held a cycle (middle)", -1), ("ruler_ms_max", "  the longest", -1),
     ("tokens", "tokens its answers cost", -1), ("answers", "  in answers", 0),
@@ -540,7 +552,7 @@ def numbers(ev: dict) -> dict:
     more = max(("call", "none"), key=lambda k: t[k]["cycles"])
     return {"fort_finished": s["fort_finished"], "ruler_finished": s["ruler_finished"], "dig_day": d["all"], "dig_with": d["levels"]["with"],
             "dig_without": d["levels"]["without"], "ruler_dig_day": d["ruler"], "leases": len(ev["opened"]),
-            "lease_results": dict(Counter(str(r["result"]) for r in ev["closed"])), "ruler_steps": sum(s["sent"].values()),
+            "lease_results": dict(Counter(str(r["result"]) for r in ev["closed"])), "works_met": works_met(ev), "ruler_steps": sum(s["sent"].values()),
             "ruler_refused": s["refused_n"], "ruler_ms": t[more]["held_ms"], "ruler_ms_max": max(longest, default=None),
             "tokens": ev["tokens"], "answers": ev["answers"]}
 

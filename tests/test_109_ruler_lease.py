@@ -452,11 +452,12 @@ def test_agenda_vanishing_rows_and_first_eligible_entry():
     ready = row("ready")
     item, found = ruler.next_agenda(state, [blocked, ready], 0, {})
     assert item["row"] == "ready" and found is ready
-    assert [item["row"] for item in state["agenda"]] == ["blocked", "ready"]
+    assert [item["row"] for item in state["agenda"]] == ["gone", "blocked", "ready"]      # (0.111) one report is not enough
     assert ruler.next_agenda(state, [blocked], 59 * D, {}) is None
-    assert [item["row"] for item in state["agenda"]] == ["blocked"]
+    assert [item["row"] for item in state["agenda"]] == ["blocked", "ready"]
     assert ruler.next_agenda(state, [blocked], 60 * D, {}) is None
-    assert state["agenda"] == []
+    assert [item["row"] for item in state["agenda"]] == ["ready"]
+    assert ruler.next_agenda(state, [blocked], 62 * D, {}) is None and state["agenda"] == []
 
     # Waiting behind an open lease never ages an item, and a block that ends starts no old count.
     state = ruler.book({})
@@ -477,7 +478,8 @@ def test_agenda_vanishing_rows_and_first_eligible_entry():
     assert state["agenda"] == []
     state["agenda"] = [agenda("first"), agenda("second")]
     assert ruler.next_agenda(state, [row("second"), row("first")], 62 * D, {})[0]["row"] == "first"
-    assert ruler.next_agenda(state, [], 63 * D, {}) is None and not state["agenda"]
+    assert ruler.next_agenda(state, [], 63 * D, {}) is None and len(state["agenda"]) == 2
+    assert ruler.next_agenda(state, [], 66 * D, {}) is None and not state["agenda"]
 
 
 def test_record_caps_archive_order_and_trim_order():

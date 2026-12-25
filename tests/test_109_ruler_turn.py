@@ -22,7 +22,7 @@ DECREES = [
     {"id": "name_hall:12", "kind": "name_hall", "title": "Name the hall", "params": "name"},
     {"id": "mark:12", "kind": "mark", "title": "Mark the hall", "params": ["spiral"]},
 ]
-ITEM = {"row": "hall:great", "name": "Alåth's Ärg-Ír 2", "why": "The quarry is ready.",
+ITEM = {"row": "hall:great", "name": "Alåth's Ärg-ír 2", "why": "The quarry is ready.",
         "params": {"stone": "granite", "pillars": 1, "pattern": {"arms": [1]}}}
 FACTS = {
     "grammar": {"shape": ["pillared", "round"], "stone": ["slate"], "motif": ["spiral"]},

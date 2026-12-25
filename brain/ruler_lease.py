@@ -749,7 +749,7 @@ def step(book, values, flags, now, cfg) -> list:
             entry["met_since"] = None
         if suspended:
             continue
-        if value is None and entry["blind_since"] is not None and now - entry["blind_since"] > 10 * DAY:
+        if entry["blind_since"] is not None and now - entry["blind_since"] > 10 * DAY:
             entry["last"] = None
             _close(book, entry, "void", "no reading by the end of the deadline grace", now)
             continue
