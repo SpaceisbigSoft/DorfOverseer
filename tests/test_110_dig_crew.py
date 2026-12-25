@@ -416,5 +416,28 @@ def _():
     assert list(G.asked.values()) == [8, 3, 8, 3] and lua.eval("E.section().given") == 2, "said ok, and he holds nothing: not given"
 
 
+@lua_test("merged review 7: let go, a miner stays on the miners' list that was his, and leaves only the one the crew put him on")
+def _():
+    lua, G, act = world()
+    lua.execute("""G.details[4] = {name = 'Diggers', icon = 9, flags = {mode = 3}, allowed_labors = {[1] = true}, assigned_units = G.details[3].assigned_units}
+        G.details[3].assigned_units = setmetatable({}, getmetatable(G.details[1].assigned_units))""")
+    act(1)
+    assert G.on(1, 1) and G.on(4, 1)
+    act(0)
+    assert G.on(1, 1) and not G.on(4, 1) and "MINE" in G.labs(1), G.labs(1)
+
+
+@test("merged review, loop 5: drink not counted is not drink enough: no miner kept; a standing crew goes home after three days of it, not at once")
+def _():
+    from dig_keepers import fed, free_miners
+    for st in ({}, {"prepared_meals": 900}, {"drink": None, "prepared_meals": 900}):
+        assert not fed(state(stocks=st), CFG), st
+    ps = []
+    free_miners(state(stocks={}, labor={"miners_now": [{"kept": True}]}), CFG, ps)
+    assert [p.action["type"] for p in ps] == ["free_miners"]
+    got, _n, _m = run(6, stocks=lambda d: {} if d >= 1 else {"drink": 1400, "prepared_meals": 1200})
+    assert [d for d, p in of(got, "dig_crew") if p.action["size"] == 0][:1] == [4], [(d, p.action) for d, p in of(got, "dig_crew")]
+
+
 if __name__ == "__main__":
     sys.exit(finish())

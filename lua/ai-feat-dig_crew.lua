@@ -161,6 +161,11 @@ local function only_mine(u)
     return #off
 end
 
+local function selected(d)
+    local mode = df.work_detail_mode[d.flags.mode]
+    return mode ~= 'EverybodyDoesThis' and mode ~= 'NobodyDoesThis'
+end
+
 -- is any miners' work detail in use? (the player may have switched it off: his word)
 function some_mine()
     for _, d in ipairs(GAME.details()) do
@@ -169,16 +174,22 @@ function some_mine()
     return false
 end
 
+local function mine_key(lists, d)
+    lists.mine = lists.mine or {}
+    local k = key_of(d)
+    for _, x in ipairs(lists.mine) do if x == k then return end end
+    table.insert(lists.mine, k)
+end
+
 -- He stands on the miners' list alone, marked, with no other labour. lists: where he stood before (added to).
 -- true when something had to be put right; and whether he may mine now
 local function hold(u, lists)
     local changed = false
     for _, d in ipairs(GAME.details()) do
         if d.allowed_labors[df.unit_labor.MINE] then
-            local mode = df.work_detail_mode[d.flags.mode]
-            if mode ~= 'EverybodyDoesThis' and mode ~= 'NobodyDoesThis' and not on_list(d, u.id) then
+            if selected(d) and not on_list(d, u.id) then
                 list_add(d, u.id)
-                lists.mine = true                   -- (off it again when he is let go)
+                mine_key(lists, d)                  -- (off this one again when he is let go; one he was on before stays his)
                 changed = true
             end
         elseif on_list(d, u.id) then
@@ -204,8 +215,8 @@ local function release(u, lists, own)
     for _, d in ipairs(GAME.details()) do
         local k = key_of(d)
         for _, x in ipairs(lists) do if x == k then list_add(d, u.id) end end
-        if lists.mine and d.allowed_labors[df.unit_labor.MINE] and on_list(d, u.id) then
-            d.assigned_units:erase(on_list(d, u.id))
+        for _, x in ipairs(lists.mine or {}) do
+            if x == k and on_list(d, u.id) then d.assigned_units:erase(on_list(d, u.id)) end
         end
     end
     u.flags4.only_do_assigned_jobs = false
@@ -213,12 +224,15 @@ local function release(u, lists, own)
     for _, name in ipairs(own or {}) do pcall(function() u.status.labors[df.unit_labor[name]] = true end) end
 end
 
--- JSON keeps no table that is both a list and a map: {list keys} and `mine` apart
+-- JSON keeps no table that is both a list and a map: {list keys} and `mine` (the miners' lists he was put on) apart
 local function lists_out(l) return {keys = {table.unpack(l)}, mine = l.mine} end
 local function lists_in(l)
     local out = {}
     for _, k in ipairs(type(l) == 'table' and l.keys or {}) do table.insert(out, k) end
-    out.mine = type(l) == 'table' and l.mine or nil
+    if type(l) == 'table' and type(l.mine) == 'table' then
+        out.mine = {}
+        for _, k in ipairs(l.mine) do table.insert(out.mine, k) end
+    end
     return out
 end
 
@@ -323,9 +337,11 @@ function refresh()
             r.at[k], r.had[k], r.own[k] = now, f.had, own_labors(f.u)
             local lists = {}
             for _, d in ipairs(GAME.details()) do
-                if on_list(d, f.u.id) and not d.allowed_labors[df.unit_labor.MINE] then table.insert(lists, key_of(d)) end
+                local on = on_list(d, f.u.id)
+                if d.allowed_labors[df.unit_labor.MINE] then
+                    if not on and selected(d) then mine_key(lists, d) end       -- (on record before `hold` puts him there)
+                elseif on then table.insert(lists, key_of(d)) end
             end
-            if not holds(f.u, 'MINE') then lists.mine = true end
             r.crew.lists[k] = lists_out(lists)
             table.insert(r.ids, f.u.id)
             if U.site_put(KEY, r) ~= true then
@@ -348,10 +364,10 @@ function refresh()
     for _, id in ipairs(keep) do
         local k = tostring(id)
         local lists = lists_in(r.crew.lists[k])
-        local n = #lists
+        local n, m = #lists, #(lists.mine or {})
         local ok, off = pcall(hold, inn[id], lists)
         if ok and off then S.leaked = S.leaked + 1 end
-        if #lists ~= n or lists.mine and not (r.crew.lists[k] or {}).mine then r.crew.lists[k], dirty = lists_out(lists), true end
+        if #lists ~= n or #(lists.mine or {}) ~= m then r.crew.lists[k], dirty = lists_out(lists), true end
     end
     if dirty then U.site_put(KEY, r) end
     return able(r)

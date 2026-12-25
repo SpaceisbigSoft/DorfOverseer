@@ -11,9 +11,16 @@ DIG_BARRED = ("can't reach", "no open ground", "warm stone", "hidden", "aquifer"
 FED = 1.5        # (0.109.1) nobody is kept under so many times the urgent line; those kept are let go at the line itself
 
 
+def stocks_read(s: dict) -> bool:
+    """(0.110) Are both drink and meals counted? One that is missing is no sign that there is enough."""
+    x = _d(s.get("stocks"))
+    return "stocks" not in _d(s.get("_errors")) and not x.get("error") and all(
+        isinstance(x.get(k), (int, float)) and not isinstance(x.get(k), bool) for k in ("drink", "prepared_meals"))
+
+
 def fed(s: dict, cfg: dict, times: float = 1.0) -> bool:
-    """Drink and meals at `times` the urgent line or over; a stocks section that failed is not."""
-    if "stocks" in _d(s.get("_errors")) or _d(s.get("stocks")).get("error"):
+    """Drink and meals at `times` the urgent line or over; a stocks section that failed, or lacks one of the two, is not."""
+    if not stocks_read(s):
         return False
     mouths = max(1, int(_d(s.get("dwarves")).get("total") or 1))
     return not any(isinstance(n := _d(s.get("stocks")).get(k), (int, float))
