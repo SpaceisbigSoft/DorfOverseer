@@ -251,16 +251,10 @@ local function is_drill(b)
     return ok and yes or nil
 end
 
--- (0.109.5) is the squad's row in a zone's list in use? DFHack's updateRoomAssignments(squad, zone, 0)
--- takes the zone off the squad's own list and leaves the row here, all its uses off: read as "still in",
--- every gear_barracks_move was rolled back out of BOTH barracks (forts A and B, 24 Dec: six squads
--- with nowhere to train for 2 to 5 years, skill 0.0). A mode that can't be read counts as in use.
-function room_used(info)
-    local ok, w = pcall(function() return info.mode.whole end)
-    return not (ok and w == 0)
-end
-
 -- (0.110) does the squad train there? A row for its gear or beds alone (uses 1, 4, 8) teaches nothing.
+-- (0.109.5) DFHack's updateRoomAssignments(squad, zone, 0) takes the zone off the squad's own list and leaves the row
+-- here, all its uses off: read as "still in", every gear_barracks_move was rolled back (forts A and B, 24 Dec: six
+-- squads with nowhere to train for 2 to 5 years). A mode that can't be read counts as in use.
 function room_trains(info)
     local ok, w = pcall(function() return info.mode.whole end)
     return not (ok and type(w) == 'number' and w // 2 % 2 == 0)

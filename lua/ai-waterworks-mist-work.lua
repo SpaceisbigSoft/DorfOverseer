@@ -423,11 +423,6 @@ function mist_watch_start()
     S.timer = dfhack.timeout(MIST_BEAT, 'ticks', tick)
     return true
 end
-function mist_watch_stop()
-    local S = dfhack[MIST_KEY]
-    dfhack[MIST_KEY] = nil
-    if type(S) == 'table' and S.timer and dfhack.timeout_active then pcall(dfhack.timeout_active, S.timer, nil) end
-end
 function mist_resume()
     local wk = load_state().works.mist
     if type(wk) == 'table' and wk.lever2_id then mist_watch_start() end      -- (it stops by itself when there is nothing to watch)

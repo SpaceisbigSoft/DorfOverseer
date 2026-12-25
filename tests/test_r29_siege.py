@@ -485,7 +485,7 @@ def _():
     assert _ids(t) == [9, 6, 5], _ids(t)
     t = f(env.rank_civs, lua.table_from({9: True}))
     assert _ids(t) == [6, 5, 9], _ids(t)
-    assert env.pick_civ(lua.table_from([lua.table_from({"id": 1, "kind": "Civilization", "relation": "Peace"})])) is None
+    assert not len(env.rank_civs(lua.table_from([lua.table_from({"id": 1, "kind": "Civilization", "relation": "Peace"})])))
 
 
 # --- the planner's rule ------------------------------------------------------------------------
