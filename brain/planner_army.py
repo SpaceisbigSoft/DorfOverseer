@@ -210,6 +210,8 @@ def _flask_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
     leather = int(_d(s.get("stocks")).get("leather") or 0)
     sup = _d(s.get("supplies"))
     bags, fuel = int(sup.get("sand_bags") or 0), int(sup.get("fuel") or 0)
+    if _d(b.get("furnaces")).get("MagmaGlassFurnace"):      # (0.111 magma) it burns no charcoal
+        fuel = max(fuel, bags)
     # (0.105.31 reserve fixes) leather kept for strange moods isn't spare:
     # glass vials whenever only the reserve (or less) is left, not only at 0
     from planner_mood_kit import kit_want      # (0.106) the mood kit's leather, else the old reserve

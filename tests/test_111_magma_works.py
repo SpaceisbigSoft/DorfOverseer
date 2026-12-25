@@ -200,6 +200,21 @@ def _():
     assert glass(sand(green_glass=0, sand_layers=[], sand_zones=0))[0] == []
 
 
+@test("glass vials for soldiers without leather: a magma glass furnace makes them with no charcoal in the fort")
+def _():
+    from planner_army import _flask_rule
+    s = sand(sand_bags=3, fuel=0)
+    s["military"]["gear"], s["stocks"]["leather"] = {"flask_places": 20, "flasks_assigned": 5}, 0
+
+    def ask():
+        props = []
+        _flask_rule(s, None, cfg(), props, [])
+        return [p.action for p in props]
+    assert ask() == []
+    s["buildings"]["furnaces"] = {"MagmaGlassFurnace": 1}
+    assert ask() == [{"type": "work_order", "recipe": "glass_vial", "amount": 3}]
+
+
 @test("obsidian: allowed to the crafters once a pile lies there, then crafts of it by name while goods are few")
 def _():
     s = sand()
