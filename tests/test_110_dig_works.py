@@ -213,7 +213,7 @@ def _():
     assert len(lua.eval("B.add_work_boxes({})")) > 2
     for f, n in (("ai-builder-projects", 2), ("ai-builder-farms", 2), ("ai-builder-surface", 1), ("ai-builder-landmarks", 1)):
         assert len(re.findall(r"add_work_boxes\(", (ROOT / "lua" / f"{f}.lua").read_text(encoding="utf-8"))) == n, f
-    assert "out.occupied or builder().work_at(x, y, z) ~= nil" in (ROOT / "lua" / "ai-siege.lua").read_text(encoding="utf-8")
+    assert "if not out.occupied and on_work(x, y, z) then out.occupied = true end" in (ROOT / "lua" / "ai-siege.lua").read_text(encoding="utf-8")
     lua.execute("G.full = true")
     assert not lua.eval("E.act({on = false})").ok and lua.eval("E.act({})").rejected
 

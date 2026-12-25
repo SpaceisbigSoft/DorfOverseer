@@ -70,6 +70,12 @@ local function gkey(x, y, z) return (z * 4096 + y) * 4096 + x end      -- ai-gat
 -- The map
 ---------------------------------------------------------------------------
 
+local WORKS                      -- (0.110 3.5) a big work's own ground (ai-feat-works_finish) is not free
+local function on_work(x, y, z)
+    local ok, id = pcall(function() WORKS = WORKS or reqscript('ai-feat-works_finish') return WORKS.at(x, y, z) end)
+    return ok and id ~= nil
+end
+
 -- {shape, material, smooth, walk, outside, hidden, liquid, occupied,
 -- designated, aquifer} or nil off the map.
 function tile(x, y, z)
@@ -90,7 +96,7 @@ function tile(x, y, z)
         designated = des.dig ~= df.tile_dig_designation.No,
     }
     pcall(function() if des.smooth ~= 0 then out.designated = true end end)
-    out.occupied = out.occupied or builder().work_at(x, y, z) ~= nil
+    if not out.occupied and on_work(x, y, z) then out.occupied = true end
     pcall(function() out.aquifer = des.water_table == true end)
     return out
 end

@@ -37,6 +37,7 @@ import test_overseer as T  # noqa: E402   (its fakes and its reset; its tests do
 
 REAL_MF = MF
 CFG = PLANNER_CONFIG
+CFG["floors_last_on"] = False       # (0.110 6.4) the next floors always named too: test_110_dig_floors
 DAY = 1200
 SITE = {"stairs": [{"x": 100, "y": 100, "z_top": 160, "z_bottom": 130, "elev_top": 60, "elev_bottom": 30,
                     "count": 8}],

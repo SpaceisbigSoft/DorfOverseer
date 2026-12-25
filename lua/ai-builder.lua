@@ -629,8 +629,12 @@ function tile_taken(x, y, z)
 end
 
 -- (0.110 3.5) the big work (moat, cistern, cavern way ...) whose plan holds this tile, or nil
+local WORKS                            -- (asked for every tile of a search: the script is looked up once)
 function work_at(x, y, z)
-    local ok, id = pcall(function() return reqscript('ai-feat-works_finish').at(x, y, z) end)
+    local ok, id = pcall(function()
+        WORKS = WORKS or reqscript('ai-feat-works_finish')
+        return WORKS.at(x, y, z)
+    end)
     return ok and id or nil
 end
 

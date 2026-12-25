@@ -414,9 +414,10 @@ function in_reach(j, g)
 end
 
 -- (0.110 3.5) a big work's tiles before a level's, those of one that stands still before all
+local WORKS
 local function rank(j)
     local n = GAME.priority(j.x, j.y, j.z)
-    local ok, w = pcall(function() return reqscript('ai-feat-works_finish').rank(j.x, j.y, j.z) end)
+    local ok, w = pcall(function() WORKS = WORKS or reqscript('ai-feat-works_finish') return WORKS.rank(j.x, j.y, j.z) end)
     return ok and w and math.min(n, w) or n
 end
 
