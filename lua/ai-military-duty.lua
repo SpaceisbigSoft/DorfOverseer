@@ -708,7 +708,8 @@ function prune_station_mark(sq, squad_id)
     U.site_put(STATION_KEY, marks)
 end
 
-function station(squad_id, x, y, z, dry_run)
+-- (0.109.4) thirsty_ok: one thirsty soldier doesn't keep the squad from it (a berserk dwarf: a short wait)
+function station(squad_id, x, y, z, dry_run, thirsty_ok)
     local sq = fort_squad(squad_id)
     if not sq then return {ok = false, rejected = true, error = 'no such squad in this fort'} end
     local okw, walk = pcall(function()
@@ -728,7 +729,7 @@ function station(squad_id, x, y, z, dry_run)
         end
     end
     local okm, m = pcall(members_state, sq)
-    if okm and m and (m.parched or 0) > 0 then
+    if not thirsty_ok and okm and m and (m.parched or 0) > 0 then
         return {ok = false, rejected = true, parched = m.parched,
                 error = ('%d of its soldiers are thirsty or hungry: they eat and drink first'):format(m.parched)}
     end

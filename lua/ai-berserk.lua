@@ -856,16 +856,23 @@ local function goers(S, b, u, men, his, at, crowd, t)
                 touch = touch or apart(m.u.pos, u.pos) <= CONTACT
             end
         end
-        if #still > 0 and (touch or b.late and #still + (b.waits or 0) >= LATE_N or p >= HOLD * his and (#still > 1 or p >= CLEAR * his)) then
+        local stay = #still > 0 and near('coming', 'hold', S, b, u, still, his, at, t, others(u)) or nil      -- (0.109.4)
+        if stay == true or not stay and #still > 0 and (touch or b.late and #still + (b.waits or 0) >= LATE_N or p >= HOLD * his and (#still > 1 or p >= CLEAR * his)) then
             for _, m in ipairs(men) do if (m.w or b.held and b.held[m.u.id]) and not b.go[m.u.id] then table.insert(still, m) end end   -- armed since: after them
             local melee = {}
             for _, m in ipairs(still) do if not m.bow then table.insert(melee, m) end end
             return crowd and enough(melee, his, his_w, at) and melee or still
         end
         b.go, b.back, b.since, b.late, b.called, b.held = nil, t, t, nil, nil, nil
-        say('back', ('%d left of those sent, strength %.1f against %.1f: called back to go together'):format(#still, p, his))
+        if stay then S.spot = nil end                         -- (a new one, near where he is now)
+        say('back', (stay or ('%d left of those sent, strength %.1f against %.1f'):format(#still, p, his)) .. ': called back to go together')
     end
     if b.back and t - b.back < BACK_TICKS and not at then return nil end
+    if not at then
+        local free = {}
+        for _, m in ipairs(men) do if not m.off then table.insert(free, m) end end
+        men = free
+    end
     local span = at and SPAN_HELP or SPAN
     local function ok(set) return enough(set, his, his_w, at) end
     local armed = with_weapon(men)
@@ -973,7 +980,7 @@ local function gather(S, u, rows, men, list)
         end
         busy = busy or S.lent and S.lent[r.id]
         if not busy then
-            local ok, got = pcall(Mi.station, r.id, p.x, p.y, p.z)
+            local ok, got = pcall(Mi.station, r.id, p.x, p.y, p.z, false, near('coming', 'on') == true)
             local there = ok and type(got) == 'table' and (got.ok or tostring(got.error):find('stands there already', 1, true))
             if there then
                 table.insert(out, r.id)
@@ -1034,12 +1041,13 @@ local function as_one(S, u, t, row, list, at)
                 table.insert(men, m)
             end
         end
+        near('coming', 'mark', S, b, u, men, t)
     end
     read()
     local have = with_weapon(men)
     if b.gave then
         -- (given up: nobody is called again; the squads there are still go when they are enough)
-    elseif (armed == 0 or #have > 0 and not enough(have, his, weapon_of(u) ~= nil, at)) and draft(S, u, t, have) then read() end
+    elseif (armed == 0 or #have > 0 and not enough(near('coming', 'sure', have) or have, his, weapon_of(u) ~= nil, at)) and draft(S, u, t, have) then read() end
     if t - b.since >= LATE and #men < LATE_N and not b.called and not b.gave then
         b.called, S.draft_next = true, nil
         if draft(S, u, t, have, LATE_N - #men) then read() end
@@ -1223,7 +1231,7 @@ end
 function report()
     local S = state()
     local out = {on = on(), together = together_on(), rows = S.rows, sent = S.sent, log = S.log, last = S.last, cut_error = S.cut_error, alarm_why = S.alarm_why,
-                 loose = S.loose, near = near('on'), near_error = S.near_error, wake = near('wake', 'on'), wake_error = S.wake_error}
+                 loose = S.loose, near = near('on'), near_error = S.near_error, wake = near('wake', 'on'), wake_error = S.wake_error, coming = near('coming', 'on'), coming_error = S.coming_error}
     local ok, mine = pcall(function() return reqscript('ai-society').ai_alarm_mine() end)
     if ok and mine then out.alarm = S.alarm end
     local okg, g = pcall(function() return reqscript('ai-mood-guard').report(S) end)

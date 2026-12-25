@@ -88,8 +88,8 @@ function look(S, u, t, men, his, at)
     local armed, all, have = {}, {}, {}
     for _, m in ipairs(men) do
         have[m.u.id] = true
-        table.insert(all, m)
-        if m.w then table.insert(armed, m) end
+        if not m.off then table.insert(all, m) end             -- (one at his drink is not coming: ai-berserk-coming)
+        if m.w and not m.off then table.insert(armed, m) end
     end
     local his_w = B().TOOLS.weapon_of(u) ~= nil
     local function enough(list) return B().enough(list, his, his_w, at) == true end

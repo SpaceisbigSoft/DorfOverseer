@@ -393,6 +393,11 @@ call for a room's value (`getRoomValue` stands only in a commented block of Buil
 DetailFloor job as over a mark. `flags4.only_do_assigned_jobs` ends only the "everybody does this" details.
 A dig priority (d1..d7) is another thing: it orders the designations.
 
+## A squad's kill order and the job in hand (0.109.4; one bench run, 24 Dec 19:52)
+
+MakeWeapon and MakeBarrel were gone from the `men` line 50 ticks after the order; DrinkItem, begun before it, went on for some 700 ticks
+more. Whether ending a drink by hand is safe is in no source we have.
+
 ## Asleep (0.109.4; read 24 Dec)
 
 A sleeper has job Sleep (`flags.special`, so `removeWorker` refuses it) and `counters.unconscious` above 0 (DF's `ko`), the counter of one

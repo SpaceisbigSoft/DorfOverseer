@@ -392,10 +392,13 @@ def hold_rule(s, ctx, proposals, notes) -> None:
     close = isinstance(by, bool) and by != near
     up, wake = row.get("wake"), bool(cfg.get("safety_berserk_wake_on", True))        # (0.109.4)
     rouse = isinstance(up, bool) and up != wake
-    if isinstance(told, bool) and (told != kill or apart or close or rouse):
+    one_by, coming = row.get("coming"), bool(cfg.get("safety_berserk_coming_on", True))
+    tight = isinstance(one_by, bool) and one_by != coming
+    if isinstance(told, bool) and (told != kill or apart or close or rouse or tight):
         from planner_core import Proposal
         proposals.append(Proposal("berserk_kill", {"type": "berserk_kill", "on": kill, **({"together": together} if apart else {}),
-                                                   **({"near": near} if close else {}), **({"wake": wake} if rouse else {})},
+                                                   **({"near": near} if close else {}), **({"wake": wake} if rouse else {}),
+                                                   **({"coming": coming} if tight else {})},
                                   "one of the fort's own gone berserk is " + ("killed by the soldiers" if kill else "spared")
                                   + ", as the setting has it", 1))
     # (here, not in f_mood_guard: a feature switched off has no rule to say so with)

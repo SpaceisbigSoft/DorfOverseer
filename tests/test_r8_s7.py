@@ -322,7 +322,7 @@ def _():
 @test("readers: split_src reads the family; no test reads ai-military.lua alone for a line a part holds")
 def _():
     fam = split_src("ai-military.lua")
-    for line in ["function make_squad(dry_run, txt, opts)", "function station(squad_id, x, y, z, dry_run)",
+    for line in ["function make_squad(dry_run, txt, opts)", "function station(squad_id, x, y, z, dry_run, thirsty_ok)",
                  "function set_uniform(squad_id, kind, dry_run, txt, ranged)", "function report(txt)"]:
         assert fam.count(line) == 1, line
     assert "function report(txt)" in HUB and "function make_squad(" not in HUB
