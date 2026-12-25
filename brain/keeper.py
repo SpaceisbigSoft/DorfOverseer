@@ -90,13 +90,6 @@ def log(line: str) -> None:
             pass
 
 
-def heartbeat_age() -> float | None:
-    try:
-        return time.time() - HEARTBEAT.stat().st_mtime
-    except OSError:
-        return None
-
-
 def write_status(started: str, restarts: int, note: str) -> None:
     try:
         from dfhack import write_atomic         # (0.106) whole or not at all
@@ -595,20 +588,42 @@ def run_once(ai: bool, popen=subprocess.Popen, preset: str | None = None) -> tup
     night_guard.note_child(getattr(proc, "pid", None))
     t = threading.Thread(target=pump, args=(proc,), daemon=True)
     t.start()
-    started = time.time()
     try:
-        return _watch(proc, t, started)
+        return _watch(proc, t)
     except FreshStartDue:
         # (0.105.100) the overseer stopped first: nothing acts on the fort while it is saved and closed
         proc.kill()
         t.join(timeout=5)
         raise
-    except KeyboardInterrupt:
+    except BaseException:           # (0.110 r3: whatever it is: the next run must not start beside this overseer)
         proc.kill()
         raise
 
 
-def _watch(proc, t, started) -> tuple[int | None, str]:
+class Silence:
+    """(0.110 r3) How long the overseer has given no heartbeat, by what this keeper itself saw go by between its
+    looks: the file's age by the clock alone made a healthy overseer look stuck when the clock was set forward or
+    the PC had slept. A step between two looks counts STEP_MAX_S at most."""
+    STEP_MAX_S = 60
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.last, self.mark, self.quiet = clock, clock(), None, 0.0
+
+    def look(self) -> float:
+        now, was = self.clock(), self.last
+        self.last = now
+        self.quiet += min(max(0.0, now - was), self.STEP_MAX_S)
+        try:
+            mark = HEARTBEAT.stat().st_mtime_ns
+        except OSError:
+            mark = self.mark
+        if mark != self.mark:
+            self.mark, self.quiet = mark, 0.0
+        return self.quiet
+
+
+def _watch(proc, t) -> tuple[int | None, str]:
+    silence = Silence()
     while True:
         code = proc.poll()
         if code is not None:
@@ -618,8 +633,7 @@ def _watch(proc, t, started) -> tuple[int | None, str]:
         go = fresh_due()
         if go is not None:
             raise FreshStartDue(go)
-        age = heartbeat_age()
-        if (age is not None and age > STALE_S) or (age is None and time.time() - started > STALE_S):
+        if silence.look() > STALE_S:
             proc.kill()
             t.join(timeout=5)
             return None, f"the overseer stopped answering for {STALE_S // 60} minutes; restarted it"

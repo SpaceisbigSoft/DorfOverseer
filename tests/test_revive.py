@@ -215,6 +215,7 @@ def _():
     rv.tick(); t[0] += 60                     # seen up
     rv.probe = lambda: "unknown"
     saved_os, saved_run, saved_sw = revive.os.name, revive.subprocess.run, revive.save_written_within
+    exe, pids, revive.game_exe, revive._exe_pids = revive.game_exe, revive._exe_pids, lambda: "g.exe", lambda exe, run: [4242]
     class R: stdout, stderr = "SUCCESS", ""
     class NS: stdout, stderr = "  TCP    127.0.0.1:%d  0.0.0.0:0  LISTENING  4242\n" % (revive.configured_port() or 5000), ""
     # (0.105.48, K8) the hung game found by its port's listener (never by name)
@@ -238,6 +239,7 @@ def _():
         assert len(kills) == 1, kills            # not again within the hour
     finally:
         revive.os.name, revive.subprocess.run, revive.save_written_within = saved_os, saved_run, saved_sw
+        revive.game_exe, revive._exe_pids = exe, pids
 
 
 @test("two games (0.105.1): the hung game is found by its port; the other game is never closed")
@@ -251,9 +253,19 @@ def _():
         if cmd[0] == "netstat":
             return R("  TCP    127.0.0.1:5000  0.0.0.0:0  LISTENING  111\n  TCP    127.0.0.1:5001  0.0.0.0:0  LISTENING  222\n"
                      "  TCP    127.0.0.1:5001  127.0.0.1:6000  ESTABLISHED  333\n")
+        if cmd[0] == "powershell":
+            return R("111|D:\\DF-A\\df.exe\n222|D:\\DF-B\\df.exe\n")
         return R('"Dwarf Fortress.exe","111"\n"Dwarf Fortress.exe","222"\n')
-    assert revive.kill_command(5001, run=run) == ["taskkill", "/F", "/PID", "222"]
-    assert revive.kill_command(5000, run=run) == ["taskkill", "/F", "/PID", "111"]
+    assert revive.kill_command(5001, run=run, exe="D:\\DF-B\\df.exe") == ["taskkill", "/F", "/PID", "222"]
+    assert revive.kill_command(5000, run=run, exe="D:\\DF-A\\df.exe") == ["taskkill", "/F", "/PID", "111"]
+
+    def blind(cmd, **kw):                                    # (0.110 r3) whose it is can't be told: never closed
+        if cmd[0] == "powershell":
+            raise OSError("no")
+        return run(cmd, **kw)
+    for exe in ("D:\\DF-A\\df.exe", None):
+        k = revive.kill_command(5000, run=blind, exe=exe)
+        assert "taskkill" not in k and "can't be told: left alone" in k[-1], k
     k = revive.kill_command(5002, run=run)                   # nothing on that port, two games: neither closed
     assert "taskkill" not in k and "left alone" in k[-1], k
 
@@ -292,6 +304,7 @@ def _():
     rv = revive.Reviver(logs.append, dfhack=df, launcher=launched.append, clock=lambda: t[0])
     revive.launch_command = lambda: "C:/DF/Dwarf Fortress.exe"
     rv.candidates = lambda: (["region4"], None)
+    rv.df_running = lambda: False            # (its own process: known to be none)
     for _ in range(3):                       # closed at the start: launched within ~30 s
         rv.tick(); t[0] += 15
     assert launched, logs

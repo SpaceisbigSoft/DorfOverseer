@@ -108,8 +108,11 @@ class Drill:
 
     def strike(self, fault: str) -> None:
         s = self.s
-        n = {"fault": fault, "at": self.clock(), "keeper": s.keeper_pid(), "overseer": s.overseer_pid(), "games": s.pids() or []}
+        games = s.pids()
+        n = {"fault": fault, "at": self.clock(), "keeper": s.keeper_pid(), "overseer": s.overseer_pid(), "games": games or []}
         self.now = n
+        if games is None:
+            return self.done("void", "which game runs here could not be told: nothing was struck")
         self.log(f"Drill: {fault}: now")
         try:
             if fault == "second_keeper":

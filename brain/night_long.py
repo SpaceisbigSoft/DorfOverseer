@@ -45,6 +45,7 @@ START_S = 1500               # the first cycle within this
 STOP_S = 150                 # the keeper stops by itself within this (it leaves the fort open, sums up, checks)
 SAVE_S = 600
 SAVE_AGAIN_S = 60            # a real fort's save failed: once more after this
+JUMP_S = 600                 # so long between two looks: the PC slept, nothing hung
 KEEPERS_MAX = 5              # keepers started again after a death, in all
 YEAR = 403200
 # the only keys of config.json a job may lay over the slot's own, for its run alone
@@ -180,6 +181,20 @@ class Common:
             return pid
         return self.proc_keeper.pid if started else None
 
+    def lock_held(self) -> bool:
+        """Does a keeper hold this run's folder? It takes the lock before it writes its marker, and lets it go only
+        after the marker is gone and its last work (the fort left open, the check) is done."""
+        from util import folder_lock
+        lock = folder_lock(self.rundir)
+        if lock is None:
+            return True
+        from keeper import release_lock
+        release_lock(lock)
+        return False
+
+    def keeper_there(self) -> bool:
+        return self.keeper_pid() is not None or self.lock_held()
+
     def overseer_pid(self) -> int | None:
         return night_guard.marked("overseer-child.json", self.rundir)
 
@@ -214,30 +229,40 @@ class Common:
         return None
 
     def stop_keeper(self, why: str) -> None:
-        if self.keeper_pid() is None:
-            self.end_leftovers()
-            return
+        """Asked to stop, and waited for until it is all over: its marker goes at the beginning of its end (0.110 r3:
+        the save, the game's close and a new keeper came while it still worked). RuntimeError: one is there still."""
+        seen: dict = {}                              # every keeper met on the way: {process: its beginning}
+
+        def there() -> bool:
+            pid = self.keeper_pid()
+            if pid is not None:
+                seen.setdefault(pid, night_guard.born(pid))
+            return pid is not None or self.lock_held()
         end, asked = time.monotonic() + STOP_S, float("-inf")
-        while time.monotonic() < end and self.keeper_pid() is not None:
+        while there() and time.monotonic() < end:
             if time.monotonic() - asked > 10 * POLL_S and not (self.rundir / "keeper-stop").exists():
                 asked = time.monotonic()             # (a keeper that just starts takes an old stop file away)
                 write_json(self.rundir / "keeper-stop", {"by": "the night queue", "why": why, "logs": str(self.rundir.resolve()),
                                                          "at": datetime.now().isoformat(timespec="seconds")})
             time.sleep(min(1.0, POLL_S))
         (self.rundir / "keeper-stop").unlink(missing_ok=True)
-        if self.keeper_pid() is not None:
+        if there():
             self.info["keeper_killed"] = True
             for _ in range(3):                       # (a planned restart hands over: the new one too)
-                pid = self.keeper_pid()
-                if pid is None:
+                for pid, born in list(seen.items()):
+                    if night_guard.same(pid, born):
+                        night_guard.kill(pid)
+                if not there():
                     break
-                night_guard.kill(pid)
+            else:
+                raise RuntimeError("a keeper is still at work in this folder and could not be ended")
         self.end_leftovers()
         (self.rundir / "keeper-wanted.json").unlink(missing_ok=True)
 
     def end_leftovers(self) -> None:
         pid = self.overseer_pid()
-        if pid is not None and "--unattended" in (night_guard.command_line(pid) or ""):
+        line = night_guard.command_line(pid) if pid is not None else ""
+        if pid is not None and (line is None or "--unattended" in line):      # (none read: number and beginning tell)
             night_guard.kill(pid)
 
     def save_game(self) -> str | None:
@@ -265,7 +290,7 @@ class Common:
     def save_or_keep(self) -> None:
         """The last save. A real fort (`real`) without one is not closed: tried twice, then its keeper goes back
         to work on the running game, and the night says so. A copy is closed whatever comes."""
-        if self.save_game() or not self.real or not self.loaded():
+        if self.never_played or self.save_game() or not self.real or not self.loaded():
             return
         say(f"The fort's last save: {self.info.get('last_save')}: once more in {SAVE_AGAIN_S} s")
         time.sleep(SAVE_AGAIN_S)
@@ -276,6 +301,11 @@ class Common:
         self.start_keeper()
 
     real = False
+
+    @property
+    def never_played(self) -> bool:
+        """The run ended before its keeper was started: of the games here only the one it opened itself is its own."""
+        return self.proc_keeper is None and self.proc is not None
 
     def loaded(self) -> bool:
         """May there be a fort in the game with something to lose? When it can't be told: yes."""
@@ -290,6 +320,19 @@ class Common:
         """Every game of this slot's own .exe: before the run there was none (idle), so they are its."""
         if self.info.get("left_open"):
             return
+        if self.never_played:
+            if self.proc.poll() is None:
+                self.proc.kill()
+                self.proc.wait(SB.CLOSE_S)
+            for _ in range(4):
+                pids = self.pids()
+                if pids == []:
+                    self.info["game_closed"] = True
+                    return
+                time.sleep(min(2.0, POLL_S))
+            # (not "False": what runs is not this run's to close, for the queue neither)
+            self.info["game_closed"] = None
+            raise RuntimeError(f"another game of this folder runs, or it can't be told ({pids}): not this run's, left alone")
         for _ in range(4):
             pids = self.pids()
             if pids == []:
@@ -452,6 +495,7 @@ class FortRun(Common):
         self.rv = revive.Reviver(say, dfhack=self.bridge.df)
         if not self.again:
             write_json(self.jobdir / "run.json", {"logs": str(self.rundir)})
+        (self.rundir / night_guard.GAVE_UP).unlink(missing_ok=True)      # (an earlier day's word would end this run at once)
         self.start_keeper()
 
     def attach(self) -> None:
@@ -527,7 +571,12 @@ class Long:
 
     def play(self) -> tuple[str, str]:
         moved, bad = time.monotonic(), 0
+        looked = moved
         while True:
+            now = time.monotonic()
+            if now - looked > JUMP_S:
+                moved += now - looked
+            looked = now
             try:
                 got = self.s.ticks()
                 bad = 0
@@ -546,7 +595,7 @@ class Long:
             still = time.monotonic() - moved
             if still > (START_S if self.last is None else HANG_S):
                 return "broke", f"no new cycle for {still / 60:.0f} minutes"
-            if self.s.keeper_pid() is None:
+            if not self.s.keeper_there():
                 if self.starts >= KEEPERS_MAX:
                     return "broke", f"the keeper ended {self.starts + 1} times"
                 self.starts += 1
@@ -585,8 +634,10 @@ class Long:
         steps = [("stopping the keeper", lambda: s.stop_keeper(out["why"])), ("the last save", s.save_or_keep),
                  ("closing the game", s.close), ("the check", lambda: s.check((time.time() - began) / 3600))] if started else []
         for name, step in [*steps, ("the saves", s.saves_after)]:
-            if s.info.get("left_open") and name != "the last save":
+            if s.info.get("left_open"):
                 continue
+            if s.info.get("keeper_left"):
+                s.info["game_closed"] = False        # (it would open the game again; the queue ends both)
             if name == "the saves" and started and s.info.get("game_closed") is not True:
                 out["trouble"].append("the game still runs: the fort's own autosaves stay aside until it is closed")
                 continue
@@ -594,6 +645,11 @@ class Long:
                 step()
             except Exception as e:  # noqa: BLE001
                 out["trouble"].append(f"{name}: {type(e).__name__}: {str(e)[:300]}")
+                if name == "stopping the keeper":
+                    s.info["keeper_left"] = True
+                if name == "stopping the keeper" and s.real:
+                    s.info["left_open"] = f"its keeper could not be stopped ({str(e)[:160]}): neither saved nor closed under it"
+                    night_guard.alert("the night is over, but this fort still runs: " + s.info["left_open"] + ". Needs you.", say, s.rundir)
                 if name != "the check" and out["outcome"] == "done":
                     out["outcome"], out["why"] = "broke", f"{out['why']}, but {name} failed"
         try:

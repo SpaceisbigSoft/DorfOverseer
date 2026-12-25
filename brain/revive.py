@@ -51,6 +51,7 @@ HUNG_S = 1800                # (0.100.1) no answer this long (not down, not at t
                              # (0.104.138: 30 min, was 15: Teacheroar's autosaves took up to 10)
 SAVE_QUIET_S = 180           # (0.104.138) never while a save folder was written this recently
 HUNG_KILL_EVERY_S = 3600     # at most once an hour
+REFUSED_AGAIN_S = 600        # (0.110 r3) ... but asked again this soon when whose game it is couldn't be told
 # (0.105.0) a save that crashes DF on load (or never comes up) was tried all
 # night: after LOAD_FAILS_MAX failed loads the next candidate is tried
 LOAD_FAILS_MAX = 2
@@ -405,7 +406,7 @@ def _exe_pids(exe: str, run) -> list[int] | None:
                  "ForEach-Object { [string]$_.Id + '|' + $_.Path }"],
                 capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
-        return None
+        return [] if any_df_running(run) is False else None      # (0.110 r3: as below)
     text = getattr(r, "stdout", "") or ""
     if not text.strip() and getattr(r, "returncode", 1) != 0:
         # (0.106.1) no Dwarf Fortress at all ends the command with exit code 1
@@ -471,7 +472,11 @@ def kill_command(port: int | None = None, run=None, exe: str | None = None) -> l
         out = run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=30).stdout or ""
         pid = _listening_pid(port, out)
         if pid:
-            if own is not None and pid not in own:
+            if own is None:
+                # (0.110 r3) whose it is can't be told: port 5000 is another fort's in a folder without its own
+                return ["cmd", "/c", "echo", f"whether the game on port {port} (process {pid}) is this folder's own "
+                        f"({exe or 'its .exe is not known'}) can't be told: left alone"]
+            if pid not in own:
                 # (0.105.48, K17) the port's listener is not this folder's game
                 # (a config.json without its own dfhack_port reaches A's on 5000)
                 return ["cmd", "/c", "echo", f"the game on port {port} (process {pid}) is not this folder's "
@@ -574,7 +579,43 @@ class Reviver:
         self.planned = False
         self.planned_since: float | None = None
         import night_guard
+        self.wall: bool | None = None            # (0.110 r3) the PC's own clock, which may jump? None: by `clock` (_clock_jump)
+        self.last_tick: float | None = None
+        # an .exe is known, so whether its process runs can be asked: no answer is then no "it is gone"
+        self.can_ask = lambda: os.name == "nt" and bool(game_exe())
         self.tries = night_guard.Tries(log, clock)       # (0.110) three without a fort: the next older save, or no more
+
+    JUMP_S = 300
+
+    def _clock_jump(self, now: float) -> None:
+        """(0.110 r3) The PC slept, or its clock was set: every moment kept here moves along, as if the time had not
+        gone by. A game that failed to answer once before the sleep was closed right after it as hung for hours;
+        after a clock set back nothing was probed, started or loaded until it had caught up."""
+        was, self.last_tick = self.last_tick, now
+        wall = self.clock is time.time if self.wall is None else self.wall
+        if not wall or was is None or 0 <= now - was <= self.JUMP_S:
+            return
+        gone = now - was
+        for name in ("last_probe", "down_since", "title_since", "unknown_since", "last_launch", "last_kill", "world_since",
+                     "planned_since"):
+            v = getattr(self, name)
+            if v is not None:
+                setattr(self, name, v + gone)            # (-inf stays)
+        self.loads = [t + gone for t in self.loads]
+        self.said = {k: t + gone for k, t in self.said.items()}
+        if self.loading is not None:
+            self.loading = (self.loading[0], self.loading[1] + gone)
+        if self.tries.up_since is not None:
+            self.tries.up_since += gone
+
+    def _own_fort(self) -> bool:
+        """(0.110 r3) A fort is loaded, and it is the pinned one (nothing pinned: any)."""
+        site = getattr(self, "site", None)
+        if site in (None, "") or self.wrong_load:
+            return False
+        import pin
+        p = pin.current()
+        return not p or str(site) == str(p.get("site"))
 
     def _stamp(self, folder: str):
         try:
@@ -666,7 +707,8 @@ class Reviver:
         try:
             cmd = kill_command()
             if cmd[0] != "taskkill":
-                self.log(f"Revive: {why}, but {cmd[-1]}.")
+                self.last_kill = now - HUNG_KILL_EVERY_S + REFUSED_AGAIN_S     # (Windows may only have been slow to tell)
+                self._say_hourly("not_closed", now, f"Revive: {why}, but {cmd[-1]}.")
                 return False
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
             self.log(f"Revive: {why}: closed it ({(r.stdout or r.stderr).strip()[:120]}); it's started again "
@@ -937,6 +979,7 @@ class Reviver:
 
     def tick(self) -> None:
         now = self.clock()
+        self._clock_jump(now)
         # (0.105.117) the copy the keeper started, at its title with no load under way: looked at
         # every START_PROBE_S, so its save loads ~TITLE_OWN_S after the title shows (not 2-3 min)
         quick = (not self.seen_up or (self.title_since is not None and self.loading is None
@@ -947,12 +990,13 @@ class Reviver:
         state = self.probe()
         if state in ("title", "world"):
             self.seen_up = True
-        if state == "world" and getattr(self, "site", None) not in (None, ""):
-            self.world_since = self.world_since if self.world_since is not None else now
-        elif state in ("down", "title"):
-            self.world_since = None
         self._watch_load(state, now)
-        self.tries.state(state, getattr(self, "site", None))
+        own = state == "world" and self._own_fort()       # (0.110 r3) another fort is no fort that came back
+        if own:
+            self.world_since = self.world_since if self.world_since is not None else now
+        elif state in ("down", "title") or state == "world" and getattr(self, "site", None) not in (None, ""):
+            self.world_since = None
+        self.tries.state(state, self.site if own else None)
         if state in ("down", "title", "unknown") and self._held(state, now):
             return
         if state in ("foreign", "broken"):
@@ -990,6 +1034,12 @@ class Reviver:
                                  "not starting a second copy; it is closed if it still hasn't answered in "
                                  f"{HUNG_S // 60} minutes.")
                         self.busy_said = True
+                    return
+                if running is None and self.can_ask():
+                    # (0.110 r3) a second copy would play and save in the same folder: never on a guess
+                    self._say_hourly("untold", now, "Revive: DFHack doesn't answer, and whether this folder's own game "
+                                     "still runs can't be told: no second copy is started; asked again every "
+                                     f"{PROBE_EVERY_S} s. Needs you if this stays: look whether the game is open.")
                     return
                 if running is None and not self.seen_up and now - self.down_since < START_BUSY_S:
                     # (can't tell its own process: any Dwarf Fortress, as before 0.105.48)
@@ -1075,12 +1125,13 @@ class Reviver:
                         folder = m.group(1) if m else folder
                     else:
                         out = self._dfhack().run("ai-title", "load", folder)
-                    self.tries.load(folder, self._stamp(folder))
                     if '"ok":true' in out.replace(" ", ""):
+                        self.tries.load(folder, self._stamp(folder))
                         self.loading = (folder, now)
                         self.late_load = None
                         self.log(f"{self._tag()}: the game sat at the title screen; loading the save '{folder}'.")
                     else:
+                        self.tries.refused()     # (0.110 r3: a passing refusal wore out a good save)
                         self.log(f"Revive: couldn't load '{folder}' ({out.strip()[-200:]}).")
                         # (0.105.33) a lasting refusal (no save of the world among
                         # the folders, no save of that name, its world not listed)
