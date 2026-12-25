@@ -347,11 +347,11 @@ def _way_in_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, off: 
     where they stand); never while one is being dug, nor while enemies can
     reach the dwarves or the watcher is armed; one dwarf alone after
     `way_in_single_days`; refused, again in that area after 1, 2, 4... days,
-    `way_in_max_refusals` at most; one dug there and they're still out: no
+    8 at most; one dug there and they're still out: no
     more there (merge32 review). The words for it when one is proposed, else
     ''. (0.105.35) status: filled with why none is dug yet ("when": what the
     AI waits for) or ("kept": the AI can do no more there), for _stranded_rule's
-    line; refused `way_in_max_refusals` times, the AI goes on trying every
+    line; refused 3 times and more, the AI goes on trying every
     8 days (it never stops for the player)."""
     status = status if isinstance(status, dict) else {}
     from planner_gates_open import middle_of, off_ground, up_tree     # (0.105.153) no stair brings one down a tree
@@ -429,7 +429,7 @@ def _way_in_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, off: 
                               "(it digs again if they move elsewhere, and keeps its own gates open for them)")
             return ""
     # (merge32 review) refused: again after 1, 2, 4, 8 days; (0.105.35) after
-    # `way_in_max_refusals` every 8 days, said (never left to the player)
+    # that every 8 days, said (never left to the player)
     if refused and last_refused is not None and 0 <= now - last_refused < min(8, 2 ** (refused - 1)) * TICKS_PER_DAY:
         why_r = next((str(_d(v).get("why") or "") for _sp, v in _way_in_area(memory, x, y, z, cfg)
                       if _d(v).get("ok") is False and _d(v).get("why")), "")

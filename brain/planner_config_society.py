@@ -96,7 +96,6 @@ PART = {
     "stray_gear_cooldown_ticks": 3 * 1200,   # (0.104.58) lost gear put back three days apart
     "assign_weapons_cooldown_ticks": 3 * 1200,   # (0.104.60) weapons handed out by the AI three days apart
     "soldier_swap_cooldown_ticks": 2 * 1200,    # (0.104.64) a starved soldier let go two days apart
-    "webs_clear_min": 2000,                      # (0.104.116) spider webs on the map: past this they are cleared (a season apart)
     "prune_parts_min": 2000,                     # (0.104.115) butchered parts on the ground: past this, usable ones rot too
     # (0.105.3) B (2 Nov, census 07:38): 17,471 items (5,530 webs) and 151
     # scrubbable dead at 1-3 FPS, yet nothing was cleaned: every clean-up sat
