@@ -11,7 +11,7 @@ meeting hall (three at most).
     five free mechanisms, the stock rule keeps four: with nothing else to link they could never be laid. Three
     more are made for them (zoo_catch_on);
   * the war's and the hunters' trainers asked for the same dog in the same cycle: the hunters' came first and
-    the war order was refused, every year (A: 5 of 5, F: 1 of 1). Now they share: whoever has the smaller part of
+    the war order was refused, every year (A: 4 of 4, F: 1 of 1). Now they share: whoever has the smaller part of
     what it wants gets the odd one (zoo_share_on);
   * two dogs "in training" since 251, still so six weeks after the ground was laid. The report now says what each
     order waits on (zoo_watch.who: a pet, caged, on a chain, no trainer).
