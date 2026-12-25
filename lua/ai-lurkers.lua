@@ -27,7 +27,22 @@
 -- walled(u)             a vampire whose cell is such a vault: he stays (asked by the weres' watcher and vault_rescue)
 -- in_wall(u)            he stands in it now, and it is shut; wall_out(u): let out
 -- apart(u)              does DF's walk map part his tile from the fort? true, false, nil: not read
--- Only a vampire this file sent is ever sent on or taken back. Nobody is killed here.
+-- Only one this file sent is ever sent on or taken back. Nobody is killed here.
+--
+-- (0.113) What the logs say of leaving: five orders in all of them. Fort A, 24 Dec: Zuglar, a migrant vampire 500 ticks
+-- on the map, two tiles from its edge, sent with these same flags, `visitor` too: no word of him and no alarm for the
+-- undead in the year after, so he went. Inod, four times: an old dweller, never. The flags are the same: what differs
+-- is what he is busy with. DFHack's own younger tool (`emigration nobles`, 2025) lets go the job and ends the
+-- `social_activities` too, which `emigration` does not. That is taken over here; that it was the hold is likely, not proven.
+-- (a step's `hold` false, the first order's `follow` false: the old way, none of this)
+-- free(u)               let go of all that keeps him: posts, squad, job, company, whom he follows
+-- hold(u, spot)         told to go, then looked at every BEAT ticks for a day: company or work that took him again is ended
+--                       again; the countdown DF does not count is set to 0; no way to the edge chosen by DF itself: its
+--                       station is set to HeadForEdge; set down at the edge and gone from it: set back, BACK_MAX times.
+--                       What he did is kept: `trace` {t, st (DF's station), goal, act, edge (tiles to the edge), did}
+-- everyone sent is followed, a vampire or not; one no vampire is taken back as a citizen in the end, and not sent again
+-- tally(name_of)        {sent, went, kept, list = the last who went: {id, name, days, step}, kept_ticks (since the last one kept)}
+-- family(u)             has he a child in the fort (DF's own Expel takes the family along, emigration tears it apart)
 --@ module = true
 
 local U = reqscript('ai-util')
@@ -93,16 +108,61 @@ local function free_him(u)
     return n
 end
 
+-- what he does in company (a performance, a prayer, a talk): its DF name or nil
+local function company(u)
+    return try(function()
+        for _, id in ipairs(u.social_activities) do
+            local a = df.activity_entry.find(id)
+            if a and #a.events > 0 then return df.activity_event_type[a.events[0]:getType()] end
+        end
+    end)
+end
+
+-- as emigrate-nobles does: the first event of each marked ended; and his job let go
+local function loosen(u)
+    local n = 0
+    pcall(function()
+        for _, id in ipairs(u.social_activities) do
+            local a = df.activity_entry.find(id)
+            if a and #a.events > 0 and not a.events[0].flags.dismissed then
+                a.events[0].flags.dismissed = true
+                n = n + 1
+            end
+        end
+    end)
+    local job = try(function() return U.drop_job(u, true) end) == true
+    pcall(function() u.following = nil end)
+    pcall(function() u.relationship_ids.GroupLeader = -1 end)
+    return n, job
+end
+
+function free(u)
+    local n = free_him(u)
+    loosen(u)
+    return n
+end
+
+function family(u)
+    for _, c in ipairs(try(dfhack.units.getCitizens, true) or {}) do
+        if (try(dfhack.units.isChild, c) or try(dfhack.units.isBaby, c))
+                and (try(function() return c.relationship_ids.Mother end) == u.id or try(function() return c.relationship_ids.Father end) == u.id) then
+            return true
+        end
+    end
+    return false
+end
+
 function ready(u)
     if office(u) then return 'he holds an office of the fort, which would go with him: locked in a cell instead' end
     if kept(u.id) then return 'he was sent away once and did not go: locked in a cell instead' end
     free_him(u)
 end
 
-function sent(u)
+function sent(u, follow, name)
     local d = load_state()
-    d.who[tostring(u.id)] = {tick = now()}
+    d.who[tostring(u.id)] = {tick = now(), name = name, any = follow and not dfhack.units.isBloodsucker(u) or nil}
     save(d)
+    if follow then hold(u) end
 end
 
 function kept(id)
@@ -118,13 +178,37 @@ function leaving(name_of)
         local u = df.unit.find(tonumber(uid))
         if type(r) ~= 'table' or t - (tonumber(r.tick) or 0) > FORGET and not here(u) or u and dfhack.units.isDead(u) then
             d.who[uid], changed = nil, true
-        elseif here(u) and not dfhack.units.isCitizen(u, true) then
-            table.insert(out, {id = u.id, name = name_of(u), ticks = t - r.tick, step = r.step, no_edge = r.no_edge,
-                               step_ticks = r.step_tick and t - r.step_tick or nil, x = u.pos.x, y = u.pos.y, z = u.pos.z})
+        elseif not here(u) then
+            -- (0.113) alive and off the map, or DF has forgotten him: he went
+            if not r.went and r.step ~= 'take_back' then r.went, changed = t, true end
+        elseif not dfhack.units.isCitizen(u, true) then
+            if r.went then r.went, changed = nil, true end
+            table.insert(out, look_of(u, r, {id = u.id, name = name_of(u), ticks = t - r.tick, step = r.step, no_edge = r.no_edge,
+                               step_ticks = r.step_tick and t - r.step_tick or nil, x = u.pos.x, y = u.pos.y, z = u.pos.z}))
         end
     end
     if changed then save(d) end
     table.sort(out, function(a, b) return a.id < b.id end)
+    return out
+end
+
+function tally(name_of)
+    local out, t, last = {sent = 0, went = 0, kept = 0, list = {}}, now(), nil
+    for uid, r in pairs(load_state().who) do
+        if type(r) == 'table' then
+            out.sent = out.sent + 1
+            if r.step == 'take_back' then
+                out.kept = out.kept + 1
+                if r.any and r.step_tick then last = math.max(last or 0, r.step_tick) end
+            elseif r.went then
+                out.went = out.went + 1
+                table.insert(out.list, {id = tonumber(uid), name = r.name, days = (r.went - (r.tick or r.went)) // 1200, step = r.step, at = r.went})
+            end
+        end
+    end
+    out.kept_ticks = last and t - last or nil
+    table.sort(out.list, function(a, b) return a.at > b.at or a.at == b.at and a.id < b.id end)
+    while #out.list > 5 do table.remove(out.list) end
     return out
 end
 
@@ -134,7 +218,106 @@ local function told_to_go(u)
     pcall(function() u.animal.leave_countdown = 2 end)
 end
 
-local function edge_of(u)
+-- --- held to it (0.113) ---------------------------------------------------------------------
+
+BEAT, HOLD, AGAIN, BACK_MAX, AWAY, TRACE = 10, 1200, 50, 5, 6, 12
+HELD = HELD or {}              -- [unit id] = {since, last, n, spot, back, trace}; gone with the map, not saved
+
+local function halted()
+    local ok, h = pcall(function() return reqscript('ai-status').is_halted() end)
+    return not ok or h ~= false
+end
+
+local function edge_far(u) return try(function() return reqscript('ai-last-seen').edge_distance(u.pos.x, u.pos.y) end) end
+local function station(u) return try(function() return df.unit_station_type[u.idle_area_type] end) end
+
+local function seen(u)
+    return {st = station(u), goal = try(function() return df.unit_path_goal[u.path.goal] end),
+            act = company(u) or try(function() return u.job.current_job and df.job_type[u.job.current_job.job_type] end) or nil, edge = edge_far(u)}
+end
+
+function look_of(u, r, row)
+    local s, h = seen(u), HELD[u.id]
+    row.any = r.any            -- (no vampire: one the Growth slider sent)
+    row.st, row.goal, row.act, row.edge = s.st, s.goal, s.act, s.edge
+    row.heading = s.st == 'HeadForEdge' or nil
+    if h then row.trace, row.set_back, row.ended = h.trace, h.back > 0 and h.back or nil, h.ended > 0 and h.ended or nil end
+    return row
+end
+
+local function note(h, t, s, did)
+    local mark = tostring(s.st) .. '|' .. tostring(s.goal) .. '|' .. tostring(s.act)
+    if mark == h.mark and not did then return end
+    h.mark = mark
+    if #h.trace >= TRACE then table.remove(h.trace, 2) end      -- (the first look stays)
+    table.insert(h.trace, {t = t - h.since, st = s.st, goal = s.goal, act = s.act, edge = s.edge, did = did})
+end
+
+local function to_station(u, spot)
+    return pcall(function()
+        u.idle_area.x, u.idle_area.y, u.idle_area.z = spot.x, spot.y, spot.z
+        u.idle_area_threshold = 0
+        u.idle_area_type = df.unit_station_type.HeadForEdge
+    end)
+end
+
+-- one look: true while he is to be looked at again
+local function beat(id, h, t)
+    local u, r = df.unit.find(id), load_state().who[tostring(id)]
+    if t < h.last or type(r) ~= 'table' or r.step == 'take_back' or t - h.since > HOLD or not here(u) then return false end
+    h.last, h.n = t, h.n + 1
+    if dfhack.units.isCitizen(u, true) or u.flags1.caged or u.flags1.chained then return false end
+    local s, did = seen(u), nil
+    if halted() then return true end
+    if try(function() return u.flags1.forest end) ~= true or try(function() return u.flags2.visitor end) then
+        told_to_go(u)
+        did = 'flags set again'
+    elseif h.n >= 2 and (try(function() return u.animal.leave_countdown end) or 0) > 0 then
+        pcall(function() u.animal.leave_countdown = 0 end)
+        did = 'countdown to 0'
+    elseif h.spot and h.back < BACK_MAX and (s.edge or 0) > AWAY then
+        loosen(u)
+        if try(dfhack.units.teleport, u, xyz2pos(h.spot.x, h.spot.y, h.spot.z)) == true then h.back, did = h.back + 1, 'set back at the edge' end
+    elseif s.act and (not h.ended_at or t - h.ended_at >= AGAIN) then
+        local n, job = loosen(u)
+        h.ended_at = t
+        if n > 0 or job then h.ended, did = h.ended + 1, s.act .. ' ended' end
+    elseif h.n >= 3 and s.st ~= 'HeadForEdge' and (not h.sent_at or t - h.sent_at >= AGAIN) then
+        h.way = h.way or h.spot or edge_of(u)
+        h.sent_at = t
+        if h.way and to_station(u, h.way) then did = 'station HeadForEdge set' end
+    end
+    note(h, t, s, did)
+    return true
+end
+
+local TOKEN
+local function arm()
+    local token = {}
+    TOKEN = token
+    pcall(dfhack.timeout, BEAT, 'ticks', function()
+        if TOKEN ~= token then return end
+        local more = false
+        for id, h in pairs(HELD) do
+            if not h.over then
+                local ok, yes = pcall(beat, id, h, now())
+                if ok and yes then more = true else h.over = true end
+            end
+        end
+        if more then arm() end
+    end)
+end
+
+function hold(u, spot)
+    local old = HELD[u.id]
+    told_to_go(u)
+    local h = {since = now(), last = now(), n = 0, spot = spot, back = 0, ended = 0, trace = {}}
+    note(h, h.since, seen(u), old and 'told again' or 'told')
+    HELD[u.id] = h
+    arm()
+end
+
+function edge_of(u)
     local R, m = reqscript('ai-recovery'), df.global.world.map
     local p = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
     local g = R.edge_group_at(p.x, p.y, p.z)
@@ -149,7 +332,7 @@ function step(a, dry)
     local r = id and d.who[tostring(id)]
     if type(r) ~= 'table' then return reject('nobody of that id was sent away') end
     if not here(u) then return {ok = false, rejected = true, gone = true, error = 'he is off the map already'} end
-    if dfhack.units.isCitizen(u, true) or not dfhack.units.isBloodsucker(u) then return reject('no vampire sent away is here by that id') end
+    if dfhack.units.isCitizen(u, true) or not (r.any or dfhack.units.isBloodsucker(u)) then return reject('no vampire sent away is here by that id') end
     if u.flags1.caged or u.flags1.chained then return reject('he is held') end
     local out = {ok = true, unit_id = id, step = a.step, dry_run = dry or nil}
     out.was = {x = u.pos.x, y = u.pos.y, z = u.pos.z, forest = try(function() return u.flags1.forest end),
@@ -167,11 +350,11 @@ function step(a, dry)
         free_him(u)
         pcall(function() U.drop_job(u, true) end)
         if try(dfhack.units.teleport, u, xyz2pos(spot.x, spot.y, spot.z)) ~= true then return {ok = false, error = 'the move was refused'} end
-        told_to_go(u)
+        if a.hold ~= false then loosen(u) hold(u, out.spot) else told_to_go(u) end
     elseif dry then return out
     elseif a.step == 'walk' then
         out.posts = free_him(u)
-        told_to_go(u)
+        if a.hold ~= false then loosen(u) hold(u) else told_to_go(u) end
     else
         local ok, err = pcall(function() reqscript('makeown').make_own(u) end)
         pcall(function() u.animal.leave_countdown = 0 end)

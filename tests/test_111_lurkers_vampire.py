@@ -198,7 +198,7 @@ def _():
 def _():
     n = (ROOT / "lua" / "ai-society-needs.lua").read_text(encoding="utf-8")
     fn = n[n.index("function expel_one("):n.index("IC_KEY =")]
-    assert 0 < fn.index("ai-lurkers').ready(best)") < fn.index("pcall(em.desert") < fn.index("ai-lurkers').sent(best)")
+    assert 0 < fn.index("ai-lurkers').ready(best)") < fn.index("pcall(em.desert") < fn.index("ai-lurkers').sent(best")
     a = (ROOT / "lua" / "ai-bridge-actions-fort.lua").read_text(encoding="utf-8")
     fn = a[a.index("function act_expel_dwarf("):]
     assert fn.index("if a.step ~= nil") < fn.index("EXPEL_GAP_TICKS")

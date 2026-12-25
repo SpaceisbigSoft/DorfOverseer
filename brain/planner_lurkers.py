@@ -19,6 +19,10 @@ The thief, by the journal:
 The vampire: sent away in his first hour, he never went (lua/ai-lurkers.lua). Now the bridge names him (`killers.leaving`)
 until he is off the map, and `leaving_rule` takes the next step a day later each: told again, set down at the map's
 edge, taken back as a citizen for a cell. One in office is never sent: a cell at once. None is killed, resident or not.
+
+(0.113) In game 3 those steps failed too, twice. In all the logs five were sent: a migrant at the map's edge went, Inod,
+in the tavern's company, never. So each is now held to it for a day (his company and work ended again and again), what he
+does is reported, and whoever the Growth slider sends is followed the same way: till now nobody looked.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ CONFIG = {
     "lurkers_on": True,
     "lurkers_thief_on": True,          # who goes at a thief, for how long, and when the alarm goes up for one
     "lurkers_vampire_on": True,        # a vampire sent away followed; a cell for one in office or a resident, no squad
+    "lurkers_sent_on": True,           # (0.113) whoever is sent away is held to it, the Growth slider's too, and looked for after
     "lurkers_party": 2,                # squads at one thief
     "lurkers_match": 3.0,              # a squad this many times his match is as good as any: the nearest goes
     "lurkers_more_ticks": 600,         # one squad alone at him this long: another
@@ -38,6 +43,8 @@ CONFIG = {
     "lurkers_near": 30,                # tiles from a civilian: near
     "lurkers_alarm_near": 60,          # a snatcher farther than this from every civilian, outside: no alarm yet
     "lurkers_step_ticks": 1200,        # between two steps with a vampire who does not go
+    "lurkers_heading_days": 3,         # (0.113) one on his way to the edge is given this long
+    "lurkers_kept_days": 168,          # one who could not be made to go: nobody is sent for the slider for half a year
 }
 DAY = 1200
 STEPS = (("walk", "told again to go, his posts taken off him"), ("edge", "set down at the map's edge, to walk off it"),
@@ -224,6 +231,28 @@ def leaving(s: dict) -> list:
     return [r for r in _l(_d(s.get("killers")).get("leaving")) if isinstance(r, dict) and _int(r.get("id"))]
 
 
+def followed(cfg) -> dict:
+    """(0.113) The field of the order that says whether he is held to it: none is needed for yes."""
+    return {} if on(cfg, "sent") else {"follow": False}
+
+
+def not_the_next(s: dict, cfg) -> bool:
+    """(0.113) For the Growth slider: the last one sent is here yet, or had to be taken back within half a year."""
+    if not on(cfg, "sent"):
+        return False
+    kept = _d(_d(s.get("killers")).get("sent")).get("kept_ticks")
+    return any(r.get("any") for r in leaving(s)) or _int(kept) and kept < _set(cfg, "lurkers_kept_days") * DAY
+
+
+def doing(r: dict) -> str:
+    """What the last look saw of him."""
+    edge = f"{r['edge']} tiles from the map's edge" if _int(r.get("edge")) else ""
+    what = "on his way off the map" if r.get("heading") else f"busy with {r['act']}" if r.get("act") else ""
+    more = f"taken from what he did {r['ended']} times" if _int(r.get("ended")) else ""
+    more += f"{', ' if more else ''}set back at the edge {r['set_back']} times" if _int(r.get("set_back")) else ""
+    return "; ".join(x for x in (what, edge, more) if x)
+
+
 def for_a_cell(r: dict) -> str:
     """Why this vampire is locked in and not sent away ("": he is sent)."""
     if r.get("kept"):
@@ -258,14 +287,21 @@ def leaving_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     from planner_core import Proposal
     if not on(ctx.cfg, "vampire"):
         return
-    names = [k for k, _w in STEPS]
+    names, held = [k for k, _w in STEPS], on(ctx.cfg, "sent")
     for r in leaving(s):
-        who, days = r.get("name") or "a vampire", (r.get("ticks") or 0) // DAY
+        if r.get("any") and not held:
+            continue
+        who, days = r.get("name") or ("a dwarf" if r.get("any") else "a vampire"), (r.get("ticks") or 0) // DAY
+        kind = "" if r.get("any") else ", a vampire,"
         i = names.index(r["step"]) + 1 if r.get("step") in names else 0
         age = r.get("step_ticks") if r.get("step") else r.get("ticks")
-        notes.append(f"{who}, a vampire, was sent away {days} day(s) ago and is still here"
+        saw = doing(r) if held else ""
+        notes.append(f"{who}{kind} was sent away {days} day(s) ago and is still here"
                      + (" (no way to the map's edge for him)" if r.get("no_edge") and r.get("step") == "edge"
-                        else f" ({STEPS[i - 1][1]})" if i else ""))
+                        else f" ({STEPS[i - 1][1]})" if i else "") + (f": {saw}" if saw else ""))
+        if held and r.get("heading") and r.get("edge") != 0 and _int(age) and age < _set(ctx.cfg, "lurkers_heading_days") * DAY:
+            continue                             # (0.113) he walks: 140 tiles are more than a day
         if i < len(STEPS) and _int(age) and age >= _set(ctx.cfg, "lurkers_step_ticks"):
-            proposals.append(Proposal("cursed", {"type": "expel_dwarf", "unit_id": r["id"], "step": names[i]},
-                                      f"{who} (a vampire) did not go: {STEPS[i][1]}", 1))
+            what = "taken back in, one of the fort again" if r.get("any") and names[i] == "take_back" else STEPS[i][1]
+            proposals.append(Proposal("cursed", {"type": "expel_dwarf", "unit_id": r["id"], "step": names[i], **({} if held else {"hold": False})},
+                                      f"{who}{' (a vampire)' if kind else ''} did not go: {what}", 1))

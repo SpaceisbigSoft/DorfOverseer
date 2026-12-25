@@ -47,7 +47,7 @@ def vampires_loose(r):
     if rows is None or cells is None:
         return None
     shut = {c.get("unit_id") for c in cells if c.get("locked") and c.get("shut") is not False}
-    here = {x.get("id") for x in rows if x.get("kind") == "vampire"} | {x.get("id") for x in _rows(r, "leaving") or []}      # (0.111)
+    here = {x.get("id") for x in rows if x.get("kind") == "vampire"} | {x.get("id") for x in _rows(r, "leaving") or [] if not x.get("any")}      # (0.111)
     return len(here - shut)
 
 

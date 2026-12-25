@@ -71,6 +71,8 @@ magma): lanes brook, magma and power say which.
 | Kill orders on birds, the leash, escorts | `birds leash` |
 | Dig crew, halls crew, bench crew, zones asleep, mood goods let go | `way_back`: it reads who is still held |
 | A cell for a vampire; an expelled vampire who stays | `vampire` |
+| (0.113) A dwarf sent away held to it (`lurkers_sent_on`): `killers.leaving[].trace` says each 10 ticks' change of DF's station, goal and company, and what was done; `killers.sent` counts who went. Good: `went` 1 within three days | `vampire` |
+| (0.113) The Growth slider's own expulsion: no log has one | `long` with Growth at -100, two months |
 | Statues, beds, new wings, court rooms, mansions, a small hall worth 2000 | `long`, the morning page's packages |
 | Melting, flasks, rivals at the benches, refusals under 1.5% | `long`, the morning page's "ordered, never happened" |
 | Guest rooms a resident takes, a quester refused, a vampire among the guests (0.112) | `long`, preset Monastery: the morning page's package 4.4, "guest rooms a resident holds" over 0 |
