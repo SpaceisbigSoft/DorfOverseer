@@ -264,6 +264,9 @@ class DFHack:
                 "Dwarf Fortress isn't running (nothing listens on DFHack's port "
                 f"{self.probe_port()}). Start it from the DFHack entry in Steam."
             )
+        said = self._by_line(args, limit)       # (0.112) over DFHack's port itself: no program started
+        if said is not None:
+            return said
         try:
             proc = subprocess.run(
                 [str(self.dfhack_run), *args],
@@ -303,6 +306,49 @@ class DFHack:
                 f"dfhack-run exited with code {proc.returncode}:\n{output.strip()}"
             )
         self._ok_at = time.monotonic()      # (item18) the game answered: no probe for a while
+        return output
+
+    def _by_line(self, args: tuple, limit: float) -> str | None:
+        """(0.112) The call over DFHack's own port (direct_line); None: nothing was sent, dfhack-run does it.
+        Its errors are the ones dfhack-run's end would have raised."""
+        if subprocess.run is not _REAL_RUN and not callable(self.port_probe):
+            return None                          # (a test's own dfhack-run)
+        import direct_line as L
+        port = self.probe_port()
+        if not L.fit(port, args) or not Path(self.dfhack_run).exists():
+            return None
+        try:
+            code, output = L.call(port, args, limit if L.line(port)["proved"] else min(limit, L.TRIAL_S))
+        except L.NotSent as e:
+            if not e.refused:
+                L.fault(port)
+            elif L.line(port)["proved"]:
+                self._ok_at = None               # nobody listens: the game is closed (dfhack-run would say so, or crash)
+                raise GameNotRunning("Dwarf Fortress isn't running (nothing listens on DFHack's port "
+                                     f"{port}). Start it from the DFHack entry in Steam.") from e
+            else:
+                L.rest(port)
+            return None
+        except TimeoutError as e:
+            self._ok_at = None
+            if not L.line(port)["proved"]:
+                L.fault(port)
+                return None
+            raise NoAnswer(f"DFHack did not answer within {limit}s") from e
+        except L.Broken as e:
+            L.fault(port)
+            self._ok_at = None
+            if not L.line(port)["proved"]:
+                return None                      # (only a read was tried: dfhack-run asks again)
+            raise DFHackError(f"the line to DFHack broke: {e}") from e
+        if not L.line(port)["proved"]:
+            if code or not L.readable(output):
+                L.fault(port)
+                return None
+            L.line(port)["proved"] = True
+        if code:
+            raise DFHackError(f"DFHack answered with code {code}:\n{output.strip()}")
+        self._ok_at = time.monotonic()
         return output
 
     def run_json(self, *args: str, timeout: float | None = None) -> dict:

@@ -433,6 +433,9 @@ def learned_payload(state: dict, memory) -> dict:
             "story": chronicle.lines(memory, 4)}
 
 
+PUSHED_REST: dict = {}      # (0.112) id(memory) -> (the payload's print without the trends, the tick it went)
+
+
 def push_learned(bridge: Bridge, state: dict, memory) -> None:
     """Copy what the AI has learned into the save for the panel, only when it changed."""
     payload = learned_payload(state, memory)
@@ -440,9 +443,17 @@ def push_learned(bridge: Bridge, state: dict, memory) -> None:
     seen = memory.learning.get("pushed") if isinstance(memory.learning, dict) else None
     if fingerprint == seen:
         return
+    # (0.112) only the last days' averages moved, as they do with every report: once a game day (it went 16 times in
+    # 16 cycles of 25 Dec, in a call of its own where the cycle had nothing else to send)
+    rest = hashlib.sha1(json.dumps({**payload, "trends": []}, sort_keys=True).encode()).hexdigest()
+    now, was = abs_tick(state), PUSHED_REST.get(id(memory))
+    if seen and was and was[0] == rest and 0 <= now - was[1] < 1200:
+        return
     def done(r, err):
         if err is None and (r.get("ok") or r.get("rejected")):   # (an older bridge refuses it: don't ask every cycle)
             memory.learning["pushed"] = fingerprint
+            PUSHED_REST.clear()
+            PUSHED_REST[id(memory)] = (rest, now)
 
     defer_act(bridge, {"type": "set_learned", "learned": payload}, done)   # (0.105.40) with the next call
 
