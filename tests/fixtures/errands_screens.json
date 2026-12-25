@@ -1,0 +1,46 @@
+{
+"findkiss_details": {
+"01": "                                                                                              Explore Findkiss",
+"02": "                                                                                              No commanders                                 Remove",
+"03": "                                             No specific orders",
+"06": "                                             No specific orders                                 Free captives belonging to your civilization",
+"09": "                                             No specific orders                                 Release other prisoners",
+"12": "                                             No specific orders                                 Take important treasures",
+"15": "                                             No specific orders                                 Loot other items",
+"18": "                                             No specific orders                                 Steal livestock",
+"21": "                                             No specific orders",
+"24": "                                             No specific orders",
+"39": "                                                        Assign squads.",
+"65": "                                        FPS:  89 (37)"
+},
+"world_normal": {
+"43": "                                                                                                                                     Center on fort",
+"46": "                                                                                                                                        Missions",
+"49": "                                                                                                                                     News and rumors",
+"52": "                                                                                                                                      Civilizations",
+"55": "                                                                                                                                    Missing citizens",
+"58": "                                                                                                                                        Artifacts",
+"61": "                                                                                                                                         Reports",
+"64": "                                                                                                                                                Done",
+"65": "                                        FPS:  89 (42)"
+},
+"pillage_details": {
+"01": "                                                                                              Pillage Amusedtalk",
+"02": "                                                                                              1 commander here, no commanders traveling     Remove",
+"03": "                                             No specific orders",
+"06": "                                             No specific orders                                 Raid (squads will try to avoid detection)",
+"09": "                                             No specific orders                                 Pillage (openly attack)",
+"12": "                                             No specific orders                                 Raze (openly attack and destroy site)",
+"15": "                                             On this mission                                    Demand one-time tribute",
+"18": "                                             No specific orders                                 Demand ongoing tribute",
+"21": "                                             No specific orders                                 Conquer and occupy",
+"24": "                                             No specific orders                                 Demand surrender and occupy",
+"28": "                                                                                                Free captives belonging to your civilization",
+"31": "                                                                                                Release other prisoners",
+"34": "                                                                                                Take important treasures",
+"37": "                                                                                                Loot other items",
+"39": "                                                        Done assigning",
+"40": "                                                                                                Steal livestock",
+"65": "                                        FPS:  88 (42)"
+}
+}

@@ -68,7 +68,8 @@ def trouble(state: dict, memory) -> list[str]:
     s = normalize(state)
     out = []
     so, st, dw = _d(s.get("society")), _d(s.get("stocks")), _d(s.get("dwarves"))
-    pop = dw.get("total") or 0
+    from fort_people import fort_people
+    home, pop = dw.get("total") or 0, fort_people(s) or 0       # (0.110) those out on a mission are the fort's too
     if pop == 0:
         return ["no citizens left: the fort has fallen"]
     if so.get("starving") or so.get("parched"):
@@ -80,8 +81,8 @@ def trouble(state: dict, memory) -> list[str]:
     food = food_per_dwarf(s)
     if food < 3 and not has_farms(s):
         out.append(f"only {food:g} food a dwarf and no farm")
-    if pop and (st.get("drink") or 0) < pop:
-        out.append(f"less than one drink a dwarf ({st.get('drink') or 0} for {pop})")
+    if home and (st.get("drink") or 0) < home:
+        out.append(f"less than one drink a dwarf ({st.get('drink') or 0} for {home})")
     if rows and len(rows) >= 14 and isinstance(rows[0].get("pop"), (int, float)) and rows[0]["pop"] - pop >= max(3, pop // 4):
         out.append(f"the fort shrank from {rows[0]['pop']} to {pop} dwarves in {len(rows)} days")
     return out

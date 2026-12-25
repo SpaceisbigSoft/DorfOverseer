@@ -244,7 +244,8 @@ def vitals(s: dict) -> dict:
            "meals_each": None, "soldiers": None, "armed": None, "on_duty": None, "hurt": None, "wealth": _n(s.get("wealth"))}
     if not _bad(s, "dwarves"):
         dw = _d(s["dwarves"])
-        out.update(people=_n(dw.get("total")), adults=_n(dw.get("adults")), children=_n(dw.get("children")),
+        from fort_people import fort_people
+        out.update(people=_n(fort_people(s)), adults=_n(dw.get("adults")), children=_n(dw.get("children")),
                    hurt=_n(dw.get("needs_medical_care")))
         st = _d(dw.get("stress"))
         if st:

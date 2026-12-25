@@ -91,7 +91,8 @@ def fort_facts(state: dict | None) -> dict:
     zones = _d(b.get("zones"))
     locs = _d(_d(state.get("locations")).get("count"))
     shops = sum(int(v or 0) for v in _d(b.get("workshops")).values()) + sum(int(v or 0) for v in _d(b.get("furnaces")).values())
-    pop = int(dw.get("total") or 0)
+    from fort_people import fort_people
+    pop = int(fort_people(state) or 0)       # (0.110) those out on a mission too
     soldiers = int(gear.get("soldiers") or 0)
     out = {
         "population": pop,

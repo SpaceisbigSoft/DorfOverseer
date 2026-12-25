@@ -98,7 +98,7 @@ function save_tag()
 end
 
 NO_STOP = {player_busy = true, halted = true, timeout = true, stale = true, no_messenger = true,
-           inaccessible = true, unavailable = true, not_offered = true}
+           inaccessible = true, unavailable = true, not_offered = true, not_listed = true, other_site = true}
 local function save_outcome(run)
     local out = {goal = run.goal, site_id = run.site_id, site = run.site, result = run.result, step = run.stopped_at,
                  reason = run.reason, why = run.why, tick = now_tick(), closed = run.closed,

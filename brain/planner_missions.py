@@ -110,7 +110,8 @@ def mission_target(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=None
             continue
         (offensive if t["goal"] in OFFENSIVE_GOALS else cands).append(t)
     if cands:
-        best = min(cands, key=lambda t: (order[t["goal"]], _int(t.get("dist")) if _int(t.get("dist")) is not None
+        from planner_errands import times_failed        # (0.110) one that failed at DF's list goes behind the others
+        best = min(cands, key=lambda t: (order[t["goal"]], times_failed(s, t, memory)[0], _int(t.get("dist")) if _int(t.get("dist")) is not None
                                          else 10 ** 6, t["site_id"]))
         return best, stopped
     if "raid" not in allowed:

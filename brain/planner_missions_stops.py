@@ -79,7 +79,7 @@ STUCK_RETRY_DAYS = 7       # (R29) a click DF kept missing: tried again a week l
 # (r9) and DF's "not OKAY" for that goal at that site (NO_CIV, ALREADY_IN_CONTACT,
 # OWN_CIV...: reason 'unavailable'): that goal skips that site (unavailable_sites)
 # and tries the next, instead of the nearest site blocking the goal a year
-SOFT_STOPS = ("inaccessible", "no_messenger", "unavailable", "not_offered", "not_listed")   # (0.110) the last two
+SOFT_STOPS = ("inaccessible", "no_messenger", "unavailable", "not_offered", "not_listed", "other_site")   # (0.110) the last three
 
 
 def retry_ticks(last: dict, year_ticks: int) -> int:
@@ -150,7 +150,8 @@ def _note_absent(seen: dict, na: dict, goal: str, o: dict, sid, tick, cfg: dict)
     and the goal passes that site over as one DF said no to (24 Dec: "Raid" at Findkiss, 15-19 tries in each of
     four forts over 4 years, while "pillage" at the next site went out every time)."""
     tries = cfg.get("mission_absent_tries", 3)
-    if not tries or sid is None or tick is None or o.get("step") != "intent" or o.get("reason") != "not_found":
+    if not tries or sid is None or tick is None or o.get("step") != "intent" \
+            or o.get("reason") not in ("not_found", "not_offered"):
         return
     book = seen.get("absent")
     if not isinstance(book, dict):
@@ -214,10 +215,9 @@ def _stopped(s: dict, goal: str, cfg: dict) -> dict | None:
         return None
     if last.get("reason") in ("inaccessible", "unavailable"):
         return None             # (r9) 'unavailable' too: only that goal at that site (unavailable_sites)
-    if on("missions_turns_on", cfg):       # (0.110) no such row at that site: that site's own (planner_errands)
-        from planner_errands import not_offered
-        if not_offered(last):
-            return None
+    from planner_errands import own_stop
+    if own_stop({"goal": goal, **last}, cfg):       # (0.110) that site's or that target's own (planner_errands)
+        return None
     t = _int(last.get("tick"))
     if t is None or not 0 <= abs_tick(s) - t < retry_ticks(last, cfg["mission_retry_ticks"]):
         return None

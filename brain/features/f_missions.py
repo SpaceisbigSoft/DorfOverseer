@@ -34,13 +34,11 @@ FEATURE = {
         "missions_other_goals": False,    # 53.13's open trade, improve trade, make peace: never seen live
         "missions_other_days": 168,       # ...two seasons between two of them
         # (0.110, 1.13) the squads' trips by turns; a site that offers no raid never asked again (planner_errands)
-        "missions_turns_on": False,       # WIP: no test of its own yet; on once tested
-       
+        "missions_turns_on": True,
         "missions_trips_a_year": 2,                # one site gone to at most so often in a year
         # (0.110, 4.3) explore, tribute, rescue, artifacts, and the messenger's trade and peace errands
-        "missions_away_ours_on": False,   # (0.110, 1.13) the squads out are the fort's people (brain/fort_people.py)
-        "missions_errands_on": False,     # WIP: no test, never seen in a game
-       
+        "missions_away_ours_on": True,    # (0.110, 1.13) the squads out are the fort's people (brain/fort_people.py)
+        "missions_errands_on": True,      # the rows of DF's two lists were never seen: anything unknown stops the run
         "missions_errand_days": 84,       # one exploration or artifact errand in so many days
         "missions_explore_again_years": 10,
         "missions_peace_envoy": False,    # ...the offer of peace to an enemy too (off: he may not come back; never seen)

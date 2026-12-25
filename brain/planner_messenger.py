@@ -33,10 +33,14 @@ HOSTILE = ("TotalWar", "Skirmishing")
 ENVOY_GOALS = ("improve_trade", "open_trade", "request_peace")
 
 
+# (0.110) switches a config without them has off: older configs must behave as they did
+OPT_IN = ("missions_turns_on", "missions_errands_on", "missions_away_ours_on", "missions_peace_envoy")
+
+
 def on(key: str, cfg=None) -> bool:
     """A switch of the missions feature: on only with missions_on, and only when the feature's config is loaded."""
     c = cfg if isinstance(cfg, dict) and "missions_on" in cfg else PLANNER_CONFIG
-    return bool(c.get("missions_on")) and bool(c.get(key, True))
+    return bool(c.get("missions_on")) and bool(c.get(key, key not in OPT_IN))
 
 
 def other_goals_on(cfg=None) -> bool:

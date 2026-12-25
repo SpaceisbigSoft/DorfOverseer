@@ -28,6 +28,7 @@ def _fort_missions_out(s: dict) -> list:
 
 # --- following a mission to its return -----------------------------------------------
 
+LISTED_MAX = 10          # lua/ai-missions.lua MAX_CONTROLLERS
 GOAL_FROM_DF = (("RESCUE", "rescue"), ("ARTIFACT", "recover_artifact"), ("EXPLORE", "explore"),
                 ("TRIBUTE", "tribute"), ("RAID", "raid"), ("PILLAGE", "pillage"), ("CONQUER", "conquer"))
 # (0.105.39 review) a SITE_INVASION's intent (invasion_intent_type, the
@@ -37,21 +38,26 @@ INTENT_GOAL = {"EXPLORE": "explore", "RAID": "raid", "PILLAGE": "pillage", "DEMA
 
 
 def _goal_of(c: dict, send: dict) -> str:
-    """Our goal name for a controller: the sender's last run of a goal that
-    went to the same site, else from DF's goal name (a SITE_INVASION by its
-    intent when the report gives it, else 'invasion'), else DF's name in
-    lower case."""
-    by = _d(send.get("last_by_goal")) or {"_": _d(send.get("last"))}
-    for o in by.values():
-        o = _d(o)
-        if o.get("result") == "sent" and o.get("goal") and o.get("site_id") == c.get("site_id"):
+    """Our goal name for a controller: the sender's run that made it, else from
+    DF's goal name (a SITE_INVASION by its intent), else a run to the same
+    site, else 'invasion' or DF's name in lower case."""
+    runs = [_d(o) for o in (_d(send.get("last_by_goal")) or {"_": send.get("last")}).values()]
+    runs = [o for o in runs if o.get("result") == "sent" and o.get("goal")]
+    for o in runs:                   # (0.110) the run that made this very controller
+        if o.get("sent_ac") is not None and o.get("sent_ac") == c.get("id"):
             return str(o["goal"])
     df = str(c.get("goal") or "")
     if "INVASION" in df.upper():
-        return INTENT_GOAL.get(str(c.get("intent") or "").upper(), "invasion")
-    for k, g in GOAL_FROM_DF:
-        if k in df.upper():
-            return g
+        g = INTENT_GOAL.get(str(c.get("intent") or "").upper())
+    else:
+        g = next((g for k, g in GOAL_FROM_DF if k in df.upper()), None)
+    if g:
+        return g
+    for o in runs:                   # DF's own words say nothing: a run to the same site
+        if o.get("site_id") == c.get("site_id"):
+            return str(o["goal"])
+    if "INVASION" in df.upper():
+        return "invasion"
     return game_text(df.lower() or "unknown", 24)
 
 
@@ -94,8 +100,14 @@ def note_missions(s: dict, memory) -> list[str]:
     now = abs_tick(s)
     notes += note_send_runs(s, seen, pending)          # (R29) each World-screen run, step by step
     notes += note_messenger_trips(s, seen, pending, now)   # (R29) the messenger's Make contact out and back
+    # (0.110) a list that wasn't read, or not to its end (the report's ten), brings nobody home
+    listed = ms.get("controllers")
+    if "missions" in _d(s.get("_errors")) or not isinstance(listed, list) \
+            or any("army_controllers" in str(u) for u in _l(ms.get("unknown"))):
+        del pending[:-JOURNAL_MAX]
+        return dep_notes + notes
     current = {}
-    for c in _l(ms.get("controllers")):
+    for c in listed:
         if not isinstance(c, dict) or _int(c.get("id")) is None or c.get("goal") == "DIPLOMACY" \
                 or str(c["id"]) in done:
             continue
@@ -131,6 +143,10 @@ def note_missions(s: dict, memory) -> list[str]:
             current[cid] = None      # its squads are home again: back
     for cid in list(track):
         if current.get(cid) is not None:
+            continue
+        if cid not in current and len(listed) >= LISTED_MAX and any(
+                _d(away.get(x)).get("controller") is not None or (_int(_d(away.get(x)).get("away")) or 0) > 0
+                for x in _l(track[cid].get("squads"))):
             continue
         t = track.pop(cid)
         seen["missions_back"] += 1

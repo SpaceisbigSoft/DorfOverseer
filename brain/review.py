@@ -78,6 +78,12 @@ class ReviewOutcome:
     say: list = field(default_factory=list)
 
 
+def _away(s: dict) -> int:
+    from planner_recovery import soldiers_away
+    n = _d(s.get("dwarves")).get("away")
+    return n if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else soldiers_away(s)
+
+
 def snapshot(state: dict) -> dict:
     """The small slice of a report that event detection compares next cycle."""
     s = normalize(state)
@@ -86,7 +92,8 @@ def snapshot(state: dict) -> dict:
     return {"others_on_map": {"threats_that_can_reach_dwarves": o.get("threats_that_can_reach_dwarves", 0),
                               "merchants": o.get("merchants", 0),
                               "invaders": _invaders(state)},     # (R29 W9) a siege's army seen arriving
-            "dwarves": {"stress": _d(dw.get("stress")), "total": dw.get("total", 0)}}
+            # (0.110) away: without it every cycle with a squad out read as so many migrants (strategist)
+            "dwarves": {"stress": _d(dw.get("stress")), "total": dw.get("total", 0), "away": _away(s)}}
 
 
 def compact_event(e: dict) -> dict:
