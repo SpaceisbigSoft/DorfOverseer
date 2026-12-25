@@ -50,19 +50,21 @@ local src, name = ...
 local W = {units = {}, items = {}, site = {}, now = 100000, jobs = {}, hosp = {}}
 local env = setmetatable({}, {__index = _G})
 local U = {now_tick = function() return W.now end, site_get = function(k, d) return W.site[k] or d end,
-  site_put = function(k, v) W.site[k] = v end, citizens = function() local o = {} for _, u in pairs(W.units) do if not u.dead then o[#o + 1] = u end end return o end}
+  site_put = function(k, v) if W.nosave then return false end W.site[k] = v end, citizens = function() local o = {} for _, u in pairs(W.units) do if not u.dead then o[#o + 1] = u end end return o end}
 env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
 env.dfhack = {df2utf = function(s) return s end, units = {getReadableName = function(u) return 'U' .. u.id end, isDead = function(u) return u.dead == true end},
-  buildings = {findCivzonesAt = function(p) return p.x >= 50 and {{id = 9}} or {} end},
+  buildings = {findAtTile = function(p) return p.x >= 60 and {getType = function() return 1 end} or nil end, findCivzonesAt = function(p) return p.x >= 50 and {{id = 9}} or {} end},
   job = {getWorker = function(j) return j.worker end, getGeneralRef = function(j) return j.patient and {getUnit = function() return j.patient end} or nil end},
+  items = {getPosition = function(it) return it.x or 1, 1, 1 end}, maps = {getWalkableGroup = function(p) return p.x >= 200 and 9 or 1 end},
   matinfo = {decode = function(it) return {getToken = function() return it.tok end} end}}
 env.df = {unit = {find = function(id) return W.units[id] end}, item = {find = function(id) for _, l in pairs(W.items) do for _, it in ipairs(l) do if it.id == id then return it end end end end},
-  mood_type = {Fell = 4}, general_ref_type = {UNIT_PATIENT = 1}, job_type = {'RecoverWounded', 'Suture', 'Sleep'},
+  building_type = {Bed = 1, TractionBench = 2}, mood_type = {Fell = 4}, general_ref_type = {UNIT_PATIENT = 1}, job_type = {'RecoverWounded', 'Suture', 'Sleep'},
   global = {world = {items = {other = W.items}, jobs = {list = {}}}}}
 env.reqscript = function(n)
   if n == 'ai-util' then return U end
   if n == 'ai-health' then return {hospital_zones = function() return {[9] = true} end} end
-  if n == 'ai-feat-donow' then return {want = function(c, js) W.first = {} for _, j in ipairs(js) do W.first[#W.first + 1] = j.id end return {first = #js, waiting = 0, already = 0} end} end
+  if n == 'ai-feat-donow' then return {held = function() return W.held or {} end, want = function(c, js) if c == 'wounded' then W.first = {} else W.first[#W.first + 1] = '|' end for _, j in ipairs(js) do W.first[#W.first + 1] = j.id end return {first = #js, waiting = 0, already = 0} end} end
+  if n == 'ai-feat-moods' then return {fort_group = function() return 1 end} end
   if n == 'ai-moods' then return {CLOTH_DIM = 10000, cloth_kind = function(it) return it.cloth end, item_standing = function(it) return it.flags.forbid and 'forbidden' or 'free' end} end
 end
 W.items.CLOTH, W.items.ROUGH = {}, {}
@@ -78,6 +80,7 @@ function W.job(id, t, patient, worker)
   local l = env.df.global.world.jobs.list
   while l.next do l = l.next end
   l.next = {item = {id = id, job_type = t, patient = patient, worker = worker, flags = {}}}
+  return l.next.item
 end
 function W.cloth(id, kind, dim) local it = {id = id, cloth = kind, flags = {}, getTotalDimension = function() return dim or 10000 end}
   table.insert(W.items.CLOTH, it) return it end
@@ -100,6 +103,8 @@ def _():
     a, b, c = w.unit(1, 5, t({"care": True, "bleeds": True, "blood": 40})), w.unit(2, 5, t({"care": True})), w.unit(3, 5, t({"care": True}))
     r = env.report()
     assert r.waiting == 3 and r.bleeding == 1 and r.list[1].id == 1 and r.list[1].blood == 40 and r.n == 0
+    a.pos.x = 55                         # on the hospital's floor: no bed yet
+    assert env.report().waiting == 3
     w.now += 500
     a.pos.x, b.dead, c.health.flags.needs_healthcare = 60, True, False
     r = env.report()
@@ -113,7 +118,25 @@ def _():
     a, b, c = w.unit(1, 5, t({"care": True, "bleeds": True, "blood": 70})), w.unit(2, 5, t({"care": True, "bleeds": True, "blood": 30})), w.unit(3, 5, t({"care": True}))
     w.job(10, 1, c), w.job(11, 1, a), w.job(12, 2, b), w.job(13, 1, b), w.job(14, 3, b), w.job(15, 1, a, "Urist"), w.job(16, 2, c)
     assert env.report().first == 4
-    assert env.first(t({})).ok and list(w.first.values()) == [13, 12, 11, 10], list(w.first.values())
+    assert env.first(t({})).ok and list(w.first.values()) == [13, 12, 11, "|", 10], list(w.first.values())
+    w.held = t({"13": True, "12": True, "11": True})           # waiting their turn: not asked for again
+    assert env.report().first == 1
+
+
+@test("lua donow: those who only can't walk don't take the cells' places; of the bleeding the emptiest goes before one marked earlier")
+def _():
+    from test_109_donow import Fort, on
+    f = Fort(workers=4)
+    old, cells = f.jobs(2), f.jobs(2)
+    f.ask("fallen", old, whole=True)
+    f.ask("cells", cells)
+    assert (on(cells), on(old)) == (2, 0)
+    f.finish(*cells)
+    a, b, c = f.jobs(3)
+    f.ask("wounded", [a, b], whole=True)
+    assert a.flags.do_now and b.flags.do_now
+    f.ask("wounded", [c, b, a], whole=True)
+    assert c.flags.do_now and b.flags.do_now and not a.flags.do_now
 
 
 @test("lua mood_keep: whole silk and green glass forbidden up to the number, counted once, let go when a mood begins, by the look itself")
@@ -132,6 +155,22 @@ def _():
     dwarf.mood = 0
     env.ensure()
     assert not any(x.flags.forbid for x in s) and not green.flags.forbid and env.report().silk == 0
+
+
+@test("lua mood_keep: what lies shut off doesn't count, the next in reach is put by; a record not saved forbids nothing")
+def _():
+    env, w, t = world("ai-mood-keep")
+    s = [w.cloth(i, "silk") for i in range(1, 7)]
+    w.nosave = True
+    assert env.keep(t({"silk": 3})).ok is False and not any(x.flags.forbid for x in s)
+    w.nosave = None
+    assert env.keep(t({"silk": 3})).kept == 3
+    for x in s[:3]:
+        x.x = 250
+    r = env.report()
+    assert (r.silk, r.far) == (0, 3)
+    assert env.keep(t({"silk": 3})).kept == 3 and all(x.flags.forbid for x in s)
+    assert env.keep(t({"release": True})).released == 6 and not any(x.flags.forbid for x in s)
 
 
 @test("lua patient_water: whoever lies unconscious in traction is a patient too")
@@ -241,6 +280,22 @@ def _():
     assert CE.verdict(30, 20) == "helped" and CE.verdict(30, 36) == "hurt" and CE.verdict(1, 0) == "met"
 
 
+@test("care: nothing to better is no failure; trinkets for one breaking down go on while the general giving rests")
+def _():
+    book, now = {}, 0
+    s = with_need(1, 0, "AcquireObject")
+    CE.judge(book, s, now)
+    for _i in range(3):
+        CE.opened(book, {"type": "give_trinkets"}, now)
+        now += 28 * DAY
+        assert CE.judge(book, s, now)[0]["verdict"] == "met"
+    assert not book["rest"]
+    book["rest"] = {"give_trinkets": now + DAY}
+    book["wants"] = True
+    a = {"type": "give_trinkets"}
+    assert CE.held(book, Proposal("needs_trinkets", a, "x", 5), now) and not CE.held(book, Proposal("stress_care", a, "x", 5), now)
+
+
 @test("care: a rested burrow lets its members out; trinkets only from 3 badly on until nobody is; off: nothing touched")
 def _():
     m = SimpleNamespace(ext={"health": {"care": {"rest": {"recreation": 10**6 + 9 * DAY}, "wants": False}}})
@@ -326,6 +381,28 @@ def _():
     act = {"type": "thirst_patient", "unit_id": 7}
     assert H._drank(a, b, act, {}) is False and H._drank(b, a, act, {}) is True
     assert C.badly("BeWithFriends")(REAL) == 53.3
+
+    # patient_water: whom the bridge passed by is not credited; gone from the list is alive only where nobody died
+    def rep(rows, **o):
+        return {"patient_water": {"list": rows}, "thirst": {"list": [], **o}}
+    act = {"type": "patient_water", "units": [7, 8]}
+    res = {"ok": True, "units": [{"id": 7, "watered": True, "thirst_before": 50000}], "skipped": [{"id": 8}]}
+    assert H._drank({}, rep([{"id": 7, "thirst": 900}]), act, res) is True
+    assert H._drank({}, rep([], new_deaths=1), act, res) is None and H._drank({}, rep([], new_deaths=0), act, res) is True
+    fed = {"units": [{"id": 7, "fed": True, "hunger_before": 60000}]}
+    assert H._drank({}, rep([{"id": 7, "thirst": 1, "hunger": 61000}]), act, fed) is False
+    m = SimpleNamespace(ext={"health": {"thirst": {"7": {"n": 0}, "8": {"n": 0}}}})
+    FH.record(act, res, m, 0)
+    assert [m.ext["health"]["thirst"][k]["n"] for k in "78"] == [1, 0]
+    from effects import health_wounded as HW
+
+    def w(ids, waits=()):
+        return {"wounded": {"waiting": len(ids), "died": 0, "list": [{"id": i, "bleeding": True} for i in ids],
+                            "waits": [{"id": i, "at": t} for i, t in waits]}}
+    assert HW._fetched(w([1, 2]), w([2]), {}, {}) is False             # one pushed off the list of twelve: no admission
+    assert HW._fetched(w([1]), w([]), {}, {}) is None
+    assert HW._fetched(w([1], [(1, 5)]), w([], [(1, 5)]), {}, {}) is None
+    assert HW._fetched(w([1], [(1, 5)]), w([], [(1, 5), (1, 90)]), {}, {}) is True
 
 
 if __name__ == "__main__":

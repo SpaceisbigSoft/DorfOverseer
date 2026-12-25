@@ -14,7 +14,8 @@
 --   first   the dump jobs of what rots indoors before other work (ai-feat-donow, class bodies)
 --   rot     what is still marked and lying after `indoor_days` indoors, `days` elsewhere: crumbled away, as
 --           DFHack's deteriorate does it (dfhack.items.remove), each counted. Only bodies, parts, remains and rotten
---           food; never the fort's own dead, an artifact, an owned or a held thing, nor one a hauler has in hand
+--           food (`may_crumble`); never the fort's own dead, any dwarf without a memorial standing, an artifact, an
+--           owned or a held thing, a butcherable carcass, what a job or a strange mood has, nor one a hauler has in hand
 --
 -- The first sight of each is kept in the save (`seen`). Off (bodies_mode on = false): nothing here acts and
 -- ai-syndromes marks as it did before.
@@ -25,7 +26,8 @@ local U = reqscript('ai-util')
 KEY = 'ai-overseer/bodies'
 DAY = 1200
 KEEP_PARTS = 60          -- stacks of bone (and as many of each other useful part) kept from the dump
-READ_MAX = 8000          -- items looked at a call at most
+READ_MAX = 8000          -- items looked at a call at most (the next call goes on where this one stopped)
+FROM = FROM or 0
 SEEN_MAX = 900           -- first sights kept
 LIST_MAX = 12
 BODY = {CORPSE = true, CORPSEPIECE = true, REMAINS = true}
@@ -77,10 +79,12 @@ local function items_of(name)
     return ok and v or {}
 end
 
--- {kind = stacks free to take} of the useful parts, unmarked, unforbidden, in no job.
+-- {kind = stacks free to take} of the useful parts, unmarked, unforbidden, in no job (among the first READ_MAX: a fort
+-- with more has its 60 stacks many times over).
 function parts_free()
     local n = {}
-    for _, it in ipairs(items_of('CORPSEPIECE')) do
+    for i, it in ipairs(items_of('CORPSEPIECE')) do
+        if i > READ_MAX then break end
         local k = useful(it, 'CORPSEPIECE')
         local f = it.flags
         if k and not (f.dump or f.forbid or f.in_job or f.removed or f.garbage_collect or f.in_inventory) then
@@ -129,6 +133,61 @@ local function reached(gs, x, y, z)
     return not ok or type(g) ~= 'number' or gs[g] == true
 end
 
+-- A hauler can go there now, with no danger by it.
+local function safe(ctx, r) return reached(ctx.groups, r.x, r.y, r.z) and not U.near_danger(ctx.danger, r.x, r.y, r.z) end
+
+-- {historical figure id = true}: whose memorial slab stands
+local function memorials()
+    local out = {}
+    for _, s in ipairs(items_of('SLAB')) do
+        pcall(function()
+            if s.engraving_type == df.slab_engraving_type.Memorial and s.flags.in_building then out[s.topic] = true end
+        end)
+    end
+    return out
+end
+
+-- A dwarf's body or part (or one whose race can't be read) with no memorial standing for him: hauled, never removed. The
+-- fort's own are kept before this (U.fort_remains); here a visitor, a merchant, another civ's.
+local function unmourned(it, kind, ctx)
+    if not BODY[kind] then return false end
+    local race = U.corpse_race_civ(it)
+    if race ~= nil and ctx.race ~= nil and race ~= ctx.race then return false end
+    local hf
+    pcall(function() hf = tonumber(it.hist_figure_id) end)
+    if not hf or hf < 0 then pcall(function() hf = tonumber(df.unit.find(it.unit_id).hist_figure_id) end) end
+    ctx.memorials = ctx.memorials or memorials()
+    return not (hf and hf >= 0 and ctx.memorials[hf])
+end
+
+-- May it be taken out of the game? true, or false and why. `job`: its own dump job, untaken (or nil). Whatever
+-- can't be read is a no.
+function may_crumble(it, kind, ctx, job)
+    local ok, why = pcall(function()
+        local f = it.flags
+        if f.artifact or f.artifact_mood or f.owned or f.trader or f.in_inventory or f.container then return 'held' end
+        if U.fort_remains(it, kind, ctx) then return 'own_dead' end
+        if unmourned(it, kind, ctx) then return 'no_memorial' end
+        if S().for_butcher(it, kind) then return 'for_butcher' end
+        if f.in_job and not job then return 'in_job' end
+        for _, ref in ipairs(it.specific_refs) do
+            if ref.type == df.specific_ref_type.JOB and not (job and ref.data.job and ref.data.job.id == job.id) then return 'in_job' end
+        end
+        if not U.on_ground(it) then
+            -- in a building: only what a workshop has left over, and none a strange mood works in
+            local b = dfhack.items.getHolderBuilding(it)
+            if not b or b:getType() ~= df.building_type.Workshop then return 'held' end
+            for _, j in ipairs(b.jobs) do
+                if tostring(df.job_type[j.job_type]):find('^StrangeMood') then return 'mood' end
+            end
+        end
+        if #dfhack.items.getContainedItems(it) > 0 then return 'container' end
+        return nil
+    end)
+    if not ok then return false, 'unread' end
+    return why == nil, why
+end
+
 -- item id -> {job, taken}: the fort's dump jobs
 local function dump_jobs()
     local by, link = {}, df.global.world.jobs.list.next
@@ -170,20 +229,37 @@ local function context()
     return ctx
 end
 
--- Every body, part, remains and rotten or marked food in play: fn(it, kind).
+-- Every body, part, remains and rotten food in play: fn(it, kind). Past READ_MAX items a call looks at so many, the
+-- next call at those after them (true: not all were seen).
 local function walk(fn)
-    local n = 0
-    for _, list in ipairs({BODY, FOOD}) do
-        for kind in pairs(list) do
-            for _, it in ipairs(items_of(kind)) do
-                n = n + 1
-                if n > READ_MAX then return true end
-                local f = it.flags
-                if not (f.removed or f.garbage_collect) and (list == BODY or f.rotten) then fn(it, kind) end
+    local lists, total = {}, 0
+    for _, set in ipairs({BODY, FOOD}) do
+        local kinds = {}
+        for kind in pairs(set) do table.insert(kinds, kind) end
+        table.sort(kinds)
+        for _, kind in ipairs(kinds) do
+            local v = items_of(kind)
+            table.insert(lists, {kind = kind, v = v, n = #v, body = set == BODY, at = total})
+            total = total + #v
+        end
+    end
+    local from = total > READ_MAX and FROM % total or 0
+    local function part(lo, hi)                       -- the items lo..hi-1 of all the lists end to end
+        for _, l in ipairs(lists) do
+            local a, z = math.max(lo, l.at) - l.at, math.min(hi, l.at + l.n) - l.at - 1
+            local base = type(l.v) == 'table' and 1 or 0       -- (DF's vectors begin at 0)
+            for i = a, z do
+                local it = l.v[i + base]
+                local f = it and it.flags
+                if f and not (f.removed or f.garbage_collect) and (l.body or f.rotten) then fn(it, l.kind) end
             end
         end
     end
-    return false
+    local to = from + math.min(total, READ_MAX)
+    part(from, math.min(to, total))
+    if to > total then part(0, to - total) end
+    FROM = total > READ_MAX and to % total or 0
+    return total > READ_MAX
 end
 
 -- What to do with one: 'unmark', 'mark', 'wait', or nil and why it is left alone.
@@ -200,6 +276,7 @@ local function judge(it, kind, ctx)
             return 'unmark', nil, x, y, z
         end
         if ctx.at_dump(x, y, z) then return nil, 'dumped' end
+        if S().for_butcher(it, kind) then return nil, 'for_butcher' end
         return 'wait', nil, x, y, z
     end
     if dry(it, kind) then return nil, 'dry' end
@@ -210,16 +287,8 @@ local function judge(it, kind, ctx)
     if ctx.at_pile(x, y, z) then return nil, 'in_pile' end
     if not reached(ctx.groups, x, y, z) then return nil, 'unreachable' end
     if U.near_danger(ctx.danger, x, y, z) then return nil, 'danger' end
-    if ctx.butcher == nil then
-        local okb, w = pcall(function()
-            for _, b in ipairs(df.global.world.buildings.other.WORKSHOP_ANY) do
-                if df.workshop_type[b.type] == 'Butchers' then return true end
-            end
-            return false
-        end)
-        ctx.butcher = okb and w
-    end
-    if ctx.butcher and S().for_butcher(it, kind) then return nil, 'for_butcher' end
+    -- (fresh meat waits for a butcher's shop still to be built too: once rotten it is a body like any other)
+    if S().for_butcher(it, kind) then return nil, 'for_butcher' end
     if f.forbid and U.forbidden_reason(it, ctx, kind, x, y, z) ~= 'other_dead' then return nil, 'forbidden' end
     return 'mark', nil, x, y, z
 end
@@ -227,24 +296,31 @@ end
 -- One pass: rows to unmark, to mark and waiting (with their age in days), and the first sights renewed.
 local function pass(ctx, st, now)
     local out = {unmark = {}, mark = {}, wait = {}, left = {}}
-    local seen, n = {}, 0
+    local seen, n, looked = {}, 0, {}
+    for _ in pairs(st.seen) do n = n + 1 end
     out.parts = parts_free()
     ctx.parts = {}
     for k, v in pairs(out.parts) do ctx.parts[k] = v end
     out.capped = walk(function(it, kind)
+        local key = tostring(it.id)
+        looked[key] = true
         local ok, what, why, x, y, z = pcall(judge, it, kind, ctx)
         if not ok then what, why = nil, 'unread' end
         if not what then out.left[why] = (out.left[why] or 0) + 1 return end
         local row = {it = it, kind = kind, x = x, y = y, z = z, place = tile(x, y, z) or '?'}
-        if what ~= 'unmark' and n < SEEN_MAX then
-            local key = tostring(it.id)
-            local at = tonumber(st.seen[key])
+        local at = tonumber(st.seen[key])
+        if what ~= 'unmark' and (at or n < SEEN_MAX) then
+            if not at then n = n + 1 end
             if not at or at > now then at = now end
-            seen[key], n = at, n + 1
+            seen[key] = at
             row.days = (now - at) // DAY
         end
         table.insert(out[what], row)
     end) or nil
+    -- those this call had no room to look at keep their first sight while they are there
+    for key, at in pairs(out.capped and st.seen or {}) do
+        if not looked[key] and df.item.find(tonumber(key)) then seen[key] = at end
+    end
     out.seen = seen
     return out
 end
@@ -260,15 +336,32 @@ local function due(row, days, indoor_days)
     return row.days >= (row.place == 'indoors' and not dry(row.it, row.kind) and indoor_days or days)
 end
 
-DAYS, INDOOR_DAYS = 14, 3
+DAYS, INDOOR_DAYS = 14, 3        -- until bodies_mode brings the config's (kept in the save)
+
+local function limits(st, a)
+    return math.max(3, math.tointeger(tonumber(a and a.days) or tonumber(st.days)) or DAYS),
+           math.max(1, math.tointeger(tonumber(a and a.indoor_days) or tonumber(st.indoor_days)) or INDOOR_DAYS)
+end
+
+-- the ids the ledger has already: asked for, marked or waiting their turn
+local function asked()
+    local ok, h = pcall(function() return reqscript('ai-feat-donow').held() end)
+    return ok and type(h) == 'table' and h or {}
+end
+
+local function to_push(r, j, ctx)
+    return j and not j.taken and not flag(j.job.flags, 'suspend') and r.place == 'indoors' and not dry(r.it, r.kind) and safe(ctx, r)
+end
 
 -- section `bodies`: {on, marked, taken, jobs, oldest_days, over = {days3, days14}, unmark, mark, first, rot, parts,
 --   dumps = [{id, outside, reach}], reach, left, list}
 function report()
     local st, now = state(), U.now_tick(0)
-    local ctx = context()
+    if st.off then return {on = false} end
+    local ctx, held = context(), asked()
+    local days, indoor = limits(st)
     local p = pass(ctx, st, now)
-    local out = {on = st.off ~= true, marked = #p.wait, unmark = #p.unmark, mark = #p.mark, left = p.left, places = {},
+    local out = {on = true, days = days, indoor_days = indoor, marked = #p.wait, unmark = #p.unmark, mark = #p.mark, left = p.left, places = {},
                  parts = p.parts, jobs = 0, taken = 0, first = 0, rot = 0, oldest_days = 0, indoors3 = 0, over14 = 0,
                  dumps = {}, reach = 0, list = {}, capped = p.capped, rotted = tonumber(st.rotted) or 0}
     local okj, jobs = pcall(dump_jobs)
@@ -285,9 +378,13 @@ function report()
         if wet and r.place == 'indoors' then
             if BODY[r.kind] and d >= 3 then out.indoors3 = out.indoors3 + 1 end
             local j = jobs[r.it.id]
-            if j and not j.taken and not flag(j.job.flags, 'do_now') then out.first = out.first + 1 end
+            if to_push(r, j, ctx) and not flag(j.job.flags, 'do_now') and not held[tostring(j.job.id)] then out.first = out.first + 1 end
         end
-        if due(r, DAYS, INDOOR_DAYS) and not (jobs[r.it.id] and jobs[r.it.id].taken) then out.rot = out.rot + 1 end
+        local j = jobs[r.it.id]
+        if due(r, days, indoor) and not (j and j.taken) then
+            local may, why = may_crumble(r.it, r.kind, ctx, j and j.job)
+            if may then out.rot = out.rot + 1 else out.kept = out.kept or {}; out.kept[why] = (out.kept[why] or 0) + 1 end
+        end
         if #out.list < LIST_MAX then
             table.insert(out.list, {id = r.it.id, kind = r.kind, x = r.x, y = r.y, z = r.z, days = r.days, place = r.place})
         end
@@ -298,22 +395,21 @@ function report()
         table.insert(out.dumps, {id = d.id, outside = d.outside, reach = ok})
         if ok and d.outside then out.reach = out.reach + 1 end
     end
-    if out.on and now > 0 and changed(p.seen, st.seen) then
+    if now > 0 and changed(p.seen, st.seen) then
         st.seen = p.seen
         U.site_put(KEY, st)
     end
     return out
 end
 
--- bodies_clear{max, days, indoor_days, dry_run}: see the head.
+-- bodies_clear{max, days, indoor_days, haul, dry_run}: see the head. haul = false: nobody is sent for one now (an alert).
 function clear(a)
     local st, now = state(), U.now_tick(0)
     if st.off then return {ok = false, rejected = true, error = 'the bodies rule is switched off (bodies_mode)'} end
     if now <= 0 then return {ok = false, rejected = true, error = 'the date could not be read'} end
     local try = a.dry_run == true
     local max = math.max(1, math.min(300, math.tointeger(tonumber(a.max)) or 100))
-    local days = math.max(3, math.tointeger(tonumber(a.days)) or DAYS)
-    local indoor = math.max(1, math.tointeger(tonumber(a.indoor_days)) or INDOOR_DAYS)
+    local days, indoor = limits(st, a)
     local ctx = context()
     local p = pass(ctx, st, now)
     local res = {ok = true, unmarked = 0, marked = 0, first = 0, rotted = 0, kinds = {}, left = p.left, dry_run = try or nil}
@@ -322,7 +418,7 @@ function clear(a)
         res.unmarked = res.unmarked + 1
     end
     for _, r in ipairs(p.mark) do
-        if res.marked >= max then break end
+        if res.marked >= max or a.haul == false then break end
         if not try then
             r.it.flags.forbid = false
             r.it.flags.dump = true
@@ -332,18 +428,20 @@ function clear(a)
     local jobs, push = dump_jobs(), {}
     for _, r in ipairs(p.wait) do
         local j = jobs[r.it.id]
+        local may, why = false, nil
+        if due(r, days, indoor) and not (j and j.taken) then
+            may, why = may_crumble(r.it, r.kind, ctx, j and j.job)
+            if why then res.left[why] = (res.left[why] or 0) + 1 end
+        end
         if j and j.taken then
             -- a hauler has it
-        elseif due(r, days, indoor) and res.rotted < max then
-            local ok, inside = pcall(dfhack.items.getContainedItems, r.it)
-            if ok and type(inside) == 'table' and #inside > 0 then
-                res.left.container = (res.left.container or 0) + 1
-            elseif try then
+        elseif may and res.rotted < max then
+            if try then
                 res.rotted = res.rotted + 1
             else
-                if j then pcall(dfhack.job.removeJob, j.job) end
-                local id = r.it.id
-                local okr, gone = pcall(dfhack.items.remove, r.it)
+                local id, okr, gone = r.it.id, true, true
+                if j then okr, gone = pcall(dfhack.job.removeJob, j.job) end      -- (its job stands on: it stays)
+                if okr and gone ~= false then okr, gone = pcall(dfhack.items.remove, r.it) end
                 if okr and gone ~= false then
                     res.rotted = res.rotted + 1
                     res.kinds[r.kind] = (res.kinds[r.kind] or 0) + 1
@@ -353,26 +451,28 @@ function clear(a)
                     p.seen[tostring(id)] = now
                 end
             end
-        elseif j and r.place == 'indoors' and not dry(r.it, r.kind) then
+        elseif a.haul ~= false and to_push(r, j, ctx) then
             table.insert(push, j.job)
         end
     end
     local okw, w = pcall(function() return reqscript('ai-feat-donow').want('bodies', push, {whole = true, dry = try or nil}) end)
-    if okw and type(w) == 'table' then res.first = w.first or 0 end
+    if okw and type(w) == 'table' then res.first, res.waiting = w.first or 0, w.waiting end
     if not next(res.kinds) then res.kinds = nil end
     if not try then
         st.seen, st.rotted = p.seen, (tonumber(st.rotted) or 0) + res.rotted
         U.site_put(KEY, st)
     end
-    if res.unmarked + res.marked + res.first + res.rotted == 0 and not try then
+    if res.unmarked + res.marked + res.first + (res.waiting or 0) + res.rotted == 0 and not try then
         res.ok, res.rejected, res.error = false, true, 'nothing marked, unmarked, pushed or crumbled now'
     end
     return res
 end
 
+-- bodies_mode{on, days, indoor_days}
 function mode(a)
     if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'bodies_mode: on is true or false'} end
     local st = state()
+    st.days, st.indoor_days = limits(st, a)
     st.off = not a.on and true or nil
     U.site_put(KEY, st)
     if not a.on then pcall(function() reqscript('ai-feat-donow').want('bodies', {}, {whole = true}) end) end

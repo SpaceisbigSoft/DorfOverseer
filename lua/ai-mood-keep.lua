@@ -5,7 +5,8 @@
 -- the store is cut for clothes, sutures and bags like any other. So up to `silk` whole silk cloths and `glass` pieces
 -- of raw green glass are set aside (DF's forbidden flag, the ids kept in the save), and let go the moment a dwarf
 -- is in a strange mood: here at each look (ensure), without waiting for the brain.
---   section mood_keep {silk, glass, moody}      action mood_keep {silk, glass, release}
+--   section mood_keep {silk, glass, far, moody}      action mood_keep {silk, glass, release}
+-- silk and glass: those a dwarf can walk to; far: put by and shut off now (they count for nothing; let go with the rest)
 --@ module = true
 
 local U = reqscript('ai-util')
@@ -41,13 +42,28 @@ function kind_of(it, kind)
     return ok and k or nil
 end
 
+-- in the walk of the fort's dwarves? (true when that can't be read)
+local function near()
+    local okg, g = pcall(function() return reqscript('ai-feat-moods').fort_group() end)
+    return function(it)
+        if not okg or not g then return true end
+        local ok, yes = pcall(function()
+            local x, y, z = dfhack.items.getPosition(it)
+            return x ~= nil and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) == g
+        end)
+        return not ok or yes
+    end
+end
+
 -- the ones still set aside: {id = kind}; a gone, a used or an already freed one is forgotten
-local function held(st)
-    local out, n = {}, {silk = 0, glass = 0}
+local function held(st, at)
+    local out, n = {}, {silk = 0, glass = 0, far = 0}
+    at = at or function() return true end
     for key, k in pairs(st.ids) do
         local it = df.item.find(tonumber(key))
         if it and it.flags.forbid and not (it.flags.removed or it.flags.garbage_collect) and n[k] then
-            out[key], n[k] = k, n[k] + 1
+            out[key] = k
+            if at(it) then n[k] = n[k] + 1 else n.far = n.far + 1 end
         end
     end
     return out, n
@@ -56,8 +72,9 @@ end
 function ids() return (held(state())) end
 
 function report()
-    local _, n = held(state())
-    return {silk = n.silk, glass = n.glass, moody = moody()}
+    local st = state()
+    local _, n = held(st, next(st.ids) and near() or nil)
+    return {silk = n.silk, glass = n.glass, far = n.far, moody = moody()}
 end
 
 function release(dry)
@@ -79,21 +96,28 @@ function keep(a)
     local dry = a.dry_run == true
     if a.release or moody() then return {ok = true, released = release(dry), dry_run = dry or nil} end
     local st = state()
-    local h, n = held(st)
+    local at = near()
+    local h, n = held(st, at)
+    if n.far >= MAX then return {ok = false, rejected = true, error = 'what was put by before lies out of reach', far = n.far} end
     local want = {silk = math.min(MAX, math.tointeger(tonumber(a.silk)) or 0), glass = math.min(MAX, math.tointeger(tonumber(a.glass)) or 0)}
-    local added = 0
+    local new = {}
     for _, kind in ipairs({'CLOTH', 'ROUGH'}) do
         for _, it in ipairs(df.global.world.items.other[kind]) do
             local k = kind_of(it, kind)
-            if k and n[k] < want[k] and M().item_standing(it) == 'free' then
-                if not dry then it.flags.forbid = true end
-                h[tostring(it.id)], n[k], added = k, n[k] + 1, added + 1
+            if k and n[k] < want[k] and M().item_standing(it) == 'free' and at(it) then
+                h[tostring(it.id)], n[k] = k, n[k] + 1
+                table.insert(new, it)
             end
         end
     end
-    if not dry then st.ids = h; U.site_put(KEY, st) end
-    if added == 0 then return {ok = false, rejected = true, error = 'nothing free to put by', silk = n.silk, glass = n.glass} end
-    return {ok = true, kept = added, silk = n.silk, glass = n.glass, dry_run = dry or nil}
+    if not dry then
+        -- the record first: a thing forbidden and not on it would stay forbidden for good
+        st.ids = h
+        if U.site_put(KEY, st) == false then return {ok = false, error = 'the record could not be saved: nothing put by'} end
+        for _, it in ipairs(new) do it.flags.forbid = true end
+    end
+    if #new == 0 then return {ok = false, rejected = true, error = 'nothing free to put by', silk = n.silk, glass = n.glass} end
+    return {ok = true, kept = #new, silk = n.silk, glass = n.glass, dry_run = dry or nil}
 end
 
 -- at every look of the watchdog: a mood has begun, all is let go

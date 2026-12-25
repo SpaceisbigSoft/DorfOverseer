@@ -32,6 +32,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     cells   = {rank = 2, days = 2},      -- the walled cells of the were-cursed (asked at every look)
     gates   = {rank = 3, days = 2},      -- the pull of a gate's lever
     weapons = {rank = 4, days = 3},      -- the soldiers' weapons, armour and shields in a danger
+    fallen  = {rank = 4.5, days = 1},    -- (0.110) one who can't walk and doesn't bleed, carried in (ai-wounded)
     moods   = {rank = 5, days = 7},      -- what a strange mood waits for
     shops   = {rank = 5, days = 14},     -- a workshop for the moods
     food    = {rank = 5.5, days = 7},    -- (0.109.1) meals and drink while short (f_orders): before the walls
@@ -160,6 +161,8 @@ local function settle_state(d, t, extra)
         if p ~= q then return q end
         if (x.stale or false) ~= (y.stale or false) then return not x.stale end
         if a.r ~= b.r then return a.r < b.r end
+        -- (0.110) among the bleeding (alone at their rank) the emptiest of blood first, whoever was marked before
+        if x.c == 'wounded' and y.c == 'wounded' and (x.o or 0) ~= (y.o or 0) then return (x.o or 0) < (y.o or 0) end
         if (x.on or false) ~= (y.on or false) then return x.on == true end
         if (x.o or 0) ~= (y.o or 0) then return (x.o or 0) < (y.o or 0) end
         return a.n < b.n

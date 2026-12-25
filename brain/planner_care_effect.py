@@ -30,6 +30,10 @@ KINDS = {
 }
 
 
+# the rule the rest is for, where others use the same action for a reason of their own (stress_care: one dwarf breaking down)
+ONLY = {"give_trinkets": "needs_trinkets"}
+
+
 def kind_of(a: dict) -> str | None:
     t = a.get("type")
     if a.get("release"):
@@ -104,7 +108,7 @@ def judge(book: dict, s: dict, now: int) -> list[dict]:
         book.setdefault("last", {})[kind] = last
         row = {"kind": "care", "what": kind, "need": need, "whom": whom, "before": e["was"], "after": is_, "days": (now - e["at"]) // DAY,
                "verdict": v}
-        if may and len(last) == 2 and "helped" not in last:
+        if may and len(last) == 2 and set(last) <= {"none", "hurt"}:        # ("met": nothing to better, no failure)
             book.setdefault("rest", {})[kind] = now + REST_DAYS * DAY
             book["last"][kind] = []           # after the rest it has two tries again
             row["rests_days"] = REST_DAYS
@@ -127,7 +131,7 @@ def held(book: dict, p, now: int) -> str:
     kind = kind_of(a)
     if kind == "give_trinkets" and p.rule == "needs_trinkets" and book.get("wants") is False:
         return "nobody badly wants something to own"
-    till = _d(book.get("rest")).get(kind) if kind else None
+    till = _d(book.get("rest")).get(kind) if kind and p.rule == ONLY.get(kind, p.rule) else None
     if isinstance(till, int) and now < till:
         need, whom, _d1, _r = KINDS[kind]
         return f"twice it changed nothing for {need} ({whom}): it rests {-(-(till - now) // DAY)} days more"
