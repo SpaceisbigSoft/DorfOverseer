@@ -128,8 +128,8 @@ dfhack = {}
 @test("the bench: a soldier with a mission and the messenger are away, the dead and those at home are not")
 def _():
     need_lua()
-    import lupa
-    L = lupa.LuaRuntime(unpack_returned_tuples=True)
+    from lupa import lua53
+    L = lua53.LuaRuntime(unpack_returned_tuples=True)
     world = L.eval("""{
       figs = {[1] = {died_year = -1, unit_id = 101}, [2] = {died_year = 257, unit_id = 102}, [3] = {died_year = -1, unit_id = 103},
               [4] = {died_year = -1, unit_id = 104, info = {whereabouts = {army_id = 9}}},
