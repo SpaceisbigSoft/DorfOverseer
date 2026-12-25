@@ -476,7 +476,7 @@ def elevs_for(memory, kind: str, action: dict | None, traits: dict, floors: dict
             # (0.110 6.4) the next floors always named too: a floor's "full" is known only once it has refused, and
             # lapses after a month, so each time one level went the old way and took up another floor's ground
             more = [e for e in _more_elevs(memory, district, elevs, ceil, cfg) if e not in full]
-            good = good[:ELEVS_CAP - LAST_MORE] if more else good
+            good = good[:ELEVS_CAP - min(LAST_MORE, len(more))]
             return (good + more[:max(LAST_MORE, ELEVS_CAP - len(good))] + [e for e in elevs if e in full])[:ELEVS_CAP]
         if elevs and cfg.get("r3g1_floor_more_elevs", True) is not False:
             least = cfg.get("r3g1_floor_open_min", 2)
@@ -685,8 +685,8 @@ def note_big(memory, action: dict, result: dict, cfg: dict | None = None) -> str
         fb = result.get("floor_big")
         if isinstance(result.get("floor"), dict):
             big = _big_table(memory)
-            if big is not None:
-                big.pop(key, None)
+            if big is not None and not _whole(_d(big.get(key)).get("need")):
+                big.pop(key, None)         # (0.111) one that asks for a longer run stays: it stood because it was asked
             return None
         if not isinstance(fb, dict):
             return None

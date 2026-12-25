@@ -130,7 +130,7 @@ def book(s: dict, memory, cfg: dict) -> dict:
             r["at"] = now
             continue
         why, words = cause(s, cfg, p, moving)
-        if why not in KEPT:
+        if why not in KEPT and why != "lost":     # (0.111: DF takes the marks off warm or damp rock again and again: its clock runs on)
             if r.get("blamed") != why:
                 r["blamed"], r["blame"] = why, 0
             elif r.get("cause") == why:

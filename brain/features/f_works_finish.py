@@ -166,7 +166,7 @@ def shut_out(s: dict, cfg: dict, rows: list, proposals: list) -> None:
     from planner_slots import cut_off
     open_ = {p["id"]: p for p in _l(_sec(s, "projects").get("open")) if isinstance(p, dict) and _int(p.get("id")) is not None}
     for r in rows:
-        p = open_.get(_int(r["id"][9:])) if r["id"].startswith("landmark:") and r["days"] >= cfg["works_finish_end_days"] else None
+        p = open_.get(int(r["id"].split(":")[1])) if r["id"].startswith("landmark:") and r["days"] >= cfg["works_finish_end_days"] else None
         dig = _d(_d(p).get("dig"))
         if not p or p.get("phase") != "dig" or _int(dig.get("dug")) != 0 or _int(dig.get("redig_due")) or not cut_off(p, dig, []):
             continue

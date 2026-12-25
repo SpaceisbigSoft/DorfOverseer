@@ -337,7 +337,8 @@ local function with_stair(list, st, band, at)
     if not (sx and sy) then return list, false end
     for i, s in ipairs(list) do
         if s.x == sx and s.y == sy then
-            if i <= at then return list, false end
+            if i < at then return list, false end
+            if i == at then return list, true end          -- (0.111) in its place already: the next named goes after it, not before
             local out = {}
             for j = 1, at - 1 do out[#out + 1] = list[j] end
             out[#out + 1] = s
@@ -502,6 +503,10 @@ local function on_floor(c, stair, z, extend, floor, is_new)
     end
     -- the cluster a pile room joins: its shop's (the level's first shop when its shop is not
     -- there), and only while the cluster still fits one run; nil: the room is left out
+    local cl_n = {}
+    for i in ipairs(c.units) do cl_n[i] = 1 end
+    -- (0.111) the columns before a cluster's next room: a new bay takes one more (ai-floorplace fits)
+    local function step(i) return G.gap + ((tonumber(G.bay) or 0) > 0 and cl_n[i] % G.bay == 0 and 1 or 0) end
     local function join_cluster(shop, w)
         local i = shop and shop_of[shop] or nil
         if not i then
@@ -510,8 +515,8 @@ local function on_floor(c, stair, z, extend, floor, is_new)
             end
         end
         i = i or 1
-        if not cl_cols[i] or cl_cols[i] + G.gap + w > room then return nil end
-        cl_cols[i] = cl_cols[i] + G.gap + w
+        if not cl_cols[i] or cl_cols[i] + step(i) + w > room then return nil end
+        cl_cols[i], cl_n[i] = cl_cols[i] + step(i) + w, cl_n[i] + 1
         return i
     end
     local L_rooms = type(c.uinfo.style) == 'table' and c.uinfo.style.rooms ~= nil
@@ -526,8 +531,8 @@ local function on_floor(c, stair, z, extend, floor, is_new)
                     local f = type(FEEDERS) == 'table' and FEEDERS[name] or nil
                     if type(f) == 'table' and f.flag == 'stone' and (not to or j < to) then to = j end
                 end
-                if to and cl_cols[to] + G.gap + u.w <= room then
-                    cl_cols[to] = cl_cols[to] + G.gap + u.w
+                if to and cl_cols[to] + step(to) + u.w <= room then
+                    cl_cols[to], cl_n[to] = cl_cols[to] + step(to) + u.w, cl_n[to] + 1
                     own_pile_at[i] = to
                 end
             end
@@ -867,7 +872,7 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
     if next_id < (R.top or 0) or (R.n or 0) > FLOOR_REFUSED_MAX then R.notes, R.n, R.top = {}, 0, 0 end
     R.top = math.max(R.top or 0, next_id)
     local function refused_key(floor, stair, z)
-        return table.concat({tostring(kind), tostring(hint.tag), #units, stair.x, stair.y, z,
+        return table.concat({tostring(kind), tostring(hint.tag), #units, size.w, size.d, stair.x, stair.y, z,
                              tostring(floor.id), #(type(floor.slots) == 'table' and floor.slots or {}),
                              #(type(floor.runs) == 'table' and floor.runs or {})}, '|')
     end

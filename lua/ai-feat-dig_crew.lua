@@ -55,6 +55,11 @@ GAME.unit = function(id) return df.unit.find(id) end
 GAME.details = function() return df.global.plotinfo.labor_info.work_details end
 GAME.recompute = function(u) dfhack.units.setAutomaticProfessions(u) end
 GAME.group = function(x, y, z) return dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0 end
+GAME.stair = function(x, y, z)       -- the stair there: its shape, false for none, nil: not known
+    local tt = dfhack.maps.getTileType(xyz2pos(x, y, z))
+    local shape = tt and df.tiletype_shape[df.tiletype.attrs[tt].shape]
+    return shape and (shape:find('^STAIR') and shape or false) or nil
+end
 GAME.pos = function(u) return dfhack.units.getPosition(u) end
 GAME.give = function(j, u) return dfhack.job.addWorker(j, u) end
 GAME.worker = function(j) return dfhack.job.getWorker(j) end
@@ -416,8 +421,15 @@ function in_reach(j, g)
             if GAME.group(j.x + dx, j.y + dy, j.z) == g then return true end
         end
     end
-    -- a stair is cut from the one right over or under it too
-    return j.kind:find('Stair', 1, true) ~= nil and (GAME.group(j.x, j.y, j.z + 1) == g or GAME.group(j.x, j.y, j.z - 1) == g)
+    -- a stair is cut from the one right over or under it too, never through a floor (0.111: B's Deep Tombs, an up stair
+    -- under a plain floor, looked in reach for ever)
+    if j.kind:find('Stair', 1, true) == nil then return false end
+    local function through(z, a)
+        if GAME.group(j.x, j.y, z) ~= g then return false end
+        local ok, shape = pcall(GAME.stair, j.x, j.y, z)
+        return not ok or shape == nil or shape == a or shape == 'STAIR_UPDOWN'
+    end
+    return through(j.z + 1, 'STAIR_DOWN') or through(j.z - 1, 'STAIR_UP')
 end
 
 -- (0.110 3.5) a big work's tiles before a level's, those of one that stands still before all
