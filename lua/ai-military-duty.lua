@@ -681,13 +681,9 @@ function shelter(squad_id, dry_run)
     -- food and water (DFHack's makeSquad gives a squad carry_food 2 and
     -- carry_water 1; a squad set to carry none is set so), so a long hold
     -- doesn't keep them from drink
-    local supplies
-    pcall(function()
-        if sq.carry_water == 0 then sq.carry_water = 1; supplies = 'water' end
-    end)
-    pcall(function()
-        if sq.carry_food == 0 then sq.carry_food = 2; supplies = supplies and (supplies .. ', food') or 'food' end
-    end)
+    -- (0.111) they stand in sq.supplies: `sq.carry_water` threw, and nothing was ever set
+    local oks, supplies = pcall(function() return reqscript('ai-soldiers').carry_some(sq) end)
+    supplies = oks and supplies or nil
     local o = df.squad_order_defend_burrowsst:new()
     for _, id in ipairs(ids) do o.burrows:insert('#', id) end
     pcall(function() o.year = df.global.cur_year; o.year_tick = df.global.cur_year_tick end)
@@ -782,10 +778,7 @@ function station(squad_id, x, y, z, dry_run, thirsty_ok)
         return {ok = false, error = 'could not make a station order: ' .. tostring(err):sub(1, 120)}
     end
     local removed = drop_orders(sq, function() return true end)
-    pcall(function()
-        if sq.carry_water == 0 then sq.carry_water = 1 end
-        if sq.carry_food == 0 then sq.carry_food = 2 end
-    end)
+    pcall(function() reqscript('ai-soldiers').carry_some(sq) end)
     pcall(function() o.year = df.global.cur_year; o.year_tick = df.global.cur_year_tick end)
     sq.orders:insert('#', o)
     local marks = station_marks()

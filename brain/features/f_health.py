@@ -246,13 +246,23 @@ def care_filter(s, ctx, proposals, notes) -> None:
 
 # --- 6.2 who is off duty ---------------------------------------------------------------------------
 
+def _floor_now(s, ctx) -> int:
+    """(0.111) The soldiers a real threat on the map asks for (0: none is there)."""
+    from planner_defence_floor import defence_floor
+    try:
+        f = defence_floor(s, ctx.memory, ctx.cfg, ctx.citizens)
+    except Exception:  # noqa: BLE001  (never stops the cycle)
+        return 0
+    return int(f.get("soldiers") or 0) if ctx.cfg.get("gear_life_rest_on") and float(f.get("real") or 0) > 0 else 0
+
+
 def duty_filter(s, ctx, proposals, notes) -> None:
     if not _on(ctx, "health_soldiers_on"):
         return
     from planner_core import reachable_threats
     import planner_off_duty as OD
     OD.settle(s, ctx.cfg, proposals, notes, bool(s.get("civ_alert") or reachable_threats(s, ctx.traits, ctx.cfg)),
-              ctx.citizens < ctx.cfg["train_min_citizens"] or (_num(ctx.traits.get("militarism")) or 0) <= -50)
+              ctx.citizens < ctx.cfg["train_min_citizens"] or (_num(ctx.traits.get("militarism")) or 0) <= -50, _floor_now(s, ctx))
 
 
 # --- (0.111, 10.1) the few unhappy for years ------------------------------------------------------------

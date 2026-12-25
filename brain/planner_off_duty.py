@@ -42,8 +42,10 @@ def worst_need(s: dict) -> tuple[str, int]:
     return (name, n) if sol and n >= max(5, sol / 3) else ("", 0)
 
 
-def settle(s: dict, cfg: dict, proposals: list, notes: list, danger: bool, all_may: bool = False) -> None:
-    """The cycle's squad routines made one plan, in place."""
+def settle(s: dict, cfg: dict, proposals: list, notes: list, danger: bool, all_may: bool = False,
+           floor: int = 0) -> None:
+    """The cycle's squad routines made one plan, in place. `floor`: the soldiers a real threat on the map asks for
+    (planner_defence_floor): so many stay on duty at home."""
     squads = {q["id"]: q for q in _company(s)}
     asked = [p for p in proposals if _d(p.action).get("type") == "squad_routine"]
     if not asked:
@@ -79,6 +81,16 @@ def settle(s: dict, cfg: dict, proposals: list, notes: list, danger: bool, all_m
         if big and not any(trains(q, off) for q in squads.values()):
             last = max(big, key=lambda p: (p.priority, _count(squads[p.action["squad_id"]].get("members"))))
             drop[id(last)] = "the others rest: one squad goes on training"
+    going = [p for p in going if id(p) not in drop]
+    if floor > 0 and going:
+        off = {p.action["squad_id"] for p in going}
+        left = sum(_count(q.get("members")) for q in squads.values() if q["id"] not in off and not resting(q)
+                   and not (_count(q.get("orders")) and not q.get("ai_orders")))          # (a mission's, or the player's)
+        for p in sorted(going, key=lambda p: -p.priority):
+            if left >= floor:
+                break
+            drop[id(p)] = f"{floor} soldiers stay on duty while a threat is on the map"
+            left += _count(squads[p.action["squad_id"]].get("members"))
     if drop:
         notes.append("off duty: " + "; ".join(f"{_d(squads.get(p.action.get('squad_id'))).get('name') or 'a squad'} not to "
                                               f"{p.action.get('routine')}, {drop[id(p)]}" for p in asked if id(p) in drop)[:300])

@@ -140,6 +140,12 @@ def train_rooms(s, ctx, proposals, notes) -> None:
 
 # --- what each squad learns -------------------------------------------------------------------------
 
+def _gone(s: dict, q: dict) -> bool:
+    """(0.111) Is it off the map, or part of it? Its skill reads 0 then (B, 257: 35.3, 0.0, 35.7 in three months)."""
+    r = next((r for r in _rows(s, "squads") if r["id"] == q["id"]), {})
+    return bool(r.get("away")) or r.get("here") == 0
+
+
 def note_skill(s: dict, memory, cfg: dict) -> None:
     """Each cycle before planning: since when a squad has no room, or none it can walk to; its skill once
     in four weeks (five looks kept)."""
@@ -151,7 +157,7 @@ def note_skill(s: dict, memory, cfg: dict) -> None:
     for q in _squads(s):
         k = str(q["id"])
         here.add(k)
-        if q.get("orders"):
+        if q.get("orders") or _gone(s, q):
             continue                             # out on orders: where it stands says nothing of its rooms
         has, walk = squad_rooms(s, q)
         if walk:
@@ -167,6 +173,8 @@ def note_skill(s: dict, memory, cfg: dict) -> None:
         if v is not None and (not rows or day - rows[-1][0] >= 28):
             rows.append([day, v, int(q["members"])])
         sk[k] = rows[-5:]
+    from planner_squad_life import note_trained
+    note_trained(s, memory, cfg, lambda q: squad_rooms(s, q)[1])
     for d in (bare, cut, sk):
         for k in [k for k in d if k not in here]:
             d.pop(k)
@@ -188,19 +196,23 @@ def skill_line(s: dict, memory, cfg: dict) -> dict | None:
     if isinstance(m.get("skill_said"), int) and 0 <= now - m["skill_said"] < 28 * TICKS_PER_DAY:
         return None
     m["skill_said"] = now
+    from planner_squad_life import untrained
     out = []
     for q in _squads(s):
-        k, v = str(q["id"]), _float(_d(q.get("power")).get("skill"))
+        k, v = str(q["id"]), None if _gone(s, q) else _float(_d(q.get("power")).get("skill"))
+        idle, why = untrained(memory, q["id"], now)
         has, walk = squad_rooms(s, q)
         since = _d(m.get("bare")).get(k)
         out.append({"id": q["id"], "members": int(q["members"]), "skill": v,
                     "gain": gain(_l(_d(m.get("skill")).get(k)), day, v, int(q["members"]), 84),
                     "rooms": has, "walks": len(walk),
                     "days_without": round((now - since) / TICKS_PER_DAY) if isinstance(since, int) else 0,
+                    "untrained": idle, **({"why": why} if why else {}),
                     **({"ranged": True} if is_ranged(q) else {})})
     text = "; ".join(f"{r['id']}: skill {r['skill'] if r['skill'] is not None else '?'}"
                      + (f" ({r['gain']:+g} in a season)" if r["gain"] is not None else "")
                      + (f", {r['days_without']} days without a room to train in" if r["days_without"] else "")
+                     + (f", not trained for {r['untrained']} days ({r.get('why')})" if r["untrained"] >= 7 else "")
                      for r in out)
     return {"kind": "army_skill", "squads": out, "text": f"the squads' training: {text}"}
 
@@ -213,7 +225,7 @@ def flat_squads(s, ctx, proposals, notes) -> None:
     m, day = gear_mem(memory), abs_tick(s) // TICKS_PER_DAY
     for q in _squads(s):
         v = _float(_d(q.get("power")).get("skill"))
-        if v is None or v >= float(cfg.get("gear_skill_enough", 20)) or resting(q) or not squad_rooms(s, q)[1]:
+        if v is None or v >= float(cfg.get("gear_skill_enough", 20)) or resting(q) or _gone(s, q) or not squad_rooms(s, q)[1]:
             continue
         days = int(cfg.get("gear_skill_flat_days", 56))
         got = gain(_l(_d(m.get("skill")).get(str(q["id"]))), day, v, int(q["members"]), days)

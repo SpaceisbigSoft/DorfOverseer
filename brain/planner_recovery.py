@@ -150,7 +150,12 @@ def _journal(rec: dict, entry: dict) -> None:
 
 def soldiers_away(s: dict) -> int:
     """(0.105.48, K5) Squad members away on a mission or raid (the missions
-    section): not on the map, so not in dwarves.total, but not lost either."""
+    section): not on the map, so not in dwarves.total, but not lost either. (0.111) dwarves.away first (fort_pop):
+    fort B, 257: 17 out, the cached section said 0, "50 soldiers, the fort wants 43", and four sent home were
+    drafted again once the squads were back."""
+    off = _d(s.get("dwarves")).get("away")
+    if isinstance(off, int) and not isinstance(off, bool) and off >= 0:
+        return off
     m = s.get("missions")
     if not isinstance(m, dict) or "error" in m:
         return 0

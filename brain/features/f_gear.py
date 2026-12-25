@@ -20,6 +20,7 @@ from planner_gear_now import CONFIG as NOW_CONFIG, forge_first
 from planner_gear_arms import book_release, readiness
 from planner_army_size import CONFIG as SIZE_CONFIG, army_mode, book_disband
 from planner_squad_arms import CONFIG as KIND_CONFIG, book_kind, squad_kinds
+from planner_squad_life import CONFIG as LIFE_CONFIG, life_off, life_rules
 from planner_squads_train import CONFIG as WALK_CONFIG, book_room, cut_off, flat_squads, note_skill, rooms_for, skill_line, train_rooms
 from planner_gear_state import book_rest, gear_mem, on, resting
 
@@ -65,6 +66,7 @@ CONFIG = {
     **FIGHT_CONFIG,                    # (0.109.1) nobody drafted into a fight (planner_draft_fight)
     **KIND_CONFIG,                     # (0.110 7.4) a squad in four with a weapon of its own (planner_squad_arms)
     **WALK_CONFIG,                     # (0.110 1.7) every squad trains (planner_squads_train)
+    **LIFE_CONFIG,                     # (0.111) what the soldiers drink, small squads, the rests (planner_squad_life)
     **SIZE_CONFIG,                     # (0.110 1.8) an army the fort can afford (planner_army_size)
 }
 
@@ -257,6 +259,8 @@ def far_mode(s, ctx, proposals, notes) -> None:
     """(0.109.1) The bridge's side of gear_far_on and gear_rescue_on (lua ai-gear-far, ai-rescue-out),
     (0.110) and of gear_afford_on (lua ai-army)."""
     army_mode(s, ctx.cfg, proposals)
+    if not on(ctx.cfg, "gear_on"):
+        life_off(s, ctx, proposals, notes)
     sec = _d(s.get("gear_far"))
     want = {k: on(ctx.cfg, f"gear_{k}_on") for k in ("far", "rescue")}
     if all(isinstance(sec.get(k), bool) for k in want) and any(sec[k] != want[k] for k in want):
@@ -310,10 +314,11 @@ def journal(s, memory) -> list:
 FEATURE = {
     "name": "gear",
     "config": CONFIG,
-    "rules": [("safety", far_mode), ("needs", tool_soldiers), ("needs", forge_first), ("needs", swap_near), ("needs", flask_give), ("works", even_barracks), ("works", drill_ground), ("works", train_rooms), ("works", flat_squads), ("works", squad_kinds),
+    "rules": [("safety", far_mode), ("needs", tool_soldiers), ("needs", forge_first), ("needs", swap_near), ("needs", flask_give), ("works", even_barracks), ("works", drill_ground), ("works", train_rooms), ("works", flat_squads), ("works", life_rules), ("works", squad_kinds),
               ("works", leather_shop), ("works", copper_limbs), ("filter", swap_brakes), ("filter", quivers_first), ("filter", calm_rooms)],
     "classes": {"arms_kit": "defence", "arms_kinds": "defence", "squad_kinds": "defence", "arms_bolts": "defence", "gear_tools": "defence", "gear_barracks": "defence",
                 "gear_barracks_move": "defence", "gear_mode": "defence", "gear_far_mode": "defence", "army_mode": "defence",
+                "squad_drink": "survival", "squad_share": "survival", "squad_merge": "defence", "clothes_home": "survival",
                 "gear_leather_shop": "defence", "gear_copper_limbs": "defence",
                 "gear_now": "defence", "gear_flasks": "defence", "arms_near": "defence", "gear_drill": "defence", "gear_drill_zone": "defence"},
     "words": {"gear_flasks": "free flasks and waterskins to the soldiers without",
@@ -323,14 +328,18 @@ FEATURE = {
               "gear_far_mode": "gear lying far outside in a danger",
               "gear_mode": "the bridge's side of the gear switch",
               "army_mode": "the best at the fort's trades kept out of the draft",
+              "squad_drink": "what the soldiers' flasks are filled with", "squad_share": "how many of a squad train",
+              "clothes_home": "clothes for the men sent home",
               "gear_drill_zone": "a training ground for the squads"},
     "themes": {"gear_flasks": "arm and armour the soldiers", "gear_now": "arm and armour the soldiers", "arms_near": "arm and armour the soldiers", "arms_kit": "arm and armour the soldiers", "arms_kinds": "arm and armour the soldiers", "squad_kinds": "arm and armour the soldiers", "arms_bolts": "arm and armour the soldiers",
                "gear_tools": "arm and armour the soldiers", "gear_barracks": "house the squads",
                "gear_far_mode": "arm and armour the soldiers", "army_mode": "arm and armour the soldiers",
+               "squad_drink": "lift the mood", "squad_share": "lift the mood", "squad_merge": "house the squads",
+               "clothes_home": "clothes for all",
                "gear_mode": "arm and armour the soldiers", "gear_leather_shop": "arm and armour the soldiers",
                "gear_copper_limbs": "arm and armour the soldiers", "gear_drill": "house the squads"},
-    "sections": {"gear_far": {}, "army": {}},
-    "limit_exempt": ["gear_far_mode", "army_mode", "gear_now", "arms_near", "gear_drill", "gear_leather_shop", "gear_copper_limbs"],   # (0.107 x3) seldom: no place taken from a gate
+    "sections": {"gear_far": {}, "army": {}, "soldiers": {}},
+    "limit_exempt": ["gear_far_mode", "army_mode", "squad_drink", "gear_now", "arms_near", "gear_drill", "gear_leather_shop", "gear_copper_limbs"],   # (0.107 x3) seldom: no place taken from a gate
     "off": far_mode,
     "note_cycle": note,
     "record": record,

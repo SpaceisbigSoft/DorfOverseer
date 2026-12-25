@@ -23,6 +23,7 @@ from planner_core import Proposal, abs_tick
 from planner_gear_state import (MONTH, ai_squad_ids, armed_of, gear_mem, in_uniform, is_off, is_ready, note_rest,
                                 off_orders, on, ready_rests, rest_routine, resting, routine_named)
 from planner_military_squads import _training_rotation, idle_hands
+from planner_squad_life import rest_ticks
 
 __all__ = ["train_rules", "keep_one_ready"]
 
@@ -191,7 +192,7 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
             if is_ready(r) and sid in _l(gm.get("small")):
                 t = None                                # (0.107 x3) no rest: the fort was small, and has grown
             if (isinstance(t, int) and (is_ready(r) or (sid in rested and len(squads) > 1))
-                    and 0 <= now - t < cfg.get("train_rest_month_ticks", MONTH)):
+                    and 0 <= now - t < rest_ticks(cfg, cfg.get("train_rest_month_ticks", MONTH))):
                 continue                                # its month's rest isn't over
             proposals.append(_put(q, train_to, f"{_name(q)} " + ("has rested its month: back to "
                                                                  if is_ready(r) else "sits off duty: put it on ")

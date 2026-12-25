@@ -33,6 +33,7 @@ To stop: Ctrl+C once, then wait until it says it has ended. If the window is clo
 | `probe-rot-haul` | Why does what is marked for the dump stay? (twice) |
 | `stores-shops` | Why do finished goods lie in the workshops? |
 | `stores-trousers` | Is it the uniforms that leave citizens bare? What keeps the trainers idle? |
+| `soldier-work` | What keeps the soldiers from civil work: the month's order to train, a drill, a burrow, their labours? What are the flasks filled with? |
 | `cavern_way` | Are the bridge's builders cut off? Where does the last tile's dig mark go? (twice) |
 
 A part a probe could not read costs only that part: `errors` in its file, "Not read" in the summary.
