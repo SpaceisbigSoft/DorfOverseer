@@ -132,13 +132,6 @@ def _():
     got = prune(m)
     assert got and got[0].action == {"type": "prune_remains", "extra": ["usable-parts", "clothes"]}, got
     assert "7227 bones" in got[0].reason, got[0].reason
-    # (0.104.116) webs by the thousand: cleared, not again for a season
-    m.census["items"]["counts"] = {"webs": 10361}
-    w = [p for p in plan(copy.deepcopy(s), m)[0] if p.rule == "webs"]
-    assert w and w[0].action == {"type": "clear_webs"}, w
-    from planner import record  # noqa: E402
-    record([(w[0], {"ok": True, "removed": 10361})], s, m)
-    assert not [p for p in plan(copy.deepcopy(s), m)[0] if p.rule == "webs"]
 
 
 @test("herd (0.104.158): nestboxes off past the fort's herd, back on only under half; dead units scrubbed a month apart")
@@ -351,18 +344,6 @@ def _():
     m3.census["items"]["counts"]["webs_removable"] = 6000
     m3.census["tick"] -= 30 * 1200
     assert "remove_webs" not in {p.rule for p in plan(copy.deepcopy(s3), m3)[0]}
-
-
-@test("clutter (0.105.3): a census from an older bridge (no webs_removable) still clears webs the old way when heavy")
-def _():
-    from planner import plan  # noqa: E402
-    s, m = _b_fort()
-    m.census["items"]["counts"] = {"webs": 5530}
-    assert "remove_webs" not in {p.rule for p in plan(copy.deepcopy(s), m)[0]}
-    assert "webs" not in {p.rule for p in plan(copy.deepcopy(s), m)[0]}, "17,471 items: not heavy"
-    s["logistics"]["counts"]["items"] = 40000
-    w = [p for p in plan(copy.deepcopy(s), m)[0] if p.rule == "webs"]
-    assert w and w[0].action == {"type": "clear_webs"}, w
 
 
 @test("overseer (0.105.3): remove_webs has a short label")

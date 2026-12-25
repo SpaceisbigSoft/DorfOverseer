@@ -92,7 +92,7 @@ def _clutter_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None
     # webs are its only source here: I7a, 20 moods died on silk while remove_webs
     # took 20,000-36,000 webs a fort); the far ones go once plenty lie in reach
     from planner_mood_help import webs_hold
-    hold = webs_hold(s, cfg) if (isinstance(far, int) or heavy) else ""
+    hold = webs_hold(s, cfg) if isinstance(far, int) else ""
     if hold and (isinstance(far, int) and far >= (cfg["remove_webs_slow_min"] if slow else cfg["remove_webs_min"])):
         notes.append(hold)
         far = None
@@ -106,13 +106,6 @@ def _clutter_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None
                                       f"{far} spider webs lie far from the fort ({ic.get('webs')} in all, "
                                       f"{items} items on the map): remove up to {cfg['remove_webs_max']}"
                                       + (f"; the {near} near the fort stay for the weavers" if near else ""), 7))
-    elif heavy and slow and not hold:
-        # (0.104.116) a census from an older bridge: every web, a season apart
-        webs = ic.get("webs")
-        if isinstance(webs, int) and webs >= cfg["webs_clear_min"] and due("webs", 84):
-            proposals.append(Proposal("webs", {"type": "clear_webs"},
-                                      f"{webs} spider webs lie in the caverns, a big share of the {items} items "
-                                      "slowing the game: clear them (DFHack's clear-webs)", 7))
     # (0.104.158) dead creatures on the game's unit list: DFHack's
     # fix/dead-units scrubs the slaughtered, nameless and foreign dead a month
     # old, never the fort's own race (its isOwnRace test; merchants' and

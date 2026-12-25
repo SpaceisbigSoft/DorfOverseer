@@ -100,7 +100,7 @@ def watch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 
 # (0.111) taken out: each could never act with this bridge, or another rule does the same (docs/clear-out-plan.md, part B)
-GONE = frozenset(("smelting",))
+GONE = frozenset(("smelting", "webs"))
 WAITS = {
     "alloy": ("map", "no tin, zinc or bismuth bars ever; needs n>0 of a metal pair (stops at that test in every state read)", "r41_alloys"),
     "ambush_arm": ("off", "ambush_on False until the bench's beast_ambush passes", "109_ambush"),
@@ -304,7 +304,6 @@ WAITS = {
     "waterworks_shut": ("gated", "an open waterwork that floods", "waterworks"),
     "way_out": ("occasion", "only a fort sealed in for days with no danger", "r47_way_out"),
     "way_out_dig": ("occasion", "as way_out", "r47_way_out"),
-    "webs": ("dead", "a bridge that doesn't send census.webs_removable: remove_webs took its place", "census"),
     "well_rescue": ("occasion", "nobody fell into a well shaft", "r47_wellsafe"),
     "weres_watch": ("settled", "mode message only", "106_weres"),
     "wood_axe_back": ("settled", "9 free axes in store", "1074_review_army"),

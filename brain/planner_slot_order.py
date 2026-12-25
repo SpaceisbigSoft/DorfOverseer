@@ -54,7 +54,7 @@ SURVIVAL_RULES = frozenset({
     "staff", "care_clean", "care_diagnose", "care_feed", "infected_rest", "traction", "traction_parts", "traction_rest",
     "bed_rest", "soap", "soap_rush", "syndrome_clean", "syndrome_quarantine", "miasma_clear", "rescue_labor",
     # ways out, lives in danger
-    "stranded", "insane", "insane_water", "patient_water", "cave_in_dig_out", "way_in", "way_out", "way_out_dig", "second_way", "webs",
+    "stranded", "insane", "insane_water", "patient_water", "cave_in_dig_out", "way_in", "way_out", "way_out_dig", "second_way",
     "remove_webs", "location_access", "gates_tree", "gates_fell_tree", "vault_open", "alarm_work", "alarm_work_in",
     # tantrums, moods, the jailed
     "stress_care", "stress_danger", "stress_release", "calm_burrow", "break_fights", "fight_watch", "staff_tantrum",

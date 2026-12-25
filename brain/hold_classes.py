@@ -116,7 +116,7 @@ _SURVIVAL_RULES = {
     "bed_rest",   # (item5)
     "soap", "soap_rush", "syndrome_clean", "syndrome_quarantine", "miasma_clear", "miasma_dump", "miasma_refuse",
     "rescue_labor", "stranded", "insane", "insane_water", "cave_in_dig_out", "way_in", "way_out", "way_out_dig", "second_way",
-    "webs", "remove_webs",
+    "remove_webs",
     # the dead
     "burial", "burial_coffins", "burial_corner", "burial_others", "burial_assign", "coffins", "slabs", "slabs_free", "slabs_ahead",
     "slabs_ahead_blanks", "slabs_ahead_place", "slabs_ghost", "slabs_orders", "tombs_ghosts", "ghost_mason", "ghost_masons", "dead_units",
