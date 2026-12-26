@@ -1,4 +1,4 @@
-"""(0.118) Wild beast-folk at grips with the fort's own (lua/ai-wild-folk.lua). The seventh game: eight coyote folk fought a
+"""(0.118) Wild beast-folk at grips with the fort's own (lua/ai-wild-folk.lua). The seventh game: seven coyote folk fought a
 new fort of seven for two days with "threats 0" in the report of that hour; neither isAnimal nor isDanger is true of them.
 
     python3 tests/test_118_care_folk.py

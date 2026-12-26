@@ -2,7 +2,7 @@
 --
 -- DFHack's isAnimal is false for whatever can learn or speak, isDanger for wildlife that is not agitated. A wild animal
 -- person is both: no threats row, no `wild` row, no gate, no alarm, no squad, and a kill order refused. The seventh game:
--- eight coyote folk fought hand to hand for two days with a new fort of seven at the foot of its staircase, the report of
+-- seven coyote folk fought hand to hand for two days with a new fort of seven at the foot of its staircase, the report of
 -- that hour said "threats 0", the civilians went on planting and cooking (each job "Interrupted by a coyote woman"); two
 -- took 48,000 and 43,000 stress, and lived with it for the year. No new fort without beast-folk had one unhappy dwarf.
 --
