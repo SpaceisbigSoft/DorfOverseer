@@ -31,6 +31,7 @@ import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rule
 import scenario_ruler as SRU     # (0.109) the ruler's
 import scenario_scenes as SSC   # (0.111) what no game has shown yet: shut out, breach, refuge, second line
 import scenario_siegerun as SSI  # (0.109.2) a real siege
+import scenario_waited as SWA   # (0.118) switches that waited for luck: a stair to a tree, a seal's door let go, one lost below
 import scenario_works as SWO     # (0.111) a water or magma work to its end, a leak forced
 
 from util import as_dict
@@ -108,6 +109,7 @@ SCENARIOS: dict[str, dict] = {
     **SDA.SCENARIOS,
     **SSC.SCENARIOS,
     **SHA.SCENARIOS,
+    **SWA.SCENARIOS,
     **SWO.SCENARIOS,
 }
 
@@ -595,7 +597,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
-         **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWO.KINDS}
+         **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **SWO.KINDS}
 
 
 def missing_evidence(tr: Track, evidence: dict) -> list[str]:
@@ -649,6 +651,8 @@ def judge(tr: Track, evidence: dict, final: bool = False):
         return None                              # (0.107.1) the days are wanted whole
     if got and got[0] == "pass" and rule["kind"] == "threat" and rule.get("floor"):
         got = SR.floor(tr, rule) or got
+    if got and got[0] == "pass" and rule.get("waves"):
+        got = SBE.waved(tr) or got               # (0.118)
     if got and got[0] == "pass":
         # never a pass on evidence that isn't there
         bad = missing_evidence(tr, evidence)

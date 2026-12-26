@@ -79,15 +79,16 @@ function finish(b)
     df.global.world.reindex_pathfinding = true
     return true
 end
--- the cover built there of a new piece and finished at once; its id, or nil and why
-function GAME.build(p, cover)
+-- the cover built there of a new piece and finished at once; its id, or nil and why. what: {building, item}, another piece ((0.118) ai-scenario-waited's door)
+function GAME.build(p, cover, what)
+    what = what or COVERS[cover]
     local maker
     for _, u in ipairs(dfhack.units.getCitizens(true)) do if dfhack.units.isAdult(u) then maker = u break end end
     local mi = dfhack.matinfo.find('INORGANIC:IRON')
     if not maker or not mi then return nil, 'no dwarf to make it by, or no iron' end
-    local items = dfhack.items.createItem(maker, df.item_type[COVERS[cover][2]], -1, mi.type, mi.index, false)
+    local items = dfhack.items.createItem(maker, df.item_type[what[2]], -1, mi.type, mi.index, false)
     if type(items) ~= 'table' or not items[1] then return nil, 'no ' .. cover .. ' could be made' end
-    local b, why = require('dfhack.buildings').constructBuilding{type = df.building_type[COVERS[cover][1]], pos = xyz2pos(p.x, p.y, p.z), items = {items[1]}}
+    local b, why = require('dfhack.buildings').constructBuilding{type = df.building_type[what[1]], pos = xyz2pos(p.x, p.y, p.z), items = {items[1]}}
     if not b then return nil, tostring(why) end
     local ran, done, no = pcall(finish, b)
     local stage, most = b:getBuildStage(), b:getMaxBuildStage()
