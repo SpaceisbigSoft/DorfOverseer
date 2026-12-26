@@ -61,7 +61,7 @@ OWN_WORK = re.compile("|".join((
     r"^\d+ work order\(s\) haven't moved", r"^\d+ of the AI's work order\(s\)", r"^\d+ unfinished building projects fill", r"^care judged: ",
     r"^the digging at x\d", r"\(project \d+: \d+ of \d+ tiles dug", r"\(project \d+\): \w+, ", r"and not built yet: no second one asked", r"^halls: the \w+ \(zone",
     r"^why the loose cups", r"^\d+ loose cup\(s\) wait", r"^\d+ bodies and rotten things marked", r"^\d+ rotting thing\(s\) near the miasma lie in a stockpile",
-    r"^World screen: .+ stopped at", r"^the messenger's last send stopped", r"^a mission to \w+ waits: the last try stopped", r": held: .+ asked \d+ times",
+    r"^the messenger's last send stopped", r"^a mission to \w+ waits: the last try stopped", r": held: .+ asked \d+ times",
     r"^\d+ new level\(s\) or well\(s\) wait for", r"^why no cavern|^no cistern site: ", r"^the last building (?:slot|place)\b", r"^workshops level #", r"^\d+ spare \w+(?: \w+)? (?:lie|not picked)",
     r"^(?:.+: )?(?:\d+(?:, \d+)* )goes \(\d", r"^the muddied farm|^farm plots no", r"^raids: the civ the fort is making contact")))
 MIASMA = re.compile(r"^miasma\b")

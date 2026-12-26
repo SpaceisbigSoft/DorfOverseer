@@ -71,7 +71,7 @@ TRAIT_GROUPS = {
     }},
     {name = 'Society', traits = {
         {id = 'militarism', name = 'Militarism',
-         low = 'Small army: 5% soldiers (Extreme: down to none)', high = 'Large army: 40% (Extreme: up to 55%)'},
+         low = 'Small army: 5% soldiers (Extreme: the guard of 2 or 3 alone)', high = 'Large army: 40% (Extreme: up to 55%)'},
         {id = 'growth', name = 'Growth',
          low = 'About 25 dwarves (Extreme: sent away one by one)',
          high = 'About 250 (Extreme: no cap); 0 = about 100'},

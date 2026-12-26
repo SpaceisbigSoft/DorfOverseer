@@ -30,7 +30,10 @@ SPELL = 6 * 1200              # a turned dwarf's killings this long after the tu
 SMALL = 40                    # a slaying under this score is small prey
 OFFICE_TELL = 10
 COUNTRY = {"raid": "to raid", "pillage": "to pillage", "raze": "to raze", "conquer": "to take", "steal": "to rob",
-           "demand_tribute": "to ask tribute of"}
+           "demand_tribute": "to ask tribute of", "tribute": "to ask tribute of"}
+# (0.118) no war: a rescue was "marched against", and counted into the feud
+ERRANDS = {"rescue": "to free a captive at", "recover_artifact": "to fetch an artifact from", "explore": "to see what is at", "open_trade": "to open trade with",
+           "improve_trade": "to ask more trade of", "request_peace": "to offer peace to"}
 
 
 def times(n: int) -> str:
@@ -60,7 +63,7 @@ class Folk:
     def __init__(self, folk):
         self.units, self.names, self.unitless = set(), set(), set()
         for p in folk:
-            name = _name_key(str(p.get("name")))
+            name = _name_key(str(p.get("name") or ""))
             if _int(p.get("unit")):
                 self.units.add(p["unit"])
             else:
@@ -68,7 +71,7 @@ class Folk:
             self.names.add(name)
 
     def __contains__(self, p: dict) -> bool:
-        name = _name_key(str(p.get("name")))
+        name = _name_key(str(p.get("name") or ""))
         if _int(p.get("unit")):
             return p["unit"] in self.units or bool(name) and name in self.unitless
         return bool(name) and name in self.names
@@ -152,11 +155,25 @@ def site_of(r: dict) -> str:
     return str(r.get("site") or "a place without a name")
 
 
+def is_march(r: dict) -> bool:
+    return r["kind"] == "raid" and r.get("goal") not in ERRANDS
+
+
+def errand_lines(now: list) -> list[str]:
+    """Squads out on no war of ours, one line a place and purpose."""
+    by: dict = {}
+    for r in now:
+        if r["kind"] == "raid" and not is_march(r):
+            by.setdefault(f"{ERRANDS[r['goal']]} {site_of(r)}", []).append(r)
+    return [f"A party went out {k} and came home" if len(v) == 1 else f"{cap(times(len(v)))} a party went out {k} and came home" for k, v in by.items()]
+
+
 def raid_lines(t: W.Teller, now: list, rows: list) -> list[str]:
     """The season's marches, one line a place."""
-    out, sites = [], {}
+    out, sites = errand_lines(now), {}
+    rows = [r for r in rows if r["kind"] != "raid" or is_march(r)]
     for r in now:
-        if r["kind"] == "raid":
+        if is_march(r):
             sites.setdefault(site_of(r), []).append(r)
     for site, rs in sites.items():
         all_ = [r for r in rows if r["kind"] == "raid" and site_of(r) == site and r["t"] <= rs[-1]["t"]]
@@ -329,7 +346,7 @@ def year_name(rows: list, y: int) -> str:
             offer(r["score"], f"the {str(r.get('office') or 'crown').split(' of ')[0]}")
         elif k == "work":
             offer(38, r["what"].rsplit(" was finished", 1)[0].replace("The ", "the ", 1) if r["what"].endswith("was finished") else "the great work")
-        elif k == "raid" and not any(x["kind"] == "raid" and site_of(x) == site_of(r) for x in before):
+        elif is_march(r) and not any(x["kind"] == "raid" and site_of(x) == site_of(r) for x in before):
             offer(34, f"the road to {site_of(r)}")
         elif k == "mood_failed":
             offer(30, f"{first_name(person(r, 'dwarf'))}'s dark mood")
@@ -378,10 +395,11 @@ def curse_lines(t: W.Teller, now: list, rows: list, y: int) -> list[str]:
 
 def war_lines(t: W.Teller, now: list, rows: list, y: int, out_now: bool = False) -> list[str]:
     sites: dict = {}
+    rows = [r for r in rows if is_march(r)]
     for r in now:
-        if r["kind"] == "raid":
+        if is_march(r):
             sites.setdefault(site_of(r), []).append(r)
-    out = []
+    out = [x + "." for x in errand_lines(now)]
     for site, rs in sites.items():
         known = [r for r in rows if r["kind"] == "raid" and site_of(r) == site and (r.get("y") or 0) <= y]
         loot, n, total = sum(r.get("items") or 0 for r in rs), len(rs), len(known)

@@ -159,5 +159,39 @@ def _():
     assert not any(Q.OWN_WORK.search(x) for x in his), [x for x in his if Q.OWN_WORK.search(x)]
 
 
+@test("read whole (review): a file begun by a long line, a book that can't be read, a rewound clock, errands that are no war, soldiers home again")
+def _():
+    st = {"date": {"day": 1, "month": "Hematite", "season": "summer", "tick": 100800, "year": 257}, "_errors": {}}
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        j = d / "journal.jsonl"
+        death = {"kind": "event", "event": {"kind": "death", "year": 257, "tick": 100000, "name": 'Urist Abc "Def", Miner', "unit_id": 4, "own_civ": True, "cause": "THIRST"}}
+        j.write_text(json.dumps({"kind": "perf", "x": "y" * 9000}) + "\n" + json.dumps(death) + "\n", encoding="utf-8")
+        assert saga._mark(j)
+        saga.note(st, d, j, tales=True, news=True)
+        book = (d / saga.FILE).read_bytes()
+        assert b"died of thirst" in book
+        # an earlier save loaded; the unread line lies 600 ticks ahead of it
+        back = {"date": dict(st["date"], tick=90000, day=20, month="Felsite", season="spring"), "_errors": {}}
+        with j.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"kind": "event", "event": dict(death["event"], tick=90600, unit_id=5, name='Kol Abc "Ghi", Miner')}) + "\n")
+        saga.note(back, d, j, tales=True, news=True)
+        assert not [r for r in saga.read(d) if r["kind"] == "death"], saga.read(d)
+        (d / saga.FILE).unlink()
+        (d / saga.FILE).mkdir()                           # there, and not to be read: nothing written, the place kept
+        state = (d / saga.STATE_FILE).read_bytes()
+        assert saga.note(st, d, j, tales=True, news=True) == [] and (d / saga.STATE_FILE).read_bytes() == state
+    assert not saga.same({}, {}) and {} not in saga_tales.Folk([{}])
+    rows = [row(5, "raid", "home", 14, site="Farhall", goal="rescue"), row(9, "raid", "home", 14, site="Farhall", goal="raid", items=3)]
+    text = saga_tales.season_tale(rows, 250, "spring")
+    assert "to free a captive at Farhall" in text and "For the first time squads marched to raid Farhall" in text, text
+    assert "Once the squads marched on Farhall" in saga_tales.year_tale(rows, 250)
+    s, base = saga.Saga(rows=[], tales=True), {}
+    leg = {"id": 2, "name": 'Urist Abc "Def", Axedwarf', "skill": "axedwarf"}
+    for ids, legends in (([1, 2], []), ([1], []), ([1, 2], [leg])):
+        s.people({"ok": True, "ids": ids, "couples": [], "legends": legends}, base, 257 * Y)
+    assert [r["kind"] for r in s.rows] == ["legend"], s.rows
+
+
 if __name__ == "__main__":
     sys.exit(finish())

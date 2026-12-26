@@ -109,7 +109,7 @@ dfhack.onStateChange[KEY] = function(sc)
         if CAM.timer then pcall(dfhack.timeout_active, CAM.timer, nil) end
         local brain = CAM.brain
         CAM = fresh()
-        CAM.brain = brain
+        CAM.brain.director, CAM.brain.taste = brain.director, brain.taste      -- (0.118) not the last fort's districts, works and cast
         pcall(function()                                     -- (0.106) hooked again by ensure()
             eventful.onUnitDeath[KEY], eventful.onUnitNewActive[KEY] = nil, nil
         end)
@@ -358,10 +358,9 @@ end
 
 local function hook_events()
     if CAM.hooked then return end
-    pcall(function()
-        eventful.enableEvent(eventful.eventType.UNIT_DEATH, 10)
-        eventful.enableEvent(eventful.eventType.UNIT_NEW_ACTIVE, 50)
-    end)
+    -- (0.118) each on its own, and asked again at the next look when one failed
+    local okD = pcall(function() eventful.enableEvent(eventful.eventType.UNIT_DEATH, 10) end)
+    local okA = pcall(function() eventful.enableEvent(eventful.eventType.UNIT_NEW_ACTIVE, 50) end)
     -- (0.106) nothing is noted while the camera is off (the AI halted, no keeper)
     eventful.onUnitDeath[KEY] = function(id)
         if CAM.mode == 'off' or not dfhack.isMapLoaded() then return end
@@ -428,7 +427,7 @@ local function hook_events()
                        unit = id, label = 'Migrants arrive'})
         end
     end
-    CAM.hooked = true
+    CAM.hooked = okD and okA
 end
 
 -- Dangers near citizens: the fight with the most citizens about it.
@@ -523,7 +522,7 @@ function find_insane()
     for _, u in ipairs(all) do
         local ok, m = pcall(function() return df.mood_type[u.mood] end)
         local what = ok and INSANE[m] or nil
-        if what and not CAM.bad[u.id] then
+        if what and CAM.bad[u.id] ~= m then                -- (0.118) a tantrum shown before is no reason to keep silent of this
             local okd, dead = pcall(dfhack.units.isDead, u)
             local own = (okc and u.civ_id == civ)
             if not own then
@@ -532,7 +531,7 @@ function find_insane()
             end
             local p = own and not (okd and dead) and pos_of(u)
             if p then
-                CAM.bad[u.id] = true
+                CAM.bad[u.id] = m
                 add_event({x = p.x, y = p.y, z = p.z, prio = what[2], kind = 'event',
                            key = 'insane' .. u.id, cat = m == 'Berserk' and 'berserk' or 'tantrum', unit = u.id,
                            ttl = m == 'Berserk' and 60 or nil, label = short_name(u) .. ' ' .. what[1]})
@@ -718,7 +717,7 @@ local function pop_event(peek)
     for i, e in ipairs(CAM.queue) do
         local last = CAM.last_cat[e.cat or e.key or '']
         local gap = (e.kind == 'scene') and SCENE_GAP_S or CAT_GAP_S
-        if e.prio >= 90 or not last or t - last >= gap then
+        if e.prio >= URGENT_PRIO or not last or t - last >= gap then      -- (0.118) was 90: a second berserk (88, news for 60 s) waited 120
             if peek then return e end
             return table.remove(CAM.queue, i)
         end
@@ -838,8 +837,12 @@ function step()
     local ev = mode == 'on' and pop_event() or nil
     local spot = ev or mode == 'on' and taste() and taste().between(CAM, HELP) or next_tour_stop()
     if spot then
-        show(spot, ev and ('the biggest news waiting (%d of %d, %d s old)'):format(ev.prio or 0, waiting,
+        local shown = show(spot, ev and ('the biggest news waiting (%d of %d, %d s old)'):format(ev.prio or 0, waiting,
                 math.max(0, now() - (ev.at or now()))) or spot.kind == 'life' and 'nothing new: a life in the fort' or 'nothing new: the tour')
+        if shown == false then                               -- (0.118) the view did not move: the news waits, it isn't lost
+            if ev and not ev.failed then ev.failed = true; table.insert(CAM.queue, 1, ev) end
+            return 'the view did not move'
+        end
         return 'moved'
     end
     return 'nothing to show'

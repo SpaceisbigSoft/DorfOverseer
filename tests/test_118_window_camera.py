@@ -97,7 +97,7 @@ def _():
         news = O.camera_feed(m)["news"]
     finally:
         O.masterplan.camera_districts = old
-    assert len(news) == 1 and news[0].endswith("levers and traps: a…"), news
+    assert len(news) == 1 and news[0].endswith("levers and traps"), news
 
 
 @test("an office isn't told as the dwarf's deed: the camera says who holds it from the game")
@@ -120,6 +120,60 @@ def _():
     assert culture.beast_name('Liyìÿi Ayilorofa "Chantbeaches", Mountain Titan') == "Liyiyi the Chantbeaches"
     from planner_mission_outcomes import STAND
     assert STAND["NoContact"] == "no contact" and STAND["TotalWar"] == "at war with us"
+
+
+@test("read whole (review): berserk after a tantrum is news, a second one at once; a view that won't move keeps the news; no fort's words in the next")
+def _():
+    lua, env, W, T = S.fresh()
+    S.people(lua, W, 1)
+    env.df.mood_type[8] = "Berserk"
+    env.df["global"].plotinfo.civ_id = 3
+    env.CAM.bad = lua.table_from({200: True})             # his tantrum was shown
+    for uid in (200, 201):
+        W.units[uid] = W.unit(uid, 9, 9, 5)
+        W.units[uid].mood, W.units[uid].civ_id = 8, 3
+    env.find_insane()
+    env.find_insane()
+    got = [env.CAM.queue[i].cat for i in range(1, len(env.CAM.queue) + 1)]
+    assert got == ["berserk", "berserk"], got
+    env.CAM.queue = lua.table_from([])
+    W.units[200], W.units[201] = None, None
+    env.CAM.mode = "on"
+    good = env.dfhack.gui.revealInDwarfmodeMap
+    env.dfhack.gui.revealInDwarfmodeMap = lua.eval("function() error('no view') end")
+    env.add_event(lua.table_from({"x": 1, "y": 1, "z": 1, "prio": 75, "kind": "event", "key": "art1", "cat": "artifact", "label": "An artifact"}))
+    env.step()
+    env.dfhack.gui.revealInDwarfmodeMap = good
+    env.step()
+    assert env.status().showing == "An artifact", env.status().showing
+    env.CAM.brain.works = lua.table_from({"1": "The Old Hall"})
+    env.SC_MAP_UNLOADED = 7
+    env.dfhack.onStateChange[env.KEY](7)
+    assert env.CAM.brain.works is None and len(env.CAM.brain.districts) == 0 and env.CAM.brain.taste is True
+
+
+@test("read whole (review): Reset all resets what the keeper set meanwhile; a slider moved is one choice with its Extreme, and the page shows it")
+def _():
+    import gui_behaviour as GB
+
+    def keeper(value, extreme):
+        st = GB.settings_module()
+        s = st.load_settings()
+        s.traits.growth.value, s.traits.growth.extreme = value, extreme
+        st.save_settings(s)
+        return st
+    win = GB.window({"camera": "off"}, saving=True)
+    st = keeper(50, True)
+    win.set_value(win, "growth", -80)
+    t = st.load_settings().traits.growth
+    assert t.value == -80 and t.extreme is False, (t.value, t.extreme)
+    st = keeper(50, True)
+    done = []
+    GB._S["env"].OVERSEER_PART_LOCALS.dialogs.showYesNoPrompt = lambda *a: done.append(a[-1])
+    win.confirm_reset_all(win)
+    done[0]()
+    t = st.load_settings().traits.growth
+    assert t.value == 0 and t.extreme is False, (t.value, t.extreme)
 
 
 if __name__ == "__main__":
