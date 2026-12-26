@@ -12,7 +12,7 @@ So, one switch (`finished_guard_on`):
              before the furniture (lua/ai-feat-donow.lua `guard`)
   made       its mechanism, thrower part or hatch cover waits one day at the bench, not five, in a place of its own (f_orders)
   stone      a mechanism for it waits for no stone that furniture has claimed (planner_built.link_order)
-  at once    (0.115) asked for in the game half a day after its last part came, not at the brain's next look at the unfinished (up
+  at once    (0.115) asked for in the game a quarter of a day (0.116; half a day till then) after its last part came, not at the brain's next look at the unfinished (up
              to 2.3 days apart; in the reports of games 2 and 4, 12 of 12 ready pieces asked for had a builder, 3 of 19 not asked for)
   in store   three mechanisms are kept wherever a gate stands: a lever and its link; a thrower's part is ordered with the
              place for it, and not once more while the engine already holds it (planner_defence)
@@ -28,7 +28,7 @@ from util import int_or_none as _int
 CONFIG = {
     "finished_guard_on": True,
     "finished_guard_days": 1,            # ordered so long ago, its parts there, nobody at it
-    "finished_guard_at_once_on": True,   # (0.115) asked for in the game itself half a day after its last part came (lua/ai-build-hours.lua)
+    "finished_guard_at_once_on": True,   # (0.115) asked for in the game itself a quarter of a day after its last part came (lua/ai-build-hours.lua)
     "finished_guard_parts_on": True,     # (0.115) ...and the jobs that make its parts, from the day they stand at a bench, after the fort's first 60 days
     "finished_guard_again_days": 7,
     "finished_guard_tries": 4,           # then it is planner_built's (placed again at 28 days)

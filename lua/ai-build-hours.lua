@@ -9,7 +9,7 @@
 -- Game 6 (0.114, guards asked for apart): of 25 askings 13 stood on the first day, 22 within three, the last on the ninth; but B's
 -- were still asked for up to two days after the report first showed them ready.
 --
---   look(o)    o.on: the hours kept; o.at_once: a guarding piece with its parts there and nobody at it at two looks HOLD ticks
+--   look(o)    o.on: the hours kept; o.at_once: a guarding piece with its parts there and nobody at it at two looks READY ticks
 --              apart is done first now (ai-feat-donow `guard`), ASKS times at most; never under the alarm. The flag calls nobody from
 --              a meal, a drink or his bed: it says which job the next free dwarf takes
 --   (0.115) parts     o.parts: while a guarding piece waits for a mechanism, a hatch cover, a trap's ball or a thrower's part, the
@@ -33,7 +33,10 @@ local U = reqscript('ai-util')
 KEY = 'ai-overseer/build-hours'
 DAY, HOUR = 1200, 50
 YOUNG = 60
-HOLD = 600                    -- ready and nobody at it so long: asked for
+HOLD = 600                    -- none lacked a part so long: that time is over
+-- (0.116) ready and nobody at it so long: asked for (600 till then: with looks every 300 ticks or so, three quarters of a day of
+-- nothing but waiting; so few come unasked, 3 of 19, that it saved no asking). Two looks still, never the first
+READY = 150
 ASKS = 4
 FOLLOW, WALLS, DONE = 40, 10, 12
 SAVE = 1200                   -- the record goes into the save so often, and whenever a piece stands or is asked for
@@ -232,7 +235,7 @@ function look(o)
             if p ~= 'nobody' then r.free = nil
             else
                 r.free = r.free or now
-                if o.at_once and r.guard and now - r.free >= HOLD and (r.asks or 0) < ASKS then
+                if o.at_once and r.guard and now - r.free >= READY and (r.asks or 0) < ASKS then
                     if GAME.cut_off(b) then r.free = now else table.insert(ask, {r = r, j = j}) end
                 end
             end

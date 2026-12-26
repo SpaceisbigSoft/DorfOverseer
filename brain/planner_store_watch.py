@@ -8,7 +8,7 @@ from __future__ import annotations
 from digest import _d, _l, game_text
 from util import int_or_none as _int
 
-__all__ = ["stores_rule", "day_words"]
+__all__ = ["stores_rule", "day_words", "alarm_words"]
 
 SAID_MAX = 8                 # piles kept in mind
 UNIT = {"DRINK": "drink", "FOOD": "meals"}
@@ -68,7 +68,25 @@ def day_words(row: dict) -> str:
     return "; ".join(said)
 
 
+def alarm_words(a) -> str:
+    """(0.116) What an alarm put away of the refuge's stores (lua/ai-refuge-alarm.lua); "" for nothing."""
+    last = _d(_d(a).get("last"))
+    links, loads = _int(last.get("links")) or 0, _int(last.get("loads")) or 0
+    if not (links or loads):
+        return ""
+    return (f"the alarm: {links} link(s) of the refuge's piles taken off and {loads} load(s) on their way there cancelled"
+            + ("; the links go back a day after it" if links else ""))
+
+
 def stores_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    a = _d(_d(_d(s.get("defence")).get("stores")).get("alarm"))
+    m = ctx.memory.ext.setdefault("defence", {}) if a else {}
+    if a.get("error"):
+        notes.append(f"the refuge's links under the alarm: {game_text(str(a['error']), 120)}")
+    if _d(a.get("last")).get("tick") not in (None, m.get("links_told")):
+        m["links_told"] = a["last"]["tick"]
+        if alarm_words(a):
+            notes.append(alarm_words(a))
     rows = [r for r in _l(_d(_d(s.get("defence")).get("stores")).get("rows")) if isinstance(r, dict)]
     if not rows:
         return
