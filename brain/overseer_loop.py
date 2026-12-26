@@ -491,7 +491,7 @@ def _run(args) -> int:
                     bridge.pending = []          # (what a cut-off cycle still held is dropped, as with a new Bridge)
                     how = save_wait.wait_out(bridge, heartbeat)
                     date_since = time.monotonic()
-                    if how == "over":
+                    if how in ("over", "gone"):      # (gone: the next poll says so)
                         continue
                     save_long = date_since + save_wait.MOST_S
                 if not save_said:

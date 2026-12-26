@@ -695,9 +695,12 @@ function note_way(s, w, liv, ids, t)
     if not open and w and w.way then s.way_not = w.way.why end
     s.way_open, s.way_n = open, w and w.way and w.way.n
     local before, past, G = 0, 0, reqscript('ai-gates')
+    -- (one past the bridge is why the gate shuts at once: looked for after that too, the ground before the bridge left out)
+    local okf, front = pcall(W.fronts)
     for _, u in ipairs(liv) do
-        if W.between(u.pos.x, u.pos.y, u.pos.z) then before = before + 1
-        elseif open and G.inside_fort(at(u)) == true then past = past + 1 end
+        local x, y, z = u.pos.x, u.pos.y, u.pos.z
+        if W.between(x, y, z) then before = before + 1
+        elseif (open or s.way_at and okf and not front[('%d,%d,%d'):format(x, y, z)]) and G.inside_fort(at(u)) == true then past = past + 1 end
     end
     s.before_most, s.past_most = math.max(s.before_most or 0, before), math.max(s.past_most or 0, past)
     if past > 0 then s.past_at = s.past_at or t end
@@ -718,7 +721,7 @@ local function line(a, dry, T)
     begin('line', {kind = way and 'way' or 'line', came = #r.units}, BEAT, function(run, s)
         local _, w = note_bridges(s, 'line', run.T, true)
         local t, liv = now(), living(r.units)
-        if way and note_way(s, w, liv, r.units, t) then
+        if way and note_way(s, w, liv, r.units, t) and not s.gone_at then       -- (once: the bridge's time down counts from it)
             local E = reqscript('exterminate')
             for _, u in ipairs(liv) do E.killUnit(u, E.killMethod.DISINTEGRATE) end
             s.gone_at, s.taken_off = t, true
