@@ -69,31 +69,6 @@ def _nobody_left(s: dict, a: dict) -> bool:
         and not _num(_d(_d(s.get("society")).get("recreation")).get("members"))
 
 
-def workers_first(s: dict, cfg: dict, proposals: list, notes: list) -> None:
-    """The owner: 45% of the adults stay workers. Who sits in the burrow for friends does no work, so those places come out of
-    what the fort has over that share, after the unhappiest civilians and the scholars at study. Soldiers are no workers."""
-    from planner_army_size import volunteers_room
-    room = volunteers_room(s, cfg)
-    if room is None:
-        return
-    rec = _d(_d(s.get("society")).get("recreation"))
-    inside = (_num(rec.get("members")) or 0) - (_num(rec.get("for_friends")) or 0) - (_num(rec.get("for_soldiers")) or 0)
-    study = _num(_d(_d(s.get("taverns")).get("study")).get("n")) or 0
-    for p in list(proposals):
-        a = _d(p.action)
-        if a.get("type") != "recreation" or a.get("release") or not a.get("friends"):
-            continue
-        kinds = ("miserable", "very_unhappy") + (("unhappy",) if a.get("unhappy") else ())
-        low = sum(1 for x in _l(_d(s.get("needs")).get("stressed")) if isinstance(x, dict) and x.get("stress") in kinds and not x.get("squad"))
-        most = max(0, room - study - max(inside, min(low, _num(a.get("max")) or 0)))
-        if a["friends"] <= most:
-            continue
-        notes.append(f"{most} of {a['friends']} places for friends in the recreation burrow: 45% of the adults stay at work")
-        p.action = {**a, "friends": most} if most else {k: v for k, v in a.items() if k not in ("friends", "friend_days")}
-        if _nobody_left(s, p.action):
-            proposals.remove(p)
-
-
 def table(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     """The recreation burrow's friends' places: who knows whom, more of them, or none when they are of no use."""
     if not friends_on(cfg, "friends_table_on"):

@@ -27,6 +27,7 @@ def fort():
     lib["jobs"] = {"SCHOLAR": {"filled": 3, "posts": 3}}
     lib["have"]["paper"] = 8
     f.s["dwarves"]["needs_medical_care"] = 0
+    f.s["military"]["soldiers"] = 40         # (0.114) with 66 of 95 nobody is over the 45% at work, and no term begins
     f.lib = lib
     return f
 
@@ -54,6 +55,9 @@ def _():
     f.lib["have"]["paper"] = 0
     f.lib["blank"] = 0
     assert not asked(f), "nothing to write on"
+    f = fort()
+    f.s["military"]["soldiers"] = 66         # the fort as it was: every worker is needed
+    assert not asked(f) and asked(f, {**CFG, "gear_workforce_on": False})
 
 
 @test("an enemy or patients: called back, and none sent; the switch off: called back, then nothing; an older bridge: nothing")

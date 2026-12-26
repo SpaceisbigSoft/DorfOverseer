@@ -31,6 +31,7 @@ __all__ = ["CONFIG", "workers_floor", "held_numbers", "army_trim", "army_mode", 
 CONFIG = {
     "gear_afford_on": True,            # (0.110 1.8) all of the above
     "gear_afford_workers": 0.45,       # of the adults stay outside the squads, whatever the Militarism
+    "gear_workforce_on": True,         # (0.114) those off work are no workers either (planner_workforce)
     "gear_afford_margin": 3,           # soldiers over the number before any goes home...
     "gear_afford_week": 6,             # ...then this many a week
     "gear_afford_squad_days": 14,      # a green squad home whole, one in so many days
@@ -45,12 +46,14 @@ def _n(v) -> int | None:
 
 
 def workers_floor(s: dict, cfg: dict, adults: int, before: int) -> int:
-    """The workers kept (`before`: the floor by the older settings)."""
+    """Those kept out of the squads (`before`: the floor by the older settings): the workers' share, and (0.114) who is off
+    work for the cure, in hospital or unfit."""
     if not on(cfg, "gear_afford_on"):
         return before
     mil = _d(s.get("military"))
     apart = max(0, (_n(mil.get("soldiers_all")) or 0) - (_n(mil.get("soldiers")) or 0))
-    return max(before, math.ceil(adults * float(cfg.get("gear_afford_workers", 0.45)) - 1e-9) + apart)
+    from planner_workforce import held_off
+    return max(before, math.ceil(adults * float(cfg.get("gear_afford_workers", 0.45)) - 1e-9) + apart + held_off(s, cfg))
 
 
 def share_cap(s: dict, cfg: dict) -> int | None:
@@ -67,10 +70,22 @@ def share_cap(s: dict, cfg: dict) -> int | None:
 def volunteers_room(s: dict, cfg: dict) -> int | None:
     """How many more may join the training squad before the workers are under their share (None: no bound).
     Its volunteers came on top of a full army, and as many soldiers were sent home for them."""
+    from planner_workforce import all_off
     cap, mil = share_cap(s, cfg), _d(s.get("military"))
     have = _n(mil.get("soldiers_all"))
     have = _n(mil.get("soldiers")) if have is None else have
-    return None if cap is None or have is None else max(0, cap - have)
+    return None if cap is None or have is None else max(0, cap - have - all_off(s, cfg))
+
+
+def _steady_cap(s: dict, m: dict, cfg: dict, cap: int, now_off: int, steady: int) -> int:
+    """`cap` as it would be with only those off work who have been so for weeks."""
+    from planner_military_squads import civilian_cap
+    share, mil = share_cap(s, cfg), _d(s.get("military"))
+    plain = civilian_cap(s, dict(cfg, gear_workforce_on=False))
+    if now_off <= steady or share is None or plain is None:
+        return cap
+    apart = max(0, (_n(mil.get("soldiers_all")) or 0) - (_n(mil.get("soldiers")) or 0))
+    return max(cap, min(plain, share - apart - steady))
 
 
 def held_numbers(s: dict, memory, cfg: dict, want: int, floor_: dict, cap: int | None) -> tuple[int, int]:
@@ -89,6 +104,12 @@ def held_numbers(s: dict, memory, cfg: dict, want: int, floor_: dict, cap: int |
         low = max(low, int(floor_.get("soldiers") or 0))
     low = min(want, max(low, int(cfg.get("guard_min_soldiers", 3))))
     high = max(r[2] for r in rows)
+    from planner_workforce import held_off, steady_off
+    now_off = held_off(s, cfg)
+    steady = steady_off(m, week, now_off)
+    if cap is not None and now_off > steady:               # (0.114) a week's sick send nobody home
+        full = _steady_cap(s, m, cfg, cap, now_off, steady)
+        high, cap = max(high, min(full, want + now_off - steady) if want >= cap else high), full
     if cap is not None:
         high = max(want, min(high, cap))
     return low, high
@@ -149,6 +170,9 @@ def army_trim(s: dict, memory, cfg: dict, have: int, want: int, squads: list, mi
     """`have` soldiers, `want` the held number: a green squad home whole, or a few men, or why none now."""
     over, now, cap = have - want, abs_tick(s), share_cap(s, cfg)
     if cap is not None:
+        from planner_workforce import counted, steady_off
+        if counted(cfg):
+            cap -= steady_off(gear_mem(memory), now // WEEK)
         cap = max(0, cap - max(0, (_n(mil.get("soldiers_all")) or 0) - (_n(mil.get("soldiers")) or 0)))
     begun = _trimmed(memory, now, 28) > 0 or (cap is not None and have > cap)      # (the workers' share has no margin)
     if over <= 0 or (over <= int(cfg.get("gear_afford_margin", 3)) and not begun):
@@ -156,6 +180,8 @@ def army_trim(s: dict, memory, cfg: dict, have: int, want: int, squads: list, mi
     head = f"{have} soldiers, the fort wants {want}"
     from planner_squad_trim import green_left, hold_why
     why = hold_why(s, memory, cfg, floor_, any_reach, berserk_now)
+    if why is None and s.get("civ_alert") is True and on(cfg, "gear_workforce_on"):
+        why = "the alarm is on: no soldier goes home until it is over"
     if why is not None:
         if why:
             notes.append(f"{head}: {why}")
