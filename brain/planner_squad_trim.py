@@ -60,7 +60,8 @@ def note_slider(s: dict, memory) -> None:
 
 def note_stood(s: dict, memory, cfg: dict) -> None:
     """(0.115) Each cycle: since when each enemy that holds the army still has been about: gear_mem "stood" =
-    {id: [first seen, last seen]}, `alarm` where the alarm stands and none is named. Unseen for STOOD_GAP days: forgotten."""
+    {id: [first seen, last seen]}, and `alarm`: a new alarm beside an old enemy is new. Unseen for STOOD_GAP days
+    (longer than the same cause's alarm rests between two): forgotten."""
     if memory is None or {"others_on_map", "hazards"} & set(_d(s.get("_errors"))):
         return
     from planner_gear_state import gear_mem
@@ -71,7 +72,7 @@ def note_stood(s: dict, memory, cfg: dict) -> None:
             if isinstance(t, dict) and not t.get("caged")
             and (t.get("invader") or t.get("great_danger") and t.get("can_reach_dwarves") is True)}
     ids |= {i for i in _l(_d(s.get("entrances")).get("intruders_inside")) if isinstance(i, int)}
-    ids = {str(i) for i in ids if i is not None} or ({"alarm"} if s.get("civ_alert") is True else set())
+    ids = {str(i) for i in ids if i is not None} | ({"alarm"} if s.get("civ_alert") is True else set())
     book = {k: r for k, r in _d(m.get("stood")).items()
             if isinstance(r, list) and len(r) == 2 and 0 <= now - r[1] < STOOD_GAP * TICKS_PER_DAY}
     if len(ids | set(book)) > STOOD_MAX:                  # a host: no lone enemy

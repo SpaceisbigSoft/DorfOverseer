@@ -129,12 +129,14 @@ end
 -- instant: the lever acts now, no dwarf needed (DFHack's lever --instant),
 -- for a flood in the fort, when the lever may stand in the water
 function pull(lever_id, instant)
+    local okg, G = pcall(reqscript, 'ai-gates')
     if not instant and lever_pull_pending(lever_id) then
+        -- (0.115) a job from before a load: its bridge looked at from now on (ai-span-safe)
+        if okg and type(G) == 'table' and G.bridge_pull_sent then pcall(G.bridge_pull_sent, lever_id) end
         return true, 'a dwarf is already on the way to pull it', true
     end
     -- (0.115) a lever that works a bridge: the gates' one look (ai-gates-watch bridge_pull_hold). A flood being shut off
     -- waits for nobody on his way, only for one who stands on it. The look failing: held (it reads bridges only)
-    local okg, G = pcall(reqscript, 'ai-gates')
     if okg and type(G) == 'table' and G.bridge_pull_hold then
         local okh, held, why = pcall(function() return G.bridge_pull_hold(lever_id, instant == true and shuts_off(lever_id)) end)
         if not okh then held, why = true, 'it could not be looked at (' .. tostring(held):sub(1, 100) .. ')' end
@@ -142,6 +144,8 @@ function pull(lever_id, instant)
     end
     local args = {'lever', 'pull', '--id', tostring(lever_id)}
     if instant then
+        -- (0.115) a dwarf on his way to it would turn it back after this pull, and let the water in again: called off first
+        if lever_pull_pending(lever_id) then cancel_lever_pulls(lever_id) end
         table.insert(args, '--instant')
         lever_in_step(lever_id)
     end

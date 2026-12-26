@@ -1489,7 +1489,8 @@ GAME_FAKE = """
   function LATER(t) df.global.cur_year_tick = df.global.cur_year_tick + (t or 1300) end
   dfhack.buildings = {findAtTile = function(p) return SB[p.x .. ',' .. p.y .. ',' .. p.z] end,
                       deconstruct = function(b) table.insert(DECON, b.id) end}
-  dfhack.job = {removeJob = function(j) table.insert(REMOVED, j) end}
+  dfhack.job = {removeJob = function(j) table.insert(REMOVED, j)
+    for _, l in pairs(SB) do for i, x in pairs(l.jobs or {}) do if x == j then l.jobs[i] = nil end end end end}
   TIMERS = {}
   dfhack.timeout = function(n, unit, f) table.insert(TIMERS, f); return #TIMERS end
   UNITS = {}

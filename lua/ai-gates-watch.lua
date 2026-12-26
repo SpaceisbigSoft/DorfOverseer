@@ -225,7 +225,7 @@ end
 --           the fort's civ; not a danger) on the bridge's tiles (0.105.120's rule)
 --   near    one of them beside the footprint (its z, or the ramp levels z-1/z+1
 --           beside it, not under it), or cross (on counts as near)
---   cross   one of them whose path's next BRIDGE_PATH_STEPS steps or destination are on it
+--   cross   one of them whose path's next BRIDGE_PATH_STEPS steps or destination are on it, and who gets on (no_headway)
 --   person  one of them on it who is no animal (0.115)
 --   enemy   a live, loose danger or invader (not the fort's) within IMMINENT of
 --           the bridge (|dz| <= 3): true / false, nil when the units can't be read
@@ -238,6 +238,32 @@ BRIDGE_PATH_STEPS = 20
 -- (0.109) of a caravan: a merchant, its guard, pack animal or wagon
 function trader_unit(u)
     local ok, yes = pcall(function() return u.flags1.merchant end)
+    return ok and yes == true
+end
+-- (0.115) A path over the bridge holds it only while its walker gets on: `steps` left to it. One who has stood on the same
+-- tile for CROSS_STILL ticks (20 steps take a healthy dwarf 200), or come no nearer for CROSS_LONG, holds it no more until
+-- he does: a goal on the bridge that nobody walks to kept a gate open for ever. Who stands ON it is another matter (w.on).
+CROSS_STILL, CROSS_LONG = 300, 1200
+CROSS_GAP = 300          -- not seen on his way for longer, and elsewhere now: a new walk
+CROSSING = CROSSING or {}
+function no_headway(b, u, steps)
+    local ok, yes = pcall(function()
+        local t, p = now_tick_abs(), u.pos
+        if not t or not u.id then return false end
+        local k = b.id .. ':' .. u.id
+        local r = CROSSING[k]
+        local same = r and r.x == p.x and r.y == p.y and r.z == p.z
+        if not r or t < r.seen or (t - r.seen > CROSS_GAP and not same) then
+            for i, o in pairs(CROSSING) do if t < o.seen or t - o.seen > 2 * CROSS_LONG then CROSSING[i] = nil end end
+            r = {since = t, still = t, best = steps}
+            CROSSING[k] = r
+        elseif not same then
+            r.still = t
+            if steps < r.best then r.best, r.since = steps, t end
+        end
+        r.x, r.y, r.z, r.seen = p.x, p.y, p.z, t
+        return t - r.still >= CROSS_STILL or t - r.since >= CROSS_LONG
+    end)
     return ok and yes == true
 end
 local NEAR_BOX = 4     -- tiles: one standing nearer whose fields can't be read counts as can't tell
@@ -289,18 +315,16 @@ function bridge_watch(b)
                     local okv, same_civ = pcall(function() return civ ~= nil and u.civ_id == civ end)
                     local own = (okc and citizen == true) or (okv and same_civ == true)
                     local function crosses()
-                        if w.cross and w.merchant then return false end
-                        local okx, yes = pcall(function()
+                        local okx, steps = pcall(function()        -- (how many steps to the bridge; nil: not over it)
                             local path = u.path
-                            local dst = path.dest
-                            if dst and on(dst.x, dst.y, dst.z) then return true end
                             local px, py, pz = path.path.x, path.path.y, path.path.z
                             for i = 0, math.min(#px, BRIDGE_PATH_STEPS) - 1 do
-                                if on(px[i], py[i], pz[i]) then return true end
+                                if on(px[i], py[i], pz[i]) then return i end
                             end
-                            return false
+                            local dst = path.dest
+                            if dst and on(dst.x, dst.y, dst.z) then return #px > 0 and #px or 9999 end
                         end)
-                        return okx and yes
+                        return okx and steps ~= nil and not no_headway(b, u, steps)
                     end
                     if hostile then
                         -- one of the fort's own turned dangerous (a were) is neither own nor the enemy, as before
@@ -318,7 +342,7 @@ function bridge_watch(b)
                         end
                         -- on it or beside it (the ramp levels: beside only)
                         if dz <= 1 and d <= 1 and (dz == 0 or d == 1) then w.near = true end
-                        if not w.cross and crosses() then w.cross, w.near = true, true end
+                        if crosses() then w.cross, w.near = true, true end        -- (each one's own clock runs)
                     elseif trader_unit(u) then
                         -- (0.109) a merchant, a pack animal or a wagon on it or beside it; (0.115) or on its way over it
                         if dz == 0 and d == 0 then w.trader_on = true end
@@ -393,26 +417,36 @@ function lever_bridges(lever_id)
     return out
 end
 
+-- One lever may work several bridges, one signal for all: with an enemy at ANY of them that is down, whoever is on the way
+-- over another one, or beside it, keeps none open; a person ON one of them still does.
 function bridge_pull_hold(lever_id, urgent)
-    for _, b in ipairs(lever_bridges(lever_id)) do
+    local bridges, looks, enemy, coming = lever_bridges(lever_id), {}, false, false
+    for i, b in ipairs(bridges) do
+        local w = bridge_watch(b)
+        looks[i] = w
+        local ok, up = pcall(function() return b.gate_flags.raised end)
+        if ok and not up then enemy, coming = enemy or w.enemy == true, coming or w.coming end
+    end
+    for i, b in ipairs(bridges) do
         local ok, up, moving = pcall(function() local f = b.gate_flags return f.raised, f.raising or f.lowering end)
         if not ok then return true, 'its bridge can\'t be read' end
         if moving then return true, 'its bridge is moving' end
-        local close, w = not up, bridge_watch(b)
+        local close, w = not up, looks[i]
         local why
-        if w.on and (w.person or not (close and (w.enemy or urgent))) then why = 'own on it'
-        elseif urgent and w.trader_on and not (close and w.enemy) then why = 'merchants on it'
-        elseif not w.blind and not urgent and not (close and w.enemy) then
+        if enemy then why = w.on and w.person and 'own on it' or nil
+        elseif w.on and (w.person or not (close and urgent)) then why = 'own on it'
+        elseif urgent and w.trader_on then why = 'merchants on it'
+        elseif not w.blind and not urgent then
             why = w.cross and 'own on the way over it'
-                or w.merchant and not (close and w.coming) and 'merchants on it' or nil
+                or w.merchant and not (close and coming) and 'merchants on it' or nil
         end
-        if not why and up and bridge_occupied(b) then why = 'occupied' end
+        if not why and not enemy and up and bridge_occupied(b) then why = 'occupied' end
         if why then
             GATES.pulls_refused = (GATES.pulls_refused or 0) + 1
             return true, why
         end
     end
-    return false
+    return false, nil, enemy
 end
 
 -- (0.115) A pull was made or asked for: its bridge is looked at until it has moved (ai-span-safe).
@@ -426,7 +460,11 @@ end
 -- toggle the gate back. Tests replace this.
 function pull_instant(lever_id)
     local held, why = bridge_pull_hold(lever_id)             -- (0.115) the one look every pull of a bridge goes through
-    if held then return false, why end
+    if held then
+        -- (a dwarf already on his way to pull it is no way round the look: the span watch takes his job off, or watches it)
+        if lever_pull_pending(lever_id) then bridge_pull_sent(lever_id) end
+        return false, why
+    end
     pcall(function()
         local lv = df.building.find(lever_id)
         local jobs = {}
@@ -594,7 +632,12 @@ function hold_queued_bridge_pulls(skip)
                         local f = b.gate_flags
                         return f.raised, f.raising or f.lowering
                     end)
-                    if ok and not moving and bridge_hold(b, not up) then
+                    local held = ok and not moving and bridge_hold(b, not up)
+                    if held then                       -- (0.115) an enemy at another bridge of this lever: its one look decides
+                        local pull_held, _, enemy = bridge_pull_hold(g.lever_id)
+                        if enemy and not pull_held then held = false end
+                    end
+                    if held then
                         local k = remove_pulls(g.lever_id)
                         if k > 0 then
                             n = n + k
