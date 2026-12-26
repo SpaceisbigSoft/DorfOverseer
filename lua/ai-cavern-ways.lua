@@ -26,6 +26,7 @@
 --     set again; a new rescue stair is dug clear of the drop, so walls alone shut it;
 --   * a survey not whole (cut, unread, too many ways) counts NOT closed;
 --   * the way's own drawbridge is built, linked and RAISED first.
+--   * (0.116) between two surveys ai-cavern-news watches for a way opened since: named at once, or a survey sooner.
 --
 --   switch(name)              a job's switch (the brain's, kept in the save): true unless off (apart: off unless on)
 --   set_switches(t, dry_run)  the action: {name = bool}
@@ -49,6 +50,7 @@ local BREAKABLE = {'DOOR', 'HATCH', 'FLOODGATE', 'GRATE_WALL', 'GRATE_FLOOR', 'B
 
 local function U() return reqscript('ai-util') end
 local function CW() return reqscript('ai-cavern-way') end
+local function NEWS() local ok, m = pcall(reqscript, 'ai-cavern-news'); return ok and type(m) == 'table' and m.look and m or nil end
 local function J() return reqscript('ai-cavern-junctions') end
 local function B() return reqscript('ai-builder') end
 local function okey(x, y, z) return ('%d,%d,%d'):format(x, y, z) end
@@ -126,24 +128,51 @@ end
 
 -- visit(x, y, g) for each walkable tile of a block, and each stair; the cavern's own tiles left out ((0.111) they are
 -- no way out of it, and each was asked for by name first: 50 ms of every report, and no pass was whole after 30 days in the game of 25 Dec)
-function each_walkable(bx, by, z, visit)
+-- (0.116) note: {shut(lx, ly), caves}: a tile of the fort's side that can't be walked now and may be one day (under water, a
+-- constructed wall), and the cavern's own walk groups, counted, two tiles of each: for ai-cavern-news
+local SHUT_TT = {}
+local function shut_tt(tt)
+    local v = false
+    pcall(function()
+        local shape = J().shape_of(tt)
+        v = shape ~= nil and shape ~= 'WALL' and shape ~= 'EMPTY' and shape ~= 'RAMP_TOP' and shape ~= 'NONE'
+        if not v and shape == 'WALL' then v = df.tiletype.attrs[tt].material == df.tiletype_material.CONSTRUCTION end
+    end)
+    SHUT_TT[tt] = v
+    return v
+end
+
+function each_walkable(bx, by, z, visit, note)
     if CELLS_FN then return CELLS_FN(bx, by, z, visit) end
     local b = dfhack.maps.getTileBlock(bx * 16, by * 16, z)
     if not b then return end
     local w, tts, des = b.walkable, b.tiletype, b.designation
+    local caves = note and note.caves
     for lx = 0, 15 do
         local row, tr, dr = w[lx], tts[lx], des and des[lx]
         for ly = 0, 15 do
             local g = row[ly]
-            local known = g ~= 0
+            local known, tt = g ~= 0, nil
             if not known then
-                local tt = tr[ly]
+                tt = tr[ly]
                 known = STAIR_TT[tt]
                 if known == nil then known = stair_tt(tt) end
             end
             if known then
                 local f = dr and dr[ly]
-                if not (f and (f.feature_global or f.feature_local)) then visit(bx * 16 + lx, by * 16 + ly, g) end
+                if not (f and (f.feature_global or f.feature_local)) then visit(bx * 16 + lx, by * 16 + ly, g)
+                elseif caves and g ~= 0 then
+                    local c = caves[g]
+                    if not c then caves[g] = {n = 1, x = bx * 16 + lx, y = by * 16 + ly, z = z}
+                    else c.n = c.n + 1; c.x2, c.y2, c.z2 = bx * 16 + lx, by * 16 + ly, z end
+                end
+            elseif note then
+                local v = SHUT_TT[tt]
+                if v == nil then v = shut_tt(tt) end
+                if v then
+                    local f = dr and dr[ly]
+                    if not (f and (f.feature_global or f.feature_local)) then note.shut(lx, ly) end
+                end
             end
         end
     end
@@ -151,12 +180,16 @@ end
 
 function fort_groups()
     if GROUPS_FN then return GROUPS_FN() end
-    local out, n = {}, 0
+    local out, n, of, main = {}, 0, {}, nil
     for _, u in ipairs(U().citizens(true)) do
         local g = dfhack.maps.getWalkableGroup(xyz2pos(u.pos.x, u.pos.y, u.pos.z))
-        if g and g ~= 0 and not out[g] then out[g], n = true, n + 1 end
+        if g and g ~= 0 then
+            if not out[g] then out[g], n = true, n + 1 end
+            of[g] = (of[g] or 0) + 1
+            if not main or of[g] > of[main] then main = g end
+        end
     end
-    return out, n
+    return out, n, main          -- main: where most of them stand
 end
 
 -- doors, hatches and the like on these levels: {{x, y, z, type}}
@@ -295,10 +328,11 @@ local function new_pass(d)
     local z1, z2 = tonumber(d.z_bottom), tonumber(d.z_top)
     if not z1 or not z2 then error('the cavern\'s levels are not known') end
     local nx, ny = map_blocks()
-    local groups, n = fort_groups()
+    local groups, n, main = fort_groups()
     if n == 0 then error('no citizen\'s walk could be read') end
     local own = own_tiles(d, well_shafts())
-    return {z1 = z1 - 1, z2 = z2 + 2, z = z1 - 1, bx = 0, by = 0, nx = nx, ny = ny, groups = groups, own = own,
+    local N = NEWS()
+    return {news = N and N.begin(main) or nil, pockets = {}, z1 = z1 - 1, z2 = z2 + 2, z = z1 - 1, bx = 0, by = 0, nx = nx, ny = ny, groups = groups, own = own,
             contacts = {}, at = now(), blocks = 0, memo = {}}
 end
 
@@ -389,9 +423,8 @@ function cave_near()
     return may, quiet
 end
 
--- blocks until max_s is over; true once the pass is whole
-local function walk(p, max_s)
-    local t0 = os.clock()
+-- a block's walk for the pass p: block(bx, by, z), and the reader
+local function walker(p)
     local read = make_reader()
     local nxt, nyt = p.nx * 16, p.ny * 16
     local raw = read
@@ -402,32 +435,93 @@ local function walk(p, max_s)
     end
     local may, quiet = cave_near()
     if READER_FN or CELLS_FN then may, quiet = nil, nil end
-    while p.z <= p.z2 do
-        if not (quiet and quiet(p.bx, p.by, p.z, p.nx, p.ny)) then each_walkable(p.bx, p.by, p.z, function(x, y, g)
-            if #p.contacts >= CONTACTS_MAX or may and not may(x, y, p.z) or p.own[okey(x, y, p.z)] then return end
-            local t = read(x, y, p.z)
-            if t and not t.cave and touches(read, x, y, p.z, t, p.own)
-                    and (p.groups[g] or STAIR[t.shape or ''] or reaches_fort(read, x, y, p.z, p.groups, p.memo)) then
-                p.contacts[#p.contacts + 1] = {x = x, y = y, z = p.z, kind = STAIR[t.shape or ''] and 'stair' or 'floor'}
+    local function still(bx, by, z) return quiet ~= nil and quiet(bx, by, z, p.nx, p.ny) end
+    local N, W = p.news and NEWS() or nil, p.news
+    local x0, x1, y0, y1                         -- the fort's side of this block, for the watch
+    local note = N and {caves = W.counting and W.caves or nil, shut = function(lx, ly)
+        if not x0 then x0, x1, y0, y1 = lx, lx, ly, ly return end
+        if lx < x0 then x0 = lx elseif lx > x1 then x1 = lx end
+        if ly < y0 then y0 = ly elseif ly > y1 then y1 = ly end
+    end} or nil
+    return function(bx, by, z)
+        if still(bx, by, z) then return true end
+        x0 = nil
+        each_walkable(bx, by, z, function(x, y, g)
+            if note then note.shut(x % 16, y % 16) end
+            if #p.contacts >= CONTACTS_MAX or may and not may(x, y, z) or p.own[okey(x, y, z)] then return end
+            local t = read(x, y, z)
+            if t and not t.cave and touches(read, x, y, z, t, p.own) then
+                local stair = STAIR[t.shape or '']
+                local c = {x = x, y = y, z = z, kind = stair and 'stair' or 'floor'}
+                if p.groups[g] or stair or reaches_fort(read, x, y, z, p.groups, p.memo) then p.contacts[#p.contacts + 1] = c
+                elseif #p.pockets < CONTACTS_MAX then p.pockets[#p.pockets + 1] = c end      -- (0.116) no way yet: asked again by the watch
             end
-        end) end
-        p.blocks = p.blocks + 1
-        if #p.contacts >= CONTACTS_MAX then p.cut = true; return true end
-        p.bx = p.bx + 1
-        if p.bx >= p.nx then p.bx, p.by = 0, p.by + 1 end
-        if p.by >= p.ny then p.by, p.z = 0, p.z + 1 end
-        if os.clock() - t0 >= max_s and p.z <= p.z2 then return false end
-    end
-    -- doors and hatches (a locked one can't be walked: the walk above passes it)
+        end, note)
+        if x0 then N.ring(W, bx, by, z, x0, x1, y0, y1, p, still) end
+    end, read
+end
+
+-- doors and hatches (a locked one can't be walked: the walk above passes it); only: {[block] = true} or nil for all
+local function walk_breakables(p, read, only)
     for _, b in ipairs(breakables(p.z1, p.z2)) do
-        if not p.own[okey(b.x, b.y, b.z)] then
+        if not p.own[okey(b.x, b.y, b.z)] and (not only or only[okey(b.x // 16, b.y // 16, b.z)]) then
             local t = read(b.x, b.y, b.z)
             if t and not t.cave and touches(read, b.x, b.y, b.z, t, p.own) then
                 p.contacts[#p.contacts + 1] = {x = b.x, y = b.y, z = b.z, kind = b.type:lower()}
             end
         end
     end
+end
+
+-- blocks until max_s is over; true once the pass is whole
+local function walk(p, max_s)
+    local t0 = os.clock()
+    local block, read = walker(p)
+    local bx, by, z = p.bx, p.by, p.z
+    local function rest() if p.news then NEWS().settle(p.news, bx, by, z) end end
+    while p.z <= p.z2 do
+        block(p.bx, p.by, p.z)
+        p.blocks = p.blocks + 1
+        if #p.contacts >= CONTACTS_MAX then p.cut = true; rest(); return true end
+        p.bx = p.bx + 1
+        if p.bx >= p.nx then p.bx, p.by = 0, p.by + 1 end
+        if p.by >= p.ny then p.by, p.z = 0, p.z + 1 end
+        if os.clock() - t0 >= max_s and p.z <= p.z2 then rest(); return false end
+    end
+    rest()
+    walk_breakables(p, read)
     return true
+end
+
+-- (0.116) A few blocks walked again for ai-cavern-news, with the fort's walk of now: block(bx, by, z), read, and
+-- finish(): the ways found there that the last survey had not, put on its list (their number)
+function part(d, S, groups)
+    local D = S.done
+    local p = {news = D.watch, pockets = D.pockets or {}, contacts = {}, memo = {}, groups = groups, own = own_tiles(d, well_shafts()),
+               nx = D.nx, ny = D.ny, z1 = D.z1, z2 = D.z2}
+    local walk1, read = walker(p)
+    local done, n = {}, 0
+    local function block(bx, by, z)
+        p.unread, n = nil, n + 1
+        done[okey(bx, by, z)] = true
+        local none = walk1(bx, by, z)
+        return p.unread == nil, none
+    end
+    local function finish()
+        if n > 0 then walk_breakables(p, read, done) end
+        return add_ways(D, p.contacts)
+    end
+    return block, finish
+end
+
+function add_ways(D, list)
+    local has, new = {}, 0
+    for _, c in ipairs(D.contacts) do has[okey(c.x, c.y, c.z)] = true end
+    for _, c in ipairs(list) do
+        if #D.contacts >= CONTACTS_MAX then D.cut = true; break end
+        if not has[okey(c.x, c.y, c.z)] then has[okey(c.x, c.y, c.z)] = true; new = new + 1; D.contacts[#D.contacts + 1] = c end
+    end
+    return new
 end
 
 function advance(d, max_s, fresh)
@@ -439,19 +533,26 @@ function advance(d, max_s, fresh)
         if S.pass and t < S.pass.at then S.pass = nil end
         if fresh then S.pass = nil end       -- whole in one go: nothing is dug behind its back
         if not S.pass then
-            if not fresh and S.done and t - S.done.at >= 0 and t - S.done.at < REFRESH then return end
+            -- (0.116) the watch for a way opened since: named by the look itself, or a sign that asks for a survey sooner
+            local since, N, due = S.done and t - S.done.at or -1, NEWS(), false
+            if not fresh and N and since >= 0 and S.done.watch then due = N.look(d, S, t) end
+            if not fresh and not due and since >= 0 and since < REFRESH then return end
             -- (0.115) In the game of 0.114 two shafts under hatches kept the way undug for good, and yet seven reports in
             -- ten paid a slice (60 ms) to learn what else is open. Nothing is dug on this answer: the marking walks it all anew.
             -- (a walk cut short or unread is not rested on; `kept`: past its week, no longer good for "shut", see verdict)
-            if not fresh and S.held and S.done and not S.done.cut and not S.done.unread
+            if not fresh and not due and S.held and S.done and not S.done.cut and not S.done.unread
                     and t - S.done.at >= 0 and t - S.done.at < REST_HELD then
                 S.done.kept = true
                 return
             end
             S.pass = new_pass(d)
+            S.pass.sign, S.sign = due and S.sign or nil, nil
         end
         if walk(S.pass, max_s) then
-            S.done = {contacts = S.pass.contacts, cut = S.pass.cut, unread = S.pass.unread, groups = S.pass.groups, at = S.pass.at, blocks = S.pass.blocks}
+            local p, was = S.pass, S.done
+            S.done = {contacts = p.contacts, cut = p.cut, unread = p.unread, groups = p.groups, at = p.at, blocks = p.blocks,
+                      watch = p.news, pockets = p.pockets, z1 = p.z1, z2 = p.z2, nx = p.nx, ny = p.ny}
+            if p.news then NEWS().ready(S, p, was, t) end
             S.pass = nil
         end
     end)
@@ -459,6 +560,8 @@ function advance(d, max_s, fresh)
     if not ok then S.pass, S.done = nil, nil end
     return ok and S.pass == nil and S.done ~= nil
 end
+
+local function off_of() local ok, v = pcall(function() return B().elevation_offset() end); return ok and tonumber(v) or 0 end
 
 -- What the last whole pass says now (each way looked at again).
 function verdict(d)
@@ -514,11 +617,15 @@ function verdict(d)
         out.age_days = math.max(0, now() - S.done.at) // 1200
         if out.n_open == 0 then out.why = 'the ways between the cavern and the fort are being surveyed again: the last survey is old' end
     end
+    if S.sign and S.sign.joined and out.n_open == 0 then     -- (0.116) one walks from the fort into the cavern, and no way there is known
+        out.complete, out.joined = false, true
+        out.why = ('the fort\'s walk has joined the cavern\'s at x%d y%d elevation %d since the last survey: surveyed again soon')
+            :format(S.sign.x, S.sign.y, S.sign.z + off_of())
+    end
+    if S.done.watch then out.watch = NEWS().words(S) end
     out.closed = out.complete and out.n_open == 0
     return out
 end
-
-local function off_of() local ok, v = pcall(function() return B().elevation_offset() end); return ok and tonumber(v) or 0 end
 
 function words(v)
     if v.closed then return 'every other way into the cavern is shut' end
@@ -613,7 +720,7 @@ function other_way(d, fresh)
         return not v.closed and words(v) or nil
     end
     local v = verdict(d)
-    return ((tonumber(v.n_open) or 0) > 0 or v.stale) and words(v) or nil
+    return ((tonumber(v.n_open) or 0) > 0 or v.stale or v.joined) and words(v) or nil
 end
 
 -- The door is being built with the drawbridge up (a danger shut the way first):
