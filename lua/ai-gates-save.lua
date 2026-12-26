@@ -753,7 +753,7 @@ end
 -- The look going again (each report; a load drops the timer).
 function fell_watch()
     local ok, active = pcall(function() return FELL_TIMER.id and dfhack.timeout_active(FELL_TIMER.id) end)
-    if not (ok and active) then fell_look() end
+    if not (ok and active) then fell_beat() end
 end
 
 -- True once the mark to come is in the save; else none is made.
