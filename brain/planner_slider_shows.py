@@ -15,17 +15,19 @@ fort that is fed, calm and past its first dwarves (`saga_sliders_citizens`):
 One small thing at a time, days apart; nothing is ever taken away. Off (`saga_sliders_on`): as before.
 ext["saga"]["cells"]: {zone id of a cell: what was put into it}; ["dressed"]: {zone id of a hall: statues put in}.
 (0.111) What more the upper ends of five sliders do: planner_slider_deeds.py (`saga_deeds_on`).
+(0.118) The ends that were silent: planner_slider_ends.py (`saga_ends_on`).
 """
 
 from __future__ import annotations
 
 from digest import _d, _l
 import planner_slider_deeds as DEEDS
+import planner_slider_ends as ENDS
 from planner_core import Proposal, abs_tick, food_per_dwarf, queued, stone_short, young_fort, zone_full_days
 from util import int_or_none as _int
 
-RULES = ("saga_statues", "saga_shrine", "saga_tavern", "saga_court", "saga_cell", *DEEDS.RULES)
-CONFIG = {**DEEDS.CONFIG, "saga_sliders_on": True, "saga_sliders_citizens": 40, "saga_shrine_value": 400,
+RULES = ("saga_statues", "saga_shrine", "saga_tavern", "saga_court", "saga_cell", *DEEDS.RULES, *ENDS.RULES)
+CONFIG = {**DEEDS.CONFIG, **ENDS.CONFIG, "saga_sliders_on": True, "saga_sliders_citizens": 40, "saga_shrine_value": 400,
           "saga_hall_statues": 6,          # put into one hall by these rules: they stand in the way too
           "saga_statues_cooldown_ticks": 14 * 1200, "saga_shrine_cooldown_ticks": 7 * 1200, "saga_cell_cooldown_ticks": 7 * 1200,
           "saga_tavern_cooldown_ticks": 7 * 1200, "saga_court_cooldown_ticks": 7 * 1200}
@@ -82,6 +84,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
     want = statues_ready(craft)
     want += DEEDS.more_statues(s, t, cfg)                # (0.111) for a slider that asks for one, whatever Craft says
+    want += ENDS.temple_statues(s, t, cfg, temple_worth(piety, cfg["saga_shrine_value"]))      # (0.118)
     stone = DEEDS.finest(s, t, cfg)
     have = _int(sup.get("statues"))
     if want and have is not None and have < want and not queued(s, {"stone_statue", "metal_statue"}) and not stone_short(s, 20):
@@ -129,6 +132,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if last:
         spare -= shrine()
     DEEDS.rule(s, ctx, proposals, dress, place, due, spare, mine)
+    ENDS.adds(s, ctx, proposals)
     things = cell_wants(justice)
     if things and "justice" not in _d(s.get("_errors")):
         cells = mine.get("cells")

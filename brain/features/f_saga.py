@@ -14,6 +14,7 @@ from __future__ import annotations
 import sys
 import zlib
 
+import planner_slider_ends as _ends
 import planner_slider_shows as _shows
 import planner_squad_names as _squads
 
@@ -144,7 +145,7 @@ FEATURE = {
                "saga_worth_on": True},     # (0.110, 4.5) people counted, raids and works told, a yearly chapter (brain/saga_tales.py)
     "sections": {"saga_people": {}},       # lua/ai-feat-saga.lua: couples and legends
     "note_cycle": note_cycle,
-    "rules": [("late", _shows.rule), ("late", _squads.rule)],
+    "rules": [("late", _shows.rule), ("late", _squads.rule), ("late", _ends.withhold)],
     "classes": {r: "expansion" for r in _shows.RULES + _squads.RULES},
     "themes": {r: "what the fort cares for" for r in _shows.RULES + _squads.RULES},
     "record": _record,

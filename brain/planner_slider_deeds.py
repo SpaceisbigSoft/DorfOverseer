@@ -154,9 +154,13 @@ def set_furniture(s: dict, ctx, proposals: list) -> None:
     from planner_trade import keeps_treasures
     from planner_trade_city import sells_treasures
     cfg, craft = ctx.cfg, _of(ctx.traits, "craftsmanship")
+    from planner_slider_ends import low
+    giving = low(ctx.traits, "greed", cfg)                       # (0.118) "generous: sets gems into goods"
+    much = max(step(craft), giving)
+    who = f"Craft {int(craft):+d}" if step(craft) else f"Greed {int(_of(ctx.traits, 'greed')):+d}"
     cut = _d(_d(s.get("trade")).get("cut_gem"))
     gem, n, total = str(cut.get("token") or ""), _int(cut.get("n")) or 0, _int(cut.get("total")) or 0
-    if (cfg.get("saga_gems_on") is not True or not step(craft) or not gem.startswith("INORGANIC:") or "trade" in _d(s.get("_errors"))
+    if (cfg.get("saga_gems_on") is not True or not much or not gem.startswith("INORGANIC:") or "trade" in _d(s.get("_errors"))
             or not _has_shop(_d(s.get("buildings")), "Jewelers") or queued(s, {"encrust_furniture"})
             or keeps_treasures(ctx.traits, ctx.memory) or sells_treasures(ctx.traits) or "cut_gem" in mood_waits(s)
             or any(p.action.get("recipe") == "encrust_goods" and p.action.get("material") == gem for p in proposals)):
@@ -164,10 +168,10 @@ def set_furniture(s: dict, ctx, proposals: list) -> None:
     other = sum(_int(_d(o).get("amount_left")) or 0 for o in _l(s.get("orders")) if _d(o).get("recipe") == "encrust_goods")
     same = sum(_int(_d(o).get("amount_left")) or 0 for o in _l(s.get("orders"))
                if _d(o).get("recipe") == "encrust_goods" and _d(o).get("material") in (gem, None))
-    k = min(3 * step(craft), n - same, total - other - 6)
+    k = min(3 * much, n - same, total - other - 6)
     if k >= 2:
         proposals.append(Proposal("saga_gems", {"type": "work_order", "recipe": "encrust_furniture", "amount": k, "material": gem},
-                                  f"Craft {int(craft):+d}: {total} cut gems lie in store: {k} "
+                                  f"{who}: {total} cut gems lie in store: {k} "
                                   f"{gem.split(':')[-1].lower().replace('_', ' ')} set into the fort's furniture", 7, True))
 
 
@@ -177,14 +181,16 @@ def vein(s: dict, ctx, proposals: list) -> None:
     from planner_prospect import prospect_target
     cfg, mining, lab = ctx.cfg, _of(ctx.traits, "mining"), _d(s.get("labor"))
     miners = _int(lab.get("miners")) or 0
-    if (cfg.get("saga_veins_on") is not True or mining < 100 or miners < 3 or {"labor", "industry"} & set(_d(s.get("_errors")))
-            or not mining_plan(ctx.traits, cfg)["veins"] or (_int(lab.get("dig")) or 0) >= miners * cfg["saga_vein_dig_per_miner"]
+    from planner_slider_ends import low
+    bold = mining < 100 and mining > -50 and low(ctx.traits, "caution", cfg)       # (0.118) not where it digs "only what it needs"
+    if (cfg.get("saga_veins_on") is not True or mining < 100 and not bold or miners < 3 or {"labor", "industry"} & set(_d(s.get("_errors")))
+            or not bold and not mining_plan(ctx.traits, cfg)["veins"] or (_int(lab.get("dig")) or 0) >= miners * cfg["saga_vein_dig_per_miner"]
             or any(p.action.get("type") in ("mine_ore", "explore_dig") for p in proposals)):
         return
     t = prospect_target(s, ctx.memory, cfg)
     if t:
         proposals.append(Proposal("saga_vein", {"type": "mine_ore", "metal": t[0], "count": cfg["saga_vein_tiles"], "prospect": True},
-                                  f"Mining {int(mining):+d}: {t[1]}: a vein beside the levels being dug", 7))
+                                  (f"Caution {int(_of(ctx.traits, 'caution')):+d}" if bold else f"Mining {int(mining):+d}") + f": {t[1]}: a vein beside the levels being dug", 7))
 
 
 def wares(s: dict, citizens: int, much: int, cfg: dict) -> tuple | None:
