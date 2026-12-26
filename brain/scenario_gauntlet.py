@@ -163,7 +163,7 @@ class Gauntlet(SL.Long):
             p, began = self.Part("smoke"), None
             when = {n: (SCENARIOS.get(scene(n)) or {"when": {}})["when"] for n in own}
             # (0.113) dug and built at once here too, as in a scene's own wait: 21 real minutes in the fourth game
-            hurry = sorted({str(w["hurry"]) for w in when.values() if str(w.get("hurry")) in ("refuge", "refuge_stores", "line")})
+            hurry = sorted({str(w["hurry"]) for w in when.values() if str(w.get("hurry")) in ("refuge", "refuge_stores", "line", "reserve")})
             hurry = [h for h in hurry if h != "refuge_stores" or "refuge" not in hurry]
             while True:                                      # (all of them are being built: whichever stands first)
                 f = p.facts()

@@ -109,6 +109,7 @@ BLIND_S = 240              # no facts for this long: no evidence
 STOP_S = 90                # the keeper stops by itself within this
 STOP_RUN = "stop-run"      # (0.110) a file in the run's folder: the run ends as by Ctrl+C
 CLOSE_S = 120
+WORKS_S = 60               # an answer of the works bench within this
 ELSEWHERE_DAYS = 40        # (0.115) what the bench itself ordered at another place: no longer waited for
 PHASE_DAYS = 28            # a moon: the longest wait for its phase
 RUN_CONFIG = "scenario-config.json"
@@ -403,8 +404,11 @@ class Slot:
         raise Void(f"the copy did not load in {LOAD_S} s ({self.info.get('load')})")
 
     def ask(self, op: str, **q) -> dict:
+        # (0.117) a water or magma work's place is tried on paper for up to 12 s in the game: at the ten seconds of any other
+        # question it was no answer, and the pool already in the rock
+        more = {"timeout": WORKS_S} if op == "works" else {}
         return self.bridge.df.run_json("ai-feat-scenario", json.dumps(
-            {"op": op, "run": self.run_id, **q}, separators=(",", ":")))
+            {"op": op, "run": self.run_id, **q}, separators=(",", ":")), **more)
 
     def ready(self) -> None:
         """Versions on both sides, the mark, DF's autosave off."""

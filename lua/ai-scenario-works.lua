@@ -11,7 +11,7 @@
 --     forge: the magma forge hall (magma_forge_on), its pool 5 x 5 and 3 levels high; else the one-pit workshop
 --     (0.112) pump: a pool 1 to 3 levels (high) under the lowest fort floor; power = true: once the stack is done its power is
 --            asked for as well (a wheel on a river, else a windmill). mist: no pool, the fort's own river: the fort plans it
---            itself (mist_on), only looked at here. goods: 12 obsidian boulders laid down; what is made of obsidian and of glass
+--            itself (mist_on), only looked at here. goods: OBSIDIAN obsidian boulders laid down; what is made of obsidian and of glass
 --            from then on is counted. job = true (a magma shop): all charcoal and coke forbidden, one piece ordered at the forge
 --     quick: what is marked for the work is dug by DFHack (the digging has been seen in games, the water has not)
 --     parts: the floodgate, hatch and mechanisms laid down inside, of a stone that stands magma; an anvil and boulders for a magma shop
@@ -25,6 +25,7 @@
 
 BEAT, LOOK = 50, 10            -- ticks between looks; once a leak is made
 FAILS = 20
+MOAT_DAYS = 40                 -- the moat's scene lasts so long (brain/scenario_works.py)
 TRIES, SECONDS = 24, 4         -- places tried on paper at most, and how long
 S = S or nil
 
@@ -207,6 +208,17 @@ function find(kind, opts, high, power)
     return nil, tried == 0 and 'no whole rock for a pool near the fort' or ('%d places tried on paper: %s'):format(tried, tostring(why))
 end
 
+-- (0.117) a tile of the work dug now, when it is marked or a dig job was made of the mark (DF takes the mark off then: such
+-- tiles waited for a miner); never a hole under somebody
+function dig_quick(W, c)
+    local tt = W.T(c.x, c.y, c.z)
+    if not tt or not (tt.designated or W.job_on(c.x, c.y, c.z)) then return end
+    if c.text == 'h' then
+        for _, u in ipairs(W.citizens() or {}) do if u.x == c.x and u.y == c.y and u.z == c.z then return end end
+    end
+    W.dig_now(c.x, c.y, c.z)
+end
+
 -- a tile of rock made floor or open space; the rest of what the game keeps of it as DFHack's own tools leave it
 function open_tile(c)
     local b = dfhack.maps.getTileBlock(c.x, c.y, c.z)
@@ -315,13 +327,21 @@ local function forge_job(run, W, t)
         return
     end
     if j.done then return end
-    j.fuel = 0
-    each_item('BAR', function(it) if token(it):find('^COAL') and not it.flags.forbid then j.fuel = j.fuel + 1 end end)
+    -- (0.117) a fort with no fuel burns new: forbidden as it comes; only what a job had taken by then is fuel that was to be had
+    j.fuel = j.fuel or 0
+    each_item('BAR', function(it)
+        if token(it):find('^COAL') and not it.flags.forbid then
+            if it.flags.in_job then j.fuel = j.fuel + 1 end
+            it.flags.forbid = true
+        end
+    end)
     for _, kind in ipairs(CRAFTS) do each_item(kind, function(it)
         if it.id >= j.next and token(it) == 'INORGANIC:IRON' then j.done, j.made = t, j.made + 1 end
     end) end
 end
 CRAFTS = {'FIGURINE', 'AMULET', 'SCEPTER', 'CROWN', 'RING', 'EARRING', 'BRACELET'}
+OBSIDIAN = 30                  -- boulders laid down: the AI's rule wants 12 free, and other benches take of them once they are allowed
+GOODS_KEPT = {'FIGURINE', 'AMULET', 'SCEPTER', 'CROWN', 'RING', 'EARRING', 'BRACELET', 'TOY', 'INSTRUMENT', 'TOTEM', 'SMALLGEM'}
 GLASS = {'ROUGH', 'FLASK', 'WINDOW', 'GOBLET', 'BOX', 'TRAPPARTS'}
 
 -- what was made of obsidian and of glass since it was staged
@@ -346,10 +366,7 @@ local function look_power(run, W, t)
     end
     if not pw then return end
     if run.quick and pw.stage == 'digging' then
-        for _, l in ipairs({pw.plan.dig, pw.plan.dig2 or {}}) do for _, c in ipairs(l) do
-            local tt = W.T(c.x, c.y, c.z)
-            if tt and tt.designated then W.dig_now(c.x, c.y, c.z) end
-        end end
+        for _, l in ipairs({pw.plan.dig, pw.plan.dig2 or {}}) do for _, c in ipairs(l) do dig_quick(W, c) end end
     end
     run.power = {asked = run.power and run.power.asked or t, stage = pw.stage, why = pw.why, source = pw.plan.source, cur = pw.power, need = pw.power_need,
                  paused = pw.paused, running = pw.stage == 'running' and (run.power and run.power.running or t) or nil}
@@ -365,10 +382,7 @@ local function look(run)
     local p = wk.plan
     if run.quick and wk.stage == 'digging' then
         for _, l in ipairs({p.dig, wk.dig2 and p.dig2 or {}}) do
-            for _, c in ipairs(l) do
-                local tt = W.T(c.x, c.y, c.z)
-                if tt and tt.designated then W.dig_now(c.x, c.y, c.z) end
-            end
+            for _, c in ipairs(l) do dig_quick(W, c) end
         end
     end
     local g = W.building(p.gate.x, p.gate.y, p.gate.z, 'Floodgate')
@@ -441,22 +455,27 @@ function watch_only(a, dry)
     local W = works()
     if a.kind == 'mist' and W.load_state().works.mist then return reject('this fort has a mist work already') end
     if dry then return {ok = true, dry_run = true, kind = a.kind} end
-    local n, short = 0, nil
+    local n, short, kept = 0, nil, 0
     if a.kind == 'goods' then
         local mi = dfhack.matinfo.find('INORGANIC:OBSIDIAN')
         for _, u in ipairs(mi and dfhack.units.getCitizens(true) or {}) do
             if n == 0 and dfhack.units.isAdult(u) then
-                for _ = 1, 12 do
+                for _ = 1, OBSIDIAN do
                     local ok, items = pcall(dfhack.items.createItem, u, df.item_type.BOULDER, -1, mi.type, mi.index, false)
                     if ok and type(items) == 'table' then n = n + #items else short = tostring(items):sub(1, 80) end
                 end
             end
         end
         if n == 0 then return {ok = false, error = 'no obsidian could be laid down: ' .. tostring(short)} end
+        -- (0.117) crafts are ordered only by a fort short of goods to sell: fort B had 463 where it wants 198, every season
+        -- for three years. Those it has are forbidden on the copy (its cups are not: the dwarves drink from them)
+        for _, kind in ipairs(GOODS_KEPT) do each_item(kind, function(it)
+            if not it.flags.forbid and not it.flags.artifact and not it.flags.trader then it.flags.forbid, kept = true, kept + 1 end
+        end) end
     end
     S = {kind = a.kind, id = a.kind, start = now(), stages = {}, hurt = {}, next = df.global.item_next_id}
     follow(S)
-    return {ok = true, what = 'works', name = a.kind, units = {}, parts = n}
+    return {ok = true, what = 'works', name = a.kind, units = {}, parts = n, forbidden = kept > 0 and kept or nil}
 end
 
 function stage(a, dry, T)
@@ -469,7 +488,7 @@ function stage(a, dry, T)
     if not high or high < 1 or high > 4 or (high > 1 and kind ~= 'irrigation' and kind ~= 'pump' and not a.forge) then return reject('works: high 1-4, the farm room\'s pond alone') end
     local g = T.danger_about(false)
     if g then return reject('there is already a threat on the map (' .. T.plain_name(g) .. ')') end
-    if kind == 'moat' and df.global.cur_year_tick >= 302400 then return reject('it is winter: a pool outside would freeze') end
+    if kind == 'moat' and df.global.cur_year_tick >= 302400 - MOAT_DAYS * 1200 then return reject('it is winter within ' .. MOAT_DAYS .. ' days: a pool outside would freeze') end
     local W = works()
     local id = kind == 'magma' and 'magma:' .. (a.shop or 'MagmaForge') or kind
     local old = W.load_state().works[id]

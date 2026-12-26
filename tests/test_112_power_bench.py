@@ -131,7 +131,7 @@ def _():
     b = bench()
     start = b.W.tick
     r = b.stage(kind="goods")
-    assert r.ok and r.parts == 12, dict(r)
+    assert r.ok and r.parts == 30, dict(r)
     b.W.item("FIGURINE", 50, "INORGANIC:OBSIDIAN")
     b.W.advance(200)
     assert said("works_goods", b, start, False) is None and said("works_goods", b, start)[0] == "fail"

@@ -11,7 +11,7 @@ leak forced while its gate stands open (the game's side: lua/ai-scenario-works.l
     works_pump             (0.112) a pool under the fort: the pump stack worked by hand till its reservoir stands at 4/7
     works_power            the same, one level high, then its power: a wheel on the river or a windmill, power over need
     works_mist             the fort's own river: the mist work planned by the fort itself, running, nobody in deep water
-    works_goods            twelve boulders of obsidian laid down: crafts made of it; glass too where the map has sand
+    works_goods            thirty boulders of obsidian laid down, the fort's own goods to sell forbidden (else it orders none): crafts made of it; glass too where the map has sand
     works_forge_leak       the same, the channel's wall opened as the gate opens after the breach
 
 The pool, the parts and the digging are the bench's (the digging has been seen in games); the plan, every step, the
@@ -29,7 +29,7 @@ SHUT_TICKS = 400          # a gate takes about 100 ticks, the watcher looks ever
 
 def _entry(about, days, args, config=None, **rule):
     return {"about": about, "stage": ("works", args), "when": {"day": 1}, "days": days, "ask": {"works": True},
-            **({"config": config} if config else {}), "rule": {"kind": "works", "deaths_max": 0, "shut_ticks": SHUT_TICKS, **rule}}
+            **({"config": config} if config else {}), "rule": {"kind": "works", "deaths_max": 0, "by_works": True, "shut_ticks": SHUT_TICKS, **rule}}
 
 
 SCENARIOS: dict[str, dict] = {
@@ -67,7 +67,7 @@ SCENARIOS: dict[str, dict] = {
         "a fort whose river runs over its halls: the mist work built by the fort itself and let run within 120 days, nobody in deep water",
         120, {"kind": "mist"}, {"mist_on": True}, done=True, gate="any"),
     "works_goods": _entry(
-        "twelve boulders of obsidian: allowed to the crafters and crafts made of it within 60 days; raw glass, vials or windows counted beside it",
+        "obsidian laid down, the fort's own goods forbidden: allowed to the crafters and crafts made of it within 60 days; raw glass, vials or windows counted beside it",
         60, {"kind": "goods"}, goods=True),
 }
 GROUP = tuple(SCENARIOS)
