@@ -23,6 +23,10 @@ edge, taken back as a citizen for a cell. One in office is never sent: a cell at
 (0.113) In game 3 those steps failed too, twice. In all the logs five were sent: a migrant at the map's edge went, Inod,
 in the tavern's company, never. So each is now held to it for a day (his company and work ended again and again), what he
 does is reported, and whoever the Growth slider sends is followed the same way: till now nobody looked.
+
+(0.115) The owner, 25 Dec: one who won't leave is walled in for good, with no job. The game's side digs him a cell of his
+own from the day he is known (lua/ai-lurkers.lua cells_for) and moves him behind its wall when it is ready; here the words,
+the switch (`walls`), and one rule more: with "Send away vampires" off on the Rules tab he is walled in at once.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ CONFIG = {
     "lurkers_thief_on": True,          # who goes at a thief, for how long, and when the alarm goes up for one
     "lurkers_vampire_on": True,        # a vampire sent away followed; a cell for one in office or a resident, no squad
     "lurkers_sent_on": True,           # (0.113) whoever is sent away is held to it, the Growth slider's too, and looked for after
+    "lurkers_wall_on": True,           # (0.115) a walled cell dug for each vampire from the day he is known; behind its wall he stays for good
     "lurkers_no_civ_on": False,        # (0.113) one of the tries: his civilisation taken off him for half a day; on trial (switches_off.TRIAL): soldiers beside one of no civilisation, unseen
     "lurkers_party": 2,                # squads at one thief
     "lurkers_match": 3.0,              # a squad this many times his match is as good as any: the nearest goes
@@ -314,6 +319,29 @@ def doing(r: dict) -> str:
     return "; ".join(x for x in (what, edge, more, now, "he has a living child" if r.get("child") else "") if x)
 
 
+def walls(cfg) -> bool:
+    return on(cfg, "vampire") and on(cfg, "wall")
+
+
+def walled_ids(s: dict) -> set:
+    """(0.115) The vampires behind a built wall now."""
+    return {c.get("unit_id") for c in _l(_d(s.get("killers")).get("cells"))
+            if isinstance(c, dict) and c.get("kind") == "vault" and c.get("shut") is not False and _int(c.get("unit_id"))}
+
+
+def where_kept(s: dict, r: dict, cfg) -> str:
+    """Where this vampire is held, in plain words."""
+    c = next((c for c in _l(_d(s.get("killers")).get("cells")) if isinstance(c, dict) and c.get("unit_id") == r.get("id")), None)
+    if r.get("id") in walled_ids(s):
+        return ("walled in for good behind a built wall: no job, no visitors (a vampire neither eats nor drinks); let out only "
+                "if they hunger or the curse is gone")
+    if r.get("hungered"):
+        return "in a cell with a door, with food and drink: behind a wall they hungered, so to DF they are no vampire"
+    door = "in a cell behind a locked door" if c else "to be locked in a cell"
+    return door + (" until the walled cell being dug for them is ready; then walled in for good" if walls(cfg) else " for good") \
+        + " (a vampire neither eats nor drinks)"
+
+
 def for_a_cell(r: dict) -> str:
     """Why this vampire is locked in and not sent away ("": he is sent)."""
     if r.get("kept"):
@@ -375,12 +403,26 @@ def note_asked(action: dict, reply: dict, memory, now) -> None:
     ext["lurkers"] = dict(e, asked=all_)
 
 
+def _due_back(s: dict, ctx, r: dict) -> bool:
+    """Not asked for within the last day."""
+    from planner_core import abs_tick
+    now, t = abs_tick(s), _d(_d(_state(ctx.memory).get("asked")).get(str(r["id"]))).get("take_back")
+    return not (_int(now) and _int(t) and 0 <= now - t < _set(ctx.cfg, "lurkers_step_ticks"))
+
+
 def leaving_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     """One sent away and still on the map: the next step."""
     from planner_core import Proposal
     names, held = [k for k, _w in STEPS], on(ctx.cfg, "sent")
     for r in leaving(s):
         if not (held if r.get("any") else on(ctx.cfg, "vampire")):       # (0.113 review: each by its own switch)
+            continue
+        if r.get("back"):                        # (0.115) he had gone, and is here once more
+            if walls(ctx.cfg):
+                notes.append(f"{r.get('name') or 'a vampire'}, a vampire sent away, has come back: taken in, to be walled in for good")
+                if _due_back(s, ctx, r):
+                    proposals.append(Proposal("cursed", {"type": "expel_dwarf", "unit_id": r["id"], "step": "take_back"},
+                                              f"{r.get('name') or 'a vampire'} (a vampire) came back: taken back in, for his walled cell", 1))
             continue
         who, days = r.get("name") or ("a dwarf" if r.get("any") else "a vampire"), (r.get("ticks") or 0) // DAY
         kind = "" if r.get("any") else ", a vampire,"

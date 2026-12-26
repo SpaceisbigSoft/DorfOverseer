@@ -211,6 +211,8 @@ local function outsiders()
     local inside = GT and GT.inside
     local gates = GT and N and N.gate_list(GT.entrances) or {}
     local out = {}
+    local okw, walled = pcall(function() return reqscript('ai-lurkers').walled_ids() end)     -- (0.115) nobody waits for one walled in for good
+    walled = okw and type(walled) == 'table' and walled or {}
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         local p = u.pos
         local yes
@@ -224,7 +226,7 @@ local function outsiders()
             local ok, des = pcall(dfhack.maps.getTileFlags, xyz2pos(p.x, p.y, p.z))
             yes = ok and des and des.outside
         end
-        if yes then
+        if yes and not walled[u.id] then
             local d = #gates > 0 and N.reach({x = p.x, y = p.y, z = p.z}, gates, 0) or nil
             local s = soldier(u)
             table.insert(out, {u = u, d = d, soldier = s, recruit = s and not armed(u)})

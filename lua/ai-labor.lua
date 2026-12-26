@@ -94,7 +94,19 @@ local function has_labor(u, labor)
     return ok and v == true
 end
 
+local WALLED, WALLED_AT = {}, nil       -- (0.115) a vampire walled in for good holds no labour's place; read once a tick
+local function walled(u)
+    local t = df.global.cur_year_tick
+    if WALLED_AT ~= t then
+        local ok, ids = pcall(function() return reqscript('ai-lurkers').walled_ids() end)
+        WALLED, WALLED_AT = ok and ids or {}, t
+    end
+    return WALLED[u.id] == true
+end
+
 local function grown(u)
+    local ok, w = pcall(walled, u)
+    if ok and w then return false end
     return not (dfhack.units.isChild(u) or dfhack.units.isBaby(u))
 end
 

@@ -176,6 +176,7 @@ local function unit_row(id, ig)
         row.outside = outside(row.pos)
         local g = group(row.pos)
         if g and g > 0 and ig and ig > 0 then row.reach = g == ig end      -- (else unknown)
+        row.walled = try(function() return reqscript('ai-lurkers').in_wall(u) == true end)      -- (0.115) behind a built wall, no door
     end
     row.stay = stay_facts(id)
     pcall(function()

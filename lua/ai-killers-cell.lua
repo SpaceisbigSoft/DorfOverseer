@@ -120,6 +120,31 @@ function larder_remove(c)
     end
 end
 
+-- (0.115) The civil offices the fort fills itself taken off a vampire in his cell: the brain sees them vacant and appoints
+-- another (never one held here: ai-nobles candidates). An elected, inherited or leader's post is DF's to pass on.
+function offices_off(u, did, dry)
+    pcall(function()
+        if not reqscript('ai-lurkers').walls_on() then return end
+        local N, ent = reqscript('ai-nobles'), U.fort_entity()
+        local hf = df.historical_figure.find(u.hist_figure_id)
+        if not (ent and hf) then return end
+        for _, a in ipairs(ent.positions.assignments) do
+            if a.histfig == hf.id then
+                for _, p in ipairs(ent.positions.own) do
+                    if p.id == a.position_id and not N.MILITARY_OFFICES[p.code] and N.appointable(ent, p) then
+                        if not dry then
+                            N.undo_appointment(a, hf, ent)
+                            pcall(N.sync_held, ent, true)
+                        end
+                        table.insert(did, 'off the ' .. (tostring(p.code):lower():gsub('_', ' ')))
+                        break
+                    end
+                end
+            end
+        end
+    end)
+end
+
 -- Unit `u` (in cell burrow `cell_b`) out of every other burrow, out of
 -- their squad and out of any military office (as ai-threats' moon_cell's
 -- unsquad does for the cursed). Nothing is kept to restore: a killer let
@@ -176,6 +201,7 @@ function keep_apart(u, cell_b, dry)
             end
         end
     end)
+    if LURKERS and foodless(u) then offices_off(u, did, dry) end
     if #did == 0 then return nil end
     return name_of(u) .. ': ' .. table.concat(did, ', ')
 end
@@ -244,6 +270,16 @@ function doors_look(t)
     if changed then save(d) end
 end
 
+-- (0.115) behind his wall for good: whoever does not ask for him any more, he stays (ai-lurkers walled says when not)
+local function stays(c, u)
+    if c.kind ~= 'vault' or not u then return false end
+    local ok, yes = pcall(function()
+        local L = reqscript('ai-lurkers')
+        return L.walls_on() and L.walled(u) and L.walled_ids()[u.id]
+    end)
+    return ok and yes == true
+end
+
 SHUT_WAIT = 300               -- ticks after the lock before DF's walk map is held against it
 
 -- (0.112) The vampire behind rock, if a walled cell can be spared; true: nothing more to do for him
@@ -264,6 +300,19 @@ local function behind_rock(uid, u, d, t, dry, out)
     pcall(keep_apart, u, nil, false)
     table.insert(out.locked, name_of(u))
     return true
+end
+
+-- (0.115) The watcher's (ai-feat-weres, every third beat): a vampire in a cell with a door goes behind his wall as soon as
+-- one is ready. How many went.
+function to_walls(t)
+    local d, ids, out, n = state(), {}, {locked = {}, apart = {}}, 0
+    for uid, c in pairs(d.cells) do if type(c) == 'table' and c.kind ~= 'vault' then table.insert(ids, uid) end end
+    for _, uid in ipairs(ids) do
+        local u = df.unit.find(tonumber(uid))
+        if u and not dead(u) and foodless(u) and behind_rock(uid, u, d, t, false, out) then n = n + 1 end
+    end
+    if n > 0 then save(d) end
+    return n
 end
 
 -- his room can't be shut: given up, another one next (d.tried[uid] = {zone = tick})
@@ -313,7 +362,7 @@ function cell(o, dry)
     for uid, c in pairs(d.cells) do
         if type(c) == 'table' then
             local u = df.unit.find(tonumber(uid))
-            if not u or dead(u) or (not o.release_only and not want[uid]) then
+            if not u or dead(u) or (not o.release_only and not want[uid] and not stays(c, u)) then
                 free(uid, c, u, dry)
                 if not dry then d.cells[uid] = nil end
                 table.insert(out.released, u and name_of(u) or uid)
@@ -426,7 +475,7 @@ end
 function let_berserk_go(u)
     local d, uid = state(), tostring(u.id)
     local c = d.cells[uid]
-    if type(c) ~= 'table' then return false end
+    if type(c) ~= 'table' or stays(c, u) then return false end
     free(uid, c, u, false)
     d.cells[uid] = nil
     save(d)
@@ -535,7 +584,7 @@ function report()
             pcall(function()                      -- (0.111) a vampire in office, or one sent off in vain, is for a cell
                 if row.kind ~= 'vampire' then return end
                 local L = reqscript('ai-lurkers')
-                row.office, row.kept = L.office(u) or nil, L.kept(id) or nil
+                row.office, row.kept, row.hungered = L.office(u) or nil, L.kept(id) or nil, L.hungered(id) or nil
             end)
             pcall(function() row.stress = dfhack.units.getStressCategory(u) end)   -- (0.105.112)
             pcall(function() if u.military.squad_id ~= -1 then row.squad_id = u.military.squad_id end end)

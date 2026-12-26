@@ -19,12 +19,16 @@ function citizens_outside()
     for _, e in ipairs(GATES.entrances or {}) do
         if e.porch then table.insert(porches, e.porch) end
     end
-    local n = 0
+    local n, kept = 0, nil
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         local k = key(u.pos.x, u.pos.y, u.pos.z)
         local out = not GATES.inside[k]
         for _, p in ipairs(porches) do if p[k] then out = true end end
-        if out then n = n + 1 end
+        if out and kept == nil then              -- (0.115) one walled in, a vampire for good: no gate waits for him
+            local okk, ids = pcall(function() return reqscript('ai-feat-weres').kept_ids() end)
+            kept = okk and type(ids) == 'table' and ids or {}
+        end
+        if out and not kept[u.id] then n = n + 1 end
     end
     return n
 end

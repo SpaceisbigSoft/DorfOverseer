@@ -698,7 +698,11 @@ end
 -- same for two of them. On record, and taken off as soon as nothing is left to dig.
 MINERS_KEY, MINERS_N = 'ai-overseer/vault-miners', 2
 
+local function walled_in(u) return reqscript('ai-lurkers').walled_ids()[u.id] == true end      -- (0.115) a vampire, for good
+
 local function miner_fit(u)
+    local okw, w = pcall(walled_in, u)
+    if okw and w then return false end
     local ok, yes = pcall(function()
         return u.status.labors[df.unit_labor.MINE] and u.mood == -1 and u.military.squad_id == -1 and dfhack.units.isAdult(u)
             and not u.flags1.caged and not u.flags1.chained and not reqscript('ai-threats').were_cursed(u)
@@ -744,7 +748,7 @@ end
 -- does anyone else, able to work and in no squad, hold it?
 local function others_hold(u, name, all)
     for _, o in ipairs(all) do
-        if o.id ~= u.id and holds(o, name) then
+        if o.id ~= u.id and holds(o, name) and select(2, pcall(walled_in, o)) ~= true then
             local ok, can = pcall(function()
                 return o.mood == -1 and o.military.squad_id == -1 and dfhack.units.isAdult(o) and not o.flags1.caged
                     and not o.flags1.chained and not (o.health and o.health.flags.needs_healthcare)
@@ -1109,7 +1113,13 @@ function vault_rescue()
             for key, v in pairs(d.vaults) do
                 if not known[u.id] and vault_at(u, v) and shape_at(v.door.x, v.door.y, v.z) == 'WALL' then
                     local okw, cursed = pcall(function() return #u.syndromes.active >= 0 and reqscript('ai-threats').were_cursed(u) end)
-                    if vault_changed(u) or ((not okw or cursed) and not over) then
+                    local okv, vamp = pcall(function()             -- (0.115) a walled vampire whose record went
+                        local c = reqscript('ai-killers').state().cells[tostring(u.id)]
+                        return type(c) == 'table' and c.kind == 'vault' and c.zone == key and reqscript('ai-lurkers').walled(u)
+                    end)
+                    if okv and vamp then
+                        d.inside[tostring(u.id)] = {key = key, tick = t, babies = {}, mad = 'vampire'}
+                    elseif vault_changed(u) or ((not okw or cursed) and not over) then
                         d.inside[tostring(u.id)] = {key = key, tick = t, babies = {}}
                     elseif vault_move(u, v, t) then
                         n = n + 1

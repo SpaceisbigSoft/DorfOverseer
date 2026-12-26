@@ -38,6 +38,9 @@ PART_VERSION = '0.110.0'
 -- (0.107.1) One gone berserk goes into a ready vault too (mad_look, ai-feat-safety's
 -- beat) and stays, fed (`mad` on the record): never killed.
 --
+-- (0.115) One vampire known: a cell more (ai-lurkers cells_for), dug first; he is moved in by to_walls and stays for good
+-- (`mad = 'vampire'` on the record; ai-lurkers `walled` alone says when not). weres_watch{walls = false}: none of it.
+--
 -- No vault ready: ai-threats' moon_cell takes the rest (a drawbridge cell,
 -- else a room with a door), called from here every beat, not once a day.
 --
@@ -86,6 +89,12 @@ GAME.still_mad = function(u)
     local ok, v = pcall(function() return reqscript('ai-lurkers').walled(u) end)
     return ok and v == true
 end   -- (0.112) a vampire stays too
+GAME.vampires = function(d) return reqscript('ai-lurkers').cells_for(d) end                -- (0.115) those with no wall yet
+GAME.to_walls = function(t) return reqscript('ai-killers').to_walls(t) end
+GAME.lost_record = function(u, key)                            -- a vampire on the killers' record in this very cell
+    local c = reqscript('ai-killers').state().cells[tostring(u.id)]
+    return type(c) == 'table' and c.kind == 'vault' and c.zone == key and reqscript('ai-lurkers').walled(u) == true
+end
 -- (0.110) the melancholy, raving and catatonic; the berserk are mad_look's
 GAME.insane = function()
     local out = {}
@@ -462,7 +471,7 @@ function mad_look()
         local v = r and d.vaults[r.key]
         local okc, bound = pcall(function() return u.flags1.caged or u.flags1.chained end)
         if v and at(u, v) and shut(v) ~= false then
-            if not r.mad then r.mad = true; save_state(d) end
+            if not r.mad then r.mad = true; save_state(d) end           -- (a walled vampire gone berserk stays one)
         elseif not okh or halted or not (oka and allowed) then why = 'halted or the cells off'
         elseif not okc or bound then why = 'caged or chained'
         else
@@ -553,7 +562,7 @@ function enter(d, uid, u, key, list, t, mad, pen)
     mirror(uid, key, t, u, d)
     save_state(d)
     watch().counts.put_in = watch().counts.put_in + 1
-    say('in', unit_name(u) .. (mad and ', berserk' or pen and ', insane, a werebeast loose,' or '') .. ' into ' .. key .. (#rec.babies > 0 and ' with her baby' or ''))
+    say('in', unit_name(u) .. (mad == 'vampire' and ', a vampire, for good' or mad and ', berserk' or pen and ', insane, a werebeast loose,' or '') .. ' into ' .. key .. (#rec.babies > 0 and ' with her baby' or ''))
     return true
 end
 
@@ -598,7 +607,7 @@ local function out_reason(r, u, p, t)
     if changed(u) then return nil end
     if r.mad then
         local ok, yes = pcall(GAME.still_mad, u)
-        return ok and yes == false and 'no longer berserk' or nil
+        return ok and yes == false and (r.mad == 'vampire' and 'no vampire any more, or he hungers' or 'no longer berserk') or nil
     end
     r.tick = tonumber(r.tick) or t
     if t < r.tick then r.tick = t end                    -- (a clock gone back: counted from now)
@@ -625,7 +634,7 @@ local function watch_inside(d, p, t)
             d.inside[uid] = nil
             mirror(uid, nil)
         else
-            feed(u)
+            if r.mad ~= 'vampire' then feed(u) end         -- (0.115: his hunger must show, he would never be let out)
             for i = #(r.bring or {}), 1, -1 do             -- her baby, refused before: never in with a beast
                 local b = GAME.find(r.bring[i])
                 if not b or is(dfhack.units.isDead, b) or not is(dfhack.units.isBaby, b) then
@@ -659,7 +668,11 @@ local function strays(d, list, p, t)
                             -- (an unread moon, or a body that can't be read, is no reason to let out)
                             local read = pcall(function() return #u.syndromes.active end)
                             local keep = changed(u) or ((cursed(u) or not read) and danger(p) ~= false)
-                            if keep and v.phase == 'bad' and danger(p) == true and not changed(u) then
+                            local okv, vamp = pcall(GAME.lost_record, u, key)          -- (0.115) let out by no lost record
+                            if okv and vamp and v.phase ~= 'bad' and not user_of(d, key) then
+                                d.inside[tostring(u.id)] = {key = key, tick = t, babies = {}, mad = 'vampire'}
+                                say('adopted', unit_name(u) .. ' found in ' .. key .. ', a vampire walled in: kept')
+                            elseif keep and v.phase == 'bad' and danger(p) == true and not changed(u) then
                                 say('bad_vault', unit_name(u) .. ' in ' .. key .. ', which is not shut: another cell at once')
                                 -- (left unrecorded: this beat's put_in or moon_cell moves them)
                             elseif keep and not user_of(d, key) then
@@ -696,6 +709,11 @@ function standing(d, late)
         end
     end
     return n, ready, free
+end
+
+-- how many of the free ones the n cursed outside may need: one each, one over, one for each hit (8 at most, as they are dug)
+function for_cursed(d, n)
+    return math.max(n, math.min(8, (n > 0 and n + 1 or 0) + math.min(2, count(d.suspects))))
 end
 
 -- (0.113) The vaults' digging (build) and lock_watch are in ai-weres-vaults.lua.
@@ -859,7 +877,13 @@ function pass()
             local need = #curse > 0 and #curse + 1 or 0
             local mads = 0
             for _, r in pairs(d.inside) do mads = mads + (r.mad and 1 or 0) end
-            build(d, list, math.max(d.want, math.min(8, need + math.min(2, count(d.suspects)))) + mads + pens, curse[1], t)
+            -- (0.115) and one for each vampire not behind a wall, begun at once and dug first till he has one
+            local okv, vamps = pcall(function() return d.no_walls and {} or GAME.vampires(d) end)
+            if not okv then say('vampires_unread', tostring(vamps):sub(1, 120)) vamps = {} end
+            S.vampires = #vamps
+            local first = curse[1]
+            if not first and #vamps > 0 and select(3, standing(d)) < for_cursed(d, 0) + #vamps then first = {} end
+            build(d, list, math.max(d.want, math.min(8, need + math.min(2, count(d.suspects)))) + mads + pens + #vamps, first, t)
         end
     end
     if slow then lower_bridges(d) end
@@ -868,6 +892,10 @@ function pass()
     -- may still be shut, the planner's as before otherwise)
     if (S.on ~= false or d.legacy) and dng == false and slow then release_cells(d) end
     save_state(d)
+    if slow and not halted and allowed and not d.no_walls then   -- (0.115; after the save: it reads and writes the record itself)
+        local okw, err = pcall(GAME.to_walls, t)
+        if not okw then say('walls_failed', tostring(err):sub(1, 120)) end
+    end
     pcall(function() S.writes = tonumber(U().repath_summary().writes) end)   -- (this beat's own door writes are no news)
 end
 
@@ -979,6 +1007,7 @@ function act_watch(a)
     local d = load_state()
     d.enabled = a.on
     if a.dig_first ~= nil then d.no_first = a.dig_first == false or nil end
+    if a.walls ~= nil then d.no_walls = a.walls == false or nil end
     if a.pen ~= nil then d.no_pen = a.pen == false or nil end
     save_state(d)
     if not alive() then arm() end
@@ -1001,12 +1030,12 @@ end
 -- vault_open{}: out, now (the wall too where a move is refused), each one not in
 -- beast form whose danger is known to be over or whose six days are up; the others
 -- are kept, one by one. force (the player's word only, never the brain's): all of them.
-function act_open(a)
+function act_open(a)               -- (0.115: a walled vampire by no word of ours)
     local d = load_state()
     if next(d.inside) == nil then return {ok = false, rejected = true, nothing_to_do = true, error = 'nobody is in a vault'} end
     local p = phase_now()
     local t = GAME.tick()
-    local function due(r) return a.force == true or not r.mad and (danger(p) == false or t - (tonumber(r.tick) or t) >= STAY_MAX) end
+    local function due(r) return r.mad ~= 'vampire' and a.force == true or not r.mad and (danger(p) == false or t - (tonumber(r.tick) or t) >= STAY_MAX) end
     local n = 0
     for _, r in pairs(d.inside) do if due(r) then n = n + 1 end end
     if n == 0 then
@@ -1019,7 +1048,7 @@ function act_open(a)
         local u = GAME.find(tonumber(uid))
         local r = d.inside[uid]
         if u and changed(u) then table.insert(out.kept, unit_name(u) .. ' (in beast form)')
-        elseif not due(r) then table.insert(out.kept, (u and unit_name(u) or uid) .. (r.mad and ' (berserk)' or ' (full moon)'))
+        elseif not due(r) then table.insert(out.kept, (u and unit_name(u) or uid) .. (r.mad == 'vampire' and ' (a vampire, for good)' or r.mad and ' (berserk)' or ' (full moon)'))
         elseif let_out(d, uid, 'asked for', t) then table.insert(out.released, u and unit_name(u) or uid)
         else table.insert(out.kept, (u and unit_name(u) or uid) .. ' (the wall is coming down)') end
     end
@@ -1063,7 +1092,7 @@ function report()
     local okt, t = pcall(GAME.tick)
     local out = {armed = alive(), on = S.on ~= false, halted = S.halted, phase = p, phase_from = src, danger = danger(p),
                  beats = S.beats, fails = S.fails, beat_age = okt and S.last and t - S.last or nil,
-                 loaded_age = okt and not S.last and S.loaded and t - S.loaded or nil, pen = not d.no_pen, want = d.want, vaults = n, ready = ready, free = free,
+                 loaded_age = okt and not S.last and S.loaded and t - S.loaded or nil, pen = not d.no_pen, walls = not d.no_walls, vampires = S.vampires, want = d.want, vaults = n, ready = ready, free = free,
                  no_site = S.no_site, dig_first = not d.no_first, digging = S.digging, jobs = S.jobs, inside = {}, waiting = S.waiting, rows = {}, suspects = {}, counts = S.counts, error = S.error, log = {}}
     for uid, r in pairs(d.inside) do
         local u = GAME.find(tonumber(uid))

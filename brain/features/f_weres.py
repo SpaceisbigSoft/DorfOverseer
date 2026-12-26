@@ -35,6 +35,11 @@ def _c(cfg, k):
     return CONFIG[k] if v is None else v
 
 
+def _walls(cfg) -> bool:
+    from planner_lurkers import walls
+    return walls(cfg)
+
+
 def watch_rule(s, ctx, proposals, notes) -> None:
     """The watcher on or off as the config says, and those walled in let out
     when it has stopped (its passes failing, its timer gone) and the danger is over
@@ -49,9 +54,12 @@ def watch_rule(s, ctx, proposals, notes) -> None:
     told = v.get("dig_first") in (None, first)               # (None: an older game script)
     pen = _c(cfg, "weres_spared_on") is not False
     told = told and v.get("pen") in (None, pen)
+    walls = _walls(cfg)                                       # (0.115) a vampire's own walled cell (planner_lurkers)
+    told = told and v.get("walls") in (None, walls)
     if (v.get("on") is not False) != on or ((on or inside) and v.get("armed") is not True) or not told:
         proposals.append(Proposal("weres_watch", dict({"type": "weres_watch", "on": on, "dig_first": first},
-                                                      **({"pen": pen} if "pen" in v else {})),
+                                                      **({"pen": pen} if "pen" in v else {}),
+                                                      **({"walls": walls} if "walls" in v else {})),
                                   "the werebeast watcher in the game " + ("is not running: started" if on else
                                                                          "is off in the config: nobody new walled in"), 1))
     inside = [x for x in inside if not x.get("mad")]     # (0.107.1: berserk, in there for good)

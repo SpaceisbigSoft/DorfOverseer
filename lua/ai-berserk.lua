@@ -123,6 +123,8 @@ function berserk_own(u)
         if u.mood ~= df.mood_type.Berserk or dfhack.units.isDead(u) then return false end
         if u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race then return false end
         if dfhack.units.isMerchant(u) or dfhack.units.isDiplomat(u) then return false end
+        local okw, w = pcall(function() return reqscript('ai-lurkers').walled_ids()[u.id] end)
+        if okw and w then return false end                        -- (0.115) a vampire walled in for good: he reaches nobody
         return dfhack.units.isCitizen(u, true) or dfhack.units.isOwnGroup(u) or was_own(u)
     end)
     return ok and yes == true
