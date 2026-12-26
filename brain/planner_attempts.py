@@ -83,7 +83,7 @@ KIT_BACK, KIT_NONE = "the armour handed out did not stay", "nothing assigned"
 NO_CHANGE = (NOT_SEEN, KIT_BACK, KIT_NONE)
 # ...and the facts that end such a rest early: the squads there are, their rooms, what the owner asks for
 SQUAD_STEPS = {"squad_trim": "militarism", "squad_fill": "militarism", "make_squad": "militarism", "gear_barracks_move": "rooms",
-               "squad_barracks": "rooms", "fix_gear_gaps": "", "assign_kit": "", "assign_bolts": "", "assign_quivers": "", "gear_flasks": "", "gear_now": ""}
+               "squad_barracks": "rooms", "gear_bow_barracks": "rooms", "fix_gear_gaps": "", "assign_kit": "", "assign_bolts": "", "assign_quivers": "", "gear_flasks": "", "gear_now": ""}
 _LUA_ERROR = re.compile(r"\.lua:\d+:|attempt to (index|call|compare|perform|concatenate)|stack traceback")
 _COORD = re.compile(r"\(?\b(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\b\)?")
 _PEOPLE = re.compile(r"\b(nobody|no one|dwarf|dwarves|citizens?|free|worker|workers|soldiers?)\b", re.I)
