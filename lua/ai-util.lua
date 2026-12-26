@@ -773,9 +773,19 @@ local plain_get, plain_put = site_get, site_put
 -- (0.116) A change the game holds already (a tile marked, a hatch pulled) whose record could not be written:
 -- site_put(key, value, true) keeps the record here, site_get gives it to whoever reads next, so it is in the next save by
 -- anybody. A later put that is written ends it. Without `true` a failed put leaves nothing: that caller takes back
--- what it did. A value that is no JSON is never kept (every later save would fail with it). Gone with the map.
+-- what it did. Any later put that is written, of whatever key, writes the kept ones too (`site_flush`): a key nobody saves
+-- again would be lost with the map. A value that is no JSON is never kept (every later save would fail with it). Gone with the map.
 SITE_HELD = SITE_HELD or {}
 function site_held(key) return SITE_HELD[key] ~= nil end
+local FLUSH_SKIP = 0                 -- (after a try in vain so many puts go by before the next)
+local function site_flush()
+    if next(SITE_HELD) == nil then return end
+    if FLUSH_SKIP > 0 then FLUSH_SKIP = FLUSH_SKIP - 1 return end
+    for key, value in pairs(SITE_HELD) do
+        SITE_KEPT[key] = nil
+        if plain_put(key, value) then SITE_HELD[key] = nil else FLUSH_SKIP = 20 end      -- (clearing a field in a walk is allowed)
+    end
+end
 local function writable(value)
     local ok, json = pcall(require, 'json')
     return not ok or type(json) ~= 'table' or pcall(json.encode, value)
@@ -832,13 +842,14 @@ function site_put(key, value, keep)
         if ok and same then
             SPEED_N.same = SPEED_N.same + 1
             SITE_HELD[key] = nil
+            site_flush()
             return true
         end
     end
     SPEED_N.saved = SPEED_N.saved + 1
     SITE_KEPT[key] = nil
     local ok, err = plain_put(key, value)
-    if ok then SITE_HELD[key] = nil return true end
+    if ok then SITE_HELD[key] = nil site_flush() return true end
     if keep and writable(value) then SITE_HELD[key] = deep_copy(value) end
     return false, err
 end

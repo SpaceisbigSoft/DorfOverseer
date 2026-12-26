@@ -960,7 +960,8 @@ function recreation_tick(max, days, dry_run, txt, friends, friend_days, release,
                 local okp, p = pcall(function() return sol and d.place == 'close' and reqscript('ai-feat-freetime').prays_first(u) end)
                 return not (okp and p == true)
             end,
-            civilians = math.max(0, friends - fcount), soldiers = math.max(0, soldiers - scount)}
+            civilians = math.max(0, friends - fcount), soldiers = math.max(0, soldiers - scount),
+            offered = {civilians = friends > 0, soldiers = soldiers > 0}}
         fcount, scount, friends, soldiers = fcount + nc, scount + ns, 0, 0
         for _, n in ipairs(names) do table.insert(added, n) end
     end

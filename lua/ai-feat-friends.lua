@@ -6,6 +6,7 @@ PART_VERSION = '0.110.0'
 --     (0.116) others: the same tally of the lonely who could have come and got no place (`watch`): what a week does by itself.
 --   action captain_relief {unit_id, skill, stand_in?}: the best other soldier of the squad takes the office and the seat, the captain goes home.
 --          (0.116) with too few soldiers for that one or two civilians join first; the army is as large after it as before.
+--          stand_in: so many may join (0-2): the brain keeps the fort type's floor of workers (planner_friends.captain).
 --   seat, tick, left, close_tiles: called by lua/ai-society-burrows.lua (recreation_tick with `near`).
 --
 -- WHAT IS KNOWN of friends in DF 53 (and from where):
@@ -115,13 +116,15 @@ end
 -- Kept apart from the burrow's own state (recreation_tick holds and writes that one).
 WATCH_KEY, WATCH_MOST = 'ai-overseer/friends-watch', 30
 
-local function watch(d, now, people)
+-- `offered`: only of those kinds (civilians, soldiers off duty) there were places for at all: the others had no chance of one.
+local function watch(d, now, people, offered)
     local w, n = U.site_get(WATCH_KEY, {}), 0
     w.open = type(w.open) == 'table' and w.open or {}
     for _ in pairs(w.open) do n = n + 1 end
     for _, p in ipairs(people) do
         local id = tostring(p.id)
-        if p.lonely and p.t and not d.members[id] and not w.open[id] and n < WATCH_MOST then
+        local had = not offered or p.soldier and offered.soldiers or not p.soldier and offered.civilians
+        if had and p.lonely and p.t and not d.members[id] and not w.open[id] and n < WATCH_MOST then
             w.open[id] = {at = now, met = p.t.met, talks = p.t.talks, friends = p.t.friends, place = 'others'}
             n = n + 1
         end
@@ -130,7 +133,7 @@ local function watch(d, now, people)
     U.site_put(WATCH_KEY, w)
 end
 
--- a: {d, now, may(u, soldier), admit(u), civilians, soldiers, name(u)} -> civilians in, soldiers in, names
+-- a: {d, now, may(u, soldier), admit(u), civilians, soldiers (places still free), offered = {civilians, soldiers = asked for at all}, name(u)} -> civilians in, soldiers in, names
 function seat(a)
     local units = dfhack.units.getCitizens(true)
     local by_hf, people, inside, unit = by_figure(units), {}, {}, {}
@@ -172,7 +175,7 @@ function seat(a)
             table.insert(names, a.name(u) .. (p.soldier and ' (soldier off duty)' or p.lonely and ' (for friends)' or ' (a friend of one inside)'))
         end
     end
-    if not a.dry_run then pcall(watch, a.d, a.now, people) end        -- (a measure never stops the seating)
+    if not a.dry_run then pcall(watch, a.d, a.now, people, a.offered) end        -- (a measure never stops the seating)
     return nc, ns, names
 end
 
@@ -190,12 +193,19 @@ local function judge(d, e, u, t)
 end
 
 -- Those at their work whose week is over, or who no longer miss friends (a stay ends then too), judged; one who came in
--- after all, or is gone, dead or mad, says nothing.
+-- after all, or is gone, dead or mad, or can't be read when his week is over, says nothing.
+-- TERM: both tallies count from zero each year (`base`: what the burrow's own was then). A comparison that shut the places
+-- ended the stays too, so nothing could ever change it: now it is tried anew. -> the record as it is in the save.
+local TERM = 336 * 1200
 local function watched(d, now)
     local w = U.site_get(WATCH_KEY, {})
     local open = type(w.open) == 'table' and w.open or {}
-    if next(open) == nil then return w.tally end
-    local by_hf, book, dirty = nil, {tally = w.tally}, false
+    local from, by_hf, dirty = tonumber(w.from), nil, false
+    if not from or now < from or now - from >= TERM then
+        if from then w.base, w.tally = type(d.tally) == 'table' and d.tally or nil, nil end
+        w.from, dirty = now, true
+    end
+    local book = {tally = w.tally}
     for _, id in ipairs((function() local l = {} for k in pairs(open) do table.insert(l, k) end return l end)()) do
         local e, u = open[id], df.unit.find(tonumber(id))
         local late = now - (tonumber(e.at) or now)
@@ -203,16 +213,32 @@ local function watched(d, now)
             open[id], dirty = nil, true
         elseif late >= STAY_JUDGED then
             local alone, read = lonely(u)
-            if read and (not alone or late >= (tonumber(w.days) or 7) * 1200) then
+            if read and not alone or late >= (tonumber(w.days) or 7) * 1200 then
                 by_hf = by_hf or by_figure(dfhack.units.getCitizens(true))
-                local t = ties(u, by_hf)
+                local t = read and ties(u, by_hf)
                 if t then judge(book, e, u, t) end
                 open[id], dirty = nil, true
             end
         end
     end
-    if dirty then w.open, w.tally = open, book.tally; U.site_put(WATCH_KEY, w) end
-    return w.tally
+    if dirty then
+        w.open, w.tally = open, book.tally
+        if U.site_put(WATCH_KEY, w) ~= true then return U.site_get(WATCH_KEY, {}) end      -- (not written: no verdict on it)
+    end
+    return w
+end
+
+-- the burrow's tally since the year's count began
+local function since(tally, base)
+    if type(tally) ~= 'table' or type(base) ~= 'table' then return tally end
+    local out = {}
+    for place, r in pairs(tally) do
+        local b, o = type(base[place]) == 'table' and base[place] or {}, {}
+        for k, n in pairs(r) do o[k] = n - (tonumber(b[k]) or 0) end
+        if (o.n or 0) < 0 then o = r end          -- (another count than the one the year began with)
+        if (o.n or 0) > 0 then out[place] = o end
+    end
+    return out
 end
 
 -- The burrow was drawn anew as another kind of place (d.place): whoever stays on is measured from now, there. A stay
@@ -227,8 +253,9 @@ function moved(d, now)
     end
 end
 
--- (0.116) He was in the burrow, if only between two reports: no longer one of those left at their work.
-local function unwatch(id)
+-- (0.116) He was in the burrow, if only between two reports, or was given free days (ai-feat-freetime): no longer one of
+-- those left at their work.
+function unwatch(id)
     local w = U.site_get(WATCH_KEY, {})
     if type(w.open) ~= 'table' or not w.open[id] then return end
     w.open[id] = nil
@@ -333,7 +360,9 @@ function friends_section()
         end)
     end
     local d = U.site_get('ai-overseer/recreation', {})
-    local okw, others = pcall(watched, d, now)
+    local okw, w = pcall(watched, d, now)
+    w = okw and type(w) == 'table' and w or {}
+    local stays = since(d.tally, w.base)
     if not BASE or now - BASE.at >= WEEK then
         local by_hf = by_figure(dfhack.units.getCitizens(true))
         local base, g = {at = now, met = {}, talks = {}}, {}
@@ -363,8 +392,8 @@ function friends_section()
         BASE, SAMPLES = base, {}
     end
     return {groups = LAST and LAST.groups or nil, at = LAST and LAST.at or nil, days = LAST and LAST.days or nil,
-            stays = type(d.tally) == 'table' and next(d.tally) ~= nil and d.tally or nil, place = d.place,
-            others = okw and type(others) == 'table' and others.others or nil}
+            stays = type(stays) == 'table' and next(stays) ~= nil and stays or nil, place = d.place,
+            others = type(w.tally) == 'table' and w.tally.others or nil}
 end
 
 -- --- a captain relieved ------------------------------------------------------------------------
@@ -433,19 +462,34 @@ end
 
 -- (0.116) The guard of three through a relief: two leave the squad for a moment, and might stay out. With fewer than five
 -- the relief was refused for ever. Now so many civilians join first (ai-military's own draft and its bars).
-local function stand_ins(D, sq, n, dry)
-    local function txt(s) return dfhack.df2utf(s) end
-    local ok, r = pcall(D.fill, sq.id, n, txt, nil, nil, nil, dry or nil)
-    if not ok or type(r) ~= 'table' or not r.ok then return nil, ok and type(r) == 'table' and r.error or tostring(r) end
-    return r.added or {}
+-- -> who joined, and why no more: read from the dwarves themselves, for a draft that broke off half way tells of nobody.
+local function men_of(sq)
+    local out = {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do if u.military.squad_id == sq.id then out[u.id] = true end end
+    return out
 end
 
--- ...and go again while there are more soldiers than before
+local function stand_ins(D, sq, n, dry)
+    local before = men_of(sq)
+    local function txt(s) return dfhack.df2utf(s) end
+    local ok, r = pcall(D.fill, sq.id, n, txt, nil, nil, nil, dry or nil)
+    local good = ok and type(r) == 'table' and r.ok
+    local why = not good and (ok and type(r) == 'table' and r.error or tostring(r)) or nil
+    if dry then return good and {} or nil, why end
+    local added = {}
+    for id in pairs(men_of(sq)) do if not before[id] then table.insert(added, {unit_id = id}) end end
+    table.sort(added, function(x, y) return x.unit_id < y.unit_id end)
+    return added, why
+end
+
+-- ...and go again while there are more soldiers than before; `added` keeps whoever is still in (one the game does not let
+-- go is no reason to keep the next)
 local function let_go(M, H, added, was)
     for i = #added, 1, -1 do
         if H.soldiers() <= was then return end
         pcall(M.removeFromSquad, added[i].unit_id)
-        table.remove(added, i)
+        local ok, out = pcall(function() return df.unit.find(added[i].unit_id).military.squad_id == -1 end)
+        if ok and out then table.remove(added, i) end
     end
 end
 
@@ -471,7 +515,11 @@ function captain_relief(a)
     -- (the owner: a guard of three, always. Two are out of the squad for a moment, and might stay out)
     local was = H.soldiers()
     if was < H.MIN_SOLDIERS then return no('too few soldiers would be left') end
-    local short = math.max(H.MIN_SOLDIERS + 2 - was, math.min(2, math.tointeger(a.stand_in) or 0))
+    local may = math.max(0, math.min(2, math.tointeger(a.stand_in) or 0))
+    local short = math.max(H.MIN_SOLDIERS + 2 - was, may)
+    if short > may then
+        return no(('%d civilian(s) would have to join first, and the workers can spare %d'):format(short, may), true)
+    end
     local loud = H.unquiet()
     if loud then return no(loud) end
     local fort, asg, idx, pos = office_of(sq)
@@ -497,9 +545,11 @@ function captain_relief(a)
     if short > 0 then
         local jwhy
         joined, jwhy = stand_ins(D, sq, short)
-        if not joined or H.soldiers() - 2 < H.MIN_SOLDIERS or #joined < short then
-            let_go(M, H, joined or {}, was)
-            return no('too few soldiers would be left, and no civilian to join first: ' .. tostring(jwhy or 'not enough of them'), true)
+        if jwhy or H.soldiers() - 2 < H.MIN_SOLDIERS or #joined < short then
+            let_go(M, H, joined, was)
+            local r = no('too few soldiers would be left, and no civilian to join first: ' .. tostring(jwhy or 'not enough of them'), true)
+            if #joined > 0 then r.joined = joined end          -- (the game kept them in the squad)
+            return r
         end
     end
     local why = 'the game kept the deputy at his place'
@@ -517,6 +567,8 @@ function captain_relief(a)
     if okm and done then
         let_go(M, H, joined, was)
         if #joined > 0 then out.joined = joined end
+        local over = H.soldiers() - was
+        if over > 0 then out.over = over end                   -- (a stand-in the game did not let go)
         return out
     end
     if not okm then why = why .. ': ' .. tostring(done) end
@@ -543,7 +595,7 @@ function captain_relief(a)
         if dep.military.squad_id == -1 then pcall(function() M.addToSquad(dep.id, sq.id, -1) end) end      -- any seat: he stays a soldier
     end
     let_go(M, H, joined, was)          -- (somebody not restored: they stay in his place)
-    return {ok = false, error = why, restored = asg.histfig == u.hist_figure_id and seated(u, u.hist_figure_id, 0)
+    return {ok = false, error = why, joined = #joined > 0 and joined or nil, restored = asg.histfig == u.hist_figure_id and seated(u, u.hist_figure_id, 0)
                                                 and seated(dep, dep.hist_figure_id, seat_was)}
 end
 

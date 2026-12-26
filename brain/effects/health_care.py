@@ -46,8 +46,13 @@ def _friends(before, now, action, result):
     added = _d(result).get("added")
     if action.get("release") or not isinstance(added, list) or not any("friend" in str(x) for x in added):
         return None
-    tally = [[_d(x) for x in _d(_d(_d(r).get("friends")).get("stays")).values()] for r in (before, now)]
-    n, need = (sum(_num(x.get(k)) or 0 for x in tally[1]) - sum(_num(x.get(k)) or 0 for x in tally[0]) for k in ("n", "need"))
+    if any(not _d(_d(r).get("friends")) or r["friends"].get("error") or "friends" in _d(r.get("_errors")) for r in (before, now)):
+        return None                                # (an unread start is no start from zero)
+    was, is_ = (_d(r["friends"].get("stays")) for r in (before, now))
+    delta = {k: [(_num(_d(is_.get(p)).get(k)) or 0) - (_num(_d(was.get(p)).get(k)) or 0) for p in {*was, *is_}] for k in ("n", "need")}
+    if min(delta["n"] + delta["need"], default=0) < 0:
+        return None                                # (the count began anew between the two)
+    n, need = sum(delta["n"]), sum(delta["need"])
     return need * 10 >= n if n > 0 else None
 
 
