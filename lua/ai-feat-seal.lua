@@ -433,7 +433,7 @@ local function lever_rows(rows, pulled)
         else
             local ok, shut = pcall(function() return b.door_flags.closed == true end)
             table.insert(rows, {door = tonumber(sid) or sid, x = b.centerx, y = b.centery, z = b.z, kind = GAME.kind(b),
-                                state = 'lever', why = ok and shut and 'its lever alone keeps it shut, no wall is put there' or 'its lever was pulled and it does not read shut'})
+                                state = ok and shut and 'lever' or 'way_open', why = ok and shut and 'its lever alone keeps it shut, no wall is put there' or 'its lever was pulled and it does not read shut'})
         end
     end
 end

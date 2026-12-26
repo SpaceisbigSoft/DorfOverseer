@@ -88,7 +88,7 @@ function read()
                     if folk(a) then
                         for _, b in ipairs(units[p[2]] or {}) do
                             local d = far(a.pos, b.pos)
-                            local dog = d <= NEAR and is('isTame', b) and is('isFortControlled', b) and not is('isCitizen', b)
+                            local dog = d <= NEAR and not is('isDead', b) and is('isTame', b) and is('isFortControlled', b) and not is('isCitizen', b)
                             if d <= NEAR and (civilian(b) or dog and band(a.race) >= BAND) then
                                 BOOK[a.race] = now
                                 hit = hit or {id = a.id, name = U.name_of(a), with = b.id, animal = dog or nil, d = d}

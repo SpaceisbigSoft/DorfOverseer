@@ -72,7 +72,7 @@ ELSEWHERE = {
     ("stone_use", "OBSIDIAN"): "",        # (a stone's name)
     ("settings", "activity"): "",          # (an older panel's)
     ("arrivals", "alarm_why gates_why recall_why surface_tick"): "ai-feat-arrivals",
-    ("shelter_plan", "civ_exposed civ_reached d_inside walkable"): "ai-shelter-plan",
+    ("shelter_plan", "civ_exposed civ_reached civ_unreached d_inside walkable"): "ai-shelter-plan",
     ("water", "considered"): "ai-builder-cistern",
     ("water", "frozen_river near_tick top_nearest waters_pending"): "ai-water",
     ("health", "crutch"): "ai-health",
