@@ -41,6 +41,8 @@ def usable(w: dict) -> bool:
         return False
     if w.get("unreachable") or w.get("blocked") or w.get("min_level") or _int(w.get("workers")):
         return False
+    if _int(w.get("max_orders")) == 0:              # the player's: the manager gives it nothing
+        return False
     return not any(str(_d(j).get("type")).startswith("StrangeMood") for j in _l(w.get("job_list")))
 
 
@@ -67,12 +69,20 @@ def _unplaced(s: dict) -> dict:
     return out
 
 
-def room_elsewhere(s: dict, cfg: dict, w: dict) -> bool:
-    """Another bench of its kind has a place: this one needs no more of them (_order_slots_rule)."""
-    if not on(cfg):
-        return False
-    return any(x is not w and x.get("id") != w.get("id") and _jobs(x) < (_int(x.get("max_orders")) or SLOTS_DF)
-               for x in benches(s).get(str(w.get("type")), []))
+def _stepped(w: dict, ours: dict) -> bool:
+    """Under DF's own number by the AI's hand: this rule gives it the next place, one at a time."""
+    n = _int(w.get("max_orders"))
+    return n is not None and n < SLOTS_DF and ours.get(str(w.get("id"))) == n
+
+
+def room_elsewhere(s: dict, cfg: dict, w: dict, memory=None) -> bool:
+    """Its kind has a place without five more here (_order_slots_rule), so the two rules never undo each other: another
+    bench has one free, or somebody works there and one comes free, or this rule still steps one of them up to 5."""
+    ws = benches(s).get(str(w.get("type")), []) if on(cfg) else []
+    ours = _d(_d(_d(getattr(memory, "ext", None)).get(RULE)).get("slots"))
+    return any(_stepped(x, ours) for x in ws) or any(
+        x.get("id") != w.get("id") and (_jobs(x) < (_int(x.get("max_orders")) or SLOTS_DF)
+                                        or any(_d(j).get("worker") for j in _l(x.get("job_list")))) for x in ws)
 
 
 def plan_kind(kind: str, ws: list, unplaced: int, ours: dict) -> tuple | None:
@@ -84,7 +94,7 @@ def plan_kind(kind: str, ws: list, unplaced: int, ours: dict) -> tuple | None:
         many = [w["id"] for w in ws if (_int(w.get("max_orders")) or 0) > want]
         return many, want, (f"{_jobs(top)} jobs wait on one of the {len(ws)} {kind} benches and another has none: "
                             f"{want} from work orders each")
-    mine = [w for w in ws if ours.get(str(w["id"])) == _int(w.get("max_orders")) and w["max_orders"] < SLOTS_DF]
+    mine = [w for w in ws if _stepped(w, ours)]
     if unplaced and mine and all(_jobs(w) >= (_int(w.get("max_orders")) or SLOTS_DF) for w in ws):
         more = min(w["max_orders"] for w in mine) + 1
         return ([w["id"] for w in mine if w["max_orders"] < more], more,

@@ -223,6 +223,8 @@ env.df = {global = {world = {jobs = {list = head}}}, job_type = enum{'StoreItemI
 function W.add(id, kind, tool, x, job, worker)
   local it = {subtype = tool and {id = tool} or nil, improvements = {}, x = x}
   function it:getType() return env.df.item_type[kind] end
+  if not tool then setmetatable(it, {__index = function(_, k)         -- (0.113) as DFHack: only the kinds that have a subtype may be asked
+    if k == 'subtype' then error('Cannot read field item_bookst.subtype: not found.') end end}) end
   local j = {id = id, job_type = env.df.job_type[job or 'StoreItemInLocation'], items = {[0] = {item = it}}, worker = worker, flags = {}}
   local p = head
   while p.next do p = p.next end

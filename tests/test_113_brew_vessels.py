@@ -141,6 +141,23 @@ if C.T106.LuaRuntime is not None:
         assert (r.no_vessel.took, r.no_vessel.took_claimed) == (1, 1) and r.brew_holding["71"] == 1
         assert r.brew_jobs == 1
 
+    @test("bridge: the plant or fruit before the barrel in the job's list, which has no such subtype, hides it no more")
+    def _():
+        lua, W = world()
+        lua.execute("""local W = ...
+          local env = W.env
+          for i, k in pairs({[8] = 'PLANT', [9] = 'PLANT_GROWTH', [10] = 'TOOL'}) do env.df.item_type[i] = k end
+          local function item(id, t, subtype)
+            local it = {id = id, flags = {in_job = true}, getType = function() return t end, pos = {x = 1, y = 1, z = 1}, subtype = subtype}
+            return {item = t ~= 8 and it or setmetatable(it, {__index = function(_, k)
+              if k == 'subtype' then error('Cannot read field item_plantst.subtype: not found.') end end})} end
+          local jobs = env.df.global.world.buildings.all[1].jobs
+          local function brew(order, ...) local j = {} for k, v in pairs(jobs[1]) do j[k] = v end
+            j.order_id, j.items = order, {...} return j end
+          jobs[1], jobs[2], jobs[3], jobs[4] = brew(71, item(1, 8), item(2, 3)), brew(72, item(3, 9, 0), item(4, 3)),
+            brew(73, item(5, 8), item(6, 10, {id = 'ITEM_TOOL_LARGE_POT'})), brew(74, item(7, 8), item(8, 10, {id = 'ITEM_TOOL_JUG'}))""", W)
+        assert dict(W.feat.report().brew_holding) == {"71": 1, "72": 1, "73": 1}
+
 
 if __name__ == "__main__":
     finish()

@@ -597,8 +597,8 @@ local function brew_vessel(j)
     local ok, it = pcall(function()
         for _, r in ipairs(j.items) do
             local i = r.item
-            if i and i.flags.in_job and (df.item_type[i:getType()] == 'BARREL'
-                    or (i.subtype and i.subtype.id == 'ITEM_TOOL_LARGE_POT')) then return i end
+            local t = i and i.flags.in_job and df.item_type[i:getType()]      -- (a plant has no subtype: reading it is an error)
+            if t == 'BARREL' or (t == 'TOOL' and i.subtype and i.subtype.id == 'ITEM_TOOL_LARGE_POT') then return i end
         end
     end)
     return ok and it or nil

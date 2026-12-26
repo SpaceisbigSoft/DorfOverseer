@@ -392,9 +392,9 @@ function library_jobs()
         if j and df.job_type[j.job_type] == 'StoreItemInLocation' and not dfhack.job.getWorker(j) then
             pcall(function()
                 local it = j.items[0].item
+                if it:getType() == df.item_type.BOOK then return table.insert(books, j) end    -- (0.113) a book has no subtype to read
                 local id = it.subtype and it.subtype.id
-                if it:getType() == df.item_type.BOOK then table.insert(books, j)
-                elseif id == 'ITEM_TOOL_QUIRE' or id == 'ITEM_TOOL_SCROLL' then
+                if id == 'ITEM_TOOL_QUIRE' or id == 'ITEM_TOOL_SCROLL' then
                     table.insert(written(it) and books or paper, j)
                 end
             end)

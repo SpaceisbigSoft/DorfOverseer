@@ -119,13 +119,13 @@ def order_shop(recipe) -> str | None:
     return None
 
 
-def _order_slots_rule(s: dict, proposals: list, cfg: dict | None = None) -> None:
+def _order_slots_rule(s: dict, proposals: list, cfg: dict | None = None, memory=None) -> None:
     """(0.104.23) A workshop whose order slots ("max general orders") are all
     held by jobs nobody is on, while the AI's orders for it get no job:
     five more slots (to 15 at most). Enxah's masons: autoslab's 5 engrave
     jobs waited 250 days for blank slabs and held every slot, so the AI's
     slab, coffin and block orders never reached the bench.
-    (0.113) Not while another bench of the kind has a place (planner_bench_spread)."""
+    (0.113) Not while the kind has a place without it (planner_bench_spread)."""
     from planner_bench_spread import room_elsewhere
     if not jobs_reported(s):
         return
@@ -141,7 +141,7 @@ def _order_slots_rule(s: dict, proposals: list, cfg: dict | None = None) -> None
         mx = int(w.get("max_orders") or 0)
         from_orders = [j for j in w["job_list"] if isinstance(j, dict) and j.get("order")]
         if (mx and mx < 15 and len(from_orders) >= mx and not any(j.get("worker") for j in from_orders)
-                and waiting.get(str(w.get("type"))) and not room_elsewhere(s, _d(cfg), w)):
+                and waiting.get(str(w.get("type"))) and not room_elsewhere(s, _d(cfg), w, memory)):
             proposals.append(Proposal("order_slots", {"type": "order_slots", "workshop_id": w.get("id"),
                                                       "max": min(15, mx + 5)},
                                       f"the {w.get('type')} workshop's {mx} order slots are all held by jobs nobody is "

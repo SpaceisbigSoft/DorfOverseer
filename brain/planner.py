@@ -899,7 +899,7 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
         _guard(_room_repair_rule, s, proposals)
         _guard(_order_remake_rule, s, memory, cfg, proposals)    # (item8) before the stuck rule: it skips a taken id
         _guard(_bench_coffins_rule, s, memory, proposals)
-        _guard(_order_slots_rule, s, proposals, cfg)
+        _guard(_order_slots_rule, s, proposals, cfg, memory)
         _guard(_stuck_orders_rule, s, memory, cfg, proposals)
         _guard(_stuck_again_rule, s, memory, cfg, proposals)     # (0.105.35) stuck again: cancelled again
         _guard(_approve_rule, s, memory, cfg, proposals, notes)
