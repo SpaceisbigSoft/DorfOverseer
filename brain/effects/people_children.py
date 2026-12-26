@@ -33,6 +33,8 @@ def _errands_out(r):
     """Of all looks at a child, the share in % that found him outside on a chore."""
     seen = _kids(r).get("seen")
     by = seen.get("by") if isinstance(seen, dict) else None
+    if by == []:                                # (an empty Lua table: every look found them idle)
+        by = {}
     if not isinstance(by, dict):
         return None
     looks = sum(_num(v) or 0 for v in by.values()) + (_num(seen.get("idle")) or 0)

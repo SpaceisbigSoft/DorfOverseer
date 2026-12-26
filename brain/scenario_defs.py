@@ -327,7 +327,8 @@ class Track:
                 self.shut_out += ticks
         # (seen with a door only, or in reach: the wall's time begins anew)
         said = [r.get("walled") for r in live]
-        wall = False if False in said or any(r.get("reach") is True for r in live) else True if out and all(w is True for w in said) else None
+        chained = any(self.over.get(r.get("id")) == "held" for r in rows)       # (caged or chained: behind no wall)
+        wall = False if chained or False in said or any(r.get("reach") is True for r in live) else True if out and all(w is True for w in said) else None
         if wall is False:
             self.walled = self.wall_unread = 0
         elif wall and self._wall:

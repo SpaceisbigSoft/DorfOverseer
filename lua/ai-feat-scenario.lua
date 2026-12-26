@@ -186,12 +186,17 @@ local function unit_row(id, ig)
         row.outside = outside(row.pos)
         local g = group(row.pos)
         if not (ig and ig > 0) then row.unread = 'the fort\'s own walk area'
-        elseif g and g > 0 then row.reach = g == ig
-        elseif not row.citizen then          -- (0.115) in deep water or the air: where it can land, or why that is not known
+        elseif g == ig then row.reach = true
+        elseif g and g > 0 and (row.citizen or try(function() return u.enemy.caste_flags.FLIER end) ~= true) then row.reach = false
+        elseif not row.citizen then          -- (0.115) in deep water or the air, or one that flies: where it can land, or why that is not known
             local ok, r, no = pcall(function() return reqscript('ai-scenario-reach').reach(id, row.pos, ig, try(function() return u.enemy.caste_flags.FLIER end) == true) end)
             if ok then row.reach, row.unread = r, no else row.unread = tostring(r):sub(1, 120) end
         end
         row.walled = try(function() return reqscript('ai-lurkers').in_wall(u) == true end)      -- (0.115) behind a built wall, no door
+        if row.walled then
+            row.with = try(function() local o = reqscript('ai-lurkers').company_in(u) return o and o.id end)     -- (somebody shut in with him)
+            row.job = try(function() return u.job.current_job and df.job_type[u.job.current_job.job_type] end)
+        end
     end
     row.stay = stay_facts(id)
     pcall(function()
@@ -330,7 +335,7 @@ function watch(units)
         if #r.log > 0 or #r.rows > 0 then return {log = r.log, rows = r.rows, loose = r.loose} end
     end)
     if ig and ig > 0 then out.cut_off = {} end
-    local mine, unread = {}, false
+    local mine, unread, kept = {}, false, try(kept_now) or {}
     for _, id in ipairs(units or {}) do
         mine[id] = true
         table.insert(out.staged, unit_row(id, ig))
@@ -348,8 +353,8 @@ function watch(units)
             local g = group(p)
             if g and g > 0 and g ~= ig then table.insert(out.cut_off, u.id) end
         end
-        -- below the ground, past the fort's own gates: a cavern, a dig broken through
-        if inside and not sky and not inside[G.key(p.x, p.y, p.z)] then table.insert(out.beyond, u.id) end
+        -- below the ground, past the fort's own gates: a cavern, a dig broken through (0.115: a cell is neither)
+        if inside and not sky and not inside[G.key(p.x, p.y, p.z)] and not kept[u.id] then table.insert(out.beyond, u.id) end
         local ch = changed(u)
         if ch then table.insert(out.changed, u.id) end
         if ch or were_cursed(u) then table.insert(out.cursed, u.id) end
@@ -925,7 +930,7 @@ end
 -- (0.110) six more dangers, and what a long game needs between two (lua/ai-scenario-dangers.lua)
 TOOLS = {danger_about = danger_about, plain_name = plain_name, interior_group = interior_group, outside = outside, group = group,
          were_cursed = were_cursed, edge_place = edge_place, read_back = read_back, surface_spot = surface_spot, drop_job = drop_job,
-         gates = gates, near_spot = near_spot, goblins = goblins, put_beast = put_beast, shut_all = shut_all, hold_shut = hold_shut, hold_result = hold_result, holding = holding, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on}
+         gates = gates, near_spot = near_spot, goblins = goblins, put_beast = put_beast, shut_all = shut_all, hold_shut = hold_shut, hold_result = hold_result, may_go_out = may_go_out, kept_now = kept_now, holding = holding, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on}
 for _, op in ipairs({'vampire', 'walking_dead', 'surface_fire', 'thief', 'patient', 'bodies', 'tidy', 'save', 'gates'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-dangers').stage(op, a, dry, TOOLS) end
 end

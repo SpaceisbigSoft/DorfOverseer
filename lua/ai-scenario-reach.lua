@@ -8,7 +8,9 @@
 --                              not known (more than MOST tiles, a tile that can't be read, no shore and no water at all)
 -- A shut door, a shut floodgate and a wall end the flood, as they end a walk area; one open under water does not (it has no
 -- walk area either: its own flag is read). The flood is kept for KEEP ticks while the beast stays in it. The shores' areas and
--- the buildings met are read anew each time: one of them changed, and it is flooded again at once.
+-- the buildings met are read anew each time: one of them changed, and it is flooded again at once. (0.115 review) So is every
+-- tile that ended it (rock, a ceiling, dry floor): a miner's breach is known at the next look. One that flies goes over
+-- ledges too, from whatever it stands on; the search ends at the fort's own area.
 --@ module = true
 
 MOST, KEEP = 30000, 1200
@@ -46,8 +48,8 @@ end
 local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
 
 -- {inside = {[key]}, shores = {[walk area] = {x, y, z}}, built = {{x, y, z, occ, shut}}, whole, wet}
-function flood(pos, air)
-    local out = {inside = {}, met = {}, shores = {}, built = {}, whole = true, wet = false}
+function flood(pos, air, home)
+    local out = {inside = {}, met = {}, shores = {}, built = {}, ends = {}, whole = true, wet = false, home = home}
     local q, head = {{pos.x, pos.y, pos.z}}, 1
     out.inside[key(pos.x, pos.y, pos.z)] = true
     local function step(x, y, z)
@@ -57,20 +59,26 @@ function flood(pos, air)
         if g == nil then out.whole = false return end
         if g > 0 then
             out.shores[g] = out.shores[g] or {x = x, y = y, z = z}
-            return
+            out.found = out.found or air and g == home
+            if not air then return end
         end
         local t = GAME.tile(x, y, z)
         if t == nil then out.whole = false return end
-        if t == false or t.shape == 'WALL' then return end
+        if t == false then return end
+        if t.shape == 'WALL' then out.ends[k] = {x, y, z, t.shape} return end
         if t.occ and t.occ ~= 'None' then
-            if not out.met[k] then out.met[k] = true; table.insert(out.built, {x = x, y = y, z = z, occ = t.occ, shut = t.shut}) end
+            if not out.met[k] then out.met[k] = true; table.insert(out.built, {x = x, y = y, z = z, occ = t.occ, shut = t.shut, group = g}) end
             if t.occ == 'Dynamic' and t.shut == nil then out.whole = false return end
         end
-        if BLOCKS[t.occ] and not (t.occ == 'Dynamic' and t.shut == false) or not (t.wet or air) then return end
+        if BLOCKS[t.occ] and not (t.occ == 'Dynamic' and t.shut == false) or not (t.wet or air) then
+            out.ends[k] = {x, y, z, t.shape, not air and t.wet or nil}
+            return
+        end
         out.inside[k] = true
         q[#q + 1] = {x, y, z}
     end
     while head <= #q do
+        if out.found then break end
         if #q > MOST then out.whole = false break end
         local x, y, z = q[head][1], q[head][2], q[head][3]
         head = head + 1
@@ -82,7 +90,8 @@ function flood(pos, air)
             if OPEN_BELOW[t.shape] and t.occ ~= 'Floored' then step(x, y, z - 1) end
             local over = GAME.tile(x, y, z + 1)
             if over == nil then out.whole = false
-            elseif over and OPEN_BELOW[over.shape] and over.occ ~= 'Floored' then step(x, y, z + 1) end
+            elseif over and OPEN_BELOW[over.shape] and over.occ ~= 'Floored' then step(x, y, z + 1)
+            elseif over then out.ends[key(x, y, z + 1) .. '^'] = {x, y, z + 1, over.shape} end
         end
     end
     return out
@@ -93,15 +102,19 @@ local function changed(r)
     for g, p in pairs(r.shores) do if GAME.group(p.x, p.y, p.z) ~= g then return true end end
     for _, b in ipairs(r.built) do
         local t = GAME.tile(b.x, b.y, b.z)
-        if not t or t.occ ~= b.occ or t.shut ~= b.shut or GAME.group(b.x, b.y, b.z) ~= 0 then return true end
+        if not t or t.occ ~= b.occ or t.shut ~= b.shut or GAME.group(b.x, b.y, b.z) ~= b.group then return true end
+    end
+    for _, e in pairs(r.ends) do
+        local t = GAME.tile(e[1], e[2], e[3])
+        if not t or t.shape ~= e[4] or e[5] ~= nil and t.wet ~= e[5] then return true end
     end
     return false
 end
 
 function reach(id, pos, home, air)
     local now, r = GAME.now(), SEEN[id]
-    if not r or now < r.at or now - r.at > KEEP or not r.inside[key(pos.x, pos.y, pos.z)] or changed(r) then
-        r = flood(pos, air)
+    if not r or now < r.at or now - r.at > KEEP or not r.inside[key(pos.x, pos.y, pos.z)] or r.home ~= home and (r.found or air) or changed(r) then
+        r = flood(pos, air, home)
         r.at = now
         SEEN = {[id] = r}                    -- (one beast at a time: a lake's tiles are many)
     end

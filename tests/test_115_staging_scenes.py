@@ -160,7 +160,7 @@ def _():
     assert w.reach(20, 3, 9) is False
     n = w.reads
     w.home, w.t = 7, 300
-    assert w.reach(10, 3, 9) is True and w.reads == n
+    assert w.reach(10, 3, 9) is True and w.reads < 2 * n      # (0.115 review: what ended the flood is looked at anew, no more)
 
 
 @test("(lua) the bench's own look asks it for the beast alone; the fort's own area unread is said; the verdicts by it: pass, fail, void with the reason")

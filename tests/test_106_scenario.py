@@ -925,7 +925,7 @@ local S = H.strict
 local function unit(id, x, o)
     o = o or {}
     local u = S('unit', {id = id, race = o.race or 1, civ_id = 7, mood = -1, pos = {x = x, y = 5, z = 10},
-        flags1 = {}, military = {squad_id = o.squad or -1, squad_position = -1}, counters = {death_id = -1},
+        flags1 = {}, military = {squad_id = o.squad or -1, squad_position = -1}, counters = {death_id = -1, unconscious = 0},
         enemy = {normal_race = o.race or 1}, syndromes = {active = {}}, job = {current_job = nil}})
     W.units[id] = u
     return u
@@ -1036,6 +1036,8 @@ local MODS = {
                     spawn_tiles = function(p) local o = {} for i = 0, 5 do o[#o + 1] = {x = p.x + i, y = p.y, z = p.z} end return o end},
     ['ai-beast-invite'] = {beast_races = function() return {{id = 'FORGOTTEN_BEAST_7', flier = false}, {id = 'FORGOTTEN_BEAST_3', flier = true}} end,
                            spot = function() if W.no_way then return nil, 'no AI cavern way planned' end return {x = 30, y = 5, z = 2} end}}
+W.kept, W.walled = {}, {}
+MODS['ai-feat-weres'] = {kept_ids = function() if W.kept == 'error' then error('x') end return W.kept end, load_state = function() return {inside = W.walled} end}
 MODS['ai-water'] = {layer_names = function() return {[7] = {name = 'Underworld'}, [3] = {name = 'Cavern1'}} end,
     feature_kind = function(gid, names) return ({[7] = 'underworld', [3] = 'cavern'})[gid] end}
 env.dfhack.maps.getTileBlock = function() return {global_feature = W.gid or -1} end

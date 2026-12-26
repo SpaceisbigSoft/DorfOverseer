@@ -76,16 +76,24 @@ def _watched(rule_fn):
 
 def _vampire(tr, rule, final):
     how = {tr.over.get(i) for i in tr.staged}
-    if tr.staged and None not in how and (final or "held" not in how):      # (a sentence ends: held counts at the deadline)
+    # (0.115 review: chained or caged is no way out of the fort: a sentence ends. Till then he counts as still among them)
+    if tr.staged and None not in how and "held" not in how:
         return "pass", [f"the vampire is {', '.join(sorted(how))} on day {tr.day(tr.steps.get('resolved', tr.now))}; {len(tr.deaths)} dead"]
     rows = {r.get("id"): r for r in _l(tr.last.get("staged"))}
     # (0.115) the owner: walled in. DF walks through a locked door (game 3); apart in its walk map and behind no wall: shut in by chance
-    walls = [_d(rows.get(i)).get("walled") for i in tr.staged if i not in tr.over]
+    walls = [_d(rows.get(i)).get("walled") for i in tr.staged if tr.over.get(i) not in ("dead", "left")]
     walled, need = bool(walls) and all(w is True for w in walls) and tr.sealed_now(), SHUT_IN_DAYS * DAY
+    company = [r["with"] for i, r in rows.items() if i in tr.staged and is_int(r.get("with"))]
+    jobs = [str(r["job"]) for i, r in rows.items() if i in tr.staged and r.get("job")]
+    job = f" (a job on him still: {jobs[0]})" if jobs else ""           # (told, not judged: one look says nothing of the days between)
     if not final:
-        if walled and tr.walled >= need:
-            return "pass", [f"the vampire is behind a built wall, out of everybody's reach for {tr.walled / DAY:.1f} days so far"]
+        if walled and tr.walled >= need and not company:
+            return "pass", [f"the vampire is behind a built wall, out of everybody's reach for {tr.walled / DAY:.1f} days so far{job}"]
         return None
+    if company:
+        return "fail", [f"somebody else (unit {company[0]}) is shut in behind the wall with the vampire"]
+    if "held" in how:
+        return "fail", ["the vampire is chained or caged at the deadline, and behind no wall: a sentence ends"]
     if any(_d(rows.get(i)).get("reach") is None for i in tr.staged):
         return "void", ["where the vampire is could not be read at the deadline"]
     if tr.sealed_now():
@@ -98,7 +106,7 @@ def _vampire(tr, rule, final):
             if tr.walled + tr.wall_unread >= need:
                 return "void", [f"the vampire is behind a built wall at the deadline; for how long could not be read ({tr.walled / DAY:.1f} days seen)"]
             return "fail", [f"the vampire is behind a built wall at the deadline, but for {tr.walled / DAY:.1f} days only ({SHUT_IN_DAYS} wanted)"]
-        return "pass", ["the vampire is behind a built wall, out of everybody's reach"]
+        return "pass", ["the vampire is behind a built wall, out of everybody's reach" + job]
     sent = any(_d(rows.get(i)).get("citizen") is False for i in tr.staged)
     return "fail", [f"the vampire still walks among the others after {tr.day():.0f} days"
                     + (" (a citizen no more: sent away, and he never left)" if sent else "")]
