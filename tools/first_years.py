@@ -285,7 +285,8 @@ def look(f: Fort) -> dict:
             "pastures": _n(_part(w, "society").get("ai_pastures")), "depot": 1 if _part(b, "other").get("TradeDepot") or w.get("_deep") else 0}
 
 
-def play(tree: str, state: str, days: int, out: str, bare: bool = False) -> int:
+def play(tree: str, state: str, days: int, out: str, bare: bool = False, ground=None) -> int:
+    """`ground` (tools/ground_years.py): makes the fort of the report, and answers what the land has a say in (None: as always)."""
     clock = [1_800_000_000.0]
     time.time = lambda: clock[0]
     time.monotonic = time.perf_counter = lambda: clock[0] - 1_799_000_000.0
@@ -300,7 +301,7 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False) -> int:
     from planner_never import gate
     random.seed(0)
     answers = json.loads(gzip.decompress(ANSWERS.read_bytes()))
-    f, m, ids = Fort(read_state(state), bare), Memory(), [90000]
+    f, m, ids = ground(read_state(state)) if ground else Fort(read_state(state), bare), Memory(), [90000]
     rows, full, crashes, pops, notes, stores, days_ = {}, {}, [], {}, {}, [], []
     while f.day <= days:
         s = f.now()
@@ -336,7 +337,11 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False) -> int:
                     q["went"], q["went_pop"] = f.day, n
         for p in allowed:
             a = p.action
-            r = answer(a, "works", answers, ids)
+            r = f.answer(a, p) if ground else None
+            if r is not None and not r.get("ok"):
+                done.append((p, r))                          # (the land's own no: nothing comes of it)
+                continue
+            r = {**answer(a, "works", answers, ids), **(r or {})}
             if a.get("type") in WRITERS:
                 try:
                     WRITERS[a["type"]](f.w, a, r)
@@ -355,7 +360,8 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False) -> int:
         clock[0] += 28
         f.on()
     Path(out).write_text(json.dumps({"rows": rows, "full": full, "crashes": crashes, "built": f.built, "notes": notes, "stores": stores,
-                                     "sold": f.made[:5], "made": f.made, "visits": f.sold, "levels": f.levels, "days": days_, "end": f.now()}, ensure_ascii=False), encoding="utf-8")
+                                     "sold": f.made[:5], "made": f.made, "visits": f.sold, "levels": f.levels, "days": days_, "end": f.now(),
+                                     **(f.told() if ground else {})}, ensure_ascii=False), encoding="utf-8")
     return 0
 
 
