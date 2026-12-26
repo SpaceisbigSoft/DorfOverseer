@@ -248,6 +248,7 @@ BRIDGE_MODULES = {
     'ai-soldiers',   -- (0.111)
     'ai-gate-race',   -- (0.111)
     'ai-span-safe',   -- (0.115) a bridge from the pull until it has moved
+    'ai-bridge-lying',   -- (0.116) one of ours lying on a gate's drawbridge
     'ai-society-study',   -- (0.111)
     'ai-muster-call',   -- (0.111)
     'ai-muster-march',   -- (0.113)

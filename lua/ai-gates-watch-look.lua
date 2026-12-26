@@ -188,6 +188,11 @@ function race_holds(e, vis)
     return ok and yes == true
 end
 
+-- (0.116) one of ours lying on a drawbridge of this gate, about to be shut: moved off it where nothing else shuts it (ai-bridge-lying)
+local function clear_lying(e, first)
+    pcall(function() reqscript('ai-bridge-lying').clear(_ENV, e, first) end)
+end
+
 -- One look by the watcher: close what needs closing.
 function check()
     if not GATES.armed or not GATES.entrances then return end
@@ -226,6 +231,16 @@ function check()
     GATES.halted = halted or nil
     -- (item2) a gate bridge's queued pull looked at again (the lure's pieces left alone)
     pcall(hold_queued_bridge_pulls, lure)
+    -- (0.116) who lies on a bridge a danger comes near to; one asleep there is woken
+    if not halted then
+        pcall(function()
+            reqscript('ai-bridge-lying').look(_ENV, function(e)
+                local d = math.huge
+                for _, p in ipairs(ds) do d = math.min(d, distance_to(e, p)) end
+                return d
+            end)
+        end)
+    end
     -- (0.105.47, J16) with the brain away, an entrance shuts only for a danger within IMMINENT
     local function close_for(nearest)
         if halted then return false end
@@ -370,6 +385,7 @@ function check()
                         GATES.let_open = (GATES.let_open or 0) + 1
                     end                 -- (else: the own pull on its way, no danger near: waited for)
                 elseif ok and still and #b.jobs == 0 and (not last or now < last or now - last > 10 * CHECK_TICKS) then
+                    clear_lying(e)
                     -- (item2) checked as the watcher's own pull is (bridge_hold)
                     local okh, held = pcall(bridge_hold, b, true)
                     if not (okh and held) then
@@ -433,6 +449,7 @@ function check()
             elseif close_for(lead) and race_holds(e, vis) then
                 GATES.race_held = (GATES.race_held or 0) + 1         -- (0.111) one of ours is ahead of the enemy: ai-gate-race shuts it
             elseif close_for(lead) then
+                clear_lying(e, true)
                 set_entrance(e, true)
                 if GATES.closed[e.id] then GATES.close_near[e.id] = nearest < math.huge and nearest or nil end
                 -- (0.105.36 fix) said only when the AI shut something (gates the
