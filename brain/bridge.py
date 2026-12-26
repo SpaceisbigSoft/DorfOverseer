@@ -393,9 +393,16 @@ class Bridge:
     def pause(self) -> None:
         self._call("pause")
 
-    def status(self) -> dict:
-        """Cheap check: is a fort loaded, is it paused, what's the date."""
-        return self._call("status")
+    def status(self, patience: float | None = None) -> dict:
+        """Cheap check: is a fort loaded, is it paused, what's the date.
+        (0.114) patience: DF is saving, so this one answer may take so many seconds (brain/save_wait.py counts it)."""
+        if patience is None:
+            return self._call("status")
+        ms, n = CALL_POLL["ms"], CALL_POLL["calls"]
+        try:
+            return self._call("status", timeout=patience)
+        finally:
+            CALL_POLL.update(ms=ms, calls=n)
 
     def run_ticks(self, ticks: int) -> None:
         """Unpause; the game pauses itself again after `ticks` (1200 = one day)."""

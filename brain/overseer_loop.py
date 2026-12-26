@@ -20,6 +20,7 @@ from planner_mood_kit import liaison_action
 import fallen
 import game_speed
 import memstore
+import save_wait
 from digest import _d
 from urgent_pace import Pace
 from review import SHADOW_WORDS, shadow_on
@@ -146,6 +147,7 @@ def _run(args) -> int:
     soak_at = float("-inf")      # (unattended) when the last soak row was written
     saving_at = float("-inf")    # (0.104.138) when the game last said it was saving
     season_end = False           # (0.104.138) the last date seen was a season's last days (DF autosaves then)
+    save_long = float("-inf")    # (0.114) a save whose end was not seen: not waited for again before this
     save_said = False            # (0.104.138) "DF is saving" said for this silence
     quiet_wait = 10              # (0.104.138) the wait after an unanswered call while DF saves (10 -> 60 s)
     stop_left = False            # (0.105.47, J16) the fort left open for this STOP file
@@ -176,6 +178,15 @@ def _run(args) -> int:
                 # game's status as of this poll (logs/calm.json; never raises)
                 import fresh_start
                 fresh_start.note_status(st, halted=controls["halted"], season_end=season_end)
+            # (0.114) DF saves: nothing is asked of the game, and no cycle begun, until it is done
+            if st.get("saving") and time.monotonic() >= save_long and save_wait.on():
+                say("DF is saving itself: waiting until it is done.")
+                how = save_wait.wait_out(bridge, heartbeat)
+                date_since = time.monotonic()           # (the save held the date, no popup did)
+                if how == "gone":
+                    raise GameNotRunning("the game closed while it saved")
+                save_long = date_since + (0 if how == "over" else save_wait.MOST_S)      # (else: as before for a while)
+                continue
             if st.get("in_fort") and controls["halted"] != was_halted:
                 say("Halted in the game (Ctrl-Shift-H): watching only, changing nothing."
                     if controls["halted"] else "Resumed in the game.")
@@ -475,6 +486,14 @@ def _run(args) -> int:
             # saving lately, or the season is ending) is the save, not a fault:
             # said once, and asked again less often (10 -> 20 -> 40 -> 60 s)
             if "did not answer" in str(e) and (time.time() - saving_at < 900 or season_end):
+                if bridge is not None and time.monotonic() >= save_long and save_wait.on():      # (0.114) it began unseen
+                    say("DF is saving itself: waiting until it is done.")
+                    bridge.pending = []          # (what a cut-off cycle still held is dropped, as with a new Bridge)
+                    how = save_wait.wait_out(bridge, heartbeat)
+                    date_since = time.monotonic()
+                    if how == "over":
+                        continue
+                    save_long = date_since + save_wait.MOST_S
                 if not save_said:
                     say("DF is saving itself (the season's autosave): the game doesn't answer until it's done.")
                     save_said = True
