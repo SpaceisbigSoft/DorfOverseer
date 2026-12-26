@@ -1136,10 +1136,11 @@ def _():
     s["dwarves"].update(adults=36, idle_adults=1)
     from planner_military import soldier_share
     share = soldier_share(s, PLANNER_CONFIG)
-    assert soldiers_wanted(s, 39, PLANNER_CONFIG) == 36 - 17            # (0.110 1.8) 45% of the adults stay workers
+    flat = dict(PLANNER_CONFIG, gear_floor_by_type_on=False)            # (0.114) by the fort's type: test_114_workfloor_types
+    assert soldiers_wanted(s, 39, flat) == 36 - 17                      # (0.110 1.8) 45% of the adults stay workers
     s["settings"]["traits"] = {"militarism": 200}                       # 90%: a big fort keeps 45%
     s["dwarves"]["adults"] = 200
-    assert soldiers_wanted(s, 200, PLANNER_CONFIG) == 200 - 90
+    assert soldiers_wanted(s, 200, flat) == 200 - 90
     before = dict(PLANNER_CONFIG, gear_afford_on=False)                 # (switched off: 30% and 12, as before)
     assert soldiers_wanted(s, 200, before) == 200 - 60
     s["settings"]["traits"] = {"militarism": 150}

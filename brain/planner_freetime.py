@@ -12,7 +12,7 @@ What the evidence says (fort B: the 279 days of `long`, nine reports and nine lo
 
 So nothing is held back for civilians. `rule`: while a squad is off duty, those of it who badly miss prayer, merriment, rest
 or company do no work for a week, held in no burrow (lua/ai-feat-freetime.lua). Each leave is judged by the need; under
-one in ten met after 24 of them it is given up. Workers are not touched, so the 45% stay.
+one in ten met after 24 of them it is given up. Workers are not touched, so their share stays.
 
 ext["freetime"] = {"said": tick of the last week told, "say": [...]}"""
 

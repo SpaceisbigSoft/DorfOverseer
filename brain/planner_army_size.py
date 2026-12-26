@@ -2,9 +2,10 @@
 
 The night of 24 Dec: 65 to 73 soldiers of about 101 adults for five years in all four
 forts, 31 civilians holding every trade, 65% of the adults asked for by the slider alone.
-The owner, 24 Dec 22:56: at least 45% of the adults stay workers, at Extreme Militarism too.
+The owner, 24 Dec 22:56: at least 45% of the adults stay workers, at Extreme Militarism too. (0.114) Now a share by the
+fort's type, 30 to 60%: planner_fort_type.
 
-  * the cap: the adults less `gear_afford_workers` of them (planner_military_squads.civilian_cap);
+  * the cap: the adults less the workers' share of them (planner_military_squads.civilian_cap);
     the training squad's volunteers are no workers either;
   * steady numbers: the wanted number swung (A: 52, 66, 52, 85, 56 within two years: a need, an
     enemy, a mission), each swing drafted a few and each return sent others home. Drafting goes
@@ -30,7 +31,8 @@ __all__ = ["CONFIG", "workers_floor", "held_numbers", "army_trim", "army_mode", 
 
 CONFIG = {
     "gear_afford_on": True,            # (0.110 1.8) all of the above
-    "gear_afford_workers": 0.45,       # of the adults stay outside the squads, whatever the Militarism
+    "gear_floor_by_type_on": True,     # (0.114) the workers' share and their leisure by the fort's sliders (planner_fort_type)
+    "gear_afford_workers": 0.45,       # ...that switched off: this share in every fort
     "gear_workforce_on": True,         # (0.114) those off work are no workers either (planner_workforce)
     "gear_afford_margin": 3,           # soldiers over the number before any goes home...
     "gear_afford_week": 6,             # ...then this many a week
@@ -52,8 +54,9 @@ def workers_floor(s: dict, cfg: dict, adults: int, before: int) -> int:
         return before
     mil = _d(s.get("military"))
     apart = max(0, (_n(mil.get("soldiers_all")) or 0) - (_n(mil.get("soldiers")) or 0))
+    from planner_fort_type import workers_share
     from planner_workforce import held_off
-    return max(before, math.ceil(adults * float(cfg.get("gear_afford_workers", 0.45)) - 1e-9) + apart + held_off(s, cfg))
+    return max(before, math.ceil(adults * workers_share(s, cfg) - 1e-9) + apart + held_off(s, cfg))
 
 
 def share_cap(s: dict, cfg: dict) -> int | None:
@@ -62,9 +65,21 @@ def share_cap(s: dict, cfg: dict) -> int | None:
     a = _n(_d(s.get("dwarves")).get("adults"))
     if not on(cfg, "gear_afford_on") or not a or a < 0:
         return None
+    from planner_fort_type import workers_share
     from planner_recovery import soldiers_away
     a += soldiers_away(s)
-    return a - math.ceil(a * float(cfg.get("gear_afford_workers", 0.45)) - 1e-9)
+    return a - math.ceil(a * workers_share(s, cfg) - 1e-9)
+
+
+def danger_cap(s: dict, cfg: dict, floor: int) -> int:
+    """(0.114) The soldiers a remembered danger asks for: a peaceful type's higher share of workers takes none of those the
+    old share for every fort (`gear_afford_workers`) left it."""
+    from planner_fort_type import by_type, workers_share
+    old = float(cfg.get("gear_afford_workers", 0.45))
+    if floor <= 0 or not by_type(cfg) or workers_share(s, cfg) <= old:
+        return 0
+    from planner_military_squads import civilian_cap
+    return min(floor, civilian_cap(s, dict(cfg, gear_floor_by_type_on=False)) or 0)
 
 
 def volunteers_room(s: dict, cfg: dict) -> int | None:

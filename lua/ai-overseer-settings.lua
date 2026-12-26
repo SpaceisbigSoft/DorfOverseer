@@ -658,11 +658,12 @@ BUILTIN_PRESETS = {
                      size = -50},   -- (0.105.115) cells
     ['Merchant city'] = {trade = 120, greed = 80, outsiders = 100, craftsmanship = 60, stockpile = 40,
                          growth = 60, surface = 40, deference = 40,
+                         militarism = 25,    -- (0.114) a paid guard; the Deep mine's 45: three types had one army
                          size = 50},    -- (0.105.115) roomy suites
     ['Hermit hold'] = {outsiders = -150, trade = -100, growth = -60, caution = 60, surface = -60, fortification = 100,
                        deference = -60, greed = 40, stockpile = 60},
     ['Deep mine'] = {mining = 150, verticality = 120, surface = -100, engineering = 60, industriousness = 60,
-                     caution = -40, spacing = -30, agriculture = -20},
+                     caution = -40, spacing = -30, agriculture = -20, militarism = 45},
     ['Garden fort'] = {agriculture = 120, husbandry = 80, surface = 80, welfare = 40, grandeur = 40,
                        piety = 20, mining = -60, militarism = -30},
 }

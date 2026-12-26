@@ -1,4 +1,5 @@
-"""(0.114) Who works: the one count behind the owner's rule that at least 45% of the adults do.
+"""(0.114) Who works: the one count behind the owner's rule that a share of the adults does,
+30 to 60% by the fort's type (planner_fort_type.workers_share).
 
     count(s)   {adults, soldiers, off_duty, free_days, off: {why: n}, friends, working, need}
 
@@ -25,7 +26,6 @@ from digest import _d, _l
 from util import int_or_none as _num
 
 WHY = {"burrow": "in the recreation burrow", "study": "at study", "hospital": "in hospital", "unfit": "insane or locked up"}
-SHARE = 0.45
 
 
 def _heads(v) -> int:
@@ -67,7 +67,8 @@ def count(s: dict, cfg: dict | None = None) -> dict | None:
         soldiers = _heads(dw.get("in_squads")) + away
     off = _off(s, dw)
     from planner_off_duty import off_squads
-    share = float(_d(cfg).get("gear_afford_workers", SHARE))
+    from planner_fort_type import workers_share
+    share = workers_share(s, cfg)
     return {"adults": adults, "soldiers": soldiers, "off_duty": min(soldiers, sum(off_squads(s, _d(cfg)).values())),
             "free_days": len(_l(_d(s.get("freetime")).get("out"))), "off": off,
             "friends": min(off["burrow"], _heads(_d(_d(s.get("society")).get("recreation")).get("for_friends"))),
@@ -111,6 +112,7 @@ def _calm(s: dict) -> bool:
 def settle(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     """Over the cycle's finished proposals: recruits, scholars and friends share what is left over the workers' part."""
     from planner_army_size import share_cap
+    from planner_fort_type import friends_most, percent
     c, cap = count(s, cfg), share_cap(s, cfg)
     if c is None or cap is None:
         return
@@ -125,15 +127,18 @@ def settle(s: dict, cfg: dict, proposals: list, notes: list) -> None:
             k = min(_heads(p.action.get("max")), max(0, left))
             if k < 1:
                 proposals.remove(p)
-                notes.append("no term of study now: 45% of the adults stay at work, and nobody is over that")
+                notes.append(f"no term of study now: {percent(s, cfg)} of the adults stay at work, and nobody is over that")
                 continue
             p.action = {**p.action, "max": k}
             left -= k
+    ease = friends_most(s, cfg, c["adults"])
     for p in asks:
+        if (p.action.get("friends") or 0) > ease:
+            p.action = {**p.action, "friends": ease}
         a, most = p.action, max(0, left)
         if not a.get("friends") or a["friends"] <= most:
             continue
-        notes.append(f"{most} of {a['friends']} places for friends in the recreation burrow: 45% of the adults stay at work")
+        notes.append(f"{most} of {a['friends']} places for friends in the recreation burrow: {percent(s, cfg)} of the adults stay at work")
         p.action = {**a, "friends": most} if most else {k: v for k, v in a.items() if k not in ("friends", "friend_days")}
         from planner_friends import _nobody_left
         if _nobody_left(s, p.action):
@@ -144,6 +149,7 @@ def _recruits(s: dict, cfg: dict, c: dict, proposals: list, notes: list, free: i
     """How many recruits this cycle asks for. In calm, past the guard, no more of them than `free` places go now: the rest
     wait for the friends and scholars to come back to work. (Past the cap the danger and the guard decide: planner_draft_guard.)"""
     from planner_military_squads import civilian_cap
+    from planner_fort_type import percent
     rows = [p for p in proposals if _d(p.action).get("type") in ("squad_fill", "squad_make", "make_squad")]
     n = sum(_heads(p.action.get("count")) or 1 for p in rows)
     cap, have = civilian_cap(s, cfg), _heads(_d(s.get("military")).get("soldiers"))
@@ -155,7 +161,7 @@ def _recruits(s: dict, cfg: dict, c: dict, proposals: list, notes: list, free: i
         if k < 1:
             proposals.remove(p)
             notes.append(f"the draft waits: {sum(c['off'].values())} are off work ({c['friends']} with friends, {c['off']['study']} at "
-                         "study), and 45% of the adults stay at work")
+                         f"study), and {percent(s, cfg)} of the adults stay at work")
         elif p.action.get("count"):
             p.action = {**p.action, "count": k}
     return n
@@ -166,9 +172,10 @@ def line(s: dict, cfg: dict | None = None) -> str:
     c = count(s, cfg)
     if c is None:
         return ""
-    share = round(100 * c["working"] / c["adults"])
+    from planner_fort_type import percent
+    share, floor = round(100 * c["working"] / c["adults"]), percent(s, cfg)
     out = f"{c['working']} of {c['adults']} grown dwarves ({share}%; "
-    out += "the 45% is kept" if c["working"] >= c["need"] else f"{c['need'] - c['working']} short of 45%"
+    out += f"this fort's floor of {floor} is kept" if c["working"] >= c["need"] else f"{c['need'] - c['working']} short of this fort's floor of {floor}"
     out += f"); {c['soldiers']} soldiers"
     extra = [f"{c[k]} {w}" for k, w in (("off_duty", "off duty"), ("free_days", "on free days")) if c[k]]
     out += f" ({', '.join(extra)})" if extra else ""

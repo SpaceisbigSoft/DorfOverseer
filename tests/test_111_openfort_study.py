@@ -43,7 +43,8 @@ def asked(f, cfg=CFG):
 @test("B, summer 257: three scholars, paper, no work of its own: two get two weeks; then not before a season has gone")
 def _():
     f = fort()
-    p = asked(f)
+    assert asked(f)[0].action["max"] == 1                    # (0.114) a War-hold; one floor for every fort: two
+    p = asked(f, {**CFG, "gear_floor_by_type_on": False})
     assert [x.action for x in p] == [{"type": "study_term", "max": 2, "days": 14}], p
     f.s["taverns"]["study"] = {"n": 2, "last": f.now()}
     assert not asked(f)

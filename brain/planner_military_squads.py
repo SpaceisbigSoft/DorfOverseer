@@ -137,7 +137,7 @@ def civilian_cap(s: dict, cfg: dict) -> int | None:
     from planner_recovery import soldiers_away
     adults += soldiers_away(s)
     floor = max(cfg["civilians_min"], math.ceil(adults * cfg["civilians_min_share"]))
-    from planner_army_size import workers_floor             # (0.110 1.8) 45% of the adults, the owner, 24 Dec
+    from planner_army_size import workers_floor             # (0.110 1.8; 0.114 by the fort's type)
     floor = workers_floor(s, cfg, adults, floor)
     return max(0, adults - floor)
 
@@ -178,7 +178,9 @@ def soldiers_wanted(s: dict, citizens: int, cfg: dict, idle: bool = False, memor
     cap = civilian_cap(s, cfg)
     if cap is None:
         return want
-    return min(want, max(cap, guard, cap_lift(s, memory, cfg, int(f.get("soldiers") or 0))))
+    from planner_army_size import danger_cap
+    return min(want, max(cap, guard, cap_lift(s, memory, cfg, int(f.get("soldiers") or 0)),
+                         danger_cap(s, cfg, int(f.get("soldiers") or 0))))
 
 
 def _soldiers_wanted(s: dict, citizens: int, cfg: dict, idle: bool = False) -> int:

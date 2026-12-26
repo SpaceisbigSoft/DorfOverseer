@@ -140,7 +140,7 @@ def fort(adults=95, soldiers=30, stressed=(), rec=None, **kw):
 def table(s, cfg=None, **kw):
     p = [Proposal("recreation", {"type": "recreation", "max": 8, "days": 28, "friend_days": 7, **kw}, "r", 4)]
     notes = []
-    FF._table(s, SimpleNamespace(cfg={**CFG, **(cfg or {})}, memory=SimpleNamespace(ext={})), p, notes)
+    FF._table(s, SimpleNamespace(cfg={**CFG, "gear_floor_by_type_on": False, **(cfg or {})}, memory=SimpleNamespace(ext={})), p, notes)
     return (p[0].action if p else None), notes
 
 

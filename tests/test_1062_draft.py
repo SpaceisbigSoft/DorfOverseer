@@ -30,7 +30,7 @@ import planner_draft_guard as DG  # noqa: E402
 
 REAL = json.loads(gzip.decompress((ROOT / "tests/fixtures/f1062/b11_spring251.json.gz").read_bytes()))
 CFG = dict(PLANNER_CONFIG)
-OFF = dict(CFG, gear_guard_on=False)
+OFF = dict(CFG, gear_guard_on=False, gear_floor_by_type_on=False)      # (0.114: and one floor of workers for every fort)
 MARMOT = {"id": 5, "name": "Giant Hoary Marmot", "animal": True, "hostile": True, "size": 90000,
           "can_reach_dwarves": True}
 
