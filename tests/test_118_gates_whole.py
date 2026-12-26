@@ -136,6 +136,7 @@ def _():
                            Memory(), dict(PLANNER_CONFIG), {"gate_lever": True}, reach, props, [], {})
             return [p.action["type"] for p in props]
         assert ask() == ["scan_entrances", "open_gates"], ask()
+        assert ask(armed=False) == ["scan_entrances", "open_gates"]          # one bridge was still up
         assert ask(reach=True) == ["scan_entrances"] and ask(saved_closed=None) == ["scan_entrances"]
         clear[0] = False
         assert ask() == ["scan_entrances"]
