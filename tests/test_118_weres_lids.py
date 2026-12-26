@@ -169,5 +169,24 @@ def _():
     assert len(told()) == 1 and told()[0].startswith("1 cursed walled in")
 
 
+@test("were_visitor: comes with the full moon; the fort's own walled-in were turning beside him (B's Ducim, every game) is no second wave, one bitten is")
+def _():
+    import scenario_defs as SD
+    sc = SD.SCENARIOS["were_visitor"]
+    assert sc["when"] == {"phase": [27, 27]} and SD.SCENARIOS["were_inside"]["when"] == {"phase": [21, 24]}
+    base = {"year": 257, "tick": 185000, "citizens": [1, 2, 18308], "soldiers": [2], "outside": [], "beyond": [], "entrances": [],
+            "staged": [], "cursed": [18308], "phase": 27}
+
+    def played(who):
+        tr = SD.Track(sc, {"units": [900]}, base)
+        for i, (ph, on) in enumerate(((27, True), (0, True), (1, False), (3, False))):
+            tr.update({**base, "tick": 185000 + 1200 * (i + 1), "phase": ph, "changed": who if on else [], "cursed": who or [18308],
+                       "staged": [{"id": 900, "found": True, "dead": False, "active": True, "changed": on, "hidden": False}]})
+        return SD._were(tr, tr.rule, True)
+    assert played([18308])[0] == "pass", played([18308])
+    assert played([])[0] == "pass"
+    assert played([18308, 1])[0] == "fail" and "1 more turned" in played([18308, 1])[1][0]
+
+
 if __name__ == "__main__":
     finish()
