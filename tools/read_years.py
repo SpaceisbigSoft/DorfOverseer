@@ -47,7 +47,7 @@ def marks(rows: list, watch: list, notes: list) -> dict:
     def took(test):
         got = _first(x for x in asked if test(x[2]))
         return {"day": got[0], "people": people(got[0])} if got else None
-    done = {q.get("project_id"): d for d, _rule, a, q in asked if a.get("type") == "finish_project"}
+    done = {a.get("project_id"): d for d, _rule, a, q in asked if a.get("type") == "finish_project"}
     out = {"type": _first(str(r["preset"]) for r in rows if r.get("kind") == "preset" and r.get("preset")), "looked_from": looks[0][0] if looks else None,
            "training": took(lambda a: a.get("type") == "squad_routine" and "training" in str(a.get("routine")).lower()),
            "room": took(lambda a: a.get("type") in ("gear_drill_zone", "squad_barracks")),
