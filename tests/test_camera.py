@@ -361,7 +361,7 @@ def _():
     citizens(lua, W, [(5, 5, 5), (9, 9, 5)])
     W.projects = lua.table_from([lua.table_from({"id": 1, "kind": "temple", "phase": "dig",
                                                  "area": lua.table_from({"x1": 40, "x2": 50, "y1": 40, "y2": 50, "z": 3})})])
-    env.set_brain(lua.table_from({"news": lua.table_from(["build temple: the gods are wanted"]),
+    env.set_brain(lua.table_from({"news": lua.table_from(["dig a new temple level: the gods are wanted"]),
                                   "districts": lua.table_from([lua.table_from({"name": "the Pale Halls", "lo": 0, "hi": 9})])}))
     env.ensure()
     env.step()                                                         # the baselines
@@ -382,7 +382,7 @@ def _():
         return False
     run_until(env, W, collect, steps=200, dt=5)
     want = ["An artifact is made: The Bronze Dawn", "sub:a granite throne", "The new temple level is finished",
-            "sub:build temple: the gods are wanted", "A performance", "unit 100 and unit 101 are married",
+            "sub:the gods are wanted", "A performance", "unit 100 and unit 101 are married",
             "unit 101 is throwing a tantrum"]
     for w in want:
         assert w in seen, (w, seen)

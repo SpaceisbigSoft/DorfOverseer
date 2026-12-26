@@ -55,7 +55,17 @@ OWN_WORK = re.compile("|".join((
     r"^World screen: .+ set up \(", r"one mission at a time$", r"^the next building place that comes free", r"has no more room for the .+: the next",
     r"^the season's \w+ (?:waits|goes ahead)", r"\bwaits? apart for\b", r"^the alarm stays up", r"stay inside a while yet",
     r"but not while (?:a threat is near|the civilian alert is on)", r"^the alarm is up: the squads are left", r"\bkey workers?\b.* haul\b",
-    r"\bnot asked again\b", r"^work leash:", r"^soldier far from his post")))
+    r"\bnot asked again\b", r"^work leash:", r"^soldier far from his post",
+    # (0.118) read as a player reads them, a third of a year's lines were the AI's own book-keeping
+    r"^the cavern wells' watcher: ", r"^cavern well \d+: ", r"^\d+ planned building\(s\) wait for parts", r"^\d+ building\(s\) ordered over \d+ days ago",
+    r"^\d+ work order\(s\) haven't moved", r"^\d+ of the AI's work order\(s\)", r"^\d+ unfinished building projects fill", r"^care judged: ",
+    r"^the digging at x\d", r"\(project \d+: \d+ of \d+ tiles dug", r"\(project \d+\): \w+, ", r"and not built yet: no second one asked", r"^halls: the \w+ \(zone",
+    r"^why the loose cups", r"^\d+ loose cup\(s\) wait", r"^\d+ bodies and rotten things marked", r"^\d+ rotting thing\(s\) near the miasma lie in a stockpile",
+    r"^World screen: .+ stopped at", r"^the messenger's last send stopped", r"^a mission to \w+ waits: the last try stopped", r": held: .+ asked \d+ times",
+    r"^\d+ new level\(s\) or well\(s\) wait for", r"^why no cavern|^no cistern site: ", r"^the last building (?:slot|place)\b", r"^workshops level #", r"^\d+ spare \w+(?: \w+)? (?:lie|not picked)",
+    r"^(?:.+: )?(?:\d+(?:, \d+)* )goes \(\d", r"^the muddied farm|^farm plots no", r"^raids: the civ the fort is making contact")))
+MIASMA = re.compile(r"^miasma\b")
+VAMPIRE = re.compile(r"\bis a vampire\b")
 SHORT = 14                   # a first part this short names a rule, not the matter: the next part counts too
 
 
@@ -73,6 +83,10 @@ def matter(note: str) -> str:
     who = _WHO.search(s) if book_on() else None
     if who and (MAD.search(s) or THIRST.search(s)):       # one dwarf's trouble, by whichever rule
         return f"{'mad' if MAD.search(s) else 'thirst'} {who[1].lower()}"
+    if who and VAMPIRE.search(s):                         # (0.118) found out by one rule, sent away by another
+        return f"vampire {who[1].lower()}"
+    if book_on() and MIASMA.match(s):                     # (0.118) three rules, three lines the same day
+        return "miasma far off" if "none where the dwarves live" in s else "miasma"
     if not GRAVE.search(s):
         s = _NAMED.sub("one", _PERSON.sub("one", s))    # "X, Axe Lord stays in the squad": the matter, not the man
     s = _QUOTED.sub("", s)

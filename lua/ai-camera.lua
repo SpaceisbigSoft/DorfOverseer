@@ -98,7 +98,7 @@ local function fresh()
             scene_at = 0, slow_at = 0, art_n = nil, proj = nil, spouse = nil, legend = nil, nobles = nil,
             bad = {}, seen_act = {}, brain = {districts = {}, news = {}},
             run = os.time(), seq = 0, log = {}, moved_at = 0, fight_from = 0, rest_at = 0, blood_at = 0,
-            taste = {}, known = nil, legend_at = -math.huge, legends_more = 0, slew = {}, made = {}, restored = false}
+            taste = {}, known = nil, folk = {}, legend_at = -math.huge, legends_more = 0, slew = {}, made = {}, restored = false}
 end
 CAM = CAM or fresh()
 -- (0.104.90) a reload keeps the running camera's state: add what's new to it
@@ -311,14 +311,6 @@ function district_of(z)
     end
 end
 
-local function news_for(word)
-    word = tostring(word or ''):lower()
-    if word == '' then return nil end
-    for _, s in ipairs(CAM.brain.news or {}) do
-        if s:lower():find(word, 1, true) then return s end
-    end
-end
-
 -- Events ------------------------------------------------------------------------
 
 function add_event(ev)
@@ -355,6 +347,13 @@ local function is_beast(u)
     if ok and r then return r end
     local okm, m = pcall(dfhack.units.isMegabeast, u)
     return okm and m and 'A great beast' or nil
+end
+
+-- (0.118) one of the fort's own back on the map: seen here before, or a holder of one of its offices
+local function home_again(u)
+    if (CAM.folk or {})[u.id] then return true end
+    local ok, ps = pcall(dfhack.units.getNoblePositions, u)
+    return ok and ps ~= nil and #ps > 0
 end
 
 local function hook_events()
@@ -418,6 +417,12 @@ local function hook_events()
         elseif U.isCitizen(u, true) and is(U.isBaby) then
             add_event({x = p.x, y = p.y, z = p.z, prio = 50, kind = 'event', key = 'birth' .. id, cat = 'birth',
                        label = 'A birth'})
+        elseif U.isCitizen(u, true) and home_again(u) then
+            -- (0.118) five homecomings of the messenger were "Migrants arrive" (War-hold, 0.115); a squad's is the taste's own story
+            if not (taste() and u.military and (u.military.squad_id or -1) >= 0) then
+                add_event({x = p.x, y = p.y, z = p.z, prio = 55, kind = 'event', key = 'home' .. id, cat = 'home',
+                           unit = id, label = short_name(u) .. ' comes home', sub = 'back from outside the map'})
+            end
         elseif U.isCitizen(u, true) then
             add_event({x = p.x, y = p.y, z = p.z, prio = 55, kind = 'event', key = 'migrants', cat = 'migrants',
                        unit = id, label = 'Migrants arrive'})
@@ -658,7 +663,7 @@ function show(spot, why)
     -- the caption: the label, and what's known about it (the district, the AI's reason)
     local where = district_of(spot.z)
     local sub = spot.sub
-    if where and spot.kind == 'tour' then sub = sub and (sub .. ', in ' .. where) or ('in ' .. where) end
+    if where and spot.kind == 'tour' and not tostring(spot.label):find(where, 1, true) then sub = sub and (sub .. ', in ' .. where) or ('in ' .. where) end
     if v2() and spot.kind ~= 'fight' then
         -- (0.106) who they are, then what is known, then what hangs on it
         local bits = {}
@@ -924,7 +929,7 @@ function status()
 end
 
 -- (0.113) this file's locals ai-camera-finds uses, handed on: all functions, tables and fixed values, set once
-CAMERA_PART_LOCALS = {U = U, TOUR_ZONES = TOUR_ZONES, now = now, name_of = name_of, short_name = short_name, v2 = v2, taste = taste, HELP = HELP, pos_of = pos_of, remember = remember, elev_offset = elev_offset, news_for = news_for}
+CAMERA_PART_LOCALS = {U = U, TOUR_ZONES = TOUR_ZONES, now = now, name_of = name_of, short_name = short_name, v2 = v2, taste = taste, HELP = HELP, pos_of = pos_of, remember = remember, elev_offset = elev_offset}
 
 -- (0.113) A part beside this file (ai-camera-<part>.lua), run in this module's own environment, so its names stay
 -- reqscript('ai-camera').name. A change to a part alone is picked up once ai-camera.lua is touched too, or the game restarts.

@@ -196,7 +196,7 @@ def _():
     notes = PF.note_missions(worse, m)
     f = feelings(m)
     assert len(f) == 1 and (f[0]["before"], f[0]["now"], f[0]["goal"]) == ("NoContact", "TotalWar", "explore"), f
-    assert any("TotalWar now, NoContact before, since the fort's mission to explore" in n and "(worse)" in n for n in notes), notes
+    assert any("at war with us now, no contact before, since the fort's mission to explore" in n and "(worse)" in n for n in notes), notes
     PF.note_missions(later(worse, 1), m)
     assert len(feelings(m)) == 1
     assert OC.rests(worse, {"goal": "explore", "site_id": 99, "civ_id": 41}, m, CFG)

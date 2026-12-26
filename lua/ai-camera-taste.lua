@@ -43,6 +43,19 @@ JOBS = {
     PutItemOnDisplay = {'puts a treasure on display', 6}, PullLever = {'pulls a lever', 3},
 }
 
+-- (0.118) and the rest, for one shown because nobody is at work worth a look: 28 of 59 lives of the War-hold's first year
+-- "goes about the day"
+local PLAIN = {StoreItemInStockpile = 'carries goods to the stores', StoreItemInBarrel = 'fills a barrel', StoreItemInBin = 'fills a bin',
+               StoreOwnedItem = 'puts a thing of their own away', StoreItemInLocation = 'stocks a hall', BringItemToDepot = 'carries goods to the depot',
+               TradeAtDepot = 'trades at the depot', Eat = 'eats', Drink = 'has a drink', Sleep = 'sleeps', Rest = 'rests in bed', Clean = 'cleans up',
+               GatherPlants = 'gathers plants', PlantSeeds = 'sows a field', HarvestPlants = 'brings in the harvest', DumpItem = 'clears rubbish away',
+               PickupEquipment = 'fetches arms', SmoothWall = 'smooths a wall', SmoothFloor = 'smooths a floor', ConstructBlocks = 'cuts blocks',
+               ConstructBed = 'makes a bed', ConstructDoor = 'makes a door', ConstructTable = 'makes a table', ConstructThrone = 'makes a chair',
+               ConstructMechanisms = 'makes mechanisms', MakeBarrel = 'makes a barrel', MakeCharcoal = 'burns charcoal', SpinThread = 'spins thread',
+               ProcessPlants = 'works plants for thread', MakeCheese = 'makes cheese', PrepareRawFish = 'cleans fish', ManageWorkOrders = 'goes over the orders',
+               UpdateStockpileRecords = 'brings the books up to date', LinkBuildingToTrigger = 'links a lever', FillPond = 'fills a cistern',
+               CustomReaction = 'is at a workbench', CleanSelf = 'washes', CollectSand = 'gathers sand', DestroyBuilding = 'takes a building down'}
+
 local function now() return os.time() end
 local function cap(s) return (tostring(s):gsub('^%l', string.upper)) end
 
@@ -227,12 +240,14 @@ end
 function anyone(C, H)
     local T, best, at = mine(C), nil, nil
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        local does = (JOBS[job_of(u) or ''] or {})[1] or PLAIN[job_of(u) or '']
         local seen = T.person[u.id] or 0
+        if does and now() - seen >= PERSON_GAP_S then seen = seen - 1e9 end      -- (0.118) one doing something first
         if not best or seen < at then
             local p = H.pos_of(u)
             if p then
                 best, at = {x = p.x, y = p.y, z = p.z, prio = 11, kind = 'life', cat = 'life', key = 'life' .. u.id, unit = u.id,
-                            label = H.short_name(u) .. ' goes about the day'}, seen
+                            label = H.short_name(u) .. ' ' .. (does or 'goes about the day')}, seen
             end
         end
     end
