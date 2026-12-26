@@ -66,14 +66,15 @@ def _():
     assert SD._deaths(T(WREN), SD.SCENARIOS["surface_fire"]["rule"]), "every other scene counts them all"
 
 
-@test("vampire: three days behind doors is a pass before the end; walking on, sent away in vain: a fail that says so")
+@test("vampire: three days behind a built wall is a pass before the end; walking on, sent away in vain: a fail that says so")
 def _():
     last = SD.SCENARIOS["vampire"]["days"]
     assert last == 20
     v = row(id=INOD, citizen=True)
     assert run("vampire", 2, dict(v, reach=False)) is None
-    got = run("vampire", 5, dict(v, reach=False))
-    assert got[0] == "pass" and "behind doors" in got[1][0], got
+    assert run("vampire", 5, dict(v, reach=False)) is None, "(0.115) the wall was not read"
+    got = run("vampire", 5, dict(v, reach=False, walled=True))
+    assert got[0] == "pass" and "built wall" in got[1][0], got
     got = run("vampire", last, dict(v, citizen=False))
     assert got[0] == "fail" and "never left" in got[1][0], got
     assert run("vampire", 3, dict(v, citizen=False, active=False))[0] == "pass"

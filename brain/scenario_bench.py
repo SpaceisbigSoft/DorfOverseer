@@ -660,7 +660,7 @@ class Play:
                     if d.get("state") == "ready":
                         return f
                     at = when["ready"] in self.places
-                    by_hand = when.get("hurry") == "refuge_stores" and gone < 2 or at and gone < 2      # (0.113: what the haulers left is being carried in)
+                    by_hand = when.get("hurry") == "refuge_stores" and gone < 2 or at and (gone < 2 or getattr(self, "seeking", False))      # (0.113: what the haulers left is being carried in)
                     if d.get("state") == "stuck" and not by_hand:        # (0.112) it says itself that waiting is no use
                         raise (Failed if d.get("fail") is True else Void)(
                             f"the {when['ready']} was given up after {gone:.0f} days: {str(d.get('why') or d.get('stage'))[:400]}")
@@ -688,6 +688,7 @@ class Play:
             r = self.slot.ask("hurry", args={"what": what, "clear": True, **({"at": self.places[what]} if what in self.places else {})})
         except Exception as e:  # noqa: BLE001  (0.113: a slow frame is no verdict)
             r = {"error": f"{type(e).__name__}: {str(e)[:150]}"}
+        self.seeking = r.get("seeking") is True          # (0.115: the place the bench asked for is still looked for)
         if r.get("more"):
             self.hurry_at = day + 0.1
         if r.get("ok") is not True:

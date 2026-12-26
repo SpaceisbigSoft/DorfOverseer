@@ -95,6 +95,7 @@ SCENARIOS.update({
         "rule": {"kind": "refill", "depth": 5}},
 })
 GROUP = tuple(SCENARIOS)
+NEAR_MIN = 500                  # (0.115) the beast so long before the refuge's bridge: it had its reason to go up
 CUT_TICKS = 600                 # own people cut off so long together: no moment's passing
 
 
@@ -216,6 +217,9 @@ def _bridge(tr, rule, final, s):
     what = "the refuge" if refuge else "the second line"
     due = s.get("inside_at") if refuge else s.get("shut_at")
     up, gone, down = s.get("up_at"), s.get("gone_at"), s.get("down_at")
+    waited = (s.get("waited") or 0) if refuge else 0     # (0.115) the beast held back for the fort's own about: not the bridge's time
+    if waited and is_int(due):
+        due = min(due + waited, up) if is_int(up) else due + waited
     if refuge and not is_int(s.get("sent_at")):
         if is_int(gone):
             return "void", ["the beast was gone before anybody was sent to the refuge"]
@@ -229,6 +233,9 @@ def _bridge(tr, rule, final, s):
     if not is_int(up):
         late = (min(gone, tr.now) if is_int(gone) else tr.now) - due
         if late > rule["up_days"] * DAY or final:
+            if waited and (s.get("near_ticks") or 0) < NEAR_MIN and (s.get("inside") or 0) < (s.get("hiders") or 0):
+                return "void", [f"the bridge had no reason to be up: {s.get('inside')} of {s.get('hiders')} who hide were in{_out(s)}, and there was "
+                                "no place for the beast before it out of reach of the fort's own"]
             more = f": {s.get('hid')} of {s.get('hiders')} who hide were in{_out(s)}, the beast " \
                    + (f"set down before it {_on(tr, s['pressed_at'])}" if is_int(s.get("pressed_at")) else "never close to it") if refuge else ""
             return "fail", [f"{what}'s bridge was not up {late / DAY:.1f} days after it had to be{more}"]

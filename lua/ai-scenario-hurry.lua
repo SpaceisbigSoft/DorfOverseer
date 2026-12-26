@@ -207,6 +207,8 @@ function works(a, dry, T)
         -- (0.115) a line behind another way in than the AI would choose, ordered here step by step: none fits behind its own choice
         local ok, r = pcall(function() return reqscript('ai-defence-works').step('line', a.at, {}, false) end)
         out.ordered = ok and (r.stage or r.error) or tostring(r):sub(1, 160)
+        -- (0.115 review) its place still looked for: asked again soon, and not given up for the AI's own refusal meanwhile
+        if ok and (r.searching or r.waiting and not r.stage) then out.more, out.seeking = true, true end
     end
     local want = tiles(a.what)
     if next(want) == nil then out.wait = WORKS[a.what] and 'no place for it is chosen yet' or 'no way is planned yet' return out end
