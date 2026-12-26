@@ -8,8 +8,8 @@ Written by `tools/idle_rules.py --md` from 649 rules, the journals of four forts
 | --- | --- |
 | Its danger or lack did not come (`occasion`) | 63 |
 | Its switch is off (`off`) | 43 |
-| All is as it wants already (`settled`) | 39 |
 | Another step must come first (`gated`) | 39 |
+| All is as it wants already (`settled`) | 39 |
 | These maps can't have it (`map`) | 18 |
 | Another rule gets there first (`shadowed`) | 17 |
 | Another fort type's (`character`) | 11 |

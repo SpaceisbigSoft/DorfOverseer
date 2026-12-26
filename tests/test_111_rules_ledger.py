@@ -163,11 +163,11 @@ def _():
     assert word("slaughter_one", {}, {"herd": {"tame": 24}}, {"herd": {"tame": 23}}) is True
 
 
-@test("the works' mode with no work named has nothing to show: no line")
+@test("the works' mode with no work named has no work to show: only (0.118) that the bridge's switch stands")
 def _():
     with fort() as (play, rows):
         play(1, {}, ({"type": "works_mode", "on": True, "first": []}, {}))
-        assert not L._FORTS[play.key]["open"]
+        assert [x["file"] for x in L._FORTS[play.key]["open"]] == ["ledger_118.py"]
 
 
 @test("what the AI did itself outlives a restart, and a run ended after ten minutes loses at most two of them")
