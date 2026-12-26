@@ -89,6 +89,7 @@ FIELD = {               # where a later report shows it
 }
 MIN_CITIZENS = 20
 BLIND_DAYS = 2           # the feature unread for so long at the end: a fail would rest on old rows
+SILENT_DAYS = 7          # (found) no row at all for so long at the end (a cycle is 1.2 days at most, 26 Dec)
 # the journal's lines that belong to a feature (rule, action type or kind)
 ABOUT = {
     "contact": re.compile(r"^(contact|messenger|mission|mission_opts|send_mission)$"),
@@ -528,9 +529,11 @@ def _first(tr, rule, final):
     if why:
         return "void", [f"this save will not do: {why}"]
     if what == "found":                           # (its year whole, then its goals one by one)
-        if final and _n(ev.get("blind")) > BLIND_DAYS * DAY:
+        got = FO.verdict(good, final)
+        # (0.117) what was missed was seen to be missed; but no pass on an end nobody read: rows unread, or none written at all
+        if got and got[0] == "pass" and (_n(ev.get("blind")) > BLIND_DAYS * DAY or tr.now - good[-1]["tick"] > SILENT_DAYS * DAY):
             return "void", ["the report's fields were not read at the end"]
-        return FO.verdict(good, final)
+        return got
     if tr.sc["stage"]:                            # what the fort did in the day before the goods came is not their doing
         good = [r for r in good if r["tick"] > (tr.start or 0)]
         if not good:
