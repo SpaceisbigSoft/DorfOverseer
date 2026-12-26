@@ -395,7 +395,8 @@ end
 -- probe (0.109.4): only whether someone would take a place about to fall free; nothing is changed
 -- guard (0.110 1.8): the fort has no guard of 3 yet: a kept trade's man may go too, once nobody else is left
 -- (the brain asks for no more than the guard lacks), but never the last at his work
-function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard)
+-- glass (0.117): the glassmakers first (ai-glass-draft)
+function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard, glass)
     local sq = fort_squad(squad_id)
     if not sq then return {ok = false, rejected = true, error = 'no such squad in this fort'} end
     -- (r3) a recruit of today went off with a squad that still assembled for its mission
@@ -505,6 +506,7 @@ function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard)
     local pick = tools_kept and draft_order or pick_soldiers
     local queue = pick(cands, #cands, avoid, okr and shoots or nil)
     for _, c in ipairs(#second > 0 and pick(second, #second, avoid, okr and shoots or nil) or {}) do table.insert(queue, c) end
+    if glass then queue = reqscript('ai-glass-draft').first(queue) end
     for _, c in ipairs(queue) do
         if #added >= count then break end
         tried = tried + 1
@@ -538,7 +540,10 @@ function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard)
                 barred > 0 and (', %d kept out: %s'):format(barred, kept_words(by_why)) or ''),
             kept_out = barred > 0 and by_why or nil, kept_names = barred > 0 and kept_names or nil}
     end
+    local ids = {}
+    for _, a in ipairs(glass and added or {}) do table.insert(ids, a.unit_id) end
     return {ok = true, added = added, leader_seated = seated or nil, leader_appointed = appointed_leader,
+            glass = glass and reqscript('ai-glass-draft').note(ids) or nil,
             kept_last_hands = kept > 0 and kept or nil, kept_out = barred > 0 and by_why or nil,
             kept_names = barred > 0 and kept_names or nil,
             kept_note = barred > 0 and ('%d kept out: %s'):format(barred, kept_words(by_why)) or nil}
@@ -584,6 +589,8 @@ function trim(count, dry_run, txt, veterans, longing, opts)
     local list, why = {}, {}
     local okt, TS = pcall(reqscript, 'ai-training-squad')     -- (0.105.47) never the training squad's
     local tmarks = okt and TS.marks() or {}
+    local okg, glass = pcall(function() return reqscript('ai-glass-draft').kept() end)      -- (0.117) no glassmaker back to his craft
+    glass = okg and glass or {}
     for _, sid in ipairs(fort.squads) do
         local sq = df.squad.find(sid)
         local shoots = false
@@ -602,6 +609,7 @@ function trim(count, dry_run, txt, veterans, longing, opts)
                     local u = hf and df.unit.find(hf.unit_id)
                     local longs = u and wants_fight(u) or false
                     if longs and not (veterans and longing) then why['longing to train'] = true end
+                    if u and glass[u.id] then why['kept from a glassmaker\'s mood'] = true u = nil end
                     if u and dfhack.units.isCitizen(u) and (not longs or veterans and longing) then
                         local combat, best = 0, 0
                         for _, sk in ipairs(u.status.current_soul and u.status.current_soul.skills or {}) do

@@ -53,6 +53,25 @@ def mood_opts_rule(s, ctx, proposals, notes) -> None:
                                   "the bridge's careful counting for strange moods follows the setting moods_on", 5))
 
 
+def glass_short(s, cfg) -> bool:
+    """A glassmaker's mood would fail here: no sand on the map and fewer raw green glass than it may ask for (1 to 3)."""
+    from planner_moods import mood_reserve_counts, no_sand
+    have = mood_reserve_counts(s, cfg).get("green_glass")
+    return no_sand(s) and isinstance(have, int) and have < 3
+
+
+def glass_draft_rule(s, ctx, proposals, notes) -> None:
+    """(0.117) The draft the fort wants anyway takes its glassmakers first (lua/ai-glass-draft.lua says why and who)."""
+    if not (MK.on(ctx.cfg) and MK.opt(ctx.cfg, "moods_glass_draft_on")
+            and _d(_d(s.get("dwarves")).get("professions")).get("Glassmaker") and glass_short(s, ctx.cfg)):
+        return
+    for p in proposals:
+        if p.action.get("type") in ("squad_fill", "squad_swap") and not p.action.get("keen_only"):
+            p.action["glass_first"] = True
+            p.reason += (" (a glassmaker first: his strange mood would want raw glass, which this map has not; "
+                         "the moods take no trained soldier)")
+
+
 def record(action, reply, memory, now) -> None:
     """A felling asked for the kit is remembered (a mood's own: note_mood_help)."""
     if _d(action).get("type") == "mood_fell" and _d(action).get("unit_id") is None and _d(reply).get("ok") is True:
@@ -62,7 +81,7 @@ def record(action, reply, memory, now) -> None:
 FEATURE = {
     "name": "moods",
     "config": dict(MK.CONFIG),
-    "rules": [("needs", mood_first_rule), ("needs", mood_kit_logs_rule), ("late", mood_opts_rule)],
+    "rules": [("needs", mood_first_rule), ("needs", mood_kit_logs_rule), ("needs", glass_draft_rule), ("late", mood_opts_rule)],
     "classes": {"mood_logs": "survival", "mood_opts": "survival", "mood_fell": "survival", "mood_rush": "survival",
                 "mood_place_shop": "survival"},
     "sections": {"mood_stock": {}},

@@ -43,6 +43,7 @@ CONFIG = {
     "moods_fell": 3,                      # trees marked at a time for a log
     "moods_fell_again_days": 3,
     "moods_liaison_on": True,             # (0.109.1) silk and raw glass asked of the yearly liaison
+    "moods_glass_draft_on": True,         # (0.117) no sand, no raw glass: the glassmakers are drafted first (features/f_moods)
 }
 
 
