@@ -184,7 +184,7 @@
  "enxah-0.104.52-y73-winter.json:Deep mine": [
   {
    "notes": "sha256:a0243a8830e84b38581c52db",
-   "props": "sha256:47e6d868827de2790ef9a93c",
+   "props": "sha256:7686a57df93bceeaa6c51abd",
    "rules": [
     "build",
     "stress_danger",
@@ -204,6 +204,7 @@
     "gear_tools",
     "labor",
     "labor",
+    "smelt",
     "recreation",
     "well",
     "burial_others",
@@ -225,7 +226,7 @@
   },
   {
    "notes": "sha256:7ec066cffbe7a6f771c54779",
-   "props": "sha256:76de8c22c0ca6f9daa335a67",
+   "props": "sha256:401e90765ce194cb91a7a213",
    "rules": [
     "build",
     "stress_danger",
@@ -245,6 +246,7 @@
     "gear_tools",
     "labor",
     "labor",
+    "smelt",
     "recreation",
     "well",
     "burial_others",
@@ -265,7 +267,7 @@
   },
   {
    "notes": "sha256:7ec066cffbe7a6f771c54779",
-   "props": "sha256:d29d3eacec0d59c23c20bb35",
+   "props": "sha256:740cb90030adaee926a5dab4",
    "rules": [
     "well",
     "build",
@@ -286,6 +288,7 @@
     "gear_tools",
     "labor",
     "labor",
+    "smelt",
     "recreation",
     "burial_others",
     "needs_meal",
@@ -2298,7 +2301,7 @@
  "region2-0.83-y62-spring.json:Deep mine": [
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:a2c0dffed0a5e75b1695ce41",
+   "props": "sha256:3e3dab2f77607ff532963689",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2313,6 +2316,7 @@
     "unstick_uniforms",
     "gear_tools",
     "unload_depot",
+    "smelt",
     "recreation",
     "well",
     "farms",
@@ -2334,7 +2338,7 @@
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:28d32752f92b00983ab761fc",
+   "props": "sha256:f7794ef3b1ad4e63cad24fc3",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2349,6 +2353,7 @@
     "unstick_uniforms",
     "gear_tools",
     "unload_depot",
+    "smelt",
     "recreation",
     "well",
     "farms",
@@ -2369,7 +2374,7 @@
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:4db8d1c96e3bcd230703cea7",
+   "props": "sha256:210a0a1069f2b28359f9a969",
    "rules": [
     "well",
     "hospital",
@@ -2385,6 +2390,7 @@
     "unstick_uniforms",
     "gear_tools",
     "unload_depot",
+    "smelt",
     "recreation",
     "needs_meal",
     "waterworks_irrigation",
