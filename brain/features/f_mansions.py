@@ -43,11 +43,14 @@ def _book(memory) -> dict:
     return ext.setdefault(NAME, {})
 
 
-def _step(x: dict, proposals: list) -> None:
+def _step(x: dict, proposals: list, alarm: bool = False) -> None:
     now = _d(x.get("now"))
     if now.get("ready"):
         proposals.append(Proposal("mansions_step", {"type": "mansion_step"},
                                   f"{now.get('name')}'s home is made larger: its next step ({now.get('stage')})", 6))
+    elif now.get("slow") and not alarm:                               # (0.118) nobody came for a week: its jobs before others
+        proposals.append(Proposal("mansions_step", {"type": "mansion_step"},
+                                  f"{now.get('name')}'s larger home has stood {now.get('days')} days: {now.get('waits')}; that job goes first", 6))
 
 
 def begin_why_not(s: dict, ctx, x: dict) -> str | None:
@@ -98,7 +101,7 @@ def _parts(s: dict, ctx, x: dict, proposals: list, notes: list, who) -> bool:
 def rule(s, ctx, proposals, notes) -> None:
     x = _sec(s)
     if x.get("now"):
-        _step(x, proposals)
+        _step(x, proposals, s.get("civ_alert") is True)
         return
     kinds = noble_room_kinds(_d(ctx.traits), ctx.memory)
     nobles = "office" in kinds or "dining" in kinds     # (a fort of low Deference gives its nobles nothing more: a legend's)
@@ -114,7 +117,7 @@ def rule(s, ctx, proposals, notes) -> None:
 
 
 def _off(s, ctx, proposals, notes) -> None:
-    _step(_sec(s), proposals)
+    _step(_sec(s), proposals, s.get("civ_alert") is True)
 
 
 def _record(action, reply, memory, now) -> None:

@@ -676,7 +676,7 @@ end
 -- ahead) or a run turning off it needs, nor below its walked columns; a run
 -- it made that holds nothing live is closed ('released'). Returns the number
 -- of slots marked.
-function release(store, pid)
+function release(store, pid, tick)
     if not usable(store) or pid == nil then return 0 end
     local key, n = tostring(pid), 0
     for _, floor in ipairs(store.floors) do
@@ -684,7 +684,7 @@ function release(store, pid)
             local slots, runs = list_of(floor.slots), list_of(floor.runs)
             for _, s in ipairs(slots) do
                 if type(s) == 'table' and same_pid(s.pid, pid) and not s.dead then
-                    s.dead = true
+                    s.dead, s.dead_at = true, is_num(tick) and tick or nil
                     n = n + 1
                 end
             end
@@ -727,6 +727,65 @@ function release(store, pid)
             end
         end
     end
+    return n
+end
+
+-- ---------------------------------------------------------------- ground used again (0.118 6.4)
+
+-- The box of an ordinary slot, wall row and rooms, or nil (an axial one closes its run for good).
+local function slot_box(floor, s)
+    local run = not s.axial and find_run(floor, s.run) or nil
+    if not run or not (is_num(s.u) and is_num(s.w) and is_num(s.d)) then return nil end
+    local side = (s.side == 1) and 1 or -1
+    local ox, oy, dx, dy = run.ox or 0, run.oy or 0, run.dx or 1, run.dy or 0
+    local xa, ya = ox + s.u * dx - 2 * side * dy, oy + s.u * dy + 2 * side * dx
+    local e, v = s.u + s.w - 1, (2 + s.d) * side
+    local xb, yb = ox + e * dx - v * dy, oy + e * dy + v * dx
+    return math.min(xa, xb), math.min(ya, yb), math.max(xa, xb), math.max(ya, yb)
+end
+
+-- A level cut short (ai-feat-asdug): its slots with none of the rooms kept ({x, y, w, h}, stair-relative) are given
+-- back: dead, and free to be taken again as soon as their rock is seen whole. The floor is full for nobody any more.
+function let_go(store, pid, kept)
+    if not usable(store) or pid == nil then return 0 end
+    local n = 0
+    for _, floor in ipairs(store.floors) do
+        local here = 0
+        for _, s in ipairs(type(floor) == 'table' and list_of(floor.slots) or {}) do
+            if type(s) == 'table' and same_pid(s.pid, pid) and not s.dead then
+                local x1, y1, x2, y2 = slot_box(floor, s)
+                local stays = x1 == nil
+                for _, r in ipairs(kept) do
+                    if x1 and r.x <= x2 and r.x + r.w - 1 >= x1 and r.y <= y2 and r.y + r.h - 1 >= y1 then stays = true end
+                end
+                if not stays then s.dead, s.given, here = true, true, here + 1 end
+            end
+        end
+        if here > 0 then
+            floor.full, floor.full_size = {['*'] = type(floor.full) == 'table' and floor.full['*'] or nil}, nil
+        end
+        n = n + here
+    end
+    return n
+end
+
+-- The dead slots of a floor whose ground is still whole rock (rock(x, y)) leave the record, so that new rooms go
+-- there: those given back at once, a cancelled level's after RECLAIM_DAYS (its spot is kept off for a while).
+RECLAIM_DAYS = 84
+function reclaim(floor, now, rock)
+    local slots, left, n = list_of(floor.slots), {}, 0
+    for _, s in ipairs(slots) do
+        local gone = false
+        if type(s) == 'table' and s.dead and (s.given or not is_num(s.dead_at) or now - s.dead_at >= RECLAIM_DAYS * DAY) then
+            local x1, y1, x2, y2 = slot_box(floor, s)
+            gone = x1 ~= nil
+            for x = x1 or 1, x2 or 0 do
+                for y = y1, y2 do if gone and not rock(x, y) then gone = false end end
+            end
+        end
+        if gone then n = n + 1 else table.insert(left, s) end
+    end
+    if n > 0 then floor.slots = left end
     return n
 end
 

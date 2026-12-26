@@ -45,8 +45,29 @@ def share(r):
 
 
 def begun(r):
-    ls = _levels(r)
-    return None if ls is None else sum(1 for v in ls if v.get("used"))
+    ls, b = _levels(r), _book(r)
+    return None if ls is None or b is not None and b["asked"] < 4 else sum(1 for v in ls if v.get("used"))
+
+
+def _book(r):
+    b = r.get("_grand") if isinstance(r, dict) else None
+    return b if isinstance(b, dict) and isinstance(b.get("asked"), int) else None
+
+
+def followed(r):
+    """(0.118) Of the levels begun since it was drawn that could wait for it: how many stand in it. (Under four: nothing to judge by.)"""
+    b = _book(r)
+    return None if b is None or b["asked"] < 4 else round(100 * b["in"] / b["asked"])
+
+
+def asked(r):
+    b = _book(r)
+    return None if b is None else b["asked"]
+
+
+def held(r):
+    b = _book(r)
+    return None if b is None else b.get("held")
 
 
 EFFECTS = [
@@ -54,6 +75,10 @@ EFFECTS = [
     {"action": "start_project", "when": lambda a, r: a.get("grand") is True, "what": "the level's rooms are booked in the plan",
      "within_days": 2, "check": booked},
 ]
-MEASURES = [{"name": "rooms of the plan dug (%)", "read": share, "good": ">= 60", "over": "last"},
+# (0.118) what of it is dug says how much the fort grew, not whether it followed: a fort of eight years begins one to four levels a year
+MEASURES = [{"name": "levels begun since the plan was drawn that stand in it, of those that could wait (%)", "read": followed, "good": ">= 75", "over": "last"},
+            {"name": "levels begun since the plan was drawn that could wait", "read": asked, "good": "told", "over": "last"},
+            {"name": "levels begun since that could not", "read": held, "good": "told", "over": "last"},
+            {"name": "rooms of the plan dug (%)", "read": share, "good": "told", "over": "last"},
             {"name": "levels of the plan begun", "read": begun, "good": ">= 3", "over": "last"}]
 DONE = "one fort follows its plan for five years: three quarters of the levels it digs go into it, and no survival work waited for it"

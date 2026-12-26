@@ -54,6 +54,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     traps   = {rank = 8, days = 3, spare = true},      -- (0.112) a sprung trap loaded or cleaned at last (ai-defence-audit)
     digs    = {rank = 8, days = 3, spare = true},      -- (0.114) two tiles of a dig nobody touched for weeks (ai-dig-stale)
     digturn = {rank = 6.5, days = 3},    -- (0.116) one tile of a dig that found no such place, once in three days: before the orders
+    mansion = {rank = 8, days = 3, spare = true},      -- (0.118) the bed, door, table or chair of a home being made larger that nobody touched for a week (ai-feat-mansions)
     stores  = {rank = 8, days = 14, spare = true},     -- (0.109.2) likewise: what a hospital, tavern, temple or display was promised (ai-carry)
 }
 VITAL = 4                         -- ranks up to this one may take the whole ceiling
