@@ -352,7 +352,7 @@ local function reopen(data, p, target, lost, from, dry_run)
     p.rescue_far = {stage = 'open', since = now(), at = now(), lost = ids, plug = r.plug, blind = {r.cells[1]}, cells = r.cells,
                     rest = {table.unpack(r.cells, 2)}, ordered = 'all', foot = {x = foot.x, y = foot.y, z = foot.z}, shut_by = r.hatch, from = from}
     hold(lock_tiles(p, r.plug), ids, true)
-    B().save_projects(data)
+    B().save_projects(data, true)
     ensure()
     return out
 end
@@ -407,7 +407,7 @@ function start(x, y, z, dry_run, skip)
             for _, c in ipairs(lost) do ids[#ids + 1] = c.id end
             p.rescue_far = {stage = 'dig', since = now(), at = now(), lost = ids, plug = plan.plug, blind = plan.blind, rest = plan.rest,
                             cells = plan.cells, foot = {x = plan.foot.x, y = plan.foot.y, z = plan.foot.z}, from = {x = x, y = y, z = z}}
-            B().save_projects(data)
+            B().save_projects(data, true)
             say(('cavern well %d: a way up dug for %s, lost %d tiles off: %d steps, the last %d behind two barriers')
                 :format(p.id, called(lost[1]), w.d, #plan.cells, #plan.rest), p)
             ensure()
@@ -625,7 +625,7 @@ function beat()
     local was = mark()
     look(p, f)
     if mark() ~= was or STATE.unsaved then
-        if kept then Bm.watch_projects_save(STATE, data) else Bm.save_projects(data) end
+        if kept then Bm.watch_projects_save(STATE, data) else Bm.save_projects(data, true) end
     end
     return active(p), active(p) and (p.rescue_far.stage == 'break' or p.rescue_far.stage == 'open' or p.rescue_far.stage == 'closing')
 end

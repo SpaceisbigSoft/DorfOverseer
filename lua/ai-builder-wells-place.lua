@@ -998,7 +998,7 @@ function renew_well_dig(id, pri, dry_run)
                     :format(a.x, a.y, ez(p.z)), renewed = gone}
     end
     p.dig_pri, p.renewed = pri, (tonumber(p.renewed) or 0) + 1
-    save_projects(data)
+    save_projects(data, true)
     return {ok = true, priority = pri, renewed = gone, times = p.renewed,
             cause = okc and check and check.cause or nil}
 end

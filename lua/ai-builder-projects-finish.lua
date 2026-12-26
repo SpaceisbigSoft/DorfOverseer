@@ -99,7 +99,7 @@ function retarget_hall(id, target, dry_run)
         p.summary.guildhall = target.profession and target.profession:lower() or nil
         p.summary.deity_hf, p.summary.religion = target.deity_hf, target.religion
     end
-    save_projects(data)
+    save_projects(data, true)
     return out
 end
 
@@ -312,7 +312,7 @@ function prioritize_project(id, pri, dry_run, lower, hurry)
     end
     if lower and #cells == 0 and #way == 0 then
         p.dig_pri = pri
-        save_projects(data)
+        save_projects(data, true)
     end
     if #cells == 0 and #way == 0 then return {ok = false, rejected = true, error = 'nothing left to dig'} end
     if dry_run then return {ok = true, dry_run = true, tiles = #cells, way = #way, priority = pri} end
@@ -325,7 +325,7 @@ function prioritize_project(id, pri, dry_run, lower, hurry)
     n = n + nway
     if n == 0 then return {ok = false, error = 'the game took none of the tiles at the new priority'} end
     p.dig_pri = pri
-    save_projects(data)
+    save_projects(data, true)
     local okr, gone = pcall(renew_jobs, pri)
     return {ok = true, tiles = n, way = nway > 0 and nway or nil, priority = pri, renewed = okr and gone or 0}
 end
@@ -396,7 +396,7 @@ function unmark_project_dig(id, dry_run)
     -- (0.105.36 D3) tried: a way in's marker tile left after this counts as
     -- a missing step (next_step), so the way in can end
     p.unmark_tried = true
-    save_projects(data)
+    save_projects(data, true)
     if n == 0 then return {ok = false, error = 'none of the marker designations could be made real'} end
     return {ok = true, tiles = n, marked = #marked}
 end
@@ -431,7 +431,7 @@ function well_refused(data, p, results, qf_build)
     if okb and here then
         p.phase = 'furnish'
         p.furnish_started = {year = now_tick() // 403200, tick = now_tick() % 403200}
-        save_projects(data)
+        save_projects(data, true)
         return {ok = true, project_id = p.id, placed = results, note = 'the well stands there already'}
     end
     local okd, diag = pcall(well_diagnosis, a.x, a.y, p.z)
@@ -454,7 +454,7 @@ function well_refused(data, p, results, qf_build)
                 p.landing = {x = land.x, y = land.y}
                 p.gallery = type(p.gallery) == 'table' and p.gallery or {}
                 table.insert(p.gallery, {x = land.x, y = land.y})
-                save_projects(data)
+                save_projects(data, true)
                 return {ok = false, retry = true, project_id = p.id, placed = results, diagnosis = diag,
                         landing = p.landing,
                         error = ('the game would not put the well over the hole at %s yet: no floor beside it (%s); '
@@ -468,7 +468,7 @@ function well_refused(data, p, results, qf_build)
     -- 2. again a day later, WELL_REFUSALS_MAX times in all
     if p.well_refusals < WELL_REFUSALS_MAX then
         p.well_retry_at = now_tick() + WELL_RETRY_DAYS * 1200
-        save_projects(data)
+        save_projects(data, true)
         return {ok = false, retry = true, project_id = p.id, placed = results, diagnosis = diag,
                 refusals = p.well_refusals,
                 error = ('the game would not put the well over the hole at %s (%d of %d tries; %s): tried again in a day')
@@ -481,7 +481,7 @@ function well_refused(data, p, results, qf_build)
     p.refused = true
     p.cancelled_year = df.global.cur_year
     p.cancelled_tick = now_tick()   -- (0.105.47) a cavern well's cooldown counts from here (ai-well-safety)
-    save_projects(data)
+    save_projects(data, true)
     return {ok = false, project_id = p.id, placed = results, diagnosis = diag, refusals = p.well_refusals,
             error = ('the game would not place the well over the hole at %s (%d tries; %s)'):format(
                 where, p.well_refusals, diag.text)}
@@ -612,14 +612,14 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     if p.kind == 'hospital' and #cells_of(p, 'zone') > 0 and (tonumber(results.zone) or 0) < 1
             and (tonumber(p.zone_tries) or 0) + 1 < HOSPITAL_ZONE_TRIES then
         p.zone_tries = (tonumber(p.zone_tries) or 0) + 1
-        save_projects(data)
+        save_projects(data, true)
         return {ok = false, retry = true, project_id = id, placed = results,
                 error = ('the game did not take the hospital\'s zone (try %d of %d): asked again')
                     :format(p.zone_tries, HOSPITAL_ZONE_TRIES)}
     end
     p.phase = 'furnish'
     p.furnish_started = {year = now_tick() // 403200, tick = now_tick() % 403200}
-    local saved = save_projects(data)
+    local saved = save_projects(data, true)
     return {ok = true, project_id = id, placed = results,
             warning = (not saved) and 'not recorded' or nil}
 end
@@ -703,7 +703,7 @@ function finish_project(id, decor_only, stalled, give_up, drop, leave_planned)
     -- (merge32) a dug way in finishes from its dig (nothing to furnish)
     if p and p.kind == 'way_in' and p.phase == 'dig' then
         p.phase = 'done'
-        save_projects(data)
+        save_projects(data, true)
         return {ok = true, project_id = id, phase = 'done'}
     end
     if not p or p.phase ~= 'furnish' then
@@ -762,7 +762,7 @@ function finish_project(id, decor_only, stalled, give_up, drop, leave_planned)
     -- list until the walls are smooth enough to engrave.
     p.phase = #cells_of(p, 'engrave') > 0 and 'decorate' or 'done'
     if p.phase == 'decorate' then p.decorate_started = {year = now_tick() // 403200, tick = now_tick() % 403200} end
-    save_projects(data)
+    save_projects(data, true)
     -- (0.105.47, I7b) and again once its coffins stand: every tomb takes the fort's dead
     local burial
     if p.kind == 'tombs' then

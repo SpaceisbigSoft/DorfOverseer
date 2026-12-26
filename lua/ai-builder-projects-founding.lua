@@ -415,7 +415,7 @@ function cancel_project(id, unreached)
         p.unreached = true
         p.cancelled_year = df.global.cur_year
     end
-    save_projects(data)
+    save_projects(data, true)
     -- (layout B) a floor level's slots and hall are taken out of its floor (ai-builder-floorstore.lua)
     if p.floor and type(floor_release) == 'function' then pcall(floor_release, p) end
     -- (F1, verify V1) the level's dig undone after its floor's record let it go: the hub, hall

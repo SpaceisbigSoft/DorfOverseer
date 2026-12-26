@@ -247,7 +247,7 @@ function breaching(d, st, set_pieces, dry_run, sealed)
             closed = set_pieces(st, true, false).ok
             if closed then d.open_for = nil end
         end
-        U().site_put(C.SITE_KEY, d)
+        U().site_put(C.SITE_KEY, d, true)
         return {ok = true, stage = stage, why = off, shut = closed or nil}
     end
     if not shut then return nil end
@@ -262,7 +262,7 @@ function breaching(d, st, set_pieces, dry_run, sealed)
                 error = r.waits or r.error or 'the gate would not open for the diggers'}
     end
     d.open_for, d.opened_tick = 'build', now()
-    U().site_put(C.SITE_KEY, d)
+    U().site_put(C.SITE_KEY, d, true)
     C.watch_start()
     return {ok = true, stage = 'open_for_breach'}
 end

@@ -344,7 +344,7 @@ function state()
 end
 
 local HELD_MEMO = nil      -- (0.105.97) held_ids read once a second at most (each candidate asks); a save clears it
-local function save(d) HELD_MEMO = nil; pcall(U.site_put, SITE_KEY, d) end
+local function save(d) HELD_MEMO = nil; pcall(U.site_put, SITE_KEY, d, true) end
 
 -- --- rooms and doors (as ai-threats' moon cells) ----------------------------
 

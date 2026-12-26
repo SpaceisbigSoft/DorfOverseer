@@ -164,7 +164,7 @@ function floor_soil_rooms(project_id, dry_run)
     if not dry_run then
         p.soil_floors = type(p.soil_floors) == 'table' and p.soil_floors or {}
         for _, t in ipairs(tiles) do table.insert(p.soil_floors, t.x .. ',' .. t.y) end
-        save_projects(data)
+        save_projects(data, true)
     end
     return {ok = true, project_id = p.id, kind = p.kind, floors = placed, tiles = total,
             left = math.max(0, total - #tiles), elevation = ez(p.z), blocks_needed = #tiles,

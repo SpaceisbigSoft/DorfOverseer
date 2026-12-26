@@ -329,7 +329,7 @@ function GAME.forbid(x, y, z)
     return why
 end
 function GAME.load() local d = U().site_get(SITE_KEY, {}); return type(d) == 'table' and d or {} end
-function GAME.save(d) U().site_put(SITE_KEY, d) end
+function GAME.save(d) U().site_put(SITE_KEY, d, true) end
 function GAME.way() return U().site_get(CW().SITE_KEY, {}) end
 function GAME.way_status(way) return CW().status(way) end
 function GAME.say(text, bad)

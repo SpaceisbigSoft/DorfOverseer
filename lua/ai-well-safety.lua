@@ -839,7 +839,7 @@ function watch_once(data, cits)
             end
         end
     end
-    if own and res.changed then pcall(B.save_projects, data) end
+    if own and res.changed then pcall(B.save_projects, data, true) end
     return res
 end
 
@@ -873,7 +873,7 @@ local function tick()
         local data = (type(B.watch_projects) == 'function') and B.watch_projects(STATE) or B.load_projects()
         local r = watch_once(data)
         if r.changed or STATE.unsaved then
-            if type(B.watch_projects_save) == 'function' then B.watch_projects_save(STATE, data) else B.save_projects(data) end
+            if type(B.watch_projects_save) == 'function' then B.watch_projects_save(STATE, data) else B.save_projects(data, true) end
         end
         feet('watch', data)
         pcall(function() reqscript('ai-far-rescue').ensure(data) end)     -- (0.115) its timer again after a load
@@ -1004,7 +1004,7 @@ function step(dry_run)
     if not any then
         -- (r9, A4 24) only a column's traffic set back: nothing to watch
         if out.traffic_released then
-            if not dry_run then B.save_projects(data) end
+            if not dry_run then B.save_projects(data, true) end
             return out
         end
         return {ok = false, rejected = true, nothing_to_do = true, error = 'no cavern well to watch'}
@@ -1014,7 +1014,7 @@ function step(dry_run)
         out.advanced = r.advanced
         if r.changed then changed = true end
         out.watch_started = watch_start() or nil
-        if changed then B.save_projects(data) end
+        if changed then B.save_projects(data, true) end
     else
         for _, p in ipairs(data.list or {}) do
             if watched(p) then
@@ -1037,7 +1037,7 @@ function report(opts)
     local data = B.load_projects()
     local now = now_tick()
     local okb, book, stamped = pcall(book_of, data, now, {stamp = true, cooldown_days = opts.cooldown_days})
-    if okb and stamped then pcall(B.save_projects, data) end
+    if okb and stamped then pcall(B.save_projects, data, true) end
     local cits = citizens()
     local wells, todo = {}, {}
     local any = false

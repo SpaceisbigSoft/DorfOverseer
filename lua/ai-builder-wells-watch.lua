@@ -159,7 +159,7 @@ end
 
 if dfhack and dfhack.onStateChange then
     dfhack.onStateChange['ai-builder-wells-watch'] = function(sc)
-        if sc == SC_MAP_UNLOADED then SHAFT_WATCH, WATCH_PENDING = {on = false}, nil end
+        if sc == SC_MAP_UNLOADED then SHAFT_WATCH = {on = false} end
     end
 end
 
@@ -280,27 +280,22 @@ end
 WATCH_RELOAD = 1200
 function watch_projects(st)
     local gen, now = PROJECTS_GEN or 0, abs_now()
-    local due = WATCH_PENDING
-    if due and due.gen == gen then          -- a change either watcher could not save: both go on from it
-        st.pdata, st.pgen, st.ptick, st.unsaved = due.data, gen, now, true
-        return st.pdata
-    end
     if st.pdata and st.pgen == gen and now >= (st.ptick or 0) and now - (st.ptick or 0) < WATCH_RELOAD then
         return st.pdata
     end
-    st.pdata, st.pgen, st.ptick, st.unsaved = load_projects(), gen, now, nil
+    st.pdata, st.pgen, st.ptick, st.unsaved = load_projects(), gen, now, projects_held() or nil      -- (0.116) anybody's
     return st.pdata
 end
 function watch_projects_saved(st, data)
     st.pdata, st.pgen, st.unsaved = data, PROJECTS_GEN or 0, nil
 end
 -- (0.114) saved, and kept as the beat's copy. A save that failed: the copy stays (it says what was done) and
--- st.unsaved asks for the save again, of whichever watcher comes first (WATCH_PENDING), till somebody else saves.
+-- st.unsaved asks for the save again, of whichever watcher comes first. (0.116) Whoever else saves first writes it too
+-- (save_projects keep): before, theirs was read from the old record and ours was lost.
 function watch_projects_save(st, data)
-    local ok, r = pcall(save_projects, data)
+    local ok, r = pcall(save_projects, data, true)
     watch_projects_saved(st, data)
     if not ok or r == false then st.unsaved = true end
-    WATCH_PENDING = st.unsaved and {data = data, gen = st.pgen} or nil
     return not st.unsaved
 end
 

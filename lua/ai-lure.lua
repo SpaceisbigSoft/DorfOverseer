@@ -84,7 +84,7 @@ function load_state()
     return d
 end
 
-local function save_state(d) U.site_put(STATE_KEY, d) end
+local function save_state(d) U.site_put(STATE_KEY, d, true) end
 
 local function gates()
     local ok, G = pcall(reqscript, 'ai-gates')
