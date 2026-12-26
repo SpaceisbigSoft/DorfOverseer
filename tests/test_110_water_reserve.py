@@ -338,7 +338,7 @@ def _():
     assert stat(R).stage == "capping"
     on(R, G, bed, "capped")
     assert G.blds[f"{p.x},{p.y},{p.zw}"] is None and bed.W.peek(p.x, p.y, p.zw).shape == "FLOOR"
-    assert not U.KEEP_OFF["lake_cistern"]
+    assert U.KEEP_OFF["lake_cistern"], "(0.117) its room and tunnel stay full and open to the lake: nobody digs into them"
 
 
 @test("switched off while it fills: the gate is shut and stays shut, danger or none; on again it goes on (reviews 5, 4)")

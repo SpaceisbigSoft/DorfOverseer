@@ -329,6 +329,14 @@ local function forge_job(run, W, t)
     if j.done then return end
     -- (0.117) a fort with no fuel burns new: forbidden as it comes; only what a job had taken by then is fuel that was to be had
     j.fuel = j.fuel or 0
+    -- which forge works iron crafts: the magma forge's own, or another's
+    try(function()
+        for _, w in ipairs(df.global.world.buildings.other.WORKSHOP_MAGMA_FORGE) do
+            for _, job in ipairs(w.jobs) do
+                if job.job_type == df.job_type.MakeCrafts and job.flags.working then j.at_forge = j.at_forge or t end
+            end
+        end
+    end)
     each_item('BAR', function(it)
         if token(it):find('^COAL') and not it.flags.forbid then
             if it.flags.in_job then j.fuel = j.fuel + 1 end
@@ -357,6 +365,7 @@ end
 local function look_power(run, W, t)
     local st = W.load_state()
     local pw = st.works.power
+    if pw and pw.stage == 'retired' and not run.power then pw = nil end          -- (0.117: an older stack's)
     if not pw and st.works.pump.stage == 'done' and not st.works.pump.shut and (run.power_try or 0) <= t then
         run.power_try = t + 1200
         run.power = {asked = run.power and run.power.asked or t}
@@ -427,7 +436,7 @@ local function look(run)
             if tt and tt.liquid then n = n + 1 end
         end
         lk.tiles = math.max(lk.tiles, n)
-        if n > 0 and not lk.wet_at then lk.wet_at = t end
+        if n > 0 and not lk.wet_at then lk.wet_at, lk.gate = t, run.gate end      -- (0.117: the gate as it got wet)
         if lk.wet_at and not lk.shut_at and run.gate == 'closed' then lk.shut_at = t end
     end
 end
@@ -493,6 +502,8 @@ function stage(a, dry, T)
     local id = kind == 'magma' and 'magma:' .. (a.shop or 'MagmaForge') or kind
     local old = W.load_state().works[id]
     if old and old.stage ~= 'retired' then return reject('this fort has such a work under way already (' .. tostring(old.stage) .. ')') end
+    local power = a.power == true and W.load_state().works.power
+    if power and power.stage ~= 'retired' then return reject('this fort has a powered stack already (' .. tostring(power.stage) .. ')') end
     local opts = {shop = a.shop, forge = a.forge, pressure_step = a.pressure_step == true, plain = true}
     local at, why = find(kind, opts, high, a.power == true)
     if not at then return reject('works: ' .. why) end

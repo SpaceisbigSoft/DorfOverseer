@@ -98,12 +98,14 @@ def judged(tr, rule, final):
         after = (shut if is_int(shut) else tr.now) - wet
         if after > rule["shut_ticks"]:
             return "fail", [f"the gate {'was shut only' if is_int(shut) else 'still stood open'} {after} ticks after the leak was wet ({rule['shut_ticks']} allowed)"]
+        if lk.get("gate") == "closed" or is_int(shut) and stage not in ("held", "retired"):      # (0.117) shut for its dose, say: no answer to a leak
+            return "void", [f"the gate was shut for another reason than the leak ({said}): the watcher was not tried"]
         if not is_int(shut):
             return ("void", ["the leak came with the last look"]) if final else None
         if rule.get("done") and not done:
             return "fail", [f"it leaked before it was done ({said})"]
         return "pass", [f"{said}; the gate seen shut {after} ticks after the leak was wet, {lk.get('tiles')} tile(s) wet beside it, nobody in it"]
-    if rule.get("done") and not done and stage in ("held", "retired"):
+    if rule.get("done") and not lk and stage in ("held", "retired"):       # (0.117: done and then given up is given up)
         return "fail", [f"given up: {w.get('why') or 'no reason read'}"]
     if rule.get("leak"):
         if w.get("no_leak"):
@@ -154,6 +156,8 @@ def _job(tr, j, said, final):
     if is_int(j.get("done")):
         if j.get("fuel"):
             return "void", [f"{said}; the piece was made, but {j['fuel']} charcoal or coke lay free again: no proof"]
+        if not is_int(j.get("at_forge")):
+            return "void", [f"{said}; an iron craft was made, but nobody was seen at work on one at the magma forge"]
         return "pass", [f"{said}; an iron craft made on day {tr.day(j['done'])} with no fuel to be had"]
     return ("fail", [f"{said}; no piece was made at it in {tr.day():.0f} days"]) if final else None
 
@@ -181,7 +185,7 @@ def fake(name: str, play: str, zero, t: int) -> dict | None:
         out["power"] = {"stage": "running" if play == "pass" else "held", "why": "the windmill has not turned", "source": "windmill",
                         "cur": 40, "need": 34, "running": zero + 20 * DAY}
     if rule.get("job") and day >= 20:
-        out["job"] = {"asked": zero + 20 * DAY, "fuel": 0, "done": zero + 22 * DAY if play == "pass" and day >= 22 else None}
+        out["job"] = {"asked": zero + 20 * DAY, "fuel": 0, "done": zero + 22 * DAY if play == "pass" and day >= 22 else None, "at_forge": zero + 21 * DAY}
     if play == "void":
         return {**out, "broken": True, "error": "made up"}
     if rule.get("leak"):
@@ -190,7 +194,9 @@ def fake(name: str, play: str, zero, t: int) -> dict | None:
             shut = at + 200 if play == "pass" else None
             out["leak"] = {"at": at, "wet_at": at + 50, "shut_at": shut if shut and t >= shut else None, "tiles": 2}
             out["gate"] = "closed" if out["leak"]["shut_at"] else "open"
-            if not rule.get("done"):
+            if rule.get("done"):
+                out.update(stage="held", why="liquid got out")
+            else:
                 out.update(stage="held", why="liquid got out", stages={k: v for k, v in stages.items() if k != "done"})
     elif play == "fail" and day >= 6:
         out.update(stage="held", why="no water reached the farm room", stages={k: v for k, v in stages.items() if k != "done"})

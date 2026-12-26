@@ -126,10 +126,31 @@ steps, the levers and the watcher are the fort's own. Same command as every scen
 | `works_pump` (0.112) | a pool under the fort lifted by hand to 4/7, the fort dry | `pump_stack_on`, with the next |
 | `works_power` (0.112) | the same, then a wheel or a windmill: power over need for a day | |
 | `works_mist` (0.112) | the fort's own river falls through its hall; void where the fort finds no place | `mist_on` |
-| `works_goods` (0.112) | something made of twelve boulders of obsidian; glass counted beside it | |
+| `works_goods` (0.112) | something made of thirty boulders of obsidian, the fort's own goods forbidden (it orders none while it has two a head); glass counted beside it | |
 
 In each, nobody may die or stand in deep water or magma. A scene whose pool finds no rock is void, not failed. Play them
 from spring to autumn: `works_moat` is refused in winter.
+
+## Which save each scene needs (0.117)
+
+Read from fort B's reports of the seventh game (region4, year 257, 99 citizens): Cavern1 known, its lake 4,446 tiles at level
+135-136, 25 levels under the lowest fort floor (161); the brook 104 tiles off and 10 levels down; no sand; over the magma sea
+only single tiles of magma. "Can" = nothing known stands against it; whether the ground allows it the scene says in its first minute.
+
+| Scene | Needs | Fort B |
+|---|---|---|
+| `reserve`, `reserve_beasts`, `reserve_low`, `reserve_destroyer` | a grown fort 3-60 levels over a fresh cavern lake, rock beside the lake | **can**; `gauntlet --dangers water` builds one for three, `reserve_beasts` apart |
+| `works_irrigation`, `works_irrigation_leak`, `works_step` | whole rock or soil a level under a fort floor (own pool) | **can** (a farm room was given up there once; after a second one none is begun) |
+| `works_moat` | nine by nine tiles of flat open ground by a gate, 40 days before winter (own pool) | can, if its woods leave such a place |
+| `works_magma`, `works_forge`, `works_forge_leak`, `works_job` | whole rock 3-9 levels under the lowest floor (own magma) | **can** |
+| `works_pump`, `works_power` | whole rock under the lowest floor (own pool); power: wind or a river | can; power: void or fail where no wind blows |
+| `works_goods` | a craftsdwarf's shop | can: obsidian only, no sand for glass |
+| `works_mist` | a brook or river 2-40 levels over a hall, within reach | **no**: no way through whole rock from the brook. Waits for the owner's brook embark |
+
+`water_brook_on` has no scene of its own and `works_moat` tries no other bank (its pool is the river): both, and glass, a wheel on a
+river, a real moat and a real volcano's forge, wait for the owner's embark saves.
+
+(0.117) In `reserve` the bench digs what the AI marks (B's five miners left 36 tiles undug for 99 days), as the works' bench does.
 
 ## The pump stack (0.112, release 8.3)
 

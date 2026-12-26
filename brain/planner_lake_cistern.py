@@ -142,7 +142,10 @@ def reserve_off(s: dict, ctx, proposals: list, notes: list) -> None:
     """Switched off (the reserve alone, or the whole feature: its `off` hook): its gate shut, and kept so by the game's
     side. An open one, or one that may open again by itself."""
     r = _row(s)
-    if r.get("stage") and "error" not in r and (r.get("gate") == "open" or (r["stage"] == "filling" and not r.get("off"))):
+    if r.get("stage") in ("filling", "drain", "done") and "error" not in r and r.get("gate") == "none" and r.get("sealed") is not True:
+        proposals.append(Proposal(RULE, {"type": "lake_cistern", "close": True},      # (0.117) no gate, no wall: its shaft is a way up
+                                  "the reserve beside the cavern lake is switched off and its gate is gone: its well is closed", 2))
+    elif r.get("stage") and "error" not in r and (r.get("gate") == "open" or (r["stage"] == "filling" and not r.get("off"))):
         proposals.append(Proposal(RULE, {"type": "lake_cistern", "close": True},
                                   "the reserve beside the cavern lake is switched off: its gate is shut", 2))
     elif "error" not in r and (r.get("stage") in ("down", "wall", "unwall", "capping") or r.get("stage") == "floor" and isinstance(r.get("depth"), int)):

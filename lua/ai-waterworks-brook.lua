@@ -43,7 +43,8 @@ function brook_reset() trials_left = TRIAL_TRIES end
 -- The trial
 ---------------------------------------------------------------------------
 
--- the highest level of the water that hangs together with this tile (never by a diagonal: pressure passes none)
+-- the highest level of the water that hangs together with this tile (never by a diagonal: pressure passes none), and
+-- (0.117) whether all of it was looked at: a body too big for that may stand higher where nobody looked
 function water_top(src)
     local seen, todo, top, n = {[key(src.x, src.y, src.z)] = true}, {src}, src.z, 0
     while #todo > 0 and n < HEAD_TILES do
@@ -59,7 +60,7 @@ function water_top(src)
             end
         end
     end
-    return top
+    return top, #todo == 0
 end
 
 local FALLS = {EMPTY = true, STAIR_DOWN = true, STAIR_UPDOWN = true, RAMP_TOP = true}
@@ -112,7 +113,12 @@ function works_trial(p)
     if not src then return nil end
     local top, stands
     if p.kind == 'moat' then top = math.max(p.pressure_top or src.z, src.z)
-    else stands = water_top(src); top = math.max(src.z, stands - 1) end
+    else
+        local whole
+        stands, whole = water_top(src)
+        if not whole then return ('the trial: its water is too big to look at whole (over %d tiles): how high it stands is not known'):format(HEAD_TILES), false end
+        top = math.max(src.z, stands - 1)
+    end
     local function at(c) return (' at x%d y%d, elevation %d'):format(c.x, c.y, ez(c.z)) end
     local s, bad = trial_run(p, src, top, true)
     if bad then return 'the trial: with its gate shut the water would still come out' .. at(bad), top > src.z end
@@ -292,8 +298,9 @@ local function beat_one(id, wk, S, t, save)
         return WATCH_TICKS.open
     end
     S.from[id] = nil
-    if wk.stage ~= 'filling' and wk.stage ~= 'done' then return WATCH_TICKS.idle end
-    if m == 'closed' then return wk.stage == 'filling' and WATCH_TICKS.run or WATCH_TICKS.idle end
+    -- (0.117) while the workshops are built over it too: the gate stands open then, for days, and nobody looked
+    if wk.stage ~= 'filling' and wk.stage ~= 'finishing' and wk.stage ~= 'done' then return WATCH_TICKS.idle end
+    if m == 'closed' then return wk.stage ~= 'done' and WATCH_TICKS.run or WATCH_TICKS.idle end
     local lk = works_leak(p, wk)
     if lk then
         S.from[id] = t
@@ -305,7 +312,7 @@ local function beat_one(id, wk, S, t, save)
         log_line(id .. ': ' .. wk.why)
         return WATCH_TICKS.open
     end
-    if wk.stage == 'filling' then
+    if wk.stage == 'filling' or p.kind == 'magma' then
         local c = in_it(p)
         if c then
             S.from[id] = t
