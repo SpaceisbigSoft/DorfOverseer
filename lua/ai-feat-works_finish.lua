@@ -8,6 +8,7 @@ PART_VERSION = '0.110.0'
 --
 --   at(x, y, z)      the work whose plan holds this tile, or nil (ai-builder tile_taken, ai-siege tile: no room, shop,
 --                    lever, pile or zone goes there). Kept until a work's record is saved again (forget)
+--   known()          (0.114) was all of it read?
 --   boxes()          the same ground as boxes with one tile of rock round it, a plan's water must not be dug open
 --                    (ai-builder level_areas and every search for a level, a field, a yard)
 --   rank(x, y, z)    2 for a work's tile, 1 for one of a work that stands still, else nil (ai-feat-dig_crew hands
@@ -123,6 +124,12 @@ end
 function at(x, y, z)
     local ok, t = pcall(function() return ground().tiles[key(x, y, z)] end)
     return ok and t and t.id or nil
+end
+
+-- (0.114) false: a work's ground could not be read, or is not kept: what `at` answers is no proof that a tile is nobody's
+function known()
+    local ok, g = pcall(ground)
+    return ok and is_on() and #g.unread == 0
 end
 
 function rank(x, y, z)

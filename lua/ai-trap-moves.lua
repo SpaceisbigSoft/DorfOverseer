@@ -2,13 +2,13 @@
 -- ai-trap-moves (0.114): a trap that struck in a siege some of the enemy got away from stands elsewhere before the next.
 --
 -- DF 53: whoever got away remembers the traps he saw spring; one taken down and built anew is new to them (the wiki's Siege
--- page). Only the AI's own traps behind its gates, as it places them from now on (KEY: {["x,y,z"] = {id, e, kind}}): those of a
+-- page). Only the AI's own traps behind its gates, as it places them from now on (KEY: {["x,y,z"] = {id, e, kind, to (where its new one stands)}}): those of a
 -- kill zone, a lane or a second line have their one place, and the player's are his.
 --
 --   placed(id, pos, kind)     ai-gates' place_traps: one of ours, behind entrance `id`
 --   note()                    from the `defence` report while invaders are about: which of ours are sprung now
 --   move(n, dry)              between sieges: n of those at another free tile behind the same gate; the new one ordered first,
---                             then the old one taken down. One that holds somebody, or waits for a mechanic, stays for now
+--                             the old one taken down at a later asking, when the new one is built and armed. One that holds somebody, or waits for a mechanic, stays for now
 --   report()                  {ours, sprung, held (traps with somebody in the cage), moved}
 
 local U = reqscript('ai-util')
@@ -105,12 +105,42 @@ function note()
     if new then GAME.save(d) end
 end
 
+-- The new one stands, armed, with nothing to be done at it, and the old one holds nobody: the old one is taken down now.
+-- Until then it stays (0.114 review: a new one that waits for a mechanism is no trap). Answers how many still wait
+local function swap(d, dry, done)
+    local wait, old = 0, {}
+    each(d, function(k, row, p, r)
+        if not row.to then return end
+        local new, to = d.traps[row.to], nil
+        if new then
+            local x, y, z = row.to:match('^(%-?%d+),(%-?%d+),(%-?%d+)$')
+            to = {x = tonumber(x), y = tonumber(y), z = tonumber(z)}
+        end
+        local now = to and GAME.at(to)
+        if not now or now.id ~= new.id then               -- (the new one is gone: another place)
+            if not dry then row.to, d.dirty = nil, true end
+            return
+        end
+        if not now.built or now.out or now.busy or now.holds or r.holds or r.out or r.busy then wait = wait + 1 return end
+        if not dry then
+            if not GAME.take_down(r) then wait = wait + 1 return end
+            d.traps[k] = nil
+            old[k], d.moved, d.dirty = true, (d.moved or 0) + 1, true
+        end
+        table.insert(done, {from = p, to = to, kind = row.kind})
+    end)
+    if next(old) then d.old = old end                     -- (not back to where the last ones stood)
+    return wait
+end
+
 function move(n, dry)
     local d, done, why, was = GAME.load(), {}, nil, {}
+    local wait, ordered = swap(d, dry, done), 0
     for k, row in pairs(d.traps) do if row.sprung then was[k] = true end end
     for k in pairs(d.old or {}) do was[k] = true end
+    local at = nil
     each(d, function(k, row, p, r)
-        if not row.sprung or #done >= math.min(STEP, n or STEP) then return end
+        if not row.sprung or row.to or wait + ordered >= math.min(STEP, n or STEP) then return end
         if r.holds then why = why or 'somebody is still in it' return end
         if r.out or r.busy or not r.built then why = why or 'it waits for a mechanic' return end
         local best, bd
@@ -124,19 +154,20 @@ function move(n, dry)
             if not ok then why = why or tostring(no):sub(1, 80) return end
             local new = GAME.at(best)
             if not new then why = why or 'the new one was not found' return end
-            GAME.take_down(r)
-            d.traps[k] = nil
             d.traps[kk(best)] = {id = new.id, kind = row.kind, ex = row.ex, ey = row.ey, ez = row.ez}
-            d.old, d.moved = {[k] = true}, (d.moved or 0) + 1       -- (not back to where the last one stood)
-            GAME.save(d)
+            row.to, d.dirty = kk(best), true
         end
         was[k], was[kk(best)] = true, true
-        table.insert(done, {from = p, to = best, kind = row.kind})
+        ordered = ordered + 1
+        at = at or {to = best, from = p}
     end)
-    if #done == 0 then
-        return {ok = false, rejected = true, error = why or 'none of the traps behind the gates was sprung'}
+    if d.dirty then d.dirty = nil; GAME.save(d) end
+    if #done == 0 and ordered == 0 then
+        return {ok = false, rejected = true, error = wait > 0 and 'the new one is not ready yet: the old one stays till then'
+                or why or 'none of the traps behind the gates was sprung'}
     end
-    return {ok = true, dry_run = dry or nil, moved = #done, at = done[1].to, from = done[1].from, why = why}
+    at = at or done[1]
+    return {ok = true, dry_run = dry or nil, moved = #done, ordered = ordered, at = at.to, from = at.from, why = why}
 end
 
 function report()

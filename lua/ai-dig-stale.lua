@@ -16,11 +16,15 @@ PART_VERSION = '0.110.0'
 --             {at, first = true}: the jobs in reach "do now" (ai-feat-donow, class digs)
 --   move(id)  a defence work given another place
 --   low(tiles)   make-work digging marked at LOW, after all that is wanted
--- A channel, and a patch by water or warm stone, is only told: they have rules of their own.
+-- A channel, and a patch by water or warm stone, is only told: they have rules of their own. Before anything is changed
+-- every tile of the patch is looked at, not only the NEAR_MAX of the report, and whose each one is. A defence work's
+-- digging beside a project's or a water work's is a patch of its own; any other tile that touches theirs counts as theirs.
 
 KEY = 'ai-overseer/dig-stale'
 DAY = 1200
 ROW_DAYS, ROWS_MAX = 3, 12
+LOOK_OURS, LOOK_OTHERS = 60, 6 -- patches looked at for the rows: those something could be done about (till there are enough), and the others
+KEEP_OTHERS = 4                -- rows kept for what is only told
 SAVED_MAX = 40
 TILES_MAX = 5000
 NEAR_MAX = 60                  -- tiles in reach looked at for warm or damp stone
@@ -36,7 +40,7 @@ local function B() return reqscript('ai-builder') end
 local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
 local function reject(why) return {ok = false, rejected = true, error = why} end
 
-S = S or {}                    -- tick, tile = {key -> patch id}, since = {patch id -> tick}, patches = {...}
+S = S or {}                    -- tick, tile = {key -> patch id}, since = {patch id -> tick}, patches = {...}, holds = {key -> {id, tick}}
 
 -- == the game (tests replace these) ==
 
@@ -92,11 +96,18 @@ function GAME.wall(x, y, z) local t = B().tile_info(x, y, z) return t == nil or 
 function GAME.home() return reqscript('ai-defence-audit').home_group() end
 function GAME.reach(t, home) return reqscript('ai-feat-dig_crew').in_reach({x = t.x, y = t.y, z = t.z, kind = t.kind}, home) end
 -- does DF call digging off here: warm, or water or an aquifer beside it?
-function GAME.bad_rock(x, y, z)
-    local t = B().tile_info(x, y, z)
-    if t and (t.warm or t.aquifer) then return true end
+-- (one that can't be read: yes). seen: what was read already, for many tiles in one go
+function GAME.bad_rock(x, y, z, seen)
+    seen = seen or {}
+    local function info(a, b, c)
+        local k = key(a, b, c)
+        if seen[k] == nil then seen[k] = B().tile_info(a, b, c) or false end
+        return seen[k]
+    end
+    local t = info(x, y, z)
+    if not t or t.warm or t.aquifer then return true end
     for dz = -1, 1 do for dy = -1, 1 do for dx = -1, 1 do
-        local n = B().tile_info(x + dx, y + dy, z + dz)
+        local n = info(x + dx, y + dy, z + dz)
         if n and (n.liquid or n.aquifer) then return true end
     end end end
     return false
@@ -116,11 +127,11 @@ function GAME.fenced(x, y, z)
     end
     return n > 0
 end
--- whose tile: {key = id}
+-- whose tile: {key = id}, and true when a project's could not be read
 function GAME.owners()
     local out = {}
     pcall(function() for _, c in ipairs(defence_cells()) do out[key(c.x, c.y, c.z)] = 'defence:' .. c.id end end)
-    pcall(function()
+    local ok = pcall(function()
         local b = B()
         for _, p in ipairs(b.load_projects().projects or {}) do
             if p.phase == 'dig' then
@@ -132,9 +143,15 @@ function GAME.owners()
             end
         end
     end)
-    return out
+    return out, not ok
 end
 function GAME.work_at(x, y, z) return reqscript('ai-feat-works_finish').at(x, y, z) end
+-- the water works' ground read afresh: false when a part of it could not be
+function GAME.works_known()
+    local W = reqscript('ai-feat-works_finish')
+    W.forget()
+    return W.known()
+end
 function GAME.renew(at, n) return B().renew_dig_at(at, n) end
 function GAME.let_go(job) local w = dfhack.job.getWorker(job) return w and U.drop_job(w) end
 function GAME.first(jobs) return reqscript('ai-feat-donow').want('digs', jobs, {whole = true}) end
@@ -185,6 +202,11 @@ end
 local NEXT = {{0, 0, 1}, {0, 0, -1}}
 for dx = -1, 1 do for dy = -1, 1 do if dx ~= 0 or dy ~= 0 then table.insert(NEXT, {dx, dy, 0}) end end end
 
+local function defence(of) return of ~= nil and of:find('^defence:') ~= nil end
+-- another's: a project's or a water work's, which have a watch of their own
+local function theirs(of) return of ~= nil and not defence(of) end
+local function apart(a, b) return defence(a.of) and theirs(b.of) or defence(b.of) and theirs(a.of) end
+
 local function read()
     local all, order = {}, {}
     local function put(x, y, z, kind, marker, n)
@@ -215,6 +237,14 @@ local function read()
         if a.y ~= b.y then return a.y < b.y end
         return a.x < b.x
     end)
+    local owners, unread = {}, false
+    if #order > 0 then owners, unread = GAME.owners() end
+    for _, k in ipairs(order) do
+        local t = all[k]
+        local w = GAME.work_at(t.x, t.y, t.z)
+        t.of = w and 'work:' .. w or owners[k]
+    end
+    S.unread = unread or nil
     return all, order, full
 end
 
@@ -222,7 +252,16 @@ function scan()
     local now = GAME.tick()
     local all, order, full = read()
     local was, since, dug = S.tile or {}, S.since or {}, {}
-    if S.tick and now < S.tick then was, since, S.tile = {}, {}, nil end          -- (an older save)
+    if S.tick and now < S.tick then was, since, S.tile, S.holds = {}, {}, nil, nil end          -- (an older save)
+    local holds = {}                                 -- since when the same job has been in somebody's hands
+    for _, k in ipairs(order) do
+        local t, h = all[k], (S.holds or {})[k]
+        if t.held then
+            holds[k] = h and h.id == t.job.id and h or {id = t.job.id, tick = now}
+            t.long = now - holds[k].tick >= DAY
+        end
+    end
+    S.holds = holds
     if not S.tile then
         since, was = {}, {}
         for i, r in ipairs(GAME.load().patches or {}) do
@@ -253,7 +292,7 @@ function scan()
                 end
                 for _, d in ipairs(NEXT) do
                     local k = key(t.x + d[1], t.y + d[2], t.z + d[3])
-                    if all[k] and not tile[k] then tile[k] = id; table.insert(q, all[k]) end
+                    if all[k] and not tile[k] and not apart(t, all[k]) then tile[k] = id; table.insert(q, all[k]) end
                 end
             end
             if moved then p.since = now end
@@ -271,7 +310,7 @@ function scan()
     if sig ~= S.sig and (sig ~= '' or S.sig ~= nil) and GAME.save({patches = keep}) ~= false then S.sig = sig end
 end
 
-local function row(p, owners, home)
+local function row(p, home, seen)
     local r = {at = p.at, tiles = #p.tiles, days = (S.tick - p.since) // DAY, near = 0, jobs = 0, held = 0}
     local marker, looked, sound, channel = 0, 0, 0, 0
     r.x, r.y, r.z = p.tiles[1].x, p.tiles[1].y, p.tiles[1].z
@@ -281,14 +320,11 @@ local function row(p, owners, home)
         if t.held then r.held = r.held + 1 end
         if t.kind == 'Channel' then channel = channel + 1 end
         r.pri = math.min(r.pri or 9, t.pri)
-        if not r.of then
-            local w = GAME.work_at(t.x, t.y, t.z)
-            r.of = owners[t.k] or w and 'work:' .. w or nil
-        end
+        if not r.of or theirs(t.of) and not theirs(r.of) then r.of = t.of end
         if looked < NEAR_MAX and home and home ~= 0 and GAME.reach(t, home) then
             looked = looked + 1
             if looked == 1 then r.x, r.y, r.z = t.x, t.y, t.z end          -- (where its digging would begin)
-            if not GAME.bad_rock(t.x, t.y, t.z) then sound = sound + 1 end
+            if not GAME.bad_rock(t.x, t.y, t.z, seen) then sound = sound + 1 end
         end
     end
     r.near, r.channel = looked, channel > 0 or nil
@@ -301,6 +337,21 @@ local function row(p, owners, home)
     return r
 end
 
+-- could anything be done about it: a defence work's, nobody's, or only told (another's, marks alone, a channel)
+local function class(p)
+    local def, marker = false, true
+    for _, t in ipairs(p.tiles) do
+        if theirs(t.of) or t.kind == 'Channel' then return 'told' end
+        def, marker = def or defence(t.of), marker and t.marker
+    end
+    return marker and 'told' or def and 'defence' or 'nobody'
+end
+-- does brain/dig_stale.py _ask do something about such a row?
+local function helped(r)
+    if r.cause == 'unreached' or r.cause == 'stone' then return defence(r.of) end
+    return (r.cause == 'waits' or r.cause == 'no_job' or r.cause == 'taken') and r.pri < LOW - 1 and not r.wet
+end
+
 function rows()
     local now = GAME.tick()
     if not S.tick or now < S.tick or now - S.tick >= DAY then scan(); S.rows = nil end
@@ -309,8 +360,30 @@ function rows()
     for _, p in ipairs(S.patches) do if S.tick - p.since >= ROW_DAYS * DAY then table.insert(old, p) end end
     table.sort(old, function(a, b) if a.since ~= b.since then return a.since < b.since end return #a.tiles > #b.tiles end)
     if #old > 0 then
-        local owners, home = GAME.owners(), GAME.home()
-        for i = 1, math.min(#old, ROWS_MAX) do table.insert(out, row(old[i], owners, home)) end
+        -- the refuge's first, then what is nobody's; what is only told gets the places it is kept and those left over
+        local home, seen, ours, others, first, rest = GAME.home(), {}, {}, {}, {}, {}
+        for _, own in ipairs({true, false}) do
+            for _, p in ipairs(old) do
+                local c = class(p)
+                if c == (own and 'defence' or 'nobody') then table.insert(ours, p) elseif own and c == 'told' then table.insert(others, p) end
+            end
+        end
+        local function look(l, most)
+            for i = 1, math.min(#l, most) do
+                if #first >= ROWS_MAX then return end
+                local r = row(l[i], home, seen)
+                table.insert(helped(r) and first or rest, {r = r, since = l[i].since, n = #first + #rest})
+            end
+        end
+        look(others, LOOK_OTHERS)
+        look(ours, LOOK_OURS)
+        local function by_age(a, b) if a.since ~= b.since then return a.since < b.since end return a.n < b.n end
+        table.sort(rest, by_age)
+        local pick, kept = {}, math.max(ROWS_MAX - #first, math.min(#rest, KEEP_OTHERS))
+        for i = 1, math.min(#first, ROWS_MAX - math.min(#rest, KEEP_OTHERS)) do table.insert(pick, first[i]) end
+        for i = 1, math.min(#rest, kept) do table.insert(pick, rest[i]) end
+        table.sort(pick, by_age)
+        for _, v in ipairs(pick) do table.insert(out, v.r) end
     end
     S.rows = out
     return out
@@ -321,14 +394,26 @@ end
 function act(a)
     local n = a.pri ~= nil and math.tointeger(tonumber(a.pri)) or nil
     if type(a.at) ~= 'string' or not (a.first == true or n and n >= 1 and n <= 7) then return reject('dig_stale needs at, and pri 1-7 or first') end
+    local known = select(2, pcall(GAME.works_known)) == true
     scan()
     S.rows = nil
     local p = S.patches[S.tile[a.at] or 0]
     if not p then return reject('nothing is marked for digging there any more') end
-    local r = row(p, GAME.owners(), GAME.home())
-    if r.of and not r.of:find('^defence:') then return reject('that digging has a watch of its own (' .. r.of .. ')') end
+    if not known or S.unread then return reject('whose digging it is could not be read: left alone') end
+    if S.tick - p.since < ROW_DAYS * DAY then return reject('it is being dug again') end
+    local seen = {}
+    local r = row(p, GAME.home(), seen)
+    if theirs(r.of) then return reject('that digging has a watch of its own (' .. r.of .. ')') end
     if r.channel or r.wet then return reject('a channel, or stone by water or magma: left to its own rules') end
     if r.cause ~= 'waits' and r.cause ~= 'no_job' and r.cause ~= 'taken' then return reject('no level helps it: ' .. tostring(r.cause or 'the way there could not be read')) end
+    if n and r.pri < n then return reject('it goes sooner already (level ' .. r.pri .. ')') end
+    local long = false
+    for _, t in ipairs(p.tiles) do
+        long = long or t.long
+        local okb, bad = pcall(GAME.bad_rock, t.x, t.y, t.z, seen)
+        if not okb or bad ~= false then return reject('a tile of it lies by water or magma, or could not be read: left to its own rules') end
+    end
+    if r.held > 0 and not long then return reject('a miner has just taken it') end
     local out = {ok = true, dry_run = a.dry_run == true or nil, tiles = r.tiles, cause = r.cause, pri = n}
     if a.first == true then
         local jobs, home = {}, GAME.home()
@@ -350,7 +435,7 @@ function act(a)
     if r.cause == 'taken' then
         out.freed = 0
         for _, t in ipairs(p.tiles) do
-            if t.held and select(2, pcall(GAME.let_go, t.job)) == true then out.freed = out.freed + 1 end
+            if t.long and select(2, pcall(GAME.let_go, t.job)) == true then out.freed = out.freed + 1 end
         end
     end
     out.renewed = GAME.renew(at, n)

@@ -156,6 +156,7 @@ g.bad_rock = function() return G.bad == true end
 g.fenced = function() return G.fence == true end
 g.owners = function() return G.owners or {} end
 g.work_at = function() return nil end
+g.works_known = function() return G.unread ~= true end
 g.renew = function(at, n) local c = 0 for _ in pairs(at) do c = c + 1 end table.insert(G.renewed, {c, n}) return c end
 g.let_go = function() return true end
 g.first = function(jobs) G.firsts = #jobs return {first = #jobs} end
@@ -226,6 +227,8 @@ def _():
 def _():
     lua, G, E_ = world()
     lua.execute(HALL)
+    E_.rows()
+    days(lua, G, E_, 5)
     act = lambda s: back(E_.act(lua.eval("{at = '10,5,3', " + s + "}")))
     assert act("pri = 3, dry_run = true")["ok"] and not dict(G.lvl)
     r = act("pri = 3")

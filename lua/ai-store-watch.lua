@@ -153,6 +153,12 @@ local function book_of(P, name, t)
     end
     return p
 end
+-- another day than its book's: that one is closed, before anything is written on it
+local function roll(p, t)
+    if not p.at or p.at > t or p.today.day == t // DAY then return end
+    p.last, p.today = p.today, fresh(t // DAY, p.have or 0)
+    DIRTY = true
+end
 -- written on the day and on the whole
 local function note(p, f) f(p.today); f(p.total) end
 local function came(p, how, n) note(p, function(d) add(d.came, how, n) end) end
@@ -201,6 +207,7 @@ end
 function ordered(b, it, job, kind, units)
     local t, w = GAME.tick(), try(GAME.where, it.id) or {}
     local p = book_of(b.id, tostring(b.name or ''), t)
+    roll(p, t)
     books().loads[tostring(job.id)] = {it = it.id, p = b.id, k = kind, n = units, at = t, from = w.pile_id, claim = try(GAME.claim, it.id)}
     note(p, function(d) d.asked = d.asked + 1 end)
     DIRTY = true
@@ -282,11 +289,6 @@ local function look_pile(P, t, alarm, here)
     if first then
         p.today.start, p.total.start, p.today.day = have, have, t // DAY
     else
-        if p.today.day ~= t // DAY then
-            p.last = p.today
-            p.today = fresh(t // DAY, p.have or 0)
-            DIRTY = true
-        end
         local grew, less = 0, {}
         for id, r in pairs(seen) do
             local was = p.seen[id]
@@ -331,6 +333,7 @@ function look()
     local t, alarm, now, list = GAME.tick(), GAME.alarm(), {}, GAME.piles()
     if #list == 0 and next(books().piles) == nil then return false end
     for _, P in ipairs(list) do P.has = GAME.contents(P.b); now[P.id] = P end
+    for _, p in pairs(books().piles) do roll(p, t) end
     local here = look_loads(t, alarm, now)
     for _, P in ipairs(list) do look_pile(P, t, alarm, here[P.id]) end
     HAND = {}
