@@ -30,6 +30,7 @@ REDIGS_MAX = 6                 -- its marks taken back so often: given up
 TRIES_MAX = 4                  -- a piece the game would not place so often: left out (given up when it must stand)
 PIECES_STEP = 6
 MECHANISMS = 3                 -- a lever's one, its link's two
+BEDS_AFTER = 3                 -- the refuge's step with its piles: beds and dormitory come after
 BEAT, CALM_BEAT = 25, 200
 NEAR_BRIDGE = 12               -- a danger so near the refuge's bridge: up, whoever is out
 LET_IN = 25                    -- ...none within this: down for one left outside
@@ -452,6 +453,12 @@ function step(kind, spot, opts, dry)
         if not w.done and not dry then w.done = GAME.tick(); save(d) end
         if kind == 'refuge' then return feed(w, L, dry) end
         return {ok = false, rejected = true, nothing_to_do = true, stage = 'done', error = 'it stands'}
+    end
+    -- (0.113) its bridge and piles stand, only beds are missing: filled meanwhile (the fourth game: 16 days lost to them)
+    if kind == 'refuge' and j.stage == 'build' and j.phase > BEDS_AFTER and w.linked_seen and not dry then
+        local ok, f = pcall(feed, w, L)
+        d = load(); w = d.works[id] or w
+        if j.wait and ok and (f.made or 0) > 0 then return {ok = true, stage = 'feed', made = f.made, why = f.why, wait = j.wait} end
     end
     if j.wait then
         if not dry then save(d) end
@@ -992,7 +999,7 @@ function report()
         local r = {id = id, kind = w.kind, spot = w.spot, x = w.at.x, y = w.at.y, z = w.site.z or w.site.bridge and w.site.bridge.z,
                    days = math.max(0, (t - (w.since or t)) // DAY), given_up = w.given_up, moves = w.moves, linked = w.linked_seen == true or nil, taken_down = w.downs}
         if ok then
-            r.state, r.stage, r.wait = j.stage == 'done' and 'ready' or 'building', j.stage, j.wait
+            r.state, r.stage, r.wait, r.phase = j.stage == 'done' and 'ready' or 'building', j.stage, j.wait, j.phase
             r.mechanisms = (j.stage == 'link' and 2) or (j.stage == 'build' and j.pieces and L.lever and not w.linked_seen and MECHANISMS) or nil
             r.wants = j.pieces and j.pieces[1].n or j.waits_for and j.waits_for.n or nil
         else r.state, r.wait = 'unread', tostring(j):sub(1, 120) end

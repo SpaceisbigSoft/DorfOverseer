@@ -134,7 +134,7 @@ def _():
     assert j.job_type == 1 and j.item_subtype == 13 and j.pos.z == 90, "the game's own job: its tile, its labour"
     tiles = {(f.W.jobs[i].pos.x, f.W.jobs[i].pos.y) for i in range(1, 9)}
     assert len(tiles) == 8, "no two loads for one tile"
-    assert f.d.storage.max_barrels == 4
+    assert f.d.storage.max_barrels == 0 and f.m.storage.max_barrels == 4, "(0.113) no empty barrel in the drink's pile"
     r = f.fill()
     assert r["made"] == 0 and r["heading"] == 8 and "4 load(s) on their way" in r["why"], r
     days = 0
@@ -292,17 +292,17 @@ def ready_row(**kw):
                  "empty": "drink 0 of 208: 4 load(s) on their way, 0 in hand"}, **kw)
 
 
-@test("bench(): a refuge that stands and is not filled in 28 days is given up, and names its piles; filled in time it is ready")
+@test("bench(): a refuge that stands and is not filled in 14 days is given up, and names its piles; filled in time it is ready")
 def _():
     s = BS.Scene()
     s.X.works = s.g.to([ready_row()])
     got = s.py(s.X.ops.bench())["refuge"]
     assert got["state"] == "building" and got["why"].startswith("0 drink and 0 meals for 49: drink 0 of 208"), got
-    s.W.run(27 * DAY)
+    s.W.run(13 * DAY)
     assert s.py(s.X.ops.bench())["refuge"]["state"] == "building"
     s.W.run(2 * DAY)
     got = s.py(s.X.ops.bench())["refuge"]
-    assert got["state"] == "stuck" and got["fail"] is True and "not filled in 28 days: 0 drink and 0 meals for 49" in got["why"], got
+    assert got["state"] == "stuck" and got["fail"] is True and "not filled in 14 days: 0 drink and 0 meals for 49" in got["why"], got
     s.X.works = s.g.to([ready_row(drink=200, meals=100)])
     s.W.run(200)
     assert s.py(s.X.ops.bench())["refuge"]["state"] == "ready"
@@ -348,7 +348,7 @@ def _():
         e.xyz2pos, e.df = W.A.xyz2pos, W.A.df
         e.dfhack = {items = {moveToGround = function(it, p) it.inside, it.pos = nil, p return true end}}
         e.reqscript = function(n) if n == 'ai-defence-audit' then return W.A end
-            if n == 'ai-defence-works' then return {report = function() return {works = {{kind = 'refuge', state = W.stands and 'ready' or 'building', want_drink = 80, want_meals = 40,
+            if n == 'ai-defence-works' then return {GAME = {load = function() return {} end}, report = function() return {works = {{kind = 'refuge', state = W.stands and 'ready' or 'building', want_drink = 80, want_meals = 40,
                 drink = W.A.FILL.stock(W.by[2], 'DRINK'), meals = W.A.FILL.stock(W.by[3], 'FOOD')}}} end} end end
         assert(load(W.hurry, 'hurry', 't', e))()
         return e end""")(f.W)

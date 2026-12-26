@@ -478,6 +478,8 @@ def _():
     assert t["inside_at"] and t["hid"] == 7 and 32 <= beast.pos.x < 50, (t, beast.pos.x)
     work[1].up = True
     s.W.run(700)
+    assert "gone_at" not in s.told()["scene"], "(0.113) four days, not half a one"
+    s.W.run(4800)
     t = s.told()["scene"]
     assert t["up_at"] and t["gone_at"] and t["taken_off"] and s.g.gone() == r["units"], t
     work[1].up = False

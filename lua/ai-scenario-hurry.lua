@@ -11,6 +11,8 @@
 --     clear: a great beast already about (but the Underworld's) is taken off the copy first, as `tidy` does: fort
 --     B's own beast kept its caverns sealed, and no second one is staged beside it.
 --   (0.112) what = "refuge_stores": the refuge's piles filled out of the fort's own; answers {carried, left} too
+--   (0.113) what = "refuge" | "line": what the AI ordered at its refuge or its second line; "refuge_stores" does this too,
+--   then the piles. The fourth game waited 21 real minutes for a refuge to be dug.
 --   answers {ok, dug, built, removed, left}; asked again and again until the scene is ready.
 --
 -- A tile one of the fort's stands on, or a hole under him, is left for the next look.
@@ -28,9 +30,21 @@ local function key(p) return ('%d,%d,%d'):format(p.x, p.y, p.z) end
 -- == What belongs to the scene ==
 
 -- {["x,y,z"] = {x, y, z}}: the way's tiles and pieces, and the gallery's or the Drop's
+BUDGET = 1.5                   -- (0.113) real seconds of each half: a hall is 147 tiles, and the bench waits ten for an answer; `more`: ask again soon
+WORKS = {refuge = 'refuge', refuge_stores = 'refuge', line = 'line'}
 function tiles(what)
     local out = {}
     local function add(p) if type(p) == 'table' and tonumber(p.x) and tonumber(p.y) and tonumber(p.z) then out[key(p)] = {x = p.x, y = p.y, z = p.z} end end
+    if WORKS[what] then
+        for _, w in pairs(reqscript('ai-defence-works').GAME.load().works or {}) do
+            if w.kind == WORKS[what] and w.site and not w.given_up then
+                local L = reqscript('ai-defence-plans').LAYOUTS[w.kind](w.site)
+                for _, c in ipairs(L.digs) do add(c) end
+                for _, c in ipairs(L.pieces) do if c.mode == 'build' then add(c.spot and w.lever or c) end end
+            end
+        end
+        return out
+    end
     local CW = reqscript('ai-cavern-way')
     local d = U().site_get(CW.SITE_KEY, {})
     if type(d) ~= 'table' or type(d.plan) ~= 'table' then return out end
@@ -134,8 +148,10 @@ end
 -- (0.112) the refuge's piles filled by hand, out of the fort's own (nothing is made): the scene `refuge_stocked`, so
 -- that its bridge can be tried whatever the haulers do. Asked again and again; before the piles stand it waits.
 STORES = {{name = 'AI refuge drink', kind = 'DRINK', want = 'want_drink', have = 'drink'}, {name = 'AI refuge meals', kind = 'FOOD', want = 'want_meals', have = 'meals'}}
-function GAME.refuge()
-    for _, w in ipairs(reqscript('ai-defence-works').report().works) do if w.kind == 'refuge' and w.state == 'ready' then return w end end
+function GAME.refuge()             -- (0.113) its piles stand: beds may still be missing
+    for _, w in ipairs(reqscript('ai-defence-works').report().works) do
+        if w.kind == 'refuge' and (w.state == 'ready' or w.linked and w.stage == 'build' and (w.phase or 0) > 3) then return w end
+    end
 end
 function GAME.pile(name)
     for _, b in ipairs(df.global.world.buildings.other.STOCKPILE) do if tostring(b.name) == name then return b end end
@@ -148,7 +164,10 @@ function stores(dry)
     for _, s in ipairs(STORES) do
         local b, lack = GAME.pile(s.name), (w[s.want] or 0) - (w[s.have] or 0)
         if b and lack > 0 then
+            -- (0.113) by hand any tile will do, one with a stone or an empty barrel on it too: the fourth game's piles had six
+            -- of eleven free and were left at 136 of 208
             local free = F.free(b, {})
+            for y = b.y1, b.y2 do for x = b.x1, b.x2 do free[#free + 1] = {x = x, y = y, z = b.z} end end
             for _, row in ipairs((F.sources(s.kind, nil))) do
                 if lack <= 0 or #free == 0 then break end
                 if dry or try(GAME.carry, row.it, free[1]) then
@@ -163,20 +182,32 @@ function stores(dry)
 end
 
 function stage(a, dry, T)
-    if a.what == 'refuge_stores' then return stores(dry) end
+    if a.what == 'refuge_stores' then
+        local r = stores(dry)
+        if r.wait == nil and r.left == 0 then return r end
+        local w = works(a, dry, T)
+        w.carried, w.left, w.wait = r.carried, w.left + r.left, r.wait and (w.wait or r.wait)
+        return w
+    end
+    return works(a, dry, T)
+end
+
+function works(a, dry, T)
     local out = {ok = true, what = 'hurry', dug = 0, built = 0, left = 0, removed = {}, dry_run = dry or nil}
-    if a.clear then
+    if a.clear and not WORKS[a.what] then
         for _, u in ipairs(GAME.greats(T)) do
             out.removed[#out.removed + 1] = T.plain_name(u)
             if not dry then GAME.vanish(u) end
         end
     end
     local want = tiles(a.what)
-    if next(want) == nil then out.wait = 'no way is planned yet' return out end
+    if next(want) == nil then out.wait = WORKS[a.what] and 'no place for it is chosen yet' or 'no way is planned yet' return out end
     local jobs = GAME.jobs(want)
     if dry then out.left = #jobs return out end
     local folk, carving = GAME.folk(), {}
+    local till = os.clock() + BUDGET
     for _, r in ipairs(jobs) do
+        if os.clock() > till then out.more = true break end
         local k = key(r.at)
         if r.kind == 'ConstructBuilding' then
             GAME.unsuspend(r.job)
@@ -187,6 +218,7 @@ function stage(a, dry, T)
         elseif DIGS[r.kind] or SMOOTHS[r.kind] then out.left = out.left + 1 end
     end
     for k, p in pairs(want) do
+        if os.clock() > till + BUDGET then out.more = true break end
         if GAME.marked(p) then
             if folk[k] or try(function() return U().dig_forbidden(p.x, p.y, p.z) end) then out.left = out.left + 1      -- (never by adamantine's edge)
             else
