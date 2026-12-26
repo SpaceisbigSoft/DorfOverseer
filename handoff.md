@@ -1,6 +1,6 @@
 # DF AI Overseer: Handoff
 
-26 Dec 2026 (12:55), 0.116 whole and reviewed three times, the eighth game made · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
+26 Dec 2026 (14:05), 0.116 green everywhere, the eighth game ready · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
 
 ## Standing instructions
 
@@ -11,7 +11,7 @@ The AI Overseer runs a Dwarf Fortress fort through DFHack while the player watch
 
 **AI module work (Phase 14.3, 14a-14d) has its own note: `handoff-ai.md` (project doc "DF AI Overseer AI Module Handoff"), rewritten 29 Nov for the offline rule-writer; read it with this one.**
 
-**Where it stands (26 Dec, 13:25):** **0.109.3 is installed in all six folders** and has never run in a real fort. On the bench (copies of fort B): 0.110 two games, 0.111, 0.112, 0.114 and 0.115 one each (the seventh, 26 Dec 03:38-12:20). **0.116 (the whole of `dev-0.116`: about 35 small lanes and menders on 0.115) is merged, reviewed by Gemini, Codex and both again, and green in the cloud (1,109 files); the PC's suite and its game come next (START HERE).** The real forts last ran the night of 24 Dec on 0.109.0.
+**Where it stands (26 Dec, 14:05):** **0.109.3 is installed in all six folders** and has never run in a real fort. On the bench (copies of fort B): 0.110 two games, 0.111, 0.112, 0.114 and 0.115 one each (the seventh, 26 Dec 03:38-12:20). **0.116 (the whole of `dev-0.116`: about 35 small lanes and menders on 0.115) is merged, reviewed by Gemini, Codex and both again, and green in the cloud and on his PC (1,110 files); its game comes next (START HERE).** The real forts last ran the night of 24 Dec on 0.109.0.
 
 **The PC:** the 03:42 blue screen of 23 Dec came seconds after Claude started a 28-worker test suite on top of six games. The owner put the undervolt from -0.180 to -0.160 V that day at 14:01 (RAM 7000); that mix is not proven stable. His words: stability "will be dealt with later" (30 Nov): don't press it.
 
@@ -73,6 +73,8 @@ These are the player's rules for all future work.
 - **A guard in every fort.** Every fort of 15+ adults keeps at least 3 soldiers, whatever the Militarism slider or preset (2 Nov); since 0.115 two from 10 adults on.
 - **Of the insane only the berserk are killed (23 Dec 21:39, changing 24 Nov 22:36).** "it sounds like he should just be killed": a citizen gone berserk is killed at once by every armed soldier in reach (`safety_berserk_kill`); melancholy, stark raving, catatonic and tantruming dwarves are never killed by any switch or rule.
 - **Vampires (25 Dec 21:57):** sent away first; one who won't leave is walled in for good, alone, no job, no office, no soldiers at him: the one exception to "never sealed in".
+- **A Merchant city sells its cut gems and precious goods (26 Dec 13:48),** however greedy, and buys none back; six cut gems stay for moods; Gem-mad forts keep theirs.
+- **The raving mad (26 Dec 13:48):** a locked room with food and drink only "if that is what the community seems to think is the best solution": it isn't (they can't eat or drink; `docs/community.md`), so none is built; thirst and hunger are set back as before (`insane_water`).
 - **Wood for practice bolts (25 Dec 21:53):** a military fort (Militarism 50+) may use more wood when it is plentiful (on over 120 logs, off under 60).
 - **Four forts for now (23 Dec 23:12, his word, for the RAM):** A, B, C, F run (F and C had the most deaths on 5 Dec, A is the healthy one); D and E rest. `DF-AI\logs\forts-on.txt` holds the letters, read by "Start keepers" and the watchdog; without the file all six run.
 - **Gates close late.** Only when danger is within 12 tiles, or coming and every citizen is inside. **Great beasts (26 Nov 20:32):** for a megabeast, titan or forgotten beast the gates shut when it arrives on the map (a bridge won't move under so large a creature). **Squads out fighting: the gates stay open behind them (24 Dec 17:32).**
@@ -162,10 +164,10 @@ In the local log folder (`C:\Users\skulr\Documents\Claude Project Creation Logs\
 Inside the project folder: `DF-AI\docs\` (code-level design notes: building, military, culture, controls, testing, local-planner) and `DF-AI\logs\` (run logs, season reports, soak report).
 
 ## Starting the next step
-**START HERE (26 Dec, 13:25): 0.116 waits for the PC's suite and his double-click.**
+**START HERE (26 Dec, 14:05): 0.116 waits for his double-click.**
 
-1. **The suites:** the cloud's is done (1,109 files, 25 min; six reds, mended: two unload hooks that never registered, the rest outdated tests); then on his PC, `run_tests` `branch` `dev-0.116`, **only when he says the PC is free** (never beside a game, his own too; no offload either while a game's speed is measured: on 26 Dec the PC ran at half speed until 04:00, most likely because of one).
-2. **The game of 0.116, by him:** `Work\Start the eighth game.bat` (`eighth_game_0116.py`; `code-0.116-c4a44550.zip` beside it). Nine parts: six dangers; refuge, refuge_stocked; three hatches (parts 1 to 3: about 1.5 hours); then a first year of 70 minutes each: War-hold, Deep mine, Merchant city, Garden fort, Monastery, Hermit hold. `--parts 1 2 3` plays some. Results: `Work\gauntlet-0.110\<time>-eighth\`; `python tools\read_game.py`, `python tools\type_played.py <run folders>`.
+1. **The suites are done** (cloud 25 min, his PC 3 min, code 3dd016fb). Rule for the next one: `run_tests` `branch`, **only when he says the PC is free** (never beside a game, his own too; no offload either while a game's speed is measured: on 26 Dec the PC ran at half speed until 04:00, most likely because of one).
+2. **The game of 0.116, by him:** `Work\Start the eighth game.bat` (`eighth_game_0116.py`; `code-0.116-3dd016fb.zip` beside it). Nine parts: six dangers; refuge, refuge_stocked; three hatches (parts 1 to 3: about 1.5 hours); then a first year of 70 minutes each: War-hold, Deep mine, Merchant city, Garden fort, Monastery, Hermit hold. `--parts 1 2 3` plays some. Results: `Work\gauntlet-0.110\<time>-eighth\`; `python tools\read_game.py`, `python tools\type_played.py <run folders>`.
 3. **What to look for:** beast_cavern passes or names who is beyond; refuge: `'fetch' n of m came` (if both ways bring 0: no loads by hand, links only); refuge_stocked judged at last; the hatches run (the scene unpauses); War-hold trains before day 196, barracks asked by about day 185; Deep mine's depot by day 165; Merchant city buys for more than 1,176; `whole stack(s) of meals gone`; a cavern well deeper than 30 levels; `yard_ms` in perf.jsonl tells a slow PC.
 4. Then the games of `docs/unseen.md` in its order, `tools\launch\Rehearse the night.bat`, the night (`docs/night-check.md`), the ruler's live night. `release` (bump the version), one fort alone for ten minutes, then the others; `ai-bridge modules` once; `python brain\setup_check.py`. The step from 0.109.3: `docs/upgrade.md`.
 
@@ -194,7 +196,7 @@ Inside the project folder: `DF-AI\docs\` (code-level design notes: building, mil
 
 Irrigation and the moat stay on by the player's Rules, as before; new: a watcher shuts the gate of a leaking work (`works_watch_on`).
 
-**Open for the owner:** (0) should one gone raving mad (not berserk, like the sixth game's tavern keeper) be locked in a room with food and drink? (0b) the AI accepts a noble title by itself (`mandates_on`): tell us if you would rather decide; (0c) may a greedy Merchant city sell cut gems and platinum (Greed +80 keeps them home; Claude would sell the gems)? (1) the game of 0.116; (2) should the public tavern stay shut in a fort that keeps to itself (Outsiders at -50 or lower)? Now the Rules line wins; (3) three embark saves by hand (brook and sand, volcano, goblins near); (4) tokens for the ruler's first live night: allowed 25 Dec 16:28 (150,000 in any 20 hours); (5) `docs/sliders-hollow.md`: slider merges (Spacing and Room size stay apart); (6) the watchdog, not before a night on a copy went well; (7) 75+ memory claims wait for `/confirmall`; (8) the Google Drive backup is three weeks old.
+**Open for the owner:** (0b) the AI accepts a noble title by itself (`mandates_on`): tell us if you would rather decide; (1) the game of 0.116; (2) should the public tavern stay shut in a fort that keeps to itself (Outsiders at -50 or lower)? Now the Rules line wins; (3) three embark saves by hand (brook and sand, volcano, goblins near); (4) tokens for the ruler's first live night: allowed 25 Dec 16:28 (150,000 in any 20 hours); (5) `docs/sliders-hollow.md`: slider merges (Spacing and Room size stay apart); (6) the watchdog, not before a night on a copy went well; (7) 75+ memory claims wait for `/confirmall`; (8) the Google Drive backup is three weeks old.
 
 **Known and left:** an elected or inherited office stays with a walled-in vampire (DF's own); the other five fort types were played for one year only (26 Dec), War-holds alone longer; six forts want about 32 GB free, about 27 were: four fit; titans get the whole army; forts under about 17 adults with 3-4 soldiers can't relieve a miserable captain (the floor of workers); the cause of 42 drinks gone from the refuge in a day and of DF's own "no empty barrel" is not proven (both measured now); the old strategist goes after the ruler's first live night (`docs/clear-out-plan.md`).
 
@@ -215,5 +217,5 @@ One line per version, newest first (0.114: the archive, "Moved out 26 Dec 2026 (
 
 | Version | Date | What changed | Status |
 | --- | --- | --- | --- |
-| 0.116 | Dec 26 | See "What 0.116 holds" above | 1,109 files green in the cloud, three outside readings mended (`dev-0.116`); the PC's suite and the game to come; not installed |
+| 0.116 | Dec 26 | See "What 0.116 holds" above | 1,110 files green on his PC, three outside readings mended (`dev-0.116`); the game to come; not installed |
 | 0.115 | Dec 26 | Refuge loads handed to haulers, digging from day 2, the vampire who stays walled in, wood for practice bolts, gates that look ahead for who is coming and wait for nobody who stands still, a guard of two from ten adults, children, late safety pieces, memory checks for several forts, cheaper sections, a bench that stages and judges fairly, a tool that reads a game | 1,068 files green in the cloud; the seventh game (26 Dec); not installed |
