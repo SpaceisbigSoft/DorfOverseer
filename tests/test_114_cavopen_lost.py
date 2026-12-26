@@ -208,9 +208,9 @@ def _():
     assert any(c.open for c in rows) and not any(c.lost for c in rows), [(c.name, c.open, c.lost) for c in rows]
 
 
-@test("the switch: on as shipped, sent to the bridge as `lost`, kept there when off")
+@test("the switch: on trial, off as shipped, sent to the bridge as `lost`, kept there when off")
 def _():
-    assert FEATURE["config"]["caverns_lost_on"] is True and LUA_SWITCHES["lost"] == "caverns_lost_on"
+    assert FEATURE["config"]["caverns_lost_on"] is False and LUA_SWITCHES["lost"] == "caverns_lost_on"
     assert "'lost'" in (ROOT / "lua" / "ai-cavern-ways.lua").read_text(encoding="utf-8")
 
 
