@@ -78,7 +78,11 @@ function look(S, now, c)
         for id in pairs(B.by) do if not df.unit.find(id) then B.by[id] = nil end end
     end
     B.n = #B.list
-    if B.n == 0 then B.flock = nil; return end
+    if B.n == 0 then
+        B.flock = nil
+        if B.flock_told and now - (B.flock_seen or 0) >= HOLD then B.flock_told = nil end      -- (the next is another flock)
+        return
+    end
     if df.global.plotinfo.alerts.civ_alert_idx ~= 0 then B.up, B.flock = now, nil; return end
     local wide, reach = c.mode == 'wide', c.mode == 'wide' and WIDE or NEAR
     if wide and B.up and B.alarm and B.up - B.alarm.tick <= FRESH then

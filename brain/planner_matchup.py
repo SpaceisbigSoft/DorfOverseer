@@ -543,23 +543,24 @@ def losses_turned(squads: list, start: dict, cfg: dict) -> str:
     """A fight turned bad for these squads ("" if not): a third of the
     soldiers they went with lost, or half of those left wounded (the bridge's
     power.wounded). `start`: {squad id (str): members when the order began}."""
-    went = now = wounded = 0
+    went = now = wounded = alive = 0
     for q in squads:
         if not isinstance(q, dict):
             continue
         n0 = start.get(str(q.get("id")))
         n = int(q.get("members") or 0)
+        # (0.113) those without a weapon stayed inside: a third, or half, of the ones who went
+        home = min(n, int(_num(q.get("stayed_in")) or 0))
         if isinstance(n0, int) and not isinstance(n0, bool):
-            # (0.113) those without a weapon stayed inside: a third of the ones who went
-            home = min(n, int(_num(q.get("stayed_in")) or 0))
             went += max(n0, n) - home
             now += n - home
-        wounded += int(_num(_d(q.get("power")).get("wounded")) or 0)
+        # (the report counts the whole squad's wounded: less those who were so before and stayed)
+        wounded += max(0, int(_num(_d(q.get("power")).get("wounded")) or 0) - min(home, int(_num(q.get("stayed_hurt")) or 0)))
+        alive += n - home
     if went and (went - now) >= went * float(cfg.get("fight_lost_share", 0.33)) and went - now > 0:
         return f"{went - now} of the {went} soldiers who went are lost"
-    alive = sum(int(q.get("members") or 0) for q in squads if isinstance(q, dict))
     if alive and wounded >= alive * float(cfg.get("fight_wounded_share", 0.5)):
-        return f"{wounded} of the {alive} soldiers out are wounded"
+        return f"{min(wounded, alive)} of the {alive} soldiers out are wounded"
     return ""
 
 # (0.105.54, the player: "fight back") A great beast is killed, not only hidden

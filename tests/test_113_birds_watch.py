@@ -95,6 +95,25 @@ def _():
     assert g.W.alarms == 1, g.W.alarms
 
 
+@test("(round 2) a flock told, all birds gone for days, another flock at 45 tiles: a second alarm; back within the day: none")
+def _():
+    for back, want in ((6000, 2), (2400, 1)):
+        g = Game("wide")
+        g.man(1)
+        bs = flock(g, 140, 141, 142)
+        g.W.run(1500)
+        assert g.W.alarms == 1
+        g.lower()
+        g.W.run(2000)
+        for b in bs:
+            b.agitated = False              # (none on the map any more)
+        g.W.run(back)
+        for i in range(3):
+            g.bird(40 + i, 145 + i)
+        g.W.run(back + 1000)
+        assert g.W.alarms == want, (back, g.W.alarms)
+
+
 @test("0.112 lowers the alarm the day its bird is dead: another of the flock near a civilian sounds it at once, and not when that one lives")
 def _():
     for dead, want in ((True, 2), (False, 1)):
