@@ -8,6 +8,7 @@ well or squad is touched. From -50 (step 1), more at -100 (step 2).
 
   Greed         "generous: sets gems into goods"      + idle cut gems set into the fort's furniture, as Craft does from +50
   Caution       "bold, accepts big risks"             + a vein beside the levels being dug, as Mining does from +100
+                                                      - one cage trap against thieves fewer behind a gate
   Engineering   "simple"                              + hands and wheels: a wheelbarrow for 10 dwarves (7 at -100), not for 15
   Justice       "lenient"                             + the bed and the chair its cells lack are made (none ever lay ready)
   Piety +       "devout: temples and shrines"         + 1 (2) more statues kept ready while a temple is under its worth
@@ -54,12 +55,13 @@ def temple_statues(s: dict, traits: dict, cfg: dict, top: int) -> int:
         return 0
     poor = any(e.get("type") == "TEMPLE" and _l(e.get("zones")) and not e.get("inactive") and _int(e.get("value")) is not None
                and e["value"] < top for e in _l(_d(s.get("locations")).get("list")) if isinstance(e, dict))
-    return (1 if piety < 100 else 2) if poor else 0
+    had = 1 if _of(traits, "craftsmanship") <= -50 and cfg.get("saga_deeds_on") is True else 0        # (planner_slider_deeds.more_statues' own)
+    return max(0, (1 if piety < 100 else 2) - had) if poor else 0
 
 
 def thief_cages(n: int, traits: dict, cfg: dict) -> int:
-    """Fortification: cage traps against thieves behind a gate."""
-    return max(1, n - low(traits, "fortification", cfg))
+    """Fortification, and Caution (it counts for a gate's traps too): cage traps against thieves behind a gate."""
+    return max(1, n - low(traits, "fortification", cfg) - min(1, low(traits, "caution", cfg)))
 
 
 def adds(s: dict, ctx, proposals: list) -> None:

@@ -86,22 +86,46 @@ additions above. No two presets ask the very same in any report; the everyday wo
   in amounts); the Deep mine ore.
 - The next level dug is the same in all six (workshops in 5 of 8): the fort's needs decide it. The halls' shape differs in all six.
 
+## The silent ends (0.118, `saga_ends_on`, brain/planner_slider_ends.py)
+
+40 reports, 25 of them forts of 40 and more (a third: 9), five looks, 26 Dec 2026. Counted: grown forts in which an order is added, withheld or
+has other numbers; blueprints and leisure, which any slider tips, left out. **Six lower ends changed nothing at all** in 0.117.
+
+| End | 0.117 | 0.118 | What it does |
+| --- | --- | --- | --- |
+| Greed -100 | 0 | 13 | idle cut gems set into the fort's furniture, six left for the moods |
+| Caution -100 | 0 | 22 | one cage trap against thieves fewer behind a gate; a vein beside the levels being dug (6 of the 22) |
+| Engineering -100 | 1 | 18 | a wheelbarrow for 10 dwarves (7 at -100), not for 15 |
+| Grandeur -100 | 0 | 15 | withheld: statues kept ready, pedestals, idle polishing |
+| Fortification -100 | 0 | 20 | 2 cage traps against thieves behind a gate, 1 at -100, not 3 |
+| Surface -100 | 1 | 9 | withheld: the grove on the surface |
+| Justice -100 | 1 | 6, **under a third** | the bed and the chair a cell lacks are made (none ever lay ready) |
+| Piety +100 | 2 | 8, **just under** | two statues more kept ready while a temple is under its worth |
+
+**Still under a third in orders:** Piety -100 6, Justice +100 7, Craft -100 8, Industry 6 and 5, Farming -100 2 (it withholds fields, mostly in young forts),
+Room size 2 and 2. **None in orders:** Spacing and Depth at both ends: they, like Room size, change the shape of the next level dug, in 33 of 40 reports.
+Both an addition and a withholding at the same end: only Fortification, Caution, Militarism, Growth, Outsiders, Reserves and Mining come near it.
+Industry works through leisure and stores, Farming through the size of the fields: months, which a replay can't show.
+
+**For him to decide (nothing done):** Depth can't be felt after the first year: keep it with "set it before you embark", or drop it. Farming's lower
+end, "hunt and gather", hunts and gathers no more than 0 does: give it that, or reword it. Spacing and Room size stay apart.
+
 ## The list for the owner
 
 Nothing here is done. 23 sliders are many; these are the ones to decide on, weakest first.
 
 | Slider | What it still does by itself | Proposal | What would be lost |
 | --- | --- | --- | --- |
-| **Spacing** | room between halls when a level is dug; two quirks (Warren, Hundred Stairs) | fold into Room size: "small and close" - "large and far apart" | small rooms far apart |
+| **Spacing** | room between halls when a level is dug; two quirks (Warren, Hundred Stairs) | decided (26 Dec): stays apart from Room size | - |
 | **Craft** | metal furniture, statues ready, blocks for floors, one more library; since 0.112 gems in the furniture | it shows now: keep, or fold into Grandeur: "rough and plain" - "fine work, engraved, statues" | a plain fort of masters |
 | **Depth** | the plan's bands when it is first drawn; the stair past the caverns from +100 | keep; it can't be felt after the first year. Say so in the window: "set it before you embark" | - |
-| **Room size** | bedrooms 2x2 to 4x4 at each new level | keep, with Spacing in it | - |
+| **Room size** | bedrooms 2x2 to 4x4 at each new level | keep | - |
 | **Noble deference** | -: mandates and rooms ignored; +: suites early, finer rooms | keep | - |
 | **Justice** | the jail's size and time, convictions, its cells | keep (it was to go into Caution; it has something of its own now) | - |
 | **Trade focus** | crafts for sale; petitions | keep | - |
 | **Greed** | the price asked; +: gems hoarded, none set | keep, or fold into Trade focus if one of the two must go | a grasping fort that trades little |
 | **Outsiders** | -: closed; +: guests, tavern | keep | - |
 
-**The question to him:** two merges, Spacing into Room size and Craft into Grandeur, leave 21 sliders. Yes to both, to one, or to none?
+**The question to him:** one merge is left, Craft into Grandeur (22 sliders). Yes or no? Since 0.112 Craft shows by itself.
 If yes: saved presets and old forts keep their numbers by a rule (the merged slider takes the stronger of the two); that is a
 package of its own, not begun.
