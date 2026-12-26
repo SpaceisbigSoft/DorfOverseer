@@ -38,6 +38,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     parts   = {rank = 4.3, days = 3},    -- (0.115) the mechanism, cover or thrower part such a piece waits for, at its bench (ai-build-hours)
     moods   = {rank = 5, days = 7},      -- what a strange mood waits for
     shops   = {rank = 5, days = 14},     -- a workshop for the moods
+    ponds   = {rank = 4.4, days = 1},    -- (0.115) the bucket that fills a winter cistern (ai-feat-water)
     food    = {rank = 5.5, days = 7},    -- (0.109.1) meals and drink while short (f_orders): before the walls
     dead    = {rank = 6, days = 14},     -- a memorial's slab
     bodies  = {rank = 6, days = 2},      -- (0.110) the dead and rotten food indoors, out to the dump (ai-bodies)

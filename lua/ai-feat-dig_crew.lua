@@ -138,6 +138,22 @@ local function holds(u, name)
     return ok and on == true
 end
 
+-- (0.115) {id = true}: those the digging hangs on, the crew and a fort's only miner. No office and no squad for them
+-- while others can (ai-nobles, ai-military-draft): the first new fort's one miner was its bookkeeper from the second
+-- day, its militia commander from the eighth, and led its squad from day 115 (25 Dec, `found`)
+function diggers()
+    local out, one, n = {}, nil, 0
+    pcall(function()
+        local r = record()
+        if is_on(r) then for _, id in ipairs(r.ids) do out[id] = true end end
+        for _, u in ipairs(GAME.citizens()) do
+            if u.military.squad_id == -1 and holds(u, 'MINE') then one, n = u.id, n + 1 end
+        end
+        if n == 1 then out[one] = true end
+    end)
+    return out
+end
+
 -- fit to dig: ai-werecells' own test of a miner, the labour aside
 local function fit(u)
     local ok, yes = pcall(function()

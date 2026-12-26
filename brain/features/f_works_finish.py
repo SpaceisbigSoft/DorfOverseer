@@ -164,7 +164,10 @@ def works(s: dict, cfg: dict) -> list:
             waiting = [str(w) for w in _l(dig.get("waiting"))]
             chk = dig.get("well_check")                  # ({cause, text}, not words: 25 Dec the note showed the raw table)
             chk = chk.get("text") or chk.get("cause") if isinstance(chk, dict) else chk
+            fill = _d(p.get("filling"))
             why = (str(chk)[:160] if chk else
+                   # (0.115)
+                   f"it is dug, and filled by bucket ({_int(fill.get('depth')) or 0}/7)" if fill else
                    # (0.111) B's Deep Tombs: 73 days at 0 of 145, one of two building slots, and no line said so
                    "its stair is lost and is marked again" if _int(dig.get("redig_due")) else
                    "its way down is marked and nobody has cut it yet" if dig.get("way_waits") else
@@ -179,7 +182,7 @@ def works(s: dict, cfg: dict) -> list:
         name = {"well": "the well", "landmark": f"the landmark {_d(p.get('summary')).get('landmark') or ''}".rstrip()
                 + (f", level {_d(p.get('summary')).get('level')}" if _int(_d(p.get('summary')).get("level")) else ""),
                 "way_in": "the way in"}[kind]
-        add(f"{kind}:{p['id']}", f"{name} (project {p['id']})", str(p.get("phase")), left, why, dig.get("dug"), *(["way"] if dig.get("way_waits") else []))
+        add(f"{kind}:{p['id']}", f"{name} (project {p['id']})", str(p.get("phase")), left, why, dig.get("dug"), *([_d(p.get("filling")).get("depth")] if p.get("filling") else []), *(["way"] if dig.get("way_waits") else []))
     return out
 
 
