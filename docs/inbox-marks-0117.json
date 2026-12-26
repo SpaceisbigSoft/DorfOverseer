@@ -1,0 +1,1088 @@
+[
+{
+"id": "552ab609",
+"state": "built",
+"why": "0.109 _weave_ok, 0.105.151 _yarn_ok/_process_ok: three in vain rest 28 days, then twice as long",
+"in": "0.110.0"
+},
+{
+"id": "596054d9",
+"state": "built",
+"why": "0.109 _weave_ok, 0.105.151 _yarn_ok/_process_ok: three in vain rest 28 days, then twice as long",
+"in": "0.110.0"
+},
+{
+"id": "a49b02f8",
+"state": "built",
+"why": "0.109 _weave_ok, 0.105.151 _yarn_ok/_process_ok: three in vain rest 28 days, then twice as long",
+"in": "0.110.0"
+},
+{
+"id": "f4718619",
+"state": "built",
+"why": "0.109 _weave_ok, 0.105.151 _yarn_ok/_process_ok: three in vain rest 28 days, then twice as long",
+"in": "0.110.0"
+},
+{
+"id": "f7978482",
+"state": "built",
+"why": "0.109 _weave_ok, 0.105.151 _yarn_ok/_process_ok: three in vain rest 28 days, then twice as long",
+"in": "0.110.0"
+},
+{
+"id": "5b9c6cfb",
+"state": "built",
+"why": "0.109 order_effect and inbox1, 0.109.2 buckets, 0.110 effect ledger, 0.113 orders and furniture left in the shop",
+"in": "0.110.0"
+},
+{
+"id": "68d0b5fe",
+"state": "built",
+"why": "0.109 order_effect and inbox1, 0.109.2 buckets, 0.110 effect ledger, 0.113 orders and furniture left in the shop",
+"in": "0.110.0"
+},
+{
+"id": "afbce27a",
+"state": "built",
+"why": "0.109 order_effect and inbox1, 0.109.2 buckets, 0.110 effect ledger, 0.113 orders and furniture left in the shop",
+"in": "0.110.0"
+},
+{
+"id": "b3948f27",
+"state": "built",
+"why": "0.109 order_effect and inbox1, 0.109.2 buckets, 0.110 effect ledger, 0.113 orders and furniture left in the shop",
+"in": "0.110.0"
+},
+{
+"id": "e7619b50",
+"state": "built",
+"why": "0.109 order_effect and inbox1, 0.109.2 buckets, 0.110 effect ledger, 0.113 orders and furniture left in the shop",
+"in": "0.110.0"
+},
+{
+"id": "4932f81b",
+"state": "built",
+"why": "0.109 the search rests and a 5x5 room is dug; all four forts had the shop on 24 Dec",
+"in": "0.110.0"
+},
+{
+"id": "b2cbe5fe",
+"state": "built",
+"why": "0.109 the search rests and a 5x5 room is dug; all four forts had the shop on 24 Dec",
+"in": "0.110.0"
+},
+{
+"id": "7cc96733",
+"state": "built",
+"why": "0.109.1 (c0c77379): by the burrow plugin's own functions; 61 done, 0 refused in game 7",
+"in": "0.110.0"
+},
+{
+"id": "15a3d805",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "2709c9d4",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "2df0e2ff",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "33183ef2",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "3de2e043",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "430206b8",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "4cb38c6c",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "6cb9846d",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "83e02232",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "af549e19",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "d0aad07a",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "d3d487c7",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "e539c842",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "e5a36cd4",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "f632a1c6",
+"state": "built",
+"why": "0.109.1 f_marks lets the building go; seen in game 7: seven coffins and statues placed again, B",
+"in": "0.110.0"
+},
+{
+"id": "19c529e0",
+"state": "built",
+"why": "0.109.2 (34c10a44, 58c7f0e5): no level asked for that full slots will refuse",
+"in": "0.110.0"
+},
+{
+"id": "27400f35",
+"state": "built",
+"why": "0.109.2 (34c10a44, 58c7f0e5): no level asked for that full slots will refuse",
+"in": "0.110.0"
+},
+{
+"id": "54a20b8c",
+"state": "built",
+"why": "0.109.2 (34c10a44, 58c7f0e5): no level asked for that full slots will refuse",
+"in": "0.110.0"
+},
+{
+"id": "742f1d34",
+"state": "built",
+"why": "0.109.2 (34c10a44, 58c7f0e5): no level asked for that full slots will refuse",
+"in": "0.110.0"
+},
+{
+"id": "91ad92ca",
+"state": "built",
+"why": "0.109.2 (34c10a44, 58c7f0e5): no level asked for that full slots will refuse",
+"in": "0.110.0"
+},
+{
+"id": "a2afcbe3",
+"state": "built",
+"why": "0.109.2 (34c10a44, 58c7f0e5): no level asked for that full slots will refuse",
+"in": "0.110.0"
+},
+{
+"id": "08db7fb0",
+"state": "built",
+"why": "0.109.3 to 0.112: known before asked, effect ledger's rests; none came back in game 7 but squad_fill in a fort of 7",
+"in": "0.110.0"
+},
+{
+"id": "238ce2d3",
+"state": "built",
+"why": "0.109.3 to 0.112: known before asked, effect ledger's rests; none came back in game 7 but squad_fill in a fort of 7",
+"in": "0.110.0"
+},
+{
+"id": "41112def",
+"state": "built",
+"why": "0.109.3 to 0.112: known before asked, effect ledger's rests; none came back in game 7 but squad_fill in a fort of 7",
+"in": "0.110.0"
+},
+{
+"id": "5fff1298",
+"state": "built",
+"why": "0.109.3 to 0.112: known before asked, effect ledger's rests; none came back in game 7 but squad_fill in a fort of 7",
+"in": "0.110.0"
+},
+{
+"id": "7495135f",
+"state": "built",
+"why": "0.109.3 to 0.112: known before asked, effect ledger's rests; none came back in game 7 but squad_fill in a fort of 7",
+"in": "0.110.0"
+},
+{
+"id": "8f23dba9",
+"state": "built",
+"why": "0.109.3 to 0.112: known before asked, effect ledger's rests; none came back in game 7 but squad_fill in a fort of 7",
+"in": "0.110.0"
+},
+{
+"id": "99d8b296",
+"state": "built",
+"why": "0.109.3 to 0.112: known before asked, effect ledger's rests; none came back in game 7 but squad_fill in a fort of 7",
+"in": "0.110.0"
+},
+{
+"id": "c12e47e4",
+"state": "built",
+"why": "0.109.3 to 0.112: known before asked, effect ledger's rests; none came back in game 7 but squad_fill in a fort of 7",
+"in": "0.110.0"
+},
+{
+"id": "c6f7b2f6",
+"state": "built",
+"why": "0.109.3 to 0.112: known before asked, effect ledger's rests; none came back in game 7 but squad_fill in a fort of 7",
+"in": "0.110.0"
+},
+{
+"id": "f1da46bf",
+"state": "built",
+"why": "0.109.3 to 0.112: known before asked, effect ledger's rests; none came back in game 7 but squad_fill in a fort of 7",
+"in": "0.110.0"
+},
+{
+"id": "4dcdffd3",
+"state": "built",
+"why": "0.110 effect ledger, 0.111 idle_loops_on: what is asked in vain rests, twice as long each time",
+"in": "0.110.0"
+},
+{
+"id": "7420708e",
+"state": "built",
+"why": "0.110 effect ledger, 0.111 idle_loops_on: what is asked in vain rests, twice as long each time",
+"in": "0.110.0"
+},
+{
+"id": "80de8582",
+"state": "built",
+"why": "0.110 effect ledger, 0.111 idle_loops_on: what is asked in vain rests, twice as long each time",
+"in": "0.110.0"
+},
+{
+"id": "de699b7d",
+"state": "built",
+"why": "0.110 effect ledger, 0.111 idle_loops_on: what is asked in vain rests, twice as long each time",
+"in": "0.110.0"
+},
+{
+"id": "ef07dbb4",
+"state": "built",
+"why": "0.110 effect ledger, 0.111 idle_loops_on: what is asked in vain rests, twice as long each time",
+"in": "0.110.0"
+},
+{
+"id": "54d4611a",
+"state": "built",
+"why": "0.111 (37bb5484): the rule is gone, f_artifacts shows them",
+"in": "0.110.0"
+},
+{
+"id": "5ba2bd23",
+"state": "built",
+"why": "0.116 (156f000f): refused three times, a room is dug",
+"in": "0.110.0"
+},
+{
+"id": "0fca55bc",
+"state": "built",
+"why": "0.116 (156f000f): searched to 60 levels, rests 28 days; shafts 0.113/0.114",
+"in": "0.110.0"
+},
+{
+"id": "5d3d3eea",
+"state": "built",
+"why": "0.116 (156f000f): searched to 60 levels, rests 28 days; shafts 0.113/0.114",
+"in": "0.110.0"
+},
+{
+"id": "21574d4b",
+"state": "rejected",
+"why": "0.117: 'which can't wait' is no warning, and the counts move"
+},
+{
+"id": "54f4bb04",
+"state": "rejected",
+"why": "0.117: 'which can't wait' is no warning, and the counts move"
+},
+{
+"id": "5c7b46c3",
+"state": "rejected",
+"why": "0.117: 'which can't wait' is no warning, and the counts move"
+},
+{
+"id": "f5ee1d42",
+"state": "rejected",
+"why": "0.117: down because the band is gone is no flip; the same beast every 8 days: mended 0.105.151/0.109 (test_inbox2_military)"
+},
+{
+"id": "09af6a51",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "11018734",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "11ebc5be",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "1c08a22e",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "281ac058",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "2afddcc9",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "30c8ee4a",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "31d1f8a7",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "3db9f2e5",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "441359bd",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "48955441",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "55c626f1",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "5813a822",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "5a03a943",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "5b3d166a",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "5b68a2df",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "5d5e324f",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "5d8a65d2",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "5d8a6ac2",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "6811ebb9",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "6a04bf7b",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "6a96a345",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "8695b788",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "87e66132",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "88c4de69",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "89bb360b",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "8c9bb121",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "a05b42ff",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "a0823762",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "a1d6cefa",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "a485f7d9",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "ac1b89ee",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "aecf5b68",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "af8ab4af",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "b15e8919",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "b72dd1f2",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "b8840723",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "beb406d8",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "c4c744d9",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "cc27c49a",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "cecffbd8",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "d123f32c",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "d64991a1",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "d8bf1c70",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "da3a2c79",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "db7a8dc0",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "dd686804",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "e4f4b925",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "eef61310",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "f66c0af7",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "f9d74cfe",
+"state": "rejected",
+"why": "0.117: one entry a blocker from the 56th day on; this key is no longer written"
+},
+{
+"id": "d3c6f1e6",
+"state": "built",
+"why": "0.117: the bridge's keep-in guard lasts two days, a look takes 1.1",
+"in": "0.110.0"
+},
+{
+"id": "76e44f10",
+"state": "rejected",
+"why": "a slice of the survey each cycle by design; quiet since 0.117"
+},
+{
+"id": "00e3dcf3",
+"state": "built",
+"why": "backed off: planner_refusal_streak, 0.110 effect ledger, 0.111 idle_loops_on, 0.112 known before asked; no loop in the replay of 0.116",
+"in": "0.110.0"
+},
+{
+"id": "066b6180",
+"state": "built",
+"why": "backed off: planner_refusal_streak, 0.110 effect ledger, 0.111 idle_loops_on, 0.112 known before asked; no loop in the replay of 0.116",
+"in": "0.110.0"
+},
+{
+"id": "1a84ed60",
+"state": "built",
+"why": "backed off: planner_refusal_streak, 0.110 effect ledger, 0.111 idle_loops_on, 0.112 known before asked; no loop in the replay of 0.116",
+"in": "0.110.0"
+},
+{
+"id": "37265f72",
+"state": "built",
+"why": "backed off: planner_refusal_streak, 0.110 effect ledger, 0.111 idle_loops_on, 0.112 known before asked; no loop in the replay of 0.116",
+"in": "0.110.0"
+},
+{
+"id": "484675c6",
+"state": "built",
+"why": "backed off: planner_refusal_streak, 0.110 effect ledger, 0.111 idle_loops_on, 0.112 known before asked; no loop in the replay of 0.116",
+"in": "0.110.0"
+},
+{
+"id": "558871ca",
+"state": "built",
+"why": "backed off: planner_refusal_streak, 0.110 effect ledger, 0.111 idle_loops_on, 0.112 known before asked; no loop in the replay of 0.116",
+"in": "0.110.0"
+},
+{
+"id": "825f6075",
+"state": "built",
+"why": "backed off: planner_refusal_streak, 0.110 effect ledger, 0.111 idle_loops_on, 0.112 known before asked; no loop in the replay of 0.116",
+"in": "0.110.0"
+},
+{
+"id": "9b38a95f",
+"state": "built",
+"why": "backed off: planner_refusal_streak, 0.110 effect ledger, 0.111 idle_loops_on, 0.112 known before asked; no loop in the replay of 0.116",
+"in": "0.110.0"
+},
+{
+"id": "a1625f89",
+"state": "built",
+"why": "backed off: planner_refusal_streak, 0.110 effect ledger, 0.111 idle_loops_on, 0.112 known before asked; no loop in the replay of 0.116",
+"in": "0.110.0"
+},
+{
+"id": "e13aa940",
+"state": "built",
+"why": "backed off: planner_refusal_streak, 0.110 effect ledger, 0.111 idle_loops_on, 0.112 known before asked; no loop in the replay of 0.116",
+"in": "0.110.0"
+},
+{
+"id": "40efa232",
+"state": "built",
+"why": "bolts 0.114 (bc461d6e), books 0.109.4 (754deed0) and 0.113 (e4438107)",
+"in": "0.110.0"
+},
+{
+"id": "a832700d",
+"state": "built",
+"why": "bolts 0.114 (bc461d6e), books 0.109.4 (754deed0) and 0.113 (e4438107)",
+"in": "0.110.0"
+},
+{
+"id": "281d1361",
+"state": "rejected",
+"why": "each spell held 5 to 15 game days until no tree is marked: no flip (0.117)"
+},
+{
+"id": "02601e80",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "02afc6cd",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "046e06c2",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "0926963d",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "0e0b767b",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "0f053d4f",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "10214ee7",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "1266ca69",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "14c61a52",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "16cbc4bc",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "1aaf27c2",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "1fa15676",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "2171a7dd",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "21a9fe27",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "25c6bc1b",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "2bf606d1",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "2caabe85",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "2e11bef0",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "33a86409",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "4490da72",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "45a5488a",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "46f7ae1f",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "4d8cc5ba",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "4f174155",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "553a98e6",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "571343e3",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "5a9e0db1",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "5f2bf718",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "5f312b43",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "5f81d8b1",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "61a13ba2",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "641b30cd",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "65a91535",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "67cf7eb7",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "68d57ac2",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "6cab25c7",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "6ecd484a",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "70bd4dca",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "71be08b2",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "72104f09",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "72235237",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "7256999b",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "76554015",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "79bbfc3f",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "7f3b60a4",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "849d49d4",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "84c5955e",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "8a18c254",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "97dda1ca",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "9bf15cf2",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "9fc5b2a2",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "a1925d8e",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "a4427b6c",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "a745a58d",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "aaaaf04b",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "ac2cd442",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "b7ce048f",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "bb939e2d",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "bc6406e5",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "c0227ef9",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "c26d28ed",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "d15bff83",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "d2f97469",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "d81a3c0e",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "d912e442",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "d9def19c",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "dd1a6d16",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "deeb14f3",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "dfc00976",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "e6e4578c",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "e83484a3",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "e8faf46c",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "e9faee0c",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "ed5e9b60",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "f0ec764b",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "f3fda09c",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "f4742478",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "f70eda3d",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "fa47f910",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "fa6d99a5",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+},
+{
+"id": "fba2e21e",
+"state": "stale",
+"why": "not once in 25.7 fort-years on 0.109.0 (four forts, 24 Dec); the detector's own rule closes at 3, at 6 for deaths"
+}
+]

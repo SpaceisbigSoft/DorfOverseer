@@ -528,7 +528,9 @@ def journal(s: dict, memory) -> list[dict]:
         e["gone"] = max(r["at"] for r in new)
         if is_num(top):                           # the first look only marks where to begin
             out += [{"state": "gone", "what": r.get("k"), "days": r.get("days"), "x": r.get("x"), "y": r.get("y"),
-                     "z": r.get("z"), "text": f"{r.get('k')} ordered {r.get('days')} days before is gone, never built"}
+                     "z": r.get("z"), "last": r.get("last"),
+                     "text": f"{r.get('k')} ordered {r.get('days')} days before is gone, never built"
+                             + (f" (at the last look: {r['last']})" if r.get("last") else "")}
                     for r in new[-5:]]
     return out
 

@@ -50,5 +50,16 @@ def _():
     assert look(c, 136, [])[0] == [("over", "TradeDepot")]
 
 
+@test("a piece that vanished unbuilt is told with how it stood at the last look")
+def _():
+    c = TB.ctx()
+    w = TB.watch([])
+    w["gone"] = [{"id": 1, "k": "Bed", "x": 1, "y": 1, "z": 1, "at": 1000, "days": 3}]
+    pb.journal(TB.state(400, built_watch=w), c.memory)
+    w["gone"].append({"id": 2, "k": "Bed", "x": 78, "y": 148, "z": 161, "at": 100_800_500, "days": 7, "last": "a builder at it"})
+    got = pb.journal(TB.state(400, built_watch=w), c.memory)
+    assert got[0]["last"] == "a builder at it" and got[0]["text"].endswith("never built (at the last look: a builder at it)"), got
+
+
 if __name__ == "__main__":
     finish()

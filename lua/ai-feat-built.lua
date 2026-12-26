@@ -302,6 +302,17 @@ function turned_back(open_, now)
     return any
 end
 
+-- (0.117) how each piece stood at the last look, for the line that tells it gone. 26 Dec: 13 beds and a lever twice of
+-- the refuge vanished 1 to 7 days after they were placed, and nothing written said from which state.
+WAS = WAS or {}
+local function state_word(r)
+    if r.worker then return 'a builder at it' end
+    if r.wants then return 'waiting for parts' end
+    if r.nojob then return 'no building job' end
+    if r.suspended then return 'suspended (' .. tostring(r.why or 'no word why'):sub(1, 40) .. ')' end
+    return 'its job waiting for a builder'
+end
+
 function watch()
     local now = now_tick()
     local st = load_state()
@@ -331,7 +342,7 @@ function watch()
             if stands then st.done = (st.done or 0) + 1
             else
                 table.insert(st.gone, {id = tonumber(k), k = rec.k, x = rec.x, y = rec.y, z = rec.z, at = now,
-                                       days = math.max(0, (now - (tonumber(rec.t) or now)) // DAY)})
+                                       days = math.max(0, (now - (tonumber(rec.t) or now)) // DAY), last = WAS[k]})
                 while #st.gone > GONE_MAX do table.remove(st.gone, 1) end
             end
         end
@@ -350,13 +361,15 @@ function watch()
     pcall(function() tools.groups = builder().citizen_groups() end)
     pcall(function() tools.hold = hold() end)
     local out = {n = #open_, done = st.done or 0, tick = now, list = {}, gone = #st.gone > 0 and st.gone or nil}
-    local walls, more = 0, {}
+    local walls, more, was = 0, {}, {}
     for _, o in ipairs(open_) do
         local wall = o.rec.k == 'Construction'
         if wall then walls = walls + 1 end
         if #out.list < ROWS_MAX and not (wall and walls > WALLS_MAX) then
             local ok, r = pcall(describe, o.b, o.rec, now, tools)
-            if ok then table.insert(out.list, r)
+            if ok then
+                table.insert(out.list, r)
+                was[tostring(o.b.id)] = state_word(r)
             else
                 out.unread = (out.unread or 0) + 1
                 table.insert(more, o.b.id)
@@ -364,6 +377,7 @@ function watch()
         else table.insert(more, o.b.id) end
     end
     if #more > 0 then out.more = more end
+    WAS = was
     local first, spare = {}, 0
     for _, o in ipairs(open_) do
         pcall(function()
