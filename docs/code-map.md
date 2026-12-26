@@ -448,3 +448,6 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.113) `tools/beast_inside_sim.py` | (0.113) A small sum, not a game: a beast whose breath kills is inside the fort |
 | (0.113) `tools/cavern_doors.py` | (0.113) Every way from a cavern into a fort, read from its saved reports |
 | (0.113) `tools/first_years.py` | A fort of seven played for two years without a game (0.113) |
+| (0.113) `brain/scenario_hatch.py` | (0.113) Does a locked hatch hold against a beast that comes from below? (merged into scenario_defs, as scenario_scenes is |
+| (0.113) `lua/ai-cavern-lids.lua` | ai-cavern-lids (0.113): may a beast below break this hatch, door, grate or these bars? One answer for every file |
+| (0.113) `lua/ai-scenario-hatch.lua` | ai-scenario-hatch (0.113): does a locked hatch hold against a beast that comes from below? (brain/scenario_hatch.py |
