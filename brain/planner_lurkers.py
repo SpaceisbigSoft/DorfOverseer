@@ -35,7 +35,7 @@ CONFIG = {
     "lurkers_thief_on": True,          # who goes at a thief, for how long, and when the alarm goes up for one
     "lurkers_vampire_on": True,        # a vampire sent away followed; a cell for one in office or a resident, no squad
     "lurkers_sent_on": True,           # (0.113) whoever is sent away is held to it, the Growth slider's too, and looked for after
-    "lurkers_no_civ_on": True,         # (0.113) one of the tries: his civilisation taken off him for half a day
+    "lurkers_no_civ_on": False,        # (0.113) one of the tries: his civilisation taken off him for half a day; on trial (switches_off.TRIAL): soldiers beside one of no civilisation, unseen
     "lurkers_party": 2,                # squads at one thief
     "lurkers_match": 3.0,              # a squad this many times his match is as good as any: the nearest goes
     "lurkers_more_ticks": 600,         # one squad alone at him this long: another

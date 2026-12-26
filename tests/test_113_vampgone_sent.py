@@ -208,7 +208,7 @@ def _():
 
 def ask(row, cfg=None):
     out, notes = [], []
-    P.leaving_rule({"killers": {"list": [], "leaving": [dict(ROW, **row)]}}, SimpleNamespace(cfg=dict(PLANNER_CONFIG, **(cfg or {})), memory=Memory()), out, notes)
+    P.leaving_rule({"killers": {"list": [], "leaving": [dict(ROW, **row)]}}, SimpleNamespace(cfg=dict(PLANNER_CONFIG, lurkers_no_civ_on=True, **(cfg or {})), memory=Memory()), out, notes)
     return [p.action for p in out], notes
 
 
@@ -262,7 +262,7 @@ def _log(cfg=None, vamp=False, cursed="vampire", breaks=()):
         if not rows:
             break
         out = []
-        P.leaving_rule({"date": {"year": 0, "tick": W.tick}, "killers": {"list": {}, "leaving": rows}}, SimpleNamespace(cfg=dict(PLANNER_CONFIG, **(cfg or {})), memory=m), out, [])
+        P.leaving_rule({"date": {"year": 0, "tick": W.tick}, "killers": {"list": {}, "leaving": rows}}, SimpleNamespace(cfg=dict(PLANNER_CONFIG, lurkers_no_civ_on=True, **(cfg or {})), memory=m), out, [])
         for p in out:
             a = {k: v for k, v in p.action.items() if k not in ("type", "unit_id")}
             r = {"ok": False} if a["step"] in breaks else step(**a)
