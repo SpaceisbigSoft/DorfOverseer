@@ -533,6 +533,16 @@ local function set_pieces(st, close, dry_run)
     return out
 end
 
+-- (0.116) the bridge to be raised for a danger: one of ours lying on it set down above the way's hatch first
+local function clear_bridge(d, st)
+    if not (st.bridge and st.bridge_linked) or st.bridge_up then return end
+    pcall(function()
+        local own = {}
+        for _, c in ipairs(plan_cells(d.plan)) do own[okey(c.x, c.y, c.z)] = true end
+        reqscript('ai-bridge-lying').cavern(st.bridge.b, d.plan.top, main_group(), function(x, y, z) return own[okey(x, y, z)] end)
+    end)
+end
+
 -- == The watcher: an open gate shut at once for a danger ==
 
 local function watch_alive()
@@ -581,6 +591,7 @@ local function watch_tick()
         end
         local hit = watch_verdict(dangers_near(d.plan.door, WATCH_NEAR, way_tiles(d.plan)), beyond(d, false).n)
         if hit and not job_on(d.lever_id, df.job_type.PullLever) then
+            clear_bridge(d, st)
             local r = set_pieces(st, true, false)
             if r.ok and r.pulled > 0 then
                 d.open_for, d.shut_tick, d.shut_why = nil, now(), 'danger: ' .. tostring(hit.name)
@@ -800,6 +811,7 @@ function shut_bridge(dry_run, layer)
     end
     if st.bridge_up then return {raised = 0, failed = 0, id = st.bridge.id, up = true} end
     if apart('free', d) then return {raised = 0, failed = 0, id = st.bridge.id, none = 'rock parts every beast from its cavern'} end
+    if not dry_run then clear_bridge(d, st) end
     local G = gates()
     local okh, held, why = pcall(function() return G.bridge_hold(st.bridge.b, true) end)
     if not okh or held then return {raised = 0, failed = 1, id = st.bridge.id, waits = tostring(why)} end

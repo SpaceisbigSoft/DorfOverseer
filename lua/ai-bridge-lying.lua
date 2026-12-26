@@ -12,6 +12,8 @@
 -- An animal likewise (one that only stands there too); with an enemy within 12 it holds no gate anyhow (0.115).
 -- Never a caravan's, one carried or carrying, caged, chained, or still on his way over.
 -- Called by the gate watcher's look only (ai-gates-watch-look check), so every CHECK_TICKS while the gates are armed.
+-- (0.116 r2) The refuge's bridge (ai-defence-works look) and the cavern way's (ai-cavern-way) too: in_way, refuge, cavern.
+-- Nobody is set down where the fort's own can't walk, nor in a cell (free_floor, cells).
 -- Off: gates_lying_on.
 --@ module = true
 
@@ -19,7 +21,11 @@ STILL = 2                -- looks on the same tile before one not out cold count
 REACH, LEVELS = 10, 3    -- how far from him his new place may be
 POCKET = 1500            -- tiles before the gate walked at most (ai-gates-scan's own bound): more, and the sides can't be told
 
+STILL_TICKS = 100        -- the inner bridges, looked at every 25 ticks or so: this long on the same tile
+
 LIES = LIES or {}        -- [unit id] = {x, y, z, n = looks, at, woken}
+INNER = INNER or {}      -- [bridge id] = {[unit id] = {x, y, z, since, at, woken}}
+TOLD = TOLD or {}        -- [unit id] = the tile he was said to lie on with no place to carry him to
 N = N or {woken = 0, moved = 0, no_place = 0}
 
 local U = reqscript('ai-util')
@@ -59,28 +65,32 @@ local function bridges(e, fn)
     end
 end
 
+-- He sleeps, and may be woken: his Sleep job told that it is done
+local function wake(u, r, t, b, what)
+    local j = sleep_job(u)
+    if not j or not out(u) or r.woken then return end
+    local bar = try(function() return reqscript('ai-berserk-wake').bar(u) or false end)
+    if bar ~= false and bar ~= 'a child' then return end
+    r.woken = t
+    j.completion_timer = 0
+    N.woken = N.woken + 1
+    note(('%s sleeps on the %s at %d,%d,%d with a danger coming: woken'):format(name(u), what, b.x1, b.y1, b.z), {unit = u.id})
+end
+
 -- One look: who is on the bridges a danger comes near to (dists: [entrance id] = tiles), and those asleep woken.
 function look(G, near)
     if not on() then LIES = {} return end
     local t, seen = U.abs_tick(), {}
     for _, e in ipairs(G.GATES.entrances or {}) do
-        if near(e) <= G.WIDE then
+        local close = near(e) <= G.WIDE
+        if close or G.GATES.closed and G.GATES.closed[e.id] then      -- (r2: one shut for an army farther off is pulled again too)
             bridges(e, function(_, b)
                 for _, u in ipairs(ours_on(G, b)) do
                     local r, p = LIES[u.id], u.pos
                     if not r or r.x ~= p.x or r.y ~= p.y or r.z ~= p.z then r = {x = p.x, y = p.y, z = p.z, n = 0} end
                     if r.at ~= t then r.n, r.at = r.n + 1, t end
                     seen[u.id] = r
-                    local j = sleep_job(u)
-                    if j and out(u) and not r.woken then
-                        local bar = try(function() return reqscript('ai-berserk-wake').bar(u) or false end)
-                        if bar == false or bar == 'a child' then
-                            r.woken = t
-                            j.completion_timer = 0
-                            N.woken = N.woken + 1
-                            note(('%s sleeps on the drawbridge at %d,%d,%d with a danger coming: woken'):format(name(u), b.x1, b.y1, b.z), {unit = u.id})
-                        end
-                    end
+                    if close then wake(u, r, t, b, 'drawbridge') end
                 end
             end)
         end
@@ -108,10 +118,37 @@ function backed(G, e, outer, first)
     end) == true
 end
 
+-- (r2) The boxes nobody is carried into: the cells of the cursed and the killers, the vaults (one dug and not walled yet has
+-- no lock to part it from the fort), the were cells
+local function cells()
+    local out_ = {}
+    local function box(z) if z and z.x1 then table.insert(out_, {x1 = z.x1, x2 = z.x2, y1 = z.y1, y2 = z.y2, z = z.z}) end end
+    local T = try(reqscript, 'ai-threats')
+    for _, read in ipairs({function() return T.load_state().cells end, function() return reqscript('ai-killers').state().cells end}) do
+        for _, c in pairs(try(read) or {}) do try(function() box(T.zone_by_id(c.zone)) end) end
+    end
+    for _, v in pairs(try(function() return reqscript('ai-feat-weres').load_state().vaults end) or {}) do
+        for _, p in ipairs({v, v.door}) do box({x1 = p.x, x2 = p.x, y1 = p.y, y2 = p.y, z = v.z}) end
+    end
+    for _, c in ipairs(try(function() return reqscript('ai-werecells').cells() end) or {}) do box(c) end
+    return out_
+end
+
+-- (r2) Free floor a dwarf may be set down on: dry, seen, empty, and in walk group `group` (the ground he must get on from)
+local function free_floor(at, group)
+    return try(function()
+        local des, occ = dfhack.maps.getTileFlags(at)
+        return des.flow_size == 0 and not des.hidden and not occ.unit and not occ.unit_grounded and occ.building == 0
+            and dfhack.maps.getWalkableGroup(at) == group
+    end) == true
+end
+
 -- The nearest free floor of the fort's side of this entrance, or nil
 function place_for(G, e, u)
     local inside = G.GATES.inside
-    if not inside then return nil end
+    -- (r2) a room walled or locked off keeps its place in `inside`: its walk group tells it from the fort's own ground
+    local home = try(function() return G.fort_interior().group end)
+    if not inside or not home or home == 0 then return nil end
     local blocked, boxes = {}, {}
     for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
         for _, g in ipairs(list) do
@@ -133,7 +170,7 @@ function place_for(G, e, u)
     local ok, before, n = pcall(G.explore, starts, blocked)
     G.MAX_TILES = most
     if not ok or n >= POCKET then return nil end
-    local p, best, best_d = u.pos, nil, nil
+    local p, shut, best, best_d = u.pos, cells(), nil, nil
     for z = p.z - LEVELS, p.z + LEVELS do
         for x = p.x - REACH, p.x + REACH do
             for y = p.y - REACH, p.y + REACH do
@@ -143,16 +180,29 @@ function place_for(G, e, u)
                     for _, b in ipairs(boxes) do
                         if math.abs(b.z - z) <= 1 and x >= b.x1 - 1 and x <= b.x2 + 1 and y >= b.y1 - 1 and y <= b.y2 + 1 then free = false end
                     end
-                    if free and try(function()
-                        local des, occ = dfhack.maps.getTileFlags(at)
-                        return des.flow_size == 0 and not des.hidden and not occ.unit and not occ.unit_grounded and occ.building == 0
-                            and dfhack.maps.getWalkableGroup(at) ~= 0
-                    end) then best, best_d = at, d end
+                    for _, c in ipairs(shut) do
+                        if c.z == z and x >= c.x1 and x <= c.x2 and y >= c.y1 and y <= c.y2 then free = false end
+                    end
+                    if free and free_floor(at, home) then best, best_d = at, d end
                 end
             end
         end
     end
     return best
+end
+
+local function set_down(u, at)
+    return at ~= nil and try(function()
+        pcall(U.drop_job, u, true)
+        if dfhack.units.teleport(u, at) == false then return false end
+        pcall(function() reqscript('ai-threats').drop_path(u) end)
+        return u.pos.x == at.x and u.pos.y == at.y and u.pos.z == at.z
+    end) == true
+end
+local function told(u, from, text)            -- once for each tile he lies on
+    if TOLD[u.id] == from then return end
+    TOLD[u.id], N.no_place = from, N.no_place + 1
+    note(text:format(name(u), from), {unit = u.id})
 end
 
 -- The gate of this entrance is to be shut: whoever lies on a bridge of it that nothing else makes good is moved off.
@@ -170,19 +220,12 @@ function clear(G, e, first)
             if lies and (enemy or not sleep_job(u) or r.n >= STILL) then
                 local from = ('%d,%d,%d'):format(u.pos.x, u.pos.y, u.pos.z)
                 local at = place_for(G, e, u)
-                local done = at and try(function()
-                    pcall(U.drop_job, u, true)
-                    if dfhack.units.teleport(u, at) == false then return false end
-                    pcall(function() reqscript('ai-threats').drop_path(u) end)
-                    return u.pos.x == at.x and u.pos.y == at.y and u.pos.z == at.z
-                end)
-                if done then
+                if set_down(u, at) then
                     n, N.moved, LIES[u.id] = n + 1, N.moved + 1, nil
                     note(('%s lay on the drawbridge at %s with a danger coming, and nothing else shuts that gate: carried in to %d,%d,%d')
                         :format(name(u), from, at.x, at.y, at.z), {unit = u.id})
-                elseif not r.told then
-                    r.told, N.no_place = true, N.no_place + 1
-                    note(('%s lies on the drawbridge at %s and holds it open: no free floor inside to carry them to'):format(name(u), from), {unit = u.id})
+                else
+                    told(u, from, '%s lies on the drawbridge at %s and holds it open: no free floor inside to carry them to')
                 end
             end
         end
@@ -190,6 +233,81 @@ function clear(G, e, first)
     return n
 end
 
+-- == (r2) The bridges inside: the refuge's and the cavern way's ==
+
+-- One look at such a bridge with a danger about: a sleeper woken. {[unit id] = u}: those who lie there (out cold and not
+-- just asleep, or STILL_TICKS on the same tile). b: DF's building
+function in_way(b, what)
+    local lie = {}
+    if not on() then INNER[b.id] = nil return lie end
+    local t, seen, had = U.abs_tick(), {}, INNER[b.id] or {}
+    for _, u in ipairs(ours_on(reqscript('ai-gates'), b)) do
+        local r, p = had[u.id], u.pos
+        if not r or r.x ~= p.x or r.y ~= p.y or r.z ~= p.z or t < r.since or t - r.at > 20 * STILL_TICKS then
+            r = {x = p.x, y = p.y, z = p.z, since = t}
+        end
+        r.at, seen[u.id] = t, r
+        wake(u, r, t, b, what)
+        local down = out(u) or try(function() return u.flags1.on_ground end) == true or animal(u)
+        if out(u) and not sleep_job(u) or down and t - r.since >= STILL_TICKS then lie[u.id] = u end
+    end
+    INNER[b.id] = next(seen) and seen or nil
+    return lie
+end
+
+local function carry(b, lie, what, place)
+    local n = 0
+    for _, u in pairs(lie) do
+        local from = ('%d,%d,%d'):format(u.pos.x, u.pos.y, u.pos.z)
+        local at = try(place, u)
+        if set_down(u, at) then
+            n, N.moved = n + 1, N.moved + 1
+            if INNER[b.id] then INNER[b.id][u.id] = nil end
+            note(('%s lay on the %s at %s with a danger coming: carried in to %d,%d,%d'):format(name(u), what, from, at.x, at.y, at.z), {unit = u.id})
+        else told(u, from, '%s lies on the ' .. what .. ' at %s and holds it open: no free floor to carry them to') end
+    end
+    return n
+end
+
+local function nearest(p, box, good)
+    local best, best_d
+    for x = box.x1, box.x2 do
+        for y = box.y1, box.y2 do
+            local d = math.max(math.abs(x - p.x), math.abs(y - p.y))
+            if (not best_d or d < best_d) and good(x, y) then best, best_d = xyz2pos(x, y, box.z), d end
+        end
+    end
+    return best
+end
+
+-- The refuge's bridge is to go up: whoever lies on it into the hall behind it (its ground joined to the bridge's now)
+function refuge(b, lie, hall)
+    return carry(b, lie, 'refuge\'s bridge', function(u)
+        local g = dfhack.maps.getWalkableGroup(u.pos)
+        if not g or g == 0 then return nil end
+        return nearest(u.pos, hall, function(x, y)
+            local far = math.max(b.x1 - x, x - b.x2, b.y1 - y, y - b.y2) >= 2
+            return far and free_floor(xyz2pos(x, y, hall.z), g)
+        end)
+    end)
+end
+
+-- The cavern way's bridge is to go up for a danger: whoever lies on it to the floor round the way's hatch, above both its
+-- gates. home: the walk group most citizens stand in; own(x, y, z): the way's own tiles
+function cavern(b, top, home, own)
+    if not on() or not home or home == 0 then return 0 end
+    local lie = in_way(b, 'cavern way\'s bridge')
+    if not next(lie) then return 0 end
+    local shut = cells()
+    return carry(b, lie, 'cavern way\'s bridge', function()
+        return nearest(top, {x1 = top.x - 4, x2 = top.x + 4, y1 = top.y - 4, y2 = top.y + 4, z = top.z}, function(x, y)
+            for _, c in ipairs(shut) do if c.z == top.z and x >= c.x1 and x <= c.x2 and y >= c.y1 and y <= c.y2 then return false end end
+            local at = xyz2pos(x, y, top.z)
+            return not own(x, y, top.z) and free_floor(at, home) and dfhack.maps.getTileFlags(at).outside ~= true
+        end)
+    end)
+end
+
 if dfhack.onStateChange then
-    dfhack.onStateChange['ai-bridge-lying'] = function(sc) if sc == SC_MAP_UNLOADED then LIES = {} end end
+    dfhack.onStateChange['ai-bridge-lying'] = function(sc) if sc == SC_MAP_UNLOADED then LIES, INNER, TOLD = {}, {}, {} end end
 end

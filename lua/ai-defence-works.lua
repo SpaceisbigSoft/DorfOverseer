@@ -627,11 +627,11 @@ function who_stays(u, home)
 end
 -- those who hide: the citizens in no squad, and children; and the fort's guests who live here (`guest`: let in when
 -- they stand before the bridge, waited for by nobody). {{x, y, z, stays, guest, thirst, hunger}}
-function GAME.hiders(home)
+function GAME.hiders(home, lie)      -- lie: {[unit id]}, those lying on the bridge: carried in, not waited for
     local out, own = {}, {}
     local function add(u, guest)
         if u.military.squad_id ~= -1 then return end
-        table.insert(out, {x = u.pos.x, y = u.pos.y, z = u.pos.z, guest = guest, stays = who_stays(u, home),
+        table.insert(out, {x = u.pos.x, y = u.pos.y, z = u.pos.z, guest = guest, stays = lie and lie[u.id] and 'on_bridge' or who_stays(u, home),
                            thirst = try(function() return u.counters2.thirst_timer end),
                            hunger = try(function() return u.counters2.hunger_timer end)})
     end
@@ -674,12 +674,14 @@ function GAME.hold(r, close)
         local civ = try(function() return df.global.plotinfo.civ_id end)
         return crossing(df.global.world.units.active, r.b, function(u)
             return not dfhack.units.isDead(u) and not dfhack.units.isDanger(u) and (dfhack.units.isCitizen(u, true) or civ ~= nil and u.civ_id == civ)
+                and try(dfhack.units.isAnimal, u) ~= true
         end)
     end
     -- (0.115) nor with one of ours on his way under it: a pull refused for him would count as a bridge that is stuck
     local w = try(function() return G().bridge_watch(r.b) end) or {}            -- (nor a caravan's: bridge_pull_hold waits for it too)
     return G().bridge_occupied(r.b) == true or G().own_on_bridge(r.b) == true or w.cross == true or w.merchant == true
 end
+function GAME.lying() return reqscript('ai-bridge-lying') end          -- (0.116)
 function GAME.unbuild(r) return try(dfhack.buildings.deconstruct, r.b) ~= nil end
 function GAME.pull(lever) return G().pull_instant(lever) end
 -- is the shelter drawn over the refuge now? (the brain's pick)
@@ -878,7 +880,7 @@ function look()
                 local up, on = GAME.up(br) == true, GAME.on(w.kind)
                 if not on and not up then return end                -- (switched off and let down: nobody's any more)
                 watching = true
-                local want, why
+                local want, why, lie
                 if not on then want, why = false, 'switched off'
                 elseif not works then
                     -- it can't be shut again, and must not stay shut
@@ -904,7 +906,8 @@ function look()
                     local major = majors(dangers)
                     if w.kind == 'line' and not asked then asked, kept_out = true, way_out(d, major) end
                     if w.kind == 'refuge' then
-                        want, why = refuge_wants({up = up, in_use = GAME.in_use(), dangers = dangers, hiders = GAME.hiders(not up and hall_group(L) or nil),
+                        for _, v in ipairs(not up and dangers or {}) do lie = lie or v.inside and try(function() return GAME.lying().in_way(br.b, 'refuge\'s bridge') end) end
+                        want, why = refuge_wants({up = up, in_use = GAME.in_use(), dangers = dangers, hiders = GAME.hiders(not up and hall_group(L) or nil, lie),
                                                   bridge = at, safe = L.safe, left = function(n) return in_store(L, n) end})
                     else
                         folk = folk or GAME.everyone()
@@ -921,6 +924,7 @@ function look()
                 end
                 if want == nil or want == up then mem.stuck = nil return end
                 busy = true
+                if want and lie and next(lie) then try(function() GAME.lying().refuge(br.b, lie, L.hall) end) end
                 if GAME.moving(br) or GAME.hold(br, want) then return end
                 if works and GAME.pull(lv.id) then
                     LAST = {id = id, up = want, why = why, tick = GAME.tick()}
