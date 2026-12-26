@@ -8,6 +8,8 @@
 -- has no order of the AI's to come in (ai-past-beast has those), or was out before his squad got its kill order,
 --   * gets a move order of his own to the gathering place just inside the way in nearest him, clear of the enemy;
 --   * shut out: to the others shut out with him, to the one farthest from the enemy (alone: ai-past-beast's open ground);
+--     (0.118) with his squad's kill order on him he stands where he is till they reach him, a way opens or one is within
+--     FIGHT: that order walked him alone at five goblins twice (games 7 and 8, 26 Dec), his squad shut in behind him;
 --   * is let go once he is in, or once FRIENDS ready soldiers stand within TOGETHER tiles of him and his squad has a
 --     kill order: from then on he fights with them. Let go so, he isn't called again in this watch, nor is one who
 --     goes out with his squad.
@@ -27,6 +29,7 @@ TILL = 3 * 1200
 FAR = 120             -- an enemy farther than this from him: he is left at his work
 TOGETHER = 10
 FRIENDS = 3           -- himself counted
+FIGHT = 12            -- (as ai-muster-march) an enemy so near him: he fights
 STEPS_MIN, STEPS_MAX = 4, 14      -- how far inside the gate they gather: off the hatch or bridge, near it
 KEY = 'ai-overseer/muster-call'   -- site data: unit id -> {sid, x, y, z, year, tick, at}
 
@@ -251,8 +254,8 @@ local function nearest(p, foes)
     return best
 end
 
--- Where one outside goes: tile, how; nil: he stays at what he does. mates: the others outside.
-function target(G, p, g, foes, mates)
+-- Where one outside goes: tile, how; nil: he stays at what he does. mates: the others outside. sent: his squad's kill order stands.
+function target(G, p, g, foes, mates, sent)
     local home, rows, best, how, best_shut = G.fort_interior(), posts(), nil, nil, nil
     for _, e in ipairs(home and home.group == g and G.GATES.entrances or {}) do
         local t, way = rows[tostring(e.id)], {x = e.x, y = e.y, z = e.z}
@@ -280,6 +283,7 @@ function target(G, p, g, foes, mates)
         return nil
     end
     local t = past().instead(G, p, g, foes, false)
+    if not t and sent and d > FIGHT then return {x = p.x, y = p.y, z = p.z}, 'stands' end
     return t, 'away'
 end
 
@@ -335,7 +339,7 @@ function look()
             else
                 local g, mates = group_at(m.x, m.y, m.z), {}
                 for _, o in ipairs(out) do if o ~= m then table.insert(mates, o) end end
-                local t = g ~= 0 and target(G, m, g, foes, mates) or nil
+                local t = g ~= 0 and target(G, m, g, foes, mates, m.kind == 'kill') or nil
                 if t and r and r.sid == m.sid and r.x == t.x and r.y == t.y and r.z == t.z then
                     keep[m.id] = true
                 elseif t and give(marks, m, m.sid, t) then

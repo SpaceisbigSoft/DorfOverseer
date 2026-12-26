@@ -8,6 +8,8 @@
 -- begin(ids, tools)   from now on; ids: a list of the enemies' ids, or a function that gives one
 --                     (a siege's grow). tools: entrances(), alarm_on(), outside(pos) of ai-feat-scenario
 -- end_run()           no more looks, no more facts
+-- pulls(s, kind, t)   (0.118) why a bridge of the defence moved, in its watcher's own words, into the scene's record (`pulls`:
+--                     {at, up, why}): game 8's refuge came down a day before the beast was gone, with all 48 in; nothing says why
 -- facts()             ticks (how long), nearest (tiles, enemy to citizen), alarm {after, outside},
 --   contact    a soldier beside an enemy for the first time: {after, together (soldiers within NEAR of that
 --              enemy), armed, squads, foes, civilians}
@@ -248,4 +250,14 @@ function away_units()
         end)
     end
     return out
+end
+
+PULLS_MAX = 12
+function pulls(s, kind, t)
+    local l, rows = reqscript('ai-defence-works').LAST, s.pulls or {}
+    local was = rows[#rows]
+    if not l or not kind or l.id:sub(1, #kind) ~= kind or l.tick < (s.sent_at or t) or #rows >= PULLS_MAX then return end
+    if was and (was.at == l.tick or was.up == l.up and was.why == l.why) then return end      -- (a pull tried again is no other)
+    table.insert(rows, {at = l.tick, up = l.up, why = l.why, taken_down = l.taken_down})
+    s.pulls = rows
 end
