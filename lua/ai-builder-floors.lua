@@ -25,6 +25,7 @@ FLOOR_LEVELS_SCAN = 8        -- levels looked at in all (a level with no free di
 FLOOR_LAST_TRY = 5           -- (0.110 6.4, the hint's `lasting`) ...instead of FLOORS_TRY: more floors are offered then
 FLOOR_LAST_SCAN = 12
 FLOOR_LAST_SECONDS = 2.5
+FLOOR_LAST_REACH = 6         -- (0.118) none of the levels offered in reach: the nearest, so far under the stair's bottom
 FLOOR_STAIRS = 3             -- stairs tried: the hint's first, then the most used
 FLOOR_KINDS = {bedrooms = true, suites = true, jail = true, dining = true, storage = true, workshops = true,
                temple = true, memorial = true, garden = true, hospital = true, barracks = true, archery = true,
@@ -421,6 +422,16 @@ local function floor_levels(stair, hint, band, ceil_z)
         for _, lv in ipairs(stair_levels(stair, nil, false)) do take(lv.z, lv.extend) end
     end
     for _, lv in ipairs(below) do table.insert(through, lv) end
+    -- (0.118 6.4) three new forts of six dug their first temple or tombs into the soil over their floor: the halls offered
+    -- lay four levels under a stair that may grow by three
+    if #through == 0 and hint.lasting then
+        local near
+        for _, z in ipairs(elevs) do
+            if z < stair.z_bottom and z >= stair.z_bottom - FLOOR_LAST_REACH and z >= 1 and not (ceil_z and z > ceil_z)
+                    and reached(stair.z_bottom) and (not near or z > near) then near = z end
+        end
+        if near then table.insert(through, {z = near, extend = true}) end
+    end
     return through
 end
 
@@ -485,6 +496,11 @@ local function on_floor(c, stair, z, extend, floor, is_new)
     local okc, claims = pcall(M.plan.claims, floor)
     if not okc or type(claims) ~= 'table' then claims = {} end
     local env = floor_env(floor, stair, z, c.data, c.reserved, claims, c.deadline)
+    -- (0.118 6.4) places let go whose rock is whole: taken again before new hall is dug
+    if hint.lasting and M.plan.reclaim and M.plan.reclaim(floor, now_tick(), function(x, y) return env.open(x, y) == 'rock' end) > 0 then
+        claims = M.plan.claims(floor)
+        env = floor_env(floor, stair, z, c.data, c.reserved, claims, c.deadline)
+    end
 
     -- the request: a workshops level's pile rooms first, then the level's own units
     local units, req_units, pile_meta, extra_units = {}, {}, {}, {}

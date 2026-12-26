@@ -223,9 +223,10 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
     bar_mood = mood_wants_bar(s)
     wood = reach_wood(s)
     import planner_type_work as type_work             # (0.117) with coal in store two logs do for the first fuel
+    logs = 1 if bar_mood else type_work.charcoal_logs(s, cfg, 20)
     if (furnaces.get("Smelter") and "fuel" in su and (su.get("fuel") or 0) < cfg["fuel_min"] and not coke_made
-            and wood >= (1 if bar_mood else type_work.charcoal_logs(s, cfg, 20)) and furnaces.get("WoodFurnace") and not queued(s, {"make_charcoal"})):
-        n = min(10, wood) if bar_mood else 10
+            and wood >= logs and furnaces.get("WoodFurnace") and not queued(s, {"make_charcoal"})):
+        n = min(10, wood) if bar_mood else 10 if wood >= 20 else min(10, logs)      # (few logs: the first coke's alone)
         proposals.append(Proposal("fuel", {"type": "work_order", "recipe": "make_charcoal", "amount": n},
                                   f"only {su.get('fuel') or 0} charcoal or coke for the smelter"
                                   + (f" and a strange mood waits on a bar: burn {n} of the {wood} log(s) a dwarf "

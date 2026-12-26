@@ -142,7 +142,7 @@ def _():
 @test("1. keep_rotting and empty_dump ask ai-util fort_remains (one classifier); the report's not_ours asks corpse_side")
 def _():
     assert "if U.fort_remains(it, e.kind, ctx) then return 'own_dead' end" in SYND
-    assert "if U.fort_remains(it, kind, ctx) then skip(res, 'own_remains'); return end" in DISPOSAL
+    assert "if U.fort_remains(it, U.item_kind(it), ctx) then return false, 'own_remains' end" in DISPOSAL
     assert "side_ctx.U.corpse_side(it, 'CORPSE', side_ctx) == 'own'" in REPORT
     assert "ctx.race, ctx.civ, ctx.group = fort_race_civ()" in split_src("ai-util.lua")
 

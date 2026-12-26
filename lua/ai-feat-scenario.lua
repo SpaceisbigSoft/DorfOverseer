@@ -951,7 +951,8 @@ end
 STAGE.siege = function(a, dry)
     local g = danger_about(false)
     local r = g and reject('there is already a threat on the map (' .. plain_name(g) .. ')')
-        or reqscript('ai-scenario-siege').stage(a, dry, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark})
+        or reqscript('ai-scenario-siege').stage(a, dry, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark,
+                                                             staged = function() return U.site_get(STAGED_KEY, nil) ~= nil end})
     if a.hold and r.error and not r.error:find('hold=', 1, true) then r.error = ('siege hold=%s: %s'):format(tostring(a.hold), r.error) end
     return r
 end
@@ -976,7 +977,7 @@ end
 STAGE.brook = function(a, dry) return reqscript('ai-scenario-brook').stage(a, dry, TOOLS) end        -- (0.118) a brook laid for the cistern
 STAGE.works = function(a, dry) return reqscript('ai-scenario-works').stage(a, dry, TOOLS) end        -- (0.111)
 STAGE.siege_resume = function(a)
-    return reqscript('ai-scenario-siege').resume(a.siege, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark})
+    return reqscript('ai-scenario-siege').resume(a.siege, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark}, a.counted)
 end
 
 -- what is written down of a danger in the tick it is set down

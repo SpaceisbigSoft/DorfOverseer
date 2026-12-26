@@ -26,6 +26,7 @@ CONFIG = {
     "gear_kinds_on": True,             # (0.110 7.4) all of the above
     "gear_kinds_squads": 4,            # melee squads for one of another weapon
     "gear_kinds_warlike": 50,          # Militarism: maces from here on, spears below
+    "gear_kinds_part": 3,              # (0.118) forged so many at a time at the least, when the bars don't do for all; 0: all at once
     "gear_kinds_green": 5.0,           # mean skill with the fort's weapon under this: it may change
     "gear_kinds_bars": 10,             # weapon-grade bars left after such an order...
     "gear_kinds_bars_busy": 30,        # ...while the forge works for the soldiers' own gear too
@@ -76,7 +77,7 @@ def _arms(s: dict, sid) -> dict | None:
     return None if r is None else _d(r.get("arms"))
 
 
-def choose(s: dict, cfg: dict, squads: list, kinds: dict, fort: str, militarism) -> tuple[dict, str, str] | None:
+def choose(s: dict, cfg: dict, squads: list, kinds: dict, fort: str, militarism, last=None) -> tuple[dict, str, str] | None:
     """(squad, kind, why) of the next squad to change, or None."""
     foot = [q for q in squads if q.get("id") not in kinds and _arms(s, q["id"]) is not None]
 
@@ -87,7 +88,8 @@ def choose(s: dict, cfg: dict, squads: list, kinds: dict, fort: str, militarism)
     if better:
         _more, q, k = max(better, key=lambda x: (x[0], -x[1]["id"]))
         return q, k, f"its men know the {k} better than the {fort}"
-    k = "mace" if militarism >= float(cfg.get("gear_kinds_warlike", 50)) else "spear"
+    # (0.118: `last`, the kind begun: Militarism on the line would leave half a squad's maces and begin its spears)
+    k = "mace" if militarism >= float(cfg.get("gear_kinds_warlike", 50)) + {"mace": -10, "spear": 10}.get(last, 0) else "spear"
     k = k if k != fort else ("spear" if k == "mace" else "mace")
     green = [q for q in foot if total(q, fort) / max(1, _or0(q.get("members"))) < float(cfg.get("gear_kinds_green", 5.0))]
     if k in kinds.values() or not green:
@@ -126,7 +128,8 @@ def squad_kinds(s, ctx, proposals, notes) -> None:
     if len(kinds) >= min(2, len(squads) // each) or any(_bare(q) for q in squads):
         return
     fort = rules_["gear_weapon"]
-    got = choose(s, cfg, own, kinds, fort, _d(ctx.traits).get("militarism") or 0)
+    got = choose(s, cfg, own, kinds, fort, _d(ctx.traits).get("militarism") or 0,
+                 gear_mem(memory).get("kind_begun"))
     if not got:
         return
     q, k, why = got
@@ -139,10 +142,11 @@ def squad_kinds(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal("squad_kinds", {"type": "set_uniform_weapon", "squad_id": q["id"], "weapon": _ids()[k],
                                                   "kind": k}, f"{have} {k}s lie ready for the {n} of {name}: {why}", 4))
         return
-    _order(s, cfg, gear, k, n - have, q, why, proposals)
+    if _order(s, cfg, gear, k, n - have, q, why, proposals, int(cfg.get("gear_kinds_part", 3))):
+        gear_mem(memory)["kind_begun"] = k
 
 
-def _order(s: dict, cfg: dict, gear: dict, k: str, n: int, q: dict, why: str, proposals: list) -> bool:
+def _order(s: dict, cfg: dict, gear: dict, k: str, n: int, q: dict, why: str, proposals: list, part: int = 0) -> bool:
     n -= queued(s, {GEAR_WEAPONS[k]})
     if n <= 0 or not gear.get("forges"):
         return False
@@ -150,6 +154,10 @@ def _order(s: dict, cfg: dict, gear: dict, k: str, n: int, q: dict, why: str, pr
     busy = any(p.rule in ("arms", "arms_kit") for p in proposals)
     bars, keep = _d(gear.get("bars")), int(cfg.get("gear_kinds_bars_busy" if busy else "gear_kinds_bars", 10))
     metal = next((m for m in GEAR_METALS if _or0(bars.get(m)) >= n + keep), None)
+    if not metal and 0 < part < n:
+        # (0.118) 16 of 20 reports with four melee squads held no 20 bars of one metal, a squad of ten's: a few at a time
+        metal = next((m for m in GEAR_METALS if _or0(bars.get(m)) >= part + keep), None)
+        n = min(n, _or0(bars.get(metal)) - keep)
     if not metal:
         return False
     proposals.append(Proposal("arms_kinds", {"type": "work_order", "recipe": GEAR_WEAPONS[k], "amount": n,

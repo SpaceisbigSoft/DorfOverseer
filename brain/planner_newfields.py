@@ -16,6 +16,12 @@ first year's food and drink. Read by planner_farms and planner_stores.
                         food a cook may take), and what has nothing to be made of is not hurried.
   (0.116) raw fish      a fisherman brought in 46 in the year and no fishery was ever dug (its line is 50): nobody can
                         eat or cook one uncleaned. Now: from two a head on in a small fort.
+  (0.118) soil taken    three of the seven new forts of 26 Dec stood on a hillside (Deep mine, Hermit hold, game 8's
+                        War-hold): the first shops were placed in the one soil level under a roof, and the farm asked
+                        for in the same breath had no place left ("overlaps another AI project"). First plots on day
+                        41, 67 and 68, on the floors of finished halls; the other four forts had a farm level marked
+                        on day 18. Now the farm level is placed first; the shops go beside or under it, and are still
+                        dug first (`urgent`). tests/embark_world.py: farm refused before on two such hills, both placed now.
 """
 from __future__ import annotations
 
@@ -166,3 +172,19 @@ def many_bedless(s: dict) -> bool:
     # (households, and the grown without a room: the lower, a couple needs one room and an old count of one is no need)
     lack = [_n(h[k]) for k in ("rooms_wanted", "adults_roomless") if k in h]
     return bool(lack) and min(lack) - _n(h.get("free_bedrooms")) >= max(3, pop / 4)
+
+
+def farm_first(s: dict, cfg: dict, proposals: list) -> None:
+    """(0.118) The first levels of a fort: its farm level before the others, in the same cycle; nothing else is moved."""
+    pr = _d(s.get("projects"))
+    if cfg.get("farm_first_on") is False or "projects" in _d(s.get("_errors")) or pr.get("open") or pr.get("done_total") != 0:
+        return
+    farm = next((p for p in proposals if p.action.get("type") == "farm_plots" and p.action.get("dig") is True), None)
+    at = next((i for i, p in enumerate(proposals) if p.action.get("type") == "start_project"), None)
+    if farm is None or at is None:
+        return
+    levels = [p.priority for p in proposals if p.action.get("type") == "start_project"]
+    farm.priority = min(farm.priority, *levels)
+    if proposals.index(farm) > at:
+        proposals.remove(farm)
+        proposals.insert(at, farm)

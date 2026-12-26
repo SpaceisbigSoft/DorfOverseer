@@ -522,7 +522,7 @@ def _flips(fort: str, choices: dict) -> list:
             nxt = changes[n + 1] if n + 1 < len(changes) else None
             a, b = _game_day(xs[i][2]), _game_day(xs[nxt][2]) if nxt is not None else None
             back = xs[nxt][0] - xs[i][0] < timedelta(minutes=FLIP_QUICK_MIN) if nxt is not None else False
-            if nxt is None or (b - a > FLIP_QUICK_DAYS if a is not None and b is not None else not back):
+            if nxt is None or (abs(b - a) > FLIP_QUICK_DAYS if a is not None and b is not None else not back):
                 calm |= {i} | ({changes[n - 1]} if n else set())
         changes = [i for i in changes if i not in calm]
         if not changes:

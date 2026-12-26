@@ -5,6 +5,8 @@
 --                    its row: artifact, artifact_name, here (the thing is on our site), who asks (applicant {hf, unit, on_map,
 --                    dead}, name), own (one of the fort's citizens asks). df-structures: requesting_party, retrieving_party,
 --                    serving_party. (The report looked for a field `applicant` that these two lack, so said nothing of them.)
+-- answered()         (0.118) the last petitions to stay or for citizenship here that wait no more, newest first: {id, type,
+--                    reason, tick (when it was asked), ok (its "not approved" flag is gone), unit}: what DF's own orders did
 -- answerable(kind, accept)   may answer_petition take it: an artifact is never agreed to, only refused (the owner: never
 --                    give an artifact away)
 -- report()           section guests {residents {n, rooms, taken, spare}, marked = {{id, name, kinds, artifact}}, marked_n}:
@@ -75,6 +77,28 @@ function petition(e, a, d)
         if art then e.artifact_name, e.here = artifact_name(art), on_map(art) end
     end
     return e
+end
+
+ANSWERED_MAX, ANSWERED_LOOK = 12, 600
+function answered()
+    local out, waits, all = {}, {}, df.global.world.agreements.all
+    local here = df.global.plotinfo.site_id
+    for _, id in ipairs(df.global.plotinfo.petitions) do waits[id] = true end
+    for i = #all - 1, math.max(0, #all - ANSWERED_LOOK), -1 do
+        try(function()
+            local a = all[i]
+            local d = #a.details > 0 and a.details[0] or nil
+            local kind = d and df.agreement_details_type[d.type]
+            if (kind ~= 'Residency' and kind ~= 'Citizenship') or waits[a.id] then return end
+            local data = d.data[kind]
+            if data.site ~= here then return end
+            local who = person(a, data.applicant)
+            table.insert(out, {id = a.id, type = kind, tick = d.year * 403200 + d.year_tick, ok = not a.flags.petition_not_accepted,
+                               reason = kind == 'Residency' and df.history_event_reason[data.reason] or nil, unit = who and who.unit or nil})
+        end)
+        if #out >= ANSWERED_MAX then break end
+    end
+    return out
 end
 
 function answerable(kind, accept)

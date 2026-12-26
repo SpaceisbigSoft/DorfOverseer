@@ -11,5 +11,6 @@ FEATURE = {
     "sections": {"grand_plan": {}},
     "words": {"grand_plan": "the next step of the fort's own plan"},
     "themes": {"grand_plan": "a fort of its own design"},
+    "record": _p.record,
     "journal": _p.journal,
 }

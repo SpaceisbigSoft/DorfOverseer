@@ -45,6 +45,8 @@ def _goal_of(c: dict, send: dict) -> str:
     runs = [o for o in runs if o.get("result") == "sent" and o.get("goal")]
     for o in runs:                   # (0.110) the run that made this very controller
         if o.get("sent_ac") is not None and o.get("sent_ac") == c.get("id"):
+            if o.get("intent_mismatch") and (g := INTENT_GOAL.get(str(c.get("intent") or "").upper())):
+                return g             # (0.118) DF sent them on other orders than were asked: told as what it is
             return str(o["goal"])
     df = str(c.get("goal") or "")
     if "INVASION" in df.upper():

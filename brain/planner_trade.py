@@ -71,7 +71,9 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
     if cups:
         goods_n = max(0, goods_n - cups)
     from planner_trade_more import hauled_enough
-    if cs and goods_n + more > 0 and not TERMS.dealt(tr, cs, cfg) and not hauled_enough(memory, cfg):     # (0.107) one deal a visit
+    # (0.118) what an alarm called off never came: with none there and none on the way the visit's hauling begins again
+    lost = tr.get("at_depot") == 0 and tr.get("goods_coming") == 0
+    if cs and goods_n + more > 0 and not TERMS.dealt(tr, cs, cfg) and (lost or not hauled_enough(memory, cfg)):     # (0.107) one deal a visit
         # (0.105.33) a grasping fort keeps its treasures home whatever its
         # Trade: the 0.105.13 "Trade 50+ sells them" turned Greed off in the one
         # fort that reached it (the Merchant city, Greed 80, Trade 120), so only
@@ -88,6 +90,7 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
             per = int(cfg.get("g6_mood_trade_goods", 10))      # (R1 g6) enough to pay for a mood's goods
         elif TERMS.WIDE.on(cfg) and TERMS.enabled(cfg):
             per = round(per * float(cfg.get("tradewide_goods") or 1))       # (0.110 4.2) the dearest first (lua bring)
+        per = min(per, 120)                      # (0.118) after the wider trade's half more: the bridge refuses a count over it
         n_goods = max(1, min(per, goods_n))      # (0.106) 0 crafts: the meals and armour alone
         proposals.append(Proposal("trade", {"type": "bring_goods", "count": n_goods}
                                   | ({"keep_treasures": True} if keep else {})
@@ -199,6 +202,13 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
         proposals.append(Proposal("close_trade", {"type": "close_trade", "unloading": True},
                                   "the trade screen opened while the merchants were still unloading (time stands "
                                   "still while it's open): close it and open it again once they're done", 2))
+    elif screen.get("open") and screen.get("by_ai"):
+        # (0.118) nobody there to trade with any more, an offer of the merchants' still up, or the mood that brought a
+        # hermit to the depot is over: time stands still, so none of it changes by itself
+        again = not screen.get("ready")
+        proposals.append(Proposal("close_trade", {"type": "close_trade"} | ({"unloading": True} if again else {}),
+                                  "the trade screen is open and no deal can be made on it (time stands still while it's open): close it"
+                                  + (", tried again later in the visit" if again else ""), 2))
     elif here and trader.get("at_depot") and not trader.get("can_open"):
         # (0.105.35) kept a Needs you: DFHack can't open the trade screen, the
         # AI clicks the depot's Trade button, and only the player can show it

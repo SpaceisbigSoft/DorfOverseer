@@ -250,9 +250,26 @@ function floor_release(p)
         if not FP then return 0 end
         local store, writable = load_floors()
         if not store or not writable then return 0 end
-        local k = math.tointeger(FP.release(store, p.id)) or 0
+        local k = math.tointeger(FP.release(store, p.id, now_tick())) or 0
         save_floors(store)
         return k
+    end)
+    return ok and n or 0
+end
+
+-- (0.118 6.4) A level cut short: the ground of the rooms let go is its floor's again. kept: the rooms that stay,
+-- relative to the level's anchor. Returns how many slots were given back.
+function floor_let_go(p, kept)
+    local ok, n = pcall(function()
+        local FP = type(p.floor) == 'table' and p.id ~= nil and floorplan() or nil
+        if not FP then return 0 end
+        local store, writable = load_floors()
+        if not store or not writable then return 0 end
+        local a, st = anchor_of(p) or p.stair, type(p.stair) == 'table' and p.stair or anchor_of(p)
+        local rooms = {}
+        for _, r in ipairs(kept) do table.insert(rooms, {x = r.x + a.x - st.x, y = r.y + a.y - st.y, w = r.w, h = r.h}) end
+        local k = FP.let_go(store, p.id, rooms)
+        return k > 0 and save_floors(store) and k or 0
     end)
     return ok and n or 0
 end

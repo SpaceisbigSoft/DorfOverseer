@@ -511,7 +511,7 @@ def _urgent_holds(s: dict, memory, cell_ids: list, cfg: dict | None = None) -> d
             or (now is not None and isinstance(k.get("last"), int) and 0 <= now - k["last"] < URGENT_KILL_TICKS)
         if r.get("kind") == "werebeast" and moon:
             out[i] = "carries a werebeast curse"
-        elif r.get("transformed") or c.get("urgent") == "transformed":
+        elif r.get("transformed") or r.get("changed") or c.get("urgent") == "transformed":
             out[i] = "is transformed"
         elif t.get("now") or r.get("berserk") or c.get("urgent") == "raging":
             out[i] = "is in a tantrum"

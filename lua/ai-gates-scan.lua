@@ -341,7 +341,7 @@ POCKET = 1500        -- tiles: walking in from an entrance this far means it isn
 -- from the entrance's outside tiles: if only a small pocket (the bit of
 -- tunnel before the gate) can be reached, it's sealed. Cheap: it never maps
 -- the whole fort.
-local function seals(starts, g, blocked)
+local function seals(starts, g, blocked, front)       -- front: takes the inside tiles met on this side of the gates
     local home = {}
     for _, p in ipairs(starts) do home[key(p.x, p.y, p.z)] = true end
     local seen, queue, head = {}, {}, 1
@@ -360,6 +360,7 @@ local function seals(starts, g, blocked)
         local nt = TK(nk, nx, ny, nz)
         if inside_or_courtyard(nt, nk) then
             seen[nk] = true
+            if front then front[nk] = true end
             inside_count = inside_count + 1
             if home[nk] then reached = true end
             tail = tail + 1
@@ -816,6 +817,13 @@ function find_entrances(starts, buildings, now_tick, wait_since)
                 if b.z and (shafts[key(b.x1, b.y1, b.z)] or b.cavern_way) then b.well_shaft = true end
             end
             e.sealed = true
+            -- (0.118) a gate moved in behind its opening: the tunnel before it reads as inside, and whoever stood there
+            -- counted as in (shut early on him, and never let in). Taken as a cut's porch is: outside
+            if e.kind == 'surface' then
+                local shut, front = {}, {}
+                for _, b in ipairs(e.equipment) do for k in pairs(building_keys_of(b)) do shut[k] = true end end
+                if seals(starts, g, shut, front) and next(front) then e.porch = front end
+            end
             -- (0.105.23, 14.1 step 4a) a gatehouse's drawbridge in front of the
             -- hatch isn't needed to seal it (the hatch does): it's the outer
             -- gate, raised with the hatch and lowered with it
@@ -1094,8 +1102,11 @@ function entrance_id_at(spot)
 end
 
 function carry_ids(old, new)
-    local owner = {}
+    -- (0.118) its own gates before an outer bridge two entrances may both stand near: by the shared one the
+    -- second's lockdown was carried to the first, and nobody opened its hatch
+    local owner, main = {}, {}
     for _, e in ipairs(new or {}) do
+        for _, g in ipairs(e.equipment or {}) do if g.id ~= nil then main[g.id] = main[g.id] or e.id end end
         for id in pairs(entrance_gate_ids(e)) do owner[id] = owner[id] or e.id end
     end
     local at = {}
@@ -1105,7 +1116,11 @@ function carry_ids(old, new)
     local out = {}
     for _, e in ipairs(old or {}) do
         local nid
-        for id in pairs(entrance_gate_ids(e)) do
+        for _, g in ipairs(e.equipment or {}) do
+            local m = g.id ~= nil and main[g.id]
+            if m and (not nid or m < nid) then nid = m end
+        end
+        for id in pairs(nid and {} or entrance_gate_ids(e)) do
             if owner[id] and (not nid or owner[id] < nid) then nid = owner[id] end
         end
         if not nid and e.x then nid = at[key(e.x, e.y, e.z)] end
@@ -1214,7 +1229,7 @@ end
 -- the rescan it asked for is this one)
 RESCAN_KEEP = {'brain_tick', 'away', 'halted', 'repaths', 'lifted', 'let_open', 'left_open', 'gone',
                'lever_opened', 'hatch_repulled', 'close_pulled', 'pulls_cancelled', 'close_pulls_cancelled',
-               'seal_kept', 'open_pulled', 'reopened', 'restored_lifted', 'mission_held_skips', 'splits_at'}
+               'seal_kept', 'open_pulled', 'let_in', 'reopened', 'restored_lifted', 'mission_held_skips', 'splits_at'}
 
 -- (13e) this file's locals the later parts use, as module names (each takes
 -- them back as locals of its own)

@@ -235,6 +235,8 @@ def _():
     t, notes = types(s, m)
     assert "open_trade" not in t and any("66 of the fort's goods are still on their way" in n for n in notes), notes
     s["date"]["tick"] += 4 * DAY
+    assert "open_trade" not in types(s, m)[0], "(0.118) nothing there to pay with: opened, the visit would be used up"
+    s["trade"]["at_depot"] = 5
     assert "open_trade" in types(s, m)[0], "three days: opened with what there is"
     s["trade"]["trader"]["at_depot"] = False
     T.note_trade(s, m, CFG)

@@ -34,6 +34,7 @@ FEATURE = {
         "caverns_cut_on": False,              # on trial (switches_off.TRIAL); (0.113) a well's stairs with an old rescue stair, or given up: the top step channelled away in the fort and floored over
         "caverns_cut_lids_on": False,         # (0.113) ...where a hatch stands on that step: it comes off first; off until a game has shown the cut
         "caverns_lids_on": True,              # (0.113) a hatch a beast could get under counts as no barrier (lua/ai-cavern-lids.lua): the way's last tile waits for it; off: a locked one over open air counts shut, as before
+        "caverns_lids_stair_on": False,       # on trial; (0.118) ...but a LOCKED one over a stair is one (the bench, 26 Dec: a walking forgotten beast four days right under it); a well's open shaft stays as above
         "caverns_lost_on": False,             # (0.114) a cavern is open when it joins the fort's ground, not that of a dwarf lost on its floor (ai-cavern-scan fort_groups)
         "caverns_far_rescue_on": False,       # on trial; (0.115) a dwarf lost far from any well let up through a lock of two barriers (lua/ai-far-rescue.lua)
         "caverns_far_after_days": 2,          # ...lost this long first: most who are cut off below walk on or are let up by a gate (thirst kills in some fifty days)

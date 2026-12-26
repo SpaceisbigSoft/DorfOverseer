@@ -774,7 +774,7 @@ class Night:
         for s in self.slots:
             try:
                 self.take_up_one(s)
-            except (OSError, ValueError, KeyError, TypeError) as e:
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
                 s.d["job"] = None
                 s.drop_rest(f"its job could not be taken up again: {type(e).__name__}: {str(e)[:200]}")
 
@@ -827,7 +827,7 @@ class Night:
                     for s in self.slots:
                         try:
                             s.step(self.clock())     # (0.117: another slot's start or end may have taken minutes)
-                        except (OSError, ValueError, KeyError, TypeError) as e:      # one slot's trouble never ends the others' night
+                        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:      # one slot's trouble never ends the others' night
                             say(f"{s.name}: {type(e).__name__}: {str(e)[:300]}")
                     self.sleep(POLL_S)
                 except KeyboardInterrupt:

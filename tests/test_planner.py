@@ -4830,6 +4830,11 @@ def _():
                                                 "sanctuary", "citizenship")},
                       "pending": [{"type": "Citizenship", "name": "a poet"}, {"type": "Residency", "reason": "entertain"},
                                   {"type": "Residency", "vampire": True, "name": "Urist"}]}
+    # (0.118) by the old reading, 1 accepts and 0 asks: test_118_openfort_petition_code has DF's own
+    off = dict(PLANNER_CONFIG, taverns_petitions_on=False)
+
+    def plan(s, m, cfg=off):
+        return planner.plan(s, m, cfg)
     props, notes = plan(s, Memory())
     p = by_rule(props, "petitions")
     assert p and p[0].action["orders"] == {"performer": 1, "scholar": 1, "monster_hunter": 1, "sanctuary": 1,

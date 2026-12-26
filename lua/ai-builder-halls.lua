@@ -528,6 +528,9 @@ function halls_status()
         local st = ROOF_STAIR and 1 or 0
         local next_of = {clearing = by.walls, walls = by.floor + st, floor = math.max(by.roof - st, 0), roof = 0}
         out.next_blocks = next_of[h.stage] or 0
+        out.stage_days = hall_stage_days(h)
+        out.untimed = h.stage ~= 'clearing' and out.stage_days == nil or nil
+        out.wait_over = h.stage ~= 'walls' and h.stage ~= 'clearing' and (out.stage_days or 0) >= HALL_WAIT_DAYS or nil
     else
         out.blocks_needed, out.next_blocks = 0, 0
     end
@@ -596,6 +599,22 @@ local function furniture_cells(h, statue)
     return cells
 end
 
+-- (0.118) A stage's end. One tile the dwarves never built held the hall at that stage for good (and the garden court behind
+-- it: one building above ground at a time); one whose mark was cancelled was no longer waited for, nor asked for again, and
+-- the hall was called done with the hole in it. Now: HALL_WAIT_DAYS a stage, its walls aside, then it goes on with that piece
+-- still planned; what is neither built nor planned is placed again, HALL_AGAIN times.
+HALL_WAIT_DAYS, HALL_AGAIN = 60, 3
+function hall_stage_days(h)
+    return h.stage_tick and h.stage_of == h.stage and now_tick() >= h.stage_tick and (now_tick() - h.stage_tick) // 1200 or nil
+end
+local function hall_missing(h, kinds, z)
+    local out = {}
+    for _, p in ipairs(h.tiles or {}) do
+        if kinds[p.t] and p.z == z and piece_state(p) == 'none' then table.insert(out, {x = p.x, y = p.y, text = p.t}) end
+    end
+    return out
+end
+
 -- One step of a hall of this kind (see the top). opts: {windows, floor,
 -- statue} (the brain's, by the sliders).
 function place_hall(kind, dry_run, opts)
@@ -628,7 +647,10 @@ function place_hall(kind, dry_run, opts)
         end
         if not dry_run then table.insert(d.list, h) end   -- (saved only when a stage is placed)
     end
-    local function save() save_halls(d) end
+    local function save()
+        if h.stage_of ~= h.stage then h.stage_of, h.stage_tick, h.again = h.stage, now_tick(), nil end
+        save_halls(d)
+    end
     local function forget()
         if dry_run then return end
         for i, x in ipairs(d.list) do if x == h then table.remove(d.list, i) break end end
@@ -642,8 +664,23 @@ function place_hall(kind, dry_run, opts)
         return t
     end
     local function wait(stage, n, what)
+        if not dry_run and h.stage_of ~= h.stage then save() end      -- (an older save's stage gets its start now)
         return out({ok = false, rejected = true, waiting = true, stage = stage, left = n,
                     error = ('%s: %d %s still to build'):format(HALL_KINDS[kind], n, what)})
+    end
+    local over = (hall_stage_days(h) or 0) >= HALL_WAIT_DAYS
+    -- the pieces of a stage that are gone, placed again: the reply, or nil (none, or tried often enough)
+    local function mend(kinds, z, what)
+        local cells = (h.again or 0) < HALL_AGAIN and hall_missing(h, kinds, z) or {}
+        if #cells == 0 then return nil end
+        local n, why = hall_apply('build', cells, z, what, dry_run)
+        if not dry_run then
+            save()
+            h.again = (h.again or 0) + 1
+            save_halls(d)
+        end
+        if not n then return out({ok = false, error = why}) end
+        return out({stage = h.stage, again = n})
     end
 
     if h.stage == 'clearing' then
@@ -697,6 +734,8 @@ function place_hall(kind, dry_run, opts)
     local c = hall_counts(h)
     if h.stage == 'walls' then
         if c.walls_planned > 0 then return wait('walls', c.walls_planned, 'wall tile(s)') end
+        local gone = mend({Cw = true, d = true, y = true}, h.z, 'the hall\'s missing walls')
+        if gone then return gone end
         -- the floor (blocks over soil and grass, asked for) and the roof stair's lower half
         local floor = opts.floor == true or (opts.floor == nil and h.opts and h.opts.floor)
         local s = roof_access(h.x1 + 1, h.y1 + 1, h.x2 - 1, h.y2 - 1, h.z, h.door)
@@ -727,7 +766,7 @@ function place_hall(kind, dry_run, opts)
     end
 
     if h.stage == 'floor' then
-        if c.floor_planned + c.stair_planned > 0 then
+        if c.floor_planned + c.stair_planned > 0 and not over then
             return wait('floor', c.floor_planned + c.stair_planned, 'floor or stair tile(s)')
         end
         local built_stair = h.stair and stair_shape(h.stair.x, h.stair.y, h.z) == 'STAIR_UP'
@@ -764,7 +803,9 @@ function place_hall(kind, dry_run, opts)
     end
 
     if h.stage == 'roof' then
-        if c.roof_planned > 0 then return wait('roof', c.roof_planned, 'roof tile(s)') end
+        local gone = mend({Cf = true, Cd = true}, h.z + 1, 'the hall\'s missing roof')
+        if gone then return gone end
+        if c.roof_planned > 0 and not over then return wait('roof', c.roof_planned, 'roof tile(s)') end
         local statue = (opts.statue == true or (opts.statue == nil and h.opts and h.opts.statue))
             and hall_free_items('STATUE') > 0
         local cells = furniture_cells(h, statue)
@@ -783,7 +824,7 @@ function place_hall(kind, dry_run, opts)
     end
 
     if h.stage == 'furnish' then
-        if c.furniture_planned > 0 then return wait('furnish', c.furniture_planned, 'table(s), chair(s) or statue') end
+        if c.furniture_planned > 0 and not over then return wait('furnish', c.furniture_planned, 'table(s), chair(s) or statue') end
         local iw, ih = h.x2 - h.x1 - 1, h.y2 - h.y1 - 1
         local cell = {{x = h.x1 + 1, y = h.y1 + 1, text = ('h(%dx%d)'):format(iw, ih)}}
         local good, failed = qf_try('zone', cell, h.z, 0, 0, dry_run)

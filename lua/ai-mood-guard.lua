@@ -65,18 +65,25 @@ local function next_to_fail()
     return best, left
 end
 
--- his materials can't be had here (or he never got a workshop); unread: false, he may yet succeed
+-- his materials can't be had here (or he never got a workshop); unread: false, he may yet succeed.
+-- And how many pieces for what he lacks lie free in the fort, wherever he can walk (0.118): counted anew each time,
+-- for a count is kept 600 ticks and this is his last 300; and behind locked doors he can walk to none.
 local function hopeless(u)
+    local have = 0
     local ok, yes = pcall(function()
         local job = u.job.current_job
         if not job then return false end
         if not dfhack.job.getHolder(job) then return true end
-        for _, e in ipairs(reqscript('ai-moods').mood_report(job, u)) do
-            if e.avail and not e.avail.enough and not e.avail.capped then return true end
+        local mood, no = reqscript('ai-moods'), false
+        mood.AVAIL_CACHE = {}
+        for _, e in ipairs(mood.mood_report(job, u)) do
+            if e.avail and not e.avail.enough and not e.avail.capped then
+                no, have = true, have + (tonumber(e.avail.free) or 0)
+            end
         end
-        return false
+        return no
     end)
-    return ok and yes == true
+    return ok and yes == true, have
 end
 
 -- --- the soldiers ---------------------------------------------------------------------------
@@ -248,8 +255,12 @@ local function still(G, u)
         end
     end
     if #found == 0 then return end
+    local n = #G.rec.jobs
     for _, f in ipairs(found) do table.insert(G.rec.jobs, f.row) end
-    if not keep(G) then G.rec.jobs = {} return end
+    if not keep(G) then                          -- (0.118) the new ones only: those standing still already are ours to let go
+        while #G.rec.jobs > n do table.remove(G.rec.jobs) end
+        return
+    end
     for _, f in ipairs(found) do
         f.job.flags.suspend = true
         pcall(dfhack.job.removeWorker, f.job, 0)
@@ -304,7 +315,7 @@ function look(S, idle, t)
     G.left = left
     if G.next and t < G.next and t >= G.next - EVERY then return true end
     G.next = t + EVERY
-    if not G.hope_at or t - G.hope_at >= HOPE_EVERY or t < G.hope_at then G.hope_at, G.hopeless = t, hopeless(u) end
+    if not G.hope_at or t - G.hope_at >= HOPE_EVERY or t < G.hope_at then G.hope_at, G.hopeless, G.have = t, hopeless(u) end
     local T, alarm = B().TOOLS, true
     pcall(function() alarm = df.global.plotinfo.alerts.civ_alert_idx ~= 0 end)
     if alarm then
@@ -321,11 +332,12 @@ function look(S, idle, t)
         posts(G, u, t)
         if left <= LAST_TICKS then still(G, u) end
     end
-    if S.shut and not G.hopeless then
+    if S.shut and (not G.hopeless or G.had and G.have > G.had) then      -- (had: when the doors were locked)
         B().open_doors('his materials are there after all')
         G.opened = true
     elseif left <= LAST_TICKS and G.hopeless and not G.opened and not S.shut then
         local ok, why = T.shut_in(S, u, T.others(u))
+        G.had = ok and G.have or nil
         G.no_door = not ok and why or nil
     end
     return true

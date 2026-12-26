@@ -552,6 +552,8 @@ function report()
     if ok then out.dress.over = out.dress.over + d.back end
     local okb, b = pcall(bin_state)
     out.bins = okb and {full = b.full, empty = b.empty, piles = b.piles, made = b.made} or {error = tostring(b):sub(1, 120)}
+    local okg, goods = pcall(function() return reqscript('ai-goods-piles').report() end)       -- (0.118) why goods stay in the shops
+    out.goods = okg and goods or {error = tostring(goods):sub(1, 120)}
     local okh, spare, waiting = pcall(spare_grazers)
     if okh then
         out.herd = {days = {}}

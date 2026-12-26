@@ -53,7 +53,20 @@ end
 function set_careful(on)
     CAREFUL = on ~= false
     AVAIL_CACHE = {}
-    return U.site_put(OPTS_KEY, {careful = CAREFUL})
+    return U.site_put(OPTS_KEY, {careful = CAREFUL, imports = imports_ours()})
+end
+
+-- (0.118) What the fort bought is the fort's (config moods_imports_on, mood_opts): see traders_item.
+IMPORTS = IMPORTS                 -- nil: not read yet
+function imports_ours()
+    if IMPORTS == nil then IMPORTS = U.site_get(OPTS_KEY, {}).imports ~= false end
+    return IMPORTS
+end
+
+function set_imports(on)
+    IMPORTS = on ~= false
+    AVAIL_CACHE = {}
+    return U.site_put(OPTS_KEY, {careful = careful(), imports = IMPORTS})
 end
 
 function struck_for(unit)
@@ -217,7 +230,7 @@ if dfhack and dfhack.onStateChange then
     dfhack.onStateChange['ai-moods-hospital'] = function(sc)
         if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then
             HOSPITAL_CACHE = nil
-            CAREFUL, WATCH = nil, {}          -- another fort's item ids are not this one's
+            CAREFUL, IMPORTS, WATCH = nil, nil, {}          -- another fort's item ids are not this one's
         end
     end
 end
@@ -240,13 +253,18 @@ end
 -- waited 41 days on "1 cloth (plant)" counted "other 20", and died of thirst;
 -- the 20 were all the stuck caravan's (10 in a bin in the depot, 10 in a bin
 -- a merchant carried), the fort itself holding none. And a foreign leather
--- in a plain bin on a stockpile was counted "free, in walk": DF's jobs take no
--- foreign item. Counted `trader`, apart, so the AI makes the cloth instead.
+-- in a plain bin on a stockpile was counted "free, in walk".
+-- (0.118) `foreign` alone is no trader's: DF keeps that flag on all that came from elsewhere ("item is imported"), bought
+-- or brought at the founding. Night of 24 Dec, no caravan on the map: 13 requests of 13 for which only such goods lay
+-- there were fetched (A's Kogan took silk counted "trader 10"), and F's 64 imported leathers went to its own
+-- benches. A had 13 silk and 89 yarn cloths and read 1 and 3; nothing bought was ever put by for a mood
+-- (ai-mood-keep), so B's and C's first silk was cut up before the mood that died for want of one.
 function traders_item(it)
     local ok, yes = pcall(function()
-        if it.flags.trader or it.flags.foreign then return true end
+        if it.flags.trader then return true end
         local c = dfhack.items.getContainer(it)
-        return c ~= nil and (c.flags.trader == true or c.flags.foreign == true)
+        if c ~= nil and c.flags.trader == true then return true end
+        return not imports_ours() and (it.flags.foreign or c ~= nil and c.flags.foreign == true)
     end)
     return ok and yes == true
 end
@@ -546,6 +564,12 @@ function request_avail(ji, entry, unit, taken, free_claims)
         if h and h.id == unit.id then
             a.held = a.held + n
         else
+            -- (0.118) forbidden for good reason (a danger near, a cavern sealed) or in a bin it can't come out of:
+            -- free_items leaves it alone, so it is no hope and the brain makes or buys another
+            if (st == 'forbidden' or st == 'dump') and r and not freeable(it) then
+                a.stuck = (a.stuck or 0) + n
+                r = false
+            end
             local claim = false
             if st == 'free' and r and a.reach + a.held < want then claim = true end
             if (st == 'forbidden' or st == 'dump') and r and a.reach + a.forbidden_reach < want then claim = true end
@@ -772,7 +796,10 @@ function mood_tiles(unit)
         if ji then
             local ok, a = pcall(request_avail, ji, e, unit, taken)
             if ok and a.spots then
-                for _, sp in ipairs(a.spots) do table.insert(out, {x = sp.x, y = sp.y, z = sp.z}) end
+                for _, sp in ipairs(a.spots) do 
+                    -- (0.118) none he can't walk to: the shelter takes no tile outside the gates for it
+                    if sp.reach == true then table.insert(out, {x = sp.x, y = sp.y, z = sp.z}) end
+                end
             end
         end
     end
@@ -822,6 +849,14 @@ function out_of_bin(it, dry_run)
         return dfhack.items.moveToGround(it, xyz2pos(x, y, z)) == true
     end)
     return ok and done == true
+end
+
+-- would free_items take it? (the dangers unread: as before 0.118, counted as if it would)
+local GUARD
+function freeable(it)
+    local now = U.abs_tick()
+    if not GUARD or GUARD.at ~= now then GUARD = {at = now, f = unforbid_guard()} end
+    return (GUARD.f == nil or GUARD.f(it) == nil) and out_of_bin(it, true)
 end
 
 function free_items(unit_id, dry_run, max, txt)

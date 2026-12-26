@@ -30,6 +30,7 @@ SHAPE = {tuple(k.split("\t")): set(v) for k, v in
 
 # arguments the brain puts on an action for itself (its own record, its words): the bridge may ignore them
 MARKS = {
+    "petition_orders": "accept",
     "answer_petition": "citizenship residency wish",
     "appoint": "unit_id",
     "build_gate_doors": "layer",

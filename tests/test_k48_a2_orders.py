@@ -156,12 +156,14 @@ def _():
     s = fort()
     s["orders"] = [ai_order(900, "stone_blocks", 5, "INORGANIC")]
     m = Memory()
-    cancel(s, m, 900)
+    cancel(s, m, 900, stuck="stone_blocks")
+    m.stuck_cancelled.clear()                  # (its own 28 days aside: the miss alone is judged here)
     s["orders"] = []
     a, h = placed(s, wo("industry", "stone_blocks"), m)
     assert not a and any("cancelled as stuck" in x for x in h), h
     s["orders"] = [ai_order(901, "glass_crafts", 5, "GLASS_GREEN", job="MakeCrafts")]
-    cancel(s, m, 901)
+    cancel(s, m, 901, stuck="glass_crafts")
+    m.stuck_cancelled.clear()
     s["orders"] = []
     a, h = placed(s, wo("industry", "glass_crafts"), m)
     assert not a and any("cancelled as stuck" in x for x in h), h

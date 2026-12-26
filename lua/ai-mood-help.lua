@@ -386,12 +386,14 @@ end
 function restore_quotas(dry_run)
     local d = hold_get()
     local r = {locations = #d.locs, restored = 0, gone = 0, dry_run = dry_run or nil}
+    local left = {}                 -- (0.118) what could not be read stays on the record: asked again
     for _, e in ipairs(d.locs) do
         local loc = hospital_locations(tonumber(e.id))[1]
         if not loc then
-            r.gone = r.gone + 1
+            if pcall(function() return #dfhack.world.getCurrentSite().buildings end) then r.gone = r.gone + 1
+            else table.insert(left, e) end
         else
-            pcall(function()
+            local ok = pcall(function()
                 local c = loc:getContents()
                 for _, k in ipairs(QUOTAS) do
                     local was = tonumber(e[k])
@@ -404,9 +406,13 @@ function restore_quotas(dry_run)
                     end
                 end
             end)
+            if not ok then table.insert(left, e) end
         end
     end
-    if not dry_run and (#d.locs > 0 or next(d.released) ~= nil) then U.site_put(HOSPITAL_HOLD_KEY, {}) end
+    if #left > 0 then r.unread = #left end
+    if not dry_run and (#d.locs > 0 or next(d.released) ~= nil) then
+        U.site_put(HOSPITAL_HOLD_KEY, #left > 0 and {locs = left, at = d.at} or {})
+    end
     return r
 end
 
@@ -665,8 +671,9 @@ local function cap_location(loc, caps, rec, hold, dry_run)
             local units = want * UNITS[k]
             if held and tonumber(held[k]) then
                 -- hospital_release holds it at 0: the value it keeps lowered instead
-                local was = tonumber(held[k])
-                if was > units then
+                local was, last = tonumber(held[k]), prev and tonumber(prev[k]) or nil
+                -- (0.118) raised too, from the AI's own last cap: else that said 2 whole ones and 0 was put back for good
+                if was > units or (was < units and last ~= nil and was == last) then
                     out[k] = {from = was, to = units, held = true}
                     if not dry_run then held[k] = units end
                 end

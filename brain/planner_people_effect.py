@@ -105,8 +105,11 @@ def note(s: dict, memory, cfg: dict, now: int) -> list[dict]:
                           "after": _d(rows.get(int(k))).get("stress_now"), "days": (now - e["at"]) // DAY, "verdict": v})
     quiet = {_d(r).get("id") for r in _l(_d(s.get("minds")).get("list"))} - {None}
     book["home"] = sorted(quiet | {i for i, r in rows.items() if not r.get("squad") and r["stress_now"] >= 10000}) if health_on(cfg, "health_people_soldier_on") else []
+    digs = {_d(r).get("id") for r in _l(_d(s.get("dig_crew")).get("mend"))}        # (0.118) told by planner_minds_pick.journal
+    for i in digs:
+        open_.pop(str(i), None)
     for i, r in rows.items():                 # those nothing is done for: what a month does by itself
-        if str(i) not in open_ and i not in quiet and r["stress_now"] >= 10000 and not r.get("child"):
+        if str(i) not in open_ and i not in quiet and i not in digs and r["stress_now"] >= 10000 and not r.get("child"):
             open_[str(i)] = {"kind": "squad" if r.get("squad") else "alone", "at": now, "was": r["stress_now"]}
     return lines
 

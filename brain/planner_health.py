@@ -106,8 +106,8 @@ def _doctor_patient_rule(s: dict, proposals: list) -> None:
             if isinstance(p, dict) and (p.get("in_hospital") or _l(p.get("needs")))}
     # (0.107.2 y2) nor one with a were's curse (it lives in a cell, and beds beside it are its prey)
     for w in _l(_d(_d(s.get("threats")).get("were")).get("list")):
-        if isinstance(w, dict) and w.get("id") is not None and w["id"] not in sick:
-            sick[w["id"]] = {"id": w["id"], "name": w.get("name"), "cursed": True, "in_hospital": True}
+        if isinstance(w, dict) and w.get("id") is not None:      # (0.118) a patient already too: never the one spared below
+            sick[w["id"]] = {"name": w.get("name"), **_d(sick.get(w["id"])), "id": w["id"], "cursed": True, "in_hospital": True}
     if not sick:
         return
     # (item5) B, 24 Nov: the chief medical dwarf, both surgeons and the doctor
@@ -385,12 +385,21 @@ def _traction_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
             notes.append("a traction bench for the hospital needs a Mechanic's workshop")
             return
         st = s["stocks"]
-        part = None
-        if not int(sup.get("tables") or 0) and not queued(s, {"wooden_table", "stone_table"}):
+        part, coming = None, False              # (0.118) one still being made: the bench's own order waits for it
+        no_table = not int(sup.get("tables") or 0)
+        no_mech = not free_stock(s, "mechanisms")
+        no_rope = not int(sup.get("ropes") or free_stock(s, "chains") or 0)
+        if no_table and queued(s, {"wooden_table", "stone_table"}):
+            no_table, coming = False, True
+        if no_mech and queued(s, {"mechanisms"}):
+            no_mech, coming = False, True
+        if no_rope and queued(s, {"cloth_rope"}):
+            no_rope, coming = False, True
+        if no_table:
             part = ("stone_table", "a table")
-        elif not free_stock(s, "mechanisms") and not queued(s, {"mechanisms"}):
+        elif no_mech:
             part = ("mechanisms", "a mechanism")
-        elif not int(sup.get("ropes") or free_stock(s, "chains") or 0) and not queued(s, {"cloth_rope"}):
+        elif no_rope:
             part = ("cloth_rope", "a rope") if int(st.get("cloth") or 0) else None
             if part is None:
                 notes.append("a traction bench for the hospital waits for a rope or chain (no cloth for a rope)")
@@ -398,7 +407,7 @@ def _traction_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         if part:
             proposals.append(Proposal("traction_parts", {"type": "work_order", "recipe": part[0], "amount": 1},
                                       f"a traction bench for the hospital needs {part[1]}: make one", 6, True))
-        else:
+        elif not coming:
             proposals.append(Proposal("traction_parts", {"type": "work_order", "recipe": "traction_bench", "amount": 1},
                                       "the hospital has no traction bench: make one at the Mechanic's workshop "
                                       "(a table, a mechanism, a rope)", 6, True))

@@ -240,7 +240,7 @@ end
 
 -- (0.113) its hatch locked, and more than that: no beast can get at it from below, or our floor lies over the well's stairs above
 local function lid_holds(src)
-    return hatch_shut(src) and (reqscript('ai-cavern-lids').holds(src.hatch, B().tile_info) or cut('floored', src.p) == true)
+    return hatch_shut(src) and (reqscript('ai-cavern-lids').holds(src.hatch, B().tile_info, true) or cut('floored', src.p) == true)
 end
 
 local function step_of(x, y, z, data, shut)

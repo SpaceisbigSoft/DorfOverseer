@@ -454,10 +454,12 @@ def _thieves(s, cfg, t, memory, proposals, notes):
         when = memory.gate_failure_ticks.get("traps:" + spot)
         if isinstance(when, int) and 0 <= now - when < cfg.get("gate_retry_ticks", 14 * TICKS_PER_DAY):
             continue
+        from planner_slider_ends import thief_cages       # (0.118, 7.2) Fortification -50: two, -100: one
+        cages = thief_cages(_c(cfg, "thief_traps"), _traits(s), cfg)
         why = "thieves or snatchers have been seen" if seen else "the world has goblins (snatchers)"
         proposals.append(Proposal("traps", {"type": "place_traps", "entrance_id": e["id"], "kind": "cage",
-                                            "count": _c(cfg, "thief_traps")},
-                                  f"{why}: {_c(cfg, 'thief_traps')} cage traps behind the gate at x{e.get('x')} "
+                                            "count": cages},
+                                  f"{why}: {cages} cage trap(s) behind the gate at x{e.get('x')} "
                                   f"y{e.get('y')}", 5))
         return
 
@@ -895,7 +897,8 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
         pens = [x for x in _l(ww.get("inside")) if isinstance(x, dict) and x.get("pen")]
         if pens:
             notes.append(f"{len(pens)} insane walled in while a werebeast is loose: out when it is gone")
-        inside = [x for x in _l(ww.get("inside")) if isinstance(x, dict) and not x.get("pen")]
+        # (0.118: nor the vampire or the berserk one in there for good; 26 Dec: "1 cursed walled in ... out in phase 2" of a vampire)
+        inside = [x for x in _l(ww.get("inside")) if isinstance(x, dict) and not x.get("pen") and not x.get("mad")]
         if inside:
             notes.append(f"{len(inside)} cursed walled in over the full moon (phase {ms['phase']}): out in phase 2, "
                          "or on the sixth day at the latest")

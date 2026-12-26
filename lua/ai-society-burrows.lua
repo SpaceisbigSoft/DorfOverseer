@@ -478,7 +478,7 @@ end
 
 -- (0.107.2 minds) one on lighter days (lua/ai-feat-homes.lua mind_quiet) keeps his work, bed and hall
 local function on_quiet(u)
-    local ok, yes = pcall(function() return reqscript('ai-feat-homes').is_quiet(u.id) end)
+    local ok, yes = pcall(function() return reqscript('ai-feat-homes').is_quiet(u.id) or reqscript('ai-feat-dig_crew').is_mender(u.id) end)      -- (0.118: digging mends)
     return ok and yes == true
 end
 

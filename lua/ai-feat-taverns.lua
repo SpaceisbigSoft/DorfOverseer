@@ -76,6 +76,34 @@ function levels()
     return out
 end
 
+-- (0.118) The book kept true (once a report). A level given up leaves it at once: its project leaves the builder's list
+-- 20 closed ones later, was read as done from then on, and no other public tavern was ever dug; or another tavern dug on
+-- that spot was taken for the visitors'. So does one that is off the list and has had no tavern for LOST_DAYS. And a level
+-- whose place could not be saved is written down at the next look.
+UNSAVED = UNSAVED or {}
+LOST_DAYS = 28
+function tidy()
+    local d, phase, keep, changed = book(), {}, {}, false
+    if #d.levels == 0 and #UNSAVED == 0 then return end
+    if not pcall(function() for _, p in ipairs(B().load_projects().list) do phase[p.id] = p.phase end end) then return end
+    local has, now = {}, U.abs_tick()
+    for _, r in ipairs(levels()) do if r.id then has[r.project] = true end end
+    for _, box in ipairs(d.levels) do
+        local lost = not has[box.project] and phase[box.project] == nil
+        if not lost then
+            if box.lost then box.lost, changed = nil, true end
+        elseif not box.lost or now < box.lost then box.lost, changed = now, true end
+        if phase[box.project] == 'cancelled' and not has[box.project] or lost and now - box.lost >= LOST_DAYS * 1200 then changed = true
+        else table.insert(keep, box) end
+    end
+    for _, box in ipairs(UNSAVED) do
+        if phase[box.project] and phase[box.project] ~= 'cancelled' then table.insert(keep, box); changed = true end
+    end
+    if not changed then UNSAVED = {} return end
+    d.levels = keep
+    if U.site_put(SITE_KEY, d) ~= false then UNSAVED = {} end
+end
+
 -- {[location id] = true}: the taverns dug for visitors, whatever the Rules line says now. The recreation burrow, the
 -- drawing together of the taverns and the artifacts leave these alone.
 function public_ids()
@@ -151,7 +179,7 @@ function public_tavern(a)
     local lo, hi, tables = int(a.lo), int(a.hi), int(a.tables)
     if not lo or not hi or lo > hi or hi - lo > 12 then return no('public_tavern needs elevations lo..hi, 12 apart at most') end
     if not tables or tables < 4 or tables > 20 then return no('public_tavern needs tables 4-20') end
-    if #levels() > 0 then return no('the fort has its public tavern') end
+    if #levels() > 0 or #UNSAVED > 0 then return no('the fort has its public tavern') end
     local function params()          -- (made anew: the builder writes into them)
         return {kind = 'tavern', tables = tables, floor = false, join = false, max_elev = hi,
                 urgent = a.urgent == true or nil,
@@ -186,11 +214,13 @@ function public_tavern(a)
     for _, p in ipairs(B().load_projects().list) do if p.id == r.project_id then mine = p.area end end
     mine = type(mine) == 'table' and mine or box
     local d = book()
-    table.insert(d.levels, {project = r.project_id, x1 = mine.x1, y1 = mine.y1, x2 = mine.x2, y2 = mine.y2, z = mine.z or r.z})
-    if U.site_put(SITE_KEY, d) == false then
-        r.warning = 'its place could not be kept: it stays a private tavern'
+    local level = {project = r.project_id, x1 = mine.x1, y1 = mine.y1, x2 = mine.x2, y2 = mine.y2, z = mine.z or r.z}
+    table.insert(d.levels, level)
+    r.public = U.site_put(SITE_KEY, d) ~= false
+    if not r.public then
+        table.insert(UNSAVED, level)
+        r.warning = 'its place could not be kept: a private tavern until it can (tried again at each report)'
     end
-    r.public = true
     return r
 end
 
@@ -285,6 +315,7 @@ end
 
 function report()
     local out = {public = {}, levels = {}, how = setting()}
+    pcall(tidy)
     pcall(function() out.study = reqscript('ai-society-study').tend() end)     -- (0.111) the scholars' terms
     for _, r in ipairs(levels()) do
         local zone = r.zone
@@ -306,5 +337,7 @@ FEATURE = {
                study_term = function(a) return reqscript('ai-society-study').study_term(a) end,     -- (0.111)
                rent_rooms = function(a) return reqscript('ai-guests').rent_rooms(a) end},           -- (0.112)
     dry_ok = {'public_tavern', 'tavern_drink', 'study_term', 'rent_rooms'},
+    on_load = function() UNSAVED = {} end,
+    on_unload = function() UNSAVED = {} end,
     sections = {taverns = report, guests = function() return reqscript('ai-guests').report() end},
 }

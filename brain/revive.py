@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 from backup import newest_folder
+from night_guard import PS_READ, PS_UTF8
 from util import load_json
 from dfhack import (PROJECT_ROOT, DFHack, DFHackError, GameNotRunning, NoAnswer, configured_port,  # noqa: E501
                     port_env, read_config, save_root)
@@ -359,9 +360,8 @@ def df_running(run=None, exe: str | None = None) -> bool:
     if exe:
         try:
             r = run(["powershell", "-NoProfile", "-Command",
-                     "Get-Process -Name 'Dwarf Fortress' -ErrorAction SilentlyContinue | "
-                     "ForEach-Object { $_.Path }"],
-                    capture_output=True, text=True, timeout=30)
+                     PS_UTF8 + "Get-Process -Name 'Dwarf Fortress' -ErrorAction SilentlyContinue | "
+                     "ForEach-Object { $_.Path }"], **PS_READ)
             out = getattr(r, "stdout", "") or ""
             want = os.path.normcase(os.path.normpath(exe))
             paths = [os.path.normcase(os.path.normpath(ln.strip())) for ln in out.splitlines() if ln.strip()]
@@ -423,9 +423,8 @@ def _exe_pids(exe: str, run) -> list[int] | None:
     (PowerShell failed): "none running" and "unknown" differ for a launch."""
     try:
         r = run(["powershell", "-NoProfile", "-Command",
-                 "Get-Process -Name 'Dwarf Fortress' -ErrorAction SilentlyContinue | "
-                 "ForEach-Object { [string]$_.Id + '|' + $_.Path }"],
-                capture_output=True, text=True, timeout=30)
+                 PS_UTF8 + "Get-Process -Name 'Dwarf Fortress' -ErrorAction SilentlyContinue | "
+                 "ForEach-Object { [string]$_.Id + '|' + $_.Path }"], **PS_READ)
     except (OSError, subprocess.SubprocessError):
         return [] if any_df_running(run) is False else None      # (0.110 r3: as below)
     text = getattr(r, "stdout", "") or ""

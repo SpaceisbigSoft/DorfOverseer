@@ -315,6 +315,7 @@ Build, craft and arm are left. An older "comfort" goes on as build, "grow" as cr
 
 - Two orders open at most, five days between two. One a month old is taken back. Never a recipe the fort has open or plans itself.
 - Its bench jobs come first among small work (`stance_bench`, class `stance` of ai-feat-donow, the last rank). That place is a loan of 8 days, asked for again every 3: with the ruler off it lapses, in danger it is given back at once.
+- (0.118, `ruler_stance_poor_on`) Measured on 26 grown reports, a season each, every order made in six days: five orders and more in 22 (build), 26 (craft) and 14 (arm); with orders for a fort short of stone (wooden pieces) or iron (copper smelted, copper bolts, mechanisms) in 26, 26 and 24. The stores stand still in such a replay: it says there is something to order, not that it gets made.
 - An order counts as made only when the game said "... (3) has been completed." (section `ruler_stance.filled`). One gone without that word is told as unsure and not counted.
 - **Replay, 25 Dec:** 41 saved reports (forts A to F, years 250 to 258), four cycles each (`tools/ruler_replay.py --stances on` / `off`). A stance here is compared with the same fort under a ruler who sends nothing: against a fort without one, a report with his level under way showed a "lost" `dig_first` step that had only changed its name.
 

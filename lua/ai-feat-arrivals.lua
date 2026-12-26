@@ -202,6 +202,17 @@ local function soldier(u)
     return ok and type(sq) == 'number' and sq >= 0
 end
 
+-- (0.118) his squad is out on a kill order (the player's or the AI's)
+local function sent_out(u)
+    local ok, yes = pcall(function()
+        for _, o in ipairs(df.squad.find(u.military.squad_id).orders) do
+            if df.squad_order_kill_listst:is_instance(o) then return true end
+        end
+        return false
+    end)
+    return ok and yes == true
+end
+
 -- The citizens outside the fort (the gate scan's map of the inside, as
 -- ai-gates' citizens_outside; the tile's own flag with no map):
 -- {{u, d (tiles to the nearest way in, nil unknown), soldier, recruit (no weapon yet)}}.
@@ -229,7 +240,7 @@ local function outsiders()
         if yes and not walled[u.id] then
             local d = #gates > 0 and N.reach({x = p.x, y = p.y, z = p.z}, gates, 0) or nil
             local s = soldier(u)
-            table.insert(out, {u = u, d = d, soldier = s, recruit = s and not armed(u)})
+            table.insert(out, {u = u, d = d, soldier = s, recruit = s and not armed(u), fights = s and sent_out(u) or nil})
         end
     end
     return out
@@ -276,13 +287,14 @@ local function sound(S, ep, now)
     end
 end
 
--- Pure: may a gate shut on a beast db tiles from it now? outs: {{d}}, waited:
+-- Pure: may a gate shut on a beast db tiles from it now? outs: {{d, fights}}, waited:
 -- ticks since the beast came. false while one of the fort's own can still get in,
 -- or while a distance is unknown (the gate watcher still shuts at 12 tiles).
 function may_shut(outs, db, waited)
     if type(db) ~= 'number' then return false end
     for _, o in ipairs(outs) do
         if type(o.d) ~= 'number' then return false end
+        if o.fights then return false end        -- (0.118) no gate shut behind a squad that fights outside: the watcher's 12 tiles
         if o.d + MARGIN < db and (o.d <= CLOSE or waited <= WAIT_FAR) then return false end
     end
     return true
@@ -414,8 +426,21 @@ local function begin(S, u, kind, great, now)
     return ep
 end
 
+-- (0.118) A raid is all of them: the one it was written down by dead, caged or gone, the next goes on with it. It ended
+-- with him before, the gates not armed yet and a failed alarm not asked again, and the rest were `told` already
+local function next_of(ep)
+    for _, id in ipairs(ep.ids or {}) do
+        local u = id ~= ep.id and df.unit.find(id)
+        if u and invader(u) and not is('isDead', u) and not is('isHidden', u) and not u.flags1.caged and not u.flags1.chained then return u end
+    end
+end
+
 local function follow(S, ep, now, outs_now)
     local u = df.unit.find(ep.id)
+    if ep.ids and (not u or is('isDead', u) or u.flags1.caged or u.flags1.chained) then
+        local other = next_of(ep)
+        if other then ep.id, u = other.id, other end
+    end
     if not u or is('isDead', u) then
         local L = not u and mod('ai-last-seen')
         ep.over, ep.over_why = now, u and 'dead' or L and L.gone(ep.id) or 'gone'      -- ('left': seen at the edge)
@@ -534,6 +559,9 @@ local function invaders_step(S, now, outs_now)
     if not first then return end
     for id in pairs(pos) do S.foes[id] = 'told' end
     local ep = begin(S, first, 'invaders', false, now)
+    ep.ids = {}
+    for id in pairs(pos) do table.insert(ep.ids, id) end
+    table.sort(ep.ids)
     ep.count, ep.near = n, best
     if n > 1 then ep.name = ('%s and %d more'):format(ep.name, n - 1) end
     local gates = GT and N.gate_list(GT.entrances) or {}

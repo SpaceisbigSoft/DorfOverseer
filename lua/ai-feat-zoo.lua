@@ -33,7 +33,11 @@ end
 local function done(a)
     local u = df.unit.find(a.animal_id)
     if not u then return false end
-    return a.flags.train_war and dfhack.units.isWar(u) or a.flags.train_hunt and dfhack.units.isHunter(u) or false
+    if a.flags.train_war and dfhack.units.isWar(u) or a.flags.train_hunt and dfhack.units.isHunter(u) then return true end
+    -- (0.118) DF takes the flag off when the training is done and leaves the order: two dogs trained in a month (games
+    -- 7 and 8) counted as "in training" for good. A wild animal's order (tamed, not of a tame kind) stays: it reverts.
+    return not a.flags.train_war and not a.flags.train_hunt and (dfhack.units.isWar(u) or dfhack.units.isHunter(u))
+        and dfhack.units.isDomesticated(u) or false
 end
 
 function tidy(dry)
@@ -48,9 +52,17 @@ function tidy(dry)
     return n
 end
 
+-- (0.118) How many of the orders on the list are for animals that are trained now.
+function finished()
+    local n = 0
+    for _, a in ipairs(training_list()) do if not gone(a) and done(a) then n = n + 1 end end
+    return n
+end
+
 function training(a)
     local dry = a.dry_run == true
-    local out = {ok = true, dry_run = dry or nil, cleared = tidy(dry)}
+    local ready = finished()
+    local out = {ok = true, dry_run = dry or nil, cleared = tidy(dry), trained = ready > 0 and ready or nil}
     if a.zone == true and grounds() == 0 then
         local S, B, r = reqscript('ai-food-store'), reqscript('ai-builder'), nil
         for _, kind in ipairs({'Farmers', 'Butchers', 'Kitchen', 'Still', 'Craftsdwarfs', 'Carpenters', 'Masons'}) do
@@ -178,7 +190,7 @@ local CACHE = {}
 function report()
     local now = U.now_tick(0)
     if CACHE.out and now >= CACHE.t and now - CACHE.t < 1200 then return CACHE.out end
-    local out = {grounds = grounds(), stale = tidy(true), orders = #training_list(), beasts = #beasts(), shown = 0}
+    local out = {grounds = grounds(), stale = tidy(true), trained = finished(), orders = #training_list(), beasts = #beasts(), shown = 0}
     for _, id in ipairs(shown()) do
         local u = df.unit.find(id)
         local cage = u and not dfhack.units.isDead(u) and u.flags1.caged and dfhack.units.getContainer(u)

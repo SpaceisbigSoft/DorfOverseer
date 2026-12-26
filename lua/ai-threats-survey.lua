@@ -734,7 +734,7 @@ function survey(txt)
     for layer, s in pairs(d.sealed) do
         if type(s) == 'table' then
             out.sealed[layer] = {doors = #(s.ids or {}), days = s.tick and (t - s.tick) // DAY or nil,
-                                 holds = s.holds, destroyer = s.destroyer}   -- (r140 G7) holds: false or nil
+                                 opening = s.opening, holds = s.holds, destroyer = s.destroyer}   -- (r140 G7) holds: false or nil
         end
     end
     save_state(d)

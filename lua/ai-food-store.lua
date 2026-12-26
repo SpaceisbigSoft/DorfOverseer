@@ -162,6 +162,9 @@ function own_corners()
                 end
             end
         end
+        for _, a in ipairs(type(data.old_areas) == 'table' and data.old_areas or {}) do      -- (0.118) of levels long off the list
+            for _, k in ipairs(type(a) == 'table' and type(a.piles) == 'table' and a.piles or {}) do out[tostring(k)] = true end
+        end
     end
     return out
 end

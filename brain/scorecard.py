@@ -756,7 +756,8 @@ def measures(s: dict, j: dict) -> dict:
     pt = _d(s.get("petitions"))
     orders = [v for k, v in _d(pt.get("orders")).items() if k != "citizenship" and _whole(v)]
     if orders:
-        out["petition_kinds"] = sum(1 for v in orders if v == 1)
+        # (0.118) 1 is DF's "ask"; a report that lists what DF answered comes from an AI that knows (planner_petition_code)
+        out["petition_kinds"] = sum(1 for v in orders if (v != 1 if "answered" in pt else v == 1))
     if _whole(pt.get("residents_n")):
         out["residents_n"] = pt["residents_n"]
     # (option B) the floor measures, each only when it has a number: a state and a journal from

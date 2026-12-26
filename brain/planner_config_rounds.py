@@ -125,7 +125,7 @@ PART.update({
 
 # (r1g9) the keeper and a session's end (brain/session_end.py, brain/revive.py)
 PART.update({
-    "g9_all_closed_hold_s": 600,          # this folder's game closed with no Dwarf Fortress left on the PC: no relaunch this long
+    "g9_all_closed_hold_s": 300,          # this folder's game closed with no Dwarf Fortress left on the PC: no relaunch this long (0.118: was 600)
     "g9_signal_hold_s": 3600,             # a console close, logoff or shutdown signal: nothing started or loaded this long
 })
 
@@ -509,6 +509,7 @@ PART.update({
     "war_drill_on": True,                # (0.116, planner_war_drill) such a Militarism: the guard of a fort under 15 trains
     "war_drill_workers": 8,              # ...begun with so many adults left at work...
     "war_drill_workers_keep": 6,         # ...ended under this
+    "farm_first_on": True,               # (0.118, planner_newfields) a new fort's farm level is placed before its first shops: soil is scarcer
     "type_work_on": True,                # (0.117, planner_type_work) a type's own work and its second level in the first years
     "type_beds_spare": 2,                # ...which goes before further bedrooms once so many beds are over
     "type_fuel_on": True,                # ...coal turned to coke with two logs and the last fuel; more charcoal for the forts of metal

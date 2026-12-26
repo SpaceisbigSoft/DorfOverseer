@@ -622,6 +622,9 @@ def _wild_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list
                      + ("it (a flier: a crossbow squad with bolts only)" if fliers else
                         "so big a beast" if big else "it"))
         return [r["id"] for r in ok]
+    if not fliers and not _shoots(q):         # (0.118) a flier beside the ground animals: not on a melee squad's list
+        new = [r for r in new if not r.get("flier")]
+        names = ", ".join(str(r.get("name") or "?") for r in new[:3])
     # (0.105.47, I7d 2e) one already at grips with a dwarf (the bridge's
     # `attacking`: C's giant coyote, E's giant chipmunks) goes first
     hit = [r for r in new if r.get("attacking")]

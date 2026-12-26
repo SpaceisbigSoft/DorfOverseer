@@ -25,6 +25,7 @@ CONFIG = {
     "water_swim_hold_on": False,             # (0.116) as long as it swims there, and its plug waits; on trial (switches_off.TRIAL)
     "water_well_parts_on": True,             # (0.111) a placed well's parts by buildingplan's own list
     "water_two_layers_on": True,             # 2.1: a second cavern well into another layer where no reserve can be
+    "water_layers_alone_on": False,          # (0.118) ...and where the reserve is switched off; on trial (switches_off.TRIAL)
     "water_reserve_min_pop": 12,             # citizens before it is begun (7 founders have a fort to dig first)
     "water_reserve_stall_days": 28,          # the dig unmoved this long: said, with what is left
     "water_reserve_cooldown_ticks": 300,

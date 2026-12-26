@@ -249,13 +249,16 @@ def _there(s: dict, squads: list, cfg: dict, at: dict) -> bool:
     if any(_xyz(q.get("stationed")) != at for q in squads):
         return False
     sec = _d(_d(s.get("muster")).get("squads"))
-    n = near = 0
+    n = near = ready = ready_near = 0
     for q in squads:
         r = _d(sec.get(str(q.get("id"))))
         if _int(r.get("n")) is None or _int(r.get("near")) is None:
             return False
         n, near = n + r["n"], near + r["near"]
-    return n > 0 and near >= n * float(conf(cfg, "muster_there_share"))
+        if _int(r.get("ready_near")) is not None:       # (0.118) seven recruits at the spot are no three fighters there
+            ready, ready_near = ready + (_int(r.get("ready")) or 0), ready_near + r["ready_near"]
+    share = float(conf(cfg, "muster_there_share"))
+    return n > 0 and near >= n * share and ready_near >= ready * share
 
 
 def _joins(squads, rows: list, cfg: dict) -> bool:

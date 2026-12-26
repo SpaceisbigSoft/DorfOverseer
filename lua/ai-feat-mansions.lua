@@ -16,6 +16,8 @@ PART_VERSION = '0.110.0'
 --                          wall   until the tile is open and the bed gone   -> a door is set in it
 --                          door   until the door stands                     -> the zone is his, table and chair ordered
 --                          furnish until both stand                         -> done, a statue if one lies in store
+-- (0.118) mansion_step while a stage waits HURRY_DAYS or longer: the jobs it waits for go first (ai-feat-donow). In the
+-- eighth game a second bed marked to be taken down stood 40 days, 22 of them in peace; nobody had come.
 -- STAGE_DAYS a stage at most. A wall nobody dug: all as it was, the bed back. A door nobody made: it goes on without
 -- (both rooms are inside the fort: an open way between them harms nobody), and is asked for again at the end.
 -- The open tile is on record here, or ai-builder-rooms-walls (designed_open) would wall it up.
@@ -23,6 +25,7 @@ PART_VERSION = '0.110.0'
 KEY = 'ai-overseer/mansions'       -- {now = {...}, list = {...}, gaps = {{x, y, z}}}
 DAY = 1200
 STAGE_DAYS = 84
+HURRY_DAYS, HURRY_AGAIN = 7, 3     -- days a stage waits before its jobs go first; days between two askings
 SPARE_MIN = 5                      -- free bedrooms left after it
 LEGEND = 15                        -- a skill this high is a legend's
 SIDE_MIN, SIDE_MAX = 2, 7
@@ -49,6 +52,15 @@ GAME.tick = function() return U.abs_tick() end
 GAME.unit = function(id) return df.unit.find(id) end
 GAME.zone = function(id) return df.building.find(id) end
 GAME.bedrooms = function() return df.global.world.buildings.other.ZONE_BEDROOM end
+-- (0.118) does the one who has this room have a royal suite's rooms too? The court lets each old room of his go itself, and
+-- not before the new one is worth as much (ai-court-rooms suite_give): neither freed nor given to another here
+GAME.courts = function(z)
+    local u = df.unit.find(z.assigned_unit_id)
+    if not u then return false end
+    local royal = reqscript('ai-court-rooms').suite_ids()
+    for _, o in ipairs(u.owned_buildings) do if o.id ~= z.id and royal[o.id] then return true end end
+    return false
+end
 -- the building on a tile and its kind
 -- a noble suite's bedroom (ai-homes: a free one with a statue is none of the free bedrooms)
 GAME.suite = function(z)
@@ -68,6 +80,7 @@ GAME.zones_at = function(x, y, z) return dfhack.buildings.findCivzonesAt(xyz2pos
 GAME.free_zone = function(z) return dfhack.buildings.setOwner(z, nil) end
 GAME.give = function(z, u) return dfhack.buildings.setOwner(z, u) ~= false and z.assigned_unit_id == u.id end
 GAME.down = function(b) return dfhack.buildings.deconstruct(b) end
+GAME.first = function(jobs) return reqscript('ai-feat-donow').want('mansion', jobs) end
 GAME.kind_of = function(z) return df.civzone_type[z.type] end
 -- rooms that are not to be touched: a tavern's or temple's, a cell, a calm room
 GAME.taken = function()
@@ -283,7 +296,7 @@ function begin(a)
 end
 
 local function next_stage(d, stage)
-    d.now.stage, d.now.at = stage, GAME.tick()
+    d.now.stage, d.now.at, d.now.hurried = stage, GAME.tick(), nil
     return U.site_put(KEY, d) ~= false
 end
 
@@ -336,12 +349,34 @@ local function give_up(d, out, why)
     return out
 end
 
+-- the jobs the stage waits for: the bed's taking down, the door, the table and the chair (the wall tile is a miner's:
+-- the digging crew's and ai-dig-stale's)
+local function stage_jobs(m)
+    local at = m.stage == 'wall' and {m.bed} or m.stage == 'door' and {m.wall} or m.set or {}
+    local out = {}
+    for _, p in ipairs(at) do
+        local b = GAME.at(p.x, p.y, m.z)
+        for _, j in ipairs(b and b.jobs or {}) do table.insert(out, j) end
+    end
+    return out
+end
+local function slow(m, now)
+    local h = tonumber(m.hurried)
+    return now - m.at >= HURRY_DAYS * DAY and (not h or now < h or now - h >= HURRY_AGAIN * DAY) and #stage_jobs(m) > 0
+end
+
 function step(a)
     local d, now = state(), GAME.tick()
     local m = d.now
     if not m then return no('no home is being made larger') end
     local why, late = waits(m), now - m.at >= STAGE_DAYS * DAY or now < m.at
-    if why and not late then return no(why, {waiting = true}) end
+    if why and not late then
+        if a.dry_run or not slow(m, now) then return no(why, {waiting = true}) end
+        local r = GAME.first(stage_jobs(m))
+        m.hurried = now
+        U.site_put(KEY, d)
+        return {ok = true, hurried = r.first, turn = r.waiting, unit_id = m.unit_id, name = m.name, waits = why}
+    end
     if a.dry_run then return {ok = true, dry_run = true, stage = m.stage} end
     local out, Bd = {ok = true, unit_id = m.unit_id, name = m.name, kind = m.kind, stage = m.stage}, B()
     local mine = GAME.zone(m.zone)
@@ -374,18 +409,33 @@ function step(a)
             if late then return give_up(d, out, 'the game would not give him the room') end
             return {ok = false, error = 'the game did not give him the room'}
         end
+        -- (0.118) both, or what is missing is asked for again: one the game refused was never missed, the home "done" without
+        m.set = m.set or {}
+        local have = {}
+        for _, s in ipairs(m.set) do have[s.t or '?'] = s end
         local p, q = table_spots(m)
-        m.set = {}
-        if p and Bd.qf_try('build', {{x = 0, y = 0, text = 't'}}, m.z, p.x, p.y, false) then table.insert(m.set, p) end
-        if q and Bd.qf_try('build', {{x = 0, y = 0, text = 'c'}}, m.z, q.x, q.y, false) then table.insert(m.set, q) end
+        local function set(t, at)
+            if have[t] or not at or not Bd.qf_try('build', {{x = 0, y = 0, text = t}}, m.z, at.x, at.y, false) then return end
+            have[t] = {x = at.x, y = at.y, t = t}
+            table.insert(m.set, have[t])
+        end
+        set('t', have.c and (q or p) or p)
+        set('c', have.t and p and have.t.x == p.x and have.t.y == p.y and q or p)
         m.other, m.unit_id, m.name = z.id, u.id, GAME.name(u)
+        if not (have.t and have.c) then
+            if now - (m.since or m.at) < 2 * STAGE_DAYS * DAY then
+                U.site_put(KEY, d)
+                return {ok = false, waiting = true, error = 'the game would not place the ' .. (have.t and 'chair' or have.c and 'table' or 'table and chair') .. ' yet'}
+            end
+            m.short = true
+        end
         next_stage(d, 'furnish')
     else
         local _, k = GAME.at(m.wall.x, m.wall.y, m.z)
         if k ~= 'Door' then pcall(Bd.qf_try, 'build', {{x = 0, y = 0, text = 'd'}}, m.z, m.wall.x, m.wall.y, false) end
         pcall(function() if #(GAME.stock().Statue or {}) > 0 then out.statue = Bd.place_in_zone(m.other, 'statue', false).ok end end)
         table.insert(d.list, {unit_id = m.unit_id, name = m.name, kind = m.kind, why = m.why, zone = m.zone, other = m.other,
-                              year = now // 403200, short = why and true or nil})
+                              year = now // 403200, short = (why or m.short) and true or nil})
         while #d.list > LIST_MAX do table.remove(d.list, 1) end
         d.now, out.done = nil, true
         U.site_put(KEY, d)
@@ -399,6 +449,10 @@ local function together(d)
     for _, m in ipairs(d.list) do
         pcall(function()
             local a, b = GAME.zone(m.zone), GAME.zone(m.other)
+            if a and b and b.assigned_unit_id ~= -1 and b.assigned_unit_id ~= a.assigned_unit_id then
+                local ok, his = pcall(GAME.courts, b)
+                if ok and his then return end
+            end
             if a and b and a.assigned_unit_id ~= -1 and b.assigned_unit_id ~= a.assigned_unit_id then
                 local u = GAME.unit(a.assigned_unit_id)
                 if u and well(u) and GAME.give(b, u) then m.unit_id, m.name, m.moved = u.id, GAME.name(u), true end
@@ -423,7 +477,7 @@ function section()
     if d.now then
         local why = waits(d.now)
         out.now = {unit_id = d.now.unit_id, name = d.now.name, kind = d.now.kind, stage = d.now.stage, days = (now - d.now.at) // DAY,
-                   waits = why, ready = (not why or now - d.now.at >= STAGE_DAYS * DAY or now < d.now.at) or nil}
+                   waits = why, slow = why and slow(d.now, now) or nil, ready = (not why or now - d.now.at >= STAGE_DAYS * DAY or now < d.now.at) or nil}
     elseif not SEEN.at or now < SEEN.at or now - SEEN.at >= SURVEY_DAYS * DAY then
         together(d)
         for _, m in ipairs(d.list) do if m.moved then m.moved = nil; out.moved = true end end

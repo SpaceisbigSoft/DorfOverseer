@@ -1,7 +1,7 @@
 -- ai-feat-cartline (0.111, 9.5): one minecart line that brings stone up from a deep level. cart_step does
 -- the next thing: find a course (ai-cartline-plan), dig it, carve the track, put a stop that tips the load
 -- at its top, a stone pile at its foot, make the hauling route (stone loaded below, guided up when half full, guided back when empty)
--- and give it the cart. cart_stop takes the cart off the route. The rules are in brain/planner_cartline.py.
+-- and give it the cart. cart_stop takes the cart off the route; cart_told (0.118) notes that the hundredth stone was told. The rules are in brain/planner_cartline.py.
 --@module = true
 PART_VERSION = '0.110.0'
 
@@ -255,6 +255,51 @@ function stop(a)
     return {ok = true, dry_run = a.dry_run or nil}
 end
 
+-- (0.118) The stones the line has moved. A stone tipped out is soon hauled off and cut, so those that lie at the stop
+-- say little: every look notes the stones in the cart, and one of them that has left it and is not on the loading level
+-- has come up. Looked at once a day, so never too many: a load that came and went between two looks is missed.
+-- d.aboard = {["item id"] = true}, d.moved = how many. here(id) -> 'cart', a level (z), or nil (used up).
+function tally(d, in_cart, here, from_z)
+    local aboard, n = {}, d.moved or 0
+    for id in pairs(d.aboard or {}) do
+        local at = here(tonumber(id))
+        if at == 'cart' then aboard[id] = true
+        elseif at ~= from_z then n = n + 1 end
+    end
+    for _, id in ipairs(in_cart) do aboard[tostring(id)] = true end
+    d.aboard, d.moved = aboard, n
+    return n
+end
+
+local function count_moved(d, r)
+    local cart, inside, ids = nil, {}, {}
+    for _, v in ipairs(df.global.world.vehicles.active) do
+        if v.id == r.vehicle_ids[0] then cart = df.item.find(v.item_id) end
+    end
+    if not cart then return d.moved or 0 end
+    for _, it in ipairs(dfhack.items.getContainedItems(cart)) do
+        if df.item_type[it:getType()] == 'BOULDER' then inside[it.id] = true table.insert(ids, it.id) end
+    end
+    local before, had = d.moved or 0, d.aboard or {}
+    tally(d, ids, function(id)
+        if inside[id] then return 'cart' end
+        local it = df.item.find(id)
+        return it and dfhack.items.getPosition(it) and xyz2pos(dfhack.items.getPosition(it)).z or nil
+    end, d.c.from.z)
+    local same = d.moved == before
+    for id in pairs(d.aboard) do same = same and had[id] == true end
+    for id in pairs(had) do same = same and d.aboard[id] == true end
+    if not same then U.site_put(KEY, d) end
+    return d.moved
+end
+
+function told(a)
+    local d = book()
+    if d.told then return {ok = false, rejected = true, error = 'told already'} end
+    if a.dry_run ~= true then d.told = true U.site_put(KEY, d) end
+    return {ok = true, dry_run = a.dry_run or nil, moved = d.moved or 0}
+end
+
 local CACHE = {}
 function report()
     local now = U.now_tick(0)
@@ -270,7 +315,15 @@ function report()
         end
         out.tipped = n
         local r = d.route and route_of(d.route)
-        if r then out.carts = #r.vehicle_ids out.cart_at = #r.vehicle_ids > 0 and r.vehicle_stops[0] or nil end
+        if r then
+            out.carts = #r.vehicle_ids
+            out.cart_at = #r.vehicle_ids > 0 and r.vehicle_stops[0] or nil
+            if #r.vehicle_ids > 0 then
+                local okm, m = pcall(count_moved, d, r)
+                if not okm then out.moved_error = tostring(m):sub(1, 120) end
+            end
+        end
+        out.moved, out.told = d.moved or 0, d.told
     else
         local top = use_level()
         local s = top and deep_stone(top)
@@ -284,5 +337,5 @@ local function acting(f)
     return function(a) local r = f(a); if a.dry_run ~= true then CACHE = {} end return r end
 end
 
-FEATURE = {name = 'cartline', actions = {cart_step = acting(step), cart_stop = acting(stop)},
-           dry_ok = {'cart_step', 'cart_stop'}, sections = {cart_watch = report}}
+FEATURE = {name = 'cartline', actions = {cart_step = acting(step), cart_stop = acting(stop), cart_told = acting(told)},
+           dry_ok = {'cart_step', 'cart_stop', 'cart_told'}, sections = {cart_watch = report}}

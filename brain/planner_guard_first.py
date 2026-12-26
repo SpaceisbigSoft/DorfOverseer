@@ -102,6 +102,20 @@ def stock_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                               f"{n} mechanisms kept ready where a gate stands, for a lever and its link ({have} free)", 5, True))
 
 
+def coming_cages(s: dict) -> int:
+    """(0.118) Cage traps ordered and not standing yet, wherever they are."""
+    return sum(1 for r in rows(s) if r.get("trap") == "CageTrap")
+
+
+def cages_short(s: dict) -> bool:
+    """(0.118) A cage trap stands and holds no cage, and none lies free for it: it guards nothing. In four first years of
+    26 Dec the cage's job waited 5, 6, 9 and 15 days at the carpenter's with nobody at it, and in the Monastery 28: the
+    order was then cancelled as stuck, no other let through for 56 days, and two of three traps stood empty for 114."""
+    c = _d(_d(s.get("siege_lane")).get("cages"))
+    empty, free = _int(c.get("empty")), _int(c.get("free"))
+    return empty is not None and free is not None and empty > free
+
+
 def part_kinds(s: dict, cfg) -> frozenset:
     """The recipes whose waiting job goes first now."""
     if not on(cfg):
@@ -112,6 +126,8 @@ def part_kinds(s: dict, cfg) -> frozenset:
         out.add("mechanisms")
     if lacks(s, "hatch"):
         out.add("stone_hatch_cover")
+    if cages_short(s):
+        out.add("wooden_cage")
     return frozenset(out)
 
 

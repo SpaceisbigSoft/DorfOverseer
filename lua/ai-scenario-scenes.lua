@@ -555,6 +555,7 @@ local function note_bridges(s, kind, T, after)
     end
     local t = now()
     if not read then up = s.up == true end                    -- (0.117) a bridge that can't be read has not come down
+    try(function() reqscript('ai-scenario-how').pulls(s, kind, t) end)      -- (0.118) why it moved
     s.up = up
     if not s.gone_at then s.inside, s.hiders = inside, hiders end      -- (0.116: the danger gone, they may leave: no word on the refuge)
     if sent and not s.sent_at then s.sent_at = t end

@@ -215,6 +215,7 @@ end
 -- ---------------------------------------------------------------------------
 NEAR_TILES = 2       -- how far across from a dump zone's tiles, on its level and the one below
 -- the refuse kinds taken beside a dump (never the fort's stock: no bar, log or stone)
+BODY_KINDS = {CORPSE = true, CORPSEPIECE = true, REMAINS = true}
 NEAR_KINDS = {CORPSE = true, CORPSEPIECE = true, REMAINS = true}
 for _, k in ipairs(JUNK) do NEAR_KINDS[k] = true end
 for _, k in ipairs(ROTS) do NEAR_KINDS[k] = true end
@@ -417,6 +418,11 @@ function blocked(it, x, y, z, reason, ctx)
     if U.near_danger(ctx.spots, x, y, z) then return 'danger' end
     if ctx.sealed and cavern_tile(x, y, z) then return 'cavern' end
     if reason == 'unknown' and not ctx.player_items then return 'unknown' end
+    if ctx.put_by == nil then                    -- (0.118) silk and glass put by for a mood: forbidden, and ours
+        local ok, ids = pcall(function() return reqscript('ai-mood-keep').ids() end)
+        ctx.put_by = ok and type(ids) == 'table' and ids or {}
+    end
+    if f.forbid and (ctx.put_by[it.id] or ctx.put_by[tostring(it.id)]) then return 'put_by' end
     return nil
 end
 
@@ -752,6 +758,13 @@ local function near_takes(it, ctx)
     local kind = U.item_kind(it)
     if not NEAR_KINDS[kind or ''] then return false, 'kind' end
     if U.fort_remains(it, kind, ctx) then return false, 'own_remains' end
+    -- (0.118) what DF dumped lies there forbidden: anything else only if it is refuse in itself. C, 252: armour, helms, meat,
+    -- cheese and plants beside the dump, 41 pieces in two goes, marked by their kind alone
+    if not (it.flags.forbid or it.flags.rotten or BODY_KINDS[kind] or IS_CLOTHES[kind] and wear(it) >= 2 and not is_metal(it)) then
+        return false, 'sound'
+    end
+    local okk, keep = pcall(function() return reqscript('ai-bodies').keep_part(it, kind, ctx) end)
+    if okk and keep == true then return false, 'for_moods' end       -- (ai-bodies takes it off the dump list again)
     local why = blocked(it, it.pos.x, it.pos.y, it.pos.z, 'dumped', ctx)
     if why then return false, why end
     return true, kind
@@ -889,6 +902,20 @@ end
 -- an owned one, or one the masks keep. opts: max (default 100), near
 -- (item8: true, what DF dumped beside a zone too: forbidden, unmarked, of
 -- the refuse kinds NEAR_KINDS, near_items; by_reason.near counts those).
+-- (0.118) one test for the action and for the report's dumped_removable
+local function removable(it, ctx)
+    local f = it.flags
+    if not f.forbid then return false, 'not_forbidden' end
+    if not U.on_ground(it) then return false, 'held' end
+    if f.container then return false, 'container' end
+    local okc, inside = pcall(dfhack.items.getContainedItems, it)
+    if okc and type(inside) == 'table' and #inside > 0 then return false, 'container' end
+    if U.fort_remains(it, U.item_kind(it), ctx) then return false, 'own_remains' end
+    local why = blocked(it, it.pos.x, it.pos.y, it.pos.z, 'dumped', ctx)
+    if why then return false, why end
+    return true
+end
+
 function empty_dump(opts, dry_run)
     opts = opts or {}
     local ctx = context(opts)
@@ -901,17 +928,8 @@ function empty_dump(opts, dry_run)
     local res = new_result(dry_run)
     res.failed = 0
     local function take(it, why0)
-        local f = it.flags
-        if not f.forbid then skip(res, 'not_forbidden'); return end
-        if not U.on_ground(it) then skip(res, 'held'); return end
-        if f.container then skip(res, 'container'); return end
-        local okc, inside = pcall(dfhack.items.getContainedItems, it)
-        if okc and type(inside) == 'table' and #inside > 0 then skip(res, 'container'); return end
-        local kind = U.item_kind(it)
-        if U.fort_remains(it, kind, ctx) then skip(res, 'own_remains'); return end
-        local x, y, z = it.pos.x, it.pos.y, it.pos.z
-        local why = blocked(it, x, y, z, 'dumped', ctx)
-        if why then skip(res, why); return end
+        local may, why = removable(it, ctx)
+        if not may then skip(res, why); return end
         if not dry_run then
             local ok, r = pcall(dfhack.items.remove, it)
             if not ok or r == false then res.failed = res.failed + 1; return end
@@ -1017,7 +1035,15 @@ function report()
     local out, ctx = {dump_zones = {}, dumped_items = 0, marked_dump = 0, marked_melt = 0}, nil
     for _, zn in ipairs(dump_zones()) do
         local n = 0
-        zone_items(zn, function() n = n + 1 end)
+        zone_items(zn, function(it)
+            n = n + 1
+            if out.dumped_removable ~= false then      -- (false: it can't be said, the count of all stands)
+                local okt, may = pcall(function() ctx = ctx or context({}); return (removable(it, ctx)) end)
+                if not okt then out.dumped_removable = false
+                elseif may then out.dumped_removable = (out.dumped_removable or 0) + 1 end
+            end
+        end)
+        if out.dumped_removable == nil then out.dumped_removable = 0 end
         -- (item8) and beside it: what DF left next to the zone (near_items),
         -- those no longer marked, those of them forbidden (DF's dumped mark)
         -- and of the refuse kinds (what empty_dump near takes), and the
@@ -1027,7 +1053,10 @@ function report()
             near = near + 1
             if not it.flags.dump then
                 unmarked = unmarked + 1
-                if it.flags.forbid and NEAR_KINDS[U.item_kind(it) or ''] then dumped = dumped + 1 end
+                if it.flags.forbid and NEAR_KINDS[U.item_kind(it) or ''] then
+                    local okt, may = pcall(function() ctx = ctx or context({}); return (removable(it, ctx)) end)
+                    if not okt or may then dumped = dumped + 1 end
+                end
                 if refuse then
                     local okt, may = pcall(function() ctx = ctx or context({}); return (near_takes(it, ctx)) end)
                     if not okt then refuse = nil elseif may then refuse = refuse + 1 end

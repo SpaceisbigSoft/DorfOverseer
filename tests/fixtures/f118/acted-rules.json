@@ -1,0 +1,1658 @@
+{
+"alarm_watch": [
+111,
+0
+],
+"alarm_work": [
+46,
+4
+],
+"alerts": [
+1668,
+1
+],
+"anvil": [
+6,
+0
+],
+"appoint": [
+80,
+0
+],
+"approve_orders": [
+178,
+0
+],
+"arms": [
+1156,
+0
+],
+"arms_bolts": [
+133,
+0
+],
+"arms_forge": [
+2,
+4
+],
+"arms_kinds": [
+5,
+0
+],
+"arms_kit": [
+191,
+0
+],
+"arrivals_leash": [
+87,
+109
+],
+"arrivals_set": [
+19,
+0
+],
+"artifact_furniture": [
+25,
+0
+],
+"artifact_pedestals": [
+19,
+0
+],
+"artifact_show": [
+40,
+0
+],
+"artifact_unshow": [
+18,
+0
+],
+"asdug": [
+18,
+0
+],
+"assign_kit": [
+957,
+9
+],
+"assign_weapons": [
+104,
+2
+],
+"bags": [
+97,
+11
+],
+"barracks_assign": [
+58,
+0
+],
+"barrows": [
+11,
+0
+],
+"bed_rest": [
+60,
+15
+],
+"bench_caps": [
+19,
+0
+],
+"bench_crew": [
+58,
+0
+],
+"bench_spread": [
+14,
+0
+],
+"bins": [
+113,
+0
+],
+"bodies_clear": [
+153,
+2
+],
+"bodies_dump": [
+3,
+0
+],
+"bodies_mode": [
+13,
+0
+],
+"bolts": [
+199,
+56
+],
+"booze_variety": [
+75,
+0
+],
+"bottleneck": [
+45,
+28
+],
+"break_fights": [
+638,
+0
+],
+"build": [
+236,
+29
+],
+"buildtime": [
+260,
+0
+],
+"built_again": [
+144,
+0
+],
+"built_first": [
+4,
+0
+],
+"built_parts": [
+19,
+0
+],
+"burial_assign": [
+7,
+0
+],
+"burial_coffins": [
+15,
+0
+],
+"burial_corner": [
+12,
+0
+],
+"burial_others": [
+11,
+3
+],
+"butchery_shop": [
+4,
+3
+],
+"call_trader": [
+319,
+0
+],
+"calm_burrow": [
+0,
+1
+],
+"captain_relief": [
+0,
+18
+],
+"caravan_goods": [
+3,
+0
+],
+"caravan_guard": [
+3,
+0
+],
+"care_diagnose": [
+1,
+0
+],
+"care_feed": [
+0,
+6
+],
+"carry_first": [
+366,
+0
+],
+"cavern_farm": [
+0,
+1
+],
+"cavern_way_build": [
+340,
+70
+],
+"census": [
+479,
+0
+],
+"child_chores": [
+6,
+0
+],
+"cleanup": [
+0,
+4
+],
+"close_trade": [
+4,
+0
+],
+"cloth": [
+65,
+1
+],
+"comfort": [
+22,
+0
+],
+"construct_blocks": [
+3,
+0
+],
+"contact": [
+48,
+0
+],
+"containers": [
+133,
+0
+],
+"cook_staff": [
+237,
+0
+],
+"court_furnish": [
+36,
+40
+],
+"court_piece": [
+33,
+0
+],
+"crafts": [
+69,
+0
+],
+"crafts_dyers": [
+5,
+0
+],
+"crafts_dyes": [
+10,
+0
+],
+"crafts_kaolin": [
+3,
+0
+],
+"crops": [
+9,
+0
+],
+"crossbow_shop": [
+9,
+5
+],
+"cups_home": [
+0,
+23
+],
+"cursed": [
+5,
+0
+],
+"dairy": [
+207,
+0
+],
+"dead_units": [
+5,
+0
+],
+"defence_bolts": [
+6,
+22
+],
+"defence_line": [
+0,
+2
+],
+"defence_mend": [
+2,
+0
+],
+"defence_parts": [
+10,
+0
+],
+"defence_refuge": [
+42,
+10
+],
+"defence_room": [
+3,
+14
+],
+"defence_switch": [
+13,
+0
+],
+"defence_traps": [
+53,
+0
+],
+"depot": [
+18,
+1
+],
+"depot_parts": [
+3,
+0
+],
+"destroyer_gate": [
+4,
+0
+],
+"dfhack_repair": [
+1,
+0
+],
+"dig_crew": [
+80,
+0
+],
+"dig_first": [
+1486,
+0
+],
+"dig_jobs": [
+215,
+0
+],
+"dig_stale": [
+501,
+34
+],
+"disposal_dump_near": [
+3,
+18
+],
+"disposal_move_dump": [
+1,
+0
+],
+"disposal_outside": [
+34,
+0
+],
+"disposal_outside_off": [
+27,
+0
+],
+"disposal_unforbid": [
+43,
+1
+],
+"doctor_patient": [
+3,
+0
+],
+"drink": [
+381,
+0
+],
+"drink_fruit": [
+18,
+0
+],
+"eggs": [
+18,
+0
+],
+"encrust": [
+88,
+0
+],
+"entrances": [
+1715,
+0
+],
+"envoy": [
+5,
+0
+],
+"explore": [
+48,
+4
+],
+"export_ore": [
+3,
+0
+],
+"export_stock": [
+1,
+0
+],
+"farm_crops": [
+686,
+0
+],
+"farms": [
+43,
+37
+],
+"farms_brew": [
+64,
+0
+],
+"farms_containers": [
+16,
+0
+],
+"farms_field": [
+6,
+0
+],
+"farms_kinds": [
+104,
+1
+],
+"farms_other_brew": [
+6,
+0
+],
+"farms_quern": [
+5,
+0
+],
+"farms_reserve": [
+15,
+0
+],
+"farms_table": [
+24,
+0
+],
+"feeder": [
+83,
+3
+],
+"feeder_link": [
+6,
+0
+],
+"fell_near": [
+207,
+8
+],
+"fight_watch": [
+34,
+0
+],
+"finished_mode": [
+26,
+0
+],
+"first_goods": [
+16,
+0
+],
+"firstyear_basics": [
+8,
+0
+],
+"fishery": [
+5,
+6
+],
+"flask_metal": [
+21,
+0
+],
+"flasks_order": [
+46,
+0
+],
+"food": [
+143,
+0
+],
+"food_barrels": [
+3,
+0
+],
+"food_store": [
+70,
+0
+],
+"food_store_level": [
+0,
+1
+],
+"fortify": [
+25,
+0
+],
+"fortify_post": [
+1323,
+4
+],
+"found": [
+12,
+7
+],
+"free_days": [
+66,
+21
+],
+"free_days_end": [
+5,
+0
+],
+"free_time": [
+56,
+0
+],
+"fruit_pause": [
+13,
+0
+],
+"fruit_resume": [
+10,
+0
+],
+"fruit_zone": [
+11,
+0
+],
+"fuel": [
+216,
+0
+],
+"furniture": [
+286,
+0
+],
+"gate_dogs": [
+13,
+0
+],
+"gate_guard": [
+1,
+0
+],
+"gate_jobs": [
+9,
+8
+],
+"gate_lever": [
+46,
+16
+],
+"gate_parts": [
+22,
+0
+],
+"gate_stuck": [
+2,
+2
+],
+"gatehouse": [
+7,
+7
+],
+"gates": [
+76,
+0
+],
+"gates_tree": [
+68,
+9
+],
+"gather": [
+171,
+0
+],
+"gather_trim": [
+2,
+12
+],
+"gear_barracks": [
+6,
+28
+],
+"gear_bow": [
+6,
+0
+],
+"gear_copper_limbs": [
+12,
+0
+],
+"gear_drill": [
+8,
+0
+],
+"gear_fix": [
+115,
+61
+],
+"gear_fix_order": [
+4,
+0
+],
+"gear_flasks": [
+30,
+0
+],
+"gear_leather_shop": [
+6,
+77
+],
+"gear_now": [
+274,
+4
+],
+"gear_tools": [
+26,
+0
+],
+"gem_cutting": [
+219,
+1
+],
+"good_cooks": [
+58,
+0
+],
+"grove": [
+11,
+15
+],
+"guard_first": [
+43,
+0
+],
+"hauling": [
+32,
+0
+],
+"hauling_add": [
+6,
+0
+],
+"hauling_back": [
+3,
+0
+],
+"hauling_relieve": [
+32,
+5
+],
+"hauling_shrink": [
+5,
+0
+],
+"heir_doctor": [
+11,
+0
+],
+"herd_breeders": [
+1,
+0
+],
+"herd_targets": [
+4,
+0
+],
+"homes": [
+134,
+1
+],
+"homes_dig": [
+47,
+22
+],
+"homes_furnish": [
+23,
+3
+],
+"homes_furniture": [
+79,
+0
+],
+"homes_liked": [
+34,
+0
+],
+"homes_sew": [
+483,
+0
+],
+"homes_slabs": [
+12,
+0
+],
+"homes_temple": [
+14,
+46
+],
+"hospital": [
+275,
+0
+],
+"hospital_beds": [
+17,
+0
+],
+"hospital_burrow": [
+85,
+0
+],
+"hospital_guard": [
+5,
+0
+],
+"hospital_stock": [
+108,
+0
+],
+"hunt": [
+74,
+0
+],
+"hunting": [
+3,
+0
+],
+"hunting_stop": [
+1,
+0
+],
+"ice_shore_well": [
+1,
+0
+],
+"ice_traffic": [
+250,
+7
+],
+"ice_zones": [
+14,
+0
+],
+"idle": [
+53,
+0
+],
+"industry": [
+11,
+21
+],
+"inner_depot": [
+31,
+19
+],
+"insane_water": [
+229,
+0
+],
+"instruments": [
+175,
+0
+],
+"intruder_guard": [
+6,
+0
+],
+"join_levels": [
+140,
+0
+],
+"killer": [
+3,
+0
+],
+"kiln": [
+38,
+22
+],
+"labor": [
+665,
+16
+],
+"labor_trim": [
+1,
+0
+],
+"landmark": [
+8,
+0
+],
+"landmark_sites": [
+216,
+0
+],
+"landmark_step": [
+6,
+1
+],
+"library_chest": [
+7,
+0
+],
+"library_first": [
+76,
+1
+],
+"location_access": [
+46,
+0
+],
+"mandate": [
+33,
+0
+],
+"mansions_begin": [
+5,
+0
+],
+"mansions_parts": [
+11,
+0
+],
+"mansions_step": [
+5,
+0
+],
+"meal_cheap": [
+353,
+0
+],
+"meal_drink": [
+206,
+0
+],
+"meal_gate": [
+4,
+0
+],
+"meal_variety": [
+5,
+0
+],
+"mechanism_stock": [
+99,
+1
+],
+"mechanisms": [
+33,
+0
+],
+"messenger": [
+13,
+0
+],
+"miasma_clear": [
+379,
+3
+],
+"miasma_dump": [
+9,
+0
+],
+"migrant_call": [
+20,
+0
+],
+"migrant_drought": [
+3,
+0
+],
+"milking": [
+118,
+0
+],
+"mill_flour": [
+54,
+0
+],
+"minds_cloth": [
+140,
+0
+],
+"minds_quiet": [
+39,
+5
+],
+"minds_slab": [
+3,
+0
+],
+"minds_turn": [
+2,
+0
+],
+"mission": [
+145,
+3
+],
+"mission_opts": [
+14,
+0
+],
+"mission_way": [
+0,
+1
+],
+"mood": [
+217,
+19
+],
+"mood_keep": [
+6,
+0
+],
+"mood_logs": [
+45,
+3
+],
+"mood_reserve": [
+300,
+54
+],
+"mood_shells": [
+0,
+2
+],
+"mood_shelter": [
+1,
+1
+],
+"moon_guard": [
+1,
+0
+],
+"mothers": [
+7,
+0
+],
+"muster": [
+76,
+3
+],
+"near_gates": [
+19,
+0
+],
+"needs_craft": [
+37,
+0
+],
+"needs_finery": [
+5,
+0
+],
+"needs_meal": [
+85,
+0
+],
+"needs_shops": [
+29,
+0
+],
+"needs_trinkets": [
+1947,
+2
+],
+"nest_box_order": [
+27,
+0
+],
+"new_pasture": [
+26,
+28
+],
+"noble_rooms": [
+67,
+0
+],
+"noble_value": [
+211,
+7
+],
+"office_free": [
+1,
+0
+],
+"office_swap": [
+30,
+0
+],
+"open_trade": [
+84,
+0
+],
+"order_over": [
+4,
+0
+],
+"order_remake": [
+8,
+0
+],
+"order_slots": [
+15,
+0
+],
+"orders_first": [
+2547,
+52
+],
+"ore": [
+11,
+17
+],
+"orphan_jobs": [
+4,
+2
+],
+"paper": [
+12,
+0
+],
+"paper_press": [
+11,
+0
+],
+"paper_shop": [
+8,
+0
+],
+"pasture": [
+35,
+0
+],
+"petition_answer": [
+131,
+0
+],
+"petition_build": [
+2,
+0
+],
+"petitions": [
+9,
+0
+],
+"picks": [
+52,
+0
+],
+"pieces_first": [
+141,
+7
+],
+"planned_parts": [
+254,
+0
+],
+"polish": [
+161,
+0
+],
+"pop_cap": [
+67,
+0
+],
+"potash_done": [
+2,
+0
+],
+"potash_feed": [
+5,
+0
+],
+"potash_make": [
+10,
+0
+],
+"prisoners_water": [
+6,
+0
+],
+"project": [
+999,
+3
+],
+"prospect": [
+17,
+1
+],
+"quarry": [
+22,
+7
+],
+"quick_tavern": [
+11,
+0
+],
+"quivers": [
+76,
+0
+],
+"quivers_order": [
+10,
+0
+],
+"recreation": [
+873,
+0
+],
+"redig": [
+9,
+0
+],
+"refuse": [
+11,
+2
+],
+"remove_webs": [
+9,
+0
+],
+"renewal_begin": [
+7,
+0
+],
+"residency": [
+7,
+0
+],
+"reuse_mode": [
+13,
+0
+],
+"rooms": [
+2,
+0
+],
+"saga_squad_name": [
+47,
+0
+],
+"saga_statues": [
+3,
+0
+],
+"sale_yields": [
+16,
+0
+],
+"seal_cavern": [
+46,
+2
+],
+"seal_keep": [
+29,
+0
+],
+"second_way": [
+5,
+0
+],
+"second_way_gate": [
+1,
+7
+],
+"seed_brew": [
+289,
+0
+],
+"seed_reserve": [
+403,
+0
+],
+"shearing": [
+57,
+0
+],
+"shelter": [
+11,
+21
+],
+"shelter_flee": [
+1,
+0
+],
+"shelter_pick": [
+12,
+0
+],
+"shelter_refresh": [
+12,
+0
+],
+"shelter_squads": [
+10,
+0
+],
+"shelter_supply": [
+102,
+0
+],
+"showhalls_crew": [
+71,
+0
+],
+"showhalls_release": [
+12,
+0
+],
+"showhalls_temple": [
+1,
+0
+],
+"showhalls_work": [
+11,
+0
+],
+"showpieces_resume": [
+3,
+0
+],
+"siege_cages": [
+17,
+0
+],
+"siege_cleanup": [
+46,
+0
+],
+"siege_lane": [
+7,
+0
+],
+"siege_shop": [
+4,
+77
+],
+"siege_traps": [
+27,
+0
+],
+"slabs": [
+1,
+0
+],
+"slabs_ahead": [
+5,
+0
+],
+"slabs_ahead_blanks": [
+1,
+0
+],
+"slabs_ahead_place": [
+8,
+0
+],
+"slabs_ghost": [
+2,
+0
+],
+"slaughter": [
+0,
+4
+],
+"slots": [
+47,
+1
+],
+"smelt": [
+158,
+0
+],
+"smooth_tidy": [
+93,
+2
+],
+"soap": [
+80,
+14
+],
+"social_places": [
+72,
+11
+],
+"soldier_swap": [
+61,
+12
+],
+"speed": [
+26,
+0
+],
+"squad_attack": [
+251,
+29
+],
+"squad_drink": [
+12,
+0
+],
+"squad_fill": [
+240,
+38
+],
+"squad_kinds": [
+2,
+0
+],
+"squad_make": [
+39,
+18
+],
+"squad_merge": [
+6,
+0
+],
+"squad_recall": [
+139,
+0
+],
+"squad_trim": [
+99,
+15
+],
+"staff": [
+124,
+44
+],
+"staff_tantrum": [
+1,
+0
+],
+"stairwell": [
+2,
+0
+],
+"steel": [
+221,
+0
+],
+"stock_word": [
+12,
+0
+],
+"stone": [
+15,
+0
+],
+"stores_dress": [
+59,
+2
+],
+"stores_fields": [
+190,
+0
+],
+"stranded": [
+10,
+44
+],
+"stray_gear": [
+84,
+0
+],
+"stress_care": [
+11,
+1
+],
+"stress_danger": [
+22,
+11
+],
+"stuck_caravan": [
+3,
+0
+],
+"stuck_order": [
+584,
+0
+],
+"stuck_sweep": [
+107,
+4
+],
+"syndrome_clean": [
+22,
+0
+],
+"tantrum_soldier": [
+0,
+1
+],
+"tavern": [
+5,
+0
+],
+"tavern_chest": [
+1,
+0
+],
+"tavern_urgent": [
+5,
+0
+],
+"taverns_doors": [
+2,
+0
+],
+"taverns_hospital": [
+11,
+0
+],
+"taverns_study": [
+5,
+0
+],
+"temple_chest": [
+20,
+0
+],
+"thirst": [
+170,
+3
+],
+"threat_alert": [
+184,
+0
+],
+"tombs_ghosts": [
+1,
+0
+],
+"tools": [
+74,
+0
+],
+"traction": [
+7,
+0
+],
+"traction_parts": [
+18,
+0
+],
+"trade": [
+206,
+0
+],
+"trade_deal": [
+69,
+4
+],
+"trade_terms": [
+112,
+0
+],
+"traffic_audit": [
+725,
+2
+],
+"traffic_paint": [
+395,
+0
+],
+"train": [
+102,
+0
+],
+"train_cook": [
+113,
+14
+],
+"train_hunt": [
+10,
+0
+],
+"traps": [
+18,
+0
+],
+"tree_quota": [
+15,
+0
+],
+"trinket_orders": [
+68,
+0
+],
+"uniform": [
+31,
+0
+],
+"unload_depot": [
+192,
+0
+],
+"unstick_uniforms": [
+71,
+0
+],
+"vermin": [
+11,
+0
+],
+"war_animals": [
+1,
+5
+],
+"war_leisure": [
+48,
+0
+],
+"water": [
+2161,
+0
+],
+"water_traffic": [
+222,
+8
+],
+"water_zone": [
+75,
+0
+],
+"waterworks_irrigation": [
+9,
+16
+],
+"waterworks_magma": [
+0,
+8
+],
+"waterworks_moat": [
+0,
+5
+],
+"way_in": [
+0,
+119
+],
+"way_out": [
+1,
+0
+],
+"well": [
+24,
+96
+],
+"well_dig": [
+32,
+0
+],
+"well_lid": [
+22,
+0
+],
+"well_parts": [
+131,
+4
+],
+"well_safety": [
+51,
+0
+],
+"well_shaft": [
+89,
+3
+],
+"were_vault": [
+5,
+0
+],
+"wild_hunt": [
+60,
+2
+],
+"wings": [
+7,
+0
+],
+"winter_water": [
+24,
+41
+],
+"wood_axe": [
+2,
+0
+],
+"wood_axe_back": [
+1,
+4
+],
+"wood_crew": [
+15,
+0
+],
+"wood_focus": [
+279,
+1
+],
+"wood_opts": [
+11,
+0
+],
+"works_mode": [
+26,
+0
+],
+"wounded_first": [
+17,
+2
+],
+"zoo_training": [
+6,
+1
+]
+}

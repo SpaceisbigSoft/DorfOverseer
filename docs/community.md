@@ -15,7 +15,7 @@ Read 25 Dec 2026 (0.113 lane forums): 60 searches and pages, and the source of D
 | Furniture draws a building destroyer, and it spends no dust on furniture; an artifact piece can't be broken, so the bait lasts (Trap design) | wiki | confirms `ai-bait`, `ai-ambush`; adds the artifact idea, against the owner's care for artifacts: not advised |
 | It must be able to walk to the building's own level, or stand on a ramp or stair right under it ([Building destroyer](https://dwarffortresswiki.org/index.php/Building_destroyer)): so a hatch over a STAIR is in reach from below, one over open air is said not to be; one player thinks so too, untested ([thread](https://steamcommunity.com/app/975370/discussions/0/5792223132451892115)). Against it: a player who made flying beasts "smash upward through a locked floor hatch" (DF's tracker, [3391](https://dwarffortressbugtracker.com/view.php?id=3391), 0.31 to 0.34) | wiki, 1 player for; 1 player against, old | (0.113) `ai-cavern-ways` called such a hatch safe, `ai-cavern-feet` breakable. Both ask `ai-cavern-lids` now: breakable, until the scenes `hatch` and `hatch_stair` have been played. **Never seen in 53** |
 | Walls, floors, stairs built by dwarves, wells, bridges and levers are not broken by it (same page) | wiki | confirms the plug and the walled stair feet; adds: a well itself is no loss, its open shaft is the question |
-| A flier through a grate or bars | the tracker's 3391: they are targets like statues, broken slowly from beside; from below nobody found | scene `hatch_grate` |
+| A flier through a grate or bars | the tracker's 3391: they are targets like statues, broken slowly from beside; from below nobody found | scene `hatch_grate` (26 Dec: held, but it was set there by the scene: no answer) |
 | Fire and breath pass through fortifications (thread above) | 1 player | confirms docs/beasts.md's doubt |
 | Atom smasher: works on "most things", not the big ones; a bridge can't move under a great beast (wiki, 1 player) | wiki | confirms docs/beasts.md and `planner_cavern_ways.bridge_can_move` |
 | Wall the beast off and leave it: the commonest advice ([thread](https://steamcommunity.com/app/975370/discussions/0/5992658048660696009)) | 5 players in two threads | confirms the seal |
@@ -123,3 +123,14 @@ The owner asked whether one gone stark raving mad should be locked in a room wit
 - The insane eat, drink and sleep no more, whatever stands beside them ([wiki, Insane](https://dwarffortresswiki.org/index.php/Insane)). There is no cure, and the raving attack nobody.
 - What players do is lock the door or wall one in who happens to be in a room, so that he dies out of the way ([wiki](https://dwarffortresswiki.org/index.php/DF2014:Insanity), [Steam](https://steamcommunity.com/app/975370/discussions/0/3874844466812221757/)). Nobody was found who keeps one alive that way.
 - So no room is built. The AI goes on as the owner decided on 26 November: their thirst and hunger are set back through DFHack (`insane_water`), and its own doors between them and deep water, magma or a drop are locked while they are near (`brain/planner_insane.py`).
+
+## Strange moods (read 26 Dec 2026)
+
+| Claim | How sure | Us |
+|---|---|---|
+| The mood is of the highest moodable skill, a tie by lot; other skills don't count ([Strange mood](https://dwarffortresswiki.org/Strange_mood)) | wiki, code (DFHack's strangemood) | adds: a glassmaker who becomes the better miner asks for stone (`glass_mine`) |
+| A cloth kind the fort never made is asked all the same: keep a few bolts of each (same page) | wiki, code | confirms the kit |
+| Raw glass bought does not count as made here, so clear and crystal are not asked for because of it (same page) | wiki, code | confirms: only green is bought |
+| Soldiers on duty have no moods, recruits do; one off duty may (same page) | wiki; DFHack goes by the profession alone | in doubt: `moods_glass_draft_on` makes the mood rarer at most |
+| The countdown begins anew with each thing fetched (same page) | wiki, our clocks | confirms `mood_timeout` |
+| Whether bought cloth will do: the page doesn't say | - | our logs: it does, 14 of 14 fetched |

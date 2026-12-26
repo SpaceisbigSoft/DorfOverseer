@@ -210,7 +210,7 @@ def req(L, *rows):
                          for r in rows])
 
 
-@test("Lua: a trader's (or foreign) bar, or one in a trader's bin, counts as `trader`, not free")
+@test("Lua: a trader's bar, or one in a trader's bin, counts as `trader`, not free; (0.118) one that was bought is free")
 def _():
     need_lua()
     L, W = lua_world()
@@ -223,7 +223,7 @@ def _():
     inbin.cont = L.table_from({"flags": L.table_from({"trader": True, "foreign": True})})
     W.item(4, 0, 4)
     a = env.mood_report(j, u)[1].avail
-    assert a.trader == 3 and a.free == 1 and a.reach == 1, dict(a)
+    assert a.trader == 2 and a.free == 2 and a.reach == 2, dict(a)
 
 
 @test("Lua: a bar in a forbidden bin counts forbidden; free_items sets it on the ground, the bin untouched")

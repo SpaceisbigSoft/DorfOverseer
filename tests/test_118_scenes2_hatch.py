@@ -54,7 +54,7 @@ def _():
     s = play(w, p, 7 * 1200, comes=lambda s: s.opened_at and w.t - s.opened_at > 40)
     assert s.control_at == 4800 and 6000 <= s.opened_at <= 6040 and s.passed_at and s.under >= 4700 and not s.put, dict(s)
     got = H["judged"](w, "hatch", False, 5.1)
-    assert got[0] == "pass" and "unlocked" in got[1][0] and "opened, the beast came up" in got[1][0], got
+    assert got[0] == "pass" and "unlocked" in got[1][0] and "opened wide, the beast came up" in got[1][0], got
 
 
 @test("(lua) up as soon as it is unlocked: judged by that, never opened. Not up by the open shaft either: void, and it says so")
@@ -66,7 +66,7 @@ def _():
     H, w, p, st = staged("hatch")
     s = play(w, p, 7 * 1200)
     got = H["judged"](w, "hatch", True, 7)
-    assert s.opened_at and got[0] == "void" and "open shaft either" in got[1][0], got
+    assert s.opened_at and got[0] == "void" and "opened wide either" in got[1][0], got
 
 
 @test("(lua) a grate, never opened until now: opened after four days, up it comes: a pass; broken before that: a fail as ever")

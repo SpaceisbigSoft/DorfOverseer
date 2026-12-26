@@ -46,7 +46,8 @@ $action = New-ScheduledTaskAction -Execute 'powershell.exe' -WorkingDirectory $H
 # every 5 minutes from a minute from now, with no end (no -RepetitionDuration: indefinitely)
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
-$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable `
+# (0.118) -Priority 4: normal. The default, 7, is "below normal", and the keeper, the AI and the game it starts would all inherit that
+$settings = New-ScheduledTaskSettingsSet -Priority 4 -MultipleInstances IgnoreNew -StartWhenAvailable `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 4)
 
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal `

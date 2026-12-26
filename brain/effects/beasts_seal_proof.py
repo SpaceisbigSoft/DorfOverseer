@@ -49,6 +49,12 @@ def lock_only(r):
     return None if rows is None else sum(1 for x in rows if x.get("state") not in HELD)
 
 
+def lock_and_stair(r):
+    """(0.118) Of those, the hatches over a stair: that lock held a walking forgotten beast for four days on the bench."""
+    rows = _rows(r)
+    return None if rows is None else sum(1 for x in rows if x.get("state") not in HELD and x.get("stair") is True and x.get("locked"))
+
+
 def found_open(r):
     return _sec(r).get("found_open") if _sec(r).get("sealed") else None
 
@@ -61,6 +67,7 @@ def leaking(r):
 EFFECTS = [{"action": "seal_keep", "what": "every door of the seal that takes a wall has it, or is held by the way's own bridge", "within_days": 7, "check": _walled, "when": _owes},
            {"action": "seal_walls_down", "what": "no wall of the seal left", "within_days": 7, "check": _down}]
 MEASURES = [{"name": "seal doors held by a lock alone", "read": lock_only, "good": "== 0"},
+            {"name": "of these, locked hatches over a stair", "read": lock_and_stair, "good": ">= 0"},
             {"name": "times a seal door was found open (this seal)", "read": found_open, "good": "== 0"},
             {"name": "beasts below with a way to the dwarves, sealed", "read": leaking, "good": "== 0"}]
 DONE = "no seal door found open and no beast from below inside in a night; every door of a seal older than a week walled"

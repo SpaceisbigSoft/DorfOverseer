@@ -453,6 +453,7 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         if not isinstance(rec, dict):
             rec = book[k] = {"d": day}
         rec["n"] = len(g["rows"])
+        rec.pop("re", None)             # (0.117c) late again: these are its rows now, not what was placed again
         rec["ids"] = [r.get("id") for r in g["rows"]][:IDS_KEPT]
         rested = not hold_s(cfg.get("built_real_seconds", 900), s, days=14).on(float(rec.get("w") or 0), wall)
         by_tries: dict = {0: [], 1: []}

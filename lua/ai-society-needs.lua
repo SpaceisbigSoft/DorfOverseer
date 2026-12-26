@@ -875,6 +875,11 @@ local WEAR_NAMES = {[0] = 'new', [1] = 'worn', [2] = 'threadbare', [3] = 'tatter
 function clothing_census(units)
     local out = {citizens = 0, worn = {new = 0, worn = 0, threadbare = 0, tattered = 0},
                  without = {shoes = 0, legs = 0, body = 0}, tattered_wearers = 0}
+    -- (0.118) who they are: 66 soldiers cut to 51 (day 86486 of games 7 and 8) and 5 to 14 in a hundred went bare for four weeks
+    -- beside 94 pairs of trousers; whether those sent home or those kept, no log could say
+    local bare = {civil = {shoes = 0, legs = 0, body = 0}, squad = {shoes = 0, legs = 0, body = 0}, own = 0}
+    local oks, SO = pcall(reqscript, 'ai-soldiers')
+    oks = oks and type(SO) == 'table' and type(SO.bare_row) == 'function'
     local mode = worn_mode()
     for _, u in ipairs(units or report_citizens()) do
         local okb, baby = pcall(dfhack.units.isBaby, u)
@@ -900,9 +905,11 @@ function clothing_census(units)
             if not has.SHOES then out.without.shoes = out.without.shoes + 1 end
             if not has.PANTS then out.without.legs = out.without.legs + 1 end
             if not has.ARMOR then out.without.body = out.without.body + 1 end
+            if oks and not (has.SHOES and has.PANTS and has.ARMOR) then oks = pcall(SO.bare_row, bare, u, has) end
             if tattered then out.tattered_wearers = out.tattered_wearers + 1 end
         end
     end
+    out.bare = oks and bare or nil
     -- in store, free for a dwarf to take: footwear (DFHack's tailor only
     -- replaces worn-out clothes, so the barefoot never get any: Teacheroar,
     -- 1 Nov, 63 of 150 barefoot, "NoShoes" the worst stress) and cups (149 of

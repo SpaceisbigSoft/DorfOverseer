@@ -44,7 +44,7 @@ LUA_SWITCHES = {"feet": "caverns_feet_on", "breach": "caverns_breach_check", "re
                 "sealed": "caverns_sealed_no_job", "cages": "caverns_no_way_cages",
                 "open": "caverns_open_on", "apart": "caverns_apart_on", "plug": "caverns_plug_on",
                 "plugwells": "caverns_plug_wells_on",
-                "cut": "caverns_cut_on", "cutlids": "caverns_cut_lids_on", "lids": "caverns_lids_on",
+                "cut": "caverns_cut_on", "cutlids": "caverns_cut_lids_on", "lids": "caverns_lids_on", "lidstair": "caverns_lids_stair_on",
                 "lost": "caverns_lost_on", "far": "caverns_far_rescue_on"}
 
 

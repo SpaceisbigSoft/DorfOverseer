@@ -20,7 +20,7 @@
 --     rescue stair with only open air beside it (the walls round its foot
 --     built) under a hatch built and locked: only a flier reaches either.
 --     (0.113) Not any more: whether a beast breaks a locked hatch from below
---     nobody has seen in 53, so ai-cavern-lids says for every file what may be
+--     is half known (0.118: over a stair it held once), so ai-cavern-lids says for every file what may be
 --     broken, and such a shaft or stair counts OPEN (caverns_lids_on; off: as
 --     before). A hatch once locked and then gone is reported (`hatch_lost`) and
 --     set again; a new rescue stair is dug clear of the drop, so walls alone shut it;
@@ -65,13 +65,13 @@ end
 function switch(name)
     local ok, d = pcall(function() return U().site_get(SWITCH_KEY, {}) end)
     local v = ok and type(d) == 'table' and d[name]
-    if name == 'apart' or name == 'plugwells' or name == 'cut' or name == 'lost' or name == 'cutlids' or name == 'far' then return v == true end       -- (0.111) ships off: a save the brain has told nothing yet frees no way
+    if name == 'apart' or name == 'plugwells' or name == 'cut' or name == 'lost' or name == 'cutlids' or name == 'lidstair' or name == 'far' then return v == true end       -- (0.111) ships off: a save the brain has told nothing yet frees no way
     return not (ok and type(d) == 'table' and v == false)
 end
 
 function set_switches(t, dry_run)
     local d = {}
-    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open', 'apart', 'plug', 'plugwells', 'cut', 'cutlids', 'lids', 'lost', 'far'}) do
+    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open', 'apart', 'plug', 'plugwells', 'cut', 'cutlids', 'lids', 'lidstair', 'lost', 'far'}) do
         if type(t) == 'table' and t[k] == false then d[k] = false end
     end
     if type(t) == 'table' and t.apart == true then d.apart = true end
@@ -80,6 +80,7 @@ function set_switches(t, dry_run)
     if type(t) == 'table' and t.far == true then d.far = true end                  -- (0.115) and the far rescue
     if type(t) == 'table' and t.plugwells == true then d.plugwells = true end      -- (0.112) ships off as well
     if type(t) == 'table' and t.cutlids == true then d.cutlids = true end          -- (0.113) and this
+    if type(t) == 'table' and t.lidstair == true then d.lidstair = true end        -- (0.118) and this
     if not dry_run then U().site_put(SWITCH_KEY, d) end
     return {ok = true, off = d, dry_run = dry_run or nil}
 end

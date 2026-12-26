@@ -20,7 +20,13 @@ def _bench_share(r):
     return None if not all_ or n is None else round(100 * n / all_)
 
 
+def _left(r):
+    n, all_ = num(r, "order_hands.left"), num(r, "order_hands.benches")
+    return None if not all_ or n is None else round(100 * n / all_, 1)
+
+
 EFFECTS = [{"action": "bench_crew", "what": "so many stand at their benches", "within_days": 2, "check": _crew}]
 MEASURES = [{"name": "jobs waiting at a bench per civilian", "read": lambda r: num(r, "order_hands.share"), "good": "<= 0.5"},
             {"name": "jobs at the benches untaken for 5 days, %", "read": lambda r: num(r, "order_hands.untaken_pct"), "good": "<= 10"},
+            {"name": "benches with a job of 5 days and nobody at them, %", "read": _left, "good": "<= 10"},
             {"name": "the fixed hands at a bench, % of looks", "read": _bench_share, "good": ">= 40"}]

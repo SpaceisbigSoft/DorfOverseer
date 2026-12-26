@@ -201,6 +201,36 @@ So an open way that ends at a bridge is worth 20 steps to them, no more. It deci
 
 **Built, ON** (`defence_trapmoves_on`; `lua/ai-trap-moves.lua`): after a siege some got away from, the traps behind the gates that sprang are put on other floor behind the same gate, three at a time, in quiet times; the old one stands until the new one is built and armed. Only traps placed since 0.114 are known as the AI's own; those in lanes, kill zones and second lines stay.
 
+## Eight armies in one game, traced (0.118; not played)
+
+`ground --armies 8` was read whole, launcher to verdict. No game of it exists; each fault below is from the code, with a test (tests/test_118_siege_ground.py).
+
+- **Every later army refused**, "an attack is under way", in two cases: one goblin left in a cage trap; or a game opened again from a save, whose list may still mark an army the bench took off as active.
+- **56 days for nobody:** what is left of a beaten army keeps its orders for this site and read as "an army on its way". Only orders given since the asking count.
+- **A false fail:** the alarm was wanted a day after the first invader, seen or not. Ambushers in hiding can't be known: it counts from the first that could be seen (`shown_at`). A raid without an alarm is a raid, no fail.
+- **A threat in the save's first minute** ended the night after 40 seconds. It is waited out.
+- **Kills counted twice** over the save and load: corpses lie there after it.
+- **Kills by place** (`credit`): trap, cage, under a bridge, from a post (the archer stands within the walls), else where they fell: at a gate (6 tiles), inside, in the field. A trap's wound that kills later has no killer in DF's record: it counts by place.
+
+**Not held apart:** the copy's settings stay at "every attack a siege", so DF may send one by itself in the season between. It is fought like any other, taken off after three days when the next is due, and counted only in `died_between`.
+
+## Traps, posts and engines: what stands (first years and copies of B, 26 Dec, 0.115 and 0.116)
+
+| What | Seen | Verdict |
+| --- | --- | --- |
+| The lane before the gatehouse | walls 10 of 10, traps 6 to 8 of 8 in B and in a new fort | stands |
+| Cage traps in new forts | three stood within days, the cages came late: the job waited 5 to 15 days at the carpenter's, in the Monastery 28, then cancelled as stuck: empty for 114 days | mended in 0.118: the job goes first after a day, and the cages for all ordered traps are made at once |
+| Openings and posts in B | 4 openings, 3 posts at the great gate; none at the stair, no thin wall there | stands |
+| Bolt thrower in B | built in every game, set KeepLoaded, a load job standing, and not one bolt in it in up to 68 days | **open.** `bolts_free` was 0 in every report: the crossbow squad asks for 500, the fort has 220 to 460, so all are claimed. Whether a claimed bolt can be loaded is not known. Measured now: `siege.engines[].load` (somebody at it, a bolt, held up) and the ledger's "bolts no squad has claimed, a thrower empty" |
+
+## Read whole a second time (0.118, by two outside readers; nothing of it seen in a game)
+
+- **A post dug beside the opening led round the gate** (seen: 26 Dec, x137 y122 dug, and the way in stood there from then on). No inner tile is dug that touches outside floor, slantwise either.
+- **Holes:** a second one cut in the same siege is kept and walled after the first. While the last walls are built the other way out is asked for twice a day; gone, the walls come off.
+- **Arrivals:** a raid goes on with its next man when the one it was written down by dies. No gate is shut on a far great beast behind a squad with a kill order: the watcher's 12 tiles.
+- **Soldiers:** one called in no longer takes his comrade's order with him; one sent back bleeding stays in for up to 14 days while the kill order stands; a squad is gathered only when its armed ones are there.
+- **A ballista** is kept loaded as the bolt thrower is.
+
 ## The odds, held against the four forts (0.112)
 
 `python tools/fight_odds.py <fort folders>` reads old journals. A, B, C and F, 24 fort-years: 87 fights, 16 with odds in their order. Judged 2x or better: 11, 7 won, none lost, 4 undecided (birds that flew off). 1x to 2x: 5, none won, 1 lost. All but a few against single beasts and birds: **no ordinary invader among them, so they teach the factor nothing.** What is proven is the arithmetic: thirty made-up armies of a race 0.5 to 3 times as strong as reckoned bring the factor there, it never leaves 0.5 to 3, and fights judged 2x or better are then won nine times in ten (tests/test_112_siege_odds.py). A race over three times as strong is still judged too weak. `judged` in the journal counts undecided fights apart.

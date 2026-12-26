@@ -73,6 +73,36 @@ local function takes(it)
     return not (ok and box and box.flags.in_building)
 end
 
+-- (0.118) does this item's cloth have a dye on it?
+local function is_dyed(it)
+    for _, im in ipairs(it.improvements) do
+        local ok, yes = pcall(function() return im.dye.mat_type >= 0 end)
+        if ok and yes then return true end
+    end
+    return false
+end
+
+-- (0.118) What of the new crafts is in use: porcelain that stands somewhere or holds something, toys in a hand, dyed
+-- clothes on a back (bought ones too: read it against the first report).
+function used(fired)
+    local out, other = {porcelain_used = 0, toys_used = 0, dyed_worn = 0}, df.global.world.items.other
+    for _, list in ipairs({'STATUE', 'TOOL'}) do
+        for _, it in ipairs(other[list]) do
+            if counts(it) and it.mat_type == 0 and fired[it.mat_index]
+                    and (it.flags.in_building or #dfhack.items.getContainedItems(it) > 0) then
+                out.porcelain_used = out.porcelain_used + 1
+            end
+        end
+    end
+    for _, it in ipairs(other.TOY) do if counts(it) and it.flags.in_inventory and dfhack.items.getHolderUnit(it) then out.toys_used = out.toys_used + 1 end end
+    for _, list in ipairs({'ARMOR', 'HELM', 'PANTS', 'GLOVES', 'SHOES'}) do
+        for _, it in ipairs(other[list]) do
+            if counts(it) and it.flags.in_inventory and #it.improvements > 0 and is_dyed(it) then out.dyed_worn = out.dyed_worn + 1 end
+        end
+    end
+    return out
+end
+
 local CACHE = {}
 function report()
     local now = U.now_tick(0)
@@ -101,15 +131,13 @@ function report()
     end
     for _, it in ipairs(other.CLOTH) do
         if counts(it) then
-            local dyed = false
-            for _, im in ipairs(it.improvements) do
-                local ok, yes = pcall(function() return im.dye.mat_type >= 0 end)
-                if ok and yes then dyed = true end
-            end
+            local dyed = is_dyed(it)
             local k = dyed and 'dyed' or 'undyed'
             if dyed or takes(it) then out[k] = out[k] + 1 end
         end
     end
+    local oku, u = pcall(used, fired)
+    if oku then for k, v in pairs(u) do out[k] = v end end
     CACHE = {out = out, t = now}
     return out
 end

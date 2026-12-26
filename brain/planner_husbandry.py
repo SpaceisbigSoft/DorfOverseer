@@ -78,6 +78,22 @@ def herd_cap(traits: dict, cfg: dict, citizens: int) -> float:
     return max(cfg["herd_min"], citizens * cfg["herd_per_dwarf"]) * factor(traits or {}, "husbandry")
 
 
+# (0.118) Marked animals that wait for the butcher: a shop slaughters one at a time, whoever may butcher (C, 253-257: one
+# shop, 30 butchers, one SlaughterAnimal job in every report, 104 slaughtered in 256 and more hatched: 3 waited in summer
+# 255, 77 in 257, on a line to 400 tame animals by 270, each on the game's list every tick).
+WAIT_NO_HATCH, WAIT_HATCH = 40, 10       # from so many on no egg hatches; from so few on again
+WAIT_A_SHOP = 30                         # so many for each butcher's shop: another shop (planner_provisions)
+
+
+def butcher_queue(s: dict, cfg: dict) -> int:
+    """How many marked animals wait for the butcher; 0 with the switch off (health_caps_on) or with none read."""
+    from planner_health_switch import health_on
+    h = _d(s.get("herd"))
+    if not health_on(cfg, "health_caps_on") or h.get("error") or "herd" in _d(s.get("_errors")):
+        return 0
+    return max(0, _int(h.get("marked_waiting")))
+
+
 def herd_targets_for(traits: dict, cfg: dict) -> dict:
     t = cfg["herd_targets_" + herd_band(traits, cfg)]
     return dict(zip(("fk", "mk", "fa", "ma"), (int(x) for x in t)))

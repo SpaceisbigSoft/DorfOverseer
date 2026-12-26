@@ -3,6 +3,7 @@
 -- B, 23-24 Dec: patients waited on 278 days and 11 dwarves bled to death; nobody could tell whether a bed would have
 -- saved them, as no wait was ever measured. Here each citizen DF wants care for is booked from the first
 -- look that sees him hurt and out of a hospital until the first that sees him in one:
+--           (0.118) list rows: need, job, taken as now; carries: the jobs to carry him so far, carrier: one was seen taken
 --   section wounded {waiting, bleeding, list, waits = {{id, name, hours, bled}}, n, mean_hours, worst_hours, died, first}
 --           (0.112) lost = {{id, name, hours, bed, bled, blood, thirst, hunger, need, job, taken}}: who died while DF still
 --           wanted care for him, in a bed or not, as the last look saw him: hours since he was hurt, the blood left, the
@@ -102,7 +103,7 @@ local function standing()
             local u = patient_of(j, JOBS[name])
             if u then
                 local taken = read(function() return dfhack.job.getWorker(j) ~= nil end) == true
-                if not out[u.id] or taken then out[u.id] = {job = name, taken = taken or nil} end
+                if not out[u.id] or taken then out[u.id] = {job = name, taken = taken or nil, id = name == 'RecoverWounded' and j.id or nil} end
             end
         end
         link = link.next
@@ -120,6 +121,12 @@ local function watch(st, now, zs, units)
                          bed = in_hospital(u, zs) or nil, bled = (bleeds(u) or type(was) == 'table' and was.bled) or nil,
                          blood = math.floor(blood(u) * 100 + 0.5), job = j.job, taken = j.taken,
                          thirst = read(function() return u.counters2.thirst_timer end), hunger = read(function() return u.counters2.hunger_timer end)}
+            -- (0.118) how often DF made the job to carry him anew. Monastery, 26 Dec: a job for the one patient put first seven times
+            -- in eight days, a new one each time, and he never came to a hospital (there was none); who dropped them no log says
+            local old = type(was) == 'table' and was or {}
+            rec.carry = j.id or old.carry
+            rec.carries = (tonumber(old.carries) or 0) + (j.id and j.id ~= old.carry and 1 or 0)
+            rec.carrier = (old.carrier or j.id and j.taken) and true or nil      -- somebody was seen at one of them
             for _, n in ipairs(NEEDS) do
                 if not rec.need and read(function() return u.health.flags[n] end) == true then rec.need = n:gsub('^rq_', '') end
             end
@@ -199,7 +206,7 @@ local function jobs(zs)
             local u = patient_of(j, r)
             if u then
                 local bled = bleeds(u)
-                if bled or r == 1 or r == JOBS.GiveWater and dry(u) then table.insert(out, {job = j, bled = bled, blood = blood(u), rank = r}) end
+                if bled or r == 1 or r == JOBS.GiveWater and dry(u) then table.insert(out, {job = j, bled = bled, blood = blood(u), rank = r, u = u}) end
             end
         end
         link = link.next
@@ -222,6 +229,8 @@ function report()
     out.waiting = #rows
     for i, r in ipairs(rows) do
         if r.bleeding then out.bleeding = out.bleeding + 1 end
+        local c = st.care[tostring(r.id)]
+        if type(c) == 'table' then r.need, r.job, r.taken, r.carries, r.carrier = c.need, c.job, c.taken, c.carries, c.carrier end
         if i <= LIST_MAX then table.insert(out.list, r) end
     end
     local okj, js = pcall(jobs)
@@ -241,9 +250,16 @@ end
 function first(a)
     local list, by = jobs(), {wounded = {}, fallen = {}}
     for _, j in ipairs(list) do table.insert(j.bled and by.wounded or by.fallen, j.job) end
+    local units = {}                     -- (0.118) whom it is for and with what: the effect is judged by them
+    for i, j in ipairs(list) do
+        if i > LIST_MAX then break end
+        local water = j.rank == JOBS.GiveWater
+        table.insert(units, {id = j.u.id, what = water and 'water' or j.rank == 1 and 'carry' or 'care', bleeding = j.bled or nil,
+                             thirst = water and read(function() return j.u.counters2.thirst_timer end) or nil})
+    end
     if #list == 0 then return {ok = false, rejected = true, error = 'no untaken job for a bleeding, a fallen or a parched dwarf'} end
     local dry, D = a.dry_run == true or nil, reqscript('ai-feat-donow')
-    local out = {ok = true, jobs = #list, bleeding = #by.wounded, first = 0, waiting = 0, already = 0, dry_run = dry}
+    local out = {ok = true, jobs = #list, bleeding = #by.wounded, first = 0, waiting = 0, already = 0, dry_run = dry, units = units}
     for _, class in ipairs({'wounded', 'fallen'}) do
         local w = D.want(class, by[class], {whole = true, dry = dry})
         for _, k in ipairs({'first', 'waiting', 'already'}) do out[k] = out[k] + (w[k] or 0) end

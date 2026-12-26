@@ -113,6 +113,8 @@ def dry_field(s):
         p["sown"] = p["id"] == 216
         if p["id"] == 216:
             p["crops"] = ["GRASS_TAIL_PIG"] * 4
+        else:                                       # (0.118) a field is chosen by the season to come
+            p["crops"] = ["", "", "", ""]
     return s
 
 
@@ -284,7 +286,7 @@ def _():
     assert (r.honey, r.wax, r.mead) == (2, 1, 5), dict(r)
 
 
-@test("bridge: a field asks for its potash once: the flag is off again when it is fed, or after a month unfed")
+@test("bridge: a field asks for its potash once: the flag is off again when it is fed, or unfed three weeks into the next season")
 def _():
     lua, w = world()
     f = w.field(4, 5, 2)
@@ -299,7 +301,7 @@ def _():
     assert act(lua, w, "potash", "potash_done").fed and not f.farm_flags.seasonal_fertilize and w.potash.report().fed == 1
     f.current_fertilization = 0
     act(lua, w, "potash", "potash_feed", "{plot = 4}")
-    w.tick = w.tick + 29 * 1200
+    w.tick = w.tick + (84 + 22) * 1200
     assert w.potash.report().done is True and act(lua, w, "potash", "potash_done").fed is False
 
 

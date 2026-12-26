@@ -155,6 +155,9 @@ def works(s: dict, cfg: dict) -> list:
     if des.get("state") in ("working", "blocked"):
         left = (_int(des.get("steps")) or 0) - (_int(des.get("steps_done")) or 0)
         add("descent", "the stair past the cavern", des["state"], left, str(des.get("why") or "") or why_no_digging(s, cfg))
+    home = _d(_sec(s, "mansions").get("now"))
+    if home.get("stage"):                       # (0.118) 40 days at its first stage in the eighth game, and no line said so
+        add("mansion", "the larger home", str(home["stage"]), None, str(home.get("waits") or "its next step"))
     for p in _l(_sec(s, "projects").get("open")):
         if not isinstance(p, dict) or p.get("kind") not in STAGED or _int(p.get("id")) is None:
             continue
@@ -196,7 +199,7 @@ def follow(s: dict, ext: dict, now: int, cfg: dict) -> list:
         new[r["id"]] = {"sig": r["sig"], "t": t, "told": w.get("told") is True and t == w.get("t")}
         r["days"] = (now - t) // TICKS_PER_DAY
     # (a section not read this once: its clock is kept, not begun anew)
-    broken = {"waterworks", "water", "cavern_way", "descent", "projects", "lake_cistern"} & {
+    broken = {"waterworks", "water", "cavern_way", "descent", "projects", "lake_cistern", "mansions"} & {
         k for k in set(_d(s.get("_errors"))) | {k for k in s if isinstance(s.get(k), dict) and "error" in s[k]}}
     if broken:
         new = {**was, **new}

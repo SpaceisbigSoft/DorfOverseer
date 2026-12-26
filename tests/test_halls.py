@@ -94,6 +94,10 @@ def build_all(z, texts, shape=None, material="CONSTRUCTION"):
         if shape:
             f.update({"shape": shape(c.text), "material": material})
         W.set(c.x, c.y, z, T(f))
+    if "Cw" in texts:                                    # (0.118) the door and the windows stand with the walls
+        for c in placed("build"):
+            if c.z == z and c.text in ("d", "y"):
+                W.set(c.x, c.y, z, T({"building": True}))
     return cells
 
 

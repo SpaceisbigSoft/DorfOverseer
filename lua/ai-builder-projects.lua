@@ -89,6 +89,20 @@ OLD_AREAS_MAX = 600       -- (0.104.19) outlines of levels dropped from the list
 MOOD_SHOP_OPEN_MAX = NEED_SLOTS or 3    -- (R1 g6) a mood's workshops level takes no slot while fewer urgent workshops levels are open
                                         -- (R2 h3) the small needs' pool (NEED_SLOTS, ai-builder.lua): one number
 
+-- (0.118) The corners ("x,y,z") of the stockpiles this level's plan placed, or nil: a level dropped from the list keeps
+-- them with its outline, so its piles stay the AI's own (ai-food-store own_corners; C, 255: 10 of its 14 food piles were, then 8).
+function pile_corners(p)
+    local a, out = p.anchor or p.stair, {}
+    local cells = type(p.cells) == 'table' and p.cells.place
+    if type(a) ~= 'table' or type(p.z) ~= 'number' or type(cells) ~= 'table' then return nil end
+    for _, c in ipairs(cells) do
+        if type(c) == 'table' and type(c.x) == 'number' and type(c.y) == 'number' then
+            table.insert(out, ('%d,%d,%d'):format(a.x + c.x, a.y + c.y, p.z))
+        end
+    end
+    return #out > 0 and out or nil
+end
+
 -- keep (0.116): the change is done in the game already; not written, it is kept and in the next save by anybody.
 -- Without it a failed save leaves nothing: the caller undoes what it did.
 function save_projects(data, keep)
@@ -96,7 +110,9 @@ function save_projects(data, keep)
     -- (0.104.19) a dropped level's outline is kept (`old_areas`): the quarry
     -- and vein mining stay out of every level the AI ever dug, not only the
     -- last 20 (Enxah: the quarry ate the walls of the older bedroom levels)
-    local closed, kept_free = 0, 0
+    -- (0.118) given-up levels are counted apart: 16 of F's 26 last ones were given up, and crowded all but 10 finished
+    -- ones off the list; and the newest royal suite stays: the next monarch's court must find it (ai-court-rooms)
+    local closed, given_up, kept_free, royal = 0, 0, 0, false
     data.old_areas = type(data.old_areas) == 'table' and data.old_areas or {}
     -- (0.105.33, industry 2) finished projects dropped from the list, so the
     -- report's done_total never stops at KEEP_CLOSED_PROJECTS; an older save
@@ -115,14 +131,25 @@ function save_projects(data, keep)
         local free_level = p.kind == 'workshops' and p.phase == 'done' and p.parent == nil
             and (math.tointeger(p.free_left) or 0) > 0 and kept_free < (WORKSHOP_KEEP_FREE or 0)
         if free_level then kept_free = kept_free + 1 end
+        local suite = not royal and p.phase ~= 'cancelled' and type(p.summary) == 'table' and p.summary.royal == true
+        royal = royal or suite
         if p.phase ~= 'dig' and p.phase ~= 'furnish' and p.phase ~= 'decorate' and not cavern_well
-                and not free_level then
-            closed = closed + 1
-            if closed > KEEP_CLOSED_PROJECTS then
-                for _, a in ipairs(project_areas(p)) do
+                and not free_level and not suite then
+            local over
+            if p.phase == 'cancelled' then
+                given_up = given_up + 1
+                over = given_up > KEEP_GIVEN_UP
+            else
+                closed = closed + 1
+                over = closed > KEEP_CLOSED_PROJECTS
+            end
+            if over then
+                local piles = pile_corners(p)
+                for i_, a in ipairs(project_areas(p)) do
                     -- (0.105.40b fix) a well's outline marked: ai-insane leaves its doors to the well's rules
                     table.insert(data.old_areas, {x1 = a.x1, y1 = a.y1, x2 = a.x2, y2 = a.y2, z = a.z,
-                                                  well = p.kind == 'well' or nil, kind = p.kind})
+                                                  well = p.kind == 'well' or nil, kind = p.kind,
+                                                  piles = i_ == 1 and piles or nil})
                 end
                 if p.phase == 'done' then data.dropped_done = data.dropped_done + 1 end
                 table.remove(data.list, i)

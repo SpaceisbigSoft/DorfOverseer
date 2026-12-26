@@ -10,6 +10,7 @@ from __future__ import annotations
 from digest import _d, _l
 from fort_people import fort_people
 from rests import citizen_death  # (r5 p2) a ghost laid to rest is no death
+import planner_petition_code as _code      # (0.118) DF's number for "ask" is 1; the one for "accept" is found out
 from planner_core import *  # noqa: F401,F403
 
 __all__ = ["PETITION_KINDS", "petition_orders_wanted", "_petition_rules", "_citizenship_notes", "petition_kind", "orders_set_by_ai", "note_petition_orders", "_citizenship_rule", "residency_stance", "residency_kind", "residency_room", "residency_verdict", "note_residency", "_residency_rule", "CLOSABLE_LOCATIONS", "HEISTS_KEEP", "note_heists", "heist_lockout", "heist_lockout_days", "visitor_danger", "LIBRARY_OPEN", "mayor_meetings", "_complaint_holder", "visitor_shut", "location_stale", "note_locations", "LOCATION_WORDS", "_location_words", "_location_access_rule", "outsider_orders", "yours_since", "sought_artifact", "artifacts_at_risk", "note_artifact_risk", "claimed_shut"]
@@ -38,7 +39,7 @@ def petition_orders_wanted(s: dict, cfg: dict) -> dict:
         now = _d(_d(s.get("petitions")).get("orders"))
         if cursed(s, cfg):
             o = dict(o, closed=True)
-        if o["closed"] or full(s, cfg, taking=any(now.get(k) == 1 for k in PETITION_KINDS[:-1])):
+        if o["closed"] or full(s, cfg, taking=_code.taking(now, PETITION_KINDS[:-1], cfg)):
             g, stay = 0, False
     return {"performer": g, "scholar": g, "sanctuary": g,
             "monster_hunter": 1 if mil >= cfg["petition_hunters_militarism"] and stay else 0,
@@ -90,17 +91,18 @@ def orders_set_by_ai(s: dict, memory, wanted: dict, now: int) -> None:
     memory.petition_orders = po
     pt = _d(s.get("petitions"))
     for k, v in wanted.items():
-        if k not in PETITION_KINDS or v not in (0, 1):
+        if k not in PETITION_KINDS or v not in (0, 1, 2):
             continue
         _part(po, "set")[k] = v
         _d(po.get("yours")).pop(k, None)
-        if v == 1:
+        if _code.accepts(v, memory, PLANNER_CONFIG):
             _part(po, "at")[k] = now
             _part(po, "before")[k] = _pending_ids(pt, k)[:50]
             _d(po.get("swept")).pop(k, None)
         else:
             _d(po.get("at")).pop(k, None)
             _d(po.get("before")).pop(k, None)
+    _code.set_by_ai(s, memory, wanted, now, PLANNER_CONFIG)
 
 
 def note_petition_orders(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> None:
@@ -121,7 +123,7 @@ def note_petition_orders(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> None:
     now = abs_tick(s)
     st = _d(po.get("set"))
     for k, v in list(st.items()):
-        if orders.get(k) in (0, 1) and orders.get(k) != v:
+        if orders.get(k) in (0, 1, 2) and orders.get(k) != v:
             _part(po, "yours")[k] = now
             del st[k]
             _d(po.get("at")).pop(k, None)
@@ -177,14 +179,15 @@ def _petition_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
             notes.append("the bridge can't reach DF's petition standing orders" + (f" ({why})" if why else "")
                          + ": the AI answers the petitions to stay one by one instead")
         return
-    if any(orders.get(k) not in (0, 1) for k in PETITION_KINDS):
+    if any(orders.get(k) not in ((0, 1, 2) if _code.on(cfg) else (0, 1)) for k in PETITION_KINDS):
         notes.append("DF's petition standing orders hold values the AI doesn't know: left alone")
         return
     po = _d(getattr(memory, "petition_orders", None)) if memory is not None else {}
     # the switch off: the orders are never touched, but for the AI's own
     # accepts, put back to ask (DF would go on taking visitors in by them)
-    want = (petition_orders_wanted(s, cfg) if welcome
-            else {k: 0 for k, v in _d(po.get("set")).items() if v == 1 and k in PETITION_KINDS})
+    want = (_code.cap_kinds(petition_orders_wanted(s, cfg), s, memory, cfg) if welcome
+            else {k: 0 for k, v in _d(po.get("set")).items() if _code.accepts(v, memory, cfg) and k in PETITION_KINDS})
+    orders = _code.read(orders, memory, cfg)            # (0.118) in the AI's words from here: 1 accept, 0 ask
     # (r10 v12) DF's orders take a whole kind: while a vampire's petition of a
     # kind waits, that kind stays at ask (0) until it has been declined
     vamp_kinds = sorted({petition_kind(e) for e in pending if e.get("vampire")} & set(PETITION_KINDS))
@@ -211,7 +214,10 @@ def _petition_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
         notes.append("threats can reach the dwarves: DF's petition standing orders are set once they are gone")
         return
     what = ", ".join(f"{'accept' if v else 'ask about'} {k.replace('_', ' ')}" for k, v in change.items())
-    proposals.append(Proposal("petitions", {"type": "petition_orders", "orders": change},
+    act = {"type": "petition_orders", "orders": {k: _code.raw(v, memory, cfg) for k, v in change.items()}}
+    if _code.on(cfg):
+        act["accept"] = sorted(k for k, v in change.items() if v)
+    proposals.append(Proposal("petitions", act,
                               f"petitions to stay: {what} (DF's standing orders answer them)", 6))
 
 
@@ -234,7 +240,7 @@ def _citizenship_notes(s: dict, cfg: dict, pending: list, notes: list, memory=No
     here = [e for e in cit if e not in gone]
     tail = f" ({len(gone)} more from visitors who left or died)" if gone else ""
     pt = _d(s.get("petitions"))
-    orders = _d(pt.get("orders"))
+    orders = _code.read(pt.get("orders"), memory, cfg)
     po = _d(getattr(memory, "petition_orders", None)) if memory is not None else {}
     if not here:
         notes.append(f"{len(gone)} citizenship petition(s) from visitors who left or died wait on DF's petitions "
@@ -504,7 +510,9 @@ def _residency_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) ->
         notes.append(f"{len(pending)} petition(s) to stay wait: answered once no threat can reach the dwarves")
         return
     # (r10 p1) why the AI doesn't agree itself, as it stands in this fort
-    cant = ("DF's standing orders take new ones as they come, not these" if _d(pt.get("orders"))
+    cant = ("DF's standing orders take in everybody of a kind, so only a fort open to strangers uses them"
+            if _code.on(cfg) and not any(_code.read(pt.get("orders"), memory, cfg).get(k) == 1 for k in PETITION_KINDS[:-1])
+            else "DF's standing orders take new ones as they come, not these" if _d(pt.get("orders"))
             else "DFHack can't reach DF's standing orders")
     traits = _traits(s) if isinstance(s.get("settings"), dict) else {}
     stance = residency_stance(traits, cfg)

@@ -88,8 +88,10 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("were_attach", {"count": 3}), "when": {"phase": [21, 24]}, "days": 36,
         "rule": {"kind": "were", "deaths_max": 2, "moons_min": 2}},
     "were_visitor": {
-        "about": "a cursed outsider before the gates 3-5 days before the full moon: one dead at most, nobody turns",
-        "stage": ("were_visitor", {}), "when": {"phase": [21, 24]}, "days": 12,
+        # (0.118) set down as the full moon begins, as the wild ones come (within 48 ticks of phase 27, turned): days before it,
+        # the squads kill a cursed outsider in their own form, and no beast ever came
+        "about": "a cursed outsider before the gates as the full moon begins: one dead at most, nobody turns",
+        "stage": ("were_visitor", {}), "when": {"phase": [27, 27]}, "days": 12,
         "rule": {"kind": "were", "deaths_max": 1, "moons_min": 1}},
     "stranded": {
         "about": "three citizens outside with every surface gate shut: in, or free to walk in, within three days",
@@ -531,8 +533,10 @@ def _threat(tr: Track, rule: dict, final: bool):
 
 
 def _were(tr: Track, rule: dict, final: bool):
-    if tr.new_turned:
-        return "fail", [f"{len(tr.new_turned)} more turned: a second wave"]
+    # (0.118) one cursed before the staging (every grown fort of ours has one, walled in each moon) is no second wave
+    turned = tr.new_turned - tr.base_cursed
+    if turned:
+        return "fail", [f"{len(turned)} more turned: a second wave"]
     if "resolved" in tr.steps and "turned" not in tr.steps:
         return "void", ["the cursed were dead or gone before any of them turned"]
     if not final:

@@ -14,6 +14,7 @@ from __future__ import annotations
 import sys
 import zlib
 
+import planner_slider_ends as _ends
 import planner_slider_shows as _shows
 import planner_squad_names as _squads
 
@@ -74,16 +75,44 @@ def tell(memory, s: dict, rows: list) -> None:
     mine["told"] = [m for m in told if m in keep][-MARKS_MAX:]
 
 
-def for_camera(memory, s: dict, rows: list) -> None:
-    """(0.110, 4.7) What the camera is told of the saga: the living cast, a line each,
-    and the names of the fort's works by their levels' ids. Kept with the memory."""
+_KEPT: dict = {}          # (0.118) the rows as last read, whose file they are and the cast made of them
+
+
+def _rows(folder) -> list:
+    """The saga's rows, read again only once the file changed: it grows for as long as the fort stands, and reading it and
+    making the cast of it had grown from 3 to 100 of a cycle's ms in thirteen years more (tools/play_forward.py, fort A).
+    For readers only: nobody may change a row of them."""
     import saga
-    mine = memory.ext.setdefault("saga", {})
-    cast = {}
+    try:
+        st = (folder / saga.FILE).stat()
+        at = (str(folder), st.st_size, st.st_mtime_ns)
+    except OSError:
+        at = None
+    if at is None or _KEPT.get("at") != at:
+        _KEPT.clear()
+        _KEPT.update(at=at, rows=saga.read(folder))
+    return _KEPT["rows"]
+
+
+def _cast(rows: list) -> dict:
+    """The living cast, a line each."""
+    import saga
+    if rows is _KEPT.get("rows") and "cast" in _KEPT:
+        return dict(_KEPT["cast"])
+    cast: dict = {}
     for h in saga.heroes(rows, 24):
         if h["alive"] and isinstance(h.get("unit"), int) and len(cast) < 12:
             cast[str(h["unit"])] = h["deeds"][-1][:70]
-    mine["cast"] = cast
+    if rows is _KEPT.get("rows"):
+        _KEPT["cast"] = cast
+    return dict(cast)
+
+
+def for_camera(memory, s: dict, rows: list) -> None:
+    """(0.110, 4.7) What the camera is told of the saga: the living cast, a line each,
+    and the names of the fort's works by their levels' ids. Kept with the memory."""
+    mine = memory.ext.setdefault("saga", {})
+    mine["cast"] = _cast(rows)
     lm = s.get("landmarks")
     works = {}
     for e in (lm.get("list") if isinstance(lm, dict) else None) or []:
@@ -115,7 +144,7 @@ def note_cycle(s: dict, memory, cfg: dict):
         return None
     import saga
     saga.note(s, *at, tales=cfg.get("saga_worth_on") is True, news=cfg.get("saga_news_on") is True)
-    rows = saga.read(at[0])
+    rows = _rows(at[0])
     tell(memory, s, rows)
     import late_years
     if late_years.late_on(cfg):
@@ -144,7 +173,7 @@ FEATURE = {
                "saga_worth_on": True},     # (0.110, 4.5) people counted, raids and works told, a yearly chapter (brain/saga_tales.py)
     "sections": {"saga_people": {}},       # lua/ai-feat-saga.lua: couples and legends
     "note_cycle": note_cycle,
-    "rules": [("late", _shows.rule), ("late", _squads.rule)],
+    "rules": [("late", _shows.rule), ("late", _squads.rule), ("late", _ends.withhold)],
     "classes": {r: "expansion" for r in _shows.RULES + _squads.RULES},
     "themes": {r: "what the fort cares for" for r in _shows.RULES + _squads.RULES},
     "record": _record,

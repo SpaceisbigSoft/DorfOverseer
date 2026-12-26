@@ -94,7 +94,8 @@ def add(memory, state: dict, kind: str, text: str, when: dict | None = None) -> 
         # over the limit even after consolidating: the oldest minor ones go first
         minor = [i for i, x in enumerate(c["entries"]) if x.get("k") not in MAJOR]
         drop = set(minor[:len(c["entries"]) - MAX_ENTRIES])
-        c["entries"] = [x for i, x in enumerate(c["entries"]) if i not in drop][-MAX_ENTRIES:]
+        left = [x for i, x in enumerate(c["entries"]) if i not in drop]
+        c["entries"] = [x for x in left[:-MAX_ENTRIES] if x.get("k") == "founded"] + left[-MAX_ENTRIES:]
     return e
 
 
@@ -153,7 +154,9 @@ def _fit(c: dict) -> None:
         for i, e in enumerate(es[:-1]):
             if n - len(drop) <= MAX_ENTRIES and total <= MAX_BYTES:
                 break
-            if i not in drop and (kinds is None or e.get("k") in kinds):
+            # (0.118) the founding never: the oldest line of all was the first to go once only major ones were left (some
+            # 15 years on), and with it the fort's age (planner_gates.fort_years; renewal then read a fort of two years)
+            if i not in drop and e.get("k") != "founded" and (kinds is None or e.get("k") in kinds):
                 drop.add(i)
                 total -= size[i]
     c["entries"] = [e for i, e in enumerate(es) if i not in drop]

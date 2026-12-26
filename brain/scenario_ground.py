@@ -55,13 +55,22 @@ def merge_how(a, b) -> dict:
     out["most"] = max(a.get("most") or 0, b.get("most") or 0)
     if a.get("nearest") is not None:
         out["nearest"] = min(a["nearest"], b.get("nearest") if b.get("nearest") is not None else a["nearest"])
-    for k in ("ends", "causes"):
+    for k in ("ends", "causes", "credit"):
         x, y = _d(a.get(k)), _d(b.get(k))
         out[k] = {w: (x.get(w) or 0) + (y.get(w) or 0) for w in {**x, **y}}
     r = [x for x in (_d(a.get("refuge")), _d(b.get("refuge"))) if x]
     if r:
         out["refuge"] = max(r, key=lambda x: x.get("most") or 0)
     return out
+
+
+CREDIT = {"trap": "trap", "cage": "cage", "bridge": "under a bridge", "post": "from a post", "gate": "at a gate", "inside": "inside", "field": "in the field",
+          "not_read": "place not read"}
+
+
+def credited(c) -> str:
+    """(0.118) "trap 3, at a gate 5": which part of the defence had them (lua/ai-scenario-how.lua, credit)."""
+    return ", ".join(f"{w} {_d(c)[k]}" for k, w in CREDIT.items() if _d(c).get(k)) or "-"
 
 
 class Ground(SL.Long):
@@ -118,7 +127,7 @@ class Ground(SL.Long):
             f = self.slot.ask("watch", units=[], siege=True)
             now = shut_ids(f) if f.get("ok") is True else None
             p.gate["after"] = None if now is None else sorted(now & mine)
-            r = self.slot.ask("siege_resume", args={"siege": g}, how=True)
+            r = self.slot.ask("siege_resume", args={"siege": g, "counted": as_list(_d(tr.last.get("how")).get("counted"))}, how=True)
             on = r.get("ok") is True and is_int(r.get("alive")) and r["alive"] > 0
             p.gate["siege"] = "goes on" if on else str(r.get("error") or "whether the army is still there was not told")
             p.gate["alive"], p.gate["lost"] = r.get("alive"), not on
@@ -150,6 +159,7 @@ class Ground(SL.Long):
             return {**row, "kind": "void"}
         g = _d(getattr(tr, "siege", None))
         how = row["how"] = merge_how(p.how_before, tr.last.get("how"))
+        how.pop("counted", None)
         ends = _d(how.get("ends"))
         killed = sum(n for k, n in ends.items() if k != "caged")
         soldiers = sum(1 for d in tr.deaths if d.get("soldier"))
@@ -158,7 +168,7 @@ class Ground(SL.Long):
                    breaches=g.get("breaches") or int(bool(g.get("breach"))), trap_kills=(ends.get("trap") or 0) + (ends.get("caged") or 0),
                    archer_kills=ends.get("archer") or 0, refuge=how.get("refuge"), digs=g.get("digs"), races=g.get("races"), roles=g.get("roles"),
                    on_map_days=round((g["last_seen"] - g["arrived"]) / DAY, 1) if is_int(g.get("arrived")) and is_int(g.get("last_seen")) else None,
-                   gate=p.gate, siege_at_day=tr.day(g["arrived"]) if is_int(g.get("arrived")) else None, parley=p.parley or None)
+                   credit=how.get("credit"), gate=p.gate, siege_at_day=tr.day(g["arrived"]) if is_int(g.get("arrived")) else None, parley=p.parley or None)
         row["kind"] = self.kind(p, g, outcome)
         if row["kind"] == "void":
             row["reasons"] += [x for x in self.unseen(p, g) if x not in row["reasons"]]
@@ -357,6 +367,9 @@ class Ground(SL.Long):
             if r.get("ok") is True and civs:
                 return civs
             why = r.get("error") or r.get("refused") or "no civilisation can walk here"
+            if r.get("rejected"):        # (0.118: something about in the save's first minute was the night's end after 40 seconds)
+                _f, not_quiet, _told = self.settle()
+                why = not_quiet or why
         raise self.bench.Void(f"no army can be asked for: {why}")
 
     stopped = None
@@ -381,19 +394,24 @@ class Ground(SL.Long):
         other = [r["name"] + " (" + r["kind"] + ")" for r in self.rows if r["kind"] not in COUNTS]
         words = [f"{n} armies fought of {self.armies} wanted: {sum(r.get('killed') or 0 for r in self.rows)} killed, "
                  f"{sum(r.get('lost') or 0 for r in self.rows)} lost"]
+        sums: dict = {}
+        for r in self.rows:
+            for k, v in _d(r.get("credit")).items():
+                sums[k] = sums.get(k, 0) + v
+        words += [f"they ended: {credited(sums)}"] if sums else []
         words += [f"failed: {', '.join(bad)}"] if bad else []
         words += [f"not counted: {', '.join(other)}"] if other else []
         words += [self.stopped] if self.stopped else []
         return ("fail" if bad else "pass" if n >= self.armies else "void"), words
 
     def table(self) -> str:
-        head = ("army", "variant", "result", "size", "killed", "lost", "shut", "breaches", "traps", "archers", "refuge")
+        head = ("army", "variant", "result", "size", "killed", "lost", "shut", "breaches", "traps", "archers", "refuge", "ended")
         rows = [head]
         for r in self.rows:
             ref = _d(r.get("refuge"))
             rows.append((r["name"], r.get("variant") or "-", r["kind"], *(str(r[k]) if r.get(k) is not None else "-" for k in
                          ("army", "killed", "lost", "days_shut", "breaches", "trap_kills", "archer_kills")),
-                         f"{ref.get('most')} of {ref.get('of')}" if ref else "-"))
+                         f"{ref.get('most')} of {ref.get('of')}" if ref else "-", credited(r.get("credit"))))
         w = [max(len(x[i]) for x in rows) for i in range(len(head))]
         lines = ["  ".join(f"{v:{w[i]}}" for i, v in enumerate(x)).rstrip() for x in rows]
         why = [f"{r['name']}: {'; '.join(map(str, r['reasons']))}" for r in self.rows if r["kind"] not in ("held", "breached")]

@@ -571,7 +571,12 @@ function call_in(ids)
     local ok, on = pcall(alarm_on)
     if #ids == 0 or not (ok and on) then return nil end
     local now = U.abs_tick()
-    GATES.let_in = {}
+    -- (0.118) those called to another gate a moment ago stay called (all were forgotten, and by a scan too)
+    local called = {}
+    for id, till in pairs(type(GATES.let_in) == 'table' and GATES.let_in or {}) do
+        if till > now and till - now <= LET_IN_TICKS then called[id] = till end
+    end
+    GATES.let_in = called
     for _, id in ipairs(ids) do GATES.let_in[id] = now + LET_IN_TICKS end
     pcall(function()
         dfhack.timeout(LET_IN_TICKS + 1, 'ticks', function()
@@ -705,8 +710,18 @@ function close_threatened_gates(dry_run)
     end
     local okv, vis = pcall(visible_dangers)
     if not okv then return {ok = false, error = 'the dangers could not be read: ' .. tostring(vis):sub(1, 120)} end
-    local ids, done = {}, 0
+    local ids, done, waits = {}, 0, 0
     GATES.closed = GATES.closed or {}
+    -- (0.118) booked as shut, a piece of it open still: its pull was refused (one of ours on the bridge) and nobody
+    -- but the failing watcher looked again. Asked again; not one whose pull went off within the watcher's 10 looks
+    local function pulled_lately(e)
+        local now = now_tick_abs()
+        for id in pairs(GATES.close_pulled and now and entrance_gate_ids(e) or {}) do
+            local t = GATES.close_pulled[id]
+            if t and now >= t and now - t <= 10 * CHECK_TICKS then return true end
+        end
+        return false
+    end
     for _, e in ipairs(GATES.entrances) do
         -- (0.105.36, X1) not `e.sealed`: the scan sets it on every entrance whose
         -- gates seal it, so no gate was ever shut here (the cavern seal is
@@ -716,7 +731,7 @@ function close_threatened_gates(dry_run)
         local opening = GATES.opening and GATES.opening[e.id]
         -- (0.105.36 fix) and only with a gate open to shut: one the player
         -- shut already is theirs, never booked as the AI's
-        if #(e.equipment or {}) > 0 and (not GATES.closed[e.id] or opening)
+        if #(e.equipment or {}) > 0 and (not GATES.closed[e.id] or opening or not pulled_lately(e))
                 and (opening or open_pieces(e) > 0) then
             local nearest = math.huge
             for _, d in ipairs(vis or {}) do
@@ -729,6 +744,7 @@ function close_threatened_gates(dry_run)
                     if GATES.opening then GATES.opening[e.id] = nil end
                     local okc, n = pcall(set_entrance, e, true, opening)   -- (0.105.36 fix) its queued opening pull taken away
                     if okc then done = done + (n or 0) end
+                    if (not okc or (n or 0) == 0) and open_pieces(e) > 0 then waits = waits + 1 end
                 end
             end
         end
@@ -738,6 +754,10 @@ function close_threatened_gates(dry_run)
                 error = ('no enemy within %d tiles of an open gate'):format(IMMINENT)}
     end
     if not dry_run then pcall(gates_persist) end
+    if done == 0 and waits > 0 then
+        return {ok = false, rejected = true, waiting = true, entrances = ids,
+                error = 'no gate could be shut yet (one of ours on the bridge, or it moves): tried again next cycle'}
+    end
     return {ok = true, entrances = ids, closed = done, dry_run = dry_run or nil}
 end
 

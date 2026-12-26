@@ -197,7 +197,7 @@ def _():
 
 # ---- (3) trader's goods out of the leather count ----------------------------------------------
 
-@test("(3) Lua: the stock walk leaves out a trader's or foreign leather and leather in a trader's bin")
+@test("(3) Lua: the stock walk leaves out a trader's leather and leather in a trader's bin; (0.118) bought leather is ours, but for the switch")
 def _():
     if LuaRuntime is None:
         skip("lupa not installed")
@@ -210,7 +210,10 @@ def _():
     f = lua.eval("traders_goods")
     t = lua.eval("function(tr, fo, btr) local bin = btr ~= nil and {flags = {trader = btr}} or nil "
                  "return {flags = {trader = tr, foreign = fo}, bin = bin} end")
-    assert f(t(True, False, None)) and f(t(False, True, None)) and f(t(False, False, True))
+    lua.execute("OURS = true  function reqscript() return {imports_ours = function() return OURS end} end")
+    assert f(t(True, False, None)) and f(t(False, False, True)) and not f(t(False, True, None))
+    lua.execute("OURS = false")
+    assert f(t(False, True, None)) and f(t(True, False, None))
     assert not f(t(False, False, None)) and not f(t(False, False, False))
     assert not f(lua.eval("{}"))                          # an odd item fails open
     civic = (ROOT / "lua" / "ai-bridge-report-civic.lua").read_text(encoding="utf-8")

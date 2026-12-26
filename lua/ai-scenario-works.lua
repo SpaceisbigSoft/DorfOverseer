@@ -320,6 +320,14 @@ local COAL = {}
 local function each_item(kind, f) for _, it in ipairs(df.global.world.items.other[kind]) do f(it) end end
 local function token(it) return try(function() return dfhack.matinfo.decode(it):getToken() end) or '' end
 
+-- (0.117) a bar on its way to the pile burns in no furnace; a job that can't be read is taken for one that burns it
+local function hauled(it)
+    return try(function()
+        local j = dfhack.items.getSpecificRef(it, df.specific_ref_type.JOB).data.job
+        return df.job_type.attrs[j.job_type].type == df.job_type_class.Hauling
+    end) == true
+end
+
 -- one piece ordered at the magma forge with no fuel to be had; {asked, done, fuel, made, error}
 local function forge_job(run, W, t)
     local j = run.job
@@ -347,7 +355,7 @@ local function forge_job(run, W, t)
     end)
     each_item('BAR', function(it)
         if token(it):find('^COAL') and not it.flags.forbid then
-            if it.flags.in_job then j.fuel = j.fuel + 1 end
+            if it.flags.in_job and not hauled(it) then j.fuel = j.fuel + 1 end
             it.flags.forbid = true
         end
     end)
@@ -373,7 +381,8 @@ end
 local function look_power(run, W, t)
     local st = W.load_state()
     local pw = st.works.power
-    if pw and pw.stage == 'retired' and not run.power then pw = nil end          -- (0.117: an older stack's)
+    if pw and pw.stage ~= 'retired' then run.power_begun = true
+    elseif not run.power_begun then pw = nil end          -- (0.117: an older stack's, also after a refused try)
     if not pw and st.works.pump.stage == 'done' and not st.works.pump.shut and (run.power_try or 0) <= t then
         run.power_try = t + 1200
         run.power = {asked = run.power and run.power.asked or t}

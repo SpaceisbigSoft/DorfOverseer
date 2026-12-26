@@ -4,7 +4,7 @@
 --   pieces(txt)        {free = {Box = {n, best}, ...}, art = {{item_id, what, value}}, asks = {...}, have = {{unit_id, boxes..}}}
 --                      asks: DF's own demands (unit.status.demands): {unit_id, name, room, what, item, material_token, metal, met,
 --                      free = free pieces of that material (only where a material is named)}
---   court_furnish      {unit_id, what, room, material, artifact}: the finest free piece of that kind (an artifact of the
+--   court_furnish      {unit_id, what, room, zone_id, material, artifact}: the finest free piece of that kind (an artifact of the
 --                      fort's own with artifact = its item id) built in one of the noble's rooms, on a free tile that
 --                      leaves the way through it open. Nothing is taken down for it.
 --   suite_view()       the latest royal suite the AI dug (ai-layouts royal_suite): {project_id, phase, rooms, ready, owner, split, old}
@@ -152,7 +152,8 @@ local function count(rooms, what, token)
             local ok, yes = pcall(function()
                 if GAME.type_of(b) ~= what then return false end
                 if not token then return true end
-                for _, ci in ipairs(b.contained_items) do if GAME.token(ci.item) == token then return true end end
+                -- (0.118: what it is made of, 2 = PERM; not what lies in it: a steel axe in a wooden rack met the demand)
+                for _, ci in ipairs(b.contained_items) do if (ci.use_mode == nil or ci.use_mode == 2) and GAME.token(ci.item) == token then return true end end
                 for _, j in ipairs(b.jobs) do for _, ji in ipairs(j.items) do if GAME.token(ji.item) == token then return true end end end
                 return false
             end)
@@ -210,6 +211,11 @@ function court_furnish(a, open_tiles, still_whole)
     end
     if #list == 0 then return no('no free ' .. a.what:lower() .. (a.artifact and ' of that kind among the artifacts' or a.material and ' of that material' or '')) end
     local rooms = rooms_of(u, a.room)
+    if tonumber(a.zone_id) then            -- (0.118) for the worth of one room: he may have an old and a new one of the kind
+        local one = {}
+        for _, r in ipairs(rooms) do if r.z.id == tonumber(a.zone_id) then table.insert(one, r) end end
+        rooms = one
+    end
     if #rooms == 0 then return no('the noble has no such room') end
     local cut, last, once, bad = 0, nil, false, {}
     for _, r in ipairs(rooms) do

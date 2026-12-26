@@ -122,7 +122,8 @@ def hospital_stock_rule(s: dict, memory, cfg: dict, proposals: list, notes: list
         now = None
     lower_wait = _wait_ticks(s, LOWER_DAYS, REAL_LOWER_MINUTES)
     changes = []
-    for c in caps:
+    sent = [dict(c) for c in caps]      # (0.118) what goes to the bridge: a quota not lowered yet stays as it stands in it
+    for c, out in zip(caps, sent):
         loc = locs[c["id"]]
         for k in QUOTAS:
             units = c[k] * LOCATION_UNITS[k]
@@ -137,9 +138,11 @@ def hospital_stock_rule(s: dict, memory, cfg: dict, proposals: list, notes: list
             prev = _num(last.get(c["id"], {}).get(k))
             if (want > units and prev is not None and want == prev and isinstance(now, int)
                     and isinstance(_num(rec.get("at")), int) and 0 <= now - _num(rec.get("at")) < lower_wait):
+                out[k] = want // LOCATION_UNITS[k]
                 continue    # (item20) the AI's own cap, raised lately for a patient: lowered back later
             if want > units or (want < units and prev is not None and want == prev):
                 changes.append(f"hospital {c['id']}'s {k} {want // LOCATION_UNITS[k]} -> {c[k]}")
+    thread_n, cloth_n = (max(n, sum(c[k] for c in sent)) for k, n in (("thread", thread_n), ("cloth", cloth_n)))
     hosp = _d(_d(s.get("supplies")).get("hospital"))
     have = {k: _int(hosp.get(k)) for k in QUOTAS}
     surplus = {"thread": max(0, have["thread"] - thread_n), "cloth": max(0, have["cloth"] - cloth_n)}
@@ -152,7 +155,7 @@ def hospital_stock_rule(s: dict, memory, cfg: dict, proposals: list, notes: list
                if v > 0 and (fresh or not same_stock(have[k], tried.get(k)))}
     if not changes and not set_out:
         return
-    a = {"type": "hospital_cap", "caps": caps}
+    a = {"type": "hospital_cap", "caps": sent}
     if set_out:
         a["set_out"] = set_out
         a["seen"] = dict(have)

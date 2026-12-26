@@ -116,7 +116,7 @@ def build(s: dict, ctx, proposals: list, notes: list) -> None:
             if not queued(s, TABLES):                    # (0.117) nobody ever had one made, and the gate was opened for it in vain
                 proposals.append(Proposal("drop_parts", {"type": "work_order", "recipe": "stone_table", "amount": 1},
                                           "the Drop's bait: no spare animal, and no table free", 5, True))
-            if not d.get("hatch_open"):
+            if not d.get("hatch_open") and not d.get("door_held"):
                 return
         # (0.117) and the way's hatch let down behind its builders: it stood open till its three days were over
         if not d.get("beast") and (not d.get("bait") or d.get("table_open") or d.get("door_held") or d.get("hatch_open")):

@@ -30,6 +30,7 @@ CONFIG = {
     "ruler_stances_on": True,       # 7.4, the master: off, 0.109's five stances, which only repeat the fort's own steps
     "ruler_stance_gap_days": 5,     # between two of his own orders
     "ruler_stance_open": 2,         # so many of them under way at most
+    "ruler_stance_poor_on": True,   # (0.118) orders for a fort short of stone or iron: wooden pieces, copper bolts, mechanisms
 }
 NAMES = ("build", "craft", "arm")
 FIVE = ("build", "arm", "craft", "comfort", "grow")
@@ -74,10 +75,21 @@ def _stone(s, n) -> bool:
     return (use if type(use) is int else stock) >= STONE_KEPT + n
 
 
-def _build(s, people) -> list:
+PIECES = (("cabinet", "cabinets"), ("chest", "chests"), ("door", "doors"), ("table", "tables"), ("chair", "chairs"))
+
+
+def _on2(cfg) -> bool:
+    return _d(cfg).get("ruler_stance_poor_on") is True
+
+
+def _build(s, people, cfg=CONFIG) -> list:
     sup, stock, out = _d(s.get("supplies")), _d(s.get("stocks")), []
     if not _shops(s, "Masons") or not _stone(s, 4):
-        return []
+        # (0.118: 3 of 26 grown reports had no stone to spare and 127 to 275 logs: a season of building asked nothing)
+        if not _on2(cfg) or not _shops(s, "Carpenters") or _snum(stock.get("wood")) < WOOD_KEPT + 60:
+            return []
+        return [(f"wooden_{one}", 2, "spare pieces for the next rooms, of wood while stone is short") for one, have in PIECES
+                if type(sup.get(have)) is int and sup[have] < 3]
     import customs
     if _told(sup.get("statues")) and sup["statues"] < 6 and customs.TABOO != customs.TABOO_STATUES:
         out.append(("stone_statue", 2, "statues for the halls"))
@@ -85,17 +97,16 @@ def _build(s, people) -> list:
     if _told(blocks) and blocks < 4 * people:
         out.append(("stone_blocks", 4, "blocks for walls and floors"))
     # (spare pieces for the next rooms: they wait in no store longer than the fort digs them)
-    for recipe, have in (("stone_cabinet", "cabinets"), ("stone_chest", "chests"), ("stone_door", "doors"), ("stone_table", "tables"),
-                         ("stone_chair", "chairs")):
+    for one, have in PIECES:
         if type(sup.get(have)) is int and sup[have] < 3:
-            out.append((recipe, 2, "spare pieces for the next rooms"))
+            out.append((f"stone_{one}", 2, "spare pieces for the next rooms"))
     return out
 
 
 JEWELS = ("stone_amulet", "stone_ring", "stone_bracelet", "stone_earring")
 
 
-def _craft(s, people) -> list:
+def _craft(s, people, cfg=CONFIG) -> list:
     stock, out = _d(s.get("stocks")), []
     if not _shops(s, "Craftsdwarfs"):
         return []
@@ -114,7 +125,7 @@ SUIT = ("metal_helm", "metal_shield", "metal_gauntlets", "metal_high_boots", "me
 FUEL_KEPT = 12
 
 
-def _arm(s, people) -> list:
+def _arm(s, people, cfg=CONFIG) -> list:
     from planner_core import GEAR_METALS, is_ranged
     m = _d(s.get("military"))
     g, stock, sup, out = _d(m.get("gear")), _d(s.get("stocks")), _d(s.get("supplies")), []
@@ -137,9 +148,38 @@ def _arm(s, people) -> list:
                key=lambda k: _snum(ores[k]["n"]), default=None)
     if best and fuel >= FUEL_KEPT + 4 and _snum(_d(_d(s.get("buildings")).get("furnaces")).get("Smelter")):
         out.append(("smelt_ore", 4, "iron for the armoury", f"INORGANIC:{best}"))
+    if _on2(cfg):
+        out += _arm_poor(s, g, bars, ores, archers, fuel)
     if _snum(stock.get("leather_free", stock.get("leather"))) >= 8 and _shops(s, "Leatherworks"):
         out += [("leather_quiver", 2, "quivers"), ("leather_waterskin", 2, "flasks for the march")]
     return out
+
+
+def _arm_poor(s, g, bars, ores, archers, fuel) -> list:
+    """(0.118) Where the iron goes to the soldiers and the fort's own bolts are on order, a season of arms asked nothing in 12 of
+    26 grown reports. There lie: copper ore nobody smelts (54 to 86), and one or two free mechanisms for traps and levers."""
+    out, stock = [], _d(s.get("stocks"))
+    low = archers and _told(g.get("bolts")) and g["bolts"] < 60 * archers
+    copper = bars.get("COPPER", 0)                                  # (the bridge lists only the metals there are)
+    if low and _told(copper) and fuel >= FUEL_KEPT and "bars" in g:
+        if copper >= 4 and _snum(g.get("forges")):
+            out.append(("metal_bolts", 2, "copper bolts for the crossbows", "INORGANIC:COPPER"))
+        ore = max((k for k, v in ores.items() if "COPPER" in _l(_d(v).get("metals")) and _snum(_d(v).get("n")) >= 12),
+                  key=lambda k: _snum(ores[k]["n"]), default=None)
+        if ore and copper < 10 and fuel >= FUEL_KEPT + 4 and _snum(_d(_d(s.get("buildings")).get("furnaces")).get("Smelter")):
+            out.append(("smelt_ore", 4, "copper for bolts", f"INORGANIC:{ore}"))
+    free = stock.get("mechanisms_free")
+    if _told(free) and free < 6 and _stone(s, 3) and _shops(s, "Mechanics"):
+        out.append(("mechanisms", 3, "mechanisms for traps and levers"))
+    return out
+
+
+def _queued(s, row) -> bool:
+    """Has the fort one of these open? Ore of another kind is another order; one whose ore is not told counts."""
+    from planner_core import queued
+    if row[0] != "smelt_ore" or len(row) < 4:
+        return bool(queued(s, {row[0]}))
+    return any(isinstance(o, dict) and o.get("recipe") == row[0] and o.get("material") in (None, row[3]) for o in _l(s.get("orders")))
 
 
 MAKERS = {"build": _build, "craft": _craft, "arm": _arm}
@@ -166,6 +206,7 @@ def _ids(s) -> set | None:
 
 # the game's own words for a piece, where the recipe's last word is not among them
 WORDS = {"stone_chest": ("chest", "coffer", "box"), "stone_chair": ("chair", "throne"), "leather_waterskin": ("waterskin", "flask"),
+         "wooden_chest": ("chest", "coffer", "box"), "wooden_chair": ("chair", "throne"),
          "metal_mail_shirt": ("mail",), "smelt_ore": ("smelt", "ore"), "encrust_goods": ("encrust",)}
 
 
@@ -265,10 +306,14 @@ def steps(s, memory, name, cfg, proposals, now) -> list:
     from planner_core import queued
     from ruler_push import _proposal
     planned = {_d(getattr(p, "action", None)).get("recipe") for p in _l(proposals)}
+    ores = {_d(p.action).get("material") for p in _l(proposals) if _d(getattr(p, "action", None)).get("recipe") == "smelt_ore"}
+    if None not in ores and _on2(cfg):
+        planned.discard("smelt_ore")                                              # (told by their ore, below)
     if "encrust_furniture" in planned or queued(s, {"encrust_furniture"}):       # (Craft's own: what it leaves is the moods')
         planned.add("encrust_goods")
     lying = {o["recipe"] for o in _l(w.get("open"))}
-    rows = [r for r in maker(s, people) if r[0] not in planned and r[0] not in lying and not queued(s, {r[0]})]
+    rows = [r for r in maker(s, people, cfg) if r[0] not in planned and r[0] not in lying
+            and not (_queued(s, r) if _on2(cfg) else queued(s, {r[0]})) and not (r[0] == "smelt_ore" and r[3] in ores)]
     if not rows:
         return []
     last, out = _l(w.get("last")), []

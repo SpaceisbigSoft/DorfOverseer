@@ -293,11 +293,8 @@ end
 local function more_goods(dep)
     local F = trade_terms()
     if not F then return {}, {} end
-    local strict = false
-    for _, c in ipairs(df.global.plotinfo.caravans) do
-        local bad = F.objects_to(c)
-        if bad.wood or bad.animal then strict = true end
-    end
+    local bad = F.objections()           -- (0.118) of those coming or here: elves long leaving kept the meals home
+    local strict = bad ~= nil and (bad.wood or bad.animal)
     BANNED = ban_checker()
     return F.extra_goods(dep, function(it)
         return U.item_free(it) and not is_artifact(it) and not banned_now(it) and reachable(it, dep)
@@ -448,6 +445,7 @@ end
 function survey(txt)
     local dep = depot()
     local out = {depot = dep ~= nil, caravans = caravans(txt)}
+    pcall(forget_gone)
     pcall(function() out.home_caravan = home_caravan() end)
     pcall(function() out.home_civ = df.global.plotinfo.civ_id end)            -- (0.110 4.2)
     pcall(function()       -- (0.106) the terms in force, for the brain; false: none set
@@ -466,6 +464,9 @@ function survey(txt)
     end
     if dep then
         pcall(function() out.wagon_way = reqscript('ai-feat-depot').wagon_way(dep, #out.caravans > 0) end)      -- (0.114)
+        -- (0.118) counted without the last bring's own marks: the cups were taken off twice (here and by the brain), and a
+        -- fort of trinkets that once kept them back read 0 goods for good
+        NO_TRINKETS, KEEP_CUPS = false, 0
         local ok, list, value, count = pcall(goods, dep, 500)
         if ok then out.goods, out.goods_value, out.loads = count, value, #list end
         if BANNED_KEPT > 0 then out.banned_kept = BANNED_KEPT end      -- (0.105.41, item 8)
@@ -636,19 +637,21 @@ function bring(count, dry_run, txt, keep_treasures, keep_trinkets, keep_cups)
             return a.i < b.i
         end)
     end)
-    local list, value, n = {}, 0, 0
+    local list, value, n, load = {}, 0, 0, {}
     for _, k in ipairs(keyed) do
         if n >= limit then break end
         table.insert(list, k.it)
-        n = n + #k.items
-        for _, x in ipairs(k.items) do value = value + dfhack.items.getValue(x) end
+        local v = 0
+        for _, x in ipairs(k.items) do v = v + dfhack.items.getValue(x) end
+        n, value, load[k.it] = n + #k.items, value + v, {#k.items, v}
     end
     -- (0.106) surplus meals and spare armour besides (their own limits)
     local okx, more, more_counts = pcall(more_goods, dep)
     if not okx or #more == 0 then more, more_counts = {}, nil end
     for _, it in ipairs(more) do
         table.insert(list, it)
-        n, value = n + 1, value + dfhack.items.getValue(it)
+        local v = dfhack.items.getValue(it)
+        n, value, load[it] = n + 1, value + v, {1, v}
     end
     if #list == 0 then
         return {ok = false, rejected = true, error = 'no crafts of stone, metal or gems the dwarves can carry there'}
@@ -657,7 +660,8 @@ function bring(count, dry_run, txt, keep_treasures, keep_trinkets, keep_cups)
         local marked = 0
         for _, item in ipairs(list) do
             local okm, r = pcall(dfhack.items.markForTrade, item, dep)
-            if okm and r ~= false then marked = marked + 1 end
+            if okm and r ~= false then marked = marked + 1
+            else n, value = n - load[item][1], value - load[item][2] end     -- (0.118) only what is really carried counts
         end
         if marked == 0 then return {ok = false, error = 'the game took none of the goods to the depot'} end
         return {ok = true, items = n, loads = marked, value = value, caravan = cs[1].civ, more = more_counts,
@@ -793,10 +797,10 @@ local function ban_check()
     local ok, common = pcall(reqscript, 'internal/caravan/common')
     if not ok then return function() return false end end
     local okr, risky = pcall(function() return common.get_risky_items(common.get_banned_items()) end)
-    if not okr then return function() return false end end
+    if not okr then return function() return true end end         -- (0.118) the bans not read: nothing is given
     return function(item)
         local okb, banned, isrisky = pcall(common.scan_banned, item, risky)
-        return okb and (banned or isrisky) or false
+        return not okb or banned or isrisky or false
     end
 end
 
