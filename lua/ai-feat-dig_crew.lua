@@ -732,6 +732,25 @@ local function take_mender(r, id, dry)
     if not there and #r.ids >= r.crew.size and seats == 0 then return reject('all of the crew are mending') end
     local H = reqscript('ai-feat-homes')
     if not there and u.flags4.only_do_assigned_jobs and not H.is_quiet(id) then return reject('somebody else keeps them to their work') end
+    -- (0.118b) what `refresh` would refuse him for is asked first: his lighter days were ended and a miner sent home for nothing
+    if not there then
+        local now, had = GAME.tick(), {}
+        if r.hold and now < r.hold then return reject('the crew rests now') end
+        if (r.back or {})[tostring(id)] then return reject('just out of the crew: their own work is still being given back') end
+        for _, e in ipairs(r.crew.mended or {}) do
+            if e.id == id and e.why == 'no help' and now >= e.at and now - e.at < MEND_REST then return reject('digging did not help them lately') end
+        end
+        local home = {}                                  -- (what the one who makes room for him takes up again)
+        if #r.ids >= r.crew.size then
+            for _, x in ipairs(r.ids) do if not mending(r, x) then home = (r.had or {})[tostring(x)] or {} end end
+        end
+        for _, name in ipairs(VITAL) do
+            local again = false
+            for _, n in ipairs(home) do again = again or n == name end
+            if not again and holds(u, name) then table.insert(had, name) end
+        end
+        if last_hand(u, had, GAME.citizens()) then return reject('the last who can do a trade the fort lives by') end
+    end
     if dry then return {ok = true, dry_run = true, mend = id} end
     H.quiet_free(id)                                      -- (the crew's own mark is as light: no hauling at all)
     if not there then refresh(id) end

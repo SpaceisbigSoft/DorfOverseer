@@ -417,8 +417,10 @@ def suite(s: dict, ctx, proposals: list, notes: list) -> None:
     late = now - since[1] >= opt(cfg, "court_suite_wait_days") * TICKS_PER_DAY
     action = {"type": "start_project", "kind": "suites", "suites": 2, "royal": True, **({"urgent": True} if late else {})}
     if len(open_) >= (_int(pr.get("max_open")) or 2):
-        from features.f_showhalls import slots_full
-        if not late or slots_full(s, action, cfg):       # (urgent: the bridge takes two past its places)
+        from planner_slots import _counted, _room
+        n, room = _counted(s), _room(s, action, cfg)
+        # (urgent: the bridge takes two past its places; 0.118b: the last of them is the wounded's, the dead's and the water's)
+        if not late or n is not None and room is not None and n + 1 >= room:
             return
     proposals.append(Proposal("court_suite_dig", action,
                               f"{r['name'] or 'a noble'}'s best room is far from the {r['need']} the office asks: a royal suite dug as one "

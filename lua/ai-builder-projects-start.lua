@@ -61,6 +61,9 @@ function start_project(params, now, dry_run)
         return {ok = false, rejected = true,
                 error = ('already %d unfinished building projects'):format(#open)}
     end
+    -- (0.118b) a royal suite long waited for is urgent for its place alone: dug at the ordinary level, never beside the tombs
+    -- and the hospital, nor its row told as urgent (the brain raised it to 2 and then 1, and held every other level behind it)
+    if params.royal == true then params.urgent = nil end
     -- (layout B) hallway-first floors: a new level is offered to its floor's main hall first
     -- (floor_site, ai-builder-floors.lua), and placed as before when the floor says no. Off
     -- (the Rules switch at classic, a kind that stays classic, the floor parts absent, the
