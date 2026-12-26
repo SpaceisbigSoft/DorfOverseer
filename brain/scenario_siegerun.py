@@ -164,9 +164,11 @@ def _siege(tr, rule: dict, final: bool):
             return "void", [f"no army reached the map in {tr.day():.0f} days: asked {tried}"
                             + (" (one was on its way)" if is_int(g.get("army_at")) else "")]
         return None
-    alarm = g.get("alarm_at")
-    if (not is_int(alarm) or alarm > came + rule["alarm_days"] * DAY) and tr.now > came + rule["alarm_days"] * DAY:
-        return "fail", [f"no alarm within {rule['alarm_days']} day(s) of the first invader; {what_came(g)}"]
+    # (0.118) from the first one that could be seen, and only for what is a siege by DF's own mark: a raid's line is void below
+    alarm, shown = g.get("alarm_at"), g.get("shown_at") if g.get("shown_told") else came
+    if g.get("sieges") and is_int(shown) and tr.now > shown + rule["alarm_days"] * DAY \
+            and (not is_int(alarm) or alarm > shown + rule["alarm_days"] * DAY):
+        return "fail", [f"no alarm within {rule['alarm_days']} day(s) of the first invader to be seen; {what_came(g)}"]
     b = _dict(g.get("breach"))
     if b:
         at, seen = b["tick"], _seen(tr, b)

@@ -329,11 +329,18 @@ end
 local function names(enum, v) return tostring(enum[v] or v) end
 
 -- armies or their controllers of a tried civilisation bound for the fort
+-- (0.118) but those bound for it before this one was asked for: what is left of an army beaten or taken off keeps its
+-- orders, and "an army on its way" for 56 days was the next civilisation's end
+local function bound_now()
+    local site, out = fort_site(), {}
+    for _, c in ipairs(df.global.world.army_controllers.all) do if c.site_id == site.id then out[c.id] = true end end
+    return out
+end
 local function coming(run)
     local site, mine, n = fort_site(), {}, 0
     for _, t in ipairs(run.tried) do mine[t.id] = true end
     local function ours(c)
-        if not c or c.site_id ~= site.id or c.goal ~= df.army_controller_goal_type.SITE_INVASION then return false end
+        if not c or run.old and run.old[c.id] or c.site_id ~= site.id or c.goal ~= df.army_controller_goal_type.SITE_INVASION then return false end
         local civ = civ_of(c.entity_id)
         return civ ~= nil and mine[civ.id] == true
     end
@@ -440,7 +447,7 @@ local function look(run)
     local G = reqscript('ai-gates')
     local inside = G.GATES and G.GATES.scanned and G.GATES.inside or nil
     if not inside then run.inside_unread = true end
-    local ids, within, first = {}, {}, nil
+    local ids, within, first, shown = {}, {}, nil, false
     for _, u in ipairs(df.global.world.units.active) do
         if live[u.invasion_id] then
             if not run.seen[u.id] then
@@ -452,6 +459,7 @@ local function look(run)
             end
             if dfhack.units.isActive(u) and not dfhack.units.isDead(u) and not u.flags1.caged and not u.flags1.chained then
                 table.insert(ids, u.id)
+                shown = shown or try(dfhack.units.isHidden, u) ~= true
                 local okw, way = pcall(function() return reqscript('ai-siege-way').between(u.pos.x, u.pos.y, u.pos.z) end)      -- (0.114)
                 if inside and inside[G.key(u.pos.x, u.pos.y, u.pos.z)] and not (okw and way) then
                     table.insert(within, u.id)
@@ -466,6 +474,8 @@ local function look(run)
     run.alive, run.most, run.within, run.ids = #ids, math.max(run.most or 0, #ids), within, ids
     if #ids > 0 then
         run.arrived, run.last_seen = run.arrived or t, t
+        -- (0.118) of ambushers nobody has found yet the fort can't know: its alarm is wanted from here on
+        if shown then run.shown_at = run.shown_at or t end
         if run.sieges > 0 then run.siege_at = run.siege_at or t end
         if not run.alarm_at and run.tools.alarm_on and run.tools.alarm_on() == true then run.alarm_at = t end
         run.state = 'here'
@@ -544,7 +554,7 @@ function facts()
     local r = S
     if not r then return nil end
     return {state = r.state, way = r.way, since = r.tick, tried = r.tried, left = #r.left, sieges = r.sieges, raids = r.raids,
-            army_at = r.army_at, arrived = r.arrived, siege_at = r.siege_at, last_seen = r.last_seen, alarm_at = r.alarm_at,
+            army_at = r.army_at, arrived = r.arrived, shown_at = r.shown_at, shown_told = true, siege_at = r.siege_at, last_seen = r.last_seen, alarm_at = r.alarm_at,
             total = r.total, alive = r.alive, most = r.most, roles = r.roles, races = r.races, plans = r.plans, digs = r.digs, cuts = r.cuts, meets = r.meets, caged = r.caged,
             inside = r.within and #r.within or 0, inside_unread = r.inside_unread, breach = r.breach, hold = r.hold, parley = r.parley,
             first_id = r.first_id, breaches = r.breaches, unread_for = r.unread_for, errors = r.errors, error = r.error}
@@ -553,7 +563,8 @@ end
 -- somebody of this invasion alive on the map
 function anybody_of(id)
     for _, u in ipairs(df.global.world.units.active) do
-        if u.invasion_id == id and dfhack.units.isActive(u) and not dfhack.units.isDead(u) then return true end
+        -- (0.118: not one in a cage: the first a cage trap caught would have had every army after refused)
+        if u.invasion_id == id and dfhack.units.isActive(u) and not dfhack.units.isDead(u) and not u.flags1.caged and not u.flags1.chained then return true end
     end
     return false
 end
@@ -572,12 +583,13 @@ end
 -- (0.110) the besiegers seen so far, for ai-scenario-how
 function ids()
     local out = {}
-    for id in pairs(S and S.seen or {}) do table.insert(out, id) end
+    for id in pairs(S and S.seen or {}) do if not (S.counted and S.counted[id]) then table.insert(out, id) end end
     return out
 end
 
 -- (0.110) the same siege after a save and a load: `f` is what facts() last told before it. No hold.
-function resume(f, tools)
+-- (0.118) counted: the ids of those ai-scenario-how had counted as ended by then: told twice else, their corpses lie there
+function resume(f, tools, counted)
     if type(f) ~= 'table' or type(f.first_id) ~= 'number' or type(f.arrived) ~= 'number' then return reject('siege_resume: no siege to go on with') end
     local run = {way = f.way, tools = tools or {}, tick = f.since or now(), first_id = f.first_id, tried = f.tried or {{}}, left = {}, state = 'here',
                  seen = {}, total = f.total or 0, alive = 0, most = f.most, roles = f.roles or {}, races = f.races or {}, plans = f.plans or {},
@@ -592,7 +604,8 @@ function resume(f, tools)
         end
     end
     if run.alive == 0 then return {ok = false, alive = 0, error = 'none of the army is on the map after the load'} end
-    run.unread_for = f.unread_for
+    run.unread_for, run.cuts, run.meets, run.caged, run.shown_at, run.counted = f.unread_for, f.cuts, f.meets, f.caged, f.shown_at, {}
+    for _, id in ipairs(counted or {}) do run.counted[id] = true end
     S = run
     every(run)
     return {ok = true, what = 'siege', units = {}, resumed = true, alive = run.alive}
@@ -614,7 +627,8 @@ function stage(a, dry, tools)
     if #df.global.plotinfo.invasions.list > 0 then
         for _, v in ipairs(df.global.plotinfo.invasions.list) do
             -- (0.110) an army the bench took off the map may stay marked as active: after a run of ours, who is here decides
-            if v.flags.active and v.civ_id >= 0 and (not S or anybody_of(v.id)) then return reject('an attack is under way already') end
+            -- (0.118: a run before a save and a load too: the staging's own note is in the save, S is not)
+            if v.flags.active and v.civ_id >= 0 and (not (S or tools and tools.staged and try(tools.staged)) or anybody_of(v.id)) then return reject('an attack is under way already') end
         end
     end
     if not fort_site() then return {ok = false, error = 'no site'} end
@@ -643,7 +657,7 @@ function stage(a, dry, tools)
     if not took then return {ok = false, error = why, was = was} end
     local run = {way = way, tools = tools or {}, tick = now(), first_id = df.global.plotinfo.invasions.next_id, tried = {}, left = list,
                  state = 'waiting', seen = {}, total = 0, alive = 0, roles = {}, races = {}, plans = {}, sieges = 0, raids = 0,
-                 looked = now(), mark = mark, hold = a.hold and {what = a.hold, refused = 0} or nil}
+                 old = try(bound_now), looked = now(), mark = mark, hold = a.hold and {what = a.hold, refused = 0} or nil}
     local good
     if way == 'event' then good = send(run, table.remove(list, 1)) else good = lead(run, m, t) end
     local tr = run.tried[1]

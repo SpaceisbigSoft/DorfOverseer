@@ -285,7 +285,7 @@ def _():
     asked = set(re.findall(r"'(\w+)'", re.search(r"ipairs\(\{('vampire'.*?)\}\)", f)[1]))
     assert ops == asked, ops ^ asked
     assert "\nfunction end_run()" in src("ai-scenario-siege") and "\nfunction end_run()" in src("ai-scenario-how")
-    assert "\nfunction ids()" in src("ai-scenario-siege") and "\nfunction resume(f, tools)" in src("ai-scenario-siege")
+    assert "\nfunction ids()" in src("ai-scenario-siege") and "\nfunction resume(f, tools, counted)" in src("ai-scenario-siege")
 
 
 # --- the stagings ----------------------------------------------------------------------------------------------
