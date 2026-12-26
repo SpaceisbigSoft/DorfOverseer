@@ -3,6 +3,7 @@
 --@module = true
 PART_VERSION = '0.110.0'
 --   section friends: {groups = {soldier|resting|worker|office = {n, lonely, none, met, talked, free, free_n}}, days, stays, place}
+--     (0.116) others: the same tally of the lonely who could have come and got no place (`watch`): what a week does by itself.
 --   action captain_relief {unit_id, skill}: the best other soldier of the squad takes the office and the seat, the captain goes home.
 --   seat, tick, left, close_tiles: called by lua/ai-society-burrows.lua (recreation_tick with `near`).
 --
@@ -109,6 +110,25 @@ function choose(people, inside, civilians, soldiers)
     return out
 end
 
+-- (0.116) The measure's other half: who could have come and was not asked in is judged as a stay is, at his own work.
+-- Kept apart from the burrow's own state (recreation_tick holds and writes that one).
+WATCH_KEY, WATCH_MOST = 'ai-overseer/friends-watch', 30
+
+local function watch(d, now, people)
+    local w, n = U.site_get(WATCH_KEY, {}), 0
+    w.open = type(w.open) == 'table' and w.open or {}
+    for _ in pairs(w.open) do n = n + 1 end
+    for _, p in ipairs(people) do
+        local id = tostring(p.id)
+        if p.lonely and p.t and not d.members[id] and not w.open[id] and n < WATCH_MOST then
+            w.open[id] = {at = now, met = p.t.met, talks = p.t.talks, friends = p.t.friends, place = 'others'}
+            n = n + 1
+        end
+    end
+    w.days = tonumber(d.friend_days) or 7
+    U.site_put(WATCH_KEY, w)
+end
+
 -- a: {d, now, may(u, soldier), admit(u), civilians, soldiers, name(u)} -> civilians in, soldiers in, names
 function seat(a)
     local units = dfhack.units.getCitizens(true)
@@ -151,6 +171,7 @@ function seat(a)
             table.insert(names, a.name(u) .. (p.soldier and ' (soldier off duty)' or p.lonely and ' (for friends)' or ' (a friend of one inside)'))
         end
     end
+    if not a.dry_run then pcall(watch, a.d, a.now, people) end        -- (a measure never stops the seating)
     return nc, ns, names
 end
 
@@ -160,11 +181,37 @@ local function judge(d, e, u, t)
     d.tally = type(d.tally) == 'table' and d.tally or {}
     local r = d.tally[e.place] or {n = 0, talked = 0, met = 0, need = 0, made = 0}
     r.n = r.n + 1
-    if t.talks > e.talks then r.talked = r.talked + 1 end
+    if t.talks > e.talks then r.talked = r.talked + 1; r.talks = (r.talks or 0) + t.talks - e.talks end
     if t.friends > e.friends then r.made = r.made + 1 end
     if t.met > e.met then r.met = r.met + 1 end
     if not alone then r.need = r.need + 1 end
     d.tally[e.place] = r
+end
+
+-- Those at their work whose week is over, or who no longer miss friends (a stay ends then too), judged; one who came in
+-- after all, or is gone, says nothing.
+local function watched(d, now)
+    local w = U.site_get(WATCH_KEY, {})
+    local open = type(w.open) == 'table' and w.open or {}
+    if next(open) == nil then return w.tally end
+    local by_hf, book, dirty = nil, {tally = w.tally}, false
+    for _, id in ipairs((function() local l = {} for k in pairs(open) do table.insert(l, k) end return l end)()) do
+        local e, u = open[id], df.unit.find(tonumber(id))
+        local late = now - (tonumber(e.at) or now)
+        if not u or late < 0 or type(d.members) == 'table' and d.members[id] then
+            open[id], dirty = nil, true
+        elseif late >= STAY_JUDGED then
+            local alone, read = lonely(u)
+            if read and (not alone or late >= (tonumber(w.days) or 7) * 1200) then
+                by_hf = by_hf or by_figure(dfhack.units.getCitizens(true))
+                local t = ties(u, by_hf)
+                if t then judge(book, e, u, t) end
+                open[id], dirty = nil, true
+            end
+        end
+    end
+    if dirty then w.open, w.tally = open, book.tally; U.site_put(WATCH_KEY, w) end
+    return w.tally
 end
 
 -- The burrow was drawn anew as another kind of place (d.place): whoever stays on is measured from now, there. A stay
@@ -276,6 +323,7 @@ function friends_section()
         end)
     end
     local d = U.site_get('ai-overseer/recreation', {})
+    local okw, others = pcall(watched, d, now)
     if not BASE or now - BASE.at >= WEEK then
         local by_hf = by_figure(dfhack.units.getCitizens(true))
         local base, g = {at = now, met = {}, talks = {}}, {}
@@ -305,7 +353,8 @@ function friends_section()
         BASE, SAMPLES = base, {}
     end
     return {groups = LAST and LAST.groups or nil, at = LAST and LAST.at or nil, days = LAST and LAST.days or nil,
-            stays = type(d.tally) == 'table' and next(d.tally) ~= nil and d.tally or nil, place = d.place}
+            stays = type(d.tally) == 'table' and next(d.tally) ~= nil and d.tally or nil, place = d.place,
+            others = okw and type(others) == 'table' and others.others or nil}
 end
 
 -- --- a captain relieved ------------------------------------------------------------------------

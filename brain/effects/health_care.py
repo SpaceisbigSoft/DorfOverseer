@@ -40,9 +40,20 @@ def _better(need):
     return check
 
 
+def _friends(before, now, action, result):
+    """(0.116) By the stays themselves: game 6's fort went from 50 to 53 lonely and the share had this "seen" five times,
+    because soldiers sent home made the group larger. One in ten of the stays judged since has met the need."""
+    added = _d(result).get("added")
+    if action.get("release") or not isinstance(added, list) or not any("friend" in str(x) for x in added):
+        return None
+    tally = [[_d(x) for x in _d(_d(_d(r).get("friends")).get("stays")).values()] for r in (before, now)]
+    n, need = (sum(_num(x.get(k)) or 0 for x in tally[1]) - sum(_num(x.get(k)) or 0 for x in tally[0]) for k in ("n", "need"))
+    return need * 10 >= n if n > 0 else None
+
+
 EFFECTS = [
     {"action": "give_trinkets", "what": "fewer badly want something to own", "within_days": 28, "check": _better("AcquireObject")},
-    {"action": "recreation", "what": "fewer badly miss their friends", "within_days": 28, "check": _better("BeWithFriends")},
+    {"action": "recreation", "what": "fewer badly miss their friends", "within_days": 28, "check": _friends},
     {"action": "social_places", "what": "the places kept are the open ones", "within_days": 2, "check": _places},
 ]
 MEASURES = [{"name": f"badly missing {n} %", "read": badly(n), "good": "<= 20"}

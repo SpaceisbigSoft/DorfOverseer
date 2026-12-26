@@ -60,9 +60,15 @@ def verdict(s: dict) -> tuple[int, int]:
     return _num(t.get("n")) or 0, _num(t.get("met")) or 0
 
 
+def others(s: dict) -> tuple[int, int]:
+    """(0.116) The same of the soldiers off duty who got no free days: what the rest alone did for them."""
+    t = _d(_d(s.get("freetime")).get("others"))
+    return _num(t.get("n")) or 0, _num(t.get("met")) or 0
+
+
 def worth_it(s: dict, cfg: dict) -> bool:
-    n, met = verdict(s)
-    return n < int(cfg["freetime_judged"]) or met >= n * float(cfg["freetime_worth"])
+    from planner_friends import beats
+    return beats(*verdict(s), *others(s), int(cfg["freetime_judged"]), float(cfg["freetime_worth"]))
 
 
 def lacking(s: dict) -> tuple[str, int]:
@@ -84,7 +90,8 @@ def hindrance(s: dict, cfg: dict, away: int = 0) -> str:
         return "drink or food is short"
     if not worth_it(s, cfg):
         n, met = verdict(s)
-        return f"of {n} soldiers given free days only {met} had a need met"
+        on, omet = others(s)
+        return f"of {n} soldiers given free days only {met} had a need met" + (f" ({omet} of {on} without them)" if on else "")
     return ""
 
 
@@ -141,7 +148,7 @@ def note(s: dict, memory, cfg: dict) -> list:
     if at == book.get("said"):
         return []
     book["said"] = at
-    book["say"] = [{"kind": "freetime", "week": week, "away": len(_l(v.get("out"))), "tally": v.get("tally"), "why": v.get("why")}]
+    book["say"] = [{"kind": "freetime", "week": week, "away": len(_l(v.get("out"))), "tally": v.get("tally"), "others": v.get("others"), "why": v.get("why")}]
     out = []
     for g, name in GROUPS.items():
         r = _d(week.get(g))

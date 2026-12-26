@@ -269,6 +269,12 @@ def care_filter(s, ctx, proposals, notes) -> None:
         if not why:
             keep.append(p)
             continue
+        less = CE.without_friends(s, _d(p.action)) if p.rule == "recreation" else None
+        if less is not None:                      # (0.116) the lonely's places rest, not the cure of the miserable nor the soldiers'
+            p.action = less
+            notes.append(f"the recreation burrow without places for the lonely: {why}")
+            keep.append(p)
+            continue
         notes.append(f"{p.rule} left out: {why}")
         if _d(p.action).get("type") == "recreation" and _num(_d(_d(s.get("society")).get("recreation")).get("members")):
             keep.append(Proposal("recreation", {"type": "recreation", "release": True, "max": 1, "days": p.action.get("days")},

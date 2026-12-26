@@ -56,9 +56,21 @@ def stays(s: dict) -> tuple[int, int, int]:
     return tuple(sum(_num(r.get(k)) or 0 for r in rows) for k in ("n", "met", "need"))
 
 
+def others(s: dict) -> tuple[int, int]:
+    """(0.116) (judged, need met) of the lonely who could have come and got no place: what the same week did for them."""
+    r = _d(_friends_sec(s).get("others"))
+    return _num(r.get("n")) or 0, _num(r.get("need")) or 0
+
+
+def beats(n: int, met: int, on: int, omet: int, judged: int, worth: float) -> bool:
+    """(0.116) Is a cure worth going on with: not enough judged yet, or its share met and, once as many of the untouched
+    are judged, met half as often again as theirs."""
+    return n < judged or met >= n * worth and (on < judged or 2 * met * on >= 3 * omet * n)
+
+
 def worth_it(s: dict, cfg: dict) -> bool:
     n, _met, need = stays(s)
-    return n < int(cfg["friends_judged"]) or need >= n * float(cfg["friends_worth"])
+    return beats(n, need, *others(s), int(cfg["friends_judged"]), float(cfg["friends_worth"]))
 
 
 def _nobody_left(s: dict, a: dict) -> bool:
@@ -90,7 +102,9 @@ def table(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         if not worth_it(s, cfg):
             n, met, need = stays(s)
             p.action = {k: v for k, v in a.items() if k not in ("friends", "friend_days", "soldiers", "soldier_days", "circle")}
-            notes.append(f"no places for friends in the recreation burrow: of {n} stays {met} met a friend, {need} no longer missed them")
+            on, oneed = others(s)
+            notes.append(f"no places for friends in the recreation burrow: of {n} stays {met} met a friend, {need} no longer missed them"
+                         + (f" (of {on} left at their work {oneed})" if on else ""))
             if _nobody_left(s, p.action):
                 proposals.remove(p)
             continue
@@ -180,7 +194,7 @@ def note(s: dict, memory, cfg: dict) -> list:
     if at is None or not isinstance(v.get("groups"), dict) or at == book.get("said"):
         return []
     book["said"] = at
-    book["say"] = [{"kind": "friends", "days": v.get("days"), "groups": v["groups"], "stays": v.get("stays"), "place": v.get("place")}]
+    book["say"] = [{"kind": "friends", "days": v.get("days"), "groups": v["groups"], "stays": v.get("stays"), "others": v.get("others"), "place": v.get("place")}]
     out = []
     for k, r in v["groups"].items():
         r = _d(r)

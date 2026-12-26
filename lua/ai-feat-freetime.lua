@@ -10,6 +10,8 @@ PART_VERSION = '0.110.0'
 --     (0.114) prayer: of so many believers, how many badly miss it now, and how many times one of them prayed in the week
 --     (his need for a god rose: DF only lets it fall otherwise). `pray`: a soldier who badly misses prayer is not put in the
 --     tavern's corner, a burrow without a temple (`prays_first`); he waits for his free days.
+--     (0.116) others = {n, met, need}: the same tally of the soldiers off duty who badly missed something and got no free
+--     days (no place left, `watch`). week.jobs = {leave|resting = {[job] = looks}}: the five they were at most.
 -- No burrow holds them: they go where they like, to any temple. Care of the hurt and the dead stays with them. A squad
 -- called to duty, an order, a halt or a brain that no longer asks ends it at once. Kept with the save.
 
@@ -44,7 +46,7 @@ local function no(why) return {ok = false, rejected = true, error = why} end
 local function state()
     local d = U.site_get(KEY, {})
     d = type(d) == 'table' and d or {}
-    for _, k in ipairs({'list', 'out', 'tally', 'why'}) do d[k] = type(d[k]) == 'table' and d[k] or {} end
+    for _, k in ipairs({'list', 'out', 'tally', 'why', 'watch', 'others'}) do d[k] = type(d[k]) == 'table' and d[k] or {} end
     return d
 end
 
@@ -97,6 +99,19 @@ local function work_off(u, e)
     end
 end
 
+-- one judged: of what he badly missed (`was`), is a thing no longer badly missed?
+local function count_in(t, was, bad)
+    local any = false
+    t.need = type(t.need) == 'table' and t.need or {}
+    for _, name in ipairs(was or {}) do
+        local r = t.need[name] or {n = 0, met = 0}
+        t.need[name] = r
+        r.n = r.n + 1
+        if not bad[name] then r.met, any = r.met + 1, true end
+    end
+    t.n, t.met = (t.n or 0) + 1, (t.met or 0) + (any and 1 or 0)
+end
+
 local function finish(d, id, u, now, why)
     local e = d.list[id]
     d.list[id] = nil
@@ -111,17 +126,28 @@ local function finish(d, id, u, now, why)
     local bad, _, read = missed(u)
     -- (unread is no success, and no leave judged; 0.114: nor one the fort cut short, for an enemy, for food or an order:
     -- three alarms were enough to give the free days up for good)
-    if long and read then
-        local t, any = d.tally, false
-        t.need = type(t.need) == 'table' and t.need or {}
-        for _, name in ipairs(e.bad or {}) do
-            local r = t.need[name] or {n = 0, met = 0}
-            t.need[name] = r
-            r.n = r.n + 1
-            if not bad[name] then r.met, any = r.met + 1, true end
+    if long and read then count_in(d.tally, e.bad, bad) end
+end
+
+-- (0.116) The measure's other half: a soldier off duty who badly missed something and got no free days, judged as a leave
+-- is: when he misses nothing badly any more, or after as many days. Back on duty, out of the squad or on leave after all:
+-- not judged. Is there anything to save?
+local function watched(d, now)
+    local dirty = false
+    for _, id in ipairs((function() local l = {} for k in pairs(d.watch) do table.insert(l, k) end return l end)()) do
+        local e, u = d.watch[id], GAME.unit(tonumber(id))
+        local late = now - (tonumber(e.since) or now)
+        if not u or late < 0 or d.list[id] or u.military.squad_id ~= e.squad or not squad_rests(e.squad) then
+            d.watch[id], dirty = nil, true
+        else
+            local bad, _, read = missed(u)
+            if read and (next(bad) == nil or late >= (tonumber(d.days) or 7) * DAY) then
+                count_in(d.others, e.bad, bad)
+                d.watch[id], dirty = nil, true
+            end
         end
-        t.n, t.met = (t.n or 0) + 1, (t.met or 0) + (any and 1 or 0)
     end
+    return dirty
 end
 
 -- why his leave ends now, or nil
@@ -141,8 +167,10 @@ end
 -- everybody on leave looked at; all: why all of them go back
 -- -> is there anything to save, {{u, e}} whose labours go off after it
 local function guard(d, now, all)
-    local dirty, stay = false, {}
-    if next(d.list) == nil then return false, stay end
+    local okw, dirty = pcall(watched, d, now)
+    local stay = {}
+    dirty = okw and dirty
+    if next(d.list) == nil then return dirty, stay end
     local oke, elsewhere = pcall(GAME.elsewhere)
     for _, id in ipairs((function() local l = {} for k in pairs(d.list) do table.insert(l, k) end return l end)()) do
         local e, u = d.list[id], GAME.unit(tonumber(id))
@@ -247,7 +275,12 @@ function free_days(a)
         table.insert(added, dfhack.df2utf(dfhack.units.getReadableName(r.u)))
         if not a.dry_run then
             d.list[tostring(r.u.id)] = {since = now, squad = r.u.military.squad_id, bad = names_of(r.bad), off = {}}
+            d.watch[tostring(r.u.id)] = nil
         end
+    end
+    for _, r in ipairs(a.dry_run and {} or rows) do
+        local id = tostring(r.u.id)
+        if not d.list[id] and not d.watch[id] then d.watch[id] = {since = now, squad = r.u.military.squad_id, bad = names_of(r.bad)} end
     end
     if have == 0 then                   -- (nobody given, nobody on leave: no success; `waiting`: asked again in two days)
         if not a.dry_run then U.site_put(KEY, d) end
@@ -321,6 +354,14 @@ local function look(d, now)
         end
         TOLD.prayer = {}
         for g, r in pairs(LOOKS.faith or {}) do TOLD.prayer[g] = {men = r.men, bad = r.bad, prayed = LOOKS.prayed[g] or 0} end
+        TOLD.jobs = {}
+        for g, r in pairs(LOOKS.jobs or {}) do
+            local l = {}
+            for k, n in pairs(r) do table.insert(l, {k = k, n = n}) end
+            table.sort(l, function(x, y) if x.n ~= y.n then return x.n > y.n end return x.k < y.k end)
+            TOLD.jobs[g] = {}
+            for i = 1, math.min(5, #l) do TOLD.jobs[g][l[i].k] = l[i].n end
+        end
         for g, n in pairs(LOOKS.prayed) do TOLD.prayer[g] = TOLD.prayer[g] or {men = 0, bad = 0, prayed = n} end    -- (nobody in it at the last look)
         LOOKS = nil
     end
@@ -340,6 +381,12 @@ local function look(d, now)
                 local r = LOOKS.groups[g] or {n = 0}
                 LOOKS.groups[g] = r
                 r.n, r[k] = r.n + 1, (r[k] or 0) + 1
+                if (g == 'leave' or g == 'resting') and u.job.current_job then      -- (0.116) at work with no labour on: at what?
+                    LOOKS.jobs = LOOKS.jobs or {}
+                    local j, name = LOOKS.jobs[g] or {}, tostring(df.job_type[u.job.current_job.job_type])
+                    LOOKS.jobs[g] = j
+                    j[name] = (j[name] or 0) + 1
+                end
             end
             local has, bad, prayed = faith(u, seen)
             if has then
@@ -358,7 +405,7 @@ end
 function section()
     local d, now = state(), GAME.tick()
     pcall(look, d, now)
-    local out = {out = {}, week = TOLD, tally = d.tally.n and d.tally or nil, why = next(d.why) ~= nil and d.why or nil}
+    local out = {out = {}, week = TOLD, tally = d.tally.n and d.tally or nil, others = d.others.n and d.others or nil, why = next(d.why) ~= nil and d.why or nil}
     for id, e in pairs(d.list) do
         local u = GAME.unit(tonumber(id))
         table.insert(out.out, {id = tonumber(id), name = u and dfhack.df2utf(dfhack.units.getReadableName(u)) or nil,
