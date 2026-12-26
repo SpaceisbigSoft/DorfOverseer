@@ -68,6 +68,6 @@ Never acting is no reason by itself: 63 had no occasion (no siege, no vampire), 
 
 **The traps for one beast** (`ambush`, `bait`, `drop`: 9 rules, all switched off): the drop alone is to be finished. The other two are on the ruler's menu as great works. They go only if the drop has caught a beast and his menu has no use for them.
 
-**Made anew in 0.118** (`tools/idle_rules.py`, table: `docs/idle-rules-0118.md`): 649 rules, 245 never acted in a game up to 26 Dec, each with its reason and a test; 25 of the old list woke in the seventh and eighth game. One slept by a fault: `wells_two_layers` waited for the word of the water reserve, which is switched off (`water_layers_alone_on`, on trial). The rules proposed for deletion stand there as a list; nothing went.
+**Made anew in 0.118** (`tools/idle_rules.py`, table: `docs/idle-rules-0118.md`): 649 rules, 245 never acted in a game up to 26 Dec, each with its reason and a test; 23 of the old list woke in the seventh and eighth game. One slept by a fault: `wells_two_layers` waited for the word of the water reserve, which is switched off (`water_layers_alone_on`, on trial). The rules proposed for deletion stand there as a list; nothing went.
 
 **Done when** the list "waits for" is empty or each on it has a test that makes it act; one road to a model is left in the code; no plan of the 41 reports has changed.
