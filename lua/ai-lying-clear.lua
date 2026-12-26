@@ -339,16 +339,17 @@ end
 -- its walk group), never before the line (front: {['x,y,z'] = true}) nor out of the gates' map of the inside
 function line(b, front, home)
     local lie = in_way(b, 'second line\'s bridge')
-    if not next(lie) then return 0 end
-    local G, shut = reqscript('ai-gates'), cells()
+    local G = reqscript('ai-gates')
+    if not next(lie) or held(G, b, lie) then return 0 end
+    local shut, far = cells(), clear_of(G)
     local inside = G.GATES and G.GATES.inside
-    return carry(b, lie, 'second line\'s bridge', function(u)
-        if not inside or not home or home == 0 then return nil end
+    return carry(b, lie, 'second line\'s bridge', function(u, taken)
+        if not far or not inside or not home or home == 0 then return nil end
         local p = u.pos
         return nearest(p, {x1 = p.x - REACH, x2 = p.x + REACH, y1 = p.y - REACH, y2 = p.y + REACH, z = b.z}, function(x, y)
             if math.max(b.x1 - x, x - b.x2, b.y1 - y, y - b.y2) < 2 or not inside[G.key(x, y, b.z)] or front[('%d,%d,%d'):format(x, y, b.z)] then return false end
             for _, c in ipairs(shut) do if c.z == b.z and x >= c.x1 and x <= c.x2 and y >= c.y1 and y <= c.y2 then return false end end
-            return free_floor(xyz2pos(x, y, b.z), home)
+            return far(x, y, b.z) and free_floor(xyz2pos(x, y, b.z), home, taken)
         end)
     end)
 end

@@ -723,7 +723,7 @@ function look_refuge(run, s)
         if box and (s.inside or 0) >= 0.8 * n and n > 0 or t - s.sent_at >= HIDE_MAX then
             local p = inside_spot(run.mouth, run.box, run.T)
             if not p or not dfhack.units.teleport(foe, xyz2pos(p.x, p.y, p.z)) then error('it could not be set down inside') end
-            s.hid, s.late = s.inside, late(run.box)
+            s.hid, s.hid_of, s.late = s.inside, s.hiders, late(run.box)
             s.inside_at, s.drink, s.meals = t, w.drink, w.meals
             parch(run, s)
             return
