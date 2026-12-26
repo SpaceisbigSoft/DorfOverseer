@@ -6,6 +6,8 @@ a dig that is neither a level (dig_owner) nor a water work.
 
   waits, no_job, taken   after works_finish_touch_days one level sooner (4, 3, 2) and its jobs made anew, or let go by the
                          dwarf who holds them; after that two of its tiles "do now"
+                         (0.116) no place free for it: a day later one tile with a place before the orders' and the
+                         furniture's (`turn`), one patch in TURN_DAYS
   unreached, stone       a defence work of which nothing is dug: another place after works_finish_move_days; others: said
   marker, burrow         said: a plan somebody drew, and the burrow that keeps the miners safe, are not undone
 While hands, food or picks are short, or the alarm sounds, that is the cause, and nothing is asked.
@@ -20,6 +22,11 @@ SAID_DAYS = 7
 MAKE_WORK = 5                       # from this level on it is make-work (lua LOW), or somebody meant it to wait
 HOLD_DAYS = (3, 28)                 # make-work waits for wanted digging untouched so long, and no longer
 SOONEST = 2
+# (0.116) The five forts of 26 Dec: 171 of 288 "two of its tiles before all other work" marked none. The class has only the
+# places nobody else wants, of 2 to 4, and orders and ponds stood in them. Of those asked again 91 of 104 were untouched still,
+# 6 days on (one tile lay 72 days, asked for 12 times); of those that got a place 3 of 25.
+TURN_DAYS = 3                       # one patch in so many days takes a place before the orders (the mark's own lease)
+NO_PLACE_DAYS = 28
 WORDS = {"waits": "other digging lies nearer or goes before it", "no_job": "the game has made no job of it",
          "taken": "a dwarf holds its job and digs nothing", "unreached": "no dwarf can get to it",
          "stone": "warm or damp stone, where the game calls digging off", "burrow": "every miner is kept to a burrow it lies outside of",
@@ -52,7 +59,7 @@ def waits_for_miners(s: dict, cfg: dict) -> dict | None:
     return max(got, key=lambda r: r["days"]) if got else None
 
 
-def _ask(r: dict, cfg: dict) -> tuple[dict, str] | None:
+def _ask(r: dict, cfg: dict, turn: bool = False) -> tuple[dict, str] | None:
     """What is done about one patch, and why."""
     of, cause = str(r.get("of") or ""), r.get("cause")
     if of and not of.startswith("defence:"):
@@ -64,6 +71,8 @@ def _ask(r: dict, cfg: dict) -> tuple[dict, str] | None:
         if cause == "taken" and (_int(r.get("jobs")) or 0) <= (_int(r.get("held")) or 0):
             # (no job of it is free to be done now; a level given lets go of the held ones and makes them anew)
             return {"type": "dig_stale", "at": r["at"], "pri": r["pri"]}, "taken from the dwarf who holds it"
+        if r.get("jobs") and turn:
+            return {"type": "dig_stale", "at": r["at"], "first": True, "turn": True}, "no place was free for it: one of its tiles goes before the orders now"
         if r.get("jobs"):
             return {"type": "dig_stale", "at": r["at"], "first": True}, "two of its tiles before all other work"
     if cause in ("unreached", "stone") and of and r["days"] >= int(cfg["works_finish_move_days"]):
@@ -78,12 +87,17 @@ def rule(s: dict, memory, cfg: dict, now: int, proposals: list, notes: list, han
     short = "" if hands.startswith(("no miner has", "no dig job")) else hands
     ext = memory.ext.setdefault("works_finish", {})
     wait = int(cfg["works_finish_touch_days"]) * TICKS_PER_DAY
-    asked = {k: t for k, t in _d(ext.get("stale")).items() if isinstance(t, int) and 0 <= now - t < wait}
+    none = ext["stale_none"] = {k: t for k, t in _d(ext.get("stale_none")).items() if isinstance(t, int) and 0 <= now - t < NO_PLACE_DAYS * TICKS_PER_DAY}
+    asked = {k: t for k, t in _d(ext.get("stale")).items() if isinstance(t, int) and 0 <= now - t < (TICKS_PER_DAY if none.get(k) == t else wait)}
+    last = _int(ext.get("stale_turn"))
+    resting = last is not None and 0 <= now - last < TURN_DAYS * TICKS_PER_DAY
     said, done = 0, False
     ext.pop("stale_ask", None)
     for r in sorted(rows(s), key=lambda r: -r["days"]):
         cause = r.get("cause")
-        ask = None if short or r["at"] in asked or done else _ask(r, cfg)
+        ask = None if short or r["at"] in asked or done else _ask(r, cfg, r["at"] in none)
+        if ask and ask[0].get("turn") and resting:
+            ask = None                               # (another patch has the place)
         why = short or WORDS.get(cause, "why could not be read")
         line = f"{name(r)}: {r['tiles']} tile(s) marked and not touched for {r['days']} days: {why}"
         if ask:
@@ -100,4 +114,13 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
     ext = _d(_d(getattr(memory, "ext", None)).get("works_finish"))
     if _d(reply).get("_rule") != "dig_stale" or action.get("dry_run") or reply.get("dry_run") or not isinstance(ext.get("stale_ask"), str):
         return
-    ext["stale"] = {**_d(ext.get("stale")), ext.pop("stale_ask"): int(now)}
+    at, reply = ext.pop("stale_ask"), _d(reply)
+    ext["stale"] = {**_d(ext.get("stale")), at: int(now)}
+    none = ext["stale_none"] = _d(ext.get("stale_none"))
+    if action.get("turn"):
+        if reply.get("ok"):
+            ext["stale_turn"] = int(now)
+        if _int(reply.get("on")):
+            none.pop(at, None)
+    elif action.get("first") and reply.get("ok") and not _int(reply.get("first")) and _int(reply.get("waiting")):
+        none[at] = int(now)                          # (no place: not five days more for nothing; `rule` asks again tomorrow)

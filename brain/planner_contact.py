@@ -421,6 +421,19 @@ def few_hands(s: dict, memory=None, cfg: dict = PLANNER_CONFIG) -> str:
     return f"the fort has {n} dwarves (a messenger leaves from {least} on, or after a year)"
 
 
+# (0.116) Game 7, Monastery: Kol, sent on 25 Obsidian, was named the civilisation's diplomat, its general and a baron on
+# 1 Granite, their post in the fort empty and they gone for good (18 dwarves, then 17). The 19 others named in the six
+# springs we have were off the map too: 12 merchants, 6 liaisons, one the fort had expelled; nobody who was home. From send to home: 37 of 47 trips within 28 days.
+NEW_YEAR_DAYS = 28
+
+
+def new_year(s: dict) -> str:
+    """No messenger leaves in the year's last weeks: at the turn DF gives the civilisation's posts to its people off the map."""
+    left = (TICKS_PER_YEAR - abs_tick(s) % TICKS_PER_YEAR) / TICKS_PER_DAY
+    return "" if left > NEW_YEAR_DAYS else (f"the year turns in {max(1, round(left))} day(s) (DF gives the civilisation's "
+                                            "posts then, and one on the road may be taken for good)")
+
+
 def contact_hold(s: dict, memory=None, cfg: dict = PLANNER_CONFIG) -> str:
     """Why no Make contact may go now for the situation (a threat, a siege,
     the alarm, a crisis, the player's World screen), "" when none."""
@@ -433,7 +446,7 @@ def contact_hold(s: dict, memory=None, cfg: dict = PLANNER_CONFIG) -> str:
         return "the civilian alert is on"
     if _d(getattr(memory, "crisis", None)).get("why"):
         return "the fort is in crisis"
-    few = few_hands(s, memory, cfg)
+    few = few_hands(s, memory, cfg) or new_year(s)
     if few:
         return few
     ms = _d(s.get("missions"))
