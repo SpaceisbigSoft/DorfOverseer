@@ -1043,6 +1043,7 @@ function wild_pack_ids(list)
     if #members >= WILD_PACK_MIN then
         for _, id in ipairs(members) do out[id] = true end
     end
+    pcall(function() reqscript('ai-wild-folk').add(out) end)     -- (0.118)
     return out
 end
 

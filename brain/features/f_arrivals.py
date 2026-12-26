@@ -44,6 +44,7 @@ CONFIG = {
     "arrivals_invaders_on": True,         # ...and for armed invaders near a dwarf outside
     "arrivals_breach_on": True,              # (0.109.4) ...and for an invader within the walls: written down at once
     "arrivals_breach_send_on": False,              # ...and the squads with no order at all sent at one deep inside (off: never seen in a game; the watch wakes the planner, whose orders they get)
+    "arrivals_folk_on": True,             # (0.118) wild beast-folk at grips with the fort's own are a danger, and sound the alarm (lua/ai-wild-folk)
     "arrivals_curfew_on": True,           # civilians near the gates from moon phase 26 to 1
     "arrivals_curfew_citizens": 30,       # ...in a fort of this many
     "arrivals_curfew_radius": 25,
@@ -130,6 +131,8 @@ def settings_step(s: dict, cfg: dict, proposals: list, memory=None) -> None:
     if "breach" in a:                             # (0.109.4) lua/ai-breach-watch
         send = _c(cfg, "arrivals_breach_send_on") and player_rules(s).get("attack_policy") != "never"
         want["breach"] = "off" if not (want["watch"] and _c(cfg, "arrivals_breach_on")) else "send" if send else "watch"
+    if "folk" in a:                               # (0.118) lua/ai-wild-folk
+        want["folk"] = on and bool(_c(cfg, "arrivals_folk_on"))
     runs = want["watch"] or want["curfew"]
     if all(a.get(k) == v for k, v in want.items()) and (a.get("on") is True or not runs):
         return

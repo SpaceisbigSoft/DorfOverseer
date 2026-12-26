@@ -91,7 +91,7 @@ def note(s: dict, memory, cfg: dict) -> list[dict]:
                 continue
             what = cause(r) if way == "up" else _account(r, -1) or _feeling(r.get("good"))
             _add(book.setdefault(part, {}), what, r)
-            row = {k: r.get(k) for k in ("name", "who", "from", "to", "was", "stress", "moved", "bad", "good", "carries", "df", "sums", "arrived") if r.get(k) not in (None, [], {})}
+            row = {k: r.get(k) for k in ("name", "who", "from", "to", "was", "stress", "moved", "bad", "good", "carries", "df", "sums", "arrived", "hard", "nerve") if r.get(k) not in (None, [], {})}
             lines.append({"kind": "mind_move", "way": way, "cause": what, "unit": r["id"], "days": sec.get("days"), **row,
                           **({"done": d} if (d := _cures(s, memory, r["id"])) else {}), **({"around": around} if around else {})})
     if _d(sec.get("groups")):

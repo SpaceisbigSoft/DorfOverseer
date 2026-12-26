@@ -29,6 +29,7 @@ PART_VERSION = '0.110.0'
 -- of a dwarf outside whom they can walk to: the same alarm, call in and arming,
 -- once for all that are about. Every other raid is the planner's, as before.
 -- (0.109.4) An invader within the walls: written down and answered (ai-breach-watch).
+-- (0.118) Wild beast-folk at grips with a civilian: the alarm (ai-wild-folk).
 -- (0.109.2) An agitated bird at a civilian or near one outside: the alarm alone (ai-birds-watch).
 --
 -- The leash and the curfew use the "AI near gates" burrow (ai-near-gates). The
@@ -89,7 +90,7 @@ local function fresh(S)
     S.foes, S.foe_pos, S.foe_tick, S.birds, S.breach = {}, nil, nil, nil, nil
 end
 
-DEFAULTS = {watch = false, birds = 'off', breach = 'off', invaders = true, curfew = false, gates = true, curfew_min = 30, curfew_radius = 25}
+DEFAULTS = {watch = false, birds = 'off', breach = 'off', invaders = true, folk = true, curfew = false, gates = true, curfew_min = 30, curfew_radius = 25}
 
 local function saved()
     local d = U.site_get(SITE_KEY, {})
@@ -624,6 +625,11 @@ function look()
                 if W then W.look(S, now, {mode = S.cfg.breach, sig = sig, invader = invader, sound = function(ep, t) sound(S, ep, t) end}) end
             end)
             if not ok then S.errors, S.error = S.errors + 1, short(err) end
+            W = mod('ai-wild-folk')                              -- (0.118)
+            ok, err = pcall(function()
+                if W then W.look(S, now, {on = S.cfg.folk, sound = function(ep, t) sound(S, ep, t) end, call_in = function() return call_in(outs_now(), 0, true) end}) end
+            end)
+            if not ok then S.errors, S.error = S.errors + 1, short(err) end
         end
         for id, ep in pairs(S.eps) do
             local ok, err = pcall(follow, S, ep, now, outs_now)
@@ -735,6 +741,7 @@ local function act_set(a)
     if a.invaders ~= nil and type(a.invaders) ~= 'boolean' then
         return {ok = false, rejected = true, error = 'invaders must be true or false'}
     end
+    if a.folk ~= nil and type(a.folk) ~= 'boolean' then return {ok = false, rejected = true, error = 'folk must be true or false'} end
     if a.birds ~= nil and a.birds ~= 'on' and a.birds ~= 'wide' and a.birds ~= 'attack' and a.birds ~= 'off' then
         return {ok = false, rejected = true, error = "birds must be 'on', 'wide', 'attack' or 'off'"}
     end
@@ -744,7 +751,7 @@ local function act_set(a)
     if a.dry_run then return {ok = true, dry_run = true} end
     local S = state()
     local d = saved()
-    d.breach = a.breach or 'off'
+    d.breach, d.folk = a.breach or 'off', a.folk ~= false
     d.invaders, d.birds = a.invaders ~= false, a.birds or 'off'
     d.watch, d.curfew, d.gates, d.curfew_min, d.curfew_radius = a.watch, a.curfew, a.gates, min, radius
     save(d)
@@ -799,6 +806,8 @@ function report()
     local okw, breach = pcall(function() return reqscript('ai-breach-watch').report(S, d.breach) end)
     out.breach = okw and breach.mode or nil
     out.breach_watch = okw and breach or nil
+    local okf, folk = pcall(function() return reqscript('ai-wild-folk').report(S) end)
+    if okf then out.folk, out.folk_watch = d.folk, folk end
     out.moon = {phase = moon_phase(df.global.cur_year_tick), on = d.cur ~= nil, now = d.cur and
                 {since = d.cur.since, radius = d.cur.radius, mode = d.cur.mode, outside = d.cur.outside, called_in = d.cur.called_in,
                  all_near = d.cur.all_near} or nil, last = S.last_curfew, why = S.curfew_why}
