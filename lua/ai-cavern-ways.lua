@@ -511,6 +511,7 @@ function verdict(d)
     -- (0.115) kept while a shaft stood open: a way opened since is not on it, so once the shaft is shut it can't say "shut"
     if S.done.kept then
         out.complete, out.stale = false, true
+        out.age_days = math.max(0, now() - S.done.at) // 1200
         if out.n_open == 0 then out.why = 'the ways between the cavern and the fort are being surveyed again: the last survey is old' end
     end
     out.closed = out.complete and out.n_open == 0
@@ -525,6 +526,7 @@ function words(v)
     if w then
         return ('%d way(s) between the cavern and the fort not shut by a wall or a raised bridge: a %s at x%d y%d elevation %d')
             :format(v.n_open, tostring(w.kind), w.x, w.y, w.z + off_of()) .. (w.lid and ' (' .. reqscript('ai-cavern-lids').WHY .. ')' or '')
+            .. (v.stale and (' (the rest last looked at %d days ago: more may have opened since)'):format(tonumber(v.age_days) or 0) or '')
     end
     return tostring(v.why)
 end

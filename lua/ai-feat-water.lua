@@ -17,10 +17,33 @@ GAME.ponds = function()
     for _, b in ipairs(df.global.world.buildings.other.ANY_ZONE) do
         if b.type == df.civzone_type.Pond and b.name == B.FILLED_WELL_ZONE and b.zone_settings.pond.flag.keep_filled then
             local t = B.tile_info(b.centerx, b.centery, b.z - 1)
-            table.insert(out, {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = b.z, depth = t and t.liquid and tonumber(t.depth) or 0})
+            table.insert(out, {id = b.id, x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = b.z, depth = t and t.liquid and tonumber(t.depth) or 0})
         end
     end
     return out
+end
+-- (0.115) The pond zone a Fill pond job is for, as far as it can be told: the one it names, else the one it stands in;
+-- nil: neither (whether DF's job names its zone no game has shown us)
+GAME.pond_of = function(j, p)
+    local pond = df.civzone_type.Pond
+    local ok, id = pcall(function()
+        local b = dfhack.job.getHolder(j)
+        return b and b:getType() == df.building_type.Civzone and b.type == pond and b.id or nil
+    end)
+    if ok and id then return id end
+    local found = nil
+    for _, z in ipairs(df.global.world.buildings.other.ANY_ZONE) do
+        if z.type == pond and z.z == j.pos.z and j.pos.x >= z.x1 and j.pos.x <= z.x2 and j.pos.y >= z.y1 and j.pos.y <= z.y2 then
+            if z.id == p.id then return z.id end
+            found = z.id
+        end
+    end
+    return found
+end
+local function of_pond(j, p)
+    local ok, id = pcall(GAME.pond_of, j, p)
+    if ok and id ~= nil and p.id ~= nil then return id == p.id end
+    return j.pos.x >= p.x1 - 1 and j.pos.x <= p.x2 + 1 and j.pos.y >= p.y1 - 1 and j.pos.y <= p.y2 + 1 and math.abs(j.pos.z - p.z) <= 1
 end
 GAME.jobs = function()
     local out, link = {}, df.global.world.jobs.list.next
@@ -35,16 +58,21 @@ FULL = 6                           -- (ai-builder-wells-place FILL_FULL: the wel
 
 function ponds_first()
     local t = GAME.tick()
+    -- (0.115) an alarm: those marked before go behind again at once. After a load the ledger may hold some: asked once
+    if GAME.alarm() then
+        if not S.off then S.off = pcall(function() reqscript('ai-feat-donow').want('ponds', {}, {whole = true}) end) end
+        return 0
+    end
+    S.off = nil
     if S.at and t >= S.at and t - S.at < PONDS_EVERY then return 0 end
     S.at = t
-    if GAME.alarm() then return 0 end
     local low = {}
     for _, p in ipairs(GAME.ponds()) do if p.depth < FULL then table.insert(low, p) end end
     if #low == 0 then return 0 end
     local jobs = {}
     for _, j in ipairs(GAME.jobs()) do
         for _, p in ipairs(low) do
-            if j.pos.x >= p.x1 - 1 and j.pos.x <= p.x2 + 1 and j.pos.y >= p.y1 - 1 and j.pos.y <= p.y2 + 1 and math.abs(j.pos.z - p.z) <= 1 then
+            if of_pond(j, p) then
                 table.insert(jobs, j)
                 break
             end
