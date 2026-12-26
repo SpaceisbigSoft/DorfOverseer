@@ -187,7 +187,7 @@ def _():
 
 @test("a part of each squad trains: off by default, never under three, put back with the switch")
 def _():
-    assert PLANNER_CONFIG["gear_life_share_on"] is False and PLANNER_CONFIG["gear_life_clothes_on"] is False
+    assert PLANNER_CONFIG["gear_life_share_on"] is False and PLANNER_CONFIG["gear_life_clothes_on"] is True
     assert not run(L.share_rule, fort())[0]
     a = run(L.share_rule, fort(), gear_life_share_on=True)[0][0].action
     assert a == {"type": "squad_share", "squad_id": 192, "train": 6}
@@ -205,7 +205,7 @@ def _():
     m.trimmed = {"17": abs_tick(s) - 3 * TICKS_PER_DAY, "18": abs_tick(s) - 90 * TICKS_PER_DAY}
     s["needs"]["clothing"] = {"without": {"shoes": 3}}
     assert run(L.clothes_rule, s, m, gear_life_clothes_on=True)[0][0].action == {"type": "clothes_home", "units": [17]}
-    assert not run(L.clothes_rule, s, m)[0]
+    assert not run(L.clothes_rule, s, m, gear_life_clothes_on=False)[0]
 
 
 # --- the game's side -----------------------------------------------------------------------------
