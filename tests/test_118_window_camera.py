@@ -132,12 +132,14 @@ def _():
     for uid in (200, 201):
         W.units[uid] = W.unit(uid, 9, 9, 5)
         W.units[uid].mood, W.units[uid].civ_id = 8, 3
+    W.set_units()
     env.find_insane()
     env.find_insane()
     got = [env.CAM.queue[i].cat for i in range(1, len(env.CAM.queue) + 1)]
     assert got == ["berserk", "berserk"], got
     env.CAM.queue = lua.table_from([])
     W.units[200], W.units[201] = None, None
+    W.set_units()
     env.CAM.mode = "on"
     good = env.dfhack.gui.revealInDwarfmodeMap
     env.dfhack.gui.revealInDwarfmodeMap = lua.eval("function() error('no view') end")
