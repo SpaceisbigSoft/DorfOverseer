@@ -86,7 +86,7 @@ class Fort(FY.Fort):
     def answer(self, a: dict, p) -> dict | None:
         """The bridge's own answer to what the land has a say in; None: not the land's."""
         kind = a.get("type")
-        if kind not in LAND:
+        if kind not in LAND or self.green and kind in ("gather_plants", "fruit_zone"):    # (the made-up maps have trees, no shrubs)
             return None
         args = {k: v for k, v in a.items() if k != "type"}
         for _ in range(400):
@@ -147,6 +147,13 @@ class Fort(FY.Fort):
         FY._part(self.w, "projects").setdefault("open", [])
         self.w["projects"]["open"] = [*self.w["projects"]["open"], q]
 
+    def _levels(self) -> None:
+        pr = self.w["projects"]
+        mine = [q for q in pr.get("open") or [] if q.get("_well")]             # (a shaft has its own pace: WELL_TAKES)
+        pr["open"] = [q for q in pr.get("open") or [] if not q.get("_well")]
+        super()._levels()
+        pr["open"] += mine
+
     def _wells(self) -> None:
         water = [b for b in FY._part(self.w, "water").get("bodies") or [] if isinstance(b, dict)]
         open_water = any(b.get("kind") not in ("cavern", "ice", "sea", "aquifer", "magma") and (b.get("salt_share") or 0) < 50 for b in water)
@@ -178,6 +185,9 @@ class Fort(FY.Fort):
     def on(self) -> None:
         self.sections()
         self.E.W.tick(2 * FY.DAY)
+        if self.name == "evil":                              # (two days in eight a cloud drifts over the land)
+            self.w["weather"] = {"evil_cloud": 40, "syndrome": True, "effects": ["a sickness"], "near_fort": True, "region": {"clouds": 1, "rains": 0, "edge_near": 150}} \
+                if self.day % 8 < 2 else {"evil_cloud": 0, "near_fort": False, "region": {"clouds": 0, "rains": 0, "edge_near": 150}}
         super().on()
         self._wells()
 
@@ -191,6 +201,8 @@ class Fort(FY.Fort):
             r, k = str(o.get("recipe")), _n(o.get("amount_total"))
             if self.day - o.get("_asked", self.day) < 6:
                 w["orders"].append(o)
+            elif "brew" in r and _n(st.get("drink")) >= 25 * n:
+                pass                                         # (every barrel is full: the order ends without a drop)
             elif any(x in r for x in WOODEN):
                 if wood >= k:
                     wood -= k

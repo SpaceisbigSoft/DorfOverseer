@@ -13,6 +13,7 @@ Maps (144 x 144 x 90, ground about z 60; all have caverns at z 38-41 and 20-23 a
   glacier      ice for soil, nothing grows, no open water      rock      bare rock: no soil, wood or water
   dunes        sand five deep, no wood, no water               flat      no hill, clay, trees, a murky pool
   deep_soil    flat, twelve levels of clay                     winter    brook_sand with its brook and pool frozen
+  cliff        a sheer face of 14 levels, no way up it, a brook at its foot     evil   flat, in a region of evil
 Time is Lua instructions, not the clock (LUA_PER_S a second), so a busy PC gives the same answers.
 """
 
@@ -28,7 +29,7 @@ for _p in (ROOT / "tests", ROOT / "brain"):
         sys.path.insert(0, str(_p))
 
 MAPS = ("brook_sand", "volcano", "aquifer_light", "aquifer_heavy", "shore", "glacier", "rock", "dunes", "flat",
-        "deep_soil", "winter")
+        "deep_soil", "winter", "cliff", "evil")
 
 ENGINE = r"""
 local NAMES, DIR, MAP, PER_S = ...
@@ -168,6 +169,11 @@ function COL.glacier(x, y) return {h = 60 + (hyp(x, y, 110, 40) < 20 and 2 or 0)
 function COL.rock(x, y) return {h = 60 + math.floor(2 * math.sin(x / 21)), soil = 0, top = 'bare'} end
 function COL.dunes(x, y) return {h = 60 + math.floor(1.5 * math.sin((x + y) / 17) + 0.5), soil = 5, sand = true, top = 'sand'} end
 function COL.flat(x, y) return {h = 60, soil = 3, top = hyp(x, y, 100, 96) < 5 and 'pool' or trees(x, y, 13) and 'tree' or 'grass'} end
+function COL.cliff(x, y)
+  if x > 84 + 3 * math.sin(y / 23) then return {h = 74, soil = 2, top = trees(x, y, 13) and 'tree' or 'grass'} end
+  return {h = 60, soil = 2, top = math.abs(x - 40) < 2 and 'brook' or trees(x, y, 17) and 'tree' or 'grass'}
+end
+function COL.evil(x, y) return COL.flat(x, y) end
 function COL.deep_soil(x, y) return {h = 60, soil = 12, top = trees(x, y, 13) and 'tree' or 'grass'} end
 W.BIOME = ({glacier = 'GLACIER', dunes = 'DESERT_SAND', rock = 'DESERT_ROCK', volcano = 'MOUNTAIN'})[MAP] or 'FOREST_TEMPERATE_BROADLEAF'
 
@@ -348,7 +354,7 @@ function M.isValidTilePos(a, b, c) return peek(xyz(a, b, c)) ~= nil end
 function M.isTileVisible(a, b, c) return not peek(xyz(a, b, c)).hidden end
 function M.getTileAssignment(mask, x, y) return mask:getassignment(x, y) end
 function M.getTileBiomeRgn(a, b, c) return 5, 5 end
-W.REGION = {biome = W.BIOME, evilness = 40, savagery = 40, vegetation = 40, rainfall = 40, drainage = 40, geo_index = 0, region_id = 0, temperature = 20, volcanism = 10}
+W.REGION = {biome = W.BIOME, evilness = MAP == 'evil' and 90 or 40, savagery = 40, vegetation = 40, rainfall = 40, drainage = 40, geo_index = 0, region_id = 0, temperature = 20, volcanism = 10}
 function M.getRegionBiome() return W.REGION end
 function M.getBiomeType() return df.biome_type[W.BIOME] end
 function M.getLocalInitFeature() return W.pipe_feature end
@@ -603,7 +609,7 @@ W.pipe_feature.getType = function() return df.feature_type.volcano end
 local empties = setmetatable({}, {__index = function(t, k) local v = vec{} rawset(t, k, v) return v end})
 local WHICH = {ANY_ZONE = 'Civzone', TRADE_DEPOT = 'TradeDepot', WELL = 'Well', TRAP = 'Trap', STOCKPILE = 'Stockpile', BED = 'Bed', FLOODGATE = 'Floodgate', BRIDGE = 'Bridge', FARM_PLOT = 'FarmPlot', DOOR = 'Door', HATCH = 'Hatch', WAGON = 'Wagon'}
 local map_blocks
-local world = {cur_savegame = {save_dir = 'madeup', map_header = {}}, world_data = {name = {}, active_site = vec{{id = 1, pos = {x = 5, y = 5}}}, region_details = vec{}, geo_biomes = vec{}, world_width = 33, world_height = 33, regions = vec{{evil = false, good = false, type = 0, plants = vec{}}}},
+local world = {cur_savegame = {save_dir = 'madeup', map_header = {}}, world_data = {name = {}, active_site = vec{{id = 1, pos = {x = 5, y = 5}}}, region_details = vec{}, geo_biomes = vec{}, world_width = 33, world_height = 33, regions = vec{{evil = MAP == 'evil', good = false, type = 0, plants = vec{}}}},
   items = {all = vec{}, other = empties}, units = {active = vec(units), all = vec(units), other = empties}, plants = {all = vec(PLANTS), tree_dry = vec{}, tree_wet = vec{}, shrub_dry = vec{}, shrub_wet = vec{}},
   jobs = {list = {next = nil}, postings = vec{}}, raws = {inorganics = {all = RAWS}, plants = {all = vec{}}, creatures = {all = vec{}}, itemdefs = {all = vec{}}, reactions = {reactions = vec{}}, buildings = {all = vec{}}},
   map = {x_count = X, y_count = Y, z_count = Z, x_count_block = X // 16, y_count_block = Y // 16, z_count_block = Z, region_x = 0, region_y = 0, region_z = 100},
