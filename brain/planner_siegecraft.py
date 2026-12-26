@@ -19,7 +19,7 @@ What is done, from lua/ai-army-kinds.lua (`defence.army`: only those in sight, a
             farther than MOVED away; back to their gate once nobody cuts there any more
   alarm     no "every enemy left is held off outside" while they cut that near: up if it is down, and not lowered.
             An alarm the player took down stays down
-  walled    after, by planner_defence.breach_rule: reinforced walls (two stone, one metal) with 30 bars to spare
+  walled    after, by planner_defence.breach_rule: a plain wall at once (0.113; defence_mend_fast_on off: reinforced ones, 30 bars to spare)
 
 Nothing is dug, built or raised here, and nobody is sent out: `defence_craft_on` is ON. Off: as before."""
 

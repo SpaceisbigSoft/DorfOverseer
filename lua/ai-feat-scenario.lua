@@ -795,53 +795,6 @@ local function open_all_of(G, list)
     pcall(G.gates_persist)
 end
 
--- (0.113) The fourth game's `stranded`: void, "entrance 1 did not shut", six times "is shut already", "entrance 2 did not
--- shut". A bridge or a lever's hatch pulled at once stands shut some ticks later, or somebody was beside it: judged in the
--- same tick each try opened again what it had just pulled. So: all are pulled, and pulled again each HOLD_BEAT, until
--- the bench's next asking finds every one shut; nobody asks for HOLD_ASK ticks: opened again.
-HOLD_BEAT, HOLD_ASK = 75, 1500
-HOLD = nil
-local function first_open(list)
-    local rows = {}
-    for _, r in ipairs(entrances() or {}) do rows[r.id] = r.shut end
-    for _, e in ipairs(list) do if rows[e.id] ~= true then return e, rows end end
-    return nil, rows
-end
-local function hold_pull(G, list)
-    local _, rows = first_open(list)
-    local was = G.GATES.pull_now
-    G.GATES.pull_now = true
-    for _, e in ipairs(list) do if rows[e.id] == false then pcall(G.set_entrance, e, true) end end
-    G.GATES.pull_now = was
-end
-function holding() return HOLD ~= nil and U.abs_tick() >= HOLD.asked and U.abs_tick() - HOLD.asked <= HOLD_ASK end
--- true once every one of them is shut; else the first that is not, and they are being shut
-local function hold_shut(G, list)
-    local open = first_open(list)
-    if not open then HOLD = nil return true end
-    if not holding() then
-        local mine = {}
-        HOLD = mine
-        local function beat()
-            if HOLD ~= mine or dfhack.isMapLoaded() ~= true then return end
-            if not holding() then
-                HOLD = nil
-                open_all_of(G, list)
-                return
-            end
-            hold_pull(G, list)
-            dfhack.timeout(HOLD_BEAT, 'ticks', beat)
-        end
-        HOLD.asked = U.abs_tick()
-        hold_pull(G, list)
-        dfhack.timeout(HOLD_BEAT, 'ticks', beat)
-        open = first_open(list)                                  -- (a door or a hatch locked by hand is shut at once)
-        if not open then HOLD = nil return true end
-    end
-    HOLD.asked = U.abs_tick()
-    return false, open
-end
-
 -- citizens put outside, and every surface gate shut behind them
 local function strand(a, dry)
     local n = count_of(a.count, 3, 10)
@@ -921,7 +874,7 @@ end
 
 -- (0.112) mood, thirst and berserk are in ai-scenario-people.lua, beside this file: run here in this file's own
 -- environment, with the locals it uses; it hands its own three back. (Not named ai-feat-...: it is no feature.)
-SCENARIO_LOCALS = {try = try, reject = reject, plain_name = plain_name, outside = outside, group = group, interior_group = interior_group, were_cursed = were_cursed, usable = usable, stock = stock, count_of = count_of, danger_about = danger_about, moody = moody, drop_job = drop_job}
+SCENARIO_LOCALS = {try = try, reject = reject, plain_name = plain_name, outside = outside, group = group, interior_group = interior_group, were_cursed = were_cursed, usable = usable, stock = stock, count_of = count_of, danger_about = danger_about, moody = moody, drop_job = drop_job, entrances = entrances, open_all_of = open_all_of}
 do
     local name = 'ai-scenario-people'
     local src = type(PART_SOURCES) == 'table' and PART_SOURCES[name] or nil     -- (a test's: tests/lua_modules_util.py hub_src)

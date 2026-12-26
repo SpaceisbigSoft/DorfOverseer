@@ -177,7 +177,7 @@ Facts from the wiki and the release notes, read 25 Dec 2026: **none seen in a ga
 | Building destroyers, some of them mounts | doors, hatches, workshops | a drawbridge or a wall for a gate of doors only (0.105) |
 
 - **Digging in the settings** [wiki]: speed 50 (Normal) or 100 (Hard); weight 50 sideways, 1,000 down; down only after 84 days. So a fort whose inside lies levels under the hill is first cut into at its upper levels, from the side.
-- **Reinforced walls** [wiki]: two stones and one metal a tile, stand much longer; a standing wall can't be made one, it is taken down first. The mended hole gets them with 30 iron-class bars to spare; no wall is rebuilt for it.
+- **Reinforced walls** [wiki]: two stones and one metal a tile, stand much longer; a standing wall can't be made one, it is taken down first. The mended hole got them with 30 iron-class bars to spare until 0.113: it stood open 17 days or more. Now a plain wall at once (`defence_mend_fast_on`); off, the reinforced one.
 - **What the AI reads** (`lua/ai-army-kinds.lua`): invaders in sight, their role and pick, and the wall tiles beside them in DF's own list of tiles being cut. Not DF's plan of the way: a watcher on the wall would not know it.
 - **A tunnel dug while the gate stands open** (the squads out) was no hole before: now it is, where they were seen cutting.
 - **After the fight**, built before and switched on: the wounded fetched (`ai-rescue-out`), the dead (`ai-bodies`), bolts and the enemy's gear let go and stored or melted (`disposal_unforbid`, `mark_melt`), soldiers off duty in turns.
