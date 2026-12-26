@@ -110,7 +110,10 @@ def _note(s: dict, memory, cfg: dict) -> None:
         m.pop("kinds", None)
         return
     if not _is(now) or "defence" not in s or not army(s):
-        return                                   # (not read: what is known stands)
+        at = _d(m.get("dig_at"))                 # (not read: what is known stands, a day; 0.118: for ever until then)
+        if _is(now) and at and not 0 <= now - (at.get("tick") or 0) < TICKS_PER_DAY:
+            m.pop("dig_at", None)
+        return
     from planner_siege_watch import invaders
     if not invaders(s):
         m.pop("dig_at", None)
