@@ -102,6 +102,26 @@ def _():
     assert L._count(a, r) == 20
 
 
+@test("the ledger: what the brain itself puts into the report while planning is there at the next look (order_life was never measured)")
+def _():
+    import effect_ledger as L
+    import test_110_report_ledger as R
+    with R.ledger(R.GOOD) as (play, rows):
+        def day(d, act=None, **own):
+            s = R.report(d)
+            L.cycle(s, play.key, {})
+            s.update(own)                              # (the planning)
+            L.note_actions([(NS(action={"type": act}, rule="r"), {"ok": True})] if act else [], s, play.key, {})
+        day(1, x=1)
+        day(2, "grow", x=2)
+        assert [r["m"] for r in rows("day")][-1] == {"t0_x.py": {"x now": 1.0}}, rows("day")
+        day(3, x=4)                                    # x of day 2 is from the very plan that asked: no witness
+        assert not rows()
+        for d in range(4, 9):
+            day(d, x=4)
+        assert R.verdicts(rows) == ["seen"], rows()
+
+
 @test("the terms of the trade are told anew each day: the last word counts")
 def _():
     import effect_ledger as L
