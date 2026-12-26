@@ -203,7 +203,8 @@ def _order(s: dict, cfg: dict, what: str, fine=None, token=None):
             return None
         # (0.115, game 6: a rack of brass asked for four times as a stone one, for no bar of it lay in the fort)
         name, gear = str(token).split(":", 1)[1], _d(_d(s.get("military")).get("gear"))
-        metal_ = name in bars(s) or name in _d(gear.get("bar_values"))
+        said = next((d["metal"] for d in map(_d, _l(_pieces(s).get("asks"))) if d.get("material_token") == token and isinstance(d.get("metal"), bool)), None)
+        metal_ = said if said is not None else name in bars(s) or name in _d(gear.get("bar_values"))
         ways = [w for w in ways if w.startswith("metal_" if metal_ else "stone_")]
     elif fine:
         return {"type": "work_order", "recipe": ways[-1], "amount": 1, "material": f"INORGANIC:{fine}"} if what != "Bed" else None
@@ -368,7 +369,8 @@ def record(action, reply, memory, now) -> None:
         e["ask"] = None
     if a.get("type") == "court_furnish" and r.get("ok") and not a.get("dry_run"):
         _d(e.get("made")).pop(f"{a.get('unit_id')}|{a.get('what')}", None)
-        _d(e.get("full")).pop(str(a.get("unit_id")), None)
+        if not a.get("room") and not a.get("artifact"):  # (a piece set in one named room says nothing of the others' floor)
+            _d(e.get("full")).pop(str(a.get("unit_id")), None)
     if a.get("type") == "court_furnish" and not a.get("dry_run") and r.get("ok") is False:
         shut = {k: t for k, t in _d(e.get("shut")).items() if _int(t) is not None and 0 <= now - t < 336 * TICKS_PER_DAY}
         keys = [f"art|{a['artifact']}|{a.get('room')}"] if a.get("artifact") else [f"{a.get('unit_id')}|{a.get('what')}|" + (

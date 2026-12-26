@@ -184,11 +184,11 @@ local function settle_state(d, t, extra)
         for _, w in ipairs(rows) do
             local e = w.e
             local room = n < (w.r <= VITAL and vital or rest)
-            if room and (e.c == 'guard' or e.c == 'parts') then
+            if room and not e.on and w.r > VITAL and e.off_at and t - e.off_at < AGAIN_TICKS then room = false end
+            if room and (e.c == 'guard' or e.c == 'parts') then           -- (last: one still resting takes no place of the half)
                 room = guards < share
                 if room then guards = guards + 1 end
             end
-            if room and not e.on and w.r > VITAL and e.off_at and t - e.off_at < AGAIN_TICKS then room = false end
             if room then
                 n = n + 1
                 if not e.on then e.on, e.since, put_on[w.id] = true, t, e end

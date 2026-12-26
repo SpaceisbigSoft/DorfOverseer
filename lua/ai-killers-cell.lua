@@ -21,6 +21,7 @@ function larder_row(row, c, memo, u)
     row.drink, row.food = drink, food
     if drink ~= nil and drink + food == 0 then row.pile_empty = true end
     row.let_outs = tonumber(c.let_outs) or 0
+    row.fed = tonumber(c.fed)                    -- (0.115) hunger or thirst set back behind the lock (fed_held)
     row.stocking = c.restock and true or nil
     -- (0.105.97, verifier) locked, empty, inside RESTOCK_GAP: the cell action
     -- can do nothing until the gap is over, so the brain doesn't ask each cycle
@@ -312,6 +313,33 @@ function to_walls(t)
         if u and not dead(u) and foodless(u) and behind_rock(uid, u, d, t, false, out) then n = n + 1 end
     end
     if n > 0 then save(d) end
+    return n
+end
+
+-- (0.115) Nobody starves behind our lock. The let-outs ran with the cell action alone, and the brain asks for it only while a
+-- cell wants something: none for one not calm, for a cell with no floor for a pile, for a pile with drink when the fort has
+-- no meal; and the loads ordered into a cell are taken by nobody. The watcher's (ai-feat-weres, every third beat), with no
+-- brain and while halted: one calm goes out to eat and drink at the old levels; one who is not (a tantrum, a were form, the
+-- full moon near, berserk) stays in and his hunger and thirst are set back at the last, as the walled cells do.
+-- No hauler is sent in. How many it was.
+function fed_held()
+    local d, t, memo, n, dirty = state(), now_tick(), {}, 0, false
+    for uid, c in pairs(d.cells) do
+        local u = type(c) == 'table' and c.locked and c.kind ~= 'vault' and df.unit.find(tonumber(uid)) or nil
+        if u and not dead(u) then
+            local th, hu = need(u)
+            if th < THIRST_OUT and hu < HUNGER_OUT then goto next_one end
+            if urgent_of(u) then
+                if th >= THIRST_LAST or hu >= HUNGER_LAST then
+                    if th >= THIRST_LAST then u.counters2.thirst_timer = 0 end
+                    if hu >= HUNGER_LAST then u.counters2.hunger_timer = 0 end
+                    c.fed, n, dirty = (tonumber(c.fed) or 0) + 1, n + 1, true
+                end
+            elseif let_out(uid, c, u, t, false, memo) then n, dirty = n + 1, true end
+        end
+        ::next_one::
+    end
+    if dirty then save(d) end
     return n
 end
 

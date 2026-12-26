@@ -2,7 +2,7 @@
 -- ai-court-rooms (0.111 6.5, for lua/ai-feat-court.lua): what a noble's rooms hold beside statues, and the royal suite.
 --
 --   pieces(txt)        {free = {Box = {n, best}, ...}, art = {{item_id, what, value}}, asks = {...}, have = {{unit_id, boxes..}}}
---                      asks: DF's own demands (unit.status.demands): {unit_id, name, room, what, item, material_token, met,
+--                      asks: DF's own demands (unit.status.demands): {unit_id, name, room, what, item, material_token, metal, met,
 --                      free = free pieces of that material (only where a material is named)}
 --   court_furnish      {unit_id, what, room, material, artifact}: the finest free piece of that kind (an artifact of the
 --                      fort's own with artifact = its item id) built in one of the noble's rooms, on a free tile that
@@ -95,6 +95,7 @@ GAME.demands = function(u)         -- {{room, item, material_token}}
         if d.mat_type >= 0 then
             local mi = dfhack.matinfo.decode(d.mat_type, d.mat_index)
             e.material_token = mi and mi:getToken() or '?'
+            pcall(function() e.metal = mi.material.flags.IS_METAL == true end)      -- (0.115: a steel rack was ordered of stone)
         end
         table.insert(out, e)
     end
@@ -187,7 +188,7 @@ function pieces(txt)
             local what = WHAT_OF[d.item]
             local mine = d.room and rooms_of(u, d.room, new) or {}
             table.insert(out.asks, {unit_id = u.id, name = GAME.name(u, txt), room = d.room, item = d.item, what = what,
-                                    material_token = d.material_token,
+                                    material_token = d.material_token, metal = d.metal,
                                     free = what and d.material_token and #free_pieces(what, d.material_token) or nil, no_room = #mine == 0 or nil,
                                     met = what ~= nil and count(mine, what, d.material_token) > 0 or nil})
         end

@@ -90,6 +90,7 @@ GAME.still_mad = function(u)
     return ok and v == true
 end   -- (0.112) a vampire stays too
 GAME.vampires = function(d) return reqscript('ai-lurkers').cells_for(d) end                -- (0.115) those with no wall yet
+GAME.fed_held = function() return reqscript('ai-killers').fed_held() end                     -- (0.115) the killers' cells
 GAME.to_walls = function(t) return reqscript('ai-killers').to_walls(t) end
 GAME.lost_record = function(u, key)                            -- a vampire on the killers' record in this very cell
     local c = reqscript('ai-killers').state().cells[tostring(u.id)]
@@ -893,6 +894,10 @@ function pass()
     -- may still be shut, the planner's as before otherwise)
     if (S.on ~= false or d.legacy) and dng == false and slow then release_cells(d) end
     save_state(d)
+    if slow then                                               -- (halted too, and whatever the switches say: nobody starves behind our lock)
+        local okh2, err = pcall(GAME.fed_held)
+        S.fed_error = not okh2 and tostring(err):sub(1, 160) or nil
+    end
     if slow and not halted and allowed and not d.no_walls then   -- (0.115; after the save: it reads and writes the record itself)
         local okw, err = pcall(GAME.to_walls, t)
         if not okw then S.walls_error = tostring(err):sub(1, 160) end

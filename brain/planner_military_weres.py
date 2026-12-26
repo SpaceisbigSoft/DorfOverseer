@@ -33,7 +33,7 @@ from digest import _d, _l
 from planner_core import Proposal, can_fight
 
 __all__ = ["were_name", "were_threat_rows", "were_beasts", "were_ids", "were_alert", "were_spare_rules",
-           "sealed_were_ids", "held_mad_ids", "live_kills", "with_live", "done_order", "yield_clears", "loose_berserk", "guard_order", "were_fit", "were_fight_filter"]
+           "sealed_were_ids", "held_mad_ids", "live_kills", "with_live", "done_order", "yield_clears", "loose_berserk", "berserk_unseen", "guard_order", "were_fit", "were_fight_filter"]
 
 # DF's readable name of a were in beast form: "<name>, Wereskink",
 # "<name>, Werellama Child", "<name>, Werepanther Bowman"
@@ -74,6 +74,17 @@ def loose_berserk(s: dict) -> list:
     sealed = sealed_were_ids(s) | held_mad_ids(s) | walled_ids(s)
     return [b for b in _l(_d(s.get("hazards")).get("berserk"))
             if isinstance(b, dict) and not (b.get("id") in sealed)]
+
+
+def berserk_unseen(s: dict) -> int:
+    """(0.115) The berserk the tantrum report counts beyond those known to be shut away: it counts these too, and one in his
+    cell kept the fort from ever reading calm."""
+    from planner_lurkers import walled_ids
+    n = _d(s.get("tantrums")).get("berserk")
+    if not isinstance(n, (int, float)) or isinstance(n, bool):
+        return 0
+    rows = {b.get("id") for b in _l(_d(s.get("hazards")).get("berserk")) if isinstance(b, dict) and not b.get("changed")}
+    return max(0, int(n) - len(held_mad_ids(s) | rows & walled_ids(s)))
 
 
 def were_threat_rows(s: dict) -> list:
