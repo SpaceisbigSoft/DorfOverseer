@@ -325,6 +325,9 @@ def blocker(r: dict) -> tuple[str, str]:
         return "idle", "no building job"
     if r.get("suspended"):
         return "idle", str(r.get("why") or "suspended")[:60]
+    if r.get("kept") in ("site", "parts"):                        # (0.113) not idle hands: the near-gates burrow
+        return "idle", ("it stands past the near-gates burrow, which holds the civilians" if r["kept"] == "site" else
+                        f"{r.get('kept_parts') or 'some'} of its parts lie past the near-gates burrow")
     if isinstance(r.get("back"), int) and r["back"] > 0:          # (0.113) they come, and the game turns them back
         return "idle", f"{r['back']} builder(s) came and were turned back ({str(r.get('back_why') or 'no word why')[:40]})"
     return "idle", "nobody has come"
