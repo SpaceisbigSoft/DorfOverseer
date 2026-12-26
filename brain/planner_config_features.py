@@ -61,6 +61,7 @@ PART = {
     # (item9) paper from plants, scrolls and codices for the library (brain/planner_paper.py)
     "paper_batch": 5,                     # reactions an order
     "paper_plants_keep": 10,              # papyrus sedge or slurry plants never milled (food, drink, seeds' plants)
+    "paper_plants_plenty": 15,            # (0.117) with more of them than this, and half the drink wanted, they go to paper though drink is short; 0: never
     "paper_food_per_dwarf_min": 10,       # plants go to paper only with this much food a dwarf (and drink on target)
     "paper_scrolls_keep": 4,              # blank scrolls kept once the library has its paper
     "paper_scroll_sheets_spare": 2,       # sheets kept back for quires before any is rolled into a scroll

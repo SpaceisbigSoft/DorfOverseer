@@ -124,11 +124,29 @@ local function dfhack_check()
     end
 end
 
+-- (0.117) The kinds the trade's terms keep home (brain/planner_ban_memory.py): a noble's ban made after the deal and
+-- before the merchants are off the map counts for what they carry (fort F, 254: 29 crimes at once). Rows as read()'s.
+function kept_kinds()
+    local out = {}
+    pcall(function()
+        for _, k in ipairs((reqscript('ai-feat-trade').TERMS or {}).ban_kinds or {}) do
+            local t = df.item_type[k]
+            if type(t) == 'number' then
+                table.insert(out, {item_type = t, item_subtype = -1, mat_type = -1, mat_index = -1, item = k, kept = true})
+            end
+        end
+    end)
+    return out
+end
+
 -- A function(item) -> true when the item, or anything in it, is banned
 -- from export. No ban in force: always false (DFHack's scan isn't run).
 -- bans: a list from read() (read now when nil).
 function checker(bans)
-    bans = bans or read()
+    if not bans then
+        bans = read()
+        for _, b in ipairs(kept_kinds()) do table.insert(bans, b) end
+    end
     if #bans == 0 then return function() return false end, bans end
     local theirs = dfhack_check()
     local function one(item)

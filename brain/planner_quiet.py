@@ -87,7 +87,7 @@ TARGETS = (
     # (item17) kiln (the quire's lye/ash) and staff (the scribes) act for books too, and
     # a library takes a season to fill: books has its own window (days, per target)
     {"id": "books", "rules": ("paper", "paper_press", "paper_shop", "paper_pile", "scholars", "kiln", "staff",
-                              "library_first"),
+                              "library_first", "taverns_study"),       # (0.117) the scholars' weeks off
      "check": _books, "days": 84},
 )
 
