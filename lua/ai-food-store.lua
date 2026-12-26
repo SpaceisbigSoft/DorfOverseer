@@ -444,7 +444,10 @@ function item_counts(seconds)
                         local okh, hb = pcall(dfhack.items.getHolderBuilding, it)
                         if okh and hb then
                             local okt, wk = pcall(function() return hb:getType() == df.building_type.Workshop end)
-                            if okt and wk then out.in_shops = out.in_shops + 1 end
+                            if okt and wk then
+                                out.in_shops = out.in_shops + 1
+                                if tname == 'FOOD' and not f.rotten then out.shop_meals = (out.shop_meals or 0) + 1 end
+                            end
                         end
                     end
                 end

@@ -61,6 +61,13 @@ def carry_rule(s, ctx, proposals, notes) -> None:
     cfg, c = ctx.cfg, _d(s.get("carry"))
     if not cfg.get("carry_first_on", True) or cfg.get("orders_donow_on") is False or s.get("civ_alert") is not False:
         return
+    meals = _d(_d(c.get("shop")).get("meals"))
+    if cfg.get("carry_shops_on", True) and _n(meals.get("waiting")) > _n(meals.get("held")):
+        # (0.116) before cups and instruments: DF hauls a meal like any other thing, and it rots in the kitchen after 16 days
+        proposals.append(Proposal("carry_first", {"type": "carry_first", "meals": True},
+                                  f"{_n(meals.get('waiting'))} stack(s) of cooked meals have lain in the kitchen for two days "
+                                  "and nobody carries them to a stockpile (they rot there): before other work", 4))
+        return
     goods = promised(s, HOSPITAL_GOODS + ("goblets", "instruments")) or {}
     if _shops(cfg, c, goods, proposals, notes):
         return

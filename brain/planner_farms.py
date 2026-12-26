@@ -404,7 +404,7 @@ def _meal_drink_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     good = sup.get("good_meals")
     wanted = (isinstance(good, int) and not isinstance(good, bool)
               and good / citizens < cfg["good_meals_pd"] and unmet(s, "EatGoodMeal") >= cfg["needs_build_at"])
-    from planner_newfields import drink_for_cups
+    from planner_newfields import drink_for_cups, young_fed
     cups = drink_for_cups(s, memory, cfg)       # (0.115) drink under its target and other food to cook
     if cups:
         if ban_due(s, memory, cfg, "kitchen_drinks", banned):
@@ -419,7 +419,7 @@ def _meal_drink_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
                                   f"{meals} meals for {citizens} (the target {target}): the cooks leave drink alone "
                                   "(a barrel cooked makes 25-30 servings worth only the drink's 2-3 each, far "
                                   "from the good meal the dwarves want)", 8))
-    elif banned and meals < target * MEAL_DRINK_LIFT:
+    elif banned and meals < target * MEAL_DRINK_LIFT and not young_fed(s, cfg, True):
         proposals.append(Proposal("meal_drink", {"type": "kitchen_drinks", "ban": False},
                                   f"only {meals} meals for {citizens}: the cooks may use drink again", 3))
 
