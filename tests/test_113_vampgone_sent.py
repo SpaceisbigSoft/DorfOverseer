@@ -343,5 +343,16 @@ def _():
     assert "tally()" in (ROOT / "lua" / "ai-killers-cell.lua").read_text(encoding="utf-8")
 
 
+@test("(review) lua: his civilisation is given back when the edge step fails and when he is taken back, whatever comes of it")
+def _():
+    lua, W, step = world()
+    W.u.civ_id = 77
+    W.L.sent(W.u, True, "Inod")
+    for a in ({"step": "edge"}, {"step": "take_back"}):
+        W.site["ai-overseer/expelled"].who["9"].civ, W.u.civ_id = 77, -1
+        lua.execute("local W = ... W.env.reqscript('ai-recovery').edge_tile_near = function() return nil end W.env.reqscript('makeown').make_own = function() error('no') end", W)
+        assert not step(**a).get("ok") and W.u.civ_id == 77, (a, W.u.civ_id)
+
+
 if __name__ == "__main__":
     finish()

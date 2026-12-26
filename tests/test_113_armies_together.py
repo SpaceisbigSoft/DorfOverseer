@@ -334,5 +334,30 @@ def _():
     assert all(r[0] <= 4 and r[2] >= 8 and r[3] - r[1] < 600 for r in rows), rows
 
 
+@test("(review) lua: one who thirsts leaves the gathering: his order goes, the squad's own stay; at the end none is left")
+def _():
+    L, A, g = world(MEN + GOBLINS + "send(1) send(2)")
+    A.set(L.table(1, 2), L.table(x=6, y=4, z=5))
+    L.execute("UNITS[10].thirsty = true")
+    g.play(50, None, False)
+    count = "(function(s) local n = 0 for _, p in ipairs(SQ[s].positions) do n = n + #p.orders end return n end)"
+    assert A.report().parties[1].stage == "gather"
+    assert (L.eval(count + "(1)"), L.eval(count + "(2)")) == (7, 8), (L.eval(count + "(1)"), L.eval(count + "(2)"))
+    A.stop(True)
+    assert (L.eval(count + "(1)"), L.eval(count + "(2)")) == (0, 0)
+
+
+@test("(review) nothing on the book yet: a guard posted is on record; muster_on off: nobody is posted")
+def _():
+    s = scene()
+    for on, want in ((True, [200, 203]), (False, [])):
+        m = Memory()
+        m.ext = {}
+        props = []
+        MA.guard_rule(s, m, dict(CFG, muster_on=on), props, [])
+        assert sorted(p.action["squad_id"] for p in props) == want, (on, props)
+        assert sorted(MA.guarding(m)) == want, (on, m.ext)
+
+
 if __name__ == "__main__":
     finish()

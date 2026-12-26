@@ -63,19 +63,23 @@ function ours(o, unit_id)
     return r ~= nil and is_mine(o, r)
 end
 
-local function lift(r)
+-- r: the order of the soldier `id`. A party's orders to the gate are alike to the tick: one a comrade in his place still
+-- has on record stays (0.113 review: one who thirsted took the whole squad's off, and their records kept new ones away)
+local function lift(r, id, marks)
     local sq = df.squad.find(r.sid)
     for _, pos in ipairs(sq and sq.positions or {}) do
+        local u = muster().occupant(pos)
+        local his = u and tostring(u.id) ~= tostring(id) and marks[tostring(u.id)] or nil
         for j = #pos.orders - 1, 0, -1 do
             local o = pos.orders[j]
-            if is_mine(o, r) then pos.orders:erase(j); o:delete(); WATCH.ended = WATCH.ended + 1 end
+            if is_mine(o, r) and not (his and is_mine(o, his)) then pos.orders:erase(j); o:delete(); WATCH.ended = WATCH.ended + 1 end
         end
     end
 end
 
 function let_go(sid)
     local marks, n = U.site_get(KEY, {}), 0
-    for id, r in pairs(marks) do if not sid or r.sid == sid then lift(r); marks[id] = nil; n = n + 1 end end
+    for id, r in pairs(marks) do if not sid or r.sid == sid then lift(r, id, marks); marks[id] = nil; n = n + 1 end end
     if n > 0 then U.site_put(KEY, marks) end
     return n
 end
@@ -88,7 +92,7 @@ local function give(marks, m, t, why)
     local r = {sid = m.sid, x = t.x, y = t.y, z = t.z, year = df.global.cur_year, tick = df.global.cur_year_tick, why = why}
     marks[id] = r
     if U.site_put(KEY, marks) == false then marks[id] = old return false end
-    if old then lift(old) end
+    if old then lift(old, id, marks) end
     local o = df.squad_order_movest:new()
     o.pos.x, o.pos.y, o.pos.z, o.point_id = t.x, t.y, t.z, -1
     o.year, o.year_tick = r.year, r.tick
@@ -292,7 +296,7 @@ function look()
     end
     WATCH.parties = left
     local changed = false
-    for id, r in pairs(marks) do if not keep[id] then lift(r); marks[id] = nil; changed = true end end
+    for id, r in pairs(marks) do if not keep[id] then lift(r, id, marks); marks[id] = nil; changed = true end end
     if changed then U.site_put(KEY, marks) end
     return #left > 0
 end

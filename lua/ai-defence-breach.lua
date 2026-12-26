@@ -146,7 +146,8 @@ function GAME.first(tiles)
     if #jobs > 0 then try(function() reqscript('ai-feat-donow').want('holes', jobs, {whole = true}) end) end
     return why
 end
-function GAME.take_off(p) local b = planned_at(p); return b ~= nil and try(dfhack.buildings.deconstruct, b) ~= nil end
+function GAME.building(p) local _, j = planned_at(p); return j ~= nil and try(dfhack.job.getWorker, j) ~= nil end      -- somebody has this very wall in hand
+function GAME.take_off(p) local b = planned_at(p); return b ~= nil and try(dfhack.buildings.deconstruct, b) == true end     -- (false: it stands still)
 function GAME.halted() return try(function() return reqscript('ai-status').is_halted() end) == true end
 function GAME.bars()
     local n = 0
@@ -179,16 +180,22 @@ function hurry(d)
     if t - o.placed >= LATE then
         local gone = 0
         for _, p in ipairs(left) do
-            if o.why ~= 'building' and GAME.standing(p) == 'planned' and GAME.take_off(p) then gone = gone + 1 end
+            if GAME.standing(p) == 'planned' and not GAME.building(p) and GAME.take_off(p) then gone = gone + 1 end
         end
         o.placed, o.late = t, (o.late or 0) + 1
         GAME.save(d)
         if gone > 0 then return end                                  -- (the tile is free at the next look)
     end
-    local n = 0
+    local n, no = 0, 0
     for _, p in ipairs(left) do
         GAME.unmark(p)
-        if not GAME.standing(p) and GAME.wall(p, false) then n = n + 1 end
+        if not GAME.standing(p) then if GAME.wall(p, false) then n = n + 1 else no = no + 1 end end
+    end
+    if no > 0 and not (o.no_at and t >= o.no_at and t - o.no_at < SOON) then      -- (a tile that takes no wall: not asked for ever)
+        o.tries, o.no_at = (o.tries or 0) + 1, t
+        if o.tries >= MEND_TRIES then d.open, d.known = nil, nil end               -- (as mend: the gates' rules have it)
+        GAME.save(d)
+        if not d.open then return end
     end
     if n > 0 then o.placed = t; GAME.save(d) end
     local why = GAME.first(left)

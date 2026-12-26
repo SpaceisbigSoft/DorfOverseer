@@ -47,6 +47,7 @@ def hole():
         W.seen = {first = 0, unmark = 0, off = 0}
         W.BR.GAME.first = function(t) W.seen.first = W.seen.first + 1 return W.hold or 'nobody has come' end
         W.BR.GAME.unmark = function() W.seen.unmark = W.seen.unmark + 1 end
+        W.BR.GAME.building = function(p) return W.hold == 'building' or W.busy ~= nil and W.busy(p) end
         W.BR.GAME.halted = function() return W.halt == true end
         W.BR.GAME.take_off = function(p)
             for i, o in ipairs(W.orders) do if o.x == p.x and o.y == p.y and o.z == p.z then table.remove(W.orders, i) W.seen.off = W.seen.off + 1 return true end end
@@ -152,9 +153,13 @@ def _():
         out.why2 = env.GAME.first({{x = 1, y = 1, z = 1}})
         env.GAME.unmark({x = 1, y = 1, z = 1})
         out.off, out.none = env.GAME.take_off({x = 1, y = 1, z = 1}), env.GAME.take_off({x = 2, y = 1, z = 1})
+        out.busy = env.GAME.building({x = 1, y = 1, z = 1})
+        env.dfhack.buildings.deconstruct = function() return false end
+        out.still = env.GAME.take_off({x = 1, y = 1, z = 1})
         return out""", (ROOT / "lua" / "ai-defence-breach.lua").read_text(encoding="utf-8"))
     assert (got["class"], got.n, got.whole, got.why, got.why2, got.suspend) == ("holes", 1, True, "suspended", "building", False)
     assert got.cleared is True and got.smooth == 3 and got.off is True and got.none is False
+    assert got.busy is True and got.still is False, "a refusal of the game is no wall taken off"
     assert "holes   = {rank = 2.5" in (ROOT / "lua" / "ai-feat-donow.lua").read_text(encoding="utf-8")
 
 
@@ -183,6 +188,36 @@ def _():
     s["defence"]["breach"]["open"].update(late=1, why="nobody has come")
     acts, notes = ask()
     assert acts == [] and "nobody has come" in notes[0]
+
+
+@test("(review) two tiles, one in a mason's hands: only the other is placed anew; a tile that takes no wall is given up, not asked for ever")
+def _():
+    def two():
+        w = hole()
+        w.lua.execute("""
+            local d = W.BR.GAME.load()
+            local o = d.open.tiles[1]
+            W.one, W.two = {x = o.x, y = o.y, z = o.z}, {x = o.x, y = o.y + 40, z = o.z}
+            d.open = {x = o.x, y = o.y, z = o.z, tick = d.open.tick, tiles = {W.one, W.two}, begun = true, fast = true, placed = W.tick, why = 'nobody has come'}
+            W.BR.GAME.save(d)
+            W.orders = {{x = W.one.x, y = W.one.y, z = W.one.z}}
+            W.stand, W.asked = {}, 0
+            W.BR.GAME.standing = function(p) for _, q in ipairs(W.orders) do if q.x == p.x and q.y == p.y then return 'planned' end end end
+            W.BR.GAME.wall = function(p) W.asked = W.asked + 1 if W.nowall then return false end table.insert(W.orders, {x = p.x, y = p.y, z = p.z}) return true end
+            W.off = {}
+            local off = W.BR.GAME.take_off
+            W.BR.GAME.take_off = function(p) table.insert(W.off, p.y) return off(p) end
+            W.busy = function(p) return p.y == W.two.y end""")
+        return w
+    w = two()
+    look(w, 16)
+    assert list(w.W.off.values()) == [w.W.one.y], list(w.W.off.values())
+    w = two()
+    w.W.nowall = True
+    look(w, 6)
+    assert w.report()["breach"]["open"], "not at the first refusals"
+    look(w, 10)
+    assert not w.report()["breach"].get("open") and w.W.asked <= 12, w.W.asked
 
 
 if __name__ == "__main__":

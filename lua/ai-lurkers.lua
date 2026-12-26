@@ -431,6 +431,7 @@ function step(a, dry)
     out.was = {x = u.pos.x, y = u.pos.y, z = u.pos.z, forest = try(function() return u.flags1.forest end),
                visitor = try(function() return u.flags2.visitor end), countdown = try(function() return u.animal.leave_countdown end),
                goal = try(function() return df.unit_path_goal[u.path.goal] end)}
+    if not dry then civ(u, false) end        -- (his civilisation back whatever comes of the step: it stayed off when the edge failed)
     if a.step == 'edge' then
         local spot = edge_of(u)
         if not spot then
