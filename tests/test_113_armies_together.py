@@ -310,5 +310,29 @@ def _():
     assert r.errors == 1 and r.parties is None and r.given == r.ended, dict(r)
 
 
+# the five fights with goblins or zombies outside in the journals of 25 Dec (ev/game3): ticks from the enemy to the
+# gate as the order says, and the squads sent; each soldier within 25 tiles of where his squad was read that day
+FOUGHT = ((864, (206, 215)), (621, (203, 206)), (945, (203, 206)), (1062, (206, 214)), (1107, (203, 206)))
+
+
+@test("lua: the fights in the journals of 25 Dec again: 4 at most at the first blow as they went, a troop now, none much later")
+def _():
+    way = {203: 64, 206: 64, 214: 37, 215: 37}
+    rows = []
+    for foe, sent in FOUGHT:
+        men = "".join(f"man({q}, {q * 100 + i}, {max(1, way[q] - 25 + i * 5)}, 4) " for q in sent for i in range(7 if q == 215 else 10))
+        go = men + f"for i = 0, 4 do gob(900 + i, -{foe // 9} - i, 4) end " + "".join(f"send({q}) " for q in sent)
+        res = []
+        for together in (False, True):
+            L, A, g = world(go)
+            if together:
+                A.set(L.table(*sent), L.table(x=6, y=4, z=5))
+            t, n = g.play(4000, L.eval("{x = 0, y = 4}"), True)
+            res += [n, t]
+        rows.append(res)
+        print(f"      enemy {foe} ticks off, squads {sent}: {res[0]} together after {res[1]} ticks; as one {res[2]} after {res[3]}")
+    assert all(r[0] <= 4 and r[2] >= 8 and r[3] - r[1] < 600 for r in rows), rows
+
+
 if __name__ == "__main__":
     finish()
