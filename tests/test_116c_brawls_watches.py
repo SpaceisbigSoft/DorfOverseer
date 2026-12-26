@@ -188,7 +188,7 @@ def _():
     b, nb, _n = play(Path(OLD) / "lua" if OLD else LUA, False, 1, 50, True)
     assert a == b
     print("   reads and calls a pass:", nb // n, "->", na // n)
-    assert na < 0.5 * nb, (na, nb)
+    assert na < (0.5 if OLD else 0.6) * nb, (na, nb)      # (this code walking everything has the other savings already)
 
 
 KEPT_BASE = r"""
