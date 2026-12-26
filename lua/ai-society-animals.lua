@@ -323,12 +323,19 @@ function guard_gate(squad_ids, x, y, z, radius, dry_run)
     radius = radius or 5
     local tiles = {}
     local okw, front = pcall(function() return reqscript('ai-siege-way').fronts() end)      -- (0.114) never before a second line
-    for zz = z, z - 2, -1 do
-        for xx = x - radius, x + radius do
-            for yy = y - radius, y + radius do
-                if inside_tile(xx, yy, zz) and not (okw and front[('%d,%d,%d'):format(xx, yy, zz)]) then table.insert(tiles, xyz2pos(xx, yy, zz)) end
+    local function box(x, y, z)
+        for zz = z, z - 2, -1 do
+            for xx = x - radius, x + radius do
+                for yy = y - radius, y + radius do
+                    if inside_tile(xx, yy, zz) and not (okw and front[('%d,%d,%d'):format(xx, yy, zz)]) then table.insert(tiles, xyz2pos(xx, yy, zz)) end
+                end
             end
         end
+    end
+    box(x, y, z)
+    if #tiles == 0 and okw and next(front) ~= nil then      -- all of it lies before that line: behind its bridge then
+        local okb, p = pcall(function() return reqscript('ai-siege-way').behind_near(x, y, z, radius) end)
+        if okb and p then box(p.x, p.y, p.z) end
     end
     if #tiles == 0 then return {ok = false, rejected = true, error = 'no inside floor near the gate to hold'} end
     if dry_run then return {ok = true, dry_run = true, tiles = #tiles} end

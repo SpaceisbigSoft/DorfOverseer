@@ -925,7 +925,7 @@ end
 function free_bones(limit, in_stacks)
     local n, units = 0, 0            -- (0.114) in_stacks: the bones in those stacks (nil: unread); a job takes one of them
     local ok, list = pcall(function() return df.global.world.items.other.CORPSEPIECE end)
-    if not ok or not list then return 0 end
+    if not ok or not list then return not in_stacks and 0 or nil end
     for _, item in ipairs(list) do
         if limit and n >= limit then break end
         local f = item.flags

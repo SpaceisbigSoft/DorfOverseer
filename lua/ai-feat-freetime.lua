@@ -201,6 +201,7 @@ function free_days(a)
     for _ in pairs(d.list) do have = have + 1 end
     if most == 0 then
         if have == 0 then return no('nobody is on free days') end
+        if not a.dry_run then d.pray = nil end      -- (no free days to wait for: `prays_first` keeps nobody out of the tavern)
         if not a.dry_run and not guard_saved(d, now, 'called back', true) then return {ok = false, error = 'could not save it with the fort'} end
         return {ok = true, released = have, members = 0, dry_run = a.dry_run or nil}
     end
@@ -280,7 +281,7 @@ function kind_of(u)
     return KINDS[name] or name:find('^StoreItem') and 'haul' or name:find('^Carve') and 'dig' or 'work'
 end
 
-LOOKS = LOOKS or nil                 -- {at, groups = {[group] = {n, [kind] = n}}, prayed = {[group] = n}}
+LOOKS = LOOKS or nil                 -- {at, last = tick of the last look, groups = {[group] = {n, [kind] = n}}, prayed = {[group] = n}}
 FAITH = FAITH or {}                  -- {['unit:god'] = his need's focus at the last look}
 RISE = 100                           -- (a prayer sets it back to 400; between prayers it only falls)
 TOLD = TOLD or nil
@@ -302,7 +303,8 @@ local function faith(u, seen)
 end
 
 local function look(d, now)
-    if LOOKS and (now < LOOKS.at or now - LOOKS.at > 2 * WEEK) then LOOKS, TOLD = nil, nil end
+    -- (an earlier save, another fort: the needs of the last look are no measure for this one)
+    if LOOKS and (now < (LOOKS.last or LOOKS.at) or now - LOOKS.at > 2 * WEEK) then LOOKS, TOLD, FAITH = nil, nil, {} end
     if LOOKS and now - LOOKS.at >= WEEK then
         TOLD = {at = now, days = (now - LOOKS.at) // DAY}
         for g, r in pairs(LOOKS.groups) do
@@ -312,10 +314,11 @@ local function look(d, now)
         end
         TOLD.prayer = {}
         for g, r in pairs(LOOKS.faith or {}) do TOLD.prayer[g] = {men = r.men, bad = r.bad, prayed = LOOKS.prayed[g] or 0} end
+        for g, n in pairs(LOOKS.prayed) do TOLD.prayer[g] = TOLD.prayer[g] or {men = 0, bad = 0, prayed = n} end    -- (nobody in it at the last look)
         LOOKS = nil
     end
     LOOKS = LOOKS or {at = now, groups = {}, prayed = {}}
-    LOOKS.prayed = LOOKS.prayed or {}
+    LOOKS.prayed, LOOKS.last = LOOKS.prayed or {}, now
     local rests, seen, now_faith = {}, {}, {}
     for _, u in ipairs(GAME.units()) do
         if dfhack.units.isAdult(u) then
