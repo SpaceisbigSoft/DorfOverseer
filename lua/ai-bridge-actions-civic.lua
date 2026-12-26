@@ -192,7 +192,7 @@ end
 function act_give_trinkets(a)
     local n = whole_number(a.max) or 10
     if n < 1 or n > 50 then return reject('give_trinkets needs max 1-50') end
-    return reqscript('ai-society').give_trinkets(n, a.dry_run == true)
+    return reqscript('ai-society').give_trinkets(n, a.dry_run == true, whole_number(a.unit_id))
 end
 
 -- (0.104.168) One bedroom per household (a couple in two keeps the better,

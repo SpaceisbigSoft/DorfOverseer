@@ -149,7 +149,10 @@ end
 function idle_crafting_status()
     local d = ic_state()
     local n = 0
-    for _ in pairs(type(d.allowed) == 'table' and d.allowed or {}) do n = n + 1 end
+    for id in pairs(type(d.allowed) == 'table' and d.allowed or {}) do      -- (0.118) those that stand: one taken down held a new one's place
+        local ok, b = pcall(function() return df.building.find(tonumber(id)) end)
+        if not ok or b then n = n + 1 end
+    end
     return {enabled = d.enabled == true, workshops = n}
 end
 
@@ -169,16 +172,23 @@ function idle_crafting(dry_run)
         end)
         if okt and is and d.allowed[tostring(b.id)] == nil then table.insert(picks, b) end
     end
-    if #picks == 0 then return {ok = false, rejected = true, error = 'no Craftsdwarf\'s workshop free for it'} end
-    local pick = picks[1]
+    -- (0.118) switched off with its workshops still on record: it starts again
+    if #picks == 0 and (d.enabled == true or next(d.allowed) == nil) then return {ok = false, rejected = true, error = 'no Craftsdwarf\'s workshop free for it'} end
+    local pick = picks[1] or {}
     if dry_run then return {ok = true, dry_run = true, workshop = pick.id, workshops = #picks} end
+    local was = {enabled = d.enabled, allowed = {}}
+    for k, v in pairs(d.allowed) do was.allowed[k] = v end
+    local function failed(why)                 -- (0.118) not started: not on record as if it were, or nobody asks again
+        dfhack.persistent.saveSiteData(IC_KEY, was)
+        return {ok = false, error = why}
+    end
     for _, b in ipairs(picks) do d.allowed[tostring(b.id)] = -1 end
     d.enabled = true
     dfhack.persistent.saveSiteData(IC_KEY, d)
     local handler = dfhack.onStateChange[IC_KEY]
-    if not handler then return {ok = false, error = 'idle-crafting is not loaded'} end
+    if not handler then return failed('idle-crafting is not loaded') end
     local okh, err = pcall(handler, SC_MAP_LOADED)
-    if not okh then return {ok = false, error = 'idle-crafting did not start: ' .. tostring(err):sub(1, 160)} end
+    if not okh then return failed('idle-crafting did not start: ' .. tostring(err):sub(1, 160)) end
     return {ok = true, workshop = pick.id, added = #picks}
 end
 
@@ -982,7 +992,7 @@ end
 -- Up to `max` dwarves who badly want something get a trinket each (most
 -- distracted first; to each the most valuable one they like, else the most
 -- valuable left).
-function give_trinkets(max, dry_run)
+function give_trinkets(max, dry_run, first)      -- first: (0.118) the unit it is asked for, before all others
     local wanting = {}
     -- (residents too: the fort's poets and bards count in the needs report,
     -- and getCitizens(true) left them out: "nobody wants" while 16 did)
@@ -992,7 +1002,10 @@ function give_trinkets(max, dry_run)
             table.insert(wanting, {u = u, nd = nd})
         end
     end
-    table.sort(wanting, function(a, b) return a.nd.focus_level < b.nd.focus_level end)
+    table.sort(wanting, function(a, b)
+        if (a.u.id == first) ~= (b.u.id == first) then return a.u.id == first end
+        return a.nd.focus_level < b.nd.focus_level
+    end)
     if #wanting == 0 then return {ok = false, rejected = true, error = 'nobody wants something to own'} end
     local items = free_trinkets(200)
     table.sort(items, function(a, b) return dfhack.items.getValue(a) > dfhack.items.getValue(b) end)
@@ -1002,7 +1015,7 @@ function give_trinkets(max, dry_run)
     end
     local n = math.min(max or 10, #wanting, #items)
     if dry_run then return {ok = true, dry_run = true, would_give = n, wanting = #wanting, trinkets = #items} end
-    local given, liked = 0, 0
+    local given, liked, to = 0, 0, {}
     for i = 1, n do
         local w, pick = wanting[i], 1
         for j, item in ipairs(items) do
@@ -1013,10 +1026,11 @@ function give_trinkets(max, dry_run)
         if okg and r ~= false then
             w.nd.focus_level = math.max(w.nd.focus_level, SATISFIED_FOCUS)
             given = given + 1
+            table.insert(to, w.u.id)
             if pick > 1 or likes(w.u, item) then liked = liked + 1 end
         end
     end
-    return {ok = given > 0, given = given, liked = liked, wanting = #wanting, trinkets_left = #items,
+    return {ok = given > 0, given = given, to = #to > 0 and to or nil, liked = liked, wanting = #wanting, trinkets_left = #items,
             error = given == 0 and 'the game took no trinket' or nil}
 end
 

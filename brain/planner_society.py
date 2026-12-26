@@ -403,7 +403,7 @@ def _recreation_rule(s: dict, cfg: dict, worst: list, proposals: list | None, me
         if wide and not fighting:
             cap = max(cap, min(30, citizens // 5))      # (0.105.51) a fifth of the fort at most
         if small:
-            cap = max(1, min(cap, citizens // 4))
+            cap = max(1, min(cap, citizens // 4) - friends)      # (0.118) a quarter with the friends' places, not beside them
         action = {"type": "recreation", "max": cap,
                   "days": cfg["recreation_days"]}
         if wide:
@@ -613,7 +613,7 @@ def _need_care(s: dict, cfg: dict, x: dict, near: bool, proposals: list, memory=
             if isinstance(nd.get("trinkets"), int) and nd["trinkets"] > 0 and "give_trinkets" not in kinds \
                     and player_rules(s).get("give_trinkets", True) \
                     and (need == "AcquireObject" or "AcquireObject" in _l(x.get("unmet"))):
-                p = Proposal("stress_care", {"type": "give_trinkets", "max": 3},
+                p = Proposal("stress_care", {"type": "give_trinkets", "max": 3, "unit_id": x["id"]},
                              f"{who}, missing something of their own most: give out trinkets", pri)
         elif need == "CraftObject":
             ic = _d(nd.get("idle_crafting"))
@@ -727,7 +727,8 @@ def _booze_variety_rule(s: dict, memory, cfg: dict, proposals: list, notes: list
     brewed one crop. Drinks of more kinds: fruit brewed (another drink than
     the plants'), and the AI's own farm plots set to grow a second brewable
     crop the fort has seeds of (set_farm_crops variety)."""
-    n = _cause_citizens(s, "SameBooze")
+    n = _d(_d(s.get("needs")).get("stress_causes")).get("same_booze")      # (0.118) counted apart: the list keeps the 15 worst
+    n = n if isinstance(n, int) and not isinstance(n, bool) else _cause_citizens(s, "SameBooze")
     citizens = max(1, int(_d(s.get("dwarves")).get("total") or 1))
     if n < max(cfg["booze_variety_min"], citizens * cfg["booze_variety_share"]):
         return
@@ -1084,7 +1085,7 @@ def _needs_rules(s: dict, cfg: dict, proposals: list, rules_: dict | None = None
     craft = unmet(s, "CraftObject")
     shops = nd.get("craft_shops")
     if (craft >= cfg["needs_note_at"] and _has_shop(b, "Craftsdwarfs") and nd.get("idle_crafting") is not None
-            and (not ic.get("workshops") or (isinstance(shops, int) and ic.get("workshops", 0) < shops))):
+            and (not ic.get("workshops") or ic.get("enabled") is False or (isinstance(shops, int) and ic.get("workshops", 0) < shops))):
         proposals.append(Proposal("needs_craft", {"type": "idle_crafting"},
                                   f"{craft} dwarves are distracted for want of making something: "
                                   "let idle dwarves craft for themselves at every Craftsdwarf's workshop", 5))

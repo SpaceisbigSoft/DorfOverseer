@@ -215,7 +215,8 @@ local function entrance_shut(e, live, dgroups)
         local ok, shut = pcall(function()
             local b = df.building.find(g.id)
             if not b then return false end
-            if destroyer_at(b, dgroups) then return false end
+            -- (0.118) a bridge that is up is a wall: nothing breaks it, whoever stands before it
+            if not (g.kind == 'bridge' and gate_shut(g, b, live)) and destroyer_at(b, dgroups) then return false end
             return gate_shut(g, b, live)
         end)
         if not ok or not shut then return false end
@@ -611,6 +612,9 @@ function shelter_for_keep_in(force)
         local okb, blocks = pcall(function() return #dfhack.burrows.listBlocks(b) end)
         if t and okn and now and now >= t and now - t < SHELTER_REDRAW_TICKS and okb and blocks > 0
                 and tonumber(last.tiles) then
+            if tonumber(last.dry) and now >= last.dry and now - last.dry < SHELTER_REDRAW_TICKS then
+                return {tiles = tonumber(last.tiles), no_water = true, redrawn = false}
+            end
             return {tiles = tonumber(last.tiles), no_water = last.no_water or nil,
                     drink_short = last.drink_short or nil, redrawn = false}
         end
@@ -618,14 +622,22 @@ function shelter_for_keep_in(force)
     -- (r9) the tiles before, put back when the redraw finds none or fails
     -- (the shelter is the alarm's burrow too)
     local snap = shelter_snapshot(b)
-    local okd, n, info = pcall(function()
-        dfhack.burrows.clearTiles(b)
-        return fill_shelter(b, picked_levels())
-    end)
+    -- (0.118) as the alarm draws it: the whole fort where the pick has no water
+    local okd, n, info = pcall(refresh_fill, b)
     if not okd or (tonumber(n) or 0) == 0 then
         shelter_restore(b, snap)
         if not okd then error(n, 0) end
         return {tiles = 0, redrawn = false}
+    end
+    -- (0.118) dry all the same: the one before put back and its stamp left as it was. The dry one stood as the alarm's
+    -- shelter for the next day, with nothing drawn anew
+    if type(info) == 'table' and info.no_water and (snap and #snap or 0) > 0 then
+        shelter_restore(b, snap)
+        pcall(function()
+            local last = U.site_get(SHELTER_DRAWN_KEY, {})
+            if type(last) == 'table' and tonumber(last.tick) then last.dry = U.abs_tick(); U.site_put(SHELTER_DRAWN_KEY, last) end
+        end)
+        return {tiles = n, no_water = true, redrawn = false}
     end
     local okc, cut_tiles = pcall(cover_cut_off, b)            -- (0.105.52)
     if okc and tonumber(cut_tiles) then n = (n or 0) + cut_tiles end
@@ -750,6 +762,36 @@ function cover_cut_off(b)
             groups[g] = true
         end
     end
+    -- (0.118) A part of the fort cut off by a gate, with some of the shelter in it but no drink: the same help. It counted as
+    -- covered by its tiles alone, and the fort's sum of drink said nothing of who can walk to it
+    local ok2 = pcall(function()
+        local mine, n = {}, 0
+        for _, u in ipairs(row) do
+            local g = dfhack.maps.getWalkableGroup(xyz2pos(u.pos.x, u.pos.y, u.pos.z))
+            if g and g > 0 and groups[g] and not mine[g] and not called(u) then mine[g] = u.pos; n = n + 1 end
+        end
+        if n < 2 then return end                 -- (all in one part: the shelter's own water test is about them)
+        if spots == nil then local oks, sp = pcall(drink_and_wells); spots = oks and sp or false end
+        if not spots then return end
+        local wet = {}
+        for k in pairs(spots) do
+            local x, y, z = tostring(k):match('^(%-?%d+),(%-?%d+),(%-?%d+)$')
+            x, y, z = tonumber(x), tonumber(y), tonumber(z)
+            for dy = -1, x and 1 or -2 do for dx = -1, 1 do
+                local p = xyz2pos(x + dx, y + dy, z)
+                local g = dfhack.maps.isValidTilePos(p) and dfhack.maps.getWalkableGroup(p) or 0
+                if g > 0 and mine[g] and dfhack.burrows.isAssignedTile(b, p) then wet[g] = true end
+            end end
+        end
+        for g, pos in pairs(mine) do
+            if not wet[g] then
+                local k, m = reqscript('ai-society-burrows').cut_off_drink(b, pos, g, -1, spots)
+                how[k] = (how[k] or 0) + 1
+                added = added + (tonumber(m) or 0)
+            end
+        end
+    end)
+    if not ok2 then how.unread = (how.unread or 0) + 1 end
     return added, people, how
 end
 
@@ -835,7 +877,7 @@ function refresh_shelter()
                     or 'the redraw failed: ' .. tostring(n):sub(1, 120)}
     end
     local okc, cut_tiles, cut_people, cut_how = pcall(cover_cut_off, b)
-    if okc and (cut_people or 0) > 0 then n = n + (cut_tiles or 0) end
+    if okc and (tonumber(cut_tiles) or 0) > 0 then n = n + cut_tiles end
     shelter_drawn(n, info)
     local r = shelter_result({refreshed = true, tiles = n, blocks_before = before}, info)
     if widened then r.widened_for_drink = true end

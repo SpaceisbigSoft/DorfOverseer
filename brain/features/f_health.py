@@ -31,6 +31,7 @@ CONFIG = {
     "health_people_soldier_on": True,        # who stays unhappy in a squad for half a year goes home, one a month
     "health_people_plain_on": True,          # no recreation burrow for the plain unhappy
     "health_moves_on": True,          # (0.114) who rose or fell within a week and what he felt: journal, ranking (planner_minds_moves; changes nothing)
+    "health_worn_on": True,           # (0.118) a soldier one fight broke, or whom the squad's life wears down, goes home before he is miserable (planner_minds_worn)
     "health_pick_on": True, "health_pick_max": 2,       # (0.118) the very unhappy get places in the digging crew (planner_minds_pick)
     "minds_pick_cooldown_ticks": TICKS_PER_DAY,
     "health_children_on": True,       # (0.115) children off the chores that show them the dead, more by Welfare (planner_children)
@@ -373,6 +374,8 @@ def note_cycle(s, memory, cfg) -> list:
         lines += MP.journal(s, memory)
     import planner_minds_moves as MM
     moves = MM.note(s, memory, cfg)
+    import planner_minds_worn
+    planner_minds_worn.note(s, memory, cfg)
     if health_on(cfg, "health_care_on"):
         for r in CE.judge(book.setdefault("care", {}), s, now):
             lines.append(r)
@@ -398,6 +401,8 @@ def record(action, reply, memory, now) -> None:
     planner_stress_years.record(a, memory, now)
     import planner_people_effect
     planner_people_effect.record(a, r, memory, now)
+    import planner_minds_worn
+    planner_minds_worn.record(a, memory, now)
     import planner_minds_pick
     planner_minds_pick.record(a, memory, now)
     if a.get("type") in ("thirst_patient", "patient_water"):

@@ -76,6 +76,10 @@ function stress_release(a)
     if not why and (math.tointeger(a.stuck) or 0) >= 84 and okc and type(cat) == 'number' and cat <= 2 then
         why = ('unhappy in a squad for %d days'):format(a.stuck)
     end
+    -- (0.118) one fight broke him, or the squad wears him down (brain/planner_minds_worn.py): DF's 'unhappy', or not content any more
+    if not why and okc and type(cat) == 'number' then
+        if a.worn == 'fight' and cat <= 2 then why = 'unhappy since a fight' elseif a.worn == 'needs' and cat <= 3 then why = 'worn down in the squad' end
+    end
     if not why then return no('not near breaking') end
     local sq = df.squad.find(u.military.squad_id)
     if not sq then return no('their squad could not be read') end

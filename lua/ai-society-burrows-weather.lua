@@ -57,6 +57,12 @@ local function wk_burrows(u, bid)
     return mine, other
 end
 
+-- (0.118) Why a member may not stay (nil: he may): each was looked at when he went in and never again. A killer found since
+-- had a second burrow and could leave his cell by it, a man drafted since stayed in, a mood's workshop may lie outside.
+local function wk_out(u)
+    return killer_held(u) and 'a held killer' or wk_soldier(u) and 'a soldier now' or in_mood(u) and 'a mood' or nil
+end
+
 function weather_keep_in(on, dry_run, txt)
     local d = wk_state()
     local b = S.find_burrow(S.SHELTER_NAME)
@@ -118,7 +124,7 @@ function weather_keep_in(on, dry_run, txt)
             if out_t then d.out[id] = nil end
             local mine, other = wk_burrows(u, b.id)
             -- (0.105.97) and never a held killer: a second burrow lets them out of their cell
-            if mine or other or wk_soldier(u) or killer_held(u) or rec_dry(u) then      -- (0.117) nor a thirsty one: his day out may be over before he drank
+            if mine or other or wk_out(u) or rec_dry(u) then      -- (0.117) nor a thirsty one: his day out may be over before he drank
                 skipped = skipped + 1        -- the player's own member, another burrow's, a soldier, one who must drink or eat first
             elseif dry_run then
                 added = added + 1
@@ -126,6 +132,9 @@ function weather_keep_in(on, dry_run, txt)
                 d.members[id] = true
                 added = added + 1
             end
+        elseif wk_out(u) and not dry_run and pcall(dfhack.burrows.setAssignedUnit, b, u, false) then
+            d.members[id] = nil
+            gone = gone + 1
         end
     end
     for id in pairs(d.members) do
@@ -177,6 +186,10 @@ function weather_keep_in_status(txt)
             n = n - 1
             local okt, nm = pcall(function() return (txt or tostring)(dfhack.units.getReadableName(u)) end)
             table.insert(released, okt and nm or id)
+        elseif u and wk_out(u) and pcall(dfhack.burrows.setAssignedUnit, b, u, false) then      -- (0.118)
+            d.members[id] = nil
+            n = n - 1
+            table.insert(released, U.name_of(u, txt) .. ' (' .. wk_out(u) .. ')')
         end
     end
     if #released > 0 then U.site_put(WEATHER_KEEP_KEY, d) end

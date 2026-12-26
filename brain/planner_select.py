@@ -128,6 +128,12 @@ def free_squad_for(p: Proposal, claimed: dict, state: dict, cfg: dict, proposed:
     return stand_in(state, free, [rows[i] for i in _l(a.get("kill")) if i in rows], cfg, memory)
 
 
+def _let_out(state: dict, p: Proposal) -> bool:
+    """(0.118) The recreation burrow emptied for a threat: at once. Its week between two fillings held that back too."""
+    n = _d(_d(state.get("society")).get("recreation")).get("members")
+    return p.rule == "recreation" and p.action.get("release") is True and isinstance(n, int) and n > 0
+
+
 def select(proposals: list[Proposal], state: dict, memory: Memory,
            cfg: dict = PLANNER_CONFIG) -> tuple[list[Proposal], list[str]]:
     """Apply the limits. Returns (allowed, held back with reasons)."""
@@ -252,7 +258,7 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             last = memory.last_fired.get(cooldown_key(p))      # (v35 fix) per entrance for "stranded"
             cooldown = cfg.get(COOLDOWN_KEYS.get(p.rule, f"{p.rule}_cooldown_ticks"), cfg["rule_cooldown_ticks"])
             if (p.rule not in NO_COOLDOWN and last is not None and not (st_ and st_["mode"] == "raise")
-                    and 0 <= now - last < cooldown):
+                    and 0 <= now - last < cooldown and not _let_out(state, p)):
                 held.append(f"{p.rule}: waiting for its cooldown")
                 continue
             if p.rule in LABOR_CAPS and p.action.get("type") == "assign_labor":

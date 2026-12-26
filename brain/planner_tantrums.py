@@ -383,6 +383,8 @@ def _hospital_guard_rule(s: dict, memory, cfg: dict, proposals: list, notes: lis
                else "enemies can reach the dwarves" if enemies
                else f"no tantrum loose for {cfg['hospital_guard_hold_ticks'] // TICKS_PER_DAY} day(s)" if quiet
                else f"{q.get('parched')} of its soldiers are thirsty or hungry" if int(q.get("parched") or 0)
+               else "one of its soldiers is very unhappy, in a tantrum or in a mood" if q.get("members") and not q.get("calm")      # (0.118)
+               else "one of its soldiers is wounded" if q.get("wounded")
                else f"on guard {cfg['hospital_guard_max_days']} days" if isinstance(since, int)
                and now - since >= cfg["hospital_guard_max_days"] * TICKS_PER_DAY
                else None)
@@ -430,6 +432,13 @@ def chronic_cases(s: dict, cfg: dict) -> list:
     return rows
 
 
+def _craft_wanted(nd: dict) -> bool:
+    """(0.118) Is there a Craftsdwarf's workshop the idle may not use yet? (Asked all the same, it was refused each time.)"""
+    ic, shops = _d(nd.get("idle_crafting")), nd.get("craft_shops")
+    n = ic.get("workshops")
+    return not n or ic.get("enabled") is False or not isinstance(shops, int) or n < shops
+
+
 def chronic_need_actions(s: dict, cfg: dict, r: dict) -> list:
     """[(need, action, words, is_order)]: what the AI's existing actions can
     do for this dwarf's own unmet needs (their order), and a bedroom of their
@@ -441,7 +450,7 @@ def chronic_need_actions(s: dict, cfg: dict, r: dict) -> list:
         if need == "EatGoodMeal" and _has_shop(b, "Kitchen") and not queued(s, {"prepare_lavish_meal"}):
             out.append((need, {"type": "work_order", "recipe": "prepare_lavish_meal", "amount": 5},
                         "cook lavish meals", True))
-        elif need == "CraftObject" and _has_shop(b, "Craftsdwarfs"):
+        elif need == "CraftObject" and _has_shop(b, "Craftsdwarfs") and _craft_wanted(nd):
             out.append((need, {"type": "idle_crafting"}, "let idle dwarves craft at the Craftsdwarf's workshops", False))
         elif need in ("AcquireObject", "BeExtravagant") and int(nd.get("trinkets") or 0) > 0:
             # (0.105.94) give_trinkets reaches only those wanting AcquireObject
@@ -450,13 +459,13 @@ def chronic_need_actions(s: dict, cfg: dict, r: dict) -> list:
             # wasn't wanting); BeExtravagant alone is left to the jewellery orders
             # (verifier) AcquireObject's own entry serves both: one entry, not twice the weight
             if need == "AcquireObject":
-                out.append((need, {"type": "give_trinkets", "max": 5}, "give out trinkets", False))
+                out.append((need, {"type": "give_trinkets", "max": 5, "unit_id": r["id"]}, "give out trinkets", False))
         elif need in ("BeWithFriends", "Socialize", "MakeMerry"):      # (0.116) DF's name for it: "MakeMerriment" never came
             from planner_locations import zone_has_chairs     # (item39) local: no import cycle
             zones = [z for e in _l(_d(s.get("locations")).get("list")) if isinstance(e, dict)
                      and e.get("type") == "INN_TAVERN" for z in _l(e.get("zones"))
                      if isinstance(z, int) and zone_has_chairs(e, z)]      # (item39)
-            if zones:
+            if zones and not any(a[1]["type"] == "pair_chairs" for a in out):      # (0.118) one turn, not one a need
                 out.append((need, {"type": "pair_chairs", "zones": zones[:6], "max": 5},
                             "a chair beside each lone chair in the tavern (dwarves talk with those beside them)", False))
     free_bed = int(_d(_d(s.get("noble_rooms")).get("free")).get("bedroom") or 0)
@@ -497,7 +506,8 @@ def _convict_blockers(s: dict, cfg: dict, r: dict) -> list:
     # (item21) D, 25 Nov 07:21: Gulfcopper convicted, beaten to death by the sheriff a minute later
     # (BeatCriminal, suffocated): only while the fight watcher spares DF's beatings
     fights = _d(s.get("fights"))
-    if "armed" in fights and not (fights.get("armed") is True and fights.get("spare_beatings") is True):
+    if not (      # (0.118) an unread watcher spares nobody either
+            fights.get("armed") is True and fights.get("spare_beatings") is True):
         out.append("DF's beating could kill them (the fight watcher is not sparing beatings)")
     if _free_chains(s) <= 0:
         out.append("no free jail chain")
@@ -571,7 +581,8 @@ def _chronic_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
     k = cfg["chronic_tantrums"]
     last_resort = ""
     if (year >= cfg["chronic_convict_tantrums"] and len(ticks) >= k
-            and now - ticks[k - 1] >= cfg["chronic_convict_after_days"] * TICKS_PER_DAY):
+            and now - ticks[k - 1] >= cfg["chronic_convict_after_days"] * TICKS_PER_DAY
+            and now - ticks[-1] < cfg["chronic_convict_after_days"] * TICKS_PER_DAY):      # (0.118) and still at it: none for so long is mended
         why_not = _convict_blockers(s, cfg, r)
         if why_not:
             last_resort = f"; no conviction ({', '.join(why_not)})"
