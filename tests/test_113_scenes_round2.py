@@ -187,7 +187,7 @@ def _():
 
 @test("found: 23 drinks for 24 dwarves are not one each")
 def _():
-    r = {"buildings": {}, "stocks": {"drink": 23, "meat": 24}, "dwarves": {"total": 24}}
+    r = {"buildings": {}, "stocks": {**dict.fromkeys(FO.EATEN, 0), "drink": 23, "meat": 24}, "dwarves": {"total": 24}}
     got = FO.read(r)
     assert got["drink"] == 0.9 and got["food"] == 1.0, got
 

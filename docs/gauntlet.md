@@ -143,3 +143,38 @@ row end the game.
 - Does the hole of `breach` count as a way in for DF's paths, and does the fort's own watch find it? (0.112: the scene keeps the gates shut until then, a day at most.)
 - Do the drowsy of `thief_night` go to bed within two days, so that 15% sleep at once?
 - Does a siege go on after a save and a load?
+
+## What each scene of ai-scenario-scenes stages
+
+(moved out of the head of `lua/ai-scenario-scenes.lua` in 0.117, for its size)
+
+```text
+stage(op, args, dry, T):
+  shut_out  {count = 5, out = 2}   the first game's fault (25 Dec) as a scene: every surface gate shut, `out` soldiers
+                of one squad outside, `count` goblins FOE_MIN-FOE_MAX tiles from them, the rest of the army inside
+  breach    {count = 5}   goblins at the map's edge; once the fort's own watch has them, every surface gate is shut (by the
+                scene, where the fort leaves them open for its squads) and a hole is opened beside none of them; the gates are
+                the fort's again when it is found, or after HOLE_HOLD. Goblins dead before the hole: others come
+  refuge    {race}        a beast that breaks buildings, near an open gate; once those who hide are in the refuge (or after
+                HIDE_MAX) it is set down inside the fort; KEEP ticks after the bridge is up it is taken off the map. (0.113)
+                It is kept out of the soldiers' reach: the refuge decides, not they
+  line      {count = 5}   goblins at the map's edge; taken off once the second line's bridge has been up for HOLD ticks
+  reserve   {beasts = {'filling', 'wall'}}   nothing at first: the AI builds its water reserve (ai-lake-cistern), written down;
+                beasts: at the beginning of each of these stages a forgotten beast near the lake, coming on
+  reserve_after {what = 'destroyer' | 'low'}   the reserve stands: a breaker of buildings in its lake; or the room let down to 2/7
+  held      {}            read only: what is held in this fort, by the game's own fields alone (the way back's judge)
+
+(0.113) THE DANGER THAT LASTS. Four games gave no verdict: soldiers killed the staged minotaur in 0.2-1.1 days, before
+the bridge or the stores were needed. So this beast is kept out of everybody's reach and whole: with one of the fort's
+own within OFF_MIN tiles it is set down elsewhere (outside first, inside the fort once those who hide are in), its
+wounds are healed, one killed all the same is followed by another. What is left to decide is the refuge: its bridge up
+for KEEP ticks, and everybody in it, made thirsty and hungry as they came, drinks and eats from its own piles.
+
+(0.115) The refuge's bridge has two reasons to go up: all who hide are in, or a danger is close (ai-defence-works,
+NEAR_BRIDGE). The beast was kept FAR_MIN away until it was up, so with three of 47 still out it had neither. After PRESS
+ticks it is set down as near as the second asks, and again when it walks off or nearer than PRESS_MIN.
+(0.115 review) Never within OFF_MIN of one of the fort's own still on the way: then it waits (`waited`, at most WAIT_MAX),
+and that time is not the bridge's (scenario_scenes _bridge). near_ticks: how long the bridge had its reason.
+(0.116) The squads stand before that very bridge while the refuge is in use (planner_shelter _refuge_choke), so a place 12
+tiles from every one of them may never come: after EASE_AFTER ticks of waiting a soldier may be MEN_MIN near, a civilian never.
+```
