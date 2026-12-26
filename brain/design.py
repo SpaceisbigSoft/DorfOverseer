@@ -570,7 +570,7 @@ def lines(history) -> list[str]:
         out.append("Shape: " + ", ".join(shape))
     m = lang.get("materials") or {}
     mat = [f"{m['palette']} stone" if m.get("palette") else None,
-           f"signature {m['signature']}" if m.get("signature") else None,
+           f"signature {str(m['signature']).split(':')[-1].replace('_', ' ').lower()}" if m.get("signature") else None,
            "block floors" if m.get("blocks") else None,
            ", ".join(f"{k.lower()}s {v}" for k, v in (m.get("by_kind") or {}).items()) or None]
     mat = [x for x in mat if x]

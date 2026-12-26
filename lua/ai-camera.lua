@@ -98,7 +98,7 @@ local function fresh()
             scene_at = 0, slow_at = 0, art_n = nil, proj = nil, spouse = nil, legend = nil, nobles = nil,
             bad = {}, seen_act = {}, brain = {districts = {}, news = {}},
             run = os.time(), seq = 0, log = {}, moved_at = 0, fight_from = 0, rest_at = 0, blood_at = 0,
-            taste = {}, known = nil, legend_at = -math.huge, legends_more = 0, slew = {}, made = {}, restored = false}
+            taste = {}, known = nil, folk = {}, legend_at = -math.huge, legends_more = 0, slew = {}, made = {}, restored = false}
 end
 CAM = CAM or fresh()
 -- (0.104.90) a reload keeps the running camera's state: add what's new to it
@@ -109,7 +109,7 @@ dfhack.onStateChange[KEY] = function(sc)
         if CAM.timer then pcall(dfhack.timeout_active, CAM.timer, nil) end
         local brain = CAM.brain
         CAM = fresh()
-        CAM.brain = brain
+        CAM.brain.director, CAM.brain.taste = brain.director, brain.taste      -- (0.118) not the last fort's districts, works and cast
         pcall(function()                                     -- (0.106) hooked again by ensure()
             eventful.onUnitDeath[KEY], eventful.onUnitNewActive[KEY] = nil, nil
         end)
@@ -311,14 +311,6 @@ function district_of(z)
     end
 end
 
-local function news_for(word)
-    word = tostring(word or ''):lower()
-    if word == '' then return nil end
-    for _, s in ipairs(CAM.brain.news or {}) do
-        if s:lower():find(word, 1, true) then return s end
-    end
-end
-
 -- Events ------------------------------------------------------------------------
 
 function add_event(ev)
@@ -357,12 +349,18 @@ local function is_beast(u)
     return okm and m and 'A great beast' or nil
 end
 
+-- (0.118) one of the fort's own back on the map: seen here before, or a holder of one of its offices
+local function home_again(u)
+    if (CAM.folk or {})[u.id] then return true end
+    local ok, ps = pcall(dfhack.units.getNoblePositions, u)
+    return ok and ps ~= nil and #ps > 0
+end
+
 local function hook_events()
     if CAM.hooked then return end
-    pcall(function()
-        eventful.enableEvent(eventful.eventType.UNIT_DEATH, 10)
-        eventful.enableEvent(eventful.eventType.UNIT_NEW_ACTIVE, 50)
-    end)
+    -- (0.118) each on its own, and asked again at the next look when one failed
+    local okD = pcall(function() eventful.enableEvent(eventful.eventType.UNIT_DEATH, 10) end)
+    local okA = pcall(function() eventful.enableEvent(eventful.eventType.UNIT_NEW_ACTIVE, 50) end)
     -- (0.106) nothing is noted while the camera is off (the AI halted, no keeper)
     eventful.onUnitDeath[KEY] = function(id)
         if CAM.mode == 'off' or not dfhack.isMapLoaded() then return end
@@ -418,12 +416,18 @@ local function hook_events()
         elseif U.isCitizen(u, true) and is(U.isBaby) then
             add_event({x = p.x, y = p.y, z = p.z, prio = 50, kind = 'event', key = 'birth' .. id, cat = 'birth',
                        label = 'A birth'})
+        elseif U.isCitizen(u, true) and home_again(u) then
+            -- (0.118) five homecomings of the messenger were "Migrants arrive" (War-hold, 0.115); a squad's is the taste's own story
+            if not (taste() and u.military and (u.military.squad_id or -1) >= 0) then
+                add_event({x = p.x, y = p.y, z = p.z, prio = 55, kind = 'event', key = 'home' .. id, cat = 'home',
+                           unit = id, label = short_name(u) .. ' comes home', sub = 'back from outside the map'})
+            end
         elseif U.isCitizen(u, true) then
             add_event({x = p.x, y = p.y, z = p.z, prio = 55, kind = 'event', key = 'migrants', cat = 'migrants',
                        unit = id, label = 'Migrants arrive'})
         end
     end
-    CAM.hooked = true
+    CAM.hooked = okD and okA
 end
 
 -- Dangers near citizens: the fight with the most citizens about it.
@@ -518,7 +522,7 @@ function find_insane()
     for _, u in ipairs(all) do
         local ok, m = pcall(function() return df.mood_type[u.mood] end)
         local what = ok and INSANE[m] or nil
-        if what and not CAM.bad[u.id] then
+        if what and CAM.bad[u.id] ~= m then                -- (0.118) a tantrum shown before is no reason to keep silent of this
             local okd, dead = pcall(dfhack.units.isDead, u)
             local own = (okc and u.civ_id == civ)
             if not own then
@@ -527,7 +531,7 @@ function find_insane()
             end
             local p = own and not (okd and dead) and pos_of(u)
             if p then
-                CAM.bad[u.id] = true
+                CAM.bad[u.id] = m
                 add_event({x = p.x, y = p.y, z = p.z, prio = what[2], kind = 'event',
                            key = 'insane' .. u.id, cat = m == 'Berserk' and 'berserk' or 'tantrum', unit = u.id,
                            ttl = m == 'Berserk' and 60 or nil, label = short_name(u) .. ' ' .. what[1]})
@@ -658,7 +662,7 @@ function show(spot, why)
     -- the caption: the label, and what's known about it (the district, the AI's reason)
     local where = district_of(spot.z)
     local sub = spot.sub
-    if where and spot.kind == 'tour' then sub = sub and (sub .. ', in ' .. where) or ('in ' .. where) end
+    if where and spot.kind == 'tour' and not tostring(spot.label):find(where, 1, true) then sub = sub and (sub .. ', in ' .. where) or ('in ' .. where) end
     if v2() and spot.kind ~= 'fight' then
         -- (0.106) who they are, then what is known, then what hangs on it
         local bits = {}
@@ -713,7 +717,7 @@ local function pop_event(peek)
     for i, e in ipairs(CAM.queue) do
         local last = CAM.last_cat[e.cat or e.key or '']
         local gap = (e.kind == 'scene') and SCENE_GAP_S or CAT_GAP_S
-        if e.prio >= 90 or not last or t - last >= gap then
+        if e.prio >= URGENT_PRIO or not last or t - last >= gap then      -- (0.118) was 90: a second berserk (88, news for 60 s) waited 120
             if peek then return e end
             return table.remove(CAM.queue, i)
         end
@@ -833,8 +837,12 @@ function step()
     local ev = mode == 'on' and pop_event() or nil
     local spot = ev or mode == 'on' and taste() and taste().between(CAM, HELP) or next_tour_stop()
     if spot then
-        show(spot, ev and ('the biggest news waiting (%d of %d, %d s old)'):format(ev.prio or 0, waiting,
+        local shown = show(spot, ev and ('the biggest news waiting (%d of %d, %d s old)'):format(ev.prio or 0, waiting,
                 math.max(0, now() - (ev.at or now()))) or spot.kind == 'life' and 'nothing new: a life in the fort' or 'nothing new: the tour')
+        if shown == false then                               -- (0.118) the view did not move: the news waits, it isn't lost
+            if ev and not ev.failed then ev.failed = true; table.insert(CAM.queue, 1, ev) end
+            return 'the view did not move'
+        end
         return 'moved'
     end
     return 'nothing to show'
@@ -924,7 +932,7 @@ function status()
 end
 
 -- (0.113) this file's locals ai-camera-finds uses, handed on: all functions, tables and fixed values, set once
-CAMERA_PART_LOCALS = {U = U, TOUR_ZONES = TOUR_ZONES, now = now, name_of = name_of, short_name = short_name, v2 = v2, taste = taste, HELP = HELP, pos_of = pos_of, remember = remember, elev_offset = elev_offset, news_for = news_for}
+CAMERA_PART_LOCALS = {U = U, TOUR_ZONES = TOUR_ZONES, now = now, name_of = name_of, short_name = short_name, v2 = v2, taste = taste, HELP = HELP, pos_of = pos_of, remember = remember, elev_offset = elev_offset}
 
 -- (0.113) A part beside this file (ai-camera-<part>.lua), run in this module's own environment, so its names stay
 -- reqscript('ai-camera').name. A change to a part alone is picked up once ai-camera.lua is touched too, or the game restarts.

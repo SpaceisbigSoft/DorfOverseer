@@ -161,7 +161,7 @@ function CameraPage:refresh()
     if not s then
         lines = {'The camera director isn\'t loaded.'}
     else
-        local mode = ({on = 'on: it follows what happens and tours between', tour = 'tour only',
+        local mode = ({on = 'on (it follows what happens and tours between)', tour = 'tour only',
                        off = 'off'})[s.mode] or tostring(s.mode)
         table.insert(lines, 'Camera: ' .. mode .. '. It runs while the keeper runs unattended (the Rules tab sets it and its pace).')
         table.insert(lines, s.showing and ('Showing: ' .. s.showing .. (s.pinned and ' (staying here)' or ''))

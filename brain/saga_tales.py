@@ -30,7 +30,10 @@ SPELL = 6 * 1200              # a turned dwarf's killings this long after the tu
 SMALL = 40                    # a slaying under this score is small prey
 OFFICE_TELL = 10
 COUNTRY = {"raid": "to raid", "pillage": "to pillage", "raze": "to raze", "conquer": "to take", "steal": "to rob",
-           "demand_tribute": "to ask tribute of"}
+           "demand_tribute": "to ask tribute of", "tribute": "to ask tribute of"}
+# (0.118) no war: a rescue was "marched against", and counted into the feud
+ERRANDS = {"rescue": "to free a captive at", "recover_artifact": "to fetch an artifact from", "explore": "to see what is at", "open_trade": "to open trade with",
+           "improve_trade": "to ask more trade of", "request_peace": "to offer peace to"}
 
 
 def times(n: int) -> str:
@@ -60,7 +63,7 @@ class Folk:
     def __init__(self, folk):
         self.units, self.names, self.unitless = set(), set(), set()
         for p in folk:
-            name = _name_key(str(p.get("name")))
+            name = _name_key(str(p.get("name") or ""))
             if _int(p.get("unit")):
                 self.units.add(p["unit"])
             else:
@@ -68,7 +71,7 @@ class Folk:
             self.names.add(name)
 
     def __contains__(self, p: dict) -> bool:
-        name = _name_key(str(p.get("name")))
+        name = _name_key(str(p.get("name") or ""))
         if _int(p.get("unit")):
             return p["unit"] in self.units or bool(name) and name in self.unitless
         return bool(name) and name in self.names
@@ -152,11 +155,25 @@ def site_of(r: dict) -> str:
     return str(r.get("site") or "a place without a name")
 
 
+def is_march(r: dict) -> bool:
+    return r["kind"] == "raid" and r.get("goal") not in ERRANDS
+
+
+def errand_lines(now: list) -> list[str]:
+    """Squads out on no war of ours, one line a place and purpose."""
+    by: dict = {}
+    for r in now:
+        if r["kind"] == "raid" and not is_march(r):
+            by.setdefault(f"{ERRANDS[r['goal']]} {site_of(r)}", []).append(r)
+    return [f"A party went out {k} and came home" if len(v) == 1 else f"{cap(times(len(v)))} a party went out {k} and came home" for k, v in by.items()]
+
+
 def raid_lines(t: W.Teller, now: list, rows: list) -> list[str]:
     """The season's marches, one line a place."""
-    out, sites = [], {}
+    out, sites = errand_lines(now), {}
+    rows = [r for r in rows if r["kind"] != "raid" or is_march(r)]
     for r in now:
-        if r["kind"] == "raid":
+        if is_march(r):
             sites.setdefault(site_of(r), []).append(r)
     for site, rs in sites.items():
         all_ = [r for r in rows if r["kind"] == "raid" and site_of(r) == site and r["t"] <= rs[-1]["t"]]
@@ -329,7 +346,7 @@ def year_name(rows: list, y: int) -> str:
             offer(r["score"], f"the {str(r.get('office') or 'crown').split(' of ')[0]}")
         elif k == "work":
             offer(38, r["what"].rsplit(" was finished", 1)[0].replace("The ", "the ", 1) if r["what"].endswith("was finished") else "the great work")
-        elif k == "raid" and not any(x["kind"] == "raid" and site_of(x) == site_of(r) for x in before):
+        elif is_march(r) and not any(x["kind"] == "raid" and site_of(x) == site_of(r) for x in before):
             offer(34, f"the road to {site_of(r)}")
         elif k == "mood_failed":
             offer(30, f"{first_name(person(r, 'dwarf'))}'s dark mood")
@@ -343,7 +360,7 @@ def year_name(rows: list, y: int) -> str:
             offer(12, "the " + r["what"].split(" (")[0].replace("The fort became ", "").replace("A new style of building began: ", "")
                   .replace("An age began: The ", "")
                   .replace("the ", "", 1))
-    if any(r["kind"] in ("exile", "breach", "contact") for r in now):
+    if any(r["kind"] in ("exile", "walled", "breach", "contact") for r in now):
         import saga_news
         for score, name in saga_news.names(now):
             offer(score, name)
@@ -376,12 +393,13 @@ def curse_lines(t: W.Teller, now: list, rows: list, y: int) -> list[str]:
     return out
 
 
-def war_lines(t: W.Teller, now: list, rows: list, y: int) -> list[str]:
+def war_lines(t: W.Teller, now: list, rows: list, y: int, out_now: bool = False) -> list[str]:
     sites: dict = {}
+    rows = [r for r in rows if is_march(r)]
     for r in now:
-        if r["kind"] == "raid":
+        if is_march(r):
             sites.setdefault(site_of(r), []).append(r)
-    out = []
+    out = [x + "." for x in errand_lines(now)]
     for site, rs in sites.items():
         known = [r for r in rows if r["kind"] == "raid" and site_of(r) == site and (r.get("y") or 0) <= y]
         loot, n, total = sum(r.get("items") or 0 for r in rs), len(rs), len(known)
@@ -393,8 +411,8 @@ def war_lines(t: W.Teller, now: list, rows: list, y: int) -> list[str]:
                                            f"{W.num(total)} marches since {since}, and neither side has said sorry"])
         out.append(line + ".")
     away = [s for s in dict.fromkeys(site_of(r) for r in rows if r["kind"] == "raid" and (r.get("y") or 0) == y - 1) if s not in sites]
-    if away and sites:
-        out.append(f"No squad came home from {listed(away)} this year.")
+    if away and sites and not out_now:                 # (0.118) "No squad came home from" read as a squad lost
+        out.append(f"The book has no march on {listed(away)} this year.")
     return out
 
 
@@ -442,7 +460,7 @@ def year_tale(rows: list, y: int, fort: str = "", pop=None, away=None) -> str:
     lines, seen = [], set()
     for r in highlights(rows, y, n=12):
         th = r.get("thread") or r["id"]
-        if r["score"] < 30 or r["kind"] in ("quirk", "era", "artifact", "turned", "raid", "office", "work", "exile", "breach", "heir", "contact") or r in prey or th in seen or len(lines) > 2:
+        if r["score"] < 30 or r["kind"] in ("quirk", "era", "artifact", "turned", "raid", "office", "work", "exile", "walled", "breach", "heir", "contact") or r in prey or th in seen or len(lines) > 2:
             continue
         if r["kind"] == "death" and len(dead) <= 3 and person(r, "killer").get("side") == "ours" or \
                 r["kind"] == "mood_failed" and any(same(person(r, "dwarf"), person(x, "dead")) for x in dead):
@@ -457,7 +475,7 @@ def year_tale(rows: list, y: int, fort: str = "", pop=None, away=None) -> str:
         else:
             keep = r["people"] and not r["what"].startswith(("The ", "A ", "An "))
             out.append(f"On {W.day(r)} {r['what'] if keep else r['what'][0].lower() + r['what'][1:]}{'; ' + came if came else ''}.")
-    out += _news(t, now, "year") + curse_lines(t, now, rows, y) + war_lines(t, now, rows, y)
+    out += _news(t, now, "year") + curse_lines(t, now, rows, y) + war_lines(t, now, rows, y, bool(away))
     if len(prey) > 1:
         out.append(f"{cap(W.num(len(prey)))} lesser beasts fell to our axes and bolts.")
     out += ruler_lines(t, now)
@@ -475,7 +493,7 @@ def year_tale(rows: list, y: int, fort: str = "", pop=None, away=None) -> str:
     if isinstance(pop, int) and away != -1:
         was = _pop_row(rows, y, None)
         old = was.get("pop") if was.get("whole") and was.get("away") != -1 else None
-        d = f", {abs(pop - old)} {'more' if pop > old else 'fewer'} than the year before" if isinstance(old, int) and old != pop else ""
+        d = f", {W.num(abs(pop - old))} {'more' if pop > old else 'fewer'} than the year before" if isinstance(old, int) and old != pop else ""
         out.append(f"{pop} dwarves saw the year out{d}.")
     return " ".join(W.fix(s) for s in out)
 
@@ -494,9 +512,10 @@ def book(rows: list, fort: str) -> str:
     out = [f"# The saga of {fort}", "", "Written by the AI overseer's own records; made anew each season. No tokens.", ""]
     big = cast_rows(without_moons(rows))
     cast = heroes(big)
+    import saga_known
     if cast:
-        out += ["## Names to know", ""] + [f"- {h['line']}" for h in cast] + [""]
-    top = W.highlight_lines(big, n=10)
+        out += ["## Names to know", ""] + [f"- {saga_known.known_line(h, rows)}" for h in cast] + [""]
+    top = [f"[{r['score']}] {saga_known.plain_moment(r)}" for r in saga_known.spread(highlights(big, n=30), 10)]
     if top:
         out += ["## The best moments so far", ""] + [f"- {x}" for x in top] + [""]
     names = {r["y"]: r.get("chapter") for r in rows if r["kind"] == "story" and r.get("span") == "year"}

@@ -298,6 +298,10 @@ def _worse(a: str, b: str) -> bool | None:
     return None if r(a) == r(b) else r(b) < r(a)
 
 
+# (0.118) DF's own names of a standing stood in the fort's story: "The Saturnine Kingdom: Peace now, NoContact before"
+STAND = {"NoContact": "no contact", "TotalWar": "at war with us", "Skirmishing": "skirmishing with us", "Peace": "at peace with us", "Alliance": "our ally", "unknown": "nothing known"}
+
+
 def note_watch(s: dict, memory, cfg=None) -> list:
     """[(line, journal entry)]: each change of a people's standing, and of the trade feeling of the people gone to,
     since the last mission home; told once, under the newest mission it can follow from."""
@@ -333,7 +337,7 @@ def note_watch(s: dict, memory, cfg=None) -> list:
             who = game_text(names.get(civ) or f"civ {civ}", 40)
             if bad and str(x.get("civ")) == civ:
                 b.setdefault("sour", {})[civ] = now
-            out.append((f"{who}: {cur[civ]} now, {a} before, {after}" + (" (worse)" if bad else " (better)" if bad is False else ""),
+            out.append((f"{who}: {STAND.get(cur[civ], cur[civ])} now, {STAND.get(a, a)} before, {after}" + (" (worse)" if bad else " (better)" if bad is False else ""),
                         {"event": "feelings", "goal": x.get("goal"), "site": x.get("site"), "civ": _int(civ) if _int(civ) is not None else civ,
                          "name": who, "before": a, "now": cur[civ], "days": days}))
         f = _feel(memory, x.get("civ")) if x.get("civ") is not None else None

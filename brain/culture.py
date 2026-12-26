@@ -27,6 +27,7 @@ import colorsys
 import copy
 import pickle
 import re
+import unicodedata
 
 from weights import areas, choose_all, why_text
 from rests import citizen_death  # (r5 p2)
@@ -73,6 +74,7 @@ def beast_name(full: str) -> str:
     m = re.match(r'\s*([^"]+?)\s*"([^"]+)"', full or "")
     epithet = re.sub(r"(?i)^the\s+", "", m.group(2).strip()) if m else ""
     name = f"{m.group(1).split()[0]} the {epithet}" if m else (full or "").split(",")[0]
+    name = "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))      # (0.118) "Liyìÿi" was "Liyi"
     name = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z' ]", "", name)).strip()
     from character import whole
     return whole(name, 40) or "the Nameless"

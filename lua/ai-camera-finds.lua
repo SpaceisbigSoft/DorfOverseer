@@ -6,7 +6,7 @@
 if not CAMERA_PART_LOCALS then qerror('ai-camera-finds is a part of ai-camera; run ai-camera') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-camera-finds'] = '0.110.0'   -- bumped with BRIDGE_VERSION
 
-local U, TOUR_ZONES, now, name_of, short_name, v2, taste, HELP, pos_of, remember, elev_offset, news_for = CAMERA_PART_LOCALS.U, CAMERA_PART_LOCALS.TOUR_ZONES, CAMERA_PART_LOCALS.now, CAMERA_PART_LOCALS.name_of, CAMERA_PART_LOCALS.short_name, CAMERA_PART_LOCALS.v2, CAMERA_PART_LOCALS.taste, CAMERA_PART_LOCALS.HELP, CAMERA_PART_LOCALS.pos_of, CAMERA_PART_LOCALS.remember, CAMERA_PART_LOCALS.elev_offset, CAMERA_PART_LOCALS.news_for   -- the locals of ai-camera
+local U, TOUR_ZONES, now, name_of, short_name, v2, taste, HELP, pos_of, remember, elev_offset = CAMERA_PART_LOCALS.U, CAMERA_PART_LOCALS.TOUR_ZONES, CAMERA_PART_LOCALS.now, CAMERA_PART_LOCALS.name_of, CAMERA_PART_LOCALS.short_name, CAMERA_PART_LOCALS.v2, CAMERA_PART_LOCALS.taste, CAMERA_PART_LOCALS.HELP, CAMERA_PART_LOCALS.pos_of, CAMERA_PART_LOCALS.remember, CAMERA_PART_LOCALS.elev_offset   -- the locals of ai-camera
 
 -- (0.104.90) What a mood made: a new artifact on the map.
 function find_artifacts()
@@ -44,6 +44,27 @@ function find_artifacts()
     CAM.art_n = n
 end
 
+-- (0.118) Words. The seventh game's captions read "The AI starts a workshops level", "A new farms level, dig", "The craftsdwarfs", "AI drill".
+local LEVEL_WORDS = {workshops = 'level of workshops', bedrooms = 'level of bedrooms', farms = 'level of farm plots', storage = 'level of stores',
+                     tombs = 'level of tombs', suites = 'level for the nobles', dining = 'dining hall', well = 'well', were_cells = 'set of moon cells'}
+local PHASE_WORDS = {dig = 'being dug', furnish = 'being furnished'}
+local SHOP_WORDS = {Craftsdwarfs = 'The craftsdwarves', MetalsmithsForge = 'The metalsmith\'s forge', MagmaForge = 'The magma forge',
+                    Siege = 'The siege workshop', Custom = 'A workshop', Tool = 'The tool shop'}
+local ZONE_WORDS = {['AI gate dogs'] = 'The dogs at the gate', ['AI drill'] = 'The training ground'}
+local function level_word(kind) return LEVEL_WORDS[kind] or kind .. ' level' end
+
+-- why this level is dug, in the AI's words; kept by the level's id: two workshop levels both ended with the newer one's reason
+local function why_level(id, kind)
+    CAM.level_why = CAM.level_why or {}
+    if CAM.level_why[id] == nil then
+        for _, s in ipairs(CAM.brain.news or {}) do
+            local why = s:match('^dig a new ' .. kind:gsub('%p', '%%%0') .. ' level: (.+)$')
+            if why then CAM.level_why[id] = why; break end
+        end
+    end
+    return CAM.level_why[id]
+end
+
 -- (0.104.90) The AI's levels: one started, one finished.
 function find_levels()
     local ok, list = pcall(function() return reqscript('ai-builder').load_projects().list or {} end)
@@ -52,24 +73,27 @@ function find_levels()
     CAM.proj = CAM.proj or {}
     local phase = {}
     for _, p in ipairs(list) do phase[tostring(p.id)] = p.phase end
+    local alone = {}                                         -- open levels of a kind
     local function open(id) return phase[id] ~= nil and phase[id] ~= 'done' and phase[id] ~= 'failed' and phase[id] ~= 'cancelled' end
+    for _, p in ipairs(list) do if open(tostring(p.id)) then alone[tostring(p.kind)] = (alone[tostring(p.kind)] or 0) + 1 end end
     for _, p in ipairs(list) do
         local id, a = tostring(p.id), p.area
         local was = CAM.proj[id]
+        if was == nil and open(id) and (not first or alone[tostring(p.kind)] == 1) then why_level(id, tostring(p.kind)) end
         if not first and a and a.x1 then
             local c = {x = (a.x1 + a.x2) // 2, y = (a.y1 + a.y2) // 2, z = a.z}
             local kind = tostring(p.kind or 'new')
             local work = taste() and taste().work_name(CAM, p.id)          -- (0.110) a named work, by its name
             if was == nil and (p.phase == 'dig' or p.phase == 'furnish') then
                 add_event({x = c.x, y = c.y, z = c.z, prio = 45, kind = 'event', key = 'start' .. (work or id), cat = 'level',
-                           label = work and ('The work on ' .. work .. ' begins') or ('The AI starts a %s level'):format(kind), sub = news_for(kind), level = id})
+                           label = work and ('The work on ' .. work .. ' begins') or 'The AI starts a ' .. level_word(kind), sub = CAM.level_why and CAM.level_why[id], level = id})
             elseif work and was == 'dig' and p.phase == 'furnish' then      -- (0.111) the middle of the story
                 taste().dug(CAM, id, work, c, HELP)
             elseif was and was ~= 'done' and p.phase == 'done' and not (work and taste().his(CAM, id)) then
                 local whole = work and taste().done_label(CAM, p.id, work, open)
                 if work and not whole then goto next end
                 add_event({x = c.x, y = c.y, z = c.z, prio = work and 63 or 48, kind = 'event', key = 'done' .. id, cat = 'level',
-                           label = whole or ('The new %s level is finished'):format(kind), sub = news_for(kind)})
+                           label = whole or ('The new %s is finished'):format(level_word(kind)), sub = (CAM.level_why or {})[id]})
             end
         end
         ::next::
@@ -142,7 +166,7 @@ local function find_legends()
     CAM.known, CAM.legend = {}, CAM.legend or {}
     local holders, fresh_ones = {}, {}
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        CAM.known[u.id] = true
+        CAM.known[u.id], CAM.folk[u.id] = true, true
         local okS, skills = pcall(function() return u.status.current_soul.skills end)
         for _, s in ipairs(okS and skills or {}) do
             if s.rating >= 15 then
@@ -246,8 +270,8 @@ function build_tour()
             local a = p.area
             if (p.phase == 'dig' or p.phase == 'furnish') and a and a.x1 then
                 add({x1 = a.x1, x2 = a.x2, y1 = a.y1, y2 = a.y2, z = a.z, key = 'project' .. tostring(p.id),
-                     label = (taste() and taste().work_name(CAM, p.id) or ('A new %s level'):format(tostring(p.kind)))
-                         .. ', ' .. tostring(p.phase or 'under way')})
+                     label = (taste() and taste().work_name(CAM, p.id) or 'A new ' .. level_word(tostring(p.kind)))
+                         .. ', ' .. (PHASE_WORDS[p.phase] or 'under way')})
             end
         end
     end)
@@ -261,6 +285,7 @@ function build_tour()
                 zones_seen[zt .. b.z] = true
                 local s = bounds(b)
                 local nm = tostring(b.name or '')
+                if nm:sub(1, 3) == 'AI ' then nm = ZONE_WORDS[nm] or '' end      -- the AI's own marks
                 s.key, s.label = 'zone' .. b.id, nm ~= '' and nm or (word:sub(1, 1):upper() .. word:sub(2))
                 add(s)
             end
@@ -274,7 +299,7 @@ function build_tour()
             if not s then
                 s = bounds(b)
                 s.key = 'shop' .. sub
-                s.label = ('The %s'):format(tostring(sub):gsub('(%l)(%u)', '%1 %2'):lower())
+                s.label = SHOP_WORDS[sub] or ('The %s'):format(tostring(sub):gsub('(%l)(%u)', '%1 %2'):lower())
                 s.bids = {}
                 shops[sub] = s
                 add(s)

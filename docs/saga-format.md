@@ -86,6 +86,7 @@ apart at death), `enemy`, `stranger`, `beast` (an animal); `known`: deeds before
 | `breach` | - | enemies within the walls: `n`, `shut` when every gate was shut (0.112) |
 | `heir` | - | `trade`, `step`: `taught` (pupils beside its last master), `lost` (nobody left who can) (0.112) |
 | `contact` | - | `site` a messenger was at for the first time, `days` (0.112) |
+| `walled` | dwarf | (0.118) a vampire walled in for good (the cells' line); told in place of its `exile` when it did not go |
 | `story` | - | `span` (`season` or `year`), `text`, `top` (ids of the best moments), `pop` when known (0.110: with those on the road), `away` how many of them are out (-1: some, not counted), `chapter` the year's name |
 
 New kinds may come; the version `v` changes only if a field changes its meaning.

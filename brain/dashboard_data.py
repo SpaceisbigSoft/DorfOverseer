@@ -326,6 +326,8 @@ def story_of(ev: dict) -> dict | None:
     is no story (an animal's death, a cave-in's dust). It says only what the event says."""
     kind = ev.get("kind")
     base = {"tick": game_tick(ev), "unit_id": ev.get("unit_id")}
+    if kind == "death" and ev.get("cause") == "VANISH":
+        return None                                        # (0.118) taken off the map (a scene tidied away): nobody died
     if kind == "death" and not ev.get("again"):
         killer = short_name(ev["killer"]) if ev.get("killer") else None
         by_ours = ev.get("killer_kind") == "citizen" and not ev.get("killer_visitor")
@@ -545,13 +547,23 @@ class FortReader:
                 continue
             if isinstance(r, dict):
                 rows[r.get("id") or i] = r
-        told = sorted((x for x in map(saga_line, rows.values()) if x), key=lambda x: x["tick"] or 0)
+        known = list(rows.values())
+        try:                                         # (0.118) one cursed dwarf's moons were four of the five story lines
+            import saga_tales
+            whole = [r for r in known if isinstance(r.get("t"), int) and isinstance(r.get("id"), str) and isinstance(r.get("kind"), str)]
+            dull = {r["id"] for r in whole} - {r["id"] for r in saga_tales.without_moons(whole)}
+            known = [r for r in known if r.get("id") not in dull]
+        except Exception:  # noqa: BLE001  (an odd row: the lines as they are)
+            pass
+        told = sorted((x for x in map(saga_line, known) if x), key=lambda x: x["tick"] or 0)
         self.saga = told[-STORY_KEPT:]
         try:                                         # the saga's own cast, when it has one
             import saga
+            import saga_tales
+            big = saga_tales.cast_rows(saga.read(self.fort))      # (0.118) as the book judges them: small prey makes no hero
             self.cast = [{"name": ", ".join(x for x in (h.get("call") or h.get("name"), h.get("role")) if x),
                           "deeds": [str(d) for d in h.get("deeds") or []], "fell": "" if h.get("alive", True) else "in the story"}
-                         for h in saga.heroes(saga.read(self.fort), 4)]
+                         for h in saga.heroes(big, 4)]
         except Exception:  # noqa: BLE001  (none, or an older one: the journal's heroes)
             self.cast = []
 

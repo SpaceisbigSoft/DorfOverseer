@@ -96,7 +96,7 @@ def raid(y, site, n=0):
 @test("a place with a squad still on its way there isn't said to be left alone")
 def _():
     text = T.year_tale([raid(256, "Farhall"), raid(257, "Oldwall")], 257, "f")
-    assert "left alone" not in text and "No squad came home from Farhall this year" in text, text
+    assert "left alone" not in text and "The book has no march on Farhall this year" in text, text
 
 
 @test("every year has a name, and no two the same: years of births, of levels, of the same siege")

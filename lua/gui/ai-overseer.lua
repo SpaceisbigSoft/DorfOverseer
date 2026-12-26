@@ -396,7 +396,9 @@ function merge_changes(cur, base, into)
     for k, v in pairs(cur) do
         local b = nil
         if type(base) == 'table' then b = base[k] end      -- (a false value kept: not `and ... or nil`)
-        if type(v) == 'table' and type(b) == 'table' and type(into[k]) == 'table' then
+        if type(v) == 'table' and v.extreme ~= nil and v.value ~= nil then       -- (0.118) a slider and its Extreme are one choice
+            if not deep_equal(v, b) then into[k] = deep_copy(v) end
+        elseif type(v) == 'table' and type(b) == 'table' and type(into[k]) == 'table' then
             merge_changes(v, b, into[k])
         elseif not deep_equal(v, b) then
             into[k] = deep_copy(v)
@@ -558,8 +560,10 @@ function OverseerWindow:persist()
     local fresh = S.load_settings()
     merge_changes(self.settings, self.base or {}, fresh)
     S.save_settings(fresh)
+    local others = not deep_equal(self.settings, fresh)      -- (0.118) the keeper set something meanwhile: shown at once
     self.settings = fresh
     self.base = deep_copy(fresh)
+    if others and self.subviews and self.subviews.pages then self:refresh_all() end
 end
 
 function OverseerWindow:slider_idx(id)
@@ -652,6 +656,7 @@ function OverseerWindow:confirm_reset_all()
         'Set every trait back to 0 and turn Extreme off?\nThe AI & tokens settings are kept.',
         COLOR_WHITE,
         function()
+            self:reload()                -- (0.118) against what is saved now: traits the keeper set since stayed as they were
             for _, t in pairs(self.settings.traits) do
                 t.value, t.extreme = 0, false
             end

@@ -182,8 +182,8 @@ def same(a: dict, b: dict) -> bool:
     """The same creature: by unit id where both have one, else by name."""
     if _int(a.get("unit")) and _int(b.get("unit")):
         return a["unit"] == b["unit"]
-    ka = _name_key(str(a.get("name")))
-    return bool(ka) and ka == _name_key(str(b.get("name")))
+    ka = _name_key(str(a.get("name") or ""))              # (0.118) str(None) made two rows without a killer the same creature
+    return bool(ka) and ka == _name_key(str(b.get("name") or ""))
 
 
 def deed(row: dict, p: dict) -> tuple | None:
@@ -541,7 +541,7 @@ class Saga:
         import saga_tales
         y, season = season_of(n)
         end = (n + 1) * SEASON_TICKS - 1
-        if not again and pop is None and self.live:
+        if not again and pop is None and self.live and n == season_no(self.st["now"]) - 1:      # (0.118) today's count is no count of seasons before
             pop, away = self.pop, self.away
             if isinstance(pop, int) and away is None and self.on_the_road(end):
                 away = -1
@@ -655,6 +655,8 @@ class Saga:
 
     # --- deaths ---
     def death(self, ev: dict, t: int) -> None:
+        if self.tales and str(ev.get("cause") or "").upper() == "VANISH":
+            return                                        # (0.118) taken off the map (a scene tidied away): nobody died
         great = bool(ev.get("great")) or bool(GREAT & set(map(str, _l(ev.get("kinds")))))
         if ev.get("animal") and not great and not any(        # an animal is a story only if it had killed one of ours
                 r["kind"] == "death" and _int(ev.get("unit_id")) and person(r, "killer").get("unit") == ev["unit_id"]
@@ -688,6 +690,9 @@ class Saga:
                                  state=mood if mood in ("enraged", "berserk", "raving") else None)
         tags = (["great"] if great else []) + (["own_hand"] if by_ours and ours else [])
         kw, dw = were((killer or {}).get("role") or ""), were(dead["role"])
+        if self.tales and enemy and not dw:
+            import saga_known                             # (0.118) a were-creature killed in its other shape was "the human child"
+            dw = saga_known.as_beast(self.rows, dead, t)
         creature = dw or kw
         if creature:
             tags.append("curse")
@@ -826,7 +831,8 @@ class Saga:
     @staticmethod
     def _were_name(rest: str) -> tuple:
         """'Axeman Pena Tolspibsa' -> ('Pena Tolspibsa', 'axeman'): the job stands before the name."""
-        w = rest.split()
+        import saga_known
+        w = saga_known.without_rank(rest).split()
         jobs = []
         while len(w) > 2 and re.search(r"(man|dwarf|ler|or|er|child|baby)$", w[0], re.I):
             jobs.append(w.pop(0).lower())
@@ -994,7 +1000,8 @@ class Saga:
                     self.add(f"notable:{q['id']}", "notable", t, [self.know(p, t)], f"{who(p)} came to the fort, a legendary {skill}", 18,
                              skill=skill)
             legends.add(q["id"])
-        base["ids"], base["couples"], base["legends"] = [i for i in ids if _int(i)], sorted(old), sorted(legends)
+        # (0.118) all who were ever seen: soldiers home from a raid came as strangers ("came to the fort, a legendary ...")
+        base["ids"], base["couples"], base["legends"] = sorted(had | {i for i in ids if _int(i)})[-1000:], sorted(old), sorted(legends)
 
     # --- files ---
     def save(self) -> None:
@@ -1033,7 +1040,7 @@ def _mark(path: Path) -> str:
     """Which journal file this is, wherever the rotation has moved it: its first line."""
     try:
         with path.open("rb") as f:
-            line = f.readline(4000)
+            line = f.readline()                           # (0.118) whole: lines go to 12,000 letters, and a file begun by one of over 4,000 was never read
         return hashlib.sha256(line).hexdigest()[:16] if line.endswith(b"\n") else ""
     except OSError:
         return ""
@@ -1050,8 +1057,8 @@ def _files(journal: Path) -> list[Path]:
 
 
 WANTED = ('"kind": "event"', '"kind": "mood"', '"kind": "season"', '"kind": "siege"', '"kind": "culture"', '"kind": "thirst_death"',
-          '"kind": "ruler"', '"kind": "mission"', '"kind": "heir"')
-LINE_KINDS = {"event", "mood", "season", "siege", "culture", "thirst_death", "ruler", "mission", "heir"}
+          '"kind": "ruler"', '"kind": "mission"', '"kind": "heir"', '"kind": "weres"')
+LINE_KINDS = {"event", "mood", "season", "siege", "culture", "thirst_death", "ruler", "mission", "heir", "weres"}
 
 
 def new_lines(journal: Path, st: dict):
@@ -1100,16 +1107,24 @@ def note(state: dict, folder, journal, key: str | None = None, tales: bool = Fal
     now = date_tick(state.get("date"))
     if now < YEAR_TICKS:
         return []                                         # a failed date is no date
+    try:                                                  # (0.118) a book that is there and can't be read now is not an empty one
+        with (folder / FILE).open("rb"):
+            pass
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return []                                         # nothing written, the journal's place kept: read at the next look
     s = Saga(folder, st=load_json(folder / STATE_FILE, {}), tales=tales, news=news)
     first = not _int(s.st.get("now"))
     s.look_places(state)
-    if not first and now < s.st["now"]:
+    back = not first and now < s.st["now"]
+    if back:
         s.clock(now)                                      # a save loaded back: the dropped line goes before the new one is read
     for e in new_lines(journal, s.st):
         if key is not None and e.get("fort") not in (None, key):
             continue
         ev = _d(e.get("event"))
-        if ev and _int(ev.get("year")) and _int(ev.get("tick")) and ev["year"] * YEAR_TICKS + ev["tick"] > now + SLACK:
+        if ev and _int(ev.get("year")) and _int(ev.get("tick")) and ev["year"] * YEAR_TICKS + ev["tick"] > now + (0 if back else SLACK):
             continue                                      # of a line dropped since: it has not happened
         on = _d(e.get("date"))
         if e.get("kind") == "ruler" and _int(on.get("year")) and _int(on.get("tick")) and date_tick(on) > now:

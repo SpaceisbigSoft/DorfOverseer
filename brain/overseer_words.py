@@ -51,6 +51,7 @@ def proposal_id(p) -> str:
 CAMERA_QUIET = {"census", "join_levels", "dismiss_alerts", "sand_zone", "report_status", "survey_water", "scan_entrances", "recreation", "hospital_burrow",
                 "calm_burrow",   # (0.104.169)
                 "cistern_step", "water_work", "restrict_water", "save_memory", "pair_chairs", "approve_orders",
+                "finish_project", "build_blueprint", "landmark_step",      # (0.118) the caption says it: "finish level #2: farms level #2 is fully built"
                 "blueprint_sites",   # (D0) looks for sites, changes no tile
                 # (0.105.40) world cleanup: nothing to look at
                 "cleanup_items", "cleanup_units", "cleanup_spatter", "cleanup_dead_units",
@@ -132,10 +133,11 @@ def camera_feed(memory) -> dict:
         act = a.get("action") if isinstance(a, dict) else None
         if not isinstance(act, dict) or act.get("type") in CAMERA_QUIET:
             continue
-        line = f"{short(act)}: {a.get('reason', '')}".rstrip(": ")
-        if len(line) > 100:                     # (0.112) a caption ends after a word ("wood 102/102 tiles used, 130 loose; fo")
-            from thinking import plain
-            line = plain(line, 100)
+        why = str(a.get("reason") or "")
+        if len(why) >= 80:                      # (0.118) the memory keeps 80 letters of a reason: "... for levers and traps: a mechani"
+            why = why[:80].rsplit(" ", 1)[0].rstrip(" ,;:") + "\u2026"
+        from thinking import plain
+        line = plain(f"{short(act)}: {why}".rstrip(": "), 100)      # (0.112) ends after a word; (0.118) none of the AI's own numbers
         if act.get("type") == "start_project":
             if line not in _CAMERA_LEVELS:
                 _CAMERA_LEVELS.insert(0, line)
