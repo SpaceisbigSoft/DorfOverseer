@@ -11,4 +11,5 @@ FEATURE = {
     dry_ok = {'bait_room'},
     halted_ok = {},
     sections = {bait = function() return A().report() end},
+    on_unload = function() A().GAME.keep_off(nil) end,
 }

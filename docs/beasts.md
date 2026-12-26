@@ -43,7 +43,7 @@ A stair in open ground 12-24 tiles from a way in, four levels down to a dead end
 
 ## What a game has to show
 
-`python brain/scenario_bench.py list` has `beast_ambush`: the AI builds and arms the pit on a marked copy, then one of the world's own walking titans or forgotten beasts is set down 15-25 tiles off. If the world has none, a cyclops or the like stands in: `avoids_traps` in the staging's reply is then false, and the run says nothing of titans.
+`python brain/scenario_bench.py list` has `beast_ambush`: the AI builds and arms the pit on a marked copy, then one of the world's own walking titans or forgotten beasts is set down 15-25 tiles off. If the world has none, a cyclops or the like stands in: `avoids_traps` in the staging's reply is then false, and the run is void (0.117). The scene has the pit dug and built at once, and no squad goes out at the beast.
 
 - The journal's `ambush` lines: `state` going `building`, `ready`, `armed`, `fired`, `resting`.
 - `fired.result` = `killed`, with `cause` (`CAVEIN` expected; without it the bench calls the run void), `fell_ticks` (pull to fall) and `killed_ticks`. `missed`: it fell and the beast lived. `no fall`: the lever did nothing.

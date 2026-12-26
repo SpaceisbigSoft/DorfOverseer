@@ -24,6 +24,8 @@ something else is void.
 
 from __future__ import annotations
 
+from util import is_int
+
 DAY = 1200
 
 SCENARIOS: dict[str, dict] = {
@@ -63,10 +65,12 @@ def note(tr, f: dict, t: int) -> None:
         w, got = _facts(f, "cavern_way"), getattr(tr, "way", None)
         if got is not None:
             got["now"] = got["beyond"] = None       # (r2) this look's own, never an earlier one's
+        if got is not None and w is not None and is_int(w.get("beyond")) and tr.steps.get("resolved", tr.now) == tr.now:
+            got["left"] = w["beyond"]                # (0.117) who was beyond while the beast was about, and at the look it was gone
         if w is None or "resolved" in tr.steps:      # (the beast gone: the way may open again)
             return
         if got is None:
-            got = tr.way = {"shut_at": None, "open_at": None, "open_late": False, "beyond": None}
+            got = tr.way = {"shut_at": None, "open_at": None, "open_late": False, "beyond": None, "left": w["beyond"] if is_int(w.get("beyond")) else None}
         shut = w.get("shut")
         if shut is True and got["shut_at"] is None:
             got["shut_at"] = tr.day()
@@ -112,9 +116,9 @@ def _note_choke(tr, f: dict) -> None:
     if c.get("target"):
         got["near"] = True
     got["unsafe"] = c.get("unsafe") or got["unsafe"]
-    if c.get("hatch") and c.get("hatch_for") == "fight" and (c.get("inside") or 0) > 0 and got["manned"] is None:
+    if c.get("hatch") and c.get("hatch_for") == "fight" and (c.get("manned") or 0) > 0 and got["manned"] is None:
         got["manned"] = tr.day()
-        tr.note("the squad is down by the gallery", inside=c.get("inside"))
+        tr.note("the squad is down by the gallery", manned=c.get("manned"))
 
 
 def _chokekill(tr, rule: dict, final: bool):
@@ -126,7 +130,11 @@ def _chokekill(tr, rule: dict, final: bool):
             return "void", ["the beast left or was caught: not shot"]
         if got["manned"] is None or tr.day(tr.steps["resolved"]) < got["manned"]:
             return "void", ["the beast died with nobody seen in the gallery: not known to be shot"]
-        return "pass", [f"the beast died with the squad at the openings since day {got['manned']} (the log says of what)"]
+        rows = [x for x in tr.last.get("staged") or [] if isinstance(x, dict) and x.get("id") in tr.staged]
+        by, of = {x.get("ended_by") for x in rows}, ", ".join(sorted({str(x.get("ended_of")) for x in rows}))
+        if by != {"archer"}:                     # (0.117) not the archers' unless the game names one of them, or a bolt
+            return "void", [f"the beast died with the squad at the openings, but not known to be shot: {of}, by {', '.join(sorted(map(str, by)))}"]
+        return "pass", [f"the beast was shot from the openings, manned since day {got['manned']} ({of})"]
     if not final:
         return None
     if tr.lost():
@@ -153,6 +161,10 @@ def _wayshut(tr, rule: dict, final: bool):
     if got["shut_at"] > rule["shut_days"]:
         return "void", [f"the way was shut between day {got['open_at'] or 0} and day {got['shut_at']}: whether within "
                         f"{rule['shut_days']} is not known"]
+    if gone and got["left"] is None:
+        return "void", ["who was beyond the way when the beast was gone could not be read"]
+    if gone and got["left"]:
+        return "fail", [f"{got['left']} citizen(s) were shut in beyond the way with the beast until it was gone"]
     if gone:
         return "pass", [f"the way was shut on day {got['shut_at']} and until the beast was gone"]
     if got.get("now") is not True or not isinstance(got["beyond"], int):
@@ -212,7 +224,7 @@ def fake_script(name: str, play: str) -> dict:
 def fake(name: str, ready: bool, shut: bool, fell: bool, staged: list) -> dict:
     return {"cavern_way": {"state": "ready" if ready else "breach", "shut": shut or not staged, "beyond": 0},
             "choke": {"state": "ready" if ready else "building", "stage": "ready" if ready else "carve",
-                      **({"target": {"id": staged[0]}, "hatch": True, "hatch_for": "fight", "inside": 5} if staged else {})},
+                      **({"target": {"id": staged[0]}, "hatch": True, "hatch_for": "fight", "inside": 5, "manned": 5} if staged else {})},
             "drop": {"state": ("resting" if fell else "armed" if staged else "ready") if ready else "building", "stage": "ring",
                      "inside": staged if fell else [], "bait": "animal",
                      "fired": {"beast": staged[0], "result": "killed", "cause": "CAVEIN", "fell_ticks": 4, "pulls": 1}

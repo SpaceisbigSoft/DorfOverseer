@@ -226,5 +226,176 @@ def _():
     assert not D.run(PD.build, D.st({**d, "hatch_open": False}))[0] and not D.run(PD.build, D.st({**d, "beast": {"id": 9}}))[0]
 
 
+# --- the second round: what two outside readers found ---------------------------------------------------------
+
+def track(name, looks, reply=None, days=6, **kw):
+    b = {"year": 251, "tick": 3000, "citizens": [1, 2, 3], "soldiers": [], "outside": [], "entrances": [], "staged": []}
+    tr = SD.Track(SD.SCENARIOS[name], {"units": [900], **(reply or {})}, b)
+    for i in range(1, days * 10 + 1):
+        row, facts = looks(i / 10)
+        tr.update({**b, "tick": 3000 + i * 120, "staged": [{"id": 900, "found": True, "dead": False, "held": False, "active": True, "reach": False, **row}], **facts})
+        got = SD.judge(tr, {"cycles": 5, "errors": 0, "restarts": 0}, final=i == days * 10)
+        if got:
+            return got
+
+
+@test("cavern_open: somebody beyond the way when the beast is gone is a fail, unread void, nobody (or only for a while) a pass")
+def _():
+    way = lambda n: {"cavern_way": {"state": "ready", "shut": True, "beyond": n}}      # noqa: E731
+    assert track("cavern_open", lambda d: ({"dead": d > 2}, way(1)))[0] == "fail"
+    assert track("cavern_open", lambda d: ({"dead": d > 2}, way(None)))[0] == "void"
+    assert track("cavern_open", lambda d: ({"dead": d > 2}, way(1 if d < 1.5 else 0)))[0] == "pass"
+
+
+@test("beast_choke: a carpenter on the stair mans nothing; dead of anything but the archers' bolts is void")
+def _():
+    ch = lambda **kw: {"choke": {"state": "ready", "hatch": True, "hatch_for": "fight", "inside": 1, "target": {"id": 900}, **kw}}      # noqa: E731
+    shot = {"ended_by": "archer", "ended_of": "SHOT"}
+    assert track("beast_choke", lambda d: ({"dead": d > 2, **shot}, ch(manned=0)))[0] == "void"
+    assert track("beast_choke", lambda d: ({"dead": d > 2, **shot}, ch(manned=3)))[0] == "pass"
+    for by in ("soldier", "unknown", None):
+        assert track("beast_choke", lambda d, by=by: ({"dead": d > 2, "ended_by": by}, ch(manned=3)))[0] == "void", by
+
+
+@test("beast_bait: out of the room's cage and caught elsewhere is a fail; beast_ambush: one a cage would have held proves nothing")
+def _():
+    room = lambda c: {"bait": {"state": "ready", "bait": True, "inside": [], "caught": [{"id": 900}] if c else []}}      # noqa: E731
+    assert track("beast_bait", lambda d: ({"held": 2 < d < 2.5 or d > 3}, room(d > 2)))[0] == "fail"
+    assert track("beast_bait", lambda d: ({"held": d > 2}, room(d > 2)))[0] == "pass"
+    fell = {"ambush": {"state": "ready", "inside": [], "killed": [{"id": 900, "cause": "CAVEIN"}], "fired": {"beast": 900, "result": "killed"}}}
+    assert track("beast_ambush", lambda d: ({"dead": True}, fell), {"avoids_traps": True})[0] == "pass"
+    for r in ({"avoids_traps": False}, {}):
+        assert track("beast_ambush", lambda d: ({"dead": True}, fell), r)[0] == "void"
+
+
+def armed_drop():
+    T = names_of("test_106_drop")
+    W, lua, _s = T.built()
+    T.place(W, lua, "beast", 8, uid=900, name="Fire Eye")
+    W.units[len(W.units)].x += 30
+    assert T.do(W, lua, "arm")["ok"], T.py(W.env.report()) if hasattr(T, "py") else ""
+    return T, W, lua
+
+
+@test("lua: the Drop's strayed bait goes home before another is set; the same one keeps its first home when it can't be moved")
+def _():
+    for moves in (True, False):
+        _T, W, lua = armed_drop()
+        first = W.store.armed.bait["from"].x
+        for u in W.units.values():
+            if u.id == 70:
+                u.y += 5
+                W.stray = u
+        if not moves:
+            lua.execute("local W = ...; W.env.GAME.return_animal = function() return false end; W.env.GAME.set_animal = function(id) return {id = id, from = {x = 55, y = 5, z = 5}} end", W)
+        W["pass"](200)
+        d = W.store
+        if moves:
+            assert W.returned == 70 and len([u for u in W.units.values() if u.id == 70]) == 1
+        assert d.armed.bait["from"].x == first, (moves, d.armed.bait["from"].x)
+
+
+@test("lua: a beast that dies of something else as the slab is sprung is no kill of the Drop's and takes no miss away")
+def _():
+    for cause, want, misses in (("CAVEIN", "killed", 0), ("BLEED", "died otherwise", 2)):
+        T, W, lua = armed_drop()
+        d = W.store
+        d.misses = 2
+        lua.execute("local W, c = ...; W.env.GAME.death_cause = function() return c end", W, cause)
+        T.place(W, lua, "beast", d.site.k, uid=901)
+        W["pass"](700)
+        assert W.store.fired.result == want and W.store.misses == misses, (cause, W.store.fired.result, W.store.misses)
+
+
+@test("lua: no table in store: the Drop's gate stays shut and the brain has one made; a lid half ordered is watched all the same")
+def _():
+    import planner_drop as PD
+    T = names_of("test_106_drop")
+    W, lua, _s = T.built()
+    W.animals, W.hatch_closed, W.up = False, True, True
+    lua.execute("local W = ...; W.env.GAME.tables = function() return 0 end", W)
+    r = T.do(W, lua)
+    assert "no free table" in r["error"] and W.hatch_closed and not W.store.table_open and W.env.report().tables == 0
+    props = T.run(PD.build, T.st({"state": "ready", "stage": "ready", "tables": 0}))[0]
+    assert [p.action.get("recipe") for p in props] == ["stone_table"]
+    W, lua, _s = T.built(stop="cut")
+    W.work()
+    lua.execute("local W = ...; local b, n = W.env.GAME.build, 0; W.env.GAME.build = function(...) n = n + 1; if n == 2 then return false end return b(...) end", W)
+    r = T.do(W, lua)
+    assert r["stage"] == "lid" and r["ok"] is False and W.store.lidded, dict(r)
+
+
+@test("lua: the first slab with an open shaft: the way's door is locked for it; whoever is walled in is let out behind a locked door, or once the danger is gone")
+def _():
+    T = names_of("test_106_drop")
+    W, lua = T.world()
+    T.far_dwarf(W, lua)
+    for _i in range(60):                                   # (nobody else locks the door)
+        r = T.do(W, lua, shaft=True)
+        if not r["ok"]:
+            break
+        W.work()
+        W.tick += 100
+    assert r["error"] == "it is built", r["error"]
+    W.doors[9] = False
+    T.place(W, lua, "dwarf", 2, 0, 1, uid=33)
+    n = len(W.log)
+    T.do(W, lua, shaft=True)
+    assert W.doors[9] is True and "unbuild" in [o.what for o in list(W.log.values())[n:]]
+    W, lua, _s = T.built(shaft=True)
+    W.no_door, W.dangers = True, lua.table_from([lua.table_from({"name": "Fire Eye", "d": 5})])
+    T.place(W, lua, "dwarf", 2, 0, 1, uid=33)
+    n = len(W.log)
+    T.do(W, lua, shaft=True)
+    assert "unbuild" not in [o.what for o in list(W.log.values())[n:]]
+    W.dangers = lua.table_from([])
+    T.do(W, lua, shaft=True)
+    assert "unbuild" in [o.what for o in list(W.log.values())[n:]]
+
+
+@test("lua: the gallery never pulls another way's hatch; the ambush's watcher never leaves somebody in the rooms, however long")
+def _():
+    T = names_of("test_110_caverns_choke")
+    f = T.Way()
+    f.do("build")
+    f.build()
+    f.beast()
+    assert f.do("open")["ok"] and not f.W.hatch_closed
+    f.W.way.started = 8
+    f.W.dangers = f.lua.table_from([])
+    f.env.beat()
+    assert not f.W.hatch_closed and f.W.store.hatch is None
+    T = names_of("test_109_ambush")
+    lua, W = T.world()
+    T.build_all(lua, W)
+    W.store.lidded = W.tick - 31 * DAY
+    W.dangers = lua.table_from([lua.table_from({"name": "Titan", "d": 9})])
+    T.unit(W, lua, "dwarf", T.cell(W, 2, 0, 1), 33)
+    W.env.beat(lua.table_from({}))
+    assert W.store.lidded
+
+
+@test("lua and brain: the bait room opened from beside: no longer ready, no table set, said; its rock is kept from the AI's digs")
+def _():
+    import planner_bait as PB
+    T = names_of("test_109_beast_bait")
+    lua, W = T.world()
+    lua.execute("local W = ...; W.env.GAME.keep_off = function(t) W.kept = t end", W)
+    for _i in range(3):
+        assert T.act(lua, W)["ok"]
+        W.work()
+    assert T.sec(W)["state"] == "ready" and len(list(W.kept.keys())) == 3 * 8 - 6
+    k = next(iter(W.kept.keys()))
+    x, y, z = (int(v) for v in k.split(","))
+    W.set(x, y, z, "FLOOR")
+    r = T.sec(W)
+    assert r["state"] == "spoilt" and "another way" in r["why"] and T.act(lua, W).get("spoilt") is True
+    from types import SimpleNamespace
+    from planner_core import PLANNER_CONFIG, Memory
+    notes, props = [], []
+    PB.build({"bait": r}, SimpleNamespace(cfg=dict(PLANNER_CONFIG), memory=Memory(), now=1, citizens=60, traits={}), props, notes)
+    assert not props and "given up" in notes[0]
+
+
 if __name__ == "__main__":
     finish()

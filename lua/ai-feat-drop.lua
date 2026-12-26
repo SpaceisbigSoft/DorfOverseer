@@ -75,7 +75,7 @@ function set_animal(id, p, zone_name, build)
     if not zone then return nil, 'the game would not make its pen' end
     local old = pen_of(u)
     if not dfhack.units.teleport(u, xyz2pos(p.x, p.y, p.z)) then return nil, 'the animal could not be moved' end
-    if old then unpen(u, old) end
+    if old and old.id ~= zone.id then unpen(u, old) end
     if not old or old.id ~= zone.id then pen(u, zone) end
     return {id = id, from = back, pen = old and old.id ~= zone.id and old.id or nil}
 end

@@ -225,7 +225,7 @@ class FakeSlot:
             return {"ok": True, "units": self.staged, "name": "the staged"}
         citizen = op in ("were_attach", "strand", "mood", "berserk", "vampire", "patient")
         self.staged = [(1 if citizen else 900) + i for i in range(n)]
-        return {"ok": True, "units": self.staged, "name": "the staged", "artifacts": 4,
+        return {"ok": True, "units": self.staged, "name": "the staged", "artifacts": 4, "avoids_traps": True,
                 **({"entrances": [1]} if op == "strand" else {})}
 
     def dead(self) -> set:

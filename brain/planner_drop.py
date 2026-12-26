@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from actuator_claims import ordered_squads
 from digest import _d, _l, game_text
+from planner_bait import TABLES
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, can_fight, queued, young_fort
 from planner_cavern_way import cavern_way
 from util import is_int as _int, is_num as _num
@@ -111,6 +112,12 @@ def build(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     if state == "ready":
         # built: only the table for a bait, or the way's door given back, are left to do
+        if not d.get("beast") and not d.get("bait") and not d.get("table_open") and d.get("tables") == 0:
+            if not queued(s, TABLES):                    # (0.117) nobody ever had one made, and the gate was opened for it in vain
+                proposals.append(Proposal("drop_parts", {"type": "work_order", "recipe": "stone_table", "amount": 1},
+                                          "the Drop's bait: no spare animal, and no table free", 5, True))
+            if not d.get("hatch_open"):
+                return
         # (0.117) and the way's hatch let down behind its builders: it stood open till its three days were over
         if not d.get("beast") and (not d.get("bait") or d.get("table_open") or d.get("door_held") or d.get("hatch_open")):
             proposals.append(Proposal("drop_build", step, "the Drop is built: its bait, the way's door and hatch seen to", 5))

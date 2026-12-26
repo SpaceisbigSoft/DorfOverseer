@@ -66,12 +66,15 @@ def note(tr, f: dict, t: int) -> None:
         return _note_fall(tr, f)
     if tr.rule["kind"] != "bait":
         return
-    b = f.get("bait")
+    b, got = f.get("bait"), getattr(tr, "bait", None)
+    if got and got["caught"] and any(r.get("id") in tr.staged and r.get("found") is True and r.get("held") is False and r.get("dead") is False
+                                     for r in _list(f.get("staged")) if isinstance(r, dict)) and not got["loose"]:
+        got["loose"] = True                     # (0.117: caught again elsewhere is no catch of the room's)
+        tr.note("out of its cage again")
     if not isinstance(b, dict) or not b.get("state"):
         return                                  # (not read: nothing is told)
-    got = getattr(tr, "bait", None)
     if got is None:
-        got = tr.bait = {"in": False, "caught": False, "broken": False}
+        got = tr.bait = {"in": False, "caught": False, "broken": False, "loose": False}
     if set(_list(b.get("inside"))) & set(tr.staged) and not got["in"]:
         got["in"] = True
         tr.note("the beast is in the bait room")
@@ -87,6 +90,8 @@ def _bait(tr, rule: dict, final: bool):
     got = getattr(tr, "bait", None)
     if got is None:
         return ("void", ["the bait room could not be read after the staging"]) if final or tr.day() > 1 else None
+    if got["loose"]:
+        return "fail", ["caught in the bait room, but loose again"]
     if got["caught"]:
         # a day more: that it stays in the cage, and the wounded
         since = tr.now - tr.steps.get("resolved", tr.now)
@@ -140,6 +145,8 @@ def _rockfall(tr, rule: dict, final: bool):
         return ("void", ["the ambush could not be read after the staging"]) if final or tr.day() > 1 else None
     if got["killed"] and str(got["cause"] or "").replace("_", "") != "CAVEIN":
         return "void", ["the beast died as the slab fell, but the game's cause of death was not read"]
+    if got["killed"] and tr.staged_reply.get("avoids_traps") is not True:
+        return "void", ["killed by the ambush's slab, but not known to be one that avoids traps: a cage would have done"]
     if got["killed"]:
         return "pass", [f"killed by the ambush's slab by day {tr.day()}"]
     if "resolved" in tr.steps:

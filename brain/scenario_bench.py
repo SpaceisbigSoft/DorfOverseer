@@ -586,6 +586,8 @@ def no_place(f: dict, when: dict, gone: float) -> str:
     key = when.get("ready")
     for k in (key, *(("cavern_way",) if key in ("choke", "drop") else ())):
         d = f.get(k)
+        if isinstance(d, dict) and d.get("state") == "spoilt":
+            return f"the {k} is given up: {str(d.get('why'))[:300]}"
         left = d.get("retry_ticks") if isinstance(d, dict) and d.get("state") == "refused" else None
         if isinstance(left, (int, float)) and left > (min(when["days"], REFUSED_DAYS) - gone) * DAY:
             return f"the AI finds no place for the {k} on this save: {str(d.get('why'))[:300]}"
