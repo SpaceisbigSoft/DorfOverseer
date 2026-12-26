@@ -87,8 +87,8 @@ GAME.mad = function() return W().mad_own() end
 GAME.still_mad = function(u)
     if u.mood == df.mood_type.Berserk then return true end
     local ok, v = pcall(function() return reqscript('ai-lurkers').walled(u) end)
-    return ok and v == true
-end   -- (0.112) a vampire stays too
+    if ok then return v == true end
+end   -- (0.112) a vampire stays too (nil: not read)
 GAME.vampires = function(d) return reqscript('ai-lurkers').cells_for(d) end                -- (0.115) those with no wall yet
 GAME.fed_held = function() return reqscript('ai-killers').fed_held() end                     -- (0.115) the killers' cells
 GAME.to_walls = function(t) return reqscript('ai-killers').to_walls(t) end
@@ -616,6 +616,7 @@ local function out_reason(r, u, p, t)
     if r.out then return r.out end                       -- (0.115) let go of, the move refused then
     if r.mad then
         local ok, yes = pcall(GAME.still_mad, u)
+        if ok and yes == nil and r.mad ~= 'vampire' then yes = false end   -- (0.118)
         return ok and yes == false and (r.mad == 'vampire' and 'no vampire any more, or he hungers' or 'no longer berserk') or nil
     end
     r.tick = tonumber(r.tick) or t
@@ -663,9 +664,10 @@ local function watch_inside(d, p, t)
                 end
             end
             local ok, ws = shut(v)
-            if ok == false then say('not_shut', r.key .. ': ' .. tostring(ws)) end
+            if ok == false and breached(d, uid, u, r, v, ws, t, p) then goto next_one end
             local td = T().load_state().cells[uid]
             if type(td) ~= 'table' or td.kind ~= 'vault' then mirror(uid, r.key, r.tick, u, d) end
+            ::next_one::
         end
     end
 end
@@ -984,7 +986,7 @@ function on_unload()
 end
 
 -- (0.113) this file's locals ai-weres-vaults uses, handed on: all functions, tables and fixed values, set once
-WERES_PART_LOCALS = {W = W, T = T, U = U, is = is, say = say, unit_name = unit_name, user_of = user_of, at = at, move = move}
+WERES_PART_LOCALS = {W = W, T = T, U = U, is = is, say = say, unit_name = unit_name, user_of = user_of, at = at, move = move, nearest_ready = nearest_ready, mirror = mirror}
 -- (0.113) run here in this file's own environment (not named ai-feat-...: it is no feature)
 do
     local name = 'ai-weres-vaults'

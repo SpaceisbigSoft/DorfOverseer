@@ -39,7 +39,8 @@ def _sec(s: dict) -> dict:
 
 
 def _sealed(s: dict) -> bool:
-    return isinstance(_d(_d(s.get("threats")).get("sealed")).get(ALL_CAVERNS), dict)
+    v = _d(_d(s.get("threats")).get("sealed")).get(ALL_CAVERNS)
+    return isinstance(v, dict) and v.get("opening") is not True          # (0.118: opened, only a bridge still to come down)
 
 
 def keep_action(s: dict, great: list) -> dict:
@@ -108,7 +109,7 @@ def keep_rule(s, ctx, proposals, notes) -> None:
     for r in rows:
         if r.get("unbuilt"):                         # (0.112, B 257: a rescue stair's hatch "locked" 68 times in 20 days, never built)
             notes.append(f"the cavern seal's door {r.get('door')} is ordered and not built yet: it holds nothing till then")
-        elif r.get("state") in ("round", "wide", "parts", "built", "stairs", "beyond", "lost", "way_open", "unread") and r.get("why"):
+        elif r.get("state") in ("round", "wide", "parts", "built", "stairs", "beyond", "lost", "way_open", "unread", "lever") and r.get("why"):
             notes.append(f"the cavern seal's door {r.get('door')} holds by its lock only: {r['why']}")
 
 

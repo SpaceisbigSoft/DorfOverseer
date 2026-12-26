@@ -3,25 +3,33 @@
 --
 -- Called by ai-feat-scenario alone, which refuses every fort but a marked copy of the bench's own before it comes here.
 --
---   hatch {cover = 'hatch' | 'grate' | 'bars', foot = 'air' | 'stair', race}
+--   hatch {cover = 'hatch' | 'grate' | 'bars', foot = 'air' | 'stair', flies, race}
 --     Under a floor tile of the fort's own, in whole rock: a chamber (5 x 5, two high), a shaft of SHAFT levels up to that
 --     tile, the cover on it, an iron one, locked. foot = 'air': an open shaft (a well's) and a beast that flies; 'stair':
 --     a stair all the way (a rescue stair's) and one that walks. Both break buildings by the raws, and breathe and
 --     web nothing where the world has such a one. There is no other way out: whoever wants up comes by the cover.
 --     After HOLD ticks a hatch that still holds is unlocked, once: a beast that does not come up then either never wanted
 --     to, and nothing was shown (a grate and bars have no lock; they get no such check).
+--     (0.118) The eighth game's flier stayed below its shaft, unlocked or not: a shut hatch joins no walk, and a flier may
+--     not look at one. So OPEN_AFTER ticks later the hatch is opened wide, as a well's lever does, and kept so.
+--     flies = true: a flier under a stair too (a rescue stair walled at its foot is open to nothing else).
+--     A table stands in the chamber: a beast that breaks it is one that breaks buildings here and now; if it stands to the
+--     end, "the hatch held" says less.
 -- The record (ai-scenario-scenes facts(), looked at every BEAT ticks): {cover, foot, race, flier, x, y, z, near (tiles, the
 --   nearest), under (ticks right below it while it was shut), loose (ticks it was found not locked), aimed_at (DF's own destroy_target names it), broken_at, by = 'beast' | 'ours' |
---   'unknown', beast (where it was then), passed_at (up, the cover still there), relocked, put (times the scene set it right below the cover), by_itself (under, before that), control_at, gone_at (the beast)}
+--   'unknown', beast (where it was then), passed_at (up, the cover still there), relocked, put (times the scene set it right below the cover), by_itself (under, before that), control_at, opened_at (wide), gone_at (the beast),
+--   witness = 'stands' | 'broken' (by the beast beside it) | 'gone' | nil (none could be put there), witness_at}
 --@ module = true
 
 BEAT = 5
 SHAFT, HALF = 4, 2             -- levels of the shaft; the chamber's half width
 HOLD = 4 * 1200
+OPEN_AFTER = 1200              -- (0.118) let go and still below so long: opened wide
 UNDER_FROM, UNDER_WANT, UNDER_EACH = 1200, 1200, 50     -- ticks: left to itself; wanted right below the cover; between two settings there
 FAR = 6                        -- no dwarf so near the tile when it is opened
 REACH, LOOKS = 24, 6000        -- tiles from a dwarf looked at; places at most
 COVERS = {hatch = {'Hatch', 'HATCH_COVER'}, grate = {'GrateFloor', 'GRATE'}, bars = {'BarsFloor', 'BAR'}}
+WITNESS = {'Table', 'TABLE'}
 
 local function try(f, ...)
     local ok, v = pcall(f, ...)
@@ -75,21 +83,29 @@ function finish(b)
     df.global.world.reindex_pathfinding = true
     return true
 end
--- the cover built there of a new piece and finished at once; its id, or nil and why
-function GAME.build(p, cover)
+-- a piece {building, item} built there and finished at once; its id, or nil and why
+local function piece(p, what, name)
     local maker
     for _, u in ipairs(dfhack.units.getCitizens(true)) do if dfhack.units.isAdult(u) then maker = u break end end
     local mi = dfhack.matinfo.find('INORGANIC:IRON')
     if not maker or not mi then return nil, 'no dwarf to make it by, or no iron' end
-    local items = dfhack.items.createItem(maker, df.item_type[COVERS[cover][2]], -1, mi.type, mi.index, false)
-    if type(items) ~= 'table' or not items[1] then return nil, 'no ' .. cover .. ' could be made' end
-    local b, why = require('dfhack.buildings').constructBuilding{type = df.building_type[COVERS[cover][1]], pos = xyz2pos(p.x, p.y, p.z), items = {items[1]}}
+    local items = dfhack.items.createItem(maker, df.item_type[what[2]], -1, mi.type, mi.index, false)
+    if type(items) ~= 'table' or not items[1] then return nil, 'no ' .. name .. ' could be made' end
+    local b, why = require('dfhack.buildings').constructBuilding{type = df.building_type[what[1]], pos = xyz2pos(p.x, p.y, p.z), items = {items[1]}}
     if not b then return nil, tostring(why) end
     local ran, done, no = pcall(finish, b)
     local stage, most = b:getBuildStage(), b:getMaxBuildStage()
     if ran and done and stage >= most then return b.id end
     pcall(dfhack.buildings.deconstruct, b)
     return nil, ('it was not finished: %s (stage %d of %d)'):format(tostring(ran and no or not ran and done or 'no error'), stage, most)
+end
+function GAME.build(p, cover) return piece(p, COVERS[cover], cover) end
+function GAME.witness(p) return piece(p, WITNESS, 'table') end
+-- a hatch let go, opened wide; true: it reads open
+function GAME.open(id)
+    local b = df.building.find(id)
+    reqscript('ai-util').shut_door(b, false)
+    return b.door_flags.closed == false
 end
 function GAME.standing(id, p)
     local b = df.building.find(id)
@@ -205,10 +221,10 @@ function tiles(p, foot)
     return out
 end
 
-function pick_race(foot, id)
+function pick_race(foot, id, flies)
     local loud
     for _, r in ipairs(GAME.races()) do
-        if (id == nil or r.id == id) and (r.flier == true) == (foot == 'air') and GAME.breaks(r) >= 2 then
+        if (id == nil or r.id == id) and (r.flier == true) == (flies == true or foot == 'air') and GAME.breaks(r) >= 2 then
             if GAME.quiet(r) then return r end
             loud = loud or r
         end
@@ -227,6 +243,10 @@ function look(run, s)
     -- (0.113) only the time under a shut cover counts: none after it was let go, none while somebody had unlocked it
     local shut = not s.control_at and (not there or GAME.lock(run.cover_id, s.cover) == true)
     if not shut and not s.control_at then s.loose = (s.loose or 0) + dt end
+    if s.witness == 'stands' and try(GAME.standing, run.witness_id, run.witness) == false then
+        local by = at and cheb(at, run.witness) <= 2 or run.last and cheb(run.last, run.witness) <= 2
+        s.witness, s.witness_at = by and 'broken' or 'gone', t
+    end
     if at then
         local d = cheb(at, up)
         s.near = math.min(s.near or d, d)
@@ -262,6 +282,11 @@ function look(run, s)
             GAME.lock(run.cover_id, s.cover, true)
             s.relocked = (s.relocked or 0) + 1
         end
+    elseif s.opened_at or t - s.control_at >= OPEN_AFTER then
+        if try(GAME.open, run.cover_id) == true and not s.opened_at then
+            s.opened_at = t
+            if s.put then GAME.put(id, {x = s.x, y = s.y, z = s.z - 1}) end
+        end
     end
 end
 
@@ -272,8 +297,8 @@ local function place(a, dry, T)
     if not COVERS[cover] or foot ~= 'air' and foot ~= 'stair' then return reject('hatch: cover is hatch, grate or bars, foot is air or stair') end
     local g = T.danger_about(false)
     if g then return reject('there is already a threat on the map (' .. T.plain_name(g) .. ')') end
-    local race = pick_race(foot, a.race)
-    if not race then return reject('no forgotten beast of this world ' .. (foot == 'air' and 'flies' or 'walks') .. ' and breaks buildings') end
+    local race = pick_race(foot, a.race, a.flies)
+    if not race then return reject('no forgotten beast of this world ' .. ((a.flies == true or foot == 'air') and 'flies' or 'walks') .. ' and breaks buildings') end
     local p, why = site()
     if not p then return reject(why) end
     if dry then return {ok = true, dry_run = true, race = race.id, spot = p, cover = cover, foot = foot} end
@@ -300,10 +325,14 @@ local function place(a, dry, T)
         p = q
     end
     if not ok then return {ok = false, error = ('the %s over its shaft: %s'):format(cover, cover_id and tostring(err) or said):sub(1, 400)} end
+    local corner = {x = p.x - HALF, y = p.y - HALF, z = p.z - SHAFT - 2}
+    local witness = try(GAME.witness, corner)
     local low = {x = p.x + HALF, y = p.y + HALF, z = p.z - SHAFT - 2}
     local r = T.put_beast(race.id, low, {flier = race.flier, cover = cover, foot = foot, cover_at = p})
     if not r.ok then r.rejected = nil return r end
-    local run = GAME.begin({cover = cover, foot = foot, race = race.id, flier = race.flier == true, x = p.x, y = p.y, z = p.z, under = 0}, look, T)
+    local run = GAME.begin({cover = cover, foot = foot, race = race.id, flier = race.flier == true, x = p.x, y = p.y, z = p.z, under = 0,
+        witness = witness and 'stands' or nil}, look, T)
+    run.witness_id, run.witness = witness, corner
     run.beast_id, run.cover_id = r.units[1], cover_id
     -- (0.116) no overseer runs beside this scene, and DF loads a save paused: the bench's looks move the game on (the seventh game:
     -- three hatches staged, not a tick after, "the game stood still for 420 s")

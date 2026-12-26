@@ -255,10 +255,12 @@ function doors_look(t)
         local u, z, lost = df.unit.find(tonumber(uid)), nil, false
         if type(c) == 'table' and c.locked and not c.restock and u and not dead(u) then z = c.zone and zone_by_id(c.zone) end
         if z then
-            for _, id in ipairs(c.doors or {}) do
+            for i = #(c.doors or {}), 1, -1 do
+                local id = c.doors[i]
                 pcall(function()
                     local b = df.building.find(id)
-                    if not b or b.door_flags.forbidden then return end
+                    if not b then table.remove(c.doors, i); lost = true return end      -- (0.118) broken or taken down: no cell, looked for anew
+                    if b.door_flags.forbidden then return end
                     if not in_zone(z, u.pos.x, u.pos.y, u.pos.z) then lost = true return end
                     if not other_in_zone(z, u.id) and select(2, U.lock_door(b, true, 'killers')) then
                         c.relocked, c.relocked_at, changed = (tonumber(c.relocked) or 0) + 1, t, true
@@ -385,7 +387,7 @@ function cell(o, dry)
         LURKERS = o.lurkers ~= false                -- (0.111) and its other one: a vampire's cell has a door, and he is in it
         if not dry then d.rare_off = not RARE or nil end
         for uid, c in pairs(d.cells) do
-            if type(c) == 'table' and not dry then c.urgent_brain = urg[uid] and t or nil end
+            if type(c) == 'table' and not dry and (urg[uid] or not o.keep_urgent) then c.urgent_brain = urg[uid] and t or nil end
         end
     end
     out.urgent = {}
@@ -421,15 +423,20 @@ function cell(o, dry)
                 if why then table.insert(out.urgent, {name = name_of(u), why = why}) end
                 local lk = z and c and larder_check(uid, c, z, t, dry, memo, u)
                 if lk == 'wait' or (lk == 'open' and dry) then table.insert(out.stocking, name_of(u)) end
+                -- (0.118) no door to lock: another room, if one with a door is free
+                if z and c and not vamp and not c.locked and c.kind ~= 'vault' and next(zone_doors(z)) == nil and cell_room(u.pos, taken, true) then z = nil end
                 if not z then
                     local kind
+                    -- (0.118) its room gone, or no good: its doors, burrow and piles given back (the new room took the old one's pile for its own)
+                    if c and c.kind ~= 'vault' and not dry then free(uid, c, u, false); d.cells[uid] = nil end
                     local not_these = taken
                     if vamp then
                         not_these = {}
                         for id in pairs(taken) do not_these[id] = true end
                         for id in pairs(d.tried[uid] or {}) do not_these[tonumber(id) or id] = true end
                     end
-                    z, kind = cell_room(u.pos, not_these, mood_name(u) == 'Berserk' or vamp)
+                    z, kind = cell_room(u.pos, not_these, true)                 -- (0.118: a room with a door first, for a murderer too)
+                    if not z and not (mood_name(u) == 'Berserk' or vamp) then z, kind = cell_room(u.pos, not_these) end
                     if not z and vamp then d.tried[uid] = nil end                -- all of them tried: from the first again, next time
                     if not z then
                         out.error = 'no jail zone or free bedroom for a cell' .. (foodless(u) and ' (with a door, and empty)' or '')
@@ -529,7 +536,7 @@ function hold_mad(u)
     local function ask()
         local ids = {u.id}
         for id in pairs(state().cells) do if id ~= uid then table.insert(ids, tonumber(id)) end end
-        local r = cell({units = ids, urgent = {u.id}}, false)
+        local r = cell({units = ids, urgent = {u.id}, keep_urgent = true}, false)          -- (0.118: the others' own word stands)
         local c = state().cells[uid]
         return c, c and c.zone and zone_by_id(c.zone), r
     end
@@ -651,7 +658,10 @@ function report()
         return a.id < b.id
     end)
     out.total = #out.list
-    while #out.list > MAX_ROWS do table.remove(out.list) end
+    for i = #out.list, 1, -1 do                                -- (0.118) never one in a cell: off the list he read as let go of
+        if #out.list <= MAX_ROWS then break end
+        if not out.list[i].cell then table.remove(out.list, i) end
+    end
     d.seen = seen          -- the ones no longer suspected are forgotten
     -- the let-outs run with the report too (a halted brain never shuts a dwarf in to die)
     for uid, c in pairs(d.cells) do

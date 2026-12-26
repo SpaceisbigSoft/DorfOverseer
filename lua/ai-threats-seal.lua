@@ -162,6 +162,13 @@ end
 -- cavern entrances (ai-gates) holding one of these doors: their bridges on
 -- a lever, not raised, nobody of the fort's on or beside them (bridge_hold),
 -- raised at once. {[bridge id] = lever}, and how many could not be.
+-- (0.118) put on record as a seal that stands: what the last one left behind (a bridge still up, `opening`) is a new one now
+local function live(rec, t)
+    if rec.opening then rec.opening, rec.tick = nil, t end
+    return rec
+end
+
+RAISE_AGAIN = 300              -- ticks after a pull before the bridge is judged by its flags again
 local function raise_way_bridges(ids, rec, dry_run)
     local raised, failed = {}, 0
     pcall(function()
@@ -175,15 +182,16 @@ local function raise_way_bridges(ids, rec, dry_run)
                 for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
                     for _, g in ipairs(list) do
                         if g.kind == 'bridge' and g.lever_id and not raised[g.id]
-                                and not (type(rec.raised) == 'table' and rec.raised[tostring(g.id)]) then
+                                and not (type(rec.raised_at) == 'table' and rec.raised_at[tostring(g.id)]      -- (0.118: pulled just now;
+                                         and now_tick() - rec.raised_at[tostring(g.id)] < RAISE_AGAIN) then       -- else looked at again: down once more, or its lever out of step)
                             local b = df.building.find(g.id)
                             local okr, up = pcall(function()
                                 local f = b.gate_flags
-                                return f.raised or f.raising
+                                return f.raised and not f.lowering or f.raising
                             end)
                             if b and okr and not up then
                                 local okh, held = pcall(G.bridge_hold, b, true)
-                                if okh and held then
+                                if not okh or held then
                                     failed = failed + 1
                                 elseif dry_run then
                                     raised[g.id] = g.lever_id
@@ -310,6 +318,8 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
                 local b = df.building.find(tonumber(sid))
                 if b and watched[b.id] then
                     kept = kept + 1
+                elseif b and b.gate_flags.raising and not b.gate_flags.raised then
+                    kept, still[sid] = kept + 1, lever              -- (0.118) on its way up yet: lowered at the next open
                 elseif b and b.gate_flags.raised then
                     local okh, held = pcall(G.bridge_hold, b, false)
                     if not okh or held then
@@ -519,6 +529,8 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             local okb, b = pcall(df.building.find, tonumber(id) or id)
             if okb and b then table.insert(keep, id) end
         end
+        -- (0.118) ...but the way it shut stays on the seal's own record (ai-feat-seal: `lost`, till a door locks there again)
+        if #keep < #rec.ids then pcall(function() reqscript('ai-feat-seal').doors_lost(rec, keep) end) end
         rec.ids = keep
     end
     local have, n, already, adopted, pull_failed = {}, 0, 0, 0, 0
@@ -637,6 +649,8 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             if not dry_run then
                 rec.raised = type(rec.raised) == 'table' and rec.raised or {}
                 rec.raised[tostring(bid)] = lever
+                rec.raised_at = type(rec.raised_at) == 'table' and rec.raised_at or {}
+                rec.raised_at[tostring(bid)] = t
             end
         end
         n = n + raised_n
@@ -688,7 +702,7 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
     if n == 0 and adopted > 0 then
         -- everything locked already, some by the gate watcher: on the seal's record now
         if not dry_run then
-            d.sealed[layer] = rec
+            d.sealed[layer] = live(rec, t)
             save_state(d)
         end
         return finish({ok = true, locked = 0, adopted = adopted, layer = layer, dry_run = dry_run or nil})
@@ -704,7 +718,7 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
     end
     if n == 0 then
         if not dry_run then
-            if destroyer and already > 0 then d.sealed[layer] = rec end
+            if destroyer and already > 0 then d.sealed[layer] = live(rec, t) end
             save_state(d)          -- (the openings found are kept)
         end
         -- (r140 G7) never a silent "locked already" when a door on record is gone or won't lock
@@ -719,7 +733,7 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
                     or 'no door or hatch on the way down to lock'})
     end
     if not dry_run then
-        d.sealed[layer] = rec
+        d.sealed[layer] = live(rec, t)
         save_state(d)
         announce(('%d way(s) into the caverns locked against a great beast (%s)'):format(n, tostring(layer))
                  .. (lost_text and ('; ' .. lost_text) or '')
@@ -869,11 +883,11 @@ end
 -- every SEAL_WATCH_FULL ticks all the same.
 SEAL_WATCH_FULL = 600
 local function seal_in_place(rec)
-    if type(rec) ~= 'table' then return false end
+    if type(rec) ~= 'table' or rec.opening then return false end           -- (0.118) what the last seal left is none
     local ok, yes = pcall(function()
         for _, id in ipairs(rec.ids or {}) do
             local b = df.building.find(id)
-            if b and not b.door_flags.forbidden then return false end
+            if not b or not b.door_flags.forbidden then return false end        -- (0.118: broken: the full seal says so, and lets it go)
         end
         for sid in pairs(type(rec.pulled) == 'table' and rec.pulled or {}) do
             local b = df.building.find(tonumber(sid))
