@@ -20,12 +20,9 @@ import math
 from digest import _d, _l
 from planner_core import care_waiting, food_per_dwarf
 from planner_gear_state import on
+from util import num_or_none as _num
 
 __all__ = ["fit", "room_of", "begins", "goes_on", "wants_room", "why"]
-
-
-def _num(v):
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
 def _militarism(s: dict) -> float:
