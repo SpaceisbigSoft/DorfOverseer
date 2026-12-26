@@ -60,7 +60,8 @@ function elevation_offset()
     return ok and math.tointeger(v) or 0
 end
 function ez(z) return z + OFFSET end
-KEEP_CLOSED_PROJECTS = 20  -- finished/cancelled projects kept in the save
+KEEP_CLOSED_PROJECTS = 20  -- finished projects kept in the save
+KEEP_GIVEN_UP = 10         -- (0.118) ...and cancelled ones, counted apart
 
 ---------------------------------------------------------------------------
 -- Map access. Everything that reads the game map goes through these few

@@ -211,10 +211,10 @@ def _():
     assert B.projects_report().done_total == 27
     d = B.load_projects()
     d.list[len(d.list) + 1] = LUA.table_from({"id": 99, "kind": "dining", "phase": "cancelled"})
-    B.save_projects(d)                       # the oldest done one dropped for the cancelled one
+    B.save_projects(d)                       # (0.118) no finished one is dropped for the cancelled one
     rep = B.projects_report()
-    assert rep.finished == 19 and rep.done_total == 27 + 0, (rep.finished, rep.done_total)
-    assert W.persist[KEY].dropped_done == 8
+    assert rep.finished == 20 and rep.done_total == 27, (rep.finished, rep.done_total)
+    assert W.persist[KEY].dropped_done == 7
 
 
 # --- L8 Lows ai-builder.lua 288-305 ---------------------------------------------------------

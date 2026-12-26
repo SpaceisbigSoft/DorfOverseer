@@ -524,6 +524,12 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
             # makes every fertile egg a chick.
             tame = int(s["others_on_map"].get("tame_animals", 0) or 0) if "others_on_map" not in errors else 0
             herd_max = max(cfg["herd_min"], citizens * cfg["herd_per_dwarf"]) * factor(traits, "husbandry")
+            from planner_husbandry import WAIT_HATCH, WAIT_NO_HATCH, butcher_queue
+            marked = butcher_queue(s, cfg)              # (0.118) nor while the butcher is far behind
+            if tools.get("nestboxes") is True and tame <= herd_max and marked >= WAIT_NO_HATCH:
+                proposals.append(Proposal("herd", {"type": "tool", "name": "nestboxes", "enabled": False},
+                                          f"{marked} of the {tame} tame animals are marked and wait for the butcher: turn off "
+                                          "nestboxes until he has caught up (the eggs are food instead)", 5))
             if tools.get("nestboxes") is True and tame > herd_max:
                 proposals.append(Proposal("herd", {"type": "tool", "name": "nestboxes", "enabled": False},
                                           f"{tame} tame animals for {citizens} dwarves (the fort keeps about {int(herd_max)}): "
@@ -541,7 +547,8 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
                              "chooses crops for the farm plots by what the fort needs"),
                 # (0.104.158) not while the herd is past the fort's size (it comes
                 # back on under half of it): every egg hatched kept the butchers busy
-                "nestboxes": (traits.get("husbandry", 0) >= 0 and tame <= herd_max * cfg["herd_resume_share"],
+                "nestboxes": (traits.get("husbandry", 0) >= 0 and tame <= herd_max * cfg["herd_resume_share"]
+                              and marked <= WAIT_HATCH,
                               "lets eggs hatch for more animals"),
                 "tailor": (traits.get("welfare", 0) >= -50, "replaces worn-out clothing"),
                 "autochop": (wood_low and not quota_near, f"wood is low ({st.get('wood', 0)})"),

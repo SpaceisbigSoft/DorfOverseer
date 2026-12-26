@@ -423,6 +423,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.112) `tools/dress_ledger.py` | From ore to a dressed soldier, out of a fort's journals |
 | (0.112) `tools/fight_odds.py` | (0.112, 5.7) What the squads' odds were worth |
 | (0.112) `tools/play_forward.py` | An old fort made of a real report: played on for years without a game (0.112, 3.11 and 10.1) |
+| (0.118) `tools/grow_state.py`; `tests/test_118_oldforts_kept.py` | a fort's season reports carried on to a year nobody has played (each straight growth fitted), and the planner on the aged report beside the last real one: which rules come, go or wait |
 | (0.112) `tools/preset_replay.py` | How far two presets part on the same fort (0.112, 7.1) |
 | (0.112) `tools/ruler_pairs.py` | Does the live ruler earn its keep? (package 10.3) Pairs of runs from one save, judged by someone who is not told what they are |
 | (0.112) `brain/features/f_dryland.py` | (0.112 4.9) A land without open water (brain/planner_dryland.py) |
