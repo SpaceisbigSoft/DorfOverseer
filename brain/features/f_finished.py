@@ -22,6 +22,7 @@ The list for others: s["_unbuilt"] = [{id, kind, days, cause, owner, level, leve
 from __future__ import annotations
 
 from digest import _d, _l
+import planner_guard_first as guard_first
 from planner_core import TICKS_PER_DAY, Proposal
 from util import int_or_none as _int
 
@@ -35,6 +36,7 @@ CONFIG = {
     "finished_end_days": 336,      # (0.111) a statue, a chest... whose parts never came in so long: taken off, its level is whole without it
     "finished_cut_days": 84,       # ...and out of every dwarf's reach at every look for so long: taken off
 }
+CONFIG.update(guard_first.CONFIG)  # (0.114) gates, levers, traps and engines before the furniture
 OWNER = {"parts": "the orders", "workers": "the labour rule", "reach": "the digging", "mark": "the smoothing marks",
          "idle": "the list of what is built first", "building": "", "unknown": "nobody yet"}
 SPARE = ("Statue", "Cabinet", "Box", "Armorstand", "Weaponrack", "Bookcase")      # lua SPARE: a room does without
@@ -102,7 +104,8 @@ def finished_rule(s, ctx, proposals, notes) -> None:
     ext = ctx.memory.ext["finished"]
     mine = [r for r in rows if r["level_kind"] and r["level_kind"] != "well"]
     seal = seal_doors(s)
-    late = sorted((r for r in rows if r["kind"] != "Construction" and r["cause"] == "idle" and not r["held"]
+    guards = guard_first.built_rule(s, ctx, rows, seal, proposals) if x.get("mode") is True else set()
+    late = sorted((r for r in rows if r["kind"] != "Construction" and r["cause"] == "idle" and not r["held"] and r["id"] not in guards
                    and (r["days"] >= cfg["finished_first_days"] or r["id"] in seal)),
                   key=lambda r: (r["id"] not in seal, not r["closed"], -r["days"], r["id"]))[:12]
     # (0.113) B y257: one well by the pond asked for ten times in 97 days, and five asks for pieces beside it read "never" with it
@@ -144,6 +147,8 @@ def finished_rule(s, ctx, proposals, notes) -> None:
 
 
 def record(action, reply, memory, now) -> None:
+    if _d(action).get("type") == "pieces_first" and action.get("guard"):
+        return guard_first.record(action, reply, memory, now)
     if _d(action).get("type") == "pieces_first" and _d(reply).get("ok") and not action.get("dry_run"):
         e = _d(getattr(memory, "ext", None)).setdefault("finished", {})
         n = {str(i): (_int(_d(e.get("tries")).get(str(i))) or 0) + 1 for i in _l(action.get("ids"))}
@@ -187,13 +192,14 @@ def off(s, ctx, proposals, notes) -> None:
 FEATURE = {
     "name": "finished",
     "config": CONFIG,
-    "rules": [("late", finished_rule)],
+    "rules": [("late", finished_rule), ("late", guard_first.stock_rule)],
     "off": off,
     "record": record,
     "journal": journal,
-    "classes": {"finished_mode": "expansion", "pieces_first": "expansion", "pieces_drop": "expansion"},
+    "classes": {"finished_mode": "expansion", guard_first.RULE: "defence", "pieces_first": "expansion", "pieces_drop": "expansion"},
     "sections": {"finished": {}},
-    "words": {"finished_mode": "when a level counts as finished", "pieces_first": "build the waiting furniture first",
+    "limit_exempt": [guard_first.RULE],      # once a day, and it adds no work
+    "words": {guard_first.RULE: "build what guards the fort first", "finished_mode": "when a level counts as finished", "pieces_first": "build the waiting furniture first",
               "pieces_drop": "take off furniture nobody can get to"},
-    "themes": {"pieces_first": "finish what was ordered", "pieces_drop": "finish what was ordered"},
+    "themes": {guard_first.RULE: "the gates and their traps", "pieces_first": "finish what was ordered", "pieces_drop": "finish what was ordered"},
 }

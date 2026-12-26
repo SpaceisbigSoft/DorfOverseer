@@ -251,7 +251,41 @@ local function note_engine(id)
     U.site_put(ENGINES_KEY, list)
 end
 
--- Every siege engine on the map: {id, kind, x, y, z, built, ai, facing}.
+-- (0.114) How it is set, the bolts or arrows lying in it, and whether somebody is asked to load it.
+function engine_store(b, row)
+    row.use, row.loaded = df.siegeengine_action[b.action], 0
+    for _, c in ipairs(b.contained_items) do
+        local kind = df.item_type[c.item:getType()]
+        if kind == 'AMMO' or kind == 'SIEGEAMMO' then row.loaded = row.loaded + c.item:getStackSize() end
+    end
+    for _, j in ipairs(b.jobs) do
+        if tostring(df.job_type[j.job_type]):find('^Load') then row.loading = true end
+    end
+end
+
+-- (0.114) A bolt thrower is built "not in use": nobody ever loads it. Ours are set to be kept loaded, or with `fire` to fire
+-- at enemies; one already set some other way is the player's and stays his. on = false: ours back to not in use.
+USE_KEY = 'ai-overseer/siege-use'
+function engines_use(on, fire)
+    local set = U.site_get(USE_KEY, {}) or {}
+    if not on and next(set) == nil then return 0 end
+    local want, n = on and (fire and 'FireAtWill' or 'KeepLoaded') or 'NotInUse', 0
+    for id in pairs(ai_engine_ids()) do
+        local b, k = df.building.find(id), tostring(id)
+        if b and b:getType() == df.building_type.SiegeEngine and b.type == df.siegeengine_type.BoltThrower
+                and b:getBuildStage() >= b:getMaxBuildStage() then
+            local now = df.siegeengine_action[b.action]
+            if set[k] ~= want and now == (set[k] or 'NotInUse') then
+                b.action, set[k], n = df.siegeengine_action[want], want, n + 1
+            end
+        end
+    end
+    if not on then set = {} end
+    if n > 0 or not on then U.site_put(USE_KEY, set) end
+    return n
+end
+
+-- Every siege engine on the map: {id, kind, x, y, z, built, ai, facing, use, loaded, loading}.
 function engines()
     local out = {}
     local mine = ai_engine_ids()
@@ -265,6 +299,7 @@ function engines()
             pcall(function() row.kind = tostring(df.siegeengine_type[b.type]):lower() end)
             pcall(function() row.built = b:getBuildStage() >= b:getMaxBuildStage() end)
             pcall(function() row.facing = df.siegeengine_orientation[b.facing] end)
+            pcall(function() engine_store(b, row) end)
             local okn, name = pcall(function() return b.name end)
             row.ai = mine[b.id] == true or (okn and (name == ENGINE_NAME or name == CATAPULT_NAME or name == 'AI bolt thrower')) or false
             table.insert(out, row)

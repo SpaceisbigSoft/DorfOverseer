@@ -203,6 +203,10 @@ def spare_for_link(s: dict, cfg: dict, free) -> bool:
 def link_order(p, s: dict, cfg: dict) -> int:
     """(0.109) Mechanisms short for a lever's link, when p orders them; else 0. Such an order waits neither for the
     stone other orders have claimed (cups, blocks: a mechanism takes one boulder) nor for an old stuck cancel."""
+    from planner_guard_first import order_short
+    guard = order_short(p, s, cfg)                  # (0.114) and for the traps, the engines and the few kept in store
+    if guard:
+        return guard
     if (p.rule not in ("mechanisms", "mechanism_stock") or _d(p.action).get("recipe") != "mechanisms"
             or not (cfg.get("built_on", True) and cfg.get("built_spare_on", True))):
         return 0

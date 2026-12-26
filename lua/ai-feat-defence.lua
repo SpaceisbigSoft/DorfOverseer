@@ -14,6 +14,7 @@ local function BR() return reqscript('ai-defence-breach') end
 local function ensure()
     W().watch_ensure()
     BR().ensure()
+    pcall(function() reqscript('ai-siege').engines_use(A().switch('loaded'), A().switch('fire')) end)      -- (0.114)
 end
 
 FEATURE = {

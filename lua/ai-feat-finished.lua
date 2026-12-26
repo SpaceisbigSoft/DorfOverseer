@@ -164,7 +164,7 @@ function pieces_first(a)
     if not D.is_on() then return reject('the list of jobs done first is switched off: nobody would take the flags off again') end
     local jobs, ids = {}, {}
     for i, g in ipairs(got) do jobs[i], ids[i] = g.job, g.id end
-    local r = D.want('pieces', jobs, {dry = a.dry_run == true, whole = true})
+    local r = D.want(a.guard == true and 'guard' or 'pieces', jobs, {dry = a.dry_run == true, whole = true})
     return {ok = true, ids = ids, first = r.first, waiting = r.waiting, already = r.already, dry_run = a.dry_run or nil}
 end
 
@@ -194,7 +194,9 @@ function mode(a)
     if not a.dry_run then
         LAST, SEEN = nil, {}
         -- what goes first for a level goes first no more
-        if not a.on then pcall(function() reqscript('ai-feat-donow').want('pieces', {}, {whole = true}) end) end
+        if not a.on then
+            for _, c in ipairs({'guard', 'pieces'}) do pcall(function() reqscript('ai-feat-donow').want(c, {}, {whole = true}) end) end
+        end
     end
     return {ok = true, on = a.on, dry_run = a.dry_run or nil}
 end

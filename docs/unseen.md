@@ -61,6 +61,7 @@ embark. Without a game: `python tools\first_years.py --state <first report> --ba
 | `defence_refuge_on` | people shut in or out | `refuge` | all in, the bridge up within 1.6 days, four in five drink and eat from its piles in four days, down within a day after, nobody cut off, twice |
 | the refuge's haul jobs (0.112) | piles that stay empty: 14 days, then a fail that names them | `refuge`; the bridge alone: `refuge_stocked`, its piles filled by hand | 2 drinks and a meal a head within a few days of `defence_refill` |
 | `defence_line_on` | the same | `line` | the same |
+| `defence_fire_on` (0.114) | a civilian stands at the bolt thrower while enemies are near; our squads outside stand in its way | first `long` on a copy of B as shipped (`siege.engines[]`: `use` KeepLoaded, `loaded` over 0); then `ambush` with `--switches-on defence_fire_on` | its bolts go down, enemies hurt by it, no soldier of ours and no operator hurt |
 | `water_reserve_on` | flood, a beast up the well | `reserve` (built, then a breaker of buildings in its lake, then let down to 2/7), `reserve_beasts` | `reserve`, `reserve_beasts` and `reserve_destroyer` passed |
 | `caverns_choke_on` | a squad beside a beast | `beast_choke` | the beast shot, nobody lost |
 | `drop_on` | the slab on dwarves | `beast_drop` | the beast killed by the fall |
