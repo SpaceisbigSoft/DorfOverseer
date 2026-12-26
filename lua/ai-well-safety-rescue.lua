@@ -8,22 +8,70 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-well-safety-rescue'] = '0
 
 local DIR4, DIR8, NATURAL, log, cheb, watched, feet = WELL_SAFETY_LOCALS.DIR4, WELL_SAFETY_LOCALS.DIR8, WELL_SAFETY_LOCALS.NATURAL, WELL_SAFETY_LOCALS.log, WELL_SAFETY_LOCALS.cheb, WELL_SAFETY_LOCALS.watched, WELL_SAFETY_LOCALS.feet   -- the hub's locals
 
--- (0.113) The citizens, the residents and the insane as well: whoever a wall or a floor would shut in. nil: could not be read.
+-- (0.113) Who is about, one reading for every lock, wall and floor over a cavern: citizens, residents and the insane (`guest`:
+-- the last two). `yields`: he keeps no way open or shut. The fort's own citizens come first, so that is
+--   * whoever is berserk;
+--   * a guest while a great beast is loose in the caverns (or whether one is could not be read);
+--   * a guest on a cavern tile for GUEST_DAYS on end: he lives there (a monster slayer).
+-- A sane citizen never yields. everybody(): the rows {id, x, y, z, name, guest, berserk, yields}, nil when they could not be read;
+-- keepers(): those who don't yield (unread: the citizens alone, as before).
+GUEST_DAYS = 7
 local NAMED = {__index = function(c, k)
     if k ~= 'name' then return nil end
     local ok, v = pcall(function() return dfhack.df2utf(dfhack.units.getReadableName(rawget(c, 'u'))) end)
     return ok and v or nil
 end}
-function everybody()
+
+local function beast_below()
+    local ok, l = pcall(function() return reqscript('ai-lure').great_beasts() end)
+    if not ok or type(l) ~= 'table' then return true end
+    for _, b in ipairs(l) do if b.cavern and not b.caged and not b.dead then return true end end
+    return false
+end
+
+-- how long this guest has been on cavern tiles, in ticks
+local function lived_below(c, now)
+    STATE.guests = STATE.guests or {}
+    local t = builder().tile_info(c.x, c.y, c.z)
+    local g = STATE.guests[c.id]
+    if not (t and t.feature) then STATE.guests[c.id] = nil return 0 end
+    if not g or now < g.seen or now - g.seen > DAY then g = {since = now}; STATE.guests[c.id] = g end
+    g.seen = now
+    return now - g.since
+end
+
+local function people()
     if CITIZENS_FN then return CITIZENS_FN() end
-    local out = {}
-    local ok = pcall(function()
-        for _, u in ipairs(dfhack.units.getCitizens(false, true)) do
-            local x, y, z = dfhack.units.getPosition(u)
-            if x then table.insert(out, setmetatable({id = u.id, x = x, y = y, z = z, u = u}, NAMED)) end
+    local out, own = {}, {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do own[u.id] = true end
+    for _, u in ipairs(dfhack.units.getCitizens(false, true)) do
+        local x, y, z = dfhack.units.getPosition(u)
+        if x then
+            table.insert(out, setmetatable({id = u.id, x = x, y = y, z = z, u = u, guest = not own[u.id],
+                                            berserk = u.mood == df.mood_type.Berserk}, NAMED))
         end
-    end)
-    return ok and out or nil
+    end
+    return out
+end
+
+function everybody()
+    local ok, out = pcall(people)
+    if not ok or type(out) ~= 'table' then return nil end
+    local now, beast = now_tick(), nil
+    for _, c in ipairs(out) do
+        if c.guest or c.berserk then
+            if beast == nil then beast = beast_below() end
+            local lives = lived_below(c, now) >= GUEST_DAYS * DAY
+            c.yields = c.berserk or beast or lives or false
+        end
+    end
+    return out
+end
+
+function keepers()
+    local out = {}
+    for _, c in ipairs(everybody() or citizens()) do if not c.yields then table.insert(out, c) end end
+    return out
 end
 
 -- --- 5. the rescue -----------------------------------------------------------------------

@@ -226,7 +226,7 @@ end
 -- someone below its hatch: on the stair, or in the caverns with a walk to its foot
 local function left_below(src)
     local fg = B().walk_group(src.foot.x, src.foot.y, src.foot.z) or 0
-    for _, c in ipairs(W().citizens() or {}) do
+    for _, c in ipairs(W().keepers()) do
         for _, q in ipairs(src.cells) do
             if c.x == q.x and c.y == q.y and c.z == q.z then return true end
         end
@@ -272,7 +272,7 @@ end
 
 -- the first citizen on a cavern tile (nil: nobody), skipping `but` ({x, y, z})
 local function citizen_below(but)
-    for _, c in ipairs(W().citizens() or {}) do
+    for _, c in ipairs(W().keepers()) do
         if not (but and c.x == but.x and c.y == but.y and c.z == but.z) then
             local t = B().tile_info(c.x, c.y, c.z)
             if not t or t.feature then return tostring(c.name or ('unit ' .. tostring(c.id))) end
@@ -283,7 +283,7 @@ end
 
 -- someone on the stair itself?
 local function on_stair(src)
-    for _, c in ipairs(W().citizens() or {}) do
+    for _, c in ipairs(W().keepers()) do
         for _, q in ipairs(src.cells) do if c.x == q.x and c.y == q.y and c.z == q.z then return true end end
     end
     return false

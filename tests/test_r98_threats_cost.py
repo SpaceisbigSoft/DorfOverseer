@@ -87,7 +87,7 @@ def _():
     assert "OPENINGS_COST = {project_reads" in r
     s = body(SURVEY, "seal_lockable")
     assert "WSAFE.door_blocked(o, cits, data)" in s and "WSAFE.door_seal_skip, o, data" in s
-    assert "pcall(WSAFE.citizens)" in s
+    assert "pcall(WSAFE.keepers)" in s
     for f, sig in (("fort_doors", "data"), ("door_blocked", "o, cits, data"), ("door_seal_skip", "o, data")):
         assert re.search(r"\nfunction " + f + r"\(" + re.escape(sig) + r"\)", SAFETY), f
         assert "data = data or builder().load_projects()" in body(SAFETY, f), f
@@ -168,7 +168,7 @@ G.mods['ai-builder'] = {
     well_lids = function() error('well_lids read') end,
 }
 G.mods['ai-well-safety'] = {
-    citizens = function() G.reads.cit = G.reads.cit + 1; return {{id = 1, x = 0, y = 0, z = 0}} end,
+    keepers = function() G.reads.cit = G.reads.cit + 1; return {{id = 1, x = 0, y = 0, z = 0}} end,
     fort_doors = function(data)
         G.got.doors = data == PROJ
         local out = {}

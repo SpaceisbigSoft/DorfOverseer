@@ -320,7 +320,7 @@ function column_block(pid, cits, upto)
     local data = builder().load_projects()
     local p = find(data, pid)
     if not p or not is_cavern_well(p) then return nil end
-    return first_name(below_rows(p, cits, {upto = upto}))
+    return first_name(below_rows(p, cits or everybody(), {upto = upto}))
 end
 
 -- Who is below the stair lid (it isn't locked on them). nil: nobody.
@@ -328,7 +328,7 @@ function lid_block(pid, cits)
     local data = builder().load_projects()
     local p = find(data, pid)
     if not p or not is_cavern_well(p) then return nil end
-    return first_name(below_rows(p, cits, {stairs = true, under = true, hatch = true}))
+    return first_name(below_rows(p, cits or keepers(), {stairs = true, under = true, hatch = true}))
 end
 
 -- Who keeps the shaft gate as it is: opening, a citizen on the shut hatch or
@@ -339,8 +339,8 @@ function gate_block(pid, want_closed, danger, cits)
     local data = builder().load_projects()
     local p = find(data, pid)
     if not p or not is_cavern_well(p) then return nil end
-    if want_closed then return first_name(below_rows(p, cits, {under = true, hatch = true})) end
-    return first_name(below_rows(p, cits, {hatch = true}))
+    if want_closed then return first_name(below_rows(p, cits or keepers(), {under = true, hatch = true})) end
+    return first_name(below_rows(p, cits or everybody(), {hatch = true}))
 end
 
 -- --- 1. one at a time, the cooldown, the sites -----------------------------------------
@@ -530,7 +530,7 @@ function rescue_close_due(p, cits)
     if type(h) == 'table' then
         local b = building_on(h.x, h.y, h.z)
         if b and b.type == 'Hatch' then
-            if b.built and not b.locked and not feet('holding_open', p.id) and not rescue_below(p, cits or citizens()) then
+            if b.built and not b.locked and not feet('holding_open', p.id) and not rescue_below(p, cits or keepers()) then
                 return 'lock', b
             end
             return nil
@@ -540,7 +540,7 @@ function rescue_close_due(p, cits)
     local t = builder().tile_info(top.x, top.y, top.z)
     if not t or t.building or t.designated then return nil end
     if t.shape ~= 'STAIR_DOWN' and t.shape ~= 'STAIR_UPDOWN' then return nil end      -- not dug yet
-    if rescue_below(p, cits or citizens()) then return nil end
+    if rescue_below(p, cits or keepers()) then return nil end
     return 'hatch'
 end
 
@@ -637,11 +637,11 @@ function door_blocked(o, cits, data)
         local h = is_cavern_well(p) and type(p.rescue) == 'table' and type(p.rescue.hatch) == 'table'
             and p.rescue.hatch or nil
         if h and h.x == o.x and h.y == o.y and h.z == o.z and rescue_top(p) then
-            return rescue_below(p, cits or citizens())          -- (K48-K4) the rescue stair's hatch
+            return rescue_below(p, cits or keepers())          -- (K48-K4) the rescue stair's hatch
         end
         local d = is_cavern_well(p) and type(p.fort_door) == 'table' and p.fort_door or nil
         if d and d.x == o.x and d.y == o.y and d.z == o.z then
-            cits = cits or citizens()
+            cits = cits or keepers()
             local beyond = {}
             for i, g in ipairs(type(p.gallery) == 'table' and p.gallery or {}) do
                 if not (g.x == d.x and g.y == d.y) then beyond[g.x .. ',' .. g.y .. ',' .. p.z] = true end
@@ -941,7 +941,7 @@ local function todo_of(p, cits)
         local okv, stage = pcall(builder().well_up_advance, p, true, busy)
         if okv and stage == 'next' then table.insert(out, 'level') end
     end
-    local okr, rc = pcall(rescue_close_due, p, cits)        -- (K48-K4)
+    local okr, rc = pcall(rescue_close_due, p)        -- (K48-K4)
     if okr and rc then table.insert(out, 'rescue_close') end
     return out
 end
@@ -975,7 +975,7 @@ function step(dry_run)
                 if d.stage == 'placed' or d.stage == 'place' then out.doors = out.doors + 1 end
                 if not dry_run and (d.stage == 'placed' or d.stage == 'refused') then changed = true end
             end
-            local okr, rc = pcall(rescue_close, p, cits, dry_run)     -- (K48-K4)
+            local okr, rc = pcall(rescue_close, p, nil, dry_run)     -- (K48-K4)
             if okr and rc then
                 r.rescue = rc
                 if rc.stage ~= 'refused' then out.rescue_closed = (out.rescue_closed or 0) + 1 end
@@ -1051,7 +1051,7 @@ function report(opts)
                 end
             end
             if #under_list > 0 then row.under = under_list end
-            row.below_lid = first_name(below_rows(p, cits, {stairs = true, under = true, hatch = true}))
+            row.below_lid = first_name(below_rows(p, keepers(), {stairs = true, under = true, hatch = true}))
             local t = todo_of(p, cits)
             if #t > 0 then
                 row.todo = t
