@@ -101,8 +101,11 @@ def _():
             off |= {p.action["order_id"] for p in ok if p.action["type"] == "cancel_work_order"}
             out |= {p.action.get("recipe") for p in ok if p.rule in ("planned_parts", "furniture", "mechanisms")}
         return out
-    assert "mechanisms" in parts(CFG), parts(CFG)
-    assert "mechanisms" not in parts(dict(CFG, upkeep_sale_yields=False))
+    # (0.114: up to three mechanisms for a gate wait for no claim at all: the yielding is seen with that switched off)
+    old = dict(CFG, finished_guard_on=False)
+    assert "mechanisms" in parts(old), parts(old)
+    assert "mechanisms" not in parts(dict(old, upkeep_sale_yields=False))
+    assert "mechanisms" in parts(CFG) and "mechanisms" in parts(dict(CFG, upkeep_sale_yields=False))
 
 
 @test("...but crafts still wait for the stone the needed things claim")

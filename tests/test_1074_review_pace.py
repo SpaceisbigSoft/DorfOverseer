@@ -191,8 +191,11 @@ def stone(usable, *rows):
     return s
 
 
-def sent(props, s, m=None):
-    ok, held = select(props, s, m or Memory(), CFG)
+OLD = dict(CFG, finished_guard_on=False)      # (0.114: else the first three mechanisms of a fort with a gate wait for no claim)
+
+
+def sent(props, s, m=None, cfg=OLD):
+    ok, held = select(props, s, m or Memory(), cfg)
     return [p.action for p in ok], held
 
 
@@ -210,6 +213,29 @@ def _():
     assert [a["order_id"] for a in got if a["type"] == "cancel_work_order"] == [2], got
     got, _h = sent([need()], stone(12, ("stone_crafts", 9)))
     assert [a["type"] for a in got] == ["work_order"], got
+
+
+@test("(0.114) a gate's first three mechanisms wait for no claim: the craft order still goes, the mechanisms the same cycle, no more than three")
+def _():
+    need = lambda n=2: order("planned_parts", "mechanisms", n)  # noqa: E731
+    kinds = lambda got: [(a["type"], a.get("order_id"), a.get("amount")) for a in got]  # noqa: E731
+    got, _h = sent([need()], stone(3, ("stone_crafts", 3)), cfg=CFG)
+    assert kinds(got) == [("cancel_work_order", 1, None), ("work_order", None, 2)], got
+    got, _h = sent([need(9)], stone(12, ("stone_blocks", 12)), cfg=CFG)
+    assert kinds(got) == [("work_order", None, 3)], got
+    s = stone(3, ("stone_crafts", 3))                            # the reserve is there: claims hold it, the craft gives way first
+    s["stocks"] = dict(s["stocks"], mechanisms=3, mechanisms_free=3)
+    got, held = sent([need()], s, cfg=CFG)
+    assert kinds(got) == [("cancel_work_order", 1, None)] and any("no mechanisms order" in h for h in held), (got, held)
+    s = stone(3, ("stone_crafts", 3))
+    del s["buildings"]["workshops"]["Mechanics"]
+    assert sent([need()], s, cfg=CFG)[0] == [], "no bench: nothing is taken off for it"
+    m = Memory()
+    m.last_fired["planned_parts"] = abs_tick(s)
+    assert sent([need()], stone(3, ("stone_crafts", 3)), m, cfg=CFG)[0] == []
+    s = stone(3, ("stone_mugs", 3))
+    s["mandates"] = [{"kind": "Make", "item": "GOBLET", "remaining": 1}]
+    assert kinds(sent([need()], s, cfg=CFG)[0]) == [("work_order", None, 2)], "a noble's mugs are never taken off"
 
 
 @test("no craft is taken off for an order that can't go anyway, nor one a noble has ordered; crafts beside a need get what is left")

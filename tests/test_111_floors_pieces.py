@@ -34,7 +34,10 @@ ON = {"level": 99, "kind": "suites", "closed": True, "sure": True}
 def _():
     s = rows(LEVER, {"id": 1115, "kind": "Workshop", "days": 936}, {"id": 7, "kind": "Construction", "days": 99},
              {"id": 8, "kind": "Workshop", "days": 99, "suspended": True, "why": "x"})
-    acts = D.ask(s)[0]
+    acts = D.ask(s)[0]                     # (0.114: the lever guards the fort: an asking of its own, before the furniture's)
+    assert acts == [{"type": "pieces_first", "ids": [517], "any": True, "guard": True},
+                    {"type": "pieces_first", "ids": [1115], "any": True}], acts
+    acts = D.ask(s, finished_guard_on=False)[0]
     assert acts == [{"type": "pieces_first", "ids": [517, 1115], "any": True}], acts
     assert D.ask(rows({"id": 5, "kind": "Table", "days": 20}, **{"5": ON}))[0] == [{"type": "pieces_first", "ids": [5]}]
 
