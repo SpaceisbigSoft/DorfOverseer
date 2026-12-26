@@ -106,6 +106,7 @@ embark. Without a game: `python tools\first_years.py --state <first report> --ba
 | (0.113) Friends' stays in the tavern's corner and in the whole hall, `friends.stays`; free time by group; a captain relieved | `long`, fort B, 60 days: journal `friends`, once a week; decision `captain_relief` |
 | (0.113) Soldiers off duty on free days: do they pray, or drill, or stand about? `freetime.tally` by need, `freetime.week.leave`; what keeps the workers busy, `week.worker` | `long`, fort B, 60 days: journal `freetime`, once a week; decision `free_days` |
 | (0.114) Those off work against the army: `dwarves.off_work` (who lies in hospital), a draft that waits for friends' stays, soldiers sent home for a cure that lasts a month; no term of study while the army is at its cap (`gear_workforce_on`) | `long`, fort B, 60 days: the season report's line "At work"; measure "adults at work, those off work counted" |
+| (0.114) Marked digging nobody touches: the refuge begun within a week (28 days in 0.112), `works_finish.stale` by cause, exploratory tunnels at level 6 dug last | `long`, fort B, 60 days, `--switches-on defence_refuge_on`: decision `dig_stale`; days from the first `defence_refuge` to under 147 tiles |
 | Visitors, a found site, tribute, trade envoy, barony screen | `long`, preset Monastery; seasons |
 | 1.3, 1.5 on Windows: the queue's start, end, a real save, taskkill | "Rehearse the night.bat" |
 | The watchdog's own starts | only once it is installed |

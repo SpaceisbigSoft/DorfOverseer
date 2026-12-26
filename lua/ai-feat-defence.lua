@@ -3,7 +3,8 @@ PART_VERSION = '0.110.0'
 -- ai-feat-defence (0.110): the defence's own works, as the brain asks for them (brain/planner_defence.py).
 -- The work: ai-defence-works (one engine, the bridges' watcher), ai-defence-plans (where they fit),
 -- ai-defence-audit (what a dwarf can walk to, the switches), ai-defence-breach (a wall opened from outside).
---   defence_work {kind = refuge | line | room | bolts, spot = "x,y,z" of the way in, n = people}
+--   defence_work {kind = refuge | line | room | bolts, spot = "x,y,z" of the way in, n = people,
+--                 move = true: another place, while nothing of it is dug (0.114)}
 --   defence_traps {days}: the traps that wait for a mechanic so long, first (ai-defence-audit)
 --   defence_switch {switches = {audit = bool, ...}};  defence_mend {fast = bool}
 
@@ -22,7 +23,7 @@ FEATURE = {
     name = 'defence',
     actions = {
         defence_work = function(a)
-            local r = W().step(a.kind, type(a.spot) == 'string' and a.spot or nil, {n = a.n}, a.dry_run == true)
+            local r = W().step(a.kind, type(a.spot) == 'string' and a.spot or nil, {n = a.n, move = a.move == true}, a.dry_run == true)
             if a.dry_run ~= true then ensure() end
             return r
         end,

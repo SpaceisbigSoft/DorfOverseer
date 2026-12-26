@@ -651,6 +651,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "dfhack_repair": lambda f: [{"fix": "dry-buckets"}, {"fix": "stuck-squad"}],
     "lone_builder": lambda f: [{"id": f.building}, {"stop": True}],
     "pieces_first": lambda f: {"ids": [f.building]},
+    "dig_stale": lambda f: [{"at": "1,1,1", "pri": 3}, {"at": "1,1,1", "first": True}],
     "works_mode": lambda f: [{"on": True, "first": ["irrigation"]}, {"on": False}],
     "reuse_mode": lambda f: [{"on": True}, {"on": False}],
     "level_cut": lambda f: {"project_id": MISSING_ID},

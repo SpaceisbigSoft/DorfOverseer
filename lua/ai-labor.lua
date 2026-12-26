@@ -314,6 +314,8 @@ local function designated_blocks(fn)
     end
 end
 
+function each_designated(fn) return designated_blocks(fn) end      -- (0.114, ai-dig-stale)
+
 local function count_designations(limit)
     local dig, gather = 0, 0
     -- (0.109 pauses) half of this section's time at each report: the enum and the column looked up once, not per tile

@@ -905,6 +905,7 @@ function mine(metal, count, dry_run, prospect)
         local block = dfhack.maps.getTileBlock(t.x, t.y, t.z)
         if block then block.flags.designated = true end
     end
+    if prospect then pcall(function() reqscript('ai-dig-stale').low(marked) end) end      -- (0.114) after all that is wanted
     return out
 end
 

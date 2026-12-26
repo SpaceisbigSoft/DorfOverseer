@@ -13,7 +13,9 @@ PART_VERSION = '0.110.0'
 --   rank(x, y, z)    2 for a work's tile, 1 for one of a work that stands still, else nil (ai-feat-dig_crew hands
 --                    digging over in this order)
 --   section works_finish  {mode, tiles, first = {ids}, unread = {names}}
---   action works_mode     {on, first = {ids}}: the config's works_finish_on, and the works that stand
+--                    (0.114) wanted, stale = {patches of marked digging nobody touches}: ai-dig-stale
+--   action works_mode     {on, first = {ids}, wanted}: the config's works_finish_on, the works that stand, works_finish_stale_on
+--   action dig_stale      ai-dig-stale
 -- Works: ai-waterworks (moat, pump, irrigation, magma, mist, power), the cistern, the sealed lake cistern, the
 -- cavern way, the stair past the cavern. A retired one keeps no ground. Wells and levels are projects: their own.
 
@@ -166,7 +168,16 @@ function section()
     local r = record()
     if r.on ~= true then return {mode = false} end
     local g = ground()
-    return {mode = true, tiles = g.n, first = r.first or {}, unread = #g.unread > 0 and g.unread or nil}
+    local out = {mode = true, tiles = g.n, first = r.first or {}, unread = #g.unread > 0 and g.unread or nil}
+    local ok, D = pcall(reqscript, 'ai-dig-stale')
+    if ok then                                              -- (0.114)
+        out.wanted = r.wanted == true
+        if r.wanted == true then
+            local okr, rows = pcall(D.rows)
+            if okr then out.stale = rows else out.stale_error = tostring(rows):sub(1, 160) end
+        end
+    end
+    return out
 end
 
 function act(a)
@@ -176,16 +187,18 @@ function act(a)
         if #first < FIRST_MAX and type(id) == 'string' then table.insert(first, id) end
     end
     if a.dry_run then return {ok = true, dry_run = true, on = a.on, first = first} end
-    if U.site_put(KEY, {on = a.on, first = a.on and first or nil}) ~= true then return {ok = false, error = 'could not save it with the fort'} end
+    if U.site_put(KEY, {on = a.on, first = a.on and first or nil, wanted = a.on and a.wanted == true or nil}) ~= true then return {ok = false, error = 'could not save it with the fort'} end
     forget()
-    return {ok = true, on = a.on, first = first}
+    return {ok = true, on = a.on, first = first, wanted = a.wanted == true or nil}
 end
+
+local function stale_forget() pcall(function() reqscript('ai-dig-stale').forget() end) end
 
 FEATURE = {
     name = 'works_finish',
-    actions = {works_mode = act},
-    dry_ok = {'works_mode'},
+    actions = {works_mode = act, dig_stale = function(a) return reqscript('ai-dig-stale').act(a) end},
+    dry_ok = {'works_mode', 'dig_stale'},
     sections = {works_finish = section},
-    on_load = forget,
-    on_unload = forget,
+    on_load = function() forget() stale_forget() end,
+    on_unload = function() forget() stale_forget() end,
 }

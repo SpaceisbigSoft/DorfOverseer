@@ -47,6 +47,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     renewal = {rank = 9, days = 3, spare = true},      -- (0.110 9.1) an old field or shop taken down at last (ai-feat-renewal)
     refuge  = {rank = 6, days = 2},      -- (0.112) the refuge's drink and meals (ai-defence-audit fill)
     traps   = {rank = 8, days = 3, spare = true},      -- (0.112) a sprung trap loaded or cleaned at last (ai-defence-audit)
+    digs    = {rank = 8, days = 3, spare = true},      -- (0.114) two tiles of a dig nobody touched for weeks (ai-dig-stale)
     stores  = {rank = 8, days = 14, spare = true},     -- (0.109.2) likewise: what a hospital, tavern, temple or display was promised (ai-carry)
 }
 VITAL = 4                         -- ranks up to this one may take the whole ceiling

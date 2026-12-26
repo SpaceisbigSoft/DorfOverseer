@@ -124,6 +124,15 @@ def prospect_target(s: dict, memory, cfg: dict) -> tuple[str, str] | None:
     return None
 
 
+def _wanted_first(s: dict, cfg: dict, notes: list) -> bool:
+    """(0.114) Digging the fort wants lies in reach and nobody has touched it for days: no make-work meanwhile."""
+    import dig_stale
+    r = dig_stale.waits_for_miners(s, cfg)
+    if r and not any("no make-work digging" in str(n) for n in notes):
+        notes.append(f"no make-work digging for the idle miners: {dig_stale.name(r)} ({r['tiles']} tiles) has waited {r['days']} days for one")
+    return bool(r)
+
+
 def _prospect_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     """Idle miners with nothing to dig: a vein of ore or gems, by the Mining slider."""
     if not isinstance(s.get("settings"), dict) or memory is None:
@@ -143,7 +152,7 @@ def _prospect_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
     if not _paced(memory, "prospect", cfg.get("prospect_days", 3) / f, abs_tick(s)):
         return
     t = prospect_target(s, memory, cfg)
-    if t is None:
+    if t is None or _wanted_first(s, cfg, notes):
         return          # ore and gems in store enough for the fort's Mining (quiet: no note every cycle)
     metal, why = t
     n = max(10, min(80, int(cfg.get("prospect_tiles", 30) * f)))
@@ -215,6 +224,8 @@ def _explore_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         return
     # (r36c) the last answer: every slot held by a tunnel still being dug: wait (quietly)
     if not _paced(memory, "explore_pending", cfg.get("explore_pending_wait_days", 3) / f, abs_tick(s)):
+        return
+    if _wanted_first(s, cfg, notes):
         return
     n, t = explore_size(miners, f, cfg)
     proposals.append(Proposal(

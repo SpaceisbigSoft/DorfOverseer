@@ -69,7 +69,9 @@ end
 function GAME.job(c) return try(function() return B().job_tiles()[('%d,%d,%d'):format(c.x, c.y, c.z)] end) ~= nil end
 function GAME.dig(cells, dry)
     local a, rel = cells[1], {}
-    for _, c in ipairs(cells) do table.insert(rel, {x = c.x - a.x, y = c.y - a.y, text = c.k}) end
+    -- (0.114) before the quarries and storage at DF's own level: the refuge lay 28 days behind them (ai-dig-stale)
+    local D = try(function() local D = reqscript('ai-dig-stale') return D.is_on() and D or nil end)
+    for _, c in ipairs(cells) do table.insert(rel, {x = c.x - a.x, y = c.y - a.y, text = c.k .. (D and c.k == 'd' and D.WANTED or '')}) end
     return (B().qf_try('dig', rel, a.z, a.x, a.y, dry, 1, false))
 end
 -- (0.112) quickfort takes every engine for 3x3 (its build.lua, 53.17) and asked nine free tiles of a bolt thrower, which
@@ -296,15 +298,21 @@ function GAME.bolt_spot(e, bad)
 end
 
 function GAME.find(kind, w, opts)
-    local Pl = P()
+    local Pl, shun = P(), GAME.load().shun or {}
+    local function forbid(x, y, z)          -- (0.114) a place given up because no miner could dig it: not chosen again
+        for _, b in ipairs(shun) do
+            if z == b.z and x >= b.x1 - 1 and x <= b.x2 + 1 and y >= b.y1 - 1 and y <= b.y2 + 1 then return 'given up before' end
+        end
+        return GAME.forbid(x, y, z)
+    end
     if kind == 'refuge' then
         if not G().GATES.scanned then return nil, nil, 'the entrances are not mapped yet' end
         local n = math.max(12, math.min(150, math.floor(tonumber(opts.n) or 40)))
-        return hunt('defence-refuge', 'n' .. (n // 10), function(breath)
+        return hunt('defence-refuge', 'n' .. (n // 10) .. (#shun > 0 and '/' .. #shun or ''), function(breath)
             local a, why = GAME.anchors(breath)
             if not a then return nil, why end
             if #a == 0 then return nil, 'the fort has no floor ' .. DEEP .. ' levels under its ways in' end
-            return Pl.refuge_site({read = GAME.read, forbid = GAME.forbid, anchors = a, breath = breath}, n)
+            return Pl.refuge_site({read = GAME.read, forbid = forbid, anchors = a, breath = breath}, n)
         end)
     end
     local e, why = GAME.entrance(w.spot)
@@ -320,8 +328,8 @@ function GAME.find(kind, w, opts)
     elseif kind == 'room' then
         local g = e.gatehouse_bridge or e
         local GT, home = G().GATES, reqscript('ai-defence-audit').home_group()
-        return hunt('defence-room', w.spot, function(breath)
-            return Pl.room_site({read = GAME.read, forbid = GAME.forbid, breath = breath,
+        return hunt('defence-room', w.spot .. (#shun > 0 and '/' .. #shun or ''), function(breath)
+            return Pl.room_site({read = GAME.read, forbid = forbid, breath = breath,
                                  inside = function(x, y, z) return GT.inside[G().key(x, y, z)] == true and group(x, y, z) == home end}, g)
         end)
     elseif kind == 'bolts' then
@@ -424,6 +432,7 @@ function step(kind, spot, opts, dry)
     if kind ~= 'refuge' and type(spot) ~= 'string' then return {ok = false, rejected = true, error = 'which way in?'} end
     local d, id = load(), id_of(kind, spot)
     local w = d.works[id] or {kind = kind, spot = spot}
+    if opts and opts.move then return reqscript('ai-dig-stale').move(id, dry) end      -- (0.114) another place
     if w.given_up then return {ok = false, rejected = true, error = 'given up: ' .. w.given_up} end
     if not w.site then
         local no = d.no[id] or near_no(d, kind, spot)
