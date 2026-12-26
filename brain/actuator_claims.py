@@ -246,3 +246,16 @@ def claims_commit(p, claims: dict, used: dict, now_tick, cfg) -> None:
         else:
             t, pr = claim_rank(p)
             own[ck] = {"rule": p.rule, "tier": t, "prio": pr, "n": n, "t": _clock(), "tick": now_tick}
+
+
+def urgent_alone(proposals: list) -> list:
+    """(0.118) select() failed whole: the answers to danger alone, the first in rank first, one order a squad."""
+    from planner_core import limit_exempt
+    from planner_select import squad_claim
+    out, claimed = [], {}
+    for p in sorted((p for p in proposals if limit_exempt(p.rule)), key=lambda p: p.priority):
+        if squad_claim(p, claimed) is None:
+            out.append(p)
+            for i in ordered_squads(p.action):
+                claimed.setdefault(i, p)
+    return out

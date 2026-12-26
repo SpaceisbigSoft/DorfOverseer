@@ -70,6 +70,18 @@ def folder_lock(folder: Path):
         return None
 
 
+def lock_held(folder: Path) -> bool:
+    """(0.118) Another process holds the folder's lock: the keeper's overseer or an autopilot runs."""
+    try:
+        lock = folder_lock(folder)
+    except OSError:
+        return False
+    if lock is None:
+        return True
+    lock.close()
+    return False
+
+
 def _norm_path(p) -> str:
     s = str(p or "").strip().strip('"').replace("\\", "/")
     while len(s) > 1 and s.endswith("/") and not s.endswith(":/"):

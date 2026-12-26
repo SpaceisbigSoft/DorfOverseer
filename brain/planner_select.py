@@ -177,6 +177,22 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
     # (0.104.89) the strategist's word: a raised rule goes first and skips its
     # cooldown; a held one waits (never a survival or safety rule)
 
+    def _mood_holds(p):
+        """Why a waiting mood or a reserve holds this work order; its amount cut to what the reserve leaves."""
+        if p.action.get("type") != "work_order" or p.rule == "mood":
+            return None
+        r_, m_ = str(p.action.get("recipe")), str(p.action.get("material") or "").upper()
+        what = mood_recipes.get(r_) or (mood_mats.get(m_) if m_ and not r_.startswith("smelt") else None)
+        if what:
+            return f"{p.rule}: a strange mood waits for {what}; no {r_} order to use it up meanwhile"
+        room = reserve_recipes.get(r_) if p.rule not in ("mood_reserve", "mandate") else None
+        if room and room[0] <= 0:
+            return f"{p.rule}: no {r_} order: it would use up {room[1]}"
+        if room and isinstance(p.action.get("amount"), int) and p.action["amount"] > room[0]:
+            p.action = dict(p.action, amount=room[0])
+            p.reason = f"{p.reason} (at most {room[0]}: {room[1]})"
+        return None
+
     def _steer(p):
         try:
             st = steer_of(memory, p.rule, now)
@@ -242,19 +258,10 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             if st_ and st_["mode"] == "hold":
                 held.append(f"{p.rule}: held by the strategist ({str(st_.get('why') or 'no reason')[:80]})")
                 continue
-            if p.action.get("type") == "work_order" and p.rule != "mood":
-                r_, m_ = str(p.action.get("recipe")), str(p.action.get("material") or "").upper()
-                what = mood_recipes.get(r_) or (mood_mats.get(m_) if m_ and not r_.startswith("smelt") else None)
-                if what:
-                    held.append(f"{p.rule}: a strange mood waits for {what}; no {r_} order to use it up meanwhile")
-                    continue
-                room = reserve_recipes.get(r_) if p.rule not in ("mood_reserve", "mandate") else None
-                if room and room[0] <= 0:
-                    held.append(f"{p.rule}: no {r_} order: it would use up {room[1]}")
-                    continue
-                if room and isinstance(p.action.get("amount"), int) and p.action["amount"] > room[0]:
-                    p.action = dict(p.action, amount=room[0])
-                    p.reason = f"{p.reason} (at most {room[0]}: {room[1]})"
+            why_mood = _mood_holds(p)
+            if why_mood:
+                held.append(why_mood)
+                continue
             last = memory.last_fired.get(cooldown_key(p))      # (v35 fix) per entrance for "stranded"
             cooldown = cfg.get(COOLDOWN_KEYS.get(p.rule, f"{p.rule}_cooldown_ticks"), cfg["rule_cooldown_ticks"])
             if (p.rule not in NO_COOLDOWN and last is not None and not (st_ and st_["mode"] == "raise")
@@ -312,6 +319,10 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                                               f"{(now - sc['tick']) // TICKS_PER_DAY} day(s) ago: "
                                               f"{alt['recipe']} instead)", p.priority, p.is_order)
                     sc = {}
+                    why_mood = _mood_holds(p)          # (0.118) what goes in its place is asked the same
+                    if why_mood:
+                        held.append(why_mood)
+                        continue
             if (p.action.get("type") == "work_order" and p.rule not in STUCK_HOLD_EXEMPT
                     and isinstance(sc.get("tick"), int)
                     and 0 <= now - sc["tick"] < hold_days * TICKS_PER_DAY):
@@ -329,7 +340,8 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                 continue
             b = _d(state.get("buildings"))
             shop = recipe_shop(p.action.get("recipe")) if p.action.get("type") == "work_order" else None
-            if shop and (b.get("workshops") is not None or b.get("furnaces") is not None) and not _has_shop(b, shop):
+            if (shop and (b.get("workshops") is not None or b.get("furnaces") is not None)
+                    and "buildings" not in _d(state.get("_errors")) and not _has_shop(b, shop)):     # (0.118) unread is not none
                 held.append(f"{p.rule}: no {shop} workshop yet for {p.action.get('recipe')}: ordered once it's built")
                 continue
             if not isinstance(getattr(memory, "shops_seen", None), dict):
@@ -465,6 +477,9 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                 held.append(why_hand)
                 continue
             alt = free_squad_for(p, squads_claimed, state, cfg, proposed_sq, memory)
+            if alt is not None and ac_.actuator_claim(
+                    Proposal(p.rule, dict(p.action, squad_id=alt["id"]), p.reason, p.priority), claims, used_act, {}, cfg, danger_):
+                alt = None             # (0.118) another rule's still: the target joins the first squad's order instead
             if alt is not None:
                 taken_ = p.action["squad_id"]
                 p.action = dict(p.action, squad_id=alt["id"])
@@ -473,7 +488,7 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             # (0.105.52) the AI's alarm let down for the thirsty: not raised again
             # for half a day (the shelter held no drink even over the whole fort)
             if (isinstance(p.action, dict) and p.action.get("type") == "civ_alert" and p.action.get("on") is True
-                    and now < int(getattr(memory, "thirst_alarm_off_until", 0) or 0)):
+                    and 0 < int(getattr(memory, "thirst_alarm_off_until", 0) or 0) - now <= TICKS_PER_DAY // 2):   # (0.118) more: a later save's
                 held.append(f"{p.rule}: the alarm was let down for the thirsty (the shelter has no drink): "
                             "not sounded again before they've drunk")
                 continue
@@ -538,7 +553,13 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             guard_fail(memory, "select", e, now)
             if limit_exempt(p.rule) and p not in allowed:
                 # a response to danger goes as it is; anything else waits a cycle
+                why_sq = squad_claim(p, squads_claimed)       # (0.118) but never a second order for a squad
+                if why_sq:
+                    held.append(why_sq)
+                    continue
                 allowed.append(p)
+                for i_ in ordered_squads(p.action):
+                    squads_claimed.setdefault(i_, p)
                 fired_this_cycle.add(p.rule)
             elif p not in allowed:
                 held.append(f"{p.rule}: the limits' check failed on it ({type(e).__name__}: {str(e)[:80]}); "

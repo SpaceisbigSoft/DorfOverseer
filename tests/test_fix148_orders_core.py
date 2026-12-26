@@ -1,8 +1,8 @@
 """(fix148, O1/O2) Orders and production.
 
 O1: queued() counts the jobs an order has already put on the benches (the
-bridge's `jobs.n`, ai-bridge-orders.lua order_jobs): DF takes amount_left
-down as it hands a job out, so a one-bucket order whose job waited read 0 and
+bridge's `jobs.n`, ai-bridge-orders.lua order_jobs), at the least: thought then
+that DF takes amount_left down as it hands a job out (0.118: as it is finished);
 the hospital ordered another (50dee996; well_parts, furniture, the amount-1
 churn).
 
@@ -67,7 +67,7 @@ def _():
     s = {"orders": [dict(BUCKET_JOB, jobs=None)]}
     assert queued(s, {"wooden_bucket"}) == 0
     s = {"orders": [dict(BUCKET_JOB, amount_left=3, amount_total=5, jobs={"n": 2, "suspended": 1, "working": 1})]}
-    assert queued(s, {"wooden_bucket"}) == 5
+    assert queued(s, {"wooden_bucket"}) == 3          # (0.118) DF counts down as a job is finished: the 2 are of the 3
     # a repeating order: its full size between repeats, as before (jobs don't double it)
     s = {"orders": [{"recipe": "brew_drink", "amount_left": 0, "amount_total": 30, "repeats": True, "jobs": {"n": 2}}]}
     assert queued(s, {"brew_drink"}) == 30

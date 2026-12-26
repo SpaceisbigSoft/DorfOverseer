@@ -479,6 +479,8 @@ def save(key: str, memory: Memory, bank: TokenBank, bridge=None, limit: int | No
                             known["legacy_in_save"] = False
                 except (BridgeError, DFHackError, OSError):
                     pass
+                if changed and not out["save"]:       # (0.118) not written: still to go next cycle, not in a week
+                    out["save_left"] = out.get("save_left", 0) + len(changed)
     for k in frozen:                          # what can't be read stays exactly as it was
         if (known.get("frozen_text") or {}).get(k):
             texts[k] = known["frozen_text"][k]

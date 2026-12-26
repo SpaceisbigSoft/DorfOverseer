@@ -184,7 +184,7 @@ def _():
     s["supplies"]["wood_reach"] = 16
     s["orders"].append({"id": 2, "by_ai": True, "recipe": "wooden_barrel", "amount_left": 1, "jobs": {"n": 1}})
     got = alone(s)["wooden_bed"].action["amount"]
-    assert got == 16 - 5 - 6 - 2, got
+    assert got == 16 - 5 - 6 - 1, got                    # (0.118) the barrel's job on the bench is the one left
 
 
 @test("review: free pieces in store count for what levels wait for")

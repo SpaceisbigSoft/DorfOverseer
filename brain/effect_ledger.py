@@ -205,6 +205,7 @@ def _fort(key, cfg, day) -> dict:
     try:
         kept = json.loads((_folder(key) / OPEN_FILE).read_text(encoding="utf-8"))
         f["snaps"] = {int(k): v for k, v in kept["snaps"].items()}
+        f["was"] = kept.get("day") if isinstance(kept.get("day"), int) else None      # (0.118) the last day it looked, before the start
         f["rests"] = {k: v for k, v in (kept.get("rests") or {}).items() if isinstance(v, list) and len(v) == 2}
         f["did"] = [v for v in kept.get("did") or [] if isinstance(v, list) and len(v) == 3]
         for p in kept["open"]:
@@ -512,8 +513,9 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
     if f["day"] is None or day < f["day"]:                # an older save, or a restart after one: what it did later never was
         f["open"] = [x for x in f["open"] if x["at"] <= day]
         f["last"], f["full"] = {}, None
+        last = f["day"] if f["day"] is not None else f.get("was")
         for x in f["open"]:
-            if f["day"] is not None:                      # what later days showed is not so yet
+            if last is not None and day < last:           # what later days showed is not so yet
                 x.update(told=False, took=None, back=0, no=None, asked=1)
                 for k in ("turns", "last_no", "told_at", "told_n", "kin", "verdict", "past"):
                     x.pop(k, None)
@@ -602,6 +604,6 @@ def save(key) -> None:
     try:
         from dfhack import write_atomic
         write_atomic(_folder(key) / OPEN_FILE, json.dumps(
-            {"rests": f["rests"], "did": f.get("did") or [], "snaps": f["snaps"], "open": [{k: v for k, v in x.items() if k != "e"} for x in f["open"]]}, ensure_ascii=False, default=str))
+            {"day": f["day"] if f["day"] is not None else f.get("was"), "rests": f["rests"], "did": f.get("did") or [], "snaps": f["snaps"], "open": [{k: v for k, v in x.items() if k != "e"} for x in f["open"]]}, ensure_ascii=False, default=str))
     except Exception:  # noqa: BLE001
         pass

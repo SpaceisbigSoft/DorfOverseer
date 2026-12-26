@@ -70,7 +70,7 @@ def _():
 def _():
     assert asked(fort(OPEN, weapon_gaps=2))[0] == [(AXE, 2, IRON)]
     assert asked(fort(OPEN + [claim(9, AXE, 4)]), n=3)[0] == [(AXE, 3, IRON)]
-    assert asked(fort(OPEN + [claim(9, AXE, 7)]), n=5)[0] == []           # five to be drafted: their turn comes
+    assert asked(fort(OPEN + [claim(9, AXE, 8)]), n=5)[0] == []           # (0.118: 8, its bench job is one of them) five to be drafted: their turn comes
     assert asked(fort(OPEN, iron=1))[0] == [(AXE, 1, IRON)]
     assert asked(fort([claim(9, "metal_chain", 2)], iron=2))[0] == []
     assert asked(fort(iron=0))[0] == []

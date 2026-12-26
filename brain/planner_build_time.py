@@ -144,10 +144,10 @@ def _early(s: dict, cfg: dict, book: dict) -> tuple[dict, dict]:
 
 def _work(s: dict, cfg: dict, proposals: list) -> tuple[dict, int]:
     """({shop: jobs still to do on each bench of the two kinds}, the logs all of it will take):
-    the open orders (with the jobs handed out: their log may not be fetched yet) and this
+    the open orders (their amount_left holds the jobs handed out, 0.118) and this
     cycle's proposals as urgent as ours."""
     b, jobs, logs = _d(s.get("buildings")), {"Masons": 0, "Carpenters": 0}, 0
-    rows = [(o, _n(o.get("amount_left")) + _n(_d(o.get("jobs")).get("n"))) for o in _l(s.get("orders"))
+    rows = [(o, max(_n(o.get("amount_left")), _n(_d(o.get("jobs")).get("n")))) for o in _l(s.get("orders"))
             if isinstance(o, dict)]
     rows += [(p.action, _n(p.action.get("amount"))) for p in proposals
              if _d(p.action).get("type") == "work_order" and p.priority <= 3]
