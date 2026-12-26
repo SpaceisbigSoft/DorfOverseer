@@ -13,6 +13,7 @@
 -- Never a caravan's, one carried or carrying, caged, chained, or still on his way over.
 -- Called by the gate watcher's look only (ai-gates-watch-look check), so every CHECK_TICKS while the gates are armed.
 -- (0.116 r2) The refuge's bridge (ai-defence-works look) and the cavern way's (ai-cavern-way) too: in_way, refuge, cavern.
+-- (0.116 r3) The second line's bridge likewise: line. And one who lies BESIDE a bridge steps on none: beside.
 -- Nobody is set down where the fort's own can't walk, nor in a cell (free_floor, cells).
 -- Off: gates_lying_on.
 --@ module = true
@@ -290,6 +291,32 @@ function refuge(b, lie, hall)
             return far and free_floor(xyz2pos(x, y, hall.z), g)
         end)
     end)
+end
+
+-- (r3) The second line's bridge is to go up: whoever lies on it to the nearest floor behind it, on the fort's own ground (home:
+-- its walk group), never before the line (front: {['x,y,z'] = true}) nor out of the gates' map of the inside
+function line(b, front, home)
+    local lie = in_way(b, 'second line\'s bridge')
+    if not next(lie) then return 0 end
+    local G, shut = reqscript('ai-gates'), cells()
+    local inside = G.GATES and G.GATES.inside
+    return carry(b, lie, 'second line\'s bridge', function(u)
+        if not inside or not home or home == 0 then return nil end
+        local p = u.pos
+        return nearest(p, {x1 = p.x - REACH, x2 = p.x + REACH, y1 = p.y - REACH, y2 = p.y + REACH, z = b.z}, function(x, y)
+            if math.max(b.x1 - x, x - b.x2, b.y1 - y, y - b.y2) < 2 or not inside[G.key(x, y, b.z)] or front[('%d,%d,%d'):format(x, y, b.z)] then return false end
+            for _, c in ipairs(shut) do if c.z == b.z and x >= c.x1 and x <= c.x2 and y >= c.y1 and y <= c.y2 then return false end end
+            return free_floor(xyz2pos(x, y, b.z), home)
+        end)
+    end)
+end
+
+-- (r3) Does he, beside a bridge, lie there and go nowhere? Out cold or asleep, or down with no way in mind. A raise flings only
+-- who is on the bridge's tiles; the rule to wait for those beside it is for one who may step on it (ai-gates-watch bridge_watch).
+-- Until 0.116 he kept a gate open till the enemy was within 12 tiles of the bridge, and a pull takes some 100 ticks and more
+function beside(u)
+    if not on() then return false end
+    return out(u) or try(function() return u.flags1.on_ground and #u.path.path.x == 0 end) == true
 end
 
 -- The cavern way's bridge is to go up for a danger: whoever lies on it to the floor round the way's hatch, above both its

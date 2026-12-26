@@ -62,7 +62,8 @@ Things a player could check that one of two types has and the other not, the nea
   first guard 181, three guards 185, hospital 159 (Monastery 153, Hermit hold now 153). Drink and food never fell lower.
 - **What is later:** spare tombs (day 115 to 187; Hermit hold 181), and the first temple of a Merchant city (185 to 199) and a Garden
   fort (185 to 235).
-- **Still the same in all six:** three soldiers at 13 adults, and the barracks of a War-hold stand empty until the first of them (day 181).
+- **Three soldiers in all six** is the model's: it ends its year with 13 adults. In the game of 26 December the War-hold ended it with 8 soldiers of 20, the others with 3 or 4 of 15 to 17.
+- **The barracks before the soldiers** is the model's too (its fort has 9 adults until day 180). The played War-hold had two armed men on day 105, who first trained on day 196, and a barracks asked for on day 327. Now such a guard trains from ten adults on (`war_drill_on`).
 - Your own sliders count, not the name: a slider at +100 or more (Outsiders: -100) does it. Switch: `type_first_on`.
 
 A test (`tests/test_116_types_first_year.py`) plays the six first years. It fails when two types have fewer than four such things apart,

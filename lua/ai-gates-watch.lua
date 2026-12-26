@@ -225,6 +225,7 @@ end
 --           the fort's civ; not a danger) on the bridge's tiles (0.105.120's rule)
 --   near    one of them beside the footprint (its z, or the ramp levels z-1/z+1
 --           beside it, not under it), or cross (on counts as near)
+--   lies    one of them beside it who lies there and goes nowhere: holds a lowering alone
 --   cross   one of them whose path's next BRIDGE_PATH_STEPS steps or destination are on it, and who gets on (no_headway)
 --   person  one of them on it who is no animal (0.115)
 --   enemy   a live, loose danger or invader (not the fort's) within IMMINENT of
@@ -332,9 +333,10 @@ function bridge_watch(b)
                             end
                         end
                         -- on it or beside it (the ramp levels: beside only)
-                        if dz <= 1 and d <= 1 and (dz == 0 or d == 1) then w.near = true end
+                        local lies = d == 1 and dz <= 1 and lies_beside(u)          -- (0.116)
+                        if lies then w.lies = true elseif dz <= 1 and d <= 1 and (dz == 0 or d == 1) then w.near = true end
                         if dz == 0 and d == 0 then CROSSING[b.id .. ':' .. tostring(u.id)] = nil     -- (there: the next way over is a new one)
-                        elseif crosses() then w.cross, w.near = true, true end        -- (each one's own clock runs)
+                        elseif not lies and crosses() then w.cross, w.near = true, true end        -- (each one's own clock runs)
                     elseif trader_unit(u) then
                         -- (0.109) a merchant, a pack animal or a wagon on it or beside it; (0.115) or on its way over it
                         if dz == 0 and d == 0 then w.trader_on = true; CROSSING[b.id .. ':' .. tostring(u.id)] = nil end
@@ -378,7 +380,7 @@ function bridge_hold(b, close)
     local w = bridge_watch(b)
     if w.on and (w.person or not (close and w.enemy)) then return true, 'own on it' end
     if not w.blind and not (close and w.enemy) then
-        if w.near then return true, 'own near' end
+        if w.near or w.lies and not close then return true, 'own near' end
         -- (0.109) a caravan rolling over the inside depot's gate: it waits a look,
         -- never with an enemy in sight within WIDE (the fort first; those outside go home)
         if w.merchant and not (close and w.coming) then return true, 'merchants on it' end
