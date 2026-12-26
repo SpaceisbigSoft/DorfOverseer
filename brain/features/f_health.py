@@ -30,6 +30,8 @@ CONFIG = {
     "health_people_soldier_on": True,        # who stays unhappy in a squad for half a year goes home, one a month
     "health_people_plain_on": True,          # no recreation burrow for the plain unhappy
     "health_moves_on": True,          # (0.114) who rose or fell within a week and what he felt: journal, ranking (planner_minds_moves; changes nothing)
+    "health_pick_on": True, "health_pick_max": 2,       # (0.118) the very unhappy get places in the digging crew (planner_minds_pick)
+    "minds_pick_cooldown_ticks": TICKS_PER_DAY,
     "health_children_on": True,       # (0.115) children off the chores that show them the dead, more by Welfare (planner_children)
     "child_chores_cooldown_ticks": TICKS_PER_DAY,
     "health_caps_on": True, "health_dead_max": 200,             # what only grows: the dead on the active list, webs nobody can fetch
@@ -308,6 +310,8 @@ def duty_filter(s, ctx, proposals, notes) -> None:
 def minds_turn_rule(s, ctx, proposals, notes) -> None:
     import planner_stress_years as SY
     SY.turn(s, ctx.memory, ctx.cfg, ctx.now, proposals)
+    import planner_minds_pick
+    planner_minds_pick.pick(s, ctx.memory, ctx.cfg, ctx.now, proposals)
     from planner_people_effect import words as cures
     from planner_minds_moves import words as causes
     import planner_children as PC
@@ -340,6 +344,9 @@ def note_cycle(s, memory, cfg) -> list:
     import planner_people_effect as PE
     lines += PE.note(s, memory, cfg, now)
     PE.names(s, memory)
+    if isinstance(getattr(memory, "ext", None), dict):
+        import planner_minds_pick as MP
+        lines += MP.journal(s, memory)
     import planner_minds_moves as MM
     moves = MM.note(s, memory, cfg)
     if health_on(cfg, "health_care_on"):
@@ -367,6 +374,8 @@ def record(action, reply, memory, now) -> None:
     planner_stress_years.record(a, memory, now)
     import planner_people_effect
     planner_people_effect.record(a, r, memory, now)
+    import planner_minds_pick
+    planner_minds_pick.record(a, memory, now)
     if a.get("type") in ("thirst_patient", "patient_water"):
         # the bridge's own list where it answers with one: whoever it passed by got nothing
         rows = [_d(u).get("id") for u in _l(r.get("units")) if _d(u).get("watered")] if a["type"] == "patient_water" and "units" in r else \
@@ -388,6 +397,8 @@ def off(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal("mood_keep", {"type": "mood_keep", "release": True}, "what was put by for moods let go (health_on)", 5))
     import planner_children
     planner_children.off(s, proposals)
+    import planner_minds_pick
+    planner_minds_pick.pick(s, ctx.memory, ctx.cfg, ctx.now, proposals)          # (switched off: whoever mends in the crew goes home)
 
 
 FEATURE = {
@@ -395,14 +406,14 @@ FEATURE = {
     "config": CONFIG,
     "rules": [("safety", wounded_rule), ("needs", bodies_rule), ("needs", mood_keep_rule), ("needs", patient_note), ("needs", shells_rule), ("needs", minds_turn_rule),
               ("filter", care_filter), ("filter", duty_filter)],
-    "classes": {k: "survival" for k in ("bodies_clear", "bodies_mode", "bodies_dump", "wounded_first", "mood_keep", "mood_shells", "minds_turn", "child_chores")},
+    "classes": {k: "survival" for k in ("bodies_clear", "bodies_mode", "bodies_dump", "wounded_first", "mood_keep", "mood_shells", "minds_turn", "minds_pick", "child_chores")},
     "sections": {"bodies": {}, "wounded": {}, "mood_keep": {}, "minds_why": {}, "minds_moves": {}, "children": {}},
     "words": {"bodies_clear": "the dead and what rots indoors taken away", "bodies_mode": "the look after the dead lying about",
               "wounded_first": "the bleeding carried in and tended first", "mood_keep": "silk and glass put by for a strange mood",
-              "child_chores": "the children's chores"},
+              "minds_pick": "who mends in the digging crew", "child_chores": "the children's chores"},
     "themes": {"bodies_clear": "clear what rots indoors", "bodies_mode": "clear what rots indoors", "bodies_dump": "clear what rots indoors",
                "wounded_first": "care for the wounded", "mood_keep": "materials for a strange mood", "mood_shells": "materials for a strange mood",
-               "minds_turn": "time off for the unhappiest", "child_chores": "care for the children"},
+               "minds_turn": "time off for the unhappiest", "minds_pick": "digging for the unhappiest", "child_chores": "care for the children"},
     "emergency": ["wounded_first"],
     "limit_exempt": ["wounded_first", "bodies_mode", "mood_keep", "child_chores"],
     "note_cycle": note_cycle,

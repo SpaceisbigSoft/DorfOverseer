@@ -36,9 +36,19 @@ def _feeling(rows) -> str:
     return ("again: " if rows[0].get("from") else "") + str(rows[0]["t"])
 
 
+def _account(row, sign: int) -> str:
+    """(0.118) By DF's own account of the week (lua/ai-minds-ledger.lua): the thought that weighed (1) or eased (-1) most, "" unread.
+    By strength 0 every feeling had stood alike, and the oftenest was named: "needs unfulfilled" for a man an axe had hit."""
+    rows = [r for r in _l(_d(row).get("sums")) if isinstance(r, dict) and r.get("t") and sign * _movesn(r.get("v")) > 0]
+    if not rows:
+        return ""
+    r = max(rows, key=lambda r: abs(_movesn(r["v"])))
+    return ("again: " if 2 * sign * _movesn(r.get("again")) > sign * _movesn(r["v"]) else "") + str(r["t"])
+
+
 def cause(row: dict) -> str:
     """The heaviest of what added stress in his week."""
-    return _feeling(_d(row).get("bad"))
+    return _account(row, 1) or _feeling(_d(row).get("bad"))
 
 
 def _cures(s: dict, memory, uid) -> list:
@@ -79,9 +89,9 @@ def note(s: dict, memory, cfg: dict) -> list[dict]:
         for r in _l(sec.get(way)):
             if not isinstance(r, dict) or not isinstance(r.get("id"), int):
                 continue
-            what = cause(r) if way == "up" else _feeling(r.get("good"))
+            what = cause(r) if way == "up" else _account(r, -1) or _feeling(r.get("good"))
             _add(book.setdefault(part, {}), what, r)
-            row = {k: r.get(k) for k in ("name", "who", "from", "to", "was", "stress", "moved", "bad", "good", "carries", "df", "arrived") if r.get(k) not in (None, [], {})}
+            row = {k: r.get(k) for k in ("name", "who", "from", "to", "was", "stress", "moved", "bad", "good", "carries", "df", "sums", "arrived") if r.get(k) not in (None, [], {})}
             lines.append({"kind": "mind_move", "way": way, "cause": what, "unit": r["id"], "days": sec.get("days"), **row,
                           **({"done": d} if (d := _cures(s, memory, r["id"])) else {}), **({"around": around} if around else {})})
     if _d(sec.get("groups")):

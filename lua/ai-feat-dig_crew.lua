@@ -18,6 +18,9 @@ PART_VERSION = '0.110.0'
 --                  others: (0.117) {{job, n}} the five commonest jobs of a member that were no digging and no need
 --                  looks: what the crew did at the looks of the last LOOKS_KEEP while there was digging to do
 --   action dig_crew    {size, dry_run}: 0 lets them all go
+--                  (0.118) mend = unit id: one of the very unhappy takes the place of the last who is not (brain/planner_minds_pick.py says
+--                  why digging mends); mend_end = unit id: he goes back to his own work. Record: crew.mend = {[id] = {at, was}}; section
+--                  mend = {{id, name, days, was, stress, cat}}, mended = the last MENDED_KEEP that ended, each with why
 -- `ensure` looks after them every DOG_FRAMES: who is hurt, drafted or the last brewer is replaced; one who
 -- stands idle beside waiting digging is given the nearest job of the highest priority. DF's own board of
 -- applications holds 2,000 (df-structures, job_application_binary_heapst): with 2,650 to 4,300 smoothing
@@ -26,6 +29,9 @@ PART_VERSION = '0.110.0'
 local U = reqscript('ai-util')
 KEY = 'ai-overseer/vault-miners'
 SIZE_MAX = 6
+MENDED_KEEP = 8
+MEND_REST = 84 * 1200
+MEND_FROM, MEND_TILL = 1, 3          -- taken when very unhappy or worse; mended when no longer unhappy
 LOOKS_KEEP = 40
 GIVE_MAX = 3                       -- jobs handed over at one look
 TRY_MAX = 8                        -- ...and tried
@@ -168,6 +174,34 @@ local function fit(u)
     return ok and yes == true
 end
 
+-- (0.118) his stress and its class (0 miserable .. 6)
+local function mind(u)
+    local okc, cat = pcall(dfhack.units.getStressCategory, u)
+    local oks, s = pcall(function() return u.status.current_soul.personality.stress end)
+    return okc and type(cat) == 'number' and cat or nil, oks and type(s) == 'number' and s or nil
+end
+
+function mending(r, id) return type(r.crew) == 'table' and type(r.crew.mend) == 'table' and r.crew.mend[tostring(id)] or nil end
+
+-- does he mend in the crew now? (ai-society-burrows: never into the recreation burrow)
+function is_mender(id)
+    local ok, yes = pcall(function() return mending(record(), id) ~= nil end)
+    return ok and yes == true
+end
+
+local function mend_over(r, id, why)
+    local e = mending(r, id)
+    if not e then return end
+    r.crew.mend[tostring(id)] = nil
+    if next(r.crew.mend) == nil then r.crew.mend = nil end
+    local u, cat, s = GAME.unit(id), nil, nil
+    if u then cat, s = mind(u) end
+    r.crew.mended = r.crew.mended or {}
+    table.insert(r.crew.mended, {id = id, name = u and U.name_of_raw(u, dfhack.df2utf) or nil, why = why, at = GAME.tick(),
+                                 days = (GAME.tick() - (tonumber(e.at) or 0)) // 1200, was = e.was, stress = s, cat = cat})
+    while #r.crew.mended > MENDED_KEEP do table.remove(r.crew.mended, 1) end
+end
+
 local function key_of(d) return tostring(d.icon) .. '|' .. tostring(d.name) end
 local function on_list(d, id)
     for i = 0, #d.assigned_units - 1 do if d.assigned_units[i] == id then return i end end
@@ -279,6 +313,7 @@ end
 -- Off the crew on record, his work still owed to him (pay_back gives it)
 local function let_go(r, id)
     local k = tostring(id)
+    mend_over(r, id, 'out of the crew')
     r.back = r.back or {}
     r.back[k] = {lists = r.crew.lists[k], own = (r.own or {})[k], tries = 0}
     r.crew.lists[k] = nil
@@ -319,8 +354,9 @@ local function worth(u)
     return n
 end
 
--- the crew brought to its size and to its work: how many stand in it. dry: how many could
-function refresh()
+-- the crew brought to its size and to its work: how many stand in it.
+-- (0.118) first: this one before all others, in the place of the last who does not mend here
+function refresh(first)
     local r = record()
     if not is_on(r) then return 0 end
     local now, all = GAME.tick(), GAME.citizens()
@@ -335,10 +371,19 @@ function refresh()
     elseif S.barred and (S.bars == 0 or now < S.barred or now - S.barred >= math.min(BARRED_MOST, BARRED_TICKS * 2 ^ ((S.bars or 1) - 1))) then
         S.barred = nil
     end
-    local keep, gone, inn = {}, {}, {}
+    local keep, gone, inn, most, well = {}, {}, {}, r.crew.size, {}
     for _, id in ipairs(r.ids) do
+        local u = mending(r, id) and GAME.unit(id)
+        if u and (mind(u) or 0) >= MEND_TILL then mend_over(r, id, 'better'); well[id] = true end      -- (home; a miner by trade is taken again)
+        if id == first then first = nil end
+    end
+    if first and mining and not S.barred then most = most - 1 end
+    local order = {}                                      -- (who mends here stays when the crew grows smaller)
+    for _, id in ipairs(r.ids) do if mending(r, id) then table.insert(order, id) end end
+    for _, id in ipairs(r.ids) do if not mending(r, id) then table.insert(order, id) end end
+    for _, id in ipairs(order) do
         local u = GAME.unit(id)
-        if u and mining and fit(u) and #keep < r.crew.size and not last_hand(u, r.had[tostring(id)] or {}, all) then
+        if u and mining and not well[id] and fit(u) and #keep < most and not last_hand(u, r.had[tostring(id)] or {}, all) then
             table.insert(keep, id)
             inn[id] = u
         else table.insert(gone, id) end
@@ -347,12 +392,15 @@ function refresh()
     if #keep < r.crew.size and not S.barred then
         local rec = {}
         pcall(function() rec = reqscript('ai-labor').rec_member_ids() end)
+        for _, e in ipairs(r.crew.mended or {}) do        -- (0.118) digging did not help him: not at once again
+            if e.why == 'no help' and now >= e.at and now - e.at < MEND_REST then rec[e.id] = true end
+        end
         for _, u in ipairs(all) do
             -- (somebody's own mark, a dwarf on lighter days or a specialist, is not ours to take)
             if not inn[u.id] and not (r.back or {})[tostring(u.id)] and fit(u) and not rec[u.id] and not u.flags4.only_do_assigned_jobs then
                 local had = {}
                 for _, name in ipairs(VITAL) do if holds(u, name) then table.insert(had, name) end end
-                if not last_hand(u, had, all) then table.insert(fresh, {u = u, had = had, w = worth(u)}) end
+                if u.id == first or not last_hand(u, had, all) then table.insert(fresh, {u = u, had = had, w = u.id == first and math.huge or worth(u)}) end
             end
         end
         table.sort(fresh, function(a, b) if a.w ~= b.w then return a.w > b.w end return a.u.id < b.u.id end)
@@ -576,6 +624,15 @@ function section()
     local out = {size = is_on(r) and r.crew.size or 0, n = 0, members = {}, waiting = S.waiting, reach = S.reach, smooth = S.smooth,
                  given = S.given, leaked = S.leaked, hold = r.hold, looks = {all = 0, dig = 0, idle = 0, need = 0, other = 0}}
     if type(r.crew) ~= 'table' then return out end
+    for _, id in ipairs(r.ids) do                         -- (0.118)
+        local e, u = mending(r, id), GAME.unit(id)
+        if e and u then
+            local cat, s = mind(u)
+            out.mend = out.mend or {}
+            table.insert(out.mend, {id = id, name = U.name_of_raw(u, dfhack.df2utf), days = (GAME.tick() - (tonumber(e.at) or 0)) // 1200, was = e.was, stress = s, cat = cat})
+        end
+    end
+    out.mended, out.mends = r.crew.mended, true
     for _, id in ipairs(r.ids) do
         local u = GAME.unit(id)
         if u then
@@ -592,7 +649,55 @@ function section()
     return out
 end
 
+-- (0.118) one of the very unhappy into the crew; what the brain could not know is asked here again
+local function take_mender(r, id, dry)
+    local u = GAME.unit(id)
+    if not u or not fit(u) then return reject('not fit to dig, or a soldier') end
+    if mending(r, id) then return reject('digs with the crew already') end
+    local cat, s = mind(u)
+    if not cat or not s then return reject('their stress could not be read') end
+    if cat > MEND_FROM then return reject('not very unhappy') end
+    if S.barred then return reject('nobody can be made a miner now') end
+    local okw, bad = pcall(function()
+        return reqscript('ai-lurkers').walled_ids()[id] or reqscript('ai-killers').held_ids()[id] or reqscript('ai-labor').rec_member_ids()[id]
+    end)
+    if not okw or bad then return reject('kept somewhere, in the recreation burrow or at study') end
+    local seats, there = 0, false
+    for _, x in ipairs(r.ids) do
+        if x == id then there = true end
+        if not mending(r, x) then seats = seats + 1 end
+    end
+    if not there and #r.ids >= r.crew.size and seats == 0 then return reject('all of the crew are mending') end
+    local H = reqscript('ai-feat-homes')
+    if not there and u.flags4.only_do_assigned_jobs and not H.is_quiet(id) then return reject('somebody else keeps them to their work') end
+    if dry then return {ok = true, dry_run = true, mend = id} end
+    H.quiet_free(id)                                      -- (the crew's own mark is as light: no hauling at all)
+    if not there then refresh(id) end
+    r = record()
+    there = false
+    for _, x in ipairs(r.ids) do if x == id then there = true end end
+    if not there then return reject('the crew could not take them') end
+    r.crew.mend = r.crew.mend or {}
+    r.crew.mend[tostring(id)] = {at = GAME.tick(), was = s}
+    if U.site_put(KEY, r) ~= true then return {ok = false, error = 'could not save who mends in the crew'} end
+    return {ok = true, mend = id, name = U.name_of_raw(u, dfhack.df2utf), stress = s, n = able(r)}
+end
+
 function act(a)
+    if a.mend ~= nil or a.mend_end ~= nil then
+        local r, id = record(), math.tointeger(a.mend or a.mend_end)
+        if not id then return reject('mend needs a unit id') end
+        if not is_on(r) then return reject('there is no digging crew') end
+        if a.mend ~= nil then return take_mender(r, id, a.dry_run) end
+        if not mending(r, id) then return reject('does not mend in the crew') end
+        if a.dry_run then return {ok = true, dry_run = true, mend_end = id} end
+        for i = #r.ids, 1, -1 do if r.ids[i] == id then table.remove(r.ids, i) end end
+        mend_over(r, id, 'no help')
+        let_go(r, id)
+        if U.site_put(KEY, r) ~= true then return {ok = false, error = 'could not save it: he digs on'} end
+        pay_back(r)
+        return {ok = true, mend_end = id, n = refresh()}
+    end
     local size = math.tointeger(a.size)
     if not size or size < 0 or size > SIZE_MAX then return reject('dig_crew needs size, 0-' .. SIZE_MAX) end
     local r = record()
