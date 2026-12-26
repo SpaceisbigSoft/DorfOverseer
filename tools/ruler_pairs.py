@@ -1,6 +1,7 @@
 """Does the live ruler earn its keep? (package 10.3) Pairs of runs from one save, judged by someone who is not told what they are.
 
     python tools/ruler_pairs.py prepare --out D:\\pairs --slot-dir <bench folder> --game-dir <its game> --saves <save> <save> <save> <save>
+    python tools/ruler_pairs.py prepare --free ...              (0.118) no tokens at all: scripted against frozen, a pair a save
     python tools/ruler_pairs.py status  --out D:\\pairs         what is played, what is still to come
     python tools/ruler_pairs.py charter --out D:\\pairs --save-no 1      the live run's charter, for the frozen run of that save
     python tools/ruler_pairs.py pack    --out D:\\pairs         the judge's folder: twelve pairs, "Fort 1" and "Fort 2", no arm named
@@ -11,6 +12,11 @@ IT STARTS NOTHING AND SPENDS NOTHING. `prepare` writes the commands of the runs 
 Three runs a save (brain/scenario_ruler.py), 200 days each: `scripted` (the free chooser), `live` (the model founds and holds its councils),
 `frozen` (that same founding, its plan followed step by step with no council after it: what the councils are worth). Three pairs a save;
 four saves are twelve pairs. The live run comes before the frozen one, which plays by its charter; else the order is drawn.
+
+--free: no live run, so the frozen one plays by a plan written here (FREE_PLAN: the menu's newest kinds first, a landmark, a renewal,
+the great hall; --charter: another charter's JSON). It says whether a plan held to beats choosing afresh each time, tries this whole
+road, and shows the new kinds in a fort. Nothing about the live ruler. A scripted result can be copied into the results of a full
+set made later from the same save, in its place: it stands while the program is the same version.
 
 The judge sees what became of the fort: its works by name and how they ended, its decrees, its dead, its numbers at the end. Not shown: the
 arm, the reasons given (the free chooser's and the frozen plan's have a wording of their own), the charter, tokens, times and folders. A judge
@@ -38,6 +44,8 @@ sys.path.insert(0, str(ROOT / "brain"))
 ARMS = ("scripted", "frozen", "live")
 PAIRS = (("live", "scripted"), ("live", "frozen"), ("frozen", "scripted"))
 KEY, RUNS, JUDGE = "key-do-not-open.json", "runs.txt", "judge"
+FREE = (("frozen", "scripted"),)
+FREE_PLAN = ["landmark", "renewal", "dining", "missions", "library", "nature", "temple", "craft"]
 CALLS, A_CALL = 4, 12_000             # a live run: its founding and about three councils, at what a call is reserved for
 NIGHT = 135_000
 MOST_DAYS_APART = 1.0
@@ -86,6 +94,13 @@ def prepare(a) -> int:
             wrong.append(f"no save in {d}")
     if not (Path(a.slot_dir) / "brain" / "scenario_bench.py").is_file():
         wrong.append(f"no scenario bench in {a.slot_dir}")
+    given = None
+    if a.charter and not a.free:
+        wrong.append("--charter goes with --free: else the frozen run plays by the live run's own")
+    elif a.free:
+        given = free_charter(a.charter)
+        if given is None:
+            wrong.append(f"no charter with a plan in {a.charter}")
     if a.days < 84:
         wrong.append("under 84 days hardly a work ends: nothing to judge")
     if wrong:
@@ -93,20 +108,23 @@ def prepare(a) -> int:
         return 3
     seed = a.seed if a.seed is not None else random.SystemRandom().randrange(10 ** 9)
     rng = random.Random(seed)
-    pairs = [{"save": n, "arms": rng.sample(p, 2)} for n in range(1, len(a.saves) + 1) for p in PAIRS]
+    pairs = [{"save": n, "arms": rng.sample(p, 2)} for n in range(1, len(a.saves) + 1) for p in (FREE if a.free else PAIRS)]
     rng.shuffle(pairs)
-    write(out / KEY, json.dumps({"seed": seed, "days": a.days, "saves": a.saves, "pairs": {f"{i:02}": p for i, p in enumerate(pairs, 1)}}, indent=1))
+    write(out / KEY, json.dumps({"seed": seed, "days": a.days, "saves": a.saves, "free": bool(a.free), "pairs": {f"{i:02}": p for i, p in enumerate(pairs, 1)}}, indent=1))
     bench, tool = Path(a.slot_dir) / "brain" / "scenario_bench.py", Path(__file__).resolve()
     lines = ["# PowerShell, one after another, each when the one before has ended. Nothing here has been started.",
+             *([f"# {2 * len(a.saves)} runs of {a.days:g} game days. None spends a token.", ""] if a.free else [
              f"# {3 * len(a.saves)} runs of {a.days:g} game days. Only those marked TOKENS spend any: about {CALLS} calls each, reckoned at {CALLS * A_CALL:,} tokens.",
-             f"# The ruler's cap is {NIGHT:,} in any 20 hours: at most {NIGHT // (CALLS * A_CALL)} TOKENS runs in that time.", ""]
+             f"# The ruler's cap is {NIGHT:,} in any 20 hours: at most {NIGHT // (CALLS * A_CALL)} TOKENS runs in that time.", ""])]
     for n, s in enumerate(a.saves, 1):
-        order = ["live", "frozen"]
-        order.insert(rng.randrange(3), "scripted")
+        order = ["frozen"] if a.free else ["live", "frozen"]
+        order.insert(rng.randrange(len(order) + 1), "scripted")
+        if a.free:
+            write(charter_of(out, n), json.dumps(given, indent=1, ensure_ascii=False))
         lines.append(f"# save {n}: {s}")
         for arm in order:
             if arm == "frozen":
-                lines += [f'python "{tool}" charter --out "{out}" --save-no {n}', f'$env:DFAI_RULER_CHARTER = "{charter_of(out, n)}"']
+                lines += [*([] if a.free else [f'python "{tool}" charter --out "{out}" --save-no {n}']), f'$env:DFAI_RULER_CHARTER = "{charter_of(out, n)}"']
             lines.append(f'python "{bench}" run --scenario ruler_{arm} --days {a.days:g} --slot-dir "{a.slot_dir}" --game-dir "{a.game_dir}" '
                          f'--save "{s}" --out "{result_of(out, n, arm)}"' + ("  --spend-tokens    # TOKENS" if arm == "live" else ""))
             if arm == "frozen":
@@ -114,16 +132,32 @@ def prepare(a) -> int:
         lines.append("")
     write(out / RUNS, "\n".join(lines))
     (out / "results").mkdir(exist_ok=True)
-    print(f"Prepared: {len(pairs)} pairs from {len(a.saves)} save(s), {3 * len(a.saves)} runs. Nothing was started.\n"
+    print(f"Prepared: {len(pairs)} pairs from {len(a.saves)} save(s), {(2 if a.free else 3) * len(a.saves)} runs. Nothing was started.\n"
           f"The commands: {out / RUNS}\nWho is who: {out / KEY} (not for the judge)")
-    if len(pairs) < 12:
+    if a.free:
+        print("No run spends a token." + ("" if len(pairs) >= 5 else " Under five pairs not even a clean sweep can be told from luck: read them as looks, not as proof."))
+    elif len(pairs) < 12:
         print(f"Only {len(pairs)} pairs: with fewer than twelve (four saves) hardly any answer can be told from luck.")
     return 0
+
+
+def free_charter(path=None) -> dict | None:
+    """The charter a free frozen run plays by: the scripted runs' own look and voice, so that only the choosing differs."""
+    from ruler_charter import EXAMPLES, clean
+    c = load(path) if path else {**EXAMPLES["The Maker"], "plan": list(FREE_PLAN)}
+    return c if isinstance(c, dict) and clean(c).get("plan") else None
+
+
+def arms_of(key: dict) -> tuple:
+    return tuple(x for x in ARMS if not key.get("free") or x != "live")
 
 
 def charter(a) -> int:
     """The founding of the live run, from that run's own log."""
     out = Path(a.out).resolve()
+    if (load(out / KEY) or {}).get("free"):
+        print("A free set: its charters were written by prepare.")
+        return 3
     res = load(result_of(out, a.save_no, "live"))
     if not res:
         print(f"The live run of save {a.save_no} has no result yet: it comes before the frozen one.")
@@ -175,7 +209,7 @@ def apart(x: dict, y: dict) -> str:
 
 def look(out: Path, key: dict) -> tuple[dict, dict]:
     """({(save, arm): result}, {pair: why it can't be judged, or ""})"""
-    runs = {(n, arm): load(result_of(out, n, arm)) for n in range(1, len(key["saves"]) + 1) for arm in ARMS}
+    runs = {(n, arm): load(result_of(out, n, arm)) for n in range(1, len(key["saves"]) + 1) for arm in arms_of(key)}
     why = {}
     for i, p in key["pairs"].items():
         bad = [f"{arm}: {w}" for arm in p["arms"] if (w := unfit(runs[p["save"], arm], arm))]
@@ -354,7 +388,7 @@ def reveal(a) -> int:
     for i, p, won, why in v["pairs"]:
         print(f"{i} | {p['save']} | {p['arms'][0]} | {p['arms'][1]} | {'not judged' if won is None else won or 'no difference'} | {why[:90]}")
     print()
-    for (x, y), (p, q, t) in v["score"].items():
+    for (x, y), (p, q, t) in ((k, n) for k, n in v["score"].items() if not key.get("free") or k in FREE):
         print(f"{x} against {y}: {p} to {q}" + (f", {t} without a difference" if t else ""))
     print("Citizens dead a run: " + ", ".join(f"{k} {n:.1f}" for k, n in v["dead"].items() if n is not None))
     spent = [((r or {}).get("ruler") or {}).get("tokens") or 0 for (_n, arm), r in runs.items() if arm == "live" and r]
@@ -363,6 +397,11 @@ def reveal(a) -> int:
     if v["guessed"][1]:
         print(f"The judge guessed what the better one was {v['guessed'][1]} time(s), rightly {v['guessed'][0]}: " + (
             "not so unnamed after all" if v["guessed"][0] > v["guessed"][1] / 2 else "it stayed unnamed"))
+    if key.get("free"):
+        won, lost, tied = v["score"][FREE[0]]
+        print(f"\nThe plan held to was preferred in {won} of {won + lost} pairs with an answer ({tied} without); a coin does that or better "
+              f"{luck(won, won + lost):.0%} of the time. About the live ruler this says nothing.")
+        return 0
     won, lost, tied = v["live"]
     print(f"\nThe live ruler was preferred in {won} of {won + lost} pairs with an answer ({tied} without); a coin does that or better {v['luck']:.0%} of the time.")
     print("BY THE RULE: it earns its keep." if v["keep"] else "BY THE RULE: not shown that it earns its keep"
@@ -385,6 +424,8 @@ def main(argv=None) -> int:
             s.add_argument("--saves", nargs="+", required=True)
             s.add_argument("--days", type=float, default=200)
             s.add_argument("--seed", type=int)
+            s.add_argument("--free", action="store_true", help="scripted against frozen only: no live run, no tokens")
+            s.add_argument("--charter", help="with --free: the JSON of the charter the frozen runs play by")
         if name == "charter":
             s.add_argument("--save-no", type=int, required=True)
         if name == "reveal":

@@ -1,7 +1,7 @@
 """Two more kinds on the ruler's menu, of what the forts have been seen to finish by themselves (0.110, package 8.6).
 
     kinds(cfg)                          the kinds this file adds: () when switched off
-    missions(s, memory, cfg, n)         the menu's row: two missions more brought home, of the sort he chooses
+    missions(s, memory, cfg, n)         the menu's row: one trip more brought home, to a far place or for a lost artifact
     landmark(s, memory, cfg, n, now)    ruler_works' row: a hall of the drawing library, one level deep
     missions_home / landmarks_built     their measures
     over(memory, cfg)                   the settings of this one plan while such a lease is open
@@ -9,12 +9,16 @@
     great_hall(s, memory, cfg, n)       (0.111) the dining row's place taken by the plan's own great hall, or None
 
 Seen in games: the night of 24 Dec brought 20, 18, 17 and 15 missions home in the forts A, B, C and F (six years each), and
-a landmark one level deep was built in A, B and C in 77 to 149 days. Not seen finished, so not offered here: one of two
-levels or more (A and B: the lower hall 0 of 247 tiles in 337 days), a hall of mist, a petition's guildhall (107 asked,
-all answered no). They come here when a game has shown them.
+a landmark one level deep was built in A, B and C in 77 to 149 days; the two-level tombs three times on 0.115 and 0.116
+(26 Dec, one save, about 110 days). Not seen finished in time, so not offered here: the other halls of two levels or more (A and B:
+the lower hall 0 of 247 tiles in 337 days), a hall of mist, a petition's guildhall (107 asked, all answered no). They come here
+when a game has shown them.
 
 A mission goes as the fort's own rule sends it, with all its checks: whom, when, how many stay home. The ruler's word only
 says which sort comes first when there are several, a rescue always before it, and never one that can start a war.
+
+(0.118) All 76 trips home in the journals up to 26 Dec were raids and pillages, the fort's own war: they counted for a lease of his
+too, two in some 230 days. Only his two sorts count now (memory.missions_seen["home_by"]), and without a place to go the row is not there.
 """
 
 from __future__ import annotations
@@ -27,10 +31,11 @@ __all__ = ["CONFIG", "KINDS", "GOALS", "kinds", "missions", "landmark", "mission
 CONFIG = {"ruler_menu_on": True,        # 8.6, the master: off, 0.109's menu
           "ruler_great_hall_on": True}  # (0.111) the great hall instead of one more dining hall, where the plan keeps its place
 GREAT = "great hall"
+DEEP = ("necropolis",)                  # drawings of more than one level that the forts have finished
 GREAT_STONE, GREAT_IDLE = 120, 4        # twice a dining hall's stone (docs/ruler-catalog.md: 60), and hands for the hall's four
 KINDS = ("landmark", "missions")
 GOALS = {"recover_artifact": "artifacts", "explore": "far places"}     # DF's goals that start no war, a rescue apart -> his word
-MORE = 2                                # missions home: one came back every 100 to 150 days
+MORE = 1                                # one such errand a season at most, and a place explored rests ten years
 
 
 def on(cfg) -> bool:
@@ -44,8 +49,12 @@ def kinds(cfg) -> tuple:
 # --- missions -----------------------------------------------------------------------------
 
 def missions_home(_s, memory):
-    n = _d(getattr(memory, "missions_seen", None)).get("missions_back")
-    return n if type(n) is int and n >= 0 else None
+    """The trips of his two sorts that came home. None: no trip at all has been followed home yet."""
+    seen = _d(getattr(memory, "missions_seen", None))
+    back, by = seen.get("missions_back"), _d(seen.get("home_by"))
+    if type(back) is not int or back < 0:
+        return None
+    return sum(n for g in GOALS if type(n := by.get(g)) is int and n > 0)
 
 
 def missions(s, memory, cfg, n) -> dict | None:
@@ -53,21 +62,22 @@ def missions(s, memory, cfg, n) -> dict | None:
     from planner_core import player_rules
     from planner_missions_base import allowed_goals
     home, rules = missions_home(s, memory), player_rules(s)
-    if not on(cfg) or not home or rules.get("send_missions") is not True:
+    if not on(cfg) or home is None or not memory.missions_seen["missions_back"] or rules.get("send_missions") is not True:
         return None
     allowed = [g for g in GOALS if g in allowed_goals(s)]
     if not allowed:
         return None
     # (0.117) where the rule itself looks: a site to explore stands on its own list, never among the game's targets
     from planner_errands import explore_targets, passed_over
-    there = {_d(t).get("goal") for t in _l(_d(s.get("missions")).get("targets"))} | {
-        t["goal"] for t in explore_targets(s, memory, cfg) if not passed_over(s, t, memory, cfg)}
+    # (0.118) and by the rule's own word on each: explored already, too soon after the last errand, held by a people at peace
+    there = {t["goal"] for t in [t for t in _l(_d(s.get("missions")).get("targets")) if _d(t).get("goal") in GOALS]
+             + explore_targets(s, memory, cfg) if not passed_over(s, t, memory, cfg)}
     sorts = [GOALS[g] for g in allowed if g in there]
+    if not sorts:
+        return None
     lost = "recover_artifact" in there
-    # (without a place of his sort nothing that went out would be his: it waits)
-    return {"now": home, "target": home + MORE, "params": {"first": sorts or [GOALS[g] for g in allowed]},
-            "why": f"{home} mission{'' if home == 1 else 's'} came home so far" + ("; an artifact of ours is known to be abroad" if lost else ""),
-            "block": [] if sorts else ["no place to explore and no lost artifact is known"]}
+    return {"now": home, "target": home + MORE, "params": {"first": sorts},
+            "why": "an artifact of ours is known to be abroad" if lost else "a place no raid can go to waits to be explored"}
 
 
 def mission_first(cfg) -> str | None:
@@ -89,30 +99,36 @@ def landmarks_built(_s, memory):
 
 
 def halls(memory) -> list[str]:
-    """The library's halls in the rock, one level deep, that this fort has not tried."""
+    """The library's halls in the rock that this fort has not tried: one level deep, or DEEP."""
     from planner_design import _env, landmarks_of, library
     lm = _d(landmarks_of(memory))
     had = {_d(e).get("kind") for e in _l(lm.get("list"))} | {k[0] for k in _l(lm.get("built_keys")) if isinstance(k, list) and k}
     out = []
     for kind, bp in sorted(library().items(), key=lambda x: (_env(x[1], x[0])[0] * _env(x[1], x[0])[1], x[0])):
         w, h, levels, ground = _env(bp, kind)
-        if levels == 1 and ground == "rock" and kind not in had:
+        if (levels == 1 or kind in DEEP) and ground == "rock" and kind not in had:
             out.append(kind)
     return out
 
 
 def landmark(s, memory, cfg, n, now) -> dict | None:
-    from planner_design import active_landmark
+    from features.f_showpieces import hands
+    from planner_core import _traits
+    from planner_design import active_landmark, landmark_times
     from ruler_place import own_project
     left = halls(memory)
     have = landmarks_built(s, memory)
     errors = _d(s.get("_errors"))
     if not on(cfg) or not left or have is None or any(k in errors or "error" in _d(s.get(k)) for k in ("buildings", "projects")):
         return None
+    # (0.118) what the landmarks' own rule would wait for once the lease is open; idle hands it does not ask of his
+    waits = landmark_times(s, memory, _traits(s), cfg)
     return {"now": have, "target": have + 1, "params": {"hall": left[:4]},
             "why": f"{have or 'no'} landmark{'' if have == 1 else 's'} built; a hall drawn whole, with a name of its own",
             "block": ["a landmark is under way" if active_landmark(memory) else "",
-                      "the ruler's last building work is not finished" if own_project(s) else ""]}
+                      "the ruler's last building work is not finished" if own_project(s) else "",
+                      waits if waits and waits != "no hands to spare" else "",
+                      "" if hands(s, cfg) else "too few workers or miners, or they have enough to dig"]}
 
 
 # --- the great hall (0.111) ------------------------------------------------------------------

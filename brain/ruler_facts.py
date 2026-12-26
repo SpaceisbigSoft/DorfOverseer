@@ -39,6 +39,9 @@ RULER_CONFIG = dict(RULER_SLOT_CONFIG, **works.CONFIG, **ruler_honest.CONFIG, **
     "ruler_dress_days": 14,           # days between two of them, and between two orders to carve some
     # the menu
     "ruler_stores_on": False,         # (0.109.2) "a stocked hospital" on the menu: its goods were made, hardly ever carried in
+    # (0.118) bolts and suits on the menu: defence is never his, and the fort's own rules make them (docs/ruler-catalog.md: without
+    # any lease 18 of 25 promises of suits and 2 of 4 of bolts came true in time; of 55 for halls and shops 1)
+    "ruler_arms_on": False,
     "ruler_bolts": 250,
     "ruler_suits": 20,
     "ruler_suits_spare": 5,           # suits beyond the soldiers' own that a lease may promise (99: as before 0.109.2)
