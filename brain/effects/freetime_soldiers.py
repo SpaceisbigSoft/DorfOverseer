@@ -37,7 +37,14 @@ def _share(r):
 def _idle(group):
     def read(r):
         g = _d(_d(_d(_d(r).get("freetime")).get("week")).get(group))
-        return (_num(g.get("free")) or 0) + (_num(g.get("social")) or 0) if _num(g.get("n")) else None
+        return sum(_num(g.get(k)) or 0 for k in ("free", "social", "pray")) if _num(g.get("n")) else None
+    return read
+
+
+def _prayed(group):
+    def read(r):
+        g = _d(_d(_d(_d(_d(r).get("freetime")).get("week")).get("prayer")).get(group))
+        return round(100.0 * (_num(g.get("prayed")) or 0) / g["men"], 1) if _num(g.get("men")) else None
     return read
 
 
@@ -52,6 +59,9 @@ MEASURES = [
     {"name": "free days that met a need, %", "read": _share, "good": ">= 30"},
     {"name": "a soldier on free days: free, praying or in company, %", "read": _idle("leave"), "good": ">= 40"},
     {"name": "a worker: free, praying or in company, %", "read": _idle("worker"), "good": ">= 10"},
+    {"name": "prayers in a week for 100 believers on free days", "read": _prayed("leave"), "good": ">= 50"},
+    {"name": "prayers in a week for 100 believers off duty, no free days", "read": _prayed("resting"), "good": ">= 15"},
+    {"name": "prayers in a week for 100 believers in training", "read": _prayed("duty"), "good": ">= 5"},
     {"name": "soldiers who badly miss prayer, %", "read": _prayer, "good": "<= 20"},
 ]
 DONE = "one in three leaves meets a need, and under a fifth of the soldiers badly miss prayer (0.111, fort B: 32 to 41%)"

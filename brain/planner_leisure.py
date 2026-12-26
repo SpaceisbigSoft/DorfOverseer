@@ -264,7 +264,11 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
     by_need = not cands and lack > mt
     if by_need and n_off < max(1, len(big) // max(1, int(cfg.get("war_leisure_one_in", 3)))):
         # no squad is mostly short of company: the one longest without a month off
-        cands = sorted((q for q in training if not recent(q)), key=lambda q: (few(q), book.get(str(q["id"])) or 0, q["id"]))
+        # (0.114) ...but first those in which most badly miss prayer or drink: at Moonstone two squads with 2 of 12 short
+        # rested while 18 of the 38 in the others trained on (B, 257)
+        pray = bool(cfg.get("freetime_on") and cfg.get("freetime_pray_on"))
+        cands = sorted((q for q in training if not recent(q)),
+                       key=lambda q: (few(q), -share(q) / max(1, _int(q.get("members"))) if pray else 0, book.get(str(q["id"])) or 0, q["id"]))
     still = sum(_int(q.get("members")) for q in training)
     for q in cands:
         if still - _int(q.get("members")) < 3:

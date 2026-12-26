@@ -2,10 +2,13 @@
 -- The rule, and what the evidence says, are in brain/planner_freetime.py.
 --@module = true
 PART_VERSION = '0.110.0'
---   action free_days {most = 0-20, days = 3-14, dry_run}: so many soldiers of squads off duty who badly miss what only free
+--   action free_days {most = 0-20, days = 3-14, pray, dry_run}: so many soldiers of squads off duty who badly miss what only free
 --     time gives (prayer first) do no work for so many days; 0 or release: all back to work.
 --   section freetime {out = {{id, name, days, bad}}, tally = {n, met, need = {[need] = {n, met}}}, why = {[why] = n},
---     week = {at, days, worker|resting|duty|leave = {n, [kind] = %}}}
+--     week = {at, days, worker|resting|duty|leave = {n, [kind] = %}, prayer = {[group] = {men, bad, prayed}}}}
+--     (0.114) prayer: of so many believers, how many badly miss it now, and how many times one of them prayed in the week
+--     (his need for a god rose: DF only lets it fall otherwise). `pray`: a soldier who badly misses prayer is not put in the
+--     tavern's corner, a burrow without a temple (`prays_first`); he waits for his free days.
 -- No burrow holds them: they go where they like, to any temple. Care of the hurt and the dead stays with them. A squad
 -- called to duty, an order, a halt or a brain that no longer asks ends it at once. Kept with the save.
 
@@ -168,6 +171,13 @@ local function stale(d, now)
     return not t or now < t or now - t >= STALE_DAYS * DAY
 end
 
+-- (0.114) would a burrow without a temple keep him from the prayer he badly misses? (ai-society-burrows; only while the
+-- brain asks for it)
+function prays_first(u)
+    local d = state()
+    return d.pray == true and not stale(d, GAME.tick()) and (missed(u)).PrayOrMeditate ~= nil
+end
+
 -- is he on leave now? (ai-society-burrows: the recreation burrow takes nobody out of his free days)
 function on_leave(u) return state().list[tostring(u.id)] ~= nil end
 
@@ -195,7 +205,7 @@ function free_days(a)
         return {ok = true, released = have, members = 0, dry_run = a.dry_run or nil}
     end
     if not a.dry_run then
-        d.days, d.ticked = days, now
+        d.days, d.ticked, d.pray = days, now, a.pray == true or nil
         guard(d, now)
         have = 0
         for _ in pairs(d.list) do have = have + 1 end
@@ -253,13 +263,43 @@ KINDS = {SmoothFloor = 'smooth', SmoothWall = 'smooth', DetailFloor = 'smooth', 
          DumpItem = 'haul', Dig = 'dig', DigChannel = 'dig'}
 function kind_of(u)
     local j = u.job.current_job
-    if not j then return #u.social_activities > 0 and 'social' or 'free' end
+    if not j then
+        local at = #u.social_activities > 0 and 'social' or 'free'
+        pcall(function()                     -- (0.114) at prayer, or at drill: a training session was told as company
+            for _, id in ipairs(u.social_activities) do
+                local e = df.activity_entry.find(id)
+                local name = e and tostring(df.activity_entry_type[e.type]) or ''
+                if name == 'Prayer' then at = 'pray' return end
+                if name:find('Training') or name:find('Drill') then at = 'drill' end
+            end
+            if at == 'free' and #u.individual_drills > 0 then at = 'drill' end
+        end)
+        return at
+    end
     local name = tostring(df.job_type[j.job_type])
     return KINDS[name] or name:find('^StoreItem') and 'haul' or name:find('^Carve') and 'dig' or 'work'
 end
 
-LOOKS = LOOKS or nil                 -- {at, groups = {[group] = {n, [kind] = n}}}
+LOOKS = LOOKS or nil                 -- {at, groups = {[group] = {n, [kind] = n}}, prayed = {[group] = n}}
+FAITH = FAITH or {}                  -- {['unit:god'] = his need's focus at the last look}
+RISE = 100                           -- (a prayer sets it back to 400; between prayers it only falls)
 TOLD = TOLD or nil
+
+-- does he believe, does he badly miss prayer, and has he prayed since the last look? (`seen`: this look's own book)
+local function faith(u, seen)
+    local has, bad, prayed = false, false, false
+    pcall(function()
+        for _, nd in ipairs(u.status.current_soul.personality.needs) do
+            if df.need_type[nd.id] == 'PrayOrMeditate' then
+                local key = u.id .. ':' .. tostring(nd.deity_id)
+                has, bad = true, bad or nd.focus_level <= BADLY
+                if FAITH[key] and nd.focus_level - FAITH[key] >= RISE then prayed = true end
+                seen[key] = nd.focus_level
+            end
+        end
+    end)
+    return has, bad, prayed
+end
 
 local function look(d, now)
     if LOOKS and (now < LOOKS.at or now - LOOKS.at > 2 * WEEK) then LOOKS, TOLD = nil, nil end
@@ -270,10 +310,13 @@ local function look(d, now)
             for k, n in pairs(r) do if k ~= 'n' then o[k] = math.floor(100 * n / r.n + 0.5) end end
             TOLD[g] = o
         end
+        TOLD.prayer = {}
+        for g, r in pairs(LOOKS.faith or {}) do TOLD.prayer[g] = {men = r.men, bad = r.bad, prayed = LOOKS.prayed[g] or 0} end
         LOOKS = nil
     end
-    LOOKS = LOOKS or {at = now, groups = {}}
-    local rests = {}
+    LOOKS = LOOKS or {at = now, groups = {}, prayed = {}}
+    LOOKS.prayed = LOOKS.prayed or {}
+    local rests, seen, now_faith = {}, {}, {}
     for _, u in ipairs(GAME.units()) do
         if dfhack.units.isAdult(u) then
             local sid, g = u.military.squad_id, 'worker'
@@ -288,8 +331,16 @@ local function look(d, now)
                 LOOKS.groups[g] = r
                 r.n, r[k] = r.n + 1, (r[k] or 0) + 1
             end
+            local has, bad, prayed = faith(u, seen)
+            if has then
+                local f = now_faith[g] or {men = 0, bad = 0}
+                now_faith[g] = f
+                f.men, f.bad = f.men + 1, f.bad + (bad and 1 or 0)
+                if prayed then LOOKS.prayed[g] = (LOOKS.prayed[g] or 0) + 1 end
+            end
         end
     end
+    FAITH, LOOKS.faith = seen, now_faith
 end
 
 function section()

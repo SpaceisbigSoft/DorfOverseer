@@ -154,7 +154,7 @@ def ask(s, cfg=None, how=F.rule):
 
 @test("the rule: only while a squad is off duty, nothing is short or dangerous; what goes wrong calls them back")
 def _():
-    assert ask(report()) == [{"type": "free_days", "most": 9, "days": 7}], ask(report())
+    assert ask(report()) == [{"type": "free_days", "most": 9, "days": 7, "pray": True}], ask(report())
     training = {"squads": [{"id": 2, "members": 10, "routine": "Constant training"}]}
     away = {"out": [{"id": 5}]}
     assert ask(report(military=training)) == [] and ask({k: v for k, v in report().items() if k != "freetime"}) == []
