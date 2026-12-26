@@ -53,7 +53,7 @@ def _():
     f.at()
     f.w.C.set_switches(C6.T(f.L, {"cut": False}), False)
     assert f.w.F.step(f.data(), False).stage == "walls" and f.w.F.holding_open(18)
-    f.w.C.set_switches(C6.T(f.L, {}), False)
+    f.w.C.set_switches(C6.T(f.L, {"cut": True}), False)
     assert f.step() is None and "masons" in f.row()["why"], f.row()
 
 
@@ -61,7 +61,7 @@ def _():
 def _():
     f = O.Well(phase="cancelled", hall=True, old=False)
     f.at()
-    f.w.C.set_switches(C6.T(f.L, {"cutlids": True}), False)
+    f.w.C.set_switches(C6.T(f.L, {"cut": True, "cutlids": True}), False)
     f.w.list[1].cancelled_tick = f.w.now - 90 * 1200
     f.built(O.SHAFT, "FLOOR")
     f.w.bld[TOP] = C6.T(f.L, {"type": "Hatch", "id": 955, "built": True, "locked": True})

@@ -28,6 +28,7 @@ class Well(A.Well):
     def __init__(self, phase="done", hall=False, old=True, **kw):
         super().__init__(gallery=not hall, phase=phase, **kw)
         w, L = self.w, self.L
+        w.C.set_switches(C6.T(L, {"cut": True}), False)       # (on trial: off as shipped)
         self.cut = w.stub and L.eval("function(w) return w.C and w end")(w) and self.mod("ai-stair-cut")
         w.now = 260 * YEAR
         self.tile(134, 131, 166, "STAIR_DOWN", 1)
@@ -243,7 +244,7 @@ def _():
     f.built(SHAFT, "FLOOR")
     assert f.step() is None and "caverns_cut_lids_on" in f.row()["why"] and not f.cut.closed(f.w.list[1])
     assert len(f.w.WS.fort_doors(f.data())) == 1
-    f.w.C.set_switches(C6.T(f.L, {"cutlids": True}), False)
+    f.w.C.set_switches(C6.T(f.L, {"cut": True, "cutlids": True}), False)
     f.w.beasts = C6.T(f.L, [{"name": "Alu"}])
     assert f.step() is None
     f.w.beasts = C6.T(f.L, [])
