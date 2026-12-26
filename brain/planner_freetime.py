@@ -14,6 +14,16 @@ So nothing is held back for civilians. `rule`: while a squad is off duty, those 
 or company do no work for a week, held in no burrow (lua/ai-feat-freetime.lua). Each leave is judged by the need; under
 one in ten met after 24 of them it is given up. Workers are not touched, so the 45% stay.
 
+(0.114) Why a month of rest cures nobody of the prayer (fort B, games 3 and 4):
+  * In training nobody prays: 273 looks after the first day, 219 at drill, 48 eating, asleep or dressing, 6 at work, 0 idle or in
+    company. The rest is their only chance.
+  * In the rest it is work, not drill, that takes it: 7,435 looks at squads on Ready, 5,588 at a job, 11 at an individual drill
+    (DF's bug 10930, drill before prayer, does not show here). So nobody's barracks is taken away; free days take the work.
+  * The rests went to the wrong squads: at Moonstone 192 and 215 rested (2 of 12 short) while in 200, 203, 206 and 214
+    18 of 38 badly missed prayer and trained on. `freetime_pray_on`: the squad most of whom miss it rests first (planner_leisure).
+  * 0.113's corner of the tavern is a burrow without a temple: no place for a soldier who misses prayer (the same switch).
+Told by the week for each group: how many badly miss prayer, and how many times one of them prayed.
+
 ext["freetime"] = {"said": tick of the last week told, "say": [...]}"""
 
 from __future__ import annotations
@@ -24,6 +34,7 @@ from util import int_or_none as _num
 
 CONFIG = {
     "freetime_on": True,
+    "freetime_pray_on": True,      # (0.114) rests by who misses prayer; no corner without a temple for them
     "freetime_most": 10,           # soldiers on free days at once...
     "freetime_one_in": 10,         # ...and no more than one in so many of the grown
     "freetime_days": 7,
@@ -93,7 +104,8 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     off = off_squads(s, cfg)
     if not off or most < 1 or n < 1 and not away:
         return
-    proposals.append(Proposal("free_days", {"type": "free_days", "most": most, "days": int(cfg["freetime_days"])},
+    proposals.append(Proposal("free_days", {"type": "free_days", "most": most, "days": int(cfg["freetime_days"]),
+                                            **({"pray": True} if cfg.get("freetime_pray_on") else {})},
                               f"{n} soldiers badly miss {WORDS[need]}, and {sum(off.values())} are off duty but at work most of "
                               f"the time: up to {most} of them do no work for {int(cfg['freetime_days'])} days, the temples and taverns open to them", 5))
 
@@ -106,7 +118,7 @@ def off(s: dict, ctx, proposals: list, notes: list) -> None:
 
 GROUPS = {"worker": "workers", "resting": "soldiers off duty", "leave": "soldiers on free days", "duty": "soldiers on duty"}
 KINDS = {"work": "at work", "haul": "hauling", "smooth": "smoothing", "dig": "digging", "body": "eating, sleeping, their own things",
-         "social": "praying or in company", "free": "free"}
+         "social": "in company", "pray": "praying", "drill": "at drill", "free": "free"}
 
 
 def note(s: dict, memory, cfg: dict) -> list:
@@ -126,6 +138,10 @@ def note(s: dict, memory, cfg: dict) -> list:
         r = _d(week.get(g))
         if _num(r.get("n")):
             out.append(f"{name}: " + ", ".join(f"{r[k]}% {w}" for k, w in KINDS.items() if _num(r.get(k))))
+    faith = [f"{name}: {_num(r.get('bad')) or 0} of {r['men']} badly miss it, {_num(r.get('prayed')) or 0} prayers seen"
+             for g, name in GROUPS.items() for r in [_d(_d(week.get("prayer")).get(g))] if _num(r.get("men"))]
+    if faith:
+        out.append("prayer: " + ", ".join(faith))
     return [f"what kept them busy, the last {week.get('days')} days: " + "; ".join(out)] if out else []
 
 

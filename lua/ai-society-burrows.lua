@@ -943,7 +943,12 @@ function recreation_tick(max, days, dry_run, txt, friends, friend_days, release,
     -- (0.113) `near`: filled by who knows whom, civilians and soldiers off duty at one table
     if near and friends + soldiers > 0 then
         local nc, ns, names = reqscript('ai-feat-friends').seat{d = d, now = now, admit = admit, name = function(u) return (txt or tostring)(dfhack.units.getReadableName(u)) end,
-            may = function(u, sol) return (sol and rec_soldier_base or rec_base)(u) end,
+            may = function(u, sol)
+                if not (sol and rec_soldier_base or rec_base)(u) then return false end
+                -- (0.114) the corner has no temple: a soldier who badly misses prayer waits for his free days instead
+                local okp, p = pcall(function() return sol and d.place == 'close' and reqscript('ai-feat-freetime').prays_first(u) end)
+                return not (okp and p == true)
+            end,
             civilians = math.max(0, friends - fcount), soldiers = math.max(0, soldiers - scount)}
         fcount, scount, friends, soldiers = fcount + nc, scount + ns, 0, 0
         for _, n in ipairs(names) do table.insert(added, n) end
