@@ -67,7 +67,8 @@ def _polls() -> dict:
     try:
         import bridge
         import direct_line      # (0.112) how many of all calls went without starting dfhack-run
-        return {"polls": bridge.CALL_POLL["calls"], "poll_ms": round(bridge.CALL_POLL["ms"], 1), "direct": direct_line.COUNT["calls"]}
+        import save_wait            # (0.114) DF's saves waited out, in neither ai_ms nor poll_ms
+        return {"save_ms": save_wait.COUNT["ms"], "polls": bridge.CALL_POLL["calls"], "poll_ms": round(bridge.CALL_POLL["ms"], 1), "direct": direct_line.COUNT["calls"]}
     except Exception:  # noqa: BLE001
         return {}
 
@@ -264,6 +265,7 @@ class Meter:
                "lua_mb": p.get("lua_mb") if isinstance(p.get("lua_mb"), list) else None,
                # (0.114) the game side's own timers since the map was loaded: looks, their ms, the dearest, the failing
                "watches": _d(st.get("features")).get("watches"),
+               **({"gc_pause": p["gc_pause"]} if _num(p.get("gc_pause")) else {}),      # (0.114) Lua's sweeps held off
                "wall_s": round(wall, 1) if _num(wall) and wall > 0 else None,
                # (a share only over a real second or more: a test's or a replay's instant row has none)
                "ai_share": round(ms / (wall * 1000), 3) if _num(wall) and wall >= 1 else None,

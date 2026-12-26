@@ -12,6 +12,36 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-state'] = '0.110.0
 -- asks a pulse plus the sections its last actions changed); unknown names
 -- are left out, and the ones added are named in the report's sections_extra
 local build_state_body
+
+-- (0.114) Lua sweeps its memory once it has doubled since the last sweep. DFHack's Lua holds some 105 MB for good (the
+-- lowest of 280 days in the third game, 100-104 in the fourth) and a report makes up to 137 MB of small tables, so nearly every report paid for
+-- a sweep of everything. Now the sweep waits for GC_ROOM_MB of new memory, not for 105: about half as many of them.
+-- It changes when memory is swept, nothing else. Only while the shared reads are on (speed_on); off: DFHack's own pace back.
+GC_ON = true
+GC_ROOM_MB = 250             -- so much more at most between two sweeps (peaks were 311-373 MB; some 150 more now)
+GC_LOOKS = 24                -- the held memory: the lowest of so many looks (two a report)
+GC_LOW = GC_LOW or {}
+function gc_pace(mb)
+    if type(mb) == 'number' then
+        GC_LOW[#GC_LOW + 1] = mb
+        while #GC_LOW > GC_LOOKS do table.remove(GC_LOW, 1) end
+    end
+    local on = false
+    if GC_ON then pcall(function() on = reqscript('ai-util').SPEED_ON == true end) end
+    if not on then
+        if GC_WAS then collectgarbage('setpause', GC_WAS); GC_WAS, GC_PAUSE = nil, nil end
+        return nil
+    end
+    if #GC_LOW < 6 then return GC_PAUSE end          -- (too few looks to know what is held)
+    local held = math.max(1, math.min(table.unpack(GC_LOW)))
+    local want = math.max(GC_WAS or 200, math.min(400, math.floor(100 * (held + GC_ROOM_MB) / held)))
+    if want ~= GC_PAUSE then
+        local was = collectgarbage('setpause', want)
+        GC_WAS, GC_PAUSE = GC_WAS or was, want
+    end
+    return GC_PAUSE
+end
+
 function build_state(include_units, tier, extra)
     -- (0.105.40 E3) the report's shared walks (REPORT_CTX, lua/ai-util.lua),
     -- cleared however the report ends: an action after it walks afresh
@@ -165,7 +195,12 @@ build_state_body = function(include_units, tier, extra)
     state.perf = perf_section(perf_ms, perf_cached, (clock() - t0) * 1000, now)
     if type(state.perf) == 'table' and not state.perf.error then
         local oke, mb1 = pcall(collectgarbage, 'count')
-        if okb and oke then state.perf.lua_mb = {mb0 // 1024, mb1 // 1024} end
+        if okb and oke then
+            state.perf.lua_mb = {mb0 // 1024, mb1 // 1024}
+            pcall(gc_pace, mb0 / 1024)
+            local okg, pause = pcall(gc_pace, mb1 / 1024)
+            state.perf.gc_pause = okg and pause or nil
+        end
         state.perf.cache_age, state.perf.cache_due = cache_age, cache_due   -- (0.105.48, K7c)
         -- (F3a) the deadline and what it deferred (the copies sent instead), and
         -- the report's ms when it first deferred one

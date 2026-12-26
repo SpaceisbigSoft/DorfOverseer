@@ -293,7 +293,25 @@ end
 
 -- Free, roofed floor: no building, zone, pile, dig, liquid, minecart track
 -- (fix41); seen; not open to the sky; not in an open project's box (fix41).
+-- (0.114) rock, air, stairs and the like by their tile type alone: a report asked some 1,600 tiles round each kitchen
+-- and still in full, most of them rock. Can't be read so: asked in full.
+local NO_FLOOR = {}
+local function no_floor(x, y, z)
+    local ok, none = pcall(function()
+        local tt = dfhack.maps.getTileType(x, y, z)
+        if tt == nil then return false end
+        if NO_FLOOR[tt] == nil then
+            local name = df.tiletype_shape[df.tiletype.attrs[tt].shape]
+            if type(name) ~= 'string' then return false end
+            NO_FLOOR[tt] = name ~= 'FLOOR'
+        end
+        return NO_FLOOR[tt]
+    end)
+    return ok and none == true
+end
+
 local function free_inside(B, x, y, z, reserved)
+    if no_floor(x, y, z) then return false end
     local t = B.tile_info(x, y, z)
     if not t or t.hidden or t.liquid or t.building or t.designated or t.marked or t.outside or t.track then return false end
     if reserved and in_areas(reserved, x, y, z) then return false end
@@ -307,10 +325,22 @@ end
 
 -- The nearest w x h of free roofed floor 2..reach tiles from the box (never
 -- touching it), on its level, whose tiles hold no zone either.
-function inside_rect(box, w, h, reach)
+-- known (0.114): what one report's searches found out already, {} from the caller: each tile is asked once however many
+-- places it lies in and however many shops stand near it. Nothing changes while a report is made.
+function inside_rect(box, w, h, reach, known)
     local B = builder()
     local z = box.z
-    local reserved = reserved_areas(B)
+    known = known or {}
+    local reserved = known.reserved or reserved_areas(B)
+    known.reserved = reserved
+    local free = known[z] or {}
+    known[z] = free
+    local function is_free(x, y)
+        local k = x * 65536 + y
+        local v = free[k]
+        if v == nil then v = free_inside(B, x, y, z, reserved); free[k] = v end
+        return v
+    end
     for d = 2, reach do
         for ry = box.y1 - d - h + 1, box.y2 + d do
             for rx = box.x1 - d - w + 1, box.x2 + d do
@@ -320,7 +350,7 @@ function inside_rect(box, w, h, reach)
                     local ok = true
                     for yy = ry, ry + h - 1 do
                         for xx = rx, rx + w - 1 do
-                            if not free_inside(B, xx, yy, z, reserved) then ok = false break end
+                            if not is_free(xx, yy) then ok = false break end
                         end
                         if not ok then break end
                     end
@@ -354,17 +384,21 @@ end
 
 -- --- the report ----------------------------------------------------------------------
 
-local function container_kind(it)
-    local ok, c = pcall(dfhack.items.getContainer, it)
-    if not ok or not c then return nil end
-    return U.item_kind(c)
-end
-
 -- (fix41) loose: lying outside a pile on a tile not open to the sky (food on
 -- the surface, a wild plant or a kill's meat, is not the fort's store).
 -- The walk stops at ITEMS_MAX items or ITEMS_SECONDS: the counts then carry
 -- partial = true (capped too, for the item cap).
+-- (0.114) a barrel's kind asked once, not for each of the drinks in it (3,137 of 3,291 in the fourth game).
 function item_counts(seconds)
+    local kinds = {}
+    local function kind_of(it)
+        local ok, c = pcall(dfhack.items.getContainer, it)
+        if not ok or not c then return nil end
+        local okid, id = pcall(function() return c.id end)
+        if not okid or id == nil then return U.item_kind(c) end
+        if kinds[id] == nil then kinds[id] = U.item_kind(c) or false end
+        return kinds[id] or nil
+    end
     local out = {loose = 0, exposed = 0, in_containers = 0, rotten = 0, total = 0, in_shops = 0}
     local seen = 0
     local other = df.global.world.items.other
@@ -381,7 +415,7 @@ function item_counts(seconds)
                     out.total = out.total + 1
                     if f.rotten then out.rotten = out.rotten + 1 end
                     if f.in_inventory then
-                        if CONTAINERS[container_kind(it) or ''] then out.in_containers = out.in_containers + 1 end
+                        if CONTAINERS[kind_of(it) or ''] then out.in_containers = out.in_containers + 1 end
                     elseif f.on_ground and not f.in_building and not f.in_job and not f.forbid then
                         local x, y, z = U.item_pos(it)
                         local des = x and dfhack.maps.getTileFlags(x, y, z)
@@ -431,7 +465,7 @@ function report()
         return a.id < b.id
     end)
     while #rows > PILES_MAX do table.remove(rows) end
-    local srows = {}
+    local srows, known = {}, {}
     for _, s in ipairs(shops) do
         local b = s.b
         local p, d = nearest_pile(piles, box_of(b))
@@ -441,7 +475,7 @@ function report()
         -- the near piles full, food_pile's `more` was asked of a still with no
         -- floor left round it (A 9, B 5, E 5 in 3 h: "no free roofed floor within
         -- 20 tiles of the Still")
-        local okr, r = pcall(inside_rect, box_of(b), SIDE_MIN, SIDE_MIN, REACH)
+        local okr, r = pcall(inside_rect, box_of(b), SIDE_MIN, SIDE_MIN, REACH, known)
         row.room = (okr and r ~= nil) and true or false
         table.insert(srows, row)
     end

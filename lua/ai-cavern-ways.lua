@@ -133,7 +133,13 @@ function each_walkable(bx, by, z, visit)
         local row, tr, dr = w[lx], tts[lx], des and des[lx]
         for ly = 0, 15 do
             local g = row[ly]
-            if g ~= 0 or stair_tt(tr[ly]) then
+            local known = g ~= 0
+            if not known then
+                local tt = tr[ly]
+                known = STAIR_TT[tt]
+                if known == nil then known = stair_tt(tt) end
+            end
+            if known then
                 local f = dr and dr[ly]
                 if not (f and (f.feature_global or f.feature_local)) then visit(bx * 16 + lx, by * 16 + ly, g) end
             end
@@ -299,6 +305,9 @@ end
 -- 35 reports. Now each block's cavern tiles are noted once, and a block DF gives no cavern is none (its global_feature and
 -- local_feature are -1). Only ever says no where touches() could find nothing: what can't be read is "maybe".
 -- Kept for one slice (the rock may be dug before the next). -> may(x, y, z), quiet(bx, by, z)
+-- (0.114) The tiles are noted only round a tile of the fort: quiet() asks the blocks' own word alone. In the fourth game
+-- nearly every block of the cavern's levels was noted (and again in the next slice) with no fort tile near it: a pass
+-- took ten reports, longer than its rest of seven days, so it never rested.
 function cave_near()
     local kept = {}
     local function mask(bx, by, z)
@@ -323,8 +332,35 @@ function cave_near()
         kept[k] = m
         return m
     end
+    local words = {}
+    local function some(bx, by, z)          -- false: DF gives this block no cavern
+        local k = bx + by * 4096 + z * 16777216
+        local m = words[k]
+        if m == nil then
+            local ok, none = pcall(function()
+                local b = dfhack.maps.getTileBlock(bx * 16, by * 16, z)
+                return b ~= nil and b.global_feature == -1 and b.local_feature == -1
+            end)
+            m = not (ok and none)
+            words[k] = m
+        end
+        return m
+    end
     local function outside(bx, by) return bx < 0 or by < 0 end        -- (over the map's edge there is no tile)
     local function may(x, y, z)
+        local lx, ly = x % 16, y % 16
+        if lx > 0 and lx < 15 and ly > 0 and ly < 15 then       -- (all its neighbours in the block's own column)
+            for dz = -1, 1 do
+                local m = mask(x // 16, y // 16, z + dz)
+                if m == true then return true end
+                if m then
+                    for i = (lx - 1) * 16, (lx + 1) * 16, 16 do
+                        if m[i + ly - 1] or m[i + ly] or m[i + ly + 1] then return true end
+                    end
+                end
+            end
+            return false
+        end
         for dz = -1, 1 do
             for nx = x - 1, x + 1 do
                 for ny = y - 1, y + 1 do
@@ -342,7 +378,7 @@ function cave_near()
         for dz = -1, 1 do
             for i = math.max(0, bx - 1), math.min(nx - 1, bx + 1) do
                 for j = math.max(0, by - 1), math.min(ny - 1, by + 1) do
-                    if mask(i, j, z + dz) then return false end
+                    if some(i, j, z + dz) then return false end
                 end
             end
         end
