@@ -81,7 +81,8 @@ def short_of(s: dict, cfg: dict):
     have, people = tr.get("goods_value"), _n(_d(s.get("dwarves")).get("total"))
     if not tr.get("depot") or not isinstance(have, (int, float)) or isinstance(have, bool) or people < 10:
         return None
-    want = min(_n(_opt(cfg, "trademore_stock")), people * _n(_opt(cfg, "trademore_stock_a_dwarf")))
+    import planner_trade_city as CITY                          # (0.116c) a trading fort's caravan is worth more shopping
+    want = min(_n(_opt(cfg, "trademore_stock")), people * _n(_opt(cfg, "trademore_stock_a_dwarf")) * CITY.stock(s, cfg))
     from planner_barony import stock_wanted                    # (0.114) what a barony still asks to be sold
     want = max(want, stock_wanted(s, cfg, _n(_opt(cfg, "trademore_stock"))))
     return None if have >= want else (int(have), want)

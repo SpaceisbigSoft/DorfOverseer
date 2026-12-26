@@ -189,7 +189,7 @@ def season(out: dict, day: int) -> dict:
     asked = [(k.split("/")[1], k) for k, q in out["rows"].items() if q["went"] is not None and q["went"] <= day]
     words = seen(asked)
     does = words["arms"] | words["lives"] | (words["builds"] & {"a depot under the ground", "ore veins", "search tunnels"})
-    does |= {w for w, least in (("goods to sell", 1), ("many goods to sell", 40)) if now["goods"] >= least}
+    does |= {w for w, least in (("goods to sell", 1), ("many goods to sell", 60)) if now["goods"] >= least}
     return {"stands": stands, "does": does, "counts": now}
 
 
