@@ -178,7 +178,7 @@ local function unit_row(id, ig)
         if not (ig and ig > 0) then row.unread = 'the fort\'s own walk area'
         elseif g and g > 0 then row.reach = g == ig
         elseif not row.citizen then          -- (0.115) in deep water or the air: where it can land, or why that is not known
-            local ok, r, no = pcall(function() return reqscript('ai-scenario-reach').reach(id, row.pos, ig, u.enemy.caste_flags.FLIER == true) end)
+            local ok, r, no = pcall(function() return reqscript('ai-scenario-reach').reach(id, row.pos, ig, try(function() return u.enemy.caste_flags.FLIER end) == true) end)
             if ok then row.reach, row.unread = r, no else row.unread = tostring(r):sub(1, 120) end
         end
     end

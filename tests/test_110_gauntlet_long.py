@@ -229,7 +229,7 @@ def _():
         down = False
 
         def ask(self, op, **q):
-            if op == "ambush":
+            if op == "ambush" and not q.get("dry"):          # (0.115: the staging check asks first, and touches nothing)
                 self.down = True
             return super().ask(op, **q)
 
