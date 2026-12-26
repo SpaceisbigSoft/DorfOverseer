@@ -276,7 +276,9 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                                   "(entombed dead are kept)", 5))
     # (0.100.1, review) a dwarf gone berserk isn't a threat that "can reach",
     # but the squad sent at them stays on them until they're stopped
-    berserk_now = bool(_l(_d(s.get("hazards")).get("berserk"))) or bool(weres)
+    # (0.115) nor one shut in their cell (F: a werellama walled in, every full moon)
+    from planner_military_weres import loose_berserk
+    berserk_now = bool(loose_berserk(s)) or bool(weres)
     if not any_reach and not berserk_now:
         # (0.106 muster) only squads whose owner's end condition has come (brain/planner_squad_owner.py)
         from planner_squad_owner import recall_rule

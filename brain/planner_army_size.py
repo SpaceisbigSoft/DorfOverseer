@@ -197,9 +197,10 @@ def army_trim(s: dict, memory, cfg: dict, have: int, want: int, squads: list, mi
     if over <= 0 or (over <= int(cfg.get("gear_afford_margin", 3)) and not begun):
         return
     head = f"{have} soldiers, the fort wants {want}"
-    from planner_squad_trim import green_left, hold_why
+    from planner_squad_trim import green_left, hold_why, stood_long
     why = hold_why(s, memory, cfg, floor_, any_reach, berserk_now)
-    if why is None and s.get("civ_alert") is True and on(cfg, "gear_workforce_on"):
+    if (why is None and s.get("civ_alert") is True and on(cfg, "gear_workforce_on")
+            and not stood_long(s, memory, cfg)):
         why = "the alarm is on: no soldier goes home until it is over"
     if why is not None:
         if why:

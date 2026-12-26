@@ -314,9 +314,12 @@ def danger(s: dict) -> dict:
     if not known:
         why.append((0, "the report's threats couldn't be read"))
     t = _d(s.get("tantrums"))
-    berserk = _l(_d(s.get("hazards")).get("berserk"))
-    if berserk or _n(t.get("berserk")):
+    from planner_military_weres import loose_berserk      # (0.115) not one shut in their cell
+    berserk = loose_berserk(s)
+    if any(not b.get("changed") for b in berserk) or _n(t.get("berserk")):
         why.append((3, "a dwarf has gone berserk"))
+    elif berserk:
+        why.append((3, "one of the fort's own is a werebeast now"))
     if _n(t.get("loose")):
         why.append((2, f"{t['loose']} dwarf{'' if t['loose'] == 1 else 's'} throwing tantrums"))
     if _n(_d(s.get("hazards")).get("fires")):

@@ -275,7 +275,8 @@ def _training_squad_rule(s: dict, memory, cfg: dict, proposals: list, notes: lis
         notes.append("enemies can reach the dwarves and no other squad can fight: the training squad counts as "
                      "an ordinary squad until it is over")
         return
-    if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves") or _l(_d(s.get("hazards")).get("berserk")):
+    from planner_military_weres import loose_berserk      # (0.115) not one shut in their cell
+    if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves") or loose_berserk(s):
         return
     nd = _d(s.get("needs"))
     kd = _int(nd.get("keen_draftable"))

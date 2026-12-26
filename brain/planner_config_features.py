@@ -193,6 +193,9 @@ PART = {
     "upgrade_ease_on": True,              # (0.114) an old fort takes a new version's rules one after another (planner_ease)
     "upgrade_ease_copies_on": False,      # ...a scenario copy too (off: all at once, its run is too short)
     "trim_longing_on": True,              # (0.109.5) a warlike fort's trim: recruits who long to train go too, last (planner_squad_trim)
+    "trim_stood_on": True,                # (0.115) enemies about this many days, few and no newcomer: they hold no soldier in the army any more
+    "trim_stood_days": 28,
+    "trim_stood_invaders": 3,             # ...more invaders than this: a siege, which holds them
     "barracks_left_on": True,             # (0.109.5) the AI's squads a failed move left without a barracks are given one again (planner_barracks_left)
     "memory_trim_on": True,               # (0.109.1) settled entries dropped from the loop books of the memory (memory_trim)
     "meeting_open_every_s": 60,           # a meeting waiting behind DF's diplomacy light clicked at most this often (real s)

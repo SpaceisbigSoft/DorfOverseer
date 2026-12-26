@@ -25,6 +25,7 @@ a squad out on orders or the training squad):
   `real`; a beast sealed in the caverns doesn't hold it for years), a dwarf is berserk, a
   fight is under way (memory.fight, `fight_freeze_days`) or the keen lift is
   held (a crisis: the wanted number is raised for the keen on purpose);
+  (0.115) nor for ever by one enemy: about for `trim_stood_days`, it holds nobody (stood_long);
 - at most `max_trim_per_cycle` a time, `trim_week_max` a week and a squad's
   worth (`trim_season_max`) a season (memory.trimmed, written by
   planner_record).
@@ -32,10 +33,14 @@ a squad out on orders or the training squad):
 
 from __future__ import annotations
 
-from digest import _d
-from planner_core import TICKS_PER_DAY, _traits, abs_tick
+from digest import _d, _l
+from planner_core import TICKS_PER_DAY, _traits, abs_tick, reachable_threats
 
-__all__ = ["green_left", "hold_why", "trim_plan", "trimmed_since", "note_slider"]
+__all__ = ["green_left", "hold_why", "trim_plan", "trimmed_since", "note_slider", "note_stood",
+           "stood_long"]
+
+STOOD_GAP = 3                      # days out of sight before an enemy counts as gone (one seen now and then is the same one)
+STOOD_MAX = 40                     # more of them than this: a host
 
 
 def note_slider(s: dict, memory) -> None:
@@ -51,6 +56,45 @@ def note_slider(s: dict, memory) -> None:
         return
     m.pop("wants", None)                    # (0.110 1.8) the numbers held were the old slider's
     m["slider"] = {"mil": v, "lowered": abs_tick(s) if was is None or v < was else None}
+
+
+def note_stood(s: dict, memory, cfg: dict) -> None:
+    """(0.115) Each cycle: since when each enemy that holds the army still has been about: gear_mem "stood" =
+    {id: [first seen, last seen]}, `alarm` where the alarm stands and none is named. Unseen for STOOD_GAP days: forgotten."""
+    if memory is None or {"others_on_map", "hazards"} & set(_d(s.get("_errors"))):
+        return
+    from planner_gear_state import gear_mem
+    from planner_military_weres import loose_berserk, were_ids
+    m, now = gear_mem(memory), abs_tick(s)
+    ids = set(reachable_threats(s, _traits(s), cfg)) | were_ids(s) | {b.get("id") for b in loose_berserk(s)}
+    ids |= {t.get("id") for t in _l(_d(s.get("others_on_map")).get("threats"))
+            if isinstance(t, dict) and not t.get("caged")
+            and (t.get("invader") or t.get("great_danger") and t.get("can_reach_dwarves") is True)}
+    ids |= {i for i in _l(_d(s.get("entrances")).get("intruders_inside")) if isinstance(i, int)}
+    ids = {str(i) for i in ids if i is not None} or ({"alarm"} if s.get("civ_alert") is True else set())
+    book = {k: r for k, r in _d(m.get("stood")).items()
+            if isinstance(r, list) and len(r) == 2 and 0 <= now - r[1] < STOOD_GAP * TICKS_PER_DAY}
+    if len(ids | set(book)) > STOOD_MAX:                  # a host: no lone enemy
+        ids, book = {"host"}, {}
+    for i in ids:
+        book[i] = [_l(book.get(i))[0] if i in book else now, now]
+    if book or "stood" in m:
+        m["stood"] = book
+
+
+def stood_long(s: dict, memory, cfg: dict) -> bool:
+    """(0.115) Has every enemy about been about for `trim_stood_days`, and are they few? Then the army no longer waits for
+    them: it goes down to the number wanted, which counts them (the defence floor), and no lower. One enemy nobody can
+    reach kept it whole for ever. A newcomer, a siege (over `trim_stood_invaders`) or a fight holds it as before."""
+    if memory is None or not cfg.get("trim_stood_on", True):
+        return False
+    from planner_gear_state import gear_mem
+    now = abs_tick(s)
+    rows = [r for r in _d(gear_mem(memory).get("stood")).items() if 0 <= now - r[1][1] < STOOD_GAP * TICKS_PER_DAY]
+    foes = sum(1 for t in _l(_d(s.get("others_on_map")).get("threats"))
+               if isinstance(t, dict) and t.get("invader") and not t.get("caged"))
+    return (bool(rows) and foes <= int(cfg.get("trim_stood_invaders", 3)) and "host" not in dict(rows)
+            and all(now - r[0] >= float(cfg.get("trim_stood_days", 28)) * TICKS_PER_DAY for _, r in rows))
 
 
 def _lowered(s: dict, memory, cfg: dict) -> bool:
@@ -74,11 +118,13 @@ def _held_keen_lift(s: dict, memory, cfg: dict) -> bool:
 
 def hold_why(s: dict, memory, cfg: dict, floor_: dict | None, any_reach: bool, berserk_now: bool) -> str | None:
     """Why nobody goes home now, None: they may ("": nothing to say)."""
-    now = abs_tick(s)
-    if any_reach or float(_d(floor_).get("real") or 0) > 0:
+    now, old = abs_tick(s), stood_long(s, memory, cfg)
+    if (any_reach or float(_d(floor_).get("real") or 0) > 0) and not old:
         return "a threat is on the map: no soldier goes home until it is gone"
-    if berserk_now:
-        return "a dwarf is berserk: no soldier goes home meanwhile"
+    if berserk_now and not old:
+        from planner_military_weres import loose_berserk
+        mad = [b for b in loose_berserk(s) if not b.get("changed")]
+        return ("a dwarf is berserk" if mad else "a werebeast is loose") + ": no soldier goes home meanwhile"
     fight = getattr(memory, "fight", None) if memory is not None else None
     if (isinstance(fight, dict) and fight
             and 0 <= now - int(fight.get("tick") or 0) < cfg["fight_freeze_days"] * TICKS_PER_DAY):

@@ -280,10 +280,11 @@ def note(s, memory, cfg) -> None:
     go on and dig the real one."""
     note_danger(s, memory, cfg)
     note_hold(s, memory, cfg)
-    from planner_squad_trim import note_slider
+    from planner_squad_trim import note_slider, note_stood
     note_skill(s, memory, cfg)
     note_bolts(s, memory, cfg)
     note_shot(s, memory, cfg)                            # (0.114) the bolts shot this season
+    note_stood(s, memory, cfg)                           # (0.115) since when each enemy has been about
     note_slider(s, memory)                               # (0.109.1) Militarism lowered: the trim begins
     zones, n = _d(_d(s.get("buildings")).get("zones")), len(_drills(s))
     if n and isinstance(zones.get("Barracks"), int) and not s.get("_drills_out"):

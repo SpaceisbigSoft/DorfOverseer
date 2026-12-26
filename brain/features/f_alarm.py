@@ -428,7 +428,8 @@ def work_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if any(p.action == {"type": "civ_alert", "on": False} for p in proposals) \
             or enemy_within(s, _c(cfg, "alarm_work_clear_tiles")):
         return
-    if any(isinstance(b, dict) and b.get("changed") is True for b in _l(_d(s.get("hazards")).get("berserk"))):
+    from planner_military_weres import loose_berserk      # (0.115) not one shut in their cell
+    if any(b.get("changed") is True for b in loose_berserk(s)):
         return
     last, drawn, sig = up.get("work"), sup.get("tick"), _work_sig(s)
     # (review) one near an open way in was shut to the smith as long as the alarm stood: 28 days now, not 3

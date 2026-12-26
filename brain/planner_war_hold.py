@@ -452,8 +452,10 @@ def army_danger(s: dict, memory, cfg: dict) -> str:
     th = _d(s.get("threats"))
     if any(isinstance(x, dict) and x.get("inside") for x in _l(_d(th.get("thieves")).get("list"))):
         return "a thief is inside the fort"
-    if _l(_d(s.get("hazards")).get("berserk")):
-        return "a dwarf is berserk"
+    from planner_military_weres import loose_berserk      # (0.115) not one shut in their cell
+    mad = loose_berserk(s)
+    if mad:
+        return "a dwarf is berserk" if any(not b.get("changed") for b in mad) else "one of ours is a werebeast now"
     if s.get("civ_alert") is True and memory is not None and getattr(memory, "ai_alert_raised", False):
         return "the alarm is up"
     now = abs_tick(s)
@@ -477,12 +479,14 @@ def war_hold_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) ->
     why = army_danger(s, memory, cfg)
     if not why:
         return proposals
+    from planner_squad_trim import stood_long
+    old = stood_long(s, memory, cfg)                       # (0.115) the same few for weeks: the trim goes on
     squads = {q["id"]: q for q in _squads(s)}
     out, dropped = [], []
     for p in proposals:
         a = p.action if isinstance(p.action, dict) else {}
         t = a.get("type")
-        drop = t in ("squad_trim", "squad_swap")
+        drop = t == "squad_swap" or t == "squad_trim" and not old
         if t == "squad_routine":
             cur = _d(squads.get(a.get("squad_id"))).get("routine")
             drop = _off(a.get("routine")) or not _off(cur)

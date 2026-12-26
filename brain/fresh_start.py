@@ -152,7 +152,8 @@ def calm_verdict(state: dict, memory=None) -> tuple[list[str], bool]:
     loose = int(t.get("loose") or 0) if isinstance(t.get("loose"), (int, float)) else 0
     if loose:
         why.append(f"{loose} tantrum(s) loose")
-    if _l(_d(s.get("hazards")).get("berserk")) or (isinstance(t.get("berserk"), (int, float)) and t["berserk"]):
+    from planner_military_weres import loose_berserk      # (0.115) not one shut in their cell
+    if loose_berserk(s) or (isinstance(t.get("berserk"), (int, float)) and t["berserk"]):
         why.append("a berserk dwarf loose")
     # (0.105.100, verifier) a siege the report names without its invaders listed
     # is a threat on the map too: the max wait never closes the game in one
