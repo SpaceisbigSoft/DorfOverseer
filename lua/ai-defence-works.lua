@@ -676,7 +676,8 @@ function GAME.hold(r, close)
             return not dfhack.units.isDead(u) and not dfhack.units.isDanger(u) and (dfhack.units.isCitizen(u, true) or civ ~= nil and u.civ_id == civ)
         end)
     end
-    return G().bridge_occupied(r.b) == true or G().own_on_bridge(r.b) == true
+    -- (0.115) nor with one of ours on his way under it: a pull refused for him would count as a bridge that is stuck
+    return G().bridge_occupied(r.b) == true or G().own_on_bridge(r.b) == true or try(function() return G().bridge_watch(r.b).cross end) == true
 end
 function GAME.unbuild(r) return try(dfhack.buildings.deconstruct, r.b) ~= nil end
 function GAME.pull(lever) return G().pull_instant(lever) end

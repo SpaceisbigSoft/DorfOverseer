@@ -246,6 +246,7 @@ BRIDGE_MODULES = {
     'ai-build-hours',   -- (0.115) where a building's days go; the guarding pieces asked for in the game
     'ai-soldiers',   -- (0.111)
     'ai-gate-race',   -- (0.111)
+    'ai-bridge-safe',   -- (0.115) a bridge from the pull until it has moved
     'ai-society-study',   -- (0.111)
     'ai-muster-call',   -- (0.111)
     'ai-muster-march',   -- (0.113)

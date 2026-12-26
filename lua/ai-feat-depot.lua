@@ -791,7 +791,7 @@ end
 function DO.lower(d, dry)
     local br = look_at(d.gate)
     if br and br.moving then return wait('the bridge is moving', 'lower') end
-    if not br or G().bridge_occupied(br.b) then return wait('someone stands where the bridge comes down', 'lower') end
+    if not br or G().bridge_occupied(br.b) or G().bridge_hold and G().bridge_hold(br.b, false) then return wait('someone stands where the bridge comes down', 'lower') end
     if dry then return {ok = true, dry_run = true} end
     if not G().pull_instant(look_at(d.lever).id) then return {ok = false, error = 'the lever could not be pulled'} end
     d.held = nil

@@ -157,7 +157,7 @@ function now_tick_abs()
 end
 
 -- (0.105.48, K2) The PullLever jobs waiting at a lever taken away: how many.
-local function remove_pulls(lever_id)
+function remove_pulls(lever_id)
     local n = 0
     pcall(function()
         local lv = df.building.find(lever_id)
@@ -187,7 +187,10 @@ end
 local function pull(lever_id)
     -- (0.100, review) a pull already waiting at the lever: a second would undo it
     if lever_pull_pending(lever_id) then return false end
+    local held, why = bridge_pull_hold(lever_id)             -- (0.115) the one look, and again until the bridge moves
+    if held then return false, why end
     local out, rv = dfhack.run_command_silent('lever', 'pull', '--id', tostring(lever_id))
+    if rv == CR_OK then bridge_pull_sent(lever_id) end
     if rv == CR_OK then pcall(function() reqscript('ai-feat-donow').lever(lever_id) end) end    -- (0.109) before other work
     return rv == CR_OK
 end
@@ -214,21 +217,25 @@ end
 --   on      one of the fort's own (a citizen, a tame animal, a peaceful guest of
 --           the fort's civ; not a danger) on the bridge's tiles (0.105.120's rule)
 --   near    one of them beside the footprint (its z, or the ramp levels z-1/z+1
---           beside it, not under it), or whose path's next BRIDGE_PATH_STEPS
---           steps or destination are on it (on counts as near)
+--           beside it, not under it), or cross (on counts as near)
+--   cross   one of them whose path's next BRIDGE_PATH_STEPS steps or destination are on it
+--   person  one of them on it who is no animal (0.115)
 --   enemy   a live, loose danger or invader (not the fort's) within IMMINENT of
 --           the bridge (|dz| <= 3): true / false, nil when the units can't be read
 --   unknown a unit standing within NEAR_BOX (one level), not hostile, whose isCitizen can't be read
 --           and whose civ isn't the fort's (fix3: never a danger or invader)
-BRIDGE_PATH_STEPS = 3
+-- (0.115) DF moves a bridge 100 ticks after the pull (the wiki's Bridge and Lever pages): 3 steps was the
+-- next 30 ticks. Game 6: the scene shut a gate again some 100 ticks before a child on the way in stood on its
+-- bridge. 20 steps: 100 ticks at 5 ticks a tile, twice as quick as a dwarf walks.
+BRIDGE_PATH_STEPS = 20
 -- (0.109) of a caravan: a merchant, its guard, pack animal or wagon
 function trader_unit(u)
     local ok, yes = pcall(function() return u.flags1.merchant end)
     return ok and yes == true
 end
-local NEAR_BOX = BRIDGE_PATH_STEPS + 1     -- tiles: past this no step or ring tile can touch the bridge
+local NEAR_BOX = 4     -- tiles: one standing nearer whose fields can't be read counts as can't tell
 function bridge_watch(b)
-    local w = {on = false, near = false, enemy = false, unknown = false, blind = false, merchant = false, coming = false}
+    local w = {on = false, near = false, enemy = false, unknown = false, blind = false, merchant = false, coming = false, cross = false, person = false}
     -- (fix2) the fort's civ unread: own by isCitizen alone; the units list
     -- unread: blind (nothing seen: bridge_hold doesn't hold, as before item2)
     local okc, civ = pcall(function() return df.global.plotinfo.civ_id end)
@@ -264,7 +271,8 @@ function bridge_watch(b)
                 end)
                 if okx and foe then w.coming = true end
             end
-            if okp and dz <= 3 and d <= reach then
+            local close_by = okp and dz <= 3 and d <= reach
+            if close_by or okp and dz <= BRIDGE_PATH_STEPS and d <= BRIDGE_PATH_STEPS then
                 local okdead, dead = pcall(function() return dfhack.units.isDead(u) end)
                 if not (okdead and dead) then
                     local okd, danger = pcall(function() return dfhack.units.isDanger(u) end)
@@ -273,37 +281,46 @@ function bridge_watch(b)
                     local okc, citizen = pcall(function() return dfhack.units.isCitizen(u, true) end)
                     local okv, same_civ = pcall(function() return civ ~= nil and u.civ_id == civ end)
                     local own = (okc and citizen == true) or (okv and same_civ == true)
+                    local function crosses()
+                        if w.cross and w.merchant then return false end
+                        local okx, yes = pcall(function()
+                            local path = u.path
+                            local dst = path.dest
+                            if dst and on(dst.x, dst.y, dst.z) then return true end
+                            local px, py, pz = path.path.x, path.path.y, path.path.z
+                            for i = 0, math.min(#px, BRIDGE_PATH_STEPS) - 1 do
+                                if on(px[i], py[i], pz[i]) then return true end
+                            end
+                            return false
+                        end)
+                        return okx and yes
+                    end
                     if hostile then
                         -- one of the fort's own turned dangerous (a were) is neither own nor the enemy, as before
-                        if not own and not w.enemy then
+                        if not own and not w.enemy and close_by then
                             local okf, loose = pcall(function() return not u.flags1.caged and not u.flags1.chained end)
                             if not okf or loose then w.enemy = true end
                         end
                     elseif own then
-                        if dz == 0 and d == 0 then w.on = true end
-                        if not w.near and dz <= 1 and d <= NEAR_BOX then
-                            if d <= 1 and (dz == 0 or d == 1) then
-                                w.near = true          -- on it or beside it (the ramp levels: beside only)
-                            else
-                                pcall(function()
-                                    local path = u.path
-                                    local dst = path.dest
-                                    if dst and on(dst.x, dst.y, dst.z) then w.near = true; return end
-                                    local px, py, pz = path.path.x, path.path.y, path.path.z
-                                    for i = 0, math.min(#px, BRIDGE_PATH_STEPS) - 1 do
-                                        if on(px[i], py[i], pz[i]) then w.near = true; return end
-                                    end
-                                end)
+                        if dz == 0 and d == 0 then
+                            w.on = true
+                            if not w.person then
+                                local oka, beast = pcall(function() return dfhack.units.isAnimal(u) end)
+                                w.person = not (oka and beast == true)
                             end
                         end
-                    elseif dz <= 1 and d <= 1 and (dz == 0 or d == 1) and trader_unit(u) then
-                        w.merchant = true              -- (0.109) a merchant, a pack animal or a wagon on it or beside it
+                        -- on it or beside it (the ramp levels: beside only)
+                        if dz <= 1 and d <= 1 and (dz == 0 or d == 1) then w.near = true end
+                        if not w.cross and crosses() then w.cross, w.near = true, true end
+                    elseif trader_unit(u) then
+                        -- (0.109) a merchant, a pack animal or a wagon on it or beside it; (0.115) or on its way over it
+                        if dz <= 1 and d <= 1 and (dz == 0 or d == 1) or crosses() then w.merchant = true end
                     elseif not okc and dz <= 1 and d <= NEAR_BOX then
                         w.unknown = true               -- at the bridge, not hostile, who it is unread
                     end
                 end
             end
-            if w.on and w.enemy then break end
+            if w.person and w.enemy then break end
         end
     end)
     if not okl then w.enemy, w.blind = nil, true end
@@ -323,7 +340,8 @@ end
 
 -- (item2) Does the AI's pull of this gate bridge wait (close: a raise, else a
 -- lowering)? true and why, or false.
---   on the bridge's tiles: always waits (0.105.120)
+--   on the bridge's tiles: always waits (0.105.120); (0.115) an animal alone on it doesn't
+--     keep a gate open with an enemy within IMMINENT
 --   the units list unreadable (blind): not held, raise or lowering (fix2: as
 --     before item2; only positive evidence holds a gate)
 --   close with an enemy within IMMINENT: the near and can't-tell rules don't
@@ -334,7 +352,7 @@ end
 --   a lowering also waits while anyone at all is on its tiles (bridge_occupied)
 function bridge_hold(b, close)
     local w = bridge_watch(b)
-    if w.on then return true, 'own on it' end
+    if w.on and (w.person or not (close and w.enemy)) then return true, 'own on it' end
     if not w.blind and not (close and w.enemy) then
         if w.near then return true, 'own near' end
         -- (0.109) a caravan rolling over the inside depot's gate: it waits a look,
@@ -346,11 +364,59 @@ function bridge_hold(b, close)
     return false
 end
 
+-- (0.115) The one look every pull of a lever goes through, whoever asks (pull and pull_instant here, ai-builder's
+-- pull, ai-stuck's, the brain's pull_gate): true and why while a bridge this lever works must not move. As
+-- bridge_hold, but for those only standing beside it: a refuge's or a cell's own people stand there for good, and
+-- each caller asks bridge_hold where that counts. Nor while it moves: DF takes no signal then (the wiki, Lever),
+-- and the lever would be out of step with its bridge. The two dangers weighed: with an enemy within IMMINENT
+-- (12 tiles, about the 100 ticks a bridge takes) a raise waits only for a person ON it now, for nobody who
+-- comes; with none so near it waits for whoever comes too, and is asked again at the next look.
+function lever_bridges(lever_id)
+    local out = {}
+    pcall(function()
+        for _, m in ipairs(df.building.find(lever_id).linked_mechanisms) do
+            pcall(function()
+                local b = dfhack.items.getGeneralRef(m, df.general_ref_type.BUILDING_HOLDER):getBuilding()
+                if b:getType() == df.building_type.Bridge then table.insert(out, b) end
+            end)
+        end
+    end)
+    return out
+end
+
+function bridge_pull_hold(lever_id)
+    for _, b in ipairs(lever_bridges(lever_id)) do
+        local ok, up, moving = pcall(function() local f = b.gate_flags return f.raised, f.raising or f.lowering end)
+        if not ok then return true, 'its bridge can\'t be read' end
+        if moving then return true, 'its bridge is moving' end
+        local close, w = not up, bridge_watch(b)
+        local why
+        if w.on and (w.person or not (close and w.enemy)) then why = 'own on it'
+        elseif not w.blind and not (close and w.enemy) then
+            why = w.cross and 'own on the way over it'
+                or w.merchant and not (close and w.coming) and 'merchants on it' or nil
+        end
+        if not why and up and bridge_occupied(b) then why = 'occupied' end
+        if why then
+            GATES.pulls_refused = (GATES.pulls_refused or 0) + 1
+            return true, why
+        end
+    end
+    return false
+end
+
+-- (0.115) A pull was made or asked for: its bridge is looked at until it has moved (ai-bridge-safe).
+function bridge_pull_sent(lever_id)
+    pcall(function() if #lever_bridges(lever_id) > 0 then reqscript('ai-bridge-safe').follow(lever_id) end end)
+end
+
 -- (0.105.23, 14.1 step 4a) A lever pulled at once (DFHack's `lever pull
 -- --instant`: no dwarf runs to it), as ai-builder's shaft gate does. A pull
 -- a dwarf is on the way to make is called off first: arriving late it would
 -- toggle the gate back. Tests replace this.
 function pull_instant(lever_id)
+    local held, why = bridge_pull_hold(lever_id)             -- (0.115) the one look every pull of a bridge goes through
+    if held then return false, why end
     pcall(function()
         local lv = df.building.find(lever_id)
         local jobs = {}
@@ -363,6 +429,7 @@ function pull_instant(lever_id)
     -- (0.105.47, J16) an instant pull sets the gate from Lua, not by DF's
     -- own pull (E, 0.105.32: the walk map stayed split after one): redone
     if ok and rv == CR_OK then pcall(repath) end
+    if ok and rv == CR_OK then bridge_pull_sent(lever_id) end
     return ok and rv == CR_OK
 end
 

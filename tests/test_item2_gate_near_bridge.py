@@ -125,7 +125,7 @@ def _():
     assert pulls(G) == [], pulls(G)
     # the crossing past the next BRIDGE_PATH_STEPS steps: not yet
     E, G = bridge_rig()
-    unit(G, 104, 149, 171, path=[(105, 150, 171), (106, 150, 171), (107, 150, 171), (108, 149, 171)])
+    unit(G, 104, 149, 171, path=[(104 - i % 2, 150, 171) for i in range(20)] + [(108, 149, 171)])     # (0.115: 20 steps)
     close(E)
     assert pulls(G) == [137]
     E, G = bridge_rig()
