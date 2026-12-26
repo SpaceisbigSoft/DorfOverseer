@@ -184,6 +184,13 @@ def _butchery_rule(s, pv, cfg, citizens, proposals, notes, memory) -> None:
                                                             "shops": ["Butchers"]},
                                           f"{corpses} bodies wait at the {shops} butcher's shop(s) (they rot in "
                                           "the shop meanwhile): build another", 5))
+    from planner_husbandry import WAIT_A_SHOP, butcher_queue
+    shops, waiting = _int(_d(blds.get("workshops")).get("Butchers")), butcher_queue(s, cfg)
+    if (0 < shops < cfg.get("butcher_shops_max", 3) and waiting >= WAIT_A_SHOP * shops and not _workshops_busy(open_)
+            and not any(p.rule == "butchery_shop" for p in proposals)):
+        proposals.append(Proposal("butchery_shop", {"type": "start_project", "kind": "workshops", "shops": ["Butchers"]},
+                                  f"{waiting} marked animals wait for the butcher and {shops} shop(s) slaughter one at a time "
+                                  "each: build another", 6))
     if hides >= cfg["tan_hides_min"]:
         if not _has_shop(blds, "Tanners"):
             if not _workshops_busy(open_) and not any(p.rule == "butchery_shop" for p in proposals):

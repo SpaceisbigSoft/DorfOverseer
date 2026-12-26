@@ -126,5 +126,42 @@ def _():
     assert ("boulders", 35, 0) in changed and G.grow(series[-4:], 270)[1] == []
 
 
+def _herd(waiting, tame=119, shops=1, nest=True, **cfg):
+    """{rule: action} of fort F's late report with so many marked animals waiting."""
+    import planner
+    import play_forward
+    s = play_forward.read(ROOT / "tests/fixtures/f106/states/f-y254-winter.json.gz")
+    s["herd"] = dict(s.get("herd") or {}, tame=tame, marked=waiting, marked_waiting=waiting)
+    s["others_on_map"]["tame_animals"] = tame
+    s["tools"]["nestboxes"] = nest
+    s["buildings"]["workshops"]["Butchers"] = shops
+    s["projects"]["open"] = []
+    s["provisions"] = dict(s.get("provisions") or {}, butchery={"butchers": 30, "tanners": 30, "corpses": 1, "hides": 0, "standing": {}, "ai_set": {}})
+    old = {k: planner.PLANNER_CONFIG[k] for k in cfg}
+    planner.PLANNER_CONFIG.update(cfg)
+    try:
+        props = planner.plan(s, planner.Memory())[0]
+    finally:
+        planner.PLANNER_CONFIG.update(old)
+    return [(p.rule, p.action.get("name") or p.action.get("shops"), p.action.get("enabled")) for p in props
+            if p.rule in ("herd", "butchery_shop") or p.action.get("name") == "nestboxes"]
+
+
+OFF, SHOP, ON = ("herd", "nestboxes", False), ("butchery_shop", ["Butchers"], None), ("tools", "nestboxes", True)
+
+
+@test("herd: 77 marked animals at one butcher's (C, 257): no more eggs hatched and a second shop; nothing for a few, or switched off")
+def _():
+    assert _herd(77) == [OFF, SHOP] or set(map(str, _herd(77))) == {str(OFF), str(SHOP)}, _herd(77)
+    assert _herd(29) == [] and _herd(32) == [SHOP] and _herd(59, shops=2) == [OFF] and _herd(200, shops=3) == [OFF]
+    assert _herd(77, health_caps_on=False) == []
+
+
+@test("herd: the nest boxes go on again once ten or fewer wait and the herd is small, not in between")
+def _():
+    assert _herd(25, tame=50, nest=False) == [] and _herd(10, tame=50, nest=False) == [ON]
+    assert _herd(0, tame=190, nest=False) == [] and _herd(25, tame=50, nest=False, health_caps_on=False) == [ON]
+
+
 if __name__ == "__main__":
     finish()
