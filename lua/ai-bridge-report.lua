@@ -516,13 +516,14 @@ end
 -- Same exclusions as DFHack's own autofish tool, plus items built into
 -- buildings or constructions. Note: in_inventory is NOT excluded, because DF
 -- sets it for items inside barrels and bins too, not just items held by units.
--- (0.105.151 item13) a trader's or foreign item, or one in a trader's or
--- foreign bin (DF's jobs take none of them); fails open (false)
+-- (0.105.151 item13) a trader's item, or one in a trader's bin; fails open (false). (0.118) What was bought
+-- keeps DF's `foreign` flag and is the fort's (ai-moods traders_item says how that is known)
 function traders_goods(item)
     local ok, yes = pcall(function()
-        if item.flags.trader or item.flags.foreign then return true end
+        if item.flags.trader then return true end
         local c = dfhack.items.getContainer(item)
-        return c ~= nil and (c.flags.trader == true or c.flags.foreign == true)
+        if c ~= nil and c.flags.trader == true then return true end
+        return (item.flags.foreign or c ~= nil and c.flags.foreign == true) and not reqscript('ai-moods').imports_ours()
     end)
     return ok and yes == true
 end
@@ -644,7 +645,7 @@ function stock_walk(list_name)
     local w = memo and memo.stock and memo.stock[list_name]
     if w then return w end
     w = {count = 0, free = 0, free_items = 0}
-    -- (0.105.151 item13) leather: a foreign item or one in a trader's bin is no
+    -- (0.105.151 item13) leather: a trader's or one in a trader's bin is no
     -- fort's either (D, 5 Dec: a mood's "70 leather" were a caravan's goods)
     local skin = list_name == 'SKIN_TANNED'
     for _, item in ipairs(df.global.world.items.other[df.items_other_id[list_name]]) do
