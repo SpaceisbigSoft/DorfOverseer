@@ -69,6 +69,7 @@ def whole(top: Path, **told) -> Path:
         decision("farms_kinds", brew, ok=False, error="no job of 14 waits"), decision("farms_kinds", brew, ok=False, error="no job of 15 waits"),
         decision("farms_kinds", brew, ok=True), decision("defence_mend", {"type": "defence_mend"}, ok=False, waiting=True, error="1 wall being built"),
         decision("defence_refill", {"type": "defence_refill"}, ok=True),
+        *[decision("labor", {"type": "assign_labor", "job": "fishing"}, ok=True, assigned=["Kadol"])] * 4,
         death(11, "Rith, Woodworker", 175000, "2026-12-25T18:40:00"), death(11, "Rith, Woodworker", 175000, "2026-12-25T18:41:00"),
         death(12, "Udil, Planter", 228000, "2026-12-25T18:48:40"), death(13, "Goblin", 228000, "2026-12-25T18:48:40", hostile=True, own_civ=False)], '{"time": "2026')
     lines(fort / "effects.jsonl", [{"kind": "effect", "action": "gear_flasks", "what": "more flasks", "verdict": v, "asked": 1, "rule": "gear_flasks", "class": "works"}
@@ -78,10 +79,12 @@ def whole(top: Path, **told) -> Path:
     (fort / "notes.log").write_text("[10 Timber y257] AI refuge drink: 136 to 94 drink in a day; went 42 drunk there; loads: 3 ordered, 1 came\n", encoding="utf-8")
     run = top / "runs" / RUN
     (run / "unattended.log").write_text("[2026-12-25 18:36:15]   [18:36:15] Overseer starting in AUTOPILOT.\n[2026-12-25 18:40:15] Traceback (most recent call last):\n"
-                                        '[2026-12-25 18:40:15]   File "x.py", line 3\n[2026-12-25 18:40:15] ValueError: 3 is wrong\n', encoding="utf-8")
+                                        '[2026-12-25 18:40:15]   File "x.py", line 3\n[2026-12-25 18:40:15] ValueError: 3 is wrong\n'
+                                       '[2026-12-25 18:41:15]   [18:41:15]   NEEDS YOU: door 14 stays open\n[2026-12-25 18:42:15]   [18:42:15]   NEEDS YOU: door 15 stays open\n', encoding="utf-8")
     (run / "bridge.log").write_text('2026-12-25 18:40:04,491 ERROR status -> DFHack did not answer within 10.0s\n'
                                     '2026-12-25 18:40:20,806 INFO version -> {"actions": []} (7629 ms)\n'
-                                    '2026-12-25 18:41:20,806 WARNING act {"type":"polish"} -> {"error": "hack/scripts/ai-x.lua:12: attempt to index a nil value", "ok": false} (3 ms)\n',
+                                    '2026-12-25 18:41:20,806 WARNING act {"type":"polish"} -> {"error": "hack/scripts/ai-x.lua:12: attempt to index a nil value", "ok": false} (3 ms)\n'
+                                    '2026-12-25 18:42:20,806 WARNING act {"type":"gear_bow"} -> {"error": "still there: Cannot write field (global).f(): complex object.", "ok": false} (3 ms)\n',
                                     encoding="utf-8")
     lines(top / "runs" / "scn-20261224000000-old0" / "forts" / "run-y" / "journal.jsonl", [death(99, "Another game's", 1, "2026-12-24T00:01:00")])
     return out
@@ -141,7 +144,9 @@ def _():
         assert g["promises"] == {"seen": 1, "never": 1, "undone": 1} and g["broken_promises"][0]["never"] == 1
         q = g["runs"][0]
         assert q["tracebacks"] == {"ValueError: # is wrong": 1} and len(q["no_answer"]) == 1, q
-        assert list(q["lua_errors"]) == ["ai-x.lua:12: attempt to index a nil value"], q["lua_errors"]
+        assert list(q["lua_errors"]) == ["ai-x.lua:12: attempt to index a nil value", "gear_bow: Cannot write field (global).f(): complex object."], q["lua_errors"]
+        assert q["needs_you"] == [["door 14 stays open", 2]] and "2x door 14 stays open" in words, q["needs_you"]
+        assert [(x["to"], x["n"]) for x in q["same"]] == [('["Kadol"]', 4)] and "DONE OVER AND OVER" in words, q["same"]
         assert g["speed"]["s_a_year"] == 504 and g["speed"]["sections"][0]["section"] == "deep", g["speed"]      # 6 s in 4 days
         assert g["speed"]["slow_calls"][0]["call"] == "version"
         assert any("journal.jsonl: 1 line(s) cut off" in m for m in g["missing"]), g["missing"]

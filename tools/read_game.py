@@ -236,7 +236,7 @@ def scene_of(row: dict, file: str, play: str) -> dict:
         figures.append(f"{refuge.get('most')} of {refuge.get('of')} hidden in the refuge")
     if _d(how.get("ends")):
         figures.append("ended by " + ", ".join(f"{k} {n}" for k, n in _d(how["ends"]).items()))
-    if name.startswith("beast_") and name != "beast_surface" or name == "vampire":
+    if name in ("beast_cavern", "beast_drop", "beast_choke") or name == "vampire":
         s = shut_out(row, name)
         out["shut_out"] = s
         if s and s["how"] != "never":
@@ -359,7 +359,7 @@ def find_runs(given: list, res: dict, folder: Path | None, missing: list) -> lis
 
 def _errors(folder: Path, out: dict) -> None:
     """The keeper's log: tracebacks, steps that failed, starts; and the errors' own file."""
-    trace, failed, keepers = Counter(), Counter(), []
+    trace, failed, keepers, needs = Counter(), Counter(), [], {}
     logs = [folder / n for n in ("unattended.old.log", "unattended.log")]
     logs = [p for p in logs if p.is_file()] or [folder / "keeper-console.txt"]
     logs += [folder / n for n in ("overseer-errors.old.log", "overseer-errors.log")]
@@ -382,6 +382,9 @@ def _errors(folder: Path, out: dict) -> None:
             m = re.search(r"\b(?:rule cycle failed|Step \w+ failed|rule \w+ failed|rule select failed)\b.{0,140}", line)
             if m and "Traceback" not in line:
                 failed[plain(m[0], 170)] += 1
+            if "NEEDS YOU: " in line:
+                x = line.split("NEEDS YOU: ", 1)[1]
+                needs.setdefault(plain(x), [cut(x, 260), 0])[1] += 1
             if "Overseer starting" in line:
                 out["starts"] += 1
         if left:
@@ -393,6 +396,7 @@ def _errors(folder: Path, out: dict) -> None:
             clock = f" at {datetime.fromtimestamp(t):%H:%M:%S}" if isinstance(t, (int, float)) and 0 < t < 4e9 else ""
             born = any(isinstance(t, (int, float)) and 0 <= x - t < 15 for x in keepers)
             failed[cut(v.get("text"), 150) + clock + (" (as its keeper was ended: its console went with it)" if born else "")] += 1
+    out["needs_you"] = sorted(needs.values(), key=lambda x: -x[1])
     out["tracebacks"], out["failed"] = dict(trace), dict(failed)
 
 
@@ -421,6 +425,11 @@ def _calls(folder: Path, out: dict) -> None:
                 elif level == "ERROR":
                     other[plain(body)] += 1
                 e = re.search(r"([\w./\\-]+\.lua:\d+: [^\"\\]{0,120})", body) if ".lua:" in body and level != "INFO" else None
+                if e is None and level != "INFO":                             # (DFHack's own words, handed on as a refusal: a wrong call of ours)
+                    x = re.search(r"(?:Cannot (?:read|write) field|attempt to (?:index|call|perform|compare|concatenate)|stack traceback)[^\"\\]{0,100}", body)
+                    if x:
+                        k = re.match(r'act \{"type":"(\w+)"', body)
+                        lua[(k[1] + ": " if k else "") + plain(x[0])] += 1
                 if e:
                     lua[e[1].replace("\\", "/").split("/")[-1][:140]] += 1
                 ms = re.search(r"\((\d+)(?:\.\d+)? ms(?:, [\d.]+ ms in the game)?\)\s*$", body)
@@ -440,6 +449,7 @@ def _calls(folder: Path, out: dict) -> None:
 
 def _decisions(rows: list, out: dict) -> None:
     acts: dict = {}
+    same: dict = {}
     for d in rows:
         a, r = _d(d.get("action")), _d(d.get("result"))
         if d.get("kind") != "decision" or d.get("mode") == "dry-run" or not a.get("type") or not r:
@@ -449,6 +459,10 @@ def _decisions(rows: list, out: dict) -> None:
         q["asked"] += 1
         if r.get("ok") is True:
             q["done"], q["row"], q["last"] = q["done"] + 1, 0, None
+            got = r.get("assigned") if isinstance(r.get("assigned"), list) else []           # the same dwarf given the same work each day
+            w = same.setdefault((name, json.dumps({k: v for k, v in a.items() if k != "type"}, sort_keys=True, default=str)[:160], json.dumps(got, ensure_ascii=False)[:120] if got else ""), [0, 0])
+            w[0] += 1
+            w[1] += r.get("nothing_to_do") is True or r.get("already") is True
             continue
         why = plain(r.get("error"))
         q["waits" if r.get("waiting") is True else "refused"] += 1
@@ -456,6 +470,7 @@ def _decisions(rows: list, out: dict) -> None:
         q["sample"].setdefault(why, cut(r.get("error") or "no reason given", 150))
         q["row"] = q["row"] + 1 if why == q["last"] else 1
         q["last"], q["most"] = why, max(q["most"], q["row"])
+    out["same"] = [{"action": k[0], "target": k[1], "to": k[2], "n": v[0], "nothing": v[1]} for k, v in sorted(same.items(), key=lambda x: -x[1][0]) if v[0] >= 8 or k[2] and v[0] >= 4][:20]
     out["asks"] = [{"rule": k[0], "action": k[1], **{x: v[x] for x in ("asked", "done", "waits", "refused")}, "in_a_row": v["most"],
                     "why": [[v["sample"][w], n] for w, n in v["why"].most_common(4)]} for k, v in acts.items()]
 
@@ -796,6 +811,16 @@ def page(g: dict, long: bool = False) -> str:
     some((f"  {r['action']}" + (f" ({r['rule']})" if r["rule"] != r["action"] else "") + f": {r['refused']} of {r['asked']} refused" + (f", {r['waits']} waits" if r["waits"] else "")
           + (f", {r['in_a_row']} in a row" if r["in_a_row"] > 1 else "") + ": " + cut("; ".join(f"{w}" + (f" ({n}x)" if n > 1 else "") for w, n in r["why"][:2]), 190)
           for r in g["refusals"] if r["refused"] or r["waits"] > 2), 12)
+
+    same = sorted(((q, r) for r in g["runs"] for q in r["same"]), key=lambda x: (-bool(x[0]["to"]), -x[0]["n"]))
+    if same:
+        say("\nDONE OVER AND OVER (the very same order, taken each time)")
+        some((f"  {q['action']} {cut(q['target'], 90)}: {q['n']}x" + (f" to {q['to']}" if q["to"] else "") + (f", {q['nothing']} with nothing to do" if q["nothing"] else "")
+              + f"; {r['what'] or r['id']}" for q, r in same), 8)
+
+    if any(r["needs_you"] for r in g["runs"]):
+        say("\nNEEDS YOU, said to a player who isn't there")
+        some((f"  {n}x {x}" for r in g["runs"] for x, n in r["needs_you"]), 6)
 
     say("\nPROMISES (effects.jsonl): " + (", ".join(f"{k} {v}" for k, v in sorted(g["promises"].items(), key=lambda x: -x[1])) or "none read"))
     some((f"  {b['action']}: \"{b['what']}\": never {b['never']}, undone {b['undone']} ({b['class']}; by {', '.join(b['rules'][:3])})" for b in g["broken_promises"]), 10)
