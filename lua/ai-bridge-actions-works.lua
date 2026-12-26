@@ -542,7 +542,7 @@ function act_slaughter_one(a)
     -- (0.118) `starving`: a land without grass, no pasture to be had: the grazers that wait for one, the last pair too
     local doomed = {}
     if a.starving == true then
-        for _, u in ipairs(reqscript('ai-society-animals').unpastured_grazers()) do doomed[u.id] = true end
+        for _, u in ipairs(reqscript('ai-society').unpastured_grazers()) do doomed[u.id] = true end
     end
     for _, u in ipairs(df.global.world.units.active) do
         local ok, fit, is_kept = pcall(function()
