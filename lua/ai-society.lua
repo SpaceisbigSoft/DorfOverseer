@@ -717,9 +717,11 @@ function cover_cut_off(b)
     local _, GC = pcall(reqscript, 'ai-gate-call')      -- (0.109 perf) once, not for each citizen: a look-up on the disk
     -- (0.109) those called to a gate first: their walk group has one patch
     local row, later = {}, {}
+    local okw, walled = pcall(function() return reqscript('ai-lurkers').walled_ids() end)     -- (0.115) no patch for one walled in for good
+    walled = okw and type(walled) == 'table' and walled or {}
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         local okh, first = pcall(function() return GC.has(u.id) end)
-        table.insert(okh and first == true and row or later, u)
+        if not walled[u.id] then table.insert(okh and first == true and row or later, u) end
     end
     for _, u in ipairs(later) do table.insert(row, u) end
     for _, u in ipairs(row) do

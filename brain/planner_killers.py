@@ -30,6 +30,7 @@ What the AI does (it acts itself; nothing waits for the player):
     away), a squad is sent to kill them; with no squad able, or with the
     switch off (the player keeps vampires), locked in a cell: a vampire
     neither eats nor drinks, so a cell holds them for good;
+    (0.115) walled in for good as soon as a walled cell of his own is dug (`lurkers_wall_on`), the switch off: at once;
     (0.111) on: sent away at once and followed until off the map (planner_lurkers); one in
     office, a resident, or one who did not go: a cell; no squad is sent at any;
   * a murderer (strong): locked in a cell (lua/ai-killers.lua: a burrow on
@@ -290,6 +291,7 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
     rooms = k.get("rooms") if isinstance(k.get("rooms"), int) else None
     cell_ids: list = []
     import planner_lurkers as lurk
+    behind = lurk.walled_ids(s) if lurk.walls(cfg) else set()
     for r in killer_rows(s):
         who, kind, conf = _who(r), r["kind"], r["confidence"]
         ev = evidence_words(r)
@@ -303,6 +305,10 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
         if conf == "weak" and not people_killer(r):
             notes.append(f"{head}: watched; one killing or a fight gone too far is not enough for the AI to "
                          "act on one of the fort's own")
+            continue
+        if r["id"] in behind:                    # (0.115) behind his wall, whatever else he is: he stays
+            cell_ids.append(r["id"])
+            notes.append(f"{head}: {lurk.where_kept(s, r, cfg)}" + ("; an office only DF can pass on is his yet" if r.get("office") else ""))
             continue
         if r.get("berserk"):
             notes.append(f"{head}: berserk now; the squads are sent after them (the military rules)")
@@ -318,9 +324,14 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
                                          f"still here {seen // TICKS_PER_DAY} days after" if seen >= expel_wait else "")
             if why:
                 cell_ids.append(r["id"])
-                notes.append(f"{head}: {why}: locked in a cell for good (a vampire neither eats nor drinks); the AI kills none")
+                notes.append(f"{head}: {why}: {lurk.where_kept(s, r, cfg)}; the AI kills none")
             else:
-                notes.append(f"{head}: the AI sends them away (Rules tab), and looks each day whether they went")
+                notes.append(f"{head}: the AI sends them away (Rules tab), and looks each day whether they went"
+                             + ("; a walled cell is dug meanwhile, for if they stay" if lurk.walls(cfg) else ""))
+            continue
+        if kind == "vampire" and lurk.walls(cfg):                           # (0.115) the player keeps him: no wait either
+            cell_ids.append(r["id"])
+            notes.append(f"{head}: sending vampires away is off on the Rules tab, so the AI keeps them: {lurk.where_kept(s, r, cfg)}")
             continue
         if seen < note_ticks:
             notes.append(f"{head}: first seen {seen // 50} hour(s) ago; the AI acts if it still holds in "
@@ -384,6 +395,7 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
     for i, why in kept.items():
         cell_ids.append(i)
         notes.append(why)
+    cell_ids += [i for i in sorted(behind) if i in held and i not in cell_ids]      # (0.115: missing from the list: he stays all the same)
     stale = [u for u in held if u not in cell_ids]
     # (fix148 X4) a cell unlocked for the haulers (stocking) is not one to lock
     # until the cell action would end it (stocking_ends: stocked, its time up, the

@@ -26,6 +26,14 @@
 --                       walk map parted), never one the cursed may need: its key, or nil and why
 -- walled(u)             a vampire whose cell is such a vault: he stays (asked by the weres' watcher and vault_rescue)
 -- in_wall(u)            he stands in it now, and it is shut; wall_out(u): let out
+-- (0.115) The owner, 25 Dec: one who won't leave is walled in for good, with no job. Till now only where a werebeast's
+-- cell was to spare at that hour. So a cell of his own is dug from the moment he is known (cells_for, counted by the
+-- watcher in ai-feat-weres beside the cursed's; spare again if he goes), and the watcher moves him in as soon as it is
+-- ready (ai-killers to_walls). `mad = 'vampire'` on the watcher's record: no moon, no time limit, no rescue, no brain
+-- that forgot him lets him out; only: no vampire any more, or DF has him hunger or thirst (then never walled in again).
+-- walls_on()            the brain's switch lurkers_wall_on, kept with the watcher's record
+-- cells_for(d)          the vampires of ours with no wall of their own yet: a list
+-- walled_ids()          {id = true}: behind a wall for good: no worker, no patient, not cut off, nobody waits for them
 -- apart(u)              does DF's walk map part his tile from the fort? true, false, nil: not read
 -- Only one this file sent is ever sent on or taken back. Nobody is killed here.
 --
@@ -68,6 +76,7 @@ local function try(f, ...)
     local ok, v = pcall(f, ...)
     if ok then return v end
 end
+local function V() return reqscript('ai-feat-weres') end
 local function reject(why) return {ok = false, rejected = true, error = why} end
 local function now() return U.now_tick(0) end
 local function load_state()
@@ -206,7 +215,28 @@ end
 -- gone, and that is over: whoever he is when he comes back, he is not on his way out for us (never taken back in either)
 local function over(r, t) return r.went ~= nil and t - r.went >= BACK_SOON end
 
-local function here(u) return u ~= nil and dfhack.units.isActive(u) and not dfhack.units.isDead(u) end
+-- (0.115) a vampire who had gone is here once more, a guest now: taken back in, for his wall (never a trader or an enemy)
+local comes_back
+-- Game 6 (0.114, twice): Kol and Inod stood at the map's edge on day 2, DF's curse flag and their word gone from them, the same
+-- tile a day on, their countdown not counted: they HAD gone. DF takes one who leaves off world.units.active, his unit is still
+-- found, `inactive` not set yet. So both were "taken back in" off the map: citizens on paper, in no list of the AI's, called
+-- missing by DF weeks later, and the bench judged them by the tile they had left from. true, false; nil: the list was not read
+local function on_map(u)
+    return try(function()
+        if u.flags1.left == true then return false end
+        for _, o in ipairs(df.global.world.units.active) do if o.id == u.id then return true end end
+        return false
+    end)
+end
+local function here(u) return u ~= nil and dfhack.units.isActive(u) and not dfhack.units.isDead(u) and on_map(u) ~= false end
+
+comes_back = function(u, r, t)
+    if not over(r, t) or r.any ~= false or not walls_on() or dfhack.units.isCitizen(u, true) or not cursed(u) then return false end
+    return try(function()
+        return not (dfhack.units.isHidden(u) or dfhack.units.isMerchant(u) or dfhack.units.isDiplomat(u) or dfhack.units.isInvader(u)
+                    or u.flags1.caged or u.flags1.chained)
+    end) == true
+end
 
 function leaving(name_of)
     local d, out, t, changed = load_state(), {}, now(), false
@@ -217,6 +247,8 @@ function leaving(name_of)
         elseif not here(u) then
             -- (0.113) alive and off the map, or DF has forgotten him: he went
             if not r.went and r.step ~= 'take_back' then r.went, changed = t, true end
+        elseif comes_back(u, r, t) then
+            table.insert(out, {id = u.id, name = name_of(u), back = true, ticks = t - r.went, x = u.pos.x, y = u.pos.y, z = u.pos.z})
         elseif not over(r, t) and not dfhack.units.isCitizen(u, true) then
             if r.went then r.went, changed = nil, true end
             table.insert(out, look_of(u, r, {id = u.id, name = name_of(u), ticks = t - r.tick, step = r.step, no_edge = r.no_edge,
@@ -440,7 +472,8 @@ function step(a, dry)
     if type(r) ~= 'table' then return reject('nobody of that id was sent away') end
     if not here(u) then return {ok = false, rejected = true, gone = true, error = 'he is off the map already'} end
     if dfhack.units.isCitizen(u, true) then return reject('he is one of the fort again') end
-    if over(r, now()) then return reject('he went, and is here on another visit') end
+    local back = a.step == 'take_back' and comes_back(u, r, now())
+    if not back and over(r, now()) then return reject('he went, and is here on another visit') end
     if a.hold == false and not dfhack.units.isBloodsucker(u) then return reject('no vampire sent away is here by that id') end
     if u.flags1.caged or u.flags1.chained then return reject('he is held') end
     if a.hold ~= false and r.step == 'take_back' and a.step ~= 'take_back' then return reject('he was taken back once: not sent on again') end
@@ -480,52 +513,111 @@ function step(a, dry)
     d = load_state()                     -- (the hold wrote its try)
     r = d.who[tostring(id)] or r
     r.step, r.step_tick = a.step, now()
+    if back then r.went = nil end
     save(d)
     return out
 end
 
 -- --- behind rock (0.112) ------------------------------------------------------------------
 
-local function V() return reqscript('ai-feat-weres') end
-
 THIRSTY, HUNGRY = 40000, 60000
 function needs_food(u)
     return try(function() return u.counters2.thirst_timer > THIRSTY or u.counters2.hunger_timer > HUNGRY end) == true
 end
 
+function walls_on() return try(function() return V().load_state().no_walls end) ~= true end
+
+-- (0.115) he hungered behind a wall once: to DF he is no vampire, a cell with a door and food for him
+function hungered(id) return try(function() return load_state().hungered[tostring(id)] end) ~= nil end
+
+local function ours(uid)                 -- on the watcher's record as walled in for good
+    local r = try(function() return V().load_state().inside[uid] end)
+    return type(r) == 'table' and r.mad == 'vampire'
+end
+
 function walled(u)
     -- (0.113) one who thirsts or hungers is no vampire to DF, whatever he carries: never left behind rock without food
-    if cursed(u) ~= true or needs_food(u) then return false end
-    local c = reqscript('ai-killers').state().cells[tostring(u.id)]
+    if cursed(u) ~= true then return false end
+    local uid = tostring(u.id)
+    if needs_food(u) then
+        if ours(uid) and not hungered(uid) then
+            local d = load_state()
+            d.hungered = type(d.hungered) == 'table' and d.hungered or {}
+            d.hungered[uid] = now()
+            save(d)
+        end
+        return false
+    end
+    if ours(uid) then return true end
+    local c = reqscript('ai-killers').state().cells[uid]
     return type(c) == 'table' and c.kind == 'vault'
+end
+
+function walled_ids()
+    local out = {}
+    for uid, r in pairs(try(function() return V().load_state().inside end) or {}) do
+        if type(r) == 'table' and r.mad == 'vampire' then out[tonumber(uid) or uid] = true end
+    end
+    return out
+end
+
+-- every vampire the AI knows among the fort's own, and those sent away and still about
+function cells_for(d)
+    local ids, out = {}, {}
+    for uid, s in pairs(try(function() return reqscript('ai-killers').state().seen end) or {}) do
+        if type(s) == 'table' and s.confidence == 'certain' then ids[uid] = true end
+    end
+    local st = load_state()
+    for uid, r in pairs(st.who) do
+        if type(r) == 'table' and r.any == false and not over(r, now()) then ids[uid] = true end
+    end
+    for uid in pairs(ids) do
+        local u, r = df.unit.find(tonumber(uid)), d.inside[uid]
+        if here(u) and not (type(r) == 'table' and r.mad) and cursed(u) and not hungered(uid) and not needs_food(u)
+                and try(dfhack.units.isChild, u) ~= true and try(dfhack.units.isBaby, u) ~= true then table.insert(out, u) end
+    end
+    return out
+end
+
+-- somebody else on his tile (anyone, a beast too)
+local function company_in(u)
+    for _, o in ipairs(df.global.world.units.active) do
+        if o.id ~= u.id and o.pos.x == u.pos.x and o.pos.y == u.pos.y and o.pos.z == u.pos.z and not dfhack.units.isDead(o) then return o end
+    end
 end
 
 function in_wall(u) return V().holds(u.id, u) == true end
 
--- a ready one nobody stands in or is on record for; one is left over for each cursed citizen, and one more
+-- a ready one nobody stands in or is on record for; as many are left over as the cursed may need (ai-feat-weres for_cursed)
 function wall_in(u)
     local W = V()
     if W.GAME.halted() or not W.GAME.allowed() then return nil, 'halted, or the walled cells are off' end
-    local why = W.not_now(u) or needs_food(u) and 'he hungers or thirsts: no vampire to DF' or nil
+    local why = W.not_now(u) or (needs_food(u) or hungered(u.id)) and 'he hungers or thirsts: no vampire to DF' or nil
     if why then return nil, why end
-    local d, used, free, cursed = W.load_state(), {}, {}, 0
+    local d, used, spare, sick = W.load_state(), {}, {}, 0
     for uid, r in pairs(d.inside) do
         if uid == tostring(u.id) and W.holds(uid, u) then return r.key end
         used[r.key] = true
     end
     for key, v in pairs(d.vaults) do
         if v.phase == 'ready' and not used[key] and W.key_shut(key) and not W.GAME.occupied(v) then
-            table.insert(free, {key = key, far = gap(u.pos, v)})
+            table.insert(spare, {key = key, far = gap(u.pos, v)})
         end
     end
     for _, c in ipairs(W.GAME.citizens()) do
-        if W.cursed(c) and not d.inside[tostring(c.id)] then cursed = cursed + 1 end
+        if W.cursed(c) and not d.inside[tostring(c.id)] then sick = sick + 1 end
     end
-    if #free <= (cursed > 0 and cursed + 1 or 0) then return nil, ('no walled cell to spare (%d free, %d cursed)'):format(#free, cursed) end
-    table.sort(free, function(a, b) return a.far < b.far or a.far == b.far and a.key < b.key end)
-    local ok, err = W.enter(d, tostring(u.id), u, free[1].key, {}, W.GAME.tick(), true)
+    if #spare <= W.for_cursed(d, sick) then return nil, ('no walled cell to spare (%d free, %d cursed)'):format(#spare, sick) end
+    table.sort(spare, function(a, b) return a.far < b.far or a.far == b.far and a.key < b.key end)
+    local ok, err = W.enter(d, tostring(u.id), u, spare[1].key, {}, W.GAME.tick(), 'vampire')
     if ok and not in_wall(u) then return nil, 'moved, but not shut in' end
-    if ok then return free[1].key end
+    -- (0.115) looked at again with him in it: nobody is ever shut in with him
+    if ok and company_in(u) then
+        wall_out(u)
+        return nil, 'somebody else stood in it'
+    end
+    if ok and walls_on() then free(u) end           -- (his posts, his squad, his job)
+    if ok then return spare[1].key end
     return nil, err
 end
 

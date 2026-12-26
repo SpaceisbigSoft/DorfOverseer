@@ -19,7 +19,7 @@ local function new_site(d, list, near)
     end
     if not best then return nil end
     local spots = {}
-    if near then table.insert(spots, {x = near.pos.x, y = near.pos.y, z = near.pos.z}) end
+    if near and near.pos then table.insert(spots, {x = near.pos.x, y = near.pos.y, z = near.pos.z}) end
     local oka, anchors = pcall(GAME.anchors)
     for _, a in ipairs(oka and anchors or {}) do table.insert(spots, a) end
     -- (0.106.2) first where the alarm's shelter reaches, then anywhere
@@ -47,7 +47,7 @@ local function new_site(d, list, near)
     return nil
 end
 
-local function dig(v, t, now)                                   -- now: someone is cursed, before all other digging
+local function dig(v, t, now)                                   -- now: someone is cursed (0.115: or a vampire has no wall yet), before all other digging
     local old = now and v.dug and not v.first
     v.dug, v.first = t, now or nil
     local text = now and 'd1' or 'd2'

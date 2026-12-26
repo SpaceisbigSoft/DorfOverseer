@@ -583,8 +583,10 @@ end
 -- One of the fort's own outside who must not simply be let in: changed (a were),
 -- crazed, or not to be read.
 local function odd_outside()
+    local okk, kept = pcall(function() return reqscript('ai-feat-weres').kept_ids() end)
+    kept = okk and type(kept) == 'table' and kept or {}
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        if not GATES.inside[key(u.pos.x, u.pos.y, u.pos.z)] then
+        if not kept[u.id] and not GATES.inside[key(u.pos.x, u.pos.y, u.pos.z)] then
             local ok, odd = pcall(function()
                 return (u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race) or dfhack.units.isCrazed(u)
             end)

@@ -153,7 +153,11 @@ def _deep_notes(s: dict, notes: list) -> None:
         reach = " and can reach the dwarves" if x.get("can_reach_dwarves") else ""
         notes.append(f"{x.get('name')} ({x.get('kind')}) is in {where.replace('_', ' ')}{reach}")
     for c in [c for c in _l(d.get("cursed")) if isinstance(c, dict)]:
-        if c.get("kind") == "vampire" and player_rules(s).get("expel_vampires", True):
+        if c.get("kind") == "vampire" and (kept := [x for x in _l(_d(s.get("killers")).get("cells"))
+                                                    if isinstance(x, dict) and x.get("unit_id") == c.get("id")]):       # (0.115)
+            behind = "walled in for good" if kept[0].get("kind") == "vault" else "in a cell"
+            notes.append(f"{c.get('name')} is a vampire: the AI keeps them {behind}")
+        elif c.get("kind") == "vampire" and player_rules(s).get("expel_vampires", True):
             notes.append(f"{c.get('name')} is a vampire: the AI sends them away (Rules tab)")
         elif c.get("kind") == "vampire":
             # (0.105.35) the player's switch: kept, and said (not Needs you)

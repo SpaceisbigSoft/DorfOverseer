@@ -70,7 +70,8 @@ def held_mad_ids(s: dict) -> set:
 def loose_berserk(s: dict) -> list:
     """(R30b) The hazards' berserk rows but the weres sealed in their cells, and
     (0.107.1) the berserk dwarves shut away."""
-    sealed = sealed_were_ids(s) | held_mad_ids(s)
+    from planner_lurkers import walled_ids                   # (0.115) a vampire walled in for good: no squad reaches him, nor he anybody
+    sealed = sealed_were_ids(s) | held_mad_ids(s) | walled_ids(s)
     return [b for b in _l(_d(s.get("hazards")).get("berserk"))
             if isinstance(b, dict) and not (b.get("id") in sealed)]
 

@@ -73,6 +73,15 @@ def vampires_left(r):
     return None if got is None else len(got)
 
 
+def behind_a_door(r):
+    """(0.115) Vampires kept, and not behind a built wall."""
+    cells = _dict(_dict(r).get("killers")).get("cells")
+    cells = [] if cells == {} else cells
+    if not isinstance(cells, list):
+        return None
+    return sum(1 for c in cells if isinstance(c, dict) and c.get("foodless") and not (c.get("kind") == "vault" and c.get("shut") is not False))
+
+
 def went(r):
     """Of all those ever sent away, how many percent are off the map (0.113)."""
     t = _dict(_dict(_dict(r).get("killers")).get("sent"))
@@ -86,5 +95,6 @@ EFFECTS = [{"action": "expel_dwarf", "what": "the one sent away is off the map",
            {"action": "expel_dwarf", "what": "taken back, he is one of the fort again", "within_days": 1, "check": _back, "when": _step("take_back")}]
 MEASURES = [{"name": "thieves in sight and at large", "read": thieves_about, "good": "== 0"},
             {"name": "dwarves sent away and still here", "read": vampires_left, "good": "== 0"},
+            {"name": "vampires kept behind a door, not a wall", "read": behind_a_door, "good": "== 0"},
             {"name": "of those ever sent away, off the map (percent)", "read": went, "good": ">= 90"}]
-DONE = "a thief seen is dead, caged or gone within 5 days with nobody taken; a vampire is off the map within 5 days or in a locked cell within 10"
+DONE = "a thief seen is dead, caged or gone within 5 days with nobody taken; a vampire is off the map within 5 days or walled in within 10"

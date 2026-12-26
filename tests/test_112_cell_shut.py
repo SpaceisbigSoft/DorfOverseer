@@ -120,7 +120,7 @@ def _():
     assert w.out is True
 
 
-@test("lua, the werebeasts' own watcher: he goes into a spare vault, stays past six days and the moon, and is out once not kept; none is taken the cursed may need")
+@test("lua, the werebeasts' own watcher: he goes into a spare vault, stays past six days and the moon and a lost record, and is out once no vampire; none is taken the cursed may need")
 def _():
     need_lua()
     import test_106_weres as W
@@ -159,8 +159,11 @@ def _():
     assert g.E.L.wall_in(him) == key, "in it already"
     g.run(130000)
     assert g.held(9) and not g.log("out"), g.log()
-    kept.cells["9"] = None
+    kept.cells["9"] = None                         # (0.115, the owner: for good; a record lost lets nobody out)
     g.run(131000)
+    assert g.held(9), g.log()
+    g.x("G.cit[9].vamp = false")
+    g.run(131200)
     assert not g.held(9) and g.log("out"), g.log()
 
 

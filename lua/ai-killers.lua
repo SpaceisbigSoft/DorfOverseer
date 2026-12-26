@@ -1055,7 +1055,9 @@ end
 function foodless(u)
     if not RARE or not u then return false end
     local ok, k = pcall(curse_kind, u)
-    return ok and k == 'vampire'
+    if not ok or k ~= 'vampire' then return false end
+    local okh, hungry = pcall(function() return reqscript('ai-lurkers').hungered(u.id) end)       -- (0.115) one who hungered behind his wall
+    return not (okh and hungry == true)
 end
 
 function urgent_now(c, u, t)

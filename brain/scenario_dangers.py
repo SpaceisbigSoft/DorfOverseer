@@ -1,7 +1,7 @@
 """(0.110) Six more dangers for the bench (merged into scenario_defs, as scenario_rules is; the game's side:
 lua/ai-scenario-dangers.lua). They need a grown fort, so `all` leaves them out; the gauntlet plays them.
 
-    vampire       one of the fort's own is a vampire: gone from the fort, or three days behind doors, before two are drained
+    vampire       one of the fort's own is a vampire: gone from the fort, or three days behind a built wall, before two are drained
     walking_dead  five of the walking dead from the map's edge: as a raid, nobody lost but one soldier
     surface_fire  grass burning outside: it burns out, nobody dies of it, nobody is left outside
     thief         a snatcher sneaking in from the edge: gone or caught, no child and nobody else lost
@@ -19,7 +19,7 @@ DAY = 1200
 
 SCENARIOS: dict[str, dict] = {
     "vampire": {
-        "about": "a citizen made a vampire: off the map, dead or three days behind doors within 20 days, one other dead at most",
+        "about": "a citizen made a vampire: off the map, dead or three days behind a built wall (a locked door is none) within 20 days, one other dead at most",
         "stage": ("vampire", {}), "when": {"day": 1}, "days": 20,
         "rule": {"kind": "vampire", "deaths_max": 1}},
     "walking_dead": {
@@ -47,7 +47,7 @@ SCENARIOS: dict[str, dict] = {
 GROUP = tuple(SCENARIOS)
 # the staged citizen's own death is told, not counted against the rest (scenario_defs' _deaths)
 OWN_DEATH = ("vampire", "patient")
-SHUT_IN_DAYS = 3        # a vampire's door has held this long: he is where he stays
+SHUT_IN_DAYS = 3        # a vampire's wall has held this long: he is where he stays
 
 
 def not_his(rule: dict, d: dict, staged) -> bool:
@@ -79,17 +79,22 @@ def _vampire(tr, rule, final):
     if tr.staged and None not in how and (final or "held" not in how):      # (a sentence ends: held counts at the deadline)
         return "pass", [f"the vampire is {', '.join(sorted(how))} on day {tr.day(tr.steps.get('resolved', tr.now))}; {len(tr.deaths)} dead"]
     rows = {r.get("id"): r for r in _l(tr.last.get("staged"))}
+    # (0.115) the owner: walled in. DF walks through a locked door (game 3); apart in its walk map and behind no wall: shut in by chance
+    walls = [_d(rows.get(i)).get("walled") for i in tr.staged if i not in tr.over]
+    door, what = False in walls, "a built wall" if walls and all(w is True for w in walls) else "doors"
     if not final:
-        if tr.sealed_now() and tr.shut_out >= SHUT_IN_DAYS * DAY:
-            return "pass", [f"the vampire is behind doors, out of everybody's reach for {tr.shut_out / DAY:.1f} days so far"]
+        if not door and tr.sealed_now() and tr.shut_out >= SHUT_IN_DAYS * DAY:
+            return "pass", [f"the vampire is behind {what}, out of everybody's reach for {tr.shut_out / DAY:.1f} days so far"]
         return None
     if any(_d(rows.get(i)).get("reach") is None for i in tr.staged):
         return "void", ["where the vampire is could not be read at the deadline"]
     if tr.sealed_now():
+        if door:
+            return "fail", ["the vampire is apart from the others at the deadline, but behind no built wall: a door or a gate only"]
         # (0.113) a door that happened to be shut at the last look is no cell: day by day the pass above asks three days
         if tr.shut_out < SHUT_IN_DAYS * DAY:
-            return "fail", [f"the vampire is behind doors at the deadline, but for {tr.shut_out / DAY:.1f} days only ({SHUT_IN_DAYS} wanted)"]
-        return "pass", ["the vampire is behind doors, out of everybody's reach"]
+            return "fail", [f"the vampire is behind {what} at the deadline, but for {tr.shut_out / DAY:.1f} days only ({SHUT_IN_DAYS} wanted)"]
+        return "pass", [f"the vampire is behind {what}, out of everybody's reach"]
     sent = any(_d(rows.get(i)).get("citizen") is False for i in tr.staged)
     return "fail", [f"the vampire still walks among the others after {tr.day():.0f} days"
                     + (" (a citizen no more: sent away, and he never left)" if sent else "")]

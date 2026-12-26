@@ -158,6 +158,15 @@ local function standing(u)
             has_mood = try(function() return u.flags1.has_mood end), visiting = try(un.isVisiting, u)}
 end
 
+-- (0.115) DF takes one who walked off the map out of its active list, his unit still found where he left it, not `inactive` yet
+-- (two vampires of game 6, judged "still walks among the others" by the tile at the edge they had gone from)
+local function off_list(id)
+    return try(function()
+        for _, o in ipairs(df.global.world.units.active) do if o.id == id then return false end end
+        return true
+    end) == true
+end
+
 local function unit_row(id, ig)
     local u = df.unit.find(id)
     if not u then
@@ -172,10 +181,12 @@ local function unit_row(id, ig)
                  held = try(function() return u.flags1.caged or u.flags1.chained end),
                  citizen = try(dfhack.units.isCitizen, u), cursed = were_cursed(u), changed = changed(u)}
     pcall(function() row.pos = {x = u.pos.x, y = u.pos.y, z = u.pos.z} end)
+    if not dead and row.active ~= false and off_list(id) then row.active, row.off_list = false, true end
     if not dead and row.pos then
         row.outside = outside(row.pos)
         local g = group(row.pos)
         if g and g > 0 and ig and ig > 0 then row.reach = g == ig end      -- (else unknown)
+        row.walled = try(function() return reqscript('ai-lurkers').in_wall(u) == true end)      -- (0.115) behind a built wall, no door
     end
     row.stay = stay_facts(id)
     pcall(function()

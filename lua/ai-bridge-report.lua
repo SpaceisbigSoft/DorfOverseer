@@ -140,7 +140,15 @@ function get_dwarves(include_units)
     pcall(function() studying = reqscript('ai-society-study').member_ids() or {} end)
     -- unread: the brain reckons them from the other sections (it can't while work_capable counts everybody as fit)
     if not LAB then summary.off_work, summary.work_capable = nil, nil end
+    -- (0.115) a vampire walled in for good: a head of the fort, and in no count of the adults, the work or the moods
+    local walled = {}
+    pcall(function() walled = reqscript('ai-lurkers').walled_ids() end)
     for _, u in ipairs(report_citizens()) do
+        if walled[u.id] then
+            summary.total = summary.total + 1
+            summary.walled_in = (summary.walled_in or 0) + 1
+            goto next_one
+        end
         local is_child = dfhack.units.isChild(u) or dfhack.units.isBaby(u)
         local job = u.job.current_job
         local in_squad = u.military.squad_id >= 0
@@ -218,6 +226,7 @@ function get_dwarves(include_units)
                 top_skills = top_skills(u, 3),
             })
         end
+        ::next_one::
     end
     -- (0.109.1) the soldiers out and off the map, by id, read with the total (nil: unread)
     pcall(function() summary.away = reqscript('ai-missions').off_map() end)
@@ -254,9 +263,11 @@ function get_needs(txt_fn)
     if okd then okmo, mothers = pcall(MIL.nursing_mothers) end
     if not okmo then okd = false end
     if okd then out.keen_draftable = 0 end      -- (none read: missing, and the brain uses keen_civilians)
+    local walled = {}                            -- (0.115) a vampire behind his wall for good: no need of his can be met
+    pcall(function() walled = reqscript('ai-lurkers').walled_ids() end)
     for _, u in ipairs(report_citizens()) do
         local okn, needs = pcall(function() return u.status.current_soul.personality.needs end)
-        if okn and needs then
+        if okn and needs and not walled[u.id] then
             local worst = {}
             -- (0.104.64) soldiers counted apart: on constant training they
             -- have little free time for the other needs

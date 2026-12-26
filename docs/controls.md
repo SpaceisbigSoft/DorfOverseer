@@ -318,7 +318,14 @@ hall, basic workshops and stockpiles are always built when missing.
   only to a cavern already found). An old save's on reads as Always, its off
   as AI decides.
 - **Send away vampires found among the dwarves** (on): at most one dwarf a
-  game week.
+  game week. One who has not left within about three days (or holds an office,
+  or is only a resident, or comes back) is walled in for good: a cell of one
+  tile in the rock, its doorway closed by a built wall. No job, office or squad;
+  a vampire neither eats nor drinks. The cell is dug from the day the vampire
+  is known; until it is ready, a room with a locked door. Let out only if they
+  hunger or the curse is gone. **Off:** nobody is sent away; the vampire is
+  kept, walled in at once. (0.115; `lurkers_wall_on` in config.json
+  `switches_off`: a cell with a door, as before, a wall only where one is to spare.)
 - **Let useful visitors stay (and become citizens)** (on): residency
   petitions are answered by the Outsiders slider. Citizenship petitions are
   shown as a Needs you line with counts; DFHack 53.16-r3 can't answer them.
