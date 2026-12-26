@@ -180,7 +180,7 @@ def _():
     deep = src[src.index("function get_deep()"):src.index("function get_others_on_map()")]
     assert "deep_scan(layers, cit_list, fort)" in deep and "fort[g]" in deep
     assert "if row.open or row.lost then" in deep and "row.open and fort or groups" in deep
-    assert deep.count("(groups[g] == true)") == 2                     # can_reach_dwarves: the lost one is reached too
+    assert deep.count("on_foot_or_afloat(u, g, groups, true)") == 2                     # can_reach_dwarves: the lost one is reached too
 
 
 @test("get_deep itself: one citizen on a cavern's floor cut off from the fort: shut, `lost` 1; joined to it: open")

@@ -124,7 +124,19 @@ local function stair_tt(tt)
     return v
 end
 
--- visit(x, y, g) for each walkable tile of a block, and each stair; the cavern's own tiles left out ((0.111) they are
+-- (0.116) a tile something can swim or fly through, by its tile type: its water is asked where it lies beside the cavern
+local NO_ROCK = {}
+local function no_rock(tt)
+    local v = NO_ROCK[tt]
+    if v == nil then
+        local s = J().shape_of(tt)
+        v = s ~= nil and s ~= 'WALL' and s ~= '?'
+        NO_ROCK[tt] = v
+    end
+    return v
+end
+
+-- visit(x, y, g) for each walkable tile of a block, and each other that is no rock; the cavern's own tiles left out ((0.111) they are
 -- no way out of it, and each was asked for by name first: 50 ms of every report, and no pass was whole after 30 days in the game of 25 Dec)
 function each_walkable(bx, by, z, visit)
     if CELLS_FN then return CELLS_FN(bx, by, z, visit) end
@@ -140,6 +152,8 @@ function each_walkable(bx, by, z, visit)
                 local tt = tr[ly]
                 known = STAIR_TT[tt]
                 if known == nil then known = stair_tt(tt) end
+                -- (0.116) no walk area, and yet no rock: open air, or a floor that may stand in deep water
+                known = known or no_rock(tt)
             end
             if known then
                 local f = dr and dr[ly]
@@ -240,17 +254,22 @@ function raised_bridge(x, y, z)
     return ok and yes == true
 end
 
+-- (0.116) no walk area: water (what swims comes through) or open air (what flies). A flooded tunnel or an open shaft between
+-- the lake and the fort was on no list: DF gives neither a walk area, and only walked tiles and stairs were looked at.
+function through_kind(t) return t.wet and 'flooded tile' or OPEN_DOWN[t.shape or ''] and 'open drop' or nil end
+
 -- Can the fort's walk (groups) be reached from x, y, z over the fort's side of
 -- the rock, whatever door, hatch or other building stands on it? memo: tiles
 -- known already ({[key] = bool}). Too far to tell: yes.
-function reaches_fort(read, x, y, z, groups, memo)
+-- by_air (0.116): through water and open air too, as what swims or flies goes (its own memo)
+function reaches_fort(read, x, y, z, groups, memo, by_air)
     local k0 = okey(x, y, z)
     if memo[k0] ~= nil then return memo[k0] end
     local seen, queue, head, hit = {[k0] = true}, {{x, y, z}}, 1, false
     local function through(nx, ny, nz, t)
         local k = okey(nx, ny, nz)
         if seen[k] or not t or t.cave or t.shape == 'WALL' or t.shape == 'FORTIFICATION' then return end
-        if t.shape == 'EMPTY' and t.g == 0 then return end
+        if t.shape == 'EMPTY' and t.g == 0 and not by_air then return end
         seen[k] = true
         if t.g == 0 and raised_bridge(nx, ny, nz) then return end
         queue[#queue + 1] = {nx, ny, nz}
@@ -271,7 +290,11 @@ function reaches_fort(read, x, y, z, groups, memo)
                 end
             end
         end
-        if t and STAIR[t.shape or ''] then
+        if by_air and t then
+            local over = read(p[1], p[2], p[3] + 1)
+            if over and OPEN_DOWN[over.shape or ''] then through(p[1], p[2], p[3] + 1, over) end
+            if OPEN_DOWN[t.shape or ''] then through(p[1], p[2], p[3] - 1, read(p[1], p[2], p[3] - 1)) end
+        elseif t and STAIR[t.shape or ''] then
             for _, dz in ipairs({-1, 1}) do
                 local n = read(p[1], p[2], p[3] + dz)
                 if n and STAIR[n.shape or ''] then through(p[1], p[2], p[3] + dz, n) end
@@ -299,7 +322,7 @@ local function new_pass(d)
     if n == 0 then error('no citizen\'s walk could be read') end
     local own = own_tiles(d, well_shafts())
     return {z1 = z1 - 1, z2 = z2 + 2, z = z1 - 1, bx = 0, by = 0, nx = nx, ny = ny, groups = groups, own = own,
-            contacts = {}, at = now(), blocks = 0, memo = {}}
+            contacts = {}, at = now(), blocks = 0, memo = {}, air_memo = {}}
 end
 
 -- (0.112) Is there a cavern tile round a fort tile at all (3x3x3)? Each walkable tile of the fort was held against its 26
@@ -407,8 +430,9 @@ local function walk(p, max_s)
             if #p.contacts >= CONTACTS_MAX or may and not may(x, y, p.z) or p.own[okey(x, y, p.z)] then return end
             local t = read(x, y, p.z)
             if t and not t.cave and touches(read, x, y, p.z, t, p.own)
-                    and (p.groups[g] or STAIR[t.shape or ''] or reaches_fort(read, x, y, p.z, p.groups, p.memo)) then
-                p.contacts[#p.contacts + 1] = {x = x, y = y, z = p.z, kind = STAIR[t.shape or ''] and 'stair' or 'floor'}
+                    and (p.groups[g] or STAIR[t.shape or ''] or g ~= 0 and reaches_fort(read, x, y, p.z, p.groups, p.memo)
+                         or g == 0 and through_kind(t) and reaches_fort(read, x, y, p.z, p.groups, p.air_memo, true)) then
+                p.contacts[#p.contacts + 1] = {x = x, y = y, z = p.z, kind = STAIR[t.shape or ''] and 'stair' or g == 0 and through_kind(t) or 'floor'}
             end
         end) end
         p.blocks = p.blocks + 1
@@ -473,7 +497,7 @@ function verdict(d)
     local ok, err = pcall(function()
         local shafts = well_shafts()
         local own, read = own_tiles(d, shafts), make_reader()
-        local seen, memo = {}, {}
+        local seen, memo, air_memo = {}, {}, {}
         for _, c in ipairs(S.done.contacts) do
             local t = read(c.x, c.y, c.z)
             local k = okey(c.x, c.y, c.z)
@@ -481,6 +505,8 @@ function verdict(d)
             if seen[k] then how = nil end
             if how and t and c.kind == 'floor' and not S.done.groups[t.g]
                     and not reaches_fort(read, c.x, c.y, c.z, S.done.groups, memo) then how = nil end
+            if how and t and t.g == 0 and (c.kind == 'flooded tile' or c.kind == 'open drop')
+                    and not (through_kind(t) and reaches_fort(read, c.x, c.y, c.z, S.done.groups, air_memo, true)) then how = nil end
             if how == 'air' and reqscript('ai-cavern-feet').capped(c.x, c.y, c.z) then
                 seen[k], how = true, nil
                 out.capped = (out.capped or 0) + 1

@@ -124,7 +124,7 @@ def _():
     j = body.index("elseif not dfhack.units.isHidden(u) then")
     k = body.index("out.unseen = out.unseen or {}")
     assert j < k and "table.insert(out.dangers" in body[j:k] and "table.insert(out.dangers" not in body[k:]
-    assert "can_reach_dwarves = (g ~= 0) and (groups[g] == true) or nil" in body[k:]
+    assert "can_reach_dwarves = on_foot_or_afloat(u, g, groups, true) or nil" in body[k:]
     assert len(src.encode()) + src.count("\n") < 59900
 
 

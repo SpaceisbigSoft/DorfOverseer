@@ -14,6 +14,7 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-world'] = '
 local utils = require('utils')
 local inc, TICKS_PER_DAY = REPORT_PART_LOCALS.inc, REPORT_PART_LOCALS.TICKS_PER_DAY
 local layer_at, citizen_positions, nearest = REPORT_PART_LOCALS.layer_at, REPORT_PART_LOCALS.citizen_positions, REPORT_PART_LOCALS.nearest
+local on_foot_or_afloat = REPORT_PART_LOCALS.on_foot_or_afloat   -- (0.116)
 
 ---------------------------------------------------------------------------
 -- Hazards (phase 11): fire and clouds near the dwarves, dwarves standing in
@@ -418,7 +419,7 @@ function get_deep()
                     local g = dfhack.maps.getWalkableGroup(pos)
                     table.insert(out.dangers, {id = u.id, name = txt(dfhack.units.getReadableName(u)), kind = kind,
                                                layer = layer_at(pos, layers),
-                                               can_reach_dwarves = (g ~= 0) and (groups[g] == true) or nil,
+                                               can_reach_dwarves = on_foot_or_afloat(u, g, groups, true) or nil,
                                                caged = (u.flags1.caged or u.flags1.chained) or nil})
                 end
             else
@@ -434,7 +435,7 @@ function get_deep()
                     out.unseen = out.unseen or {}
                     table.insert(out.unseen, {id = u.id, name = txt(dfhack.units.getReadableName(u)), kind = kind,
                                               layer = layer_at(pos, layers),
-                                              can_reach_dwarves = (g ~= 0) and (groups[g] == true) or nil,
+                                              can_reach_dwarves = on_foot_or_afloat(u, g, groups, true) or nil,
                                               flier = (okf and fl) and true or nil})
                 end
             end
@@ -517,7 +518,7 @@ function get_others_on_map()
                 -- ignore climbing, swimming and building destroyers, and only
                 -- update while the game is unpaused. Not a guarantee of safety.
                 local reach = nil
-                if group ~= 0 then reach = cit_groups[group] == true end
+                if group ~= 0 or on_foot_or_afloat(u, 0, cit_groups) then reach = group == 0 or cit_groups[group] == true end
                 local flier = can_fly(u)
                 local dist, dz = nearest(pos, cit_pos)
                 if reach then
