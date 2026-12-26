@@ -847,6 +847,12 @@ function refresh_shelter()
     return r
 end
 
+-- (0.116) is the AI's pick the refuge's hall?
+function refuge_picked()
+    local ok, box = pcall(function() return reqscript('ai-shelter-plan').current_pick().box end)
+    return ok and type(box) == 'table'
+end
+
 -- refresh_shelter's drawing: n, info, widened (may raise)
 function refresh_fill(b)
     dfhack.burrows.clearTiles(b)
@@ -860,7 +866,10 @@ function refresh_fill(b)
     -- (r1 g3) and a pick whose water is short for its civilians (E: one
     -- well, its shaft at times shut, for 80-94): redrawn too, the whole fort
     -- taken when it holds more water for them
-    if only and shelter_water_short(info) then
+    -- (0.116) never for the refuge while a drop is left in it: it is meant for those who hide (47 of 98), its bridge waits till
+    -- they are all in, and the brain itself gives it up when its piles run low (planner_defence refuge_pick). The seventh game,
+    -- twice: 41 of 46 in, 183 drink for 99 counted with the soldiers, and the whole fort was drawn with a minotaur in it
+    if only and shelter_water_short(info) and not ((tonumber(info.drink_units) or 0) > 0 and refuge_picked()) then
         dfhack.burrows.clearTiles(b)
         local n2, info2 = fill_shelter(b, nil)
         if shelter_water_cover(info2) > shelter_water_cover(info) then
