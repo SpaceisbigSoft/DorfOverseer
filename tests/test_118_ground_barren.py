@@ -113,7 +113,7 @@ def _():
 
 @test("grazers no grass can feed go to the butcher after two weeks, one after another; a shop first; never where nobody is slaughtered")
 def _():
-    s = fort()
+    s = fort(food=80)
     m = remembers(s)
     m.pasture_failure = "no living grass the dwarves can walk to near the fort's surface entrances"
     PB.known(s, m, CFG)
@@ -126,12 +126,12 @@ def _():
         PB.herd_rule(at, ctx, out, [])
         return out
     assert not ask(s), "the first day"
-    later = fort(day=145)
+    later = fort(day=145, food=80)
     p = ask(later)
     assert [x.rule for x in p] == ["barren_herd"] and p[0].action == {"type": "slaughter_one", "starving": True}, p
     PB.record(p[0].action, {"ok": True}, m, 250 * 403200 + 145 * DAY)
-    assert not ask(fort(day=147)) and ask(fort(day=152))
-    bare = fort(day=160)
+    assert not ask(fort(day=147, food=80)) and ask(fort(day=152, food=80))
+    bare = fort(day=160, food=80)
     bare["buildings"]["workshops"].pop("Butchers")
     assert [x.action.get("shops") for x in ask(bare)] == [["Butchers"]]
     m.pasture_failure = ""
