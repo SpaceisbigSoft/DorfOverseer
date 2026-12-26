@@ -283,7 +283,7 @@ function watch_projects(st)
     if st.pdata and st.pgen == gen and now >= (st.ptick or 0) and now - (st.ptick or 0) < WATCH_RELOAD then
         return st.pdata
     end
-    st.pdata, st.pgen, st.ptick, st.unsaved = load_projects(), gen, now, projects_held() or nil      -- (0.116) anybody's
+    st.pdata, st.pgen, st.ptick, st.unsaved = load_projects(), gen, now, projects_held and projects_held() or nil      -- (0.116) anybody's
     return st.pdata
 end
 function watch_projects_saved(st, data)

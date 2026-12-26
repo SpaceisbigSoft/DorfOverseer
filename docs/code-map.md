@@ -491,8 +491,5 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.115) `brain/fort_memory.py` | (0.115) What a fort takes of the PC's memory |
 | (0.115) `tools/type_years.py` | The six fort types side by side, played without a game (0.115): what each builds, whom it arms, how it lives, and what breaks |
 | (0.115) `tools/levels_stand.py` | What a finished level, a surface building or a training squad leaves in the report (0.115 types), for the two plays without a game |
-<<<<<<< HEAD
 | (0.116) `lua/ai-refuge-alarm.lua` | the refuge's pile links and the loads nobody has picked up yet, put away when the alarm goes up; the links back when it has been down for a day (asked by ai-store-watch every 50 ticks; the fill in ai-defence-audit orders and links nothing meanwhile) |
-=======
 | (0.116) `brain/planner_type_first.py` | What a fort's type shows in its first year: its own first level before the spare tombs, a War-hold's dogs and a Merchant city's goods while the fort is young (`type_first_on`) |
->>>>>>> l116-types
