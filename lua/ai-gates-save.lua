@@ -404,13 +404,13 @@ WAYFARER_DAYS = 10                         -- cut off longer than this: a rescue
 
 function under_way(u, now)
     local ok, set = pcall(function() return reqscript('ai-missions').travellers() end)
-    if not ok or type(set) ~= 'table' or not set[u.id] then WAYFARERS[u.id] = nil return false end
+    if not ok or type(set) ~= 'table' or not set[u.id] then WAYFARERS[u.id] = nil return false, false end
     local p, r = u.pos, WAYFARERS[u.id]
     if not r or r.tick > now or math.max(math.abs(r.x - p.x), math.abs(r.y - p.y), math.abs(r.z - p.z)) > WAYFARER_TILES then
         r = {x = p.x, y = p.y, z = p.z, tick = now}
         WAYFARERS[u.id] = r
     end
-    return now - r.tick < DAY_TICKS and now - (STRANDED_SINCE[u.id] or now) < WAYFARER_DAYS * DAY_TICKS
+    return now - r.tick < DAY_TICKS and now - (STRANDED_SINCE[u.id] or now) < WAYFARER_DAYS * DAY_TICKS, true
 end
 
 -- {interior, list = [{id, name, x, y, z, out_ticks, out_days, cause,
@@ -479,7 +479,9 @@ function stranded_citizens()
                 end
             else OFF_GROUND[u.id] = nil end
             if F and not cause and g == 0 and off >= 200 then cause = 'no_path' end
-            if cause == 'no_path' and F and F.SWITCH.perch ~= false and under_way(u, now) then cause = nil end
+            local going, traveller
+            if cause == 'no_path' and F then going, traveller = under_way(u, now) end
+            if going and F.SWITCH.perch ~= false then cause = nil end
             if cause then
                 total = total + 1
                 if #list < STRANDED_MAX then
@@ -487,6 +489,7 @@ function stranded_citizens()
                     local row = {id = u.id, name = readable(u), x = p.x, y = p.y, z = p.z, cause = cause,
                                  out_ticks = t, out_days = t // DAY_TICKS, group = g}
                     if on_cavern_tile(p) then row.in_cavern = true end
+                    if traveller then row.mission = true end              -- (0.115) on a mission, at one spot for a day or out for ten
                     if stuck then row.stuck_gate = stuck.id end           -- (0.105.32)
                     if F and cause == 'no_path' then
                         local okp, how = pcall(F.perch, _ENV, p, g)

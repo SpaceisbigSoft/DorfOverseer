@@ -199,12 +199,12 @@ def _():
     p = []
     W.switches_rule({}, CFG, p)
     s = {"caverns": {"switches": {k: True for k in W.LUA_SWITCHES}}}
-    W.switches_rule(s, dict(CFG, caverns_apart_on=True, caverns_plug_wells_on=True, caverns_cut_on=True, caverns_lost_on=True, caverns_cut_lids_on=True), p)       # (0.111) apart ships off
+    W.switches_rule(s, dict(CFG, caverns_apart_on=True, caverns_plug_wells_on=True, caverns_cut_on=True, caverns_lost_on=True, caverns_cut_lids_on=True, caverns_far_rescue_on=True), p)       # (0.111) apart ships off
     assert not p
     W.switches_rule(s, OFF, p)
     assert p[0].action == {"type": "caverns_switches", "feet": False, "breach": False, "resite": False,
                            "sealed": False, "cages": False, "open": False, "apart": False, "plug": False, "plugwells": False,
-                           "cut": False, "cutlids": False, "lids": False, "lost": False}, p
+                           "cut": False, "cutlids": False, "lids": False, "lost": False, "far": False}, p
     assert all(k.startswith("caverns_") for k in FEATURE["config"]) and FEATURE["name"] == "caverns"
     assert "feet" in planner_wellsafe.WELL_SAFETY_TODO
 

@@ -526,6 +526,7 @@ end
 
 -- What the rescue stair still needs: 'hatch' (place it), 'lock', or nil.
 function rescue_close_due(p, cits)
+    if type(p.rescue_far) == 'table' then return nil end      -- (0.115) its hatch is ai-far-rescue's while that runs
     local top = rescue_top(p)
     if not top then return nil end
     local h = p.rescue.hatch
@@ -861,6 +862,7 @@ local function tick()
             if type(B.watch_projects_save) == 'function' then B.watch_projects_save(STATE, data) else B.save_projects(data) end
         end
         feet('watch', data)
+        pcall(function() reqscript('ai-far-rescue').ensure(data) end)     -- (0.115) its timer again after a load
         if r.wells == 0 and not feet('active') and not STATE.unsaved then STATE.on = false end
     end, 'well_digs')
     STATE.error = (not ok) and tostring(err):sub(1, 160) or nil
@@ -1076,7 +1078,8 @@ function report(opts)
     for i = math.max(1, #STATE.log - LOG_REPORT + 1), #STATE.log do table.insert(log_out, STATE.log[i]) end
     local suspended = 0
     for _ in pairs(STATE.suspended) do suspended = suspended + 1 end
-    return {watching = alive, wells = wells, feet = fr, todo = tl, log = log_out, logged = #STATE.log,
+    local okf, far = pcall(function() return reqscript('ai-far-rescue').report(data) end)      -- (0.115)
+    return {watching = alive, far = okf and far or nil, wells = wells, feet = fr, todo = tl, log = log_out, logged = #STATE.log,
             suspended = suspended > 0 and suspended or nil, watch_error = STATE.error,
             book = okb and {active = book.active, gone = book.gone, last_gone = book.last_gone,
                             cooldown_days_left = book.cooldown_left and math.ceil(book.cooldown_left / DAY) or 0,
