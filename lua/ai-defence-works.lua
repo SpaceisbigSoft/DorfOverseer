@@ -865,7 +865,7 @@ function look()
                 end
                 local works = br and br.built and lv and lv.built and w.linked_seen and GAME.linked(lv.id, br.id)
                 if w.kind == 'line' then                              -- (0.114) its way in left open to an army: ai-siege-way
-                    local okh, held, new = pcall(function() return reqscript('ai-siege-way').step(id, w, br, works, _ENV) end)
+                    local okh, held, new = pcall(function() return reqscript('ai-siege-way').step(id, w, br, works, _ENV, d.works) end)
                     if not okh then LOOK_ERROR = tostring(held):sub(1, 160); held = type(w.way) == 'table' and w.way.open == true end
                     if new then save(d) end
                     if held then busy, watching = true, true return end
