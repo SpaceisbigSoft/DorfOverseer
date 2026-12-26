@@ -302,6 +302,11 @@ class Gauntlet(SL.Long):
         if again:
             row["opened_again"] = True                   # (from before the part: nothing of it is there to take off)
         row["name"] = name
+        if p:
+            import scenario_scenes
+            scenario_scenes.tell_loads(row, p)
+            if p.track is not None and isinstance(p.track.last.get("scene"), dict):
+                row["scene_facts"] = p.track.last["scene"]       # (0.117: hid, late, waited, near_ticks: the seventh game's void could not be read by them)
         if config_of(name) or self.now_config:
             row["settings"] = dict(self.now_config)
         if p:
@@ -327,7 +332,10 @@ class Gauntlet(SL.Long):
         todo, again = [n for n in self.names if n not in self.never], []
         while todo or again:
             second = not todo or todo == ["way_back"] and bool(again)
-            name = again[0] if second else self.pick(todo)
+            # (0.117) the haulers' refuge its second go before the piles are filled by hand: after that it would pass on those
+            first = [n for n in again if scene(n) == "refuge"] if all(scene(n) in ("refuge_stocked", "way_back") for n in todo) else []
+            second = second or bool(first)
+            name = (first or again)[0] if second else self.pick(todo)
             (again if second else todo).remove(name)
             if not self.together and name != "way_back":
                 self.use(self.group if config_of(name) else {})

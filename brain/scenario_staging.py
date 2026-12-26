@@ -106,7 +106,8 @@ class Check:
                 self.elsewhere[kind] = at
             return "can", f"at {at}" if at else ""
         if at is None:
-            return "never", str(row.get("why"))
+            # (0.117) a search that ran out of time says nothing of the ground
+            return "looking" if "took too long" in str(row.get("why")) else "never", str(row.get("why"))
         self.sites[kind]["no"][at] = str(row.get("why"))
         return "looking", str(row.get("why"))
 

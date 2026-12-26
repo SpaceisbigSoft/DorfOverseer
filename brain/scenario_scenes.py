@@ -27,7 +27,8 @@ DAY = 1200
 # (0.113) fed_share: of those made thirsty and hungry as they came in, so many have to drink and eat inside; up_share: the
 # bridge up so much of the four days the beast is about. The beast is kept out of the soldiers' reach (ai-scenario-scenes):
 # four games gave no verdict, for they killed it in 0.2 to 1.1 days
-_REFUGE = {"kind": "bridge", "sent_days": 2, "up_days": 1.6, "down_days": 1, "deaths_max": 2, "in_share": 0.8, "fed_share": 0.8, "up_share": 0.6}
+_REFUGE = {"kind": "bridge", "sent_days": 2, "up_days": 1.6, "down_days": 1, "deaths_max": 2, "in_share": 0.8, "fed_share": 0.8, "up_share": 0.6,
+           "shut_days": 5}      # (0.117) 2 to be sent, 2.5 to walk in (HIDE_MAX): only then it never came to its turn
 SCENARIOS: dict[str, dict] = {
     "shut_out": {
         "about": "two soldiers shut out beside five goblins, a squad inside sent at them: the gates open for it, no soldier "
@@ -42,13 +43,13 @@ SCENARIOS: dict[str, dict] = {
     "refuge": {
         "about": "the refuge built and filled by the haulers, then a beast inside the fort that no soldier reaches: all who hide "
                  "are in, its bridge up for four days, they drink and eat from its piles, let out within a day after",
-        "stage": ("refuge", {}), "when": {"ready": "refuge", "days": 168, "hurry": "refuge"}, "days": 10, "ask": {"scenes": True},
+        "stage": ("refuge", {}), "when": {"ready": "refuge", "days": 168, "hurry": "refuge"}, "days": 14, "ask": {"scenes": True},
         "config": {"defence_refuge_on": True, "defence_refuge_min_citizens": 7},
         "rule": dict(_REFUGE)},
     "refuge_stocked": {
         "about": "as refuge, but its piles filled by hand from the fort's own on the copy: whether its bridge holds, whatever "
                  "the haulers do",
-        "stage": ("refuge", {}), "when": {"ready": "refuge", "days": 168, "hurry": "refuge_stores"}, "days": 10, "ask": {"scenes": True},
+        "stage": ("refuge", {}), "when": {"ready": "refuge", "days": 168, "hurry": "refuge_stores"}, "days": 14, "ask": {"scenes": True},
         "config": {"defence_refuge_on": True, "defence_refuge_min_citizens": 7},
         "rule": dict(_REFUGE)},
     "line": {
@@ -96,6 +97,7 @@ SCENARIOS.update({
 })
 GROUP = tuple(SCENARIOS)
 NEAR_MIN = 500                  # (0.115) the beast so long before the refuge's bridge: it had its reason to go up
+KEEP_DAYS = 4                   # (lua/ai-scenario-scenes.lua KEEP)
 CUT_TICKS = 600                 # own people cut off so long together: no moment's passing
 
 
@@ -201,6 +203,28 @@ def _lived(tr, rule, s) -> tuple[str, str]:
     return "", words
 
 
+def loads_words(loads) -> str:
+    """(0.117) What came of the loads ordered into the refuge's piles (lua/ai-scenario-scenes.lua loads); "" with none to tell of."""
+    piles = [p for p in _d(loads).get("piles") or [] if isinstance(p, dict)] if isinstance(_d(loads).get("piles"), list) else []
+    if not piles:
+        return ""
+
+    def total(key):
+        return sum(p[key] for p in piles if is_int(p.get(key)))
+    ways = {k: _d(_d(_d(loads).get("ways")).get(k)) for k in ("fetch", "store", "bare")}
+    sent = ", ".join(f"'{k}' {w.get('came') or 0} of {w.get('n') or 0} came" for k, w in ways.items() if k != "bare" or w.get("n"))
+    came = "; ".join(f"{str(p.get('pile')).replace('AI refuge ', '')} " + (", ".join(f"{n} {w}" for k, w in (("ordered", "by them"), ("own", "by DF's own hauling"), ("hand", "by the bench"))
+                                                                               for n in [_d(p.get("came")).get(k)] if n) or "none") for p in piles)
+    return f"loads by hand: {total('asked')} ordered, {total('arrived')} came, {total('given')} given to a hauler: {sent} (units come: {came})"
+
+
+def tell_loads(row: dict, p) -> None:
+    """Beside a refuge scene's verdict, whichever it is."""
+    loads = getattr(p, "loads", None)
+    if row.get("outcome") and loads_words(loads):
+        row["loads"], row["reasons"] = loads, list(row.get("reasons") or []) + [loads_words(loads)]
+
+
 def _out(s) -> str:
     late = s.get("late")
     return " (the others at: " + ", ".join(f"{k} {n}" for k, n in sorted(late.items(), key=lambda x: (-x[1], x[0]))[:6]) + ")" \
@@ -264,8 +288,14 @@ def _bridge(tr, rule, final, s):
         return ("void", ["the danger was still about at the end"]) if final else None
     if not is_int(down):
         if tr.now - gone > rule["down_days"] * DAY or final:
+            if is_int(s.get("other_at")):
+                return "void", [f"another danger was inside the fort after the beast was gone, {_on(tr, s['other_at'])} at the last: {what}'s bridge was up for it"]
+            if tr.now - gone <= rule["down_days"] * DAY:       # (0.117) its day was not over yet
+                return "void", [f"the time was over {(tr.now - gone) / DAY:.1f} days after the danger, {what}'s bridge still up"]
             return "fail", [f"{what}'s bridge is still up {(tr.now - gone) / DAY:.1f} days after the danger"]
         return None
+    if down - gone > rule["down_days"] * DAY and is_int(s.get("other_at")):
+        return "void", [f"another danger was inside the fort after the beast was gone, {_on(tr, s['other_at'])} at the last: {what}'s bridge was up for it"]
     if down - gone > rule["down_days"] * DAY:
         return "fail", [f"{what}'s bridge came down {(down - gone) / DAY:.1f} days after the danger"]
     if tr.now - down < 300 and not final:
@@ -275,6 +305,8 @@ def _bridge(tr, rule, final, s):
     bad, lived = _lived(tr, rule, s) if refuge else ("", "")
     if bad:
         return "fail", [bad]
+    if refuge and s.get("killed") and gone - up < KEEP_DAYS * DAY:
+        return "void", [f"every beast was killed, the last {(gone - up) / DAY:.1f} days after the bridge was up: {KEEP_DAYS} were wanted"]
     return "pass", [f"{what}: up {(up - due) / DAY:.2f} days after it had to be, down {(down - gone) / DAY:.2f} days after the danger, "
                     + (f"{s.get('hid')} of {hid_of} inside, " if refuge else "") + "nobody cut off" + (f"; {lived}" if lived else "")]
 

@@ -24,7 +24,8 @@
 BEAT, SLOW = 25, 100
 FAILS = 20                    -- so many looks in a row that broke: no more of them
 FOE_MIN, FOE_MAX = 18, 28
-HIDE_MAX = 1800               -- ticks for the walk to the refuge, from when it became the shelter
+HIDE_MAX = 3000               -- ticks for the walk to the refuge, from when it became the shelter. (0.117: 1800 until then: the seventh game
+                              -- had 25 of 47 in after a day, 37 to 41 of 46 after two: the beast came in before the eight in ten the rule asks for)
 FAR_MIN = 27                  -- a danger inside is set down so far from the refuge's bridge (its watcher's LET_IN + 2)
 HOLD = 600                    -- a bridge seen up this long is seen up
 UP_MAX = 2400                 -- not up so long after it had to be: the danger is taken off all the same. (0.115: 1800 until then, less
@@ -422,6 +423,21 @@ end
 local function lake() return reqscript('ai-lake-cistern') end
 function lake_row() return try(function() return lake().report() end) end
 
+-- (0.117) what came of the loads ordered into the refuge's piles, on the whole (ai-store-watch): {ways = {fetch = {n, came}, store = ...},
+-- piles = {{pile, have, asked, arrived, given, taken, came, lost}}}; nil: it has no pile yet, or its books can't be read
+function loads()
+    return try(function()
+        local r, piles = reqscript('ai-store-watch').report(), {}
+        for _, p in ipairs(r.rows or {}) do
+            if tostring(p.pile):find('^AI refuge') then
+                local a = p.total or {}
+                table.insert(piles, {pile = p.pile, have = p.have, asked = a.asked, arrived = a.arrived, given = a.given, taken = a.taken, came = a.came, lost = a.lost})
+            end
+        end
+        return piles[1] and {ways = r.ways, piles = piles} or nil
+    end)
+end
+
 local KEPT = {}
 DAY = 1200
 STORES_DAYS = 14              -- (0.112; 28 until 0.113) the refuge stands and its piles stay short so long: no more waiting, and why
@@ -464,6 +480,7 @@ function bench()
         if since(NONE, kind, no, t) >= GROUND_DAYS * DAY then best = {state = 'stuck', stage = 'no place', why = no} end
         out[kind] = best or {state = 'none', stage = 'not begun', why = no}
     end
+    out.refuge.loads = loads()
     local r = lake_row()
     if r then
         out.reserve = {state = r.stage == 'done' and r.sealed ~= false and 'ready' or 'building', stage = r.stage or (r.searching and 'search') or nil,
@@ -476,7 +493,9 @@ end
 local function vanish(u) reqscript('exterminate').killUnit(u, reqscript('exterminate').killMethod.DISINTEGRATE) end
 
 -- (own people cut off) those in no box who do not stand in the walk area of most of them, the sky's own aside
-local function cut(box, T)
+-- near: only those by that box (0.117: the refuge's bridge parts nobody from the fort who is not in or before its hall; one behind a gate shut
+-- for the beast is the gate's affair, and read as cut off by the refuge)
+local function cut(box, T, near)
     local by, most, n = {}, nil, 0
     local rows, kept = {}, try(T.kept_now) or {}            -- (0.115 review: one in a cell is no one cut off: a walled-in vampire was, for good)
     for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
@@ -484,9 +503,14 @@ local function cut(box, T)
         if not kept[u.id] and not (box and in_box(box, p)) then
             local g = T.group(p)
             if g and g > 0 then
-                by[g] = (by[g] or 0) + 1
-                if not most or by[g] > by[most] then most = g end
-                table.insert(rows, {g = g, sky = T.outside(p) == true})
+                -- (0.117: the crowd outside is no measure of the fort: with more of the army before shut gates than within, all within were cut off)
+                local sky = T.outside(p) == true
+                if not sky then
+                    by[g] = (by[g] or 0) + 1
+                    if not most or by[g] > by[most] then most = g end
+                end
+                table.insert(rows, {g = g, sky = sky or near and not (box and p.z == box.z and p.x >= box.x1 - near and p.x <= box.x2 + near
+                                                                                       and p.y >= box.y1 - near and p.y <= box.y2 + near)})
             end
         end
     end
@@ -496,20 +520,21 @@ end
 
 -- what both scenes write down of the bridge(s): up, since when, down again, and who was cut off
 local function note_bridges(s, kind, T, after)
-    local up, box, sent, inside, hiders, row = false, nil, nil, nil, nil, nil
+    local up, box, sent, inside, hiders, row, read = false, nil, nil, nil, nil, nil, false
     for _, w in ipairs(works_of(kind)) do
         row = row or w
-        up = up or w.up == true
+        up, read = up or w.up == true, read or w.up ~= nil or w.taken_down ~= nil
         box, sent, inside, hiders = box or w.box, sent or w.in_use, inside or w.inside, hiders or w.hiders
     end
     local t = now()
+    if not read then up = s.up == true end                    -- (0.117) a bridge that can't be read has not come down
     s.up = up
     if not s.gone_at then s.inside, s.hiders = inside, hiders end      -- (0.116: the danger gone, they may leave: no word on the refuge)
     if sent and not s.sent_at then s.sent_at = t end
     if up and after and not s.up_at then s.up_at = t end
     if s.gone_at and not up and not s.down_at then s.down_at = t end
     if up then s.down_at = nil end
-    local n = cut(box, T)
+    local n = cut(box, T, kind == 'refuge' and 2 or nil)
     s.cut = n
     s.cut_most = math.max(s.cut_most or 0, n)
     s.cut_since = n > 0 and (s.cut_since or t) or nil
@@ -568,7 +593,7 @@ local function out_of(box, T)
     local folk, kept = {}, try(T.kept_now) or {}
     for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
         local p = at(u)
-        p.armed = ready(u)
+        p.armed, p.hides = ready(u), u.military.squad_id == -1
         if not kept[u.id] and not in_box(box, p) then table.insert(folk, p) end
     end
     return folk
@@ -613,9 +638,23 @@ end
 -- (0.116) The squads stand before that very bridge while the refuge is in use (planner_shelter _refuge_choke), so a place 12
 -- tiles from every one of them may never come: after EASE_AFTER ticks of waiting a soldier may be MEN_MIN near, a civilian never.
 PRESS_MIN, WAIT_MAX = 7, 2400
+-- (0.117) measured from the bridge itself, as its watcher does: two tiles behind the mouth, so a beast twelve from the mouth stood fourteen from it
+local function bridge_of(run)
+    local m, b = run.mouth, run.box
+    local x, y = math.max(b.x1, math.min(b.x2, m.x)), math.max(b.y1, math.min(b.y2, m.y))
+    local function toward(a, c) return c > a and 1 or c < a and -1 or 0 end
+    return {x = x + toward(x, m.x), y = y + toward(y, m.y), z = m.z}
+end
+-- one who hides is about to walk in, nearer to it than the beast: the bridge waits for him, rightly (ai-defence-works refuge_wants)
+local function let_in(run, d, folk)
+    for _, c in ipairs(folk) do
+        if c.hides and c.z == run.mouth.z and dist(c, bridge_of(run)) <= 6 and dist(c, bridge_of(run)) + 1 < d then return true end
+    end
+    return false
+end
 EASE_AFTER, MEN_MIN = 600, 6
 local function press_spot(run, folk)
-    local SP, T, m, ig = reqscript('ai-spawn'), run.T, run.mouth, run.T.interior_group()
+    local SP, T, m, ig = reqscript('ai-spawn'), run.T, bridge_of(run), run.T.interior_group()
     local most = try(function() return reqscript('ai-defence-works').NEAR_BRIDGE end) or 12
     run.close = most
     for r = most, PRESS_MIN + 1, -1 do
@@ -628,17 +667,22 @@ local function press_spot(run, folk)
     end
 end
 local function press(run, s, foe, folk, dt)
-    local d = dist(at(foe), run.mouth)
-    run.ease = (s.waited or 0) >= EASE_AFTER and OFF_MIN - MEN_MIN or 0
+    local d = dist(at(foe), bridge_of(run))
+    run.ease = (run.waits or 0) >= EASE_AFTER and OFF_MIN - MEN_MIN or 0
     local close = s.pressed_at and d >= PRESS_MIN and d <= run.close and not in_box(run.box, at(foe))
-    if close then
+    if close and let_in(run, d, folk) then
+        if not s.up_at then s.waited = math.min(WAIT_MAX, (s.waited or 0) + dt) end
+    elseif close then
         s.near_ticks = (s.near_ticks or 0) + dt
-        if nearest(at(foe), folk, run.ease) >= OFF_MIN then return true end
     end
+    if close and nearest(at(foe), folk, run.ease) >= OFF_MIN then return true end
     local q = press_spot(run, folk)
     if not q or not dfhack.units.teleport(foe, xyz2pos(q.x, q.y, q.z)) then
         -- (0.115 review: not while it was close enough, nor with all who hide in: the bridge had its reason then)
-        if not close and not (s.inside and s.hiders and s.inside >= s.hiders) then s.waited = math.min(WAIT_MAX, (s.waited or 0) + dt) end
+        if not close and not (s.inside and s.hiders and s.inside >= s.hiders) then
+            run.waits = (run.waits or 0) + dt
+            if not s.up_at then s.waited = math.min(WAIT_MAX, (s.waited or 0) + dt) end
+        end
         return false
     end
     s.pressed_at, s.pressed = s.pressed_at or now(), (s.pressed or 0) + 1
@@ -647,7 +691,8 @@ end
 local function keep_off(run, s, foe, dt)
     if try(function() return #foe.body.wounds > 0 end) then try(function() reqscript('full-heal').heal(foe, false) end) end
     local p, folk = at(foe), out_of(run.box, run.T)
-    if s.inside_at and not s.up_at and now() - s.inside_at >= PRESS and press(run, s, foe, folk, dt) then return end
+    -- (0.117) down again too (let down for one who came late): kept FAR_MIN away from then on, the beast gave it no reason to go up once more
+    if s.down_from and now() - s.down_from >= PRESS and press(run, s, foe, folk, dt) then return end
     local near = nearest(p, folk)
     local strayed = s.inside_at and (run.T.outside(p) == true or try(run.T.gates().inside_fort, p) == false or not s.up and dist(p, run.mouth) < FAR_MIN)
     if near >= OFF_MIN and not strayed or run.sought and now() - run.sought < 100 then return end
@@ -707,7 +752,14 @@ function look_refuge(run, s)
         table.insert(s.days, {tick = t, drink = w.drink, want_drink = w.want_drink, meals = w.meals, want_meals = w.want_meals,
                               inside = w.inside, hiders = w.hiders, up = w.up == true, empty = w.empty})
     end
-    if s.gone_at then return end
+    if s.gone_at then
+        -- (0.117) another danger inside keeps it up rightly
+        if s.up and try(function()
+            for _, v in ipairs(reqscript('ai-defence-works').GAME.dangers()) do if v.inside then return true end end
+        end) then s.other_at = t end
+        return
+    end
+    s.down_from = s.inside_at and not s.up and (s.down_from or (s.up_at and t or s.inside_at)) or nil
     -- (0.116) the most who were in at once with the beast about; and the shelter drawn wider than the hall while it is the pick
     if s.sent_at and not s.up_at then
         if (s.inside or 0) > (s.in_most or 0) then s.in_most, s.in_most_at, s.in_most_of = s.inside, t, s.hiders end

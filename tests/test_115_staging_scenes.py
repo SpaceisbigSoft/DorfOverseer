@@ -203,6 +203,8 @@ def refuge_run(up_when_close: bool):
     s, r, beast = borrow("test_113_refscene_refuge")["staged"]()
     w = s.X.works[1]
     w.inside, w.hiders = 7, 8                            # (44 of 47 in: three still out, no danger near the bridge)
+    for m in s.g.men:
+        m.pos.x = m.pos.x if m.pos.x <= 14 else 60       # (0.117: far off: one before the bridge itself is waited for)
     near = []
     for _i in range(110):
         s.W.run(25)

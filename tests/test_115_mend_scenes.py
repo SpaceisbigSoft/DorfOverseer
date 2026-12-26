@@ -118,6 +118,8 @@ def _():
     comes_done = []
 
     def comes(men, beast, t):
+        if not comes_done:
+            about(men, False)                            # (0.117: none before the bridge itself: it waits for such a one)
         if (t.get("near_ticks") or 0) > 200 and not comes_done:
             men[0].pos.x, men[0].pos.y = beast.pos.x + 3, beast.pos.y
             comes_done.append(1)

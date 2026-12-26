@@ -599,6 +599,7 @@ class Play:
     check_for: tuple = ()                        # the rest of the batch: asked in this one's game, all on the same save
     staging: dict | None = None
     places: dict = {}                            # (0.115) {"line": "x,y,z"}: built there, by the bench's own order (scenario_gauntlet check)
+    loads: dict | None = None
     more_facts: dict = {}                        # (0.110) {"how": True}: how it was met is counted too (run --how)
 
     def facts(self, units=()) -> dict | None:
@@ -622,6 +623,8 @@ class Play:
                 raise Void(f"no facts from the game for {BLIND_S} s ({self.last_error})")
             return None
         self.good_at = now
+        if (self.sc.get("when") or {}).get("ready") == "refuge" and isinstance(f.get("refuge"), dict) and isinstance(f["refuge"].get("loads"), dict):
+            self.loads = f["refuge"]["loads"]        # (0.117) told beside the verdict, whichever it is
         if f.get("halted") is not False:
             raise Void("the AI was halted during the run")
         t = abs_tick(f)
@@ -662,11 +665,14 @@ class Play:
                     at = when["ready"] in self.places
                     by_hand = when.get("hurry") == "refuge_stores" and gone < 2 or at and (gone < 2 or getattr(self, "seeking", False))      # (0.113: what the haulers left is being carried in)
                     if d.get("state") == "stuck" and not by_hand:        # (0.112) it says itself that waiting is no use
-                        raise (Failed if d.get("fail") is True else Void)(
+                        # (0.117) filled by the bench's own hand: what it left empty is no fault of the haulers
+                        raise (Failed if d.get("fail") is True and when.get("hurry") != "refuge_stores" else Void)(
                             f"the {when['ready']} was given up after {gone:.0f} days: {str(d.get('why') or d.get('stage'))[:400]}")
                     if d.get("why") and d["why"] != getattr(self, "why_told", None) and gone >= getattr(self, "why_at", 0):
                         self.why_told, self.why_at = d["why"], gone + 1       # (0.113) what it still lacks, day by day
                         self.log(f"  day {gone:.1f}, {when['ready']} waits: {str(d['why'])[:300]}")
+                        if scenario_scenes.loads_words(d.get("loads")):
+                            self.log(f"    {scenario_scenes.loads_words(d['loads'])}")
                     if gone > (min(when["days"], ELSEWHERE_DAYS) if at else when["days"]):
                         told = [str(d[k]) for k in ("state", "stage", "why", "wait") if d.get(k)] or ["not read"]
                         raise Void(f"the {when['ready']} was not ready in {when['days']} days ({', '.join(told)}): nothing was tested")
@@ -892,6 +898,9 @@ class Play:
         out["minutes"] = round((self.clock() - began) / 60, 1)
         if self.staging:
             out["staging"] = self.staging
+        scenario_scenes.tell_loads(out, self)
+        if tr is not None and isinstance(tr.last.get("scene"), dict):
+            out["scene_facts"] = tr.last["scene"]
         if self.first_tick is not None and self.tick is not None:
             out["game_days"] = round((self.tick - self.first_tick) / DAY, 2)        # (the wait for its moment too)
         if tr is not None:
