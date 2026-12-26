@@ -68,7 +68,7 @@ end
 
 function set_switches(t, dry_run)
     local d = {}
-    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open', 'apart', 'plug', 'plugwells', 'cut', 'cutlids', 'lids'}) do
+    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open', 'apart', 'plug', 'plugwells', 'cut', 'cutlids', 'lids', 'lost'}) do
         if type(t) == 'table' and t[k] == false then d[k] = false end
     end
     if type(t) == 'table' and t.apart == true then d.apart = true end

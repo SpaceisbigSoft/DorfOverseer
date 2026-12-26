@@ -286,7 +286,15 @@ function get_deep()
     local layers = get_layers()
     local cit_list, groups = citizen_positions()
     local out = {caverns = {}, dangers = {}, cursed = {}}
-    local scanned = deep_scan(layers, cit_list, groups)
+    -- (0.114) the caverns are held against the fort's own ground: not that of somebody lost on a sealed one's floor
+    local fort, lost = groups, nil
+    pcall(function()
+        local gids = {}
+        for gid, l in pairs(layers.by_gid) do if tostring(l.name):find('Cavern') then gids[gid] = l.name end end
+        fort, lost = reqscript('ai-cavern-scan').fort_groups(cit_list, groups, gids)
+    end)
+    fort = fort or groups
+    local scanned = deep_scan(layers, cit_list, fort)
     -- (13c) the map's blocks sorted by cavern in one pass (each cavern walked
     -- every block of the map before)
     local cave_blocks
@@ -313,7 +321,7 @@ function get_deep()
     for _, l in ipairs(layers.list) do
         if tostring(l.name):find('Cavern') then
             local row = {name = l.name, discovered = l.discovered, z_top = l.z_top, z_bottom = l.z_bottom,
-                         seen = 0, open = false}
+                         seen = 0, open = false, lost = lost and lost[l.name] or nil}
             if l.discovered and scanned and scanned[l.name] then
                 local sc = scanned[l.name]          -- (0.105.46, I6)
                 row.seen, row.open, row.open_at = sc.seen, sc.open, sc.open_at
@@ -333,7 +341,7 @@ function get_deep()
                                 if walks < 4000 then
                                     walks = walks + 1
                                     local g = dfhack.maps.getWalkableGroup({x = bx + x, y = by + y, z = bz})
-                                    if g ~= 0 and groups[g] then
+                                    if g ~= 0 and fort[g] then
                                         row.open = true
                                         row.open_at = row.open_at or {x = bx + x, y = by + y, z = bz}
                                     end
@@ -349,9 +357,10 @@ function get_deep()
             -- fort-side end for a hatch or door (lua/ai-cavern-junctions.lua: cached
             -- per cavern, a pass a game day, read in slices). Fort A's main stair
             -- met Cavern1's floor 10 levels under the old search's band: `junctions: []`
-            if row.open then
+            -- (0.114) for somebody lost below too, as before: a wall of ours that shut them out comes down there
+            if row.open or row.lost then
                 pcall(function()
-                    row.junctions, row.openings = reqscript('ai-cavern-junctions').find(row, groups, cit_list,
+                    row.junctions, row.openings = reqscript('ai-cavern-junctions').find(row, row.open and fort or groups, cit_list,
                         tostring(deep_key(layers) or '?'), abs_tick())
                 end)
             end
