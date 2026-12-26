@@ -555,7 +555,9 @@ def note_construct(p, r: dict, state: dict, memory, now: int) -> None:
             c.setdefault("sealed_refused", {})[spot] = now
     elif t == "floor_rooms" and a.get("project_id") is not None:
         pid = str(a["project_id"])
-        if ok is True or r.get("nothing_to_do"):
+        if ok is True and isinstance(r.get("left"), int) and r["left"] > 0 and r.get("floors"):
+            _d(c.get("floor_tries")).pop(pid, None)       # (0.118) 60 tiles a call: the rest of a bigger hall never came
+        elif ok is True or r.get("nothing_to_do"):
             fl = [x for x in _l(c.get("floored")) if str(x) != pid]
             c["floored"] = (fl + [pid])[-200:]
             _d(c.get("floor_tries")).pop(pid, None)

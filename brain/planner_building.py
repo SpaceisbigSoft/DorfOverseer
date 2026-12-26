@@ -344,7 +344,9 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
         # millstone: ordered at the mason's (not for a level about to be given up)
         pieces: dict[str, int] = {}
         for p in open_:
-            if int(_d(p.get("furnish")).get("days") or 0) >= cfg["shop_piece_wait_days"]:
+            # (0.118) with a door missing too it is not given up (above): its quern was never asked for again
+            if int(_d(p.get("furnish")).get("days") or 0) >= cfg["shop_piece_wait_days"] \
+                    and set(_d(_d(p.get("furnish")).get("waiting"))) <= SHOP_KINDS:
                 continue
             for shop, n in waiting_shops(p).items():
                 if shop in SHOP_PIECE_RECIPES:
@@ -547,8 +549,13 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     # (0.103.8) dwarves waiting for care with no hospital: a hospital with a
     # slot of its own (Enxah: the chief medical dwarf waited 252 days, 4
     # infected wounds, while a tomb level and a workshops level held both slots)
+    # (0.118) or with a slot free and so much to dig that no new level is begun (below): the dead, the wounded and
+    # the rest had their level with every slot taken, and none with one free
+    lb = _d(s.get("labor"))
+    from ruler_place import waiting_tiles      # (0.109.4) the ruler's tiles are dug last: they stop no level of the fort's
+    backlog = "dig" in lb and lb.get("dig", 0) - waiting_tiles(s, cfg) > max(1, lb.get("miners") or 0) * cfg["dig_backlog_per_miner"]
     if can_use("stocks") and "buildings" not in s["_errors"] and "locations" not in s["_errors"] \
-            and len(open_) < (pr.get("max_open") or 2) + 2 and len(open_) >= (pr.get("max_open") or 2):
+            and len(open_) < (pr.get("max_open") or 2) + 2 and (len(open_) >= (pr.get("max_open") or 2) or backlog):
         waiting = care_waiting(s)
         cit = max(1, int(_d(s.get("dwarves")).get("total") or 0))
         locs = _d(_d(s.get("locations")).get("count"))
@@ -631,9 +638,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     if len(open_) >= (pr.get("max_open") or 2) or not can_use("stocks") or "buildings" in s["_errors"]:
         return
     kinds_open = {p.get("kind") for p in open_}
-    lb = _d(s.get("labor"))
-    from ruler_place import waiting_tiles      # (0.109.4) the ruler's tiles are dug last: they stop no level of the fort's
-    if "dig" in lb and lb.get("dig", 0) - waiting_tiles(s, cfg) > max(1, lb.get("miners") or 0) * cfg["dig_backlog_per_miner"]:
+    if backlog:
         notes.append(f"no new level yet: {lb['dig']} tile(s) wait to be dug by {lb.get('miners') or 0} miner(s)")
         return
     b = s["buildings"]

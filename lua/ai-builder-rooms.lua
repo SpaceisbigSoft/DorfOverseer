@@ -163,11 +163,14 @@ function floor_soil_rooms(project_id, dry_run)
     local placed = stat(stats, 'build_designated')
     if not dry_run then
         p.soil_floors = type(p.soil_floors) == 'table' and p.soil_floors or {}
-        for _, t in ipairs(tiles) do table.insert(p.soil_floors, t.x .. ',' .. t.y) end
+        -- (0.118) those the game took alone: Quickfort skips a tile it can't build on and takes the rest
+        for _, t in ipairs(tiles) do
+            if placed >= #tiles or building_at(t.x, t.y, t.z) then table.insert(p.soil_floors, t.x .. ',' .. t.y) end
+        end
         save_projects(data, true)
     end
     return {ok = true, project_id = p.id, kind = p.kind, floors = placed, tiles = total,
-            left = math.max(0, total - #tiles), elevation = ez(p.z), blocks_needed = #tiles,
+            left = math.max(0, total - placed), elevation = ez(p.z), blocks_needed = #tiles,
             dry_run = dry_run or nil}
 end
 
@@ -837,7 +840,8 @@ function place_slabs(max, dry_run)
     if #spots == 0 then return {ok = false, rejected = true, error = 'no free floor beside a wall in a tomb, meeting or dining hall'} end
     local ghosts = ghost_hfs()
     local placed, used, last, unreached = {}, {}, nil, 0
-    for i = 1, n do
+    for i = 1, #slabs do        -- (0.118) n of them put up, not the first n looked at: five out of reach held all the others back
+        if #placed >= n then break end
         local it = slabs[i]
         -- (r1g8) only a spot the slab can be carried to (F: the floor-2
         -- tombs walled off from the fort): else the job drops the slab
