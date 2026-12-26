@@ -566,6 +566,19 @@ end
 -- helmets, 52 pig tails lay there all the while, and the wine stayed 90% of one kind. The plants are looked through (11 ms
 -- in fort B) only for a brew nobody named, at most each STAND_EVERY ticks; none found: a day's rest.
 STAND_DAYS, STAND_EVERY = 7, 300
+-- Not with an alarm on (a plant outside is out of the brewers' reach then), nor with less drink a dwarf than the brain's
+-- farms_brew_line: whatever plant is nearest then.
+STAND_DRINKS = 5
+local function stand_waits()
+    local ok, yes = pcall(function() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end)
+    if ok and yes then return true end
+    local okd, thin = pcall(function()
+        local n = 0
+        for _, it in ipairs(df.global.world.items.other.DRINK) do n = n + it:getStackSize() end
+        return n < STAND_DRINKS * #dfhack.units.getCitizens(true)
+    end)
+    return okd and thin
+end
 function stand_named()
     local W, t = state().stand, now_tick()
     if not W then return 0 end
@@ -580,6 +593,7 @@ function stand_named()
         if open then break end
     end
     if not open then return 0 end
+    if stand_waits() then W.next = t + STAND_EVERY return 0 end
     local rows, named, max = brew_choice(true)
     local n = name_brews(rows, named, max, false).named
     W.n, W.next = (W.n or 0) + n, t + (n > 0 and STAND_EVERY or 1200)

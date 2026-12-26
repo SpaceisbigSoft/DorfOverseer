@@ -41,10 +41,15 @@ def _jobs_left(o: dict, s: dict, cfg: dict) -> int:
     11 shields on order and no iron. Their claim held the smelting of the very ore they waited for until they were taken off.)"""
     from order_check import _gross, order_needs
     r, left = o.get("recipe"), max(0, _int(o.get("amount_left")) or 0)
+    if r == "smelt_ore" and not _int(_d(o.get("jobs")).get("working")):          # (no ore of it left: the same)
+        by, ore = _d(s.get("industry")).get("ore_stock_by"), str(o.get("material") or "").split(":")[-1]
+        return min(left, _int(_d(_d(by).get(ore)).get("n")) or 0) if ore and by is not None else left
     need = ("bars:IRON", 1) if r in ("pig_iron", "steel") else order_needs(r, {"material": o.get("material")}, cfg)["input"]
     if not need or not str(need[0]).startswith("bars") or _int(_d(o.get("jobs")).get("working")):
         return left
     have = _gross(need[0], s)
+    if have is not None and r == "steel":                                        # (a bar of each)
+        have = min(have, _int(_d(_d(s.get("military")).get("gear")).get("pig_iron")) or 0)
     return left if have is None else min(left, have // max(1, need[1]))
 
 

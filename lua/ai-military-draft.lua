@@ -609,7 +609,7 @@ function trim(count, dry_run, txt, veterans, longing, opts)
                     local u = hf and df.unit.find(hf.unit_id)
                     local longs = u and wants_fight(u) or false
                     if longs and not (veterans and longing) then why['longing to train'] = true end
-                    if u and glass[u.id] then why['kept from a glassmaker\'s mood'] = true u = nil end
+                    if u and glass[u.id] and not opts.vets_last then why['kept from a glassmaker\'s mood'] = true u = nil end
                     if u and dfhack.units.isCitizen(u) and (not longs or veterans and longing) then
                         local combat, best = 0, 0
                         for _, sk in ipairs(u.status.current_soul and u.status.current_soul.skills or {}) do
@@ -634,6 +634,8 @@ function trim(count, dry_run, txt, veterans, longing, opts)
         for i = opts.vets_last and 0 or #list, 1, -1 do if keep[list[i].u.id] then why['veterans'] = true table.remove(list, i) end end
     end
     table.sort(list, function(a, b)
+        -- (0.117) too few workers and only veterans left: a glassmaker too, the last of all
+        if (glass[a.u.id] or false) ~= (glass[b.u.id] or false) then return not glass[a.u.id] end
         if (keep[a.u.id] or false) ~= (keep[b.u.id] or false) then return not keep[a.u.id] end
         if opts.first and (a.squad == opts.first) ~= (b.squad == opts.first) then return a.squad == opts.first end
         if opts.vets_last and keep[a.u.id] and a.combat ~= b.combat then return a.combat < b.combat end
