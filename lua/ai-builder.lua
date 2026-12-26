@@ -309,6 +309,71 @@ function anchor_of(p)
     return p.anchor or p.stair
 end
 
+-- (0.114) A food pile cost 1.4 to 4.9 s of standstill each (17 of them in four games, 25 Dec; a wood or stone pile: nothing one
+-- can measure). DFHack 53.17-r1's stockpiles plugin, OrganicMatLookup.cpp food_mat_by_idx, copies the game's whole table
+-- of organic materials for EVERY entry of the food lists (the meats alone are 14,800 in fort B), and quickfort's `f`
+-- asks it to switch all of them on (place.lua configure_stockpile: 'library/cat_food', mode enable). While a blueprint
+-- of piles runs, that one request is answered here: the same lists, as long as the game's own, every entry on. Any
+-- other request, and anything that doesn't read right after, goes to DFHack as before. FOOD_FAST = false: the old way.
+FOOD_FAST = true
+FOOD_FILLED = FOOD_FILLED or {n = 0, ms = 0, old = 0}        -- for the report's `speed` section
+-- each food list and its kind in raws.mat_table (StockpileSerializer.cpp food_map)
+FOOD_LISTS = {meat = 'Meat', fish = 'Fish', unprepared_fish = 'UnpreparedFish', egg = 'Eggs', plants = 'Plants',
+              drink_plant = 'PlantDrink', drink_animal = 'CreatureDrink', cheese_plant = 'PlantCheese',
+              cheese_animal = 'CreatureCheese', seeds = 'Seed', leaves = 'PlantGrowth', powder_plant = 'PlantPowder',
+              powder_creature = 'CreaturePowder', glob = 'Glob', liquid_plant = 'PlantLiquid',
+              liquid_animal = 'CreatureLiquid', liquid_misc = 'MiscLiquid', glob_paste = 'Paste', glob_pressed = 'Pressed'}
+
+-- every food on for this pile; false when it could not be done, or does not read back right
+function fill_food(sp)
+    local ok, right = pcall(function()
+        local f, types = sp.settings.food, df.global.world.raws.mat_table.organic_types
+        local function on(v) return v == true or v == 1 end
+        local lens = {}
+        for list, kind in pairs(FOOD_LISTS) do          -- all of them known before anything is written
+            local cat = df.organic_mat_category[kind]
+            if type(cat) ~= 'number' or f[list] == nil then return false end
+            lens[list] = #types[cat]
+        end
+        for list, n in pairs(lens) do
+            local v = f[list]
+            if #v ~= n then v:resize(n) end
+            if n > 0 then
+                local yes = type(v[0]) == 'number' and 1 or true          -- (these lists read as 0/1)
+                for i = 0, n - 1 do v[i] = yes end
+                if not on(v[0]) or not on(v[n - 1]) then return false end
+            end
+        end
+        f.prepared_meals = type(f.prepared_meals) == 'number' and 1 or true
+        sp.settings.flags.food = true
+        return on(f.prepared_meals) and sp.settings.flags.food == true
+    end)
+    return ok and right == true
+end
+
+-- fn() run with DFHack's `import_settings` answered by fill_food for a new pile of every food
+function with_fast_food(fn)
+    local okr, plug = pcall(require, 'plugins.stockpiles')
+    local old = okr and type(plug) == 'table' and rawget(plug, 'import_settings')
+    if not FOOD_FAST or type(old) ~= 'function' then return fn() end
+    plug.import_settings = function(name, opts)
+        if name == 'library/cat_food' and type(opts) == 'table' and opts.id and opts.mode == 'enable' and #(opts.filters or {}) == 0 then
+            local t0 = os.clock()
+            local sp = df.building.find(opts.id)
+            if sp and fill_food(sp) then
+                FOOD_FILLED.n, FOOD_FILLED.ms = FOOD_FILLED.n + 1, FOOD_FILLED.ms + (os.clock() - t0) * 1000
+                return
+            end
+            FOOD_FILLED.old = FOOD_FILLED.old + 1
+        end
+        return old(name, opts)
+    end
+    local ok, out = pcall(fn)
+    plug.import_settings = old
+    if not ok then error(out, 0) end
+    return out
+end
+
 -- Quickfort, through its API.
 -- (0.105.40b) Every dig blueprint the AI runs passes the dig guard (ai-util
 -- dig_forbidden): raw adamantine, the spire, the underworld and the tiles
@@ -349,8 +414,12 @@ function quickfort_apply(mode, cells, z, ax, ay, command, dry_run)
             cave_why = 'the cave-in check could not run: ' .. tostring(d4):sub(1, 120)   -- (0.105.48, A3 15) recorded
         end
     end
-    local stats = qf.apply_blueprint{mode = mode, command = command or 'run', dry_run = dry_run,
-                                     data = data, pos = {x = ax, y = ay, z = 0}}
+    local function run()
+        return qf.apply_blueprint{mode = mode, command = command or 'run', dry_run = dry_run,
+                                  data = data, pos = {x = ax, y = ay, z = 0}}
+    end
+    local stats
+    if mode == 'place' and not dry_run then stats = with_fast_food(run) else stats = run() end      -- (0.114)
     if cave_why and not cave_ins and type(stats) == 'table' then
         pcall(function() stats.dig_guard_error = cave_why end)
     end

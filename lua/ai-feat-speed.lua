@@ -26,6 +26,15 @@ function speed_section()
     for _, p in ipairs(U.PACE or {}) do
         pcall(function() out.pace[p[1] .. '.' .. p[2]] = (p[1] == 'ai-util' and U or reqscript(p[1]))[p[2]] end)
     end
+    -- (0.114) food piles filled the short way since the last full report, their ms, and how many went DFHack's slow way
+    pcall(function()
+        local B = reqscript('ai-builder')
+        local p = B.FOOD_FILLED
+        if p.n + p.old > 0 then
+            out.food_piles, out.food_pile_ms, out.food_piles_slow = p.n, math.floor(p.ms + 0.5), p.old
+            B.FOOD_FILLED = {n = 0, ms = 0, old = 0}
+        end
+    end)
     pcall(function() out.lua_kb = math.floor(collectgarbage('count') + 0.5) end)
     return out
 end

@@ -1048,8 +1048,8 @@ def _():
     _G.xyz2pos = _G.xyz2pos or function(x, y, z) return {x = x, y = y, z = z} end
     env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
     dfhack.maps.getTileSize = function() return 20, 20, 10 end
-    dfhack.maps.getTileFlags = function(p) return tiles[key(p.x, p.y, p.z)] end
-    dfhack.maps.getTileType = function(p) local t = tiles[key(p.x, p.y, p.z)] return t and t.tt end
+    dfhack.maps.getTileFlags = function(x, y, z) if type(x) == 'table' then x, y, z = x.x, x.y, x.z end return tiles[key(x, y, z)] end
+    dfhack.maps.getTileType = function(x, y, z) local t = tiles[key(x, y, z)] return t and t.tt end
     local r = env.act_restrict_water({levels = {5}, x = 10, y = 10, radius = 5})
     return {ok = r.ok, marked = r.marked, seen = r.water_tiles, a = tiles[key(10, 10, 6)].traffic,
             b = tiles[key(11, 10, 6)].traffic, c = tiles[key(12, 10, 6)].traffic, d = tiles[key(13, 10, 6)].traffic}
@@ -1073,8 +1073,8 @@ def _():
     for x = 10, 11 do tiles[key(x, 10, 6)] = {flow_size = 0, traffic = 2, tt = 1} end
     env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
     dfhack.maps.getTileSize = function() return 20, 20, 10 end
-    dfhack.maps.getTileFlags = function(p) return tiles[key(p.x, p.y, p.z)] end
-    dfhack.maps.getTileType = function(p) local t = tiles[key(p.x, p.y, p.z)] return t and t.tt end
+    dfhack.maps.getTileFlags = function(x, y, z) if type(x) == 'table' then x, y, z = x.x, x.y, x.z end return tiles[key(x, y, z)] end
+    dfhack.maps.getTileType = function(x, y, z) local t = tiles[key(x, y, z)] return t and t.tt end
     local real = env.reqscript
     env.reqscript = function(name)
         if name == 'ai-traffic' then

@@ -33,7 +33,7 @@ function act_restrict_water(a)
     end
     local sx, sy, sz = dfhack.maps.getTileSize()
     local marked, seen = 0, 0
-    local frozen = df.tiletype_material.FROZEN_LIQUID
+    local frozen, icy = df.tiletype_material.FROZEN_LIQUID, {}
     local memo = {}
     local function ai_painted(x, y, z)
         local ok, v = pcall(function() return reqscript('ai-traffic').ai_value(x, y, z, memo) end)
@@ -43,12 +43,15 @@ function act_restrict_water(a)
     -- (0.105.33) one protected call a row, not one closure a tile (~87k a call)
     local function row(y, z)
         for x = x0, x1 do
-            local pos = xyz2pos(x, y, z)
-            local d = dfhack.maps.getTileFlags(pos)
+            -- (0.114) no table made for each of up to 232,000 tiles, and each kind of tile looked up once
+            local d = dfhack.maps.getTileFlags(x, y, z)
             local wet = d and d.flow_size > 0 and not d.liquid_type
             if d and not wet then
-                local tt = dfhack.maps.getTileType(pos)
-                wet = tt and df.tiletype.attrs[tt].material == frozen
+                local tt = dfhack.maps.getTileType(x, y, z)
+                if tt then
+                    wet = icy[tt]
+                    if wet == nil then wet = df.tiletype.attrs[tt].material == frozen; icy[tt] = wet end
+                end
             end
             if wet then
                 seen = seen + 1
