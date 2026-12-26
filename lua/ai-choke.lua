@@ -175,6 +175,14 @@ function GAME.folk(at)
     for _, u in ipairs(U().citizens(true)) do if at[key(u.pos.x, u.pos.y, u.pos.z)] then n = n + 1 end end
     return n
 end
+-- (0.117) soldiers who shoot, on the gallery's own tiles
+function GAME.gunners(at)
+    local n, M = 0, reqscript('ai-feat-muster')
+    for _, u in ipairs(U().citizens(true)) do
+        if u.military.squad_id ~= -1 and at[key(u.pos.x, u.pos.y, u.pos.z)] and M.soldier_state(u).ranged == true then n = n + 1 end
+    end
+    return n
+end
 -- can it hurt through a fortification? nil: not read
 function GAME.breathes(id)
     local u = df.unit.find(id)
@@ -233,6 +241,7 @@ local function up(way) return try(GAME.barrier, way) == true end
 local function let_down(d, way, st)
     if not d.hatch then return true end
     if type(way) ~= 'table' or type(way.plan) ~= 'table' or not d.site then d.hatch = nil; return true end
+    if d.way ~= way.started then d.hatch = nil; return true end      -- (0.117: another way's hatch is not ours to pull)
     if st.hatch_closed or (way.open_for and not up(way)) then d.hatch = nil; return true end      -- (shut, or the way's own job's now)
     if try(GAME.folk, where(d.site, way)) ~= 0 then return false end
     if not GAME.pull(way) then return false end
@@ -391,5 +400,10 @@ function report()
                  asked_ticks = d.hatch and GAME.tick() - (tonumber(d.hatch.tick) or 0) or nil,
                  inside = try(GAME.folk, where(d.site, way))}
     if job.stage == 'ready' then out.target, out.unsafe = target(way) end
+    if d.hatch and d.hatch.why == 'fight' then
+        local at = {}
+        for _, c in ipairs(p.gallery) do at[key(c.x, c.y, c.z)] = true end
+        out.manned = try(GAME.gunners, at)
+    end
     return out
 end

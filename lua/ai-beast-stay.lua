@@ -120,12 +120,25 @@ local function drop_path(u)
     end)
 end
 
+-- (0.117) DFHack's teleport refuses a unit that stands on a tile nobody has seen, or goes to one (Units.cpp, 53.17-r1): a cavern
+-- beast that had walked into the dark was never put back (the seventh game: ten tries, "could not be put back" each time)
+local function move(u, t)
+    local dark = {}
+    for _, p in ipairs({u.pos, t}) do
+        local f = try(function() return dfhack.maps.getTileFlags(p.x, p.y, p.z) end)
+        if f and f.hidden then f.hidden = false; table.insert(dark, f) end
+    end
+    local ok = try(dfhack.units.teleport, u, xyz2pos(t.x, t.y, t.z))
+    for _, f in ipairs(dark) do f.hidden = true end
+    return ok
+end
+
 local function put_back(u, r)
     local at = r.home
     if not at then return false end
     local spots = try(function() return reqscript('ai-spawn').spawn_tiles(at, 3) end) or {}
     for _, t in ipairs({spots[1] or at, spots[2]}) do
-        if try(dfhack.units.teleport, u, xyz2pos(t.x, t.y, t.z)) then return true end
+        if move(u, t) then return true end
     end
     return false
 end

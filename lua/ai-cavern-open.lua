@@ -271,9 +271,14 @@ end
 function bench()
     local C = CW()
     local d = U().site_get(C.SITE_KEY, {})
-    if type(d) ~= 'table' or type(d.plan) ~= 'table' then return {state = 'none', why = type(d) == 'table' and d.refused and d.refused.why or nil} end
+    if type(d) ~= 'table' or type(d.plan) ~= 'table' then
+        local no = type(d) == 'table' and d.refused or nil
+        if not no then return {state = 'none'} end
+        return {state = 'refused', why = no.why, retry_ticks = math.max(0, C.REFUSED_RETRY - (now() - (tonumber(no.tick) or 0)))}
+    end
     local st = C.status(d)
     local held = st.bridge and st.bridge_linked
-    return {state = st.state == 'ready' and not held and 'no drawbridge' or st.state, shut = st.closed == true,
-            beyond = C.beyond(d, st.closed == true).n}
+    -- (0.117) its hatch alone open for the gallery, the Drop's builders or one shut in on the stair: the raised drawbridge shuts it
+    local shut = st.closed == true or (held and st.bridge_up) == true
+    return {state = st.state == 'ready' and not held and 'no drawbridge' or st.state, shut = shut, beyond = C.beyond(d, shut).n}
 end

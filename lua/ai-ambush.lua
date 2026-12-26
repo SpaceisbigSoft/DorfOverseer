@@ -500,7 +500,7 @@ function beat(S)
         d = GAME.load()
         local w, open = look(d.site), 0
         for _, c in ipairs(D().parts(d.site).lids) do if g.planned(c) then open = open + 1 end end
-        if w.ok and w.room == 0 and open == 0 or t - d.lidded >= LID_DAYS * DAY then d.lidded = nil; GAME.save(d) end
+        if w.ok and w.room == 0 and (open == 0 or t - d.lidded >= LID_DAYS * DAY) then d.lidded = nil; GAME.save(d) end
         return d.lidded and FAR_BEAT or nil
     end
     if not a then return nil end

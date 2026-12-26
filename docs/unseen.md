@@ -21,10 +21,10 @@ one first contact. `stranded`, `beast_cavern`: void (staging, mended in 0.113). 
 | Game | `--dangers` | Shows | About |
 | --- | --- | --- | --- |
 | 1 | `breach thief_night stranded ambush beast_surface beast_cavern birds raid20 vampire keeper_killed way_back` | a hole found and closed; a thief at night; six dangers no gauntlet has played; the vampire's cell; the way back | 45-60 min |
-| 2 | `cavern_open beast_choke beast_drop` | the cavern way finished and shut; the archers' gallery; the falling slab (its works hurried on by the scene) | 45 min |
+| 2 | `cavern_open beast_choke beast_bait` (0.117: the Drop never with the gallery: a way's one tunnel takes one of them) | the cavern way finished and shut; the archers' gallery; the bait room (all hurried on by the scene, the squads kept in) | 20-35 min |
 | 3 | `refuge refuge_stocked line --together` | the refuge filled by the haulers, filled by hand, the second line; all dug and built at once by the scene | 25 min |
 | 4 | `reserve reserve_destroyer reserve_low`, then `reserve_beasts` in a game of its own (Rules "open caverns" not "never") | the water reserve | 60 min, 35 min |
-| 5 | `beast_bait`, then `beast_ambush`, a game each (both draw the same beast) | the bait room; the fall in the ambush | 30 min, 45 min |
+| 5 | `beast_drop beast_ambush` (0.117: one game; never the bait room with the ambush: both draw the same beast) | the falling slab in the cavern way; the fall in the pit outside | 20-35 min |
 | 6 | `caravan mood were_inside thirst siege` | what takes a season | 75 min |
 | 7 | `ground --armies 8` | DF's own armies, a save and a load in the middle | a night |
 | 8 | `tools\launch\Start a night of tests.bat` (0.117, docs/night-plan-0117.json): thirteen `long` jobs in four games, copies of fort B | what a `long` can show of the tables below: as shipped for a year; thirteen switches on trial; five fort types. The replay of B's reports of 26 Dec says the grand plan, the mist and the water reserve are asked for there; the drop, the choke, the magma and the pump are not | a night |

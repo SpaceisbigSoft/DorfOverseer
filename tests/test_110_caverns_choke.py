@@ -331,8 +331,8 @@ def _():
             got = SD.judge(tr, {"cycles": 5, "errors": 0, "restarts": 0}, final=i == sc["days"] * 4)
             if got:
                 return got
-    down = {"hatch": True, "hatch_for": "fight", "inside": 4, "target": {"id": 900}}
-    assert judged(down, lambda d: {"dead": d > 3})[0] == "pass"
+    down = {"hatch": True, "hatch_for": "fight", "inside": 4, "manned": 4, "target": {"id": 900}}
+    assert judged(down, lambda d: {"dead": d > 3, "ended_by": "archer", "ended_of": "SHOT"})[0] == "pass"
     assert judged({}, lambda d: {"dead": d > 3})[0] == "void"
     assert judged(down, lambda d: {"active": d < 3})[0] == "void"
     assert judged({"target": {"id": 900}, "unsafe": "it may web"}, lambda d: {})[0] == "void"

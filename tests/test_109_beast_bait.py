@@ -446,7 +446,7 @@ def _():
     assert "not ready in 60 days (building, traps)" in r["reasons"][0] and r.get("staged") is None, r["reasons"]
     r = SF.play("beast_bait", "pass", log=quiet)
     assert "caught in the bait room" in [e["what"] for e in r["timeline"]]
-    assert ST.estimate("beast_bait", SD.SCENARIOS["beast_bait"], None, [])[0] > 14
+    assert ST.estimate("beast_bait", SD.SCENARIOS["beast_bait"], None, [])[0] > 5      # (0.117: hurried on; 14 and more until then)
 
 
 def judged(rows, days=10):
@@ -518,7 +518,12 @@ def _():
         cfg = dict(PLANNER_CONFIG)
         assert SB.run_config(tmp, cfg) == {} and SB.run_config(None, cfg) == {} and cfg == PLANNER_CONFIG
         (Path(tmp) / SB.RUN_CONFIG).write_text(json.dumps(SD.SCENARIOS["beast_bait"]["config"]))
-        SB.run_config(tmp, cfg)
+        import digest
+        real = digest._normalize
+        try:
+            SB.run_config(tmp, cfg)
+        finally:
+            digest._normalize = real
         assert cfg["bait_on"] is True and PLANNER_CONFIG["bait_on"] is False
         (Path(tmp) / SB.RUN_CONFIG).write_text('{"bait_onn": true}')
         try:
@@ -528,7 +533,7 @@ def _():
             pass
     import planner  # noqa: F401  (0.111: with the features' settings, as the game's planner has them)
     for sc in SD.SCENARIOS.values():
-        assert not set(sc.get("config", {})) - set(PLANNER_CONFIG)
+        assert not {k for k in sc.get("config", {}) if not k.startswith("rules.")} - set(PLANNER_CONFIG)      # (0.117: the Rules tab's)
 
 
 # the bench's Lua over the first set's fake game (read, not imported: importing runs its tests)

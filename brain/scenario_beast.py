@@ -6,6 +6,9 @@
     beast_bait  the bait room built by the AI itself (its switch on for this copy alone), then the
                 same beast 15-25 tiles from the room's stair: does it go for the table, and is it caught
 
+(0.117) Both are dug and built at once by the scene (lua/ai-scenario-hurry.lua), the squads stay in (STAY_IN), and each has the
+other's pit off: both draw the same beast, so they never share a game.
+
 The bait rule's pass is a catch in the ROOM. Killed by the squads, or caged elsewhere: void, for
 the bait was not what did it. Still loose at the end, or killed or caged elsewhere after it broke the
 table (it had crossed every trap): a fail.
@@ -21,6 +24,9 @@ table (it had crossed every trap): a fail.
 from __future__ import annotations
 
 DAY = 1200
+# (0.117) No squad goes out at the beast: fort B's Rules tab says "attack everything", and its squads killed the staged Minotaur of
+# four games in 0.2 to 1.1 days, which is void here. The gates shut, the alarm is up: the bait is what is left to it.
+STAY_IN = {"rules.attack_policy": "never"}
 
 SCENARIOS: dict[str, dict] = {
     "beast_gate": {
@@ -32,8 +38,8 @@ SCENARIOS: dict[str, dict] = {
     "beast_bait": {
         "about": "the AI digs its bait room, then a semi-megabeast 15-25 tiles from it: caught in the room's traps "
                  "within ten days, two dead at most",
-        "stage": ("beast_surface", {"near": "bait"}), "when": {"ready": "bait", "days": 60}, "days": 10,
-        "config": {"bait_on": True, "bait_min_citizens": 7},
+        "stage": ("beast_surface", {"near": "bait"}), "when": {"ready": "bait", "days": 60, "hurry": "bait"}, "days": 10,
+        "config": {"bait_on": True, "bait_min_citizens": 7, "ambush_on": False, **STAY_IN},
         "rule": {"kind": "bait", "deaths_max": 2}},
     "beast_inside": {
         "about": "a forgotten beast whose breath kills set down in a room of the fort: a squad at a time at it, the civilians "
@@ -44,8 +50,8 @@ SCENARIOS: dict[str, dict] = {
     "beast_ambush": {
         "about": "the AI digs and arms its ambush, then a beast no trap takes 15-25 tiles from it: killed by the falling "
                  "slab within ten days, two dead at most",
-        "stage": ("beast_surface", {"near": "ambush"}), "when": {"ready": "ambush", "days": 120}, "days": 10,
-        "config": {"ambush_on": True, "ambush_min_citizens": 7},
+        "stage": ("beast_surface", {"near": "ambush"}), "when": {"ready": "ambush", "days": 60, "hurry": "ambush"}, "days": 10,
+        "config": {"ambush_on": True, "ambush_min_citizens": 7, "bait_on": False, **STAY_IN},
         "rule": {"kind": "rockfall", "deaths_max": 2}},
 }
 
@@ -60,12 +66,15 @@ def note(tr, f: dict, t: int) -> None:
         return _note_fall(tr, f)
     if tr.rule["kind"] != "bait":
         return
-    b = f.get("bait")
+    b, got = f.get("bait"), getattr(tr, "bait", None)
+    if got and got["caught"] and any(r.get("id") in tr.staged and r.get("found") is True and r.get("held") is False and r.get("dead") is False
+                                     for r in _list(f.get("staged")) if isinstance(r, dict)) and not got["loose"]:
+        got["loose"] = True                     # (0.117: caught again elsewhere is no catch of the room's)
+        tr.note("out of its cage again")
     if not isinstance(b, dict) or not b.get("state"):
         return                                  # (not read: nothing is told)
-    got = getattr(tr, "bait", None)
     if got is None:
-        got = tr.bait = {"in": False, "caught": False, "broken": False}
+        got = tr.bait = {"in": False, "caught": False, "broken": False, "loose": False}
     if set(_list(b.get("inside"))) & set(tr.staged) and not got["in"]:
         got["in"] = True
         tr.note("the beast is in the bait room")
@@ -81,6 +90,8 @@ def _bait(tr, rule: dict, final: bool):
     got = getattr(tr, "bait", None)
     if got is None:
         return ("void", ["the bait room could not be read after the staging"]) if final or tr.day() > 1 else None
+    if got["loose"]:
+        return "fail", ["caught in the bait room, but loose again"]
     if got["caught"]:
         # a day more: that it stays in the cage, and the wounded
         since = tr.now - tr.steps.get("resolved", tr.now)
@@ -134,6 +145,8 @@ def _rockfall(tr, rule: dict, final: bool):
         return ("void", ["the ambush could not be read after the staging"]) if final or tr.day() > 1 else None
     if got["killed"] and str(got["cause"] or "").replace("_", "") != "CAVEIN":
         return "void", ["the beast died as the slab fell, but the game's cause of death was not read"]
+    if got["killed"] and tr.staged_reply.get("avoids_traps") is not True:
+        return "void", ["killed by the ambush's slab, but not known to be one that avoids traps: a cage would have done"]
     if got["killed"]:
         return "pass", [f"killed by the ambush's slab by day {tr.day()}"]
     if "resolved" in tr.steps:

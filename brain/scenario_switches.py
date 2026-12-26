@@ -13,6 +13,9 @@ would test nothing. What a run played with stands in its result (`switches`) and
 from __future__ import annotations
 
 
+RULES = "rules."         # (0.117) a scene's config may name one of the Rules tab's too, for its own overseer: "rules.attack_policy"
+
+
 def names(v) -> list[str]:
     """--switches-on a b, or a,b."""
     out: list[str] = []
@@ -29,7 +32,9 @@ def unknown(on, off, config=None) -> list[str]:
     from planner_core import PLANNER_CONFIG
     features.load()
     bad = [n for n in [*on, *off] if not (n.endswith("_on") and (isinstance(PLANNER_CONFIG.get(n), bool) or n in switches_off.ELSEWHERE))]
-    return bad + [k for k in config or {} if k not in PLANNER_CONFIG]
+    from planner_core import player_rules
+    tab = player_rules({})
+    return bad + [k for k in config or {} if (k[len(RULES):] not in tab if k.startswith(RULES) else k not in PLANNER_CONFIG)]
 
 
 def settings(config: dict | None, on, off, theirs: dict) -> tuple[dict, dict]:

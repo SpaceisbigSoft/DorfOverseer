@@ -747,13 +747,13 @@ def _():
     for how in ("pass", "fail", "void"):
         r = SF.play("beast_ambush", how, log=lambda *_a: None)
         assert r["outcome"] == how, (how, r["reasons"])
-    assert "ambush was not ready in 120 days" in r["reasons"][0]
+    assert "ambush was not ready in 60 days" in r["reasons"][0]
     assert SD.SCENARIOS["beast_ambush"]["config"]["ambush_on"] is True and PLANNER_CONFIG["ambush_on"] is False
 
 
 def judged(rows, days=10):
     b = {"year": 251, "tick": 3000, "citizens": [1, 2, 3], "soldiers": [], "outside": [], "entrances": [], "staged": []}
-    tr = SD.Track(SD.SCENARIOS["beast_ambush"], {"units": [900]}, b)
+    tr = SD.Track(SD.SCENARIOS["beast_ambush"], {"units": [900], "avoids_traps": True}, b)
     for i in range(1, days * 10 + 1):
         u, room = rows(i / 10)
         tr.update({**b, "tick": 3000 + i * 120, "staged": [{"id": 900, "found": True, "dead": False, "active": True, "reach": False, **u}],

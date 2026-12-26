@@ -66,6 +66,9 @@ def build(s: dict, ctx, proposals: list, notes: list) -> None:
     state, stage = d["state"], str(d.get("stage") or "")
     if state == "ready":
         return
+    if state == "spoilt":                       # (0.117: a dig opened it: the table must not call a beast past the traps)
+        notes.append(f"the bait room is given up: {game_text(d.get('why'), 120)}")
+        return
     if young_fort(s, cfg) and state in ("none", "refused") or (ctx.citizens or 0) < int(cfg["bait_min_citizens"]):
         return
     if not lane_quiet(s, ctx.memory, ctx.traits, cfg) or not _gated(s):

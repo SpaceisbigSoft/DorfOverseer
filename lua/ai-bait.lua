@@ -98,6 +98,26 @@ function round_fault(read, p)
     end
 end
 
+-- (0.117) the rock round it: {["x,y,z"] = true}, kept from the AI's digs (as the ambush's); and what has opened in it since, or nil
+function shell(s)
+    local p, own, out = parts(s), {}, {}
+    local cells = {p.foot, table.unpack(p.room)}
+    for _, c in ipairs(cells) do own[c.x .. ',' .. c.y .. ',' .. c.z] = true end
+    for _, c in ipairs(cells) do
+        for dx = -1, 1 do for dy = -1, 1 do
+            local k = (c.x + dx) .. ',' .. (c.y + dy) .. ',' .. c.z
+            if not own[k] then out[k] = {x = c.x + dx, y = c.y + dy, z = c.z} end
+        end end
+    end
+    return out
+end
+function spoilt(read, s)
+    for _, c in pairs(shell(s)) do
+        local t = read(c.x, c.y, c.z)
+        if t and t.shape ~= 'WALL' then return 'another way into it' .. at_text(c) end
+    end
+end
+
 -- why the room does not fit here, or nil
 function site_fault(read, forbid, s)
     local p = parts(s)
@@ -240,6 +260,7 @@ function GAME.free_ground(p)
     local d = try(function() return kept('ai-last-seen').edge_distance(p.x, p.y) end)
     return d ~= nil and d >= EDGE and not kept('ai-builder').tile_taken(p.x, p.y, p.z)
 end
+function GAME.keep_off(tiles) U().dig_keep_off('bait', tiles, 'the rock round the bait room') end
 function GAME.dangers(p) return reqscript('ai-cavern-way').dangers_near(p, DANGER_TILES) end
 function GAME.mechanisms() return try(function() return reqscript('ai-gates').free_mechanism_count(30) end) end
 local function free_items(kind)
@@ -367,6 +388,8 @@ function step(dry)
     local why = danger_near(p.top)
     if why then return wait('the bait room waits: ' .. why) end
     local job = todo(GAME.read, d.site, GAME.look)
+    local open = job.stage ~= 'dig' and spoilt(GAME.read, d.site)
+    if open then return {ok = false, rejected = true, spoilt = true, error = 'the bait room is not whole any more: ' .. open} end
     if job.stage == 'done' then return {ok = true, stage = 'done', nothing = true} end
     if job.wait then return wait(job.wait, {stage = job.stage}) end
     if job.stage == 'dig' then
@@ -426,6 +449,9 @@ function report()
     local p = parts(d.site)
     local job = todo(GAME.read, d.site, GAME.look)
     out.state = job.stage == 'done' and 'ready' or 'building'
+    try(GAME.keep_off, shell(d.site))
+    local open = job.stage ~= 'dig' and spoilt(GAME.read, d.site)
+    if open then out.state, out.why = 'spoilt', open end
     out.stage, out.wait, out.stair, out.bait = job.stage, job.wait, p.top, GAME.look('bait', p.bait) ~= nil
     out.traps = {planned = TRAPS, built = 0, loaded = 0, full = 0}
     out.missing = job.stage == 'traps' and job.cells and #job.cells or nil

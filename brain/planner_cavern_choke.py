@@ -34,6 +34,7 @@ def holds(s: dict) -> bool:
 
 def choke(s: dict, ctx, proposals: list, notes: list) -> None:
     from planner_cavern_ways import switched
+    from actuator_claims import ordered_squads
     from planner_siege import _shoots
     c, cfg = section(s), ctx.cfg
     if c is None:
@@ -50,7 +51,7 @@ def choke(s: dict, ctx, proposals: list, notes: list) -> None:
         there.remove(q)
     x = _d(c.get("target"))
     if on and c["state"] == "ready" and x and not c.get("unsafe") and c.get("barrier") is True:
-        busy = {p.action.get("squad_id") for p in proposals}
+        busy = {i for p in proposals for i in ordered_squads(p.action)}      # (0.117: a uniform or bolts asked for it keeps no squad from its post)
         free = [q for q in squads if q not in there and q["id"] not in busy and _shoots(q) and can_post(q, cfg)
                 and not (q.get("ai_orders") or q.get("orders") or q.get("sheltering") or q.get("parched"))]
         free.sort(key=lambda q: (-(_d(q.get("power")).get("ranged") or 0), q["id"]))

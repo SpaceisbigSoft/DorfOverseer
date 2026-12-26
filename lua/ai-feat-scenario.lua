@@ -212,6 +212,7 @@ local function unit_row(id, ig)
             row.job = try(function() return u.job.current_job and df.job_type[u.job.current_job.job_type] end)
         end
     end
+    if dead then pcall(function() row.ended_by, row.ended_of = reqscript('ai-scenario-how').ending(u) end) end      -- (0.117)
     row.stay = stay_facts(id)
     pcall(function()
         row.has_mood = u.flags1.has_mood
