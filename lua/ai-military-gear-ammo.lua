@@ -480,7 +480,7 @@ function squad_ammo(sq)
     local out = {specs = 0, wanted = 0, assigned = 0, items = 0, units = 0, reserve = 0, reserve_units = 0,
                  raises = true}     -- (0.109.1) split_bolts raises a reserve that is there
     local kinds = {train = 0, reserve = 0}     -- (0.114) the metal among them; not said when a stack can't be read
-    pcall(function()
+    local whole = pcall(function()
         for _, a in ipairs(sq.ammo.ammunition) do
             out.specs = out.specs + 1
             out.wanted = out.wanted + (a.amount or 0)
@@ -504,7 +504,7 @@ function squad_ammo(sq)
         end
         out.items = #sq.ammo.ammo_items
     end)
-    if kinds then out.train_metal, out.reserve_metal = kinds.train, kinds.reserve end
+    if whole and kinds then out.train_metal, out.reserve_metal = kinds.train, kinds.reserve end
     return out
 end
 
@@ -772,11 +772,15 @@ function sort_bolts(squad_id, reserve, dry_run)
     local all = (res.amount or 0) + (src.amount or 0)
     if reserve < 1 or reserve >= all then return {ok = false, rejected = true, error = 'the reserve must be under the ' .. all .. ' bolts it asks for'} end
     local rows, seen, err = {}, {}, nil
+    local lists = {reserve = {}, range = {}}
     for k, e in pairs({reserve = res, range = src}) do
         for _, id in ipairs(e.assigned) do
-            local it = not seen[id] and df.item.find(id)
+            local again = seen[id]
+            local it = not again and df.item.find(id)
             seen[id] = true
-            if it then
+            if not it and not again then
+                table.insert(lists[k], id)       -- (a stack not in sight, with a squad off the map: it stays where DF has it)
+            elseif it then
                 local okm, m = pcall(metal_token, it)
                 if not okm then err = tostring(m) end
                 table.insert(rows, {id = id, n = it:getStackSize() or 1, metal = m ~= nil, was = k})
@@ -791,7 +795,7 @@ function sort_bolts(squad_id, reserve, dry_run)
         if a.n ~= b.n then return a.n > b.n end
         return a.id < b.id
     end)
-    local kept, moved, metal_left, lists = 0, 0, 0, {reserve = {}, range = {}}
+    local kept, moved, metal_left = 0, 0, 0
     for _, r in ipairs(rows) do
         local to = kept < (rank(r) == 2 and reserve / 2 or reserve) and 'reserve' or 'range'
         if to == 'reserve' then kept = kept + r.n elseif r.metal then metal_left = metal_left + r.n end

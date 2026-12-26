@@ -99,7 +99,7 @@ def stair_turn(r: dict, rec: dict, ctx) -> str:
     if isinstance(begun, int):
         return "wait" if 0 <= ctx.now - begun < int(_cfg(ctx.cfg, "gates_tree_stair_days")) * DAY else ""
     t = rec.get("tick")
-    uncut = int(rec.get("n") or 0) >= 1 and isinstance(t, int) and ctx.now - t >= TREE_RETRY_DAYS * DAY
+    uncut = (int(rec.get("n") or 0) >= 1 or rec.get("refused")) and isinstance(t, int) and ctx.now - t >= TREE_RETRY_DAYS * DAY
     up = _d(r.get("perch")).get("up")
     return "ask" if uncut or (isinstance(up, int) and up >= int(_cfg(ctx.cfg, "gates_tree_stair_fall"))) else ""
 
@@ -139,7 +139,8 @@ def tree_rule(s, ctx, proposals, notes) -> None:
         if isinstance(rec.get("tick"), int) and t >= rec["tick"]:
             n = int(rec.get("n") or 0) - 1
             asked[k] = dict({k2: rec[k2] for k2 in ("stair", "no_stair") if k2 in rec}, n=max(0, n), back=t)
-    for r in sorted(rows, key=lambda r: -int(r.get("out_ticks") or 0)):
+    # (0.114) one whose rescue had to wait goes behind the others: asked first in every cycle, he kept the rest from theirs
+    for r in sorted(rows, key=lambda r: (_d(asked.get(str(r["id"]))).get("wait") or 0, -int(r.get("out_ticks") or 0))):
         rec = _d(asked.get(str(r["id"])))
         name = r.get("name") or "a dwarf"
         turn = stair_turn(r, rec, ctx)
@@ -154,15 +155,17 @@ def tree_rule(s, ctx, proposals, notes) -> None:
         if turn == "wait":
             notes.append(f"{name} is up a tree at x{r.get('x')} y{r.get('y')}: a stair is being built up to them")
             continue
-        if int(rec.get("n") or 0) >= TREE_TRIES:
+        if int(rec.get("n") or 0) >= TREE_TRIES:               # (0.114: said, and asked again all the same: nobody may be there)
             ask_player(notes, f"{name} has been up a tree at x{r.get('x')} y{r.get('y')} for {r.get('out_days')} day(s); "
                               f"the AI marked it for felling {rec['n']} time(s) and nobody has cut it: an axe and a "
-                              "woodcutter who can get out are needed")
-            continue
+                              "woodcutter who can get out are needed; the AI goes on asking")
+        elif rec.get("refused"):
+            notes.append(f"{name} is up a tree at x{r.get('x')} y{r.get('y')} and it can't be marked for felling "
+                         f"({rec['refused']}): tried again")
         t = rec.get("tick")
         if isinstance(rec.get("back"), int) and 0 <= ctx.now - rec["back"] < DAY // 2:
             continue
-        if isinstance(t, int) and 0 <= ctx.now - t < TREE_RETRY_DAYS * DAY:
+        if isinstance(t, int) and 0 <= ctx.now - t < (1 if rec.get("refused") else TREE_RETRY_DAYS) * DAY:
             continue
         up = _d(r.get("perch")).get("up")
         proposals.append(Proposal("gates_tree", {"type": "gates_fell_tree", "unit_id": r["id"]},
@@ -262,6 +265,9 @@ def spot_filter(s, ctx, proposals, notes) -> None:
 def record(action, reply, memory, now) -> None:
     a, r = _d(action), _d(reply)
     note_second_way_ask(a, r, memory, now)
+    if a.get("type") in ("gates_tree_stair", "gates_fell_tree") and not a.get("dry_run") and r.get("waiting") and not r.get("ok"):
+        _ext(memory).setdefault("trees", {}).setdefault(str(a.get("unit_id")), {})["wait"] = now
+        return
     if a.get("type") == "gates_tree_stair" and not a.get("dry_run") and (r.get("ok") or not r.get("waiting")):
         rec = _ext(memory).setdefault("trees", {}).setdefault(str(a.get("unit_id")), {})
         rec["stair" if r.get("ok") else "no_stair"] = now
@@ -270,8 +276,10 @@ def record(action, reply, memory, now) -> None:
         return
     asked = _ext(memory).setdefault("trees", {})
     rec = _d(asked.get(str(a.get("unit_id"))))
-    if r.get("ok") or not r.get("waiting"):
-        asked[str(a.get("unit_id"))] = dict({k: rec[k] for k in ("stair", "no_stair") if k in rec}, tick=now, n=int(rec.get("n") or 0) + 1)
+    new = dict({k: rec[k] for k in ("stair", "no_stair") if k in rec}, tick=now, n=int(rec.get("n") or 0) + (1 if r.get("ok") else 0))
+    if not r.get("ok"):
+        new["refused"] = str(r.get("error") or "no answer")[:120]      # (0.114) no mark was made: none of the cutters' tries
+    asked[str(a.get("unit_id"))] = new
 
 
 def journal(s, memory) -> list:

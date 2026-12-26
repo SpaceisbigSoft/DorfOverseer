@@ -254,7 +254,8 @@ local function look_once(id)
 end
 
 -- (0.114) a look that failed dropped its race unsaid, and its gate stood until the watcher asked again: now it is over,
--- and a gate the watcher wanted shut is shut at once (left open, his next question began the same race anew)
+-- and a gate the watcher wanted shut is shut at once (left open, his next question began the same race anew). Not behind
+-- a squad out there: while `sent` says so, no enemy within its 12 tiles, the look is tried again; sent unread: shut
 look = function(id)
     local ok, err = (dfhack.ai_watched or pcall)(function() return look_once(id) end, 'gate_race')
     if ok then return end
@@ -264,7 +265,17 @@ look = function(id)
     pcall(function()
         local G = reqscript('ai-gates')
         if not G.GATES.armed or G.GATES.closed[id] then return end
-        for _, e in ipairs(G.GATES.entrances or {}) do if e.id == id then feat().set_now(G, e, true) end end
+        for _, e in ipairs(G.GATES.entrances or {}) do
+            if e.id == id then
+                local oks, waits = pcall(function()
+                    local vis = on() and feat().read_dangers()
+                    if not vis or #sent(G, e, vis) == 0 or not dfhack.timeout(LOOK, 'ticks', function() look(id) end) then return false end
+                    RACES[id], R.seen = R, now()
+                    return true
+                end)
+                if not (oks and waits) then feat().set_now(G, e, true) end
+            end
+        end
     end)
 end
 

@@ -74,9 +74,10 @@ def share_cap(s: dict, cfg: dict) -> int | None:
 
 def danger_cap(s: dict, cfg: dict, floor: int) -> int:
     """(0.114) The soldiers a remembered danger asks for: a peaceful type's higher share of workers takes none of those the
-    old share for every fort (`gear_afford_workers`) left it."""
+    old share for every fort (`gear_afford_workers`) left it. Meant: under the type's own floor, for the danger alone; never
+    under 30% at work (planner_fort_type.LOW)."""
     from planner_fort_type import by_type, workers_share
-    old = float(cfg.get("gear_afford_workers", 0.45))
+    old = workers_share(s, dict(cfg, gear_floor_by_type_on=False))
     if floor <= 0 or not by_type(cfg) or workers_share(s, cfg) <= old:
         return 0
     from planner_military_squads import civilian_cap

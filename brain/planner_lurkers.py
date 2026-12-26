@@ -97,7 +97,7 @@ def _on_him(s: dict, tid) -> list:
 
 def party(s: dict, memory, cfg: dict, rows: list, able: list, have: int = 0) -> list:
     """The squads to send at these thieves, `have` being on them: one that shoots, and the nearest that is a match
-    for them (none is: the strongest). One fit squad stays home, whatever is asked. (0.114) Beside a match, or after
+    for them (none is: the strongest). One fit squad stays home (the only one: `answer`). (0.114) Beside a match, or after
     one, nobody goes who is none: recruits fill no second place."""
     from planner_core import is_ranged
     from planner_holdfast import _power, _ratio, _target_rows
@@ -127,6 +127,24 @@ def party(s: dict, memory, cfg: dict, rows: list, able: list, have: int = 0) -> 
     go = order[:n]
     fit = [q for q in go if match(q)]
     return fit if fit or have and any(match(q) for x in rows for q in _on_him(s, x["id"])) else go
+
+
+def _staying(s: dict, gone: set) -> int:
+    """Armed soldiers left at home once the squads `gone` are out: none out at another enemy or on a mission."""
+    from planner_military_weres import done_order
+    away, n = {_d(r).get("id"): _d(r) for r in _l(_d(s.get("missions")).get("squads"))}, 0
+    for q in _squads(s):
+        r = _d(away.get(q["id"]))
+        if q["id"] in gone or _l(q.get("kill_ids")) and not done_order(q) or _int(r.get("controller")):
+            continue
+        there, armed = (q.get("members") or 0) - (r.get("away") or 0), _d(q.get("power")).get("armed")
+        n += max(0, min(there, armed) if _int(armed) else there)
+    return n
+
+
+def bares(s: dict, cfg: dict, gone) -> bool:
+    """(0.114) The owner's rule, a guard of 3 stays home: would these squads outside leave fewer?"""
+    return _staying(s, set(gone)) < int(cfg.get("guard_min_soldiers", 3))
 
 
 def given_up(memory, tid) -> bool:
@@ -220,6 +238,29 @@ def answer(s: dict, cfg: dict, memory, rows: list, able: list, proposals: list, 
     free = [q for q in able if q["id"] not in out]
     go = [] if out and not (len(out) < _set(cfg, "lurkers_party") and (late or any(near(x, cfg) for x in hit))) \
         else party(s, memory, cfg, hit, free, have=len(out))
+    # (0.114) the only fit squad went out after him, the fort left without its guard: it goes at those within the walls alone.
+    # (where he is unread, a pulse's row: as one within; known outside at the next full report, it is called home)
+    within, held = [x["id"] for x in hit if x.get("inside") is not False][:10], False
+    if len(within) < len(hit) and bares(s, cfg, [*out, *(q["id"] for q in go)]):
+        if within:
+            ids = within
+        else:
+            while go and bares(s, cfg, [*out, *(q["id"] for q in go)]):
+                go, held = go[:-1], True
+            if not go and not out and not held:
+                from planner_threats import _weak_free
+                weak = _weak_free(s)                  # (whom the old rule would send)
+                held = weak is not None and bares(s, cfg, [weak["id"]])
+            home = [q for q in out.values() if q.get("hunting") is None] if bares(s, cfg, out) else []
+            for q in home:
+                proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
+                                          f"{names}: outside, and fewer than {cfg.get('guard_min_soldiers', 3)} soldiers are at "
+                                          "home: back, and at him once he is within the walls", 1))
+            if held or home:
+                notes.append(f"{names}: no squad goes out: fewer than {cfg.get('guard_min_soldiers', 3)} "
+                             "soldiers would be left at home; at him once he is within the walls")
+                if not go:
+                    return True
     if not go and not out:
         return False
     for q in go:
