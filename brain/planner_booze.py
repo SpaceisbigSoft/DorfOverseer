@@ -165,6 +165,8 @@ def kinds_rule(s, ctx, proposals, notes) -> None:
         a = {"type": "farms_brew_kinds"}
         if farm_conf(ctx.cfg, "farms_kinds_follow_on") and lopsided(s, ctx.cfg):
             a["all"] = True                 # (0.111) no waiting brew makes more of what fills the store
+            if not farm_conf(ctx.cfg, "farms_kinds_stand_on"):
+                a["stand"] = False          # (0.117) on: the bridge names those made in the next week too (ai-feat-farms stand_named)
         left = _d(_d(s.get("farms_kitchen")).get("brew_open")).get("all" if a.get("all") else "some")
         if isinstance(left, int) and left < 1:
             return                          # (0.113) every waiting brew is begun or named already

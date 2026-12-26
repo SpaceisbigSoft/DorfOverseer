@@ -38,6 +38,8 @@ DEFAULTS = {
     "farms_meals_surplus_max": 300,    # surplus meals said at most
     "farms_table_trim_on": True,       # (0.111) standing meal orders the table's plan would not place now are taken off
     "farms_seed_rest_on": True,        # (0.111) no seed brew of a crop at rest while its drink fills the store
+    "farms_table_trim_low": 4,         # (0.117) lavish meals ordered are left standing down to this much good food (ordered from stores_table_worthy)
+    "farms_kinds_stand_on": True,      # (0.117) what is asked for all brews holds for those made in the week after, too
     "farms_kinds_follow_on": True,     # (0.111) named brews followed to the store: all that wait, a small order, a rest when nothing comes
     "farms_kinds_tries": 4,            # asks without a drop more of the other drinks ...
     "farms_kinds_rest_days": 14,       # ... then none for this long
@@ -273,9 +275,11 @@ def table_trim(s: dict, ctx, proposals, notes) -> None:
             continue
         if any(p.action.get("order_id") == o["id"] for p in proposals):
             continue
+        if r == "prepare_lavish_meal" and plan["worthy"] >= conf(ctx.cfg, "farms_table_trim_low"):
+            continue                     # (0.117) two lines: 20 were ordered at 8 units and taken off next cycle at 7 (26 Dec)
         proposals.append(Proposal("farms_table", {"type": "cancel_work_order", "order_id": o["id"]},
                                   f"{o['amount_left']} {r.replace('_', ' ')}(s) still stand, the meals are at their target and "
-                                  f"{plan['worthy']} units of cheese, flour and meat are in store: they would be poor ones, or "
+                                  f"{plan['worthy']} units of cheese, flour, meat and bush leaves are in store: they would be poor ones, or "
                                   "none. Taken off; good ones are ordered when there is food for them", 6))
         return
 
