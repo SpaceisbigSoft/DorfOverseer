@@ -182,11 +182,11 @@ def ask(row, cfg=None):
     return [p.action for p in out], notes
 
 
-@test("brain: one on his way is given three days, one who is not a step a day; what he does is said; the switch off: as before, in the action too")
+@test("brain: one on his way is given four days, one who is not a step a day; what he does is said; the switch off: as before, in the action too")
 def _():
     assert ask({"heading": True, "edge": 40})[0] == []
     assert "on his way off the map; 40 tiles from the map's edge" in ask({"heading": True, "edge": 40})[1][0]
-    assert ask({"heading": True, "edge": 40, "ticks": 3700})[0][0]["step"] == "walk"
+    assert ask({"heading": True, "edge": 40, "ticks": 4900})[0][0]["step"] == "take_back"
     a, n = ask({"act": "Performance", "edge": 60, "ended": 3})
     assert a == [{"type": "expel_dwarf", "unit_id": 9, "step": "walk"}] and "busy with Performance" in n[0] and "3 times" in n[0], (a, n)
     a, n = ask({"heading": True, "edge": 40}, OFF)
@@ -194,6 +194,58 @@ def _():
     a, n = ask({"any": True, "step": "edge", "step_ticks": 1300})
     assert a[0]["step"] == "take_back" and "vampire" not in n[0], (a, n)
     assert ask({"any": True}, OFF) == ([], [])
+
+
+def _log(cfg=None, vamp=False, cursed="vampire", breaks=()):
+    """Game 4 as its log has it: sent at 176212, a look every 1300 ticks; DF's flag gone by the first."""
+    lua, W, step = world(df_stays=True)
+    W.u.vamp = True
+    lua.execute("local W, k = ... local old = W.env.reqscript W.env.reqscript = function(n) if n == 'ai-killers' then return {curse_kind = function() return k end} end return old(n) end", W, cursed)
+    W.tick = 176212
+    W.L.sent(W.u, True, "Inod")
+    W.u.vamp = vamp
+    m, asked = Memory(), []
+    for _i in range(8):
+        W.run(1300)
+        rows = py(W.L.leaving(name))
+        if not rows:
+            break
+        out = []
+        P.leaving_rule({"date": {"year": 0, "tick": W.tick}, "killers": {"list": {}, "leaving": rows}}, SimpleNamespace(cfg=dict(PLANNER_CONFIG, **(cfg or {})), memory=m), out, [])
+        for p in out:
+            a = {k: v for k, v in p.action.items() if k not in ("type", "unit_id")}
+            r = {"ok": False} if a["step"] in breaks else step(**a)
+            asked.append((a["step"], (W.tick - 176212) / 1200, r["ok"], r.get("vampire")))
+    return W, asked
+
+
+@test("game 4's log: sent, then DF reads him no vampire: every step is taken all the same, and he is back for the vault within three and a half days")
+def _():
+    W, asked = _log()
+    assert [a[0] for a in asked] == ["walk", "edge", "take_back"] and all(a[2] for a in asked), asked
+    assert asked[-1][1] <= 3.5 and asked[-1][3] is True and W.u.citizen is True and W.L.kept(9) is True, asked
+    assert _log(cursed=None)[1][-1][3] is False, "the curse gone altogether: a plain dwarf again, no cell"
+
+
+@test("a step refused, whatever the reason: the next a day later, never the same for ever; the last is asked for again until it is done")
+def _():
+    for breaks in (("walk",), ("walk", "edge")):
+        W, asked = _log(breaks=breaks)
+        assert asked[-1][0] == "take_back" and asked[-1][2] and asked[-1][1] <= 3.5 and len(asked) == 3, asked
+    W, asked = _log(breaks=("walk", "edge", "take_back"))
+    assert [a[0] for a in asked[:3]] == ["walk", "edge", "take_back"] and len(asked) > 5 and {a[0] for a in asked[3:]} == {"take_back"}, asked
+    assert {a[0] for a in _log(OFF)[1]} == {"walk"} and not any(a[2] for a in _log(OFF)[1]), "the switch off: as in the log"
+
+
+@test("lua: behind rock without food only while DF lets him neither hunger nor thirst; DF's flag gone: he stays by his curse")
+def _():
+    lua, W, _s = world()
+    K = "local W = ... local old = W.env.reqscript W.env.reqscript = function(n) if n == 'ai-killers' then return {curse_kind = function() return 'vampire' end, state = function() return {cells = {['9'] = {kind = 'vault'}}} end} end return old(n) end"
+    lua.execute(K, W)
+    W.u.vamp = False
+    assert W.L.walled(W.u) is True
+    W.u.counters2 = lua.eval("{thirst_timer = 41000, hunger_timer = 0}")
+    assert W.L.walled(W.u) is False
 
 
 @test("brain: the Growth slider sends no next one while the last is here, nor for half a year after one had to be taken back")

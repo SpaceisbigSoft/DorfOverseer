@@ -43,7 +43,8 @@ CONFIG = {
     "lurkers_near": 30,                # tiles from a civilian: near
     "lurkers_alarm_near": 60,          # a snatcher farther than this from every civilian, outside: no alarm yet
     "lurkers_step_ticks": 1200,        # between two steps with a vampire who does not go
-    "lurkers_heading_days": 3,         # (0.113) one on his way to the edge is given this long
+    "lurkers_heading_days": 4,         # (0.113) one on his way to the edge is given this long
+    "lurkers_last_days": 3,            # and all the others: then taken back, whatever the steps before it said
     "lurkers_kept_days": 168,          # one who could not be made to go: nobody is sent for the slider for half a year
 }
 DAY = 1200
@@ -282,6 +283,31 @@ def not_sent(s: dict, cfg: dict) -> set:
             if isinstance(r, dict) and r.get("kind") == "vampire" and for_a_cell(r)}
 
 
+def _next(s: dict, ctx, r: dict, i: int, due: bool) -> tuple:
+    """(0.113) Which step, and is it due? One asked for a day ago that the bridge does not have as taken was refused: the
+    next (game 4: the first of three refused for 20 days). After three days the last, and that one is asked for every day."""
+    if not due:
+        return i, due
+    last, now = len(STEPS) - 1, (s["date"]["year"] * 403200 + s["date"]["tick"]) if _d(s.get("date")).get("year") is not None else None
+    if (r.get("ticks") or 0) >= _set(ctx.cfg, "lurkers_last_days") * DAY:
+        i = last
+    ext = getattr(ctx.memory, "ext", None)
+    if not _int(now) or not isinstance(ext, dict):
+        return i, True
+    e = _state(ctx.memory)
+    all_, sent = {k: v for k, v in _d(e.get("asked")).items() if k in {str(x["id"]) for x in leaving(s)}}, now - (r.get("ticks") or 0)
+    mine = {k: t for k, t in _d(all_.get(str(r["id"]))).items() if _int(t) and sent <= t <= now}
+    wait = _set(ctx.cfg, "lurkers_step_ticks")
+    while i < last and _int(mine.get(STEPS[i][0])) and now - mine[STEPS[i][0]] >= wait:
+        i += 1
+    if _int(mine.get(STEPS[i][0])) and now - mine[STEPS[i][0]] < wait:
+        return i, False
+    mine[STEPS[i][0]] = now
+    all_[str(r["id"])] = mine
+    ext["lurkers"] = dict(e, asked=all_)
+    return i, True
+
+
 def leaving_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     """One sent away and still on the map: the next step."""
     from planner_core import Proposal
@@ -301,7 +327,12 @@ def leaving_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                         else f" ({STEPS[i - 1][1]})" if i else "") + (f": {saw}" if saw else ""))
         if held and r.get("heading") and r.get("edge") != 0 and _int(age) and age < _set(ctx.cfg, "lurkers_heading_days") * DAY:
             continue                             # (0.113) he walks: 140 tiles are more than a day
-        if i < len(STEPS) and _int(age) and age >= _set(ctx.cfg, "lurkers_step_ticks"):
+        due = _int(age) and age >= _set(ctx.cfg, "lurkers_step_ticks")
+        if held and i == len(STEPS):
+            i -= 1                               # (taken back, and no citizen all the same: once more)
+        if held and i < len(STEPS):
+            i, due = _next(s, ctx, r, i, due)
+        if i < len(STEPS) and due:
             what = "taken back in, one of the fort again" if r.get("any") and names[i] == "take_back" else STEPS[i][1]
             proposals.append(Proposal("cursed", {"type": "expel_dwarf", "unit_id": r["id"], "step": names[i], **({} if held else {"hold": False})},
                                       f"{who}{' (a vampire)' if kind else ''} did not go: {what}", 1))

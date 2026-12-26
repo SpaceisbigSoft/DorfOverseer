@@ -42,6 +42,10 @@
 --                       What he did is kept: `trace` {t, st (DF's station), goal, act, edge (tiles to the edge), did}
 -- everyone sent is followed, a vampire or not; one no vampire is taken back as a citizen in the end, and not sent again
 -- tally(name_of)        {sent, went, kept, list = the last who went: {id, name, days, step}, kept_ticks (since the last one kept)}
+-- Game 4, 25 Dec: sent at 18:40:37 the moment he was cursed; by the next step DF's BLOODSUCKER flag was off him (his name
+-- had lost the word too), and every step was refused as "no vampire": for 20 days, no edge, no cell. Who was sent is known
+-- by the record alone now, and a step that can't be done counts as tried: the next one is asked for.
+-- cursed(u)             a vampire by DF's flag or by a syndrome he carries (ai-killers' curse_kind)
 -- family(u)             has he a child in the fort (DF's own Expel takes the family along, emigration tears it apart)
 --@ module = true
 
@@ -160,14 +164,22 @@ end
 
 function sent(u, follow, name)
     local d = load_state()
-    d.who[tostring(u.id)] = {tick = now(), name = name, any = follow and not dfhack.units.isBloodsucker(u) or nil}
+    d.who[tostring(u.id)] = {tick = now(), name = name}
+    if follow then d.who[tostring(u.id)].any = not cursed(u) end
     save(d)
     if follow then hold(u) end
 end
 
 function kept(id)
     local r = load_state().who[tostring(id)]
-    return type(r) == 'table' and r.step == 'take_back'
+    if type(r) ~= 'table' then return false end
+    if r.step == 'take_back' then return true end
+    local u = df.unit.find(id)               -- (0.113) sent, and one of the fort again without our doing: DF took him back
+    return u ~= nil and r.any ~= nil and dfhack.units.isCitizen(u, true) == true
+end
+
+function cursed(u)
+    return dfhack.units.isBloodsucker(u) == true or try(function() return reqscript('ai-killers').curse_kind(u) end) == 'vampire'
 end
 
 local function here(u) return u ~= nil and dfhack.units.isActive(u) and not dfhack.units.isDead(u) end
@@ -238,9 +250,13 @@ end
 
 function look_of(u, r, row)
     local s, h = seen(u), HELD[u.id]
-    row.any = r.any            -- (no vampire: one the Growth slider sent)
+    row.any = r.any or nil     -- (no vampire: one the Growth slider sent)
     row.st, row.goal, row.act, row.edge = s.st, s.goal, s.act, s.edge
-    row.heading = s.st == 'HeadForEdge' or nil
+    -- (the station may be ours: he is on his way only if he came nearer since the last report)
+    if h and s.edge then
+        row.heading = s.st == 'HeadForEdge' and h.far ~= nil and s.edge < h.far or nil
+        h.far = math.min(h.far or s.edge, s.edge)
+    end
     if h then row.trace, row.set_back, row.ended = h.trace, h.back > 0 and h.back or nil, h.ended > 0 and h.ended or nil end
     return row
 end
@@ -313,6 +329,7 @@ function hold(u, spot)
     told_to_go(u)
     local h = {since = now(), last = now(), n = 0, spot = spot, back = 0, ended = 0, trace = {}}
     note(h, h.since, seen(u), old and 'told again' or 'told')
+    h.far = edge_far(u)
     HELD[u.id] = h
     arm()
 end
@@ -332,8 +349,10 @@ function step(a, dry)
     local r = id and d.who[tostring(id)]
     if type(r) ~= 'table' then return reject('nobody of that id was sent away') end
     if not here(u) then return {ok = false, rejected = true, gone = true, error = 'he is off the map already'} end
-    if dfhack.units.isCitizen(u, true) or not (r.any or dfhack.units.isBloodsucker(u)) then return reject('no vampire sent away is here by that id') end
+    if dfhack.units.isCitizen(u, true) then return reject('he is one of the fort again') end
+    if a.hold == false and not dfhack.units.isBloodsucker(u) then return reject('no vampire sent away is here by that id') end
     if u.flags1.caged or u.flags1.chained then return reject('he is held') end
+    if a.hold ~= false and r.step == 'take_back' and a.step ~= 'take_back' then return reject('he was taken back once: not sent on again') end
     local out = {ok = true, unit_id = id, step = a.step, dry_run = dry or nil}
     out.was = {x = u.pos.x, y = u.pos.y, z = u.pos.z, forest = try(function() return u.flags1.forest end),
                visitor = try(function() return u.flags2.visitor end), countdown = try(function() return u.animal.leave_countdown end),
@@ -349,7 +368,10 @@ function step(a, dry)
         if dry then return out end
         free_him(u)
         pcall(function() U.drop_job(u, true) end)
-        if try(dfhack.units.teleport, u, xyz2pos(spot.x, spot.y, spot.z)) ~= true then return {ok = false, error = 'the move was refused'} end
+        if try(dfhack.units.teleport, u, xyz2pos(spot.x, spot.y, spot.z)) ~= true then
+            if a.hold ~= false then r.step, r.step_tick, r.no_edge = 'edge', now(), true; save(d) end      -- (tried)
+            return {ok = false, error = 'the move was refused'}
+        end
         if a.hold ~= false then loosen(u) hold(u, out.spot) else told_to_go(u) end
     elseif dry then return out
     elseif a.step == 'walk' then
@@ -362,6 +384,7 @@ function step(a, dry)
             return {ok = false, error = 'he does not read as a citizen again' .. (ok and '' or ': ' .. tostring(err):sub(1, 120))}
         end
     end
+    if a.step == 'take_back' then out.vampire = cursed(u) end       -- (no longer one: a plain dwarf again, no cell for him)
     r.step, r.step_tick = a.step, now()
     save(d)
     return out
@@ -371,8 +394,14 @@ end
 
 local function V() return reqscript('ai-feat-weres') end
 
+THIRSTY, HUNGRY = 40000, 60000
+function needs_food(u)
+    return try(function() return u.counters2.thirst_timer > THIRSTY or u.counters2.hunger_timer > HUNGRY end) == true
+end
+
 function walled(u)
-    if dfhack.units.isBloodsucker(u) ~= true then return false end
+    -- (0.113) one who thirsts or hungers is no vampire to DF, whatever he carries: never left behind rock without food
+    if cursed(u) ~= true or needs_food(u) then return false end
     local c = reqscript('ai-killers').state().cells[tostring(u.id)]
     return type(c) == 'table' and c.kind == 'vault'
 end
@@ -383,7 +412,7 @@ function in_wall(u) return V().holds(u.id, u) == true end
 function wall_in(u)
     local W = V()
     if W.GAME.halted() or not W.GAME.allowed() then return nil, 'halted, or the walled cells are off' end
-    local why = W.not_now(u)
+    local why = W.not_now(u) or needs_food(u) and 'he hungers or thirsts: no vampire to DF' or nil
     if why then return nil, why end
     local d, used, free, cursed = W.load_state(), {}, {}, 0
     for uid, r in pairs(d.inside) do

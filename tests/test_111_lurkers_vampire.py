@@ -37,9 +37,9 @@ def _():
     go = lambda **r: [a["step"] for a in steps(r)[0]]  # noqa: E731
     assert go(ticks=1100) == [] and go(ticks=1300) == ["walk"]
     assert go(ticks=1400, step="walk", step_ticks=100) == [] and go(ticks=2600, step="walk", step_ticks=1300) == ["edge"]
-    assert go(ticks=4000, step="edge", step_ticks=1200) == ["take_back"] and go(ticks=9000, step="take_back", step_ticks=5000) == []
+    assert go(ticks=4000, step="edge", step_ticks=1200) == ["take_back"] and go(ticks=9000, step="take_back", step_ticks=500) == []
     a, n = steps({"ticks": 24000})             # (20 days, as in the game: nobody said a word of him)
-    assert a == [{"type": "expel_dwarf", "unit_id": 16788, "step": "walk"}] and "still here" in n[0], (a, n)
+    assert a == [{"type": "expel_dwarf", "unit_id": 16788, "step": "take_back"}] and "still here" in n[0], (a, n)
     assert steps({"ticks": 24000}, OFF) == ([], [])
 
 
@@ -136,7 +136,7 @@ def _():
     r = step(step="walk")
     assert r["ok"] and r["posts"] == 1 and W.u.flags1.forest is True and W.u.animal.leave_countdown == 2, r
     W.stuck = True
-    assert step(step="edge")["ok"] is False and W.L.leaving(lambda u: "x")[1].step == "walk"
+    assert step(step="edge")["ok"] is False and W.L.leaving(lambda u: "x")[1].step == "edge", "(0.113) tried"
     W.stuck = False
     r = step(step="edge")
     assert r["ok"] and W.u.pos.x == 0 and r["spot"].x == 0
