@@ -32,8 +32,10 @@ APART = {"summer": 2, "autumn": 3, "winter": 6}                    # things a pl
 LIVES = {"still and kitchen": 57, "farms": 19, "brewing": 57, "meals": 57, "a bed for each": 263, "hall": 173, "gate and traps": 21, "first guard": 111,
          "guard of 3": 195, "hospital": 229}
 OF_TYPE = {"Monastery": {"a bed for each": 245, "hall": 155, "hospital": 211}, "Merchant city": {"a bed for each": 261, "hall": 199, "hospital": 223}}      # (small rooms, large rooms)
-LEAST = {"War-hold": (5.3, 9.9), "Monastery": (5.3, 9.2), "Merchant city": (5.3, 12.4), "Hermit hold": (5.3, 13.6), "Deep mine": (5.3, 8.5),
+LEAST = {"War-hold": (5.3, 9.9), "Monastery": (5.3, 9.2), "Merchant city": (5.3, 11.3), "Hermit hold": (5.3, 13.6), "Deep mine": (5.3, 8.5),
          "Garden fort": (5.3, 21.4)}
+# (0.116c: the model counts what the goods are worth, so three more types make 44 to sell; "many" is 60 since, was 40)
+# (the Merchant city: 12.4 until 0.116c, when the model learned to sell meals: it sells 100 of them, seven a dwarf stay home)
 # what the five forts did (tools/type_played.py): the first and the last of them
 PLAYED = {"still and kitchen": (36, 57), "a bed for each": (214, 339), "hall": (148, 307), "first guard": (84, 122), "guard of 3": (193, 217)}
 

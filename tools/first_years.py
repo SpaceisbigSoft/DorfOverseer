@@ -40,6 +40,7 @@ OTHER, FIRST_BED, BED_DAYS, MINERS = 14, 14, 4, 3
 ROOMS = 0.6                                                                   # (of the bedrooms asked for, those with a zone and a bed: 12 asked, 7 came)
 PRAY = 100                                                                    # (day: six want to pray and have nowhere; the shrines were asked on day 44 to 107)
 CRAFTS = ("crafts", "mugs", "cups", "_ring", "earring", "bracelet", "amulet")
+OWN_WEAR, ORDER_WORTH = ("_ring", "earring", "bracelet", "amulet", "stone_crafts"), 68       # (the Merchant city, day 169: 34 orders of mugs, 2,311)
 DELAYED, SMALL = 8, 15
 SIZE = {"suites": 85, "temple": 113, "dining": 161, "well": 30, "tombs": 124, "hospital": 114, "tavern": 124, "barracks": 117, "library": 134}
 FURNACES = ("Smelter", "WoodFurnace", "Kiln", "GlassFurnace")
@@ -84,7 +85,7 @@ class Fort:
         d = self.w["date"]
         self.first = d["year"]
         self.day = d["tick"] // DAY + 1
-        self.stairs, self.built, self.made, self.levels = None, {}, [], []
+        self.stairs, self.built, self.made, self.levels, self.sold = None, {}, [], [], []
         if bare:                                     # no tree, shrub or fruit, no grass, no water in reach
             for way in (("forestry", "surface"), ("forestry", "near")):
                 _part(self.w, *way).update(trees=0, reachable=0, saplings=0)
@@ -208,6 +209,9 @@ class Fort:
             elif any(x in r for x in CRAFTS):
                 self.made.append((self.day, r, k))
                 _part(w, "trade")["goods"] = _n(_part(w, "trade").get("goods")) + k      # (in the caravan's days they are sold, below)
+                if any(x in r for x in OWN_WEAR):
+                    continue                                                             # (kept for the dwarves who want a trinket)
+                w["trade"]["goods_value"] = _n(w["trade"].get("goods_value")) + ORDER_WORTH * k
         if self.day % 28 < STEP:
             st["plants"] = _n(st.get("plants")) + _n(_part(w, "farms").get("tiles"))
         st["wood"], st["boulders"] = max(_n(st.get("wood")), 0 if self.bare else 60), max(_n(st.get("boulders")), 40)
@@ -216,8 +220,15 @@ class Fort:
                                     drink_by_kind={"PLANT:MUSHROOM_HELMET_PLUMP:DRINK": st["drink"]})
         t = (self.day - 1) % YEAR
         _part(w, "trade")["caravans"] = [{"id": 1, "state": "AtDepot", "time_left": 9000, "civ": "The Boat of Plaiting"}] if 180 <= t < 200 else []
+        w["trade"].setdefault("terms", False)
+        if 180 <= t < 200:                                         # (what is over the fort's own meals is for sale)
+            _part(w, "supplies")["meal_servings"] = _n(st.get("prepared_meals"))
         if 198 <= t < 200:
-            w["trade"]["goods"] = 0
+            terms = w["trade"].get("terms")
+            meals = min(_n(terms.get("meals")) if isinstance(terms, dict) else 0, _n(st.get("prepared_meals")))
+            st["prepared_meals"] = _n(st.get("prepared_meals")) - meals
+            self.sold.append((self.day, _n(w["trade"].get("goods_value")), meals))
+            w["trade"].update(goods=0, goods_value=0)
 
     def did(self, a: dict, r: dict) -> None:
         kind = a.get("type")
@@ -239,6 +250,8 @@ class Fort:
             _part(self.w, "trade")["depot"] = True
         elif kind == "deep_depot":
             self.w["_deep"] = True
+        elif kind == "trade_terms":
+            _part(self.w, "trade")["terms"] = {k: v for k, v in a.items() if k != "type"}
         elif kind == "place_surface":
             self.w["buildings"]["refuse_piles"] = 1
         elif kind == "make_squad":                             # (its leader is a soldier too: left out, every guard came out one or two too large)
@@ -342,7 +355,7 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False) -> int:
         clock[0] += 28
         f.on()
     Path(out).write_text(json.dumps({"rows": rows, "full": full, "crashes": crashes, "built": f.built, "notes": notes, "stores": stores,
-                                     "sold": f.made[:5], "levels": f.levels, "days": days_, "end": f.now()}, ensure_ascii=False), encoding="utf-8")
+                                     "sold": f.made[:5], "made": f.made, "visits": f.sold, "levels": f.levels, "days": days_, "end": f.now()}, ensure_ascii=False), encoding="utf-8")
     return 0
 
 

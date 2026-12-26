@@ -281,7 +281,9 @@ def export_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     from features.f_court import holds_metal
     spare = not holds_metal(s, memory, cfg)
     metal = precious_metal(s, cfg) if low and spare else None            # (a forge's work, and worth more than any agreement's rock)
-    if not (metal or _has_shop(_d(s.get("buildings")), "Craftsdwarfs")) or queued(s, {*EXPORTS.values(), *WARES, "stone_crafts"}) > 0:
+    from planner_trade_city import in_the_way                  # (0.116c) amulets for the dwarves themselves held it up all winter
+    held = in_the_way(s, cfg, {*EXPORTS.values(), *WARES, "stone_crafts"}, {"stone_mugs", "stone_figurine", "stone_scepter", "stone_crown", "stone_toy", "metal_crafts"})
+    if not (metal or _has_shop(_d(s.get("buildings")), "Craftsdwarfs")) or queued(s, held) > 0:
         return
     if metal or stone_short(s, n + 20):
         b = None

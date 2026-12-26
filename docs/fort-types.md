@@ -114,6 +114,23 @@ the wounded still go first.
 A test (`tests/test_116_types_first_year.py`) plays the six first years. It fails when two types come out too much alike, when something
 they live on comes later, or when the model leaves the pace of the five played years.
 
+## Why the Merchant city traded no more than the others (0.116)
+
+Read from its played year (run 084710). It bought for 1,176 and gave goods worth 1,781.
+
+| | What the year shows | Now |
+|---|---|---|
+| Goods on their way | 98 loads worth 2,519 were called to the depot; the deal was struck on day 188 with 42 there and 56 still coming; 54 were given | the city waits until nine in ten are there, never past day 12 of the visit (the merchants stay 20 days or more) |
+| Meals | 25 went to the depot, but were taken off the list the same day, so none was sold. It had 138 on day 180 and 233 in winter | what is for sale stays so (every fort); the city keeps 7 meals a dwarf at home, others 10 |
+| After the caravan | nothing was ordered to sell from day 188 to the end of the year: amulets for the dwarves themselves held it up | mugs are made beside them, up to 135 worth a dwarf in store (others 45) |
+
+- **Not the cause:** the depot (asked for on day 100, standing by day 169; the first caravan came on day 180), the broker (a trader stood there
+  before the goods did), the benches (jobs waited 5 to 15 days for hands).
+- **Gems and platinum stay home** in this type: its Greed is +80. It had 39 rough gems and 4 bars of platinum at the end of the year. Iron
+  went to its soldiers.
+- On the model beds, hall, guards and hospital stand on the same days; the least food is 11.3 a head, not 12.4 (100 meals sold).
+- Not seen in a game yet. Switch: `trademore_city_on`.
+
 ## What each type gets
 
 Soldiers / at work / workers at leisure, for a calm, healthy fort (from `python tools/fort_types.py`; reckoned, not played):

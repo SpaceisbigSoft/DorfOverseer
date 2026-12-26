@@ -317,7 +317,10 @@ def surplus(s: dict, cfg: dict, memory=None) -> dict:
         from planner_farms_supply import meals_cap          # the farms' own surplus: none in an alarm or a crisis
         cap = meals_cap(memory, cfg)
         over = over if cap is None else min(over, cap)
-        out["meals"] = max(0, min(int(conf(cfg, "trade_meals_max")), over // 25 * 25))
+        most, line = int(conf(cfg, "trade_meals_max")), int(conf(cfg, "trade_meals_keep_per_dwarf"))
+        out["meals"] = max(0, min(most, over // 25 * 25))
+        import planner_trade_city as CITY                   # (0.116c) a trading fort's lower line; what is for sale stays so
+        out["meals"] = CITY.meals(s, cfg, memory, min(meals), citizens, out["meals"], line, most)
     gear = _d(_d(s.get("military")).get("gear"))
     duty, spare = _count(gear, "on_duty"), _d(gear.get("spare"))
     if duty is not None:                             # every soldier, those off duty too: none's helm is sold
@@ -445,7 +448,8 @@ def goods_wait(s: dict, tr: dict, cfg: dict, memory) -> str:
         since = e["wait_since"] = now
     if here == 0 and coming == 0:
         return "none of the fort's goods are at the depot, and none on the way"
-    if coming > here and now - since < days * TICKS_PER_DAY:
+    import planner_trade_city as CITY
+    if coming > here and now - since < days * TICKS_PER_DAY or CITY.wait(s, cfg, memory, here, coming, now - since):
         return f"{coming} of the fort's goods are still on their way to the depot ({here} there)"
     return ""
 
