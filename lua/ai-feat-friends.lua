@@ -190,7 +190,7 @@ local function judge(d, e, u, t)
 end
 
 -- Those at their work whose week is over, or who no longer miss friends (a stay ends then too), judged; one who came in
--- after all, or is gone, says nothing.
+-- after all, or is gone, dead or mad, says nothing.
 local function watched(d, now)
     local w = U.site_get(WATCH_KEY, {})
     local open = type(w.open) == 'table' and w.open or {}
@@ -199,7 +199,7 @@ local function watched(d, now)
     for _, id in ipairs((function() local l = {} for k in pairs(open) do table.insert(l, k) end return l end)()) do
         local e, u = open[id], df.unit.find(tonumber(id))
         local late = now - (tonumber(e.at) or now)
-        if not u or late < 0 or type(d.members) == 'table' and d.members[id] then
+        if not u or not dfhack.units.isCitizen(u) or late < 0 or type(d.members) == 'table' and d.members[id] then
             open[id], dirty = nil, true
         elseif late >= STAY_JUDGED then
             local alone, read = lonely(u)
@@ -227,8 +227,17 @@ function moved(d, now)
     end
 end
 
+-- (0.116) He was in the burrow, if only between two reports: no longer one of those left at their work.
+local function unwatch(id)
+    local w = U.site_get(WATCH_KEY, {})
+    if type(w.open) ~= 'table' or not w.open[id] then return end
+    w.open[id] = nil
+    U.site_put(WATCH_KEY, w)
+end
+
 -- One goes out (rec_let_out): his stay judged, and how long he is not asked in again (the tick to book).
 function left(d, id, u, now, why)
+    pcall(unwatch, id)
     local e = type(d.stays) == 'table' and d.stays[id]
     if e then
         d.stays[id] = nil

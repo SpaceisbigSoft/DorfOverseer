@@ -129,27 +129,6 @@ local function finish(d, id, u, now, why)
     if long and read then count_in(d.tally, e.bad, bad) end
 end
 
--- (0.116) The measure's other half: a soldier off duty who badly missed something and got no free days, judged as a leave
--- is: when he misses nothing badly any more, or after as many days. Back on duty, out of the squad or on leave after all:
--- not judged. Is there anything to save?
-local function watched(d, now)
-    local dirty = false
-    for _, id in ipairs((function() local l = {} for k in pairs(d.watch) do table.insert(l, k) end return l end)()) do
-        local e, u = d.watch[id], GAME.unit(tonumber(id))
-        local late = now - (tonumber(e.since) or now)
-        if not u or late < 0 or d.list[id] or u.military.squad_id ~= e.squad or not squad_rests(e.squad) then
-            d.watch[id], dirty = nil, true
-        else
-            local bad, _, read = missed(u)
-            if read and (next(bad) == nil or late >= (tonumber(d.days) or 7) * DAY) then
-                count_in(d.others, e.bad, bad)
-                d.watch[id], dirty = nil, true
-            end
-        end
-    end
-    return dirty
-end
-
 -- why his leave ends now, or nil
 local function over(d, id, e, u, now, elsewhere)
     if not u or not dfhack.units.isCitizen(u) then return 'gone' end
@@ -164,14 +143,28 @@ local function over(d, id, e, u, now, elsewhere)
     if now - (tonumber(e.since) or now) >= (tonumber(d.days) or 7) * DAY then return 'time' end
 end
 
+-- (0.116) The measure's other half: a soldier off duty who badly missed something and got no free days, judged as a leave
+-- is (`over`): when he misses nothing badly any more, or after as many days. What would have cut a leave short (duty, the
+-- burrow, a wound, a mood, death, all called back), or a leave after all: not judged. Is there anything to save?
+local function watched(d, now, all, elsewhere)
+    local dirty = false
+    for _, id in ipairs((function() local l = {} for k in pairs(d.watch) do table.insert(l, k) end return l end)()) do
+        local e, u = d.watch[id], GAME.unit(tonumber(id))
+        local why = (all or d.list[id] or now < (tonumber(e.since) or now)) and 'not judged' or over(d, id, e, u, now, elsewhere)
+        if why == 'need met' or why == 'time' then count_in(d.others, e.bad, (missed(u))) end
+        if why then d.watch[id], dirty = nil, true end
+    end
+    return dirty
+end
+
 -- everybody on leave looked at; all: why all of them go back
 -- -> is there anything to save, {{u, e}} whose labours go off after it
 local function guard(d, now, all)
-    local okw, dirty = pcall(watched, d, now)
     local stay = {}
-    dirty = okw and dirty
-    if next(d.list) == nil then return dirty, stay end
+    if next(d.list) == nil and next(d.watch) == nil then return false, stay end
     local oke, elsewhere = pcall(GAME.elsewhere)
+    local okw, dirty = pcall(watched, d, now, all, oke and elsewhere or {})
+    dirty = okw and dirty
     for _, id in ipairs((function() local l = {} for k in pairs(d.list) do table.insert(l, k) end return l end)()) do
         local e, u = d.list[id], GAME.unit(tonumber(id))
         e.off = type(e.off) == 'table' and e.off or {}

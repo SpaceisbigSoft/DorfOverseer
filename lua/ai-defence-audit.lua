@@ -416,6 +416,10 @@ function FILL.shut(b, kind)
     try(function() reqscript('ai-refuge-alarm').forget(b) end)         -- (0.116: put away for an alarm: not to come back)
     FILL.barrels(b, kind)
 end
+-- (0.116) booked as linked, and no link is left (its feeders gone, or not put back after an alarm): by hand again, not in two weeks
+function FILL.unfed(b, RA)
+    return RA ~= nil and RA.may_link() == true and try(function() return #b.links.take_from_pile end) == 0
+end
 function FILL.first(jobs, class) return reqscript('ai-feat-donow').want(class or 'refuge', jobs) end
 -- half the tiles of the meals' pile may hold an empty barrel the game sends for: the meals go into it. (0.113) None in the
 -- drink's: drink comes in its own barrel, and in the fourth game (0.112, 25 Dec) five of its eleven tiles were taken by what
@@ -452,7 +456,7 @@ function fill(w, rows, dry, class)
         w.fill[r.n] = rec
         if have ~= rec.had then rec.ordered, rec.had, rec.gave = 0, have, rec.linked and rec.gave or nil end        -- (it moves: counted anew)
         if RA and not dry and not r.bare then rec.ordered = math.max(0, rec.ordered - RA.called_off(b)) end
-        if rec.linked and not dry and (have >= r.want or now < rec.linked or now - rec.linked >= FILL_REST) then
+        if rec.linked and not dry and (have >= r.want or now < rec.linked or now - rec.linked >= FILL_REST or FILL.unfed(b, RA)) then
             if pcall(FILL.shut, b, r.kind) then rec.linked, rec.gave, rec.ordered = nil, nil, 0 end
         end
         if have < r.want then
