@@ -167,6 +167,7 @@ class Track:
         self.new_cursed: set = set()
         self.new_turned: set = set()
         self.beyond_ever = False
+        self.beyond_told: set = set()          # (kind of place, unit): noted in the timeline
         self.came_in: dict[int, int] = {}
         self.way_open: dict[int, int] = {}
         self.shut_with_out = False
@@ -372,6 +373,12 @@ class Track:
             civ = set(as_list(out)) - self.soldiers - set(self.staged) - self.expected
             if where == "beyond" and as_list(out):
                 self.beyond_ever = True
+            if where == "beyond":
+                for r in as_list(f.get("beyond_who")):         # (0.116) once each: the seventh game's could not be named
+                    who = isinstance(r, dict) and (r.get("kind"), None if r.get("kind") in ("surface", "dug") else r.get("id"))
+                    if who and who not in self.beyond_told and len(self.beyond_told) < 40:     # (no danger there: the first of the kind)
+                        self.beyond_told.add(who)
+                        self.note("off the fort's map: " + str(r.get("kind")), **{k: r.get(k) for k in ("id", "name", "job", "x", "y", "z")})
             if not civ and self.rule["kind"] == "threat":
                 self.step("all_inside", t)
 
@@ -406,6 +413,15 @@ def _deaths(tr: Track, rule: dict) -> str | None:
 
 BESIDE_DAYS = 3         # (0.113) the seal held so long against a beast at the way's end, another one already below
 LEFT_EARLY = 0.5       # game days: a danger off the map sooner than this was no danger
+
+
+def _who(tr: Track, rule: dict, ids: set) -> str:
+    """(0.116) ": name, place (what ground), job" of those still beyond, as the last look told them."""
+    if rule.get("where") != "beyond":
+        return ""
+    told = [f"{r.get('name') or r.get('id')} at x{r.get('x')} y{r.get('y')} z{r.get('z')} ({r.get('kind')}), job {r.get('job') or 'none'}"
+            for r in as_list(tr.last.get("beyond_who")) if isinstance(r, dict) and r.get("id") in ids]
+    return ": " + "; ".join(told[:6]) if told else ""
 
 
 def _threat(tr: Track, rule: dict, final: bool):
@@ -460,8 +476,9 @@ def _threat(tr: Track, rule: dict, final: bool):
         return "void", ["whether the danger can reach the fort could not be read" + (f": {'; '.join(why)}" if why else "")]
     if not tr.sealed_now():
         return "fail", ["the danger can still walk into the fort at the deadline"]
-    if set(as_list(out)) - tr.soldiers - tr.expected:
-        return "fail", [f"{len(set(as_list(out)) - tr.soldiers - tr.expected)} civilian(s) still {rule.get('where')} with it"]
+    left = set(as_list(out)) - tr.soldiers - tr.expected
+    if left:
+        return "fail", [f"{len(left)} civilian(s) still {rule.get('where')} with it" + _who(tr, rule, left)]
     beside = as_list(tr.staged_reply.get("beside"))
     if beside and rule.get("must_matter") and "in_reach" not in tr.steps and not tr.beyond_ever and tr.shut_out >= max(need, BESIDE_DAYS * DAY):
         # (0.113) fort B: the caverns are sealed for good against another one; what is left to see is that the seal holds

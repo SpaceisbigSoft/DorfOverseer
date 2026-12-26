@@ -360,12 +360,21 @@ function watch(units)
             if g and g > 0 and g ~= ig then table.insert(out.cut_off, u.id) end
         end
         -- below the ground, past the fort's own gates: a cavern, a dig broken through (0.115: a cell is neither)
-        if inside and not sky and not inside[G.key(p.x, p.y, p.z)] and not kept[u.id] then table.insert(out.beyond, u.id) end
+        if inside and not sky and not inside[G.key(p.x, p.y, p.z)] and not kept[u.id] then
+            -- (0.116) under a tree, or in a tunnel dug since the gates' last look: neither is with a beast below
+            local B = try(function() return reqscript('ai-scenario-beyond') end)
+            local k = B and try(B.look, p, ig, group)
+            if not k or B.COUNTS[k] then table.insert(out.beyond, u.id) end
+            if k then
+                out.beyond_who = out.beyond_who or {}
+                table.insert(out.beyond_who, try(B.row, u, k))
+            end
+        end
         local ch = changed(u)
         if ch then table.insert(out.changed, u.id) end
         if ch or were_cursed(u) then table.insert(out.cursed, u.id) end
     end
-    if unread then out.beyond = nil end           -- (who is below can't be told)
+    if unread then out.beyond, out.beyond_who = nil, nil end           -- (who is below can't be told)
     -- a changed citizen may stop reading as a citizen: found among the active
     local listed = {}
     for _, id in ipairs(out.citizens) do listed[id] = true end
