@@ -122,22 +122,22 @@ def ordered(s, m):
     return [p.action["amount"] for p in ps if p.rule == "food"]
 
 
-@test("a young fort keeps five meals a head, by a few jobs; under them it cooks, whatever else lies in store")
+@test("a young fort keeps seven meals a head, by a few jobs; under them it cooks, whatever else lies in store")
 def _():
-    assert ordered(*young(7, 0)) == [4]                                # (was 10 jobs: 150 meals)
-    assert ordered(*young(15, 121)) == [] and ordered(*young(7, 36)) == []
-    assert ordered(*young(15, 30)) == [5]                              # eight newcomers: more is cooked at once
+    assert ordered(*young(7, 0)) == [5]                                # (was 10 jobs: 150 meals)
+    assert ordered(*young(15, 121)) == [] and ordered(*young(7, 50)) == []
+    assert ordered(*young(15, 30)) == [8]                              # eight newcomers: more is cooked at once
     assert ordered(*young(7, 10, plant_growths=300))
     bare = dict(plants=2, plant_growths=0, meat=0, fish=0, cheese=0, eggs=0)
     s, m = young(10, 60, **bare)                                       # little raw food: the table is the store, as before
     assert ST.table_target(s, m, CFG) == 80 and ordered(s, m) == [2]
-    s, m = young(10, 60, **{**bare, "plants": 40})                     # 100 in all: enough
-    assert ST.table_target(s, m, CFG) == 60 and ordered(s, m) == []
+    s, m = young(10, 60, **{**bare, "plants": 80})                     # 142 in all: enough
+    assert ST.table_target(s, m, CFG) == 70 and ordered(s, m) == [1]
 
 
-@test("the food rule and the kitchen's plan have one line; the slider keeps its say, half again at most; a grown fort is as before")
+@test("the food rule and the kitchen's plan have one line; the slider keeps its say; a grown fort is as before")
 def _():
-    for stock, line in ((0, 50), (100, 75), (30, 75)):
+    for stock, line in ((0, 70), (100, 154), (30, 105)):
         s, m = young(10, 0, stock=stock)
         assert ST.table_target(s, m, CFG) == line, (stock, ST.table_target(s, m, CFG))
         s["stocks"]["prepared_meals"] = s["supplies"]["meal_servings"] = line
