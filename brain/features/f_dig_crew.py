@@ -6,6 +6,8 @@ miners were planters, haulers and brewers as well (kept ones seen digging in 7% 
   size     by the tiles waiting: 2 for a handful, 3 up to 60, 4 to 120, 5 to 200, 6 beyond; one of six grown
            hands at most, never more than the picks; none under dig_crew_adults_min hands, or while drink or
            meals are short. More at once; fewer after a week of it.
+           (0.115) one for the first staircase, whatever the store holds: every shop, room and field waits for it;
+           then one of three while a young fort has neither still nor kitchen and is still fed.
   stalls   judged in brain/dig_owner.py alone
   starts   no ordinary new level while one stands for want of hands (the filter)
 Off: the crew goes home and the rules of 0.109.5 judge as before.
@@ -23,6 +25,8 @@ CONFIG = {
     "dig_crew_max": 6,
     "dig_crew_adults_min": 7,      # grown hands outside the squads under which nobody is spared
     "dig_crew_share": 6,           # one of so many of them at most
+    "dig_crew_share_first": 3,     # (0.115) ...while a young fort has neither still nor kitchen
+    "dig_crew_adults_first": 4,    # ...and grown hands wanted then, and for the first staircase
     "dig_crew_lower_days": 7,      # a smaller one is wanted so long before it shrinks
     "dig_crew_cooldown_ticks": 1200,
 }
@@ -52,15 +56,22 @@ def tiles(s: dict) -> int | None:
 
 def size(s: dict, cfg: dict, was: int) -> int | None:
     """How many the digging wants and the fort can spare; None: can't be told (as it is)."""
-    from dig_keepers import FED, fed, stocks_read
+    from dig_keepers import FED, dig_fed, founding, nothing_to_make_with, stocks_read
     n, lb = tiles(s), _d(s.get("labor"))
     adults, picks = _int(lb.get("adults")), _int(lb.get("picks"))
+    if founding(s) and n and adults is not None:
+        # (the shaft is one tile wide: a second miner would stand by)
+        return 1 if adults >= _c(cfg, "dig_crew_adults_first") and picks != 0 else 0
     if n is None or adults is None or was and not stocks_read(s):
         return None
-    if n <= 0 or adults < _c(cfg, "dig_crew_adults_min") or not fed(s, cfg, 1.0 if was else FED):
+    first = nothing_to_make_with(s, cfg)
+    if n <= 0 or adults < _c(cfg, "dig_crew_adults_first" if first else "dig_crew_adults_min") or not dig_fed(s, cfg, 1.0 if was else FED):
         return 0
+    if first:                              # (the raw food low as well: the others are wanted for the gathering)
+        from planner_core_fort import food_per_dwarf
+        first = food_per_dwarf(s) >= cfg["urgent_meals_per_dwarf"]
     by = next((k for most, k in STEPS if n <= most), 6)
-    return max(0, min(by, max(1, adults // _c(cfg, "dig_crew_share")), _c(cfg, "dig_crew_max"), 6 if picks is None else picks))
+    return max(0, min(by, max(1, adults // _c(cfg, "dig_crew_share_first" if first else "dig_crew_share")), _c(cfg, "dig_crew_max"), 6 if picks is None else picks))
 
 
 def crew_rule(s, ctx, proposals, notes) -> None:
@@ -70,12 +81,12 @@ def crew_rule(s, ctx, proposals, notes) -> None:
     want = size(s, ctx.cfg, was)
     if want is None:
         want = was
-    from dig_keepers import fed, stocks_read
+    from dig_keepers import dig_fed, stocks_read
     if stocks_read(s):
         ext.pop("unread", None)
     elif was and not 0 <= ctx.now - ext.setdefault("unread", ctx.now) < UNREAD_DAYS * TICKS_PER_DAY:
         want = 0                        # (one report without them changes nothing; days of it do)
-    hungry = want == 0 and not fed(s, ctx.cfg)
+    hungry = want == 0 and not dig_fed(s, ctx.cfg)
     if want >= was or hungry:
         ext.pop("lower", None)
     else:
