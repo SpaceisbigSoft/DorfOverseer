@@ -384,6 +384,21 @@ end
 
 -- --- the report ----------------------------------------------------------------------
 
+-- (0.116) The new fort of 25 Dec lost 12, 26 and 65 meals within a day each, and nothing told how: the stocks leave out
+-- what is rotten, forbidden, to be dumped... Servings by the first of these a stack bears.
+local OFF = {'rotten', 'forbid', 'dump', 'trader', 'owned', 'in_building', 'encased'}
+local function meals_off(out, it, f)
+    for _, k in ipairs(OFF) do
+        if f[k] then
+            local ok, n = pcall(function() return it:getStackSize() end)
+            if not ok then return end
+            out.meals_off = out.meals_off or {}
+            out.meals_off[k] = (out.meals_off[k] or 0) + n
+            return
+        end
+    end
+end
+
 -- (fix41) loose: lying outside a pile on a tile not open to the sky (food on
 -- the surface, a wild plant or a kill's meat, is not the fort's store).
 -- The walk stops at ITEMS_MAX items or ITEMS_SECONDS: the counts then carry
@@ -414,6 +429,7 @@ function item_counts(seconds)
                 if not (f.removed or f.garbage_collect) then
                     out.total = out.total + 1
                     if f.rotten then out.rotten = out.rotten + 1 end
+                    if tname == 'FOOD' then meals_off(out, it, f) end
                     if f.in_inventory then
                         if CONTAINERS[kind_of(it) or ''] then out.in_containers = out.in_containers + 1 end
                     elseif f.on_ground and not f.in_building and not f.in_job and not f.forbid then

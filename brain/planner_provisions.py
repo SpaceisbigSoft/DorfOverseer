@@ -292,7 +292,10 @@ def _meal_variety_rule(s, pv, cfg, citizens, proposals, notes, memory) -> None:
         return
     kind, recipe = pick
     jobs = cfg["meal_variety_jobs"]
-    stacks = _d(s.get("supplies")).get("food_stacks")
+    from planner_newfields import cook_stacks
+    stacks = cook_stacks(s)                             # (0.116) what a cook may take, not all that is raw
+    if stacks is None:
+        stacks = _d(s.get("supplies")).get("food_stacks")
     if isinstance(stacks, int) and not isinstance(stacks, bool):
         jobs = min(jobs, stacks // MEAL_INGREDIENTS[recipe])
     if jobs < 1:
