@@ -67,12 +67,30 @@ local function near_gate(e, x, y, z)
     return false
 end
 
--- Pure but for the tiles: walked inwards from the entrance's own tiles over the scan's map of the inside, the place
+-- (0.118) before a gate moved in behind its opening, or on a cut's porch: on the map of the inside, and outside all the
+-- same (as ai-gates' citizens_outside has it): whoever gathered there held the gate open, or was shut out by it
+local function before_gate(G, x, y, z)
+    local k = G.key(x, y, z)
+    for _, e in ipairs(G.GATES.entrances or {}) do if e.porch and e.porch[k] then return e end end
+    return nil
+end
+
+-- Pure but for the tiles: walked inwards from the entrance's own tiles (0.118: with a porch, from its gates) over the scan's map of the inside, the place
 -- STEPS_MIN to STEPS_MAX steps in with the most room round it (the nearer one when alike). nil: none.
 function post(G, e)
     local map, seen, queue, head = G.GATES.inside or {}, {}, {}, 1
-    for k in pairs(e.inside or {}) do if map[k] then seen[k] = 0; table.insert(queue, k) end end
-    if #queue == 0 and e.x then
+    local porch = e.porch or {}
+    for _, g in ipairs(e.porch and e.equipment or {}) do
+        local b = df.building.find(g.id)
+        for x = b and b.x1 or 0, b and b.x2 or -1 do
+            for y = b.y1, b.y2 do
+                local k = G.key(x, y, b.z)
+                if map[k] and not seen[k] then seen[k] = 0; table.insert(queue, k) end
+            end
+        end
+    end
+    for k in pairs(not e.porch and e.inside or {}) do if map[k] then seen[k] = 0; table.insert(queue, k) end end
+    if #queue == 0 and e.x and not e.porch then
         local k = G.key(e.x, e.y, e.z)
         if map[k] then seen[k] = 0; queue[1] = k end
     end
@@ -86,7 +104,7 @@ function post(G, e)
             local here = shape(x, y, z)
             local function visit(nx, ny, nz)
                 local nk = G.key(nx, ny, nz)
-                if map[nk] and not seen[nk] then seen[nk] = n; table.insert(queue, nk) end
+                if map[nk] and not seen[nk] and not porch[nk] then seen[nk] = n; table.insert(queue, nk) end
             end
             for dx = -1, 1 do for dy = -1, 1 do if dx ~= 0 or dy ~= 0 then visit(x + dx, y + dy, z) end end end
             if here:find('STAIR', 1, true) then visit(x, y, z - 1); visit(x, y, z + 1) end
@@ -145,7 +163,9 @@ local function men(sq)
     return out
 end
 
-local function is_out(G, m) return not G.GATES.inside[G.key(m.x, m.y, m.z)] and dfhack.maps.getTileFlags(m.x, m.y, m.z).outside end
+local function is_out(G, m)
+    return before_gate(G, m.x, m.y, m.z) ~= nil or not G.GATES.inside[G.key(m.x, m.y, m.z)] and dfhack.maps.getTileFlags(m.x, m.y, m.z).outside
+end
 
 local function middle(list)
     table.sort(list)
@@ -259,6 +279,7 @@ function target(G, p, g, foes, mates, sent)
     local home, rows, best, how, best_shut = G.fort_interior(), posts(), nil, nil, nil
     for _, e in ipairs(home and home.group == g and G.GATES.entrances or {}) do
         local t, way = rows[tostring(e.id)], {x = e.x, y = e.y, z = e.z}
+        if t and before_gate(G, p.x, p.y, p.z) == e then way = t end      -- (0.118: past the opening already)
         -- (nearer to him than to any enemy, or no enemy on his way: he does not run into them)
         if t and e.kind ~= 'cavern' and (dist(p, way) < nearest(way, foes) or not past().blocked(p, way, foes, false)) then
             -- (a gate booked shut only where no open one will do: his way to its place leads in by another)
@@ -279,11 +300,11 @@ function target(G, p, g, foes, mates, sent)
     if far then return {x = far.x, y = far.y, z = far.z}, 'to the others' end
     if with then                                                    -- (he is the one they come to)
         -- (0.118) ...and with a kill order on his squad he waits for them, else he walked at the enemy while they came
-        if p.kind == 'kill' then return {x = p.x, y = p.y, z = p.z}, 'they come to him' end
+        if p.kind == 'kill' and d > (p.close and 2 or 1) * FIGHT then return {x = p.x, y = p.y, z = p.z}, 'they come to him' end
         return nil
     end
     local t = past().instead(G, p, g, foes, false)
-    if not t and sent and d > FIGHT then return {x = p.x, y = p.y, z = p.z}, 'stands' end
+    if not t and sent and d > (p.close and 2 or 1) * FIGHT then return {x = p.x, y = p.y, z = p.z}, 'stands' end
     return t, 'away'
 end
 
@@ -292,7 +313,7 @@ function look()
     local marks, keep, foes = U.site_get(KEY, {}), {}, {}
     local live = WATCH.on and G.GATES.scanned and G.GATES.inside and now >= WATCH.on and now - WATCH.on < TILL and not halted()
     for _, d in ipairs(live and (G.visible_dangers()) or {}) do
-        if not d.sealed and (d.invader or d.great) and not G.GATES.inside[G.key(d.pos.x, d.pos.y, d.pos.z)] then
+        if not d.sealed and (d.invader or d.great) and (not G.GATES.inside[G.key(d.pos.x, d.pos.y, d.pos.z)] or before_gate(G, d.pos.x, d.pos.y, d.pos.z)) then
             table.insert(foes, {x = d.pos.x, y = d.pos.y, z = d.pos.z})
         end
     end
@@ -334,7 +355,13 @@ function look()
         elseif m.kind ~= 'in' and WATCH.seen[m.id] and ok and not mad and not Mu.needy(m.u) and nearest(m, foes) <= FAR
                 and not Mu.has_own_order(m.sq, m.pos) then
             if r and not stands(m, r) then r = nil end
-            if r and r.sid == m.sid and now >= r.at and now - r.at < HOLD then
+            -- (0.118) one told to stand on his own tile doesn't stand out the HOLD with an enemy at him; let go, he stands again
+            -- only once it is twice as far
+            local d, at_his = nearest(m, foes), r and r.x == m.x and r.y == m.y and r.z == m.z
+            WATCH.close = WATCH.close or {}
+            WATCH.close[m.id] = m.kind == 'kill' and d <= (WATCH.close[m.id] and 2 or 1) * FIGHT or nil
+            m.close = WATCH.close[m.id]
+            if r and r.sid == m.sid and now >= r.at and now - r.at < HOLD and not (at_his and m.close) then
                 keep[m.id] = true
             else
                 local g, mates = group_at(m.x, m.y, m.z), {}
@@ -374,7 +401,7 @@ function set(on)
         return {ok = true, on = false, let_go = let_go()}
     end
     if WATCH.on and WATCH.token then return {ok = true, on = true, already = true} end
-    WATCH.on, WATCH.seen, WATCH.first, WATCH.token = U.abs_tick(), {}, true, {}
+    WATCH.on, WATCH.seen, WATCH.close, WATCH.first, WATCH.token = U.abs_tick(), {}, {}, true, {}
     local given, errors = WATCH.given, WATCH.errors
     beat_of(WATCH.token)()
     if WATCH.errors > errors then return {ok = false, error = WATCH.error} end

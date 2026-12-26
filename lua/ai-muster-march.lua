@@ -162,15 +162,22 @@ local function nearest(a, list)
     return best, who
 end
 
+-- (0.118) before a gate moved in behind its opening, or on a cut's porch: outside (ai-muster-call before_gate)
+local function before_gate(p)
+    local G = reqscript('ai-gates')
+    local k = G.key(p.x, p.y, p.z)
+    for _, e in ipairs(G.GATES.entrances or {}) do if e.porch and e.porch[k] then return true end end
+    return false
+end
 local function inside(p)
     local G = reqscript('ai-gates')
-    return G.GATES.scanned and G.GATES.inside and G.GATES.inside[G.key(p.x, p.y, p.z)] == true
+    return G.GATES.scanned and G.GATES.inside and G.GATES.inside[G.key(p.x, p.y, p.z)] == true and not before_gate(p)
 end
 local function bleeding(u)
     local ok, yes = pcall(function() local W = reqscript('ai-wounded') return W.bleeds(u) or W.blood(u) < BLOOD end)
     return ok and yes == true
 end
-local function outdoors(p) local f = dfhack.maps.getTileFlags(p.x, p.y, p.z) return f and f.outside == true and not inside(p) end
+local function outdoors(p) local f = dfhack.maps.getTileFlags(p.x, p.y, p.z) return f and (f.outside == true and not inside(p) or before_gate(p)) end
 
 -- one of ours who is no soldier of the party, an enemy beside him
 local function somebody_hurt(p, foes)

@@ -170,3 +170,4 @@ def book_kind(action: dict, reply: dict, memory, now) -> None:
     """(the feature's record hook)"""
     if _d(action).get("type") == "set_uniform_weapon" and action.get("kind") in SKILL and _d(reply).get("ok") is True:
         gear_mem(memory).setdefault("kinds", {})[str(action.get("squad_id"))] = action["kind"]
+        gear_mem(memory).pop("kind_begun", None)         # (0.118) handed over: the next squad's kind is chosen afresh
