@@ -48,7 +48,10 @@ def left_alone(s: dict, memory, now: int) -> dict:
     bench read as four untaken however hard he works (game 7 and 8: 128 of 208 such jobs stood behind another)."""
     busy = {w.get("id") for w in _l(_d(s.get("order_desk")).get("workshops"))
             if any(_d(j).get("worker") is not None for j in _l(_d(w).get("job_list")))}
-    all_, left = set(busy), {}
+    # (0.118b) counted: those with a waiting job of ours (`at_id` names no other) or a dwarf at one; not another's busy bench
+    ours = {str(o.get("id")) for o in _l(s.get("orders")) if _d(o).get("by_ai")}
+    all_, left = {w.get("id") for w in _l(_d(s.get("order_desk")).get("workshops")) for j in _l(_d(w).get("job_list"))
+                  if _d(j).get("worker") is not None and str(_d(j).get("order")) in ours}, {}
     for o in _l(s.get("orders")):
         j = _d(_d(o).get("jobs"))
         at = _int(j.get("at_id"))
