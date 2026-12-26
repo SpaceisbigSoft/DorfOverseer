@@ -20,6 +20,7 @@ CONFIG = {"mandates_barony_goods_on": True}
 WIKI = {"pop": 20, "wealth": 100_000, "exports": 10_000}
 SPARE = 1.05                     # DF's sum and what the trade screen showed differ a little (B: 11,024 counted, 11,045 in DF)
 GREEDY = 50
+MOST = 100_000                   # what lua/ai-feat-trade.lua takes: more would never be read back, and be sent every cycle
 SHARE = 0.7                      # lua/ai-feat-trade.lua GOOD_SHARE_MAX
 KEYS = ("pop", "wealth", "exports")
 
@@ -71,7 +72,7 @@ def export_lack(s: dict, cfg: dict) -> int:
     from planner_core import _traits
     if ((_traits(s) if isinstance(s.get("settings"), dict) else {}).get("greed", 0) or 0) >= GREEDY:
         return 0
-    return int(miss["exports"] * SPARE) + 1
+    return min(MOST, int(miss["exports"] * SPARE) + 1)
 
 
 def stock_wanted(s: dict, cfg: dict, most: int) -> int:

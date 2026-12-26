@@ -46,6 +46,8 @@ def ask(s, m=None, now=NOW, **cfg):
     m.ext.setdefault("works_finish", {})
     ps, notes = [], []
     F.finish_rule(s, NS(cfg=dict(CFG, **cfg), memory=m, now=now), ps, notes)
+    for p in ps:                                    # (the game's answer begins the patch's wait)
+        F.FEATURE["record"](p.action, {"ok": True, "_rule": p.rule}, m, now)
     return [p.action for p in ps], notes
 
 
