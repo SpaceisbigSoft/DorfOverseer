@@ -22,6 +22,7 @@ STAY_JUDGED = 2400                   -- a stay of under two days says nothing
 TRY = 12                             -- judged stays of each kind of place before the better one is kept
 ALONE_DAYS = 14
 SHORT_DAYS = 3                       -- away to drink, eat or sleep, or called back: may come again after this
+CUT = {release = true, ['needed at work'] = true, ['no drink'] = true, ['all out'] = true, ['back on duty'] = true}   -- (0.114) the fort's doing, not the stay's: not judged
 LONG_OUT = {time = true, ['need met'] = true, recovered = true, ['a held killer'] = true, ['lighter days'] = true, ['a noble'] = true}
 
 local function each(v) return ipairs(v or {}) end
@@ -183,7 +184,7 @@ function left(d, id, u, now, why)
     local e = type(d.stays) == 'table' and d.stays[id]
     if e then
         d.stays[id] = nil
-        if u and e.place and now - (tonumber(e.at) or now) >= STAY_JUDGED then
+        if u and e.place and not CUT[why or 'back on duty'] and now - (tonumber(e.at) or now) >= STAY_JUDGED then
             local t = ties(u, by_figure(dfhack.units.getCitizens(true)))
             if t then judge(d, e, u, t) end
         end

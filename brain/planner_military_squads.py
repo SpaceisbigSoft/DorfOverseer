@@ -175,6 +175,10 @@ def soldiers_wanted(s: dict, citizens: int, cfg: dict, idle: bool = False, memor
     from planner_draft_guard import cap_lift, small_guard
     guard = small_guard(s, memory, cfg, adults)
     want = max(want, guard)
+    # (0.114) ...and the guard of 3: four at the cure in a Garden fort of 16 took one of the three home, and he was
+    # drafted again once they were well
+    if adults >= cfg.get("guard_min_adults", 15) and cfg.get("gear_guard_on", True):
+        guard = max(guard, int(cfg.get("guard_min_soldiers", 3)))
     cap = civilian_cap(s, cfg)
     if cap is None:
         return want

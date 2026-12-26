@@ -78,7 +78,13 @@ def table(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     alone = (_num(row.get("badly")) or 0) - (_num(row.get("badly_soldiers")) or 0)
     for p in list(proposals):
         a = _d(p.action)
-        if a.get("type") != "recreation" or a.get("release") or not (a.get("friends") or a.get("soldiers")):
+        if a.get("type") != "recreation" or a.get("release"):
+            continue
+        if not (a.get("friends") or a.get("soldiers")):
+            # (0.114) those in for friends keep their corner till their week is over: fewer lonely, because they are in, drew
+            # the burrow anew over the whole hall, and their stays went unjudged
+            if _num(_d(_d(s.get("society")).get("recreation")).get("for_friends")) and worth_it(s, cfg):
+                p.action = {**a, "near": True}
             continue
         if not worth_it(s, cfg):
             n, met, need = stays(s)

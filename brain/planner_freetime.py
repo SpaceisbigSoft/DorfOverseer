@@ -72,14 +72,15 @@ def lacking(s: dict) -> tuple[str, int]:
     return NEEDS[-i], n
 
 
-def hindrance(s: dict, cfg: dict) -> str:
-    """Why nobody gets a free day now, or ''."""
+def hindrance(s: dict, cfg: dict, away: int = 0) -> str:
+    """Why nobody gets a free day now, or ''. `away`: so many are on them: called back at the urgent line itself, not at
+    `freetime_fed` times it (0.114: a store about that line gave and took the days again and again)."""
     if {"needs", "others_on_map", "military", "dwarves", "stocks"} & set(_d(s.get("_errors"))):
         return "the report could not be read"
     if s.get("civ_alert") is not False or _num(_d(s.get("others_on_map")).get("threats_that_can_reach_dwarves")) != 0:
         return "danger"
     from dig_keepers import fed
-    if not fed(s, cfg, float(cfg["freetime_fed"])):
+    if not fed(s, cfg, 1.0 if away else float(cfg["freetime_fed"])):
         return "drink or food is short"
     if not worth_it(s, cfg):
         n, met = verdict(s)
@@ -91,7 +92,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     v, cfg = _free_sec(s), ctx.cfg
     if v is None:
         return
-    away, why = len(v["out"]), hindrance(s, cfg)
+    away, why = len(v["out"]), hindrance(s, cfg, len(v["out"]))
     if why:
         if away:
             proposals.append(Proposal(BACK, {"type": "free_days", "release": True},
