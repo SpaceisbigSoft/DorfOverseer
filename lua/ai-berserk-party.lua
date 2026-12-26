@@ -381,7 +381,11 @@ function look(halted)
     end
     local found, here = {}, {}
     S.near = nil
-    for _, u in ipairs(df.global.world.units.active) do
+    local okk, K = pcall(reqscript, 'ai-units-kept')    -- (0.116) without the dead of the list, two in three of an old fort's
+    local places = okk and type(K) == 'table' and K.living and K.living() or nil
+    local walk, list, from = ipairs(df.global.world.units.active)
+    if places then walk, list, from = K.each(places) end
+    for _, u in walk, list, from do
         if calm(u) then                                -- (0.114) one read, not two tests, for nearly everybody at every look
         elseif berserk_own(u) then
             local r = S.seen[u.id]

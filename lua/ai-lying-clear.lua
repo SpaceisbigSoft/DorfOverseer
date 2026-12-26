@@ -1,4 +1,4 @@
--- ai-bridge-lying (0.116): one of ours lying on a gate's drawbridge, out cold, hurt or asleep, while an enemy comes.
+-- ai-lying-clear (0.116): one of ours lying on a gate's drawbridge, out cold, hurt or asleep, while an enemy comes.
 --
 -- The gate must not fling him (ai-gates-watch bridge_hold), and he does not get up: it stood open for as long as he
 -- lay there. What is done, in this order:
@@ -353,5 +353,5 @@ function cavern(b, top, home, own)
 end
 
 if dfhack.onStateChange then
-    dfhack.onStateChange['ai-bridge-lying'] = function(sc) if sc == SC_MAP_UNLOADED then LIES, INNER, TOLD = {}, {}, {} end end
+    dfhack.onStateChange['ai-lying-clear'] = function(sc) if sc == SC_MAP_UNLOADED then LIES, INNER, TOLD = {}, {}, {} end end
 end

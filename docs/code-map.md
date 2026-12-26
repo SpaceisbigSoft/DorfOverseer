@@ -369,7 +369,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.111) `brain/scenario_defence.py` | (0.111) The refuge and the second line played for the first time (merged into scenario_defs, as scenario_beast is) |
 | (0.111) `brain/scenario_works.py` | (0.111, package 8.1) The works bench: a water or magma work on a copy of a save, from its plan to its end, and a leak forced while its gate stands open (the game's side |
 | (0.111) `brain/setup_check.py` | (0.111, 10.5) Is everything in place? What is still missing, in plain words, one thing to do after the other |
-| (0.116) `lua/ai-bridge-lying.lua`; `tests/test_116_bridge_lying.py` | ai-bridge-lying (0.116): one of ours lying on a gate's drawbridge a danger comes to: woken when asleep; carried in where nothing else shuts that gate (`gates_lying_on`); the refuge's bridge and the cavern way's too; never into a cell or a room cut off (`tests/test_116b_gates_lying.py`), nor within 6 tiles of an enemy, nor while the bridge could not rise all the same (`tests/test_116d_bridge_lying.py`) |
+| (0.116) `lua/ai-lying-clear.lua`; `tests/test_116_bridge_lying.py` | ai-lying-clear (0.116): one of ours lying on a gate's drawbridge a danger comes to: woken when asleep; carried in where nothing else shuts that gate (`gates_lying_on`); the refuge's bridge and the cavern way's too; never into a cell or a room cut off (`tests/test_116b_gates_lying.py`), nor within 6 tiles of an enemy, nor while the bridge could not rise all the same (`tests/test_116d_bridge_lying.py`) |
 | (0.115) `lua/ai-span-safe.lua` | ai-span-safe (0.115): a bridge from the pull until it has moved: a dwarf's waiting pull looked at again, who stands on it; the look before every pull is `bridge_pull_hold` in ai-gates-watch |
 | (0.111) `lua/ai-gate-race.lua` | ai-gate-race (0.111): a gate about to be shut while some of the fort's own run for it ahead of the enemy |
 | (0.111) `lua/ai-lurkers.lua` | ai-lurkers (0.111): who hides among the dwarves, or creeps up to them |
@@ -486,6 +486,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.114) `lua/ai-trap-moves.lua` | ai-trap-moves (0.114): a trap that struck in a siege some of the enemy got away from stands elsewhere before the next |
 | (0.114) `lua/ai-tree-stair.lua` | ai-tree-stair (0.114): a stair built beside a tree for a citizen who cannot climb down |
 | (0.114) `lua/ai-watches.lua` | ai-watches (0.114): every look the game's side takes by itself, on one list, and what each costs |
+| (0.116) `lua/ai-units-kept.lua`; `tests/test_116c_brawls_watches.py` | the places of the living, and of the great beasts, in DF's list of units (two in three of an old fort's are dead), kept while the list stands: for the fights' watch, the berserk's look and the caverns' seal |
 | (0.114) `tools/siege_ways.py` | (0.114 siegeway) Where does an army of DF 53 go |
 | (0.114) `tools/upgrade_replay.py` | An old fort's upgrade, played without a game (0.114) |
 | (0.114) `brain/planner_fort_type.py` | (0.114) What kind of fort it is, told by its sliders |

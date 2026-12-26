@@ -55,7 +55,7 @@ SETUP = LUA.eval(r"""function(E, G, src)
         ['ai-berserk-wake'] = {bar = function(u) return u.sick end}}
     local S = setmetatable({df = E.df, dfhack = E.dfhack, xyz2pos = E.xyz2pos}, {__index = _G})
     S.reqscript = function(n) return mods[n] or error('no ' .. n) end
-    if src then assert(load(src, 'ai-bridge-lying', 't', S))() mods['ai-bridge-lying'] = S end
+    if src then assert(load(src, 'ai-lying-clear', 't', S))() mods['ai-lying-clear'] = S end
     W.S = S
     E.reqscript = function(n) return mods[n] or error('no ' .. n) end
     return W end""")
@@ -73,7 +73,7 @@ def world(kind="alone"):
     e.x, e.y, e.z = 112, 149, 171
     e.inside_list, e.outs = t([K(112, 149, 171)]), t({K(113, 149, 171): True})
     E.GATES.armed = True
-    p = LUADIR / "ai-bridge-lying.lua"
+    p = LUADIR / "ai-lying-clear.lua"
     W = SETUP(E, G, p.read_text(encoding="utf-8") if p.exists() else None)
     LUA.eval("""function(E) local old = E.tile
         E.tile = function(x, y, z) local r = old(x, y, z) if r and x >= 113 then r.outside = true end return r end end""")(E)

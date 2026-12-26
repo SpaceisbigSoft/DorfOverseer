@@ -48,6 +48,9 @@ function xyz2pos(x, y, z) return {x = x, y = y, z = z} end
 SEAL_GREAT = {'isGreatDanger'}
 for k, f in pairs(dfhack.units) do dfhack.units[k] = function(u) READS = READS + 1 return f(u) end end
 function citizens() GROUPS = GROUPS + 1 if FAIL then error('citizens') end return {}, {[1] = true} end
+-- (0.116) the look asks for the walk groups alone, of the citizens themselves
+function report_citizens() GROUPS = GROUPS + 1 if FAIL then error('citizens') end return {{pos = {x = 1, y = 5, z = 5}}} end
+function reqscript(n) error('no ' .. n) end
 function lure_held() return {[7] = true} end
 function name_of(u) return 'n' .. u.id end
 function seal_watch_wants(b) return type(b) == 'table' and b.great == true and (b.flier == true or b.reach == true) end

@@ -208,8 +208,8 @@ def _():
         lua = LuaRuntime(unpack_returned_tuples=True)
         lua.execute(src)
         lua.execute("""local shore = ...
-            dfhack.maps.getWalkableGroup = function() return 0 end
-            function reqscript(n) assert(n == 'ai-swim') return {lands = function(u, g) assert(g[1]) return shore end} end
+            dfhack.maps.getWalkableGroup = function(p) return p.z == 5 and 1 or 0 end      -- (the dwarf of SEAL's stands on z 5)
+            function reqscript(n) if n ~= 'ai-swim' then error('no ' .. n) end return {lands = function(u, g) assert(g[1]) return shore end} end
             df.global.world.units.active = {{id = 9, active = true, dead = false, citizen = false, great = true, flags1 = {},
                 pos = {x = 3, y = 5, z = 2}, enemy = {caste_flags = {}}}}""", shore)
         assert lua.globals().look(lua.table(), 1, 10) == want, (shore, lua.globals().look(lua.table(), 1, 10))

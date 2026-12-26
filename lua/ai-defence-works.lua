@@ -681,7 +681,7 @@ function GAME.hold(r, close, but)
     local w = try(function() return G().bridge_watch(r.b) end) or {}            -- (nor a caravan's: bridge_pull_hold waits for it too)
     return G().bridge_occupied(r.b) == true or G().own_on_bridge(r.b) == true or w.cross == true or w.merchant == true
 end
-function GAME.lying() return reqscript('ai-bridge-lying') end          -- (0.116)
+function GAME.lying() return reqscript('ai-lying-clear') end          -- (0.116)
 function GAME.unbuild(r) return try(dfhack.buildings.deconstruct, r.b) ~= nil end
 function GAME.pull(lever) return G().pull_instant(lever) end
 -- is the shelter drawn over the refuge now? (the brain's pick)

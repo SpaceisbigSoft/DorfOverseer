@@ -802,39 +802,56 @@ function seal_watch_danger(plan)
     -- (0.115) whose z and id fit is asked first, and where the citizens walk only once a great danger of the plan's is
     -- found: the look came every 50 ticks, took 4 ms and nearly always ended with none. The same answer, read now.
     local groups, failed
+    -- (0.116) their walk groups alone: whether each stands under the sky was read too, and asked by nobody here
     local function citizens_groups()
         if not groups then
-            local ok, _, g = pcall(citizens)
-            if not ok then failed = tostring(_) end
+            local ok, g = pcall(function()
+                local out = {}
+                for _, u in ipairs(report_citizens(true)) do
+                    local p = u.pos
+                    local okg, n = pcall(dfhack.maps.getWalkableGroup, xyz2pos(p.x, p.y, p.z))
+                    if okg and n and n ~= 0 then out[n] = true end
+                end
+                return out
+            end)
+            if not ok then failed = tostring(g) end
             groups = ok and g or {}
         end
         return groups
     end
-    local held = lure_held()
+    local held
     local found
+    -- (0.116) the great ones of the list alone (ai-units-kept: what kind of beast one is stays; whoever comes is there at
+    -- once): 560 were asked at each look for some eight. What moves and dies is read now, as before
+    local okk, K = pcall(reqscript, 'ai-units-kept')
+    local places = okk and type(K) == 'table' and K.great and K.great(SEAL_GREAT) or nil
     pcall(function()
-        for _, u in ipairs(df.global.world.units.active) do
+        local walk, list, from = ipairs(df.global.world.units.active)
+        if places then walk, list, from = K.each(places) end
+        for _, u in walk, list, from do
             local okb, hit = pcall(function()
                 if not ours(u) then return nil end
                 if not dfhack.units.isActive(u) or dfhack.units.isDead(u) then return nil end
-                if u.flags1.caged or u.flags1.chained or held[u.id] then return nil end
-                if dfhack.units.isCitizen(u, true) then return nil end
+                if u.flags1.caged or u.flags1.chained or dfhack.units.isCitizen(u, true) then return nil end
                 local great = false
                 for _, f in ipairs(SEAL_GREAT) do
                     local okf, v = pcall(dfhack.units[f], u)
                     if okf and v then great = true; break end
                 end
                 if not great then return nil end
+                held = held or lure_held()
+                if held[u.id] then return nil end
                 local okfl, fl = pcall(function() return u.enemy.caste_flags.FLIER end)
                 local b = {great = true, flier = (okfl and fl) and true or false, id = u.id}
+                local mine = ids[u.id]                      -- (0.116) his reach is not asked for: he counts whatever it is
                 local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(u.pos.x, u.pos.y, u.pos.z))
-                b.reach = (okg and g and g ~= 0 and citizens_groups()[g] == true) and true or false
+                b.reach = (not mine and okg and g and g ~= 0 and citizens_groups()[g] == true) and true or false
                 -- (0.116) in a lake whose shore the dwarves walk: as if it stood on it (the shallows by another bank too)
-                if okg and not b.reach and not b.flier then pcall(function() b.reach = reqscript('ai-swim').lands(u, citizens_groups()) == true end) end
+                if not mine and okg and not b.reach and not b.flier then pcall(function() b.reach = reqscript('ai-swim').lands(u, citizens_groups()) == true end) end
                 -- (r140 G7) the plan's own beast counts whatever its walk group says:
                 -- the seal's lock is what parts it from the dwarves (D, 29 Nov: door
                 -- 919 read unlocked with the watcher on, the beast "out of reach")
-                if ids[u.id] then b.reach = true; b.planned = true end
+                if mine then b.reach = true; b.planned = true end
                 if seal_watch_wants(b) then
                     b.name = name_of(u)
                     return b

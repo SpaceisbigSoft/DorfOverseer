@@ -138,7 +138,7 @@ INNER = LUA.eval(r"""function(src)
         ['ai-gates'] = {trader_unit = no, bridge_hold = function(b, close, but) return I.hold and I.hold(b, close, but) or false end,
             visible_dangers = function() if I.blind then error('unread') end return I.foes or {} end}, ['ai-threats'] = {drop_path = function() end}, ['ai-berserk-wake'] = {bar = function() return nil end}}
     S.reqscript = function(n) return mods[n] or error('no ' .. n) end
-    assert(load(src, 'ai-bridge-lying', 't', S))()
+    assert(load(src, 'ai-lying-clear', 't', S))()
     I.S = S
     function I.unit(x, y, z, out_, job)
         local u = {id = #I.units + 1, civ_id = 1, pos = {x = x, y = y, z = z}, flags1 = {on_ground = true}, counters = {unconscious = out_},
@@ -152,7 +152,7 @@ INNER = LUA.eval(r"""function(src)
 
 
 def inner():
-    return INNER((LUADIR / "ai-bridge-lying.lua").read_text(encoding="utf-8"))
+    return INNER((LUADIR / "ai-lying-clear.lua").read_text(encoding="utf-8"))
 
 
 BR = {"id": 9, "x1": 10, "x2": 10, "y1": 10, "y2": 10, "z": 5, "gate_flags": t({"raised": False})}
@@ -245,7 +245,7 @@ def _():
     br.gate_flags.raised = False
     w.hold = True
     seen = lua.eval("""function(W) local C = {n = 0} local old = W.env.reqscript
-        W.env.reqscript = function(n) if n == 'ai-bridge-lying' then return {cavern = function(b, top, home, own)
+        W.env.reqscript = function(n) if n == 'ai-lying-clear' then return {cavern = function(b, top, home, own)
             C.n = C.n + 1 C.id, C.top, C.own, C.not_own = b.id, top.z, own(top.x, top.y, top.z), own(top.x + 2, top.y, top.z) W.hold = false return 1 end} end
             return old(n) end return C end""")(w)
     w.env.shut_bridge(True, "all caverns")

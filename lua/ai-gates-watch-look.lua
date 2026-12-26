@@ -206,9 +206,9 @@ function race_holds(e, vis)
     return ok and yes == true
 end
 
--- (0.116) one of ours lying on a drawbridge of this gate, about to be shut: moved off it where nothing else shuts it (ai-bridge-lying)
+-- (0.116) one of ours lying on a drawbridge of this gate, about to be shut: moved off it where nothing else shuts it (ai-lying-clear)
 local function clear_lying(e, first)
-    pcall(function() reqscript('ai-bridge-lying').clear(_ENV, e, first) end)
+    pcall(function() reqscript('ai-lying-clear').clear(_ENV, e, first) end)
 end
 
 -- One look by the watcher: close what needs closing.
@@ -252,7 +252,7 @@ function check()
     -- (0.116) who lies on a bridge a danger comes near to; one asleep there is woken
     if not halted then
         pcall(function()
-            reqscript('ai-bridge-lying').look(_ENV, function(e)
+            reqscript('ai-lying-clear').look(_ENV, function(e)
                 local d = math.huge
                 for _, p in ipairs(ds) do d = math.min(d, distance_to(e, p)) end
                 return d

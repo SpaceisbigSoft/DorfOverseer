@@ -539,7 +539,7 @@ local function clear_bridge(d, st)
     pcall(function()
         local own = {}
         for _, c in ipairs(plan_cells(d.plan)) do own[okey(c.x, c.y, c.z)] = true end
-        reqscript('ai-bridge-lying').cavern(st.bridge.b, d.plan.top, main_group(), function(x, y, z) return own[okey(x, y, z)] end)
+        reqscript('ai-lying-clear').cavern(st.bridge.b, d.plan.top, main_group(), function(x, y, z) return own[okey(x, y, z)] end)
     end)
 end
 

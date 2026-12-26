@@ -30,7 +30,7 @@ TEXTS = {n: (LUA_DIR / f"{n}.lua").read_text(encoding="utf-8") for n in NAMES}
 # top-level locals of the old file used across a cut, besides `info, ez`)
 HANDED = set()
 HANDED_DEPOT = {"save_deep_depot", "deep_now", "wagon_ground", "building_blocks", "wagon_look", "deep_dir",
-                "deep_depot_building", "any_depot", "depot_built", "deep_dig_left"}
+                "deep_depot_building", "any_depot", "depot_built", "deep_dig_left", "deep_tile_done"}
 
 
 def hub_parts() -> list[str]:
