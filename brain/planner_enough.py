@@ -128,10 +128,18 @@ def trim(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
         names = ", ".join(sorted({str(t.get("name") or "an enemy") for t in rows}))[:60]
         out = [q for q in squads.values() if q.get("ai_orders") and _kill_set(q) & key and q["id"] not in fled]
         now_x, wave = _ratio(s, memory, rows, [held_view(q) for q in out]) if out else 0.0, ""
+        rec = _d(_book(memory).get("enough"))
+        if not set(_l(rec.get("ids"))) & key:
+            rec = {}
+        dead = 0
         if out:
             went = kill_start(memory)
             dead = sum(max(0, (_int(went.get(str(q["id"]))) or 0) - int(q.get("members") or 0)) for q in out)
-            if now_x >= bar * float(conf(cfg, "muster_enough_wave_share")) and len(out) >= least and dead < int(conf(cfg, "muster_enough_wave_dead")):
+            sent_for = min(_int(rec.get("dead")) or 0, dead)       # (those a wave went for already call no other)
+            if (now_x >= bar * float(conf(cfg, "muster_enough_wave_share")) and len(out) >= least
+                    and dead - sent_for < int(conf(cfg, "muster_enough_wave_dead"))):
+                if rec.get("dead"):
+                    rec["dead"] = sent_for
                 gone = {id(p) for p, _q in ps}
                 proposals[:] = [p for p in proposals if id(p) not in gone]
                 memory.matchup_judged = abs_tick(s)
@@ -139,9 +147,7 @@ def trim(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
                 continue
             wave = f"; the second wave: {len(out)} squad(s) out are {now_x:.1f}x" + (f", {dead} dead" if dead else "")
         pool = [q for _p, q in ps if may_go(q, cfg) and not int(q.get("parched") or 0)]
-        rec = _d(_book(memory).get("enough"))
-        before = _l(rec.get("party")) if set(_l(rec.get("ids"))) & key else ()
-        party = pick(s, memory, cfg, rows, pool, bar, least, before)
+        party = pick(s, memory, cfg, rows, pool, bar, least, _l(rec.get("party")))
         if party is None or len(party) == len(ps):
             own(memory).pop("enough", None)
             if wave:
@@ -157,7 +163,7 @@ def trim(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
         for p, q in ps:
             if q["id"] in ids:
                 p.reason += f"; {len(ids)} squad(s) are enough: {x:.1f}x, {bar:g}x wanted{wave}"
-        own(memory)["enough"] = {"ids": sorted(key), "party": sorted(ids), "t": abs_tick(s), "big": large}
+        own(memory)["enough"] = {"ids": sorted(key), "party": sorted(ids), "t": abs_tick(s), "big": large, **({"dead": dead} if dead else {})}
         memory.matchup_judged = abs_tick(s)          # select() sends none of those kept home in another's place
         notes.append(f"{names}: {', '.join(str(q.get('name') or q['id']) for q in party)} go ({x:.1f}x, {bar:g}x wanted{wave}); "
                      f"{len(drop)} squad(s) stay ready at home")

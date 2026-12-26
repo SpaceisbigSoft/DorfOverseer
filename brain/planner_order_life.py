@@ -435,7 +435,6 @@ def gate_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         e, j = _d(_d(b.get("open")).get(k)), _d(o.get("jobs"))
         if (str(o["recipe"]).startswith("prepare_") and _int(j.get("n")) and not _int(j.get("working")) and j.get("min_skill")
                 and now - (_int(e.get("moved")) or now) >= int(cfg.get("orders_gate_days", 5)) * TICKS_PER_DAY):
-            b["gate_stood"] = True                      # (not opened for want of meals, which is no fault of the gate)
             proposals.append(Proposal("meal_gate", {"type": "kitchen_skill", "min_level": 0},
                                       f"a {o['recipe'].replace('_', ' ')} order has stood {(now - e['moved']) // TICKS_PER_DAY} days: the "
                                       f"kitchens take only cooks of skill {low}+ and none came: any cook again", 3))
@@ -456,6 +455,8 @@ def note_gate(action: dict, reply: dict, memory, now: int) -> None:
             and not action.get("dry_run") and memory is not None and isinstance(memory.ext.get(BOOK), dict)):
         b = memory.ext[BOOK]                            # "ok" is not yet an open kitchen: gate_rule reads the next report
         b["gate_try"], b["gate_tries"] = now, (_int(b.get("gate_tries")) or 0) + 1
+        if reply.get("_rule") == "meal_gate":           # (not opened for want of meals, which is no fault of the gate)
+            b["gate_stood"] = True
 
 
 def cause_filter(s: dict, ctx, proposals: list, notes: list) -> None:

@@ -860,7 +860,7 @@ FEATURE = {
     actions = {inner_depot = act_inner_depot},
     dry_ok = {'inner_depot'},
     sections = {inner_depot = section},
-    on_load = function() WATCH, TIMER, LAST_GUARD = (WATCH or 0) + 1, nil, nil; watch_ensure() end,
+    on_load = function() WATCH, TIMER, LAST_GUARD = (WATCH or 0) + 1, nil, nil; WAY = {}; watch_ensure() end,
     on_unload = function() WATCH, TIMER = (WATCH or 0) + 1, nil end,
     ensure = watch_ensure,
 }

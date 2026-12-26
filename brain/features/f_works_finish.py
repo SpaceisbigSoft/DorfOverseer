@@ -275,11 +275,17 @@ def off(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal("works_mode", {"type": "works_mode", "on": False}, "works_finish_on is off", 6))
 
 
+def record(action, reply, memory, now) -> None:
+    import dig_stale
+    dig_stale.record(action, reply, memory, now)
+
+
 FEATURE = {
     "name": "works_finish",
     "config": CONFIG,
     "rules": [("works", finish_rule)],
     "off": off,
+    "record": record,
     "journal": journal,
     "classes": {"works_mode": "survival", "works_end": "expansion", "dig_stale": "expansion"},
     "sections": {"works_finish": {}},

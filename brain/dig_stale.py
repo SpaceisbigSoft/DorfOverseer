@@ -61,6 +61,9 @@ def _ask(r: dict, cfg: dict) -> tuple[dict, str] | None:
             and not r.get("channel") and not r.get("wet"):
         if r["pri"] > SOONEST:
             return {"type": "dig_stale", "at": r["at"], "pri": r["pri"] - 1}, f"dug sooner now (level {r['pri'] - 1})"
+        if cause == "taken" and (_int(r.get("jobs")) or 0) <= (_int(r.get("held")) or 0):
+            # (no job of it is free to be done now; a level given lets go of the held ones and makes them anew)
+            return {"type": "dig_stale", "at": r["at"], "pri": r["pri"]}, "taken from the dwarf who holds it"
         if r.get("jobs"):
             return {"type": "dig_stale", "at": r["at"], "first": True}, "two of its tiles before all other work"
     if cause in ("unreached", "stone") and of and r["days"] >= int(cfg["works_finish_move_days"]):
@@ -77,15 +80,24 @@ def rule(s: dict, memory, cfg: dict, now: int, proposals: list, notes: list, han
     wait = int(cfg["works_finish_touch_days"]) * TICKS_PER_DAY
     asked = {k: t for k, t in _d(ext.get("stale")).items() if isinstance(t, int) and 0 <= now - t < wait}
     said, done = 0, False
+    ext.pop("stale_ask", None)
     for r in sorted(rows(s), key=lambda r: -r["days"]):
         cause = r.get("cause")
         ask = None if short or r["at"] in asked or done else _ask(r, cfg)
         why = short or WORDS.get(cause, "why could not be read")
         line = f"{name(r)}: {r['tiles']} tile(s) marked and not touched for {r['days']} days: {why}"
         if ask:
-            done, asked[r["at"]] = True, now
+            done, ext["stale_ask"] = True, r["at"]
             proposals.append(Proposal("dig_stale", ask[0], f"{line}; {ask[1]}", 4))
         elif r["days"] >= SAID_DAYS and said < 3 and r["pri"] < MAKE_WORK and not str(r.get("of") or "").startswith(("project:", "work:")):
             said += 1
             notes.append(line)
     ext["stale"] = asked
+
+
+def record(action: dict, reply: dict, memory, now: int) -> None:
+    """The patch's wait begins when the game has answered (a no counts too), not when the step is only planned."""
+    ext = _d(_d(getattr(memory, "ext", None)).get("works_finish"))
+    if _d(reply).get("_rule") != "dig_stale" or action.get("dry_run") or reply.get("dry_run") or not isinstance(ext.get("stale_ask"), str):
+        return
+    ext["stale"] = {**_d(ext.get("stale")), ext.pop("stale_ask"): int(now)}

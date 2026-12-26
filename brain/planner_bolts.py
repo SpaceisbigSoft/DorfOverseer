@@ -300,6 +300,9 @@ def _propose(s: dict, g: dict, cfg: dict, proposals: list, memory, members: int,
             continue
         if practice and _answered(cfg):
             action["practice"] = True
+            from planner_gear_state import on
+            if not on(cfg, "gear_bolt_supply_on"):
+                action["whole_lots"] = True          # (record_practice has no cfg: a lot is a lot, as in 0.113)
         proposals.append(Proposal("arms", action,
                                   f"{g.get('bolts') or 0} bolts for {members} crossbow soldiers ({want} wanted): "
                                   f"make {n} lot(s) {words}"
@@ -363,7 +366,6 @@ def record_practice(action: dict, reply: dict, memory, now) -> None:
         return
     year = int(now) // 403200
     from planner_bolt_supply import lot_share
-    from planner_core import PLANNER_CONFIG
     p = _d(ext.get("bolt_practice"))
-    n = lot_share(action.get("recipe"), int(action.get("amount") or 0), PLANNER_CONFIG)      # (0.114: a lot of bone is 5 bolts)
+    n = lot_share(action.get("recipe"), int(action.get("amount") or 0), {"gear_bolt_supply_on": not action.get("whole_lots")})      # (0.114: a lot of bone is 5 bolts)
     ext["bolt_practice"] = {"year": year, "lots": (p.get("lots", 0) if p.get("year") == year else 0) + n}
