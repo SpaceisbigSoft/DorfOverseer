@@ -838,9 +838,9 @@ function site_put(key, value, keep)
     SPEED_N.saved = SPEED_N.saved + 1
     SITE_KEPT[key] = nil
     local ok, err = plain_put(key, value)
-    if ok then SITE_HELD[key] = nil
-    elseif keep and writable(value) then SITE_HELD[key] = deep_copy(value) end
-    return ok, err
+    if ok then SITE_HELD[key] = nil return true end
+    if keep and writable(value) then SITE_HELD[key] = deep_copy(value) end
+    return false, err
 end
 
 -- --- an item's flags -----------------------------------------------------------------

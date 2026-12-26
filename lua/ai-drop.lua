@@ -14,7 +14,7 @@
 -- it. The lids are constructed walls: once they stand the rooms are cut off
 -- from the stair too, and the hole a fall leaves in the tunnel's roof leads
 -- nowhere. B1 raised is the inner barrier; nothing here ever lowers it for a
--- beast, so a miss costs a slab and no more.
+-- beast: a miss costs a slab, no more.
 --
 -- Wiki (Cave-in, Support; unchecked in 53.17): a fall kills any creature under
 -- it, whatever its size; diagonals hold nothing; a support holds the tile over
