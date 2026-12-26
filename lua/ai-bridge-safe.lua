@@ -1,0 +1,158 @@
+-- ai-bridge-safe (0.115): a bridge the AI's levers work, from the pull until it has moved.
+--
+-- Game 6 (25 Limestone 257): the scene `stranded` had the depot's gate raised again (bridge 1154) while the fort
+-- let the same people in by it; a child on the way in was on it 100 ticks after the look at the pull, and died.
+-- DF moves a bridge 100 ticks after the signal and takes no other signal meanwhile (the wiki, Bridge and Lever), so
+-- a second pull calls nothing back. Before the pull: ai-gates-watch bridge_pull_hold (it looks 100 ticks' walk
+-- ahead). This file has what comes after, every LOOK ticks:
+--   a dwarf's pull still waiting at the lever: looked at again, and the job taken off when somebody of ours is on the
+--     bridge or on the way over it by now (whoever asked asks again)
+--   the bridge under way: who stands on its tiles. Written down (journal, gates: bridge_moved) when somebody did at
+--     the last look before it moved, and the first few moves with the ticks they took
+--   SWITCH.call_back of ai-feat-gates (gates_call_back_on, on trial): somebody steps on it now, no enemy within 12
+--     tiles: the bridge's own flags set back. That DF then leaves it alone is not shown by any game yet
+--@ module = true
+
+PART_VERSION = '0.115.0'
+LOOK = 5
+TOLD_MAX = 3             -- moves with nobody on it that are written down, for the ticks they take
+
+FOLLOW = FOLLOW or {}    -- [lever id] = {at, going = {[bridge id] = {start, up, on}}}
+DONE = DONE or {moved = 0, over = 0, taken_off = 0, called_back = 0, told = 0}
+TIMER = TIMER or {}
+
+local function G() return reqscript('ai-gates') end
+local function feat() local ok, F = pcall(reqscript, 'ai-feat-gates') return ok and type(F) == 'table' and F or nil end
+local function now() return reqscript('ai-util').abs_tick() end
+
+local function flags(b)
+    local ok, up, moving = pcall(function() local f = b.gate_flags return f.raised, f.raising or f.lowering end)
+    if ok then return up and true or false, moving and true or false end
+end
+
+-- the fort's own (and a caravan's) on its tiles now: {{id, name}}
+function who_on(b)
+    local out = {}
+    local okc, civ = pcall(function() return df.global.plotinfo.civ_id end)
+    for _, u in ipairs(df.global.world.units.active) do
+        pcall(function()
+            local p = u.pos
+            if p.z ~= b.z or p.x < b.x1 or p.x > b.x2 or p.y < b.y1 or p.y > b.y2 or dfhack.units.isDead(u) then return end
+            if dfhack.units.isDanger(u) or dfhack.units.isInvader(u) then return end
+            if dfhack.units.isCitizen(u, true) or okc and u.civ_id == civ or G().trader_unit(u) then
+                local okn, name = pcall(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end)
+                table.insert(out, {id = u.id, name = okn and name or tostring(u.id)})
+            end
+        end)
+    end
+    return out
+end
+
+local function note(text, b)
+    local F = feat()
+    if F and F.note then pcall(F.note, 'bridge_moved', text, {spot = ('%d,%d,%d'):format(b.x1, b.y1, b.z), id = b.id}) end
+end
+
+local function names(list)
+    local out = {}
+    for _, r in ipairs(list) do table.insert(out, r.name) end
+    return table.concat(out, ', ')
+end
+
+-- (on trial) its flags set back to standing still, and the lever to where it was: true when they read so
+local function call_back(b, lever_id)
+    if not reqscript('ai-util').bridge_still(b) then return false end
+    return pcall(function()
+        local lv = df.building.find(lever_id)
+        lv.state = lv.state == 1 and 0 or 1
+    end)
+end
+
+-- one lever looked at; false when there is nothing left to look at
+local function look_lever(lever_id, r)
+    local g, t = G(), now()
+    local bridges = g.lever_bridges(lever_id)
+    if #bridges == 0 then return false end
+    local pending = g.lever_pull_pending(lever_id)
+    if pending and g.bridge_pull_hold(lever_id) then
+        -- (a bridge under way counts as held too: a pull done now would only put the lever out of step)
+        local n = g.remove_pulls(lever_id)
+        DONE.taken_off = DONE.taken_off + n
+        for _, b in ipairs(bridges) do              -- (the watcher's marks of its own pull go with it: it pulls again)
+            for _, k in ipairs({'close_pulled', 'repulled'}) do if g.GATES[k] then g.GATES[k][b.id] = nil end end
+        end
+        pending = n == 0
+    end
+    local busy = false
+    for _, b in ipairs(bridges) do
+        local up, moving = flags(b)
+        local m = r.going[b.id]
+        if moving then
+            busy = true
+            if not m then m = {start = t, up = up} r.going[b.id] = m end
+            m.on, m.seen = who_on(b), t
+            local F = feat()
+            if #m.on > 0 and F and F.SWITCH and F.SWITCH.call_back == true and not m.tried and g.bridge_watch(b).enemy == false then
+                m.tried = true
+                if call_back(b, lever_id) then
+                    DONE.called_back = DONE.called_back + 1
+                    note(('the bridge at %d,%d,%d called back %d ticks after its signal: %s on it'):format(b.x1, b.y1, b.z, t - m.start, names(m.on)), b)
+                    r.going[b.id] = nil
+                    r.back = r.back or {}
+                    r.back[b.id] = {t = t, up = up}         -- (does it stay? looked at for 200 ticks)
+                end
+            end
+        elseif m then
+            r.going[b.id] = nil
+            DONE.moved = DONE.moved + 1
+            local way = up and 'raised' or 'lowered'
+            if #m.on > 0 then
+                DONE.over = DONE.over + 1
+                note(('the bridge at %d,%d,%d was %s %d ticks after its signal with %s on its tiles %d ticks before'):format(
+                    b.x1, b.y1, b.z, way, t - m.start, names(m.on), t - m.seen), b)
+            elseif DONE.told < TOLD_MAX then
+                DONE.told = DONE.told + 1
+                note(('the bridge at %d,%d,%d was %s %d ticks after its signal, nobody on it'):format(b.x1, b.y1, b.z, way, t - m.start), b)
+            end
+        end
+        local back = r.back and r.back[b.id]
+        if back and (up ~= back.up or t - back.t >= 200 or t < back.t) then
+            note(('the bridge called back at %d,%d,%d %s'):format(b.x1, b.y1, b.z, up ~= back.up and 'moved all the same' or 'stayed as it was'), b)
+            r.back[b.id] = nil
+        end
+        if r.back and r.back[b.id] then busy = true end
+    end
+    return pending or busy
+end
+
+function look()
+    for id, r in pairs(FOLLOW) do
+        local ok, more = pcall(look_lever, id, r)
+        if not ok then DONE.error = tostring(more):sub(1, 160) end
+        if not ok or not more then FOLLOW[id] = nil end
+    end
+    return next(FOLLOW) ~= nil
+end
+
+local function start()
+    if TIMER.id ~= nil then
+        local ok, active = pcall(dfhack.timeout_active, TIMER.id)
+        if ok and active then return end
+    end
+    TIMER.id = dfhack.timeout(LOOK, 'ticks', function()
+        TIMER.id = nil
+        local ok, more = (dfhack.ai_watched or pcall)(function() return look() end, 'bridge_safe')
+        if ok and more then start() end
+    end)
+end
+
+-- a pull of this lever was made or asked for
+function follow(lever_id)
+    FOLLOW[lever_id] = FOLLOW[lever_id] or {at = now(), going = {}}
+    pcall(look_lever, lever_id, FOLLOW[lever_id])       -- (an instant pull: under way already)
+    start()
+end
+
+if dfhack.onStateChange then      -- (another fort's bridges bear the same numbers)
+    dfhack.onStateChange['ai-bridge-safe'] = function(sc) if sc == SC_MAP_UNLOADED then FOLLOW, TIMER = {}, {} end end
+end

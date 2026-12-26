@@ -425,12 +425,21 @@ function reset(a, dry_run)
     end
     local queued = 0
     if again == 1 then
+        -- (0.115) the gates' one look: nobody of ours on the bridge or about to be
+        local okg, G = pcall(reqscript, 'ai-gates')
+        G = okg and type(G) == 'table' and G.bridge_pull_hold and G or nil
+        local held, why = false, nil
+        if G then held, why = G.bridge_pull_hold(id) end
+        if held then
+            return {ok = false, waiting = true, removed = removed, error = 'stuck_reset: the lever\'s bridge waits: ' .. tostring(why)}
+        end
         local okr, out, rv = pcall(dfhack.run_command_silent, 'lever', 'pull', '--id', tostring(id))
         if not okr or rv ~= CR_OK then
             return {ok = false, removed = removed,
                     error = ('stuck_reset: the old pull job(s) on lever %d taken off, the new pull refused (%s)')
                                 :format(id, tostring(okr and out or rv):sub(1, 80))}
         end
+        if G then G.bridge_pull_sent(id) end
         queued = 1
     end
     return {ok = true, removed = removed, queued = queued}
