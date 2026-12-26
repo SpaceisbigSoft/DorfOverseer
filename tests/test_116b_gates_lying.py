@@ -104,7 +104,7 @@ def _():
 def _():
     s = (LUADIR / "ai-defence-works.lua").read_text(encoding="utf-8")
     a = s.index("function crossing(units, b, own)")
-    a2 = s.index("function GAME.hold(r, close)")
+    a2 = s.index("function GAME.hold(r, close, but)")
     src = s[a:s.index("\nend\n", a) + 5] + s[a2:s.index("\nend\n", a2) + 5]
     hold = LUA.eval("""function(src, pet)
         local vec = function(v) return setmetatable({[0] = v}, {__len = function() return 1 end}) end
@@ -135,7 +135,8 @@ INNER = LUA.eval(r"""function(src)
             getWalkableGroup = function(p) return I.walk[p.x .. ',' .. p.y .. ',' .. p.z] or 0 end}}
     I.feat = {SWITCH = {on = true}, note = function(k, text) table.insert(I.notes, text) end}
     local mods = {['ai-feat-gates'] = I.feat, ['ai-util'] = {abs_tick = function() return I.t end, drop_job = function(u) u.job.current_job = nil end},
-        ['ai-gates'] = {trader_unit = no}, ['ai-threats'] = {drop_path = function() end}, ['ai-berserk-wake'] = {bar = function() return nil end}}
+        ['ai-gates'] = {trader_unit = no, bridge_hold = function(b, close, but) return I.hold and I.hold(b, close, but) or false end,
+            visible_dangers = function() if I.blind then error('unread') end return I.foes or {} end}, ['ai-threats'] = {drop_path = function() end}, ['ai-berserk-wake'] = {bar = function() return nil end}}
     S.reqscript = function(n) return mods[n] or error('no ' .. n) end
     assert(load(src, 'ai-bridge-lying', 't', S))()
     I.S = S
@@ -154,7 +155,7 @@ def inner():
     return INNER((LUADIR / "ai-bridge-lying.lua").read_text(encoding="utf-8"))
 
 
-BR = {"id": 9, "x1": 10, "x2": 10, "y1": 10, "y2": 10, "z": 5}
+BR = {"id": 9, "x1": 10, "x2": 10, "y1": 10, "y2": 10, "z": 5, "gate_flags": t({"raised": False})}
 
 
 @test("the refuge's bridge: out cold counts at once, hurt and awake after 100 ticks, a sleeper is woken first; one who walks never")

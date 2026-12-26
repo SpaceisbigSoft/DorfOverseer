@@ -191,9 +191,9 @@ WK.GAME.lever_spot = function() for y = 54, 48, -1 do if not at(44, y, 90) then 
 WK.GAME.linking = function() return W.linking ~= nil end
 WK.GAME.link = function(l, b) W.linking = {l, b}; W.mech = W.mech - 2; return {ok = true} end
 WK.GAME.mechanisms = function() return W.mech end
-WK.GAME.hold = function(r, close)
+WK.GAME.hold = function(r, close, but)
     if W.hold == true then return true end
-    for _, u in ipairs(W.strict and W.folk or {}) do if u.pos.z == r.b.z and u.pos.x == r.b.x and u.pos.y == r.b.y then return true end end
+    for i, u in ipairs(W.strict and W.folk or {}) do if not (but and but[i]) and u.pos.z == r.b.z and u.pos.x == r.b.x and u.pos.y == r.b.y then return true end end
     return false
 end
 WK.GAME.pull = function(lever)

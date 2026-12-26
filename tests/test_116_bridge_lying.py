@@ -164,9 +164,9 @@ def _():
     assert u.pos.x < 105, u.pos.x
 
 
-@test("the depot's road: its passage's door does it; with a breaker of doors, or no door, he is moved")
+@test("the depot's road: its passage's door does it; with that not locked, a breaker of doors, or no door, he is moved")
 def _():
-    for how, moved in ((None, False), ("smash", True), ("no door", True)):
+    for how, moved in ((None, False), ("unlocked", True), ("smash", True), ("no door", True)):
         E, G, W = world("depot")
         u = lie(G)
         goblin(G, 5)
@@ -174,6 +174,8 @@ def _():
             W.smash = True
         if how == "no door":
             G.door = None
+        else:                                            # (r4: the enemy within 12: the guard has locked it, or it is no barrier)
+            G.door.door_flags = t({"forbidden": how != "unlocked"})
         look(E, W, 2)
         assert (u.pos.x != 108) is moved and up(G) is moved, how
 
@@ -255,7 +257,7 @@ def _():
 @test("the refuge's inner bridge: with an enemy within 12 an animal on it holds it no more, a person still does")
 def _():
     src = (LUADIR / "ai-defence-works.lua").read_text(encoding="utf-8")
-    src = src[src.index("function GAME.hold(r, close)"):]
+    src = src[src.index("function GAME.hold(r, close, but)"):]
     src = src[:src.index("\nend\n") + 5]
     hold = LUA.eval("""function(src, person)
         local w = {on = true, person = person, enemy = true, unknown = false}

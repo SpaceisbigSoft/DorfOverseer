@@ -267,7 +267,7 @@ function no_headway(b, u, steps)
     return ok and yes == true
 end
 local NEAR_BOX = 4     -- tiles: one standing nearer whose fields can't be read counts as can't tell
-function bridge_watch(b)
+function bridge_watch(b, but)          -- but: {[unit id]}, not looked at
     local w = {on = false, near = false, enemy = false, unknown = false, blind = false, merchant = false, trader_on = false, coming = false, cross = false, person = false}
     -- (fix2) the fort's civ unread: own by isCitizen alone; the units list
     -- unread: blind (nothing seen: bridge_hold doesn't hold, as before item2)
@@ -292,6 +292,7 @@ function bridge_watch(b)
                 local p = u.pos
                 return math.max(x1 - p.x, p.x - x2, y1 - p.y, p.y - y2, 0), math.abs(p.z - z)
             end)
+            if but and but[u.id] then okp = false end
             -- (fix2) a unit whose position can't be read is no evidence: not counted
             if okp and not w.coming and (dz > 3 or d > reach) and dz <= 10 and d <= wide then
                 -- (0.109) an enemy on its way: no caravan holds the gate for it
@@ -374,8 +375,8 @@ end
 --     whose other fields can't be read: waits
 --   (0.109) one of a caravan's on it: waits, but not a close with an enemy within WIDE
 --   a lowering also waits while anyone at all is on its tiles (bridge_occupied)
-function bridge_hold(b, close)
-    local w = bridge_watch(b)
+function bridge_hold(b, close, but)
+    local w = bridge_watch(b, but)
     if w.on and (w.person or not (close and w.enemy)) then return true, 'own on it' end
     if not w.blind and not (close and w.enemy) then
         if w.near then return true, 'own near' end

@@ -479,9 +479,10 @@ local function walker(p)
             if note and not open then note.shut(x % 16, y % 16) end
             if #p.contacts >= CONTACTS_MAX or may and not may(x, y, z) or p.own[okey(x, y, z)] then return end
             local t = read(x, y, z)
-            if t and not t.cave and touches(read, x, y, z, t, p.own) then
+            local how = t and not t.cave and touches(read, x, y, z, t, p.own)
+            if how then
                 local stair = STAIR[t.shape or '']
-                local c = {x = x, y = y, z = z, kind = stair and 'stair' or g == 0 and through_kind(t) or 'floor'}
+                local c = {x = x, y = y, z = z, kind = stair and 'stair' or g == 0 and through_kind(t) or 'floor', air = how == 'air' or nil}
                 if p.groups[g] or stair or g ~= 0 and reaches_fort(read, x, y, z, p.groups, p.memo)
                         or g == 0 and through_kind(t) and reaches_fort(read, x, y, z, p.groups, p.air_memo, true) then p.contacts[#p.contacts + 1] = c
                 elseif g ~= 0 and #p.pockets < CONTACTS_MAX then p.pockets[#p.pockets + 1] = c end      -- (0.116) no way yet: asked again by the watch
@@ -524,7 +525,7 @@ local function walk(p, max_s)
 end
 
 -- (0.116) A few blocks walked again for ai-cavern-news, with the fort's walk of now: block(bx, by, z), read, and
--- finish(): the ways found there that the last survey had not, put on its list (their number)
+-- finish(): the ways found there that the last survey had not, put on its list (their number); false: a door's tile not read
 function part(d, S, groups)
     local D = S.done
     local p = {news = D.watch, pockets = {}, contacts = {}, memo = {}, air_memo = {}, groups = groups, own = own_tiles(d, well_shafts()),
@@ -538,6 +539,7 @@ function part(d, S, groups)
         return p.unread == nil, none
     end
     local function finish()
+        p.unread = nil
         if n > 0 then walk_breakables(p, read, done) end
         -- (a block walked again gives its pockets again: each stands on the list once)
         local has, list = {}, D.pockets or {}
@@ -546,7 +548,7 @@ function part(d, S, groups)
             if #list < CONTACTS_MAX and not has[okey(c.x, c.y, c.z)] then has[okey(c.x, c.y, c.z)] = true; list[#list + 1] = c end
         end
         D.pockets = list
-        return add_ways(D, p.contacts)
+        return add_ways(D, p.contacts), p.unread == nil
     end
     return block, finish
 end
@@ -586,6 +588,12 @@ function advance(d, max_s, fresh)
             end
             S.pass = new_pass(d)
             S.pass.sign, S.pass.waits, S.sign = due and S.sign or nil, S.sign or sign, nil
+        else         -- (r4) DF numbers its walk areas anew between two slices; the last survey, still asked meanwhile, needs them too
+            local g, n = fort_groups()
+            if n > 0 then
+                S.pass.groups = g
+                if S.done then S.done.groups = g end
+            end
         end
         if walk(S.pass, max_s) then
             local p, was = S.pass, S.done
@@ -653,6 +661,9 @@ function verdict(d)
     if not ok then out.why = 'the ways could not be looked at again: ' .. tostring(err):sub(1, 100); return out end
     if S.done.unread then out.why = 'a tile of the map could not be read (' .. S.done.unread .. ')' end
     out.complete = not S.done.cut and not S.done.unread
+    if S.done.watch and next(S.done.watch.unread) then       -- (r4) a block that changed since, not read whole yet
+        out.complete, out.why = false, 'a tile dug since the last survey could not be read'
+    end
     -- (0.115) kept while a shaft stood open: a way opened since is not on it, so once the shaft is shut it can't say "shut"
     if S.done.kept then
         out.complete, out.stale = false, true
