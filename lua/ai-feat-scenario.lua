@@ -88,12 +88,6 @@ end
 
 -- --- reading ---------------------------------------------------------------
 
-local function outside(p)
-    local f = try(dfhack.maps.getTileFlags, p.x, p.y, p.z)
-    if not f then return nil end
-    return f.outside == true
-end
-
 local function group(p) return try(dfhack.maps.getWalkableGroup, xyz2pos(p.x, p.y, p.z)) end   -- (nil: not read)
 
 local function gates() return try(function() return reqscript('ai-gates') end) end
@@ -102,6 +96,16 @@ local function interior_group()
     local G = gates()
     local i = G and try(function() return G.fort_interior() end)
     return type(i) == 'table' and i.group or nil
+end
+
+local entrances
+-- (0.116) true too under a tree's crown or a roof in the open, which DF marks not outside (ai-scenario-beyond open_air)
+local function outside(p)
+    local f = try(dfhack.maps.getTileFlags, p.x, p.y, p.z)
+    if not f then return nil end
+    if f.outside == true then return true end
+    if f.subterranean ~= false then return false end
+    return try(function() return reqscript('ai-scenario-beyond').open_air(p, f, gates(), group, interior_group, entrances) end) == true
 end
 
 local function were_cursed(u)
@@ -122,7 +126,7 @@ local function piece_shut(g)
 end
 
 -- each entrance with a gate: {id, kind, shut = true|false|nil (not read)}
-local function entrances()
+function entrances()
     local G = gates()
     local GT = G and G.GATES
     if type(GT) ~= 'table' or not GT.scanned then return nil end
@@ -360,7 +364,8 @@ function watch(units)
             if g and g > 0 and g ~= ig then table.insert(out.cut_off, u.id) end
         end
         -- below the ground, past the fort's own gates: a cavern, a dig broken through (0.115: a cell is neither)
-        if inside and not sky and not inside[G.key(p.x, p.y, p.z)] and not kept[u.id] then
+        local roofed = at == true and try(function() return dfhack.maps.getTileFlags(p.x, p.y, p.z).outside end) == false     -- (told in beyond_who, never counted there)
+        if inside and (not sky or roofed) and not inside[G.key(p.x, p.y, p.z)] and not kept[u.id] then
             -- (0.116) under a tree, or in a tunnel dug since the gates' last look: neither is with a beast below
             local B = try(function() return reqscript('ai-scenario-beyond') end)
             local k = B and try(B.look, p, ig, group)

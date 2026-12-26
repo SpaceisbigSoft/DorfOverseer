@@ -37,6 +37,28 @@ function look(pos, home, group)
     end)
 end
 
+-- (0.116) Is this tile, which DF marks neither outside nor underground, out in the open after all: under a tree, under a roof
+-- past the gates? `outside` left such a one out, so "nobody is out with it" and "came in" were said of people under trees.
+--   on the gates' map of the inside               no: a house or a yard within the walls
+--   on another walk area than the fort's          yes
+--   on the fort's own (or neither can be told)    yes while a surface gate stands open, or one can't be read: the open
+--                                                 ground is the fort's walk area then. All shut: no, it is within them
+-- No map of the inside yet: only another walk area says so.
+function open_air(p, des, G, group, home, gates)
+    if des.outside ~= false or des.subterranean ~= false then return des.outside == true end
+    local GT = G and G.GATES
+    local inside = type(GT) == 'table' and GT.scanned and GT.inside or nil
+    if inside and inside[G.key(p.x, p.y, p.z)] then return false end
+    local g, h = group(p), home()
+    if g and g > 0 and h and h > 0 and g ~= h then return true end
+    if not inside then return false end
+    if not (g and g > 0 and h and h > 0) then return true end
+    for _, e in ipairs(GT.entrances or {}) do if e.kind ~= 'cavern' and #(e.equipment or {}) == 0 then return true end end      -- (no gate on it at all)
+    local rows = gates() or {}
+    for _, e in ipairs(rows) do if e.kind ~= 'cavern' and e.shut ~= true then return true end end
+    return #rows == 0
+end
+
 -- who it is, for the verdict and the log
 function row(u, k)
     local function get(f) local ok, v = pcall(f) if ok then return v end end

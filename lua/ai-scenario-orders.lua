@@ -544,7 +544,7 @@ local function threats(g)
                 and not d.isCitizen(u) and not d.isOwnCiv(u) and not d.isTame(u) and not d.isMerchant(u) and not d.isDiplomat(u) then
             local f = dfhack.maps.getTileFlags(u.pos.x, u.pos.y, u.pos.z)
             local wild = not d.isInvader(u) and not d.isGreatDanger(u) and (d.isAgitated(u) or d.isWildlife(u))
-            if f and not f.outside and group(u.pos) ~= g then table.insert(below, u.id)
+            if f and not f.outside and f.subterranean ~= false and group(u.pos) ~= g then table.insert(below, u.id)      -- (0.116: under a tree is not below)
             else table.insert(out, {unit = u, wild = wild}) end
         end
     end
