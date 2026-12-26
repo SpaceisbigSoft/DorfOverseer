@@ -298,8 +298,7 @@ def journal(s, memory) -> list:
     """A work that has stood works_finish_stand_days, once each time; every four weeks what was dug."""
     ext = _d(_d(getattr(memory, "ext", None)).get("works_finish"))
     at = _d(ext.get("at"))
-    now = abs_tick(s)
-    out = dig_month(s, ext, now) if isinstance(now, int) else []
+    out = dig_month(s, ext, abs_tick(s)) if isinstance(s.get("date"), dict) else []
     for r in _l(s.get("_works")):
         k = at.get(r.get("id"))
         if isinstance(k, dict) and r.get("days", 0) >= CONFIG["works_finish_stand_days"] and not k.get("told"):

@@ -167,9 +167,8 @@ def _():
 
 @lua_test("pieces, the game's side: who has a place is named; with turn one piece, in a class before the orders' own")
 def _():
-    from lupa import LuaRuntime
     import test_110_dig_finished as T
-    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua = T.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(T.WORLD, (ROOT / "lua" / "ai-feat-finished.lua").read_text(encoding="utf-8"))
     g = lua.globals()
     lua.execute("""local want = reqscript
