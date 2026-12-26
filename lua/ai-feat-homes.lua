@@ -213,6 +213,15 @@ function minds_section()
     return out
 end
 
+-- (0.118) off lighter days because another cure takes him (ai-feat-dig_crew): he may come back at any time
+function quiet_free(id)
+    local d = quiet_state()
+    if d.list[tostring(id)] == nil then return false end
+    quiet_end(d, tostring(id), df.unit.find(id))
+    UT().site_put(QUIET_KEY, d)
+    return true
+end
+
 function mind_quiet(a)
     local d = quiet_state()
     -- (0.111, 10.1) one alone whom half a year of lighter days did not help: his place goes to another, and the
@@ -250,6 +259,8 @@ function mind_quiet(a)
     if d.out[key] then return no('off lighter days lately: they did not help, or you cleared the mark yourself') end
     local okl, live = pcall(function() return dfhack.units.isAdult(u) and dfhack.units.isSane(u) end)
     if not okl or live ~= true then return no('not a sane adult') end
+    local okd, digs = pcall(function() return reqscript('ai-feat-dig_crew').is_mender(id) end)       -- (0.118)
+    if okd and digs then return no('mends in the digging crew') end
     if u.military.squad_id ~= -1 then return no('a soldier: out of the squad first') end
     local okm, m = pcall(function() return u.mood end)
     if not okm or m >= 0 then return no('in a mood') end

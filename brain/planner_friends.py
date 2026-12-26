@@ -27,6 +27,9 @@ DAY = 1200
 CONFIG = {
     "friends_on": True,                       # the whole file
     "friends_table_on": True,                 # the burrow filled by who knows whom
+    # (0.118) the places in the burrow for friends and for soldiers off duty: ended. 122 stays in the six games of 26 Dec: 1 need met, 1 friend met
+    # (43 left at their work: none); 20 of 638 in the seven games before; the care judged 0 of 10, and 0 of 7 for soldiers. The week is still counted
+    "friends_places_on": False,
     "friends_most": 10, "friends_one_in": 3, "friends_soldier_days": 7,
     "friends_judged": 24, "friends_worth": 0.1,          # so many judged stays, and the share that must have met the need
     "friends_captain_on": True,
@@ -73,6 +76,10 @@ def worth_it(s: dict, cfg: dict) -> bool:
     return beats(n, need, *others(s), int(cfg["friends_judged"]), float(cfg["friends_worth"]))
 
 
+def wanted(s: dict, cfg: dict) -> bool:
+    return bool(cfg.get("friends_places_on")) and worth_it(s, cfg)
+
+
 def _nobody_left(s: dict, a: dict) -> bool:
     """With no places for friends or soldiers: is there nobody the burrow would be for?"""
     stress = _d(_d(s.get("dwarves")).get("stress"))
@@ -96,12 +103,17 @@ def table(s: dict, cfg: dict, proposals: list, notes: list) -> None:
             # (0.114) those in for friends keep their corner till their week is over: fewer lonely, because they are in, drew
             # the burrow anew over the whole hall, and their stays went unjudged
             inside = _d(_d(s.get("society")).get("recreation"))
-            if (_num(inside.get("for_friends")) or _num(inside.get("for_soldiers"))) and worth_it(s, cfg):
+            if (_num(inside.get("for_friends")) or _num(inside.get("for_soldiers"))) and wanted(s, cfg):
                 p.action = {**a, "near": True}
             continue
-        if not worth_it(s, cfg):
+        if not wanted(s, cfg):
             n, met, need = stays(s)
             p.action = {k: v for k, v in a.items() if k not in ("friends", "friend_days", "soldiers", "soldier_days", "circle")}
+            if not cfg.get("friends_places_on"):          # (settled: not said each cycle)
+                p.reason = p.reason.replace("civilian(s) badly wanting friends", "civilian(s) badly wanting friends, whom no stay helps")
+                if _nobody_left(s, p.action):
+                    proposals.remove(p)
+                continue
             on, oneed = others(s)
             notes.append(f"no places for friends in the recreation burrow: of {n} stays {met} met a friend, {need} no longer missed them"
                          + (f" (of {on} left at their work {oneed})" if on else ""))

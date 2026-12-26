@@ -5,7 +5,8 @@
 -- add stress were none at all ("why": []). What was never read is what DF itself keeps about them: how long since
 -- anything good or bad moved them (time_without_eustress makes stress rise faster, time_without_distress fall faster),
 -- the memories they live through again, how hard they take things, and what weighed on them over a whole year.
---   section minds_why {list = {{id, name, stress, longterm, no_good_days, no_bad_days, hardened, facets, memories, year, good, relived}}}
+--   section minds_why {list = {{id, name, stress, longterm, no_good_days, no_bad_days, hardened, facets, memories, year, good, relived, life}}}
+--   (0.118) life = {{t, v, again}}: all that ever weighed on him or eased him here, by DF's own account (ai-minds-ledger)
 -- The WHY_MAX worst by long-term stress (of those unhappy or worse), once a game day.
 --@ module = true
 
@@ -81,6 +82,7 @@ function row(u)
         if m then carry(m) end
     end
     out.memories = top(mem, WHY_TOP)
+    out.life = read(function() local L = reqscript('ai-minds-ledger') return L.list(nil, L.sums(p), 10) end)
     return out
 end
 

@@ -173,7 +173,7 @@ def quiet_rows(s: dict, cfg: dict) -> list:
     """The civilians for lighter days, the nearest to breaking first: the miserable, then
     the very unhappy by long-term stress. A soldier leaves the squad first (danger_release)."""
     from planner_killers import held_killer_ids
-    held = held_killer_ids(s)
+    held = held_killer_ids(s) | {_d(r).get("id") for r in _l(_d(s.get("dig_crew")).get("mend"))}      # (0.118) who mends in the digging crew
     out = []
     for x in _l(_d(s.get("needs")).get("stressed")):
         if not isinstance(x, dict) or not _num(x.get("id")) or x.get("squad") or x.get("child") or x["id"] in held:

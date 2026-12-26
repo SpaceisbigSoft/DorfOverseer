@@ -8,6 +8,8 @@
 -- unhappy who fell most, the week's feelings are read.
 --   section minds_moves {day, days, groups = {soldier = {n, low, rose, fell, sum}}, up = {row}, down = {row}} | {waiting = days}
 --   row {id, name, who, from, to, was, stress, moved, bad = {feeling}, good = {feeling}, carries = {"Attacked 13"}, df = {...}, arrived}
+--   (0.118) row.sums = {{t, v, again}}: what DF's own account says each thought did in that week, the largest first, and
+--   groups[g].by = {up = {...}, down = {...}}: the same by head of the group (ai-minds-ledger); `ledger_ms`: what it took
 --   feeling {t = thought, k = emotion, from = 'short'|'long'|'core' (relived), n, v = strength over divider, s, r, sev = the largest
 --   strength, relative strength and severity, ago = days since the last}
 --@ module = true
@@ -15,7 +17,7 @@
 local U = reqscript('ai-util')
 
 WEEK, MOST_UP, MOST_DOWN, STEP = 7, 4, 2, 500
-BASE = BASE or nil        -- {day, of = {[unit id] = {stress, category}}}
+BASE = BASE or nil        -- {day, of = {[unit id] = {stress, category, DF's sums}}}
 LAST = LAST or nil        -- {day, out}
 
 local function read(fn)
@@ -107,7 +109,7 @@ local function row(m, since, now)
     local p = mind(m.u)
     return {id = m.u.id, name = read(function() return dfhack.df2utf(dfhack.units.getReadableName(m.u)) end), who = m.who, from = m.was[2], to = m.cat,
             was = m.was[1], stress = m.stress, moved = m.d, bad = feelings(p, since, now, 1, 5), good = feelings(p, since, now, -1, 3),
-            carries = carries(p), df = dfs_own(p),
+            carries = carries(p), df = dfs_own(p), sums = m.sums and m.sums(8),
             arrived = read(function() return reqscript('ai-welfare').ARRIVALS[m.u.hist_figure_id] end)}     -- the year, where the needs report looked it up
 end
 
@@ -121,24 +123,38 @@ function report()
     end
     local old = BASE and BASE.day <= day and BASE or nil         -- (an older save loaded: begin again)
     local fresh, moved, groups = {day = day, of = {}}, {}, {}
+    local L = read(function() return reqscript('ai-minds-ledger') end)
+    local took = 0
     local mothers = read(function() return reqscript('ai-military').nursing_mothers() end) or {}
     for _, u in ipairs(U.citizens()) do
         local s, cat = read(function() return u.status.current_soul.personality.stress end), read(function() return dfhack.units.getStressCategory(u) end)
         if type(s) == 'number' and type(cat) == 'number' then
-            fresh.of[u.id] = {s, cat}
+            local t0 = os.clock()
+            local sums = L and L.sums(mind(u))
+            fresh.of[u.id] = {s, cat, sums}
             local was = old and old.of[u.id]
             if was then
                 local g, d = who(u, mothers), s - was[1]
                 local e = groups[g] or {n = 0, low = 0, rose = 0, fell = 0, sum = 0}
                 groups[g] = e
                 e.n, e.sum = e.n + 1, e.sum + d
+                -- (one who came or was first read within the week has no account to compare)
+                if sums and was[3] then
+                    e.read, e.into = (e.read or 0) + 1, e.into or {}
+                    L.add(e.into, L.list(was[3], sums, math.huge))
+                end
                 if cat <= 2 then e.low = e.low + 1 end
                 if d >= STEP then e.rose = e.rose + 1 elseif d <= -STEP then e.fell = e.fell + 1 end
-                if math.abs(d) >= STEP or cat < was[2] and cat <= 2 then table.insert(moved, {u = u, who = g, was = was, cat = cat, stress = s, d = d}) end
+                if math.abs(d) >= STEP or cat < was[2] and cat <= 2 then table.insert(moved, {u = u, who = g, was = was, cat = cat, stress = s, d = d,
+                    sums = sums and was[3] and function(most) return L.list(was[3], sums, most) end or nil}) end
             end
+            took = took + os.clock() - t0
         end
     end
     BASE = fresh
+    for _, e in pairs(groups) do
+        if e.into then e.by, e.into = L.by_head(e.into, e.read, 6), nil end
+    end
     if not old then LAST = nil; return {waiting = WEEK} end
     local up, down, since = {}, {}, old.day * 1200
     -- first who fell into a class of the unhappy, then by how far
@@ -155,6 +171,6 @@ function report()
         local m = moved[i]
         if #down < MOST_DOWN and m.d < 0 and m.was[2] <= 2 and not worse(m) then table.insert(down, row(m, since, now)) end
     end
-    LAST = {day = day, out = {day = day, days = day - old.day, groups = groups, up = up, down = down}}
+    LAST = {day = day, out = {day = day, days = day - old.day, groups = groups, up = up, down = down, ledger_ms = L and math.floor(took * 1000 + 0.5) or nil}}
     return LAST.out
 end

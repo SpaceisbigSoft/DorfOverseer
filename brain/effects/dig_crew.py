@@ -22,6 +22,11 @@ def crew_stands(before, now, action, result):
     c = _sec(now, "dig_crew")
     if not c or not isinstance(c.get("n"), int):
         return None
+    if "mend" in action or "mend_end" in action:                  # (0.118) he stands in it, or does not
+        if "mend" in action and any(isinstance(e, dict) and e.get("id") == action["mend"] for e in c.get("mended") or []):
+            return True                                          # (in and better already, or drafted since)
+        there = any(isinstance(m, dict) and m.get("id") == action.get("mend", action.get("mend_end")) for m in c.get("mend") or [])
+        return there == ("mend" in action)
     want = action.get("size", 0)
     return c["n"] == 0 if want == 0 else c["n"] >= min(want, 2)
 
