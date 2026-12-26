@@ -64,7 +64,7 @@ end
 -- DFHack's own emigration tool sends dwarves away: the least skilled adult
 -- citizen who isn't a noble, a soldier or chained (emigration's canLeave).
 -- unit_id: that citizen (a vampire the AI sends away), whatever their skills
-function expel_one(txt, unit_id, plain)          -- plain: (0.111) as before, nothing done for his going
+function expel_one(txt, unit_id, plain, follow)          -- plain: (0.111) as before, nothing done for his going; follow: (0.113) held to it till he is off the map
     local ok, em = pcall(reqscript, 'emigration')
     if not ok or type(em.desert) ~= 'function' or type(em.canLeave) ~= 'function' then
         return {ok = false, error = "DFHack's emigration tool isn't available"}
@@ -88,6 +88,11 @@ function expel_one(txt, unit_id, plain)          -- plain: (0.111) as before, no
     end
     for _, u in ipairs(unit_id and {} or report_citizens(true)) do
         local okc, can = pcall(em.canLeave, u)
+        -- (0.113) never a parent torn from a child here, nor one who was sent once and did not go
+        if okc and can and follow then
+            local L = reqscript('ai-lurkers')
+            can = not L.kept(u.id) and not L.family(u)
+        end
         if okc and can then
             local score = 0
             local soul = u.status.current_soul
@@ -104,9 +109,10 @@ function expel_one(txt, unit_id, plain)          -- plain: (0.111) as before, no
         civ = fort.entity_links[0].target           -- as emigration does when nobody visits
     end)
     local name = txt and txt(dfhack.units.getReadableName(best)) or tostring(best.id)
+    if follow then reqscript('ai-lurkers').free(best) end
     local okd, err = pcall(em.desert, best, 'wild', civ)
     if not okd then return {ok = false, error = 'emigration failed: ' .. tostring(err)} end
-    if unit_id and not plain then pcall(function() reqscript('ai-lurkers').sent(best) end) end
+    if follow or unit_id and not plain then pcall(function() reqscript('ai-lurkers').sent(best, follow, name) end) end
     return {ok = true, unit_id = best.id, name = name}
 end
 

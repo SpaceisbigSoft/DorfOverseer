@@ -671,6 +671,7 @@ function report()
     end
     out.rooms = count_rooms(taken_zones(d))
     pcall(function() out.leaving = reqscript('ai-lurkers').leaving(name_of) end)      -- (0.111) sent away and still here
+    pcall(function() out.sent = reqscript('ai-lurkers').tally() end)                    -- (0.113) and how many ever went
     save(d)
     return out
 end

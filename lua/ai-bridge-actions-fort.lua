@@ -460,7 +460,7 @@ function act_expel_dwarf(a)
     if tick and now >= tick and now - tick < EXPEL_GAP_TICKS then
         return reject('a dwarf was sent away less than a week ago')
     end
-    local r = reqscript('ai-society').expel_one(txt, id, a.lurkers == false)
+    local r = reqscript('ai-society').expel_one(txt, id, a.lurkers == false, a.lurkers ~= false and a.follow ~= false)
     if r and r.ok then pcall(dfhack.persistent.saveSiteData, EXPEL_KEY, {tick = now}) end
     return r
 end

@@ -389,7 +389,10 @@ def _shrink_rule(s: dict, memory, cfg: dict, citizens: int, proposals: list) -> 
     last = memory.last_expel_tick
     if last is not None and 0 <= abs_tick(s) - last < days * TICKS_PER_DAY:
         return
-    proposals.append(Proposal("expel", {"type": "expel_dwarf"},
+    import planner_lurkers as lurk            # (0.113) not the next one while the last still walks about
+    if lurk.not_the_next(s, cfg):
+        return
+    proposals.append(Proposal("expel", {"type": "expel_dwarf", **lurk.followed(cfg)},
                               f"Growth (Extreme low): the fort shrinks, one dwarf leaves every {days} days; "
                               f"{citizens} now", 5))
 
