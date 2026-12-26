@@ -297,31 +297,36 @@ def _next(s: dict, ctx, r: dict, i: int, due: bool) -> tuple:
     last, now = len(STEPS) - 1, (s["date"]["year"] * 403200 + s["date"]["tick"]) if _d(s.get("date")).get("year") is not None else None
     if (r.get("ticks") or 0) >= _set(ctx.cfg, "lurkers_last_days") * DAY:
         i = last
-    ext = getattr(ctx.memory, "ext", None)
-    if not _int(now) or not isinstance(ext, dict):
+    if not _int(now):
         return i, True
-    e = _state(ctx.memory)
-    all_, sent = {k: v for k, v in _d(e.get("asked")).items() if k in {str(x["id"]) for x in leaving(s)}}, now - (r.get("ticks") or 0)
-    mine = {k: t for k, t in _d(all_.get(str(r["id"]))).items() if _int(t) and sent <= t <= now}
+    sent = now - (r.get("ticks") or 0)
+    mine = {k: t for k, t in _d(_d(_state(ctx.memory).get("asked")).get(str(r["id"]))).items() if _int(t) and sent <= t <= now}
     wait = _set(ctx.cfg, "lurkers_step_ticks")
     while i < last and _int(mine.get(STEPS[i][0])) and now - mine[STEPS[i][0]] >= wait:
         i += 1
     if _int(mine.get(STEPS[i][0])) and now - mine[STEPS[i][0]] < wait:
         return i, False
-    mine[STEPS[i][0]] = now
-    all_[str(r["id"])] = mine
-    ext["lurkers"] = dict(e, asked=all_)
     return i, True
+
+
+def note_asked(action: dict, reply: dict, memory, now) -> None:
+    """The step went to the bridge (whatever it said): asked for. One held back by the planner was not (0.113 review)."""
+    ext, a = getattr(memory, "ext", None), _d(action)
+    if a.get("type") != "expel_dwarf" or a.get("step") not in {k for k, _w in STEPS} or not isinstance(ext, dict) or not _int(now):
+        return
+    e = _state(memory)
+    all_ = {k: v for k, v in _d(e.get("asked")).items() if any(_int(t) and 0 <= now - t < 28 * DAY for t in _d(v).values())}
+    k = str(a.get("unit_id"))
+    all_[k] = dict(_d(all_.get(k)), **{a["step"]: now})
+    ext["lurkers"] = dict(e, asked=all_)
 
 
 def leaving_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     """One sent away and still on the map: the next step."""
     from planner_core import Proposal
-    if not on(ctx.cfg, "vampire"):
-        return
     names, held = [k for k, _w in STEPS], on(ctx.cfg, "sent")
     for r in leaving(s):
-        if r.get("any") and not held:
+        if not (held if r.get("any") else on(ctx.cfg, "vampire")):       # (0.113 review: each by its own switch)
             continue
         who, days = r.get("name") or ("a dwarf" if r.get("any") else "a vampire"), (r.get("ticks") or 0) // DAY
         kind = "" if r.get("any") else ", a vampire,"

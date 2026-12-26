@@ -224,6 +224,45 @@ def _():
     assert sent(p) == [203], (sent(p), n)
 
 
+@test("(review 2) somebody else comes at them on the short stay's level: away from him too, never onto his level")
+def _():
+    two = [level(168, 900, 150, 80), level(173, 300, 170, 90), level(180, 300, 110, 60)]
+    m = Memory()
+    m.beast_strike = {"short": {"since": 258 * 403200 + 68666, "levels": [168], "asked": 0}}
+    s = fort(69000, cur=[168], to=80, levels=two)
+    s["shelter_plan"]["dangers"].append({"id": 5, "name": "a goblin", "inside": True, "z": 173, "to_shelter": 9})
+    p, n = civs(s, m)
+    assert [x.action["levels"] for x in p] == [[180]], (p, n)
+    s["shelter_plan"]["dangers"][1]["to_shelter"] = 70
+    m.beast_strike = {"short": {"since": 258 * 403200 + 68666, "levels": [168], "asked": 0}}
+    assert not civs(s, m)[0]
+
+
+@test("(review 2) told to go and not there a cycle later: that is no place to be, however often it is asked for")
+def _():
+    m = Memory()
+    civs(fort(68666), m)
+    civs(fort(68766), m)
+    assert m.beast_strike["short"]["asked"] == 258 * 403200 + 68666
+
+
+@test("(review 2) two of them inside: each has its own wave, no squad in both; one dead, the other's stands")
+def _():
+    m, cfg = Memory(), {**PLANNER_CONFIG, **ON}
+    def look(tick, ids=(16696, 7)):
+        s = fort(tick, near=3)
+        p, n, ordered = [], [], set()
+        for i in ids:
+            BS.strike(s, m, cfg, dict(BEAST, id=i, distance_to_nearest_dwarf=3), 68666, s["military"]["squads"], ordered, p, n)
+        return sent(p)
+    assert look(68666) == [203, 214]
+    assert look(68700) == [] and look(68800) == [203, 214]
+    assert BS.striking({"id": 203, "kill_ids": [16696]}, m) and BS.striking({"id": 214, "kill_ids": [7]}, m)
+    assert not BS.striking({"id": 215, "kill_ids": [7]}, m)
+    BS.forget(fort(68900), m)
+    assert list(m.beast_strike["wave"]) == ["16696"] and BS.striking({"id": 203, "kill_ids": [16696]}, m)
+
+
 @test("(review) a look a moment after the order: the wave is not called to the barracks; both squads of one are told again")
 def _():
     m = Memory()

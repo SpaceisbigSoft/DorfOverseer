@@ -266,6 +266,7 @@ def _log(cfg=None, vamp=False, cursed="vampire", breaks=()):
         for p in out:
             a = {k: v for k, v in p.action.items() if k not in ("type", "unit_id")}
             r = {"ok": False} if a["step"] in breaks else step(**a)
+            P.note_asked(p.action, r, m, W.tick)
             asked.append((a["step"], (W.tick - 176212) / 1200, r["ok"], r.get("vampire")))
     return W, asked
 
@@ -341,6 +342,50 @@ def _():
     assert 0 < fn.index("ai-lurkers').free(best)") < fn.index("pcall(em.desert") < fn.index("sent(best, follow, name)")
     assert "a.follow ~= false" in (ROOT / "lua" / "ai-bridge-actions-fort.lua").read_text(encoding="utf-8")
     assert "tally()" in (ROOT / "lua" / "ai-killers-cell.lua").read_text(encoding="utf-8")
+
+
+@test("(review 2) lua: one who went and is here again a year on is on no list, no step and never made a citizen; gone for a moment only: he had not gone")
+def _():
+    lua, W, step = world()
+    W.L.sent(W.u, True, "Inod")
+    gone = lua.eval("function(W, v) W.gone = v end")
+    gone(W, True)
+    W.tick += 1300
+    assert py(W.L.leaving(name)) == {} and py(W.L.tally())["went"] == 1
+    gone(W, False)
+    W.tick += 1300
+    assert len(py(W.L.leaving(name))) == 1 and py(W.L.tally())["went"] == 0
+    gone(W, True)
+    W.tick += 1300
+    W.L.leaving(name)
+    gone(W, False)
+    W.tick += 40000
+    assert py(W.L.leaving(name)) == {} and py(W.L.tally())["went"] == 1 and W.L.sent_out(W.u) is False
+    assert step(step="take_back").get("rejected") and W.u.citizen is False
+
+
+@test("(review 2) a step the planner held back was never asked for: it comes again; the bridge's answer, a refusal too, books it")
+def _():
+    m, book = Memory(), PLANNER_CONFIG
+    def go(tick):
+        out = []
+        P.leaving_rule({"date": {"year": 0, "tick": tick}, "killers": {"leaving": [dict(ROW, ticks=tick - 1000)]}}, SimpleNamespace(cfg=book, memory=m), out, [])
+        return [p.action for p in out]
+    assert [a["step"] for t in (2300, 2400, 3600) for a in go(t)] == ["walk"] * 3 and not m.ext.get("lurkers", {}).get("asked")
+    import features
+    features.record(go(3600)[0], {"ok": False}, m, 3600, dict(PLANNER_CONFIG), "cursed")
+    assert go(3700) == [] and go(4200) == []
+    assert "take_back" == go(4900)[0]["step"], "three days: the last"
+    m2 = Memory()
+    P.note_asked({"type": "expel_dwarf", "step": "walk", "unit_id": 9}, {"ok": False}, m2, 2300)
+    m = m2
+    assert go(3500)[0]["step"] == "edge"
+
+
+@test("(review 2) each by its own switch: the vampires' off, one the Growth slider sent is followed all the same")
+def _():
+    off = {"lurkers_vampire_on": False}
+    assert ask({"any": True}, off)[0][0]["step"] == "walk" and ask({}, off) == ([], [])
 
 
 @test("(review) lua: his civilisation is given back when the edge step fails and when he is taken back, whatever comes of it")

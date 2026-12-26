@@ -8,5 +8,6 @@ FEATURE = {
     "name": "lurkers",
     "config": P.CONFIG,
     "rules": [("safety", P.leaving_rule)],
+    "record": P.note_asked,
     "note_cycle": P.note,
 }

@@ -61,6 +61,7 @@ local U = reqscript('ai-util')
 
 KEY = 'ai-overseer/expelled'
 STEPS = {walk = true, edge = true, take_back = true}
+BACK_SOON = 2400              -- (0.113) here again so soon after he went: he had not gone. Later: a new visit, none of ours
 FORGET = 403200               -- a year after he went, the record goes
 
 local function try(f, ...)
@@ -190,6 +191,9 @@ function cursed(u)
     return dfhack.units.isBloodsucker(u) == true or try(function() return reqscript('ai-killers').curse_kind(u) end) == 'vampire'
 end
 
+-- gone, and that is over: whoever he is when he comes back, he is not on his way out for us (never taken back in either)
+local function over(r, t) return r.went ~= nil and t - r.went >= BACK_SOON end
+
 local function here(u) return u ~= nil and dfhack.units.isActive(u) and not dfhack.units.isDead(u) end
 
 function leaving(name_of)
@@ -201,7 +205,7 @@ function leaving(name_of)
         elseif not here(u) then
             -- (0.113) alive and off the map, or DF has forgotten him: he went
             if not r.went and r.step ~= 'take_back' then r.went, changed = t, true end
-        elseif not dfhack.units.isCitizen(u, true) then
+        elseif not over(r, t) and not dfhack.units.isCitizen(u, true) then
             if r.went then r.went, changed = nil, true end
             table.insert(out, look_of(u, r, {id = u.id, name = name_of(u), ticks = t - r.tick, step = r.step, no_edge = r.no_edge,
                                step_ticks = r.step_tick and t - r.step_tick or nil, x = u.pos.x, y = u.pos.y, z = u.pos.z}))
@@ -298,7 +302,7 @@ end
 
 function sent_out(u)
     local r = load_state().who[tostring(u.id)]
-    return type(r) == 'table' and r.any ~= nil and r.step ~= 'take_back' and not dfhack.units.isCitizen(u, true)
+    return type(r) == 'table' and r.any ~= nil and r.step ~= 'take_back' and not over(r, now()) and not dfhack.units.isCitizen(u, true)
 end
 
 -- his civilisation taken off (kept on the record), or given back
@@ -424,6 +428,7 @@ function step(a, dry)
     if type(r) ~= 'table' then return reject('nobody of that id was sent away') end
     if not here(u) then return {ok = false, rejected = true, gone = true, error = 'he is off the map already'} end
     if dfhack.units.isCitizen(u, true) then return reject('he is one of the fort again') end
+    if over(r, now()) then return reject('he went, and is here on another visit') end
     if a.hold == false and not dfhack.units.isBloodsucker(u) then return reject('no vampire sent away is here by that id') end
     if u.flags1.caged or u.flags1.chained then return reject('he is held') end
     if a.hold ~= false and r.step == 'take_back' and a.step ~= 'take_back' then return reject('he was taken back once: not sent on again') end
