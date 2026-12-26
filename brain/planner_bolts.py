@@ -29,6 +29,10 @@ __all__ = ["BOLT_RECIPES", "bolt_orders", "bolts_held", "bolts_order", "reserve_
 
 NUMBERS = {"bolts_wood_share": 0.15,         # wooden bolts' part of the wood ordered (two years)
            "bolts_wood_free": 3,              # ...and these lots a year whatever the share
+           "bolts_wood_rich_share": 0.40,     # (0.115) ...for the range of a military fort with much wood in store (0: never)
+           "bolts_wood_rich": 120,            # logs in store from which that holds,
+           "bolts_wood_rich_end": 60,         # till so few are left: the range takes none of these last ones
+           "bolts_wood_rich_militarism": 50,
            "bolts_practice_per_soldier": 10,  # bolts a soldier's range may use up at a time (the rest: combat only)
            "bolts_practice_year": 8,          # lots (25) a soldier a year made for the range (0.112: was 2; see bars_first)
            "bolts_low_bars_keep": 5,          # bars left for armour while the squads are nearly out of bolts
@@ -102,9 +106,21 @@ def wood_share(memory) -> float | None:
     return sum(_d(b.get(k)).get("bolts", 0) for k in ("now", "last")) / every if every else None
 
 
-def wood_lots(memory, cfg, fill: int = 0) -> int:
+def wood_rich(s: dict, memory, cfg, wood: int) -> bool:
+    """(0.115) The owner, 25 Dec 21:53: more wood may go to the range while the stock is good. Military forts only, so that the
+    types stay different; from `bolts_wood_rich` logs on, till `bolts_wood_rich_end` are left (kept in memory: no to and fro)."""
+    ext = getattr(memory, "ext", None)
+    mil = _d(_d(s.get("settings")).get("traits")).get("militarism")
+    if (not isinstance(ext, dict) or float(_n(cfg, "bolts_wood_rich_share")) <= float(_n(cfg, "bolts_wood_share"))
+            or not isinstance(mil, (int, float)) or mil < _n(cfg, "bolts_wood_rich_militarism")):
+        return False
+    ext["bolt_wood_rich"] = yes = wood > int(_n(cfg, "bolts_wood_rich_end" if ext.get("bolt_wood_rich") is True else "bolts_wood_rich"))
+    return yes
+
+
+def wood_lots(memory, cfg, fill: int = 0, share: float | None = None) -> int:
     """How many more lots of wooden bolts may be ordered now (fill: this many a year whatever the share)."""
-    b, share = wood_book(memory), float(_n(cfg, "bolts_wood_share"))
+    b, share = wood_book(memory), float(_n(cfg, "bolts_wood_share") if share is None else share)
     every, bolts = (sum(_d(b.get(k)).get(w, 0) for k in ("now", "last")) for w in ("all", "bolts"))
     return max(int((share * every - bolts) / (1 - share)), max(fill, int(_n(cfg, "bolts_wood_free"))) - _d(b.get("now")).get("bolts", 0), 0)
 

@@ -9,7 +9,8 @@ after it, though 400 were asked. So:
   * "short of the fight's 400" held all year, so the range was never supplied for itself: now by its own count;
   * a bone gives 5 bolts, a log or a bar 25 (stock 351, 2 lots of bone, 361): an order for a gap of 100 was 4 bones.
     The gap, the range's yearly share and the book count bolts now;
-  * the wood limits (bolts_wood_share, bolts_wood_free) stand as they were.
+  * the wood limits (bolts_wood_share, bolts_wood_free) stand as they were; (0.115) a military fort with much wood in store
+    gives the range more of it (planner_bolts.wood_rich).
 `gear_bolt_supply_on` False, or a bridge that doesn't say which bolts are metal: as in 0.113."""
 
 from __future__ import annotations
@@ -100,7 +101,7 @@ def candidates(s: dict, g: dict, cfg: dict, memory, members: int, shop: bool, wo
     rows = _rows(s, cfg)
     if rows is None:
         return None
-    from planner_bolts import BOLT_RECIPES, _n, bars_first, practice_lots, wood_lots
+    from planner_bolts import BOLT_RECIPES, _n, bars_first, practice_lots, wood_lots, wood_rich
     from planner_core import GEAR_METALS
     n, mine = 0, []
     for q in rows:                                   # (a second squad still without crossbows waits: `members` are the first's)
@@ -153,6 +154,10 @@ def candidates(s: dict, g: dict, cfg: dict, memory, members: int, shop: bool, wo
     year = _d(s.get("date")).get("year")
     need = min(want - soft - new, int(25 * practice_lots(memory, members, cfg, year)))
     assert set(PER_LOT) <= set(BOLT_RECIPES)
+    if shop and wood_rich(s, memory, cfg, wood):
+        more = min(wood_lots(memory, cfg, 0, float(_n(cfg, "bolts_wood_rich_share"))), wood - int(_n(cfg, "bolts_wood_rich_end")))
+        if more > lots:
+            lots, said = more, []                    # (`soft_ones` reads it)
     return (soft_ones(need) if need >= 5 else []), said, True
 
 
