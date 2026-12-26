@@ -69,7 +69,7 @@ def fewer_out(before, now, action, result):
 EFFECTS = [
     {"action": "place_traps", "when": _is_cage, "what": "the cage traps stand", "within_days": 28, "check": more, "class": "defence"},
     # (report_base's own words for the other kinds: a file that speaks for an action speaks for all of it)
-    {"action": "place_traps", "when": _is_other, "what": "more traps stand", "within_days": 56, "check": up("buildings.other.Trap"),
+    {"action": "place_traps", "when": _is_other, "what": "more traps stand", "within_days": 56, "check": up("buildings.other.Trap", counts=True),
      "class": "defence", "hold_days": 0},
     {"action": "defence_traps", "when": _mends, "what": "fewer traps stand sprung or jammed", "within_days": 7, "check": fewer_out, "class": "defence"},
     {"action": "defence_traps", "when": _moves, "what": "fewer traps stand where the enemy saw them spring", "within_days": 7,      # (0.114)

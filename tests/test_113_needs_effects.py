@@ -37,7 +37,7 @@ def _():
 def _():
     a = {"type": "seal_keep", "on": True}
     doors = [{"door": 848, "state": "built"}, {"door": 1436, "state": "round"}, {"door": 1458, "state": "stairs"}]
-    assert not follow(a, {"doors": doors, "placed": 0})
+    assert set(follow(a, {"doors": doors, "placed": 0})) == {"ledger_118.py"}      # (0.118: only that the keeping is on)
     r = {"doors": doors + [{"door": 7, "state": "lock"}], "placed": 0}
     chk = follow(a, r)["beasts_seal_proof.py"]["check"]
     now = lambda st: {"seal_walls": {"sealed": True, "rows": doors + [{"door": 7, "state": st}]}}  # noqa: E731
