@@ -971,6 +971,10 @@ for _, op in ipairs({'shut_out', 'breach', 'refuge', 'line', 'held', 'reserve', 
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-scenes').stage(op, a, dry, TOOLS) end
 end
 STAGE.hatch = function(a, dry) return reqscript('ai-scenario-hatch').stage(a, dry, TOOLS) end        -- (0.113) a locked hatch, a beast below it
+for _, op in ipairs({'tree_up', 'seal_door', 'lost_below'}) do      -- (0.118) switches that waited for luck
+    STAGE[op] = function(a, dry) return reqscript('ai-scenario-waited').stage(op, a, dry, TOOLS) end
+end
+STAGE.brook = function(a, dry) return reqscript('ai-scenario-brook').stage(a, dry, TOOLS) end        -- (0.118) a brook laid for the cistern
 STAGE.works = function(a, dry) return reqscript('ai-scenario-works').stage(a, dry, TOOLS) end        -- (0.111)
 STAGE.siege_resume = function(a)
     return reqscript('ai-scenario-siege').resume(a.siege, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark}, a.counted)

@@ -189,4 +189,14 @@ piles = {{pile, have, asked, arrived, given, taken, came, lost}}}; nil: it has n
 (own people cut off) those in no box who do not stand in the walk area of most of them, the sky's own aside
 near: only those by that box (0.117: the refuge's bridge parts nobody from the fort who is not in or before its hall; one behind a gate shut
 for the beast is the gate's affair, and read as cut off by the refuge)
+
+HIDE_MAX (0.117: 1800 until then): the seventh game had 25 of 47 in after a day, 37 to 41 of 46 after two: the beast came in before the
+eight in ten the rule asks for
+UP_MAX (0.115: 1800 until then, less than the 1.6 days the rule waits before it says "not up"): the scene took its own beast off first, and
+a bridge that never came up was void, "the danger was gone before the bridge could be up": both goes of the sixth game, 26 Dec, where
+DF's own word for the minotaur's death is VANISH, the scene's killing
+
+(0.118) reserve_beasts: the reserve's room of 25 tiles is full before a beast set down 45 tiles off is at the lake. While the one of the
+filling is on its way the room is kept at 2/7 (LET_DOWN), till the gate is shut to it, two days at most. Its gate, the gate's watcher and
+the beast's way are the AI's and DF's own. A beast the gate was shut to by name ("held") counts as met, however far it still was.
 ```

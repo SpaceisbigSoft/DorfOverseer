@@ -13,6 +13,9 @@
 --            asked for as well (a wheel on a river, else a windmill). mist: no pool, the fort's own river: the fort plans it
 --            itself (mist_on), only looked at here. goods: OBSIDIAN obsidian boulders laid down; what is made of obsidian and of glass
 --            from then on is counted. job = true (a magma shop): all charcoal and coke forbidden, one piece ordered at the forge
+--     (0.118) banks = true (the moat): the pool is laid as a river's bed, and the tile of it the survey names is one no channel gets to
+--            (its far corner: fort B's drawn brook had a tree beside its): a place counts only if the moat is refused there without
+--            `banks` (moat_banks_on) and planned with it
 --     quick: what is marked for the work is dug by DFHack (the digging has been seen in games, the water has not)
 --     parts: the floodgate, hatch and mechanisms laid down inside, of a stone that stands magma; an anvil and boulders for a magma shop
 --     high:  levels the pool stands (3: over the farm room's hall; with pressure_step the step round a corner is tried)
@@ -46,10 +49,10 @@ WORK_KINDS = {pump = {w = 5, h = 5}, irrigation = {w = 5, h = 5}, moat = {w = 7,
 ---------------------------------------------------------------------------
 
 -- the tiles of a pool at x, y (its corner) whose floor is on level z: {{x, y, z, sky}}
-local function pool_tiles(k, x, y, z, high, outside)
+local function pool_tiles(k, x, y, z, high, outside, river)
     local out = {}
     for zz = z, z + high - 1 do
-        for xx = x, x + k.w - 1 do for yy = y, y + k.h - 1 do table.insert(out, {x = xx, y = yy, z = zz, low = zz == z}) end end
+        for xx = x, x + k.w - 1 do for yy = y, y + k.h - 1 do table.insert(out, {x = xx, y = yy, z = zz, low = zz == z, river = river}) end end
     end
     if outside then
         for xx = x, x + k.w - 1 do for yy = y, y + k.h - 1 do table.insert(out, {x = xx, y = yy, z = z + 1, sky = true}) end end
@@ -83,7 +86,7 @@ local function on_paper(W, tiles, survey, magma, f)
         local pool = {}
         for _, c in ipairs(tiles) do
             pool[key(c.x, c.y, c.z)] = c.sky and {shape = 'EMPTY', material = 'AIR', outside = true}
-                or {shape = c.low and 'FLOOR' or 'EMPTY', material = 'STONE', liquid = true, depth = 7, magma = magma or nil}
+                or {shape = c.low and 'FLOOR' or 'EMPTY', material = c.river and 'RIVER' or 'STONE', liquid = true, depth = 7, magma = magma or nil}
         end
         W.T = function(x, y, z)
             local v = pool[key(x, y, z)]
@@ -122,7 +125,7 @@ function W_floor(x, y, z)
 end
 
 -- each place worth a look: f(x, y, z, survey) -> true to stop
-local function places(kind, k, high, mid, f)
+local function places(kind, k, high, mid, f, banks)
     local W = works()
     if kind == 'moat' then
         for _, e in ipairs(W.entrances()) do
@@ -133,6 +136,7 @@ local function places(kind, k, high, mid, f)
                         local x, y, z = cx - k.w // 2, cy - k.h // 2, side.z - 1
                         -- the pool's tile nearest to the gate stands for the river
                         local n = {x = math.max(x, math.min(x + k.w - 1, e.x)), y = math.max(y, math.min(y + k.h - 1, e.y)), z = z}
+                        if banks then n = {x = n.x == x and x + k.w - 1 or x, y = n.y == y and y + k.h - 1 or y, z = z} end      -- (across the water from the gate)
                         if f(x, y, z, {bodies = {{kind = 'river', nearest = n, tiles = k.w * k.h, z1 = z, z2 = z}}, waters = {}}) then return end
                     end
                 end
@@ -190,7 +194,7 @@ function find(kind, opts, high, power)
         local deep = kind == 'pump' and 1 or high              -- (the pump's `high` is its lift)
         if not ground_for(W, k, x, y, z, deep, kind == 'moat') then return false end
         tried = tried + 1
-        local tiles = pool_tiles(k, x, y, z, deep, kind == 'moat')
+        local tiles = pool_tiles(k, x, y, z, deep, kind == 'moat', opts.banks)
         local dry = {dry_run = true}
         for a, b in pairs(opts) do dry[a] = b end
         local r = on_paper(W, tiles, survey, kind == 'magma', function() return W.step(kind, dry) end)
@@ -201,9 +205,13 @@ function find(kind, opts, high, power)
             end)
             if not pr.ok then r = {ok = false, error = 'its power: ' .. tostring(pr.error)} end
         end
+        if r.ok and r.plan and opts.banks then     -- (0.118) no test of the other banks where the named tile will do
+            dry.banks = nil
+            if on_paper(W, tiles, survey, false, function() return W.step(kind, dry) end).ok then r = {ok = false, error = 'the bank the survey names will do there'} end
+        end
         if r.ok and r.plan then found = {tiles = tiles, survey = survey, plan = r.plan} return true end
         why = why or r.error
-    end)
+    end, opts.banks)
     if found then return found end
     return nil, tried == 0 and 'no whole rock for a pool near the fort' or ('%d places tried on paper: %s'):format(tried, tostring(why))
 end
@@ -224,7 +232,7 @@ function open_tile(c)
     local b = dfhack.maps.getTileBlock(c.x, c.y, c.z)
     local d = dfhack.maps.getTileFlags(c.x, c.y, c.z)
     if not b or not d then return false end
-    b.tiletype[c.x % 16][c.y % 16] = (c.sky or c.low == false) and df.tiletype.OpenSpace or df.tiletype.StoneFloor1
+    b.tiletype[c.x % 16][c.y % 16] = (c.sky or c.low == false) and df.tiletype.OpenSpace or c.river and df.tiletype.RiverN or df.tiletype.StoneFloor1
     d.dig, d.hidden = df.tile_dig_designation.No, false
     dfhack.maps.enableBlockUpdates(b, true, true)
     return true
@@ -513,7 +521,7 @@ function stage(a, dry, T)
     if old and old.stage ~= 'retired' then return reject('this fort has such a work under way already (' .. tostring(old.stage) .. ')') end
     local power = a.power == true and W.load_state().works.power
     if power and power.stage ~= 'retired' then return reject('this fort has a powered stack already (' .. tostring(power.stage) .. ')') end
-    local opts = {shop = a.shop, forge = a.forge, pressure_step = a.pressure_step == true, plain = true}
+    local opts = {shop = a.shop, forge = a.forge, pressure_step = a.pressure_step == true, plain = true, banks = kind == 'moat' and a.banks == true or nil}
     local at, why = find(kind, opts, high, a.power == true)
     if not at then return reject('works: ' .. why) end
     local spot = {x = at.tiles[1].x, y = at.tiles[1].y, z = at.tiles[1].z}

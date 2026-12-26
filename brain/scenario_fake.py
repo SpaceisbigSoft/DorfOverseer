@@ -5,6 +5,7 @@ script of what happens to each staged danger ("pass", "fail" or "void")."""
 from __future__ import annotations
 
 import scenario_dangers
+import scenario_brook
 import scenario_caverns
 import scenario_defence
 import scenario_firsts
@@ -12,6 +13,7 @@ import scenario_orders
 import scenario_hatch
 import scenario_scenes
 import scenario_siegerun
+import scenario_waited
 import scenario_works
 from scenario_defs import DAY, SCENARIOS, YEAR
 
@@ -59,7 +61,7 @@ class FakeSlot:
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
         if scenario_scenes.grouped(name):        # (0.111)
             self.s.update(scenario_scenes.fake_script(name, play))
-        if scenario_hatch.grouped(name):         # (0.113)
+        if scenario_hatch.grouped(name) or scenario_waited.grouped(name) or scenario_brook.grouped(name):         # (0.113)
             self.s.update(place=True, die=[])
         if name in ("vampire", "thief", "thief_night"):         # (0.110)
             self.s.update(place=True, die=[], gone=99 if play == "fail" or name.startswith("thief") and play == "void" else 2.0, blind_reach=name == "vampire" and play == "void")
@@ -217,7 +219,7 @@ class FakeSlot:
         self.stage_at = self.abs()
         if scenario_orders.grouped(op) and scenario_orders.fake_stage(op):
             return scenario_orders.fake_stage(op)
-        if op in ("thirst", "caravan", "goods", "siege", "surface_fire", "bodies", "reserve", "reserve_after", "works"):
+        if op in ("thirst", "caravan", "goods", "siege", "surface_fire", "bodies", "reserve", "reserve_after", "works", "tree_up", "seal_door", "lost_below", "brook"):
             return {"ok": True, "units": [], "what": op}
         n = int((q.get("args") or {}).get("count") or 1)
         if op in ("shut_out", "breach", "refuge", "line"):
@@ -308,12 +310,12 @@ class FakeSlot:
                 "siege": scenario_siegerun.fake(self.play, self.stage_at, t)[0] if self.kind == "siege" and self.stage_at else None,
                 "dangers_told": scenario_dangers.fake(self.name, self.play, self.stage_at, t) if scenario_dangers.grouped(self.name) else
                 scenario_dangers.fake({"thief_night": "thief", "wounded_out": "patient"}.get(self.name, ""), self.play, self.stage_at, t),
-                "scene": (scenario_hatch if scenario_hatch.grouped(self.name) else scenario_scenes).fake(self.name, self.play, self.stage_at, t),
+                "scene": next(m for m in (scenario_hatch, scenario_waited, scenario_brook, scenario_scenes) if m.grouped(self.name) or m is scenario_scenes).fake(self.name, self.play, self.stage_at, t),
                 "works_told": scenario_works.fake(self.name, self.play, self.stage_at, t) if scenario_works.grouped(self.name) else None,
                 **({k: {"state": "ready" if self.s.get("room") is not None and self.past_start(self.s["room"]) else "building"}
                     for k in ("refuge", "line", "reserve") if self.name.startswith(k) or k == "line" and self.name == "siege_way"}),
                 "orders": scenario_orders.fake(self.name, self.s.get("orders_play"), self.gone_days(), self.staged),
-                "ordered": self.staged if self.past("ordered") else [], "cut_off": [7] if self.past("cut") else []}
+                "ordered": self.staged if self.past("ordered") or self.name == "beast_inside" and self.past("alarm") else [], "cut_off": [7] if self.past("cut") else []}
 
     def past_start(self, days: float) -> bool:
         return (self.abs() - self.zero) / DAY >= days

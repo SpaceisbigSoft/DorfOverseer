@@ -1,0 +1,78 @@
+"""(0.118) The cistern fed by a brook one tile wide (merged into scenario_defs, as scenario_scenes is; the game's side:
+lua/ai-scenario-brook.lua, which lays the brook: fort B's own runs 104 tiles off).
+
+    cistern_brook   `water_brook_on` for this copy alone: the survey's plan takes the brook, the cistern is dug, linked, filled and
+                    its gate shut again within 80 days, nobody in its water, none on the well's level
+
+void: no rock for a bed, or the survey plans no cistern from it (the reason is told). What it can't show: the push of a river that
+falls from higher up; that waits for an embark with a brook.
+"""
+
+from __future__ import annotations
+
+from scenario_scenes import _judged, _on
+from util import is_int
+
+DAY = 1200
+PLAN_DAYS = 12                  # the whole map surveyed and a cistern planned: no longer waited for
+DEPTH = 3                       # of 7: a well draws
+
+SCENARIOS: dict[str, dict] = {
+    "cistern_brook": {
+        "about": "a brook one tile wide laid into the rock beside the fort: a cistern planned from it, dug, filled and shut within 80 days, "
+                 "nobody in its water, no water on the well's level",
+        "stage": ("brook", {}), "when": {"day": 1}, "days": 80, "ask": {"scenes": True},
+        "config": {"water_brook_on": True},
+        "rule": {"kind": "brook", "deaths_max": 0, "by_works": True}},
+}
+
+
+def grouped(name: str) -> bool:
+    return name in SCENARIOS
+
+
+def _brook(tr, rule, final, s):
+    stages = s.get("stages") if isinstance(s.get("stages"), dict) else {}
+    path = " > ".join(f"{k} {tr.day(v):.0f}" for k, v in sorted(stages.items(), key=lambda x: x[1]) if is_int(v))
+    words = f"{s.get('rise')} level(s) under the brook, a tunnel of {s.get('tunnel')}: {path or 'no stage seen'}"
+    drowned = [d for d in tr.deaths if str(d.get("cause")).startswith("DROWN")]
+    if drowned:
+        return "fail", [f"{len(drowned)} citizen(s) drowned: {words}"]
+    if s.get("leak"):
+        return "fail", [f"water got out of it at {s['leak']}: {words}"]
+    if is_int(s.get("high_at")):
+        return "fail", [f"water stood on the well's own level at {s.get('high')} {_on(tr, s['high_at'])}: {words}"]
+    if (s.get("hurt") or 0) > 0:
+        return "fail", [f"{s['hurt']} time(s) somebody stood in its deep water: {words}"]
+    if s.get("none"):
+        return "void", [str(s["none"])]
+    if is_int(s.get("gone_at")):
+        return "fail", [f"the AI gave it up {_on(tr, s['gone_at'])}: {words}"]
+    if is_int(s.get("done_at")):
+        if (s.get("most") or 0) < DEPTH:
+            return "fail", [f"called done with {s.get('most')}/7 of water: {words}"]
+        if s.get("gate") != "shut":
+            return ("fail", [f"done, but its gate still stands {s.get('gate')} at the end: {words}"]) if final else None
+        return "pass", [f"filled to {s.get('most')}/7 from the brook, its gate shut, nobody in its water: {words}"]
+    if s.get("phase") != "build" and tr.day() > PLAN_DAYS:
+        return "void", [f"no cistern was planned in {tr.day():.0f} days (at the {s.get('phase')}): {s.get('why') or 'nothing said'}"]
+    if not final:
+        return None
+    return "fail", [f"not finished in {tr.day():.0f} days, at '{s.get('stage')}', {s.get('depth')}/7 deep" + (f", held by: {s['held']}" if s.get("held") else "") + f": {words}"]
+
+
+KINDS = {"brook": _judged(_brook)}
+
+
+# --- the made-up game (scenario_fake) ---------------------------------------------------------------------
+
+def fake(name: str, play: str, zero, t: int) -> dict | None:
+    if zero is None:
+        return None
+    day = (t - zero) / DAY
+    if play == "void":
+        return {"op": "brook", "scene": {"phase": "survey", "none": "the survey plans no cistern from it: made up"}}
+    stages = {k: zero + int(d * DAY) for k, d in (("digging", 4), ("building", 6), ("filling", 20), ("done", 30)) if day >= d and (play == "pass" or k != "done")}
+    s = {"phase": "build" if stages else "survey", "source": "brook", "rise": 2, "tunnel": 14, "stage": list(stages)[-1] if stages else None, "stages": stages, "hurt": 0,
+         "depth": 6 if day >= 30 else 0, "most": 6 if day >= 30 else 0, "gate": "shut", "done_at": stages.get("done")}
+    return {"op": "brook", "scene": s}

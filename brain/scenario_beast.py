@@ -46,7 +46,7 @@ SCENARIOS: dict[str, dict] = {
                  "away from it; dead within four days, fifteen lost at most",
         "stage": ("beast_cavern", {"inside": True, "deadly": True}), "when": {"day": 1}, "days": 4,
         "config": {"beast_waves_on": True},
-        "rule": {"kind": "threat", "alarm_days": 1, "must_die": True, "sealed_ok": False, "where": "outside", "deaths_max": 15}},
+        "rule": {"kind": "threat", "alarm_days": 1, "must_die": True, "sealed_ok": False, "where": "outside", "deaths_max": 15, "waves": True}},
     "beast_ambush": {
         "about": "the AI digs and arms its ambush, then a beast no trap takes 15-25 tiles from it: killed by the falling "
                  "slab within ten days, two dead at most",
@@ -62,6 +62,8 @@ def _list(v) -> list:
 
 def note(tr, f: dict, t: int) -> None:
     """What the room's facts show, kept on the track (called at each look)."""
+    if tr.rule.get("waves"):
+        return _note_waves(tr, f)
     if tr.rule["kind"] == "rockfall":
         return _note_fall(tr, f)
     if tr.rule["kind"] != "bait":
@@ -84,6 +86,23 @@ def note(tr, f: dict, t: int) -> None:
     if b.get("bait") is False and not got["broken"]:
         got["broken"] = True
         tr.note("the bait's table is gone")
+
+
+def _note_waves(tr, f: dict) -> None:
+    """(0.118) Squads with a kill order on the beast, by the game's own orders (the facts name the beast once a squad)."""
+    n = sum(1 for i in _list(f.get("ordered")) if i in tr.staged)
+    got = getattr(tr, "waves", None)
+    if got is None:
+        got = tr.waves = {"at": None, "most": 0}
+    if n > got["most"]:
+        got["at"], got["most"] = tr.day() if got["at"] is None else got["at"], n
+        tr.note("squads ordered at the beast", n=n)
+
+
+def waved(tr):
+    """A beast dead with no squad ever sent at it says nothing of the waves: void. None: the pass stands."""
+    got = getattr(tr, "waves", None) or {"at": None}
+    return None if got["at"] is not None else ("void", ["the beast died, but no squad was ever seen with an order on it: no wave was sent"])
 
 
 def _bait(tr, rule: dict, final: bool):
