@@ -244,6 +244,13 @@ def leash_stop(s: dict, cfg: dict, book: dict, birds: bool = False, standing: bo
         return str(rest.get("why") or "it did harm")
     leash, near = _d(_d(a).get("leash")), _d(s.get("near_gates"))
     n, why = leash.get("cancels"), _want(s, cfg)
+    # (0.118) an alarm calls everybody in and off their work: 405 to 1,171 jobs called off a day under one, five times in
+    # games 7 and 8, laid at the leash's door (38 days without harm till then): off for 7 to 28 days, once with the birds still there
+    if s.get("civ_alert") is True:
+        book["leash_alarm"] = now
+    if _int(book.get("leash_alarm")) and 0 <= now - book["leash_alarm"] <= TICKS_PER_DAY:
+        n = None                                     # (the count is the last day's: no word on the leash, nor on the days without)
+        book.pop(bkey, None)
     if not (standing if birds else leash.get("on") is True):
         book.pop(bkey, None)
         read = book.get("leash_read")

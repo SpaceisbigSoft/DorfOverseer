@@ -7,7 +7,7 @@
 --   gather  each ready soldier inside has a move order of his own to the place just inside the gate. (His own order goes
 --           before the squad's: the bench's own_order, docs/bench-0.109.1.md.) They go when SHARE of them stand there and
 --           an enemy is within REACH of the gate (waited for WAIT_MAX); with FRIENDS there, once one is within COMING
---           of it or beside a dwarf of ours (for him after HURT_MAX, however few); at once when one is inside the fort;
+--           of it, of a soldier of theirs outside or beside a dwarf of ours (for them after HURT_MAX, however few); at once when one is inside the fort;
 --           never later than their walk to the gate takes, LIMIT_MAX at most.
 --   front   on the way, one nearer to the enemy than his comrades, FRIENDS not yet together: he stands till they are
 --           up, HOLD_MAX in all. An enemy within FIGHT tiles: he fights.
@@ -182,6 +182,23 @@ local function somebody_hurt(p, foes)
     return false
 end
 
+-- (0.118) a soldier of these squads who is outside, an enemy coming at him: he is one of ours too. Read anew, not from the
+-- party's men: one with a call home on him (ai-muster-call) is none of those. Game 8: nineteen stood at the gate for 930
+-- ticks, all of the fight, and one of their own killed five goblins alone, 40 tiles out.
+local function one_out(p, foes)
+    for sid in pairs(#foes > 0 and p.squads or {}) do
+        local sq = df.squad.find(sid)
+        for _, pos in ipairs(sq and sq.positions or {}) do
+            local u = muster().occupant(pos)
+            local x, y, z
+            if u and dfhack.units.isActive(u) then x, y, z = dfhack.units.getPosition(u) end
+            local at = x and {x = x, y = y, z = z}
+            if at and nearest(at, foes) <= COMING and outdoors(at) then return true end
+        end
+    end
+    return false
+end
+
 -- --- the looks -----------------------------------------------------------------------------
 
 local function go(p, now, why, near, all)
@@ -207,7 +224,7 @@ local function gather(p, men, foes, now)
     for _, f in ipairs(foes) do if inside(f) then return go(p, now, 'an enemy is inside', near, #all) end end
     local few = near >= math.min(FRIENDS, #all)
     if few and nearest(at, foes) <= COMING then return go(p, now, together and 'they stand together' or 'the enemy is at the gate', near, #all) end
-    if (few or waited >= HURT_MAX) and somebody_hurt(p, foes) then return go(p, now, 'one of ours is at grips', near, #all) end
+    if (few or waited >= HURT_MAX) and (somebody_hurt(p, foes) or one_out(p, foes)) then return go(p, now, 'one of ours is at grips', near, #all) end
     if together then
         p.ready = p.ready or now
         if nearest(at, foes) <= REACH then return go(p, now, 'they stand together', near, #all) end
