@@ -356,6 +356,12 @@ def _stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
             it = {"state": r["state"], "sig": sig, "moved": now, "step": 0}
         if paused and r["kind"] in ("project", "cistern", "waterwork"):
             it["moved"] = now                       # (0.105.45, merge) the clock stands still
+        # (0.117) an order's days in line behind its twin are not its own: stone blocks, 80 days behind another such order,
+        # were given up the day after that one had gone
+        if order and cfg.get("order_twin_on", True):
+            from order_check import twin_ahead
+            if twin_ahead(s.get("orders"), order):
+                it["moved"] = now
         # (0.105.47 merge) a cavern well dug from the bottom up waits on purpose
         # while a dwarf stands in its column or a level is held (J6): waiting, not stuck
         if r["kind"] == "project" and r.get("what") == "well":

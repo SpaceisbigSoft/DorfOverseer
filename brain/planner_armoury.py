@@ -62,11 +62,15 @@ def _sum(d) -> int:
     return sum(v for v in _d(d).values() if _int(v))
 
 
-def _bare(g: dict) -> dict:
-    """{kind: (places with no piece given, free pieces they could take)}"""
+def _bare(g: dict, picks: int = 0) -> dict:
+    """{kind: (places with no piece given, free pieces they could take)}; picks: soldiers with a pick in hand, no weapon.
+    (0.117) No more places without a weapon than men without one in hand: a Merchant city's three wore copper and iron, DF had
+    given none of them out (its places take any weapon), and the ledger said "3 without a weapon for 127 days"."""
     out = {}
     if _int(g.get("weapon_gaps")) is not None:
-        out["weapons"] = (g["weapon_gaps"], _int(g.get("weapon_gaps_fillable")) or 0)
+        men, armed = _int(g.get("soldiers")), _int(_d(g.get("held")).get("armed"))
+        gaps = g["weapon_gaps"] if men is None or armed is None else min(g["weapon_gaps"], max(0, men - max(0, armed - picks)))
+        out["weapons"] = (gaps, _int(g.get("weapon_gaps_fillable")) or 0)
     spare = _d(g.get("spare"))
     for kind in ("body", "helms", "shields", "boots", "gloves", "pants"):
         slot = _d(g.get("shields")) if kind == "shields" else _d(_d(g.get("kit")).get(kind))
@@ -138,7 +142,7 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
         return
     now, b, rows = abs_tick(s), memory.ext.setdefault(BOOK, {}), {}
     since = b.setdefault("since", {})
-    bare = _bare(g)
+    bare = _bare(g, _int(_d(s.get("labor")).get("soldier_picks")) or 0)
     for kind, (n, spare) in bare.items():
         if n <= 0:
             since.pop(kind, None)

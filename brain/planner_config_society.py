@@ -89,6 +89,7 @@ PART = {
     "quarry_tiles_per_boulder": 4,     # (r34a) DF leaves a boulder for about one layer-stone tile in four dug
     "quarry_max_tiles": 60,            # (r34a) ...so a quarry asks this many at most (the bridge's top; E's were 1-5 tiles)
     "picks_per_dwarves": 30,           # (0.99.4) a pick for every this many dwarves while stone is short (3 at least)...
+    "picks_by_hands_on": True,         # (0.117) never more picks than the miners the grown hands allow, and one
     "picks_max": 20,                   # (0.104.117) was 10: a fort of 300 dug with 9 miners, two levels stalled for years
     "picks_per_backlog": 40,           # (0.104.4) a pick more for every this many tiles waiting to be dug
     "fishery_raw_fish": 50,

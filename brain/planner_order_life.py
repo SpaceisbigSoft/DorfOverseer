@@ -113,6 +113,10 @@ def cause_of(o: dict, s: dict, cfg: dict, memory=None) -> tuple:
     if not chk["ok"]:
         return {"inputs": "material", "fuel": "material", "workshop": "shop", "labour": "worker"}.get(chk.get("missing"), "material"), \
             str(chk.get("what"))
+    from planner_fuel_share import burns, claimed      # (0.117) it was said to want hands, with 1 fuel and 11 such jobs on order
+    fuel = _int(_d(s.get("supplies")).get("fuel"))
+    if fuel is not None and burns(recipe, s, cfg, mat) and fuel <= claimed(s, cfg, exclude_id=o.get("id")):
+        return "material", f"{fuel} charcoal or coke, and the other orders' jobs burn it"
     if n:
         return "hands", (f"its job waited at the bench, {j['holders']} dwarves have the labour and none came" if j.get("holders")
                          else "its job waited at the bench and nobody came")
