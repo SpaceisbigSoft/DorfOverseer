@@ -19,9 +19,8 @@ every order works. It can't show fights, moods, refusals or walking. (`python to
 | Garden fort | round halls; a garden court and a keep above ground | a small guard that stays in | herds, pastures, about three times the drink | 6 | 10 |
 
 - **Year 6** began as an old War-hold whose type was changed: its soldiers went home by six a week, and its old halls stay.
-- **Which look alike:** in the **first year** nearly all of them. Seven dwarves need the same benches, beds, hall and hospital first,
-  and a young fort builds plain. You would tell the Monastery (temple, no barracks), the Garden fort (herd, big fields) and the
-  Deep mine (depot under the ground) apart; War-hold, Merchant city and Hermit hold hardly.
+- **Which look alike:** in the first **spring** all of them, and they should: seven dwarves need the same benches and beds. From the
+  first summer on they part (0.116, below).
 - **Later** no two are alike in more than one of the three columns. Nearest: Merchant city and Deep mine (guard and daily life),
   Hermit hold and Garden fort (guard).
 - **Nothing starved:** after the first two months the least was 4.9 meals and 10.8 drinks a head. (The real first year came down to
@@ -35,6 +34,39 @@ What broke, and is mended:
 - A small guard left over from a larger army stood in **squads of one and two**, with nobody to spar with. They now join.
 
 A test (`tests/test_115_types_apart.py`) fails when two types come out nearly alike.
+
+## The first year (0.116)
+
+**Modelled, not played.** (`python tools/type_years.py --seasons`) Up to 0.115 all six dug the same levels until autumn. Now, once
+everybody has a bed and the hall, the benches, food and drink are there, the first level after them is the type's own. The empty
+spare tombs, which used to come there, wait until the hospital stands (112 days at most). The dead and the wounded still go first.
+
+| Type | Only this type has it at the end of summer | Before (0.115) |
+|---|---|---|
+| War-hold | the barracks, day 115; two war dogs, from day 87 | barracks day 187, no dogs |
+| Monastery | the temple, day 113; lavish meals | the same |
+| Merchant city | a second craftsdwarf's and a jeweller's, day 135; goods to sell: 44 made, 114 by the end of the year | 24 made all year |
+| Hermit hold | stores of nine rooms, not six, day 129; nothing made to sell | six rooms, day 135 |
+| Deep mine | a second mason's and a second smelter, day 135; the depot under the ground | the depot |
+| Garden fort | a farmer's and a loom, day 135; big fields, herds bred (milk from day 173) | farmer's and loom day 205, milk day 229 |
+
+Things a player could check that one of two types has and the other not, the nearest pair:
+
+| End of | 0.115 | 0.116 |
+|---|---|---|
+| spring | 0 | 0 |
+| summer | 2 | 5 (War-hold / Hermit hold) |
+| autumn, winter | 3 | 5 (the same two) |
+
+- **Nothing they live on comes later**, for any type: benches and brewing day 45, a bed for each 61, hall 85, the gate's traps 21,
+  first guard 181, three guards 185, hospital 159 (Monastery 153, Hermit hold now 153). Drink and food never fell lower.
+- **What is later:** spare tombs (day 115 to 187; Hermit hold 181), and the first temple of a Merchant city (185 to 199) and a Garden
+  fort (185 to 235).
+- **Still the same in all six:** three soldiers at 13 adults, and the barracks of a War-hold stand empty until the first of them (day 181).
+- Your own sliders count, not the name: a slider at +100 or more (Outsiders: -100) does it. Switch: `type_first_on`.
+
+A test (`tests/test_116_types_first_year.py`) plays the six first years. It fails when two types have fewer than four such things apart,
+or when one of the days above comes later.
 
 ## What each type gets
 

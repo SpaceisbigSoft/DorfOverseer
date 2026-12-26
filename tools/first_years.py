@@ -35,7 +35,7 @@ SIZE = {"workshops": 120, "bedrooms": 150, "suites": 100, "temple": 80, "dining"
 FURNACES = ("Smelter", "WoodFurnace", "Kiln", "GlassFurnace")
 sys.path.append(str(HERE))
 import levels_stand as LS  # noqa: E402
-GATE = {"id": 1, "kind": "surface", "x": 108, "y": 149, "z": 170, "elevation": 41, "width": 1, "closed": False, "closing": False,
+GATE = {"id": 1, "kind": "surface", "x": 108, "y": 149, "z": 170, "elevation": 41, "width": 1, "closed": False, "closing": False, "sealed": True,
         "lid": True, "equipment": [{"id": 6, "kind": "hatch", "lever_away": False, "levers": []}], "gatehouse": "standing"}
 
 
@@ -123,7 +123,7 @@ class Fort:
         if q["kind"] == "dining":
             other.update(Table=_n(other.get("Table")) + 4, Chair=_n(other.get("Chair")) + 4)
         LS.level(self.w, q["kind"], a)
-        self.levels.append([self.day, q["kind"], a.get("shops") or [], q.get("_why")])
+        self.levels.append([self.day, q["kind"], a.get("shops") or [], q.get("_why"), (a.get("style") or {}).get("hall") or "plain", len(a.get("piles") or [])])
         if q["kind"] == "well":
             other["Well"] = 1
 
@@ -154,8 +154,10 @@ class Fort:
                 st["barrels_free"] = _n(st.get("barrels_free")) + k
             elif r == "mechanisms":
                 st["mechanisms"] = st["mechanisms_free"] = _n(st.get("mechanisms_free")) + k
+                _part(w, "entrances")["free_mechanisms"] = st["mechanisms_free"]
             elif "crafts" in r or "mugs" in r or "cups" in r:
                 self.made.append((self.day, r, k))
+                _part(w, "trade")["goods"] = _n(_part(w, "trade").get("goods")) + k      # (in the caravan's days they are sold, below)
         if self.day % 28 < STEP:
             st["plants"] = _n(st.get("plants")) + _n(_part(w, "farms").get("tiles"))
         st["wood"], st["boulders"] = max(_n(st.get("wood")), 0 if self.bare else 60), max(_n(st.get("boulders")), 40)
@@ -164,6 +166,8 @@ class Fort:
                                     drink_by_kind={"PLANT:MUSHROOM_HELMET_PLUMP:DRINK": st["drink"]})
         t = (self.day - 1) % YEAR
         _part(w, "trade")["caravans"] = [{"id": 1, "state": "AtDepot", "time_left": 9000, "civ": "The Boat of Plaiting"}] if 180 <= t < 200 else []
+        if 198 <= t < 200:
+            w["trade"]["goods"] = 0
 
     def did(self, a: dict, r: dict) -> None:
         kind = a.get("type")
@@ -171,7 +175,8 @@ class Fort:
             self.stairs = self.stairs or self.day
         elif kind == "start_project":
             q = self.w["projects"]["open"][-1]
-            q["_asked"], q["dig"]["total"], q["dig"]["dug"] = a, SIZE.get(a.get("kind"), 100), 0
+            size = SIZE.get(a.get("kind"), 100) * max(6, len(a.get("piles") or [])) // 6          # (six rooms of stores: 160 tiles)
+            q["_asked"], q["dig"]["total"], q["dig"]["dug"] = a, size, 0
             q["dig"]["queued"], q["dig"]["digging"] = q["dig"]["total"], 2
             q["summary"] = {"workshops": a.get("shops") or [], "beds": a.get("rooms") or 0}
         elif kind == "work_order":
@@ -182,14 +187,37 @@ class Fort:
             o.update(held=["somebody"], holders=1)
         elif kind == "place_surface" and a.get("kind") == "depot":
             _part(self.w, "buildings", "other")["TradeDepot"] = 1
+            _part(self.w, "trade")["depot"] = True
+        elif kind == "deep_depot":
+            self.w["_deep"] = True
         elif kind == "place_surface":
             self.w["buildings"]["refuse_piles"] = 1
         elif kind == "name_squad":
             for q in _part(self.w, "military").get("squads") or []:
                 if q.get("id") == a.get("squad_id"):
                     q["name"] = a.get("name")
+        elif kind == "scan_entrances":
+            _part(self.w, "entrances")["scanned_tick"] = self.w["date"]["year"] * YEAR * DAY + self.w["date"]["tick"]
+        elif kind == "place_traps":
+            for d, k in ((_part(self.w, "stocks"), "mechanisms_free"), (_part(self.w, "stocks"), "mechanisms"), (_part(self.w, "entrances"), "free_mechanisms")):
+                d[k] = max(0, _n(d.get(k)) - (_n(a.get("count")) or 1))
+        elif kind in ("train_war", "train_hunt"):
+            an = _part(self.w, "society", "animals")
+            n = min(_n(a.get("max")) or 1, _n(an.get("war_candidates")))
+            an.update(war_candidates=_n(an.get("war_candidates")) - n, war_trained=_n(an.get("war_trained")) + n)
         elif kind == "send_mission":
             _part(self.w, "missions")["controllers"] = [{"away": 1, "goal": "DIPLOMACY", "id": 1, "site_id": a.get("site_id"), "squads": []}]
+
+
+def look(f: Fort) -> dict:
+    """(0.116) What a player would count that day, for tools/type_seasons.py."""
+    w, b = f.w, _part(f.w, "buildings")
+    m, an = _part(w, "military"), _part(w, "society", "animals")
+    return {"day": f.day, "people": _n(_part(w, "dwarves").get("total")), "beds": _n(_part(b, "other").get("Bed")), "levels": len(f.levels),
+            "soldiers": sum(_n(q.get("members")) for q in m.get("squads") or [] if isinstance(q, dict) and not q.get("training")),
+            "shops": sum(map(_n, [*_part(b, "workshops").values(), *_part(b, "furnaces").values()])), "traps": _n(_part(b, "other").get("Trap")),
+            "goods": sum(k for _d, _r, k in f.made), "fields": _n(_part(w, "farms").get("tiles")), "war animals": _n(an.get("war_trained")),
+            "pastures": _n(_part(w, "society").get("ai_pastures")), "depot": 1 if _part(b, "other").get("TradeDepot") or w.get("_deep") else 0}
 
 
 def play(tree: str, state: str, days: int, out: str, bare: bool = False) -> int:
@@ -201,13 +229,14 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False) -> int:
     from replay_states import read_state
     brain = str(Path(tree).resolve() / "brain")
     sys.path[:] = [brain] + [p for p in sys.path if p and Path(p).resolve() != HERE]
+    import atlas
     import planner
     from planner_core import Memory
     from planner_never import gate
     random.seed(0)
     answers = json.loads(gzip.decompress(ANSWERS.read_bytes()))
     f, m, ids = Fort(read_state(state), bare), Memory(), [90000]
-    rows, full, crashes, pops, notes, stores = {}, {}, [], {}, {}, []
+    rows, full, crashes, pops, notes, stores, days_ = {}, {}, [], {}, {}, [], []
     while f.day <= days:
         s = f.now()
         n = s["dwarves"]["total"]
@@ -233,7 +262,8 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False) -> int:
         for p in props:
             a = p.action if isinstance(p.action, dict) else {}
             k = f"{p.rule}/{a.get('type')}" + (f"/{a.get('kind')}" if a.get("type") in ("start_project", "place_surface") else
-                                                f"/{a.get('recipe')}" if a.get("type") == "work_order" else "")
+                                                f"/{a.get('recipe')}" if a.get("type") == "work_order" else
+                                                f"/{a.get('kind')}" if a.get("type") == "place_traps" else "")
             q = rows.setdefault(k, {"asked": f.day, "pop": n, "went": None, "n": 0, "why": str(p.reason)[:220]})
             if id(p) in went or any(x.rule == p.rule and x.action.get("type") == a.get("type") for x in allowed):
                 q["n"] += 1
@@ -252,12 +282,15 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False) -> int:
                 f.w["projects"]["open"][-1]["_why"] = str(p.reason)[:160]
             done.append((p, r))
         planner.record(done, s, m)
+        if hasattr(atlas, "note_actions"):
+            atlas.note_actions(done, s, m)                   # (as the overseer does after each cycle: which gate has its traps)
         stores.append([f.day, n, f.w["stocks"].get("drink"), sum(_n(f.w["stocks"].get(k)) for k in ("prepared_meals", "plants", "fish", "meat")),
                        len(f.w["projects"].get("open") or []), len(allowed), len(waiting)])
+        days_.append(look(f))
         clock[0] += 28
         f.on()
     Path(out).write_text(json.dumps({"rows": rows, "full": full, "crashes": crashes, "built": f.built, "notes": notes, "stores": stores,
-                                     "sold": f.made[:5], "levels": f.levels, "end": f.now()}, ensure_ascii=False), encoding="utf-8")
+                                     "sold": f.made[:5], "levels": f.levels, "days": days_, "end": f.now()}, ensure_ascii=False), encoding="utf-8")
     return 0
 
 

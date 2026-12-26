@@ -681,6 +681,16 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     from planner_level_needed import level_needed      # local: a part's names stay as they were (test_r7_d4)
     action, reason = level_needed(s, traits, cfg, memory, proposals, allow, kinds_open, b, shops, zones, locations,
                                   citizens, young, beds, planned_beds, want_beds)
+    # (0.116) the type's own first level goes before spare tombs, and they come after the hospital
+    import planner_type_first as type_first
+    first_own = None
+    if action is None or action["kind"] in ("tombs", "storage"):
+        if action and action["kind"] == "tombs" and type_first.tombs_wait(s, traits, cfg, memory, allow):
+            other_need, why_ = level_needed(s, traits, cfg, memory, proposals, {**allow, "tombs": False}, kinds_open, b, shops, zones,
+                                            locations, citizens, young, beds, planned_beds, want_beds)
+            if other_need:
+                action, reason = other_need, why_
+        first_own = type_first.level(s, traits, cfg, memory, allow, open_)
     # (0.98) The weighted ladder: once the levels the fort needs to live are
     # dealt with (above: workshops, storage, bedrooms, dining, tombs,
     # hospital), every optional level whose time has come is a candidate,
@@ -878,6 +888,8 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
         own = season_place.choose(s, traits, cfg, memory, cands, need_action, notes)
         if own:
             action, reason = own
+        elif first_own:
+            action, reason = first_own
     rules_ = player_rules(s)
     if profile["memorials"] and "memorial" not in kinds_open and not memorial_due(s, memory, rules_):
         notes.append(f"memorial for {profile['memorials'][0]} waits: "

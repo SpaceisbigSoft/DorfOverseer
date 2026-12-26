@@ -231,7 +231,8 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
     merchant = tv >= 50
     crafts = CRAFT_ORDERS if honest else ("stone_crafts", "metal_crafts")
     stone_low = stone_short(s, 10)
-    if (_has_shop(s["buildings"], "Craftsdwarfs") and not young_fort(s, cfg) and (idle >= line or merchant)
+    from planner_type_first import goods_early
+    if (_has_shop(s["buildings"], "Craftsdwarfs") and (not young_fort(s, cfg) or goods_early(s, cfg, traits, memory)) and (idle >= line or merchant)
             and (not stone_low or honest) and not hermit
             and not (memory is not None and has_rule(getattr(memory, "culture", None), "small_storage"))   # (0.103.19) Waste Not
             and (tr.get("goods") or 0) < citizens * 2 * factor(traits or {}, "trade")
