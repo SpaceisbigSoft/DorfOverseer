@@ -122,9 +122,9 @@ def hold_why(s: dict, memory, cfg: dict, floor_: dict | None, any_reach: bool, b
     if (any_reach or float(_d(floor_).get("real") or 0) > 0) and not old:
         return "a threat is on the map: no soldier goes home until it is gone"
     if berserk_now and not old:
-        from planner_military_weres import loose_berserk
-        mad = [b for b in loose_berserk(s) if not b.get("changed")]
-        return ("a dwarf is berserk" if mad else "a werebeast is loose") + ": no soldier goes home meanwhile"
+        from planner_military_weres import loose_berserk, were_beasts
+        beast = were_beasts(s) and all(b.get("changed") for b in loose_berserk(s))
+        return ("a werebeast is loose" if beast else "a dwarf is berserk") + ": no soldier goes home meanwhile"
     fight = getattr(memory, "fight", None) if memory is not None else None
     if (isinstance(fight, dict) and fight
             and 0 <= now - int(fight.get("tick") or 0) < cfg["fight_freeze_days"] * TICKS_PER_DAY):

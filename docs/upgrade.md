@@ -16,7 +16,7 @@ pieces (flasks, bags, cheese). No drafts, no expulsions, no seal opened, no leve
 
 **The army.** All four forts are short of workers: 22 to 32 in 82 to 101 adults, with 66 to 73 soldiers. So soldiers go home first: at most 6 a
 week from day 0, and on day 2 one green squad whole, if the AI made it. A, B and C reach the number they want (51 to 55) in about 16 days.
-The old version sent up to 14 a week. F waits as long as its berserk dwarf lives. The number wanted is the army rules' affair; if it changes, this pace holds.
+The old version sent up to 14 a week. (0.115) So does F (57 by day 16): its "berserk dwarf" was a werellama walled in for the full moon, who holds nothing any more. The number wanted is the army rules' affair; if it changes, this pace holds.
 
 **Too much at once, mended.** In the games the first five days brought crews for digging, halls and benches out of 29 free hands, all fields
 planned anew, an archers' room and larger homes. In a fort over a year old these now begin one after another, two days apart at least, none
