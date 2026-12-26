@@ -467,6 +467,8 @@ def _():
     for _i in range(5):
         r = g.step()
     assert "not magma-safe" in r.error and not g.breached(0)
+    assert g.wk.stage == "held"                    # (0.117) nothing changes a mechanism in a gate: given up, not waited on for ever
+    g.wk.stage, g.wk.why = "filling", None
     g.W.mech = None
     assert "could not be read" in g.step().error
     g.W.mech = True
