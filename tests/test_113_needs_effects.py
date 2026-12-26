@@ -58,7 +58,7 @@ def _():
 def _():
     a = {"type": "shelter_squads", "squads": [200, 214], "station": {"x": 1, "y": 2, "z": 3}}
     chk = follow(a, {"ok": True})["report_base.py"]["check"]
-    now = lambda n: {"military": {"squads": [{"id": 200, "members": 5, "ai_orders": n}, {"id": 214, "members": 0, "ai_orders": 0}]}}  # noqa: E731
+    now = lambda n: {"military": {"squads": [{"id": 200, "members": 5, "ai_orders": n, "stationed": n or None}, {"id": 214, "members": 0, "ai_orders": 0}]}}  # noqa: E731
     assert chk({}, now(1), a, {}) is True and chk({}, now(0), a, {}) is False and chk({}, {}, a, {}) is None
 
 

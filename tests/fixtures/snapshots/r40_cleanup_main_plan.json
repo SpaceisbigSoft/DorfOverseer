@@ -61,7 +61,7 @@
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "notes": "sha256:08e7fb1730262d432609c18d",
-   "props": "sha256:865fbf6258c3e51606722c45",
+   "props": "sha256:f0ce758961fba7486118f1fa",
    "rules": [
     "build",
     "build",
@@ -90,6 +90,7 @@
     "build",
     "burial_others",
     "squad_trim",
+    "farms_containers",
     "pair_chairs",
     "meal_drink",
     "meal_cheap",
@@ -101,7 +102,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:b922586496ca9af6af88d8b2",
-   "props": "sha256:2d3fe5f60779fd2923846ab9",
+   "props": "sha256:29cd03d7aaaad12b074b76fb",
    "rules": [
     "well",
     "build",
@@ -130,6 +131,7 @@
     "build",
     "burial_others",
     "squad_trim",
+    "farms_containers",
     "pair_chairs",
     "meal_drink",
     "meal_cheap",
@@ -140,7 +142,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:f75ee3ef784559b3f5472ff8",
-   "props": "sha256:7e99bf2538923f34c62c7eb6",
+   "props": "sha256:f3d76ff1cace7ad4a83d475d",
    "rules": [
     "build",
     "build",
@@ -168,6 +170,7 @@
     "build",
     "burial_others",
     "squad_trim",
+    "farms_containers",
     "pair_chairs",
     "meal_drink",
     "meal_cheap",
@@ -181,7 +184,7 @@
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "notes": "sha256:739a74c2405e9f2a0c372d73",
-   "props": "sha256:4677452aa608c235cd4c42f2",
+   "props": "sha256:20d2e50aab16b078513ab02b",
    "rules": [
     "build",
     "doctor_post",
@@ -208,6 +211,7 @@
     "build",
     "burial_others",
     "squad_trim",
+    "farms_containers",
     "pair_chairs",
     "meal_drink",
     "meal_cheap",
@@ -220,7 +224,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:e784aa0a3f15e05a3dd0fd4e",
-   "props": "sha256:17058972981119ec2910ed7e",
+   "props": "sha256:352707c4c6e3355a15e895c0",
    "rules": [
     "well",
     "build",
@@ -247,6 +251,7 @@
     "build",
     "burial_others",
     "squad_trim",
+    "farms_containers",
     "pair_chairs",
     "meal_drink",
     "meal_cheap",
@@ -258,7 +263,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:53772988b068ed7fefe01c4c",
-   "props": "sha256:0963c717cff47686b86a7ea7",
+   "props": "sha256:c61e8bb4e8271934fb934248",
    "rules": [
     "build",
     "doctor_post",
@@ -284,6 +289,7 @@
     "build",
     "burial_others",
     "squad_trim",
+    "farms_containers",
     "pair_chairs",
     "meal_drink",
     "meal_cheap",

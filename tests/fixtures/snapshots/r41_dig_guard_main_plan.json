@@ -26,7 +26,7 @@
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "digest": "sha256:75563b9efe5a926c77f5e888",
    "notes": "sha256:08e7fb1730262d432609c18d",
-   "props": "sha256:865fbf6258c3e51606722c45",
+   "props": "sha256:f0ce758961fba7486118f1fa",
    "rules": [
     "build",
     "build",
@@ -55,6 +55,7 @@
     "build",
     "burial_others",
     "squad_trim",
+    "farms_containers",
     "pair_chairs",
     "meal_drink",
     "meal_cheap",
@@ -67,7 +68,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:75563b9efe5a926c77f5e888",
    "notes": "sha256:b922586496ca9af6af88d8b2",
-   "props": "sha256:2d3fe5f60779fd2923846ab9",
+   "props": "sha256:29cd03d7aaaad12b074b76fb",
    "rules": [
     "well",
     "build",
@@ -96,6 +97,7 @@
     "build",
     "burial_others",
     "squad_trim",
+    "farms_containers",
     "pair_chairs",
     "meal_drink",
     "meal_cheap",
