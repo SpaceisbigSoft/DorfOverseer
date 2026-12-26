@@ -19,6 +19,7 @@ DAY = 1200
 GAP_MAX = 20                            # days without a row of the report, or before the year's end: more, and the year was not seen
 HANDS = 10                              # fewer dwarves than this: nobody is sent out (contact_from_dwarves)
 FED_FROM = 30                           # the wagon's food and drink last so long: from then on at least one of each a head
+EATEN = ("prepared_meals", "meat", "fish", "plants", "plant_growths", "cheese", "eggs")
 SHOPS = ("Still", "Kitchen", "Carpenters")
 SCENARIOS = {"found": {
     "about": "a fort of seven from its embark to its first spring: stairs, still, kitchen, beds, a depot and goods in time, "
@@ -51,15 +52,17 @@ def read(s: dict, memory=None) -> dict:
     if not isinstance(b, dict) or not isinstance(st, dict) or not n or {"buildings", "stocks", "dwarves"} & set(_d(s.get("_errors"))):
         raise ValueError("the report's buildings or stocks were not read")
     other, shops, tr = _d(b.get("other")), _d(b.get("workshops")), _d(s.get("trade"))
-    food = sum(_n(st.get(k)) for k in ("prepared_meals", "meat", "fish", "plants", "plant_growths", "cheese", "eggs"))
+    if any(type(st.get(k)) not in (int, float) for k in ("drink", *EATEN)):         # (0.117: unread is not none)
+        raise ValueError("the report's drink or food was not read")
+    food = sum(_n(st.get(k)) for k in EATEN)
     goods = _n(tr.get("goods")) + _n(tr.get("at_depot"))
     away = [c.get("site") for c in _l(_d(s.get("missions")).get("controllers"))
             if _d(c).get("goal") == "DIPLOMACY" and (_n(c.get("away")) or c.get("departed") is True)]
     return {"stairs": _d(s.get("founding")).get("stairs") is True, "shops": all(_n(shops.get(k)) for k in SHOPS),
             "beds": 5 * _n(other.get("Bed")) >= 4 * n, "bed_n": _n(other.get("Bed")), "depot": bool(_n(other.get("TradeDepot"))),
             "goods": goods > 0, "goods_n": goods, "drink": _tenth(_n(st.get("drink")) / n), "food": _tenth(food / n),
-            "away": away[:2], "well": _n(other.get("Well")), "soldiers": _n(_d(s.get("dwarves")).get("in_squads")),
-            "levels": [[_d(p).get("kind"), _d(p).get("phase")] for p in _l(_d(s.get("projects")).get("open"))][:6]}
+            "away": away[:2], "out": _n(_d(s.get("dwarves")).get("away")), "well": _n(other.get("Well")), "soldiers": _n(_d(s.get("dwarves")).get("in_squads")),
+            "levels": [[_d(p).get("kind"), _d(p).get("phase")] for p in _l(_d(s.get("projects")).get("open"))][:20]}       # (6 until 0.117: the War-hold had 6 open a third of the year)
 
 
 def lacks(row: dict) -> str | None:
@@ -71,9 +74,9 @@ def lacks(row: dict) -> str | None:
 
 
 def people(row: dict) -> int:
-    """The fort's dwarves, the messengers on their way with them: `pop` has only those on the map, and the report's own
-    dwarves.away only soldiers."""
-    return _n(row.get("pop")) + len(row["f"]["away"])
+    """The fort's dwarves, the messengers and soldiers on their way with them: `pop` has only those on the map, and the
+    report's own dwarves.away (`out`) only soldiers."""
+    return _n(row.get("pop")) + len(row["f"]["away"]) + _n(row["f"].get("out"))
 
 
 def told(good: list[dict]) -> tuple[list, list, list]:
@@ -94,7 +97,8 @@ def told(good: list[dict]) -> tuple[list, list, list]:
             words = f"least {key} a head {low['f'][key]:g} on day {round((low['tick'] - start) / DAY)}"
             (missed if low["f"][key] < 1 else reached).append(words)
     # (0.116) with him who is away: a fort of ten that sent one read as "one of 9" (26 Dec, the Garden fort)
-    sent = next((r for r in good if r["f"]["away"] and people(r) < HANDS), None)
+    # (0.117) counted when he leaves: one of ten who dies while he is out makes no nine who sent him
+    sent = next((r for was, r in zip([None, *good], good) if len(r["f"]["away"]) > (len(was["f"]["away"]) if was else 0) and people(r) < HANDS), None)
     if sent:
         missed.append(f"one of {people(sent)} dwarves sent away on day {round((sent['tick'] - start) / DAY)}")
     last = good[-1]

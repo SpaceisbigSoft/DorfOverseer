@@ -36,7 +36,7 @@ def _d(v) -> dict:
 
 def _rows(path: Path) -> list:
     out = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in () if not path.is_file() else path.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             out.append(json.loads(line))
         except ValueError:                       # (the last line of a game that was closed)
@@ -47,19 +47,27 @@ def _rows(path: Path) -> list:
 def read(folder) -> dict:
     """{"type", "asked": [(day, action, answer)], "watch": [(day, people, row)], "states": {season: report}} of one run."""
     folder = Path(folder)
-    fort = next(p for p in sorted((folder / "forts").iterdir()) if (p / "journal.jsonl").is_file())
+    fort = next((p for p in sorted((folder / "forts").glob("*")) if (p / "journal.jsonl").is_file()), None)
+    if fort is None:
+        raise ValueError("no fort's journal in it")
     journal = _rows(fort / "journal.jsonl")
     asked = [x for x in journal if x.get("kind") == "decision" and isinstance(x.get("date"), dict)]
+    if not asked:
+        raise ValueError("its journal holds no decision")
     first = min(x["date"]["year"] for x in asked)
     day = lambda d: d["tick"] // TICKS + 1 + YEAR * (d["year"] - first)          # noqa: E731
     states = {}
     for season, (later, name) in NEXT.items():
         p = fort / "states" / f"{first + later}-{name}.json"
         if p.is_file():
-            states[season] = json.loads(p.read_text(encoding="utf-8"))
+            try:
+                states[season] = json.loads(p.read_text(encoding="utf-8"))
+            except ValueError:                   # (cut off: that season is told as missing)
+                continue
     return {"type": next((x.get("preset") for x in journal if x.get("kind") == "preset"), None) or folder.name,
             "asked": [(day(x["date"]), _d(x.get("action")), _d(x.get("result"))) for x in asked],
-            "watch": [(x["tick"] // TICKS + 1 - YEAR * first, _n(x.get("pop")), _d(x.get("f"))) for x in _rows(folder / "firsts-watch.jsonl")], "states": states}
+            "watch": [(x["tick"] // TICKS + 1 - YEAR * first, _n(x.get("pop")), _d(x.get("f"))) for x in _rows(folder / "firsts-watch.jsonl")
+                      if isinstance(_d(x).get("f"), dict) and type(x.get("tick")) is int], "states": states}
 
 
 def levels(run: dict) -> list:
@@ -112,9 +120,9 @@ def season(run: dict, name: str) -> dict:
     stands |= {"big fields"} if _n(_d(s.get("farms")).get("tiles")) >= 60 else set()
     words = TY.seen([(a.get("type"), json.dumps(a)) for d, a, r in run["asked"] if d < end and r.get("ok")])
     does = words["arms"] | words["lives"] | (words["builds"] & {"ore veins", "search tunnels"})
-    if _d(b.get("deep_depot")).get("depot") == "standing" or (_d(b.get("deep_depot")) and _n(other.get("TradeDepot"))):
+    if _d(b.get("deep_depot")).get("depot") == "built":        # (ai-builder-wagonroad: none, building, built; another may stand above)
         does |= {"a depot under the ground"}
-    look = [f for d, _p, f in run["watch"] if d < end][-1]
+    look = next((f for d, _p, f in reversed(run["watch"]) if d < end), {})
     most = max([_n(f.get("goods_n")) for d, _p, f in run["watch"] if d < end] or [0])
     does |= {w for w, least in (("goods to sell", 1), ("many goods to sell", 40)) if most >= least}
     animals, kinds = _d(soc.get("animals")), _d(b.get("trap_kinds"))
@@ -137,7 +145,8 @@ def show(runs: dict) -> str:
             continue
         common = {p: set.intersection(*(r[p] for r in rows.values())) for p in ("stands", "does")}
         cols = list(next(iter(rows.values()))["counts"])
-        out += ["", f"## End of {k}, played", f"All: {', '.join(sorted(common['stands'])) or '-'}; {', '.join(sorted(common['does'])) or '-'}", "",
+        short = [n for n in runs if n not in rows]
+        out += ["", f"## End of {k}, played" + (f" (no report of {', '.join(short)})" if short else ""), f"All{f' {len(rows)} read' if short else ''}: {', '.join(sorted(common['stands'])) or '-'}; {', '.join(sorted(common['does'])) or '-'}", "",
                 "| type | besides, stands | besides, does | " + " | ".join(cols) + " |", "|---" * (len(cols) + 3) + "|"]
         out += [f"| {n} | {', '.join(sorted(r['stands'] - common['stands'])) or '-'} | {', '.join(sorted(r['does'] - common['does'])) or '-'} | "
                 + " | ".join(str(r["counts"][c]) for c in cols) + " |" for n, r in rows.items()]
@@ -156,7 +165,19 @@ def main(argv=None) -> int:
     ap.add_argument("runs", nargs="+", type=Path)
     ap.add_argument("--model", action="store_true")
     a = ap.parse_args(argv)
-    runs = {r["type"]: r for r in map(read, a.runs)}
+    runs, bad = {}, []
+    for folder in a.runs:                        # (one broken folder never costs the others; two of one type both stay)
+        try:
+            r = read(folder)
+            show({"x": r})
+        except Exception as e:  # noqa: BLE001
+            bad.append(f"{folder}: not read ({type(e).__name__}: {str(e)[:120]})")
+            continue
+        runs[r["type"] if r["type"] not in runs else f"{r['type']} {Path(folder).name}"] = r
+    for x in bad:
+        print(x)
+    if not runs:
+        return 1
     print(show(runs))
     if a.model:
         print("\n# The model\n" + TY.seasons(TY.play(1, [n for n in runs if n in TY.PR.presets()], 2)))

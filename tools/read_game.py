@@ -8,7 +8,7 @@
     --out             where game-read.txt and game-read.json go (default: the results folder; without one: printed only)
     --long            nothing cut from the page
 
-Plain Python 3, no packages, nothing of the overseer's imported: it reads games of older code too. It only reads, and a game
+Plain Python 3, no packages, nothing of the overseer's imported (tools/read_years.py beside it alone): it reads games of older code too. It only reads, and a game
 that was stopped, a file cut off in the middle or not there at all is said under "Missing", never an error.
 
 What it knows better than a look at one file:
@@ -29,6 +29,10 @@ import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.append(str(Path(__file__).resolve().parent))     # (python -I leaves it out)
+import read_years as RY  # noqa: E402
 
 DAY, YEAR_DAYS = 1200, 336
 MONTHS = ("Granite", "Slate", "Felsite", "Hematite", "Malachite", "Galena", "Limestone", "Sandstone", "Timber", "Moonstone", "Opal", "Obsidian")
@@ -259,7 +263,7 @@ def results(folder: Path | None, missing: list) -> dict:
         missing.append("no results folder given: no verdicts, only what the runs' own logs say")
         return out
     for n in RESULTS:
-        if not (folder / n).exists():
+        if not (folder / n).exists() and not (n == "found.json" and list(folder.glob("found-*.json"))):      # (0.115 on: a file a fort type)
             missing.append(f"{n}: not in the results folder (not played, or stopped before)")
     if (folder / "hatch").is_dir() and not list((folder / "hatch").rglob("*.json")):
         missing.append("hatch: no result in it")
@@ -646,7 +650,7 @@ def read_run(folder: Path, missing: list) -> dict:
     forts = sorted(p for p in (folder / "forts").glob("*") if p.is_dir()) if (folder / "forts").is_dir() else []
     if not forts:
         missing.append(f"{folder.name}: no fort's log in it (a play without the overseer, or stopped before it began)")
-    stores = []
+    stores, notes = [], []
     for f in forts:
         out["forts"].append(f.name)
         for stem in OF_RUN:
@@ -656,6 +660,7 @@ def read_run(folder: Path, missing: list) -> dict:
             rows[stem] += got
         for n in ("notes.old.log", "notes.log"):
             for line in (text_of(f / n) or "").splitlines() if (f / n).is_file() else ():
+                notes.append(line)
                 m = LOADS.search(line)
                 if m:
                     d = re.match(r"\[([^\]]*)\]", line)
@@ -669,6 +674,8 @@ def read_run(folder: Path, missing: list) -> dict:
     _speed(rows["perf"], out)
     _errors(folder, out)
     _calls(folder, out)
+    if _d(json_of(folder / "firsts-run.json", []) if (folder / "firsts-run.json").is_file() else None).get("feature") == "found":
+        out["first_year"] = RY.marks(rows["journal"], rows_of(folder, "firsts-watch", missing), notes)
     staged: list = []
     for d in rows["journal"]:
         k = str(d.get("kind"))
@@ -848,6 +855,7 @@ def speed(runs: list, what: dict) -> dict:
         for k, (ms, most) in r["speed"]["sections"].items():
             q = sec.setdefault(k, [0, 0])
             q[0], q[1] = q[0] + ms, max(q[1], most)
+    yard = {r["id"]: sorted(_n(x.get("yard_ms")) for x in r["perf_rows"] if _n(x.get("yard_ms")) > 0) for r in runs}
     pace = paces({r["id"]: r["perf_rows"] for r in runs})
     calls: dict = {}
     for r in runs:
@@ -857,7 +865,8 @@ def speed(runs: list, what: dict) -> dict:
     return {"s_a_year": year(runs), "days": round(days, 1),
             "runs": [{"run": r["id"], "what": what.get(r["id"], ""), "s_a_year": year([r]), "days": r["speed"]["days"],
                       **{k + "_a_day": round(r["speed"][k] / r["speed"]["days"]) if r["speed"]["days"] else None for k in ("wait_ms", "save_ms")},
-                      "lua_mb_most": r["speed"]["lua_mb_most"], "pace": pace[r["id"]]} for r in runs],
+                      "lua_mb_most": r["speed"]["lua_mb_most"], "pace": pace[r["id"]],
+                      "yard_ms": {"rows": len(y), "middle": round(_middle(y), 2), "least": y[0], "most": y[-1]} if (y := yard[r["id"]]) else None} for r in runs],
             "sections": [{"section": k, "ms_a_day": round(v[0] / days, 1) if days else None, "most": v[1]} for k, v in sorted(sec.items(), key=lambda x: -x[1][0])[:12]],
             "slow_calls": sorted(calls.values(), key=lambda c: -c["most"])[:8]}
 
@@ -886,9 +895,11 @@ def page(g: dict, long: bool = False) -> str:
         say(f"  switches in {f}: {json.dumps(x)[:200]}")
 
     say("\nSCENES  (void: the danger could not be put to the test, no word on the fort; fail: the fort failed)")
+    kinds = {r["id"]: _d(r.get("first_year")).get("type") for r in g["runs"]}
     for s in g["scenes"]:
         a = s.get("alone")
-        head = f"  {s['name']:14} {s['outcome'].upper():10} {s['play']}" + (f", {s['days']} days" if s["days"] is not None else "") \
+        name = s["name"] + (f" ({kinds[s['run_id']]})" if s["name"] == "found" and kinds.get(s["run_id"]) else "")
+        head = f"  {name:14} {s['outcome'].upper():10} {s['play']}" + (f", {s['days']} days" if s["days"] is not None else "") \
             + (f", from game day {s['at_day']}" if s["at_day"] is not None else "") + (f", {s['dead']} dead" if s["dead"] else "")
         say(head + (" (its second go; the first: " + str(s["first_go"]["outcome"]) + ")" if s.get("first_go") else ""))
         say("      " + cut("; ".join(s["why"]) or "no reason given", 10_000 if long else 260))
@@ -908,6 +919,14 @@ def page(g: dict, long: bool = False) -> str:
         some(rows, 10)
         for x in g["by_hand"]:
             say(f"    by the bench's hand: {x}")
+
+    if any(r.get("first_year") for r in g["runs"]):
+        say("\nFIRST YEARS  (days of the year, 1 = 1 Granite; season by season: tools/type_played.py)")
+        for r in g["runs"]:
+            if r.get("first_year"):
+                say(f"  {r['first_year']['type'] or 'type not told'} ({r['id']})")
+                for x in RY.words(r["first_year"], long):
+                    say(f"      {x}")
 
     if g["timeline"]:
         say("\nTIMELINE")
@@ -955,6 +974,8 @@ def page(g: dict, long: bool = False) -> str:
         if r["days"]:
             say(f"  {r['s_a_year']} s: {r['what'] or r['run']}, {r['days']} days; waiting {r['wait_ms_a_day']} ms a day"
                 + (f", saves {r['save_ms_a_day']}" if r["save_ms_a_day"] else "") + (f", Lua {r['lua_mb_most']:.0f} MB at most" if r["lua_mb_most"] else ""))
+            if y := r["yard_ms"]:
+                say(f"    the overseer's yardstick (yard_ms, the PC's own pace): {y['middle']} ms in the middle, {y['least']} to {y['most']}, {y['rows']} rows")
             if said := pace_words(r["pace"]):
                 say(f"    {said}")
     if q["sections"]:
