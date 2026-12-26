@@ -7,7 +7,9 @@
 -- Each citizen's stress is noted once a week (one number a dwarf); of the MOST_UP who rose most and the MOST_DOWN of the
 -- unhappy who fell most, the week's feelings are read.
 --   section minds_moves {day, days, groups = {soldier = {n, low, rose, fell, sum}}, up = {row}, down = {row}} | {waiting = days}
---   row {id, name, who, from, to, was, stress, moved, bad = {feeling}, good = {feeling}, carries = {"Attacked 13"}, df = {...}, arrived}
+--   row {id, name, who, from, to, was, stress, moved, bad = {feeling}, good = {feeling}, carries = {"Attacked 13"}, df = {...}, arrived,
+--     hard, nerve = (0.118) hardened by combat (0-100), stress vulnerability (0-100): who bears a fight
+--   }
 --   (0.118) row.sums = {{t, v, again}}: what DF's own account says each thought did in that week, the largest first, and
 --   groups[g].by = {up = {...}, down = {...}}: the same by head of the group (ai-minds-ledger); `ledger_ms`: what it took
 --   feeling {t = thought, k = emotion, from = 'short'|'long'|'core' (relived), n, v = strength over divider, s, r, sev = the largest
@@ -109,7 +111,7 @@ local function row(m, since, now)
     local p = mind(m.u)
     return {id = m.u.id, name = read(function() return dfhack.df2utf(dfhack.units.getReadableName(m.u)) end), who = m.who, from = m.was[2], to = m.cat,
             was = m.was[1], stress = m.stress, moved = m.d, bad = feelings(p, since, now, 1, 5), good = feelings(p, since, now, -1, 3),
-            carries = carries(p), df = dfs_own(p), sums = m.sums and m.sums(8),
+            carries = carries(p), df = dfs_own(p), hard = read(function() return p.combat_hardened end), nerve = read(function() return p.traits.STRESS_VULNERABILITY end), sums = m.sums and m.sums(8),
             arrived = read(function() return reqscript('ai-welfare').ARRIVALS[m.u.hist_figure_id] end)}     -- the year, where the needs report looked it up
 end
 

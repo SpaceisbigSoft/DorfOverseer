@@ -449,7 +449,8 @@ def danger_release(s: dict, memory, cfg: dict, proposals: list) -> None:
     going = {p.action.get("unit_id") for p in proposals
              if p.action.get("type") in ("squad_release", "squad_swap", "stress_release")}
     from planner_people_effect import soldiers
-    for x in danger_rows(s, cfg) + soldiers(s, memory, cfg, abs_tick(s)):       # (0.112) and who does not mend in a squad
+    from planner_minds_worn import soldiers as worn
+    for x in danger_rows(s, cfg) + soldiers(s, memory, cfg, abs_tick(s)) + worn(s, memory, cfg, abs_tick(s)):       # (0.112) and who does not mend in a squad; (0.118) whom a fight broke
         if x["id"] in going:
             continue
         p = Proposal("stress_danger", {"type": "stress_release", "unit_id": x["id"]},
@@ -460,6 +461,9 @@ def danger_release(s: dict, memory, cfg: dict, proposals: list) -> None:
             p.action["stuck"] = x["stuck"]
             p.reason = (f"{x.get('name') or x['id']} has been {str(x['stress']).replace('_', ' ')} in a squad for {x['stuck']} days and does "
                         "not mend there: home, and not drafted again until content")
+        if x.get("worn"):
+            p.action["worn"], p.priority = x["worn"], 3
+            p.reason = f"{x.get('name') or x['id']}: {x['why']}: home, and not drafted again until content"
         if _refused_wait(memory, p, abs_tick(s)) is None:
             proposals.append(p)
             return

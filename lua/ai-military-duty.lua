@@ -138,7 +138,10 @@ function kill_target_ok(u)
         local c = df.unit.find(tid)
         return c ~= nil and U.isCitizen(c) == true
     end)
-    return oka and att == true
+    if oka and att == true then return true end
+    -- (0.118) wild beast-folk at grips with the fort's own: neither animals nor dangers to DFHack
+    local okf, folk = pcall(function() return reqscript('ai-wild-folk').hostile(u) end)
+    return okf and folk == true
 end
 
 -- Kill orders against the given units (only ones actually on the map), or

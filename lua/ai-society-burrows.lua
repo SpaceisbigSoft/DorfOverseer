@@ -586,6 +586,7 @@ local function rec_keep_soldier(sid, id, since, now, soldier_days)
     end
     if not squad_free(u.military.squad_id) then return false, 'back on duty', u end
     if killer_held(u) then return false, 'a held killer', u end   -- (0.105.97, merge)
+    if rec_noble(u) then return false, 'a noble', u end           -- (0.118) an office since: his work is elsewhere
     if in_mood(u) then return false, 'a mood', u end
     if rec_dry(u) then return false, 'thirsty or hungry', u end
     if rec_tired(u) then return false, 'drowsy', u end           -- (0.105.115 item22)
@@ -703,7 +704,7 @@ local function rec_doctor_short(d, but)
         local l = df.unit_labor.DIAGNOSE
         for _, u in ipairs(report_citizens()) do
             if rec_sick(u) then sick = sick + 1 end
-            if not d.members[tostring(u.id)] and u ~= but and u.military.squad_id == -1
+            if not d.members[tostring(u.id)] and u ~= but and u.military.squad_id == -1 and not rec_sick(u)      -- (0.118) a patient treats nobody
                     and u.status.labors[l] then docs = docs + 1 end
         end
         short = sick > 0 and docs == 0

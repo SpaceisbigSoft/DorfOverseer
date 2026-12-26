@@ -1133,6 +1133,7 @@ function field_watch(txt)
             end
         end
     end
+    pcall(function() reqscript('ai-wild-folk').field(out, cit_all, cit_out, groups, nearest, function(u) return name_of(u, txt) end) end)      -- (0.118)
     return out
 end
 
