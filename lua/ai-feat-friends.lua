@@ -20,6 +20,7 @@ BADLY = -10000
 WEEK = 7 * 1200
 STAY_JUDGED = 2400                   -- a stay of under two days says nothing
 TRY = 12                             -- judged stays of each kind of place before the better one is kept
+ALONE_DAYS = 14
 SHORT_DAYS = 3                       -- away to drink, eat or sleep, or called back: may come again after this
 LONG_OUT = {time = true, ['need met'] = true, recovered = true, ['a held killer'] = true, ['lighter days'] = true, ['a noble'] = true}
 
@@ -67,7 +68,8 @@ end
 local function worth(a, b)           -- what b's company is to a
     if not a.lonely then return 0 end
     local l = a.love[b.id] or 0
-    return l >= FRIEND and 4 + l / 100 or l >= KNOWN and 1 + l / 100 or 0
+    local again = a.circle and a.circle == b.circle and 2 or 0      -- they sat together before: strangers need some thirty talks
+    return again + (l >= FRIEND and 4 + l / 100 or l >= KNOWN and 1 + l / 100 or 0)
 end
 
 function choose(people, inside, civilians, soldiers)
@@ -110,15 +112,27 @@ function seat(a)
         local key, sol = tostring(u.id), u.military.squad_id ~= -1
         if a.d.members[key] or not a.d.out[key] and a.may(u, sol) then
             local t = ties(u, by_hf)
-            local p = {id = u.id, lonely = lonely(u), soldier = sol, love = t and t.love or {}, t = t}
+            local p = {id = u.id, lonely = lonely(u), soldier = sol, love = t and t.love or {}, t = t, circle = type(a.d.circles) == 'table' and a.d.circles[key] or nil}
             unit[u.id] = u
             table.insert(a.d.members[key] and inside or people, p)
         end
     end
+    -- the circle: whoever comes to a table keeps the number of those already at it, so the same ones meet again
+    local circle
+    local function sits(p)
+        a.d.circles = type(a.d.circles) == 'table' and a.d.circles or {}
+        if not circle then
+            circle = p.circle
+            if not circle then a.d.circle_n = (tonumber(a.d.circle_n) or 0) + 1; circle = a.d.circle_n end
+        end
+        a.d.circles[tostring(p.id)] = p.circle or circle
+    end
+    for _, p in ipairs(inside) do if p.circle and not circle then circle = p.circle end end
     local nc, ns, names = 0, 0, {}
     for _, p in ipairs(choose(people, inside, a.civilians, a.soldiers)) do
         local u, key = unit[p.id], tostring(p.id)
         if a.admit(u) then
+            sits(p)
             if p.soldier then
                 a.d.soldiers[key], ns = u.military.squad_id, ns + 1
             else
@@ -154,6 +168,8 @@ function left(d, id, u, now, why)
             end
         end
     end
+    -- who has no friend here comes back to his circle after two weeks, not four
+    if why == 'time' and e and e.friends == 0 then return now - ((tonumber(d.days) or 28) - ALONE_DAYS) * 1200 end
     if LONG_OUT[why or ''] then return now end
     return now - ((tonumber(d.days) or 28) - SHORT_DAYS) * 1200
 end

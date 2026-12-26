@@ -125,9 +125,32 @@ def _():
       local a = ENV.left(d, '1', UNITS[1], NOW, 'time')
       local b = ENV.left(d, '2', UNITS[2], NOW, 'thirsty or hungry')
       local t = d.tally.close
-      return a == NOW, (b + 28 * 1200 - NOW) // 1200, t.n, t.met, t.made, t.need, next(d.stays) == nil
+      return (a + 28 * 1200 - NOW) // 1200, (b + 28 * 1200 - NOW) // 1200, t.n, t.met, t.made, t.need, next(d.stays) == nil
     """)
-    assert out == (True, 3, 1, 1, 1, 0, True), out
+    assert out == (14, 3, 1, 1, 1, 0, True), out
+
+
+@test("the circle: strangers who sat together are asked together again, and the friendless sooner")
+def _():
+    rt, _env = world()
+    out = rt.execute(r"""
+      for i = 1, 8 do DWARF(i) LONELY(i) end
+      local d = {members = {}, out = {}, friends = {}, soldiers = {}, place = 'close', days = 28}
+      local function round(may)
+        d.members, d.stays = {}, {}
+        ENV.seat{d = d, now = NOW, may = may, admit = function(u) d.members[tostring(u.id)] = NOW return true end, name = tostring_id or function(u) return u.id end, civilians = 3, soldiers = 0}
+        local l = {} for i = 1, 8 do if d.members[tostring(i)] then table.insert(l, i) end end
+        return table.concat(l, ' ')
+      end
+      local first = round(function(u) return u.id >= 6 end)
+      local again = round(function() return true end)
+      d.out, d.circles['6'], d.circles['7'], d.circles['8'] = {}, nil, nil, nil
+      local before = round(function() return true end)
+      local e = {at = NOW - 9 * 1200, met = 0, talks = 0, friends = 0, place = 'close'}
+      d.stays = {['1'] = e}
+      return first, again, before, (ENV.left(d, '1', UNITS[1], NOW, 'time') + 28 * 1200 - NOW) // 1200
+    """)
+    assert out == ("6 7 8", "6 7 8", "1 2 3", 14), out
 
 
 @test("the place: the corner and the whole hall by turns, then the better; the corner is standable and in one piece")

@@ -76,6 +76,7 @@ magma): lanes brook, magma and power say which.
 | Guest rooms a resident takes, a quester refused, a vampire among the guests (0.112) | `long`, preset Monastery: the morning page's package 4.4, "guest rooms a resident holds" over 0 |
 | Who died for want of care, and why (0.112, `wounded.lost`) | any night with a fight |
 | (0.112) A stair through a glacier's ice; a stair of 1-3 levels over an aquifer under the whole embark | found a fort there by hand and let it run a season |
+| (0.113) Friends' stays in the tavern's corner and in the whole hall, `friends.stays`; free time by group; a captain relieved | `long`, fort B, 60 days: journal `friends`, once a week; decision `captain_relief` |
 | Visitors, a found site, tribute, trade envoy, barony screen | `long`, preset Monastery; seasons |
 | 1.3, 1.5 on Windows: the queue's start, end, a real save, taskkill | "Rehearse the night.bat" |
 | The watchdog's own starts | only once it is installed |

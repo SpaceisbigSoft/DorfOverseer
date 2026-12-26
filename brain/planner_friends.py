@@ -10,8 +10,8 @@ What the evidence says (B alone, 279 days of 0.111, and thirty season reports of
   * The recreation burrow gave none of it: of 638 places for the lonely and for soldiers off duty, seven games together, 20 ended with the need met. It took whoever missed
     friends most, not friends of each other, into a whole tavern and temple; who left for a meal was barred for 28 days.
 
-So: `table`, the burrow's places filled by who knows whom, in a corner of the tavern (lua/ai-feat-friends.lua), each stay
-judged; and the friends' places given up when fewer than one in ten of the judged stays met the need.
+So: `table`, the burrow's places filled by who knows whom, in a corner of the tavern (lua/ai-feat-friends.lua), the same circle
+asked together again (players and the wiki: only neighbours talk, some thirty talks make a friend), each stay judged; and the friends' places given up when fewer than one in ten of the judged stays met the need.
 `captain`: a squad's leader was refused every cure (out of the squad, lighter days, the burrow: all bar a leader). The best
 of his soldiers takes the office, then he goes home.
 
