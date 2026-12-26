@@ -31,7 +31,7 @@ LIST = {
     {file = 'ai-gates-save', timers = 3, name = {'let_in', 'trees_marked'}, every = 100, reads = 'units', acts = 'gates; a tree\'s mark', away = 'on', ends = 'nothing shut; no tree marked'},
     {file = 'ai-gates-stuck', timers = 2, every = 601, reads = 'once', acts = 'the shelter', away = 'ends', ends = 'one look'},
     {file = 'ai-feat-gates', timers = 2, name = {'gates_wait'}, every = '5 to 100', reads = 'units', acts = 'gates', away = 'on', ends = 'the wait or pulse over'},
-    {file = 'ai-gate-race', timers = 4, name = {'gate_race'}, every = '10 or 50, one for each open gate', reads = 'units, citizens', acts = 'gates', away = 'on', ends = 'the gate shut'},
+    {file = 'ai-gate-race', timers = 5, name = {'gate_race'}, every = '10 or 50, one for each open gate', reads = 'units, citizens', acts = 'gates', away = 'on', ends = 'the gate shut'},
     {file = 'ai-threats-seal', timers = 2, name = {'cavern_seal'}, every = 50, reads = 'the caverns\' great beasts', acts = 'cavern doors', away = 'on', ends = 'the plan stale or gone'},
     {file = 'ai-cavern-way', timers = 2, name = {'cavern_way'}, every = 100, reads = 'units', acts = 'its hatch and bridge', away = 'on', ends = 'the way shut'},
     {file = 'ai-choke', timers = 2, name = {'cavern_gallery'}, every = 100, reads = 'units near the way', acts = 'its hatch', away = 'on', ends = 'its hatch shut'},
