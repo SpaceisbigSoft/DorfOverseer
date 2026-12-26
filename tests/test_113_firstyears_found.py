@@ -56,7 +56,11 @@ def _():
     m = Memory()
     planner.note_cycle(s, m)
     allowed = {p.rule for p in planner.select(planner.plan(s, m)[0], s, m)[0]}
-    assert {"found", "farms", "new_pasture"} <= allowed, allowed
+    assert {"found", "new_pasture"} <= allowed, allowed
+    # (0.115) its seeds grow only below: no field before there is a staircase; then, or with seeds for the sky, at once
+    assert "farms" not in allowed, allowed
+    s["farms"]["crops"]["BERRIES_PRICKLE"] = {"name": "prickle berry", "seeds": 12, "underground": False, "seasons": ["spring"]}
+    assert "farms" in {p.rule for p in planner.select(planner.plan(s, m)[0], s, m)[0]}
     assert {"arrivals_set", "caverns_switches", "defence_switch"} <= allowed, allowed
     assert not SO.FREE_ACTIONS & {"arrivals_leash", "defence_work", "pieces_first", "send_mission", "dig_crew"}
 
