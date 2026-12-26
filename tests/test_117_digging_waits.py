@@ -218,5 +218,20 @@ def _():
     assert W.journal({"date": {"year": 250, "tick": 9}, "works_finish": {"mode": True}}, m) == []            # (an older game script)
 
 
+@lua_test("count: what the crew does besides digging is told by name, the commonest first")
+def _():
+    import test_110_dig_crew as T
+    lua, G, act = T.world()
+    act(2)
+    lua.execute("""E.df.job_type[77], E.df.job_type[78] = 'HarvestPlants', 'StoreItemInBarrel'
+      G.jobs = {{id = 5, x = 1, y = 1}}
+      G.u[1].job.current_job, G.u[2].job.current_job = {job_type = 77}, {job_type = 77}
+      E.look()
+      G.u[2].job.current_job = {job_type = 78}
+      E.look()""")
+    rows = [(r.job, r.n) for r in lua.eval("E.section().others").values()]
+    assert rows == [("HarvestPlants", 3), ("StoreItemInBarrel", 1)], rows
+
+
 if __name__ == "__main__":
     sys.exit(finish())

@@ -283,10 +283,12 @@ def dig_month(s: dict, ext: dict, now: int) -> list:
     looks = _d(crew.get("looks"))
     share = round(100 * (_int(looks.get("dig")) or 0) / looks["all"]) if _int(looks.get("all")) else None
     stood = sorted(((c.get("days", 0), c.get("id"), c.get("cause")) for c in _l(s.get("_dig_causes")) if isinstance(c, dict)), reverse=True)[:4]
-    row = {"kind": "dig_month", "days": days, "tiles": b["sum"], "marks": _int(sec.get("marks")), "crew": _int(crew.get("n")), "digs_pct": share,
+    others = [{"job": str(o.get("job")), "n": _int(o.get("n"))} for o in _l(crew.get("others")) if isinstance(o, dict)][:3]
+    row = {"kind": "dig_month", "others": others, "days": days, "tiles": b["sum"], "marks": _int(sec.get("marks")), "crew": _int(crew.get("n")), "digs_pct": share,
            "stands": [{"id": i, "days": d, "cause": c} for d, i, c in stood],
            "text": f"dug in {days} days: {b['sum']} tiles; {_int(sec.get('marks')) or 0} are marked; the digging crew of {_int(crew.get('n')) or 0}"
                    + (f" dug at {share}% of the looks" if share is not None else "")
+                   + (f" (its other work: {', '.join(o['job'] for o in others)})" if others else "")
                    + ("; without a tile: " + ", ".join(f"project {i} {d} days ({c})" for d, i, c in stood) if stood else "")}
     ext["dug"] = {"from": now, "sum": 0, "last": n}
     return [row]
