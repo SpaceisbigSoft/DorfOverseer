@@ -146,6 +146,10 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
         # (0.105.3) A (2 Nov): shut on 9 citizens for a sneaker who hid again
         proposals.append(Proposal("gates", {"type": "open_gates"},
                                   f"{quick_clear(s, memory, cfg)}: open the gates", 0))
+    if any_reach:
+        from planner_gates_why import wet_note
+        if wet_note(s, off):
+            notes.append(wet_note(s, off))
     if any_reach and es and not closable and rules_["gate_lever"]:
         # (R32 b) no entrance has a gate to close: said, each with why
         notes.append(f"a threat can reach the dwarves and none of the {len(es)} entrance(s) can shut"

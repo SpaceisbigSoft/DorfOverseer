@@ -233,12 +233,24 @@ function explore(starts, blocked)
     end
     local k             -- the tile walked from
     local c = cache
+    local wets, wet = {}, nil      -- (0.116) ai-wet-ways: only for the scan of the whole fort
+    if SCAN_MEMO then
+        local okw, m = pcall(reqscript, 'ai-wet-ways')
+        wet = okw and type(m) == 'table' and m.note and m or nil
+        SCAN_MEMO.wets = wets
+    end
     local function visit(nk, nx, ny, nz)
         if seen[nk] or blocked[nk] then return end
         local nt = c[nk]
         if nt == nil then nt = TK(nk, nx, ny, nz) end
         -- (0.104.104) a treetop is neither the fort nor a way in
-        if not nt or not nt.walk or nt.hidden or nt.special or treetop(nt) then return end
+        if not nt or not nt.walk or nt.hidden or nt.special or treetop(nt) then
+            if wet and nt and not nt.walk and nt.shape ~= 'WALL' and not nt.special then    -- (0.116) nobody walks there: swims?
+                local x, y, z = unkey(k)
+                if nz == z then wet.note(wets, k, nx, ny, nz, nt, T) end
+            end
+            return
+        end
         if inside_or_courtyard(nt, nk) then
             seen[nk] = true
             tail = tail + 1
@@ -1133,6 +1145,7 @@ function scan_map(now_tick)
             for _, bid in ipairs(e.bridges_unworked or {}) do lever_wait[bid] = e.lever_wait_since end
         end
     end
+    local okw, wet_ways = pcall(function() return reqscript('ai-wet-ways').survey(SCAN_MEMO.wets, T, unkey, key) end)      -- (0.116)
     pick_levers(entrances, inside)
     drive_levers(entrances)
     pcall(cut_survey, entrances, fstarts)        -- (0.105.0)
@@ -1184,6 +1197,7 @@ function scan_map(now_tick)
              watch_error = GATES.watch_error, gone_ids = GATES.gone_ids, repulled = GATES.repulled,
              peak = GATES.peak, clear_looks = carried(GATES.clear_looks),      -- (0.105.4 review)
              stuck_removed = GATES.stuck_removed, split_seen = GATES.split_seen,   -- (0.105.32)
+             wet_ways = okw and wet_ways or nil,
              mine = GATES.mine}                    -- (0.105.36 fix) by building id: kept as it is
     -- (0.105.48 round 2, A5 #13) the watcher's heartbeat, marks and counters
     -- (scalars, or keyed by building id) kept too; by entrance id: carried
