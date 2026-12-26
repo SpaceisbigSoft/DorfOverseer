@@ -272,8 +272,10 @@ def flags(s, memory, cfg, book, now) -> dict:
             out["site_lost"] = True
         # (0.110 2.8) what stands of it, whatever its record says; without the bridge's word on it, as in 0.109.4
         word = _hall_word(s, memory, e, now, cfg)
-        if word == "wait" or (word is None and _d(cfg).get("ruler_whole_hall_on", True) is True and e.get("measure") in ZONED
-                              and _d(_lease_project(s, own, e)).get("phase") == "furnish"):
+        # (0.117: nor while his level is still dug, when the fort's own of that kind brought the number there: its did was his)
+        phase = _d(_lease_project(s, own, e)).get("phase") if _d(cfg).get("ruler_whole_hall_on", True) is True else None
+        if word == "wait" or (word is None and (phase == "furnish" and e.get("measure") in ZONED
+                                                or phase == "dig" and e.get("kind") in ruler_honest.HALLS and e.get("kind") not in works.KINDS)):
             out.setdefault("unfinished", []).append(e.get("id"))
         elif isinstance(word, tuple):
             out.setdefault("partly", {})[e.get("id")] = word[1]

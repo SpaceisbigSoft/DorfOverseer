@@ -312,7 +312,11 @@ class SubscriptionBackend:
             strict_mcp_config=True,       # and no MCP servers
             model=model,
         )
-        await _signed_in(options)         # (before the prompt: the first message below comes when it is already on its way)
+        try:
+            await _signed_in(options)     # (before the prompt: the first message below comes when it is already on its way)
+        except Exception as e:
+            e.unsent = True               # (0.117: ruler_call gives the reservation back)
+            raise
         result, limited = None, None
         said = query(prompt=message, options=options)
         try:
@@ -340,7 +344,9 @@ class SubscriptionBackend:
             text = f"Claude returned an error: {getattr(result, 'result', '')}"[:300]
             if status == 429 or limited is not None:
                 raise RateLimited(text)
-            raise RuntimeError(text)
+            failed = RuntimeError(text)
+            failed.status = status        # (0.117)
+            raise failed
         u = result.usage or {}
         return Reply(text=result.result or "", model=model,
                      input_tokens=u.get("input_tokens", 0) or 0,

@@ -165,7 +165,7 @@ def survey(stage, files) -> list[dict]:
 def _begin(book, row, start, target, opened, cfg):
     import ruler_lease
     row = dict(row, now_value=start, target=target, blockers=[])
-    x = ruler_lease.open_lease(book, row, {"name": NAMES[row["kind"]], "why": WHYS[row["kind"]],
+    x = ruler_lease.open_lease(book, row, {"name": NAMES.get(row["kind"], row["title"]), "why": WHYS.get(row["kind"], "The fort should have one."),
                                            "params": {k: v[0] for k, v in row.get("params", {}).items() if v}}, opened, "live", cfg)
     return x
 

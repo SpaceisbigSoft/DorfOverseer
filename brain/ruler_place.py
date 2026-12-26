@@ -207,7 +207,7 @@ def split(proposals: list, state: dict, memory, cfg: dict, held: list) -> tuple[
             held += [f"{RULE}: the ruler is off" for _ in mine]
             return fort, []
         ids = own_ids(state)
-        steps, mourns = [], _mourns(memory, cfg)
+        steps, mourns, peril = [], _mourns(memory, cfg), None
         if ids and _on(cfg, "ruler_slot_on"):
             from planner_core import Proposal
             for p in list(fort):
@@ -217,6 +217,13 @@ def split(proposals: list, state: dict, memory, cfg: dict, held: list) -> tuple[
                     if mourns and a["type"] in NEW_WORK and not _needed(a, memory):
                         held.append(f"{STEP}: the ruler's work rests: {MOURNS}")
                         continue
+                    # (0.117) his lease rests in danger, its level too: no goods carried, no engraver sent. (A dig left lying is
+                    # still raised to DF's ordinary priority: behind the fort's own)
+                    if a["type"] in NEW_WORK[:2] and not _needed(a, memory):
+                        peril = danger(state, memory) if peril is None else peril
+                        if peril:
+                            held.append(f"{STEP}: the ruler's work rests: {peril}")
+                            continue
                     if a["type"] == "prioritize_dig":
                         from ruler_hurry import step          # (0.109.5) at 2 while the fort itself needs it
                         a = step(a, memory, cfg)

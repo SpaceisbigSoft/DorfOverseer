@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import threading
 import time
 import uuid
@@ -27,6 +28,7 @@ import ruler_purse
 CALL = ruler_call               # the tests put a fake here
 COMMAND = None                  # the tests' own child program (ruler_call.start(command=...))
 POLL_S = 0.25
+HARD_CAP, WINDOW_H = 150_000, 20      # (0.117) what the owner allowed (25 Dec): tokens, in any so many hours; config.json can only ask for less
 SHARED = "ruler-forts.json"     # beside the purse: {"day", "fort", "seen": {fort: s}, "charters": {fort: {...}}}
 ALIVE_S = 3600                  # a fort that hasn't looked in this long doesn't hold the spotlight
 FORGET_S = 14 * 86400
@@ -49,16 +51,28 @@ def letter(name: str) -> str:
     return m.group(1) if m else "A"
 
 
+def _real(cfg) -> bool:
+    """Would a call go to the real model? (Not to a test's, the bench's hanging or its dry one.)"""
+    return COMMAND is None and CALL is ruler_call and cfg.get("ruler_mode") in ("live", "frozen")
+
+
 def folder(cfg) -> Path:
-    """Where the purse and the spotlight are: one folder for the whole PC."""
+    """Where the purse and the spotlight are: one folder for the whole PC. (0.117) `ruler_dir` is for calls that cost
+    nothing: with one of its own a fort had a cap, a cooldown and a call at a time of its own beside the others'."""
     own = cfg.get("ruler_dir")
-    if isinstance(own, (str, Path)) and str(own).strip():
+    if isinstance(own, (str, Path)) and str(own).strip() and not _real(cfg):
         return Path(own)
     import tokens
     if tokens.DAY_FILE is not None:
         return tokens.DAY_FILE.parent
     from dfhack import read_config
     return tokens.pc_file_from(read_config()).parent
+
+
+def _least(v, least, default=None):
+    """`v`, but no less than `least`; what is no number is the default."""
+    good = type(v) in (int, float) and 0 <= v < float("inf")
+    return max(v, least) if good else least if default is None else default
 
 
 def purse_cfg(cfg) -> dict:
@@ -68,7 +82,7 @@ def purse_cfg(cfg) -> dict:
     from dfhack import read_config
     cap = tokens.pc_cap_from(read_config()) or tokens.PC_CAP_DEFAULT
     panel = cfg.get("ruler_panel_cap")     # the cap on the panel's AI & tokens tab: the smaller one holds, as for the reviews
-    cap = min(cap, panel) if type(panel) is int and panel > 0 else cap
+    cap = min(cap, panel, HARD_CAP) if type(panel) is int and panel > 0 else min(cap, HARD_CAP)
     day = tokens.pc_today(date.today())
     forts = day.get("forts") if isinstance(day.get("forts"), dict) else {}
     own = sum(v for k, v in forts.items() if str(k).startswith(MARK) and type(v) is int)
@@ -79,7 +93,8 @@ def purse_cfg(cfg) -> dict:
     return {"pc_token_cap": cap, "used_elsewhere": max(0, used - own) if type(used) is int else 0,
             "ruler_day_share": cfg.get("ruler_day_share"), "ruler_flight_s": flight,
             # (0.111) the cap holds for a night too, midnight or not, and for what a call really costs
-            **({"ruler_window_h": cfg.get("ruler_window_h"), "ruler_margin": cfg.get("ruler_margin")}
+            # (0.117: twenty hours and once the estimate at least, whatever config.json says)
+            **({"ruler_window_h": _least(cfg.get("ruler_window_h"), WINDOW_H), "ruler_margin": _least(cfg.get("ruler_margin"), 1, 3)}
                if cfg.get("ruler_hard_cap_on") is True else {})}
 
 
@@ -121,14 +136,19 @@ def _sweep_once(cfg) -> None:
         CALL.orphans(ruler_call.queue_dir(cfg))
 
 
-def _call(job, front, message, model, estimate, cfg) -> dict:
-    # the last lock before a token: whoever asks, only a ruler switched on is answered (frozen: its founding alone)
-    if cfg.get("ruler_on", True) is not True or cfg.get("ruler_mode") not in ("live", "frozen") \
-            or (cfg["ruler_mode"] == "frozen" and job.kind != "founding"):
-        return {"denied": "the ruler is switched off"}
+def _allowed(kind, cfg) -> bool:
+    """The last lock before a token: whoever asks, only a ruler switched on is answered (frozen: its founding alone).
+    "off" written in config.json since the start stops the calls at once, and so does (0.117) your halt; the rest at the next start."""
     from dfhack import read_config
-    theirs = read_config()                 # "off" written there since the start stops the calls at once; the rest at the next start
-    if theirs.get("ruler_on", True) is not True or theirs.get("ruler_mode", "live") not in ("live", "frozen"):
+    for c, mode in ((cfg, cfg.get("ruler_mode")), (theirs := read_config(), theirs.get("ruler_mode", cfg.get("ruler_mode")))):
+        if c.get("ruler_on", True) is not True or mode not in ("live", "frozen") or mode == "frozen" and kind != "founding":
+            return False
+    halt = getattr(getattr(sys.modules.get("overseer_cycle"), "_ov", None), "STOP_FILE", None)
+    return not (isinstance(halt, Path) and halt.exists())
+
+
+def _call(job, front, message, model, estimate, cfg) -> dict:
+    if not _allowed(job.kind, cfg):
         return {"denied": "the ruler is switched off"}
     where, who = folder(cfg), label()
     got = ruler_purse.ask(where, who, job.kind, estimate, time.time(), purse_cfg(cfg))
@@ -138,6 +158,9 @@ def _call(job, front, message, model, estimate, cfg) -> dict:
         ruler_purse.release(where, got["ticket"])
         return {"denied": "stopped"}
     _sweep_once(cfg)
+    if not _allowed(job.kind, cfg):        # (0.117) the purse may have waited for its lock: asked again just before it goes
+        ruler_purse.release(where, got["ticket"])
+        return {"denied": "the ruler is switched off"}
     ticket = CALL.start(job.kind, front, message, model, cfg, command=COMMAND)
     deadline = time.monotonic() + ruler_call.timeout_s(cfg) + 60
     killed = False

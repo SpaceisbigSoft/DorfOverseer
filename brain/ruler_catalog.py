@@ -329,19 +329,23 @@ def menu(s, memory, book, cfg) -> list[dict]:
 # --- the small decrees --------------------------------------------------------------------
 
 def _notable(s) -> list:
-    """[(unit id, name)] of the dwarves worth an honour: the office holders, then the unhappy without a room."""
+    """[(unit id, name)] of the dwarves worth an honour: the office holders, then the unhappy without a room. (0.117) Never a
+    child (fort F: a room of their own for two babies) nor a vampire walled in for good, who can't come to it."""
+    from planner_lurkers import walled_ids
+    shut = walled_ids(s)
     out = [(x.get("unit_id"), x.get("name")) for x in _l(s.get("nobles")) if isinstance(x, dict)]
     if not failed(s, "needs"):
-        out += [(x.get("id"), x.get("name")) for x in _l(s["needs"].get("stressed")) if isinstance(x, dict)]
+        out += [(x.get("id"), x.get("name")) for x in _l(s["needs"].get("stressed")) if isinstance(x, dict) and not x.get("child")]
     seen, good = set(), []
     for uid, name in out:
-        if type(uid) is int and isinstance(name, str) and name and uid not in seen:
+        if type(uid) is int and isinstance(name, str) and name and uid not in seen and uid not in shut:
             seen.add(uid)
             good.append((uid, name))
     return good
 
 
-def _rooms(s, memory, cfg) -> list:
+def _spare_rooms(s, cfg) -> list:
+    """[(unit id, name, [the kinds of room to spare for them today])]."""
     if failed(s, "noble_rooms"):
         return []
     free, wanted, asks = _d(s["noble_rooms"].get("free")), {}, {}
@@ -352,17 +356,28 @@ def _rooms(s, memory, cfg) -> list:
     spare = {k: (num(free.get(k)) or 0) - wanted.get(k, 0) for k in ("tomb", "dining", "bedroom")}
     spare["tomb"] -= _limit(cfg, "ruler_room_keep_tombs") + (99 if failed(s, "dead") else num(s["dead"].get("unburied")) or 0)      # (unread: none is given)
     homeless = {x.get("id") for x in _l(_d(s.get("needs")).get("stressed")) if isinstance(x, dict) and x.get("bedroom") is False}
-    given = _d(side(memory).get("given"))
     # (0.110 2.8) never a dining room: the game's only free ones are the fort's own dining halls (24 Dec: two decrees
     # took 16 tables from the fort, which dug 266 tiles for new ones). An office that asks for one gets it by the rules
     all_kinds = ("bedroom", "tomb") if _d(cfg).get("ruler_honest_on", True) is True else ("bedroom", "dining", "tomb")
-    rows = []
+    out = []
     for uid, name in _notable(s):
-        had = _l(given.get(str(uid)))
         # (a tomb is an insult to the living, but for the noble whose office demands one: his is counted in `wanted`)
         mine = asks.get(uid, set())
-        kinds = [k for k in all_kinds if spare[k] + (k in mine) > 0 and k not in had
-                 and (k != "bedroom" or uid in homeless) and (k != "tomb" or k in mine)]
+        out.append((uid, name, [k for k in all_kinds if spare[k] + (k in mine) > 0
+                                and (k != "bedroom" or uid in homeless) and (k != "tomb" or k in mine)]))
+    return out
+
+
+def decree_open(s, ident, param, cfg) -> bool:
+    """May an order given at an older council still go today? Only a room can have gone to somebody else, or be the dead's now."""
+    kind, _, key = str(ident).partition(":")
+    return kind != "room" or any(str(uid) == key and param in kinds for uid, _name, kinds in _spare_rooms(s, cfg))
+
+
+def _rooms(s, memory, cfg) -> list:
+    given, rows = _d(side(memory).get("given")), []
+    for uid, name, kinds in _spare_rooms(s, cfg):
+        kinds = [k for k in kinds if k not in _l(given.get(str(uid)))]
         if kinds:
             rows.append({"id": f"room:{uid}", "kind": "room", "title": _words(f"A room of their own for {name}", 80),
                          "params": kinds})

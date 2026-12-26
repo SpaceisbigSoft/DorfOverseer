@@ -74,6 +74,8 @@ def loose(cfg: dict) -> list[str]:
         out.append('no "ruler_window_h" under 20 (the cap is meant for any twenty hours)')
     if num("ruler_margin") is not None and num("ruler_margin") < 1:
         out.append('no "ruler_margin" under 1 (calls would be let in on too small a guess)')
+    if str(cfg.get("ruler_dir") or "").strip():
+        out.append('no "ruler_dir" line (the calls are counted in one place for the whole PC; this check would look in another)')
     if cfg.get("ruler_patient_on", True) is not True:
         out.append('no "ruler_patient_on": false (a refused model would be asked again and again)')
     if num("ruler_council_days") is not None and num("ruler_council_days") < 20:
@@ -95,7 +97,7 @@ def four(good, bad, notes) -> list[str]:
         return "in order"
     sign = state("sign-in: ", doubt=("sign-in ends", "`claude auth status`"))
     who = state("models: ", doubt=("models: ",))
-    cap = state("pc_token_cap", "ruler_day_share", "ruler_hard_cap_on", "ruler_window_h", "ruler_margin", "ruler_council_days", "purse: ",
+    cap = state("pc_token_cap", "ruler_day_share", "ruler_hard_cap_on", "ruler_window_h", "ruler_margin", "ruler_council_days", "ruler_dir", "purse: ",
                 "no settings", "config.json is ", "config.json was ", "config.json holds")
     pays = state("strategist_backend", "API key", "claude.ai sign-in", "claude-agent-sdk", "config.json is ", "config.json was ")
     if pays == "in order" and sign == "NOT IN ORDER":

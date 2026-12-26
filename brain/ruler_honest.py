@@ -165,7 +165,7 @@ def grief(memory) -> str:
 
 def _failed_section(s, name) -> bool:
     v = _d(s).get(name)
-    return name in _d(_d(s).get("_errors")) or not isinstance(v, (dict, list)) or "error" in v
+    return name in _d(_d(s).get("_errors")) or not isinstance(v, dict) or "error" in v
 
 
 def note_asked(s, memory, decrees) -> None:

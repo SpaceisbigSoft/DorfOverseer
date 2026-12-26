@@ -58,7 +58,10 @@ def missions(s, memory, cfg, n) -> dict | None:
     allowed = [g for g in GOALS if g in allowed_goals(s)]
     if not allowed:
         return None
-    there = {_d(t).get("goal") for t in _l(_d(s.get("missions")).get("targets"))}
+    # (0.117) where the rule itself looks: a site to explore stands on its own list, never among the game's targets
+    from planner_errands import explore_targets, passed_over
+    there = {_d(t).get("goal") for t in _l(_d(s.get("missions")).get("targets"))} | {
+        t["goal"] for t in explore_targets(s, memory, cfg) if not passed_over(s, t, memory, cfg)}
     sorts = [GOALS[g] for g in allowed if g in there]
     lost = "recover_artifact" in there
     # (without a place of his sort nothing that went out would be his: it waits)

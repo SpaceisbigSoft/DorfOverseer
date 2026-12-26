@@ -78,8 +78,15 @@ def work(listing, out):
         base, _e, t0, _w, _d = life(report, own, None)
         for name, charter in ruler_charter.EXAMPLES.items():
             steps, events, t1, went, dangers = life(report, own, charter)
-            lost = [[c, *k] for c, (a, b) in enumerate(zip(base, steps)) for k, n in (a - b).items()
-                    if k[2] in gate.LOUD for _ in range(n)]
+            # (0.117) a step that went a cycle sooner beside the ruler is not lost (26 Dec: cheese, "lost" for coming first)
+            lost, a_sum, b_sum, told = [], Counter(), Counter(), Counter()
+            for c, (a, b) in enumerate(zip(base, steps)):
+                a_sum, b_sum = a_sum + a, b_sum + b
+                for k in a:
+                    n = min(a[k] - b[k], a_sum[k] - b_sum[k] - told[k])
+                    if k[2] in gate.LOUD and n > 0:
+                        told[k] += n
+                        lost += [[c, *k]] * n
             rows.append({"path": path, "charter": name, "lost": lost, "cpu": t1 - t0, "base": t0, "went": sum(went.values()),
                          "opened": [e["row"] for e in events if e["what"] == "opened"], "danger": dangers})
     Path(out).write_text(json.dumps(rows, default=str))

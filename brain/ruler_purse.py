@@ -4,7 +4,7 @@
   ruler_window_h   the ceiling holds for any so many hours, not only for a calendar day: a night over midnight had two
                    days' worth (270,000 at a cap of 150,000)
   ruler_margin     a call reserves so many times its estimate until one has told what a call really costs here, then
-                   the estimate and what the last calls cost beyond theirs, the dearest of five: the year of fort A cost 9,500 a call where the text alone
+                   the estimate and what the last calls cost beyond theirs, the dearest of five (0.117: never less than the margin): the year of fort A cost 9,500 a call where the text alone
                    came to some 4,000, and a call let in on too small a guess ends over the cap
 """
 
@@ -105,7 +105,8 @@ def _reserve(book, cfg, guess):
     if not _nonnegative(margin) or margin <= 0:
         return guess
     seen = [x for x in _rows(book, "more") if _count(x)]
-    return guess + max(seen) if seen else max(guess, math.ceil(guess * margin))
+    # (0.117) never less than the margin: after five cheap calls a dear one was let in on its bare estimate
+    return max(math.ceil(guess * margin), guess + max(seen, default=0))
 
 
 def _rows(book, key):

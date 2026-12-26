@@ -735,7 +735,10 @@ def step(book, values, flags, now, cfg) -> list:
             decision = "danger", "suspended too long"
         counted = _at_target(entry, value)
         at_target = counted and entry["id"] not in unfinished and entry["id"] not in partly
-        if decision is not None and decision[0] in ("danger", "stopped") and at_target:
+        if decision is not None and decision[0] == "stopped" and at_target and entry["kind"] in SMALL and (
+                entry["met_since"] is None or now - entry["met_since"] < DAY):
+            decision = "part", decision[1]           # (0.117) bolts seen once at their number have not held a day
+        elif decision is not None and decision[0] in ("danger", "stopped") and at_target:
             decision = "met", "target held"          # what stands is no failure, whatever stops the work now
         elif decision is not None and decision[0] == "stopped" and counted:
             decision = "part", decision[1]           # dug and counted, not yet furnished

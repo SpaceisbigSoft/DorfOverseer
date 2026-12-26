@@ -174,7 +174,9 @@ def _():
                 pass
 
             def ask(self, *_a):
-                raise RuntimeError(text)
+                e = RuntimeError(text)
+                e.unsent = True             # (0.117: asked who pays before the page went)
+                raise e
         with patch.object(backends, "SubscriptionBackend", Bad):
             got = ruler_call._subscription({"model": "opus", "front": "f", "message": "m"})
         assert got["error"] == told and "SECRET" not in json.dumps(got), got
