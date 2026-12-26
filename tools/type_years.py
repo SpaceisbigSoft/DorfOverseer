@@ -153,7 +153,7 @@ def facts(out: dict) -> dict:
         low, eat = (min(r[i] / max(1, r[1]) for r in out["stores"]) for i in (3, 4))
     men = m.get("soldiers") or 0
     squads = [q.get("members") or 0 for q in m.get("squads") or [] if not q.get("training")]
-    men = max(men, sum(squads))                              # (a squad's founder is in no other count of first_years.py)
+    men = sum(squads) if first else men                      # (a squad's founder is in no other count of first_years.py)
     broke = [f"crash: {x[1]}" for x in out["crashes"][:3]]
     broke += [f"thirst: {low:.1f} drink a head"] if low < 1 else []
     broke += [f"hunger: {eat:.1f} food a head"] if eat < 1 else []

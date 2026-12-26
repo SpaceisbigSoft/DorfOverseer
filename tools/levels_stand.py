@@ -151,6 +151,11 @@ def _training(w, a, r):
         q.pop("training")
 
 
+def _pasture(w, a, r):
+    so = _dict(w, "society")
+    so.update(grazers_unpastured=0, ai_pastures=_n(so.get("ai_pastures")) + 1, ai_pasture_tiles=_n(so.get("ai_pasture_tiles")) + (_n(a.get("tiles")) or 97))
+
+
 def _doors(w, a, r):
     for e in _dict(w, "locations").get("list") or []:
         if isinstance(e, dict) and e.get("id") in (a.get("ids") or []):
@@ -158,5 +163,5 @@ def _doors(w, a, r):
 
 
 WRITERS = {"place_garden_court": _above("garden_court"), "place_keep": _above("keep"), "place_hall": _above("halls"), "set_farm_crops": _crops,
-           "training_squad": _training, "location_access": _doors}
+           "training_squad": _training, "make_pasture": _pasture, "location_access": _doors}
 DELAY = {"place_garden_court": 28, "place_keep": 42, "place_hall": 28}

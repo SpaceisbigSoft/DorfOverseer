@@ -638,6 +638,8 @@ def play(tree: str, path: str, days: int, calm: bool, out: str) -> int:
                 q = _row(f.w, "projects.open", "id", r.get("project_id"))
                 if q:
                     q["_asked"], q["_why"] = a, str(p.reason)[:160]
+                    if isinstance(m.atlas, dict):
+                        m.atlas.setdefault("registry", {})[f"level:{r.get('project_id')}"] = {"kind": a.get("kind"), "status": "built"}
             if f.day >= WARM:
                 key = f"{p.rule}|{a.get('type')}|{attempt_text(a)[:200]}"
                 q = acts.setdefault(key, {"days": [], "changed": 0, "modelled": a.get("type") in f.fns, "reason": str(p.reason)[:220], "free": bool(limit_exempt(p.rule))})
