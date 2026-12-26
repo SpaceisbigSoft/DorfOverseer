@@ -309,7 +309,7 @@ class FakeSlot:
                 "scene": (scenario_hatch if scenario_hatch.grouped(self.name) else scenario_scenes).fake(self.name, self.play, self.stage_at, t),
                 "works_told": scenario_works.fake(self.name, self.play, self.stage_at, t) if scenario_works.grouped(self.name) else None,
                 **({k: {"state": "ready" if self.s.get("room") is not None and self.past_start(self.s["room"]) else "building"}
-                    for k in ("refuge", "line", "reserve") if self.name.startswith(k)}),
+                    for k in ("refuge", "line", "reserve") if self.name.startswith(k) or k == "line" and self.name == "siege_way"}),
                 "orders": scenario_orders.fake(self.name, self.s.get("orders_play"), self.gone_days(), self.staged),
                 "ordered": self.staged if self.past("ordered") else [], "cut_off": [7] if self.past("cut") else []}
 

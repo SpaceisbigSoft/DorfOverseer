@@ -82,32 +82,6 @@ def cheapest(g: dict, digs: bool, breaks: bool, known: dict) -> tuple[int | None
     return None, []
 
 
-def siege(plan: dict, digs: bool, breaks: bool, death: int, n: int = 40) -> dict:
-    """The army one by one. {way, caught, first (what they open first: 'gate', 'rock', None), cut, broken, inside, camps}"""
-    g, traps = fort(plan)
-    known, armed, caught, out = {}, set(traps), 0, {}
-    for _ in range(n):
-        cost, path = cheapest(g, digs, breaks, known)
-        if not path:
-            return {**out, "caught": caught, "camps": True}
-        first = next((p for p in path if g[p] != "floor"), None)
-        hit = next((p for p in path[:path.index(first)] if p in armed) if first else (p for p in path if p in armed), None)
-        if hit:
-            armed.discard(hit)
-            known[hit] = known.get(hit, 0) + death
-            caught += 1
-            continue
-        y = path[next(i for i, p in enumerate(path) if p[0] >= HILL)][1]
-        out = {"way": min(WAYS, key=lambda w: abs(WAYS[w] - y)), "cost": cost, "first": g[first] if first else None,
-               "cut": sum(1 for p in path if g[p] == "rock"), "broken": sum(1 for p in path if g[p] == "gate")}
-        if first is None:
-            return {**out, "caught": caught, "inside": True}
-        # the first of them opens it, and the rest come after him
-        g[first] = "floor"
-        out.setdefault("opened", first)
-    return {**out, "caught": caught}
-
-
 def story(plan: dict, digs: bool, breaks: bool, death: int) -> dict:
     """What they open, in order, till they are in or can't; and how many the traps took."""
     g, traps = fort(plan)

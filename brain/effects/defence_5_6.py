@@ -36,6 +36,25 @@ def loaded(r):
     return c["traps"] - c["empty"] if c and isinstance(c.get("empty"), int) else None
 
 
+def _moves(action, result):
+    return isinstance(action, dict) and action.get("move") is True and not action.get("forget") and isinstance(result, dict) and result.get("ok") is True
+
+
+def _mends(action, result):
+    return isinstance(action, dict) and not action.get("move") and isinstance(result, dict) and result.get("ok") is True
+
+
+def _known(r):
+    d = r.get("defence") if isinstance(r, dict) else None
+    t = d.get("trap_moves") if isinstance(d, dict) else None
+    return t["sprung"] if isinstance(t, dict) and isinstance(t.get("sprung"), int) else None
+
+
+def fewer_known(before, now, action, result):
+    b, n = _known(before), _known(now)
+    return None if b is None or n is None else n < b
+
+
 def _out(r):
     d = r.get("defence") if isinstance(r, dict) else None
     t = d.get("traps") if isinstance(d, dict) else None
@@ -52,7 +71,9 @@ EFFECTS = [
     # (report_base's own words for the other kinds: a file that speaks for an action speaks for all of it)
     {"action": "place_traps", "when": _is_other, "what": "more traps stand", "within_days": 56, "check": up("buildings.other.Trap"),
      "class": "defence", "hold_days": 0},
-    {"action": "defence_traps", "what": "fewer traps stand sprung or jammed", "within_days": 7, "check": fewer_out, "class": "defence"},
+    {"action": "defence_traps", "when": _mends, "what": "fewer traps stand sprung or jammed", "within_days": 7, "check": fewer_out, "class": "defence"},
+    {"action": "defence_traps", "when": _moves, "what": "fewer traps stand where the enemy saw them spring", "within_days": 7,      # (0.114)
+     "check": fewer_known, "class": "defence"},
 ]
 MEASURES = [
     {"name": "traps sprung, jammed or without a cage", "read": _out, "good": "<= 2"},

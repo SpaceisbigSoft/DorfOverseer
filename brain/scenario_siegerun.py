@@ -105,9 +105,23 @@ def note(tr, f: dict) -> None:
         tr.note({"over": "the siege is over", "no_army": "no army came"}[g["state"]])
 
 
+def how_long(g: dict) -> str:
+    """(0.114) How fast they cut, and what their ways first met: the numbers no page gives."""
+    cuts = [c for c in _list(g.get("cuts")) if isinstance(c, dict) and is_int(c.get("at"))]
+    done = {w: [c["open_at"] - c["at"] for c in cuts if is_int(c.get("open_at")) and bool(c.get("built")) == b]
+            for w, b in (("rock", False), ("built wall", True))}
+    said = [f"a tile of {w} in {sorted(v)[len(v) // 2]} ticks ({len(v)} seen)" for w, v in done.items() if v]
+    meets = sorted(_dict(g.get("meets")).items(), key=lambda x: x[1])
+    if meets:
+        said.append("their ways first met " + ", ".join(k for k, _ in meets[:4]))
+    if g.get("caged"):
+        said.append(f"{g['caged']} caught in cages")
+    return "".join("; " + x for x in said)
+
+
 def what_came(g: dict) -> str:
     return (f"{g.get('total') or 0} invaders, {g.get('most') or 0} at once ({_names(g.get('races'))}; roles: {_names(g.get('roles'))}"
-            + (f"; {g['digs']} dug tiles" if g.get("digs") else "")
+            + (f"; {g['digs']} dug tiles" if g.get("digs") else "") + how_long(g)
             + (f"; their ways: {', '.join(sorted(k[9:].replace('_', ' ') for k in _dict(g.get('plans'))))}" if _dict(g.get("plans")) else "") + ")")
 
 

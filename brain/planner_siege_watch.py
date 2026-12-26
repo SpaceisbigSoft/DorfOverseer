@@ -585,4 +585,7 @@ def siege_journal(memory, s: dict | None = None, events: list | None = None) -> 
             full = None
         out = [full if full and e.get("what") in ("siege_summary", "intruders_gone") and e.get("since") == full["since"] else e for e in out]
     h["journal"] = []
+    if isinstance(getattr(memory, "ext", None), dict):
+        from planner_trap_moves import told      # (0.114) who got away knows the traps
+        told(out, memory)
     return out
