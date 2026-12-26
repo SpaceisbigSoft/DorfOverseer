@@ -84,7 +84,7 @@ function larder_feed(c, t, memo)
     c.feed_at = t
     local meals = type(c.meals) == 'table' and larder_pile(c.meals) or sp
     pcall(unfeed, sp); pcall(unfeed, meals)                -- (an older version's links)
-    if c.locked and not c.restock then return end          -- (nobody is sent to a shut door)
+    if c.locked and not c.restock then c.feed_at = nil return end          -- (nobody is sent to a shut door; at once when it opens)
     local rows = {}
     if drink <= 0 then table.insert(rows, {n = 'drink', kind = 'DRINK', b = sp, want = 1, keep = 0, bare = true}) end
     if food <= 0 and fort_meals(memo) > 0 then table.insert(rows, {n = 'meals', kind = 'FOOD', b = meals, want = 1, keep = 0, bare = true}) end

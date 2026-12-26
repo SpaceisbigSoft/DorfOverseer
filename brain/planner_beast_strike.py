@@ -67,6 +67,8 @@ def _rec(memory) -> dict:
 
 def forget(s: dict, memory) -> None:
     """Dead, gone or down again: the next one in is a new one."""
+    if "others_on_map" in _d(s.get("_errors")) or _d(s.get("others_on_map")).get("error"):
+        return                      # (not read this cycle: nothing of it is known)
     if _rec(memory) and not breathers_inside(s):
         memory.beast_strike = {}
 
@@ -156,7 +158,7 @@ def short_shelter(s: dict, cfg: dict, plan: dict, proposals: list, notes: list, 
     far = "it can't walk there" if pick["beast"] is None else f"its walk there is {pick['beast']}, theirs {pick['walk']} (90%)"
     why = f"{name} is inside the fort and its breath kills: the civilians go to {lv} at once ({far}; no drink for a long stay, {float(_cfg(cfg, 'beast_short_days')):g} days at most)"
     proposals.append(Proposal("shelter_flee", {"type": "shelter_pick", "levels": pick["levels"], "why": why[:200]}, why, 0))
-    memory.beast_strike = {**rec, "short": {"since": have.get("since", now), "levels": pick["levels"]}}
+    memory.beast_strike = {**rec, "short": {"since": have.get("since", now), "levels": pick["levels"], "asked": now}}
     return True
 
 
@@ -181,10 +183,12 @@ def waves(squads: list, least: int) -> list:
 
 
 def _short_now(s: dict, rec: dict) -> bool:
-    """Are the civilians on the short stay's levels as the bridge has them?"""
+    """Are the civilians on the short stay's levels as the bridge has them, or told to go there in this very cycle?"""
+    from planner_core import abs_tick
     from planner_shelter import _levels
-    lv = _levels(_d(rec.get("short")).get("levels"))
-    return bool(lv) and lv == _levels(_d(_d(s.get("shelter_plan")).get("current")).get("levels"))
+    short = _d(rec.get("short"))
+    lv = _levels(short.get("levels"))
+    return bool(lv) and (_int(short.get("asked")) == abs_tick(s) or lv == _levels(_d(_d(s.get("shelter_plan")).get("current")).get("levels")))
 
 
 def _why_now(s: dict, memory, cfg: dict, t: dict, since: int) -> str:
@@ -243,15 +247,16 @@ def strike(s: dict, memory, cfg: dict, t: dict, since: int, squads: list, ordere
     out = [by[x] for x in _l(wave.get("squads")) if x in by] if wave.get("beast") == i else []
     left = sum(_int(q.get("members")) or 0 for q in out)
     if out and 2 * left > (_int(wave.get("went")) or 0):
-        for q in out:
-            ordered.add(q["id"])
-            if i not in {x for x in _l(q.get("kill_ids")) if isinstance(x, int)} and now - (_int(wave.get("asked")) or 0) >= 100:
+        ordered.update(q["id"] for q in out)
+        off = [q for q in out if i not in _l(q.get("kill_ids"))]
+        if off and now - (_int(wave.get("asked")) or 0) >= 100:
+            for q in off:
                 proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": [i]},
                                           f"{name}: {q.get('name') or 'the squad'} is to be on it and is not: sent again", 0))
-                rec["wave"] = {**wave, "asked": now, "fresh": True}
-                memory.beast_strike = rec
-                return True
-        rec["wave"] = {**wave, "fresh": False}
+            rec["wave"] = {**wave, "asked": now, "fresh": True}
+            memory.beast_strike = rec
+            return True
+        rec["wave"] = {**wave, "fresh": bool(off)}      # (the order went a moment ago: not seen in the report yet)
         memory.beast_strike = rec
         notes.append(f"{name}: a wave of {wave.get('went')} is on it, {left} still standing; the others wait out of its breath")
         return True

@@ -253,6 +253,8 @@ local n = #W.fills
 W.cell_().locked, W.cell_().restock = true, nil
 W.adv(400); env.larder_feed(W.cell_(), 10 ^ 9, {})
 assert(#W.fills == n, 'nobody is sent to a shut door')
+W.cell_().restock = 10 ^ 9 + 10; env.larder_feed(W.cell_(), 10 ^ 9 + 10, {})
+assert(#W.fills == n + 1, 'the door open: at once, not after the gap')
 """)
 
 

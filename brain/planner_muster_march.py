@@ -137,9 +137,12 @@ def _wanted(s: dict, memory, cfg, foes: list) -> list:
 
 def guard_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     """Who keeps which gate while the others fight; called after the sorties are settled."""
+    if memory is None:
+        return
+    on = conf(cfg, "muster_guard_on") and _d(cfg).get("muster_on") is not False      # (muster_on off: every order as it was)
     book = _book(memory)
     kept = _d(book.get("guard"))
-    if not conf(cfg, "muster_guard_on") and not kept:
+    if not on and not kept:
         return
     if {"military", "others_on_map", "muster"} & set(_d(s.get("_errors"))) or not isinstance(_d(s.get("military")).get("squads"), list):
         return
@@ -163,10 +166,12 @@ def guard_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None
             del kept[k]
     outside = set(_l(_d(s.get("muster")).get("outside")))
     foes = [t for t in invaders(s) if t.get("id") in outside]
-    if foes:
+    if foes and on:
+        from planner_muster import _book as own
+        book = own(memory)              # (made when there is none yet: a guard with no record is never called home)
         book["guard_t"] = now
     quiet = not foes and not 0 <= now - (_int(book.get("guard_t")) or 0) < conf(cfg, "muster_wave_ticks")
-    if quiet or not conf(cfg, "muster_guard_on"):
+    if quiet or not on:
         for k in list(kept):
             if int(k) in squads and int(k) not in ordered:
                 proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": int(k), "clear": True},

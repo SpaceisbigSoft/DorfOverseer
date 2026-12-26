@@ -212,6 +212,44 @@ def _():
     assert dead["waves 10"] + 5 < dead["all at once"] and 24 <= dead["stair (0.111)"] <= 34, dead
 
 
+@test("(review) the civilians told to go this very cycle: no wave for want of a place; where there is no level at all it goes")
+def _():
+    m, s = Memory(), fort()
+    assert civs(s, m)[0]
+    p, n = army(s, m)
+    assert not sent(p) and "nobody is sent yet" in " ".join(n), (sent(p), n)
+    m, s = Memory(), fort(levels=[level(155, 34, 60, 40)])
+    civs(s, m)
+    p, n = army(s, m)
+    assert sent(p) == [203], (sent(p), n)
+
+
+@test("(review) a look a moment after the order: the wave is not called to the barracks; both squads of one are told again")
+def _():
+    m = Memory()
+    army(fort(near=3), m)
+    p, _n = army(fort(68700, near=3), m)
+    assert not sent(p) and not any(203 in (x.action.get("squads") or []) for x in p), [x.action for x in p]
+    small = [dict(squad(i, 40.0), members=3) for i in (1, 2, 3)]
+    for q in small:
+        q["power"].update(armed=3, members=3)
+    m = Memory()
+    first = sent(army(fort(near=3, squads=small), m)[0])
+    again = sent(army(fort(68900, near=3, squads=small), m)[0])
+    assert len(first) == 2 and sorted(again) == sorted(first), (first, again)
+
+
+@test("(review) a cycle in which the creatures were not read forgets nothing")
+def _():
+    m = Memory()
+    army(fort(near=3), m)
+    was = copy.deepcopy(m.beast_strike)
+    s = fort()
+    s["others_on_map"], s["_errors"] = {}, {"others_on_map": "x"}
+    PS._shelter_pick_rule(s, PLANNER_CONFIG, [], [], m)
+    assert was.get("wave") and m.beast_strike == was, m.beast_strike
+
+
 if __name__ == "__main__":
     bad = 0
     for name, fn in TESTS:
