@@ -31,7 +31,7 @@ FEATURE_NAMES = {
     'upkeep', 'squadown', 'alarm', 'weres', 'gates', 'caverns', 'arrivals', 'gear', 'muster', 'moods', 'safety',
     'trade', 'benches', 'wood', 'built', 'homes', 'missions', 'speed', 'farms', 'saga', 'sixpage', 'seasons',
     'artifacts', 'drop', 'fps', 'scenario', 'firstyear', 'siege', 'years', 'bait', 'naming', 'renewal', 'depot', 'ambush', 'grandplan',
-    'donow', 'tree', 'marks', 'smooth', 'decor', 'parley', 'health', 'seal', 'defence', 'water', 'stores', 'crafts', 'bees', 'potash', 'cartline', 'zoo', 'ruler-stance', 'showhalls', 'showpieces', 'mansions', 'dig_crew', 'finished', 'bench_crew', 'idle', 'works_finish', 'court', 'way_back', 'taverns', 'reuse', 'asdug', 'world', 'friends', 'freetime',
+    'donow', 'tree', 'marks', 'smooth', 'decor', 'parley', 'health', 'seal', 'defence', 'water', 'stores', 'crafts', 'bees', 'potash', 'cartline', 'zoo', 'ruler-stance', 'showhalls', 'showpieces', 'mansions', 'dig_crew', 'finished', 'bench_crew', 'idle', 'works_finish', 'court', 'way_back', 'taverns', 'reuse', 'asdug', 'world', 'friends', 'freetime', 'repairs', 'lone_builder',
 }
 
 -- kept across commands (DFHack keeps a script's globals):

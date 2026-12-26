@@ -37,6 +37,8 @@ STEPS = {
      undo = function(dry) return act('ai-feat-bench_crew', 'bench_crew')({dry_run = dry or nil}) end},
     {what = 'halls crew', held = function() return #((site('ai-overseer/show-halls').crew or {}).ids or {}) end,
      undo = function(dry) return act('ai-feat-showhalls', 'hall_crew')({want = 0, done = true, dry_run = dry or nil}) end},
+    {what = 'dwarf called to a building', held = function() return site('ai-overseer/lone-builder').now and 1 or 0 end,
+     undo = function(dry) return act('ai-feat-lone_builder', 'lone_builder')({stop = true, dry_run = dry or nil}) end},
     {what = 'work leash', held = function()
         local l = site('ai-overseer/arrivals').leash
         return type(l) == 'table' and l.on == true and 1 or 0

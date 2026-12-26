@@ -417,3 +417,16 @@ uses the zone: read `info.mode.whole` (0 = not used).
 - **A pile or workshop with one take-from link takes everything from its links alone** (players, Dec 2022: steamcommunity.com/app/975370/discussions/0/3716062978734628507): a food pile its empty barrels too, a pile of bins its bins, a still or kitchen each other input; a furniture pile with barrels linked as well mends it. Seen here: two refuge piles, four links each, max_barrels 0, got nothing in 27 days (25 Dec); that full barrels did not come over the links either is not explained by it. Bug 0011862: drink in barrels goes to the OLDEST pile that takes it, so a new pile gets none. The AI links no food pile (0.113) and orders `StoreItemInStockpile` jobs (`pos` the tile, `item_subtype` the labour, the item as `Hauled`): not yet seen in a game.
 - **Quickfort's `it` wants nine tiles** (0.112): its build.lua takes every siege engine without a size for 3x3, so a bolt thrower (1x1) is refused with `build_unsuitable 6`. It is placed with `constructBuilding`.
 - **Quickfort can place a bolt thrower and a reinforced wall** (0.110, read in 53.17-r1's scripts, not yet placed in a fort): `it` in build mode is a bolt thrower (1x1; its part, a bin, a chain, a mechanism; it shoots the fort's ordinary bolts), `CW` a reinforced wall (2 stones and a metal bar; `Cw` is the plain one). The part's job is `ConstructBoltThrowerParts`. A ballista takes three ballista parts, not one.
+
+## DFHack's own repairs (read 25 Dec 2026, scripts at tag 53.17-r1)
+
+The control panel starts these by itself in every fort, through `repeat-util` as `control-panel/<command>`, unless the player's
+`dfhack-config/control-panel.json` or the fort's own save says no: `fix/dead-units --burrow` and `fix/dry-buckets` weekly;
+`fix/empty-wheelbarrows`, `engravings`, `general-strike`, `ownership`, `stuck-instruments`, `stuck-squad`, `stuck-worship`,
+`stuck-written-materials` daily; `noexert-exhaustion` every 439 ticks. (`fix/wildlife` is off by default; `archery-practice` is gone since 53.01.)
+
+- Beside our rules: we run `fix/dead-units --active`, they `--burrow`: two different jobs. `ownership` gives a room back to the owner
+  DF has for it, never to another. `dry-buckets` leaves any bucket in a job and any well being drawn from: the winter cistern's
+  carriers are safe. `stuck-worship` moves prayer needs about: our count of who misses prayer is after that. No clash found.
+- `fix/stuck-squad` throws when nobody is on the way home; `reqscript` it for `scan_fort_armies()` (stuck, outbound, returning).
+- What runs in a fort: report section `repairs`.

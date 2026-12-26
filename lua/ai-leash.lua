@@ -85,6 +85,13 @@ local function reasons(N, gates, radius, reasons_soldiers)
                     or kind == df.building_type.Civzone and b.type == df.civzone_type.WaterSource
                     or b:getBuildStage() < b:getMaxBuildStage() then
                 add(b.x1, b.y1, b.x2, b.y2, b.z)
+                -- (0.113) and its parts: one let fall on the way out lay past the burrow, and no member could take the job again
+                for _, j in ipairs(b:getBuildStage() < b:getMaxBuildStage() and b.jobs or {}) do
+                    for _, r in ipairs(j.items) do
+                        local x, y, z = dfhack.items.getPosition(r.item)
+                        if x then add(x, y, x, y, z) end
+                    end
+                end
             end
         end)
     end

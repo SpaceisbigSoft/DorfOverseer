@@ -62,7 +62,7 @@ def unbuilt(s: dict) -> list:
         lv = _d(levels.get(str(r.get("id"))))
         out.append({"id": r.get("id"), "kind": r.get("trap") or r.get("kind"), "days": int(r["days"]), "cause": cause,
                     "thing": thing, "owner": OWNER.get(cause, "nobody yet"), "level": lv.get("level"), "level_kind": lv.get("kind"),
-                    "closed": lv.get("closed") is True, "sure": lv.get("sure") is True, "held": r.get("suspended") is True or r.get("nojob") is True,
+                    "closed": lv.get("closed") is True, "sure": lv.get("sure") is True, "held": r.get("suspended") is True or r.get("nojob") is True or r.get("kept") == "site",
                     "x": r.get("x"), "y": r.get("y"), "e": r.get("e")})
     return out
 

@@ -648,6 +648,8 @@ FEATURE_ARGS: dict[str, Builder] = {
     "smooth_tidy": lambda f: [{"cap": 40}, {"all": True}, {"cap": 40, "forget": True}, {"cap": 40, "drop": True}],
     "dig_crew": lambda f: [{"size": 3}, {"size": 0}],
     "finished_mode": lambda f: [{"on": True}, {"on": False}],
+    "dfhack_repair": lambda f: [{"fix": "dry-buckets"}, {"fix": "stuck-squad"}],
+    "lone_builder": lambda f: [{"id": f.building}, {"stop": True}],
     "pieces_first": lambda f: {"ids": [f.building]},
     "works_mode": lambda f: [{"on": True, "first": ["irrigation"]}, {"on": False}],
     "reuse_mode": lambda f: [{"on": True}, {"on": False}],

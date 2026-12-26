@@ -134,6 +134,23 @@ function level_piece(b)
     return ok and yes == true
 end
 
+-- (0.113) The near-gates burrow (the work leash's, a danger's) keeps its members from what lies past it. In game 2 of 25 Dec a
+-- snatcher's burrow of 25 tiles held 47 civilians for a month, the shore well stood 42 tiles out, and it read "nobody has come".
+-- nil: nobody is kept from it; 'site', or 'parts' and how many of them lie past it (a dwarf turned back lets fall what he carried).
+local function hold()
+    local N = reqscript('ai-near-gates')
+    local d = U.site_get(N.STATE_KEY, {})
+    return d.on == true and next(d.members or {}) ~= nil and reqscript('ai-society').find_burrow(N.BURROW_NAME) or nil
+end
+
+function kept_from(b, j, burrow)
+    local function past(x, y, z) return x ~= nil and not dfhack.burrows.isAssignedTile(burrow, xyz2pos(x, y, z)) end
+    if past(b.centerx, b.centery, b.z) then return 'site' end
+    local n = 0
+    for _, r in ipairs(j and j.items or {}) do if past(dfhack.items.getPosition(r.item)) then n = n + 1 end end
+    if n > 0 then return 'parts', n end
+end
+
 local function describe(b, rec, now, tools)
     local r = {id = b.id, kind = kind_of(b), x = b.centerx, y = b.centery, z = b.z, e = tools.ez(b.z),
                days = math.max(0, (now - rec.t) // DAY), re = rec.re or nil, back = rec.back, back_why = rec.back and rec.why or nil, own = own(b) or level_piece(b) or nil}
@@ -158,6 +175,10 @@ local function describe(b, rec, now, tools)
         return r
     end
     r.worker = dfhack.job.getWorker(j) ~= nil or nil
+    if tools.hold and not r.worker and not r.planned then
+        local okk, what, n = pcall(kept_from, b, j, tools.hold)
+        if okk then r.kept, r.kept_parts = what, n end
+    end
     if j.flags.suspend then
         r.suspended = true
         local okw, w = pcall(function()
@@ -321,6 +342,7 @@ function watch()
     pcall(function() tools.bp = require('plugins.buildingplan') end)
     pcall(function() tools.sm = require('plugins.suspendmanager') end)
     pcall(function() tools.groups = builder().citizen_groups() end)
+    pcall(function() tools.hold = hold() end)
     local out = {n = #open_, done = st.done or 0, tick = now, list = {}, gone = #st.gone > 0 and st.gone or nil}
     local walls, more = 0, {}
     for _, o in ipairs(open_) do
