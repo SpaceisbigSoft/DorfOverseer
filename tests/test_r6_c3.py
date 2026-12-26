@@ -213,7 +213,7 @@ def _():
             assert env.REPORT_PART_LOCALS is None and env.ACTIONS_PART_LOCALS is None   # none shared
             continue
         shared = env.REPORT_PART_LOCALS if stem == "ai-bridge-report" else env.ACTIONS_PART_LOCALS
-        want = ({"inc", "usable", "TICKS_PER_DAY", "layer_at", "citizen_positions", "nearest"}
+        want = ({"inc", "usable", "TICKS_PER_DAY", "layer_at", "citizen_positions", "nearest", "on_foot_or_afloat"}
                 if stem == "ai-bridge-report" else {"string_list", "json", "utils", "MEMORY_TO_SAVE", "project_id", "CULTURE_ENUMS", "clean_text"})   # (0.112) -lore
         assert set(shared.keys()) == want, (stem, list(shared.keys()))
         if stem == "ai-bridge-report":
