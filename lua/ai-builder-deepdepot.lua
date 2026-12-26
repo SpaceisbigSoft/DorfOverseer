@@ -699,7 +699,7 @@ end
 -- Tiles left to dig, and the ones that lost their designation (no job on them).
 -- (0.116) One the game would not take when it was last put back (d.refused, its key -> when) is no lost one for
 -- DEEP_REFUSED_DAYS: the others get their turn, and the road its sooner level (hurry_road waits for none lost).
-DEEP_REFUSED_DAYS = 7
+local DEEP_REFUSED_DAYS = 7
 local function deep_dig_left(d)
     local left, stalled = 0, {}
     local now, refused = deep_now(), type(d.refused) == 'table' and d.refused or {}
