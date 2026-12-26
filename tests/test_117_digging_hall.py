@@ -114,7 +114,7 @@ def _():
         W.jobs[f"{x},{y},63"] = None
     x, y = sorted(near)[0]
     W.get(x, y, 63).aquifer = True
-    assert B.dig_progress(E.project(b)).redig_due == 2
+    assert B.dig_progress(E.project(b)).redig_due == 1      # (117b: the tile beside it is damp: DF calls that digging off too)
     W.get(x, y, 63).aquifer = False
     t = sorted(E.proj_tiles(E.project(b)))[0]
     job(t[0], t[1], 63)

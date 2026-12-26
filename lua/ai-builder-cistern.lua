@@ -871,9 +871,24 @@ function cistern_plan_valid(p)
         end
     end
     if not tunnel_closed(p.tunnel_path, zi) then return false, 'the tunnel is no longer capped' end
+    -- (0.117) and the rock round both, as the search asks: it reads a tile once a day, and a survey's plan is older still.
+    -- A room dug beside the tunnel meanwhile would have the lake run into it, water beside it would drown its miners
+    -- (the plug's own is looked at before it is cut: cistern_sealed)
+    local function round(x, y, zz)
+        for _, e in ipairs(DIR8) do
+            if not solid_rock(tile_info(x + e[1], y + e[2], zz)) then return false end
+        end
+        return true
+    end
+    for i, q in ipairs(p.tunnel_path) do
+        if i < #p.tunnel_path and not round(q.x, q.y, zi) then
+            return false, ('the rock round the tunnel is open at x%d y%d'):format(q.x, q.y)
+        end
+    end
     if type(p.shaft) == 'table' then
         for zz = z, zi do
             if not solid_rock(tile_info(p.shaft.x, p.shaft.y, zz)) then return false, 'the shaft\'s rock is no longer solid' end
+            if not round(p.shaft.x, p.shaft.y, zz) then return false, 'the rock round the shaft is open' end
         end
     end
     if not source_water(tile_info(p.water.x, p.water.y, zi), true) then return false, 'its water is gone' end

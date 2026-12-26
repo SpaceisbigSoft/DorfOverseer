@@ -115,7 +115,22 @@ end
 -- behind it and follows them no more, and no level has another's hall in its own drawing: marks lost there (smoothed over,
 -- called off by the game) were nobody's to put back, and every level behind them stood in nobody's reach. Only natural,
 -- dry and cold rock. nil: the floor's record can't be read.
+-- The ground is looked at as when the hall was sited (check_site), for it may have changed since: DF takes the mark off damp
+-- or warm rock as it finds it, and given again it lets the water, the magma or the cavern in; and a big work (a cistern, a
+-- farm room, the cavern way) may have its water behind that rock by now.
 HALL_LOST_MAX = 60
+local function hall_sound(x, y, z)
+    local up = tile_info(x, y, z + 1)
+    if not up or up.liquid or up.aquifer then return false end
+    for dx = -1, 1 do
+        for dy = -1, 1 do
+            local n = tile_info(x + dx, y + dy, z)
+            if not n or n.liquid or n.aquifer or n.warm or n.feature then return false end
+            if not n.building and work_at(x + dx, y + dy, z) then return false end      -- (its lever or its well beside the hall is no harm)
+        end
+    end
+    return work_at(x, y, z + 1) == nil
+end
 function hall_lost(p, jobs)
     local st = type(p.stair) == 'table' and p.stair or anchor_of(p)
     local FP = FLOORS_PART_LOCALS.floor_modules().plan
@@ -132,7 +147,7 @@ function hall_lost(p, jobs)
         local k = x .. ',' .. y
         if seen[k] or #out >= HALL_LOST_MAX then return end
         seen[k] = true
-        if not dig_job(jobs[k .. ',' .. p.z]) and natural_wall(tile_info(x, y, p.z)) then
+        if not dig_job(jobs[k .. ',' .. p.z]) and natural_wall(tile_info(x, y, p.z)) and hall_sound(x, y, p.z) then
             table.insert(out, {x = math.tointeger(x), y = math.tointeger(y)})
         end
     end
