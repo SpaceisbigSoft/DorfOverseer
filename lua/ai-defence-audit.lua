@@ -409,6 +409,13 @@ function hand_out(rows, ways)
 end
 function tired(id) TIRED[id] = U.abs_tick() end
 
+-- the units in a barrel (or thing by itself) of a pile, on the whole; a pile with one or two of them feeds nobody: 0
+function FILL.each(o, kind, has)
+    local n = 0
+    for _, it in ipairs(dfhack.buildings.getStockpileContents(o)) do if units_of(it, kind) > 0 then n = n + 1 end end
+    return n > 2 and has // n or 0
+end
+
 -- == When no ordered load comes: the players' way (0.115) ==
 -- The pile takes from the fort's own that hold most of it, and lets barrels in: DF's haulers do the rest. The links of 0.110 to
 -- 0.112 brought nothing in 27 days; the drink pile then allowed no barrel, and a pile with "max barrels" 0 is brought none, full
@@ -421,10 +428,16 @@ function FILL.open(b, kind)
         local name = tostring(o.name or '')
         if o.id ~= b.id and o.settings.flags.food and not name:find('^AI refuge') and not name:find('^AI cell ') and PL.is_own(o, own) then
             local has = FILL.stock(o, kind)
-            if has > 0 then table.insert(rows, {b = o, has = has}) end
+            if has > 0 then table.insert(rows, {b = o, has = has, each = FILL.each(o, kind, has)}) end
         end
     end
-    table.sort(rows, function(p, q) if p.has ~= q.has then return p.has > q.has end return p.b.id < q.b.id end)
+    -- (0.116) by how full their barrels are, not by all they hold: DF takes any barrel of a linked pile, and in the seventh game the
+    -- four that held most sent 4 to 17 drink at a time (22 tiles of such hold some 180 of the 208 wanted)
+    table.sort(rows, function(p, q)
+        if p.each ~= q.each then return p.each > q.each end
+        if p.has ~= q.has then return p.has > q.has end
+        return p.b.id < q.b.id
+    end)
     local n = 0
     for i = 1, math.min(#rows, FILL_FEEDS) do if PL.link_piles(rows[i].b, b) then n = n + 1 end end
     -- (weak evidence: in the fourth game five barrels were let in for a while, and it was empty ones that came)

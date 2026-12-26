@@ -242,7 +242,7 @@ end
 -- `--@ module = true`, but this one and the parts, which are no modules);
 -- `modules` loads each. tests/test_fix26_bridge.py keeps it in step with lua/.
 BRIDGE_MODULES = {
-    'ai-scenario-beyond',   -- (0.116)
+    'ai-scenario-beyond', 'ai-meal-stacks',   -- (0.116)
     'ai-dig-stale', 'ai-minds-moves', 'ai-store-watch',   -- (0.114)
     'ai-refuge-alarm',   -- (0.116) the refuge's links and loads put away under the alarm
     'ai-children',   -- (0.115) no child hauls bodies or refuse

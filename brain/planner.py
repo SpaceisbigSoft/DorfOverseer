@@ -394,7 +394,9 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
             # (0.114) the table's own target: against the waived winter store 150 fine meals were ordered in 80 days, and
             # 111 of them taken off again by farms_table (B's copy, 25 Dec)
             from planner_table import food_winter
-            target = citizens * cfg["meals_per_dwarf"] * buffer * food_winter(s, cfg, winter)
+            from planner_newfields import cook_stacks, meals_line
+            full = citizens * cfg["meals_per_dwarf"] * buffer * food_winter(s, cfg, winter)
+            target = meals_line(s, cfg, full, buffer)            # (0.116) a young fort: no store that rots
             raw = sum(st.get(k, 0) or 0 for k in RAW_FOOD)
             # (0.104.138) three quarters stocked with an order still cooking: no
             # more on top (Teacheroar: 2,481 of 2,739, its kitchens kept to the best
@@ -406,13 +408,13 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
                 recipe = ("prepare_lavish_meal" if welfare >= 50 else
                           "prepare_easy_meal" if welfare <= -50 else "prepare_fine_meal")
                 ingredients = {"prepare_easy_meal": 2, "prepare_fine_meal": 3, "prepare_lavish_meal": 4}[recipe]
-                jobs = _clamp(math.ceil((target - meals - pending) / per_job), cfg["min_order"], cfg["max_order"])
+                # (0.116: ten jobs at least made 150 meals where 49 were wanted)
+                jobs = _clamp(math.ceil((target - meals - pending) / per_job), 1 if citizens < cfg["young_fort"] else cfg["min_order"], cfg["max_order"])
                 # (0.100) each job takes whole ingredient stacks: the bridge's count
                 # of raw food stacks when it sends one, else items / a typical stack
                 stacks = _d(s.get("supplies")).get("food_stacks")
                 if not isinstance(stacks, int) or isinstance(stacks, bool):
                     stacks = raw // cfg["food_stack_size"]
-                from planner_newfields import cook_stacks
                 can = cook_stacks(s)                    # (0.116) what a cook may take, not all that is raw
                 jobs = min(jobs, (stacks if can is None else can) // ingredients)
                 if jobs < 1:

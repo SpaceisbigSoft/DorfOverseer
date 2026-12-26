@@ -68,11 +68,12 @@ WIDTHS = {11, 9, 7}
 LEN_MAX = 26
 DRINKS_EACH, MEALS_EACH = 4, 3 -- wanted a head
 BARREL, STACK = 12, 8          -- drink in a barrel's tile (0.113, was 20: full it holds 23, but it is drunk from, and some tiles hold a stone or an empty one), meals on a tile
+LINKED = 7                     -- (0.116) ...and what DF's own haulers bring from a linked pile: ten arrivals in the seventh game, 4 to 17, 86 in all
 BEDS_MAX = 8
 
--- a hall for n people: {wid, len, drows, mrows}
-function refuge_size(n, wid)
-    local d = math.max(1, math.ceil(n * DRINKS_EACH / BARREL / wid))
+-- a hall for n people: {wid, len, drows, mrows}. each: drink counted on a tile (BARREL)
+function refuge_size(n, wid, each)
+    local d = math.max(1, math.ceil(n * DRINKS_EACH / (each or BARREL) / wid))
     local m = math.max(1, math.ceil(n * MEALS_EACH / STACK / wid))
     return {wid = wid, len = math.max(5, math.ceil(2 * n / wid)) + d + m, drows = d, mrows = m}
 end
@@ -137,9 +138,11 @@ function refuge_site(ctx, n)
                 -- (the passage's first tiles: most anchors go here)
                 local x1, y1 = at(s0, 1, 0)
                 if not rock_fault(ctx.read(x1, y1, a.z)) then
-                    for _, wid in ipairs(WIDTHS) do
-                        local z = refuge_size(m, wid)
-                        if z.len <= LEN_MAX then
+                    -- (0.116) each width with drink room for part-empty barrels first (52 people: 33 tiles, not 22, for 208), else as before
+                    for i = 0, 2 * #WIDTHS - 1 do
+                        local wid, roomy = WIDTHS[i // 2 + 1], i % 2 == 0
+                        local z = refuge_size(m, wid, roomy and LINKED or nil)
+                        if z.len <= LEN_MAX and (roomy or z.drows < refuge_size(m, wid, LINKED).drows) then
                             local s = {x = a.x, y = a.y, z = a.z, dx = d[1], dy = d[2], wid = wid, len = z.len, drows = z.drows, mrows = z.mrows, n = m}
                             local bad
                             -- its corners and middle first: a quick no
