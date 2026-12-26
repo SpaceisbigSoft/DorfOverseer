@@ -27,6 +27,7 @@ CONFIG = {
     "trademore_wear": 40,                   # pieces of a kind bought a visit at most
     "trademore_stock_a_dwarf": 45,          # worth of goods to sell kept in store, a dwarf...
     "trademore_stock": 4500,                # ...and at most
+    "trademore_hauled": 8000,               # (0.113) goods worth so much on their way to one caravan: no more (the dearest of 59 deals: 4,816)
 }
 # the wardrobe's name (needs.clothing.wearable) -> the bridge's (lua/ai-feat-trade.lua wear_category), pieces a dwarf
 WEAR = (("body", "WEAR:BODY", 1), ("legs", "WEAR:LEGS", 1), ("shoes", "WEAR:FEET", 2))
@@ -39,6 +40,16 @@ def _n(v, default=0) -> int:
 def _opt(cfg, key):
     v = _d(cfg).get(key)
     return CONFIG[key] if v is None else v
+
+
+def hauled_enough(memory, cfg: dict) -> int:
+    """(0.113) The worth taken to the caravan that is here, once it is more than any deal takes; else 0. B y258: 10,042 in the
+    first load, four more loads of 251 goods behind it; 790 paid, and nine calls to carry 338 goods back out."""
+    if not _opt(cfg, "trademore_on") or memory is None:
+        return 0
+    here = [v for v in _ext(memory)["now"].values() if isinstance(v, dict) and not v.get("traded")]
+    n = _n(here[0].get("hauled_value")) if len(here) == 1 else 0
+    return n if n >= _n(_opt(cfg, "trademore_hauled")) else 0
 
 
 # --- clothes to buy -----------------------------------------------------------------------
