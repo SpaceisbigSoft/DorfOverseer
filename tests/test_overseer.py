@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -601,8 +602,12 @@ def _():
     overseer.one_cycle(b, autopilot=True, controls=b.status())
     r = b.reports[-1]
     assert r["mode"] == "Autopilot" and r["acting"] == "acting"
-    # (0.107.3) the settings go beside the slots, so the brew order itself is no longer among the last five
-    assert len(r["last"]) == 5 and any("kitchen" in x and "drink is short (10 for " in x for x in r["last"]), r["last"]
+    # (0.107.3) the settings go beside the slots, so the brew order itself is no longer among the last five;
+    # (0.115) nor the kitchen's ban on what can be brewed: the drink kept from the cooks came after it
+    assert len(r["last"]) == 5 and all(re.match(r"[^:]+: \w", x) for x in r["last"]), r["last"]
+    assert r["last"][0].startswith("dig a new bedrooms level: 20 beds for 194 "), ("the newest first", r["last"])
+    assert any(x.startswith("keep drink from the cooks: 10 drink for 194, under its target") for x in r["last"]), r["last"]
+    assert "kitchen_brewables" in kinds(b), kinds(b)
     assert "brew_drink" in [a.get("recipe") for a in b.acted]
 
 

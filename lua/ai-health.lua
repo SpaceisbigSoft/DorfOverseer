@@ -35,9 +35,10 @@ local U = reqscript('ai-util')      -- (13c) helpers shared by the modules
 
 -- (0.105.40 E3) inside a report, the report's one walk of the units
 -- (ai-util REPORT_CTX: the same units, same order); outside one, afresh
-local function report_citizens(...)            -- (r6) ai-util's, looked up each call (a reload of ai-util is picked up)
-    local list = U.report_citizens(...)
-    -- (0.115) a vampire walled in for good is nobody's patient
+local function report_citizens(...) return U.report_citizens(...) end   -- (r6) ai-util's, looked up each call (a reload of ai-util is picked up)
+-- (0.115) the citizens a doctor may see: a vampire walled in for good is nobody's patient
+local function patients(...)
+    local list = report_citizens(...)
     local ok, walled = pcall(function() return reqscript('ai-lurkers').walled_ids() end)
     if not ok or type(walled) ~= 'table' or next(walled) == nil then return list end
     local out = {}
@@ -389,7 +390,7 @@ function survey(txt)
     local tended = tend(d, t, false)
     if state_sig(d) ~= before then save_state(d) end      -- (0.105.33) only on a change
     local zones, staff = hospitals()
-    local citizens = report_citizens(true)
+    local citizens = patients(true)
     local out = {infected = 0, untreated = 0, bleeding = 0, in_hospital = 0, idle_untreated = 0, max_load = 0,
                  not_patients = 0, chronic = 0, worst = {}}
     local worst = {}
@@ -480,7 +481,7 @@ function rest_infected(max, dry_run, txt, cap, keep_free)
                 .. 'free (%d kept for the doctors\' own patients)'):format(tended.sleeping, cap, #beds, keep_free)}
     end
     local cands = {}
-    for _, u in ipairs(report_citizens(true)) do
+    for _, u in ipairs(patients(true)) do
         local c = candidate(u, zones, staff, d)
         if c.infected then table.insert(cands, c) end
     end
@@ -620,7 +621,7 @@ end
 
 local function traction_cands(d)
     local out = {}
-    for _, u in ipairs(report_citizens(true)) do
+    for _, u in ipairs(patients(true)) do
         if needs_traction(u) then
             table.insert(out, {id = u.id, unit = u, traction = true, resting = rest_job(u) ~= nil,
                                on = lying_on(u), up = d.up[tostring(u.id)] ~= nil})
@@ -1103,7 +1104,7 @@ function bed_rest(max, dry_run, txt, cap, keep_free, rediag)
         return {ok = false, rejected = true, error = 'the fort has no hospital zone'}
     end
     local cands = {}
-    for _, u in ipairs(report_citizens(true)) do table.insert(cands, bed_cand(u, zones, staff, d, t)) end
+    for _, u in ipairs(patients(true)) do table.insert(cands, bed_cand(u, zones, staff, d, t)) end
     local out = {ok = true, dry_run = dry_run or nil, sent = {}, kept = {}}
     local h = healer_pick(cands)
     if h then

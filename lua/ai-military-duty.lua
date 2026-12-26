@@ -431,9 +431,9 @@ function pull_gate(lever_id)
             if g.pending then return {ok = false, rejected = true, error = 'a pull is already on its way'} end
             local okg, G = pcall(reqscript, 'ai-gates')          -- (0.115) the gates' one look
             G = okg and type(G) == 'table' and G.bridge_pull_hold and G or nil
-            local held, why = false, nil
-            if G then held, why = G.bridge_pull_hold(lever_id) end
-            if held then return {ok = false, rejected = true, waiting = true, error = 'its bridge waits: ' .. tostring(why)} end
+            local waits, why = false, nil
+            if G then waits, why = G.bridge_pull_hold(lever_id) end
+            if waits then return {ok = false, rejected = true, waiting = true, error = 'its bridge waits: ' .. tostring(why)} end
             local out, rv = dfhack.run_command_silent('lever', 'pull', '--id', tostring(lever_id))
             if rv ~= CR_OK then
                 return {ok = false, error = 'lever pull failed: ' .. tostring(out):gsub('%s+$', '')}

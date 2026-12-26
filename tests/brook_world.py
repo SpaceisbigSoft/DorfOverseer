@@ -193,6 +193,9 @@ class World:
     def __init__(self):
         from lupa.lua53 import LuaRuntime
         self.lua = LuaRuntime(unpack_returned_tuples=True)
+        # no search is cut by this PC's load (32 tests at once; os.clock is the wall's on Windows): the clock goes
+        # a little with each look at it, so a search that never ends is still cut
+        self.lua.execute("local n = 0; os.clock = function() n = n + 1; return n / 1e6 end")
         self.env = self.lua.execute(WORLD, SRC, SIM)
         self.W = self.env.W
         self.log = []

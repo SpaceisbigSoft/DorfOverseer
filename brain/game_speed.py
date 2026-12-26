@@ -9,7 +9,7 @@ dwarves and with 100 (plan/reports/W6-dfhack.md). config.json:
 The overseer's loop calls Governor.step() each poll. The cap goes up once the
 reports have been calm for fps_calm_s real seconds, a game day and two reports
 in a row, and back to DANGER_CAP at the first report with a danger (danger()):
-a threat that can reach the dwarves, invaders, a siege, a were in beast form
+a threat that can reach the dwarves, invaders, a siege, a were in beast form outside its cell
 or a cursed dwarf near the change, somebody berserk or in a tantrum, the
 civilian alarm, the AI's gates shut, or something the game lets go of unless the
 brain renews it by the game's clock (_leased). A report that could not be read, or none

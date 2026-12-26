@@ -1,4 +1,4 @@
--- ai-bridge-safe (0.115): a bridge the AI's levers work, from the pull until it has moved.
+-- ai-span-safe (0.115): a bridge the AI's levers work, from the pull until it has moved.
 --
 -- Game 6 (25 Limestone 257): the scene `stranded` had the depot's gate raised again (bridge 1154) while the fort
 -- let the same people in by it; a child on the way in was on it 100 ticks after the look at the pull, and died.
@@ -13,7 +13,6 @@
 --     tiles: the bridge's own flags set back. That DF then leaves it alone is not shown by any game yet
 --@ module = true
 
-PART_VERSION = '0.110.0'
 LOOK = 5
 TOLD_MAX = 3             -- moves with nobody on it that are written down, for the ticks they take
 
@@ -141,7 +140,7 @@ local function start()
     end
     TIMER.id = dfhack.timeout(LOOK, 'ticks', function()
         TIMER.id = nil
-        local ok, more = (dfhack.ai_watched or pcall)(function() return look() end, 'bridge_safe')
+        local ok, more = (dfhack.ai_watched or pcall)(function() return look() end, 'span_safe')
         if ok and more then start() end
     end)
 end
@@ -154,5 +153,5 @@ function follow(lever_id)
 end
 
 if dfhack.onStateChange then      -- (another fort's bridges bear the same numbers)
-    dfhack.onStateChange['ai-bridge-safe'] = function(sc) if sc == SC_MAP_UNLOADED then FOLLOW, TIMER = {}, {} end end
+    dfhack.onStateChange['ai-span-safe'] = function(sc) if sc == SC_MAP_UNLOADED then FOLLOW, TIMER = {}, {} end end
 end

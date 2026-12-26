@@ -56,10 +56,15 @@ def near_moon() -> dict:
     return s
 
 
-@test("the bench's three causes stop his work no more; the fort's own reading (the game's speed) is as it was")
+@test("the bench's three causes stop his work no more; the fort's own reading (the game's speed) is as it was: "
+      "(0.115) but for the changed in a sealed and locked cell, no berserk dwarf loose for anybody")
 def _():
-    for s, words in ((beast(), "a great danger on the map"), (changed(), "a berserk dwarf loose"),
-                     (near_moon(), "a cursed dwarf near the change")):
+    assert game_speed.danger(changed()) == "" == RP.danger(changed())
+    for loose in (dict(sealed=None), dict(sealed=False), dict(locked=None), dict(locked=False)):      # a cell not known to hold
+        assert game_speed.danger(changed(**loose)) in ("a berserk dwarf loose", "a werebeast is loose"), (loose, game_speed.danger(changed(**loose)))
+    mad = report(hazards={"berserk": [{"id": 5, "name": "Urist"}]})
+    assert game_speed.danger(mad) == "a berserk dwarf loose", "a berserk dwarf in no cell"
+    for s, words in ((beast(), "a great danger on the map"), (near_moon(), "a cursed dwarf near the change")):
         assert game_speed.danger(s) == words, (words, game_speed.danger(s))
         assert RP.danger(s) == "", (words, RP.danger(s))
         PLANNER_CONFIG["ruler_shut_danger_on"] = False
