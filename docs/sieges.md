@@ -199,7 +199,7 @@ So an open way that ends at a bridge is worth 20 steps to them, no more. It deci
 
 **Built, OFF** (`defence_siegeway_on`, needs `defence_line_on`; `lua/ai-siege-way.lua`): the gate shuts and the second line goes up as ever; then the gate is opened again as far as the raised bridge. Shut again within 25 ticks when the bridge is not fully up, a way round it is found, one of ours is before it or outside, somebody got past it, a great beast or a ram is in sight. With rams about it is therefore never open. The squads wait behind the bridge.
 
-**Built, ON** (`defence_trapmoves_on`; `lua/ai-trap-moves.lua`): after a siege some got away from, the traps behind the gates that sprang are put on other floor behind the same gate, three a day, in quiet times. Only traps placed since 0.114 are known as the AI's own; those in lanes, kill zones and second lines stay.
+**Built, ON** (`defence_trapmoves_on`; `lua/ai-trap-moves.lua`): after a siege some got away from, the traps behind the gates that sprang are put on other floor behind the same gate, three at a time, in quiet times; the old one stands until the new one is built and armed. Only traps placed since 0.114 are known as the AI's own; those in lanes, kill zones and second lines stay.
 
 ## The odds, held against the four forts (0.112)
 

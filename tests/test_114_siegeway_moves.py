@@ -53,15 +53,19 @@ def _():
     W.bld["5,1,1"].holds, W.bld["5,1,1"].out = None, True
     assert W.M.move(3)["ok"] is False, "a mechanic is waited for"
     W.bld["5,1,1"].out = None
-    assert W.M.move(3, True)["moved"] == 1 and list(W.log.values()) == []
+    assert W.M.move(3, True)["ordered"] == 1 and list(W.log.values()) == []
+    r = W.M.move(3)
+    assert r["ok"] is True and (r["ordered"], r["moved"]) == (1, 0) and list(W.log.values()) == ["up 7,1,1"]
+    W.bld["7,1,1"].built = True
     r = W.M.move(3)
     assert r["ok"] is True and r["moved"] == 1 and list(W.log.values()) == ["up 7,1,1", "down 5,1,1"]
     rep = W.M.report()
     assert (rep["ours"], rep["sprung"], rep["moved"]) == (2, 0, 1)
-    W.bld["7,1,1"].built = True
     W.bld["7,1,1"].out = True
     W.M.note()
     W.bld["7,1,1"].out = None
+    W.M.move(1)
+    W.bld["8,1,1"].built = True
     W.M.move(1)
     assert W.bld["8,1,1"] is not None and W.bld["5,1,1"] is None, "not back to where it stood last"
 
@@ -110,8 +114,8 @@ def _():
     now = 1 * 403200 + 10 * DAY
     for kills, want in ((10, {"move": True, "n": 3}), (19, {"move": True, "forget": True})):
         m = memory()
-        assert ask(s, m) == []
-        T.told([{"what": "siege_summary", "invaders": 20, "kills": kills, "until": now - DAY}], m)
+        assert ask(state(day=5, held=0), m) == []
+        T.told([{"what": "siege_summary", "invaders": 20, "kills": kills, "since": now - 3 * DAY, "until": now - DAY}], m)
         assert ask(s, m) == [{"type": "defence_traps", **want}]
         assert ask(s, m, defence_trapmoves_on=False) == []
         assert ask({**s, "civ_alert": True}, m) == [] and ask({**s, "others_on_map": {"threats": [{"id": 1, "invader": True}]}}, m) == []
