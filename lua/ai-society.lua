@@ -717,7 +717,7 @@ function cover_cut_off(b)
         end
     end)
     if not ok or not any then return 0, 0 end
-    local added, people, how, spots = 0, 0, {}, nil
+    local added, people, how, spots, patched = 0, 0, {}, nil, {}
     -- (0.106.2) whoever a gate was just opened for walks in: no patch (ai-gates-stuck call_in)
     local okl, let_in = pcall(function() return reqscript('ai-gates').GATES.let_in end)
     let_in = okl and type(let_in) == 'table' and let_in or {}
@@ -743,6 +743,7 @@ function cover_cut_off(b)
         local okc, gate = pcall(function() return free and GC.patch(b, u.id, g) end)
         if free and okc and gate then
             people, groups[g], added = people + 1, true, added + gate
+            patched[g] = true
         elseif free then
             people = people + 1
             -- (item19) and a drink source of theirs, else free to roam (ai-society-burrows cut_off_drink)
@@ -759,32 +760,35 @@ function cover_cut_off(b)
                     end
                 end
             end
-            groups[g] = true
+            groups[g], patched[g] = true, true
         end
     end
     -- (0.118) A part of the fort cut off by a gate, with some of the shelter in it but no drink: the same help. It counted as
-    -- covered by its tiles alone, and the fort's sum of drink said nothing of who can walk to it
+    -- covered by its tiles alone, and the fort's sum of drink said nothing of who can walk to it. (No drink they can reach: as before)
     local ok2 = pcall(function()
         local mine, n = {}, 0
         for _, u in ipairs(row) do
             local g = dfhack.maps.getWalkableGroup(xyz2pos(u.pos.x, u.pos.y, u.pos.z))
-            if g and g > 0 and groups[g] and not mine[g] and not called(u) then mine[g] = u.pos; n = n + 1 end
+            if g and g > 0 and groups[g] and not patched[g] and not mine[g] and not called(u) then mine[g] = u.pos; n = n + 1 end
         end
         if n < 2 then return end                 -- (all in one part: the shelter's own water test is about them)
         if spots == nil then local oks, sp = pcall(drink_and_wells); spots = oks and sp or false end
         if not spots then return end
-        local wet = {}
+        local wet, has = {}, {}
         for k in pairs(spots) do
             local x, y, z = tostring(k):match('^(%-?%d+),(%-?%d+),(%-?%d+)$')
             x, y, z = tonumber(x), tonumber(y), tonumber(z)
             for dy = -1, x and 1 or -2 do for dx = -1, 1 do
                 local p = xyz2pos(x + dx, y + dy, z)
                 local g = dfhack.maps.isValidTilePos(p) and dfhack.maps.getWalkableGroup(p) or 0
-                if g > 0 and mine[g] and dfhack.burrows.isAssignedTile(b, p) then wet[g] = true end
+                if g > 0 and mine[g] then
+                    has[g] = true
+                    if dfhack.burrows.isAssignedTile(b, p) then wet[g] = true end
+                end
             end end
         end
         for g, pos in pairs(mine) do
-            if not wet[g] then
+            if has[g] and not wet[g] then
                 local k, m = reqscript('ai-society-burrows').cut_off_drink(b, pos, g, -1, spots)
                 how[k] = (how[k] or 0) + 1
                 added = added + (tonumber(m) or 0)

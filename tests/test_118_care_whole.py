@@ -197,7 +197,7 @@ def _():
 @test("the last resort: not with the fight watcher unread, nor for one who threw none for four weeks")
 def _():
     good = {"armed": True, "spare_beatings": True}
-    for fights, last, want in ((good, 2, True), ({"error": "x"}, 2, False), ({}, 2, False), (good, 29, False)):
+    for fights, last, want in ((good, 2, True), ({"error": "x"}, 2, False), ({"on": True}, 2, False), (good, 29, False)):
         s = F3.chronic_ready()
         s["fights"] = fights
         r, t = s["tantrums"]["dwarves"][0], abs_tick(s)
