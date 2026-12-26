@@ -2,7 +2,7 @@
 --
 -- The night of 24 Dec 2026, four forts, 62 strange moods: 3 were glassmakers' (A 252, F 252, B 254), all three wanted
 -- 2 raw green glass, all three went mad and died of it, a third of the deaths no bird did. Nothing the fort does in the
--- mood's 41 days helps: no sand on the map, and the humans' caravan alone sells raw green glass, 10 pieces in 16
+-- mood's 41 days helps: no sand on the map, and the humans' caravan alone sells raw green glass, 10 pieces in 18
 -- visits, none of it before those three. (Every glassmaker of C was drafted by chance, and C had no such mood.)
 -- DF (as DFHack's strangemood has it): the mood is of the dwarf's highest craft, one of them by lot when equal; it
 -- takes nobody whose profession is a soldier's (of the 62 one was, though two in three grown dwarves were soldiers).
