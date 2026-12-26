@@ -51,15 +51,64 @@ def shut_for_nothing(r):
     return int(ws[0].get("up") is True and not o["threats"])
 
 
+def _stores(r):
+    """(0.114) The refuge's piles as lua/ai-store-watch.lua keeps their books; None where the report has none."""
+    d = r.get("defence") if isinstance(r, dict) else None
+    st = d.get("stores") if isinstance(d, dict) else None
+    rows = st.get("rows") if isinstance(st, dict) else None
+    out = [x for x in rows if isinstance(x, dict) and str(x.get("pile")).startswith("AI refuge")] if isinstance(rows, list) else []
+    return out or None
+
+
+def _sum(r, part, key):
+    rows = _stores(r)
+    if rows is None:
+        return None
+    vals = [x[part].get(key) for x in rows if isinstance(x.get(part), dict)]
+    return sum(v for v in vals if isinstance(v, int)) if vals else None
+
+
+def load_came(before, now, action, result):
+    was, got = _sum(before, "total", "arrived"), _sum(now, "total", "arrived")
+    return None if got is None else got > (was or 0)
+
+
+def came_share(r):
+    """Of a hundred ordered loads whose end is known, those that came."""
+    came = _sum(r, "total", "arrived")
+    if came is None:
+        return None
+    lost = sum(n for x in _stores(r) if isinstance(x.get("total"), dict) and isinstance(x["total"].get("lost"), dict)
+               for n in x["total"]["lost"].values() if isinstance(n, int))
+    return round(100 * came / (came + lost)) if came + lost else None
+
+
+def carried_off(r):
+    """Units that left the refuge's piles on the last whole day by any way but a mouth."""
+    rows = _stores(r)
+    days = [x["last"] for x in rows or [] if isinstance(x.get("last"), dict)]
+    if not days:
+        return None
+    return sum(n for d in days if isinstance(d.get("out"), dict) for k, n in d["out"].items() if k not in ("drunk", "eaten") and isinstance(n, int))
+
+
+def _fed(action, result):
+    return (isinstance(action, dict) and action.get("kind") == "refuge" and isinstance(result, dict) and result.get("ok") is True
+            and result.get("stage") == "feed" and (result.get("made") or 0) > 0)
+
+
 EFFECTS = [
     {"action": "defence_work", "when": is_("refuge"), "what": "the refuge is a step further", "within_days": 28, "check": further, "class": "defence"},
     {"action": "shelter_pick", "when": _is_pick, "what": "the refuge is the shelter", "within_days": 1, "check": picked, "class": "survival", "hold_days": 0},
     {"action": "shelter_pick", "when": _is_pick, "what": "nine of ten who hide are in the refuge", "within_days": 1, "check": everybody_in, "class": "survival", "hold_days": 0},
+    {"action": "defence_work", "when": _fed, "what": "a load ordered for the refuge has come", "within_days": 3, "check": load_came, "class": "defence"},
 ]
 MEASURES = [
     {"name": "refuges that stand", "read": standing("refuge"), "good": ">= 1"},
     {"name": "drink in the refuge a head", "read": stocked, "good": ">= 2"},
     {"name": "days the refuge's stock lasts", "read": lasts, "good": ">= 42"},
     {"name": "the refuge shut with no danger on the map", "read": shut_for_nothing, "good": "<= 0", "over": "max"},
+    {"name": "loads ordered for the refuge that came, of a hundred", "read": came_share, "good": ">= 80"},
+    {"name": "units carried off out of the refuge in a day", "read": carried_off, "good": "<= 0", "over": "max"},
 ]
 DONE = "in ten dangers, everybody who hides is inside the refuge nine times, and its bridge is down within a day after each"
