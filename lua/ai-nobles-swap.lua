@@ -71,6 +71,17 @@ local function caravan_here()
     return here
 end
 
+-- (0.118) the broker, while a caravan is at the depot or on its way: he goes on no errand
+function broker_wanted(u)
+    local ok, yes = pcall(function()
+        for _, p in ipairs(dfhack.units.getNoblePositions(u) or {}) do
+            if p.position.code == 'BROKER' then return caravan_here() end
+        end
+        return false
+    end)
+    return ok and yes == true
+end
+
 -- Why the holder may not be taken off now, or nil: a strange mood, away,
 -- at a job the office needs; the broker while a caravan is here.
 function holder_busy(u, hf, code)
@@ -420,16 +431,31 @@ function stale_holder(hf, ent, txt, during_run)
                    .. ' (' .. tostring(out.goal or 'no goal') .. ')')
 end
 
+-- (0.118) the empty mission a stopped run left: read with nobody on it and no army of its own.
+-- Every one of the four forts of 24 Dec kept one for seven years (25862, 27176, 25644, 25575):
+-- by it no messenger who died was ever replaced. The brain forgave them long ago (is_leftover).
+-- `dead`: the messenger is known dead; then what the mission still lists of him counts for nothing.
+local function nobody_on(c, dead)
+    local ok, empty = pcall(function()
+        if not dead and (#c.assigned_epp_epp_id > 0 or #c.assigned_squads > 0) then return false end
+        for _, a in ipairs(df.global.world.armies.all) do
+            if a.controller_id == c.id then return false end
+        end
+        return true
+    end)
+    return ok and empty == true
+end
+
 -- (r14 m1 fixes) a Diplomacy mission of the fort's or its civilisation's out
 -- (world.army_controllers.all), or nil: no messenger is freed meanwhile
-function diplomacy_out(ent)
+function diplomacy_out(ent, dead)
     local found
     pcall(function()
         local pi = df.global.plotinfo
         for _, c in ipairs(df.global.world.army_controllers.all) do
             local eid = c.entity_id
             if (eid == ent.id or eid == pi.group_id or eid == pi.civ_id)
-                    and enum_word(df.army_controller_goal_type, c.goal) == 'DIPLOMACY' then
+                    and enum_word(df.army_controller_goal_type, c.goal) == 'DIPLOMACY' and not nobody_on(c, dead) then
                 found = c.id; break
             end
         end
@@ -522,7 +548,7 @@ function free_stale(code, dry_run, txt, opts)
     if not can then return no(word .. " is not the fort's to fill (" .. tostring(why) .. ')', {stale = st}) end
     if (tonumber(a.squad_id) or -1) ~= -1 then return no('the ' .. word .. "'s post leads a squad: never freed") end
     if code == 'MESSENGER' then        -- (r14 m1 fixes) the Lua side too: not while a Diplomacy mission is out
-        local dip = diplomacy_out(ent)
+        local dip = diplomacy_out(ent, st.dead == true)
         if dip then return no('a Diplomacy mission (controller ' .. tostring(dip) .. ') is out: not now', {stale = st}) end
     end
     local c, keeps = N.choose_holder(code, opts.interim == true)

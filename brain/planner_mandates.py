@@ -37,8 +37,8 @@ CONFIG = {
 
 CRIME = "ProductionOrderViolation"
 # the metals to spend on what isn't arms, the least missed first (the arms' own only when nothing else is there)
-PLAIN_METALS = ("LEAD", "NICKEL", "ZINC", "BRASS", "TIN", "BISMUTH", "BILLON", "NICKEL_SILVER", "LAY_PEWTER",
-                "TRIFLE_PEWTER", "FINE_PEWTER", "BLACK_BRONZE", "SILVER", "STERLING_SILVER", "ELECTRUM", "ROSE_GOLD",
+PLAIN_METALS = ("LEAD", "NICKEL", "ZINC", "BRASS", "TIN", "BISMUTH", "BILLON", "NICKEL_SILVER", "PEWTER_LAY",
+                "PEWTER_TRIFLE", "PEWTER_FINE", "BLACK_BRONZE", "SILVER", "STERLING_SILVER", "ELECTRUM", "ROSE_GOLD",
                 "GOLD", "ALUMINUM", "PLATINUM", "COPPER", "BISMUTH_BRONZE", "BRONZE", "IRON", "STEEL")
 ANVIL_METALS = ("IRON", "STEEL")
 
@@ -107,6 +107,7 @@ ARMS = {"metal_battle_axe", "metal_spear", "metal_mace", "metal_pick", "metal_cr
         "metal_war_hammer", "metal_mail_shirt", "metal_breastplate", "metal_helm", "metal_greaves", "metal_gauntlets",
         "metal_high_boots", "metal_low_boots", "metal_cap", "metal_leggings", "metal_shield", "metal_buckler",
         "metal_bolts", "ballista_arrowheads", "metal_trap_blades", "metal_serrated_discs"}
+FIBRES = {"cloth": "plant", "yarn": "yarn", "silk": "silk"}
 LEATHER_USES = {"leather_shoes", "leather_low_boots", "leather_quiver", "leather_waterskin", "leather_armor", "leather_cap",
                 "leather_leggings", "leather_gloves", "leather_high_boots", "leather_backpack", "leather_shield",
                 "leather_buckler", "leather_helm"}
@@ -187,7 +188,7 @@ def recipes_for(m: dict) -> list:
         return [(r, None) for r in ways]
     if token.startswith("INORGANIC:"):
         if m.get("material_is_stone"):
-            return [(r, token) for r in ways if r.startswith("stone_")]
+            return [(r, token) for r in ways if material_of(r) == "stone"]     # (0.118: mechanisms too)
         return [(r, token) for r in ways if r.startswith(("metal_", "ballista_arrowheads"))]
     if token == "GLASS_GREEN":
         return [(r, None) for r in ways if r.startswith("glass_")]
@@ -197,6 +198,13 @@ def recipes_for(m: dict) -> list:
 def _bars(s: dict) -> dict:
     gear = _d(_d(s.get("military")).get("gear"))
     return {str(k): _n(v) for k, v in {**_d(gear.get("bars")), **_d(gear.get("all_bars"))}.items()}
+
+
+def _cloth(s: dict, fibre: str = "plant"):
+    """(0.118) The cloth a cloth_, yarn_ or silk_ recipe takes (the bridge orders cloth_ of plant fibre), None when unread:
+    ten silks made a fort short of plant cloth neither order the hood nor ask the caravans for any."""
+    kinds = _d(_d(s.get("supplies")).get("cloth_kinds"))
+    return _n(kinds.get(fibre)) if kinds else _d(s.get("stocks")).get("cloth") if fibre == "plant" else 0
 
 
 def _metal_for(recipe: str, n: int, s: dict) -> tuple:
@@ -249,9 +257,7 @@ def can_make(recipe: str, token, n: int, s: dict, cfg: dict) -> tuple:
     if kind == "leather":
         have = st.get("leather")
     elif kind == "cloth":
-        fibre = {"cloth": "plant", "yarn": "yarn", "silk": "silk"}[recipe.split("_", 1)[0]]
-        kinds = _d(_d(s.get("supplies")).get("cloth_kinds"))
-        have = _n(kinds.get(fibre)) if kinds else st.get("cloth") if fibre == "plant" else 0
+        have = _cloth(s, FIBRES[recipe.split("_", 1)[0]])
     elif kind == "wood":
         have = st.get("wood")
     elif kind == "bone":
@@ -277,6 +283,13 @@ def _queued_for(s: dict, recipe: str, token) -> bool:
         return queued(s, {recipe}) > 0
     mine = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("material") == token]
     return queued(dict(s, orders=mine), {recipe}) > 0
+
+
+def _ordered_in(s: dict, recipe: str) -> str | None:
+    """(0.118) The metal the standing order of this recipe names: that one is kept and bought, not the one it would be
+    ordered in today (a fort that got lead after ordering coins of iron kept the lead and let the iron go)."""
+    return next((o["material"] for o in _l(s.get("orders")) if isinstance(o, dict) and str(o.get("material") or "").startswith("INORGANIC:")
+                 and queued(dict(s, orders=[o]), {recipe}) > 0), None)
 
 
 def _refusal(recipe, material) -> str:
@@ -382,6 +395,8 @@ def _way(m: dict, s: dict, cfg: dict, memory) -> tuple:
     on_order = next(((r, t) for r, t in ways if _queued_for(s, r, t)), None)
     if on_order:
         r, token = on_order
+        if token is None and material_of(r) == "metal":
+            token = _ordered_in(s, r)
         n = min(_n(m.get("remaining")), _n(cfg.get("mandate_max"), 10))
         amount, material, _lack = can_make(r, token, n, s, cfg)
         return r, material or token, amount >= n
@@ -400,7 +415,7 @@ def needed(s: dict, cfg: dict, memory=None) -> dict:
             continue
         n = min(_n(m.get("remaining")), _n(cfg.get("mandate_max"), 10))
         kind = material_of(recipe)
-        if kind in ("leather", "cloth"):
+        if kind == "leather" or kind == "cloth" and recipe.startswith("cloth_"):     # (yarn and silk, for a rope at most, are not kept)
             out[kind] += n
         elif kind == "metal":
             metal = token.split(":", 1)[1] if token else _metal_for(recipe, n, s)[0]
@@ -415,12 +430,13 @@ def wants(s: dict, cfg: dict, memory=None) -> list:
         return []
     st, bars, need = _d(s.get("stocks")), _bars(s), needed(s, cfg, memory)
     out, metals = [], []
-    for k, stock in (("leather", "leather"), ("cloth", "cloth")):
-        short = need[k] - _n(st.get(stock))
-        if need[k] and short > 0 and isinstance(st.get(stock), int):
-            out.append({"key": "SKIN_TANNED" if k == "leather" else "CLOTH", "count": short})
+    for k, have in (("leather", st.get("leather")), ("cloth", _cloth(s))):
+        short = need[k] - _n(have)
+        if need[k] and short > 0 and isinstance(have, int):
+            out.append({"key": "SKIN_TANNED" if k == "leather" else "CLOTH:PLANT", "count": short})
     gear = _d(s.get("military")).get("gear")
-    read = isinstance(gear, dict) and "error" not in gear and (isinstance(gear.get("all_bars"), dict) or isinstance(gear.get("bars"), dict))
+    # (0.118) a fort without a single bar: Lua's empty table reaches us as [], and that is a count too
+    read = isinstance(gear, dict) and "error" not in gear and any(isinstance(gear.get(k), dict) or gear.get(k) == [] for k in ("all_bars", "bars"))
     for m in makes(s) if read else ():                  # (bars nobody counted are not bought)
         r, token, _enough = _way(m, s, cfg, memory)
         if r and material_of(r) == "metal":
@@ -444,6 +460,7 @@ def keep(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     # what is left is one purse: each order let through takes its part of it
     need, st, bars = needed(s, cfg, getattr(ctx, "memory", None)), dict(_d(s.get("stocks"))), _bars(s)
+    st["cloth"] = _cloth(s)
     held = set()
 
     def takes(p) -> bool:
@@ -458,7 +475,7 @@ def keep(s: dict, ctx, proposals: list, notes: list) -> None:
                 held.add("leather")
                 return True
             st["leather"] -= n
-        elif kind == "cloth" and need["cloth"] and isinstance(st.get("cloth"), int):
+        elif r.startswith("cloth_") and need["cloth"] and isinstance(st.get("cloth"), int):
             if st["cloth"] - n < need["cloth"]:
                 held.add("cloth")
                 return True
@@ -569,7 +586,7 @@ def record(action, reply, memory, now) -> None:
     for k, v in e["open"].items():
         parts = k.split("|")
         m = {"item": parts[1], "subtype": parts[2], "material_token": parts[3]} if len(parts) == 4 else {}
-        ways = recipes_for(dict(m, material_is_stone=str(a.get("recipe")).startswith("stone_")))
+        ways = recipes_for(dict(m, material_is_stone=material_of(str(a.get("recipe"))) == "stone"))
         if any(r_ == str(a.get("recipe")) and t in (None, a.get("material")) for r_, t in ways):
             v["tried"] = {**_d(v.get("tried")), str(a.get("recipe")): now}
             v["orders"] = (_l(v.get("orders")) + [f"{a.get('recipe')} x{a.get('amount')}"])[-6:]

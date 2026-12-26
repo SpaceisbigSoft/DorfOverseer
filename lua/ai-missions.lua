@@ -130,7 +130,7 @@ local function member_away(R, hfid)
     local hf = R.rd('historical_figure.find', function() return df.historical_figure.find(hfid) end)
     if not hf then return false, nil end
     local died = R.rd('historical_figure.died_year', function() return hf.died_year end)
-    if died and died ~= -1 then return false, nil end
+    if died and died ~= -1 then return false, nil, nil, true end
     local unit_id = int(R.rd('historical_figure.unit_id', function() return hf.unit_id end))
     local army = R.rd('hf.info.whereabouts.army_id', function() return hf.info.whereabouts.army_id end)
     if army and army >= 0 then return true, unit_id, true end
@@ -138,7 +138,7 @@ local function member_away(R, hfid)
     local unit = R.rd('unit.find', function() return df.unit.find(unit_id) end)
     if not unit then return true, unit_id end
     local dead = R.rd('unit.flags2.killed', function() return unit.flags2.killed end)
-    if dead then return false, unit_id end
+    if dead then return false, unit_id, nil, true end
     local inactive = R.rd('unit.flags1.inactive', function() return unit.flags1.inactive end)
     -- 'left' is an older name of the same idea; missing is not worth a note
     local okl, left = pcall(function() return unit.flags1.left end)
@@ -165,7 +165,9 @@ local function fort_squads(R, group)
                 local occ = R.rd('squad_position.occupant', function() return p.occupant end)
                 if occ and occ ~= -1 then
                     s.members = s.members + 1
-                    local away, uid, on_army = member_away(R, occ)
+                    local away, uid, on_army, dead = member_away(R, occ)
+                    -- (0.118, a measure) does DF leave the dead in their places? Never seen; counted, and never "at home"
+                    if dead then s.dead, uid = (s.dead or 0) + 1, nil end
                     -- (0.105.48, K9, the audit: squads 'away: 1' with nobody out
                     -- blocked every mission) gone from the map without an army's
                     -- roll and with no controller: not on a mission (counted as gone)

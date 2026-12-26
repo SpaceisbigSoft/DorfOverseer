@@ -370,7 +370,7 @@ local function tick_start(run, st, jobs, held)
         if #j.spots == 0 then return false, 'not_found', j.what .. ': no safe spot right of its name (the right panel\'s words unread, or no room)' end
         j.try = 1
     end
-    run.tick = {jobs = jobs, at = 1, st = st, held = held, clicks = 0}
+    run.tick = {jobs = jobs, at = 1, st = st, held = held, clicks = 0, held0 = held(st) or {}}     -- (0.118) stop() takes off what came since
     run.ticked, run.ticked_ids = {}, {}
     local ok, err = tick_click(run)
     if not ok then return false, 'click_failed', err end
@@ -765,8 +765,9 @@ STEP_DEFS.make_contact = {name = 'make_contact', read_retry = true,
     act = function(run)
         local st = read_state(run)
         run.topics = st.topics
-        if st.topics == nil then left(run, 'make_contact: the topics can\'t be read; left as DF chose (recorded: Make contact)'); return true end
-        if #st.topics > 0 then left(run, 'make_contact: DF chose ' .. table.concat(st.topics, ', ')); return true end
+        if st.topics == nil then return false, 'unreadable_data', 'the topics can\'t be read' end
+        -- (0.118) only the topic every sent run read (OpenTrade); another one: the row pressed, as when there is none
+        if #st.topics == 1 and st.topics[1] == 'OpenTrade' then left(run, 'make_contact: DF chose OpenTrade'); return true end
         local no = contact_refused(world_screen(), screen_rows())
         if no then return false, 'unavailable', 'DF offers no contact there: ' .. no end
         local ok, r, why = press_word('Make contact', {not_followed = ' at'})
@@ -778,8 +779,9 @@ STEP_DEFS.make_contact = {name = 'make_contact', read_retry = true,
         local ok, why = on_details(st, run)
         if not ok then return 'bad', why end
         if run.topic_pressed then
-            if st.topics and #st.topics > 0 then run.topics = st.topics; return 'ok' end
-            return 'wait', 'no topic chosen after pressing Make contact'
+            run.topics = st.topics
+            if #(st.topics or {}) == 1 and st.topics[1] == 'OpenTrade' then return 'ok' end
+            return 'wait', 'the topics read ' .. table.concat(st.topics or {'nothing'}, ', ') .. ' after pressing Make contact'
         end
         return 'ok'
     end}
@@ -995,6 +997,11 @@ STEP_DEFS.details = {name = 'details',
 STEP_DEFS.confirm = {name = 'confirm', read_retry = true,
     expect = function(st, run) return on_details(st, run) end,
     act = function(run)
+        -- (0.118) never sent on other orders than were asked for (NONE: DF's default, recorded as Raid)
+        local G, now = GOALS[run.goal] or {}, read_state(run).intent
+        if G.intent and now ~= nil and now ~= G.intent and not (now == 'NONE' and G.default_intent) then
+            return false, 'wrong_intent', 'the mission\'s intent reads ' .. now .. ', not ' .. G.intent
+        end
         local ok, r, why = press_word('Done assigning')
         if ok or r ~= 'not_found' then return ok, r, why end
         local m = pick_word(find_words_ci(screen_rows(), 'Done assigning'))     -- (0.106 missions) the words in capitals
