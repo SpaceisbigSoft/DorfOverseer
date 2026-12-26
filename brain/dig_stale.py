@@ -4,7 +4,8 @@ The fourth game (25 Dec, fort B): the refuge's 147 tiles lay untouched for 28 da
 one tile wide where they begin; two quarries and a storage level at the same level lay nearer the miners. Nothing watched
 a dig that is neither a level (dig_owner) nor a water work.
 
-  waits, no_job, taken   after works_finish_touch_days one level sooner (4, 3, 2) and its jobs made anew, or let go by the
+  waits, no_job, taken   (0.116e: no_job at level 2: that level again, for DF to make its jobs)
+                         after works_finish_touch_days one level sooner (4, 3, 2) and its jobs made anew, or let go by the
                          dwarf who holds them; after that two of its tiles "do now"
                          (0.116) no place free for it: a day later one tile with a place before the orders' and the
                          furniture's (`turn`), one patch in TURN_DAYS
@@ -69,6 +70,10 @@ def _ask(r: dict, cfg: dict, turn: bool = False) -> tuple[dict, str] | None:
             and not r.get("channel") and not r.get("wet") and not r.get("fresh"):       # (fresh: a miner has just taken it)
         if r["pri"] > SOONEST:
             return {"type": "dig_stale", "at": r["at"], "pri": r["pri"] - 1}, f"dug sooner now (level {r['pri'] - 1})"
+        if cause == "no_job":
+            # (0.116e) at the soonest level nothing was asked any more (War-hold, 26 Dec: 198 tiles without a job for 28 days);
+            # the same level again has DF look the ground over and make the jobs it lacks (lua set_level)
+            return {"type": "dig_stale", "at": r["at"], "pri": r["pri"]}, "marked again, for the game to make its jobs"
         if cause == "taken" and (_int(r.get("jobs")) or 0) <= (_int(r.get("held")) or 0):
             # (no job of it is free to be done now; a level given lets go of the held ones and makes them anew)
             return {"type": "dig_stale", "at": r["at"], "pri": r["pri"]}, "taken from the dwarf who holds it"

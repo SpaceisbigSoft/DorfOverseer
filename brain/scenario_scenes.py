@@ -217,6 +217,7 @@ def _bridge(tr, rule, final, s):
     what = "the refuge" if refuge else "the second line"
     due = s.get("inside_at") if refuge else s.get("shut_at")
     up, gone, down = s.get("up_at"), s.get("gone_at"), s.get("down_at")
+    hid_of = s.get("hid_of", s.get("hiders"))            # (0.116e) of how many when the beast got in, not at the end
     waited = (s.get("waited") or 0) if refuge else 0     # (0.115) the beast held back for the fort's own about: not the bridge's time
     if waited and is_int(due):
         due = min(due + waited, up) if is_int(up) else due + waited
@@ -247,14 +248,16 @@ def _bridge(tr, rule, final, s):
             if waited and (s.get("near_ticks") or 0) < NEAR_MIN and (inside or 0) < (hiders or 0):
                 return "void", [f"the bridge had no reason to be up: {inside} of {hiders} who hide were in{_out(s)}, and there was "
                                 "no place for the beast before it out of reach of the fort's own"]
-            more = f": {s.get('hid')} of {s.get('hiders')} who hide were in{_out(s)}, the beast " \
+            more = f": {s.get('hid')} of {hid_of} who hide were in{_out(s)}, the beast " \
                    + (f"set down before it {_on(tr, s['pressed_at'])}" if is_int(s.get("pressed_at")) else "never close to it") if refuge else ""
             return "fail", [f"{what}'s bridge was not up {late / DAY:.1f} days after it had to be{more}"]
         return ("void", ["the danger was gone before the bridge could be up"]) if is_int(gone) else None
     if up - due > rule["up_days"] * DAY:             # (0.113: seen only after it was up)
         return "fail", [f"{what}'s bridge was up {(up - due) / DAY:.1f} days after it had to be"]
-    if refuge and (s.get("hid") or 0) < rule["in_share"] * (s.get("hiders") or 0):
-        return "fail", [f"only {s.get('hid')} of {s.get('hiders')} who hide were in the refuge when the beast got in" + _out(s)]
+    if refuge and not is_int(s.get("hid")):
+        return "void", ["who was in the refuge when the beast got in could not be read"]
+    if refuge and (s.get("hid") or 0) < rule["in_share"] * (hid_of or 0):
+        return "fail", [f"only {s.get('hid')} of {hid_of} who hide were in the refuge when the beast got in" + _out(s)]
     if refuge and (not s.get("hid") or s.get("asked") == 0):
         return "void", ["nobody who hides was seen in the refuge: nothing was tested"]
     if not is_int(gone):
@@ -273,7 +276,7 @@ def _bridge(tr, rule, final, s):
     if bad:
         return "fail", [bad]
     return "pass", [f"{what}: up {(up - due) / DAY:.2f} days after it had to be, down {(down - gone) / DAY:.2f} days after the danger, "
-                    + (f"{s.get('hid')} of {s.get('hiders')} inside, " if refuge else "") + "nobody cut off" + (f"; {lived}" if lived else "")]
+                    + (f"{s.get('hid')} of {hid_of} inside, " if refuge else "") + "nobody cut off" + (f"; {lived}" if lived else "")]
 
 
 def _way(tr, rule, final, s):
