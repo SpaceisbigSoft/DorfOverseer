@@ -147,6 +147,9 @@ def _():
     assert "gates_tree_stair" not in asks and "gates_fell_tree" in asks, asks
     got = judged(o.X, "tree_stair", o.X.run.start + 14 * DAY, True)
     assert got[0] == "fail" and "no stair was asked for" in got[1][0], got
+    o.X.run.unmake()
+    assert o.u.pos.z != 173                    # (tidy: he is not the next scene's affair)
+    o.u.pos = o.t({"x": 60, "y": 60, "z": 173})
     o.G.shapes["61,61,170"], o.G.groups["61,61,170"] = "FLOOR", o.home
     o.u.pos = o.t({"x": 61, "y": 61, "z": 170})
     for _ in range(4):
@@ -328,6 +331,8 @@ def _():
     c.play(0.5)
     got = judged(c.X, "cavern_lost", c.clock["t"])
     assert got[0] == "fail" and "off in the game" in got[1][0], got
+    c.X.run.unmake()
+    assert c.men[0].pos.z == 60
     c = cavern()
     c.X.stage("lost_below")
     c.men[0].dead = True

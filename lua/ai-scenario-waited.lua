@@ -101,6 +101,12 @@ local function one(T)
     return nil, 'no grown civilian inside who is free to go'
 end
 
+-- the scene over (tidy) and he still where it put him: back to where he was, or the next scene has one cut off
+function bring_home(id, home)
+    local u = GAME.unit(id)
+    if u then try(GAME.put, u, home) end
+end
+
 -- == A dwarf in a crown ==
 
 SETTLED = 400
@@ -150,11 +156,12 @@ local function tree_up(_, dry, T)
     local u, no = one(T)
     if not u then return reject(no) end
     if dry then return {ok = true, dry_run = true, spot = p, up = p.up} end
+    local home = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
     T.drop_job(u)
     if not try(GAME.put, u, p) or key(u.pos) ~= key(p) then return {ok = false, error = T.plain_name(u) .. ' could not be set on the branch'} end
     local TS = GAME.stair()
     local had = TS.report()
-    GAME.begin('tree_up', {unit = u.id, x = p.x, y = p.y, z = p.z, up = p.up, base = {done = had.done or 0, given_up = had.given_up or 0}, moved = 0}, 25, function(run, s)
+    local run = GAME.begin('tree_up', {unit = u.id, x = p.x, y = p.y, z = p.z, up = p.up, base = {done = had.done or 0, given_up = had.given_up or 0}, moved = 0}, 25, function(run, s)
         local t = GAME.now()
         if s.dead_at or s.down_at and t - s.down_at > SETTLED then return end      -- (the AI's own look comes every 100 ticks)
         local r = TS.report()
@@ -172,6 +179,7 @@ local function tree_up(_, dry, T)
         run.low = home and (run.low or 0) + 1 or 0
         if run.low >= 2 and not s.down_at then s.down_at = t end
     end, T)
+    run.unmake = function() if not run.scene.down_at then bring_home(u.id, home) end end
     return {ok = true, what = 'tree_up', units = {}, men = {u.id}, spot = p, name = ('%s, %d levels up a tree'):format(T.plain_name(u), p.up)}
 end
 
@@ -311,7 +319,7 @@ local function lost_below(a, dry, T)
         for _, c in ipairs(GAME.deep().caverns or {}) do if c.name == name then return c end end
         error(tostring(name) .. ' is not in the reading')
     end
-    GAME.begin('lost_below', {unit = u.id, cavern = name, x = p.x, y = p.y, z = p.z, reads = 0, lost_reads = 0}, 25, function(run, s)
+    local run = GAME.begin('lost_below', {unit = u.id, cavern = name, x = p.x, y = p.y, z = p.z, reads = 0, lost_reads = 0}, 25, function(run, s)
         local t = GAME.now()
         if s.dead_at or s.after then return end
         local w = GAME.unit(s.unit)
@@ -335,6 +343,7 @@ local function lost_below(a, dry, T)
         if (c.lost or 0) > 0 then s.lost_reads = s.lost_reads + 1 end
         if c.open then s.open_at = s.open_at or t end
     end, T)
+    run.unmake = function() if not run.scene.back_at then bring_home(u.id, home) end end
     return {ok = true, what = 'lost_below', units = {}, men = {u.id}, spot = p, cavern = name, name = T.plain_name(u) .. ' lost in ' .. tostring(name)}
 end
 

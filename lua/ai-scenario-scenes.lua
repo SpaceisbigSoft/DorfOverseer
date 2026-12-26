@@ -60,7 +60,7 @@ begin_scene = begin                     -- (0.113) for ai-scenario-hatch: one re
 function end_run()
     local run = S
     S = nil
-    if run and run.op == 'breach' and run.unmake and run.scene.opened_at and not run.scene.closed_at then
+    if run and run.unmake and (run.op ~= 'breach' or run.scene.opened_at and not run.scene.closed_at) then
         return try(run.unmake)
     end
 end

@@ -118,7 +118,8 @@ steps, the levers and the watcher are the fort's own. Same command as every scen
 | `works_irrigation` | planted within 60 days, gate shut | the farm room |
 | `works_irrigation_leak` | gate shut within 400 ticks of a wet leak | the watcher |
 | `works_step` | as the first, from a pond three levels high, the hall dry | `works_step_on` |
-| `works_moat` | filled, gate tried, then shut within 400 ticks of a leak | `moat_banks_on` |
+| `works_moat` | filled, gate tried, then shut within 400 ticks of a leak | the moat |
+| `works_moat_banks` (0.118) | the same, from another bank than the one the survey names | `moat_banks_on` |
 | `works_magma` | the one-pit forge built, then the leak shut | the old magma workshop |
 | `works_forge` | gate proven, breached, forge built, gate shut | `magma_forge_on`, with the next |
 | `works_forge_leak` | gate shut within 400 ticks of the leak | |
@@ -141,14 +142,15 @@ only single tiles of magma. "Can" = nothing known stands against it; whether the
 |---|---|---|
 | `reserve`, `reserve_beasts`, `reserve_low`, `reserve_destroyer` | a grown fort 3-60 levels over a fresh cavern lake, rock beside the lake | **can**; `gauntlet --dangers water` builds one for three, `reserve_beasts` apart |
 | `works_irrigation`, `works_irrigation_leak`, `works_step` | whole rock or soil a level under a fort floor (own pool) | **can** (a farm room was given up there once; after a second one none is begun) |
-| `works_moat` | nine by nine tiles of flat open ground by a gate, 40 days before winter (own pool) | can, if its woods leave such a place |
+| `works_moat`, `works_moat_banks` | nine by nine tiles of flat open ground by a gate, 40 days before winter (own pool) | can, if its woods leave such a place |
 | `works_magma`, `works_forge`, `works_forge_leak`, `works_job` | whole rock 3-9 levels under the lowest floor (own magma) | **can** |
 | `works_pump`, `works_power` | whole rock under the lowest floor (own pool); power: wind or a river | can; power: void or fail where no wind blows |
+| `cistern_brook` (0.118) | whole rock 3 wide, 3 high and 32 long, 12-40 tiles from the fort's middle, at its busiest level or up to four over it (own brook) | can, if such rock is left there |
 | `works_goods` | a craftsdwarf's shop | can: obsidian only, no sand for glass |
 | `works_mist` | a brook or river 2-40 levels over a hall, within reach | **no**: no way through whole rock from the brook. Waits for the owner's brook embark |
 
-`water_brook_on` has no scene of its own and `works_moat` tries no other bank (its pool is the river): both, and glass, a wheel on a
-river, a real moat and a real volcano's forge, wait for the owner's embark saves.
+(0.118) `water_brook_on` and `moat_banks_on` have scenes now, on water the bench lays itself: they show the plan, the digging, the filling and
+the gate, not a river's own push. That, and glass, a wheel on a river, a real moat and a real volcano's forge, wait for the owner's embark saves.
 
 (0.117) In `reserve` the bench digs what the AI marks (B's five miners left 36 tiles undug for 99 days), as the works' bench does.
 
