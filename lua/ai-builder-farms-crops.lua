@@ -41,7 +41,11 @@ function seed_stock()
 end
 
 function farm_plot_buildings()
-    return {table.unpack(reqscript('ai-util').buildings_of(df.building_type.FarmPlot))}      -- (a list of the caller's own)
+    local out = {}
+    for _, b in ipairs(df.global.world.buildings.all) do
+        if b:getType() == df.building_type.FarmPlot then table.insert(out, b) end
+    end
+    return out
 end
 
 function current_season()
@@ -406,10 +410,12 @@ end
 -- Report section: the fort's farm plots (built or still waiting to be built).
 function farms_report()
     local plots, tiles, built = 0, 0, 0
-    for _, b in ipairs(farm_plot_buildings()) do
-        plots = plots + 1
-        tiles = tiles + (b.x2 - b.x1 + 1) * (b.y2 - b.y1 + 1)
-        if b.flags.exists then built = built + 1 end
+    for _, b in ipairs(df.global.world.buildings.all) do
+        if b:getType() == df.building_type.FarmPlot then
+            plots = plots + 1
+            tiles = tiles + (b.x2 - b.x1 + 1) * (b.y2 - b.y1 + 1)
+            if b.flags.exists then built = built + 1 end
+        end
     end
     local out = {plots = plots, tiles = tiles, built = built}
     pcall(function() out.settle = settler(farm_crops_data()) ~= nil end)      -- (0.106) whatever the crops say
