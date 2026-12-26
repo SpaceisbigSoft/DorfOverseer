@@ -6,6 +6,7 @@ The night of 24 Dec: C's irrigation was dug for 220 days and given up behind a w
   ground   the tiles of every work are kept out of every search for a site (the bridge's side)
   digging  the crew takes a work's tiles before a level's, those of one that has stood `works_finish_first_days` before all;
            a tile the game took the mark off is marked again
+  stale    (0.114) all other marked digging nobody touches: found, its cause said and mended (brain/dig_stale.py)
   line     every work under way: stage, days since anything of it moved, what it waits for; said from
            `works_finish_say_days` on, and in the journal once at `works_finish_stand_days`
 The list for others: s["_works"] = [{id, name, stage, left, days, blocker}].
@@ -22,6 +23,9 @@ CONFIG = {
     "works_finish_first_days": 7,         # nothing of it moved so long: its digging goes before all other
     "works_finish_say_days": 7,
     "works_finish_stand_days": 28,
+    "works_finish_stale_on": True,        # (0.114) any other marked digging nobody touches (brain/dig_stale.py)
+    "works_finish_touch_days": 5,         # untouched so long: one level sooner; so again, to 2; then two of its tiles "do now"
+    "works_finish_move_days": 14,         # a defence work nobody can get to, or whose stone DF refuses: another place
     "works_finish_end_days": 84,          # (0.111) a landmark's lower level nobody can get into, the one above long done: given up
 }
 STAGED = ("well", "landmark", "way_in")       # levels with rules of their own: dig_owner says nothing of them
@@ -242,8 +246,13 @@ def finish_rule(s, ctx, proposals, notes) -> None:
         return                                      # (an older game script: only told)
     first = sorted(r["id"] for r in rows if r["days"] >= cfg["works_finish_first_days"] and r["left"]
                    and r["stage"] in ("digging", "dig", "working") and ":" not in r["id"].replace("magma:", ""))[:8]
-    if sec["mode"] is not True or sorted(str(x) for x in _l(sec.get("first"))) != first:
-        proposals.append(Proposal("works_mode", {"type": "works_mode", "on": True, "first": first},
+    # (0.114) `wanted` only for a game script that tells it
+    want = {"wanted": bool(cfg["works_finish_stale_on"])} if isinstance(sec.get("wanted"), bool) else {}
+    if want.get("wanted"):
+        import dig_stale
+        dig_stale.rule(s, ctx.memory, cfg, ctx.now, proposals, notes, why_no_digging(s, cfg))
+    if sec["mode"] is not True or sorted(str(x) for x in _l(sec.get("first"))) != first or want and want["wanted"] != sec["wanted"]:
+        proposals.append(Proposal("works_mode", {"type": "works_mode", "on": True, "first": first, **want},
                                   "the digging of " + ", ".join(r["name"] for r in rows if r["id"] in first) + " goes before all other: it stands still"
                                   if first else "the ground of the big works is kept out of every search for a site (works_finish_on)", 4))
 
@@ -272,9 +281,9 @@ FEATURE = {
     "rules": [("works", finish_rule)],
     "off": off,
     "journal": journal,
-    "classes": {"works_mode": "survival", "works_end": "expansion"},
+    "classes": {"works_mode": "survival", "works_end": "expansion", "dig_stale": "expansion"},
     "sections": {"works_finish": {}},
-    "words": {"works_mode": "keep the big works' ground free and dig them first"},
-    "themes": {"works_mode": "works that finish"},
+    "words": {"works_mode": "keep the big works' ground free and dig them first", "dig_stale": "dig sooner what nobody has touched"},
+    "themes": {"works_mode": "works that finish", "dig_stale": "works that finish"},
     "limit_exempt": ["works_mode"],
 }
