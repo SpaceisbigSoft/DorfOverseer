@@ -4,9 +4,9 @@
 -- every name here is reqscript('ai-waterworks').name and the names defined there are in reach. Split off ai-waterworks-steps.
 
 if not WATERWORKS_PART_LOCALS then qerror('ai-waterworks-report is a part of ai-waterworks; run ai-waterworks') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-report'] = '0.110.0'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-report'] = '0.110.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
-local seg_cells, left_to_dig, depth_at = WATERWORKS_PART_LOCALS.seg_cells, WATERWORKS_PART_LOCALS.left_to_dig, WATERWORKS_PART_LOCALS.depth_at   -- the locals of ai-waterworks-steps
+local seg_cells, left_to_dig, depth_at = WATERWORKS_PART_LOCALS.seg_cells, WATERWORKS_PART_LOCALS.left_to_dig, WATERWORKS_PART_LOCALS.depth_at
 
 -- The report: each work's stage and what it waits for, and the refusals.
 function report()
