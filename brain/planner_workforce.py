@@ -146,8 +146,9 @@ def settle(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         if not a.get("friends") or a["friends"] <= most:
             continue
         notes.append(f"{most} of {a['friends']} places for friends in the recreation burrow: {percent(s, cfg)} of the adults stay at work")
-        # (0.113: `near` stays while somebody is in for friends: his stay is judged as he goes)
-        gone = ("friends", "friend_days") + (() if a.get("soldiers") else ("circle",) if there else ("circle", "near"))
+        # (0.113: `near` stays while somebody is in for friends, 0.114: or a soldier: his stay is judged as he goes)
+        seated = there or _heads(_d(_d(s.get("society")).get("recreation")).get("for_soldiers"))
+        gone = ("friends", "friend_days") + (() if a.get("soldiers") else ("circle",) if seated else ("circle", "near"))
         p.action = {**a, "friends": most} if most else {k: v for k, v in a.items() if k not in gone}
         from planner_friends import _nobody_left
         if _nobody_left(s, p.action):

@@ -109,8 +109,12 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     off = off_squads(s, cfg)
     if not off or most < 1 or n < 1 and not away:
         return
-    proposals.append(Proposal("free_days", {"type": "free_days", "most": most, "days": int(cfg["freetime_days"]),
-                                            **({"pray": True} if cfg.get("freetime_pray_on") else {})},
+    act = {"type": "free_days", "most": most, "days": int(cfg["freetime_days"]), **({"pray": True} if cfg.get("freetime_pray_on") else {})}
+    if away and hindrance(s, cfg):
+        # (0.114) enough in store for those who are on them, not to give new ones: one away let nine more go
+        proposals.append(Proposal("free_days", {**act, "hold": True}, f"drink or food is short of new free days: the {away} on them stay, nobody joins", 5))
+        return
+    proposals.append(Proposal("free_days", act,
                               f"{n} soldiers badly miss {WORDS[need]}, and {sum(off.values())} are off duty but at work most of "
                               f"the time: up to {most} of them do no work for {int(cfg['freetime_days'])} days, the temples and taverns open to them", 5))
 

@@ -83,7 +83,8 @@ def table(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         if not (a.get("friends") or a.get("soldiers")):
             # (0.114) those in for friends keep their corner till their week is over: fewer lonely, because they are in, drew
             # the burrow anew over the whole hall, and their stays went unjudged
-            if _num(_d(_d(s.get("society")).get("recreation")).get("for_friends")) and worth_it(s, cfg):
+            inside = _d(_d(s.get("society")).get("recreation"))
+            if (_num(inside.get("for_friends")) or _num(inside.get("for_soldiers"))) and worth_it(s, cfg):
                 p.action = {**a, "near": True}
             continue
         if not worth_it(s, cfg):
