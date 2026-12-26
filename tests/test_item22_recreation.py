@@ -72,7 +72,7 @@ def lst(t) -> list:
 @test("1: the burrow is the tavern's and temple's zones; bedrooms, dining halls and piles gone (piles a last resort)")
 def _():
     assert "local REC_ZONES = {MeetingHall = true}" in SRC
-    f = body("function fill_recreation(burrow)")
+    f = body("function fill_recreation(burrow")
     first = f[:f.index("local water = rec_water(burrow, cx)")]
     assert "Stockpile" not in first, "no pile before the drink is looked for"
     rest = f[f.index("local water = rec_water(burrow, cx)"):]

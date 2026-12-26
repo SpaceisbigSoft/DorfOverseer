@@ -1,0 +1,378 @@
+-- ai-feat-friends (0.113): who meets friends, the recreation burrow filled by who knows whom, a miserable captain relieved.
+-- The rules are in brain/planner_friends.py.
+--@module = true
+PART_VERSION = '0.113.0'
+--   section friends: {groups = {soldier|resting|worker|office = {n, lonely, none, met, talked, free, free_n}}, days, stays, place}
+--   action captain_relief {unit_id, skill}: the best other soldier of the squad takes the office and the seat, the captain goes home.
+--   seat, tick, left, close_tiles: called by lua/ai-society-burrows.lua (recreation_tick with `near`).
+--
+-- WHAT IS KNOWN of friends in DF 53 (and from where):
+--   * two dwarves on the same or neighbouring tiles, both idle, may chat; at work, eating or drinking they do not (wiki, Relationship)
+--   * hf_visual[i].core.love 50+ is a friend, 75+ a close one; meet_count counts their talks (df-structures)
+--   * "being with friends" is met by a talk with a friend, or by making one (wiki, Need)
+-- NOT PROVEN: that a burrow over a part of a tavern gathers the idle there; how many talks make a friend. Hence `stays`:
+-- each stay is judged by meet_count and by the need, in the whole hall and in close quarters, and the better place is kept.
+
+local U = reqscript('ai-util')
+
+FRIEND, KNOWN = 50, 15               -- love: a friend; one half known
+BADLY = -10000
+WEEK = 7 * 1200
+STAY_JUDGED = 2400                   -- a stay of under two days says nothing
+TRY = 12                             -- judged stays of each kind of place before the better one is kept
+SHORT_DAYS = 3                       -- away to drink, eat or sleep, or called back: may come again after this
+LONG_OUT = {time = true, ['need met'] = true, recovered = true, ['a held killer'] = true, ['lighter days'] = true, ['a noble'] = true}
+
+local function each(v) return ipairs(v or {}) end
+
+-- --- who knows whom -----------------------------------------------------------------
+
+function by_figure(units)
+    local out = {}
+    for _, u in ipairs(units) do pcall(function() if u.hist_figure_id >= 0 then out[u.hist_figure_id] = u end end) end
+    return out
+end
+
+-- what u feels for the fort's own: {[unit id] = love}, the talks with friends and with anybody here; nil unread
+function ties(u, by_hf)
+    local love, friends, met, talks = {}, 0, 0, 0
+    local ok = pcall(function()
+        for _, r in ipairs(df.historical_figure.find(u.hist_figure_id).info.relationships.hf_visual) do
+            local x = by_hf[r.histfig_id]
+            if x and x ~= u then
+                local n = tonumber(r.meet_count) or 0
+                love[x.id], talks = r.core.love, talks + n
+                if r.core.love >= FRIEND then friends, met = friends + 1, met + n end
+            end
+        end
+    end)
+    if not ok then return nil end
+    return {love = love, friends = friends, met = met, talks = talks}
+end
+
+function lonely(u)
+    local ok, f = pcall(function()
+        for _, nd in ipairs(u.status.current_soul.personality.needs) do
+            if df.need_type[nd.id] == 'BeWithFriends' then return nd.focus_level end
+        end
+    end)
+    return ok and type(f) == 'number' and f <= BADLY and f or nil
+end
+
+-- --- the table: who sits with whom (pure) ---------------------------------------------
+-- people: {{id, lonely = focus | nil, soldier, love = {[id] = n}}}; inside: the same rows of those already in;
+-- places for civilians and for soldiers. The ids in the order they are asked in: each the one who is worth most to
+-- the lonely already chosen (a friend above one half known), so friends sit with friends; who knows nobody comes last,
+-- and never alone.
+local function worth(a, b)           -- what b's company is to a
+    if not a.lonely then return 0 end
+    local l = a.love[b.id] or 0
+    return l >= FRIEND and 4 + l / 100 or l >= KNOWN and 1 + l / 100 or 0
+end
+
+function choose(people, inside, civilians, soldiers)
+    local chosen, out, left = {}, {}, {}
+    for _, p in ipairs(inside) do table.insert(chosen, p) end
+    for _, p in ipairs(people) do table.insert(left, p) end
+    table.sort(left, function(a, b)
+        local fa, fb = a.lonely or 0, b.lonely or 0
+        if fa ~= fb then return fa < fb end
+        return a.id < b.id
+    end)
+    local room = {[false] = civilians, [true] = soldiers}
+    while true do
+        local best, bi, bs = nil, nil, -1
+        for i, p in ipairs(left) do
+            if room[p.soldier == true] > 0 then
+                local w = 0
+                for _, q in ipairs(chosen) do w = w + worth(p, q) + worth(q, p) end
+                if #chosen == 0 and p.lonely then          -- the first: who has most friends among those who may come
+                    for _, q in ipairs(left) do if q ~= p then w = w + worth(p, q) + worth(q, p) end end
+                end
+                if (p.lonely or w > 0) and w > bs then best, bi, bs = p, i, w end
+            end
+        end
+        if not best then break end
+        table.remove(left, bi)
+        table.insert(chosen, best)
+        table.insert(out, best)
+        room[best.soldier == true] = room[best.soldier == true] - 1
+    end
+    if #chosen < 2 then return {} end
+    return out
+end
+
+-- a: {d, now, may(u, soldier), admit(u), civilians, soldiers, name(u)} -> civilians in, soldiers in, names
+function seat(a)
+    local units = dfhack.units.getCitizens(true)
+    local by_hf, people, inside, unit = by_figure(units), {}, {}, {}
+    for _, u in ipairs(units) do
+        local key, sol = tostring(u.id), u.military.squad_id ~= -1
+        if a.d.members[key] or not a.d.out[key] and a.may(u, sol) then
+            local t = ties(u, by_hf)
+            local p = {id = u.id, lonely = lonely(u), soldier = sol, love = t and t.love or {}, t = t}
+            unit[u.id] = u
+            table.insert(a.d.members[key] and inside or people, p)
+        end
+    end
+    local nc, ns, names = 0, 0, {}
+    for _, p in ipairs(choose(people, inside, a.civilians, a.soldiers)) do
+        local u, key = unit[p.id], tostring(p.id)
+        if a.admit(u) then
+            if p.soldier then
+                a.d.soldiers[key], ns = u.military.squad_id, ns + 1
+            else
+                a.d.friends[key], nc = true, nc + 1
+                if p.t and p.t.friends == 0 then a.d.alone = type(a.d.alone) == 'table' and a.d.alone or {}; a.d.alone[key] = true end
+            end
+            if p.lonely and p.t then
+                a.d.stays = type(a.d.stays) == 'table' and a.d.stays or {}
+                a.d.stays[key] = {at = a.now, met = p.t.met, talks = p.t.talks, friends = p.t.friends, place = a.d.place}
+            end
+            table.insert(names, a.name(u) .. (p.soldier and ' (soldier off duty)' or p.lonely and ' (for friends)' or ' (a friend of one inside)'))
+        end
+    end
+    return nc, ns, names
+end
+
+-- One goes out (rec_let_out): his stay judged, and how long he is not asked in again (the tick to book).
+function left(d, id, u, now, why)
+    local e = type(d.stays) == 'table' and d.stays[id]
+    if e then
+        d.stays[id] = nil
+        if u and e.place and now - (tonumber(e.at) or now) >= STAY_JUDGED then
+            local t = ties(u, by_figure(dfhack.units.getCitizens(true)))
+            if t then
+                d.tally = type(d.tally) == 'table' and d.tally or {}
+                local r = d.tally[e.place] or {n = 0, talked = 0, met = 0, need = 0, made = 0}
+                r.n = r.n + 1
+                if t.talks > e.talks then r.talked = r.talked + 1 end
+                if t.friends > e.friends then r.made = r.made + 1 end
+                if t.met > e.met then r.met = r.met + 1 end
+                if not lonely(u) then r.need = r.need + 1 end
+                d.tally[e.place] = r
+            end
+        end
+    end
+    if LONG_OUT[why or ''] then return now end
+    return now - ((tonumber(d.days) or 28) - SHORT_DAYS) * 1200
+end
+
+-- Which place next: close quarters and the whole hall by turns, until each has TRY judged stays; then the better.
+function place_next(tally)
+    local c, h = (tally or {}).close or {n = 0}, (tally or {}).hall or {n = 0}
+    if c.n < TRY or h.n < TRY then return c.n <= h.n and 'close' or 'hall' end
+    local function good(r) return ((r.need or 0) * 2 + (r.met or 0)) / r.n end
+    return good(h) > good(c) and 'hall' or 'close'
+end
+
+-- `want` standable tiles of these zones, the nearest to their middle, all of one walk group; nil when there are too few
+function close_tiles(zones, want)
+    local all, n, sx, sy = {}, 0, 0, 0
+    local b = zones[1]
+    if not b then return nil end
+    for y = b.y1, b.y2 do
+        for x = b.x1, b.x2 do
+            local oki, inside = pcall(dfhack.buildings.containsTile, b, x, y)
+            local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(x, y, b.z))
+            if (not oki or inside) and okg and (g or 0) > 0 then
+                table.insert(all, {x = x, y = y, z = b.z, g = g})
+                n, sx, sy = n + 1, sx + x, sy + y
+            end
+        end
+    end
+    if n < 8 then return nil end
+    local function far(t) return math.max(math.abs(t.x - sx / n), math.abs(t.y - sy / n)) end
+    local function order(a, c)
+        local fa, fc = far(a), far(c)
+        if fa ~= fc then return fa < fc end
+        if a.y ~= c.y then return a.y < c.y end
+        return a.x < c.x
+    end
+    table.sort(all, order)
+    local out = {}
+    for _, t in ipairs(all) do
+        if #out < want and t.g == all[1].g then table.insert(out, t) end
+    end
+    return #out >= 8 and out or nil
+end
+
+-- --- who gets such time (the report) -------------------------------------------------------
+
+BASE = BASE or nil                   -- {at, met = {[id]}, talks = {[id]}}: a week's start
+SAMPLES = SAMPLES or {}              -- [id] = {n, free}
+LAST = LAST or nil
+
+local function group_of(u, resting)
+    if u.military.squad_id ~= -1 then return resting(u.military.squad_id) and 'resting' or 'soldier' end
+    local ok, list = pcall(dfhack.units.getNoblePositions, u)
+    return ok and list and #list > 0 and 'office' or 'worker'
+end
+
+local function squads_resting()
+    local memo = {}
+    return function(sid)
+        if memo[sid] == nil then
+            memo[sid] = false
+            pcall(function()
+                local sq = df.squad.find(sid)
+                local name = tostring(df.global.plotinfo.alerts.routines[sq.cur_routine_idx].name):lower()
+                memo[sid] = #sq.orders == 0 and (name == 'ready' or name:find('off duty', 1, true) ~= nil)
+            end)
+        end
+        return memo[sid]
+    end
+end
+
+function friends_section()
+    local now, units, resting = U.abs_tick(), {}, squads_resting()
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do if dfhack.units.isAdult(u) then table.insert(units, u) end end
+    if BASE and (now < BASE.at or now - BASE.at > 2 * WEEK) then BASE, SAMPLES, LAST = nil, {}, nil end
+    -- free: no job, not training: the only time DF lets two of them talk
+    for _, u in ipairs(units) do
+        pcall(function()
+            local s = SAMPLES[u.id] or {n = 0, free = 0}
+            s.n = s.n + 1
+            if not u.job.current_job and (u.military.squad_id == -1 or resting(u.military.squad_id)) then s.free = s.free + 1 end
+            SAMPLES[u.id] = s
+        end)
+    end
+    local d = U.site_get('ai-overseer/recreation', {})
+    if not BASE or now - BASE.at >= WEEK then
+        local by_hf = by_figure(dfhack.units.getCitizens(true))
+        local base, g = {at = now, met = {}, talks = {}}, {}
+        for _, u in ipairs(units) do
+            local t = ties(u, by_hf)
+            if t then
+                base.met[u.id], base.talks[u.id] = t.met, t.talks
+                local k = group_of(u, resting)
+                local r = g[k] or {n = 0, lonely = 0, none = 0, met = 0, talked = 0, lonely_met = 0, free = 0, looks = 0}
+                g[k] = r
+                local alone = lonely(u) ~= nil
+                r.n = r.n + 1
+                if alone then r.lonely = r.lonely + 1 end
+                if t.friends == 0 then r.none = r.none + 1 end
+                if BASE and BASE.met[u.id] then
+                    r.seen = (r.seen or 0) + 1
+                    if t.met > BASE.met[u.id] then
+                        r.met = r.met + 1
+                        if alone then r.lonely_met = r.lonely_met + 1 end
+                    end
+                    if t.talks > BASE.talks[u.id] then r.talked = r.talked + 1 end
+                end
+                local s = SAMPLES[u.id]
+                if s then r.free, r.looks = r.free + s.free, r.looks + s.n end
+            end
+        end
+        for _, r in pairs(g) do r.free, r.looks = r.looks > 0 and math.floor(100 * r.free / r.looks + 0.5) or nil, nil end
+        LAST = {groups = g, at = now, days = BASE and (now - BASE.at) // 1200 or nil}
+        BASE, SAMPLES = base, {}
+    end
+    return {groups = LAST and LAST.groups or nil, at = LAST and LAST.at or nil, days = LAST and LAST.days or nil,
+            stays = type(d.tally) == 'table' and next(d.tally) ~= nil and d.tally or nil, place = d.place}
+end
+
+-- --- a captain relieved ------------------------------------------------------------------------
+
+ARMS = {'AXE', 'SWORD', 'MACE', 'HAMMER', 'SPEAR', 'PIKE', 'WHIP', 'DAGGER', 'CROSSBOW'}
+OFFICES = {MILITIA_CAPTAIN = true, MILITIA_COMMANDER = true}
+
+local function no(why, wait) return {ok = false, rejected = true, error = why, wait = wait} end
+
+function arms_skill(u)
+    local best = 0
+    for _, n in ipairs(ARMS) do
+        pcall(function()
+            local v = dfhack.units.getNominalSkill(u, df.job_skill[n], true)
+            if v > best then best = v end
+        end)
+    end
+    return best
+end
+
+-- the squad's best soldier to lead it; nil and why not
+function deputy_of(sq, captain, skill)
+    local D, best, bs, seen = reqscript('ai-military'), nil, -1, 0
+    for i, pos in ipairs(sq.positions) do
+        local hf = i > 0 and pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
+        local u = hf and df.unit.find(hf.unit_id)
+        if u and u ~= captain and dfhack.units.isCitizen(u) and dfhack.units.isAdult(u) and u.mood == -1 then
+            seen = seen + 1
+            local cat = dfhack.units.getStressCategory(u)
+            local okn, offices = pcall(dfhack.units.getNoblePositions, u)
+            local okc, cursed = pcall(function() return reqscript('ai-threats').were_cursed(u) end)
+            local okk, held = pcall(function() return reqscript('ai-killers').is_held(u) end)
+            if cat >= 3 and not D.draft_bar(u) and okn and not (offices and #offices > 0)
+                    and not (okc and cursed) and not (okk and held) then
+                local s = arms_skill(u)
+                if s > bs then best, bs = u, s end
+            end
+        end
+    end
+    if not best then return nil, seen == 0 and 'nobody else in the squad' or 'nobody in the squad is fit to lead it' end
+    if bs < skill then return nil, ('the best of the squad has a skill of %d, %d is asked'):format(bs, skill) end
+    return best, bs
+end
+
+local function office_of(sq)
+    local fort = U.fort_entity()
+    for idx, a in ipairs(fort and fort.positions.assignments or {}) do
+        if a.id == sq.leader_assignment then
+            for _, p in ipairs(fort.positions.own) do if p.id == a.position_id then return fort, a, idx, p end end
+        end
+    end
+end
+
+function captain_relief(a)
+    local id = math.tointeger(a.unit_id)
+    if not id then return no('captain_relief needs unit_id') end
+    local M = dfhack.military
+    if not (M and type(M.removeFromSquad) == 'function' and type(M.addToSquad) == 'function') then
+        return no('this DFHack cannot move a dwarf between squads')
+    end
+    local u = df.unit.find(id)
+    if not u or not dfhack.units.isCitizen(u) then return no('no such citizen') end
+    if u.military.squad_id == -1 or u.military.squad_position ~= 0 then return no('not the leader of a squad') end
+    local okc, cat = pcall(dfhack.units.getStressCategory, u)
+    if not okc or type(cat) ~= 'number' or cat > 2 then return no('not unhappy') end
+    local sq = df.squad.find(u.military.squad_id)
+    if not sq then return no('the squad could not be read') end
+    if #sq.orders > 0 then return no('the squad is out on orders') end
+    local oka, away = pcall(function() return reqscript('ai-army').on_mission(sq) end)
+    if oka and away == true then return no('the squad has a mission') end
+    local H = reqscript('ai-feat-homes')
+    if H.soldiers() - 1 < H.MIN_SOLDIERS then return no('too few soldiers would be left') end
+    local loud = H.unquiet()
+    if loud then return no(loud) end
+    local fort, asg, idx, pos = office_of(sq)
+    if not asg or asg.histfig ~= u.hist_figure_id then return no('the squad\'s office is not theirs') end
+    if not OFFICES[tostring(pos.code)] then return no('an office with other duties: ' .. tostring(pos.code)) end
+    local dep, s = deputy_of(sq, u, math.tointeger(a.skill) or 0)
+    if not dep then return no(s, true) end
+    local function name(x) return dfhack.df2utf(dfhack.units.getReadableName(x)) end
+    local out = {ok = true, unit_id = id, name = name(u), squad_id = sq.id, deputy_id = dep.id, deputy = name(dep), skill = s}
+    if a.dry_run then out.dry_run = true return out end
+    local D, N, seat_was = reqscript('ai-military'), reqscript('ai-nobles'), dep.military.squad_position
+    if not M.removeFromSquad(dep.id) then return {ok = false, error = 'the game kept the deputy at his place'} end
+    if not M.removeFromSquad(id) then
+        M.addToSquad(dep.id, sq.id, seat_was)
+        return {ok = false, error = 'the game kept the captain in the squad'}
+    end
+    if N.write_appointment(fort, asg, idx, pos, dep) and D.seat_leader(dep, sq) then return out end
+    -- not taken: as it was, the squad never left without a leader
+    local cap = asg.histfig == -1
+    if not cap then
+        pcall(function() N.undo_appointment(asg, df.historical_figure.find(dep.hist_figure_id), fort) end)
+        cap = asg.histfig == -1
+    end
+    local back = cap and N.write_appointment(fort, asg, idx, pos, u) and D.seat_leader(u, sq)
+    M.addToSquad(dep.id, sq.id, seat_was)
+    return {ok = false, error = 'the game did not take the new captain', restored = back == true}
+end
+
+FEATURE = {
+    name = 'friends',
+    actions = {captain_relief = captain_relief},
+    dry_ok = {'captain_relief'},
+    sections = {friends = friends_section},
+}

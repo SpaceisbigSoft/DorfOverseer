@@ -692,6 +692,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "cart_step": lambda f: {}, "cart_stop": lambda f: {},
     "farms_free_hands": lambda f: {},
     "stress_release": lambda f: {"unit_id": f.unit},
+    "captain_relief": lambda f: {"unit_id": f.unit, "skill": 0},
     "mind_quiet": lambda f: [{"unit_id": f.unit, "max": 1}, {"release": True}, {"unit_id": f.unit, "release": True}],
     "built_replan": lambda f: [{"ids": [f.building], "as": "stonefall"}, {"ids": [f.building], "as": "again"}],
     "built_first": lambda f: {"ids": [f.building]},

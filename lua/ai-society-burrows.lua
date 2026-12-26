@@ -278,7 +278,8 @@ local function rec_locations()
     return out
 end
 
-function fill_recreation(burrow)
+-- near: (0.113) so many tiles of the tavern alone, or nil: the whole tavern and temple
+function fill_recreation(burrow, near)
     dfhack.burrows.clearTiles(burrow)
     local n, loc_zone, hosp_zone = 0, {}, {}
     local cx = {x = 0, y = 0, z = 0, n = 0}
@@ -292,7 +293,19 @@ function fill_recreation(burrow)
             for _, bid in ipairs(e.zones) do zs[bid] = true end
         end
     end
-    for _, b in ipairs(df.global.world.buildings.all) do
+    local few
+    if near and tav then
+        local zs = {}
+        for _, e in ipairs(locs) do
+            if e.id == tav then for _, bid in ipairs(e.zones) do table.insert(zs, df.building.find(bid)) end end
+        end
+        few = reqscript('ai-feat-friends').close_tiles(zs, near)
+        for _, t in ipairs(few or {}) do
+            if dfhack.burrows.setAssignedTile(burrow, xyz2pos(t.x, t.y, t.z), true) then n = n + 1 end
+            cx.x, cx.y, cx.z, cx.n = cx.x + t.x, cx.y + t.y, cx.z + t.z, cx.n + 1
+        end
+    end
+    for _, b in ipairs(few and {} or df.global.world.buildings.all) do
         local t = b:getType()
         if t == df.building_type.Civzone then
             local kind = df.civzone_type[b.type] or ''
@@ -318,7 +331,7 @@ function fill_recreation(burrow)
         water = rec_water(burrow, cx)
         if water == 'drink' then water = 'piles' end
     end
-    return n, water, tav and {tavern = tav, temple = tem} or nil
+    return n, water, tav and {tavern = tav, temple = tem} or nil, few ~= nil
 end
 
 -- --- (0.105.113 item9) the taverns and temples drawn together --------------
@@ -715,7 +728,7 @@ local function rec_let_out(d, b, id, u, now, dry_run, txt, released, why)
     if d.friends then d.friends[id] = nil end
     if d.alone then d.alone[id] = nil end
     if d.soldiers then d.soldiers[id] = nil end     -- (0.105.97)
-    d.out[id] = now
+    d.out[id] = d.near and not dry_run and reqscript('ai-feat-friends').left(d, id, u, now, why) or now
     table.insert(released, u and (txt or tostring)(dfhack.units.getReadableName(u)) or id)
 end
 
@@ -807,7 +820,7 @@ end
 -- those who have none, two together at least (game 1, 25 Dec: 9 of 17 lonely
 -- civilians had no close friend and never got a place, 3 of 4 places empty);
 -- off-duty soldiers with a close friend inside, or coming, go in first.
-function recreation_tick(max, days, dry_run, txt, friends, friend_days, release, unhappy, soldiers, soldier_days, circle)
+function recreation_tick(max, days, dry_run, txt, friends, friend_days, release, unhappy, soldiers, soldier_days, circle, near)
     max, days = max or 8, days or 28
     friends, friend_days = friends or 0, friend_days or 7
     soldiers, soldier_days = soldiers or 0, soldier_days or 5
@@ -839,10 +852,12 @@ function recreation_tick(max, days, dry_run, txt, friends, friend_days, release,
         moved = okg and (gt ~= d.gathering.tavern or ge ~= d.gathering.temple)
     end
     if made or not d.filled or now - d.filled >= 7 * 1200 or moved
-            or (d.water == false and now - d.filled >= 1200) or d.fill_v ~= REC_FILL_V then
+            or (d.water == false and now - d.filled >= 1200) or d.fill_v ~= REC_FILL_V or (d.near or false) ~= (near == true) then
         if not dry_run then
-            local water, place
-            tiles, water, place = fill_recreation(b)
+            local water, place, few
+            local try = near and reqscript('ai-feat-friends').place_next(d.tally) == 'close'
+            tiles, water, place, few = fill_recreation(b, try and math.max(12, math.min(36, 2 * (friends + soldiers + 4))) or nil)
+            d.near, d.place = near or nil, near and (few and 'close' or 'hall') or nil
             d.filled, d.water = now, water ~= nil and water or false
             d.fill_v, d.gathering = REC_FILL_V, place     -- (item6)
         end
@@ -914,6 +929,14 @@ function recreation_tick(max, days, dry_run, txt, friends, friend_days, release,
     -- one who can come along (brought in with them, a pal: d.pals), then
     -- those whose friends can't be read or can't come; never one with no
     -- close friend in the fort at all (F: two at -200000 held places).
+    -- (0.113) `near`: filled by who knows whom, civilians and soldiers off duty at one table
+    if near and friends + soldiers > 0 then
+        local nc, ns, names = reqscript('ai-feat-friends').seat{d = d, now = now, admit = admit, name = function(u) return (txt or tostring)(dfhack.units.getReadableName(u)) end,
+            may = function(u, sol) return (sol and rec_soldier_base or rec_base)(u) end,
+            civilians = math.max(0, friends - fcount), soldiers = math.max(0, soldiers - scount)}
+        fcount, scount, friends, soldiers = fcount + nc, scount + ns, 0, 0
+        for _, n in ipairs(names) do table.insert(added, n) end
+    end
     local nofriend, left = 0, nil
     local by_hf = {}
     if friends > 0 or circle and soldiers > 0 then
@@ -1044,88 +1067,6 @@ function recreation_release_squad(sid, txt)
     end
     if #released > 0 then U.site_put(RECREATION_KEY, d) end
     return released
-end
-
--- --- (item19) a cut-off citizen's patch of the shelter with a drink -----------
---
--- C, 5 Dec: Avuz, shut outside, died of thirst in the 17x17 patch of the
--- shelter drawn where he stood (cover_cut_off) with no drink in it: the alarm
--- held him there. Each cut-off group's patch gets a drink source of theirs:
--- the nearest drink or well their walk group reaches (a small patch round it),
--- else open water within CUT_OFF_WATER_RADIUS they can stand beside, else
--- their whole ground within that radius (on their level and the ones beside):
--- free to roam to water the scan missed. Never a thirsty dwarf in a dry burrow.
-CUT_OFF_WATER_RADIUS = 30
-
--- Drinkable water at (x, y, z): water (not magma, not salt), 1/7 deep or more.
-function cut_off_water_at(x, y, z)
-    local d = dfhack.maps.getTileFlags(xyz2pos(x, y, z))
-    return d ~= nil and (d.flow_size or 0) > 0 and not (d.liquid_type == true or d.liquid_type == 1)
-        and not d.water_salt
-end
-
-local function cut_group(x, y, z)
-    local p = xyz2pos(x, y, z)
-    if not dfhack.maps.isValidTilePos(p) then return 0 end
-    return dfhack.maps.getWalkableGroup(p) or 0
-end
-
-local function cut_add(b, x, y, z, g, r)
-    local n = 0
-    for dy = -r, r do
-        for dx = -r, r do
-            if cut_group(x + dx, y + dy, z) == g
-                    and pcall(dfhack.burrows.setAssignedTile, b, xyz2pos(x + dx, y + dy, z), true) then
-                n = n + 1
-            end
-        end
-    end
-    return n
-end
-
--- b: the shelter; pos: where they stand; g: their walk group; patch: the radius
--- of the patch drawn there; spots: "x,y,z" -> 'drink'/'well' (ai-society's
--- drink_and_wells) or nil. Returns how ('patch', 'drink', 'water', 'roam'), tiles added.
-function cut_off_drink(b, pos, g, patch, spots)
-    local best, bd, bx, by, bz
-    for k, kind in pairs(spots or {}) do
-        local x, y, z = tostring(k):match('^(%-?%d+),(%-?%d+),(%-?%d+)$')
-        x, y, z = tonumber(x), tonumber(y), tonumber(z)
-        if x then
-            local reach = cut_group(x, y, z) == g
-            if not reach and kind == 'well' then         -- a well stands on its hole: a tile beside it
-                for dy = -1, 1 do for dx = -1, 1 do
-                    if not reach and cut_group(x + dx, y + dy, z) == g then reach, x, y = true, x + dx, y + dy end
-                end end
-            end
-            local d = reach and (math.max(math.abs(x - pos.x), math.abs(y - pos.y)) + 3 * math.abs(z - pos.z)) or nil
-            if d and (not bd or d < bd) then bd, bx, by, bz = d, x, y, z end
-        end
-    end
-    if bd then
-        if bz == pos.z and math.max(math.abs(bx - pos.x), math.abs(by - pos.y)) <= patch then return 'patch', 0 end
-        return 'drink', cut_add(b, bx, by, bz, g, 1)
-    end
-    local R, added, found = CUT_OFF_WATER_RADIUS, 0, false
-    for z = pos.z - 1, pos.z + 1 do
-        for y = pos.y - R, pos.y + R do
-            for x = pos.x - R, pos.x + R do
-                if cut_group(x, y, z) == g then
-                    for _, n in ipairs({{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, -1}}) do
-                        local okw, w = pcall(cut_off_water_at, x + n[1], y + n[2], z + n[3])
-                        if okw and w then
-                            if pcall(dfhack.burrows.setAssignedTile, b, xyz2pos(x, y, z), true) then added = added + 1 end
-                            found = true
-                            break
-                        end
-                    end
-                end
-            end
-        end
-    end
-    if found then return 'water', added end
-    for z = pos.z - 1, pos.z + 1 do added = added + cut_add(b, pos.x, pos.y, z, g, R) end
-    return 'roam', added
 end
 
 -- (r9) this file's locals the later parts use, handed on (each takes them
