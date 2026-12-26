@@ -96,13 +96,12 @@ def _():
     s = fort()
     assert level(s) == {"type": "start_project", "kind": "barracks", "beds": 4} and begun(s) == ["hospital", "barracks"], begun(s)
     for way, change in (("dead", {"unburied": 1}), ("dead", {"ghosts": 1}), ("stocks", {"drink": 9}), ("stocks", {"prepared_meals": 0, "plants": 0}),
-                        ("dwarves", {"needs_medical_care": 2})):
+                        ("health", {"waiting": 1})):
         t = copy.deepcopy(s)
         t[way].update(change)
         if way == "dead" and "unburied" in change:
             t["dead"]["why"] = {"free": 1}
-        if way != "dwarves" or F.care_waiting(t):
-            assert level(t) is None, (way, change)
+        assert level(t) is None, (way, change)
     t = copy.deepcopy(s)
     t["buildings"]["other"]["Bed"] = 8
     assert level(t) is None
