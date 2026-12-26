@@ -32,7 +32,7 @@ def hill(rise):
         EW.MAPS = EW.MAPS + ("hill",)
         EW.PLAIN = EW.ENGINE
     EW.ENGINE = EW.PLAIN.replace("function COL.brook_sand(", "function COL.hill(x, y) local h = 60 + math.floor(" + rise[0] + ") return {h = h, soil = math.max(0, h - "
-                                 + str(rise[1]) + "), top = trees(x, y, 13) and 'tree' or 'grass'} end\nfunction COL.brook_sand(", 1)
+                                 + str(rise[1]) + "), top = hyp(x, y, 30, 100) < 5 and 'pool' or trees(x, y, 13) and 'tree' or 'grass'} end\nfunction COL.brook_sand(", 1)
     E = EW.Embark("hill")
     for _ in range(300):
         r = E.act("found_fort", site={"want": WANT, "seed": 1, "share": [0, 6], "shallow": True})
@@ -57,7 +57,7 @@ def _():
         E = hill(rise)
         assert act(E, SHOPS)["ok"]
         r = act(E, FARM)
-        assert not r["ok"] and "no farm level" in r["error"] or "no safe spot" in r["error"], r
+        assert not r["ok"] and ("no farm level" in r["error"] or "no safe spot" in r["error"]), r
         E = hill(rise)
         r, w = act(E, FARM), act(E, SHOPS)
         assert r["ok"] and r["level"]["ok"] and w["ok"] and w["elevation"] < r["level"]["elevation"], (r, w)
