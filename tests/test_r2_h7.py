@@ -149,7 +149,7 @@ def r3_well(lua, E, d, blocked=None):
     G.tiles["116,140,165"] = G.bld(173, "Door")
     G.mods["ai-well-safety"] = t({"door_blocked": lambda o, *a: blocked,
                                   "door_seal_skip": lambda o: WELL_SKIP if o.source == "cavern well 13 door" else None,
-                                  "fort_doors": lambda: t({})})
+                                  "fort_doors": lambda *a: t([t({"x": 116, "y": 140, "z": 165, "project_id": 13})])})
     E.note_opening(d, 131, 129, 143, "well", "cavern well 13", 0)
     E.note_opening(d, 116, 140, 165, "gate", "cavern well 13 door", 0)
 
@@ -237,7 +237,7 @@ def _():
     G.tiles["15,10,150"] = G.bld(6, "Door")             # a well's door, skipped
     G.mods["ai-well-safety"] = t({"door_blocked": lambda o, *a: None,
                                   "door_seal_skip": lambda o: "kept" if o.x == 15 else None,
-                                  "fort_doors": lambda: t({})})
+                                  "fort_doors": lambda *a: t([t({"x": 15, "y": 10, "z": 150, "project_id": 9})])})
     d = E.load_state()
     for x, kind, src in ((10, "gate", "cavern entrance 1"), (11, "way_down", "Cavern1"), (12, "gate", "x"),
                          (13, "open", "cavern entrance 2"), (15, "gate", "cavern well 9 door")):

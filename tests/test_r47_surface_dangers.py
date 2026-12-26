@@ -561,7 +561,7 @@ def _():
     from py_parts import py_family_src  # (r7 d4) planner_wells and its parts
     src = py_family_src("planner_wells")
     # (0.107.2 y2) the second one also where the water freezes at all (no shore well there)
-    assert src.count("if _ice_now(s, memory, cfg)") == 2 and 'get("season") == "winter":\n            action["inside_only"]' not in src
+    assert src.count("if no_shore(s, memory, cfg)") == 2 and "return bool(_ice_now(s, memory, cfg) or" in src and 'get("season") == "winter":\n            action["inside_only"]' not in src
     assert PW._ice_now(ice_state(LATE, "autumn"), Memory(), CFG) is True
     assert PW._ice_now(ice_state(LATE - 2 * 1200, "autumn"), Memory(), CFG) is False
 

@@ -277,7 +277,7 @@ def _():
     G.tiles["116,140,165"] = G.bld(173, "Door")
     why = "cavern well 13: its shaft gate keeps the cavern out (open); the door would cut the well off"
     G.mods["ai-well-safety"] = t({"door_blocked": lambda o, *a: None, "door_seal_skip": lambda o: why,
-                                  "fort_doors": lambda: t({})})
+                                  "fort_doors": lambda *a: t([t({"x": 116, "y": 140, "z": 165, "project_id": 13})])})
     d = E.load_state()
     E.note_opening(d, 116, 140, 165, "gate", "cavern well 13 door", 0)
     rep = py(E.openings_report(d, 0, None))
@@ -290,7 +290,7 @@ def _():
     assert G.tiles["116,140,165"].door_flags.forbidden is False
     # a dwarf beyond it: waiting (tried again soon), not nothing to do
     G.mods["ai-well-safety"] = t({"door_blocked": lambda o, *a: "Urist", "door_seal_skip": lambda o: None,
-                                  "fort_doors": lambda: t({})})
+                                  "fort_doors": lambda *a: t([t({"x": 116, "y": 140, "z": 165, "project_id": 13})])})
     r = py(E.seal_cavern("all caverns", t({}), False, False, 19, 146, True))
     assert r.get("waiting") is True and not r.get("nothing_to_do") and "Urist" in r["error"], r
     assert py(E.openings_report(E.load_state(), 0, None))["list"][0]["well_blocked"] == "Urist"

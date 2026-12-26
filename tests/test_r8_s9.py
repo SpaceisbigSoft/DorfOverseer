@@ -26,7 +26,7 @@ from lua_modules_util import SPLIT, split_parts, split_src, module_src  # noqa: 
 
 LUA_DIR = ROOT / "lua"
 HUB_NAME = "ai-threats"
-PARTS = ["ai-threats-survey", "ai-threats-actions", "ai-threats-cells", "ai-threats-seal"]   # (0.105.119) -seal, (0.112) -cells split off -actions
+PARTS = ["ai-threats-weather", "ai-threats-survey", "ai-threats-actions", "ai-threats-cells", "ai-threats-seal"]   # (0.105.119) -seal, (0.112) -cells split off -actions
 BRIDGE = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
 VERSION = re.search(r"^BRIDGE_VERSION = '([^']+)'", BRIDGE, re.M).group(1)
 
@@ -45,7 +45,7 @@ def _():
 @test("hub: PARTS lists survey, actions, seal; the tests' helper reads the family (SPLIT, split_parts, split_src)")
 def _():
     hub = text(HUB_NAME)
-    assert re.search(r"^PARTS = \{'survey', 'actions', 'cells', 'seal'\}$", hub, re.M)
+    assert re.search(r"^PARTS = \{'weather', 'survey', 'actions', 'cells', 'seal'\}$", hub, re.M)
     assert "ai-threats.lua" in SPLIT and split_parts("ai-threats.lua") == PARTS
     whole = split_src("ai-threats.lua")
     assert whole == "\n".join(text(n) for n in [HUB_NAME] + PARTS)
@@ -78,7 +78,7 @@ SCAFFOLD = [
 ]
 SCAFFOLD_RE = re.compile("^(?:" + "|".join(SCAFFOLD) + ")$")
 # the hub's end: the hand-over, the part list and the loader (lua/ai-gates.lua's, with this module's name)
-LOADER = """PARTS = {'survey', 'actions', 'cells', 'seal'}
+LOADER = """PARTS = {'weather', 'survey', 'actions', 'cells', 'seal'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
 PART_VERSIONS = {['ai-threats'] = 'V'}   -- (0.105.26) bumped with BRIDGE_VERSION
@@ -191,6 +191,7 @@ def _():
         a, b = pair.split(" = ")
         assert a == b and a in _top_locals(hub), pair
         handed.add(a)
+    handed.add("loose")                  # (0.113) on a line of its own, for the weather part
     used: set[str] = set()
     for n in PARTS:
         t = texts[n]
@@ -259,7 +260,7 @@ def _():
     assert extra == "PARTS PART_LOCALS PART_SOURCES PART_VERSIONS", extra
     assert dict(env.PART_VERSIONS) == {n: VERSION for n in [HUB_NAME] + PARTS}, dict(env.PART_VERSIONS)
     given = re.search(r"^PART_LOCALS = \{([\w =,]+)\}$", text(HUB_NAME), re.M).group(1)
-    names = [p.split(" = ")[0] for p in given.split(", ")] + ["okey", "watcher_held", "lure_open_ids", "insane_held",
+    names = [p.split(" = ")[0] for p in given.split(", ")] + ["loose", "okey", "watcher_held", "lure_open_ids", "insane_held",
                                                                                   "burrow_named", "W", "in_zone", "zone_doors", "other_in_zone", "ready_were_room", "cell_room", "confine", "unconfine", "move_in"]
     for n in names:
         assert env.PART_LOCALS[n] is not None, n

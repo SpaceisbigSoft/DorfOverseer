@@ -77,9 +77,9 @@ function GAME.lock(id, cover, on)
     local b = df.building.find(id)
     if cover ~= 'hatch' then return b.gate_flags.closed == true end
     if on ~= nil then
-        b.door_flags.forbidden = on
-        if on then b.door_flags.closed = true end
-        df.global.world.reindex_pathfinding = true
+        local D = reqscript('ai-util')         -- the walk map redone by DF (the scene's own hatch: 'cell' opens it past a seal)
+        if on then D.shut_door(b, true) end
+        D.lock_door(b, on, on and 'seal' or 'cell')
     end
     return b.door_flags.forbidden == true and b.door_flags.closed == true
 end

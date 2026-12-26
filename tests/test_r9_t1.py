@@ -160,7 +160,7 @@ def _():
     # the parts load last (nothing follows the loader: the old file ended with release_ai_burrows,
     # now the last part's last function)
     assert HUB.endswith(LOADER)
-    assert TEXTS[PARTS[-1]].rstrip().endswith("return out\nend")
+    assert TEXTS[PARTS[-1]].rstrip().endswith("return 'roam', added\nend")
     assert split_src("ai-society-burrows.lua") == HUB + "".join("\n" + TEXTS[n] for n in PARTS)
     # the companion loading feeds the parts: ai-society's prelude carries them, and the hub's own
     pre = prelude("ai-society.lua")
