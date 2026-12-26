@@ -191,7 +191,7 @@ function renew_dig_at(at, level)
     local gone, cleared, link = 0, {}, df.global.world.jobs.list.next
     while link do
         local j, nxt = link.item, link.next
-        local key = j and at[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z]
+        local key = j and digs(j) and at[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z]     -- (0.118) a smoothing there is another's
         if key then
             local okw, w = pcall(dfhack.job.getWorker, j)
             if okw and not w then        -- (R37 1b) an unreadable worker is left alone
@@ -396,6 +396,7 @@ function unmark_project_dig(id, dry_run)
     -- (0.105.36 D3) tried: a way in's marker tile left after this counts as
     -- a missing step (next_step), so the way in can end
     p.unmark_tried = true
+    p.unmark_failed = n == 0 or nil        -- (0.118) an ordinary level's marks count as rock then (rock_left)
     save_projects(data, true)
     if n == 0 then return {ok = false, error = 'none of the marker designations could be made real'} end
     return {ok = true, tiles = n, marked = #marked}
@@ -502,8 +503,8 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     end
     pcall(job_tiles, true)      -- (0.109) as projects_report
     local prog = dig_progress(p)
-    local accept_rock = prog.stuck > 0 and prog.dug + prog.stuck + prog.marked == prog.total
-        and prog.stuck * 5 <= prog.total and prog.shaft_open ~= false    -- (0.104.13) never over a closed shaft
+    local rock = rock_left(p, prog)                                      -- (0.118) as next_step
+    local accept_rock = rock ~= nil and rock * 5 <= prog.total and prog.shaft_open ~= false    -- (0.104.13) never over a closed shaft
     if stalled and prog.dug >= STALLED_SHARE * prog.total and prog.shaft_open ~= false then
         accept_rock = true
     end

@@ -60,6 +60,14 @@ function way_down_lost(p, c)
     end
 end
 
+-- (0.118) A lost step of a way in from outside is not marked again while the gate watcher is armed: none is begun then
+-- either (way_in_plan_and_dig). It waits, uncounted, and its tries with it. A pocket's way out joins inside to inside.
+function way_in_shut(p)
+    if p.kind ~= 'way_in' or p.pocket then return false end
+    local ok, armed = pcall(function() return way_in_gates().GATES.armed end)
+    return ok and armed and true or false
+end
+
 function dig_progress(p, redig, dry_run)
     local total, dug, stuck, marked, digging, queued = 0, 0, 0, 0, 0, 0
     local jobs = job_tiles()
@@ -82,6 +90,13 @@ function dig_progress(p, redig, dry_run)
             end)
         end
         local seen_walk = false
+        local step = false              -- (0.118) a step of a staircase going down: cut from the step over it
+        for _, c in ipairs(type(p.stairs) == 'table' and p.stairs or {}) do
+            if type(p.stair) == 'table' and x == p.stair.x and y == p.stair.y and z == c.z then step = true end
+        end
+        for _, c in ipairs(type(p.shaft_stairs) == 'table' and p.shaft_stairs or {}) do
+            if x == c.x and y == c.y and z == c.z then step = true end
+        end
         for dz = 0, 0 do                -- (a wall is dug from beside it, on its own level)
             for dy = -1, 1 do
                 for dx = -1, 1 do
@@ -96,7 +111,7 @@ function dig_progress(p, redig, dry_run)
             end
         end
         -- (0.109.2) an up stair is cut from the way down right over it
-        if keys[(x - anchor.x) .. ',' .. (y - anchor.y)] and z == p.z then
+        if step or keys[(x - anchor.x) .. ',' .. (y - anchor.y)] and z == p.z then
             local over = tile_info(x, y, z + 1)
             if over and (over.shape == 'STAIR_DOWN' or over.shape == 'STAIR_UPDOWN') then
                 local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(x, y, z + 1))
@@ -176,8 +191,11 @@ function dig_progress(p, redig, dry_run)
         end
     end
     for _, c in ipairs(p.stairs or {}) do
-        local want = c.text == 'u' and 'STAIR_UP' or 'STAIR_UPDOWN'
-        check(p.stair.x, p.stair.y, c.z, function(t) return t.shape == want end)
+        -- (0.118) an up stair taken further down for the next level is its stair still. It read as rock for good: "dug out (1
+        -- spots the game cancelled stay rock)" on 9 levels of five forts, each with a level begun under it meanwhile
+        check(p.stair.x, p.stair.y, c.z, function(t)
+            return t.shape == 'STAIR_UPDOWN' or c.text == 'u' and t.shape == 'STAIR_UP'
+        end)
     end
     -- a cavern well's shaft: each rock level open (no wall, floor or ramp left)
     -- (0.104.13) and the stairs it is dug from. A shaft tile or stair the game
@@ -187,6 +205,7 @@ function dig_progress(p, redig, dry_run)
     local open_shape = function(t) return t.shape ~= 'WALL' and t.shape ~= 'FLOOR' and t.shape ~= 'RAMP' end
     local pri = type(p.params) == 'table' and p.params.pri or ''
     local shaft_open, redug, due = true, 0, 0
+    local shut = 0                 -- (0.118) lost steps of a way in left as they are while the gates are watched
     -- (0.105.33, L4) each tile at most REDIG_MAX times (counted in the
     -- project): one the game (or the player) keeps taking off stays stuck,
     -- so the project can end instead of putting it back for ever
@@ -198,7 +217,9 @@ function dig_progress(p, redig, dry_run)
         local tk = x .. ',' .. y .. ',' .. z
         local times = type(p.redug) == 'table' and tonumber(p.redug[tk]) or 0
         if stuck > before and t and not t.marked and times < REDIG_MAX then
-            if not redig or dry_run then
+            if way_in_shut(p) then
+                stuck, shut = stuck - 1, shut + 1
+            elseif not redig or dry_run then
                 stuck, due = stuck - 1, due + 1      -- (0.105.48) waits for redig_projects
             else
                 local ok, s = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = key .. (pri or '')}}, z, x, y)
@@ -354,6 +375,7 @@ function dig_progress(p, redig, dry_run)
     if p.shaft then out.shaft_open = shaft_open end
     out.way_waits = way_waits
     if redug > 0 then out.redesignated = redug end
+    if shut > 0 then out.shut = shut end
     if due > 0 then out.redig_due = due end           -- (0.105.48) lost tiles redig_projects puts back
     if held_n > 0 then out.held = held_n end          -- (0.105.4 review)
     -- (0.105.31) a well's channel not dug: why
@@ -596,6 +618,15 @@ end
 
 -- (0.109.2) decor_progress, engrave_project: read from the tiles (ai-builder-projects-polish)
 
+-- (0.118) The rock a level keeps for good, once nothing of it is left to dig; else nil. A marker-only tile counted as
+-- settled: one cancelled tile and 99 of 100 in marker mode read "dug out: furnish it". Such a tile is made real first
+-- (unmark_project_dig) and counts as rock only when none of them could be (unmark_failed).
+function rock_left(p, d)
+    if d.marked > 0 and not p.unmark_failed then return nil end
+    local rock = d.stuck + d.marked
+    if rock > 0 and d.dug + rock == d.total then return rock end
+end
+
 -- What the overseer should do next for this project, if anything.
 local function next_step(p, r)
     -- (0.105.24) a well the game refused: tried again only after its wait
@@ -603,8 +634,10 @@ local function next_step(p, r)
         return false
     end
     -- (0.107.2 y2) a winter cistern filling: its well once it holds enough
+    -- (0.118) unless it had a landing dug since (well_refused): that comes first, by the ordinary steps below
     if p.phase == 'dig' and r.filling then
-        return type(filled_well_ready) == 'function' and filled_well_ready(r.filling) and 'furnish' or false
+        if not (type(filled_well_ready) == 'function' and filled_well_ready(r.filling)) then return false end
+        if not (r.dig and r.dig.dug < r.dig.total) then return 'furnish' end
     end
     -- (merge32) an emergency way in has nothing to build: finished once dug
     if p.kind == 'way_in' and p.phase == 'dig' and r.dig and r.dig.total > 0 and r.dig.dug == r.dig.total then
@@ -623,12 +656,11 @@ local function next_step(p, r)
     end
     if p.phase == 'dig' and r.dig and r.dig.total > 0 and r.dig.dug == r.dig.total then
         return 'furnish'
-    elseif p.phase == 'dig' and r.dig and r.dig.stuck > 0 and r.dig.shaft_open ~= false
-            and r.dig.dug + r.dig.stuck + r.dig.marked == r.dig.total then
+    elseif p.phase == 'dig' and r.dig and r.dig.shaft_open ~= false and rock_left(p, r.dig) then
         -- Everything still designated is dug; the rest was cancelled (by the
         -- game, e.g. damp stone, or by the player). A few rock spots are
         -- fine: furnish what's there. Too many: give up on this site.
-        return r.dig.stuck * 5 <= r.dig.total and 'furnish' or 'cancel'
+        return rock_left(p, r.dig) * 5 <= r.dig.total and 'furnish' or 'cancel'
     elseif p.phase == 'furnish' and r.furnish and r.furnish.done == r.furnish.placed then
         return 'finish'
     elseif p.phase == 'decorate' and r.decor and (r.decor.smooth_waiting == 0 or r.decor.timed_out) then
@@ -756,7 +788,9 @@ function redig_projects(dry_run)
         end
     end
     if changed and not dry_run then pcall(save_projects, data, true) end
-    if n == 0 and not changed then
+    if n == 0 and changed then      -- (0.118) was "ok" with 0 tiles: asked again at once, and its three tries were gone
+        return {ok = false, rejected = true, error = 'the game took none of the lost shaft, stair, gallery or hall tiles'}
+    elseif n == 0 then
         return {ok = false, rejected = true, error = 'no lost shaft, stair or gallery tile to designate again'}
     end
     return {ok = true, dry_run = dry_run == true or nil, tiles = n, projects = projects}

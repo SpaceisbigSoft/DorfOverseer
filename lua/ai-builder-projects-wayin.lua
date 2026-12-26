@@ -366,7 +366,8 @@ end
 -- nothing under the sky) gets the shortest way out to the fort's inside: one
 -- rock tile beside it dug to a floor that meets the fort on that level; or an
 -- up stair in that rock and a down stair over it in the fort's floor (or a
--- down stair and an up stair under it). The pocket's own water may lie beside
+-- down stair and an up stair under it, both in rock, beside the fort's floor
+-- there: (0.118) an up stair can't be cut in a floor, the game refused each). The pocket's own water may lie beside
 -- it (the cistern's); never other water, magma, a cavern, an aquifer, the sky.
 WAY_IN_POCKET_MAX = 60
 
@@ -461,9 +462,16 @@ function way_in_pocket_plan(sx, sy, sz, target, fort, reserved)
                     up = {cells = {{x = nx, y = ny, z = sz, key = 'u'}, {x = nx, y = ny, z = sz + 1, key = 'j'}},
                           from = {x = c.x, y = c.y, z = sz}, to = {x = nx, y = ny, z = sz + 1}, z_fort = sz + 1, tunnel = {}}
                 end
-                if not down and floor_ok(nx, ny, sz - 1) then
-                    down = {cells = {{x = nx, y = ny, z = sz, key = 'j'}, {x = nx, y = ny, z = sz - 1, key = 'u'}},
-                            from = {x = c.x, y = c.y, z = sz}, to = {x = nx, y = ny, z = sz - 1}, z_fort = sz - 1, tunnel = {}}
+                if not down and rock_ok(nx, ny, sz - 1) then
+                    for _, e in ipairs(sides) do
+                        local fx, fy = nx + e[1], ny + e[2]
+                        local ft = walk_group(fx, fy, sz - 1) == fort.group and info(fx, fy, sz - 1)
+                        if ft and not ft.outside then
+                            down = {cells = {{x = nx, y = ny, z = sz, key = 'j'}, {x = nx, y = ny, z = sz - 1, key = 'u'}},
+                                    from = {x = c.x, y = c.y, z = sz}, to = {x = fx, y = fy, z = sz - 1}, z_fort = sz - 1, tunnel = {}}
+                            break
+                        end
+                    end
                 end
             end
         end

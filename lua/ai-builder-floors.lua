@@ -681,8 +681,9 @@ local function on_floor(c, stair, z, extend, floor, is_new)
         if type(r) == 'table' then run_tiles(known, r) end
     end
     local function new_room(x, y) return has(L2.tiles, x, y) and not has(hall, x, y) end
-    local ok, why2 = check_site(L2, {}, sx, sy, z, env.others, {x = 0, y = 0}, function(X, Y)
+    local ok, why2 = check_site(L2, {}, sx, sy, z, env.others, {x = 0, y = 0}, function(X, Y, t)
         local x, y = X - sx, Y - sy
+        if t and (t.magma or (t.depth or 0) >= 4) then return false end      -- (0.118) a flooded hall is no neighbour, the floor's own neither
         if (x == 0 and y == 0) or has(known, x, y) then return true end
         if env.open(x, y) ~= 'open' then return false end
         -- the fort's open floor may border the new hall, never a new room
