@@ -196,9 +196,9 @@ def note_orders(state: dict, memory, now, cfg=None) -> list:
     book = _book(memory)
     if not book:
         return []
-    live = {str(o.get("id")) for o in _l(state.get("orders")) if isinstance(o, dict) and o.get("id") is not None}
-    for e in book.values():
-        _look(state, e)
+    live = {str(o.get("id")): o for o in _l(state.get("orders")) if isinstance(o, dict) and o.get("id") is not None}
+    for k, e in book.items():
+        _look(state, e, live.get(k))
     from planner_attempts import record_effect, record_no_effect
     for oid in [k for k in list(book) if k not in live]:
         if isinstance(_d(book.get(oid)).get("w"), dict):
@@ -244,7 +244,7 @@ def input_grown(rec, action, state, cfg=None) -> bool:
     return now_ is not None and now_ >= max(INPUT_LEAST, 2 * then)
 
 
-def _look(state: dict, e) -> None:
+def _look(state: dict, e, o=None) -> None:
     """(0.109.1) A booked order's product, read at every report: two mechanisms made and taken by the lever's link before
     the order was judged left the count as it was, and three such held all mechanism orders for 28 days. "up": it rose
     at some look; "dn": it fell (used by others, for what should rise)."""
@@ -252,9 +252,11 @@ def _look(state: dict, e) -> None:
         return
     used = _count(state, INPUT.get(str(e.get("r"))))
     if used is not None and isinstance(e.get("i"), int):
-        if used < (e["il"] if isinstance(e.get("il"), int) else e["i"]):
+        # under what lay there when it was placed, or its own count went down; not any dip after more came in: that
+        # let every order of the same stuff off for one piece another had taken
+        left, total = _d(o).get("amount_left"), _d(o).get("amount_total")
+        if used < e["i"] or isinstance(left, int) and isinstance(total, int) and left < total:
             e["iu"] = 1
-        e["il"] = used
     have = product_count(state, e.get("r"))
     if have is None:
         return

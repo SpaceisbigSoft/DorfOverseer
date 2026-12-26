@@ -104,7 +104,7 @@ def finished_rule(s, ctx, proposals, notes) -> None:
     seal = seal_doors(s)
     late = sorted((r for r in rows if r["kind"] != "Construction" and r["cause"] == "idle" and not r["held"]
                    and (r["days"] >= cfg["finished_first_days"] or r["id"] in seal)),
-                  key=lambda r: (r["id"] not in seal, not r["closed"], -r["days"], r["id"]))[:12]
+                  key=lambda r: (r["id"] not in seal, not r["closed"], -r["days"], r["id"]))
     # (0.113) B y257: one well by the pond asked for ten times in 97 days, and five asks for pieces beside it read "never" with it
     tried = _d(ext.get("tries"))
     spent_ = [r for r in late if r["id"] not in seal and (_int(tried.get(str(r["id"]))) or 0) >= cfg["finished_first_tries"]]
@@ -112,6 +112,7 @@ def finished_rule(s, ctx, proposals, notes) -> None:
         late = [r for r in late if r not in spent_]
         notes.append("; ".join(f"the {r['kind']} at x{r['x']} y{r['y']} elevation {r['e']} was put first {cfg['finished_first_tries']} times in {r['days']} days "
                                "and nobody came: not asked again" for r in spent_[:3]))
+    late = late[:12]                    # (after the spent ones are out: twelve of those kept every later piece from its turn)
     at = ext.get("first_at")
     again = 1 if any(r["id"] in seal for r in late) else cfg["finished_again_days"]
     due = not isinstance(at, int) or not 0 <= ctx.now - at < again * TICKS_PER_DAY
@@ -146,7 +147,7 @@ def finished_rule(s, ctx, proposals, notes) -> None:
 def record(action, reply, memory, now) -> None:
     if _d(action).get("type") == "pieces_first" and _d(reply).get("ok") and not action.get("dry_run"):
         e = _d(getattr(memory, "ext", None)).setdefault("finished", {})
-        n = {str(i): (_int(_d(e.get("tries")).get(str(i))) or 0) + 1 for i in _l(action.get("ids"))}
+        n = {str(i): (_int(_d(e.get("tries")).get(str(i))) or 0) + 1 for i in _l(reply.get("ids") or action.get("ids"))}      # (those the bridge took)
         e["tries"] = dict(list({**{k: v for k, v in _d(e.get("tries")).items() if k not in n}, **n}.items())[-60:])
     k = {"pieces_first": "first_at", "pieces_drop": "drop_at"}.get(_d(action).get("type"))
     if k == "drop_at" and _d(action).get("spent"):

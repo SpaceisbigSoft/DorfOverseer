@@ -349,20 +349,25 @@ def containers_rule(s, ctx, proposals, notes) -> None:
     cfg, per = ctx.cfg, ctx.cfg["drinks_per_job"]
     opened = brew_jobs_open(s)
     gap = math.ceil(ctx.citizens * (drink_target_per_dwarf(s, ctx.memory, cfg) - pd) / per) - opened
-    more = min(gap, sum(brewable_counts(s)) - opened, int(conf(cfg, "farms_containers_ahead")))
+    plants = sum(brewable_counts(s))
+    more = min(gap, plants - opened, int(conf(cfg, "farms_containers_ahead")))
     free = sup["empty_barrels"] + int(sup.get("empty_pots") or 0)
     reach = _num_at(s.get("farms_watch"), "barrels_free")           # (0.111) those a brewer can get at
     from planner_table import unclaimed                             # (0.112) ... and no pile has claimed
     free = unclaimed(s, cfg, free if reach is None else min(free, int(reach))) - brews_unserved(s, cfg)
-    short = more - max(0, free) - queued(s, CONTAINER_RECIPES)
-    if more <= 0 or short < 5:
+    # (0.113) the brews ordered already count too: the drink rule goes by every empty barrel, the piles' own as well, and
+    # ten brews with none to go into covered the target, so nobody made any
+    owed, more = min(max(0, -free), plants) if gap + opened > 0 else 0, max(0, more)
+    short = more + owed - max(0, free) - queued(s, CONTAINER_RECIPES)
+    if short < 5:
         return
     wood = int(_num_at(sup, "wood_reach") if _num_at(sup, "wood_reach") is not None else _num_at(st, "wood") or 0)
     recipe, what, n = _dry_containers(s, cfg, None, "", min(20, short), wood, int(_num_at(st, "boulders") or 0))
     if recipe is None:
         return
     proposals.append(Proposal("farms_containers", {"type": "work_order", "recipe": recipe, "amount": n},
-                              f"{pd:.1f} drinks a dwarf and plants for {more} more brews, but {max(0, free)} empty "
+                              f"{pd:.1f} drinks a dwarf and plants for {more} more brews"
+                              + (f", {owed} ordered ones with no barrel to go into" if owed else "") + f", but {max(0, free)} empty "
                               f"barrels and pots once the open brews have theirs: make {n} {what}",
                               2 if pd < conf(cfg, "farms_brew_line") else 5, True))
 
