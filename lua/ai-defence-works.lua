@@ -19,7 +19,7 @@
 -- fort's own between the two. (0.111) One way out is always left: a line is up only while a live danger is NEAR
 -- its own way in (a gate shut for one far off does not raise it), and with a danger inside the fort the way
 -- farthest from all dangers is let down (kept_way). Neither bridge moves with one of the fort's own on it, beside
--- it or on his way over it (a raise takes some 100 ticks), and one whose dangers can't be read for a day comes down. A bridge up that its lever works no more, or that will not come down, is taken down
+-- it or on his way over it (a raise takes some 100 ticks), and one whose dangers can't be read for a day comes down. A bridge up that its lever works no more is taken down
 -- by hand. Switched off: let down once, then nobody's.
 --@ module = true
 
@@ -74,7 +74,7 @@ function GAME.dig(cells, dry)
     for _, c in ipairs(cells) do table.insert(rel, {x = c.x - a.x, y = c.y - a.y, text = c.k .. (D and c.k == 'd' and D.WANTED or '')}) end
     return (B().qf_try('dig', rel, a.z, a.x, a.y, dry, 1, false))
 end
--- (0.112) quickfort takes every engine for 3x3 (its build.lua, 53.17) and asked nine free tiles of a bolt thrower, which
+-- (0.112) quickfort takes every engine for 3x3 (build.lua) and asked nine free tiles of a bolt thrower, which
 -- stands on one: "build_unsuitable 6". It is placed as quickfort would, one tile big
 function GAME.thrower(p, dry)
     local pos = xyz2pos(p.x, p.y, p.z)
@@ -182,8 +182,8 @@ function GAME.stock(b, kind)
     end)
     return n
 end
--- (0.113) No links. A pile with one take-from link takes everything from its links alone, the empty barrels too (players,
--- Dec 2022), and the four links made here brought nothing in 27 days. The loads are ordered (ai-defence-audit fill); what
+-- (0.113) No links. A pile with one take-from link takes everything from its links alone, the empty barrels too,
+-- and the four links made here brought nothing. The loads are ordered (ai-defence-audit fill); what
 -- lies loose, and empty barrels, come by the game's own hauling. Links of an older version taken off: how many
 function GAME.unlink(b) return reqscript('ai-pile-links').unlink_pile(b) end
 
@@ -681,7 +681,7 @@ function GAME.hold(r, close, but)
     local w = try(function() return G().bridge_watch(r.b) end) or {}            -- (nor a caravan's: bridge_pull_hold waits for it too)
     return G().bridge_occupied(r.b) == true or G().own_on_bridge(r.b) == true or w.cross == true or w.merchant == true
 end
-function GAME.lying() return reqscript('ai-lying-clear') end          -- (0.116)
+function GAME.lying() return reqscript('ai-lying-clear') end
 function GAME.unbuild(r) return try(dfhack.buildings.deconstruct, r.b) ~= nil end
 function GAME.pull(lever) return G().pull_instant(lever) end
 -- is the shelter drawn over the refuge now? (the brain's pick)

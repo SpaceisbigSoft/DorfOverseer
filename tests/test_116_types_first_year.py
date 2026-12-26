@@ -32,8 +32,8 @@ APART = {"summer": 2, "autumn": 3, "winter": 6}                    # things a pl
 LIVES = {"still and kitchen": 57, "farms": 19, "brewing": 57, "meals": 57, "a bed for each": 263, "hall": 173, "gate and traps": 21, "first guard": 111,
          "guard of 3": 195, "hospital": 229}
 OF_TYPE = {"Monastery": {"a bed for each": 245, "hall": 155, "hospital": 211}, "Merchant city": {"a bed for each": 261, "hall": 199, "hospital": 223}}      # (small rooms, large rooms)
-LEAST = {"War-hold": (5.3, 9.9), "Monastery": (5.3, 9.2), "Merchant city": (5.3, 11.3), "Hermit hold": (5.3, 13.6), "Deep mine": (5.3, 8.5),
-         "Garden fort": (5.3, 21.4)}
+LEAST = {"War-hold": (5.3, 7.4), "Monastery": (5.3, 7.4), "Merchant city": (5.3, 11.3), "Hermit hold": (5.3, 13.5), "Deep mine": (5.3, 6.4),
+         "Garden fort": (5.3, 18.8)}      # (0.116c: fewer meals cooked than rot would take, and what is over is sold: 9.9, 9.2, 11.3, 13.6, 8.5, 21.4 before)
 # (0.116c: the model counts what the goods are worth, so three more types make 44 to sell; "many" is 60 since, was 40)
 # (the Merchant city: 12.4 until 0.116c, when the model learned to sell meals: it sells 100 of them, seven a dwarf stay home)
 # what the five forts did (tools/type_played.py): the first and the last of them
@@ -138,7 +138,8 @@ def _():
     assert level(fort("Monastery")) is None and level(fort("Monastery", militarism=100)) is None
     s = fort()
     s["dwarves"].update(total=30, adults=30)
-    assert level(s) is None
+    s["military"] = {**s.get("military", {}), "soldiers": 0}
+    assert level(s) is None                                  # (with soldiers a grown War-hold still gets its barracks: test_116c_barracks_drill)
 
 
 @test("spare tombs wait for the hospital, not for the dead, and never longer than their days")

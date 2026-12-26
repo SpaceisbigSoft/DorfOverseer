@@ -34,7 +34,7 @@ def fort(name="War-hold", people=13, men=2, routine="Ready", room=True, **traits
     s["stocks"].update(drink=11 * people, prepared_meals=3 * people, plants=4 * people)
     s["dead"].update(free_tombs=0, unburied=0, ghosts=0, why={})
     s["buildings"]["other"]["Bed"] = 7
-    s["buildings"]["zones"].update(DiningHall=1, Barracks=0)
+    s["buildings"]["zones"].update(DiningHall=1, Barracks=0, Bedroom=7)
     m = s["military"]
     m.update(soldiers=men, soldiers_all=men, routines=["Off duty", "Staggered training", "Constant training", "Ready"],
              barracks=[{"id": 149, "drill": True, "squads": [SID]}] if room else [],

@@ -23,7 +23,7 @@ from digest import _d, _l
 from planner_core_base import TICKS_PER_DAY
 
 FIELD_DAYS, FIELD_DAYS_MOST = 7, 28
-YOUNG_MEALS, YOUNG_FOOD = 5, 10           # cooked meals, and all food, a head in a young fort: one ate 2 to 5 meals in its first year
+YOUNG_MEALS, YOUNG_FOOD = 7, 14           # cooked meals, and all food, a head in a young fort: one ate 2 to 5 meals in its first year
 FED, FED_KEPT = 5, 3                      # food a head, meals and raw, from which a young fort's drink feeds nobody; under which it may
 OTHER_FOOD, OTHER_FOOD_KEPT = 2, 1        # units of raw food a head from which the cooks can do without drink; under which not
 
