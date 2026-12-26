@@ -25,6 +25,7 @@ harness._SHARD = _all
 import dfhack
 import overseer
 import ruler_ask
+import tokens
 import ruler_call
 import ruler_card
 import ruler_loop as L
@@ -67,7 +68,7 @@ def _():
         env = {k: v for k, v in os.environ.items() if not k.lower().endswith("_proxy")}
         cfg = {"ruler_mode": "live", "ruler_dir": str(Path(tmp) / "purse"), "ruler_call_dir": str(Path(tmp) / "queue"), "ruler_call_s": 60}
         with patch.object(ruler_call, "_SCRIPT", script), patch.dict(os.environ, env, clear=True), \
-                patch.object(ruler_ask, "COMMAND", None), patch.object(ruler_ask, "CALL", ruler_call), \
+                patch.object(tokens, "DAY_FILE", Path(tmp) / "purse" / "t.json"), patch.object(ruler_ask, "COMMAND", None), patch.object(ruler_ask, "CALL", ruler_call), \
                 patch.object(dfhack, "read_config", lambda path=None: {"pc_token_cap": 150_000}):
             job = ruler_ask.start("council", "front", "message", "sonnet", 4000, cfg)
             job.thread.join(90)
