@@ -451,6 +451,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
             notes.append(f"{have} soldiers, the fort wants {want}{floor_tag}: drafted unarmed ({arm_lift})")
         open_ = [(q, min(9, (q.get("size") or 0) - 1) - max(0, (q.get("members") or 0) - (1 if q.get("leader") else 0)))
                  for q in squads]
+        # (0.118) nine men and no captain: his seat is the open place (squad_fill seats one)
+        open_ = [(q, 1 if n <= 0 and q.get("leader") is False and (q.get("members") or 0) > 0 else n) for q, n in open_]
         open_ = [(q, n) for q, n in open_ if n > 0 and not q.get("training_squad")
                  and not (q.get("training") and cfg.get("gear_on", True))]   # (0.105.47) volunteers only; (106 gear) the report's key is `training`
         from planner_army_size import _bound               # (r3) nor into one with a mission, set out or still assembling

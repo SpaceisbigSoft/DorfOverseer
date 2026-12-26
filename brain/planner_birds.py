@@ -466,12 +466,14 @@ def ranged_squads(s: dict, memory, cfg, squads: list, peaceful: bool = False) ->
 
 
 def second_squad(pool: list, cfg):
-    """The squad that becomes the second to shoot: the fullest, then the weakest hand to hand; never a veteran one."""
+    """The squad that becomes the second to shoot: the fullest, then the weakest hand to hand; never a veteran one.
+    (0.118) Nor one nobody of is on the map: its power reads 0.0. Games 7 and 8: The Hollow Ironhands, mean skill 35, was
+    on a raid when four birds came, and was made ten crossbowmen of skill 0 with no crossbow; 15 days on 1 and 8 were armed."""
     from planner_core import is_ranged
 
     def p(q):
         v = _num(_d(q.get("power")).get("power"))
-        return v if v is not None else float("inf")          # not read: not chosen
+        return v if v else float("inf")                      # not read, or away: not chosen
     able = [q for q in pool if not is_ranged(q) and p(q) < float(conf(cfg, "wild_flier_melee_power"))]
     return min(able, key=lambda q: (-(_int(q.get("members")) or 0), p(q), -q["id"])) if able else None
 

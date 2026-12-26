@@ -141,6 +141,7 @@ end
 
 local function apply_template(uf, sq)
     local n, rc_err, over = 0, nil, over_test()
+    local okg, had = pcall(function() return reqscript('ai-military-gear').given_now(sq) end)       -- (0.118)
     for p = 0, #sq.positions - 1 do
         local pos = sq.positions[p]
         clear_uniform(pos)
@@ -173,6 +174,7 @@ local function apply_template(uf, sq)
         if not okr then rc_err = tostring(err):sub(1, 120) end
         pcall(function() pos.equipment.nickname = uf.name end)
     end
+    if okg then pcall(function() reqscript('ai-military-gear').keep_given(sq, had) end) end
     for _, f in ipairs({'weapon', 'armor', 'shoes', 'shield', 'helm', 'gloves', 'ammo', 'pants'}) do
         pcall(function()
             sq.ammo.update[f] = true
@@ -352,6 +354,7 @@ function set_uniform_weapon(squad_id, weapon_id, dry_run)
     end
     if dry_run then return {ok = true, dry_run = true, weapon = weapon_id} end
     local cat = df.uniform_category.weapon
+    local okg, had = pcall(function() return reqscript('ai-military-gear').given_now(sq) end)       -- (0.118)
     for p = 0, #sq.positions - 1 do
         local v = sq.positions[p].equipment.uniform[cat]
         for i = #v - 1, 0, -1 do
@@ -371,6 +374,7 @@ function set_uniform_weapon(squad_id, weapon_id, dry_run)
         pcall(function() spec.color = -1 end)
         v:insert('#', spec)
     end
+    if okg then pcall(function() reqscript('ai-military-gear').keep_given(sq, had, cat) end) end
     for _, f in ipairs({'weapon'}) do
         pcall(function()
             sq.ammo.update[f] = true

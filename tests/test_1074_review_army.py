@@ -116,7 +116,7 @@ def _():
 def _():
     def eased(**row):
         s = fort([squad(300, 3, 3, routine="Off duty"), squad(301, 3, 3, routine="Off duty")])
-        s["labor"]["jobs"] = {"woodcutting": {"doing": 1, "soldiers": 1, **row}}
+        s["labor"]["jobs"] = {"woodcutting": {"doing": 0, "soldiers": 1, **row}}      # (0.118: one other cutter is enough in a small fort)
         m, p = Memory(), []
         m.squads_made = [300, 301]
         _military_rules(s, m, CFG, _traits(s), 11, p, [], gate_rules=False)

@@ -141,7 +141,26 @@ function assign_kit(dry_run, limit)
         claimed = c
     end
     local far = M.gear_mode() and far_test(true) or function() return false end      -- (0.111) nothing out in a danger
-    local done, out, by = 0, {}, {}
+    local done, out, by, own_by, mine = 0, {}, {}, {}, own_ctx()
+    -- (0.118) what a soldier wears already, on no entry: his own first
+    for _, slot in ipairs(M.gear_mode() and KIT_GIVE or {}) do
+        for _, sq in ipairs(fort_squads()) do
+            for _, pos in ipairs(sq.positions) do
+                local hf = pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
+                local u = hf and df.unit.find(hf.unit_id)
+                pcall(function()
+                    for _, spec in ipairs(u and pos.equipment.uniform[df.uniform_category[slot[1]]] or {}) do
+                        local it = slot[4] == 1 and #spec.assigned == 0 and done < limit and in_his_hands(u, spec, mine) or nil
+                        if it then
+                            if not dry_run then put_piece(eq, pos, spec, it) end
+                            done, own_by[slot[3]] = done + 1, (own_by[slot[3]] or 0) + 1
+                            table.insert(out, ('squad %d: his own %s'):format(sq.id, slot[3]))
+                        end
+                    end
+                end)
+            end
+        end
+    end
     for _, slot in ipairs(KIT_GIVE) do
         local cat_name, list_name, flag, need = slot[1], slot[2], slot[3], slot[4]
         local cat = df.uniform_category[cat_name]
@@ -220,6 +239,7 @@ function assign_kit(dry_run, limit)
                 end
             end
         end
+        given = given + (own_by[flag] or 0)
         if given > 0 then
             by[flag] = given
             if not dry_run then pcall(function() df.global.plotinfo.equipment.update[flag] = true end) end

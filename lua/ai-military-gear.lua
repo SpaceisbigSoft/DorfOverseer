@@ -324,6 +324,7 @@ function weapon_gaps()
                             if spec.item_type == df.item_type.WEAPON and #spec.assigned > 0
                                     and spec.item_subtype ~= xbow and not any_ranged(spec) then
                                 given = given + 1
+                                break          -- (0.118) a man with two arms one man
                             end
                         end
                     end)
@@ -545,8 +546,12 @@ end
 -- are on it, that many of the free ones stay out of the hand-out's pool (six
 -- forts, y252: 2-10 axes outside the squads, 18-28 in them, no logs for a year).
 AXES_KEPT = 2
+-- (0.118) one that fells a tree: forts A and B kept one to three great axes back, too big for a dwarf's hands, for the last battle axes
 local function is_axe(it)
-    local ok, yes = pcall(function() return it.subtype.skill_melee == df.job_skill.AXE end)
+    local ok, yes = pcall(function()
+        local id = tostring(it.subtype.id)
+        return it.subtype.skill_melee == df.job_skill.AXE and id ~= 'ITEM_WEAPON_AXE_GREAT' and not id:find('_TRAINING', 1, true)
+    end)
     return ok and yes == true
 end
 
@@ -693,6 +698,7 @@ function assign_weapons(dry_run, limit, away)
         end
     end
     keep_axes(pool, work)          -- (106 gear) never the woodcutters' last axes
+    local mine = own_ctx()
     local ledger = (not dry_run) and check_ledger(eq) or nil
     local colours = fix_weapon_colours(dry_run)
     local names = safe_routines()
@@ -713,8 +719,16 @@ function assign_weapons(dry_run, limit, away)
                 for _, row in ipairs(rows) do
                     local spec = row.spec
                     if done >= limit then break end
+                    local oko, own = pcall(in_his_hands, u, spec, mine)      -- (0.118) his own first: on no entry, and in his hands
+                    own = oko and not row.ids and own or nil
+                    if own then
+                        if not dry_run then put_piece(eq, pos, spec, own) end
+                        done = done + 1
+                        if weapon_is_ranged(weapon_def(own)) then bows = bows + 1 end
+                        table.insert(out, ('squad %d: his own #%d'):format(sid, own.id))
+                    end
                     local upos, best, bd = xyz2pos(ux, uy, uz), nil, nil
-                    for i, c in ipairs(pool) do
+                    for i, c in ipairs(own and {} or pool) do
                         -- (0.105.0) the entry's own ask: its kind, melee or ranged
                         -- for "any", never a miner's pick for "any", its material
                         if weapon_fits(spec, c.it) then
@@ -942,6 +956,11 @@ gear_report_body = function()        -- (the local declared above gear_report)
         if okc and id == 'ITEM_WEAPON_CROSSBOW' then
             pcall(function()
                 if f.trader or f.hostile or f.removed or f.garbage_collect or f.forbid or f.dump then return end
+                -- (0.118) nor a hunter's own, an artifact, one in a trap or on show: no archer is ever given it
+                if f.artifact or st and st.work[it.id] then return end
+                local b = f.in_building and dfhack.items.getHolderBuilding(it)
+                local bt = b and df.building_type[b:getType()]
+                if bt == 'Trap' or bt == 'Weapon' or bt == 'DisplayFurniture' then return end
                 if f.in_inventory then
                     local u = dfhack.items.getHolderUnit(it)
                     if u and not dfhack.units.isCitizen(u) then return end

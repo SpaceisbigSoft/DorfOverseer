@@ -80,6 +80,9 @@ function fill(squad_id, count, dry_run, txt, avoid, unit_id)
         if not (okm and M.draftable(u, mothers, false)) then
             return {ok = false, rejected = true, error = 'that dwarf cannot be drafted (in a squad, a noble, a nursing mother or a patient)'}
         end
+        -- (0.118) the one named is asked what the others are: a post, the hospital, the best or the last at a work
+        local okb, why = pcall(M.kept_at_work, u)
+        if okb and why then return {ok = false, rejected = true, error = 'that dwarf is needed at work: ' .. why} end
         local name = (txt or tostring)(dfhack.units.getReadableName(u))
         if dry_run then return {ok = true, dry_run = true, name = name} end
         if not dfhack.military.addToSquad(u.id, squad_id, places[1]) then
