@@ -155,7 +155,10 @@ function places(b, j)
         if not x then return nil, 'the place of one of its parts could not be read' end
         if GAME.held(r.item) then return nil, 'somebody carries one of its parts' end
         table.insert(boxes, {x - 1, y - 1, x + 1, y + 1, z})
-        table.insert(parts, GAME.group(x, y, z))
+        -- (on the site itself DF may give the tile no walk group: a well's hole. It is there already: whoever reaches the site has it)
+        local g = GAME.group(x, y, z)
+        local there = g == 0 and z == b.z and x >= b.x1 and x <= b.x2 and y >= b.y1 and y <= b.y2
+        table.insert(parts, there and 'there' or g)
     end
     if #parts == 0 then return nil, 'its parts are not chosen yet' end
     if #parts > PARTS_MAX then return nil, 'it takes too many parts for one dwarf' end
@@ -172,7 +175,7 @@ local function pick(b, groups, parts, lab)
         if not mothers[u.id] and free(u, near, lab) then
             local g = GAME.group(u.pos.x, u.pos.y, u.pos.z)
             local all = g ~= 0 and groups[g] == true
-            for _, p in ipairs(parts) do all = all and p == g end
+            for _, p in ipairs(parts) do all = all and (p == 'there' or p == g) end
             local d = math.max(math.abs(u.pos.x - b.centerx), math.abs(u.pos.y - b.centery)) + 2 * math.abs(u.pos.z - b.z)
             if all and (not far or d < far) then best, far = u, d end
         end

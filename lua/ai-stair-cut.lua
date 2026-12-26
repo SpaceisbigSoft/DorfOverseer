@@ -22,11 +22,13 @@
 --   step(data, dry)  watch(data)  active()  report(data)     as ai-cavern-feet, which calls them
 --   open_for(p, dry)     somebody below: the way opened; nil when it is not shut
 --   closed(p)            a given-up well shut for good (read from the tiles)
+--   bars(p)              nobody gets down over the top step now: shut, or on its way to be
 --@ module = true
 
 SITE_KEY = 'ai-overseer/stair-cut'
 DAY = 1200
 AGAIN = DAY                -- refused, or marked: asked again after a day
+SOON = 100                 -- refused what somebody below needs (a stair, a plan dropped), or a hole's floor: asked again so soon
 NEAR = 12                  -- a danger this near the top step: nobody is sent
 OPEN_FOR = 3 * DAY         -- opened for somebody: kept open this long at least (a stair down to them is dug meanwhile)
 SETTLED = 84 * DAY         -- a well given up this long is not taken up again (ai-builder-wells-place revives one)
@@ -54,8 +56,8 @@ function on() return switch('cut') end
 function load_book()
     local ok, d = pcall(function() return U().site_get(SITE_KEY, {}) end)
     d = ok and type(d) == 'table' and d or {}
-    -- ours: tops cut by us; open: held open since; refused, marked: asked at
-    for _, n in ipairs({'ours', 'open', 'refused', 'marked'}) do d[n] = type(d[n]) == 'table' and d[n] or {} end
+    -- ours: tops cut by us; open: held open since; refused (each by what was asked), marked, lids (a hatch to come off): asked at
+    for _, n in ipairs({'ours', 'open', 'refused', 'marked', 'lids'}) do d[n] = type(d[n]) == 'table' and d[n] or {} end
     return d
 end
 local function save(d) pcall(function() U().site_put(SITE_KEY, d) end) end
@@ -63,13 +65,13 @@ local function within(at, t, span) at = tonumber(at); return at ~= nil and t >= 
 
 -- == The tiles ==
 
--- a dig job (channel) at the tile; tests replace it
+-- a dig job at the tile (a channel, a constructed stair taken away); tests replace it
 function dig_jobs(c)
     if DIG_JOBS_FN then return DIG_JOBS_FN(c) end
     local out = {}
     pcall(function()
         for _, j in require('utils').listpairs(df.global.world.jobs.list) do
-            if (j.job_type == df.job_type.DigChannel or j.job_type == df.job_type.Dig)
+            if (j.job_type == df.job_type.DigChannel or j.job_type == df.job_type.Dig or j.job_type == df.job_type.RemoveConstruction)
                     and j.pos.x == c.x and j.pos.y == c.y and j.pos.z == c.z then out[#out + 1] = j end
         end
     end)
@@ -172,8 +174,19 @@ function closed(p)
 end
 
 -- (0.113) our floor (or a wall) lies on the top step of the well's own stairs: whatever breaks a hatch below stays below it
+-- (of a given-up well its shaft too: with no well over it that is a hole beside the stairs)
 function floored(p)
-    return type(p) == 'table' and tile_state(W().geom(p).lid) == 'shut'
+    if type(p) ~= 'table' or tile_state(W().geom(p).lid) ~= 'shut' then return false end
+    return p.phase ~= 'cancelled' or closed(p)
+end
+
+-- Nobody gets down over the top step: our floor on it, or it is being taken away (ai-cavern-feet sends no mason, and
+-- leaves the rescue stair's hatch locked)
+function bars(p)
+    if type(p) ~= 'table' or not W().is_cavern_well(p) then return false end
+    local top = W().geom(p).lid
+    local s = tile_state(top)
+    return s == 'shut' or load_book().ours[k(int(top.x), int(top.y), int(top.z))] ~= nil and (s == 'marked' or s == 'hole' or s == 'planned')
 end
 
 -- == Who is below ==
@@ -185,6 +198,8 @@ local function hatches_shut(p)
     end
     return true
 end
+
+local function called(c) return tostring(c.name or ('unit ' .. tostring(c.id))) end      -- (asked for whoever is found alone: a look every 50 ticks)
 
 -- Somebody of ours under the top step: in the stair column, on a rescue stair, in the shaft (`near` = those alone); on the
 -- step itself; or on a cavern tile, unless he walks home another way (the rescue stairs' hatches locked, his walk the fort's)
@@ -199,13 +214,14 @@ local function beyond(src, near)
         if type(r) == 'table' and type(r.plug) == 'table' then at[k(r.plug.x, r.plug.y, r.plug.z)] = true end
     end
     local home, shut
-    for _, c in ipairs(W().citizens() or {}) do
-        local name = tostring(c.name or ('unit ' .. tostring(c.id)))
-        if at[k(c.x, c.y, c.z)] or c.x == g.x and c.y == g.y and c.z >= g.hz - 1 and c.z < g.top then return name end
+    local all = W().everybody()
+    if not all then return not near and 'somebody who could not be read' or nil end
+    for _, c in ipairs(all) do
+        if at[k(c.x, c.y, c.z)] or c.x == g.x and c.y == g.y and c.z >= g.hz - 1 and c.z < g.top then return called(c) end
         if not near then
-            if c.x == src.top.x and c.y == src.top.y and c.z == src.top.z then return name end
+            if c.x == src.top.x and c.y == src.top.y and c.z == src.top.z then return called(c) end
             local t = B().tile_info(c.x, c.y, c.z)
-            if not t then return name end
+            if not t then return called(c) end
             if t.feature then
                 if not home then
                     home = {}
@@ -215,7 +231,7 @@ local function beyond(src, near)
                     end
                     shut = hatches_shut(p)
                 end
-                if not (shut and home[B().walk_group(c.x, c.y, c.z) or 0]) then return name end
+                if not (shut and home[B().walk_group(c.x, c.y, c.z) or 0]) then return called(c) end
             end
         end
     end
@@ -295,11 +311,11 @@ local function wanted_open(src, d, t)
     return src.p.phase == 'done' and not GATE_FINE[gate_of(src.p)]
 end
 
--- -> what ('cap', 'cut', 'lid', 'floor', 'stair', 'unstair', 'drop_plan'), why it waits, the top's state, the tile
-local function due_of(src, d, t, data)
+local URGENT = {stair = true, floor = true, drop_plan = true}
+
+local function due_now(src, d, t, data)
     local s = tile_state(src.top)
     local function wait(why) return nil, why, s, src.top end
-    if within(d.refused[src.key], t, AGAIN) then return wait('the game refused it (asked again in a day)') end
     if wanted_open(src, d, t) then
         if s == 'shut' or s == 'hole' then
             if F().free_stones() < 1 then return wait('a stone or a block is wanted for the stair down to them') end
@@ -336,9 +352,11 @@ local function due_of(src, d, t, data)
     if s ~= 'stair' and s ~= 'lid' and s ~= 'ladder' then return wait('its top step is not as it was dug') end
     if s == 'lid' then
         if not switch('cutlids') then return wait('a hatch stands on its top step (caverns_cut_lids_on is off)') end
+        if within(d.lids[src.key], t, AGAIN) then return wait('the hatch on its top step is to be taken off') end
         local why = F().unsafe(src.top)
         if why then return wait(why) end
     end
+    if F().holding_open(src.pid) then return wait('masons are on their way down to wall the foot of its rescue stair') end
     local who = beyond(src)
     if who then return wait(who .. ' is still below: shut once everybody is up') end
     if src.why == 'rescue' then
@@ -351,11 +369,22 @@ local function due_of(src, d, t, data)
     return s == 'lid' and 'lid' or s == 'ladder' and 'unstair' or 'cut', nil, s, src.top
 end
 
+-- -> what ('cap', 'cut', 'lid', 'floor', 'stair', 'unstair', 'drop_plan'), why it waits, the top's state, the tile
+-- (a refusal holds back what was refused, nothing else: a floor refused in the morning keeps no stair from somebody below)
+local function due_of(src, d, t, data)
+    local what, why, s, c = due_now(src, d, t, data)
+    if what and within(d.refused[src.key .. ' ' .. what], t, URGENT[what] and SOON or AGAIN) then
+        return nil, 'the game refused it (' .. what .. '; asked again in ' .. (URGENT[what] and 'a moment)' or 'a day)'), s, c
+    end
+    return what, why, s, c
+end
+
 local function build(c, text)
     local ok, st = pcall(B().quickfort_apply, 'build', {{x = 0, y = 0, text = text}}, c.z, c.x, c.y)
     return ok and B().stat(st, 'build_designated') >= 1
 end
 
+-- (DFHack: true = gone at once, false = its removal is ordered, a dwarf does it; it throws where nothing stands)
 local function deconstruct(c)
     if DECONSTRUCT_FN then return DECONSTRUCT_FN(c) end
     local ok, done = pcall(function() return dfhack.buildings.deconstruct(dfhack.buildings.findAtTile(xyz2pos(c.x, c.y, c.z))) end)
@@ -374,6 +403,7 @@ local function carry_out(src, what, c, d, t)
         if ok then d.ours[src.key], d.marked[src.key] = 'cut', t end
     elseif what == 'lid' then
         ok = deconstruct(c)
+        if ok then d.lids[src.key] = t end
     elseif what == 'drop_plan' then
         ok = deconstruct(c)
         if ok then d.ours[src.key] = 'cut' end
@@ -383,7 +413,7 @@ local function carry_out(src, what, c, d, t)
     end
     if ok and what ~= 'stair' and what ~= 'drop_plan' then d.open[src.key] = nil end
     if ok and what == 'stair' then d.open[src.key] = d.open[src.key] or t end
-    if not ok then d.refused[src.key] = t end
+    d.refused[src.key .. ' ' .. what] = not ok and t or nil
     return ok
 end
 
@@ -457,17 +487,20 @@ function open_for(p, dry)
         if not dry and s ~= 'lid' then d.open[key] = t; save(d) end          -- (kept for them)
         return nil
     end
-    if s == 'marked' and not dry then unmark(top); d.marked[key] = nil; save(d); return nil end
+    if s == 'marked' then                              -- (not begun: the mark comes off, and the step is kept for them)
+        if not dry then unmark(top); d.marked[key], d.open[key] = nil, t; save(d) end
+        return nil
+    end
     if dry then return {ok = true, dry_run = true, unfloor = top} end
     local before = d.open[key] ~= nil
     d.open[key] = t
     local src = {key = key, pid = p.id, p = p, top = top}
-    local what = due_of(src, d, t)
+    local what, why = due_of(src, d, t)
     local ok = what and carry_out(src, what, top, d, t)
     save(d)
     pcall(function() W().watch_start() end)
     if ok and not before then return {ok = true, unfloor = top, project_id = p.id} end
-    return {ok = false, rejected = true, digging = true, error = 'the well\'s stairs are being opened for them'}
+    return {ok = false, rejected = true, digging = true, error = 'the well\'s stairs are being opened for them' .. (why and ' (' .. why .. ')' or '')}
 end
 
 function report(data)

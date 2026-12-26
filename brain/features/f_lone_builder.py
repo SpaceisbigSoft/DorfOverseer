@@ -58,7 +58,8 @@ def lone_builder_rule(s, ctx, proposals, notes) -> None:
     if now:
         notes.append(f"{now.get('name') or 'one dwarf'} is called to build the {now.get('kind')} nobody came to, and nothing else, for two days at most")
         return
-    if s.get("civ_alert") or _d(s.get("near_gates")).get("on") is True and _d(_d(_d(s.get("arrivals")).get("leash"))).get("on") is not True:
+    leash = _d(_d(s.get("arrivals")).get("leash"))
+    if s.get("civ_alert") or _d(s.get("near_gates")).get("on") is True and (leash.get("on") is not True or leash.get("soldiers")):      # (as the bridge's peril())
         return
     tried = _d(ctx.memory.ext["lone_builder"].get("tried"))
     for r in wanted(s, cfg["lone_builder_days"]):
