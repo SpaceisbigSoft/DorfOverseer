@@ -242,7 +242,7 @@ def _():
     assert {k: (v.n, v.reach) for k, v in r.ore.items()} == {"MAGNETITE": (2, 1), "COAL_BITUMINOUS": (1, 1)}, dict(r.ore)
     assert {k: (v.n, v.reach) for k, v in r.rough.items()} == {"INORGANIC:ONYX": (2, 2)}
     k = env.stock_look(lua.table_from({"list": "ore", "material": "MAGNETITE"}))
-    assert k.ok and k.total == 2 and k["items"][1].reach is True and k["items"][2].reach is None and k["items"][2].x == 99
+    assert k.ok and k.total == 3 and k.free == 2 and k["items"][1].reach is True and k["items"][2].reach is None and k["items"][2].x == 99
     assert env.stock_look(lua.table_from({"list": "wood", "material": "OAK"})).rejected
 
 

@@ -127,8 +127,7 @@ def _():
     assert [(g.unit_id, g.item_id) for g in r.given.values()] == [(10, 1)] and r.told == 1, [dict(g) for g in r.given.values()]
     assert env.units[10].uniform.pickup_flags.update and env.units[12].uniform.pickup_flags.update and not env.units[11].uniform.pickup_flags.update
     env.units[10].owned_items = lua.table_from([1])
-    assert S.clothes(lua.table_from({})).told == 1                # 10's own turn; 12 was told a moment ago
-    assert S.clothes(lua.table_from({})).rejected
+    assert S.clothes(lua.table_from({})).rejected                 # both were told a moment ago
     env.now = 5000 + 8 * DAY
     assert S.clothes(lua.table_from({})).told == 2
     env.units[12].owned_items = lua.table_from([6])               # his own lie where he can't walk: a free pair
@@ -167,7 +166,6 @@ def _():
         E.item(1, 'BAR', {mat = 7, box = {flags = {forbid = true}}}); E.item(2, 'BAR', {mat = 7, x = 99}); E.item(3, 'BAR', {mat = 7})
         E.item(4, 'BAR', {mat = 7, flags = {forbid = true}})
     """)
-    env.df.item_type = env.df.item_type
     r = K.report()
     assert dict(r.away.bars) == {"ZINC": 2} and r.away.cloth is None and r.bars_look is True, r.away and dict(r.away)
     k = K.stock_look(lua.table_from({"list": "bars", "material": "ZINC"}))
