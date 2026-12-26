@@ -2,8 +2,9 @@
 -- The rule, and what the evidence says, are in brain/planner_freetime.py.
 --@module = true
 PART_VERSION = '0.110.0'
---   action free_days {most = 0-20, days = 3-14, pray, dry_run}: so many soldiers of squads off duty who badly miss what only free
---     time gives (prayer first) do no work for so many days; 0 or release: all back to work.
+--   action free_days {most = 0-20, days = 3-14, pray, hold, dry_run}: so many soldiers of squads off duty who badly miss what only free
+--     time gives (prayer first) do no work for so many days; 0 or release: all back to work. hold: nobody new, who is
+--     on them stays.
 --   section freetime {out = {{id, name, days, bad}}, tally = {n, met, need = {[need] = {n, met}}}, why = {[why] = n},
 --     week = {at, days, worker|resting|duty|leave = {n, [kind] = %}, prayer = {[group] = {men, bad, prayed}}}}
 --     (0.114) prayer: of so many believers, how many badly miss it now, and how many times one of them prayed in the week
@@ -20,7 +21,6 @@ BADLY = -10000
 WANTS = {PrayOrMeditate = true, MakeMerry = true, TakeItEasy = true, Socialize = true}
 KEEP = {DIAGNOSE = true, SURGERY = true, BONE_SETTING = true, SUTURING = true, DRESSING_WOUNDS = true,
         FEED_WATER_CIVILIANS = true, RECOVER_WOUNDED = true, HAUL_BODY = true}
-STAY_JUDGED = 2 * DAY                -- a shorter leave says nothing
 AGAIN_DAYS, SHORT_DAYS = 28, 3       -- not asked again so soon; after a leave cut short
 STALE_DAYS = 7                       -- no word from the brain for so long: all back to work
 MOST, LONGEST = 20, 14
@@ -101,7 +101,7 @@ local function finish(d, id, u, now, why)
     local e = d.list[id]
     d.list[id] = nil
     d.why[why] = (tonumber(d.why[why]) or 0) + 1
-    local long = why == 'need met' or now - (tonumber(e.since) or now) >= STAY_JUDGED
+    local long = why == 'need met' or why == 'time'          -- (0.114: one the fort cut short is asked again soon, however long it was)
     d.out[id] = now + (long and AGAIN_DAYS or SHORT_DAYS) * DAY
     if not u then return end
     for _, name in ipairs(e.off) do
@@ -111,7 +111,7 @@ local function finish(d, id, u, now, why)
     local bad, _, read = missed(u)
     -- (unread is no success, and no leave judged; 0.114: nor one the fort cut short, for an enemy, for food or an order:
     -- three alarms were enough to give the free days up for good)
-    if long and read and (why == 'need met' or why == 'time') then
+    if long and read then
         local t, any = d.tally, false
         t.need = type(t.need) == 'table' and t.need or {}
         for _, name in ipairs(e.bad or {}) do
@@ -242,7 +242,7 @@ function free_days(a)
     table.sort(rows, function(x, y) if x.worst ~= y.worst then return x.worst < y.worst end return x.u.id < y.u.id end)
     local added = {}
     for _, r in ipairs(rows) do
-        if have >= most then break end
+        if have >= most or a.hold then break end
         have = have + 1
         table.insert(added, dfhack.df2utf(dfhack.units.getReadableName(r.u)))
         if not a.dry_run then
@@ -285,18 +285,19 @@ end
 
 LOOKS = LOOKS or nil                 -- {at, last = tick of the last look, groups = {[group] = {n, [kind] = n}}, prayed = {[group] = n}}
 FAITH = FAITH or {}                  -- {['unit:god'] = his need's focus at the last look}
+AWAY = AWAY or {}                    -- {[unit id] = true}: on free days at the last look
 RISE = 100                           -- (a prayer sets it back to 400; between prayers it only falls)
 TOLD = TOLD or nil
 
--- does he believe, does he badly miss prayer, and has he prayed since the last look? (`seen`: this look's own book)
+-- does he believe, does he badly miss prayer, and to how many gods has he prayed since the last look? (`seen`: this look's own book)
 local function faith(u, seen)
-    local has, bad, prayed = false, false, false
+    local has, bad, prayed = false, false, 0
     pcall(function()
         for _, nd in ipairs(u.status.current_soul.personality.needs) do
             if df.need_type[nd.id] == 'PrayOrMeditate' then
                 local key = u.id .. ':' .. tostring(nd.deity_id)
                 has, bad = true, bad or nd.focus_level <= BADLY
-                if FAITH[key] and nd.focus_level - FAITH[key] >= RISE then prayed = true end
+                if FAITH[key] and nd.focus_level - FAITH[key] >= RISE then prayed = prayed + 1 end
                 seen[key] = nd.focus_level
             end
         end
@@ -304,9 +305,13 @@ local function faith(u, seen)
     return has, bad, prayed
 end
 
+-- (another map: `on_unload` too; its clock may be close to this one's)
+local function forget() LOOKS, TOLD, FAITH, AWAY = nil, nil, {}, {} end
+
 local function look(d, now)
     -- (an earlier save, another fort: the needs of the last look are no measure for this one)
-    if LOOKS and (now < (LOOKS.last or LOOKS.at) or now - LOOKS.at > 2 * WEEK) then LOOKS, TOLD, FAITH = nil, nil, {} end
+    if LOOKS and (now < (LOOKS.last or LOOKS.at) or now - LOOKS.at > 2 * WEEK) then forget() end
+    if LOOKS then LOOKS.prayed = LOOKS.prayed or {} end      -- (the table of a file from before 0.114, reloaded in the running game)
     if LOOKS and now - LOOKS.at >= WEEK then
         TOLD = {at = now, days = (now - LOOKS.at) // DAY}
         for g, r in pairs(LOOKS.groups) do
@@ -320,12 +325,12 @@ local function look(d, now)
         LOOKS = nil
     end
     LOOKS = LOOKS or {at = now, groups = {}, prayed = {}}
-    LOOKS.prayed, LOOKS.last = LOOKS.prayed or {}, now
-    local rests, seen, now_faith = {}, {}, {}
+    LOOKS.last = now
+    local rests, seen, now_faith, away = {}, {}, {}, {}
     for _, u in ipairs(GAME.units()) do
         if dfhack.units.isAdult(u) then
             local sid, g = u.military.squad_id, 'worker'
-            if d.list[tostring(u.id)] then g = 'leave'
+            if d.list[tostring(u.id)] then g, away[u.id] = 'leave', true
             elseif sid ~= -1 then
                 if rests[sid] == nil then rests[sid] = squad_rests(sid) end
                 g = rests[sid] and 'resting' or 'duty'
@@ -341,11 +346,13 @@ local function look(d, now)
                 local f = now_faith[g] or {men = 0, bad = 0}
                 now_faith[g] = f
                 f.men, f.bad = f.men + 1, f.bad + (bad and 1 or 0)
-                if prayed then LOOKS.prayed[g] = (LOOKS.prayed[g] or 0) + 1 end
+                -- the prayer that ends his free days is theirs: `need met` sends him back before the next look
+                local by = AWAY[u.id] and 'leave' or g
+                if prayed > 0 then LOOKS.prayed[by] = (LOOKS.prayed[by] or 0) + prayed end
             end
         end
     end
-    FAITH, LOOKS.faith = seen, now_faith
+    FAITH, AWAY, LOOKS.faith = seen, away, now_faith
 end
 
 function section()
@@ -367,4 +374,5 @@ FEATURE = {
     dry_ok = {'free_days'},
     sections = {freetime = section},
     ensure = ensure,
+    on_unload = function(reason) if reason == 'map' then forget(); LOOKED = nil end end,
 }

@@ -451,4 +451,5 @@ FEATURE = {
     actions = {captain_relief = captain_relief},
     dry_ok = {'captain_relief'},
     sections = {friends = friends_section},
+    on_unload = function(reason) if reason == 'map' then BASE, SAMPLES, LAST = nil, {}, nil end end,      -- (0.114) another fort's week is no measure
 }
