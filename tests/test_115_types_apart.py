@@ -102,6 +102,24 @@ def _():
     assert small_guard(s, Memory(), PLANNER_CONFIG, 13) == 0
 
 
+@test("a peaceful fort's guard, sent home by ones and twos out of a War-hold's squads, comes together again")
+def _():
+    import test_111_soldiers_life as T
+    men = {192: 2, 200: 1, 203: 2, 206: 2, 214: 2, 215: 1}   # a Garden fort's ten on the model, a year after it was a War-hold
+    m, steps = Memory(), []
+    m.squads_made = list(men)
+    for day in range(0, 60, 6):
+        p = T.run(T.L.merge_rule, T.fort(day, men), m)[0]
+        if not p:
+            continue
+        a = p[0].action
+        n = men.pop(a["disband"])
+        assert n == a["count"] and men[a["into"][0]] + n <= 10, (a, men)
+        men[a["into"][0]] += n
+        steps.append(a["disband"])
+    assert sorted(men.values()) == [1, 9] and 200 in men, (men, steps)      # (the crossbow man has no other shooters to join)
+
+
 @test("the model: a level that is finished stands in the report, so it is not asked for again")
 def _():
     w = {"buildings": {}, "locations": {}, "homes": {"rooms_wanted": 3, "free_bedrooms": 0}, "needs": {"craft_shops": 1}}

@@ -118,6 +118,10 @@ def _squad(w, i):
 def _barracks(w, a, r):
     """In the new room, out of the one it leaves (squad_barracks and the drill floor: added)."""
     to, squad = a.get("to") or a.get("zone_id") or r.get("zone_id"), a.get("squad_id")
+    at_range = _row(w, "military.ranges", "id", to)
+    if at_range is not None:                                 # (0.115) a crossbow squad's range
+        at_range["squads"] = [*(x for x in at_range.get("squads") or [] if x != squad), squad]
+        return
     new = _row(w, "military.barracks", "id", to)
     if new is None and a.get("type") == "gear_drill_zone" and isinstance(_at(w, "military", False), dict):
         new = {"id": to, "drill": True, "squads": []}

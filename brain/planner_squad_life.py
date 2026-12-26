@@ -171,6 +171,11 @@ def merge_rule(s, ctx, proposals, notes) -> None:
     def free(q):
         return (q["id"] in mine and q.get("ai_uniform") and q["id"] not in bound and not q.get("training") and not q.get("orders")
                 and not q.get("ai_orders") and not q.get("sheltering"))
+
+    def larger(x, q):
+        """(0.115) Not only one of three and more: a Garden fort's guard of ten stood in six squads of one and two, and none could
+        take the others in. The smaller goes to the larger; of two alike the later raised to the earlier."""
+        return (_n(x["members"]), -x["id"]) > (_n(q["members"]), -q["id"])
     few = [q for q in _squads(s) if q["id"] in mine and 0 < _n(q.get("members")) <= small]
     for k in [k for k in seen if k not in {str(q["id"]) for q in few}]:
         seen.pop(k)
@@ -187,9 +192,10 @@ def merge_rule(s, ctx, proposals, notes) -> None:
                 or now - seen[str(q["id"])] < int(cfg.get("gear_life_small_days", 5)) * TICKS_PER_DAY
                 or isinstance(t, int) and 0 <= now - t < 84 * TICKS_PER_DAY):
             continue
-        into = sorted((x for x in _squads(s) if x["id"] != q["id"] and free(x) and x.get("leader") and _n(x.get("members")) > small
+        into = sorted((x for x in _squads(s) if x["id"] != q["id"] and free(x) and x.get("leader") and larger(x, q)
                        and is_ranged(x) == is_ranged(q) and _n(x["members"]) < min(10, _n(x.get("size")) or 10)),
                       key=lambda x: (x.get("ai_uniform") != q.get("ai_uniform"), _n(x["members"]), x["id"]))
+        into = [x for x in into if _n(x["members"]) > small] or into
         if sum(min(10, _n(x.get("size")) or 10) - _n(x["members"]) for x in into) < _n(q["members"]):
             continue
         proposals.append(Proposal("squad_merge", {"type": "squad_trim", "count": _n(q["members"]), "disband": q["id"], "join": True,

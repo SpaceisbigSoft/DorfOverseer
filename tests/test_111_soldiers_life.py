@@ -98,7 +98,8 @@ def _():
             q["orders"] = 1
     assert not run(L.merge_rule, s, m)[0]
     full = {**MEN, 214: 10, 215: 10}
-    assert not run(L.merge_rule, fort(6, full), m)[0]
+    p = run(L.merge_rule, fort(6, full), m)[0]                       # (0.115) no room but in the other squad of one: two can spar
+    assert [(x.action["disband"], x.action["into"]) for x in p] == [(216, [201])], p
     few = {192: 2, 203: 8}                                          # the commander's own squad stays
     m2 = mem()
     run(L.merge_rule, fort(0, few), m2)

@@ -49,6 +49,8 @@ def level(w: dict, kind: str, a: dict) -> None:
         rows.append(row)
         count = _dict(loc, "count")
         count[where] = _n(count.get(where)) + 1
+    if kind == "hospital":
+        _list(_dict(w, "health"), "hospital").append({"zones": [{"beds": _n(a.get("beds")) or 4}]})
     if kind == "tombs":
         for d, k in ((_dict(w, "dead"), "free_tombs"), (_dict(b, "other"), "Coffin")):
             d[k] = _n(d.get(k)) + (_n(a.get("coffins")) or 8)
@@ -101,6 +103,10 @@ def arms(w: dict, recipe: str, n: int) -> bool:
 def dress(w: dict) -> None:
     """Every two days or so: what lies free goes to the soldiers without."""
     m = _dict(w, "military")
+    n = {q.get("id"): _n(q.get("members")) for q in m.get("squads") or [] if isinstance(q, dict)}
+    for q in _dict(w, "army").get("squads") or []:                   # (all at home, those of a squad given up gone from the list)
+        if isinstance(q, dict) and not q.get("away"):
+            q["here"] = n.get(q.get("id"), 0)
     g, men = _dict(m, "gear"), _n(m.get("soldiers"))
     spare, rows, held = _dict(g, "spare"), _dict(g, "spare_weapons"), _dict(g, "held")
     for part, count in {**{part: count for count, part in WORN.values()}, "weapons": "armed"}.items():
@@ -147,6 +153,10 @@ def _training(w, a, r):
         for d in (m, _dict(w, "dwarves")):
             k = "soldiers" if d is m else "in_squads"
             d[k] = _n(d.get(k)) + 4
+    elif a.get("mode") == "fill" and q is not None:
+        n = min(_n(a.get("count")) or 1, _n(q.get("size")) - _n(q.get("members")))
+        q["members"] = _n(q.get("members")) + n
+        m["soldiers"], w["dwarves"]["in_squads"] = _n(m.get("soldiers")) + n, _n(w["dwarves"].get("in_squads")) + n
     elif a.get("mode") == "forget" and q is not None:
         q.pop("training")
 
