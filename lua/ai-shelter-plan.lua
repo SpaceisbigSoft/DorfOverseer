@@ -454,7 +454,7 @@ function dangers(txt, ents)
         if groups ~= nil then return end
         groups = citizen_groups() or false
         for _, e in ipairs(ents or {}) do
-            if e.door_only and e.kind ~= 'cavern' then door_only_any = true end
+            if e.door_only then door_only_any = true end      -- (0.118) a cavern's own hatch too: that is the one it would break
         end
     end
     -- (0.105.51) and a wild pack (ai-gates wild_pack_ids: C's 9 giant dingoes
@@ -1100,6 +1100,8 @@ function plan_fresh(m, sig, dsig, now, any_inside)
         return false, false
     end
     local age = now - m.tick
+    -- (0.118) walked while nobody was inside, and one is now: whose way passes him is not in it. Walked again at once
+    if any_inside and m.intruders == 0 then return false, false end
     -- (R1 g4) an intruder inside moves: its tile, the zone round it and the
     -- walks from it are walked again this often
     if any_inside and age >= SHELTER_PLAN_INSIDE_TICKS then return false, false end

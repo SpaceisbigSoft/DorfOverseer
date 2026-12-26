@@ -99,7 +99,7 @@ def _d_threat(c: dict):
 def _margin(c: dict) -> int:
     d = _d_threat(c)
     if d is None:
-        return INF
+        return -INF if c.get("capped") else INF     # (0.118) a walk cut short met no threat: not known, not safe
     return d - (_int(c.get("civ_p90")) or 0)
 
 
@@ -182,6 +182,9 @@ def choose_shelter(plan: dict, cfg: dict, exclude=(), citizens: int | None = Non
     cands = [c for c in _l(plan.get("candidates")) if _usable(c) and c["z"] not in ex]
     if not cands:
         return None
+    # (0.118) a level most of the civilians can't walk to (cut off with a few of them) read as the safest of all
+    most_reach = [c for c in cands if (_int(c.get("civ_unreached")) or 0) <= (_int(c.get("civ_reached")) or 0)]
+    cands = most_reach or cands
     civs = citizens if isinstance(citizens, int) else (_int(plan.get("civilians")) or 0)
     need = _needs(civs, cfg)
 
@@ -191,7 +194,7 @@ def choose_shelter(plan: dict, cfg: dict, exclude=(), citizens: int | None = Non
 
     def far(c):
         d = _d_threat(c)
-        return INF if d is None else d
+        return (-1 if c.get("capped") else INF) if d is None else d
 
     def group(main, most, span):
         g = [main]
@@ -335,6 +338,34 @@ def _choose_away(plan: dict, cfg: dict, exclude, s: dict, civs):
     return choice
 
 
+def _less_beast_level(s: dict, plan: dict, cfg: dict, cur: list, civs, proposals: list, notes: list) -> bool:
+    """A forgotten beast stands on one of the shelter's levels and no other level can take the civilians: the shelter
+    as it was, less that level, when the rest still holds drink and food for them. True: proposed, or said why not."""
+    own = _line_levels(s, near=False)
+    rest = sorted(set(cur) - own) if cur else []
+    if not (own and rest and set(cur) & own):
+        return False
+    # (FB fix 2, the re-verification's 8) the levels left must still hold
+    # the civilians' drink and food (A2: 97 sent to levels with 0 of each)
+    need_r = _needs(civs if isinstance(civs, int) else (_int(plan.get("civilians")) or 0), cfg)
+    sup_r = shelter_supplies(plan, rest)
+    # (unread levels: no shortfall known; the beast on the level is the nearer danger)
+    short_rest = ([w for w in _shortfalls(sup_r["tiles"], sup_r["drink"], sup_r["wells"], sup_r["food"], need_r)
+                   if "drink" in w or "food" in w] if sup_r else [])
+    if short_rest:
+        notes.append(f"a forgotten beast is inside the fort on a shelter level, but the shelter's other "
+                     f"level{'s' if len(rest) > 1 else ''} ({', '.join(str(z) for z in rest)}) hold too little "
+                     f"for the civilians ({'; '.join(short_rest)[:160]}): the shelter stays as it is")
+        return True
+    # (FB fix) kept where it is, less the beast's own level
+    proposals.append(Proposal("shelter_flee", {"type": "shelter_pick", "levels": rest,
+                                               "why": "the shelter as it was, less the forgotten beast's level"},
+                              "a forgotten beast is inside the fort on a shelter level and no other level can "
+                              f"take the civilians: the shelter keeps level{'s' if len(rest) > 1 else ''} "
+                              f"{', '.join(str(z) for z in rest)}, never the beast's", 0))
+    return True
+
+
 def _shelter_pick_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
     """The civilians' shelter away from the threat's way in (rule 1), moved at
     once from a great danger inside the fort that comes close (rule 3), and
@@ -424,39 +455,23 @@ def _shelter_pick_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=
             why_not = f"no level the civilians surely reach first without passing it ({choice['why']})"
         elif not choice["livable"] or not choice["drink"]:
             why_not = f"no level away from it holds the civilians ({choice['why']})"
+        elif cur and choice["d_threat"] is not None and choice["d_threat"] <= d:
+            # (0.118) nearer to it than where they are (12 steps for 18): fled there, and back the next cycle
+            why_not = f"no other level is farther from it ({choice['why']})"
         if why_not is None:
             reason = (f"{name} is inside the fort, {d} steps from the shelter ({where}): the civilians move at once "
                       f"to {choice['why']}")
             proposals.append(Proposal("shelter_flee", _pick_action(choice), reason, 0))
             notes.append(f"the shelter moved: {reason}")
-        else:
+        elif not _less_beast_level(s, plan, cfg, cur, civs, proposals, notes):     # (0.118) it stood below this return: never reached
             notes.append(f"{name} is inside the fort, {d} steps from the shelter ({where}), and {why_not}: "
                          "the civilians stay where they are")
         return
     choice = _choose_away(plan, cfg, (), s, civs)
     if not choice:
         own = _line_levels(s, near=False)
-        rest = sorted(set(cur) - own) if cur else []
-        short_rest = []
-        if own and rest and set(cur) & own:
-            # (FB fix 2, the re-verification's 8) the levels left must still hold
-            # the civilians' drink and food (A2: 97 sent to levels with 0 of each)
-            need_r = _needs(civs if isinstance(civs, int) else (_int(plan.get("civilians")) or 0), cfg)
-            sup_r = shelter_supplies(plan, rest)
-            # (unread levels: no shortfall known; the beast on the level is the nearer danger)
-            short_rest = ([w for w in _shortfalls(sup_r["tiles"], sup_r["drink"], sup_r["wells"], sup_r["food"],
-                                                  need_r) if "drink" in w or "food" in w] if sup_r else [])
-        if own and rest and set(cur) & own and short_rest:
-            notes.append(f"a forgotten beast is inside the fort on a shelter level, but the shelter's other "
-                         f"level{'s' if len(rest) > 1 else ''} ({', '.join(str(z) for z in rest)}) hold too little "
-                         f"for the civilians ({'; '.join(short_rest)[:160]}): the shelter stays as it is")
-        elif own and rest and set(cur) & own:
-            # (FB fix) kept where it is, less the beast's own level
-            proposals.append(Proposal("shelter_flee", {"type": "shelter_pick", "levels": rest,
-                                                       "why": "the shelter as it was, less the forgotten beast's level"},
-                                      "a forgotten beast is inside the fort on a shelter level and no other level can "
-                                      f"take the civilians: the shelter keeps level{'s' if len(rest) > 1 else ''} "
-                                      f"{', '.join(str(z) for z in rest)}, never the beast's", 0))
+        if _less_beast_level(s, plan, cfg, cur, civs, proposals, notes):
+            pass
         elif own and (not cur or set(cur) & own):
             notes.append("a forgotten beast is inside the fort and no other level can take the civilians: the "
                          "shelter stays as it is (the whole fort, or its one level: nothing smaller is left)")

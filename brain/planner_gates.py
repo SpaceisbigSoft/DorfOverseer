@@ -66,6 +66,12 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
         proposals.append(Proposal("entrances", {"type": "scan_entrances"},
                                   "map the fort's entrances and what closes them", 0 if any_reach else 5))
         if not ent.get("scanned"):
+            if ent.get("saved_closed") and not any_reach and all_clear(s, memory, cfg)[0]:
+                # (0.118) a lockdown of the save and no scan that comes through: opened by the save's own list
+                # (armed or not: a bridge somebody stood on is asked for again until the list is empty)
+                proposals.append(Proposal("gates", {"type": "open_gates"},
+                                          f"no threat for {memory.quiet_cycles} cycles and the entrances are not "
+                                          "mapped: open the gates the save holds shut", 1))
             return
         # (0.100.1, review) an old map of the entrances still knows the gates:
         # they're watched and opened from it while the new scan waits
