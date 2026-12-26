@@ -334,7 +334,8 @@ def table_filter(s: dict, ctx, proposals: list, notes: list) -> None:
     plan = table_plan(s, ctx.memory, ctx.cfg)
     if plan is None:
         return
-    dry = thirsty(s, ctx.cfg)
+    from planner_newfields import drink_for_cups
+    dry = thirsty(s, ctx.cfg) or drink_for_cups(s, ctx.memory, ctx.cfg)      # (0.115) under its target, not only at the last
     held = [p for p in proposals if _refused(p.action, plan, dry)]
     if held:
         proposals[:] = [p for p in proposals if not any(p is h for h in held)]

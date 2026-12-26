@@ -27,10 +27,50 @@ def fed(s: dict, cfg: dict, times: float = 1.0) -> bool:
                    and n < times * mouths * cfg[f"urgent_{line}_per_dwarf"] for k, line in (("drink", "drink"), ("prepared_meals", "meals")))
 
 
+def _workshops(s: dict) -> dict | None:
+    """{kind: how many}; None when the report has none to read (an empty one comes as [])."""
+    b = s.get("buildings")
+    if not isinstance(b, dict) or "error" in b or "buildings" in _d(s.get("_errors")) or "workshops" not in b:
+        return None
+    return _d(b["workshops"])
+
+
+def founding(s: dict) -> bool:
+    """(0.115) Does the fort stand without its first staircase?"""
+    f = _d(s.get("founding"))
+    return f.get("stairs") is False and "error" not in f and "founding" not in _d(s.get("_errors"))
+
+
+def nothing_to_make_with(s: dict, cfg: dict) -> bool:
+    """(0.115) A young fort with neither still nor kitchen: nobody can brew or cook till both are dug."""
+    shops = _workshops(s)
+    return (shops is not None and not shops.get("Still") and not shops.get("Kitchen")
+            and int(_d(s.get("dwarves")).get("total") or 0) < cfg["young_fort"])
+
+
+def dig_fed(s: dict, cfg: dict, times: float = 1.0) -> bool:
+    """(0.115) `fed`, as the digging reads it. The first new fort (25 Dec, `found`): 0 meals till day 58, for want of
+    a kitchen, so its one miner was never spared "to brew, plant and cook": he picked fruit with the other six, and the
+    first tile of the staircase the kitchen hangs on fell on day 29. While a young fort has no still the drink line says
+    nothing of the miners, and without a kitchen, or with raw food in plenty, the meals line does not."""
+    if fed(s, cfg, times):
+        return True
+    shops = _workshops(s)
+    pop = int(_d(s.get("dwarves")).get("total") or 0)
+    if shops is None or not stocks_read(s) or not 0 < pop < cfg["young_fort"]:
+        return False
+    from planner_core_fort import food_per_dwarf
+    st = _d(s.get("stocks"))
+    drink = not shops.get("Still") or st["drink"] >= times * pop * cfg["urgent_drink_per_dwarf"]
+    meals = (not shops.get("Kitchen") or st["prepared_meals"] >= times * pop * cfg["urgent_meals_per_dwarf"]
+             or food_per_dwarf(s) >= cfg["found_food_per_dwarf"] * min(1.0, times / FED))
+    return drink and meals
+
+
 def free_miners(s: dict, cfg: dict, proposals: list) -> None:
     """(0.109.1) Drink or meals short: the miners kept to digging brew, plant and cook again."""
     n = sum(1 for r in _l(_d(s.get("labor")).get("miners_now")) if isinstance(r, dict) and r.get("kept"))
-    if n and not fed(s, cfg):
+    if n and not dig_fed(s, cfg):
         from planner_core import Proposal
         proposals.append(Proposal("free_miners", {"type": "free_miners"},
                                   f"drink or meals are short: the {n} miner(s) kept to digging go back to all their work", 1))
@@ -42,7 +82,7 @@ def keep_miners(s: dict, cfg: dict, dig: dict) -> int:
     on every other labour, nobody idle: no tile dug in 45 days, at priority 1 too, but in the 10
     days of an alarm that stopped the other work. Half the miners at most, the rest as before."""
     miners = int(_d(s.get("labor")).get("miners") or 0)
-    if not fed(s, cfg, FED):
+    if not dig_fed(s, cfg, FED):
         return 0
     if not miners or not int(dig.get("queued") or 0) or not any(
             "no worker" in str(w) and not any(b in str(w) for b in DIG_BARRED) for w in _l(dig.get("waiting"))):

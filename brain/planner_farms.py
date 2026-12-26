@@ -404,6 +404,14 @@ def _meal_drink_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     good = sup.get("good_meals")
     wanted = (isinstance(good, int) and not isinstance(good, bool)
               and good / citizens < cfg["good_meals_pd"] and unmet(s, "EatGoodMeal") >= cfg["needs_build_at"])
+    from planner_newfields import drink_for_cups
+    cups = drink_for_cups(s, memory, cfg)       # (0.115) drink under its target and other food to cook
+    if cups:
+        if ban_due(s, memory, cfg, "kitchen_drinks", banned):
+            proposals.append(Proposal("meal_drink", {"type": "kitchen_drinks", "ban": True},
+                                      f"{drink} drink for {citizens}, under its target, and other food to cook: "
+                                      "the cooks leave the drink alone", 2))
+        return
     if meals >= target and drink > 0 and wanted:
         if not ban_due(s, memory, cfg, "kitchen_drinks", banned):        # (0.106)
             return
@@ -784,6 +792,9 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
         # (fix148 B4) refusals in a row: the wait doubles each time, at least an hour of real time
         from planner_retry_wait import waiting
         recent_fail = waiting(s, memory, "farms", cfg["farm_dig_retry_days"] * TICKS_PER_DAY, abs_tick(s))
+    import planner_newfields as _fy                # (0.115)
+    if recent_fail:
+        recent_fail = _fy.fields_soon(s, memory, cfg, abs_tick(s)) is not False
     if recent_fail:
         return            # nowhere to farm a few days ago: asking every cooldown changes nothing
     # (a farm level gets one more slot than other levels: food comes first)
@@ -791,11 +802,17 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
     n = max(4, min(400, want - have - coming))
     action = {"type": "farm_plots", "tiles": n, "dig": dig}
     first = not has_farms(s)
-    if first:
+    # (0.115) seeds of underground crops alone: no plots under the sky, where nothing of them grows
+    under_only = first and not _fy.sky_fields(s, cfg)
+    if under_only or under_need:
+        from dig_keepers import founding
+        if founding(s):
+            return                               # no staircase yet: no floor and no level to lay them on
+    if first and not under_only:
         action["outside"] = True     # no farm at all: soil or grass under the sky will do until there's better
     if dig:
         action["style"] = layout_style(profile_from(traits, memory.culture or new_history()))
-    if under_need or (extra and extra_under and not first):
+    if under_need or under_only or (extra and extra_under and not first):
         # (0.105.23) the thirsty fort's extra tiles go where its brewable seeds grow (plump helmets: underground)
         action["underground"] = True     # (0.105.5) subterranean floor only: plump helmets don't grow under the sky
         action.pop("outside", None)
@@ -805,7 +822,7 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
         + (f" (+{coming} being dug)" if coming else "")
         + f" for a fort heading to {want} tiles: lay out {n} more on soil or muddy floor"
         + (", or dig a farm level in soil" if dig else "")
-        + (" (or on the surface: the fort has no farm)" if first and not under_need else "")
+        + (" (or on the surface: the fort has no farm)" if first and not under_need and not under_only else "")
         + (f" (underground: {under_seeds} seeds of underground crops and {under_tiles} underground tiles"
            + (", drink is short" if thirsty else "") + ")" if under_need else "")
         + (f" (drink is under its target: {extra} tiles more for the brewable crops)" if extra else ""),

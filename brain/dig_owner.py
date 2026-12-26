@@ -62,7 +62,7 @@ def bad_rock(dig: dict, waiting: list) -> bool:
 
 def cause(s: dict, cfg: dict, p: dict, moving: set) -> tuple[str, str]:
     """(cause, in words) of a level nobody digs now. moving: ids of levels that got a tile of late."""
-    from dig_keepers import fed
+    from dig_keepers import dig_fed
     from planner_slots import cut_off
     dig, lb = _d(p.get("dig")), _d(s.get("labor"))
     waiting = [str(w) for w in _l(dig.get("waiting"))]
@@ -85,7 +85,7 @@ def cause(s: dict, cfg: dict, p: dict, moving: set) -> tuple[str, str]:
         return "taken", f"{held} of its jobs are held by a dwarf who digs nothing"
     if any(q["id"] in moving or _int(_d(q.get("dig")).get("digging"), 0) for q in _open(s) if q["id"] != p["id"]):
         return "elsewhere", "the miners are digging another level"
-    if not fed(s, cfg):
+    if not dig_fed(s, cfg):
         return "food", "drink or meals are short: the miners brew, plant and cook"
     if not queued:
         return "no_job", "its tiles are designated, but DF has made no dig job of them"

@@ -51,7 +51,8 @@ def drink_rule(s, m):
 def _():
     s = fort()
     pop = int(s["dwarves"]["total"])
-    s["stocks"].update(prepared_meals=pop * CFG["meals_per_dwarf"], drink=500)
+    # (0.115: drink over its target; under it the ban has a reason of its own, tests/test_115_firststair_found.py)
+    s["stocks"].update(prepared_meals=pop * CFG["meals_per_dwarf"], drink=pop * 20)
     p = drink_rule(s, Memory())
     assert p and p[0].rule == "meal_drink" and p[0].action == {"type": "kitchen_drinks", "ban": True}, p
     # nobody wanting a good meal, good meals enough, or an older report: nothing asked
@@ -71,7 +72,7 @@ def _():
     s = fort()
     pop = int(s["dwarves"]["total"])
     target = pop * CFG["meals_per_dwarf"]
-    s["stocks"].update(prepared_meals=target - 1, drink=500)
+    s["stocks"].update(prepared_meals=target - 1, drink=pop * 20)
     assert not drink_rule(s, Memory())
     m = Memory()
     m.drink_cook_ban = True

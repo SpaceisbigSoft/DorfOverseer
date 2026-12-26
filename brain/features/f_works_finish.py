@@ -47,7 +47,7 @@ def _sec(s: dict, k: str) -> dict:
 
 def why_no_digging(s: dict, cfg: dict) -> str:
     """What keeps the miners from a work's tiles, as far as the report tells."""
-    from dig_keepers import fed
+    from dig_keepers import dig_fed
     lb, crew = _sec(s, "labor"), _sec(s, "dig_crew")
     if s.get("civ_alert") is True:
         return "the alarm keeps the miners in the shelter"
@@ -55,7 +55,7 @@ def why_no_digging(s: dict, cfg: dict) -> str:
         return "the fort has no pick a civilian may use"
     if lb.get("miners") == 0:
         return "nobody in the fort is a miner"
-    if not fed(s, cfg):
+    if not dig_fed(s, cfg):
         return "drink or meals are short: the miners brew, plant and cook"
     if _int(crew.get("reach")) == 0 and _int(crew.get("waiting")):
         return "no dig job is in the crew's reach"
