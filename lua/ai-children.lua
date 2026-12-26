@@ -76,6 +76,7 @@ local function due(d, li, people)
         live[key] = true
         if e and not there then d.kids[key], d.yours_kids[key], touched = nil, true, true
         elseif e and at ~= FREE.all then
+            if at and cat and cat <= at and not e.low then e.low, touched = true, true end      -- (let off with all the others, unhappy since)
             if cat and cat >= 3 and not e.better then e.better, touched = now, true
             elseif cat and cat <= 2 and e.better then e.better, touched = nil, true end
             if not at or not e.low or cat and cat >= 4 or e.better and (now < e.better or now - e.better >= BACK_DAYS * 1200) then table.insert(out.back, u.id) end

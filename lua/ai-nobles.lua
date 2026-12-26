@@ -82,7 +82,7 @@ function pick_holder(cands, military)
         -- (0.104.168, review) a squad's leader is never a mother of a baby, a
         -- patient, one of the hospitals' (or any location's) staff, nor the
         -- unhappy; one who wants to fight first
-        if not c.child and not (military and (c.mother or c.patient or c.staff or c.miserable or c.unhappy))
+        if not c.child and not (military and (c.mother or c.patient or c.staff or c.miserable or c.unhappy or c.digs))   -- (0.115: he'd lead a squad; the draft bars him too)
                 and not (c.away_post and (c.mother or c.patient or c.staff or c.hurt or c.digs or (c.offices or 0) > 0)) then   -- (0.105.0; hurt 0.105.24)
             local score = 0
             for i, lvl in ipairs(c.skills or {}) do score = score + (i == 1 and 2 or 1) * (lvl or 0) end
