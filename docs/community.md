@@ -52,7 +52,7 @@ Read 25 Dec 2026 (0.113 lane forums): 60 searches and pages, and the source of D
 
 | Claim | How sure | Us |
 |---|---|---|
-| A crossbow squad that also has a barracks drills there and hardly shoots ([guide](https://dwarffortresswiki.org/Advanced_marksdwarf_training_guide)); the range only ([thread](https://steamcommunity.com/app/975370/discussions/0/3757725080157724879)) | wiki, 1 player; another doubts his other advice | **contradicts `planner_military`: every squad got a barracks.** All 22 of our kept reports have crossbows in both; B's ten went 5.8 to 6.6 in 280 days. **Built** (`gear_bow_range_on`) |
+| A crossbow squad that also has a barracks drills there and hardly shoots ([guide](https://dwarffortresswiki.org/Advanced_marksdwarf_training_guide)); the range only ([thread](https://steamcommunity.com/app/975370/discussions/0/3757725080157724879)) | wiki, 1 player; another doubts his other advice | **contradicts `planner_military`: every squad got a barracks.** In all 22 kept reports (forts A and B) the crossbow squad has both; B's ten went 5.8 to 6.6 in 280 days. **Built** (`gear_bow_range_on`) |
 | One dwarf a target at a time (guide) | wiki | our two ranges a squad may be too few for ten |
 | A single stack of practice bolts kept them from shooting; mended by 53.01 (DFHack `fix/archery-practice`) | code | nothing to do on 53.17 |
 | Bolts out of bins, near the range (same thread, [another](https://steamcommunity.com/app/975370/discussions/0/6490302633976131444)) | 3 players | adds: we set no bins only for the defence pile |
@@ -107,7 +107,7 @@ Read 25 Dec 2026 (0.113 lane forums): 60 searches and pages, and the source of D
 
 | Tool | What it does | We lack |
 |---|---|---|
-| DFHack control panel | eleven repairs on by default: buckets, seeds, prayer, room owners, lost squads, instruments and more (code) | a look at whether they run in our forts |
+| DFHack control panel | thirteen repairs on by default: buckets, seeds, prayer, room owners, lost squads, instruments and more (code) | a look at whether they run in our forts |
 | `fix/stuck-squad` | a squad lost on the world map comes home with the next one out | nothing says that a missing squad needs another sent |
 | `preserve-rooms` | keeps the rooms of those away on raids and gives office rooms to the new holder | we re-give rooms after the fact |
 | `autotraining`, `idle-crafting`, `tailor` | needs met by turns | nothing (`planner_training`, both used) |
