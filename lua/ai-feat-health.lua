@@ -15,6 +15,7 @@ FEATURE = {
     sections = {
         bodies = of('ai-bodies', 'report'), wounded = of('ai-wounded', 'report'), mood_keep = of('ai-mood-keep', 'report'),
         minds_why = of('ai-minds-why', 'report'),      -- (0.111) what keeps the few unhappy for years
+        minds_moves = of('ai-minds-moves', 'report'),  -- (0.114) who rose or fell within a week, and what he felt
     },
     ensure = function() reqscript('ai-mood-keep').ensure() end,
 }

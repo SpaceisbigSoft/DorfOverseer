@@ -5,7 +5,7 @@
 -- add stress were none at all ("why": []). What was never read is what DF itself keeps about them: how long since
 -- anything good or bad moved them (time_without_eustress makes stress rise faster, time_without_distress fall faster),
 -- the memories they live through again, how hard they take things, and what weighed on them over a whole year.
---   section minds_why {list = {{id, name, stress, longterm, no_good_days, no_bad_days, hardened, facets, memories, year, good}}}
+--   section minds_why {list = {{id, name, stress, longterm, no_good_days, no_bad_days, hardened, facets, memories, year, good, relived}}}
 -- The WHY_MAX worst by long-term stress (of those unhappy or worse), once a game day.
 --@ module = true
 
@@ -52,17 +52,21 @@ function row(u)
         if v then out.facets = out.facets or {}; out.facets[k] = v end
     end
     -- the thoughts of a year, those lived through again apart
-    local since, up, down, again = U.abs_tick() - WHY_DAYS * 1200, {}, {}, 0
+    local since, up, down, again, back_bad = U.abs_tick() - WHY_DAYS * 1200, {}, {}, 0, {}
     for _, em in ipairs(read(function() return p.emotions end) or {}) do
         local when, d = read(function() return U.abs_tick(em.year, em.year_tick) end), divider(read(function() return em.type end))
         if when and when >= since and d and d ~= 0 then
             local name, v = thought(em), (num(read(function() return em.strength end)) or 0) / d
             local back = read(function() return em.flags.remembered_longterm or em.flags.remembered_shortterm or em.flags.remembered_reflected_on end) == true
-            if back then again = again + 1; name = name .. ' (remembered)' end
+            if back then
+                -- (0.114) most stand there with strength 0 and fell out of `year`: counted by name
+                if d > 0 then back_bad[name] = (back_bad[name] or 0) + 1 end
+                again = again + 1; name = name .. ' (remembered)'
+            end
             if v > 0 then up[name] = (up[name] or 0) + v elseif v < 0 then down[name] = (down[name] or 0) - v end
         end
     end
-    out.year, out.good, out.remembered = top(up, WHY_TOP), top(down, 3), again
+    out.year, out.good, out.remembered, out.relived = top(up, WHY_TOP), top(down, 3), again, top(back_bad, WHY_TOP)
     -- the bad memories he carries: each may come back for years
     local mem = {}
     local function carry(m)
