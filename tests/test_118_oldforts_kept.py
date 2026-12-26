@@ -38,10 +38,10 @@ def levels(rows):
     return {p.id: p for p in d.list.values()}, list(d.old_areas.values()), R
 
 
-@test("levels: thirty given up after twenty finished: the twenty stay, and the ten given up last")
+@test("levels: thirty given up after twenty finished: the twenty stay, and the twenty given up last")
 def _():
     got, old, _r = levels([{}] * 20 + [{"phase": "cancelled"}] * 30)
-    assert set(range(1, 21)) <= set(got) and set(range(41, 51)) <= set(got) and len(got) == 30 and len(old) == 20, sorted(got)
+    assert set(range(1, 21)) <= set(got) and set(range(31, 51)) <= set(got) and len(got) == 40 and len(old) == 10, sorted(got)
     got, old, _r = levels([{}] * 45)
     assert sorted(got) == list(range(26, 46)) and len(old) == 25
 
@@ -49,8 +49,8 @@ def _():
 @test("levels: the newest royal suite stays among eighty later levels; an older one, or one given up, goes")
 def _():
     royal = {"kind": "suites", "summary": {"royal": True}}
-    got, _old, _r = levels([royal, royal, dict(royal, phase="cancelled")] + [{}] * 80 + [{"phase": "cancelled"}] * 10)
-    assert 2 in got and 1 not in got and 3 not in got and len(got) == 31, sorted(got)
+    got, _old, _r = levels([royal, royal, dict(royal, phase="cancelled")] + [{}] * 80 + [{"phase": "cancelled"}] * 20)
+    assert 2 in got and 1 not in got and 3 not in got and len(got) == 41, sorted(got)
 
 
 @test("piles: those of a storage level long off the list are still the AI's own, one of nobody's still is not")

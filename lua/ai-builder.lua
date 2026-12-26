@@ -61,7 +61,8 @@ function elevation_offset()
 end
 function ez(z) return z + OFFSET end
 KEEP_CLOSED_PROJECTS = 20  -- finished projects kept in the save
-KEEP_GIVEN_UP = 10         -- (0.118) ...and cancelled ones, counted apart
+KEEP_GIVEN_UP = 20         -- (0.118) ...and cancelled ones, counted apart (as many: a spot out of reach is barred, and a landmark
+                           -- taken up again, only while its level is on the list)
 
 ---------------------------------------------------------------------------
 -- Map access. Everything that reads the game map goes through these few

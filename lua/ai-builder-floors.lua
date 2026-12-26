@@ -497,7 +497,21 @@ local function on_floor(c, stair, z, extend, floor, is_new)
     if not okc or type(claims) ~= 'table' then claims = {} end
     local env = floor_env(floor, stair, z, c.data, c.reserved, claims, c.deadline)
     -- (0.118 6.4) places let go whose rock is whole: taken again before new hall is dug
-    if hint.lasting and M.plan.reclaim and M.plan.reclaim(floor, now_tick(), function(x, y) return env.open(x, y) == 'rock' end) > 0 then
+    -- (0.118b) but not where a level was given up as out of reach: start_project's bar (UNREACHED_YEARS) is not asked of the
+    -- floor's own ground (own_area), only its dead places kept the next level off it
+    local barred = {}
+    for _, p in ipairs(type(c.data) == 'table' and type(c.data.list) == 'table' and c.data.list or {}) do
+        local a = p.unreached and p.z == z and tonumber(p.cancelled_year)
+            and df.global.cur_year - p.cancelled_year < (UNREACHED_YEARS or 5) and p.area
+        if type(a) == 'table' then table.insert(barred, a) end
+    end
+    local function whole(x, y)
+        for _, a in ipairs(barred) do
+            if sx + x >= a.x1 and sx + x <= a.x2 and sy + y >= a.y1 and sy + y <= a.y2 then return false end
+        end
+        return env.open(x, y) == 'rock'
+    end
+    if hint.lasting and M.plan.reclaim and M.plan.reclaim(floor, now_tick(), whole) > 0 then
         claims = M.plan.claims(floor)
         env = floor_env(floor, stair, z, c.data, c.reserved, claims, c.deadline)
     end
