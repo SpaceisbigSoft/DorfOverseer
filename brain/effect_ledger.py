@@ -73,7 +73,8 @@ SAVE_S = 120              # (0.111: 600) a run that ended within ten minutes of 
 # (0.111) one setting, one last word: the action, and the fields that say whose setting it is
 SUBJECT = {"hall_crew": (), "dig_crew": (), "bench_crew": (), "civ_alert": (), "alarm_watch": (), "squad_routine": ("squad_id",),
            "kitchen_skill": (), "smooth_tidy": (), "set_population_cap": (), "mission_opts": (), "social_places": (),
-           "stores_fields": (), "weather_burrow": (), "seal_keep": (), "well_shaft": ("project_id",)}
+           "stores_fields": (), "weather_burrow": (), "seal_keep": (), "well_shaft": ("project_id",),
+           "trade_terms": ()}        # (0.113) told anew each day a caravan is about
 DID_DAYS = 120            # what the AI itself did to the orders, the thirsty and the bodies, remembered so long
 FULL_DAYS = 28
 OLD_DAYS = 7              # so long at least a check waits for a section that is read anew
@@ -334,6 +335,8 @@ def _count(a: dict, r: dict) -> int:
     for k in ("removed", "added"):
         if isinstance(r.get(k), list):
             return len(r[k])
+    if isinstance(r.get("marked"), int) and not isinstance(r["marked"], bool):
+        return r["marked"]
     n = a.get("count")
     return n if isinstance(n, int) and not isinstance(n, bool) else 1
 

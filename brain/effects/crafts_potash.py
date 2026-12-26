@@ -27,7 +27,8 @@ TITLE = "Potash on a small field"
 EFFECTS = [
     {"action": "work_order", "when": lambda a, r: a.get("recipe") == "make_potash", "what": "potash in store", "within_days": 28,
      "check": _more("potash_watch", "potash")},
-    {"action": "potash_done", "what": "the field was fed", "within_days": 2, "check": _more("potash_watch", "fed")},
+    # (0.113) an answer that says nothing was fed promises nothing: the field only stops asking
+    {"action": "potash_done", "what": "the field was fed", "within_days": 2, "when": lambda a, r: r.get("fed") is True, "check": _more("potash_watch", "fed")},
 ]
 MEASURES = [{"name": "fields fed with potash so far", "read": lambda r: _num_at(r, "potash_watch", "fed"), "good": ">= 1", "over": "last"}]
 DONE = "one field fertilized once"

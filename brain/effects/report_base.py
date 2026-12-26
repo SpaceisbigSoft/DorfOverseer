@@ -69,6 +69,9 @@ def _made(before, now, a, r):
 
 
 def _sheltered(before, now, a, r):
+    if isinstance(a.get("station"), dict):                     # (0.113) posted between the danger and the shelter, not in it
+        men = [q for q in (row(now, "military.squads", "id", i) for i in a.get("squads") or []) if q and q.get("members")]
+        return all(q.get("ai_orders") or q.get("orders") for q in men) if men else None
     got = [row(now, "hunt.squads", "id", i) for i in a.get("squads") or []]
     return None if not got or None in got else all(q.get("sheltering") for q in got if q)
 
@@ -236,6 +239,7 @@ def _lids(before, now, a, r):
 def _rot(before, now, a, r):
     """What was marked has been carried off: the heap of marked things is smaller than right after the marking."""
     b, n, k = num(before, "disposal.marked_dump"), num(now, "disposal.marked_dump"), r.get("marked")
+    k = a["count"] if isinstance(k, int) and isinstance(a.get("count"), int) else k          # (0.113) all marked since, a body a day in B y257
     n = None if n is None else n + since(now, "crumbled")           # (0.111) crumbled or let off the list is not carried off
     return None if b is None or n is None or not isinstance(k, int) else n < b + k and n <= max(b, k)
 
@@ -282,7 +286,7 @@ def _dig_moves(before, now, a, r):
 
 def _finished(before, now, a, r):
     q = row(now, "registry", "id", a.get("project_id"))
-    return None if not q else q.get("phase") == "done"
+    return None if not q else q.get("phase") in ("done", r.get("phase") or "done")       # (0.113) or engraved from now on, as the answer said
 
 
 def _sent(before, now, a, r):
@@ -322,13 +326,14 @@ EFFECTS = [
     _e("squad_fill", "the squad has more men", 3, _filled, D),
     _e("squad_trim", "fewer dwarves are soldiers", 3, _trimmed, D),
     _e("squad_release", "fewer dwarves are soldiers", 3, _trimmed, S),
-    _e("squad_station", "the squad has its order", 1, _stationed, D, hold_days=0),
+    _e("squad_station", "the squad has its order", 1, _stationed, D, hold_days=0,
+       when=lambda a, r: a.get("what") != "the muster"),        # (0.113) that one lasts 16 seconds: muster_111 has the word on it
     _e("squad_routine", "the squad keeps the routine", 2, _routine, D),
     _e("squad_barracks", "the squad has that room as its barracks", 3, _barracks, D),
     _e("gear_barracks_move", "the squad has that room as its barracks", 3, _barracks, D),
     _e("gear_drill_zone", "the squad has that room as its barracks", 3, _barracks, D),
     _e("make_squad", "the squad has two men or more", 14, _made, D),
-    _e("shelter_squads", "the squads are inside", 2, _sheltered, D, hold_days=0),
+    _e("shelter_squads", "the squads are inside, or at their post", 2, _sheltered, D, hold_days=0),
     _e("hunt_send", "the hunt is on", 2, _hunting, D, hold_days=0),
     _e("assign_kit", "more armour is worn", 14, _kit, D, hold_days=0),
     _e("assign_weapons", "more soldiers hold a weapon", 14, up("military.gear.held.armed", "military.gear.on_duty"), D, hold_days=0),
@@ -358,7 +363,7 @@ EFFECTS = [
     _e("well_shaft", "the lids are as asked", 7, _lids, S, hold_days=0),
     _e("water_zone", "a water zone is there", 2, lambda b, n, a, r: None if num(n, "thirst.water_zones") is None else num(n, "thirst.water_zones") > 0, S),
     _e("clear_miasma", "what was marked is carried off", 14, _rot, S, hold_days=0, when=_marked),
-    _e("mark_dump", "what was marked is carried off", 14, _rot, S, hold_days=0, when=_marked),
+    _e("mark_dump", "what was marked is carried off", 14, _rot, S, hold_days=0, when=_marked, adds=True),
     _e("entomb_dead", "fewer dead lie unburied", 14, down("dead.unburied"), S, hold_days=0),
     _e("coffins_anywhere", "another coffin stands", 28, up("buildings.other.Coffin"), S, hold_days=0),
     _e("were_vault", "another vault stands", 56, up("threats.were.were_cells.built"), S, hold_days=0),
@@ -373,11 +378,12 @@ EFFECTS = [
     _e("assign_labor", "more dwarves do that work, and keep it", 3, _hands, S, hold_days=7, when=lambda a, r: bool(r.get("assigned"))),
     _e("prioritize_dig", "its tiles are being dug", 14, _dig_moves, W, hold_days=0),
     _e("start_project", "its tiles are being dug", 28, _dig_moves, W, hold_days=0),
-    _e("finish_project", "the level is done", 3, _finished, W),
+    _e("finish_project", "the level is built: done, or only engraved now", 3, _finished, W),
     _e("call_migrants", "more dwarves live here", 112, up("dwarves.total"), S, hold_days=0),
     _e("send_mission", "the mission went off", 2, _sent, W, hold_days=0),
     _e("set_population_cap", "the cap is as asked", 2, _capped, W, hold_days=0),
-    _e("work_order", "the order is being worked", 14, _worked, W, hold_days=0),
+    _e("work_order", "the order is being worked", 14, _worked, W, hold_days=0,
+       when=lambda a, r: a.get("recipe") != "encrust_goods"),   # (0.113) DF never counts such an order down: orders_3_1 reads the gems
 ]
 
 
