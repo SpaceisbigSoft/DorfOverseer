@@ -352,9 +352,11 @@ function extra_goods(dep, usable, strict)
     local value = dfhack.items.getValue
     if (TERMS.meals or 0) > 0 and not strict then
         local list = {}
+        -- (0.114) the dearest first, wherever they stood: the refuge's and a cell's own went to the depot too
+        local okk, kept = pcall(function() return reqscript('ai-store-watch').keeper() end)
         for _, it in ipairs(df.global.world.items.other.FOOD or {}) do
             local ok, yes = pcall(usable, it)
-            if ok and yes then table.insert(list, it) end
+            if ok and yes and not (okk and kept(it)) then table.insert(list, it) end
         end
         table.sort(list, function(a, b) return value(a) > value(b) end)
         take('meals', list, stack)

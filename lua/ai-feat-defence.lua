@@ -10,10 +10,12 @@ PART_VERSION = '0.110.0'
 local function W() return reqscript('ai-defence-works') end
 local function A() return reqscript('ai-defence-audit') end
 local function BR() return reqscript('ai-defence-breach') end
+local function ST() return reqscript('ai-store-watch') end      -- (0.114) what comes into the refuge's and the cells' piles, what goes
 
 local function ensure()
     W().watch_ensure()
     BR().ensure()
+    pcall(function() ST().ensure() end)
 end
 
 FEATURE = {
@@ -45,9 +47,11 @@ FEATURE = {
         out.army = ok and army or {ok = false}
         local okt, t = pcall(function() return A().traps_report() end)
         out.traps = okt and t or {error = tostring(t):sub(1, 120)}
+        local oks, st = pcall(function() return ST().report() end)
+        out.stores = oks and st or {error = tostring(st):sub(1, 120)}
         return out
     end},
-    on_load = function() W().unload(); BR().unload(); ensure() end,
-    on_unload = function() W().unload(); BR().unload() end,
+    on_load = function() W().unload(); BR().unload(); pcall(function() ST().unload(true) end); ensure() end,
+    on_unload = function() W().unload(); BR().unload(); pcall(function() ST().unload() end) end,
     ensure = ensure,
 }

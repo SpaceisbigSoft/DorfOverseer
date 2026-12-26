@@ -306,7 +306,10 @@ function fill(w, rows, dry, class)
                             local j, why = true, nil
                             if not dry then j, why = FILL.order(s.it, free[made + 1]) end
                             if not j then bad = why break end
-                            if not dry then table.insert(first, j) end
+                            if not dry then
+                                table.insert(first, j)
+                                try(function() reqscript('ai-store-watch').ordered(b, s.it, j, r.kind, s.units) end)   -- (0.114) followed till it comes
+                            end
                             made, lack, spare = made + 1, lack - s.units, spare - s.units
                         end
                     end

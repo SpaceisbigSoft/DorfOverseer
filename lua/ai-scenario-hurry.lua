@@ -156,7 +156,10 @@ end
 function GAME.pile(name)
     for _, b in ipairs(df.global.world.buildings.other.STOCKPILE) do if tostring(b.name) == name then return b end end
 end
-function GAME.carry(it, at) return dfhack.items.moveToGround(it, xyz2pos(at.x, at.y, at.z)) end
+function GAME.carry(it, at)
+    try(function() reqscript('ai-store-watch').hand(it) end)              -- (0.114: told apart from what the haulers bring)
+    return dfhack.items.moveToGround(it, xyz2pos(at.x, at.y, at.z))
+end
 function stores(dry)
     local out, w = {ok = true, what = 'hurry', dug = 0, built = 0, carried = 0, left = 0, removed = {}, dry_run = dry or nil}, GAME.refuge()
     if not w then out.wait = 'the refuge does not stand yet' return out end

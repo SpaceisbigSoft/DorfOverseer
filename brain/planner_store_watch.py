@@ -1,0 +1,65 @@
+"""(0.114) The stores kept for bad days, said once a game day: what came into the refuge's and the cells' piles, what went out
+of them and why, and what became of each load the AI ordered there (the books: lua/ai-store-watch.lua, `defence.stores`).
+
+The fourth game's refuge lost 42 drinks between two days and the log could not say to whom. Words only: nothing is ordered here.
+"""
+from __future__ import annotations
+
+from digest import _d, _l, game_text
+from util import int_or_none as _int
+
+__all__ = ["stores_rule", "day_words"]
+
+SAID_MAX = 8                 # piles kept in mind
+UNIT = {"DRINK": "drink", "FOOD": "meals"}
+CAME = {"ordered": "by loads ordered", "own": "by the game's own hauling", "hand": "by the bench's hand"}
+OUT = {"drunk": "drunk there", "eaten": "eaten there", "pile": "carried to another pile", "trade": "taken to the depot",
+       "kitchen": "taken by the kitchen", "flasks": "into flasks", "provisions": "as soldiers' provisions", "patients": "for patients",
+       "location": "taken to a tavern or another place", "dump": "to the dump", "forbidden": "forbidden", "rotten": "rotten", "floor": "left on the floor elsewhere"}
+
+
+def _parts(t, words: dict) -> str:
+    rows = sorted(((n, k) for k, n in _d(t).items() if (_int(n) or 0) > 0), key=lambda r: (-r[0], str(r[1])))
+    return ", ".join(f"{n} {words.get(k) or game_text(str(k), 40)}" for n, k in rows)
+
+
+def _names(t) -> str:
+    return ", ".join(f"{game_text(str(k), 40)} {n}" for n, k in sorted(((n, k) for k, n in _d(t).items() if _int(n)), key=lambda r: (-r[0], str(r[1])))[:3])
+
+
+def day_words(row: dict) -> str:
+    """The last whole day of a pile in one line; "" when nothing moved."""
+    d = _d(row.get("last"))
+    start, end = _int(d.get("start")), _int(_d(row.get("today")).get("start"))
+    came, out, lost = _parts(d.get("came"), CAME), _parts(d.get("out"), OUT), _parts(d.get("lost"), {})
+    if start is None or end is None or not (came or out or lost or _int(d.get("arrived"))):
+        return ""
+    said = [f"{game_text(str(row.get('pile')), 40)}: {start} to {end} {UNIT.get(row.get('kind'), 'units')} in a day"]
+    if came:
+        said.append("came " + came)
+    if out:
+        more = [w for w in (f"to {_names(d.get('to'))}" if _d(d.get("to")) else "", f"by {_names(d.get('by'))}" if _d(d.get("by")) else "",
+                            f"{d['back']} of it back to the pile that still claimed the barrel" if _int(d.get("back")) else "",
+                            f"{d['alarm']} of it under the alarm" if _int(d.get("alarm")) else "",
+                            f"{d['unseen']} with nobody seen taking it" if _int(d.get("unseen")) else "") if w]
+        said.append("went " + out + (f" ({'; '.join(more)})" if more else ""))
+    if _int(d.get("asked")) or _int(d.get("arrived")) or lost:
+        said.append(f"loads: {_int(d.get('asked')) or 0} ordered, {_int(d.get('arrived')) or 0} came" + (f", lost: {lost}" if lost else ""))
+    return "; ".join(said)
+
+
+def stores_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    rows = [r for r in _l(_d(_d(s.get("defence")).get("stores")).get("rows")) if isinstance(r, dict)]
+    if not rows:
+        return
+    told = ctx.memory.ext.setdefault("defence", {}).setdefault("stores_told", {})
+    for r in rows[:SAID_MAX]:
+        day, key = _int(_d(r.get("last")).get("day")), str(r.get("id"))
+        if day is None or told.get(key) == day:
+            continue
+        told[key] = day
+        words = day_words(r)
+        if words:
+            notes.append(words)
+    for key in [k for k in told if k not in {str(r.get("id")) for r in rows}]:
+        del told[key]
