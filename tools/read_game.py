@@ -262,7 +262,10 @@ def results(folder: Path | None, missing: list) -> dict:
     if folder is None:
         missing.append("no results folder given: no verdicts, only what the runs' own logs say")
         return out
-    for n in RESULTS:
+    # (0.117) a game with files of its own (the ninth: leaks/, cavern.json ...) and none of these was never asked for them
+    old = any((folder / n).exists() for n in RESULTS[:-1]) or list(folder.glob("found-*.json"))
+    own = not old and any(not p.name.startswith("game-read") for p in folder.rglob("*.json"))
+    for n in RESULTS[-1:] if own else RESULTS:
         if not (folder / n).exists() and not (n == "found.json" and list(folder.glob("found-*.json"))):      # (0.115 on: a file a fort type)
             missing.append(f"{n}: not in the results folder (not played, or stopped before)")
     if (folder / "hatch").is_dir() and not list((folder / "hatch").rglob("*.json")):
