@@ -26,23 +26,27 @@ def head(name):
     return names
 
 
-def table(army, rec, low=0, **kw):
+def table(army, rec, low=0, cfg=CFG, **kw):
     s = {"date": {"year": 250, "tick": 1000}, "dwarves": {"total": 99, "adults": 95, "stress": {"miserable": low}},
          "military": {"soldiers": army, "soldiers_all": army}, "society": {"recreation": rec},
          "needs": {"needs": {"BeWithFriends": {"badly": 60, "badly_soldiers": 20}}, "stressed": []}}
     p = [Proposal("recreation", {"type": "recreation", "max": 8, "days": 28, **kw}, "r", 4)]
-    FF._table(s, SimpleNamespace(cfg=CFG, memory=SimpleNamespace(ext={})), p, [])
+    FF._table(s, SimpleNamespace(cfg=cfg, memory=SimpleNamespace(ext={})), p, [])
     return p[0].action if p else None
 
 
 @test("more are in for friends than the work can spare: the burrow is told how many may stay, also when none is asked for")
 def _():
     six = {"members": 6, "for_friends": 6}
-    a = table(50, six, friends=6, friend_days=7)
-    assert a["friends"] == a["friends_most"] == 2, a
+    # (0.114: the workers' share goes by the fort's type: 50% with the sliders in the middle, 47 of the 95 may be soldiers or
+    # with friends; 45%, so 52 of them, with that switched off)
+    flat = dict(CFG, gear_floor_by_type_on=False)
+    for army, cfg in ((45, CFG), (50, flat)):
+        a = table(army, six, cfg=cfg, friends=6, friend_days=7)
+        assert a["friends"] == a["friends_most"] == 2, (army, a)
     a = table(66, six, friends=6, friend_days=7, circle=True)
     assert a["friends_most"] == 0 and "friends" not in a and a["near"] is True and "circle" not in a, a      # judged as they go
-    assert table(50, six)["friends_most"] == 2 and "friends_most" not in table(30, six, friends=6)
+    assert table(45, six)["friends_most"] == table(50, six, cfg=flat)["friends_most"] == 2 and "friends_most" not in table(30, six, friends=6)
     a = table(66, {"members": 0}, low=1, friends=6, friend_days=7, circle=True)                              # none in: no table laid
     assert "near" not in a and "circle" not in a and "friends" not in a, a
     assert table(66, {"members": 0}, low=1, friends=6, soldiers=3, circle=True)["near"] is True

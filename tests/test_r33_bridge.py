@@ -349,8 +349,10 @@ RESTRICT = r"""
 local env, H, n, r = ...
 local tiles = 0
 H.dfhack.maps = {getTileSize = function() return 200, 200, 200 end,
-  getTileFlags = function(p) tiles = tiles + 1; return {flow_size = (p.x == 98 and p.y == 88) and 7 or 0,
-                                                         liquid_type = false, traffic = 0} end,
+  getTileFlags = function(x, y, z)          -- (as DFHack: a position, or since 0.114 x, y, z)
+    if type(x) == 'table' then x, y, z = x.x, x.y, x.z end
+    assert(x and y and z); tiles = tiles + 1
+    return {flow_size = (x == 98 and y == 88) and 7 or 0, liquid_type = false, traffic = 0} end,
   getTileType = function() return 1 end}
 H.df.tiletype = {attrs = {[1] = {material = 0}}}
 H.df.tiletype_material = {FROZEN_LIQUID = 9}

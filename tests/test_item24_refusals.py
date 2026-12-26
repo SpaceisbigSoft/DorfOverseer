@@ -162,7 +162,7 @@ def _():
 @test("item24 food_store: the report says `room` for every kitchen and still, a pile near or not")
 def _():
     t = lua("ai-food-store.lua")
-    i = t.index("local okr, r = pcall(inside_rect, box_of(b), SIDE_MIN, SIDE_MIN, REACH)")
+    i = t.index("local okr, r = pcall(inside_rect, box_of(b), SIDE_MIN, SIDE_MIN, REACH, known)")      # (0.114: known)
     assert "if not d or d > REACH then" not in t[i - 400:i], t[i - 400:i]
 
 
