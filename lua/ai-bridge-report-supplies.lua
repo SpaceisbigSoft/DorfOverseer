@@ -616,6 +616,22 @@ function get_supplies()
             end
         end
         out.sand_layers = names
+        -- (0.118) a map can lie over several biomes, and only the one a dwarf stands in is read above: the sand of the
+        -- others is said apart (nothing acts on it: the sand zone looks 40 tiles round the fort)
+        local far, W = {}, df.global.world.map
+        for i = 1, 5, 2 do for k = 1, 5, 2 do
+            local x, y = dfhack.maps.getTileBiomeRgn(W.x_count * i // 6, W.y_count * k // 6, p.z)
+            local reg = x and dfhack.maps.getRegionBiome(x, y)
+            local b = reg and df.world_geo_biome.find(reg.geo_index)
+            for _, layer in ipairs(b and b.layers or {}) do
+                local inorg = df.global.world.raws.inorganics.all[layer.mat_index]
+                if inorg and inorg.flags.SOIL_SAND and not seen[inorg.id] then
+                    seen[inorg.id] = true
+                    table.insert(far, (inorg.id:lower():gsub('_', ' ')))
+                end
+            end
+        end end
+        if #far > 0 then out.sand_elsewhere = far end
     end)
     -- the soap chain: lye (in buckets), tallow and fat (globs)
     local function each_any(list_name, fn)

@@ -28,5 +28,6 @@ SWITCH = "crafts_porcelain_on"
 TITLE = "Porcelain"
 EFFECTS = [{"action": "work_order", "when": lambda a, r: a.get("recipe") in ('clay_statue', 'clay_pot'),
             "what": "more porcelain in the fort", "within_days": 28, "check": more}]
-MEASURES = [{"name": "porcelain in the fort", "read": made, "good": ">= 1", "over": "last"}]
+MEASURES = [{"name": "porcelain in the fort", "read": made, "good": ">= 1", "over": "last"},
+            {"name": "porcelain standing or holding something", "read": lambda r: _num_at(r, "crafts_watch", "porcelain_used"), "good": ">= 1", "over": "last"}]
 DONE = "porcelain made and placed or sold once"

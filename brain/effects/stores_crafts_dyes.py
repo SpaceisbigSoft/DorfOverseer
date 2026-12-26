@@ -28,5 +28,6 @@ SWITCH = "crafts_dyes_on"
 TITLE = "Dyed cloth"
 EFFECTS = [{"action": "work_order", "when": lambda a, r: a.get("recipe") in ('dye_cloth',),
             "what": "more dyed cloth", "within_days": 28, "check": more}]
-MEASURES = [{"name": "dyes in the fort", "read": made, "good": ">= 1", "over": "last"}]
+MEASURES = [{"name": "dyes in the fort", "read": made, "good": ">= 1", "over": "last"},
+            {"name": "dyed clothes worn", "read": lambda r: _num_at(r, "crafts_watch", "dyed_worn"), "good": ">= 1", "over": "last"}]
 DONE = "dyed cloth made once"

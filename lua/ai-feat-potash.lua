@@ -2,12 +2,16 @@
 -- potash a season, and each stack harvested there may then hold up to four plants more. The plot's own
 -- flag ("fertilize every season") has a planter do it; it is taken off again once the potash is in, so
 -- no field goes on asking. The rules are in brain/planner_potash.py.
+-- (0.118) DF acts on that flag when a season BEGINS, never in the middle of one. It came off 28 days after it was
+-- asked, before any season had turned: asked on days 168 and 175 of the year, off on 197 and 203, unfed both times
+-- (games 7 and 8). Now it stays till some days into the next season.
 --@module = true
 PART_VERSION = '0.110.0'
 
 local U = reqscript('ai-util')
 KEY = 'ai-overseer/potash-field'         -- {id, tick, n, seen}: the plot asked for, and that it was fed
-WAIT_TICKS = 28 * 1200                   -- a plot nobody fed in this long: the flag comes off
+SEASON = 84 * 1200
+WAIT_TICKS = 21 * 1200                   -- a plot nobody fed so long into the season after: the flag comes off
 
 local function book()
     local d = U.site_get(KEY, {})
@@ -49,17 +53,32 @@ function feed(a)
     return {ok = true, dry_run = a.dry_run or nil, plot = b.id, need = need}
 end
 
--- The flag taken off the AI's own plot: it is fed, or nobody came in WAIT_TICKS.
+-- Till when a plot asked for at this tick may ask: WAIT_TICKS into the season after.
+function till(tick) return ((tick or 0) // SEASON + 1) * SEASON + WAIT_TICKS end
+
+-- All of its potash is in (DF: fertilize_needed), or some of it: enough, some
+local function fed_of(b)
+    if not b then return false, false end
+    local n = b.current_fertilization
+    return n > 0 and n >= (b.max_fertilization or 0), n > 0
+end
+
+-- The flag taken off the AI's own plot: it is fed, or nobody came till the time was up.
 function done(a)
     local d = book()
     local b = plot(d.id)
     if not d.id then return {ok = false, rejected = true, error = 'no plot is asked for'} end
-    local fed = b ~= nil and b.current_fertilization > 0
+    local _, fed = fed_of(b)
     if a.dry_run ~= true then
         if b then b.farm_flags.seasonal_fertilize = false end
         U.site_put(KEY, {n = (d.n or 0) + (fed and 1 or 0)})
     end
-    return {ok = true, dry_run = a.dry_run or nil, fed = fed}
+    local out = {ok = true, dry_run = a.dry_run or nil, fed = fed, plot = d.id, potash = bars()}
+    if b and not fed then         -- (0.118) what there is to say why: the season DF last tried in, the crop of this one
+        pcall(function() out.tried = b.last_season end)
+        pcall(function() out.crop = b.plant_id[df.global.cur_season] end)
+    end
+    return out
 end
 
 function report()
@@ -67,7 +86,9 @@ function report()
     local b, now = plot(d.id), U.now_tick(0)
     local out = {potash = bars(), fed = d.n or 0, plot = d.id}
     if d.id then
-        out.done = b == nil or b.current_fertilization > 0 or now < (d.tick or 0) or now - (d.tick or 0) > WAIT_TICKS or nil
+        local all, some = fed_of(b)
+        out.got = some or nil
+        out.done = b == nil or all or now < (d.tick or 0) or now > till(d.tick) or nil
     end
     return out
 end

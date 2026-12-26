@@ -696,7 +696,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "zoo_training": lambda f: {"zone": True}, "zoo_show": lambda f: {},
     "bees_place": lambda f: {"max": 2}, "bees_tend": lambda f: {"safe": True},
     "potash_feed": lambda f: {"plot": f.building}, "potash_done": lambda f: {},
-    "cart_step": lambda f: {}, "cart_stop": lambda f: {},
+    "cart_step": lambda f: {}, "cart_stop": lambda f: {}, "cart_told": lambda f: {},
     "farms_free_hands": lambda f: {},
     "stress_release": lambda f: {"unit_id": f.unit},
     "captain_relief": lambda f: {"unit_id": f.unit, "skill": 0},
