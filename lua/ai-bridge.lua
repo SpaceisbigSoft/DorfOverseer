@@ -304,6 +304,7 @@ BRIDGE_MODULES = {
     'ai-memorials',   -- (item7) memorial slab orders that never end taken off, the ghosts' first
     'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
     'ai-watches',   -- (0.114) every timer of the game's side on one list: what a look costs, one reading for all in it, its errors told once
+    'ai-swim',   -- (0.116) a danger in the water: does a shore of it lie on the dwarves' walk
     'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
     'ai-scenario-firsts',   -- (0.109) the bench's raw goods on a marked copy, and the names the AI gave
     'ai-scenario-dangers', 'ai-scenario-scenes', 'ai-scenario-hatch', 'ai-scenario-reach', 'ai-scenario-how', 'ai-scenario-hurry',   -- (0.110) the gauntlet's dangers, and how each was met

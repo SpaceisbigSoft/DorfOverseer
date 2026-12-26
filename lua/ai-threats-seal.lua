@@ -829,6 +829,8 @@ function seal_watch_danger(plan)
                 local b = {great = true, flier = (okfl and fl) and true or false, id = u.id}
                 local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(u.pos.x, u.pos.y, u.pos.z))
                 b.reach = (okg and g and g ~= 0 and citizens_groups()[g] == true) and true or false
+                -- (0.116) in a lake whose shore the dwarves walk: as if it stood on it
+                if okg and g == 0 and not b.flier then pcall(function() b.reach = reqscript('ai-swim').lands(u, citizens_groups()) == true end) end
                 -- (r140 G7) the plan's own beast counts whatever its walk group says:
                 -- the seal's lock is what parts it from the dwarves (D, 29 Nov: door
                 -- 919 read unlocked with the watcher on, the beast "out of reach")

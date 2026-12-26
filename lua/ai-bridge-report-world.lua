@@ -15,6 +15,13 @@ local utils = require('utils')
 local inc, TICKS_PER_DAY = REPORT_PART_LOCALS.inc, REPORT_PART_LOCALS.TICKS_PER_DAY
 local layer_at, citizen_positions, nearest = REPORT_PART_LOCALS.layer_at, REPORT_PART_LOCALS.citizen_positions, REPORT_PART_LOCALS.nearest
 
+-- (0.116) on the dwarves' walk, or in water with a shore on it (ai-swim): deep water has no walk area
+local function by_foot_or_water(u, g, groups, great)
+    if g ~= 0 then return groups[g] == true end
+    local ok, v = pcall(function() return reqscript('ai-swim').reaches(u, g, groups, great) end)
+    return ok and v == true
+end
+
 ---------------------------------------------------------------------------
 -- Hazards (phase 11): fire and clouds near the dwarves, dwarves standing in
 -- deep water or magma, citizens gone berserk, and invaders caught in cages.
@@ -418,7 +425,7 @@ function get_deep()
                     local g = dfhack.maps.getWalkableGroup(pos)
                     table.insert(out.dangers, {id = u.id, name = txt(dfhack.units.getReadableName(u)), kind = kind,
                                                layer = layer_at(pos, layers),
-                                               can_reach_dwarves = (g ~= 0) and (groups[g] == true) or nil,
+                                               can_reach_dwarves = by_foot_or_water(u, g, groups, true) or nil,
                                                caged = (u.flags1.caged or u.flags1.chained) or nil})
                 end
             else
@@ -434,7 +441,7 @@ function get_deep()
                     out.unseen = out.unseen or {}
                     table.insert(out.unseen, {id = u.id, name = txt(dfhack.units.getReadableName(u)), kind = kind,
                                               layer = layer_at(pos, layers),
-                                              can_reach_dwarves = (g ~= 0) and (groups[g] == true) or nil,
+                                              can_reach_dwarves = by_foot_or_water(u, g, groups, true) or nil,
                                               flier = (okf and fl) and true or nil})
                 end
             end
@@ -517,7 +524,8 @@ function get_others_on_map()
                 -- ignore climbing, swimming and building destroyers, and only
                 -- update while the game is unpaused. Not a guarantee of safety.
                 local reach = nil
-                if group ~= 0 then reach = cit_groups[group] == true end
+                if group ~= 0 then reach = cit_groups[group] == true
+                elseif by_foot_or_water(u, group, cit_groups, dfhack.units.isGreatDanger(u)) then reach = true end
                 local flier = can_fly(u)
                 local dist, dz = nearest(pos, cit_pos)
                 if reach then

@@ -11,9 +11,16 @@
 -- the buildings met are read anew each time: one of them changed, and it is flooded again at once. (0.115 review) So is every
 -- tile that ended it (rock, a ceiling, dry floor): a miner's breach is known at the next look. One that flies goes over
 -- ledges too, from whatever it stands on; the search ends at the fort's own area.
+--
+--   swim_reach(id, pos, home)  (0.116) one that walks AND swims: over its own ground, into water, through it, over the next
+--                              ground, till the fort's own area. true: it gets there; false: everywhere it can go was seen;
+--                              nil, why: more than MOST_SWIM tiles, or still being followed (SLICE seconds a look: a whole
+--                              cavern is tens of thousands of tiles). A "false" stands for KEEP ticks while the next is walked:
+--                              a breach is known up to two such walks later. The caller takes only "true" from it.
 --@ module = true
 
 MOST, KEEP = 30000, 1200
+MOST_SWIM, SLICE, SLICE_TILES = 120000, 0.2, 200
 BLOCKS = {Obstacle = true, Impassable = true, Dynamic = true}       -- (no walk area there: a shut one)
 OPEN_BELOW = {EMPTY = true, RAMP_TOP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
 SEEN = SEEN or {}
@@ -48,19 +55,22 @@ end
 local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
 
 -- {inside = {[key]}, shores = {[walk area] = {x, y, z}}, built = {{x, y, z, occ, shut}}, whole, wet}
-function flood(pos, air, home)
+-- swim: it walks and swims; pause(): asked every SLICE_TILES tiles
+function flood(pos, air, home, swim, pause)
     local out = {inside = {}, met = {}, shores = {}, built = {}, ends = {}, whole = true, wet = false, home = home}
     local q, head = {{pos.x, pos.y, pos.z}}, 1
     out.inside[key(pos.x, pos.y, pos.z)] = true
+    local past, most = {}, swim and MOST_SWIM or MOST        -- (tiles met and not gone into: not read again)
     local function step(x, y, z)
         local k = key(x, y, z)
-        if out.inside[k] then return end
+        if out.inside[k] or past[k] then return end
+        past[k] = true
         local g = GAME.group(x, y, z)
         if g == nil then out.whole = false return end
         if g > 0 then
             out.shores[g] = out.shores[g] or {x = x, y = y, z = z}
-            out.found = out.found or air and g == home
-            if not air then return end
+            out.found = out.found or (air or swim) and g == home
+            if not (air or swim) then return end
         end
         local t = GAME.tile(x, y, z)
         if t == nil then out.whole = false return end
@@ -70,7 +80,7 @@ function flood(pos, air, home)
             if not out.met[k] then out.met[k] = true; table.insert(out.built, {x = x, y = y, z = z, occ = t.occ, shut = t.shut, group = g}) end
             if t.occ == 'Dynamic' and t.shut == nil then out.whole = false return end
         end
-        if BLOCKS[t.occ] and not (t.occ == 'Dynamic' and t.shut == false) or not (t.wet or air) then
+        if BLOCKS[t.occ] and not (t.occ == 'Dynamic' and t.shut == false) or not (t.wet or air or swim and (g > 0 or t.shape == 'RAMP_TOP')) then
             out.ends[k] = {x, y, z, t.shape}
             if not air then out.ends[k][5] = t.wet end          -- (false too: it may be flooded later)
             return
@@ -80,7 +90,8 @@ function flood(pos, air, home)
     end
     while head <= #q do
         if out.found then break end
-        if #q > MOST then out.whole = false break end
+        if pause and head % SLICE_TILES == 0 then pause() end
+        if #q > most then out.whole = false break end
         local x, y, z = q[head][1], q[head][2], q[head][3]
         head = head + 1
         local t = GAME.tile(x, y, z)
@@ -90,9 +101,12 @@ function flood(pos, air, home)
             for dx = -1, 1 do for dy = -1, 1 do if dx ~= 0 or dy ~= 0 then step(x + dx, y + dy, z) end end end
             if OPEN_BELOW[t.shape] and t.occ ~= 'Floored' then step(x, y, z - 1) end
             local over = GAME.tile(x, y, z + 1)
+            if t.shape == 'RAMP' and over and OPEN_BELOW[over.shape] and over.occ ~= 'Floored' then      -- (0.116) up the bank by a ramp, under water too
+                for dx = -1, 1 do for dy = -1, 1 do if dx ~= 0 or dy ~= 0 then step(x + dx, y + dy, z + 1) end end end
+            end
             if over == nil then out.whole = false
             elseif over and OPEN_BELOW[over.shape] and over.occ ~= 'Floored' then step(x, y, z + 1)
-            elseif over then out.ends[key(x, y, z + 1) .. '^'] = {x, y, z + 1, over.shape, nil, over.occ} end
+            elseif over and not swim then out.ends[key(x, y, z + 1) .. '^'] = {x, y, z + 1, over.shape, nil, over.occ} end
         end
     end
     return out
@@ -127,5 +141,29 @@ function reach(id, pos, home, air)
     end
     if not whole then return nil, 'the water or the air it is in could not be followed to its end' end
     if next(r.shores) == nil and not r.wet then return nil, 'it stands on no walk area, and none is beside it' end
+    return false
+end
+
+SWUM = SWUM or {}
+function swim_reach(id, pos, home)
+    local now, r = GAME.now(), SWUM[id]
+    if not r or r.home ~= home or now < r.at then r = {home = home, at = now}; SWUM = {[id] = r} end
+    local d = r.done
+    if d and (not d.inside[key(pos.x, pos.y, pos.z)] or changed({shores = d.shores, built = d.built, ends = {}})) then r.done, r.run, d = nil, nil, nil end
+    if not (d and now - r.at < KEEP) then
+        if not r.run then
+            local from = {x = pos.x, y = pos.y, z = pos.z}
+            r.run, r.began = coroutine.create(function() return flood(from, false, home, true, coroutine.yield) end), now
+        end
+        local t0 = os.clock()
+        repeat
+            local ok, v = coroutine.resume(r.run)
+            if not ok then r.run = nil; return nil, tostring(v):sub(1, 100) end
+            if coroutine.status(r.run) == 'dead' then r.done, r.at, r.run, d = v, r.began, nil, v end
+        until not r.run or os.clock() - t0 >= SLICE
+    end
+    if not d then return nil, 'where it can walk and swim is still being followed' end
+    if d.found then return true end
+    if not d.whole then return nil, 'where it can walk and swim could not be followed to its end' end
     return false
 end

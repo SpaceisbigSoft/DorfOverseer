@@ -192,6 +192,12 @@ local function unit_row(id, ig)
             local ok, r, no = pcall(function() return reqscript('ai-scenario-reach').reach(id, row.pos, ig, try(function() return u.enemy.caste_flags.FLIER end) == true) end)
             if ok then row.reach, row.unread = r, no else row.unread = tostring(r):sub(1, 120) end
         end
+        -- (0.116) one that swims may walk to a lake and come out on the fort's shore: only a way found counts, the rest is told
+        if row.reach == false and not row.citizen and try(function() return reqscript('ai-swim').swims(u) end) then
+            local ok, r, no = pcall(function() return reqscript('ai-scenario-reach').swim_reach(id, row.pos, ig) end)
+            if ok and r == true then row.reach, row.by_water = true, true
+            else row.by_water = not ok and tostring(r):sub(1, 100) or no or false end
+        end
         row.walled = try(function() return reqscript('ai-lurkers').in_wall(u) == true end)      -- (0.115) behind a built wall, no door
         if row.walled then
             row.with = try(function() local o = reqscript('ai-lurkers').company_in(u) return o and o.id end)     -- (somebody shut in with him)
