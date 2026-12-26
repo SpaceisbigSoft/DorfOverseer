@@ -40,6 +40,7 @@ SLICE_S = 0.06            -- a report's slice
 FINAL_S = 6               -- the whole walk at the marking (guessed 1-2 s in a 192x192 fort)
 FLOOD_MAX = 3000          -- tiles followed behind a door: more counts as reaching the fort
 REFRESH = 7 * 1200        -- a finished pass looked at again after
+REST_HELD = 28 * 1200     -- (0.115) and after this while a well's shaft, read anew at every report, keeps the answer "not shut"
 CONTACTS_MAX = 60
 SURVEY = SURVEY or nil    -- {key, pass, done}
 local STAIR = {STAIR_UP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
@@ -439,6 +440,9 @@ function advance(d, max_s, fresh)
         if fresh then S.pass = nil end       -- whole in one go: nothing is dug behind its back
         if not S.pass then
             if not fresh and S.done and t - S.done.at >= 0 and t - S.done.at < REFRESH then return end
+            -- (0.115) In the game of 0.114 two shafts under hatches kept the way undug for good, and yet seven reports in
+            -- ten paid a slice (60 ms) to learn what else is open. Nothing is dug on this answer: the marking walks it all anew.
+            if not fresh and S.held and S.done and t - S.done.at >= 0 and t - S.done.at < REST_HELD then return end
             S.pass = new_pass(d)
         end
         if walk(S.pass, max_s) then
@@ -482,6 +486,7 @@ function verdict(d)
                 if #out.open < 5 then out.open[#out.open + 1] = {x = c.x, y = c.y, z = c.z, kind = c.kind} end
             end
         end
+        S.held = nil
         for _, s in ipairs(shafts.list) do
             -- (0.113) shut, but by a hatch alone; one that comes out in another cavern is no way into this one (as before)
             local lid = s.ok and s.z - 1 >= (tonumber(d.z_bottom) or s.z) - 1 and s.z - 1 <= (tonumber(d.z_top) or s.z) + 1
@@ -489,6 +494,7 @@ function verdict(d)
             if s.ok and not lid then out.shafts = out.shafts + 1
             else
                 out.n_open = out.n_open + 1
+                S.held = true
                 table.insert(out.open, 1, {x = s.x, y = s.y, z = s.z, kind = 'shaft', project_id = s.project_id, state = s.state, lid = lid or nil})
                 out.open[6] = nil
             end

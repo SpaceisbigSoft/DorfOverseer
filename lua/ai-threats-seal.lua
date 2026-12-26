@@ -799,16 +799,26 @@ function seal_watch_danger(plan)
         if ids[u.id] then return true end
         return z1 ~= nil and z2 ~= nil and u.pos.z >= z1 and u.pos.z <= z2 + 3
     end
-    local _, groups = citizens()
+    -- (0.115) whose z and id fit is asked first, and where the citizens walk only once a great danger of the plan's is
+    -- found: the look came every 50 ticks, took 4 ms and nearly always ended with none. The same answer, read now.
+    local groups, failed
+    local function citizens_groups()
+        if not groups then
+            local ok, _, g = pcall(citizens)
+            if not ok then failed = tostring(_) end
+            groups = ok and g or {}
+        end
+        return groups
+    end
     local held = lure_held()
     local found
     pcall(function()
         for _, u in ipairs(df.global.world.units.active) do
             local okb, hit = pcall(function()
+                if not ours(u) then return nil end
                 if not dfhack.units.isActive(u) or dfhack.units.isDead(u) then return nil end
                 if u.flags1.caged or u.flags1.chained or held[u.id] then return nil end
                 if dfhack.units.isCitizen(u, true) then return nil end
-                if not ours(u) then return nil end
                 local great = false
                 for _, f in ipairs(SEAL_GREAT) do
                     local okf, v = pcall(dfhack.units[f], u)
@@ -818,7 +828,7 @@ function seal_watch_danger(plan)
                 local okfl, fl = pcall(function() return u.enemy.caste_flags.FLIER end)
                 local b = {great = true, flier = (okfl and fl) and true or false, id = u.id}
                 local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(u.pos.x, u.pos.y, u.pos.z))
-                b.reach = (okg and g and g ~= 0 and groups[g] == true) and true or false
+                b.reach = (okg and g and g ~= 0 and citizens_groups()[g] == true) and true or false
                 -- (r140 G7) the plan's own beast counts whatever its walk group says:
                 -- the seal's lock is what parts it from the dwarves (D, 29 Nov: door
                 -- 919 read unlocked with the watcher on, the beast "out of reach")
@@ -831,6 +841,7 @@ function seal_watch_danger(plan)
             if okb and hit then found = hit; return end
         end
     end)
+    if failed and not found then error(failed, 0) end       -- (as before: citizens that can't be read are the watch's error)
     return found
 end
 

@@ -318,9 +318,10 @@ end
 
 -- The map for plan_corridor and drop_ok, read through ai-gates (its cache
 -- reset: the map may have changed since its scan). Tests replace this.
-function game_map(G, starts)
+-- (0.115) just: fort_starts has just now read it afresh, in this same call.
+function game_map(G, starts, just)
     G = G or gates()
-    G.cache, G.edge_cache = {}, {}
+    if not (just and G.cache and G.edge_cache) then G.cache, G.edge_cache = {}, {} end
     local road = {}
     pcall(function() road = G.deep_road_keys(false) or {} end)
     return {T = G.T, moves = G.moves, key = G.key, unkey = G.unkey, inside = (G.GATES or {}).inside,
@@ -568,11 +569,18 @@ function report(txt)
     if not out.scanned or not (G.GATES or {}).inside then return out end
     local recs = records()
     local held = held_entrances(G)
-    local starts = {}
-    pcall(function() starts = G.fort_starts(G.citizen_starts()) end)
-    -- the map (ai-gates' tile cache reset) only when a corridor is walked
+    -- the map (ai-gates' tile cache reset) only when a corridor is walked, and (0.115) where the citizens stand with
+    -- it: each of them a walk of up to 120 tiles, nine tenths of the section's 90-240 ms, and with every plan kept
+    -- nobody read it. The tiles those walks read are this moment's: the corridor's walk goes on with them.
     local M_ = nil
-    local function M() if not M_ then M_ = game_map(G, starts) end return M_ end
+    local function M()
+        if not M_ then
+            local starts, just = {}, false
+            just = pcall(function() starts = G.fort_starts(G.citizen_starts()) end)
+            M_ = game_map(G, starts, just)
+        end
+        return M_
+    end
     local now = now_tick()
     local memo = type(PLAN_MEMO) == 'table' and PLAN_MEMO or {}
     PLAN_MEMO = memo
@@ -646,6 +654,7 @@ function report(txt)
     out.free_cages = count_free('CAGE')
     out.mechanics = mechanics()
     out.free_levers = (function() local okl, l = pcall(G.free_levers); return okl and #l or nil end)()
+    if kept > 0 and not M_ and U.spared then U.spared('kz_starts_less', 1) end       -- (0.115) no citizen's walk this time
     if kept + walked > 0 then out.plans = {kept = kept, walked = walked} end   -- (0.105.51) the corridor plans this time
     return out
 end

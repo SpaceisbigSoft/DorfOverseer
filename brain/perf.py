@@ -262,6 +262,7 @@ class Meter:
                   (("game_ms", "ms", _in_game().get("ms")), ("wait_ms", "wait", _in_game().get("wait"))) if _num(v)},
                **{k: round(v - b.get("polls", {}).get(k, 0), 1) for k, v in _polls().items()},
                "scripts": p.get("scripts") if isinstance(p.get("scripts"), dict) else None,      # (0.111) asked for, looked up
+               **({"spared": p["spared"]} if isinstance(p.get("spared"), dict) else {}),      # (0.115) walks done and spared, added up
                "lua_mb": p.get("lua_mb") if isinstance(p.get("lua_mb"), list) else None,
                # (0.114) the game side's own timers since the map was loaded: looks, their ms, the dearest, the failing
                "watches": _d(st.get("features")).get("watches"),
