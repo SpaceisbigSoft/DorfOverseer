@@ -243,6 +243,7 @@ end
 -- `modules` loads each. tests/test_fix26_bridge.py keeps it in step with lua/.
 BRIDGE_MODULES = {
     'ai-dig-stale', 'ai-minds-moves', 'ai-store-watch',   -- (0.114)
+    'ai-refuge-alarm',   -- (0.116) the refuge's links and loads put away under the alarm
     'ai-children',   -- (0.115) no child hauls bodies or refuse
     'ai-build-hours',   -- (0.115) where a building's days go; the guarding pieces asked for in the game
     'ai-soldiers',   -- (0.111)

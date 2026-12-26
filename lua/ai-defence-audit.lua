@@ -413,6 +413,7 @@ function FILL.leaves(all, tops, free, keep, heading)
 end
 function FILL.shut(b, kind)
     reqscript('ai-pile-links').unlink_pile(b)
+    try(function() reqscript('ai-refuge-alarm').forget(b) end)         -- (0.116: put away for an alarm: not to come back)
     FILL.barrels(b, kind)
 end
 function FILL.first(jobs, class) return reqscript('ai-feat-donow').want(class or 'refuge', jobs) end
@@ -425,17 +426,32 @@ function FILL.barrels(b, kind)
 end
 function FILL.stock(b, kind) return reqscript('ai-defence-works').GAME.stock(b, kind) end
 
+-- (0.116) what stands on a pile with no free tile: barrels of the kind (and what the emptiest holds), empty ones, other things
+function FILL.on_it(b, kind)
+    local n, least, empty, other = 0, nil, 0, 0
+    for _, it in ipairs(dfhack.buildings.getStockpileContents(b)) do
+        local u = units_of(it, kind)
+        if u > 0 then n, least = n + 1, math.min(least or u, u)
+        elseif df.item_type[it:getType()] == 'BARREL' and #dfhack.items.getContainedItems(it) == 0 then empty = empty + 1
+        else other = other + 1 end
+    end
+    return ('%d with %s (the least %d), %d empty barrel(s), %d other'):format(n, kind == 'DRINK' and 'drink' or 'meals', least or 0, empty, other)
+end
+
 local WORD = {drink = 'drink', meals = 'meals'}
 --   (0.115) each pile's record: linked = the tick it was linked (until it is full, or FILL_REST later), feeds = to how many
 function fill(w, rows, dry, class)
     local out, now, home = {made = 0, heading = 0, taken = 0, lacks = false}, U.abs_tick(), home_group()
     local said, first = {}, {}
+    local RA = try(reqscript, 'ai-refuge-alarm')                        -- (0.116) under the alarm nothing is ordered nor linked
+    local up = RA ~= nil and RA.alarm() == true
     w.fill = type(w.fill) == 'table' and w.fill or {}
     for _, r in ipairs(rows) do
         local b, have = r.b, FILL.stock(r.b, r.kind)
         local rec = type(w.fill[r.n]) == 'table' and w.fill[r.n] or {ordered = 0, had = have}
         w.fill[r.n] = rec
         if have ~= rec.had then rec.ordered, rec.had, rec.gave = 0, have, rec.linked and rec.gave or nil end        -- (it moves: counted anew)
+        if RA and not dry and not r.bare then rec.ordered = math.max(0, rec.ordered - RA.called_off(b)) end
         if rec.linked and not dry and (have >= r.want or now < rec.linked or now - rec.linked >= FILL_REST) then
             if pcall(FILL.shut, b, r.kind) then rec.linked, rec.gave, rec.ordered = nil, nil, 0 end
         end
@@ -457,10 +473,11 @@ function fill(w, rows, dry, class)
                     rec.linked, rec.gave, rec.ordered = nil, nil, 0
                 end
             end
-            if not dry and not rec.gave and h.n == 0 and rec.ordered >= FILL_TRUST then rec.gave = now end    -- (none on its way any more)
+            if not dry and not rec.gave and not (up and not r.bare) and h.n == 0 and rec.ordered >= FILL_TRUST then rec.gave = now end    -- (none on its way any more)
             if home and g and g ~= home then no('nobody can walk to its pile (a bridge, a door or the rock between)')
+            elseif up and not r.bare then no('the alarm is up: nobody is sent for it')
             elseif rec.gave then
-                if not rec.linked and not dry and not r.bare then       -- (looked at again each time: enough may lie there later)
+                if not rec.linked and not dry and not r.bare and (not RA or RA.may_link()) then       -- (looked at again each time: enough may lie there later)
                     local _, all, _, tops = FILL.sources(r.kind, home)
                     local ok, n = true, 0
                     if FILL.leaves(all, tops, #free, keep, h.lie) then ok, n = pcall(FILL.open, b, r.kind) end
@@ -468,7 +485,7 @@ function fill(w, rows, dry, class)
                 end
                 no(('%d loads were ordered and none came: the game dropped them%s'):format(rec.ordered,
                     rec.linked and ('; linked to %d of the fort\'s piles instead, for the game\'s own haulers: %d on their way, %d in hand'):format(rec.feeds or 0, h.n, h.taken) or ''))
-            elseif #free == 0 and h.n == 0 then no('its pile is full of other things or empty barrels')
+            elseif #free == 0 and h.n == 0 then no('its pile is full of other things or empty barrels: ' .. tostring(try(FILL.on_it, b, r.kind)))
             else
                 local src, all, left = FILL.sources(r.kind, home)
                 local spare = all - h.lie - keep * FILL.citizens()       -- (0.115: what is booked lies there until it is picked up, and is counted in `all`)

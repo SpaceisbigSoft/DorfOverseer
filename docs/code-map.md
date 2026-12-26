@@ -482,7 +482,8 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.114) `brain/planner_fort_type.py` | (0.114) What kind of fort it is, told by its sliders |
 | (0.114) `tools/fort_types.py` | The six fort types side by side: soldiers, workers and leisure at 40, 80, 120 and 200 adults, by the planner's own rules |
 | (0.114) `tools/loop_sim.py` | A grown fort played for a year without a game (0.114) |
-| (0.115) `lua/ai-build-hours.lua` | where the days of a building go (journal `build_hours`), and what guards the fort asked for in the game half a day after its last part came (asked by ai-feat-finished every 300 frames; switch `finished_guard_at_once_on`), and the jobs that make their missing parts first at the bench (`finished_guard_parts_on`); `tests/test_115_latebuild_hours.py`, `_parts.py` |
+| (0.115) `lua/ai-build-hours.lua` | where the days of a building go (journal `build_hours`), and what guards the fort asked for in the game a quarter of a day (0.116) after its last part came (asked by ai-feat-finished every 300 frames; switch `finished_guard_at_once_on`), and the jobs that make their missing parts first at the bench (`finished_guard_parts_on`); `tests/test_115_latebuild_hours.py`, `_parts.py` |
 | (0.115) `brain/fort_memory.py` | (0.115) What a fort takes of the PC's memory |
 | (0.115) `tools/type_years.py` | The six fort types side by side, played without a game (0.115): what each builds, whom it arms, how it lives, and what breaks |
 | (0.115) `tools/levels_stand.py` | What a finished level, a surface building or a training squad leaves in the report (0.115 types), for the two plays without a game |
+| (0.116) `lua/ai-refuge-alarm.lua` | the refuge's pile links and the loads nobody has picked up yet, put away when the alarm goes up; the links back when it has been down for a day (asked by ai-store-watch every 50 ticks; the fill in ai-defence-audit orders and links nothing meanwhile) |

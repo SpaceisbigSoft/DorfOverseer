@@ -122,6 +122,8 @@ function GAME.said(by, t)
 end
 -- {[job's id] = {id, name}} of those given one
 function GAME.hands(rows) return reqscript('ai-defence-audit').hand_out(rows) end
+-- (0.116) the refuge's links and loads put away while the alarm is up
+function GAME.alarm_step(t, list) return reqscript('ai-refuge-alarm').step(t, list) end
 function GAME.tired(id) return reqscript('ai-defence-audit').tired(id) end
 -- what lies in a pile: {rows = {{id, kind, n, box, job}}, ids = {[id] = true: things and what they lie in}, other}
 function GAME.contents(b)
@@ -445,6 +447,7 @@ function look()
     local t, alarm, now, list = GAME.tick(), GAME.alarm(), {}, GAME.piles()
     if #list == 0 and next(books().piles) == nil then return false end
     for _, P in ipairs(list) do P.has = GAME.contents(P.b); now[P.id] = P end
+    try(GAME.alarm_step, t, list)                   -- (its loads cancelled by this are read as lost to the alarm below)
     for _, p in pairs(books().piles) do roll(p, t) end
     local here = look_loads(t, alarm, now)
     for _, P in ipairs(list) do look_pile(P, t, alarm, here[P.id]) end
@@ -472,6 +475,7 @@ function ensure()
     beat()
 end
 function unload(forget)       -- forget: another map's books, never written into this one
+    try(function() reqscript('ai-refuge-alarm').unload() end)
     if S and not forget then DIRTY = true; try(save, try(GAME.tick) or 0, true) end
     WATCH, TIMER, S, HAND, SAVED = WATCH + 1, nil, nil, {}, nil
     DIRTY = false
@@ -506,7 +510,7 @@ function report()
         return a.id < b.id
     end)
     for i = #out, ROWS_MAX + 1, -1 do out[i] = nil end
-    return {rows = out, error = ERROR}
+    return {rows = out, error = ERROR, alarm = try(function() return reqscript('ai-refuge-alarm').report() end)}
 end
 
 function keeper()
