@@ -672,6 +672,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "gear_drill_zone": lambda f: {"squad_id": f.squad},
     "bodies_clear": lambda f: {"max": 5, "days": 14, "indoor_days": 3},
     "wounded_first": lambda f: {},
+    "child_chores": lambda f: [{"spare": ["HAUL_BODY", "HAUL_REFUSE"], "free": "very"}, {"release": True}],
     "mood_keep": lambda f: [{"silk": 3, "glass": 2}, {"release": True}],
     "mood_fell": lambda f: [{"limit": 2}, {"limit": 2, "unit_id": f.unit}],
     "mood_rush": lambda f: {},

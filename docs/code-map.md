@@ -464,6 +464,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.114) `brain/save_wait.py` | (0.114) DF saving itself is waited for, not asked into |
 | (0.114) `lua/ai-dig-stale.lua` | ai-dig-stale (0.114, brain/dig_stale.py; asked through ai-feat-works_finish) |
 | (0.114) `lua/ai-minds-moves.lua` | ai-minds-moves (0.114 unhappy): who grew unhappier or happier within a week, and what he felt in that week |
+| (0.115) `brain/planner_children.py`, `lua/ai-children.lua`, `brain/effects/people_children.py` | (0.115) The children: kept off the hauling of bodies and refuse, let off all chores by stress and by the fort's Welfare (DF's Chores screen); what they carry, do and where |
 | (0.114) `lua/ai-siege-way.lua` | ai-siege-way (0.114): one way in left open in a siege, up to a raised bridge |
 | (0.114) `lua/ai-store-watch.lua` | ai-store-watch (0.114): what comes into the stores the AI keeps for bad days, and what goes out of them, and why |
 | (0.114) `lua/ai-trap-moves.lua` | ai-trap-moves (0.114): a trap that struck in a siege some of the enemy got away from stands elsewhere before the next |
