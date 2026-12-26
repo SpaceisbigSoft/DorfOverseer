@@ -5,7 +5,7 @@ PART_VERSION = '0.110.0'
 -- ai-defence-audit (what a dwarf can walk to, the switches), ai-defence-breach (a wall opened from outside).
 --   defence_work {kind = refuge | line | room | bolts, spot = "x,y,z" of the way in, n = people}
 --   defence_traps {days}: the traps that wait for a mechanic so long, first (ai-defence-audit)
---   defence_switch {switches = {audit = bool, ...}};  defence_mend {}
+--   defence_switch {switches = {audit = bool, ...}};  defence_mend {fast = bool}
 
 local function W() return reqscript('ai-defence-works') end
 local function A() return reqscript('ai-defence-audit') end
@@ -33,7 +33,7 @@ FEATURE = {
             end
             return r
         end,
-        defence_mend = function(a) return BR().mend(a.dry_run == true) end,
+        defence_mend = function(a) return BR().mend(a.dry_run == true, a.fast == true) end,
         defence_traps = function(a) return A().traps_mend(a) end,      -- (0.112 5.6)
     },
     dry_ok = {'defence_work', 'defence_switch', 'defence_mend', 'defence_traps'},

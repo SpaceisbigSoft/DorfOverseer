@@ -30,6 +30,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     water   = {rank = 1, days = 3},      -- the brews while drink is short
     wounded = {rank = 1.5, days = 1},    -- (0.110) a bleeding dwarf carried in and tended (ai-wounded)
     cells   = {rank = 2, days = 2},      -- the walled cells of the were-cursed (asked at every look)
+    holes   = {rank = 2.5, days = 2},    -- (0.113) the wall in a hole the enemy dug (ai-defence-breach)
     gates   = {rank = 3, days = 2},      -- the pull of a gate's lever
     weapons = {rank = 4, days = 3},      -- the soldiers' weapons, armour and shields in a danger
     fallen  = {rank = 4.5, days = 1},    -- (0.110) one who can't walk and doesn't bleed, carried in (ai-wounded)

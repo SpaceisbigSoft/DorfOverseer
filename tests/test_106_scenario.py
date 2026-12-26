@@ -962,7 +962,8 @@ W.bld = S('building_bridgest', {gate_flags = {raised = false}})
 local dead, danger = {}, {}
 W.dead, W.danger, W.hidden, W.great = dead, danger, {}, {}
 local function citizen(u) return u.id < 100 end
-env.dfhack = {isMapLoaded = function() return true end, getDFPath = function() return 'C:/DF' end,
+W.now, W.timers = 5, {}
+env.dfhack = {isMapLoaded = function() return true end, timeout = function(n, _, f) table.insert(W.timers, {at = W.now + n, f = f}) end, getDFPath = function() return 'C:/DF' end,
     df2utf = function(s) return s end,
     persistent = {getSiteData = function(k, d) if W.site[k] == nil then return d end return W.site[k] end},
     maps = {isValidTilePos = function() return true end,
@@ -997,7 +998,7 @@ local G = {GATES = {scanned = true, inside = {}, entrances = {{id = 1, kind = 's
            key = function(x, y, z) return x end, fort_interior = function() return {group = 1} end,
            set_entrance = function(e, c)
                assert(W.G.GATES.pull_now == true, 'a dwarf sent to the lever')
-               if not (c and W.on_bridge) then W.bld.gate_flags.raising = c end
+               if not (c and W.on_bridge) then W.bld.gate_flags.raising = c if not W.slow then W.bld.gate_flags.raised = c end end
                table.insert(W.calls, (c and 'shut ' or 'open ') .. e.id)
            end,
            piece_shut = function(g, b) return b.gate_flags.raised or b.gate_flags.raising end,
@@ -1014,7 +1015,7 @@ local function spawn(o)
 end
 local MODS = {
     ['ai-util'] = {site_get = function(k, d) if W.site[k] == nil then return d end return W.site[k] end,
-                   site_put = function(k, v) W.site[k] = v end, abs_tick = function() return 5 end},
+                   site_put = function(k, v) W.site[k] = v end, abs_tick = function() return W.now end},
     -- (ai-last-seen has its own tests: tests/test_1063_beast.py)
     ['ai-last-seen'] = {edge_distance = function(x, y) return math.min(x, y, 287 - x, 287 - y) end,
         follow = function(ids) W.followed = ids end, gone = function(id) return W.gone and W.gone[id] end, last = function() end},
@@ -1215,7 +1216,7 @@ def _():
     w.on_bridge = True
     r = ask("strand", args={"count": 2})
     assert r["rejected"] is True and "did not shut" in r["error"] and w.units[2].pos.x == 12, r
-    assert list(w.calls.values()) == ["shut 1", "open 1"] and w.G.GATES.pull_now is None
+    assert list(w.calls.values()) == ["shut 1"] and w.G.GATES.pull_now is None      # (0.113: held, and asked again)
     ask, w, env, back = lua_world()
     w.no_teleport = True
     r = ask("strand", args={"count": 2})

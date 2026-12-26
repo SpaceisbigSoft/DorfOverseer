@@ -480,12 +480,12 @@ local function shut_below(u)
     end) == 'underworld'                       -- (not read: a danger)
 end
 
-local function danger_about(great_only)
+local function danger_about(great_only, but)           -- but(u): this one is let be
     local d, ig = dfhack.units, interior_group()
     for _, u in ipairs(df.global.world.units.active) do
         if d.isActive(u) and not d.isDead(u) and not u.flags1.caged and not u.flags1.chained
                 and (d.isGreatDanger(u) or (not great_only and d.isDanger(u)))
-                and not (d.isHidden(u) and (not great_only or shut_below(u))) and (great_only or not walled_off(u, ig)) then
+                and not (d.isHidden(u) and (not great_only or shut_below(u))) and (great_only or not walled_off(u, ig)) and not (but and but(u)) then
             return u
         end
     end
@@ -570,9 +570,30 @@ local function deadly(r)
     return try(function() return reqscript('ai-threat-facts').raw_facts(r.index, 0).breath_fx end) == 'kill'
 end
 
+-- (0.113) A great beast of the caverns the fort is shut off from, on its own walk area or in the air there: fort B always
+-- has one (Alu, in Cavern2). It is no hindrance: the beast is staged beside it and the bench told who was there (`beside`).
+local function far_below(u, ig)
+    if not ig or ig <= 0 or outside(u.pos) ~= false then return false end
+    local g = group(u.pos)
+    if g == nil or g == ig then return false end
+    return try(function()
+        local gid = dfhack.maps.getTileBlock(u.pos.x, u.pos.y, u.pos.z).global_feature
+        local W = reqscript('ai-water')
+        return W.feature_kind(gid, W.layer_names())
+    end) == 'cavern'
+end
+
 local function beast_cavern(a, dry)
     local BI = reqscript('ai-beast-invite')
     local g = danger_about(not a.inside)            -- (inside: one unseen in a cavern is another matter)
+end
+
+    local ig, beside = interior_group(), {}
+    local g = danger_about(true, function(u)
+        if not far_below(u, ig) then return false end
+        table.insert(beside, {id = u.id, name = plain_name(u), group = group(u.pos)})
+        return true
+    end)
     if g then return reject('a great danger is already about (' .. plain_name(g) .. ')') end
     local race
     for _, r in ipairs(BI.beast_races()) do
@@ -582,8 +603,14 @@ local function beast_cavern(a, dry)
     local pos, why
     if a.inside then pos, why = inside_spot() else pos, why = BI.spot(reqscript('ai-spawn').standable) end
     if not pos then return reject(why) end
-    if dry then return {ok = true, dry_run = true, race = race.id, spot = pos, flier = race.flier} end
-    return put_beast(race.id, pos, {flier = race.flier})
+    local names = {}
+    for _, b in ipairs(beside) do
+        if b.group > 0 and b.group == group(pos) then return reject('a great danger is already about in that cavern (' .. b.name .. ')') end
+        table.insert(names, b.name)
+    end
+    names = #names > 0 and names or nil
+    if dry then return {ok = true, dry_run = true, race = race.id, spot = pos, flier = race.flier, beside = names} end
+    return put_beast(race.id, pos, {flier = race.flier, beside = names})
 end
 
 -- open ground under the sky, far from the depot and from the map's edge, with a way to it
@@ -838,7 +865,7 @@ local function strand(a, dry)
             if e.sealed == false then
                 return reject(('the gates of entrance %s do not shut it off: nobody can be shut out'):format(tostring(e.id)))
             end
-            if row.shut ~= false then return reject(('entrance %s is shut already, or not read'):format(tostring(e.id))) end
+            if row.shut ~= false and not (row.shut and holding()) then return reject(('entrance %s is shut already, or not read'):format(tostring(e.id))) end
             table.insert(shut, e)
         end
     end
@@ -864,10 +891,11 @@ local function strand(a, dry)
     if dry then return {ok = true, dry_run = true, units = ids, entrances = eids, spot = pos} end
     -- the gates first: one that will not shut (a dwarf on the bridge) leaves everybody
     -- where they are, and the bench asks again
-    local bad = shut_all(G, shut)
-    if bad then
+    local all, bad = hold_shut(G, shut)
+    if not all then
         pcall(G.gates_persist)
-        return reject(('entrance %s did not shut (somebody on it, or no lever for it): nobody was put out'):format(tostring(bad.id)))
+        return reject(('entrance %s did not shut yet (it takes some ticks, or somebody is on it): pulled again, nobody was put out')
+            :format(tostring(bad.id)))
     end
     for i, u in ipairs(pick) do
         local t = tiles[i]
@@ -897,7 +925,7 @@ end
 
 -- (0.112) mood, thirst and berserk are in ai-scenario-people.lua, beside this file: run here in this file's own
 -- environment, with the locals it uses; it hands its own three back. (Not named ai-feat-...: it is no feature.)
-SCENARIO_LOCALS = {try = try, reject = reject, plain_name = plain_name, outside = outside, group = group, interior_group = interior_group, were_cursed = were_cursed, usable = usable, stock = stock, count_of = count_of, danger_about = danger_about, moody = moody, drop_job = drop_job}
+SCENARIO_LOCALS = {try = try, reject = reject, plain_name = plain_name, outside = outside, group = group, interior_group = interior_group, were_cursed = were_cursed, usable = usable, stock = stock, count_of = count_of, danger_about = danger_about, moody = moody, drop_job = drop_job, entrances = entrances, open_all_of = open_all_of}
 do
     local name = 'ai-scenario-people'
     local src = type(PART_SOURCES) == 'table' and PART_SOURCES[name] or nil     -- (a test's: tests/lua_modules_util.py hub_src)
@@ -999,7 +1027,7 @@ end
 -- (0.110) six more dangers, and what a long game needs between two (lua/ai-scenario-dangers.lua)
 TOOLS = {danger_about = danger_about, plain_name = plain_name, interior_group = interior_group, outside = outside, group = group,
          were_cursed = were_cursed, edge_place = edge_place, read_back = read_back, surface_spot = surface_spot, drop_job = drop_job,
-         gates = gates, near_spot = near_spot, goblins = goblins, put_beast = put_beast, shut_all = shut_all, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on}
+         gates = gates, near_spot = near_spot, goblins = goblins, put_beast = put_beast, shut_all = shut_all, hold_shut = hold_shut, holding = holding, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on}
 for _, op in ipairs({'vampire', 'walking_dead', 'surface_fire', 'thief', 'patient', 'bodies', 'tidy', 'save', 'gates'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-dangers').stage(op, a, dry, TOOLS) end
 end

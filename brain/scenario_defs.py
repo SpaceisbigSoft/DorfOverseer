@@ -381,6 +381,7 @@ def _deaths(tr: Track, rule: dict) -> str | None:
     return None
 
 
+BESIDE_DAYS = 3         # (0.113) the seal held so long against a beast at the way's end, another one already below
 LEFT_EARLY = 0.5       # game days: a danger off the map sooner than this was no danger
 
 
@@ -437,6 +438,11 @@ def _threat(tr: Track, rule: dict, final: bool):
         return "fail", ["the danger can still walk into the fort at the deadline"]
     if set(as_list(out)) - tr.soldiers - tr.expected:
         return "fail", [f"{len(set(as_list(out)) - tr.soldiers - tr.expected)} civilian(s) still {rule.get('where')} with it"]
+    beside = as_list(tr.staged_reply.get("beside"))
+    if beside and rule.get("must_matter") and tr.shut_out >= BESIDE_DAYS * DAY:
+        # (0.113) fort B: the caverns are sealed for good against another one; what is left to see is that the seal holds
+        return "pass", [f"the caverns, sealed before for {str(beside[0])[:60]}, stayed shut {tr.shut_out / DAY:.1f} days with this one at "
+                        "the way's end, and nobody was beyond"]
     if rule.get("must_matter") and not ({"in_reach", "alarm"} & set(tr.steps) or tr.beyond_ever):
         return "void", ["the fort was shut off from the danger from the start and nobody was out: nothing was tested"]
     if tr.about < need:

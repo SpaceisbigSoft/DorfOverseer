@@ -44,6 +44,7 @@ CONFIG = {
     "defence_breach_on": True,          # 5.5
     "defence_breach_cooldown_ticks": 100,
     "defence_mend_cooldown_ticks": 300,
+    "defence_mend_fast_on": True,       # (0.113) a plain wall at once, before other work, looked at in the game until it stands
     "defence_cages_cooldown_ticks": TICKS_PER_DAY,
     "defence_sneaks_on": True,          # 5.6  a lone thief or were is no siege; a few cage traps inside each main gate
     "defence_cages_a_gate": 3,
@@ -505,9 +506,18 @@ def breach_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                                          "text": f"BREACH: a new way into the fort at {where}, dug or broken by those outside; "
                                                  f"{len(inv)} invader(s) on the map"}])[-6:]
     if not inv:
-        if not _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"):
-            proposals.append(Proposal("defence_mend", {"type": "defence_mend"},
-                                      f"the invaders are gone: the hole they opened at {where} is walled up", 2))
+        if o.get("fast"):
+            # (0.113) the game's side sees to it by itself; asked again it would only answer "being built"
+            days = max(0, ctx.now - (_int(o.get("placed")) or ctx.now)) / TICKS_PER_DAY + (_int(o.get("late")) or 0)
+            if days >= 1:
+                notes.append(f"the hole at {where} is not walled up yet: {o.get('why') or 'not read'}"
+                             + (f", placed anew {o['late']} time(s)" if o.get("late") else ""))
+            return
+        fast = bool(ctx.cfg.get("defence_mend_fast_on"))
+        # (a stray beast about for weeks is one reason more to close it; with the alarm up nobody could come)
+        if not _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves") or fast and not s.get("civ_alert"):
+            proposals.append(Proposal("defence_mend", {"type": "defence_mend", **({"fast": True} if fast else {})},
+                                      f"the invaders are gone: the hole they opened at {where} is walled up", 1 if fast else 2))
         return
     if not s.get("civ_alert"):
         notes.append(f"a hole into the fort at {where} and invaders about: the alarm is the threat rules'")

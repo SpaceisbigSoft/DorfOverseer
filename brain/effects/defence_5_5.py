@@ -41,7 +41,7 @@ def behind_the_cut(r):
     return None if not isinstance(squads, list) else int(not any(isinstance(q, dict) and q.get("guarding") for q in squads))
 
 
-EFFECTS = [{"action": "defence_mend", "when": _walled, "what": "the hole is closed", "within_days": 7, "check": closed, "class": "defence"}]
+EFFECTS = [{"action": "defence_mend", "when": _walled, "what": "the hole is closed", "within_days": 2, "check": closed, "class": "defence"}]
 MEASURES = [{"name": "a hole dug by an enemy stands open", "read": hole, "good": "<= 0"},
             {"name": "they cut near the inside and no squad waits behind the rock", "read": behind_the_cut, "good": "<= 0"}]
-DONE = "a staged hole is found within a day with squads at it, and walled up within a week of the last invader"
+DONE = "a staged hole is found within a day with squads at it, and walled up within a day of the last invader (two at most)"

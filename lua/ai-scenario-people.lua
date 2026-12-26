@@ -1,4 +1,5 @@
--- ai-scenario-people: the bench's dangers that sit in one citizen: a strange mood, thirst, the berserk.
+-- ai-scenario-people: the bench's dangers that sit in one citizen: a strange mood, thirst, the berserk;
+-- and (0.113) the gates held shut for those who are to be shut out.
 --
 -- (0.112) A part of ai-feat-scenario, not a script of its own: ai-feat-scenario.lua loads it into its own
 -- environment, so every name here is reqscript('ai-feat-scenario').name and the names defined there are in reach.
@@ -188,6 +189,57 @@ local function berserk(a, dry)
     return {ok = true, units = {pick.id}, name = plain_name(pick), kind = mood_name, room = room, way = way,
             former = kind == 'berserk' and try(end_membership, pick) == true or nil,          -- (nil: a member still)
             offices = kind == 'berserk' and try(end_offices, pick) or nil}
+end
+
+-- --- the gates shut for `strand` and `shut_out` ----------------------------------------------------------------
+
+-- (0.113) The fourth game's `stranded`: void, "entrance 1 did not shut", six times "is shut already", "entrance 2 did not
+-- shut". A bridge or a lever's hatch pulled at once stands shut some ticks later, or somebody was beside it: judged in the
+-- same tick each try opened again what it had just pulled. So: all are pulled, and pulled again each HOLD_BEAT, until
+-- the bench's next asking finds every one shut; nobody asks for HOLD_ASK ticks: opened again.
+HOLD_BEAT, HOLD_ASK = 75, 1500
+HOLD = nil
+local entrances, open_all_of = SCENARIO_LOCALS.entrances, SCENARIO_LOCALS.open_all_of
+local function ticks() return reqscript('ai-util').abs_tick() end
+local function first_open(list)
+    local rows = {}
+    for _, r in ipairs(entrances() or {}) do rows[r.id] = r.shut end
+    for _, e in ipairs(list) do if rows[e.id] ~= true then return e, rows end end
+    return nil, rows
+end
+local function hold_pull(G, list)
+    local _, rows = first_open(list)
+    local was = G.GATES.pull_now
+    G.GATES.pull_now = true
+    for _, e in ipairs(list) do if rows[e.id] == false then pcall(G.set_entrance, e, true) end end
+    G.GATES.pull_now = was
+end
+function holding() return HOLD ~= nil and ticks() >= HOLD.asked and ticks() - HOLD.asked <= HOLD_ASK end
+-- true once every one of them is shut; else the first that is not, and they are being shut
+function hold_shut(G, list)
+    local open = first_open(list)
+    if not open then HOLD = nil return true end
+    if not holding() then
+        local mine = {}
+        HOLD = mine
+        local function beat()
+            if HOLD ~= mine or dfhack.isMapLoaded() ~= true then return end
+            if not holding() then
+                HOLD = nil
+                open_all_of(G, list)
+                return
+            end
+            hold_pull(G, list)
+            dfhack.timeout(HOLD_BEAT, 'ticks', beat)
+        end
+        HOLD.asked = ticks()
+        hold_pull(G, list)
+        dfhack.timeout(HOLD_BEAT, 'ticks', beat)
+        open = first_open(list)                                  -- (a door or a hatch locked by hand is shut at once)
+        if not open then HOLD = nil return true end
+    end
+    HOLD.asked = ticks()
+    return false, open
 end
 
 SCENARIO_LOCALS.mood, SCENARIO_LOCALS.thirst, SCENARIO_LOCALS.berserk = mood, thirst, berserk
