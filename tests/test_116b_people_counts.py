@@ -86,7 +86,7 @@ def _():
         JOBS = {{id = 1}} AL = true look(3)""")
     assert g.ties() == (2, 2, 9) and len(g.JOBS) == 0 and g.RA.may_link() is False, g.ties()
     lua.execute("JOBS = {{id = 2}} FAIL = false look(1)")
-    assert g.ties() == (0, 0, 0) and len(g.JOBS) == 1, (g.ties(), "the loads are looked for once an alarm")
+    assert g.ties() == (0, 0, 0) and len(g.JOBS) == 0, (g.ties(), "(0.116d) the load DF sent meanwhile for a link still on goes too")
     lua.execute("RA.unload() AL = false look(30)")
     assert g.ties() == (2, 2, 9)
     lua, g = TA.world()                                     # (the alarm over before it could be written: nothing was touched)

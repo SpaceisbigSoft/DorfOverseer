@@ -437,6 +437,13 @@ def _in(box: dict, p: dict) -> bool:
         return False
 
 
+def _elsewhere(s: dict, cfg: dict, plan: dict, w: dict) -> bool:
+    """Is there another level that holds the civilians and that all of them, those in the refuge too, reach before the danger?"""
+    from planner_shelter import _choose_away, _citizens
+    c = _choose_away(with_lead(plan, cfg), cfg, {w.get("level")}, s, _citizens(s))
+    return bool(c and c["safe"] and c["livable"] and c["drink"])
+
+
 def refuge_pick(s: dict, cfg: dict, plan: dict, proposals: list, notes: list) -> bool:
     """planner_shelter's first question while a great danger or a siege is on the map. True: the refuge is the
     shelter (in use, or asked for now) and nothing else is picked."""
@@ -465,8 +472,10 @@ def refuge_pick(s: dict, cfg: dict, plan: dict, proposals: list, notes: list) ->
         late, home = _int(walk.get("civ_exposed")) or 0, _int(w.get("inside")) or 0
         if w.get("up") is not True and any(t.get("inside") for t in dangers) and late > 0:
             # (0.116, game 7: four on their way past the minotaur, and the shelter was drawn over the whole fort, the beast in
-            # it.) Kept for those who are in while they are the more; once let go it is picked anew only with nobody exposed
-            if home <= late:
+            # it.) Kept for those who are in while they are the more; once let go it is picked anew only with nobody exposed.
+            # As many or fewer in: let go for a level all reach without passing it. With none, whoever leaves meets the
+            # beast in the whole fort: kept all the same, but for a handful (fewer than half as many as those outside)
+            if home <= late and (2 * home < late or home == 0 or _elsewhere(s, cfg, plan, w)):
                 notes.append("a danger is inside the fort between the refuge and those still on their way to it")
                 return False
             notes.append(f"a danger is inside the fort between the refuge and {late} still on their way to it: kept for the {home} who are in")

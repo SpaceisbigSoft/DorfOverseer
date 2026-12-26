@@ -146,6 +146,18 @@ function others_out(d, key, uid)
     return all
 end
 
+-- (0.116) someone is kept in it: on our record, or a vampire on the killers' (the wall stays, whoever else is in there)
+local function keeps(d, key, v)
+    if user_of(d, key) then return true end
+    for _, u in ipairs(df.global.world.units.active) do
+        if at(u, v) and not is(dfhack.units.isDead, u) then
+            local ok, vamp = pcall(GAME.lost_record, u, key)
+            if changed(u) or ok and vamp then return true end
+        end
+    end
+    return false
+end
+
 -- (0.115) an animal or a guest: no citizen, so nobody saw them in there
 function strangers_out(d, list)
     local own, doors = {}, {}
@@ -161,7 +173,7 @@ function strangers_out(d, list)
                 local out = way_out_tile(v)
                 local ok = out and move(u, out)
                 say('builder', unit_name(u) .. ' was walled in ' .. key_of(v) .. (ok and ': put out' or ': could not be moved'))
-                if not ok then wall_down(v, 'someone walled in could not be moved') end
+                if not ok and not keeps(d, key_of(v), v) then wall_down(v, 'someone walled in could not be moved') end      -- (else tried again each look)
             end
         end
     end

@@ -303,6 +303,7 @@ local function look_loads(t, alarm, now)
                 if l.hand and not same then      -- (he is off it and the job stands: another gets it. 0.115: also when DF had given it, or another has it)
                     if l.given then try(GAME.tired, l.given) end
                     l.had, l.hand, l.given, l.since, l.way = l.hand, nil, nil, nil, nil
+                    l.seen, l.near, l.said = nil, nil, nil           -- (how near he came is not the next one's)
                     DIRTY = true
                 end
                 if w.job.by and not l.hand then
