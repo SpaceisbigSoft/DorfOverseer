@@ -113,7 +113,7 @@ def _infection_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
         return
     # (review) at most infected_rest_cap of the AI's undiagnosed sleepers at
     # once, and infected_rest_keep_free beds left for DF's own patients
-    sleeping = int(inf.get("sleeping") or 0)
+    sleeping = int(inf.get("sleeping") or 0) + int(_d(inf.get("bed")).get("sleeping") or 0)     # (0.118) bed_rest's share the cap
     m = min(cfg["infected_rest_max"], idle, cfg["infected_rest_cap"] - sleeping,
             free - cfg["infected_rest_keep_free"])
     if m <= 0:

@@ -319,6 +319,13 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     if siege:
         if fb.get("total"):
             notes.append(f"a siege is on: the {fb.get('total')} forbidden items wait until it is over")
+        # (0.118) the order to gather from outside, which the AI switched on: back off now, not when the siege is over
+        st0 = _d(_d(s.get("dead")).get("standing"))
+        okey0, on0, off0 = _standing_key(st0, "gather_refuse_outside"), last("disposal_outside"), last("disposal_outside_off")
+        if okey0 is not None and st0.get(okey0) and on0 is not None and (off0 is None or off0 < on0):
+            proposals.append(Proposal("disposal_outside_off", {"type": "set_standing_orders", "orders": {okey0: 0}},
+                                      "a siege is on: the game's standing order to gather refuse from outside, which the AI "
+                                      "switched on, goes back off (the haulers stay in)", 3))
         return
 
     from planner_refuse_again import refuse_again
@@ -551,7 +558,8 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
 
     # 5. destroy: what piles up in the dump past the limit, removed by DFHack (never artifacts)
     # (item8) and what DF dumped beside a zone on a ramp's edge (near_dumped: forbidden, of the refuse kinds)
-    dumped = int(dis.get("dumped_items") or 0) + near_dumped
+    may = dis.get("dumped_removable")            # (0.118) what empty_dump would take of them, by its own test
+    dumped = int((may if type(may) is int else dis.get("dumped_items")) or 0) + near_dumped
     if level >= 3 and zones and dumped >= cfg["disposal_destroy_min"]:
         most = min(cfg["disposal_empty_max"], DISPOSAL_ACTION_MAX, dumped)
         proposals.append(Proposal("disposal_empty", dict({"type": "empty_dump", "max": most},

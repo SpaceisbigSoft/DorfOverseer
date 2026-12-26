@@ -14,6 +14,7 @@ CONFIG = {
     "health_on": True,                # the whole file
     "health_bodies_on": True,         # 2.4
     "health_bodies_max": 100, "health_bodies_days": 14, "health_bodies_indoor_days": 3,
+    "health_bodies_own_on": True,     # (0.118) the burial jobs of the fort's own dead indoors before other hauling
     "health_bodies_butcher_corpses": 10,    # another butcher's shop at this many bodies waiting for each that stands
     "health_moods_on": True,          # 1.12
     "health_keep_silk": 3, "health_keep_glass": 2,      # put by (forbidden) until a mood asks
@@ -61,6 +62,13 @@ def _book(memory) -> dict:
 
 # --- 2.4 bodies and rot -------------------------------------------------------------------
 
+def dumps_reached(b: dict) -> int:
+    """(0.118) The dumps a dwarf can walk to, inside or out: `reach` counts only those under the sky, and a fort that keeps to
+    itself, its dump inside, was told that no dwarf could walk to it and given one outside after a week."""
+    rows = [d for d in _l(b.get("dumps")) if isinstance(d, dict)]
+    return max(_num(b.get("reach")) or 0, sum(1 for d in rows if d.get("reach") is True))
+
+
 def bodies_rule(s, ctx, proposals, notes) -> None:
     b = _sec(s, "bodies")
     if not b:
@@ -79,14 +87,21 @@ def bodies_rule(s, ctx, proposals, notes) -> None:
     if not on:
         return
     n = {k: _num(b.get(k)) or 0 for k in ("mark", "unmark", "first", "rot", "marked", "over14")}
+    own = _d(b.get("own"))
+    bury = bool(own) and _on(ctx, "health_bodies_own_on")
+    n["own"] = (_num(own.get("first")) or 0) if bury else 0
     alert = bool(_d(s.get("disposal")).get("siege") or s.get("civ_alert"))
     if alert:
-        n["mark"] = n["first"] = 0             # nobody is sent out for a body now; what is overdue crumbles all the same
+        n["mark"] = n["first"] = n["own"] = 0             # nobody is sent out for a body now; what is overdue crumbles all the same
     if n["marked"] or n["mark"]:
         notes.append(f"{n['marked']} bodies and rotten things marked for the dump ({b.get('jobs')} jobs, {b.get('taken')} taken, the "
                      f"oldest {b.get('oldest_days')} days), {n['mark']} lying indoors unmarked")
-    if n["mark"] or n["unmark"] or n["first"] or n["rot"]:
-        what = [w for k, w in (("mark", f"{n['mark']} bodies or rotten things indoors marked for the dump before they smell"),
+    if _num(own.get("indoors3")):
+        notes.append(f"{own['indoors3']} of the fort's own dead have lain indoors for 3 days and more, unburied (the longest "
+                     f"{own.get('oldest_days')} days; {own.get('on_job')} of {own.get('n')} unburied have a burial job, {own.get('taken')} taken)")
+    if n["mark"] or n["unmark"] or n["first"] or n["rot"] or n["own"]:
+        what = [w for k, w in (("own", f"{n['own']} burial(s) of the fort's own dead indoors before other work"),
+                               ("mark", f"{n['mark']} bodies or rotten things indoors marked for the dump before they smell"),
                                ("first", f"{n['first']} of their dump jobs before other work"),
                                ("unmark", f"{n['unmark']} useful bones, shells and wool off the dump list (they never rot; moods want them)"),
                                ("rot", f"{n['rot']} nobody hauled in time crumbled away, as DFHack's deteriorate does it"))
@@ -94,6 +109,8 @@ def bodies_rule(s, ctx, proposals, notes) -> None:
         a = {"type": "bodies_clear", "max": ctx.cfg.get("health_bodies_max", 100), "days": days, "indoor_days": indoor}
         if alert:
             a["haul"] = False
+        elif bury:
+            a["own"] = True           # (each time: the class's list is whole, one not named loses its place)
         proposals.append(Proposal("bodies_clear", a, "; ".join(what), 3))
     dumps = [d for d in _l(b.get("dumps")) if isinstance(d, dict)]
     if alert or not n["marked"] and not n["mark"]:
@@ -101,9 +118,10 @@ def bodies_rule(s, ctx, proposals, notes) -> None:
     coming = _d(_d(s.get("buildings")).get("clearing")).get("dump")
     if not dumps and not coming:
         a = {"type": "place_surface", "kind": "dump"}
-        if not any(p.action == a for p in proposals):
+        from planner_industry_disposal import dump_asked
+        if not dump_asked(proposals):
             proposals.append(Proposal("bodies_dump", a, "bodies lie about and the fort has no garbage dump: one made outside", 4))
-    elif dumps and not (_num(b.get("reach")) or 0) and isinstance(_book(ctx.memory).get("no_dump"), int) \
+    elif dumps and not dumps_reached(b) and isinstance(_book(ctx.memory).get("no_dump"), int) \
             and ctx.now - _book(ctx.memory)["no_dump"] >= NO_DUMP_DAYS * TICKS_PER_DAY:
         proposals.append(Proposal("bodies_dump", {"type": "place_dump", "inside": False, "move": True},
                                   f"no dwarf has been able to walk to the garbage dump for {NO_DUMP_DAYS} days: another in its place, "
@@ -237,6 +255,12 @@ def lost_why(r: dict) -> str | None:
     return ("" if r.get("bed") else "never in a bed, ") + what + job
 
 
+def carry_words(r: dict) -> str:
+    """(0.118) Three jobs to carry him and still not in a bed: let go again each time, or never taken?"""
+    n = _num(r.get("carries")) or 0
+    return "" if n < 3 else f", {n} jobs to carry him so far, " + ("each let go again" if r.get("carrier") else "none seen taken")
+
+
 def wounded_rule(s, ctx, proposals, notes) -> None:
     w = _sec(s, "wounded")
     if not w or not _on(ctx, "health_wounded_on"):
@@ -247,7 +271,7 @@ def wounded_rule(s, ctx, proposals, notes) -> None:
                                   f"{n} job(s) carry in, tend or water a bleeding, fallen or parched dwarf: before the fort's other work, the emptiest "
                                   "of blood first", 1))
     if _num(w.get("waiting")):
-        who = ", ".join(f"{r.get('name')} ({r.get('hours')} hours{', bleeding, ' + str(r.get('blood')) + '% of the blood left' if r.get('bleeding') else ''})"
+        who = ", ".join(f"{r.get('name')} ({r.get('hours')} hours{', bleeding, ' + str(r.get('blood')) + '% of the blood left' if r.get('bleeding') else ''}{carry_words(r)})"
                         for r in _l(w.get("list"))[:3] if isinstance(r, dict))
         notes.append(f"{w['waiting']} wounded out of a hospital bed: {who}"
                      + (f"; so far {w['n']} waited {w.get('mean_hours')} hours on average, {w.get('worst_hours')} at worst" if w.get("n") else ""))
@@ -328,7 +352,7 @@ def note_cycle(s, memory, cfg) -> list:
     book, now = _book(memory), abs_tick(s)
     lines, notes = [], []
     b = _sec(s, "bodies")
-    if b and _l(b.get("dumps")) and not (_num(b.get("reach")) or 0):
+    if b and _l(b.get("dumps")) and not dumps_reached(b):
         if not isinstance(book.get("no_dump"), int) or book["no_dump"] > now:
             book["no_dump"] = now
     else:

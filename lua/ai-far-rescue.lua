@@ -381,9 +381,15 @@ function start(x, y, z, dry_run, skip)
         end
     end
     table.sort(wells, function(a, b) if a.d ~= b.d then return a.d < b.d end return a.p.id < b.p.id end)
+    local held                                   -- (0.118) an old way up that only waits is said when no other well has one
     for _, w in ipairs(wells) do
         local again = reopen(data, w.p, target, lost, {x = x, y = y, z = z}, dry_run)
-        if again then return again end
+        if again and (again.ok or again.digging or again.danger) then return again end
+        if again then
+            why = again.error or why
+            if again.waiting then held = held or again end
+            goto next_well
+        end
         local p, plan, no = w.p, nil, nil
         plan, no = plan_at(p, target)
         why = no or why
@@ -402,7 +408,11 @@ function start(x, y, z, dry_run, skip)
             local out = {ok = true, far = true, project_id = p.id, stair = #plan.cells, tiles_off = w.d, lost = #lost, dry_run = dry_run or nil,
                          foot = {x = plan.foot.x, y = plan.foot.y, z = plan.foot.z}}
             if dry_run then return out end
-            order(digs)
+            local missed = order(digs)
+            if missed then                        -- (0.118) no way up on the books that was never ordered whole
+                pcall(function() local WW = reqscript('ai-waterworks') WW.undesignate(digs) WW.cancel_dig_jobs(digs) end)
+                return refuse(('the game did not take the digging at x%d y%d z%d'):format(missed.x, missed.y, missed.z), {waiting = true})
+            end
             local ids = {}
             for _, c in ipairs(lost) do ids[#ids + 1] = c.id end
             p.rescue_far = {stage = 'dig', since = now(), at = now(), lost = ids, plug = plan.plug, blind = plan.blind, rest = plan.rest,
@@ -413,8 +423,9 @@ function start(x, y, z, dry_run, skip)
             ensure()
             return out
         end
+        ::next_well::
     end
-    return refuse(why, {no_way = true})
+    return held or refuse(why, {no_way = true})
 end
 
 -- == The burrow that brings them into the lock ==
@@ -480,7 +491,12 @@ local function close(p, f, result)
     local tiles = lock_tiles(p, f.plug)
     -- something of theirs inside the lock itself: neither opens
     local d, dd = nearest(tiles)
-    if opened and dd and dd <= 1 then f.wait = d .. ' is inside the lock'; guard_inner(p, f); return false end
+    -- (0.118) in it, or on the hatch's own tile: one just under the locked hatch is a tile from the corridor and outside
+    if o and f.cells and f.cells[1] then
+        local on_hatch, hd = nearest({f.cells[1]})
+        if hd == 0 then d, dd = on_hatch, 0 end
+    end
+    if opened and dd and dd <= 0 then f.wait = d .. ' is inside the lock'; guard_inner(p, f); return false end
     local inside, i = nil, inner(p)
     local home = set_of(tiles)
     for _, c in ipairs(W().keepers()) do if home[k(c)] then inside = c end end
