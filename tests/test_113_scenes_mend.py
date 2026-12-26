@@ -107,6 +107,7 @@ local looks = 0
 local env = setmetatable({}, {__index = _G})
 env.interior_group = function() return 1 end
 env.group = function() return 1 end
+env.outside = function() return false end
 env.try = function(f, ...) local ok, r = pcall(f, ...) return ok and r or nil end
 env.dfhack = {units = {getCitizens = function() return {{pos = {x = 100, y = 100, z = 5}}} end},
               maps = {getTileFlags = function() return {} end}}
