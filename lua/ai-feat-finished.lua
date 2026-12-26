@@ -14,7 +14,7 @@ PART_VERSION = '0.110.0'
 --   action finished_mode {on, at_once, parts}   the config's finished_on: a level's own furniture may be placed again (ai-feat-built replan);
 --                      (0.115) finished_guard_at_once_on: what guards the fort is asked for in the game (ai-build-hours);
 --                      finished_guard_parts_on: likewise the jobs that make its parts
---   action pieces_first {ids, any}   furniture of a level whose parts are there and that nobody builds: its job done first;
+--   action pieces_first {ids, any, turn}   furniture of a level whose parts are there and that nobody builds: its job done first;
 --                      (0.111) any: what stands on no level too (a lever, a gate's piece, a shop on free floor), never a wall
 --   action pieces_drop  {ids}   a piece the level's own drawing has and no dwarf can get to, looked at again here,
 --                      taken off (never a door, a lever, a well ...); (0.111) spent: one a dwarf can get to, of the kinds a
@@ -172,8 +172,13 @@ function pieces_first(a)
     if not D.is_on() then return reject('the list of jobs done first is switched off: nobody would take the flags off again') end
     local jobs, ids = {}, {}
     for i, g in ipairs(got) do jobs[i], ids[i] = g.job, g.id end
-    local r = D.want(a.guard == true and 'guard' or 'pieces', jobs, {dry = a.dry_run == true, whole = true})
-    return {ok = true, ids = ids, first = r.first, waiting = r.waiting, already = r.already, dry_run = a.dry_run or nil}
+    -- (0.117) turn: one that found no place among those done first, with a place before the orders'
+    if a.turn == true then jobs, ids = {jobs[1]}, {ids[1]} end
+    local r = D.want(a.guard == true and 'guard' or a.turn == true and 'pieceturn' or 'pieces', jobs, {dry = a.dry_run == true, whole = true})
+    -- on: those that have their place now. (26 Dec, six new forts: of 630 asked for 310 only waited, and all counted as tried)
+    local on = {}
+    for i, j in ipairs(jobs) do if j.flags.do_now then table.insert(on, ids[i]) end end
+    return {ok = true, ids = ids, on = on, first = r.first, waiting = r.waiting, already = r.already, dry_run = a.dry_run or nil}
 end
 
 function pieces_drop(a)
@@ -203,7 +208,7 @@ function mode(a)
         LAST, SEEN = nil, {}
         -- what goes first for a level goes first no more
         if not a.on then
-            for _, c in ipairs({'guard', 'parts', 'pieces'}) do pcall(function() reqscript('ai-feat-donow').want(c, {}, {whole = true}) end) end
+            for _, c in ipairs({'guard', 'parts', 'pieceturn', 'pieces'}) do pcall(function() reqscript('ai-feat-donow').want(c, {}, {whole = true}) end) end
         end
     end
     return {ok = true, on = a.on, dry_run = a.dry_run or nil}

@@ -109,3 +109,42 @@ function floor_keep_boxes(params, stairs)
     if not ok then return {} end
     return out
 end
+
+-- (0.117) The rock of a floor level's hall that is neither open nor marked any more, between the stair and the halls that
+-- hold a live room: {{x, y}} on the map, from the stair outward. A level cut short leaves its hall's marks to the levels
+-- behind it and follows them no more, and no level has another's hall in its own drawing: marks lost there (smoothed over,
+-- called off by the game) were nobody's to put back, and every level behind them stood in nobody's reach. Only natural,
+-- dry and cold rock. nil: the floor's record can't be read.
+HALL_LOST_MAX = 60
+function hall_lost(p, jobs)
+    local st = type(p.stair) == 'table' and p.stair or anchor_of(p)
+    local FP = FLOORS_PART_LOCALS.floor_modules().plan
+    local rec = FP.find_floor(load_floors(), p.z, st.x, st.y)
+    if type(rec) ~= 'table' then return nil end
+    local live, runs, out, seen = {}, rec.runs or {}, {}, {}
+    for _, s in ipairs(rec.slots or {}) do if not s.dead and s.run ~= nil then live[s.run] = true end end
+    for i = #runs, 1, -1 do          -- (children come after their parents)
+        local r = runs[i]
+        if live[r.id] and r.parent ~= nil and r.parent ~= 0 then live[r.parent] = true end
+    end
+    local function look(r, u, v)
+        local x, y = st.x + r.ox + u * r.dx - v * r.dy, st.y + r.oy + u * r.dy + v * r.dx
+        local k = x .. ',' .. y
+        if seen[k] or #out >= HALL_LOST_MAX then return end
+        seen[k] = true
+        if not dig_job(jobs[k .. ',' .. p.z]) and natural_wall(tile_info(x, y, p.z)) then
+            table.insert(out, {x = math.tointeger(x), y = math.tointeger(y)})
+        end
+    end
+    for _, r in ipairs(runs) do
+        if live[r.id] then
+            local n = r.node == 5 and 2 or 1
+            for u = -n, n + (r.len or 0) do
+                -- (a neck's first column is its middle tile alone)
+                local w = u <= n and n or (r.neck and u == n + 1) and 0 or 1
+                for v = -w, w do look(r, u, v) end
+            end
+        end
+    end
+    return out
+end

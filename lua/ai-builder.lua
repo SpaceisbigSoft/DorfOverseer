@@ -374,12 +374,44 @@ function with_fast_food(fn)
     return out
 end
 
+-- (0.117) Smoothing or engraving never lands on rock that is still to be dug: Quickfort takes the job there off the list
+-- before it marks a tile (internal/quickfort/dig.lua, "removing existing job"), DF took the dig mark off when it made
+-- the job, and the digging is lost. The Hermit hold of 26 Dec: a bedrooms level cut short on day 49 was furnished and
+-- smoothed 13 seconds later, over the next row of its floor's hall; three levels behind that row (153, 119 and 197
+-- tiles) stood in nobody's reach for 57, 61 and 126 days. Marked rock whose job is not made yet keeps its mark, but
+-- would be smoothed first: left out too.
+local DIG_JOBS = {Dig = true, DigChannel = true, CarveUpwardStaircase = true, CarveDownwardStaircase = true,
+                  CarveUpDownStaircase = true, CarveRamp = true}
+function dig_job(j)             -- is this job (or none) one that digs?
+    local ok, kind = pcall(function() return j and df.job_type[j.job_type] end)
+    return ok and DIG_JOBS[kind] == true
+end
+function undug_unsmoothed(cells, z, ax, ay)
+    local out, jobs = {}, nil
+    for _, c in ipairs(cells) do
+        local keep = true
+        if tostring(c.text):match('^[se]%d?$') then
+            local x, y = (ax or 0) + c.x, (ay or 0) + c.y
+            jobs = jobs or job_tiles()
+            local okt, t = pcall(tile_info, x, y, z)
+            keep = not (dig_job(jobs[x .. ',' .. y .. ',' .. z]) or okt and t and t.designated)
+        end
+        if keep then table.insert(out, c) end
+    end
+    return #out == #cells and cells or out
+end
+
 -- Quickfort, through its API.
 -- (0.105.40b) Every dig blueprint the AI runs passes the dig guard (ai-util
 -- dig_forbidden): raw adamantine, the spire, the underworld and the tiles
 -- beside them are taken out of it, dry run or not (an undo is let by). The
 -- stats then carry dig_guard_refused (tiles) and dig_guard_why.
 function quickfort_apply(mode, cells, z, ax, ay, command, dry_run)
+    if mode == 'dig' and (command or 'run') == 'run' then
+        local n = #cells
+        cells = undug_unsmoothed(cells, z, ax, ay)
+        if #cells == 0 and n > 0 then return {dig_designated = {value = 0}} end
+    end
     local qf = reqscript('quickfort')
     local data = layouts.to_data(cells, z)
     local refused, why

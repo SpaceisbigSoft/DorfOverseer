@@ -356,10 +356,12 @@ local function give_up(d)
     return {ok = false, error = 'water or worse by the passage since it was planned: it is given up, the hall stays closed off from the fort'}
 end
 
+-- (0.117) at level 2: the depot's gate is held up till the passage is through (26 Dec, fort B: its one last tile took 11
+-- and 16 days at DF's own level 4)
 local function dig(tiles)
     local n = 0
     for _, t in ipairs(tiles) do
-        local ok, st = pcall(B().quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd'}}, t.z, t.x, t.y)
+        local ok, st = pcall(B().quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd2'}}, t.z, t.x, t.y)
         if ok and B().stat(st, 'dig_designated') == 1 then n = n + 1 end
     end
     return n

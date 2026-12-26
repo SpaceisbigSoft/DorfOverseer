@@ -270,9 +270,9 @@ function scan()
         end
     elseif not full then
         for k, id in pairs(was) do
-            if not all[k] and not dug[id] then
+            if not all[k] then
                 local x, y, z = k:match('^(%-?%d+),(%-?%d+),(%-?%d+)$')
-                if not GAME.wall(tonumber(x), tonumber(y), tonumber(z)) then dug[id] = true end
+                if not GAME.wall(tonumber(x), tonumber(y), tonumber(z)) then dug[id], S.dug = true, (S.dug or 0) + 1 end
             end
         end
     end
@@ -300,7 +300,7 @@ function scan()
             patches[id], clocks[id] = p, p.since
         end
     end
-    S.tick, S.tile, S.since, S.patches = now, tile, clocks, patches
+    S.tick, S.tile, S.since, S.patches, S.marks = now, tile, clocks, patches, #order
     -- kept over a load: the patches that stand already
     local keep, sig = {}, {}
     for _, p in ipairs(patches) do if now - p.since >= DAY then table.insert(keep, {at = p.at, since = p.since}) end end
@@ -462,5 +462,8 @@ function low(tiles)
     if not is_on() then return end
     for _, t in ipairs(tiles) do pcall(GAME.set_level, t.x, t.y, t.z, LOW) end
 end
+
+-- (0.117) {tiles dug since the scripts were loaded, tiles marked now}: whatever was marked at one day's look and open at the next
+function count() return S.dug or 0, S.marks or 0 end
 
 function forget() S = {} end

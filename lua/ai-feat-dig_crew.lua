@@ -15,6 +15,7 @@ PART_VERSION = '0.110.0'
 --                  waiting: dig jobs nobody holds; reach: of them in reach of the crew; given: jobs handed over;
 --                  leaked: times a member had other work again; smooth: open smoothing and engraving jobs;
 --                  barred: true while nobody can be made a miner (no miners' work detail in use);
+--                  others: (0.117) {{job, n}} the five commonest jobs of a member that were no digging and no need
 --                  looks: what the crew did at the looks of the last LOOKS_KEEP while there was digging to do
 --   action dig_crew    {size, dry_run}: 0 lets them all go
 -- `ensure` looks after them every DOG_FRAMES: who is hurt, drafted or the last brewer is replaced; one who
@@ -496,6 +497,7 @@ function look()
         return m[i]
     end
     local seen, given, reach = {all = 0, dig = 0, idle = 0, need = 0, other = 0}, 0, {}
+    local jobs_seen = {}
     local digging, tries, now = #jobs > 0 or (not walk and S.waiting > 0), 0, GAME.tick()
     for k, t in pairs(S.tried) do if now >= t.till + 7 * 1200 or now < t.till - 7 * 1200 then S.tried[k] = nil end end
     local function rests(j)
@@ -519,6 +521,7 @@ function look()
                 if okb and busy then class = 'need' end                       -- (praying, at the tavern: his own time)
             end
             seen.all, seen[class] = seen.all + 1, seen[class] + 1
+            if class == 'other' then table.insert(jobs_seen, what) end
             local okg, g = pcall(function() local x, y, z = GAME.pos(u) return GAME.group(x, y, z) end)
             local can = {}
             for i, j in ipairs(okg and jobs or {}) do
@@ -554,6 +557,9 @@ function look()
     if digging and not alarm then
         table.insert(S.looks, seen)
         while #S.looks > LOOKS_KEEP do table.remove(S.looks, 1) end
+        -- (0.117) by name, since the scripts were loaded: fort B's crew was at other work in a third of the looks of 26 Dec
+        S.others = S.others or {}
+        for _, what in ipairs(jobs_seen) do S.others[what] = (S.others[what] or 0) + 1 end
     end
 end
 
@@ -579,6 +585,10 @@ function section()
     end
     out.n, out.barred = able(r), S.barred and true or nil
     for _, l in ipairs(S.looks) do for k, n in pairs(l) do out.looks[k] = out.looks[k] + n end end
+    local rows = {}
+    for what, n in pairs(S.others or {}) do table.insert(rows, {job = what, n = n}) end
+    table.sort(rows, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.job < b.job end)
+    if #rows > 0 then out.others = {table.unpack(rows, 1, math.min(#rows, 5))} end
     return out
 end
 
