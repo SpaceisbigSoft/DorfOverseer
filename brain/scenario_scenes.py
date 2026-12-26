@@ -264,12 +264,16 @@ def _way(tr, rule, final, s):
         return "fail", [f"the gate stood open with the bridge not up {_on(tr, s['bridge_down'])}: {words}"]
     if is_int(s.get("past_at")):
         return "fail", [f"{s.get('past_most')} of them got past the bridge {_on(tr, s['past_at'])}: {words}"]
+    if is_int(s.get("own_at")):
+        return "fail", [f"one of the fort's own (unit {s.get('own_id')}) was before the bridge {_on(tr, s['own_at'])}: {words}"]
     got = _bridge(tr, rule, final, s)
     if got is None or got[0] != "pass":
         return got
     if not is_int(s.get("way_at")):
         return "void", [f"the way was never left open: {s.get('way_not') or 'no reason given'}; {got[1][0]}"]
-    if not s.get("before_most") and not s.get("caught"):
+    if s.get("own_unread"):
+        return "void", [f"whether one of the fort's own was before the bridge could not always be read: {words}; {got[1][0]}"]
+    if not s.get("before_most") and not s.get("caught_way"):         # (a cage elsewhere is no proof of this way)
         return "void", [f"it stood open and none of them came in: {words}; {got[1][0]}"]
     return "pass", [f"{words}; {got[1][0]}"]
 

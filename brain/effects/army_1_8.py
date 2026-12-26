@@ -46,15 +46,20 @@ def _more(before, now, action, result):
     return _most(b - a, action)
 
 
+def _floor(r):
+    from planner_fort_type import workers_share
+    return workers_share(_d(r), None)
+
+
 def _workers(r):
     a, m = _adults(r), _members(r)
-    return None if a is None or m is None else round(100.0 * (a - m) / a, 1)
+    return None if a is None or m is None else round(100.0 * (a - m) / a - 100 * _floor(r), 1)
 
 
 def _over(r):
-    """Soldiers past 55 in 100 adults."""
+    """Soldiers past what this fort's type leaves over its floor of workers."""
     a, m = _adults(r), _members(r)
-    return None if a is None or m is None else max(0, m - max(3, int(a * 0.55 + 1e-9)))
+    return None if a is None or m is None else max(0, m - max(3, int(a * (1 - _floor(r)) + 1e-9)))
 
 
 def _green(r):
@@ -68,7 +73,7 @@ EFFECTS = [
     {"action": "squad_fill", "what": "the squads have grown", "within_days": 3, "check": _more, "adds": True},
 ]
 MEASURES = [
-    {"name": "adults outside the squads, %", "read": _workers, "good": ">= 36"},
+    {"name": "adults outside the squads over the floor of this fort's type, points", "read": _workers, "good": ">= 0"},
     {"name": "soldiers past the workers' floor", "read": _over, "good": "<= 5 after one season, then 0"},
     {"name": "squads of mean skill under 5", "read": _green, "good": "<= 1"},
 ]

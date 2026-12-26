@@ -148,6 +148,7 @@ def _run(args) -> int:
     saving_at = float("-inf")    # (0.104.138) when the game last said it was saving
     season_end = False           # (0.104.138) the last date seen was a season's last days (DF autosaves then)
     save_long = float("-inf")    # (0.114) a save whose end was not seen: not waited for again before this
+    save_broke = 0               # (0.114) how often in this save the waiting itself broke off
     save_said = False            # (0.104.138) "DF is saving" said for this silence
     quiet_wait = 10              # (0.104.138) the wait after an unanswered call while DF saves (10 -> 60 s)
     stop_left = False            # (0.105.47, J16) the fort left open for this STOP file
@@ -169,6 +170,8 @@ def _run(args) -> int:
             st = bridge.status()
             if st.get("saving"):
                 saving_at = time.time()
+            else:
+                save_broke = 0
             _d0 = _d(st.get("date"))
             season_end = isinstance(_d0.get("tick"), int) and (_d0["tick"] // 33600) % 3 == 2 and int(_d0.get("day") or 0) >= 26
             save_said, quiet_wait = False, 10
@@ -185,7 +188,9 @@ def _run(args) -> int:
                 date_since = time.monotonic()           # (the save held the date, no popup did)
                 if how == "gone":
                     raise GameNotRunning("the game closed while it saved")
-                save_long = date_since + (0 if how == "over" else save_wait.MOST_S)      # (else: as before for a while)
+                # (one answer that failed is no end of the save: waited for again, five times; else as before for a while)
+                save_broke = save_broke + 1 if how == "broke" else 0
+                save_long = date_since + (save_wait.MOST_S if how == "long" or save_broke > 5 else 0)
                 continue
             if st.get("in_fort") and controls["halted"] != was_halted:
                 say("Halted in the game (Ctrl-Shift-H): watching only, changing nothing."

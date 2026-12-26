@@ -135,10 +135,11 @@ function get_dwarves(include_units)
     local units = {}
     -- (r33c) ai-labor's idle_excuse and the recreation burrow's members
     local LAB, rec = nil, {}
-    pcall(function() LAB = reqscript('ai-labor'); rec = LAB.rec_member_ids() or {} end)
+    pcall(function() local L = reqscript('ai-labor'); rec = L.rec_member_ids() or {}; LAB = L end)      -- (both, or neither)
     local studying = {}
     pcall(function() studying = reqscript('ai-society-study').member_ids() or {} end)
-    if not LAB then summary.off_work = nil end          -- unread: the brain reckons it from the other sections
+    -- unread: the brain reckons them from the other sections (it can't while work_capable counts everybody as fit)
+    if not LAB then summary.off_work, summary.work_capable = nil, nil end
     for _, u in ipairs(report_citizens()) do
         local is_child = dfhack.units.isChild(u) or dfhack.units.isBaby(u)
         local job = u.job.current_job
@@ -160,7 +161,7 @@ function get_dwarves(include_units)
                 local oke, e = pcall(LAB.idle_excuse, u, rec)
                 excuse = oke and e or nil
             end
-            if not in_squad and excuse ~= 'recreation' and excuse ~= 'unfit' then
+            if not in_squad and LAB and excuse ~= 'recreation' and excuse ~= 'unfit' then
                 summary.work_capable = summary.work_capable + 1
             end
             if not in_squad and summary.off_work then
