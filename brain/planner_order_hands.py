@@ -10,6 +10,8 @@ mandate's order (exempt in the order check), nor anything the fort lives by.
 (0.117) Trinkets and finery wait for `orders_trinkets_hands` civilians (once there, down to two fewer): in game 7's six new
 forts 15 of the 19 such orders placed with seven or eight of them were taken off: 6 after 29 to 83 days with 4 pieces of 20
 made at most, 9 because furniture, mechanisms or the well wanted their stone.
+(0.118) No luxury either: the statues a level that is dug has waited for `orders_level_statue_days`. Game 7's War-hold: benches
+behind from winter on, and its first landmark stood open for three statues, 79 days when the year ended, never ordered.
 `orders_hands_on` False: ordered as before.
 """
 
@@ -21,6 +23,7 @@ from util import int_or_none as _int
 
 BOOK = "order_hands"
 CONFIG = {"orders_hands_on": True, "orders_hands_from": 0.6, "orders_hands_to": 0.3,
+          "orders_level_statue_days": 14,   # (0.118) 0: never
           "orders_trinkets_hands": 9}       # (0.117) grown civilians before the first trinkets; 0: from the first day
 MIN_JOBS, MIN_DAYS = 8, 3
 TRINKETS = ("trinket_orders", "needs_finery")
@@ -76,13 +79,23 @@ def luxury(recipe) -> bool:
     return r.endswith(LUXURY) or r in ("encrust_goods", "encrust_furniture", "cut_gems")
 
 
+def level_waits(p, s: dict, cfg: dict) -> bool:
+    """(0.118) Is this order the statues of a level that stands dug and has waited for them long enough?"""
+    days = _int(_d(cfg).get("orders_level_statue_days", CONFIG["orders_level_statue_days"])) or 0
+    if days <= 0 or p.rule != "furniture" or not str(p.action.get("recipe") or "").endswith("_statue"):
+        return False
+    return any((_int(_d(_d(x.get("furnish")).get("waiting")).get("Statue")) or 0) > 0 and (_int(_d(x.get("furnish")).get("days")) or 0) >= days
+               for x in map(_d, _l(_d(s.get("projects")).get("open"))))
+
+
 def hands_held(p, s: dict, memory, cfg: dict) -> str | None:
     d = _d(s.get(BOOK))
     if on(cfg) and d.get("young") is True and p.rule in TRINKETS and luxury(p.action.get("recipe")):
         return (f"{p.rule}: no {p.action.get('recipe')} order: {d.get('hands')} civilians can work, and the first beds, doors and "
                 "barrels want them all")
     from planner_trade_wide import for_sale             # (goods made for a caravan's agreement, mugs too)
-    if not on(cfg) or d.get("luxury_waits") is not True or not (luxury(p.action.get("recipe")) or for_sale(p)):
+    if not on(cfg) or d.get("luxury_waits") is not True or not (luxury(p.action.get("recipe")) or for_sale(p)) \
+            or level_waits(p, s, cfg):
         return None
     return (f"{p.rule}: no {p.action.get('recipe')} order: {d.get('waiting')} jobs wait at the benches and {d.get('hands')} civilians "
             "can work: beds, barrels and tools first")
