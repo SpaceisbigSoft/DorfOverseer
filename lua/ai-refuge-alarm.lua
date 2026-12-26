@@ -9,7 +9,8 @@
 --
 --   step(t, piles)    each look of ai-store-watch (50 ticks), before it reads the loads. piles {{id, name, b}}
 --       the alarm goes up: every link into a refuge pile written down and taken off, its empty barrels asked for no more, and
---           each load on its way there that nobody has in his hands yet is cancelled (one carried already comes in)
+--           each load on its way there that nobody has in his hands yet is cancelled (one carried already comes in).
+--           The links stay on while they can't be written down: tried again at each look (`d.again`)
 --       the alarm is down for HOLD ticks without a break: the links put back, from those piles that still stand.
 --       The alarm can't be read: nothing is done.
 --   may_link()        false from the alarm on until the links went back: nothing is linked anew meanwhile
@@ -29,7 +30,8 @@ GAME = GAME or {}
 function GAME.alarm() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end
 function GAME.on() return reqscript('ai-defence-audit').switch('refuge') == true end
 function GAME.load() local d = U().site_get(KEY, {}); return type(d) == 'table' and d or {} end
-function GAME.save(d) U().site_put(KEY, d) end
+-- keep: what it tells of is done already, a record that can't be written now goes with the next one (ai-util site_put)
+function GAME.save(d, keep) return U().site_put(KEY, d, keep) == true end
 function GAME.pile(id)
     local b = df.building.find(id)
     return b and b:getType() == df.building_type.Stockpile and b or nil
@@ -76,19 +78,21 @@ function alarm()
 end
 
 local function rises(d, t, piles)
-    local links, loads = 0, 0
+    local links, loads, first = 0, 0, not d.again
+    d.again = nil
     for _, P in ipairs(piles) do
         if P.name:find('^AI refuge ') then
             local k = tostring(P.id)
             local from = GAME.from(P.b)
             if #from > 0 then
                 d.down[k] = {from = from, barrels = P.b.storage.max_barrels}
-                GAME.save(d)                                -- (written before they come off: a crash between leaves them known)
-                PL().unlink_pile(P.b)
-                P.b.storage.max_barrels = 0
-                links = links + #from
+                if GAME.save(d) then                        -- (written before they come off: a crash between leaves them known)
+                    PL().unlink_pile(P.b)
+                    P.b.storage.max_barrels = 0
+                    links = links + #from
+                else d.down[k], d.again = nil, true end
             end
-            local jobs, n = GAME.loads(P.b), 0
+            local jobs, n = first and GAME.loads(P.b) or {}, 0
             for _, j in ipairs(jobs) do if GAME.cancel(j) then n = n + 1 end end
             if n > 0 then d.off[k], loads = (d.off[k] or 0) + n, loads + n end
         end
@@ -107,6 +111,7 @@ local function back(d, t)
                 local s = GAME.pile(id)
                 if s and s.settings.flags.food and PL().link_piles(s, b) then n, some = n + 1, true end
             end
+            -- (none to link again: no barrels either, only empty ones would come; the fill sees it and orders by hand, FILL.unfed)
             if some and type(r.barrels) == 'number' then b.storage.max_barrels = r.barrels end
         end
     end
@@ -120,17 +125,17 @@ function step(t, piles)
         if on == nil then return end
         local d = books()
         if on then
-            if d.up then return end
+            if d.up and not d.again then return end
             d.up, d.calm = true, nil
-            GAME.save(d)
+            GAME.save(d, true)
             rises(d, t, piles)
-        elseif d.up then d.up, d.calm = nil, t
+        elseif d.up then d.up, d.again, d.calm = nil, nil, t
         elseif d.calm then
             if d.calm > t then d.calm = t                   -- (an older save)
             elseif t - d.calm < HOLD then return
             else d.calm = nil; back(d, t) end
         else return end
-        GAME.save(d)
+        GAME.save(d, true)
     end)
     ERROR = not ok and tostring(err):sub(1, 160) or nil
 end
@@ -141,12 +146,12 @@ function may_link()
 end
 function forget(b)
     local d, k = books(), tostring(b.id)
-    if d.down[k] then d.down[k] = nil; GAME.save(d) end
+    if d.down[k] then d.down[k] = nil; GAME.save(d, true) end
 end
 function called_off(b)
     local d, k = books(), tostring(b.id)
     local n = d.off[k] or 0
-    if n > 0 then d.off[k] = nil; GAME.save(d) end
+    if n > 0 then d.off[k] = nil; GAME.save(d, true) end
     return n
 end
 
