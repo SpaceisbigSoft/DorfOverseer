@@ -690,14 +690,19 @@ end
 
 -- --- 2. the watcher: the column, the logs, the next level --------------------------------
 
+-- (0.115) a level read when somebody stands beside the column on it: every level of every shaft was read whole at each
+-- look, 24 times a day, and nearly always nobody stood there. -> open(z)
 local function column_open_levels(g)
     local B = builder()
     local out = {}
-    for z = g.hz, g.top do
-        local t = B.tile_info(g.x, g.y, z)
-        if t and t.shape ~= 'WALL' and t.shape ~= 'FLOOR' and t.shape ~= 'RAMP' and not t.building then out[z] = true end
+    return function(z)
+        if z < g.hz or z > g.top then return false end
+        if out[z] == nil then
+            local t = B.tile_info(g.x, g.y, z)
+            out[z] = t and t.shape ~= 'WALL' and t.shape ~= 'FLOOR' and t.shape ~= 'RAMP' and not t.building or false
+        end
+        return out[z]
     end
-    return out
 end
 
 -- One look at every watched well. Returns {changed (projects to save), suspended, released, advanced, logged}.
@@ -719,7 +724,7 @@ function watch_once(data, cits)
             local now_under = {}
             for _, c in ipairs(cits) do
                 local key = p.id .. ':' .. c.id
-                if open[c.z] and cheb(g, c.x, c.y) <= 1 then
+                if cheb(g, c.x, c.y) <= 1 and open(c.z) then
                     local last = STATE.seen[key]
                     if not last or now - last >= SEEN_AGAIN or now < last then
                         STATE.seen[key] = now
