@@ -58,7 +58,7 @@ MARKS = {
     "stores_fields": "sig",
     "train_cook": "stuck",
     "wood_focus": "fruitless",
-    "work_order": "early practice stance why",
+    "work_order": "early practice stance whole_lots why",
     "zoo_training": "tidy",
 }
 # written, but on a way the tool can't follow (a row kept in the save, a fact laid on another's row): the Lua file
