@@ -140,7 +140,8 @@ def _():
         return SD.judge(tr, GOOD, final=True)
     assert run([True, False])[0] == "pass"
     assert run([False, False])[0] == "void"
-    assert run([True, False], [(), (1,)])[0] == "fail"
+    assert run([True, False], [(1,), (1,)])[0] == "fail"
+    assert run([True, False], [(), (1,)]) is None            # (0.117: first seen there at this very look: looked at again)
     assert run([True, True])[0] == "fail"
     assert run([True, None])[0] == "void"
     assert run([True, False], last={"beyond": None})[0] == "void"
