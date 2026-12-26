@@ -451,3 +451,23 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.113) `brain/scenario_hatch.py` | (0.113) Does a locked hatch hold against a beast that comes from below? (merged into scenario_defs, as scenario_scenes is |
 | (0.113) `lua/ai-cavern-lids.lua` | ai-cavern-lids (0.113): may a beast below break this hatch, door, grate or these bars? One answer for every file |
 | (0.113) `lua/ai-scenario-hatch.lua` | ai-scenario-hatch (0.113): does a locked hatch hold against a beast that comes from below? (brain/scenario_hatch.py |
+| (0.114) `brain/dig_stale.py` | (0.114) Marked digging that nobody touches (lua/ai-dig-stale.lua finds it |
+| (0.114) `brain/planner_barony.py` | (0.114 barony) What the first title asks of the fort, what lacks of it, and the goods sold that would reach it |
+| (0.114) `brain/planner_bolt_supply.py` | planner_bolt_supply (0.114 bolts): what the range shoots is bone and wood, and enough of it |
+| (0.114) `brain/planner_ease.py` | planner_ease (0.114): an old fort takes a new version's rules one after another, not all in its first hour |
+| (0.114) `brain/planner_enough.py` | (0.114 onebeast) One or two enemies: enough to win safely, the rest at home |
+| (0.114) `brain/planner_guard_first.py` | (0.114) What guards the fort is built first |
+| (0.114) `brain/planner_minds_moves.py` | (0.114 unhappy) What makes dwarves unhappy, counted dwarf by dwarf and week by week (lua/ai-minds-moves.lua) |
+| (0.114) `brain/planner_store_watch.py` | (0.114) The stores kept for bad days, said once a game day |
+| (0.114) `brain/planner_trap_moves.py` | (0.114 siegeway) Traps the enemy has seen spring stand elsewhere before the next siege |
+| (0.114) `brain/planner_workforce.py` | (0.114) Who works: the one count behind the owner's rule that at least 45% of the adults do |
+| (0.114) `brain/save_wait.py` | (0.114) DF saving itself is waited for, not asked into |
+| (0.114) `lua/ai-dig-stale.lua` | ai-dig-stale (0.114, brain/dig_stale.py; asked through ai-feat-works_finish) |
+| (0.114) `lua/ai-minds-moves.lua` | ai-minds-moves (0.114 unhappy): who grew unhappier or happier within a week, and what he felt in that week |
+| (0.114) `lua/ai-siege-way.lua` | ai-siege-way (0.114): one way in left open in a siege, up to a raised bridge |
+| (0.114) `lua/ai-store-watch.lua` | ai-store-watch (0.114): what comes into the stores the AI keeps for bad days, and what goes out of them, and why |
+| (0.114) `lua/ai-trap-moves.lua` | ai-trap-moves (0.114): a trap that struck in a siege some of the enemy got away from stands elsewhere before the next |
+| (0.114) `lua/ai-tree-stair.lua` | ai-tree-stair (0.114): a stair built beside a tree for a citizen who cannot climb down |
+| (0.114) `lua/ai-watches.lua` | ai-watches (0.114): every look the game's side takes by itself, on one list, and what each costs |
+| (0.114) `tools/siege_ways.py` | (0.114 siegeway) Where does an army of DF 53 go |
+| (0.114) `tools/upgrade_replay.py` | An old fort's upgrade, played without a game (0.114) |

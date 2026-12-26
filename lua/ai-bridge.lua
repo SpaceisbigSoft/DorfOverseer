@@ -242,6 +242,7 @@ end
 -- `--@ module = true`, but this one and the parts, which are no modules);
 -- `modules` loads each. tests/test_fix26_bridge.py keeps it in step with lua/.
 BRIDGE_MODULES = {
+    'ai-dig-stale', 'ai-minds-moves', 'ai-store-watch',   -- (0.114)
     'ai-soldiers',   -- (0.111)
     'ai-gate-race',   -- (0.111)
     'ai-society-study',   -- (0.111)
