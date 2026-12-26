@@ -60,6 +60,13 @@ def _book(memory) -> dict:
 
 # --- 2.4 bodies and rot -------------------------------------------------------------------
 
+def dumps_reached(b: dict) -> int:
+    """(0.118) The dumps a dwarf can walk to, inside or out: `reach` counts only those under the sky, and a fort that keeps to
+    itself, its dump inside, was told that no dwarf could walk to it and given one outside after a week."""
+    rows = [d for d in _l(b.get("dumps")) if isinstance(d, dict)]
+    return max(_num(b.get("reach")) or 0, sum(1 for d in rows if d.get("reach") is True))
+
+
 def bodies_rule(s, ctx, proposals, notes) -> None:
     b = _sec(s, "bodies")
     if not b:
@@ -109,9 +116,10 @@ def bodies_rule(s, ctx, proposals, notes) -> None:
     coming = _d(_d(s.get("buildings")).get("clearing")).get("dump")
     if not dumps and not coming:
         a = {"type": "place_surface", "kind": "dump"}
-        if not any(p.action == a for p in proposals):
+        from planner_industry_disposal import dump_asked
+        if not dump_asked(proposals):
             proposals.append(Proposal("bodies_dump", a, "bodies lie about and the fort has no garbage dump: one made outside", 4))
-    elif dumps and not (_num(b.get("reach")) or 0) and isinstance(_book(ctx.memory).get("no_dump"), int) \
+    elif dumps and not dumps_reached(b) and isinstance(_book(ctx.memory).get("no_dump"), int) \
             and ctx.now - _book(ctx.memory)["no_dump"] >= NO_DUMP_DAYS * TICKS_PER_DAY:
         proposals.append(Proposal("bodies_dump", {"type": "place_dump", "inside": False, "move": True},
                                   f"no dwarf has been able to walk to the garbage dump for {NO_DUMP_DAYS} days: another in its place, "
@@ -340,7 +348,7 @@ def note_cycle(s, memory, cfg) -> list:
     book, now = _book(memory), abs_tick(s)
     lines, notes = [], []
     b = _sec(s, "bodies")
-    if b and _l(b.get("dumps")) and not (_num(b.get("reach")) or 0):
+    if b and _l(b.get("dumps")) and not dumps_reached(b):
         if not isinstance(book.get("no_dump"), int) or book["no_dump"] > now:
             book["no_dump"] = now
     else:

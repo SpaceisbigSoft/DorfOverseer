@@ -231,6 +231,15 @@ function rescue(x, y, z, pid, dry_run)
         end
         if not dry_run then
             for _, b in ipairs(held) do unlock(b) end
+            -- (0.118) read again: a barrier that stays locked is no way opened
+            local spots, stuck = {g.lid, rh}, 0
+            local _, _, d2 = door_state(p)
+            if d2 and d2.locked then stuck = 1 end
+            for _, c in pairs(spots) do
+                local h2 = building_on(c.x, c.y, c.z)
+                if h2 and h2.type == 'Hatch' and h2.locked and not (d2 and d2.id == h2.id) then stuck = stuck + 1 end
+            end
+            if stuck > 0 then return refuse(('%d of the %d barriers on their way up stayed locked'):format(stuck, #held), {waiting = true}) end
             log('rescue', ('cavern well %d: its door unlocked for a dwarf stranded at x%d y%d z%d'):format(p.id, x, y, z),
                 {project_id = p.id})
         end
@@ -261,7 +270,12 @@ function rescue(x, y, z, pid, dry_run)
     end
     if dry_run then return out end
     for _, c in ipairs(digs) do
-        pcall(B.quickfort_apply, 'dig', {{x = 0, y = 0, text = c.key .. RESCUE_PRIORITY}}, c.z, c.x, c.y)
+        local okd, st = pcall(B.quickfort_apply, 'dig', {{x = 0, y = 0, text = c.key .. RESCUE_PRIORITY}}, c.z, c.x, c.y)
+        if not okd or B.stat(st, 'dig_designated') ~= 1 then
+            -- (0.118) half a stair is none, and nobody would shut it: all of it called off, asked for again
+            pcall(function() local WW = reqscript('ai-waterworks') WW.undesignate(digs) WW.cancel_dig_jobs(digs) end)
+            return refuse(('the game did not take the stair out at x%d y%d z%d'):format(c.x, c.y, c.z), {waiting = true})
+        end
     end
     local old_hatch = type(p.rescue) == 'table' and type(p.rescue.hatch) == 'table' and p.rescue.hatch or nil
     local top = plan.cells[1]

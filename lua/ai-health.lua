@@ -81,7 +81,7 @@ end
 -- lately. Bleeding (load >= 300) first, then the heavier infection, ties to
 -- the lower id.
 local BARS = {'asked', 'in_hospital', 'soldier', 'child', 'mood', 'sent', 'cooldown', 'unhappy', 'tantrum',
-              'insane', 'burrow', 'staff', 'restrained', 'noble'}
+              'insane', 'burrow', 'staff', 'restrained', 'noble', 'thirsty', 'cursed'}
 
 -- (0.105.94) A heavy infection (load HEAVY_LOAD or more) is sent busy or
 -- unhappy too: its job given up first (rest_infected). Live 23 Nov, B: 7
@@ -314,6 +314,9 @@ local function candidate(u, zones, staff, d)
     c.staff = staff[u.id] == true
     pcall(function() c.restrained = u.flags1.caged or u.flags1.chained end)
     pcall(function() local l = dfhack.units.getNoblePositions(u); c.noble = l ~= nil and #l > 0 end)
+    -- (0.118) rest_infected's own two bars: counted as ready, they were asked for and refused each time
+    pcall(function() c.thirsty = u.counters2.thirst_timer >= REST_THIRST or u.counters2.hunger_timer >= REST_HUNGER end)
+    c.cursed = were_patient(u)
     return c
 end
 
@@ -474,11 +477,13 @@ function rest_infected(max, dry_run, txt, cap, keep_free)
     local zones, staff = hospitals()
     if next(zones) == nil then return {ok = false, rejected = true, error = 'the fort has no hospital zone'} end
     local beds = free_beds(zones)
-    local n = room(max, cap, keep_free, tended.sleeping, #beds)
+    local others = U.site_get(BED_KEY, {}).sent          -- (0.118) bed_rest's sleepers share the cap, as these do in bed_rest
+    local asleep = tended.sleeping + (type(others) == 'table' and count(others) or 0)
+    local n = room(max, cap, keep_free, asleep, #beds)
     if n == 0 then
         if not dry_run then save_state(d) end
         return {ok = false, rejected = true, error = ('no room: %d of the AI\'s sleepers in bed (at most %d), %d bed(s) '
-                .. 'free (%d kept for the doctors\' own patients)'):format(tended.sleeping, cap, #beds, keep_free)}
+                .. 'free (%d kept for the doctors\' own patients)'):format(asleep, cap, #beds, keep_free)}
     end
     local cands = {}
     for _, u in ipairs(patients(true)) do
@@ -956,7 +961,7 @@ end
 
 -- Pure: the kind of bed rest a citizen waits for ('treat', 'rediag') or nil;
 -- with a kind, the bar that keeps him from it (nil if none).
-BED_BARS = {'cursed', 'resting', 'sent', 'down', 'soldier', 'mood', 'tantrum', 'insane', 'restrained', 'thirsty', 'cooldown'}
+BED_BARS = {'cursed', 'resting', 'sent', 'down', 'soldier', 'mood', 'tantrum', 'insane', 'restrained', 'thirsty', 'cooldown', 'no_way'}
 function bed_kind(c, rediag)
     local kind
     if #(c.rq or {}) > 0 then kind = 'treat'
@@ -969,7 +974,7 @@ end
 -- Pure: one who can do a diagnosis now (the labour, up, sane, no soldier)
 function able_diagnoser(c)
     return c.diagnoser == true and not (c.soldier or c.child or c.resting or c.sent or c.insane or c.tantrum
-                                        or c.mood or c.restrained or c.down)
+                                        or c.mood or c.restrained or c.down or c.cursed)       -- (0.118) he lives in a cell
 end
 
 function healthy_diagnoser(c)
@@ -1030,7 +1035,7 @@ function healer_pick(cands)
     local best
     for _, c in ipairs(cands) do
         local fit = not (c.diagnoser or c.child or c.soldier or c.insane or c.tantrum or c.mood or c.restrained
-                         or c.resting or c.sent or c.miserable or c.down) and #(c.rq or {}) == 0 and (c.load or 0) < REDIAG_LOAD
+                         or c.resting or c.sent or c.miserable or c.down or c.cursed) and #(c.rq or {}) == 0 and (c.load or 0) < REDIAG_LOAD
         if fit and (not best or (c.skill or 0) > (best.skill or 0)
                     or ((c.skill or 0) == (best.skill or 0) and c.id < best.id)) then
             best = c
@@ -1042,7 +1047,24 @@ end
 local BAR_WORDS = {resting = 'resting already', sent = 'put to bed by the AI', soldier = 'a soldier',
                    down = 'lying where he fell (for DF\'s rescuers)',
                    mood = 'in a strange mood', tantrum = 'in a tantrum', insane = 'mad', restrained = 'caged or chained',
-                   thirsty = 'thirsty or hungry (drink first)', cooldown = 'got up lately (waits a while)'}
+                   no_way = 'no free hospital bed he can walk to', thirsty = 'thirsty or hungry (drink first)', cooldown = 'got up lately (waits a while)'}
+
+-- (0.118) whoever would be sent but can walk to none of the free beds: barred, or the first of them holds the one place
+-- each time and the next, who could, is never asked. With no bed free at all nobody is (that is said by itself).
+local function mark_ways(cands, beds, rediag)
+    if #beds == 0 then return end
+    for _, c in ipairs(cands) do
+        local kind, bar = bed_kind(c, rediag)
+        if kind and not bar then
+            local any = false
+            for _, b in ipairs(beds) do
+                local ok, walk = pcall(dfhack.maps.canWalkBetween, c.unit.pos, xyz2pos(b.x, b.y, b.z))
+                if ok and walk then any = true break end
+            end
+            c.no_way = not any or nil
+        end
+    end
+end
 
 -- The report's part: who waits for bed rest and why, the healers, the
 -- AI's sleepers (tended here, as survey tends rest_infected's).
@@ -1057,8 +1079,10 @@ function bed_survey(zones, staff, citizens, txt)
                  stats = d.stats, treat_days = TREAT_DAYS, rediag_days = REDIAG_DAYS, rediag_load = REDIAG_LOAD}
     local cands, rows = {}, {}
     for _, u in ipairs(citizens) do
-        local c = bed_cand(u, zones, staff, d, t)
-        table.insert(cands, c)
+        table.insert(cands, bed_cand(u, zones, staff, d, t))
+    end
+    pcall(function() mark_ways(cands, (free_beds(zones)), true) end)
+    for _, c in ipairs(cands) do
         if able_diagnoser(c) then out.able_diagnosers = out.able_diagnosers + 1 end
         if healthy_diagnoser(c) then out.healthy_diagnosers = out.healthy_diagnosers + 1 end
         local kind, bar = bed_kind(c, true)
@@ -1121,6 +1145,7 @@ function bed_rest(max, dry_run, txt, cap, keep_free, rediag)
     local beds = free_beds(zones)
     local others = count(load_state().sent)              -- rest_infected's sleepers share the cap
     local n = room(max, cap, keep_free, tended.sleeping + others, #beds)
+    mark_ways(cands, beds, rediag)
     local picks, kept = bed_picks(cands, n, rediag, tended.trials)
     for _, c in ipairs(kept) do
         table.insert(out.kept, {unit_id = c.id, name = (txt or tostring)(dfhack.units.getReadableName(c.unit))})

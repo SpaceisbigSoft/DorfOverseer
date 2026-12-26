@@ -406,7 +406,8 @@ local function in_hospital_bed(u, zones)
         local j = u.job.current_job
         if not (j and j.job_type == df.job_type.Rest) then return false end
         local bed = dfhack.buildings.findAtTile(u.pos)
-        return bed ~= nil and bed:getType() == df.building_type.Bed and in_zones(u.pos, zones)
+        local t = bed ~= nil and bed:getType()
+        return bed ~= nil and (t == df.building_type.Bed or t == df.building_type.TractionBench) and in_zones(u.pos, zones)
     end)
     return ok and yes or false
 end
@@ -557,6 +558,8 @@ local function hb_maintain(d, b, zones, staff, src, now, dry_run, name, released
                      and not (burrows_of(u, b and b.id or -1, rec_id, shelter_id())) and true or false
         if keep and hb_dry(u) then
             let_out(id, u, true)                 -- (0.105.22) to drink and eat
+        elseif keep and not src.well and in_hospital_bed(u, zones) then
+            let_out(id, u)                       -- (0.118) as he is taken in: a stock of drink is no water for one in bed
         elseif keep and now - since >= days * 1200 then
             let_out(id, u, true)
         elseif keep and not src.food and now - since >= HOSP_NOFOOD_DAYS * 1200 and not in_hospital_bed(u, zones) then
@@ -597,10 +600,13 @@ function hospital_burrow_status(txt)
     local out = {burrow = b and b.id or nil, members = after, tiles = d.tiles, hospital_zones = #zones,
                  drink = d.drink, food = d.food, why = d.why, outside = 0, patients = 0,
                  released_now = #released > 0 and released or nil}
+    local sid = shelter_id()                     -- (0.118) as the action asks: the weather's keep-in is no player's burrow
     for _, u in ipairs(report_citizens(true)) do
         if is_patient(u) then
+            local was = tonumber(d.out[tostring(u.id)])
+            local barred = was and now - was < HOSP_OUT_DAYS * 1200 or hb_dry(u)      -- (the action takes neither)
             out.patients = out.patients + 1
-            if not d.members[tostring(u.id)] and hb_eligible(u, staff, b and b.id or -1, rec_id)
+            if not d.members[tostring(u.id)] and not barred and hb_eligible(u, staff, b and b.id or -1, rec_id, sid)
                     and not in_zones(u.pos, zones) then
                 out.outside = out.outside + 1
             end

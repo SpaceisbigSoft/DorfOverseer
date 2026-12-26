@@ -31,8 +31,9 @@ end
 local function shelter()
     local S = reqscript('ai-society')
     local b = S.find_burrow(S.SHELTER_NAME)
-    if not b or df.global.plotinfo.alerts.civ_alert_idx == 0 then return nil end
-    for _, id in ipairs(df.global.plotinfo.alerts.list[1].burrows) do if id == b.id then return b end end
+    local idx = df.global.plotinfo.alerts.civ_alert_idx
+    if not b or idx == 0 then return nil end
+    for _, id in ipairs(df.global.plotinfo.alerts.list[idx].burrows) do if id == b.id then return b end end
     return nil
 end
 
