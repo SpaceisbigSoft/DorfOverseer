@@ -327,6 +327,7 @@ function deep_depot_status()
     if d.depot then out.x, out.y, out.elevation = d.depot.x, d.depot.y, ez(d.depot.z) end
     local left, stalled = deep_dig_left(d)
     out.tiles_left, out.stalled = left, #stalled
+    if d.stage == 'digging' then out.pri = d.pri or 4 end      -- (0.116) DF's own level is 4
     if d.stage == 'placed' then
         -- (0.109) its own gate up (a siege, or while the passage is dug): nothing to clear on the road
         if d.gate then out.gate_up = deep_gate_up(d) or nil end
@@ -351,6 +352,30 @@ function deep_depot_status()
         end
     end
     return out
+end
+
+-- (0.116) The road and hall still to dig, at a sooner level: the marks, and the jobs nobody holds made anew at it.
+-- The Deep mine of 26 Dec: the road's three channels lay at DF's own level 4 with a job each and no miner for over 68 days,
+-- the 87 tiles behind them out of reach, while the levels were raised to 2 and 1; the watch over stale digging
+-- (ai-dig-stale) leaves channels alone, and this ground was searched for water, warm stone and caverns when it was chosen.
+local function hurry_road(d, n, dry_run)
+    local was = d.pri or 4
+    if n >= was then return {ok = false, rejected = true, stage = 'digging', pri = was, error = ('it goes at level %d already'):format(was)} end
+    local jobs, at, tiles = job_tiles(), {}, {}
+    for _, p in ipairs(d.tiles or {}) do
+        local t = p.r ~= 'ramp' and tile_info(p.x, p.y, p.z)
+        local k = ('%d,%d,%d'):format(p.x, p.y, p.z)
+        if t and not DEPOT_PART_LOCALS.deep_tile_done(t, p.r) and (t.designated or jobs[k]) then
+            at[k] = p.r
+            table.insert(tiles, p)
+        end
+    end
+    if dry_run then return {ok = true, stage = 'digging', pri = n, tiles = #tiles, dry_run = true} end
+    local set = reqscript('ai-dig-stale').GAME.set_level
+    for _, p in ipairs(tiles) do set(math.tointeger(p.x), math.tointeger(p.y), math.tointeger(p.z), n) end
+    d.pri = n
+    save_deep_depot(d)
+    return {ok = true, stage = 'digging', pri = n, tiles = #tiles, renewed = renew_dig_at(at, n)}
 end
 
 -- One step of the underground depot (see above). (0.109) opts, from ai-feat-depot:
@@ -414,6 +439,8 @@ function place_deep_depot(dry_run, opts)
     if d.stage == 'digging' then
         local left, stalled = deep_dig_left(d)
         if left > 0 then
+            local n = opts.pri ~= nil and math.tointeger(tonumber(opts.pri)) or nil
+            if #stalled == 0 and n and n >= 1 and n <= 7 then return hurry_road(d, n, dry_run) end
             if #stalled == 0 then
                 return {ok = false, rejected = true, waiting = true, stage = 'digging', tiles_left = left,
                         error = ('the wagon road and depot hall are being dug: %d tile(s) left'):format(left)}
@@ -422,7 +449,7 @@ function place_deep_depot(dry_run, opts)
             local n = 0
             for i = 1, math.min(#stalled, DEEP_REDIG_MAX) do
                 local s = stalled[i]
-                local ok = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = s.key}}, s.z, s.x, s.y)
+                local ok = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = s.key .. (d.pri or '')}}, s.z, s.x, s.y)
                 if ok then n = n + 1 end
             end
             return {ok = n > 0, stage = 'digging', redig = n, tiles_left = left,

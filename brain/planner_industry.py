@@ -618,7 +618,7 @@ def _deep_surface_filter(s: dict, traits: dict, memory, proposals: list, notes: 
             if plan:
                 p.action["plan"] = plan
         elif t == "place_surface" and a.get("kind") == "depot":
-            p = _deep_depot_choice(s, p, notes)
+            p = _deep_depot_choice(s, p, notes, memory)
             if p is None:
                 continue
         out.append(p)
@@ -662,7 +662,26 @@ def _deep_plan_hint(action: dict, memory, traits: dict, s: dict) -> dict | None:
     return where
 
 
-def _deep_depot_choice(s: dict, p, notes: list):
+# (0.116) The wagon road's dig level by the days since it was marked: ahead of what nobody hurries, then level with the
+# levels that are, then before all. Mining keeps its first four weeks. The game of 26 Dec: marked on day 85 at DF's own
+# level 4 and left there, its first three tiles untouched for over 68 days behind levels raised to 2 and 1; dug on day 247
+# (the other forts' depots stood on days 97 to 154).
+DEEP_ROAD_LEVELS = ((28, 1), (14, 2), (0, 3))
+
+
+def _deep_road_level(s: dict, memory, dd: dict) -> int | None:
+    """The sooner level the road is due, None when it has it (or the game script tells no level)."""
+    ext, now, pri = getattr(memory, "ext", None), abs_tick(s), dd.get("pri")
+    if not isinstance(ext, dict) or now is None or not isinstance(pri, int) or isinstance(pri, bool):
+        return None
+    since = ext.setdefault("deep_road", {}).setdefault("since", now)
+    if not isinstance(since, int) or since > now:           # (an older save)
+        since = ext["deep_road"]["since"] = now
+    want = next(n for days, n in DEEP_ROAD_LEVELS if now - since >= days * TICKS_PER_DAY)
+    return want if want < pri else None
+
+
+def _deep_depot_choice(s: dict, p, notes: list, memory=None):
     """(0.105.23, 14.1 step 4c) The Deep mine's trade depot: underground,
     down a 3-wide ramp road the wagons can use (the player: a depot can be
     underground when the wagons' way is right), dug by the bridge a step at a
@@ -679,12 +698,19 @@ def _deep_depot_choice(s: dict, p, notes: list):
     if stage == "digging" and (dd.get("tiles_left") or 0) > 0 and not dd.get("stalled"):
         notes.append(f"the underground trade depot: {dd['tiles_left']} tile(s) of its wagon road and hall "
                      "still to dig")
-        return None
+        level = _deep_road_level(s, memory, dd)
+        if level is None:
+            return None
+        return Proposal(p.rule, {"type": "deep_depot", "pri": level},
+                        f"the underground trade depot: {dd['tiles_left']} tile(s) of its road and hall still to dig: dug "
+                        f"sooner now (level {level})", p.priority, p.is_order)
     if stage == "digging" and (dd.get("tiles_left") or 0) > 0:
         why = f"the underground trade depot: {dd['stalled']} tile(s) of the wagon road lost their digging, mark them again"
     elif stage in ("digging", "placed"):
         why = "the underground trade depot: its road and hall are dug, place the depot in the hall"
     else:
+        if isinstance(getattr(memory, "ext", None), dict):
+            memory.ext.pop("deep_road", None)       # (a new road: its days begin anew)
         why = ("no trade depot: the Deep mine's goes underground: a wagon road 3 tiles wide, ramps not stairs, "
                "down from open ground by the way in to a hall with the depot (cloth, rope, metal, seeds the "
                "fort can't make)")

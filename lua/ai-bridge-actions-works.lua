@@ -390,7 +390,7 @@ end
 -- (0.105.23, 14.1 step 4c) The Deep mine's trade depot underground: a 3-wide
 -- ramp road for the wagons and a hall, dug, then the depot (lua/ai-builder.lua).
 function act_deep_depot(a)
-    return reqscript('ai-builder').place_deep_depot(a.dry_run == true)
+    return reqscript('ai-builder').place_deep_depot(a.dry_run == true, a.pri ~= nil and {pri = a.pri} or nil)
 end
 
 -- (0.104.7) One spare tame animal to the butcher: fat for tallow, tallow for

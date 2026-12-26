@@ -106,7 +106,7 @@ def _():
     good = [row(0), row(3, stairs=True), row(20, stairs=True, food=0.5), row(60, stairs=True, shops=True), row(110, 9, **all_), row(340, 12, **all_)]
     good = seen(good)
     assert FO.verdict(good, False) is None and FO.verdict(good, True)[0] == "pass", FO.verdict(good, True)
-    bad = [row(0), row(12, stairs=True, away=["Pantswordy"]), row(50, stairs=True, shops=True, drink=0.4),
+    bad = [row(0), row(12, 6, stairs=True, away=["Pantswordy"]), row(50, stairs=True, shops=True, drink=0.4),
            row(170, 11, stairs=True, shops=True, depot=True, goods=True), row(340, 12, stairs=True, shops=True, depot=True, goods=True)]
     out, words = FO.verdict(seen(bad), True)
     words = " | ".join(words)

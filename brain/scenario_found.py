@@ -70,6 +70,12 @@ def lacks(row: dict) -> str | None:
     return None
 
 
+def people(row: dict) -> int:
+    """The fort's dwarves, the messengers on their way with them: `pop` has only those on the map, and the report's own
+    dwarves.away only soldiers."""
+    return _n(row.get("pop")) + len(row["f"]["away"])
+
+
 def told(good: list[dict]) -> tuple[list, list, list]:
     """(what was missed, what was reached, what nobody saw), each in words."""
     start, missed, reached, unseen = good[0]["tick"], [], [], []
@@ -87,9 +93,10 @@ def told(good: list[dict]) -> tuple[list, list, list]:
         if low is not None:
             words = f"least {key} a head {low['f'][key]:g} on day {round((low['tick'] - start) / DAY)}"
             (missed if low["f"][key] < 1 else reached).append(words)
-    sent = next((r for r in good if r["f"]["away"] and _n(r.get("pop")) < HANDS), None)
+    # (0.116) with him who is away: a fort of ten that sent one read as "one of 9" (26 Dec, the Garden fort)
+    sent = next((r for r in good if r["f"]["away"] and people(r) < HANDS), None)
     if sent:
-        missed.append(f"one of {sent['pop']} dwarves sent away on day {round((sent['tick'] - start) / DAY)}")
+        missed.append(f"one of {people(sent)} dwarves sent away on day {round((sent['tick'] - start) / DAY)}")
     last = good[-1]
     reached.append(f"at the end {last.get('pop')} dwarves, {last['f']['bed_n']} beds, {last['f']['soldiers']} soldiers, "
                    f"{last['f']['well']} well(s), {last['f']['goods_n']} goods")
