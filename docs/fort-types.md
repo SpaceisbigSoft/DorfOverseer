@@ -39,6 +39,8 @@ No child hauls bodies or refuse in any fort. Beyond that the Welfare slider deci
 | Merchant city, Hermit hold, Deep mine | the unhappy | yes |
 | Garden fort, Monastery (Welfare 30 and more) | every child | yes |
 
+Rotten food indoors is cleared after a day; a War-hold leaves it two.
+
 A chore you give back in the game's Chores screen, or a child you send back to work there, stays as you set it. Switch: `health_children_on`.
 
 ## Why 36% for a War-hold

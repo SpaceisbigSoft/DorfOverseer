@@ -5,6 +5,8 @@ What 68 reports of A, B, C and F, their journals of 24 Dec and the fourth game o
     friends they have; B's 14 toys for four children eased nobody (one stood at 13,000 to 17,000 all the while);
   * what they share with the grown: bodies seen (up to 4 of 4 children at once), miasma (all 4 of F's), fights (3 of 3 of A's).
     The unhappy: 61,260 (A, three years old), 38,025, 20,650, and a baby of F at 74,160;
+  * the weeks of 0.114 on B (118 child weeks): children grew happier on the whole; the one who rose three times did so each
+    time on a miasma lived through again;
   * deaths of six years: three children. Two by agitated wrens, one of them bleeding 170 tiles from the stair; one went mad
     of a strange mood and struck others.
 DF has no lighter days for a child, no squad, no order to play; the recreation burrow takes none. What it has is the chores: by labor,

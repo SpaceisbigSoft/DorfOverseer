@@ -35,6 +35,7 @@ CONFIG = {
     "health_caps_on": True, "health_dead_max": 200,             # what only grows: the dead on the active list, webs nobody can fetch
     "minds_turn_cooldown_ticks": 7 * TICKS_PER_DAY,
     "health_bodies_dry_days": 3,
+    "health_bodies_food_days": 1,     # (0.115) rotten food indoors, hauled or not, is gone after this; a War-hold (Welfare under -30) a day more; 0: as the bodies
     "bodies_clear_cooldown_ticks": 600, "bodies_dump_cooldown_ticks": 28 * TICKS_PER_DAY,
     "wounded_first_cooldown_ticks": 150, "mood_keep_cooldown_ticks": TICKS_PER_DAY,
 }
@@ -66,8 +67,12 @@ def bodies_rule(s, ctx, proposals, notes) -> None:
     days = max(3, _num(ctx.cfg.get("health_bodies_days")) or 14)
     indoor = max(1, _num(ctx.cfg.get("health_bodies_indoor_days")) or 3)
     dry = max(0, _num(ctx.cfg.get("health_bodies_dry_days", 3)) or 0)     # (0.111 hands) a shop's dry waste; 0: as the rest
-    if isinstance(b.get("on"), bool) and (b["on"] != on or on and "days" in b and ((b["days"], b.get("indoor_days")) != (days, indoor) or b.get("dry_days", dry) != dry)):
-        proposals.append(Proposal("bodies_mode", {"type": "bodies_mode", "on": on, **({"days": days, "indoor_days": indoor, **({"dry_days": dry} if "dry_days" in b else {})} if on else {})},
+    food = max(0, _num(ctx.cfg.get("health_bodies_food_days", 1)) or 0)
+    welfare = _d(_d(s.get("settings")).get("traits")).get("welfare")
+    if food and isinstance(welfare, (int, float)) and welfare < -30:
+        food += 1
+    if isinstance(b.get("on"), bool) and (b["on"] != on or on and "days" in b and ((b["days"], b.get("indoor_days")) != (days, indoor) or b.get("dry_days", dry) != dry or b.get("food_days", food) != food)):
+        proposals.append(Proposal("bodies_mode", {"type": "bodies_mode", "on": on, **({"days": days, "indoor_days": indoor, **({"dry_days": dry} if "dry_days" in b else {}), **({"food_days": food} if "food_days" in b else {})} if on else {})},
                                   "the bridge's look after the dead lying about follows the setting health_bodies_on", 5))
     if not on:
         return
