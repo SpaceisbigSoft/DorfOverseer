@@ -115,20 +115,6 @@ function cursed_choke(S, now, dry, u, hits, cu)
     return false
 end
 
--- (0.116) Anything about this unit for scan_units: a tantrum, or an Attack among its actions? What in_tantrum and attacks_of
--- say of nearly everybody at every look, for the fewest reads. moods: soldier_mood -> is it one (kept for the look).
-local function stirs(u, moods, attack)
-    local m = u.counters.soldier_mood
-    local t = moods[m]
-    if t == nil then t = in_tantrum(u); moods[m] = t end
-    if t then return true end
-    local acts = u.actions
-    if acts ~= nil and #acts > 0 then
-        for _, a in ipairs(acts) do if a.type == attack then return true end end
-    end
-    return false
-end
-
 -- one look at the living citizens: a tantrum that attacks a citizen ended,
 -- a calm citizen's attack on a citizen logged, or counted as sparring
 -- (item3: spar_reason). Returns the tantrums ended.
@@ -146,10 +132,7 @@ function scan_units(S, now, dry, list)
     local on = S.end_tantrums ~= false
     local by = nil
     local ended = 0
-    local moods, okt, attack = {}, pcall(function() return df.unit_action_type.Attack end)
     for _, u in ipairs(units) do
-        local oks, some = pcall(stirs, u, moods, attack)
-        if okt and oks and not some then goto next_unit end       -- (what can't be read: as ever, below)
         local tantrum = in_tantrum(u)
         local hits = attacks_of(u)
         local cu = #hits > 0 and cursed(u)
@@ -208,7 +191,6 @@ function scan_units(S, now, dry, list)
                 end
             end
         end
-        ::next_unit::
     end
     local tidx = nil
     for _, c in ipairs(calm) do

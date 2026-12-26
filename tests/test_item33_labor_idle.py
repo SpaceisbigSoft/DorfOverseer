@@ -140,7 +140,7 @@ def _():
       "dwarves already on the detail; picks in buildings counted")
 def _():
     assert "function rec_member_ids()" in LUA and "memo.rec[u.id]" in LUA
-    assert "not rec[u.id] and not is_member(d, u.id)" in LUA
+    assert "not rec[u.id] then table.insert(hands" in LUA and "and not is_member(d, u.id) then" in LUA
     assert "row.built_tools" in LUA and "out.built_picks" in LUA
 
 

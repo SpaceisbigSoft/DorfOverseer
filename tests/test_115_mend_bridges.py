@@ -210,7 +210,7 @@ def _():
     for f in ("ai-gates-watch.lua", "ai-span-safe.lua", "ai-util-doors.lua"):
         s = re.sub(r"--[^\n]*", "", (LUADIR / f).read_text(encoding="utf-8"))
         assert "gate_flags" in s and not re.search(r"\bf\.(closed|closing|opening)\b|gate_flags\.(closed|closing|opening)", s), f
-    assert "for i = 0, math.min(#px, BRIDGE_PATH_STEPS) - 1 do" in (LUADIR / "ai-gates-watch.lua").read_text(encoding="utf-8")
+    assert "local i, n = 0, #px\n        while i < n and i < BRIDGE_PATH_STEPS do" in (LUADIR / "ai-gates-watch-look.lua").read_text(encoding="utf-8")
 
 
 if __name__ == "__main__":

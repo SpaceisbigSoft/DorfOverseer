@@ -651,7 +651,7 @@ local function sites(R, civ, group, fort_site)
     end
     -- (0.105.47) the fort's landmass: a site on another is marked
     -- inaccessible (DF's verdict for an island), so Make contact skips it
-    local fort_land = home and site_landmass(home) or nil
+    local fort_land = home and site_landmass(home)
     for _, e in ipairs(nearest(cands, MAX_SITES)) do
         local s = e.site
         table.insert(out.nearest, {

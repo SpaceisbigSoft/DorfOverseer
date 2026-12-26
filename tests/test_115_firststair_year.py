@@ -89,7 +89,7 @@ def _():
     one = [i for i in range(1, 7) if "MINE" in G.labs(i)][0]
     lua.execute(f"local M = E.df.unit_labor.MINE for i = 1, 6 do if i ~= {one} then G.u[i].status.labors[M] = false end end")
     assert keys() == [one]
-    assert "diggers()[u.id]" in (LUA / "ai-military-draft.lua").read_text(encoding="utf-8")
+    assert "diggers(u)[u.id]" in (LUA / "ai-military-draft.lua").read_text(encoding="utf-8")
 
 
 # --- 1: the brew before the fruit ----------------------------------------------------------------
