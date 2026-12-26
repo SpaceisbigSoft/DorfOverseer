@@ -24,6 +24,7 @@ CONFIG = {
     "barren_drink_pd": 20,          # drink a dwarf (0.07 a day)
     "barren_herd_on": True,         # grazers without any grass to the butcher
     "barren_herd_days": 14,         # days without grass before the first goes
+    "barren_last_food_pd": 2,       # under so much food a dwarf the other tame animals too (0: never)
     "barren_herd_again_days": 6,    # days between two
 }
 NO_SOIL = ("no soil on any level", "not soil (crops need soil)")
@@ -77,22 +78,32 @@ def herd_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         notes.append(f"{why}: the fort lives on what it brought, on its animals and on the caravans; its depot and goods to sell come first")
     book, now = _book(memory), abs_tick(s)
     since = book.get("grass")
-    if (conf_soft(cfg, "barren_herd_on") is not True or not isinstance(since, int)
-            or now - since < int(cfg.get("barren_herd_days") or 14) * TICKS_PER_DAY
-            or has_rule(getattr(memory, "culture", None), "no_slaughter")):
+    if conf_soft(cfg, "barren_herd_on") is not True or has_rule(getattr(memory, "culture", None), "no_slaughter"):
         return
     waiting = _int(_d(s.get("society")).get("grazers_unpastured"))
-    if not waiting or any(_d(p.action).get("type") == "slaughter_one" for p in proposals):
+    if not isinstance(since, int) or now - since < int(cfg.get("barren_herd_days") or 14) * TICKS_PER_DAY:
+        waiting = 0
+    from planner_core import food_per_dwarf
+    tame = _int(_d(s.get("others_on_map")).get("tame_animals"))
+    known_food = "prepared_meals" in _d(s.get("stocks")) and "stocks" not in _d(s.get("_errors"))
+    any_ = bool(not waiting and why and tame and known_food and food_per_dwarf(s) < float(cfg.get("barren_last_food_pd") or 0))
+    if not (waiting or any_) or any(_d(p.action).get("type") == "slaughter_one" for p in proposals):
         return
     from planner_core import _has_shop
     if not _has_shop(_d(s.get("buildings")), "Butchers"):
         if not any("Butchers" in _l(_d(p.action).get("shops")) for p in proposals) and not any(
                 "Butchers" in (_l(_d(q.get("summary")).get("workshops"))) for q in _l(_d(s.get("projects")).get("open")) if isinstance(q, dict)):
             proposals.append(Proposal("barren_butcher", {"type": "start_project", "kind": "workshops", "shops": ["Butchers"], "urgent": True},
-                                      f"{waiting} grazing animal(s) starve on a land without grass and no butcher's shop stands: build one", 3))
+                                      (f"{waiting} grazing animal(s) starve on a land without grass" if waiting else "the food is nearly gone")
+                                      + " and no butcher's shop stands: build one", 3))
         return
     last = book.get("herd")
     if isinstance(last, int) and 0 <= now - last < int(cfg.get("barren_herd_again_days") or 6) * TICKS_PER_DAY:
+        return
+    if any_:
+        proposals.append(Proposal("barren_herd", {"type": "slaughter_one", "starving": True, "any": True},
+                                  f"{food_per_dwarf(s):g} food a dwarf, and nothing grows here: one of the {tame} tame animal(s) to the butcher "
+                                  "(no pet, no war or hunting animal)", 2))
         return
     proposals.append(Proposal("barren_herd", {"type": "slaughter_one", "starving": True},
                               f"{waiting} grazing animal(s) have no grass within reach since {(now - since) // TICKS_PER_DAY} days and would "

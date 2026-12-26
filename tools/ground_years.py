@@ -39,7 +39,7 @@ SECTIONS = ("water", "forestry", "founding", "deep", "waterworks", "map")
 WOODEN = ("bed", "barrel", "bin", "bucket", "wooden", "wood_", "training", "crutch", "splint", "charcoal")
 ROCKY = ("stone", "rock", "mechanisms", "block", "_mugs", "slab", "large_pot")
 LIVE = ("prepared_meals", "plants", "fish", "meat")
-MEAT = 15                                      # (one grazer's, about)
+MEAT, MEAT_SMALL = 15, 5                                      # (one grazer's, about)
 MEAL_PRICE, DRINK_PRICE = 4, 3                 # (worth of one, a caravan's asking price: rough)
 WELL_TAKES = {"cavern": 45, "shore": 20, "inside": 20}       # (days from the order to its first bucket, about)
 FIELD_TAKES = 35
@@ -135,10 +135,12 @@ class Fort(FY.Fort):
     def did(self, a: dict, r: dict) -> None:
         super().did(a, r)
         if a.get("type") == "slaughter_one" and a.get("starving"):
-            so, st = FY._part(self.w, "society"), self.w["stocks"]
-            so["grazers_unpastured"] = max(0, _n(so.get("grazers_unpastured")) - 1)
-            st["meat"] = _n(st.get("meat")) + MEAT
-            self.asked.setdefault("a grazer to the butcher", [self.day, 0, "", self.day])[1] += 1
+            so, st, om = FY._part(self.w, "society"), self.w["stocks"], FY._part(self.w, "others_on_map")
+            so["grazers_unpastured"] = max(0, _n(so.get("grazers_unpastured")) - (0 if a.get("any") else 1))
+            om["tame_animals"] = max(0, _n(om.get("tame_animals")) - 1)
+            st["meat"] = _n(st.get("meat")) + (MEAT_SMALL if a.get("any") else MEAT)
+            q = self.asked.setdefault("a grazer to the butcher" if not a.get("any") else "another animal to the butcher", [self.day, 0, "", self.day])
+            q[1], q[3] = q[1] + 1, self.day
         if a.get("type") != "place_well":
             return
         for way in (("buildings", "other"), ("thirst",)):    # (it stands when it is dug, not when it is asked)

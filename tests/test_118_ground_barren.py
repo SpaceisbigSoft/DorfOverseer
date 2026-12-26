@@ -135,7 +135,13 @@ def _():
     bare["buildings"]["workshops"].pop("Butchers")
     assert [x.action.get("shops") for x in ask(bare)] == [["Butchers"]]
     m.pasture_failure = ""
-    assert not ask(fort(day=170)), "grass was found"
+    s = fort(day=170, food=40)
+    s["others_on_map"]["tame_animals"] = 5
+    assert not ask(s), "grass was found, and there is food"
+    s["stocks"]["meat"] = 7
+    assert [x.action.get("any") for x in ask(s)] == [True], "the last food: any tame animal"
+    s["labor"]["shrubs"] = 60
+    assert not ask(s), "a land that feeds its fort"
 
 
 @test("no winter cistern where no open water can fill it; by a pond as before")
@@ -187,6 +193,7 @@ BEASTS = U""", E.W, E.mod("ai-society"))
     E.lua.execute("for _, u in ipairs(BEASTS) do u.flags2.slaughter = false; u.grazer = false end")
     r = E.act("slaughter_one", starving=True)
     assert r["ok"] is False and "no grazing animal" in r["error"], r
+    assert E.act("slaughter_one", starving=True, any=True)["ok"], "the dwarves starve: another tame one"
 
 
 @test("a glacier's only water: the gallery to the cavern lake is found over the frames, and nothing wet is marked")
