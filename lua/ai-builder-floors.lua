@@ -422,7 +422,7 @@ local function floor_levels(stair, hint, band, ceil_z)
         for _, lv in ipairs(stair_levels(stair, nil, false)) do take(lv.z, lv.extend) end
     end
     for _, lv in ipairs(below) do table.insert(through, lv) end
-    -- (0.118 6.4) four forts of seven dug their first temple or tombs into the soil over their floor: the halls offered
+    -- (0.118 6.4) three new forts of six dug their first temple or tombs into the soil over their floor: the halls offered
     -- lay four levels under a stair that may grow by three
     if #through == 0 and hint.lasting then
         local near

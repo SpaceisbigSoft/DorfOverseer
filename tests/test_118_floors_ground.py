@@ -1,9 +1,9 @@
 """(0.118 6.4) The ground a floor gets back, on the real floor modules (tests/test_b16_floors_end_to_end.py's fort).
 
 The seventh game: every bedrooms level of the first year was cut short (4 to 8 of its 10 to 14 rooms were dug), and the
-places of the rooms let go stayed taken: the Merchant city's first floor held 42 bedroom places for some 15 rooms, two
+places of the rooms let go stayed taken: the Merchant city's first floor held 42 bedroom places for 20 rooms, two
 other forts' first floors were "full" for homes before the year was out, and each next level began with 90 to 138
-tiles of new hall. Four of seven dug their first temple or tombs into the soil above ("no level of the stairs to try").
+tiles of new hall. Three new forts of six dug a first temple or tombs into the soil above ("no level of the stairs to try").
 
     python tests/test_118_floors_ground.py
 """
