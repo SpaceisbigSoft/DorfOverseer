@@ -276,7 +276,11 @@ def _():
     assert rep["artifact_display"]["extra"]["fresh"] == "job_id" and rep["mood_reserve"]["extra"]["fresh"] == "order_id"
     assert not _hits_by(hits, "never_settles")
     # the same idempotent sweep every cycle for hours: never_settles, ranked after the rest
+    # (0.117: but for the looks that are asked each cycle by design, survey_water among them)
     sweep = [r for _, r in _real() if r["action"]["type"] == "survey_water"][0]
+    many = [dict(sweep, time=(T0 + timedelta(seconds=80 * i)).isoformat()) for i in range(SI.SETTLE_MIN)]
+    assert not _hits_by(SI.detect_fort("C", [(X(r), r) for r in many]), "never_settles")
+    sweep = [r for _, r in _real() if r["action"]["type"] == "refresh_shelter"][0]
     many = [dict(sweep, time=(T0 + timedelta(seconds=80 * i)).isoformat()) for i in range(SI.SETTLE_MIN)]
     ns = _hits_by(SI.detect_fort("C", [(X(r), r) for r in many]), "never_settles")
     assert len(ns) == 1 and ns[0]["rule"] == sweep["rule"]

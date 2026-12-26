@@ -93,6 +93,7 @@ except ImportError:                     # pragma: no cover
 
 REPEAT_MIN = 6            # the same ok action making a NEW thing (a fresh job/order id) this often in a real hour
 REPEAT_WINDOW_MIN = 60
+REPEAT_GAME_DAYS = 84     # (0.117) ... and inside a season: a quick game runs a year in that hour
 FRESH_SHARE = 0.8         # ... "fresh": a result id the action doesn't carry, this share of the rows distinct
 SETTLE_MIN = 120          # any other same ok action this often ...
 SETTLE_WINDOW_MIN = 180   # ... inside this window (every cycle for hours): never_settles, ranked last
@@ -107,6 +108,7 @@ WARN_GAP_MIN = 30         # a longer silence ends the run
 WARN_KEY_LEN = 90         # a phrase's first chars: a list of counts after it doesn't split the entry
 REFUSE_MIN = 5
 REFUSE_RATE = 3           # ... and at least this many inside one real hour (a backed-off rule stays under it)
+REFUSE_GAME_DAYS = 10     # (0.117) ... those REFUSE_RATE inside so many game days: a rule that rests a week is backed off
 STALL_ROWS = 5            # a waiting answer (result.waiting/searching) with the SAME full message, numbers kept,
 STALL_MIN = 30            # ... this many rows over at least this many real minutes: a wait that does not move
 COVER_SHARE = 0.8         # the window before counts for "rising" deaths only when the journals cover this share
@@ -149,6 +151,13 @@ LOOK = {
     "deaths": "citizens dying of one class: read the killers' lines and the rules that should have "
               "prevented it (shelter, seal, drink, calm)",
 }
+
+# (0.117) why an on/off was ended that says its cause is over: the alarm did its work, no choice went back
+CAUSE_OVER = re.compile(r"\b(?:is|are|has been|have been) gone\b|\bno tree is marked\b", re.I)
+# (0.117) "kept for strange moods, which can't wait for it": what a store is for, no warning
+NO_WARNING = re.compile(r",?\s*which can't wait\b[^:;]*", re.I)
+# (0.117) looks and renewals asked all day by design (they answer fast and change nothing when nothing changed)
+BY_DESIGN = {"survey_water", "scan_entrances", "dismiss_alerts", "census", "seal_keep", "fight_watch", "alarm_watch"}
 
 # action keys that are not the action's identity: job ids, times, free text
 VOLATILE = {"job_id", "job_ids", "job", "tick", "ticks", "time", "at", "seq", "cycle", "nonce", "stamp",
@@ -250,6 +259,18 @@ def _max_in_window(times, minutes) -> tuple[int, int]:
     return best, end
 
 
+def _most_in(xs, minutes, days) -> tuple[int, int]:
+    """(0.117) _max_in_window over rows [(t, row)], the rows inside `days` game days as well (rows without a date: real time alone)."""
+    best, end, lo = 0, -1, 0
+    span, at = timedelta(minutes=minutes), [_game_day(d) for _, d in xs]
+    for hi, (t, _) in enumerate(xs):
+        while t - xs[lo][0] > span or (at[lo] is not None and at[hi] is not None and abs(at[hi] - at[lo]) > days):
+            lo += 1
+        if hi - lo + 1 > best:
+            best, end = hi - lo + 1, hi
+    return best, end
+
+
 # --------------------------------------------------------------------------- the detectors
 
 def detect_fort(fort: str, rows: list, keeper_lines: list | None = None) -> list:
@@ -315,6 +336,9 @@ def detect_fort(fort: str, rows: list, keeper_lines: list | None = None) -> list
             stuck = sum(1 for _, d in best if _refused(d.get("result")) or _done_state(d.get("result")))
             if stuck < 0.5 * len(best) and sigs.most_common(1)[0][1] < 0.5 * len(best):
                 best = []
+            nums = [_reason_numbers(d.get("reason")) for _, d in best]
+            if stuck < 0.5 * len(best) and sum(1 for a, b in zip(nums, nums[1:]) if a != b) >= 0.5 * (len(best) - 1):
+                best = []             # (0.117) done each time and its counts move: work, not a warning nobody hears
         if best:
             mins = int((best[-1][0] - best[0][0]).total_seconds() // 60)
             hits.append(_hit("same_warning", rule, phrase,
@@ -325,7 +349,7 @@ def detect_fort(fort: str, rows: list, keeper_lines: list | None = None) -> list
         if len(xs) < REFUSE_MIN:
             continue
         times = [t for t, _ in xs]
-        peak, _ = _max_in_window(times, 60)
+        peak, _ = _most_in(xs, 60, REFUSE_GAME_DAYS)
         if peak < REFUSE_RATE:
             continue                  # backed off: fewer than REFUSE_RATE an hour at its worst
         gaps = sorted((b - a).total_seconds() for a, b in zip(times, times[1:]))
@@ -436,7 +460,7 @@ def _repeats(fort: str, repeat: dict) -> list:
             if isinstance(prm.get(k), str):
                 names += f":{prm[k]}"
         times = [t for t, _ in xs]
-        top, end = _max_in_window(times, REPEAT_WINDOW_MIN)
+        top, end = _most_in(xs, REPEAT_WINDOW_MIN, REPEAT_GAME_DAYS)
         if top < REPEAT_MIN:
             continue
         lo = max(0, end - top + 1)
@@ -450,6 +474,8 @@ def _repeats(fort: str, repeat: dict) -> list:
                              f"{rule}: {typ} {shown} done ok {top}x in a real hour, a new {fresh} each time",
                              times, [_evidence(t, fort, d) for t, d in xs[max(lo, end - EVIDENCE + 1):end + 1]],
                              fort, {"max_per_hour": top, "fresh": fresh}))
+            continue
+        if typ in BY_DESIGN:
             continue
         idle = [(t, d) for t, d in xs if not _effect(d.get("result"))]
         if len(idle) < SETTLE_MIN:
@@ -487,6 +513,18 @@ def _flips(fort: str, choices: dict) -> list:
                 changes.append(i)     # a build stage counts only when it goes back: progress isn't a flip
                 prev[i] = before
             seen.add(xs[i][1])
+        # (0.117) switched off because the cause is over, and nothing for FLIP_QUICK_DAYS: that pair of changes is one event
+        # come and gone, not a choice that swings (threat_alert, 819 times: another band each time)
+        calm = set()
+        for n, i in enumerate(changes):
+            if not CAUSE_OVER.search(str(xs[i][2].get("reason") or "")):
+                continue
+            nxt = changes[n + 1] if n + 1 < len(changes) else None
+            a, b = _game_day(xs[i][2]), _game_day(xs[nxt][2]) if nxt is not None else None
+            back = xs[nxt][0] - xs[i][0] < timedelta(minutes=FLIP_QUICK_MIN) if nxt is not None else False
+            if nxt is None or (b - a > FLIP_QUICK_DAYS if a is not None and b is not None else not back):
+                calm |= {i} | ({changes[n - 1]} if n else set())
+        changes = [i for i in changes if i not in calm]
         if not changes:
             continue
         ctimes = [xs[i][0] for i in changes]
@@ -526,7 +564,7 @@ def _warn_phrases(reason: str) -> list:
     """The warning parts of a reason: bracketed asides, quoted DF names and
     numbers out first, then a part that still reads as a warning (capitals,
     WARN_WORDS) is kept, so two beasts' lines give the same phrase."""
-    out = []
+    out, reason = [], NO_WARNING.sub("", reason)
     for part in re.split(r"(?<=[.;!])\s+|\s+-\s+|;\s*", reason):
         clean = part
         for _ in range(4):                      # nested: "(2 door(s) on record)"

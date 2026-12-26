@@ -275,12 +275,12 @@ def _():
     assert assigned[1]
 
 
-@lua_test("A7 2 bridge: no keep-in call for a day: everyone let out at the report")
+@lua_test("A7 2 bridge: no keep-in call for two days (0.117; it was one): everyone let out at the report")
 def _():
     lua, env, units, assigned, g = soc()
     assert env.weather_keep_in(True, False).ok
     assert env.weather_keep_in_status().members > 0
-    lua.execute("local g = ...; g.cur_year_tick = g.cur_year_tick + 1200", g)
+    lua.execute("local g = ...; g.cur_year_tick = g.cur_year_tick + 2400", g)
     st = env.weather_keep_in_status()
     assert st.members == 0 and st.released_stale and "no keep-in call" in st.why, dict(st)
     assert not any(assigned[i] for i in range(1, 8)), dict(assigned)

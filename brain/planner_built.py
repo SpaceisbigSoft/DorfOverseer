@@ -420,6 +420,7 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     rs = rows(s, memory)
     w = _d(s.get("built_watch") if modern else s.get("planned"))
     listed = {str(r.get("id")) for r in rs}
+    at_work = {str(r.get("id")) for r in rs if r.get("worker")}
     hidden = {str(i) for i in _l(w.get("more"))}               # unfinished too, but not among the rows
     whole = len(listed) + len(hidden) >= int(w["n"])           # every unfinished one is known by its id
     gone = {str(_d(x).get("id")) for x in _l(w.get("gone"))}
@@ -433,6 +434,8 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         ids = {str(i) for i in _l(book[k].get("ids"))}
         if not whole or ids & hidden:
             continue                    # still unfinished, or not known: its record stays
+        if ids & at_work or book[k].get("re") and ids & listed:
+            continue                    # (0.117) a builder is at it, or it was placed again: told when it stands
         rec = book.pop(k)
         if rec.get("s") is not None and not ids & listed:      # (listed: another blocker now, its own group says so)
             stands = not ids & gone
@@ -499,6 +502,10 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
     rec = _d(e.get("g")).get(p.get("k"))
     if isinstance(rec, dict):
         rec["w"] = p["wall"]
+        new = _l(_d(reply).get("placed")) if _d(action).get("type") == "built_replan" else []
+        if new:                         # (0.117) the same pieces under new ids, aged 0: they read as "built" a day later
+            old = {str(i) for i in _l(action.get("ids"))}
+            rec.update(ids=([i for i in _l(rec.get("ids")) if str(i) not in old] + new)[-IDS_KEPT:], re=True)
     tried = e.setdefault("t", {})
     for i in _l(p.get("ids")):
         tried.pop(i, None)              # the newest last
