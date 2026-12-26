@@ -84,7 +84,7 @@ embark. Without a game: `python tools\first_years.py --state <first report> --ba
 | Kill orders on birds, the leash, escorts | `birds leash` |
 | Dig crew, halls crew, bench crew, zones asleep, mood goods let go | `way_back`: it reads who is still held |
 | A cell for a vampire; an expelled vampire who stays | `vampire` |
-| (0.113) A dwarf sent away held to it (`lurkers_sent_on`): `killers.leaving[].trace` says each 10 ticks' change of DF's station, goal and company, and what was done; `killers.sent` counts who went. Good: `went` 1 within three days | `vampire` |
+| (0.113) A dwarf sent away held to it (`lurkers_sent_on`): `killers.leaving[].trace` says each 10 ticks' change of DF's station, goal and company, and what was done; `killers.sent` counts who went, `list[].by` which of the seven tries was at work then. Good: `went` 1 within three days | `vampire` |
 | (0.113) The Growth slider's own expulsion: no log has one | `long` with Growth at -100, two months |
 | (0.113) A well's top stair step channelled and floored over; a stair down again for somebody stranded (`caverns_cut_on`) | `long` on a copy of B: the row `top` of well 18; then a dwarf put under the well |
 | Statues, beds, new wings, court rooms, mansions, a small hall worth 2000 | `long`, the morning page's packages |

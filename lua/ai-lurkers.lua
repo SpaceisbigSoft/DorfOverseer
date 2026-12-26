@@ -46,6 +46,14 @@
 -- had lost the word too), and every step was refused as "no vampire": for 20 days, no edge, no cell. Who was sent is known
 -- by the record alone now, and a step that can't be done counts as tried: the next one is asked for.
 -- cursed(u)             a vampire by DF's flag or by a syndrome he carries (ai-killers' curse_kind)
+-- One thing at a time (0.113, second look), so that a game tells which one makes him walk. TRIES, each for a part of the
+-- day of its step, each added to those before, `try` in the row, `by` in the tally of who went (the one at work then):
+--   the order   flags (forest, no guest, the countdown 2: DFHack's emigration), company (ended again and again), countdown (0)
+--   walk        station (HeadForEdge set by us), no_civ (civ_id -1, as the old exile.lua of 2013 did)
+--   edge        edge (set down there, his civilisation given back), edge_no_civ
+-- One who comes nearer is left at what he is at. His civilisation comes back with the next step and when he is taken back.
+-- `child`: has he a living child anywhere (DF's own Expel refuses such a parent, bug 10848: ours asks nobody).
+-- sent_out(u)           sent and not back: no squad is ever set on him (ai-military-duty kill_target_ok)
 -- family(u)             has he a child in the fort (DF's own Expel takes the family along, emigration tears it apart)
 --@ module = true
 
@@ -165,7 +173,7 @@ end
 function sent(u, follow, name)
     local d = load_state()
     d.who[tostring(u.id)] = {tick = now(), name = name}
-    if follow then d.who[tostring(u.id)].any = not cursed(u) end
+    if follow then d.who[tostring(u.id)].any, d.who[tostring(u.id)].child = not cursed(u), child(u) end
     save(d)
     if follow then hold(u) end
 end
@@ -214,7 +222,7 @@ function tally(name_of)
                 if r.any and r.step_tick then last = math.max(last or 0, r.step_tick) end
             elseif r.went then
                 out.went = out.went + 1
-                table.insert(out.list, {id = tonumber(uid), name = r.name, days = (r.went - (r.tick or r.went)) // 1200, step = r.step, at = r.went})
+                table.insert(out.list, {id = tonumber(uid), name = r.name, days = (r.went - (r.tick or r.went)) // 1200, step = r.step, by = r.try, child = r.child or nil, at = r.went})
             end
         end
     end
@@ -233,6 +241,10 @@ end
 -- --- held to it (0.113) ---------------------------------------------------------------------
 
 BEAT, HOLD, AGAIN, BACK_MAX, AWAY, TRACE = 10, 1200, 50, 5, 6, 12
+TRIES = {order = {{'flags', 400}, {'company', 400}, {'countdown', 400}}, walk = {{'station', 600}, {'no_civ', 600}},
+         edge = {{'edge', 600}, {'edge_no_civ', 600}}}
+WORDS = {flags = 1, company = 2, countdown = 3, station = 4, no_civ = 5, edge = 6, edge_no_civ = 7}
+COMES = 8                      -- tiles nearer the edge within one try: he is on his way
 HELD = HELD or {}              -- [unit id] = {since, last, n, spot, back, trace}; gone with the map, not saved
 
 local function halted()
@@ -254,9 +266,11 @@ function look_of(u, r, row)
     row.st, row.goal, row.act, row.edge = s.st, s.goal, s.act, s.edge
     -- (the station may be ours: he is on his way only if he came nearer since the last report)
     if h and s.edge then
-        row.heading = s.st == 'HeadForEdge' and h.far ~= nil and s.edge < h.far or nil
+        row.heading = h.far ~= nil and (s.st == 'HeadForEdge' and s.edge < h.far or h.far - s.edge >= 20) or nil
         h.far = math.min(h.far or s.edge, s.edge)
     end
+    if h then row.try = h.what or nil end
+    row.child = r.child or nil
     if h then row.trace, row.set_back, row.ended = h.trace, h.back > 0 and h.back or nil, h.ended > 0 and h.ended or nil end
     return row
 end
@@ -266,7 +280,63 @@ local function note(h, t, s, did)
     if mark == h.mark and not did then return end
     h.mark = mark
     if #h.trace >= TRACE then table.remove(h.trace, 2) end      -- (the first look stays)
-    table.insert(h.trace, {t = t - h.since, st = s.st, goal = s.goal, act = s.act, edge = s.edge, did = did})
+    table.insert(h.trace, {t = t - h.since, st = s.st, goal = s.goal, act = s.act, edge = s.edge, did = did, try = h.what})
+end
+
+-- a living child of his, in the fort or out in the world: true, false, nil (not read)
+function child(u)
+    return try(function()
+        for _, l in ipairs(df.historical_figure.find(u.hist_figure_id).histfig_links) do
+            if df.histfig_hf_link_type[l:getType()] == 'CHILD' then
+                local c = df.historical_figure.find(l.target_hf)
+                if c and c.died_year == -1 then return true end
+            end
+        end
+        return false
+    end)
+end
+
+function sent_out(u)
+    local r = load_state().who[tostring(u.id)]
+    return type(r) == 'table' and r.any ~= nil and r.step ~= 'take_back' and not dfhack.units.isCitizen(u, true)
+end
+
+-- his civilisation taken off (kept on the record), or given back
+local function civ(u, off)
+    local d = load_state()
+    local r = d.who[tostring(u.id)]
+    if type(r) ~= 'table' then return false end
+    if off and u.civ_id ~= -1 then
+        r.civ = u.civ_id
+        save(d)
+        u.civ_id = -1
+        return true
+    elseif not off and r.civ and u.civ_id == -1 then
+        u.civ_id = r.civ
+        return true
+    end
+    return false
+end
+
+-- which try is it now: the next when the last has had its time, unless he comes nearer
+local function try_now(u, h, s, t)
+    local list = TRIES[h.kind]
+    if h.at > 0 and s.edge and h.from and h.from - s.edge >= COMES then
+        h.since_try, h.from = t, s.edge
+        return
+    end
+    local cur = list[h.at]
+    if cur and t - h.since_try < cur[2] or not list[h.at + 1] then return end
+    local nxt = list[h.at + 1][1]
+    if nxt == 'no_civ' or nxt == 'edge_no_civ' then
+        if h.no_civ == false then return end
+        civ(u, true)
+    end
+    h.at, h.since_try, h.from, h.what = h.at + 1, t, s.edge, nxt
+    local d = load_state()
+    local r = d.who[tostring(u.id)]
+    if type(r) == 'table' then r.try = nxt save(d) end
+    return nxt
 end
 
 local function to_station(u, spot)
@@ -280,30 +350,32 @@ end
 -- one look: true while he is to be looked at again
 local function beat(id, h, t)
     local u, r = df.unit.find(id), load_state().who[tostring(id)]
-    if t < h.last or type(r) ~= 'table' or r.step == 'take_back' or t - h.since > HOLD or not here(u) then return false end
+    if t < h.last or type(r) ~= 'table' or r.step == 'take_back' or t - h.since > (h.at > 0 and t - h.since_try < 400 and 3 * HOLD or HOLD) or not here(u) then return false end
     h.last, h.n = t, h.n + 1
     if dfhack.units.isCitizen(u, true) or u.flags1.caged or u.flags1.chained then return false end
     local s, did = seen(u), nil
     if halted() then return true end
+    local new = try_now(u, h, s, t)
+    local n_try = WORDS[h.what] or 1
     if try(function() return u.flags1.forest end) ~= true or try(function() return u.flags2.visitor end) then
         told_to_go(u)
         did = 'flags set again'
-    elseif h.n >= 2 and (try(function() return u.animal.leave_countdown end) or 0) > 0 then
+    elseif n_try >= 3 and (try(function() return u.animal.leave_countdown end) or 0) > 0 then
         pcall(function() u.animal.leave_countdown = 0 end)
         did = 'countdown to 0'
     elseif h.spot and h.back < BACK_MAX and (s.edge or 0) > AWAY then
         loosen(u)
         if try(dfhack.units.teleport, u, xyz2pos(h.spot.x, h.spot.y, h.spot.z)) == true then h.back, did = h.back + 1, 'set back at the edge' end
-    elseif s.act and (not h.ended_at or t - h.ended_at >= AGAIN) then
+    elseif n_try >= 2 and s.act and (not h.ended_at or t - h.ended_at >= AGAIN) then
         local n, job = loosen(u)
         h.ended_at = t
         if n > 0 or job then h.ended, did = h.ended + 1, s.act .. ' ended' end
-    elseif h.n >= 3 and s.st ~= 'HeadForEdge' and (not h.sent_at or t - h.sent_at >= AGAIN) then
+    elseif n_try >= 4 and s.st ~= 'HeadForEdge' and (not h.sent_at or t - h.sent_at >= AGAIN) then
         h.way = h.way or h.spot or edge_of(u)
         h.sent_at = t
         if h.way and to_station(u, h.way) then did = 'station HeadForEdge set' end
     end
-    note(h, t, s, did)
+    note(h, t, s, new and ('now: ' .. new .. (did and ', ' .. did or '')) or did)
     return true
 end
 
@@ -324,10 +396,12 @@ local function arm()
     end)
 end
 
-function hold(u, spot)
+function hold(u, spot, kind, no_civ)
     local old = HELD[u.id]
+    civ(u, false)
     told_to_go(u)
-    local h = {since = now(), last = now(), n = 0, spot = spot, back = 0, ended = 0, trace = {}}
+    local h = {since = now(), last = now(), n = 0, spot = spot, back = 0, ended = 0, trace = {}, kind = kind or 'order', at = 0, no_civ = no_civ}
+    try_now(u, h, seen(u), h.since)
     note(h, h.since, seen(u), old and 'told again' or 'told')
     h.far = edge_far(u)
     HELD[u.id] = h
@@ -372,11 +446,11 @@ function step(a, dry)
             if a.hold ~= false then r.step, r.step_tick, r.no_edge = 'edge', now(), true; save(d) end      -- (tried)
             return {ok = false, error = 'the move was refused'}
         end
-        if a.hold ~= false then loosen(u) hold(u, out.spot) else told_to_go(u) end
+        if a.hold ~= false then loosen(u) hold(u, out.spot, 'edge', a.no_civ) else told_to_go(u) end
     elseif dry then return out
     elseif a.step == 'walk' then
         out.posts = free_him(u)
-        if a.hold ~= false then loosen(u) hold(u) else told_to_go(u) end
+        if a.hold ~= false then loosen(u) hold(u, nil, 'walk', a.no_civ) else told_to_go(u) end
     else
         local ok, err = pcall(function() reqscript('makeown').make_own(u) end)
         pcall(function() u.animal.leave_countdown = 0 end)
@@ -385,6 +459,8 @@ function step(a, dry)
         end
     end
     if a.step == 'take_back' then out.vampire = cursed(u) end       -- (no longer one: a plain dwarf again, no cell for him)
+    d = load_state()                     -- (the hold wrote its try)
+    r = d.who[tostring(id)] or r
     r.step, r.step_tick = a.step, now()
     save(d)
     return out

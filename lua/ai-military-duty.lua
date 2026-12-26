@@ -94,6 +94,8 @@ function kill_target_ok(u)
     if okc and changed then return true end
     if is(U.isMerchant) or is(U.isDiplomat) or is(U.isTame) then return false end
     if is(U.isCitizen) then return false end
+    local oko, out = pcall(function() return reqscript('ai-lurkers').sent_out(u) end)      -- (0.113) our own, sent away: he goes in peace
+    if oko and out == true then return false end
     if is(U.isDanger) or is(U.isInvader) then return true end
     -- (r1 g7) a visitor who killed one of the fort's own, or a hero spotted
     -- sneaking after an artifact (ai-threats TURNED): B's Len Karaura killed 19

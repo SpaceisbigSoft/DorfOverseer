@@ -35,6 +35,7 @@ CONFIG = {
     "lurkers_thief_on": True,          # who goes at a thief, for how long, and when the alarm goes up for one
     "lurkers_vampire_on": True,        # a vampire sent away followed; a cell for one in office or a resident, no squad
     "lurkers_sent_on": True,           # (0.113) whoever is sent away is held to it, the Growth slider's too, and looked for after
+    "lurkers_no_civ_on": True,         # (0.113) one of the tries: his civilisation taken off him for half a day
     "lurkers_party": 2,                # squads at one thief
     "lurkers_match": 3.0,              # a squad this many times his match is as good as any: the nearest goes
     "lurkers_more_ticks": 600,         # one squad alone at him this long: another
@@ -245,13 +246,18 @@ def not_the_next(s: dict, cfg) -> bool:
     return any(r.get("any") for r in leaving(s)) or _int(kept) and kept < _set(cfg, "lurkers_kept_days") * DAY
 
 
+TRY = {"flags": "DF's flags alone", "company": "his company and work ended", "countdown": "the countdown at 0", "station": "the edge as his station",
+       "no_civ": "no civilisation", "edge": "set down at the edge", "edge_no_civ": "set down at the edge, no civilisation"}
+
+
 def doing(r: dict) -> str:
     """What the last look saw of him."""
     edge = f"{r['edge']} tiles from the map's edge" if _int(r.get("edge")) else ""
     what = "on his way off the map" if r.get("heading") else f"busy with {r['act']}" if r.get("act") else ""
     more = f"taken from what he did {r['ended']} times" if _int(r.get("ended")) else ""
     more += f"{', ' if more else ''}set back at the edge {r['set_back']} times" if _int(r.get("set_back")) else ""
-    return "; ".join(x for x in (what, edge, more) if x)
+    now = f"trying: {TRY.get(r['try'], r['try'])}" if isinstance(r.get("try"), str) else ""
+    return "; ".join(x for x in (what, edge, more, now, "he has a living child" if r.get("child") else "") if x)
 
 
 def for_a_cell(r: dict) -> str:
@@ -334,5 +340,5 @@ def leaving_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             i, due = _next(s, ctx, r, i, due)
         if i < len(STEPS) and due:
             what = "taken back in, one of the fort again" if r.get("any") and names[i] == "take_back" else STEPS[i][1]
-            proposals.append(Proposal("cursed", {"type": "expel_dwarf", "unit_id": r["id"], "step": names[i], **({} if held else {"hold": False})},
+            proposals.append(Proposal("cursed", {"type": "expel_dwarf", "unit_id": r["id"], "step": names[i], **({} if held else {"hold": False}), **({"no_civ": False} if held and _set(ctx.cfg, "lurkers_no_civ_on") is False and names[i] != "take_back" else {})},
                                       f"{who}{' (a vampire)' if kind else ''} did not go: {what}", 1))
