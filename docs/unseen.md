@@ -122,6 +122,7 @@ So the second long game, 120 days: B with preset Monastery (guests, grandeur, vo
 | `lurkers_no_civ_on` (0.113) | one sent away has no civilisation for half a day: do soldiers beside him leave him be, does he walk off? | scene `vampire` alone, `--switches-on lurkers_no_civ_on`, once with and once without | `killers.sent.list[].by` says `no_civ` or `edge_no_civ`, no citizen fights another |
 | `beast_waves_on` | a squad at a time spent on a beast whose breath kills, inside the fort | `beast_inside` on a copy of B, with the switch and once without | the beast dead within four days, fifteen lost at most, no second squad sent before half of the first is down |
 | `bait_on`, `ambush_on` | a beast let in | `beast_bait`, `beast_ambush` | caught, or killed by the fall |
+| `ruler_trial_works_on` (0.118) | a ruler's lease lets magma in, or opens a trap for a beast, before a game has shown it | not itself: `magma_forge_on`, `grandplan_on`, `ambush_on`, `bait_on` have their scenes in this table | when those four have passed |
 | `grandplan_on` | digging for nothing, a level opened wrongly | `long`, two years | its marks on the map stand (`tools/grandplan_marks.py`) |
 | `mist_on` | flood in the dining hall | `long`, on a map with a brook | lane brook's scene |
 | `missions_peace_envoy` | the envoy does not come back | (0.112) `scenario_bench.py run --scenario first_peace` on fort B (Amusedtalk is at war with it, in reach) | he is home again, once; whether the standing changed |

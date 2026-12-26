@@ -32,7 +32,7 @@ CONFIG = {"ruler_menu_on": True,        # 8.6, the master: off, 0.109's menu
           "ruler_great_hall_on": True}  # (0.111) the great hall instead of one more dining hall, where the plan keeps its place
 GREAT = "great hall"
 DEEP = ("necropolis",)                  # drawings of more than one level that the forts have finished
-GREAT_STONE, GREAT_IDLE = 120, 4        # twice a dining hall's stone (docs/ruler-catalog.md: 60), and hands for the hall's four
+GREAT_STONE = 120                       # twice a dining hall's stone (docs/ruler-catalog.md: 60)
 KINDS = ("landmark", "missions")
 GOALS = {"recover_artifact": "artifacts", "explore": "far places"}     # DF's goals that start no war, a rescue apart -> his word
 MORE = 1                                # one such errand a season at most, and a place explored rests ten years
@@ -142,11 +142,12 @@ def great_hall(s, memory, cfg, n) -> dict | None:
     from planner_core import PLANNER_CONFIG
     if not on(cfg) or _d(cfg).get("ruler_great_hall_on", True) is not True or memory is None or _refused_great(memory):
         return None
-    zones, stocks, people = _d(_d(s.get("buildings")).get("zones")), _d(s.get("stocks")), _d(s.get("dwarves"))
+    from features.f_showpieces import hands
+    zones, stocks = _d(_d(s.get("buildings")).get("zones")), _d(s.get("stocks"))
     stone = sum(v for k in ("boulders", "blocks") if type(v := stocks.get(k)) in (int, float))
-    idle = people.get("idle_free", people.get("idle_adults"))
+    # (0.118) hands as a landmark's: four idle ones stood about in 7 of 99 calm reports, and the 33 dining halls finished asked for none
     if n < PLANNER_CONFIG["great_hall_min_citizens"] or not zones.get("DiningHall") or not open_slot(memory, GREAT) \
-            or stone < GREAT_STONE or type(idle) not in (int, float) or idle < GREAT_IDLE:
+            or stone < GREAT_STONE or not hands(s, cfg):
         return None
     return {"title": "The great hall", "params": {"tables": [30, 20, 40], "hall": [GREAT]},
             "why": f"the plan keeps a place for it; {n} dwarves"}

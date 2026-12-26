@@ -129,14 +129,14 @@ def _():
     assert "<b>Beside it:</b> Full Quiver (Bolts for the crossbows)" in page and "60 bolts, 250 promised" in page, page
     names = ("build", "craft", "arm")
     old, new = turn.front(names), turn.front(names, True)
-    assert "one at a time" not in new and "a hall and one of bolts" in new and "take one of each sort" in new and len(new) <= len(old), (len(old), len(new))
+    assert "one at a time" not in new and "a hall, and beside it a renewal" in new and "take one of each sort" in new and len(new) <= len(old), (len(old), len(new))
 
 
 @test("the great hall stands in the dining row's place where the plan keeps one and the fort can dig it: as many rows, no longer a page")
 def _():
     import masterplan
     s, m = T.report(), T.Memory()
-    s["dwarves"]["idle_free"], s["stocks"]["boulders"] = 9, 300
+    s["labor"], s["stocks"]["boulders"] = {"adults": 60, "miners": 5, "dig": 10}, 300      # (0.118: hands, not idle ones)
     s["buildings"]["dining"]["hall"] = 30
     masterplan._plan(m)["slots"] = [{"kind": "great hall", "district": "halls"}]
     row = lambda cfg, s_=s: next(r for r in C.menu(s_, m, {}, cfg) if r["kind"] == "dining")          # noqa: E731
@@ -145,7 +145,7 @@ def _():
     assert got["id"] == plain["id"] and got["measure"] == plain["measure"] and len(got["why_now"]) <= 100, got
     assert len(C.menu(s, m, {}, CFG)) == len(C.menu(s, m, {}, dict(CFG, ruler_great_hall_on=False)))
     assert ruler_offers.great_hall(s, m, CFG, 105) and ruler_offers.great_hall(s, m, CFG, 40) is None
-    for change in ({"dwarves": {"idle_free": 1}}, {"stocks": {"boulders": 40, "blocks": 10}}):
+    for change in ({"labor": {"miners": 1}}, {"stocks": {"boulders": 40, "blocks": 10}}):
         t = copy.deepcopy(s)
         for k, v in change.items():
             t[k].update(v)
@@ -215,7 +215,7 @@ def _():
     assert K.result_words({"result": "stopped", "why": "food_low; the fort hurried it"}) == "given up: food runs low"
     kinds = C.offered_kinds(dict(CFG, ruler_works_on=False))
     assert not set(kinds) & {"mist", "magma", "landmark"} and "temple" in kinds
-    assert "mist" not in C.offered_kinds(CFG) and "mist" in C.offered_kinds(dict(CFG, mist_on=True)) and "magma" in C.offered_kinds(CFG)
+    assert "mist" not in C.offered_kinds(CFG) and "mist" in C.offered_kinds(dict(CFG, mist_on=True)) and "magma" in C.offered_kinds(dict(CFG, ruler_trial_works_on=True))
 
 
 if __name__ == "__main__":

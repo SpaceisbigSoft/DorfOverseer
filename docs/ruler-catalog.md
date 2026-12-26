@@ -6,6 +6,17 @@ Research, 23 Dec 2026, for contract v2 (dev109). No production code changed. Rer
 
 **Measured again on 24 Dec 2026** on four forts of 0.109.0 (next section). Where the two disagree, the newer one holds; the rest of this page is the measurement of 5 Dec, kept as it was.
 
+## 0.118: only what is his to choose
+
+- **Missions**: why none was ever on offer. All 76 trips home in the journals up to 26 Dec were raids and pillages, the fort's own war; on this map no ruin and no lost artifact is known, and a site where DF has only "Explore" is explored by the raid itself. The tool hid it too: its cold memory knew no trip home. The row now stands only while there is a place to explore or a lost artifact to fetch, promises **one** such trip in 120 days (trips take 5 to 22), and only such trips count (`missions_seen.home_by`). On this map it stays away.
+- **Bolts and suits are off the menu** (`ruler_arms_on`, false): defence is never his, and without any lease 18 of 25 promises of suits and 2 of 4 of bolts came true in time. For halls and shops: 1 of 55. Bedrooms, 4 of 8, stay: he starts a level of his own, and none while the fort digs one.
+- **Works whose own switch waits for a proof** (`ruler_trial_works_on`, false): his lease used to switch on by itself the magma hall, the drawn plan, the slab over a beast and the bait room. No more; one that is begun is finished. Mist was so since 0.111.
+- **The landmark** asks for 20 workers, 3 miners and no digging backlog, as the fort's own does, no longer for two idle dwarves that day: A's and C's first were begun with 0 or 1 idle. It says beforehand what its rule would wait for (food, drink, a threat lately). It could begin in 24 of 85 calm reports, before 15. **The tombs of two levels** are among its drawings: finished three times on 26 Dec (one save), about 110 days.
+- **The great hall** asks for the same hands, no longer for four idle (7 of 99 calm reports). Only a plan drawn at Grandeur 0 or more keeps a place for one: none of the four old War-holds does, five of the six new fort types do, from 60 dwarves on.
+- **Renewals** stood on the menu in 1 of 99 calm reports, and could not begin: the fort's own rule takes them first.
+- **There is still a choice**: two kinds or more in 82 of 85 calm reports, before 83.
+- **Pairs without tokens**: `python tools/ruler_pairs.py prepare --free --out ... --slot-dir ... --game-dir ... --saves ...`, then the commands in its `runs.txt`. Two runs a save of 200 days; the frozen one's plan begins with a landmark, a renewal and a (great) dining hall.
+
 ## 0.117: before the first live night
 
 - **The cap** is 150,000 in any 20 hours in the code itself (`ruler_ask.HARD_CAP`, `WINDOW_H`): config.json can only ask for less. A call always reserves three times its estimate. Claude Code is told to end an answer at 8,000 tokens and to send a broken request again twice at most (`ruler_call.LIMITS`; not yet seen with the real program). One purse for the PC, whatever `ruler_dir` says. `check_ai.py --ruler --spend-tokens` is counted by it too.
@@ -18,7 +29,7 @@ Research, 23 Dec 2026, for contract v2 (dev109). No production code changed. Rer
 
 - **Two seats** (`ruler_beside_on`, on): one work of building and, beside it, one of bolts, suits, renewal or missions. Those take 85 to 240 days and held the only seat, so no hall could begin. The action slot stays one, shared by turns.
 - **The last pieces** (`ruler_last_pieces_on`, on): a hall whose level the builders closed with pieces missing has just those ordered. 0.110 no longer called such a hall "met" (24 Dec: 11 of 13), but did nothing for it in the month it waited.
-- **The great hall** (`ruler_great_hall_on`, on) takes the dining row's place, with the same measure, where the plan keeps a place for one, the fort has 60 dwarves, 120 stone and 4 idle hands. Sizes stay those of the dining halls that were finished (20 to 40 tables). No site found: an ordinary dining hall. **Never seen in a game.**
+- **The great hall** (`ruler_great_hall_on`, on) takes the dining row's place, with the same measure, where the plan keeps a place for one, the fort has 60 dwarves, 120 stone and (until 0.118) 4 idle hands. Sizes stay those of the dining halls that were finished (20 to 40 tables). No site found: an ordinary dining hall. **Never seen in a game.**
 - **Mist** (`ruler_mist_if_on`, on) is offered only where `mist_on` is on, which is off until a game has shown a fall; there the rules leave it to him.
 - **Missions by goal** and **a landmark** of one level: as in 0.110.
 - The page for the council keeps its limit of 4,000 bytes, and the instructions are no longer than before.
