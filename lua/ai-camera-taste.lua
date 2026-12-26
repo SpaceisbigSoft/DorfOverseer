@@ -242,7 +242,7 @@ function anyone(C, H)
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         local does = (JOBS[job_of(u) or ''] or {})[1] or PLAIN[job_of(u) or '']
         local seen = T.person[u.id] or 0
-        if does and now() - seen >= PERSON_GAP_S then seen = seen - 1e9 end      -- (0.118) one doing something first
+        if does and now() - seen >= PERSON_GAP_S then seen = seen - 1e12 end      -- (0.118) one doing something first
         if not best or seen < at then
             local p = H.pos_of(u)
             if p then

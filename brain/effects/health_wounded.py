@@ -37,7 +37,7 @@ def _helped(before, now, asked):
     here = {r.get("id") for r in _w(now).get("list") or [] if isinstance(r, dict)}
     bedded = {i for i, _at in _beds(now) - _beds(before)}
     thirst = (now.get("thirst") or {}).get("list")
-    timers = {r.get("id"): r.get("timer") for r in thirst if isinstance(r, dict)} if isinstance(thirst, list) else None
+    timers = {x.get("id"): x.get("timer") for x in thirst if isinstance(x, dict)} if isinstance(thirst, list) else None
     said = []
     for uid, r in asked.items():
         if r.get("what") == "water":

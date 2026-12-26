@@ -252,11 +252,11 @@ function away_units()
     return out
 end
 
-PULLS_MAX = 12
+PULLS_MAX, PULL_LOOK = 12, 25      -- the scenes look so many ticks apart: sent_at is the look after the pull that took them in
 function pulls(s, kind, t)
     local l, rows = reqscript('ai-defence-works').LAST, s.pulls or {}
     local was = rows[#rows]
-    if not l or not kind or l.id:sub(1, #kind) ~= kind or l.tick < (s.sent_at or t) or #rows >= PULLS_MAX then return end
+    if not l or not kind or l.id:sub(1, #kind) ~= kind or l.tick < (s.sent_at or t) - PULL_LOOK or #rows >= PULLS_MAX then return end
     if was and (was.at == l.tick or was.up == l.up and was.why == l.why) then return end      -- (a pull tried again is no other)
     table.insert(rows, {at = l.tick, up = l.up, why = l.why, taken_down = l.taken_down})
     s.pulls = rows

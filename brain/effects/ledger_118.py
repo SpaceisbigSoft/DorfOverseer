@@ -206,7 +206,7 @@ def _kept(way):
 
 def _trained(before, now, a, r):
     """One more is in training, or was trained since."""
-    b, n = ([num(x, f"herd.{k}") for k in ("in_training", "war")] for x in (before, now))
+    b, n = ([num(x, "herd.in_training"), num(x, "herd.war"), num(x, "herd.hunters") or 0] for x in (before, now))
     return None if None in b + n else sum(n) > sum(b)
 
 

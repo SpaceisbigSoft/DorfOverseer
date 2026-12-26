@@ -185,9 +185,10 @@ end
 
 -- == A door of the seal that parts nothing ==
 
-local function sealed(td)
+-- only: this layer's (two sealed caverns: pairs gives either first)
+local function sealed(td, only)
     for layer, rec in pairs(td.sealed or {}) do
-        if type(rec) == 'table' and not rec.opening then return rec, layer end
+        if (only == nil or layer == only) and type(rec) == 'table' and not rec.opening then return rec, layer end
     end
 end
 
@@ -247,7 +248,7 @@ local function seal_door(_, dry, T)
     GAME.begin('seal_door', {door = id, x = p.x, y = p.y, z = p.z, layer = tostring(layer), open_ticks = 0, relocked = 0, passed = 0}, 25, function(run, s)
         local t, d, state = GAME.now(), S.load_state(), TH.load_state()
         local dt = t - (run.looked or run.start)
-        local mine, now_rec = GAME.building(s.door), sealed(state)
+        local mine, now_rec = GAME.building(s.door), sealed(state, layer)
         if not mine then s.gone_at = s.gone_at or t return end
         if not now_rec and not s.ended_at then s.ended_at = t end
         if s.ended_at then return end
@@ -329,7 +330,7 @@ local function lost_below(a, dry, T)
             if g and g == run.T.interior_group() then s.home_at = s.home_at or t end      -- (a way up is open: he walked it)
             if t - run.start >= STAY or s.home_at then
                 if not s.home_at and not try(GAME.put, w, home) then error('he could not be set back') end
-                s.back_at = t
+                s.back_at, run.read_at = t, t             -- (the walk map gets its time)
                 return
             end
         end
