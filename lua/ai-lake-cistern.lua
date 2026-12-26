@@ -426,7 +426,7 @@ end
 function boxes(d)
     d = d or load_state()
     local p = d.plan
-    if not p or d.stage == 'capped' then return {} end
+    if not p then return {} end                 -- (0.117: capped too: its room and tunnel stay full and open to the lake)
     local out = {{x1 = p.x - HALF - 1, y1 = p.y - HALF - 1, x2 = p.x + HALF + 1, y2 = p.y + HALF + 1, z = p.zr}}
     if p.zb then table.insert(out, {x1 = out[1].x1, y1 = out[1].y1, x2 = out[1].x2, y2 = out[1].y2, z = p.zb}) end
     for z = p.zr + 1, p.zw do table.insert(out, {x1 = p.x - 1, y1 = p.y - 1, x2 = p.x + 2, y2 = p.y + 1, z = z}) end
@@ -444,7 +444,7 @@ end
 -- Its rock kept from every dig of the AI (each asks ai-util dig_forbidden), but its own (`mine`).
 function keep_off(d)
     local p = d.plan
-    local want = p and d.stage ~= 'capped' and p or nil
+    local want = p or nil
     local k = want and (want.x .. ',' .. want.y .. ',' .. want.zr) or nil
     pcall(function()
         local U = reqscript('ai-util')
@@ -475,7 +475,11 @@ function dig_now(x, y, z, key_)
     local pos = ('%d,%d,%d'):format(x, y, z)
     pcall(dfhack.run_command_silent, 'dig-now', pos, pos)
     local t = T(x, y, z)
-    return t ~= nil and t.shape ~= was
+    if t ~= nil and t.shape ~= was then return true end
+    -- (0.117) never left for a miner, who would come days later with nobody looking who is below
+    local cells = {{x = x, y = y, z = z}}
+    pcall(function() local W = reqscript('ai-waterworks'); W.undesignate(cells); W.cancel_dig_jobs(cells) end)
+    return false
 end
 
 -- Rock (or a wall) all round where the water will stand, and a lid over it. nil, or where it is open.

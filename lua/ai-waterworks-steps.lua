@@ -64,6 +64,7 @@ function step(kind, opts)
     end
     local function hold(why)
         pumps_manual(false)        -- (0.105.36) a held stack isn't worked
+        if not dry and kind == 'pump' then pumps_stop(st) end      -- (0.117) nor powered
         if not dry then wk.stage = 'held'; wk.why = why; save() end
         return {ok = false, rejected = true, stage = 'held', error = why}
     end
@@ -119,6 +120,7 @@ function step(kind, opts)
         if dry then return {ok = true, dry_run = true, stage = wk.stage} end
         local was_open = shut_now(g)
         pumps_manual(false)
+        if kind == 'pump' then pumps_stop(st) end            -- (0.117) its power too, not at the power's own next step
         if opts.retire then
             -- (0.105.38 review) a long dig retired half-done: what is designated
             -- and not dug yet is called off (the tunnel goes no nearer its
@@ -437,9 +439,12 @@ function step(kind, opts)
     end
     if wk.stage == 'building' then
         local g, l = gate_of(p), lever_of(p)
-        local gone = p.kind ~= 'magma' and works_missing(p) or {}
+        local gone = works_missing(p)
         if #gone > 0 and not dry then            -- (0.111) a piece called off or destroyed: placed again (it was waited on for ever)
-            if not designate_all(gone, 'build') then return {ok = false, error = 'a piece of it is gone and the game would not place it again'} end
+            local filtered = p.kind == 'magma' and magma_filter(true) or nil      -- (0.117) a magma work's too
+            local ok = designate_all(gone, 'build')
+            if filtered then magma_filter(filtered) end
+            if not ok then return {ok = false, error = 'a piece of it is gone and the game would not place it again'} end
             return wait(((p.kind == 'pump' and '%d more piece(s) of it placed' or '%d piece(s) of it were gone: placed again')):format(#gone))
         end
         if not g or not l then return {ok = false, error = 'the floodgate or the lever is gone'} end
@@ -567,9 +572,19 @@ function step(kind, opts)
                     p.plug.x, p.plug.y, ez(p.plug.z), gwhy))
             end
             if dry then return {ok = true, dry_run = true, stage = 'filling', plug = true} end
-            if gate_state(g) ~= 'closed' then gate_shut(wk.lever_id, g) return wait('the floodgate is shut before the plug is dug') end
+            if gate_state(g) ~= 'closed' then
+                -- (0.117) what lies on its tile moved off, and given up in the end: it was waited on for ever
+                wk.jam_from = wk.jam_from or now()
+                if now() - wk.jam_from > PLUG_BLOCK_DAYS * DAY then return hold(('the floodgate did not shut in %d days, its plug undug'):format(PLUG_BLOCK_DAYS)) end
+                gate_shut(wk.lever_id, g)
+                if now() - wk.jam_from > JAM_TICKS then gate_clear(p) end
+                save()
+                return wait('the floodgate is shut before the plug is dug')
+            end
+            wk.jam_from = nil
             if p.style == 'hall' then
                 local w8 = forge_breach_wait(p, wk)
+                if w8 and gate_mechanisms_safe(wk.gate_id) == false and wk.gate_proven then return hold(w8) end      -- (0.117: nothing changes it)
                 if w8 then return wait('the breach waits: ' .. w8) end
                 cancel_pulls(wk.lever_id)       -- (no pull on its way may open it under the breach)
             end
@@ -584,8 +599,8 @@ function step(kind, opts)
                 save()
                 return wait('the plug is being dug (DFHack dig-now did not dig it)')
             end
+            wake_flow(p.plug.x, p.plug.y, p.plug.z)          -- (0.117: every work's: the still water may lie in the next block)
             if p.style == 'hall' then
-                wake_flow(p.plug.x, p.plug.y, p.plug.z)
                 wk.breached_at = now()
                 wk.opened_at, wk.opened_once, wk.open_from = nil, nil, nil
                 save()
@@ -825,7 +840,8 @@ function step(kind, opts)
                 end
             end
         end
-        if lk and g and not g.closed then
+        if lk and g and (not g.closed or wk.gate_test) then      -- (0.117) under its gate test too: it was opened again onto the leak
+            wk.gate_test = nil
             shut_now(g)
             return hold(('liquid got out at x%d y%d, elevation %d: the floodgate was shut'):format(lk.x, lk.y, ez(lk.z)))
         end

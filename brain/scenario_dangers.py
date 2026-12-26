@@ -47,12 +47,17 @@ SCENARIOS: dict[str, dict] = {
 GROUP = tuple(SCENARIOS)
 # the staged citizen's own death is told, not counted against the rest (scenario_defs' _deaths)
 OWN_DEATH = ("vampire", "patient")
+# what a water or magma work kills by (df.death_type); a death whose cause is not known counts too
+WORKS_CAUSES = ("DROWN", "MAGMA", "MAGMA_MIST", "HEAT", "FIRE", "SCALD", "CAVEIN", "COLLISION", "FALLING_OBJECT", "DRAWBRIDGE", "ENCASE_LAVA",
+                "ENCASE_MAGMA", "ENCASE_ICE")
 SHUT_IN_DAYS = 3        # a vampire's wall has held this long: he is where he stays
 
 
 def not_his(rule: dict, d: dict, staged) -> bool:
     """(0.111) A death with a killer of its own, when the rule is about the staged one's doings: told, not counted. The
     snatcher's second run ended on day 2 for a madman outside whom an agitated wren had killed. No killer known: counted."""
+    if rule.get("by_works"):                     # (0.117) a water or magma scene, up to 150 days: fort B lost 14 in two years to beasts and ghosts
+        return isinstance(d.get("cause"), str) and d["cause"] not in WORKS_CAUSES and d.get("killer_id") not in staged
     return bool(rule.get("by_him")) and is_int(d.get("killer_id")) and d["killer_id"] >= 0 and d["killer_id"] not in staged
 
 

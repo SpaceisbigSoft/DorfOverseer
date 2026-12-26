@@ -65,7 +65,7 @@ function report()
                 local n = 0
                 local g = building(p.gate.x, p.gate.y, p.gate.z, 'Floodgate')
                 local l = building(p.lever.x, p.lever.y, p.lever.z, 'Trap')
-                if not g or not l or p.kind ~= 'magma' and #works_missing(p) > 0 then return end   -- (gone: the step says so)
+                if not g or not l or #works_missing(p) > 0 then return end   -- (gone: the step says so)
                 local left = {}         -- (R29 W3) which pieces: the brain orders the missing parts
                 if not g.built then n = n + 1; table.insert(left, 'Floodgate') end
                 if not l.built then n = n + 1; table.insert(left, 'Lever') end

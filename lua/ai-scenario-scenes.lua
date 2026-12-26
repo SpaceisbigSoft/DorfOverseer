@@ -516,8 +516,10 @@ function bench()
     out.refuge.loads = loads()
     local r = lake_row()
     if r then
-        out.reserve = {state = r.stage == 'done' and r.sealed ~= false and 'ready' or 'building', stage = r.stage or (r.searching and 'search') or nil,
-                       wait = r.held, why = r.none}
+        -- (0.117) refused as a fact of the map, or its gate given up: asked again after RETRY_DAYS only, so waiting is no use
+        local no = r.none and not r.stage and not r.searching and t - (tonumber(r.none_at) or 0) < (lake().RETRY_DAYS or 112) * 1200
+        out.reserve = {state = no and 'stuck' or r.stage == 'done' and r.sealed ~= false and 'ready' or 'building', stage = r.stage or (r.searching and 'search') or nil,
+                       wait = r.held, why = r.none, fail = no and tostring(r.none):find('did not answer', 1, true) ~= nil or nil}
     end
     KEPT = {at = t, out = out}
     return out
@@ -1012,6 +1014,10 @@ local function reserve(a, dry, T)
     local scene = {stages = {}, beasts = {}}
     begin('reserve', scene, SLOW, function(run, s)
         local r, o, t = note_reserve(s)
+        if a.quick ~= false and r.stage then          -- (0.117) what the AI marked is dug by the bench, as in the works' scenes
+            local h = try(function() return reqscript('ai-scenario-hurry').stage({what = 'reserve'}, false, run.T) end)
+            s.dug = (s.dug or 0) + (h and h.dug or 0)
+        end
         local b = s.beasts[#s.beasts]
         if b and not b.gone_at then
             local u = living({b.id})[1]

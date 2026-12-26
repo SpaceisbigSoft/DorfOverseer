@@ -13,7 +13,14 @@ function step(opts)
     local dry = opts.dry_run == true
     pcall(function() B().OFFSET = B().elevation_offset() end)
     local d = load_state()
-    if opts.close and not S().ends(d) then return close(d, dry) end
+    -- (0.117) its gate gone with the lake let in and no wall up: `close` took that for shut, and its shaft stayed a way up
+    local function gone()
+        local p = d.plan
+        if not p or not (d.stage == 'filling' or d.stage == 'done' or d.stage == 'drain') or p.seal and S().walled(_ENV, p) then return false end
+        local g, unread = gate_of(p)
+        return not unread and not (g and g.type == 'Floodgate')
+    end
+    if opts.close and not S().ends(d) and not gone() then return close(d, dry) end
     if opts.tanks == 'off' or opts.tanks == 'on' then return tanks(opts.tanks == 'on', dry) end
     if (d.off or opts.close) and not dry then d.off = opts.close or nil; save_state(d) end
     local function out(t) t.stage = t.stage or d.stage; return t end
@@ -174,9 +181,14 @@ function step(opts)
             if held then return held end
             if not dry then
                 watch_start()
-                local cells = {}
-                for _, c in ipairs(way(p, 2)) do table.insert(cells, {x = c.x, y = c.y, text = 'd2'}) end
-                if not mark_jobs({{cells, p.zr}}) then return refused('the game would not dig its tunnel') end
+                -- (0.117) by DFHack, from the gate on: the watcher shuts the gate at the first water, and a miner stood behind it
+                if B().units_on_tiles(way(p), p.zr) > 0 then return wait('somebody stands behind its gate') end
+                for _, c in ipairs(way(p, 2)) do
+                    local t = T(c.x, c.y, p.zr)
+                    if t and t.shape == 'WALL' and not dig_now(c.x, c.y, p.zr, 'd') then return refused('dig-now did not dig its tunnel') end
+                    if wet({c}, p.zr) then break end
+                end
+                left = walls_left(way(p, 2), p.zr)
             end
             return wait(('its tunnel towards the lake is being dug: %d left'):format(left), {left = left})
         end
@@ -299,6 +311,7 @@ function step(opts)
         if dry then return out{ok = true, dry_run = true, plug = true} end
         B().forbid_items_on(room(p), zb(p)); B().forbid_items_on(way(p), p.zr)
         if not dig_now(p.plug.x, p.plug.y, p.zr, 'd') then return refused('dig-now did not dig its plug') end
+        pcall(function() reqscript('ai-waterworks').wake_flow(p.plug.x, p.plug.y, p.zr) end)      -- (0.117: the lake may lie in the next block)
         d.open_since, d.held = now(), nil
         go('filling')
         watch_start()                      -- (before the pull: a gate that opens is watched, whatever the pull answers)

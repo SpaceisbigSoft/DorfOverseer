@@ -278,6 +278,7 @@ class Bed:
         self.lua.execute("local s, e = ...; assert(load(s, 'ai-lake-cistern-seal', 't', e))()",
                          (ROOT / "lua" / "ai-lake-cistern-seal.lua").read_text(encoding="utf-8"), seal)
         env.SEALER = seal
+        env.SEAL = True                  # (0.117) the shape the game digs (water_reserve_seal_on): its room a level under the lake's
         self.R = env
         return env
 

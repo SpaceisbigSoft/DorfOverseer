@@ -11,7 +11,7 @@ leak forced while its gate stands open (the game's side: lua/ai-scenario-works.l
     works_pump             (0.112) a pool under the fort: the pump stack worked by hand till its reservoir stands at 4/7
     works_power            the same, one level high, then its power: a wheel on the river or a windmill, power over need
     works_mist             the fort's own river: the mist work planned by the fort itself, running, nobody in deep water
-    works_goods            twelve boulders of obsidian laid down: crafts made of it; glass too where the map has sand
+    works_goods            thirty boulders of obsidian laid down, the fort's own goods to sell forbidden (else it orders none): crafts made of it; glass too where the map has sand
     works_forge_leak       the same, the channel's wall opened as the gate opens after the breach
 
 The pool, the parts and the digging are the bench's (the digging has been seen in games); the plan, every step, the
@@ -29,7 +29,7 @@ SHUT_TICKS = 400          # a gate takes about 100 ticks, the watcher looks ever
 
 def _entry(about, days, args, config=None, **rule):
     return {"about": about, "stage": ("works", args), "when": {"day": 1}, "days": days, "ask": {"works": True},
-            **({"config": config} if config else {}), "rule": {"kind": "works", "deaths_max": 0, "shut_ticks": SHUT_TICKS, **rule}}
+            **({"config": config} if config else {}), "rule": {"kind": "works", "deaths_max": 0, "by_works": True, "shut_ticks": SHUT_TICKS, **rule}}
 
 
 SCENARIOS: dict[str, dict] = {
@@ -67,7 +67,7 @@ SCENARIOS: dict[str, dict] = {
         "a fort whose river runs over its halls: the mist work built by the fort itself and let run within 120 days, nobody in deep water",
         120, {"kind": "mist"}, {"mist_on": True}, done=True, gate="any"),
     "works_goods": _entry(
-        "twelve boulders of obsidian: allowed to the crafters and crafts made of it within 60 days; raw glass, vials or windows counted beside it",
+        "obsidian laid down, the fort's own goods forbidden: allowed to the crafters and crafts made of it within 60 days; raw glass, vials or windows counted beside it",
         60, {"kind": "goods"}, goods=True),
 }
 GROUP = tuple(SCENARIOS)
@@ -98,12 +98,14 @@ def judged(tr, rule, final):
         after = (shut if is_int(shut) else tr.now) - wet
         if after > rule["shut_ticks"]:
             return "fail", [f"the gate {'was shut only' if is_int(shut) else 'still stood open'} {after} ticks after the leak was wet ({rule['shut_ticks']} allowed)"]
+        if lk.get("gate") == "closed" or is_int(shut) and stage not in ("held", "retired"):      # (0.117) shut for its dose, say: no answer to a leak
+            return "void", [f"the gate was shut for another reason than the leak ({said}): the watcher was not tried"]
         if not is_int(shut):
             return ("void", ["the leak came with the last look"]) if final else None
         if rule.get("done") and not done:
             return "fail", [f"it leaked before it was done ({said})"]
         return "pass", [f"{said}; the gate seen shut {after} ticks after the leak was wet, {lk.get('tiles')} tile(s) wet beside it, nobody in it"]
-    if rule.get("done") and not done and stage in ("held", "retired"):
+    if rule.get("done") and not lk and stage in ("held", "retired"):       # (0.117: done and then given up is given up)
         return "fail", [f"given up: {w.get('why') or 'no reason read'}"]
     if rule.get("leak"):
         if w.get("no_leak"):
@@ -154,6 +156,8 @@ def _job(tr, j, said, final):
     if is_int(j.get("done")):
         if j.get("fuel"):
             return "void", [f"{said}; the piece was made, but {j['fuel']} charcoal or coke lay free again: no proof"]
+        if not is_int(j.get("at_forge")):
+            return "void", [f"{said}; an iron craft was made, but nobody was seen at work on one at the magma forge"]
         return "pass", [f"{said}; an iron craft made on day {tr.day(j['done'])} with no fuel to be had"]
     return ("fail", [f"{said}; no piece was made at it in {tr.day():.0f} days"]) if final else None
 
@@ -181,7 +185,7 @@ def fake(name: str, play: str, zero, t: int) -> dict | None:
         out["power"] = {"stage": "running" if play == "pass" else "held", "why": "the windmill has not turned", "source": "windmill",
                         "cur": 40, "need": 34, "running": zero + 20 * DAY}
     if rule.get("job") and day >= 20:
-        out["job"] = {"asked": zero + 20 * DAY, "fuel": 0, "done": zero + 22 * DAY if play == "pass" and day >= 22 else None}
+        out["job"] = {"asked": zero + 20 * DAY, "fuel": 0, "done": zero + 22 * DAY if play == "pass" and day >= 22 else None, "at_forge": zero + 21 * DAY}
     if play == "void":
         return {**out, "broken": True, "error": "made up"}
     if rule.get("leak"):
@@ -190,7 +194,9 @@ def fake(name: str, play: str, zero, t: int) -> dict | None:
             shut = at + 200 if play == "pass" else None
             out["leak"] = {"at": at, "wet_at": at + 50, "shut_at": shut if shut and t >= shut else None, "tiles": 2}
             out["gate"] = "closed" if out["leak"]["shut_at"] else "open"
-            if not rule.get("done"):
+            if rule.get("done"):
+                out.update(stage="held", why="liquid got out")
+            else:
                 out.update(stage="held", why="liquid got out", stages={k: v for k, v in stages.items() if k != "done"})
     elif play == "fail" and day >= 6:
         out.update(stage="held", why="no water reached the farm room", stages={k: v for k, v in stages.items() if k != "done"})

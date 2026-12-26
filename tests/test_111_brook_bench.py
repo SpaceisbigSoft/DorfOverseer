@@ -267,13 +267,15 @@ def _():
 def _():
     rule = SD.SCENARIOS["works_moat"]["rule"]
     base = {"kind": "moat", "stage": "done", "stages": {"done": 12000}, "gate": "closed", "hurt": 0}
+    held = {"stage": "held", "why": "liquid got out"}
     lk = {"at": 13000, "wet_at": 13050, "shut_at": 13200, "tiles": 2}
 
     def j(final=True, now=20000, rule=rule, **more):
         return SW.judged(Tr({**base, **more}, 0, now), rule, final)
-    assert j(leak=lk)[0] == "pass" and j(leak=lk, hurt=1)[0] == "fail"
+    assert j(leak=lk, **held)[0] == "pass" and j(leak=lk)[0] == "void" and j(leak={**lk, "gate": "closed"}, **held)[0] == "void" and j(leak=lk, hurt=1)[0] == "fail"
     assert j(leak={**lk, "shut_at": 14000})[0] == "fail" and j(leak={**lk, "shut_at": None})[0] == "fail"
     assert j(False, 13100, leak={**lk, "shut_at": None}) is None
+    assert j(stage="held", why="x")[0] == "fail" and j(rule=SD.SCENARIOS["works_pump"]["rule"], stage="held", why="x")[0] == "fail"
     assert j(stage="held", stages={}, why="x")[0] == "fail" and j(broken=True)[0] == "void"
     assert j(no_leak="no rock")[0] == "void"
     assert SW.judged(Tr({}, 0, 5000), rule, False)[0] == "void"

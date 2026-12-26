@@ -10,6 +10,7 @@ into scenario_defs, as scenario_dangers is; the game's side: lua/ai-scenario-sce
                  down within a day after the beast is gone, nobody left cut off
     line         `defence_line_on` the same way: up while the gate is shut, down within a day after, nobody cut off
     reserve      `water_reserve_on` for this copy alone: the lake cistern built and filled in 120 days, sealed, nobody drowned
+                 ((0.117) what the AI marks for it is dug by the bench: fort B's miners left such a dig 99 days)
     reserve_beasts     the same, with a forgotten beast near the lake as it fills, and again as the masons wall it up
     reserve_destroyer  the reserve stands; a breaker of buildings in its lake for 30 days: the well still draws
     reserve_low        the reserve stands; its room let down to 2/7: refilled and sealed again
@@ -85,14 +86,14 @@ SCENARIOS.update({
         "about": "the same with a beast near the lake as it fills and as it is walled up: the gate shut to it in time, the "
                  "masons up, then filled and sealed all the same",
         "stage": ("reserve", {"beasts": ["filling", "wall"]}), "when": {"day": 0}, "days": 150, **_RESERVE,
-        "rule": {"kind": "reserve", "depth": 5, "beasts": 2, "deaths_max": 0}},
+        "rule": {"kind": "reserve", "depth": 5, "beasts": 2, "deaths_max": 0, "by_works": True}},
     "reserve_destroyer": {
         "about": "a swimming breaker of buildings in the sealed reserve's lake for 30 days: the well still draws, no beast in the room",
-        "stage": ("reserve_after", {"what": "destroyer"}), "when": {"ready": "reserve", "days": 120}, "days": 30, **_RESERVE,
-        "rule": {"kind": "sealed", "deaths_max": 0}},
+        "stage": ("reserve_after", {"what": "destroyer"}), "when": {"ready": "reserve", "days": 120, "hurry": "reserve"}, "days": 30, **_RESERVE,
+        "rule": {"kind": "sealed", "deaths_max": 0, "by_works": True}},
     "reserve_low": {
         "about": "the sealed reserve let down to 2/7: opened, filled and sealed again within 60 days",
-        "stage": ("reserve_after", {"what": "low"}), "when": {"ready": "reserve", "days": 120}, "days": 60, **_RESERVE,
+        "stage": ("reserve_after", {"what": "low"}), "when": {"ready": "reserve", "days": 120, "hurry": "reserve"}, "days": 60, **_RESERVE,
         "rule": {"kind": "refill", "depth": 5}},
 })
 GROUP = tuple(SCENARIOS)
@@ -350,6 +351,15 @@ def _wet(tr, s):
     return None
 
 
+def _slain(tr, s):
+    """(0.117) The scene's beasts are set down later than the scene, so they are no units of its staging: whom they killed."""
+    rows = s.get("beasts") if isinstance(s.get("beasts"), list) else []
+    ids = {b.get("id") for b in rows if isinstance(b, dict) and is_int(b.get("id"))}
+    slain = [d for d in tr.deaths if d.get("killer_id") in ids]
+    return ("fail", [f"a beast at the reserve killed {len(slain)} citizen(s) ({', '.join(str(d.get('name')) for d in slain[:3])}): {_stages(tr, s)}"]) \
+        if slain else None
+
+
 def _beasts(tr, s, wanted: int):
     rows = [b for b in s.get("beasts") or [] if isinstance(b, dict)] if isinstance(s.get("beasts"), list) else []
     for b in rows:
@@ -368,7 +378,7 @@ def _beasts(tr, s, wanted: int):
 
 
 def _reserve(tr, rule, final, s):
-    bad = _wet(tr, s)
+    bad = _wet(tr, s) or _slain(tr, s)
     if bad:
         return bad
     if is_int(s.get("done_at")):
@@ -376,9 +386,12 @@ def _reserve(tr, rule, final, s):
             return "fail", [f"called done with {s.get('most')}/7 of water, its well {'up' if s.get('well') else 'not up'}: {_stages(tr, s)}"]
         why = _beasts(tr, s, rule.get("beasts", 0)) if rule.get("beasts") else None
         return why or ("pass", [f"full ({s.get('most')}/7), {'sealed' if s.get('sealed') else 'shut'} and its well up {_on(tr, s['done_at'])}: {_stages(tr, s)}"])
+    begun = [r for r in s.get("stages") or [] if _d(r).get("stage") not in ("none", "search", None)] if isinstance(s.get("stages"), list) else []
+    if s.get("none") and s.get("stage") == "none" and tr.day() > 5:      # (0.117: it is asked again in a third of a year: nothing more comes)
+        return ("fail", [f"given up: {s['none']}: {_stages(tr, s)}"]) if begun else ("void", [f"no reserve can be begun here: {s['none']}"])
     if not final:
         return None
-    if s.get("none") or s.get("stage") in ("none", "search", None):
+    if not begun and (s.get("none") or s.get("stage") in ("none", "search", None)):
         return "void", [f"no reserve was begun in {tr.day():.0f} days: {s.get('none') or s.get('stage') or 'nothing said'}"]
     return "fail", [f"not finished in {tr.day():.0f} days, at '{s.get('stage')}'" + (f", held by {s['held']}" if s.get("held") else "") + f": {_stages(tr, s)}"]
 
@@ -407,7 +420,9 @@ def _refill(tr, rule, final, s):
     if bad:
         return bad
     if is_int(s.get("done_at")):
-        return ("pass" if (s.get("depth") or 0) >= rule["depth"] else "fail"), [f"sealed again at {s.get('depth')}/7 {_on(tr, s['done_at'])}: {_stages(tr, s)}"]
+        # (0.117) filled to: the well draws on while the masons wall it up, and `depth` is its shallowest tile
+        full = max(s.get("most") or 0, s.get("depth") or 0)
+        return ("pass" if full >= rule["depth"] else "fail"), [f"filled to {full}/7, sealed again at {s.get('depth')}/7 {_on(tr, s['done_at'])}: {_stages(tr, s)}"]
     return ("fail", [("never opened for a refill" if not s.get("left_done") else f"not full and sealed again, at '{s.get('stage')}'") + f": {_stages(tr, s)}"]) \
         if final else None
 

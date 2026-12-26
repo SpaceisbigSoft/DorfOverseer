@@ -15,6 +15,9 @@
 --   then the piles. The fourth game waited 21 real minutes for a refuge to be dug.
 --   answers {ok, dug, built, removed, left}; asked again and again until the scene is ready.
 --
+--   (0.117) what = "reserve": what is marked for the water reserve dug (fort B's five miners left a farm room of 36 tiles 99
+--   days undug); its gate, lever, well, floor and wall are the dwarves' work, and the plug the AI's own
+--
 -- A tile one of the fort's stands on, or a hole under him, is left for the next look.
 --@ module = true
 
@@ -31,7 +34,7 @@ local function key(p) return ('%d,%d,%d'):format(p.x, p.y, p.z) end
 
 -- {["x,y,z"] = {x, y, z}}: the way's tiles and pieces, and the gallery's or the Drop's
 BUDGET = 1.5                   -- (0.113) real seconds of each half: a hall is 147 tiles, and the bench waits ten for an answer; `more`: ask again soon
-WORKS = {refuge = 'refuge', refuge_stores = 'refuge', line = 'line'}
+WORKS = {refuge = 'refuge', refuge_stores = 'refuge', line = 'line', reserve = 'reserve'}
 -- (0.117) outside the gates: the bait room (its traps' cages are the haulers'), and the ambush with its lever (its link the mechanics')
 OUTSIDE = {}
 function OUTSIDE.bait(out, add)
@@ -55,9 +58,26 @@ function OUTSIDE.ambush(out, add)
     end
     return out
 end
+-- (0.117) every tile the reserve digs but its plug, while it digs: {} at any other stage
+RESERVE_DIGS = {dig = true, tunnel = true, shaft = true}
+function reserve_tiles(add)
+    local L = reqscript('ai-lake-cistern')
+    local d = L.load_state()
+    local p = d.plan
+    if not p or not RESERVE_DIGS[d.stage] then return end
+    local zb, h = p.zb or p.zr, L.HALF or 2
+    local function at(c, z) add({x = c.x, y = c.y, z = z}) end
+    for _, c in ipairs(p.gallery or {}) do at(c, p.zw) end
+    for x = p.x - 1, p.x + 2 do for y = p.y - 1, p.y + 1 do at({x = x, y = y}, p.zw) end end
+    for z = zb, p.zw do at(p, z) at(p.stair, z) end
+    for x = p.x - h, p.x + h do for y = p.y - h, p.y + h do at({x = x, y = y}, zb) end end
+    for _, c in ipairs(L.S_inner(p)) do at(c, p.zr) end
+    for i = 1, #p.tunnel - 1 do at(p.tunnel[i], p.zr) end
+end
 function tiles(what)
     local out = {}
     local function add(p) if type(p) == 'table' and tonumber(p.x) and tonumber(p.y) and tonumber(p.z) then out[key(p)] = {x = p.x, y = p.y, z = p.z} end end
+    if what == 'reserve' then reserve_tiles(add) return out end
     if WORKS[what] then
         for _, w in pairs(reqscript('ai-defence-works').GAME.load().works or {}) do
             if w.kind == WORKS[what] and w.site and not w.given_up then
@@ -215,6 +235,9 @@ function stage(a, dry, T)
         local w = works(a, dry, T)
         w.carried, w.left, w.wait = r.carried, w.left + r.left, r.wait
         return w
+    end
+    if a.what == 'reserve' then            -- (its rock is kept from every dig but its own)
+        return reqscript('ai-lake-cistern').LAKE_PART_LOCALS.mine(works, a, dry, T)
     end
     return works(a, dry, T)
 end

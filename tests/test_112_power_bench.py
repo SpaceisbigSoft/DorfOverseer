@@ -33,6 +33,9 @@ W.items = setmetatable({}, {__index = function(t, k) local v = {}; rawset(t, k, 
 b.df.global.world = {items = {other = W.items}, raws = {itemdefs = {trapcomps = {{id = 'ITEM_TRAPCOMP_ENORMOUSCORKSCREW', subtype = 3}}}}}
 b.dfhack.matinfo.decode = function(it) return {getToken = function() return it.mat end} end
 b.dfhack.run_command_silent = function(...) W.ordered = {...} return '' end
+W.forge = {jobs = {}}
+b.df.job_type = {MakeCrafts = 1}
+b.df.global.world.buildings = {other = {WORKSHOP_MAGMA_FORGE = {W.forge}}}
 function W.item(kind, id, mat) local it = {id = id, mat = mat, flags = {forbid = false}}; table.insert(W.items[kind], it) return it end
 """
 
@@ -117,11 +120,17 @@ def _():
     assert coal.flags.forbid and not iron.flags.forbid and "MakeCrafts" in W.ordered[2] and old, BB.plain(b.b.facts())
     out = said("works_job", b, start, False)
     assert out is None, out
+    new = W.item("BAR", 131, "COAL:CHARCOAL")                       # (0.117) burnt anew by a fort without fuel: forbidden as it comes
+    W.advance(100)
+    assert new.flags.forbid and not BB.plain(b.b.facts())["job"]["fuel"]
+    W.forge.jobs = b.g.lua.eval("{{job_type = 1, flags = {working = true}}}")
+    W.advance(100)
     W.item("AMULET", 130, "INORGANIC:IRON")
     W.advance(300)
     out, why = said("works_job", b, start)
     assert out == "pass" and "no fuel" in why[0], why
     j = BB.plain(b.b.facts())["job"]
+    assert SW._job(BB.Tr({}, start, W.tick), {**j, "at_forge": None}, "x", True)[0] == "void"
     assert SW._job(BB.Tr({}, start, W.tick), {**j, "fuel": 2}, "x", True)[0] == "void"
     assert SW._job(BB.Tr({}, start, W.tick), {**j, "done": None}, "x", True)[0] == "fail"
 
@@ -130,8 +139,10 @@ def _():
 def _():
     b = bench()
     start = b.W.tick
+    old = b.W.item("FIGURINE", 20, "INORGANIC:GRANITE")
     r = b.stage(kind="goods")
-    assert r.ok and r.parts == 12, dict(r)
+    assert old.flags.forbid and r.forbidden == 1, dict(r)
+    assert r.ok and r.parts == 30, dict(r)
     b.W.item("FIGURINE", 50, "INORGANIC:OBSIDIAN")
     b.W.advance(200)
     assert said("works_goods", b, start, False) is None and said("works_goods", b, start)[0] == "fail"

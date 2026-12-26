@@ -102,7 +102,8 @@ function pump_at(src, fb, w, far)
     if lift < 1 then return nil, 'the water is not below the reservoir level' end
     if lift > PUMP_MAX_LIFT then return nil, ('the water is %d levels under the fort (%d at most)'):format(lift, PUMP_MAX_LIFT) end
     if not still_water(T(src.x, src.y, zs)) then return nil, 'the water under the fort is not still and fresh' end
-    local stands = water_top(src)
+    local stands, whole = water_top(src)
+    if not whole then return nil, ('the water under the fort is too big to look at whole (over %d tiles): how high it stands is not known'):format(HEAD_TILES) end
     if stands > zs then
         return nil, ('the water stands %d level(s) over the stack\'s sump and would push up into it'):format(stands - zs)
     end
