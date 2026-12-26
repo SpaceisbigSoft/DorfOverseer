@@ -264,7 +264,9 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if e.get("lost"):
         notes.append(f"the wild's anger ({w['counter']}) is years over its minimum ({w.get('min')}): no more than "
                      f"{_d(e.get('year')).get('may')} trees this year, so it rises no more; wood by trade, work kept near")
-    far = _num(_d(s.get("wood")).get("far_open")) or 0
+    wood = _d(s.get("wood"))
+    # (0.113) far_lift: without a cavern's tree, one being cut, one marked to bring somebody down (game 4: 6 asks, 6 refusals)
+    far = _num(wood.get("far_lift") if wood.get("far_lift") is not None else wood.get("far_open")) or 0
     if far and cfg.get("tree_far_on", True) and _num(w.get("v")) and not _l(_d(s.get("moods")).get("list")):
         proposals.append(Proposal("tree_far", {"type": "tree_far"},
                                   f"{int(far)} trees marked far from the ways in: each angers the wild and sends a dwarf "

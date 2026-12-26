@@ -104,7 +104,7 @@ function own_add(x, y, z, kind)
 end
 
 -- One of those, or a tree somebody is up in or right beside (marked to bring him down).
-local function meant(mine, people, j)
+function meant(mine, people, j)
     if mine[('%d,%d,%d'):format(j.x, j.y, j.z)] then return true end
     for _, u in ipairs(people) do
         local p = u.pos

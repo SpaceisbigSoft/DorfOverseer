@@ -657,6 +657,7 @@ function run_action(action)
             SECTION_CACHE[name] = nil
             if name == 'constructions' then CONSTRUCTIONS_FRESH = true end
         end
+        for _, name in ipairs(CACHE_FORGETS[action.type] or {}) do SECTION_CACHE[name] = nil end
         pcall(function() reqscript('ai-military').gear_touched(action.type) end)      -- (0.110 2.7)
     end
     -- (0.104.141) a refusal that says the report is out of date ("already
