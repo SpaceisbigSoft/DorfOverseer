@@ -293,7 +293,8 @@ end
 ARMS = {'AXE', 'SWORD', 'MACE', 'HAMMER', 'SPEAR', 'PIKE', 'WHIP', 'DAGGER', 'CROSSBOW'}
 OFFICES = {MILITIA_CAPTAIN = true, MILITIA_COMMANDER = true}
 
-local function no(why, wait) return {ok = false, rejected = true, error = why, wait = wait} end
+-- waiting: looked at again in two days, not after a refusal's growing pause (the season's wait for a trained deputy is the brain's)
+local function no(why, waiting) return {ok = false, rejected = true, error = why, waiting = waiting} end
 
 function arms_skill(u)
     local best = 0
@@ -339,6 +340,17 @@ local function office_of(sq)
     end
 end
 
+-- DFHack's removeFromSquad leaves a leader's link to the squad (seat_leader wrote one)
+local function unlink(hf, sq)
+    for i = #hf.entity_links - 1, 0, -1 do
+        local l = hf.entity_links[i]
+        if df.histfig_entity_link_squadst:is_instance(l) and l.squad_id == sq.id then
+            hf.entity_links:erase(i)
+            pcall(function() l:delete() end)
+        end
+    end
+end
+
 function captain_relief(a)
     local id = math.tointeger(a.unit_id)
     if not id then return no('captain_relief needs unit_id') end
@@ -370,10 +382,16 @@ function captain_relief(a)
     if a.dry_run then out.dry_run = true return out end
     local D, N, seat_was = reqscript('ai-military'), reqscript('ai-nobles'), dep.military.squad_position
     if not M.removeFromSquad(dep.id) then return {ok = false, error = 'the game kept the deputy at his place'} end
+    -- the office first, by its own assignment: DFHack's removeFromSquad takes it too, but of a captain with a second
+    -- office (manager, broker) it erases whichever link comes first
+    local hf = df.historical_figure.find(u.hist_figure_id)
+    N.undo_appointment(asg, hf, fort)
     if not M.removeFromSquad(id) then
+        local kept = N.write_appointment(fort, asg, idx, pos, u)
         M.addToSquad(dep.id, sq.id, seat_was)
-        return {ok = false, error = 'the game kept the captain in the squad'}
+        return {ok = false, error = 'the game kept the captain in the squad', restored = kept == true}
     end
+    pcall(unlink, hf, sq)
     if N.write_appointment(fort, asg, idx, pos, dep) and D.seat_leader(dep, sq) then return out end
     -- not taken: as it was, the squad never left without a leader
     local cap = asg.histfig == -1

@@ -231,7 +231,7 @@ function court_furnish(a, open_tiles, still_whole)
                             if okl and gone then ok, b, err = pcall(GAME.build, a.what, p.it, sp.x, sp.y, area.z) end
                             if ok and b then return out end
                             last = tostring(ok and err or b):sub(1, 120)
-                            break
+                            if okl and gone then break end      -- (this tile; else that piece only: the next one here)
                         end
                     end
                 end

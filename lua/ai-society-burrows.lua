@@ -571,6 +571,8 @@ local function rec_soldier_base(u)
     if not squad_free(u.military.squad_id) then return false end
     if killer_held(u) then return false end          -- (0.105.97, merge) a held killer, never among the others
     if in_mood(u) or rec_noble(u) or rec_tantrum(u) or rec_dry(u) or rec_tired(u) then return false end
+    local okl, leave = pcall(function() return reqscript('ai-feat-freetime').on_leave(u) end)      -- (0.113) he has his free days
+    if okl and leave == true then return false end
     return not rec_sick(u)
 end
 
@@ -851,11 +853,20 @@ function recreation_tick(max, days, dry_run, txt, friends, friend_days, release,
         local okg, gt, ge = pcall(function() return rec_gathering(rec_locations()) end)
         moved = okg and (gt ~= d.gathering.tavern or ge ~= d.gathering.temple)
     end
-    if made or not d.filled or now - d.filled >= 7 * 1200 or moved
+    -- (0.113) the unhappiest, in it or about to be, need the temple too: no corner of the tavern while there are any
+    local cure = false
+    if near then
+        for id in pairs(d.members) do if not d.friends[id] and not d.soldiers[id] then cure = true end end
+        for _, u in ipairs(cure and {} or report_citizens(true)) do
+            local was = tonumber(d.out[tostring(u.id)])
+            if not d.members[tostring(u.id)] and not (was and now - was < days * 1200) and rec_eligible(u, unhappy and 2 or 1) then cure = true break end
+        end
+    end
+    if made or not d.filled or now - d.filled >= 7 * 1200 or moved or cure and d.place == 'close'
             or (d.water == false and now - d.filled >= 1200) or d.fill_v ~= REC_FILL_V or (d.near or false) ~= (near == true) then
         if not dry_run then
             local water, place, few
-            local try = near and reqscript('ai-feat-friends').place_next(d.tally) == 'close'
+            local try = near and not cure and reqscript('ai-feat-friends').place_next(d.tally) == 'close'
             tiles, water, place, few = fill_recreation(b, try and math.max(12, math.min(36, 2 * (friends + soldiers + 4))) or nil)
             d.near, d.place = near or nil, near and (few and 'close' or 'hall') or nil
             d.filled, d.water = now, water ~= nil and water or false

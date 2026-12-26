@@ -33,7 +33,7 @@ WORLD = r"""
       local function dwarf(id, cat, pos)
         local u = {id = id, cat = cat or 4, mood = -1, skill = id, hist_figure_id = 100 + id, military = {squad_id = pos and 7 or -1, squad_position = pos or -1},
                    job = {}, status = {current_soul = {personality = {needs = {{id = 9, focus_level = 400}}}}}}
-        UNITS[id], HF[100 + id] = u, {unit_id = id, info = {relationships = {hf_visual = {}}}}
+        UNITS[id], HF[100 + id] = u, {unit_id = id, entity_links = {}, info = {relationships = {hf_visual = {}}}}
         if pos then SQ.positions[pos] = {occupant = 100 + id} end
         return u
       end
@@ -210,7 +210,7 @@ def _():
                    and SQ.positions[3].occupant == 105 and UNITS[5].military.squad_position == 3
       TAKES = true
       local r = R({unit_id = 1, skill = 5})
-      return o[1].wait, kept, r.ok, r.deputy_id, SQ.positions[0].occupant, SQ.positions[3].occupant, FORT.positions.assignments[1].histfig, UNITS[1].military.squad_id
+      return o[1].waiting, kept, r.ok, r.deputy_id, SQ.positions[0].occupant, SQ.positions[3].occupant, FORT.positions.assignments[1].histfig, UNITS[1].military.squad_id
     """)
     assert out == (True, True, True, 5, 105, -1, 105, -1), out
 
