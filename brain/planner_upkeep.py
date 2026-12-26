@@ -191,7 +191,7 @@ def request_key(a: dict) -> str:
     if isinstance(ask.get("lift"), list):
         ask["lift"] = sorted(map(str, ask["lift"]))
     if a.get("type") == "recreation":
-        ask.update({k: True for k in ("friends", "soldiers") if a.get(k)})
+        ask.update({k: True for k in ("friends", "soldiers", "friends_most") if a.get(k) or k == "friends_most" and k in a})
     raw = json.dumps(ask, sort_keys=True, default=str)
     return f"{_object(a)}|{hashlib.sha1(raw.encode()).hexdigest()[:6]}"
 

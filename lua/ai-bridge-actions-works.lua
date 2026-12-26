@@ -91,13 +91,15 @@ function act_recreation(a)
     if a.release_only and a.release ~= true then      -- (0.105.48, K3) halted: only let out
         return {ok = false, rejected = true, halted = true, error = 'the AI is halted in the game: the burrow only emptied'}
     end
+    local fm = a.friends_most
+    if fm ~= nil then fm = int_in(fm, 0, 10); if not fm then return reject('recreation: friends_most 0-10') end end   -- (0.113) more than these go back to work
     -- (0.105.51) unhappy: the plain unhappy moved in too (a fort unhappy past the brain's share)
     if a.unhappy ~= nil and type(a.unhappy) ~= 'boolean' then return reject('recreation: unhappy is true or false') end
     -- (0.105.97) places for off-duty soldiers badly missing friends, drink or prayer
     local sn, sd = int_in(a.soldiers or 0, 0, 20), int_in(a.soldier_days or 5, 2, 14)
     if not sn or not sd then return reject('recreation: soldiers 0-20, soldier_days 2-14') end
     return reqscript('ai-society').recreation_tick(n, days, a.dry_run == true, txt, f, fd, a.release == true,
-                                                   a.unhappy == true, sn, sd, a.circle == true, a.near == true)
+                                                   a.unhappy == true, sn, sd, a.circle == true, a.near == true, fm)
 end
 
 -- (0.105.113 item9) the taverns and temples drawn together: the fort keeps

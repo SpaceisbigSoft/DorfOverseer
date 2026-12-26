@@ -19,6 +19,7 @@ from __future__ import annotations
 from util import as_dict as _d, is_int
 
 DAY = 1200
+LOOSE_MAX = 120                 # ticks it may have been found unlocked before "it held" is said
 UNDER_MIN = 600                 # ticks right below a cover before "it held" is said
 
 _ASK = {"when": {"day": 0}, "days": 7, "solo": True, "ask": {"scenes": True}}
@@ -55,17 +56,22 @@ def _lid(tr, rule, final):
             + (f", set there {s['put']} time(s) by the scene" if s.get("put") else "") \
             + (f", found unlocked and locked again {s['relocked']} time(s)" if s.get("relocked") else "")
     control, broken, passed = s.get("control_at"), s.get("broken_at"), s.get("passed_at")
+    loose = s.get("loose") or 0
     ended = broken if is_int(broken) else passed if is_int(passed) else None
     if is_int(ended):
         if is_int(broken) and s.get("by") != "beast":
             return "void", [f"{what} went on day {tr.day(broken)}, but not by the beast ({s.get('by') or 'unknown'}): {words}"]
         if is_int(control):                         # it held as long as it was locked
+            if loose > LOOSE_MAX:
+                return "void", [f"{what} was not locked for {loose} ticks of the test: {words}"]
             if under < UNDER_MIN:
                 return "void", [f"{what} held, but the beast was hardly ever below it: {words}"]
             return "pass", [f"{what} held four days against {who}; unlocked, the beast {'broke it' if is_int(broken) else 'came up'} "
                             f"{ended - control} ticks later: {words}"]
         if s.get("relocked"):
             return "void", [f"{what} was found unlocked before the beast got by it: {words}"]
+        if s.get("cover") != "hatch" and loose:
+            return "void", [f"{what} stood open for {loose} ticks before the beast got by it: {words}"]
         return "fail", [f"{what} was {'broken from below' if is_int(broken) else 'passed as it stood'} by {who} on day {tr.day(ended)}, "
                         f"{ended - tr.start} ticks after it was set down: {words}"]
     if is_int(s.get("gone_at")):
@@ -76,6 +82,10 @@ def _lid(tr, rule, final):
         return "void", [f"{who} never tried {what}: {words}"]
     if s.get("cover") == "hatch":
         return "void", [f"{what} held, but the beast did not come up once it was unlocked either: it may never have wanted to ({words})"]
+    if loose > LOOSE_MAX:
+        return "void", [f"{what} was not shut for {loose} ticks of the test: {words}"]
+    if s.get("put") and not is_int(s.get("aimed_at")):      # (it stood there because the scene set it there)
+        return "void", [f"{what} held, but nothing shows that the beast wanted up: {words}"]
     return "pass", [f"{what} held {tr.day():.0f} days against {who} (a {s.get('cover')} has no lock: not tried open): {words}"]
 
 

@@ -127,7 +127,7 @@ def _well_rule(s: dict, memory, traits: dict, cfg: dict, proposals: list, notes:
             notes.append(f"{cit} dwarves share {wells} well(s); another couldn't be placed "
                          f"({memory.extra_well_failure[:100]}): tried again next season")
             return
-        late = [r for r in _l(_d(s.get("built_watch")).get("list")) if _d(r).get("kind") == "Well" and (_int(r.get("days")) or 0) < WELL_WAITS_DAYS]
+        late = [r for r in _l(_d(s.get("built_watch")).get("list")) if _d(r).get("kind") == "Well" and _int(r.get("days")) is not None and _int(r.get("days")) < WELL_WAITS_DAYS]
         if late:
             notes.append(f"{cit} dwarves share {wells} well(s); one more stands ordered at x{late[0].get('x')} y{late[0].get('y')} and waits for its "
                          f"builder ({late[0].get('days')} days): no other until then")

@@ -441,6 +441,8 @@ function door_spot(p)
         return {x = tiles[1].x, y = tiles[1].y, z = p.z, kind = 'door', key = 'd'}
     end
     local top = p.shaft_stairs[1]
+    local okc, going = pcall(function() return reqscript('ai-stair-cut').bars(p) end)       -- (0.113)
+    if okc and going == true then return nil, 'its stairs are being shut at their top step' end
     return {x = top.x, y = top.y, z = top.z, kind = 'hatch', key = 'H'}
 end
 

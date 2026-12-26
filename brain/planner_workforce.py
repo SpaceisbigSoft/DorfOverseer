@@ -130,11 +130,16 @@ def settle(s: dict, cfg: dict, proposals: list, notes: list) -> None:
             p.action = {**p.action, "max": k}
             left -= k
     for p in asks:
-        a, most = p.action, max(0, left)
+        a, most, there = p.action, max(0, left), c["friends"]
+        if there > most:                     # (0.113) those already in over that number go back to work too
+            a = p.action = {**a, "friends_most": min(most, 10)}
+            notes.append(f"{there - most} of the {there} in the recreation burrow for friends go back: 45% of the adults stay at work")
         if not a.get("friends") or a["friends"] <= most:
             continue
         notes.append(f"{most} of {a['friends']} places for friends in the recreation burrow: 45% of the adults stay at work")
-        p.action = {**a, "friends": most} if most else {k: v for k, v in a.items() if k not in ("friends", "friend_days")}
+        # (0.113: `near` stays while somebody is in for friends: his stay is judged as he goes)
+        gone = ("friends", "friend_days") + (() if a.get("soldiers") else ("circle",) if there else ("circle", "near"))
+        p.action = {**a, "friends": most} if most else {k: v for k, v in a.items() if k not in gone}
         from planner_friends import _nobody_left
         if _nobody_left(s, p.action):
             proposals.remove(p)

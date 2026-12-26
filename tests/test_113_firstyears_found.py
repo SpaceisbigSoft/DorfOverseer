@@ -88,14 +88,23 @@ def row(day, pop=7, **kw):
     return {"tick": day * FO.DAY, "pop": pop, "f": {**f, **kw}}
 
 
+def seen(rows):
+    """The same fort looked at each ten days."""
+    out = []
+    for a, b in zip(rows, rows[1:]):
+        out += [a] + [{**a, "tick": t, "f": {**a["f"], "food": 5.0, "drink": 8.0}} for t in range(a["tick"] + 10 * FO.DAY, b["tick"], 10 * FO.DAY)]
+    return out + [rows[-1]]
+
+
 @test("its goals: a late depot, a dry week, a founder sent away and missing beds are each named; the wagon's last days are no hunger")
 def _():
     all_ = dict(stairs=True, shops=True, beds=True, depot=True, goods=True)
     good = [row(0), row(3, stairs=True), row(20, stairs=True, food=0.5), row(60, stairs=True, shops=True), row(110, 9, **all_), row(340, 12, **all_)]
+    good = seen(good)
     assert FO.verdict(good, False) is None and FO.verdict(good, True)[0] == "pass", FO.verdict(good, True)
     bad = [row(0), row(12, stairs=True, away=["Pantswordy"]), row(50, stairs=True, shops=True, drink=0.4),
            row(170, 11, stairs=True, shops=True, depot=True, goods=True), row(340, 12, stairs=True, shops=True, depot=True, goods=True)]
-    out, words = FO.verdict(bad, True)
+    out, words = FO.verdict(seen(bad), True)
     words = " | ".join(words)
     assert out == "fail" and "a trade depot: after 170 days" in words and "four beds for five dwarves: never" in words
     assert "least drink a head 0.4 on day 50" in words and "one of 7 dwarves sent away on day 12" in words

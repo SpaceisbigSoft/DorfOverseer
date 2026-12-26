@@ -276,7 +276,7 @@ local function march(p, men, foes, now, dt)
 end
 
 local function close_book(p, now)
-    WATCH.last = {at = p.at, squads = p.n, why = p.why, near = p.near, of = p.all, waited = p.waited, blow = p.blow, tick = now}
+    WATCH.last = {sent = p.sent, at = p.at, squads = p.n, why = p.why, near = p.near, of = p.all, waited = p.waited, blow = p.blow, tick = now}
 end
 
 function look()
@@ -333,7 +333,10 @@ function set(squads, at)
     if n == 0 then return {ok = false, rejected = true, error = 'none of these squads is on a kill order of the AI'} end
     if group_at(at) == 0 then return {ok = false, rejected = true, error = 'no place to stand there'} end
     for _, p in ipairs(WATCH.parties) do for sid in pairs(sent) do p.squads[sid] = nil end end      -- (sent anew)
-    table.insert(WATCH.parties, {at = {x = at.x, y = at.y, z = at.z}, squads = sent, n = n, born = U.abs_tick(), stage = 'gather',
+    local names = {}                                   -- (0.113) who was sent: `squads` empties as their orders end
+    for sid in pairs(sent) do table.insert(names, sid) end
+    table.sort(names)
+    table.insert(WATCH.parties, {sent = names, at = {x = at.x, y = at.y, z = at.z}, squads = sent, n = n, born = U.abs_tick(), stage = 'gather',
                                  out = {}, back = {}, hurt = {}, held = {}, trail = {}})
     local errors, given = WATCH.errors, WATCH.given
     if WATCH.timer then pcall(dfhack.timeout_active, WATCH.timer, nil) end
@@ -355,7 +358,7 @@ function report()
         local ids = {}
         for sid in pairs(p.squads) do table.insert(ids, sid) end
         table.sort(ids)
-        table.insert(rows, {squads = ids, stage = p.stage, at = p.at, why = p.why, near = p.near, of = p.all, waited = p.waited, blow = p.blow})
+        table.insert(rows, {squads = ids, sent = p.sent, stage = p.stage, at = p.at, why = p.why, near = p.near, of = p.all, waited = p.waited, blow = p.blow})
     end
     return {parties = #rows > 0 and rows or nil, last = WATCH.last, given = WATCH.given, ended = WATCH.ended, held = WATCH.held,
             back = WATCH.back, hurt = WATCH.hurt, errors = WATCH.errors, error = WATCH.error}

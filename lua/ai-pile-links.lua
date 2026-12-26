@@ -103,17 +103,20 @@ local function vec_drop(vec, obj)
 end
 
 -- (0.113) Every pile-to-pile link INTO this pile taken off, on both sides; how many. For the AI's own piles only.
+-- only(source pile): just those it is true for.
 -- What a link does, by those who play (steamcommunity.com/app/975370/discussions/0/3716062978734628507, Dec 2022):
 -- a pile (or a workshop) with one take-from link takes everything from its links alone, a food pile its EMPTY BARRELS
 -- too, a workshop each other input; "take from anywhere" does not change it. So a food pile, a still, a kitchen or a
 -- pile of bins is never linked by the AI, unless what holds the barrels or bins is linked as well.
-function unlink_pile(sp)
+function unlink_pile(sp, only)
     local from, n = sp.links.take_from_pile, 0
     for i = vlen(from) - 1, 0, -1 do
         local src = from[i]
-        if src ~= nil then pcall(function() vec_drop(src.links.give_to_pile, sp) end) end
-        from:erase(i)
-        n = n + 1
+        if not only or src ~= nil and only(src) then
+            if src ~= nil then pcall(function() vec_drop(src.links.give_to_pile, sp) end) end
+            from:erase(i)
+            n = n + 1
+        end
     end
     return n
 end

@@ -115,6 +115,7 @@ def refusal_key(p: Proposal) -> str:
     keys += ("levels", "x", "y", "radius") if a.get("type") == "restrict_water" else ()
     # (0.109.2) nor the cistern's next step its shut, relink or retire
     keys += ("shut", "relink", "retire") if a.get("type") == "cistern_step" else ()
+    keys += ("fix",) if a.get("type") == "dfhack_repair" else ()       # (0.113) a bucket fix refused is not the lost squad's
     if isinstance(a.get("entrance_spot"), str):                # (0.105.148 B3) the spot, not the renumbered id
         keys = tuple(k for k in keys if k != "entrance_id")
     # (0.107.1) the ice's rule and the month's ask the same thing of the same water: one record

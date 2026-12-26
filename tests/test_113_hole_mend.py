@@ -136,27 +136,39 @@ def _():
     got = lua.execute("""
         local src = ...
         local job = {id = 7, job_type = 3, flags = {suspend = true}}
-        local b = {jobs = {job}, getType = function() return 5 end}
+        local b = {id = 40, jobs = {job}, getSubtype = function() return 1 end, getType = function() return 5 end}
         local out = {}
         local env = setmetatable({reqscript = function(n)
                 if n == 'ai-feat-donow' then return {want = function(c, jobs, o) out.class, out.n, out.whole = c, #jobs, o.whole end} end
+                if n == 'ai-builder' then return {qf_try = function() return true end, tile_info = function() return {shape = 'FLOOR'} end} end
                 if n == 'ai-feat-marks' then return {clear_under = function(x) out.cleared = x == b end} end
                 return {clear_smooth = function(x, y, z) out.smooth = x + y + z end} end,
             xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end,
-            df = {building_type = {[5] = 'Construction'}, job_type = {[3] = 'ConstructBuilding'}},
+            df = {building_type = {[5] = 'Construction'}, construction_type = {[1] = 'Wall', [2] = 'Floor'}, job_type = {[3] = 'ConstructBuilding'}},
             dfhack = {buildings = {findAtTile = function(p) return p.x == 1 and b or nil end, deconstruct = function() return true end},
                       job = {getWorker = function(j) return out.worker end}}}, {__index = _G})
         assert(load(src, 'breach', 't', env))()
-        out.why = env.GAME.first({{x = 1, y = 1, z = 1}, {x = 2, y = 1, z = 1}})
+        -- (review 2) a construction that is not ours: not hurried, not taken off; a wall counts as planned, a floor does not
+        local his = {x = 1, y = 1, z = 1}
+        out.his = env.GAME.first({his})
+        out.his_off, out.his_run, out.his_wall = env.GAME.take_off(his), job.flags.suspend, env.GAME.standing(his)
+        b.getSubtype = function() return 2 end
+        out.his_floor = env.GAME.standing(his) == nil
+        b.getSubtype = function() return 1 end
+        local ours = {x = 1, y = 1, z = 1}
+        env.GAME.wall(ours, false)
+        out.ours = ours.b
+        out.why = env.GAME.first({ours, {x = 2, y = 1, z = 1}})
         out.suspend = job.flags.suspend
         out.worker = {}
-        out.why2 = env.GAME.first({{x = 1, y = 1, z = 1}})
-        env.GAME.unmark({x = 1, y = 1, z = 1})
-        out.off, out.none = env.GAME.take_off({x = 1, y = 1, z = 1}), env.GAME.take_off({x = 2, y = 1, z = 1})
-        out.busy = env.GAME.building({x = 1, y = 1, z = 1})
+        out.why2 = env.GAME.first({ours})
+        env.GAME.unmark(ours)
+        out.off, out.none = env.GAME.take_off(ours), env.GAME.take_off({x = 2, y = 1, z = 1})
+        out.busy = env.GAME.building(ours)
         env.dfhack.buildings.deconstruct = function() return false end
-        out.still = env.GAME.take_off({x = 1, y = 1, z = 1})
+        out.still = env.GAME.take_off(ours)
         return out""", (ROOT / "lua" / "ai-defence-breach.lua").read_text(encoding="utf-8"))
+    assert (got.his, got.his_off, got.his_run, got.his_wall, got.his_floor, got.ours) == ("somebody else plans something there", False, True, "planned", True, 40)
     assert (got["class"], got.n, got.whole, got.why, got.why2, got.suspend) == ("holes", 1, True, "suspended", "building", False)
     assert got.cleared is True and got.smooth == 3 and got.off is True and got.none is False
     assert got.busy is True and got.still is False, "a refusal of the game is no wall taken off"
@@ -218,6 +230,49 @@ def _():
     assert w.report()["breach"]["open"], "not at the first refusals"
     look(w, 10)
     assert not w.report()["breach"].get("open") and w.W.asked <= 12, w.W.asked
+
+
+def gate(w, fields):
+    """The way in's one gate, a raised bridge, and whose it is."""
+    w.lua.execute("local W, f = ... W.bld[1] = {id = 1, kind = 'Lever', gone = true, gate_flags = {raised = true}} for _, e in ipairs(W.G.GATES.entrances) do"
+                  " if e.x <= 24 and e.y == 50 then e.equipment = {{id = 1, kind = 'bridge', lever_id = f.lever}} W.G.GATES.closed[e.id] = f.booked end end"
+                  " W.G.GATES.mine = f.mine and {[1] = true} or {[99] = true}", w.W, w.lua.table_from(fields))
+
+
+@test("(review 2) the other way out only by a gate that is not ours to open: no wall, fast or not; ours, with its lever: walled")
+def _():
+    for fields, ok in (({"mine": True, "lever": 3, "booked": True}, True), ({"mine": True, "lever": 3}, True),
+                       ({"mine": True, "booked": True}, False), ({"lever": 3}, False)):
+        w = hole()
+        w.W.BR.GAME.map = lambda: None
+        gate(w, fields)
+        r = w.act("defence_mend", fast=True)
+        assert bool(r.get("ok")) is ok and (ok or r.get("waiting") and "not the AI's" in r["error"]), (fields, r)
+
+
+@test("(review 2) the other way out gone while the wall waits: none is placed anew, ours comes off, the gates' rules have it")
+def _():
+    w = hole()
+    w.act("defence_mend", fast=True)
+    look(w, 12)
+    w.W.set(21, 21, 50, 50, 100, "WALL")
+    w.W.changed()
+    look(w, 3)
+    assert w.W.seen.off == 1 and len(list(w.W.orders.values())) == 0 and not w.report()["breach"].get("open")
+
+
+@test("(review 2) nobody ever builds it, or the game drops the job each time: seven days, then the gates' rules have it")
+def _():
+    for drops in (False, True):
+        w = hole()
+        w.act("defence_mend", fast=True)
+        for i in range(100):
+            if drops:
+                w.lua.execute("W.orders = {}")
+            look(w)
+            if not w.report()["breach"].get("open"):
+                break
+        assert 80 <= i < 99 and len(list(w.W.orders.values())) == 0, (drops, i)
 
 
 if __name__ == "__main__":
