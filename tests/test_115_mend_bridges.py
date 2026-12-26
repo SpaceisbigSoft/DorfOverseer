@@ -207,7 +207,7 @@ def _():
 
 @test("a bridge's flags by their own names, everywhere a bridge is pulled or stilled; the path read from its front")
 def _():
-    for f in ("ai-gates-watch.lua", "ai-bridge-safe.lua", "ai-util-doors.lua"):
+    for f in ("ai-gates-watch.lua", "ai-span-safe.lua", "ai-util-doors.lua"):
         s = re.sub(r"--[^\n]*", "", (LUADIR / f).read_text(encoding="utf-8"))
         assert "gate_flags" in s and not re.search(r"\bf\.(closed|closing|opening)\b|gate_flags\.(closed|closing|opening)", s), f
     assert "for i = 0, math.min(#px, BRIDGE_PATH_STEPS) - 1 do" in (LUADIR / "ai-gates-watch.lua").read_text(encoding="utf-8")
