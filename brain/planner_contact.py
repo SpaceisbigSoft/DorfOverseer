@@ -408,6 +408,19 @@ def contact_plan(s: dict, memory=None, cfg: dict = PLANNER_CONFIG) -> dict:
     return {"site": cands[0], "kind": "routine", "why": why_stance, "gap_days": days}
 
 
+def few_hands(s: dict, memory=None, cfg: dict = PLANNER_CONFIG) -> str:
+    """(0.113) The founders stay home. In the four forts of 24 Dec the send of day 25 stopped at DF's screen, so nobody
+    ever left before day 345 (then 6 to 13 days); the sender mended since, one of seven, a miner with the first levels
+    to dig, would be away up to four times in the first summer."""
+    from fort_people import fort_people
+    n, least = _int(fort_people(s)), int(cfg.get("contact_from_dwarves", 10))
+    first = _int(contact_book(memory).get("first_look"))
+    if n is None or not 0 < n < least or first is not None and abs_tick(s) - first >= int(
+            cfg.get("contact_initial_wait_days", 336)) * TICKS_PER_DAY:
+        return ""
+    return f"the fort has {n} dwarves (a messenger leaves from {least} on, or after a year)"
+
+
 def contact_hold(s: dict, memory=None, cfg: dict = PLANNER_CONFIG) -> str:
     """Why no Make contact may go now for the situation (a threat, a siege,
     the alarm, a crisis, the player's World screen), "" when none."""
@@ -420,6 +433,9 @@ def contact_hold(s: dict, memory=None, cfg: dict = PLANNER_CONFIG) -> str:
         return "the civilian alert is on"
     if _d(getattr(memory, "crisis", None)).get("why"):
         return "the fort is in crisis"
+    few = few_hands(s, memory, cfg)
+    if few:
+        return few
     ms = _d(s.get("missions"))
     if ms.get("screen") and not _d(_d(ms.get("send")).get("running")):
         return "a World screen is open (the player's): the AI never presses under it"
