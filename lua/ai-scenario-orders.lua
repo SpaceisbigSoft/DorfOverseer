@@ -933,10 +933,11 @@ function stage(op, a, dry)
     return r
 end
 
--- The game going on by itself when no overseer is there to do it: as act_unpause with unstick.
-local function go_on()
+-- The game going on by itself when no overseer is there to do it: as act_unpause with unstick. run: the record of the scene
+-- under way ((0.116) ai-scenario-scenes' too, for the hatches)
+function go_on(run)
     local was = df.global.pause_state
-    if not was and S.moved ~= frame() then S.moved = frame() return end
+    if not was and run.moved ~= frame() then run.moved = frame() return end
     if try(function() return df.global.plotinfo.main.autosave_request end) == true then return end
     pcall(function()
         local list = df.global.world.status.popups
@@ -947,7 +948,7 @@ local function go_on()
         end
     end)
     df.global.pause_state = false
-    S.unpaused = (S.unpaused or 0) + 1
+    run.unpaused = (run.unpaused or 0) + 1
 end
 
 HIDE = {frame = true, moved = true, told = true, far = true, tick = true, call_tick = true}
@@ -955,7 +956,7 @@ HIDE = {frame = true, moved = true, told = true, far = true, tick = true, call_t
 -- the run's own numbers, or nil with none begun on this map
 function facts()
     if not S or S.tick > now() then return nil end
-    if S.alone and not S.done then go_on() end
+    if S.alone and not S.done then go_on(S) end
     local out = {ran = since(S)}
     for k, v in pairs(S) do if not HIDE[k] then out[k] = v end end
     return out

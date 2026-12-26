@@ -547,15 +547,17 @@ KEEP = 4 * 1200
 BEASTS_MAX = 8                  -- (killed all the same: so many one after the other)
 THIRST, HUNGER, SPREAD = 24000, 50000, 480     -- (DF: thirsty at 25,000, dying past 50,000; hungry at 50,000, dying past 75,000)
 
-local function nearest(p, folk)
+-- ease: a soldier counts as so many tiles farther off than he is
+local function nearest(p, folk, ease)
     local d = 999
-    for _, c in ipairs(folk) do d = math.min(d, dist(p, c)) end
+    for _, c in ipairs(folk) do d = math.min(d, dist(p, c) + (c.armed and ease or 0)) end
     return d
 end
 local function out_of(box, T)
     local folk, kept = {}, try(T.kept_now) or {}
     for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
         local p = at(u)
+        p.armed = u.military.squad_id ~= -1
         if not kept[u.id] and not in_box(box, p) then table.insert(folk, p) end
     end
     return folk
@@ -597,7 +599,10 @@ end
 -- ticks it is set down as near as the second asks, and again when it walks off or nearer than PRESS_MIN.
 -- (0.115 review) Never within OFF_MIN of one of the fort's own still on the way: then it waits (`waited`, at most WAIT_MAX),
 -- and that time is not the bridge's (scenario_scenes _bridge). near_ticks: how long the bridge had its reason.
+-- (0.116) The squads stand before that very bridge while the refuge is in use (planner_shelter _refuge_choke), so a place 12
+-- tiles from every one of them may never come: after EASE_AFTER ticks of waiting a soldier may be MEN_MIN near, a civilian never.
 PRESS_MIN, WAIT_MAX = 7, 2400
+EASE_AFTER, MEN_MIN = 600, 6
 local function press_spot(run, folk)
     local SP, T, m, ig = reqscript('ai-spawn'), run.T, run.mouth, run.T.interior_group()
     local most = try(function() return reqscript('ai-defence-works').NEAR_BRIDGE end) or 12
@@ -606,17 +611,18 @@ local function press_spot(run, folk)
         for dx = -r, r do
             for dy = -r, r, math.abs(dx) == r and 1 or 2 * r do
                 local q = {x = m.x + dx, y = m.y + dy, z = m.z}
-                if SP.standable(q.x, q.y, q.z) and not in_box(run.box, q) and T.outside(q) == false and T.group(q) == ig and nearest(q, folk) >= OFF_MIN then return q end
+                if SP.standable(q.x, q.y, q.z) and not in_box(run.box, q) and T.outside(q) == false and T.group(q) == ig and nearest(q, folk, run.ease) >= OFF_MIN then return q end
             end
         end
     end
 end
 local function press(run, s, foe, folk, dt)
     local d = dist(at(foe), run.mouth)
+    run.ease = (s.waited or 0) >= EASE_AFTER and OFF_MIN - MEN_MIN or 0
     local close = s.pressed_at and d >= PRESS_MIN and d <= run.close and not in_box(run.box, at(foe))
     if close then
         s.near_ticks = (s.near_ticks or 0) + dt
-        if nearest(at(foe), folk) >= OFF_MIN then return true end
+        if nearest(at(foe), folk, run.ease) >= OFF_MIN then return true end
     end
     local q = press_spot(run, folk)
     if not q or not dfhack.units.teleport(foe, xyz2pos(q.x, q.y, q.z)) then
@@ -688,6 +694,14 @@ function look_refuge(run, s)
                               inside = w.inside, hiders = w.hiders, up = w.up == true, empty = w.empty})
     end
     if s.gone_at then return end
+    -- (0.116) the most who were in at once with the beast about; and the shelter drawn wider than the hall while it is the pick
+    if s.sent_at and not s.up_at then
+        if (s.inside or 0) > (s.in_most or 0) then s.in_most, s.in_most_at, s.in_most_of = s.inside, t, s.hiders end
+        if box and not s.wide_at then
+            local n = tonumber((try(function() return reqscript('ai-util').site_get('ai-overseer/shelter-drawn', {}) end) or {}).tiles)
+            if n and n > 2 * (box.x2 - box.x1 + 1) * (box.y2 - box.y1 + 1) then s.wide_at, s.wide = t, n end
+        end
+    end
     local foe = beast_now(run, s)
     if not foe then s.gone_at, s.killed = t, true return end
     if s.sent_at and not s.inside_at then
@@ -1047,6 +1061,7 @@ function stage(op, a, dry, T) return OPS[op](a, dry, T) end
 
 function facts()
     if not S or S.start > now() then return nil end
+    if S.alone then try(function() reqscript('ai-scenario-orders').go_on(S) end) end     -- (0.116) no overseer beside it
     return {op = S.op, ran = now() - S.start, start = S.start, scene = S.scene, error = S.error,
             broken = S.broken or now() - (S.looked or S.start) > (FAILS + 1) * S.beat or nil}
 end

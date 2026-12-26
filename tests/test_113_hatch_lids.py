@@ -194,7 +194,7 @@ def _():
         assert w.run is None
     w = LuaRuntime(unpack_returned_tuples=True).execute(SIM, src)
     assert w.stage("hatch", "air", True).dry_run is True and w.count() == 0
-    assert w.stage("curtain", "air").rejected is True
+    assert w.stage("curtain", "air", True).rejected is True and w.stage("curtain", "air").ok is False      # (0.116: asked again only by a dry look)
 
 
 @test("(lua) what is seen and judged: broken by the beast below it, taken down by our own, gone with the beast far off, passed as it stood")

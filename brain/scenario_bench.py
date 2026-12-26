@@ -630,7 +630,7 @@ class Play:
         if t != self.tick or self.moved_at is None:
             self.tick, self.moved_at = t, now
         elif now - self.moved_at > STAND_S:
-            raise Void(f"the game stood still for {STAND_S} s")
+            raise Void(f"the game stood still for {STAND_S} s" + (": it was paused, and nothing set it going" if f.get("paused") is True else ""))
         return f
 
     def first_cycle(self) -> dict:

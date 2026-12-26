@@ -265,7 +265,7 @@ end
 
 -- == The op ==
 
-function stage(a, dry, T)
+local function place(a, dry, T)
     local cover, foot = a.cover or 'hatch', a.foot or 'air'
     if not COVERS[cover] or foot ~= 'air' and foot ~= 'stair' then return reject('hatch: cover is hatch, grate or bars, foot is air or stair') end
     local g = T.danger_about(false)
@@ -303,5 +303,15 @@ function stage(a, dry, T)
     if not r.ok then r.rejected = nil return r end
     local run = GAME.begin({cover = cover, foot = foot, race = race.id, flier = race.flier == true, x = p.x, y = p.y, z = p.z, under = 0}, look, T)
     run.beast_id, run.cover_id = r.units[1], cover_id
+    -- (0.116) no overseer runs beside this scene, and DF loads a save paused: the bench's looks move the game on (the seventh game:
+    -- three hatches staged, not a tick after, "the game stood still for 420 s")
+    run.alone = true
+    return r
+end
+
+function stage(a, dry, T)
+    local r = place(a, dry, T)
+    -- (0.116: as ai-scenario-orders' own: nobody moves the game on before it is staged, so asking the same again would never help)
+    if not dry then r.rejected = nil end
     return r
 end

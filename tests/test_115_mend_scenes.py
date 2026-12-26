@@ -67,7 +67,7 @@ def refuge(straggler):
     w.inside, w.hiders = 7, 8
     men, near, close = [s.g.men[i] for i in (5, 6, 7, 8)], [], 0
     for m in men:
-        m.military.squad_id = 5
+        m.military.squad_id = -1                     # (0.116) on their way: civilians. Soldiers: test_116b_hatch_scenes
     for i in range(240):
         t = s.told()["scene"] if i else {}
         if t.get("inside_at"):
