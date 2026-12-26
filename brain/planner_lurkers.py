@@ -97,7 +97,8 @@ def _on_him(s: dict, tid) -> list:
 
 def party(s: dict, memory, cfg: dict, rows: list, able: list, have: int = 0) -> list:
     """The squads to send at these thieves, `have` being on them: one that shoots, and the nearest that is a match
-    for them (none is: the strongest). One fit squad stays home, whatever is asked."""
+    for them (none is: the strongest). One fit squad stays home, whatever is asked. (0.114) Beside a match, or after
+    one, nobody goes who is none: recruits fill no second place."""
     from planner_core import is_ranged
     from planner_holdfast import _power, _ratio, _target_rows
     foes = _target_rows(s, [x["id"] for x in rows])
@@ -111,8 +112,11 @@ def party(s: dict, memory, cfg: dict, rows: list, able: list, have: int = 0) -> 
     if n <= 0:
         return []
 
+    def match(q):
+        return _ratio(foes, [q], memory) >= _set(cfg, "lurkers_match") if foes else False
+
     def key(q):
-        fit = _ratio(foes, [q], memory) >= _set(cfg, "lurkers_match") if foes else False
+        fit = match(q)
         return (not fit, tiles.get(q["id"], 9999) if fit else 0, -_power(q), q["id"])
     order = sorted(able, key=key)
     if not have and n > 1:
@@ -120,7 +124,9 @@ def party(s: dict, memory, cfg: dict, rows: list, able: list, have: int = 0) -> 
         if shoot is not None:
             order.remove(shoot)
             order.insert(0, shoot)
-    return order[:n]
+    go = order[:n]
+    fit = [q for q in go if match(q)]
+    return fit if fit or have and any(match(q) for x in rows for q in _on_him(s, x["id"])) else go
 
 
 def given_up(memory, tid) -> bool:

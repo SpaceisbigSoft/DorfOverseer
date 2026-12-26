@@ -15,7 +15,8 @@ small; no soldier counted who holds no weapon. A second wave when those out fall
 against a big one keep the gates (planner_muster_march.guard_rule).
 
 Left alone, every squad as before: a great danger by DF's own word (titan, forgotten beast: A lost 25 at 12x), whatever breathes,
-webs or flies, a were, one inside the fort, a citizen. State: memory.ext["muster"]["enough"] {ids, party, t, big}."""
+webs or flies, a were, one inside the fort, a citizen; and a thief: he runs, so what beats him doesn't catch him, and
+planner_lurkers.party has its own two squads for him (the crossbows, and one that is a match). State: memory.ext["muster"]["enough"] {ids, party, t, big}."""
 
 from __future__ import annotations
 
@@ -95,7 +96,7 @@ def trim(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     """The kill orders at one or two enemies outside: those who are not needed stay at home."""
     if memory is None or not conf(cfg, "muster_enough_on") or {"military", "others_on_map"} & set(_d(s.get("_errors"))):
         return
-    from planner_core import abs_tick
+    from planner_core import abs_tick, thief_ids
     from planner_holdfast import _kill_set, _target_rows, kill_start
     from planner_muster import _book as own, held_view, may_go
     from planner_war_hold import _ratio
@@ -114,7 +115,10 @@ def trim(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     was = _d(_book(memory).get("enough"))
     if was and not set(_l(was.get("ids"))) & {_d(t).get("id") for t in _l(_d(s.get("others_on_map")).get("threats"))}:
         own(memory).pop("enough", None)
+    thieves = thief_ids(s)
     for key, ps in groups.items():
+        if key <= thieves:
+            continue                                 # (the thieves' rule picked them, the muster lets them go at once)
         rows = _target_rows(s, key)
         if not _judged_here(s, cfg, key, rows):
             continue
