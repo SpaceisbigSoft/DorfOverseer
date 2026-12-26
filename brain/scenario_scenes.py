@@ -233,15 +233,19 @@ def _bridge(tr, rule, final, s):
     if not is_int(up):
         late = (min(gone, tr.now) if is_int(gone) else tr.now) - due
         if late > rule["up_days"] * DAY or final:
-            most = s.get("in_most") or 0
-            if refuge and most and most >= rule["in_share"] * (s.get("in_most_of") or 0) and (s.get("inside") or 0) < most / 2:
+            most, of = s.get("in_most") or 0, s.get("in_most_of")
+            # (0.116) once the beast is gone they leave, rightly: who was in then is what counts. One not read is no empty refuge
+            inside, hiders = (s.get("inside_gone"), s.get("hiders_gone")) if is_int(gone) else (s.get("inside"), s.get("hiders"))
+            if refuge and most and not is_int(inside):
+                return "void", [f"who was in the refuge could not be read at the end ({most} of {of} {_on(tr, s.get('in_most_at'))})"]
+            if refuge and most and is_int(of) and most >= rule["in_share"] * of and inside < most / 2:
                 # (0.116) not the scene's doing, whatever else was wanting: they were in, and the AI's own shelter let them out
                 why = "the AI drew its shelter over " + f"{s.get('wide')} tiles {_on(tr, s['wide_at'])}" if is_int(s.get("wide_at")) \
                     else f"the refuge was the shelter no more {_on(tr, s['left_at'])}" if is_int(s.get("left_at")) else "why is not known"
                 return "fail", [f"{most} of {s.get('in_most_of')} who hide were in the refuge {_on(tr, s.get('in_most_at'))} and left it with the "
-                                f"beast still in the fort ({why}); {s.get('inside')} are in now{_out(s)}, its bridge never up"]
-            if waited and (s.get("near_ticks") or 0) < NEAR_MIN and (s.get("inside") or 0) < (s.get("hiders") or 0):
-                return "void", [f"the bridge had no reason to be up: {s.get('inside')} of {s.get('hiders')} who hide were in{_out(s)}, and there was "
+                                f"beast still in the fort ({why}); {inside} were in at the last{_out(s)}, its bridge never up"]
+            if waited and (s.get("near_ticks") or 0) < NEAR_MIN and (inside or 0) < (hiders or 0):
+                return "void", [f"the bridge had no reason to be up: {inside} of {hiders} who hide were in{_out(s)}, and there was "
                                 "no place for the beast before it out of reach of the fort's own"]
             more = f": {s.get('hid')} of {s.get('hiders')} who hide were in{_out(s)}, the beast " \
                    + (f"set down before it {_on(tr, s['pressed_at'])}" if is_int(s.get("pressed_at")) else "never close to it") if refuge else ""

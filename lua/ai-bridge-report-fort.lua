@@ -902,7 +902,7 @@ REPORT_PART_LOCALS.layer_at, REPORT_PART_LOCALS.citizen_positions, REPORT_PART_L
 
 -- (0.116) on the dwarves' walk, or in water with a shore of theirs (ai-swim): DF gives deep water no walk area
 REPORT_PART_LOCALS.on_foot_or_afloat = function(u, g, groups, great)
-    if g ~= 0 then return groups[g] == true end
+    if groups[g] == true then return true end
     local ok, v = pcall(function() return reqscript('ai-swim').reaches(u, g, groups, great) end)
     return ok and v == true
 end

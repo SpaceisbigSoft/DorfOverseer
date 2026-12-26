@@ -19,6 +19,8 @@ function kind(des, group, home, near_home)
     if des.feature_global then return 'cavern' end
     if not group or not home or home <= 0 then return 'unread' end
     if group == home then return 'dug' end
+    -- (0.116, fourth round) in deep water or magma he stands on no ledge: a bank beside him may be out of his reach
+    if group == 0 and (des.flow_size or 0) >= 4 then return 'unread' end
     if group == 0 then return near_home() and 'dug' or 'unread' end      -- (a tile being dug, a ledge: no walk area of its own)
     return 'cut_off'
 end

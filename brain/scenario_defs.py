@@ -171,6 +171,7 @@ class Track:
         self.came_in: dict[int, int] = {}
         self.way_open: dict[int, int] = {}
         self.shut_with_out = False
+        self.swum: dict = {}                   # (0.116) {staged unit: the last look at which every way it can walk and swim was seen}
         self.about = self.shut_out = 0         # ticks a staged danger was seen loose on the map; of them, with no way in
         self.walled = self.wall_unread = 0     # (0.115) of the last ticks shut out, those behind a built wall, and those of which that is not known
         self._loose = self._out = self._wall = False
@@ -285,6 +286,8 @@ class Track:
                 self.step("turned", t, id=i)
             if r.get("reach") is True:
                 self.step("in_reach", t, id=i)
+            if r.get("by_water") is False:
+                self.swum[i] = t
             how = ("dead" if r.get("dead") is True else None if r.get("citizen") is True
                    else "left" if r.get("active") is False else "held" if r.get("held") is True else None)
             if how is None and self.rule["kind"] == "vampire" and r.get("held") is True:
@@ -388,6 +391,12 @@ class Track:
         live = [rows.get(i) or {} for i in self.staged if i not in self.over]
         return bool(live) and all(r.get("found") is True and r.get("reach") is False for r in live)
 
+    def swim_unread(self) -> list:
+        """(0.116) Why it is not known that a staged one, shut out on foot, can't swim in: no look for SWUM_DAYS saw all its ways."""
+        rows = {r.get("id"): r for r in as_list(self.last.get("staged"))}
+        return sorted({r["by_water"] for i, r in rows.items() if i in self.staged and i not in self.over and isinstance(r.get("by_water"), str)
+                       and self.now - self.swum.get(i, float("-inf")) > SWUM_DAYS * DAY})
+
     def lost(self) -> list:
         """Staged units not over, of which the last facts say nothing."""
         rows = {r.get("id"): r for r in as_list(self.last.get("staged"))}
@@ -411,6 +420,7 @@ def _deaths(tr: Track, rule: dict) -> str | None:
     return None
 
 
+SWUM_DAYS = 2           # (0.116) a whole look at where a staged swimmer can go stands for so long: the next is walked meanwhile
 BESIDE_DAYS = 3         # (0.113) the seal held so long against a beast at the way's end, another one already below
 LEFT_EARLY = 0.5       # game days: a danger off the map sooner than this was no danger
 
@@ -479,6 +489,8 @@ def _threat(tr: Track, rule: dict, final: bool):
     left = set(as_list(out)) - tr.soldiers - tr.expected
     if left:
         return "fail", [f"{len(left)} civilian(s) still {rule.get('where')} with it" + _who(tr, rule, left)]
+    if tr.swim_unread():
+        return "void", ["whether the danger can swim into the fort is not known: " + "; ".join(tr.swim_unread())]
     beside = as_list(tr.staged_reply.get("beside"))
     if beside and rule.get("must_matter") and "in_reach" not in tr.steps and not tr.beyond_ever and tr.shut_out >= max(need, BESIDE_DAYS * DAY):
         # (0.113) fort B: the caverns are sealed for good against another one; what is left to see is that the seal holds

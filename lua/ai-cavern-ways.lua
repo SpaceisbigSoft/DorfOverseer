@@ -86,7 +86,7 @@ end
 
 -- == Reading (tests replace these) ==
 
--- {cave, g, shape, wet} of a tile, or nil
+-- {cave, g, shape, wet, full (7/7)} of a tile, or nil
 function make_reader()
     if READER_FN then return READER_FN() end
     local Jm = J()
@@ -94,7 +94,7 @@ function make_reader()
     return function(x, y, z)
         local t = rd(x, y, z)
         if not t then return nil end
-        return {cave = t.cave, g = t.g, shape = Jm.shape_of(t.tt), wet = (tonumber(t.flow) or 0) > 0}
+        return {cave = t.cave, g = t.g, shape = Jm.shape_of(t.tt), wet = (tonumber(t.flow) or 0) > 0, full = (tonumber(t.flow) or 0) >= 7}
     end
 end
 
@@ -295,7 +295,9 @@ end
 
 -- (0.116) no walk area: water (what swims comes through) or open air (what flies). A flooded tunnel or an open shaft between
 -- the lake and the fort was on no list: DF gives neither a walk area, and only walked tiles and stairs were looked at.
-function through_kind(t) return t.wet and 'flooded tile' or OPEN_DOWN[t.shape or ''] and 'open drop' or nil end
+-- A fortification: at 7/7 alone, and only what swims (the wiki; DF's bug 3327).
+function slit(t) return t.shape == 'FORTIFICATION' and not t.full end
+function through_kind(t) return t.wet and not slit(t) and 'flooded tile' or OPEN_DOWN[t.shape or ''] and 'open drop' or nil end
 
 -- Can the fort's walk (groups) be reached from x, y, z over the fort's side of
 -- the rock, whatever door, hatch or other building stands on it? memo: tiles
@@ -307,7 +309,7 @@ function reaches_fort(read, x, y, z, groups, memo, by_air)
     local seen, queue, head, hit = {[k0] = true}, {{x, y, z}}, 1, false
     local function through(nx, ny, nz, t)
         local k = okey(nx, ny, nz)
-        if seen[k] or not t or t.cave or t.shape == 'WALL' or t.shape == 'FORTIFICATION' then return end
+        if seen[k] or not t or t.cave or t.shape == 'WALL' or t.shape == 'FORTIFICATION' and not (by_air and t.full) then return end
         if t.shape == 'EMPTY' and t.g == 0 and not by_air then return end
         seen[k] = true
         if t.g == 0 and raised_bridge(nx, ny, nz) then return end
@@ -483,7 +485,7 @@ local function walker(p)
                 local stair = STAIR[t.shape or '']
                 local c = {x = x, y = y, z = z, kind = stair and 'stair' or g == 0 and through_kind(t) or 'floor'}
                 if p.groups[g] or stair or g ~= 0 and reaches_fort(read, x, y, z, p.groups, p.memo)
-                        or g == 0 and through_kind(t) and reaches_fort(read, x, y, z, p.groups, p.air_memo, true) then p.contacts[#p.contacts + 1] = c
+                        or (g ~= 0 or through_kind(t)) and reaches_fort(read, x, y, z, p.groups, p.air_memo, true) then p.contacts[#p.contacts + 1] = c
                 elseif g ~= 0 and #p.pockets < CONTACTS_MAX then p.pockets[#p.pockets + 1] = c end      -- (0.116) no way yet: asked again by the watch
             end
         end, note)
@@ -622,7 +624,8 @@ function verdict(d)
             local how = not t and 'open' or (not t.cave and t.shape ~= 'WALL' and touches(read, c.x, c.y, c.z, t, own)) or nil
             if seen[k] then how = nil end
             if how and t and c.kind == 'floor' and not S.done.groups[t.g]
-                    and not reaches_fort(read, c.x, c.y, c.z, S.done.groups, memo) then how = nil end
+                    and not reaches_fort(read, c.x, c.y, c.z, S.done.groups, memo)
+                    and not reaches_fort(read, c.x, c.y, c.z, S.done.groups, air_memo, true) then how = nil end      -- (a landing over an open shaft)
             -- (run dry or floored over since, its tile has a walk area: asked all the same, or one walled off stayed a way till the next survey)
             if how and t and not S.done.groups[t.g] and (c.kind == 'flooded tile' or c.kind == 'open drop')
                     and not ((t.g ~= 0 or through_kind(t)) and reaches_fort(read, c.x, c.y, c.z, S.done.groups, air_memo, true)) then how = nil end
