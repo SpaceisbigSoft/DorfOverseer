@@ -182,6 +182,7 @@ function rescue(x, y, z, pid, dry_run)
     local data = B.load_projects()
     local p = well_over(data, x, y, z, math.tointeger(tonumber(pid)))
     if not p then return refuse(('nobody at x%d y%d z%d is under a cavern well'):format(x, y, z)) end
+    if type(p.rescue_far) == 'table' then return refuse('a way up behind two barriers is being made there (ai-far-rescue)', {digging = true}) end
     local g = geom(p)
     local target = B.walk_group(x, y, z)
     if not target or target == 0 then return refuse(('nobody can stand at x%d y%d z%d'):format(x, y, z)) end

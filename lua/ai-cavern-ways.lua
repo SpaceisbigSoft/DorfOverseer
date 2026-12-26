@@ -62,18 +62,19 @@ end
 function switch(name)
     local ok, d = pcall(function() return U().site_get(SWITCH_KEY, {}) end)
     local v = ok and type(d) == 'table' and d[name]
-    if name == 'apart' or name == 'plugwells' or name == 'cut' or name == 'lost' or name == 'cutlids' then return v == true end       -- (0.111) ships off: a save the brain has told nothing yet frees no way
+    if name == 'apart' or name == 'plugwells' or name == 'cut' or name == 'lost' or name == 'cutlids' or name == 'far' then return v == true end       -- (0.111) ships off: a save the brain has told nothing yet frees no way
     return not (ok and type(d) == 'table' and v == false)
 end
 
 function set_switches(t, dry_run)
     local d = {}
-    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open', 'apart', 'plug', 'plugwells', 'cut', 'cutlids', 'lids', 'lost'}) do
+    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open', 'apart', 'plug', 'plugwells', 'cut', 'cutlids', 'lids', 'lost', 'far'}) do
         if type(t) == 'table' and t[k] == false then d[k] = false end
     end
     if type(t) == 'table' and t.apart == true then d.apart = true end
     if type(t) == 'table' and t.cut == true then d.cut = true end
     if type(t) == 'table' and t.lost == true then d.lost = true end
+    if type(t) == 'table' and t.far == true then d.far = true end                  -- (0.115) and the far rescue
     if type(t) == 'table' and t.plugwells == true then d.plugwells = true end      -- (0.112) ships off as well
     if type(t) == 'table' and t.cutlids == true then d.cutlids = true end          -- (0.113) and this
     if not dry_run then U().site_put(SWITCH_KEY, d) end

@@ -444,6 +444,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.113) `lua/ai-feat-lone_builder.lua` | ai-feat-lone_builder (0.113, brain/features/f_lone_builder.py) |
 | (0.113) `lua/ai-feat-repairs.lua` | ai-feat-repairs (0.113, brain/features/f_repairs.py) |
 | (0.113) `lua/ai-muster-march.lua` | ai-muster-march (0.113 armies): the squads sent at an enemy outside go out as one, and stay one |
+| (0.115) `lua/ai-far-rescue.lua`, `brain/planner_far_rescue.py`, `tests/test_115_lostfar_rescue.py` | somebody lost on a cavern's floor far from any well let up through a lock of two barriers (caverns_far_rescue_on, on trial); a mission's travellers down there said as travellers |
 | (0.113) `lua/ai-stair-cut.lua` | ai-stair-cut (0.113): the stairs beside one of the AI's own cavern wells shut at their TOP, in the fort |
 | (0.113) `tools/beast_inside_sim.py` | (0.113) A small sum, not a game: a beast whose breath kills is inside the fort |
 | (0.113) `tools/cavern_doors.py` | (0.113) Every way from a cavern into a fort, read from its saved reports |

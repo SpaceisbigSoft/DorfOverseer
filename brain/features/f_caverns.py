@@ -35,6 +35,8 @@ FEATURE = {
         "caverns_cut_lids_on": False,         # (0.113) ...where a hatch stands on that step: it comes off first; off until a game has shown the cut
         "caverns_lids_on": True,              # (0.113) a hatch a beast could get under counts as no barrier (lua/ai-cavern-lids.lua): the way's last tile waits for it; off: a locked one over open air counts shut, as before
         "caverns_lost_on": False,             # (0.114) a cavern is open when it joins the fort's ground, not that of a dwarf lost on its floor (ai-cavern-scan fort_groups)
+        "caverns_far_rescue_on": False,       # on trial; (0.115) a dwarf lost far from any well let up through a lock of two barriers (lua/ai-far-rescue.lua)
+        "caverns_far_after_days": 2,          # ...lost this long first: most who are cut off below walk on or are let up by a gate (thirst kills in some fifty days)
         "caverns_door_told_on": True,         # (0.109.5) a door of the seal found open: a journal line; Needs you when it won't shut
         "caverns_switches_cooldown_ticks": 100,
         "caverns_choke_on": False,            # (0.110 5.9) crossbows beside the way's tunnel: off until the bench's beast_choke has passed
