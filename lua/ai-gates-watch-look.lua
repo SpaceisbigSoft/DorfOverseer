@@ -293,6 +293,7 @@ function check()
             if close_now then GATES.close_near[e.id] = nearest < math.huge and nearest or nil end
             if close_now then
                 GATES.opening[e.id] = nil
+                clear_lying(e, true)               -- (0.116) its bridge may be down already, one of ours lying on it
                 set_entrance(e, true, true)        -- (0.105.36 fix) its queued opening pull taken away
                 pcall(dfhack.gui.showAnnouncement, ('AI Overseer: %s closed again while opening (danger %s tiles away)')
                     :format(gate_name(e), nearest == math.huge and '?' or tostring(nearest)), COLOR_YELLOW, true)

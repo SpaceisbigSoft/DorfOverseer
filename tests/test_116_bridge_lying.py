@@ -47,6 +47,7 @@ SETUP = LUA.eval(r"""function(E, G, src)
     E.dfhack.maps.getTileFlags = function(p)
         return {flow_size = 0, hidden = false}, {building = 0, unit = false, unit_grounded = false} end
     E.dfhack.maps.getWalkableGroup = function(p) return 1 end
+    E.fort_interior = function() return {what = 'meeting hall', group = 1} end        -- (r2: he is set down on its ground alone)
     E.dfhack.units.teleport = function(u, p) u.pos.x, u.pos.y, u.pos.z = p.x, p.y, p.z W.moved = (W.moved or 0) + 1 return true end
     W.feat = {SWITCH = {on = true}, note = function(k, text) table.insert(W.notes, k .. ': ' .. text) end}
     local mods = {['ai-feat-gates'] = W.feat, ['ai-util'] = {abs_tick = function() return W.t end, drop_job = function(u) u.job.current_job = nil end},
