@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -34,6 +35,8 @@ _TICKET = re.compile(r"[0-9a-f]{32}")
 # What could turn a call into a paid one: a key, or another door than the claude.ai sign-in (a cloud's own billing, a
 # gateway). A name that begins so never reaches the child; the sign-in itself (CLAUDE_CODE_OAUTH_TOKEN) stays.
 _PAID_NAMES = ("ANTHROPIC_", "CLAUDE_CODE_USE_", "CLAUDE_CODE_API_", "CLAUDE_GATEWAY_", "AWS_BEARER_TOKEN_")
+HOST = "api.anthropic.com"                         # where Claude Code asks (its docs, network access requirements)
+NO_NET = "no internet connection"
 PAID_KEY = "signed in with a paid API key"          # backends.PaidSignIn, in the queue's words
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _LOCK = threading.Lock()
@@ -101,6 +104,8 @@ def start(kind, front, message, model, cfg, *, command=None) -> str:
         return ticket
 
     request = {"kind": kind, "front": front, "message": message, "model": model}
+    if cfg.get("ruler_net_look_on") is False:
+        request["look"] = False
     with _LOCK:
         _LIVE[ticket] = call
     try:
@@ -430,7 +435,24 @@ def _watch(ticket: str) -> int:
     return 0
 
 
+def reachable(connect=socket.create_connection, environ=None) -> bool:
+    """(0.114) Can the service be reached at all? A line opened and shut, nothing sent. Behind a proxy it can't be told
+    this way: True, and the call itself shows it."""
+    environ = os.environ if environ is None else environ
+    if any(environ.get(k) for k in ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY")):
+        return True
+    for _try in range(2):
+        try:
+            connect((HOST, 443), timeout=8).close()
+            return True
+        except OSError:                    # (no name found, refused, no way there, no answer)
+            pass
+    return False
+
+
 def _subscription(request: dict) -> dict:
+    if request.get("look") is not False and not reachable():
+        return _error(NO_NET)              # (nothing was sent: the purse gives the reservation back)
     # Exception details can contain credentials or prompt text that belong outside the queue.
     try:
         import backends
@@ -463,6 +485,8 @@ def _kind_of(exc) -> str:
         return "timeout"
     for words, told in ((("log in", "login", "logged in", "authenticat", "oauth", "401"), "not signed in"),
                         (("overloaded", "529", "503"), "the service is overloaded"),
+                        (("unable to connect", "connection refused", "can't reach", "no internet route", "connection dropped",
+                          "connection error", "econn", "enotfound", "fetch failed"), "the connection failed"),
                         (("model",), "the model was refused")):
         if any(word in text for word in words):
             return told

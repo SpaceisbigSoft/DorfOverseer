@@ -73,10 +73,12 @@ CONFIG = {
     "ruler_call_s": 180,
     "ruler_patient_on": True,          # (0.112) a failed call and a bad answer are counted apart; the sign-in is looked at every half hour;
                                        # a model the plan refuses is not asked again, the other one is
+    "ruler_net_look_on": True,         # (0.114) before a call the child looks whether the service can be reached; if not, nothing is charged
     "ruler_keep_answers_on": True,     # (0.112) the AI's own words are kept in ruler-log.jsonl, for the morning and for tests
 }
 # real seconds before the purse is asked again, by what it said
 AGAIN_S = {"call in flight": 60, "daily budget": 1800, "night budget": 1800, "provider cooldown": 3600, ruler_call.PAID_KEY: 86400,
+           ruler_call.NO_NET: 600,     # (0.114) nothing was sent: every ten minutes, all night if need be
            "not signed in": 1800}      # (0.112) costs nothing to ask, and may be renewed: no longer and longer wait
 AGAIN_OTHER_S = 600
 SPOT_S = 600
@@ -608,11 +610,12 @@ def _harvest(book, the_menu, cat, s, memory, cfg, now, run, mode, notes) -> list
     kind = p["kind"]
     if "denied" in r or r.get("error"):
         why = r.get("denied") or r["error"]
-        LIVE["bad"] += 0 if "denied" in r else 1
+        unsent = _patient(cfg) and why in ask.UNSENT       # (0.114) it never left this PC: no failure of the AI's, or of its model
+        LIVE["bad"] += 0 if "denied" in r or unsent else 1
         if why not in cards.QUIET and not (why == "provider cooldown" and LIVE["trouble"] in ("rate limit", "overage")):
             LIVE["trouble"] = str(why)[:120]
         # (the council's model founds the next time: one the plan does not offer would else keep every council waiting)
-        LIVE["second"] = LIVE["second"] or kind == "founding" and "denied" not in r and not r.get("limit")
+        LIVE["second"] = LIVE["second"] or kind == "founding" and "denied" not in r and not r.get("limit") and not unsent
         LIVE["again_at"] = time.monotonic() + _wait_s(why, job, cfg)
         return [{"event": "no_answer", "of": kind, "why": str(why)[:120]}]
     if kind == "founding":
