@@ -38,12 +38,13 @@ def rig():
     for z, shape in ((172, "EMPTY"), (171, "EMPTY"), (170, "FLOOR")):
         G.shapes[f"61,60,{z}"] = shape
     G.groups["61,60,170"], G.groups["61,60,171"], G.groups["61,60,172"] = home, 0, 0
+    E.df.building_type.Construction = "Construction"
     laid: list = []
     here: dict = {}
 
     def apply(mode, cells, z, x, y, *a):
         laid.append((cells[1].text, x, y, z))
-        here[(x, y, z)] = t({"id": len(laid)})
+        here[(x, y, z)] = t({"id": len(laid), "getType": lambda _b: "Construction"})
         return t({"build_designated": t({"value": 1})})
     E._B = t({"quickfort_apply": apply, "stat": lambda st, n: st[n].value if st[n] else 0})
     E._halt = t({"is_halted": lambda: False})

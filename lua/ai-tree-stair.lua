@@ -73,7 +73,8 @@ end
 
 local function take_back(r)
     local b = planned(r)
-    if b then pcall(dfhack.buildings.deconstruct, b) end
+    -- only a step of ours: by now something else may stand there
+    if b and b:getType() == df.building_type.Construction then pcall(dfhack.buildings.deconstruct, b) end
 end
 
 local STAIR = {STAIR_UP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
@@ -86,21 +87,24 @@ function due(G, r, vis, now)
     local g = group(u.pos.x, u.pos.y, u.pos.z)
     if u.pos.z <= r.g or (home and g ~= 0 and g == home.group) then return 'over', 'down' end
     if now - r.tick > GIVE_UP or now < r.tick then return 'over', 'late' end
+    local t = G.tile(r.x, r.y, r.at)
+    local stands = t and STAIR[t.shape]
+    if stands and r.at == r.z then r.held = nil return 'wait' end      -- all built: he has only to walk, nothing to hold back
     if not vis then return 'wait' end
     if G.fell_danger(vis, r, now - r.tick) then return 'back' end
-    local t = G.tile(r.x, r.y, r.at)
-    if t and STAIR[t.shape] then
-        if r.at == r.z then return 'wait' end                -- all built: he has only to walk
+    if stands then
         r.at = r.at + 1
         return 'lay'
     end
     return planned(r) and 'wait' or 'lay'
 end
 
+local function beat()
+    if not (dfhack.ai_watched or pcall)(function() return look() end, 'tree_stair') then again() end
+end
+
 function again()                      -- the next look; one that fails is not the last
-    TIMER.id = dfhack.timeout(CHECK, 'ticks', function()
-        if not (dfhack.ai_watched or pcall)(function() return look() end, 'tree_stair') then again() end
-    end)
+    TIMER.id = dfhack.timeout(CHECK, 'ticks', beat)
 end
 
 function look()
@@ -140,7 +144,7 @@ end
 
 function watch()
     local ok, active = pcall(function() return TIMER.id and dfhack.timeout_active(TIMER.id) end)
-    if not (ok and active) then look() end
+    if not (ok and active) then beat() end               -- (a first look that fails is not the last either)
 end
 
 function build(a)
