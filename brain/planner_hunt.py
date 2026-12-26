@@ -509,13 +509,15 @@ def _retreat(s: dict, memory, cfg: dict, targets: dict, squads: dict, hunts: lis
                 # time-out now rests it again; after `hunt_time_tries` it is out of
                 # reach (a flier that keeps to the air): never hunted while it is here
                 tries = _int(old.get("tries")) + 1
+                if since and old.get("since") == since and old.get("why") in ("time", "reach"):
+                    tries -= 1                       # (0.118) the same hunt, its recall not carried out yet: counted once
                 if old.get("why") in ("lost", "ability", "reach"):
                     kind = old["why"]
                 elif tries >= int(cfg.get("hunt_time_tries", 2)):
                     kind = "reach"
-                    off[str(tid)] = {"tick": now, "why": "reach", "tries": tries}
+                    off[str(tid)] = {"tick": now, "why": "reach", "tries": tries, "since": since}
                 else:
-                    off[str(tid)] = {"tick": now, "why": "time", "tries": tries}
+                    off[str(tid)] = {"tick": now, "why": "time", "tries": tries, "since": since}
             else:
                 off[str(tid)] = {"tick": now, "why": kind, "tries": _int(old.get("tries"))}
         then = {"lost": ": it is not hunted again while it is on the map",
@@ -574,9 +576,13 @@ def _hunt_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) ->
     ordered = {i for p in proposals if isinstance(p.action, dict) and p.action.get("type") == "squad_orders"
                for i in _l(p.action.get("kill")) if _id(i) is not None}
     min_armed = int(cfg.get("min_squad_to_fight", 3))
+    # (0.118) one another rule sends out this cycle guards nothing at home either
+    gone = {_id(i) for p in proposals if isinstance(p.action, dict)
+            and (p.action.get("type") in ("send_mission", "hunt_send") or p.action.get("type") == "squad_orders" and p.action.get("kill"))
+            for i in [p.action.get("squad_id"), *_l(p.action.get("squad_ids"))]}
     home = [q for q in squads_l if q.get("at_home") is True and _id(q.get("hunting")) is None
-            and not q.get("sheltering")]
-    free = [q for q in home if q["id"] not in busy and _int(q.get("soldiers")) >= min_armed
+            and not q.get("sheltering") and q["id"] not in gone]
+    free = [q for q in home if q["id"] not in busy and q.get("players") is not True and _int(q.get("soldiers")) >= min_armed
             and (_num(q.get("armed")) is None or _int(q.get("armed")) >= min_armed) and squad_power(q) > 0]
     all_soldiers = sum(_int(q.get("soldiers")) for q in squads_l)
     home_soldiers = sum(_int(q.get("soldiers")) for q in home)
@@ -714,6 +720,22 @@ def _hunt_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) ->
             notes.append(f"hunt: {len(said) - NOTE_MAX} more target(s) not hunted")
 
 
+def _one_a_hunt(hist: list) -> list:
+    """(0.118) The bridge writes a row a squad: a party's rows (one target, one end) added up, so that the
+    first squad's row, without a loss, does not hide the second's dead."""
+    out, at = [], {}
+    for e in hist:
+        tid, tick = _id(e.get("target_id")), e.get("end_tick")
+        k = (tid, tick, e.get("outcome"))
+        if tid is None or tick is None or k not in at:
+            at[k] = len(out)
+            out.append(e)
+            continue
+        a = out[at[k]]
+        out[at[k]] = dict(a, **{f: _int(a.get(f)) + _int(e.get(f)) for f in ("soldiers_at_start", "soldiers_lost")})
+    return out
+
+
 def note_hunt_cycle(s: dict, memory, cfg: dict) -> list:
     """Bookkeeping before the plan: the history's outcomes learned once each
     (memory.fight_factor), the off marks of targets no longer on the map
@@ -732,7 +754,7 @@ def note_hunt_cycle(s: dict, memory, cfg: dict) -> list:
     learned = [x for x in _l(seen.get("learned")) if isinstance(x, str)]
     ff = memory.fight_factor if isinstance(getattr(memory, "fight_factor", None), dict) else {}
     changed = False
-    for e in hist:
+    for e in _one_a_hunt(hist):
         # (H1's bridge) outcome won | caged | gone | dropped | recalled; lost
         # also as soldiers_lost, the tick also as end_tick
         out = e.get("outcome") if e.get("outcome") is not None else e.get("result")
@@ -747,7 +769,7 @@ def note_hunt_cycle(s: dict, memory, cfg: dict) -> list:
             continue
         learned.append(key)
         lost = _int(e.get("lost")) if _num(e.get("lost")) is not None else _int(e.get("soldiers_lost"))
-        of = _int(e.get("of"))
+        of = _int(e.get("of")) if _num(e.get("of")) is not None else _int(e.get("soldiers_at_start"))
         bad = (out == "recalled" and lost > 0) or (of > 0 and lost * 3 >= of)
         if out in ("gone", "dropped") and not bad:
             continue                       # it left, or the order was cleared elsewhere: no lesson

@@ -420,7 +420,8 @@ function cheap_cook_kinds(min_value)
                 local id = kitchen_key_id(k)
                 local g = goods[id]
                 if not g then g = {held = held_else(k), barred = barred(k)}; goods[id] = g end
-                if not g.held then kept = kept + it:getStackSize() end
+                -- (0.118) not a caravan's: its meat and cheese at the depot are no food of the cooks'
+                if not g.held and not it.flags.trader then kept = kept + it:getStackSize() end
                 if free(it) and not g.barred then stacks = stacks + 1 end
             end
         end

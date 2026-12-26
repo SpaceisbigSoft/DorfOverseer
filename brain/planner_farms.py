@@ -464,7 +464,9 @@ def _seed_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
     low.sort(key=lambda k: (not crops[k].get("underground"), k != "MUSHROOM_HELMET_PLUMP", n(crops[k], "seeds"), k))
     low = low[:cfg["h6_seed_plants_max"]]
     # (0.106) a crop banned again soon after its ban was lifted keeps it longer
-    up = sorted(k for k in held if k not in crops or n(crops[k], "seeds") >= lift * lift_factor(memory, cfg, k))
+    # (0.118) not one gone from the report: that is no seed and no plant left (all sown), the very crop the ban is for.
+    # 209 lifts in the forts' logs, 179 taken back, most with 0-5 seeds
+    up = sorted(k for k in held if k in crops and n(crops[k], "seeds") >= lift * lift_factor(memory, cfg, k))
     if low or up:
         a = {"type": "seed_reserve", "target": reserve}
         if low:
@@ -565,7 +567,9 @@ def _eggs_rule(s: dict, cfg: dict, proposals: list) -> None:
         return
     want = min(hens, cfg["nest_box_max"])
     built, free = int(sup.get("nest_boxes") or 0), int(sup.get("nest_box_items") or 0)
-    if built >= want:
+    herd = _d(s.get("herd"))
+    if built >= want and not int(herd.get("egg_layers_loose") or 0) \
+            and not (free > 0 and int(herd.get("hens_without_box") or 0)):        # (0.118) boxes enough, but not where the hens are
         return
     short = want - built - free - queued(s, {"stone_nest_box"})
     if short > 0 and _has_shop(s["buildings"], "Masons"):
@@ -577,7 +581,6 @@ def _eggs_rule(s: dict, cfg: dict, proposals: list) -> None:
     # (0.105.119 item39) the herd section says where the hens are: a pet goes
     # with its owner (the bridge pens none) and a pen whose hens each have a
     # box needs none ("every hen in pasture # has a nest box", A 15, C 13)
-    herd = _d(s.get("herd"))
     if isinstance(herd.get("egg_layers_loose"), int) and isinstance(herd.get("hens_without_box"), int):
         loose = herd["egg_layers_loose"]
         if loose <= 0 and (free <= 0 or herd["hens_without_box"] <= 0):

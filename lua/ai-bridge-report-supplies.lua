@@ -652,7 +652,7 @@ function get_supplies()
             local f = it.flags
             local _, mi = mat_flags(it)
             local tok = mi and mi:getToken() or ''
-            if tok:find('MILK') and not tok:find('MILK_OF_LIME') and not f.forbid and not f.rotten then
+            if tok:find('MILK') and not tok:find('MILK_OF_LIME') and not (f.forbid or f.rotten or f.trader or f.removed) then      -- (0.118) not a caravan's
                 out.milk = out.milk + 1
             end
             if not (f.forbid or f.garbage_collect or f.rotten or f.trader or f.removed or f.in_job) then
