@@ -408,7 +408,10 @@ class Guard:
             return None
         from util import same_path
         here = str(self.folder)
-        forts = [b for b in books() if _good(b.get("at")) is not None and 0 <= now - b["at"] < ALIVE_S and isinstance(b.get("rank"), int)]
+        import night_guard
+        # (a word is up to four minutes old: a fort counts only while its very game still runs, or the last one would close itself)
+        forts = [b for b in books() if _good(b.get("at")) is not None and 0 <= now - b["at"] < ALIVE_S and isinstance(b.get("rank"), int)
+                 and night_guard.same(b.get("pid"), b.get("born"))]
         forts.sort(key=lambda b: (-b["rank"], b["folder"]))
         if not any(same_path(b["folder"], here) for b in forts):
             return None
@@ -455,7 +458,8 @@ class Guard:
         f = books_dir() / "closing.json"
         if not closed:
             self.retry_at = now + RETRY_S
-            f.unlink(missing_ok=True)
+            if _claimed_by(self.folder):
+                f.unlink(missing_ok=True)
             return f"Memory: the fort could not be saved and closed: it plays on; not tried again for {RETRY_S // 60} min."
         _write(f, {"folder": str(self.folder), "at": now, "closed": True})
         _write(_file(self.folder), {**(self.word or {}), "at": 0, "pid": None, "born": None})
@@ -474,16 +478,33 @@ def closing(now: float) -> bool:
     return at is not None and 0 <= now - at < (CLOSED_HOLD_S if d.get("closed") else CLOSING_MAX_S)
 
 
+def _claimed_by(folder) -> bool:
+    from util import load_json, same_path
+    return same_path(load_json(books_dir() / "closing.json", {}).get("folder"), str(folder))
+
+
+def _lock(h) -> None:
+    """The system's own lock on this open file, or OSError: another has it. It ends with the process, whatever happens to it."""
+    if os.name == "nt":
+        import msvcrt
+        h.seek(0)
+        msvcrt.locking(h.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
 def claim(folder: str, now: float) -> bool:
-    """The one close at a time on this PC: the file made by one keeper alone."""
+    """The one close at a time on this PC. Looked at and written under one lock: two keepers at once took an old claim away and,
+    the second, the first one's new one with it."""
     f = books_dir() / "closing.json"
-    if closing(now):
-        return False
     try:
-        f.unlink(missing_ok=True)
-        with f.open("x", encoding="utf-8") as h:
-            h.write(json.dumps({"folder": folder, "at": now}))
-        return True
+        with (books_dir() / "closing.lock").open("a+b") as h:
+            _lock(h)
+            if closing(now):
+                return False
+            _write(f, {"folder": folder, "at": now})
+            return True
     except OSError:
         return False
 

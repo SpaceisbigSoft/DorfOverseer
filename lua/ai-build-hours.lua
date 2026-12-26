@@ -175,9 +175,10 @@ function parts(d, lack, made, now, past)
     if not n then return end
     for t, k in pairs(lack) do
         table.sort(made[t] or {}, function(p, q) return p.id < q.id end)
-        for i, j in ipairs(made[t] or {}) do
+        local n_first = 0                      -- (0.115: a held-up job takes no place of the next one's)
+        for _, j in ipairs(made[t] or {}) do
             local w = GAME.worker(j)
-            if i <= k and not j.flags.suspend then table.insert(jobs, j) end
+            if n_first < k and not j.flags.suspend then n_first = n_first + 1; table.insert(jobs, j) end
             best = (w or best == 'bench_worked') and 'bench_worked' or 'bench_nobody'
         end
     end
