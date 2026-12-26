@@ -124,5 +124,27 @@ def _():
         assert marked == ([60] if how == "up" else []), how
 
 
+@test("lua: who still has a mission to go on: the messenger and every man of a squad; set out, or off the map: nobody")
+def _():
+    ns: dict = {"__file__": str(ROOT / "tests" / "test_missions.py"), "__name__": "missions"}
+    src = (ROOT / "tests" / "test_missions.py").read_text(encoding="utf-8")
+    exec(compile(src[:src.index("@test(")], "missions", "exec"), ns)
+
+    def who(setup):
+        env = ns["LuaRuntime"](unpack_returned_tuples=True).execute(ns["FAKE"], ns["SRC"], """
+            for i = 1, 5 do B.dwarf(i, 10 + i, {inactive = i == 5}) end
+            B.dwarf(9, 19)
+            B.squad(1, 'Pale Shieldbearers', {1, 2, 3, 4, 5}, 7)
+            B.ENTS[200].positions = B.S{assignments = {B.S{id = 77, histfig = 9}}}
+            local function c(id, goal, epp) B.controller{id = id, entity_id = 200, goal = B.G[goal], site_id = 10, assigned_squads = {},
+                assigned_epp_epp_id = epp} end
+            c(7, 'MOVE_TO_SITE', {}) c(8, 'DIPLOMACY', {77})""" + setup)
+        got = sorted(env.travellers().keys())
+        assert env.WAIT_PEOPLE == 3
+        return got
+    assert who("") == [11, 12, 13, 14, 19]
+    assert who(" B.army(7, {{id = 1, unit = 11}})") == [19]
+
+
 if __name__ == "__main__":
     finish()
