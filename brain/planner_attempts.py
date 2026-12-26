@@ -475,6 +475,9 @@ def ledger_wait(memory, p, state, now: int, cfg=None):
         return None
     if state is not None and rec.get("f", {}) != fingerprint(p, state, str(rec.get("w") or "")):
         return None
+    from order_effect import input_grown
+    if input_grown(rec, p.action, state, cfg):
+        return None                                     # (0.113) more to make it of than when it came to nothing
     return max(1, -(-(until - now) // TICKS_PER_DAY)), rec
 
 

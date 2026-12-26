@@ -71,6 +71,7 @@ CONFIG.update(bench_crew.CONFIG)    # (0.110) fixed smiths, masons, cooks, weave
 CONFIG.update(armoury.CONFIG)       # (0.110) from ore to worn piece
 CONFIG.update(bench_spread.CONFIG)  # (0.113) one kind's work over all its benches
 CONFIG.update(order_life.CONFIG)    # (0.110) each order from placed to ended
+CONFIG["orders_input_frees_on"] = True     # (0.113) order_effect.input_grown
 
 
 def _book(memory) -> dict:

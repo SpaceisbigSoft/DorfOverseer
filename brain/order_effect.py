@@ -215,6 +215,8 @@ def note_orders(state: dict, memory, now, cfg=None) -> list:
         if (have - before) * sign > 0 or e.get("up"):
             record_effect(memory, str(e.get("k")))      # it made something: three in a row begins again
             continue
+        if e.get("iu"):
+            continue                                    # (0.113) its input was taken at some look, whatever came in since
         if e.get("dn"):
             continue                                    # (0.109.1) others took of it meanwhile: not known what it made
         used = _count(state, INPUT.get(str(e.get("r"))))
@@ -222,8 +224,24 @@ def note_orders(state: dict, memory, now, cfg=None) -> list:
             continue                                    # (0.109) worked, and its product used already
         what = str(e.get("r")).replace("_", " ")
         why = WHY_OF.get(str(e.get("r"))) or WHY.format(what=what)
-        record_no_effect(memory, str(e.get("k")), now, state, why=why)
+        rec = record_no_effect(memory, str(e.get("k")), now, state, why=why)
+        if isinstance(rec, dict) and used is not None:
+            rec["in"] = used                            # (0.113) what there was to make it of
     return []
+
+
+INPUT_LEAST = 5
+
+
+def input_grown(rec, action, state, cfg=None) -> bool:
+    """(0.113) An order held because it "made nothing" (rec: the ledger's) has twice as much to work with now. B, 257:
+    eight cheeses, each made of the day's one milk and eaten, were read as none; held for 336 days while 18 milk gathered."""
+    if _d(cfg).get("orders_input_frees_on", True) is False or not str(_d(rec).get("w")).startswith("the order left the list"):
+        return False
+    now_ = _count(state, INPUT.get(str(_d(action).get("recipe"))))
+    then = _d(rec).get("in")
+    then = then if isinstance(then, int) and not isinstance(then, bool) else 0
+    return now_ is not None and now_ >= max(INPUT_LEAST, 2 * then)
 
 
 def _look(state: dict, e) -> None:
@@ -232,6 +250,11 @@ def _look(state: dict, e) -> None:
     at some look; "dn": it fell (used by others, for what should rise)."""
     if not isinstance(e, dict) or not isinstance(e.get("p"), int):
         return
+    used = _count(state, INPUT.get(str(e.get("r"))))
+    if used is not None and isinstance(e.get("i"), int):
+        if used < (e["il"] if isinstance(e.get("il"), int) else e["i"]):
+            e["iu"] = 1
+        e["il"] = used
     have = product_count(state, e.get("r"))
     if have is None:
         return

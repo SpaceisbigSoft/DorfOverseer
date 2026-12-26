@@ -124,6 +124,7 @@ PLANNED_RECIPES = {
     "cabinet": ("stone_cabinet", {"stone_cabinet", "wooden_cabinet", "metal_cabinet", "glass_cabinet"}),
     "chest": ("stone_chest", {"stone_chest", "wooden_chest", "metal_chest", "glass_chest"}),
     "bed": ("wooden_bed", {"wooden_bed"}),
+    "quern": ("stone_quern", {"stone_quern"}),          # (0.113) placed on free floor (planner_table.quern_rule)
 }
 
 

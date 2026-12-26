@@ -46,6 +46,7 @@ local G = E.GAME
 G.items = function(l) return LISTS[l] end
 G.value = function(i) return i.value end
 G.free = function(i) return not i.held and not i.flags.artifact end
+G.let_go = function() return true end
 G.art_free = function(i) return not i.held end
 G.own_art = function(i) return not i.foreign end
 G.bag = function(i) return i.token == 'CLOTH' end

@@ -282,6 +282,8 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
                 # ("Needs unrotten fermentable leaf or fruit") while drink fell.
                 # (0.105.33) brewable_counts, of both kinds
                 plants, fruit = brewable_counts(s)
+                from planner_table import fruit_worth
+                fruit = fruit_worth(s, cfg, plants, fruit)      # (0.113) no order for a handful
                 # (0.99.3) one AI brew order per source at a time: the stills work
                 # through one, and the copies waiting their turn looked stuck, were
                 # cancelled and ordered again (region2: 78 orders, 86 cancels in
