@@ -27,7 +27,7 @@ from cistern_src import builder_parts, cistern_parts, cistern_src  # noqa: E402
 
 LUA_DIR = ROOT / "lua"
 FIRST = "ai-builder-cistern"
-LATER = ["ai-builder-cistern-status", "ai-builder-cistern-step"]
+LATER = ["ai-builder-cistern-ground", "ai-builder-cistern-status", "ai-builder-cistern-step"]
 FAMILY = [FIRST] + LATER
 HUB = (LUA_DIR / "ai-builder.lua").read_text(encoding="utf-8")
 VERSION = re.search(r"^PART_VERSIONS = \{\['ai-builder'\] = '([^']+)'\}", HUB, re.M).group(1)
@@ -49,7 +49,7 @@ def _():
 def _():
     parts = builder_parts()
     i = parts.index("cistern")
-    assert parts[i:i + 3] == ["cistern", "cistern-status", "cistern-step"], parts
+    assert parts[i:i + 4] == ["cistern", "cistern-ground", "cistern-status", "cistern-step"], parts
     assert parts.index("wells") < i < parts.index("surface"), parts
     assert cistern_parts() == FAMILY, cistern_parts()
     assert len(parts) == len(set(parts)), parts
@@ -215,7 +215,7 @@ def _():
     d = L.table_from({"stage": "dig"})
     shared.save_cistern(d)
     assert env.PUT[1] == env.CISTERN_KEY == "ai-overseer/cistern" and L.eval("rawequal")(env.PUT[2], d)
-    assert [env.PART_VERSIONS[n] for n in FAMILY] == [VERSION] * 3
+    assert [env.PART_VERSIONS[n] for n in FAMILY] == [VERSION] * len(FAMILY)
 
 
 @test("helper: the tests' cistern_src() is the three files in load order; each file compiles alone")

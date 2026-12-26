@@ -158,6 +158,19 @@ function brewable(item)
     return ok and yes or false
 end
 
+-- (0.117 speed) brewable() asked once a material: the item's own two numbers name it, and the raws don't change.
+-- A report asked DFHack for the material of each of 2,000 plants twice and went through its products each time.
+local function brewable_once()
+    local known = {}
+    return function(item)
+        local t, i = item.mat_type, item.mat_index          -- (item_plantst, item_plant_growthst: both have them)
+        if type(t) ~= 'number' or type(i) ~= 'number' then return brewable(item) end
+        local k = t * 1048576 + i
+        if known[k] == nil then known[k] = brewable(item) end
+        return known[k]
+    end
+end
+
 local function mat_flags(item)
     local mi = dfhack.matinfo.decode(item)
     return mi and mi.material and mi.material.flags, mi
@@ -248,6 +261,7 @@ function get_supplies()
     -- mood reserve's processing for thread leaves the drink's plants alone
     out.thread_brewable_plants = 0
     local okB, B = pcall(reqscript, 'ai-builder')
+    local brews_of = brewable_once()
     local thread_of = {}
     -- (item7) plants a quern mills: to an edible powder (flour, sugar: worth
     -- 20 a unit, the plants 2-4) or not (dye); a kind's answer kept
@@ -255,7 +269,7 @@ function get_supplies()
     local mill_of = {}
     each('PLANT', function(it)
         local n = it:getStackSize()
-        local brews = brewable(it)
+        local brews = brews_of(it)
         if brews then out.brewable_plants = out.brewable_plants + n end
         pcall(function()
             local key = it:getActualMaterialIndex()
@@ -284,7 +298,7 @@ function get_supplies()
         end
     end)
     each('PLANT_GROWTH', function(it)
-        if brewable(it) then out.brewable_growths = out.brewable_growths + it:getStackSize() end
+        if brews_of(it) then out.brewable_growths = out.brewable_growths + it:getStackSize() end
     end)
     -- (0.105.24) drink by kind (its material): dwarves who drink the same
     -- booze day after day are upset by it (SameBooze: B and E's worst stress)
