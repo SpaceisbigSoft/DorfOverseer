@@ -243,6 +243,8 @@ function seal_lockable(o, row, ctx)
     end
     local oka, apart = pcall(function() return reqscript('ai-cavern-apart').spares(o.x, o.y, o.z) end)      -- (0.111)
     if oka and apart == true then return false, 'rock parts every great beast from the cavern the AI\'s way leads to', nil, 'skip' end
+    local okf, freed = pcall(function() return reqscript('ai-feat-seal').frees(o.x, o.y, o.z) end)      -- (0.115)
+    if okf and freed == true then return false, 'it parts nothing: another way of the fort\'s own leads round it', nil, 'skip' end
     if type(o.source) == 'string' and o.source:find('^cavern well') then
         local okw, WSAFE = pcall(reqscript, 'ai-well-safety')
         if okw and WSAFE then

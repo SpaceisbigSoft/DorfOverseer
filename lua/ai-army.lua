@@ -249,15 +249,20 @@ end
 local function no(why) return {ok = false, rejected = true, error = why} end
 
 -- the squad's own rooms given up, so that a barracks nobody uses reads as one
+-- (0.115: DFHack takes the uses as a table; a number raised "complex object" and nobody heard: how many it kept)
 local function leave_rooms(sid)
-    local M = mil()
+    local M, stuck, why = mil(), 0, nil
     for _, list in ipairs({M.barracks_report(), M.ranges_report()}) do
         for _, z in ipairs(list) do
             for _, s in ipairs(z.squads) do
-                if s == sid then pcall(dfhack.military.updateRoomAssignments, sid, z.id, 0) end
+                if s == sid then
+                    local ok, err = pcall(dfhack.military.updateRoomAssignments, sid, z.id, {whole = 0})
+                    if not ok then stuck, why = stuck + 1, tostring(err):sub(1, 120) end
+                end
             end
         end
     end
+    if stuck > 0 then return stuck .. ' room(s) of the squad not given up: ' .. why end
 end
 
 -- {disband = squad id, into = {squad ids for its veterans}, most = how many may go home}
@@ -319,7 +324,7 @@ function disband(a, txt)
     end
     if a.dry_run then return {ok = true, dry_run = true, disbanded = sid, removed = home, moved = moved} end
     if #home + #moved == 0 then return {ok = false, error = 'the game kept them all in the squad'} end
-    if kept == 0 then leave_rooms(sid) end
-    return {ok = true, disbanded = kept == 0 and sid or nil, removed = home, moved = #moved > 0 and moved or nil,
+    local rooms_kept = kept == 0 and leave_rooms(sid) or nil
+    return {ok = true, rooms_kept = rooms_kept, disbanded = kept == 0 and sid or nil, removed = home, moved = #moved > 0 and moved or nil,
             kept = kept > 0 and kept or nil}
 end

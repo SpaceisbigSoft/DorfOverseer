@@ -155,7 +155,7 @@ function bow_barracks(a)
     end
     if not has or has // 2 % 2 == 0 then return reject('the squad does not train there') end
     if a.dry_run then return {ok = true, dry_run = true} end
-    local ok, err = pcall(dfhack.military.updateRoomAssignments, sid, zid, has - 2)
+    local ok, err = pcall(dfhack.military.updateRoomAssignments, sid, zid, {whole = has - 2})   -- (0.115) flags: a table, never a number
     for _, info in ipairs(zone.squad_room_info) do
         if info.squad_id == sid and M.room_trains(info) then
             return {ok = false, error = 'the squad still trains there' .. (ok and '' or ': ' .. tostring(err):sub(1, 120))}

@@ -290,7 +290,7 @@ GAME.rooms = function()
     end
     return out
 end
-GAME.use = function(squad, zone, uses) return dfhack.military.updateRoomAssignments(squad, zone, uses) end
+GAME.use = function(squad, zone, uses) return dfhack.military.updateRoomAssignments(squad, zone, {whole = uses}) end   -- (0.115: a number raises)
 
 local function freed_state()
     local d = U.site_get(FREE_KEY, {})

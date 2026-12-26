@@ -27,6 +27,12 @@ PART_VERSION = '0.110.0'
 
 KEY = 'ai-overseer/seal-walls'
 WAIT, AGAIN, LOOK_EVERY = 1200, 1200, 300
+-- (0.115, B 257: a well gallery's door in the hall, read `round` for weeks, found open 16 times with dwarves on their way
+-- to work, "NEEDS YOU: a wall would hold" beside it) A door both whose sides are the fort's own ground, read so with the
+-- lock on: known round for ROUND_KNOWN ticks, open or not. After ROUND_FREE ticks of it, on trial (seal_round_on), the
+-- seal lets it go; after FREE_FOR it is locked and judged anew.
+ROUND_WHY = 'both its sides are the fort\'s own ground: it parts nothing, another way leads round it'
+ROUND_KNOWN, ROUND_FREE, FREE_FOR, SETTLE = 28 * 1200, 1200, 28 * 1200, 300
 MAX_WALLS, BOX = 3, 6
 
 local function U() return reqscript('ai-util') end
@@ -102,10 +108,31 @@ function load_state()
     local d = U().site_get(KEY, {})
     d = type(d) == 'table' and d or {}
     d.walls = type(d.walls) == 'table' and d.walls or {}
-    for _, w in ipairs({'found', 'need', 'asked'}) do d[w] = type(d[w]) == 'table' and d[w] or {} end
+    for _, w in ipairs({'found', 'need', 'asked', 'round', 'free'}) do d[w] = type(d[w]) == 'table' and d[w] or {} end
     return d
 end
 local function save(d) return U().site_put(KEY, d) end
+
+-- the walk map is redone after a lock: a word on what it parts counts SETTLE ticks later
+local function settled(id, t)
+    local ok, last = pcall(function() return U().door_last(tonumber(id)) end)
+    return not (ok and type(last) == 'table') or t - (tonumber(last.tick) or 0) >= SETTLE or t < (tonumber(last.tick) or 0)
+end
+
+local function known_round(d, id, t)
+    local r = d.round[tostring(id)]
+    return type(r) == 'table' and t >= (tonumber(r.at) or math.huge) and t - r.at < ROUND_KNOWN
+end
+
+local function round_on() return load_state().round_on == true end
+
+-- true: the seal let this door go, for it parts nothing (ai-threats-survey seal_lockable: not to be locked)
+function frees(x, y, z)
+    local d = load_state()
+    local at = tonumber(d.free[('%d,%d,%d'):format(x, y, z)])
+    local t = GAME.tick()
+    return d.round_on == true and at ~= nil and t >= at and t - at < FREE_FOR
+end
 
 -- The fort's own ground: the walk group most of its people stand in, and everybody's: {group = {names}}
 local function ground()
@@ -162,7 +189,7 @@ function cut_set(x, y, z, ours, main, who, kind)
         local dx, dy = side:match('^(-?%d),(-?%d)$')
         dx, dy = tonumber(dx), tonumber(dy)
         if (dx == 0 or dy == 0) and sides[(-dx) .. ',' .. (-dy)] then
-            return nil, 'round', 'both its sides are the fort\'s own ground: it parts nothing, another way leads round it'
+            return nil, 'round', ROUND_WHY, next(far) == nil
         end
     end
     if #near == 0 then return nil, 'cut_off', 'no fort ground beside it' end
@@ -285,8 +312,13 @@ function walls_up(rec, dry)
             row.state = 'lock'
         elseif not row.locked then
             row.state = 'open'                                        -- the seal locks it first
+            if known_round(d, id, t) then row.state, row.why = 'round', ROUND_WHY end
         else
-            local tiles, word, why = cut_set(b.centerx, b.centery, b.z, ours, main, who, row.kind)
+            local tiles, word, why, alone = cut_set(b.centerx, b.centery, b.z, ours, main, who, row.kind)
+            if not dry and word ~= 'unread' and not row.unbuilt and settled(id, t) then
+                local r = d.round[tostring(id)]
+                d.round[tostring(id)] = word == 'round' and alone and {since = known_round(d, id, t) and r.since or t, at = t} or nil
+            end
             if not tiles then
                 row.state, row.why = word, why
             else
@@ -344,7 +376,7 @@ function walls_down(dry)
             end
         end
     end
-    if not dry then d.found, d.need, d.asked = {}, {}, {}; save(d) end
+    if not dry then d.found, d.need, d.asked, d.round, d.free = {}, {}, {}, {}, {}; save(d) end
     return left
 end
 
@@ -393,6 +425,18 @@ function look(dry)
     end
     local rows, placed = walls_up({ids = rec.ids, stood = rec.tick, destroyer = rec.destroyer or (td.seal_plan or {}).destroyer}, dry)
     SEEN = {tick = t, rows = rows, placed = placed, leak = leaks(td.seal_plan)}
+    if not dry and #SEEN.leak == 0 and round_on() then
+        for _, r in ipairs(rows) do
+            local d = load_state()
+            local k0 = d.round[tostring(r.door)]
+            if r.state == 'round' and r.locked and type(k0) == 'table' and k0.at == t and t - k0.since >= ROUND_FREE then
+                d.free[('%d,%d,%d'):format(r.x, r.y, r.z)], d.round[tostring(r.door)] = t, nil
+                save(d)
+                local okr, let = pcall(function() return reqscript('ai-cavern-apart').release(tonumber(r.door)) end)
+                r.let_go = okr and let or nil
+            end
+        end
+    end
     return SEEN
 end
 
@@ -415,6 +459,7 @@ function act_keep(a)
     if type(a.on) == 'boolean' and not a.dry_run then
         local d = load_state()
         d.off = a.on == false or nil
+        if type(a.round) == 'boolean' then d.round_on = a.round or nil end
         save(d)
     end
     if a.on == false then
@@ -467,7 +512,7 @@ function renew(th, td)
 end
 
 function report()
-    local d, out = load_state(), {on = not off(), walls = 0, built = 0, rows = SEEN.rows, leak = SEEN.leak}
+    local d, out = load_state(), {on = not off(), round_on = round_on(), walls = 0, built = 0, rows = SEEN.rows, leak = SEEN.leak}
     local th = T()
     local td = th.load_state()
     if seal_of(td) then
