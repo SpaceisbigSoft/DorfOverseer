@@ -224,6 +224,11 @@ function hold_shut(G, list)
         HOLD = mine
         local function beat()
             if HOLD ~= mine or dfhack.isMapLoaded() ~= true then return end
+            if danger_about(false) then                          -- (0.113) a danger came: the gates are the fort's own to shut or open
+                HOLD = nil
+                pcall(G.gates_persist)
+                return
+            end
             if not holding() then
                 HOLD = nil
                 open_all_of(G, list)

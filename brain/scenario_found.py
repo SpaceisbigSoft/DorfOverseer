@@ -16,6 +16,7 @@ from __future__ import annotations
 from util import as_dict as _d, as_list as _l
 
 DAY = 1200
+GAP_MAX = 20                            # days without a row of the report, or before the year's end: more, and the year was not seen
 HANDS = 10                              # fewer dwarves than this: nobody is sent out (contact_from_dwarves)
 FED_FROM = 30                           # the wagon's food and drink last so long: from then on at least one of each a head
 SHOPS = ("Still", "Kitchen", "Carpenters")
@@ -39,6 +40,10 @@ def _n(v) -> int:
     return int(v) if type(v) in (int, float) else 0
 
 
+def _tenth(v) -> float:
+    return int(v * 10) / 10             # (cut, not rounded: 23 drinks for 24 dwarves are not one each)
+
+
 def read(s: dict, memory=None) -> dict:
     """The row of one cycle; ValueError: the sections were not read."""
     b, st = s.get("buildings"), s.get("stocks")
@@ -52,7 +57,7 @@ def read(s: dict, memory=None) -> dict:
             if _d(c).get("goal") == "DIPLOMACY" and (_n(c.get("away")) or c.get("departed") is True)]
     return {"stairs": _d(s.get("founding")).get("stairs") is True, "shops": all(_n(shops.get(k)) for k in SHOPS),
             "beds": 5 * _n(other.get("Bed")) >= 4 * n, "bed_n": _n(other.get("Bed")), "depot": bool(_n(other.get("TradeDepot"))),
-            "goods": goods > 0, "goods_n": goods, "drink": round(_n(st.get("drink")) / n, 1), "food": round(food / n, 1),
+            "goods": goods > 0, "goods_n": goods, "drink": _tenth(_n(st.get("drink")) / n), "food": _tenth(food / n),
             "away": away[:2], "well": _n(other.get("Well")), "soldiers": _n(_d(s.get("dwarves")).get("in_squads")),
             "levels": [[_d(p).get("kind"), _d(p).get("phase")] for p in _l(_d(s.get("projects")).get("open"))][:6]}
 
@@ -65,14 +70,18 @@ def lacks(row: dict) -> str | None:
     return None
 
 
-def told(good: list[dict]) -> tuple[list, list]:
-    """(what was missed, what was reached), each in words."""
-    start, missed, reached = good[0]["tick"], [], []
+def told(good: list[dict]) -> tuple[list, list, list]:
+    """(what was missed, what was reached, what nobody saw), each in words."""
+    start, missed, reached, unseen = good[0]["tick"], [], [], []
     for key, within, words, forts in GOALS:
-        at = next((r["tick"] for r in good if r["f"].get(key) is True), None)
-        day = None if at is None else round((at - start) / DAY)
-        (reached if day is not None and day <= within else missed).append(
-            f"{words}: " + (f"after {day} days" if day is not None else "never") + f" (at most {within}; the four forts: {forts})")
+        i = next((i for i, r in enumerate(good) if r["f"].get(key) is True), None)
+        at, before = None if i is None else good[i]["tick"], good[-1 if i is None else max(i - 1, 0)]["tick"]
+        due = start + within * DAY
+        # (0.113) not there at the last row before it was due, and no row soon after: it may have come in time
+        blind = before < due and (at is None or at > due and at - before > GAP_MAX * DAY)
+        day = None if at is None else round((at - start) / DAY, 1)
+        (reached if at is not None and at <= due else unseen if blind else missed).append(
+            f"{words}: " + (f"after {day:g} days" if day is not None else "never") + f" (at most {within}; the four forts: {forts})")
     for key in ("drink", "food"):
         low = min((r for r in good if r["tick"] - start >= FED_FROM * DAY), key=lambda r: r["f"][key], default=None)
         if low is not None:
@@ -84,7 +93,7 @@ def told(good: list[dict]) -> tuple[list, list]:
     last = good[-1]
     reached.append(f"at the end {last.get('pop')} dwarves, {last['f']['bed_n']} beds, {last['f']['soldiers']} soldiers, "
                    f"{last['f']['well']} well(s), {last['f']['goods_n']} goods")
-    return missed, reached
+    return missed, reached, unseen
 
 
 def verdict(good: list[dict], final: bool):
@@ -92,13 +101,17 @@ def verdict(good: list[dict], final: bool):
         return None
     if len(good) < 2:
         return "void", ["too few rows of the report were read"]
-    missed, reached = told(good)
+    missed, reached, unseen = told(good)
+    gap = max(b["tick"] - a["tick"] for a, b in zip(good, good[1:]))
+    end = good[-1]["tick"] - good[0]["tick"]
+    if not missed and (unseen or gap > GAP_MAX * DAY or end < (SCENARIOS["found"]["days"] - GAP_MAX) * DAY):      # (what nobody saw is no pass)
+        return "void", [f"the report was read for {end / DAY:.0f} of {SCENARIOS['found']['days']} days, at most {gap / DAY:.0f} days without a row", *unseen]
     return ("fail", missed + ["reached: " + "; ".join(reached)]) if missed else ("pass", reached)
 
 
 def fake_rows(done: bool, void: bool, at: int, now: int) -> list[dict]:
-    """For brain/scenario_fake.py: the first day, and a week later all of it, or nothing."""
+    """For brain/scenario_fake.py: the first day, then each week to the end all of it, or nothing."""
     def row(tick, ok):
         return {"tick": tick, "pop": 7, "f": {**dict.fromkeys(("stairs", "shops", "beds", "depot", "goods"), ok), "bed_n": 7 * ok, "goods_n": 9 * ok,
                                              "drink": 8.0, "food": 6.0, "away": [], "well": 0, "soldiers": 0, "levels": []}}
-    return [row(at, void)] + ([row(at + 7 * DAY, done)] if now >= at + 7 * DAY else [])
+    return [row(at, void)] + [row(at + d * DAY, done) for d in range(7, SCENARIOS["found"]["days"] + 1, 7) if now >= at + d * DAY]

@@ -18,11 +18,15 @@ def _together(before, now, action, result):
     if m is None:
         return None
     ids = set(_d(action).get("squads") or [])
+    n = _d(result).get("squads")
+    n = n if type(n) is int and n > 0 else 1                       # (as many of them as the bridge took into the party)
     for p in m.get("parties") or []:
-        if ids & set(_d(p).get("squads") or []) and p.get("stage") == "out":
+        if len(ids & set(_d(p).get("sent") or _d(p).get("squads") or [])) >= n and p.get("stage") == "out":
             return (p.get("near") or 0) >= 3
     last, old = _d(m.get("last")), _d(_d(_march(before)).get("last"))
-    return (last.get("near") or 0) >= 3 if last and last.get("tick") != old.get("tick") else False
+    if not last or last.get("tick") == old.get("tick"):
+        return False
+    return (last.get("near") or 0) >= 3 if len(ids & set(last.get("sent") or [])) >= n else None        # (another party's, or not told whose)
 
 
 def _blow(r):

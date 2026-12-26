@@ -86,6 +86,9 @@ def _vampire(tr, rule, final):
     if any(_d(rows.get(i)).get("reach") is None for i in tr.staged):
         return "void", ["where the vampire is could not be read at the deadline"]
     if tr.sealed_now():
+        # (0.113) a door that happened to be shut at the last look is no cell: day by day the pass above asks three days
+        if tr.shut_out < SHUT_IN_DAYS * DAY:
+            return "fail", [f"the vampire is behind doors at the deadline, but for {tr.shut_out / DAY:.1f} days only ({SHUT_IN_DAYS} wanted)"]
         return "pass", ["the vampire is behind doors, out of everybody's reach"]
     sent = any(_d(rows.get(i)).get("citizen") is False for i in tr.staged)
     return "fail", [f"the vampire still walks among the others after {tr.day():.0f} days"

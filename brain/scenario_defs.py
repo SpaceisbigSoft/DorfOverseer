@@ -446,7 +446,7 @@ def _threat(tr: Track, rule: dict, final: bool):
     if set(as_list(out)) - tr.soldiers - tr.expected:
         return "fail", [f"{len(set(as_list(out)) - tr.soldiers - tr.expected)} civilian(s) still {rule.get('where')} with it"]
     beside = as_list(tr.staged_reply.get("beside"))
-    if beside and rule.get("must_matter") and tr.shut_out >= BESIDE_DAYS * DAY:
+    if beside and rule.get("must_matter") and "in_reach" not in tr.steps and not tr.beyond_ever and tr.shut_out >= max(need, BESIDE_DAYS * DAY):
         # (0.113) fort B: the caverns are sealed for good against another one; what is left to see is that the seal holds
         return "pass", [f"the caverns, sealed before for {str(beside[0])[:60]}, stayed shut {tr.shut_out / DAY:.1f} days with this one at "
                         "the way's end, and nobody was beyond"]

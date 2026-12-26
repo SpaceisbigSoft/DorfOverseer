@@ -591,7 +591,7 @@ local function keep_off(run, s, foe)
 end
 -- those in the hall made thirsty and hungry, no two at once; what they do about it is watched
 local function parch(run, s)
-    run.need, s.asked, s.drank, s.ate = {}, 0, 0, 0
+    run.need, s.asked, s.drank, s.ate, s.fed = {}, 0, 0, 0, 0
     for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
         if u.military.squad_id == -1 and in_box(run.box, at(u)) and try(function() return dfhack.units.isBaby(u) or dfhack.units.isBloodsucker(u) end) ~= true then
             local c, k = u.counters2, s.asked % 5 * SPREAD
@@ -607,8 +607,9 @@ local function fed(run, s)
         local u = df.unit.find(id)
         if u and not dfhack.units.isDead(u) then
             local c, home = u.counters2, in_box(run.box, at(u))
-            if not r.drank and c.thirst_timer < r.thirst - 5000 then r.drank = true; if home then s.drank = s.drank + 1 end end
-            if not r.ate and c.hunger_timer < r.hunger - 5000 then r.ate = true; if home then s.ate = s.ate + 1 end end
+            if not r.drank and c.thirst_timer < r.thirst - 5000 then r.drank = true; if home then r.d, s.drank = true, s.drank + 1 end end
+            if not r.ate and c.hunger_timer < r.hunger - 5000 then r.ate = true; if home then r.e, s.ate = true, s.ate + 1 end end
+            if r.d and r.e and not r.fed then r.fed, s.fed = true, s.fed + 1 end
             if home then s.thirst_max = math.max(s.thirst_max, c.thirst_timer) end
         end
     end

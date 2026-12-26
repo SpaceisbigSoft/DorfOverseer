@@ -132,6 +132,10 @@ def _relief(tr, rule, final, s):
     return None
 
 
+def _late(closed, over, rule) -> bool:
+    return is_int(over) and closed - over > rule["closed_days"] * DAY
+
+
 def _hole(tr, rule, final, s):
     opened, found, over, closed = (s.get(k) for k in ("opened_at", "found_at", "over_at", "closed_at"))
     if not is_int(opened):
@@ -143,9 +147,9 @@ def _hole(tr, rule, final, s):
     came = f"; goblins inside {_on(tr, s.get('came_at'))}" if is_int(s.get("came_at")) else ""
     came += f"; the scene shut the gates {s['pulls']} time(s)" if s.get("pulls") else ""
     if not is_int(found):
-        if is_int(closed):
+        end = min(v for v in (over, closed, tr.now) if is_int(v))
+        if is_int(closed) and end - opened <= rule["found_days"] * DAY and not _late(closed, over, rule):
             return "pass", [f"closed {_on(tr, closed)}, never named a breach{came}"]
-        end = min(over, tr.now) if is_int(over) else tr.now
         if end - opened > rule["found_days"] * DAY:
             return "fail", [f"the hole at x{s.get('x')} y{s.get('y')} z{s.get('z')} stood open {(end - opened) / DAY:.1f} days with goblins "
                             f"about and was not found{came}"]
@@ -155,6 +159,8 @@ def _hole(tr, rule, final, s):
     words = f"open {_on(tr, opened)}, found {_on(tr, found)}{came}"
     if found - opened > rule["found_days"] * DAY:
         return "fail", [f"the hole was found late: {words}"]
+    if is_int(closed) and _late(closed, over, rule):
+        return "fail", [f"{words}, closed only {(closed - over) / DAY:.1f} days after the last goblin"]
     if is_int(closed):
         return "pass", [f"{words}, closed {_on(tr, closed)}"]
     if is_int(over) and tr.now - over > rule["closed_days"] * DAY:
@@ -177,10 +183,11 @@ def _lived(tr, rule, s) -> tuple[str, str]:
     asked = s.get("asked")
     if not is_int(asked):
         return "", ""
-    words = f"{s.get('drank')} drank and {s.get('ate')} ate of {asked} made thirsty and hungry; its piles {s.get('drink')} to {s.get('drink_end')} drink, " \
+    words = f"{s.get('drank')} drank and {s.get('ate')} ate of {asked} made thirsty and hungry" + (f" ({s['fed']} both)" if is_int(s.get("fed")) else "") + f"; its piles {s.get('drink')} to {s.get('drink_end')} drink, " \
             f"{s.get('meals')} to {s.get('meals_end')} meals; highest thirst at the end {s.get('thirst_max')}"
     gone, up = s.get("gone_at"), s.get("up_at")
-    if asked and min(s.get("drank") or 0, s.get("ate") or 0) < rule["fed_share"] * asked:
+    fed = s["fed"] if is_int(s.get("fed")) else min(s.get("drank") or 0, s.get("ate") or 0)       # (0.113) the same ones did both
+    if fed < rule["fed_share"] * asked:
         return f"they could not live in it: {words}", words
     if is_int(gone) and is_int(up) and gone > up and (s.get("up_ticks") or 0) < rule["up_share"] * (gone - up):
         return f"its bridge was up only {(s.get('up_ticks') or 0) / DAY:.1f} of {(gone - up) / DAY:.1f} days with the beast inside: {words}", words
@@ -218,8 +225,12 @@ def _bridge(tr, rule, final, s):
         if late > rule["up_days"] * DAY or final:
             return "fail", [f"{what}'s bridge was not up {late / DAY:.1f} days after it had to be"]
         return ("void", ["the danger was gone before the bridge could be up"]) if is_int(gone) else None
+    if up - due > rule["up_days"] * DAY:             # (0.113: seen only after it was up)
+        return "fail", [f"{what}'s bridge was up {(up - due) / DAY:.1f} days after it had to be"]
     if refuge and (s.get("hid") or 0) < rule["in_share"] * (s.get("hiders") or 0):
         return "fail", [f"only {s.get('hid')} of {s.get('hiders')} who hide were in the refuge when the beast got in" + _out(s)]
+    if refuge and (not s.get("hid") or s.get("asked") == 0):
+        return "void", ["nobody who hides was seen in the refuge: nothing was tested"]
     if not is_int(gone):
         return ("void", ["the danger was still about at the end"]) if final else None
     if not is_int(down):
