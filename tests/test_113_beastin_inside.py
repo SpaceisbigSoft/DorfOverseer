@@ -190,6 +190,19 @@ def _():
     assert lua.eval("(function() local g = {[K(2, 2, 5)] = 23, [K(2, 3, 5)] = 17}; return room_at(g, {x = 2, y = 2, z = 5}) end)()") == (1, True)
 
 
+@test("the bench's beast_inside: set down on the fort's own ground, the switch on for that copy alone")
+def _():
+    import test_106_scenario as T
+    from scenario_defs import SCENARIOS
+    ask, _w, env, _back = T.lua_world()
+    env.reqscript("ai-spawn").standable = lambda *_a: True
+    r = ask("beast_cavern", args={"inside": True}, dry=True)
+    assert r["ok"] is True and r["spot"]["x"] < 50, r                          # (x 50 and up is outside in that world)
+    r = ask("beast_cavern", args={"inside": True, "deadly": True}, dry=True)
+    assert r["ok"] is False, r                                                 # none whose breath kills in it: said, not another one
+    assert SCENARIOS["beast_inside"]["config"] == {"beast_waves_on": True}
+
+
 @test("the sum: with B's one fight as its measure, a squad at a time costs less than all at once")
 def _():
     import beast_inside_sim as SIM
