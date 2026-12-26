@@ -175,6 +175,7 @@ FILL_LOADS = 6                 -- loads on their way to one pile at most
 FILL_KEEP = 2                  -- the fort's other piles keep so many units a citizen
 FILL_TRUST = 12                -- so many loads ordered and nothing come: the game drops them
 FILL_REST = 14 * 1200          -- ...ordered again after this
+FILL_AGAIN = 1200              -- (0.116) ...or after this, where the pile can't be linked instead: the fort would not keep its share
 FILL_FEEDS = 4                 -- (0.115) until then the pile is linked to so many of the fort's own that hold most of it
 
 FILL = {}                      -- (what the tests replace)
@@ -275,11 +276,34 @@ end
 -- the same, so DF puts those up itself (inferred); a haul to a pile has no building. In all of DFHack 53.17-r1 no job is made with neither a building nor a dwarf:
 -- store-owned.lua, the one that orders a haul as this one is, gives it to the dwarf itself (addWorker). So do we.
 -- A free, unhurt civilian who hauls food and can walk to both ends is given a load, by lua/ai-store-watch.lua, every 50 ticks.
---   hand_out(rows)   rows {{id = the job's, it = the item's}}; {[the job's id] = {id, name}}: who was given which
+-- (0.116) The seventh game (26 Dec): 32 loads given so, two came. The 11 lost ones the log tells of: 137 to 646 ticks his, the thing never
+-- picked up, DF silent, and the job's flags `do_now` alone the tick before. Inferred: nothing had told him to fetch. addWorker writes
+-- the two ends of the bond, no more. autocheese.lua, DFHack's one script that sends a dwarf for a thing already on the job, adds what
+-- it leaves out: his way to the thing (setPathGoal, GrabJobResources), job.flags.fetching, the item's is_fetching. Which of DF's goals a
+-- haul to a pile wants nobody has seen, so two ways are tried in turn and the one that brings loads is kept (the watch counts).
+--   hand_out(rows, ways)   rows {{id = the job's, it = the item's}}, ways {[way] = {n = given, came}} (read, not written);
+--                          {[the job's id] = {id, name, way}}: who was given which, and how
 HANDS_CALL = 2                 -- given at one look (under way at once: ai-store-watch HANDS_ALL)
 HANDS_REST = 1200              -- one whose load came to nothing is not asked again for a day
 TIRED = TIRED or {}
 HANDS = {}
+HANDS.WAYS = {'fetch', 'store'}
+-- the way with the best record so far, `ways` and those of this look counted; at a draw the first
+function HANDS.way(ways, now)
+    local best, rate
+    for _, k in ipairs(HANDS.WAYS) do
+        local w = ways and ways[k] or {}
+        local r = ((tonumber(w.came) or 0) + 1) / ((tonumber(w.n) or 0) + (now[k] or 0) + 2)
+        if not rate or r > rate then best, rate = k, r end
+    end
+    return best
+end
+-- sent to the thing itself, as DF does it: `fetch` as for a workshop's material, `store` by the goal named for stores
+function HANDS.send(j, u, it, way)
+    local x, y, z = dfhack.items.getPosition(it)
+    dfhack.units.setPathGoal(u, xyz2pos(x, y, z), way == 'store' and df.unit_path_goal.SeekItemForStorage or df.unit_path_goal.GrabJobResources)
+    if way == 'fetch' then j.items[0].flags.is_fetching = true; j.flags.fetching = true end
+end
 -- fighting, fleeing or down, or shut in a cell (DF's walk areas go through a locked door): each read by itself, one that
 -- can't be read keeps nobody back. isJobAvailable has the caged, the chained and those with a job
 FLEES = {'FleeTerrain', 'FleeFromOpponent', 'FleeFromOpponentClimb', 'ConflictDefense'}
@@ -350,8 +374,8 @@ function HANDS.may(u, a, b)
     end
     return false
 end
-function hand_out(rows)
-    local out, now, folk, n = {}, U.abs_tick(), nil, 0
+function hand_out(rows, ways)
+    local out, now, folk, n, tried = {}, U.abs_tick(), nil, 0, {}
     for _, r in ipairs(rows) do
         if n >= HANDS_CALL then break end
         local it = df.item.find(r.it)
@@ -374,7 +398,10 @@ function hand_out(rows)
             end
             local u = best and table.remove(folk, best)
             if u and dfhack.job.addWorker(j, u) then
-                out[r.id], n = {id = u.id, name = U.name_of(u, dfhack.df2utf)}, n + 1
+                local way = HANDS.way(ways, tried)
+                tried[way] = (tried[way] or 0) + 1
+                local ok = pcall(HANDS.send, j, u, it, way)             -- (not sent: given as in 0.115, and told apart)
+                out[r.id], n = {id = u.id, name = U.name_of(u, dfhack.df2utf), way = ok and way or 'bare'}, n + 1
             end
         end
     end
@@ -459,6 +486,10 @@ function fill(w, rows, dry, class)
         if rec.linked and not dry and (have >= r.want or now < rec.linked or now - rec.linked >= FILL_REST or FILL.unfed(b, RA)) then
             if pcall(FILL.shut, b, r.kind) then rec.linked, rec.gave, rec.ordered = nil, nil, 0 end
         end
+        -- (0.116: the links an alarm took off did not come back, their piles gone: loads by hand again, not two weeks of nothing)
+        if rec.linked and not dry and RA and RA.may_link() and RA.bare(b) and pcall(FILL.shut, b, r.kind) then
+            rec.linked, rec.gave, rec.ordered = nil, nil, 0
+        end
         if have < r.want then
             out.lacks = true
             local function no(why) table.insert(said, ('%s %d of %d: %s'):format(WORD[r.n] or r.n, have, r.want, why)) end
@@ -469,7 +500,9 @@ function fill(w, rows, dry, class)
             for _, j in ipairs(h.jobs) do table.insert(first, j) end
             local free = FILL.free(b, h.tiles)
             if not rec.hands then rec.gave, rec.ordered = nil, 0 end        -- (given up by 0.114, when nobody was given a load)
-            if rec.gave and not rec.linked and (now < rec.gave or now - rec.gave >= FILL_REST) then rec.gave, rec.ordered = nil, 0 end
+            -- (0.116: the meals of the seventh game: twelve in vain, no link either, one barrel holds 59: nine days without any way at all)
+            local rest = rec.alone and FILL_AGAIN or FILL_REST
+            if rec.gave and not rec.linked and (now < rec.gave or now - rec.gave >= rest) then rec.gave, rec.ordered, rec.alone = nil, 0, nil end
             local keep = r.keep or FILL_KEEP
             if rec.linked and not dry then                              -- (0.115: the fort drank its own meanwhile: loads by hand again)
                 local _, all, _, tops = FILL.sources(r.kind, home)
@@ -477,17 +510,18 @@ function fill(w, rows, dry, class)
                     rec.linked, rec.gave, rec.ordered = nil, nil, 0
                 end
             end
-            if not dry and not rec.gave and not (up and not r.bare) and h.n == 0 and rec.ordered >= FILL_TRUST then rec.gave = now end    -- (none on its way any more)
+            if not dry and not rec.gave and not (up and not r.bare) and h.n == 0 and rec.ordered >= FILL_TRUST then rec.gave, rec.vain = now, rec.ordered end    -- (none on its way any more)
             if home and g and g ~= home then no('nobody can walk to its pile (a bridge, a door or the rock between)')
             elseif up and not r.bare then no('the alarm is up: nobody is sent for it')
             elseif rec.gave then
                 if not rec.linked and not dry and not r.bare and (not RA or RA.may_link()) then       -- (looked at again each time: enough may lie there later)
                     local _, all, _, tops = FILL.sources(r.kind, home)
                     local ok, n = true, 0
-                    if FILL.leaves(all, tops, #free, keep, h.lie) then ok, n = pcall(FILL.open, b, r.kind) end
+                    rec.alone = not FILL.leaves(all, tops, #free, keep, h.lie) or nil
+                    if not rec.alone then ok, n = pcall(FILL.open, b, r.kind) end
                     if ok and n > 0 then rec.linked, rec.feeds = now, n end
                 end
-                no(('%d loads were ordered and none came: the game dropped them%s'):format(rec.ordered,
+                no(('%d loads were ordered and none came: the game dropped them%s'):format(rec.vain or rec.ordered,
                     rec.linked and ('; linked to %d of the fort\'s piles instead, for the game\'s own haulers: %d on their way, %d in hand'):format(rec.feeds or 0, h.n, h.taken) or ''))
             elseif #free == 0 and h.n == 0 then no('its pile is full of other things or empty barrels: ' .. tostring(try(FILL.on_it, b, r.kind)))
             else

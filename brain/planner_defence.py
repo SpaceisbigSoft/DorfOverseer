@@ -462,9 +462,14 @@ def refuge_pick(s: dict, cfg: dict, plan: dict, proposals: list, notes: list) ->
             notes.append("the refuge's drawbridge works no more: another shelter is looked for")
             return False
         walk = _d(plan.get("current_walk"))
-        if w.get("up") is not True and any(t.get("inside") for t in dangers) and (_int(walk.get("civ_exposed")) or 0) > 0:
-            notes.append("a danger is inside the fort between the refuge and those still on their way to it")
-            return False
+        late, home = _int(walk.get("civ_exposed")) or 0, _int(w.get("inside")) or 0
+        if w.get("up") is not True and any(t.get("inside") for t in dangers) and late > 0:
+            # (0.116, game 7: four on their way past the minotaur, and the shelter was drawn over the whole fort, the beast in
+            # it.) Kept for those who are in while they are the more; once let go it is picked anew only with nobody exposed
+            if home <= late:
+                notes.append("a danger is inside the fort between the refuge and those still on their way to it")
+                return False
+            notes.append(f"a danger is inside the fort between the refuge and {late} still on their way to it: kept for the {home} who are in")
         return True                             # held for the whole of the danger, its bridge up when one is inside
     if not holds:
         notes.append(f"a great danger or siege on the map: the refuge can't be used: {lacks}")

@@ -16,6 +16,7 @@
 --   may_link()        false from the alarm on until the links went back: nothing is linked anew meanwhile
 --   alarm()           true, false, or nil when it can't be read
 --   forget(b)         the fill took this pile's links off for good (it is full, or the fort needs its own)
+--   bare(b)           true: nothing gives to it (links put away or lost)
 --   called_off(b)     how many of its loads were cancelled so since the last asking: they are no loads that "came to nothing"
 --   report()          {up, down = links put away now, calm = ticks, last = {tick, links, loads}, back = {tick, links}, error}
 --@ module = true
@@ -148,6 +149,7 @@ function forget(b)
     local d, k = books(), tostring(b.id)
     if d.down[k] then d.down[k] = nil; GAME.save(d, true) end
 end
+function bare(b) local ok, l = pcall(GAME.from, b); return ok and #l == 0 end
 function called_off(b)
     local d, k = books(), tostring(b.id)
     local n = d.off[k] or 0

@@ -24,7 +24,8 @@
 --       last_came                     {way = 'given' | 'taken', by, ticks (from the hand to the pile), units, tick}
 --       fates                         the last FATES loads that were in a hand and did not come: {way, by, tick, ticks, flags (the
 --                                     job's, the tick before), held (in his hands then), x, y, z (where the load was), said (DF's own
---                                     cancellation), why}. Looked at each tick while a load is in hand
+--                                     cancellation), why, how (the way he was sent), near, off (how near he came to the thing; how far
+--                                     from its place in the pile he was at the end; tiles + levels), goal (his path's)}. Looked at each tick while a load is in hand
 --   keeper()                          a function(item): true when it stands in one of these stores (the trade leaves it)
 --@ module = true
 
@@ -103,7 +104,9 @@ function GAME.trace(id, jid)
     if try(function() return j.items[0].flags.is_fetching end) == true then table.insert(on, 'is_fetching') end
     table.sort(on)
     local x, y, z = dfhack.items.getPosition(it)
-    return {by = who(u), id = u and u.id, posted = (try(function() return j.posting_index end) or -1) >= 0, flags = table.concat(on, ' '),
+    local function off(p) return u and p.x and math.max(math.abs(u.pos.x - p.x), math.abs(u.pos.y - p.y)) + math.abs(u.pos.z - p.z) or nil end
+    return {by = who(u), near = try(off, {x = x, y = y, z = z}), off = try(off, j.pos), goal = u and try(function() return df.unit_path_goal[u.path.goal] end),
+            id = u and u.id, posted = (try(function() return j.posting_index end) or -1) >= 0, flags = table.concat(on, ' '),
             held = u ~= nil and dfhack.items.getHolderUnit(it) == u, x = x, y = y, z = z}
 end
 -- what DF said when `by` gave a job up, within a tick or two of `t`
@@ -120,8 +123,8 @@ function GAME.said(by, t)
         end
     end
 end
--- {[job's id] = {id, name}} of those given one
-function GAME.hands(rows) return reqscript('ai-defence-audit').hand_out(rows) end
+-- {[job's id] = {id, name, way}} of those given one
+function GAME.hands(rows, ways) return reqscript('ai-defence-audit').hand_out(rows, ways) end
 -- (0.116) the refuge's links and loads put away while the alarm is up
 function GAME.alarm_step(t, list) return reqscript('ai-refuge-alarm').step(t, list) end
 function GAME.tired(id) return reqscript('ai-defence-audit').tired(id) end
@@ -176,6 +179,7 @@ local function books()
     if not S then
         S = GAME.load()
         S.piles, S.loads = type(S.piles) == 'table' and S.piles or {}, type(S.loads) == 'table' and S.loads or {}
+        S.ways = type(S.ways) == 'table' and S.ways or {}      -- (0.116) {[way a hauler was sent] = {n = loads, came}}
     end
     return S
 end
@@ -286,7 +290,8 @@ local function look_loads(t, alarm, now)
         if not p then S.loads[jid] = nil; DIRTY = true
         elseif P and P.has.ids[l.it] then
             note(p, function(d) d.arrived = d.arrived + 1 end)
-            if l.hand then p.last_came = {way = l.given and 'given' or 'taken', by = l.hand, ticks = (l.off or t) - (l.since or l.at), units = l.n, tick = t} end
+            if l.hand then p.last_came = {way = l.given and 'given' or 'taken', how = l.way, by = l.hand, ticks = (l.off or t) - (l.since or l.at), units = l.n, tick = t} end
+            if l.way and S.ways[l.way] then add(S.ways[l.way], 'came') end
             here[l.p] = here[l.p] or {}
             here[l.p][l.it] = true
             S.loads[jid] = nil
@@ -297,7 +302,7 @@ local function look_loads(t, alarm, now)
                 local same = l.hand and (l.hand == w.job.by or l.given and l.given == w.job.by_id)
                 if l.hand and not same then      -- (he is off it and the job stands: another gets it. 0.115: also when DF had given it, or another has it)
                     if l.given then try(GAME.tired, l.given) end
-                    l.had, l.hand, l.given, l.since = l.hand, nil, nil, nil
+                    l.had, l.hand, l.given, l.since, l.way = l.hand, nil, nil, nil, nil
                     DIRTY = true
                 end
                 if w.job.by and not l.hand then
@@ -315,13 +320,16 @@ local function look_loads(t, alarm, now)
                 local why = why_lost(l, w, {tick = t, alarm = alarm, gone = not P, group = P and try(GAME.group, P.b)})
                 if why == 'hauled anew' then       -- (DF made its own job of it to the same pile: followed on)
                     S.loads[jid], S.loads[tostring(w.job.id)] = nil, l
+                    l.own, l.given, l.way, l.off, l.seen, l.near = true, nil, nil, nil, nil, nil      -- (0.116: DF's load now, on its own board)
+                    l.hand, l.since = w.job.by, w.job.by and t or nil
+                    note(p, function(d) add(d, 'anew'); if l.hand then add(d, 'taken') end end)
                 else
                     note(p, function(d) add(d.lost, why) end)
                     if l.hand then
                         local s = l.seen or {}
                         p.fates = p.fates or {}
                         table.insert(p.fates, 1, {way = l.given and 'given' or 'taken', by = l.hand, tick = l.off or t, ticks = (l.off or t) - (l.since or l.at), why = why,
-                                                  flags = s.flags, held = s.held or nil, x = s.x, y = s.y, z = s.z, said = l.said})
+                                                  flags = s.flags, held = s.held or nil, how = l.way, near = l.near, off = s.off, goal = s.goal, x = s.x, y = s.y, z = s.z, said = l.said})
                         p.fates[FATES + 1] = nil
                         if l.given then try(GAME.tired, l.given) end
                     end
@@ -342,16 +350,17 @@ local function give(t, now)
     local rows, busy = {}, 0
     for jid, l in pairs(books().loads) do
         if l.hand then busy = busy + 1
-        elseif now[l.p] and now[l.p].name:find('^AI refuge') then table.insert(rows, {id = tonumber(jid), it = l.it}) end
+        elseif not l.own and now[l.p] and now[l.p].name:find('^AI refuge') then table.insert(rows, {id = tonumber(jid), it = l.it}) end
     end
     local most = HANDS_ALL - busy
     if #rows == 0 or most <= 0 then return end
     table.sort(rows, function(a, b) return a.id < b.id end)
     for i = #rows, most + 1, -1 do rows[i] = nil end
-    for id, u in pairs(try(GAME.hands, rows) or {}) do
+    for id, u in pairs(try(GAME.hands, rows, S.ways) or {}) do
         local l = S.loads[tostring(id)]
         if l then
-            l.given, l.hand, l.since = u.id, u.name, t
+            l.given, l.hand, l.since, l.way, l.near = u.id, u.name, t, u.way, nil
+            if u.way then S.ways[u.way] = S.ways[u.way] or {n = 0, came = 0}; add(S.ways[u.way], 'n') end
             note(S.piles[tostring(l.p)], function(d) add(d, 'given') end)
             DIRTY = true
         end
@@ -364,7 +373,7 @@ function trace()
     for jid, l in pairs(S and S.loads or {}) do
         if l.hand and not l.off then
             local s = try(GAME.trace, l.it, jid)
-            if s then l.seen, any = s, true else l.off, l.said = t, try(GAME.said, l.hand, t) end
+            if s then l.seen, any, l.near = s, true, s.near and math.min(l.near or s.near, s.near) or l.near else l.off, l.said = t, try(GAME.said, l.hand, t) end
         end
     end
     return any
@@ -510,7 +519,7 @@ function report()
         return a.id < b.id
     end)
     for i = #out, ROWS_MAX + 1, -1 do out[i] = nil end
-    return {rows = out, error = ERROR, alarm = try(function() return reqscript('ai-refuge-alarm').report() end)}
+    return {rows = out, ways = S.ways and next(S.ways) and S.ways or nil, error = ERROR, alarm = try(function() return reqscript('ai-refuge-alarm').report() end)}
 end
 
 function keeper()
