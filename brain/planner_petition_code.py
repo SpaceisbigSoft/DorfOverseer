@@ -181,7 +181,7 @@ def note(s: dict, memory, cfg) -> str | None:
         return f"DF's petition orders: {yes} {why}; {nxt}"
     if b.get("proof") == "more residents":
         return None
-    if n is not None and was is not None and n > was and any(told(k) is not None for k in orders if k != "citizenship"):
+    if n is not None and was is not None and n > was and any(told(k) is not None for k in set(orders) - {"citizenship"}):
         # (0.118b) you may have let one in on DF's screen: it stands till DF is seen to refuse with this number
         b["proof"] = "more residents"
         return f"DF's petition orders: {yes} seems to accept (there is a resident more)"
