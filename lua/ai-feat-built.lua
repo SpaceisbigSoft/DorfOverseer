@@ -213,7 +213,7 @@ function essential(b)
 end
 
 -- buildingplan's own words for each part of a planned building: {want, n still wanted, thing}
-local function wants_of(b, bp)
+function wants_of(b, bp)
     local out, j = {}, job_of(b)
     local okn, n = pcall(function() return #j.job_items.elements end)
     for k = 0, (okn and n or 0) - 1 do

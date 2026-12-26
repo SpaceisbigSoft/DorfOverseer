@@ -12,6 +12,11 @@
 --   look(o)    o.on: the hours kept; o.at_once: a guarding piece with its parts there and nobody at it at two looks HOLD ticks
 --              apart is done first now (ai-feat-donow `guard`), ASKS times at most; never under the alarm. The flag calls nobody from
 --              a meal, a drink or his bed: it says which job the next free dwarf takes
+--   (0.115) parts     o.parts: while a guarding piece waits for a mechanism, a hatch cover, a trap's ball or a thrower's part, the
+--              jobs that make it are done first from the moment they stand at a bench. DF gives such an order one job a bench, and each
+--              was a new one that nobody knew was wanted: B's one mechanic's bench made 8 for the traps of game 6 in 26 days, with 24
+--              hands that could and stone for 21; in the night's fort A such a job stood 5 to 26 days (24 times), and six orders were
+--              given up. Over once none has lacked a part for HOLD ticks. Never in the fort's first YOUNG days
 --   report()   {now = {rows}, done = {rows}}: the pieces followed, and the last to stand
 --      a row   {id, kind, x, y, z, days, hours = {what = game hours}, takes, left, went = {job = times}, far, asks, tick}
 --      hours   parts     a part is short                    alarm   nobody, and the civilians are kept in
@@ -19,6 +24,7 @@
 --              nobody    all there, nobody at it, not asked asked   likewise, but asked first
 --              fetching  its builder is bringing the parts  going   the parts lie there, he does not stand by yet
 --              building  he stands by it
+--              a row of kind 'parts' tells such a time as a whole: bench_none (no job at any bench), bench_nobody, bench_worked
 --      takes, left   builders who took it, and who let it go unbuilt; went: what those did next; far: tiles from a taker by his
 --                    farthest part to the site
 
@@ -26,12 +32,20 @@ local U = reqscript('ai-util')
 
 KEY = 'ai-overseer/build-hours'
 DAY, HOUR = 1200, 50
+YOUNG = 60
 HOLD = 600                    -- ready and nobody at it so long: asked for
 ASKS = 4
 FOLLOW, WALLS, DONE = 40, 10, 12
 SAVE = 1200                   -- the record goes into the save so often, and whenever a piece stands or is asked for
 KINDS = {Bridge = true, Floodgate = true, Hatch = true, Lever = true, SiegeEngine = true, WeaponTrap = true, CageTrap = true,
          StoneFallTrap = true}
+
+-- buildingplan's word for a part -> the job that makes it (brain/planner_guard_first.py part_kinds)
+MAKES = {['^mechanism'] = 'ConstructMechanisms', ['^hatch'] = 'ConstructHatchCover', ['^trapcomp'] = 'MakeTrapComponent',
+         ['^bolt thrower part'] = 'ConstructBoltThrowerParts'}
+
+PART_JOB = {}
+for _, t in pairs(MAKES) do PART_JOB[t] = true end
 
 local function F() return reqscript('ai-feat-built') end
 local function D() return reqscript('ai-feat-donow') end
@@ -40,19 +54,24 @@ GAME = GAME or {}
 GAME.tick = function() return U.abs_tick() end
 GAME.halted = function() return reqscript('ai-status').is_halted() == true end
 GAME.alarm = function() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end
--- every building job of the fort: {{b = building, j = job}}
+GAME.age = function() return df.global.plotinfo.fortress_age * 10 // DAY end      -- days (the game counts it in tens of ticks)
+-- every building job of the fort: {{b = building, j = job}}, and the jobs that make parts: {job type = {jobs}}
 GAME.jobs = function()
-    local out, link = {}, df.global.world.jobs.list.next
+    local out, made, link = {}, {}, df.global.world.jobs.list.next
     while link do
         local j = link.item
         if j and j.job_type == df.job_type.ConstructBuilding then
             local b = dfhack.job.getHolder(j)
             if b then table.insert(out, {b = b, j = j}) end
+        elseif j then
+            local t = df.job_type[j.job_type]
+            if PART_JOB[t] then made[t] = made[t] or {} table.insert(made[t], j) end
         end
         link = link.next
     end
-    return out
+    return out, made
 end
+GAME.wants = function(b) return F().wants_of(b, require('plugins.buildingplan')) end
 GAME.kind = function(b) return F().kind_of(b) == 'Trap' and F().trap_of(b) or F().kind_of(b) end
 -- a door is the furniture of a hundred rooms: only one the gates' record has and no level's drawing
 GAME.gate_door = function(b) return F().own(b) and not F().level_piece(b) end
@@ -136,6 +155,44 @@ local function stands(r)
     return false
 end
 
+-- the parts this piece still wants, by the job that makes them
+function lacks(b, lack)
+    for _, w in ipairs(GAME.wants(b)) do
+        for word, t in pairs(MAKES) do
+            if w.left > 0 and w.thing:find(word) then lack[t] = (lack[t] or 0) + w.left end
+        end
+    end
+end
+
+-- The jobs that make what the guarding pieces lack, before other work; the time they lacked it, kept as one row. True: it is over
+function parts(d, lack, made, now, past)
+    local n, best, jobs = d.need, 'bench_none', {}
+    if next(lack) and not n then
+        if GAME.age() < YOUNG then return end
+        n = {id = 0, kind = 'parts', x = 0, y = 0, z = 0, t = now, h = {}}
+        d.need = n
+    end
+    if not n then return end
+    for t, k in pairs(lack) do
+        table.sort(made[t] or {}, function(p, q) return p.id < q.id end)
+        for i, j in ipairs(made[t] or {}) do
+            local w = GAME.worker(j)
+            if i <= k and not j.flags.suspend then table.insert(jobs, j) end
+            best = (w or best == 'bench_worked') and 'bench_worked' or 'bench_nobody'
+        end
+    end
+    -- (none short for one look: a trap taken off and placed again; the marks stay till it is sure)
+    if next(lack) then n.none = nil else n.none = n.none or now end
+    local over = n.none and now - n.none >= HOLD
+    if not n.none then n.h[best] = (n.h[best] or 0) + (n.t < now and past or 0) end
+    if (over or not n.none) and not GAME.halted() and D().is_on() then D().want('parts', jobs, {whole = true}) end
+    if not over then return end
+    n.tick, n.none, d.need = n.none, nil, nil
+    table.insert(d.done, n)
+    while #d.done > DONE do table.remove(d.done, 1) end
+    return true
+end
+
 function look(o)
     if not o.on then
         if S or next(U.site_get(KEY, {})) then S = nil; U.site_put(KEY, {}) end
@@ -151,7 +208,8 @@ function look(o)
     if type(c.burrow) == 'string' then c.burrow = nil end           -- (its reading failed: an error's text)
     local there, n, walls, ask, changed = {}, 0, 0, {}, false
     for _ in pairs(d.seen) do n = n + 1 end
-    for _, e in ipairs(GAME.jobs()) do
+    local lack, jobs, made = {}, GAME.jobs()
+    for _, e in ipairs(jobs) do
         local ok, err = pcall(function()
             local b, j = e.b, e.j
             local k = tostring(b.id)
@@ -169,6 +227,7 @@ function look(o)
             hands(r, b, j, w)
             local p = phase(b, j, w, c)
             r.h[p] = (r.h[p] or 0) + (r.t < now and past or 0)
+            if p == 'parts' and r.guard and o.parts then lacks(b, lack) end
             if p ~= 'nobody' then r.free = nil
             else
                 r.free = r.free or now
@@ -193,6 +252,7 @@ function look(o)
             end
         end
     end
+    if o.parts or d.need then changed = parts(d, o.parts and lack or {}, made or {}, now, past) or changed end
     if #ask > 0 and not GAME.halted() and D().is_on() then
         table.sort(ask, function(p, q) return p.r.free < q.r.free or p.r.free == q.r.free and p.r.id < q.r.id end)
         local jobs = {}

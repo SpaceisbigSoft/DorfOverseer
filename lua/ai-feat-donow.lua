@@ -35,6 +35,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     weapons = {rank = 4, days = 3},      -- the soldiers' weapons, armour and shields in a danger
     fallen  = {rank = 4.5, days = 1},    -- (0.110) one who can't walk and doesn't bleed, carried in (ai-wounded)
     guard   = {rank = 4.2, days = 14},   -- (0.114) a gate's piece, a lever, a trap, a siege engine with its parts there (ai-feat-finished guard)
+    parts   = {rank = 4.3, days = 3},    -- (0.115) the mechanism, cover or thrower part such a piece waits for, at its bench (ai-build-hours)
     moods   = {rank = 5, days = 7},      -- what a strange mood waits for
     shops   = {rank = 5, days = 14},     -- a workshop for the moods
     food    = {rank = 5.5, days = 7},    -- (0.109.1) meals and drink while short (f_orders): before the walls
@@ -182,7 +183,7 @@ local function settle_state(d, t, extra)
         for _, w in ipairs(rows) do
             local e = w.e
             local room = n < (w.r <= VITAL and vital or rest)
-            if room and e.c == 'guard' then
+            if room and (e.c == 'guard' or e.c == 'parts') then
                 room = guards < share
                 if room then guards = guards + 1 end
             end

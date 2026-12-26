@@ -474,4 +474,4 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.114) `brain/planner_fort_type.py` | (0.114) What kind of fort it is, told by its sliders |
 | (0.114) `tools/fort_types.py` | The six fort types side by side: soldiers, workers and leisure at 40, 80, 120 and 200 adults, by the planner's own rules |
 | (0.114) `tools/loop_sim.py` | A grown fort played for a year without a game (0.114) |
-| (0.115) `lua/ai-build-hours.lua` | where the days of a building go (journal `build_hours`), and what guards the fort asked for in the game half a day after its last part came (asked by ai-feat-finished every 300 frames; switch `finished_guard_at_once_on`); `tests/test_115_latebuild_hours.py` |
+| (0.115) `lua/ai-build-hours.lua` | where the days of a building go (journal `build_hours`), and what guards the fort asked for in the game half a day after its last part came (asked by ai-feat-finished every 300 frames; switch `finished_guard_at_once_on`), and the jobs that make their missing parts first at the bench (`finished_guard_parts_on`); `tests/test_115_latebuild_hours.py`, `_parts.py` |

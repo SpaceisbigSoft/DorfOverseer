@@ -101,9 +101,12 @@ def finished_rule(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal("finished_mode", {"type": "finished_mode", "on": True},
                                   "a level counts as finished when nothing in it is unbuilt (finished_on)", 6))
     once = guard_first.on(cfg) and cfg["finished_guard_at_once_on"] is not False
-    if x.get("mode") is True and isinstance(x.get("at_once"), bool) and x["at_once"] != once:      # (0.115)
-        proposals.append(Proposal("finished_mode", {"type": "finished_mode", "on": True, "at_once": once},
-                                  "what guards the fort is asked for in the game itself, as finished_guard_at_once_on says", 6))
+    want = {"at_once": once, "parts": guard_first.on(cfg) and cfg["finished_guard_parts_on"] is not False}
+    also = {k: v for k, v in want.items() if isinstance(x.get(k), bool)}      # (0.115; an older bridge has none of them)
+    if x.get("mode") is True and any(x[k] != v for k, v in also.items()):
+        proposals.append(Proposal("finished_mode", {"type": "finished_mode", "on": True, **also},
+                                  "what guards the fort, and its parts, are asked for in the game itself, as finished_guard_at_once_on "
+                                  "and finished_guard_parts_on say", 6))
     rows = s["_unbuilt"] = unbuilt(s)
     ext = ctx.memory.ext["finished"]
     mine = [r for r in rows if r["level_kind"] and r["level_kind"] != "well"]

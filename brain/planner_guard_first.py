@@ -29,6 +29,7 @@ CONFIG = {
     "finished_guard_on": True,
     "finished_guard_days": 1,            # ordered so long ago, its parts there, nobody at it
     "finished_guard_at_once_on": True,   # (0.115) asked for in the game itself half a day after its last part came (lua/ai-build-hours.lua)
+    "finished_guard_parts_on": True,     # (0.115) ...and the jobs that make its parts, from the day they stand at a bench, after the fort's first 60 days
     "finished_guard_again_days": 7,
     "finished_guard_tries": 4,           # then it is planner_built's (placed again at 28 days)
     "guard_first_cooldown_ticks": TICKS_PER_DAY,
@@ -171,7 +172,8 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
 
 WAITS = {"parts": "for a part", "nobody": "with nobody at it", "asked": "asked first and nobody at it", "alarm": "under the alarm",
          "kept": "past the near-gates burrow", "held": "its job held up", "fetching": "its parts being brought",
-         "going": "its builder on his way", "building": "being built"}
+         "going": "its builder on his way", "building": "being built",
+         "bench_none": "with no job for them at a bench", "bench_nobody": "with nobody at the bench", "bench_worked": "being made"}
 
 
 def hours_journal(x: dict, ext: dict) -> list:
@@ -188,7 +190,8 @@ def hours_journal(x: dict, ext: dict) -> list:
         left = _int(r.get("left")) or 0
         out.append({"kind": "build_hours", "id": r.get("id"), "what": r.get("kind"), "x": r.get("x"), "y": r.get("y"), "z": r.get("z"),
                     "days": r.get("days"), "hours": h, **{k: r[k] for k in ("takes", "left", "went", "far", "asks") if r.get(k)},
-                    "text": f"{r.get('kind')} built after {r.get('days')} days; hours: {text or 'under one'}"
+                    "text": ("what guards the fort lacked parts for" if r.get("kind") == "parts" else f"{r.get('kind')} built after")
+                            + f" {r.get('days')} days; hours: {text or 'under one'}"
                             + (f"; {left} builder(s) let it go ({', '.join(map(str, _d(r.get('went'))))})" if left else "")})
     if done:
         ext["hours_at"] = max(r["tick"] for r in done)
