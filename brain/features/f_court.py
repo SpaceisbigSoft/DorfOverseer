@@ -192,7 +192,9 @@ def _order(s: dict, cfg: dict, what: str, fine=None, token=None):
     if token:                                            # the material DF's demand names
         if not str(token).startswith("INORGANIC:"):
             return None
-        metal_ = str(token).split(":", 1)[1] in bars(s)
+        # (0.115, game 6: a rack of brass asked for four times as a stone one, for no bar of it lay in the fort)
+        name, gear = str(token).split(":", 1)[1], _d(_d(s.get("military")).get("gear"))
+        metal_ = name in bars(s) or name in _d(gear.get("bar_values"))
         ways = [w for w in ways if w.startswith("metal_" if metal_ else "stone_")]
     elif fine:
         return {"type": "work_order", "recipe": ways[-1], "amount": 1, "material": f"INORGANIC:{fine}"} if what != "Bed" else None
