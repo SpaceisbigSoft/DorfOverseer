@@ -630,7 +630,7 @@ def hint(memory, action: dict, s: dict, traits: dict, cfg: dict) -> dict | bool 
 # that kind and size asks for a run that holds it (run_max = need), or says False (the classic
 # way at once, no floor tried) when none can.
 
-SIZE_KEYS = ("rooms", "room_size", "tables", "beds", "cells", "size", "plots", "plot_w", "dormitory")
+SIZE_KEYS = ("rooms", "room_size", "tables", "beds", "cells", "size", "plots", "plot_w", "dormitory", "suites", "royal")
 RUN_TOP = 80                 # the bridge's highest run_max
 
 

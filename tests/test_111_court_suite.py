@@ -266,7 +266,7 @@ def _():
     art = [{"item_id": 77, "what": "Cabinet", "value": 9000}]
     s, m = lord(art=art), mem()
     a, _c = went(s, m, **OFF)
-    assert a["court_furnish"] == {"type": "court_furnish", "unit_id": 5, "what": "Cabinet", "room": "office", "artifact": 77}, a
+    assert a["court_furnish"] == {"type": "court_furnish", "unit_id": 5, "what": "Cabinet", "room": "office", "zone_id": 10, "artifact": 77}, a
     F.record(a["court_furnish"], {"ok": False}, m, F.abs_tick(s))
     assert "court_furnish" not in went(s, m, **OFF)[0]
     assert "court_furnish" not in went(lord(art=art), mem(), court_artifacts_on=False, **OFF)[0]

@@ -518,4 +518,5 @@ def _():
         assert "showhalls_release" not in r and ("showhalls_crew" in r) is want, (kw, r)
 
 
-finish()
+if __name__ == "__main__":
+    finish()

@@ -10,10 +10,12 @@ PART_VERSION = '0.110.0'
 --
 --   section show_halls    {halls = [{zone, kind, location, elevation, area, tiles, smooth, to_engrave, engraved, waiting,
 --                         rough, plain, value, df_value (a location's, as DF last reckoned it), statues, statues_pending, days}], unread, at = the hall in hand,
---                         crew = [{id, name, job, days}]}
+--                         crew = [{id, name, job, days}], rebound = how often one of them had lost the work (0.118),
+--                         waits = {jobs, taken, held, far}: the open marks of the hall in hand (0.118)}
 --                         kind: tavern, temple, dining (a hall nobody owns), guildhall, library
 --   action hall_work      {zone_id, step = smooth | engrave}: that hall's rock marked; it is the hall in hand from now on
---   action hall_crew      {want, days} | {want = 0}: so many kept to smoothing and engraving (and the sick) for `days`,
+--   action hall_crew      {want, days, first} | {want = 0}: first (0.118): the hall's next tiles, one for each of them, before
+--                         every other mark ("do now", ai-feat-donow class halls). So many kept to smoothing and engraving (and the sick) for `days`,
 --                         then let go by themselves; no soldier, noble, doctor, miner, nor the last who brews, plants, cooks, smelts or forges.
 --                         want = 0 with done = true: no hall in hand any more
 --   action dedicate_spare {deity_hf | religion}: one of two or more temples to every god given to this one: no digging
@@ -29,6 +31,7 @@ AREA_MIN = 20                         -- (a 3x3 dining room that has lost its ow
 KEY = 'ai-overseer/show-halls'        -- {at = zone id, crew = {ids, since = {}, own = {}, rest = {}, trades = {}, till}}
 KINDS = {INN_TAVERN = 'tavern', TEMPLE = 'temple', GUILDHALL = 'guildhall', LIBRARY = 'library'}
 
+REBOUND = REBOUND or 0                -- (0.118) how often one of the crew had to be given the work again, since the script was loaded
 READ = READ or {}                     -- zone id -> its last reading
 
 local function state()
@@ -74,6 +77,30 @@ GAME.areas = function() return ND().ai_areas() end
 GAME.tick = function() return U.abs_tick() end
 GAME.units = function() return U.citizens(false, true) end
 GAME.unit = function(id) return df.unit.find(id) end
+-- (0.118) the smoothing and engraving jobs in a hall and its walls: {{id, job, smooth, worked, held}}
+local ROCK_JOB = {SmoothWall = 's', SmoothFloor = 's', DetailWall = 'e', DetailFloor = 'e'}
+GAME.hall_jobs = function(at)
+    local z, out = df.building.find(at), {}
+    local link = z and df.global.world.jobs.list.next
+    while link do
+        local j = link.item
+        link = link.next
+        local k = j and ROCK_JOB[df.job_type[j.job_type]]
+        if k and j.pos.z == z.z and j.pos.x >= z.x1 - 1 and j.pos.x <= z.x2 + 1 and j.pos.y >= z.y1 - 1 and j.pos.y <= z.y2 + 1 then
+            table.insert(out, {id = j.id, job = j, smooth = k == 's', worked = dfhack.job.getWorker(j) ~= nil, held = j.flags.suspend})
+        end
+    end
+    return out
+end
+-- can this dwarf walk to the tile, or beside it (a wall)?
+GAME.reach = function(u, j)
+    local from = xyz2pos(dfhack.units.getPosition(u))
+    for dx = -1, 1 do for dy = -1, 1 do
+        if dfhack.maps.canWalkBetween(from, xyz2pos(j.pos.x + dx, j.pos.y + dy, j.pos.z)) then return true end
+    end end
+    return false
+end
+GAME.first = function(jobs) return reqscript('ai-feat-donow').want('halls', jobs, {whole = true}) end
 
 -- --- a hall read -----------------------------------------------------------------------
 
@@ -137,6 +164,22 @@ function hall_at()
     end
 end
 
+-- (0.118) What the open marks of the hall in hand wait for: game 7's tavern stood at 67 of 82 smooth tiles from day 173 to
+-- 238, 15 smoothing jobs open all the while. taken: a dwarf is at it; held: suspended; far: the crew can't walk there
+function waits(d)
+    local out, u = {jobs = 0, taken = 0, held = 0, far = 0}, GAME.unit(d.crew.ids[1] or -1)
+    for _, j in ipairs(GAME.hall_jobs(d.at)) do
+        out.jobs = out.jobs + 1
+        if j.worked then out.taken = out.taken + 1
+        elseif j.held then out.held = out.held + 1
+        elseif u then
+            local ok, can = pcall(GAME.reach, u, j.job)
+            if ok and not can then out.far = out.far + 1 end
+        end
+    end
+    return out
+end
+
 function section()
     local d, now, list = state(), GAME.tick(), halls()
     local due, there = {}, {}
@@ -176,6 +219,8 @@ function section()
             out.unread = out.unread + 1
         end
     end
+    out.rebound = REBOUND > 0 and REBOUND or nil
+    pcall(function() out.waits = d.at and waits(d) or nil end)
     for _, id in ipairs(d.crew.ids) do
         local u = GAME.unit(id)
         if u then
@@ -320,10 +365,13 @@ local function bind(u)
     end)
 end
 
--- has a new reckoning given him work back from a list he still stands on?
+-- has a new reckoning given him work back from a list he still stands on? (0.118) Or taken the two he is kept for: the lists of
+-- Stonecutters and Engravers stand on "everybody does this", and that is just what his mark ends (docs/dfhack-notes.md). So
+-- each reckoning of DF's after `bind` left him without any work until the crew was asked for again, three to six days later
 local function leaked(u)
     local ok, yes = pcall(function()
         if not u.flags4.only_do_assigned_jobs or u.status.labors[df.unit_labor.MINE] then return false end      -- (hall_crew lets him go)
+        for _, n in ipairs(CREW_LABORS) do if df.unit_labor[n] ~= nil and not has(u, n) then return true end end
         for l, on in ipairs(u.status.labors) do
             local name = type(l) == 'string' and l or df.unit_labor[l]
             if on and name and not CREW_KEEPS[name] then return true end
@@ -385,20 +433,62 @@ function hall_crew(a)
         table.insert(c.ids, u.id)
         c.since[tostring(u.id)], c.own[tostring(u.id)], c.trades[tostring(u.id)] = now, U.own_labors(u), trades_of(u)
     end
+    c.first = a.first == true or nil
     c.till = #c.ids > 0 and now + math.max(1, math.min(14, math.tointeger(a.days) or 7)) * DAY or nil
     if a.done then d.at = nil; pcall(function() reqscript('ai-feat-decor').changed() end) end
     if U.site_put(KEY, d) == false then return {ok = false, error = 'could not save the crew: nobody bound'} end   -- (no record, no mark)
     for _, g in ipairs(gone) do if g.u then pcall(let_go, g.u, g.own) end end
     for _, u in ipairs(keep) do pcall(bind, u) end
     for _, u in ipairs(new) do pcall(bind, u) end
+    pcall(hall_first, d)
     return out
+end
+
+-- (0.118) The hall's next tiles before every other mark. DF gives out the nearest: while the tavern stood still for weeks
+-- (game 7, days 154 to 200) the crew engraved the mayor's dining room and office, the 40 marks left beside the hall and what
+-- each new level brought. One tile for each of the crew that is at none, the rough ones first; one that nobody took in
+-- ASKED_DAYS goes to the end, so that a tile nobody can come to holds no other up.
+ASKED_DAYS = 2
+ASKED = ASKED or {}                   -- job id -> the tick it was first asked for
+FIRST = FIRST or false                -- something of ours may still be marked
+function hall_first(d)
+    local c = d.crew
+    if not (c.first and d.at and #c.ids > 0) then
+        if FIRST then FIRST = false; ASKED = {}; GAME.first({}) end
+        return 0
+    end
+    local now, n, open, seen = GAME.tick(), #c.ids, {}, {}
+    for _, j in ipairs(GAME.hall_jobs(d.at)) do
+        if j.worked then n = n - 1
+        elseif not j.held then
+            seen[j.id] = ASKED[j.id]
+            j.late = ASKED[j.id] ~= nil and now - ASKED[j.id] >= ASKED_DAYS * DAY
+            table.insert(open, j)
+        end
+    end
+    ASKED = seen
+    table.sort(open, function(a, b)
+        if a.late ~= b.late then return b.late end
+        if a.late and ASKED[a.id] ~= ASKED[b.id] then return ASKED[a.id] < ASKED[b.id] end
+        if a.smooth ~= b.smooth then return a.smooth end
+        return a.id < b.id
+    end)
+    local jobs = {}
+    for i = 1, math.min(math.max(0, n), #open) do
+        local j = open[i]
+        if j.late or not ASKED[j.id] then ASKED[j.id] = now end      -- (its turn again: from the front of the late ones to their end)
+        table.insert(jobs, j.job)
+    end
+    FIRST = true
+    GAME.first(jobs)
+    return #jobs
 end
 
 -- (the features' `ensure`, not the report) the brain silent past its days, or one of them drafted or hurt: let go
 function settle()
     local d = state()
     local c, now = d.crew, GAME.tick()
-    if #c.ids == 0 then return end
+    if #c.ids == 0 then pcall(hall_first, d) return end
     local over = not tonumber(c.till) or now >= c.till or c.till - now > 15 * DAY
     local ids, gone, dig = {}, {}, miners()
     for _, id in ipairs(c.ids) do
@@ -406,10 +496,10 @@ function settle()
         if dig[id] then table.insert(gone, {id = id})
         elseif u and able(u) and not over then
             table.insert(ids, id)
-            if leaked(u) then pcall(bind, u) end
+            if leaked(u) then REBOUND = REBOUND + 1; pcall(bind, u) end
         else table.insert(gone, {id = id, u = u, own = c.own[tostring(id)]}) end
     end
-    if #gone == 0 then return end
+    if #gone == 0 then pcall(hall_first, d) return end
     for _, g in ipairs(gone) do local k = tostring(g.id); c.since[k], c.own[k], c.trades[k] = nil, nil, nil end
     c.ids = ids
     if U.site_put(KEY, d) == false then return end
@@ -489,9 +579,9 @@ FEATURE = {
     dry_ok = {'hall_work', 'hall_crew', 'dedicate_spare'},
     sections = {show_halls = section},
     ensure = settle,
-    on_load = function() READ = {} end,
+    on_load = function() READ, ASKED, REBOUND = {}, {}, 0 end,
     on_unload = function(reason)
-        READ = {}
+        READ, ASKED, REBOUND = {}, {}, 0
         if reason == 'removed' then all_go() end
     end,
 }

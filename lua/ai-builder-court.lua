@@ -489,6 +489,21 @@ local function meeting_view(c, out)
     end
 end
 
+-- (0.118) A finished court whose wall or door is gone since: the scan, else nil. It was looked at once, before 'done', and
+-- called secured ever after. One step of it (place_garden_court) or its meeting area asked for on takes it back to 'secure'.
+local function court_breached(c)
+    if c.stage ~= 'done' or not c.secured then return nil end
+    local ok, sc = pcall(court_secure_scan, c)
+    return ok and not sc.secured and sc or nil
+end
+local function court_reopen(c)
+    c.stage, c.secured, c.stage_tick = 'secure', nil, now_tick()
+    c.secure_tries, c.secure_refused = nil, nil
+    local zn = c.zoned and court_zone(c) or nil
+    if zn then set_zone_on(zn, false) end
+    save_court(c)
+end
+
 -- The report's view (section garden_court): nil with no court.
 -- {stage, x, y, elevation, r, name, walls_planned, walls_left, planned,
 -- trees_left, beds, statues, seats, paths, blocks_needed, done}
@@ -512,12 +527,15 @@ function garden_court_status()
         and (out.stage_days or 0) >= COURT_WAIT_DAYS or nil
     -- (r9 c1) secured, the meeting area and its door
     out.done = (c.stage == 'done' or c.stage == 'plain') or nil
-    if c.stage == 'secure' then
-        local sc = court_secure_scan(c)
+    local br = court_breached(c)
+    if br then out.stage, out.done, out.breached = 'secure', nil, true end
+    if c.stage == 'secure' or br then
+        local sc = br or court_secure_scan(c)
         out.secure_planned, out.secure_missing = sc.planned, #sc.missing + (sc.door_missing and 1 or 0)
         out.secure_trees, out.secure_gap = #sc.trees, sc.gap or sc.way_in
     end
     meeting_view(c, out)
+    if br then out.secured = nil end
     return out
 end
 
@@ -554,6 +572,7 @@ function place_garden_court(dry_run, opts)
         return {ok = false, rejected = true, error = 'the garden court needs a plain name (letters, spaces, apostrophes; up to 40)'}
     end
     local c = court_data()
+    if c and not dry_run and court_breached(c) then court_reopen(c) end
     if c and c.stage == 'done' then
         return {ok = false, rejected = true, done = true, error = 'the garden court is finished'}
     end
@@ -764,6 +783,7 @@ function place_garden_court(dry_run, opts)
             end
             if not dry_run then
                 c.secure_tries = (c.secure_tries or 0) + 1
+                c.stage_tick = now_tick()      -- (0.118: new pieces, their own 30 days: after a long felling they had none)
                 record(c, cells, c.z)
                 save_court(c)
             end
@@ -793,6 +813,10 @@ function garden_court_meeting(dry_run, opts)
     if not c then return {ok = false, rejected = true, error = 'there is no garden court'} end
     if on and (not c.secured or c.plain) then
         return {ok = false, rejected = true, error = 'the garden court is not secured: its meeting area stays off'}
+    end
+    if on and court_breached(c) then
+        if not dry_run then court_reopen(c) end
+        return {ok = false, rejected = true, error = 'a wall or the door of the garden court is gone: its meeting area stays off until that is mended'}
     end
     local res = {ok = true, garden_court = true, on = on, x = c.x, y = c.y, elevation = ez(c.z),
                  dry_run = dry_run or nil}
