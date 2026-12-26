@@ -292,7 +292,8 @@ def _upgrade(s: dict, cfg: dict, rules_: dict, gear: dict, squads: list, by: dic
         return
     ns = [int(q.get("members") or 0) for q in squads if (q.get("members") or 0) > 0 and q.get("ai_uniform")
           and not is_ranged(q) and "|weapon:" not in str(q["ai_uniform"])]
-    if ns:
+    # (0.117) a squad still in leather gets its metal first: a War-hold ordered 8 axes for 8 armed men before one shield
+    if ns and not any("leather" in str(q.get("ai_uniform") or "").lower() for q in squads if (q.get("members") or 0) > 0):
         n = min(ns) - _spare_weapons(gear, rules_) - w["order"]
         if n > 0:
             w["missing"], w["target"] = n, max(w["target"], w["need"] + n)

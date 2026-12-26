@@ -322,6 +322,10 @@ def _picks_order(s: dict, cfg: dict, proposals: list) -> None:
     # (Enxah: 93 dwarves, 3 picks, 126 tiles waiting, no stone)
     want = min(cfg["picks_max"], max(3, citizens // cfg["picks_per_dwarves"])
                + int(lb.get("dig") or 0) // cfg["picks_per_backlog"])
+    # (0.117) no more than the AI lets mine (lua/ai-labor.lua miners_wanted: a third of the grown hands, 3 at least) and a spare
+    # one: game 7's new forts forged 52 picks, a bar and a fuel each, for 4 or 5 miners while the first soldiers had no greaves
+    if isinstance(lb.get("adults"), int) and cfg.get("picks_by_hands_on", True):
+        want = min(want, max(3, -(-lb["adults"] // 3)) + 1)
     have = int(lb["picks"]) + int(lb.get("soldier_picks") or 0)
     if have >= want or not _has_shop(_d(s.get("buildings")), "MetalsmithsForge"):
         return

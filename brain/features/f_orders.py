@@ -27,6 +27,7 @@ from __future__ import annotations
 import planner_armoury as armoury
 import planner_bench_crew as bench_crew
 import planner_bench_spread as bench_spread
+import planner_fuel_share as fuel_share
 import planner_order_hands as order_hands
 import planner_order_life as order_life
 import planner_stock_word as stock_word
@@ -71,6 +72,7 @@ CONFIG.update(order_hands.CONFIG)   # (0.110) no more luxury than there are hand
 CONFIG.update(bench_crew.CONFIG)    # (0.110) fixed smiths, masons, cooks, weavers; squads take turns at the benches
 CONFIG.update(armoury.CONFIG)       # (0.110) from ore to worn piece
 CONFIG.update(bench_spread.CONFIG)  # (0.113) one kind's work over all its benches
+CONFIG.update(fuel_share.CONFIG)    # (0.117) no more forge and smelter orders than fuel
 CONFIG.update(order_life.CONFIG)    # (0.110) each order from placed to ended
 CONFIG["orders_input_frees_on"] = True     # (0.113) order_effect.input_grown
 

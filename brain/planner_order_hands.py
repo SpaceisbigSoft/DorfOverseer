@@ -7,6 +7,9 @@ The jobs of the AI's orders that wait at a bench with nobody on them are counted
 `orders_hands_from` of them (and at least MIN_JOBS) no new luxury is ordered (crafts, jewellery, statues, gems: what
 orders_first never hurries), until they are under `orders_hands_to` and MIN_DAYS are over. Never a mood's, a noble's or a
 mandate's order (exempt in the order check), nor anything the fort lives by.
+(0.117) Trinkets and finery wait for `orders_trinkets_hands` civilians (once there, down to two fewer): in game 7's six new
+forts 15 of the 19 such orders placed with seven or eight of them were taken off: 6 after 29 to 83 days with 4 pieces of 20
+made at most, 9 because furniture, mechanisms or the well wanted their stone.
 `orders_hands_on` False: ordered as before.
 """
 
@@ -17,8 +20,10 @@ from planner_core_base import TICKS_PER_DAY, abs_tick
 from util import int_or_none as _int
 
 BOOK = "order_hands"
-CONFIG = {"orders_hands_on": True, "orders_hands_from": 0.6, "orders_hands_to": 0.3}
+CONFIG = {"orders_hands_on": True, "orders_hands_from": 0.6, "orders_hands_to": 0.3,
+          "orders_trinkets_hands": 9}       # (0.117) grown civilians before the first trinkets; 0: from the first day
 MIN_JOBS, MIN_DAYS = 8, 3
+TRINKETS = ("trinket_orders", "needs_finery")
 OLD_DAYS = 5                    # the plan's measure: jobs untaken so long, of all at the benches
 
 
@@ -59,7 +64,9 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
         since = b["since"] = now
     elif since is not None and share < float(_d(cfg).get("orders_hands_to", 0.3)) and now - since >= MIN_DAYS * TICKS_PER_DAY:
         since = b["since"] = None
-    s[BOOK] = state[BOOK] = {"waiting": wait, "hands": n, "share": round(share, 2), "luxury_waits": since is not None,
+    least = _int(_d(cfg).get("orders_trinkets_hands", CONFIG["orders_trinkets_hands"])) or 0
+    young = b["young"] = n < (least if b.get("young", True) else least - 2)
+    s[BOOK] = state[BOOK] = {"young": young,"waiting": wait, "hands": n, "share": round(share, 2), "luxury_waits": since is not None,
                                   "untaken_pct": round(100 * old / benched, 1) if benched else 0.0}
 
 
@@ -71,6 +78,9 @@ def luxury(recipe) -> bool:
 
 def hands_held(p, s: dict, memory, cfg: dict) -> str | None:
     d = _d(s.get(BOOK))
+    if on(cfg) and d.get("young") is True and p.rule in TRINKETS and luxury(p.action.get("recipe")):
+        return (f"{p.rule}: no {p.action.get('recipe')} order: {d.get('hands')} civilians can work, and the first beds, doors and "
+                "barrels want them all")
     from planner_trade_wide import for_sale             # (goods made for a caravan's agreement, mugs too)
     if not on(cfg) or d.get("luxury_waits") is not True or not (luxury(p.action.get("recipe")) or for_sale(p)):
         return None

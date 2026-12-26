@@ -464,6 +464,11 @@ def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | Non
     from planner_newfields import nothing_for
     if recipe in MEAL_RECIPES and nothing_for(s, recipe):      # (0.116) two such orders stood 50 days in a new fort
         return f"{p.rule}: no {recipe} order: no food in store that a cook may take"
+    from planner_fuel_share import share_held             # (0.117) one fuel a job: not twice the same
+    held_ = share_held(p, s, memory, cfg, extra)
+    if held_:
+        return held_
+    a = p.action
     if recipe == "prepare_lavish_meal" and p.rule != "food":
         # (0.107.1) cooked to be worth more: four of the worthier ingredients a meal (the bridge
         # counts them; 23 Dec: 2 to 6 in store, "needs unrotten cookable solid item" for 56 days)
