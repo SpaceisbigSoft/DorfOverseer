@@ -16,7 +16,8 @@
 --                              ground, till the fort's own area. true: it gets there; false: everywhere it can go was seen;
 --                              nil, why: more than MOST_SWIM tiles, or still being followed (SLICE seconds a look: a whole
 --                              cavern is tens of thousands of tiles). A "false" stands for KEEP ticks while the next is walked:
---                              a breach is known up to two such walks later. The caller takes only "true" from it.
+--                              a breach is known up to two such walks later. hot: magma is as good as water to it.
+--                              Not known at the end is no pass (scenario_defs swim_unread).
 --@ module = true
 
 MOST, KEEP = 30000, 1200
@@ -47,7 +48,7 @@ function GAME.shut(x, y, z)
     if pcall(function() assert(b:getType() == df.building_type.Trap) end) then return false end     -- (a lever, a plate, a trap)
     return true
 end
--- {shape, wet, occ, shut (of a Dynamic one)} or nil: not read (off the map: false)
+-- {shape, wet, full (7/7), magma, occ, shut (of a Dynamic one)} or nil: not read (off the map: false)
 function GAME.tile(x, y, z)
     if not dfhack.maps.isValidTilePos(x, y, z) then return false end
     local tt = dfhack.maps.getTileType(x, y, z)
@@ -56,7 +57,8 @@ function GAME.tile(x, y, z)
     local kind = df.tile_building_occ[occ.building]
     local shut
     if kind == 'Dynamic' then shut = GAME.shut(x, y, z) end
-    return {shape = df.tiletype_shape[df.tiletype.attrs[tt].shape], wet = des.flow_size > 0, occ = kind, shut = shut}
+    return {shape = df.tiletype_shape[df.tiletype.attrs[tt].shape], wet = des.flow_size > 0, full = des.flow_size >= 7,
+            magma = des.flow_size > 0 and (des.liquid_type == true or des.liquid_type == 1), occ = kind, shut = shut}
 end
 
 -- One that walks and swims, from a tile to the one above it (low, high: {x, y, z}, their tiles a, b): by a stair with its
@@ -70,9 +72,9 @@ end
 local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
 
 -- {inside = {[key]}, shores = {[walk area] = {x, y, z}}, built = {{x, y, z, occ, shut}}, whole, wet}
--- swim: it walks and swims; pause(): asked every SLICE_TILES tiles
-function flood(pos, air, home, swim, pause)
-    local out = {inside = {}, met = {}, shores = {}, built = {}, ends = {}, whole = true, wet = false, home = home}
+-- swim: it walks and swims; pause(): asked every SLICE_TILES tiles; hot: through magma too
+function flood(pos, air, home, swim, pause, hot)
+    local out = {inside = {}, met = {}, shores = {}, built = {}, ends = {}, whole = true, wet = false, home = home, from = GAME.group(pos.x, pos.y, pos.z)}
     local q, head = {{pos.x, pos.y, pos.z}}, 1
     out.inside[key(pos.x, pos.y, pos.z)] = true
     local past, most = {}, swim and MOST_SWIM or MOST        -- (tiles met and not gone into: not read again)
@@ -90,12 +92,13 @@ function flood(pos, air, home, swim, pause)
         local t = GAME.tile(x, y, z)
         if t == nil then out.whole = false return end
         if t == false then return end
-        if t.shape == 'WALL' then out.ends[k] = {x, y, z, t.shape} return end
+        -- (a fortification under water lets a swimmer through at 7/7 alone: the wiki, DF's bug 3327)
+        if t.shape == 'WALL' or t.shape == 'FORTIFICATION' and t.wet and not t.full then out.ends[k] = {x, y, z, t.shape} return end
         if t.occ and t.occ ~= 'None' then
             if not out.met[k] then out.met[k] = true; table.insert(out.built, {x = x, y = y, z = z, occ = t.occ, shut = t.shut, group = g}) end
             if t.occ == 'Dynamic' and t.shut == nil then out.whole = false return end
         end
-        if BLOCKS[t.occ] and not (t.occ == 'Dynamic' and t.shut == false) or not (t.wet or air or swim and (g > 0 or t.shape == 'RAMP_TOP')) then
+        if BLOCKS[t.occ] and not (t.occ == 'Dynamic' and t.shut == false) or not (t.wet and not (swim and t.magma and not hot) or air or swim and (g > 0 or t.shape == 'RAMP_TOP')) then
             out.ends[k] = {x, y, z, t.shape}
             if not air then out.ends[k][5] = t.wet end          -- (false too: it may be flooded later)
             return
@@ -163,8 +166,15 @@ function reach(id, pos, home, air)
     return false
 end
 
+-- is it still where this walk was: on a tile of it, or on a walk area it went over (it ends at the fort's own, short of the rest)
+local function within(d, pos)
+    if d.inside[key(pos.x, pos.y, pos.z)] then return true end
+    local g = GAME.group(pos.x, pos.y, pos.z)
+    return g ~= nil and g ~= 0 and (g == d.from or d.shores[g] ~= nil)
+end
+
 -- several beasts: each its own walk, kept from look to look. One not asked for in KEEP ticks makes room
-function swim_reach(id, pos, home)
+function swim_reach(id, pos, home, hot)
     local now, r = GAME.now(), SWUM[id]
     if not r or r.home ~= home or now < r.at then
         local n = 0
@@ -177,16 +187,18 @@ function swim_reach(id, pos, home)
     end
     r.asked = now
     local d = r.done
-    if d and (not d.inside[key(pos.x, pos.y, pos.z)] or changed({shores = d.shores, built = d.built, ends = {}})) then r.done, r.run, d = nil, nil, nil end
+    if d and (not within(d, pos) or changed({shores = d.shores, built = d.built, ends = {}})) then r.done, r.run, d = nil, nil, nil end
     if not (d and now - r.at < KEEP) then
         if not r.run then
             local from = {x = pos.x, y = pos.y, z = pos.z}
-            r.run, r.began = coroutine.create(function() return flood(from, false, home, true, coroutine.yield) end), now
+            r.run, r.began = coroutine.create(function() return flood(from, false, home, true, coroutine.yield, hot) end), now
         end
         local t0 = os.clock()
         repeat
             local ok, v = coroutine.resume(r.run)
             if not ok then r.run = nil; return nil, tostring(v):sub(1, 100) end
+            -- (set down elsewhere while it was followed: this is of the place it left)
+            if coroutine.status(r.run) == 'dead' and not within(v, pos) then r.run = nil break end
             if coroutine.status(r.run) == 'dead' then r.done, r.at, r.run, d = v, r.began, nil, v end
         until not r.run or os.clock() - t0 >= SLICE
     end

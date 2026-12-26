@@ -4,7 +4,8 @@
 -- reason to seal (only one that flies, or whose own tile is on the dwarves' walk, was), and the seal's watcher passed it
 -- over, with the main stair two steps from the lake's shore. One step on land and it read true. So its water is followed
 -- to the shore: one of the dwarves' walk areas there is as good as standing on it.
--- One that stands on land across the water reads false as before, until it is in the water.
+-- One that stands on dry land across the water reads false as before, until it is in the water (shallow water has a walk area
+-- of its own and is followed too).
 --
 --   swims(u)          the caste swims by nature or breathes water, and can live on land (df-structures caste_raw_flags:
 --                     CAN_SWIM_INNATE, CAN_BREATHE_WATER; not CANNOT_BREATHE_AIR, IMMOBILE_LAND). A learned swimmer
@@ -16,7 +17,8 @@
 --@ module = true
 
 MOST = 1500               -- tiles of water followed, the nearest first
-KEEP = 300                -- ticks a look is kept: the shore found is asked anew each time
+KEEP = 300                -- ticks a shore found is kept: its walk area is asked anew each time
+KEEP_NONE = 100           -- (0.116, fourth round) none found: so long, while it stays in the water that was followed
 SEEN = SEEN or {}
 OPEN_BELOW = {EMPTY = true, RAMP_TOP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
 
@@ -51,17 +53,22 @@ function GAME.tile(x, y, z)
         -- (a lever, a pressure plate, a trap: Dynamic too, and nothing to shut. A bridge never is: Floored when down, Impassable when up)
         if shut and pcall(function() assert(b:getType() == df.building_type.Trap) end) then shut = false end
     end
-    return {shape = df.tiletype_shape[df.tiletype.attrs[tt].shape], wet = des.flow_size > 0 and des.liquid_type ~= true and des.liquid_type ~= 1, shut = shut, floored = kind == 'Floored'}
+    return {shape = df.tiletype_shape[df.tiletype.attrs[tt].shape], wet = des.flow_size > 0 and des.liquid_type ~= true and des.liquid_type ~= 1, full = des.flow_size >= 7, shut = shut, floored = kind == 'Floored'}
 end
+
+-- what swims goes through a fortification under water, at 7/7 alone (the wiki, Fortification; DF's bug 3327): 6/7 is a wall
+function slit(t) return t.shape == 'FORTIFICATION' and not t.full end
+-- it lives in magma: magma is as good as water to it
+function hot(u) return GAME.flag(u, 'FIREIMMUNE_SUPER') end
 
 function swims(u)
     return (GAME.flag(u, 'CAN_SWIM_INNATE') or GAME.flag(u, 'CAN_BREATHE_WATER'))
         and not GAME.flag(u, 'CANNOT_BREATHE_AIR') and not GAME.flag(u, 'IMMOBILE_LAND')
 end
 
--- {spot = the shore found, whole = the water was followed to its end}
+-- {spot = the shore found, whole = the water was followed to its end, inside = the tiles of it}
 function follow(pos, groups)
-    local seen, q, head, whole = {}, {}, 1, true
+    local seen, q, head, whole, inside = {}, {}, 1, true, {}
     local function at(x, y, z)
         local k = (z * 4096 + y) * 4096 + x
         if seen[k] then return nil end
@@ -69,7 +76,7 @@ function follow(pos, groups)
         local g = GAME.group(x, y, z)
         if g and groups[g] then return {x = x, y = y, z = z} end
         local t = GAME.tile(x, y, z)
-        if t and t.wet and t.shape ~= 'WALL' and not t.shut then q[#q + 1] = {x, y, z, t} end
+        if t and t.wet and t.shape ~= 'WALL' and not slit(t) and not t.shut then q[#q + 1], inside[k] = {x, y, z, t}, true end
     end
     local hit = at(pos.x, pos.y, pos.z)
     if hit then return {spot = hit} end
@@ -87,7 +94,7 @@ function follow(pos, groups)
         hit = up and at(x, y, z + 1) or OPEN_BELOW[t.shape] and not t.floored and at(x, y, z - 1)
         if hit then return {spot = hit} end
     end
-    return {whole = whole}
+    return {whole = whole, inside = inside}
 end
 
 function lands(u, groups)
@@ -97,8 +104,9 @@ function lands(u, groups)
         local t = GAME.tile(p.x, p.y, p.z)
         if not (t and t.wet) then SEEN[u.id] = nil return nil end
         local now, r = GAME.now(), SEEN[u.id]
-        local fresh = r and now >= r.at and now - r.at < KEEP
-        if fresh and r.spot then fresh = groups[GAME.group(r.spot.x, r.spot.y, r.spot.z)] == true end
+        local fresh = r and now >= r.at and now - r.at < (r.spot and KEEP or KEEP_NONE)
+        if fresh and r.spot then fresh = groups[GAME.group(r.spot.x, r.spot.y, r.spot.z)] == true
+        elseif fresh then fresh = r.inside[(p.z * 4096 + p.y) * 4096 + p.x] == true end
         if not fresh then
             r = follow(p, groups)
             r.at = now
@@ -112,9 +120,10 @@ function lands(u, groups)
     return nil
 end
 
--- What the report asks: the unit's own walk area, or a shore of its water. No small wildlife: the rivers are full of it
+-- What the report asks: the unit's own walk area, or a shore of its water (it may stand in the shallows of another bank, on
+-- that bank's walk area). No small wildlife: the rivers are full of it
 function reaches(u, g, groups, great)
-    if g ~= 0 then return groups[g] == true end
+    if groups[g] == true then return true end
     if not great and dfhack.units.isAnimal(u) and not dfhack.units.isGreatDanger(u) then return false end
     return lands(u, groups) == true
 end

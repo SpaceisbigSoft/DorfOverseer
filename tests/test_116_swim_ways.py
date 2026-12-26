@@ -195,7 +195,8 @@ def _():
     n = w.reads
     assert s.reaches(u, 0, g, False) is False and w.reads == n
     assert s.reaches(u, 0, g, True) is True
-    assert s.reaches(u, 7, g, True) is False
+    dry = beast(w, 1, 2, 2)                                # (0.116, fourth round: on dry land across it; the shallows are followed)
+    assert s.reaches(dry, 7, g, True) is False
 
 
 @test("the seal's own watch: a great beast in the lake by the fort's stair calls for the seal; across a wall it does not")
@@ -227,9 +228,9 @@ def _():
         load(part)()
         return REPORT_PART_LOCALS.on_foot_or_afloat""", part)
     g = lua.execute("return {[1] = true}")
-    assert ask(None, 1, g) is True and ask(None, 7, g) is False and ask(None, 0, g) is True
+    assert ask(None, 1, g) is True and ask(None, 7, g) is True and ask(None, 0, g) is True
     lua.globals().SHORE = False
-    assert ask(None, 0, g) is False
+    assert ask(None, 0, g) is False and ask(None, 7, g) is False and ask(None, 1, g) is True
     lua.globals().SHORE = None
     assert ask(None, 0, g) is False
     world_src = (LUA / "ai-bridge-report-world.lua").read_text(encoding="utf-8")

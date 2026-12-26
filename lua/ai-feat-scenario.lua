@@ -192,9 +192,12 @@ local function unit_row(id, ig)
             local ok, r, no = pcall(function() return reqscript('ai-scenario-reach').reach(id, row.pos, ig, try(function() return u.enemy.caste_flags.FLIER end) == true) end)
             if ok then row.reach, row.unread = r, no else row.unread = tostring(r):sub(1, 120) end
         end
-        -- (0.116) one that swims may walk to a lake and come out on the fort's shore: only a way found counts, the rest is told
-        if row.reach == false and not row.citizen and try(function() return reqscript('ai-swim').swims(u) end) then
-            local ok, r, no = pcall(function() return reqscript('ai-scenario-reach').swim_reach(id, row.pos, ig) end)
+        -- (0.116) one that swims may walk to a lake and come out on the fort's shore: a way found counts at once; not known (a text)
+        -- is no pass at the end (scenario_defs swim_unread). One that flies was followed through water as well
+        if row.reach == false and not row.citizen and try(function() return u.enemy.caste_flags.FLIER end) ~= true
+                and try(function() return reqscript('ai-swim').swims(u) end) then
+            local hot = try(function() return reqscript('ai-swim').hot(u) end)
+            local ok, r, no = pcall(function() return reqscript('ai-scenario-reach').swim_reach(id, row.pos, ig, hot) end)
             if ok and r == true then row.reach, row.by_water = true, true
             else row.by_water = not ok and tostring(r):sub(1, 100) or no or false end
         end

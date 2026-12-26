@@ -102,6 +102,16 @@ def _():
 
 # --- the refuge --------------------------------------------------------------------------------------------------
 
+ARM = """local W = ...; local df = W.env.df
+    df.inv_item_role_type = df.inv_item_role_type or {}; df.inv_item_role_type.Weapon = 1
+    df.item_type = df.item_type or {}; df.item_type.WEAPON = 24
+    for _, m in ipairs({select(2, ...)}) do
+        m.counters = m.counters or {}; m.counters.unconscious = 0
+        m.flags1 = m.flags1 or {}; m.flags1.on_ground = false
+        m.inventory = {{mode = 1, item = {getType = function() return 24 end}}}
+    end"""
+
+
 def shelter(drink, box=True):
     """The shelter drawn again as the seventh game had it: 99 counted with the soldiers, 46 who hide."""
     import test_society as TS
@@ -145,14 +155,14 @@ def judged(scene, now):
 
 @test("the seventh game's second go: 41 of 46 in, then 1 with the beast inside: a fail that says who drew them out, not void; never most in: void")
 def _():
-    s = {"kind": "refuge", "sent_at": 100, "inside_at": 1900, "gone_at": 6700, "taken_off": True, "inside": 1, "hiders": 45, "hid": 38,
+    s = {"kind": "refuge", "sent_at": 100, "inside_at": 1900, "gone_at": 6700, "taken_off": True, "inside": 0, "inside_gone": 1, "hiders": 45, "hiders_gone": 45, "hid": 38,
          "waited": 2400, "near_ticks": 0, "in_most": 41, "in_most_of": 46, "in_most_at": 2500, "wide_at": 2600, "wide": 9358, "late": {"no job": 10, "Rest": 1}}
     got = judged(s, 6800)
     assert got[0] == "fail" and "41 of 46" in got[1][0] and "9358 tiles on day 2.17" in got[1][0], got
     got = judged({k: v for k, v in s.items() if k not in ("wide_at", "wide")} | {"left_at": 3000}, 6800)
     assert got[0] == "fail" and "the shelter no more on day 2.5" in got[1][0], got
     assert judged({**s, "in_most": 20}, 6800)[0] == "void"
-    assert judged({**s, "inside": 40}, 6800)[0] == "void", "still in: the stragglers' affair as before"
+    assert judged({**s, "inside_gone": 40}, 6800)[0] == "void", "still in: the stragglers' affair as before"
 
 
 @test("(lua) the scene writes down the most who were in, and the shelter drawn wider than the hall")
@@ -181,6 +191,7 @@ def _():
     men, near = [s.g.men[i] for i in (5, 6, 7, 8)], []
     for m in men:
         m.military.squad_id = 5
+    s.g.lua.execute(ARM, s.W, *men)
     M["about"](men)
     for _i in range(200):
         s.W.run(25)

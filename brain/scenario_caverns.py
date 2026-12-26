@@ -161,6 +161,8 @@ def _wayshut(tr, rule: dict, final: bool):
         return "void", ["whether the beast can walk into the fort could not be read at the end"]
     if not tr.sealed_now():
         return "fail", ["the way is shut, but the beast can walk into the fort by another"]
+    if tr.swim_unread():
+        return "void", ["whether the beast can swim into the fort is not known: " + "; ".join(tr.swim_unread())]
     return "pass", [f"the way was shut on day {got['shut_at']} and stayed shut, nobody beyond it, no other way in"]
 
 

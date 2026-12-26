@@ -517,8 +517,8 @@ function get_others_on_map()
                 -- false means "probably can't WALK to them": DF's walk groups
                 -- ignore climbing, swimming and building destroyers, and only
                 -- update while the game is unpaused. Not a guarantee of safety.
-                local reach = nil
-                if group ~= 0 or on_foot_or_afloat(u, 0, cit_groups) then reach = group == 0 or cit_groups[group] == true end
+                local reach = on_foot_or_afloat(u, group, cit_groups)
+                if group == 0 and not reach then reach = nil end
                 local flier = can_fly(u)
                 local dist, dz = nearest(pos, cit_pos)
                 if reach then

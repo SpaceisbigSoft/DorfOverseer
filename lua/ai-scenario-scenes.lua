@@ -554,11 +554,21 @@ local function nearest(p, folk, ease)
     for _, c in ipairs(folk) do d = math.min(d, dist(p, c) + (c.armed and ease or 0)) end
     return d
 end
+-- (0.116, fourth round) one who can meet it: in a squad, awake, on his feet, a weapon in his hand. Any other is as a civilian
+local function ready(u)
+    return u.military.squad_id ~= -1 and try(function()
+        if u.counters.unconscious > 0 or u.flags1.on_ground then return false end
+        for _, it in ipairs(u.inventory) do
+            if it.mode == df.inv_item_role_type.Weapon and it.item:getType() == df.item_type.WEAPON then return true end
+        end
+        return false
+    end) == true
+end
 local function out_of(box, T)
     local folk, kept = {}, try(T.kept_now) or {}
     for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
         local p = at(u)
-        p.armed = u.military.squad_id ~= -1
+        p.armed = ready(u)
         if not kept[u.id] and not in_box(box, p) then table.insert(folk, p) end
     end
     return folk
@@ -684,6 +694,9 @@ local function late(box)
     return n
 end
 
+-- (0.116, fourth round) with the beast gone the refuge empties: who was in is judged as it was then
+local function gone(s, t) s.gone_at, s.inside_gone, s.hiders_gone = t, s.inside, s.hiders end
+
 function look_refuge(run, s)
     local t = now()
     local dt = t - (run.looked or run.start)
@@ -704,7 +717,7 @@ function look_refuge(run, s)
         end
     end
     local foe = beast_now(run, s)
-    if not foe then s.gone_at, s.killed = t, true return end
+    if not foe then gone(s, t); s.killed = true return end
     if s.sent_at and not s.inside_at then
         local n = s.hiders or 0
         if box and (s.inside or 0) >= 0.8 * n and n > 0 or t - s.sent_at >= HIDE_MAX then
@@ -722,7 +735,8 @@ function look_refuge(run, s)
         fed(run, s)
         if s.up_at and t - s.up_at >= KEEP or not s.up_at and t - s.inside_at >= UP_MAX + (s.waited or 0) then
             vanish(foe)
-            s.gone_at, s.taken_off = t, true
+            gone(s, t)
+            s.taken_off = true
             return
         end
     end

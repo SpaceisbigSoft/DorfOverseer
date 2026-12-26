@@ -98,7 +98,7 @@ def _():
     assert not told.get("error") and min(near) >= 12 and not close and t["waited"] > 1200 and "pressed_at" not in t, (t, min(near))
     got = judged(t)
     assert got[0] == "void" and "7 of 8" in got[1][0], got
-    assert judged({**t, "inside": 8})[0] == "fail", "all were in: it had its other reason"
+    assert judged({**t, "inside_gone": 8})[0] == "fail", "all were in: it had its other reason"
 
 
 @test("refuge: they walk on: it is set down then, and the bridge has its whole time from there; one who comes near later: it goes")
