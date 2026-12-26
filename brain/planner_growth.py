@@ -464,7 +464,9 @@ def first_basics(s: dict, cfg: dict, memory, rooms_share: float | None = None) -
         return False
     if {"stocks", "buildings", "dwarves"} & set(_d(s.get("_errors"))):
         return False
-    citizens = max(1, int(_d(s.get("dwarves")).get("total") or 0))
+    citizens = int(_d(s.get("dwarves")).get("total") or 0)
+    if citizens < 1:                            # (not told: no fort of one)
+        return False
     b = _d(s.get("buildings"))
     zones, homes, need = _d(b.get("zones")), int(_d(b.get("other")).get("Bed") or 0), citizens
     if rooms_share is not None:                 # (a room has its zone from the day its level is dug, weeks before the bed)
