@@ -104,7 +104,7 @@ def _():
       "halls only without a tavern; a burrow filled by the older rule is filled again; the status says where")
 def _():
     src = split_src("ai-society-burrows.lua")
-    body = src[src.index("function fill_recreation(burrow)"):]
+    body = src[src.index("function fill_recreation(burrow"):]
     body = body[:body.index("\nend\n")]
     assert "rec_gathering(locs)" in body, body
     assert "e.kind == 'HOSPITAL' or not tav or e.id == tav or e.id == tem" in body

@@ -119,7 +119,7 @@ def record(a: dict, r: dict, memory, now: int) -> None:
         return
     if a.get("type") == "mind_quiet" and a.get("release") is not True:
         who, kind = [a.get("unit_id")], "quiet"
-    elif a.get("type") == "stress_release":
+    elif a.get("type") in ("stress_release", "captain_relief"):
         who, kind = [a.get("unit_id")], "out"
         if a.get("stuck"):
             book["sent"] = now
