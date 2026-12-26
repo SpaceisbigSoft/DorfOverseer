@@ -168,9 +168,11 @@ function look(S, now, c)
     B.unread = not map or nil
     if not map then return end                           -- (no map of the inside: nothing is known, nothing ended)
     local inside, ids, deep, first = {}, {}, {}, nil
+    local okw, WAY = pcall(reqscript, 'ai-siege-way')      -- (0.114: before its raised bridge nobody is in the fort)
     for _, id in ipairs(B.list) do
         local u = df.unit.find(id)
-        if u and c.invader(u) and not is('isHidden', u) and map[G.key(u.pos.x, u.pos.y, u.pos.z)] then
+        if u and c.invader(u) and not is('isHidden', u) and map[G.key(u.pos.x, u.pos.y, u.pos.z)]
+                and not (okw and WAY.between(u.pos.x, u.pos.y, u.pos.z)) then
             inside[id] = true
             table.insert(ids, id)
             first = first or u

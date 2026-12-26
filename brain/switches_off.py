@@ -24,7 +24,7 @@ OWN_LINE = ("fresh_start_early_on", "restart_backup_on")      # the keeper's, re
 
 KEY_ON = "switches_on"
 # built and tested, shut off as shipped until a game has shown them (the owner's word is asked elsewhere: not here)
-TRIAL = ("lurkers_no_civ_on", "water_reserve_on", "water_brook_on", "defence_refuge_on", "defence_line_on", "caverns_choke_on", "drop_on",
+TRIAL = ("lurkers_no_civ_on", "water_reserve_on", "water_brook_on", "defence_refuge_on", "defence_line_on", "defence_siegeway_on", "caverns_choke_on", "drop_on",
          "caverns_apart_on", "caverns_plug_wells_on", "caverns_cut_on", "caverns_cut_lids_on", "beast_waves_on", "magma_pit_on", "magma_forge_on", "mist_on", "grandplan_on", "orders_turns_work_on", "dryland_small_on", "pump_stack_on", "lone_builder_on")      # (0.111: docs/unseen.md says what shows each)
 
 APPLIED: list[str] = []

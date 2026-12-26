@@ -61,6 +61,7 @@ embark. Without a game: `python tools\first_years.py --state <first report> --ba
 | `defence_refuge_on` | people shut in or out | `refuge` | all in, the bridge up within 1.6 days, four in five drink and eat from its piles in four days, down within a day after, nobody cut off, twice |
 | the refuge's haul jobs (0.112) | piles that stay empty: 14 days, then a fail that names them | `refuge`; the bridge alone: `refuge_stocked`, its piles filled by hand | 2 drinks and a meal a head within a few days of `defence_refill` |
 | `defence_line_on` | the same | `line` | the same |
+| `defence_siegeway_on` (0.114; with `defence_line_on`) | the outer gate stands open in a siege: only a raised bridge between them and the fort | `siege_way`, on a fort whose hatch gate has room for a second line (B's has none: its stair is in the way) | the way opened only with the bridge up, no enemy past the bridge, shut again before the bridge came down, nobody of ours before it; and more of them in the traps than in `line` |
 | `water_reserve_on` | flood, a beast up the well | `reserve` (built, then a breaker of buildings in its lake, then let down to 2/7), `reserve_beasts` | `reserve`, `reserve_beasts` and `reserve_destroyer` passed |
 | `caverns_choke_on` | a squad beside a beast | `beast_choke` | the beast shot, nobody lost |
 | `drop_on` | the slab on dwarves | `beast_drop` | the beast killed by the fall |

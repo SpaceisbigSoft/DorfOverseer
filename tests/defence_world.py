@@ -151,6 +151,7 @@ end
 load_('ai-killzone', S.killzone)
 load_('ai-defence-audit', S.audit)
 load_('ai-defence-plans', S.plans)
+local SW = load_('ai-siege-way', S.way)
 local WK = load_('ai-defence-works', S.works)
 local BR = load_('ai-defence-breach', S.breach)
 mods['ai-shelter-plan'] = {current_pick = function() return W.pick end,
@@ -254,7 +255,29 @@ function W.dwarf(x, y, z) table.insert(W.folk, {pos = P(x, y, z), military = {sq
 function W.move(i, x, y, z) W.folk[i].pos = P(x, y, z) end
 function W.foe(x, y, z) W.dangers = x and {P(x, y, z)} or {} end
 W.siege, W.KZ = mods['ai-siege'], mods['ai-killzone']
-W.WK, W.BR, W.FE, W.G, W.A, W.PL = WK, BR, FE, G, mods['ai-defence-audit'], mods['ai-defence-plans']
+W.SW, W.WK, W.BR, W.FE, W.G, W.A, W.PL = SW, WK, BR, FE, G, mods['ai-defence-audit'], mods['ai-defence-plans']
+-- (0.114) the way left open in a siege: the hatch is W.gate, booked as shut while W.booked; W.foes: what stands about
+W.booked, W.halted, W.out = true, false, 0
+SW.GAME.halted = function() return W.halted end
+SW.GAME.tick = function() return W.tick end
+SW.GAME.booked = function() return W.booked end
+SW.GAME.outside = function() return W.out end
+SW.GAME.foes = function()
+    local o = {army = #W.dangers, ram = W.rams or 0, great = W.great or 0, inside = 0, front = 0}
+    for _, v in ipairs(W.dangers) do
+        if SW.between(v.x, v.y, v.z) then o.front = o.front + 1 elseif v.x >= 32 then o.inside = o.inside + 1 end
+    end
+    return o
+end
+SW.GAME.pieces = function() if W.gate == 'gone' then return {} end return {{g = {id = 77, kind = 'hatch'}, b = {id = 77}, mine = W.mine ~= false}} end
+SW.GAME.set = function(p, close)
+    if W.jam then return false end
+    W.gate = close and 'shut' or 'open'
+    W.sets = (W.sets or 0) + 1
+    W.changed()
+end
+G.piece_shut = function() return W.gate == 'shut' end
+function W.army(n, x) W.dangers = {} for i = 1, n do table.insert(W.dangers, P(x, 45 + i, 100)) end end
 return W
 """
 
@@ -275,7 +298,7 @@ class World:
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         src = {k: module_src(f"ai-{n}.lua") if k == "gates" else (ROOT / "lua" / f"ai-{n}.lua").read_text(encoding="utf-8")
                for k, n in (("gates", "gates"), ("killzone", "killzone"), ("audit", "defence-audit"), ("plans", "defence-plans"),
-                            ("works", "defence-works"), ("breach", "defence-breach"), ("feat", "feat-defence"))}
+                            ("works", "defence-works"), ("breach", "defence-breach"), ("feat", "feat-defence"), ("way", "siege-way"))}
         self.W = self.lua.execute(SIM, self.lua.table_from(src))
         for i in range(folk):
             self.W.dwarf(36 + i % 4, 46 + i // 4, 90)

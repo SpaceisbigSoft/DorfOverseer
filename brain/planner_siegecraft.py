@@ -87,8 +87,20 @@ def note(s: dict, memory, cfg: dict) -> None:
     from planner_siege_watch import invaders
     if on(cfg) and _spot(o) and invaders(s):
         m["wait"] = {k: o[k] for k in "xyz"}
+    elif cfg.get("defence_siegeway_on") is True and cfg.get("defence_line_on") is True and (w := behind_line(s, memory)):
+        m["wait"] = w                            # (0.114) not before the second line: there they would keep it down
     else:
         m.pop("wait", None)
+
+
+def behind_line(s: dict, memory) -> dict | None:
+    """(0.114 siegeway) The gate they come at has a second line that works: the first floor behind its bridge."""
+    from planner_defence import line_at
+    from planner_siege_watch import gate_they_come_at, invaders
+    rows = invaders(s)
+    e = gate_they_come_at(s, rows, memory)[0] if rows else None
+    b = _d(_d(line_at(s, e) if e else None).get("way")).get("behind")
+    return {k: b[k] for k in "xyz"} if _spot(b) and line_at(s, e).get("linked") is True else None
 
 
 def _note(s: dict, memory, cfg: dict) -> None:

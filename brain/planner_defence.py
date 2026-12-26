@@ -36,6 +36,7 @@ CONFIG = {
     "defence_line_on": False,           # 5.3
     "defence_line_min_citizens": 15,
     "defence_line_cooldown_ticks": 300,
+    "defence_siegeway_on": False,       # (0.114) in a siege one way open as far as its raised second line (lua/ai-siege-way.lua); needs defence_line_on
     "defence_archers_on": True,         # 5.4
     "defence_archers_min_citizens": 30,
     "defence_room_cooldown_ticks": 300,
@@ -53,7 +54,7 @@ CONFIG = {
     "defence_traps_days": 7,
     "defence_traps_cooldown_ticks": 3 * TICKS_PER_DAY,
 }
-SWITCHES = ("audit", "refuge", "line", "archers", "breach", "sneaks")
+SWITCHES = ("audit", "refuge", "line", "archers", "breach", "sneaks", "siegeway")
 SEASON = 84 * TICKS_PER_DAY
 WAIT_ASK = TICKS_PER_DAY               # a step under way is looked at again once a day
 
