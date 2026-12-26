@@ -95,6 +95,39 @@ def _bones(s: dict, cfg: dict) -> int:
     return 0 if left <= 0 else left if units is None or units <= stacks else units * left // stacks
 
 
+def spare_bones(s: dict, cfg: dict, left: int) -> int:
+    """(0.117) What select() may let an order of bone bolts take of `left` stacks over the moods' reserve. A mood takes whole
+    stacks, a job one bone. The seventh game (26 Dec, B's save): 91 bones in 6 stacks, 14 and 15 lots asked, "at most 1: the 6
+    bones kept"; nine orders of five bolts in 112 days."""
+    nd = _d(s.get("needs"))
+    stacks, units = _int(nd.get("bones")) or 0, _int(nd.get("bone_units"))
+    if left <= 0 or not on(cfg, "gear_bolt_supply_on") or units is None or units <= stacks or stacks <= 0:
+        return left
+    return max(left, units * min(left, stacks) // stacks)
+
+
+def fight_lack(s: dict, cfg: dict) -> str | None:
+    """(0.117) "" or how the bolts kept for a fight stand under half of what the armed archers carry; None: not to be told
+    (planner_bolts' old way). For planner_quiet: with 0.114's split the range's bolts come and go, and are no gap."""
+    rows = _rows(s, cfg)
+    if rows is None:
+        return None
+    g = _d(_d(s.get("military")).get("gear"))
+    # (every crossbow the fort has, as planner_military_squads counts them: a squad off duty holds none)
+    bows = [_int(g.get(k)) for k in ("ranged_armed", "crossbows_total")]
+    armed, want, kept, men = (None if bows == [None, None] else max(b or 0 for b in bows)), 0, 0, 0
+    for q in rows:                                   # (the oldest first: a new squad waits for its crossbows, not for bolts)
+        n = int(q["members"]) if armed is None else min(int(q["members"]), max(0, armed - men))
+        if n <= 0:
+            continue
+        a, f = q["ammo"], _fight(q, cfg) * n // int(q["members"])
+        men, want = men + n, want + f
+        kept += min(f, a["reserve_units"] if a["reserve"] > 0 else a["units"])
+    if kept * 2 >= want:
+        return ""
+    return f"{kept} bolts kept for a fight, {men} crossbow soldiers carry {want}"
+
+
 def candidates(s: dict, g: dict, cfg: dict, memory, members: int, shop: bool, wood: int, low: bool,
                moving: int) -> tuple | None:
     """(what to order, the best first; why one is left out; is it for the range?); None: planner_bolts' own way."""
