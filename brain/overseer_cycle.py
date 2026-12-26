@@ -283,7 +283,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         _ov.LAST_FORT.update(key=key, date=state.get("date"),     # (r5 p2) for the main loop's meeting lines
                              acting=autopilot and controls.get("halted") is not True)    # (0.109) the ruler's calls
         # (0.118) a dry run watching beside the autopilot leaves it the events: reading them empties the game's list
-        events = [] if not autopilot and lock_held(_ov.LOG_DIR) else bridge.events()
+        events = bridge.events() if autopilot or not lock_held(_ov.LOG_DIR) else []
         # (r5 p2) a ghost laid to rest is no death, whatever shape DF told it in:
         # a death told again (also after DF restarted: the memory keeps who was
         # told dead), of a ghost, or beside "put to rest"; the announcement is
@@ -493,8 +493,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         halted = controls.get("halted") is True
         decisions = _d(controls.get("decisions"))
         settings = _d(state["settings"])
-        # (0.118) none said (no section, or an empty one): the mode last read stands, as for a failed one below
-        mode = settings.get("mode") if settings.get("mode") in MODES else MODE_READ.get(key, "autopilot")
+        # (0.118) no section, or an empty one: the mode last read stands, as for a failed one below
+        mode = settings.get("mode") if settings.get("mode") in MODES else "autopilot" if raw_ else MODE_READ.get(key, "autopilot")
         unread = False
         if settings_failed:
             # (0.107.4) the settings didn't come this time: the mode last read stands (the empty

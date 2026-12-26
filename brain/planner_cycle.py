@@ -53,7 +53,7 @@ def note_gate_lever(s: dict, memory: Memory) -> None:
              if k in {str(g["id"]) for g in levers} and isinstance(v, int)}
     closed = None
     asked = getattr(memory, "gate_pull_asked", None)
-    if (isinstance(asked, int) and 0 <= abs_tick(s) - asked < GATE_PULL_SEEN_DAYS * TICKS_PER_DAY
+    if (isinstance(asked, int) and _d(s.get("date")) and 0 <= abs_tick(s) - asked < GATE_PULL_SEEN_DAYS * TICKS_PER_DAY
             and any(g.get("pending") and g.get("linked") and g["id"] not in watched for g in levers)):
         memory.gate_pull_asked = abs_tick(s)      # (0.118) its pull still waits for a dwarf: the days count from the pull
     for g in levers:
