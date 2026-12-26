@@ -201,7 +201,7 @@ def _():
     W.mods["ai-forestry"] = L.table_from({"CENSUS_SLICE_MS": 5})   # lower already: left
     U.report_begin(None)
     U.report_end()
-    assert U.HAZARD_SLICE_MS == 15 and W.mods["ai-cleanup"].BUDGET_MS == 24
+    assert U.HAZARD_SLICE_MS == 10 and W.mods["ai-cleanup"].BUDGET_MS == 24
     assert W.mods["ai-cavern-scan"].SCAN_MS == 1e9 and W.mods["ai-forestry"].CENSUS_SLICE_MS == 5
     # ai-util loaded again while the others stay (DFHack keeps its globals)
     L.execute("local src, env = ...; assert(load(src, 'ai-util', 't', env))()", UTIL_SRC, U)
@@ -209,7 +209,7 @@ def _():
     U.speed_set(False)
     U.report_begin(None)
     U.report_end()
-    assert U.HAZARD_SLICE_MS == 30 and W.mods["ai-cleanup"].BUDGET_MS == 40
+    assert U.HAZARD_SLICE_MS == 10 and W.mods["ai-cleanup"].BUDGET_MS == 40
 
 
 # --- the bridge's own readers ------------------------------------------------------------
