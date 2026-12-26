@@ -113,7 +113,8 @@ def spread_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     for kind, ws in benches(s).items():
         p = plan_kind(kind, ws, wait.get(kind, 0), ours)
         last = _d(asked.get(kind))
-        if p and not (last.get("max") == p[1] and 0 <= now - (_int(last.get("at")) or 0) < REST_DAYS * TICKS_PER_DAY):
+        same = p and last.get("max") == p[1] and last.get("shops", sorted(p[0])) == sorted(p[0])      # (other benches: another question)
+        if p and not (same and 0 <= now - (_int(last.get("at")) or 0) < REST_DAYS * TICKS_PER_DAY):
             due.append((-max(_jobs(w) for w in ws), kind, p))
     if due:                                         # the longest line first; the next kind the next time
         _n, kind, (ids, n, why) = min(due, key=lambda t: t[:2])
@@ -124,7 +125,7 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
     if memory is None or action.get("type") != "order_slots" or not action.get("spread") or action.get("dry_run"):
         return
     book = memory.ext.setdefault(RULE, {})
-    book.setdefault("asked", {})[str(action.get("kind"))] = {"at": now, "max": action.get("max")}
+    book.setdefault("asked", {})[str(action.get("kind"))] = {"at": now, "max": action.get("max"), "shops": sorted(_l(action.get("shops")))}
     if _d(reply).get("ok") is True:
         for i in _l(reply.get("set")):
             book.setdefault("slots", {})[str(i)] = reply.get("max")

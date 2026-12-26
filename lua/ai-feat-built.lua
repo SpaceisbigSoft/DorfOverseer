@@ -287,8 +287,14 @@ function turned_back(open_, now)
         if why and r.x then
             local best, far
             for _, o in ipairs(open_) do
-                local d = math.max(math.abs(o.b.centerx - r.x), math.abs(o.b.centery - r.y))
-                if d <= NEAR_BUILDER and math.abs(o.b.z - r.z) <= 1 and (not far or d < far) then best, far = o.rec, d end
+                -- from its edge, not its middle; one on another level only where none is near on his own
+                local d = math.max((o.b.x1 or o.b.centerx) - r.x, r.x - (o.b.x2 or o.b.centerx),
+                                   (o.b.y1 or o.b.centery) - r.y, r.y - (o.b.y2 or o.b.centery), 0)
+                local dz = math.abs(o.b.z - r.z)
+                if d <= NEAR_BUILDER and dz <= 1 then
+                    d = d + dz * (NEAR_BUILDER + 1)
+                    if not far or d < far then best, far = o.rec, d end
+                end
             end
             if best then any = true; best.back, best.why = (tonumber(best.back) or 0) + 1, why:gsub('[%.%s]+$', ''):sub(1, 40) end
         end

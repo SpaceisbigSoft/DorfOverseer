@@ -387,6 +387,20 @@ local function bin_state()
     return out
 end
 
+-- (0.113) The bin piles of a fort begun before 0.113 took from the full goods piles by link, and so never got an empty
+-- bin from anywhere else; three of them, and no better one was made. Those links come off, once in a fort's life: a
+-- link the player makes after it stays, and so does any from a pile of another kind.
+FREED_KEY = 'ai-overseer/bin-piles-freed'
+function free_bin_piles()
+    if store(FREED_KEY).done or reqscript('ai-status').is_halted() then return end
+    local n = 0
+    for _, id in ipairs(store(BINS_KEY)) do
+        local b = df.building.find(id)
+        if b and b:getType() == df.building_type.Stockpile then n = n + reqscript('ai-pile-links').unlink_pile(b, goods_pile) end
+    end
+    U.site_put(FREED_KEY, {done = true, links = n})
+end
+
 -- A small pile whose every tile takes a bin, near the fullest one: what is made from now on goes into its bins.
 -- (0.113) Not linked to the full ones: a linked pile takes its empty bins from its links alone, and those have none.
 function bin_pile(a)
@@ -557,4 +571,5 @@ FEATURE = {
                stores_bin_pile = acting(bin_pile), stores_cull = acting(cull)},
     dry_ok = {'stores_fields', 'stores_dress', 'stores_bin_pile', 'stores_cull'},
     sections = {stores_watch = report},
+    ensure = free_bin_piles,
 }

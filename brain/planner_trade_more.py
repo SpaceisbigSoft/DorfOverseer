@@ -48,8 +48,9 @@ def hauled_enough(memory, cfg: dict) -> int:
     if not _opt(cfg, "trademore_on") or memory is None:
         return 0
     here = [v for v in _ext(memory)["now"].values() if isinstance(v, dict) and not v.get("traded")]
-    n = _n(here[0].get("hauled_value")) if len(here) == 1 else 0
-    return n if n >= _n(_opt(cfg, "trademore_hauled")) else 0
+    # (two at once share the depot, and record() puts every load to one of them: so much for each, together)
+    n = sum(_n(v.get("hauled_value")) for v in here)
+    return n if here and n >= _n(_opt(cfg, "trademore_hauled")) * len(here) else 0
 
 
 # --- clothes to buy -----------------------------------------------------------------------

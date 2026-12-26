@@ -137,6 +137,9 @@ def note(s: dict, state: dict, memory, cfg: dict) -> list:
     rows, live, waiting, spent = _rows(s), b["open"], 0, {}
     for k, e in list(live.items()):
         if k not in rows:
+            if (_int(_d(e).get("at")) or 0) > now:      # (an older save: this order is not placed yet, so it never ended)
+                del live[k]
+                continue
             _end(_tally(memory), _d(e), now, memory)
             _rest(_tally(memory), _d(e), now, s, cfg)
             del live[k]

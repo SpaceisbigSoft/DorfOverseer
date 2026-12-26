@@ -250,7 +250,8 @@ local function spread_slots(a, n)
         if o.workshop_id ~= -1 then tied[o.id] = true end
     end
     local okh, h = pcall(function() return reqscript('ai-feat-donow').held() end)
-    if okh and type(h) == 'table' then held = h end
+    okh = okh and type(h) == 'table'
+    if okh then held = h end                       -- (not read: no job comes off, one waiting its turn there could be among them)
     local set, off = {}, 0
     for _, b in ipairs(todo) do
         table.insert(set, b.id)
@@ -259,7 +260,7 @@ local function spread_slots(a, n)
         for _, j in ipairs(b.jobs) do
             if j.order_id ~= -1 then
                 from = from + 1
-                if from > n and mine[tostring(j.order_id)] and not tied[j.order_id] and not dfhack.job.getWorker(j)
+                if okh and from > n and mine[tostring(j.order_id)] and not tied[j.order_id] and not dfhack.job.getWorker(j)
                         and not j.flags.suspend and not j.flags.do_now and not held[tostring(j.id)] and #j.items == 0 then
                     table.insert(lift, j)
                 end
@@ -269,7 +270,7 @@ local function spread_slots(a, n)
             if a.dry_run or pcall(dfhack.job.removeJob, j) then off = off + 1 end
         end
     end
-    return {ok = true, spread = true, set = set, max = n, lifted = off, dry_run = a.dry_run or nil}
+    return {ok = true, spread = true, set = set, max = n, lifted = off, held_unread = not okh or nil, dry_run = a.dry_run or nil}
 end
 
 function act_order_slots(a)
