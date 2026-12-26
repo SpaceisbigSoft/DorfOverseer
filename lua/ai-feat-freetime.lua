@@ -11,7 +11,7 @@ PART_VERSION = '0.110.0'
 --     (his need for a god rose: DF only lets it fall otherwise). `pray`: a soldier who badly misses prayer is not put in the
 --     tavern's corner, a burrow without a temple (`prays_first`); he waits for his free days.
 --     (0.116) others = {n, met, need}: the same tally of the soldiers off duty who badly missed something and got no free
---     days (no place left, `watch`). week.jobs = {leave|resting = {[job] = looks}}: the five they were at most.
+--     days (no place left, `watch`). week.jobs = {leave|resting = {[job] = looks}}: the five they were at most; (0.118) worker: the twelve.
 -- No burrow holds them: they go where they like, to any temple. Care of the hurt and the dead stays with them. A squad
 -- called to duty, an order, a halt or a brain that no longer asks ends it at once. Kept with the save.
 
@@ -360,7 +360,7 @@ local function look(d, now)
             for k, n in pairs(r) do table.insert(l, {k = k, n = n}) end
             table.sort(l, function(x, y) if x.n ~= y.n then return x.n > y.n end return x.k < y.k end)
             TOLD.jobs[g] = {}
-            for i = 1, math.min(5, #l) do TOLD.jobs[g][l[i].k] = l[i].n end
+            for i = 1, math.min(g == 'worker' and 12 or 5, #l) do TOLD.jobs[g][l[i].k] = l[i].n end
         end
         for g, n in pairs(LOOKS.prayed) do TOLD.prayer[g] = TOLD.prayer[g] or {men = 0, bad = 0, prayed = n} end    -- (nobody in it at the last look)
         LOOKS = nil
@@ -381,7 +381,7 @@ local function look(d, now)
                 local r = LOOKS.groups[g] or {n = 0}
                 LOOKS.groups[g] = r
                 r.n, r[k] = r.n + 1, (r[k] or 0) + 1
-                if (g == 'leave' or g == 'resting') and u.job.current_job then      -- (0.116) at work with no labour on: at what?
+                if (g == 'leave' or g == 'resting' or g == 'worker') and u.job.current_job then      -- (0.116) at work with no labour on: at what? (0.118) the workers too: what takes the hands
                     LOOKS.jobs = LOOKS.jobs or {}
                     local j, name = LOOKS.jobs[g] or {}, tostring(df.job_type[u.job.current_job.job_type])
                     LOOKS.jobs[g] = j

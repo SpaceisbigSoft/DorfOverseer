@@ -33,6 +33,7 @@ CONFIG = {
     "dig_crew_adults_first": 4,    # ...and grown hands wanted then, and for the first staircase
     "dig_crew_lower_days": 7,      # a smaller one is wanted so long before it shrinks
     "dig_crew_cooldown_ticks": 1200,
+    "dig_crew_harvest_on": True,   # (0.118) "everybody harvests" set to farmers only while it takes the crew off the digging
 }
 UNREAD_DAYS = 3                    # drink or meals not counted for so long: as if they were short
 STEPS = ((5, 2), (60, 3), (120, 4), (200, 5))
@@ -118,6 +119,16 @@ def crew_rule(s, ctx, proposals, notes) -> None:
                else "nothing is left to dig: the digging crew goes back to other work")
         proposals.append(Proposal(RULE, {"type": "dig_crew", "size": want}, why, 1 if hungry else 3))
         ext.pop("lower", None)
+    # (0.118) told apart from the size, for an older bridge has no such word
+    told, wish = _d(sec.get("harvest")).get("on"), ctx.cfg.get("dig_crew_harvest_on", True) is not False
+    if want and isinstance(told, bool):
+        mine = next((p for p in proposals if p.rule == RULE), None)
+        if mine is not None:
+            mine.action["harvest"] = wish
+        elif told != wish:
+            proposals.append(Proposal(RULE, {"type": "dig_crew", "size": want, "harvest": wish},
+                                      "the diggers stay at the digging while the farmers bring in the harvest" if wish
+                                      else "dig_crew_harvest_on is off: everybody harvests again", 4))
     # (0.109.1's rule for the kept miners: this step does it; with no crew yet those of old still go; (0.117) it would send
     # the one who digs on home as well)
     if known and was and (hungry or want):

@@ -624,6 +624,8 @@ end
 local function shrubs(c, limit, mark)
     if not c then return 0 end
     local n = 0
+    local oks, stand = pcall(gather_standing)        -- (0.118) a shrub whose job waits already isn't one more
+    local at = oks and type(stand) == 'table' and stand.at or {}
     local SHRUB = df.tiletype_shape.SHRUB
     local DEAD = df.tiletype_special and df.tiletype_special.DEAD
     for z = c.z - 3, c.z + 3 do
@@ -633,7 +635,7 @@ local function shrubs(c, limit, mark)
                 local attrs = tt and df.tiletype.attrs[tt]
                 if attrs and attrs.shape == SHRUB and (DEAD == nil or attrs.special ~= DEAD) then
                     local d, occ = dfhack.maps.getTileFlags(x, y, z)
-                    if d and not d.hidden and d.outside and d.dig == df.tile_dig_designation.No then
+                    if d and not d.hidden and d.outside and d.dig == df.tile_dig_designation.No and not at[x .. ',' .. y .. ',' .. z] then
                         n = n + 1
                         if mark then
                             d.dig = df.tile_dig_designation.Default
@@ -707,6 +709,7 @@ function survey()
     lap('designations')
     local c = centre()
     local out = {dig = dig, gather_marked = gather, jobs = {}, ms = ms}
+    pcall(function() local g = gather_standing() out.gather_jobs, out.gather_twice = g.n, #g.twice end)      -- (0.118, ai-labor-trim)
     local memo = {}
     for _, job in ipairs(JOB_ORDER) do out.jobs[job] = job_row(job, memo) end
     lap('jobs')

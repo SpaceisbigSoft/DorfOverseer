@@ -453,6 +453,8 @@ def short(a: dict) -> str:
         return "furnish citizens' rooms with pieces they like"
     if t == "remove_workshops":
         return f"take down extra {a.get('kind')} workshops"
+    if t == "trim_gathering" and a.get("twice"):
+        return "cancel the plant-gathering jobs a shrub has twice"
     if t == "trim_gathering":
         return f"cancel waiting plant-gathering jobs, keeping {a.get('keep')}"
     if t == "allow_stone":

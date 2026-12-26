@@ -24,6 +24,20 @@ PICK_METALS = ("COPPER", "BRONZE", "IRON", "STEEL")    # (0.105.35) a pick's met
 # GATHER_ZONES_DAYS game days or GATHER_ZONES_REAL_MINUTES real minutes (the longer)
 GATHER_ZONES_DAYS = 14
 GATHER_ZONES_REAL_MINUTES = 20
+GATHER_TWICE = 10                   # (0.118) so many second jobs on shrubs that have one before they are cancelled
+GATHER_STAND_DAYS = 14              # ...and jobs that stand so long without one fewer: other shrubs are marked beside them
+
+
+def gather_stands(memory, standing: int, now: int) -> bool:
+    """(0.118) Have the shrubs' jobs not become fewer for GATHER_STAND_DAYS (out of reach, or nobody goes)?"""
+    if memory is None:
+        return False
+    b = memory.ext.get("gather_once")
+    at = b.get("at") if isinstance(b, dict) else None
+    if not standing or not isinstance(at, int) or at > now or standing < int(b.get("n") or 0):
+        memory.ext["gather_once"] = {"n": standing, "at": now}
+        return False
+    return now - at >= GATHER_STAND_DAYS * TICKS_PER_DAY
 
 
 def gather_zones_only(memory, p, s: dict) -> int | None:
@@ -244,10 +258,20 @@ def _labor_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: list
                          f"(the game makes those again): looked at again in {zoned} day(s)")
         else:
             proposals.append(trim)
+    # (0.118) DF takes a shrub's mark off once its job is made, so the marks alone read 0 for ever and the same shrubs were
+    # marked anew each week: 1,210 jobs on some 110 shrubs in game 7's Monastery. The jobs count as marks, each shrub once
+    once = cfg.get("gather_once_on", True)
+    standing = int(lb.get("gather_marked") or 0) + (int(lb.get("gather_jobs") or 0) if once else 0)
+    stands = once and gather_stands(memory, standing, abs_tick(s))
+    if once and int(lb.get("gather_twice") or 0) >= GATHER_TWICE:
+        proposals.append(Proposal("gather_twice", {"type": "trim_gathering", "keep": 200, "twice": True},
+                                  f"{lb['gather_twice']} plant-gathering jobs are the second or later on the same shrub: "
+                                  "cancelled, each shrub keeps one", 4))
     # while food is short: shrubs gathered (a few at a time: a fort where
     # everybody gathers drops everything else for it), fish caught
     thirsty = drink_short(s, cfg)          # (0.99.6) wild plants and fruit to brew, and their seeds
-    if (hungry or thirsty) and (lb.get("shrubs") or 0) > 0 and (lb.get("gather_marked") or 0) < 5:
+    if (hungry or thirsty) and (lb.get("shrubs") or 0) > 0 and (lb.get("gather_marked") or 0) < 5 \
+            and (standing < max(20, min(100, citizens * 4)) // 4 or stands):
         n = max(20, min(100, citizens * 4, lb["shrubs"]))
         why = (f"only {food_per_dwarf(s):g} food a dwarf" + ("" if farms else " and no farm yet")
                if hungry else f"only {int(_d(s.get('stocks')).get('drink') or 0)} drink for {citizens} and "
@@ -255,7 +279,7 @@ def _labor_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: list
         proposals.append(Proposal("gather", {"type": "gather_plants", "count": n},
                                   why + f": gather {n} of the {lb['shrubs']} shrub(s) near the fort "
                                   "(food and drink, and seeds)", 2))
-    if (lb.get("gather_marked") or 0) > 0 or ((hungry or thirsty) and (lb.get("shrubs") or 0) > 0):
+    if standing > 0 or ((hungry or thirsty) and (lb.get("shrubs") or 0) > 0):
         want("gathering", gatherers(_traits(s) if isinstance(s.get("settings"), dict) else {}, small),
              "shrubs to gather")
     fishers = 0
@@ -327,7 +351,7 @@ def _labor_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: list
     # (0.105.119 item33) the labours with a rule of their own that wants nobody
     # now: no skilled dwarf is put on them either (A, 25 Nov 18:25: fishing
     # trimmed to 0 for want of water, 4 skilled fishers put back 17 s later)
-    gathering_wanted = (lb.get("gather_marked") or 0) > 0 or ((hungry or thirsty) and (lb.get("shrubs") or 0) > 0)
+    gathering_wanted = standing > 0 or ((hungry or thirsty) and (lb.get("shrubs") or 0) > 0)
     unwanted = {lab for lab, on in (("FISH", fishers > 0), ("HERBALIST", gathering_wanted), ("PLANT", farms))
                 if not on}
     _labor_waiting_rule(lb, citizens, cfg, proposals, drink_below_target(s, citizens, cfg, memory),   # (0.104.169)

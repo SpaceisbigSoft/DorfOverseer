@@ -228,6 +228,54 @@ local function zone_job(j, zones)
     return in_gather_zone(zones, j.pos.x, j.pos.y, j.pos.z)
 end
 
+-- (0.118) DF takes a shrub's mark off once it has made its job (DFHack's dig-now reads the jobs for the same reason), so
+-- a marked shrub looked unmarked and was marked again every week: in game 7 the Monastery had 1,210 gathering jobs on
+-- some 110 shrubs by the year's end (1,360 marks), the Hermit hold 702. What stands, a tile at a time, the fruit zones'
+-- apart: at = {["x,y,z"] = true}, n = shrubs with a job, twice = the second and later jobs of one, nobody at them.
+function gather_standing()
+    local out, one, zones = {at = {}, n = 0, twice = {}}, {}, nil
+    local GATHER, SHRUB = df.job_type.GatherPlants, df.tiletype_shape.SHRUB
+    local link = GATHER and df.global.world.jobs.list.next
+    while link do
+        local j = link.item
+        link = link.next
+        if j and j.job_type == GATHER then
+            local x, y, z = j.pos.x, j.pos.y, j.pos.z
+            local tt = dfhack.maps.getTileType(x, y, z)
+            local attrs = tt and df.tiletype.attrs[tt]
+            if attrs and attrs.shape == SHRUB then
+                local k = x .. ',' .. y .. ',' .. z
+                out.at[k] = true
+                zones = zones or gather_zones()
+                if not zone_job(j, zones) then
+                    if not one[k] then
+                        one[k], out.n = j, out.n + 1
+                    elseif not has_worker(j) then table.insert(out.twice, j)
+                    elseif not has_worker(one[k]) then
+                        table.insert(out.twice, one[k])
+                        one[k] = j
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- The second and later jobs of one shrub cancelled; the first stays, so nothing is gathered less.
+function gather_once(dry_run)
+    local twice = gather_standing().twice
+    if #twice == 0 then return {ok = false, rejected = true, error = 'no shrub has two gathering jobs'} end
+    if dry_run then return {ok = true, dry_run = true, cancel = #twice} end
+    local done = 0
+    for _, j in ipairs(twice) do
+        local ok, gone = pcall(dfhack.job.removeJob, j)
+        if ok and gone ~= false then done = done + 1 end
+    end
+    if done == 0 then return {ok = false, error = 'the game would not cancel the gathering jobs'} end
+    return {ok = true, cancelled = done, twice = true}
+end
+
 function trim_gathering(keep, dry_run)
     keep = math.max(0, keep or 20)
     local c = centre() or {x = 0, y = 0, z = 0}

@@ -397,6 +397,8 @@ def cook_train_due(s: dict, cfg: dict, memory=None) -> str:
         return "release"
     if pop <= 0 or pop > _c(cfg, "cook_train_max_citizens") or not _has_shop(_d(s.get("buildings")), "Kitchen"):
         return ""
+    if cook.get("unit") is not None and cook.get("crew") is True:
+        return "crew"           # (0.118) he digs, or stands at another bench: nobody would cook
     if cook.get("unit") is not None:
         if most > 0 and cook_stuck_days(s, memory) >= most:
             return "open"
@@ -410,7 +412,20 @@ def cook_train_due(s: dict, cfg: dict, memory=None) -> str:
     good = int(sup.get("good_meals") or 0)
     if wanting <= 0 or good / max(1, pop) >= _c(cfg, "good_meals_pd"):
         return ""
+    if cook.get("unit") is None and cfg.get("cook_lone_kitchen_on", True) and _lone_kitchen(s):
+        return ""
     return "train"
+
+
+def _lone_kitchen(s: dict) -> bool:
+    """(0.118) One kitchen, and no cook with no other work (the bench crew's): kept for one dwarf who hauls and digs as well it
+    stands still. 46 of the 50 spells of game 7 and the night of 24 Dec that ended so ended with a meal order untouched
+    for a week and more."""
+    shops = _d(s.get("order_desk")).get("workshops")
+    if not isinstance(shops, list):
+        return False
+    n = sum(1 for w in shops if _d(w).get("type") == "Kitchen" and _d(w).get("built") is True)
+    return n == 1 and not any(_d(m).get("trade") == "cook" for m in _l(_d(s.get("bench_crew")).get("members")))
 
 
 def _cook_rule(s: dict, cfg: dict, proposals: list, memory=None) -> None:
@@ -421,6 +436,10 @@ def _cook_rule(s: dict, cfg: dict, proposals: list, memory=None) -> None:
     if due == "release":
         proposals.append(Proposal("train_cook", {"type": "train_cook", "release": True},
                                   f"the fort has grown to {pop}: the kitchens open to every cook again", 5))
+    elif due == "crew":
+        proposals.append(Proposal("train_cook", {"type": "train_cook", "release": True},
+                                  f"the trainee cook {_d(_d(s.get('welfare')).get('cook')).get('name') or ''} is of a crew "
+                                  "with other work now: the kitchen opens to every cook again", 3))
     elif due == "open":
         proposals.append(Proposal("train_cook", {"type": "train_cook", "release": True, "stuck": True},
                                   f"a meal order has stood {cook_stuck_days(s, memory)} days at the kitchen only "

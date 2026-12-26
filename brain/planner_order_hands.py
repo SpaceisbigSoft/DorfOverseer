@@ -37,6 +37,26 @@ def hands(s: dict) -> int | None:
     return n if n is not None else _int(_d(s.get("labor")).get("adults"))
 
 
+def left_alone(s: dict, memory, now: int) -> dict:
+    """(0.118) {bench id: recipe} of the benches where a job of ours has stood OLD_DAYS and nobody is at any job there, and
+    how many benches hold our jobs. `untaken_pct` counts every job in line: a bench takes one dwarf, so five orders at one
+    bench read as four untaken however hard he works (game 7 and 8: 128 of 208 such jobs stood behind another)."""
+    busy = {w.get("id") for w in _l(_d(s.get("order_desk")).get("workshops"))
+            if any(_d(j).get("worker") is not None for j in _l(_d(w).get("job_list")))}
+    all_, left = set(busy), {}
+    for o in _l(s.get("orders")):
+        j = _d(_d(o).get("jobs"))
+        at = _int(j.get("at_id"))
+        if not _d(o).get("by_ai") or at is None:
+            continue
+        all_.add(at)
+        w = _d(_d(getattr(memory, "order_watch", None)).get(str(o.get("id"))))
+        since = max(_int(w.get("since")) or 0, _int(w.get("worked")) or 0)
+        if at not in busy and since and now - since >= OLD_DAYS * TICKS_PER_DAY:
+            left.setdefault(at, str(o.get("recipe") or o.get("job")))
+    return {"benches": len(all_), "left": left}
+
+
 def note(s: dict, state: dict, memory, cfg: dict) -> None:
     if memory is None:
         return
@@ -66,7 +86,9 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
         since = b["since"] = None
     least = _int(_d(cfg).get("orders_trinkets_hands", CONFIG["orders_trinkets_hands"])) or 0
     young = b["young"] = n < (least if b.get("young", True) else least - 2)
-    s[BOOK] = state[BOOK] = {"young": young,"waiting": wait, "hands": n, "share": round(share, 2), "luxury_waits": since is not None,
+    alone = left_alone(s, memory, now_)
+    s[BOOK] = state[BOOK] = {"benches": alone["benches"], "left": len(alone["left"]), "left_at": sorted(set(alone["left"].values()))[:6],
+                                  "young": young,"waiting": wait, "hands": n, "share": round(share, 2), "luxury_waits": since is not None,
                                   "untaken_pct": round(100 * old / benched, 1) if benched else 0.0}
 
 
