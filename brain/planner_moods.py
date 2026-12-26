@@ -1587,6 +1587,9 @@ def reserve_room(s: dict, cfg: dict) -> dict:
             for r in recipes:
                 if r not in out or have - want < out[r][0]:
                     out[r] = (have - want, f"the {have} {words} kept for strange moods (a reserve of {want})")
+            if k == "bones" and "bone_bolts" in out:       # (0.117) the reserve is stacks; a job takes one bone out of one
+                from planner_bolt_supply import spare_bones
+                out["bone_bolts"] = (spare_bones(s, cfg, have - want), out["bone_bolts"][1])
     from planner_clothes import quiver_leather
     if quiver_leather(s, cfg):         # (0.109) an archer's one quiver: 25 of 26 orders were held for the reserve
         out.pop("leather_quiver", None)

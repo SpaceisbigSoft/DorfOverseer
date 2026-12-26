@@ -34,6 +34,10 @@ def _bolts(s: dict, cfg: dict) -> str:
     g = _d(mil.get("gear"))
     if "bolts" not in g:
         return ""
+    from planner_bolt_supply import fight_lack        # (0.117) the range is supplied for itself, a few at a time: 0.109's
+    lack = fight_lack(s, cfg)                         # forts shot 1,300 lots away and stood at 61 to 241 of 400 to 500 all the while
+    if lack is not None:
+        return lack
     members = sum(int(q.get("members") or 0) for q in _l(mil.get("squads"))
                   if isinstance(q, dict) and "crossbow" in str(q.get("ai_uniform") or "").lower())
     if members <= 0:
@@ -73,11 +77,13 @@ def _books(s: dict, cfg: dict) -> str:
 
 
 TARGETS = (
-    {"id": "bolts", "rules": ("arms", "arms_bolts"), "check": _bolts},
+    {"id": "bolts", "rules": ("arms", "arms_bolts", "bolts"), "check": _bolts},
     # (0.109.1) f_gear renames bolts behind the forge's orders arms_bolts, f_homes and planner_clothes the clothes'
     # orders minds_cloth and homes_sew: the same work
+    # (0.117) 86 season reports of A, B, C, F: the barefoot are the soldiers whose uniform asks for boots the fort hasn't got, to a man
+    # or two. stores_dress puts them back in their own shoes; more shoes sewn never did
     # (item17) cloth is the shoes' supply chain: its orders are the comfort rule's work
-    {"id": "shoes", "rules": ("comfort", "cloth", "homes_sew", "minds_cloth"), "check": _shoes},
+    {"id": "shoes", "rules": ("comfort", "cloth", "homes_sew", "minds_cloth", "stores_dress"), "check": _shoes},
     # (item17) kiln (the quire's lye/ash) and staff (the scribes) act for books too, and
     # a library takes a season to fill: books has its own window (days, per target)
     {"id": "books", "rules": ("paper", "paper_press", "paper_shop", "paper_pile", "scholars", "kiln", "staff",
