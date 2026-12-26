@@ -97,7 +97,7 @@ function used(fired)
     for _, it in ipairs(other.TOY) do if counts(it) and it.flags.in_inventory and dfhack.items.getHolderUnit(it) then out.toys_used = out.toys_used + 1 end end
     for _, list in ipairs({'ARMOR', 'HELM', 'PANTS', 'GLOVES', 'SHOES'}) do
         for _, it in ipairs(other[list]) do
-            if counts(it) and it.flags.in_inventory and #it.improvements > 0 and is_dyed(it) then out.dyed_worn = out.dyed_worn + 1 end
+            if counts(it) and it.flags.in_inventory and #it.improvements > 0 and is_dyed(it) and dfhack.items.getHolderUnit(it) then out.dyed_worn = out.dyed_worn + 1 end
         end
     end
     return out

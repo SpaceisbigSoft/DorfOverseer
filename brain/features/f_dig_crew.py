@@ -92,7 +92,7 @@ def crew_rule(s, ctx, proposals, notes) -> None:
     want = size(s, ctx.cfg, was)
     if want is None:
         want = was
-    from dig_keepers import dig_fed, digs_on, stocks_read
+    from dig_keepers import FED, dig_fed, digs_on, stocks_read
     if stocks_read(s):
         ext.pop("unread", None)
     elif was and not 0 <= ctx.now - ext.setdefault("unread", ctx.now) < UNREAD_DAYS * TICKS_PER_DAY:
@@ -120,7 +120,10 @@ def crew_rule(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal(RULE, {"type": "dig_crew", "size": want}, why, 1 if hungry else 3))
         ext.pop("lower", None)
     # (0.118) told apart from the size, for an older bridge has no such word
-    told, wish = _d(sec.get("harvest")).get("on"), ctx.cfg.get("dig_crew_harvest_on", True) is not False
+    # (0.118b) not while drink or meals are short: a crew of one digs on then, and every other hand is wanted at the ripe fields;
+    # farmers alone again with half as much again in store, and an unread store changes nothing
+    told, on = _d(sec.get("harvest")).get("on"), ctx.cfg.get("dig_crew_harvest_on", True) is not False
+    wish = on and (dig_fed(s, ctx.cfg, 1.0 if told is True else FED) if stocks_read(s) else told is True)
     if want and isinstance(told, bool):
         mine = next((p for p in proposals if p.rule == RULE), None)
         if mine is not None:
@@ -128,6 +131,7 @@ def crew_rule(s, ctx, proposals, notes) -> None:
         elif told != wish:
             proposals.append(Proposal(RULE, {"type": "dig_crew", "size": want, "harvest": wish},
                                       "the diggers stay at the digging while the farmers bring in the harvest" if wish
+                                      else "drink or meals are short: everybody harvests again" if on
                                       else "dig_crew_harvest_on is off: everybody harvests again", 4))
     # (0.109.1's rule for the kept miners: this step does it; with no crew yet those of old still go; (0.117) it would send
     # the one who digs on home as well)

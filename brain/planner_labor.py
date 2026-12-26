@@ -34,7 +34,7 @@ def gather_stands(memory, standing: int, now: int) -> bool:
         return False
     b = memory.ext.get("gather_once")
     at = b.get("at") if isinstance(b, dict) else None
-    if not standing or not isinstance(at, int) or at > now or standing < int(b.get("n") or 0):
+    if not standing or not isinstance(at, int) or at > now or standing != b.get("n"):       # (0.118b: more too: new marks have their own fortnight)
         memory.ext["gather_once"] = {"n": standing, "at": now}
         return False
     return now - at >= GATHER_STAND_DAYS * TICKS_PER_DAY

@@ -21,7 +21,7 @@ FEATURE = {
     "rules": [("late", _p.rule)],
     "classes": {k: "expansion" for k in ("potash_make", "potash_feed", "potash_done", "potash_fed")},
     "sections": {"potash_watch": {}},
-    "words": {"potash_feed": "potash on a field", "potash_done": "the field is fed"},
+    "words": {"potash_feed": "potash on a field", "potash_done": "the field asks for no more potash"},
     "themes": {k: "tend the farms" for k in ("potash_make", "potash_feed", "potash_done", "potash_fed")},
     "record": _p.record,
     "off": _off,

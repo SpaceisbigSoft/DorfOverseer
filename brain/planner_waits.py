@@ -378,5 +378,15 @@ WAITS = {
     "works_end": ("occasion", "a landmark level with nothing dug, cut off for 84 days, its landmark dug nowhere else (A 84 and B 87 on 24 Dec; the 0.110 slots free such a one sooner)", "118_ledger_idle"),
     "zoo_catch": ("settled", "the cage traps inside the gate stand", "112_craft_zoo"),
     "zoo_show": ("occasion", "a caged wild beast in the store: 0 in 50 reports", "110_stores_plan"),
+    # (0.118, the joined whole) the lanes' own new rules: no game has run them yet
+    "cartline_moved": ("off", "cartline_on False: the hundredth stone the line brought up", "118_crafts_shown"),
+    "court_ore": ("gated", "a titled noble's room under its worth, precious ore in store and no bar of it", "118_halls_court"),
+    "gather_twice": ("settled", "ten second jobs on shrubs that have one: only what an older version left", "118_hands_work"),
+    "minds_pick": ("occasion", "a very unhappy one in no squad, a digging crew of two or more and tiles to dig: 0.118 is not played", "118_minds_sums"),
+    "moods_glass_mine": ("occasion", "a glassmaker, no raw glass and a pick free: 0.118 is not played", "118_moods_kinds"),
+    "potash_fed": ("gated", "a field that got its potash, at the turn of a season", "118_crafts_shown"),
+    "saga_barrows": ("character", "a fort of low Engineering with few wheelbarrows", "118_sliders_ends"),
+    "saga_cell_parts": ("character", "a fort of low Justice whose cell lacks a bed or a chair", "118_sliders_ends"),
+    "zoo_trained": ("gated", "an animal's training over: its order goes off the list", "118_crafts_shown"),
 }
 UNTESTED: set = set()       # (0.111) each has a test that makes it act

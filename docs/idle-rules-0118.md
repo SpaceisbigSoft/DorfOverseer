@@ -1,18 +1,18 @@
 # The rules that never acted (0.118)
 
-Written by `tools/idle_rules.py --md` from 649 rules, the journals of four forts of the night of 24 Dec (0.109) and of the games of 26 Dec (0.115 and 0.116: fourteen runs, six fort types). Don't edit: the reasons live in `brain/planner_waits.py`.
+Written by `tools/idle_rules.py --md` from 658 rules, the journals of four forts of the night of 24 Dec (0.109) and of the games of 26 Dec (0.115 and 0.116: fourteen runs, six fort types). Don't edit: the reasons live in `brain/planner_waits.py`.
 
-**245 have not acted in any game yet**; each has its reason here, and all but those only ever refused a test that makes it act. 33 of the old list acted since.
+**254 have not acted in any game yet**; each has its reason here, and all but those only ever refused a test that makes it act. 33 of the old list acted since.
 
 | Why | Rules |
 | --- | --- |
-| Its danger or lack did not come (`occasion`) | 63 |
-| Its switch is off (`off`) | 43 |
-| All is as it wants already (`settled`) | 39 |
-| Another step must come first (`gated`) | 39 |
+| Its danger or lack did not come (`occasion`) | 65 |
+| Its switch is off (`off`) | 44 |
+| Another step must come first (`gated`) | 42 |
+| All is as it wants already (`settled`) | 40 |
 | These maps can't have it (`map`) | 18 |
 | Another rule gets there first (`shadowed`) | 17 |
-| Another fort type's (`character`) | 11 |
+| Another fort type's (`character`) | 13 |
 | Proposed, and held by the cycle's limits (`held`) | 2 |
 | Can't come true in an unattended fort (`dead`) | 1 |
 | Asked, and refused every time | 12 |
@@ -70,8 +70,10 @@ Written by `tools/idle_rules.py --md` from 649 rules, the journals of four forts
 | `magma_reclaim` | as magma_guard | `test_hazards` |
 | `meeting` | a diplomat's meeting screen never stood open when read; the 160 journalled meetings close by themselves | `test_1091_moods` |
 | `melt_now` | soldiers short of weapon-grade metal and pieces marked for melting: 0 marked | `test_110_orders_armoury` |
+| `minds_pick` | a very unhappy one in no squad, a digging crew of two or more and tiles to dig: 0.118 is not played | `test_118_minds_sums` |
 | `mission_pets` | squads kept home only by their pets | `test_r47_raids` |
 | `mood_hospital` | a strange mood that waits for cloth or thread only the hospital has | `test_item2_hospital_release` |
+| `moods_glass_mine` | a glassmaker, no raw glass and a pick free: 0.118 is not played | `test_118_moods_kinds` |
 | `necro_corpses` | a necromancer siege; none | `test_captives` |
 | `pieces_drop` | a piece of furniture out of every reach for 168 days | `test_111_mend_rest` |
 | `prisoners` | caged prisoners and no cage room; 0 caged at the reads | `test_110_idle_rules` |
@@ -117,6 +119,7 @@ Written by `tools/idle_rules.py --md` from 649 rules, the journals of four forts
 | `food_standing` | game's kitchen/butcher standing orders already on | `test_provisions` |
 | `fruit_pickers` | 24 dwarves pick already | `test_item6_stress` |
 | `gates_switch` | mode message only | `test_106_gates` |
+| `gather_twice` | ten second jobs on shrubs that have one: only what an older version left | `test_118_hands_work` |
 | `gear_far_mode` | mode message only | `test_1091_gearout` |
 | `gear_mode` | mode message only | `test_106_gear` |
 | `marks_mode` | mode message only | `test_1091_moods` |
@@ -153,6 +156,7 @@ Written by `tools/idle_rules.py --md` from 649 rules, the journals of four forts
 | `cavern_way_shut` | shuts an opened cavern way; none ever opened | `test_item3_cavern_way` |
 | `caverns_wood` | a cavern way open for silk: none was ever opened | `test_110_caverns_wood` |
 | `caverns_wood_stop` | undoes caverns_wood marks | `test_110_caverns_wood` |
+| `court_ore` | a titled noble's room under its worth, precious ore in store and no bar of it | `test_118_halls_court` |
 | `court_place` | a titled noble's room under its worth and a free statue worth 200: the best free one was 52 | `test_110_world_court` |
 | `court_statue` | a titled noble's room under its worth: no baron yet | `test_110_world_court` |
 | `court_suite` | a monarch or duke in the fort | `test_111_court_suite` |
@@ -169,6 +173,7 @@ Written by `tools/idle_rules.py --md` from 649 rules, the journals of four forts
 | `lure_open` | follows lure_build | `test_lure` |
 | `lure_shut` | follows lure_build | `test_lure` |
 | `magma_shut` | follows waterworks_magma: refused by the map | `test_hazards` |
+| `potash_fed` | a field that got its potash, at the turn of a season | `test_118_crafts_shown` |
 | `prune_keep_parts` | follows prune | `test_r33_fix_gates` |
 | `reserve_storage` | a high Stockpile slider (Hermit hold +60, Merchant city +40) and a fort no longer young (young until 20 dwarves or 40 food a head: the six found forts ended their first year at 15 to 20) | `test_item5_hermit` |
 | `saga_wares` | a high Trade slider (Merchant city) and stone, wood or bone to spare in its first year | `test_111_sliders_deeds` |
@@ -183,6 +188,7 @@ Written by `tools/idle_rules.py --md` from 649 rules, the journals of four forts
 | `waterworks_power_run` | a running power work | `test_x_fix` |
 | `waterworks_pump_labor` | a pump stack | `test_111_rules_idle` |
 | `waterworks_shut` | an open waterwork that floods | `test_waterworks` |
+| `zoo_trained` | an animal's training over: its order goes off the list | `test_118_crafts_shown` |
 
 ## Another fort type's
 
@@ -197,6 +203,8 @@ Written by `tools/idle_rules.py --md` from 649 rules, the journals of four forts
 | `petition_retarget` | as petition_build | `test_planner` |
 | `pit_prisoners` | prisoners "keep" in the Rules; caged list empty | `test_captives` |
 | `prisoner_pit` | as pit_prisoners | `test_captives` |
+| `saga_barrows` | a fort of low Engineering with few wheelbarrows | `test_118_sliders_ends` |
+| `saga_cell_parts` | a fort of low Justice whose cell lacks a bed or a chair | `test_118_sliders_ends` |
 | `saga_gems` | Craftsmanship high, cut gems in store, a jeweller: Monastery and Merchant city had no jeweller's shop and one cut gem at most in their first year | `test_112_craft_sliders` |
 | `saga_vein` | Mining 100 or more (Deep mine) and three miners free of digging: it had 182 to 335 tiles to dig | `test_112_craft_sliders` |
 
@@ -239,6 +247,7 @@ Written by `tools/idle_rules.py --md` from 649 rules, the journals of four forts
 | `bench_turn` | orders_turns_work_on on trial | `test_111_hands_work` |
 | `cartline` | cartline_on False: no game has shown a cart led up a carved ramp | `test_111_crafts_cartline` |
 | `cartline_cart` | cartline_on False | `test_111_crafts_cartline` |
+| `cartline_moved` | cartline_on False: the hundredth stone the line brought up | `test_118_crafts_shown` |
 | `cartline_stop` | a cart on the line while cartline_on is off: none was ever laid | `test_118_ledger_idle` |
 | `caverns_choke_build` | caverns_choke_on on trial (scene beast_choke) | `test_110_caverns_choke` |
 | `caverns_choke_open` | caverns_choke_on on trial | `test_110_caverns_choke` |

@@ -676,6 +676,13 @@ function ensure()
     if not is_on(r) then pay_back(r) return end
     if GAME.halted() then if #r.ids > 0 then let_all_go() else pay_back(r) end return end
     refresh()
+    -- (0.118b) nobody left in it (sent back because food is short, all drafted): `look` reads nothing then, and the farmers
+    -- would harvest alone till somebody digs again
+    r = record()
+    if #r.ids == 0 and harvest_back(r) then
+        r.harvest.rest = GAME.tick() + HARVEST_REST
+        U.site_put(KEY, r)
+    end
     look()
 end
 
@@ -732,6 +739,15 @@ local function take_mender(r, id, dry)
     if not there and #r.ids >= r.crew.size and seats == 0 then return reject('all of the crew are mending') end
     local H = reqscript('ai-feat-homes')
     if not there and u.flags4.only_do_assigned_jobs and not H.is_quiet(id) then return reject('somebody else keeps them to their work') end
+    -- (0.118b) `refresh` would not take the last who can brew, plant or cook either, but only after another was let go for
+    -- him. What that one could do before he joined, he does again
+    if not there then
+        local leaves, back, had = nil, {}, {}
+        for _, x in ipairs(#r.ids >= r.crew.size and r.ids or {}) do if not mending(r, x) then leaves = x end end
+        for _, name in ipairs(leaves and (r.had or {})[tostring(leaves)] or {}) do back[name] = true end
+        for _, name in ipairs(VITAL) do if holds(u, name) and not back[name] then table.insert(had, name) end end
+        if last_hand(u, had, GAME.citizens()) then return reject('the last who can do some work the fort lives by') end
+    end
     if dry then return {ok = true, dry_run = true, mend = id} end
     H.quiet_free(id)                                      -- (the crew's own mark is as light: no hauling at all)
     if not there then refresh(id) end
