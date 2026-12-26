@@ -25,6 +25,7 @@ citizen left outside (then the bridge disarms it).
 
 from __future__ import annotations
 
+from actuator_claims import ordered_squads
 from digest import _d, _l, game_text
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, can_fight, queued, young_fort
 from planner_cavern_way import cavern_way
@@ -110,8 +111,9 @@ def build(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     if state == "ready":
         # built: only the table for a bait, or the way's door given back, are left to do
-        if not d.get("beast") and (not d.get("bait") or d.get("table_open") or d.get("door_held")):
-            proposals.append(Proposal("drop_build", step, "the Drop is built: its bait and the way's door seen to", 5))
+        # (0.117) and the way's hatch let down behind its builders: it stood open till its three days were over
+        if not d.get("beast") and (not d.get("bait") or d.get("table_open") or d.get("door_held") or d.get("hatch_open")):
+            proposals.append(Proposal("drop_build", step, "the Drop is built: its bait, the way's door and hatch seen to", 5))
         return
     if d.get("stalled"):
         notes.append(f"the Drop's step ({stage.replace('_', ' ')}) has made no headway for a month")
@@ -177,7 +179,7 @@ def ambush(s: dict, ctx, proposals: list, notes: list) -> None:
     squads = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") is not None]
     there = [q for q in squads if {c: _d(q.get("stationed")).get(c) for c in "xyz"} == at]
     near = _d(d.get("watch")).get("near")
-    busy = {p.action.get("squad_id") for p in proposals}
+    busy = {i for p in proposals for i in ordered_squads(p.action)}      # (0.117: a uniform asked for it keeps no squad from its post)
     for q in [q for q in there if q.get("parched") and q["id"] not in busy and q.get("ai_orders") and (q.get("orders") or 0) <= q["ai_orders"]]:      # (0.111) an arming lasts up to 28 days
         proposals.append(Proposal("drop_ambush", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
                                   f"{q.get('name') or 'the squad'} goes to drink: off its post behind the Drop", 1))

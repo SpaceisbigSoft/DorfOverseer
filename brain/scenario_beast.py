@@ -6,6 +6,9 @@
     beast_bait  the bait room built by the AI itself (its switch on for this copy alone), then the
                 same beast 15-25 tiles from the room's stair: does it go for the table, and is it caught
 
+(0.117) Both are dug and built at once by the scene (lua/ai-scenario-hurry.lua), the squads stay in (STAY_IN), and each has the
+other's pit off: both draw the same beast, so they never share a game.
+
 The bait rule's pass is a catch in the ROOM. Killed by the squads, or caged elsewhere: void, for
 the bait was not what did it. Still loose at the end, or killed or caged elsewhere after it broke the
 table (it had crossed every trap): a fail.
@@ -21,6 +24,9 @@ table (it had crossed every trap): a fail.
 from __future__ import annotations
 
 DAY = 1200
+# (0.117) No squad goes out at the beast: fort B's Rules tab says "attack everything", and its squads killed the staged Minotaur of
+# four games in 0.2 to 1.1 days, which is void here. The gates shut, the alarm is up: the bait is what is left to it.
+STAY_IN = {"rules.attack_policy": "never"}
 
 SCENARIOS: dict[str, dict] = {
     "beast_gate": {
@@ -32,8 +38,8 @@ SCENARIOS: dict[str, dict] = {
     "beast_bait": {
         "about": "the AI digs its bait room, then a semi-megabeast 15-25 tiles from it: caught in the room's traps "
                  "within ten days, two dead at most",
-        "stage": ("beast_surface", {"near": "bait"}), "when": {"ready": "bait", "days": 60}, "days": 10,
-        "config": {"bait_on": True, "bait_min_citizens": 7},
+        "stage": ("beast_surface", {"near": "bait"}), "when": {"ready": "bait", "days": 60, "hurry": "bait"}, "days": 10,
+        "config": {"bait_on": True, "bait_min_citizens": 7, "ambush_on": False, **STAY_IN},
         "rule": {"kind": "bait", "deaths_max": 2}},
     "beast_inside": {
         "about": "a forgotten beast whose breath kills set down in a room of the fort: a squad at a time at it, the civilians "
@@ -44,8 +50,8 @@ SCENARIOS: dict[str, dict] = {
     "beast_ambush": {
         "about": "the AI digs and arms its ambush, then a beast no trap takes 15-25 tiles from it: killed by the falling "
                  "slab within ten days, two dead at most",
-        "stage": ("beast_surface", {"near": "ambush"}), "when": {"ready": "ambush", "days": 120}, "days": 10,
-        "config": {"ambush_on": True, "ambush_min_citizens": 7},
+        "stage": ("beast_surface", {"near": "ambush"}), "when": {"ready": "ambush", "days": 60, "hurry": "ambush"}, "days": 10,
+        "config": {"ambush_on": True, "ambush_min_citizens": 7, "bait_on": False, **STAY_IN},
         "rule": {"kind": "rockfall", "deaths_max": 2}},
 }
 

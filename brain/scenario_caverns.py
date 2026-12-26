@@ -14,6 +14,9 @@
 whether it comes. One command each:
     python brain\\scenario_bench.py run --scenario beast_choke --slot-dir ... --game-dir ... --save (fort A or B, a way part built) --out ...
 
+(0.117) beast_choke and beast_drop never share a game: each wants the rock beside the way's one tunnel, so a way has the one or the
+other (each has the other's switch off, and scenario_gauntlet refuses the two together).
+
 The Drop's facts (lua/ai-feat-drop.lua bench) call it ready once its slab hangs by the support alone, its
 walls stand and it has a bait. A beast that stays below and never comes in is a fail; one dead of
 something else is void.
@@ -34,13 +37,13 @@ SCENARIOS: dict[str, dict] = {
         "about": "the AI builds the Drop over its cavern way, then a forgotten beast beyond the door: killed by the falling "
                  "slab within 14 days, nobody lost",
         "stage": ("beast_cavern", {}), "when": {"ready": "drop", "days": 35, "hurry": "drop"}, "days": 14,
-        "config": {"caverns_lids_on": False, "drop_on": True, "drop_min_citizens": 7},
+        "config": {"caverns_lids_on": False, "drop_on": True, "drop_min_citizens": 7, "caverns_choke_on": False},
         "rule": {"kind": "dropfall", "deaths_max": 0}},
     "beast_choke": {
         "about": "the AI digs a gallery beside its cavern way, then a forgotten beast beyond the door: shot dead from behind the "
                  "openings within 14 days, nobody lost",
         "stage": ("beast_cavern", {"quiet": True}), "when": {"ready": "choke", "days": 30, "hurry": "choke"}, "days": 14,
-        "config": {"caverns_lids_on": False, "caverns_choke_on": True, "caverns_choke_min_citizens": 7},
+        "config": {"caverns_lids_on": False, "caverns_choke_on": True, "caverns_choke_min_citizens": 7, "drop_on": False},
         "rule": {"kind": "chokekill", "deaths_max": 0}},
 }
 

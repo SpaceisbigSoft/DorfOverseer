@@ -747,7 +747,7 @@ def _():
     for how in ("pass", "fail", "void"):
         r = SF.play("beast_ambush", how, log=lambda *_a: None)
         assert r["outcome"] == how, (how, r["reasons"])
-    assert "ambush was not ready in 120 days" in r["reasons"][0]
+    assert "ambush was not ready in 60 days" in r["reasons"][0]
     assert SD.SCENARIOS["beast_ambush"]["config"]["ambush_on"] is True and PLANNER_CONFIG["ambush_on"] is False
 
 

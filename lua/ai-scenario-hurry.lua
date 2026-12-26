@@ -7,7 +7,7 @@
 -- itself still takes each step in its own order, by its own rules; nothing it did not order is made. Lever links are
 -- left to the mechanics (a day or two): no DFHack tool makes one.
 --
---   {op = "hurry", args = {what = "way" | "choke" | "drop", clear = true}}
+--   {op = "hurry", args = {what = "way" | "choke" | "drop" | "bait" | "ambush", clear = true}}
 --     clear: a great beast already about (but the Underworld's) is taken off the copy first, as `tidy` does: fort
 --     B's own beast kept its caverns sealed, and no second one is staged beside it.
 --   (0.112) what = "refuge_stores": the refuge's piles filled out of the fort's own; answers {carried, left} too
@@ -32,6 +32,29 @@ local function key(p) return ('%d,%d,%d'):format(p.x, p.y, p.z) end
 -- {["x,y,z"] = {x, y, z}}: the way's tiles and pieces, and the gallery's or the Drop's
 BUDGET = 1.5                   -- (0.113) real seconds of each half: a hall is 147 tiles, and the bench waits ten for an answer; `more`: ask again soon
 WORKS = {refuge = 'refuge', refuge_stores = 'refuge', line = 'line'}
+-- (0.117) outside the gates: the bait room (its traps' cages are the haulers'), and the ambush with its lever (its link the mechanics')
+OUTSIDE = {}
+function OUTSIDE.bait(out, add)
+    local A = reqscript('ai-bait')
+    local s = A.GAME.load().site
+    if s then
+        local p = A.parts(s)
+        add(p.top); add(p.foot)
+        for _, c in ipairs(p.room) do add(c) end
+    end
+    return out
+end
+function OUTSIDE.ambush(out, add)
+    local A, D = reqscript('ai-ambush'), reqscript('ai-drop')
+    local g = A.GAME.load()
+    if g.site then
+        local p = D.parts(g.site)
+        for dz = 0, A.LEVELS do add(D.cell(g.site, 0, 0, dz)) end
+        for _, l in ipairs({p.tunnel, p.deck, p.upper}) do for _, c in ipairs(l) do add(c) end end
+        add(g.lever)
+    end
+    return out
+end
 function tiles(what)
     local out = {}
     local function add(p) if type(p) == 'table' and tonumber(p.x) and tonumber(p.y) and tonumber(p.z) then out[key(p)] = {x = p.x, y = p.y, z = p.z} end end
@@ -45,6 +68,7 @@ function tiles(what)
         end
         return out
     end
+    if OUTSIDE[what] then return OUTSIDE[what](out, add) end
     local CW = reqscript('ai-cavern-way')
     local d = U().site_get(CW.SITE_KEY, {})
     if type(d) ~= 'table' or type(d.plan) ~= 'table' then return out end
@@ -211,7 +235,7 @@ function works(a, dry, T)
         if ok and (r.searching or r.waiting and not r.stage) then out.more, out.seeking = true, true end
     end
     local want = tiles(a.what)
-    if next(want) == nil then out.wait = WORKS[a.what] and 'no place for it is chosen yet' or 'no way is planned yet' return out end
+    if next(want) == nil then out.wait = (WORKS[a.what] or OUTSIDE[a.what]) and 'no place for it is chosen yet' or 'no way is planned yet' return out end
     local jobs = GAME.jobs(want)
     if dry then out.left = #jobs return out end
     local folk, carving = GAME.folk(), {}

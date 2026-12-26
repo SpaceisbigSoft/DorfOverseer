@@ -112,6 +112,7 @@ CLOSE_S = 120
 ELSEWHERE_DAYS = 40        # (0.115) what the bench itself ordered at another place: no longer waited for
 PHASE_DAYS = 28            # a moon: the longest wait for its phase
 RUN_CONFIG = "scenario-config.json"
+REFUSED_DAYS = 21              # (0.117) a place looked for in vain is looked for again after 28 days (REFUSED_RETRY, lua): one refused in the last week is given up
 STAGE_TRIES_DAYS = 3       # a refused staging (another danger about) is tried again this long
 
 
@@ -579,6 +580,18 @@ def by_cause(deaths: list[dict], rows: list[dict]) -> dict:
     return out
 
 
+def no_place(f: dict, when: dict, gone: float) -> str:
+    """(0.117) Why what the scene waits for can't be built in its days: the AI looked for a place in this wait, or in the week before,
+    and found none, or looks again only after it. "" while it may be. (Forts C and F have had no cavern way since 251.)"""
+    key = when.get("ready")
+    for k in (key, *(("cavern_way",) if key in ("choke", "drop") else ())):
+        d = f.get(k)
+        left = d.get("retry_ticks") if isinstance(d, dict) and d.get("state") == "refused" else None
+        if isinstance(left, (int, float)) and left > (min(when["days"], REFUSED_DAYS) - gone) * DAY:
+            return f"the AI finds no place for the {k} on this save: {str(d.get('why'))[:300]}"
+    return ""
+
+
 class Play:
     """One scenario on one slot. `clock` and `sleep` are real seconds."""
 
@@ -664,6 +677,9 @@ class Play:
                     if d.get("state") == "stuck" and not by_hand:        # (0.112) it says itself that waiting is no use
                         raise (Failed if d.get("fail") is True else Void)(
                             f"the {when['ready']} was given up after {gone:.0f} days: {str(d.get('why') or d.get('stage'))[:400]}")
+                    none = no_place(f, when, gone)
+                    if none:
+                        raise Void(f"{none}: nothing was tested")
                     if d.get("why") and d["why"] != getattr(self, "why_told", None) and gone >= getattr(self, "why_at", 0):
                         self.why_told, self.why_at = d["why"], gone + 1       # (0.113) what it still lacks, day by day
                         self.log(f"  day {gone:.1f}, {when['ready']} waits: {str(d['why'])[:300]}")
@@ -1288,6 +1304,10 @@ def run_config(rundir, config: dict) -> dict:
         return {}
     d = json.loads(p.read_text(encoding="utf-8"))
     import switches_off
+    rules = {k[len(scenario_switches.RULES):]: d.pop(k) for k in list(d) if k.startswith(scenario_switches.RULES)}
+    if rules:
+        keep_rules(rules)
+        say(f"This run's own Rules tab: {rules}")
     bad = [k for k in d if k not in config and k not in switches_off.ELSEWHERE]
     if bad:
         raise KeyError(f"no such planner setting: {', '.join(bad)}")
@@ -1297,18 +1317,23 @@ def run_config(rundir, config: dict) -> dict:
     return d
 
 
-def keep_vampire() -> None:
-    """(0.115) As if "send vampires away" were off on the Rules tab: a vampire sent away is gone on the second day, and what the
-    AI does with one who stays (his walled cell) is never seen. The save's own setting is not touched."""
+def keep_rules(rules: dict) -> None:
+    """The plan reads these as the Rules tab's own; the save's are not touched. (0.117: a scene's `rules.<name>` in its config)"""
     import digest
     real = digest._normalize
 
     def normalized(s):
         out = real(s)
         if isinstance(out.get("settings"), dict):
-            out["settings"]["expel_vampires"] = False
+            out["settings"].update(rules)
         return out
     digest._normalize = normalized
+
+
+def keep_vampire() -> None:
+    """(0.115) As if "send vampires away" were off on the Rules tab: a vampire sent away is gone on the second day, and what the
+    AI does with one who stays (his walled cell) is never seen. The save's own setting is not touched."""
+    keep_rules({"expel_vampires": False})
     say("This run keeps its vampires: none is sent away.")
 
 

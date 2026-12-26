@@ -163,7 +163,8 @@ class Gauntlet(SL.Long):
             p, began = self.Part("smoke"), None
             when = {n: (SCENARIOS.get(scene(n)) or {"when": {}})["when"] for n in own}
             # (0.113) dug and built at once here too, as in a scene's own wait: 21 real minutes in the fourth game
-            hurry = sorted({str(w["hurry"]) for w in when.values() if str(w.get("hurry")) in ("refuge", "refuge_stores", "line")})
+            # (0.117) the caverns' and the pits outside too: half their days were waited through for the dwarves
+            hurry = sorted({str(w["hurry"]) for w in when.values() if w.get("hurry")})
             hurry = [h for h in hurry if h != "refuge_stores" or "refuge" not in hurry]
             while True:                                      # (all of them are being built: whichever stands first)
                 f = p.facts()
@@ -173,7 +174,8 @@ class Gauntlet(SL.Long):
                 for n in own if f else ():
                     key = when[n].get("ready")
                     d = f.get(key) if key else {"state": "ready"}
-                    if isinstance(d, dict) and d.get("state") in ("ready", "stuck"):      # (0.112: stuck: its own wait says why at once)
+                    if isinstance(d, dict) and d.get("state") in ("ready", "stuck") \
+                            or key and self.bench.no_place(f, when[n], 0 if began is None else (p.tick - began) / DAY):      # (0.112: stuck: its own wait says why at once)
                         return n
                 began = p.tick if began is None else began
                 if len(own) < 2 or began is not None and (p.tick - began) / DAY > min(when[n]["days"] for n in waits) / 2:
