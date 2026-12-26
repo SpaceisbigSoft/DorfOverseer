@@ -350,6 +350,7 @@ end
 -- the ban is let go (short = true) so the cooks are not left with nothing.
 local CHEAP_TYPES = {'PLANT', 'PLANT_GROWTH', 'SEEDS', 'EGG', 'FISH', 'LIQUID_MISC', 'GLOB'}
 local GOOD_TYPES = {'MEAT', 'CHEESE', 'POWDER_MISC'}
+local SOLID = {PLANT = true, PLANT_GROWTH = true, EGG = true, FISH = true}     -- (not the seeds: they are for the fields)
 
 local function cookable(it, check_mat)
     if it.flags.forbid or it.flags.rotten or it.flags.garbage_collect then return false end   -- (0.105.120) forbid, not forbidden: that read threw in every fort
@@ -359,7 +360,10 @@ local function cookable(it, check_mat)
 end
 
 function cheap_cook_kinds(min_value)
-    local kinds, kept = {}, 0
+    local kinds, kept, stacks = {}, 0, 0
+    -- (0.116) stacks: the solid food no job holds that a cook may take now (a meal needs one such; drink alone makes
+    -- none). The new fort of 25 Dec counted 63 stacks of fruit no cook takes, and its meal orders stood for 50 days
+    local function free(it) return not it.flags.in_job and not it.flags.trader end
     for _, tn in ipairs(CHEAP_TYPES) do
         local t = df.item_type[tn]
         for _, it in ipairs(df.global.world.items.other[tn]) do
@@ -376,6 +380,7 @@ function cheap_cook_kinds(min_value)
                     kinds[k] = e
                 end
                 e.n, e.v = e.n + n, e.v + (okv and v or 0)
+                if SOLID[tn] and free(it) then e.st = (e.st or 0) + 1 end
             end
         end
     end
@@ -392,7 +397,15 @@ function cheap_cook_kinds(min_value)
         local ok, at = pcall(function() return dfhack.kitchen.findExclusion({Cook = true}, k.t, k.s, k.mt, k.mi) end)
         return ok and type(at) == 'number' and at >= 0
     end
+    local function barred(k)             -- by anybody's ban, the AI's own on cheap food too
+        for _, s in ipairs({k.s, -1}) do
+            local ok, at = pcall(function() return dfhack.kitchen.findExclusion({Cook = true}, k.t, s, k.mt, k.mi) end)
+            if ok and type(at) == 'number' and at >= 0 then return true end
+        end
+        return false
+    end
     for _, e in pairs(kinds) do
+        if e.st and not barred(e) then stacks = stacks + e.st end
         if e.n > 0 and e.v / e.n < min_value then
             table.insert(keys, {t = e.t, s = e.s, mt = e.mt, mi = e.mi})
         elseif not held_else(e) then
@@ -401,7 +414,10 @@ function cheap_cook_kinds(min_value)
     end
     for _, tn in ipairs(GOOD_TYPES) do
         for _, it in ipairs(df.global.world.items.other[tn]) do
-            if cookable(it, tn == 'POWDER_MISC') then kept = kept + it:getStackSize() end
+            if cookable(it, tn == 'POWDER_MISC') then
+                kept = kept + it:getStackSize()
+                if free(it) then stacks = stacks + 1 end
+            end
         end
     end
     table.sort(keys, function(x, y)
@@ -410,7 +426,7 @@ function cheap_cook_kinds(min_value)
         if x.mi ~= y.mi then return x.mi < y.mi end
         return x.s < y.s
     end)
-    return keys, kept
+    return keys, kept, stacks
 end
 
 function act_kitchen_cheap(a)

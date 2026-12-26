@@ -273,6 +273,25 @@ def _food_store_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                                       "(on the AI's kept list: autobutcher's mark taken off) to hunt the vermin", 5))
 
 
+def meals_gone(s: dict, it: dict, seen: dict, now: int) -> str:
+    """(0.116) More meals gone since the last look than the fort can eat: said with what the bridge knows of them.
+    A new fort lost 12, 26 and 65 in a day each. Only a measure: nothing is done about it. Updates `seen`."""
+    st = _d(s.get("stocks"))
+    meals, was, at = st.get("prepared_meals"), seen.get("meals"), seen.get("meals_at")
+    if "stocks" in _d(s.get("_errors")) or not isinstance(meals, int) or isinstance(meals, bool):
+        return ""
+    seen.update(meals=meals, meals_at=now)
+    if not (isinstance(was, int) and isinstance(at, int) and 0 <= now - at <= 3 * TICKS_PER_DAY):
+        return ""
+    if was - meals < max(10, _int(_d(s.get("dwarves")).get("total"))) or _d(s.get("trade")).get("caravans"):
+        return ""
+    off = {k: v for k, v in _d(it.get("meals_off")).items() if isinstance(v, int) and v > 0}
+    return (f"{was - meals} meals gone since the last look ({was} to {meals}), more than were eaten: "
+            + ("lying in the fort but no use: " + ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in sorted(off.items()))
+               if off else "no rotten or forbidden ones lie about")
+            + f"; {_int(it.get('in_shops'))} food items lie in the workshops, {_int(it.get('exposed'))} out of barrels")
+
+
 def note_food(s: dict, memory, cfg: dict) -> list[str]:
     """(note_cycle) The rotten food followed: the lowest count seen in the
     window; a rise of food_store_rot_rise_min over it is said once (and
@@ -285,12 +304,13 @@ def note_food(s: dict, memory, cfg: dict) -> list[str]:
         return []                   # (fix41) a walk cut short counts too few: not a low to rise from
     rotten, now = it["rotten"], abs_tick(s)
     seen = dict(_d(memory.food_store_seen))
+    gone = meals_gone(s, it, seen, now)
     since, low = seen.get("since"), seen.get("low")
     window = cfg["food_store_rot_window_days"] * TICKS_PER_DAY
     if not isinstance(since, int) or not isinstance(low, int) or not 0 <= now - since < window:
         since, low = now, rotten
     low = min(low, rotten)
-    out = []
+    out = [gone] if gone else []
     rise = rotten - low
     if rise >= cfg["food_store_rot_rise_min"]:
         loose, exposed = _int(it.get("loose")), _int(it.get("exposed"))

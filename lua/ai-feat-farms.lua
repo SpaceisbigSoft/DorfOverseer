@@ -799,8 +799,8 @@ function kitchen_report()
     local holds = B.kitchen_holds_load(true)
     local held = {}
     for _, h in pairs(holds) do held[h.t .. ':' .. h.s .. ':' .. h.mt .. ':' .. h.mi] = true end
-    local keys, kept = B.cheap_cook_kinds(3)
-    local out = {cheap_new = 0, cheap_kept = kept, drinks_new = 0}
+    local keys, kept, stacks = B.cheap_cook_kinds(3)
+    local out = {cheap_new = 0, cheap_kept = kept, drinks_new = 0, cook_stacks = stacks}
     pcall(function()            -- (0.109.1) kinds of plant to brew beside the commonest
         local rows, named, max, open = brew_choice()
         out.brew_kinds = {}

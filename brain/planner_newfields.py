@@ -9,6 +9,13 @@ first year's food and drink. Read by planner_farms and planner_stores.
   fields too late       two asks before there was a staircase to dig from were booked as refusals like that of day 34,
                         and doubled its wait to 112 days: first field on day 146. Now: no ask before the staircase, and
                         a young fort with seeds and no underground field asks again after 7, 14, 28 days.
+  (0.116) meals of what no cook takes
+                        two meal orders of day 87 made nothing till day 141: 121 growths lay in store as 63 "food stacks"
+                        and no cook could use one. They were hurried three times each beside a brew with no plant left:
+                        nine of the first eleven orders put first. Now: meals by cook_stacks (the bridge's count of solid
+                        food a cook may take), and what has nothing to be made of is not hurried.
+  (0.116) raw fish      a fisherman brought in 46 in the year and no fishery was ever dug (its line is 50): nobody can
+                        eat or cook one uncleaned. Now: from two a head on in a small fort.
 """
 from __future__ import annotations
 
@@ -40,6 +47,28 @@ def drink_for_cups(s: dict, memory, cfg: dict) -> bool:
     raw = sum(_n(st.get(k)) for k in RAW_FOOD) if citizens < cfg["young_fort"] else 0
     return (raw >= citizens * (OTHER_FOOD_KEPT if held else OTHER_FOOD)
             or meals >= citizens * cfg["meals_per_dwarf"] * (0.5 if held else 0.75))
+
+
+def cook_stacks(s: dict) -> int | None:
+    """Stacks of solid food the cooks may take now; None: not told (an older bridge, a failed read)."""
+    v = _d(s.get("farms_kitchen")).get("cook_stacks")
+    return v if isinstance(v, int) and not isinstance(v, bool) and "farms_kitchen" not in _d(s.get("_errors")) else None
+
+
+def nothing_for(s: dict, recipe: str, order_id=None) -> bool:
+    """Is there surely nothing in store this brew or meal could be made of?"""
+    if recipe in ("prepare_easy_meal", "prepare_fine_meal", "prepare_lavish_meal"):
+        return cook_stacks(s) == 0
+    key = {"brew_drink": "brewable_plants", "brew_drink_from_fruit": "brewable_growths"}.get(recipe)
+    if key is None or "supplies" in _d(s.get("_errors")) or _d(s.get("supplies")).get(key) != 0:
+        return False
+    # (a job that holds its barrel already may hold its plants too)
+    return not _d(_d(s.get("farms_watch")).get("brew_holding")).get(str(order_id))
+
+
+def fishery_line(s: dict, cfg: dict) -> int:
+    """So many raw fish are worth a fishery."""
+    return min(cfg["fishery_raw_fish"], max(1, 2 * _n(_d(s.get("dwarves")).get("total"))))
 
 
 def seeds_for(s: dict, underground: bool) -> int | None:

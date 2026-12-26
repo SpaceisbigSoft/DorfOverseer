@@ -412,7 +412,9 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
                 stacks = _d(s.get("supplies")).get("food_stacks")
                 if not isinstance(stacks, int) or isinstance(stacks, bool):
                     stacks = raw // cfg["food_stack_size"]
-                jobs = min(jobs, stacks // ingredients)
+                from planner_newfields import cook_stacks
+                can = cook_stacks(s)                    # (0.116) what a cook may take, not all that is raw
+                jobs = min(jobs, (stacks if can is None else can) // ingredients)
                 if jobs < 1:
                     # (0.105.35) said, not Needs you: gathering, fishing and the farms answer it
                     notes.append(f"meals are low ({meals} for {citizens} dwarves) and there is too little raw food "

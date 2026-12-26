@@ -502,8 +502,9 @@ def _fishery_rule(s: dict, cfg: dict, proposals: list) -> None:
     """(0.99.4) Raw fish piling up and no fishery to clean them: only a young
     fort got one (region2: 7940 raw fish at 228 dwarves, meals for the
     lavish cooks cancelled for want of meat or fish)."""
+    from planner_newfields import fishery_line          # (0.116) a small fort's fifty never come
     b = _d(s.get("buildings"))
-    if _has_shop(b, "Fishery") or int(_d(s.get("stocks")).get("raw_fish") or 0) < cfg["fishery_raw_fish"]:
+    if _has_shop(b, "Fishery") or int(_d(s.get("stocks")).get("raw_fish") or 0) < fishery_line(s, cfg):
         return
     open_ = [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]
     if _workshops_busy(open_):

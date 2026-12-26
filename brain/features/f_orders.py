@@ -36,6 +36,7 @@ from order_check import LAVISH_NEEDS
 from planner_core import Proposal, _traits, abs_tick, reachable_threats, stuck_days, supply_order_kept
 from planner_core_base import TICKS_PER_DAY
 from planner_fuel_now import CONFIG as FUEL_CONFIG
+from planner_newfields import nothing_for
 from planner_stone_word import CONFIG as STONE_CONFIG
 from util import int_or_none as _int
 
@@ -132,6 +133,8 @@ def first_rule(s, ctx, proposals, notes) -> None:
             continue
         days = stuck_days(w, now)
         r = rank(s, str(o.get("recipe") or ""), cfg)
+        if r is not None and nothing_for(s, str(o.get("recipe") or ""), o["id"]):
+            r = None                                # (0.116) nothing in store to make it of: no hurry helps
         wait = c["orders_first_days"]
         if low and o.get("recipe") in BOLT_RECIPES:
             r, wait = 1, cfg.get("bolts_low_first_days", 1)
