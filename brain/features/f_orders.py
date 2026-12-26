@@ -103,7 +103,9 @@ def first_rule(s, ctx, proposals, notes) -> None:
     from planner_gear_now import bare_kinds                # (0.109.3) soldiers without a weapon: likewise
     from planner_fuel_now import fuel_kinds                # (0.109.4) the fuel all but gone: likewise
     fuels = fuel_kinds(s, m, cfg)
-    arms, arms_at = bare_kinds(s, cfg) | fuels, set()
+    from planner_guard_first import part_kinds, _opt        # (0.114) a gate's, a trap's or an engine's part: likewise
+    guards = part_kinds(s, cfg)
+    arms, arms_at = bare_kinds(s, cfg) | fuels | guards, set()
     rows = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("by_ai") and _int(o.get("id")) is not None]
     book = _book(m)
     for k in set(book) - {str(o["id"]) for o in rows}:
@@ -134,7 +136,7 @@ def first_rule(s, ctx, proposals, notes) -> None:
         if low and o.get("recipe") in BOLT_RECIPES:
             r, wait = 1, cfg.get("bolts_low_first_days", 1)
         elif o.get("recipe") in arms:
-            r, wait = 1, cfg.get("orders_fuel_days" if o["recipe"] in fuels else "gear_bare_first_days", 1)
+            r, wait = 1, _opt(cfg, "finished_guard_order_days") if o["recipe"] in guards else cfg.get("orders_fuel_days" if o["recipe"] in fuels else "gear_bare_first_days", 1)
         if r is None or days < wait:
             continue
         if b.get("left") == o.get("amount_left") and since is not None and (
@@ -172,6 +174,7 @@ def first_rule(s, ctx, proposals, notes) -> None:
                                          "left": [o.get("amount_left") for o, _ in take], **({"food": food} if food else {})},
                                   "; ".join(f"the {str(o['recipe']).replace('_', ' ')} job has waited {d} days at its bench "
                                             "with nobody at it" + (" and the fuel is all but gone" if o["recipe"] in fuels else
+                                               " while what guards the fort waits for it" if o["recipe"] in guards else
                                                " while soldiers have no weapon" if o["recipe"] in arms else "")
                                             for o, d in take)
                                   + ": it goes before other work", 3))

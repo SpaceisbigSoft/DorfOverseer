@@ -21,7 +21,7 @@ function switches()
     return ok and type(d) == 'table' and d or {}
 end
 DEFAULT = {audit = true}
-NAMES = {'audit', 'refuge', 'line', 'archers', 'breach', 'sneaks', 'siegeway'}
+NAMES = {'audit', 'refuge', 'line', 'archers', 'breach', 'sneaks', 'siegeway', 'loaded', 'fire'}
 function switch(name)
     local v = switches()[name]
     if v == nil then return DEFAULT[name] == true end

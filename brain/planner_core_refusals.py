@@ -379,6 +379,9 @@ LOOP_LIMITS["fight_watch"] = 400    # (item1) armed again after every reload (ha
 # (0.110) looked over every arrivals_leash_refresh_days (3), 112 times a year: at 80 the work leash, and the burrow for birds
 # with it, could not be drawn for 28 days
 LOOP_LIMITS["arrivals_leash"] = 400
+# (0.114) asked once a day by design, each order three times at most by its own count: at 80 a year fort B's needed jobs went
+# unhurried for weeks (game 4: 21 holds in 180 days, the first 20 days in)
+LOOP_LIMITS["orders_first"] = 400
 LOOP_LIMIT_DEFAULT = 80
 LOOP_EXEMPT = {"entrances", "needs_trinkets", "trinket_orders", "excess_shops", "cistern", "call_trader", "open_trade",
                "trade_deal", "close_trade", "trade", "train", "water", "project"}

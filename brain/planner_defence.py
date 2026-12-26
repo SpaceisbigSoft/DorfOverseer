@@ -18,6 +18,7 @@ when, and what the refuge is used for.
 """
 from __future__ import annotations
 
+import planner_guard_first as guard_first
 from digest import _d, _l, game_text
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, can_post, queued, young_fort
 from util import int_or_none as _int, is_int as _is_int
@@ -48,13 +49,15 @@ CONFIG = {
     "defence_mend_fast_on": True,       # (0.113) a plain wall at once, before other work, looked at in the game until it stands
     "defence_cages_cooldown_ticks": TICKS_PER_DAY,
     "defence_sneaks_on": True,          # 5.6  a lone thief or were is no siege; a few cage traps inside each main gate
+    "defence_loaded_on": True,          # (0.114 5.4) the AI's bolt thrower is set to be kept loaded (it is built "not in use")
+    "defence_fire_on": False,           # ...and to fire at enemies: a civilian stays at it, and the squads outside stand in its way
     "defence_cages_a_gate": 3,
     "defence_cages_retry_days": 56,
     "defence_traps_on": True,           # (0.112 5.6) sprung traps loaded and cleaned: seen, and first after a week
     "defence_traps_days": 7,
     "defence_traps_cooldown_ticks": 3 * TICKS_PER_DAY,
 }
-SWITCHES = ("audit", "refuge", "line", "archers", "breach", "sneaks", "siegeway")
+SWITCHES = ("audit", "refuge", "line", "archers", "breach", "sneaks", "siegeway", "loaded", "fire")
 SEASON = 84 * TICKS_PER_DAY
 WAIT_ASK = TICKS_PER_DAY               # a step under way is looked at again once a day
 
@@ -293,7 +296,7 @@ def _archers(s, ctx, m, proposals, notes, ways) -> None:
                 break
             continue
         if w and w.get("small") and w.get("wants") == "engine" and w.get("wait"):
-            _thrower_part(s, proposals)
+            _thrower_part(s, proposals, cfg)
         _step(s, ctx, m, proposals, "defence_room", w, {"kind": "room", "spot": (w or {}).get("spot") or _spot(e)},
               f"an archers' room by the gate at x{e['x']} y{e['y']}: three openings in the slope, posts, bolts, and a "
               "ballista with free floor round it", 6)
@@ -309,15 +312,17 @@ def _archers(s, ctx, m, proposals, notes, ways) -> None:
             return                              # one works first
         if not w and (not row.get("posts") or _refused(s, f"bolts:{_spot(e)}")):
             continue
-        if w and w.get("wants") == "engine" and w.get("wait"):
-            _thrower_part(s, proposals)
+        if w and w.get("wants") == "engine" and w.get("wait") or not w and guard_first.on(cfg):      # (0.114) with its place, not after it
+            _thrower_part(s, proposals, cfg)
         _step(s, ctx, m, proposals, "defence_bolts", w, {"kind": "bolts", "spot": (w or {}).get("spot") or _spot(e)},
               f"a bolt thrower behind an opening by the gate at x{e['x']} y{e['y']}: it takes one tile and the fort's own bolts", 6)
         return
 
 
-def _thrower_part(s: dict, proposals: list) -> None:
+def _thrower_part(s: dict, proposals: list, cfg: dict) -> None:
     from planner_siege import siege_of
+    if guard_first.on(cfg) and guard_first.engine_has_parts(s):      # (0.114) game 4 made a second one while the first lay in the engine
+        return
     sg = _d(siege_of(s))
     if (_int(_d(sg.get("ammo")).get("bolt_parts")) or 0) < 1 and _has_siege_shop(s, sg):
         _parts(s, proposals, "bolt_thrower_parts", 1, "the bolt thrower behind the opening waits for its part")
