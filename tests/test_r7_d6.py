@@ -119,10 +119,11 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # (0.113, merge_up) added: beast_short_shelter_on, beast_waves_on, contact_from_dwarves
 # (0.114, merge_up) added: upgrade_ease_on, upgrade_ease_copies_on
 # (0.115, merge_up) added: memory_close_on, trim_stood_on, trim_stood_days, trim_stood_invaders
-DUMP_6298B4A = "92b80692990015396880f56ac6912e1812c6c81456aeeeba642ca1b43b300862"   # (0.106: animal sizes on the game's scale)
-KEYS_6298B4A = "10f46949fbbc6ddf924ceb6e1615d662e11abd0d7955533ed100dad3537191ca"
+# (0.116, merge_up) added: food_store_shop_meals
+DUMP_6298B4A = "dd6c8294dc4495e7d5a1f5f828a89a799d4d125780ca17e3fdbcc4345deacf19"   # (0.106: animal sizes on the game's scale)
+KEYS_6298B4A = "757f95e9ebaef92085940df4d9d5c558a99392dad08b6ef33ef64c025b574c27"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
-COUNT_6298B4A = 1456
+COUNT_6298B4A = 1457
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 
