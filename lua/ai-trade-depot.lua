@@ -91,7 +91,8 @@ function call_trader(now, wait, dry_run, txt)
         local okc, child = pcall(function() return dfhack.units.isChild(worker) or dfhack.units.isBaby(worker) end)
         local stalled = st.since and st.worker_since and now - st.worker_since >= WORKER_STALL_DAYS * 1200
         if (okc and child) or stalled then
-            if pcall(dfhack.job.removeWorker, job, 0) then
+            local okw, off = pcall(dfhack.job.removeWorker, job, 0)      -- (false without an error: he keeps the job)
+            if okw and off ~= false then
                 out.let_go = name .. ((okc and child) and ' (a child)' or (' (on the way ' .. (now - st.worker_since) .. ' ticks)'))
                 worker, st.worker_id, st.worker_since = nil, nil, nil
             end

@@ -1,6 +1,8 @@
 """(0.111 magma) Magma, power, mist, glass and obsidian: what the later reports should show."""
 from __future__ import annotations
 
+from effects._ways import book
+
 PACKAGE = "8.3-8.5"
 SWITCH = "glass_uses_on"
 TITLE = "Magma, power and mist led safely; glass and obsidian made"
@@ -40,8 +42,8 @@ def in_mist(r):
 
 def gate_open_beside_shops(r):
     """A finished magma work with its gate open: a full basin is kept behind a shut gate, so this stays 0."""
-    works = _at(r, "waterworks", "works")
-    if not isinstance(works, dict):
+    works = book(_at(r, "waterworks", "works"))
+    if works is None:
         return None
     return sum(1 for w in works.values() if isinstance(w, dict) and w.get("kind") == "magma" and w.get("stage") == "done"
                and w.get("gate") == "open")

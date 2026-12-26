@@ -19,9 +19,15 @@ def num(report, way: str):
 
 
 def rows(report, way: str):
-    """The list there, its dicts only; None when there is no list ({} is Lua's empty one)."""
+    """The list there, its dicts only; None when there is no list."""
     v = at(report, way)
     return [] if v == {} else [r for r in v if isinstance(r, dict)] if isinstance(v, list) else None
+
+
+def book(v):
+    """A map of the report, else None. An empty one comes as []: DFHack writes every empty Lua table so (0.113: 6,000
+    of them in 22 reports of real forts), and "nobody is wanted for anything" was read as "the report has no word"."""
+    return {} if v == [] else v if isinstance(v, dict) else None
 
 
 def row(report, way: str, key: str, value):

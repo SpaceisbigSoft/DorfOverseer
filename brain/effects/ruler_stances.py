@@ -1,5 +1,7 @@
 """0.110 7.4: three stances with orders of their own and a bench kept manned (brain/ruler_stance.py)."""
 
+from effects._ways import at, book
+
 PACKAGE = "7.4"
 SWITCH = "ruler_stances_on"
 TITLE = "Stances with weight"
@@ -29,16 +31,15 @@ def _done(before, now, action, result):
 
 
 def _bench(before, now, action, result):
-    mine = (now.get("do_now") or {}).get("classes") if isinstance(now.get("do_now"), dict) else None
-    if not action.get("orders") or not isinstance(mine, dict):
+    mine = book(at(now, "do_now.classes"))
+    if not action.get("orders") or mine is None:
         return None
     return bool(mine.get("stance"))
 
 
 def _first(report):
-    d = report.get("do_now") if isinstance(report, dict) else None
-    c = d.get("classes") if isinstance(d, dict) else None
-    return ((c.get("stance") or {}).get("on", 0)) if isinstance(c, dict) else None
+    c = book(at(report, "do_now.classes"))
+    return None if c is None else (c.get("stance") or {}).get("on", 0)
 
 
 def _soldier_spare(report):

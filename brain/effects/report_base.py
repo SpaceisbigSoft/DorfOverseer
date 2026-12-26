@@ -3,7 +3,7 @@ A package that names one of these actions takes its place (BASE)."""
 
 from __future__ import annotations
 
-from effects._ways import at, down, num, row, rows, share, since, up
+from effects._ways import at, book, down, num, row, rows, share, since, up
 
 PACKAGE = "1.6"
 SWITCH = None
@@ -249,9 +249,9 @@ def _marked(a, r):
 
 
 def _shop(before, now, a, r):
-    b, n, k = at(before, "buildings.workshops"), at(now, "buildings.workshops"), a.get("kind")
+    b, n, k = book(at(before, "buildings.workshops")), book(at(now, "buildings.workshops")), a.get("kind")
     bf, nf = at(before, "buildings.furnaces"), at(now, "buildings.furnaces")
-    if not isinstance(n, dict) or not isinstance(b, dict) or not k:
+    if n is None or b is None or not k:
         return None
     return (n.get(k) or (nf or {}).get(k) or 0) > (b.get(k) or (bf or {}).get(k) or 0)
 

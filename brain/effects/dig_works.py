@@ -1,5 +1,7 @@
 """What "works that finish" promises (0.110 3.5); read by the effect ledger."""
 
+from effects._ways import book
+
 PACKAGE, SWITCH, TITLE = "3.5", "works_finish_on", "Works that finish"
 
 
@@ -10,8 +12,8 @@ def _sec(r, k):
 
 def _left(r):
     v = _sec(r, "waterworks")
-    w = v.get("works") if v else None
-    return {k: x.get("dig_left") for k, x in w.items() if isinstance(x, dict)} if isinstance(w, dict) else None
+    w = book(v.get("works")) if v else None
+    return {k: x.get("dig_left") for k, x in w.items() if isinstance(x, dict)} if w is not None else None
 
 
 def tiles_fall(before, now, action, result):

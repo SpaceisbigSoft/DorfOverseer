@@ -1,5 +1,7 @@
 """(0.110 5.8) What the cavern way's steps must have done, read from later reports."""
 
+from effects._ways import book
+
 PACKAGE = "5.8"
 SWITCH = "caverns_open_on"
 TITLE = "Caverns opened for good"
@@ -51,7 +53,7 @@ def silk_come(before, now, action, result):
 
     def silk(r):
         su = r.get("supplies") if isinstance(r, dict) else None
-        if not isinstance(su, dict) or not (isinstance(su.get("cloth_kinds"), dict) or isinstance(su.get("thread_kinds"), dict)):
+        if not isinstance(su, dict) or all(book(su.get(k)) is None for k in ("cloth_kinds", "thread_kinds")):
             return None
         return sum(int((su.get(k) or {}).get("silk") or 0) for k in ("cloth_kinds", "thread_kinds"))
     b, n = silk(before), silk(now)

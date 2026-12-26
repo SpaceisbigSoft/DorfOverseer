@@ -1,5 +1,7 @@
 """4.1 (lane world): what a mandate's order and a taken barony must show later."""
 
+from effects._ways import at, book
+
 PACKAGE = "4.1"
 SWITCH = "mandates_on"
 TITLE = "Mandates met, the barony taken"
@@ -66,10 +68,8 @@ def holder_there(before, now, action, result):
 
 
 def crimes(report):
-    c = report.get("justice") if isinstance(report, dict) else None
-    c = c.get("crimes") if isinstance(c, dict) else None
-    k = c.get("kinds") if isinstance(c, dict) else None
-    return k.get("ProductionOrderViolation", 0) if isinstance(k, dict) else None
+    k = book(at(report, "justice.crimes.kinds"))
+    return None if k is None else k.get("ProductionOrderViolation", 0)
 
 
 def oldest(report):

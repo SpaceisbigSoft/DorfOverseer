@@ -4,7 +4,7 @@ Where a report has no word on an action's effect there is no check: better none 
 
 from __future__ import annotations
 
-from effects._ways import at, num, row, rows, since
+from effects._ways import at, book, num, row, rows, since
 
 PACKAGE = "3.9"
 SWITCH = "effect_holds_on"
@@ -162,6 +162,9 @@ def _stray(before, now, a, r):
         return None
     # (0.113) of the kinds it put back: the shoes and gloves on no list are told, never moved, and hid the weapons
     kinds = r.get("by_kind") if isinstance(r.get("by_kind"), dict) else {}
+    if not kinds:                   # it put nothing back (or does not say what): the whole heap has the word
+        b, n = b.get("n"), n["n"]
+        return None if not isinstance(b, int) else n == 0 or n < b
     b, n = [sum((at(x, f"orphan.{k}") or 0) + ((at(x, "unlisted.WEAPON") or 0) if k == "WEAPON" else 0) for k in kinds) for x in (b, n)]
     return n == 0 or n < b
 
@@ -183,7 +186,7 @@ PIECES = {"statue": "Statue", "coffin": "Coffin", "table": "Table", "chair": "Ch
 def _piece(before, now, a, r):
     k = PIECES.get(str(a.get("what") or "").lower())
     b, n = (num(before, f"buildings.other.{k}"), num(now, f"buildings.other.{k}")) if k else (None, None)
-    return None if n is None or not isinstance(at(before, "buildings.other"), dict) else n > (b or 0)
+    return None if n is None or book(at(before, "buildings.other")) is None else n > (b or 0)
 
 
 def _office(before, now, a, r):
@@ -192,8 +195,8 @@ def _office(before, now, a, r):
 
 
 def _narrow(before, now, a, r):
-    v = at(now, f"labor.narrowed.{a.get('job')}") if isinstance(at(now, "labor.narrowed"), dict) else None
-    return bool(v) == (not a.get("widen")) if isinstance(at(now, "labor.narrowed"), dict) else None
+    v = book(at(now, "labor.narrowed"))
+    return None if v is None else bool(v.get(a.get("job"))) == (not a.get("widen"))
 
 
 def _staffed(before, now, a, r):
