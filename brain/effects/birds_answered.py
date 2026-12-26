@@ -93,6 +93,12 @@ def birds_about(r):
         1 for t in rows if isinstance(t, dict) and t.get("agitated") is True and t.get("flier") is True)
 
 
+def nearest_uncalled(r):
+    """(0.113) Tiles from a killer bird to the nearest civilian outside with the alarm down (none about, or it is up: None)."""
+    w = _at(r, "arrivals", "birds_watch")
+    return _num(w.get("close")) if isinstance(w, dict) and w.get("mode") == "wide" and r.get("civ_alert") is False else None
+
+
 def bolts(r):
     return _num(_at(r, "military", "gear", "bolts"))
 
@@ -109,6 +115,7 @@ MEASURES = [
     {"name": "let out of the leash, cut off from home", "read": stranded, "good": "<= 2 in all"},
     {"name": "let out of the leash thirsty or hungry in 3 days", "read": parched, "good": "< 3"},
     {"name": "soldiers without orders kept near", "read": soldiers_kept, "good": "> 0 while birds are about"},
+    {"name": "tiles from a killer bird to a civilian outside, no alarm", "read": nearest_uncalled, "good": "> 30"},
     {"name": "bolts in the fort", "read": bolts, "good": ">= 40 a crossbow soldier"},
     {"name": "logs in reach", "read": logs, "good": "> 5"},
 ]

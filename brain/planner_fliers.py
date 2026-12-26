@@ -19,6 +19,9 @@ and written on its row as `flier_near` (it counts as a threat that can reach the
     `wild_fliers_rest_days` (then twice as long), but for one that kills again.
     Without the burrow: after `wild_fliers_cap_days`.
   * Between two looks of the brain the game's own watch sounds the alarm (lua/ai-birds-watch).
+    (0.113, wild_fliers_watch_on) By the same marks, 30 tiles and three within 60, not 20 alone; and as it sees a
+    flock that only flies by, the alarm comes down once none has been within the 60 for the hold (a day), not after the
+    fort's three quiet days more: B, 24 Dec: eight of its nine bird alarms stood 4 days and longer.
   * The gates aren't shut for them alone (they fly over; it shuts out who is out).
 
 It killed: the bridge's death event names the killer (note_kills), and DF gives a wild animal a
@@ -45,6 +48,7 @@ CONFIG = {
     "wild_fliers_cap_days": 28,         # ...with no near-gates burrow to work in
     "wild_fliers_rest_days": 10,
     "wild_fliers_gates_on": True,       # no gate shut for them alone
+    "wild_fliers_watch_on": True,       # (0.113) the game's own watch has the marks above too, and birds gone by free the alarm sooner
 }
 OWN_NAME = re.compile(r'".+", Agitated')
 KEEP = 40
@@ -223,6 +227,7 @@ def calm(s: dict, cfg, quiet: bool, ids: list) -> list:
     if not _c(cfg, "wild_fliers_on"):
         return []
     here = {str(t["id"]): t for t in _rows(s, cfg)}
+    quiet = quiet or bool(_c(cfg, "wild_fliers_watch_on"))          # (0.113) flier_hover has its own day of waiting
     return [k for k in ids if k in here and (here[k].get("flier_rest") or quiet and not here[k].get("flier_hover"))]
 
 
@@ -245,7 +250,10 @@ def watch_mode(s: dict, memory, cfg) -> str:
     """What the game's own watch answers between two looks (arrivals_set `birds`)."""
     if not _c(cfg, "wild_fliers_on"):
         return "off"
-    return "attack" if _d(_rec(memory).get("rest")) else "on"
+    if _d(_rec(memory).get("rest")):
+        return "attack"
+    v = _d(_d(s.get("arrivals")).get("birds_watch")).get("v")       # (an older game side refuses 'wide')
+    return "wide" if _c(cfg, "wild_fliers_watch_on") and _int(v) and v >= 2 else "on"
 
 
 # --- the gates, the burrow ----------------------------------------------------------------

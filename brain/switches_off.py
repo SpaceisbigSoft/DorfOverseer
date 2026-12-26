@@ -14,7 +14,7 @@ from __future__ import annotations
 
 KEY = "switches_off"
 # switches read with their module's own default, not in PLANNER_CONFIG (the module is imported late)
-ELSEWHERE = {"wild_fliers_on": "planner_fliers", "wild_fliers_gates_on": "planner_fliers", "urgent_pace_on": "urgent_pace",
+ELSEWHERE = {"wild_fliers_on": "planner_fliers", "wild_fliers_gates_on": "planner_fliers", "wild_fliers_watch_on": "planner_fliers", "urgent_pace_on": "urgent_pace",
              "siege_breach_on": "planner_siege_watch", "night_guard_on": "night_guard", "night_queue_on": "night_guard", "crash_drill_on": "night_guard", "effect_ledger_on": "effect_ledger", "effect_holds_on": "effect_ledger",
              "loops_rest_on": "effect_ledger",
              "faster_report_on": "report_keep", "faster_turns_on": "report_keep", "gauntlet_on": "scenario_long", "siege_ground_on": "scenario_long",

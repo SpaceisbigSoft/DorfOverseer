@@ -297,6 +297,17 @@ def _alarm_row(o: dict, ticks: float) -> dict:
     return got
 
 
+def _where(o: dict) -> str:
+    """(0.113) The way there, look by look, up to the alarm: game4 told the verdict and not where the birds had been."""
+    rows, out = [r for r in _l(o.get("looks")) if isinstance(r, dict)], []
+    for r in rows:
+        near = r.get("near")
+        out.append(f"{r.get('t')}: {near if near is not None else '-'}/{_n(r.get('within'))}{'!' if r.get('alarm') else ''}")
+        if r.get("alarm") and len(out) > 1:
+            break
+    return ", ".join(out if len(out) <= 40 else out[:25] + ["..."] + out[-14:]) or "not written"
+
+
 def _due(tr, rule: dict, o: dict) -> None:
     """When the alarm is due, in ticks after the danger: alarm_ticks, or the look by which the AI had made its cycles since,
     if that is later. A report takes 8-20 real seconds (24 Dec: two runs ended with 0 and 1 cycle, and were no test)."""
@@ -337,7 +348,8 @@ def _birds(tr, rule, final):
              + "; come of itself: " + (", ".join(map(str, a["guests"])) or "nothing"),
              f"squads sent: {len(a['squads_sent'])}; a melee soldier's hit on a bird in the air: {a['melee_hits_in_air']} "
              f"({_n(a['hits'].get('melee_air'))} in the air, {_n(a['hits'].get('melee_ground'))} on the ground; shots "
-             f"{_n(a['hits'].get('ranged_air'))} and {_n(a['hits'].get('ranged_ground'))})"]
+             f"{_n(a['hits'].get('ranged_air'))} and {_n(a['hits'].get('ranged_ground'))})",
+             "where they were (tick: tiles to the nearest civilian outside/birds within 60 of one, ! the alarm up): " + _where(o)]
     # (agitated wildlife of the country's own is more of the same danger, not another)
     wild = {_d(g).get("id") for g in _l(o.get("guests"))}
     others = [v for k, v in tr.others.items() if k not in wild]
