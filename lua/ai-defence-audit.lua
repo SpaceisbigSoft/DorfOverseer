@@ -213,9 +213,10 @@ function FILL.heading(b, kind)
     end
     return out
 end
--- what of this kind stands in the fort's own food piles: {{it, units}}, the biggest first; all their units; why some are left
+-- what of this kind stands in the fort's own food piles: {{it, units}}, the biggest first; all their units; why some are left;
+-- (0.115) the units of each barrel (or thing that lies by itself), the most first
 function FILL.sources(kind, home)
-    local PL, rows, all, no = reqscript('ai-pile-links'), {}, 0, {}
+    local PL, rows, all, no, tops = reqscript('ai-pile-links'), {}, 0, {}, {}
     local own = PL.own_set()
     local function take(it, n)
         local why
@@ -232,6 +233,7 @@ function FILL.sources(kind, home)
                 pcall(function()
                     local n, pure = units_of(it, kind)
                     all = all + n
+                    if n > 0 then table.insert(tops, n) end
                     if n > 0 and pure then take(it, n)                          -- (a barrel of drink, a stack of meals)
                     elseif n > 0 and kind == 'FOOD' and U.item_free(it) then                        -- meals among other food: each by itself
                         for _, c in ipairs(dfhack.items.getContainedItems(it)) do
@@ -243,7 +245,8 @@ function FILL.sources(kind, home)
         end
     end
     table.sort(rows, function(p, q) if p.units ~= q.units then return p.units > q.units end return p.it.id < q.it.id end)
-    return rows, all, no
+    table.sort(tops, function(p, q) return p > q end)
+    return rows, all, no, tops
 end
 -- one load, as the game orders it; the job, or nil and why
 function FILL.order(it, at)
@@ -294,14 +297,41 @@ function HANDS.cells()
     end
     return out
 end
+-- (0.115) While a patient waits for care, whoever has a hospital's post or a hospital labour few others have carries nothing:
+-- {[id] = true}. Not the draft's own test (hospital_hand): every citizen is an orderly and has SUTURING and DRESSING_WOUNDS
+-- (probed in three forts, 25 Nov), so nobody would be left to carry. At a labour more have, HANDS_FEW less the four loads in hand stay.
+HANDS_FEW = 7
+function HANDS.healers()
+    local out, M = {}, try(reqscript, 'ai-military')
+    local care = M and try(M.care_need)
+    if care and (tonumber(care.waiting) or 0) == 0 then return out end
+    local has = {}
+    for _, u in ipairs(U.citizens(true)) do
+        try(function()
+            if not dfhack.units.isAdult(u) or u.military.squad_id ~= -1 then return end
+            for _, l in ipairs(M and M.HOSPITAL_LABORS or {'DIAGNOSE', 'SURGERY', 'BONE_SETTING'}) do
+                local id = df.unit_labor[l]
+                if id and u.status.labors[id] then has[l] = has[l] or {}; table.insert(has[l], u.id) end
+            end
+        end)
+        try(function()
+            for _, o in ipairs(u.occupations) do
+                local t = df.occupation_type[o.type]
+                if t == 'DOCTOR' or t == 'DIAGNOSTICIAN' or t == 'SURGEON' or t == 'BONE_DOCTOR' then out[u.id] = true end
+            end
+        end)
+    end
+    for _, ids in pairs(has) do if #ids <= HANDS_FEW then for _, id in ipairs(ids) do out[id] = true end end end
+    return out
+end
 function HANDS.free()
-    local out, cells = {}, HANDS.cells()
+    local out, cells, heal = {}, HANDS.cells(), HANDS.healers()
     for _, u in ipairs(U.citizens(true)) do
         if try(function()
             return dfhack.units.isAdult(u) and u.mood == -1 and u.military.squad_id == -1 and u.status.labors[df.unit_labor.HAUL_FOOD]
                 and dfhack.units.isJobAvailable(u) and u.counters.unconscious == 0 and not (u.health and u.health.flags.needs_healthcare)
                 and u.counters2.thirst_timer < 20000 and u.counters2.hunger_timer < 40000 and u.counters2.sleepiness_timer < 50000
-        end) == true and not HANDS.no(u, cells) then table.insert(out, u) end
+        end) == true and not heal[u.id] and not HANDS.no(u, cells) then table.insert(out, u) end
     end
     return out
 end
@@ -368,6 +398,13 @@ function FILL.open(b, kind)
     if n > 0 then b.storage.max_barrels = (b.x2 - b.x1 + 1) * (b.y2 - b.y1 + 1) end
     return n
 end
+-- (0.115) May DF's haulers be let at it? Only while the fort keeps its share though every free tile here took one of its fullest
+-- barrels: a link asks nobody how much is left, and DF books all the free tiles at once.
+function FILL.leaves(all, tops, free, keep, heading)
+    local most = heading
+    for i = 1, math.min(free, #tops) do most = most + tops[i] end
+    return all - most >= keep * FILL.citizens()
+end
 function FILL.shut(b, kind)
     reqscript('ai-pile-links').unlink_pile(b)
     FILL.barrels(b, kind)
@@ -405,12 +442,22 @@ function fill(w, rows, dry, class)
             out.heading, out.taken = out.heading + h.n, out.taken + h.taken
             for _, j in ipairs(h.jobs) do table.insert(first, j) end
             local free = FILL.free(b, h.tiles)
-            if rec.gave and not rec.hands then rec.gave, rec.ordered = nil, 0 end        -- (given up by 0.114, when nobody was given a load)
+            if not rec.hands then rec.gave, rec.ordered = nil, 0 end        -- (given up by 0.114, when nobody was given a load)
             if rec.gave and not rec.linked and (now < rec.gave or now - rec.gave >= FILL_REST) then rec.gave, rec.ordered = nil, 0 end
+            local keep = r.keep or FILL_KEEP
+            if rec.linked and not dry then                              -- (0.115: the fort drank its own meanwhile: loads by hand again)
+                local _, all, _, tops = FILL.sources(r.kind, home)
+                if not FILL.leaves(all, tops, #free, keep, h.units) and pcall(FILL.shut, b, r.kind) then
+                    rec.linked, rec.gave, rec.ordered = nil, nil, 0
+                end
+            end
+            if not dry and not rec.gave and h.n == 0 and rec.ordered >= FILL_TRUST then rec.gave = now end    -- (none on its way any more)
             if home and g and g ~= home then no('nobody can walk to its pile (a bridge, a door or the rock between)')
             elseif rec.gave then
-                if not rec.linked and not dry and not r.bare then       -- (tried once each rest, whatever it finds)
-                    local ok, n = pcall(FILL.open, b, r.kind)
+                if not rec.linked and not dry and not r.bare then       -- (looked at again each time: enough may lie there later)
+                    local _, all, _, tops = FILL.sources(r.kind, home)
+                    local ok, n = true, 0
+                    if FILL.leaves(all, tops, #free, keep, h.units) then ok, n = pcall(FILL.open, b, r.kind) end
                     if ok and n > 0 then rec.linked, rec.feeds = now, n end
                 end
                 no(('%d loads were ordered and none came: the game dropped them%s'):format(rec.ordered,
@@ -418,8 +465,7 @@ function fill(w, rows, dry, class)
             elseif #free == 0 and h.n == 0 then no('its pile is full of other things or empty barrels')
             else
                 local src, all, left = FILL.sources(r.kind, home)
-                local keep = r.keep or FILL_KEEP
-                local spare = all - keep * FILL.citizens()
+                local spare = all - h.units - keep * FILL.citizens()       -- (0.115: what is booked lies there still, and is counted in `all`)
                 local lack, made, bad = r.want - have - h.units, 0, nil
                 if #src == 0 and h.n == 0 then
                     no(all == 0 and 'the fort\'s own piles hold none'
@@ -443,7 +489,6 @@ function fill(w, rows, dry, class)
                     if made > 0 and not dry then rec.hands = true end
                     if made + h.n > 0 then no(('%d load(s) on their way, %d in hand'):format(made + h.n, h.taken))
                     else no(bad or 'every load there is would leave the fort short') end
-                    if h.n == 0 and rec.ordered >= FILL_TRUST then rec.gave = now end
                 end
             end
         end

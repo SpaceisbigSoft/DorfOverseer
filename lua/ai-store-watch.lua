@@ -81,7 +81,8 @@ local function job_of(it, box)
             local ref = dfhack.items.getSpecificRef(o, df.specific_ref_type.JOB)
             local j = ref and ref.data.job
             if j then
-                local out = {id = j.id, type = df.job_type[j.job_type], by = who(dfhack.job.getWorker(j))}
+                local u = dfhack.job.getWorker(j)
+                local out = {id = j.id, type = df.job_type[j.job_type], by = who(u), by_id = u and u.id or nil}
                 if WHY[out.type] == 'pile' then
                     local b = try(pile_at, j.pos.x, j.pos.y, j.pos.z)
                     if b then out.to, out.to_id = pile_name(b), b.id end
@@ -291,17 +292,18 @@ local function look_loads(t, alarm, now)
         else
             local w = GAME.where(l.it)
             if w and w.job and tostring(w.job.id) == jid then
-                if w.job.by and not l.hand then
-                    l.hand, l.since = w.job.by, t
-                    if not l.given then note(p, function(d) add(d, 'taken') end) end
-                    DIRTY = true
-                end
-                l.off = nil
-                if not w.job.by and l.given then           -- (he is off it and the job stands: another gets it)
-                    try(GAME.tired, l.given)
+                local same = l.hand and (l.hand == w.job.by or l.given and l.given == w.job.by_id)
+                if l.hand and not same then      -- (he is off it and the job stands: another gets it. 0.115: also when DF had given it, or another has it)
+                    if l.given then try(GAME.tired, l.given) end
                     l.had, l.hand, l.given, l.since = l.hand, nil, nil, nil
                     DIRTY = true
                 end
+                if w.job.by and not l.hand then
+                    l.hand, l.since = w.job.by, t
+                    note(p, function(d) add(d, 'taken') end)
+                    DIRTY = true
+                end
+                l.off = nil
                 if not l.posted then
                     local s = try(GAME.trace, l.it, jid)
                     if s and s.posted then l.posted = true; note(p, function(d) add(d, 'posted') end); DIRTY = true end

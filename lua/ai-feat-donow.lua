@@ -179,14 +179,22 @@ local function settle_state(d, t, extra)
     if #rows > 0 then
         local vital, rest = ceilings(d, t)
         -- (0.115) a row of traps took every place of the rest, the short meals and drink behind it: half of them, while such wait
-        local guards, share = 0, rest
-        for _, w in ipairs(rows) do if w.e.c == 'food' then share = math.max(1, rest // 2) break end end
+        local guards, share, fed, hungry = 0, rest, false, false
+        for _, w in ipairs(rows) do
+            local e = w.e
+            if e.c == 'food' then
+                share = math.max(1, rest // 2)
+                hungry = hungry or not e.stale and (e.on or not e.off_at or t - e.off_at >= AGAIN_TICKS)
+            end
+        end
         for _, w in ipairs(rows) do
             local e = w.e
             local room = n < (w.r <= VITAL and vital or rest)
             if room and not e.on and w.r > VITAL and e.off_at and t - e.off_at < AGAIN_TICKS then room = false end
+            if room and e.c == 'food' then fed = true end
             if room and (e.c == 'guard' or e.c == 'parts') then           -- (last: one still resting takes no place of the half)
-                room = guards < share
+                -- (and the last free place is the food's, whatever went before both, unless nobody would have it)
+                room = guards < share and (fed or not hungry or n + 1 < rest)
                 if room then guards = guards + 1 end
             end
             if room then
