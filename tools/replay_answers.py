@@ -851,6 +851,9 @@ def answer(action: dict, mode: str, answers: dict, ids: list) -> dict:
     if "order_id" in r and "order_id" not in action:
         ids[0] += 1
         r["order_id"] = ids[0]
+    if kind == "squad_trim" and r.get("removed"):            # (0.115) new names each time: the same two sent home for ever counted as two
+        ids[0] += 10
+        r["removed"] = [{"unit_id": ids[0] + i} for i in range(int(action.get("count") or 1))]
     return r
 
 
