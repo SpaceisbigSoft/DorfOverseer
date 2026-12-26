@@ -127,7 +127,8 @@ def hall_status(s: dict) -> dict | None:
 
 def hall_open(s: dict) -> str | None:
     h = hall_status(s)
-    if h and h.get("stage") in HALL_OPEN:
+    # (0.118) one that has stood at a stage for 120 days holds the garden court up no more
+    if h and h.get("stage") in HALL_OPEN and not (isinstance(h.get("stage_days"), int) and h["stage_days"] >= 120):
         return h["stage"]
     return None
 
@@ -237,7 +238,7 @@ def hall_next(s: dict, cfg: dict, citizens: int, traits: dict, memory=None, rule
             return ("note", f"the {kind.replace('_', ' ')}: the woodcutters fell {h['trees_left']} tree(s) "
                             "in the way of its walls")
         left = _stage_planned(h)
-        if left > 0:
+        if left > 0 and not (h.get("wait_over") or h.get("untimed")):      # (0.118: ai-builder-halls HALL_WAIT_DAYS)
             return ("note", f"the {kind.replace('_', ' ')}: {left} {stage} tile(s) still to build")
     if young_fort(s, cfg) or citizens < cfg["hall_min_citizens"]:
         return None

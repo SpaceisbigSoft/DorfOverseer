@@ -49,6 +49,15 @@ GAME.tick = function() return U.abs_tick() end
 GAME.unit = function(id) return df.unit.find(id) end
 GAME.zone = function(id) return df.building.find(id) end
 GAME.bedrooms = function() return df.global.world.buildings.other.ZONE_BEDROOM end
+-- (0.118) does the one who has this room have a royal suite's rooms too? The court lets each old room of his go itself, and
+-- not before the new one is worth as much (ai-court-rooms suite_give): neither freed nor given to another here
+GAME.courts = function(z)
+    local u = df.unit.find(z.assigned_unit_id)
+    if not u then return false end
+    local royal = reqscript('ai-court-rooms').suite_ids()
+    for _, o in ipairs(u.owned_buildings) do if o.id ~= z.id and royal[o.id] then return true end end
+    return false
+end
 -- the building on a tile and its kind
 -- a noble suite's bedroom (ai-homes: a free one with a statue is none of the free bedrooms)
 GAME.suite = function(z)
@@ -374,18 +383,33 @@ function step(a)
             if late then return give_up(d, out, 'the game would not give him the room') end
             return {ok = false, error = 'the game did not give him the room'}
         end
+        -- (0.118) both, or what is missing is asked for again: one the game refused was never missed, the home "done" without
+        m.set = m.set or {}
+        local have = {}
+        for _, s in ipairs(m.set) do have[s.t or '?'] = s end
         local p, q = table_spots(m)
-        m.set = {}
-        if p and Bd.qf_try('build', {{x = 0, y = 0, text = 't'}}, m.z, p.x, p.y, false) then table.insert(m.set, p) end
-        if q and Bd.qf_try('build', {{x = 0, y = 0, text = 'c'}}, m.z, q.x, q.y, false) then table.insert(m.set, q) end
+        local function set(t, at)
+            if have[t] or not at or not Bd.qf_try('build', {{x = 0, y = 0, text = t}}, m.z, at.x, at.y, false) then return end
+            have[t] = {x = at.x, y = at.y, t = t}
+            table.insert(m.set, have[t])
+        end
+        set('t', have.c and (q or p) or p)
+        set('c', have.t and p and have.t.x == p.x and have.t.y == p.y and q or p)
         m.other, m.unit_id, m.name = z.id, u.id, GAME.name(u)
+        if not (have.t and have.c) then
+            if now - (m.since or m.at) < 2 * STAGE_DAYS * DAY then
+                U.site_put(KEY, d)
+                return {ok = false, waiting = true, error = 'the game would not place the ' .. (have.t and 'chair' or have.c and 'table' or 'table and chair') .. ' yet'}
+            end
+            m.short = true
+        end
         next_stage(d, 'furnish')
     else
         local _, k = GAME.at(m.wall.x, m.wall.y, m.z)
         if k ~= 'Door' then pcall(Bd.qf_try, 'build', {{x = 0, y = 0, text = 'd'}}, m.z, m.wall.x, m.wall.y, false) end
         pcall(function() if #(GAME.stock().Statue or {}) > 0 then out.statue = Bd.place_in_zone(m.other, 'statue', false).ok end end)
         table.insert(d.list, {unit_id = m.unit_id, name = m.name, kind = m.kind, why = m.why, zone = m.zone, other = m.other,
-                              year = now // 403200, short = why and true or nil})
+                              year = now // 403200, short = (why or m.short) and true or nil})
         while #d.list > LIST_MAX do table.remove(d.list, 1) end
         d.now, out.done = nil, true
         U.site_put(KEY, d)
@@ -399,6 +423,10 @@ local function together(d)
     for _, m in ipairs(d.list) do
         pcall(function()
             local a, b = GAME.zone(m.zone), GAME.zone(m.other)
+            if a and b and b.assigned_unit_id ~= -1 and b.assigned_unit_id ~= a.assigned_unit_id then
+                local ok, his = pcall(GAME.courts, b)
+                if ok and his then return end
+            end
             if a and b and a.assigned_unit_id ~= -1 and b.assigned_unit_id ~= a.assigned_unit_id then
                 local u = GAME.unit(a.assigned_unit_id)
                 if u and well(u) and GAME.give(b, u) then m.unit_id, m.name, m.moved = u.id, GAME.name(u), true end

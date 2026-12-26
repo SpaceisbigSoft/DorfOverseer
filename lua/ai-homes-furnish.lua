@@ -268,8 +268,11 @@ function furnish_plan(by, order, max)
             local q = p.spouse and by[p.spouse]
             local ps = q and {p, q} or {p}
             local best
+            -- (0.118) a kind only where a tile of the room takes it: a statue they like, in a room where it would stand in the
+            -- way, kept every chest and cabinet they like out as well, at each look anew
+            local spots = {[true] = room_spots(z, true), [false] = room_spots(z, false)}
             for _, k in ipairs(FURNISH_KINDS) do
-                if not room.kinds[k.kind] and not (k.kind == 'Statue' and room.statue) then
+                if #spots[k.blocking == true] > 0 and not room.kinds[k.kind] and not (k.kind == 'Statue' and room.statue) then
                     for _, r in ipairs(stock[k.kind] or {}) do
                         if not taken[r] then
                             local s = like_score(r, ps)
@@ -282,7 +285,7 @@ function furnish_plan(by, order, max)
             end
             if best and can_walk(p.u, best.item.pos) then
                 local okw, walk = pcall(function() return dfhack.maps.canWalkBetween(best.item.pos, room.bed_pos) end)
-                local spot = (not okw or walk ~= false) and room_spots(z, best.kind.blocking)[1] or nil
+                local spot = (not okw or walk ~= false) and spots[best.kind.blocking == true][1] or nil
                 if spot then
                     taken[best.item] = true
                     table.insert(plan, {p = p, ps = ps, z = z, kind = best.kind.kind, item = best.item, spot = spot,

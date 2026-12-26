@@ -179,7 +179,8 @@ def note(s: dict, memory, cfg) -> list:
     if b.get("zone") is None and not young_fort(s, cfg):
         for h in ranked(rows):
             z = str(h["zone"])
-            if z in rest or (finished(h, cfg) and (z in done or not statues_wanted(h, memory, cfg, now))):
+            # (0.118: one done with its floor full for a while is taken up again once a statue may be tried there)
+            if z in rest or (finished(h, cfg) and (_n(done.get(z)) >= opt(cfg, "showhalls_value") or not statues_wanted(h, memory, cfg, now))):
                 continue
             b.update(zone=h["zone"], since=now, moved=now, tries={},
                      best=_n(h.get("smooth")) + _n(h.get("engraved")) + 5 * _n(h.get("statues")))
@@ -216,7 +217,9 @@ def work_rule(s, ctx, proposals, notes) -> None:
         step, n = "smooth", rough
     elif plain and _n(tries.get("engrave")) < 6 and (waiting <= FEW or late):
         step, n = "engrave", plain                      # all of it smooth first, but for what nobody gets to
-    if step and _n(h.get("days")) <= 1:
+    # (0.118: the bridge reads the hall in hand each day, another each week, and knows of this one only by hall_work, which
+    # reads it anew: the crew stood up to five days without a mark at each change of hall)
+    if step and (_n(h.get("days")) <= 1 or x.get("at") != h["zone"]):
         proposals.append(Proposal("showhalls_work", {"type": "hall_work", "zone_id": h["zone"], "step": step},
                                   f"the {h['kind']} (zone {h['zone']}, worth {_n(h.get('value'))} of {opt(cfg, 'showhalls_value')}) is the "
                                   f"hall in hand: {step} {n} tiles", 5))
