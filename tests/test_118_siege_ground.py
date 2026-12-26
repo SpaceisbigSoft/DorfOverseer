@@ -128,7 +128,7 @@ def _():
 def _():
     busy = {"ok": False, "rejected": True, "error": "there is already a threat on the map (a crundle)"}
     def breaks(op, n, slot):
-        if op == "siege" and slot.abs() - slot.zero < 1.3 * DAY:
+        if op == "siege" and slot.abs() - slot.zero < 4.5 * DAY:
             return busy
         return None
     s = TG.Slot(breaks)
