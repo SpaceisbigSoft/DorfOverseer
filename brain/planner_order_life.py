@@ -376,7 +376,8 @@ def never_held(p, s: dict, memory, cfg: dict, now: int) -> str | None:
 
 def record(action: dict, reply: dict, memory, now: int) -> None:
     """A cancel that went through: the order's end is known when it leaves the list."""
-    if action.get("type") != "cancel_work_order" or _d(reply).get("ok") is not True or action.get("dry_run") or memory is None:
+    if action.get("type") != "cancel_work_order" or _d(reply).get("ok") is not True or action.get("dry_run") or memory is None \
+            or reply.get("cancelled") is False:           # (0.118) gone before the cancel came: it ended by itself
         return
     b = _d(_d(getattr(memory, "ext", None)).get(BOOK))
     e = _d(b.get("open")).get(str(action.get("order_id")))

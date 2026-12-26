@@ -161,6 +161,8 @@ def note_placed(p, r, memory, state, now, cfg=None) -> None:
     if memory is None or r.get("ok") is not True or a.get("dry_run") or not isinstance(now, int):
         return
     if a.get("type") == "cancel_work_order":
+        if r.get("cancelled") is False:
+            return                                      # (0.118) it had ended by itself: judged as any other
         _book(memory).pop(str(a.get("order_id")), None)
         return
     oid = r.get("order_id")
@@ -257,6 +259,10 @@ def _look(state: dict, e, o=None) -> None:
         left, total = _d(o).get("amount_left"), _d(o).get("amount_total")
         if used < e["i"] or isinstance(left, int) and isinstance(total, int) and left < total:
             e["iu"] = 1
+    # (0.118) its own count went down: pieces were made, whoever took them before the next report (a lever's mechanisms)
+    left, total = _d(o).get("amount_left"), _d(o).get("amount_total")
+    if str(e.get("r")) == "mechanisms" and isinstance(left, int) and isinstance(total, int) and left < total:
+        e["up"] = 1
     have = product_count(state, e.get("r"))
     if have is None:
         return
@@ -270,7 +276,7 @@ def _look(state: dict, e, o=None) -> None:
 
 # (0.109.1) what the fort lives by, or cannot fight or bury its dead without: no hold of such an order outlasts
 # orders_vital_days, whatever its count said; drink and meals under their target take none from the attempt ledger
-VITAL = {"mechanisms", "wooden_bucket", "metal_bucket", "wooden_barrel", "stone_pot", "metal_chain", "cloth_rope", "yarn_rope",
+VITAL = {"mechanisms", "wooden_bucket", "metal_bucket", "wooden_barrel", "stone_large_pot", "metal_chain", "cloth_rope", "yarn_rope",
          "silk_rope", "wooden_splint", "wooden_crutch", "stone_blocks", "wooden_bed", "wooden_shield"}
 VITAL_ENDS = ("_coffin", "_slab", "_pick", "_battle_axe", "_spear", "_short_sword", "_mace", "_war_hammer", "_crossbow",
               "_bolts", "_shield", "_breastplate", "_helm", "_mail_shirt")

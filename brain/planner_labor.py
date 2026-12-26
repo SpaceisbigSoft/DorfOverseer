@@ -103,7 +103,7 @@ def _widened(s: dict, memory, narrowed: dict, cfg: dict) -> set:
     (25 Dec, 257): farming to everybody at 21% idle, to a crew a week later, to everybody at 44%, to a crew a week later:
     the idle share swings across the one line between the two. Seen in the reports, whoever widened it."""
     if memory is None or not cfg.get("free_time_again_on", True) or "labor" in _d(s.get("_errors")) \
-            or not isinstance(_d(s.get("labor")).get("narrowed"), dict):
+            or not isinstance(_d(s.get("labor")).get("narrowed"), dict) and _d(s.get("labor")).get("narrowed") != []:  # (0.118) none: []
         return set()
     b, now = memory.ext.setdefault("free_time", {}), abs_tick(s)
     at = b["at"] = {k: t for k, t in _d(b.get("at")).items() if isinstance(t, int) and 0 <= now - t < int(cfg["free_time_again_days"]) * TICKS_PER_DAY}
@@ -490,6 +490,8 @@ def _labor_waiting_rule(lb: dict, citizens: int, cfg: dict, proposals: list, thi
         lab, n = str(k.get("labor")), int(k.get("skilled") or 0)
         if lab in ("MINE", "CUTWOOD", "HUNT") or n <= 0:   # (those go by the picks and axes; hunters by planner_provisions)
             continue
+        if lab in {JOB_LABOR.get(j) for j in _d(lb.get("narrowed"))}:
+            continue            # (0.118) cut down to a crew for the others' free time: they were put back a day later (32 times)
         if lab in unwanted:                                 # (item33) its own rule wants nobody now
             continue
         proposals.append(Proposal("labor", {"type": "assign_labor", "job": lab, "count": min(3, n),

@@ -63,7 +63,8 @@ GAME.group = function(x, y, z) return dfhack.maps.getWalkableGroup(xyz2pos(x, y,
 GAME.stair = function(x, y, z)       -- the stair there: its shape, false for none, nil: not known
     local tt = dfhack.maps.getTileType(xyz2pos(x, y, z))
     local shape = tt and df.tiletype_shape[df.tiletype.attrs[tt].shape]
-    return shape and (shape:find('^STAIR') and shape or false) or nil
+    if not shape then return nil end
+    return shape:find('^STAIR') and shape or false      -- (0.118: a plain floor came back as `not known`, and let the crew through)
 end
 GAME.pos = function(u) return dfhack.units.getPosition(u) end
 GAME.give = function(j, u) return dfhack.job.addWorker(j, u) end

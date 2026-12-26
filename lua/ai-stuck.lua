@@ -122,8 +122,20 @@ function rank(rows, max)
         if a.since ~= b.since then return (a.since or 0) < (b.since or 0) end
         return tostring(a.key) < tostring(b.key)
     end)
-    local out = {}
-    for i = 1, math.min(#rows, max or LIST_MAX) do out[i] = rows[i] end
+    max = max or LIST_MAX
+    if #rows <= max then return rows, #rows end
+    -- (0.118) too many: the orders and levels first give up their places (some 38 of the 40 in fort B), never a lever, a squad,
+    -- a gate or a waterwork, which are few and short of time
+    local out, many = {}, 0
+    for _, r in ipairs(rows) do if r.kind == 'order' or r.kind == 'project' then many = many + 1 end end
+    local room = math.max(0, max - (#rows - many))
+    for _, r in ipairs(rows) do
+        local common = r.kind == 'order' or r.kind == 'project'
+        if #out < max and (not common or room > 0) then
+            table.insert(out, r)
+            if common then room = room - 1 end
+        end
+    end
     return out, #rows
 end
 
@@ -263,6 +275,13 @@ local function waterworks(rows)
     end
 end
 
+-- (0.118) {[lever id] = {old, new}}: a pull this sweep queued afresh, and the first of the pulls it stands for
+AGAIN_KEY = 'ai-overseer/stuck-again'
+function AGAIN()
+    local d = U.site_get(AGAIN_KEY, {})
+    return type(d) == 'table' and d or {}
+end
+
 local function levers(rows)
     local ids = ai_lever_ids()
     for id in pairs(ids) do
@@ -275,9 +294,13 @@ local function levers(rows)
                     pcall(function() if dfhack.job.getWorker(j) then worker = true end end)
                     pcall(function() if j.flags.suspend then suspended = true end end)
                 end
-                -- its state is the first job's id: a new pull is a new state
+                -- its state is the first job's id: a new pull is a new state (0.118: but not one the sweep itself put in the old
+                -- one's place: it began again at step one every second day and never came to the drop)
+                local first = jobs[1].id
+                local as = AGAIN()[tostring(b.id)]
+                if type(as) == 'table' and as.new == first then first = as.old end
                 -- a dwarf taking it (or dropping it) is progress
-                table.insert(rows, {kind = 'lever', id = b.id, state = 'pull:' .. tostring(jobs[1].id),
+                table.insert(rows, {kind = 'lever', id = b.id, state = 'pull:' .. tostring(first),
                                     progress = worker and 1 or 0, job = true, worker = worker, suspended = suspended or nil, pulls = #jobs,
                                     what = tostring(b.name or ''), x = b.centerx, y = b.centery, z = b.z})
             end
@@ -415,6 +438,15 @@ function reset(a, dry_run)
     if #jobs == 0 then return reject(('stuck_reset: no pull job waits on lever %d'):format(id)) end
     local again = (mode == 'reissue' and #jobs % 2 == 1) and 1 or 0
     if dry_run then return {ok = true, dry_run = true, jobs = #jobs, queued = again} end
+    -- (0.115) the gates' one look: nobody of ours on the bridge or about to be. (0.118) Before the old pull comes off: it was
+    -- lost while the bridge waited, and nothing told the sweep of it any more
+    local okg, G = pcall(reqscript, 'ai-gates')
+    G = okg and type(G) == 'table' and G.bridge_pull_hold and G or nil
+    if again == 1 and G then
+        local held, why = G.bridge_pull_hold(id)
+        if held then return {ok = false, waiting = true, removed = 0, error = 'stuck_reset: the lever\'s bridge waits: ' .. tostring(why)} end
+    end
+    local was = jobs[1].id
     local removed = 0
     for _, j in ipairs(jobs) do
         if pcall(dfhack.job.removeJob, j) then removed = removed + 1 end
@@ -425,14 +457,6 @@ function reset(a, dry_run)
     end
     local queued = 0
     if again == 1 then
-        -- (0.115) the gates' one look: nobody of ours on the bridge or about to be
-        local okg, G = pcall(reqscript, 'ai-gates')
-        G = okg and type(G) == 'table' and G.bridge_pull_hold and G or nil
-        local held, why = false, nil
-        if G then held, why = G.bridge_pull_hold(id) end
-        if held then
-            return {ok = false, waiting = true, removed = removed, error = 'stuck_reset: the lever\'s bridge waits: ' .. tostring(why)}
-        end
         local okr, out, rv = pcall(dfhack.run_command_silent, 'lever', 'pull', '--id', tostring(id))
         if not okr or rv ~= CR_OK then
             return {ok = false, removed = removed,
@@ -440,6 +464,13 @@ function reset(a, dry_run)
                                 :format(id, tostring(okr and out or rv):sub(1, 80))}
         end
         if G then G.bridge_pull_sent(id) end
+        pcall(function()
+            local now, d = pull_jobs(b)[1], AGAIN()
+            for k in pairs(d) do if not df.building.find(tonumber(k) or -1) then d[k] = nil end end
+            local old = d[tostring(id)]
+            d[tostring(id)] = now and {old = type(old) == 'table' and old.new == was and old.old or was, new = now.id} or nil
+            U.site_put(AGAIN_KEY, d)
+        end)
         queued = 1
     end
     return {ok = true, removed = removed, queued = queued}

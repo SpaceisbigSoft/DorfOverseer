@@ -861,8 +861,14 @@ function job_labor(job)
     if name == 'EngraveSlab' then return df.unit_labor.ENGRAVER end
     local okh, kind = pcall(function()
         local b = dfhack.job.getHolder(job)
+        -- (0.118) a furnace's type is a number of another list: a glass furnace read as a mason's shop
+        if b and df.building_type and b.getType and b:getType() == df.building_type.Furnace then
+            local f = df.furnace_type[b.type]
+            return (f == 'GlassFurnace' or f == 'MagmaGlassFurnace') and 'GlassFurnace' or nil
+        end
         return b and df.workshop_type[b.type] or nil
     end)
+    if okh and kind == 'GlassFurnace' then return df.unit_labor.GLASSMAKER end
     local okm, ml = pcall(material_labor, job, okh and kind or nil)
     if okm and ml then return ml end
     if okh and kind and JOB_SHOP_LABOR[kind] then return df.unit_labor[JOB_SHOP_LABOR[kind]] end
