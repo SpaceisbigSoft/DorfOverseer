@@ -518,6 +518,8 @@ function act_squad_swap(a)
     local sid = u and u.military.squad_id or -1
     if sid == -1 then return reject('not in a squad') end
     local M = reqscript('ai-military')
+    local okg, held = pcall(function() return reqscript('ai-glass-draft').kept()[id] end)      -- (0.117)
+    if okg and held then return reject('he stays: back at his craft his strange mood would be a glassmaker\'s') end
     local r = M.release(id, true, txt)
     if not r.ok then return r end
     -- (0.104.138) never the one just sent home, nor those sent home lately
@@ -533,7 +535,7 @@ function act_squad_swap(a)
     if a.dry_run then return r end
     r = M.release(id, false, txt)
     if not r.ok then return r end
-    local okf, f = pcall(M.fill, sid, 1, txt, avoid, a.strict == true)   -- (0.104.168) strict in a crisis
+    local okf, f = pcall(M.fill, sid, 1, txt, avoid, a.strict == true, nil, nil, nil, a.glass_first == true)   -- (0.104.168) strict in a crisis
     return {ok = true, released = r.name, squad_id = sid, filled = okf and f or tostring(f)}
 end
 
@@ -553,7 +555,7 @@ function act_squad_fill(a)
         local u = whole_number(v)
         if u then avoid[u] = true end
     end
-    return reqscript('ai-military').fill(id, n, txt, avoid, a.strict == true, a.keen_only == true, nil, a.guard == true)   -- (0.104.168)
+    return reqscript('ai-military').fill(id, n, txt, avoid, a.strict == true, a.keen_only == true, nil, a.guard == true, a.glass_first == true)   -- (0.104.168)
 end
 
 -- A squad given a barracks to train in (lua/ai-military.lua).
