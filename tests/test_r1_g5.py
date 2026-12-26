@@ -230,7 +230,7 @@ def b_quiet(tick=285462):
     s = fort([], [q], alert=False, tick=tick)
     s["settings"]["traits"] = {"militarism": -60}
     s["dwarves"]["total"] = 10
-    s["dwarves"]["adults"] = 10
+    s["dwarves"]["adults"] = 9                       # (0.115: from ten on, two stay as a guard at -60 too)
     return s
 
 
