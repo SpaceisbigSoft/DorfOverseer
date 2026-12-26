@@ -231,7 +231,7 @@ def _food_store_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                 and (loose >= cfg["food_store_loose_min"] or _int(items.get("shop_meals")) >= cfg["food_store_shop_meals"])
                 and (ai_tiles < want * cfg["food_store_tiles_cap_factor"]
                      # (0.105.85) food rotting in the shops: room past the cap, to twice it
-                     or (in_shops >= cfg["food_store_loose_min"]
+                     or ((in_shops >= cfg["food_store_loose_min"] or _int(items.get("shop_meals")) >= cfg["food_store_shop_meals"])
                          and ai_tiles < 2 * want * cfg["food_store_tiles_cap_factor"]))):
             fullest = max(near_all.values(), key=lambda p: (_int(p.get("used")) / max(1, _int(p.get("tiles"))), -p["id"]))
             shop = next((r for r in shops if r["id"] == fullest.get("shop_id")), None) or next(

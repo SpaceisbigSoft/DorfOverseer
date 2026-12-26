@@ -16,6 +16,7 @@ __all__ = ["carry_rule", "promised", "HOSPITAL_GOODS"]
 HOSPITAL_GOODS = ("powder", "thread", "cloth", "splints", "crutches", "soap", "buckets")
 PLACES = 3                  # ai-carry's CARRY_MAX
 SHOP_PLACES = 6             # ... and SHOP_MAX
+MEAL_PLACES = 2             # ... and MEALS_MAX
 SHOP_FROM = 5               # so many haul jobs for things in the workshops before they are asked for
 
 
@@ -62,8 +63,9 @@ def carry_rule(s, ctx, proposals, notes) -> None:
     if not cfg.get("carry_first_on", True) or cfg.get("orders_donow_on") is False or s.get("civ_alert") is not False:
         return
     meals = _d(_d(c.get("shop")).get("meals"))
-    if cfg.get("carry_shops_on", True) and _n(meals.get("waiting")) > _n(meals.get("held")):
-        # (0.116) before cups and instruments: DF hauls a meal like any other thing, and it rots in the kitchen after 16 days
+    if cfg.get("carry_shops_on", True) and _n(meals.get("held")) < min(MEAL_PLACES, _n(meals.get("waiting"))):
+        # (0.116) before cups and instruments: DF hauls a meal like any other thing, and it rots in the kitchen after 16 days.
+        # Two at a time: with a third waiting, the same two were asked for at every look and nothing else ever was
         proposals.append(Proposal("carry_first", {"type": "carry_first", "meals": True},
                                   f"{_n(meals.get('waiting'))} stack(s) of cooked meals have lain in the kitchen for two days "
                                   "and nobody carries them to a stockpile (they rot there): before other work", 4))

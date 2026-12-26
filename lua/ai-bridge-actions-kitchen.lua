@@ -412,11 +412,16 @@ function cheap_cook_kinds(min_value)
             kept = kept + e.n
         end
     end
+    local goods = {}                     -- (0.116) a kind the kitchen keeps from the cooks (the player's word) is no food for them either
     for _, tn in ipairs(GOOD_TYPES) do
         for _, it in ipairs(df.global.world.items.other[tn]) do
             if cookable(it, tn == 'POWDER_MISC') then
-                kept = kept + it:getStackSize()
-                if free(it) then stacks = stacks + 1 end
+                local k = {t = df.item_type[tn], s = it:getSubtype(), mt = it:getActualMaterial(), mi = it:getActualMaterialIndex()}
+                local id = kitchen_key_id(k)
+                local g = goods[id]
+                if not g then g = {held = held_else(k), barred = barred(k)}; goods[id] = g end
+                if not g.held then kept = kept + it:getStackSize() end
+                if free(it) and not g.barred then stacks = stacks + 1 end
             end
         end
     end

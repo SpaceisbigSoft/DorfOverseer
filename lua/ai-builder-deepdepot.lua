@@ -697,8 +697,12 @@ local function deep_tile_done(t, r)
 end
 
 -- Tiles left to dig, and the ones that lost their designation (no job on them).
+-- (0.116) One the game would not take when it was last put back (d.refused, its key -> when) is no lost one for
+-- DEEP_REFUSED_DAYS: the others get their turn, and the road its sooner level (hurry_road waits for none lost).
+local DEEP_REFUSED_DAYS = 7
 local function deep_dig_left(d)
     local left, stalled = 0, {}
+    local now, refused = deep_now(), type(d.refused) == 'table' and d.refused or {}
     local jobs = job_tiles()
     local done = {}
     for _, p in ipairs(d.tiles or {}) do
@@ -712,7 +716,9 @@ local function deep_dig_left(d)
             local t = tile_info(p.x, p.y, p.z)
             local px, py, pz = math.tointeger(p.x) or p.x, math.tointeger(p.y) or p.y, math.tointeger(p.z) or p.z
             local busy = jobs[px .. ',' .. py .. ',' .. pz] ~= nil
-            if t and not t.designated and not busy then
+            local at = refused[px .. ',' .. py .. ',' .. pz]
+            local rests = at and now and now >= at and now - at < DEEP_REFUSED_DAYS * 1200
+            if t and not t.designated and not busy and not rests then
                 if p.r ~= 'ramp' then
                     table.insert(stalled, {x = p.x, y = p.y, z = p.z, key = p.r})
                 elseif done[((p.z + 1) * 4096 + p.y) * 4096 + p.x] and t.shape == 'WALL' then

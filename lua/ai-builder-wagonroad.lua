@@ -363,10 +363,10 @@ local function hurry_road(d, n, dry_run)
     if n >= was then return {ok = false, rejected = true, stage = 'digging', pri = was, error = ('it goes at level %d already'):format(was)} end
     local jobs, at, tiles = job_tiles(), {}, {}
     for _, p in ipairs(d.tiles or {}) do
-        local t = p.r ~= 'ramp' and tile_info(p.x, p.y, p.z)
+        local t = tile_info(p.x, p.y, p.z)      -- (a ramp's tile has a mark or a job only where its rock stayed and was dug by itself)
         local k = ('%d,%d,%d'):format(p.x, p.y, p.z)
         if t and not DEPOT_PART_LOCALS.deep_tile_done(t, p.r) and (t.designated or jobs[k]) then
-            at[k] = p.r
+            at[k] = p.r == 'ramp' and 'r' or p.r
             table.insert(tiles, p)
         end
     end
@@ -446,12 +446,16 @@ function place_deep_depot(dry_run, opts)
                         error = ('the wagon road and depot hall are being dug: %d tile(s) left'):format(left)}
             end
             if dry_run then return {ok = true, stage = 'digging', redig = #stalled, dry_run = true} end
-            local n = 0
+            local n, now, refused = 0, deep_now(), type(d.refused) == 'table' and d.refused or {}
             for i = 1, math.min(#stalled, DEEP_REDIG_MAX) do
                 local s = stalled[i]
-                local ok = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = s.key .. (d.pri or '')}}, s.z, s.x, s.y)
-                if ok then n = n + 1 end
+                local ok, r = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = s.key .. (d.pri or '')}}, s.z, s.x, s.y)
+                local took = ok and stat(r, 'dig_designated') > 0
+                if took then n = n + 1 end
+                refused[('%d,%d,%d'):format(s.x, s.y, s.z)] = not took and now or nil
             end
+            d.refused = next(refused) and refused or nil
+            save_deep_depot(d)
             return {ok = n > 0, stage = 'digging', redig = n, tiles_left = left,
                     error = n == 0 and 'the game would not designate the road\'s lost tiles again' or nil}
         end

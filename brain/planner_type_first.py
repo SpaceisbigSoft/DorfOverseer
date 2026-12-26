@@ -56,7 +56,7 @@ def own(traits: dict, cfg: dict) -> tuple | None:
 def ready(s: dict, traits: dict, cfg: dict, memory, slider: str, sign: int = 1) -> bool:
     """A young fort of this type that has what it needs to live: what waits for a grown fort may begin."""
     from planner_growth import first_basics
-    return on(cfg) and sign * _slider(traits, slider) >= cfg["type_first_slider"] and first_basics(s, cfg, memory, cfg["type_first_rooms"])
+    return on(cfg) and sign * _slider(traits, slider) >= cfg["type_first_slider"] and first_basics(s, cfg, memory, cfg["type_first_rooms"]) and _nobody_down(s)
 
 
 def _nobody_down(s: dict) -> bool:
@@ -81,10 +81,16 @@ def level(s: dict, traits: dict, cfg: dict, memory, allow: dict, open_: list) ->
             return None
         a["beds"] = 4
     elif kind == "storage":
-        if b.get("stockpiles"):
-            return None
+        # (any pile at all counted as the stores: the first new fort played had two by summer, both for food by the kitchen)
         from planner_building_stores import BASIC_STOCKPILES
-        a.update(piles=BASIC_STOCKPILES + MORE_PILES, room_size=7)
+        from planner_stores import storage_gap, storage_rows
+        rows, begun = storage_rows(s, cfg), getattr(memory, "storage_started", None)
+        told = "logistics" not in _d(s.get("_errors")) and all(isinstance(_d(rows.get(k)).get("tiles"), int) for k in MORE_PILES)
+        lacks = [k for k in BASIC_STOCKPILES + MORE_PILES if not told or _d(rows.get(k)).get("tiles") == 0]
+        if (not told and b.get("stockpiles") or not set(MORE_PILES) & set(lacks)
+                or isinstance(begun, int) and 0 <= abs_tick(s) - begun < storage_gap(s, cfg) * TICKS_PER_DAY):
+            return None
+        a.update(piles=lacks, room_size=7)
     else:
         from planner_capacity import standing
         a["shops"] = [w for w, n in shops.items() if standing(b, w) < n]

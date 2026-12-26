@@ -33,6 +33,7 @@ DAY = 1200
 HOSPITAL = {'powder', 'thread', 'cloth', 'splints', 'crutches', 'soap', 'buckets'}
 ASKED = ASKED or {}         -- job id -> {n = times asked for, at = when last begun}, since the script was loaded
 AWAY = AWAY or {ids = {}}   -- job id -> true: those the last call at `at` had to leave out
+AWAY_MEALS = AWAY_MEALS or {ids = {}}   -- the same of the meals' call, by the meal's item id (its job gets a new number every day)
 LAIN = LAIN or {}           -- a meal's item id -> {from, last}: looks at which it waited in a workshop (its job is made anew every 1,000 ticks)
 SEEN = SEEN or {}           -- job id -> {item, x, y, z, mark}
 TALLY = TALLY or {tried = 0, came = 0, gone = 0, plain = 0, plain_came = 0}
@@ -65,7 +66,7 @@ end
 -- another save's job numbers mean nothing here (ai-feat-built, on_load and on_unload)
 function forget()
     ASKED, SEEN, TALLY = {}, {}, {tried = 0, came = 0, gone = 0, plain = 0, plain_came = 0}
-    AWAY, LAIN = {ids = {}}, {}
+    AWAY, AWAY_MEALS, LAIN = {ids = {}}, {ids = {}}, {}
 end
 
 -- {{j, id, what, item, x, y, z}}: every such job, taken ones with `taken`
@@ -167,13 +168,14 @@ function report()
     follow(list)
     lie(list, t)
     local out = {waiting = 0, by = {}, show = 0, held = 0, fresh_show = 0, away = 0, shop = {waiting = 0, held = 0, meals = {waiting = 0, held = 0}}}
-    local away = AWAY.at and t >= AWAY.at and t - AWAY.at < HOLD_DAYS * DAY and AWAY.ids or {}
+    local function fresh(a) return a.at and t >= a.at and t - a.at < HOLD_DAYS * DAY and a.ids or {} end
+    local away, away_meals = fresh(AWAY), fresh(AWAY_MEALS)
     for _, r in ipairs(list) do
         if r.what == 'shop' then
             if not r.taken and not away[r.id] then
                 out.shop.waiting = out.shop.waiting + 1
                 if young(r.id, t) then out.shop.held = out.shop.held + 1 end
-                if stale_meal(r, t) then
+                if stale_meal(r, t) and not away_meals[r.item] then
                     out.shop.meals.waiting = out.shop.meals.waiting + 1
                     if young(r.id, t) then out.shop.meals.held = out.shop.meals.held + 1 end
                 end
@@ -196,7 +198,7 @@ function report()
 end
 
 function carry_first(a)
-    local t, list, away = U.abs_tick(), {}, {}
+    local t, list, away, away_meals = U.abs_tick(), {}, {}, {}
     local okg, groups = pcall(function() return reqscript('ai-builder').citizen_groups() end)
     okg = okg and type(groups) == 'table' and next(groups) ~= nil      -- (nobody's place could be read: nothing is out of reach)
     for _, r in ipairs(jobs()) do
@@ -208,14 +210,16 @@ function carry_first(a)
             local ok, there = pcall(function()
                 return not r.j.flags.suspend and (not okg or groups[dfhack.maps.getWalkableGroup(xyz2pos(r.x, r.y, r.z))] ~= nil)
             end)
-            if not (ok and there) then away[r.id] = true
+            if not (ok and there) then away[r.id], away_meals[r.item] = true, true
             else
                 r.rank, r.n, r.young = rank, (ASKED[r.id] or {n = 0}).n, young(r.id, t)
                 table.insert(list, r)
             end
         end
     end
-    if not a.dry_run and a.meals ~= true then AWAY = {at = t, ids = away} end      -- (the meals' call looks at no others)
+    if not a.dry_run then      -- (the meals' call looks at no others)
+        if a.meals == true then AWAY_MEALS = {at = t, ids = away_meals} else AWAY = {at = t, ids = away} end
+    end
     if #list == 0 then return {ok = false, rejected = true, error = 'nothing within reach waits to be carried to a location or a display'} end
     table.sort(list, function(p, q)
         if a.meals == true then

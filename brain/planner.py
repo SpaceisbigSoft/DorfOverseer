@@ -415,6 +415,8 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
                 from planner_newfields import cook_stacks
                 can = cook_stacks(s)                    # (0.116) what a cook may take, not all that is raw
                 jobs = min(jobs, (stacks if can is None else can) // ingredients)
+                if jobs < 1 and can and (can >= 2 or st.get("drink", 0) and memory is not None and memory.drink_cook_ban is False):
+                    recipe, jobs = "prepare_easy_meal", 1      # (0.116) two stacks, or one and a drink the cooks may use
                 if jobs < 1:
                     # (0.105.35) said, not Needs you: gathering, fishing and the farms answer it
                     notes.append(f"meals are low ({meals} for {citizens} dwarves) and there is too little raw food "
