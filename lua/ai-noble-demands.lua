@@ -384,6 +384,7 @@ function survey(txt)
             end
         end
     end
+    pcall(function() out.barony = reqscript('ai-barony').asked() end)       -- (0.114) what a title still lacks
     -- (mandates) each noble's mandates now in force
     pcall(function()
         local by = {}

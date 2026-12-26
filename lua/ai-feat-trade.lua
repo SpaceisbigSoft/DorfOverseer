@@ -51,6 +51,8 @@ function set_terms(a)
         t.good_share = math.max(0, math.min(GOOD_SHARE_MAX, tonumber(a.good_share) or 0))
         t.good_profit = math.max(0, math.min(GOOD_PROFIT_MAX, tonumber(a.good_profit) or 0))
     end
+    t.export_lack = int_in(a.export_lack, 0, 100000, 0)      -- (0.114) worth of goods still to be sold for a barony
+    if t.export_lack == 0 then t.export_lack = nil end
     if a.any_craft == true then t.any_craft = true end       -- (0.111) wood, bone and shell crafts to those who take them
     if a.by_load == true then t.by_load = true end           -- (0.111) the dearest load first, a full bin before a ring
     if not a.dry_run then TERMS = t end
@@ -65,9 +67,16 @@ end
 -- good_profit of the caravan's own goods, never more than good_share of what lies there.
 GOOD_SHARE_MAX, GOOD_PROFIT_MAX = 0.7, 0.3
 
+-- (0.114) TERMS.export_lack: what is given counts as sold, and a barony asks for so much of it: that worth, no more, and
+-- never more than GOOD_SHARE_MAX of what lies there.
+local function for_title(have)
+    return math.floor(math.min(TERMS and TERMS.export_lack or 0, (tonumber(have) or 0) * GOOD_SHARE_MAX))
+end
+
 -- Pure: what to give for goods worth `spent`, at least `least`; have: the fort's goods at the
 -- depot; brought: the caravan's own goods as it came.
 function give_target(spent, least, have, brought)
+    least = math.max(least, for_title(have))
     if not (TERMS and TERMS.wide) or (TERMS.good_share or 0) <= 0 then return least end
     local wish = spent + (tonumber(brought) or 0) * (TERMS.good_profit or 0)
     return math.max(least, math.floor(math.min(wish, (tonumber(have) or 0) * TERMS.good_share)))
@@ -75,6 +84,8 @@ end
 
 -- May this much be given though it is past the cap: only the share set for goodwill.
 function goodwill_covers(paid, have)
+    local title = for_title(have)
+    if title > 0 and paid <= title + CAP_SLACK then return true end
     return TERMS ~= nil and TERMS.wide == true and paid <= (tonumber(have) or 0) * (TERMS.good_share or 0) + CAP_SLACK
 end
 

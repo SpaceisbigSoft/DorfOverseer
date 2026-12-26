@@ -465,6 +465,7 @@ function survey(txt)
         pcall(function() out.wagons = reqscript('ai-feat-depot').wagons_seen(report_units(), dep) end)
     end
     if dep then
+        pcall(function() out.wagon_way = reqscript('ai-feat-depot').wagon_way(dep, #out.caravans > 0) end)      -- (0.114)
         local ok, list, value, count = pcall(goods, dep, 500)
         if ok then out.goods, out.goods_value, out.loads = count, value, #list end
         if BANNED_KEPT > 0 then out.banned_kept = BANNED_KEPT end      -- (0.105.41, item 8)
