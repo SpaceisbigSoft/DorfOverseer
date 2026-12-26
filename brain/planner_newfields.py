@@ -23,6 +23,7 @@ from digest import _d, _l
 from planner_core_base import TICKS_PER_DAY
 
 FIELD_DAYS, FIELD_DAYS_MOST = 7, 28
+FED, FED_KEPT = 5, 3                      # food a head, meals and raw, from which a young fort's drink feeds nobody; under which it may
 OTHER_FOOD, OTHER_FOOD_KEPT = 2, 1        # units of raw food a head from which the cooks can do without drink; under which not
 
 
@@ -45,8 +46,20 @@ def drink_for_cups(s: dict, memory, cfg: dict) -> bool:
         return False
     # (a grown fort's plants may all be kept from the cooks for seed or the still: there the meals alone say it)
     raw = sum(_n(st.get(k)) for k in RAW_FOOD) if citizens < cfg["young_fort"] else 0
+    if young_fed(s, cfg, held):
+        return True
     return (raw >= citizens * (OTHER_FOOD_KEPT if held else OTHER_FOOD)
             or meals >= citizens * cfg["meals_per_dwarf"] * (0.5 if held else 0.75))
+
+
+def young_fed(s: dict, cfg: dict, held: bool) -> bool:
+    """(0.116) Few meals is not hunger where fruit, plants and fish are eaten raw. In the five new forts of 26 Dec the ban on
+    cooking drink went at "only 28 meals for 7" with 10 to 29 food a head; 80 to 200 drink a fort became meals, some 50 at
+    one meal, and whole stacks of those rotted in the kitchen. Raw fish is not counted: nobody eats it uncleaned."""
+    from planner_core_fort import RAW_FOOD
+    st, citizens = _d(s.get("stocks")), max(1, _n(_d(s.get("dwarves")).get("total")))
+    return (citizens < cfg["young_fort"]
+            and _n(st.get("prepared_meals")) + sum(_n(st.get(k)) for k in RAW_FOOD) >= citizens * (FED_KEPT if held else FED))
 
 
 def cook_stacks(s: dict) -> int | None:

@@ -24,12 +24,16 @@
 --   (0.111) shop         {waiting, held, came, gone}: haul jobs for things that lie in a workshop. carry_first{shops = true}
 --                        asks for those too, last, up to SHOP_MAX in all. Fort B, 25 Dec: 296 finished goods in the shops,
 --                        25 tiles free, some 25 jobs at a time: DF drops one untaken after 1,000 ticks and makes it again
-CARRY_MAX, SHOP_MAX = 3, 6
+--   (0.116) shop.meals   {waiting, held}: cooked meals lain MEAL_DAYS in a workshop, nobody on their haul job. carry_first{meals =
+--                        true} asks for the longest lain, MEALS_MAX of them, in the class `food`. The new forts of 25 and 26
+--                        Dec lost whole stacks 16 to 18 days after they were cooked (a stew of 15 rotten in the kitchen's middle)
+CARRY_MAX, SHOP_MAX, MEALS_MAX, MEAL_DAYS, LAIN_GAP = 3, 6, 2, 2, 8
 HOLD_DAYS = 7
 DAY = 1200
 HOSPITAL = {'powder', 'thread', 'cloth', 'splints', 'crutches', 'soap', 'buckets'}
 ASKED = ASKED or {}         -- job id -> {n = times asked for, at = when last begun}, since the script was loaded
 AWAY = AWAY or {ids = {}}   -- job id -> true: those the last call at `at` had to leave out
+LAIN = LAIN or {}           -- a meal's item id -> {from, last}: looks at which it waited in a workshop (its job is made anew every 1,000 ticks)
 SEEN = SEEN or {}           -- job id -> {item, x, y, z, mark}
 TALLY = TALLY or {tried = 0, came = 0, gone = 0, plain = 0, plain_came = 0}
 
@@ -61,7 +65,7 @@ end
 -- another save's job numbers mean nothing here (ai-feat-built, on_load and on_unload)
 function forget()
     ASKED, SEEN, TALLY = {}, {}, {tried = 0, came = 0, gone = 0, plain = 0, plain_came = 0}
-    AWAY = {ids = {}}
+    AWAY, LAIN = {ids = {}}, {}
 end
 
 -- {{j, id, what, item, x, y, z}}: every such job, taken ones with `taken`
@@ -85,6 +89,7 @@ function jobs()
                 if not in_shop(it) then return end
                 local x, y, z = dfhack.items.getPosition(it)
                 table.insert(out, {j = j, id = j.id, item = it.id, x = x, y = y, z = z, what = 'shop',
+                                   meal = df.item_type[it:getType()] == 'FOOD' or nil,
                                    taken = dfhack.job.getWorker(j) ~= nil or nil})
             end)
         end
@@ -139,16 +144,39 @@ local function young(id, t)
     return a and t >= a.at and t - a.at < HOLD_DAYS * DAY or false
 end
 
+-- How long each cooked meal has waited in its workshop; one not seen there for 8 days was carried off or is gone
+-- (a grown fort's whole report comes every 4 days or so).
+local function lie(list, t)
+    for _, r in ipairs(list) do
+        if r.meal then
+            local e = LAIN[r.item]
+            if not e or t < e.last or t - e.last > LAIN_GAP * DAY then e = {from = t}; LAIN[r.item] = e end
+            e.last = t
+        end
+    end
+    for id, e in pairs(LAIN) do if t < e.last or t - e.last > LAIN_GAP * DAY then LAIN[id] = nil end end
+end
+
+local function stale_meal(r, t)
+    local e = r.meal and LAIN[r.item]
+    return e and t - e.from >= MEAL_DAYS * DAY or false
+end
+
 function report()
     local list, t = jobs(), U.abs_tick()
     follow(list)
-    local out = {waiting = 0, by = {}, show = 0, held = 0, fresh_show = 0, away = 0, shop = {waiting = 0, held = 0}}
+    lie(list, t)
+    local out = {waiting = 0, by = {}, show = 0, held = 0, fresh_show = 0, away = 0, shop = {waiting = 0, held = 0, meals = {waiting = 0, held = 0}}}
     local away = AWAY.at and t >= AWAY.at and t - AWAY.at < HOLD_DAYS * DAY and AWAY.ids or {}
     for _, r in ipairs(list) do
         if r.what == 'shop' then
             if not r.taken and not away[r.id] then
                 out.shop.waiting = out.shop.waiting + 1
                 if young(r.id, t) then out.shop.held = out.shop.held + 1 end
+                if stale_meal(r, t) then
+                    out.shop.meals.waiting = out.shop.meals.waiting + 1
+                    if young(r.id, t) then out.shop.meals.held = out.shop.meals.held + 1 end
+                end
             end
         elseif not r.taken then
             out.waiting = out.waiting + 1
@@ -173,7 +201,10 @@ function carry_first(a)
     okg = okg and type(groups) == 'table' and next(groups) ~= nil      -- (nobody's place could be read: nothing is out of reach)
     for _, r in ipairs(jobs()) do
         local rank = RANK[r.what]
-        if rank and not r.taken and (r.what ~= 'shop' or a.shops == true) and (r.what == 'shop' or a.goods ~= false) then
+        local want
+        if a.meals == true then want = stale_meal(r, t)
+        else want = (r.what ~= 'shop' or a.shops == true) and (r.what == 'shop' or a.goods ~= false) end
+        if rank and not r.taken and want then
             local ok, there = pcall(function()
                 return not r.j.flags.suspend and (not okg or groups[dfhack.maps.getWalkableGroup(xyz2pos(r.x, r.y, r.z))] ~= nil)
             end)
@@ -184,9 +215,14 @@ function carry_first(a)
             end
         end
     end
-    if not a.dry_run then AWAY = {at = t, ids = away} end
+    if not a.dry_run and a.meals ~= true then AWAY = {at = t, ids = away} end      -- (the meals' call looks at no others)
     if #list == 0 then return {ok = false, rejected = true, error = 'nothing within reach waits to be carried to a location or a display'} end
     table.sort(list, function(p, q)
+        if a.meals == true then
+            local pf, qf = LAIN[p.item].from, LAIN[q.item].from
+            if pf ~= qf then return pf < qf end
+            return p.id < q.id
+        end
         -- a display's job is the shortest-lived: DF drops an untaken one and makes it again
         local ps, qs = p.what == 'show' and p.n == 0, q.what == 'show' and q.n == 0
         if ps ~= qs then return ps end
@@ -197,8 +233,11 @@ function carry_first(a)
         return p.id < q.id
     end)
     local take, names = {}, {}
-    for i = 1, math.min(#list, a.shops == true and SHOP_MAX or CARRY_MAX) do take[i], names[i] = list[i].j, list[i].what end
-    local r = reqscript('ai-feat-donow').want('stores', take, {whole = true, dry = a.dry_run == true or nil})
+    for i = 1, math.min(#list, a.meals == true and MEALS_MAX or a.shops == true and SHOP_MAX or CARRY_MAX) do take[i], names[i] = list[i].j, list[i].meal and a.meals and 'meal' or list[i].what end
+    local D, dry = reqscript('ai-feat-donow'), a.dry_run == true or nil
+    local r
+    if a.meals == true then r = D.want('food', take, {dry = dry})       -- (not whole: the kitchen's own jobs stand there too)
+    else r = D.want('stores', take, {whole = true, dry = dry}) end
     if not a.dry_run then
         for i = 1, #take do
             local e = list[i]
