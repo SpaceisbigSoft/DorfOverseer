@@ -192,7 +192,7 @@ function dig_progress(p, redig, dry_run)
     end
     for _, c in ipairs(p.stairs or {}) do
         -- (0.118) an up stair taken further down for the next level is its stair still. It read as rock for good: "dug out (1
-        -- spots the game cancelled stay rock)" on 9 levels of five forts, each with a level begun under it meanwhile
+        -- spots the game cancelled stay rock)" on 8 levels of six forts, each with a level begun under it meanwhile
         check(p.stair.x, p.stair.y, c.z, function(t)
             return t.shape == 'STAIR_UPDOWN' or c.text == 'u' and t.shape == 'STAIR_UP'
         end)
