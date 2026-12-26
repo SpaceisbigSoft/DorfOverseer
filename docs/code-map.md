@@ -485,6 +485,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.114) `lua/ai-trap-moves.lua` | ai-trap-moves (0.114): a trap that struck in a siege some of the enemy got away from stands elsewhere before the next |
 | (0.114) `lua/ai-tree-stair.lua` | ai-tree-stair (0.114): a stair built beside a tree for a citizen who cannot climb down |
 | (0.114) `lua/ai-watches.lua` | ai-watches (0.114): every look the game's side takes by itself, on one list, and what each costs |
+| (0.116) `lua/ai-units-kept.lua`; `tests/test_116c_brawls_watches.py` | the places of the living, and of the great beasts, in DF's list of units (two in three of an old fort's are dead), kept while the list stands: for the fights' watch, the berserk's look and the caverns' seal |
 | (0.114) `tools/siege_ways.py` | (0.114 siegeway) Where does an army of DF 53 go |
 | (0.114) `tools/upgrade_replay.py` | An old fort's upgrade, played without a game (0.114) |
 | (0.114) `brain/planner_fort_type.py` | (0.114) What kind of fort it is, told by its sliders |
