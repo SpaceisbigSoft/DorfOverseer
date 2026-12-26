@@ -18,7 +18,7 @@
 --   mood_fell {limit, unit_id}   the nearest trees in reach marked for felling
 --   mood_rush {}                 those jobs' do_now set (DF: done before others)
 --   mood_place_shop {kind}       WoodFurnace or Farmers on free floor
---   mood_opts {careful}          the careful counting on or off (kept in the save)
+--   mood_opts {careful, imports} the careful counting, and what was bought counted as the fort's (kept in the save)
 --@ module = true
 PART_VERSION = '0.110.0'
 
@@ -350,6 +350,8 @@ function stock_report()
                 for _, t in ipairs(trees) do if t.marked then m = m + 1 end end
                 out.trees = {near = #trees, marked = m}
             end
+            local okg, g = pcall(function() return reqscript('ai-glass-draft').report() end)       -- (0.118)
+            if okg then out.glassers = g end
         end
         MEMO.stock = {at = now, v = U.deep_copy(out)}
     end
@@ -361,21 +363,28 @@ function stock_report()
     end
     local oko, on = pcall(function() return M().careful() end)
     if oko then out.careful = on end
+    oko, on = pcall(function() return M().imports_ours() end)
+    if oko then out.imports = on end
     return out
 end
 
 function act_opts(a)
-    if type(a.careful) ~= 'boolean' then
-        return {ok = false, rejected = true, error = 'mood_opts needs careful true or false'}
+    if type(a.careful) ~= 'boolean' and type(a.imports) ~= 'boolean' then
+        return {ok = false, rejected = true, error = 'mood_opts needs careful or imports, true or false'}
     end
-    if a.dry_run ~= true then M().set_careful(a.careful); MEMO = {} end
-    return {ok = true, careful = a.careful, dry_run = a.dry_run or nil}
+    if a.dry_run ~= true then
+        if a.careful ~= nil then M().set_careful(a.careful) end
+        if a.imports ~= nil then M().set_imports(a.imports) end
+        MEMO = {}
+    end
+    return {ok = true, careful = a.careful, imports = a.imports, dry_run = a.dry_run or nil}
 end
 
 FEATURE = {
     name = 'moods',
-    actions = {mood_fell = act_fell, mood_rush = act_rush, mood_place_shop = act_place_shop, mood_opts = act_opts},
-    dry_ok = {'mood_fell', 'mood_rush', 'mood_place_shop', 'mood_opts'},
+    actions = {mood_fell = act_fell, mood_rush = act_rush, mood_place_shop = act_place_shop, mood_opts = act_opts,
+               glass_mine = function(a) return reqscript('ai-glass-draft').to_mine(a) end},
+    dry_ok = {'mood_fell', 'mood_rush', 'mood_place_shop', 'mood_opts', 'glass_mine'},
     halted_ok = {},
     sections = {mood_stock = stock_report},
     pulse = {'mood_stock'},

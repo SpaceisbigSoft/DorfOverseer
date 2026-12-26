@@ -1495,7 +1495,7 @@ def _int_or_none(v):
 
 def leather_count(s: dict) -> int | None:
     """(0.105.151 item13) The fort's leather no job holds (the bridge's
-    `leather_free`: no trader's or foreign item, none in a trader's bin),
+    `leather_free`: no trader's item, none in a trader's bin),
     else (an older bridge) every leather counted. D, 5 Dec: "3 leather kept"
     let a quiver order through while the fort's last was in another job."""
     st = _d(s.get("stocks"))

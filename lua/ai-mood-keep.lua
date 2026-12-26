@@ -4,7 +4,7 @@
 -- bought (fort A: 7 silk cloths and a raw glass in three years) and gone when the mood came: a cloth in
 -- the store is cut for clothes, sutures and bags like any other. So up to `silk` whole silk cloths and `glass` pieces
 -- of raw green glass are set aside (DF's forbidden flag, the ids kept in the save), and let go the moment a dwarf
--- is in a strange mood: here at each look (ensure), without waiting for the brain.
+-- is in a strange mood that asks for one: here at each look (ensure), without waiting for the brain.
 --   section mood_keep {silk, glass, far, moody}      action mood_keep {silk, glass, release}
 -- silk and glass: those a dwarf can walk to; far: put by and shut off now (no good to a mood: `keep` lets them go and
 -- puts others by)
@@ -22,11 +22,31 @@ local function state()
     return d
 end
 
--- a dwarf in a strange mood (their crafting kinds)
+-- (0.118) Does his mood ask for silk cloth or raw green glass (or for cloth or raw glass of no named kind)? What it asks is
+-- fixed when it begins (DFHack's strangemood). A mood that wants stone and bone let the silk go for its 4 to 40 days, and
+-- a young fort cuts its first silk up within weeks (B and C, winter 250). Anything that can't be read is a yes.
+local function asks(u)
+    local ok, no = pcall(function()
+        local reqs = u.job.current_job.job_items
+        reqs = reqs.elements or reqs
+        if #reqs == 0 then return false end
+        for _, ji in ipairs(reqs) do
+            local t = df.item_type[ji.item_type]
+            if t == 'CLOTH' or t == 'THREAD' then
+                if ji.flags2.silk or not (ji.flags2.plant or ji.flags2.yarn) then return false end
+            elseif t == 'ROUGH' and ji.mat_type ~= 0 then return false       -- (0: a stone's; -1 or glass)
+            end
+        end
+        return true
+    end)
+    return not (ok and no == true)
+end
+
+-- a dwarf in a strange mood (their crafting kinds) that may want what is put by
 function moody()
     for _, u in ipairs(U.citizens(false, true)) do
         local ok, yes = pcall(function() return u.mood >= 0 and u.mood <= df.mood_type.Fell end)
-        if ok and yes then return true end
+        if ok and yes and asks(u) then return true end
     end
     return false
 end

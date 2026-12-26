@@ -43,6 +43,10 @@ CONFIG = {
     "moods_fell": 3,                      # trees marked at a time for a log
     "moods_fell_again_days": 3,
     "moods_liaison_on": True,             # (0.109.1) silk and raw glass asked of the yearly liaison
+    "moods_imports_on": True,             # (0.118) what was bought counts as the fort's own (lua/ai-moods.lua traders_item)
+    "moods_first_caravan_on": True,       # (0.118) silk and raw glass asked of the caravans from the first one on
+    "moods_glass_mine_on": True,          # (0.118) no sand, no raw glass: a glassmaker gets a pick (lua/ai-glass-draft.lua to_mine)
+    "moods_glass_mine_cooldown_ticks": 7 * TICKS_PER_DAY,
     "moods_glass_draft_on": True,         # (0.117) no sand, no raw glass: the glassmakers are drafted first (features/f_moods)
 }
 
@@ -122,12 +126,20 @@ def kit_want(s: dict, cfg: dict, k: str, base: int) -> int:
     want = int(opt(cfg, "moods_kit_" + k) or 0)
     if k == "leather" and _citizens(s) < opt(cfg, "moods_kit_full_citizens"):
         want = min(want, 3)
-    if k in ("silk_cloth", "green_glass"):          # (0.110 1.12) a caravan a year brings them: some put by, some to spare
-        from planner_health_switch import health_on
-        if health_on(cfg, "health_moods_on"):
-            key = "health_kit_silk" if k == "silk_cloth" else "health_kit_glass"
-            want = max(want, int(cfg.get(key, base)))
+    if k in RARE:
+        want = max(want, rare_kit(cfg, k))
     return max(base, want)
+
+
+RARE = ("silk_cloth", "green_glass")
+
+
+def rare_kit(cfg: dict, k: str) -> int:
+    """(0.110 1.12) A caravan a year brings them: some put by, some to spare (0 while that is switched off)."""
+    from planner_health_switch import health_on
+    if not health_on(cfg, "health_moods_on"):
+        return 0
+    return int(cfg.get("health_kit_silk" if k == "silk_cloth" else "health_kit_glass", 0) or 0)
 
 
 # --- the kit kept from ordinary orders ---------------------------------------------------
@@ -273,7 +285,8 @@ def stock_wants(s: dict, cfg: dict) -> list[dict]:
     about 20 light items, asked before the food. (0.109.1) Raw green glass from
     every caravan, sand or none (it was asked only without sand). Bone and shells no caravan sells under a key of ours."""
     from planner_moods import MOOD_RESERVES, mood_reserve_counts
-    if _citizens(s) < opt(cfg, "moods_kit_min_citizens"):
+    young = _citizens(s) < opt(cfg, "moods_kit_min_citizens")
+    if young and not opt(cfg, "moods_first_caravan_on"):
         return []
     counts, out = mood_reserve_counts(s, cfg), []
     st = _d(s.get("stocks"))
@@ -281,6 +294,12 @@ def stock_wants(s: dict, cfg: dict) -> list[dict]:
     for k, key in WANT_KEYS:
         base = int(cfg.get(MOOD_RESERVES[k][0]) or 0)
         want, have = kit_want(s, cfg, k, base), counts.get(k)
+        if young:
+            # (0.118) the first caravan had 10 silk cloths in B, C, a Monastery and a War-hold; after the first agreement
+            # none came for 3 to 7 years. 17 a cloth, and what isn't put by (3) is cut up within weeks
+            if k not in RARE or base <= 0:
+                continue
+            want = max(want, int(opt(cfg, "moods_kit_" + k) or 0), rare_kit(cfg, k))
         if have is None or have >= want:
             continue
         n = want - have

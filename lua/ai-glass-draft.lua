@@ -76,3 +76,45 @@ function kept()
     end
     return out
 end
+
+-- --- (0.118) the pick ---------------------------------------------------------------------------
+--
+-- Where the fort drafts nobody (A 252, B 254, F 252) the glassmaker stayed one until his mood. The mood is of the highest
+-- craft, so a glassmaker who digs is a miner's mood one day, and that asks for stone. He gets the miners' labour beside
+-- his own, one at a time, while a pick lies free and there is something to dig (the brain asks: features/f_moods).
+-- How long he needs is not known (no log has a glassmaker's level): report() is the measure.
+local function mines(u) return u.status.labors[df.unit_labor.MINE] == true end
+
+-- {n, digging, list = {{id, glass, mining}}}: whose mood would be a glassmaker's (six at most in the list)
+function report()
+    local out = {n = 0, digging = 0, list = {}}
+    for _, u in ipairs(U.citizens(true)) do
+        if dfhack.units.isAdult(u) and risk(u) then
+            local r = {id = u.id, glass = 0, mining = 0}
+            for _, sk in ipairs(u.status.current_soul.skills) do
+                local name = df.job_skill[sk.id]
+                if name == 'GLASSMAKER' then r.glass = sk.rating elseif name == 'MINING' then r.mining = sk.rating end
+            end
+            out.n = out.n + 1
+            if mines(u) then out.digging = out.digging + 1 end
+            if #out.list < 6 then table.insert(out.list, r) end
+        end
+    end
+    return out
+end
+
+-- glass_mine{dry_run}: one of them, no soldier, no noble, none kept to other work, made a miner too
+function to_mine(a)
+    local L = reqscript('ai-labor')
+    local rec, bench = L.rec_member_ids(), L.bench_ids()
+    for _, u in ipairs(U.citizens(true)) do
+        if dfhack.units.isAdult(u) and risk(u) and not mines(u) and u.mood < 0 and u.military.squad_id < 0
+                and not rec[u.id] and not bench[u.id] and #dfhack.units.getNoblePositions(u) == 0 then
+            if a.dry_run ~= true and not L.give_labor(u, 'MINE') then
+                return {ok = false, error = 'the game did not give the glassmaker the mining labour'}
+            end
+            return {ok = true, unit_id = u.id, name = U.name_of_raw(u, dfhack.df2utf), dry_run = a.dry_run or nil}
+        end
+    end
+    return {ok = false, rejected = true, error = 'no glassmaker free to be a miner'}
+end
