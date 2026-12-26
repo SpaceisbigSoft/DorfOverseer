@@ -27,6 +27,24 @@ def _names(t) -> str:
     return ", ".join(f"{game_text(str(k), 40)} {n}" for n, k in sorted(((n, k) for k, n in _d(t).items() if _int(n)), key=lambda r: (-r[0], str(r[1])))[:3])
 
 
+def _ways(d: dict) -> str:
+    """(0.115) Which way the loads got their carrier: told only where one had any."""
+    given, taken = _int(d.get("given")) or 0, _int(d.get("taken")) or 0
+    return f" ({given} given to a hauler by the AI, {taken} taken off DF's own job board)" if given or taken else ""
+
+
+def _fate(row: dict, d: dict) -> list:
+    """(0.115) The newest load of that day that was in a hand and did not come: who, how long, DF's word, the job's flags the tick before."""
+    day = _int(d.get("day"))
+    f = next((f for f in _l(row.get("fates")) if isinstance(f, dict) and _int(f.get("tick")) is not None and f["tick"] // 1200 == day), None)
+    if not f:
+        return []
+    said = game_text(str(f["said"]), 120) if f.get("said") else "DF said nothing"
+    return [f"the last that did not come: {game_text(str(f.get('by')), 40)} had it for {_int(f.get('ticks')) or 0} ticks, "
+            f"{'in the hands' if f.get('held') else 'not yet picked up'} at ({f.get('x')}, {f.get('y')}, {f.get('z')}), "
+            f"{game_text(str(f.get('why')), 40)}; {said}; flags {game_text(str(f.get('flags') or 'none'), 80)}"]
+
+
 def day_words(row: dict) -> str:
     """The last whole day of a pile in one line; "" when nothing moved."""
     d = _d(row.get("last"))
@@ -44,7 +62,9 @@ def day_words(row: dict) -> str:
                             f"{d['unseen']} with nobody seen taking it" if _int(d.get("unseen")) else "") if w]
         said.append("went " + out + (f" ({'; '.join(more)})" if more else ""))
     if _int(d.get("asked")) or _int(d.get("arrived")) or lost:
-        said.append(f"loads: {_int(d.get('asked')) or 0} ordered, {_int(d.get('arrived')) or 0} came" + (f", lost: {lost}" if lost else ""))
+        said.append(f"loads: {_int(d.get('asked')) or 0} ordered, {_int(d.get('arrived')) or 0} came" + _ways(d) + (f", lost: {lost}" if lost else "")
+                    + (" (none of them ever stood on DF's job board)" if _int(_d(d.get("lost")).get("nobody took it")) and not _int(d.get("posted")) and not _int(d.get("arrived")) else ""))
+        said += _fate(row, d)
     return "; ".join(said)
 
 
