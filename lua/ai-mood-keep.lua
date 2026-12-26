@@ -98,24 +98,30 @@ function report()
     return {silk = n.silk, glass = n.glass, far = n.far, moody = moody()}
 end
 
-function release(dry)
+-- for_mood (0.118): one with a danger near it, on the cistern's tiles or in a sealed cavern stays put by (ai-moods
+-- freeable, the test every item freed for a mood passes) and is looked at again.
+function release(dry, for_mood)
     local st, n = state(), 0
-    local h = held(st)
-    for key in pairs(h) do
+    local h, left = held(st), {}
+    for key, k in pairs(h) do
         local it = df.item.find(tonumber(key))
-        if it then
+        local ok, may = pcall(function() return M().freeable(it) end)         -- (unread: let go, a life hangs on it)
+        if it and for_mood and ok and not may then left[key] = k
+        elseif it then
             if not dry then it.flags.forbid = false end
             n = n + 1
         end
     end
-    if not dry and next(st.ids) then st.ids = {}; U.site_put(KEY, st) end
+    local same = n == 0
+    for key in pairs(st.ids) do same = same and left[key] ~= nil end
+    if not dry and not same then st.ids = left; U.site_put(KEY, st) end
     return n
 end
 
 -- mood_keep{silk, glass, release, dry_run}
 function keep(a)
     local dry = a.dry_run == true
-    if a.release or moody() then return {ok = true, released = release(dry), dry_run = dry or nil} end
+    if a.release or moody() then return {ok = true, released = release(dry, moody()), dry_run = dry or nil} end
     local st = state()
     local at = near()
     local h, n = held(st, at)
@@ -149,5 +155,5 @@ end
 
 -- at every look of the watchdog: a mood has begun, all is let go
 function ensure()
-    if next(state().ids) and moody() then release(false) end
+    if next(state().ids) and moody() then release(false, true) end
 end

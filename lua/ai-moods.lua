@@ -564,6 +564,12 @@ function request_avail(ji, entry, unit, taken, free_claims)
         if h and h.id == unit.id then
             a.held = a.held + n
         else
+            -- (0.118) forbidden for good reason (a danger near, a cavern sealed) or in a bin it can't come out of:
+            -- free_items leaves it alone, so it is no hope and the brain makes or buys another
+            if (st == 'forbidden' or st == 'dump') and r and not freeable(it) then
+                a.stuck = (a.stuck or 0) + n
+                r = false
+            end
             local claim = false
             if st == 'free' and r and a.reach + a.held < want then claim = true end
             if (st == 'forbidden' or st == 'dump') and r and a.reach + a.forbidden_reach < want then claim = true end
@@ -790,7 +796,10 @@ function mood_tiles(unit)
         if ji then
             local ok, a = pcall(request_avail, ji, e, unit, taken)
             if ok and a.spots then
-                for _, sp in ipairs(a.spots) do table.insert(out, {x = sp.x, y = sp.y, z = sp.z}) end
+                for _, sp in ipairs(a.spots) do 
+                    -- (0.118) none he can't walk to: the shelter takes no tile outside the gates for it
+                    if sp.reach == true then table.insert(out, {x = sp.x, y = sp.y, z = sp.z}) end
+                end
             end
         end
     end
@@ -840,6 +849,14 @@ function out_of_bin(it, dry_run)
         return dfhack.items.moveToGround(it, xyz2pos(x, y, z)) == true
     end)
     return ok and done == true
+end
+
+-- would free_items take it? (the dangers unread: as before 0.118, counted as if it would)
+local GUARD
+function freeable(it)
+    local now = U.abs_tick()
+    if not GUARD or GUARD.at ~= now then GUARD = {at = now, f = unforbid_guard()} end
+    return (GUARD.f == nil or GUARD.f(it) == nil) and out_of_bin(it, true)
 end
 
 function free_items(unit_id, dry_run, max, txt)

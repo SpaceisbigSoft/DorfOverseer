@@ -346,6 +346,19 @@ function stock_report()
         else
             local okt, trees = pcall(trees_in_reach, group, false, TREES_ENOUGH)
             if okt then
+                -- (0.118) no more than mood_fell will mark: near the gates only while the surface work is kept there
+                -- (3 refusals in the night, and the trees inside the fort were not asked for while any stood outside)
+                local b = near_gates()
+                if b and not cutter_free() then
+                    local kept = {}
+                    local oka, all = pcall(trees_in_reach, group, false)
+                    for _, t in ipairs(oka and all or {}) do
+                        local oki, inside = pcall(dfhack.burrows.isAssignedTile, b, xyz2pos(t.x, t.y, t.z))
+                        if oki and inside == true then table.insert(kept, t) end
+                        if #kept >= TREES_ENOUGH then break end
+                    end
+                    trees = kept
+                end
                 local m = 0
                 for _, t in ipairs(trees) do if t.marked then m = m + 1 end end
                 out.trees = {near = #trees, marked = m}

@@ -576,6 +576,13 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
         if int(su.get("sand_bags") or 0) > 0 and (int(su.get("fuel") or 0) > 0 or furnaces.get("MagmaGlassFurnace")):
             if order("raw_green_glass", q, "make raw green glass"):
                 return acts, None
+        if kit and mood and int(su.get("fuel") or 0) <= 0 and not furnaces.get("MagmaGlassFurnace"):
+            # (0.118) as for a bar: the fuel first, from one log on (planner_glass waits for 20)
+            wood = max(0, reach_wood(s) - MK.asked_by_moods(s, "log", x))
+            if wood > 0 and (_mood_shop(s, ("WoodFurnace",), acts, mood, "wood burnt for the glass furnace", memory=memory)
+                             if not _has_shop(b, "WoodFurnace") else
+                             order("make_charcoal", min(2, wood), "burn wood into charcoal (fuel for the raw glass)")):
+                return acts, None
         if int(su.get("empty_bags") or 0) > 0:
             # (0.105.47, J1) a sand zone first (I7a: F's Obok, "Collect sand: Need
             # valid, active sand collection zone" 31 times, the dwarf went mad)
@@ -817,6 +824,14 @@ def _mood_slaughter(s: dict, memory, cfg: dict, acts: list, why: str, mood: dict
     animal, a child, a caged one or the last two of a kind; a male while the
     kind has more than one), and at most one a mood. True when an animal is
     asked for or already went for this mood (its bone or hide is coming)."""
+    if mood and marked_waiting(s) > 0 and _d(_d(s.get("provisions")).get("butchery")).get("butchers") == 0 \
+            and not any(a.get("type") == "assign_labor" for a, _ in acts):
+        # (0.105.113 item13) an animal waits and nobody butchers. (0.118) Asked before the rests below: they
+        # returned first for the twelve days this mood's own animal was waited for
+        acts.append(({"type": "assign_labor", "job": "BUTCHER", "count": 1},
+                     f"{marked_waiting(s)} animal(s) wait for the butcher and nobody butchers: a dwarf "
+                     "put on it"))
+        return True
     uid = None if not mood else mood.get("unit_id")
     if uid is not None and memory is not None and str(uid) in _d(getattr(memory, "mood_slaughter", None)):
         # this mood's animal went already: its bone or hide is coming. (R1 g6)
@@ -828,7 +843,9 @@ def _mood_slaughter(s: dict, memory, cfg: dict, acts: list, why: str, mood: dict
         if not (isinstance(last, int) and 0 <= abs_tick(s) - last >= again):
             return True
         # (0.105.151 item13) the first animal is still being butchered or its hide tanned
-        if abs_tick(s) - last < again * MOOD_SLAUGHTER_COMING_MAX and carcass_coming(s, tan):
+        # (0.118) but for one that only stands marked: it has waited long enough by now (MK.marked_stale)
+        if abs_tick(s) - last < again * MOOD_SLAUGHTER_COMING_MAX and carcass_coming(s, tan) \
+                and not (MK.on(cfg) and marked_waiting(s) > 0 and MK.marked_stale(s, memory, cfg)):
             return True
     tame = int(_d(s.get("others_on_map")).get("tame_animals") or 0)
     banned = memory is not None and has_rule(getattr(memory, "culture", None), "no_slaughter")
@@ -853,13 +870,7 @@ def _mood_slaughter(s: dict, memory, cfg: dict, acts: list, why: str, mood: dict
     if mood and marked_waiting(s) > 0 and not stale:
         # (0.105.113 item13) an animal already waits for the butcher (the bridge refuses
         # another: "N animal(s) already wait for the butcher", E 79 times, D 6): its bone and
-        # hide are coming, nothing proposed again; the next step instead: a butcher if
-        # nobody butchers
-        butchers = _d(_d(s.get("provisions")).get("butchery")).get("butchers")
-        if butchers == 0 and not any(a.get("type") == "assign_labor" for a, _ in acts):
-            acts.append(({"type": "assign_labor", "job": "BUTCHER", "count": 1},
-                         f"{marked_waiting(s)} animal(s) wait for the butcher and nobody butchers: a dwarf "
-                         "put on it"))
+        # hide are coming, nothing proposed again
         return True
     if mood:
         # (R1 g6) `mood`: the bridge takes any spare tame animal (young or of a
@@ -1344,8 +1355,11 @@ def mood_trade_wants(s: dict) -> list[dict]:
             if not isinstance(x, dict) or mood_on_hand(x) is not False:
                 continue
             av = _d(x.get("avail"))
-            if int(av.get("forbidden_reach") or 0) or int(av.get("job") or 0):
+            # (0.118) what is on its way counts for as many as it is; (Codex, Gemini) three silk with one in a job: two asked
+            lack = max(1, int(x.get("quantity") or 1)) - sum(int(av.get(k) or 0) for k in ("reach", "held", "forbidden_reach", "job"))
+            if lack <= 0:
                 continue
+            lack = min(10, lack)
             key = MOOD_TRADE_KEYS.get(mood_kind(x))
             if key == "ROUGH:GLASS":            # (0.109.1) of the kind it names; none named: any
                 glass = next((g for g in ("GREEN", "CLEAR", "CRYSTAL") if g in str(x.get("material") or "").upper()), None)
@@ -1365,7 +1379,7 @@ def mood_trade_wants(s: dict) -> list[dict]:
                 if (_has_shop(_d(s.get("buildings")), "Loom") and tkey not in seen
                         and not dead_order(s, f"weave_{fibre[0]}_cloth")):
                     seen.add(tkey)
-                    thread_w = {"key": tkey, "count": max(1, min(10, int(x.get("quantity") or 1)))}
+                    thread_w = {"key": tkey, "count": lack}
             elif w["what"] == "thread":
                 key = "THREAD" + (":" + fibre[0].upper() if len(fibre) == 1 else "")
             if not key and mood_kind(x) == "bar" and x.get("material") and str(x["material"]).lower() != "rock":
@@ -1378,7 +1392,10 @@ def mood_trade_wants(s: dict) -> list[dict]:
                 key = "BAR:METAL"
             if key and key not in seen:
                 seen.add(key)
-                out.append({"key": key, "count": max(1, min(10, int(x.get("quantity") or 1)))})
+                out.append({"key": key, "count": lack})
+            elif key:                         # (0.118) two requests of one kind (a gem and a gem): both
+                w = next(o for o in out if o["key"] == key)
+                w["count"] = min(10, w["count"] + lack)
             if thread_w:
                 out.append(thread_w)          # after the cloth: the cloth itself first
     return out
@@ -1608,11 +1625,17 @@ def _fibre_planted(s: dict) -> bool:
     return any(_d(c).get("thread") and int(_d(c).get("planted") or 0) > 0 for c in crops.values())
 
 
+def _plant_thread(s: dict, cfg: dict | None = None) -> int:
+    """(0.118) The plant thread a loom takes: no part-used one (a suture's leftover), none whose weaving DF cancels."""
+    return max(0, int(usable_thread(s, cfg).get("plant") or 0)
+               - int(_d(_d(s.get("supplies")).get("thread_short")).get("plant") or 0))
+
+
 def _plant_cloth_route(s: dict) -> str:
     """How plant cloth comes now: 'thread', 'plants', 'crop' (planted),
     'seeds' (fibre seeds, none planted), or 'none'."""
     su = _d(s.get("supplies"))
-    if int(_d(su.get("thread_kinds")).get("plant") or 0) > 0:
+    if _plant_thread(s) > 0:
         return "thread"
     if int(su.get("thread_plants") or 0) > 0:
         return "plants"
@@ -1891,11 +1914,10 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
     n, have, want = gap("plant_cloth")
     if n:
         head = f"{have} plant cloth, a reserve of {want} {FOR}"
-        thread = _d(su.get("thread_kinds"))
         route = _plant_cloth_route(s)
         if route == "thread" and _has_shop(b, "Loom"):
             if _weave_ok(s, memory, cfg, "weave_plant_cloth", head, notes) and order(
-                    "weave_plant_cloth", min(n, int(thread.get("plant") or 0)), f"{head}: weave plant cloth"):
+                    "weave_plant_cloth", min(n, _plant_thread(s, cfg)), f"{head}: weave plant cloth"):
                 return
         elif route == "plants" and _has_shop(b, "Farmers"):
             # (0.105.31 reserve fixes) never the drink's plants: not while drink
@@ -1950,6 +1972,15 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
         if int(thread.get("yarn") or 0) > 0 and _has_shop(b, "Loom") and not dead_order(s, "weave_yarn_cloth", cfg):
             if _weave_ok(s, memory, cfg, "weave_yarn_cloth", head, notes) and order(
                     "weave_yarn_cloth", min(n, int(thread.get("yarn") or 0)), f"{head}: weave yarn cloth"):
+                return
+        elif MK.on(cfg) and isinstance(MK.stock(s).get("wool"), int) and _has_shop(b, "Farmers"):
+            # (0.118) as for a mood (_mood_make order_yarn): the spinning once there is wool, not beside the shearing
+            step = "spin_thread" if MK.stock(s)["wool"] > 0 else "shear_creature"
+            if ((step == "spin_thread" or wool_route(s)) and not dead_order(s, step, cfg)
+                    and not queued(s, {"weave_yarn_cloth", "shear_creature", "spin_thread"})
+                    and _yarn_ok(s, memory, cfg, head, notes)
+                    and order(step, 1, f"{head}: " + ("spin the wool into yarn thread" if step == "spin_thread" else
+                                                      "shear an animal for wool (then spun and woven)"))):
                 return
         elif (wool_route(s) and not dead_order(s, "shear_creature", cfg) and not dead_order(s, "spin_thread", cfg)
               and not queued(s, {"weave_yarn_cloth", "shear_creature", "spin_thread"})

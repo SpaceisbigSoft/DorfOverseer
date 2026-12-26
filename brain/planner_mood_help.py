@@ -287,7 +287,9 @@ def free_items_skip(memory, unit_id, missing: list) -> bool:
 
 def _hospital_sig(s: dict) -> str:
     h = _d(_d(s.get("supplies")).get("hospital"))
-    return "|".join(f"{k}:{sorted(_d(h.get(k)).items())}" for k in ("cloth_kinds", "thread_kinds"))
+    # (0.118) three days at most: a way or a tile may have opened without a count changing
+    return "|".join([f"{k}:{sorted(_d(h.get(k)).items())}" for k in ("cloth_kinds", "thread_kinds")]
+                    + [str(abs_tick(s) // (3 * TICKS_PER_DAY))])
 
 
 def hospital_none_skip(s: dict, memory, give: str, fibre: str) -> bool:

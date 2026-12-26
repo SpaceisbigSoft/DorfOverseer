@@ -334,6 +334,9 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
             if w["key"] not in seen:
                 seen.add(w["key"])
                 wants.append({"kind": w["key"], "n": w["count"], "why": why})
+            else:                              # (0.118) the kit's gap when it is the greater
+                o = next(o for o in wants if o["kind"] == w["key"])
+                o["n"] = max(o["n"], w["count"])
     e["wants"] = wants[:20]
     live = {str(m.get("unit_id")) for m in _l(_d(s.get("moods")).get("list")) if isinstance(m, dict)}
     if isinstance(e.get("fell"), dict):
