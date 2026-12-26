@@ -40,6 +40,7 @@ def hill(rise):
             break
         E.W.tick(30)
     assert r.get("ok") and "hillside" in r["chosen"], r
+    E.work()                                  # (the staircase is dug first, as in the game)
     return E
 
 
