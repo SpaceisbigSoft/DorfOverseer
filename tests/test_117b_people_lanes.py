@@ -36,7 +36,7 @@ assert(env.report().squads[1].vets == 2, 'the brain reckons with him as with a v
 local dry = env.disband({disband = 100, into = {101}, dry_run = true})
 assert(#dry.moved == 2 and #dry.removed == 2, 'both into the other squad')
 local d = env.disband({disband = 100})                  -- no other squad has a place
-assert(d.ok and d.kept == 1 and #d.removed == 3 and not d.disbanded and units[51].military.squad_id == 100, 'he stays')
+assert(d.ok and d.kept == 2 and #d.removed == 2 and not d.disbanded and units[50].military.squad_id == 100 and units[51].military.squad_id == 100, 'he stays, his captain with him')
 GLASS = {}
 assert(env.disband({disband = 100}).disbanded == 100 and units[51].military.squad_id == -1)
 return 'ok'

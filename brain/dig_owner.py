@@ -68,7 +68,7 @@ def cause(s: dict, cfg: dict, p: dict, moving: set) -> tuple[str, str]:
     waiting = [str(w) for w in _l(dig.get("waiting"))]
     held, queued = _int(dig.get("digging"), 0), _int(dig.get("queued"), 0)
     left = _int(dig.get("total"), 0) - _int(dig.get("dug"), 0)
-    lost = _int(dig.get("stuck"), 0) + _int(dig.get("marked"), 0) + _int(dig.get("redig_due"), 0)
+    lost = _int(dig.get("stuck"), 0) + _int(dig.get("marked"), 0) + _int(dig.get("redig_due"), 0) - _int(dig.get("hall_redig_due"), 0)
     if left > 0 and lost >= left:
         return "lost", "none of its tiles is designated for digging any more"
     if s.get("civ_alert") is True:

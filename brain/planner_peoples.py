@@ -164,8 +164,10 @@ def errand(s: dict, memory, cfg, rows: list, refused, peace_ok: bool, traders: d
     from planner_errands import TRADING_SITES
     from planner_trade_terms import _shut
     shut = _shut(s, memory)                       # (0.117) a fort that doesn't trade asks nobody to
-    traders = {**_d(_peek(memory).get("trading")), **traders}
     now, again = abs_tick(s), int(opt(cfg, "peoples_again_days")) * TICKS_PER_DAY
+    # (what DF said two askings ago is no news any more: a trade may have ended since)
+    said = {k: t for k, t in _d(_peek(memory).get("trading")).items() if _int(t) is not None and 0 <= now - t < 2 * again}
+    traders = {**said, **traders}
     sent = _d(_peek(memory).get("sent"))
     names = {_d(c).get("id"): _d(c).get("name") for c in _l(_d(s.get("world")).get("civs"))}
     names.update({_d(r).get("civ_id"): _d(r).get("civ") for r in _l(_d(_d(s.get("missions")).get("raid_sites")).get("rows"))})

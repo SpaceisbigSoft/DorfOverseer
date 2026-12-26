@@ -339,7 +339,7 @@ function dig_progress(p, redig, dry_run)
             local tk = c.x .. ',' .. c.y .. ',' .. p.z
             local times = type(p.redug) == 'table' and tonumber(p.redug[tk]) or 0
             if times < REDIG_MAX then
-                if not redig or dry_run then due = due + 1
+                if not redig or dry_run then due, out.hall_redig_due = due + 1, (out.hall_redig_due or 0) + 1      -- (not of its own drawing)
                 else
                     pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd'}}, p.z, c.x, c.y, 'undo')      -- (a smoothing mark)
                     local okq, st = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd2'}}, p.z, c.x, c.y)

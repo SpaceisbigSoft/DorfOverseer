@@ -116,6 +116,10 @@ function spoilt(read, s)
         local t = read(c.x, c.y, c.z)
         if t and t.shape ~= 'WALL' then return 'another way into it' .. at_text(c) end
     end
+    for _, c in ipairs(parts(s).room) do               -- and through its roof
+        local t = read(c.x, c.y, c.z + 1)
+        if t and (t.shape == 'EMPTY' or t.shape == 'RAMP_TOP' or DOWN[t.shape]) then return 'a hole over it' .. at_text(c) end
+    end
 end
 
 -- why the room does not fit here, or nil
@@ -437,6 +441,7 @@ function report()
     local d = GAME.load()
     local out = {state = 'none'}
     if type(d.site) ~= 'table' then
+        try(GAME.keep_off, nil)              -- (0.117: the rock of a site given up is anybody's again)
         if d.refused then
             out.state, out.why = 'refused', d.refused.why
             -- (a date not read, or an older save loaded: tried again now)
