@@ -1,7 +1,7 @@
 -- ai-feat-freetime (0.113): what keeps the dwarves busy, and a few days free of work for the soldiers whose squad rests.
 -- The rule, and what the evidence says, are in brain/planner_freetime.py.
 --@module = true
-PART_VERSION = '0.113.0'
+PART_VERSION = '0.110.0'
 --   action free_days {most = 0-20, days = 3-14, dry_run}: so many soldiers of squads off duty who badly miss what only free
 --     time gives (prayer first) do no work for so many days; 0 or release: all back to work.
 --   section freetime {out = {{id, name, days, bad}}, tally = {n, met, need = {[need] = {n, met}}}, why = {[why] = n},
