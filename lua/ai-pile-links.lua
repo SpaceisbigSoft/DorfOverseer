@@ -121,6 +121,14 @@ function unlink_pile(sp, only)
     return n
 end
 
+-- (0.115) One pile gives to another, written on both sides. Only the refuge's asks for it, for two weeks at most
+-- (ai-defence-audit FILL.open), when no load ordered for it came. False: linked already
+function link_piles(from, to)
+    local a = vec_add(to.links.take_from_pile, from)
+    local b = vec_add(from.links.give_to_pile, to)
+    return a or b
+end
+
 -- --- the AI's feeder piles ---------------------------------------------------------
 
 function registry()
@@ -152,7 +160,7 @@ function bound()
         if #out.list < BOUND_MAX then table.insert(out.list, {kind = kind, id = b.id, x = b.x1, y = b.y1, z = b.z}) end
     end
     for _, sp in ipairs(stockpiles()) do
-        pcall(function() if sp.settings.flags.food and (sp.storage.max_barrels or 0) > 0 then look('food pile', sp, sp.links) end end)
+        pcall(function() if sp.settings.flags.food and (sp.storage.max_barrels or 0) > 0 and not tostring(sp.name or ''):find('^AI refuge') then look('food pile', sp, sp.links) end end)
     end
     local ok, shops = pcall(function() return df.global.world.buildings.other.WORKSHOP_ANY end)
     for _, b in ipairs(ok and shops or {}) do

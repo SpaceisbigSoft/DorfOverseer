@@ -565,7 +565,9 @@ function feed(w, L, dry)
                 out[p.n] = GAME.stock(r.b, kind)
                 if not dry then
                     if not GAME.pile_right(r.b, p.n) then GAME.pile_set(r.b, p.n) end
-                    local ok, k = pcall(GAME.unlink, r.b)
+                    local rec = type(w.fill) == 'table' and w.fill[p.n]        -- (0.115) linked by the fill itself: until it is full
+                    local ok, k = true, 0
+                    if not (type(rec) == 'table' and rec.linked) then ok, k = pcall(GAME.unlink, r.b) end
                     if ok then made = made + k else out.error = tostring(k):sub(1, 120) end
                 end
             end

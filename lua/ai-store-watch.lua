@@ -5,7 +5,8 @@
 --   a load   followed from its order (ai-defence-audit FILL) to the pile, or to where it went instead, and why
 --   a day    of each pile: what it began with, what came (ordered, by DF's own hauling, by the bench's hand), what went
 --            (by the job that took it; to which pile; by whom). Start + came - out = now, always
--- Watched: the refuge's two piles and the cells' ones, by name. Reads only: it moves nothing. Read each BEAT ticks: a
+-- Watched: the refuge's two piles and the cells' ones, by name. Reads only, but (0.115) it has a free
+-- hauler given each load of the refuge's (ai-defence-audit hand_out). Read each BEAT ticks: a
 -- barrel carried off is some hundred ticks in somebody's hands, so the job that took it is seen; `unseen` counts the
 -- units nobody was seen taking (put down as drunk or eaten all the same). The hospital has no pile of the AI's own: it
 -- uses the nearest of the fort's; what DF promised it is followed in ai-carry.
@@ -18,6 +19,12 @@
 --                                     lost = {why = loads}, back (units carried to the very pile that still had their
 --                                     barrel on its list when they came: DF takes its barrels home)}
 --       other                         what else lies on its tiles: {n, kinds = {BARREL = n (empty ones)}}
+--       (0.115) total, today and last also: given (loads the AI gave to a dwarf), taken (loads DF's own board gave out), posted
+--                                     (loads ever seen on the board: posting_index), so which way a load came by is told
+--       last_came                     {way = 'given' | 'taken', by, ticks (from the hand to the pile), units, tick}
+--       fates                         the last FATES loads that were in a hand and did not come: {way, by, tick, ticks, flags (the
+--                                     job's, the tick before), held (in his hands then), x, y, z (where the load was), said (DF's own
+--                                     cancellation), why}. Looked at each tick while a load is in hand
 --   keeper()                          a function(item): true when it stands in one of these stores (the trade leaves it)
 --@ module = true
 
@@ -28,6 +35,8 @@ SAVE_GAP = 300
 UNTAKEN = 900                  -- a load nobody took for so long: DF drops such a job after some 1,000 ticks
 NAMES = {'^AI refuge ', '^AI cell '}
 ROWS_MAX, WHO_MAX = 8, 6
+FATES = 4
+HANDS_ALL = 4                  -- loads in hands at once
 -- the job that has the thing: what became of it
 WHY = {Eat = 'eaten', Drink = 'drunk', DrinkItem = 'drunk', FillWaterskin = 'flasks', FillWaterskinItem = 'flasks',
        GetProvisions = 'provisions', PrepareMeal = 'kitchen', BringItemToShop = 'kitchen', BringItemToDepot = 'trade', TradeAtDepot = 'trade',
@@ -82,6 +91,37 @@ local function job_of(it, box)
         end
     end
 end
+-- (0.115) an ordered load's own job, as it is this tick; nil when the thing is in no such job any more
+function GAME.trace(id, jid)
+    local it = df.item.find(id)
+    local ref = it and it.flags.in_job and dfhack.items.getSpecificRef(it, df.specific_ref_type.JOB)
+    local j = ref and ref.data.job
+    if not j or tostring(j.id) ~= jid then return nil end
+    local u, on = dfhack.job.getWorker(j), {}
+    for k, v in pairs(j.flags) do if v == true then table.insert(on, tostring(k)) end end
+    if try(function() return j.items[0].flags.is_fetching end) == true then table.insert(on, 'is_fetching') end
+    table.sort(on)
+    local x, y, z = dfhack.items.getPosition(it)
+    return {by = who(u), id = u and u.id, posted = (try(function() return j.posting_index end) or -1) >= 0, flags = table.concat(on, ' '),
+            held = u ~= nil and dfhack.items.getHolderUnit(it) == u, x = x, y = y, z = z}
+end
+-- what DF said when `by` gave a job up, within a tick or two of `t`
+function GAME.said(by, t)
+    local first = tostring(by or ''):match('^%S+')
+    local list = df.global.world.status.reports
+    for i = #list - 1, math.max(0, #list - 40), -1 do
+        local r = list[i]
+        local at = r.year * 403200 + r.time
+        if at < t - 2 then return nil end
+        if r.type == df.announcement_type.CANCEL_JOB and at <= t + 2 then
+            local s = dfhack.df2utf(r.text)
+            if first and s:find(first, 1, true) == 1 then return s:sub(1, 120) end
+        end
+    end
+end
+-- {[job's id] = {id, name}} of those given one
+function GAME.hands(rows) return reqscript('ai-defence-audit').hand_out(rows) end
+function GAME.tired(id) return reqscript('ai-defence-audit').tired(id) end
 -- what lies in a pile: {rows = {{id, kind, n, box, job}}, ids = {[id] = true: things and what they lie in}, other}
 function GAME.contents(b)
     local out = {rows = {}, ids = {}, other = {n = 0, kinds = {}}}
@@ -229,7 +269,7 @@ function why_lost(l, w, now)
     if now.gone then return 'its pile is gone' end
     if now.group and w.group and w.group ~= now.group then return 'cut off' end
     if now.alarm or l.alarm then return 'alarm' end
-    if l.hand then return 'dropped' end
+    if l.hand or l.had then return 'dropped' end
     return now.tick - l.at >= UNTAKEN and 'nobody took it' or 'cancelled'
 end
 
@@ -243,6 +283,7 @@ local function look_loads(t, alarm, now)
         if not p then S.loads[jid] = nil; DIRTY = true
         elseif P and P.has.ids[l.it] then
             note(p, function(d) d.arrived = d.arrived + 1 end)
+            if l.hand then p.last_came = {way = l.given and 'given' or 'taken', by = l.hand, ticks = (l.off or t) - (l.since or l.at), units = l.n, tick = t} end
             here[l.p] = here[l.p] or {}
             here[l.p][l.it] = true
             S.loads[jid] = nil
@@ -250,7 +291,21 @@ local function look_loads(t, alarm, now)
         else
             local w = GAME.where(l.it)
             if w and w.job and tostring(w.job.id) == jid then
-                if w.job.by and not l.hand then l.hand = w.job.by; DIRTY = true end
+                if w.job.by and not l.hand then
+                    l.hand, l.since = w.job.by, t
+                    if not l.given then note(p, function(d) add(d, 'taken') end) end
+                    DIRTY = true
+                end
+                l.off = nil
+                if not w.job.by and l.given then           -- (he is off it and the job stands: another gets it)
+                    try(GAME.tired, l.given)
+                    l.had, l.hand, l.given, l.since = l.hand, nil, nil, nil
+                    DIRTY = true
+                end
+                if not l.posted then
+                    local s = try(GAME.trace, l.it, jid)
+                    if s and s.posted then l.posted = true; note(p, function(d) add(d, 'posted') end); DIRTY = true end
+                end
                 if alarm then l.alarm = true end
             else
                 local why = why_lost(l, w, {tick = t, alarm = alarm, gone = not P, group = P and try(GAME.group, P.b)})
@@ -258,7 +313,15 @@ local function look_loads(t, alarm, now)
                     S.loads[jid], S.loads[tostring(w.job.id)] = nil, l
                 else
                     note(p, function(d) add(d.lost, why) end)
-                    p.lost_last = {why = why, tick = t, units = l.n, by = l.hand, to = w and (w.job and w.job.to or w.pile_id ~= l.from and w.pile) or nil,
+                    if l.hand then
+                        local s = l.seen or {}
+                        p.fates = p.fates or {}
+                        table.insert(p.fates, 1, {way = l.given and 'given' or 'taken', by = l.hand, tick = l.off or t, ticks = (l.off or t) - (l.since or l.at), why = why,
+                                                  flags = s.flags, held = s.held or nil, x = s.x, y = s.y, z = s.z, said = l.said})
+                        p.fates[FATES + 1] = nil
+                        if l.given then try(GAME.tired, l.given) end
+                    end
+                    p.lost_last = {why = why, tick = t, units = l.n, by = l.hand, posted = l.posted, to = w and (w.job and w.job.to or w.pile_id ~= l.from and w.pile) or nil,
                                    claimed = w and l.claim ~= nil and (w.pile_id == l.claim or w.job and w.job.to_id == l.claim) or nil}
                     S.loads[jid] = nil
                 end
@@ -267,6 +330,40 @@ local function look_loads(t, alarm, now)
         end
     end
     return here
+end
+
+-- (0.115) the refuge's loads nobody has: a free hauler each. Not under an alarm (he would be sent into the danger), and never into
+-- a cell: its doors may be shut behind him
+local function give(t, now)
+    local rows, busy = {}, 0
+    for jid, l in pairs(books().loads) do
+        if l.hand then busy = busy + 1
+        elseif now[l.p] and now[l.p].name:find('^AI refuge') then table.insert(rows, {id = tonumber(jid), it = l.it}) end
+    end
+    local most = HANDS_ALL - busy
+    if #rows == 0 or most <= 0 then return end
+    table.sort(rows, function(a, b) return a.id < b.id end)
+    for i = #rows, most + 1, -1 do rows[i] = nil end
+    for id, u in pairs(try(GAME.hands, rows) or {}) do
+        local l = S.loads[tostring(id)]
+        if l then
+            l.given, l.hand, l.since = u.id, u.name, t
+            note(S.piles[tostring(l.p)], function(d) add(d, 'given') end)
+            DIRTY = true
+        end
+    end
+end
+
+-- each tick, while a load is in somebody's hand: what its job was the tick before it ended. False: none is
+function trace()
+    local t, any = GAME.tick(), false
+    for jid, l in pairs(S and S.loads or {}) do
+        if l.hand and not l.off then
+            local s = try(GAME.trace, l.it, jid)
+            if s then l.seen, any = s, true else l.off, l.said = t, try(GAME.said, l.hand, t) end
+        end
+    end
+    return any
 end
 
 -- == One reading ==
@@ -329,6 +426,19 @@ local function look_pile(P, t, alarm, here)
     p.other = P.has.other
 end
 
+FAST = nil
+local function follow()
+    if FAST ~= nil and try(dfhack.timeout_active, FAST) ~= nil then return end
+    local mine = WATCH
+    local function tick()
+        FAST = nil
+        if mine ~= WATCH then return end
+        local ok, more = (dfhack.ai_watched or pcall)(function() return trace() end, 'stores')
+        if ok and more then FAST = dfhack.timeout(1, 'ticks', tick) end
+    end
+    tick()
+end
+
 function look()
     local t, alarm, now, list = GAME.tick(), GAME.alarm(), {}, GAME.piles()
     if #list == 0 and next(books().piles) == nil then return false end
@@ -336,6 +446,8 @@ function look()
     for _, p in pairs(books().piles) do roll(p, t) end
     local here = look_loads(t, alarm, now)
     for _, P in ipairs(list) do look_pile(P, t, alarm, here[P.id]) end
+    if not alarm then give(t, now) end
+    follow()
     HAND = {}
     for id in pairs(S.piles) do if not now[tonumber(id)] then S.piles[id] = nil; DIRTY = true end end
     save(t)
@@ -378,7 +490,8 @@ function report()
     for id, p in pairs(books().piles) do
         if p.at then
             local r = {pile = p.name, id = tonumber(id), kind = p.kind, have = p.have, other = p.other and p.other.n > 0 and p.other or nil,
-                       today = told(p.today), last = told(p.last), total = told(p.total), lost_last = p.lost_last, out_last = p.out_last}
+                       today = told(p.today), last = told(p.last), total = told(p.total), lost_last = p.lost_last, out_last = p.out_last,
+                       last_came = p.last_came, fates = p.fates and #p.fates > 0 and p.fates or nil}
             for _, l in pairs(S.loads) do
                 if l.p == r.id then add(r, 'heading'); if l.hand then add(r, 'in_hand') end end
             end

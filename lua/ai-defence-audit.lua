@@ -175,6 +175,7 @@ FILL_LOADS = 6                 -- loads on their way to one pile at most
 FILL_KEEP = 2                  -- the fort's other piles keep so many units a citizen
 FILL_TRUST = 12                -- so many loads ordered and nothing come: the game drops them
 FILL_REST = 14 * 1200          -- ...ordered again after this
+FILL_FEEDS = 4                 -- (0.115) until then the pile is linked to so many of the fort's own that hold most of it
 
 FILL = {}                      -- (what the tests replace)
 function FILL.citizens() return #U.citizens(true) end
@@ -257,6 +258,97 @@ function FILL.order(it, at)
     if not ok then try(dfhack.job.removeJob, j) return nil, 'the game would not give the load to a job' end
     return j
 end
+-- == Who carries them (0.115) ==
+-- The game of 25 Dec (0.114): 24 of 24 loads booked stood their 1,000 ticks and nobody took one, with 25 haulers of food in the fort
+-- and DF's own food hauls taken the same day. The job itself is as DF makes it (df.job.xml: type, pos, labour, one item as
+-- Hauled, in_job, the item's ref to the job). What is missing is its place on the job board (job.posting_index,
+-- world.jobs.postings): linkIntoWorld gives it a number and puts it in the list, no more. Jobs in a building's own list get done all
+-- the same, so DF puts those up itself (inferred); a haul to a pile has no building. In all of DFHack 53.17-r1 no job is made with neither a building nor a dwarf:
+-- store-owned.lua, the one that orders a haul as this one is, gives it to the dwarf itself (addWorker). So do we.
+-- A free, unhurt civilian who hauls food and can walk to both ends is given a load, by lua/ai-store-watch.lua, every 50 ticks.
+--   hand_out(rows)   rows {{id = the job's, it = the item's}}; {[the job's id] = {id, name}}: who was given which
+HANDS_CALL = 2                 -- given at one look (under way at once: ai-store-watch HANDS_ALL)
+HANDS_REST = 1200              -- one whose load came to nothing is not asked again for a day
+TIRED = TIRED or {}
+HANDS = {}
+function HANDS.free()
+    local out = {}
+    for _, u in ipairs(U.citizens(true)) do
+        if try(function()
+            return dfhack.units.isAdult(u) and u.mood == -1 and u.military.squad_id == -1 and u.status.labors[df.unit_labor.HAUL_FOOD]
+                and dfhack.units.isJobAvailable(u) and u.counters.unconscious == 0 and not (u.health and u.health.flags.needs_healthcare)
+                and u.counters2.thirst_timer < 20000 and u.counters2.hunger_timer < 40000 and u.counters2.sleepiness_timer < 50000
+        end) == true then table.insert(out, u) end
+    end
+    return out
+end
+-- kept to burrows: one of them must hold both ends
+function HANDS.may(u, a, b)
+    if #u.burrows == 0 then return true end
+    for _, id in ipairs(u.burrows) do
+        local w = df.burrow.find(id)
+        if w and dfhack.burrows.isAssignedTile(w, xyz2pos(a.x, a.y, a.z)) and dfhack.burrows.isAssignedTile(w, xyz2pos(b.x, b.y, b.z)) then return true end
+    end
+    return false
+end
+function hand_out(rows)
+    local out, now, folk, n = {}, U.abs_tick(), nil, 0
+    for _, r in ipairs(rows) do
+        if n >= HANDS_CALL then break end
+        local it = df.item.find(r.it)
+        local ref = it and it.flags.in_job and dfhack.items.getSpecificRef(it, df.specific_ref_type.JOB)
+        local j = ref and ref.data.job
+        if j and j.id == r.id and not j.flags.suspend and not dfhack.job.getWorker(j) then
+            folk = folk or HANDS.free()
+            if #folk == 0 then break end
+            local x, y, z = dfhack.items.getPosition(it)
+            local g, best, far = x and group_of(x, y, z), nil, nil
+            if g and g ~= 0 and g == group_of(j.pos.x, j.pos.y, j.pos.z) then
+                for i, u in ipairs(folk) do
+                    local t = TIRED[u.id]
+                    if not (t and now >= t and now - t < HANDS_REST) and group_of(u.pos.x, u.pos.y, u.pos.z) == g
+                            and try(HANDS.may, u, {x = x, y = y, z = z}, j.pos) == true then
+                        local d = math.max(math.abs(u.pos.x - x), math.abs(u.pos.y - y)) + 5 * math.abs(u.pos.z - z)
+                        if not far or d < far then best, far = i, d end
+                    end
+                end
+            end
+            local u = best and table.remove(folk, best)
+            if u and dfhack.job.addWorker(j, u) then
+                out[r.id], n = {id = u.id, name = U.name_of(u, dfhack.df2utf)}, n + 1
+            end
+        end
+    end
+    return out
+end
+function tired(id) TIRED[id] = U.abs_tick() end
+
+-- == When no ordered load comes: the players' way (0.115) ==
+-- The pile takes from the fort's own that hold most of it, and lets barrels in: DF's haulers do the rest. The links of 0.110 to
+-- 0.112 brought nothing in 27 days; the drink pile then allowed no barrel, and a pile with "max barrels" 0 is brought none, full
+-- ones neither (dwarffortressbugtracker.com 0012750, note 42135); barrels go to the oldest pile that takes them unless it
+-- gives to another, then to that one (0011862). Not both ways at once: empty barrels come with it, and links take every new brew.
+function FILL.open(b, kind)
+    local PL, rows = reqscript('ai-pile-links'), {}
+    local own = PL.own_set()
+    for _, o in ipairs(df.global.world.buildings.other.STOCKPILE) do
+        local name = tostring(o.name or '')
+        if o.id ~= b.id and o.settings.flags.food and not name:find('^AI refuge') and not name:find('^AI cell ') and PL.is_own(o, own) then
+            local has = FILL.stock(o, kind)
+            if has > 0 then table.insert(rows, {b = o, has = has}) end
+        end
+    end
+    table.sort(rows, function(p, q) if p.has ~= q.has then return p.has > q.has end return p.b.id < q.b.id end)
+    local n = 0
+    for i = 1, math.min(#rows, FILL_FEEDS) do if PL.link_piles(rows[i].b, b) then n = n + 1 end end
+    -- (weak evidence: in the fourth game five barrels were let in for a while, and it was empty ones that came)
+    if n > 0 then b.storage.max_barrels = (b.x2 - b.x1 + 1) * (b.y2 - b.y1 + 1) end
+    return n
+end
+function FILL.shut(b, kind)
+    reqscript('ai-pile-links').unlink_pile(b)
+    FILL.barrels(b, kind)
+end
 function FILL.first(jobs, class) return reqscript('ai-feat-donow').want(class or 'refuge', jobs) end
 -- half the tiles of the meals' pile may hold an empty barrel the game sends for: the meals go into it. (0.113) None in the
 -- drink's: drink comes in its own barrel, and in the fourth game (0.112, 25 Dec) five of its eleven tiles were taken by what
@@ -268,6 +360,7 @@ end
 function FILL.stock(b, kind) return reqscript('ai-defence-works').GAME.stock(b, kind) end
 
 local WORD = {drink = 'drink', meals = 'meals'}
+--   (0.115) each pile's record: linked = the tick it was linked (until it is full, or FILL_REST later), feeds = to how many
 function fill(w, rows, dry, class)
     local out, now, home = {made = 0, heading = 0, taken = 0, lacks = false}, U.abs_tick(), home_group()
     local said, first = {}, {}
@@ -276,19 +369,29 @@ function fill(w, rows, dry, class)
         local b, have = r.b, FILL.stock(r.b, r.kind)
         local rec = type(w.fill[r.n]) == 'table' and w.fill[r.n] or {ordered = 0, had = have}
         w.fill[r.n] = rec
-        if have ~= rec.had then rec.ordered, rec.had, rec.gave = 0, have, nil end        -- (it moves: counted anew)
+        if have ~= rec.had then rec.ordered, rec.had, rec.gave = 0, have, rec.linked and rec.gave or nil end        -- (it moves: counted anew)
+        if rec.linked and not dry and (have >= r.want or now < rec.linked or now - rec.linked >= FILL_REST) then
+            if pcall(FILL.shut, b, r.kind) then rec.linked, rec.gave, rec.ordered = nil, nil, 0 end
+        end
         if have < r.want then
             out.lacks = true
             local function no(why) table.insert(said, ('%s %d of %d: %s'):format(WORD[r.n] or r.n, have, r.want, why)) end
-            if not dry and not r.bare then pcall(FILL.barrels, b, r.kind) end
+            if not dry and not r.bare and not rec.linked then pcall(FILL.barrels, b, r.kind) end
             local g = group_of(b.x1, b.y1, b.z)
             local h = FILL.heading(b, r.kind)
             out.heading, out.taken = out.heading + h.n, out.taken + h.taken
             for _, j in ipairs(h.jobs) do table.insert(first, j) end
             local free = FILL.free(b, h.tiles)
-            if rec.gave and (now < rec.gave or now - rec.gave >= FILL_REST) then rec.gave, rec.ordered = nil, 0 end
+            if rec.gave and not rec.hands then rec.gave, rec.ordered = nil, 0 end        -- (given up by 0.114, when nobody was given a load)
+            if rec.gave and not rec.linked and (now < rec.gave or now - rec.gave >= FILL_REST) then rec.gave, rec.ordered = nil, 0 end
             if home and g and g ~= home then no('nobody can walk to its pile (a bridge, a door or the rock between)')
-            elseif rec.gave then no(('%d loads were ordered and none came: the game dropped them'):format(rec.ordered))
+            elseif rec.gave then
+                if not rec.linked and not dry and not r.bare then       -- (tried once each rest, whatever it finds)
+                    local ok, n = pcall(FILL.open, b, r.kind)
+                    if ok and n > 0 then rec.linked, rec.feeds = now, n end
+                end
+                no(('%d loads were ordered and none came: the game dropped them%s'):format(rec.ordered,
+                    rec.linked and ('; linked to %d of the fort\'s piles instead, for the game\'s own haulers: %d on their way, %d in hand'):format(rec.feeds or 0, h.n, h.taken) or ''))
             elseif #free == 0 and h.n == 0 then no('its pile is full of other things or empty barrels')
             else
                 local src, all, left = FILL.sources(r.kind, home)
@@ -314,6 +417,7 @@ function fill(w, rows, dry, class)
                         end
                     end
                     out.made, rec.ordered = out.made + made, rec.ordered + (dry and 0 or made)
+                    if made > 0 and not dry then rec.hands = true end
                     if made + h.n > 0 then no(('%d load(s) on their way, %d in hand'):format(made + h.n, h.taken))
                     else no(bad or 'every load there is would leave the fort short') end
                     if h.n == 0 and rec.ordered >= FILL_TRUST then rec.gave = now end
