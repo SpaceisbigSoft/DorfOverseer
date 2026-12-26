@@ -858,6 +858,7 @@ function get_petitions()
         end
     end)
     if #out.pending == 0 then out.pending = nil end
+    pcall(function() out.answered = reqscript('ai-guests').answered() end)      -- (0.118) how DF's own orders answered
     -- (0.105.9) DF's residents on the map (unit ids, 200 at most): an agreed
     -- residency petition is seen to work when its applicant shows here
     pcall(function()

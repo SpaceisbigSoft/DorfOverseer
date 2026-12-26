@@ -566,22 +566,22 @@ function act_squad_barracks(a)
 end
 
 -- (0.87) DF's standing orders that answer residency and citizenship
--- petitions: each 0 (ask) or 1 (accept); refused unless every one reads 0
--- or 1 now (anything else would mean the game uses these values otherwise)
+-- petitions: 1 asks, 0 and 2 accept and reject (0.118: which is which, brain/planner_petition_code.py finds
+-- out); refused unless every one reads 0, 1 or 2 now (anything else would mean the game uses these values otherwise)
 function act_petition_orders(a)
-    if type(a.orders) ~= 'table' then return reject('petition_orders needs orders {kind = 0|1}') end
+    if type(a.orders) ~= 'table' then return reject('petition_orders needs orders {kind = 0|1|2}') end
     local via, why = petition_orders_bind()     -- (r10 p1) Windows: DF's own names for them
     local cur, set = {}, {}
     for _, k in ipairs(PETITION_ORDERS) do
         local okv, v = pcall(function() return df.global[petition_order_name(k)] end)
-        if not okv or (v ~= 0 and v ~= 1) then
-            return {ok = false, rejected = true, error = 'standing order ' .. k .. ' reads ' .. tostring(v) .. ', not 0 or 1: left alone'
+        if not okv or (v ~= 0 and v ~= 1 and v ~= 2) then
+            return {ok = false, rejected = true, error = 'standing order ' .. k .. ' reads ' .. tostring(v) .. ', not 0, 1 or 2: left alone'
                     .. (not okv and why and (' (' .. why .. ')') or '')}
         end
         cur[k] = v
     end
     for k, v in pairs(a.orders) do
-        if cur[k] == nil or (v ~= 0 and v ~= 1) then return reject('petition_orders: unknown ' .. tostring(k) .. '=' .. tostring(v)) end
+        if cur[k] == nil or (v ~= 0 and v ~= 1 and v ~= 2) then return reject('petition_orders: unknown ' .. tostring(k) .. '=' .. tostring(v)) end
         if cur[k] ~= v then set[k] = v end
     end
     if a.dry_run then return {ok = true, dry_run = true, would_set = set, now = cur, via = via} end
