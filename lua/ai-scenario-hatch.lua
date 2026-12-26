@@ -51,7 +51,31 @@ function GAME.set(p, name)
     df.global.world.reindex_pathfinding = true
     return was
 end
--- the cover built there of a new piece, by DFHack's build-now; its id, or nil and why
+-- What DFHack's build-now does to one building (scripts/build-now.lua, 53.17-r1), without what it does first: with
+-- suspendmanager on, as in the owner's forts, it has every building job weighed anew, and one on a tile marked for smoothing or
+-- under an item in use is suspended there and then and passed over, without a word but in the output (the sixth game: three
+-- hatches, three times "did not finish it"). Here the piece lies ready and the tile is the scene's own. true, or nil and why
+function finish(b)
+    local job
+    for _, j in ipairs(b.jobs) do if j.job_type == df.job_type.ConstructBuilding then job = j break end end
+    if not job then return nil, 'it has no building job' end
+    local items = {}
+    for _, r in ipairs(job.items) do items[#items + 1] = r.item end
+    if #items == 0 then return nil, 'no piece hangs on its job' end
+    if not dfhack.job.removeJob(job) then return nil, 'its job could not be ended' end
+    for _, it in ipairs(items) do
+        if not it.flags.in_building and not dfhack.items.moveToBuilding(it, b, 2) then return nil, 'its piece could not be put in' end
+    end
+    if b:needsDesign() then
+        b.design.flags.built = true
+        b.design.hitpoints, b.design.max_hitpoints = 80640, 80640
+    end
+    b:setBuildStage(b:getMaxBuildStage())
+    dfhack.buildings.completeBuild(b)
+    df.global.world.reindex_pathfinding = true
+    return true
+end
+-- the cover built there of a new piece and finished at once; its id, or nil and why
 function GAME.build(p, cover)
     local maker
     for _, u in ipairs(dfhack.units.getCitizens(true)) do if dfhack.units.isAdult(u) then maker = u break end end
@@ -61,13 +85,11 @@ function GAME.build(p, cover)
     if type(items) ~= 'table' or not items[1] then return nil, 'no ' .. cover .. ' could be made' end
     local b, why = require('dfhack.buildings').constructBuilding{type = df.building_type[COVERS[cover][1]], pos = xyz2pos(p.x, p.y, p.z), items = {items[1]}}
     if not b then return nil, tostring(why) end
-    local at = ('%d,%d,%d'):format(p.x, p.y, p.z)
-    pcall(dfhack.run_command_silent, 'build-now', at, at)
-    if b:getBuildStage() < b:getMaxBuildStage() then
-        pcall(dfhack.buildings.deconstruct, b)
-        return nil, 'build-now did not finish it'
-    end
-    return b.id
+    local ran, done, no = pcall(finish, b)
+    local stage, most = b:getBuildStage(), b:getMaxBuildStage()
+    if ran and done and stage >= most then return b.id end
+    pcall(dfhack.buildings.deconstruct, b)
+    return nil, ('it was not finished: %s (stage %d of %d)'):format(tostring(ran and no or not ran and done or 'no error'), stage, most)
 end
 function GAME.standing(id, p)
     local b = df.building.find(id)
@@ -117,8 +139,9 @@ local function whole(t)
         and t.material ~= 'CONSTRUCTION' and t.material ~= 'TREE'
 end
 
--- a floor tile of the fort's, open all round, with whole rock under it for the shaft and the chamber
-function site()
+PLACES = 3                      -- (0.115) so many places are tried, one after the other
+-- a floor tile of the fort's, open all round, with whole rock under it for the shaft and the chamber. skip: {['x,y,z'] = true}
+function site(skip)
     local folk, n, main = GAME.citizens(), {}, nil
     for _, c in ipairs(folk) do
         local g = GAME.group(c)
@@ -131,7 +154,7 @@ function site()
                 local t = GAME.tile(x + dx, y + dy, z)
                 if not t or t.shape ~= 'FLOOR' or t.building or t.feature or t.outside or t.liquid
                         or GAME.group({x = x + dx, y = y + dy, z = z}) ~= main then return false end
-                if dx == 0 and dy == 0 and t.material == 'CONSTRUCTION' then return false end
+                if dx == 0 and dy == 0 and (t.material == 'CONSTRUCTION' or t.smoothing or t.designated or t.items) then return false end
             end
         end
         return true
@@ -154,7 +177,7 @@ function site()
                     if not seen[k] and x > HALF + 1 and y > HALF + 1 then
                         seen[k], looks = true, looks + 1
                         if looks > LOOKS then return nil, 'no such place among ' .. LOOKS .. ' looked at' end
-                        if open(x, y, z) and rock(x, y, z) then
+                        if not (skip and skip[k]) and open(x, y, z) and rock(x, y, z) then
                             local near = false
                             for _, o in ipairs(folk) do near = near or cheb(o, {x = x, y = y, z = z}) < FAR end
                             if not near then return {x = x, y = y, z = z} end
@@ -252,21 +275,29 @@ function stage(a, dry, T)
     local p, why = site()
     if not p then return reject(why) end
     if dry then return {ok = true, dry_run = true, race = race.id, spot = p, cover = cover, foot = foot} end
-    local was, cover_id = {}, nil
+    local was, cover_id, skip, said = {}, nil, {}, nil
     local function undo()
         for i = #was, 1, -1 do pcall(GAME.set, was[i], was[i].was) end
+        was = {}
     end
-    local ok, err = pcall(function()
+    local ok, err
+    for _ = 1, PLACES do
+    ok, err = pcall(function()
         for _, c in ipairs(tiles(p, foot)) do was[#was + 1] = {x = c.x, y = c.y, z = c.z, was = GAME.set(c, c.name)} end
         local id, no = GAME.build(p, cover)
         if not id then error(no, 0) end
         cover_id = id
         if GAME.lock(id, cover, true) ~= true then error('the ' .. cover .. ' does not read shut', 0) end
     end)
-    if not ok then
-        if not cover_id then undo() end                        -- (a cover that stands keeps its shaft)
-        return {ok = false, error = ('the %s over its shaft: %s'):format(cover, tostring(err)):sub(1, 300)}
+        if ok or cover_id then break end                        -- (a cover that stands keeps its shaft)
+        undo()
+        said = (said and said .. '; ' or '') .. ('x%d y%d z%d: %s'):format(p.x, p.y, p.z, tostring(err))
+        skip[p.x .. ',' .. p.y .. ',' .. p.z] = true
+        local q = site(skip)
+        if not q then break end
+        p = q
     end
+    if not ok then return {ok = false, error = ('the %s over its shaft: %s'):format(cover, cover_id and tostring(err) or said):sub(1, 400)} end
     local low = {x = p.x + HALF, y = p.y + HALF, z = p.z - SHAFT - 2}
     local r = T.put_beast(race.id, low, {flier = race.flier, cover = cover, foot = foot, cover_at = p})
     if not r.ok then r.rejected = nil return r end

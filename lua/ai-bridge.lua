@@ -303,7 +303,7 @@ BRIDGE_MODULES = {
     'ai-watches',   -- (0.114) every timer of the game's side on one list: what a look costs, one reading for all in it, its errors told once
     'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
     'ai-scenario-firsts',   -- (0.109) the bench's raw goods on a marked copy, and the names the AI gave
-    'ai-scenario-dangers', 'ai-scenario-scenes', 'ai-scenario-hatch', 'ai-scenario-how', 'ai-scenario-hurry',   -- (0.110) the gauntlet's dangers, and how each was met
+    'ai-scenario-dangers', 'ai-scenario-scenes', 'ai-scenario-hatch', 'ai-scenario-reach', 'ai-scenario-how', 'ai-scenario-hurry',   -- (0.110) the gauntlet's dangers, and how each was met
     'ai-scenario-siege', 'ai-scenario-works',   -- (0.109.2) a real siege, DF's own army, on a marked copy
     'ai-scenario-orders',   -- (0.109.1) the bench's questions of orders, do-now, birds, irritation and the leash
     'ai-watersim',   -- (0.109 u2) where water goes and how deep: the mist work's trial before anything is dug

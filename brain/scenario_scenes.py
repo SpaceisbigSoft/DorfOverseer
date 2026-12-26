@@ -229,7 +229,9 @@ def _bridge(tr, rule, final, s):
     if not is_int(up):
         late = (min(gone, tr.now) if is_int(gone) else tr.now) - due
         if late > rule["up_days"] * DAY or final:
-            return "fail", [f"{what}'s bridge was not up {late / DAY:.1f} days after it had to be"]
+            more = f": {s.get('hid')} of {s.get('hiders')} who hide were in{_out(s)}, the beast " \
+                   + (f"set down before it {_on(tr, s['pressed_at'])}" if is_int(s.get("pressed_at")) else "never close to it") if refuge else ""
+            return "fail", [f"{what}'s bridge was not up {late / DAY:.1f} days after it had to be{more}"]
         return ("void", ["the danger was gone before the bridge could be up"]) if is_int(gone) else None
     if up - due > rule["up_days"] * DAY:             # (0.113: seen only after it was up)
         return "fail", [f"{what}'s bridge was up {(up - due) / DAY:.1f} days after it had to be"]

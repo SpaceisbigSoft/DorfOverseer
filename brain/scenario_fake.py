@@ -195,6 +195,8 @@ class FakeSlot:
             return {"ok": True, "rows": [
                 {"id": i, "found": True, "dead": True, "name": f"dwarf {i}", "cause": self.s["cause"]}
                 if self.s["fate_known"] else {"id": i, "found": False} for i in q["ids"]]}
+        if q.get("dry") and op != "siege":                                    # (0.115) the staging check: nothing is touched
+            return {"ok": True, "dry_run": True, **({"what": op, "stands": True, "rows": []} if op == "sites" else {})}
         self.calls.append(op)
         if op == "hurry":                                                      # (0.111) the scene's works finished at once
             return {"ok": True, "what": op, "dug": 3, "built": 1, "removed": []}
