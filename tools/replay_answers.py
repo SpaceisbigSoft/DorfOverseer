@@ -138,7 +138,7 @@ def _barracks(w, a, r):
 def _members(sign):
     def do(w, a, r):
         n = int(a.get("count") or 1)
-        q = _squad(w, a.get("squad_id")) or max(_rows(w, "military.squads"), key=lambda q: q.get("members") or 0, default={})
+        q = _squad(w, a.get("squad_id")) or max((q for q in _rows(w, "military.squads") if not q.get("training")), key=lambda q: q.get("members") or 0, default={})
         q["members"] = max(0, min(q.get("size") or 10, (q.get("members") or 0) + sign * n))
         for way in ("dwarves.in_squads", "military.soldiers", "military.gear.soldiers", "military.gear.on_duty"):
             _add(w, way, sign * n)

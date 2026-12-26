@@ -1,7 +1,40 @@
-# The six fort types: soldiers, workers, leisure (0.114)
+# The six fort types: how they differ (0.115)
 
 You allowed the rule "at least 45% of adults work" to change, as long as the types stay different. Now each fort has its own
 **floor**: the share of adults who must be at work. Soldiers and those off work do not count as workers.
+
+## What you would see (0.115)
+
+**All of this is modelled, not played.** Every fort played so far was a War-hold; the one new fort of 25 December had no type.
+We gave the same saved reports each type's sliders and rules and let the planner run on, in a rough copy of the game where
+every order works. It can't show fights, moods, refusals or walking. (`python tools/type_years.py`)
+
+| Type | Builds | Arms | Lives | Soldiers, year 3 (50 adults) | Year 6 (104 adults) |
+|---|---|---|---|---|---|
+| War-hold | cross-shaped halls; several barracks, a shooting range, a jail | axes and maces, war and hunting dogs, squads sent out | little leisure | 26 | 56 |
+| Monastery | church-like halls; a temple in the first year, more later, statue gardens, no jail | a small guard; volunteers who only train | most leisure, lavish meals, doors open to all | 4 | 8, and 10 volunteers |
+| Merchant city | pillared halls, large bedrooms; a market hall above ground, more storage | a paid guard | visitors welcome | 9 | 24 |
+| Hermit hold | round, bare halls; most storage of all | a small guard, weapon traps | no visitors | 5 | 13 |
+| Deep mine | eight-sided halls; a depot under the ground, ore dug all year | axes; the second largest army | little leisure | 10 | 33 |
+| Garden fort | round halls; a garden court and a keep above ground | a small guard that stays in | herds, pastures, about three times the drink | 6 | 10 |
+
+- **Year 6** began as an old War-hold whose type was changed: its soldiers went home by six a week, and its old halls stay.
+- **Which look alike:** in the **first year** nearly all of them. Seven dwarves need the same benches, beds, hall and hospital first,
+  and a young fort builds plain. You would tell the Monastery (temple, no barracks), the Garden fort (herd, big fields) and the
+  Deep mine (depot under the ground) apart; War-hold, Merchant city and Hermit hold hardly.
+- **Later** no two are alike in more than one of the three columns. Nearest: Merchant city and Deep mine (guard and daily life),
+  Hermit hold and Garden fort (guard).
+- **Nothing starved:** after the first two months the least was 4.9 meals and 10.8 drinks a head. (The real first year came down to
+  2.2 drinks a head in summer, so the model is kinder than the game.)
+
+What broke, and is mended:
+
+- A Monastery had **no guard** until 15 adults. Now two soldiers from ten adults on, as the others, and three from 15.
+- A Monastery's **first temple** came 72 days after a Garden fort's, behind spare tombs. Now it comes first, once beds, hall, food
+  and drink are there. The dead still go before it.
+- A small guard left over from a larger army stood in **squads of one and two**, with nobody to spar with. They now join.
+
+A test (`tests/test_115_types_apart.py`) fails when two types come out nearly alike.
 
 ## What each type gets
 

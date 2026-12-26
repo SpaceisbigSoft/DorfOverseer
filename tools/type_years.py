@@ -34,6 +34,7 @@ FIX = HERE.parent / "tests" / "fixtures"
 FIRST, FOUND, GROWN = FIX / "f106/states/e-y250-spring.json.gz", FIX / "f115/found-y251-spring.json.gz", FIX / "f114/states/game4-y257-autumn.json.gz"
 YEARS = {1: (FIRST, "first_years.py", 350), 3: (FOUND, "loop_sim.py", 672), 6: (GROWN, "loop_sim.py", 336)}
 LOOKS = (FOUND, FIX / "f110/states/g-y257-autumn.json.gz", GROWN)
+AGAIN = {"hall_crew", "stores_fields", "place_keep"}      # asked again by design: a crew for a week, the season's fields, a building's next stage
 PARTS = ("builds", "arms", "lives")
 # what a player sees of an action: (its type, a word in it or "") -> (the part of the fort it belongs to, in words)
 SEEN = (("start_project", "temple", "builds", "a temple"), ("start_project", "library", "builds", "a library"), ("start_project", "garden", "builds", "a statue garden"),
@@ -159,7 +160,7 @@ def facts(out: dict) -> dict:
     broke += [f"hunger: {eat:.1f} food a head"] if eat < 1 else []
     broke += [f"{men} soldiers for {n} adults: no guard of 3"] if men < 3 and n >= 15 else [f"{men} soldiers for {n} adults: no guard of 2"] if men < 2 and n >= 10 else []
     if not first:
-        broke += [f"asked {q['n']} times, nothing changed: {q['rule']}/{q['type']}" for q in loop_sim.idle_asks(out["acts"]) if q["modelled"] and q["dead"] > 26][:5]
+        broke += [f"asked {q['n']} times, nothing changed: {q['rule']}/{q['type']}" for q in loop_sim.idle_asks(out["acts"]) if q["modelled"] and q["dead"] > 26 and q["type"] not in AGAIN][:5]
     built = out.get("levels") or out.get("built") or []
     return {"levels": dict(Counter(x[1] for x in built)), "order": [(x[0], x[1]) for x in built], "adults": n, "soldiers": men, "squads": squads,
             "drink": round((st.get("drink") or 0) / n, 1), "least drink": round(low, 1), "least food": round(eat, 1), "broke": broke, "seen": seen(asked)}
