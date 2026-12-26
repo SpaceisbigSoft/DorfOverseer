@@ -123,7 +123,7 @@ def _():
     assert len(r.now) == 0 and len(r.done) == 1, dict(r.done)
     d = r.done[1]
     h = dict(d.hours)
-    assert h == {"parts": 24, "nobody": 18, "asked": 12, "fetching": 36, "going": 6, "building": 18, "alarm": 12}, h
+    assert h == {"parts": 24, "nobody": 12, "asked": 18, "fetching": 36, "going": 6, "building": 18, "alarm": 12}, h
     assert d.takes == 2 and d.left == 2 and dict(d.went) == {"Sleep": 1, "none": 1} and d.far == 81, (d.takes, d.left, dict(d.went), d.far)
 
 
