@@ -29,8 +29,12 @@ CONFIG = {
     "gates_second_way_days": 28,     # ...no gate after this many days open: shut for good (another way out open)
     "gates_past_beast_on": True,  # an unarmed soldier called in whose way in passes a danger: another way in, or off it
     "gates_sealed_on": True,  # a beast shut in the caverns with no way up is no danger to the surface's gates and trees
+    "gates_perch_on": True,   # (0.114) a fruit picker on a branch, or a traveller still climbing to the map's edge, is not cut off
     "gates_tree_on": True,    # a citizen up a tree said as such, and the tree felled
     "gates_tree_days": 2,     # ...once up there this many game days
+    "gates_tree_stair_on": False,  # (0.114, on trial) a stair built beside it instead: a fall of 3 levels or more, or marked and not cut
+    "gates_tree_stair_fall": 3,    # ...levels
+    "gates_tree_stair_days": 10,   # ...he is not down this long after it was begun: the tree is felled after all
 }
 
 
@@ -61,7 +65,7 @@ def switch_rule(s, ctx, proposals, notes) -> None:
     want = {"on": on, "pulse": on and bool(_cfg(ctx.cfg, "gates_pulse_on")),
             "split": on and bool(_cfg(ctx.cfg, "gates_split_on"))}
     have = {"on": sec.get("on"), "pulse": sec.get("pulse_on"), "split": sec.get("split_on")}
-    for k in ("let_in", "lost_close", "canopy", "call", "second_way", "past", "sealed", "race", "sortie"):
+    for k in ("let_in", "lost_close", "canopy", "call", "second_way", "past", "sealed", "race", "sortie", "perch"):
         if isinstance(sec.get(k + "_on"), bool):
             want[k], have[k] = on and bool(_cfg(ctx.cfg, f"gates_{'past_beast' if k == 'past' else k}_on")), sec[k + "_on"]
     if want != have:
@@ -85,6 +89,19 @@ def stuck_rule(s, ctx, proposals, notes) -> None:
         if p.get("how") in words:
             notes.append(f"the gate at x{p.get('x')} y{p.get('y')} elevation {(p.get('z') or 0) + off} "
                          + words[p["how"]].format(c=p.get("cycles") or 0))
+
+
+def stair_turn(r: dict, rec: dict, ctx) -> str:
+    """(0.114) "ask": a stair up to him rather than the axe; "wait": one is being built; "": the tree's turn."""
+    if not _cfg(ctx.cfg, "gates_tree_stair_on") or rec.get("no_stair"):
+        return ""
+    begun = rec.get("stair")
+    if isinstance(begun, int):
+        return "wait" if 0 <= ctx.now - begun < int(_cfg(ctx.cfg, "gates_tree_stair_days")) * DAY else ""
+    t = rec.get("tick")
+    uncut = int(rec.get("n") or 0) >= 1 and isinstance(t, int) and ctx.now - t >= TREE_RETRY_DAYS * DAY
+    up = _d(r.get("perch")).get("up")
+    return "ask" if uncut or (isinstance(up, int) and up >= int(_cfg(ctx.cfg, "gates_tree_stair_fall"))) else ""
 
 
 def tree_rule(s, ctx, proposals, notes) -> None:
@@ -121,10 +138,22 @@ def tree_rule(s, ctx, proposals, notes) -> None:
         rec = _d(asked.get(k))
         if isinstance(rec.get("tick"), int) and t >= rec["tick"]:
             n = int(rec.get("n") or 0) - 1
-            asked[k] = {"n": max(0, n), "back": t}
+            asked[k] = dict({k2: rec[k2] for k2 in ("stair", "no_stair") if k2 in rec}, n=max(0, n), back=t)
     for r in sorted(rows, key=lambda r: -int(r.get("out_ticks") or 0)):
         rec = _d(asked.get(str(r["id"])))
         name = r.get("name") or "a dwarf"
+        turn = stair_turn(r, rec, ctx)
+        if turn == "ask":
+            up = _d(r.get("perch")).get("up")
+            proposals.append(Proposal("gates_tree", {"type": "gates_tree_stair", "unit_id": r["id"]},
+                                      f"{name} has been up a tree at x{r.get('x')} y{r.get('y')} for {r.get('out_days')} day(s) "
+                                      f"and can't climb down: build a stair up to them ("
+                                      + (f"felled, the tree would throw them down {up} levels)" if not rec.get("n")
+                                         else "nobody has cut the tree)"), 0))
+            return
+        if turn == "wait":
+            notes.append(f"{name} is up a tree at x{r.get('x')} y{r.get('y')}: a stair is being built up to them")
+            continue
         if int(rec.get("n") or 0) >= TREE_TRIES:
             ask_player(notes, f"{name} has been up a tree at x{r.get('x')} y{r.get('y')} for {r.get('out_days')} day(s); "
                               f"the AI marked it for felling {rec['n']} time(s) and nobody has cut it: an axe and a "
@@ -233,12 +262,16 @@ def spot_filter(s, ctx, proposals, notes) -> None:
 def record(action, reply, memory, now) -> None:
     a, r = _d(action), _d(reply)
     note_second_way_ask(a, r, memory, now)
+    if a.get("type") == "gates_tree_stair" and not a.get("dry_run") and (r.get("ok") or not r.get("waiting")):
+        rec = _ext(memory).setdefault("trees", {}).setdefault(str(a.get("unit_id")), {})
+        rec["stair" if r.get("ok") else "no_stair"] = now
+        return
     if a.get("type") != "gates_fell_tree" or a.get("dry_run"):
         return
     asked = _ext(memory).setdefault("trees", {})
     rec = _d(asked.get(str(a.get("unit_id"))))
     if r.get("ok") or not r.get("waiting"):
-        asked[str(a.get("unit_id"))] = {"tick": now, "n": int(rec.get("n") or 0) + 1}
+        asked[str(a.get("unit_id"))] = dict({k: rec[k] for k in ("stair", "no_stair") if k in rec}, tick=now, n=int(rec.get("n") or 0) + 1)
 
 
 def journal(s, memory) -> list:
@@ -261,9 +294,9 @@ FEATURE = {
     "name": NAME,
     "config": CONFIG,
     "rules": [("safety", switch_rule), ("safety", stuck_rule), ("needs", tree_rule), ("needs", second_way_rule), ("filter", spot_filter)],
-    "classes": {"gates_switch": "survival", "gates_tree": "survival", "gates_fell_tree": "survival", "second_way_gate": "survival",
+    "classes": {"gates_switch": "survival", "gates_tree": "survival", "gates_fell_tree": "survival", "gates_tree_stair": "survival", "second_way_gate": "survival",
                 "second_way_shut": "survival"},
-    "words": {"gates_fell_tree": "fell the tree under a stuck dwarf", "gates_switch": "set the gates' switches"},
+    "words": {"gates_fell_tree": "fell the tree under a stuck dwarf", "gates_tree_stair": "build a stair up to a dwarf stuck in a tree", "gates_switch": "set the gates' switches"},
     "themes": {"gates_tree": "a citizen up a tree brought down", "gates_switch": "the gates' switches",
                "second_way_gate": "a gate on the second way in",
                "second_way_shut": "the second way in shut for good"},
