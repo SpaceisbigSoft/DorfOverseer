@@ -86,7 +86,8 @@ SQUAD_STEPS = {"squad_trim": "militarism", "squad_fill": "militarism", "make_squ
                "squad_barracks": "rooms", "gear_bow_barracks": "rooms", "fix_gear_gaps": "", "assign_kit": "", "assign_bolts": "", "gear_bolts_sort": "", "assign_quivers": "", "gear_flasks": "", "gear_now": ""}
 _LUA_ERROR = re.compile(r"\.lua:\d+:|attempt to (index|call|compare|perform|concatenate)|stack traceback")
 _COORD = re.compile(r"\(?\b(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\b\)?")
-_PEOPLE = re.compile(r"\b(nobody|no one|dwarf|dwarves|citizens?|free|worker|workers|soldiers?)\b", re.I)
+# (0.116c) "no free #x# of roofed floor" is no word about people: every newcomer ended that hold
+_PEOPLE = re.compile(r"\b(nobody|no one|dwarf|dwarves|citizens?|free(?! (?:floor|tile|spot|soil|roofed|#x#))|worker|workers|soldiers?)\b", re.I)
 
 
 def _lc(cfg, name: str):

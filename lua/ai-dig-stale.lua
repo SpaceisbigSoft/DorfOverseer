@@ -312,12 +312,12 @@ end
 
 local function row(p, home, seen)
     local r = {at = p.at, tiles = #p.tiles, days = (S.tick - p.since) // DAY, near = 0, jobs = 0, held = 0}
-    local marker, looked, sound, channel = 0, 0, 0, 0
+    local marker, looked, sound, channel, long = 0, 0, 0, 0, false
     r.x, r.y, r.z = p.tiles[1].x, p.tiles[1].y, p.tiles[1].z
     for _, t in ipairs(p.tiles) do
         if t.marker then marker = marker + 1 end
         if t.job then r.jobs = r.jobs + 1 end
-        if t.held then r.held = r.held + 1 end
+        if t.held then r.held, long = r.held + 1, long or t.long end
         if t.kind == 'Channel' then channel = channel + 1 end
         r.pri = math.min(r.pri or 9, t.pri)
         if not r.of or theirs(t.of) and not theirs(r.of) then r.of = t.of end
@@ -329,6 +329,7 @@ local function row(p, home, seen)
     end
     r.near, r.channel = looked, channel > 0 or nil
     r.wet = looked > sound or nil
+    r.fresh = r.held > 0 and not long or nil         -- (0.116c: `act` says no while a miner has only just taken it)
     if marker == #p.tiles then r.cause = 'marker'
     elseif home and home ~= 0 then
         r.cause = looked == 0 and 'unreached' or GAME.fenced(r.x, r.y, r.z) and 'burrow' or sound == 0 and 'stone'

@@ -251,6 +251,11 @@ def _well_rule(s: dict, memory, traits: dict, cfg: dict, proposals: list, notes:
         # y51): in winter only inside the fort. From spring a shore well is
         # built again from the same parts; it serves three seasons of four.
         action["inside_only"] = True
+        from refused_known import inside_well_rest           # (0.116c)
+        rest = inside_well_rest(memory, abs_tick(s), cfg.get("well_retry_days", WELLS_CONFIG["well_retry_days"]))
+        if rest:
+            notes.append(f"no water lies under the fort's own floors for a well: looked at again in {rest} day(s)")
+            return
     proposals.append(Proposal("well", action,
                               (f"{who} dwarves need water and there is no well" if urgent else "no well yet")
                               + ": channel a hole over clean water inside the fort and build one",

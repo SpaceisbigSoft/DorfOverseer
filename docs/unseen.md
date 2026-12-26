@@ -140,6 +140,7 @@ So the second long game, 120 days: B with preset Monastery (guests, grandeur, vo
 
 | What | Cheapest look |
 | --- | --- |
+| (0.116c) A cavern well from a fort 31 to 60 levels over the water (the gallery search, lua/ai-builder-wells.lua): shaft and stairs of 40 levels and more. Good: `place_well` `cavern` answered ok in the first winter, the well drawing (frost `wells[]` depth 7) before spring. Deep mine's, 28 levels, took 36 days | `found` as War-hold |
 | `defence_craft_on` (diggers waited for behind the rock) | `ground --armies 8`: an army with trolls and picks; region4 was made on 53.16 |
 | A squad called back or sent out while gates are shut | `shut_out` |
 | (0.114) Two or three squads at one big beast, the rest at home (`muster_enough_on`). No fort ever sent fewer than three at one. Good: the beast dead, no soldier dead (journal `fight_record`: `est.squads`, `lost`, `hurt`), the second wave seen once | `refuge` on a copy of B (a Minotaur); `beast_surface` (a Cyclops) |

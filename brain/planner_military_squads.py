@@ -50,7 +50,8 @@ def _shelter_due(s: dict, memory, threat: bool = False) -> bool:
     last = getattr(memory, "shelter_tick", None)
     if not isinstance(last, int):
         return True                     # (tried before the tick was kept: once more)
-    wait = (SHELTER_RETRY_THREAT_DAYS if threat else SHELTER_RETRY_DAYS) * TICKS_PER_DAY
+    from refused_known import shelter_days               # (0.116c) nothing was dug yet: not four weeks
+    wait = shelter_days(memory, SHELTER_RETRY_THREAT_DAYS if threat else SHELTER_RETRY_DAYS) * TICKS_PER_DAY
     return not 0 <= abs_tick(s) - last < wait
 
 
@@ -67,7 +68,8 @@ def _no_shelter_note(s: dict, memory, what: str, threat: bool = True) -> str:
         return (f"{what}, but the alarm's burrow couldn't be read this cycle, so no alarm is sounded now: "
                 f"it is looked at again next cycle; {meanwhile}")
     last = getattr(memory, "shelter_tick", None) if memory is not None else None
-    wait = SHELTER_RETRY_THREAT_DAYS if threat else SHELTER_RETRY_DAYS
+    from refused_known import shelter_days
+    wait = shelter_days(memory, SHELTER_RETRY_THREAT_DAYS if threat else SHELTER_RETRY_DAYS)
     left = (max(1, -(-(last + wait * TICKS_PER_DAY - abs_tick(s)) // TICKS_PER_DAY))
             if isinstance(last, int) else 1)
     tries = getattr(memory, "shelter_attempts", 0) if memory is not None else 0
