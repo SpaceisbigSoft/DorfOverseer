@@ -24,6 +24,12 @@ MOST_SWIM, SLICE, SLICE_TILES = 120000, 0.2, 200
 BLOCKS = {Obstacle = true, Impassable = true, Dynamic = true}       -- (no walk area there: a shut one)
 OPEN_BELOW = {EMPTY = true, RAMP_TOP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
 SEEN = SEEN or {}
+SWUM = SWUM or {}
+SWUM_MOST = 4               -- beasts followed over land and water at once (some ten MB each)
+
+if dfhack and dfhack.onStateChange then
+    dfhack.onStateChange['ai-scenario-reach'] = function(sc) if sc == SC_MAP_UNLOADED then SEEN, SWUM = {}, {} end end
+end
 
 -- == The game (tests replace GAME's functions) ==
 
@@ -38,6 +44,7 @@ function GAME.shut(x, y, z)
         local ok, v = pcall(function() return b[k].closed end)
         if ok and v ~= nil then return v end
     end
+    if pcall(function() assert(b:getType() == df.building_type.Trap) end) then return false end     -- (a lever, a plate, a trap)
     return true
 end
 -- {shape, wet, occ, shut (of a Dynamic one)} or nil: not read (off the map: false)
@@ -50,6 +57,14 @@ function GAME.tile(x, y, z)
     local shut
     if kind == 'Dynamic' then shut = GAME.shut(x, y, z) end
     return {shape = df.tiletype_shape[df.tiletype.attrs[tt].shape], wet = des.flow_size > 0, occ = kind, shut = shut}
+end
+
+-- One that walks and swims, from a tile to the one above it (low, high: {x, y, z}, their tiles a, b): by a stair with its
+-- fellow, by a ramp, or swimming (deep water: wet and no walk area). From a floor into a stair down overhead: no way.
+local function climbs(low, a, high, b, down)
+    if (a.shape == 'STAIR_UP' or a.shape == 'STAIR_UPDOWN') and (b.shape == 'STAIR_DOWN' or b.shape == 'STAIR_UPDOWN') then return true end
+    if a.shape == 'RAMP' and b.shape == 'RAMP_TOP' then return true end
+    return a.wet and GAME.group(low[1], low[2], low[3]) == 0 or down and b.wet and GAME.group(high[1], high[2], high[3]) == 0
 end
 
 local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
@@ -99,13 +114,17 @@ function flood(pos, air, home, swim, pause)
         else
             out.wet = out.wet or t.wet
             for dx = -1, 1 do for dy = -1, 1 do if dx ~= 0 or dy ~= 0 then step(x + dx, y + dy, z) end end end
-            if OPEN_BELOW[t.shape] and t.occ ~= 'Floored' then step(x, y, z - 1) end
+            if OPEN_BELOW[t.shape] and t.occ ~= 'Floored' then
+                local under = swim and GAME.tile(x, y, z - 1)
+                if not under or climbs({x, y, z - 1}, under, {x, y, z}, t, true) then step(x, y, z - 1) end
+            end
             local over = GAME.tile(x, y, z + 1)
             if t.shape == 'RAMP' and over and OPEN_BELOW[over.shape] and over.occ ~= 'Floored' then      -- (0.116) up the bank by a ramp, under water too
                 for dx = -1, 1 do for dy = -1, 1 do if dx ~= 0 or dy ~= 0 then step(x + dx, y + dy, z + 1) end end end
             end
             if over == nil then out.whole = false
-            elseif over and OPEN_BELOW[over.shape] and over.occ ~= 'Floored' then step(x, y, z + 1)
+            elseif over and OPEN_BELOW[over.shape] and over.occ ~= 'Floored' then
+                if not swim or climbs({x, y, z}, t, {x, y, z + 1}, over) then step(x, y, z + 1) end
             elseif over and not swim then out.ends[key(x, y, z + 1) .. '^'] = {x, y, z + 1, over.shape, nil, over.occ} end
         end
     end
@@ -144,10 +163,19 @@ function reach(id, pos, home, air)
     return false
 end
 
-SWUM = SWUM or {}
+-- several beasts: each its own walk, kept from look to look. One not asked for in KEEP ticks makes room
 function swim_reach(id, pos, home)
     local now, r = GAME.now(), SWUM[id]
-    if not r or r.home ~= home or now < r.at then r = {home = home, at = now}; SWUM = {[id] = r} end
+    if not r or r.home ~= home or now < r.at then
+        local n = 0
+        for i, o in pairs(SWUM) do
+            if i == id or now < o.asked or now - o.asked > KEEP then SWUM[i] = nil else n = n + 1 end
+        end
+        if n >= SWUM_MOST then return nil, 'the ways of other beasts are being followed first' end
+        r = {home = home, at = now}
+        SWUM[id] = r
+    end
+    r.asked = now
     local d = r.done
     if d and (not d.inside[key(pos.x, pos.y, pos.z)] or changed({shores = d.shores, built = d.built, ends = {}})) then r.done, r.run, d = nil, nil, nil end
     if not (d and now - r.at < KEEP) then

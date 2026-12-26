@@ -48,6 +48,8 @@ function GAME.tile(x, y, z)
             local ok, v = pcall(function() return b[k].closed end)
             if ok and v ~= nil then shut = v end
         end
+        -- (a lever, a pressure plate, a trap: Dynamic too, and nothing to shut. A bridge never is: Floored when down, Impassable when up)
+        if shut and pcall(function() assert(b:getType() == df.building_type.Trap) end) then shut = false end
     end
     return {shape = df.tiletype_shape[df.tiletype.attrs[tt].shape], wet = des.flow_size > 0 and des.liquid_type ~= true and des.liquid_type ~= 1, shut = shut, floored = kind == 'Floored'}
 end
