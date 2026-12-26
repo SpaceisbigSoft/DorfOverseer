@@ -458,6 +458,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.113) `lua/ai-scenario-hatch.lua` | ai-scenario-hatch (0.113): does a locked hatch hold against a beast that comes from below? (brain/scenario_hatch.py |
 | (0.115) `brain/scenario_staging.py` | (0.115) The staging check: may these scenes be staged on the save that is loaded, asked before any is played |
 | (0.115) `lua/ai-scenario-reach.lua` | ai-scenario-reach (0.115): can a danger that stands on no walk area (deep water, the air) get into the fort? (the bench's own reading) |
+| (0.116) `lua/ai-swim.lua` | a danger in the water: does it swim by nature, and does a shore of its water lie on the dwarves' walk? Asked by the report's rows (`can_reach_dwarves`) and the caverns' seal watch. Tests: tests/test_116_swim_ways.py |
 | (0.114) `brain/dig_stale.py` | (0.114) Marked digging that nobody touches (lua/ai-dig-stale.lua finds it |
 | (0.114) `brain/planner_barony.py` | (0.114 barony) What the first title asks of the fort, what lacks of it, and the goods sold that would reach it |
 | (0.114) `brain/planner_bolt_supply.py` | planner_bolt_supply (0.114 bolts): what the range shoots is bone and wood, and enough of it |

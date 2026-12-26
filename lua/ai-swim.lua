@@ -113,6 +113,6 @@ end
 -- What the report asks: the unit's own walk area, or a shore of its water. No small wildlife: the rivers are full of it
 function reaches(u, g, groups, great)
     if g ~= 0 then return groups[g] == true end
-    if not great and dfhack.units.isAnimal(u) then return false end
+    if not great and dfhack.units.isAnimal(u) and not dfhack.units.isGreatDanger(u) then return false end
     return lands(u, groups) == true
 end

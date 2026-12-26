@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -13,7 +14,7 @@ sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "brain")]
 from harness import finish, need_lua, test  # noqa: E402
 import lua_modules_util  # noqa: E402
 from lua_modules_util import whole_src  # noqa: E402
-from test_115_costs_watches import SEAL, cut  # noqa: E402
+from test_115_costs_watches import SEAL  # noqa: E402
 
 LUA = Path(os.environ.get("LUA_FROM") or ROOT / "lua")       # (another tree's files: the maps held against the older code)
 lua_modules_util.LUA_DIR = LUA
@@ -107,6 +108,10 @@ def ways(levels):
     return world(levels, "ai-cavern-junctions", "ai-cavern-ways", kind="ways")
 
 
+def seal_src():
+    return re.search(r"^function seal_watch_danger\(.*?^end$", (LUA / "ai-threats-seal.lua").read_text(encoding="utf-8"), re.M | re.S).group(0)
+
+
 # --- the last tile into a cavern --------------------------------------------------------------------------------------
 
 @test("ways: a flooded tunnel from the lake to the fort is a way in; walled, or behind a raised bridge, it is none; dry rock as before")
@@ -186,7 +191,7 @@ def _():
     assert s.lands(beast(w, 2, 1, 1), g) is False
     w = world(SHORE, "ai-swim")
     s, u, g = w.m["ai-swim"], beast(w, 3, 1, 2), w.lua.execute("return {[1] = true}")
-    w.e.dfhack.units = w.lua.execute("return {isAnimal = function() return true end}")
+    w.e.dfhack.units = w.lua.execute("return {isAnimal = function() return true end, isGreatDanger = function() return false end}")
     n = w.reads
     assert s.reaches(u, 0, g, False) is False and w.reads == n
     assert s.reaches(u, 0, g, True) is True
@@ -197,7 +202,7 @@ def _():
 def _():
     need_lua()
     from lupa.lua53 import LuaRuntime
-    src = SEAL + cut("ai-threats-seal.lua", "function seal_watch_danger(") if LUA == ROOT / "lua" else SEAL + OLD_SEAL()
+    src = SEAL + seal_src()
     for shore, want in ((True, "9 false true nil n9"), (False, "none")):
         lua = LuaRuntime(unpack_returned_tuples=True)
         lua.execute(src)
@@ -209,9 +214,26 @@ def _():
         assert lua.globals().look(lua.table(), 1, 10) == want, (shore, lua.globals().look(lua.table(), 1, 10))
 
 
-def OLD_SEAL():
-    import re
-    return re.search(r"^function seal_watch_danger\(.*?^end$", (LUA / "ai-threats-seal.lua").read_text(encoding="utf-8"), re.M | re.S).group(0)
+@test("the report's rows: on their walk, on another, in the lake by their shore, in a lake of its own; ai-swim missing: as before")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    text = (LUA / "ai-bridge-report-fort.lua").read_text(encoding="utf-8")
+    part = text[text.index("REPORT_PART_LOCALS.on_foot_or_afloat = "):]
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    ask = lua.execute("""local part = ...
+        REPORT_PART_LOCALS, SHORE = {}, true
+        function reqscript(n) if SHORE == nil then error('missing') end return {reaches = function() return SHORE end} end
+        load(part)()
+        return REPORT_PART_LOCALS.on_foot_or_afloat""", part)
+    g = lua.execute("return {[1] = true}")
+    assert ask(None, 1, g) is True and ask(None, 7, g) is False and ask(None, 0, g) is True
+    lua.globals().SHORE = False
+    assert ask(None, 0, g) is False
+    lua.globals().SHORE = None
+    assert ask(None, 0, g) is False
+    world_src = (LUA / "ai-bridge-report-world.lua").read_text(encoding="utf-8")
+    assert world_src.count("on_foot_or_afloat(u, ") == 3, "the seen, the unseen and the threats' rows"
 
 
 # --- the bench's walking swimmer ------------------------------------------------------------------------------------------
