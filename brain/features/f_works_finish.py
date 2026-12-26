@@ -15,7 +15,7 @@ The list for others: s["_works"] = [{id, name, stage, left, days, blocker}].
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import TICKS_PER_DAY, Proposal
+from planner_core import TICKS_PER_DAY, Proposal, abs_tick
 from util import int_or_none as _int
 
 CONFIG = {
@@ -47,7 +47,7 @@ def _sec(s: dict, k: str) -> dict:
 
 def why_no_digging(s: dict, cfg: dict) -> str:
     """What keeps the miners from a work's tiles, as far as the report tells."""
-    from dig_keepers import dig_fed
+    from dig_keepers import digs_on
     lb, crew = _sec(s, "labor"), _sec(s, "dig_crew")
     if s.get("civ_alert") is True:
         return "the alarm keeps the miners in the shelter"
@@ -55,7 +55,7 @@ def why_no_digging(s: dict, cfg: dict) -> str:
         return "the fort has no pick a civilian may use"
     if lb.get("miners") == 0:
         return "nobody in the fort is a miner"
-    if not dig_fed(s, cfg):
+    if not digs_on(s, cfg):
         return "drink or meals are short: the miners brew, plant and cook"
     if _int(crew.get("reach")) == 0 and _int(crew.get("waiting")):
         return "no dig job is in the crew's reach"
@@ -260,10 +260,44 @@ def finish_rule(s, ctx, proposals, notes) -> None:
                                   if first else "the ground of the big works is kept out of every search for a site (works_finish_on)", 4))
 
 
+MONTH = 28                        # days between two counts of what was dug
+
+
+def dig_month(s: dict, ext: dict, now: int) -> list:
+    """(0.117) How many tiles were dug in 28 days, by whom, and which levels stood: nothing counted it, so the aim of 1,000 a
+    year (release 1.9) could only be guessed from the levels' sizes."""
+    sec = _sec(s, "works_finish")
+    n = _int(sec.get("dug"))
+    if n is None:
+        return []
+    b = ext.get("dug") if isinstance(ext.get("dug"), dict) else {}
+    if not isinstance(b.get("from"), int) or b["from"] > now:                     # (first count, or an older save)
+        ext["dug"] = {"from": now, "sum": 0, "last": n}
+        return []
+    last = _int(b.get("last")) or 0
+    b.update(sum=(_int(b.get("sum")) or 0) + (n - last if n >= last else n), last=n)       # (loaded again: counted from nought)
+    ext["dug"], days = b, (now - b["from"]) // TICKS_PER_DAY
+    if days < MONTH:
+        return []
+    crew = _sec(s, "dig_crew")
+    looks = _d(crew.get("looks"))
+    share = round(100 * (_int(looks.get("dig")) or 0) / looks["all"]) if _int(looks.get("all")) else None
+    stood = sorted(((c.get("days", 0), c.get("id"), c.get("cause")) for c in _l(s.get("_dig_causes")) if isinstance(c, dict)), reverse=True)[:4]
+    row = {"kind": "dig_month", "days": days, "tiles": b["sum"], "marks": _int(sec.get("marks")), "crew": _int(crew.get("n")), "digs_pct": share,
+           "stands": [{"id": i, "days": d, "cause": c} for d, i, c in stood],
+           "text": f"dug in {days} days: {b['sum']} tiles; {_int(sec.get('marks')) or 0} are marked; the digging crew of {_int(crew.get('n')) or 0}"
+                   + (f" dug at {share}% of the looks" if share is not None else "")
+                   + ("; without a tile: " + ", ".join(f"project {i} {d} days ({c})" for d, i, c in stood) if stood else "")}
+    ext["dug"] = {"from": now, "sum": 0, "last": n}
+    return [row]
+
+
 def journal(s, memory) -> list:
-    """A work that has stood works_finish_stand_days, once each time."""
-    at = _d(_d(_d(getattr(memory, "ext", None)).get("works_finish")).get("at"))
-    out = []
+    """A work that has stood works_finish_stand_days, once each time; every four weeks what was dug."""
+    ext = _d(_d(getattr(memory, "ext", None)).get("works_finish"))
+    at = _d(ext.get("at"))
+    now = abs_tick(s)
+    out = dig_month(s, ext, now) if isinstance(now, int) else []
     for r in _l(s.get("_works")):
         k = at.get(r.get("id"))
         if isinstance(k, dict) and r.get("days", 0) >= CONFIG["works_finish_stand_days"] and not k.get("told"):

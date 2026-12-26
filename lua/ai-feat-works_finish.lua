@@ -14,6 +14,7 @@ PART_VERSION = '0.110.0'
 --   rank(x, y, z)    2 for a work's tile, 1 for one of a work that stands still, else nil (ai-feat-dig_crew hands
 --                    digging over in this order)
 --   section works_finish  {mode, tiles, first = {ids}, unread = {names}}
+--                    (0.117) dug, marks: tiles dug since the scripts were loaded, tiles marked now
 --                    (0.114) wanted, stale = {patches of marked digging nobody touches}: ai-dig-stale
 --   action works_mode     {on, first = {ids}, wanted}: the config's works_finish_on, the works that stand, works_finish_stale_on
 --   action dig_stale      ai-dig-stale
@@ -181,7 +182,10 @@ function section()
         out.wanted = r.wanted == true
         if r.wanted == true then
             local okr, rows = pcall(D.rows)
-            if okr then out.stale = rows else out.stale_error = tostring(rows):sub(1, 160) end
+            if okr then
+                out.stale = rows
+                pcall(function() out.dug, out.marks = D.count() end)          -- (0.117)
+            else out.stale_error = tostring(rows):sub(1, 160) end
         end
     end
     return out

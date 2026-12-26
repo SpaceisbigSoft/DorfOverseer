@@ -71,6 +71,20 @@ def _digging(d: dict) -> bool:
     return bool(d.get("inside") and d.get("joined") is None and d.get("step") not in ("plan", "none", "done"))
 
 
+def _hurry(s: dict, ctx, step: str, proposals: list) -> None:
+    """(0.117) Its road sooner by the days it has lain marked, as the Deep mine's since 0.116. The War-hold of 26 Dec: 111
+    tiles marked on day 197 at the game's own level 4, dug on day 319; the levels before it were raised to 2 and 1, and
+    the watch over stale digging leaves channels, its first tiles, alone."""
+    from planner_industry import _deep_road_level
+    dd = _d(_d(s.get("buildings")).get("deep_depot"))
+    if step != "dig" or dd.get("stage") != "digging" or dd.get("stalled") or not (dd.get("tiles_left") or 0):
+        return
+    level = _deep_road_level(s, ctx.memory, dd)
+    if level is not None:
+        proposals.append(Proposal("inner_depot", {"type": "deep_depot", "pri": level},
+                                  f"the depot inside: {dd['tiles_left']} tile(s) of its road and hall still to dig: dug sooner now (level {level})", 7))
+
+
 def depot_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     from masterplan import underground_only
     from planner_siege_lane import _links_short, lane_quiet
@@ -94,8 +108,11 @@ def depot_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             return
     else:
         because = "the merchants and their goods behind a gate"
+    if step == "plan" and isinstance(getattr(ctx.memory, "ext", None), dict):
+        ctx.memory.ext.pop("deep_road", None)
     if d.get("waiting"):
         notes.append(f"the depot inside ({step}): {why or 'under way'}")
+        _hurry(s, ctx, step, proposals)
         return
     if not lane_quiet(s, ctx.memory, ctx.traits, cfg):
         return

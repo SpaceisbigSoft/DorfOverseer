@@ -110,7 +110,7 @@ def _():
     z = lambda was=3, **kw: F.size(state(**kw), CFG, was)  # noqa: E731
     lab = lambda **kw: dict({"adults": 31, "picks": 16, "miners": 8, "dig": 77}, **kw)  # noqa: E731
     assert z() == 4 and z(labor=lab(dig=300)) == 5 and z(labor=lab(dig=300, adults=60)) == 6
-    assert z(labor=lab(adults=6)) == 0 and z(labor=lab(adults=12)) == 2 and z(labor=lab(picks=1)) == 1
+    assert z(labor=lab(adults=3)) == 0 and z(labor=lab(adults=6)) == 1 and z(labor=lab(adults=12)) == 2 and z(labor=lab(picks=1)) == 1
     assert z(stocks={"drink": 5, "prepared_meals": 900}) == 0
     assert z(labor={}) is None and z(_errors={"projects": "x"}) is None
     done = dict(copy.deepcopy(STORE), phase="furnish")

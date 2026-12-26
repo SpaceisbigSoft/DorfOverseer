@@ -8,6 +8,9 @@ miners were planters, haulers and brewers as well (kept ones seen digging in 7% 
            meals are short. More at once; fewer after a week of it.
            (0.115) one for the first staircase, whatever the store holds: every shop, room and field waits for it;
            then one of three while a young fort has neither still nor kitchen and is still fed.
+           (0.117) one, not none: of four to six grown hands while 20 tiles or more wait, and while meals are few but
+           food of every kind is there. The Merchant city of 26 Dec: the seventh hand joined a squad, nobody dug for 41
+           days, 198 tiles in reach stood for 61; the War-hold 35 days (dig_keepers.one_digs_on).
   stalls   judged in brain/dig_owner.py alone
   starts   no ordinary new level while one stands for want of hands (the filter)
 Off: the crew goes home and the rules of 0.109.5 judge as before.
@@ -23,7 +26,8 @@ RULE = "dig_crew"
 CONFIG = {
     "dig_crew_on": True,
     "dig_crew_max": 6,
-    "dig_crew_adults_min": 7,      # grown hands outside the squads under which nobody is spared
+    "dig_crew_adults_min": 7,      # grown hands outside the squads under which one at most is spared
+    "dig_crew_few_tiles": 20,      # (0.117) ...and he is for so many tiles or more; he stays till they are dug
     "dig_crew_share": 6,           # one of so many of them at most
     "dig_crew_share_first": 3,     # (0.115) ...while a young fort has neither still nor kitchen
     "dig_crew_adults_first": 4,    # ...and grown hands wanted then, and for the first staircase
@@ -57,6 +61,7 @@ def tiles(s: dict) -> int | None:
 def size(s: dict, cfg: dict, was: int) -> int | None:
     """How many the digging wants and the fort can spare; None: can't be told (as it is)."""
     from dig_keepers import FED, dig_fed, founding, nothing_to_make_with, stocks_read
+    from dig_keepers import one_digs_on
     n, lb = tiles(s), _d(s.get("labor"))
     adults, picks = _int(lb.get("adults")), _int(lb.get("picks"))
     if founding(s) and n and adults is not None:
@@ -65,13 +70,18 @@ def size(s: dict, cfg: dict, was: int) -> int | None:
     if n is None or adults is None or was and not stocks_read(s):
         return None
     first = nothing_to_make_with(s, cfg)
-    if n <= 0 or adults < _c(cfg, "dig_crew_adults_first" if first else "dig_crew_adults_min") or not dig_fed(s, cfg, 1.0 if was else FED):
+    few = not first and adults < _c(cfg, "dig_crew_adults_min")      # (0.117) one digger for a small fort's work too
+    if n <= 0 or adults < _c(cfg, "dig_crew_adults_first") or few and not was and n < _c(cfg, "dig_crew_few_tiles"):
         return 0
+    if not dig_fed(s, cfg, 1.0 if was else FED):
+        return 1 if not few and picks != 0 and one_digs_on(s, cfg, was) else 0
     if first:                              # (the raw food low as well: the others are wanted for the gathering)
         from planner_core_fort import food_per_dwarf
         first = food_per_dwarf(s) >= cfg["urgent_meals_per_dwarf"]
     by = next((k for most, k in STEPS if n <= most), 6)
-    return max(0, min(by, max(1, adults // _c(cfg, "dig_crew_share_first" if first else "dig_crew_share")), _c(cfg, "dig_crew_max"), 6 if picks is None else picks))
+    want = max(0, min(by, max(1, adults // _c(cfg, "dig_crew_share_first" if first else "dig_crew_share")), _c(cfg, "dig_crew_max"), 6 if picks is None else picks))
+    # (0.117) from one to more only with half as much again in store: he may be the one who dug on while meals were few
+    return want if want <= 1 or was != 1 or dig_fed(s, cfg, FED) else 1
 
 
 def crew_rule(s, ctx, proposals, notes) -> None:
@@ -81,12 +91,12 @@ def crew_rule(s, ctx, proposals, notes) -> None:
     want = size(s, ctx.cfg, was)
     if want is None:
         want = was
-    from dig_keepers import dig_fed, stocks_read
+    from dig_keepers import dig_fed, digs_on, stocks_read
     if stocks_read(s):
         ext.pop("unread", None)
     elif was and not 0 <= ctx.now - ext.setdefault("unread", ctx.now) < UNREAD_DAYS * TICKS_PER_DAY:
         want = 0                        # (one report without them changes nothing; days of it do)
-    hungry = want == 0 and not dig_fed(s, ctx.cfg)
+    hungry = want < 2 and want < was and not dig_fed(s, ctx.cfg)
     if want >= was or hungry:
         ext.pop("lower", None)
     else:
@@ -99,13 +109,18 @@ def crew_rule(s, ctx, proposals, notes) -> None:
         notes.append("nobody can be made a miner (no work detail for mining is in use, or the game gives nobody the labour): "
                      "no digging crew until that changes")
     if known and want != was:
-        why = ("drink or meals are short: the digging crew goes back to brewing, planting and cooking" if hungry
+        adults = _int(_d(s.get("labor")).get("adults"))
+        why = ("drink or meals are short: the digging crew goes back to brewing, planting and cooking" + (", but for one" if want else "") if hungry
                else f"{tiles(s)} tile(s) to dig and {_d(s.get('labor')).get('adults')} grown hands outside the squads: "
                     f"{want} of them dig and do nothing else (now {was})" if want
+               else f"{adults} grown hands outside the squads: too few to spare one, the digging crew goes back to other work"
+               if tiles(s) and adults is not None and adults < _c(ctx.cfg, "dig_crew_adults_min")
                else "nothing is left to dig: the digging crew goes back to other work")
         proposals.append(Proposal(RULE, {"type": "dig_crew", "size": want}, why, 1 if hungry else 3))
         ext.pop("lower", None)
-    if known and hungry and was:  # (0.109.1's rule for the kept miners: this step does it; with no crew yet those of old still go)
+    # (0.109.1's rule for the kept miners: this step does it; with no crew yet those of old still go; (0.117) it would send
+    # the one who digs on home as well)
+    if known and was and (hungry or want):
         proposals[:] = [p for p in proposals if p.action.get("type") != "free_miners"]
     import dig_owner
     # (those who truly may mine, not how many were asked for: with none the raise asks for miners as before)

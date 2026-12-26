@@ -37,6 +37,7 @@ CONFIG = {
     "finished_cut_days": 84,       # ...and out of every dwarf's reach at every look for so long: taken off
 }
 CONFIG.update(guard_first.CONFIG)  # (0.114) gates, levers, traps and engines before the furniture
+TURN_DAYS = 3                      # (0.117) one piece in so many days takes a place before the orders (its mark's own lease)
 OWNER = {"parts": "the orders", "workers": "the labour rule", "reach": "the digging", "mark": "the smoothing marks",
          "idle": "the list of what is built first", "building": "", "unknown": "nobody yet"}
 SPARE = ("Statue", "Cabinet", "Box", "Armorstand", "Weaponrack", "Bookcase")      # lua SPARE: a room does without
@@ -131,6 +132,13 @@ def finished_rule(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal("pieces_first", {"type": "pieces_first", "ids": [r["id"] for r in late], **({"any": True} if loose else {})},
                                   f"{len(late)} piece(s) {'ordered' if loose else 'of furniture'} have their parts and nobody has come to build them (a "
                                   f"{late[0]['kind']} for {late[0]['days']} days): they are done first", 4))
+    # (0.117) one that only waited for a place gets one before the orders' own, one piece in TURN_DAYS
+    waits, at = [r for r in late if str(r["id"]) in _d(ext.get("no_place"))], ext.get("turn_at")
+    if waits and not (late and due) and x.get("mode") is True and (not isinstance(at, int) or not 0 <= ctx.now - at < TURN_DAYS * TICKS_PER_DAY):
+        r = waits[0]
+        proposals.append(Proposal("pieces_first", {"type": "pieces_first", "ids": [r["id"]], "turn": True, **({"any": True} if r not in mine else {})},
+                                  f"the {r['kind']} at x{r['x']} y{r['y']} elevation {r['e']} has its parts, {r['days']} days: there was no place for it "
+                                  "among the jobs done first; it goes before the orders now", 4))
     cut = cut_since(s, rows, ext, ctx.now)
     lost = [r for r in mine if r["sure"] and r["cause"] == "reach" and r["days"] >= cfg["finished_drop_days"] and r["kind"] not in KEEP
             and ctx.now - cut.get(str(r["id"]), ctx.now) >= cfg["finished_cut_days"] * TICKS_PER_DAY]
@@ -159,11 +167,19 @@ def record(action, reply, memory, now) -> None:
         return guard_first.record(action, reply, memory, now)
     if _d(action).get("type") == "pieces_first" and _d(reply).get("ok") and not action.get("dry_run"):
         e = _d(getattr(memory, "ext", None)).setdefault("finished", {})
-        n = {str(i): (_int(_d(e.get("tries")).get(str(i))) or 0) + 1 for i in _l(reply.get("ids") or action.get("ids"))}      # (those the bridge took)
+        took = _l(reply.get("ids") or action.get("ids"))                                              # (those the bridge took)
+        # (0.117) a try is one that was done first; one that found no place there was never tried (26 Dec: 310 of 630)
+        on = took if not isinstance(reply.get("on"), list) else [i for i in took if i in reply["on"]]
+        n = {str(i): (_int(_d(e.get("tries")).get(str(i))) or 0) + 1 for i in on}
+        gone = {str(i) for i in took}
+        e["no_place"] = dict(list({**{k: t for k, t in _d(e.get("no_place")).items() if k not in gone},
+                                   **{str(i): int(now) for i in took if i not in on}}.items())[-60:])
         e["tries"] = dict(list({**{k: v for k, v in _d(e.get("tries")).items() if k not in n}, **n}.items())[-60:])
     k = {"pieces_first": "first_at", "pieces_drop": "drop_at"}.get(_d(action).get("type"))
     if k == "drop_at" and _d(action).get("spent"):
         k = "spent_at"
+    if k == "first_at" and _d(action).get("turn"):
+        k = "turn_at"
     if k and not _d(action).get("dry_run"):
         _d(getattr(memory, "ext", None)).setdefault("finished", {})[k] = now
 

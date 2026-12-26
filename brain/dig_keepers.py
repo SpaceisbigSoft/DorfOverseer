@@ -67,6 +67,28 @@ def dig_fed(s: dict, cfg: dict, times: float = 1.0) -> bool:
     return drink and meals
 
 
+FOOD_HEAD = 6       # (0.117) food of every kind a head, three seasons of it, with which one digs on though meals are few
+
+
+def one_digs_on(s: dict, cfg: dict, was: int) -> bool:
+    """(0.117) Meals are below their line, but nobody goes hungry: drink over its own, food enough of every kind. Then the
+    crew shrinks to one and not to none. The War-hold of 26 Dec: seven migrants came on day 90, that halved the meals a
+    head to 2, 8.5 of all food a head lay in store; nobody dug for 35 days with 336 tiles marked and seven dwarves
+    without a bed. One who digs already stays at the line itself; none is begun under half as much again."""
+    if not stocks_read(s):
+        return False
+    from planner_core_fort import food_per_dwarf
+    times = 1.0 if was else FED
+    mouths = max(1, int(_d(s.get("dwarves")).get("total") or 1))
+    return s["stocks"]["drink"] >= times * mouths * cfg["urgent_drink_per_dwarf"] and food_per_dwarf(s) >= times * FOOD_HEAD
+
+
+def digs_on(s: dict, cfg: dict) -> bool:
+    """(0.117) Is anybody left to dig: the store is no reason not to, or the crew stands all the same?"""
+    n = _d(s.get("dig_crew")).get("n")
+    return dig_fed(s, cfg) or isinstance(n, int) and not isinstance(n, bool) and n > 0
+
+
 def free_miners(s: dict, cfg: dict, proposals: list) -> None:
     """(0.109.1) Drink or meals short: the miners kept to digging brew, plant and cook again."""
     n = sum(1 for r in _l(_d(s.get("labor")).get("miners_now")) if isinstance(r, dict) and r.get("kept"))
