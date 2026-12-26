@@ -31,7 +31,9 @@ def _n(v):
 def numbers(s: dict) -> dict:
     """{key: (now or None, asked)}, and `read`: the game's own numbers, not the wiki's."""
     b = _d(_d(s.get("noble_demands")).get("barony"))
-    at, now, lv = _d(b.get("at")), _d(b.get("now")), _d(_d(s.get("siege_odds")).get("levels"))
+    at, now = _d(b.get("at")), _d(b.get("now"))
+    # (failed: not asked, so None there and no goods made for a title; asked, read_guard held the fort's exports for it)
+    lv = {} if "siege_odds" in _d(s.get("_errors")) else _d(_d(s.get("siege_odds")).get("levels"))
     out: dict = {"read": bool(at)}
     for k in KEYS:
         have = _n(_d(s.get("dwarves")).get("total")) if k == "pop" else _n(now.get(k))
