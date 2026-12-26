@@ -150,6 +150,8 @@ def _():
         return " / ".join(r["block"]) if r else None
     for kind in W.KINDS:
         assert "danger" in why(kind, lambda s: s.update(civ_alert=True)), kind
+        if kind in W.PROVEN:                         # (0.118: it asks for workers and miners: test_118_rulermenu_choice)
+            continue
         assert "hands" in why(kind, lambda s: s["dwarves"].update(idle_free=1)), kind
         assert "hands" in why(kind, lambda s: [s["dwarves"].pop(k) for k in ("idle_free", "idle_adults")]), "not known is not there"
     assert "stone" in why("mist", lambda s: s["stocks"].update(boulders=2, blocks=2))

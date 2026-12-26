@@ -54,7 +54,7 @@ def fort(home=3):
 @test("the menu: both rows with the master on, also with no great works; neither with it off; every kind has its words")
 def _():
     s, m = fort()
-    got = rows(s, m, dict(CFG, ruler_works_rows=0))
+    got = rows(s, m, dict(CFG, ruler_works_rows=0, missions_errands_on=False))      # (else a people it knows nothing of counts as at peace)
     assert {"landmark", "missions"} <= set(got) and "mist" not in got, set(got)
     assert got["landmark"]["target"] == got["landmark"]["now_value"] + 1 == 1 and got["missions"]["target"] == 4
     assert got["missions"]["params"]["first"] == ["artifacts", "far places"], got["missions"]
