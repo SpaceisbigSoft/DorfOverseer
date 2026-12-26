@@ -378,5 +378,15 @@ WAITS = {
     "works_end": ("occasion", "a landmark level with nothing dug, cut off for 84 days, its landmark dug nowhere else (A 84 and B 87 on 24 Dec; the 0.110 slots free such a one sooner)", "118_ledger_idle"),
     "zoo_catch": ("settled", "the cage traps inside the gate stand", "112_craft_zoo"),
     "zoo_show": ("occasion", "a caged wild beast in the store: 0 in 50 reports", "110_stores_plan"),
+    # (0.118) the last lanes' rules, never played
+    "cartline_moved": ("off", "cartline_on False: no stone ever came up by a cart", "118_crafts_shown"),
+    "court_ore": ("gated", "a titled noble's room under its worth, no bar of a precious metal and its ore in store", "118_halls_court"),
+    "gather_twice": ("occasion", "plant-gathering jobs twice on one shrub; made after 1,210 of them on some 110 shrubs in game 7", "118_hands_work"),
+    "minds_pick": ("occasion", "a very unhappy dwarf and a digging crew of two or more; made from the week rows of games 7 and 8", "118_minds_sums"),
+    "moods_glass_mine": ("occasion", "a glassmaker's mood ahead with no raw glass and no sand, a free pick and 20 tiles to dig", "118_moods_kinds"),
+    "potash_fed": ("gated", "a field that got its potash: the rule tells of it, potash_feed did the work under its own name", "118_crafts_shown"),
+    "saga_barrows": ("character", "Engineering -50 or less in a grown, calm fort with fewer than a wheelbarrow for ten dwarves", "118_sliders_ends"),
+    "saga_cell_parts": ("character", "Justice -50 or less and a cell without its bed or chair, none lying ready", "118_sliders_ends"),
+    "zoo_trained": ("gated", "an animal trained by an order of zoo_training's: told when the order is tidied away", "118_crafts_shown"),
 }
 UNTESTED: set = set()       # (0.111) each has a test that makes it act

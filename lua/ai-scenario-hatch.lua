@@ -279,6 +279,10 @@ function look(run, s)
     run.ours = GAME.ours(run.cover_id)
     if not at then s.gone_at = s.gone_at or t return end
     run.last = at
+    -- (a grate opens between two looks: the beast may be through it before it was read open; its four days were over as it was asked)
+    if at.z >= s.z and run.asked_at and not s.opened_at and try(GAME.open, run.cover_id, s.cover) == true then
+        s.opened_at, s.control_at = run.asked_at, s.control_at or run.asked_at
+    end
     if at.z >= s.z then s.passed_at, s.beast = t, {x = at.x, y = at.y, z = at.z} return end
     if s.cover ~= 'hatch' or s.control_at then
         local since = s.cover == 'hatch' and s.control_at + OPEN_AFTER or run.start + HOLD

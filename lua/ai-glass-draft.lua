@@ -109,7 +109,7 @@ function to_mine(a)
     local rec, bench = L.rec_member_ids(), L.bench_ids()
     for _, u in ipairs(U.citizens(true)) do
         if dfhack.units.isAdult(u) and risk(u) and not mines(u) and u.mood < 0 and u.military.squad_id < 0
-                and not rec[u.id] and not bench[u.id] and #dfhack.units.getNoblePositions(u) == 0 then
+                and not rec[u.id] and not bench[u.id] and #(dfhack.units.getNoblePositions(u) or {}) == 0 then      -- (nil for one without an office)
             if a.dry_run ~= true and not L.give_labor(u, 'MINE') then
                 return {ok = false, error = 'the game did not give the glassmaker the mining labour'}
             end

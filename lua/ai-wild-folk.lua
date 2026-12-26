@@ -23,6 +23,11 @@ READ = READ or nil           -- {tick, hit = {id, name, with, d}}
 
 local U = reqscript('ai-util')
 
+-- another fort or save: races and ticks are its own
+if dfhack and dfhack.onStateChange then
+    dfhack.onStateChange['ai-wild-folk'] = function(sc) if sc == SC_MAP_UNLOADED then BOOK, READ = {}, nil end end
+end
+
 local function is(name, u)
     local ok, v = pcall(function() return dfhack.units[name](u) end)
     return ok and v == true

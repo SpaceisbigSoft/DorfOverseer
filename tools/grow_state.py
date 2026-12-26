@@ -124,7 +124,7 @@ def grow(series: list[tuple[float, dict]], at: float) -> tuple[dict, list]:
         return want
 
     out = go(last, series, "")
-    y, s = int(at), int(round((at % 1) * 4))
+    y, s = divmod(int(round(at * 4)), 4)
     day = last["date"]["tick"] // 1200 % 84
     out["date"] = dict(last["date"], year=y, tick=s * 84 * 1200 + last["date"]["tick"] % (84 * 1200), season=ORDER[s],
                        month=last["date"]["month"] if ORDER[s] == last["date"].get("season") else MONTH[ORDER[s]], day=day % 28 + 1)

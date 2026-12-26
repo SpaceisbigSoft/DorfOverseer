@@ -31,7 +31,8 @@ PARTS = {planner_select: ("SHOPS_RETRY_DAYS", "SHOPS_RETRY_MAX", "SQUAD_ORDER_KE
          planner_record: ("ACTION_LOG_MAX", "RECORD_STEPS", "record"),
          planner_cycle: ("ASKED_TICKS", "GATE_PULL_SEEN_DAYS", "note_cycle", "note_gate_lever"),
          planner_plan_parts: ("IDLE_CRAFTS", "IDLE_STOCK_FURNITURE", "_idle_at_cap", "_set_adopted")}   # (hooks)
-OWN = {planner_plan_parts: ("threat_alert",)}     # called by plan() with a local import: not a name of planner
+OWN = {planner_select: ("_let_out",),      # (0.118) its own helper, made after the split
+       planner_plan_parts: ("threat_alert",)}     # called by plan() with a local import: not a name of planner
 # names the tests patch on `planner` that the moved code calls: looked up through planner at call time
 LATE = {planner_select: ("mood_blocked", "order_gate", "reserve_room"),
         planner_record: ("note_gate_stuck", "note_holdfast", "note_way_out")}
