@@ -249,8 +249,8 @@ function seal_lockable(o, row, ctx)
             local data, cits
             if type(ctx) == 'table' then
                 data = ctx.data
-                if ctx.cits == nil and WSAFE.citizens then
-                    local okc, l = pcall(WSAFE.citizens)
+                if ctx.cits == nil and WSAFE.keepers then      -- (0.113) as door_blocked's own
+                    local okc, l = pcall(WSAFE.keepers)
                     ctx.cits = (okc and type(l) == 'table') and l or false
                 end
                 cits = ctx.cits or nil

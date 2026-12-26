@@ -217,9 +217,10 @@ local function beyond(src, near)
     local all = W().everybody()
     if not all then return not near and 'somebody who could not be read' or nil end
     for _, c in ipairs(all) do
-        if at[k(c.x, c.y, c.z)] or c.x == g.x and c.y == g.y and c.z >= g.hz - 1 and c.z < g.top then return called(c) end
-        if not near then
-            if c.x == src.top.x and c.y == src.top.y and c.z == src.top.z then return called(c) end
+        -- (on the step itself anybody: he would fall)
+        if not near and c.x == src.top.x and c.y == src.top.y and c.z == src.top.z then return called(c) end
+        if not c.yields and (at[k(c.x, c.y, c.z)] or c.x == g.x and c.y == g.y and c.z >= g.hz - 1 and c.z < g.top) then return called(c) end
+        if not near and not c.yields then
             local t = B().tile_info(c.x, c.y, c.z)
             if not t then return called(c) end
             if t.feature then

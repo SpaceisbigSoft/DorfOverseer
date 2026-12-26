@@ -131,6 +131,7 @@ def _():
     f.w.WS.CITIZENS_FN = None
     f.L.execute("""local WS, W = ...
       W.guest = {id = 7, pos = {x = 134, y = 131, z = 150}}
+      WS.df = {mood_type = {Berserk = 7}, global = {cur_year = 0, cur_year_tick = 0}}
       WS.dfhack = {df2utf = function(s) return s end, units = {getCitizens = function(no_guests, insane) if W.fail then error('x') end return (not no_guests and insane) and {W.guest} or {} end,
         getPosition = function(u) return u.pos.x, u.pos.y, u.pos.z end, getReadableName = function() return 'Olon, monster slayer' end}}""", f.w.WS, f.w)
     assert f.step() is None and "Olon" in f.row()["why"], f.row()
@@ -168,6 +169,61 @@ def _():
     assert len(S.ask(s)[0]) == 1
     s["arrivals"]["leash"]["soldiers"] = True
     assert S.ask(s)[0] == []
+
+
+@test("one reading of who is below: a resident holds the locks while no beast is loose below, not with one, not once he lives there; "
+      "a berserk one never; a citizen always; nobody of them is dropped down an opened shaft")
+def _():
+    f = O.Well()
+    WS, w = f.w.WS, f.w
+    def who(x, y, z, **kw):
+        w.cits = C6.T(f.L, [{"id": 7, "name": "Olon", "x": x, "y": y, "z": z, **kw}])
+    beast = C6.T(f.L, [{"name": "Alu", "cavern": True}])
+    hatch = C6.T(f.L, {"x": 134, "y": 131, "z": 143})
+    def held():
+        return {"lid": WS.lid_block(18), "gate": WS.gate_block(18, True, False), "door": WS.door_blocked(hatch),
+                "feet": next((r.why for r in w.F.report(f.data()).values() if r.kind == "well" and "Olon" in str(r.why)), None)}
+    for kw, b, holds in (({"guest": True}, None, True), ({"guest": True}, beast, False), ({"berserk": True}, None, False),
+                         ({"guest": True, "berserk": True}, None, False), ({}, beast, True)):
+        w.beasts = b or C6.T(f.L, [])
+        who(131, 135, 137, **kw)
+        got = held()
+        if b:
+            got.pop("feet")                                  # (the beast itself holds the masons back)
+        assert all(bool(v) is holds for v in got.values()), (kw, bool(b), got)
+    w.beasts = C6.T(f.L, [{"name": "Alu", "cavern": True, "caged": True}])
+    who(131, 135, 137, guest=True)
+    assert WS.lid_block(18) == "Olon", "a caged one is none"
+    w.beasts = C6.T(f.L, [])
+    for _i in range(15):                                     # (half a day between looks: he lives there)
+        w.now += 600
+        last = WS.lid_block(18)
+    assert last is None and foot(f)["due"] == "walls" and f.row()["due"] == "cut"
+    who(134, 131, 150, guest=True)                           # (come up to the stairs: he counts again)
+    assert WS.lid_block(18) == "Olon" and f.row().get("due") is None
+    w.beasts = beast
+    who(135, 131, 143, guest=True, berserk=True)
+    assert WS.gate_block(18, False, False) == "Olon" and WS.column_block(18) == "Olon"
+    who(134, 131, 166, berserk=True)
+    assert f.row().get("due") is None and "Olon" in f.row()["why"], "nobody is dropped"
+
+
+@test("the reading itself: DFHack's citizens are the fort's own, the rest guests; the berserk by their mood; unread: the citizens alone keep a lock")
+def _():
+    f = O.Well()
+    WS = f.w.WS
+    WS.CITIZENS_FN = None
+    f.L.execute("""local WS, W = ...
+      local function u(id, mood) return {id = id, mood = mood, pos = {x = id, y = 1, z = 166}} end
+      local a, b, c = u(1, -1), u(2, 7), u(3, -1)
+      WS.df = {mood_type = {Berserk = 7}, global = {cur_year = 0, cur_year_tick = 0}}
+      WS.dfhack = {df2utf = function(s) return s end, units = {getPosition = function(x) return x.pos.x, 1, 166 end, getReadableName = function(x) return 'u' .. x.id end,
+        getCitizens = function(own, mad) if not own and W.fail then error('x') end return own and {a} or {a, b, c} end}}""", WS, f.w)
+    rows = [dict(r) for r in WS.everybody().values()]
+    assert [(r["id"], bool(r["guest"]), r["berserk"], bool(r.get("yields"))) for r in rows] == [(1, False, False, False), (2, True, True, True), (3, True, False, False)], rows
+    assert [r.id for r in WS.keepers().values()] == [1, 3]
+    f.w.fail = True
+    assert WS.everybody() is None and [r.id for r in WS.keepers().values()] == [1]
 
 
 if __name__ == "__main__":
