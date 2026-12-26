@@ -418,7 +418,7 @@ function perf_section(sections, cached, total_ms, tick)
             end
         end)
         return {
-            slices = slices, scripts = SCRIPTS_KEPT,
+            slices = slices, scripts = SCRIPTS_KEPT, spared = okc and type(ctx) == 'table' and ctx.spared or nil,
             units = (function() local oku, n = pcall(function() return reqscript('ai-unit-kinds').counts() end); return oku and n or nil end)(),
             parts = (function() local okp, m = pcall(function() return sections.military and reqscript('ai-military').PART_MS end); return okp and m and {military = m} or nil end)(),
             sections = sections, cached = cached,

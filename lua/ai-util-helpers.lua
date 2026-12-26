@@ -129,6 +129,15 @@ function drop_job(u, keep)
     return true
 end
 
+-- (0.115) What a report's walks did and what they were spared (calls to DF, tiles walked): perf.spared, {name = number}.
+-- Outside a report nothing is counted.
+function spared(name, n)
+    local c = REPORT_CTX
+    if not c or not n or n == 0 then return end
+    c.spared = c.spared or {}
+    c.spared[name] = (c.spared[name] or 0) + n
+end
+
 -- (0.109) On his way to a piece of his gear within FETCH_NEAR tiles? Neither the order to the gate or the shelter nor
 -- the call at an arrival takes that from him: with no weapon he is no soldier. One going farther for it is called
 -- like the others. What can't be read is left to him, as before drop_job cancelled jobs without a building.

@@ -594,16 +594,17 @@ local function sort_starts(starts, big)
                     local ck = queue[head]
                     head = head + 1
                     local x, y, z = unkey(ck)
-                    moves(x, y, z, T(x, y, z), function(nx, ny, nz)
-                        local nk = key(nx, ny, nz)
+                    moves_k(ck, x, y, z, T(x, y, z), function(nk, nx, ny, nz)
                         if seen[nk] then return end
-                        local nt = T(nx, ny, nz)
+                        if big[nk] then small = false return end     -- (0.115) in a place known to be big: so is this one (the moves go both ways)
+                        local nt = TK(nk, nx, ny, nz)
                         if nt and nt.walk and not nt.hidden and not nt.special and not treetop(nt)
                                 and inside_or_courtyard(nt, nk) then
                             seen[nk] = true
                             table.insert(queue, nk)
                         end
                     end)
+                    if not small then break end
                 end
                 if small then
                     local id = math.huge

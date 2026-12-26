@@ -153,26 +153,40 @@ end
 -- open-air tiles from it (cached for everything walked).
 COURTYARD_LIMIT = 6000
 edge_cache = nil   -- (13e) a module name, as cache
+-- (0.115) The tiles nearest an edge first (as the siege lane's to_edge), and a tile walked before answers for its whole
+-- place: the moves go both ways, so whoever walks to it has its answer. In rings, the ground round a gate 110 tiles from
+-- the edge was walked to the limit, 6,000 tiles read, most of siege_lane's 55 ms; a straight way to the edge is some 400.
+-- The answer is the same: the edge or more than the limit is in the place, or neither, in whatever order it is walked.
 local function reaches_edge(k)
     local known = edge_cache[k]
     if known ~= nil then return known end
     local W, H = map_size()
-    local seen, queue, head, result = {[k] = true}, {k}, 1, nil
-    local tail = 1
+    local function off(x, y) return math.max(0, math.min(x, y, W - 1 - x, H - 1 - y)) end
+    local seen, by, result = {[k] = true}, {}, nil
+    local x0, y0 = unkey(k)
+    local low, left, tail = off(x0, y0), 1, 1
+    by[low] = {k}
     local function visit(nk, nx, ny, nz)
         if seen[nk] then return end
         local nt = TK(nk, nx, ny, nz)
         -- (0.105.47) under a tree's crown is open air too (DF: not outside):
         -- a way in ringed by a grove was a "courtyard" cut off from the edge
         if nt and nt.walk and (nt.outside or nt.canopy) and not nt.hidden then
+            if edge_cache[nk] ~= nil then result = edge_cache[nk] return end
             seen[nk] = true
-            tail = tail + 1
-            queue[tail] = nk
+            tail, left = tail + 1, left + 1
+            local d = off(nx, ny)
+            local l = by[d]
+            if l then l[#l + 1] = nk else by[d] = {nk} end
+            if d < low then low = d end
         end
     end
-    while head <= tail do
-        local ck = queue[head]
-        head = head + 1
+    while left > 0 and result == nil do
+        local l = by[low]
+        while not l or #l == 0 do low = low + 1; l = by[low] end
+        local ck = l[#l]
+        l[#l] = nil
+        left = left - 1
         local x, y, z = unkey(ck)
         if x <= 0 or y <= 0 or x >= W - 1 or y >= H - 1 then result = true break end
         if tail > COURTYARD_LIMIT then result = true break end   -- that big: the surface
@@ -181,6 +195,7 @@ local function reaches_edge(k)
     end
     result = result or false
     for vk in pairs(seen) do edge_cache[vk] = result end
+    if U.spared then U.spared('yard_tiles', tail) end
     return result
 end
 

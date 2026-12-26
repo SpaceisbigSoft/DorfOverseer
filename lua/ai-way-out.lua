@@ -33,6 +33,7 @@
 --@ module = true
 
 EDGE_EVERY = 10          -- reports between two reads of the edge groups
+EDGE_WHOLE_EVERY = 10    -- (0.115) of the reads that no "closed" verdict asks for, one in so many reads the empty strips too
 EDGE_Z_SPAN = 25         -- levels above and below the surface entrances read
 EDGE_Z_FALLBACK = 60     -- no entrance mapped: this many levels down from the top
 SHUT_MAX = 12            -- pieces listed in shut_by at most
@@ -79,6 +80,55 @@ function edge_groups_of(W, H, lo, hi, at)
         end
     end
     return out, n
+end
+
+-- (0.115) The same groups and the same count, a block at a time: a level's border is 1,150 tiles in a 288 x 288 fort and
+-- 51 levels are read, 58,600 calls of getWalkableGroup (each with a table for its tile), 65 of the 66 ms the report took
+-- every tenth time. That call only looks the tile's block up and reads its `walkable`: here the block is looked up once
+-- for its 16 tiles, and one the map does not have (open sky) is none of them.
+-- had: {strip = true}, the strips (a block's 16 border tiles on one level) that had a walkable tile at the last whole
+-- read: only those are read (1,281 walkable tiles in the fourth game: some hundred strips of 3,700). nil: all.
+-- -> the groups, the count, the strips that have one now, the calls to DF
+function edge_groups_by_block(W, H, lo, hi, block, had)
+    local out, n, calls, strips = {}, 0, 0, {}
+    local function see(g, id)
+        if g ~= 0 then
+            out[g] = true
+            n = n + 1
+            strips[id] = true
+        end
+    end
+    local function row(y, z, side)                    -- x 0..W-1
+        for bx = 0, W - 1, 16 do
+            local id = (z * 4 + side) * 4096 + bx
+            local b
+            if not had or had[id] then b = block(bx, y, z); calls = calls + 1 end
+            if b then
+                local w, ly = b.walkable, y % 16
+                for lx = 0, math.min(15, W - 1 - bx) do see(w[lx][ly], id) end
+                calls = calls + 33
+            end
+        end
+    end
+    local function col(x, z, side)                    -- y 1..H-2
+        for by = 0, H - 2, 16 do
+            local id = (z * 4 + side) * 4096 + by
+            local b
+            if not had or had[id] then b = block(x, by, z); calls = calls + 1 end
+            if b then
+                local c = b.walkable[x % 16]
+                for ly = math.max(0, 1 - by), math.min(15, H - 2 - by) do see(c[ly], id) end
+                calls = calls + 18
+            end
+        end
+    end
+    for z = lo, hi do
+        row(0, z, 0)
+        if H > 1 then row(H - 1, z, 1) end
+        col(0, z, 2)
+        if W > 1 then col(W - 1, z, 3) end
+    end
+    return out, n, strips, calls
 end
 
 -- Pure: the levels to read, from the surface entrances (G.entrances) and the
@@ -131,10 +181,27 @@ function edge_groups(force)
     -- the game's reader without a pcall a tile (thousands of tiles): the
     -- whole read protected once, else tile by tile
     local reader = group_at
+    local okb, bg, bn, strips, calls = false, nil, nil, nil, nil
+    if reader == wgroup and dfhack.maps.getTileBlock then       -- (0.115) by blocks; one unread: tile by tile, as before
+        -- the strips that had none are left out nine reads in ten. A strip that has one since (ice, a tree gone) is only
+        -- a group more: missed, the fort can read shut, and "shut" is never said without a whole read (force)
+        local had = not force and EDGE.key == k and EDGE.strips and EDGE.lo == lo and EDGE.hi == hi
+            and (EDGE.quick or 0) < EDGE_WHOLE_EVERY - 1 and EDGE.strips or nil
+        okb, bg, bn, strips, calls = pcall(edge_groups_by_block, W, H, lo, hi, dfhack.maps.getTileBlock, had)
+        if okb then
+            if had then EDGE.quick = (EDGE.quick or 0) + 1
+            else EDGE.strips, EDGE.quick, EDGE.lo, EDGE.hi = strips, 0, lo, hi end
+        end
+        if okb and U.spared then
+            U.spared('edge_calls', calls)
+            U.spared('edge_calls_less', 2 * (hi - lo + 1) * (2 * W + 2 * (H - 2)) - calls)      -- (a call and its tile's table each)
+        end
+    end
     if reader == wgroup then
         reader = function(x, y, z) return dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0 end
     end
-    local okr, groups, n = pcall(edge_groups_of, W, H, lo, hi, reader)
+    local okr, groups, n = okb, bg, bn
+    if not okb then okr, groups, n = pcall(edge_groups_of, W, H, lo, hi, reader) end
     if not okr then groups, n = edge_groups_of(W, H, lo, hi, group_at) end
     EDGE.key, EDGE.groups, EDGE.tiles, EDGE.report, EDGE.repath_n = k, groups, n, WAY.reports, rp
     EDGE.z = {lo, hi}
