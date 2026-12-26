@@ -131,6 +131,13 @@ def _():
     assert any("isn't running" in x for x in said), said
 
 
+@test("(mend) closed in a save that began unseen: said so at once, not taken for a save still going on")
+def _():
+    _a, said, _h, _c = play(200, [(35.0, 62.0), (100.0, 300.0, 0.0)], seen=4.0, closes=112.0)
+    assert any("isn't running" in x for x in said), said
+    assert not any("doesn't answer until it's done" in x for x in said), said
+
+
 @test("a save over a minute long is asked again, patiently; one that never ends is left after 15 minutes")
 def _():
     clock, asks = [0.0], []

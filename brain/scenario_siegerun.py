@@ -108,9 +108,12 @@ def note(tr, f: dict) -> None:
 def how_long(g: dict) -> str:
     """(0.114) How fast they cut, and what their ways first met: the numbers no page gives."""
     cuts = [c for c in _list(g.get("cuts")) if isinstance(c, dict) and is_int(c.get("at"))]
-    done = {w: [c["open_at"] - c["at"] for c in cuts if is_int(c.get("open_at")) and bool(c.get("built")) == b]
+    fast = sum(c.get("open_at") == c["at"] for c in cuts)       # (through before the first look: no time, and rock or wall unknown)
+    done = {w: [c["open_at"] - c["at"] for c in cuts if is_int(c.get("open_at")) and c["open_at"] > c["at"] and bool(c.get("built")) == b]
             for w, b in (("rock", False), ("built wall", True))}
     said = [f"a tile of {w} in {sorted(v)[len(v) // 2]} ticks ({len(v)} seen)" for w, v in done.items() if v]
+    if fast:
+        said.append(f"{fast} more tile(s) open at the first look")
     meets = sorted(_dict(g.get("meets")).items(), key=lambda x: x[1])
     if meets:
         said.append("their ways first met " + ", ".join(k for k, _ in meets[:4]))
