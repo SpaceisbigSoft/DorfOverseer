@@ -514,6 +514,8 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
         if shut_why:
             proposals.append(Proposal(CISTERN_SHUT_RULE, {"type": "cistern_step", "shut": True}, shut_why, 0))
         cistern_relink(s, st, cfg, proposals, notes, Proposal)      # (0.109.2) a lost lever or link made again
+        from planner_cistern_swim import swim_held, swim_word
+        swim_word(s, st, cfg, proposals, Proposal)                  # (0.116) what swims where it is filled from
         if st.get("lever_linked") is False:
             _cistern_parts(s, dict(st, stage="linking"), proposals, notes)
         # (0.104.145) the leak guard shut it, or it isn't closed where the water goes
@@ -611,6 +613,9 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
                 notes.append(f"the cistern's source ({st.get('source') or '?'}) is gone beside its plug "
                              f"({st.get('source_gone')} day(s) so far): the AI waits for it, then retires the "
                              "cistern and plans another")
+            return
+        if swim_held(st):
+            notes.append(f"the cistern ({st.get('depth') or 0}/7 deep): {swim_held(st)}; its watch opens it again")
             return
         if st.get("stage") != "done" and cistern_waits(st):
             # (fix148 W1) its step only waits (dug, built, linked, its well's
