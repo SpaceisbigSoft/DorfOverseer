@@ -317,6 +317,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.111) `brain/planner_gear_flasks.py` | planner_gear_flasks (0.111): a flask made is a flask carried, and no squad changes its barracks in an alarm |
 | (0.111) `brain/planner_infection.py` | (0.111, 2.9) An old infection: does it grow, or does it stand still? |
 | (0.111) `brain/planner_slider_deeds.py` | The upper ends of five sliders in a grown fort (0.111, 7.2) |
+| (0.118) `brain/planner_slider_ends.py`, `tests/test_118_sliders_ends.py` | The silent ends of eight sliders (7.2, `saga_ends_on`): what is added in a calm grown fort, what is withheld |
 | (0.111) `brain/planner_stress_years.py` | (0.111, 10.1) The few who stay unhappy for years |
 | (0.111) `brain/planner_wells_parts.py` | (0.111 reserve) What a new well really still lacks |
 | (0.111) `lua/ai-lake-cistern-seal.lua` | (0.111) The reserve's last steps: once it is full, the way to the lake walled up from the inside |

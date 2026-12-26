@@ -454,10 +454,12 @@ def _thieves(s, cfg, t, memory, proposals, notes):
         when = memory.gate_failure_ticks.get("traps:" + spot)
         if isinstance(when, int) and 0 <= now - when < cfg.get("gate_retry_ticks", 14 * TICKS_PER_DAY):
             continue
+        from planner_slider_ends import thief_cages       # (0.118, 7.2) Fortification -50: two, -100: one
+        cages = thief_cages(_c(cfg, "thief_traps"), _traits(s), cfg)
         why = "thieves or snatchers have been seen" if seen else "the world has goblins (snatchers)"
         proposals.append(Proposal("traps", {"type": "place_traps", "entrance_id": e["id"], "kind": "cage",
-                                            "count": _c(cfg, "thief_traps")},
-                                  f"{why}: {_c(cfg, 'thief_traps')} cage traps behind the gate at x{e.get('x')} "
+                                            "count": cages},
+                                  f"{why}: {cages} cage trap(s) behind the gate at x{e.get('x')} "
                                   f"y{e.get('y')}", 5))
         return
 

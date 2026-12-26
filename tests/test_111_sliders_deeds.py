@@ -181,8 +181,8 @@ def _():
     s["noble_demands"] = {"nobles": [{"rooms": [{"kind": "office", "need": 9, "value": 1, "zone_id": 5, "statues_pending": 1}]}]}
     assert not placers & set(asks(s, outsiders=100)) and placers & set(asks(s, cfg=OFF, outsiders=100))
     s["supplies"]["statues"] = 0
-    for k in ("outsiders", "piety"):
-        assert asks(s, craftsmanship=-100, **{k: 100})["saga_statues"].action["amount"] == 1, k
+    for k, n in (("outsiders", 1), ("piety", 2)):                 # (0.118: a devout fort at +100 keeps two for its temples)
+        assert asks(s, craftsmanship=-100, **{k: 100})["saga_statues"].action["amount"] == n, k
     assert "saga_statues" not in asks(s, craftsmanship=-100)
 
 
