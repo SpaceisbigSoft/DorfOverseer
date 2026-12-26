@@ -122,6 +122,7 @@ def _barracks(w, a, r):
     if new is None and a.get("type") == "gear_drill_zone" and isinstance(_at(w, "military", False), dict):
         new = {"id": to, "drill": True, "squads": []}
         w["military"]["barracks"] = [*_rows(w, "military.barracks"), new]
+        _add(w, "buildings.zones.Barracks", 1)              # (the planner takes the drill grounds off this count)
     if new is None:
         return
     new["squads"] = [*(x for x in new.get("squads") or [] if x != squad), squad]

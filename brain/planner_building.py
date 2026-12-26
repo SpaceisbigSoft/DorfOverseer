@@ -857,7 +857,9 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                               for c in temples]
                     reserved = bend
             # (review) care comes first: tombs and a hospital aren't put off
-            if reserved and action is not None and action.get("kind") in ("tombs", "hospital"):
+            # (0.115) spare tombs with nobody to bury are no care: a Monastery's temple stood 72 days after a Garden fort's
+            if reserved and action is not None and (action.get("kind") == "hospital" or action.get("kind") == "tombs" and (
+                    _d(s.get("dead")).get("unburied") or scored[0][0].get("kind") != "temple")):
                 reserved = None
             if len(scored) > 1 and (action is None or reserved):
                 notes.append("next level by the fort's temperament: " + ", ".join(

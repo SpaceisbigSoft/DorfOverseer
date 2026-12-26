@@ -454,7 +454,7 @@ class Fort:
                 if isinstance((_at(self.w, "homes") or {}).get(k), int):
                     _add(self.w, f"homes.{k}", -n, 0)
         LS.level(self.w, str(q.get("kind")), a)
-        self.built.append([self.day, str(q.get("kind")), a.get("shops") or []])
+        self.built.append([self.day, str(q.get("kind")), a.get("shops") or [], q.get("_why")])
 
     def people(self, shut: bool) -> None:
         w, d = self.w, _at(self.w, "dwarves")
@@ -632,7 +632,7 @@ def play(tree: str, path: str, days: int, calm: bool, out: str) -> int:
             if a.get("type") == "start_project":
                 q = _row(f.w, "projects.open", "id", r.get("project_id"))
                 if q:
-                    q["_asked"] = a
+                    q["_asked"], q["_why"] = a, str(p.reason)[:160]
             if f.day >= WARM:
                 key = f"{p.rule}|{a.get('type')}|{attempt_text(a)[:200]}"
                 q = acts.setdefault(key, {"days": [], "changed": 0, "modelled": a.get("type") in f.fns, "reason": str(p.reason)[:220], "free": bool(limit_exempt(p.rule))})

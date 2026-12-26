@@ -123,7 +123,7 @@ class Fort:
         if q["kind"] == "dining":
             other.update(Table=_n(other.get("Table")) + 4, Chair=_n(other.get("Chair")) + 4)
         LS.level(self.w, q["kind"], a)
-        self.levels.append([self.day, q["kind"], a.get("shops") or []])
+        self.levels.append([self.day, q["kind"], a.get("shops") or [], q.get("_why")])
         if q["kind"] == "well":
             other["Well"] = 1
 
@@ -248,6 +248,8 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False) -> int:
                 except Exception as e:  # noqa: BLE001
                     crashes.append([f.day, f"writer {a.get('type')}: {type(e).__name__}"])
             f.did(a, r)
+            if a.get("type") == "start_project":
+                f.w["projects"]["open"][-1]["_why"] = str(p.reason)[:160]
             done.append((p, r))
         planner.record(done, s, m)
         stores.append([f.day, n, f.w["stocks"].get("drink"), sum(_n(f.w["stocks"].get(k)) for k in ("prepared_meals", "plants", "fish", "meat")),
