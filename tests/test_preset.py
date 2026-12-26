@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import make_test, finish  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 try:
     from lupa.lua53 import LuaRuntime
@@ -84,7 +85,7 @@ return H
 
 LUA = LuaRuntime(unpack_returned_tuples=True)
 H = LUA.execute(HARNESS, (ROOT / "lua" / "ai-bridge.lua").read_text(encoding="utf-8"),
-                (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8"), str(ROOT / "lua"))
+                whole_src("ai-overseer-settings.lua"), str(ROOT / "lua"))
 PRESETS = ["War-hold", "Monastery", "Merchant city", "Hermit hold", "Deep mine", "Garden fort"]
 
 

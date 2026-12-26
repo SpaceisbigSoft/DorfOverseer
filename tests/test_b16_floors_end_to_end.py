@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "brain" / "tools"))
 from harness import finish, have_lua, make_test, skip  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 try:                                   # an ASCII drawing, when the helper is there (never depended on)
     from draw_level import render as _render  # noqa: E402
@@ -1063,7 +1064,7 @@ def boot_without_floor_parts():
     lua.globals().LUA_DIR = str(ROOT / "lua")
     layouts = (ROOT / "lua" / "ai-layouts.lua").read_text(encoding="utf-8")
     src = (ROOT / "lua" / "ai-builder.lua").read_text(encoding="utf-8")
-    src2 = re.sub(r"\n\s*'floorstore',[^\n]*\n\s*'floorpiles',[^\n]*\n\s*'floors'\}", "\n}", src)
+    src2 = re.sub(r"\n\s*'floorstore',[^\n]*\n\s*'floorpiles',[^\n]*\n\s*'floors', 'floors-keep'\}", "\n}", src)
     assert src2 != src and "'floorstore'" not in src2, "the PARTS list changed shape: update this test"
     B2, W2 = lua.execute(TB.HARNESS, layouts, src2)
     assert B2.floor_site is None and B2.floor_mode is None
@@ -1385,7 +1386,7 @@ def _():
 # --------------------------------------------------------------------------- 15. the brain's hint
 
 def preset_sliders():
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     block = src[src.index("BUILTIN_PRESETS = {"):src.index("\n}\n", src.index("BUILTIN_PRESETS = {"))]
     out = {}
     for m in re.finditer(r"\['([^']+)'\]\s*=\s*\{([^}]*)\}", block):

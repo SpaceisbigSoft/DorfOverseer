@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import make_test, finish, code_has  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 sys.path.insert(0, str(ROOT / "brain"))
 
 import calibrate  # noqa: E402
@@ -491,7 +492,7 @@ def _():
     except ImportError:
         return
     lua = LuaRuntime(unpack_returned_tuples=True)
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     S = lua.eval("""function(src)
       local env = setmetatable({dfhack_flags = {module = true}, dfhack = {getDFPath = function() return '.' end,
                                           isMapLoaded = function() return false end}},
@@ -514,7 +515,7 @@ def _():
     except ImportError:
         return
     lua = LuaRuntime(unpack_returned_tuples=True)
-    src = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-overseer-settings.lua")
     S = lua.eval("""function(src)
       local env = setmetatable({dfhack_flags = {module = true}, dfhack = {getDFPath = function() return '.' end,
                                           isMapLoaded = function() return false end}},

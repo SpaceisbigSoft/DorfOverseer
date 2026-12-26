@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import finish, have_lua, skip, test  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 import planner  # noqa: E402,F401
 import features  # noqa: E402
@@ -77,7 +78,7 @@ def _():
     src = ((ROOT / "lua" / "ai-bridge-actions.lua").read_text(encoding="utf-8") + "\n"
             + (ROOT / "lua" / "ai-bridge-actions-lore.lua").read_text(encoding="utf-8"))
     assert "'neck', 'spill', 'lasting'}" in src
-    b = (ROOT / "lua" / "ai-builder-floors.lua").read_text(encoding="utf-8")
+    b = whole_src("ai-builder-floors.lua")
     assert "hint.lasting and FLOOR_LAST_TRY or FLOORS_TRY" in b
 
 

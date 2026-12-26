@@ -348,7 +348,7 @@ def _():
                     "storage": "storage", "workshops": "industry"}, tags
     assert set(tags) == set(kinds)
     src = (ROOT / "lua" / "ai-builder.lua").read_text(encoding="utf-8")
-    assert "'floors'}      -- (layout B) hallway-first floors: the site on a floor" in src
+    assert "'floors', 'floors-keep'}      -- (layout B) hallway-first floors: the site on a floor" in src
     assert "'court',       -- (0.105.47)" in src
 
 

@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LUA_DIR = ROOT / "lua"
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import test, finish, need_lua  # noqa: E402
-from lua_modules_util import bridge_hub_src  # noqa: E402  (r8) the hub's text with its catalog and sections
+from lua_modules_util import bridge_hub_src, whole_src  # noqa: E402  (r8) the hub's text with its catalog and sections
 from snapshots import plan_cases, snapshot  # noqa: E402
 from lua_modules_util import module_src, UTIL_SRC  # noqa: E402
 
@@ -602,7 +602,7 @@ def _():
     assert ind.count("U.dig_check_tiles(marked") == 2
     j = (LUA_DIR / "ai-joins.lua").read_text(encoding="utf-8")
     assert j.count("U.dig_check_tiles(") == 2 and "U.dig_forbidden(p.x, p.y, z)" in j
-    s = (LUA_DIR / "ai-builder-sites.lua").read_text(encoding="utf-8")
+    s = whole_src("ai-builder-sites.lua")
     assert "dig_forbidden(ax + x, ay + y, z)" in s
 
 

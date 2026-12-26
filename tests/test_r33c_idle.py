@@ -25,6 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import test, finish  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 sys.path.insert(0, str(ROOT / "brain"))
 
 from planner import PLANNER_CONFIG, Memory, plan  # noqa: E402
@@ -34,7 +35,7 @@ from planner_labor import (_free_time_rule, _labor_rules, _labor_waiting_rule, f
 import outcomes  # noqa: E402
 
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
-LABOR_LUA = (ROOT / "lua" / "ai-labor.lua").read_text(encoding="utf-8")
+LABOR_LUA = whole_src("ai-labor.lua")
 REPORT_LUA = (ROOT / "lua" / "ai-bridge-report.lua").read_text(encoding="utf-8")
 CFG = PLANNER_CONFIG
 

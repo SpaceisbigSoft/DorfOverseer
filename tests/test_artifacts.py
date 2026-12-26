@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import test, finish, code_has, need_lua  # noqa: E402
-from lua_modules_util import module_src, bridge_part_src, UTIL_SRC  # noqa: E402  (r9) UTIL_SRC: ai-util with its parts
+from lua_modules_util import module_src, bridge_part_src, UTIL_SRC, whole_src  # noqa: E402  (r9) UTIL_SRC: ai-util with its parts
 
 sys.path.insert(0, str(ROOT / "brain"))
 from planner import Memory, PLANNER_CONFIG, plan, player_rules  # noqa: E402
@@ -491,7 +491,7 @@ def _():
     for a in ("place_display", "show_artifact"):
         assert a in overseer.SHORT_WORDS
     assert planner_core.AGENDA_THEMES["artifact_display"] == "show the fort's artifacts"
-    settings = (LUA_DIR / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    settings = whole_src("ai-overseer-settings.lua")
     assert "display_artifacts = true," in settings and "'display_artifacts'," in settings
     assert "display_artifacts = s.display_artifacts," in settings
     sec = section([art(1, claimed=["the Elves"])])

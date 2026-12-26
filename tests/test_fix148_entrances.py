@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import test, finish, need_lua  # noqa: E402
-from lua_modules_util import module_src  # noqa: E402
+from lua_modules_util import module_src, whole_src  # noqa: E402
 
 LUA_DIR = ROOT / "lua"
 DAY = 1200
@@ -146,7 +146,7 @@ def _():
         local env = setmetatable({reqscript = function() return M end}, {__index = _G})
         return assert(load('return function(action) ' .. body .. ' return {ok = true, ran = action.entrance_id} end',
                            'run_action', 't', env))()""", M, body,
-                      (LUA_DIR / "ai-feat-gates.lua").read_text(encoding="utf-8"))
+                      whole_src("ai-feat-gates.lua"))
     act = lambda ty, spot, **kw: lua.table_from(dict({"type": ty, "entrance_id": 1, "entrance_spot": spot}, **kw))  # noqa: E731
     es = M.GATES.entrances
     last = es[len(es)]

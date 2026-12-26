@@ -64,13 +64,46 @@ def split_parts(name: str) -> list[str]:
     return [f"{stem}-{p}" for p in re.findall(r"'([\w-]+)'", listed.group(1))] if listed else []
 
 
+# a feature's part, not named ai-feat-... (it is no feature)
+FEAT_PARTS = {"ai-feat-scenario.lua": ["ai-scenario-people"], "ai-feat-weres.lua": ["ai-weres-vaults"],
+              "ai-feat-gates.lua": ["ai-gatewatch-split"]}
+
+
 def hub_src(name: str) -> str:
     """(0.112) lua/<name> read; a hub's parts' texts handed to it in a PART_SOURCES before its first line (its
     line numbers stay), so that a test may load the text as it did when the module was one file."""
-    parts = split_parts(name) + (["ai-scenario-people"] if name == "ai-feat-scenario.lua" else [])
+    parts = split_parts(name) + FEAT_PARTS.get(name, [])
     src = (LUA_DIR / name).read_text(encoding="utf-8")
     return src if not parts else "local PART_SOURCES = {" + ", ".join(
         f"[{_lua_string(p)}] = {_lua_string((LUA_DIR / (p + '.lua')).read_text(encoding='utf-8'))}" for p in parts) + "}; " + src
+
+
+# (0.113) the files with one part of another name (a feature's part is not named ai-feat-...)
+WHOLE = ("ai-overseer-settings", "ai-feat-weres", "ai-camera", "ai-labor", "ai-feat-gates", "ai-cavern-junctions")
+
+
+# (0.113) a part of a bigger module, itself cut in two: the second half's text after the first's
+FOLLOWED = {"ai-bridge-actions-civic": "ai-bridge-actions-stores", "ai-builder-sites": "ai-builder-sites-stairwell",
+            "ai-builder-floors": "ai-builder-floors-keep", "ai-waterworks-steps": "ai-waterworks-report"}
+
+
+def whole_src(name: str) -> str:
+    """(0.113) lua/<name> as when it was one file: each part's text stands where the hub loads it, in a function of
+    its own. It both loads from text (no PART_SOURCES needed) and can be searched or cut. A file not in WHOLE:
+    its text alone (and its second half's, FOLLOWED)."""
+    import re
+    src = (LUA_DIR / name).read_text(encoding="utf-8")
+    if name[:-4] in FOLLOWED:
+        return src + "\n" + (LUA_DIR / (FOLLOWED[name[:-4]] + ".lua")).read_text(encoding="utf-8")
+    if name[:-4] not in WHOLE:
+        return src
+
+    def text(part: str) -> str:
+        return ";(function()\n" + (LUA_DIR / (part + ".lua")).read_text(encoding="utf-8") + "end)()\n"
+    src = re.sub(r"^for _, part in ipairs\(PARTS\) do\n.*?^end\n", lambda m: "".join(text(p) for p in split_parts(name)),
+                 src, flags=re.M | re.S)
+    return re.sub(r"^do\n    local name = '([\w-]+)'\n    local src = type\(PART_SOURCES\).*?^end\n", lambda m: text(m.group(1)),
+                  src, flags=re.M | re.S)
 
 
 def util_src() -> str:
@@ -106,6 +139,8 @@ def bridge_part_src(name: str) -> str:
     ai-bridge-actions -> -fort, -works, -civic) after it, in load order. Run in
     one env it does what the parts do loaded one after another."""
     stem = name[:-4] if name.endswith(".lua") else name
+    if stem in FOLLOWED:
+        return whole_src(stem + ".lua")
     out = (LUA_DIR / (stem + ".lua")).read_text(encoding="utf-8")
     for p in bridge_later_parts(stem) if stem in BRIDGE_SPLIT else []:
         out += "\n" + (LUA_DIR / (p + ".lua")).read_text(encoding="utf-8")
@@ -176,7 +211,8 @@ def bridge_hub_src() -> str:
 
 def module_src(name: str) -> str:
     """lua/<name> read, with the prelude."""
-    src = bridge_part_src(name) if name[:-4] in BRIDGE_SPLIT else (LUA_DIR / name).read_text(encoding="utf-8")
+    src = bridge_part_src(name) if name[:-4] in BRIDGE_SPLIT else whole_src(name) if name[:-4] in WHOLE \
+        else (LUA_DIR / name).read_text(encoding="utf-8")
     return with_util(src, name)
 
 

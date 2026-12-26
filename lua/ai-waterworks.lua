@@ -910,7 +910,7 @@ WATERWORKS_PART_LOCALS = {OPEN = OPEN, key = key, rock = rock, cavern_tile = cav
 -- game restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'plans', 'power', 'forge', 'mist', 'mist-work', 'steps', 'brook', 'pump'}
+PARTS = {'plans', 'power', 'forge', 'mist', 'mist-work', 'steps', 'report', 'brook', 'pump'}
 -- each part marks the version it came with (the bridge's `version` lists one
 -- that differs from BRIDGE_VERSION); started afresh at each load, so a part
 -- that failed to load shows as unmarked

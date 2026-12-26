@@ -415,3 +415,15 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.112) `lua/ai-waterworks-pump.lua` | ai-waterworks-pump (0.112, 8.3): the pump stack's plan, and its emergency stop |
 | (0.112) `brain/planner_breath_post.py` | (0.112) No squad waits at a choke for a beast no melee may face |
 | (0.112) `lua/ai-stair-plug.lua` | ai-stair-plug (0.112): the way up out of a cavern under one of the AI's own wells walled inside our own rock |
+| (0.113) `brain/overseer_presets.py` | --preset NAME applied once per fort, the fort's run, the switch to the Guided design, logs/rules-request.json (split out of overseer.py; what it uses is looked up there at call time) |
+| (0.113) `lua/ai-bridge-actions-stores.lua` | the action handlers for disposal, world cleanup, hauling, the food store, pile links, provisions and artifacts on show (out of ai-bridge-actions-civic) |
+| (0.113) `lua/ai-builder-floors-keep.lua` | what a classic level keeps out of while the floors are on: floor_keep_boxes |
+| (0.113) `lua/ai-builder-sites-stairwell.lua` | a new stairwell for a district of the master plan: its cells and the search |
+| (0.113) `lua/ai-camera-finds.lua` | what is worth a shot (artifacts, new levels, small scenes, legends, the slow changes) and the tour's stops |
+| (0.113) `lua/ai-cavern-junctions-walls.lua` | hold_walls: our own cavern-side walls held while a dwarf is beyond them, taken down for one walled out |
+| (0.113) `lua/ai-gatewatch-split.lua` | the split watch (a part of ai-feat-gates): an open door or hatch whose two sides must be one walk group; note_report |
+| (0.113) `lua/ai-labor-trim.lua` | work details narrowed, widened and trimmed; plants gathered, gathering jobs cancelled |
+| (0.113) `lua/ai-overseer-settings-presets.lua` | for_ai (what the AI reads: a new setting's line goes here) and the presets: list, save, load, apply, the War-hold upgrade |
+| (0.113) `lua/ai-threats-weather.lua` | evil weather: the clouds, the rain, DF's own list of it, the report section and the event watch |
+| (0.113) `lua/ai-waterworks-report.lua` | the works' report: each one's stage and what it waits for, and the refusals (out of ai-waterworks-steps) |
+| (0.113) `lua/ai-weres-vaults.lua` | the werebeasts' vaults (a part of ai-feat-weres): a new site, the digging, the wall; the cells' locks watched |

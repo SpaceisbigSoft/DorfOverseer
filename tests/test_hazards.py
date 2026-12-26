@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import test, finish, need_lua  # noqa: E402
-from lua_modules_util import bridge_hub_src  # noqa: E402  (r8) the hub's text with its catalog and sections
+from lua_modules_util import bridge_hub_src, whole_src  # noqa: E402  (r8) the hub's text with its catalog and sections
 from lua_modules_util import module_src  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "brain"))
@@ -567,7 +567,7 @@ def _():
     assert SECTION_DEFAULTS.get("env_hazards") == {}
     b = (LUA_DIR / "ai-builder.lua").read_text(encoding="utf-8")
     assert "reqscript('ai-hazards').channel_check(data, ax, ay, 0, not dry_run)" in b
-    st = (LUA_DIR / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    st = whole_src("ai-overseer-settings.lua")
     assert "magma_reclaim = true," in st and "'magma_reclaim'," in st and "magma_reclaim = s.magma_reclaim" in st
     import overseer
     assert overseer.short({"type": "magma_guard"}) == "keep the dwarves away from the spilt magma"

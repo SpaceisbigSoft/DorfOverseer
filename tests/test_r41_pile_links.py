@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import test, finish, code_has, skip  # noqa: E402
-from lua_modules_util import module_src  # noqa: E402
+from lua_modules_util import module_src, whole_src  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "brain"))
 from planner import Memory, PLANNER_CONFIG, plan  # noqa: E402
@@ -363,7 +363,7 @@ def _():
 
 @test("Rules: link_feeders on by default, off only when the settings say so")
 def _():
-    s = (LUA_DIR / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    s = whole_src("ai-overseer-settings.lua")
     assert code_has(s, "link_feeders = true,") and code_has(s, "link_feeders = s.link_feeders,")
     assert "'link_feeders'," in s
     assert player_rules({"settings": {}})["link_feeders"] is True

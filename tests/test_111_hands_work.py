@@ -13,6 +13,7 @@ from types import SimpleNamespace as NS
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "brain")]
 from harness import finish, need_lua, test  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 import test_110_orders_crew as OC  # noqa: E402
 import test_110_health_bodies as HB  # noqa: E402
 import test_r99_bodies_dump as RD  # noqa: E402
@@ -194,7 +195,7 @@ def _():
 def _():
     need_lua()
     from lupa.lua53 import LuaRuntime
-    src = (ROOT / "lua" / "ai-labor.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-labor.lua")
     a, b = src.index("JOB_SHOP_LABOR = {"), src.index("local REACTION_LABOR")
     c, d = src.index("local TYPE_LABOR = {}"), src.index("local function each_job")
     lua = LuaRuntime(unpack_returned_tuples=True)

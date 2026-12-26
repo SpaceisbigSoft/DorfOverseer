@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import test, finish, need_lua  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 import hold_classes as H  # noqa: E402
 import overseer  # noqa: E402
@@ -110,7 +111,7 @@ def _():
             + (LUA_DIR / "ai-builder-projects-start.lua").read_text(encoding="utf-8"))
     assert "were = kind == 'were_cells' and L.rooms_at or nil" in pj
     assert "cavern_well or (p.kind == 'were_cells' and p.phase ~= 'cancelled')" in pj   # never dropped
-    sites = (LUA_DIR / "ai-builder-sites.lua").read_text(encoding="utf-8")
+    sites = whole_src("ai-builder-sites.lua")
     assert "were_cells = true}" in sites and "'^were%d+%((%d+)x(%d+)%)$'" in sites
     th = (LUA_DIR / "ai-threats.lua").read_text(encoding="utf-8")
     assert "out.were_cells = reqscript('ai-werecells').report(d.cells)" in th

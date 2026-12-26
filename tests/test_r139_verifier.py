@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import test, finish  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 import planner_threats as PT  # noqa: E402
 from planner_core import Memory  # noqa: E402
@@ -68,7 +69,7 @@ def lua_env():
     except ImportError:
         return None, None
     L = LuaRuntime(unpack_returned_tuples=True)
-    src = (ROOT / "lua" / "ai-cavern-junctions.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-cavern-junctions.lua")
     E = L.execute(r"""
 local src = ...
 local e = setmetatable({}, {__index = _G})

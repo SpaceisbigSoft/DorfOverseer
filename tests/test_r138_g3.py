@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import test, finish, skip  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 try:
     from lupa.lua53 import LuaRuntime
@@ -73,7 +74,7 @@ def world():
     if LuaRuntime is None:
         skip("needs the lupa package (pip install lupa)")
     lua = LuaRuntime(unpack_returned_tuples=True)
-    w = lua.execute(WORLD, (LUA_DIR / "ai-cavern-junctions.lua").read_text(encoding="utf-8"))
+    w = lua.execute(WORLD, whole_src("ai-cavern-junctions.lua"))
     return lua, w
 
 

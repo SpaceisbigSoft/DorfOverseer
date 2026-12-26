@@ -19,6 +19,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "brain"), str(ROOT / "tools")]
 from harness import finish, test  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 import dfhack  # noqa: E402
 import fort_differences as FD  # noqa: E402
@@ -31,7 +32,7 @@ import tokens  # noqa: E402
 from planner_core import Memory  # noqa: E402
 
 KEY = "Usnuspbuzong#1430"
-LUA = (ROOT / "lua/ai-overseer-settings.lua").read_text(encoding="utf-8")
+LUA = whole_src("ai-overseer-settings.lua")
 
 
 def pc(tmp) -> Path:

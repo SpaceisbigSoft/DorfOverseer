@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import code_has, finish, need_lua, test  # noqa: E402
-from lua_modules_util import module_src  # noqa: E402
+from lua_modules_util import module_src, whole_src  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "brain"))
 from planner import Memory, PLANNER_CONFIG, Proposal  # noqa: E402
@@ -31,7 +31,7 @@ CFG = PLANNER_CONFIG
 
 
 def _src(name: str) -> str:
-    return (LUA / name).read_text(encoding="utf-8")
+    return whole_src(name)
 
 
 # --- the scenario: every check a test ------------------------------------------------------

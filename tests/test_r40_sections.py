@@ -29,7 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import test, finish, skip  # noqa: E402
-from lua_modules_util import bridge_part_src, UTIL_SRC  # noqa: E402  (r6) the bridge parts split; (r9) ai-util
+from lua_modules_util import bridge_part_src, UTIL_SRC, whole_src  # noqa: E402  (r6) the bridge parts split; (r9) ai-util
 from lua_modules_util import split_parts, _lua_string  # noqa: E402  (r8) ai-military and ai-threats hubs and parts
 from snapshots import snapshot  # noqa: E402
 
@@ -751,7 +751,7 @@ def hub(version: str, with_util: bool):
     if with_util:
         util = load_set(lua, base, {"ai-util": (old if version == "old" else new)("ai-util.lua")})("ai-util")
     src = (old if version == "old" else new)("ai-bridge-report.lua")
-    junc = (LUA_DIR / "ai-cavern-junctions.lua").read_text(encoding="utf-8") if version == "new" else None
+    junc = whole_src("ai-cavern-junctions.lua") if version == "new" else None
     env = lua.execute(HUB_ENV, base, src, util, junc)
     return lua, base, env
 

@@ -26,7 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import test, finish, skip  # noqa: E402
-from lua_modules_util import module_src, bridge_part_src  # noqa: E402
+from lua_modules_util import module_src, bridge_part_src, whole_src  # noqa: E402
 
 try:
     from lupa.lua53 import LuaRuntime
@@ -288,7 +288,7 @@ def deep_env(cave_z=None, shape=None):
     lua = LuaRuntime(unpack_returned_tuples=True)
     base = lua.execute(const("test_r40_sections.py", "FAKE"))()
     env = lua.execute(const("test_i6_speed.py", "HUB"), base, bridge_part_src("ai-bridge-report"), None, None, None)
-    lua.execute(DEEP, env, cave_z, (LUA_DIR / "ai-cavern-junctions.lua").read_text(encoding="utf-8"), shape)
+    lua.execute(DEEP, env, cave_z, whole_src("ai-cavern-junctions.lua"), shape)
     return lua, env
 
 

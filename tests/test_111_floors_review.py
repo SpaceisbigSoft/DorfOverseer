@@ -12,12 +12,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import finish, have_lua, make_test, test  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 import planner  # noqa: E402,F401
 import masterplan_floors as MF  # noqa: E402
 
 lua_test = make_test(before=have_lua)
-SRC = (ROOT / "lua" / "ai-builder-floors.lua").read_text(encoding="utf-8")
+SRC = whole_src("ai-builder-floors.lua")
 
 
 def lua_of(body, tail):

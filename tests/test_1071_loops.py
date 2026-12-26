@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "tools"))
 from harness import test, finish  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 import planner  # noqa: E402
 import planner_society  # noqa: E402
@@ -182,7 +183,7 @@ def _():
 
 @test("lua: all tiles restricted already is an ok answer, not a refusal")
 def _():
-    src = (ROOT / "lua/ai-bridge-actions-civic.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-bridge-actions-civic.lua")
     part = src[src.index("function act_restrict_water"):src.index("function act_free_slabs")]
     assert "return {ok = true, already = true" in part and "if seen == 0 then return reject(" in part
 

@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import test, finish  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 from planner import Memory, PLANNER_CONFIG  # noqa: E402
 from planner_core import abs_tick, TICKS_PER_DAY  # noqa: E402
@@ -236,7 +237,7 @@ def _():
 
 BURROWS = (ROOT / "lua" / "ai-society-burrows.lua").read_text(encoding="utf-8")
 WORKS = (ROOT / "lua" / "ai-bridge-actions-works.lua").read_text(encoding="utf-8")
-CIVIC = (ROOT / "lua" / "ai-bridge-actions-civic.lua").read_text(encoding="utf-8")
+CIVIC = whole_src("ai-bridge-actions-civic.lua")
 POSTS = (ROOT / "lua" / "ai-society-posts.lua").read_text(encoding="utf-8")
 
 

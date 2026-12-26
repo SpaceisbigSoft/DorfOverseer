@@ -28,7 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import test, finish, skip  # noqa: E402
-from lua_modules_util import bridge_hub_src  # noqa: E402  (r8) the hub's text with its catalog and sections
+from lua_modules_util import bridge_hub_src, whole_src  # noqa: E402  (r8) the hub's text with its catalog and sections
 from snapshots import plan_cases, snapshot  # noqa: E402
 from lua_modules_util import module_src, split_src  # noqa: E402
 
@@ -478,7 +478,7 @@ def _():
     import overseer
     for a in ("fortify_post", "archer_post", "place_siege_engine", "place_siege_shop"):
         assert a in overseer.SHORT_WORDS
-    st = (LUA_DIR / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    st = whole_src("ai-overseer-settings.lua")
     for k in ("siege_engines", "archer_posts", "caravan_guard", "wildlife_hunts"):
         assert f"{k} = s.{k}" in st and f"'{k}'" in st
     assert "siege_engines = true, archer_posts = true, caravan_guard = true, wildlife_hunts = true" in st

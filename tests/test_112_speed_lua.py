@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import test, finish, skip  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 sys.path.insert(0, str(ROOT / "brain"))
 
 try:
@@ -88,7 +89,7 @@ return a == b and ua == ub, n, sa, sb
 def _():
     if LuaRuntime is None:
         skip("lupa missing")
-    src = [(ROOT / "lua" / f).read_text(encoding="utf-8") for f in ("ai-cavern-ways.lua", "ai-cavern-junctions.lua")]
+    src = [whole_src(f) for f in ("ai-cavern-ways.lua", "ai-cavern-junctions.lua")]
     work = []
     for seed in range(1, 7):
         lua = LuaRuntime(unpack_returned_tuples=True)

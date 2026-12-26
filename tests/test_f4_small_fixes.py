@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import finish, make_test  # noqa: E402
-from lua_modules_util import bridge_part_src  # noqa: E402  (r6) the bridge parts split
+from lua_modules_util import bridge_part_src, whole_src  # noqa: E402  (r6) the bridge parts split
 
 _B16 = ROOT / "tests" / "test_b16_floors_end_to_end.py"
 _SRC = _B16.read_text(encoding="utf-8")
@@ -315,7 +315,7 @@ def _():
 
 @test("S4. the floor search code: the note is kept in ai-builder-floors.lua only (no record field)")
 def _():
-    src = (ROOT / "lua" / "ai-builder-floors.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-builder-floors.lua")
     assert "FLOOR_REFUSED_DAYS" in src and "FLOOR_REFUSED" in src
     for f in ("ai-floorplan.lua", "ai-builder-floorstore.lua"):
         assert "REFUSED" not in (ROOT / "lua" / f).read_text(encoding="utf-8"), f

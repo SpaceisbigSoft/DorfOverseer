@@ -1,0 +1,111 @@
+-- ai-builder-floors-keep: what a classic level keeps out of while the floors are on (floor_keep_boxes).
+--
+-- (0.113) A part of ai-builder, not a script of its own: ai-builder.lua loads it into its own environment, so
+-- every name here is reqscript('ai-builder').name and the names defined there are in reach. Split off ai-builder-floors.
+
+if not PART_VERSIONS then qerror('ai-builder-floors-keep is a part of ai-builder; run ai-builder') end
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-floors-keep'] = '0.110.0'   -- bumped with BRIDGE_VERSION
+
+local compass, floor_stairs, floor_hint, floor_modules = FLOORS_PART_LOCALS.compass, FLOORS_PART_LOCALS.floor_stairs, FLOORS_PART_LOCALS.floor_hint, FLOORS_PART_LOCALS.floor_modules   -- the locals of ai-builder-floors
+
+-- (r3 g2) What a classic level (choose_site) keeps out of while the floors are on: map boxes
+-- {x1, y1, x2, y2, z, why} for check_site's reserved list. For every floor with a hall (or its
+-- hub dug): its hub's 3x3, each run's hall and room rows out to the length it may still grow to
+-- (run_max, from this level's grammar; a run with a turn or closed: its own), and FLOOR_KEEP_ARM
+-- columns out each way no arm has taken yet; and the hub of each elevation this level's hint
+-- offers, on the stair its floors hang on (unless no hall can start there). The floor's own
+-- search never reads these. Never raises: {} on any error.
+FLOOR_KEEP_SIDE = 4          -- rows each side of a planned hall kept (the wall row and the rooms)
+local KEEP_DIRS = {east = {1, 0}, south = {0, 1}, west = {-1, 0}, north = {0, -1}}
+
+function floor_keep_boxes(params, stairs)
+    local out = {}
+    if FLOOR_KEEP_CLEAR == false or type(params) ~= 'table' then return out end
+    local ok = pcall(function()
+        local M = floor_modules()
+        if not M then return end
+        local okl, store = pcall(load_floors)
+        if not okl or type(store) ~= 'table' or type(store.floors) ~= 'table' then store = {floors = {}} end
+        local hint = floor_hint(params)
+        local G = M.plan.grammar(hint)
+        local run_max = type(G) == 'table' and math.tointeger(G.run_max) or 30
+        local side = math.tointeger(FLOOR_KEEP_SIDE) or 4
+        local arm = math.tointeger(FLOOR_KEEP_ARM) or 12
+        local function put(sx, sy, z, ax, ay, bx, by, why)
+            table.insert(out, {x1 = sx + math.min(ax, bx), y1 = sy + math.min(ay, by),
+                               x2 = sx + math.max(ax, bx), y2 = sy + math.max(ay, by), z = z, why = why})
+        end
+        -- run-frame box u1..u2, v1..v2 of a run at (ox, oy) going (dx, dy)
+        local function run_box(sx, sy, z, ox, oy, dx, dy, u1, u2, v1, v2, why)
+            local px, py = -dy, dx
+            put(sx, sy, z, ox + u1 * dx + v1 * px, oy + u1 * dy + v1 * py,
+                ox + u2 * dx + v2 * px, oy + u2 * dy + v2 * py, why)
+        end
+        local done = {}
+        for _, f in ipairs(store.floors) do
+            local st = type(f) == 'table' and type(f.stair) == 'table' and f.stair or nil
+            local sx, sy, z = st and math.tointeger(st.x), st and math.tointeger(st.y), math.tointeger(f.z)
+            if sx and sy and z then
+                local runs = type(f.runs) == 'table' and f.runs or {}
+                local live = f.hub == 'dug'
+                for _, r in ipairs(runs) do
+                    if type(r) == 'table' and (math.tointeger(r.len) or 0) > 0 then live = true end
+                end
+                -- (r3 V3) a dead floor (every level gone, its runs released) or one marked
+                -- "no hall can start here" ('*') keeps nothing: it will never use that ground
+                local dead = (type(f.full) == 'table' and f.full['*'] ~= nil)
+                if not dead and M.plan and type(M.plan.dead_floor) == 'function' then
+                    local okf, isd = pcall(M.plan.dead_floor, f)
+                    dead = okf and isd == true
+                end
+                if dead then live = false end
+                if live then
+                    local why = ('kept for the main hall of floor %s (elevation %d)'):format(tostring(f.id), ez(z))
+                    done[sx .. ',' .. sy .. ',' .. z] = true
+                    put(sx, sy, z, -1, -1, 1, 1, why)
+                    local kids, used = {}, {}
+                    for _, r in ipairs(runs) do
+                        if type(r) == 'table' and r.parent ~= nil and r.parent ~= 0 then kids[r.parent] = true end
+                    end
+                    for _, r in ipairs(runs) do
+                        local dx, dy = type(r) == 'table' and math.tointeger(r.dx), type(r) == 'table' and math.tointeger(r.dy)
+                        if dx and dy and (dx ~= 0 or dy ~= 0) then
+                            local hub_run = r.parent == nil or r.parent == 0
+                            if hub_run then used[compass(dx, dy)] = true end
+                            local u0 = (math.tointeger(r.node) == 5 and not hub_run) and 3 or 2
+                            local len = math.tointeger(r.len) or 0
+                            if not kids[r.id] and r.closed ~= 'terminus' then len = math.max(len, run_max) end
+                            if len > 0 then
+                                run_box(sx, sy, z, math.tointeger(r.ox) or 0, math.tointeger(r.oy) or 0, dx, dy,
+                                        u0, u0 + len, -1 - side, 1 + side, why)
+                            end
+                        end
+                    end
+                    for name, d in pairs(KEEP_DIRS) do
+                        if not used[name] and arm > 0 then
+                            run_box(sx, sy, z, 0, 0, d[1], d[2], 2, 1 + arm, -1, 1, why)
+                        end
+                    end
+                end
+            end
+        end
+        -- the hubs of the elevations this level's hint offers, on its floors' stair
+        local elevs = type(params.floor) == 'table' and type(hint.elevs) == 'table' and hint.elevs or {}
+        local st = (#elevs > 0 and type(stairs) == 'table' and #stairs > 0)
+            and floor_stairs(stairs, hint, type(params.plan) == 'table' and params.plan or nil)[1] or nil
+        if st then
+            for _, e in ipairs(elevs) do
+                local z = math.tointeger(e) and (math.tointeger(e) - OFFSET) or nil
+                if z and not done[st.x .. ',' .. st.y .. ',' .. z] and z >= (st.z_bottom or z) and z <= (st.z_top or z) then
+                    local f = M.plan.find_floor(store, z, st.x, st.y)
+                    local no_hall = f and type(f.full) == 'table' and f.full['*'] ~= nil
+                    if not no_hall then
+                        put(st.x, st.y, z, -1, -1, 1, 1, ('kept for a floor\'s hub (elevation %d)'):format(ez(z)))
+                    end
+                end
+            end
+        end
+    end)
+    if not ok then return {} end
+    return out
+end

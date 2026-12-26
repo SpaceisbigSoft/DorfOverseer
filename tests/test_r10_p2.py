@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import test, finish, need_lua  # noqa: E402
-from lua_modules_util import module_src  # noqa: E402
+from lua_modules_util import module_src, whole_src  # noqa: E402
 
 from planner import PLANNER_CONFIG  # noqa: E402
 import planner_world  # noqa: E402
@@ -260,7 +260,7 @@ def _():
     props, notes = [], []
     planner_world._messenger_rule(s, CFG, props, notes)
     assert props and props[0].action == {"type": "appoint", "office": "MESSENGER"}, (props, notes)
-    st = (ROOT / "lua" / "ai-overseer-settings.lua").read_text(encoding="utf-8")
+    st = whole_src("ai-overseer-settings.lua")
     # (r10 p3, the player 22 Nov: every fort makes initial contact) on by default now
     assert re.search(r"^\s*send_messenger = true,", st, re.M) and re.search(r"^\s*send_missions = true,", st, re.M)
 

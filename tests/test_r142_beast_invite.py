@@ -27,7 +27,7 @@ LUA = ROOT / "lua"
 
 
 def _src(name: str) -> str:
-    return (LUA / name).read_text(encoding="utf-8")
+    return __import__("lua_modules_util").whole_src(name)
 
 
 # --- the wiring ---------------------------------------------------------------------------

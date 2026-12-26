@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import test, finish, need_lua  # noqa: E402
-from lua_modules_util import module_src, bridge_part_src, split_src  # noqa: E402
+from lua_modules_util import module_src, bridge_part_src, split_src, whole_src  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "brain"))
 import planner  # noqa: E402
@@ -441,7 +441,7 @@ def _():
 
 # --- the hospital off the stairs (lua/ai-builder-sites.lua) ----------------------------
 
-SITES = (LUA_DIR / "ai-builder-sites.lua").read_text(encoding="utf-8")
+SITES = whole_src("ai-builder-sites.lua")
 
 
 @test("stair gap: a hospital level keeps HOSPITAL_STAIR_GAP from its stair and the main stair; other levels unchecked")
