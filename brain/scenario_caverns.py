@@ -65,13 +65,15 @@ def note(tr, f: dict, t: int) -> None:
         w, got = _facts(f, "cavern_way"), getattr(tr, "way", None)
         if got is not None:
             got["now"] = got["beyond"] = None       # (r2) this look's own, never an earlier one's
-        if got is not None and w is not None and is_int(w.get("beyond")) and (
+        if got is not None and w is not None and w.get("shut") is False and "resolved" not in tr.steps:
+            got["left"] = None                       # (open: a count of before the next shutting says nothing of it)
+        elif got is not None and w is not None and is_int(w.get("beyond")) and (
                 "resolved" not in tr.steps or tr.steps["resolved"] == tr.now and w.get("shut") is not False):
             got["left"] = w["beyond"]                # (0.117) who was beyond while the beast was about, and at the look it was gone (if not opened again by then)
         if w is None or "resolved" in tr.steps:      # (the beast gone: the way may open again)
             return
         if got is None:
-            got = tr.way = {"shut_at": None, "open_at": None, "open_late": False, "beyond": None, "left": w["beyond"] if is_int(w.get("beyond")) else None}
+            got = tr.way = {"shut_at": None, "open_at": None, "open_late": False, "beyond": None, "left": w["beyond"] if is_int(w.get("beyond")) and w.get("shut") is not False else None}
         shut = w.get("shut")
         if shut is True and got["shut_at"] is None:
             got["shut_at"] = tr.day()
@@ -117,7 +119,10 @@ def _note_choke(tr, f: dict) -> None:
     if c.get("target"):
         got["near"] = True
     got["unsafe"] = c.get("unsafe") or got["unsafe"]
-    if c.get("hatch") and c.get("hatch_for") == "fight" and (c.get("manned") or 0) > 0 and got["manned"] is None:
+    there = bool(c.get("hatch")) and c.get("hatch_for") == "fight" and (c.get("manned") or 0) > 0
+    if "resolved" not in tr.steps:
+        got["there"] = there                         # (0.117: at the last look before its end, not once upon a time)
+    if there and got["manned"] is None:
         got["manned"] = tr.day()
         tr.note("the squad is down by the gallery", manned=c.get("manned"))
 
@@ -131,6 +136,8 @@ def _chokekill(tr, rule: dict, final: bool):
             return "void", ["the beast left or was caught: not shot"]
         if got["manned"] is None or tr.day(tr.steps["resolved"]) < got["manned"]:
             return "void", ["the beast died with nobody seen in the gallery: not known to be shot"]
+        if got.get("there") is False:
+            return "void", ["the squad had left the gallery before the beast died: not known to be shot from the openings"]
         rows = [x for x in tr.last.get("staged") or [] if isinstance(x, dict) and x.get("id") in tr.staged]
         by, of = {x.get("ended_by") for x in rows}, ", ".join(sorted({str(x.get("ended_of")) for x in rows}))
         if by != {"archer"}:                     # (0.117) not the archers' unless the game names one of them, or a bolt

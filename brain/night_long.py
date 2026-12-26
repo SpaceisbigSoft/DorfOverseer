@@ -559,14 +559,15 @@ class Long:
         why = self.s.told()
         if why:
             return "fell" if "fallen" in why else "broke", why
-        if self.job.get("years") and self.years() >= self.job["years"]:
-            return "done", f"{self.job['years']:g} game years played"
         if self.drill and self.drill.finished:
             bad = [x for x in self.drill.rows if x["outcome"] != "pass"]
             if bad:
                 return ("fail" if any(x["outcome"] == "fail" for x in bad) else "void",
                         "the drill is over: " + "; ".join(f"{x['fault']} {x['outcome']}" for x in bad))
             return "done", "the drill is over"
+        if self.job.get("years") and self.years() >= self.job["years"]:
+            said = f"{self.job['years']:g} game years played"
+            return ("void", said + ", the drill is not over") if self.drill else ("done", said)
         if self.job.get("until") and time.time() >= self.job["until"]:        # (0.117: last, a fallen fort is no "time was up")
             if self.last is None:
                 return "void", "its time was up before the AI's first cycle"

@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -72,6 +73,7 @@ def _booked(cfg: dict, call) -> dict:
     import ruler_ask
     import ruler_loop
     import ruler_purse
+    import tokens
     own = {k: v for k, v in cfg.items() if k in ruler_loop.CONFIG}
     where = ruler_ask.folder({"ruler_mode": "live"})
     got = ruler_purse.ask(where, "check_ai", "test", 3000, time.time(), ruler_ask.purse_cfg({**ruler_loop.CONFIG, **own}, real=True))
@@ -81,11 +83,12 @@ def _booked(cfg: dict, call) -> dict:
     try:
         r = call()
     finally:
-        if r["error"] in ruler_ask.UNSENT:
+        if ruler_ask.unsent(r):
             ruler_purse.release(where, got["ticket"])
         else:
             ruler_purse.done(where, got["ticket"], r["used"], time.time(), "overage" if r["error"] == "overage" else
                              "limit" if r.get("limit") else "error" if r["error"] else "ok")
+            tokens.pc_add_today(date.today(), r["used"] or 3000, ruler_ask.MARK + "check_ai")      # (the PC's day file, as for his other calls)
     return r
 
 

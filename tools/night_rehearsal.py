@@ -323,6 +323,10 @@ def judged(st: dict) -> tuple[str, str]:
         return "open", f"Not finished: {len(left(st))} of {len(st['dangers'])} dangers" + ("" if long_ else " and the long run") + " are still to be played."
     if bad:
         return "wrong", f"The night's machinery works. The fort did badly in {len(bad)} of {len(st['told'])} tests."
+    if long_.get("outcome") == "fell":
+        return "wrong", "The night's machinery works. The fort fell in the long run."
+    if left(st):
+        return "open", f"What was played went well, but there was no time for {len(left(st))} of {len(st['dangers'])} dangers."
     if not long_:
         return "open", "The dangers were played, but there was no time for the long run: a night's end has not been rehearsed."
     return "well", "All of it went well: the night started, played, saved, and closed its game by itself."
@@ -341,7 +345,7 @@ def page(st: dict) -> str:
         rows.append(f"<tr><td>{e(PLAIN.get(n.split(':')[0], n))}</td><td class={cls}>{e(words)}</td><td>{dead or ''}</td><td class=small>{e(why)}</td></tr>")
     lo = st.get("long")
     if lo:
-        good = lo.get("outcome") not in ("broke", None)
+        good = lo.get("outcome") not in ("broke", "fell", None)
         played = f"{round((lo.get('years') or 0) * 336)} days of the fort's life" + (f", {lo['deaths']} died" if lo.get("deaths") else "")
         rows.append(f"<tr><td>A fort plays on by itself until the time is over, is saved and closed</td><td class={'ok' if good else 'bad'}>"
                     f"{'went well' if good else 'went wrong'}</td><td>{lo.get('deaths') or ''}</td><td class=small>{e(played)}; {e(str(lo.get('why') or ''))}</td></tr>")

@@ -515,6 +515,10 @@ def _flips(fort: str, choices: dict) -> list:
             seen.add(xs[i][1])
         # (0.117) switched off because the cause is over, and nothing for FLIP_QUICK_DAYS: that pair of changes is one event
         # come and gone, not a choice that swings (threat_alert, 819 times: another band each time)
+        def reversed_soon(a, b):          # into B at a, back at b, within FLIP_QUICK_MIN
+            da, db = _game_day(xs[a][2]), _game_day(xs[b][2])
+            return xs[b][1] == prev[a] and xs[b][0] - xs[a][0] < timedelta(minutes=FLIP_QUICK_MIN) \
+                and (da is None or db is None or abs(db - da) <= FLIP_QUICK_DAYS)
         calm = set()
         for n, i in enumerate(changes):
             if not CAUSE_OVER.search(str(xs[i][2].get("reason") or "")):
@@ -523,7 +527,8 @@ def _flips(fort: str, choices: dict) -> list:
             a, b = _game_day(xs[i][2]), _game_day(xs[nxt][2]) if nxt is not None else None
             back = xs[nxt][0] - xs[i][0] < timedelta(minutes=FLIP_QUICK_MIN) if nxt is not None else False
             if nxt is None or (abs(b - a) > FLIP_QUICK_DAYS if a is not None and b is not None else not back):
-                calm |= {i} | ({changes[n - 1]} if n else set())
+                # (the change before goes with it, but for one that itself took back the one before that at once)
+                calm |= {i} | ({changes[n - 1]} if n and not (n > 1 and reversed_soon(changes[n - 2], changes[n - 1])) else set())
         changes = [i for i in changes if i not in calm]
         if not changes:
             continue
@@ -535,9 +540,7 @@ def _flips(fort: str, choices: dict) -> list:
                 top -= 1                  # the last changes of that stretch only
         quick = []                        # a state reversed within FLIP_QUICK_MIN: into B at a, back at b
         for a, b in zip(changes, changes[1:]):
-            da, db = _game_day(xs[a][2]), _game_day(xs[b][2])
-            if xs[b][1] == prev[a] and xs[b][0] - xs[a][0] < timedelta(minutes=FLIP_QUICK_MIN) \
-                    and (da is None or db is None or abs(db - da) <= FLIP_QUICK_DAYS):
+            if reversed_soon(a, b):
                 quick.append((a, b))
         if top < FLIP_CHANGES and not quick:
             continue

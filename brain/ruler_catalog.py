@@ -335,6 +335,7 @@ def _notable(s) -> list:
     shut = walled_ids(s)
     out = [(x.get("unit_id"), x.get("name")) for x in _l(s.get("nobles")) if isinstance(x, dict)]
     if not failed(s, "needs"):
+        shut = set(shut) | {x.get("id") for x in _l(s["needs"].get("stressed")) if isinstance(x, dict) and x.get("child")}      # (an heir in office too)
         out += [(x.get("id"), x.get("name")) for x in _l(s["needs"].get("stressed")) if isinstance(x, dict) and not x.get("child")]
     seen, good = set(), []
     for uid, name in out:

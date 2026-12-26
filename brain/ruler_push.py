@@ -312,7 +312,7 @@ def _let_go(s, cfg, steps) -> list:
         recipes, mats = mood_blocked(s)
         rooms = reserve_room(s, cfg)
     except Exception:  # noqa: BLE001  (as in select: a mood that can't be read holds nothing)
-        return steps
+        recipes, mats, rooms = {}, set(), {}
     out = []
     for p in steps:
         r, m = str(p.action.get("recipe")), str(p.action.get("material") or "").upper()

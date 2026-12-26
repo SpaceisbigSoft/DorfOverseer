@@ -612,7 +612,7 @@ def _harvest(book, the_menu, cat, s, memory, cfg, now, run, mode, notes) -> list
     kind = p["kind"]
     if "denied" in r or r.get("error"):
         why = r.get("denied") or r["error"]
-        unsent = _patient(cfg) and why in ask.UNSENT       # (0.114) it never left this PC: no failure of the AI's, or of its model
+        unsent = _patient(cfg) and (why in ask.UNSENT or ask.unsent(r))       # (0.114) it never left this PC: no failure of the AI's, or of its model
         LIVE["bad"] += 0 if "denied" in r or unsent else 1
         if why not in cards.QUIET and not (why == "provider cooldown" and LIVE["trouble"] in ("rate limit", "overage")):
             LIVE["trouble"] = str(why)[:120]

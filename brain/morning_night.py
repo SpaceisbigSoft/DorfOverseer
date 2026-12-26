@@ -17,6 +17,11 @@ from pathlib import Path
 import night_plan
 
 
+def _id(r: dict) -> str:
+    slot = str(r.get("slot"))
+    return f"{slot}{'-' if slot[-1:].isdigit() else ''}{r.get('job')}"      # (slot A1's job 1 is not slot A's job 11)
+
+
 def read(folder) -> list[dict]:
     d = json.loads((Path(folder) / "summary.json").read_text(encoding="utf-8"))
     plan = {str(s.get("name") or i + 1): s.get("jobs") or [] for i, s in enumerate((d.get("plan") or {}).get("slots") or [])}
@@ -25,7 +30,7 @@ def read(folder) -> list[dict]:
         jobs = plan.get(str(r.get("slot"))) or []
         j = jobs[r["job"] - 1] if 0 < r.get("job", 0) <= len(jobs) else {}
         cfg = j.get("config") if isinstance(j.get("config"), dict) else {}
-        out.append({"id": f"{r.get('slot')}{r.get('job')}", "name": str(j.get("name") or r.get("kind")), "kind": r.get("kind"), "preset": j.get("preset"),
+        out.append({"id": _id(r), "name": str(j.get("name") or r.get("kind")), "kind": r.get("kind"), "preset": j.get("preset"),
                     "on": cfg.get("switches_on") or [], "off": cfg.get("switches_off") or [], "look": j.get("look") or {}, "outcome": r.get("outcome"),
                     "why": str(r.get("why") or ""), "years": r.get("years"), "wanted": night_plan.days(j),
                     "deaths": r.get("deaths"), "trouble": [str(x) for x in r.get("trouble") or []], "logs": [str(x) for x in r.get("logs") or []]})

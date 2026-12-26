@@ -135,7 +135,7 @@ def _():
 
 # --- (2) planned to built --------------------------------------------------------------------
 
-@test("an older bridge's planned list: aged in memory, overdue at 28 days, said once a season, over when they stand")
+@test("an older bridge's planned list: aged in memory, overdue at 28 days, said once a season and as it passes the inbox's 56 days, over when they stand")
 def _():
     c = ctx()
     lines = []
@@ -143,7 +143,7 @@ def _():
         s = state(day, day * 100, planned=waiting(3, "1 Bed", "Bed"))
         run(pb.follow_rule, s, c)
         lines += [(day, x) for x in pb.journal(s, c.memory)]
-    assert [(d, x["state"], x["by"], x["thing"], x["n"]) for d, x in lines] == [(28, "overdue", "parts", "bed", 3)], lines
+    assert [(d, x["state"], x["by"], x["thing"], x["n"]) for d, x in lines] == [(d, "overdue", "parts", "bed", 3) for d in (28, 60)], lines
     s = state(61, 9000, planned={"n": 0, "list": []})
     run(pb.follow_rule, s, c)
     assert [x["state"] for x in pb.journal(s, c.memory)] == ["over"]
