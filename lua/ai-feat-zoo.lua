@@ -36,8 +36,8 @@ local function done(a)
     if a.flags.train_war and dfhack.units.isWar(u) or a.flags.train_hunt and dfhack.units.isHunter(u) then return true end
     -- (0.118) DF takes the flag off when the training is done and leaves the order: two dogs trained in a month (games
     -- 7 and 8) counted as "in training" for good. A wild animal's order (tamed, not of a tame kind) stays: it reverts.
-    return not a.flags.train_war and not a.flags.train_hunt and dfhack.units.isDomesticated(u)
-        and (dfhack.units.isWar(u) or dfhack.units.isHunter(u)) or false
+    return not a.flags.train_war and not a.flags.train_hunt and (dfhack.units.isWar(u) or dfhack.units.isHunter(u))
+        and dfhack.units.isDomesticated(u) or false
 end
 
 function tidy(dry)

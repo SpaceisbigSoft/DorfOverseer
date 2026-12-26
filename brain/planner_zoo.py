@@ -114,8 +114,8 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
             ready = _n(w.get("trained")) if tidy else 0
             if ready:
                 words.insert(0, f"{ready} animal(s) trained for war or the hunt")
-            proposals.append(Proposal("zoo_trained" if ready else "zoo_training", {"type": "zoo_training", "zone": zone, "tidy": tidy},
-                                      "; ".join(words) + ": put right", 6))
+            action, said = {"type": "zoo_training", "zone": zone, "tidy": tidy}, "; ".join(words) + ": put right"
+            proposals.append(Proposal("zoo_trained", action, said, 6) if ready else Proposal("zoo_training", action, said, 6))
     if (conf(ctx.cfg, "zoo_show_on") and _n(w.get("beasts")) and _n(w.get("asked")) < conf(ctx.cfg, "zoo_show_max")
             and not any(p.rule == "tame_wild" for p in proposals) and not _failed(ctx.memory, "show", now, ctx.cfg)):
         proposals.append(Proposal("zoo_show", {"type": "zoo_show"},
