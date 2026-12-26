@@ -269,6 +269,7 @@ class Common:
         """The game saved (DFHack's quicksave, waited for): the save's folder; why not is told."""
         import fresh_start
         import keeper
+        self.info["save_ok"] = False                 # (0.117: the rehearsal asks for it)
         try:
             df = self.bridge.df
             if self.rv.probe() != "world":
@@ -285,6 +286,7 @@ class Common:
             self.info["last_save"] = f"none: {type(e).__name__}: {str(e)[:160]}"
             return None
         self.info["last_save"] = name or f"none within {SAVE_S // 60} minutes"
+        self.info["save_ok"] = bool(name)
         return name
 
     def save_or_keep(self) -> None:
@@ -554,8 +556,6 @@ class Long:
             except OSError:
                 word = ""
             return ("broke", word) if word.startswith("no sign of life") else ("done", "asked to stop")
-        if self.job.get("until") and time.time() >= self.job["until"]:
-            return "done", "its time was up"
         why = self.s.told()
         if why:
             return "fell" if "fallen" in why else "broke", why
@@ -567,6 +567,10 @@ class Long:
                 return ("fail" if any(x["outcome"] == "fail" for x in bad) else "void",
                         "the drill is over: " + "; ".join(f"{x['fault']} {x['outcome']}" for x in bad))
             return "done", "the drill is over"
+        if self.job.get("until") and time.time() >= self.job["until"]:        # (0.117: last, a fallen fort is no "time was up")
+            if self.last is None:
+                return "void", "its time was up before the AI's first cycle"
+            return ("void", "its time was up, the drill is not over") if self.drill else ("done", "its time was up")
         return None
 
     def play(self) -> tuple[str, str]:
@@ -638,6 +642,8 @@ class Long:
                 continue
             if s.info.get("keeper_left"):
                 s.info["game_closed"] = False        # (it would open the game again; the queue ends both)
+                if name == "closing the game":
+                    continue
             if name == "the saves" and started and s.info.get("game_closed") is not True:
                 out["trouble"].append("the game still runs: the fort's own autosaves stay aside until it is closed")
                 continue
@@ -656,6 +662,8 @@ class Long:
             out["deaths"] = s.deaths(began) if self.last is not None else None
         except Exception as e:  # noqa: BLE001
             out["trouble"].append(f"counting the dead: {type(e).__name__}: {e}")
+        if s.info.get("save_ok") is False and not s.real and self.last is not None:
+            out["trouble"].append(f"its last save failed ({s.info.get('last_save')})")
         if s.info.get("left_open"):
             out["trouble"].append("THE FORT STILL RUNS: " + s.info["left_open"])
             out["outcome"] = "broke" if out["outcome"] == "done" else out["outcome"]

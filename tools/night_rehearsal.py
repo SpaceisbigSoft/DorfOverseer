@@ -33,6 +33,7 @@ sys.path[:0] = [str(ROOT / "brain"), str(ROOT / "tools")]
 
 MINUTES = 60
 GAUNTLET_SHARE = 0.5                     # of the time, for the dangers; the rest is the long run's
+LONG_MIN = 26                            # the queue begins no long run with less (night_queue.SHORT_S and END_BEFORE_S)
 LEAST_MIN = 12                           # with less time left nothing new is begun
 CODE = ("brain", "lua", "tools", "docs", "blueprints")
 OLDER = ("0.109.3", "6b0f949a")           # what the forts would go back to (docs/overnight.md), and its commit
@@ -172,16 +173,17 @@ def left(st: dict) -> list[str]:
 
 
 def finished(st: dict) -> bool:
-    return not left(st) and bool(st.get("long")) or st["minutes"] - st["used"] < LEAST_MIN
+    return not left(st) and bool(st.get("long")) or st["minutes"] - st["used"] < (LEAST_MIN if left(st) else LONG_MIN)
 
 
 def plan_of(st: dict, p: dict) -> dict:
     mins, jobs, todo = st["minutes"] - st["used"], [], left(st)
     if todo:
         older = ["--older", str(p["older"])] if "way_back" in todo and p.get("older") and (Path(p["older"]) / "config.json").is_file() else []
-        jobs.append({"kind": "gauntlet", "args": [*older, "--minutes", str(int(mins if st.get("long") else max(LEAST_MIN, mins * GAUNTLET_SHARE))),
+        jobs.append({"kind": "gauntlet", "args": [*older, "--minutes", str(int(mins if st.get("long") or mins < LEAST_MIN + LONG_MIN
+                                                                                    else min(mins * GAUNTLET_SHARE, mins - LONG_MIN))),
                                                    "--dangers", *todo]})
-    if not st.get("long"):
+    if not st.get("long") and (mins >= LONG_MIN or not jobs):
         jobs.append({"kind": "long"})
     return {"hours": round(mins / 60, 3), "out": str(p["out"] / "nights"), "tool": str(ROOT / "tools" / "night_queue.py"),
             "slots": [{"name": "T", "slot_dir": str(p["slot"]), "game_dir": str(p["game"]), "save": str(p["save"]), "jobs": jobs}]}
@@ -202,7 +204,7 @@ def take_in(st: dict, night: Path) -> None:
     for f in night.glob("T-*-long/result.json"):
         r = load(f)
         if r.get("outcome"):
-            st["long"] = {k: r.get(k) for k in ("outcome", "why", "years", "hours", "ticks_s", "deaths", "trouble", "alerts", "game_closed",
+            st["long"] = {k: r.get(k) for k in ("outcome", "why", "years", "hours", "ticks_s", "deaths", "trouble", "alerts", "game_closed", "save_ok",
                                                 "source_untouched")} | {"night": night.name}
             if r.get("source_untouched") is False:
                 st["harm"] = "THE SAVE THAT IS ONLY TO BE READ HAS CHANGED"
@@ -314,7 +316,7 @@ def judged(st: dict) -> tuple[str, str]:
     """("well" | "wrong" | "open", the sentence over the page)."""
     bad = [n for n, r in st["told"].items() if r.get("outcome") == "fail" and not r.get("worn")]
     long_ = st.get("long") or {}
-    broke = bool(st.get("harm")) or st.get("ended_in_order") is False or long_ and (long_.get("outcome") == "broke" or long_.get("game_closed") is False)
+    broke = bool(st.get("harm")) or st.get("ended_in_order") is False or long_ and (long_.get("outcome") in ("broke", "void") or long_.get("game_closed") is False or long_.get("save_ok") is False)
     if broke:
         return "wrong", "The night's machinery did not hold. No real night before that is mended."
     if not finished(st):

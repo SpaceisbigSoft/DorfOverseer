@@ -84,8 +84,10 @@ def find_forts(folder, since=None, depth: int = 4) -> list[dict]:
         if inner:
             keep = [p for p in inner if since is None or (p / "journal.jsonl").stat().st_mtime >= since.timestamp()]
             keep = keep if since is not None else inner[:1]             # no date given: the one played last
-            return [{"label": folder.name + (f"/{p.name}" if len(keep) > 1 else ""), "folder": p, "logs": _logs(base),
-                     "config": folder / "config.json"} for p in keep]
+            home = folder.parent if folder.name.lower() == "logs" else folder           # (0.117: DF-AI-B\\logs is DF-AI-B's)
+            slot = folder.parents[2] if folder.parent.name == "scenario-runs" and len(folder.parents) > 2 else home
+            return [{"label": home.name + (f"/{p.name}" if len(keep) > 1 else ""), "folder": p, "logs": _logs(base),
+                     "config": slot / "config.json", "run": folder} for p in keep]
     out = []
     if depth > 0:
         for p in sorted(folder.iterdir()):
@@ -300,10 +302,10 @@ def _states(folder: Path, since, out: dict) -> None:
     out["measures"] = [{"file": f, "name": n, "days": v} for (f, n), v in got.items()]
 
 
-def _config_off(path: Path) -> list:
+def _config_off(path: Path, run: Path) -> list:
     """(0.117: a run of the bench or the night has its settings beside its log, in bench-config.json: they win over the slot's)"""
     try:
-        own = json.loads(Path(path).with_name("bench-config.json").read_text(encoding="utf-8"))["config"]
+        own = json.loads((run / "bench-config.json").read_text(encoding="utf-8"))["config"]
         if isinstance(own.get("switches_off"), list):
             return [x for x in own["switches_off"] if isinstance(x, str)]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -315,11 +317,11 @@ def _config_off(path: Path) -> list:
         return []
 
 
-def _presets(config: Path, rows) -> list:
+def _presets(run: Path, rows) -> list:
     """The fort types the game took in this run; one the save had already is only in the run's keeper-preset.json."""
     got = [d.get("preset") for d in rows if d.get("kind") == "preset"]
     try:
-        got += [r.get("name") for r in json.loads(Path(config).with_name("keeper-preset.json").read_text(encoding="utf-8")).values()]
+        got += [r.get("name") for r in json.loads((run / "keeper-preset.json").read_text(encoding="utf-8")).values()]
     except (OSError, ValueError, AttributeError):
         pass
     return list(dict.fromkeys(str(x) for x in got if x))
@@ -328,10 +330,10 @@ def _presets(config: Path, rows) -> list:
 def read_fort(place: dict, since=None) -> dict:
     """All of one fort; `since`: only what was written from then on (deaths are judged by the whole journal)."""
     import death_ledger
-    folder = Path(place["folder"])
+    folder, run = Path(place["folder"]), Path(place.get("run") or Path(place["config"]).parent)
     every = list(jsonl(rotated(folder, "journal")))
     rows = [d for d in every if since is None or (when(d.get("time")) or datetime.max) >= since]
-    out: dict = {"label": place["label"], "folder": str(folder), "rows": len(rows), "off": _config_off(place["config"]), "broken_effects": {}}
+    out: dict = {"label": place["label"], "folder": str(folder), "rows": len(rows), "off": _config_off(place["config"], run), "broken_effects": {}}
     days = [d for d in (_day(r.get("date")) for r in rows) if d is not None]
     out["days"] = [min(days), max(days)] if days else None
     # a save loaded again plays its days twice: the years are the days walked forward
@@ -355,7 +357,7 @@ def read_fort(place: dict, since=None) -> dict:
                 e["stopped"] += 1
                 e["why"][words_of(d.get("why"), quotes=True)] += 1
     out["kinds"] = dict(Counter(str(d["kind"]) for d in rows if d.get("kind")))
-    out["presets"] = _presets(place["config"], rows)
+    out["presets"] = _presets(run, rows)
     out["missions"] = {k: {**v, "why": dict(v["why"].most_common(3))} for k, v in stops.items()}
     _keeper(place["logs"], since, out)
     _effects(folder, since, out)
