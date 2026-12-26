@@ -121,6 +121,19 @@ def _():
     assert r == {"all": "4 7 50 60 90", "less": "4 50 90", "wood": True, "no": True, "kept": "4 50 90", "chores": False}, r
 
 
+@test("lua: let off with all the others and unhappy since: he stays off when only the unhappy are; the content go back")
+def _():
+    r = lua(r"""
+    local a, b = kid(50, 5), kid(7, 5)
+    env.chores({spare = {}, free = 'all'})
+    a.cat = 1
+    env.chores({spare = {}, free = 'unhappy'})
+    local o = {free = free(), due = env.report().due}
+    a.cat = 4; o.content = env.report().due
+    return o""")
+    assert r == {"free": "4 50 90", "due": 0, "content": 1}, r
+
+
 @test("lua section: how many, who is unhappy and what he carries (the babies too), and which errands take them outside")
 def _():
     r = lua(r"""

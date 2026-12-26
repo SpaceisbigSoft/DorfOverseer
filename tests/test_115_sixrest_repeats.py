@@ -50,7 +50,7 @@ def _():
     assert "did not keep it" in fish(g)
     # nobody at all does it: better he than none
     off(g, 1)
-    assert fish(g) not in ("", []) and "did not" not in str(fish(g))
+    assert fish(g) == ["dwarf 1"]                   # (0.115, round 2: the one who has not had it yet)
     g = labour()
     fish(g)
     off(g, 2)

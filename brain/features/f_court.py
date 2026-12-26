@@ -102,6 +102,7 @@ def note(s: dict, memory, cfg: dict) -> None:
     e, now = memory.ext["court"], abs_tick(s)
     if "noble_demands" in _d(s.get("_errors")) or not isinstance(s.get("noble_demands"), dict):
         return
+    _new_rooms(s, e)
     lord = suite_for(s, cfg, memory)
     e["suite_unit"] = lord["unit_id"] if lord else None     # (0.111) whom a suite asked for now is for
     left = rooms(s, cfg, memory)
@@ -121,6 +122,22 @@ def note(s: dict, memory, cfg: dict) -> None:
             e.pop(k, None)
         return
     e.update(zone=r["zone_id"], worth=r["value"] or 0, at=now, want=_want(s, cfg))
+
+
+def _new_rooms(s: dict, e: dict) -> None:
+    """(0.115) What a noble's rooms had no floor for is asked for again once he has another room. e["had"]: {unit: zones seen}"""
+    held = {str(u) for u in _d(e.get("full"))} | {str(k).split("|")[0] for k in _d(e.get("shut"))}
+    was, had = _d(e.get("had")), {}
+    for n in map(_d, _l(_d(s.get("noble_demands")).get("nobles"))):
+        uid, zones = str(n.get("unit_id")), {z for z in (_int(_d(r).get("zone_id")) for r in _l(n.get("rooms"))) if z is not None}
+        if uid not in held:
+            continue
+        old = set(_l(was.get(uid)))
+        if old and zones - old:
+            _d(e.get("full")).pop(uid, None)
+            e["shut"] = {k: t for k, t in _d(e.get("shut")).items() if not str(k).startswith(uid + "|")}
+        had[uid] = sorted(old | zones)
+    e["had"] = had
 
 
 def _want(s: dict, cfg: dict) -> int:
@@ -196,7 +213,7 @@ def _order(s: dict, cfg: dict, what: str, fine=None, token=None):
     """The work order of one piece, or None (one is being made, or there is nothing for it)."""
     from planner_mandates import can_make
     ways = _ways(what)
-    if not isinstance(s.get("orders"), list) or queued(s, set(ways)):
+    if not isinstance(s.get("orders"), list) or not token and queued(s, set(ways)):
         return None
     if token:                                            # the material DF's demand names
         if not str(token).startswith("INORGANIC:"):
@@ -206,6 +223,9 @@ def _order(s: dict, cfg: dict, what: str, fine=None, token=None):
         said = next((d["metal"] for d in map(_d, _l(_pieces(s).get("asks"))) if d.get("material_token") == token and isinstance(d.get("metal"), bool)), None)
         metal_ = said if said is not None else name in bars(s) or name in _d(gear.get("bar_values"))
         ways = [w for w in ways if w.startswith("metal_" if metal_ else "stone_")]
+        # (only an order of that material answers it; one whose material is not told may)
+        if queued({"orders": [o for o in map(_d, s["orders"]) if o.get("material") in (token, None)]}, set(ways)):
+            return None
     elif fine:
         return {"type": "work_order", "recipe": ways[-1], "amount": 1, "material": f"INORGANIC:{fine}"} if what != "Bed" else None
     else:
@@ -273,7 +293,7 @@ def furnish(s: dict, ctx, proposals: list, notes: list) -> None:
                 a = _order(s, cfg, what, token=token)
                 if a:
                     made = True
-                    e["ask"] = [a["recipe"], f"{uid}|{what}"]
+                    e["ask"] = [a["recipe"], f"{uid}|{what}", token]
                     proposals.append(Proposal("court_piece", a, f"{who or 'a noble'} {why}: one ordered", 4 if room else 6, True))
         lost = next((d for d in map(_d, _l(p.get("asks"))) if not d.get("met") and d.get("what") not in WORD), None)
         if lost:
@@ -362,7 +382,8 @@ def suite(s: dict, ctx, proposals: list, notes: list) -> None:
 def record(action, reply, memory, now) -> None:
     a, r, e = _d(action), _d(reply), memory.ext["court"]
     ask = _l(e.get("ask"))
-    if a.get("type") == "work_order" and len(ask) == 2 and a.get("recipe") == ask[0] and r.get("ok") and not a.get("dry_run"):
+    if a.get("type") == "work_order" and len(ask) == 3 and a.get("recipe") == ask[0] and ask[2] in (None, a.get("material")) \
+            and r.get("ok") and not a.get("dry_run"):
         n, at = _made(e, ask[1])
         n = n if 0 <= now - at < 336 * TICKS_PER_DAY else 0
         e["made"] = dict(sorted({**_d(e.get("made")), ask[1]: [n + 1, now]}.items(), key=lambda x: -x[1][1])[:40])
@@ -379,7 +400,7 @@ def record(action, reply, memory, now) -> None:
         e["shut"] = dict(sorted(shut.items(), key=lambda x: -x[1])[:40])
         if not a.get("room") and not a.get("artifact") and "no free floor" in str(r.get("error")):
             was = _l(_d(e.get("full")).get(str(a.get("unit_id"))))
-            n = (_int(was[0]) or 0) + 1 if len(was) == 2 else 1
+            n = (_int(was[0]) or 0) + 1 if len(was) == 2 and 0 <= now - (_int(was[1]) or 0) < 336 * TICKS_PER_DAY else 1
             e["full"] = dict(sorted({**_d(e.get("full")), str(a.get("unit_id")): [n, now]}.items(), key=lambda x: -x[1][1])[:20])
     if a.get("type") == "start_project" and a.get("royal") and not a.get("dry_run") and r.get("ok") and e.get("suite_unit") is not None:
         e["suite"] = {**_d(e.get("suite")), str(e.get("suite_unit")): now}
@@ -395,6 +416,7 @@ def _row(s: dict, zone) -> dict:
 def court_rule(s, ctx, proposals, notes) -> None:
     from planner_traffic import _danger_near
     cfg, e = ctx.cfg, _d(ctx.memory.ext.get("court"))
+    e["ask"] = None                                      # (one asked for earlier and never sent: another's order is not it)
     if not s.get("civ_alert") and not _danger_near(s) and _read(s) and "noble_demands" not in _d(s.get("_errors")):
         furnish(s, ctx, proposals, notes)
         if opt(cfg, "court_suite_on"):

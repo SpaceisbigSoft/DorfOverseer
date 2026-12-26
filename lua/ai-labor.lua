@@ -1028,14 +1028,14 @@ function assign(job, count, dry_run, txt, min_skill, skip_labors, extra)
         end
         cands = keep
     end
-    if row.doing > 0 then
+    do                                   -- (nobody does it: one of them again, but only when there is no other)
         local lost, keep = given_lately(J.labor), {}
         for _, c in ipairs(cands) do if not lost[c.id] then table.insert(keep, c) end end
-        if #cands > 0 and #keep == 0 then
+        if row.doing > 0 and #cands > 0 and #keep == 0 then
             return {ok = false, rejected = true, survey = row, repaired = repaired,
                     error = 'only dwarves are left who were given this work within a fortnight and did not keep it'}
         end
-        cands = keep
+        if #keep > 0 then cands = keep end
     end
     local picked = pick_workers(cands, n)
     if #picked == 0 then
