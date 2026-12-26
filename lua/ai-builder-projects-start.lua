@@ -203,8 +203,7 @@ function start_project(params, now, dry_run)
         if not dry_run and not again then pcall(mark_refused_site, site.area) end
         return {ok = false, error = ('dry run disagreed: %d of %d tiles designatable'):format(
             stat(dry, 'dig_designated'), expected)
-            .. (again and dig_guard_note(dry) or type(dry) == 'table' and dry.dig_guard_why and ((' (%d refused: %s: left alone: it guards the underworld)'):format(
-                stat(dry, 'dig_guard_refused'), dry.dig_guard_why)) or '')}   -- (0.105.40b) the dig guard's
+            .. dig_guard_note(dry)}   -- (0.105.40b) the dig guard's
     end
 
     local stairs_cells = site.extend and stair_cells(stair, site.z) or {}

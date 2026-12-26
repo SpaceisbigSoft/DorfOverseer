@@ -91,6 +91,21 @@ def _():
         assert len(list(B.refused_sites().values())) == (0 if retry else 1), retry
 
 
+# (before the lake's tests: their rig keeps ground of this same map off)
+@test("a cave-in refusal in a level's dry run is told as one, not as the underworld's guard")
+def _():
+    B, LUA = TB.B, TB.LUA
+    real = B.quickfort_apply
+    TB._reset(True)
+    B.quickfort_apply = LUA.eval("""function() return {dig_designated = {value = 0}, dig_guard_refused = {value = 2},
+        dig_guard_why = 'hang', dig_guard_cave_ins = {value = 2}, dig_guard_cave_why = 'hang'} end""")
+    try:
+        r = TB.start(kind="hospital", beds=8)
+    finally:
+        B.quickfort_apply = real
+    assert not r.ok and "a cave-in would follow" in r.error and "underworld" not in r.error, r.error
+
+
 # --- 4: the lake's gate ------------------------------------------------------------------------------
 
 @test("4: the gate unread at one beat: the watch goes on and shuts it at the next; the gate gone: the watch ends")
@@ -272,7 +287,7 @@ def _():
                 r.occupied = True
             return r
         E.tile = seen
-        G.advance(100)
+        G.advance(200)
         assert here[SPOT].id == 99
         if other:
             assert laid[1:] == [("Cu", 59, 60, 170)] and S.report().n == 1, laid
@@ -349,6 +364,164 @@ def _():
     G.advance(100)
     said = [x for x in F.section().log.values() if x.kind == "tree_stair_over"]
     assert "1 of 3 step(s) begun" in str(dict(said[-1])), dict(said[-1])
+
+
+# --- the third reader's list -----------------------------------------------------------------------
+
+@test("a shut gate whose opening can't be read is not taken for closed: the watch goes on")
+def _():
+    R, G, bed, U, p = X.rig()
+    X.on(R, G, bed, "filling")
+    R.bld = bed.lua.eval("function() return {id = 1, type = 'Floodgate', built = true, closed = true, unread = true, b = {}} end")
+    G.beat()
+    assert R.WATCH.on and G.timer
+    src = (ROOT / "lua" / "ai-lake-cistern.lua").read_text(encoding="utf-8")
+    fn = src[src.index("function bld(x, y, z)"):]
+    r = TB.LUA.execute("""local src = ...
+        local b = {id = 1, getType = function() return 1 end, getBuildStage = function() return 1 end, getMaxBuildStage = function() return 1 end}
+        b.gate_flags = setmetatable({closed = true, closing = false}, {__index = function() error('unread') end})
+        local env = setmetatable({df = {building_type = {[1] = 'Floodgate'}}, xyz2pos = function() return {} end,
+            dfhack = {buildings = {findAtTile = function() return b end}}}, {__index = _G})
+        assert(load(src, 'bld', 't', env))()
+        return env.bld(1, 1, 1)""", fn[:fn.index("\nend\n") + 5])
+    assert r.closed and r.unread
+
+
+@test("a shut hatch with a pull on order when a danger comes: the pull is called off, the hatch stays shut")
+def _():
+    src = (ROOT / "lua" / "ai-builder-wells-watch.lua").read_text(encoding="utf-8")
+    lua = REACH.LuaRuntime(unpack_returned_tuples=True)
+    game = REACH.GAME.replace("job_of = function() return nil end", "job_of = function() return env.JOB end")
+    e = lua.execute(game, src, (ROOT / "lua" / "ai-shaft-reach.lua").read_text(encoding="utf-8"))
+    lua.execute("""local e = ...
+        e.HATCH.closed, e.JOB, e.OFF = true, {}, 0
+        e.dfhack.job = {removeJob = function() e.JOB = nil; e.OFF = e.OFF + 1 end}
+        e.shaft_threats = function() return {[1] = {v = {great = true}}} end""", e)
+    e.shaft_watch_start()
+    e.CB()
+    assert e.OFF == 1 and e.HATCH.closed and e.PULLS == 0, e.SHAFT_WATCH.error
+
+
+def watchers():
+    """The real watch_projects family of the builder, its saves counted."""
+    lua = REACH.LuaRuntime(unpack_returned_tuples=True)
+    src = (ROOT / "lua" / "ai-builder-wells-watch.lua").read_text(encoding="utf-8")
+    src = src[src.index("WATCH_RELOAD = 1200"):src.index("local function shaft_watch_tick()")]
+    return lua, lua.execute("""local src = ...
+        local e = setmetatable({NOW = 0, OKSAVE = false, STORE = 'old', PROJECTS_GEN = 0}, {__index = _G})
+        e.abs_now = function() return e.NOW end
+        e.load_projects = function() return {v = e.STORE} end
+        e.save_projects = function(d) e.PROJECTS_GEN = e.PROJECTS_GEN + 1; if e.OKSAVE then e.STORE = d.v end return e.OKSAVE end
+        assert(load(src, 'watch', 't', e))()
+        return e""", src)
+
+
+@test("a change one well watcher could not save is saved by the other, and outlasts the day's reload")
+def _():
+    lua, e = watchers()
+    a, b = lua.table(), lua.table()
+    e.watch_projects(b)
+    d = e.watch_projects(a)
+    d.v = "new"
+    assert e.watch_projects_save(a, d) is False and e.STORE == "old"
+    e.NOW = 5000
+    assert e.watch_projects(b).v == "new" and b.unsaved
+    e.OKSAVE = True
+    assert e.watch_projects_save(b, e.watch_projects(b)) and e.STORE == "new"
+    assert e.watch_projects(a).v == "new" and not a.unsaved
+    # somebody else saved after a failure: theirs counts
+    e.OKSAVE = False
+    d = e.watch_projects(a)
+    d.v = "lost"
+    e.watch_projects_save(a, d)
+    e.PROJECTS_GEN = e.PROJECTS_GEN + 1
+    assert e.watch_projects(b).v == "new" and not b.unsaved
+    src = (ROOT / "lua" / "ai-builder-wells-watch.lua").read_text(encoding="utf-8")
+    assert "SHAFT_WATCH, WATCH_PENDING = {on = false}, nil" in src        # (never into another fort)
+
+
+@test("the safety watcher with nothing left to watch goes on while its last change is unsaved")
+def _():
+    lua = REACH.LuaRuntime(unpack_returned_tuples=True)
+    src = (ROOT / "lua" / "ai-well-safety.lua").read_text(encoding="utf-8")
+    src = src[src.index("local function tick()"):src.index("function watch_start()")] + "\nTICK = tick\n"
+    e = lua.execute("""local src = ...
+        local e = setmetatable({STATE = {on = true}, WATCH_TICKS = 100, OK = false, N = 0}, {__index = _G})
+        e.ai_halted = function() return false end
+        e.dfhack = {timeout = function() return 1 end}
+        e.watch_once = function() return {wells = 0, changed = e.N == 0} end
+        e.feet = function() return false end
+        e.builder = function() return {watch_projects = function() return {} end,
+            watch_projects_save = function(st) e.N = e.N + 1; st.unsaved = not e.OK or nil end} end
+        assert(load(src, 'tick', 't', e))()
+        return e""", src)
+    e.TICK()
+    assert e.STATE.on and e.STATE.timer and e.STATE.error is None, e.STATE.error
+    e.OK = True
+    e.TICK()
+    assert e.N == 2 and not e.STATE.on
+
+
+@test("switched off while an order can't be taken back: kept, taken back later, nothing built; a failed save is told")
+def _():
+    E, G, F, S, u, laid, here, home = step1()
+    real = E.dfhack.buildings.deconstruct
+    E.dfhack.buildings.deconstruct = lambda _b: False
+    off = t({"stop": True})
+    r = S.build(off)
+    assert not r.ok and r.waiting and SPOT in here and S.report().n == 1 and S.report().given_up == 1
+    G.advance(200)
+    E.dfhack.buildings.deconstruct = real
+    G.advance(100)
+    assert SPOT not in here and S.report().n == 0 and S.report().given_up == 1 and len(laid) == 1
+    E, G, F, S, u, laid, here, home = step1()
+    put = S.U.site_put
+    S.U.site_put = lambda *_a: False
+    r = S.build(t({"stop": True}))
+    assert not r.ok and r.waiting and SPOT not in here
+    S.U.site_put = put
+
+
+@test("somebody else's construction already on the next level is never taken for ours; ours with an unsaved id is")
+def _():
+    E, G, F, S, u, laid, here, home = step1()
+    above = (61, 60, 171)
+    here[above] = t({"id": 99, "getType": lambda _b: "Construction"})
+    stands(G, here, SPOT, "STAIR_UP")
+    beast(G, 80, y=60, z=171, great=False)
+    G.advance(200)
+    assert above in here
+    E, G, F, S, u, laid, here, home = step1()
+    stands(G, here, SPOT, "STAIR_UP")
+    put, n = S.U.site_put, []
+
+    def second_fails(*a):
+        n.append(1)
+        return put(*a) if len(n) == 1 else False
+    S.U.site_put = second_fails
+    G.advance(100)
+    S.U.site_put = put
+    assert above in here and len(n) == 2
+    beast(G, 80, y=60, z=171, great=False)
+    G.advance(100)
+    assert above not in here
+
+
+@test("another column is ordered only once the dangers there are judged")
+def _():
+    E, G, F, S, u, laid, here, home = step1()
+    for z, shape in ((172, "EMPTY"), (171, "EMPTY"), (170, "FLOOR")):
+        G.shapes[f"59,60,{z}"] = shape
+    G.groups["59,60,170"] = home
+    G.shapes["61,60,171"] = "WALL"
+    stands(G, here, SPOT, "STAIR_UP")
+    real = E.fell_danger
+    E.fell_danger = lambda vis, r, s: 5 if r.x == 59 else None
+    G.advance(300)
+    assert len(laid) == 1 and S.report().list[1].x == 59
+    E.fell_danger = real
+    G.advance(100)
+    assert laid[1:] == [("Cu", 59, 60, 170)]
 
 
 if __name__ == "__main__":

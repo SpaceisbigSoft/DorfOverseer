@@ -159,7 +159,7 @@ end
 
 if dfhack and dfhack.onStateChange then
     dfhack.onStateChange['ai-builder-wells-watch'] = function(sc)
-        if sc == SC_MAP_UNLOADED then SHAFT_WATCH = {on = false} end
+        if sc == SC_MAP_UNLOADED then SHAFT_WATCH, WATCH_PENDING = {on = false}, nil end
     end
 end
 
@@ -280,6 +280,11 @@ end
 WATCH_RELOAD = 1200
 function watch_projects(st)
     local gen, now = PROJECTS_GEN or 0, abs_now()
+    local due = WATCH_PENDING
+    if due and due.gen == gen then          -- a change either watcher could not save: both go on from it
+        st.pdata, st.pgen, st.ptick, st.unsaved = due.data, gen, now, true
+        return st.pdata
+    end
     if st.pdata and st.pgen == gen and now >= (st.ptick or 0) and now - (st.ptick or 0) < WATCH_RELOAD then
         return st.pdata
     end
@@ -290,11 +295,12 @@ function watch_projects_saved(st, data)
     st.pdata, st.pgen, st.unsaved = data, PROJECTS_GEN or 0, nil
 end
 -- (0.114) saved, and kept as the beat's copy. A save that failed: the copy stays (it says what was done) and
--- st.unsaved asks for the save again, till somebody else saves or the record is read anew.
+-- st.unsaved asks for the save again, of whichever watcher comes first (WATCH_PENDING), till somebody else saves.
 function watch_projects_save(st, data)
     local ok, r = pcall(save_projects, data)
     watch_projects_saved(st, data)
     if not ok or r == false then st.unsaved = true end
+    WATCH_PENDING = st.unsaved and {data = data, gen = st.pgen} or nil
     return not st.unsaved
 end
 
@@ -337,7 +343,11 @@ local function shaft_watch_tick()
             g.seen = now
             local okw, tw = pcall(function() return os.time() end)
             g.seen_wall = (okw and type(tw) == 'number') and tw or nil      -- (fix148 S4)
-            if not w.shut then
+            if w.shut then
+                -- (0.114) shut, but a pull on order would open it to the danger
+                local pending = job_of(w.lever_id, df.job_type.PullLever)
+                if pending then pcall(dfhack.job.removeJob, pending) end
+            else
                 local pending = job_of(w.lever_id, df.job_type.PullLever)
                 if pending then pcall(dfhack.job.removeJob, pending) end
                 pull(w.lever_id, true)
