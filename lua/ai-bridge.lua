@@ -246,6 +246,7 @@ BRIDGE_MODULES = {
     'ai-gate-race',   -- (0.111)
     'ai-society-study',   -- (0.111)
     'ai-muster-call',   -- (0.111)
+    'ai-muster-march',   -- (0.113)
     'ai-army', 'ai-leash', 'ai-action-book', 'ai-cartline-plan',   -- (0.110.0)
     'ai-bodies', 'ai-wounded', 'ai-mood-keep', 'ai-minds-why', 'ai-stock-word', 'ai-stone-way',   -- (0.110) ore and gems in reach
     'ai-spare-melt',   -- (0.110 3.2) arms nobody takes, melted

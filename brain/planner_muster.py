@@ -34,9 +34,11 @@ from util import int_or_none as _int
 from real_hold import hold_s
 from planner_squad_owner import MUSTER_WHAT, _nums, _wall, _xyz
 import planner_muster_gate as gate          # (0.111) the place at the gate, the enemy's walk, two squads, the call
+import planner_muster_march as march        # (0.113) out as one, the gates kept, the dangerous first
 
 CONFIG = {
     **gate.CONFIG,
+    **march.CONFIG,
     "muster_on": True,
     "muster_limit_s": 30,          # the longest a fight outside waits for the squads to gather (real seconds)
     "muster_hurry_s": 20,          # the same with a dwarf attacked, or the enemy this close to one:
@@ -349,6 +351,7 @@ def note_cycle(s: dict, memory, cfg: dict) -> list[str] | None:
     e["gap"] = round(now - last, 1) if isinstance(last, (int, float)) and 0 < now - last < 3600 else 14.0
     e["last"] = now
     from planner_core import abs_tick
+    march.note_stayed(s, memory, cfg)
     t, t0 = abs_tick(s), e.get("last_t")          # (0.111) the same in game ticks
     if isinstance(t, int):
         if isinstance(t0, int) and 0 < t - t0 < 5000:
@@ -502,6 +505,13 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
             for p, q in able:
                 p.reason += f" ({ready_n(q)} of {q.get('members')} armed; {why})"
                 stay(p, q, deep or at, p.priority)
+                march.note_went(_book(memory), q, ready_n(q) if p.action.get("stay_at") else int(q.get("members") or 0))
+            if key == "attack":
+                from planner_war_hold import _ratio
+                march.danger_first(s, cfg, able, [q for q in squads.values() if out_now(q) and set(kill) & set(_nums(q.get("kill_ids")))],
+                                   bool(able) and _ratio(s, memory, rs, [held_view(able[0][1])]) >= conf(cfg, "muster_plain_ratio"))
+                if not (rescue or _small(rs, cfg) or _were_at_grips(s, rs, cfg)):
+                    march.march_rule(s, cfg, able, at_gate, proposals)
             if left:
                 notes.append(f"{names}: {', '.join(_name(q) for _p, q in left)[:80]} stay in (fewer than "
                              f"{cfg.get('min_squad_to_fight', 3)} soldiers with a weapon in hand, or bolts)")
