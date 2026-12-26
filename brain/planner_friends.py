@@ -27,9 +27,10 @@ DAY = 1200
 CONFIG = {
     "friends_on": True,                       # the whole file
     "friends_table_on": True,                 # the burrow filled by who knows whom
-    # (0.118) the places in the burrow for friends and for soldiers off duty: ended. 122 stays in the six games of 26 Dec: 1 need met, 1 friend met
-    # (43 left at their work: none); 20 of 638 in the seven games before; the care judged 0 of 10, and 0 of 7 for soldiers. The week is still counted
-    "friends_places_on": False,
+    # (0.118) the places in the burrow for friends and for soldiers off duty: ended in a War-hold's kind of fort. 122 stays in the six games of 26 Dec: 1 need met, 1 friend met
+    # (43 left at their work: none); 20 of 638 in the seven games before; the care judged 0 of 10, and 0 of 7 for soldiers. Every one of those forts was a War-hold:
+    # a type that gives its workers more leisure (planner_fort_type.ease) keeps them till its own stays are judged, as before
+    "friends_places_on": False, "friends_places_ease": 0.5,
     "friends_most": 10, "friends_one_in": 3, "friends_soldier_days": 7,
     "friends_judged": 24, "friends_worth": 0.1,          # so many judged stays, and the share that must have met the need
     "friends_captain_on": True,
@@ -76,8 +77,14 @@ def worth_it(s: dict, cfg: dict) -> bool:
     return beats(n, need, *others(s), int(cfg["friends_judged"]), float(cfg["friends_worth"]))
 
 
+def ended(s: dict, cfg: dict) -> bool:
+    """(0.118) No such places in this type of fort, whatever its own stays say."""
+    from planner_fort_type import ease
+    return not cfg.get("friends_places_on") and ease(s) < float(cfg.get("friends_places_ease", 0.5))
+
+
 def wanted(s: dict, cfg: dict) -> bool:
-    return bool(cfg.get("friends_places_on")) and worth_it(s, cfg)
+    return not ended(s, cfg) and worth_it(s, cfg)
 
 
 def _nobody_left(s: dict, a: dict) -> bool:
@@ -109,7 +116,7 @@ def table(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         if not wanted(s, cfg):
             n, met, need = stays(s)
             p.action = {k: v for k, v in a.items() if k not in ("friends", "friend_days", "soldiers", "soldier_days", "circle")}
-            if not cfg.get("friends_places_on"):          # (settled: not said each cycle)
+            if ended(s, cfg):          # (settled: not said each cycle)
                 p.reason = p.reason.replace("civilian(s) badly wanting friends", "civilian(s) badly wanting friends, whom no stay helps")
                 if _nobody_left(s, p.action):
                     proposals.remove(p)

@@ -256,18 +256,29 @@ def _():
 
 # --- friends ------------------------------------------------------------------------------
 
-@test("the friends' and the soldiers' places are ended; the miserable keep theirs; the switch brings them back")
+@test("the friends' and the soldiers' places are ended in a War-hold; the miserable keep theirs; the switch brings them back; a Monastery's own stays decide")
 def _():
+    from design_rules import PRESET_SLIDERS
+
+    def fort(kind="War-hold", **kw):
+        return dict(FR.report(**kw), settings={"traits": PRESET_SLIDERS[kind]})
     assert PLANNER_CONFIG["friends_places_on"] is False
+    assert [k for k in PRESET_SLIDERS if F.ended(fort(k), CFG)] == ["War-hold", "Hermit hold", "Deep mine"]
     p, notes = [FR.rec(friends=4, friend_days=7, soldiers=5, soldier_days=5, circle=True)], []
-    F.table(FR.report(), CFG, p, notes)
+    F.table(fort(), CFG, p, notes)
     assert p == [] and notes == []
     p = [FR.rec(friends=4, friend_days=7, soldiers=5, soldier_days=5)]
-    F.table(FR.report(miserable=1), CFG, p, notes)
+    F.table(fort(miserable=1), CFG, p, notes)
     assert p[0].action == FR.rec().action
     p = [FR.rec(friends=4, friend_days=7)]
-    F.table(FR.report(), dict(FR.CFG, friends_places_on=True), p, notes)
+    F.table(fort(), dict(FR.CFG, friends_places_on=True), p, notes)
     assert p[0].action["friends"] == 10
+    p = [FR.rec(friends=4, friend_days=7)]
+    F.table(fort("Monastery"), CFG, p, notes)
+    assert p[0].action["near"] is True and p[0].action["friends"] > 4
+    p = [FR.rec(friends=4, friend_days=7)]
+    F.table(fort("Monastery", stays={"hall": {"n": 24, "met": 1, "need": 1}}), CFG, p, notes)
+    assert p == [] and "24 stays" in notes[-1]
 
 
 @test("the health feature carries it all")

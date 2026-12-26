@@ -43,6 +43,8 @@ def row(preset: str, adults: int, before: bool = False) -> dict:
     from planner_society import _recreation_rule
     from planner_workforce import settle
     cfg = dict(PLANNER_CONFIG, gear_floor_by_type_on=not before)
+    if before:
+        cfg["friends_places_on"] = True          # (0.118 ended them in three of the types)
     s = fort(preset, adults, 0, before)
     want = soldiers_wanted(s, s["dwarves"]["total"], cfg)
     s = fort(preset, adults, want, before)
