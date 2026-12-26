@@ -7,7 +7,10 @@ below the masons), a wooden minecart ordered once the track is laid, and a rest 
 
 cartline_on is False: no game has shown a cart guided up carved ramps by the AI, a route made
 through DFHack that DF's haulers load, or that the tunnel is dug whole. State:
-memory.ext["cartline"] = {"t": last step, "fails": n in a row}."""
+memory.ext["cartline"] = {"t": last step, "fails": n in a row}.
+
+(0.118) The bridge counts the stones that came up (cart_watch.moved). At the hundredth the rule cartline_moved says so,
+once: the plan's milestone, a line the morning page counts."""
 
 from __future__ import annotations
 
@@ -18,6 +21,7 @@ from planner_crafts import _n, hands_free
 WOOD_ELSEWHERE["wooden_minecart"] = "Carpenters"
 CONFIG = {
     "cartline_on": False,
+    "cartline_goal": 100,             # stones brought up: told once (9.5)
     "cartline_pop": 60,               # citizens before one is dug
     "cartline_days": 2,               # between two steps
     "cartline_fails": 4,              # steps that failed in a row: then left alone for ...
@@ -32,6 +36,8 @@ def conf(cfg, k):
 
 def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     cfg, w = ctx.cfg, _d(s.get("cart_watch"))
+    if conf(cfg, "cartline_on") and not w.get("error") and _n(w.get("moved")) >= conf(cfg, "cartline_goal") and not w.get("told"):
+        proposals.append(Proposal("cartline_moved", {"type": "cart_told"}, f"the stone line has brought {w['moved']} stones up from the deep", 7))
     if not conf(cfg, "cartline_on") or not w or w.get("error") or w.get("stage") == "runs" and w.get("carts") != 0:
         return
     if young_fort(s, cfg) or ctx.citizens < conf(cfg, "cartline_pop") or s.get("civ_alert") is not False \

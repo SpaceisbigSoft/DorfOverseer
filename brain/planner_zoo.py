@@ -16,6 +16,11 @@ meeting hall (three at most).
   * two dogs "in training" since 251, still so six weeks after the ground was laid. The report now says what each
     order waits on (zoo_watch.who: a pet, caged, on a chain, no trainer).
 
+(0.118) Seen in games 7 and 8: five of five forts of 257 trained their two dogs within weeks of the ground, a War-hold
+one for war and one for the hunt in its first winter. DF takes the war or hunting flag off such an order and leaves it on
+the list, so both stood "in training" for good and were counted twice. Taken off now, under a rule of its own name
+(zoo_trained): the morning page counts it.
+
 Switches: zoo_training_on, zoo_show_on, zoo_catch_on, zoo_share_on.
 """
 
@@ -106,7 +111,11 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         if zone or tidy:
             words = ([f"{_n(w.get('stale'))} training order(s) are for animals dead, gone or trained already"] if tidy
                      else []) + (["the animal trainers have no training ground"] if zone else [])
-            proposals.append(Proposal("zoo_training", {"type": "zoo_training", "zone": zone, "tidy": tidy}, "; ".join(words) + ": put right", 6))
+            ready = _n(w.get("trained")) if tidy else 0
+            if ready:
+                words.insert(0, f"{ready} animal(s) trained for war or the hunt")
+            proposals.append(Proposal("zoo_trained" if ready else "zoo_training", {"type": "zoo_training", "zone": zone, "tidy": tidy},
+                                      "; ".join(words) + ": put right", 6))
     if (conf(ctx.cfg, "zoo_show_on") and _n(w.get("beasts")) and _n(w.get("asked")) < conf(ctx.cfg, "zoo_show_max")
             and not any(p.rule == "tame_wild" for p in proposals) and not _failed(ctx.memory, "show", now, ctx.cfg)):
         proposals.append(Proposal("zoo_show", {"type": "zoo_show"},

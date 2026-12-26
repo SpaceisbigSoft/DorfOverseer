@@ -3,6 +3,12 @@
 DF: a plot takes tiles // 4 + 1 potash and its stacks may then hold up to four plants more, so it goes
 to the smallest sown plot whose crop is short in store, never to one at rest. Two to five logs,
 once in potash_days, only with wood over what the fort keeps and hands free.
+
+(0.118) DF feeds a plot told to fertilize "every season" when a season begins, not before. Games 7 and 8 asked five
+fields, four in the first week of autumn; the bridge took the flag off after 28 days, unfed (both times a game went on
+that long), and one of the five grew nothing in the season to come. Now: a field whose crop for the NEXT season is set,
+asked in the second half of this one, and the flag stays till that season is three weeks old (lua/ai-feat-potash.lua).
+A field that got its potash is told by a rule of its own name, potash_fed: the morning page counts it.
 State: memory.ext["potash"] = {recipe or "fed": the tick}."""
 
 from __future__ import annotations
@@ -14,9 +20,12 @@ from planner_crafts import _n, hands_free
 RECIPE_SHOPS.setdefault("make_ash", "WoodFurnace")
 RECIPE_SHOPS.setdefault("make_potash", "Ashery")
 
+SEASON_DAYS = 84
 CONFIG = {
     "potash_on": True,
     "potash_days": 112,               # one field a season at most, counted from the last one fed
+    "potash_next_season_on": True,    # (0.118) the field by its next season's crop, asked late in this one
+    "potash_ask_days": 42,            # days before the season ends from which a field is asked for
     "potash_need_max": 5,             # potash a field may take (18 tiles)
     "potash_wood_spare": 30,          # logs over the fort's own store before any is burnt for it
 }
@@ -28,19 +37,21 @@ def conf(cfg, k):
 
 
 def field(s: dict, memory, cfg: dict) -> dict | None:
-    """The smallest sown plot of a crop to brew or eat that isn't at rest, one with few of it in store first."""
+    """The smallest plot of a crop to brew or eat that isn't at rest, one with few of it in store first: sown now, or
+    (0.118) with that crop set for the season to come, when DF will feed it."""
     from planner_farms import farm_plots_live
     from planner_stores import DYE_CROPS, resting
     fm = _d(s.get("farms"))
     crops, names = _d(fm.get("crops")), ("spring", "summer", "autumn", "winter")
     if fm.get("season") not in names:
         return None
-    i, pop = names.index(fm["season"]), max(1, _n(_d(s.get("dwarves")).get("total")))
+    ahead = conf(cfg, "potash_next_season_on") is True
+    i, pop = (names.index(fm["season"]) + (1 if ahead else 0)) % 4, max(1, _n(_d(s.get("dwarves")).get("total")))
     rest = set(resting(s, _d(_d(getattr(memory, "ext", None)).get("stores")).get("rest"), cfg, pop))
     rows = []
     for p in farm_plots_live(s, cfg):
         c = (list(p.get("crops") or []) + [""] * 4)[i]
-        if p.get("sown") is True and c and c in crops and c not in rest and c not in DYE_CROPS \
+        if (ahead or p.get("sown") is True) and c and c in crops and c not in rest and c not in DYE_CROPS \
                 and 0 < _n(p.get("tiles")) // 4 + 1 <= conf(cfg, "potash_need_max") and isinstance(p.get("id"), int):
             rows.append((_n(_d(crops[c]).get("stock")) > pop, p["tiles"], p["id"], c))
     if not rows:
@@ -52,6 +63,9 @@ def field(s: dict, memory, cfg: dict) -> dict | None:
 def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     cfg, w = ctx.cfg, _d(s.get("potash_watch"))
     if not w or w.get("error"):
+        return
+    if w.get("done") is True and w.get("got") is True:
+        proposals.append(Proposal("potash_fed", {"type": "potash_done"}, "the field has its potash: it asks for no more", 7))
         return
     if w.get("done") is True:
         proposals.append(Proposal("potash_done", {"type": "potash_done"}, "the field with the potash asks for no more", 7))
@@ -69,6 +83,8 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     short = f["need"] - _n(w.get("potash"))
     if short <= 0:
+        if conf(cfg, "potash_next_season_on") and SEASON_DAYS - now // TICKS_PER_DAY % SEASON_DAYS > conf(cfg, "potash_ask_days"):
+            return                                                # it lies ready: asked for nearer the season's end
         proposals.append(Proposal("potash_feed", {"type": "potash_feed", "plot": f["plot"]},
                                   f"{w['potash']} potash in store: a small field of {f['crop']} is fertilized with {f['need']} "
                                   "(bigger stacks at the harvest)", 7))
