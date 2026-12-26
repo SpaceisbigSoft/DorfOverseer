@@ -8,6 +8,24 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-well-safety-rescue'] = '0
 
 local DIR4, DIR8, NATURAL, log, cheb, watched, feet = WELL_SAFETY_LOCALS.DIR4, WELL_SAFETY_LOCALS.DIR8, WELL_SAFETY_LOCALS.NATURAL, WELL_SAFETY_LOCALS.log, WELL_SAFETY_LOCALS.cheb, WELL_SAFETY_LOCALS.watched, WELL_SAFETY_LOCALS.feet   -- the hub's locals
 
+-- (0.113) The citizens, the residents and the insane as well: whoever a wall or a floor would shut in. nil: could not be read.
+local NAMED = {__index = function(c, k)
+    if k ~= 'name' then return nil end
+    local ok, v = pcall(function() return dfhack.df2utf(dfhack.units.getReadableName(rawget(c, 'u'))) end)
+    return ok and v or nil
+end}
+function everybody()
+    if CITIZENS_FN then return CITIZENS_FN() end
+    local out = {}
+    local ok = pcall(function()
+        for _, u in ipairs(dfhack.units.getCitizens(false, true)) do
+            local x, y, z = dfhack.units.getPosition(u)
+            if x then table.insert(out, setmetatable({id = u.id, x = x, y = y, z = z, u = u}, NAMED)) end
+        end
+    end)
+    return ok and out or nil
+end
+
 -- --- 5. the rescue -----------------------------------------------------------------------
 
 local function refuse(why, extra)

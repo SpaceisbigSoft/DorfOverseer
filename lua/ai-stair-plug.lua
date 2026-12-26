@@ -136,20 +136,23 @@ function find(pid, cells)
     end
 end
 
+local function called(c) return tostring(c.name or ('unit ' .. tostring(c.id))) end
+
 -- Somebody of ours beyond the tile: on the way behind it (`near` = that alone), on the tile, in the well's column or on
--- any cavern tile. Everybody getCitizens knows; one who can't be placed counts as beyond.
+-- any cavern tile. Residents and the insane too; one who can't be placed counts as beyond.
 local function beyond(src, near)
     local at = {}
     for _, c in ipairs(src.cells) do at[k(c.x, c.y, c.z)] = true end
     local g = W().geom(src.p)
-    for _, c in ipairs(W().citizens() or {}) do
-        local name = tostring(c.name or ('unit ' .. tostring(c.id)))
-        if at[k(c.x, c.y, c.z)] then return name end
+    local all = W().everybody()
+    if not all then return not near and 'somebody who could not be read' or nil end
+    for _, c in ipairs(all) do
+        if at[k(c.x, c.y, c.z)] then return called(c) end
         if not near then
-            if c.x == src.x and c.y == src.y and c.z == src.z then return name end
-            if c.x == g.x and c.y == g.y and c.z >= g.hz - 1 and c.z < g.top then return name end
+            if c.x == src.x and c.y == src.y and c.z == src.z then return called(c) end
+            if c.x == g.x and c.y == g.y and c.z >= g.hz - 1 and c.z < g.top then return called(c) end
             local t = B().tile_info(c.x, c.y, c.z)
-            if not t or t.feature then return name end
+            if not t or t.feature then return called(c) end
         end
     end
 end

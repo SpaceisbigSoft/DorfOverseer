@@ -362,6 +362,10 @@ local function due_of(src, d, t)
         r.plugged = plug('built', s) == true
         return nil, not r.plugged and 'it is walled in our own rock, at its top' or nil, r
     end
+    -- (0.113) the well's stairs shut at their top, or being shut: no mason gets down, so no wall is planned and its hatch stays locked
+    if src.kind == 'well' and cut('bars', src.p) then
+        return nil, 'its well\'s stairs are shut at their top: no mason gets down to its foot', r
+    end
     local todo = {}
     for _, g in ipairs(r.todo) do
         local at = tonumber(d.refused[okey(g.x, g.y, g.z)])
