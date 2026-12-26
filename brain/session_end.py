@@ -13,6 +13,9 @@ than its last cycle), F's and A's started their games again. Now:
     PC (all of them closed together, as at a shutdown) holds a relaunch for
     `g9_all_closed_hold_s` from when it went: the console's signal comes
     within that time when the session is ending (in the run, 4 minutes on).
+    (0.118) 300 s, was 600: a PC with one fort (and every crash drill) has no
+    other game either, and a killed game was back after 13 minutes, not 10
+    (120 s from the start to the first full cycle, measured 24 Dec).
 
     why = session_end.ending()        # None, or why nothing is to be started
     session_end.install(on_signal)    # the keeper, once (Windows)
@@ -75,7 +78,7 @@ def ending(now: float | None = None, metrics=None) -> str | None:
 
 
 def all_closed_hold_s() -> float:
-    return _cfg("g9_all_closed_hold_s", 600.0)
+    return _cfg("g9_all_closed_hold_s", 300.0)
 
 
 def install(on_signal=None) -> bool:

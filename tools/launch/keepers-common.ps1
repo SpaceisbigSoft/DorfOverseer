@@ -96,10 +96,11 @@ function Get-FortPreset($f) {
 foreach ($f in $Forts) { $f.Preset = Get-FortPreset $f }
 
 # The letters of the forts that run (read at each start), all six without a usable file
+# (0.118) ... that are set up here: a PC with one fort has one folder, and is missing nothing
 $FortsOnFile = Join-Path $MainLogs 'forts-on.txt'
 function Get-FortsOn {
     $all = @($Forts | ForEach-Object { $_.L })
-    if (-not (Test-Path -LiteralPath $FortsOnFile)) { return $all }
+    if (-not (Test-Path -LiteralPath $FortsOnFile)) { return @($Forts | Where-Object { Test-Path -LiteralPath (Get-Folder $_) } | ForEach-Object { $_.L }) }
     try {
         $line = @([System.IO.File]::ReadAllLines($FortsOnFile) | ForEach-Object { $_.Trim() } |
                   Where-Object { $_ -and -not $_.StartsWith('#') })[0]
@@ -270,12 +271,16 @@ function Start-KeeperProcess($f, [string]$preset = '', [bool]$watchdog = $false)
     foreach ($p in @(Get-OverseerProcesses $f $snap)) {
         if ((Stop-SameProcess $p) -eq 'could not be ended') { return 'old overseer still running' }
     }
-    if (-not $preset) { $preset = Get-FortPreset $f }
+    # (0.118) nobody named a preset in a file: the dead keeper's own goes on, not the default over it
+    $was = if ($watchdog -and -not $preset -and -not (Test-PresetNamed $f)) { Get-WantedArgs $f } else { $null }
+    if ($was) { $preset = $was.Preset } elseif (-not $preset) { $preset = Get-FortPreset $f }
     $f.Preset = $preset
     New-Item -ItemType Directory -Force -Path (Join-Path $dir 'logs') | Out-Null
     # a stop asked of the keeper that is gone would stop the new one
     if (-not $watchdog) { Clear-StopFile $f; Clear-Starts "fort $($f.L)" }
     $line = "python `"$(Get-KeeperPath $f)`" --revive --preset `"$preset`" 2>> logs\keeper-console.txt"
+    if ($was -and -not $was.Preset) { $line = $line.Replace(' --preset ""', '') }
+    if ($was -and -not $was.Revive) { $line = $line.Replace(' --revive', '') }
     # S may have been pressed since the first look
     if ($watchdog -and (Get-OwnerStop $f)) { return 'held' }
     try {
@@ -348,6 +353,40 @@ function Get-WantedSince($f) {
         $d = [System.IO.File]::ReadAllText((Get-WantedFile $f)) | ConvertFrom-Json
         return ((Get-Date) - [datetime]$d.since).TotalMinutes
     } catch { return 0 }
+}
+
+# (0.118) How that keeper was started, by its marker: @{ Preset ('' = none); Revive }; $null when it can't be told
+function Get-WantedArgs($f) {
+    try { $d = [System.IO.File]::ReadAllText((Get-WantedFile $f)) | ConvertFrom-Json } catch { return $null }
+    if ($null -eq $d -or $null -eq $d.argv) { return $null }
+    $a = @($d.argv)
+    $preset = ''
+    for ($i = 0; $i -lt $a.Count; $i++) {
+        if ($a[$i] -eq '--preset' -and $i + 1 -lt $a.Count) { $preset = [string]$a[$i + 1] }
+        elseif ([string]$a[$i] -like '--preset=*') { $preset = ([string]$a[$i]).Substring(9) }
+    }
+    $preset = $preset.Trim()
+    if ($preset -and -not (Test-PresetName $preset)) { return $null }
+    return @{ Preset = $preset; Revive = ($a -contains '--revive') }
+}
+
+# Does a file of the owner's name this fort's preset (fort-presets.txt its line, or aa-preset.txt)?
+function Test-PresetNamed($f) {
+    if (Test-Path -LiteralPath $PresetFile) { return $true }
+    if (-not (Test-Path -LiteralPath $FortPresetFile)) { return $false }
+    try { return @([System.IO.File]::ReadAllLines($FortPresetFile) | Where-Object { $_ -match ('^\s*' + $f.L + '\s*=\s*\S') }).Count -gt 0 }
+    catch { return $true }
+}
+
+# (0.118) Is one of these processes the very keeper whose marker grew old? An older version's keeper renews none:
+# beside a marker left from before, it is at work and must not be ended.
+function Test-MarkerIs($f, $procs) {
+    try {
+        $d = [System.IO.File]::ReadAllText((Get-WantedFile $f)) | ConvertFrom-Json
+        if (-not $d.pid -or -not $d.born) { return $false }
+        return @($procs | Where-Object { $_.ProcessId -eq $d.pid -and $_.CreationDate -and
+            [Math]::Abs($_.CreationDate.ToFileTimeUtc() - [long]$d.born) -lt 20000000 }).Count -gt 0
+    } catch { return $false }
 }
 
 # The watchdog's count of its own starts of $what (keeper-watchdog.ps1 Test-MayStart) begun anew

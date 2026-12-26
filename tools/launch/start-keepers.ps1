@@ -48,6 +48,7 @@ function Start-Missing {
     $notes = $MemoryNotes
     foreach ($f in $Forts) {
         if (Test-Running $f) { Write-Host "  $($f.L): already running" -ForegroundColor DarkGray; continue }
+        if (-not (Test-Path -LiteralPath $FortsOnFile) -and -not (Test-Path -LiteralPath (Get-Folder $f))) { continue }    # (0.118) not set up here
         if (-not (Test-On $f)) { Write-Host "  $($f.L): rests (not in DF-AI\logs\forts-on.txt)" -ForegroundColor DarkGray; continue }
         if ($Held -contains $f.L) { Write-Host "  $($notes | Where-Object { $_.StartsWith("$($f.L):") })" -ForegroundColor Yellow; continue }
         if (-not $first) { Start-Sleep -Seconds 3 }    # the games load one at a time (23 Nov: 3 s, was 10)
@@ -162,11 +163,19 @@ function Write-Status { Start-StatusOnce | Out-Null }
 function Show-View {
     # the view clears the window and its scrollback itself (a taller-than-window
     # screen scrolled and left the Keepers line twice)
-    & python $Dashboard --keepers
+    if (Test-Path -LiteralPath $Dashboard) { & python $Dashboard --keepers }
+    else {
+        # (0.118) without the test runner (it is not in the project): each keeper's own last word
+        Clear-Host
+        foreach ($f in $Forts) {
+            $said = Join-Path (Get-Folder $f) 'logs\unattended-status.txt'
+            if (Test-Path -LiteralPath $said) { Write-Host "$($f.L): $(@(Get-Content -LiteralPath $said -Encoding UTF8) -join ', ')" }
+        }
+    }
     $run = ($Forts | ForEach-Object { if (Test-Running $_) { "$($_.L) on" } elseif (Test-On $_) { "$($_.L) off" } else { "$($_.L) rests" } }) -join '   '
     Write-Host ''
     Write-Host "Keepers:  $run" -ForegroundColor Cyan
-    Write-Host ("Hourly status (alerts, Claude Helper's status): next " + $NextStatus.ToString('HH:mm')) -ForegroundColor DarkGray
+    if (Test-Path -LiteralPath $Runner) { Write-Host ("Hourly status (alerts, Claude Helper's status): next " + $NextStatus.ToString('HH:mm')) -ForegroundColor DarkGray }
     Write-Host '[S] stop all (asks)  [R] start stopped  [1-6] live log A-F  [K] force-stop one  [Q] close (keepers run on)' -ForegroundColor DarkGray
 }
 

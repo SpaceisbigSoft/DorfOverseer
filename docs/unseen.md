@@ -199,7 +199,8 @@ So the second long game, 120 days: B with preset Monastery (guests, grandeur, vo
 | (0.116) Ways in that are swum, not walked (`entrances.wet_ways`: told only, no wall is built there) | any grown fort: is `n` ever over 0, of which `kind`, and does a beast come in there? Never: the scan may stay as it is. `bank`: whether a beast climbs a sheer bank out of 7/7 |
 | (0.117) Glassmakers drafted first on a map without sand (`moods_glass_draft_on`, on): does DF's mood pass a trained soldier by, as DFHack's own strangemood has it and 61 of 62 moods say | any fort of four years and more: `squad_fill` with `glass_first` and `glass` 1 or more in its answer; no mood row of skill GLASSMAKER for one of them once he has a soldier's trade. Fail: such a mood |
 | 1.3, 1.5 on Windows: the queue's start, end, a real save, taskkill | "Rehearse the night.bat" |
-| The watchdog's own starts | only once it is installed |
+| The watchdog's own starts (0.118: as the dead keeper ran, at normal priority) | only once it is installed: end one fort's `python.exe` that runs `keeper.py` in the Task Manager; `DF-AI\logs\watchdog.log` says "started again" within 5 minutes, and that fort's `unattended.log` names its old preset |
+| (0.118) The only game of a PC, killed: back within 10 minutes (held 300 s, was 600: no drill could pass before) | a `drill` job with `["all"]` (docs/night-queue.md), its five `back_s`; `game` and `torn_save` should read 400 to 550 |
 
 ## One fault as a scene: `shut_out`
 

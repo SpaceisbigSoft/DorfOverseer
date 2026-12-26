@@ -125,7 +125,7 @@ PART.update({
 
 # (r1g9) the keeper and a session's end (brain/session_end.py, brain/revive.py)
 PART.update({
-    "g9_all_closed_hold_s": 600,          # this folder's game closed with no Dwarf Fortress left on the PC: no relaunch this long
+    "g9_all_closed_hold_s": 300,          # this folder's game closed with no Dwarf Fortress left on the PC: no relaunch this long (0.118: was 600)
     "g9_signal_hold_s": 3600,             # a console close, logoff or shutdown signal: nothing started or loaded this long
 })
 
