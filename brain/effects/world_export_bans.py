@@ -9,7 +9,7 @@ TITLE = "No sale a noble forbids afterwards"
 
 def crimes(report):
     k = book(at(report, "justice.crimes.kinds"))
-    return None if k is None else k.get("ExportViolation", 0)
+    return None if k is None else sum(n for name, n in k.items() if name == "ExportViolation")     # (the kinds are DF's own names)
 
 
 def kept(report):
