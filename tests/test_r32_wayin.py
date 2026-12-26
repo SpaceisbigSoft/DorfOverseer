@@ -133,6 +133,7 @@ local GATES_MOD = {fort_interior = function() return {what='founding stair', x=3
 _G.reqscript = function(name)
   if name == 'ai-layouts' then return LAYOUTS end
   if name == 'quickfort' then return quickfort end
+  if name == 'ai-hazards' then return {channel_check = function(data) return data, 0, nil end} end      -- (0.114: no channel without it)
   error('unexpected reqscript '..name)
 end
 _G.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end

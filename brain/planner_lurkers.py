@@ -240,14 +240,15 @@ def answer(s: dict, cfg: dict, memory, rows: list, able: list, proposals: list, 
         else party(s, memory, cfg, hit, free, have=len(out))
     # (0.114) the only fit squad went out after him, the fort left without its guard: it goes at those within the walls alone.
     # (where he is unread, a pulse's row: as one within; known outside at the next full report, it is called home)
-    within, held = [x["id"] for x in hit if x.get("inside") is not False][:10], False
-    if len(within) < len(hit) and bares(s, cfg, [*out, *(q["id"] for q in go)]):
+    inner, held = [x["id"] for x in hit if x.get("inside") is not False], False       # (all of them; an order holds ten)
+    within, known = inner[:10], [x["id"] for x in hit if x.get("inside") is True][:10]
+    if len(inner) < len(hit) and bares(s, cfg, [*out, *(q["id"] for q in go)]):
         if within:
             ids = within
-            if bares(s, cfg, out):               # one out after the other thief comes in too: at him within
+            if known and bares(s, cfg, out):     # one out after the other thief comes in too: at him known to be within
                 for q in out.values():
-                    if q.get("hunting") is None and set(_l(q.get("kill_ids"))) - set(within):
-                        proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ids},
+                    if q.get("hunting") is None and set(_l(q.get("kill_ids"))) & {x["id"] for x in hit if x.get("inside") is False}:
+                        proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": known},
                                                   f"{names}: fewer than {cfg.get('guard_min_soldiers', 3)} soldiers are at home: "
                                                   f"{q.get('name') or 'the squad'} leaves the one outside for the one within", 0))
         else:

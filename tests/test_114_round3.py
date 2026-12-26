@@ -41,7 +41,7 @@ def _():
     s = {"date": {"year": 257, "tick": 5000}, "military": {"squads": [q], "soldiers": 10}}
     rows = [{"id": 77, "name": "a", "kind": "kobold", "inside": False}, {"id": 78, "name": "b", "kind": "kobold", "inside": True}]
 
-    def acts(stay):
+    def acts(stay, rows=rows):
         old, L._staying = L._staying, lambda s_, gone: stay
         try:
             ps = []
@@ -51,6 +51,9 @@ def _():
             L._staying = old
     assert [(a["squad_id"], a["kill"]) for a in acts(0)] == [(206, [78])]
     assert acts(5) == [], "a guard is at home: he is chased on"
+    assert acts(0, [rows[0], dict(rows[1], inside=None)]) == [], "not known to be within: no new order on a guess"
+    crowd = [dict(rows[1], id=i) for i in range(70, 81)]
+    assert acts(0, crowd) == [], "eleven within, nobody outside: nothing to leave"
 
 
 @test("a tree refused day after day: the stair is asked for after the first day, not never")
