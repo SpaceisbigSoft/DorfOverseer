@@ -692,9 +692,9 @@ def _():
     r = act(t({"orders": {"performer": 1, "citizenship": 1}}))
     assert r.ok and g["standing_orders_petition_resident_performer"] == 1 and g["standing_orders_petition_citizenship"] == 1
     assert not act(t({"orders": {"performer": 3}})).ok
-    g["standing_orders_petition_resident_scholar"] = 2
+    g["standing_orders_petition_resident_scholar"] = 3          # (0.118) 0, 1 and 2 are DF's own
     r = act(t({"orders": {"performer": 0}}))
-    assert r.ok is False and "not 0 or 1" in r.error and g["standing_orders_petition_resident_performer"] == 1
+    assert r.ok is False and "not 0, 1 or 2" in r.error and g["standing_orders_petition_resident_performer"] == 1
 
 
 PETITION_FAKES = r"""

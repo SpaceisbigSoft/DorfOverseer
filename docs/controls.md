@@ -487,7 +487,8 @@ petitions screen) and, at -50 or lower, shuts the tavern, temples, library and
 guildhalls to visitors (0.105.12; the slider is the one thing besides a
 visitor's killing that shuts the library, item6). (r10) DF's petition standing orders
 themselves are set from it too: the bridge reaches them on Windows by DF's
-own symbol names; citizenship petitions the fort won't take are declined.
+own symbol names; citizenship petitions the fort won't take are declined. (0.118) A fort open to
+visitors, or welcoming, takes performers and scholars in by them; the others ask and weigh each.
 
 ## What a mature fort keeps building, and which petitions it agrees (0.104.161)
 

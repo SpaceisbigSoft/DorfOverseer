@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import planner_openfort as _o
+import planner_petition_code as _pc
 import planner_study as _s
 import planner_taverns as _t
 from planner_core import MULTI_PER_CYCLE
@@ -14,6 +15,14 @@ def _note(s, memory, cfg):
     _t.note(s, memory, cfg)
     _s.note(s, memory.ext["taverns"])
     _o.note(s, memory.ext["taverns"], memory, cfg)
+    said = _pc.note(s, memory, cfg)                     # (0.118) which number DF's petition orders accept by
+    if said:
+        memory.ext["taverns"]["code_said"] = said
+
+
+def _journal(s, memory):
+    said = memory.ext["taverns"].pop("code_said", None)
+    return [{"kind": "petition_code", "text": said}] if said else []
 
 
 def _record(action, reply, memory, now):
@@ -25,7 +34,7 @@ def _record(action, reply, memory, now):
 
 FEATURE = {
     "name": "taverns",
-    "config": {**_t.CONFIG, **_s.CONFIG, **_o.CONFIG},
+    "config": {**_t.CONFIG, **_s.CONFIG, **_o.CONFIG, **_pc.CONFIG},
     "rules": [("needs", _t.door_rule), ("needs", _o.hospital_rule), ("needs", _o.asks_rule), ("needs", _o.rooms_rule),
               ("needs", _o.marked_note), ("works", _s.study_rule), ("works", _t.public_rule), ("filter", _t.private_deep)],
     "classes": {"taverns_doors": "survival", "taverns_public": "expansion", "taverns_drink": "expansion",
@@ -41,4 +50,5 @@ FEATURE = {
     "limit_exempt": ["taverns_doors"],
     "note_cycle": _note,
     "record": _record,
+    "journal": _journal,
 }

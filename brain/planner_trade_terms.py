@@ -137,7 +137,7 @@ def record_trade(action: dict, reply: dict, memory, now: int, cfg: dict | None =
     traded = bool(reply.get("traded"))
     counter = _d(reply.get("counter"))
     if not traded:
-        if reply.get("refused"):
+        if reply.get("refused") and not (reply.get("too_heavy") and not tries):      # (0.118) their carts were full: no word on the price
             refused_at = max([_num(x.get("margin")) or 0 for x in tries] or [m])
             c["m"] = min(cap, next((s for s in STEPS if s > refused_at + 0.05), cap))
             c["refused"] = int(c.get("refused") or 0) + 1
@@ -451,6 +451,8 @@ def goods_wait(s: dict, tr: dict, cfg: dict, memory) -> str:
         since = e["wait_since"] = now
     if here == 0 and coming == 0:
         return "none of the fort's goods are at the depot, and none on the way"
+    if here == 0:                    # (0.118) opened with nothing to pay with, the visit was used up as the goods came in
+        return f"{coming} of the fort's goods are still on their way to the depot, and none is there yet"
     import planner_trade_city as CITY
     if coming > here and now - since < days * TICKS_PER_DAY or CITY.wait(s, cfg, memory, here, coming, now - since):
         return f"{coming} of the fort's goods are still on their way to the depot ({here} there)"

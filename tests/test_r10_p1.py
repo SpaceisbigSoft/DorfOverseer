@@ -41,6 +41,7 @@ except ImportError:
     sys.exit(0)
 
 CFG = PLANNER_CONFIG
+CFG["taverns_petitions_on"] = False      # (0.118) here 1 still reads as accept, 0 as ask: test_118_openfort_petition_code has the rest
 DAY = 1200
 
 # ---- the bridge, on a stub DFHack (as tests/test_bridge_memory.py) ---------------------------------

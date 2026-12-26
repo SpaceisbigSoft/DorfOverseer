@@ -863,7 +863,7 @@ function petition_orders_bind()
         for k, a in pairs(addrs) do I.setAddress(petition_order_name(k), a) end
         for k in pairs(addrs) do
             local okv, v = pcall(function() return df.global[petition_order_name(k)] end)
-            if not okv or (v ~= 0 and v ~= 1) then
+            if not okv or (v ~= 0 and v ~= 1 and v ~= 2) then      -- (0.118) three answers: accept, ask (1), reject
                 for k2 in pairs(addrs) do pcall(I.setAddress, petition_order_name(k2), 0) end
                 why = 'standing order ' .. k .. ' read ' .. tostring(v) .. ' at DF\'s address: unbound, left alone'
                 return

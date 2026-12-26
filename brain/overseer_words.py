@@ -441,7 +441,8 @@ def short(a: dict) -> str:
         return f"put {str(a.get('what') or 'furniture').replace('_', ' ')} in a zone"
     if t == "petition_orders":
         return "answer petitions: " + ", ".join(
-            f"{'accept' if v else 'ask about'} {str(k).replace('_', ' ')}" for k, v in (a.get("orders") or {}).items())
+            f"{'accept' if (k in a['accept'] if isinstance(a.get('accept'), list) else v) else 'ask about'} {str(k).replace('_', ' ')}"
+            for k, v in (a.get("orders") or {}).items())
     if t == "add_posts":
         return "make posts at a location (" + ", ".join(str(k).lower().replace("_", " ") for k in (a.get("posts") or [])) + ")"
     if t == "staff_location":

@@ -60,15 +60,21 @@ function act_trade_deal(a)
     end
     -- (r2 h5) pressed too where no place is known: press() looks for the
     -- Trade label by its word (every fort's guess was retired)
-    if r.ok and not r.waiting and not a.dry_run and a.press == true and (r.calibrated or r.can_search) then
+    local press = r.ok and not r.waiting and not a.dry_run and a.press == true
+    if press and not (r.calibrated or r.can_search) and a.close == true and T.opened_by_ai() then
+        -- (0.118) no place known and the text unreadable: the goods stood ticked and time stood still for minutes
+        r.ok, r.error = false, 'no Trade button known and the screen\'s text can\'t be read: the screen closed'
+        r.closed = T.close_screen().closed
+    elseif press and (r.calibrated or r.can_search) then
         local p = T.press('Trade', txt)
         -- (0.105.113 item10) "we can't carry that": ticked again lighter, pressed again
         if p.too_heavy then r, p = T.press_lighter(r, p, wants, margin, txt, #extra > 0 and extra or nil) end
         r.press = p
         r.answer, r.traded, r.counter, r.closed = p.answer, p.traded, p.counter, p.closed
-        -- not pressed at all (no Trade button found): the AI's screen closed
-        -- (time stands still while it is open), this caravan left to the player
-        if p.rejected and not p.pressed and not p.closed and a.close == true and T.opened_by_ai() then
+        if p.ok == false and r.ok and not p.rejected then r.ok, r.error = false, p.error end     -- (0.118) a gift's or a seize's answer
+        -- not pressed at all (no Trade button found), or (0.118) pressed and nothing came of it: the AI's screen
+        -- closed (time stands still while it is open), this caravan left to the player
+        if not p.traded and not p.closed and a.close == true and T.opened_by_ai() then
             local c = T.close_screen()
             r.closed = c.closed
         end

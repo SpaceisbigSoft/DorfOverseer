@@ -536,8 +536,10 @@ function guard()
         did = 'the depot\'s gate is lost'
     end
     local door = d.door and look_at(d.door)
-    if not door then
-        if d.door and pcall(G().place_piece, 'd', d.door) then did = 'the passage\'s door is placed again' end
+    if not door or door.kind ~= 'Door' then
+        local called, placed = false, nil
+        if d.door then called, placed = pcall(G().place_piece, 'd', d.door) end
+        if called and placed then did = 'the passage\'s door is placed again' end
         -- an open way in: the gates' rules must know it (once: unmapped again at every look, no gate could be armed)
         if not up and not d.joined and not d.unmapped then
             G().GATES.scanned = false
@@ -640,7 +642,7 @@ function next_step(d)
         local left, lost = undug(d)
         if left > 0 then return {step = 'passage', wait = #lost == 0, why = ('%d tile(s) of the passage to dig'):format(left)} end
         local door = d.door and look_at(d.door)
-        if not door then return {step = 'door'} end
+        if not door or door.kind ~= 'Door' then return {step = 'door'} end
         if not door.built then return {step = 'door', wait = true, why = 'its door is not built yet'} end
         local open, marked = plug(d)
         if not open then
@@ -741,7 +743,10 @@ function DO.raise(d, dry)
     G().name_at(d.lever, G().LEVER_NAME)       -- linked: the gates may pull it now
     d.pulled, d.held = now(), true
     save(d)
-    return {ok = G().pull_instant(look_at(d.lever).id) == true}
+    if G().pull_instant(look_at(d.lever).id) == true then return {ok = true} end
+    d.pulled, d.held = nil, nil                -- (0.118) not pulled: asked again, not waited for three days
+    save(d)
+    return {ok = false, error = 'the lever could not be pulled'}
 end
 
 function DO.passage(d, dry)
@@ -765,7 +770,10 @@ function DO.door(d, dry)
     if dry then return {ok = true, dry_run = true} end
     local p = d.passage[2]
     local ok, why = G().place_piece('d', p)
-    if not ok and not look_at(p) then return {ok = false, error = 'the passage\'s door could not be placed: ' .. tostring(why)} end
+    local there = look_at(p)
+    if not ok and not (there and there.kind == 'Door') then       -- (0.118) something else on its tile is no door
+        return {ok = false, error = 'the passage\'s door could not be placed: ' .. tostring(why)}
+    end
     d.door = {x = p.x, y = p.y, z = p.z}
     save(d)
     return {ok = true}
