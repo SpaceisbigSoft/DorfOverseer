@@ -52,7 +52,7 @@ python "$slot\brain\scenario_bench.py" run --scenario found --slot-dir $slot --g
 
 It passes when stairs, still and kitchen, a depot, goods and beds came no later than in forts A, B, C and F, nobody went hungry, thirsty or away
 while they were under ten, and one died at most; a fail names each goal missed with its day. Other ground: give it a save made by hand right after the
-embark. Without a game: `python tools\first_years.py --state <first report> --base <older checkout>`.
+embark ([embark-saves-0118.md](embark-saves-0118.md)). Without a game: `python tools\first_years.py --state <first report> --base <older checkout>`.
 
 The same year as one of the six fort types (0.115): the untouched embark has no type at all, and so had the first `found` of 25 December. Set
 `$env:DFAI_BENCH_PRESET='Monastery'` (or `Garden fort`, `Merchant city`, `Hermit hold`, `Deep mine`, `War-hold`) before the command above; it works for
@@ -164,6 +164,8 @@ So the second long game, 120 days: B with preset Monastery (guests, grandeur, vo
 | Spare arms melted for lack of bars (worn ones: seen in game 3), rivals at the benches, refusals under 1.5% | the arms: a copy of A, not B (below); the rest `long`, the morning page's "ordered, never happened" |
 | Guest rooms a resident takes, a quester refused, a vampire among the guests (0.112) | `long`, preset Monastery: the morning page's package 4.4, "guest rooms a resident holds" over 0 |
 | Who died for want of care, and why (0.112, `wounded.lost`) | any night with a fight |
+| (0.118) A land where nothing grows (`barren_on`, `barren_herd_on`, on): depot and goods early, a year's food bought from the one caravan, the grazers butchered. Good: `trade_deal` with food and drink at its head, nobody `starving`, `slaughter_one` with `starving` answered ok | `found` on a glacier or bare rock made by hand ([embark-saves-0118.md](embark-saves-0118.md), the fourth) |
+| (0.118) The gallery to the cavern lake looked for over the frames (`GALLERY_HUNT_ON`, lua/ai-builder-wells.lua; it reads only) and a slope's foot as its roof. Good: `place_well` `cavern` says `searching`, then ok or a whole "no", never "ran out of time" for the gallery; perf.jsonl `hunts.gallery` | `found` as War-hold |
 | (0.112) A stair through a glacier's ice; a stair of 1-3 levels over an aquifer under the whole embark | found a fort there by hand and let it run a season |
 | (0.114) Bolts: does DF leave metal on the reserve once `gear_bolts_sort` has put it there, and does `needs.bone_units` fall by one a lot of bone bolts (0.117: an order of 10 to 20 now goes through in one; `needs.bones` must not fall under 5 by it)? Journal `bolts_season` (shot at the range, made, `metal_at_range_most`, `bow_gain`), once a season | `long`, fort B, 90 days or more; sound: at most one `gear_bolts_sort` a lot of metal, `military.squads[].ammo.train_metal` 0 a day after it |
 | (0.113) Friends' stays in the tavern's corner and in the whole hall, `friends.stays`; free time by group; a captain relieved | `long`, fort B, 60 days: journal `friends`, once a week; decision `captain_relief` |

@@ -425,6 +425,8 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.112) `tools/ruler_pairs.py` | Does the live ruler earn its keep? (package 10.3) Pairs of runs from one save, judged by someone who is not told what they are |
 | (0.112) `brain/features/f_dryland.py` | (0.112 4.9) A land without open water (brain/planner_dryland.py) |
 | (0.112) `brain/planner_dryland.py` | (0.112 4.9) A land without open water. All six forts so far had a pond or a river, so the wells' rules wait for the injured or the parched before they dig in haste, and a cavern nobody has found is opened only when the drink is down to ... |
+| (0.118) `brain/planner_barren.py`, `f_barren`; `tests/test_118_ground_barren.py` | a land where nothing grows (glacier, bare rock): what is held back for want of food there no longer waits for farms; the depot, the goods, a year's food from the caravan, the grazers to the butcher (`slaughter_one` `starving`) |
+| (0.118) `tools/ground_years.py` | a first year on each made-up land of `tests/embark_world.py`: the planner and the bridge's own Lua together, what the land says no to, what is waited for in vain, what the fort would die of; [embark-saves-0118.md](embark-saves-0118.md): the owner's three saves by hand |
 | (0.112) `lua/ai-waterworks-pump.lua` | ai-waterworks-pump (0.112, 8.3): the pump stack's plan, and its emergency stop |
 | (0.112) `brain/planner_breath_post.py` | (0.112) No squad waits at a choke for a beast no melee may face |
 | (0.112) `lua/ai-stair-plug.lua` | ai-stair-plug (0.112): the way up out of a cavern under one of the AI's own wells walled inside our own rock |
