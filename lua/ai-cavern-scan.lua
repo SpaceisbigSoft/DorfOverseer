@@ -14,6 +14,9 @@
 --   * the rest of the hidden blocks in slices (lua/ai-slices.lua), a whole
 --     pass every few reports; the first pass for a map (or after a cavern is
 --     found) is walked whole, as before.
+-- (0.114) fort_groups: the walk groups the "open" test may go by. One dwarf lost
+-- on a sealed cavern's floor made his ground the fort's, and Cavern1 read open
+-- (game 4, 28 Galena 257: a messenger climbed down, every way shut or none).
 -- Pure reads; nothing is changed in the game.
 --@module = true
 
@@ -84,6 +87,74 @@ function state_for(key, rows)
         end
     end
     return st
+end
+
+-- == Whose ground is the fort's? (0.114) ==
+
+-- A building that shows somebody lives there: anything but a locked door, hatch or the like (that is the barrier itself)
+local function shows_fort(b)
+    local ok, locked = pcall(function() return b.door_flags.forbidden end)
+    return not (ok and locked == true)
+end
+
+-- Is a building of the fort's in one of these walk groups? Marks them false in `cand`.
+local function drop_built(cand)
+    for _, b in ipairs(df.global.world.buildings.all) do
+        local g = dfhack.maps.getWalkableGroup({x = b.centerx, y = b.centery, z = b.z})
+        if cand[g] and shows_fort(b) then cand[g] = nil end
+        if next(cand) == nil then return end
+    end
+end
+
+-- fort_groups(cits, groups, gids) -> groups', lost
+--   cits: the citizens' {x, y, z}; groups: the walk groups they stand in; gids: {[global feature] = a cavern's name}.
+--   groups' leaves out a group only when ALL of this is sure: everybody in it stands on a cavern's own tiles, it is
+--   neither the fort's inside (ai-gates fort_interior) nor where most citizens are, and nothing of the fort's is
+--   built in it. So the cavern reads as it would had they never gone down. Any doubt, any error: groups as they came
+--   (a cavern too many read open costs a look; one too few costs the fort).
+--   lost: {[cavern's name] = how many citizens stand in the groups left out}, nil for none.
+function fort_groups(cits, groups, gids)
+    local ok, kept, lost = pcall(function()
+        local cand, n, by = {}, {}, {}
+        local bad = {}
+        for _, p in ipairs(cits) do
+            local g = dfhack.maps.getWalkableGroup({x = p.x, y = p.y, z = p.z})
+            if g and g ~= 0 then
+                n[g] = (n[g] or 0) + 1
+                local name
+                local des = dfhack.maps.getTileFlags(p.x, p.y, p.z)
+                if des and (des.feature_global or des.feature_local) then
+                    local block = dfhack.maps.getTileBlock(p.x, p.y, p.z)
+                    name = block and gids[block.global_feature]
+                end
+                if name then
+                    cand[g] = true
+                    by[g] = by[g] or {}
+                    by[g][name] = (by[g][name] or 0) + 1
+                else
+                    bad[g] = true
+                end
+            end
+        end
+        for g in pairs(bad) do cand[g] = nil end
+        if next(cand) == nil then return groups end
+        local most = 0
+        for _, k in pairs(n) do most = math.max(most, k) end
+        for g, k in pairs(n) do if k == most then cand[g] = nil end end     -- (a tie: both are kept)
+        if next(cand) == nil then return groups end
+        if reqscript('ai-cavern-ways').switch('lost') ~= true then return groups end
+        local inside = reqscript('ai-gates').fort_interior()
+        if not (inside and type(inside.group) == 'number' and inside.group ~= 0) then return groups end
+        cand[inside.group] = nil
+        if next(cand) ~= nil then drop_built(cand) end
+        if next(cand) == nil then return groups end
+        local out, who = {}, {}
+        for g, v in pairs(groups) do if not cand[g] then out[g] = v end end
+        for g in pairs(cand) do for name, k in pairs(by[g]) do who[name] = (who[name] or 0) + k end end
+        return out, who
+    end)
+    if ok and kept then return kept, lost end
+    return groups, nil
 end
 
 -- scan(rows, groups, positions, key, now) -> {[name] = {seen, open, open_at}}

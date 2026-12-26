@@ -204,7 +204,7 @@ def _():
     W.switches_rule(s, OFF, p)
     assert p[0].action == {"type": "caverns_switches", "feet": False, "breach": False, "resite": False,
                            "sealed": False, "cages": False, "open": False, "apart": False, "plug": False, "plugwells": False,
-                           "cut": False, "cutlids": False, "lids": False}, p
+                           "cut": False, "cutlids": False, "lids": False, "lost": False}, p
     assert all(k.startswith("caverns_") for k in FEATURE["config"]) and FEATURE["name"] == "caverns"
     assert "feet" in planner_wellsafe.WELL_SAFETY_TODO
 
