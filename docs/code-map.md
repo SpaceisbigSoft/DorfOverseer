@@ -365,7 +365,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.111) `brain/scenario_defence.py` | (0.111) The refuge and the second line played for the first time (merged into scenario_defs, as scenario_beast is) |
 | (0.111) `brain/scenario_works.py` | (0.111, package 8.1) The works bench: a water or magma work on a copy of a save, from its plan to its end, and a leak forced while its gate stands open (the game's side |
 | (0.111) `brain/setup_check.py` | (0.111, 10.5) Is everything in place? What is still missing, in plain words, one thing to do after the other |
-| (0.115) `lua/ai-bridge-safe.lua` | ai-bridge-safe (0.115): a bridge from the pull until it has moved: a dwarf's waiting pull looked at again, who stands on it; the look before every pull is `bridge_pull_hold` in ai-gates-watch |
+| (0.115) `lua/ai-span-safe.lua` | ai-span-safe (0.115): a bridge from the pull until it has moved: a dwarf's waiting pull looked at again, who stands on it; the look before every pull is `bridge_pull_hold` in ai-gates-watch |
 | (0.111) `lua/ai-gate-race.lua` | ai-gate-race (0.111): a gate about to be shut while some of the fort's own run for it ahead of the enemy |
 | (0.111) `lua/ai-lurkers.lua` | ai-lurkers (0.111): who hides among the dwarves, or creeps up to them |
 | (0.111) `lua/ai-scenario-works.lua` | ai-scenario-works (0.111, package 8.1): the works bench |

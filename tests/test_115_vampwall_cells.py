@@ -264,10 +264,10 @@ def _():
         dfhack = {units = {getCitizens = function() return {{id = 9, pos = {x = 5}}, {id = 2, pos = {x = 5}}, {id = 3, pos = {x = 1}}} end}}}, {__index = _G})
         return assert(load((...) .. ' return citizens_outside()', 'g', 't', e))()""", fn)
     assert n == 1, n
-    fn = re.search(r"\nlocal function report_citizens\(\.\.\.\).*?\nend\n", src("ai-health.lua"), re.S).group(0)
+    fn = re.search(r"\nlocal function report_citizens\(\.\.\.\).*?\nlocal function patients\(\.\.\.\).*?\nend\n", src("ai-health.lua"), re.S).group(0)
     n = LuaRuntime().execute("""local e = setmetatable({U = {report_citizens = function() return {{id = 9}, {id = 2}} end},
         reqscript = function() return {walled_ids = function() return {[9] = true} end} end}, {__index = _G})
-        return assert(load((...) .. ' return #report_citizens()', 'h', 't', e))()""", fn)
+        return assert(load((...) .. ' return #patients()', 'h', 't', e))()""", fn)
     assert n == 1
     fn = re.search(r"\nlocal WALLED, WALLED_AT.*?\nlocal function in_squad", src("ai-labor.lua"), re.S).group(0).replace("local function in_squad", "")
     n = LuaRuntime().execute("""local e = setmetatable({df = {global = {cur_year_tick = 5}}, dfhack = {units = {isChild = function() return false end, isBaby = function() return false end}},

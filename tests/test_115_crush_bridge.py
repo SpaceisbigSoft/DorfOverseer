@@ -65,10 +65,10 @@ WORLD = LUA.eval(r"""function(E, G, safe_src, still_src)
         error('no ' .. n)
     end
     for _, k in ipairs({'FOLLOW', 'DONE', 'TIMER'}) do rawset(S, k, false) end
-    assert(load(safe_src, 'ai-bridge-safe', 't', S))()
+    assert(load(safe_src, 'ai-span-safe', 't', S))()
     W.S = S
     local old = E.reqscript
-    E.reqscript = function(n) if n == 'ai-bridge-safe' then return S end return old(n) end
+    E.reqscript = function(n) if n == 'ai-span-safe' then return S end return old(n) end
     -- one tick: the units walk their paths, the timers run, the bridge moves
     function W.step(pace)
         W.t = W.t + 1
@@ -114,7 +114,7 @@ def world(raised=False):
     own = own[:own.index("\nend\n") + 5]
     LUA.execute("function __in(s, e) return assert(load(s, 'pull', 't', e))() end")
     LUA.globals()["__in"](own, E)
-    p = LUADIR / "ai-bridge-safe.lua"
+    p = LUADIR / "ai-span-safe.lua"
     safe = p.read_text(encoding="utf-8") if p.exists() else ""
     safe = re.sub(r"^(FOLLOW|DONE|TIMER) = \1 or ", r"\1 = ", safe, flags=re.M)
     doors = (LUADIR / "ai-util-doors.lua").read_text(encoding="utf-8")
@@ -264,7 +264,7 @@ def _():
             seen.append(p.name)
             before = s[max(0, m.start() - 1500):m.start()]
             assert "bridge_pull_hold(" in before, f"{p.name}: a pull that doesn't ask"
-        assert p.name == "ai-bridge-safe.lua" or "setTriggerState(" not in s, p.name
+        assert p.name == "ai-span-safe.lua" or "setTriggerState(" not in s, p.name
         assert p.name == "ai-util-doors.lua" or not re.search(r"gate_flags\.(raised|raising|lowering)\s*=[^=]", s), p.name
     assert sorted(set(seen)) == ["ai-builder-cistern-status.lua", "ai-gates-watch.lua", "ai-military-duty.lua", "ai-stuck.lua"], seen
 

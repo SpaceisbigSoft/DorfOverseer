@@ -405,9 +405,9 @@ function bridge_pull_hold(lever_id)
     return false
 end
 
--- (0.115) A pull was made or asked for: its bridge is looked at until it has moved (ai-bridge-safe).
+-- (0.115) A pull was made or asked for: its bridge is looked at until it has moved (ai-span-safe).
 function bridge_pull_sent(lever_id)
-    pcall(function() if #lever_bridges(lever_id) > 0 then reqscript('ai-bridge-safe').follow(lever_id) end end)
+    pcall(function() if #lever_bridges(lever_id) > 0 then reqscript('ai-span-safe').follow(lever_id) end end)
 end
 
 -- (0.105.23, 14.1 step 4a) A lever pulled at once (DFHack's `lever pull

@@ -167,7 +167,7 @@ def _():
     env = {**os.environ, "LOCALAPPDATA": str(TMP / "local"), "HOME": str(TMP / "home")}
 
     def go():
-        r = subprocess.run([SHELL, "-NoProfile", "-Command", ask], capture_output=True, text=True, errors="replace", timeout=120, env=env)
+        r = subprocess.run([SHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ask], capture_output=True, text=True, errors="replace", timeout=120, env=env)
         assert not r.stderr.strip(), r.stderr
         return r.stdout
     assert "R=A B" in go(), "no brain in that folder: an older version"
