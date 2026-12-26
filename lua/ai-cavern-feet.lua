@@ -15,7 +15,9 @@
 --   * open AIR beside the stair (the well's own drop to its lake runs right
 --     past it) can't be walled without closing the well: only a flier comes
 --     that way, and the locked hatch over the stair faces it as the shaft's
---     hatch does (`air`; the stair counts shut only with that hatch locked);
+--     hatch does (`air`). (0.113) Whether it holds from below nobody has seen
+--     (ai-cavern-lids): such a stair counts shut only by a wall, or with the
+--     hatch locked and its well's top step floored over (ai-stair-cut);
 --   * the last gap is walled only once all the others stand and nobody is
 --     in the caverns; its job is held while its builder or anyone else is on
 --     the cavern side;
@@ -26,7 +28,8 @@
 --
 --   sources(data)            the stairs: {key, kind, project_id, cells, hatch, own}
 --   look(src)                {tiles, todo, planned, blocked, air, dug, done, why}
---   capped(x, y, z, data)    the tile is a step of a stair whose hatch is built and locked
+--   capped(x, y, z, data)    the tile is a step of a stair no beast comes up: walled, or its hatch locked and that enough
+--   locked(x, y, z, data)    ...of a stair nobody of ours walks up: walled, or its hatch built and locked
 --   due(data)                the first stair with something to do, or nil and why
 --   step(data, dry_run)      one step ({stage, ...} or nil)
 --   watch(data)              the job holds and the time limit (each 50 ticks)
@@ -119,7 +122,7 @@ function sources(data)
                 local o2 = {}
                 for k in pairs(own) do o2[k] = true end
                 local h = type(l.hatch) == 'table' and int(l.hatch.x) and not l.hatch.fails and l.hatch or nil
-                add({kind = 'well', project_id = p.id, cells = cells_of(l.cells), hatch = h, own = o2, drop = drop})
+                add({kind = 'well', project_id = p.id, cells = cells_of(l.cells), hatch = h, own = o2, drop = drop, p = p})
             end
         end
     end
@@ -235,17 +238,24 @@ local function left_below(src)
     return false
 end
 
-function capped(x, y, z, data)
+-- (0.113) its hatch locked, and more than that: no beast can get at it from below, or our floor lies over the well's stairs above
+local function lid_holds(src)
+    return hatch_shut(src) and (reqscript('ai-cavern-lids').holds(src.hatch, B().tile_info) or cut('floored', src.p) == true)
+end
+
+local function step_of(x, y, z, data, shut)
     for _, src in ipairs(sources(data)) do
         for _, c in ipairs(src.cells) do
             if c.x == x and c.y == y and c.z == z then
                 local s = plug('find', src.project_id, src.cells)
-                return hatch_shut(src) or s ~= nil and plug('built', s) == true
+                return shut(src) or s ~= nil and plug('built', s) == true
             end
         end
     end
     return false
 end
+function capped(x, y, z, data) return step_of(x, y, z, data, lid_holds) end
+function locked(x, y, z, data) return step_of(x, y, z, data, hatch_shut) end
 
 -- == Who and what is about ==
 
@@ -575,12 +585,14 @@ function report(data)
         local what, why, r = due_of(src, d, t)
         local o = d.open[src.key]
         local shut, lost = hatch_shut(src), nil
+        local lid = r.done == true and r.air > 0 and lid_holds(src)
         if shut and not d.locked[src.key] then d.locked[src.key], seen = true, true end
         if d.locked[src.key] and src.hatch and not W().building_on(src.hatch.x, src.hatch.y, src.hatch.z) then lost = true end
         out[#out + 1] = {x = src.foot.x, y = src.foot.y, z = src.foot.z, kind = src.kind, project_id = src.project_id,
                          hatch_lost = lost,
-                         closed = r.plugged == true or r.done == true and (r.air == 0 or hatch_shut(src)), walls_left = r.plugged and 0 or #r.todo + #r.planned, blocked = r.blocked[1], air = r.air > 0 and r.air or nil,
-                         due = what, why = (not r.done) and why or (r.air > 0 and not hatch_shut(src) and 'its hatch is not locked (open air beside the stair)') or nil,
+                         closed = r.plugged == true or r.done == true and (r.air == 0 or lid), walls_left = r.plugged and 0 or #r.todo + #r.planned, blocked = r.blocked[1], air = r.air > 0 and r.air or nil,
+                         due = what, why = (not r.done) and why or (r.air > 0 and not shut and 'its hatch is not locked (open air beside the stair)')
+                             or (r.done and r.air > 0 and not lid and not r.plugged and 'open air beside the stair: ' .. reqscript('ai-cavern-lids').WHY) or nil,
                          open = type(o) == 'table' and o.since and true or nil}
     end
     if seen then save_book(d) end

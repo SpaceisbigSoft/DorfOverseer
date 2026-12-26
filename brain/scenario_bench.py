@@ -89,6 +89,7 @@ import scenario_orders  # noqa: E402
 import scenario_works  # noqa: E402
 import scenario_rules  # noqa: E402
 import scenario_ruler  # noqa: E402
+import scenario_hatch  # noqa: E402
 import scenario_scenes  # noqa: E402
 import scenario_slot  # noqa: E402
 import scenario_switches  # noqa: E402
@@ -1109,7 +1110,7 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
     if names:
         if names == ["all"]:
             names = [n for n in SCENARIOS if (not scenario_ruler.spends(n) or getattr(a, "spend_tokens", False))
-                     and not any(m.grouped(n) for m in (scenario_firsts, scenario_orders, scenario_dangers, scenario_scenes, scenario_works))]      # (they need saves of their own)
+                     and not any(m.grouped(n) for m in (scenario_firsts, scenario_orders, scenario_hatch, scenario_dangers, scenario_scenes, scenario_works))]      # (they need saves of their own)
         bad = [n for n in names if n not in SCENARIOS]
         if bad:
             say(f"no scenario {', '.join(bad)}; there are: {', '.join(SCENARIOS)}, or all")

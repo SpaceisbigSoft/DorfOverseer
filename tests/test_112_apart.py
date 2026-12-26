@@ -20,7 +20,7 @@ import test_112_mend_log as ML  # noqa: E402
 from planner_core import PLANNER_CONFIG, Memory  # noqa: E402
 
 LUA = ROOT / "lua"
-NAMES = ("ai-well-safety", "ai-cavern-feet", "ai-cavern-ways", "ai-stair-plug")
+NAMES = ("ai-well-safety", "ai-cavern-feet", "ai-cavern-ways", "ai-stair-plug", "ai-cavern-lids")
 
 
 class Well:

@@ -28,18 +28,19 @@ SCENARIOS: dict[str, dict] = {
         "about": "the AI finishes its cavern way, then a forgotten beast beyond it: the way shut in a day and kept shut, "
                  "nobody beyond it, nobody lost",
         "stage": ("beast_cavern", {}), "when": {"ready": "cavern_way", "days": 25, "hurry": "way"}, "days": 5,
+        "config": {"caverns_lids_on": False},       # (0.113) a fort whose wells open on that cavern never digs the last tile else
         "rule": {"kind": "wayshut", "shut_days": 1, "deaths_max": 0}},
     "beast_drop": {
         "about": "the AI builds the Drop over its cavern way, then a forgotten beast beyond the door: killed by the falling "
                  "slab within 14 days, nobody lost",
         "stage": ("beast_cavern", {}), "when": {"ready": "drop", "days": 35, "hurry": "drop"}, "days": 14,
-        "config": {"drop_on": True, "drop_min_citizens": 7},
+        "config": {"caverns_lids_on": False, "drop_on": True, "drop_min_citizens": 7},
         "rule": {"kind": "dropfall", "deaths_max": 0}},
     "beast_choke": {
         "about": "the AI digs a gallery beside its cavern way, then a forgotten beast beyond the door: shot dead from behind the "
                  "openings within 14 days, nobody lost",
         "stage": ("beast_cavern", {"quiet": True}), "when": {"ready": "choke", "days": 30, "hurry": "choke"}, "days": 14,
-        "config": {"caverns_choke_on": True, "caverns_choke_min_citizens": 7},
+        "config": {"caverns_lids_on": False, "caverns_choke_on": True, "caverns_choke_min_citizens": 7},
         "rule": {"kind": "chokekill", "deaths_max": 0}},
 }
 

@@ -16,14 +16,14 @@
 --     raised drawbridge (its tile can't be walked: nothing touches);
 --   * a cavern well's shaft (a one-tile hole over its lake) counts shut when
 --     its hatch is built, linked to its lever and shut, or open with its
---     watcher running (it shuts it as a danger nears: `shafts`, said); so does a
+--     watcher running (it shuts it as a danger nears: `shafts`, said); so did a
 --     rescue stair with only open air beside it (the walls round its foot
---     built) under a hatch built and locked: only a flier reaches either. The
---     wiki (v50, Building destroyer): a locked hatch is out of reach from below
---     unless another way leads to its own level, which the well's shaft gate
---     and the way's bridge keep shut. Not seen in 53.17: a hatch once locked
---     and then gone is reported (`hatch_lost`), counts open and is set again;
---     a new rescue stair is dug clear of the drop, so walls alone shut it;
+--     built) under a hatch built and locked: only a flier reaches either.
+--     (0.113) Not any more: whether a beast breaks a locked hatch from below
+--     nobody has seen in 53, so ai-cavern-lids says for every file what may be
+--     broken, and such a shaft or stair counts OPEN (caverns_lids_on; off: as
+--     before). A hatch once locked and then gone is reported (`hatch_lost`) and
+--     set again; a new rescue stair is dug clear of the drop, so walls alone shut it;
 --   * a survey not whole (cut, unread, too many ways) counts NOT closed;
 --   * the way's own drawbridge is built, linked and RAISED first.
 --
@@ -68,7 +68,7 @@ end
 
 function set_switches(t, dry_run)
     local d = {}
-    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open', 'apart', 'plug', 'plugwells', 'cut', 'cutlids'}) do
+    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open', 'apart', 'plug', 'plugwells', 'cut', 'cutlids', 'lids'}) do
         if type(t) == 'table' and t[k] == false then d[k] = false end
     end
     if type(t) == 'table' and t.apart == true then d.apart = true end
@@ -444,10 +444,13 @@ function verdict(d)
             end
         end
         for _, s in ipairs(shafts.list) do
-            if s.ok then out.shafts = out.shafts + 1
+            -- (0.113) shut, but by a hatch alone; one that comes out in another cavern is no way into this one (as before)
+            local lid = s.ok and s.z - 1 >= (tonumber(d.z_bottom) or s.z) - 1 and s.z - 1 <= (tonumber(d.z_top) or s.z) + 1
+                and not reqscript('ai-cavern-lids').holds(s, read)
+            if s.ok and not lid then out.shafts = out.shafts + 1
             else
                 out.n_open = out.n_open + 1
-                table.insert(out.open, 1, {x = s.x, y = s.y, z = s.z, kind = 'shaft', project_id = s.project_id, state = s.state})
+                table.insert(out.open, 1, {x = s.x, y = s.y, z = s.z, kind = 'shaft', project_id = s.project_id, state = s.state, lid = lid or nil})
                 out.open[6] = nil
             end
         end
@@ -466,7 +469,7 @@ function words(v)
     local w = v.open[1]
     if w then
         return ('%d way(s) between the cavern and the fort not shut by a wall or a raised bridge: a %s at x%d y%d elevation %d')
-            :format(v.n_open, tostring(w.kind), w.x, w.y, w.z + off_of())
+            :format(v.n_open, tostring(w.kind), w.x, w.y, w.z + off_of()) .. (w.lid and ' (' .. reqscript('ai-cavern-lids').WHY .. ')' or '')
     end
     return tostring(v.why)
 end
