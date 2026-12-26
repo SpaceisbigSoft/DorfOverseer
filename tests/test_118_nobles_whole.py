@@ -223,7 +223,7 @@ def _():
     assert MD.recipes_for(m) == [("mechanisms", "INORGANIC:GRANITE")]
 
 
-@test("a people the messenger has met trades already (open_trade: six of six refused): it is asked for more, not for that")
+@test("a people the messenger has met trades already (open_trade: four of four refused): it is asked for more, not for that")
 def _():
     s = {"date": {"year": 251, "tick": 0}, "missions": {}, "world": {}}
     rows = [{"id": 909, "owner_civ": 276, "relation": "Peace", "type": "Town", "dist": 20}]

@@ -164,7 +164,7 @@ def errand(s: dict, memory, cfg, rows: list, refused, peace_ok: bool, traders: d
     from planner_errands import TRADING_SITES
     from planner_trade_terms import _shut
     shut = _shut(s, memory)                       # (0.117) a fort that doesn't trade asks nobody to
-    # (0.118) "Make contact" is DF's own row for OpenTrade: a people met trades already (open_trade, 25 and 26 Dec: all six
+    # (0.118) "Make contact" is DF's own row for OpenTrade: a people met trades already (open_trade, the Hermit hold of 26 Dec: all four
     # runs "already trading"). Such a people is asked for more at once, not first for what it gave
     from planner_contact import contact_book
     met = {str(_d(e).get("c")): e.get("t") for e in contact_book(memory)["sites"].values() if _d(e).get("st") == "made" and _d(e).get("c") is not None}
