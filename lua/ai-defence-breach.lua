@@ -28,6 +28,7 @@ APART = 5                     -- tiles from every known way in: another one
 MEND_MAX = 8                  -- tiles walled; a wider hole is the gates' rules' (a line further in)
 MEND_TRIES = 4
 CUTS_MAX = 40
+LATE_MAX = 7                  -- so often placed anew and nobody built it: the gates' rules have the hole
 LATE = 1200                   -- a wall placed so long ago and not built: taken off and placed again, a fresh job
 SOON = 300                    -- ...and after another tile they cut is through (d.at: the tiles under their picks; d.due)
 
@@ -81,8 +82,35 @@ function GAME.ways()
     end
     return {spots = out}
 end
+-- how a way in stands: 'open', 'shut' (by us, and ours to open again), 'held' (a piece of it is shut and not ours to
+-- open: the player's, the cavern seal's, or a bridge no lever works). Its own pieces: one open lets a dwarf through;
+-- the gatehouse's outer ones each stand in the way
+function GAME.gate_of(e)
+    local g = G()
+    local booked, mine = g.GATES.closed ~= nil and g.GATES.closed[e.id] == true, type(g.GATES.mine) == 'table' and g.GATES.mine or {}
+    local function piece(p)
+        local b = not p.well_shaft and df.building.find(p.id)
+        local shut = b and g.piece_shut(p, b)
+        if not b or shut == false then return 'open' end
+        if shut == nil then return 'held' end                                -- (not read: never taken as a way out)
+        local ours = mine[p.id] or booked and g.ai_piece(e, p)
+        return ours and (p.kind ~= 'bridge' or p.lever_id) and 'shut' or 'held'
+    end
+    local best
+    for _, p in ipairs(e.equipment or {}) do
+        local s = piece(p)
+        if s == 'open' or not best or best == 'held' then best = s end
+    end
+    for _, p in ipairs(e.outer or {}) do
+        local s = piece(p)
+        if s == 'held' or s == 'shut' and best ~= 'held' then best = s end
+    end
+    if booked and best ~= 'held' then best = 'shut' end                    -- (booked as shut: open only when the watcher says so)
+    if best == 'shut' and g.sealed_entrance(e) then best = 'held' end
+    return best or 'open'
+end
 -- with these tiles walled, can the citizens still get out to open ground? 'open', 'shut' (by a gate that is shut
--- now), or nil: no other way
+-- now and ours to open), 'held' (only by one that is not ours to open), or nil: no other way
 function GAME.way_out(tiles)
     local g, blocked = G(), {}
     for _, p in ipairs(tiles) do blocked[g.key(p.x, p.y, p.z)] = true end
@@ -94,31 +122,41 @@ function GAME.way_out(tiles)
     for _, o in ipairs(openings or {}) do
         if o.kind == 'surface' then
             local x, y, z = g.unkey(o.inside)
-            local shut = false
+            local s = 'open'
             for _, e in ipairs(g.GATES.entrances or {}) do
-                if g.GATES.closed and g.GATES.closed[e.id] and math.abs(e.z - z) <= 1
-                        and math.max(math.abs(e.x - x), math.abs(e.y - y)) <= 3 then shut = true end
+                if e.kind ~= 'cavern' and math.abs(e.z - z) <= 1 and math.max(math.abs(e.x - x), math.abs(e.y - y)) <= 3 then
+                    local now_ = GAME.gate_of(e)
+                    if now_ == 'held' or now_ == 'shut' and s == 'open' then s = now_ end
+                end
             end
-            if not shut then return 'open' end
-            best = 'shut'
+            if s == 'open' then return 'open' end
+            best = best == 'shut' and 'shut' or s
         end
     end
     return best
 end
 function GAME.map() G().scan(GAME.tick()) end
 function GAME.say(text) pcall(function() dfhack.gui.showAnnouncement('AI Overseer: ' .. text, COLOR_LIGHTRED, true) end) end
-function GAME.wall(p, strong)
-    return (reqscript('ai-builder').qf_try('build', {{x = 0, y = 0, text = strong and 'CW' or 'Cw'}}, p.z, p.x, p.y, false, 1, false))
+local function construction_at(p)
+    local b = try(dfhack.buildings.findAtTile, xyz2pos(p.x, p.y, p.z))
+    if b and try(function() return df.building_type[b:getType()] end) == 'Construction' then return b end
 end
-function GAME.standing(p)        -- 'built', 'planned' or nil
+function GAME.wall(p, strong)    -- (p.b: the building placed here by us; only such a one is ever hurried or taken off)
+    local ok = reqscript('ai-builder').qf_try('build', {{x = 0, y = 0, text = strong and 'CW' or 'Cw'}}, p.z, p.x, p.y, false, 1, false)
+    local b = ok and construction_at(p)
+    p.b = b and b.id or nil
+    return ok
+end
+function GAME.standing(p)        -- 'built', 'planned' (a wall, ours or not) or nil (a floor or stair planned there is no wall)
     local t = try(function() return reqscript('ai-builder').tile_info(p.x, p.y, p.z) end)
     if t and t.shape == 'WALL' then return 'built' end
-    local b = try(dfhack.buildings.findAtTile, xyz2pos(p.x, p.y, p.z))
-    if b and try(function() return df.building_type[b:getType()] end) == 'Construction' then return 'planned' end
+    local b = construction_at(p)
+    local kind = b and try(function() return df.construction_type[b:getSubtype()] end)
+    if b and (p.b and b.id == p.b or kind == 'Wall' or kind == 'ReinforcedWall') then return 'planned' end
 end
-local function planned_at(p)     -- the unbuilt wall there and its job
-    local b = try(dfhack.buildings.findAtTile, xyz2pos(p.x, p.y, p.z))
-    if not b or try(function() return df.building_type[b:getType()] end) ~= 'Construction' then return nil end
+local function planned_at(p)     -- our unbuilt wall there and its job
+    local b = construction_at(p)
+    if not b or not p.b or b.id ~= p.b then return nil end
     for _, j in ipairs(b.jobs) do
         if df.job_type[j.job_type] == 'ConstructBuilding' then return b, j end
     end
@@ -135,7 +173,8 @@ function GAME.first(tiles)
     local jobs, why = {}, nil
     for _, p in ipairs(tiles) do
         local b, j = planned_at(p)
-        if b and not j then why = 'no job'
+        if not b and construction_at(p) then why = 'somebody else plans something there'
+        elseif b and not j then why = 'no job'
         elseif j then
             local by = try(dfhack.job.getWorker, j)
             if j.flags.suspend and not by then j.flags.suspend = false; why = why or 'suspended' end
@@ -155,6 +194,7 @@ function GAME.bars()
     return n
 end
 BARS_KEEP = 30
+HELD = 'the fort\'s other gate is shut and not the AI\'s to open'
 
 local function near(a, list)
     for _, k in ipairs(list or {}) do
@@ -169,6 +209,20 @@ local function closed(d)
     GAME.map()
 end
 
+local function unwalled(tiles)   -- is there one with no wall on it, planned or built?
+    for _, p in ipairs(tiles) do if not GAME.standing(p) then return true end end
+    return false
+end
+
+-- the hole left to the gates' rules, a way in like any other: what we planned there comes off, but one in a dwarf's hands
+local function hand_over(d)
+    for _, p in ipairs(d.open.tiles) do
+        if GAME.standing(p) == 'planned' and not GAME.building(p) then GAME.take_off(p) end
+    end
+    d.open, d.known = nil, nil
+    GAME.save(d)
+end
+
 -- (0.113) the walls of a hole being closed, seen to in the game itself: the brain's looks stood 1,300 ticks apart, and
 -- three answers of "being built" put its next one off by days
 function hurry(d)
@@ -178,26 +232,36 @@ function hurry(d)
     if #left == 0 then closed(d) return end
     if GAME.halted() then return end
     if t - o.placed >= LATE then
-        local gone = 0
+        local gone, busy = 0, false
+        for _, p in ipairs(left) do busy = busy or GAME.building(p) end
+        if not busy then o.late = (o.late or 0) + 1 end
+        if (o.late or 0) >= LATE_MAX then hand_over(d) return end
         for _, p in ipairs(left) do
             if GAME.standing(p) == 'planned' and not GAME.building(p) and GAME.take_off(p) then gone = gone + 1 end
         end
-        o.placed, o.late = t, (o.late or 0) + 1
+        o.placed = t
         GAME.save(d)
         if gone > 0 then return end                                  -- (the tile is free at the next look)
     end
     local n, no = 0, 0
+    if unwalled(left) then                                                     -- (is there another way out yet? it was asked days ago)
+        local out = GAME.way_out(o.tiles)
+        if out == nil then hand_over(d) return end
+        if out == 'held' then
+            if o.why ~= HELD then o.why = HELD; GAME.save(d) end
+            return
+        end
+    end
     for _, p in ipairs(left) do
         GAME.unmark(p)
         if not GAME.standing(p) then if GAME.wall(p, false) then n = n + 1 else no = no + 1 end end
     end
     if no > 0 and not (o.no_at and t >= o.no_at and t - o.no_at < SOON) then      -- (a tile that takes no wall: not asked for ever)
         o.tries, o.no_at = (o.tries or 0) + 1, t
-        if o.tries >= MEND_TRIES then d.open, d.known = nil, nil end               -- (as mend: the gates' rules have it)
+        if o.tries >= MEND_TRIES then hand_over(d) return end                      -- (as mend: the gates' rules have it)
         GAME.save(d)
-        if not d.open then return end
-    end
-    if n > 0 then o.placed = t; GAME.save(d) end
+    elseif no == 0 and o.tries then o.tries = nil; GAME.save(d) end                -- (it was for a moment only)
+    if n > 0 then GAME.save(d) end                                   -- (o.placed stays: a wall the game drops again and again is late too)
     local why = GAME.first(left)
     if o.why ~= why then o.why = why; GAME.save(d) end
 end
@@ -311,6 +375,8 @@ function mend(dry, fast)
     if out == nil then
         if not dry then d.open, d.known = nil, nil; GAME.save(d) end      -- (the gates' rules may have it)
         return {ok = false, rejected = true, given_up = true, error = 'it is the fort\'s only way out: it stays, a gate goes there'}
+    elseif out == 'held' and unwalled(o.tiles) then
+        return {ok = false, rejected = true, waiting = true, error = HELD .. ': the hole stays till it is open'}
     elseif out == 'shut' and not fast then
         return {ok = false, rejected = true, waiting = true, error = 'the fort\'s other gates are still shut: they open first'}
     end
