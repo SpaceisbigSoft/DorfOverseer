@@ -47,7 +47,7 @@ TOPICS = {
     -- unhappy ("could not complete a meeting"), for the journal's meeting lines
     {topic = 'meeting', types = {'DIPLOMAT', 'LIAISON'},
      texts = {'diplomat', 'liaison', 'complete a meeting', 'meeting'}},
-    {topic = 'caravan', types = {'CARAVAN'}, texts = {'merchants from', 'a caravan'}},
+    {topic = 'caravan', types = {'CARAVAN', 'MERCHANT_WAGONS'}, texts = {'merchants from', 'a caravan'}},
     -- the map itself
     {topic = 'cave_in', types = {'COLLAPSE', 'CAVE_IN'}, texts = {'cave-in', 'collapse'}},
     {topic = 'flood', types = {'FLOOD'}, texts = {'flood'}},

@@ -402,6 +402,28 @@ function wagons_come()
     end)
 end
 
+-- (0.113) What this caravan shows of it: {here = wagons on the map, bypassed = DF said in the last month that wagons
+-- turned back for want of a way (it says so only where some were sent), accessible = DF's own mark on the depot}
+function wagons_seen(units, dep)
+    local out = {here = 0}
+    for _, u in ipairs(units) do
+        try(function()
+            if u.flags1.merchant and not u.flags1.inactive and not dfhack.units.isDead(u)
+                    and df.creature_raw.find(u.race).creature_id == 'WAGON' then out.here = out.here + 1 end
+        end)
+    end
+    try(function()
+        local list, t = df.global.world.status.reports, now()
+        for i = #list - 1, math.max(0, #list - 400), -1 do
+            local r = list[i]
+            if t - (r.year * 403200 + r.time) > 28 * DAY then break end
+            if df.announcement_type[r.type] == 'MERCHANT_WAGONS_BYPASSED' then out.bypassed = true break end
+        end
+    end)
+    if dep then out.accessible = try(function() return dep.accessible end) end
+    return out
+end
+
 -- Do the wagons get there? true and by what, else false, why, and whether d.clear_since is to be
 -- written (since when our own check reads clear). Reads only with dry.
 function proven(d, dry)
