@@ -498,7 +498,7 @@ function report()
     for _, u in ipairs(U.report_units()) do
         local ok, yes = pcall(function()
             if not dfhack.units.isActive(u) or dfhack.units.isDead(u) or dfhack.units.isCitizen(u) then return false end
-            if u.flags1.caged or u.flags1.chained then return false end      -- (0.118: a prisoner in a yard)
+            if u.flags1 and (u.flags1.caged or u.flags1.chained) then return false end      -- (0.118: a prisoner in a yard)
             if not (dfhack.units.isDanger(u) or dfhack.units.isInvader(u)) then return false end
             local x, y, z = dfhack.units.getPosition(u)
             local f = x and dfhack.maps.getTileFlags(x, y, z)

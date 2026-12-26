@@ -223,6 +223,14 @@ So an open way that ends at a bridge is worth 20 steps to them, no more. It deci
 | Openings and posts in B | 4 openings, 3 posts at the great gate; none at the stair, no thin wall there | stands |
 | Bolt thrower in B | built in every game, set KeepLoaded, a load job standing, and not one bolt in it in up to 68 days | **open.** `bolts_free` was 0 in every report: the crossbow squad asks for 500, the fort has 220 to 460, so all are claimed. Whether a claimed bolt can be loaded is not known. Measured now: `siege.engines[].load` (somebody at it, a bolt, held up) and the ledger's "bolts no squad has claimed, a thrower empty" |
 
+## Read whole a second time (0.118, by two outside readers; nothing of it seen in a game)
+
+- **A post dug beside the opening led round the gate** (seen: 26 Dec, x137 y122 dug, and the way in stood there from then on). No inner tile is dug that touches outside floor, slantwise either.
+- **Holes:** a second one cut in the same siege is kept and walled after the first. While the last walls are built the other way out is asked for twice a day; gone, the walls come off.
+- **Arrivals:** a raid goes on with its next man when the one it was written down by dies. No gate is shut on a far great beast behind a squad with a kill order: the watcher's 12 tiles.
+- **Soldiers:** one called in no longer takes his comrade's order with him; one sent back bleeding stays in for up to 14 days while the kill order stands; a squad is gathered only when its armed ones are there.
+- **A ballista** is kept loaded as the bolt thrower is.
+
 ## The odds, held against the four forts (0.112)
 
 `python tools/fight_odds.py <fort folders>` reads old journals. A, B, C and F, 24 fort-years: 87 fights, 16 with odds in their order. Judged 2x or better: 11, 7 won, none lost, 4 undecided (birds that flew off). 1x to 2x: 5, none won, 1 lost. All but a few against single beasts and birds: **no ordinary invader among them, so they teach the factor nothing.** What is proven is the arithmetic: thirty made-up armies of a race 0.5 to 3 times as strong as reckoned bring the factor there, it never leaves 0.5 to 3, and fights judged 2x or better are then won nine times in ten (tests/test_112_siege_odds.py). A race over three times as strong is still judged too weak. `judged` in the journal counts undecided fights apart.
