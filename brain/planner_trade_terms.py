@@ -353,7 +353,14 @@ def terms_for(s: dict, cfg: dict, memory) -> dict:
             **(surplus(s, cfg, memory) if not _shut(s, memory) else dict.fromkeys(("meals", "helms", "armor", "shields"), 0)),
             "keep_gems": int(conf(cfg, "trade_gems_keep")), "must": must[:12],
             **WIDE.good_terms(s, cfg, memory, _traits(s) if isinstance(s.get("settings"), dict) else {}),
-            **sell_terms(s, cfg)}
+            **sell_terms(s, cfg), **_for_barony(s, cfg, memory)}
+
+
+def _for_barony(s: dict, cfg: dict, memory) -> dict:
+    """(0.114) The worth still to be sold for a barony, while that alone lacks."""
+    from planner_barony import export_lack
+    n = 0 if _shut(s, memory) else export_lack(s, cfg)
+    return {"export_lack": n} if n else {}
 
 
 def _same(now: dict, want: dict) -> bool:
@@ -366,6 +373,8 @@ def _same(now: dict, want: dict) -> bool:
             return False
     if any((now.get(k) is True) != (want.get(k) is True) for k in ("any_craft", "by_load")):      # (0.111)
         return False
+    if abs((_num(now.get("export_lack")) or 0) - want.get("export_lack", 0)) > (100 if want.get("export_lack") else 0):
+        return False                                     # (0.114)
     if set(want["must"]) != set(x for x in _l(now.get("must")) if isinstance(x, str)):
         return False
     for k, slack in (("meals", 50), ("helms", 5), ("armor", 5), ("shields", 5)):
@@ -399,11 +408,12 @@ def trade_terms_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return                                       # no trade at all: nothing to set
     if now is not None and _same(now, want):
         return
+    title = f"; goods worth {want['export_lack']} still to be sold for a barony" if want.get("export_lack") else ""
     sells = [f"{want[k]} {w}" for k, w in (("meals", "meals"), ("helms", "spare helms"), ("armor", "spare armour"),
                                            ("shields", "spare shields")) if want[k]]
     proposals.append(Proposal("trade_terms", {"type": "trade_terms", **want},
                               f"a caravan is about: a refused offer is made again up to {want['cap']:g} times the "
-                              "price" + (", and " + ", ".join(sells) + " are for sale" if sells else ""), 1))
+                              "price" + (", and " + ", ".join(sells) + " are for sale" if sells else "") + title, 1))
 
 
 # --- the visit's hauling, and something to sell (0.107) ------------------------------------

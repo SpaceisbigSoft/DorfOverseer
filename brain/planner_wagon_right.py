@@ -45,13 +45,16 @@ def right(s: dict, memory=None):
     return bool(nd["capital"] or _l(nd.get("land_holders")))
 
 
-def _how(cfg: dict) -> str:
-    """The way to a title: nothing is done for it but the answer to an offer."""
+def _how(cfg: dict, s: dict | None = None) -> str:
+    """The way to a title: the goods sold that it asks for (planner_barony), then the answer to the offer."""
+    from planner_barony import lacks
+    miss = (lacks(s) if s else None) or {}
+    asks = f"; it asks for goods sold first, worth {miss['exports']:,} more" if miss.get("exports") else ""
     if cfg.get("mandates_on"):
         return ("the liaison offers a grown fort a barony in autumn, and the AI takes it when nobody is at the game "
-                "(it costs rooms and mandates)")
+                "(it costs rooms and mandates)" + asks)
     return ("proposed: take the barony when the liaison offers one in autumn (`mandates_on` is off, so the AI leaves it "
-            "to you; it costs rooms and mandates)")
+            "to you; it costs rooms and mandates)" + asks)
 
 
 def held(s: dict, memory, cfg, dd: dict):
@@ -63,4 +66,4 @@ def held(s: dict, memory, cfg, dd: dict):
         return None                          # the depot outside goes only once the way in here is clear
     way = f"; in their way: {blk.get('text') or blk.get('what')}, left till then" if dd.get("wagon_check") == "blocked" and blk else ""
     return ("no wagons come to this fort, only pack animals: most likely because no baron or higher, nor the monarch, lives "
-            f"here. Nothing is cleared for them{way}. {_how(cfg)}")
+            f"here. Nothing is cleared for them{way}. {_how(cfg, s)}")

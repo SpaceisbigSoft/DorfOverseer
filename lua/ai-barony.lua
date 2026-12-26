@@ -96,6 +96,30 @@ local function read_list(v)
     return out
 end
 
+-- (0.114) What DF asks before the liaison offers the first title, read from the fort's own difficulty settings
+-- (df-structures difficultyst land_holder_*_trigger, ten levels each; the wiki's Noble page and the raws of old:
+-- 20 dwarves, 100,000 made, 10,000 sold). Pure: the lowest level any of the three lists sets; nil: none read.
+function first_level(pop, made, sold)
+    for i = 1, math.max(#pop, #made, #sold) do
+        local p, m, s = tonumber(pop[i]) or 0, tonumber(made[i]) or 0, tonumber(sold[i]) or 0
+        if p > 0 or m > 0 or s > 0 then return {pop = p, wealth = m, exports = s} end
+    end
+    return nil
+end
+
+-- {at = {pop, wealth, exports} or nil, now = {wealth, exports}}: the report's noble_demands.barony
+function asked()
+    local out = {now = {}}
+    pcall(function()
+        local d = df.global.plotinfo.main.custom_difficulty
+        out.at = first_level(read_list(d.land_holder_pop_trigger), read_list(d.land_holder_prod_trigger),
+                             read_list(d.land_holder_trade_trigger))
+    end)
+    pcall(function() out.now.wealth = tonumber(df.global.plotinfo.tasks.wealth.total) end)
+    pcall(function() out.now.exports = tonumber(df.global.plotinfo.tasks.wealth.exported) end)
+    return out
+end
+
 -- Pure: the posts nobody is picked for yet (0-based places).
 function empty_posts(pos_ids, assigned)
     local out = {}

@@ -424,6 +424,41 @@ function wagons_seen(units, dep)
     return out
 end
 
+-- (0.114) Can wagons reach the depot that is in use? The report's trade.wagon_way, for any depot, not only the one inside:
+--   {game = DF's own mark on the depot (set as a caravan comes, "no" before), unloaded = wagons it ever unloaded, plugin =
+--    DFHack's 3-wide flood from the depot to the map's edge, day = when that was asked, depots = how many stand (it
+--    answers for all together), armed = the gates were shut then, stop = with a title here and no way: how far a wagon
+--    gets from the depot and what stands round that ({n, cut, round = {what = tiles}, near = {x, y, elevation, what}})}
+WAY_DAYS = 7
+local WAY = {}
+function wagon_way(dep, coming)
+    local out = {game = B().depot_wagon_access(dep), unloaded = try(function() return dep.times_wagon_completed_dropoff end)}
+    local day, armed = now() // DAY, try(function() return G().GATES.armed == true end) or nil
+    local keep = (coming or WAY.armed) and 1 or WAY_DAYS
+    if WAY.id ~= dep.id or not WAY.day or day < WAY.day or day - WAY.day >= keep then
+        WAY = {id = dep.id, day = day, armed = armed, plugin = B().dfhack_wagon_access(),
+               depots = try(function() return #df.global.world.buildings.other.TRADE_DEPOT end)}
+        if WAY.plugin == false and out.game ~= true and wagons_come() == true then
+            WAY.stop = try(function()
+                local look, x, y, z = B().wagon_lookup(), dep.centerx, dep.centery, dep.z
+                local r = B().wagon_reaches_edge(look, {{x = x, y = y, z = z}}, look.group(x, y, z))
+                if r.reached then return {n = r.n, reached = true} end
+                local s, best = {n = r.n, cut = r.cut, round = {}}, nil
+                for _, b in ipairs(r.blocks or {}) do
+                    s.round[b.what] = (s.round[b.what] or 0) + 1
+                    local far = math.abs(b.x - x) + math.abs(b.y - y) + math.abs(b.z - z)
+                    if not best or far < best then
+                        best, s.near = far, {x = b.x, y = b.y, elevation = b.z + (try(B().elevation_offset) or 0), what = b.what}
+                    end
+                end
+                return s
+            end)
+        end
+    end
+    for _, k in ipairs({'day', 'armed', 'plugin', 'depots', 'stop'}) do out[k] = WAY[k] end
+    return out
+end
+
 -- Do the wagons get there? true and by what, else false, why, and whether d.clear_since is to be
 -- written (since when our own check reads clear). Reads only with dry.
 function proven(d, dry)

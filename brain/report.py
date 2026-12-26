@@ -179,6 +179,12 @@ def text_for(state: dict, memory, todo: list[str], fps, tale: list[str] | None =
             lines.append("- **The wild:** " + wild)
     except Exception:  # noqa: BLE001 (the report is written anyway)
         pass
+    try:
+        from planner import PLANNER_CONFIG
+        from planner_barony import season_lines         # (0.114) what a barony still asks, and the wagons' way
+        lines += season_lines(normalize(state), PLANNER_CONFIG)
+    except Exception:  # noqa: BLE001 (the report is written anyway)
+        pass
     from switches_off import APPLIED         # (0.109.1) this fort's own off switches
     if APPLIED:
         lines.append("- **Switched off (config.json):** " + ", ".join(APPLIED))

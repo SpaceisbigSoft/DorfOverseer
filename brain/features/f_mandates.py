@@ -1,6 +1,7 @@
 """(0.110, 4.1) A noble's mandates followed to their end (brain/planner_mandates.py)."""
 from __future__ import annotations
 
+import planner_barony as barony
 import planner_core_fort as fort
 import planner_mandates as mandates
 
@@ -12,7 +13,7 @@ for _r in ("metal_coins", "metal_figurine", "metal_scepter", "metal_crown", "met
 
 FEATURE = {
     "name": "mandates",
-    "config": dict(mandates.CONFIG),
+    "config": {**mandates.CONFIG, **barony.CONFIG},      # (0.114) the goods sold for a barony
     "rules": [("filter", mandates.keep)],
     "note_cycle": mandates.note_mandates,
     "record": mandates.record,
