@@ -54,6 +54,10 @@ It passes when stairs, still and kitchen, a depot, goods and beds came no later 
 while they were under ten, and one died at most; a fail names each goal missed with its day. Other ground: give it a save made by hand right after the
 embark. Without a game: `python tools\first_years.py --state <first report> --base <older checkout>`.
 
+The same year as one of the six fort types (0.115): the untouched embark has no type at all, and so had the first `found` of 25 December. Set
+`$env:DFAI_BENCH_PRESET='Monastery'` (or `Garden fort`, `Merchant city`, `Hermit hold`, `Deep mine`, `War-hold`) before the command above; it works for
+every scene. To look at: a Monastery's shrine before its spare tombs, a guard of two from ten adults on, a Garden fort's herd and fields. None has been played.
+
 ## What one long game on fort B would show, at best (0.114)
 
 From a replay of 34 saved reports (games 1 to 4, A, B, C, F), the journals and the effect ledgers: of 635 rules 220 have never acted in any log

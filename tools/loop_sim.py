@@ -38,6 +38,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.append(str(HERE))
+import levels_stand as LS  # noqa: E402
 import replay_answers as RA  # noqa: E402
 from replay_answers import _add, _at, _row, _rows  # noqa: E402
 
@@ -260,8 +261,11 @@ MORE = {"answer_petition": _petition, "hospital_cap": _hospital_cap, "orders_fir
         "hunt_recall": RA._orders_of, "squad_orders": _squad_orders, "place_traps": _traps}
 
 
+DELAY.update(LS.DELAY)
+
+
 def writers() -> dict:
-    return {**RA.WRITERS, **MORE}
+    return {**RA.WRITERS, **MORE, **LS.WRITERS}
 
 
 # ---- the fort between two looks -------------------------------------------------------------------------------------
@@ -272,7 +276,7 @@ class Fort:
     def __init__(self, report: dict, calm: bool = False):
         self.w = {k: v for k, v in report.items() if not str(k).startswith("_") or k == "_errors"}
         self.day, self.calm, self.queue, self.changes = 0, calm, [], []
-        self.fns, self.failed = writers(), Counter()
+        self.fns, self.failed, self.built = writers(), Counter(), []
         self.adults0 = _num((_at(self.w, "dwarves") or {}).get("adults"))
         for o in _rows(self.w, "orders"):
             o["_till"] = 2 + (_num(o.get("id")) * 7) % 12
@@ -392,6 +396,9 @@ class Fort:
                     if _num(x.get("value")) < _num(x.get("need")):
                         x.update(value=_num(x.get("value")) + 60 * n, statues=_num(x.get("statues")) + n)
                         break
+            if LS.arms(self.w, recipe, min(n, int(_num((_at(self.w, "stocks") or {}).get("metal_bars"))))):
+                _add(self.w, "stocks.metal_bars", -n, 0)
+                continue
             for part, gives, uses in MADE:
                 if part in recipe:
                     for way, each in uses.items():
@@ -449,18 +456,19 @@ class Fort:
             for k in ("adults_roomless", "lack_room", "rough", "rough_housed", "children_roomless"):
                 if isinstance((_at(self.w, "homes") or {}).get(k), int):
                     _add(self.w, f"homes.{k}", -n, 0)
-        if q.get("kind") == "tombs":
-            for way in ("dead.free_tombs", "buildings.other.Coffin"):
-                _add(self.w, way, 8)
+        LS.level(self.w, str(q.get("kind")), a)
+        self.built.append([self.day, str(q.get("kind")), a.get("shops") or [], q.get("_why")])
 
     def people(self, shut: bool) -> None:
         w, d = self.w, _at(self.w, "dwarves")
-        more = {80: 7, 250: 9}.get(self.day, 0)                       # migrants
+        more = {80: 7, 250: 9}.get(self.day % 336, 0)                     # migrants
         if more:
-            for way in ("dwarves.total", "dwarves.adults", "dwarves.work_capable", "homes.adults", "homes.citizens", "homes.adults_roomless", "labor.adults", "military.draft_pool",
+            for way in ("dwarves.total", "dwarves.adults", "dwarves.work_capable", "homes.adults", "homes.citizens", "homes.adults_roomless", "homes.rooms_wanted", "labor.adults", "military.draft_pool",
                         "needs.clothing.citizens", "citizens_taste.adults", "citizens_taste.citizens", "needs.social.citizens"):
                 if isinstance((_at(w, way.rpartition(".")[0], False) or {}).get(way.rpartition(".")[2]), int):
                     _add(w, way, more)
+            _at(w, "known.refused").pop("make_squad", None)            # (one among the newcomers can lead a squad)
+        LS.dress(w)
         busy = self.day // 7 % 2 == 0
         workers = max(0, _num(d.get("adults")) - _num(d.get("in_squads")))
         idle = 0 if shut else int(workers * (0.03 if busy else 0.3))
@@ -579,7 +587,7 @@ def play(tree: str, path: str, days: int, calm: bool, out: str) -> int:
         return got
     upkeep.Slots.take = take
     acts, crashes, slots, full_looks, looks, sets = {}, [], {}, 0, 0, []
-    share = [f.workers()]
+    share, stores = [f.workers()], []
     half = False                                                  # the day's second cycle
     while f.day < days:
         s = f.seen()
@@ -629,7 +637,9 @@ def play(tree: str, path: str, days: int, calm: bool, out: str) -> int:
             if a.get("type") == "start_project":
                 q = _row(f.w, "projects.open", "id", r.get("project_id"))
                 if q:
-                    q["_asked"] = a
+                    q["_asked"], q["_why"] = a, str(p.reason)[:160]
+                    if isinstance(m.atlas, dict):
+                        m.atlas.setdefault("registry", {})[f"level:{r.get('project_id')}"] = {"kind": a.get("kind"), "status": "built"}
             if f.day >= WARM:
                 key = f"{p.rule}|{a.get('type')}|{attempt_text(a)[:200]}"
                 q = acts.setdefault(key, {"days": [], "changed": 0, "modelled": a.get("type") in f.fns, "reason": str(p.reason)[:220], "free": bool(limit_exempt(p.rule))})
@@ -647,11 +657,13 @@ def play(tree: str, path: str, days: int, calm: bool, out: str) -> int:
             continue
         clock[0] += STEP * RA.DAY_SECONDS / 2
         f.on()
+        if f.day % 28 < STEP:                                      # [day, adults, soldiers, drink, meals]
+            stores.append([f.day] + [int(_num((_at(f.w, a, False) or {}).get(b))) for a, b in (("dwarves", "adults"), ("dwarves", "in_squads"), ("stocks", "drink"), ("stocks", "prepared_meals"))])
     for q in acts.values():
         q["changed"] = sum(1 for r in q.pop("_r") if r.get("_changed"))
     Path(out).write_text(json.dumps({"acts": acts, "crashes": crashes + [[0, f"{k} x{n}"] for k, n in f.failed.items()], "slots": slots, "ate": ate, "looks": looks,
                                      "workers": share + [f.workers()],
-                                     "full": full_looks, "sets": sets, "changes": [c for c in f.changes if c[0] >= WARM], "days": days}, ensure_ascii=False), encoding="utf-8")
+                                     "full": full_looks, "sets": sets, "stores": stores, "built": f.built, "end": f.seen(), "changes": [c for c in f.changes if c[0] >= WARM], "days": days}, ensure_ascii=False), encoding="utf-8")
     return 0
 
 

@@ -1275,7 +1275,8 @@ def _keeper() -> int:
     import keeper
     real = keeper.command
     keeper.command = lambda ai, preset=None: [sys.executable, "-u", str(THIS), "_overseer"] + real(ai, preset)[3:]
-    return keeper.main([])
+    kind = os.environ.get("DFAI_BENCH_PRESET", "").strip()       # (0.115) a scene played as this fort type; none: as the save has it
+    return keeper.main(["--preset", kind] if kind else [])
 
 
 def run_config(rundir, config: dict) -> dict:

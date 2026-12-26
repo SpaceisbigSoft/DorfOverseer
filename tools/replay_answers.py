@@ -118,10 +118,15 @@ def _squad(w, i):
 def _barracks(w, a, r):
     """In the new room, out of the one it leaves (squad_barracks and the drill floor: added)."""
     to, squad = a.get("to") or a.get("zone_id") or r.get("zone_id"), a.get("squad_id")
+    at_range = _row(w, "military.ranges", "id", to)
+    if at_range is not None:                                 # (0.115) a crossbow squad's range
+        at_range["squads"] = [*(x for x in at_range.get("squads") or [] if x != squad), squad]
+        return
     new = _row(w, "military.barracks", "id", to)
     if new is None and a.get("type") == "gear_drill_zone" and isinstance(_at(w, "military", False), dict):
         new = {"id": to, "drill": True, "squads": []}
         w["military"]["barracks"] = [*_rows(w, "military.barracks"), new]
+        _add(w, "buildings.zones.Barracks", 1)              # (the planner takes the drill grounds off this count)
     if new is None:
         return
     new["squads"] = [*(x for x in new.get("squads") or [] if x != squad), squad]
@@ -133,7 +138,7 @@ def _barracks(w, a, r):
 def _members(sign):
     def do(w, a, r):
         n = int(a.get("count") or 1)
-        q = _squad(w, a.get("squad_id")) or max(_rows(w, "military.squads"), key=lambda q: q.get("members") or 0, default={})
+        q = _squad(w, a.get("squad_id")) or max((q for q in _rows(w, "military.squads") if not q.get("training")), key=lambda q: q.get("members") or 0, default={})
         q["members"] = max(0, min(q.get("size") or 10, (q.get("members") or 0) + sign * n))
         for way in ("dwarves.in_squads", "military.soldiers", "military.gear.soldiers", "military.gear.on_duty"):
             _add(w, way, sign * n)
@@ -851,6 +856,9 @@ def answer(action: dict, mode: str, answers: dict, ids: list) -> dict:
     if "order_id" in r and "order_id" not in action:
         ids[0] += 1
         r["order_id"] = ids[0]
+    if kind == "squad_trim" and r.get("removed"):            # (0.115) new names each time: the same two sent home for ever counted as two
+        ids[0] += 10
+        r["removed"] = [{"unit_id": ids[0] + i} for i in range(int(action.get("count") or 1))]
     return r
 
 

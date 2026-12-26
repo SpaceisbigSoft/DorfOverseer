@@ -33,6 +33,8 @@ WAVES = ((15, 7), (110, 9), (180, 11), (330, 13), (590, 22), (640, 29))      # (
 DELAYED, SMALL = 8, 15
 SIZE = {"workshops": 120, "bedrooms": 150, "suites": 100, "temple": 80, "dining": 90, "storage": 160, "well": 30}
 FURNACES = ("Smelter", "WoodFurnace", "Kiln", "GlassFurnace")
+sys.path.append(str(HERE))
+import levels_stand as LS  # noqa: E402
 GATE = {"id": 1, "kind": "surface", "x": 108, "y": 149, "z": 170, "elevation": 41, "width": 1, "closed": False, "closing": False,
         "lid": True, "equipment": [{"id": 6, "kind": "hatch", "lever_away": False, "levers": []}], "gatehouse": "standing"}
 
@@ -57,7 +59,7 @@ class Fort:
         d = self.w["date"]
         self.first = d["year"]
         self.day = d["tick"] // DAY + 1
-        self.stairs, self.built, self.made = None, {}, []
+        self.stairs, self.built, self.made, self.levels = None, {}, [], []
         if bare:                                     # no tree, shrub or fruit, no grass, no water in reach
             for way in (("forestry", "surface"), ("forestry", "near")):
                 _part(self.w, *way).update(trees=0, reachable=0, saplings=0)
@@ -120,7 +122,8 @@ class Fort:
             other["Bed"] = _n(other.get("Bed")) + _n(a.get("rooms") or a.get("suites") or 4)
         if q["kind"] == "dining":
             other.update(Table=_n(other.get("Table")) + 4, Chair=_n(other.get("Chair")) + 4)
-            b["dining"] = {**(b.get("dining") or {}), "hall": 4, "halls": 1, "halls_with_tables": 1}
+        LS.level(self.w, q["kind"], a)
+        self.levels.append([self.day, q["kind"], a.get("shops") or [], q.get("_why")])
         if q["kind"] == "well":
             other["Well"] = 1
 
@@ -245,6 +248,8 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False) -> int:
                 except Exception as e:  # noqa: BLE001
                     crashes.append([f.day, f"writer {a.get('type')}: {type(e).__name__}"])
             f.did(a, r)
+            if a.get("type") == "start_project":
+                f.w["projects"]["open"][-1]["_why"] = str(p.reason)[:160]
             done.append((p, r))
         planner.record(done, s, m)
         stores.append([f.day, n, f.w["stocks"].get("drink"), sum(_n(f.w["stocks"].get(k)) for k in ("prepared_meals", "plants", "fish", "meat")),
@@ -252,7 +257,7 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False) -> int:
         clock[0] += 28
         f.on()
     Path(out).write_text(json.dumps({"rows": rows, "full": full, "crashes": crashes, "built": f.built, "notes": notes, "stores": stores,
-                                     "sold": f.made[:5]}, ensure_ascii=False), encoding="utf-8")
+                                     "sold": f.made[:5], "levels": f.levels, "end": f.now()}, ensure_ascii=False), encoding="utf-8")
     return 0
 
 
