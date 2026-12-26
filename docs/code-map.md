@@ -474,3 +474,5 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.114) `brain/planner_fort_type.py` | (0.114) What kind of fort it is, told by its sliders |
 | (0.114) `tools/fort_types.py` | The six fort types side by side: soldiers, workers and leisure at 40, 80, 120 and 200 adults, by the planner's own rules |
 | (0.114) `tools/loop_sim.py` | A grown fort played for a year without a game (0.114) |
+| (0.115) `tools/type_years.py` | The six fort types side by side, played without a game (0.115): what each builds, whom it arms, how it lives, and what breaks |
+| (0.115) `tools/levels_stand.py` | What a finished level, a surface building or a training squad leaves in the report (0.115 types), for the two plays without a game |
