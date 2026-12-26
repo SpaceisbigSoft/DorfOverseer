@@ -35,7 +35,7 @@ def by_type(cfg) -> bool:
 def workers_share(s: dict, cfg) -> float:
     """The share of the adults who work, whatever else is wanted."""
     if not by_type(cfg):
-        return float(_d(cfg).get("gear_afford_workers", 0.45))
+        return max(LOW, float(_d(cfg).get("gear_afford_workers", 0.45)))
     return max(LOW, min(HIGH, MIDDLE + sum(k * _slider(s, name) for name, k in FLOOR.items())))
 
 
