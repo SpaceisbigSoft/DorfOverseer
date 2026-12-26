@@ -12,7 +12,7 @@
 --     to, and nothing was shown (a grate and bars have no lock; they get no such check).
 -- The record (ai-scenario-scenes facts(), looked at every BEAT ticks): {cover, foot, race, flier, x, y, z, near (tiles, the
 --   nearest), under (ticks right below it while it was shut), loose (ticks it was found not locked), aimed_at (DF's own destroy_target names it), broken_at, by = 'beast' | 'ours' |
---   'unknown', beast (where it was then), passed_at (up, the cover still there), relocked, put (times the scene set it right below the cover), control_at, gone_at (the beast)}
+--   'unknown', beast (where it was then), passed_at (up, the cover still there), relocked, put (times the scene set it right below the cover), by_itself (under, before that), control_at, gone_at (the beast)}
 --@ module = true
 
 BEAT = 5
@@ -235,7 +235,9 @@ function look(run, s)
         -- (0.113 refscene) one that stays in its chamber would show nothing: set right below the cover till it had its time there
         if t - run.start >= UNDER_FROM and s.under < UNDER_WANT and not s.control_at and d > 1 and t - (run.put_at or 0) >= UNDER_EACH then
             run.put_at = t
-            if GAME.put(id, {x = s.x, y = s.y, z = s.z - 1}) then s.put = (s.put or 0) + 1 end
+            if GAME.put(id, {x = s.x, y = s.y, z = s.z - 1}) then
+                s.by_itself, s.put = s.by_itself or s.under, (s.put or 0) + 1      -- (0.117: its time there before the scene's first setting)
+            end
         end
     end
     if not there then

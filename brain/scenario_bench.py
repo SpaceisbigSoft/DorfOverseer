@@ -245,7 +245,11 @@ class Slot:
     def idle(self) -> None:
         """The slot's game must be closed: a run never takes over a game."""
         from dfhack import configured_port, port_listening
-        pids = self.pids()
+        for look in range(6):
+            pids = self.pids()                   # (0.117: as in ours(): the last part's game just closing can't be read for a moment)
+            if pids is not None or look == 5:
+                break
+            time.sleep(OURS_AGAIN_S)
         if pids is None:
             raise Void("whether the slot's game is running can't be told: not started")
         if pids:

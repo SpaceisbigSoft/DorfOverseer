@@ -84,7 +84,7 @@ def _lid(tr, rule, final):
         return "void", [f"{what} held, but the beast did not come up once it was unlocked either: it may never have wanted to ({words})"]
     if loose > LOOSE_MAX:
         return "void", [f"{what} was not shut for {loose} ticks of the test: {words}"]
-    if s.get("put") and not is_int(s.get("aimed_at")):      # (it stood there because the scene set it there)
+    if s.get("put") and not is_int(s.get("aimed_at")) and (s.get("by_itself") or 0) < UNDER_MIN:      # (it stood there because the scene set it there)
         return "void", [f"{what} held, but nothing shows that the beast wanted up: {words}"]
     return "pass", [f"{what} held {tr.day():.0f} days against {who} (a {s.get('cover')} has no lock: not tried open): {words}"]
 
