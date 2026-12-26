@@ -261,7 +261,7 @@ class FakeSlot:
         fell = self.kind in ("rockfall", "dropfall", "chokekill") and self.past("lured")
         if fell:
             for r in rows:
-                r.update(dead=True)
+                r.update(dead=True, **({"ended_by": "archer", "ended_of": "SHOT"} if self.kind == "chokekill" else {}))
         since = -1.0 if self.second_at is None else (t - self.second_at) / DAY       # the second danger's days
         if self.kind == "vampire":                                               # (0.110)
             for r in rows:
