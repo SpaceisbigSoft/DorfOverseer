@@ -118,8 +118,10 @@ function cut(a)
         if type(p.cells[mode]) == 'table' then
             cells[mode] = {}
             for _, c in ipairs(p.cells[mode]) do
+                -- (0.117) hall rock still marked is no wall of this level's: it is to be dug (smoothing took the job off it)
                 local by = false
-                for x = c.x - 1, c.x + 1 do for y = c.y - 1, c.y + 1 do by = by or own[key(x, y)] == true end end
+                local undug = hall[key(c.x, c.y)] and not own[key(c.x, c.y)]
+                if not undug then for x = c.x - 1, c.x + 1 do for y = c.y - 1, c.y + 1 do by = by or own[key(x, y)] == true end end end
                 if by then table.insert(cells[mode], c) end
             end
         end

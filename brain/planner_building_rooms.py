@@ -504,7 +504,7 @@ def _redig_rule(open_: list, proposals: list) -> None:
     n = sum(int(_d(p.get("dig")).get("redig_due") or 0) for p in due)
     what = ", ".join(f"the {p.get('kind')} level (project {p['id']})" for p in due[:3])
     proposals.append(Proposal("redig", {"type": "redig_projects"},
-                              f"{what}: {n} shaft, stair or gallery tile(s) lost their designation: "
+                              f"{what}: {n} shaft, stair, gallery or hall tile(s) lost their designation: "
                               "designate them again", 3))
 
 

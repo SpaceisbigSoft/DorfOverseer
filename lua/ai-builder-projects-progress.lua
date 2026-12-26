@@ -332,6 +332,24 @@ function dig_progress(p, redig, dry_run)
             out.rock = rock
         end
     end
+    -- (0.117) nobody can start on any of it, and its floor's hall lost its marks on the way there: those are put back
+    if type(p.floor) == 'table' and #undug > 0 and queued + digging == 0 and type(hall_lost) == 'function' then
+        local okl, lost = pcall(hall_lost, p, jobs)
+        for _, c in ipairs(okl and lost or {}) do
+            local tk = c.x .. ',' .. c.y .. ',' .. p.z
+            local times = type(p.redug) == 'table' and tonumber(p.redug[tk]) or 0
+            if times < REDIG_MAX then
+                if not redig or dry_run then due = due + 1
+                else
+                    pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd'}}, p.z, c.x, c.y, 'undo')      -- (a smoothing mark)
+                    local okq, st = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd2'}}, p.z, c.x, c.y)
+                    if okq and stat(st, 'dig_designated') == 1 then redug = redug + 1 end
+                    if type(p.redug) ~= 'table' then p.redug = {} end
+                    p.redug[tk], p.redug_changed = times + 1, true
+                end
+            end
+        end
+    end
     if top_waits > 0 then shaft_open = false end      -- (0.105.47)
     if p.shaft then out.shaft_open = shaft_open end
     out.way_waits = way_waits
