@@ -193,7 +193,8 @@ local function unit_row(id, ig)
         elseif g == ig then row.reach = true
         elseif g and g > 0 and (row.citizen or try(function() return u.enemy.caste_flags.FLIER end) ~= true) then row.reach = false
         elseif not row.citizen then          -- (0.115) in deep water or the air, or one that flies: where it can land, or why that is not known
-            local ok, r, no = pcall(function() return reqscript('ai-scenario-reach').reach(id, row.pos, ig, try(function() return u.enemy.caste_flags.FLIER end) == true) end)
+            local ok, r, no = pcall(function() return reqscript('ai-scenario-reach').reach(id, row.pos, ig, try(function() return u.enemy.caste_flags.FLIER end) == true,
+                try(function() return reqscript('ai-swim').hot(u) end)) end)
             if ok then row.reach, row.unread = r, no else row.unread = tostring(r):sub(1, 120) end
         end
         -- (0.116) one that swims may walk to a lake and come out on the fort's shore: a way found counts at once; not known (a text)
@@ -201,9 +202,9 @@ local function unit_row(id, ig)
         if row.reach == false and not row.citizen and try(function() return u.enemy.caste_flags.FLIER end) ~= true
                 and try(function() return reqscript('ai-swim').swims(u) end) then
             local hot = try(function() return reqscript('ai-swim').hot(u) end)
-            local ok, r, no = pcall(function() return reqscript('ai-scenario-reach').swim_reach(id, row.pos, ig, hot) end)
+            local ok, r, no, at = pcall(function() return reqscript('ai-scenario-reach').swim_reach(id, row.pos, ig, hot) end)
             if ok and r == true then row.reach, row.by_water = true, true
-            else row.by_water = not ok and tostring(r):sub(1, 100) or no or false end
+            else row.by_water, row.by_water_at = not ok and tostring(r):sub(1, 100) or no or false, at end      -- (at: when that look began)
         end
         row.walled = try(function() return reqscript('ai-lurkers').in_wall(u) == true end)      -- (0.115) behind a built wall, no door
         if row.walled then

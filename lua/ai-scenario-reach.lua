@@ -4,7 +4,7 @@
 -- deadline, and `beast_cavern` was void twice (the sixth game, 26 Dec, after 12 days and 9 minutes each). The lake is
 -- flooded instead, from where it swims (a flier: the open air): each walk area at its shore is one it can land on.
 --
---   reach(id, pos, home, air)  true: it can land on the fort's own area; false: every shore was seen and none is; nil, why:
+--   reach(id, pos, home, air, hot)  true: it can land on the fort's own area; false: every shore was seen and none is; nil, why:
 --                              not known (more than MOST tiles, a tile that can't be read, no shore and no water at all)
 -- A shut door, a shut floodgate and a wall end the flood, as they end a walk area; one open under water does not (it has no
 -- walk area either: its own flag is read). The flood is kept for KEEP ticks while the beast stays in it. The shores' areas and
@@ -17,10 +17,12 @@
 --                              nil, why: more than MOST_SWIM tiles, or still being followed (SLICE seconds a look: a whole
 --                              cavern is tens of thousands of tiles). A "false" stands for KEEP ticks while the next is walked:
 --                              a breach is known up to two such walks later. hot: magma is as good as water to it.
---                              Not known at the end is no pass (scenario_defs swim_unread).
+--                              Not known at the end is no pass (scenario_defs swim_unread). (0.116e) A false comes with the tick its
+--                              walk began (third value), and once that is STALE ticks old it is not known.
 --@ module = true
 
 MOST, KEEP = 30000, 1200
+STALE = 2400                -- (scenario_defs SWUM_DAYS)
 MOST_SWIM, SLICE, SLICE_TILES = 120000, 0.2, 200
 BLOCKS = {Obstacle = true, Impassable = true, Dynamic = true}       -- (no walk area there: a shut one)
 OPEN_BELOW = {EMPTY = true, RAMP_TOP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
@@ -93,12 +95,15 @@ function flood(pos, air, home, swim, pause, hot)
         if t == nil then out.whole = false return end
         if t == false then return end
         -- (a fortification under water lets a swimmer through at 7/7 alone: the wiki, DF's bug 3327)
-        if t.shape == 'WALL' or t.shape == 'FORTIFICATION' and t.wet and not t.full then out.ends[k] = {x, y, z, t.shape} return end
+        if t.shape == 'WALL' or t.shape == 'FORTIFICATION' and not t.full then      -- (0.116e: a dry one stops what flies)
+            out.ends[k] = {x, y, z, t.shape, nil, nil, t.shape == 'FORTIFICATION' or nil}
+            return
+        end
         if t.occ and t.occ ~= 'None' then
             if not out.met[k] then out.met[k] = true; table.insert(out.built, {x = x, y = y, z = z, occ = t.occ, shut = t.shut, group = g}) end
             if t.occ == 'Dynamic' and t.shut == nil then out.whole = false return end
         end
-        if BLOCKS[t.occ] and not (t.occ == 'Dynamic' and t.shut == false) or not (t.wet and not (swim and t.magma and not hot) or air or swim and (g > 0 or t.shape == 'RAMP_TOP')) then
+        if BLOCKS[t.occ] and not (t.occ == 'Dynamic' and t.shut == false) or not (t.wet and (hot or not t.magma) or air or swim and (g > 0 or t.shape == 'RAMP_TOP')) then
             out.ends[k] = {x, y, z, t.shape}
             if not air then out.ends[k][5] = t.wet end          -- (false too: it may be flooded later)
             return
@@ -143,15 +148,16 @@ local function changed(r)
     end
     for _, e in pairs(r.ends) do
         local t = GAME.tile(e[1], e[2], e[3])
-        if not t or t.shape ~= e[4] or e[5] ~= nil and t.wet ~= e[5] or e[6] ~= nil and t.occ ~= e[6] then return true end
+        if not t or t.shape ~= e[4] or e[5] ~= nil and t.wet ~= e[5] or e[6] ~= nil and t.occ ~= e[6] or e[7] and t.full then return true end
     end
     return false
 end
 
-function reach(id, pos, home, air)
+function reach(id, pos, home, air, hot)
     local now, r = GAME.now(), SEEN[id]
     if not r or now < r.at or now - r.at > KEEP or not r.inside[key(pos.x, pos.y, pos.z)] or r.home ~= home and (r.found or air) or changed(r) then
-        r = flood(pos, air, home)
+        local at = GAME.tile(pos.x, pos.y, pos.z)
+        r = flood(pos, air, home, nil, nil, hot or at and at.magma)         -- (one that stands in magma now lives in it)
         r.at = now
         SEEN = {[id] = r}                    -- (one beast at a time: a lake's tiles are many)
     end
@@ -205,5 +211,6 @@ function swim_reach(id, pos, home, hot)
     if not d then return nil, 'where it can walk and swim is still being followed' end
     if d.found then return true end
     if not d.whole then return nil, 'where it can walk and swim could not be followed to its end' end
-    return false
+    if now - r.at > STALE then return nil, 'where it can walk and swim is being followed again, and the last whole look is old' end
+    return false, nil, r.at
 end

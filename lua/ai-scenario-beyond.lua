@@ -57,8 +57,14 @@ function open_air(p, des, G, group, home, gates)
     if not (g and g > 0 and h and h > 0) then return true end
     for _, e in ipairs(GT.entrances or {}) do if e.kind ~= 'cavern' and #(e.equipment or {}) == 0 then return true end end      -- (no gate on it at all)
     local rows = gates() or {}
-    for _, e in ipairs(rows) do if e.kind ~= 'cavern' and e.shut ~= true then return true end end
-    return #rows == 0
+    local gated = false                       -- (0.116e: a cavern's gate alone shuts nothing up here)
+    for _, e in ipairs(rows) do
+        if e.kind ~= 'cavern' then
+            if e.shut ~= true then return true end
+            gated = true
+        end
+    end
+    return not gated
 end
 
 -- who it is, for the verdict and the log
