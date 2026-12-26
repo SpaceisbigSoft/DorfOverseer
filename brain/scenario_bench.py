@@ -1297,6 +1297,21 @@ def run_config(rundir, config: dict) -> dict:
     return d
 
 
+def keep_vampire() -> None:
+    """(0.115) As if "send vampires away" were off on the Rules tab: a vampire sent away is gone on the second day, and what the
+    AI does with one who stays (his walled cell) is never seen. The save's own setting is not touched."""
+    import digest
+    real = digest._normalize
+
+    def normalized(s):
+        out = real(s)
+        if isinstance(out.get("settings"), dict):
+            out["settings"]["expel_vampires"] = False
+        return out
+    digest._normalize = normalized
+    say("This run keeps its vampires: none is sent away.")
+
+
 def _overseer(argv: list[str]) -> int:
     """The real overseer, but the daily copy of the save is not made: the test
     copy has no place among the slot's backups. (0.109) First of all the run's own
@@ -1309,6 +1324,8 @@ def _overseer(argv: list[str]) -> int:
     backup.maybe = lambda *a, **k: None
     import overseer
     run_config(os.environ.get("DFAI_LOG_DIR"), overseer.PLANNER_CONFIG)
+    if os.environ.get("DFAI_BENCH_KEEP_VAMPIRE", "").strip():
+        keep_vampire()
     sys.argv = ["overseer.py", *argv]
     return overseer.main()
 

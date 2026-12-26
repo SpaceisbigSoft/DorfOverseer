@@ -157,5 +157,20 @@ def _():
     assert got[1][1][-2:] == ["--preset", "Garden fort"] and "_overseer" in got[1][1], got
 
 
+@test("the bench keeps a vampire where DFAI_BENCH_KEEP_VAMPIRE says so: the plan reads the Rules tab's switch as off, the report once or twice")
+def _():
+    import digest
+    import scenario_bench as SB
+    from planner_core_rules import player_rules
+    real = digest._normalize
+    try:
+        assert player_rules(digest.normalize({"settings": {}}))["expel_vampires"] is True
+        SB.keep_vampire()
+        s = digest.normalize({"settings": {"expel_vampires": True}})
+        assert player_rules(s)["expel_vampires"] is False and player_rules(digest.normalize(s))["expel_vampires"] is False
+    finally:
+        digest._normalize = real
+
+
 if __name__ == "__main__":
     raise SystemExit(finish())

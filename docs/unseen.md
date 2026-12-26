@@ -56,7 +56,7 @@ embark. Without a game: `python tools\first_years.py --state <first report> --ba
 
 The same year as one of the six fort types (0.115): the untouched embark has no type at all, and so had the first `found` of 25 December. Set
 `$env:DFAI_BENCH_PRESET='Monastery'` (or `Garden fort`, `Merchant city`, `Hermit hold`, `Deep mine`, `War-hold`) before the command above; it works for
-every scene. To look at: a Monastery's shrine before its spare tombs, a guard of two from ten adults on, a Garden fort's herd and fields. None has been played.
+every scene. `$env:DFAI_BENCH_KEEP_VAMPIRE='1'` with the scene `vampire`: none is sent away, so his walled cell is seen. To look at: a Monastery's shrine before its spare tombs, a guard of two from ten adults on, a Garden fort's herd and fields. None has been played.
 
 ## What one long game on fort B would show, at best (0.114)
 
