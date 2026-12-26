@@ -80,6 +80,25 @@ function farm_plot_list(seeds, season, all)
     local okd, cd = pcall(farm_crops_data)
     local set = okd and type(cd) == 'table' and type(cd.set) == 'table' and cd.set or {}
     local F = okd and type(cd) == 'table' and settler(cd) or nil
+    -- (0.117 speed) the crops in store that grow on such a place in season s, asked once: a fort's 35 plots are of two
+    -- or three places (under ground or not, the biome, the land's kind), and each asked the raws for every seed kind
+    local grown = {}
+    local function growing(place, s)
+        local a = place.align
+        local k = ('%s|%s|%s|%s'):format(tostring(place.under), tostring(place.biome),
+                                         a and ('%s%s%s'):format(tostring(a.good), tostring(a.evil), tostring(a.savage)) or '', s)
+        local g = grown[k]
+        if g then return g end
+        g = {}
+        for idx, c in pairs(seeds) do
+            local r = c > 0 and plant_raw(idx)
+            if r and crop_in_season(r, s) and crop_grows_on(r, place) then
+                table.insert(g, {idx = idx, brews = plant_brews(r) ~= nil})
+            end
+        end
+        grown[k] = g
+        return g
+    end
     for _, b in ipairs(farm_plot_buildings()) do
         if #out >= 40 and not all then break end
         local place = plot_place(b.centerx, b.centery, b.z)
@@ -92,15 +111,11 @@ function farm_plot_list(seeds, season, all)
             local id = b.plant_id[s]
             local raw = plant_raw(id)
             p.crops[s + 1] = raw and raw.id or ''
-            local n, nb, cands = 0, 0, {}
-            for idx, c in pairs(seeds) do
-                local r = c > 0 and plant_raw(idx)
-                if r and crop_in_season(r, s) and crop_grows_on(r, place) then
-                    n = n + 1
-                    any[idx] = true
-                    table.insert(cands, {idx = idx, brews = plant_brews(r) ~= nil})
-                    if s == season and plant_brews(r) ~= nil then nb = nb + 1 end
-                end
+            local cands, nb = growing(place, s), 0
+            local n = #cands
+            for _, c in ipairs(cands) do
+                any[c.idx] = true
+                if s == season and c.brews then nb = nb + 1 end
             end
             if s == season then
                 p.options = n
@@ -337,7 +352,9 @@ end
 -- plots grow this season. For steering autofarm toward drink.
 local function crops_report()
     local crops, other = {}, df.global.world.items.other
+    local by_idx = {}                    -- (0.117 speed) a kind's raws looked up once, not for each of 2,000 plants
     local function crop(idx)
+        if by_idx[idx] then return by_idx[idx] end
         local raw = df.plant_raw.find(idx)
         if not raw then return nil end
         local c = crops[raw.id]
@@ -355,6 +372,7 @@ local function crops_report()
                  seed = plant_flag(raw, 'SEED') ~= false or nil}
             crops[raw.id] = c
         end
+        by_idx[idx] = c
         return c
     end
     for _, it in ipairs(other.SEEDS) do

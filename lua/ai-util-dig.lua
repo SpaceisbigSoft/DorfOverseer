@@ -705,6 +705,18 @@ local function hazard_block(block, base, K, near, st)
     end
 end
 
+-- (0.117 speed) A block of the underworld alone (deep_map's `under`): the same 16 tiles, one call each, and no more of
+-- them once one is seen. Game 7: 1,997 such blocks, 0.09 ms each, 30 ms of every report for as long as the fort stands.
+local function under_seen(b)
+    local seen = dfhack.maps.isTileVisible
+    for lx = 0, 15, 5 do
+        for ly = 0, 15, 5 do
+            if seen(b[1] + lx, b[2] + ly, b[3]) then return true end
+        end
+    end
+    return false
+end
+
 local function new_base()
     return {adamantine_seen = false, tiles = 0, spire_seen = false, underworld_seen = false}
 end
@@ -713,7 +725,7 @@ local function hazard_slices()
     local ok, S = pcall(function() return reqscript('ai-slices') end)
     return ok and type(S) == 'table' and S.run and S or nil
 end
-HAZARD_SLICE_MS = 30     -- (0.105.46) a report's slice of the hazard walk
+HAZARD_SLICE_MS = 10     -- (0.105.46) a report's slice of the hazard walk; (0.117) 30 before under_seen: a round in as few reports
 HAZARD_SLICE_ITEMS = nil -- (0.105.46) and its count of blocks (nil: time only; the tests set it)
 
 function deep_hazard(near, mine_adamantine)
@@ -735,6 +747,11 @@ function deep_hazard(near, mine_adamantine)
             local key = dm.key
             local function visit(acc, b)
                 if b.under and (acc.base.underworld_seen or UNDER_SEEN[key]) then return end
+                if b.under and dfhack.maps.isTileVisible then
+                    acc.walked = acc.walked + 1
+                    if under_seen(b) then acc.base.underworld_seen = true end
+                    return
+                end
                 local block = dfhack.maps.getTileBlock(b[1], b[2], b[3])
                 if not block then return end
                 acc.walked = acc.walked + 1

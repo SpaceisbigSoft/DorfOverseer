@@ -1056,8 +1056,9 @@ function report()
     local dumps, spots
     for _, it in ipairs(list) do
         local f = it.flags
-        if not (f.removed or f.garbage_collect) then
-            if f.dump then
+        local dump, melt = f.dump, f.melt        -- (0.117 speed) the marks first: hardly an item of 20,000 has one
+        if (dump or melt) and not (f.removed or f.garbage_collect) then
+            if dump then
                 out.marked_dump = out.marked_dump + 1
                 if not f.forbid then
                     pcall(function()
@@ -1076,7 +1077,7 @@ function report()
                     end)
                 end
             end
-            if f.melt then out.marked_melt = out.marked_melt + 1 end
+            if melt then out.marked_melt = out.marked_melt + 1 end
         end
     end
     out.smelters, out.magma_smelters = smelters()

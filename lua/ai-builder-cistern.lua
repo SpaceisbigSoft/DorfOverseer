@@ -132,78 +132,82 @@ function water_body_safe(x, y, z, cap, pause)
     return true
 end
 
+-- (0.117 speed) for the two ways below: rock all round (x, y) but for the room; and the way from the room to
+-- the plug (x, y), or nil: a neighbour that is no rock, water, room or tunnel, or no second tile for the
+-- floodgate (at least two tiles: a floodgate, then the plug).
+local function all_rock(x, y, z, in_room, G)
+    if G.ring_solid(x, y, z) then return true end
+    for _, e in ipairs(DIR8) do
+        local nx, ny = x + e[1], y + e[2]
+        if not (in_room(nx, ny) or G.is(nx, ny, z, CISTERN_GROUND.SOLID)) then return false end
+    end
+    return true
+end
+local function way_out_of(prev, x, y, z, in_room, G)
+    if not prev[y * 4096 + x] then return nil end
+    if not G.ring_plug(x, y, z) then
+        for _, e in ipairs(DIR8) do
+            local nx, ny = x + e[1], y + e[2]
+            if not (G.is(nx, ny, z, CISTERN_GROUND.SOLID | CISTERN_GROUND.WET) or in_room(nx, ny)
+                    or prev[ny * 4096 + nx] ~= nil) then
+                return nil
+            end
+        end
+    end
+    local path, px, py = {}, x, y
+    while true do
+        table.insert(path, 1, {x = px, y = py})
+        local pr = prev[py * 4096 + px]
+        if not pr then return path end
+        px, py = pr[1], pr[2]
+    end
+end
+
 -- The tunnel: from the cistern's wall outwards through solid rock (each
 -- tile's 8 neighbours rock, the cistern, the tunnel or, for the plug, the
 -- water) to a tile beside still water. {path = {{x, y}...}, water = {x, y}}.
-local function tunnel_to_water(c, z, maxlen, pause)
+-- (0.117 speed) G: the search's ground (cistern_ground), each tile read once.
+local function tunnel_to_water(c, z, maxlen, pause, G)
     maxlen = maxlen or CISTERN_MAX_TUNNEL         -- (0.105.3) the brain's cistern_tunnel_max
+    local B = CISTERN_GROUND
+    if not G.may(c, z, maxlen, B.STILL) then return nil end
+    local code = G.code
     local function in_room(x, y) return x >= c.x1 and x <= c.x2 and y >= c.y1 and y <= c.y2 end
-    local starts = {}
-    for x = c.x1, c.x2 do
-        table.insert(starts, {x, c.y1 - 1}); table.insert(starts, {x, c.y2 + 1})
-    end
-    for y = c.y1, c.y2 do
-        table.insert(starts, {c.x1 - 1, y}); table.insert(starts, {c.x2 + 1, y})
-    end
     local prev, queue, head = {}, {}, 1
-    for _, p in ipairs(starts) do
-        local k = p[1] .. ',' .. p[2]
-        prev[k] = false
-        table.insert(queue, {p[1], p[2], 1})
+    local function start(x, y)
+        prev[y * 4096 + x] = false
+        queue[#queue + 1] = {x, y, 1}
     end
+    for x = c.x1, c.x2 do start(x, c.y1 - 1) start(x, c.y2 + 1) end
+    for y = c.y1, c.y2 do start(c.x1 - 1, y) start(c.x2 + 1, y) end
     while head <= #queue do
         if pause and head % 16 == 0 then pause(true) end
-        local x, y, n = table.unpack(queue[head])
+        local q = queue[head]
+        local x, y, n = q[1], q[2], q[3]
         head = head + 1
-        local t = tile_info(x, y, z)
-        if solid_rock(t) then
+        if code(x, y, z) & B.SOLID ~= 0 then
             -- beside still water: this is the plug
             for _, d in ipairs(DIR4) do
-                local w = tile_info(x + d[1], y + d[2], z)
-                if still_water(w) then
-                    local ok = true
-                    for _, e in ipairs(DIR8) do
-                        local nx, ny = x + e[1], y + e[2]
-                        local nt = tile_info(nx, ny, z)
-                        if not (solid_rock(nt) or (nt and nt.liquid and not nt.magma) or in_room(nx, ny)
-                                or prev[nx .. ',' .. ny] ~= nil) then
-                            ok = false
-                        end
-                    end
-                    if ok and prev[x .. ',' .. y] then      -- (at least two tiles: a floodgate, then the plug)
-                        local path = {}
-                        local px, py = x, y
-                        while true do
-                            table.insert(path, 1, {x = px, y = py})
-                            local pr = prev[px .. ',' .. py]
-                            if not pr then break end
-                            px, py = pr[1], pr[2]
-                        end
-                        return {path = path, water = {x = x + d[1], y = y + d[2]}}
-                    end
+                if code(x + d[1], y + d[2], z) & B.STILL ~= 0 then
+                    local way = way_out_of(prev, x, y, z, in_room, G)
+                    if way then return {path = way, water = {x = x + d[1], y = y + d[2]}} end
                 end
             end
-            if n < maxlen then
-                -- (no water even at a corner: water flows diagonally too, so a
-                -- tunnel tile touching it would flood when dug)
-                local clear = true
-                for _, e in ipairs(DIR8) do
-                    local nt = tile_info(x + e[1], y + e[2], z)
-                    if not (solid_rock(nt) or in_room(x + e[1], y + e[2])) then clear = false end
-                end
-                if clear then
-                    for _, d in ipairs(DIR4) do
-                        local nx, ny = x + d[1], y + d[2]
-                        local k = nx .. ',' .. ny
-                        if prev[k] == nil and not in_room(nx, ny) then
-                            prev[k] = {x, y}
-                            table.insert(queue, {nx, ny, n + 1})
-                        end
+            -- (no water even at a corner: water flows diagonally too, so a
+            -- tunnel tile touching it would flood when dug)
+            if n < maxlen and all_rock(x, y, z, in_room, G) then
+                for _, d in ipairs(DIR4) do
+                    local nx, ny = x + d[1], y + d[2]
+                    local k = ny * 4096 + nx
+                    if prev[k] == nil and not in_room(nx, ny) then
+                        prev[k] = q
+                        queue[#queue + 1] = {nx, ny, n + 1}
                     end
                 end
             end
         end
     end
+    G.vain(z, maxlen, B.STILL)
     return nil
 end
 
@@ -244,15 +248,6 @@ function cistern_prefs(set)
     return site_get(CISTERN_PREFS_KEY)
 end
 
--- every one of the 8 neighbours solid rock (or allowed)
-local function ring_solid(x, y, z, allowed)
-    for _, e in ipairs(DIR8) do
-        local nx, ny = x + e[1], y + e[2]
-        if not (allowed and allowed(nx, ny)) and not solid_rock(tile_info(nx, ny, z)) then return false end
-    end
-    return true
-end
-
 -- A river or brook in the body (always under pressure: never a source).
 local function body_has_river(x, y, z, cap)
     local seen, queue, head = {[x .. ',' .. y] = true}, {{x, y}}, 1
@@ -282,9 +277,10 @@ local function capped(t)
 end
 
 -- the tunnel under pressure: capped over every tile but the plug
-local function tunnel_closed(path, z)
+local function tunnel_closed(path, z, G)
     for i = 1, #path - 1 do
-        if not capped(tile_info(path[i].x, path[i].y, z + 1)) then return false end
+        local x, y = path[i].x, path[i].y
+        if G and not G.is(x, y, z + 1, CISTERN_GROUND.CAPPED) or not G and not capped(tile_info(x, y, z + 1)) then return false end
     end
     return true
 end
@@ -299,7 +295,10 @@ end
 -- CISTERN_SEARCH_MAX tiles at most and stops when late(). Its `water`
 -- is a river's or still water's (source_water(t, true)). nil when none.
 CISTERN_SEARCH_MAX = 6000
-local function tunnel_to_goal(c, z, maxlen, goal, late, need_cap)
+local function tunnel_to_goal(c, z, maxlen, goal, late, need_cap, G)
+    local B = CISTERN_GROUND
+    local wanted = B.STILL | B.RIVER
+    if not G.may(c, z, maxlen, wanted, need_cap) then return nil end
     local function in_room(x, y) return x >= c.x1 and x <= c.x2 and y >= c.y1 and y <= c.y2 end
     local function h(x, y) return math.abs(x - goal.x) + math.abs(y - goal.y) end
     local heap = {}
@@ -331,64 +330,39 @@ local function tunnel_to_goal(c, z, maxlen, goal, late, need_cap)
         return top
     end
     local prev, looked = {}, 0
-    local starts = {}
-    for x = c.x1, c.x2 do table.insert(starts, {x, c.y1 - 1}); table.insert(starts, {x, c.y2 + 1}) end
-    for y = c.y1, c.y2 do table.insert(starts, {c.x1 - 1, y}); table.insert(starts, {c.x2 + 1, y}) end
-    for _, p in ipairs(starts) do
-        local k = p[1] .. ',' .. p[2]
-        if prev[k] == nil then prev[k] = false; push({x = p[1], y = p[2], n = 1, f = 1 + h(p[1], p[2])}) end
+    local function start(x, y)
+        local k = y * 4096 + x
+        if prev[k] == nil then prev[k] = false push({x = x, y = y, n = 1, f = 1 + h(x, y)}) end
     end
+    for x = c.x1, c.x2 do start(x, c.y1 - 1) start(x, c.y2 + 1) end
+    for y = c.y1, c.y2 do start(c.x1 - 1, y) start(c.x2 + 1, y) end
     while #heap > 0 do
         looked = looked + 1
-        if looked > CISTERN_SEARCH_MAX or (late and looked % 32 == 0 and late(true)) then return nil end
+        if looked > CISTERN_SEARCH_MAX then G.vain(z, maxlen, wanted, need_cap) return nil end
+        if late and looked % 32 == 0 and late(true) then return nil end
         local e = pop()
         local x, y, n = e.x, e.y, e.n
-        local t = tile_info(x, y, z)
-        if solid_rock(t) then
+        if G.is(x, y, z, B.SOLID) then
             for _, d in ipairs(DIR4) do
-                local w = tile_info(x + d[1], y + d[2], z)
-                if source_water(w, true) and prev[x .. ',' .. y] then
-                    local ok = true
-                    for _, q in ipairs(DIR8) do
-                        local nx, ny = x + q[1], y + q[2]
-                        local nt = tile_info(nx, ny, z)
-                        if not (solid_rock(nt) or (nt and nt.liquid and not nt.magma) or in_room(nx, ny)
-                                or prev[nx .. ',' .. ny] ~= nil) then
-                            ok = false
-                        end
-                    end
-                    if ok then
-                        local path = {}
-                        local px, py = x, y
-                        while true do
-                            table.insert(path, 1, {x = px, y = py})
-                            local pr = prev[px .. ',' .. py]
-                            if not pr then break end
-                            px, py = pr[1], pr[2]
-                        end
-                        return {path = path, water = {x = x + d[1], y = y + d[2]}}
-                    end
+                if G.is(x + d[1], y + d[2], z, wanted) then
+                    local way = way_out_of(prev, x, y, z, in_room, G)
+                    if way then return {path = way, water = {x = x + d[1], y = y + d[2]}} end
                 end
             end
-            if n < maxlen and (not need_cap or capped(tile_info(x, y, z + 1))) then
-                local clear = true
-                for _, q in ipairs(DIR8) do
-                    local nt = tile_info(x + q[1], y + q[2], z)
-                    if not (solid_rock(nt) or in_room(x + q[1], y + q[2])) then clear = false break end
-                end
-                if clear then
-                    for _, d in ipairs(DIR4) do
-                        local nx, ny = x + d[1], y + d[2]
-                        local k = nx .. ',' .. ny
-                        if prev[k] == nil and not in_room(nx, ny) then
-                            prev[k] = {x, y}
-                            push({x = nx, y = ny, n = n + 1, f = n + 1 + h(nx, ny)})
-                        end
+            if n < maxlen and (not need_cap or G.is(x, y, z + 1, B.CAPPED)) and all_rock(x, y, z, in_room, G) then
+                local from = {x, y}
+                for _, d in ipairs(DIR4) do
+                    local nx, ny = x + d[1], y + d[2]
+                    local k = ny * 4096 + nx
+                    if prev[k] == nil and not in_room(nx, ny) then
+                        prev[k] = from
+                        push({x = nx, y = ny, n = n + 1, f = n + 1 + h(nx, ny)})
                     end
                 end
             end
         end
     end
+    G.vain(z, maxlen, wanted, need_cap)
     return nil
 end
 
@@ -431,21 +405,23 @@ end
 
 -- The shaft way in, from one of the room's four outer corners. (13c) Also
 -- whether the deadline cut it short (late()). pause: plan_cistern's.
-local function shaft_to_water(c, z, water_z, late, maxlen, river, pause)
+local function shaft_to_water(c, z, water_z, late, maxlen, river, pause, G)
+    local B = CISTERN_GROUND
+    local function rock(x, y, zz) return G.is(x, y, zz, B.SOLID) end
     local corners = {{c.x1 - 1, c.y1 - 1, c.x1, c.y1}, {c.x2 + 1, c.y1 - 1, c.x2, c.y1},
                      {c.x1 - 1, c.y2 + 1, c.x1, c.y2}, {c.x2 + 1, c.y2 + 1, c.x2, c.y2}}
     local found, cut = {}, false
     for _, k in ipairs(corners) do
         local bx, by, rx, ry = k[1], k[2], k[3], k[4]
         local function is_corner(nx, ny) return nx == rx and ny == ry end
-        if solid_rock(tile_info(bx, by, z)) and ring_solid(bx, by, z, is_corner) then
+        if rock(bx, by, z) and all_rock(bx, by, z, is_corner, G) then
             for rise = 1, CISTERN_MAX_RISE do
                 if late() then cut = true break end
                 local zs = z + rise
-                if not solid_rock(tile_info(bx, by, zs)) or not ring_solid(bx, by, zs) then break end
-                if water_z[zs] and capped(tile_info(bx, by, zs + 1)) then
-                    local tun = tunnel_to_water({x1 = bx, y1 = by, x2 = bx, y2 = by}, zs, maxlen, pause)
-                    if tun and tunnel_closed(tun.path, zs) then
+                if not rock(bx, by, zs) or not G.ring_solid(bx, by, zs) then break end
+                if water_z[zs] and G.is(bx, by, zs + 1, B.CAPPED) then
+                    local tun = tunnel_to_water({x1 = bx, y1 = by, x2 = bx, y2 = by}, zs, maxlen, pause, G)
+                    if tun and tunnel_closed(tun.path, zs, G) then
                         table.insert(found, {tun = tun, zs = zs, shaft = {x = bx, y = by}, corner = {x = rx, y = ry},
                                              rise = rise})
                     end
@@ -453,10 +429,10 @@ local function shaft_to_water(c, z, water_z, late, maxlen, river, pause)
                 -- (r2h1) a river on this level: the goal-directed tunnel to it
                 -- (its own reach), through the diagonal step at the shaft's foot
                 local rg = river and river.goals[zs]
-                if rg and capped(tile_info(bx, by, zs + 1)) then
-                    local tun = tunnel_to_goal({x1 = bx, y1 = by, x2 = bx, y2 = by}, zs, river.len, rg, late, true)
+                if rg and G.is(bx, by, zs + 1, B.CAPPED) then
+                    local tun = tunnel_to_goal({x1 = bx, y1 = by, x2 = bx, y2 = by}, zs, river.len, rg, late, true, G)
                     if late() then cut = true end
-                    if tun and tunnel_closed(tun.path, zs) then
+                    if tun and tunnel_closed(tun.path, zs, G) then
                         local wt = tile_info(tun.water.x, tun.water.y, zs)
                         table.insert(found, {tun = tun, zs = zs, shaft = {x = bx, y = by}, corner = {x = rx, y = ry},
                                              rise = rise, river = river_water(wt) or nil})
@@ -583,12 +559,15 @@ function plan_cistern(first, last, opts)
     local prefs = cistern_prefs()
     local deadline = os.clock() + (tonumber(opts.seconds) or CISTERN_SECONDS)
     local breath, renumbered = opts.breath, false
+    local G
     local function late(long)
         if not breath then return os.clock() > deadline end
-        if breath(long) then renumbered = true end      -- (a dig meanwhile numbers the walking areas anew)
+        if breath(long) then renumbered = true G.back() end      -- (a dig meanwhile numbers the walking areas anew)
         return false
     end
     local pause = breath and late or nil
+    G = cistern_ground(pause)
+    CISTERN_LAST_GROUND = G         -- (its counts, for the tests)
     local function reached(x, y, z)
         if renumbered then
             renumbered = false
@@ -627,6 +606,7 @@ function plan_cistern(first, last, opts)
     end
     local inner = rs and rs.inner or fort_scan_area(CISTERN_RADIUS)
     if rs then rs.inner = inner end
+    G.box = inner
     for i = first or 1, math.min(last or CISTERN_LEVELS, #area.levels) do
         local zw = area.levels[i].z
         local z = zw - 1
@@ -642,9 +622,9 @@ function plan_cistern(first, last, opts)
             for y = area.y1, (wet_levels == nil or wet_levels[zz]) and area.y2 or area.y1 - 1, 2 do
                 if pause then pause(true) end
                 for x = area.x1, area.x2, 2 do
-                    local t = tile_info(x, y, zz)
-                    local st_ = still_water(t)
-                    if st_ or (rl and river_water(t)) then
+                    local b = G.code(x, y, zz)
+                    local st_ = b & CISTERN_GROUND.STILL ~= 0
+                    if st_ or (rl and b & CISTERN_GROUND.RIVER ~= 0) then
                         if st_ then water_z[zz] = true else river_any = true end
                         local k = (y - area.y1) * W_ + (x - area.x1)
                         if not dist[k] then dist[k] = 0; table.insert(queue, {x, y}) end
@@ -725,9 +705,9 @@ function plan_cistern(first, last, opts)
                         local ok = true
                         for dy = -CISTERN_HALF - 1, CISTERN_HALF + 1 do
                             for dx = -CISTERN_HALF - 1, CISTERN_HALF + 1 do
-                                if not solid_rock(tile_info(x + dx, y + dy, z)) then ok = false break end
+                                if not G.is(x + dx, y + dy, z, CISTERN_GROUND.SOLID) then ok = false break end
                                 if math.abs(dx) <= CISTERN_HALF and math.abs(dy) <= CISTERN_HALF then
-                                    if not capped(tile_info(x + dx, y + dy, zw)) then ok = false break end
+                                    if not G.is(x + dx, y + dy, zw, CISTERN_GROUND.CAPPED) then ok = false break end
                                 end
                             end
                             if not ok then break end
@@ -738,16 +718,21 @@ function plan_cistern(first, last, opts)
                             local options = {}
                             -- level: the source on the room's level, nothing over its water
                             if water_z[z] then
-                                local tun = tunnel_to_water(c, z, maxlen, pause)
-                                if tun and water_body_safe(tun.water.x, tun.water.y, z, nil, pause) then
+                                local tun = tunnel_to_water(c, z, maxlen, pause, G)
+                                local safe, unsafe
+                                if tun then
+                                    safe, unsafe = G.once('safe', tun.water.x, tun.water.y, z, function(wx, wy, wz)
+                                        return water_body_safe(wx, wy, wz, nil, pause)
+                                    end)
+                                end
+                                if safe then
                                     table.insert(options, {tun = tun, zs = z, rise = 0})
                                 elseif tun then
-                                    local _, unsafe = water_body_safe(tun.water.x, tun.water.y, z)
                                     why = why or unsafe
                                 end
                             end
                             -- shaft: the source higher up, through a diagonal
-                            local shafts, scut = shaft_to_water(c, z, water_z, late, maxlen, river_any and river or nil, pause)
+                            local shafts, scut = shaft_to_water(c, z, water_z, late, maxlen, river_any and river or nil, pause, G)
                             if scut then cut = true redo = redo or si end
                             for _, o in ipairs(shafts) do table.insert(options, o) end
                             if #options == 0 then
@@ -756,14 +741,14 @@ function plan_cistern(first, last, opts)
                             for _, o in ipairs(options) do
                                 local tun, zs = o.tun, o.zs
                                 local w = tile_info(tun.water.x, tun.water.y, zs)
-                                local ext = water_extent(tun.water.x, tun.water.y, zs, 600)
+                                local ext = G.once('size', tun.water.x, tun.water.y, zs, function(wx, wy, wz) return water_extent(wx, wy, wz, 600) end)
                                 if not w then
                                     -- (gone)
                                 elseif ext < CISTERN_MIN_WATER then
                                     why = 'the still water reachable is only a puddle'
                                 elseif w.outside and ext < CISTERN_MIN_SURFACE_WATER then
                                     why = 'the surface water reachable is too small (it dries up and freezes)'
-                                elseif not o.river and body_has_river(tun.water.x, tun.water.y, zs) then
+                                elseif not o.river and G.once('river', tun.water.x, tun.water.y, zs, body_has_river) then
                                     why = 'that water joins a river or brook (it can be under pressure)'
                                 else
                                     local cost, kind, whys = source_cost(w, ext, prefs)

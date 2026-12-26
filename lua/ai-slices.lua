@@ -137,6 +137,9 @@ HUNT_MOST_S = 120
 HUNT_DAYS = 14
 HUNT_AGAIN = 2
 HUNTS = HUNTS or {}
+-- (0.117 speed) each search's seconds of work since the map was loaded, in calls and frames together (perf.jsonl `hunts`):
+-- game 7's cistern search had 120 s of the frames, and no timer showed it
+HUNT_SPENT = HUNT_SPENT or {}
 
 local function hunt_begin(h)
     h.done, h.used, h.slices, h.frames = nil, 0, 0, 0
@@ -158,7 +161,9 @@ local function hunt_slice(h, ms)
     if h.enter then h.enter() end
     local r = table.pack(coroutine.resume(h.co))
     if h.leave then h.leave() end
-    h.used = h.used + os.clock() - t0
+    local took = os.clock() - t0
+    h.used = h.used + took
+    if h.name then HUNT_SPENT[h.name] = (HUNT_SPENT[h.name] or 0) + took end
     if coroutine.status(h.co) == 'dead' then h.done = r
     elseif h.used > HUNT_MOST_S then h.late = true end
     return h.done ~= nil or h.late == true
@@ -211,7 +216,7 @@ function hunt(name, spec)
     local h, now = HUNTS[name], tonumber(spec.now) or 0
     if h and (h.key ~= spec.key or now < h.at or now - h.at > HUNT_DAYS * 1200) then h = nil end
     if not h then
-        h = {key = spec.key, at = now, fn = spec.fn, enter = spec.enter, leave = spec.leave, again = 0}
+        h = {name = name, key = spec.key, at = now, fn = spec.fn, enter = spec.enter, leave = spec.leave, again = 0}
         HUNTS[name] = h
         hunt_begin(h)
     end
@@ -260,7 +265,7 @@ end
 if dfhack and dfhack.onStateChange then
     pcall(function()
         dfhack.onStateChange['ai-slices'] = function(sc)
-            if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then SLICES, HUNTS, HUNT_TIMER = {}, {}, nil end
+            if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then SLICES, HUNTS, HUNT_TIMER, HUNT_SPENT = {}, {}, nil, {} end
         end
     end)
 end

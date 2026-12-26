@@ -406,9 +406,13 @@ function perf_section(sections, cached, total_ms, tick)
         if w.units == nil and type(REPORT_CTX) == 'table' then walks = REPORT_CTX end
         local fps_ok, fps = pcall(function() return df.global.enabler.calculated_fps end)
         -- (0.105.46, I6) the sliced walks: passes finished, and the one under way
-        local slices
+        local slices, hunts
         pcall(function()
             local S = reqscript('ai-slices')
+            for n, s in pairs(S.HUNT_SPENT or {}) do      -- (0.117) seconds since the map was loaded, most of them in frames
+                hunts = hunts or {}
+                hunts[n] = math.floor(s * 10 + 0.5) / 10
+            end
             for _, n in ipairs({'industry_veins', 'deep_hazard', 'cavern_scan', 'shelter_grid', 'shelter_walk', 'forest_census'}) do
                 local st = S.status(n)
                 if st then
@@ -418,7 +422,7 @@ function perf_section(sections, cached, total_ms, tick)
             end
         end)
         return {
-            slices = slices, scripts = SCRIPTS_KEPT, spared = (function() local oks, t = pcall(function() return reqscript('ai-util').SPARED end); return oks and type(t) == 'table' and next(t) and t or nil end)(),
+            slices = slices, hunts = hunts, scripts = SCRIPTS_KEPT, spared = (function() local oks, t = pcall(function() return reqscript('ai-util').SPARED end); return oks and type(t) == 'table' and next(t) and t or nil end)(),
             units = (function() local oku, n = pcall(function() return reqscript('ai-unit-kinds').counts() end); return oku and n or nil end)(),
             parts = (function() local okp, m = pcall(function() return sections.military and reqscript('ai-military').PART_MS end); return okp and m and {military = m} or nil end)(),
             sections = sections, cached = cached,
