@@ -15,7 +15,9 @@ What it knows better than a look at one file:
 - a void scene's second go replaces the first in dangers.json, its dead with it: the journals and window.log still have them;
 - a gauntlet's part had no `shut_out_days` before 0.115: then "at most", from the day the danger was first shut out to the end;
 - "asked again, still being built" is a wait, not a refusal; both are counted, apart;
-- AI seconds a game year are over ALL rows of perf.jsonl, second goes and plays alone too (sum of ms / sum of days).
+- AI seconds a game year are over ALL rows of perf.jsonl, second goes and plays alone too (sum of ms / sum of days);
+- (0.116) a slow run is the machine's when every timer of the game's side was slower alike (a look of each watch, a report's every
+  section, beside the game's other runs with as many people), ours when some alone were; a low FPS with usual timers is DF's own time.
 """
 
 from __future__ import annotations
@@ -517,9 +519,121 @@ def _speed(rows: list, out: dict) -> None:
                 sec[str(x[0])] += _n(x[1])
                 most[str(x[0])] = max(most.get(str(x[0]), 0), _n(x[1]))
     lua = [_n(x) for r in rows for x in _l(r.get("lua_mb"))]
+    out["perf_rows"] = rows                                         # (0.116) for paces(); not in the JSON
     out["speed"] = {"days": round(sum(r["days"] for r in rows), 2), "ai_ms": sum(r["ai_ms"] for r in rows), "rows": len(rows), "lua_mb_most": max(lua, default=None),
                     **{k: sum(_n(r.get(k)) for r in rows) for k in ("wait_ms", "save_ms", "reports_ms", "game_ms", "wall_s")},
                     "sections": {k: [round(v), most[k]] for k, v in sec.items()}}
+
+
+# --- (0.116) the machine or our code: the game's own timers beside those of its other runs --------------------
+# In the game of 0.115 the six dangers cost 1.9 times what they should have; its watches, sections and saves were all twice as slow from
+# the first report to the last, and the same save under the same code was quick again two minutes later: the machine.
+
+PACE_SLOW, PACE_ALIKE, PACE_CLOCKS, PACE_ROWS = 1.4, 0.7, 4, 3      # times slower; share of the timers that must be; timers and rows needed
+FPS_LOW = 0.6                                                       # of the cap
+
+
+def _middle(x) -> float:
+    x = sorted(x)
+    return x[len(x) // 2] if len(x) % 2 else (x[len(x) // 2 - 1] + x[len(x) // 2]) / 2
+
+
+def _band(pop) -> int:
+    """Forts of like size: 4-7, 8-15, ... 64-127 people (a look costs by the people it looks at)."""
+    return int(_n(pop)).bit_length()
+
+
+def clocks(rows: list) -> list[dict]:
+    """Each perf row's timers: ms a look of each watch, ms a report of each section, the overseer's own yardstick."""
+    out, before = [], {}
+    for r in rows:
+        now = {str(t.get("name")): (_n(t.get("ms")), _n(t.get("n"))) for t in _l(_d(r.get("watches")).get("top")) if isinstance(t, dict)}
+        c = {}
+        for k, (ms, n) in now.items():
+            m0, n0 = before.get(k, (0, n))
+            if n - n0 >= 10 and ms > m0:
+                c["watch " + k] = (ms - m0) / (n - n0)
+        reports = sum(_n(r.get(k)) for k in ("full", "day", "pulse"))
+        for x in _l(r.get("sections")):
+            if reports and isinstance(x, list) and len(x) >= 2 and _n(x[1]) > 0:
+                c[str(x[0])] = x[1] / reports
+        if _n(r.get("yard_ms")) > 0:
+            c["yardstick"] = r["yard_ms"]
+        before = now
+        out.append(c)
+    return out
+
+
+def paces(runs: dict) -> dict:
+    """{run: its perf rows} -> {run: how fast its machine was and what alone was slow}. A timer's usual cost is that of the
+    quicker runs (the lower quarter of the runs' middles) among the OTHER runs with as many people."""
+    seen: dict = {}                                                 # (band, timer) -> {run: [cost]}
+    timed = {i: clocks(rows) for i, rows in runs.items()}
+    for i, rows in runs.items():
+        for r, c in zip(rows, timed[i]):
+            for k, v in c.items():
+                seen.setdefault((_band(r.get("pop")), k), {}).setdefault(i, []).append(v)
+    mids = {k: {i: _middle(v) for i, v in q.items() if len(v) >= PACE_ROWS} for k, q in seen.items()}
+    return {i: _pace(i, rows, timed[i], mids) for i, rows in runs.items()}
+
+
+def _pace(i: str, rows: list, timed: list, mids: dict) -> dict:
+    marks, extra, yard, usual_ms = [], Counter(), [], 0.0
+    for r, c in zip(rows, timed):
+        base = {k: sorted(v for j, v in mids.get((_band(r.get("pop")), k), {}).items() if j != i) for k in c}
+        base = {k: v[(len(v) - 1) // 4] for k, v in base.items() if v}
+        ratio = {k: c[k] / base[k] for k in base if base[k] > 0}
+        y = ratio.pop("yardstick", None)
+        pace = _middle(ratio.values()) if len(ratio) >= PACE_CLOCKS else None
+        alike = pace is not None and pace >= PACE_SLOW and sum(v >= PACE_SLOW for v in ratio.values()) >= PACE_ALIKE * len(ratio)
+        cap, fps = _n(r.get("cap")), r.get("fps")
+        low = isinstance(fps, (int, float)) and cap > 0 and fps < FPS_LOW * cap
+        marks.append({"time": str(r.get("time") or "")[11:16], "pace": pace, "machine": alike, "game": low and pace is not None and not alike})
+        if alike and y is not None:
+            yard.append(y)
+        usual_ms += r["ai_ms"] / (pace if alike else 1)
+        reports = sum(_n(r.get(k)) for k in ("full", "day", "pulse"))
+        for k in ratio:                                             # what is left when the machine's part is taken off
+            if not k.startswith("watch "):
+                extra[k] += (c[k] / (pace if alike else 1) - base[k]) * reports
+    known = [m for m in marks if m["pace"] is not None]
+    slow = [m for m in known if m["machine"]]
+    days = sum(r["days"] for r in rows)
+    return {"compared": len(known), "rows": len(marks), "pace": round(_middle(m["pace"] for m in known), 2) if known else None,
+            "machine": _stretches(marks, "machine"), "machine_rows": len(slow), "machine_pace": round(_middle(m["pace"] for m in slow), 2) if slow else None,
+            "yardstick": round(_middle(yard), 2) if yard else None,
+            "game": _stretches(marks, "game"), "s_a_year_usual": round(usual_ms / days * YEAR_DAYS / 1000) if days else None,
+            "alone": [[k, round(v / days)] for k, v in extra.most_common(3) if days and v / days >= 50]}
+
+
+def _stretches(marks: list, key: str) -> list:
+    """[[from, to, rows]] of at least PACE_ROWS marked rows; one row between two that isn't marked doesn't part them."""
+    out, run = [], []
+    for n, m in enumerate(marks):
+        if m[key]:
+            if run and n - run[-1] > 2:
+                out.append(run)
+                run = []
+            run.append(n)
+    out.append(run)
+    return [[marks[q[0]]["time"], marks[q[-1]]["time"], len(q)] for q in out if len(q) >= PACE_ROWS]
+
+
+def pace_words(p: dict) -> str:
+    """What the page says of a run's pace; "" when there is nothing to say."""
+    if not p["compared"]:
+        return "the machine's pace not known: no other run of this game with as many people to set it beside" if p["rows"] >= PACE_ROWS else ""
+    at = lambda q: ", ".join(f"{a}-{b}" for a, b, _n_rows in q[:4]) + (f" and {len(q) - 4} more" if len(q) > 4 else "")  # noqa: E731
+    out = []
+    if p["machine"]:
+        out.append(f"THE MACHINE was slow {at(p['machine'])}: every timer alike, {p['machine_pace']} times the usual"
+                   + (f" (the overseer's own yardstick {p['yardstick']} times)" if p["yardstick"] else "")
+                   + f"; at the usual pace about {p['s_a_year_usual']} s a game year")
+    if p["alone"]:
+        out.append("slower alone, ms a day over the usual: " + ", ".join(f"{k} {v}" for k, v in p["alone"]))
+    if p["game"]:
+        out.append(f"the game itself slow, our timers as usual: {at(p['game'])}")
+    return "; ".join(out)
 
 
 LOADS = re.compile(r"(AI (?:refuge|cell)[^:]*: \d+ to \d+ .*|the refuge is not filled yet.*)")
@@ -721,7 +835,7 @@ def read(folder, given=(), unseen_file: Path = UNSEEN) -> dict:
                         "refused": sum(a["refused"] for a in asks)},
             "promises": dict(verdicts), "broken_promises": sorted(bad, key=lambda b: (-(b["never"] + b["undone"]), b["action"])),
             "speed": speed(runs, res["runs"]), "unseen": rows, "missing": list(dict.fromkeys(missing)),
-            "runs": [{k: v for k, v in r.items() if k not in ("asks", "broken_promises", "deaths", "names")} | {"what": res["runs"].get(r["id"], "")} for r in runs]}
+            "runs": [{k: v for k, v in r.items() if k not in ("asks", "broken_promises", "deaths", "names", "perf_rows")} | {"what": res["runs"].get(r["id"], "")} for r in runs]}
 
 
 def speed(runs: list, what: dict) -> dict:
@@ -734,6 +848,7 @@ def speed(runs: list, what: dict) -> dict:
         for k, (ms, most) in r["speed"]["sections"].items():
             q = sec.setdefault(k, [0, 0])
             q[0], q[1] = q[0] + ms, max(q[1], most)
+    pace = paces({r["id"]: r["perf_rows"] for r in runs})
     calls: dict = {}
     for r in runs:
         for c in r["slow_calls"]:
@@ -742,7 +857,7 @@ def speed(runs: list, what: dict) -> dict:
     return {"s_a_year": year(runs), "days": round(days, 1),
             "runs": [{"run": r["id"], "what": what.get(r["id"], ""), "s_a_year": year([r]), "days": r["speed"]["days"],
                       **{k + "_a_day": round(r["speed"][k] / r["speed"]["days"]) if r["speed"]["days"] else None for k in ("wait_ms", "save_ms")},
-                      "lua_mb_most": r["speed"]["lua_mb_most"]} for r in runs],
+                      "lua_mb_most": r["speed"]["lua_mb_most"], "pace": pace[r["id"]]} for r in runs],
             "sections": [{"section": k, "ms_a_day": round(v[0] / days, 1) if days else None, "most": v[1]} for k, v in sorted(sec.items(), key=lambda x: -x[1][0])[:12]],
             "slow_calls": sorted(calls.values(), key=lambda c: -c["most"])[:8]}
 
@@ -840,6 +955,8 @@ def page(g: dict, long: bool = False) -> str:
         if r["days"]:
             say(f"  {r['s_a_year']} s: {r['what'] or r['run']}, {r['days']} days; waiting {r['wait_ms_a_day']} ms a day"
                 + (f", saves {r['save_ms_a_day']}" if r["save_ms_a_day"] else "") + (f", Lua {r['lua_mb_most']:.0f} MB at most" if r["lua_mb_most"] else ""))
+            if said := pace_words(r["pace"]):
+                say(f"    {said}")
     if q["sections"]:
         say("  sections, ms a day (of each day's six dearest) and most in a day: " + ", ".join(f"{s['section']} {s['ms_a_day']} ({s['most']:.0f})" for s in q["sections"][:8]))
     if q["slow_calls"]:

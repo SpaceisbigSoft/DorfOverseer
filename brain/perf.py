@@ -77,6 +77,20 @@ def _wall() -> float:
     return time.monotonic()
 
 
+def yardstick() -> float | None:
+    """(0.116) ms of one small fixed piece of work, the middle of five (about 2 ms in all): the same in every fort and
+    version, so a row where it is dear was written on a slow machine (tools/read_game.py paces)."""
+    try:
+        took = []
+        for _ in range(5):
+            t = time.perf_counter()
+            sum(i * i for i in range(5000))
+            took.append(time.perf_counter() - t)
+        return round(sorted(took)[2] * 1000, 3)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def slow_sections(perf: dict, n: int = 3) -> list[tuple[str, float]]:
     """The n slowest sections of a perf section built this report (cached
     ones left out: their time is only the copy's), slowest first."""
@@ -274,7 +288,8 @@ class Meter:
                # (F3a) game ticks a real second over the row, every stall included
                "tps": tps(gt, b.get("game_tick"), tick, b["tick"], wall),
                # (0.106 fps) DF's speed cap in force: rows at different caps are not to be compared
-               "cap": _d(st.get("game_speed")).get("cap")}
+               "cap": _d(st.get("game_speed")).get("cap"),
+               "yard_ms": yardstick()}      # (0.116) the machine's own pace, whatever the fort
         self._reset(key, tick, call_ms, calls, gt)
         self.recent.setdefault(key, deque(maxlen=RECENT_ROWS)).append(row)
         if self.write and folder is not None:
