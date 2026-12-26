@@ -16,7 +16,7 @@ The longer page with the blocks to paste is `C:\Users\skulr\Documents\DF-AI\docs
 - [ ] Windows Update is paused (Settings, Windows Update, Pause), and no restart is waiting there.
 - [ ] The PC does not go to sleep by itself.
 - [ ] 20 GB or more are free on C: and on D:.
-- [ ] Memory: a game takes about 5 GB. **Four forts need about 22 GB free, six need 32.** Your PC had about 27 GB free when it was last measured, so six do not fit. Which forts run stands in `C:\Users\skulr\Documents\DF-AI\logs\forts-on.txt` (now `A B C F`).
+- [ ] Memory: the starters look themselves (0.115). A fort whose game was measured for an hour gets that figure and a tenth more; until then 5 GB each, and 2 stay free. What does not fit is not started, and they say which and why. By the guess of 5, four forts need 22 GB free and six 32; about 27 were free when last measured. After one evening `python brain\fort_memory.py` in a fort's folder says its real figure. Which forts run, **the most important first** (the last goes without when memory is short), stands in `C:\Users\skulr\Documents\DF-AI\logs\forts-on.txt` (now `A B C F`).
 - [ ] Every Dwarf Fortress, keeper, bench and test run is closed. So are SpaceBench and UltraCorps.
 - [ ] Decided: watchdog or not. It starts a keeper again when the keeper itself dies. It has never done so on a real night. To install it: `C:\Users\skulr\Documents\Install watchdog.bat`. Without it the other forts play on, and that one fort waits for you.
 

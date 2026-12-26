@@ -51,6 +51,10 @@ if (Test-Path -LiteralPath $GlobalOwnerStop) {
     Write-Host "All six are held by $GlobalOwnerStop (left there): the watchdog won't restart this one." -ForegroundColor Yellow
 }
 
+# (0.115) asked for by name, so it starts all the same: only said
+if (@(Get-FortsThatFit @($f.L)) -notcontains $f.L) {
+    Write-Host "WARNING: little memory: $($MemoryNotes -replace ' not started, too little memory:', '') It starts because you asked for it." -ForegroundColor Yellow
+}
 $did = Start-KeeperProcess $f $Preset
 if ($PresetNote -and -not $Preset) { Write-Host $PresetNote -ForegroundColor Red }
 if ($did -eq 'started') {

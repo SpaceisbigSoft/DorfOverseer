@@ -124,6 +124,7 @@ try {
 
     # --- the keepers
     $first = $true
+    $begun = @()
     foreach ($f in $Forts) {
         if ($night.Is -eq 'at work' -or $night.Is -eq 'broken off') { break }     # the games are the night's
         $dir = Get-Folder $f
@@ -168,12 +169,22 @@ try {
             }
             continue
         }
+        # (0.115) no memory for its game: looked at again each run; said once an hour, and no start counted
+        $noRoom = Join-Path $dir 'logs\watchdog-memory'
+        if (@(Get-FortsThatFit @($f.L) $begun) -notcontains $f.L) {
+            if (-not (Test-Path -LiteralPath $noRoom) -or (Get-Item -LiteralPath $noRoom).LastWriteTime -lt (Get-Date).AddMinutes(-60)) {
+                if (-not $DryRun) { Set-Content -LiteralPath $noRoom -Value (Get-Date).ToString('o') -Encoding ascii }
+                Write-WatchLog "its keeper died, but $($MemoryNotes -join ' ')"
+            }
+            continue
+        }
         if (-not $first) { Start-Sleep -Seconds 3 }  # the games load one at a time, as the window does
         $first = $false
         if (-not (Test-MayStart "fort $($f.L)" $StartsMax)) { continue }
         if ($DryRun) { Write-WatchLog "$($f.L) $($f.Preset): its keeper died: would start it"; continue }
         $did = Start-KeeperProcess $f '' $true
         if ($did -in 'unknown', 'held', 'running', 'starting') { Undo-Start "fort $($f.L)" }
+        if ($did -eq 'started') { $begun += $f.L }
         if ($did -eq 'started') { Write-WatchLog "$($f.L) $($f.Preset): its keeper died: started again" }
         elseif ($did -eq 'unknown') { Write-WatchLog "$($f.L): not running, but not started: an old overseer of it may still run ($StartNote): tried again next run" }
         elseif ($did -eq 'held') { Write-WatchLog "$($f.L): left stopped (the owner stopped it meanwhile)" }

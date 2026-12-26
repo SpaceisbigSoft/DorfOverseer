@@ -180,7 +180,8 @@ For each copy (B to F):
 
 **The starters** are in `tools\launch`. Copy all its files to the folder that holds `DF-AI`, `DF-AI-B` ... (they look beside
 themselves). `Start keepers.bat` runs the keepers in one window; `Start keeper B.bat` runs one. Which forts: one line with
-their letters in `DF-AI\logs\forts-on.txt`, e.g. `A B` (no such file: all six). Which preset: `DF-AI\logs\fort-presets.txt`, a line
+their letters in `DF-AI\logs\forts-on.txt`, e.g. `A B` (no such file: all six), the most
+important first: with too little memory the last ones are not started. Which preset: `DF-AI\logs\fort-presets.txt`, a line
 a fort (`B = Monastery`); without it all get War-hold. `Install watchdog.bat`, once: a keeper that died, or a PC that restarted
 and is signed in again, is started again by itself.
 

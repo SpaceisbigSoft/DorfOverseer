@@ -19,13 +19,13 @@ ELSEWHERE = {"wild_fliers_on": "planner_fliers", "wild_fliers_gates_on": "planne
              "loops_rest_on": "effect_ledger",
              "faster_report_on": "report_keep", "faster_turns_on": "report_keep", "gauntlet_on": "scenario_long", "siege_ground_on": "scenario_long",
              "glass_uses_on": "planner_glass", "obsidian_on": "planner_glass", "urgent_vital_on": "urgent_pace",
-             "call_batch_on": "cycle_calls", "early_report_on": "report_keep", "keeper_quick_on": "keeper", "direct_line_on": "direct_line", "save_wait_on": "save_wait"}
+             "call_batch_on": "cycle_calls", "early_report_on": "report_keep", "keeper_quick_on": "keeper", "memory_check_on": "fort_memory", "direct_line_on": "direct_line", "save_wait_on": "save_wait"}
 OWN_LINE = ("fresh_start_early_on", "restart_backup_on")      # the keeper's, read from config.json by their own names
 
 KEY_ON = "switches_on"
 # built and tested, shut off as shipped until a game has shown them (the owner's word is asked elsewhere: not here)
 TRIAL = ("lurkers_no_civ_on", "water_reserve_on", "water_brook_on", "defence_refuge_on", "defence_line_on", "caverns_choke_on", "drop_on",
-         "caverns_apart_on", "caverns_plug_wells_on", "caverns_cut_on", "caverns_lost_on", "caverns_cut_lids_on", "beast_waves_on", "magma_pit_on", "magma_forge_on", "mist_on", "grandplan_on", "orders_turns_work_on", "dryland_small_on", "pump_stack_on", "lone_builder_on", "gates_tree_stair_on", "defence_siegeway_on", "defence_fire_on", "upgrade_ease_copies_on")      # (0.111: docs/unseen.md says what shows each)
+         "caverns_apart_on", "caverns_plug_wells_on", "caverns_cut_on", "caverns_lost_on", "caverns_cut_lids_on", "beast_waves_on", "magma_pit_on", "magma_forge_on", "mist_on", "grandplan_on", "orders_turns_work_on", "dryland_small_on", "pump_stack_on", "lone_builder_on", "gates_tree_stair_on", "defence_siegeway_on", "defence_fire_on", "upgrade_ease_copies_on", "memory_close_on")      # (0.111: docs/unseen.md says what shows each)
 
 APPLIED: list[str] = []
 TRIED: list[str] = []
