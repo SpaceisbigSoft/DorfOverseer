@@ -391,7 +391,9 @@ class Long:
         words = scenario_rules.loose_words(tr.more) if tr.more.hunt else None
         if words:
             row["reasons"].append(words)
-        row.update(days=tr.day(), at_day=round((tr.start - (self.first_tick or tr.start)) / DAY, 1), deaths=tr.deaths, chain=tr.chain(),
+        # (0.115) about_days, shut_out_days: a pass on a seal made just before the end could not be told from a real one
+        row.update(days=tr.day(), about_days=round(tr.about / DAY, 2), shut_out_days=round(tr.shut_out / DAY, 2),
+                   at_day=round((tr.start - (self.first_tick or tr.start)) / DAY, 1), deaths=tr.deaths, chain=tr.chain(),
                    timeline=tr.timeline, staged=tr.staged_reply or None, how=tr.last.get("how") or None,
                    per_head_low=tr.more.low or None, citizens=len(tr.base.get("citizens") or []), soldiers=len(tr.base.get("soldiers") or []),
                    other_dangers=[{"id": k, "name": v} for k, v in tr.others.items()] or None)

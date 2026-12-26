@@ -107,6 +107,18 @@ fate not read, days without facts, the inside not read, the army gone after the 
 
 As jobs of a night queue: kinds `gauntlet` and `ground` (`tools/night_queue.py`), the options above as `args`.
 
+## To read it (0.115)
+
+One page and a JSON (`game-read.txt`, `game-read.json`, beside the results): each verdict with its reason, the dead and where, what was refused and why,
+promises not kept, errors, speed, the rows of `docs/unseen.md` it showed. Reads only; a stopped game too, and it says what is missing.
+
+```powershell
+python "$slot\tools\read_game.py" "$out\<time>-sixth" "$slot\logs\scenario-runs"
+```
+
+It knows a run folder of this game by its time and by the results' `run_id`. In `beast_cavern` read `shut_out_days`: "AT MOST" where the file has no count
+(a gauntlet's part has one since 0.115).
+
 ## To stop it, and what stays behind
 
 - Ctrl+C once: the overseer is stopped, the game closed, what was played is written.
