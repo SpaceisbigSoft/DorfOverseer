@@ -173,6 +173,14 @@ def text_for(state: dict, memory, todo: list[str], fps, tale: list[str] | None =
     except Exception:  # noqa: BLE001 (the report is written anyway)
         pass
     try:
+        from planner import PLANNER_CONFIG
+        from planner_workforce import line as at_work
+        hands = at_work(normalize(state), PLANNER_CONFIG)
+        if hands:
+            lines.append("- **At work:** " + hands)
+    except Exception:  # noqa: BLE001 (the report is written anyway)
+        pass
+    try:
         from planner_tree import season_line
         wild = season_line(state, memory)
         if wild:

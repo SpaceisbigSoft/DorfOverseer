@@ -124,6 +124,9 @@ function get_dwarves(include_units)
         -- squads but the recreation members and the unfit (the base of the
         -- truly idle share; a dwarf on break works otherwise)
         idle_excused = {recreation = 0, unfit = 0, on_break = 0}, work_capable = 0,
+        -- (0.114) every grown dwarf outside the squads who is off work, once, by why: `burrow` the recreation burrow,
+        -- `study`, `unfit`, `hospital` (resting, or waiting for care with nothing to do). brain/planner_workforce.py
+        off_work = {burrow = 0, study = 0, hospital = 0, unfit = 0},
         stress = {},
         professions = {},
     }
@@ -133,6 +136,9 @@ function get_dwarves(include_units)
     -- (r33c) ai-labor's idle_excuse and the recreation burrow's members
     local LAB, rec = nil, {}
     pcall(function() LAB = reqscript('ai-labor'); rec = LAB.rec_member_ids() or {} end)
+    local studying = {}
+    pcall(function() studying = reqscript('ai-society-study').member_ids() or {} end)
+    if not LAB then summary.off_work = nil end          -- unread: the brain reckons it from the other sections
     for _, u in ipairs(report_citizens()) do
         local is_child = dfhack.units.isChild(u) or dfhack.units.isBaby(u)
         local job = u.job.current_job
@@ -156,6 +162,11 @@ function get_dwarves(include_units)
             end
             if not in_squad and excuse ~= 'recreation' and excuse ~= 'unfit' then
                 summary.work_capable = summary.work_capable + 1
+            end
+            if not in_squad and summary.off_work then
+                local why = excuse == 'recreation' and (studying[u.id] and 'study' or 'burrow') or excuse == 'unfit' and 'unfit' or nil
+                if not why and (needs_care and not job or job and job.job_type == df.job_type.Rest) then why = 'hospital' end
+                if why then summary.off_work[why] = summary.off_work[why] + 1 end
             end
             if not job and not in_squad then
                 summary.idle_adults = summary.idle_adults + 1
