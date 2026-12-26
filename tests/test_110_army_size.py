@@ -28,6 +28,15 @@ RUN = json.loads((ROOT / "tests" / "fixtures" / "army_run200.json").read_text(en
 MADE = [q["id"] for q in RUN["military"]["squads"]]
 
 
+def flat(fn):
+    """One floor for every fort, 45% (0.114: by the fort's type, test_114_workfloor_types)."""
+    CFG["gear_floor_by_type_on"] = False
+    try:
+        return fn()
+    finally:
+        CFG["gear_floor_by_type_on"] = True
+
+
 def off(fn):
     CFG["gear_afford_on"] = False
     try:
@@ -59,15 +68,15 @@ def trims(s, m=None):
 def _():
     for mil in (0, 100, 150, 200):
         s = D.at(mil, D.seven(), total=105, adults=101)
-        assert soldiers_wanted(s, 105, CFG) <= 55, mil                    # 101 - 46
+        assert flat(lambda: soldiers_wanted(s, 105, CFG)) <= 55, mil                    # 101 - 46
     s = D.at(200, D.seven(), total=105, adults=101)
-    assert soldiers_wanted(s, 105, CFG) == 55 and off(lambda: soldiers_wanted(s, 105, CFG)) == 70
+    assert flat(lambda: soldiers_wanted(s, 105, CFG)) == 55 and off(lambda: soldiers_wanted(s, 105, CFG)) == 70
     s = D.at(-200, [], total=16, adults=15)
     assert soldiers_wanted(s, 16, CFG) == 3
     # the training squad's ten are no workers either
     s = D.at(200, D.seven(), total=105, adults=101)
     s["military"].update(soldiers=55, soldiers_all=65)
-    assert soldiers_wanted(s, 105, CFG) == 45
+    assert flat(lambda: soldiers_wanted(s, 105, CFG)) == 45
 
 
 @test("fort A: the greenest squad goes home whole, its veterans to a squad with room; then the rest, within a season")
@@ -199,7 +208,7 @@ def _():
 def _():
     s = fort_a()
     s["dwarves"].update(adults=122, total=126)                  # 67 may be soldiers, 66 wanted, 69 there
-    assert trims(s)[0][0].action["count"] <= 2
+    assert flat(lambda: trims(s))[0][0].action["count"] <= 2
     s = fort_a(militarism=100)
     s["dwarves"].update(adults=162, total=166)                  # 66 wanted, 89 may be: 3 over is let be
     assert not trims(s)[0], trims(s)
@@ -232,7 +241,7 @@ def _():
     from planner_training import training_cap
     s = D.at(124, D.seven(), total=105, adults=101)
     s["military"].update(soldiers=52, soldiers_all=52)
-    assert training_cap(s, CFG) == 3 and off(lambda: training_cap(s, CFG)) > 3
+    assert flat(lambda: training_cap(s, CFG)) == 3 and off(lambda: training_cap(s, CFG)) > 3
     s["military"].update(soldiers=20, soldiers_all=20)
     assert training_cap(s, CFG) == off(lambda: training_cap(s, CFG))
 

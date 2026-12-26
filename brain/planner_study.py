@@ -1,8 +1,8 @@
 """(0.111, package 6.1/P7) A library that writes: its scholars are given time for it.
 
 Fort B, summer 257: a library since 251, paper in it, three scholars and no work of the fort's own; they were milling,
-making flasks and bolts (DF lets a dwarf study only when idle). Fort A: two works in four years. One scholar in two, two at
-most, has the labours off for two weeks a season (lua/ai-society-study.lua), while the library holds paper and nothing
+making flasks and bolts (DF lets a dwarf study only when idle). Fort A: two works in four years. One scholar in two, one to
+three at most by the fort's type, has the labours off for two weeks a season (lua/ai-society-study.lua), while the library holds paper and nothing
 presses: an enemy, patients, a crisis, hunger. Judged by the fort's own works (paper.writing.own): four terms without a new
 one and it rests a year.
 
@@ -72,7 +72,8 @@ def study_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if n or not filled or not paper or rest is not None and 0 <= now - rest < TICKS_PER_YEAR \
             or last is not None and 0 <= now - last < int(_opt(ctx.cfg, "taverns_study_every")) * TICKS_PER_DAY:
         return
-    k = min(2, (filled + 1) // 2)
+    from planner_fort_type import study_most
+    k = min(study_most(s, ctx.cfg), (filled + 1) // 2)
     proposals.append(Proposal("taverns_study", {"type": "study_term", "max": k, "days": int(_opt(ctx.cfg, "taverns_study_days"))},
                               f"the library has {filled} scholar(s), paper to write on and {_own(s) or 0} work(s) of the fort's own: "
                               f"{k} of them off other work for {_opt(ctx.cfg, 'taverns_study_days')} days (they study only when idle)", 7))

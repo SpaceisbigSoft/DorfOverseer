@@ -20,10 +20,11 @@ features.load()
 import planner_army_size as AS  # noqa: E402
 import planner_workforce as W  # noqa: E402
 from features import f_friends as FF  # noqa: E402
-from planner_core import PLANNER_CONFIG as CFG, Memory, Proposal  # noqa: E402
+from planner_core import PLANNER_CONFIG, Memory, Proposal  # noqa: E402
 from planner_military_squads import civilian_cap, soldiers_wanted  # noqa: E402
 import test_110_army_size as T  # noqa: E402
 
+CFG = dict(PLANNER_CONFIG, gear_afford_on=True, gear_floor_by_type_on=False)     # 45% for every fort; by type: test_114_workfloor_types
 DAY = 1200
 
 
@@ -156,7 +157,7 @@ def _():
 def _():
     s = fort(95, 52, {"burrow": 3, "study": 2}, friends=1)
     t = W.line(s, CFG)
-    assert t == "38 of 95 grown dwarves (40%; 5 short of 45%); 52 soldiers; off work: 3 in the recreation burrow, 2 at study", t
+    assert t == "38 of 95 grown dwarves (40%; 5 short of this fort's floor of 45%); 52 soldiers; off work: 3 in the recreation burrow, 2 at study", t
     import report
     assert "- **At work:** 38 of 95" in report.text_for(s, Memory(), [], None)
     assert CFG["gear_workforce_on"] is True

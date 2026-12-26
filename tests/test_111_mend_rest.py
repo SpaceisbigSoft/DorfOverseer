@@ -68,6 +68,7 @@ def _():
     lib = next(e for e in f.s["locations"]["list"] if e["type"] == "LIBRARY")
     lib["jobs"], lib["have"]["paper"] = {"SCHOLAR": {"filled": 3, "posts": 3}}, 8
     f.s["dwarves"]["needs_medical_care"] = 0
+    f.s["military"]["soldiers"] = 40         # (0.114) with 66 of 95 nobody is over the workers' share, and no term begins
 
     def asked():
         f.norm = TD.normalize(copy.deepcopy(f.s))

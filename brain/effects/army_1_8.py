@@ -68,9 +68,9 @@ EFFECTS = [
     {"action": "squad_fill", "what": "the squads have grown", "within_days": 3, "check": _more, "adds": True},
 ]
 MEASURES = [
-    {"name": "adults outside the squads, %", "read": _workers, "good": ">= 45"},
+    {"name": "adults outside the squads, %", "read": _workers, "good": ">= 36"},
     {"name": "soldiers past the workers' floor", "read": _over, "good": "<= 5 after one season, then 0"},
     {"name": "squads of mean skill under 5", "read": _green, "good": "<= 1"},
 ]
-DONE = ("Soldiers within 5 of the wanted number after one season, at least 45% of the adults outside the squads, "
+DONE = ("Soldiers within 5 of the wanted number after one season, the fort's floor of workers (planner_fort_type) outside the squads, "
         "and nobody drafted within 28 days of a trim.")

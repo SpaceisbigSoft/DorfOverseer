@@ -86,8 +86,8 @@ function act_recreation(a)
     local days = int_in(a.days or 28, 3, 112)
     if not n or not days then return reject('recreation: max 1-30, days 3-112') end
     -- (0.104.80) places for those who badly want friends, a short stay each
-    local f, fd = int_in(a.friends or 0, 0, 10), int_in(a.friend_days or 7, 3, 28)
-    if not f or not fd then return reject('recreation: friends 0-10, friend_days 3-28') end
+    local f, fd = int_in(a.friends or 0, 0, 15), int_in(a.friend_days or 7, 3, 28)
+    if not f or not fd then return reject('recreation: friends 0-15, friend_days 3-28') end
     if a.release_only and a.release ~= true then      -- (0.105.48, K3) halted: only let out
         return {ok = false, rejected = true, halted = true, error = 'the AI is halted in the game: the burrow only emptied'}
     end

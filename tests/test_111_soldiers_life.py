@@ -159,7 +159,9 @@ def _():
 def _():
     home = fort()
     out = fort(dwarves={"total": 82, "adults": 78, "in_squads": 33, "away": 17}, missions={"squads": [{"id": 203, "away": 0}]})
-    assert civilian_cap(home, PLANNER_CONFIG) == civilian_cap(out, PLANNER_CONFIG) == 52
+    flat = dict(PLANNER_CONFIG, gear_floor_by_type_on=False)
+    assert civilian_cap(home, flat) == civilian_cap(out, flat) == 52
+    assert civilian_cap(home, PLANNER_CONFIG) == civilian_cap(out, PLANNER_CONFIG)
     assert soldiers_wanted(home, 99, PLANNER_CONFIG) == soldiers_wanted(out, 82, PLANNER_CONFIG)
 
 

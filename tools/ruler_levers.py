@@ -42,11 +42,11 @@ PRESETS = {     # lua/ai-overseer-settings.lua BUILTIN_PRESETS and their level s
                        greed=-60, trade=-30, industriousness=-20, size=-50),
                   {"barracks": False, "archery": False, "jail": False}),
     "Merchant city": (dict(trade=120, greed=80, outsiders=100, craftsmanship=60, stockpile=40, growth=60, surface=40,
-                           deference=40, size=50), {}),
+                           deference=40, size=50, militarism=25), {}),
     "Hermit hold": (dict(outsiders=-150, trade=-100, growth=-60, caution=60, surface=-60, fortification=100,
                          deference=-60, greed=40, stockpile=60), {}),
     "Deep mine": (dict(mining=150, verticality=120, surface=-100, engineering=60, industriousness=60, caution=-40,
-                       spacing=-30, agriculture=-20), {"garden": False}),
+                       spacing=-30, agriculture=-20, militarism=45), {"garden": False}),
     "Garden fort": (dict(agriculture=120, husbandry=80, surface=80, welfare=40, grandeur=40, piety=20, mining=-60,
                          militarism=-30), {"archery": False}),
 }

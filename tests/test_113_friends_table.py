@@ -16,7 +16,8 @@ from harness import finish, need_lua, test  # noqa: E402
 from planner_core import Proposal  # noqa: E402
 
 DAY = 1200
-CFG = {**F.CONFIG, "homes_danger_longterm": 10000, "guard_min_soldiers": 3, "health_on": True, "health_people_on": True}
+CFG = {**F.CONFIG, "homes_danger_longterm": 10000, "guard_min_soldiers": 3, "health_on": True, "health_people_on": True,
+       "gear_floor_by_type_on": False}
 SRC = (ROOT / "lua" / "ai-feat-friends.lua").read_text(encoding="utf-8")
 
 

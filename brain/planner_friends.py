@@ -89,7 +89,9 @@ def table(s: dict, cfg: dict, proposals: list, notes: list) -> None:
             continue
         p.action = {**a, "near": True}
         if a.get("friends") and total >= 30:
-            p.action["friends"] = max(a["friends"], min(int(cfg["friends_most"]), alone // max(1, int(cfg["friends_one_in"]))))
+            from planner_fort_type import friends_most          # (0.114) by the fort's type
+            most = friends_most(s, cfg, _num(_d(s.get("dwarves")).get("adults")) or total, int(cfg["friends_most"]))
+            p.action["friends"] = max(a["friends"], min(most, alone // max(1, int(cfg["friends_one_in"]))))
         if a.get("soldiers"):
             p.action["soldier_days"] = int(cfg["friends_soldier_days"])
         p.reason += "; friends beside friends"

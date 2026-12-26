@@ -521,15 +521,15 @@ Each switch now does what its label says, and only that:
 
 ## Presets (0.99)
 
-Six ready-made fort characters, in opposite pairs, each with the Rules choices that go with it (anything a preset doesn't name stays as you had it). Loading one sets every slider; a saved preset now keeps its Rules choices too.
+Six ready-made fort characters, in opposite pairs, each with the Rules choices that go with it (anything a preset doesn't name stays as you had it). Loading one sets every slider; a saved preset now keeps its Rules choices too. How many fight, work and rest in each: `docs/fort-types.md`.
 
 | Preset | Character | Rules it brings |
 | --- | --- | --- |
 | War-hold | Militarism (124: about 52 soldiers in 100 citizens; 150 before 0.109.1) and Fortification at Extreme, Caution, Engineering, Justice harsh, closed to outsiders, plain and cramped | squads attack all, raise, fill and train; close gates, wall entrances; no garden; invaders' gear kept |
 | Monastery | Piety at Extreme, Welfare, Grandeur, open to guests; few soldiers, lenient, generous | squads never attack; no barracks, archery or jail |
-| Merchant city | Trade at Extreme, Greed, Outsiders (welcoming), Craft, Growth, Surface | visitors in; petition halls built |
+| Merchant city | Trade at Extreme, Greed, Outsiders (welcoming), Craft, Growth, Surface; a paid guard (Militarism 25, 0.114) | visitors in; petition halls built |
 | Hermit hold | Outsiders at Extreme closed, no trade, small, careful, underground, nobles ignored | no visitors; petition halls left to you; entrances walled |
-| Deep mine | Mining and Depth at Extreme, all underground, Engineering, Industry, bold | water works; no garden |
+| Deep mine | Mining and Depth at Extreme, all underground, Engineering, Industry, bold; armed for the caverns (Militarism 45, 0.114) | water works; no garden |
 | Garden fort | Farming and Animals at Extreme, Surface, Welfare, Grandeur; shallow mining | pastures; no archery |
 
 The exit test (`tests/test_strategist.py`, "opposite forts"): on the same fort, each pair differs in at least 3 style choices and 6 sliders' "Now:" lines, and in what it builds first or its Rules. The in-game version (two copies of one save, a game year each, `brain/scenario.py`) is for the next chat.

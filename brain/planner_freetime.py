@@ -12,7 +12,7 @@ What the evidence says (fort B: the 279 days of `long`, nine reports and nine lo
 
 So nothing is held back for civilians. `rule`: while a squad is off duty, those of it who badly miss prayer, merriment, rest
 or company do no work for a week, held in no burrow (lua/ai-feat-freetime.lua). Each leave is judged by the need; under
-one in ten met after 24 of them it is given up. Workers are not touched, so the 45% stay.
+one in ten met after 24 of them it is given up. Workers are not touched, so their share stays.
 
 (0.114) Why a month of rest cures nobody of the prayer (fort B, games 3 and 4):
   * In training nobody prays: 273 looks after the first day, 219 at drill, 48 eating, asleep or dressing, 6 at work, 0 idle or in

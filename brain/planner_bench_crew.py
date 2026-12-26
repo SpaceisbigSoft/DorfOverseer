@@ -10,7 +10,7 @@ run200, 24 Dec: 331 of 645 cancelled orders had a job waiting at a bench that 26
   turns   in a fort where every squad trains (Militarism 50+; below it half of them work already) one squad in four stands
           a month on "Ready" by turns while too many jobs wait for hands (planner_order_hands): uniform and weapon on, no
           training, so its men take jobs. planner_gear_train puts it back on training after the month. Nobody leaves
-          the army or joins it, so the workers' 45% floor (planner_army_size) is as it was. Never with an enemy in reach,
+          the army or joins it, so the workers' floor (planner_army_size) is as it was. Never with an enemy in reach,
           under the alarm, in the week after a danger, nor so that under half the armed squads train.
 Both under `orders_hands_on`; `orders_crew_on` and `orders_turns_on` for one alone.
 
