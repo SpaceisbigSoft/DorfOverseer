@@ -21,7 +21,7 @@ COKE = frozenset(("coke_bituminous", "coke_lignite"))
 ALWAYS = frozenset(("metal_chain", "metal_anvil"))
 
 
-def _c(cfg, k):
+def _share_c(cfg, k):
     return _d(cfg).get(k, CONFIG[k])
 
 
@@ -51,10 +51,10 @@ def claimed(s: dict, cfg: dict, extra=(), only=None, exclude_id=None) -> int:
 
 def scarce(s: dict, memory, cfg: dict) -> bool:
     fuel, ext = _int(_d(s.get("supplies")).get("fuel")), getattr(memory, "ext", None)
-    if _c(cfg, "orders_fuel_share_on") is not True or fuel is None:
+    if _share_c(cfg, "orders_fuel_share_on") is not True or fuel is None:
         return False
     was = isinstance(ext, dict) and ext.get(BOOK) is True
-    low = fuel < int(_c(cfg, "orders_fuel_share_until" if was else "orders_fuel_share_below"))
+    low = fuel < int(_share_c(cfg, "orders_fuel_share_until" if was else "orders_fuel_share_below"))
     if isinstance(ext, dict) and low != was:
         ext[BOOK] = low
     return low

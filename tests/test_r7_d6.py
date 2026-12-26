@@ -123,10 +123,12 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # (0.116, merge_up) added: food_store_shop_meals, type_first_on, type_first_slider, type_first_tombs_days
 # (0.116, merge_up) added: food_store_shop_meals, type_first_on, type_first_slider, type_first_tombs_days,
 # war_drill_on, war_drill_workers, war_drill_workers_keep
-DUMP_6298B4A = "456e2af39e3d4a94c6f707ae46379593bdefd97bab7c346d247f7c7ea6cc19c0"   # (0.106: animal sizes on the game's scale)
-KEYS_6298B4A = "d2e7f599ab442c5e1e9e3b0678a562fb2d3febe7c84b20c75942f974b70750a1"
+# (0.110.0, merge_up) added: picks_by_hands_on, paper_plants_plenty, upgrade_ask_again_on, type_work_on,
+# type_beds_spare, type_fuel_on, type_metal_fuel_keep, type_charcoal_logs, type_charcoal_keep
+DUMP_6298B4A = "cbd2ceeec247bfbfcb5a0c3f2a713cabe4afed25a4ddb253cf04d57835c03495"   # (0.106: animal sizes on the game's scale)
+KEYS_6298B4A = "4ed9a892bcfc52c78e55e6b109209b3b514821103816ced2f33ab553b81b17ec"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
-COUNT_6298B4A = 1463
+COUNT_6298B4A = 1472
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 
