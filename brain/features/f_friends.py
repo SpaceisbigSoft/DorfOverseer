@@ -11,6 +11,7 @@ def _captain(s, ctx, proposals, notes) -> None:
 
 def _table(s, ctx, proposals, notes) -> None:
     F.table(s, ctx.cfg, proposals, notes)
+    F.workers_first(s, ctx.cfg, proposals, notes)
 
 
 FEATURE = {

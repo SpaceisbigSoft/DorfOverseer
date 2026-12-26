@@ -31,6 +31,7 @@ CONFIG = {
     "freetime_fed": 1.5,           # drink and meals so many times over the wanted store
     "free_days_cooldown_ticks": 3 * 1200,      # (the bridge ends all leaves after 7 days without a word)
 }
+BACK = "free_days_end"             # its own rule: the call back never waits out the days given's own pause
 NEEDS = ("PrayOrMeditate", "MakeMerry", "TakeItEasy", "Socialize")
 WORDS = {"PrayOrMeditate": "prayer", "MakeMerry": "merriment", "TakeItEasy": "rest", "Socialize": "company"}
 
@@ -82,7 +83,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     away, why = len(v["out"]), hindrance(s, cfg)
     if why:
         if away:
-            proposals.append(Proposal("free_days", {"type": "free_days", "release": True},
+            proposals.append(Proposal(BACK, {"type": "free_days", "release": True},
                                       f"{why}: the soldiers on free days back to work", 3))
         return
     from planner_off_duty import off_squads
@@ -99,7 +100,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 def off(s: dict, ctx, proposals: list, notes: list) -> None:
     if _l(_d(s.get("freetime")).get("out")):
-        proposals.append(Proposal("free_days", {"type": "free_days", "release": True},
+        proposals.append(Proposal(BACK, {"type": "free_days", "release": True},
                                   "freetime_on is off: the soldiers on free days back to work", 5))
 
 

@@ -149,6 +149,9 @@ local function stale(d, now)
     return not t or now < t or now - t >= STALE_DAYS * DAY
 end
 
+-- is he on leave now? (ai-society-burrows: the recreation burrow takes nobody out of his free days)
+function on_leave(u) return state().list[tostring(u.id)] ~= nil end
+
 LOOKED = LOOKED or nil
 function ensure()
     local now = GAME.tick()
@@ -200,6 +203,10 @@ function free_days(a)
         if not a.dry_run then
             d.list[tostring(r.u.id)] = {since = now, squad = r.u.military.squad_id, bad = names_of(r.bad), off = {}}
         end
+    end
+    if have == 0 then                   -- (nobody given, nobody on leave: no success; `waiting`: asked again in two days)
+        if not a.dry_run then U.site_put(KEY, d) end
+        return {ok = false, rejected = true, waiting = true, error = 'no soldier off duty may have free days now', dry_run = a.dry_run or nil}
     end
     if a.dry_run then return {ok = true, dry_run = true, added = added, members = have} end
     -- (on record before a labour is touched, and again with what was taken: nobody is left without his work)
