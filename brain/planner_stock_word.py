@@ -259,6 +259,13 @@ def _restore(s: dict, state: dict) -> None:
     st = _d(s.get("stocks"))
     if "counted_rough_gems" in st:
         _put(s, state, "stocks", {k: v for k, v in st.items() if k != "counted_rough_gems"} | {"rough_gems": st["counted_rough_gems"]})
+    if "counted_cloth" in _d(s.get("supplies")):
+        su = s["supplies"]
+        _put(s, state, "supplies", {k: v for k, v in su.items() if k != "counted_cloth"} | {"cloth_kinds": su["counted_cloth"]})
+    mil = _d(s.get("military"))
+    if "counted_bars" in _d(mil.get("gear")):
+        g = mil["gear"]
+        _put(s, state, "military", {**mil, "gear": {k: v for k, v in g.items() if k != "counted_bars"} | g["counted_bars"]})
     if "dead" in _d(s.get(BOOK)):
         _put(s, state, BOOK, {k: v for k, v in s[BOOK].items() if k not in ("dead", "out")})
 
@@ -277,11 +284,38 @@ def _reach_totals(s: dict, state: dict) -> None:
     whole = {k: max(0, v - (_int(short.get(k)) or 0)) if _int(v) is not None else v for k, v in kinds.items()}
     if whole != kinds:
         _put(s, state, "supplies", {**su, "thread_kinds": whole, "counted_thread": kinds})
+    _made_away(s, state, _d(sw.get("away")))
     rows, have = [_d(v) for v in _d(sw.get("rough")).values()], _int(st.get("rough_gems"))
     if have is not None and rows and all(_int(v.get("reach")) is not None and _int(v.get("n")) is not None for v in rows):
         out = sum(max(0, v["n"] - v["reach"]) for v in rows)
         if out:
             _put(s, state, "stocks", {**st, "rough_gems": max(0, have - out), "counted_rough_gems": have})
+
+
+def _less(kinds: dict, away: dict) -> dict:
+    """The counts without those no job gets (by how many are away, not how many are in reach: what is made after the look counts)."""
+    new = {k: max(0, v - (_int(away.get(k)) or 0)) if _int(v) is not None else v for k, v in kinds.items()}
+    return new if new != kinds else kinds
+
+
+def _made_away(s: dict, state: dict, away: dict) -> None:
+    """(0.118) One count for all who ask: bars, cloth and thread in a forbidden bin, or where nobody walks, are none (games 7 and 8, fort B:
+    a zinc bar was asked for in each of five runs, "Needs 1 zinc bars")."""
+    su = _d(s.get("supplies"))
+    for kind, key in (("cloth", "counted_cloth"), ("thread", "counted_thread")):
+        kinds = _d(su.get(kind + "_kinds"))
+        new = _less(kinds, _d(away.get(kind)))
+        if new is not kinds:
+            su = {**su, kind + "_kinds": new, key: su.get(key, kinds)}
+            _put(s, state, "supplies", su)
+    mil, gone = _d(s.get("military")), _d(away.get("bars"))
+    g = _d(mil.get("gear"))
+    was = {k: g[k] for k in ("bars", "all_bars") if isinstance(g.get(k), dict)}
+    now = {k: {m: n for m, n in _less(v, gone).items() if n} for k, v in was.items()}
+    if _int(g.get("pig_iron")) and _int(gone.get("PIG_IRON")):
+        was["pig_iron"], now["pig_iron"] = g["pig_iron"], max(0, g["pig_iron"] - gone["PIG_IRON"])
+    if gone and now != was:
+        _put(s, state, "military", {**mil, "gear": {**g, **now, "counted_bars": was}})
 
 
 def apply(s: dict, state: dict, memory, now: int, cfg: dict | None = None) -> None:
@@ -438,11 +472,12 @@ def drop_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     book = _d(m.ext.get(BOOK))
     if not isinstance(_d(s.get(BOOK)).get("ore"), dict):
         return                                          # an older bridge: no stock_look
+    bars_too = _d(s.get(BOOK)).get("bars_look") is True       # (0.118)
     for heap, r in sorted(_dead(m, abs_tick(s)).items()):
         kind, _, name = heap.partition(":")
         if kind == "coal":
             kind = "ore"
-        if kind in ("ore", "rough", "cut") and _d(book.get("looked")).get(heap) != r.get("at"):
+        if kind in ("ore", "rough", "cut", *(("bars",) if bars_too else ())) and _d(book.get("looked")).get(heap) != r.get("at"):
             proposals.append(Proposal("stock_look", {"type": "stock_look", "list": kind, "material": name},
                                       f"{r.get('dead')} {words(heap)} counted and turned down ({r.get('why')}): "
                                       "see where they lie and what holds them", 7))

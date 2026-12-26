@@ -12,8 +12,14 @@
 --                        books, 6 in walls, 2 in benches, none in reach: "Needs flux boulders")
 --       pockets          (0.111) loose boulders and rough gems in ground no citizen can walk to, by walk group, the fullest first:
 --                        {{group, n, ore, rough, x, y, z}}; x, y, z one of them (ai-stone-way digs there). Not those on group 0
+--       away         (0.118) {bars = {ZINC = n}, cloth = {plant = n}, thread = {silk = n}}: of the bars, cloth and thread the other
+--                    sections count (free by their own flags), those no job gets: in a bin that is forbidden or marked, or where
+--                    no citizen walks. Games 7 and 8, fort B: one zinc bar on the books, "Needs 1 zinc bars" in five runs of six
+--       bars_look    true: stock_look knows bars
 --   action stock_look {list, material}   reads only: where the first LOOK_MAX of a heap lie and what holds them. Why DF
---                        refuses a heap that is on the books was never seen (24 Dec); this writes it into the journal
+--                        refuses a heap that is on the books was never seen (24 Dec); this writes it into the journal.
+--                        (0.118) list `bars` too (material: the metal's id); and every one of the kind but a merchant's, `free` of
+--                        the `total` as the report counts them: a look at the free ones alone never showed a flag or a barred bin
 --@module = true
 
 LOOK_MAX = 6
@@ -23,6 +29,7 @@ local U = reqscript('ai-util')
 local HELD_OK = {held = true}
 local FUEL = {COAL_BITUMINOUS = true, LIGNITE = true}
 local LISTS = {ore = 'BOULDER', rough = 'ROUGH', cut = 'SMALLGEM'}
+local MADE = {bars = 'BAR', cloth = 'CLOTH', thread = 'THREAD'}
 
 POCKETS_MAX, POCKET_MIN = 3, 4
 
@@ -166,7 +173,34 @@ function report()
     end)
     if ok and n <= WALK_MAX then out.cut_all = all end
     pcall(flux_and_pockets, out, groups)
+    local oka, away = pcall(away_now, groups)
+    if oka then out.away, out.bars_look = away, true end
     return out
+end
+
+local function made_name(kind, it)
+    local info = dfhack.matinfo.decode(it:getMaterial(), it:getMaterialIndex())
+    if not info then return nil end
+    if kind == 'bars' then return info.inorganic and info.material.flags.IS_METAL and info.inorganic.id or nil end
+    local f = info.material.flags
+    return f.SILK and 'silk' or f.YARN and 'yarn' or f.THREAD_PLANT and 'plant' or nil
+end
+
+function away_now(groups)
+    local out = {}
+    for kind, list in pairs(MADE) do
+        local by, n = {}, 0
+        for _, it in ipairs(df.global.world.items.other[list]) do
+            n = n + 1
+            if n > WALK_MAX then break end
+            if U.item_free(it, HELD_OK) and (barred_by(it) ~= nil or groups and not groups[(group_of(it))]) then
+                local k = made_name(kind, it)
+                if k then by[k] = (by[k] or 0) + it:getStackSize() end
+            end
+        end
+        if next(by) then out[kind] = by end
+    end
+    return next(out) and out or nil
 end
 
 -- another world's material numbers mean something else
@@ -174,16 +208,18 @@ function forget() KEYS, FLUX = {}, {} end
 
 function stock_look(a)
     local kind, want = a.list, a.material
-    if not LISTS[kind] or type(want) ~= 'string' then
-        return {ok = false, rejected = true, error = 'stock_look needs list (ore, rough or cut) and material'}
+    if not LISTS[kind] and kind ~= 'bars' or type(want) ~= 'string' then
+        return {ok = false, rejected = true, error = 'stock_look needs list (ore, rough, cut or bars) and material'}
     end
-    local groups, seen, total = groups_now(), {}, 0
-    local whole = each(kind, function(it, k)
-        if k ~= want then return end
+    local groups, seen, total, free = groups_now(), {}, 0, 0
+    local function look(it, k)
+        if k ~= want or it.flags.trader or it.flags.garbage_collect or it.flags.removed then return end
         total = total + 1
+        local bar = barred_by(it)
+        if U.item_free(it, HELD_OK) and bar == nil then free = free + 1 end
         if #seen >= LOOK_MAX then return end
         local g, x, y, z = group_of(it)
-        local e = {id = it.id, x = x, y = y, z = z, group = g, reach = groups and groups[g] == true or nil}
+        local e = {id = it.id, x = x, y = y, z = z, group = g, reach = groups and groups[g] == true or nil, barred = bar}
         pcall(function()
             local c = dfhack.items.getContainer(it)
             if c then e.inside = df.item_type[c:getType()]; e.inside_job = c.flags.in_job or nil end
@@ -215,6 +251,12 @@ function stock_look(a)
             end
         end)
         seen[#seen + 1] = e
-    end)
-    return {ok = true, list = kind, material = want, total = total, items = seen, truncated = not whole or nil, dry_run = a.dry_run == true or nil}
+    end
+    local n, whole = 0, true
+    for _, it in ipairs(df.global.world.items.other[LISTS[kind] or MADE[kind]]) do
+        n = n + 1
+        if n > WALK_MAX then whole = false break end
+        if kind == 'bars' then look(it, made_name(kind, it)) else look(it, key_of(kind, it)) end
+    end
+    return {ok = true, list = kind, material = want, total = total, free = free, items = seen, truncated = not whole or nil, dry_run = a.dry_run == true or nil}
 end

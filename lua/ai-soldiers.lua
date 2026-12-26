@@ -5,7 +5,10 @@
 --                those this file changed carry water again)
 --   share(a)     {squad_id, train = n}: n of the squad follow the month's order to train, the others live and work in
 --                uniform; full = true: all of them again
---   clothes(a)   {units = {ids}}: a man just sent home who wears no shoes, trousers or shirt owns a free one
+--   clothes(a)   {units = {ids}}: a man just sent home who wears no shoes, trousers or shirt owns a free one; no units (0.118):
+--                any citizen in no squad who wears none. One who has his own put away is made to look for it (TOLD_TICKS)
+--   bare_row(out, u, has)  (0.118) who goes bare, for the clothing census: out.civil, out.squad by kind; out.own: civilians who own such
+--                a piece in their walk and don't wear it
 --   report()     the section `soldiers` (reads only)
 --@module = true
 
@@ -129,22 +132,67 @@ end
 -- --- clothes for the men sent home ----------------------------------------------------------------
 
 local PARTS = {'SHOES', 'PANTS', 'ARMOR'}
+local WORD = {SHOES = 'shoes', PANTS = 'legs', ARMOR = 'body'}
+TOLD_TICKS, GIVE_MAX = 7 * 1200, 12
+TOLD = TOLD or {}           -- unit id -> when he was last made to look for his own clothes, since the script was loaded
 
--- how many of the kind he wears or owns, wherever they lie, and one of them (9: it can't be read)
-local function has(u, kind)
-    local seen, n, one = {}, 0, nil
+-- DF's SHOES are socks too, and nobody walks in those (0.118: a man in socks was given no shoes, or socks for shoes)
+local function sock(it)
+    local ok, id = pcall(function() return it.subtype.id end)
+    return ok and id == 'ITEM_SHOES_SOCKS'
+end
+
+-- lies where he can fetch it
+local function his_reach(it, group)
+    if not group then return true end
+    local ok, yes = pcall(function()
+        if it.flags.forbid or it.flags.dump or it.flags.in_job then return false end
+        local x, y, z = dfhack.items.getPosition(it)
+        local g = x and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z))
+        return g == group or g == 0 and dfhack.items.getHolderBuilding(it) ~= nil      -- (his own cabinet stands on a blocked tile)
+    end)
+    return ok and yes == true
+end
+
+-- how many of the kind he wears, or owns where he can fetch it (group), and one of them (9: it can't be read); how many he wears
+local function has(u, kind, group)
+    local seen, n, one, worn = {}, 0, nil, 0
     local function count(it)
-        if it and not seen[it.id] and df.item_type[it:getType()] == kind then seen[it.id], n, one = true, n + 1, it end
+        if it and not seen[it.id] and df.item_type[it:getType()] == kind and not sock(it) then seen[it.id], n, one = true, n + 1, it end
     end
     local ok = pcall(function()
         for _, inv in ipairs(u.inventory) do if inv.mode == df.inv_item_role_type.Worn then count(inv.item) end end
+        worn = n
         for _, id in ipairs(u.owned_items) do
             local it = df.item.find(id)
-            if it and (it.wear or 0) < 2 then count(it) end
+            if it and (it.wear or 0) < 2 and his_reach(it, group) then count(it) end
         end
     end)
-    return ok and n or 9, one
+    return ok and n or 9, one, ok and worn or 9
 end
+
+local function walk_of(u)
+    local x, y, z = dfhack.units.getPosition(u)
+    return x and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0
+end
+
+function bare_row(out, u, wears)
+    local civil = u.military.squad_id == -1
+    local row, own, group = civil and out.civil or out.squad, false, nil
+    for _, kind in ipairs(PARTS) do
+        if not wears[kind] then
+            row[WORD[kind]] = (row[WORD[kind]] or 0) + 1
+            if civil then
+                group = group or walk_of(u)
+                own = own or group > 0 and (has(u, kind, group)) > 0
+            end
+        end
+    end
+    if own then out.own = out.own + 1 end
+end
+
+-- DF makes his list of what to put on anew (as ai-gear-far does for the soldiers)
+local function look_again(u) return (pcall(function() u.uniform.pickup_flags.update = true end)) end
 
 -- on the floor, or in a bin that stands there (`in_inventory` is set on a binned thing too)
 local function lies_free(it)
@@ -164,7 +212,7 @@ local function free_piece(kind, u, group, taken, mate)
         if not (taken[it.id] or f.forbid or f.dump or f.owned or f.trader or f.in_job or f.in_building
                 or f.removed or f.garbage_collect or f.hostile or f.artifact) and (it.wear or 0) == 0
                 and (not mate or it:getSubtype() == mate:getSubtype()) and lies_free(it)
-                and not dfhack.items.isSquadEquipment(it) and it.maker_race == u.race then
+                and not dfhack.items.isSquadEquipment(it) and it.maker_race == u.race and not sock(it) then
             local cloth = pcall(function() assert(not (it.subtype.armorlevel > 0)) end)        -- no soldier's armour
             local x, y, z = dfhack.items.getPosition(it)
             if cloth and x and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) == group then return it end
@@ -172,15 +220,26 @@ local function free_piece(kind, u, group, taken, mate)
     end
 end
 
+-- everybody in no squad (0.118): the men sent home, and whoever came or lost his clothes since
+local function civilians()
+    local ids = {}
+    for _, u in ipairs(U.report_citizens(true)) do
+        local ok, yes = pcall(function() return u.military.squad_id == -1 and not dfhack.units.isBaby(u) end)
+        if ok and yes then table.insert(ids, u.id) end
+    end
+    return ids
+end
+
 function clothes(a)
-    local taken, out = {}, {}
-    for _, id in ipairs(type(a.units) == 'table' and a.units or {}) do
+    local taken, out, told, now = {}, {}, 0, U.abs_tick and U.abs_tick() or 0
+    for _, id in ipairs(type(a.units) == 'table' and a.units or civilians()) do
         local u = int(id) and df.unit.find(id)
-        if u and dfhack.units.isCitizen(u) and u.military.squad_id == -1 and #out < 12 then
-            local x, y, z = dfhack.units.getPosition(u)
-            local group = x and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0
+        if u and dfhack.units.isCitizen(u) and u.military.squad_id == -1 and #out < GIVE_MAX then
+            local group = walk_of(u)
+            local got, puts = false, false
             for _, kind in ipairs(PARTS) do
-                local n, mate = has(u, kind)
+                local n, mate, worn = has(u, kind, group > 0 and group or nil)
+                if worn == 0 and n > 0 and n < 9 then puts = true end
                 for _ = n + 1, group > 0 and (kind == 'SHOES' and 2 or 1) or 0 do      -- a shoe is for one foot
                     local it = free_piece(kind, u, group, taken, mate)
                     if not it then break end
@@ -188,13 +247,19 @@ function clothes(a)
                     taken[it.id] = true
                     local ok, r = true, true
                     if not a.dry_run then ok, r = pcall(dfhack.items.setOwner, it, u) end
-                    if ok and r ~= false then table.insert(out, {unit_id = u.id, item_id = it.id, kind = kind}) end
+                    if ok and r ~= false then got = true; table.insert(out, {unit_id = u.id, item_id = it.id, kind = kind}) end
                 end
+            end
+            local at = TOLD[u.id]
+            puts = puts and not (at and now >= at and now - at < TOLD_TICKS)
+            if got or puts then
+                if not a.dry_run and look_again(u) then TOLD[u.id] = now end
+                if puts then told = told + 1 end
             end
         end
     end
-    if #out == 0 then return no('none of them lacks a piece that lies free') end
-    return {ok = true, dry_run = a.dry_run or nil, given = out}
+    if #out == 0 and told == 0 then return no('none of them lacks a piece that lies free') end
+    return {ok = true, dry_run = a.dry_run or nil, given = out, told = told}
 end
 
 -- --- what they do now --------------------------------------------------------------------------------

@@ -11,7 +11,7 @@ Fort B, 257, the first game of 0.110 (32 and 100 days):
   * two squads of one man held two of the three turns at resting (`gear_life_rest_on`);
   * 47 of 66 soldiers had no job: DF's "Constant training" orders all ten to train all year (min_count 10). With fewer
     asked for, DF lets the others live and work in uniform (`gear_life_share_on`, OFF: no game has shown it);
-  * men sent home went barefoot for weeks beside 84 free pairs of shoes (`gear_life_clothes_on`, OFF: no game has shown
+  * men sent home went barefoot for weeks beside 84 free pairs of shoes (`gear_life_clothes_on`, off till 0.118: no game had shown
     that a dwarf puts on what he is made the owner of)."""
 
 from __future__ import annotations
@@ -28,13 +28,15 @@ CONFIG = {
     "gear_life_captain_on": True,      # no captain for a squad nobody is in: the draft brings one
     "gear_life_rest_on": True,         # the rests counted by men, a few days under four weeks, the guard kept
     "gear_life_share_on": False,       # a part of each squad trains, the others live and work (seen in no game yet)
-    "gear_life_clothes_on": False,     # free clothes for the men sent home (seen in no game yet)
+    "gear_life_clothes_on": True,      # (0.118: on) free clothes for the men sent home, and whoever else in no squad goes bare
+    "clothes_home_cooldown_ticks": 2 * TICKS_PER_DAY,
     "gear_life_small": 2,              # so many men or fewer: too small to spar
     "gear_life_small_days": 5,         # ...for so long
     "gear_life_rest_days": 24,         # a rest: no squad four weeks without training
     "gear_life_share": 0.6,            # of a squad train at a time (three men at least)
     "gear_life_untrained_days": 28,    # longer without training: named, and why
 }
+CLOTHES = {"shoes": "shoes", "legs": "trousers", "body": "a shirt"}
 
 
 def _n(v) -> int:
@@ -208,10 +210,23 @@ def merge_rule(s, ctx, proposals, notes) -> None:
 
 
 def clothes_rule(s, ctx, proposals, notes) -> None:
-    if ctx.memory is None or not on(ctx.cfg, "gear_life_clothes_on"):
+    """(0.118) Built in 0.111, off, and in no list of trials: no game could ever show it. Games 7 and 8: 15 of 66 soldiers sent home on day
+    86486-96, up to 14 in a hundred bare from the day after till day 86518, 94 to 115 pairs of trousers in the piles."""
+    if ctx.memory is None or not on(ctx.cfg, "gear_life_clothes_on") or s.get("civ_alert") is True or "needs" in _d(s.get("_errors")):
         return
-    bare = _d(_d(_d(s.get("needs")).get("clothing")).get("without"))
-    if not any(_n(v) for v in bare.values()):
+    cl = _d(_d(s.get("needs")).get("clothing"))
+    who = cl.get("bare")
+    if isinstance(who, dict) and isinstance(who.get("civil"), dict):
+        lack = {k: _n(v) for k, v in who["civil"].items() if _n(v) and k in CLOTHES}
+        lie = max((_n(_d(_d(cl.get("wearable")).get(k)).get("stockpile")) for k in lack), default=0)
+        own = _n(who.get("own"))
+        if lack and (own or lie):
+            proposals.append(Proposal("clothes_home", {"type": "clothes_home"},
+                                      f"{max(lack.values())} in no squad go without " + ", ".join(CLOTHES[k] for k in lack)
+                                      + (f" beside {lie} free ones" if lie else "") + (f" ({own} have their own put away)" if own else "")
+                                      + ": a free one becomes theirs", 5))
+        return
+    if not any(_n(v) for v in _d(cl.get("without")).values()):         # (an older bridge)
         return
     now, tr = abs_tick(s), _d(getattr(ctx.memory, "trimmed", None))
     ids = [int(k) for k, t in tr.items() if str(k).isdigit() and isinstance(t, int) and TICKS_PER_DAY <= now - t < 56 * TICKS_PER_DAY]
