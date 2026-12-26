@@ -33,6 +33,7 @@ CONFIG = {
     "finished_guard_mechanisms": 3,            # kept in store where a gate stands: a lever's one, its link's two
 }
 KINDS = ("Bridge", "Floodgate", "Hatch", "Lever", "SiegeEngine", "WeaponTrap", "CageTrap", "StoneFallTrap")      # the most needed first
+YIELD_DAYS = 3        # asked so long ago and still not begun: with more than twelve, others have its place
 RULE = "guard_first"
 ORDER_RULES = ("mechanisms", "mechanism_stock", "planned_parts", "defence_parts", "killzone_parts")
 
@@ -119,7 +120,9 @@ def built_rule(s: dict, ctx, unbuilt: list, seal: set, proposals: list) -> set:
     mine = [r for r in unbuilt if r["kind"] in KINDS and r["id"] not in seal and r["cause"] == "idle" and not r["held"]
             and r["days"] >= _opt(cfg, "finished_guard_days")]
     mine.sort(key=lambda r: (KINDS.index(r["kind"]), -r["days"], r["id"]))
-    go = [r for r in mine if _row(book, r["id"])[0] < _opt(cfg, "finished_guard_tries")][:12]
+    go = [r for r in mine if _row(book, r["id"])[0] < _opt(cfg, "finished_guard_tries")]
+    # (twelve are taken at a time: those nobody came to are not to keep the thirteenth waiting for their four askings)
+    go = sorted(go, key=lambda r: _waited(book, r["id"], ctx.now))[:12]
     due = [r for r in go if _due(book, r["id"], ctx.now, cfg)]
     if due:
         kinds = ", ".join(dict.fromkeys(r["kind"] for r in due))
@@ -132,6 +135,11 @@ def built_rule(s: dict, ctx, unbuilt: list, seal: set, proposals: list) -> set:
 def _row(book: dict, i) -> tuple:
     r = _l(book.get(str(i)))
     return (_int(r[0]) or 0, _int(r[1])) if len(r) == 2 else (0, None)
+
+
+def _waited(book: dict, i, now: int) -> bool:
+    n, at = _row(book, i)
+    return bool(n) and at is not None and now - at >= YIELD_DAYS * TICKS_PER_DAY
 
 
 def _due(book: dict, i, now: int, cfg) -> bool:

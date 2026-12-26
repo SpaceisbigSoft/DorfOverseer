@@ -163,7 +163,12 @@ def _():
     check = e.EFFECTS[0]["check"]
     assert check({}, {}, a, {}) is None
     assert check({}, {"entrances": {"stranded": [{"id": 5}]}}, a, {}) is False
-    assert check({}, {"entrances": {"stranded": []}}, a, {}) is True
+    # (0.114 round 2) off the list is down or dead: the stair's own watch says which
+    now = lambda **t: {"entrances": {"stranded": [], "gates_watch": {"on": True, **({"tree_stair": t} if t else {})}}}      # noqa: E731
+    assert check(now(), now(n=0, done=1, given_up=0), a, {}) is True
+    assert check(now(), now(n=0, done=0, given_up=1), a, {}) is False
+    assert check(now(done=2, given_up=0), now(n=1, done=2, given_up=0), a, {}) is None
+    assert check(now(), {"entrances": {"stranded": []}}, a, {}) is None
 
 
 if __name__ == "__main__":

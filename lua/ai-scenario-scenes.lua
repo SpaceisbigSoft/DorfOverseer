@@ -704,8 +704,25 @@ function note_way(s, w, liv, ids, t)
     end
     s.before_most, s.past_most = math.max(s.before_most or 0, before), math.max(s.past_most or 0, past)
     if past > 0 then s.past_at = s.past_at or t end
-    s.caught = 0
-    for _, id in ipairs(ids) do local u = df.unit.find(id); if u and u.flags1.caged then s.caught = s.caught + 1 end end
+    -- nobody of the fort's own before the bridge while it is theirs
+    local okc = pcall(function()
+        for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
+            if not s.own_at and W.between(u.pos.x, u.pos.y, u.pos.z) then s.own_at, s.own_id = t, u.id end
+        end
+    end)
+    if open and not okc then s.own_unread = true end
+    -- caught: anywhere; caught_way: on the ground before the bridge, by where the cage first stood
+    s.caught, s.cages = 0, s.cages or {}
+    for _, id in ipairs(ids) do
+        local u = df.unit.find(id)
+        if u and u.flags1.caged then
+            s.caught = s.caught + 1
+            if not s.cages[tostring(id)] then
+                s.cages[tostring(id)] = true
+                if s.way_at and okf and front[('%d,%d,%d'):format(u.pos.x, u.pos.y, u.pos.z)] then s.caught_way = (s.caught_way or 0) + 1 end
+            end
+        end
+    end
     return s.way_at ~= nil and t - s.way_at >= WAY_HOLD or s.way_at == nil and s.shut_at ~= nil and t - s.shut_at >= WAY_MAX
 end
 

@@ -335,7 +335,9 @@ def _():
     assert e["when"](act, {"ok": True, "stage": "feed", "made": 3}) and not e["when"](act, {"ok": True, "stage": "dig"})
     now = {"defence": {"works": [], "stores": {"rows": [ROW]}}}
     was = {"defence": {"works": [], "stores": {"rows": [{**ROW, "total": {"arrived": 6}}]}}}
-    assert e["check"]({}, now, act, {}) is True and e["check"](was, now, act, {}) is False and e["check"](was, {}, act, {}) is None
+    none = {"defence": {"works": [], "stores": {"rows": []}}}
+    assert e["check"](none, now, act, {}) is True and e["check"]({}, now, act, {}) is None, "books unread before: an old load is no new one"
+    assert e["check"](was, now, act, {}) is False and e["check"](was, {}, act, {}) is None
     m = {x["name"]: x["read"] for x in E.MEASURES}
     assert m["loads ordered for the refuge that came, of a hundred"](now) == 75
     assert m["units carried off out of the refuge in a day"](now) == 58

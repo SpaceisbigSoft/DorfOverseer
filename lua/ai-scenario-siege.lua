@@ -363,6 +363,15 @@ local function shape_at(p)
     local a = tt and df.tiletype.attrs[tt]
     return a and df.tiletype_shape[a.shape], a and df.tiletype_material[a.material]
 end
+-- (gate_flags.closed, not a bridge's `raised`; one that lies flat stops only who goes down or up through it)
+local BARS = {Floodgate = 'floodgate', GrateWall = 'wall grate', BarsVertical = 'bars', GrateFloor = 'floor grate', BarsFloor = 'floor bars'}
+local FLAT = {GrateFloor = true, BarsFloor = true, Hatch = true}
+local function through(path, i, p)
+    for _, k in ipairs({i - 1, i + 1}) do
+        if k >= 0 and k < #path.x and path.x[k] == p.x and path.y[k] == p.y and path.z[k] == p.z - 1 then return true end
+    end
+    return false
+end
 local function first_shut(path)
     for i = 0, #path.x - 1 do
         local p = {x = path.x[i], y = path.y[i], z = path.z[i]}
@@ -371,7 +380,12 @@ local function first_shut(path)
         local b = dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z))
         local kind = b and df.building_type[b:getType()]
         if kind == 'Bridge' and b.gate_flags.raised then return p, 'raised bridge' end
-        if (kind == 'Door' or kind == 'Hatch') and b.door_flags.closed then return p, kind:lower() end
+        if FLAT[kind] and not through(path, i, p) then kind = nil end
+        if BARS[kind or 0] and b.gate_flags.closed then return p, BARS[kind] end
+        -- (a door stands closed whenever nobody is in it: only a lock or a lever stops them)
+        if (kind == 'Door' or kind == 'Hatch') and b.door_flags.closed and (b.door_flags.forbidden or b.door_flags.operated_by_mechanisms) then
+            return p, kind:lower()
+        end
     end
 end
 function note_cuts(run, v, t)
@@ -388,7 +402,10 @@ function note_cuts(run, v, t)
         end
         if by[k] and v.dig_progress[i] ~= by[k].last then by[k].last, by[k].last_at = v.dig_progress[i], t end
     end
-    for _, c in ipairs(run.cuts) do if not c.open_at and shape_at(c) ~= 'WALL' then c.open_at = t end end
+    for _, c in ipairs(run.cuts) do
+        local shape = not c.open_at and shape_at(c)           -- (nil: not read, and no hole)
+        if shape and shape ~= 'WALL' then c.open_at = t end
+    end
     for _, plan in ipairs(v.plan) do
         local p, what = first_shut(plan.path)
         local k = what and what .. (' x%d y%d z%d'):format(p.x, p.y, p.z)

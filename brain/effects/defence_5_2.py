@@ -68,9 +68,18 @@ def _sum(r, part, key):
     return sum(v for v in vals if isinstance(v, int)) if vals else None
 
 
+def _books_read(r) -> bool:
+    d = r.get("defence") if isinstance(r, dict) else None
+    st = d.get("stores") if isinstance(d, dict) else None
+    return isinstance(st, dict) and isinstance(st.get("rows"), (list, dict))         # (Lua's empty list may come as {})
+
+
 def load_came(before, now, action, result):
+    """The count is the pile's whole life's: books unread before the order say nothing; books with no such pile yet, none came."""
     was, got = _sum(before, "total", "arrived"), _sum(now, "total", "arrived")
-    return None if got is None else got > (was or 0)
+    if got is None or was is None and not _books_read(before):
+        return None
+    return got > (was or 0)
 
 
 def came_share(r):
