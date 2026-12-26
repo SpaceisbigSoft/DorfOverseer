@@ -37,13 +37,15 @@ def test_the_old_games_are_told_as_before():
 
 
 if __name__ == "__main__":
-    bad = 0
+    bad = good = 0
     for k, f in list(globals().items()):
         if k.startswith("test_"):
             try:
                 f()
+                good += 1
                 print("ok  ", k)
             except AssertionError as e:
                 bad += 1
                 print("FAIL", k, e)
+    print(f"\n{good} passed, {bad} failed")
     sys.exit(1 if bad else 0)

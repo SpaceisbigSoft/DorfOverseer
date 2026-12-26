@@ -80,7 +80,7 @@ def planner_rules() -> set:
     names |= {"strategist", "crafts_porcelain", "crafts_toys", "crafts_dyes"}
     known_dynamic = {("planner_cleanup.py", "f'cleanup_{kind}_dry'"), ("planner_cleanup.py", "f'cleanup_{kind}'"),
                      ("planner_locations.py", "'quick_' + kind"), ("planner_water.py", "f'waterworks_{kind}'"),
-                     ("planner_select.py", "p.rule"), ("planner_holdfast.py", "first.rule"),
+                     ("planner_select.py", "p.rule"), ("planner_fuel_now.py", "p.rule"), ("planner_holdfast.py", "first.rule"),
                      ("planner_industry.py", "p.rule"), ("review.py", "rule"),
                      ("planner_muster.py", "str(r.get('rule') or key)"),
                      # (0.110) every name of these stands in its feature's `classes`
