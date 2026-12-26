@@ -23,7 +23,7 @@ from digest import _d, _l
 from planner_core_base import TICKS_PER_DAY
 
 FIELD_DAYS, FIELD_DAYS_MOST = 7, 28
-YOUNG_MEALS = 5                           # cooked meals a head in a young fort: one eats 2 to 5 of them in its first year
+YOUNG_MEALS, YOUNG_FOOD = 5, 10           # cooked meals, and all food, a head in a young fort: one ate 2 to 5 meals in its first year
 FED, FED_KEPT = 5, 3                      # food a head, meals and raw, from which a young fort's drink feeds nobody; under which it may
 OTHER_FOOD, OTHER_FOOD_KEPT = 2, 1        # units of raw food a head from which the cooks can do without drink; under which not
 
@@ -64,13 +64,16 @@ def young_fed(s: dict, cfg: dict, held: bool) -> bool:
 
 
 def meals_line(s: dict, cfg: dict, target: float, stock: float = 1.0) -> float:
-    """(0.116) The meals a young fort keeps: YOUNG_MEALS a head, half again at most by its Stockpile slider, whatever the
-    winter and the slider ask. The five new forts of 26 Dec cooked for 12 to 24 a head (345 meals for 15): 244 to 305
-    made, 20 to 57 eaten in the year, 39 to 134 rotted. Raw plants, fish and fruit keep in the piles and are eaten too."""
+    """(0.116) The meals a young fort keeps: YOUNG_MEALS a head, and as many more as its raw food falls short of YOUNG_FOOD a
+    head in all (both by its Stockpile slider); never more than it wanted before. The five new forts of 26 Dec cooked for
+    12 to 24 a head (345 meals for 15) with 11 to 28 food a head: 244 to 305 made, 20 to 57 eaten, 39 to 134 rotted.
+    Raw plants, fish and fruit keep in the piles, and are eaten as they are."""
+    from planner_core_fort import RAW_FOOD
     n = _n(_d(s.get("dwarves")).get("total"))
     if n <= 0 or n >= cfg["young_fort"]:
         return target
-    return min(target, n * YOUNG_MEALS * max(1.0, min(1.5, stock)))
+    raw = sum(_n(_d(s.get("stocks")).get(k)) for k in RAW_FOOD)
+    return min(target, max(n * YOUNG_MEALS * max(1.0, min(1.5, stock)), n * YOUNG_FOOD * max(1.0, min(2.0, stock)) - raw))
 
 
 def cook_stacks(s: dict) -> int | None:

@@ -3,7 +3,8 @@
 1 Whole stacks of meals gone after 31 and 35 days: what each was at the look before is told now (lua/ai-meal-stacks.lua).
 2 The refuge's drink: the pile has 22 tiles; ten arrivals from linked piles brought 86 drink, 4 to 17 each. Such barrels hold
   some 180 on 21 tiles, never the 208 wanted. The piles with the fullest barrels are linked; a new hall has room for part-empty ones.
-3 Five new forts made 244 to 305 meals, ate 20 to 57, and 39 to 134 rotted: 345 were wanted for 15 people. Five a head now.
+3 Five new forts made 244 to 305 meals, ate 20 to 57, and 39 to 134 rotted: 345 were wanted for 15 people. Five a head now, more
+  only where raw food is short of ten a head in all.
 
     python tests/test_116c_late_food.py
 """
@@ -127,6 +128,11 @@ def _():
     assert ordered(*young(15, 121)) == [] and ordered(*young(7, 36)) == []
     assert ordered(*young(15, 30)) == [5]                              # eight newcomers: more is cooked at once
     assert ordered(*young(7, 10, plant_growths=300))
+    bare = dict(plants=2, plant_growths=0, meat=0, fish=0, cheese=0, eggs=0)
+    s, m = young(10, 60, **bare)                                       # little raw food: the table is the store, as before
+    assert ST.table_target(s, m, CFG) == 80 and ordered(s, m) == [2]
+    s, m = young(10, 60, **{**bare, "plants": 40})                     # 100 in all: enough
+    assert ST.table_target(s, m, CFG) == 60 and ordered(s, m) == []
 
 
 @test("the food rule and the kitchen's plan have one line; the slider keeps its say, half again at most; a grown fort is as before")
