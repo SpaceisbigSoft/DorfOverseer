@@ -113,6 +113,12 @@ local function set_difficulty(was, dig_days)
     was.dig = {speed = d.invader_dig_speed, sideways = d.invader_dig_path_weight_horizontal,
                down = d.invader_dig_path_weight_vertical, down_after_days = d.invader_vertical_dig_day_delay,
                build = d.invader_construct_path_weight, break_ = d.invader_deconstruct_path_weight}
+    -- (0.114) what a place where theirs died or were caught costs them from then on: no page tells it (tools/siege_ways.py)
+    was.dig.deaths = try(function()
+        local l = {}
+        for i = 0, #d.invader_death_path_weight - 1 do l[i + 1] = d.invader_death_path_weight[i] end
+        return l
+    end)
     d.difficulty_enemies = df.setting_difficulty_enemies_type.Custom
     d.siege_frequency, d.min_raids_before_siege, d.min_raids_between_sieges = 100, 0, 0
     for _, k in ipairs(BANS) do d.flags[k] = false end
@@ -349,6 +355,50 @@ local function all_shut(run)
     return true
 end
 
+-- (0.114) THE MEASURE for "how long until they are in, and through what": each tile DF lists as cut, when first seen and
+-- when its wall was gone; and where the ways they plan first meet something shut. {x, y, z, at, built, open_at, last}
+CUTS_MAX, PLANS_MAX = 40, 12
+local function shape_at(p)
+    local tt = dfhack.maps.getTileType(p.x, p.y, p.z)
+    local a = tt and df.tiletype.attrs[tt]
+    return a and df.tiletype_shape[a.shape], a and df.tiletype_material[a.material]
+end
+local function first_shut(path)
+    for i = 0, #path.x - 1 do
+        local p = {x = path.x[i], y = path.y[i], z = path.z[i]}
+        local shape, stuff = shape_at(p)
+        if shape == 'WALL' then return p, stuff == 'CONSTRUCTION' and 'built wall' or 'rock' end
+        local b = dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z))
+        local kind = b and df.building_type[b:getType()]
+        if kind == 'Bridge' and b.gate_flags.raised then return p, 'raised bridge' end
+        if (kind == 'Door' or kind == 'Hatch') and b.door_flags.closed then return p, kind:lower() end
+    end
+end
+function note_cuts(run, v, t)
+    run.cuts, run.meets = run.cuts or {}, run.meets or {}
+    local by = {}
+    for _, c in ipairs(run.cuts) do by[c.x .. ',' .. c.y .. ',' .. c.z] = c end
+    for i = 0, math.min(v.next_dig_progress_ind, 300) - 1 do
+        local p = {x = v.dig_progress_x[i], y = v.dig_progress_y[i], z = v.dig_progress_z[i]}
+        local k = p.x .. ',' .. p.y .. ',' .. p.z
+        if p.x >= 0 and not by[k] and #run.cuts < CUTS_MAX then
+            local shape, stuff = shape_at(p)
+            by[k] = {x = p.x, y = p.y, z = p.z, at = t, built = stuff == 'CONSTRUCTION' or nil}
+            table.insert(run.cuts, by[k])
+        end
+        if by[k] and v.dig_progress[i] ~= by[k].last then by[k].last, by[k].last_at = v.dig_progress[i], t end
+    end
+    for _, c in ipairs(run.cuts) do if not c.open_at and shape_at(c) ~= 'WALL' then c.open_at = t end end
+    for _, plan in ipairs(v.plan) do
+        local p, what = first_shut(plan.path)
+        local k = what and what .. (' x%d y%d z%d'):format(p.x, p.y, p.z)
+        local n = 0
+        for _ in pairs(run.meets) do n = n + 1 end
+        if k and (run.meets[k] or n < PLANS_MAX) and not run.meets[k] then run.meets[k] = t end
+    end
+    run.caged = math.max(run.caged or 0, v.next_cage_spring_ind or 0)
+end
+
 local function look(run)
     local t = now()
     -- DF's own record of the attacks made since the staging, by a civilisation
@@ -360,6 +410,7 @@ local function look(run)
             if v.flags.siege then run.sieges = run.sieges + 1 else run.raids = run.raids + 1 end
             talk = talk or try(function() return v.flags.want_parley end) == true
             run.digs = math.max(run.digs or 0, v.next_dig_progress_ind)
+            pcall(note_cuts, run, v, t)
             for _, p in ipairs(v.plan) do
                 for _, k in ipairs({'path_has_liquid', 'path_has_construction', 'path_has_gap', 'path_has_natural_wall'}) do
                     if p.flag[k] then run.plans[k] = true end
@@ -384,7 +435,8 @@ local function look(run)
             end
             if dfhack.units.isActive(u) and not dfhack.units.isDead(u) and not u.flags1.caged and not u.flags1.chained then
                 table.insert(ids, u.id)
-                if inside and inside[G.key(u.pos.x, u.pos.y, u.pos.z)] then
+                local okw, way = pcall(function() return reqscript('ai-siege-way').between(u.pos.x, u.pos.y, u.pos.z) end)      -- (0.114)
+                if inside and inside[G.key(u.pos.x, u.pos.y, u.pos.z)] and not (okw and way) then
                     table.insert(within, u.id)
                     first = first or u
                 end
@@ -476,7 +528,7 @@ function facts()
     if not r then return nil end
     return {state = r.state, way = r.way, since = r.tick, tried = r.tried, left = #r.left, sieges = r.sieges, raids = r.raids,
             army_at = r.army_at, arrived = r.arrived, siege_at = r.siege_at, last_seen = r.last_seen, alarm_at = r.alarm_at,
-            total = r.total, alive = r.alive, most = r.most, roles = r.roles, races = r.races, plans = r.plans, digs = r.digs,
+            total = r.total, alive = r.alive, most = r.most, roles = r.roles, races = r.races, plans = r.plans, digs = r.digs, cuts = r.cuts, meets = r.meets, caged = r.caged,
             inside = r.within and #r.within or 0, inside_unread = r.inside_unread, breach = r.breach, hold = r.hold, parley = r.parley,
             first_id = r.first_id, breaches = r.breaches, unread_for = r.unread_for, errors = r.errors, error = r.error}
 end

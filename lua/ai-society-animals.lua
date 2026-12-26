@@ -322,10 +322,11 @@ end
 function guard_gate(squad_ids, x, y, z, radius, dry_run)
     radius = radius or 5
     local tiles = {}
+    local okw, front = pcall(function() return reqscript('ai-siege-way').fronts() end)      -- (0.114) never before a second line
     for zz = z, z - 2, -1 do
         for xx = x - radius, x + radius do
             for yy = y - radius, y + radius do
-                if inside_tile(xx, yy, zz) then table.insert(tiles, xyz2pos(xx, yy, zz)) end
+                if inside_tile(xx, yy, zz) and not (okw and front[('%d,%d,%d'):format(xx, yy, zz)]) then table.insert(tiles, xyz2pos(xx, yy, zz)) end
             end
         end
     end

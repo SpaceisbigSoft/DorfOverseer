@@ -994,6 +994,7 @@ function place_traps(id, kind, n, starts)
         local ok, why = place(k, {x = x, y = y, z = z})
         if ok then blades_only_at(k, {x = x, y = y, z = z}) end
         if ok then
+            pcall(function() reqscript('ai-trap-moves').placed(e, {x = x, y = y, z = z}, kind) end)      -- (0.114)
             placed = placed + 1
             first = first or {x = x, y = y, z = z}
         else

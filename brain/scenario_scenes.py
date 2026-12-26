@@ -57,6 +57,12 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("line", {"count": 5}), "when": {"ready": "line", "days": 168, "hurry": "line"}, "days": 8, "ask": {"scenes": True},
         "config": {"defence_line_on": True, "defence_line_min_citizens": 7},
         "rule": {"kind": "bridge", "shut_days": 3, "up_days": 1, "down_days": 1, "deaths_max": 2}},
+    "siege_way": {
+        "about": "(0.114) a second line built, then eight goblins: the gate shut, the bridge up, and only then the gate open to them as "
+                 "far as the bridge; none of them past it, nobody of ours before it, the bridge down within a day after",
+        "stage": ("line", {"count": 8, "way": True}), "when": {"ready": "line", "days": 168, "hurry": "line"}, "days": 14, "ask": {"scenes": True},
+        "config": {"defence_line_on": True, "defence_line_min_citizens": 7, "defence_siegeway_on": True},
+        "rule": {"kind": "siege_way", "shut_days": 3, "up_days": 1, "down_days": 1, "deaths_max": 2}},
     "thief_night": {
         **DANGERS["thief"],
         "about": "a snatcher near an open gate while a sixth of the fort sleeps: gone, caught or killed within ten days, "
@@ -239,6 +245,24 @@ def _bridge(tr, rule, final, s):
                     + (f"{s.get('hid')} of {s.get('hiders')} inside, " if refuge else "") + "nobody cut off" + (f"; {lived}" if lived else "")]
 
 
+def _way(tr, rule, final, s):
+    """The way left open: what must never happen first, then the bridge's own rule, then whether it was open at all."""
+    words = f"open {_on(tr, s.get('way_at'))}, {s.get('way_n') or 0} time(s); {s.get('before_most') or 0} of {s.get('came')} before the bridge at once, " \
+            f"{s.get('caught') or 0} in cages" + (f"; shut again {_on(tr, s.get('way_shut_at'))}: {s.get('way_why')}" if is_int(s.get("way_shut_at")) else "")
+    if is_int(s.get("bridge_down")):
+        return "fail", [f"the gate stood open with the bridge not up {_on(tr, s['bridge_down'])}: {words}"]
+    if is_int(s.get("past_at")):
+        return "fail", [f"{s.get('past_most')} of them got past the bridge {_on(tr, s['past_at'])}: {words}"]
+    got = _bridge(tr, rule, final, s)
+    if got is None or got[0] != "pass":
+        return got
+    if not is_int(s.get("way_at")):
+        return "void", [f"the way was never left open: {s.get('way_not') or 'no reason given'}; {got[1][0]}"]
+    if not s.get("before_most") and not s.get("caught"):
+        return "void", [f"it stood open and none of them came in: {words}; {got[1][0]}"]
+    return "pass", [f"{words}; {got[1][0]}"]
+
+
 def _stages(tr, s) -> str:
     rows = s.get("stages") if isinstance(s.get("stages"), list) else []
     return " > ".join(f"{_d(r).get('stage')} {tr.day(_d(r).get('at')):.0f}" for r in rows if is_int(_d(r).get("at")))[-420:]
@@ -318,14 +342,14 @@ def _refill(tr, rule, final, s):
         if final else None
 
 
-KINDS = {"reserve": _judged(_reserve), "sealed": _judged(_sealed), "refill": _judged(_refill), "relief": _judged(_relief), "hole": _judged(_hole), "bridge": _judged(_bridge)}
+KINDS = {"reserve": _judged(_reserve), "sealed": _judged(_sealed), "refill": _judged(_refill), "relief": _judged(_relief), "hole": _judged(_hole), "bridge": _judged(_bridge), "siege_way": _judged(_way)}
 
 
 # --- the made-up game (scenario_fake) ---------------------------------------------------------------------
 
 def fake_script(name: str, play: str) -> dict:
     s = {"place": True, "die": [], "gone": 2.0, "room": 3}
-    if name in ("refuge", "refuge_stocked", "line", "reserve_destroyer", "reserve_low") and play == "void":
+    if name in ("refuge", "refuge_stocked", "line", "siege_way", "reserve_destroyer", "reserve_low") and play == "void":
         s["room"] = None
     return s
 
@@ -362,6 +386,9 @@ def fake(name: str, play: str, zero, t: int) -> dict | None:
         s = {"left_done": day >= 1, "done_at": at(20) if good else None, "depth": 5, "stage": "done" if good else "filling"}
     elif name == "line":
         s = {"kind": "line", "shut_at": at(0.6), "up_at": at(0.8), "gone_at": at(1.4), "down_at": at(1.7) if good else None, "cut": 0}
+    elif name == "siege_way":
+        s = {"kind": "way", "came": 8, "shut_at": at(0.4), "up_at": at(0.5), "way_at": at(0.6), "way_n": 1, "before_most": 5 if day >= 1 else 0, "caught": 3,
+             "past_at": None if good else at(1.2), "past_most": 0 if good else 2, "gone_at": at(1.6), "down_at": at(1.9), "cut": 0}
     else:
         return None
     return {"op": name, "scene": s}

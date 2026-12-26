@@ -683,6 +683,28 @@ local function refuge(a, dry, T)
     return r
 end
 
+-- the way left open: when, who came to its bridge, who past it. True: seen long enough
+WAY_HOLD, WAY_MAX = 2 * 1200, 4 * 1200
+function note_way(s, w, liv, ids, t)
+    local W = reqscript('ai-siege-way')
+    local open = w ~= nil and w.way ~= nil and w.way.open == true
+    if open and not s.way_at then s.way_at = t end
+    if open and w.up ~= true then s.bridge_down = s.bridge_down or t end
+    if not open and s.way_open then s.way_shut_at, s.way_why = t, w and w.way and w.way.why end
+    if not open and w and w.way then s.way_not = w.way.why end
+    s.way_open, s.way_n = open, w and w.way and w.way.n
+    local before, past, G = 0, 0, reqscript('ai-gates')
+    for _, u in ipairs(liv) do
+        if W.between(u.pos.x, u.pos.y, u.pos.z) then before = before + 1
+        elseif open and G.inside_fort(at(u)) == true then past = past + 1 end
+    end
+    s.before_most, s.past_most = math.max(s.before_most or 0, before), math.max(s.past_most or 0, past)
+    if past > 0 then s.past_at = s.past_at or t end
+    s.caught = 0
+    for _, id in ipairs(ids) do local u = df.unit.find(id); if u and u.flags1.caged then s.caught = s.caught + 1 end end
+    return s.way_at ~= nil and t - s.way_at >= WAY_HOLD or s.way_at == nil and s.shut_at ~= nil and t - s.shut_at >= WAY_MAX
+end
+
 local function line(a, dry, T)
     local n = count_of(a.count, 5, 10)
     if not n then return reject('line: count 1-10') end
@@ -691,12 +713,19 @@ local function line(a, dry, T)
     if #works_of('line') == 0 then return reject('there is no second line') end
     local r = T.goblins({count = n}, dry)
     if not r.ok or dry then return r end
-    begin('line', {kind = 'line'}, BEAT, function(run, s)
-        note_bridges(s, 'line', run.T, true)
+    local way = a.way == true                       -- (0.114) and the way left open to them as far as its bridge
+    begin('line', {kind = way and 'way' or 'line', came = #r.units}, BEAT, function(run, s)
+        local _, w = note_bridges(s, 'line', run.T, true)
         local t, liv = now(), living(r.units)
+        if way and note_way(s, w, liv, r.units, t) then
+            local E = reqscript('exterminate')
+            for _, u in ipairs(liv) do E.killUnit(u, E.killMethod.DISINTEGRATE) end
+            s.gone_at, s.taken_off = t, true
+            return
+        end
         if surface(run.T) == 'shut' and not s.shut_at then s.shut_at = t end
         if #liv == 0 then s.gone_at = s.gone_at or t return end
-        if s.up_at and t - s.up_at >= HOLD or s.shut_at and t - s.shut_at >= UP_MAX then
+        if not way and s.up_at and t - s.up_at >= HOLD or s.shut_at and t - s.shut_at >= (way and 2 * WAY_MAX or UP_MAX) then
             local E = reqscript('exterminate')
             for _, u in ipairs(liv) do E.killUnit(u, E.killMethod.DISINTEGRATE) end
             s.gone_at, s.taken_off = t, true

@@ -182,6 +182,25 @@ Facts from the wiki and the release notes, read 25 Dec 2026: **none seen in a ga
 - **A tunnel dug while the gate stands open** (the squads out) was no hole before: now it is, where they were seen cutting.
 - **After the fight**, built before and switched on: the wounded fetched (`ai-rescue-out`), the dead (`ai-bodies`), bolts and the enemy's gear let go and stored or melted (`disposal_unforbid`, `mark_melt`), soldiers off duty in turns.
 
+## All ways shut, or one left open? (0.114)
+
+**What stands between an army and fort B today** (reports of the games of 25 Dec): three ways in, each shut at 12 tiles or once everybody is in. A drawbridge; a hatch on a lever; a gatehouse with hatch and outer bridge. 18 weapon and 2 stone traps (where they stand is not in the report), no cage trap built. No second line (the hatch stands over a stair: refused), no lane (a ramp before the gatehouse). **Nobody has ever been seen digging in our games:** the one kept record of who came names 4 rams of 50, no troll, no engineer. How long a tile takes them is told nowhere: the bench writes it down now (`cuts`, `meets`, `was.dig.deaths` in a `siege` or `ground` result).
+
+**By DF's own weights** [wiki, Difficulty; the same names in df-structures]: a step 1, breaking a building or built wall 20, cutting rock 50 a tile, down 1,000 and only after 84 days. `python tools/siege_ways.py` walks an army over a drawn hill with them:
+
+| The two ways | Where they go | In the traps before they open anything |
+| --- | --- | --- |
+| one gate each, shut | the nearer gate is broken, or the rock beside it cut | none (the traps lie behind it) |
+| two gates each, shut | the same, one thing more to open | none |
+| one open to a raised bridge, the other one gate | still the other | none |
+| one open to a raised bridge, the other two gates | the open one | 1 to 3 of 3 |
+
+So an open way that ends at a bridge is worth 20 steps to them, no more. It decides **where** they come, if every other way costs two gates; it keeps no digger out. Not known, and swept in the model: what a death costs a place, whether a raised bridge counts as breakable, whether DF looks for its way as this does.
+
+**Built, OFF** (`defence_siegeway_on`, needs `defence_line_on`; `lua/ai-siege-way.lua`): the gate shuts and the second line goes up as ever; then the gate is opened again as far as the raised bridge. Shut again within 25 ticks when the bridge is not fully up, a way round it is found, one of ours is before it or outside, somebody got past it, a great beast or a ram is in sight. With rams about it is therefore never open. The squads wait behind the bridge.
+
+**Built, ON** (`defence_trapmoves_on`; `lua/ai-trap-moves.lua`): after a siege some got away from, the traps behind the gates that sprang are put on other floor behind the same gate, three a day, in quiet times. Only traps placed since 0.114 are known as the AI's own; those in lanes, kill zones and second lines stay.
+
 ## The odds, held against the four forts (0.112)
 
 `python tools/fight_odds.py <fort folders>` reads old journals. A, B, C and F, 24 fort-years: 87 fights, 16 with odds in their order. Judged 2x or better: 11, 7 won, none lost, 4 undecided (birds that flew off). 1x to 2x: 5, none won, 1 lost. All but a few against single beasts and birds: **no ordinary invader among them, so they teach the factor nothing.** What is proven is the arithmetic: thirty made-up armies of a race 0.5 to 3 times as strong as reckoned bring the factor there, it never leaves 0.5 to 3, and fights judged 2x or better are then won nine times in ten (tests/test_112_siege_odds.py). A race over three times as strong is still judged too weak. `judged` in the journal counts undecided fights apart.

@@ -5,13 +5,15 @@ PART_VERSION = '0.110.0'
 -- ai-defence-audit (what a dwarf can walk to, the switches), ai-defence-breach (a wall opened from outside).
 --   defence_work {kind = refuge | line | room | bolts, spot = "x,y,z" of the way in, n = people,
 --                 move = true: another place, while nothing of it is dug (0.114)}
---   defence_traps {days}: the traps that wait for a mechanic so long, first (ai-defence-audit)
+--   defence_traps {days}: the traps that wait for a mechanic so long, first (ai-defence-audit); {move, n | forget}: ai-trap-moves
 --   defence_switch {switches = {audit = bool, ...}};  defence_mend {fast = bool}
 
 local function W() return reqscript('ai-defence-works') end
 local function A() return reqscript('ai-defence-audit') end
 local function BR() return reqscript('ai-defence-breach') end
 local function ST() return reqscript('ai-store-watch') end      -- (0.114) what comes into the refuge's and the cells' piles, what goes
+
+local function G_dangers() return reqscript('ai-gates').visible_dangers() end
 
 local function ensure()
     W().watch_ensure()
@@ -37,7 +39,14 @@ FEATURE = {
             return r
         end,
         defence_mend = function(a) return BR().mend(a.dry_run == true, a.fast == true) end,
-        defence_traps = function(a) return A().traps_mend(a) end,      -- (0.112 5.6)
+        defence_traps = function(a)
+            if a.move == true then            -- (0.114) those the enemy has seen spring, to other floor
+                local M = reqscript('ai-trap-moves')
+                if a.forget == true then return a.dry_run == true and {ok = true, dry_run = true} or M.forget() end
+                return M.move(math.tointeger(tonumber(a.n)), a.dry_run == true)
+            end
+            return A().traps_mend(a)
+        end,      -- (0.112 5.6)
     },
     dry_ok = {'defence_work', 'defence_switch', 'defence_mend', 'defence_traps'},
     sections = {defence = function()
@@ -47,6 +56,12 @@ FEATURE = {
         local ok, army = pcall(function() return reqscript('ai-army-kinds').report() end)      -- (0.112)
         out.army = ok and army or {ok = false}
         local okt, t = pcall(function() return A().traps_report() end)
+        local okm, mv = pcall(function()
+            local M = reqscript('ai-trap-moves')
+            for _, v in ipairs((G_dangers())) do if v.invader then M.note() break end end
+            return M.report()
+        end)
+        out.trap_moves = okm and mv or {error = tostring(mv):sub(1, 120)}
         out.traps = okt and t or {error = tostring(t):sub(1, 120)}
         local oks, st = pcall(function() return ST().report() end)
         out.stores = oks and st or {error = tostring(st):sub(1, 120)}

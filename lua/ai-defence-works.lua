@@ -38,7 +38,7 @@ LINE_NEAR, LINE_FAR = 40, 60    -- the gate of a way in gone: up for a danger wi
 CROSS_STEPS = 14               -- (0.111) one of ours whose way leads over the bridge within so many steps: it waits
 LINE_HOLD = 300                -- ...and at least so long as it was
 STUCK_MAX = 20                 -- beats a bridge that should come down stays up: taken down by hand (a dwarf's work)
-SWITCH_OF = {refuge = 'refuge', line = 'line', room = 'archers', bolts = 'archers'}
+SWITCH_OF = {refuge = 'refuge', line = 'line', room = 'archers', bolts = 'archers', siegeway = 'siegeway'}
 KINDS = {refuge = 'the refuge', line = 'the second line', room = 'the archers\' room', bolts = 'a bolt thrower'}
 HAD = HAD or nil               -- the works as last read or written (the watcher's)
 
@@ -863,11 +863,17 @@ function look()
                     if p.spot and w.lever then p.x, p.y, p.z = w.lever.x, w.lever.y, w.lever.z end
                     if p.n == 'bridge' then br, at = GAME.look(p), p elseif p.n == 'lever' then lv = p.x and GAME.look(p) end
                 end
+                local works = br and br.built and lv and lv.built and w.linked_seen and GAME.linked(lv.id, br.id)
+                if w.kind == 'line' then                              -- (0.114) its way in left open to an army: ai-siege-way
+                    local okh, held, new = pcall(function() return reqscript('ai-siege-way').step(id, w, br, works, _ENV) end)
+                    if not okh then LOOK_ERROR = tostring(held):sub(1, 160); held = type(w.way) == 'table' and w.way.open == true end
+                    if new then save(d) end
+                    if held then busy, watching = true, true return end
+                end
                 if not (br and br.built) then mem.stuck = nil return end
                 local up, on = GAME.up(br) == true, GAME.on(w.kind)
                 if not on and not up then return end                -- (switched off and let down: nobody's any more)
                 watching = true
-                local works = lv and lv.built and w.linked_seen and GAME.linked(lv.id, br.id)
                 local want, why
                 if not on then want, why = false, 'switched off'
                 elseif not works then
@@ -966,7 +972,7 @@ function watch_ensure()
         if w.site and (w.kind == 'refuge' or w.kind == 'line') then watch_start() return end
     end
 end
-function unload() WATCH, TIMER, HAD, LAST, MEM, KEPT_WAY = WATCH + 1, nil, nil, nil, {}, nil end
+function unload() pcall(function() reqscript('ai-siege-way').unload() end); WATCH, TIMER, HAD, LAST, MEM, KEPT_WAY = WATCH + 1, nil, nil, nil, {}, nil end
 
 -- == What others read ==
 
@@ -1013,7 +1019,7 @@ function report()
             r.wants = j.pieces and j.pieces[1].n or j.waits_for and j.waits_for.n or nil
         else r.state, r.wait = 'unread', tostring(j):sub(1, 120) end
         r.small = w.site.small
-        if w.kind == 'line' then r.bridge, r.walls, r.traps = w.site.bridge, #w.site.walls, #w.site.traps end
+        if w.kind == 'line' then r.bridge, r.walls, r.traps, r.way = w.site.bridge, #w.site.walls, #w.site.traps, GAME.on('siegeway') and try(function() return reqscript('ai-siege-way').row(w) end) or nil end
         pcall(function()
             for _, p in ipairs(L.pieces) do
                 if p.n == 'bridge' then local b = GAME.look(p); if b and b.b and b.built then r.up = GAME.up(b) == true end end

@@ -65,9 +65,9 @@ Read 25 Dec 2026 (0.113 lane forums): 60 searches and pages, and the source of D
 |---|---|---|
 | Stairs and floors built, natural walls dug, rams, traps remembered and avoided ([53.01](https://dwarffortresswiki.org/index.php/Release_information/53.01)) | release notes | confirms `planner_siegecraft` |
 | Diggers with great picks only in worlds made since ([thread](https://steamcommunity.com/app/975370/discussions/0/725769023703336396/)) | release notes | ours was made on 53.16: they can come |
-| They dig or build when the ordinary way is shut, trapped or much longer ([thread](https://steamcommunity.com/app/975370/discussions/0/686367559407178863/)) | 1 player | **adds: a sealed fort invites digging.** One way left open into a killing ground may hold better |
+| They dig or build when the ordinary way is shut, trapped or much longer ([thread](https://steamcommunity.com/app/975370/discussions/0/686367559407178863/)) | 1 player | **adds: a sealed fort invites digging.** One way left open into a killing ground may hold better. 0.114: by DF's weights it only decides where they come (docs/sieges.md); built, off |
 | Built walls last by their stuff; reinforced ones (two blocks, one bar) much longer ([53.01](https://dwarffortresswiki.org/index.php/Release_information/53.01), [Siege](https://dwarffortresswiki.org/index.php/Siege)) | release notes, wiki | we put up plain ones since 0.113 for speed: right in the breach, not for a gate's flank |
-| Bolt throwers, cage traps and a trapped passage held one siege (thread above) | 1 player | confirms the bolt thrower; traps lose worth with each survivor: move them between sieges (Siege) |
+| Bolt throwers, cage traps and a trapped passage held one siege (thread above) | 1 player | confirms the bolt thrower; traps lose worth with each survivor: move them between sieges (Siege): since 0.114, those behind the gates |
 | Kill the leader and they may go; four goblins carry a ram | 1 player | adds the leader as a target; rams: lane armies |
 | How anybody holds a fort against diggers for years | nothing found | open |
 

@@ -41,6 +41,8 @@ function inside_fort(pos)
     if not GATES.scanned or not GATES.inside then return nil end
     local k = key(pos.x, pos.y, pos.z)
     if not GATES.inside[k] then return false end
+    local okw, way = pcall(function() return reqscript('ai-siege-way').between(pos.x, pos.y, pos.z) end)      -- (0.114)
+    if okw and way == true then return false end
     for _, e in ipairs(GATES.entrances or {}) do
         if e.porch and e.porch[k] then return false end
         for _, ik in ipairs(e.inside_list or {}) do
@@ -386,7 +388,9 @@ end
 -- of these is the lure's: the watcher neither shuts nor opens it. Tests replace this.
 function lure_holds()
     local ok, r = pcall(function() return reqscript('ai-lure').held_ids() end)
-    return ok and type(r) == 'table' and r or {}
+    r = ok and type(r) == 'table' and r or {}
+    pcall(function() for id in pairs(reqscript('ai-siege-way').held_ids()) do r[id] = true end end)      -- (0.114) a siege's one open way
+    return r
 end
 
 -- Is this gate held by the seal (h: seal_holds())?
