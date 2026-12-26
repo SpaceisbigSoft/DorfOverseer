@@ -11,12 +11,13 @@
 --   nobody of the fort's own is outside or between the two, no danger is inside the fort
 --   an army is in sight (ARMY_MIN to open, one of them to keep it so), no ram and no great beast among those in sight
 -- One thing missing: the gate is shut again at once, by the AI's own pull or lock and no dwarf's walk, and the bridge does not
--- move before it is. Once shut it stays shut for REST ticks. The gate stays booked as shut all the while: the watcher and
+-- move before it is. With some of them caught before the bridge it stays up till they are gone (w.way.caught), and the gate is
+-- the watcher's again. Once shut it stays shut for REST ticks. The gate stays booked as shut all the while: the watcher and
 -- the brain take it for a shut gate, and once this lets go they open it by their own rules.
 --
 --   step(id, w, br, works, W)  from ai-defence-works' watcher, before its own rule for this line: true = leave the bridge alone
 --   held_ids()   the open gate's pieces, for ai-gates' lure_holds (the watcher neither shuts nor opens them)
---   between(x, y, z)  on the ground before the bridge while the way is open: an enemy there is in no breach
+--   between(x, y, z)  on the ground before the bridge while the way is open, or they are caught there: an enemy there is in no breach
 --   fronts()     the ground before every second line, bridge and all: the squads' post leaves it free
 --   behind_near(x, y, z, r)  where they stand when that is all the ground by the gate
 --   row(id, w, br)    for the report
@@ -37,10 +38,12 @@ GAME = GAME or {}
 function GAME.on() return reqscript('ai-defence-audit').switch('siegeway') end
 function GAME.halted() return G().ai_halted() end
 function GAME.tick() return reqscript('ai-util').abs_tick() end
--- what is in sight: {army, ram, great, inside (past the bridge), front (before it)}; nil: not read
+-- what is in sight: {army, ram, great, inside (past the bridge), front (before it), unread}; nil: not read
 function GAME.foes()
     local out = {army = 0, ram = 0, great = 0, inside = 0, front = 0}
-    for _, v in ipairs((G().visible_dangers())) do
+    local rows, unread = G().visible_dangers()
+    out.unread = unread or 0
+    for _, v in ipairs(rows) do
         if v.invader then out.army = out.army + 1 end
         if v.great then out.great = out.great + 1 end
         if between(v.pos.x, v.pos.y, v.pos.z) then out.front = out.front + 1
@@ -80,6 +83,7 @@ function not_open(f)
     if not f.apart then return 'there is a way round its bridge' end
     if f.own > 0 then return 'one of the fort\'s own is before the bridge or outside' end
     if not f.foes then return 'the dangers can\'t be read' end
+    if (f.foes.unread or 0) > 0 then return 'a creature in sight can\'t be read' end
     if f.foes.inside > 0 then return 'a danger is inside the fort' end
     if f.foes.great > 0 then return 'a great beast is about' end
     if f.foes.ram > 0 then return 'they have a ram, and it breaks bridges' end
@@ -116,6 +120,7 @@ local function facts(w, br, works, W, e, set)
                up = br ~= nil and br.built and try(function() local g = br.b.gate_flags; return g.raised and not g.raising and not g.lowering end) == true}
     f.apart = f.up and apart(w, W, set)
     for _, c in ipairs(W.GAME.everyone()) do if set[kk(c.x, c.y, c.z)] then f.own = f.own + 1 end end
+    f.pocket = f.own
     f.own = f.own + GAME.outside()
     f.foes = try(GAME.foes)
     return f
@@ -127,18 +132,29 @@ local function state(ps)       -- 'shut' (every piece), 'open', or 'gone'
     return 'shut'
 end
 
+-- Some of them stand before the raised bridge and the way is no longer this one's: the bridge waits till they are gone, by
+-- whatever rule it would come down. Only one of ours caught with them behind the shut gate is left to the line's own rule.
+local function caught(y, ps, okf, f)
+    if not okf or not f.foes then return false end                          -- (not read: the line's own rules)
+    if not f.up or f.foes.front == 0 then y.caught, HELD = nil, nil return false, true end
+    return not (f.pocket > 0 and state(ps) == 'shut')
+end
+
 -- {held, changed}: held = the line's bridge stays as it is this beat
 function step(id, w, br, works, W)
     local y = w.way
-    if not (y and y.open) and (HELD or not GAME.on()) then return false end
+    local mine = y and (y.open or y.caught)
+    if not mine and (HELD or not GAME.on()) then return false end
     local e = W.GAME.entrance(w.spot)
     if not e then return y ~= nil and y.open == true end                     -- (nothing mapped: nothing moves)
-    if not (y and y.open) and not (br and br.built and br.b.gate_flags.raised) then return false end
+    if not mine and not (br and br.built and br.b.gate_flags.raised) then return false end
     local set, t = front_of(w), GAME.tick()
     y = y or {n = 0}
     local ps = GAME.pieces(e)
-    if y.open then HELD = {id = id, ids = {}, front = set}; for _, p in ipairs(ps) do HELD.ids[p.g.id] = true end end
+    if mine then HELD = {id = id, ids = {}, front = set} end
+    if y.open then for _, p in ipairs(ps) do HELD.ids[p.g.id] = true end end
     local okf, f = pcall(facts, w, br, works, W, e, set)
+    if y.caught and not y.open then return caught(y, ps, okf, f) end
     local why
     if okf then why = #ps == 0 and 'its gate is gone' or not_open(f) else why = 'its state can\'t be read: ' .. tostring(f):sub(1, 80) end
     if y.open then
@@ -146,18 +162,21 @@ function step(id, w, br, works, W)
         if okf and f.booked ~= false or not okf then
             for _, p in ipairs(ps) do if G().piece_shut(p.g, p.b) == false then pcall(GAME.set, p, true) end end
         end
-        -- (opened by another rule with some of them before the bridge: the bridge waits till they are gone)
-        if okf and not f.booked and f.up and f.foes and f.foes.front > 0 then return true end
         local now = state(ps)
         -- (it would not shut with enemies about: the bridge stays, and the gate is tried again next beat)
-        if now == 'open' and (not okf or f.booked and (not f.foes or f.foes.army > 0)) then
+        if now == 'open' and (not okf or f.booked and (not f.foes or f.foes.army > 0 or (f.foes.unread or 0) > 0)) then
             y.stuck = (y.stuck or 0) + 1
             return true, y.stuck == 1
         end
         y.open, y.stuck, y.shut_at, y.why, HELD = nil, nil, t, why, nil
         w.way = y
+        local held = false
+        if okf and f.up and f.foes and f.foes.front > 0 then
+            y.caught, HELD = true, {id = id, ids = {}, front = set}
+            held = caught(y, ps, okf, f)
+        end
         GAME.say('the way left open to the enemy is shut again: ' .. why)
-        return false, true
+        return held, true
     end
     if y.seen and t - y.seen > CALM then y.n = 0 end
     if not why and f.foes.army < ARMY_MIN then why = 'fewer than ' .. ARMY_MIN .. ' of them in sight' end
