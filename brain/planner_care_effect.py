@@ -101,7 +101,10 @@ def opened(book: dict, a: dict, now: int, rule: str | None = None, reply: dict |
     if kind == "recreation" and (_d(reply).get("unchanged") or isinstance(added, (list, dict))):
         names = [str(x) for x in _l(added)]
         sol = sum("(soldier off duty)" in x for x in names)
-        kinds = (["recreation"] if len(names) > sol else []) + (["recreation_soldiers"] if sol else [])
+        # (0.116) one in for his low spirits is no trial of the need for friends (game 6: two such were judged by it, and
+        # the burrow was shut to the very unhappy for a season)
+        lonely = sum(x.endswith(("(for friends)", "(a friend of one inside)")) or " (a friend of " in x for x in names)
+        kinds = (["recreation"] if lonely else []) + (["recreation_soldiers"] if sol else [])
     done = False
     for kind in kinds:
         need, whom, _days, _r = KINDS[kind]
@@ -162,6 +165,19 @@ def held(book: dict, p, now: int) -> str:
         need, whom, _d1, _r = KINDS[kind]
         return f"twice it changed nothing for {need} ({whom}): it rests {-(-(till - now) // DAY)} days more"
     return ""
+
+
+def without_friends(s: dict, a: dict) -> dict | None:
+    """(0.116) What is left of the recreation burrow while its friends' places rest: the place of a miserable civilian,
+    whom a stay does help (planner_people_effect: 50,000 and up, -5,820 in a season against -620 at work; below that it
+    is no better than work), and the soldiers' places, judged apart. None: nobody is left to ask it for."""
+    from planner_killers import held_killer_ids
+    held_ids = held_killer_ids(s)
+    low = [x for x in _l(_d(s.get("needs")).get("stressed")) if isinstance(x, dict) and x.get("stress") == "miserable"
+           and not x.get("squad") and not x.get("child") and x.get("id") not in held_ids]
+    if a.get("type") != "recreation" or a.get("release") or not low and not a.get("soldiers"):
+        return None
+    return {k: v for k, v in a.items() if k not in ("friends", "friend_days", *(() if a.get("soldiers") else ("circle",)))}
 
 
 def words(book: dict) -> str:

@@ -261,14 +261,22 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
 
     cands = sorted((q for q in training if squad_mostly_short(s, cfg, q["id"]) and not recent(q)),
                    key=lambda q: (few(q), -share(q) / max(1, _int(q.get("members"))), book.get(str(q["id"])) or 0, q["id"]))
-    by_need = not cands and lack > mt
+    # (0.116) `short` spread thin: 13 of 51 badly missed prayer in five squads, no squad was "mostly short", and nobody rested
+    # from 17 Limestone on (game 6, both forts). In training nobody prays: 3 prayers in 1,084 man-weeks, 24 in 271 of rest.
+    # Friends are not counted here: a rest brings none (1 met in 331 man-weeks off duty)
+    prays = sum(r["short_np"] for r in sq.values())
+    thin = not cands and lack <= mt and worst_first and prays > mt and prays >= _short_line(s, cfg, _soldiers(s))
+    by_need = not cands and (lack > mt or thin)
     if by_need and n_off < max(1, len(big) // max(1, int(cfg.get("war_leisure_one_in", 3)))):
         # no squad is mostly short of company: the one longest without a month off
         # (0.114) ...but first those in which most badly miss prayer or drink: at Moonstone two squads with 2 of 12 short
         # rested while 18 of the 38 in the others trained on (B, 257)
-        pray = bool(cfg.get("freetime_on") and cfg.get("freetime_pray_on"))
-        cands = sorted((q for q in training if not recent(q)),
-                       key=lambda q: (few(q), -share(q) / max(1, _int(q.get("members"))) if pray else 0, book.get(str(q["id"])) or 0, q["id"]))
+        pray = thin or bool(cfg.get("freetime_on") and cfg.get("freetime_pray_on"))
+
+        def prayer(q):
+            return (sq.get(q["id"]) or {}).get("short_np", 0) if thin else share(q)
+        cands = sorted((q for q in training if not recent(q) and not (thin and not prayer(q))),
+                       key=lambda q: (few(q), -prayer(q) / max(1, _int(q.get("members"))) if pray else 0, book.get(str(q["id"])) or 0, q["id"]))
     still = sum(_int(q.get("members")) for q in training)
     for q in cands:
         if still - _int(q.get("members")) < 3:
@@ -281,7 +289,9 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
                             and armed_of(x) >= int(cfg.get("min_squad_to_fight", 3)) for x in squads)):
             continue
         n_tr = len(training) - 1
-        whom = (f"{lack} soldiers badly miss {need}, more than long to train ({mt}), and its turn comes first" if by_need else
+        whom = (f"{prays} soldiers badly miss drink or prayer, {sq[q['id']]['short_np']} of its {_int(q.get('members'))}, and in "
+                "training nobody prays" if thin else
+                f"{lack} soldiers badly miss {need}, more than long to train ({mt}), and its turn comes first" if by_need else
                 f"{short} soldiers badly miss friends, drink or prayer, {share(q)} of its {_int(q.get('members'))}")
         proposals.append(Proposal(
             "war_leisure", {"type": "squad_routine", "squad_id": q["id"], "routine": off},

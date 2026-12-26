@@ -953,7 +953,7 @@ function recreation_tick(max, days, dry_run, txt, friends, friend_days, release,
     -- close friend in the fort at all (F: two at -200000 held places).
     -- (0.113) `near`: filled by who knows whom, civilians and soldiers off duty at one table
     if near and friends + soldiers > 0 then
-        local nc, ns, names = reqscript('ai-feat-friends').seat{d = d, now = now, admit = admit, name = function(u) return (txt or tostring)(dfhack.units.getReadableName(u)) end,
+        local nc, ns, names = reqscript('ai-feat-friends').seat{d = d, now = now, dry_run = dry_run, admit = admit, name = function(u) return (txt or tostring)(dfhack.units.getReadableName(u)) end,
             may = function(u, sol)
                 if not (sol and rec_soldier_base or rec_base)(u) then return false end
                 -- (0.114) the corner has no temple: a soldier who badly misses prayer waits for his free days instead
