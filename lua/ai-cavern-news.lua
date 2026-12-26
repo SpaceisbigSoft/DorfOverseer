@@ -9,8 +9,9 @@
 --     flier's hole, nor a second way beside one that joins them already;
 --   * the blocks with something of the fort's side in them (floor, stair, constructed wall, flooded tunnel) and those a dig
 --     from there would come out in, and the blocks of the dig and take-down jobs of now: which of their tiles can be
---     walked. A block that changed is walked again alone, with the survey's own eyes, and a way found there is named
---     at once; a block where the fort is new brings its neighbours along, so a tunnel is followed;
+--     walked; at every third look, and beside a job of now or just gone, which are no rock too (a wall gone in deep
+--     water or over a drop). A block that changed is walked again alone, with the survey's own eyes, and a way found
+--     there is named at once; a block where the fort is new brings its neighbours along, so a tunnel is followed;
 --   * a pocket beside the cavern the fort did not reach at the survey: does it now?
 -- Only `joined`, with no such way found, asks for a whole survey sooner, HOLD after the last one ended; one that
 -- found nothing new doubles the hold (up to REST: a door that opens and shuts all day), one that did sets it back.
@@ -28,6 +29,7 @@ LOOK_S = 0.005             -- a report's blocks (the rest next time: a round of 
 HOLD = 3 * 1200            -- from a survey's end to one a sign asks for
 HOLD_MAX = 28 * 1200
 BLOCKS_MAX = 900
+ROCK_EVERY = 3             -- a block's looks from one at its rock to the next (it costs as much again)
 CAVES_MAX = 12             -- the cavern's largest walk areas
 local DIG_JOBS = {'Dig', 'DigChannel', 'CarveRamp', 'CarveUpwardStaircase', 'CarveDownwardStaircase', 'CarveUpDownStaircase',
                   'RemoveStairs', 'RemoveConstruction', 'DestroyBuilding'}
@@ -44,9 +46,10 @@ end
 local function add(W, bx, by, z, x0, x1, y0, y1)
     local k = bkey(bx, by, z)
     local b = W.by[k]
+    if b then b.hot = 2 end                              -- (its rock looked at now and, the job done, once more)
     if not b then
         if W.n >= BLOCKS_MAX then W.full = true return end
-        b = {bx, by, z, false, x0, x1, y0, y1}
+        b = {bx, by, z, false, x0, x1, y0, y1, turn = k % ROCK_EVERY}
         W.n = W.n + 1
         W.by[k], W.list[W.n] = b, b
     elseif x0 >= b[5] and x1 <= b[6] and y0 >= b[7] and y1 <= b[8] then return
@@ -76,7 +79,7 @@ end
 function settle(W, bx, by, z)
     local from, keep = bkey(bx, by, z), {}
     for _, b in ipairs(W.due) do
-        if bkey(b[1], b[2], b[3]) >= from then b[4], b.due = mark_of(b), nil
+        if bkey(b[1], b[2], b[3]) >= from then b[4], b.rock, b.due = mark_of(b), rock_of(b), nil
         else keep[#keep + 1] = b end
     end
     W.due = keep
@@ -98,6 +101,24 @@ function mark_of(b)
         local row = w[lx]
         for ly = b[7], b[8] do
             if row[ly] ~= 0 then h = h * 1000003 + lx * 16 + ly + 1 end
+        end
+    end
+    return h
+end
+
+-- which are no rock: a wall gone in deep water or over open air leaves a tile that can't be walked either
+function rock_of(b)
+    local m = dfhack.maps.getTileBlock(b[1] * 16, b[2] * 16, b[3])
+    if not m then return 0 end
+    local h, tts, Y = 1, m.tiletype, WAYS()
+    local open = Y.NO_ROCK
+    for lx = b[5], b[6] do
+        local row = tts[lx]
+        for ly = b[7], b[8] do
+            local tt = row[ly]
+            local v = open[tt]
+            if v == nil then v = Y.no_rock(tt) end
+            if v then h = h * 1000003 + lx * 16 + ly + 1 end
         end
     end
     return h
@@ -168,12 +189,17 @@ local function look_now(d, S, t)
     local function one(b)
         if b.none then return end
         W.looks = W.looks + 1
-        if b[4] and mark_of(b) == b[4] then return end
+        if b[4] and mark_of(b) == b[4] then
+            b.turn, b.hot = b.turn + 1, (b.hot or 0) - 1
+            if b.turn < ROCK_EVERY and b.hot < 0 then return end
+            b.turn = 0
+            if rock_of(b) == b.rock then return end
+        end
         W.walked = W.walked + 1
         if not block then block, finish = Y.part(d, S, groups) end
         local whole, none = block(b[1], b[2], b[3])
         b.none = none                                    -- (DF gives no cavern to it or a block beside it, ever)
-        b[4] = whole and mark_of(b)
+        b[4], b.rock = whole and mark_of(b), rock_of(b)
     end
     local function over() return os.clock() - t0 >= LOOK_S end
     local function dues()                                -- a tunnel just seen is followed at once

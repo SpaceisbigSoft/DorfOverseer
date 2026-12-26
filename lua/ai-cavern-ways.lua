@@ -127,8 +127,8 @@ local function stair_tt(tt)
 end
 
 -- (0.116) a tile something can swim or fly through, by its tile type: its water is asked where it lies beside the cavern
-local NO_ROCK = {}
-local function no_rock(tt)
+NO_ROCK = {}
+function no_rock(tt)
     local v = NO_ROCK[tt]
     if v == nil then
         local s = J().shape_of(tt)
@@ -527,7 +527,7 @@ end
 -- finish(): the ways found there that the last survey had not, put on its list (their number)
 function part(d, S, groups)
     local D = S.done
-    local p = {news = D.watch, pockets = D.pockets or {}, contacts = {}, memo = {}, air_memo = {}, groups = groups, own = own_tiles(d, well_shafts()),
+    local p = {news = D.watch, pockets = {}, contacts = {}, memo = {}, air_memo = {}, groups = groups, own = own_tiles(d, well_shafts()),
                nx = D.nx, ny = D.ny, z1 = D.z1, z2 = D.z2}
     local walk1, read = walker(p)
     local done, n = {}, 0
@@ -539,6 +539,13 @@ function part(d, S, groups)
     end
     local function finish()
         if n > 0 then walk_breakables(p, read, done) end
+        -- (a block walked again gives its pockets again: each stands on the list once)
+        local has, list = {}, D.pockets or {}
+        for _, c in ipairs(list) do has[okey(c.x, c.y, c.z)] = true end
+        for _, c in ipairs(p.pockets) do
+            if #list < CONTACTS_MAX and not has[okey(c.x, c.y, c.z)] then has[okey(c.x, c.y, c.z)] = true; list[#list + 1] = c end
+        end
+        D.pockets = list
         return add_ways(D, p.contacts)
     end
     return block, finish
@@ -558,6 +565,8 @@ function advance(d, max_s, fresh)
     local key, t = key_of(d), now()
     if not SURVEY or SURVEY.key ~= key then SURVEY = {key = key} end
     local S = SURVEY
+    -- (a sign stands until the survey it asked for is whole, not till that one's first slice: see verdict)
+    local sign = S.sign or S.pass and S.pass.waits
     local ok, err = pcall(function()
         -- (however long the slices take: a report comes every ~1,300 ticks, and the marking walks it whole again)
         if S.pass and t < S.pass.at then S.pass = nil end
@@ -576,7 +585,7 @@ function advance(d, max_s, fresh)
                 return
             end
             S.pass = new_pass(d)
-            S.pass.sign, S.sign = due and S.sign or nil, nil
+            S.pass.sign, S.pass.waits, S.sign = due and S.sign or nil, S.sign or sign, nil
         end
         if walk(S.pass, max_s) then
             local p, was = S.pass, S.done
@@ -614,8 +623,9 @@ function verdict(d)
             if seen[k] then how = nil end
             if how and t and c.kind == 'floor' and not S.done.groups[t.g]
                     and not reaches_fort(read, c.x, c.y, c.z, S.done.groups, memo) then how = nil end
-            if how and t and t.g == 0 and (c.kind == 'flooded tile' or c.kind == 'open drop')
-                    and not (through_kind(t) and reaches_fort(read, c.x, c.y, c.z, S.done.groups, air_memo, true)) then how = nil end
+            -- (run dry or floored over since, its tile has a walk area: asked all the same, or one walled off stayed a way till the next survey)
+            if how and t and not S.done.groups[t.g] and (c.kind == 'flooded tile' or c.kind == 'open drop')
+                    and not ((t.g ~= 0 or through_kind(t)) and reaches_fort(read, c.x, c.y, c.z, S.done.groups, air_memo, true)) then how = nil end
             if how == 'air' and reqscript('ai-cavern-feet').capped(c.x, c.y, c.z) then
                 seen[k], how = true, nil
                 out.capped = (out.capped or 0) + 1
@@ -649,10 +659,11 @@ function verdict(d)
         out.age_days = math.max(0, now() - S.done.at) // 1200
         if out.n_open == 0 then out.why = 'the ways between the cavern and the fort are being surveyed again: the last survey is old' end
     end
-    if S.sign and S.sign.joined and out.n_open == 0 then     -- (0.116) one walks from the fort into the cavern, and no way there is known
+    local sign = S.sign or S.pass and S.pass.waits
+    if sign and sign.joined and out.n_open == 0 then     -- (0.116) one walks from the fort into the cavern, and no way there is known
         out.complete, out.joined = false, true
         out.why = ('the fort\'s walk has joined the cavern\'s at x%d y%d elevation %d since the last survey: surveyed again soon')
-            :format(S.sign.x, S.sign.y, S.sign.z + off_of())
+            :format(sign.x, sign.y, sign.z + off_of())
     end
     if S.done.watch then out.watch = NEWS().words(S) end
     out.closed = out.complete and out.n_open == 0
@@ -770,7 +781,7 @@ function open_for_door(d, st, set_pieces, dry_run, sealed)
     local r = set_pieces(st, false, false)
     if not r.ok then return wait(r.waits or 'its drawbridge would not come down') end
     d.open_for, d.opened_tick = 'build', now()
-    U().site_put(CW().SITE_KEY, d)
+    U().site_put(CW().SITE_KEY, d, true)          -- (the bridge is down already)
     CW().watch_start()
     return {ok = true, stage = 'open_for_door'}
 end
