@@ -780,7 +780,12 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
             # (0.105.35) nothing waits for the player: the AI muddies a farm room
             # itself (the water works' irrigation), unless the player switched it off
             rules_ = player_rules(s)
-            if rules_.get("irrigation", True) and rules_.get("water_works", True):
+            from planner_barren import barren
+            from planner_dryland import dry_land
+            if barren(memory, cfg) and dry_land(s):       # (0.118) no soil, no shrub, no water to muddy a floor with
+                notes.append(f"{text}. Food or drink is running low, and this land gives none: the fort eats its stores "
+                             "and its animals and buys the rest from the caravans")
+            elif rules_.get("irrigation", True) and rules_.get("water_works", True):
                 notes.append(f"{text}. Food or drink is running low: the AI muddies a farm room in stone itself "
                              "(the water works' irrigation) and gathers shrubs meanwhile")
             else:

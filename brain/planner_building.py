@@ -900,7 +900,8 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                         else f"at most one per {rules_['memorial_pace']} (Rules tab)"))
     if action and young and action["kind"] not in ("workshops", "storage", "farms", "tombs"):
         fpd = food_per_dwarf(s)
-        if not has_farms(s) and fpd < cfg["found_food_per_dwarf"]:
+        from planner_barren import barren            # (0.118) where nothing grows no farm will come: nothing waits for one
+        if not has_farms(s) and not barren(memory, cfg) and fpd < cfg["found_food_per_dwarf"]:
             notes.append(f"food first: {fpd:g} food a dwarf and no farm yet, so the {action['kind']} level waits "
                          "(the dwarves gather, fish and farm instead)")
             action = None

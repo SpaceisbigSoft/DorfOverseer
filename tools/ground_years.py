@@ -39,9 +39,10 @@ SECTIONS = ("water", "forestry", "founding", "deep", "waterworks", "map")
 WOODEN = ("bed", "barrel", "bin", "bucket", "wooden", "wood_", "training", "crutch", "splint", "charcoal")
 ROCKY = ("stone", "rock", "mechanisms", "block", "_mugs", "slab", "large_pot")
 LIVE = ("prepared_meals", "plants", "fish", "meat")
+MEAT = 15                                      # (one grazer's, about)
 MEAL_PRICE, DRINK_PRICE = 4, 3                 # (worth of one, a caravan's asking price: rough)
 WELL_TAKES = {"cavern": 45, "shore": 20, "inside": 20}       # (days from the order to its first bucket, about)
-THIRST_DAYS, HUNGER_DAYS = 12, 50              # (days with none at all until dwarves die of it, about)
+THIRST_DAYS, HUNGER_DAYS = 41, 62              # (days with none at all: the bridge's own "dehydrated", 50,000 ticks, and "starving", 75,000)
 _n = FY._n
 
 
@@ -60,6 +61,8 @@ class Fort(FY.Fort):
             FY._part(w, "provisions", "fruit").update(trees=0)
         self.green = name not in ("glacier", "rock", "dunes")
         FY._part(w, "supplies").update(shrubs=60 if self.green else 0, wood_reach=3)
+        if not self.green:
+            FY._part(w, "labor").update(shrubs=0)
         w["stocks"]["wood"] = max(3, _n(w["stocks"].get("wood")))
         self.sections()
 
@@ -124,6 +127,11 @@ class Fort(FY.Fort):
 
     def did(self, a: dict, r: dict) -> None:
         super().did(a, r)
+        if a.get("type") == "slaughter_one" and a.get("starving"):
+            so, st = FY._part(self.w, "society"), self.w["stocks"]
+            so["grazers_unpastured"] = max(0, _n(so.get("grazers_unpastured")) - 1)
+            st["meat"] = _n(st.get("meat")) + MEAT
+            self.asked.setdefault("a grazer to the butcher", [self.day, 0, "", self.day])[1] += 1
         if a.get("type") != "place_well":
             return
         for way in (("buildings", "other"), ("thirst",)):    # (it stands when it is dug, not when it is asked)
@@ -133,7 +141,7 @@ class Fort(FY.Fort):
                     d[k] = max(0, _n(d[k]) - 1)
         what = "filled" if a.get("filled") else "cavern" if a.get("cavern") else "shore" if r.get("shore") else "inside"
         i = 1 + max([_n(q.get("id")) for q in self.w["projects"].get("open") or []] + [900])
-        q = {"id": i, "kind": "well", "phase": "dig", "summary": {what: True}, "dig": {"total": 0, "dug": 0, "queued": 0}, "_well": what, "_from": self.day}
+        q = {"id": i, "kind": "well", "phase": "dig", "summary": {what: True}, "dig": {"total": 40, "dug": 1, "queued": 39, "digging": 1}, "_well": what, "_from": self.day}
         if what == "filled":
             q["filling"] = {"depth": 0, "days": 0}
         FY._part(self.w, "projects").setdefault("open", [])
@@ -144,6 +152,7 @@ class Fort(FY.Fort):
         open_water = any(b.get("kind") not in ("cavern", "ice", "sea", "aquifer", "magma") and (b.get("salt_share") or 0) < 50 for b in water)
         for q in [q for q in self.w["projects"].get("open") or [] if q.get("_well")]:
             age = self.day - q["_from"]
+            q["dig"].update(dug=min(39, 1 + age), queued=max(1, 39 - age))
             if q["_well"] == "filled":
                 q["filling"].update(days=age, depth=min(6, age // 8) if open_water else 0)
                 if q["filling"]["depth"] < 6:

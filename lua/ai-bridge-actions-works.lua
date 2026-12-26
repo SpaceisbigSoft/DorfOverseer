@@ -539,6 +539,11 @@ function act_slaughter_one(a)
     kept = okk and type(kept) == 'table' and kept or {}
     local okh, H, reach = butcher_reach()           -- (0.105.113 item13)
     local stuck = 0
+    -- (0.118) `starving`: a land without grass, no pasture to be had: the grazers that wait for one, the last pair too
+    local doomed = {}
+    if a.starving == true then
+        for _, u in ipairs(reqscript('ai-society-animals').unpastured_grazers()) do doomed[u.id] = true end
+    end
     for _, u in ipairs(df.global.world.units.active) do
         local ok, fit, is_kept = pcall(function()
             if not dfhack.units.isAnimal(u) or not dfhack.units.isFortControlled(u) or dfhack.units.isDead(u) then return false end
@@ -550,6 +555,7 @@ function act_slaughter_one(a)
             if not reach(u) then return false end
             if dfhack.units.isPet(u) or dfhack.units.isWar(u) or dfhack.units.isHunter(u) then return false end
             if u.flags1.caged then return false end
+            if a.starving == true then return doomed[u.id] == true, kept[u.id] == true end        -- (0.118) only grazers without a pasture
             if (u.name.nickname or '') == 'Mouser' then return false end      -- (0.104.168) a cat the AI keeps
             local ai_kept = kept[u.id] == true or (u.name.nickname or '') == 'Breeder'
             if for_mood then
@@ -608,6 +614,11 @@ function act_slaughter_one(a)
             return {ok = false, rejected = true, error = 'no tame animal to spare even for a strange mood (only pets, war or ' ..
                     'hunting animals, named or caged ones, or a kind\'s last breeding pair)'}
         end
+    elseif a.starving == true then
+        table.sort(cands, function(x, y) if x.adult ~= y.adult then return x.adult end
+            if x.born ~= y.born then return x.born < y.born end return x.id < y.id end)
+        pick, race, n = cands[1], cands[1] and cands[1].race, #cands
+        if not pick then return {ok = false, rejected = true, error = 'no grazing animal without a pasture that may go to the butcher'} end
     else
         pick, race, n = slaughter_pick(cands, a.oldest == true)
     end

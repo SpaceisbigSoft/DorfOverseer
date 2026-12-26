@@ -236,11 +236,14 @@ def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]
             if "prepared_meals" in st else None)
     drink = _count(st, "drink")
 
-    meals = [("DRINK", citizens * conf(cfg, "trade_drink_short_per_dwarf"), drink),
-             ("FOOD", citizens * conf(cfg, "trade_food_short_per_dwarf"), food)]
+    from planner_barren import barren, lines             # (0.118) where nothing grows: enough until the next caravan, before all else
+    food_line, drink_line = lines(s, cfg, memory, citizens, citizens * conf(cfg, "trade_food_short_per_dwarf"),
+                                  citizens * conf(cfg, "trade_drink_short_per_dwarf"))
+    first = 1000 if barren(memory, cfg) else 4
+    meals = [("DRINK", drink_line, drink), ("FOOD", food_line, food)]
     # hunger or thirst near: what is short, the shorter first, before the mood kit (asked_wants:
     # planner_mood_kit fills it every cycle, mood or none) and before what isn't
-    for key, line, have in sorted((m for m in meals if m[2] is not None and m[2] < 4 * citizens), key=lambda m: m[2]):
+    for key, line, have in sorted((m for m in meals if m[2] is not None and m[2] < first * citizens), key=lambda m: m[2]):
         want(key, line - have)
     urgent = len(out)                                # (0.110 4.2) a mood's and a hungry fort's go before a noble's
     for w in asked_wants(memory):
@@ -477,15 +480,18 @@ FIRST_ORDER = 12                # orders of rock mugs (each makes several)
 FIRST_AGAIN = 21                # days between two of them, two a year
 
 
-def first_caravan_due(s: dict, cfg: dict, citizens: int) -> bool:
+def first_caravan_due(s: dict, cfg: dict, citizens: int, memory=None) -> bool:
     """(0.111) A depot before the first autumn, also in a fort of five to nine or without farms yet: DF sends the caravan
     from home whatever the fort's size (B, 250: its depot placed on 20 Limestone, the merchants came on the 26th, met
     by a depot six days old and goods still on their way). From midsummer to the middle of Limestone, with food in store."""
     if not enabled(cfg) or not conf(cfg, "trade_first_depot") or citizens < 5 or s.get("civ_alert") is True:
         return False
     tick = _d(s.get("date")).get("tick")
+    from planner_barren import barren
     from planner_core import food_per_dwarf
     drink = _count(_d(s.get("stocks")), "drink")
+    if barren(memory, cfg):              # (0.118) nothing grows here: the caravan is the food, whatever is left of it now
+        return isinstance(tick, int) and tick < 201_600 + 40 * TICKS_PER_DAY
     return (isinstance(tick, int) and FIRST_WINDOW[0] <= tick < 201_600 + 14 * TICKS_PER_DAY
             and food_per_dwarf(s) >= 4 and drink is not None and drink >= 2 * citizens)
 
@@ -499,15 +505,18 @@ def first_goods_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     want = int(conf(cfg, "trade_first_goods"))
     d = _d(s.get("date"))
     tick, year = d.get("tick"), d.get("year")
-    if not enabled(cfg) or want <= 0 or not isinstance(tick, int) or not FIRST_WINDOW[0] <= tick < FIRST_WINDOW[1]:
+    from planner_barren import barren
+    bare = bool(barren(memory, cfg))              # (0.118) nothing grows: the goods buy the year's food, and hunger is no reason to wait
+    if not enabled(cfg) or want <= 0 or not isinstance(tick, int) or not (0 if bare else FIRST_WINDOW[0]) <= tick < FIRST_WINDOW[1]:
         return
+    want *= 4 if bare else 1
     if _shut(s, memory):
         return
     from planner_core import _has_shop, food_per_dwarf, queued, stone_short
     pop = _count(_d(s.get("dwarves")), "total") or 0
     drink = _count(_d(s.get("stocks")), "drink")
     if (pop < 5 or not _has_shop(_d(s.get("buildings")), "Craftsdwarfs") or stone_short(s, FIRST_ORDER + 10)
-            or food_per_dwarf(s) < 4 or drink is None or drink < 4 * pop):
+            or not bare and (food_per_dwarf(s) < 4 or drink is None or drink < 4 * pop)):
         return
     tr = _d(s.get("trade"))
     # without a depot the goods aren't counted yet: the year's two orders bound it
@@ -519,7 +528,7 @@ def first_goods_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     e = ext(memory, True)
     had = [t for t in _l(e.get("first_goods")) if isinstance(t, int) and 0 <= abs_tick(s) - t < 200 * TICKS_PER_DAY]
-    if len(had) >= 2 or (had and abs_tick(s) - had[-1] < FIRST_AGAIN * TICKS_PER_DAY):
+    if len(had) >= (4 if bare else 2) or (had and abs_tick(s) - had[-1] < FIRST_AGAIN * TICKS_PER_DAY):
         return
     proposals.append(Proposal("first_goods", {"type": "work_order", "recipe": "stone_mugs", "amount": FIRST_ORDER},
                               f"the autumn caravan is due and the fort has {_count(tr, 'goods') or 0} goods to sell: "
