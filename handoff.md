@@ -11,7 +11,7 @@ The AI Overseer runs a Dwarf Fortress fort through DFHack while the player watch
 
 **AI module work (Phase 14.3, 14a-14d) has its own note: `handoff-ai.md` (project doc "DF AI Overseer AI Module Handoff"), rewritten 29 Nov for the offline rule-writer; read it with this one.**
 
-**Where it stands (26 Dec, 12:55):** **0.109.3 is installed in all six folders** and has never run in a real fort. On the bench (copies of fort B): 0.110 two games, 0.111, 0.112, 0.114 and 0.115 one each (the seventh, 26 Dec 03:38-12:20). **0.116 (the whole of `dev-0.116`: about 35 small lanes and menders on 0.115) is merged and reviewed by Gemini, Codex and both again; its suite in the cloud was under way at 12:50, the PC's suite and its game come next (START HERE).** The real forts last ran the night of 24 Dec on 0.109.0.
+**Where it stands (26 Dec, 13:25):** **0.109.3 is installed in all six folders** and has never run in a real fort. On the bench (copies of fort B): 0.110 two games, 0.111, 0.112, 0.114 and 0.115 one each (the seventh, 26 Dec 03:38-12:20). **0.116 (the whole of `dev-0.116`: about 35 small lanes and menders on 0.115) is merged, reviewed by Gemini, Codex and both again, and green in the cloud (1,109 files); the PC's suite and its game come next (START HERE).** The real forts last ran the night of 24 Dec on 0.109.0.
 
 **The PC:** the 03:42 blue screen of 23 Dec came seconds after Claude started a 28-worker test suite on top of six games. The owner put the undervolt from -0.180 to -0.160 V that day at 14:01 (RAM 7000); that mix is not proven stable. His words: stability "will be dealt with later" (30 Nov): don't press it.
 
@@ -162,10 +162,10 @@ In the local log folder (`C:\Users\skulr\Documents\Claude Project Creation Logs\
 Inside the project folder: `DF-AI\docs\` (code-level design notes: building, military, culture, controls, testing, local-planner) and `DF-AI\logs\` (run logs, season reports, soak report).
 
 ## Starting the next step
-**START HERE (26 Dec, 12:55): 0.116 waits for its suites and his double-click.**
+**START HERE (26 Dec, 13:25): 0.116 waits for the PC's suite and his double-click.**
 
-1. **The suites:** in the cloud (all files, about 40 min on 2 cores, from a worktree on a named branch); then on his PC, `run_tests` `branch` `dev-0.116`, **only when he says the PC is free** (never beside a game, his own too; no offload either while a game's speed is measured: on 26 Dec the PC ran at half speed until 04:00, most likely because of one).
-2. **The game of 0.116, by him:** `Work\Start the eighth game.bat` (`eighth_game_0116.py`; it needs `code-0.116-<commit>.zip` beside it, made with `git archive` once the suite is green). Nine parts: six dangers; refuge, refuge_stocked; three hatches (parts 1 to 3: about 1.5 hours); then a first year of 70 minutes each: War-hold, Deep mine, Merchant city, Garden fort, Monastery, Hermit hold. `--parts 1 2 3` plays some. Results: `Work\gauntlet-0.110\<time>-eighth\`; `python tools\read_game.py`, `python tools\type_played.py <run folders>`.
+1. **The suites:** the cloud's is done (1,109 files, 25 min; six reds, mended: two unload hooks that never registered, the rest outdated tests); then on his PC, `run_tests` `branch` `dev-0.116`, **only when he says the PC is free** (never beside a game, his own too; no offload either while a game's speed is measured: on 26 Dec the PC ran at half speed until 04:00, most likely because of one).
+2. **The game of 0.116, by him:** `Work\Start the eighth game.bat` (`eighth_game_0116.py`; `code-0.116-c4a44550.zip` beside it). Nine parts: six dangers; refuge, refuge_stocked; three hatches (parts 1 to 3: about 1.5 hours); then a first year of 70 minutes each: War-hold, Deep mine, Merchant city, Garden fort, Monastery, Hermit hold. `--parts 1 2 3` plays some. Results: `Work\gauntlet-0.110\<time>-eighth\`; `python tools\read_game.py`, `python tools\type_played.py <run folders>`.
 3. **What to look for:** beast_cavern passes or names who is beyond; refuge: `'fetch' n of m came` (if both ways bring 0: no loads by hand, links only); refuge_stocked judged at last; the hatches run (the scene unpauses); War-hold trains before day 196, barracks asked by about day 185; Deep mine's depot by day 165; Merchant city buys for more than 1,176; `whole stack(s) of meals gone`; a cavern well deeper than 30 levels; `yard_ms` in perf.jsonl tells a slow PC.
 4. Then the games of `docs/unseen.md` in its order, `tools\launch\Rehearse the night.bat`, the night (`docs/night-check.md`), the ruler's live night. `release` (bump the version), one fort alone for ten minutes, then the others; `ai-bridge modules` once; `python brain\setup_check.py`. The step from 0.109.3: `docs/upgrade.md`.
 
@@ -215,5 +215,5 @@ One line per version, newest first (0.114: the archive, "Moved out 26 Dec 2026 (
 
 | Version | Date | What changed | Status |
 | --- | --- | --- | --- |
-| 0.116 | Dec 26 | See "What 0.116 holds" above | near tests green, three outside readings mended (`dev-0.116`); suites and game to come; not installed |
+| 0.116 | Dec 26 | See "What 0.116 holds" above | 1,109 files green in the cloud, three outside readings mended (`dev-0.116`); the PC's suite and the game to come; not installed |
 | 0.115 | Dec 26 | Refuge loads handed to haulers, digging from day 2, the vampire who stays walled in, wood for practice bolts, gates that look ahead for who is coming and wait for nobody who stands still, a guard of two from ten adults, children, late safety pieces, memory checks for several forts, cheaper sections, a bench that stages and judges fairly, a tool that reads a game | 1,068 files green in the cloud; the seventh game (26 Dec); not installed |
