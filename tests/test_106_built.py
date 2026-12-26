@@ -582,6 +582,7 @@ if LuaRuntime:
         W.drop(far)
         r = env.watch()
         assert r.more is None and r.n == 2 and r.done == 1 and [g.id for g in r.gone.values()] == [2], dict(r)
+        assert r.gone[1].last == "its job waiting for a builder", dict(r.gone[1])          # (0.117)
 
     @test("lua built_replan: a weapon trap as a stone-fall trap, put back when refused; not a lever, a bridge, one worked on")
     def _():

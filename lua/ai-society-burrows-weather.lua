@@ -33,9 +33,11 @@ end
 -- (r9, A7 2) the keep-in's own guard at every report (weather_keep_in_status),
 -- as the other AI burrows have: a member thirsty or hungry let out (and not
 -- taken back for WK_OUT_TICKS), and everyone let out when no keep-in call came
--- for WK_STALE_TICKS (the brain sends one every 100 ticks while the weather
--- lasts; a brain that lost its memory of the spell never let them out)
-WK_STALE_TICKS = 1200
+-- for WK_STALE_TICKS (the brain sends one every cycle while the weather
+-- lasts; a brain that lost its memory of the spell never let them out).
+-- (0.117) 2 days, not one: a cycle takes 1.1 game days at 100 fps, so the next report let them all out while the
+-- cloud was still there and the brain put them in anew (8 of 11 clouds, 24 and 26 Dec)
+WK_STALE_TICKS = 2 * 1200
 WK_OUT_TICKS = 1200
 
 local function wk_soldier(u)
@@ -163,7 +165,7 @@ function weather_keep_in_status(txt)
     if not b or now < last or now - last >= WK_STALE_TICKS then
         local ok, r = pcall(weather_keep_in, false, false)
         return {members = 0, released_stale = ok and r and r.released or n,
-                why = not b and 'the AI shelter burrow is gone' or 'no keep-in call for a day'}
+                why = not b and 'the AI shelter burrow is gone' or 'no keep-in call for 2 days'}
     end
     local released = {}
     for id in pairs(d.members) do

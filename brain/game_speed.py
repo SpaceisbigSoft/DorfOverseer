@@ -125,7 +125,7 @@ def _were_near(s: dict) -> str:
 def _leased(s: dict) -> str:
     """What the game's side lets go of when the brain has not asked again for a few game
     days: the cavern recall (ai-threats-seal SEAL_PLAN_STALE, 3 days), the weather's keep-in
-    (WK_STALE_TICKS, one day), an armed Drop (ai-drop RENEW_TICKS, 3 days). A cycle takes real
+    (WK_STALE_TICKS, 2 days), an armed Drop (ai-drop RENEW_TICKS, 3 days). A cycle takes real
     seconds: at a raised cap the lease ran out between two of them (3 days are 12 s at 300,
     under 4 at 1000), and the dwarves went back to the beast or out into the cloud."""
     if _d(_d(s.get("threats")).get("cavern_recall")).get("on") is True:
