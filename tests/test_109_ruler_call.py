@@ -318,7 +318,7 @@ def test_default_child_uses_subscription_and_reports_usage_and_limits():
         script = root / "ruler_call.py"
         shutil.copyfile(ruler_call.__file__, script)
         (root / "backends.py").write_text(_BACKENDS, encoding="utf-8")
-        cfg = {"ruler_call_dir": _queue(root), "strategist_model": "opus"}
+        cfg = {"ruler_call_dir": _queue(root), "strategist_model": "opus", "ruler_net_look_on": False}
 
         with patch.object(ruler_call, "_SCRIPT", script):
             ticket = _fast(ruler_call.start, "founding", "Fixed front", "Fort résumé", "sonnet", cfg)

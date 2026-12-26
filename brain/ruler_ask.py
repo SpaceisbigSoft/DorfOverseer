@@ -34,7 +34,7 @@ _SWEPT = False
 MARK = "ruler:"                 # the ruler's own rows in the PC's day file
 # the call never left this PC: its reservation goes back
 UNSENT = {"api backend refused", "invalid request", "could not start call", "backend unavailable", "not signed in",
-          ruler_call.PAID_KEY}      # (who pays is asked first: backends._signed_in)
+          ruler_call.PAID_KEY, ruler_call.NO_NET}      # (who pays is asked first: backends._signed_in)
 
 
 def label() -> str:

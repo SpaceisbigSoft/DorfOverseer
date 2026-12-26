@@ -876,7 +876,10 @@ def heartbeat() -> None:
         LOG_DIR.mkdir(exist_ok=True)
         HEARTBEAT.write_text(datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
     except OSError:
-        pass
+        try:
+            HEARTBEAT.touch()        # (0.114) a full disk: its time is all the keeper looks at
+        except OSError:
+            pass
 
 
 backup.on_progress = heartbeat      # (0.104.81) a long save copy keeps the keeper's heartbeat fresh

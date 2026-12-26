@@ -53,6 +53,8 @@ TROUBLE = {
     "signed in with a paid API key": "Claude on this PC would bill an API key: nothing more is asked today. Run claude, type "
                                      "/login and choose the claude.ai account",
     "not signed in": "Claude on this PC is not signed in. Run claude, type /login and choose the claude.ai account",
+    "no internet connection": "Claude's service can't be reached from this PC (no internet?); it looks again every ten minutes",
+    "the connection failed": "the connection to Claude's service broke off",
     "backend unavailable": "the claude-agent-sdk package is missing on this PC",
     "api backend refused": "config.json asks for the paid API, and the ruler only uses the subscription",
     "purse unavailable": "its token count can't be read or written, so it asks nothing",
