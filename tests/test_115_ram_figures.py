@@ -130,6 +130,8 @@ def _():
     plan = {"out": str(TMP), "slots": [{"slot_dir": str(d / x), "game_dir": str(d)} for x in ("DF-AI-B", "DF-AI-C")]}
     say = lambda gb, p=plan: [x for x in Q.in_the_way(p, [], gb) if "of memory" in x]  # noqa: E731
     assert say(10.4) == [] and "need 10.3" in say(10.2)[0], say(10.2)
+    M._write(M._file(d / "DF-AI-E"), {"folder": str(d / "DF-AI-E"), "loads": [load(4.0)]})
+    assert "need 11.4" in say(10.4)[0], "a slot plays copies of any fort: the largest measured counts"
     assert say(3.0, {**plan, "memory_gb_per_game": 0.1, "memory_reserve_gb": 0.1}) == []
 
 

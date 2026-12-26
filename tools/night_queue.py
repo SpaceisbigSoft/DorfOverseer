@@ -302,13 +302,17 @@ def free_memory_gb() -> float | None:
 
 
 def game_need_gb(plan: dict, spec: dict) -> float:
-    """(0.115) What this slot's game is given: the plan's own word, else what its folder's games were measured to take."""
+    """(0.115) What this slot's game is given: the plan's own word, else what games were measured to take."""
     own = plan.get("memory_gb_per_game")
     if own:
         return float(own)
     try:
         import fort_memory
-        return fort_memory.need(fort_memory.book(spec["slot_dir"]))[0] if fort_memory.check_on() else MEMORY_GB
+        if not fort_memory.check_on():
+            return MEMORY_GB
+        gb, sure = fort_memory.need(fort_memory.book(spec["slot_dir"]))
+        # (a slot plays copies of any fort, young or old: never less than the largest measured on this PC)
+        return max([gb, *(n for n, ok in map(fort_memory.need, fort_memory.books()) if ok)]) if sure else gb
     except Exception:  # noqa: BLE001
         return MEMORY_GB
 
