@@ -297,7 +297,9 @@ KINDS = {SmoothFloor = 'smooth', SmoothWall = 'smooth', DetailFloor = 'smooth', 
          Sleep = 'body', Rest = 'body', Eat = 'body', DrinkItem = 'body', Drink = 'body', GetProvisions = 'body',
          FillWaterskin = 'body', FillWaterskinItem = 'body', PickupEquipment = 'body', StoreOwnedItem = 'body',
          DumpItem = 'haul', Dig = 'dig', DigChannel = 'dig'}
-function kind_of(u)
+-- (0.118) idx: ai-fights.training_index(): a squad's own drill is on none of the unit's lists. Game 7 told 72% of the soldiers on
+-- duty as free and 5% at drill; ai-soldiers, by this index, found 32 to 39 of 51 at it.
+function kind_of(u, idx)
     local j = u.job.current_job
     if not j then
         local at = #u.social_activities > 0 and 'social' or 'free'
@@ -308,7 +310,7 @@ function kind_of(u)
                 if name == 'Prayer' then at = 'pray' return end
                 if name:find('Training') or name:find('Drill') then at = 'drill' end
             end
-            if at == 'free' and #u.individual_drills > 0 then at = 'drill' end
+            if at == 'free' and (idx and idx.units[u.id] or #u.individual_drills > 0) then at = 'drill' end
         end)
         return at
     end
@@ -368,6 +370,8 @@ local function look(d, now)
     LOOKS = LOOKS or {at = now, groups = {}, prayed = {}}
     LOOKS.last = now
     local rests, seen, now_faith, away = {}, {}, {}, {}
+    local oki, idx = pcall(function() return reqscript('ai-fights').training_index() end)
+    idx = oki and type(idx) == 'table' and type(idx.units) == 'table' and idx or nil
     for _, u in ipairs(GAME.units()) do
         if dfhack.units.isAdult(u) then
             local sid, g = u.military.squad_id, 'worker'
@@ -376,7 +380,7 @@ local function look(d, now)
                 if rests[sid] == nil then rests[sid] = squad_rests(sid) end
                 g = rests[sid] and 'resting' or 'duty'
             end
-            local ok, k = pcall(kind_of, u)
+            local ok, k = pcall(kind_of, u, idx)
             if ok then
                 local r = LOOKS.groups[g] or {n = 0}
                 LOOKS.groups[g] = r

@@ -479,8 +479,9 @@ def draft_pace(s: dict, memory, cfg: dict, rules_: dict, citizens: int,
     if _war_now(s, memory, cfg):
         return None, "", None
     gear = _d(_d(s.get("military")).get("gear"))
-    adults = _n(_d(s.get("dwarves")).get("adults"))
-    adults = citizens if adults is None else min(adults, citizens)
+    from planner_recovery import soldiers_away
+    adults, off = _n(_d(s.get("dwarves")).get("adults")), soldiers_away(s)
+    adults = citizens if adults is None else min(adults + off, citizens + off)      # (0.118) as soldiers_wanted
     floor = int(cfg.get("guard_min_soldiers", 3)) if adults >= int(cfg.get("guard_min_adults", 15)) else 0
     from planner_draft_guard import danger_soldiers
     floor = max(floor, danger_soldiers(s, memory, cfg, citizens)[0])     # (0.106.2) nor the few for a danger just gone

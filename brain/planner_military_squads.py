@@ -167,6 +167,8 @@ def soldiers_wanted(s: dict, citizens: int, cfg: dict, idle: bool = False, memor
     # whatever the Militarism or preset (the player, 2 Nov: B's Monastery at
     # -100 had 2 soldiers and nothing to wear while thieves came)
     adults = _d(s.get("dwarves")).get("adults")
+    if isinstance(adults, int) and not isinstance(adults, bool):
+        adults += soldiers_away(s)                 # (0.118) `citizens` has them: a guard of 3 out on a raid made 15 adults 12
     adults = min(adults, citizens) if isinstance(adults, int) and not isinstance(adults, bool) else citizens
     if adults >= cfg.get("guard_min_adults", 15):
         from planner_guests import guard as with_guests       # (0.111) more of them while visitors walk in and out
@@ -367,7 +369,9 @@ def _training_rotation(s: dict, memory, squads: list, train_to: str, off: str, c
     if memory is not None and (short or getattr(memory, "leisure_hold", None)):
         # a hold run out is kept while the squad still rests (the routine
         # changes by the next report), so it isn't held afresh meanwhile
-        keep = held + [x for x in on if str(x) in hold
+        # (0.118) ...nor when the places were full before its turn was looked at: of two squads the one short of company
+        # was held afresh every other month, never trained again, and the other never rested
+        keep = held + [x for x in mine if x not in held and str(x) in hold
                        and "off duty" in str(by_id[x].get("routine") or "").lower()]
         memory.leisure_hold = {str(x): (hold.get(str(x)) if isinstance(hold.get(str(x)), int) else now)
                                for x in keep}
@@ -491,7 +495,7 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
     planner_defence_floor.peaceful_ranged): every squad the AI made shoots
     (its new squads are marksdwarves), so a peaceful fort fights from behind
     its gates; the player's own squads keep their arms."""
-    manned = [q for q in squads if (q.get("members") or 0) > 0 and q.get("id") is not None]
+    manned = [q for q in squads if (q.get("members") or 0) > 0 and q.get("id") is not None and not q.get("training")]
     if not any("crossbow" in t.lower() for t in templates):
         return
     ranged = [q for q in manned if is_ranged(q)]

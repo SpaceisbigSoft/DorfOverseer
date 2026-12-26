@@ -26,6 +26,7 @@ from planner_squads_train import CONFIG as WALK_CONFIG, book_room, cut_off, flat
 from planner_bolt_supply import CONFIG as SUPPLY_CONFIG, journal_line as bolts_line, note_shot
 from planner_bow_range import CONFIG as BOW_CONFIG, bow_barracks, note_bolts
 from planner_gear_state import book_rest, gear_mem, on, resting
+from planner_gear_train import tools_keep
 
 CONFIG = {
     "gear_on": True,                   # all of this job (off: 0.105.152's rules)
@@ -174,7 +175,7 @@ def tool_soldiers(s, ctx, proposals, notes) -> None:
     for job in ("mining", "woodcutting"):
         r = _d(jobs.get(job))
         if (r.get("mode") == "OnlySelectedDoesThis" and int(r.get("soldiers") or 0) > 0
-                and int(r.get("doing") or 0) >= int(ctx.cfg.get("gear_tools_keep", 2))):
+                and int(r.get("doing") or 0) >= tools_keep(s, ctx.cfg, job)):
             hit.append((job, int(r["soldiers"])))
     if hit:
         proposals.append(Proposal("gear_tools", {"type": "gear_tools", "jobs": [j for j, _ in hit]},

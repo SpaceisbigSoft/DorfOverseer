@@ -52,6 +52,15 @@ def keep_one_ready(squads: list, proposals: list, cfg: dict) -> None:
         proposals[:] = [p for p in proposals if p is not best]
 
 
+def tools_keep(s: dict, cfg: dict, job: str) -> int:
+    """How many outside the squads must do a tool's work before the soldiers are taken off it. (0.118) A fort under
+    `train_min_citizens` is given one woodcutter (planner_labor), so two never came: Deep mine, game 7: the militia
+    commander was on the list beside the one cutter, and the guard of two stood off duty, unarmed, from day 112 to 187."""
+    keep = int(cfg.get("gear_tools_keep", 2))
+    small = int(_d(s.get("dwarves")).get("total") or 0) < int(cfg.get("train_min_citizens", 15))
+    return min(keep, 1) if small and job == "woodcutting" else keep
+
+
 def _tools_clash(s: dict, cfg: dict, sid=None) -> bool:
     """A soldier is one of the last miners or woodcutters: DF dresses him for the pick
     or for the squad, so such a squad stays off duty (f_gear.tool_soldiers takes the
@@ -62,7 +71,7 @@ def _tools_clash(s: dict, cfg: dict, sid=None) -> bool:
         ids = r.get("soldier_squads")
         return sid is None or not isinstance(ids, list) or sid in ids
     return any(int(_d(jobs.get(j)).get("soldiers") or 0) > 0 and his(_d(jobs.get(j)))
-               and int(_d(jobs.get(j)).get("doing") or 0) < int(cfg.get("gear_tools_keep", 2))
+               and int(_d(jobs.get(j)).get("doing") or 0) < tools_keep(s, cfg, j)
                for j in ("mining", "woodcutting"))
 
 

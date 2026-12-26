@@ -138,7 +138,8 @@ def _trimmed(memory, now: int, days: float) -> int:
 
 
 def _skill(q: dict) -> float:
-    v = _d(q.get("power")).get("skill")
+    """(0.118) A squad away on a raid reads skill 0 and power 0.0: not known, no recruits."""
+    v = None if _d(q.get("power")).get("power") == 0 else _d(q.get("power")).get("skill")
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 99.0
 
 

@@ -185,6 +185,31 @@ local function kept_trades()
     return ok and type(k) == 'table' and k or {}, ok and type(last) == 'table' and last or {}
 end
 
+-- (0.118) Who may be a squad's new leader: not the last hands at a work that feeds the fort or takes a tool, those with a
+-- tool's work after the others (as fill has it); everybody when that leaves nobody.
+local function leaders(cands)
+    if not gear_mode() then return cands end
+    local ok, hands = pcall(last_hands)
+    local free, tool = {}, {}
+    for _, c in ipairs(cands) do
+        if not (ok and is_last_hand(hands, c.id)) then table.insert(tool_worker(c.unit) and tool or free, c) end
+    end
+    return #free > 0 and free or #tool > 0 and tool or cands
+end
+
+-- ...and once he leads, his pick or axe is no work of his any more, unless he is among the last at it. Game 7, Deep mine: the
+-- commander was the fort's woodcutter; DF dresses one for the tool or for the squad, so it stood off duty and unarmed for 75 days
+local function tools_off(u)
+    if not gear_mode() then return end
+    local ok, hands = pcall(last_hands)                 -- (he is in the squad now: the others alone are counted)
+    if not ok then return end
+    local off = {}
+    for _, tok in ipairs(TOOL_LABORS) do
+        if (hands.n[tok] or 0) > 0 then table.insert(off, tok) end
+    end
+    if #off > 0 and tool_worker(u) then drop_tools(u, off) end
+end
+
 local function candidates(strict)
     local out = {}
     local mothers = nursing_mothers()
@@ -377,6 +402,15 @@ function is_last_hand(hands, id)
     return false
 end
 
+-- (0.118) Why the fort's work keeps `u` out of any squad, or nil: fill's own bars, for one asked by name.
+function kept_at_work(u)
+    local why = post_bar(u, care_need())
+    local trades = kept_trades()
+    if not why and trades[u.id] then why = 'one of the best at his work (' .. trades[u.id] .. ')' end
+    if not why and is_last_hand(last_hands(), u.id) then why = 'one of the last at his work' end
+    return why
+end
+
 -- (item4) "2 a post, 1 the hospital" (the reasons sorted, for the same words each time)
 function kept_words(by_why)
     local ks = {}
@@ -427,10 +461,11 @@ function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard, glas
                         end
                         if guard and #pool == 0 then pool = spare end
                     end
-                    local pick = pos and pick_soldiers(pool, 1)[1]
+                    local pick = pos and pick_soldiers(leaders(pool), 1, avoid)[1]
                     if pick and reqscript('ai-nobles').write_appointment(fort, a, idx, pos, pick.unit)
                             and seat_leader(pick.unit, sq) then
                         seated = true
+                        tools_off(pick.unit)
                         appointed_leader = txt and txt(dfhack.units.getReadableName(pick.unit)) or tostring(pick.id)
                     end
                 end
@@ -446,7 +481,9 @@ function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard, glas
         if i > 0 and i < 10 and pos.occupant == -1 then table.insert(places, i) end
     end
     local open = probe and 1 or #places
-    count = math.min(count, open)
+    -- (0.118) the leader just seated is one of those asked for, and a squad of nine that lost its captain is served by him alone
+    count = math.min(count - (seated and 1 or 0), open)
+    if count < 1 and seated then return {ok = true, added = {}, leader_seated = true, leader_appointed = appointed_leader} end
     if count < 1 then return {ok = false, rejected = true, error = 'the squad has no open places'} end
     -- (0.104.168) strict in a crisis; (0.105.21) eased for the keen: in C
     -- (3 Nov) every dwarf who badly wanted to train was unhappy for want of
@@ -647,8 +684,8 @@ function trim(count, dry_run, txt, veterans, longing, opts)
         return a.u.id < b.u.id
     end)
     local out = {}
-    for i = 1, math.min(count, #list) do
-        local c = list[i]
+    for _, c in ipairs(list) do                    -- (0.118) one the game keeps gives his turn to the next
+        if #out >= count then break end
         local name = (txt or tostring)(dfhack.units.getReadableName(c.u))
         if dry_run or dfhack.military.removeFromSquad(c.u.id) then
             table.insert(out, {unit_id = c.u.id, squad_id = c.squad, name = name, misery = c.misery > 0 and c.misery or nil,
@@ -924,7 +961,7 @@ function make_squad(dry_run, txt, opts)
             local fit = {}
             if not okcare then care = nil end
             for _, c in ipairs(cands) do
-                if (training or not draft_bar(c.unit)) and not post_bar(c.unit, care) then table.insert(fit, c) end
+                if not draft_bar(c.unit) and not post_bar(c.unit, care) then table.insert(fit, c) end
             end
             local trades, last = kept_trades()           -- (0.110 1.8) one of the best leads only if nobody else can, the last never
             local spare, may = {}, {}
@@ -934,7 +971,7 @@ function make_squad(dry_run, txt, opts)
             end
             cands = #spare > 0 and spare or may
         end
-        local pick = okc and pick_soldiers(cands, 1)[1]
+        local pick = okc and pick_soldiers(training and cands or leaders(cands), 1)[1]
         leader = type(opts) == 'table' and opts.leader or pick and pick.unit     -- (0.109: ai-berserk's own pick)
         appointed = true
     end
@@ -958,6 +995,7 @@ function make_squad(dry_run, txt, opts)
         return fail({ok = false, error = 'DFHack could not make a squad for the ' .. office})
     end
     local seated = seat_leader(leader, sq)
+    if seated and not training then tools_off(leader) end
     local from = not training and squad_with_uniform(fort, sq.id) or nil
     local oku, uniform = true, false
     if from then oku, uniform = pcall(copy_uniform, from, sq) end

@@ -42,6 +42,61 @@ local function item_fits(spec, it, is_weapon)
     return true
 end
 
+-- (0.118) A squad's uniform changed: what its places had been given. The entries went and took their lists with them;
+-- the axes stayed in the soldiers' hands, on DF's assigned list and nobody's entry. Game 7, three forts of four gone from
+-- leather to metal: "0 of 3 given" for 43 and 110 days, six of eight for 36; in one the three then laid their axes down
+-- and stood unarmed (Garden fort, day 252), and helms and shirts were forged for heads that wore one.
+-- given_now(sq): {[place] = {{cat, id}...}}, before the old entries go; keep_given(sq, old): each on the new entry it fits
+-- (`only`: of that category).
+function given_now(sq)
+    local out = {}
+    for p, pos in ipairs(sq.positions) do
+        local rows = {}
+        for cat = 0, df.uniform_category._last_item do
+            for _, spec in ipairs(pos.equipment.uniform[cat]) do
+                for _, id in ipairs(spec.assigned) do table.insert(rows, {cat = cat, id = id}) end
+            end
+        end
+        out[p] = rows
+    end
+    return out
+end
+
+local PAIR = {GLOVES = 2, SHOES = 2}
+
+-- the piece on the entry, as assign_weapons and assign_kit put one
+function put_piece(eq, pos, spec, it)
+    local list = df.item_type[it:getType()]
+    spec.assigned:insert('#', it.id)
+    GEAR_PART_LOCALS.vec_add(pos.equipment.assigned_items, it.id)
+    GEAR_PART_LOCALS.vec_remove(eq.items_unassigned[list], it.id)
+    GEAR_PART_LOCALS.vec_add(eq.items_assigned[list], it.id)
+end
+
+function keep_given(sq, old, only)
+    local eq, n = equipment_lists(), 0
+    if not eq then return 0 end
+    for p, pos in ipairs(sq.positions) do
+        local hf = pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
+        for _, r in ipairs(hf and old[p] or {}) do
+            local it = df.item.find(r.id)
+            local h = it and dfhack.items.getHolderUnit(it)
+            if it and (not h or h.id == hf.unit_id) and (only == nil or r.cat == only) then
+                local ty = it:getType()
+                for _, spec in ipairs(pos.equipment.uniform[r.cat]) do
+                    if spec.item_type == ty and #spec.assigned < (PAIR[df.item_type[ty]] or 1)
+                            and item_fits(spec, it, ty == df.item_type.WEAPON) then
+                        put_piece(eq, pos, spec, it)
+                        n = n + 1
+                        break
+                    end
+                end
+            end
+        end
+    end
+    return n
+end
+
 -- who claims what: an entry's own assigned list, or only a place's list
 local function claim_map()
     return memo('claim_map', function()
@@ -65,6 +120,31 @@ local function claim_map()
     end
     return entry, place
     end)
+end
+
+-- (0.118) The piece an empty entry asks for that its soldier already wears or holds, no entry anywhere claiming it: the
+-- forts whose uniforms changed before keep_given. Metal, a weapon or a shield only (his clothes are his own).
+-- ctx: own_ctx(), one for a whole hand-out.
+function own_ctx()
+    local eq = equipment_lists()
+    return {entry = claim_map(), work = eq and eq_ids(eq, 'work_weapons') or {}, taken = {}}
+end
+
+function in_his_hands(u, spec, ctx)
+    local okc, cls = pcall(function() return df.entity_material_category[spec.material_class] end)
+    if okc and cls == 'Leather' then return nil end
+    local entry, work, weapon = ctx.entry, ctx.work, spec.item_type == df.item_type.WEAPON
+    for _, inv in ipairs(u.inventory) do
+        local it, how = inv.item, inv_mode_name(inv.mode)
+        local f = it.flags
+        if it:getType() == spec.item_type and (how == 'Worn' or how == 'Weapon' or how == 'Strapped') and not entry[it.id]
+                and not work[it.id] and not ctx.taken[it.id] and not (f.owned or f.artifact or f.in_job or f.forbid or f.dump or f.melt or f.trader)
+                and (weapon or spec.item_type == df.item_type.SHIELD or metal_token(it) ~= nil) and item_fits(spec, it, weapon) then
+            ctx.taken[it.id] = true
+            return it
+        end
+    end
+    return nil
 end
 
 local function spec_text(spec)
