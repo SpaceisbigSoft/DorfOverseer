@@ -377,10 +377,10 @@ def _same(now: dict, want: dict) -> bool:
         return False                                     # (0.114)
     if set(want["must"]) != set(x for x in _l(now.get("must")) if isinstance(x, str)):
         return False
-    for k, slack in (("meals", 50), ("helms", 5), ("armor", 5), ("shields", 5)):
+    for k, slack, over in (("meals", 50, 25), ("helms", 5, 0), ("armor", 5, 0), ("shields", 5, 0)):
         have = _num(now.get(k)) or 0
-        # selling more than there is to spare is never close enough
-        if have > want[k] or want[k] - have >= slack:
+        # selling more than there is to spare is never close enough (0.114: but one step of meals, eaten and cooked daily)
+        if have > want[k] + (over if want[k] else 0) or want[k] - have >= slack:
             return False
     return True
 

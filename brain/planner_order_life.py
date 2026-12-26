@@ -37,6 +37,7 @@ CONFIG = {
     "orders_need_days": 7,          # what the fort needs now (needed_now) waits at most so long after a stuck or fruitless order
     "orders_gate_days": 5,          # a meal stood so long at a kitchen whose skill gate keeps every free cook out
     "orders_gate_rest_days": 56,    # and the gate stays down so long
+    "orders_gate_double_on": True,  # (0.114) twice as long each time it had to come down again, a year at most
     "orders_rest_on": True,         # (0.113) taken off with little made: a rest before it is ordered again
     "orders_rest_days": 7,
     "orders_rest_most": 56,
@@ -407,6 +408,9 @@ def gate_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     asked, tries = _int(b.get("gate_try")), _int(b.get("gate_tries")) or 0
     if asked is not None and low is not None and now > asked:
         if low <= 0:                                    # the report says so: the rest counts from here
+            # (0.114) B's copy: shut 3 times in 260 days, and each time a meal order stood till the kitchens were opened again
+            if b.pop("gate_stood", None):
+                b["gate_fails"] = 1 + (_int(b.get("gate_fails")) or 0)
             b["gate_down"] = now
             b.pop("gate_try", None)
             b.pop("gate_tries", None)
@@ -431,6 +435,7 @@ def gate_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         e, j = _d(_d(b.get("open")).get(k)), _d(o.get("jobs"))
         if (str(o["recipe"]).startswith("prepare_") and _int(j.get("n")) and not _int(j.get("working")) and j.get("min_skill")
                 and now - (_int(e.get("moved")) or now) >= int(cfg.get("orders_gate_days", 5)) * TICKS_PER_DAY):
+            b["gate_stood"] = True                      # (not opened for want of meals, which is no fault of the gate)
             proposals.append(Proposal("meal_gate", {"type": "kitchen_skill", "min_level": 0},
                                       f"a {o['recipe'].replace('_', ' ')} order has stood {(now - e['moved']) // TICKS_PER_DAY} days: the "
                                       f"kitchens take only cooks of skill {low}+ and none came: any cook again", 3))
@@ -439,7 +444,11 @@ def gate_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 def gate_rest(memory, now: int, cfg: dict) -> bool:
     at = _int(_d(_d(getattr(memory, "ext", None)).get(BOOK)).get("gate_down"))
-    return at is not None and 0 <= now - at < int(_d(cfg).get("orders_gate_rest_days", 56)) * TICKS_PER_DAY
+    if at is None or now < at:
+        return False
+    n = _int(_d(_d(memory.ext).get(BOOK)).get("gate_fails")) or 1
+    more = 2 ** min(n - 1, 3) if _d(cfg).get("orders_gate_double_on", True) else 1      # (0.114) 56, 112, 224 days, then a year
+    return now - at < min(int(_d(cfg).get("orders_gate_rest_days", 56)) * more, 336) * TICKS_PER_DAY
 
 
 def note_gate(action: dict, reply: dict, memory, now: int) -> None:
