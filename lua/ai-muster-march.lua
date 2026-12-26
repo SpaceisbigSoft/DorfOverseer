@@ -306,7 +306,7 @@ local function beat_of(token)
     beat = function()
         if WATCH.token ~= token then return end        -- a newer one runs
         WATCH.timer = nil
-        local ok, more = pcall(look)
+        local ok, more = (dfhack.ai_watched or pcall)(function() return look() end, 'muster_march')
         if not ok then
             WATCH.errors, WATCH.error, more = WATCH.errors + 1, tostring(more):sub(1, 200), false
             WATCH.parties = {}                         -- (a fault: everybody goes as the squad's order says)

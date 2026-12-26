@@ -37,8 +37,16 @@ AGENDA_THEMES["way_in"] = "dig a way in for the dwarves cut off"
 AGENDA_THEMES["second_way"] = "a second way to the surface"     # (0.105.33)
 
 
+def watch_notes(s: dict, notes: list) -> None:
+    """(0.114) A timer of the game's side whose looks fail (lua/ai-watches.lua; the gates' own is said by the gate rules)."""
+    for w in _l(_d(_d(s.get("features")).get("watches")).get("failing")):
+        if _d(w).get("row") and w.get("name") != "gates":
+            notes.append(f"the game's own watch '{w.get('name')}' fails, {w.get('row')} look(s) in a row: {str(w.get('error'))[:120]}")
+
+
 def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
                 proposals: list, notes: list, traits: dict | None = None) -> None:
+    watch_notes(s, notes)
     ent = _d(s.get("entrances"))
     now = abs_tick(s)
     letting_in = _stranded_rule(s, cfg, proposals, notes, memory, any_reach)   # (0.105.26; 0.105.32 memory)

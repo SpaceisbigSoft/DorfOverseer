@@ -853,7 +853,7 @@ local function link_watch_tick()
         LINK_WATCH.timer = dfhack.timeout(CHECK_TICKS, 'ticks', link_watch_tick)
         return
     end
-    pcall(attach_links)
+    (dfhack.ai_watched or pcall)(function() attach_links() end, 'gate_links')
     if not GATES.armed then pcall(open_lever_hatches) end
     if link_jobs_pending() then
         LINK_WATCH.timer = dfhack.timeout(CHECK_TICKS, 'ticks', link_watch_tick)
@@ -981,37 +981,48 @@ end
 -- smash: it breaks doors and hatches (its caste's raws), false when not read.
 -- (0.109.1) sealed: shut in the caverns (sealed_below); great and smash are then false,
 -- great_below and smash_below say it is one: for a cavern's own entrance it counts as before.
+-- (0.114) one walk for all who ask in the same look or report (ai-util look_memo), each with rows of his own
 function visible_dangers()
-    local out, unread, refs = {}, 0, {}
-    local okp, pack = pcall(wild_pack_ids)
-    if not okp or type(pack) ~= 'table' then pack, unread = {}, 1 end
-    for _, u in ipairs(df.global.world.units.active) do
-        local ok, yes = pcall(function()
-            if pack[u.id] then return true end
-            return dfhack.units.isAlive(u) and not u.flags1.caged and not u.flags1.chained
-                and not dfhack.units.isCitizen(u) and not dfhack.units.isHidden(u)
-                and (dfhack.units.isDanger(u) or dfhack.units.isInvader(u))
-                and not small_wildlife(u)
-        end)
-        if not ok then unread = unread + 1 end
-        if ok and yes then
-            local oki, inv = pcall(dfhack.units.isInvader, u)
-            local okg, great = pcall(dfhack.units.isGreatDanger, u)      -- (0.105.4 review)
-            -- (R32 d) id: the watcher's look reads each one's step since the last
-            local oks, semi = pcall(dfhack.units.isSemiMegabeast, u)
-            local okb, level = pcall(function() return df.creature_raw.find(u.race).caste[u.caste].misc.buildingdestroyer end)
-            local row = {id = u.id, pos = u.pos, invader = oki and inv or false,
-                         great = (okg and great or false) or (oks and semi == true),
-                         smash = okb and type(level) == 'number' and level > 0}
-            if oki and okg and not row.invader and sealed_below(u, refs) then
-                row.sealed, row.great_below, row.smash_below = true, row.great or nil, row.smash or nil
-                row.great, row.smash = false, false
+    local function walk()
+        local out, unread, refs = {}, 0, {}
+        local okp, pack = pcall(wild_pack_ids)
+        if not okp or type(pack) ~= 'table' then pack, unread = {}, 1 end
+        for _, u in ipairs(df.global.world.units.active) do
+            local ok, yes = pcall(function()
+                if pack[u.id] then return true end
+                return dfhack.units.isAlive(u) and not u.flags1.caged and not u.flags1.chained
+                    and not dfhack.units.isCitizen(u) and not dfhack.units.isHidden(u)
+                    and (dfhack.units.isDanger(u) or dfhack.units.isInvader(u))
+                    and not small_wildlife(u)
+            end)
+            if not ok then unread = unread + 1 end
+            if ok and yes then
+                local oki, inv = pcall(dfhack.units.isInvader, u)
+                local okg, great = pcall(dfhack.units.isGreatDanger, u)      -- (0.105.4 review)
+                -- (R32 d) id: the watcher's look reads each one's step since the last
+                local oks, semi = pcall(dfhack.units.isSemiMegabeast, u)
+                local okb, level = pcall(function() return df.creature_raw.find(u.race).caste[u.caste].misc.buildingdestroyer end)
+                local row = {id = u.id, pos = u.pos, invader = oki and inv or false,
+                             great = (okg and great or false) or (oks and semi == true),
+                             smash = okb and type(level) == 'number' and level > 0}
+                if oki and okg and not row.invader and sealed_below(u, refs) then
+                    row.sealed, row.great_below, row.smash_below = true, row.great or nil, row.smash or nil
+                    row.great, row.smash = false, false
+                end
+                table.insert(out, row)
+                if not okg then unread = unread + 1 end
             end
-            table.insert(out, row)
-            if not okg then unread = unread + 1 end
         end
+        return out, unread
     end
-    return out, unread
+    if type(U) ~= 'table' or not U.look_memo then return walk() end
+    local r = U.look_memo('visible_dangers', function() return {walk()} end)
+    local rows = {}
+    for i, d in ipairs(r[1]) do
+        rows[i] = {}
+        for k, v in pairs(d) do rows[i][k] = v end
+    end
+    return rows, r[2]
 end
 
 -- (0.105.3) A gate the watcher shut opens again (the watcher stays armed and

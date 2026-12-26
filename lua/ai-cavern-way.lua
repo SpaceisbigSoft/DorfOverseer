@@ -554,7 +554,7 @@ end
 local function watch_tick()
     CW_WATCH.timer = nil
     if not CW_WATCH.on then return end
-    local ok, err = pcall(function()
+    local ok, err = (dfhack.ai_watched or pcall)(function()
         if halted() then return end
         local d = load()
         if not d.plan or not d.lever_id or not d.hatch_id then CW_WATCH.on = false; return end
@@ -593,7 +593,7 @@ local function watch_tick()
                 CW_WATCH.on = false
             end
         end
-    end)
+    end, 'cavern_way')
     CW_WATCH.error = (not ok) and tostring(err):sub(1, 160) or nil
     if CW_WATCH.on then CW_WATCH.timer = dfhack.timeout(WATCH_TICKS, 'ticks', watch_tick) end
 end

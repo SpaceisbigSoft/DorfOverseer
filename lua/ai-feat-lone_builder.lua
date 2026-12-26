@@ -226,7 +226,7 @@ local function look(gen)
     S.timer = nil
     local d = state()
     if not d.now then return end
-    local ok, why, built = pcall(over, d.now)
+    local ok, why, built = (dfhack.ai_watched or pcall)(function() return over(d.now) end, 'lone_builder')
     if not ok or why then let_out(d, ok and why or 'it could not be read: ' .. tostring(why):sub(1, 120), ok and built) return end
     S.timer = GAME.later(function() look(gen) end)
 end

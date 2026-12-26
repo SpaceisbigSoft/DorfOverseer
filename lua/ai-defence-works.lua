@@ -959,7 +959,7 @@ function watch_start()
     local mine = WATCH
     local function beat()
         if mine ~= WATCH then return end
-        local ok, busy, watching = pcall(look)
+        local ok, busy, watching = (dfhack.ai_watched or pcall)(function() return look() end, 'refuge_bridges')
         if ok and not watching then TIMER = nil return end
         TIMER = dfhack.timeout((not ok or busy) and BEAT or CALM_BEAT, 'ticks', beat)
     end

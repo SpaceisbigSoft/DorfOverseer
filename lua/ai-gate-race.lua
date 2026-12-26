@@ -211,7 +211,7 @@ local function finish(G, e, R, vis, t)
         near < math.huge and tostring(near) or 'over 60'), {spot = ('%d,%d,%d'):format(e.x, e.y, e.z)})
 end
 
-look = function(id)
+local function look_once(id)
     local R = RACES[id]
     if not R then return end
     local G = reqscript('ai-gates')
@@ -251,6 +251,12 @@ look = function(id)
     for _, i in ipairs(squad) do R.sent[i] = true end
     R.seen = t
     dfhack.timeout(#who == 0 and foe_far and foe_far > NEAR_FOE and LONG_LOOK or LOOK, 'ticks', function() look(id) end)
+end
+
+-- (0.114) a look that failed dropped its race unsaid, and its gate stood until the watcher asked again: now it is over
+look = function(id)
+    local ok, err = (dfhack.ai_watched or pcall)(function() return look_once(id) end, 'gate_race')
+    if not ok then RACES[id], DONE.error = nil, tostring(err):sub(1, 160) end
 end
 
 function hold(G, e, vis)

@@ -388,7 +388,7 @@ local function arm()
         local more = false
         for id, h in pairs(HELD) do
             if not h.over then
-                local ok, yes = pcall(beat, id, h, now())
+                local ok, yes = (dfhack.ai_watched or pcall)(function() return beat(id, h, now()) end, 'sent_away')
                 if ok and yes then more = true else h.over = true end
             end
         end

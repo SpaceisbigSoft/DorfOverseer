@@ -891,7 +891,7 @@ end
 
 function beat_once()
     local S = watch()
-    local ok, err = pcall(pass)
+    local ok, err = (dfhack.ai_watched or pcall)(function() return pass() end, 'moon_cells')
     if ok then
         S.last, S.fails = GAME.tick(), 0        -- (a beat that failed is no beat: the planner takes over)
     else

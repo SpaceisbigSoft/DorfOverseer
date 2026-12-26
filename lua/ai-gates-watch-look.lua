@@ -454,7 +454,7 @@ end
 -- (0.104.81, 13c) a watcher that errors closes nothing: its error is kept
 -- for the report (the brain says it) instead of vanishing in the pcall
 local function watched_check()
-    local ok, err = pcall(check)
+    local ok, err = (dfhack.ai_watched or pcall)(function() return check() end, 'gates')
     if ok then
         GATES.watch_error = nil
     else
@@ -562,7 +562,7 @@ local function reopen_tick()
     GATES.reopen_timer = nil
     if GATES.armed or not GATES.closed or next(GATES.closed) == nil then return end
     for _, e in ipairs(GATES.entrances or {}) do
-        if GATES.closed[e.id] then pcall(set_entrance, e, false) end
+        if GATES.closed[e.id] then (dfhack.ai_watched or pcall)(function() set_entrance(e, false) end, 'gates_reopen') end
     end
     if next(GATES.closed) ~= nil then
         GATES.reopen_timer = dfhack.timeout(CHECK_TICKS, 'ticks', reopen_tick)

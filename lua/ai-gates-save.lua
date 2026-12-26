@@ -664,7 +664,7 @@ function let_in_start()
     if not due() then return end
     LETIN.timer = dfhack.timeout(CHECK_TICKS, 'ticks', function()
         LETIN.timer = nil
-        local ok, err = pcall(let_in_look)
+        local ok, err = (dfhack.ai_watched or pcall)(function() return let_in_look() end, 'let_in')
         LETIN.error = not ok and tostring(err):sub(1, 160) or nil
         let_in_start()
     end)
@@ -740,8 +740,14 @@ function fell_look()
         end
     end
     if #kept ~= #list then U.site_put(FELL_KEY, {list = kept}) end
-    if #kept > 0 then FELL_TIMER.id = dfhack.timeout(CHECK_TICKS, 'ticks', function() fell_look() end) end
+    if #kept > 0 then FELL_TIMER.id = dfhack.timeout(CHECK_TICKS, 'ticks', function() fell_beat() end) end
     return #kept
+end
+
+-- (0.114) a look that failed ended the watch, and the woodcutter was let go out: it goes on
+function fell_beat()
+    local ok = (dfhack.ai_watched or pcall)(function() return fell_look() end, 'trees_marked')
+    if not ok then FELL_TIMER.id = dfhack.timeout(CHECK_TICKS, 'ticks', function() fell_beat() end) end
 end
 
 -- The look going again (each report; a load drops the timer).

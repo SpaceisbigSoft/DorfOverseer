@@ -573,7 +573,7 @@ function watch_start()
     local mine = WATCH
     local function look()
         if mine ~= WATCH then return end
-        local ok, did = pcall(guard)
+        local ok, did = (dfhack.ai_watched or pcall)(function() return guard() end, 'depot_passage')
         if not ok then LAST_GUARD = 'failed: ' .. tostring(did):sub(1, 120) elseif did then LAST_GUARD = did end
         local d = try(function() return B().deep_depot_data() end)
         if ok and not (d and d.passage) then TIMER = nil return end

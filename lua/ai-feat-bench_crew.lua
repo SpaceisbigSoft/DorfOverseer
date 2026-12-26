@@ -51,7 +51,10 @@ local function no(why) return {ok = false, rejected = true, error = why} end
 
 GAME = GAME or {}
 GAME.tick = function() return U.abs_tick() end
-GAME.halted = function() return reqscript('ai-status').is_halted() == true end
+GAME.halted = function()                      -- (0.114) the overseer away for days too: nobody would ever call them back
+    local S = reqscript('ai-status')
+    return S.is_halted() == true or S.gone ~= nil and S.gone() == true
+end
 GAME.units = function() return U.citizens(false, true) end
 GAME.unit = function(id) return df.unit.find(id) end
 GAME.details = function() return df.global.plotinfo.labor_info.work_details end

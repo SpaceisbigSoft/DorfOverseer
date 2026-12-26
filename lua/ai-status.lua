@@ -156,9 +156,12 @@ function away_check(force)
     return AWAY.result
 end
 
+-- (0.114) halted, or away at the watcher's last look: whoever holds dwarves for the brain lets them go
+function gone() return is_halted() or AWAY.why == 'away' end
+
 local function away_tick()
     AWAY.timer = nil
-    pcall(away_check)
+    (dfhack.ai_watched or pcall)(function() away_check() end, 'overseer_away')
     if dfhack.isMapLoaded() then
         AWAY.timer = dfhack.timeout(AWAY_LOOK_TICKS, 'ticks', away_tick)
     end
@@ -280,7 +283,7 @@ local function make_beat(token)
         local S = deadman()
         if S.token ~= token then return end
         S.timer = nil
-        local ok, err = pcall(deadman_check)
+        local ok, err = (dfhack.ai_watched or pcall)(function() return deadman_check() end, 'deadman')
         if not ok then S.error = tostring(err):sub(1, 160) end
         if dfhack.isMapLoaded() then
             local okt, id = pcall(dfhack.timeout, DEADMAN_LOOK_TICKS, 'ticks', beat)

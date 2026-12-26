@@ -636,7 +636,7 @@ local function make_beat(token)
         if S.token ~= token then return end                      -- stopped, or a newer load runs
         S.timer = nil
         local c0 = os.clock()
-        local ok, err = pcall(look)
+        local ok, err = (dfhack.ai_watched or pcall)(function() return look() end, 'arrivals')
         if not ok then S.errors, S.error = S.errors + 1, short(err) end
         local ms = (os.clock() - c0) * 1000
         S.ms, S.ms_max = S.ms + ms, math.max(S.ms_max, ms)

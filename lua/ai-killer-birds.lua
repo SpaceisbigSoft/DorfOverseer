@@ -12,7 +12,7 @@
 
 SIZE = 2500
 
-function birds()
+local function read_birds()
     local out = {}
     local ok, active = pcall(function() return df.global.world.units.active end)
     for _, u in ipairs(ok and active or {}) do
@@ -27,6 +27,12 @@ function birds()
         if okb and yes then table.insert(out, {id = u.id, pos = {x = u.pos.x, y = u.pos.y, z = u.pos.z}}) end
     end
     return out
+end
+
+function birds()                  -- (0.114) one walk for all who ask in the same look or report; read only
+    local ok, U = pcall(reqscript, 'ai-util')
+    if ok and type(U) == 'table' and U.look_memo then return U.look_memo('killer_birds', read_birds) end
+    return read_birds()
 end
 
 function near(p, reach, to, list)

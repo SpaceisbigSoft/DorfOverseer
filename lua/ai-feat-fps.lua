@@ -240,7 +240,9 @@ local function start(S)
     local function beat()
         if state().token ~= token then return end    -- started again, or a newer load of this file
         S.timer = nil
-        if dfhack.isMapLoaded() and watch() then
+        local ok, on = (dfhack.ai_watched or pcall)(function() return dfhack.isMapLoaded() and watch() end, 'speed_cap')
+        if not ok then on = restore('the watch failed', true) ~= true end       -- (0.114) it died here, the cap left high
+        if on then
             S.timer = dfhack.timeout(WATCH_TICKS, 'ticks', beat)
         else
             S.token = nil
