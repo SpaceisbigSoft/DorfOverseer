@@ -222,7 +222,7 @@ def verdict(t, now, final=False):
     return SC.KINDS["bridge"](tr, RULE, final)
 
 
-@test("refuge_stocked: four voids 'the danger was gone before the bridge could be up' were the scene's own doing: it took the beast off before the rule's time")
+@test("refuge_stocked: both voids 'the danger was gone before the bridge could be up' were the scene's own doing: it took the beast off before the rule's time")
 def _():
     need_lua()
     s, w, beast, near, told = refuge_run(False)

@@ -29,7 +29,8 @@ FAR_MIN = 27                  -- a danger inside is set down so far from the ref
 HOLD = 600                    -- a bridge seen up this long is seen up
 UP_MAX = 2400                 -- not up so long after it had to be: the danger is taken off all the same. (0.115: 1800 until then, less
                               -- than the 1.6 days the rule waits before it says "not up": the scene took its own beast off first, and a
-                              -- bridge that never came up was void, "the danger was gone before the bridge could be up", in all four goes)
+                              -- bridge that never came up was void, "the danger was gone before the bridge could be up": both goes of the sixth
+                              -- game, 26 Dec, where DF's own word for the minotaur's death is VANISH, the scene's killing)
 PRESS = 600                   -- (0.115) not up so long after the beast is inside: it is set down before the bridge itself
 SIEGE_WAIT = 900              -- the fort's watch looks every 600 ticks in quiet times: no longer waited for
 HOLE_HOLD = 1200              -- the gates are kept shut by the scene so long after the hole at most
