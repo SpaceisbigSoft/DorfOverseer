@@ -397,7 +397,7 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
     # (r2 h2) the winter cistern may be asked for: switched on, water works
     # allowed, none filling already, no recent refusal, no threat abroad
     from planner_dryland import dry_land                # (0.118) a glacier's fort dug one after another, and nothing to fill them from
-    dry = "" if usable_wells(s) or source_bodies(s) else dry_land(s)
+    dry = "" if usable_wells(s) or source_bodies(s) or cfg.get("dryland_on") is False else dry_land(s)
     cistern_wait = (f"nothing to fill it from ({dry})" if dry else "one is being filled" if fills or (filling and not slow) else _winter_cistern_wait(s, memory, cfg)
                     or ("" if rules_.get("water_works", True) else "water works are off in the Rules tab")
                     or ("enemies can reach the dwarves" if threat else ""))
