@@ -5370,7 +5370,7 @@ def _():
     s["dwarves"]["total"] = 88
     s.setdefault("needs", {}).setdefault("needs", {})["BeWithFriends"] = {"badly": 42, "badly_soldiers": 17}
     r = by_rule(plan(s, Memory())[0], "recreation")
-    assert r and r[0].action.get("friends") == 5 and r[0].action.get("friend_days") == 7, r   # (0.104.137) 25 // 5
+    assert r and r[0].action.get("friends") == 8 and r[0].action.get("friend_days") == 7, r   # (0.104.137) 25 // 5; (0.113 friends_table_on) a whole circle of 8
     assert "25 civilian(s) badly wanting friends" in r[0].reason, r[0].reason
     # (0.104.139) while the fort's own kill each other: no crowd, no places for friends
     f = copy.deepcopy(s)
