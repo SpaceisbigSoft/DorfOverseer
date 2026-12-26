@@ -2,14 +2,14 @@
 
 Written by `tools/idle_rules.py --md` from 649 rules, the journals of four forts of the night of 24 Dec (0.109) and of the games of 26 Dec (0.115 and 0.116: fourteen runs, six fort types). Don't edit: the reasons live in `brain/planner_waits.py`.
 
-**245 have not acted in any game yet**; each has a reason and a test that makes it act. 33 of the old list acted since.
+**245 have not acted in any game yet**; each has its reason here, and all but those only ever refused a test that makes it act. 33 of the old list acted since.
 
 | Why | Rules |
 | --- | --- |
 | Its danger or lack did not come (`occasion`) | 63 |
 | Its switch is off (`off`) | 43 |
-| Another step must come first (`gated`) | 39 |
 | All is as it wants already (`settled`) | 39 |
+| Another step must come first (`gated`) | 39 |
 | These maps can't have it (`map`) | 18 |
 | Another rule gets there first (`shadowed`) | 17 |
 | Another fort type's (`character`) | 11 |

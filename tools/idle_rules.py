@@ -106,7 +106,7 @@ def md(book: dict) -> str:
     out = ["# The rules that never acted (0.118)", "",
            f"Written by `tools/idle_rules.py --md` from {len(x['every'])} rules, the journals of four forts of the night of 24 Dec (0.109) and of the games of 26 Dec "
            "(0.115 and 0.116: fourteen runs, six fort types). Don't edit: the reasons live in `brain/planner_waits.py`.", "",
-           f"**{len(x['idle'])} have not acted in any game yet**; each has a reason and a test that makes it act. {len(a)} of the old list acted since.", "",
+           f"**{len(x['idle'])} have not acted in any game yet**; each has its reason here, and all but those only ever refused a test that makes it act. {len(a)} of the old list acted since.", "",
            "| Why | Rules |", "| --- | --- |"]
     out += [f"| {WORDS[k]} (`{k}`) | {c} |" for k, c in n.most_common()]
     if x["refused"]:
