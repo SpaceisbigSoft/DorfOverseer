@@ -80,9 +80,9 @@ def refuge(straggler):
     return s.told(), near, close
 
 
-def judged(scene):
+def judged(scene, after=60):
     tr = SD.Track(SD.SCENARIOS["refuge_stocked"], {"units": [900], "year": 1, "tick": 0}, {"year": 1, "tick": 0, "citizens": []})
-    tr.start, tr.now = 0, scene["gone_at"] + 60
+    tr.start, tr.now = 0, scene["gone_at"] + after
     tr.last = {"scene": {"op": "refuge", "scene": scene}}
     return SC.KINDS["bridge"](tr, tr.rule, False)
 
@@ -112,7 +112,8 @@ def _():
     assert min(near) >= 12 and t["near_ticks"] >= 600 and t["gone_at"] - t["inside_at"] >= 2400 + t["waited"], t
     assert judged(t)[0] == "fail"
     up = {**t, "up_at": t["pressed_at"] + 500, "down_at": t["gone_at"] + 10}
-    assert "after it had to be" not in judged(up)[1][0], judged(up)
+    assert "bridge was up" not in judged(up, 400)[1][0], judged(up, 400)
+    assert "bridge was up" in judged({**up, "waited": 0}, 400)[1][0], "the bridge's own delay is a fail as before"
 
     comes_done = []
 
