@@ -77,7 +77,7 @@ local function T(x, y, z) return B().tile_info(x, y, z) end
 local function now() return B().now_tick() end
 function load_state() local d = B().site_get(KEY); return type(d) == 'table' and d or {} end
 function save_state(d)
-    B().site_put(KEY, d); keep_off(d)
+    B().site_put(KEY, d, true); keep_off(d)
     pcall(function() reqscript('ai-feat-works_finish').forget() end)
 end
 local function key(x, y) return x * 4096 + y end

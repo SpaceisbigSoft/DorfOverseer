@@ -142,16 +142,19 @@ def captain(s: dict, memory, cfg: dict, proposals: list) -> None:
         return
     if _num(_d(s.get("others_on_map")).get("threats_that_can_reach_dwarves")) != 0:
         return
-    from planner_comfort import leaving, release_room
+    from planner_comfort import leaving
     from planner_core import _refused_wait
     book, now = _friends_book(memory), abs_tick(s)
-    if not release_room(s, cfg, proposals):
-        return
     sent = _num(book.get("sent"))
     if sent is not None and 0 <= now - sent < int(cfg["friends_captain_every_days"]) * DAY:
         return
     # two are out of the squad for a moment: the three of the guard stand even if neither came back (as the bridge asks)
-    if _num(_d(s.get("military")).get("soldiers")) - leaving(proposals) - 2 < max(3, int(cfg.get("guard_min_soldiers", 3))):
+    # (0.116) with fewer, so many civilians join first and the army stays as large: a captain of four was kept for ever
+    have, going, floor = _num(_d(s.get("military")).get("soldiers")), leaving(proposals), max(3, int(cfg.get("guard_min_soldiers", 3)))
+    if have is None or have - going < floor:
+        return
+    join = max(0, floor + 2 - (have - going))
+    if join and going:
         return
     rows = captains(s, memory, cfg, now)
     # whoever could not be relieved lately comes after the others: one without a deputy keeps nobody else waiting
@@ -166,6 +169,9 @@ def captain(s: dict, memory, cfg: dict, proposals: list) -> None:
                      f"{x.get('name') or x['id']} leads a squad and is {str(x.get('stress')).replace('_', ' ')}: the best of the soldiers "
                      + ("takes the office" if not skill else f"takes the office (a skill of {skill} at arms)")
                      + ", the captain goes home, where lighter days and rest can reach them", 2)
+        if join:
+            p.action["stand_in"] = join
+            p.reason += f"; {join} civilian(s) join first, so the guard stays at {have}"
         if _refused_wait(memory, p, now) is None:
             proposals.append(p)
             return

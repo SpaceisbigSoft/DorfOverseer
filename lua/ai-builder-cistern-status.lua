@@ -35,7 +35,7 @@ function cistern_data()
     return d.stage and d or nil
 end
 
-local function save_cistern(d) site_put(CISTERN_KEY, d); pcall(function() reqscript('ai-feat-works_finish').forget() end) end
+local function save_cistern(d) site_put(CISTERN_KEY, d, true); pcall(function() reqscript('ai-feat-works_finish').forget() end) end
 
 -- The game's own clock (not now_tick: the tests swap that one for the projects').
 local function game_tick()

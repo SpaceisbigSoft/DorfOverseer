@@ -345,7 +345,7 @@ function start_project(params, now, dry_run)
             for _, q in ipairs(data.list) do if q.id == r.project_id then p = q end end
             if p and p.need == nil then
                 p.need = need
-                save_projects(data)
+                save_projects(data, true)
             end
         end)
         r.need = need

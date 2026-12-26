@@ -4,7 +4,8 @@
 PART_VERSION = '0.110.0'
 --   section friends: {groups = {soldier|resting|worker|office = {n, lonely, none, met, talked, free, free_n}}, days, stays, place}
 --     (0.116) others: the same tally of the lonely who could have come and got no place (`watch`): what a week does by itself.
---   action captain_relief {unit_id, skill}: the best other soldier of the squad takes the office and the seat, the captain goes home.
+--   action captain_relief {unit_id, skill, stand_in?}: the best other soldier of the squad takes the office and the seat, the captain goes home.
+--          (0.116) with too few soldiers for that one or two civilians join first; the army is as large after it as before.
 --   seat, tick, left, close_tiles: called by lua/ai-society-burrows.lua (recreation_tick with `near`).
 --
 -- WHAT IS KNOWN of friends in DF 53 (and from where):
@@ -421,6 +422,24 @@ local function unlink(hf, sq)
     end
 end
 
+-- (0.116) The guard of three through a relief: two leave the squad for a moment, and might stay out. With fewer than five
+-- the relief was refused for ever. Now so many civilians join first (ai-military's own draft and its bars).
+local function stand_ins(D, sq, n, dry)
+    local function txt(s) return dfhack.df2utf(s) end
+    local ok, r = pcall(D.fill, sq.id, n, txt, nil, nil, nil, dry or nil)
+    if not ok or type(r) ~= 'table' or not r.ok then return nil, ok and type(r) == 'table' and r.error or tostring(r) end
+    return r.added or {}
+end
+
+-- ...and go again while there are more soldiers than before
+local function let_go(M, H, added, was)
+    for i = #added, 1, -1 do
+        if H.soldiers() <= was then return end
+        pcall(M.removeFromSquad, added[i].unit_id)
+        table.remove(added, i)
+    end
+end
+
 function captain_relief(a)
     local id = math.tointeger(a.unit_id)
     if not id then return no('captain_relief needs unit_id') end
@@ -441,7 +460,9 @@ function captain_relief(a)
     if not oka or away ~= false then return no('whether the squad has a mission could not be read') end
     local H = reqscript('ai-feat-homes')
     -- (the owner: a guard of three, always. Two are out of the squad for a moment, and might stay out)
-    if H.soldiers() - 2 < H.MIN_SOLDIERS then return no('too few soldiers would be left') end
+    local was = H.soldiers()
+    if was < H.MIN_SOLDIERS then return no('too few soldiers would be left') end
+    local short = math.max(H.MIN_SOLDIERS + 2 - was, math.min(2, math.tointeger(a.stand_in) or 0))
     local loud = H.unquiet()
     if loud then return no(loud) end
     local fort, asg, idx, pos = office_of(sq)
@@ -451,10 +472,27 @@ function captain_relief(a)
     if not dep then return no(s, true) end
     local function name(x) return dfhack.df2utf(dfhack.units.getReadableName(x)) end
     local out = {ok = true, unit_id = id, name = name(u), squad_id = sq.id, deputy_id = dep.id, deputy = name(dep), skill = s}
-    if a.dry_run then out.dry_run = true return out end
     local D, N, seat_was = reqscript('ai-military'), reqscript('ai-nobles'), dep.military.squad_position
+    if a.dry_run then
+        if short > 0 then
+            local free, fwhy = stand_ins(D, sq, short, true)
+            if not free then return no('too few soldiers would be left, and no civilian to join first: ' .. tostring(fwhy), true) end
+            out.stand_in = short
+        end
+        out.dry_run = true
+        return out
+    end
     local hf, dhf = df.historical_figure.find(u.hist_figure_id), df.historical_figure.find(dep.hist_figure_id)
     if not hf or not dhf then return no('the captain or the deputy could not be read') end
+    local joined = {}
+    if short > 0 then
+        local jwhy
+        joined, jwhy = stand_ins(D, sq, short)
+        if not joined or H.soldiers() - 2 < H.MIN_SOLDIERS or #joined < short then
+            let_go(M, H, joined or {}, was)
+            return no('too few soldiers would be left, and no civilian to join first: ' .. tostring(jwhy or 'not enough of them'), true)
+        end
+    end
     local why = 'the game kept the deputy at his place'
     local okm, done = pcall(function()
         if not M.removeFromSquad(dep.id) then return false end
@@ -467,7 +505,11 @@ function captain_relief(a)
         why = 'the game did not take the new captain'
         return N.write_appointment(fort, asg, idx, pos, dep) and D.seat_leader(dep, sq)
     end)
-    if okm and done then return out end
+    if okm and done then
+        let_go(M, H, joined, was)
+        if #joined > 0 then out.joined = joined end
+        return out
+    end
     if not okm then why = why .. ': ' .. tostring(done) end
     -- not taken, or an error half way: as it was, each step on its own, and only what is read back counts as restored
     local function seated(x, xhf, seat)
@@ -491,6 +533,7 @@ function captain_relief(a)
         pcall(function() M.addToSquad(dep.id, sq.id, seat_was) end)
         if dep.military.squad_id == -1 then pcall(function() M.addToSquad(dep.id, sq.id, -1) end) end      -- any seat: he stays a soldier
     end
+    let_go(M, H, joined, was)          -- (somebody not restored: they stay in his place)
     return {ok = false, error = why, restored = asg.histfig == u.hist_figure_id and seated(u, u.hist_figure_id, 0)
                                                 and seated(dep, dep.hist_figure_id, seat_was)}
 end

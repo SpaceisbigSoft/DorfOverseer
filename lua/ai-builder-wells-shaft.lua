@@ -481,7 +481,7 @@ function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
             table.insert(wells, r)
         end
     end
-    if changed and not dry_run then save_projects(data) end
+    if changed and not dry_run then save_projects(data, true) end
     if #wells == 0 then return {ok = false, rejected = true, error = 'no cavern well'} end
     local watch_started = false
     for _, r in ipairs(wells) do

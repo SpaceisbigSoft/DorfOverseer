@@ -52,7 +52,7 @@ local function key(x, y, z) return (z * 4096 + y) * 4096 + x end
 local function try(f, ...) local ok, v = pcall(f, ...); if ok then return v end end
 function now() return U.now_tick() or 0 end
 
-local function save(d) B().site_put(B().DEEP_DEPOT_KEY, d) end
+local function save(d) B().site_put(B().DEEP_DEPOT_KEY, d, true) end
 local function wait(why, step) return {ok = false, waiting = true, rejected = true, step = step, error = why} end
 
 -- == the drawing (pure) ==

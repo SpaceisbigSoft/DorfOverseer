@@ -62,7 +62,7 @@ function deep_depot_data()
 end
 
 local function save_deep_depot(d)
-    site_put(DEEP_DEPOT_KEY, d or {})
+    site_put(DEEP_DEPOT_KEY, d or {}, true)
 end
 
 local function deep_now()

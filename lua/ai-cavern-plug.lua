@@ -45,7 +45,7 @@ local function U() return reqscript('ai-util') end
 local function B() return reqscript('ai-builder') end
 
 local function load() local d = U().site_get(CW().SITE_KEY, {}); return type(d) == 'table' and d or {} end
-local function save(d) U().site_put(CW().SITE_KEY, d) end
+local function save(d) U().site_put(CW().SITE_KEY, d, true) end
 local function now() local ok, t = pcall(function() return U().abs_tick() end); return ok and t or 0 end
 local function read(x, y, z)
     local ok, t = pcall(function() return B().tile_info(x, y, z) end)

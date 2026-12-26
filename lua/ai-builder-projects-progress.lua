@@ -737,7 +737,7 @@ function redig_projects(dry_run)
             if p.redug_changed then p.redug_changed, changed = nil, true end
         end
     end
-    if changed and not dry_run then pcall(save_projects, data) end
+    if changed and not dry_run then pcall(save_projects, data, true) end
     if n == 0 and not changed then
         return {ok = false, rejected = true, error = 'no lost shaft, stair or gallery tile to designate again'}
     end

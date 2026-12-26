@@ -29,14 +29,14 @@ FR, FT = head("test_113_friends_table.py"), head("test_113_freetime_days.py")
 WAS = (False, True, "3 4", "", 7, 3, 101, 101, 101)
 
 
-@test("captain: four soldiers are too few (two are out for a moment); five are enough")
+@test("captain: four soldiers are too few (two are out for a moment) with no civilian to join first; five are enough")
 def _():
     for n, ok in ((4, False), (5, True)):
         got = P["captain"]().execute(f"SOLDIERS = {n} local r = ENV.captain_relief({{unit_id = 1, skill = 5}}) return r.ok, UNITS[5].military.squad_id")
         assert got == (ok, 7), (n, got)
     s, m = FR["report"](), FR["Mem"]()
     s["needs"]["stressed"] = [{"id": 5, "stress": "miserable", "squad": True, "leader": True, "stress_now": 6}]
-    for n, want in ((4, 0), (5, 1)):
+    for n, want in ((2, 0), (5, 1)):          # (0.116: three and four, test_116_saves_captain)
         s["military"]["soldiers"], p = n, []
         FR["F"].captain(s, m, FR["CFG"], p)
         assert len(p) == want, (n, p)

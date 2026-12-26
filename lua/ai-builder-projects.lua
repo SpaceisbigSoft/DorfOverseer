@@ -41,8 +41,14 @@ local function raw_projects()
     return ok and type(raw) == 'string' and raw or nil
 end
 
+-- (0.116) the last change could not be written, and is kept for the next save (ai-util site_put)
+function projects_held()
+    local ok, yes = pcall(function() return util_module().site_held(PROJECTS_KEY) end)
+    return ok and yes == true
+end
+
 local function decode_projects()
-    local raw = raw_projects()
+    local raw = not projects_held() and raw_projects() or nil
     local c = PROJECTS_RAW_CACHE
     if raw and type(c) == 'table' and c.raw == raw and type(c.data) == 'table' then
         return copy_tree(c.data)
@@ -83,7 +89,9 @@ OLD_AREAS_MAX = 600       -- (0.104.19) outlines of levels dropped from the list
 MOOD_SHOP_OPEN_MAX = NEED_SLOTS or 3    -- (R1 g6) a mood's workshops level takes no slot while fewer urgent workshops levels are open
                                         -- (R2 h3) the small needs' pool (NEED_SLOTS, ai-builder.lua): one number
 
-function save_projects(data)
+-- keep (0.116): the change is done in the game already; not written, it is kept and in the next save by anybody.
+-- Without it a failed save leaves nothing: the caller undoes what it did.
+function save_projects(data, keep)
     -- keep every open project, and only the most recent closed ones;
     -- (0.104.19) a dropped level's outline is kept (`old_areas`): the quarry
     -- and vein mining stay out of every level the AI ever dug, not only the
@@ -126,7 +134,7 @@ function save_projects(data)
     -- (K48-K4b) and the in-game timers' copies (watch_projects)
     PROJECTS_GEN = (PROJECTS_GEN or 0) + 1
     pcall(function() local c = util_module().REPORT_CTX; if type(c) == 'table' then c.projects = nil end end)
-    return site_put(PROJECTS_KEY, data)
+    return site_put(PROJECTS_KEY, data, keep)
 end
 
 -- (0.105.33, L4) The boxes a project keeps others out of: its level's area,

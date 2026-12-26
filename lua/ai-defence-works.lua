@@ -58,7 +58,7 @@ GAME = GAME or {}
 function GAME.tick() return U().abs_tick() end
 function GAME.on(kind) return reqscript('ai-defence-audit').switch(SWITCH_OF[kind]) end
 function GAME.load() local d = U().site_get(SITE_KEY, {}); return type(d) == 'table' and d or {} end
-function GAME.save(d) U().site_put(SITE_KEY, d) end
+function GAME.save(d) U().site_put(SITE_KEY, d, true) end
 function GAME.read(x, y, z) return try(function() return kept('ai-builder').tile_info(x, y, z) end) end
 function GAME.forbid(x, y, z)
     local ok, why = pcall(function() return kept('ai-util').dig_forbidden(x, y, z) end)

@@ -143,7 +143,7 @@ function engrave_project(id)
     if #m.rough > 0 and redo < DECOR_REDO and not d.timed_out then
         out.step, out.designated = 'smooth', mark_rock(p, m.rough)
         p.decor_redo = out.designated > 0 and redo + 1 or DECOR_REDO
-        save_projects(data)
+        save_projects(data, true)
         return out
     end
     if #m.plain > 0 then out.engraved = mark_rock(p, m.plain) end
@@ -154,7 +154,7 @@ function engrave_project(id)
     else
         p.phase = 'done'
     end
-    save_projects(data)
+    save_projects(data, true)
     return out
 end
 
@@ -345,7 +345,7 @@ function polish_next(dry_run)
     if tried >= POLISH_TRIES then tried = 0 end          -- (it has rested)
     p.polish = {step = what == 'smooth' and 'smooth' or 'engraved', at = now, smooth_n = old.smooth_n, engrave_n = old.engrave_n}
     p.polish[k] = n > 0 and tried + 1 or POLISH_TRIES
-    save_projects(data)
+    save_projects(data, true)
     HALLS[p.id] = nil
     out.designated = n
     if n == 0 then

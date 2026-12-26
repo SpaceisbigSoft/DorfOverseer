@@ -878,6 +878,12 @@ function way_in_plan_and_dig(params, now, dry_run)
         for i = 1, math.min(2, #words) do table.insert(bits, words[i].w) end
         if #bits == 0 and no_ground > 0 then table.insert(bits, WAY_IN_NO_GROUND) end
         if near_gate > 0 then table.insert(bits, ('the nearer spots are within %d tiles of the gate'):format(apart)) end
+        -- (0.116) the measure of what is not covered: shut in under the ground in more than a small pocket beside the fort
+        local at = not second and info(sx, sy, sz)
+        if at and not at.outside and best_in then
+            table.insert(bits, ('they are shut in under the ground, the fort\'s nearest floor %d tiles and %d level(s) off')
+                :format(math.max(math.abs(best_in.x - sx), math.abs(best_in.y - sy)), math.abs(best_in.z - sz)))
+        end
         return refuse(('no safe %s found near x%d y%d z%d%s%s'):format(second and 'second way in' or 'way in', sx, sy, ez(sz),
             #bits > 0 and ': ' or '', table.concat(bits, '; ')) .. (timed_out and ' (search cut short)' or ''))
     end

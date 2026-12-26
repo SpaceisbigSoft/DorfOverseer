@@ -606,7 +606,7 @@ end
 function util_module() return util() end
 
 function site_get(key) return util().site_get(key, {}) end
-function site_put(key, d) return util().site_put(key, d) end
+function site_put(key, d, keep) return util().site_put(key, d, keep) end      -- (0.116) keep: ai-util's
 
 -- (13c) An item nobody may take as it lies. Whether a job holds it is the
 -- caller's to say (some count those as reserved).

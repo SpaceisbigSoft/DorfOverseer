@@ -274,7 +274,7 @@ function rescue(x, y, z, pid, dry_run)
                 -- (K48-K4) the old stair's hatch kept on record when it stands on the new one's top
                 hatch = (old_hatch and top and old_hatch.x == top.x and old_hatch.y == top.y and old_hatch.z == top.z)
                     and old_hatch or nil}
-    B.save_projects(data)
+    B.save_projects(data, true)
     log('rescue', ('cavern well %d: a stair dug out from its stairs down to a dwarf stranded at x%d y%d z%d (%d tiles)')
         :format(p.id, x, y, z, #plan.cells), {project_id = p.id})
     return out
