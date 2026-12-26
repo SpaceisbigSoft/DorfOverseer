@@ -23,7 +23,7 @@ CONFIG = {
     "gear_flasks_cooldown_ticks": 2 * TICKS_PER_DAY,
     "gear_calm_rooms_on": True,        # no squad changes its barracks while an alarm is up
 }
-ROOMS = ("gear_barracks_move", "squad_barracks", "gear_drill_zone")
+ROOMS = ("gear_barracks_move", "squad_barracks", "gear_drill_zone", "gear_bow_barracks")
 
 
 def flask_give(s, ctx, proposals, notes) -> None:

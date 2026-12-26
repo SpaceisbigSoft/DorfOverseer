@@ -10,6 +10,7 @@ PART_VERSION = '0.110.0'
 --   gear_far_mode {far, rescue}           (0.109.1) gear lying far outside in a danger, the wounded there (ai-gear-far, ai-rescue-out)
 --   gear_drill_zone {squad_id}            a small training ground on the floor of a hall the fort has, while no
 --                                         barracks stands (0.107 x3)
+--   gear_bow_barracks {squad_id, zone_id}  (0.113) a crossbow squad with a range no longer trains in this barracks; its gear stays
 -- (interface: build/INTERFACE.md; the counts live in ai-military-gear.lua and ai-military-draft.lua)
 
 local JOB_LABOR = {mining = 'MINE', woodcutting = 'CUTWOOD', hunting = 'HUNT'}
@@ -121,6 +122,45 @@ function barracks_move(a)
     end
     if not uses(new, sid) then return {ok = false, error = 'the squad is not in the new barracks'} end
     return {ok = true, squad_id = sid, zone_id = to, left_old = true}
+end
+
+-- (0.113) A crossbow squad that also trains in a barracks drills there and shoots little (brain/planner_bow_range).
+-- The TRAIN use of its row goes off, what else it has there (gear, beds) stays. Only while a range has it.
+function bow_barracks(a)
+    local sid, zid = whole(a.squad_id), whole(a.zone_id)
+    if not (sid and zid) then return reject('gear_bow_barracks needs squad_id and zone_id') end
+    local M = reqscript('ai-military')
+    local sq = M.fort_squad(sid)
+    if not sq then return reject('no such squad in this fort') end
+    local zone = df.building.find(zid)
+    local okz, yes = pcall(function() return zone.type == df.civzone_type.Barracks end)
+    if not okz or not yes then return reject('that is not a barracks zone') end
+    local range = false
+    for _, r in ipairs(M.ranges_report()) do
+        for _, id in ipairs(r.squads) do
+            if id == sid and not range then
+                local okr, near = pcall(function() return reachable(sq, df.building.find(r.id)) end)
+                range = okr and near
+            end
+        end
+    end
+    if not range then return reject('the squad trains at no archery range it can walk to') end
+    local has
+    for _, info in ipairs(zone.squad_room_info) do
+        if info.squad_id == sid then
+            local ok, w = pcall(function() return info.mode.whole end)
+            if ok and type(w) == 'number' then has = w end
+        end
+    end
+    if not has or has // 2 % 2 == 0 then return reject('the squad does not train there') end
+    if a.dry_run then return {ok = true, dry_run = true} end
+    local ok, err = pcall(dfhack.military.updateRoomAssignments, sid, zid, has - 2)
+    for _, info in ipairs(zone.squad_room_info) do
+        if info.squad_id == sid and M.room_trains(info) then
+            return {ok = false, error = 'the squad still trains there' .. (ok and '' or ': ' .. tostring(err):sub(1, 120))}
+        end
+    end
+    return {ok = true, squad_id = sid, zone_id = zid, kept = has - 2}
 end
 
 -- (0.107 x3) A squad trains only in a barracks it is given, and the first was finished 5 to 20 months after
@@ -258,13 +298,13 @@ end
 FEATURE = {
     name = 'gear',
     actions = {gear_mode = gear_mode_set, gear_tools = tools_off, gear_barracks_move = barracks_move,
-               gear_drill_zone = drill_zone, gear_now = gear_now, orders_first = gear_now, gear_flasks = flasks,
+               gear_bow_barracks = bow_barracks, gear_drill_zone = drill_zone, gear_now = gear_now, orders_first = gear_now, gear_flasks = flasks,
                gear_far_mode = function(a) return reqscript('ai-gear-far').mode(a) end,
                army_mode = function(a) return reqscript('ai-army').mode(a) end,
                squad_drink = function(a) return reqscript('ai-soldiers').drink(a) end,             -- (0.111)
                squad_share = function(a) return reqscript('ai-soldiers').share(a) end,
                clothes_home = function(a) return reqscript('ai-soldiers').clothes(a) end},
-    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_drill_zone', 'gear_now', 'orders_first', 'gear_flasks', 'gear_far_mode', 'army_mode', 'squad_drink', 'squad_share', 'clothes_home'},
+    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_bow_barracks', 'gear_drill_zone', 'gear_now', 'orders_first', 'gear_flasks', 'gear_far_mode', 'army_mode', 'squad_drink', 'squad_share', 'clothes_home'},
     halted_ok = {},
     sections = {gear_far = function() return reqscript('ai-gear-far').report() end,       -- (0.109.1)
                 army = function() return reqscript('ai-army').report() end,              -- (0.110)

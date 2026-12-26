@@ -311,6 +311,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         using = {sid for b in _l(mil.get("barracks")) if isinstance(b, dict) for sid in _l(b.get("squads"))}
         from planner_barracks_left import left_alone
         using |= left_alone(mil, squads, memory, cfg)              # (0.109.5)
+        from planner_bow_range import range_only
+        using |= range_only(s, memory, cfg)                        # (0.113) crossbows at their range alone
         for q in squads:
             near = rooms_for(s, cfg, q.get("id"), bks)
             if q.get("id") is not None and q["id"] not in using and (q.get("members") or 0) > 0 and near:

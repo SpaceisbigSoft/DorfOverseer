@@ -46,7 +46,7 @@ from datetime import datetime
 
 CONFIG = {"effect_ledger_on": True, "effect_holds_on": True, "loops_rest_on": True}
 HOLD = frozenset((
-    "fix_gear_gaps", "assign_bolts", "assign_quivers", "gear_flasks", "gear_now", "free_stray_gear", "squad_trim", "squad_fill", "make_squad", "squad_barracks", "gear_barracks_move",
+    "fix_gear_gaps", "assign_bolts", "assign_quivers", "gear_flasks", "gear_now", "free_stray_gear", "squad_trim", "squad_fill", "make_squad", "squad_barracks", "gear_barracks_move", "gear_bow_barracks",
     "fortify_post", "place_siege_shop", "cancel_work_order", "park_project", "orders_first", "prioritize_dig", "free_dig_jobs",
     "pieces_first", "water_work", "fell_near", "wood_focus", "order_instrument", "show_artifact", "place_in_zone",
     "hall_work", "dedicate_spare", "landmark_resume", "renewal_begin", "send_mission", "train_cook", "kitchen_cheap", "kitchen_drinks", "paint_traffic",
