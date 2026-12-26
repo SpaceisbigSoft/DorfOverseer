@@ -334,11 +334,11 @@ def _():
     assert E.went({"killers": {"sent": {"sent": 5, "went": 1}}}) == 20 and E.vampires_left(r({})) == 0
 
 
-@test("the hooks: free before DF hears of it, followed after; the answer names him")
+@test("the hooks: on record first, freed before DF hears of it, held to it after; the answer names him")
 def _():
     n = (ROOT / "lua" / "ai-society-needs.lua").read_text(encoding="utf-8")
     fn = n[n.index("function expel_one("):n.index("IC_KEY =")]
-    assert 0 < fn.index("ai-lurkers').free(best)") < fn.index("pcall(em.desert") < fn.index("sent(best, follow, name)")
+    assert 0 < fn.index("L.book, best") < fn.index("L.free(best)") < fn.index("em.desert(best") < fn.index("L.hold, best")
     assert "a.follow ~= false" in (ROOT / "lua" / "ai-bridge-actions-fort.lua").read_text(encoding="utf-8")
     assert "tally()" in (ROOT / "lua" / "ai-killers-cell.lua").read_text(encoding="utf-8")
 

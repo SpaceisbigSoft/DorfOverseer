@@ -51,13 +51,14 @@ function ties(u, by_hf)
     return {love = love, friends = friends, met = met, talks = talks}
 end
 
+-- how badly he misses friends, nil when not; and was it read
 function lonely(u)
     local ok, f = pcall(function()
         for _, nd in ipairs(u.status.current_soul.personality.needs) do
             if df.need_type[nd.id] == 'BeWithFriends' then return nd.focus_level end
         end
     end)
-    return ok and type(f) == 'number' and f <= BADLY and f or nil
+    return ok and type(f) == 'number' and f <= BADLY and f or nil, ok
 end
 
 -- --- the table: who sits with whom (pure) ---------------------------------------------
@@ -156,14 +157,15 @@ function left(d, id, u, now, why)
         d.stays[id] = nil
         if u and e.place and now - (tonumber(e.at) or now) >= STAY_JUDGED then
             local t = ties(u, by_figure(dfhack.units.getCitizens(true)))
-            if t then
+            local alone, read = lonely(u)
+            if t and read then                 -- (unread is no success, and no stay judged)
                 d.tally = type(d.tally) == 'table' and d.tally or {}
                 local r = d.tally[e.place] or {n = 0, talked = 0, met = 0, need = 0, made = 0}
                 r.n = r.n + 1
                 if t.talks > e.talks then r.talked = r.talked + 1 end
                 if t.friends > e.friends then r.made = r.made + 1 end
                 if t.met > e.met then r.met = r.met + 1 end
-                if not lonely(u) then r.need = r.need + 1 end
+                if not alone then r.need = r.need + 1 end
                 d.tally[e.place] = r
             end
         end
@@ -317,10 +319,11 @@ function deputy_of(sq, captain, skill)
             seen = seen + 1
             local cat = dfhack.units.getStressCategory(u)
             local okn, offices = pcall(dfhack.units.getNoblePositions, u)
-            local okc, cursed = pcall(function() return reqscript('ai-threats').were_cursed(u) end)
+            -- (were_cursed says no of a list it cannot read: the list is asked for first)
+            local okc, cursed = pcall(function() return #u.syndromes.active < 0 or reqscript('ai-threats').were_cursed(u) end)
             local okk, held = pcall(function() return reqscript('ai-killers').is_held(u) end)
             if cat >= 3 and not D.draft_bar(u) and okn and not (offices and #offices > 0)
-                    and not (okc and cursed) and not (okk and held) then
+                    and okc and cursed == false and okk and held == false then
                 local s = arms_skill(u)
                 if s > bs then best, bs = u, s end
             end
@@ -368,8 +371,10 @@ function captain_relief(a)
     if #sq.orders > 0 then return no('the squad is out on orders') end
     local oka, away = pcall(function() return reqscript('ai-army').on_mission(sq) end)
     if oka and away == true then return no('the squad has a mission') end
+    if not oka or away ~= false then return no('whether the squad has a mission could not be read') end
     local H = reqscript('ai-feat-homes')
-    if H.soldiers() - 1 < H.MIN_SOLDIERS then return no('too few soldiers would be left') end
+    -- (the owner: a guard of three, always. Two are out of the squad for a moment, and might stay out)
+    if H.soldiers() - 2 < H.MIN_SOLDIERS then return no('too few soldiers would be left') end
     local loud = H.unquiet()
     if loud then return no(loud) end
     local fort, asg, idx, pos = office_of(sq)
@@ -381,27 +386,46 @@ function captain_relief(a)
     local out = {ok = true, unit_id = id, name = name(u), squad_id = sq.id, deputy_id = dep.id, deputy = name(dep), skill = s}
     if a.dry_run then out.dry_run = true return out end
     local D, N, seat_was = reqscript('ai-military'), reqscript('ai-nobles'), dep.military.squad_position
-    if not M.removeFromSquad(dep.id) then return {ok = false, error = 'the game kept the deputy at his place'} end
-    -- the office first, by its own assignment: DFHack's removeFromSquad takes it too, but of a captain with a second
-    -- office (manager, broker) it erases whichever link comes first
-    local hf = df.historical_figure.find(u.hist_figure_id)
-    N.undo_appointment(asg, hf, fort)
-    if not M.removeFromSquad(id) then
-        local kept = N.write_appointment(fort, asg, idx, pos, u)
-        M.addToSquad(dep.id, sq.id, seat_was)
-        return {ok = false, error = 'the game kept the captain in the squad', restored = kept == true}
+    local hf, dhf = df.historical_figure.find(u.hist_figure_id), df.historical_figure.find(dep.hist_figure_id)
+    if not hf or not dhf then return no('the captain or the deputy could not be read') end
+    local why = 'the game kept the deputy at his place'
+    local okm, done = pcall(function()
+        if not M.removeFromSquad(dep.id) then return false end
+        -- the office first, by its own assignment: DFHack's removeFromSquad takes it too, but of a captain with a second
+        -- office (manager, broker) it erases whichever link comes first
+        why = 'the game kept the captain in the squad'
+        N.undo_appointment(asg, hf, fort)
+        if not M.removeFromSquad(id) then return false end
+        pcall(unlink, hf, sq)
+        why = 'the game did not take the new captain'
+        return N.write_appointment(fort, asg, idx, pos, dep) and D.seat_leader(dep, sq)
+    end)
+    if okm and done then return out end
+    if not okm then why = why .. ': ' .. tostring(done) end
+    -- not taken, or an error half way: as it was, each step on its own, and only what is read back counts as restored
+    local function seated(x, xhf, seat)
+        local ok, yes = pcall(function()
+            return x.military.squad_id == sq.id and x.military.squad_position == seat and sq.positions[seat].occupant == xhf
+        end)
+        return ok and yes == true
     end
-    pcall(unlink, hf, sq)
-    if N.write_appointment(fort, asg, idx, pos, dep) and D.seat_leader(dep, sq) then return out end
-    -- not taken: as it was, the squad never left without a leader
-    local cap = asg.histfig == -1
-    if not cap then
-        pcall(function() N.undo_appointment(asg, df.historical_figure.find(dep.hist_figure_id), fort) end)
-        cap = asg.histfig == -1
+    if not seated(u, u.hist_figure_id, 0) then
+        if dep.military.squad_id == sq.id and dep.military.squad_position == 0 then
+            pcall(function() M.removeFromSquad(dep.id) end)
+            pcall(unlink, dhf, sq)
+        end
     end
-    local back = cap and N.write_appointment(fort, asg, idx, pos, u) and D.seat_leader(u, sq)
-    M.addToSquad(dep.id, sq.id, seat_was)
-    return {ok = false, error = 'the game did not take the new captain', restored = back == true}
+    if asg.histfig ~= u.hist_figure_id then
+        for _, x in ipairs({dhf, hf}) do pcall(function() N.undo_appointment(asg, x, fort) end) end
+        pcall(function() N.write_appointment(fort, asg, idx, pos, u) end)
+    end
+    if not seated(u, u.hist_figure_id, 0) then pcall(function() D.seat_leader(u, sq) end) end
+    if dep.military.squad_id == -1 then
+        pcall(function() M.addToSquad(dep.id, sq.id, seat_was) end)
+        if dep.military.squad_id == -1 then pcall(function() M.addToSquad(dep.id, sq.id, -1) end) end      -- any seat: he stays a soldier
+    end
+    return {ok = false, error = why, restored = asg.histfig == u.hist_figure_id and seated(u, u.hist_figure_id, 0)
+                                                and seated(dep, dep.hist_figure_id, seat_was)}
 end
 
 FEATURE = {

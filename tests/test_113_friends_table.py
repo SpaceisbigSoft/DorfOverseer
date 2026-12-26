@@ -32,7 +32,7 @@ WORLD = r"""
       TAKES = true
       local function dwarf(id, cat, pos)
         local u = {id = id, cat = cat or 4, mood = -1, skill = id, hist_figure_id = 100 + id, military = {squad_id = pos and 7 or -1, squad_position = pos or -1},
-                   job = {}, status = {current_soul = {personality = {needs = {{id = 9, focus_level = 400}}}}}}
+                   job = {}, syndromes = {active = {}}, status = {current_soul = {personality = {needs = {{id = 9, focus_level = 400}}}}}}
         UNITS[id], HF[100 + id] = u, {unit_id = id, entity_links = {}, info = {relationships = {hf_visual = {}}}}
         if pos then SQ.positions[pos] = {occupant = 100 + id} end
         return u

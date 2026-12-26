@@ -138,9 +138,11 @@ local function members(sq)
 end
 
 -- has DF given it a mission, set out or still assembling (then nobody of it is away yet)? Its men stay in it.
+-- true, false; nil: not read
 function on_mission(sq)
     local ok, c = pcall(function() return sq.assigned_army_controller_id end)
-    return ok and type(c) == 'number' and c >= 0
+    if not ok or type(c) ~= 'number' then return nil end
+    return c >= 0
 end
 
 -- the office that leads a squad: MILITIA_COMMANDER, MILITIA_CAPTAIN, CAPTAIN_OF_THE_GUARD...

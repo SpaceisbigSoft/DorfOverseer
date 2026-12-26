@@ -90,6 +90,10 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     need, n = lacking(s)
     grown = _num(_d(s.get("dwarves")).get("adults")) or 0
     most = min(int(cfg["freetime_most"]), grown // max(1, int(cfg["freetime_one_in"])))
+    if away and most < 1 and _num(_d(s.get("dwarves")).get("adults")) is not None:
+        proposals.append(Proposal(BACK, {"type": "free_days", "release": True},
+                                  "no free days in a fort of this size: the soldiers on free days back to work", 3))
+        return
     off = off_squads(s, cfg)
     if not off or most < 1 or n < 1 and not away:
         return
