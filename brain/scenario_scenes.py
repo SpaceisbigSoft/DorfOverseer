@@ -6,7 +6,8 @@ into scenario_defs, as scenario_dangers is; the game's side: lua/ai-scenario-sce
     breach       goblins, every gate shut (by the scene if need be), then a hole in the rock: found within a day, closed within two
                  days after
     refuge       `defence_refuge_on` for this copy alone: the AI builds it, everybody who hides goes in, a beast gets into the
-                 fort: the bridge up within a day, down within a day after the beast is gone, nobody left cut off
+                 fort and stays out of the soldiers' reach: the bridge up within a day, for four days they live on its piles,
+                 down within a day after the beast is gone, nobody left cut off
     line         `defence_line_on` the same way: up while the gate is shut, down within a day after, nobody cut off
     reserve      `water_reserve_on` for this copy alone: the lake cistern built and filled in 120 days, sealed, nobody drowned
     reserve_beasts     the same, with a forgotten beast near the lake as it fills, and again as the masons wall it up
@@ -23,6 +24,10 @@ from util import as_dict as _d, is_int
 
 DAY = 1200
 
+# (0.113) fed_share: of those made thirsty and hungry as they came in, so many have to drink and eat inside; up_share: the
+# bridge up so much of the four days the beast is about. The beast is kept out of the soldiers' reach (ai-scenario-scenes):
+# four games gave no verdict, for they killed it in 0.2 to 1.1 days
+_REFUGE = {"kind": "bridge", "sent_days": 2, "up_days": 1.6, "down_days": 1, "deaths_max": 2, "in_share": 0.8, "fed_share": 0.8, "up_share": 0.6}
 SCENARIOS: dict[str, dict] = {
     "shut_out": {
         "about": "two soldiers shut out beside five goblins, a squad inside sent at them: the gates open for it, no soldier "
@@ -35,21 +40,21 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("breach", {"count": 5}), "when": {"day": 1}, "days": 24, "ask": {"scenes": True},
         "rule": {"kind": "hole", "open_days": 6, "found_days": 1, "closed_days": 2, "deaths_max": 3}},
     "refuge": {
-        "about": "the refuge built, then a beast before the gate and set down inside: all who hide are in, its bridge up "
-                 "within a day, down within a day after, nobody cut off",
-        "stage": ("refuge", {}), "when": {"ready": "refuge", "days": 168}, "days": 8, "ask": {"scenes": True},
+        "about": "the refuge built and filled by the haulers, then a beast inside the fort that no soldier reaches: all who hide "
+                 "are in, its bridge up for four days, they drink and eat from its piles, let out within a day after",
+        "stage": ("refuge", {}), "when": {"ready": "refuge", "days": 168, "hurry": "refuge"}, "days": 10, "ask": {"scenes": True},
         "config": {"defence_refuge_on": True, "defence_refuge_min_citizens": 7},
-        "rule": {"kind": "bridge", "sent_days": 2, "up_days": 1.6, "down_days": 1, "deaths_max": 2, "in_share": 0.8}},
+        "rule": dict(_REFUGE)},
     "refuge_stocked": {
         "about": "as refuge, but its piles filled by hand from the fort's own on the copy: whether its bridge holds, whatever "
                  "the haulers do",
-        "stage": ("refuge", {}), "when": {"ready": "refuge", "days": 168, "hurry": "refuge_stores"}, "days": 8, "ask": {"scenes": True},
+        "stage": ("refuge", {}), "when": {"ready": "refuge", "days": 168, "hurry": "refuge_stores"}, "days": 10, "ask": {"scenes": True},
         "config": {"defence_refuge_on": True, "defence_refuge_min_citizens": 7},
-        "rule": {"kind": "bridge", "sent_days": 2, "up_days": 1.6, "down_days": 1, "deaths_max": 2, "in_share": 0.8}},
+        "rule": dict(_REFUGE)},
     "line": {
         "about": "a second line built, then five goblins: its bridge up while the gate is shut, down within a day after, "
                  "nobody cut off",
-        "stage": ("line", {"count": 5}), "when": {"ready": "line", "days": 168}, "days": 8, "ask": {"scenes": True},
+        "stage": ("line", {"count": 5}), "when": {"ready": "line", "days": 168, "hurry": "line"}, "days": 8, "ask": {"scenes": True},
         "config": {"defence_line_on": True, "defence_line_min_citizens": 7},
         "rule": {"kind": "bridge", "shut_days": 3, "up_days": 1, "down_days": 1, "deaths_max": 2}},
     "thief_night": {
@@ -157,7 +162,43 @@ def _hole(tr, rule, final, s):
     return ("fail" if is_int(over) else "void", [f"{words}; not closed by the end"]) if final else None
 
 
+def _days(tr, s) -> str:
+    """What the piles held day by day, told once each in the timeline too; "" with no such record."""
+    rows = [r for r in s.get("days") or [] if isinstance(r, dict)] if isinstance(s.get("days"), list) else []
+    for r in rows[getattr(tr, "days_told", 0):] if hasattr(tr, "note") else ():
+        tr.note("the refuge", drink=f"{r.get('drink')} of {r.get('want_drink')}", meals=f"{r.get('meals')} of {r.get('want_meals')}",
+                inside=f"{r.get('inside')} of {r.get('hiders')}", bridge="up" if r.get("up") else "down", why=r.get("empty"))
+        tr.days_told = getattr(tr, "days_told", 0) + 1
+    return "drink " + " ".join(str(r.get("drink")) for r in rows) + ", meals " + " ".join(str(r.get("meals")) for r in rows) if rows else ""
+
+
+def _lived(tr, rule, s) -> tuple[str, str]:
+    """(why the refuge did not keep them, or ""; how they lived in it): from its own piles, by their own thirst and hunger."""
+    asked = s.get("asked")
+    if not is_int(asked):
+        return "", ""
+    words = f"{s.get('drank')} drank and {s.get('ate')} ate of {asked} made thirsty and hungry; its piles {s.get('drink')} to {s.get('drink_end')} drink, " \
+            f"{s.get('meals')} to {s.get('meals_end')} meals; highest thirst at the end {s.get('thirst_max')}"
+    gone, up = s.get("gone_at"), s.get("up_at")
+    if asked and min(s.get("drank") or 0, s.get("ate") or 0) < rule["fed_share"] * asked:
+        return f"they could not live in it: {words}", words
+    if is_int(gone) and is_int(up) and gone > up and (s.get("up_ticks") or 0) < rule["up_share"] * (gone - up):
+        return f"its bridge was up only {(s.get('up_ticks') or 0) / DAY:.1f} of {(gone - up) / DAY:.1f} days with the beast inside: {words}", words
+    return "", words
+
+
+def _out(s) -> str:
+    late = s.get("late")
+    return " (the others at: " + ", ".join(f"{k} {n}" for k, n in sorted(late.items(), key=lambda x: (-x[1], x[0]))[:6]) + ")" \
+        if isinstance(late, dict) and late else ""
+
+
 def _bridge(tr, rule, final, s):
+    if s.get("kind") == "refuge":
+        _days(tr, s)
+        dry = [d for d in getattr(tr, "deaths", []) if str(d.get("cause")).upper() in ("THIRST", "HUNGER")]
+        if dry:
+            return "fail", [f"{len(dry)} died of thirst or hunger ({', '.join(str(d.get('name')) for d in dry[:3])})"]
     refuge = s.get("kind") == "refuge"
     what = "the refuge" if refuge else "the second line"
     due = s.get("inside_at") if refuge else s.get("shut_at")
@@ -178,7 +219,7 @@ def _bridge(tr, rule, final, s):
             return "fail", [f"{what}'s bridge was not up {late / DAY:.1f} days after it had to be"]
         return ("void", ["the danger was gone before the bridge could be up"]) if is_int(gone) else None
     if refuge and (s.get("hid") or 0) < rule["in_share"] * (s.get("hiders") or 0):
-        return "fail", [f"only {s.get('hid')} of {s.get('hiders')} who hide were in the refuge when the beast got in"]
+        return "fail", [f"only {s.get('hid')} of {s.get('hiders')} who hide were in the refuge when the beast got in" + _out(s)]
     if not is_int(gone):
         return ("void", ["the danger was still about at the end"]) if final else None
     if not is_int(down):
@@ -191,8 +232,11 @@ def _bridge(tr, rule, final, s):
         return None                              # (the walk areas are DF's own: some ticks behind)
     if (s.get("cut_long") or 0) > CUT_TICKS or s.get("cut"):
         return "fail", [f"{s.get('cut_most')} of the fort's own were cut off, {s.get('cut_long')} ticks together at most"]
+    bad, lived = _lived(tr, rule, s) if refuge else ("", "")
+    if bad:
+        return "fail", [bad]
     return "pass", [f"{what}: up {(up - due) / DAY:.2f} days after it had to be, down {(down - gone) / DAY:.2f} days after the danger, "
-                    + (f"{s.get('hid')} of {s.get('hiders')} inside, " if refuge else "") + "nobody cut off"]
+                    + (f"{s.get('hid')} of {s.get('hiders')} inside, " if refuge else "") + "nobody cut off" + (f"; {lived}" if lived else "")]
 
 
 def _stages(tr, s) -> str:
@@ -305,8 +349,8 @@ def fake(name: str, play: str, zero, t: int) -> dict | None:
         s = {"opened_at": None if play == "void" else at(1), "found_at": at(1.3) if good else None, "over_at": at(4 if good else 3),
              "closed_at": at(5) if good else None}
     elif name in ("refuge", "refuge_stocked"):
-        s = {"kind": "refuge", "sent_at": at(0.3), "inside_at": at(1), "up_at": at(1.2), "gone_at": at(1.8), "down_at": at(2.1) if good else None,
-             "hid": 30, "hiders": 34, "cut": 0}
+        s = {"kind": "refuge", "sent_at": at(0.3), "inside_at": at(1), "up_at": at(1.2), "gone_at": at(5.2), "down_at": at(5.5) if good else None,
+             "hid": 30, "hiders": 34, "cut": 0, "asked": 30, "drank": 30, "ate": 29, "up_ticks": 4700, "drink": 180, "drink_end": 150, "meals": 100, "meals_end": 71}
     elif name in ("reserve", "reserve_beasts"):
         s = {"stage": "search", "none": "no lake"} if play == "void" else {
             "stages": [{"stage": "dig", "at": at(0)}, *([{"stage": "done", "at": at(50)}] if good and day >= 50 else [])], "stage": "done" if good and day >= 50 else "dig",

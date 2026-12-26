@@ -12,12 +12,13 @@
 --     to, and nothing was shown (a grate and bars have no lock; they get no such check).
 -- The record (ai-scenario-scenes facts(), looked at every BEAT ticks): {cover, foot, race, flier, x, y, z, near (tiles, the
 --   nearest), under (ticks right below it), aimed_at (DF's own destroy_target names it), broken_at, by = 'beast' | 'ours' |
---   'unknown', beast (where it was then), passed_at (up, the cover still there), relocked, control_at, gone_at (the beast)}
+--   'unknown', beast (where it was then), passed_at (up, the cover still there), relocked, put (times the scene set it right below the cover), control_at, gone_at (the beast)}
 --@ module = true
 
 BEAT = 5
 SHAFT, HALF = 4, 2             -- levels of the shaft; the chamber's half width
 HOLD = 4 * 1200
+UNDER_FROM, UNDER_WANT, UNDER_EACH = 1200, 1200, 50     -- ticks: left to itself; wanted right below the cover; between two settings there
 FAR = 6                        -- no dwarf so near the tile when it is opened
 REACH, LOOKS = 24, 6000        -- tiles from a dwarf looked at; places at most
 COVERS = {hatch = {'Hatch', 'HATCH_COVER'}, grate = {'GrateFloor', 'GRATE'}, bars = {'BarsFloor', 'BAR'}}
@@ -95,6 +96,7 @@ function GAME.beast(id)
     if not u or not dfhack.units.isActive(u) or dfhack.units.isDead(u) or u.flags1.caged or u.flags1.chained then return nil end
     return {x = u.pos.x, y = u.pos.y, z = u.pos.z, aims = try(function() return u.job.destroy_target.id end)}
 end
+function GAME.put(id, p) return try(function() return dfhack.units.teleport(df.unit.find(id), xyz2pos(p.x, p.y, p.z)) end) == true end
 function GAME.races() return reqscript('ai-beast-invite').beast_races() end
 function GAME.quiet(r) return reqscript('ai-scenario-hurry').quiet(r) end
 -- the least building-breaking level among its castes
@@ -202,6 +204,11 @@ function look(run, s)
         s.near = math.min(s.near or d, d)
         if at.x == s.x and at.y == s.y and at.z == s.z - 1 then s.under = s.under + dt end
         if at.aims == run.cover_id and not s.aimed_at then s.aimed_at = t end
+        -- (0.113 refscene) one that stays in its chamber would show nothing: set right below the cover till it had its time there
+        if t - run.start >= UNDER_FROM and s.under < UNDER_WANT and not s.control_at and d > 1 and t - (run.put_at or 0) >= UNDER_EACH then
+            run.put_at = t
+            if GAME.put(id, {x = s.x, y = s.y, z = s.z - 1}) then s.put = (s.put or 0) + 1 end
+        end
     end
     if not GAME.standing(run.cover_id, up) then
         local who = at or run.last
@@ -220,6 +227,7 @@ function look(run, s)
         if t - run.start >= HOLD then
             GAME.lock(run.cover_id, s.cover, false)
             s.control_at = t
+            if s.put then GAME.put(id, {x = s.x, y = s.y, z = s.z - 1}) end
         elseif not GAME.lock(run.cover_id, s.cover) then        -- (somebody let it go: locked again, and said)
             GAME.lock(run.cover_id, s.cover, true)
             s.relocked = (s.relocked or 0) + 1

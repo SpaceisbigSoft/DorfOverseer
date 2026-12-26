@@ -174,7 +174,7 @@ def _():
     s.W.dead[first + 2] = True
     s.W.run(50)
     t = s.told()["scene"]
-    assert t["gone_at"] and t["beasts"] == 3 and not s.told().get("error"), s.told()
+    assert "gone_at" not in t and t["beasts"] == 4 and not s.told().get("error"), "(refscene) the bridge is watched for four days: a danger is there all the time"
 
 
 @test("lua: a soldier taken out of a squad: the kept needs report is forgotten, and the brain is told nothing narrower than before")

@@ -174,6 +174,11 @@ class Track:
         if self.staged or self.staged_reply.get("what"):
             self.step("placed", self.start, op=(sc["stage"] or [None])[0], units=len(self.staged),
                       spot=self.staged_reply.get("spot"), name=self.staged_reply.get("name"))
+        if self.rule["kind"] == "strand" and self.staged_reply.get("shut_out") is True and self.staged:
+            # (0.113) the staging itself read every gate shut and all of them outside: a fort that lets them in before the
+            # bench's first look (some 300 ticks on) did well, and was a void
+            self.shut_with_out = True
+            self.step("gates_shut", self.start, outside=len(self.staged))
 
     def day(self, tick: int | None = None) -> float:
         return round(((self.now if tick is None else tick) - self.start) / DAY, 2)

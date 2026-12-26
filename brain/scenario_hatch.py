@@ -52,6 +52,7 @@ def _lid(tr, rule, final):
     under = s.get("under") or 0
     words = f"{under} ticks right below it, nearest {s.get('near')} tile(s)" \
             + (f", DF named it as its target on day {tr.day(s['aimed_at'])}" if is_int(s.get("aimed_at")) else "") \
+            + (f", set there {s['put']} time(s) by the scene" if s.get("put") else "") \
             + (f", found unlocked and locked again {s['relocked']} time(s)" if s.get("relocked") else "")
     control, broken, passed = s.get("control_at"), s.get("broken_at"), s.get("passed_at")
     ended = broken if is_int(broken) else passed if is_int(passed) else None

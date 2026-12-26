@@ -258,9 +258,11 @@ function FILL.order(it, at)
     return j
 end
 function FILL.first(jobs, class) return reqscript('ai-feat-donow').want(class or 'refuge', jobs) end
--- half its tiles may hold an empty barrel the game sends for: the meals go into it, and a barrel is let in at all
-function FILL.barrels(b)
-    local want = ((b.x2 - b.x1 + 1) * (b.y2 - b.y1 + 1)) // 2
+-- half the tiles of the meals' pile may hold an empty barrel the game sends for: the meals go into it. (0.113) None in the
+-- drink's: drink comes in its own barrel, and in the fourth game (0.112, 25 Dec) five of its eleven tiles were taken by what
+-- was no drink: six barrels, 141 of the 208 wanted, was all it ever held
+function FILL.barrels(b, kind)
+    local want = kind == 'DRINK' and 0 or ((b.x2 - b.x1 + 1) * (b.y2 - b.y1 + 1)) // 2
     if b.storage.max_barrels ~= want then b.storage.max_barrels = want end
 end
 function FILL.stock(b, kind) return reqscript('ai-defence-works').GAME.stock(b, kind) end
@@ -278,7 +280,7 @@ function fill(w, rows, dry, class)
         if have < r.want then
             out.lacks = true
             local function no(why) table.insert(said, ('%s %d of %d: %s'):format(WORD[r.n] or r.n, have, r.want, why)) end
-            if not dry and not r.bare then pcall(FILL.barrels, b) end
+            if not dry and not r.bare then pcall(FILL.barrels, b, r.kind) end
             local g = group_of(b.x1, b.y1, b.z)
             local h = FILL.heading(b, r.kind)
             out.heading, out.taken = out.heading + h.n, out.taken + h.taken

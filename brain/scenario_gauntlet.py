@@ -76,7 +76,9 @@ def checked(names) -> list[str]:
         for k, v in config_of(n).items():
             if union.setdefault(k, v) != v:
                 raise ValueError(f"{n} wants {k} {v}, another {union[k]}: they can't share a game")
-    return [n for n in names if n != "way_back"] + [n for n in names if n == "way_back"]
+    # (0.113) the way back last; the refuge filled by hand after the one the haulers fill: what was carried in would do their work for them
+    last = {"refuge_stocked": 1, "way_back": 2}
+    return sorted(names, key=lambda n: last.get(scene(n), 0) if "refuge" in names or scene(n) == "way_back" else 0)
 
 
 def how_words(how) -> str:
@@ -151,8 +153,14 @@ class Gauntlet(SL.Long):
                 self.use(self.group)
             p, began = self.Part("smoke"), None
             when = {n: (SCENARIOS.get(scene(n)) or {"when": {}})["when"] for n in own}
+            # (0.113) dug and built at once here too, as in a scene's own wait: 21 real minutes in the fourth game
+            hurry = sorted({str(w["hurry"]) for w in when.values() if str(w.get("hurry")) in ("refuge", "refuge_stores", "line")})
+            hurry = [h for h in hurry if h != "refuge_stores" or "refuge" not in hurry]
             while True:                                      # (all of them are being built: whichever stands first)
                 f = p.facts()
+                if f and hurry and began is not None and len(own) > 1 and (p.tick - began) / DAY >= getattr(p, "hurry_at", 0):
+                    for h in hurry:
+                        p.hurry(h, (p.tick - began) / DAY)
                 for n in own if f else ():
                     key = when[n].get("ready")
                     d = f.get(key) if key else {"state": "ready"}
@@ -181,7 +189,7 @@ class Gauntlet(SL.Long):
             return list(p.half), {"ids": list(p.half), "all": True}      # (0.111: half made: a cursed citizen goes too)
         ids = [] if p.name in STAY else [i for i in tr.staged if tr.over.get(i) not in ("dead", "left")]
         ids += sorted(tr.new_cursed - set(ids))          # (bitten in this one: it would be the next one's danger)
-        return ids, {"ids": ids, "wake": tr.staged if p.sc["rule"]["kind"] == "patient" else [], "fire": p.name == "surface_fire", "all": p.name in ("siege", "shut_out", "breach")}
+        return ids, {"ids": ids, "wake": tr.staged if p.sc["rule"]["kind"] == "patient" else [], "fire": p.name == "surface_fire", "all": p.name in ("siege", "shut_out", "breach", "refuge", "refuge_stocked")}
 
     def drill(self, name: str) -> dict:
         s, who, p = self.slot, name.split("_")[0], self.Part("smoke")

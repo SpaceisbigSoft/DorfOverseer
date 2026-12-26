@@ -10,8 +10,8 @@
 --                 scene, where the fort leaves them open for its squads) and a hole is opened beside none of them; the gates are
 --                 the fort's again when it is found, or after HOLE_HOLD. Goblins dead before the hole: others come
 --   refuge    {race}        a beast that breaks buildings, near an open gate; once those who hide are in the refuge (or after
---                 HIDE_MAX) it is set down inside the fort; HOLD ticks after the bridge is up it is taken off the map. Killed
---                 before that: the next (BEASTS_MOST)
+--                 HIDE_MAX) it is set down inside the fort; KEEP ticks after the bridge is up it is taken off the map. (0.113)
+--                 It is kept out of the soldiers' reach: the refuge decides, not they
 --   line      {count = 5}   goblins at the map's edge; taken off once the second line's bridge has been up for HOLD ticks
 --   reserve   {beasts = {'filling', 'wall'}}   nothing at first: the AI builds its water reserve (ai-lake-cistern), written down;
 --                 beasts: at the beginning of each of these stages a forgotten beast near the lake, coming on
@@ -32,7 +32,6 @@ SIEGE_WAIT = 900              -- the fort's watch looks every 600 ticks in quiet
 HOLE_HOLD = 1200              -- the gates are kept shut by the scene so long after the hole at most
 SHUT_AGAIN, SHUT_MAX = 75, 20 -- ticks between two of the scene's own pulls, and how many at most
 BANDS = 3                     -- so many goblin bands at most
-BEASTS_MOST = 8               -- refuge: so many beasts at most, one after the other
 APART = 9                     -- a hole so far from every way in (ai-defence-breach takes nothing within 5 for new)
 
 S = S or nil
@@ -410,7 +409,7 @@ function lake_row() return try(function() return lake().report() end) end
 
 local KEPT = {}
 DAY = 1200
-STORES_DAYS = 28              -- (0.112) the refuge stands and its piles stay short so long: no more waiting, and why
+STORES_DAYS = 14              -- (0.112; 28 until 0.113) the refuge stands and its piles stay short so long: no more waiting, and why
 GROUND_DAYS = 14              -- no work begun and the ground refused so long: likewise
 SHORT, NONE = SHORT or {}, NONE or {}
 local function since(book, kind, yes, t)
@@ -435,7 +434,8 @@ function bench()
     for _, kind in ipairs({'refuge', 'line'}) do
         local best
         for _, w in ipairs(works_of(kind)) do
-            local ready = w.state == 'ready' and w.linked == true and w.up == false
+            -- (0.113) a refuge whose bridge and piles stand is one: only its beds are waited for
+            local ready = (w.state == 'ready' or kind == 'refuge' and w.stage == 'build' and (w.phase or 0) > 3) and w.linked == true and w.up == false
             local short = kind == 'refuge' and ready and ((w.drink or 0) < 2 * (w.hiders or 999) or (w.meals or 0) < (w.hiders or 999))
             local row = {state = ready and not short and 'ready' or 'building', stage = short and 'stores' or w.stage, wait = w.wait,
                          why = short and ('%s drink and %s meals for %s'):format(tostring(w.drink), tostring(w.meals), tostring(w.hiders))
@@ -458,6 +458,8 @@ function bench()
     return out
 end
 
+local function vanish(u) reqscript('exterminate').killUnit(u, reqscript('exterminate').killMethod.DISINTEGRATE) end
+
 -- (own people cut off) those in no box who do not stand in the walk area of most of them, the sky's own aside
 local function cut(box, T)
     local by, most, n = {}, nil, 0
@@ -479,8 +481,9 @@ end
 
 -- what both scenes write down of the bridge(s): up, since when, down again, and who was cut off
 local function note_bridges(s, kind, T, after)
-    local up, box, sent, inside, hiders = false, nil, nil, nil, nil
+    local up, box, sent, inside, hiders, row = false, nil, nil, nil, nil, nil
     for _, w in ipairs(works_of(kind)) do
+        row = row or w
         up = up or w.up == true
         box, sent, inside, hiders = box or w.box, sent or w.in_use, inside or w.inside, hiders or w.hiders
     end
@@ -495,7 +498,7 @@ local function note_bridges(s, kind, T, after)
     s.cut_most = math.max(s.cut_most or 0, n)
     s.cut_since = n > 0 and (s.cut_since or t) or nil
     s.cut_long = math.max(s.cut_long or 0, s.cut_since and t - s.cut_since or 0)
-    return box
+    return box, row
 end
 
 -- a floor of the fort's own far from the refuge's bridge and from everybody who hides
@@ -519,6 +522,146 @@ local function inside_spot(bridge, box, T)
     return best
 end
 
+-- (0.113) THE DANGER THAT LASTS. Four games gave no verdict: soldiers killed the staged minotaur in 0.2-1.1 days, before
+-- the bridge or the stores were needed. So this beast is kept out of everybody's reach and whole: with one of the fort's
+-- own within OFF_MIN tiles it is set down elsewhere (outside first, inside the fort once those who hide are in), its
+-- wounds are healed, one killed all the same is followed by another. What is left to decide is the refuge: its bridge up
+-- for KEEP ticks, and everybody in it, made thirsty and hungry as they came, drinks and eats from its own piles.
+OFF_MIN = 12
+KEEP = 4 * 1200
+BEASTS_MAX = 8                  -- (killed all the same: so many one after the other)
+THIRST, HUNGER, SPREAD = 24000, 50000, 480     -- (DF: thirsty at 25,000, dying past 50,000; hungry at 50,000, dying past 75,000)
+
+local function nearest(p, folk)
+    local d = 999
+    for _, c in ipairs(folk) do d = math.min(d, dist(p, c)) end
+    return d
+end
+local function out_of(box)
+    local folk = {}
+    for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
+        local p = at(u)
+        if not in_box(box, p) then table.insert(folk, p) end
+    end
+    return folk
+end
+-- open ground on the walk area of its first spot, the farthest from everybody
+local function far_spot(run, folk)
+    local SP, L, T = reqscript('ai-spawn'), try(reqscript, 'ai-last-seen'), run.T
+    local g, best, bd = T.group(run.spot), nil, -1
+    for r = 0, 90, 10 do
+        for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}}) do
+            for dz = -6, 6 do
+                local q = {x = run.spot.x + d[1] * r, y = run.spot.y + d[2] * r, z = run.spot.z + dz}
+                if SP.standable(q.x, q.y, q.z, true) and T.group(q) == g and (not L or (L.edge_distance(q.x, q.y) or 0) >= 15) then
+                    local n = nearest(q, folk)
+                    if n > bd then best, bd = q, n end
+                end
+            end
+        end
+    end
+    return best
+end
+local function spot_for(run, s, folk)
+    if s.inside_at then return inside_spot(run.mouth, run.box, run.T) end
+    return far_spot(run, folk)
+end
+-- the beast alive on the map; one killed or gone: another in its place. nil: BEASTS_MAX of them are gone
+local function beast_now(run, s)
+    local foe = living({run.beast})[1]
+    if foe or s.beasts >= BEASTS_MAX then return foe end
+    local p = spot_for(run, s, out_of(run.box))
+    local r = p and run.T.put_beast(run.race, p, {}) or {error = 'no place for it'}
+    if not r.ok then error('no other beast could be set down: ' .. tostring(r.error)) end
+    run.beast, s.beasts = r.units[1], s.beasts + 1
+    try(function() reqscript('ai-last-seen').follow(r.units) end)
+    return df.unit.find(run.beast)
+end
+local function keep_off(run, s, foe)
+    if try(function() return #foe.body.wounds > 0 end) then try(function() reqscript('full-heal').heal(foe, false) end) end
+    local p, folk = at(foe), out_of(run.box)
+    local near = nearest(p, folk)
+    local strayed = s.inside_at and (run.T.outside(p) == true or try(run.T.gates().inside_fort, p) == false or not s.up and dist(p, run.mouth) < FAR_MIN)
+    if near >= OFF_MIN and not strayed or run.sought and now() - run.sought < 100 then return end
+    run.sought = now()
+    local q = spot_for(run, s, folk)
+    if q and (strayed or nearest(q, folk) > near) and dfhack.units.teleport(foe, xyz2pos(q.x, q.y, q.z)) then
+        s.moved, run.sought = s.moved + 1, nil
+    end
+end
+-- those in the hall made thirsty and hungry, no two at once; what they do about it is watched
+local function parch(run, s)
+    run.need, s.asked, s.drank, s.ate = {}, 0, 0, 0
+    for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
+        if u.military.squad_id == -1 and in_box(run.box, at(u)) and try(function() return dfhack.units.isBaby(u) or dfhack.units.isBloodsucker(u) end) ~= true then
+            local c, k = u.counters2, s.asked % 5 * SPREAD
+            c.thirst_timer, c.hunger_timer = math.max(c.thirst_timer, THIRST + k), math.max(c.hunger_timer, HUNGER + k)
+            run.need[u.id] = {thirst = c.thirst_timer, hunger = c.hunger_timer}
+            s.asked = s.asked + 1
+        end
+    end
+end
+local function fed(run, s)
+    s.thirst_max = 0
+    for id, r in pairs(run.need) do
+        local u = df.unit.find(id)
+        if u and not dfhack.units.isDead(u) then
+            local c, home = u.counters2, in_box(run.box, at(u))
+            if not r.drank and c.thirst_timer < r.thirst - 5000 then r.drank = true; if home then s.drank = s.drank + 1 end end
+            if not r.ate and c.hunger_timer < r.hunger - 5000 then r.ate = true; if home then s.ate = s.ate + 1 end end
+            if home then s.thirst_max = math.max(s.thirst_max, c.thirst_timer) end
+        end
+    end
+end
+-- who should hide and is not in the hall, by what they are at: {['EatFood'] = 2, ...}
+local function late(box)
+    local n = {}
+    for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
+        if u.military.squad_id == -1 and not in_box(box, at(u)) then
+            local k = try(function() return df.job_type[u.job.current_job.job_type] end) or 'no job'
+            n[k] = (n[k] or 0) + 1
+        end
+    end
+    return n
+end
+
+function look_refuge(run, s)
+    local t = now()
+    local dt = t - (run.looked or run.start)
+    local box, w = note_bridges(s, 'refuge', run.T, s.inside_at ~= nil)
+    w = w or {}
+    -- the stores and who is in, once a day
+    if #s.days < 14 and t >= run.start + #s.days * DAY then
+        table.insert(s.days, {tick = t, drink = w.drink, want_drink = w.want_drink, meals = w.meals, want_meals = w.want_meals,
+                              inside = w.inside, hiders = w.hiders, up = w.up == true, empty = w.empty})
+    end
+    if s.gone_at then return end
+    local foe = beast_now(run, s)
+    if not foe then s.gone_at, s.killed = t, true return end
+    if s.sent_at and not s.inside_at then
+        local n = s.hiders or 0
+        if box and (s.inside or 0) >= 0.8 * n and n > 0 or t - s.sent_at >= HIDE_MAX then
+            local p = inside_spot(run.mouth, run.box, run.T)
+            if not p or not dfhack.units.teleport(foe, xyz2pos(p.x, p.y, p.z)) then error('it could not be set down inside') end
+            s.hid, s.late = s.inside, late(run.box)
+            s.inside_at, s.drink, s.meals = t, w.drink, w.meals
+            parch(run, s)
+            return
+        end
+    elseif s.inside_at then
+        s.up_ticks = s.up_ticks + (s.up and dt or 0)
+        if w.in_use ~= true and not s.left_at then s.left_at = t end
+        s.drink_end, s.meals_end = w.drink, w.meals
+        fed(run, s)
+        if s.up_at and t - s.up_at >= KEEP or not s.up_at and t - s.inside_at >= UP_MAX then
+            vanish(foe)
+            s.gone_at, s.taken_off = t, true
+            return
+        end
+    end
+    keep_off(run, s, foe)
+end
+
 local BEASTS = {'MINOTAUR', 'ETTIN', 'CYCLOPS', 'GIANT'}
 local function refuge(a, dry, T)
     local why = clear_map(T)
@@ -535,38 +678,8 @@ local function refuge(a, dry, T)
     if dry then return {ok = true, dry_run = true, race = race, spot = spot} end
     local r = T.put_beast(race, spot, {})
     if not r.ok then return r end
-    local id = r.units[1]
-    begin('refuge', {kind = 'refuge'}, BEAT, function(run, s)
-        local box = note_bridges(s, 'refuge', run.T, s.inside_at ~= nil)
-        local t, foe = now(), living({id})[1]
-        if not foe then
-            -- (0.113) killed before the bridge was up: another comes (game 4: 4 of 4 void, a Minotaur dead in 220 to 1,270 ticks)
-            if s.gone_at then return end
-            if s.up_at or (s.beasts or 1) >= BEASTS_MOST then s.gone_at = t return end
-            local at_ = s.inside_at and inside_spot(w.mouth, w.box, run.T) or spot
-            local more = run.T.put_beast(race, at_, {})
-            if more.ok then
-                id, s.beasts = more.units[1], (s.beasts or 1) + 1
-                pcall(function() reqscript('ai-last-seen').follow(more.units) end)
-            else
-                s.why, s.failed = tostring(more.error):sub(1, 160), (s.failed or 0) + 1
-                if s.failed >= FAILS then s.gone_at = t end
-            end
-            return
-        end
-        if s.sent_at and not s.inside_at then
-            local n = s.hiders or 0
-            if box and (s.inside or 0) >= 0.8 * n and n > 0 or t - s.sent_at >= HIDE_MAX then
-                s.hid = s.inside
-                local p = inside_spot(w.mouth, w.box, run.T)
-                if not p or not dfhack.units.teleport(foe, xyz2pos(p.x, p.y, p.z)) then error('it could not be set down inside') end
-                s.inside_at = t
-            end
-        elseif s.inside_at and (s.up_at and t - s.up_at >= HOLD or t - s.inside_at >= UP_MAX) then
-            reqscript('exterminate').killUnit(foe, reqscript('exterminate').killMethod.DISINTEGRATE)
-            s.gone_at, s.taken_off = t, true
-        end
-    end, T)
+    local run = begin('refuge', {kind = 'refuge', beasts = 1, moved = 0, up_ticks = 0, days = {}}, BEAT, look_refuge, T)
+    run.beast, run.race, run.spot, run.mouth, run.box = r.units[1], race, spot, w.mouth, w.box
     return r
 end
 
@@ -661,7 +774,6 @@ local function put_by_lake(p, breaks, r1, r2, T)
     return r.units[1], race, spot
 end
 
-local function vanish(u) reqscript('exterminate').killUnit(u, reqscript('exterminate').killMethod.DISINTEGRATE) end
 
 -- what every scene of the reserve writes down at a look
 local function note_reserve(s)

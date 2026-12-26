@@ -145,6 +145,7 @@ G.begin = function(scene, fn) W.run = {start = W.t, scene = scene}; W.fn = fn re
 W.T = {danger_about = function() return W.danger end, plain_name = function() return 'a goblin' end,
        put_beast = function(race, pos, more) W.at = pos; more.ok, more.units, more.race = true, {900}, race return more end}
 W.stage = function(cover, foot, dry) return e.stage({cover = cover, foot = foot}, dry == true, W.T) end
+W.game = G
 W.look = function(dt) W.t = W.t + dt; W.fn(W.run, W.run.scene); W.run.looked = W.t return W.run.scene end
 W.where = function(x, y, z) W.beast = {x = x, y = y, z = z} end
 W.count = function() local n = 0 for _ in pairs(W.tiles) do n = n + 1 end return n end

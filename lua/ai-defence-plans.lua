@@ -67,7 +67,7 @@ PASS = 4                       -- tiles of passage; the bridge is the second
 WIDTHS = {11, 9, 7}
 LEN_MAX = 26
 DRINKS_EACH, MEALS_EACH = 4, 3 -- wanted a head
-BARREL, STACK = 20, 8          -- drink in a barrel's tile, meals on a tile
+BARREL, STACK = 12, 8          -- drink in a barrel's tile (0.113, was 20: full it holds 23, but it is drunk from, and some tiles hold a stone or an empty one), meals on a tile
 BEDS_MAX = 8
 
 -- a hall for n people: {wid, len, drows, mrows}
