@@ -665,15 +665,15 @@ function crossing(units, b, own)
     end
     return false
 end
-function GAME.hold(r, close)
+function GAME.hold(r, close, but)
     if close then
-        -- (the gates' own rule lets an enemy near by outweigh whoever is about to step on the bridge; an inner bridge never does)
-        if G().bridge_hold(r.b, true) then return true end
-        local w = G().bridge_watch(r.b)
+        -- (unlike a gate's: no enemy near by outweighs whoever is about to step on it. but: {[unit id]} not counted)
+        if G().bridge_hold(r.b, true, but) then return true end
+        local w = G().bridge_watch(r.b, but)
         if w.person or w.unknown then return true end
         local civ = try(function() return df.global.plotinfo.civ_id end)
         return crossing(df.global.world.units.active, r.b, function(u)
-            return not dfhack.units.isDead(u) and not dfhack.units.isDanger(u) and (dfhack.units.isCitizen(u, true) or civ ~= nil and u.civ_id == civ)
+            return not (but and but[u.id]) and not dfhack.units.isDead(u) and not dfhack.units.isDanger(u) and (dfhack.units.isCitizen(u, true) or civ ~= nil and u.civ_id == civ)
                 and try(dfhack.units.isAnimal, u) ~= true
         end)
     end
@@ -924,8 +924,9 @@ function look()
                 end
                 if want == nil or want == up then mem.stuck = nil return end
                 busy = true
-                if want and lie and next(lie) then try(function() GAME.lying().refuge(br.b, lie, L.hall) end) end
-                if GAME.moving(br) or GAME.hold(br, want) then return end
+                if not want or not next(lie or {}) then lie = nil end
+                if GAME.moving(br) or GAME.hold(br, want, lie) then return end
+                if lie and (try(function() GAME.lying().refuge(br.b, lie, L.hall) end) == 0 or GAME.hold(br, want)) then return end
                 if works and GAME.pull(lv.id) then
                     LAST = {id = id, up = want, why = why, tick = GAME.tick()}
                     mem.moved = GAME.tick()

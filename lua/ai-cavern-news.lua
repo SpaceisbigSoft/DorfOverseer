@@ -38,7 +38,8 @@ local function WAYS() return reqscript('ai-cavern-ways') end
 local function bkey(bx, by, z) return (z * 4096 + by) * 4096 + bx end
 
 function begin(main)
-    return {main = main, caves = {}, counting = true, by = {}, list = {}, due = {}, n = 0, at = 0, looks = 0, walked = 0, found = 0}
+    return {main = main, caves = {}, counting = true, by = {}, list = {}, due = {}, n = 0, at = 0, looks = 0, walked = 0, found = 0,
+            unread = {}}               -- unread: {[block] = true}, changed and not read whole since (no "shut" while one stands)
 end
 
 -- a block and the box of it (lx0..lx1, ly0..ly1) to be watched. {bx, by, z, mark, x0, x1, y0, y1}; mark false: to be
@@ -164,7 +165,7 @@ local function look_now(d, S, t)
     local groups, n, main = Y.fort_groups()
     if n == 0 then return end
     D.groups = groups                                    -- (DF numbers its walk areas anew: the survey's own numbers grow old)
-    local found = 0
+    local found, had = 0, #D.contacts
     for i = #D.pockets, 1, -1 do
         local c = D.pockets[i]
         local g = group(c.x, c.y, c.z)
@@ -185,7 +186,7 @@ local function look_now(d, S, t)
             ring(W, x // 16, y // 16, z, lx, lx, ly, ly, D, never)
         end
     end)
-    local t0, block, finish = os.clock(), nil, nil
+    local t0, block, finish, seen = os.clock(), nil, nil, {}
     local function one(b)
         if b.none then return end
         W.looks = W.looks + 1
@@ -200,6 +201,7 @@ local function look_now(d, S, t)
         local whole, none = block(b[1], b[2], b[3])
         b.none = none                                    -- (DF gives no cavern to it or a block beside it, ever)
         b[4], b.rock = whole and mark_of(b), rock_of(b)
+        seen[#seen + 1], W.unread[bkey(b[1], b[2], b[3])] = b, not whole or nil
     end
     local function over() return os.clock() - t0 >= LOOK_S end
     local function dues()                                -- a tunnel just seen is followed at once
@@ -218,10 +220,19 @@ local function look_now(d, S, t)
             if over() or dues() then break end
         end
     end
-    if finish then found = found + finish() end
+    if finish then
+        local n, whole = finish()
+        found = found + n
+        for _, b in ipairs(whole and {} or seen) do b[4], W.unread[bkey(b[1], b[2], b[3])] = false, true end
+    end
     if found > 0 then
         W.found = W.found + found
-        S.sign, S.hold = nil, nil                        -- named: nothing more to ask a whole survey for
+        S.hold = nil
+        -- named: nothing more to ask a whole survey for. (r4) One that explains the join: walked from the fort, no drop, no water
+        for i = had + 1, #D.contacts do
+            local c = D.contacts[i]
+            if not c.air and main and group(c.x, c.y, c.z) == main then S.sign = nil end
+        end
     end
 end
 

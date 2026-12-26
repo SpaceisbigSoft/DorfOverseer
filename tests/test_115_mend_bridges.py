@@ -115,7 +115,7 @@ def _():
 @test("the refuge's bridge is not let down onto a caravan: held, not counted as stuck")
 def _():
     src = (LUADIR / "ai-defence-works.lua").read_text(encoding="utf-8")
-    body = src[src.index("function GAME.hold(r, close)"):]
+    body = src[src.index("function GAME.hold(r, close, but)"):]
     body = body[:body.index("\nend\n") + 5]
     hold = LUA.eval("""function(src) local w = {on = false, cross = false, merchant = false}
         local E = setmetatable({GAME = {}, try = function(f, ...) local ok, v = pcall(f, ...) if ok then return v end end,
