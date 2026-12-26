@@ -319,7 +319,11 @@ def brew_rule(s, ctx, proposals, notes) -> None:
     """Drink under farms_brew_line a dwarf and brews waiting with nobody on them: they go
     first, and with the civilians kept in the shelter a still outside it is put in."""
     pd, w = drink_pd(s), _d(s.get("farms_watch"))
-    if not farms_on(ctx.cfg) or pd is None or pd >= conf(ctx.cfg, "farms_brew_line") or not _num_at(w, "stills"):
+    from planner_newfields import picking_glut
+    line = conf(ctx.cfg, "farms_brew_line")
+    if picking_glut(s, ctx.cfg):                       # (0.115) everybody picks: the still is manned before its line
+        line = max(line, ctx.cfg["drink_per_dwarf"])
+    if not farms_on(ctx.cfg) or pd is None or pd >= line or not _num_at(w, "stills"):
         return
     waiting = int(_num_at(w, "brew_waiting") or 0)
     late = int(_num_at(w, "brew_not_first") or 0)

@@ -261,6 +261,9 @@ def need_of(s: dict, cfg: dict, p: Proposal, memory=None) -> str | None:
     t = a.get("type")
     if t != "start_project":        # (a well is the bridge's own small need: place_well takes the pool)
         return None
+    if a.get("kind") == "bedrooms":
+        from planner_newfields import many_bedless
+        return "beds" if many_bedless(s) else None
     if a.get("kind") != "workshops":
         return None
     if a.get("mood") is True:
@@ -303,7 +306,7 @@ def slots_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
 
 # (0.105.119 item39) lua/ai-builder.lua's: the small needs' kinds, and the
 # slots an urgent level may take past the cap
-BRIDGE_NEED_KINDS = frozenset({"paper", "mood", "well", "drink", "meals"})
+BRIDGE_NEED_KINDS = frozenset({"paper", "mood", "well", "drink", "meals", "beds"})
 BRIDGE_URGENT_EXTRA = 2
 WERE_EXTRA = 2                      # (0.106 weres) the bridge's slot test gives a were_cells level the same
 FREEING_TYPES = ("finish_project", "cancel_project", "park_project")

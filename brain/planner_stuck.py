@@ -266,6 +266,10 @@ def _skip(r: dict, proj: dict | None, order: dict | None, cfg: dict, dead=None) 
         import dig_owner
         if r.get("state") == "dig" and dig_owner.owns(proj, cfg):
             return "the digging's own rule judges it"        # (0.110 1.9)
+        if isinstance(proj.get("filling"), dict):
+            # (0.115) dug, and filled by bucket: the new fort's first was cancelled on its 98th day as "3 of 3 tiles
+            # dug, hasn't moved". The bridge ends it itself (FILL_DAYS_MAX)
+            return "a winter cistern being filled: its own rule sees it through"
         if r.get("state") == "decorate":
             return "a level decorating times out by itself"
         if proj.get("parked") is True:

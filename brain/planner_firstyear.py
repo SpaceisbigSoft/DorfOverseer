@@ -180,6 +180,14 @@ def basics_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
                               f"no {', '.join(lack)} workshop and none on its way: {what}", 3))
 
 
+def _can_wait(p) -> bool:
+    """(0.115) A workshops level nobody presses for: the new fort's loom and clothier's (170 tiles) were begun a week
+    after eleven bedrooms, which took 29 days to dig while six of fifteen had no bed."""
+    a = p.action
+    return (a.get("kind") == "workshops" and not (a.get("urgent") or a.get("need") or a.get("mood") or a.get("crossbows"))
+            and p.priority >= 4 and p.rule not in ("build", "firstyear_basics", "industry", "arms_forge", "mechanism_stock"))
+
+
 def order_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     """The first year's order (the module's text), over every rule's new levels."""
     starts = [p for p in proposals if p.action.get("type") == "start_project"]
@@ -197,7 +205,7 @@ def order_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
                          + ", ".join(sorted({f"{p.action.get('kind')} ({p.rule})" for p in late})) + " wait")
     if _on(cfg, "firstyear_beds_first") and _waits(s, memory, "beds", _c(cfg, "firstyear_wait_days")):
         late = [p for p in proposals if id(p) not in held and (
-            p.rule == "noble_value" or p in starts and p.action.get("kind") in HALLS)]
+            p.rule == "noble_value" or p in starts and (p.action.get("kind") in HALLS or _can_wait(p)))]
         if late:
             held |= {id(p) for p in late}
             notes.append("fewer beds than dwarves and the bedrooms under way: "

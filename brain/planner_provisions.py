@@ -215,6 +215,10 @@ def _fruit_pause_rule(s, f, cfg, proposals) -> bool:
     paused, ai = _int(f.get("paused")), _int(f.get("ai_zones"))
     fpd = food_per_dwarf(s)
     short = drink_short(s, cfg)
+    from planner_newfields import fruit_enough           # (0.115) a young fort: lower lines, and by what the still has
+    young = fruit_enough(s, cfg, bool(paused))
+    if young is not None:
+        cfg = dict(cfg, fruit_pause_food_pd=0 if young else 10 ** 9, fruit_resume_food_pd=0 if young else 10 ** 9)
     if paused and (fpd < cfg["fruit_resume_food_pd"] or short):
         why = (f"only {fpd:g} food a dwarf" if fpd < cfg["fruit_resume_food_pd"] else "drink runs short")
         proposals.append(Proposal("fruit_resume", {"type": "fruit_zone", "pause": False},
@@ -225,8 +229,8 @@ def _fruit_pause_rule(s, f, cfg, proposals) -> bool:
         proposals.append(Proposal("fruit_pause", {"type": "fruit_zone", "pause": True},
                                   f"{fpd:g} food a dwarf and {jobs} plant-gathering jobs wait (a fruit zone makes "
                                   "them again): the AI's fruit zone(s) paused and their waiting jobs cancelled, so "
-                                  "the gatherers get time off (set going again under "
-                                  f"{cfg['fruit_resume_food_pd']} food a dwarf)", 5))
+                                  "the gatherers get time off (set going again "
+                                  + ("when it eats into that)" if young else f"under {cfg['fruit_resume_food_pd']} food a dwarf)"), 5))
         return True
     return False
 

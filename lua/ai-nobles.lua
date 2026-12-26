@@ -83,12 +83,13 @@ function pick_holder(cands, military)
         -- patient, one of the hospitals' (or any location's) staff, nor the
         -- unhappy; one who wants to fight first
         if not c.child and not (military and (c.mother or c.patient or c.staff or c.miserable or c.unhappy))
-                and not (c.away_post and (c.mother or c.patient or c.staff or c.hurt or (c.offices or 0) > 0)) then   -- (0.105.0; hurt 0.105.24)
+                and not (c.away_post and (c.mother or c.patient or c.staff or c.hurt or c.digs or (c.offices or 0) > 0)) then   -- (0.105.0; hurt 0.105.24)
             local score = 0
             for i, lvl in ipairs(c.skills or {}) do score = score + (i == 1 and 2 or 1) * (lvl or 0) end
             -- a dwarf already holding an office only when nobody else will do
             score = score * 10 - 1000 * (c.offices or 0) - (c.soldier and 15 or 0)
             if c.miserable then score = score - 5000 end      -- (0.104.168)
+            if c.digs then score = score - 3500 end           -- (0.115) others first, though they hold up to three offices
             if c.cursed then score = score - 9000 end         -- (0.107.2 y2) only when there is nobody else at all
             -- (0.107.2 y2) the chief medical dwarf is there when the wounded come in: a soldier fights then,
             -- a patient lies among them
@@ -543,6 +544,8 @@ local function candidates(code)
     -- The appointment, the swaps (free_pick) and the messenger all choose here
     local okh, held = pcall(function() return reqscript('ai-killers').held_ids() end)
     if not (okh and type(held) == 'table') then held = {} end
+    local okd, digs = pcall(function() return reqscript('ai-feat-dig_crew').diggers() end)      -- (0.115)
+    if not (okd and type(digs) == 'table') then digs = {} end
     local out = {}
     for _, u in ipairs(report_citizens(true)) do
         -- (0.104.168) a military office's holder takes a squad's leader seat:
@@ -562,7 +565,7 @@ local function candidates(code)
             local c = {id = u.id, skills = skills, offices = #codes, codes = codes,
                        soldier = u.military.squad_id >= 0,
                        child = dfhack.units.isChild(u) or dfhack.units.isBaby(u),
-                       mother = moms[u.id] or nil,
+                       mother = moms[u.id] or nil, digs = digs[u.id] or nil,
                        miserable = (okm and type(cat) == 'number' and cat <= 1) or nil}
             pcall(function() c.cursed = reqscript('ai-threats').were_cursed(u) or nil end)      -- (0.107.2 y2)
             if code == 'CHIEF_MEDICAL_DWARF' then

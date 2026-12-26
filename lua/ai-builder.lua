@@ -41,7 +41,7 @@ PARK_MAX = 6
 -- unfinished building projects" was the commonest refusal of paper_shop,
 -- mood_reserve and well). R1 g6's mood workshops pool (MOOD_SHOP_OPEN_MAX) is this pool.
 NEED_SLOTS = 3
-NEED_KINDS = {paper = true, mood = true, well = true, drink = true, meals = true}
+NEED_KINDS = {paper = true, mood = true, well = true, drink = true, meals = true, beds = true}     -- (0.115) beds: bedrooms while many have none
 MAX_LEVELS_BELOW = 15      -- how far below the staircase's bottom it may extend
 STAIR_SAMPLE_LEVELS = 12   -- z-levels sampled when looking for the main staircase
 STAIRS_TO_TRY = 5          -- staircases tried, most used first

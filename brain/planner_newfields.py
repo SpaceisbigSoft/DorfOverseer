@@ -69,3 +69,44 @@ def fields_soon(s: dict, memory, cfg: dict, now: int) -> bool | None:
     if not n or not isinstance(at, int):
         return None
     return 0 <= now - at < min(FIELD_DAYS_MOST, FIELD_DAYS * 2 ** min(n - 1, 5)) * TICKS_PER_DAY
+
+
+# --- hands and beds ---------------------------------------------------------------------------
+
+def _jobs(s: dict, kind: str) -> int:
+    return _n(_d(_d(s.get("jobs")).get("by_type")).get(kind))
+
+
+def picking_glut(s: dict, cfg: dict) -> bool:
+    """More plants marked for picking than the fort can want: they lie before every hand that comes free."""
+    return _jobs(s, "GatherPlants") > cfg["gather_jobs_max"]
+
+
+FRUIT_FOOD, FRUIT_FOOD_LOW = 20, 12       # food a head at which a young fort's fruit zone rests, and goes again
+
+
+def fruit_enough(s: dict, cfg: dict, paused: bool) -> bool | None:
+    """Has a young fort fruit enough, to eat and for its stills? (day 145: 159 fruits to pick for 10 hands, 22.8 food a
+    head and 28 plants to brew in store; a brew, a cistern's buckets and the furniture waited.) None: not a young fort."""
+    from planner_core_fort import food_per_dwarf
+    pop, sup = _n(_d(s.get("dwarves")).get("total")), _d(s.get("supplies"))
+    if not 0 < pop < cfg["young_fort"] or {"stocks", "supplies"} & set(_d(s.get("_errors"))) or "brewable_growths" not in sup:
+        return None
+    brew = _n(sup.get("brewable_growths")) + _n(sup.get("brewable_plants"))
+    return (food_per_dwarf(s) >= (FRUIT_FOOD_LOW if paused else FRUIT_FOOD)
+            and brew >= (pop / 3 if paused else pop))
+
+
+def many_bedless(s: dict) -> bool:
+    """A quarter of the fort (three at least) without a bedroom: their level is a need, and takes no ordinary slot.
+    (Day 117: 7 households without, and a shrine, a cistern, a smithy and two levels short of one box held every slot.)"""
+    h, pop = _d(s.get("homes")), _n(_d(s.get("dwarves")).get("total"))
+    if "error" in h or "homes" in _d(s.get("_errors")):
+        return False
+    for p in _l(_d(s.get("projects")).get("open")):
+        if isinstance(p, dict) and p.get("kind") == "bedrooms" and (
+                p.get("phase") != "furnish" or _n(_d(p.get("furnish")).get("days")) < 7):
+            return False                   # (its rooms are being given out: the count of the roomless follows)
+    # (households, and the grown without a room: the lower, a couple needs one room and an old count of one is no need)
+    lack = [_n(h[k]) for k in ("rooms_wanted", "adults_roomless") if k in h]
+    return bool(lack) and min(lack) - _n(h.get("free_bedrooms")) >= max(3, pop / 4)

@@ -588,7 +588,7 @@ function act_start_project(a)
     if a.need ~= nil then
         local kinds = reqscript('ai-builder').NEED_KINDS or {}
         if type(a.need) ~= 'string' or not kinds[a.need] then
-            return reject('need must be one of: paper, mood, well, drink, meals')
+            return reject('need must be one of: paper, mood, well, drink, meals, beds')
         end
         p.need = a.need
     end
