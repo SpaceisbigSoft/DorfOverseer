@@ -38,7 +38,7 @@ CONFIG = {
     "gear_guard_min_adults": 10,       # a standing guard from this many adults on...
     "gear_guard_soldiers": 2,          # ...of this many
     "gear_guard_keep_adults": 8,       # ...kept down to this many once it stands
-    "gear_guard_min_militarism": -50,  # ...none at this Militarism or lower
+    "gear_guard_min_militarism": -80,  # ...none at this Militarism or lower (0.115; -50: the Monastery, at -60, stood with no guard until 15 adults)
 }
 
 

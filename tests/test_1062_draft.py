@@ -152,7 +152,7 @@ def _():
     assert want(fort()) == 2 and want(fort(), None, OFF) == 0
     assert want(fort(adults=9)) == 0 and want(fort(adults=10)) == 2 and want(fort(adults=14)) == 2
     assert want(fort(adults=15)) == 3
-    assert want(fort(bars=0)) == 0 and want(fort(mil=-50)) == 0 and want(fort(mil=-49)) == 2
+    assert want(fort(bars=0)) == 0 and want(fort(mil=-80)) == 0 and want(fort(mil=-60)) == 2
     s = fort(bars=0)
     s["military"]["gear"]["spare_weapons"]["ITEM_WEAPON_AXE_BATTLE"] = 2
     assert want(s) == 2

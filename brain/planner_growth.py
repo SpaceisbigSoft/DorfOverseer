@@ -470,7 +470,8 @@ def piety_slot(s: dict, traits: dict, cfg: dict, memory, open_: list) -> str | N
         return None
     # (0.115) a young fort too: the lines below are its beds, hall, benches, food and drink. "Young" lasts until 40 meals a
     # dwarf lie in store: on the model the Monastery's first temple stood 72 days after the Garden fort's
-    if player_rules(s)["fort_goal"] == "maintain":
+    # (one: the further ones wait until the fort is grown)
+    if player_rules(s)["fort_goal"] == "maintain" or young_fort(s, cfg) and _d(_d(s.get("locations")).get("count")).get("TEMPLE"):
         return None
     if s.get("fps_low") or (memory is not None and _d(getattr(memory, "crisis", None)).get("why")):
         return None
