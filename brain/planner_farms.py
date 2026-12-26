@@ -12,7 +12,7 @@ from digest import _d, _l
 from planner_core import *  # noqa: F401,F403
 from planner_farms_supply import ban_due, brew_plants_low, farms_on, lift_factor, mode_rule
 
-__all__ = ["drink_short", "_crop_rules", "farm_plots_live", "crops_owned", "drink_known_short", "_farm_crops_rule", "_kitchen_rule", "_seed_reserve_rule", "_fishery_rule", "_dairy_rule", "_eggs_rule", "drink_below_target", "drink_crisis", "drink_target_per_dwarf", "crisis_brew_room", "brew_jobs_open", "farm_target", "thirsty_farm_extra", "_farm_rule", "drink_swap_wanted"]
+__all__ = ["drink_short", "_crop_rules", "farm_plots_live", "crops_owned", "drink_known_short", "_farm_crops_rule", "_kitchen_rule", "_seed_reserve_rule", "_fishery_rule", "_dairy_rule", "_eggs_rule", "drink_below_target", "drink_crisis", "drink_target_per_dwarf", "crisis_brew_room", "brew_jobs_open", "brews_unserved", "vessels_spoken_for", "farm_target", "thirsty_farm_extra", "_farm_rule", "drink_swap_wanted"]
 
 
 def drink_short(s: dict, cfg: dict) -> bool:
@@ -630,6 +630,33 @@ def brew_jobs_open(s: dict) -> int:
     empty barrel or pot, so a further brew order is sized by what is left."""
     return sum(max(0, int(o.get("amount_left") or 0)) for o in _l(s.get("orders"))
                if isinstance(o, dict) and o.get("by_ai") and o.get("recipe") in BREW_RECIPES)
+
+
+def brews_unserved(s: dict, cfg: dict) -> int:
+    """(0.113) Of brew_jobs_open, those that have no barrel yet. A brew at the still has taken its barrel, which the
+    report counts empty no more; taking the job off as well counted that barrel twice, and each brew under way
+    kept one empty barrel from the next order. An older bridge doesn't say: all of them."""
+    from planner_table import conf
+    held = _d(_d(s.get("farms_watch")).get("brew_holding"))
+    if not held or not conf(cfg, "farms_vessels_on"):
+        return brew_jobs_open(s)
+    n = 0
+    for o in _l(s.get("orders")):
+        if isinstance(o, dict) and o.get("by_ai") and o.get("recipe") in BREW_RECIPES:
+            has = held.get(str(o.get("id")))
+            n += max(0, int(o.get("amount_left") or 0) - (has if isinstance(has, int) else 0))
+    return n
+
+
+def vessels_spoken_for(s: dict, cfg: dict) -> str:
+    """(0.113) Barrels stand empty, but every one has its brew ordered: said so, not "there are none"."""
+    from planner_table import conf
+    sup = _d(s.get("supplies"))
+    n = int(sup.get("empty_barrels") or 0) + int(sup.get("empty_pots") or 0)
+    if n < 1 or not conf(cfg, "farms_vessels_on"):
+        return ""
+    return (f"each of the {n} empty barrels and pots has its brew ordered already ({brews_unserved(s, cfg)} brews wait "
+            "for one): more once the stills have filled them, or the containers ordered are made")
 
 
 def farm_target(s: dict, traits: dict, citizens: int, cfg: dict) -> int:

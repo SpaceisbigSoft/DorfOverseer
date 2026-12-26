@@ -743,10 +743,10 @@ def _booze_variety_rule(s: dict, memory, cfg: dict, proposals: list, notes: list
     # (0.105.26) the barrels the AI's open brew jobs and this cycle's brews
     # will fill are no room; and a fruit brew the drink rule asks for this
     # cycle is the variety (both passed select: 12 + 5 brews for 12 barrels)
-    from planner_farms import brew_jobs_open
+    from planner_farms import brews_unserved
     brewing = [p for p in proposals if isinstance(p.action, dict) and p.action.get("type") == "work_order"
                and p.action.get("recipe") in BREW_RECIPES]
-    room -= brew_jobs_open(s) + sum(int(p.action.get("amount") or 0) for p in brewing)
+    room -= brews_unserved(s, cfg) + sum(int(p.action.get("amount") or 0) for p in brewing)
     fruit_now = any(p.action.get("recipe") == "brew_drink_from_fruit" for p in brewing)
     if (growths >= cfg["booze_fruit_min"] and _has_shop(b, "Still") and room > 0 and not fruit_now
             and not queued(s, {"brew_drink_from_fruit"})):

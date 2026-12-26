@@ -283,6 +283,7 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
                 # (0.105.33) brewable_counts, of both kinds
                 plants, fruit = brewable_counts(s)
                 from planner_table import fruit_worth
+                from planner_farms import brews_unserved, vessels_spoken_for
                 fruit = fruit_worth(s, cfg, plants, fruit)      # (0.113) no order for a handful
                 # (0.99.3) one AI brew order per source at a time: the stills work
                 # through one, and the copies waiting their turn looked stuck, were
@@ -355,11 +356,13 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
                     # finish: two orders never want more barrels than there are (a brew
                     # job that finds none is cancelled, and the order looks stalled)
                     if isinstance(sup_.get("empty_barrels"), int):
-                        jobs = min(jobs, sup_["empty_barrels"] + int(sup_.get("empty_pots") or 0) - brew_jobs_open(s))
+                        jobs = min(jobs, sup_["empty_barrels"] + int(sup_.get("empty_pots") or 0) - brews_unserved(s, cfg))
                     if jobs < 1 and crisis_drink and kept_for_kitchen and have > 0:
                         notes.append(f"drink {drink} is below the crisis's target of {round(target)}, but the "
                                      f"{have} brewable plants are kept for the kitchen (at most "
                                      f"{cfg['crisis_plants_keep_per_dwarf']} a dwarf go to the crisis's extra brewing)")
+                    elif jobs < 1 and vessels_spoken_for(s, cfg):
+                        notes.append(f"drink {drink} is below the target of {round(target)}: {vessels_spoken_for(s, cfg)}")
                     elif jobs < 1:
                         notes.append(f"drink {drink} is below the target of {round(target)} but there are no empty "
                                      "barrels or pots to brew into (more are ordered with the containers)")

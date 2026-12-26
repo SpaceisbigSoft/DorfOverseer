@@ -554,7 +554,7 @@ def drink_lacks_containers(s: dict, citizens: int, cfg: dict, memory=None) -> bo
     if not isinstance(sup.get("empty_barrels"), int) or not drink_below_target(s, citizens, cfg, memory):
         return False
     from planner_table import unclaimed
-    free = unclaimed(s, cfg, sup["empty_barrels"] + int(sup.get("empty_pots") or 0)) - brew_jobs_open(s)
+    free = unclaimed(s, cfg, sup["empty_barrels"] + int(sup.get("empty_pots") or 0)) - brews_unserved(s, cfg)
     return free < cfg["drink_containers_low"]
 
 

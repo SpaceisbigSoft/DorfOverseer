@@ -339,7 +339,7 @@ def brew_rule(s, ctx, proposals, notes) -> None:
 def containers_rule(s, ctx, proposals, notes) -> None:
     """Empty barrels and pots for the brews to come: the gap to the drink target that the
     plants in store can fill, beyond what the open brew orders will take."""
-    from planner_farms import brew_jobs_open, drink_target_per_dwarf
+    from planner_farms import brew_jobs_open, brews_unserved, drink_target_per_dwarf
     from planner_industry import CONTAINER_RECIPES, _dry_containers
     pd, sup, st = drink_pd(s), _d(s.get("supplies")), _d(s.get("stocks"))
     if not farms_on(ctx.cfg) or pd is None or "supplies" in _d(s.get("_errors")) or not isinstance(sup.get("empty_barrels"), int):
@@ -353,7 +353,7 @@ def containers_rule(s, ctx, proposals, notes) -> None:
     free = sup["empty_barrels"] + int(sup.get("empty_pots") or 0)
     reach = _num_at(s.get("farms_watch"), "barrels_free")           # (0.111) those a brewer can get at
     from planner_table import unclaimed                             # (0.112) ... and no pile has claimed
-    free = unclaimed(s, cfg, free if reach is None else min(free, int(reach))) - opened
+    free = unclaimed(s, cfg, free if reach is None else min(free, int(reach))) - brews_unserved(s, cfg)
     short = more - max(0, free) - queued(s, CONTAINER_RECIPES)
     if more <= 0 or short < 5:
         return

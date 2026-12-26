@@ -6,6 +6,9 @@
       take 234-378 barrels, and 254 barrels: about one claimed empty a pile, and none for the stills. So the claimed
       ones (farms_watch.barrels_held) are no room for a brew, and DF's own "reserved barrels" (nobody ever set it)
       keeps some from the piles, twice as many while drink is thin. Barrels are made for the lack only while few stand empty in all.
+  farms_vessels_on    (0.113) A brew at the still has its barrel: not taken off the empty ones a second time; and the
+      note says "none" only when none stands empty (46 of 52 such notes in A, B, C, F came with barrels free or a count
+      not shown, most of them right after a brew order had been given for the last of them).
   farms_flour_on      Flour by the fort's size, not ten plants an order; and bags for it (fort A: 0 to 4 empty bags in
       six years, 379 plants to mill, flour orders of 1 or 2).
   farms_winter_on     Meals at their target and ten brewable plants a dwarf in store: autumn's larger target cooks no
@@ -32,6 +35,7 @@ DEFAULTS = {
     "farms_barrels_keep_pd": 0.1,      # empty barrels a dwarf the piles leave alone...
     "farms_barrels_keep_max": 10,      # ...at most (2 at least)
     "farms_barrels_most_pd": 0.3,      # as many empty, claimed or not (and 10): more of them would not help
+    "farms_vessels_on": True,
     "farms_flour_on": True,
     "farms_winter_on": True,
     "farms_winter_pd": 10,             # brewable plants a dwarf in store
