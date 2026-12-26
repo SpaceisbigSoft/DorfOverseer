@@ -90,7 +90,9 @@ function GAME.gate_of(e)
     local booked, mine = g.GATES.closed ~= nil and g.GATES.closed[e.id] == true, type(g.GATES.mine) == 'table' and g.GATES.mine or {}
     local function piece(p)
         local b = not p.well_shaft and df.building.find(p.id)
-        if not b or not g.piece_shut(p, b) then return 'open' end
+        local shut = b and g.piece_shut(p, b)
+        if not b or shut == false then return 'open' end
+        if shut == nil then return 'held' end                                -- (not read: never taken as a way out)
         local ours = mine[p.id] or booked and g.ai_piece(e, p)
         return ours and (p.kind ~= 'bridge' or p.lever_id) and 'shut' or 'held'
     end
