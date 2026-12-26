@@ -580,7 +580,7 @@ function cells_for(d)
 end
 
 -- somebody else on his tile (anyone, a beast too)
-local function company_in(u)
+function company_in(u)
     for _, o in ipairs(df.global.world.units.active) do
         if o.id ~= u.id and o.pos.x == u.pos.x and o.pos.y == u.pos.y and o.pos.z == u.pos.z and not dfhack.units.isDead(o) then return o end
     end

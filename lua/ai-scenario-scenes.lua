@@ -164,21 +164,26 @@ local function shut_out(a, dry, T)
     local list, ids = gate_list(T, G)
     if not list then return reject(ids .. ': nobody can be shut out') end
     -- those inside, by squad: the smallest that has enough gives the two; somebody else must be left inside to come out
-    local by, all = {}, 0
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        local sq = u.military.squad_id
-        if sq ~= -1 and dfhack.units.isAdult(u) and not u.flags1.has_mood and T.outside(u.pos) == false and T.group(u.pos) == T.interior_group() then
-            by[sq] = by[sq] or {}
-            table.insert(by[sq], u)
-            all = all + 1
+    local function chosen()
+        local by, all, may, unread = {}, 0, T.may_go_out()
+        if not may then return nil, unread end
+        for _, u in ipairs(dfhack.units.getCitizens(true)) do
+            local sq = u.military.squad_id
+            if sq ~= -1 and may(u) then
+                by[sq] = by[sq] or {}
+                table.insert(by[sq], u)
+                all = all + 1
+            end
         end
+        local pick
+        for sq, us in pairs(by) do
+            if #us >= k and (not pick or #us < #by[pick] or #us == #by[pick] and sq < pick) then pick = sq end
+        end
+        if not pick or all - k < 3 then return nil, ('%d soldier(s) inside: %d of one squad and three more are wanted'):format(all, k) end
+        return {table.unpack(by[pick], 1, k)}
     end
-    local pick
-    for sq, us in pairs(by) do
-        if #us >= k and (not pick or #us < #by[pick] or #us == #by[pick] and sq < pick) then pick = sq end
-    end
-    if not pick or all - k < 3 then return reject(('%d soldier(s) inside: %d of one squad and three more are wanted'):format(all, k)) end
-    local men = {table.unpack(by[pick], 1, k)}
+    local men, few = chosen()
+    if not men then return reject(few) end
     local spot, no = T.surface_spot()
     if not spot then return reject(no) end
     local foe_at = ring_spot(spot, FOE_MIN, FOE_MAX, T, true)
@@ -191,20 +196,23 @@ local function shut_out(a, dry, T)
     -- (0.115: in the tick every gate stands shut, and those are the fort's own from then on: lua/ai-scenario-people.lua)
     local got, bad = T.hold_shut(G, list, function(now_)
     if now_ then ids = {}; for _, e in ipairs(now_) do table.insert(ids, e.id) end end
-    for _, u in ipairs(men) do if not living({u.id})[1] then return reject('one of the two is gone') end end
+    -- (0.115 review: chosen anew in this tick: since the asking one may lie wounded, have left the squad or gone out)
+    local again, why_not = chosen()
+    if not again then return reject(why_not) end
+    men, mids, tiles = again, {}, reqscript('ai-spawn').spawn_tiles(spot, 3)
+    if #tiles < k then return reject('no room outside for them') end
+    for _, u in ipairs(men) do table.insert(mids, u.id) end
     for i, u in ipairs(men) do
         T.drop_job(u)
         local t = tiles[i]
         if not try(dfhack.units.teleport, u, xyz2pos(t.x, t.y, t.z)) or T.outside(u.pos) ~= true then
-            T.open_all_of(G, list)
-            return {ok = false, error = T.plain_name(u) .. ' could not be put outside'}
+            return {ok = false, error = T.plain_name(u) .. ' could not be put outside'}      -- (the hold lets go of the gates)
         end
     end
     pcall(G.gates_persist)
     local r = T.goblins({count = n, spot = foe_at}, false)
     if not r.ok then
-        T.open_all_of(G, list)
-        r.rejected = nil                                         -- (two are out: not asked again)
+        r.rejected = nil                                         -- (two are out: not asked again; the hold lets go of the gates)
         return r
     end
     local foes = r.units
@@ -470,10 +478,10 @@ local function vanish(u) reqscript('exterminate').killUnit(u, reqscript('extermi
 -- (own people cut off) those in no box who do not stand in the walk area of most of them, the sky's own aside
 local function cut(box, T)
     local by, most, n = {}, nil, 0
-    local rows = {}
+    local rows, kept = {}, try(T.kept_now) or {}            -- (0.115 review: one in a cell is no one cut off: a walled-in vampire was, for good)
     for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
         local p = at(u)
-        if not (box and in_box(box, p)) then
+        if not kept[u.id] and not (box and in_box(box, p)) then
             local g = T.group(p)
             if g and g > 0 then
                 by[g] = (by[g] or 0) + 1
@@ -544,11 +552,11 @@ local function nearest(p, folk)
     for _, c in ipairs(folk) do d = math.min(d, dist(p, c)) end
     return d
 end
-local function out_of(box)
-    local folk = {}
+local function out_of(box, T)
+    local folk, kept = {}, try(T.kept_now) or {}
     for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
         local p = at(u)
-        if not in_box(box, p) then table.insert(folk, p) end
+        if not kept[u.id] and not in_box(box, p) then table.insert(folk, p) end
     end
     return folk
 end
@@ -577,7 +585,7 @@ end
 local function beast_now(run, s)
     local foe = living({run.beast})[1]
     if foe or s.beasts >= BEASTS_MAX then return foe end
-    local p = spot_for(run, s, out_of(run.box))
+    local p = spot_for(run, s, out_of(run.box, run.T))
     local r = p and run.T.put_beast(run.race, p, {}) or {error = 'no place for it'}
     if not r.ok then error('no other beast could be set down: ' .. tostring(r.error)) end
     run.beast, s.beasts = r.units[1], s.beasts + 1
@@ -605,13 +613,15 @@ local function press_spot(run, folk)
 end
 local function press(run, s, foe, folk, dt)
     local d = dist(at(foe), run.mouth)
-    if s.pressed_at and d >= PRESS_MIN and d <= run.close and not in_box(run.box, at(foe)) then
+    local close = s.pressed_at and d >= PRESS_MIN and d <= run.close and not in_box(run.box, at(foe))
+    if close then
         s.near_ticks = (s.near_ticks or 0) + dt
         if nearest(at(foe), folk) >= OFF_MIN then return true end
     end
     local q = press_spot(run, folk)
     if not q or not dfhack.units.teleport(foe, xyz2pos(q.x, q.y, q.z)) then
-        s.waited = math.min(WAIT_MAX, (s.waited or 0) + dt)
+        -- (0.115 review: not while it was close enough, nor with all who hide in: the bridge had its reason then)
+        if not close and not (s.inside and s.hiders and s.inside >= s.hiders) then s.waited = math.min(WAIT_MAX, (s.waited or 0) + dt) end
         return false
     end
     s.pressed_at, s.pressed = s.pressed_at or now(), (s.pressed or 0) + 1
@@ -619,7 +629,7 @@ local function press(run, s, foe, folk, dt)
 end
 local function keep_off(run, s, foe, dt)
     if try(function() return #foe.body.wounds > 0 end) then try(function() reqscript('full-heal').heal(foe, false) end) end
-    local p, folk = at(foe), out_of(run.box)
+    local p, folk = at(foe), out_of(run.box, run.T)
     if s.inside_at and not s.up_at and now() - s.inside_at >= PRESS and press(run, s, foe, folk, dt) then return end
     local near = nearest(p, folk)
     local strayed = s.inside_at and (run.T.outside(p) == true or try(run.T.gates().inside_fort, p) == false or not s.up and dist(p, run.mouth) < FAR_MIN)
@@ -1018,8 +1028,9 @@ local function sites(a, _dry, T)
         ask(nil, {n = math.max(20, n + 10)})
     elseif type(a.at) == 'string' then ask(a.at, {})
     else
-        out.ways = {}
+        out.ways, out.ungated = {}, 0
         for _, e in ipairs(G.GATES.entrances or {}) do
+            if e.kind ~= 'cavern' and (e.sealed == false or #(e.equipment or {}) == 0) then out.ungated = out.ungated + 1 end      -- (its gate may yet be built)
             if e.kind ~= 'cavern' and e.sealed ~= false and #(e.equipment or {}) > 0 then
                 local ai = not e.deep_road
                 for _, l in ipairs({e.equipment, e.outer or {}}) do for _, g in ipairs(l) do ai = ai and g.kind ~= 'bridge' end end

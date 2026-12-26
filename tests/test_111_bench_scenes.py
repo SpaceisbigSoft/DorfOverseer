@@ -128,7 +128,7 @@ def _():
     tr.update({**base, "tick": 300, "staged": [{"id": 1, "found": True, "dead": False, "active": True, "citizen": True, "held": True, "reach": True}]})
     assert tr.over == {1: "held"}
     kinds = {**SD.KINDS}
-    assert kinds["vampire"](tr, sc["rule"], False) is None and kinds["vampire"](tr, sc["rule"], True)[0] == "pass"
+    assert kinds["vampire"](tr, sc["rule"], False) is None and kinds["vampire"](tr, sc["rule"], True)[0] == "fail"      # (0.115: a sentence ends)
     th = SD.SCENARIOS["thief"]
     tr = SD.Track(th, {"units": [900]}, base)
     tr.fates([{"id": 2, "found": False, "away": True}])
@@ -337,6 +337,7 @@ return function(W, src)
   T.shut_all = function(_, l) for _, r in ipairs(W.rows) do r.shut = true end end
   T.hold_shut = function(_, l, act) T.shut_all(_, l) return act() end
   T.hold_result = function() end
+  T.may_go_out = function() return function(u) return not (X.unfit and X.unfit[u.id]) and T.outside(u.pos) == false and T.group(u.pos) == T.interior_group() end end
   T.holding = function() return false end
   T.open_all_of = function(_, l) for _, r in ipairs(W.rows) do r.shut = false end end
   T.near_spot = function() return {x = 60, y = 5, z = 10} end

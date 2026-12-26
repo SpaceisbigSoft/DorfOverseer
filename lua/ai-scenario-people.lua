@@ -205,6 +205,7 @@ end
 -- tried again HOLD_REST ticks later. (Not the other way, let_in told to rest: the thing judged would be switched off.)
 HOLD_BEAT, HOLD_PULL, HOLD_ASK, HOLD_REST = 10, 75, 1500, 600
 HOLD, REST = HOLD or nil, REST or nil
+HOLD_MAX = 2400                 -- (0.115 review) so long at most from its first pull, however often it is asked for: a bridge never free
 local entrances, open_all_of, gates = SCENARIO_LOCALS.entrances, SCENARIO_LOCALS.open_all_of, SCENARIO_LOCALS.gates
 local function ticks() return reqscript('ai-util').abs_tick() end
 -- this way in as the AI's map has it now: a new look at the map makes new rows and may number them anew (the depot's hatch was 2,
@@ -230,14 +231,20 @@ end
 local function opening(G, e, shut) return moves(e, 'lowering') or shut ~= false and (G.GATES.opening or {})[e.id] == true end
 -- what the scene shut is opened again: DF takes no signal while a bridge moves, so each is told again till it was once seen open
 -- (then it is the fort's own), BACK_TRIES times; a danger about ends it: the gates are the fort's own to hold shut
+-- (0.115 review) no opening with a danger about, the first neither; BACK: under way, and no new hold begins till it is over
 BACK_TRIES = 12
+BACK = BACK or nil
+local function giving_back(t) return BACK ~= nil and t >= BACK and t - BACK <= 2 * HOLD_PULL end
 local function give_back(G, list, tries)
-    if #list == 0 then return end
+    BACK = nil
+    if #list == 0 or danger_about(false) then pcall(G.gates_persist) return end
+    BACK = ticks()
     open_all_of(G, list)
     dfhack.timeout(HOLD_PULL, 'ticks', function()
-        if dfhack.isMapLoaded() ~= true or danger_about(false) then return end
+        if dfhack.isMapLoaded() ~= true then return end
         local left = {}
-        for _, e in ipairs(list) do
+        for _, old in ipairs(list) do
+            local e = current(G, old) or old
             local shut = false
             for _, l in ipairs({e.equipment or {}, e.outer or {}}) do
                 for _, g in ipairs(l) do
@@ -247,7 +254,7 @@ local function give_back(G, list, tries)
             end
             if shut then left[#left + 1] = e end
         end
-        if (tries or 1) < BACK_TRIES then give_back(G, left, (tries or 1) + 1) end
+        if (tries or 1) < BACK_TRIES then give_back(G, left, (tries or 1) + 1) else BACK = nil end
     end)
 end
 -- (its own look seen lately: timers end with the map, and one kept over a load would hold nothing)
@@ -282,7 +289,7 @@ local function hold_look(G, h, early)
     if all then
         local ok, r = pcall(h.act, list)
         if not ok then r = {ok = false, error = tostring(r):sub(1, 300)} end
-        if not r.ok then let_go() end
+        if not r.ok then let_go(r.error) end
         if early then
             pcall(record, h.q, r)
             r.early = true
@@ -290,6 +297,9 @@ local function hold_look(G, h, early)
         HOLD, h.done, h.done_at = h, r, t
         pcall(G.gates_persist)
         return true
+    end
+    if t < h.began or t - h.began > HOLD_MAX then
+        return let_go(('entrance %s did not shut in %d ticks: the gates were let go, nobody was put out'):format(tostring(h.open and h.open.id), HOLD_MAX))
     end
     if not h.pulled or t - h.pulled >= HOLD_PULL then
         h.pulled = t
@@ -312,11 +322,12 @@ end
 function hold_shut(G, list, act)
     local t = ticks()
     if resting(t) then return nil, REST.why end
+    if not holding() and giving_back(t) then return nil, 'the gates of the last try are still being opened again' end
     if not holding() then
         local was = {}
         for _, r in ipairs(entrances() or {}) do was[r.id] = r.shut end
         for _, e in ipairs(list) do if opening(G, e, was[e.id]) then return nil, ('entrance %s is being opened by the fort'):format(tostring(e.id)) end end
-        local h = {q = ASKED or {}, list = list, act = act, asked = t, beat = t, seen = {}, opened = {}}
+        local h = {q = ASKED or {}, list = list, act = act, began = t, asked = t, beat = t, seen = {}, opened = {}}
         for _, r in ipairs(entrances() or {}) do
             for _, e in ipairs(list) do if e.id == r.id and r.shut == false then table.insert(h.opened, e) end end
         end
@@ -341,6 +352,43 @@ function hold_shut(G, list, act)
     end
     HOLD.asked = t
     return nil, ('entrance %s did not shut yet (it takes some ticks, or somebody is on it): nobody was put out'):format(tostring(HOLD.open and HOLD.open.id))
+end
+
+-- {[unit id] = true}: kept in a cell now, or walled in for good; an error when not read
+function kept_now()
+    local W, out = reqscript('ai-feat-weres'), {}
+    for id in pairs(W.kept_ids()) do out[id] = true end
+    for uid in pairs(W.load_state().inside) do out[tonumber(uid)] = true end
+    return out
+end
+
+-- (0.115 review) WHO MAY BE PUT OUTSIDE, asked again in the tick it is done: DF's own list of citizens has the walled-in vampire
+-- in it too, and a teleport takes him through his wall. Never one kept in a cell or known for a bloodsucker or a werebeast, a
+-- child, a mother with a baby in her arms, a patient, one mad or in a mood; one inside only from the fort's own walk area (a
+-- locked room is another). -> f(unit, already_out) or nil and why: who is kept could not be read
+CARE = {'rq_diagnosis', 'rq_immobilize', 'rq_dressing', 'rq_cleaning', 'rq_surgery', 'rq_suture', 'rq_setting', 'rq_traction', 'should_not_move'}
+function may_go_out()
+    local ok, kept = pcall(kept_now)
+    if not ok then return nil, 'who is kept in a cell could not be read: nobody is put out' end
+    local ig = interior_group()
+    if not ig or ig <= 0 then return nil, 'the fort\'s own walk area could not be read: nobody is put out' end
+    local mothers = {}
+    for _, b in ipairs(dfhack.units.getCitizens(true, true)) do
+        if try(dfhack.units.isBaby, b) == true then mothers[try(function() return b.relationship_ids.Mother end) or -1] = true end
+    end
+    return function(u, out)
+        local fit, yes = pcall(function()
+            if kept[u.id] or mothers[u.id] or not dfhack.units.isAdult(u) or dfhack.units.isBloodsucker(u) or were_cursed(u) ~= false
+                    or u.flags1.has_mood or u.flags1.caged or u.flags1.chained or not dfhack.units.isSane(u) or u.counters.unconscious > 0 then return false end
+            local j = u.job.current_job
+            if j and try(function() return df.job_type[j.job_type] end) == 'Rest' then return false end
+            if u.health and u.health.flags.needs_healthcare then      -- (alone it is set for every infected one walking about)
+                for _, f in ipairs(CARE) do if u.health.flags[f] then return false end end
+            end
+            return outside(u.pos) == (out == true) and (out == true or group(u.pos) == ig)
+        end)
+        return fit and yes == true
+    end
 end
 
 -- citizens put outside, and every surface gate shut behind them
@@ -375,11 +423,12 @@ local function strand(a, dry)
     if not pos then return reject(why) end
     local function chosen()
         local pick, tiles = {}, reqscript('ai-spawn').spawn_tiles(pos, 3)
+        local may, unread = may_go_out()
+        if not may then return nil, reject(unread) end
         -- (0.106.2) those inside first; in a small fort at work outside, those out already too
         for _, out in ipairs({false, true}) do
             for _, u in ipairs(dfhack.units.getCitizens(true)) do
-                if #pick < n and dfhack.units.isAdult(u) and u.military.squad_id == -1 and not u.flags1.has_mood
-                        and not u.flags1.caged and not u.flags1.chained and outside(u.pos) == out then
+                if #pick < n and u.military.squad_id == -1 and may(u, out) then
                     table.insert(pick, u)
                 end
             end

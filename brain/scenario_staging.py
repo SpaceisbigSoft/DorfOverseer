@@ -78,6 +78,10 @@ class Check:
             if kind == "refuge":
                 return self.row_says(kind, None, rows(r, "rows"))
             got["all"] = {w["at"]: w.get("ai") is True for w in rows(r, "ways")}
+            got["ungated"] = r.get("ungated")
+        if not got["all"]:                       # (gates are built in the days between: asked again, and played after the others)
+            del got["all"]
+            return "refused", "the fort has no gated way in from the surface yet"
         for at in got["all"]:
             if at in got["no"]:
                 continue
@@ -87,9 +91,10 @@ class Check:
             if r.get("stands"):                      # (built while it was asked)
                 return "can", "one stands already"
             return self.row_says(kind, at, rows(r, "rows"))
-        if not got["no"]:
-            return "never", "the fort has no gated way in from the surface"
-        return "never", "; ".join(f"at {at}: {why}" for at, why in got["no"].items())
+        words_ = "; ".join(f"at {at}: {why}" for at, why in got["no"].items())
+        if got["ungated"] not in (0, None):      # (a way in with no gate yet may be the place)
+            return "refused", f"{words_}; {got['ungated']} way(s) in have no gate that shuts yet"
+        return "never", words_
 
     def row_says(self, kind: str, at: str | None, found: list) -> tuple[str, str]:
         row = found[0] if found else {}
