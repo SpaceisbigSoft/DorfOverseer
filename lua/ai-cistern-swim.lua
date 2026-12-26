@@ -136,9 +136,11 @@ function danger(p, shut)
         local d = math.max(math.abs(x - p.water.x), math.abs(y - p.water.y), math.abs(z - z0))
         local need, more = GAME.reach(u)
         if shut then need = need + more end
-        if d <= need and (not best or d < best.d) then
-            local G, k, here = S().GAME, key(x, y, z), false
-            for _, c in ipairs(p.tunnel_path or {}) do if key(c.x, c.y, z0) == k then here = true end end
+        local G, k, here = S().GAME, key(x, y, z), false
+        -- in the tunnel already: it counts however long that is (53-66 tiles are known), by its way to the gate
+        for _, c in ipairs(p.tunnel_path or {}) do if key(c.x, c.y, z0) == k then here = true end end
+        if here then d = math.max(math.abs(x - p.floodgate.x), math.abs(y - p.floodgate.y)) end
+        if (here or d <= need) and (not best or d < best.d) then
             if not here then
                 w = w or water(p, GAME.now())
                 local g = G.group(x, y, z)
@@ -202,7 +204,12 @@ function look()
     if gate.closed and not gate.moving and not d.swim then return false end
     if gate.moving or GAME.halted() then return true end
     if not m.on and not d.swim then return false end
-    local hit = danger(p, gate.closed)
+    local okd, hit = pcall(danger, p, gate.closed)
+    if not okd then                      -- not to be read: nothing new is shut for it, and what is shut still opens in its time
+        WATCH.unread, WATCH.seen = tostring(hit):sub(1, 160), now
+        if not gate.closed then return true end
+        hit = nil
+    else WATCH.unread = nil end
     if hit then WATCH.seen = now end
     local seen = WATCH.seen
     if not seen or seen > now then seen = now; WATCH.seen = now end
@@ -258,9 +265,14 @@ end
 
 -- == What the step and the report ask ==
 
+-- (no longer than the look itself may keep it, and a day: a look that fails or cannot pull must not leave the gate shut
+-- for good. Then the cistern's own rules open it)
 function held(d)
     local s = type(d) == 'table' and d.swim
-    return type(s) == 'table' and ('its floodgate is shut while %s swims in its water'):format(tostring(s.name)) or nil
+    if type(s) ~= 'table' then return nil end
+    local m, for_ = mode(), GAME.now() - (tonumber(s.at) or 0)
+    if m.dry or for_ < 0 or not m.hold and for_ >= CAP + 1200 then return nil end
+    return ('its floodgate is shut while %s swims in its water'):format(tostring(s.name))
 end
 
 function plug_waits(p)
@@ -272,7 +284,7 @@ end
 
 function status(d)
     local m = mode()
-    local out = {on = m.on, hold = m.hold, dry = m.dry, rest = d.swim_rest or nil, error = WATCH.error}
+    local out = {on = m.on, hold = m.hold, dry = m.dry, rest = d.swim_rest or nil, error = WATCH.error or WATCH.unread}
     if d.swim then out.held, out.days = held(d), math.max(0, (GAME.now() - d.swim.at) // 1200) end
     return out
 end

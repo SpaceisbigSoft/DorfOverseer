@@ -11,7 +11,7 @@
 -- A water of the fort's own (a cistern, a moat with nothing behind it) leads nowhere and is left out.
 --
 --   note(list, k, x, y, z, t, at)   explore's: beside the inside tile k lies t, which nobody walks
---   survey(list, T, unkey, key)     {n, list = {{x, y, z, kind, to, n}}, cut}: one row for each water and kind
+--   survey(list, T, unkey, key)     {n, list = {{x, y, z, kind, to, n}}, cut, error}: one row for each water and kind
 --@ module = true
 
 DEEP, FULL = 4, 7
@@ -33,7 +33,7 @@ function note(list, k, x, y, z, t, at)
 end
 
 function survey(list, T, unkey, key)
-    local body, rows, out, tiles = {}, {}, {n = 0, list = {}}, 0
+    local body, rows, out, tiles = {}, {}, {n = 0, list = {}, error = list.error}, 0
     -- the whole water of a tile: {to = 'the open' | 'a cavern' | nil}
     local function follow(x0, y0, z0)
         local b, q, head = {}, {{x0, y0, z0}}, 1

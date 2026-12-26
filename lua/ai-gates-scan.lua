@@ -247,7 +247,10 @@ function explore(starts, blocked)
         if not nt or not nt.walk or nt.hidden or nt.special or treetop(nt) then
             if wet and nt and not nt.walk and nt.shape ~= 'WALL' and not nt.special then    -- (0.116) nobody walks there: swims?
                 local x, y, z = unkey(k)
-                if nz == z then wet.note(wets, k, nx, ny, nz, nt, T) end
+                if nz == z then      -- (only told: its failing never costs the scan)
+                    local okn, err = pcall(wet.note, wets, k, nx, ny, nz, nt, T)
+                    if not okn then wet, wets.error = nil, tostring(err):sub(1, 160) end
+                end
             end
             return
         end
