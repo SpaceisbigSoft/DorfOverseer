@@ -505,8 +505,8 @@ function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard, glas
     -- the next (C, 24 Dec: 14 candidates, one asked for, the first the last farmer: "1 tried", nobody added)
     local pick = tools_kept and draft_order or pick_soldiers
     local queue = pick(cands, #cands, avoid, okr and shoots or nil)
+    if glass then queue = reqscript('ai-glass-draft').first(queue) end      -- (among those free to go: a kept trade's man still comes last)
     for _, c in ipairs(#second > 0 and pick(second, #second, avoid, okr and shoots or nil) or {}) do table.insert(queue, c) end
-    if glass then queue = reqscript('ai-glass-draft').first(queue) end
     for _, c in ipairs(queue) do
         if #added >= count then break end
         tried = tried + 1

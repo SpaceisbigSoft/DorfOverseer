@@ -28,7 +28,7 @@ import ruler_purse
 CALL = ruler_call               # the tests put a fake here
 COMMAND = None                  # the tests' own child program (ruler_call.start(command=...))
 POLL_S = 0.25
-HARD_CAP, WINDOW_H = 150_000, 20      # (0.117) what the owner allowed (25 Dec): tokens, in any so many hours; config.json can only ask for less
+HARD_CAP, WINDOW_H, SHARE = 150_000, 20, 0.9      # (0.117) what the owner allowed (25 Dec): tokens, in any so many hours; config.json can only ask for less
 SHARED = "ruler-forts.json"     # beside the purse: {"day", "fort", "seen": {fort: s}, "charters": {fort: {...}}}
 ALIVE_S = 3600                  # a fort that hasn't looked in this long doesn't hold the spotlight
 FORGET_S = 14 * 86400
@@ -75,9 +75,11 @@ def _least(v, least, default=None):
     return max(v, least) if good else least if default is None else default
 
 
-def purse_cfg(cfg) -> dict:
+def purse_cfg(cfg, real: bool | None = None) -> dict:
     """The purse's settings: the PC's cap (0 there means "no cap" to the others; the ruler always
-    has one) and what the other AI callers used today."""
+    has one) and what the other AI callers used today. real: the call costs tokens (None: by the settings);
+    then the twenty hours hold with `ruler_hard_cap_on` off too: with it off a night over midnight had two days' worth."""
+    real = _real(cfg) if real is None else real
     import tokens
     from dfhack import read_config
     cap = tokens.pc_cap_from(read_config()) or tokens.PC_CAP_DEFAULT
@@ -91,11 +93,13 @@ def purse_cfg(cfg) -> dict:
     flight, least = cfg.get("ruler_flight_s"), ruler_call.timeout_s(cfg) + 120
     flight = max(flight, least) if type(flight) in (int, float) and 0 < flight < float("inf") else max(600, least)
     return {"pc_token_cap": cap, "used_elsewhere": max(0, used - own) if type(used) is int else 0,
-            "ruler_day_share": cfg.get("ruler_day_share"), "ruler_flight_s": flight,
+            # (0.117: a tenth is left for a last call dearer than reckoned, whatever config.json says)
+            "ruler_day_share": min(share, SHARE) if type(share := cfg.get("ruler_day_share")) in (int, float) and 0 <= share <= 1 else SHARE,
+            "ruler_flight_s": flight,
             # (0.111) the cap holds for a night too, midnight or not, and for what a call really costs
             # (0.117: twenty hours and once the estimate at least, whatever config.json says)
             **({"ruler_window_h": _least(cfg.get("ruler_window_h"), WINDOW_H), "ruler_margin": _least(cfg.get("ruler_margin"), 1, 3)}
-               if cfg.get("ruler_hard_cap_on") is True else {})}
+               if cfg.get("ruler_hard_cap_on") is True or real else {})}
 
 
 class Job:

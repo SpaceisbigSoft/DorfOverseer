@@ -118,8 +118,8 @@ function weather_keep_in(on, dry_run, txt)
             if out_t then d.out[id] = nil end
             local mine, other = wk_burrows(u, b.id)
             -- (0.105.97) and never a held killer: a second burrow lets them out of their cell
-            if mine or other or wk_soldier(u) or killer_held(u) then
-                skipped = skipped + 1        -- the player's own member, another burrow's, a soldier
+            if mine or other or wk_soldier(u) or killer_held(u) or rec_dry(u) then      -- (0.117) nor a thirsty one: his day out may be over before he drank
+                skipped = skipped + 1        -- the player's own member, another burrow's, a soldier, one who must drink or eat first
             elseif dry_run then
                 added = added + 1
             elseif pcall(dfhack.burrows.setAssignedUnit, b, u, true) then

@@ -208,7 +208,7 @@ function report()
     local okk, kept = pcall(kept_trades)
     for id, t in pairs(okk and kept or {}) do table.insert(out.kept, {id = id, trade = t}) end
     table.sort(out.kept, function(a, b) return a.id < b.id end)
-    local rooms = {}
+    local rooms, glass = {}, glass_kept()
     for kind, list in pairs({barracks = M.barracks_report(), range = M.ranges_report()}) do
         for _, z in ipairs(list) do
             local b = df.building.find(z.id)
@@ -224,7 +224,7 @@ function report()
         if sq then
             local men, away = members(sq)
             local vets = 0
-            for _, m in ipairs(men) do if veteran(m.u) then vets = vets + 1 end end
+            for _, m in ipairs(men) do if veteran(m.u) or glass[m.u.id] then vets = vets + 1 end end
             local row = {id = sid, office = office_of(sq), here = #men, away = away > 0 and away or nil,
                          mission = on_mission(sq) or nil, vets = vets, arms = arms_of(men), walks = {}, no_walk = {}}
             for _, r in ipairs(#men > 0 and rooms or {}) do
@@ -244,6 +244,12 @@ function veteran(u)
     local M = mil()
     for _, k in ipairs(M.MELEE_SKILLS) do if level(u, k) >= M.SKILL_FLOOR then return true end end
     return level(u, 'CROSSBOW') >= M.SHOT_FLOOR
+end
+
+-- (0.117) the glassmakers drafted before a mood takes them (ai-glass-draft): with the veterans, or they stay where they are
+function glass_kept()
+    local ok, k = pcall(function() return reqscript('ai-glass-draft').kept() end)
+    return ok and type(k) == 'table' and k or {}
 end
 
 local function no(why) return {ok = false, rejected = true, error = why} end
@@ -283,8 +289,8 @@ function disband(a, txt)
     local men, away = members(sq)
     if away > 0 then return no('some of the squad are away') end
     if #men == 0 then return no('nobody is in it') end
-    local vets = {}
-    for _, m in ipairs(men) do if a.join == true or veteran(m.u) then vets[m.u.id] = true end end
+    local vets, glass = {}, glass_kept()
+    for _, m in ipairs(men) do if a.join == true or veteran(m.u) or glass[m.u.id] then vets[m.u.id] = true end end
     -- the open places for the veterans, never a leader's
     local places = {}
     for _, to in ipairs(type(a.into) == 'table' and a.into or {}) do
@@ -315,7 +321,7 @@ function disband(a, txt)
         local name = (txt or tostring)(dfhack.units.getReadableName(u))
         local to = vets[u.id] and table.remove(places, 1) or nil
         -- (r3) a veteran neither squad would have back went home too: then one fewer of the others
-        local gone = (to or not most or #home < most) and (a.dry_run or dfhack.military.removeFromSquad(u.id))
+        local gone = (to or not glass[u.id] and (not most or #home < most)) and (a.dry_run or dfhack.military.removeFromSquad(u.id))
         if not gone then kept = kept + 1
         elseif to and (a.dry_run or dfhack.military.addToSquad(u.id, to.sid, to.at)) then
             table.insert(moved, {unit_id = u.id, squad_id = to.sid, name = name})

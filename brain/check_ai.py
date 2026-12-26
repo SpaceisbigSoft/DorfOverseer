@@ -74,7 +74,7 @@ def _booked(cfg: dict, call) -> dict:
     import ruler_purse
     own = {k: v for k, v in cfg.items() if k in ruler_loop.CONFIG}
     where = ruler_ask.folder({"ruler_mode": "live"})
-    got = ruler_purse.ask(where, "check_ai", "test", 3000, time.time(), ruler_ask.purse_cfg({**ruler_loop.CONFIG, **own}))
+    got = ruler_purse.ask(where, "check_ai", "test", 3000, time.time(), ruler_ask.purse_cfg({**ruler_loop.CONFIG, **own}, real=True))
     if not got["ok"]:
         return {"text": "", "used": 0, "error": f"nothing was asked: {got['why']}", "limit": False}
     r = {"text": "", "used": 0, "error": "stopped", "limit": False}
