@@ -393,5 +393,81 @@ def _():
     assert a[1] < 0.92 * b[1], (a[1], b[1])
 
 
+# --- the free floor round a shop -----------------------------------------------------------------------------------
+RING = r"""
+FEEDER_NEAR = 9
+local function open_at(x, y) return OPEN[y * 100 + x] == true end
+local function free_inside(B, x, y, z, reserved) N.c = N.c + 1 return open_at(x, y) end
+local function free_floor(x, y, z, ground) N.c = N.c + 1 return open_at(x, y) end
+local function reserved_areas() return {} end
+local function builder() return {tile_taken = function(x, y) return TAKEN[y * 100 + x] == true end} end
+"""
+RING_WAS = r"""
+local function was(x1, y1, x2, y2, w, h, reach, free)
+    for d = 2, reach do
+        for ry = y1 - d - h + 1, y2 + d do
+            for rx = x1 - d - w + 1, x2 + d do
+                local gx = math.max(x1 - (rx + w - 1), rx - x2, 0)
+                local gy = math.max(y1 - (ry + h - 1), ry - y2, 0)
+                N.n = N.n + 1
+                if math.max(gx, gy) == d then
+                    local ok = true
+                    for yy = ry, ry + h - 1 do for xx = rx, rx + w - 1 do if ok and not free(xx, yy) then ok = false end end end
+                    if ok then return {x = rx, y = ry, z = 5, w = w, h = h} end
+                end
+            end
+        end
+    end
+end
+function look(seed)
+    math.randomseed(seed)
+    local r = math.random
+    OPEN, TAKEN = {}, {}
+    for i = 0, 9999 do OPEN[i] = r(100) <= ({4, 30, 55})[seed % 3 + 1] TAKEN[i] = r(12) == 1 end
+    local x1, y1, w, h, reach = r(30, 60), r(30, 60), r(1, 4), r(1, 4), r(2, 20)
+    local x2, y2 = x1 + r(0, 4), y1 + r(0, 4)
+    N.c = 0
+    local a = show(feeder_rect(x1, y1, x2, y2, 5, w, h, false, reach))
+    local n1 = N.c
+    N.c = 0
+    local b = show(was(x1, y1, x2, y2, w, h, reach, free_floor))
+    local n2 = N.c
+    local c = show(inside_rect({x1 = x1, y1 = y1, x2 = x2, y2 = y2, z = 5}, w, h, reach, {}))
+    local d = show(was(x1, y1, x2, y2, w, h, reach, function(x, y) return open_at(x, y) and not TAKEN[y * 100 + x] end))
+    return a == b and c == d, a, c, n1, n2
+end
+"""
+
+
+@test("room for a pile round a shop: the same place, the nearest first, in 400 made-up floors; each tile asked once")
+def _():
+    need_lua()
+    lua = runtime(RING + part("ai-food-store.lua", "function inside_rect") + part("ai-builder-rooms.lua", "function feeder_rect") + RING_WAS)
+    got = [lua.eval(f"look({s})") for s in range(400)]
+    assert all(g[0] for g in got), [k for k, g in enumerate(got) if not g[0]][:5]
+    assert 50 < sum(g[1] != "nil" for g in got) < 400 and 50 < sum(g[2] != "nil" for g in got) < 400
+    now, was = sum(g[3] for g in got), sum(g[4] for g in got)
+    print("   tiles asked:", was, "->", now)
+    assert now < 0.8 * was, (now, was)
+
+
+# --- the buildings of a kind --------------------------------------------------------------------------------------
+@test("the buildings of a kind: in the game's order, walked once in a report; outside one nothing is kept")
+def _():
+    need_lua()
+    src = part("ai-util.lua", "function report_memo") + part("ai-util.lua", "function buildings_of")
+    lua = runtime("""df = {global = {world = {buildings = {all = {}}}}}
+    for i = 1, 1400 do df.global.world.buildings.all[i] = {id = i, getType = function() N.c = N.c + 1 return i % 7 end} end
+    function ids(l) local o = {} for _, b in ipairs(l) do table.insert(o, b.id) end return table.concat(o, ' ') end""", src)
+    want = " ".join(str(i) for i in range(1, 1401) if i % 7 == 3)
+    assert lua.eval("ids(buildings_of(3))") == want and lua.eval("ids(buildings_of(99))") == "" and lua.eval("N.c") == 2800
+    lua.execute("REPORT_CTX, N.c = {}, 0")
+    assert lua.eval("ids(buildings_of(3))") == want and lua.eval("ids(buildings_of(99))") == ""
+    lua.execute("for k = 0, 9 do buildings_of(k) end")
+    assert lua.eval("N.c") == 1400
+    lua.execute("REPORT_CTX = nil; table.remove(df.global.world.buildings.all, 3)")
+    assert lua.eval("ids(buildings_of(3))") == want[2:], "an action sees what stands now"
+
+
 if __name__ == "__main__":
     finish()

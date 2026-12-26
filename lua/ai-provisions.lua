@@ -468,9 +468,8 @@ local function zone_list()
     local out = {}
     pcall(function()
         local CIV = df.building_type.Civzone
-        for _, b in ipairs(df.global.world.buildings.all) do
+        for _, b in ipairs(U.buildings_of(CIV)) do
             local okz, t = pcall(function()
-                if b:getType() ~= CIV then return nil end
                 return df.civzone_type[b.type]
             end)
             if okz and t == 'PlantGathering' then table.insert(out, b) end

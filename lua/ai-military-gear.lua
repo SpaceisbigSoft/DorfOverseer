@@ -626,8 +626,8 @@ end
 local function at_a_forge(u)
     local ok, yes = pcall(function()
         local upos = xyz2pos(dfhack.units.getPosition(u))
-        for _, b in ipairs(df.global.world.buildings.all) do
-            if b:getType() == df.building_type.Workshop and (b.type == df.workshop_type.MetalsmithsForge
+        for _, b in ipairs(U.buildings_of(df.building_type.Workshop)) do
+            if (b.type == df.workshop_type.MetalsmithsForge
                     or b.type == df.workshop_type.MagmaForge) then
                 for x = b.x1, b.x2 do
                     for y = b.y1, b.y2 do
@@ -987,8 +987,8 @@ gear_report_body = function()        -- (the local declared above gear_report)
             end
         end
     end)
-    for _, b in ipairs(df.global.world.buildings.all) do
-        if b:getType() == df.building_type.Workshop and (b.type == df.workshop_type.MetalsmithsForge
+    for _, b in ipairs(U.buildings_of(df.building_type.Workshop)) do
+        if (b.type == df.workshop_type.MetalsmithsForge
                 or b.type == df.workshop_type.MagmaForge) then
             out.forges = out.forges + 1
         end

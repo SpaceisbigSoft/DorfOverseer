@@ -27,9 +27,8 @@ ROOM_DOORLESS_MAX = 4    -- (0.104.26) a doorless bedroom up to 4x4 gets a door 
 
 function room_zones()
     local out = {}
-    for _, b in ipairs(df.global.world.buildings.all) do
-        if b:getType() == df.building_type.Civzone
-                and (b.type == df.civzone_type.Bedroom or b.type == df.civzone_type.Office) then
+    for _, b in ipairs(reqscript('ai-util').buildings_of(df.building_type.Civzone)) do
+        if (b.type == df.civzone_type.Bedroom or b.type == df.civzone_type.Office) then
             table.insert(out, {id = b.id, x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = b.z,
                                office = b.type == df.civzone_type.Office or nil})
         end
@@ -205,8 +204,8 @@ end
 
 function planned_walls()
     local out = {}
-    for _, b in ipairs(df.global.world.buildings.all) do
-        if b:getType() == df.building_type.Construction and b:getBuildStage() < b:getMaxBuildStage() then
+    for _, b in ipairs(reqscript('ai-util').buildings_of(df.building_type.Construction)) do
+        if b:getBuildStage() < b:getMaxBuildStage() then
             table.insert(out, {x = b.centerx, y = b.centery, z = b.z, b = b})
         end
     end

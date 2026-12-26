@@ -547,8 +547,8 @@ function report()
     for z, n in pairs(hens_in) do
         local boxes = 0
         pcall(function()
-            for _, b in ipairs(df.global.world.buildings.all) do
-                if b:getType() == df.building_type.NestBox and b.z == z.z and b.x1 >= z.x1 and b.x1 <= z.x2
+            for _, b in ipairs(U.buildings_of(df.building_type.NestBox)) do
+                if b.z == z.z and b.x1 >= z.x1 and b.x1 <= z.x2
                         and b.y1 >= z.y1 and b.y1 <= z.y2 then boxes = boxes + 1 end
             end
         end)
