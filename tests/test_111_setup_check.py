@@ -122,6 +122,36 @@ def _():
         assert "+" + str(pc.root / "lua") not in (pc.game / "dfhack-config" / "script-paths.txt").read_text()      # not beside another's
 
 
+@test("(0.117) a config.json that is there but can't be read is never written over; --game against config.json writes into neither game")
+def _():
+    with Pc() as pc:
+        pc.install()
+        pc.install_dfhack()
+        cfg, real = pc.root / "config.json", Path.read_text
+        cfg.write_text('{"mine": 1}')
+
+        def locked(self, *a, **k):
+            if self == cfg:
+                raise PermissionError("in use")
+            return real(self, *a, **k)
+        Path.read_text = locked
+        try:
+            todo = pc.look(write=True)[1]
+        finally:
+            Path.read_text = real
+        assert "PermissionError" in todo[0] and cfg.read_text() == '{"mine": 1}', todo
+        cfg.write_text('{"mine": 1}', encoding="utf-16")
+        was = cfg.read_bytes()
+        assert "UnicodeDecodeError" in pc.look(write=True)[1][0] and cfg.read_bytes() == was
+        b = pc.dir / "DF-B"
+        b.mkdir()
+        (b / C.EXE).write_text("")
+        cfg.write_text(json.dumps({"dfhack_run": str(pc.hack / C.RUN), "df_launch": str(pc.game / C.EXE)}))
+        todo = pc.look(write=True, game=b)[1]
+        assert any("which of the two" in t for t in todo), todo
+        assert not list(pc.dir.rglob("script-paths.txt"))
+
+
 @test("the versions don't match: said before anything else is tried")
 def _():
     with Pc() as pc:

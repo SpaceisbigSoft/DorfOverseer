@@ -7,7 +7,8 @@ The first day has four cycles, then one a day (the first game hour, day and mont
 Each action is answered ok and nothing in the fort changes but what `answer` plays: a squad disbanded or trimmed is
 gone, a new one is there, a switch stands as it was set. Two trees over the same report show what the new one does more:
     ... --tree /tmp/old --json old.json;  ... --json new.json --against old.json
-Printed: the actions a day and each step's first time.
+Printed: the actions a day, each step's first time, and (0.117) what both do but the new one oftener, sooner or in larger numbers.
+The way back: `--memory-out m.json` here, then `--tree /tmp/old --memory m.json`.
 What it can't show: what the game does with an action, and the report's new sections (an old report has none).
 """
 
@@ -81,8 +82,8 @@ class Fort:
         tr = (self.first.get("settings") or {}).get("traits") if isinstance(self.first.get("settings"), dict) else None
         if t == "apply_preset" and a.get("upgrade") and isinstance(tr, dict) and tr.get("militarism") == 150:
             tr["militarism"] = 124           # (lua/ai-overseer-settings.lua upgrade_preset)
-            return {"ok": True, "upgrade": {"done": True, "was": 150, "now": 124}}
-        if t == "ledger_set" and isinstance(self.first.get("ledger"), dict):
+            return {"ok": True, "upgrade": {"done": True, "was": 150, "now": 124}, "settings": copy.deepcopy(self.first["settings"])}
+        if t == "ledger_set" and isinstance(self.first.get("ledger"), (dict, list)):     # (Lua's empty table comes as [])
             self.first["ledger"] = copy.deepcopy(a.get("values"))
         if t == "squad_trim" and isinstance(squads, list) and not a.get("dry_run"):
             gone = 0
@@ -140,7 +141,25 @@ def play(state: dict, memory: dict | None, days: int = 28) -> dict:
     finally:
         time.time = real
         overseer.say, overseer.journal = was_say, was_journal
-    return {"rows": rows, "said": said, "sent": fort.sent}
+    kept = {k: v["text"] for k, v in fort.saved.items()}
+    return {"rows": rows, "said": said, "sent": fort.sent,
+            "memory": {"fort": next(iter(fort.saved.values()))["fort"], "kinds": kept} if kept else None}
+
+
+def heavier(new: list, old: list) -> list[tuple]:
+    """[(target, new, old)] of what both do, each {"n": times, "first": day, "amount": the largest}: asked at least twice as
+    often (3 times more), for twice the amount, or a week earlier."""
+    def book(rows):
+        out: dict = {}
+        for r in rows:
+            a = r["action"]
+            b = out.setdefault(target(a), {"n": 0, "first": r["day"], "amount": 0})
+            n = next((a[k] for k in ("amount", "count", "max") if isinstance(a.get(k), int)), 0)
+            b["n"], b["amount"] = b["n"] + 1, max(b["amount"], n)
+        return out
+    x, y = book(new), book(old)
+    return [(t, x[t], y[t]) for t in x if t in y and (x[t]["n"] >= max(2 * y[t]["n"], y[t]["n"] + 3)
+            or x[t]["amount"] >= 2 * y[t]["amount"] > 0 or x[t]["first"] <= y[t]["first"] - 7)]
 
 
 def target(a: dict) -> tuple:
@@ -157,6 +176,7 @@ def main() -> int:
     ap.add_argument("--tree", default=str(Path(__file__).resolve().parent.parent))
     ap.add_argument("--json")
     ap.add_argument("--against")
+    ap.add_argument("--memory-out", help="the memory as the run leaves it, for --memory of a run with the older --tree: the way back")
     a = ap.parse_args()
     os.environ["DFAI_LOG_DIR"] = tempfile.mkdtemp(prefix="dfai-upgrade-")
     os.environ.setdefault("DFAI_STRATEGIST_SHADOW", "0")
@@ -164,7 +184,10 @@ def main() -> int:
     out = play(read(a.state), read(a.memory) if a.memory else None, a.days)
     if a.json:
         Path(a.json).write_text(json.dumps(out, default=str), encoding="utf-8")
-    old = {target(r["action"]) for r in read(a.against)["rows"]} if a.against else set()
+    if a.memory_out and out["memory"]:
+        Path(a.memory_out).write_text(json.dumps(out["memory"]), encoding="utf-8")
+    before = read(a.against)["rows"] if a.against else []
+    old = {target(r["action"]) for r in before}
     first: dict = {}
     for r in out["rows"]:
         first.setdefault(target(r["action"]), r)
@@ -172,6 +195,8 @@ def main() -> int:
     for t, r in first.items():
         if t not in old:
             print(f"day {r['day']:>2} {r['rule']}: {json.dumps(r['action'], default=str)[:170]} | {str(r['why'])[:200]}")
+    for t, x, y in heavier(out["rows"], before):
+        print(f"more or sooner: {' '.join(t)[:120]}: {x['n']} times from day {x['first']}, at most {x['amount']}; before {y['n']}, day {y['first']}, {y['amount']}")
     return 0
 
 

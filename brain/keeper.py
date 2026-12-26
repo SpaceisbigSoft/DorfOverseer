@@ -480,6 +480,14 @@ def disk_full() -> str | None:
     return None
 
 
+def fresh_over(fs) -> None:
+    """This keeper's PC-wide word taken back: it ends, and opens no game any more."""
+    import fresh_start
+    if fs is not None:
+        fs.busy = fs.busy_since = None
+        fresh_start.publish(fs.me, None, None, time.time())
+
+
 def do_fresh_start(info: dict) -> bool:
     """(0.105.100) Save the game, wait for the save, close the game (by its pid).
     True when the game is closed (the keeper then starts again); False when
@@ -530,8 +538,9 @@ def do_fresh_start(info: dict) -> bool:
         try:
             folder = fresh_start.wait_saved(asked, beat=beat)
         except KeyboardInterrupt:
-            fs.busy = fs.busy_since = None          # (verifier) the others not held by a stopped keeper
-            fresh_start.publish(fs.me, None, None, time.time())
+            fresh_over(fs)                          # (verifier) the others not held by a stopped keeper
+            if info.get("memory") and EXTRAS.get("memory") is not None:
+                EXTRAS["memory"].done(False)        # (0.117) its claim given back: no other fort could close for half an hour
             raise
     else:
         folder = wait(asked)
@@ -950,6 +959,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
                 if words:
                     # (0.115) closed for want of memory: it stays closed, and the watchdog leaves it so
                     night_guard.end()
+                    fresh_over(EXTRAS.get("fresh"))      # (0.117: "reopening" stood for ten minutes more, and held the others' fresh starts)
                     write_status(started, restarts, f"Keeper stopped: {words}")
                     return 0
                 if stop_waiting():
@@ -962,6 +972,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
                     write_status(started, restarts, f"Keeper stopped (asked by the keepers' window): "
                                  f"{CLOSED_STOP_WORDS}")
                     night_guard.end()
+                    fresh_over(EXTRAS.get("fresh"))
                     return 0
                 write_status(started, restarts, "Keeper restarting itself for a fresh start (the game saved "
                              "and closed)")

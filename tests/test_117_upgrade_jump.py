@@ -93,6 +93,44 @@ def _():
             assert not [k for k in a if a[k] != b.get(k)], (f, kind, [k for k in a if a[k] != b.get(k)])
 
 
+@test("a big fort whose timeline is lost in part is eased; a young one and an embark are not")
+def _():
+    from planner_core import Memory
+    s = {"date": {"year": 257, "tick": 0}, "dwarves": {"total": 99}}
+    m = Memory()
+    m.timeline = {"days": [[1]], "seasons": [], "years": []}
+    assert E.old_fort(s, m) and not E.old_fort({**s, "dwarves": {"total": 30}}, m) and not E.old_fort({**s, "dwarves": {"total": 7}}, Memory())
+    cfg, _ = E.ease(s, m, PLANNER_CONFIG)
+    assert cfg["dig_crew_on"] is False and PLANNER_CONFIG["dig_crew_on"] is True
+
+
+@test("the replay: Militarism falls in the first cycle as in a game, an empty ledger of Lua's is kept, the memory goes out, more and sooner are told")
+def _():
+    s = read("a-report.json.gz")
+    s["ledger"] = []
+    out = R.play(s, read("a-memory.json.gz"), 1)
+    trims = [r["why"] for r in out["rows"] if r["action"]["type"] == "squad_trim"]
+    assert trims and all("+124" in w for w in trims), trims
+    assert set(out["memory"]["kinds"]) == set(memstore.KINDS)
+    f = R.Fort(s, None, None)
+    f.act({"type": "ledger_set", "values": {"a": 1}})
+    assert f.first["ledger"] == {"a": 1}
+    row = lambda day, n: {"day": day, "action": {"type": "work_order", "recipe": "beds", "amount": n}}  # noqa: E731
+    assert R.heavier([row(0, 20), row(1, 20)], [row(20, 1)])[0][1:] == ({"n": 2, "first": 0, "amount": 20}, {"n": 1, "first": 20, "amount": 1})
+    assert R.heavier([row(3, 5)], [row(3, 5)]) == []
+
+
+@test("release_prep: the way back's heading and target are never turned into the new version")
+def _():
+    import release_prep as P
+    page = "# The night run on 0.110.0 (x, 1 Jan 2027)\nplay 0.110.0\n## Back to 0.109.3\nlet go what 0.110.0 holds\n## Further"
+    got = P.night_page(page, "0.110.0", "0.117.0", "2 Jan 2027")
+    assert "## Back to 0.109.3\nlet go what 0.117.0 holds" in got
+    page = "# The night run on 0.117.0 (x, 1 Jan 2027)\nplay 0.117.0\n## Back to 0.117.0\n$Back = '0.117.0'\n## Further\n0.117.0"
+    got = P.night_page(page, "0.117.0", "0.118.0", "2 Jan 2027")
+    assert "play 0.118.0\n## Back to 0.117.0\n$Back = '0.117.0'\n## Further\n0.118.0" in got, got
+
+
 def world_of(name, const):
     for n in ast.parse((ROOT / "tests" / name).read_text(encoding="utf-8")).body:
         if isinstance(n, ast.Assign) and n.targets[0].id == const:

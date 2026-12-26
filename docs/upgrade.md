@@ -23,7 +23,7 @@ The old version sent up to 14 a week. (0.115) So does F (57 by day 16): its "ber
 
 **Too much at once, mended.** In the games the first five days brought crews for digging, halls and benches out of 29 free hands, all fields
 planned anew, an archers' room and larger homes. In a fort over a year old these now begin one after another, two days apart at least, none
-while the alarm is up (but never more than 42 days late). Until its day a rule is switched off, which is exactly the old behaviour:
+while the alarm is up (one 42 days late begins all the same, still two days after the last). Thirst is the exception: the fields begin at once. Until its day a rule is switched off, which is exactly the old behaviour:
 
 | Day | Begins | Day | Begins |
 |---|---|---|---|
@@ -41,7 +41,7 @@ Off: `"switches_off": ["upgrade_ease_on"]`, then all at once. Fresh forts and sc
 **The first month and after.** Rooms, a well, a storage level, a small quarry, a shrine: two to four works in the first month, as before.
 
 **Not shown by this.** Reports of A, C and F lack the new sections (only the new Lua writes them), and nothing in a replay answers back. The
-games since 25 Dec began on copies of B, whose save the new Lua read without a fault; no copy of A, C or F was ever played, and no game was eased. A
+games since 25 Dec began on copies of B, whose save the new Lua read without a fault; no copy of A, C or F was ever played, and no game was eased. Of D and E, which rest, no memory or report was read: start them last, one at a time. A
 game should show it once: `long` on a copy of B, 60 days, with `"switches_on": ["upgrade_ease_copies_on"]`.
 
 ## The release, step by step
@@ -54,11 +54,14 @@ game should show it once: `long` on a copy of B, 60 days, with `"switches_on": [
 3. Claude, by hand: the "TO DO BY HAND" lines it prints. In `docs/overnight.md` the way back goes to **0.109.3** (`6b0f949a`), and its table names what the new version holds in a fort.
 4. Claude: the whole suite in the cloud, then on the PC (`run_tests`, `branch`) when it is free. Commit; one squashed commit on `main`, the version in its title; push.
 5. You: every keeper stopped (S, then Y), every game saved and closed. No bench, no test run.
+   Stopping a keeper opens the AI's gates, unless an enemy is in reach: a fort left alone is never shut in (0.109.3 does it too).
 6. You: back up. For each fort that plays: the game's whole `save` folder, and of its folder in Documents `config.json` and `logs\forts`. **The way back begins with these.**
 7. Claude: `release` (version, head). It ends with six lines `md5 all match`, `EXIT 0`, and in the verify six lines `0 differ`. No file of 0.109.3 is gone in the new version, so nothing old is left behind.
 8. You: `docs/overnight.md` of the new version, block 1 (the check: the version twice in each folder), then block 2 (the launchers: a delivery doesn't bring them).
 9. `config.json` needs nothing. A key it lacks has its default; the ruler stays off; nothing on trial is switched on. `python brain\setup_check.py` in a fort's folder says what is missing
    (with the game closed only that the game is not running).
+   Memory (0.115): a fort nobody has measured counts as 5 GB, and 2 stay free. Four forts need 22 GB free, all six 32. What doesn't fit is not started, and the window says
+   which and why; the first in `DF-AI\logs\forts-on.txt` go first. After an hour of play the measured figure counts: press R then. Off: `"switches_off": ["memory_check_on"]` in DF-AI's `config.json`.
 10. You: **one fort alone, F**, block 3, for ten minutes at least. Right: `Connected: bridge 0.117.0`; `Upgrade: new to this fort, begun one after another over 45 days`; `Upgrade: 3 step(s) ... tried once more`;
     `Preset: War-hold's Militarism 150 -> 124`; proposals. Wrong: `Traceback`, `nothing is acted on` (the game or the keeper still runs the old files: close and start both), `feature ... not loaded`, `holds no run id`.
 11. Claude reads F's log. In DFHack's console, once: `ai-bridge modules`. Then A, B and C.

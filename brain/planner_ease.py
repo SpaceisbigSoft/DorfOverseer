@@ -23,7 +23,7 @@ from planner_core_base import TICKS_PER_DAY, abs_tick
 
 GAP = 2                  # days between two steps
 LATEST = 42              # so long after its day a step begins, alarm or not
-OLD_POP = 50             # citizens at the very first sight of a fort: no embark (its memory was lost, or never was)
+OLD_POP = 50             # citizens when these rules are first seen: no embark, whatever the timeline says (it was lost, or in part)
 # (step, days after the upgrade, its switches, the words)
 # The army first: these forts have too few workers, and the crews below take theirs from those who come home. The few men
 # a week over the army's number go home from the first cycle, as ever.
@@ -49,7 +49,7 @@ def old_fort(state: dict, memory) -> bool:
     if t.get("years") or len(_l(t.get("seasons"))) >= 4:
         return True
     pop = _d(state.get("dwarves")).get("total")
-    return not t.get("days") and not t.get("seasons") and isinstance(pop, int) and pop >= OLD_POP
+    return isinstance(pop, int) and pop >= OLD_POP
 
 
 def _alarm(state: dict) -> bool:
