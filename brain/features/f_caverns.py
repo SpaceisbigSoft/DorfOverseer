@@ -33,6 +33,7 @@ FEATURE = {
         "caverns_plug_wells_on": False,       # (0.112) a well in use walled in its gallery while a great beast in its cavern keeps its shaft shut; off: a dying dwarf's water waits for the wall to come down
         "caverns_cut_on": True,               # (0.113) a well's stairs with an old rescue stair, or given up: the top step channelled away in the fort and floored over
         "caverns_cut_lids_on": False,         # (0.113) ...where a hatch stands on that step: it comes off first; off until a game has shown the cut
+        "caverns_lids_on": True,              # (0.113) a hatch a beast could get under counts as no barrier (lua/ai-cavern-lids.lua): the way's last tile waits for it; off: a locked one over open air counts shut, as before
         "caverns_door_told_on": True,         # (0.109.5) a door of the seal found open: a journal line; Needs you when it won't shut
         "caverns_switches_cooldown_ticks": 100,
         "caverns_choke_on": False,            # (0.110 5.9) crossbows beside the way's tunnel: off until the bench's beast_choke has passed

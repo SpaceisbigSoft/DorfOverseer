@@ -12,8 +12,8 @@
 -- Somebody stranded below later (well_rescue), somebody caught under it, or a shaft gate that must be mended: a down stair
 -- is constructed on that floor, and taken away and floored again once nobody is below.
 --
--- What it does not shut: the shaft of a well in use (its water comes up there). Its hatch hangs over open air, out of a
--- beast's reach from below, as long as the rescue stair's own hatch stands locked beside it (`left` = 'shaft').
+-- What it does not shut: the shaft of a well in use (its water comes up there). Its hatch hangs over open air; whether a
+-- beast that flies breaks it from below nobody has seen (ai-cavern-lids): it counts as a way in (`left` = 'shaft').
 --
 -- Switches: `cut` (on). A hatch on the top step (a hall's well has one) must come off before the step can go: only with
 -- `cutlids`, off as shipped, and never with a great beast about.
@@ -171,12 +171,17 @@ function closed(p)
     return s == 'shut' or s == 'undug'
 end
 
+-- (0.113) our floor (or a wall) lies on the top step of the well's own stairs: whatever breaks a hatch below stays below it
+function floored(p)
+    return type(p) == 'table' and tile_state(W().geom(p).lid) == 'shut'
+end
+
 -- == Who is below ==
 
 local function hatches_shut(p)
     for _, src in ipairs(F().sources({list = {p}})) do
         local c = src.kind == 'well' and src.cells[1] or nil
-        if c and F().look(src).dug and not F().capped(c.x, c.y, c.z, {list = {p}}) then return false end
+        if c and F().look(src).dug and not F().locked(c.x, c.y, c.z, {list = {p}}) then return false end
     end
     return true
 end

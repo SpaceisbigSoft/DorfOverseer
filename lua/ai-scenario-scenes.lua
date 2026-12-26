@@ -67,6 +67,7 @@ local function begin(op, scene, beat, fn, T)
     dfhack.timeout(beat, 'ticks', look)
     return run
 end
+begin_scene = begin                     -- (0.113) for ai-scenario-hatch: one record, one facts()
 function end_run() S = nil end
 
 local function clear_map(T)

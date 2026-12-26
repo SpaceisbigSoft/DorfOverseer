@@ -1034,6 +1034,7 @@ STAGE.hurry = function(a, dry) return reqscript('ai-scenario-hurry').stage(a, dr
 for _, op in ipairs({'shut_out', 'breach', 'refuge', 'line', 'held', 'reserve', 'reserve_after'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-scenes').stage(op, a, dry, TOOLS) end
 end
+STAGE.hatch = function(a, dry) return reqscript('ai-scenario-hatch').stage(a, dry, TOOLS) end        -- (0.113) a locked hatch, a beast below it
 STAGE.works = function(a, dry) return reqscript('ai-scenario-works').stage(a, dry, TOOLS) end        -- (0.111)
 STAGE.siege_resume = function(a)
     return reqscript('ai-scenario-siege').resume(a.siege, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark})

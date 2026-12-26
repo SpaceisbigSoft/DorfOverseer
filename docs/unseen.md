@@ -88,6 +88,7 @@ embark. Without a game: `python tools\first_years.py --state <first report> --ba
 | A cell for a vampire; an expelled vampire who stays | `vampire` |
 | (0.113) A dwarf sent away held to it (`lurkers_sent_on`): `killers.leaving[].trace` says each 10 ticks' change of DF's station, goal and company, and what was done; `killers.sent` counts who went, `list[].by` which of the seven tries was at work then. Good: `went` 1 within three days | `vampire` |
 | (0.113) The Growth slider's own expulsion: no log has one | `long` with Growth at -100, two months |
+| (0.113) Whether a beast breaks a locked hatch from below: every well's shaft and rescue stair hangs on it (`caverns_lids_on`, on: it may; the AI's cavern way then waits at its last tile where a well opens on that cavern) | `hatch`, then `hatch_stair`, then `hatch_grate`: seven game days each, no overseer, any grown fort. Fail (broken) in either of the first two: the switch stays. Both held: it may go off |
 | (0.113) A well's top stair step channelled and floored over; a stair down again for somebody stranded (`caverns_cut_on`) | `long` on a copy of B: the row `top` of well 18; then a dwarf put under the well |
 | Statues, beds, new wings, court rooms, mansions, a small hall worth 2000 | `long`, the morning page's packages |
 | Melting, flasks, rivals at the benches, refusals under 1.5% | `long`, the morning page's "ordered, never happened" |

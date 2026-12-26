@@ -204,7 +204,7 @@ def _():
     W.switches_rule(s, OFF, p)
     assert p[0].action == {"type": "caverns_switches", "feet": False, "breach": False, "resite": False,
                            "sealed": False, "cages": False, "open": False, "apart": False, "plug": False, "plugwells": False,
-                           "cut": False, "cutlids": False}, p
+                           "cut": False, "cutlids": False, "lids": False}, p
     assert all(k.startswith("caverns_") for k in FEATURE["config"]) and FEATURE["name"] == "caverns"
     assert "feet" in planner_wellsafe.WELL_SAFETY_TODO
 
@@ -326,7 +326,8 @@ def e_world(hatch_locked=True):
     if LuaRuntime is None:
         skip("needs the lupa package (pip install lupa)")
     L = LuaRuntime(unpack_returned_tuples=True)
-    w = L.execute(WORLD, T(L, {n: lua_src(n + ".lua") for n in ("ai-well-safety", "ai-cavern-feet", "ai-cavern-ways")}))
+    w = L.execute(WORLD, T(L, {n: lua_src(n + ".lua") for n in ("ai-well-safety", "ai-cavern-feet", "ai-cavern-ways", "ai-cavern-lids")}))
+    w.C.set_switches(T(L, {"lids": False}), False)        # (0.113) a locked hatch over air held shut, as then: tests/test_113_hatch_lids.py has the rest
     for z in range(143, 167):
         w.set(134, 131, z, "STAIR_UPDOWN")
         w.set(135, 131, z, "EMPTY")
