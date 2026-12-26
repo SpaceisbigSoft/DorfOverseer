@@ -126,6 +126,7 @@ def _():
       "made, DF's no booked failed and never tried again, then initial contact done")
 def _():
     s = fort(preset_settings("Hermit hold"))
+    s["date"]["tick"] = 24 * TICKS_PER_DAY      # (0.116: from 1 Obsidian to the new year nobody is sent; the fixture's day 277 ran into it)
     m = Memory()
     sent_outcome(s, 9)
     note_cycle(s, m)

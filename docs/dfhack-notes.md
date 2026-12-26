@@ -350,7 +350,10 @@ sender's own check). **Freeing** (`free_stale`, `appoint` with `replace_stale`) 
 holder cleared, this entity's position link erased; then the former-position link and
 `history_event_remove_hf_entity_linkst`) and `write_appointment` for the new holder, all-or-nothing. Never the
 expedition leader, the mayor, the militia, an elected/inherited/replaced post, or a slot leading a squad.
-**Open:** whether DF itself ever clears such a slot, and whether a fort's own Diplomacy messenger's
+**(0.116) DF does clear the slot.** Game 7, Monastery: the messenger, off the map since 27 Obsidian, was named diplomat, general and baron
+of the civilisation by 1 Granite 251, tick 1034; in the same report the post's slot had `histfig` -1 and nobody of ours had freed it.
+The 19 others so named in six springs were off the map too (12 merchants, 6 liaisons, one expelled).
+**Open:** whether a fort's own Diplomacy messenger's
 whereabouts is always its army (assumed: the controller the fort made is of `plotinfo.group_id`).
 
 **(r14 m1 fixes, the verifier).** `army_died` is DF's IN_ARMY (df-structures 53.17-r1): a messenger truly on the

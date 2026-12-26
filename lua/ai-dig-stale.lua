@@ -13,7 +13,8 @@ PART_VERSION = '0.110.0'
 --             of: defence:<id>, project:<id>, work:<id>, or nil; cause: marker | unreached | burrow | stone | taken |
 --             no_job | waits (nil: could not be read)
 --   act(a)    dig_stale {at, pri = 1-7}: the patch's level raised, the jobs nobody holds made anew at it;
---             {at, first = true}: the jobs in reach "do now" (ai-feat-donow, class digs)
+--             {at, first = true}: the jobs in reach "do now" (ai-feat-donow, class digs); turn = true (0.116): one of them,
+--             with a place before the orders' (class digturn), for a patch that found none free
 --   move(id)  a defence work given another place
 --   low(tiles)   make-work digging marked at LOW, after all that is wanted
 -- A channel, and a patch by water or warm stone, is only told: they have rules of their own. Before anything is changed
@@ -154,7 +155,7 @@ function GAME.works_known()
 end
 function GAME.renew(at, n) return B().renew_dig_at(at, n) end
 function GAME.let_go(job) local w = dfhack.job.getWorker(job) return w and U.drop_job(w) end
-function GAME.first(jobs) return reqscript('ai-feat-donow').want('digs', jobs, {whole = true}) end
+function GAME.first(jobs, turn) return reqscript('ai-feat-donow').want(turn and 'digturn' or 'digs', jobs, {whole = true}) end
 
 -- == the defence's works (ai-defence-works) ==
 
@@ -418,15 +419,17 @@ function act(a)
     if r.held > 0 and not long then return reject('a miner has just taken it') end
     local out = {ok = true, dry_run = a.dry_run == true or nil, tiles = r.tiles, cause = r.cause, pri = n}
     if a.first == true then
-        local jobs, home = {}, GAME.home()
+        local jobs, home, most = {}, GAME.home(), a.turn == true and 1 or FIRST_MAX
         for _, t in ipairs(p.tiles) do
-            if #jobs < FIRST_MAX and t.job and not t.held and GAME.reach(t, home) then table.insert(jobs, t.job) end
+            if #jobs < most and t.job and not t.held and GAME.reach(t, home) then table.insert(jobs, t.job) end
         end
         if #jobs == 0 then return reject('the game has made no job of it that waits for a miner') end
         if a.dry_run then out.first = #jobs return out end
-        local w = GAME.first(jobs)
+        local w = GAME.first(jobs, a.turn == true)
         -- (0.116) 171 of 288 such steps in the five forts of 26 Dec marked nothing new: marked before, or no turn yet?
         out.first, out.already, out.waiting = w.first, w.already, w.waiting
+        out.on = 0                                    -- (how many have their place now, whoever marked them)
+        for _, j in ipairs(jobs) do if j.flags and j.flags.do_now then out.on = out.on + 1 end end
         return out
     end
     if a.dry_run then return out end
