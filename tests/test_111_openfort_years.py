@@ -26,6 +26,7 @@ from test_110_taverns_doors import OPEN, Fort  # noqa: E402
 
 MONASTERY = {"piety": 150, "welfare": 80, "outsiders": 60, "grandeur": 60, "craftsmanship": 40, "militarism": -60, "justice": -60,
              "greed": -60, "trade": -30, "industriousness": -20, "size": -50}
+CFG["taverns_petitions_on"] = False      # (0.118) the stand-in's orders are of the old reading, 1 accepts: test_118_openfort_petition_code
 OFF = {**CFG, "taverns_guests_on": False}
 REASON = {"performer": "Entertain", "scholar": "study", "mercenary": "make_a_living_as_a_warrior", "monster_hunter": "hunt monsters",
           "sanctuary": "flight"}

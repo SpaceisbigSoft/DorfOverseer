@@ -2,7 +2,7 @@
 
     python tests/test_118_openfort_petition_code.py
 
-The Monastery of game 7: every order read 1 before the AI touched it, performer stood at 1 for a year, ten petitions
+The Monastery of game 7: every order read 1 before the AI touched it, performer stood at 1 for a year, and seven petitions
 waited 28 days each and were declined. The stand-in for DF below does what its three answers may mean.
 """
 from __future__ import annotations
@@ -33,7 +33,8 @@ class Game(Fort):
     """DF: `yes` is the number that accepts, `no` the one that refuses (None: such a number does nothing)."""
 
     def __init__(self, line="open", outsiders=60, yes=2, no=0, tells=True, every=10, pop=None):
-        super().__init__(line, outsiders=outsiders, flags=OPEN if line == "open" else None)
+        super().__init__(line, outsiders=outsiders, flags=OPEN if line == "open" else ())
+        self.s["settings"]["traits"]["militarism"] = -60        # the Monastery's: no soldiers taken in
         self.yes, self.no, self.tells, self.every, self.day, self.next = yes, no, tells, every, 0, 100
         self.s["petitions"] = {"orders": dict.fromkeys(KINDS, 1), "orders_via": "symbols", "pending": [], "answered": [],
                                "residents": [], "residents_n": 0}
@@ -87,11 +88,11 @@ def code(g):
 @test("the fault as it was: 1 taken for accept, no resident in a year and every petition declined")
 def _():
     g = Game()
-    CFG["petitions_code_on"] = False
+    CFG["taverns_petitions_on"] = False
     try:
         p = g.run(150)
     finally:
-        CFG["petitions_code_on"] = True
+        CFG["taverns_petitions_on"] = True
     assert p["orders"]["performer"] == 1 and p["residents_n"] == 0 and g.declined >= 8, (p["orders"], g.declined)
 
 
@@ -114,7 +115,7 @@ def _():
     assert p["orders"]["mercenary"] == 1, "a kind not wanted is asked about, never left at the number that takes"
 
 
-@test("a refusal that leaves no trace: after petitions_code_days the other number; a number that leaves them waiting: at once")
+@test("a refusal that leaves no trace: after taverns_petitions_days the other number; a number that leaves them waiting: at once")
 def _():
     g = Game(yes=0, no=2, tells=False)
     g.run(100)
@@ -145,9 +146,10 @@ def _():
     assert set(g.s["petitions"]["orders"].values()) == {1}
     g = Game()
     g.run(12)
-    g.s["guests"] = {"marked": [{"id": 5, "name": "Rusna", "kinds": ["vampire"]}], "marked_n": 1, "residents": {}}
-    g.step()
-    assert g.s["petitions"]["orders"]["performer"] == 1
+    for kind, want in (("vampire", 1), ("disguised", 2), ("thief", 1)):
+        g.s["guests"] = {"marked": [{"id": 5, "name": "Rusna", "kinds": [kind]}], "marked_n": 1, "residents": {}}
+        g.run(8)
+        assert g.s["petitions"]["orders"]["performer"] == want, (kind, g.s["petitions"]["orders"])
 
 
 @test("nothing in a report hurts: no agreements listed, odd rows, an empty book given back as a list")

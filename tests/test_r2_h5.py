@@ -204,8 +204,8 @@ def _():
     assert p.pressed == "Trade" and p.how == "found" and lst(p.at) == [52, 57] and p.traded and p.answer == "Trade", dict(p)
     # (the bridge presses on can_search, and closes its screen when nothing could be pressed)
     act = bridge_part_src("ai-bridge-actions")
-    assert code_has(act, "a.press == true and (r.calibrated or r.can_search)")
-    assert code_has(act, "if p.rejected and not p.pressed and not p.closed and a.close == true")
+    assert code_has(act, "press and (r.calibrated or r.can_search)")
+    assert code_has(act, "if not p.traded and not p.closed and a.close == true")
 
 
 @test("step 5: a Trade label with a Seize by it is never pressed; unreadable text: nothing pressed")

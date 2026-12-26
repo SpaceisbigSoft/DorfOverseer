@@ -143,6 +143,13 @@ function miss(key, name, why, now)
     return gone
 end
 
+-- (0.118) A place the player showed (or that worked) and that answers for another button now: forgotten here and in the save.
+function wrong(key, name)
+    local site, f = U.site_get(key, {}), read_file()
+    if type(site) == 'table' and site[name] ~= nil then site[name] = nil; U.site_put(key, site) end
+    if type(f.buttons[key]) == 'table' and f.buttons[key][name] ~= nil then f.buttons[key][name] = nil; write_file(f) end
+end
+
 -- Where a place is on the screen now (anchors as ai-trade and ai-diplomacy
 -- keep them): right-top {rx, ty}, centre-bottom {dx, dy}, left-top {x, y},
 -- else centre {dx, dy}.

@@ -446,5 +446,8 @@ FEATURE = {
     actions = {trade_terms = set_terms},
     dry_ok = {'trade_terms'},
     halted_ok = {},
-    on_unload = function() TERMS = nil end,       -- another fort's terms are its own
+    on_unload = function()                        -- another fort's terms are its own, and its visits (0.118)
+        TERMS = nil
+        pcall(function() reqscript('ai-trade').forget() end)
+    end,
 }

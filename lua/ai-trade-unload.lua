@@ -162,10 +162,11 @@ local function gone_now(item, id)
 end
 
 -- whether this good and all it holds may go: true, or false and why
-local function goods_free(item, entity, depth, dep_id)
+local function goods_free(item, entity, depth, dep_id, sure)
     if not merchant_item(item) then return false, 'not_theirs' end
     local o = owner_civ(item)
     if o ~= nil and o ~= entity then return false, 'other_owner' end
+    if sure and o == nil then return false, 'owner_unknown' end       -- (0.118) two peoples' goods may lie there
     local okj, busy = pcall(function() return item.flags.in_job end)
     if okj and busy then return false, 'busy' end
     if is_artifact(item) then return false, 'artifact' end
@@ -175,7 +176,7 @@ local function goods_free(item, entity, depth, dep_id)
     if okc and type(inside) == 'table' and #inside > 0 then
         if depth >= 3 then return false, 'nested' end
         for _, c in ipairs(inside) do
-            local ok, why = goods_free(c, entity, depth + 1, dep_id)
+            local ok, why = goods_free(c, entity, depth + 1, dep_id, sure and owner_civ(c) ~= nil)
             if not ok then return false, why end
         end
     end
@@ -330,11 +331,15 @@ function clear_caravan_goods(entity, limit, dry_run, txt)
         return {ok = false, rejected = true, packing = packing,
                 error = packing .. ' of its merchant(s) at the depot: left to pack their goods'}
     end
+    local other = false                 -- (0.118) another caravan leaving: its goods may lie here too
+    for _, x in ipairs(df.global.plotinfo.caravans) do
+        if x.entity ~= entity then other = true end
+    end
     local why, theirs, take, n = {}, 0, {}, 0
     for _, ci in ipairs(dep.contained_items) do
         if ci.use_mode == df.building_item_role_type.TEMP and ci.item and merchant_item(ci.item) then
             theirs = theirs + 1
-            local ok, w = goods_free(ci.item, entity, 0, dep.id)
+            local ok, w = goods_free(ci.item, entity, 0, dep.id, other)
             if not ok then
                 why[w] = (why[w] or 0) + 1
             else

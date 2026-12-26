@@ -281,6 +281,12 @@ order to petitions already waiting when it is switched on, or only to new ones. 
 records it (`memory.petition_orders.swept[kind]`, r10p1_orders_sweep_days after the order was
 set) and keeps the Needs you for the old ones when DF leaves them.
 
+**(0.118) 1 is "ask", not "accept".** DF 53.12's own words: standing orders "to automatically accept or reject" petitions,
+so three answers. Every new fort reads 1 for all six before the AI writes (11 of 11 first reports), and in game 7's Monastery
+performer stood at 1 for a year while seven petitions waited 28 days each and nobody became a resident. Which of 0 and 2
+accepts is in no source: `brain/planner_petition_code.py` tries 2, then 0, and reads the outcome from DF's agreements
+(`petitions.answered`, lua/ai-guests.lua: `petition_not_accepted` gone or still on) and the residents.
+
 **Safety.** Nothing about petitions changes while DF's petitions screen or the standing orders'
 Petitions tab (`.../STANDING_ORDERS/PETITIONS`, Gui.cpp:403) is open (`waiting`, no back-off) or
 while threats can reach the dwarves; a refusal goes through the general back-off; an order you

@@ -5,8 +5,8 @@ DF 53.12 "added standing orders to automatically accept or reject citizen petiti
 Game 7 (26 Dec 2026), the Monastery, open to all:
 
   * all six read 1 in every new fort before the AI has touched them: what DF starts with, and it starts by asking;
-  * performer stood at 1 from the first days to the last; from Timber on ten poets and bards asked to stay, each petition
-    waited its 28 days and was declined by the AI, two years' guests and no resident;
+  * performer stood at 1 from the first days to the last; from Timber on poets and bards asked to stay ten times: seven
+    petitions waited their 28 days and were declined by the AI, three waited still at the end, and nobody was a resident;
   * 0 (the closed War-holds, 28 fort years) left no petition waiting and no resident either: "reject" or nobody asked.
 
 So 1 is ask (ASK). "Accept" is 2 or 0: 2 is tried first, and what DF then does is read from its own agreements (section
@@ -16,14 +16,14 @@ petitions, `answered`: lua/ai-guests.lua) and from the residents:
              a resident more than when the number was set: this is it, for good;
   refused    the same with the flag still on; or a petition asked for since that waits all the same (two days on): not it,
              the other number next; both: back to ask for a year;
-  nothing    petitions_code_days of neither: a silent "reject" looks like that, so the other number has its turn.
+  nothing    taverns_petitions_days of neither: a silent "reject" looks like that, so the other number has its turn.
 
 Which kinds are taken unseen: DF's order takes everyone of a kind, so only in a fort open to visitors, or a welcoming
-one (Outsiders from residency_accept_outsiders on), and never with a vampire known among the guests; the others ask and
+one (Outsiders from residency_accept_outsiders on), and never with a vampire or a plotter for an artifact known among the guests; the others ask and
 are weighed one by one as before. Citizenship is asked by those who live here for years: as petition_orders_wanted says.
 
 State: memory.petition_orders["code"] = {yes, since, proof, bad: {"2": why}, n (residents then), seen: [ids seen waiting]}.
-petitions_code_on off: 1 accepts and 0 asks, as before."""
+taverns_petitions_on off: 1 accepts and 0 asks, as before."""
 
 from __future__ import annotations
 
@@ -34,15 +34,15 @@ from util import int_or_none as _int
 __all__ = ["ASK", "CONFIG", "accepts", "cap_kinds", "note", "on", "raw", "read", "said", "set_by_ai", "taking"]
 
 CONFIG = {
-    "petitions_code_on": True,         # DF's petition orders: 1 asks, the number that accepts is found out
-    "petitions_code_days": 112,        # so long with neither a resident nor a refusal: the other number's turn
+    "taverns_petitions_on": True,         # DF's petition orders: 1 asks, the number that accepts is found out
+    "taverns_petitions_days": 112,        # so long with neither a resident nor a refusal: the other number's turn
 }
 ASK, TRY = 1, (2, 0)
 SEEN_KEEP = 80
 
 
 def on(cfg) -> bool:
-    return bool(_d(cfg).get("petitions_code_on"))
+    return bool(_d(cfg).get("taverns_petitions_on"))
 
 
 def _book(memory) -> dict:
@@ -87,10 +87,10 @@ def cap_kinds(want: dict, s: dict, memory, cfg) -> dict:
     """Accepting now really takes them in, all of a kind, unseen: only where strangers are welcome."""
     if not on(cfg) or not any(want.values()):
         return want
-    from planner_openfort import vampire_guest
+    from planner_openfort import _marked, _on
     from planner_petitions import open_fort
     o = _int(_d(_d(s.get("settings")).get("traits")).get("outsiders")) or 0
-    if vampire_guest(s, cfg):
+    if _on(cfg, "taverns_marked_on") and any({"vampire", "thief"} & set(_l(r.get("kinds"))) for r in _marked(s)):
         return {k: 0 for k in want}
     if open_fort(s, cfg, memory) or o >= int(cfg["residency_accept_outsiders"]):
         return want
@@ -177,8 +177,8 @@ def note(s: dict, memory, cfg) -> str | None:
         _turn(b, now, why, True)
         nxt = f"{b['yes']} is tried next" if b.get("yes") is not None else "every kind is asked about for a year"
         return f"DF's petition orders: {yes} {why}; {nxt}"
-    if now - since >= int(cfg["petitions_code_days"]) * TICKS_PER_DAY:
+    if now - since >= int(cfg["taverns_petitions_days"]) * TICKS_PER_DAY:
         _turn(b, now, "", False)
         if b["yes"] != yes:
-            return f"DF's petition orders: {yes} brought nobody in {int(cfg['petitions_code_days'])} days; {b['yes']} is tried next"
+            return f"DF's petition orders: {yes} brought nobody in {int(cfg['taverns_petitions_days'])} days; {b['yes']} is tried next"
     return None

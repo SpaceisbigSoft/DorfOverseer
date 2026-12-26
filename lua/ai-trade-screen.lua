@@ -362,6 +362,9 @@ local function press_once(name, txt, hold)
             guess_result(name, b, false, 'pressed and the merchants said nothing')
         end
     end
+    if how == 'shown' and verdict == 'wrong' then            -- (0.118) a place once shown that is a gift's or a seize's now
+        pcall(function() reqscript('ai-screen-buttons').wrong(BUTTONS_KEY, name) end)
+    end
     -- done: close the screen (the game goes on; nothing is ticked, so
     -- DFHack's "leave the screen?" question wouldn't come up anyway)
     local closed
@@ -466,7 +469,7 @@ function press_lighter(r, p, wants, margin, txt, extra)
         local c = close_screen()          -- marks the caravan done
         p.closed = c.closed
         if trade_terms() then                 -- (0.106) nothing traded is not ok
-            r.ok, r.refused, r.error = false, true, 'the merchants can\'t carry any offer the fort can make'
+            r.ok, r.refused, r.too_heavy, r.error = false, true, true, 'the merchants can\'t carry any offer the fort can make'
         end
     end
     if #tries > 0 then r.weight_tries = tries end
@@ -512,6 +515,25 @@ function mark_done(c)
         while #list > DONE_KEEP do table.remove(list, 1) end
         U.site_put(DONE_KEY, list)
     end)
+end
+-- (0.118) A visit's marks go with its caravan: the next one of the same people may bring goods of the same worth. And
+-- another fort's, or an earlier save's, are not this one's (forget: ai-feat-trade's on_unload; the save keeps its own list).
+function forget_gone()
+    local here, any = {}, false
+    for _, c in ipairs(df.global.plotinfo.caravans) do
+        local k = caravan_key(c)
+        if k then here[k], any = true, true end
+    end
+    if not any then UNREADABLE = nil end             -- (looked for again at the next visit)
+    for _, t in ipairs({DONE, TRIES or {}}) do
+        for k in pairs(t) do if not here[k] then t[k] = nil end end
+    end
+    local list, keep = U.site_get(DONE_KEY, {}), {}
+    for _, k in ipairs(list) do if here[k] then table.insert(keep, k) end end
+    if #keep < #list then U.site_put(DONE_KEY, keep) end
+end
+function forget()
+    DONE, TRIES, LOAD_WATCH, UNREADABLE, OPEN_AFTER, LAST_OPEN, OPENED_FOR, OPEN_CLICKED_AT = {}, {}, {}, nil, nil, nil, nil, nil
 end
 function is_done(c)
     local k = caravan_key(c)
