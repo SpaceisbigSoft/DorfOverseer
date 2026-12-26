@@ -41,11 +41,9 @@ def trial(slot: Path) -> set:
 
 def known(slot: Path, name: str) -> bool:
     """Does any file of the slot's brain hold this switch? (Read as text: loading the planner takes seconds, and is not the slot's.)"""
-    for base in (slot / "brain", Path(__file__).resolve().parent):
-        files = [f for f in base.rglob("*.py") if f.name != Path(__file__).name]
-        if any(re.search(rf'"{re.escape(name)}"\]?\s*[:,=]\s*(True|False|")', _text(f)) for f in files):
-            return True
-    return False
+    base = slot / "brain" if (slot / "brain").is_dir() else Path(__file__).resolve().parent       # (no code there yet: this one's)
+    files = [f for f in base.rglob("*.py") if f.name != Path(__file__).name]
+    return any(re.search(rf'"{re.escape(name)}"\]?\s*[:,=]\s*(True|False|")', _text(f)) for f in files)
 
 
 def job_wrong(slot, job: dict) -> str | None:

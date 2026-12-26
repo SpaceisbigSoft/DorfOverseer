@@ -65,8 +65,9 @@ def note(tr, f: dict, t: int) -> None:
         w, got = _facts(f, "cavern_way"), getattr(tr, "way", None)
         if got is not None:
             got["now"] = got["beyond"] = None       # (r2) this look's own, never an earlier one's
-        if got is not None and w is not None and is_int(w.get("beyond")) and tr.steps.get("resolved", tr.now) == tr.now:
-            got["left"] = w["beyond"]                # (0.117) who was beyond while the beast was about, and at the look it was gone
+        if got is not None and w is not None and is_int(w.get("beyond")) and (
+                "resolved" not in tr.steps or tr.steps["resolved"] == tr.now and w.get("shut") is not False):
+            got["left"] = w["beyond"]                # (0.117) who was beyond while the beast was about, and at the look it was gone (if not opened again by then)
         if w is None or "resolved" in tr.steps:      # (the beast gone: the way may open again)
             return
         if got is None:
