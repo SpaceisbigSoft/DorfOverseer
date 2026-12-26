@@ -141,6 +141,9 @@ def _():
     assert [x.action for x in p] == [{"type": "pieces_first", "ids": [1458], "any": True}], [x.action for x in p]
     s["seal_walls"]["rows"] = []
     p = []
+    FF.finished_rule(s, ctx, p, [])                      # (0.114) no seal's any more, a hatch still: a guarding piece, after one day
+    assert [x.action for x in p] == [{"type": "pieces_first", "ids": [1458], "any": True, "guard": True}], [x.action for x in p]
+    p, ctx.cfg = [], dict(PLANNER_CONFIG, finished_guard_on=False)
     FF.finished_rule(s, ctx, p, [])
     assert p == [], "ten days for the rest, as before"
 
