@@ -89,6 +89,7 @@ embark. Without a game: `python tools\first_years.py --state <first report> --ba
 | --- | --- |
 | `defence_craft_on` (diggers waited for behind the rock) | `ground --armies 8`: an army with trolls and picks; region4 was made on 53.16 |
 | A squad called back or sent out while gates are shut | `shut_out` |
+| (0.114) Two or three squads at one big beast, the rest at home (`muster_enough_on`). No fort ever sent fewer than three at one. Good: the beast dead, no soldier dead (journal `fight_record`: `est.squads`, `lost`, `hurt`), the second wave seen once | `refuge` on a copy of B (a Minotaur); `beast_surface` (a Cyclops) |
 | Kill orders on birds, the leash, escorts | `birds leash` |
 | Dig crew, halls crew, bench crew, zones asleep, mood goods let go | `way_back`: it reads who is still held |
 | A cell for a vampire; an expelled vampire who stays | `vampire` |

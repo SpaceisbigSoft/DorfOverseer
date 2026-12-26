@@ -183,7 +183,9 @@ def guard_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None
     if kept:
         notes.append(f"{len(kept)} squad(s) keep the gates" + ("" if foes else ", in case more come"))
     rules = player_rules(s)
-    if (len(foes) < conf(cfg, "muster_guard_from") or not rules.get("train_squads", True) or rules.get("attack_policy") == "never"
+    from planner_enough import kept_home              # (0.114) one big beast, and squads kept at home from it
+    few = len(foes) < conf(cfg, "muster_guard_from")
+    if (few and not kept_home(memory, {t.get("id") for t in foes}) or not rules.get("train_squads", True) or rules.get("attack_policy") == "never"
             or any(melee_bar(t) or t.get("great_danger") for t in foes)       # (hidden from, not stood against)
             or not any(t.get("can_reach_dwarves") for t in foes)):            # (all gates shut: the gate guard's)
         return
@@ -191,6 +193,10 @@ def guard_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None
     held = guarding(memory) | mustering(memory)
     free = [q for i, q in squads.items() if i not in ordered and i not in held and not q.get("ai_orders")
             and not (q.get("orders") or 0) and can_post(q, cfg) and may_go(q, cfg) and not int(q.get("parched") or 0)]
+    if few:                                           # (nobody weaker than the beast at a gate it may come to)
+        from planner_muster import held_view
+        from planner_war_hold import _ratio
+        free = [q for q in free if _ratio(s, memory, foes, [held_view(q)]) >= 1]
     free.sort(key=lambda q: (-float(_d(q.get("power")).get("power") or 0), q["id"]))
     for n, (e, at, posts) in enumerate(_wanted(s, memory, cfg, foes)):
         if e["id"] in have:
