@@ -55,6 +55,19 @@ function water_below(x, y, z)
     return nil, 'no water within reach'
 end
 
+-- (0.114) Could water_below have anything to say of a floor with this tile under it? Solid rock, dry and roofed: no, and
+-- that is nearly every floor of a fort, each of which was read whole (tile, building, zones). The answer is the same.
+function under_worth(x, y, z)
+    local maps = dfhack.maps
+    if not (maps and maps.getTileFlags and maps.getTileType) then return true end
+    local des = maps.getTileFlags(x, y, z)
+    if not des then return true end
+    if des.flow_size > 0 or des.outside or des.feature_local or des.feature_global then return true end
+    local tt = maps.getTileType(x, y, z)
+    local a = tt and df.tiletype.attrs[tt]
+    return not a or df.tiletype_shape[a.shape] == 'EMPTY'
+end
+
 -- The best spot for a well: {x, y, z, drop, zone}, or nil, why and (13c)
 -- timed_out when the search ran out of time.
 function find_well_spot(reserved)
@@ -69,7 +82,7 @@ function find_well_spot(reserved)
             if os.clock() > deadline then cut = true break end
             for x = area.x1, area.x2 do
                 local mat = floor_material(x, y, z)
-                if mat and mat ~= 'CONSTRUCTION' then        -- built floors can't be channelled
+                if mat and mat ~= 'CONSTRUCTION' and under_worth(x, y, z - 1) then        -- built floors can't be channelled
                     local t = tile_info(x, y, z)
                     if t and not t.liquid and not t.feature and not t.outside and not t.building
                             and not t.designated and not inside_any(reserved, x, y, z)

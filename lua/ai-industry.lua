@@ -767,9 +767,12 @@ function mine(metal, count, dry_run, prospect)
                 local tx, ty = p.x + x, p.y + y
                 if dfhack.maps.getTileAssignment(ev.tile_bitmask, x, y) and not block.designation[x][y].hidden
                         and block.designation[x][y].dig == df.tile_dig_designation.No and is_wall(tx, ty, p.z) then
+                    -- (0.114) its distance first: a tile no nearer than the best is not looked at further (some 60 reads each)
+                    local d = math.abs(tx - a.cx) + math.abs(ty - a.cy) + 3 * math.abs(p.z - a.cz)
+                    local nearer = not best_d or d < best_d
                     -- uncovered from a walkable tile the citizens can reach
                     local reach = false
-                    for dy = -1, 1 do
+                    for dy = -1, nearer and 1 or -2 do
                         for dx = -1, 1 do
                             if (dx ~= 0 or dy ~= 0) and walkable(tx + dx, ty + dy, p.z) then
                                 local g = dfhack.maps.getWalkableGroup(xyz2pos(tx + dx, ty + dy, p.z))
@@ -777,9 +780,7 @@ function mine(metal, count, dry_run, prospect)
                             end
                         end
                     end
-                    local d = math.abs(tx - a.cx) + math.abs(ty - a.cy) + 3 * math.abs(p.z - a.cz)
-                    if reach and safe(tx, ty, p.z) and not by_levels(tx, ty, p.z, areas) and not room_wall(tx, ty, p.z)
-                            and (not best_d or d < best_d) then
+                    if reach and not by_levels(tx, ty, p.z, areas) and safe(tx, ty, p.z) and not room_wall(tx, ty, p.z) then
                         best, best_d, best_mat = {x = tx, y = ty, z = p.z}, d, ev.inorganic_mat
                     end
                 end
@@ -851,7 +852,7 @@ function mine(metal, count, dry_run, prospect)
             local kk = x .. ',' .. y
             local v = rock_ok[kk]
             if v == nil then
-                v = (is_wall(x, y, z) and safe(x, y, z) and not by_levels(x, y, z, areas)
+                v = (is_wall(x, y, z) and not by_levels(x, y, z, areas) and safe(x, y, z)
                      and not room_wall(x, y, z)) and true or false
                 rock_ok[kk] = v
             end
