@@ -60,14 +60,25 @@ def _nobody_down(s: dict) -> bool:
     return not ({"dead", "dwarves"} & set(_d(s.get("_errors")))) and not d.get("unburied") and not d.get("ghosts") and not care_waiting(s)
 
 
+def _beds_coming(open_: list) -> int:
+    """The beds of the bedroom levels still being dug (once furnished they are among the fort's beds)."""
+    return sum(n for p in open_ if p.get("kind") == "bedrooms" and p.get("phase") == "dig" for n in [_d(p.get("summary")).get("beds")] if isinstance(n, int))
+
+
 def level(s: dict, traits: dict, cfg: dict, memory, allow: dict, open_: list) -> tuple | None:
     """(the start_project action, why) of the type's own first level, None when it stands, is under way or can't come yet."""
     from planner_growth import first_basics
     mine = own(traits, cfg) if on(cfg) else None
-    if (mine is None or _slider(traits, "piety") >= cfg["character_piety_bend"] or not young_fort(s, cfg) or player_rules(s)["fort_goal"] == "maintain"
-            or len(open_) >= (_d(s.get("projects")).get("max_open") or 2) or not first_basics(s, cfg, memory) or not _nobody_down(s)):
+    if mine is None:
         return None
     slider, kind, shops = mine
+    # (0.116 barracks) the played War-hold never had a bed for each (7 for 14, 13 for 20, 19 for 20) and was no young fort with 20
+    # dwarves: its barracks came on day 327. With soldiers there, beds under way are beds enough, and a grown fort's comes too
+    men = kind == "barracks" and bool(_d(s.get("military")).get("soldiers"))
+    if (_slider(traits, "piety") >= cfg["character_piety_bend"] or not (men or young_fort(s, cfg)) or player_rules(s)["fort_goal"] == "maintain"
+            or len(open_) >= (_d(s.get("projects")).get("max_open") or 2) or not first_basics(s, cfg, memory, _beds_coming(open_) if men else 0)
+            or not _nobody_down(s)):
+        return None
     b, a = _d(s.get("buildings")), {"type": "start_project", "kind": kind}
     if not allow.get(kind, True) or any(p.get("kind") == kind for p in open_):
         return None

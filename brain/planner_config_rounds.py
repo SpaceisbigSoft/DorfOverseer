@@ -506,4 +506,7 @@ PART.update({
     "type_first_on": True,               # (0.116, planner_type_first) a type's own first level before the spare tombs
     "type_first_slider": 100,            # ...from this much of its slider on (Outsiders: this far below)
     "type_first_tombs_days": 112,        # ...the spare tombs wait so long at most
+    "war_drill_on": True,                # (0.116, planner_war_drill) such a Militarism: the guard of a fort under 15 trains
+    "war_drill_workers": 8,              # ...begun with so many adults left at work...
+    "war_drill_workers_keep": 6,         # ...ended under this
 })

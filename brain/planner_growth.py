@@ -457,7 +457,7 @@ def character_slot_filter(s: dict, proposals: list, notes: list) -> list:
     return [p for p in proposals if p not in held]
 
 
-def first_basics(s: dict, cfg: dict, memory) -> bool:
+def first_basics(s: dict, cfg: dict, memory, beds_coming: int = 0) -> bool:
     """(0.116, out of piety_slot) A bed for everyone, the hall, the basic benches, food and drink over the lower lines, no crisis, no
     slow game: a young fort may begin on what is its own."""
     if s.get("fps_low") or (memory is not None and _d(getattr(memory, "crisis", None)).get("why")):
@@ -466,7 +466,7 @@ def first_basics(s: dict, cfg: dict, memory) -> bool:
         return False
     citizens = max(1, int(_d(s.get("dwarves")).get("total") or 0))
     b = _d(s.get("buildings"))
-    if int(_d(b.get("other")).get("Bed") or 0) < citizens or not _d(b.get("zones")).get("DiningHall"):
+    if int(_d(b.get("other")).get("Bed") or 0) + beds_coming < citizens or not _d(b.get("zones")).get("DiningHall"):
         return False
     shops = {**_d(b.get("workshops")), **_d(b.get("furnaces"))}
     if any(not shops.get(w) for w in BASIC_WORKSHOPS):
