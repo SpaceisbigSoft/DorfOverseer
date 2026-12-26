@@ -27,7 +27,7 @@ while the alarm is up (but never more than 42 days late). Until its day a rule i
 | 2 | a green squad sent home whole | 14 | archers' rooms, bolt throwers |
 | 4 | unhappy captains relieved | 20 | free days for resting squads |
 | 6 | a digging crew | 23 | a crew that finishes halls |
-| 8 | the season's fields as a whole | 28 | larger homes, the court's rooms |
+| 8 | the season's fields as a whole (at once when drink is short) | 28 | larger homes, the court's rooms |
 | 10 | tiny squads joined | 35 | wood from the caverns |
 | 12 | a crew for the benches | 42, 45 | given-up landmarks; the zoo |
 

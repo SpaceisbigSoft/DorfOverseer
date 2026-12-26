@@ -5,7 +5,8 @@ A fort of 0.109.3 meets everything built since in one step, with nobody watching
 and bench hands taken from 29 free hands while 8 others rested, all fields planned anew, an archers' room, larger homes.
 Nothing of that is wrong alone. So each package named in STEPS stays switched off (a switch off is exactly the old behaviour) until its
 day after the upgrade has come, GAP days have passed since the last one began, and no alarm is up. Everything else
-works from the first cycle: what answers danger, thirst, hunger, wounds and moods is never in STEPS.
+works from the first cycle: what answers danger, thirst, hunger, wounds and moods is never in STEPS (the fields' plan is
+both: it begins at once in a fort short of drink).
 
 `memory.upgrade_ease` {"at": tick of the first cycle, "began": {step: tick}}. A fort in its first year begins with all of
 them; so does a scenario copy (its run is too short to ease; `upgrade_ease_copies_on` for a test of the easing). A step
@@ -52,6 +53,11 @@ def _alarm(state: dict) -> bool:
     return state.get("civ_alert") is True
 
 
+def _thirsty(state: dict, cfg: dict) -> bool:
+    from planner_stores import thirsty
+    return thirsty(state, cfg)
+
+
 def ease(state: dict, memory, cfg: dict) -> tuple[dict, list[str]]:
     """(the settings with what waits switched off, the lines to say). Once a cycle; asked twice it says the same."""
     if cfg.get("upgrade_ease_on") is not True or not isinstance(_d(state.get("date")).get("tick"), int):
@@ -76,6 +82,13 @@ def ease(state: dict, memory, cfg: dict) -> tuple[dict, list[str]]:
     if not isinstance(m.get("at"), int) or m["at"] > now:
         m["at"] = now
         said.append(f"new to this fort, begun one after another over {waiting[-1][1]} days: " + "; ".join(x[3] for x in waiting))
+    # (0.114 review) thirst waits for no turn and no alarm: the season's plan puts the crops a still can brew first
+    if any(x[0] == "fields" for x in waiting) and _thirsty(state, cfg):
+        began["fields"] = now
+        said.append("new to this fort, from today (drink is short): " + next(x[3] for x in waiting if x[0] == "fields"))
+        waiting = [x for x in waiting if x[0] != "fields"]
+        if not waiting:
+            return cfg, said
     last = max([t for t in began.values() if isinstance(t, int) and t <= now], default=None)
     name, days, _, words = waiting[0]
     due = (now - m["at"]) / TICKS_PER_DAY - days

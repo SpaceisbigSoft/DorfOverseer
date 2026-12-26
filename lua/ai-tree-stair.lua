@@ -7,6 +7,7 @@
 -- ordered when the one under it stands, so nobody has to reach a spot in the air.
 --
 --   build(a)   {unit_id, dry_run}: the site found, the first step ordered; refused with why
+--   build{stop = true}  switched off: the unbuilt steps taken back, none laid any more
 --   watch()    the look every CHECK ticks while a stair is under way (after a load too): the next step; a danger near:
 --              the unbuilt step taken back, ordered again once it is gone; he is down, dead or gone: no more is built
 --   report()   {n, list, done, given_up}
@@ -147,7 +148,20 @@ function watch()
     if not (ok and active) then beat() end               -- (a first look that fails is not the last either)
 end
 
+-- (0.114 review) The switch off again: nobody is sent out for one any more. What stands stays.
+function stop(dry)
+    local d = book()
+    local n = #d.list
+    if n == 0 then return {ok = false, rejected = true, nothing_to_do = true, error = 'no stair is being built'} end
+    if dry then return {ok = true, dry_run = true, stopped = n} end
+    for _, r in ipairs(d.list) do take_back(r) end
+    d.list, d.given_up = {}, d.given_up + n
+    U.site_put(KEY, d)
+    return {ok = true, stopped = n}
+end
+
 function build(a)
+    if a.stop == true then return stop(a.dry_run == true) end
     local F = feat()
     local c, refused = F.tree_case(a, 'gates_tree_stair')
     if not c then return refused end

@@ -11,7 +11,7 @@ def _d(x) -> dict:
 
 def _down(before, now, action, result):
     rows = _d(_d(now).get("entrances")).get("stranded")
-    if not isinstance(rows, list):
+    if _d(action).get("stop") or not isinstance(rows, list):
         return None
     return not any(_d(r).get("id") == _d(action).get("unit_id") for r in rows)
 
