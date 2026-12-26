@@ -103,6 +103,20 @@ function rescue_entrance(d, e, t, data)
     return true
 end
 
+-- (0.113) A cavern well's row its list no longer names left the record: given up before its shaft was open, or floored
+-- over at its top since (ai-stair-cut). A's well 51 and B's 62 stood as open shafts for years. kind: 'well' (shaft) or 'gate' (door).
+function prune_well_rows(d, now_keys, kind)
+    local n = 0
+    for k, o in pairs(d.openings or {}) do
+        if type(o) == 'table' and o.kind == kind and not now_keys[k] and type(o.source) == 'string'
+                and o.source:match(kind == 'well' and '^cavern well %d+$' or '^cavern well %d+ door$') then
+            d.openings[k] = nil
+            n = n + 1
+        end
+    end
+    return n
+end
+
 -- (0.105.98) data: the projects, read once by the caller (nil: read here)
 function gather_openings(d, t, data)
     pcall(function()
@@ -132,12 +146,15 @@ function gather_openings(d, t, data)
         else
             wells = B.well_lids(false)
         end
+        local now_keys = {}
         for _, w in ipairs(wells or {}) do
             local h = w.shaft_hatch
             if type(h) == 'table' then
+                now_keys[okey(h.x, h.y, h.z)] = true
                 note_opening(d, h.x, h.y, h.z, 'well', 'cavern well ' .. tostring(w.project_id), t)
             end
         end
+        if type(wells) == 'table' then prune_well_rows(d, now_keys, 'well') end
     end)
     -- (item3) the guarded cavern way's door on the cavern floor: the seal locks it, a lure uses it
     pcall(function()
@@ -167,9 +184,12 @@ function gather_openings(d, t, data)
         local WSAFE = reqscript('ai-well-safety')
         local doors
         if data ~= nil then doors = WSAFE.fort_doors(data) else doors = WSAFE.fort_doors() end
+        local now_keys = {}
         for _, w in ipairs(doors or {}) do
             note_opening(d, w.x, w.y, w.z, 'gate', 'cavern well ' .. tostring(w.project_id) .. ' door', t)
+            now_keys[okey(w.x, w.y, w.z)] = true
         end
+        if type(doors) == 'table' then prune_well_rows(d, now_keys, 'gate') end
     end)
 end
 

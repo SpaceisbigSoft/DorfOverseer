@@ -11,7 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
-from harness import finish, test  # noqa: E402
+sys.path.insert(0, str(ROOT / "tools"))
+from harness import finish, need_lua, test  # noqa: E402
 
 import test_106_caverns as C6  # noqa: E402
 import test_112_apart as A  # noqa: E402
@@ -260,6 +261,48 @@ def _():
     f.at()
     f.w.list[1].rescue.plug = C6.T(f.L, {"x": 133, "y": 131, "z": 143})
     assert not [r for r in f.w.F.report(f.data()).values() if r.kind == "top"]
+
+
+@test("(lua) the seal's record forgets a well that has no way in any more (A's 51, B's 62: given up before their shafts were open), "
+      "keeps those that have, and a stair or a way beside them")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    L = LuaRuntime(unpack_returned_tuples=True)
+    src = (ROOT / "lua" / "ai-threats-survey.lua").read_text(encoding="utf-8")
+    a = src.index("function prune_well_rows")
+    L.execute(src[a:src.index("\nend\n", a) + 5])
+    rows = {"a": {"kind": "well", "source": "cavern well 51"}, "b": {"kind": "well", "source": "cavern well 32"},
+            "c": {"kind": "gate", "source": "cavern well 51 door"}, "d": {"kind": "gate", "source": "cavern way door"}}
+    d = C6.T(L, {"openings": rows})
+    assert L.globals().prune_well_rows(d, C6.T(L, {"b": True}), "well") == 1
+    assert sorted(d.openings.keys()) == ["b", "c", "d"]
+    assert L.globals().prune_well_rows(d, C6.T(L, {}), "gate") == 1 and sorted(d.openings.keys()) == ["b", "d"]
+
+
+@test("the tool lists every way of a fort: B's two old stairs, E's two, C's one and D's one; no shaft that was never open")
+def _():
+    import json
+
+    import cavern_doors as D
+    five = json.loads((ROOT / "tests/fixtures/f106/caverns.json").read_text(encoding="utf-8"))
+    old = {k: [(r["x"], r["y"]) for r in D.ways(five[k]) if r["kind"] == "rescue"] for k in "CDE"}
+    assert old == {"C": [(130, 128)], "D": [(131, 131)], "E": [(128, 128), (134, 131)]}, old
+    states = ROOT / "tests/fixtures/f110/states"
+    a = D.fort_table([D.load(p) for p in states.glob("a-*")])
+    assert not [r for r in a if r["project_id"] == 51] and {r["project_id"] for r in a if r["kind"] == "shaft"} == {32, 70, 74}
+    assert next(r for r in a if r["project_id"] == 32)["since"][0] == 252
+    f = [r for r in D.fort_table([D.load(p) for p in states.glob("f-*")]) if r["project_id"] == 72]
+    assert f and all("caverns_cut" in r["now"] for r in f), f
+
+
+@test("the effect: seen once the step is gone, not told for the wells' other steps")
+def _():
+    from effects import oldstairs_cut as E
+    now = {"caverns": {"feet": [{"kind": "top", "project_id": 18, "state": "hole", "closed": False}]}}
+    did = {"feet": {"stage": "cut_cut", "project_id": 18}}
+    assert E.top_gone({}, now, {}, did) is True and E.top_gone({}, now, {}, {"feet": {"stage": "plug"}}) is None
+    assert E.open_tops(now) == 1 and E.holes(now) == 1 and E.open_tops({}) is None
 
 
 if __name__ == "__main__":

@@ -49,6 +49,7 @@ magma): lanes brook, magma and power say which.
 | `drop_on` | the slab on dwarves | `beast_drop` | the beast killed by the fall |
 | `caverns_apart_on` | a beast up a stair or a well thought parted from it by rock ((0.112) it also walls a rescue stair's foot and lets our own out of a sealed well) | `long` on a copy of B (Alu in Cavern2) with `--switches-on caverns_apart_on` | the report's `cavern_way.apart` names Alu's layer as parted, the stair's foot walled, nothing came up |
 | `caverns_plug_wells_on` | a dying dwarf's water waits till the wall is down | `long` on a copy of B with `--switches-on caverns_plug_wells_on`, a forgotten beast in Cavern1 | the gallery of well 18 walled while its shaft is kept shut, nobody beyond, open again within two days of the beast's death |
+| `caverns_cut_lids_on` (0.113) | the hatch over a well's stairs is off for a day or so before the floor stands | first `long` on a copy of B as shipped (well 18, a bare top step, is cut by `caverns_cut_on`); then a copy of F with a well given up in a hall, `--switches-on caverns_cut_lids_on` | `caverns.feet` shows the row `top` closed, nobody below, nothing came up meanwhile |
 | `bait_on`, `ambush_on` | a beast let in | `beast_bait`, `beast_ambush` | caught, or killed by the fall |
 | `grandplan_on` | digging for nothing, a level opened wrongly | `long`, two years | its marks on the map stand (`tools/grandplan_marks.py`) |
 | `mist_on` | flood in the dining hall | `long`, on a map with a brook | lane brook's scene |
@@ -71,6 +72,7 @@ magma): lanes brook, magma and power say which.
 | Kill orders on birds, the leash, escorts | `birds leash` |
 | Dig crew, halls crew, bench crew, zones asleep, mood goods let go | `way_back`: it reads who is still held |
 | A cell for a vampire; an expelled vampire who stays | `vampire` |
+| (0.113) A well's top stair step channelled and floored over; a stair down again for somebody stranded (`caverns_cut_on`) | `long` on a copy of B: the row `top` of well 18; then a dwarf put under the well |
 | Statues, beds, new wings, court rooms, mansions, a small hall worth 2000 | `long`, the morning page's packages |
 | Melting, flasks, rivals at the benches, refusals under 1.5% | `long`, the morning page's "ordered, never happened" |
 | Guest rooms a resident takes, a quester refused, a vampire among the guests (0.112) | `long`, preset Monastery: the morning page's package 4.4, "guest rooms a resident holds" over 0 |
