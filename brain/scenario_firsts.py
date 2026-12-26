@@ -25,6 +25,7 @@ import json
 import re
 from pathlib import Path
 
+import scenario_found as FO         # (0.113) a fort's first year
 from util import as_dict as _d, as_list as _l
 
 DAY = 1200
@@ -72,7 +73,8 @@ SCENARIOS: dict[str, dict] = {
         "depot", "the depot hall dug, its gate seen to shut, then joined to the fort", 95,
         config={"depot_where": "inside"}),
 }
-GROUP = tuple(n for n in SCENARIOS if n != "first_peace")      # (0.112: that one only when asked for by name)
+SCENARIOS.update(FO.SCENARIOS)
+GROUP = tuple(n for n in SCENARIOS if n not in ("first_peace", "found"))      # (0.112: these only when asked for by name)
 FIELD = {               # where a later report shows it
     "contact": "missions.sites.nearest[].relation of the site sent to: not NoContact (and memory missions_seen.proven)",
     "peace": "missions.send.last_by_goal.request_peace: sent; memory missions_seen.messenger_back; the relation in world.civs[] / raid_sites",
@@ -83,6 +85,7 @@ FIELD = {               # where a later report shows it
     "place": "projects.open[] with ruler true, its dig.dug over 0",
     "books": "paper.writing.own or .copies",
     "depot": "inner_depot.joined",
+    "found": FO.FIELD,
 }
 MIN_CITIZENS = 20
 BLIND_DAYS = 2           # the feature unread for so long at the end: a fail would rest on old rows
@@ -97,6 +100,7 @@ ABOUT = {
     "place": re.compile(r"^(ruler|ruler_step)$"),
     "books": re.compile(r"^(paper.*|kiln|staff|add_posts|staff_location)$"),
     "depot": re.compile(r"depot"),
+    "found": re.compile(r"^(found|build|homes_dig|depot|trade|contact|squad_make|well|winter_water)$"),
 }
 
 
@@ -295,7 +299,7 @@ def _depot(s, memory) -> dict:
 
 
 READ = {"contact": _contact, "peace": _peace, "names": _names, "display": _display, "renewal": _renewal, "hospital": _hospital,
-        "place": _place, "books": _books, "depot": _depot}
+        "place": _place, "books": _books, "depot": _depot, "found": FO.read}
 
 
 # --- what a run left behind --------------------------------------------------------------------------
@@ -381,6 +385,8 @@ def bundle(rundir, feature: str, journal: list[dict]) -> dict:
 def lacks(feature: str, row: dict) -> str | None:
     """Why the save can't show it, or None."""
     f, n = row["f"], row.get("pop")
+    if feature == "found":
+        return FO.lacks(row)
     if feature in ("place", "depot") and _n(n) < MIN_CITIZENS:
         return f"{_n(n)} dwarves, {MIN_CITIZENS} needed"
     if feature == "contact" and "NoContact" not in f["relations"].values():
@@ -521,6 +527,10 @@ def _first(tr, rule, final):
     why = lacks(what, a)
     if why:
         return "void", [f"this save will not do: {why}"]
+    if what == "found":                           # (its year whole, then its goals one by one)
+        if final and _n(ev.get("blind")) > BLIND_DAYS * DAY:
+            return "void", ["the report's fields were not read at the end"]
+        return FO.verdict(good, final)
     if tr.sc["stage"]:                            # what the fort did in the day before the goods came is not their doing
         good = [r for r in good if r["tick"] > (tr.start or 0)]
         if not good:
@@ -592,6 +602,9 @@ def fake_script(name: str, play: str) -> dict:
 
 def fake_read(name: str, done: bool, void: bool, at: int = 0, now: int = 10 ** 9) -> dict:
     """The rows a made-up run leaves: the save's own (one before the staging, one at `at`), and the effect once it is there."""
+    if name == "found":
+        good = FO.fake_rows(done, void, at, now)
+        return {"rows": len(good), "unread": None, "blind": 0, "start": good[0], "good": good}
     b0 = {"id": 1, "kind": "bedrooms", "phase": "dig", "ruler": False, "dug": 50, "total": 90}
     lib = {"id": 5, "paper": 0, "want": 10, "books": 3, "blank": 0, "jobs": {}}
     rows = {

@@ -37,6 +37,17 @@ Read in it: `breach`: `pulls`, `bands` and `why` in its scene; `thief_night`: `s
 "About" is calculated from 0.2 real minutes a game day and a minute between two dangers, not measured. The `works_*` scenes need forts of their own (a brook,
 magma): lanes brook, magma and power say which.
 
+A new fort (0.113): none has been founded since 23 December. The bench can't embark, but it can play a copy of the untouched embark each game
+keeps in `first-save` (what `fresh_fort` puts back). 340 game days, about 70 to 100 minutes, a game of its own:
+
+```powershell
+python "$slot\brain\scenario_bench.py" run --scenario found --slot-dir $slot --game-dir 'D:\DF-Bench' --save 'D:\DF-B\first-save\region4' --out "$out\found.json"
+```
+
+It passes when stairs, still and kitchen, a depot, goods and beds came no later than in forts A, B, C and F, nobody went hungry, thirsty or away
+while they were under ten, and one died at most; a fail names each goal missed with its day. Other ground: give it a save made by hand right after the
+embark. Without a game: `python tools\first_years.py --state <first report> --base <older checkout>`.
+
 ## Switches that are off
 
 | Switch | Danger if it is wrong | Scene | On when |

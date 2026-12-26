@@ -77,6 +77,9 @@ FREE_ACTIONS = frozenset({
     "tool", "gear_tools",                                       # a DFHack tool or a labour on or off
     "set_uniform", "set_uniform_weapon", "adopt_uniform",       # (unstick_uniforms drops things, assign_kit searches)
     "location_access", "set_population_cap", "approve_orders", "allow_stone", "set_standing_orders",
+    # (0.113) the bridge's own switches, sent when a fort is new: in the first cycles they took the pasture's, the fields'
+    # and the first gate's slots (three a cycle)
+    "arrivals_set", "caverns_switches", "defence_switch", "finished_mode", "mission_opts", "name_squad",
 })
 
 

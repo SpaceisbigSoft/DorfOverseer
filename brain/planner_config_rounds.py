@@ -399,6 +399,7 @@ PART.update({
 # (r10 p3, the player 22 Nov 00:51) initial contact for every fort, then contact
 # by the fort's character and the situation (brain/planner_contact.py)
 PART.update({
+    "contact_from_dwarves": 10,           # (0.113) none leaves a fort of fewer (at most contact_initial_wait_days; 0: from the first day)
     "contact_initial_max": 4,             # initial contact: this many sites at most, nearest first
     "contact_initial_tiles": 40,          # ...those within this many world tiles (always the nearest one)
     "contact_initial_gap_days": 14,       # ...this many days between two
