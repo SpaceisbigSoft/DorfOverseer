@@ -77,6 +77,26 @@ def _():
     assert env.survey().idle_untreated == 0
 
 
+@test("the traction bench is ordered once its parts are there, not while the table is still being made")
+def _():
+    from planner import Memory, plan
+    import test_planner as TP
+    s = TP.fort()
+    s["orders"] = [{"id": 1, "recipe": "stone_table", "amount_left": 1, "amount_total": 1, "by_ai": True}]
+    s["buildings"].setdefault("workshops", {})["Mechanics"] = 1
+    s["health"] = {"hospital": [{"id": 1, "staff": [], "zones": [{"id": 355, "type": "MeetingHall", "beds": 4, "traction": 0, "traction_planned": 0}]}]}
+    s["supplies"].update(traction_benches=0, tables=0, ropes=1)
+    s["stocks"]["mechanisms"] = 3
+
+    def asked():
+        return [p.action["recipe"] for p in plan(copy.deepcopy(s), Memory())[0] if p.rule == "traction_parts"]
+    assert asked() == []
+    s["supplies"]["tables"] = 1
+    assert asked() == ["traction_bench"]
+    s["supplies"]["tables"], s["stocks"]["mechanisms"] = 0, 0
+    assert asked() == ["mechanisms"], "the next part meanwhile"
+
+
 # --- the hospital burrow -----------------------------------------------------------------------
 
 def hosp():
@@ -140,9 +160,9 @@ def _():
     r = env.report()
     assert (r.dumped_items, r.dumped_removable) == (2, 1), dict(r)
     s = T8.st({"items": 400}, dumped_items=400, dumped_removable=3)
-    assert not [p for p in T8.disposal(s)[0] if p.rule == "disposal_empty"]
+    assert not [r for r in T8.disposal(s)[0] if r == "disposal_empty"]
     s = T8.st({"items": 400}, dumped_items=400, dumped_removable=200)
-    assert [p for p in T8.disposal(s)[0] if p.rule == "disposal_empty"]
+    assert [r for r in T8.disposal(s)[0] if r == "disposal_empty"]
 
 
 @test("(lua) silk put by for a mood is not unforbidden, though the player's things may be")
@@ -210,7 +230,8 @@ def _():
     f.L.execute("""local w = ... local B = w.F.reqscript('ai-builder') local q, n = B.quickfort_apply, 0
         w.off = {}
         B.quickfort_apply = function(m, d, z, x, y, c, dry) if not dry then n = n + 1 if n == 2 then return {} end end return q(m, d, z, x, y, c, dry) end
-        local r = w.F.reqscript('ai-waterworks') r.undesignate = function(l) w.off = l end r.cancel_dig_jobs = function() end""", f.w)
+        local far, old = w.F.reqscript('ai-far-rescue'), w.F.reqscript
+        far.reqscript = function(n) if n == 'ai-waterworks' then return {undesignate = function(l) w.off = l end, cancel_dig_jobs = function() end} end return old(n) end""", f.w)
     r = f.start()
     assert not r.ok and "did not take" in r.error and f.p.rescue_far is None and len(f.w.off) >= 2, dict(r)
 
