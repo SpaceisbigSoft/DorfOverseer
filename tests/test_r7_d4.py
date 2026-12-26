@@ -99,7 +99,8 @@ NAMES_AT_6298B4A["planner_industry"] = """
     "wild_rows", "wildlife_threat", "wildlife_threats", "winter_factor", "woodcutters", "wool_route",
     "young_fort", "zone_full_days",
     "_fuel_trim_rule",
-    "_mood_builds_jeweler", "dump_asked"
+    "_mood_builds_jeweler", "dump_asked",
+    "brews_unserved", "vessels_spoken_for"
 """
 NAMES_AT_6298B4A["planner_building"] = """
     "ADJUST_BOUNDS", "AGENDA_THEMES", "ALL_FOOD", "BAG_KIND", "BASIC_STOCKPILES", "BASIC_WORKSHOPS",
@@ -204,7 +205,8 @@ NAMES_AT_6298B4A["planner_wells"] = """
     "update_idle", "usable_wells", "watch_since", "water_summary", "water_zones_usable", "well_parts_plan",
     "wild_pack", "wild_rows", "wildlife_threat", "wildlife_threats", "winter_cistern_action", "winter_factor",
     "winter_water_need", "winter_wells", "wool_route", "young_fort", "zone_full_days", 
-    "brook_arg"
+    "brook_arg",
+    "WELL_WAITS_DAYS", "_int", "no_shore"
 """
 NAMES_AT_6298B4A = {k: [x.strip().strip('"') for x in v.replace("\n", " ").split(",") if x.strip()]
                     for k, v in NAMES_AT_6298B4A.items()}

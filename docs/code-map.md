@@ -427,3 +427,24 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.113) `lua/ai-threats-weather.lua` | evil weather: the clouds, the rain, DF's own list of it, the report section and the event watch |
 | (0.113) `lua/ai-waterworks-report.lua` | the works' report: each one's stage and what it waits for, and the refusals (out of ai-waterworks-steps) |
 | (0.113) `lua/ai-weres-vaults.lua` | the werebeasts' vaults (a part of ai-feat-weres): a new site, the digging, the wall; the cells' locks watched |
+| (0.113) `brain/features/f_freetime.py` | Feature `freetime` (0.113): brain/planner_freetime.py |
+| (0.113) `brain/features/f_friends.py` | Feature `friends` (0.113): brain/planner_friends.py |
+| (0.113) `brain/features/f_lone_builder.py` | (0.113) One builder called to a building nobody comes to build (lua/ai-feat-lone_builder.lua) |
+| (0.113) `brain/features/f_repairs.py` | (0.113) DFHack's own repairs (lua/ai-feat-repairs.lua) |
+| (0.113) `brain/planner_beast_strike.py` | (0.113) A beast whose breath, dust or webs bar melee is INSIDE the fort |
+| (0.113) `brain/planner_bench_spread.py` | (0.113 hands) The work of one kind spread over its benches |
+| (0.113) `brain/planner_bow_range.py` | planner_bow_range (0.113 forums): a crossbow squad trains at its range alone |
+| (0.113) `brain/planner_freetime.py` | (0.113) Free time: who lacks it, and a few free days for the soldiers whose month off was a month of work |
+| (0.113) `brain/planner_friends.py` | (0.113) Friends, and the captain nobody could send home |
+| (0.113) `brain/planner_muster_march.py` | (0.113 armies) The fight outside as one: out together, the other gates kept, the dangerous first |
+| (0.113) `brain/planner_wagon_right.py` | (0.113 nobles) May wagons come to this fort at all? |
+| (0.113) `brain/scenario_found.py` | (0.113) The bench's scene `found`: a fort of seven from its first day to its first spring |
+| (0.113) `lua/ai-feat-freetime.lua` | ai-feat-freetime (0.113): what keeps the dwarves busy, and a few days free of work for the soldiers whose squad rests |
+| (0.113) `lua/ai-feat-friends.lua` | ai-feat-friends (0.113): who meets friends, the recreation burrow filled by who knows whom, a miserable captain relieved |
+| (0.113) `lua/ai-feat-lone_builder.lua` | ai-feat-lone_builder (0.113, brain/features/f_lone_builder.py) |
+| (0.113) `lua/ai-feat-repairs.lua` | ai-feat-repairs (0.113, brain/features/f_repairs.py) |
+| (0.113) `lua/ai-muster-march.lua` | ai-muster-march (0.113 armies): the squads sent at an enemy outside go out as one, and stay one |
+| (0.113) `lua/ai-stair-cut.lua` | ai-stair-cut (0.113): the stairs beside one of the AI's own cavern wells shut at their TOP, in the fort |
+| (0.113) `tools/beast_inside_sim.py` | (0.113) A small sum, not a game: a beast whose breath kills is inside the fort |
+| (0.113) `tools/cavern_doors.py` | (0.113) Every way from a cavern into a fort, read from its saved reports |
+| (0.113) `tools/first_years.py` | A fort of seven played for two years without a game (0.113) |
