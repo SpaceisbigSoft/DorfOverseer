@@ -10207,7 +10207,7 @@ def _():
     assert d and d[0].action["amount"] == 4, [x.action for x in d]    # the two never want more than there are
     s["supplies"].update(empty_barrels=6)
     props, notes = plan(copy.deepcopy(s), _crisis_mem())[:2]
-    assert not by_rule(props, "drink") and any("no empty barrels or pots" in n for n in notes), notes
+    assert not by_rule(props, "drink") and any("each of the 6 empty barrels and pots has its brew ordered" in n for n in notes), notes     # (0.113)
     s["supplies"].update(empty_barrels=92)
     s["orders"].append({"id": 7201, "recipe": "brew_drink", "amount_left": 50, "amount_total": 50, "by_ai": True,
                         "active": True, "jobs": {"n": 0}})
