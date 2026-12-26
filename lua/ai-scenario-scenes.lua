@@ -316,8 +316,7 @@ local function open_hole(h)
     if shape(h.wall.x, h.wall.y, h.wall.z) == 'WALL' then error('the wall did not open') end
 end
 
--- (0.117) The breach over and its hole still open: the ground as it was, or the next scenes would be played in a fort anybody can
--- walk into. Only a tile that is still what the scene made of it; the AI's own wall not built yet comes off; then the ways in anew
+-- (0.117) the hole of a breach that is over, shut again: docs/gauntlet.md, the end
 local function close_hole(h, T)
     local n = 0
     for _, w in ipairs(h.was or {}) do
@@ -456,8 +455,7 @@ end
 local function lake() return reqscript('ai-lake-cistern') end
 function lake_row() return try(function() return lake().report() end) end
 
--- (0.117) what came of the loads ordered into the refuge's piles, on the whole (ai-store-watch): {ways = {fetch = {n, came}, store = ...},
--- piles = {{pile, have, asked, arrived, given, taken, came, lost}}}; nil: it has no pile yet, or its books can't be read
+-- (0.117) what came of the loads ordered into the refuge: docs/gauntlet.md, the end
 function loads()
     return try(function()
         local r, piles = reqscript('ai-store-watch').report(), {}
@@ -527,9 +525,7 @@ end
 
 local function vanish(u) reqscript('exterminate').killUnit(u, reqscript('exterminate').killMethod.DISINTEGRATE) end
 
--- (own people cut off) those in no box who do not stand in the walk area of most of them, the sky's own aside
--- near: only those by that box (0.117: the refuge's bridge parts nobody from the fort who is not in or before its hall; one behind a gate shut
--- for the beast is the gate's affair, and read as cut off by the refuge)
+-- (own people cut off): docs/gauntlet.md, the end
 local function cut(box, T, near)
     local by, most, n = {}, nil, 0
     local rows, kept = {}, try(T.kept_now) or {}            -- (0.115 review: one in a cell is no one cut off: a walled-in vampire was, for good)

@@ -178,3 +178,15 @@ and that time is not the bridge's (scenario_scenes _bridge). near_ticks: how lon
 (0.116) The squads stand before that very bridge while the refuge is in use (planner_shelter _refuge_choke), so a place 12
 tiles from every one of them may never come: after EASE_AFTER ticks of waiting a soldier may be MEN_MIN near, a civilian never.
 ```
+
+```text
+(0.117) The breach over and its hole still open: the ground as it was, or the next scenes would be played in a fort anybody can
+walk into. Only a tile that is still what the scene made of it; the AI's own wall not built yet comes off; then the ways in anew
+
+(0.117) what came of the loads ordered into the refuge's piles, on the whole (ai-store-watch): {ways = {fetch = {n, came}, store = ...},
+piles = {{pile, have, asked, arrived, given, taken, came, lost}}}; nil: it has no pile yet, or its books can't be read
+
+(own people cut off) those in no box who do not stand in the walk area of most of them, the sky's own aside
+near: only those by that box (0.117: the refuge's bridge parts nobody from the fort who is not in or before its hall; one behind a gate shut
+for the beast is the gate's affair, and read as cut off by the refuge)
+```

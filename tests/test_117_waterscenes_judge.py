@@ -107,7 +107,7 @@ def _():
     for n in ("reserve_destroyer", "reserve_low"):
         assert SD.SCENARIOS[n]["when"]["hurry"] == "reserve"
         assert ST.estimate(n, SD.SCENARIOS[n], None, [])[0] == round(ST.START_MIN + ST.DAY_MIN * (45 + SD.SCENARIOS[n]["days"]), 1)
-    assert '"line", "reserve")' in (ROOT / "brain/scenario_gauntlet.py").read_text(encoding="utf-8")
+    assert 'for w in when.values() if w.get("hurry")})' in (ROOT / "brain/scenario_gauntlet.py").read_text(encoding="utf-8")
 
 
 @test("every scene's switches are off as shipped")
