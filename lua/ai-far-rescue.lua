@@ -13,6 +13,7 @@
 --            barrier to the first open step is always WALK_MIN tiles or more, a longer walk than that
 --   open     the outer hatch open, the inner barrier locked; the lost are held to a burrow of the lock's own tiles
 --   (end)    all up, or OPEN_MAX over, or a danger that stays: the outer hatch locked FIRST, the inner barrier opened after it;
+--            with that hatch gone or not to be locked the inner barrier stays locked for good (the corridor tile walled ends it);
 --            ai-stair-plug then walls the corridor tile once nobody is below
 -- A danger within SHUT_NEAR of the stair shuts the outer hatch (with somebody still on the stair only within SHUT_ANYWAY), and
 -- it opens again only with none within CLEAR_NEAR. Nothing is begun or opened while a great beast lives in the caverns that
@@ -157,6 +158,27 @@ local function opens(c, own)
         if not own[k(n)] and (not t or t.shape ~= 'WALL') then return true end
     end
     return false
+end
+
+-- the steps still to be dug called off, their jobs too: true when none is left (nobody digs through behind our back)
+local function undig(f)
+    if not f.ordered then return true end
+    local left = {}
+    for _, c in ipairs(f.rest) do
+        local t = B().tile_info(c.x, c.y, c.z)
+        if t and t.shape == 'WALL' then left[#left + 1] = c end
+    end
+    if #left == 0 then return true end
+    local ok, gone = pcall(function()
+        local WW = reqscript('ai-waterworks')
+        WW.undesignate(left)
+        WW.cancel_dig_jobs(left)
+        for _, c in ipairs(left) do
+            if B().tile_info(c.x, c.y, c.z).designated or WW.job_on(c.x, c.y, c.z) then return false end
+        end
+        return true
+    end)
+    return ok and gone
 end
 
 local function inner(p)
@@ -321,23 +343,28 @@ end
 
 -- == The beat ==
 
+local function guard_inner(p, f)
+    local i = inner(p)
+    if not i then return false end
+    if not i.locked then W().lock(i); f.locked_inner = true; i = inner(p) end
+    return i ~= nil and i.locked == true
+end
+
 -- The end: the outer hatch locked, read again, and only then the inner barrier opened. false: not yet.
 local function close(p, f, result)
     f.result = f.result or result
     if f.stage ~= 'closing' then f.stage, f.at = 'closing', now() end
     local o = outer(f)
     if o and not o.locked then W().lock(o); o = outer(f) end
+    local called_off = undig(f)
     local opened = any_dug(f.rest)
-    if opened and not (o and o.locked) then
-        local d, dd = nearest({f.foot})
-        f.wait = 'the hatch over the stair is gone or will not lock'
-        if now() - f.at < DAY or dd and dd <= CLEAR_NEAR then
-            f.wait = f.wait .. (d and dd <= CLEAR_NEAR and (', ' .. d .. ' is near') or '')
-            local i = inner(p)
-            if i and not i.locked then W().lock(i) end
-            return false
-        end
+    -- one of the two stays shut: without the outer one the inner is not opened again, however quiet the cavern is
+    if (opened or not called_off) and not (o and o.locked) and shape(f.plug) ~= 'WALL' then
+        f.wait = 'the hatch over the stair is gone or will not lock: the well\'s own door stays locked'
+        guard_inner(p, f)
+        return false
     end
+    f.wait = nil
     local tiles = lock_tiles(p, f.plug)
     -- something of theirs inside the lock itself: neither opens
     local d, dd = nearest(tiles)
@@ -349,13 +376,6 @@ local function close(p, f, result)
     p.rescue_far = nil
     say(('cavern well %d: the way up for the lost is shut again: %s'):format(p.id, p.rescue_far_last.result), p)
     return true
-end
-
-local function guard_inner(p, f)
-    local i = inner(p)
-    if not i then return false end
-    if not i.locked then W().lock(i); f.locked_inner = true; i = inner(p) end
-    return i ~= nil and i.locked == true
 end
 
 -- one look at the running rescue
@@ -387,6 +407,7 @@ function look(p, f)
         local d, dd = nearest({f.foot, f.blind[1]})
         if b or dd and dd <= CLEAR_NEAR then f.wait = (b or d) .. ': not opened'; return true end
         -- the last of the digging is ordered only now, both barriers standing; the stair goes on the books the seal and the wall read
+        f.ordered = true
         if order(f.rest) then return close(p, f, 'the game would not dig the last steps') end
         if type(p.rescue) == 'table' and type(p.rescue.cells) == 'table' then
             p.rescue_old = type(p.rescue_old) == 'table' and p.rescue_old or {}
@@ -406,14 +427,16 @@ function look(p, f)
     local b = beast_about(f.foot)
     local shut = b ~= nil or (dd ~= nil and dd <= ((on_stair and SHUT_ANYWAY) or (o.locked and CLEAR_NEAR) or SHUT_NEAR))
     if f.stage == 'break' then
-        local inside = on_stair
+        local inside = on_stair ~= nil
         local home, rest = set_of(lock_tiles(p, f.plug)), set_of(f.rest)
-        for _, c in ipairs(cits) do
-            if k(c) == k(f.plug) or home[k(c)] and digs_at(c, rest) then inside = c end
+        for _, c in ipairs(cits) do                           -- the miner is let up with the others, and whoever else went in
+            if steps[k(c)] or k(c) == k(f.plug) or home[k(c)] and digs_at(c, rest) then
+                inside = true
+                local known = false
+                for _, id in ipairs(f.lost) do known = known or id == c.id end
+                if not known then f.lost[#f.lost + 1] = c.id end
+            end
         end
-        local known = inside == nil                           -- the miner is let up with the others
-        for _, id in ipairs(f.lost) do known = known or id == inside.id end
-        if not known then f.lost[#f.lost + 1] = inside.id end
         if inside or broken then
             if not guard_inner(p, f) then
                 W().lock(o)

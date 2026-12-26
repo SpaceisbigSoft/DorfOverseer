@@ -156,7 +156,7 @@ def _():
         assert f.beat().stage == "over" and h.locked and not f.door.locked, how
 
 
-@test("(lua) the hatch broken with the cavern open: the door stays locked a day, and on while a danger is near")
+@test("(lua) the hatch broken with the cavern open: the door stays locked, danger or none, until the corridor tile is walled")
 def _():
     f = Lock()
     _first, h = f.to_break()
@@ -172,6 +172,9 @@ def _():
     f.beat(2 * DAY)
     assert f.door.locked
     f.w.dangers = C6.T(f.L, [])
+    f.beat(10 * DAY)
+    assert f.beat().stage == "closing" and f.door.locked
+    f.wall("{},{},{}".format(*f.seen[0][:3]))
     assert f.beat().stage == "over" and not f.door.locked
 
 

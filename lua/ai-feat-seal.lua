@@ -29,10 +29,12 @@ KEY = 'ai-overseer/seal-walls'
 WAIT, AGAIN, LOOK_EVERY = 1200, 1200, 300
 -- (0.115, B 257: a well gallery's door in the hall, read `round` for weeks, found open 16 times with dwarves on their way
 -- to work, "NEEDS YOU: a wall would hold" beside it) A door both whose sides are the fort's own ground, read so with the
--- lock on: known round for ROUND_KNOWN ticks, open or not. After ROUND_FREE ticks of it, on trial (seal_round_on), the
+-- lock on: known round (`known`) for ROUND_KNOWN ticks
+-- after the last such look, open or not; only a known one is called harmless (a look with the lock on comes every LOOK_EVERY). After ROUND_FREE ticks of it, on trial (seal_round_on), the
 -- seal lets it go; after FREE_FOR it is locked and judged anew.
 ROUND_WHY = 'both its sides are the fort\'s own ground: it parts nothing, another way leads round it'
-ROUND_KNOWN, ROUND_FREE, FREE_FOR, SETTLE = 28 * 1200, 1200, 28 * 1200, 300
+ROUND_BESIDE = 'the fort\'s own ground is on both its sides and other ground beside it too: no wall is put there'
+ROUND_KNOWN, ROUND_FREE, FREE_FOR, SETTLE = 2 * 1200, 1200, 28 * 1200, 300
 MAX_WALLS, BOX = 3, 6
 
 local function U() return reqscript('ai-util') end
@@ -185,11 +187,13 @@ function cut_set(x, y, z, ours, main, who, kind)
             end
         end
     end
-    for side in pairs(sides) do
+    -- (a hatch, or a door on a stair down, parts this level from the one below: what lies beside it says nothing of that)
+    for side in pairs(kind ~= 'Hatch' and s ~= 'STAIR_DOWN' and sides or {}) do
         local dx, dy = side:match('^(-?%d),(-?%d)$')
         dx, dy = tonumber(dx), tonumber(dy)
         if (dx == 0 or dy == 0) and sides[(-dx) .. ',' .. (-dy)] then
-            return nil, 'round', ROUND_WHY, next(far) == nil
+            local alone = next(far) == nil
+            return nil, 'round', alone and ROUND_WHY or ROUND_BESIDE, alone
         end
     end
     if #near == 0 then return nil, 'cut_off', 'no fort ground beside it' end
@@ -312,7 +316,7 @@ function walls_up(rec, dry)
             row.state = 'lock'
         elseif not row.locked then
             row.state = 'open'                                        -- the seal locks it first
-            if known_round(d, id, t) then row.state, row.why = 'round', ROUND_WHY end
+            if known_round(d, id, t) then row.state, row.why, row.known = 'round', ROUND_WHY, true end
         else
             local tiles, word, why, alone = cut_set(b.centerx, b.centery, b.z, ours, main, who, row.kind)
             if not dry and word ~= 'unread' and not row.unbuilt and settled(id, t) then
@@ -321,6 +325,7 @@ function walls_up(rec, dry)
             end
             if not tiles then
                 row.state, row.why = word, why
+                row.known = word == 'round' and alone and known_round(d, id, t) or nil
             else
                 local built = 0
                 if not dry then d.need[tostring(id)] = #tiles end

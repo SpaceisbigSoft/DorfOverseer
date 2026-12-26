@@ -110,12 +110,12 @@ return function(x) return env.seal_lockable({x = x, y = 131, z = 160}, {building
     assert ask(115) is True
 
 
-def told(state):
+def told(state, known=None):
     from planner_core import Memory, PLANNER_CONFIG
     import planner_seal_doors as D
     s = {"map": {"elevation_offset": -129},
          "threats": {"seal_doors": {"list": [{"id": 1426, "x": 114, "y": 131, "z": 160, "why": "found open", "shut": False, "built": True}]}},
-         "seal_walls": {"walls": 0, "rows": [{"door": 1426, "state": state}]}}
+         "seal_walls": {"walls": 0, "rows": [{"door": 1426, "state": state, "known": known}]}}
     ctx = type("C", (), {"cfg": dict(PLANNER_CONFIG), "memory": Memory()})()
     notes: list = []
     D.not_shut(s, ctx, [], notes)
@@ -125,7 +125,7 @@ def told(state):
 @test("planner: no NEEDS YOU for a door that parts nothing; any other that will not stay locked is told as before")
 def _():
     from planner_core import NEEDS_YOU
-    n, = told("round")
+    n, = told("round", True)
     assert not n.startswith(NEEDS_YOU) and "parts nothing" in n, n
     n, = told("open")
     assert n.startswith(NEEDS_YOU), n
