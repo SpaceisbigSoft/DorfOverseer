@@ -82,9 +82,8 @@ def _():
         local was = e.reqscript
         KEPT = {}
         e.reqscript = function(n)
-            local r = was(n)
-            if n == 'ai-labor' then return setmetatable({kept_miner_ids = function() return KEPT end}, {__index = r}) end
-            return r
+            if n == 'ai-labor' then return {kept_miner_ids = function() return KEPT end} end
+            return was(n)
         end""", env, w)
     assert env.train_cook(False, False).unit_id == 3
     lua.execute("KEPT = {[3] = true}")
