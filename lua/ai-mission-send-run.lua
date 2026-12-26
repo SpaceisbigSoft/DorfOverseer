@@ -388,7 +388,7 @@ function stop(run, result, reason)
     if run.world_via_key and run.step_name == 'open' and result ~= 'sent' and reason == 'unexpected' then
         local okw, open = pcall(world_screen)
         if not (okw and open) then
-            WORLD_KEY_FAILED = true
+            world_key_failed()
             run.key_failed = true
             run.why = (run.why and run.why .. '; ' or '') .. 'DF\'s World key (D_WORLD) did not open the World screen'
             -- another panel the key opened instead: shut once (the run began on dwarfmode/Default)
@@ -456,12 +456,25 @@ function stop(run, result, reason)
     -- pressed again (only on Mission details, its own controller, never for
     -- 'sent', when the player took over or the AI was halted), then read back a few frames later
     -- (run.unticked, or run.untick_failed with what is still there).
+    -- (0.118) and the last click, whose tick no look has seen yet (the run timed out in
+    -- between): given its frames first, then whoever came on since the ticking began is his
+    local T = run.tick
+    local ours = result ~= 'sent' and reason ~= 'player_busy' and reason ~= 'halted' and T ~= nil
+    local pending = ours and T.jobs[T.at] or nil
+    local function undo()
     local again = {}
-    if result ~= 'sent' and reason ~= 'player_busy' and reason ~= 'halted' and run.ticked_ids and #run.ticked_ids > 0 then
+    if ours then
         pcall(function()
             local st = read_state(run)
-            local on = run.tick and run.tick.held(st)      -- (0.106 missions) the squads', or the messengers'
+            local on = T.held(st)      -- (0.106 missions) the squads', or the messengers'
             if st.mode ~= 'MISSION_DETAILS' or (run.ac_id and st.ac_id ~= run.ac_id) or on == nil then return end
+            local p = pending and (pending.spots[pending.try] or pending.last)
+            for _, id in ipairs(on) do
+                if p and not contains(T.held0, id) and not contains(run.ticked_ids, id) then
+                    table.insert(run.ticked_ids, id)
+                    run.ticked[#run.ticked_ids], p = p, nil
+                end
+            end
             for i, sid in ipairs(run.ticked_ids) do
                 local p = run.ticked[i]
                 if p and contains(on, sid) then
@@ -498,6 +511,9 @@ function stop(run, result, reason)
         end)
         close()
     end)
+    end
+    if pending then return later(POLL_FRAMES, undo) end
+    undo()
 end
 
 local function pause_state()
@@ -591,8 +607,9 @@ local function tick(run)
         -- (0.107) what a step that worked led to (the messenger's own: in ai-mission-send-data)
         if step.name == 'squads' or step.name == 'confirm' then shot(run, step.name) end
         if st.world then run.world_seen = true end
+        if step.name == 'open' and run.world_via_key then WORLD_KEY_FAILED, WORLD_KEY_MISSES = false, 0 end     -- (0.118)
         run.step, run.acted, run.waited = run.step + 1, false, 0
-        run.read_waited, run.read_tries = 0, nil
+        run.read_waited, run.read_tries, run.clicked_waited = 0, nil, nil     -- (0.118) the site's click is over: what comes now is the player's
         step = run.steps[run.step]
         if not step then return stop(run, 'sent') end
     end
@@ -664,6 +681,8 @@ function messenger_home()
                         away = away or 'the messenger is away'
                     elseif u.flags1.inactive or u.flags2.killed then
                         away = away or 'the messenger is away or dead'
+                    elseif S and S.broker_wanted and S.broker_wanted(u) then     -- (0.118) an interim messenger
+                        away = away or 'the messenger is the broker too, and a caravan is here'
                     else
                         -- (0.105.47) the figure too: their row on Mission details
                         MESSENGER_HF, MESSENGER_NAME = a.histfig, first_name(hf)

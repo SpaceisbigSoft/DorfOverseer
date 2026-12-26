@@ -114,7 +114,7 @@ GOALS = {
     -- (0.106 missions) 53.13's other errands of the messenger, only with ENVOY_GOALS on
     -- (their rows' words are DF's release notes', never read off a screen)
     open_trade       = {df = 'DIPLOMACY', button = 'Diplomacy', words = {'Diplomacy'}, envoy = true, topic = 'OpenTrade',
-                        topic_words = {'Open trade', 'Establish trade'}},
+                        topic_words = {'Open trade', 'Establish trade', 'Make contact'}},   -- (0.118: the row the game shows, 26 Dec)
     improve_trade    = {df = 'DIPLOMACY', button = 'Diplomacy', words = {'Diplomacy'}, envoy = true, topic = 'ImproveTrade',
                         topic_words = {'Improve trade'}},
     request_peace    = {df = 'DIPLOMACY', button = 'Diplomacy', words = {'Diplomacy'}, envoy = true, topic = 'RequestPeace',
@@ -586,9 +586,24 @@ end
 -- fort: live 22 Nov, all six refused "can't find DF's World button"). Tried
 -- once a DF session: a run whose World screen didn't open that way marks it
 -- failed (WORLD_KEY_FAILED) and the old ask (show the button once) returns.
+-- (0.118) ... and for good, with nobody there to show it: the key is tried again after
+-- WORLD_KEY_WAIT_MS, twice as long after each miss (four hours at most); once it opens, all is as new.
 WORLD_KEY_FAILED = WORLD_KEY_FAILED or false
+WORLD_KEY_WAIT_MS = 15 * 60 * 1000
+local function key_ms()
+    local ok, t = pcall(function() return dfhack.getTickCount() end)
+    return ok and type(t) == 'number' and t or nil
+end
+function world_key_failed()
+    WORLD_KEY_FAILED, WORLD_KEY_MISSES, WORLD_KEY_AT = true, (WORLD_KEY_MISSES or 0) + 1, key_ms()
+end
 function world_by_key()
-    if WORLD_KEY_FAILED then return false end
+    if WORLD_KEY_FAILED then
+        local t = key_ms()
+        if not t or not WORLD_KEY_AT or t - WORLD_KEY_AT < WORLD_KEY_WAIT_MS * 2 ^ math.min(4, (WORLD_KEY_MISSES or 1) - 1) then
+            return false
+        end
+    end
     local ok, k = pcall(function() return df.interface_key.D_WORLD end)
     return ok and k ~= nil
 end
@@ -600,7 +615,7 @@ local function press(name)
             require('gui').simulateInput(dfhack.gui.getDFViewscreen(true), 'D_WORLD')
         end)
         if not ok then
-            WORLD_KEY_FAILED = true
+            world_key_failed()
             return false, 'needs_button', 'DF\'s World key failed (' .. tostring(err):sub(1, 80) ..
                 ') and the AI doesn\'t know where the World button is: python brain\\probe_missions.py --here World'
         end
