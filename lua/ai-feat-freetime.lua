@@ -109,7 +109,9 @@ local function finish(d, id, u, now, why)
     end
     pcall(GAME.recompute, u)
     local bad, _, read = missed(u)
-    if long and read then                -- (unread is no success, and no leave judged)
+    -- (unread is no success, and no leave judged; 0.114: nor one the fort cut short, for an enemy, for food or an order:
+    -- three alarms were enough to give the free days up for good)
+    if long and read and (why == 'need met' or why == 'time') then
         local t, any = d.tally, false
         t.need = type(t.need) == 'table' and t.need or {}
         for _, name in ipairs(e.bad or {}) do

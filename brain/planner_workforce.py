@@ -101,7 +101,8 @@ def steady_off(m: dict, week: int, now_off: int | None = None) -> int:
 def _cure(s: dict, c: dict, a: dict) -> int:
     """Civilians in the burrow for their unhappiness, or about to be."""
     kinds = ("miserable", "very_unhappy") + (("unhappy",) if a.get("unhappy") else ())
-    low = sum(1 for x in _l(_d(s.get("needs")).get("stressed")) if isinstance(x, dict) and x.get("stress") in kinds and not x.get("squad"))
+    low = sum(1 for x in _l(_d(s.get("needs")).get("stressed")) if isinstance(x, dict) and x.get("stress") in kinds
+              and not x.get("squad") and not x.get("child"))          # (the burrow takes no child)
     return max(c["off"]["burrow"] - c["friends"], min(low, _heads(a.get("max"))))
 
 
@@ -136,9 +137,12 @@ def settle(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         if (p.action.get("friends") or 0) > ease:
             p.action = {**p.action, "friends": ease}
         a, most, there = p.action, max(0, left), c["friends"]
-        if there > most:                     # (0.113) those already in over that number go back to work too
-            a = p.action = {**a, "friends_most": min(most, 15)}
-            notes.append(f"{there - most} of the {there} in the recreation burrow for friends go back: {percent(s, cfg)} of the adults stay at work")
+        # (0.113) those already in over that number go back to work too; (0.114) not for today's patients: a hospital with
+        # one more or less each day sent a Garden fort's friends in and out 86 times a year. Their week ends by itself
+        stay = max(0, left + (c["off"]["hospital"] if whole else 0))
+        if there > stay:
+            a = p.action = {**a, "friends_most": min(stay, 15)}
+            notes.append(f"{there - stay} of the {there} in the recreation burrow for friends go back: {percent(s, cfg)} of the adults stay at work")
         if not a.get("friends") or a["friends"] <= most:
             continue
         notes.append(f"{most} of {a['friends']} places for friends in the recreation burrow: {percent(s, cfg)} of the adults stay at work")
