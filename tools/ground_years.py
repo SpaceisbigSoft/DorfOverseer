@@ -43,6 +43,7 @@ MEAT = 15                                      # (one grazer's, about)
 MEAL_PRICE, DRINK_PRICE = 4, 3                 # (worth of one, a caravan's asking price: rough)
 WELL_TAKES = {"cavern": 45, "shore": 20, "inside": 20}       # (days from the order to its first bucket, about)
 THIRST_DAYS, HUNGER_DAYS = 41, 62              # (days with none at all: the bridge's own "dehydrated", 50,000 ticks, and "starving", 75,000)
+SEED = 1
 _n = FY._n
 
 
@@ -89,6 +90,8 @@ class Fort(FY.Fort):
         if kind not in LAND or self.green and kind in ("gather_plants", "fruit_zone"):    # (the made-up maps have trees, no shrubs)
             return None
         args = {k: v for k, v in a.items() if k != "type"}
+        if isinstance(args.get("site"), dict):
+            args["site"] = {**args["site"], "seed": SEED}    # (the same place each time)
         for _ in range(400):
             try:
                 r = self.E.act(kind, **args)
@@ -102,7 +105,7 @@ class Fort(FY.Fort):
         self.E.work()
         bad = self.E.danger()
         what = kind + "".join(f" {a[k]}" for k in ("kind", "cavern", "outside", "shop") if a.get(k))
-        said = "yes" if r.get("ok") else str(r.get("error") or r.get("stage") or r)[:260]
+        said = "yes" if r.get("ok") else str(r.get("error") or r.get("stage") or r)[:600]
         if bad:
             said += f"  DANGER {bad[:3]}"
         q = self.asked.setdefault(f"{what}: {re.sub(r'[0-9]+', 'N', said)[:120]}", [self.day, 0, said, self.day])

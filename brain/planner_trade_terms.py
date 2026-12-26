@@ -53,6 +53,7 @@ DEFAULTS = {
     "trade_wood_reach_min": 20,         # wood bought when fewer logs than this can be reached
     "trade_stop_after_deal": True,      # (0.107) no more goods hauled out once this visit's deal is made
     "trade_goods_wait_days": 3,         # (0.107) the deal waits this long for goods still on their way (0: never)
+    "trade_first_wood": True,           # (0.118) no stone anywhere (an aquifer under the whole land): of wood
     "trade_first_goods": 30,            # (0.107) goods to sell the fort has ready for the autumn caravan (0: no such rule)
     "trade_first_depot": True,          # (0.111) a depot stands before the first autumn, in a small fort too
     "trade_cups_home": True,            # (0.109) cups to drink from stay home: one a dwarf to 10, then one for three
@@ -477,6 +478,7 @@ def kept_cups(s: dict, cfg: dict) -> int:
 
 FIRST_WINDOW = (201_600 - 70 * TICKS_PER_DAY, 201_600 + 12 * TICKS_PER_DAY)     # before the home caravan (Limestone)
 FIRST_ORDER = 12                # orders of rock mugs (each makes several)
+FIRST_WOOD = 8                  # (0.118) orders of wooden crafts where there is no stone at all
 FIRST_AGAIN = 21                # days between two of them, two a year
 
 
@@ -515,7 +517,10 @@ def first_goods_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     from planner_core import _has_shop, food_per_dwarf, queued, stone_short
     pop = _count(_d(s.get("dwarves")), "total") or 0
     drink = _count(_d(s.get("stocks")), "drink")
-    if (pop < 5 or not _has_shop(_d(s.get("buildings")), "Craftsdwarfs") or stone_short(s, FIRST_ORDER + 10)
+    # (0.118) over an aquifer under the whole land there is no stone to be had: figures of wood, if logs are to spare
+    wood = (stone_short(s, 1) and conf(cfg, "trade_first_wood") is True
+            and (_count(_d(s.get("stocks")), "wood") or 0) >= FIRST_WOOD + 5 + pop)
+    if (pop < 5 or not _has_shop(_d(s.get("buildings")), "Craftsdwarfs") or not wood and stone_short(s, FIRST_ORDER + 10)
             or not bare and (food_per_dwarf(s) < 4 or drink is None or drink < 4 * pop)):
         return
     tr = _d(s.get("trade"))
@@ -523,12 +528,17 @@ def first_goods_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if (_count(tr, "goods") or 0) + (_count(tr, "at_depot") or 0) >= want:
         return
     # (0.107.3) the dwarves' own trinkets (stone_crafts) stay home: they are no goods, and never in the way
-    if not isinstance(s.get("orders"), list) or queued(s, {"stone_mugs"}) \
-            or any(_d(p.action).get("recipe") == "stone_mugs" for p in proposals):
+    if not isinstance(s.get("orders"), list) or queued(s, {"stone_mugs", *(["wood_crafts"] if wood else [])}) \
+            or any(_d(p.action).get("recipe") in ("stone_mugs", "wood_crafts") for p in proposals):
         return
     e = ext(memory, True)
     had = [t for t in _l(e.get("first_goods")) if isinstance(t, int) and 0 <= abs_tick(s) - t < 200 * TICKS_PER_DAY]
     if len(had) >= (4 if bare else 2) or (had and abs_tick(s) - had[-1] < FIRST_AGAIN * TICKS_PER_DAY):
+        return
+    if wood:
+        proposals.append(Proposal("first_goods", {"type": "work_order", "recipe": "wood_crafts", "amount": FIRST_WOOD},
+                                  f"the autumn caravan is due, the fort has {_count(tr, 'goods') or 0} goods to sell and no stone: "
+                                  f"{FIRST_WOOD} orders of wooden crafts", 5, True))
         return
     proposals.append(Proposal("first_goods", {"type": "work_order", "recipe": "stone_mugs", "amount": FIRST_ORDER},
                               f"the autumn caravan is due and the fort has {_count(tr, 'goods') or 0} goods to sell: "
@@ -565,7 +575,7 @@ def record_first_goods(action: dict, reply: dict, memory, now: int) -> None:
         e = ext(memory, True)
         e["first_goods"] = _l(e.get("first_goods"))[:-1]
         return
-    if a.get("type") == "work_order" and a.get("recipe") == "stone_mugs" and a.get("of", a.get("amount")) == FIRST_ORDER \
+    if a.get("type") == "work_order" and (a.get("recipe"), a.get("of", a.get("amount"))) in (("stone_mugs", FIRST_ORDER), ("wood_crafts", FIRST_WOOD)) \
             and _d(reply).get("ok") and not _d(reply).get("dry_run"):
         e = ext(memory, True)
         e["first_goods"] = [t for t in _l(e.get("first_goods")) if isinstance(t, int)][-3:] + [now]

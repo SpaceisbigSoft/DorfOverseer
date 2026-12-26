@@ -74,6 +74,21 @@ def _():
     assert "depot" not in old and "first_goods" not in old, sorted(old)
 
 
+@test("no stone anywhere, logs to spare: wooden crafts for the first caravan, counted like the mugs; with stone the mugs")
+def _():
+    def first(boulders, wood, cfg=CFG):
+        s = fort(food=80, drink=80, fields=24)
+        s["stocks"].update(boulders=boulders, wood=wood)
+        s["stone_use"].update(usable=boulders)
+        got, _n = asked(s, Memory(), cfg)
+        return got.get("first_goods") and got["first_goods"].action
+    assert first(0, 60)["recipe"] == "wood_crafts" and first(40, 60)["recipe"] == "stone_mugs"
+    assert first(0, 10) is None and first(0, 60, dict(CFG, trade_first_wood=False)) is None
+    m = Memory()
+    TT.record_first_goods(first(0, 60), {"ok": True}, m, 5)
+    assert TT.ext(m)["first_goods"] == [5]
+
+
 @test("it buys food and drink until the next caravan, before everything else; a fort with fields buys as before")
 def _():
     s = fort(food=20, drink=20)
