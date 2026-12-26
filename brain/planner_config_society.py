@@ -461,7 +461,6 @@ PART = {
     "established_drink_per_dwarf": 15,
     "gather_jobs_max": 60,             # more plant-gathering jobs than this in a fed fort: trimmed...
     "gather_jobs_keep": 20,            # ...to this many
-    "gather_once_on": True,            # (0.118) a shrub with a job isn't marked again; its second and later jobs cancelled
     "dig_backlog_per_miner": 50,       # no new level while more than this waits to be dug, per miner
     "water_gate_recheck_ticks": 3 * 28 * 1200,  # a water gate is looked at again each season
     "mechanisms_cooldown_ticks": 7 * 1200,    # mechanisms ordered for a link: once a week at most

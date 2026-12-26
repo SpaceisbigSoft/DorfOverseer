@@ -412,7 +412,7 @@ def cook_train_due(s: dict, cfg: dict, memory=None) -> str:
     good = int(sup.get("good_meals") or 0)
     if wanting <= 0 or good / max(1, pop) >= _c(cfg, "good_meals_pd"):
         return ""
-    if cook.get("unit") is None and cfg.get("cook_lone_kitchen_on", True) and _lone_kitchen(s):
+    if cook.get("unit") is None and cfg.get("orders_cook_lone_on", True) and _lone_kitchen(s):
         return ""
     return "train"
 

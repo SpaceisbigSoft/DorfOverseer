@@ -21,7 +21,9 @@ from util import int_or_none as _int
 
 BOOK = "order_hands"
 CONFIG = {"orders_hands_on": True, "orders_hands_from": 0.6, "orders_hands_to": 0.3,
-          "orders_trinkets_hands": 9}       # (0.117) grown civilians before the first trinkets; 0: from the first day
+          "orders_trinkets_hands": 9,       # (0.117) grown civilians before the first trinkets; 0: from the first day
+          "orders_gather_once_on": True,           # (0.118) a shrub with a job isn't marked again; its second and later jobs cancelled
+          "orders_cook_lone_on": True}     # (0.118) a fort's one kitchen is kept for the bench crew's cook alone, or for nobody
 MIN_JOBS, MIN_DAYS = 8, 3
 TRINKETS = ("trinket_orders", "needs_finery")
 OLD_DAYS = 5                    # the plan's measure: jobs untaken so long, of all at the benches

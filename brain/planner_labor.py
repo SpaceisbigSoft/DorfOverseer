@@ -260,7 +260,7 @@ def _labor_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: list
             proposals.append(trim)
     # (0.118) DF takes a shrub's mark off once its job is made, so the marks alone read 0 for ever and the same shrubs were
     # marked anew each week: 1,210 jobs on some 110 shrubs in game 7's Monastery. The jobs count as marks, each shrub once
-    once = cfg.get("gather_once_on", True)
+    once = cfg.get("orders_gather_once_on", True)
     standing = int(lb.get("gather_marked") or 0) + (int(lb.get("gather_jobs") or 0) if once else 0)
     stands = once and gather_stands(memory, standing, abs_tick(s))
     if once and int(lb.get("gather_twice") or 0) >= GATHER_TWICE:

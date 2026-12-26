@@ -243,13 +243,14 @@ def _():
     assert a, h
 
 
-@test("a stuck copy cancel with nothing visibly missing: held until a real change or order_miss_days")
+@test("a stuck cancel with nothing visibly missing: held until a real change or order_miss_days")
 def _():
     s = fort()
     s["military"]["gear"]["all_bars"] = {"IRON": 8}
     s["orders"] = [ai_order(900, "metal_helm", 2, IRON), ai_order(901, "metal_helm", 2, IRON)]
     m = Memory()
-    cancel(s, m, 900)                           # the copy cancel: rule stuck_order, no `stuck`
+    cancel(s, m, 900, stuck="metal_helm")       # (0.118) a copy trimmed (no `stuck`) books none: test_118_hands_review
+    m.stuck_cancelled.clear()                   # (its own 28 days aside: the miss alone is judged here)
     rec = m.order_loop["misses"]["metal_helm|INORGANIC:IRON"]
     assert rec["missing"] is None and rec["snap"]["inputs"] == 8, rec
     s["orders"] = []
@@ -276,7 +277,7 @@ def _():
     s["military"]["gear"]["all_bars"] = {"IRON": 8, "COPPER": 8}
     s["orders"] = [ai_order(900, "metal_helm", 2, IRON), ai_order(901, "metal_helm", 2, "INORGANIC:COPPER")]
     m = Memory()
-    cancel(s, m, 900)
+    cancel(s, m, 900, stuck="metal_helm")
     s["orders"] = [ai_order(901, "metal_helm", 2, "INORGANIC:COPPER")]
     a, h = placed(s, wo("arms", "metal_helm", "INORGANIC:COPPER"), m)
     assert a, h

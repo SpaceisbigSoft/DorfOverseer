@@ -56,7 +56,7 @@ def due(s, cfg=CFG):
 def _():
     assert due(cook_state()) == "" and due(cook_state(bench=("smith",))) == ""
     assert due(cook_state(bench=("cook",))) == "train" and due(cook_state(kitchens=2)) == "train"
-    assert due(cook_state(), dict(CFG, cook_lone_kitchen_on=False)) == "train"
+    assert due(cook_state(), dict(CFG, orders_cook_lone_on=False)) == "train"
 
 
 @test("cook: the trainee who digs now: the kitchen opens at once, not after a week of an untouched meal order")
@@ -158,7 +158,7 @@ def _():
     assert acts(labour(15, 60, m=m)) == ["gather"]
     assert acts(labour(16, 40, m=m)) == [] and acts(labour(17, 5, m=m)) == ["gather"]
     assert acts(labour(0, 60, 500, m=Memory())) == ["gather_twice"]
-    off = dict(CFG, gather_once_on=False)
+    off = dict(CFG, orders_gather_once_on=False)
     assert acts(labour(0, 60, 500, cfg=off)) == ["gather"]
 
 
