@@ -76,20 +76,22 @@ def _():
     src = (ROOT / "tests/test_114_speed_save.py").read_text(encoding="utf-8")
     env: dict = {"__name__": "borrowed", "__file__": str(ROOT / "tests/test_114_speed_save.py")}
     exec(compile(src[:src.index("\n@test(")], "speed_save", "exec"), env)  # noqa: S102
-    real, broke = save_wait.wait_out, []
+    real, broke, again = save_wait.wait_out, [], []
 
     def once(bridge, *a, **k):
         if len(broke) < 1:
             broke.append(1)
             return "broke"
-        return real(bridge, *a, **k)
+        again.append(real(bridge, *a, **k))
+        return again[-1]
     assert issubclass(dfhack.NoAnswer, dfhack.DFHackError)
     save_wait.wait_out = once
     try:
-        _asked, _said, _hands, cycles = env["play"](120, [(35.0, 62.0)], seen=4.0)
+        _asked, _said, _hands, cycles = env["play"](120, [(35.0, 62.0)], seen=99.0)
     finally:
         save_wait.wait_out = real
-    assert broke and not [c for c in cycles if 35 <= c < 62] and [c for c in cycles if c >= 62], cycles
+    assert broke and again == ["over"], again
+    assert not [c for c in cycles if 35 <= c < 62] and [c for c in cycles if c >= 62], cycles
 
 
 # --- the scene of the way left open -------------------------------------------------------------------------------
