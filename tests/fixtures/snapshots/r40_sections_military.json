@@ -201,8 +201,10 @@
     "items": 1,
     "raises": true,
     "reserve": 0,
+    "reserve_metal": 0,
     "reserve_units": 0,
     "specs": 1,
+    "train_metal": 0,
     "units": 0,
     "wanted": 50
    },
