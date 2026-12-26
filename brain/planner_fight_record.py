@@ -25,6 +25,8 @@ the bench took them off the map. Undecided is no fight lost: `judged` counts it 
 (tools/fight_odds.py: 87 fights) 11 orders were judged 2x or better: 7 won, none lost, 4 undecided. And an enemy that
 only vanished (cause VANISH) was never killed: the first game's "5 killed" at 3.9x were two, and three taken away.
 
+(0.114) `hurt`: soldiers of the squads sent who needed the hospital after and not before, at the most seen. No log could say it.
+
 The line (kind `fight_record`): enemies {name: n}; est (the odds when the first squads went) and
 est_most (when the most enemies were known): {n, need, base, army, ratio, squads, soldiers, skill};
 `base` is the enemies' strength by size and kind alone, so need / base is what planner_matchup's
@@ -228,6 +230,7 @@ def note_order(action: dict, reply: dict, memory, now: int) -> None:
     sid, squads = action.get("squad_id"), _squads(s)
     if sid not in f["sq"]:
         f["sq"].append(sid)
+        f.setdefault("hurt0", {})[str(sid)] = _hurt(squads.get(sid))        # (0.114) the wounded before it went
     if f.get("gave_t") != now:
         f["gave_t"], f["gave"] = now, []
     f["gave"].append(sid)
@@ -242,6 +245,11 @@ def note_order(action: dict, reply: dict, memory, now: int) -> None:
         # (round 2) more squads joined once some enemies were dead: the enemies at their most, the army at its most
         f["est_most"] = dict(most, army=est["army"], squads=est["squads"], soldiers=est["soldiers"], skill=est["skill"],
                              ratio=round(est["army"] / most["need"], 2) if most.get("need") else most.get("ratio"))
+
+
+def _hurt(q) -> int:
+    v = _d(_d(q).get("power")).get("wounded")
+    return v if isinstance(v, int) and not isinstance(v, bool) else 0
 
 
 def note_deaths(memory, events) -> None:
@@ -287,6 +295,8 @@ def closed(s: dict, memory) -> list[dict]:
         if now < f["t"]:                 # an older save loaded: that fight was never fought
             fights.remove(f)
             continue
+        by, h0 = _squads(s), _d(f.get("hurt0"))
+        f["hurt"] = max(int(f.get("hurt") or 0), sum(max(0, _hurt(by.get(k)) - h0.get(str(k), 0)) for k in f["sq"] if str(k) in h0))
         living = set(f["ids"]) - set(f["dead"]) - set(_ids(f.get("off")))
         if living and _out(s, living):
             f["on"] = now
@@ -294,11 +304,11 @@ def closed(s: dict, memory) -> list[dict]:
             continue
         fights.remove(f)
         here = {t.get("id") for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)}
-        by, e = _squads(s), _d(f.get("est"))
+        e = _d(f.get("est"))
         days = round((f["on"] - f["t"]) / TICKS_PER_DAY, 1)
         line = {"kind": "fight_record", "enemies": f["names"], "n": len(f["ids"]), "squads": f["sq"], "est": e,
                 "est_most": f.get("est_most"), "killed": len(f["dead"]), "by_fort": f["by_fort"],
-                "left": len(living & here), "lost": f["lost"],
+                "left": len(living & here), "lost": f["lost"], "hurt": f["hurt"],
                 "soldiers_now": sum(int(by[k].get("members") or 0) for k in f["sq"] if k in by), "days": days}
         line["text"] = (f"fight: {len(f['sq'])} squad(s) at {line['n']} enemies, judged {e.get('ratio')}x: "
                         f"{line['killed']} killed, {line['left']} left, {line['lost']} of the fort's killed by them, "
