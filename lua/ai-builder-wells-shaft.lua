@@ -151,6 +151,7 @@ function shaft_left_open(p)
         and type(p.shaft) == 'table' and #p.shaft > 0
         and type(p.shaft_stairs) == 'table' and p.shaft_stairs[1] ~= nil
         and shaft_bottom_open(p)
+        and select(2, pcall(function() return reqscript('ai-stair-cut').closed(p) end)) ~= true      -- (0.113) floored over at its top, stairs and shaft
 end
 
 -- The cavern wells whose shaft gate and lid the AI keeps.

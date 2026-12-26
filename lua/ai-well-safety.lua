@@ -580,11 +580,13 @@ function fort_doors(data)
     local out = {}
     data = data or builder().load_projects()
     for _, p in ipairs(data.list or {}) do
-        local d = is_cavern_well(p) and type(p.fort_door) == 'table' and p.fort_door or nil
+        local okc, cut = pcall(function() return p.phase == 'cancelled' and reqscript('ai-stair-cut').closed(p) end)
+        cut = okc and cut or false                       -- (0.113) floored over at its top: no way in any more
+        local d = not cut and is_cavern_well(p) and type(p.fort_door) == 'table' and p.fort_door or nil
         if d and math.tointeger(d.x) and (watched(p) or p.phase == 'cancelled') then
             table.insert(out, {x = d.x, y = d.y, z = d.z, kind = d.kind, project_id = p.id})
         end
-        local h = is_cavern_well(p) and type(p.rescue) == 'table' and type(p.rescue.hatch) == 'table'
+        local h = not cut and is_cavern_well(p) and type(p.rescue) == 'table' and type(p.rescue.hatch) == 'table'
             and p.rescue.hatch or nil
         if h and math.tointeger(h.x) and not h.fails then
             table.insert(out, {x = h.x, y = h.y, z = h.z, kind = 'hatch', project_id = p.id, rescue = true})

@@ -130,6 +130,9 @@ function rescue(x, y, z, pid, dry_run)
             end
         end
     end
+    -- (0.113) the well's stairs shut at their top: a stair down first, or neither a miner nor they get past it
+    local okt, top = pcall(function() return reqscript('ai-stair-cut').open_for(p, dry_run) end)
+    if okt and top then return top end
     -- 0. (0.112) a wall of ours on their way up: down with it, the stair's hatch opened too
     local okw, down = pcall(function() return reqscript('ai-stair-plug').open_for(p, target, dry_run) end)
     if okw and down then

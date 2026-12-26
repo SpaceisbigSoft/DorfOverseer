@@ -207,6 +207,13 @@ local function plug(fn, ...)
     return ok and v or nil
 end
 
+-- (0.113) the well's stairs shut at their top, in the fort (ai-stair-cut)
+local function cut(fn, ...)
+    local a = table.pack(...)
+    local ok, v = pcall(function() return reqscript('ai-stair-cut')[fn](table.unpack(a, 1, a.n)) end)
+    return ok and v or nil
+end
+
 -- its hatch built and locked
 local function hatch_shut(src)
     local h = src.hatch and W().building_on(src.hatch.x, src.hatch.y, src.hatch.z) or nil
@@ -394,6 +401,7 @@ end
 
 function step(data, dry_run)
     local first = plug('step', data, dry_run)
+    first = first or cut('step', data, dry_run)
     if first then return first end
     local x = due(data)
     if not x then return nil end
@@ -431,7 +439,7 @@ end
 
 -- any stair open for its builders, or a job of ours held (the watcher goes on for it)
 function active()
-    if plug('active') then return true end
+    if plug('active') or cut('active') then return true end
     local d = load_book()
     return next(d.open) ~= nil or next(d.held) ~= nil
 end
@@ -448,6 +456,7 @@ end
 -- the time and the dangers watched. Returns {held, resumed, shut, done}.
 function watch(data)
     plug('watch', data)
+    cut('watch', data)
     local d, t = load_book(), now()
     local res = {held = 0, resumed = 0, shut = 0, done = 0}
     if next(d.open) == nil and next(d.held) == nil then return res end
@@ -576,5 +585,6 @@ function report(data)
     end
     if seen then save_book(d) end
     for _, row in ipairs(plug('report', data) or {}) do out[#out + 1] = row end
+    for _, row in ipairs(cut('report', data) or {}) do out[#out + 1] = row end
     return out
 end
