@@ -152,12 +152,13 @@ def set_furniture(s: dict, ctx, proposals: list) -> None:
     """Craft +50: cut gems nobody waits for set into the fort's furniture, a few of one kind, six always left for the moods."""
     from planner_core import mood_waits
     from planner_trade import keeps_treasures
+    from planner_trade_city import sells_treasures
     cfg, craft = ctx.cfg, _of(ctx.traits, "craftsmanship")
     cut = _d(_d(s.get("trade")).get("cut_gem"))
     gem, n, total = str(cut.get("token") or ""), _int(cut.get("n")) or 0, _int(cut.get("total")) or 0
     if (cfg.get("saga_gems_on") is not True or not step(craft) or not gem.startswith("INORGANIC:") or "trade" in _d(s.get("_errors"))
             or not _has_shop(_d(s.get("buildings")), "Jewelers") or queued(s, {"encrust_furniture"})
-            or keeps_treasures(ctx.traits, ctx.memory) or "cut_gem" in mood_waits(s)
+            or keeps_treasures(ctx.traits, ctx.memory) or sells_treasures(ctx.traits) or "cut_gem" in mood_waits(s)
             or any(p.action.get("recipe") == "encrust_goods" and p.action.get("material") == gem for p in proposals)):
         return
     other = sum(_int(_d(o).get("amount_left")) or 0 for o in _l(s.get("orders")) if _d(o).get("recipe") == "encrust_goods")
@@ -208,7 +209,9 @@ def wares(s: dict, citizens: int, much: int, cfg: dict) -> tuple | None:
 
 def hoard_wants(s: dict, cfg: dict) -> list:
     """What a grasping fort buys when all it needs is bought: cut gems, gold, silver."""
-    n = step(_of(_d(_d(s.get("settings")).get("traits")), "greed")) if deeds_on(cfg) else 0
+    from planner_trade_city import sells_treasures
+    traits = _d(_d(s.get("settings")).get("traits"))
+    n = step(_of(traits, "greed")) if deeds_on(cfg) and not sells_treasures(traits) else 0       # (0.116: not bought back from what it sells)
     return [{"key": k, "count": 5 * n} for k in ("SMALLGEM", "BAR:GOLD", "BAR:SILVER")] if n else []
 
 

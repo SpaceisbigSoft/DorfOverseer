@@ -41,6 +41,14 @@ def city(s: dict, cfg) -> bool:
     return on(cfg) and isinstance(v, (int, float)) and not isinstance(v, bool) and v >= _opt(cfg, "trademore_city_slider")
 
 
+def sells_treasures(traits) -> bool:
+    """(the owner, 26 Dec 2026) Cut gems and goods of precious metal are for sale in a Merchant city, however greedy. Six cut gems stay
+    for the moods as everywhere (trade_gems_keep). It buys none for its hoard either (planner_slider_deeds.hoard_wants)."""
+    from planner_core import PLANNER_CONFIG
+    v = _d(traits).get("trade")
+    return on(PLANNER_CONFIG) and isinstance(v, (int, float)) and not isinstance(v, bool) and v >= _opt(PLANNER_CONFIG, "trademore_city_slider")
+
+
 def _calm(s: dict, memory) -> bool:
     return s.get("civ_alert") is False and not _d(getattr(memory, "crisis", None)).get("since") and not {"stocks", "supplies", "dwarves"} & set(_d(s.get("_errors")))
 

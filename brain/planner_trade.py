@@ -76,6 +76,7 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
         # Trade: the 0.105.13 "Trade 50+ sells them" turned Greed off in the one
         # fort that reached it (the Merchant city, Greed 80, Trade 120), so only
         # Gem-mad forts ever kept a gem back (8 Nov run)
+        # (0.116: the Merchant city sells them since the owner's word of 26 Dec: sells_treasures)
         keep = keeps_treasures(traits or _traits(s), memory)
         # (0.104.78) the finished-goods piles full of crafts: more to the depot
         # at a time (40 a call while 1520 of 1522 tiles were used)
@@ -481,6 +482,8 @@ KEEP_TREASURES_GREED = 30      # (0.105.33) was 50: the Hermit hold (Greed 40) c
 def keeps_treasures(traits: dict, memory=None) -> bool:
     """Greed +30 or more: gems and precious-metal goods stay home, never to
     the depot, and cut gems are hoarded, not set into crafts (_gems_rule).
-    (0.103.15) Gem-mad too."""
-    return ((_d(traits).get("greed", 0) or 0) >= KEEP_TREASURES_GREED
+    (0.103.15) Gem-mad too. (0.116, the owner, 26 Dec 13:48) A Merchant city sells
+    them whatever its Greed: they are the dearest goods it has; Gem-mad keeps them."""
+    from planner_trade_city import sells_treasures
+    return ((_d(traits).get("greed", 0) or 0) >= KEEP_TREASURES_GREED and not sells_treasures(traits)
             or (memory is not None and has_rule(getattr(memory, "culture", None), "keep_gems")))

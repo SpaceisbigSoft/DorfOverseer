@@ -120,5 +120,19 @@ def _():
     assert M.short_of(big, CFG)[1] == M.CONFIG["trademore_stock"]
 
 
+@test("the owner, 26 Dec: a greedy Merchant city sells its cut gems and precious goods and buys none back; Gem-mad, and any other greedy fort, keeps them")
+def _():
+    from planner_slider_deeds import hoard_wants
+    from planner_trade import keeps_treasures
+    city, war = {"greed": 80, "trade": 120}, {"greed": 80, "trade": 60}
+    mad = Memory()
+    mad.culture = {"quirks": {"gem_mad": {"year": 252}}}
+    assert not keeps_treasures(city) and keeps_treasures(war)
+    for t, buys in ((city, False), (war, True)):
+        assert bool(hoard_wants({"settings": {"traits": t}}, CFG)) is buys, t
+    assert keeps_treasures(city, mad)
+    assert T.terms_for(fort(), CFG, Memory())["keep_gems"] == 6, "six stay for the moods"
+
+
 if __name__ == "__main__":
     finish()

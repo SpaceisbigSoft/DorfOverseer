@@ -101,13 +101,16 @@ def gem_fort(traits):
     return s
 
 
-@test("Greed: keeps_treasures from +30 (the Hermit hold at 40 counts), a trading fort keeps them too")
+@test("Greed: keeps_treasures from +30 (the Hermit hold at 40 counts), a Merchant city sells them (the owner, 26 Dec)")
 def _():
     assert keeps_treasures({"greed": 30}) and keeps_treasures({"greed": 40}) and not keeps_treasures({"greed": 20})
     s = copy.deepcopy(BASE)
     s["trade"] = {"depot": True, "caravans": [{"civ": "the Mountainhomes", "state": "Approaching"}], "goods": 50,
                   "at_depot": 0}
     s["settings"]["traits"] = {"trade": 120, "greed": 80}         # the Merchant city
+    t = by_rule(plan(s, Memory())[0], "trade")
+    assert t and "keep_treasures" not in t[0].action, t
+    s["settings"]["traits"] = {"trade": 90, "greed": 80}
     t = by_rule(plan(s, Memory())[0], "trade")
     assert t and t[0].action.get("keep_treasures") is True, t
 

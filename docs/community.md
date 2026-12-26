@@ -115,3 +115,11 @@ Read 25 Dec 2026 (0.113 lane forums): 60 searches and pages, and the source of D
 | `autotraining`, `idle-crafting`, `tailor` | needs met by turns | nothing (`planner_training`, both used) |
 | `immortal-cravings` | food and drink for those who need none but crave it | only for a goblin or vampire among the citizens |
 | df-ai (to 2022) | one layout, an ordered list of what to dig next, a tenth of the people's checks at a time, a share of the people as soldiers; no word on stress or needs | nothing new since docs/prior-art.md |
+
+## The insane, asked again (26 Dec 2026)
+
+The owner asked whether one gone stark raving mad should be locked in a room with food and drink, if players hold that for best. They don't:
+
+- The insane eat, drink and sleep no more, whatever stands beside them ([wiki, Insane](https://dwarffortresswiki.org/index.php/Insane)). There is no cure, and the raving attack nobody.
+- What players do is lock the door or wall one in who happens to be in a room, so that he dies out of the way ([wiki](https://dwarffortresswiki.org/index.php/DF2014:Insanity), [Steam](https://steamcommunity.com/app/975370/discussions/0/3874844466812221757/)). Nobody was found who keeps one alive that way.
+- So no room is built. The AI goes on as the owner decided on 26 November: their thirst and hunger are set back through DFHack (`insane_water`), and its own doors between them and deep water, magma or a drop are locked while they are near (`brain/planner_insane.py`).

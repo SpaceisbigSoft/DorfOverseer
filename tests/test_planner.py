@@ -8594,8 +8594,8 @@ def _():
                   "at_depot": 0}
     s["settings"]["traits"] = {"trade": 120, "greed": 80}
     t = by_rule(plan(s, Memory())[0], "trade")
-    # (0.105.33) a grasping trading fort keeps its treasures too (Greed was off in the Merchant city)
-    assert t and t[0].action["count"] > 40 and t[0].action.get("keep_treasures") is True, t[0].action
+    # (0.105.33: a grasping trading fort kept its treasures too. 0.116, the owner, 26 Dec: the Merchant city sells them)
+    assert t and t[0].action["count"] > 40 and "keep_treasures" not in t[0].action, t[0].action
     s["settings"]["traits"] = {"trade": 0, "greed": 80}
     t = by_rule(plan(s, Memory())[0], "trade")
     assert t[0].action == {"type": "bring_goods", "count": 40, "keep_treasures": True}, t[0].action
