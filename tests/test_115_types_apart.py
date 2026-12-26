@@ -117,5 +117,27 @@ def _():
     assert len(set(gone)) == 6, gone
 
 
+@test("the bench plays a scene as the fort type named in DFAI_BENCH_PRESET, else as the save has it")
+def _():
+    import os
+    import keeper
+    import scenario_bench as SB
+    got, was, note = [], (keeper.main, keeper.command), SB.pid_note
+    keeper.main, SB.pid_note = lambda argv: got.append((argv, keeper.command(False, (argv + [None, None])[1]))) or 0, lambda who: None
+    old = os.environ.pop("DFAI_BENCH_PRESET", None)
+    try:
+        SB._keeper()
+        keeper.command = was[1]
+        os.environ["DFAI_BENCH_PRESET"] = "Garden fort"
+        SB._keeper()
+    finally:
+        os.environ.pop("DFAI_BENCH_PRESET", None)
+        if old is not None:
+            os.environ["DFAI_BENCH_PRESET"] = old
+        (keeper.main, keeper.command), SB.pid_note = was, note
+    assert got[0][0] == [] and "--preset" not in got[0][1] and got[1][0] == ["--preset", "Garden fort"], got
+    assert got[1][1][-2:] == ["--preset", "Garden fort"] and "_overseer" in got[1][1], got
+
+
 if __name__ == "__main__":
     raise SystemExit(finish())
