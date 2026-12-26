@@ -168,7 +168,15 @@ def test_the_other_forts_first_two_weeks():
 
 
 if __name__ == "__main__":
+    done, bad = 0, 0
     for n, t in sorted(globals().items()):
         if n.startswith("test_") and callable(t):
-            t()
-            print("ok", n)
+            try:
+                t()
+                done += 1
+                print("ok", n)
+            except Exception as e:  # noqa: BLE001
+                bad += 1
+                print(f"[FAIL] {n}: {type(e).__name__} {str(e)[:600]}")
+    print(f"{done} passed, {bad} failed")
+    sys.exit(1 if bad else 0)

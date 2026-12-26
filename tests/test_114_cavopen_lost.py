@@ -223,5 +223,5 @@ if __name__ == "__main__":
         except Exception as e:  # noqa: BLE001
             bad += 1
             print("FAIL", name, type(e).__name__, e)
-    print(f"{len(TESTS) - bad}/{len(TESTS)}")
+    print(f"{len(TESTS) - bad} passed, {bad} failed")
     sys.exit(1 if bad else 0)
