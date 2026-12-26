@@ -216,7 +216,8 @@ def _husbandry_rules(s: dict, memory, traits: dict, cfg: dict, citizens: int,
 
     # --- wool and milk, from the animals that have them now ---------------
     farmers = _has_shop(s.get("buildings") or {}, "Farmers")
-    if band != "low" and farmers and not young:
+    from planner_type_work import herd_early
+    if band != "low" and farmers and (not young or herd_early(s, cfg, memory)):      # (0.117) a Garden fort's from its first year
         wool = _int(herd.get("wool_now"))
         if wool > 0 and not queued(s, {"shear_creature"}):
             proposals.append(Proposal(

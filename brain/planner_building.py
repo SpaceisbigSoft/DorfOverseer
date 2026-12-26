@@ -684,13 +684,16 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     # (0.116) the type's own first level goes before spare tombs, and they come after the hospital
     import planner_type_first as type_first
     first_own = None
-    if action is None or action["kind"] in ("tombs", "storage"):
+    from planner_type_work import beds_to_spare, stores_first
+    if action is None or action["kind"] in ("tombs", "storage") or beds_to_spare(action, cfg, citizens, beds + planned_beds):
         if action and action["kind"] == "tombs" and type_first.tombs_wait(s, traits, cfg, memory, allow):
             other_need, why_ = level_needed(s, traits, cfg, memory, proposals, {**allow, "tombs": False}, kinds_open, b, shops, zones,
                                             locations, citizens, young, beds, planned_beds, want_beds)
             if other_need:
                 action, reason = other_need, why_
         first_own = type_first.level(s, traits, cfg, memory, allow, open_)
+        if stores_first(action, first_own, traits):
+            first_own = None
     # (0.98) The weighted ladder: once the levels the fort needs to live are
     # dealt with (above: workshops, storage, bedrooms, dining, tombs,
     # hospital), every optional level whose time has come is a candidate,

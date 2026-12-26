@@ -318,7 +318,8 @@ def spare_wood(s: dict, ctx, proposals: list) -> list:
             out.append(p)
             continue
         if r == "make_charcoal" and not mood_wants_bar(s):
-            spare = wood - int(cfg["tree_charcoal_keep"])
+            from planner_type_work import charcoal_keep
+            spare = wood - charcoal_keep(s, cfg, int(cfg["tree_charcoal_keep"]))      # (0.117: a War-hold's and a Deep mine's keep less)
             if spare < 1 and not _num(_d(s.get("supplies")).get("fuel")):
                 spare = 2                                # none at all: the forge must not stand still for good
             if spare < 1:

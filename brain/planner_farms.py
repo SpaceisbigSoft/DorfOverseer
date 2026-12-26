@@ -529,7 +529,8 @@ def _dairy_rule(s: dict, cfg: dict, citizens: int, proposals: list) -> None:
     no eggs, 28 dwarves wanting a good meal and 27 good meals for 88), and it
     keeps. Up to `dairy_batch` at a time while the cheese kept is under
     `cheese_per_dwarf` a dwarf; a Beast-friends fort still milks (no harm)."""
-    if young_fort(s, cfg) or not _has_shop(s["buildings"], "Farmers"):
+    from planner_type_work import herd_early
+    if young_fort(s, cfg) and not herd_early(s, cfg) or not _has_shop(s["buildings"], "Farmers"):      # (0.117) a Garden fort's from its first year
         return
     sup, st = _d(s.get("supplies")), _d(s.get("stocks"))
     milkable, milk = int(sup.get("milkable") or 0), int(sup.get("milk") or 0)

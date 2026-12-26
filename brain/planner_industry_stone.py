@@ -222,8 +222,9 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
     from planner_moods import mood_wants_bar, reach_wood
     bar_mood = mood_wants_bar(s)
     wood = reach_wood(s)
+    import planner_type_work as type_work             # (0.117) with coal in store two logs do for the first fuel
     if (furnaces.get("Smelter") and "fuel" in su and (su.get("fuel") or 0) < cfg["fuel_min"] and not coke_made
-            and wood >= (1 if bar_mood else 20) and furnaces.get("WoodFurnace") and not queued(s, {"make_charcoal"})):
+            and wood >= (1 if bar_mood else type_work.charcoal_logs(s, cfg, 20)) and furnaces.get("WoodFurnace") and not queued(s, {"make_charcoal"})):
         n = min(10, wood) if bar_mood else 10
         proposals.append(Proposal("fuel", {"type": "work_order", "recipe": "make_charcoal", "amount": n},
                                   f"only {su.get('fuel') or 0} charcoal or coke for the smelter"
@@ -234,12 +235,16 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
     # charcoal in stock: region2 sat on 89 ore and 15 charcoal for a season.
     by_ore = {k: v for k, v in _d(_d(s.get("industry")).get("ore_stock_by")).items() if isinstance(v, dict)}
     fuel = su.get("fuel") or 0
+    # (0.117) with coal in store the last piece of fuel is the coke's: one makes five or nine
+    coke_due = coke_made or bool(coal) and bool(queued(s, set(COAL_STONES.values()), ai_only=True))
+    fuel = type_work.fuel_free(s, cfg, fuel, coke_due and not _d(furnaces).get("MagmaSmelter"))
+    burn = type_work.smelt_fuel(cfg, fuel, total)
     # (0.97) the Rules switch "Smelt ore when metal runs low" (it was DFHack's
     # smelting library only, which current bridges no longer use)
     # (0.104.96) a magma smelter needs no fuel
     magma = bool(furnaces.get("MagmaSmelter"))
     from planner_clothes import iron_view            # (0.109) the limbs' copper order never holds the iron's
-    if ((furnaces.get("Smelter") or magma) and by_ore and (fuel > 0 or magma) and total < cfg["smelt_when_bars_below"]
+    if ((furnaces.get("Smelter") or magma) and by_ore and (burn > 0 or magma) and total < type_work.smelt_line(s, cfg)
             and player_rules(s)["import_smelting"] and not queued(iron_view(s, cfg), {"smelt_ore"}, ai_only=True)):
         def rank(item):
             ore, v = item
@@ -247,7 +252,7 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
             order = min((GEAR_ORDER_METALS.index(m) for m in metals if m in GEAR_ORDER_METALS), default=99)
             return (order, -int(v.get("n") or 0), ore)
         ore, v = min(by_ore.items(), key=rank)
-        amount = max(1, min(int(v.get("n") or 0), fuel if not magma else 99, cfg["smelt_batch"]))
+        amount = max(1, min(int(v.get("n") or 0), burn if not magma else 99, cfg["smelt_batch"]))
         metals = ", ".join(m.lower() for m in _l(v.get("metals")))
         proposals.append(Proposal("smelt", {"type": "work_order", "recipe": "smelt_ore", "amount": amount,
                                             "material": f"INORGANIC:{ore}"},

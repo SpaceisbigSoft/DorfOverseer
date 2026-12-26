@@ -34,7 +34,7 @@ OWN = (("militarism", 1, "barracks", {}), ("trade", 1, "workshops", {"Craftsdwar
        ("mining", 1, "workshops", {"Masons": 2, "Smelter": 2}), ("agriculture", 1, "workshops", {"Farmers": 1, "Loom": 1}))
 MORE_PILES = ["cloth", "leather", "gems"]
 WORDS = {"militarism": "a fort of soldiers drills from the start", "trade": "a trading fort makes goods to sell", "outsiders": "a closed fort lives off its stores",
-         "mining": "a mining fort works its stone and ore", "agriculture": "a farming fort milks, shears and spins"}
+         "piety": "a devout fort studies", "mining": "a mining fort works its stone and ore", "agriculture": "a farming fort milks, shears and spins"}
 
 
 def _slider(traits, k: str) -> float:
@@ -77,14 +77,16 @@ def _beds_coming(open_: list) -> int:
 def level(s: dict, traits: dict, cfg: dict, memory, allow: dict, open_: list) -> tuple | None:
     """(the start_project action, why) of the type's own first level, None when it stands, is under way or can't come yet."""
     from planner_growth import first_basics
-    mine = own(traits, cfg) if on(cfg) else None
+    from planner_type_work import after_stores, library_next
+    library = on(cfg) and library_next(s, traits, cfg, memory)        # (0.117) a devout fort's second own level, after its temple
+    mine = ("piety", "library", {}) if library else own(traits, cfg) if on(cfg) else None
     if mine is None:
         return None
     slider, kind, shops = mine
     # (0.116 barracks) the played War-hold never had a bed for each (7 for 14, 13 for 20, 19 for 20) and was no young fort with 20
     # dwarves: its barracks came on day 327. With soldiers there, beds under way are beds enough, and a grown fort's comes too
     men = kind == "barracks" and bool(_d(s.get("military")).get("soldiers"))
-    if (_slider(traits, "piety") >= cfg["character_piety_bend"] or not (men or young_fort(s, cfg)) or player_rules(s)["fort_goal"] == "maintain"
+    if (_slider(traits, "piety") >= cfg["character_piety_bend"] and not library or not (men or library or young_fort(s, cfg)) or player_rules(s)["fort_goal"] == "maintain"
             or len(open_) >= (_d(s.get("projects")).get("max_open") or 2) or not first_basics(s, cfg, memory, _rooms(cfg), _beds_coming(open_) if men else 0)
             or not _nobody_down(s)):
         return None
@@ -104,9 +106,16 @@ def level(s: dict, traits: dict, cfg: dict, memory, allow: dict, open_: list) ->
         lacks = [k for k in BASIC_STOCKPILES + MORE_PILES if not told or _d(rows.get(k)).get("tiles") == 0]
         if (not told and b.get("stockpiles") or not set(MORE_PILES) & set(lacks)
                 or isinstance(begun, int) and 0 <= abs_tick(s) - begun < storage_gap(s, cfg) * TICKS_PER_DAY):
-            return None
-        a.update(piles=lacks, room_size=7)
-    else:
+            then = after_stores(slider, kind, cfg)                    # (0.117) its stores are there: its own cloth
+            if then is None or not allow.get(then[0], True) or any(p.get("kind") == then[0] for p in open_):
+                return None
+            kind, shops = then
+            a = {"type": "start_project", "kind": kind}
+        else:
+            a.update(piles=lacks, room_size=7)
+    if kind == "library":
+        a["bookcases"] = 6
+    elif kind == "workshops":
         from planner_capacity import standing
         a["shops"] = [w for w, n in shops.items() if standing(b, w) < n]
         if not a["shops"]:
@@ -114,7 +123,7 @@ def level(s: dict, traits: dict, cfg: dict, memory, allow: dict, open_: list) ->
     from planner_core import Proposal, _refused_wait
     if _refused_wait(memory, Proposal("build", a, "", 6), abs_tick(s), s.get("bridge_version")) is not None:
         return None                                     # (one the game keeps refusing holds nothing up)
-    what = ", ".join(a["shops"]) if shops else {"barracks": "the barracks", "storage": "the stores, with rooms to spare"}[kind]
+    what = ", ".join(a["shops"]) if shops else {"barracks": "the barracks", "storage": "the stores, with rooms to spare", "library": "a library"}[kind]
     return a, f"{WORDS[slider]} ({slider.capitalize()} {_slider(traits, slider):+.0f}): {what} before the spare tombs"
 
 
