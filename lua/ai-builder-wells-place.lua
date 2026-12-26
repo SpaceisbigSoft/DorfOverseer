@@ -624,7 +624,13 @@ function place_well_in(params, now, dry_run)
         -- through solid rock out to a column over it, unless the brain says no
         if not spot and params.gallery ~= 0 then
             local left = math.max(0.1, CAVERN_TOTAL_SECONDS - (os.clock() - started))
-            local g, gwhy, gcut = find_gallery_well_spot(reserved, {max = params.gallery, toward = params.toward, seconds = left})
+            local g, gwhy, gcut
+            if gallery_hunt then g, gwhy, gcut = gallery_hunt(reserved, {max = params.gallery, toward = params.toward}) end
+            if g == 'looking' then
+                return {ok = false, searching = true, error = 'a way through the rock to the cavern water is still being looked for'}
+            elseif g == nil then
+                g, gwhy, gcut = find_gallery_well_spot(reserved, {max = params.gallery, toward = params.toward, seconds = left})
+            end
             if g then spot = g else why, cut = why .. '; ' .. gwhy, cut or gcut end
         end
         if not spot then

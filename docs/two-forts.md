@@ -82,4 +82,4 @@ python "$Tools\fort_differences.py"
 **Several sites.** `region4` holds one fort already begun, so by itself it gives one site. Another site needs a save of
 its own, made once by hand: on a copy of the save, embark somewhere else (retire the fort first, or use a world saved
 before any embark), save at the first pause, and put that folder into the game's `first-save` under its own name.
-`fresh_fort` takes the name as `region`, a fort at a time. Not tried yet.
+`fresh_fort` takes the name as `region`, a fort at a time. Not tried yet. Step by step: [embark-saves-0118.md](embark-saves-0118.md).

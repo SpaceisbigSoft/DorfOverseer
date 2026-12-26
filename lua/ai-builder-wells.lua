@@ -680,7 +680,9 @@ function find_gallery_well_spot(reserved, opts)
         local t = ti(x, y, z)
         if not solid_rock(t) or t.designated or t.building or inside_any(reserved, x, y, z) then return false end
         local up = ti(x, y, z + 1)
-        if not up or up.liquid or up.aquifer or (up.shape ~= 'WALL' and up.shape ~= 'FLOOR') then return false end
+        -- (0.118) a slope's foot over it is a roof like a floor, as it is over every room under a hill (check_site): one
+        -- line of ramps across bare rock cut a fort a level under the ground off from the lake
+        if not up or up.liquid or up.aquifer or (up.shape ~= 'WALL' and up.shape ~= 'FLOOR' and up.shape ~= 'RAMP') then return false end
         return rock(x, y, z - 1)
     end
     local function ring_rock(x, y, z, allow)
@@ -721,7 +723,10 @@ function find_gallery_well_spot(reserved, opts)
     local function reach(tg) return tg.z + WELL_MAX_DROP < zlo and WELL_OTHER_DROP or WELL_MAX_DROP end
     local seconds = math.min(WELL_GALLERY_SECONDS, opts.seconds or WELL_GALLERY_SECONDS)
     for _, tg in ipairs(targets) do if reach(tg) > WELL_MAX_DROP and tg.z + reach(tg) >= zlo then seconds = WELL_GALLERY_SECONDS end end
-    local deadline = os.clock() + seconds
+    -- (0.118) `breath`: spread over the frames (gallery_hunt), no deadline; after a pause the walking areas are asked again
+    local breath = opts.breath
+    local deadline = breath and math.huge or os.clock() + seconds
+    local function pause(long) if breath and breath(long) then area = fort_scan_area(0) or area end end
     local why_not, nearest_away, best, no_way = {}, nil, nil, {}
     local W, H = map_size()
     for _, tg in ipairs(targets) do
@@ -732,6 +737,7 @@ function find_gallery_well_spot(reserved, opts)
             local sources = {}
             for y = math.max(1, tg.y - WELL_GALLERY_WINDOW), math.min(H - 2, tg.y + WELL_GALLERY_WINDOW) do
                 for x = math.max(1, tg.x - WELL_GALLERY_WINDOW), math.min(W - 2, tg.x + WELL_GALLERY_WINDOW) do
+                    pause(true)
                     local a = away(x, y)
                     -- (cheap first: cavern water in this column near the survey's level)
                     local wet = false
@@ -781,6 +787,7 @@ function find_gallery_well_spot(reserved, opts)
             local found
             while head <= #queue and not found do
                 if os.clock() > deadline then why_not['the search ran out of time'] = true break end
+                pause()
                 local x, y, n, i = table.unpack(queue[head])
                 head = head + 1
                 local s = sources[i]
@@ -824,7 +831,7 @@ function find_gallery_well_spot(reserved, opts)
                     best = {x = s.shaft.x, y = s.shaft.y, z = z, drop = s.c.drop, rock = s.c.rock, cavern = true,
                             stagnant = s.c.stagnant, side = {x = s.x, y = s.y}, gallery = path, from = found.from,
                             hidden = s.c.hidden,
-                            zone = false, score = score}
+                            zone = false, score = score, seen = breath and ti or nil}
                 end
                 break        -- the lowest fort level that reaches it: the shortest shaft
             end
@@ -848,4 +855,32 @@ function find_gallery_well_spot(reserved, opts)
     end
     local cut = why_not['the search ran out of time'] == true
     return nil, head_ .. (#reasons > 0 and (': ' .. table.concat(reasons, '; ')) or ''), cut
+end
+
+-- (0.118) That search spread over the frames (ai-slices hunt). With a second a call it began afresh each time: on a glacier
+-- (tests/embark_world.py) a gallery of 34 tiles needs three to six of them, and a fort without other water was told "ran out
+-- of time" eight times, then no more. 'looking' (asked again soon), or the spot, why, cut. nil: no hunts here, as before.
+GALLERY_HUNT_ON = true
+function gallery_hunt(reserved, opts)
+    if not GALLERY_HUNT_ON then return nil end
+    local ok, S = pcall(reqscript, 'ai-slices')
+    if not ok or type(S) ~= 'table' or type(S.hunt) ~= 'function' or not S.HUNT_ON then return nil end
+    local key, used, was = {tostring(opts.max), CAVERN_USED and 'other' or 'any'}, CAVERN_USED, nil
+    for _, p in ipairs(gallery_targets(opts.toward)) do key[#key + 1] = ('%d,%d,%d'):format(p.x, p.y, p.z) end
+    local r = table.pack(S.hunt('gallery', {key = table.concat(key, ' '), now = now_tick(),
+        enter = function() was, CAVERN_USED = CAVERN_USED, used end, leave = function() CAVERN_USED = was end,
+        fn = function(breath) return find_gallery_well_spot(reserved, {max = opts.max, toward = opts.toward, breath = breath}) end,
+        check = function(spot)               -- (dug or built on meanwhile: looked for again)
+            if not spot then return true end
+            local cells = {spot.side}
+            for k = 0, spot.rock or 0 do cells[#cells + 1] = {x = spot.x, y = spot.y, z = spot.z - k} end
+            for _, c in ipairs(spot.gallery) do cells[#cells + 1] = {x = c.x, y = c.y, z = spot.z} end
+            cells[1] = {x = spot.side.x, y = spot.side.y, z = spot.z}
+            for _, c in ipairs(cells) do if inside_any(reserved, c.x, c.y, c.z) then return false end end
+            return S.same_ground(cells, spot.seen, tile_info)
+        end}))
+    if r[1] == 'looking' then return 'looking', r[2] end
+    if r[1] ~= 'done' then return false, 'search cut short: ' .. (r[1] == 'late' and 'it took too long' or 'the ground changed meanwhile'), true end
+    if r[2] then r[2].seen = nil end
+    return r[2] or false, r[3], r[4]
 end
