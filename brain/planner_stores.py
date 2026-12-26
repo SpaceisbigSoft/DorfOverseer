@@ -267,7 +267,7 @@ def fields_rule(s: dict, memory, cfg: dict, citizens: int, plots: list, proposal
 
 
 def fields_stand(s: dict, memory, cfg: dict) -> bool:
-    """(0.117) The season's plan has the plots: no other rule sows them. Every grown fort of the seventh game was sent the plan
+    """(0.117) The season's plan has the plots: no other rule sows them. Four of the five grown-fort runs of the seventh game were sent the plan
     (plump helmets at rest) and, a day or two later, booze_variety's set_farm_crops, which put helmets back into 87 to 91 plot
     seasons, the fallow ones too, for the 9 to 12 days till the next plan."""
     if not conf(cfg, "stores_fields_on") or memory is None or getattr(memory, "farm_crops_player", False) \
