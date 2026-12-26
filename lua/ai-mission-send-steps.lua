@@ -744,6 +744,18 @@ local function still_details(st, run)
     return 'bad', why
 end
 
+-- (0.113) DF's own no to Make contact: its topic (OpenTrade, as the runs that were sent read) is not OKAY, or the line
+-- under its row gives the reason ("Too hostile"). B y257, Skinneddoor: four runs pressed a grey row and stopped on
+-- "no topic chosen", each tried again. nil: DF says nothing against it.
+function contact_refused(scr, rows)
+    local okt, may = pcall(function() return newm_name(scr.diplomacy_topic[df.meeting_topic.OpenTrade]) end)
+    may = okt and may or nil
+    if may == 'OKAY' then return nil end
+    local m = rows and pick_word(find_words(rows, 'Make contact'), ' at')
+    local under = m and type(rows[m.y + 1]) == 'string' and rows[m.y + 1]:sub(m.x + 1, m.x + 60):match('^%s*(%a[%a ]-)%s*$')
+    return under or type(may) == 'string' and may:match('^%u[%u_]+$') or nil
+end
+
 -- Make contact: chosen by DF for Diplomacy (green on both recordings, the
 -- player never chose it): left as it is. Only a topic list read empty gets
 -- the "Make contact" row pressed (by its word, never the title "Make
@@ -755,6 +767,8 @@ STEP_DEFS.make_contact = {name = 'make_contact', read_retry = true,
         run.topics = st.topics
         if st.topics == nil then left(run, 'make_contact: the topics can\'t be read; left as DF chose (recorded: Make contact)'); return true end
         if #st.topics > 0 then left(run, 'make_contact: DF chose ' .. table.concat(st.topics, ', ')); return true end
+        local no = contact_refused(world_screen(), screen_rows())
+        if no then return false, 'unavailable', 'DF offers no contact there: ' .. no end
         local ok, r, why = press_word('Make contact', {not_followed = ' at'})
         if not ok then return false, r, why end
         run.topic_pressed = true
@@ -904,6 +918,12 @@ STEP_DEFS.intent = {name = 'intent', read_retry = true,
         if ERRANDS and r == 'not_found' and (run.read_waited or 0) >= READ_WAIT_FRAMES and G.intent ~= 'EXPLORE'
                 and #find_words(rows, 'Free captives', {x0 = x0}) > 0 then
             run.offers = st.intent == 'EXPLORE' and 'EXPLORE' or nil       -- (Findkiss: DF's own choice there)
+            -- (0.113) the squads are chosen and the screen is open: they explore it, as DF has it chosen already
+            if run.offers and run.or_explore and G.default_intent then
+                run.instead, run.goal, run.intent, run.attacks = run.goal, 'explore', 'EXPLORE', nil
+                left(run, 'intent: EXPLORE, DF offers no ' .. run.instead .. ' here')
+                return true
+            end
             return false, 'not_offered', why
         end
         if not ok then return false, r, why end

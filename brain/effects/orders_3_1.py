@@ -20,7 +20,14 @@ def _open_kitchen(before, now, action, result):
     return None if not isinstance(low, int) else low == action.get("min_level")
 
 
-EFFECTS = [{"action": "kitchen_skill", "what": "the kitchens take cooks from that skill on", "within_days": 1, "check": _open_kitchen}]
+def _gems(before, now, action, result):
+    b, n = _read("gems_set")(before), _read("gems_set")(now)
+    return None if b is None or n is None else n > b
+
+
+EFFECTS = [{"action": "kitchen_skill", "what": "the kitchens take cooks from that skill on", "within_days": 1, "check": _open_kitchen},
+           {"action": "work_order", "what": "more gems are set", "within_days": 28, "check": _gems, "hold_days": 0,
+            "when": lambda a, r: a.get("recipe") == "encrust_goods"}]
 MEASURES = [{"name": "orders cancelled as stuck, % of the last 200", "read": _read("stuck_pct"), "good": "<= 3", "over": "last"},
             {"name": "recipes none of whose orders made a piece", "read": _read("never"), "good": "0", "over": "last"},
             {"name": "gems set", "read": _read("gems_set"), "good": ">= 10", "over": "last"}]

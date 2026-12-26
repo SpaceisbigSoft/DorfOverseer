@@ -70,6 +70,7 @@ local function small(o)
             results = o.results, popup = o.popup, popup_closed = o.popup_closed, dismissed = o.dismissed,
             -- (0.106 missions) stops in a row (the planner's waits), whether the screen's text was kept, who was ticked where
             stops = o.stops, dump = o.dump, tick_by = o.tick_by, removed = o.removed,
+            instead = o.instead,                  -- (0.113) the attack asked for, where DF had only Explore
             offers = o.offers,                    -- (0.110) what DF's Mission details offered instead
             data_why = o.data_why, data_lost = o.data_lost, confirm_by = o.confirm_by}      -- (0.107)
 end
@@ -110,7 +111,7 @@ local function save_outcome(run)
                  results = run.results, popup = run.popup, popup_closed = run.popup_closed,   -- (R29)
                  dismissed = run.dismissed}
     out.dump = run.screen and true or nil
-    out.offers = run.offers
+    out.offers, out.instead = run.offers, run.instead
     out.tick_by, out.removed = run.tick_by, run.removed
     out.data_why, out.data_lost, out.confirm_by = run.data_why, run.data_lost, run.confirm_by
     local okp, old = pcall(function() return last_outcome() end)
@@ -897,7 +898,7 @@ function start(a)
     local run = {goal = goal, df_goal = gi, df_goal_name = G.df, intent = G.intent, button = G.button,
                  squad_ids = squad_ids, hf_id = hf_id, artifact_id = artifact_id,
                  site_id = site_id, site = name, messenger = mid, steps = steps_for(goal), step = 1, acted = false,
-                 waited = 0, frames = 0, trail = {}, started = now_tick(),
+                 waited = 0, frames = 0, trail = {}, started = now_tick(), or_explore = a.or_explore == true or nil,
                  messenger_hf = mid and MESSENGER_HF or nil, messenger_name = mid and MESSENGER_NAME or nil}
     -- (r9, audit A8 #15) whom an offensive mission attacks (the bridge's
     -- send_mission): booked in the save only once the run is 'sent' (finish)

@@ -27,7 +27,10 @@ def sent(before, now, action, result):
     if by is None or at is None:
         return None
     a = _d(action)
-    o = _d(by.get(a.get("goal") or "make_contact"))
+    goal = a.get("goal") or "make_contact"
+    o, x = _d(by.get(goal)), _d(by.get("explore"))
+    if x.get("instead") == goal and x.get("site_id") == a.get("site_id") and isinstance(x.get("tick"), int) and x["tick"] >= at:
+        o = x                                        # (0.113) DF had no raid there: the same squads explore it
     if o.get("site_id") != a.get("site_id") or not isinstance(o.get("tick"), int) or o["tick"] < at:
         return False
     return o.get("result") == "sent"

@@ -184,7 +184,7 @@ function stock_furniture()
         local list = {}
         pcall(function()
             for _, it in ipairs(df.global.world.items.other[k.list]) do
-                local okf, free = pcall(function() return it.flags.on_ground and U.item_free(it) end)
+                local okf, free = pcall(function() return U.item_free(it) and (it.flags.on_ground or U.in_shop(it)) end)   -- (0.113) in its shop too
                 if okf and free then
                     local r = {it = it, mt = it:getMaterial(), mi = it:getMaterialIndex(), ity = it:getType(),
                                ist = it:getSubtype()}

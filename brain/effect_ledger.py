@@ -73,7 +73,8 @@ SAVE_S = 120              # (0.111: 600) a run that ended within ten minutes of 
 # (0.111) one setting, one last word: the action, and the fields that say whose setting it is
 SUBJECT = {"hall_crew": (), "dig_crew": (), "bench_crew": (), "civ_alert": (), "alarm_watch": (), "squad_routine": ("squad_id",),
            "kitchen_skill": (), "smooth_tidy": (), "set_population_cap": (), "mission_opts": (), "social_places": (),
-           "stores_fields": (), "weather_burrow": (), "seal_keep": (), "well_shaft": ("project_id",)}
+           "stores_fields": (), "weather_burrow": (), "seal_keep": (), "well_shaft": ("project_id",),
+           "trade_terms": ()}        # (0.113) told anew each day a caravan is about
 DID_DAYS = 120            # what the AI itself did to the orders, the thirsty and the bodies, remembered so long
 FULL_DAYS = 28
 OLD_DAYS = 7              # so long at least a check waits for a section that is read anew
@@ -240,6 +241,10 @@ def note_actions(results, state: dict, key, cfg=None) -> int:
     if not key or day is None or not switched(cfg):
         return 0
     f, new = _fort(key, cfg, day), 0
+    # (0.113) what the brain put into the report while it planned (order_life, arms_ledger): the looks come before the
+    # planning, so the packages 3.1 and 3.2 were never once measured in a game. Kept for the next look
+    if isinstance(f.get("keys"), set):
+        f["own"] = (_tick(state), {k: v for k, v in state.items() if k not in f["keys"] and not str(k).startswith("_")})
     _note_did(f, results, _tick(state))
     import effects
     have = None
@@ -334,6 +339,8 @@ def _count(a: dict, r: dict) -> int:
     for k in ("removed", "added"):
         if isinstance(r.get(k), list):
             return len(r[k])
+    if isinstance(r.get("marked"), int) and not isinstance(r["marked"], bool):
+        return r["marked"]
     n = a.get("count")
     return n if isinstance(n, int) and not isinstance(n, bool) else 1
 
@@ -513,7 +520,10 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
             x["next"] = min(x["next"], day + 1)
         f["did"] = [q for q in f.get("did") or [] if q[0] <= _tick(state)]
     f["day"] = day
-    now, t0, packed = {**_view(state), "_effect_held": f.get("held", 0)}, time.monotonic(), {}
+    f["keys"] = set(state)
+    own_at, own = f.get("own") or (0, {})
+    own = own if 0 <= _tick(state) - own_at <= 7 * DAY else {}
+    now, t0, packed = {**own, **_view(state), "_effect_held": f.get("held", 0)}, time.monotonic(), {}
     ages, tick, views = _ages(state), _tick(state), {}
     for x in f["open"]:
         verdict, was = x.get("verdict"), {}
@@ -524,6 +534,7 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
                 since = x.get("tick") or x["at"] * DAY
                 if since not in views:
                     stale = {k for k, v in ages.items() if k in now and tick - v * DAY < since}
+                    stale |= {k for k in own if k not in state and own_at <= since}
                     seen = {**{k: v for k, v in now.items() if k not in stale}, "_since": _since(f, since, tick)}
                     views[since] = (_Witness(seen, stale) if stale else seen, bool(stale))
                 was = {k: x.get(k) for k in ("back", "turns", "last_no")}

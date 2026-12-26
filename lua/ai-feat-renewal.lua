@@ -87,7 +87,7 @@ local function at(x, y, z) return dfhack.buildings.findAtTile(xyz2pos(x, y, z)) 
 local function kind_of(b) return df.building_type[b:getType()] end
 local function built(b) return b:getBuildStage() >= b:getMaxBuildStage() end
 local function plain(b) return tostring(b.name or '') == '' end
-local function free(it) return it ~= nil and it.flags.on_ground and U.item_free(it) == true end
+local function free(it) return it ~= nil and (it.flags.on_ground or U.in_shop ~= nil and U.in_shop(it)) and U.item_free(it) == true end
 local function has_job(b, what)
     for _, j in ipairs(b.jobs) do if not what or df.job_type[j.job_type] == what then return true end end
     return false

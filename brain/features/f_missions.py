@@ -48,7 +48,10 @@ FEATURE = {
         # (0.112) brain/planner_mission_outcomes.py
         "missions_outcomes_on": True,     # the fallen, the tribute, the peoples' feelings since: told, and learned from
         "missions_need_on": True,         # a rescue, an artifact, an exploration judged by who lives there, as a raid is
-        "missions_explore_folk_on": True, # a site where nobody can speak is explored without a raid refused there first
+        # a site where nobody can speak is explored without a raid refused there first. (0.113) Off: the count says nothing
+        # of what DF offers. B y257: ten sites without "Raid" had no count at all, and Amusedtalk, raided 60 times, counts 0
+        "missions_explore_folk_on": False,
+        "missions_or_explore_on": True,   # (0.113) a raid at a site where DF has only "Explore" becomes that, on the same visit
         "missions_explore_tiles": 40,
         "missions_peace_any": False,      # the bench's `first_peace` alone: the peace offered whatever the fort's character, before all else
         "missions_envoy_try_days": 28,    # one try of the messenger's other errands in so many days

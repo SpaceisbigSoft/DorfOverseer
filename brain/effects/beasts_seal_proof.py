@@ -5,6 +5,7 @@ SWITCH = "seal_on"
 TITLE = "The cavern seal proved"
 
 HELD = ("walled", "way")
+OWED = ("lock", "walling", "lost")
 
 
 def _sec(r):
@@ -24,7 +25,16 @@ def _walled(before, now, action, result):
         n = _sec(now).get("walls")
         return _sec(now)["on"] is False and n == 0 if "on" in _sec(now) and isinstance(n, int) else None
     rows = _rows(now)
+    want = {x.get("door") for x in result.get("doors") or [] if isinstance(x, dict) and x.get("state") in OWED} if isinstance(result, dict) else set()
+    if rows is not None and want:
+        rows = [x for x in rows if x.get("door") in want]           # (a door gone from the record parts nothing any more)
     return None if rows is None else all(x.get("state") in HELD for x in rows)
+
+
+def _owes(action, result):
+    """(0.113) A wall is on its way at one of the doors, or could be. B y257: 6 of 6 "never", every door told with the reason
+    why no wall goes there (a building beside it, a stair up through it, the fort's own ground on both sides)."""
+    return action.get("on") is False or any(isinstance(x, dict) and x.get("state") in OWED for x in result.get("doors") or [])
 
 
 def _down(before, now, action, result):
@@ -46,7 +56,7 @@ def leaking(r):
     return len(v.get("leak") or []) if v.get("sealed") else None
 
 
-EFFECTS = [{"action": "seal_keep", "what": "every door of the seal walled or held by the way's own bridge", "within_days": 7, "check": _walled},
+EFFECTS = [{"action": "seal_keep", "what": "every door of the seal that takes a wall has it, or is held by the way's own bridge", "within_days": 7, "check": _walled, "when": _owes},
            {"action": "seal_walls_down", "what": "no wall of the seal left", "within_days": 7, "check": _down}]
 MEASURES = [{"name": "seal doors held by a lock alone", "read": lock_only, "good": "== 0"},
             {"name": "times a seal door was found open (this seal)", "read": found_open, "good": "== 0"},

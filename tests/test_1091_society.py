@@ -483,12 +483,21 @@ def _():
     src = src[src.index("function off_map()"):src.index("-- (0.104.97, 13b) A probe")]
     n = lua.execute("""local src = ...
       local units = {[1] = {flags1 = {inactive = true}}, [2] = {flags1 = {inactive = false}}}
-      local env = {ipairs = ipairs, df = {unit = {find = function(i) return units[i] end}},
+      local env = {ipairs = ipairs, pcall = pcall, next = next, df = {unit = {find = function(i) return units[i] end}},
         new_reader = function() end, fort_ids = function() return 1, 2 end,
         fort_squads = function() return {{away = 4, away_units = {1, 2, 3}}, {away = 0, away_units = {}}} end}
       assert(load(src, 'x', 't', env))()
       return env.off_map()""", src)
     assert n == 3, n                                          # 1 gone, 3 has no unit, one unread; 2 still walks the fort
+    # (0.113) the citizens the total counts are asked: 2 is not flagged gone and yet not among them (B y257: 0 away of 7)
+    n = [lua.execute("""local src, has = ...
+      local units = {[1] = {id = 1, flags1 = {inactive = false}}, [2] = {id = 2, flags1 = {inactive = false}}}
+      local env = {ipairs = ipairs, pcall = pcall, next = next, df = {unit = {find = function(i) return units[i] end}},
+        reqscript = function() return {report_citizens = function() return has and {units[1]} or {} end} end,
+        new_reader = function() end, fort_ids = function() return 1, 2 end, fort_squads = function() return {{away = 2, away_units = {1, 2}}} end}
+      assert(load(src, 'x', 't', env))()
+      return env.off_map()""", src, has) for has in (True, False)]
+    assert n == [1, 0], n
 
 
 finish()

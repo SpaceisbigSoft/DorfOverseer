@@ -70,7 +70,8 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
     cups = 0 if mood_only else TERMS.kept_cups(s, cfg)
     if cups:
         goods_n = max(0, goods_n - cups)
-    if cs and goods_n + more > 0 and not TERMS.dealt(tr, cs, cfg):     # (0.107) one deal a visit
+    from planner_trade_more import hauled_enough
+    if cs and goods_n + more > 0 and not TERMS.dealt(tr, cs, cfg) and not hauled_enough(memory, cfg):     # (0.107) one deal a visit
         # (0.105.33) a grasping fort keeps its treasures home whatever its
         # Trade: the 0.105.13 "Trade 50+ sells them" turned Greed off in the one
         # fort that reached it (the Merchant city, Greed 80, Trade 120), so only

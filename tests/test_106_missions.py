@@ -385,9 +385,9 @@ def mem(proven=True):
     return m
 
 
-def raid(s, m):
+def raid(s, m, cfg=CFG):
     props, notes = [], []
-    PM._mission_rule(s, CFG, props, notes, m)
+    PM._mission_rule(s, cfg, props, notes, m)
     return [p for p in props if p.action["type"] == "send_mission"], notes
 
 

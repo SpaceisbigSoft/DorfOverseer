@@ -51,6 +51,8 @@ def _first(before, now, a, r):
         return None
     was, left = [{o.get("id"): o.get("amount_left") for o in x} for x in (b, n)]
     ids, off = [i for i in a.get("orders") or [] if i in was], since(now, "cancelled")
+    if any(o.get("id") in ids and (at(o, "jobs.working") or 0) > 0 for o in n):
+        return True                                    # (0.113) somebody is at it: that is what was asked for
     return any((i not in left and i not in off) or (left.get(i, was[i]) or 0) < (was[i] or 0) for i in ids) if ids else None
 
 
@@ -155,8 +157,13 @@ def _cook(before, now, a, r):
 
 
 def _stray(before, now, a, r):
-    b, n = num(before, "military.gear.stray.n"), num(now, "military.gear.stray.n")
-    return None if b is None or n is None else n == 0 or n < b
+    b, n = at(before, "military.gear.stray"), at(now, "military.gear.stray")
+    if not isinstance(b, dict) or not isinstance(n, dict) or not isinstance(n.get("n"), int):
+        return None
+    # (0.113) of the kinds it put back: the shoes and gloves on no list are told, never moved, and hid the weapons
+    kinds = r.get("by_kind") if isinstance(r.get("by_kind"), dict) else {}
+    b, n = [sum((at(x, f"orphan.{k}") or 0) + ((at(x, "unlisted.WEAPON") or 0) if k == "WEAPON" else 0) for k in kinds) for x in (b, n)]
+    return n == 0 or n < b
 
 
 def _down_again(before, now, a, r):
@@ -302,12 +309,13 @@ def _room_polished(before, now, a, r):
 
 
 EFFECTS = [
-    _e("orders_first", "an order put first got smaller", 7, _first, when=_said("first")),
+    _e("orders_first", "somebody is at an order put first, or it got smaller", 7, _first, when=_said("first")),
     _e("set_farm_crops", "the plots carry the crops they were set to", 2, _crops, when=_said("changed")),
     _e("paint_traffic", "that place no longer waits for its paint", 2, _painted),
     _e("break_fights", "nobody fights", 1, _quiet, "survival"),
     _e("seed_reserve", "the watch over seeds is on", 1, _true("tools.seedwatch"), "survival", when=_said("seedwatch")),
-    _e("kitchen_cheap", "no cheap food left to ban", 2, _zero("farms_kitchen.cheap_new")),
+    _e("kitchen_cheap", "no cheap food left to ban", 2, _zero("farms_kitchen.cheap_new"),
+       when=lambda a, r: not r.get("short") and not r.get("lifted")),      # (0.113) the bridge let some go: too little else to cook
     _e("kitchen_drinks", "no drink left to ban", 2, _zero("farms_kitchen.drinks_new")),
     _e("furnish_project", "another piece of the level stands", 28, _furnished),
     _e("relieve_haulers", "a cook is freed of hauling", 2, lambda b, n, a, r: None if num(n, "hauling.haulers.relieved") is None else num(n, "hauling.haulers.relieved") > 0,

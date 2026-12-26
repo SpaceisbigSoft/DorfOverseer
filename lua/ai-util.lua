@@ -281,6 +281,18 @@ function idle_haul(it)
     return nil
 end
 
+-- (0.113) Held by a building, but only left lying in the shop that made it: as good as in store, and DF's builders
+-- fetch it there. B, y257: no furniture pile, so 5 chairs, 6 tables and the nobles' racks lay in the mason's shop
+-- all year, counted as none, and 60 more were ordered at the fort's one mason's bench (the slabs: 0.105.94).
+function in_shop(it)
+    local ok, yes = pcall(function()
+        local b = dfhack.items.getHolderBuilding(it)
+        local t = b and b:getType()
+        return b ~= nil and (t == df.building_type.Workshop or t == df.building_type.Furnace)
+    end)
+    return ok and yes == true
+end
+
 -- --- near danger? -------------------------------------------------------------------
 --
 -- (0.105.27, moved from ai-military-gear) Where the live dangers stand, and
