@@ -525,7 +525,7 @@ end
 
 -- (0.113) A room of the fort's own, open on all sides, the farthest such tile from any dwarf up to INSIDE_FAR: where a
 -- beast that came in is set down.
-INSIDE_FAR = 40
+INSIDE_FAR = 30          -- (as far as the look below goes from each dwarf: 40 was never met, and never ended it)
 local function inside_spot()
     local g = interior_group()
     if not g or g <= 0 then return nil, 'the fort\'s inside could not be read' end

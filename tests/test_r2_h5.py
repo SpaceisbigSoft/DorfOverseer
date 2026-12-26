@@ -381,6 +381,17 @@ def _():
     assert r.coming is None
 
 
+@test("(0.113) a child DF will not take off the job (removeWorker answers false, no error) is not said to be let go")
+def _():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    env, marked = lua.execute(TT.FAKE, TRADE_SRC)
+    lua.execute(CALL, env)
+    lua.execute("""local env = ...; env.WORKER = {id = 7, x = 40, y = 40, z = 1, child = true, name = 'a Dwarven Child'}
+env.dfhack.job.removeWorker = function() return false end""", env)
+    r = env.call_trader(1000, 1200, False, None)
+    assert r.let_go is None and "Child" in str(r.coming), dict(r)
+
+
 @test("step 2 (C y250): 'anyone' waits while the broker himself is on the way; a trader stuck on the way is let go")
 def _():
     lua = LuaRuntime(unpack_returned_tuples=True)

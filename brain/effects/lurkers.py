@@ -42,11 +42,12 @@ def _gone(before, now, action, result):
 
 def _on_his_way(before, now, action, result):
     """The next look after being told: gone, DF walks him to the edge, or he is nearer to it than he was."""
-    if _gone(before, now, action, result):
+    gone = _gone(before, now, action, result)
+    if gone:
         return True
     _here, row = _row(now, _who(action, result))
     if row is None:
-        return None
+        return gone                          # (False: taken back in, or on the fort's own list again)
     was = _dict(_row(before, _who(action, result))[1]).get("edge")
     return bool(row.get("heading")) or isinstance(was, int) and isinstance(row.get("edge"), int) and row["edge"] < was
 

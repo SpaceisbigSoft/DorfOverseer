@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from effects._ways import at, book
+
 
 def _food_at(r, *keys):
     for k in keys:
@@ -10,8 +12,8 @@ def _food_at(r, *keys):
 
 
 def querns(r):
-    shops = r.get("buildings", {}).get("workshops") if isinstance(r.get("buildings"), dict) else None
-    return sum(_food_at(shops, k) or 0 for k in ("Quern", "Millstone")) if isinstance(shops, dict) else None
+    shops = book(at(r, "buildings.workshops"))
+    return sum(_food_at(shops, k) or 0 for k in ("Quern", "Millstone")) if shops is not None else None
 
 
 PACKAGE = "3.7"
