@@ -13,6 +13,10 @@
   farms_dry_alarm_on  The shelter holds no drink and nothing can reach the dwarves: the alarm comes down for the
       thirsty at thirst_act_timer (35,000), not at 50,000. F, its first spring: all seven sat 26 days beside the
       wagon's 60 drinks, dehydrated.
+  farms_fruit_on      (0.113) No fruit brew for a handful of fruit while there are plants: 4, 1 and 1 job(s) ordered in B, 257,
+      the fruit eaten before a brewer came, all three taken off.
+  farms_quern_on      (0.113) A second quern, and a third past 120 dwarves. One quern takes one plant at a time and B's ten took
+      four months, of 256 that mill; flour 0 to 26 and 9% good meals, year in, year out.
   farms_seeds_on      Seeds to buy are counted without the trees' (pear 51, papaya 12: no plot grows them). A fort
       whose farm died of a famine held "286 seeds" and one of pig tail.
 
@@ -33,6 +37,12 @@ DEFAULTS = {
     "farms_winter_pd": 10,             # brewable plants a dwarf in store
     "farms_dry_alarm_on": True,
     "farms_seeds_on": True,
+    "farms_fruit_on": True,
+    "farms_fruit_least": 10,           # brewable fruit worth an order beside plants
+    "farms_quern_on": True,
+    "farms_quern_days": 14,            # a flour order stood so long at the quern there is
+    "farms_quern_cooldown_ticks": 28 * TICKS_PER_DAY,
+    "farms_quern_pop": 60,             # one quern more for so many dwarves, three at most
     "farms_reserve_cooldown_ticks": 7 * TICKS_PER_DAY,
 }
 
@@ -95,6 +105,55 @@ def reserve_rule(s, ctx, proposals, notes) -> None:
 def flour_most(s: dict, cfg: dict, line: int) -> int:
     """Plants milled an order: a quarter of the dwarves' number, `line` at least."""
     return max(line, min(30, _pop(s) // 4)) if conf(cfg, "farms_flour_on") else line
+
+
+def fruit_worth(s: dict, cfg: dict, plants: int, fruit: int) -> int:
+    """The fruit an order of drink may be made of: none while it is a handful and there are plants enough."""
+    if conf(cfg, "farms_fruit_on") and fruit < conf(cfg, "farms_fruit_least") and plants >= max(20, _pop(s)):
+        return 0
+    return fruit
+
+
+def quern_want(s: dict, cfg: dict, memory) -> tuple | None:
+    """(querns there are, why another): an order of flour stands at every one, and the plants, bags and mouths are there."""
+    from planner_core import _has_shop
+    from planner_core_base import abs_tick
+    from planner_farms import good_meals_short
+    from planner_flour import FLOUR_EDIBLE_SHARE, FLOUR_KEEP_PD
+    b, sup, n = _d(s.get("buildings")), _d(s.get("supplies")), _pop(s)
+    shops = _d(b.get("workshops"))
+    have = sum(_table_whole(shops, k) or 0 for k in ("Quern", "Millstone"))
+    mill = _d(sup.get("millable"))
+    edible, flour = _table_whole(mill, "edible") or 0, _table_whole(sup, "flour")
+    if (not conf(cfg, "farms_flour_on") or not conf(cfg, "farms_quern_on") or have < 1 or flour is None
+            or {"supplies", "buildings", "orders"} & set(_d(s.get("_errors")))
+            or have >= min(3, 1 + n // int(conf(cfg, "farms_quern_pop"))) or not _has_shop(b, "Masons")
+            or edible < 40 or edible < FLOUR_EDIBLE_SHARE * (edible + (_table_whole(mill, "other") or 0))
+            or (_table_whole(sup, "empty_bags") or 0) < 5 or flour >= max(20, int(n * FLOUR_KEEP_PD))
+            or not good_meals_short(s, cfg, n, held=True)):
+        return None
+    now = abs_tick(s)
+    live = _d(_d(_d(getattr(memory, "ext", None)).get("order_life")).get("open"))
+    for o in _l(s.get("orders")):
+        o = _d(o)
+        if o.get("recipe") != "mill_plants" or not o.get("by_ai") or (_table_whole(o, "amount_left") or 0) < 3:
+            continue
+        at = _table_whole(_d(live.get(str(o.get("id")))), "at")
+        if at is not None and now - at >= int(conf(cfg, "farms_quern_days")) * TICKS_PER_DAY \
+                and (_table_whole(o.get("jobs"), "working") or 0) >= have:        # (hands come: it is the bench that is short)
+            return have, (f"{o['amount_left']} of {o.get('amount_total')} plants still to mill after {(now - at) // TICKS_PER_DAY} "
+                          f"days, {edible} more in store, {flour} flour")
+    return None
+
+
+def quern_rule(s, ctx, proposals, notes) -> None:
+    from planner_core import queued
+    q = quern_want(s, ctx.cfg, ctx.memory)
+    if q is None or s.get("civ_alert") is True or queued(s, {"stone_quern"}) \
+            or any("quern" in str(i.get("want")).lower() for b in _l(_d(s.get("planned")).get("list")) for i in map(_d, _l(_d(b).get("items")))):
+        return
+    proposals.append(Proposal("farms_quern", {"type": "place_mood_shop", "kind": "Quern"},
+                              f"{q[0]} quern(s) and {q[1]}: another on free floor, for flour and good meals", 7))
 
 
 def flour_bags(s: dict, cfg: dict) -> int:

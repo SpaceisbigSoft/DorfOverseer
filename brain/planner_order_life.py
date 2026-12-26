@@ -15,6 +15,12 @@ none of whose last NEVER_ORDERS orders made a single piece is said and held NEVE
 Kept in memory.ext["order_life"] (the open ones) and ["order_tally"] (by recipe, and how the last RECENT ended); the summary goes into the report as `order_life`:
   {open, waiting, ended, made, stuck, stuck_pct, never: [...], causes: {...}, gems_set}   (of the last RECENT orders)
 `orders_end_on` False: none of it.
+
+(0.113, `orders_rest_on`) Ordered and cancelled: an order taken off with less than half of it made gives its recipe (and
+material) a rest, whoever asks next: 7 days, twice as long each time in a row, 56 at most. B, 257: plant cloth 9 times in 89
+days by two rules in turn, milking 9 of 22, a fruit brew 3 of 3; each cancel was right and none was remembered. One order
+that ends by itself, or twice the goods in store, ends the rest. Ores, coal and gems have theirs heap by heap
+(planner_stock_word); what the fort lives by has none, or a week at most.
 """
 
 from __future__ import annotations
@@ -31,6 +37,10 @@ CONFIG = {
     "orders_need_days": 7,          # what the fort needs now (needed_now) waits at most so long after a stuck or fruitless order
     "orders_gate_days": 5,          # a meal stood so long at a kitchen whose skill gate keeps every free cook out
     "orders_gate_rest_days": 56,    # and the gate stays down so long
+    "orders_rest_on": True,         # (0.113) taken off with little made: a rest before it is ordered again
+    "orders_rest_days": 7,
+    "orders_rest_most": 56,
+    "orders_rest_again": 112,       # a cancel so long after the last begins anew
 }
 DECOR = {"encrust_goods": "cut", "encrust_furniture": "cut"}    # recipe -> the stock_word list its material is counted in
 DECOR_BLIND_DAYS = 28               # a bridge that doesn't count gems by kind: such an order is taken off after this
@@ -128,6 +138,7 @@ def note(s: dict, state: dict, memory, cfg: dict) -> list:
     for k, e in list(live.items()):
         if k not in rows:
             _end(_tally(memory), _d(e), now, memory)
+            _rest(_tally(memory), _d(e), now, s, cfg)
             del live[k]
     for k, o in rows.items():
         left = _int(o.get("amount_left")) or 0
@@ -210,6 +221,76 @@ def _end(t: dict, e: dict, now: int, memory) -> None:
     t["recent"] = (t["recent"] + CODE.get(how, "h"))[-RECENT:]
     for k in sorted(t["by"], key=lambda k: _row(memory, k)[3] or 0)[:-KEEP_RECIPES]:
         del t["by"][k]
+
+
+def rest_on(cfg) -> bool:
+    return on(cfg) and _d(cfg).get("orders_rest_on", True) is not False
+
+
+def _heap_count(recipe, material, s: dict):
+    """(the heap's kind, what the report counts of it); ("", None) where no heap is kept."""
+    from planner_stock_word import counted, heap_of
+    heap = heap_of(recipe, material)
+    return (heap.split(":", 1)[0], counted(heap, s)) if heap else ("", None)
+
+
+def _rest(t: dict, e: dict, now: int, s: dict, cfg: dict) -> None:
+    """An order off the list: its recipe's rest begins, grows or is over. t["rest"] = {recipe|material: [times, tick, goods then]}."""
+    if not rest_on(cfg):
+        t.pop("rest", None)
+        return
+    r, m = str(e.get("r")), str(e.get("m") or "")
+    if r in DECOR or r.startswith(VITAL):
+        return
+    book = t["rest"] = _d(t.get("rest"))
+    key = f"{r}|{m}"
+    n, left = _int(e.get("n")) or 0, _int(e.get("left")) or 0
+    if not e.get("end"):
+        book.pop(key, None)                             # (ended by itself)
+        return
+    if n and (n - left) * 2 >= n:
+        return
+    from planner_stock_word import MOOT
+    kind, have = _heap_count(r, m, s)
+    if kind in MOOT:
+        return
+    old = book.get(key) if isinstance(book.get(key), list) and len(book[key]) == 3 else [0, now, None]
+    again = 0 <= now - old[1] < int(_d(cfg).get("orders_rest_again", CONFIG["orders_rest_again"])) * TICKS_PER_DAY
+    book[key] = [old[0] + 1 if again else 1, now, have]
+    for k in sorted(book, key=lambda k: book[k][1])[:-KEEP_RECIPES]:
+        del book[k]
+
+
+def rested(p, s: dict, memory, cfg: dict, now: int) -> str | None:
+    """The order gate: this was ordered and taken off a while ago."""
+    if memory is None or not rest_on(cfg):
+        return None
+    a = p.action
+    r, m = str(a.get("recipe")), str(a.get("material") or "")[:40]
+    row = _d(_d(_d(getattr(memory, "ext", None)).get(TALLY)).get("rest")).get(f"{r}|{m}")
+    if not isinstance(row, list) or len(row) != 3 or r.startswith(VITAL) or needed_now(p, s, cfg):
+        return None
+    times, at, then = row
+    from order_effect import vital_days
+    from planner_built import link_order
+    from planner_stock_word import OWN
+    dead = _d(s.get("dead"))
+    if p.rule in OWN or link_order(p, s, cfg) or r.endswith(("_slab", "_coffin")) and (
+            (_int(dead.get("ghosts")) or 0) or (_int(dead.get("unburied")) or 0)):
+        return None
+    days = min(int(_d(cfg).get("orders_rest_most", CONFIG["orders_rest_most"])),
+               int(_d(cfg).get("orders_rest_days", CONFIG["orders_rest_days"])) * 2 ** min(times - 1, 8))
+    vital = vital_days(p, cfg)
+    if vital is not None:
+        days = min(days, vital)
+    gone = (now - at) / TICKS_PER_DAY
+    if not 0 <= gone < days:
+        return None
+    _kind, have = _heap_count(r, a.get("material"), s)
+    if have is not None and then is not None and have >= max(2 * then, then + 4):
+        return None                                     # (new goods came: not what the dwarves turned down)
+    return (f"{p.rule}: no {r} order: ordered and taken off {times} time(s) in a row with little or nothing made; "
+            f"asked again in {max(1, round(days - gone))} day(s), sooner when more to make it of comes in")
 
 
 def _never(memory, recipe, cfg) -> bool:

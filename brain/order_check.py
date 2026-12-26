@@ -443,6 +443,9 @@ def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | Non
     from planner_order_life import never_held          # (0.110) none of its orders ever made a piece
     held_ = never_held(p, s, memory, cfg, now)
     if not held_:
+        from planner_order_life import rested          # (0.113) ordered and taken off: a rest, whoever asks
+        held_ = rested(p, s, memory, cfg, now)
+    if not held_:
         from planner_order_hands import hands_held     # (0.110) luxury waits while the benches wait for hands
         held_ = hands_held(p, s, memory, cfg)
     if held_:

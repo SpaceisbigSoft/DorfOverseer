@@ -69,6 +69,7 @@ CONFIG.update(order_hands.CONFIG)   # (0.110) no more luxury than there are hand
 CONFIG.update(bench_crew.CONFIG)    # (0.110) fixed smiths, masons, cooks, weavers; squads take turns at the benches
 CONFIG.update(armoury.CONFIG)       # (0.110) from ore to worn piece
 CONFIG.update(order_life.CONFIG)    # (0.110) each order from placed to ended
+CONFIG["orders_input_frees_on"] = True     # (0.113) order_effect.input_grown
 
 
 def _book(memory) -> dict:
