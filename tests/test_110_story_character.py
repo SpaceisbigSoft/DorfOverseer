@@ -204,7 +204,7 @@ def _():
     import overseer  # noqa: F401
     import overseer_world as W
     for on in (True, False):
-        m = SimpleNamespace(culture={**culture.new_history()}, atlas={}, ext={}, chronicle={}, timeline={}, tree_year={}, fort_run="r1")
+        m = SimpleNamespace(culture={**culture.new_history(), "seed": "W#1"}, atlas={}, ext={}, chronicle={}, timeline={}, tree_year={}, fort_run="r1")
         said, lines = [], []
         s = report(253 * Y)
         s["settings"] = {"traits": {}}
