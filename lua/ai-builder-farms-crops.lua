@@ -265,7 +265,10 @@ function set_farm_crops(params, dry_run)
             local drink_owns = tonumber(held[s + 1]) ~= nil and now_season - tonumber(held[s + 1]) <= 1
             if cur_ok and ours and not swap and params.thread == true and fibre_short(s, k)
                     and not plant_thread(cur_raw) and not drink_owns then
-                for _, c in ipairs(cands) do if c.thread then swap = true break end end
+                for _, c in ipairs(cands) do
+                    -- (0.118) never a brewable crop for one that isn't while drink is short: nothing swaps it back this season
+                    if c.thread and (c.brews or params.drink ~= true or plant_brews(cur_raw) == nil) then swap = true break end
+                end
             end
             if cur_ok and not swap then
                 if not ours then kept = kept + 1 end

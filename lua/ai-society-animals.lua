@@ -198,6 +198,14 @@ function nest_boxes(max, dry_run)
         local n = by_zone[p.zone.id] or 0
         if n > best then pen, best = p.zone, n end
     end
+    -- (0.118) the fullest pen has its boxes: the one that lacks the most (hens moved to another pasture never got any)
+    if pen and #loose == 0 and boxes_in(pen) >= best then
+        local lack = 0
+        for _, p in ipairs(list) do
+            local n = (by_zone[p.zone.id] or 0) - boxes_in(p.zone)
+            if n > lack then pen, lack = p.zone, n end
+        end
+    end
     if not pen then
         for _, p in ipairs(list) do
             if tostring(p.zone.name or '') == AI_PASTURE_NAME then pen = p.zone; break end

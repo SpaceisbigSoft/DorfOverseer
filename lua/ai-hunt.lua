@@ -681,13 +681,15 @@ function recall(opts, dry_run)
         return {ok = true, dry_run = true, would_recall = would}
     end
     local t = now_tick()
-    local results = {}
+    local results, back, err = {}, {}, nil
     for _, sid in ipairs(ids) do
         local okr, r = pcall(M.orders, sid, nil, true)
         r = okr and r or {ok = false, error = tostring(r)}
         local key = tostring(sid)
         local h = d.active[key]
-        if h then
+        -- (0.118) an order that would not come off: the hunt stays open, so that the next cycle calls them back again
+        if r.ok == true then table.insert(back, sid) else err = err or tostring(r.error) end
+        if h and r.ok == true then
             local u = df.unit.find(tonumber(h.target_id) or -1)
             close_hunt(d, key, 'recalled', t, {reason = reason, target_dead = (u ~= nil and dfhack.units.isDead(u))})
         end
@@ -695,5 +697,6 @@ function recall(opts, dry_run)
                                hunt = h and h.target_id or nil})
     end
     save_state(d)
-    return {ok = true, recalled = ids, results = results}
+    return {ok = #back == #ids, recalled = back, results = results,
+            error = err and 'hunt_recall: a squad\'s orders did not come off: ' .. err:sub(1, 120) or nil}
 end

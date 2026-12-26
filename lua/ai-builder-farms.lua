@@ -86,6 +86,7 @@ function find_farm_spots(want, reserved, outside)
             -- floor in the light (flag unreadable) isn't taken for underground,
             -- else plots went where plump helmets can't grow and were asked for again
             and not (UNDER_ONLY and (t.outside or t.subterranean ~= true))
+            and (t.outside or not SURFACE_ONLY)          -- (0.118) the outdoor passes took soil indoors on the same level
             and not t.building and not t.designated
             and not inside_any(reserved, x, y, z)
             and groups[walk_group(x, y, z)] == true
@@ -516,7 +517,15 @@ function find_sand_spot()
 end
 
 function sand_zone(dry_run)
-    if #sand_zones() > 0 then
+    -- (0.118) one taken away since is forgotten: its record refused every new one
+    local kept = {}
+    for _, p in ipairs(sand_zones()) do
+        local ok, zones = pcall(function() return dfhack.buildings.findCivzonesAt(xyz2pos(p.x, p.y, p.z)) end)
+        local there = not ok                                   -- can't be read: taken as there
+        for _, zn in ipairs(ok and zones or {}) do there = there or df.civzone_type[zn.type] == 'SandCollection' end
+        if there then table.insert(kept, p) end
+    end
+    if #kept > 0 then
         return {ok = false, rejected = true, error = 'the fort has a sand zone already'}
     end
     local spot, why, cut = find_sand_spot()
@@ -529,9 +538,8 @@ function sand_zone(dry_run)
     end
     local out = {ok = true, x = spot.x, y = spot.y, elevation = ez(spot.z), dry_run = dry_run or nil}
     if dry_run then return out end
-    local list = sand_zones()
-    table.insert(list, spot)
-    site_put(SAND_ZONES_KEY, list)
+    table.insert(kept, spot)
+    site_put(SAND_ZONES_KEY, kept)
     return out
 end
 

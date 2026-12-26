@@ -204,7 +204,7 @@ def _():
 @test("squads ordered elsewhere this cycle, sheltering or away are not free")
 def _():
     sq = [squad(3, 5, 900), squad(2, 5, 900, sheltering=True), squad(4, 5, 900, at_home=False), squad(1, 5, 900),
-          squad(5, 5, 900)]
+          squad(5, 5, 900), squad(6, 5, 900), squad(7, 5, 900)]      # (0.118) squad 3 guards nothing at home
     other = [Proposal("squad_attack", {"type": "squad_orders", "squad_id": 3, "kill": [9]}, "x", 0)]
     p, n = run(state([target(thief=True)], sq), proposals=other)
     assert [x.action["squad_ids"] for x in sends(p)] == [[1]], p
@@ -508,6 +508,9 @@ def _():
     assert len(recalls(p)) == 1
     off = m.hunt_seen["off"]["500"]
     assert off["why"] == "time" and off["tick"] == now and off["tries"] == 1, off
+    p, n = run(s, m)                            # (0.118) the same hunt again, its recall not carried out: counted once
+    assert len(recalls(p)) == 1 and m.hunt_seen["off"]["500"]["tries"] == 1, m.hunt_seen
+    s = state([target()], sq, [_hunting(since_tick=now - 3 * DAY - 2)])
     p, n = run(s, m)                            # the second time-out: out of reach
     r = recalls(p)
     assert m.hunt_seen["off"]["500"]["why"] == "reach", m.hunt_seen
