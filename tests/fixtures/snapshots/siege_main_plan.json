@@ -23,7 +23,7 @@
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "notes": "sha256:08e7fb1730262d432609c18d",
-   "props": "sha256:f0ce758961fba7486118f1fa",
+   "props": "sha256:48e1ad1d67fb1b628ca39409",
    "rules": [
     "build",
     "build",
@@ -64,7 +64,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:b922586496ca9af6af88d8b2",
-   "props": "sha256:29cd03d7aaaad12b074b76fb",
+   "props": "sha256:e52b90a69ca90441b67fd681",
    "rules": [
     "well",
     "build",
@@ -298,10 +298,11 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:6e899bd5b50691d9cee3fb0a",
+   "props": "sha256:58379b87c65ecbd96ddf2919",
    "rules": [
     "mandate",
     "tools",
+    "defence_parts",
     "join_levels",
     "second_way"
    ]
@@ -309,10 +310,11 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:78ab2256022707e88cf5fff2",
+   "props": "sha256:e0b9c32cdb67046e11317aa4",
    "rules": [
     "mandate",
-    "tools"
+    "tools",
+    "defence_parts"
    ]
   }
  ]

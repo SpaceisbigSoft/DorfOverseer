@@ -471,3 +471,6 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.114) `lua/ai-watches.lua` | ai-watches (0.114): every look the game's side takes by itself, on one list, and what each costs |
 | (0.114) `tools/siege_ways.py` | (0.114 siegeway) Where does an army of DF 53 go |
 | (0.114) `tools/upgrade_replay.py` | An old fort's upgrade, played without a game (0.114) |
+| (0.114) `brain/planner_fort_type.py` | (0.114) What kind of fort it is, told by its sliders |
+| (0.114) `tools/fort_types.py` | The six fort types side by side: soldiers, workers and leisure at 40, 80, 120 and 200 adults, by the planner's own rules |
+| (0.114) `tools/loop_sim.py` | A grown fort played for a year without a game (0.114) |

@@ -3118,12 +3118,13 @@
  "test_fort.json:Garden fort": [
   {
    "notes": "sha256:d0d1ecd1ff5cf40af873fa19",
-   "props": "sha256:933da71cc047bd15db7c670e",
+   "props": "sha256:6c79e3dda45dbc9a6c6c4112",
    "rules": [
     "mandate",
     "tools",
     "farms",
     "squad_trim",
+    "defence_parts",
     "build",
     "keep",
     "garden_court",
@@ -3133,12 +3134,13 @@
   },
   {
    "notes": "sha256:71cca1d2ee4fa9edd3580f0e",
-   "props": "sha256:5fb3bb58f78e7723aac31f95",
+   "props": "sha256:0bcb6415fe49c2cfd50484cf",
    "rules": [
     "mandate",
     "tools",
     "squad_trim",
     "waterworks_irrigation",
+    "defence_parts",
     "build",
     "keep",
     "garden_court"
@@ -3146,12 +3148,13 @@
   },
   {
    "notes": "sha256:71cca1d2ee4fa9edd3580f0e",
-   "props": "sha256:eaff31aca9b0df20d0329dd5",
+   "props": "sha256:707faa1d8ee9083c222a47a3",
    "rules": [
     "mandate",
     "tools",
     "squad_trim",
     "waterworks_irrigation",
+    "defence_parts",
     "build",
     "keep",
     "garden_court",
@@ -3162,11 +3165,12 @@
  "test_fort.json:Hermit hold": [
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:002d2c10358721882b77284c",
+   "props": "sha256:9187e84581f0dd68e7771ed7",
    "rules": [
     "drink",
     "food",
     "tools",
+    "defence_parts",
     "traps",
     "reserve_storage",
     "join_levels"
@@ -3174,21 +3178,23 @@
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:dc1f64b96c0a1994c65cc6a5",
+   "props": "sha256:d47d7bca53912de5bb5b91c3",
    "rules": [
     "drink",
     "food",
     "tools",
+    "defence_parts",
     "reserve_storage"
    ]
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:92103e6cabf86fdca6bfca11",
+   "props": "sha256:464b7e64cde0a00ca52c1fa2",
    "rules": [
     "drink",
     "food",
     "tools",
+    "defence_parts",
     "reserve_storage",
     "join_levels"
    ]
@@ -3197,12 +3203,13 @@
  "test_fort.json:Merchant city": [
   {
    "notes": "sha256:4df1404b9100aec8a1da9695",
-   "props": "sha256:f2e3b3c6449d12214327983f",
+   "props": "sha256:6b79ec38352eae27973fb1f9",
    "rules": [
     "drink",
     "mandate",
     "squad_make",
     "tools",
+    "defence_parts",
     "build",
     "reserve_storage",
     "hall",
@@ -3212,12 +3219,13 @@
   },
   {
    "notes": "sha256:4df1404b9100aec8a1da9695",
-   "props": "sha256:dd0e7c02f047ad4bb702f221",
+   "props": "sha256:fdcb2c399c5c99dd3fcfb0f7",
    "rules": [
     "drink",
     "mandate",
     "squad_make",
     "tools",
+    "defence_parts",
     "build",
     "reserve_storage",
     "hall"
@@ -3225,12 +3233,13 @@
   },
   {
    "notes": "sha256:4df1404b9100aec8a1da9695",
-   "props": "sha256:891f7e5394a83845f6ae6daf",
+   "props": "sha256:4f1857a635bba78d10770528",
    "rules": [
     "drink",
     "mandate",
     "squad_make",
     "tools",
+    "defence_parts",
     "build",
     "reserve_storage",
     "hall",
@@ -3241,11 +3250,12 @@
  "test_fort.json:Monastery": [
   {
    "notes": "sha256:97cd24fed560913515ebe9cd",
-   "props": "sha256:7205efb0679b3d40350687e4",
+   "props": "sha256:bab0d4e6e956112d5a7a520a",
    "rules": [
     "mandate",
     "tools",
     "squad_trim",
+    "defence_parts",
     "build",
     "join_levels",
     "second_way"
@@ -3253,21 +3263,23 @@
   },
   {
    "notes": "sha256:97cd24fed560913515ebe9cd",
-   "props": "sha256:d2c8631858010d3c2d6298aa",
+   "props": "sha256:9c2cc09046c6046c5d38df0a",
    "rules": [
     "mandate",
     "tools",
     "squad_trim",
+    "defence_parts",
     "build"
    ]
   },
   {
    "notes": "sha256:97cd24fed560913515ebe9cd",
-   "props": "sha256:578c326595d7b7947b33f668",
+   "props": "sha256:44d1b62214d95bc5c500b67b",
    "rules": [
     "mandate",
     "tools",
     "squad_trim",
+    "defence_parts",
     "build",
     "join_levels"
    ]
@@ -3311,28 +3323,31 @@
  "test_fort.json:own": [
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:6e899bd5b50691d9cee3fb0a",
+   "props": "sha256:58379b87c65ecbd96ddf2919",
    "rules": [
     "mandate",
     "tools",
+    "defence_parts",
     "join_levels",
     "second_way"
    ]
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:78ab2256022707e88cf5fff2",
+   "props": "sha256:e0b9c32cdb67046e11317aa4",
    "rules": [
     "mandate",
-    "tools"
+    "tools",
+    "defence_parts"
    ]
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:d1df0b3dcde8c2425b2bb03d",
+   "props": "sha256:9e680ea6af2fe2818f93e41f",
    "rules": [
     "mandate",
     "tools",
+    "defence_parts",
     "join_levels"
    ]
   }
