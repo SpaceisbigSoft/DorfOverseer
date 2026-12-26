@@ -16,7 +16,8 @@ against a big one keep the gates (planner_muster_march.guard_rule).
 
 Left alone, every squad as before: a great danger by DF's own word (titan, forgotten beast: A lost 25 at 12x), whatever breathes,
 webs or flies, a were, one inside the fort, a citizen; and a thief: he runs, so what beats him doesn't catch him, and
-planner_lurkers.party has its own two squads for him (the crossbows, and one that is a match). State: memory.ext["muster"]["enough"] {ids, party, t, big}."""
+planner_lurkers.party has its own two squads for him (the crossbows, and one that is a match). State: memory.ext["muster"]["enough"] {ids, party, t, big,
+dead: those a wave went for, wave: those the party called now is for}."""
 
 from __future__ import annotations
 
@@ -131,7 +132,11 @@ def trim(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
         rec = _d(_book(memory).get("enough"))
         if not set(_l(rec.get("ids"))) & key:
             rec = {}
-        dead = 0
+        dead = sent_for = 0
+        # (0.114) the wave called for so many dead answers them once a squad of it is out: one that gathers still, or whose
+        # orders were refused, is asked for again
+        if _int(rec.get("wave")) and set(_l(rec.get("party"))) & {q["id"] for q in out}:
+            rec["dead"] = rec.pop("wave")
         if out:
             went = kill_start(memory)
             dead = sum(max(0, (_int(went.get(str(q["id"]))) or 0) - int(q.get("members") or 0)) for q in out)
@@ -163,7 +168,8 @@ def trim(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
         for p, q in ps:
             if q["id"] in ids:
                 p.reason += f"; {len(ids)} squad(s) are enough: {x:.1f}x, {bar:g}x wanted{wave}"
-        own(memory)["enough"] = {"ids": sorted(key), "party": sorted(ids), "t": abs_tick(s), "big": large, **({"dead": dead} if dead else {})}
+        own(memory)["enough"] = {"ids": sorted(key), "party": sorted(ids), "t": abs_tick(s), "big": large, **({"dead": sent_for} if sent_for else {}),
+                                 **({"wave": dead} if dead > sent_for else {})}
         memory.matchup_judged = abs_tick(s)          # select() sends none of those kept home in another's place
         notes.append(f"{names}: {', '.join(str(q.get('name') or q['id']) for q in party)} go ({x:.1f}x, {bar:g}x wanted{wave}); "
                      f"{len(drop)} squad(s) stay ready at home")

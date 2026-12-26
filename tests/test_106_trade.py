@@ -287,6 +287,9 @@ if LuaRuntime:
                         if n == 'ai-military-gear' then
                             return {stray_report = function() return {unassigned = {HELM = {[it.id] = true}}} end}
                         end
+                        if n == 'ai-store-watch' then       -- (0.114: not read, no meal is sold)
+                            return {keeper = function() return function() return false end end}
+                        end
                         return rs(n)
                     end
                     env.bring(40, false)

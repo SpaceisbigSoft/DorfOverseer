@@ -396,15 +396,17 @@ end
 
 function keeper()
     local boxes = {}
-    for _, P in ipairs(try(GAME.piles) or {}) do table.insert(boxes, P.b) end
+    local list = try(GAME.piles)
+    for _, P in ipairs(list or {}) do table.insert(boxes, P.b) end
     return function(it)
-        if #boxes == 0 then return false end
-        return try(function()
+        if list and #boxes == 0 then return false end
+        return not list or try(function()                -- (not read, or a thing whose place is not known: kept)
             local x, y, z = dfhack.items.getPosition(it)
+            if not x then return true end
             for _, b in ipairs(boxes) do
                 if x and z == b.z and x >= b.x1 and x <= b.x2 and y >= b.y1 and y <= b.y2 then return true end
             end
             return false
-        end) == true
+        end) ~= false
     end
 end

@@ -367,7 +367,7 @@ function extra_goods(dep, usable, strict)
         local okk, kept = pcall(function() return reqscript('ai-store-watch').keeper() end)
         for _, it in ipairs(df.global.world.items.other.FOOD or {}) do
             local ok, yes = pcall(usable, it)
-            if ok and yes and not (okk and kept(it)) then table.insert(list, it) end
+            if ok and yes and okk and not kept(it) then table.insert(list, it) end      -- (those stores not read: no meal is sold)
         end
         table.sort(list, function(a, b) return value(a) > value(b) end)
         take('meals', list, stack)

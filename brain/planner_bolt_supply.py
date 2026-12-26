@@ -108,16 +108,17 @@ def candidates(s: dict, g: dict, cfg: dict, memory, members: int, shop: bool, wo
             mine.append(q)
             n += int(q["members"])
     fight = sum(_fight(q, cfg) for q in mine)
-    kept = steel = soft = 0
+    kept = steel = soft = 0                          # each squad by itself: one's bolts beyond its own share lie in no other's quiver
     for q in mine:
         a = q["ammo"]
         # (not split yet: its first bolts are the fight's, metal before all, and no bolt is counted twice)
         split = a["reserve"] > 0
         k = a["reserve_units"] if split else min(a["units"], _fight(q, cfg))
         m = a["train_metal"] if split else max(0, a["train_metal"] - k)
-        kept, steel, soft = kept + k, steel + m, soft + a["units"] - k - m      # steel: sorted onto the reserve next
-    lent = max(0, min(soft, fight // 2 - kept))                    # (what gear_bolts_sort fills up to the half with)
-    kept, soft = kept + lent, soft - lent
+        f, rest = _fight(q, cfg), a["units"] - k - m
+        k = min(k, f)
+        lent = max(0, min(rest, f // 2 - k))                       # (what gear_bolts_sort fills up to the half with)
+        kept, steel, soft = kept + k + lent, steel + min(m, f - k - lent), soft + rest - lent      # steel: sorted onto the reserve next
     new = max(0, (_int(g.get("bolts")) or 0) - sum(q["ammo"]["units"] for q in rows))     # made, not handed out yet
     short, said, bars = fight - kept - steel - new, [], _d(g.get("bars"))
     can_carve = _has_shop(_d(s.get("buildings")), "Craftsdwarfs")
