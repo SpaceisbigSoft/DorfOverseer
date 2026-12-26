@@ -45,9 +45,10 @@ def fort(name, cfg=CFG):
 
 @test("fort A, 254: 4 logs, all the moods': bolts are not said to be possible (before: chosen, and held each cycle for the whole lease)")
 def _():
-    _s, _m, _b, rows = fort("a-y254-winter")
+    cfg = {**CFG, "ruler_arms_on": True}                 # (0.118: off the menu as shipped)
+    _s, _m, _b, rows = fort("a-y254-winter", cfg)
     assert "nothing to make it of now" in rows["bolts"]["blockers"], rows["bolts"]
-    _s, _m, _b, rows = fort("a-y254-winter", {**CFG, "ruler_menu_true_on": False})
+    _s, _m, _b, rows = fort("a-y254-winter", {**cfg, "ruler_menu_true_on": False})
     assert not rows["bolts"]["blockers"], rows["bolts"]
 
 

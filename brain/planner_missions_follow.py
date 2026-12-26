@@ -160,6 +160,8 @@ def note_missions(s: dict, memory, cfg=None) -> list[str]:
         seen["missions_back"] += 1
         done.append(cid)
         goal = t.get("goal")
+        by = seen.get("home_by") if isinstance(seen.get("home_by"), dict) else {}
+        seen["home_by"] = {**by, str(goal): (_int(by.get(str(goal))) or 0) + 1}      # (0.118: ruler_offers counts his sorts)
         e = {"event": "back", "goal": goal, "site": t.get("site"), "site_id": t.get("site_id"),
              "days": max(0, (now - int(t.get("since") or now)) // TICKS_PER_DAY)}
         words = [f"the mission to {MISSION_WORDS.get(goal, goal)}" + (f" {t['site']}" if t.get("site") else "")

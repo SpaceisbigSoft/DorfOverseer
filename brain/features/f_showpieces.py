@@ -48,14 +48,18 @@ def _n(v) -> int:
     return _int(v) or 0
 
 
+def hands(s: dict, cfg: dict) -> bool:
+    """The workers and miners a landmark takes, and miners who have not enough to dig already."""
+    lab = _d(s.get("labor"))
+    return (_n(lab.get("adults")) >= opt(cfg, "showpieces_workers") and _n(lab.get("miners")) >= opt(cfg, "showpieces_miners")
+            and _n(lab.get("dig")) <= opt(cfg, "showpieces_dig_most"))
+
+
 def overdue(s: dict, memory, cfg: dict) -> bool:
     """No landmark for long enough, in a fort with the hands for one."""
-    if not on(cfg):
+    if not on(cfg) or not hands(s, cfg):
         return False
-    lab, now = _d(s.get("labor")), abs_tick(s)
-    if (_n(lab.get("adults")) < opt(cfg, "showpieces_workers") or _n(lab.get("miners")) < opt(cfg, "showpieces_miners")
-            or _n(lab.get("dig")) > opt(cfg, "showpieces_dig_most")):
-        return False
+    now = abs_tick(s)
     from planner_design import landmarks_of
     last = _d(landmarks_of(memory)).get("last_started")
     if isinstance(last, int):

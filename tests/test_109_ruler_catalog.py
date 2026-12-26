@@ -54,10 +54,10 @@ def lease_of(s, kind, m=None, **answer):
 
 @test("menu: every row of 30 real reports fits the lease book's rules, and the kinds are those of the first menu")
 def _():
-    kinds, real, cfg = set(), 0, {**CFG, "ruler_stores_on": True}
+    kinds, real, cfg = set(), 0, {**CFG, "ruler_stores_on": True, "ruler_arms_on": True}
     for name, s in every():
         rows = C.menu(s, Memory(), {}, cfg)
-        assert [r for r in rows if r["kind"] != "stores"] == C.menu(s, Memory(), {}, CFG), name      # (0.109.2) off as shipped
+        assert [r for r in rows if r["kind"] not in ("stores", "bolts", "suits")] == C.menu(s, Memory(), {}, CFG), name      # (0.109.2, 0.118) off as shipped
         assert len({r["id"] for r in rows}) == len(rows), name
         for r in rows:
             kinds.add(r["kind"])
@@ -108,7 +108,7 @@ def _():
     def rows(kind, change, cfg=None):
         s = fort()
         change(s)
-        return [r for r in C.menu(s, Memory(), {}, {**CFG, **(cfg or {})}) if r["kind"] == kind]
+        return [r for r in C.menu(s, Memory(), {}, {**CFG, "ruler_arms_on": True, **(cfg or {})}) if r["kind"] == kind]
 
     def clad(worn, soldiers):
         def change(s):

@@ -79,8 +79,8 @@ plan: up to eight kinds from CHOICES, the order in which you want them.
   temple, tavern, library (the hall only), jail, dining (a large dining hall), bedrooms (one for every
   adult), craft (workshops for trades it lacks), archery (a range for crossbow soldiers), bolts,
   stores (a stocked hospital), suits (spare armour for a few more soldiers, most of a year of work),
-  renewal (an old part of the fort made new, from its fourth year), missions (more of them sent and brought
-  home, the sort you name first), landmark (a hall drawn whole, with a name). Great works, offered only where the land
+  renewal (an old part of the fort made new, from its fourth year), missions (a far place explored or
+  a lost artifact fetched, never a raid), landmark (a hall drawn whole, with a name). Great works, offered only where the land
   and the fort allow: mist (river water falling by a hall), magma (forges fed by it), nature (a hall towards
   a volcano, cliff or water), plan (new levels in one design), depot (the market inside a gate), ambush (a slab
   to drop on a great beast), bait (a trap room outside).
@@ -98,7 +98,7 @@ def front(stances=STANCES, beside=False) -> str:
     if beside:
         text = front(stances)
         # (as long as it was: the instructions are paid for at each call)
-        for old, new in (("the undertaking that runs now, one at a time.", "a hall and one of bolts, suits, renewal, missions."),
+        for old, new in (("the undertaking that runs now, one at a time.", "a hall, and beside it a renewal or a far trip."),
                          ("its rows begin one after another, the first\nwhen no lease runs.", "a row begins when its\nseat is free: take one of each sort.")):
             text = text.replace(old, new)
         return text

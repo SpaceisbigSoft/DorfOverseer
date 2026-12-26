@@ -35,6 +35,9 @@ CONFIG = {
     "ruler_works_rows": 2,              # so many of them at a time
     "ruler_mist_if_on": True,           # (0.111, 8.6) the mist fall is on the menu only where the forts may build one (`mist_on`, off until a
                                         # game has shown it); there it waits for his word. Off: his lease switches it on by itself
+    # (0.118) his lease switched on what ships off until a game has shown it: magma let in, a slab over a beast, a baited room,
+    # levels to a drawn plan. True: as before
+    "ruler_trial_works_on": False,
     "ruler_work_close_days": 168,       # a lease over: so long to bring what is begun to its end
 }
 # kind: (title, measure, deadline, (hands, stone, wood, days), more stop signs). Deadlines are guesses, generous
@@ -48,12 +51,13 @@ TABLE = {
     "ambush": ("A falling slab for a great beast", "ambushes", 300, (3, 10, 0, 150), ["site_lost"]),
     "bait": ("A baited cage-trap room", "bait_rooms", 200, (3, 5, 10, 90), ["site_lost"]),
     # (0.110 8.6) seen built, in A, B and C: 77 to 149 days
-    "landmark": ("A landmark hall", "landmarks", 260, (4, 20, 5, 120), ["site_lost", "haul_worse"]),
+    "landmark": ("A landmark hall", "landmarks", 260, (3, 20, 5, 120), ["site_lost", "haul_worse"]),
 }
 PROVEN = ("landmark",)                                # finished in real forts: outside ruler_works_rows' count
 KINDS = tuple(TABLE)
 SWITCH = {"mist": {"mist_on": True}, "magma": {"magma_forge_on": True}, "plan": {"grandplan_on": True},
           "depot": {"depot_where": "inside"}, "ambush": {"ambush_on": True}, "bait": {"bait_on": True}}
+TRIALS = ("magma", "plan", "ambush", "bait")           # (the mist fall has its own key; most forts dig a depot inside by themselves)
 KEPT = ("mist", "plan", "ambush", "bait")
 RULES = {"waterworks_mist": "mist", "waterworks_magma": "magma", "grand_plan": "plan", "inner_depot": "depot",
          "depot_parts": "depot", "ambush_build": "ambush", "ambush_parts": "ambush", "bait_room": "bait", "bait_parts": "bait",
@@ -315,7 +319,8 @@ def _nature_row(s, memory, cfg, n, now):
     import nature
     from planner_design import active_landmark, nature_kinds
     from ruler_place import own_project
-    lies, halls = nature.seen(s), nature_kinds(memory)
+    lies, one_deep = nature.seen(s), ruler_offers.halls(memory)
+    halls = [k for k in nature_kinds(memory) if k in one_deep]      # (0.118: only drawings of a depth the forts have finished)
     if not lies or not halls or cfg.get("stairsite_nature", True) is False:
         return None
     mine = _d(_d(_d(getattr(memory, "ext", None)).get("stairsite")).get("nature"))
@@ -330,14 +335,20 @@ MAKERS = {"mist": _mist_row, "magma": _magma_row, "nature": _nature_row, "plan":
           "ambush": _outside_row("ambush"), "bait": _outside_row("bait"), "landmark": ruler_offers.landmark}
 
 
+def offered(kind, cfg) -> bool:
+    """Do the settings let this kind stand on the menu at all?"""
+    cfg = _d(cfg)
+    return (cfg.get("ruler_works_on", True) is True and not (kind in TRIALS and cfg.get("ruler_trial_works_on") is not True)
+            and not (kind == "mist" and cfg.get("ruler_mist_if_on") is True and cfg.get("mist_on") is not True))
+
+
 def row(kind, s, memory, cfg) -> dict | None:
     """{"now", "target", "why", "block"[, "params"]}, or None: this fort can't have it, has it, or its rules do it."""
     cfg = _full(cfg)
-    if cfg.get("ruler_works_on") is not True or owner_off(s, kind):
+    if cfg.get("ruler_works_on") is not True or not offered(kind, cfg) or owner_off(s, kind):
         return None
     if kind == "mist" and cfg.get("ruler_mist_if_on") is True:
-        if cfg.get("mist_on") is not True:
-            return None
+        pass
     elif kind in SWITCH and kind != "depot" and all(cfg.get(k) == v for k, v in SWITCH[kind].items()):
         return None                         # switched on for every fort: the rules do it
     now, n = _tick(s), _num(_d(s.get("dwarves")).get("total")) or 0
@@ -354,7 +365,8 @@ def row(kind, s, memory, cfg) -> dict | None:
     peril = danger(s, memory)
     block = [f"danger: {peril}" if peril else "", "the fort is too young" if young_fort(s, cfg) else "",
              "the game runs slowly" if s.get("fps_low") else "", "the last great work is not finished" if left else "",
-             "no hands to spare" if idle is None or idle < 2 else "",
+             # (0.118) a landmark asks for workers and miners (ruler_offers.landmark): of three built, two were begun with 0 or 1 idle
+             "no hands to spare" if kind not in PROVEN and (idle is None or idle < 2) else "",
              "not enough stone" if stone < TABLE[kind][3][1] else "", *r["block"]]
     return {"now": VALUES[TABLE[kind][1]](s, memory), "target": 1, "params": {}, **r, "block": [b for b in block if b]}
 

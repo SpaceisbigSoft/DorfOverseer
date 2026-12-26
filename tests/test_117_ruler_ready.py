@@ -219,10 +219,10 @@ def _():
     s = {"missions": {"targets": [{"goal": "raid"}]}, "_errors": {}}
     with patch("planner_core.player_rules", lambda _s: {"send_missions": True}), patch("planner_missions_base.allowed_goals", lambda _s: ("explore", "raid")), \
             patch.object(planner_errands, "passed_over", lambda *_a: False):
-        assert ruler_offers.missions(s, m, CFG, 80)["block"]
+        assert ruler_offers.missions(s, m, CFG, 80) is None      # (0.118: no row at all)
         with patch.object(planner_errands, "explore_targets", lambda *_a: [{"goal": "explore", "site_id": 4}]):
             r = ruler_offers.missions(s, m, CFG, 80)
-            assert not r["block"] and r["params"] == {"first": ["far places"]}, r
+            assert r["params"] == {"first": ["far places"]}, r
 
 
 @test("a hurried hall yields to cells that can't be read; Lua's empty table is no cell and no crash")

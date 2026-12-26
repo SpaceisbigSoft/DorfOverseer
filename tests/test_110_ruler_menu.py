@@ -45,7 +45,7 @@ def opened(s, m, kind, **params):
 def fort(home=3):
     s, m = TW.fort(), Memory()
     m.culture = None
-    m.missions_seen = {"missions_back": home}
+    m.missions_seen = {"missions_back": home, "home_by": {"explore": home}}
     s["settings"].update(missions="explore", send_missions=True)
     s["missions"] = {"targets": [{"goal": "explore", "site_id": 5, "dist": 9}, {"goal": "recover_artifact", "site_id": 6, "dist": 30}]}
     return s, m
@@ -54,9 +54,9 @@ def fort(home=3):
 @test("the menu: both rows with the master on, also with no great works; neither with it off; every kind has its words")
 def _():
     s, m = fort()
-    got = rows(s, m, dict(CFG, ruler_works_rows=0))
+    got = rows(s, m, dict(CFG, ruler_works_rows=0, missions_errands_on=False))      # (else a people it knows nothing of counts as at peace)
     assert {"landmark", "missions"} <= set(got) and "mist" not in got, set(got)
-    assert got["landmark"]["target"] == got["landmark"]["now_value"] + 1 == 1 and got["missions"]["target"] == 5
+    assert got["landmark"]["target"] == got["landmark"]["now_value"] + 1 == 1 and got["missions"]["target"] == 4
     assert got["missions"]["params"]["first"] == ["artifacts", "far places"], got["missions"]
     assert not {"landmark", "missions"} & set(rows(s, m, OFF)) and not {"landmark", "missions"} & set(C.offered_kinds(OFF))
     assert {"landmark", "missions"} <= set(C.offered_kinds(dict(CFG, ruler_works_rows=0)))
@@ -66,11 +66,11 @@ def _():
         assert k in K.UNITS and k in WORDS and (k in T.FOUNDING_FRONT), k
 
 
-@test("only halls one level deep are offered: a landmark of two levels has never been finished")
+@test("halls one level deep are offered, and the tombs of two that three forts finished (0.118)")
 def _():
     s, m = fort()
     halls = rows(s, m)["landmark"]["params"]["hall"]
-    assert halls[0] == "gate_hall" and set(halls) == {"gate_hall", "god_hall", "great_hall"}, halls
+    assert halls[0] == "gate_hall" and set(halls) == {"gate_hall", "god_hall", "great_hall", "necropolis"}, halls
     PD.landmarks_of(m, create=True)["built_keys"] = [["gate_hall", None], ["chronicle_hall", "X"]]
     r = rows(s, m)["landmark"]
     assert "gate_hall" not in r["params"]["hall"] and (r["now_value"], r["target"]) == (2, 3), r
@@ -82,8 +82,7 @@ def _():
     assert "missions" not in rows(s, m)
     s, m = fort()
     s["missions"] = {"targets": [{"goal": "raid", "site_id": 5}], "raid_sites": {"rows": [{"site_id": 5}]}}
-    r = rows(s, m)["missions"]
-    assert "no place to explore" in r["blockers"][0] and "any" not in r["params"]["first"], r      # (a raid would never be his)
+    assert "missions" not in rows(s, m)              # (a raid would never be his)
     s, m = fort()
     s["settings"]["send_missions"] = False
     assert "missions" not in rows(s, m)
@@ -106,10 +105,10 @@ def _():
         W.record({"type": "send_mission", "goal": goal, "site_id": 5}, {"ok": ok}, m)
     assert e["did"] == 1
     assert C.push(s, m, e, dict(CFG, ruler_stances_on=False), []) == []
-    m.missions_seen["missions_back"] = 5
+    m.missions_seen["home_by"]["explore"] = 4
     b, now = lease.book(m.ext), abs_tick(s)
     ended = [x for t in (now, now + 2 * D) for x in lease.step(b, F.values(s, b, m), {}, t, CFG) if x["event"] == "closed"]
-    assert ended[0]["row"]["result"] == "met" and "5 missions brought home" in K.result_words(ended[0]["row"]), ended
+    assert ended[0]["row"]["result"] == "met" and "4 far trips brought home" in K.result_words(ended[0]["row"]), ended
     e = opened(*fort(), "missions")
     e["state"] = "suspended"
     assert W.apply(s, m, CFG) is CFG or "ruler_mission_first" not in W.apply(s, m, CFG)

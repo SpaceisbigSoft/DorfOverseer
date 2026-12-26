@@ -9,7 +9,8 @@
 What stands on the menu was finished by the scripts in the runs of 5 Dec (0.105.152) and 24 Dec (0.109.0),
 and its deadline is about the slowest quarter of those times (docs/ruler-catalog.md), not the middle.
 Left out though seen done on 24 Dec, for a lease could not hasten them: artifacts on display, scholars,
-missions. Taken off (ruler_stores_on): a stocked hospital, whose goods were made but seldom carried in.
+missions. Taken off (ruler_stores_on): a stocked hospital, whose goods were made but seldom carried in;
+(0.118, ruler_arms_on) bolts and suits: the fort's own defence makes them whether he asks or not.
 Never seen yet: a hospital with its plaster, the garden, the great hall; linked feeders are off on purpose.
 A landmark's levels still take the fort's own places, so it waits too.
 The great works (the mist fall, the magma hall, a hall towards the land, the plan of the whole fort, the depot
@@ -47,7 +48,7 @@ TABLE = {
     "stores": ("A stocked hospital", "hospital_short", 500, (2, 0, 10, 380), {}, []),
     "suits": ("Twenty more suits of armour", "body_armour", 350, (5, 0, 0, 210), {}, []),
     "renewal": ("An old part made new", "renewals", 200, (2, 0, 0, 60), {}, []),
-    "missions": ("Missions sent and brought home", "missions_home", 330, (3, 0, 0, 240), {}, []),
+    "missions": ("A trip to a far place or for a lost artifact", "missions_home", 120, (2, 0, 0, 30), {}, []),
     **{k: (title, measure, days, cost, {}, stops) for k, (title, measure, days, cost, stops) in works.TABLE.items()},
 }
 # a craft's workshop, by its name in the bridge: its title, and what it needs to be of use
@@ -283,13 +284,20 @@ def _great_rows(s, memory, cfg, book, block) -> list:
     return [x[5] for x in proven + out[:max(int(_limit(cfg, "ruler_works_rows")), sum(1 for x in out if not x[0]))]]
 
 
+ORDERS_ON = {"stores": "ruler_stores_on", "bolts": "ruler_arms_on", "suits": "ruler_arms_on"}
+
+
+def _kept_off(kind, cfg) -> bool:
+    """Orders the fort gives by itself: on the menu only by their own key."""
+    return kind in ORDERS_ON and _d(cfg).get(ORDERS_ON[kind]) is not True
+
+
 def offered_kinds(cfg) -> list:
     """(0.109.2) ROW_KINDS without what the settings keep off the menu: a charter must not promise what never comes."""
     cfg = _d(cfg)
-    return [k for k in ROW_KINDS if not (k == "stores" and cfg.get("ruler_stores_on") is not True
+    return [k for k in ROW_KINDS if not (_kept_off(k, cfg)
                                          or k in ruler_offers.KINDS and k not in ruler_offers.kinds(cfg)
-                                         or k in works.KINDS and cfg.get("ruler_works_on", True) is not True
-                                         or k == "mist" and cfg.get("ruler_mist_if_on") is True and cfg.get("mist_on") is not True
+                                         or k in works.KINDS and not works.offered(k, cfg)
                                          or k in works.KINDS and k not in works.PROVEN and _limit(cfg, "ruler_works_rows") < 1)]
 
 
@@ -306,7 +314,7 @@ def menu(s, memory, book, cfg) -> list[dict]:
         if kind in works.KINDS:
             continue
         try:
-            if _off(s, kind) or kind == "stores" and _d(cfg).get("ruler_stores_on") is not True:
+            if _off(s, kind) or _kept_off(kind, cfg):
                 continue
             block = list(low)
             if kind in HALLS:

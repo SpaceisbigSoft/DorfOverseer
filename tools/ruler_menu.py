@@ -46,6 +46,9 @@ def look(path, cfg, whole=False, militarism=None):
         report["settings"]["traits"]["militarism"] = militarism
     with gate._clock():
         m, s = own_memory(path) if whole else gate._memory(own_culture(path)), normalize(report)
+        if not whole and not m.missions_seen.get("missions_back"):        # (0.118) a cold memory knew no trip home: no row in 160 reports
+            n = ((s.get("missions") or {}).get("reports") or {}).get("n")
+            m.missions_seen["missions_back"] = n if type(n) is int and n > 0 else 0
         planner.note_cycle(s, m)
         book, c = lease.book({}), {**planner.PLANNER_CONFIG, **cat.RULER_CONFIG, **cfg}
         rows = cat.menu(s, m, book, c)

@@ -30,5 +30,5 @@ def _built(report):
 EFFECTS = [{"action": "build_blueprint", "what": "the ruler's landmark stands", "within_days": 260, "check": _stands,
             "when": lambda a, r: a.get("ruler") is True}]
 MEASURES = [{"name": "landmarks built", "read": _built, "good": "one more for each lease"}]
-DONE = "a landmark lease and a missions lease each end 'met' by the ruler's own steps, in two forts " \
-       "(journal: kind ruler, what closed, id great:landmark and work:missions, did 1 or more)"
+DONE = "leases of three kinds none has finished yet (a landmark, a renewal, the great hall; a far trip where the map has one) end 'met' " \
+       "by the ruler's own steps, in two forts (journal: kind ruler, what closed, id great:landmark, work:renewal, hall:dining, did 1 or more)"

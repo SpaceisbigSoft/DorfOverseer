@@ -141,7 +141,7 @@ def _():
     import ruler_works
     from planner_core import PLANNER_CONFIG as base
     assert "stores" not in ruler_catalog.offered_kinds(base) and "mist" in ruler_catalog.offered_kinds(base)
-    assert ruler_catalog.offered_kinds({**base, "ruler_stores_on": True}) == list(ruler_catalog.ROW_KINDS)
+    assert ruler_catalog.offered_kinds({**base, "ruler_stores_on": True, "ruler_arms_on": True, "ruler_trial_works_on": True}) == list(ruler_catalog.ROW_KINDS)
     few = {**base, "ruler_works_rows": 0}
     assert not ({"stores", *ruler_works.KINDS} - set(ruler_works.PROVEN)) & set(ruler_catalog.offered_kinds(few))
     assert L._facts(ruler_catalog, {}, few, [])["row_kinds"] == ruler_catalog.offered_kinds(few)
