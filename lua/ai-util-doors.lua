@@ -157,6 +157,12 @@ function lock_door(b, locked, why)
         SEAL_HELD.last = {why = w, id = b.id, tick = okt and t or nil}
         return false, false
     end
+    -- (0.115, on trial: caverns_far_rescue_on) the inner barrier of a far rescue: whoever is thirsty or stuck behind it, no other rule
+    -- opens it while the cavern may be open below. (Read from the save: it holds after a load too)
+    if not locked and b then
+        local okf, held = pcall(function() return reqscript('ai-far-rescue').holds(b.id) end)
+        if okf and held == true then return false, false end
+    end
     if not locked and why ~= 'cell' and b and cell_door_held(b) then
         local w = tostring(why or '?'):sub(1, 20)
         CELL_HELD.refused[w] = (CELL_HELD.refused[w] or 0) + 1

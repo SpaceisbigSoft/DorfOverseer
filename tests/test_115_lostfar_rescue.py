@@ -78,12 +78,14 @@ def _():
     f = Lock()
     first, h = f.to_break()
     assert first[0][3] == "d" and first[1][3] == "j" and all(z > 137 for _x, _y, z, _k in first), first
-    rest = [(g.x, g.y, g.z) for g in list(f.w.digs.values())[len(f.seen):]]
-    assert rest and rest[-1][2] == 137 and not f.door.locked and not h.locked, rest
+    lead = [(g.x, g.y, g.z) for g in list(f.w.digs.values())[len(f.seen):]]
+    assert len(lead) == 1 and lead[0][2] > 137 and not f.door.locked and not h.locked, lead
     f.at(("Fikod", 180, 131, 137), ("Momuz, Miner", 134, 131, 150))
     f.w.cits[2].digs = True                                              # (past the door, his job is the last step)
     f.beat()
     assert f.door.locked and list(f.p.rescue_far.lost.values()) == [1, 2]
+    rest = [(g.x, g.y, g.z) for g in list(f.w.digs.values())[len(f.seen):]]
+    assert rest[0] == lead[0] and len(rest) > 1 and rest[-1][2] == 137, rest           # (the door shut behind him: now the rest)
     f.dig_new()
     assert f.beat().stage == "open" and f.door.locked and not h.locked and list(f.w.held.values()) == [1, 2]
     for x, y, z in ((150, 131, 137), rest[-1]):
