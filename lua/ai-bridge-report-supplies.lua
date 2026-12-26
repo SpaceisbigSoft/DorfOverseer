@@ -286,6 +286,7 @@ function get_supplies()
     each('PLANT_GROWTH', function(it)
         if brewable(it) then out.brewable_growths = out.brewable_growths + it:getStackSize() end
     end)
+    pcall(function() out.bush = reqscript('ai-bush-leaves').counts() end)        -- (0.117) the bushes to thresh, and their leaves
     -- (0.105.24) drink by kind (its material): dwarves who drink the same
     -- booze day after day are upset by it (SameBooze: B and E's worst stress)
     out.drink_kinds = 0

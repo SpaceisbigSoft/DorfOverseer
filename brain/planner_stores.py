@@ -266,6 +266,17 @@ def fields_rule(s: dict, memory, cfg: dict, citizens: int, plots: list, proposal
     return True
 
 
+def fields_stand(s: dict, memory, cfg: dict) -> bool:
+    """(0.117) The season's plan has the plots: no other rule sows them. Four of the five grown-fort runs of the seventh game were sent the plan
+    (plump helmets at rest) and, a day or two later, booze_variety's set_farm_crops, which put helmets back into 87 to 91 plot
+    seasons, the fallow ones too, for the 9 to 12 days till the next plan."""
+    if not conf(cfg, "stores_fields_on") or memory is None or getattr(memory, "farm_crops_player", False) \
+            or not _d(s.get("stores_watch")).get("fields"):
+        return False
+    b = _read(memory)
+    return bool(_d(b.get("fields")).get("sig")) and not _within(b.get("fields_failed"), abs_tick(s), conf(cfg, "stores_fields_fail_days"))
+
+
 def lopsided(s: dict, cfg: dict) -> bool:
     """One drink over 60% of the store: some brews are asked for another plant before anyone minds."""
     if not conf(cfg, "stores_fields_on"):
@@ -303,7 +314,8 @@ def table_mode(s: dict, memory, cfg: dict) -> str | None:
 
 def worthy(s: dict) -> int:
     st = _d(s.get("stocks"))
-    return sum(_n(st.get(k)) for k in WORTHY) + _n(_d(s.get("supplies")).get("flour"))
+    su = _d(s.get("supplies"))
+    return sum(_n(st.get(k)) for k in WORTHY) + _n(su.get("flour")) + _n(_d(su.get("bush")).get("leaves"))      # (0.117) the bushes'
 
 
 def table_plan(s: dict, memory, cfg: dict) -> dict | None:
@@ -342,7 +354,7 @@ def table_filter(s: dict, ctx, proposals: list, notes: list) -> None:
     if held:
         proposals[:] = [p for p in proposals if not any(p is h for h in held)]
         if any(str(h.action.get("recipe")).endswith("_meal") for h in held):
-            notes.append(f"the meals are at their target and {plan['worthy']} units of cheese, flour and meat are in "
+            notes.append(f"the meals are at their target and {plan['worthy']} units of cheese, flour, meat and bush leaves are in "
                          "store: no more plain ones are cooked")
     cheese(s, ctx, proposals, plan["cheese"])
 

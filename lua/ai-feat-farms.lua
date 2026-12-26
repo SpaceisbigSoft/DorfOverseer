@@ -548,7 +548,33 @@ function brew_kinds(a)
             or 'no brew job waits that isn\'t begun or named already', stale = not dry and {'farms_kitchen'} or nil}
     end
     out.ok, out.dry_run = true, dry or nil
+    if not dry then state().stand = a.all == true and a.stand ~= false and {at = now_tick()} or nil end
     return out
+end
+
+-- (0.117) What was asked with `all` stands STAND_DAYS: an order makes its brews one by one as the still gets to them. Fort B,
+-- 26 Dec: 22 asks named some 45 of the 70 brews in reach, each once; those made between two asks went to the nearest plump
+-- helmets, 52 pig tails lay there all the while, and the wine stayed 90% of one kind. The plants are looked through (11 ms
+-- in fort B) only for a brew nobody named, at most each STAND_EVERY ticks; none found: a day's rest.
+STAND_DAYS, STAND_EVERY = 7, 300
+function stand_named()
+    local W, t = state().stand, now_tick()
+    if not W then return 0 end
+    if t < W.at or t - W.at >= STAND_DAYS * 1200 then state().stand = nil return 0 end
+    if W.next and t < W.next and W.next - t <= 1200 then return 0 end
+    local open = false
+    for _, w in ipairs(stills()) do
+        for _, j in ipairs(w.jobs) do
+            local ok, el = pcall(brew_plant, j)
+            if ok and el and el.mat_index == -1 then open = true break end
+        end
+        if open then break end
+    end
+    if not open then return 0 end
+    local rows, named, max = brew_choice(true)
+    local n = name_brews(rows, named, max, false).named
+    W.n, W.next = (W.n or 0) + n, t + (n > 0 and STAND_EVERY or 1200)
+    return n
 end
 
 -- (0.111) The empty barrels and large pots a brewer can walk to and take, and how many
@@ -757,6 +783,7 @@ end
 function report()
     local S = state()
     local out = {freed = S.freed, refused = S.refused, last = S.last, watching = S.timer ~= nil, error = S.error,
+                 named_standing = S.stand and (S.stand.n or 0) or nil,        -- (0.117) brews named between two asks
                  shelter_tiles = #S.tiles, taken_back = S.taken_back, stills = 0, brew_jobs = 0, brew_waiting = 0}
     local b = shelter()
     local okb, free, away, spots, claimed = pcall(barrels_free)
@@ -832,7 +859,7 @@ local function look(gen)
     if S.gen ~= gen or not dfhack.isMapLoaded() then return end       -- a newer load, or unloaded
     local ok, err = (dfhack.ai_watched or pcall)(function()
         watch_tiles()                                  -- only ever safer: while halted too
-        if S.off ~= true and not halted() then look_hands(false) end
+        if S.off ~= true and not halted() then look_hands(false); stand_named() end
     end, 'full_hands')
     S.error = not ok and tostring(err):sub(1, 160) or nil
     local okb, errb = (dfhack.ai_watched or pcall)(function() return watch_brews() end, 'brews')               -- (0.113) reads only

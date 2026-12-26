@@ -48,6 +48,7 @@ ORDER_RECIPES = {
     prepare_lavish_meal = {job = 'PrepareMeal', meal_ingredients = 4},
     mill_plants = {job = 'MillPlants'},
     process_plants = {job = 'ProcessPlants'},
+    process_plants_bag = {job = 'CustomReaction', reaction = 'PROCESS_PLANT_TO_BAG'},   -- (0.117) quarry bushes: leaves for the cooks, rock nuts
     process_plants_barrel = {job = 'ProcessPlantsBarrel'},
     press_honeycomb = {job = 'CustomReaction', reaction = 'PRESS_HONEYCOMB'},
     -- industry

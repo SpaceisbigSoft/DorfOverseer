@@ -297,6 +297,8 @@ def _kitchen_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     _meal_cheap_rule(s, memory, cfg, proposals)      # (0.105.119 item37)
     from planner_flour import flour_rule
     flour_rule(s, memory, cfg, proposals)            # (item7) flour, the worthiest ingredient
+    from planner_bushes import bush_rule
+    bush_rule(s, memory, cfg, proposals)             # (0.117) quarry bushes threshed: leaves for the cooks, nuts for the fields
 
 
 MEAL_DRINK_LIFT = 0.5     # (0.105.113 item10) meals under this share of their target: drink may be cooked again

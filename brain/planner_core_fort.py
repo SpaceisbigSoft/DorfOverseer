@@ -36,7 +36,7 @@ RECIPE_SHOPS = {"pig_iron": "Smelter", "steel": "Smelter", "coke_bituminous": "S
                 "brew_drink_from_fruit": "Still", "make_mead": "Still", "make_charcoal": "WoodFurnace",
                 "weave_plant_cloth": "Loom", "weave_yarn_cloth": "Loom", "weave_silk_cloth": "Loom",
                 "cloth_rope": "Clothiers", "yarn_rope": "Clothiers", "silk_rope": "Clothiers",
-                "metal_chain": "MetalsmithsForge", "process_plants": "Farmers", "make_quicklime": "Kiln",
+                "metal_chain": "MetalsmithsForge", "process_plants": "Farmers", "process_plants_bag": "Farmers", "make_quicklime": "Kiln",
                 "make_plaster_powder": "Kiln", "make_milk_of_lime": "Ashery", "make_parchment": "Tanners",
                 "make_quire": "Craftsdwarfs",
                 # (0.104.87) sewn at a clothier's (an order for one the fort hasn't waits)

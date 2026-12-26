@@ -101,7 +101,7 @@ _SURVIVAL_RULES = {
     # drink and food
     "drink", "drink_fruit", "booze_variety", "food", "food_barrels", "food_standing", "food_store",
     "food_store_level", "farms", "farm_crops", "surface_farm", "crops", "kitchen", "seed_reserve", "seed_brew", "fat_ban", "meal_drink", "meal_cheap", "meal_variety",
-    "good_cooks", "cook_staff", "train_cook", "needs_meal", "mill_flour", "dairy", "milking", "eggs", "nest_box_order", "fishery",
+    "good_cooks", "cook_staff", "train_cook", "needs_meal", "mill_flour", "thresh_bushes", "dairy", "milking", "eggs", "nest_box_order", "fishery",
     "butchery_labor", "butchery_shop", "slaughter", "hunting", "hunting_stop", "fruit_pickers", "fruit_zone",
     "fruit_pause", "fruit_resume",   # (item6)
     "gather", "gather_trim", "tree_quota", "vermin", "herd", "herd_cull", "herd_targets", "pasture",
