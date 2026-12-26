@@ -56,9 +56,9 @@ def meals(s):
 def _():
     low = {"prepared_meals": 22}
     st = {**fort()["stocks"], **low}
-    assert meals(fort(stocks=st)) == [("food", 10)]          # not told: the raw stacks, as before (it stood for 50 days)
+    assert meals(fort(stocks=st)) == [("food", 2)]           # not told: the raw stacks, as before (0.116c: to five a head, not ten jobs)
     assert meals(fort(stocks=st, cook=0)) == []
-    assert meals(fort(stocks=st, cook=7)) == [("food", 2)]
+    assert meals(fort(stocks=st, cook=5)) == [("food", 1)]
     pv = fort()["provisions"]
     for cook, want in ((HAVE, 3), (0, None), (4, 2)):
         ps, notes = [], []

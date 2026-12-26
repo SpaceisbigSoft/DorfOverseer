@@ -46,7 +46,7 @@ from __future__ import annotations
 
 import math
 
-from digest import _d, _l
+from digest import _d, _l, game_text
 from planner_core import Proposal, TICKS_PER_DAY, abs_tick
 
 __all__ = ["FOOD_SHOP_ORDER", "food_store", "food_tiles_want", "food_barrels_for", "food_containers_want",
@@ -275,6 +275,24 @@ def _food_store_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                                       "(on the AI's kept list: autobutcher's mark taken off) to hunt the vermin", 5))
 
 
+def _stack_at(r: dict) -> str:
+    """Where a stack was, with DF's rot counter and its flags (lua/ai-meal-stacks.lua)."""
+    at = f" at ({r.get('x')}, {r.get('y')}, {r.get('z')})" if r.get("x") is not None else ""
+    return (f"{game_text(str(r.get('place') or 'nowhere known'), 60)}{at}, rot {_int(r.get('rot'))}"
+            + (f", {game_text(str(r['flags']), 80)}" if r.get("flags") else ""))
+
+
+def stacks_words(s: dict, seen: dict) -> str:
+    """(0.116) The whole stacks gone since they were last told: what each was at the look before, and what it is now."""
+    # (a grown fort's looks lie days apart: a small stack is eaten up between two)
+    least = _int(_d(s.get("dwarves")).get("total")) // 3
+    rows = [g for g in _l(_d(s.get("food_store")).get("stacks_gone")) if isinstance(g, dict) and (g.get("now") or _int(g.get("n")) >= least)]
+    old, seen["stacks_told"] = _l(seen.get("stacks_told")), [g.get("id") for g in rows]
+    said = [f"{_int(g.get('n'))} after {_int(g.get('days'))} days ({_int(g.get('ago'))} day(s) before: {_stack_at(_d(g.get('was')))}; now: "
+            + (_stack_at(_d(g["now"])) if _d(g.get("now")) else "no such item") + ")" for g in rows if g.get("id") not in old]
+    return "whole stack(s) of meals gone: " + "; ".join(said[:4]) if said else ""
+
+
 def meals_gone(s: dict, it: dict, seen: dict, now: int) -> str:
     """(0.116) More meals gone since the last look than the fort can eat: said with what the bridge knows of them.
     A new fort lost 12, 26 and 65 in a day each. Only a measure: nothing is done about it. Updates `seen`."""
@@ -306,13 +324,13 @@ def note_food(s: dict, memory, cfg: dict) -> list[str]:
         return []                   # (fix41) a walk cut short counts too few: not a low to rise from
     rotten, now = it["rotten"], abs_tick(s)
     seen = dict(_d(memory.food_store_seen))
-    gone = meals_gone(s, it, seen, now)
+    gone, stacks = meals_gone(s, it, seen, now), stacks_words(s, seen)
     since, low = seen.get("since"), seen.get("low")
     window = cfg["food_store_rot_window_days"] * TICKS_PER_DAY
     if not isinstance(since, int) or not isinstance(low, int) or not 0 <= now - since < window:
         since, low = now, rotten
     low = min(low, rotten)
-    out = [gone] if gone else []
+    out = [w for w in (gone, stacks) if w]
     rise = rotten - low
     if rise >= cfg["food_store_rot_rise_min"]:
         loose, exposed = _int(it.get("loose")), _int(it.get("exposed"))

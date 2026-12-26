@@ -497,7 +497,8 @@ function report()
         row.room = (okr and r ~= nil) and true or false
         table.insert(srows, row)
     end
-    return {piles = rows, shops = srows, items = item_counts(), reach = REACH, piles_total = #piles}
+    local okm, gone = pcall(function() return reqscript('ai-meal-stacks').look() end)        -- (0.116) whole stacks gone, as last seen
+    return {piles = rows, shops = srows, items = item_counts(), reach = REACH, piles_total = #piles, stacks_gone = okm and gone or nil}
 end
 
 -- --- the actions -------------------------------------------------------------------
