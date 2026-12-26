@@ -480,12 +480,12 @@ local function shut_below(u)
     end) == 'underworld'                       -- (not read: a danger)
 end
 
-local function danger_about(great_only)
+local function danger_about(great_only, but)           -- but(u): this one is let be
     local d, ig = dfhack.units, interior_group()
     for _, u in ipairs(df.global.world.units.active) do
         if d.isActive(u) and not d.isDead(u) and not u.flags1.caged and not u.flags1.chained
                 and (d.isGreatDanger(u) or (not great_only and d.isDanger(u)))
-                and not (d.isHidden(u) and (not great_only or shut_below(u))) and (great_only or not walled_off(u, ig)) then
+                and not (d.isHidden(u) and (not great_only or shut_below(u))) and (great_only or not walled_off(u, ig)) and not (but and but(u)) then
             return u
         end
     end
@@ -523,9 +523,27 @@ local function creature(id)
     end
 end
 
+-- (0.113) A great beast of the caverns the fort is shut off from, on its own walk area or in the air there: fort B always
+-- has one (Alu, in Cavern2). It is no hindrance: the beast is staged beside it and the bench told who was there (`beside`).
+local function far_below(u, ig)
+    if not ig or ig <= 0 or outside(u.pos) ~= false then return false end
+    local g = group(u.pos)
+    if g == nil or g == ig then return false end
+    return try(function()
+        local gid = dfhack.maps.getTileBlock(u.pos.x, u.pos.y, u.pos.z).global_feature
+        local W = reqscript('ai-water')
+        return W.feature_kind(gid, W.layer_names())
+    end) == 'cavern'
+end
+
 local function beast_cavern(a, dry)
     local BI = reqscript('ai-beast-invite')
-    local g = danger_about(true)
+    local ig, beside = interior_group(), {}
+    local g = danger_about(true, function(u)
+        if not far_below(u, ig) then return false end
+        table.insert(beside, {id = u.id, name = plain_name(u), group = group(u.pos)})
+        return true
+    end)
     if g then return reject('a great danger is already about (' .. plain_name(g) .. ')') end
     local race
     for _, r in ipairs(BI.beast_races()) do
@@ -534,8 +552,14 @@ local function beast_cavern(a, dry)
     if not race then return reject('no such FORGOTTEN_BEAST in this world\'s raws') end
     local pos, why = BI.spot(reqscript('ai-spawn').standable)
     if not pos then return reject(why) end
-    if dry then return {ok = true, dry_run = true, race = race.id, spot = pos, flier = race.flier} end
-    return put_beast(race.id, pos, {flier = race.flier})
+    local names = {}
+    for _, b in ipairs(beside) do
+        if b.group > 0 and b.group == group(pos) then return reject('a great danger is already about in that cavern (' .. b.name .. ')') end
+        table.insert(names, b.name)
+    end
+    names = #names > 0 and names or nil
+    if dry then return {ok = true, dry_run = true, race = race.id, spot = pos, flier = race.flier, beside = names} end
+    return put_beast(race.id, pos, {flier = race.flier, beside = names})
 end
 
 -- open ground under the sky, far from the depot and from the map's edge, with a way to it
@@ -771,6 +795,53 @@ local function open_all_of(G, list)
     pcall(G.gates_persist)
 end
 
+-- (0.113) The fourth game's `stranded`: void, "entrance 1 did not shut", six times "is shut already", "entrance 2 did not
+-- shut". A bridge or a lever's hatch pulled at once stands shut some ticks later, or somebody was beside it: judged in the
+-- same tick each try opened again what it had just pulled. So: all are pulled, and pulled again each HOLD_BEAT, until
+-- the bench's next asking finds every one shut; nobody asks for HOLD_ASK ticks: opened again.
+HOLD_BEAT, HOLD_ASK = 75, 1500
+HOLD = nil
+local function first_open(list)
+    local rows = {}
+    for _, r in ipairs(entrances() or {}) do rows[r.id] = r.shut end
+    for _, e in ipairs(list) do if rows[e.id] ~= true then return e, rows end end
+    return nil, rows
+end
+local function hold_pull(G, list)
+    local _, rows = first_open(list)
+    local was = G.GATES.pull_now
+    G.GATES.pull_now = true
+    for _, e in ipairs(list) do if rows[e.id] == false then pcall(G.set_entrance, e, true) end end
+    G.GATES.pull_now = was
+end
+function holding() return HOLD ~= nil and U.abs_tick() >= HOLD.asked and U.abs_tick() - HOLD.asked <= HOLD_ASK end
+-- true once every one of them is shut; else the first that is not, and they are being shut
+local function hold_shut(G, list)
+    local open = first_open(list)
+    if not open then HOLD = nil return true end
+    if not holding() then
+        local mine = {}
+        HOLD = mine
+        local function beat()
+            if HOLD ~= mine or dfhack.isMapLoaded() ~= true then return end
+            if not holding() then
+                HOLD = nil
+                open_all_of(G, list)
+                return
+            end
+            hold_pull(G, list)
+            dfhack.timeout(HOLD_BEAT, 'ticks', beat)
+        end
+        HOLD.asked = U.abs_tick()
+        hold_pull(G, list)
+        dfhack.timeout(HOLD_BEAT, 'ticks', beat)
+        open = first_open(list)                                  -- (a door or a hatch locked by hand is shut at once)
+        if not open then HOLD = nil return true end
+    end
+    HOLD.asked = U.abs_tick()
+    return false, open
+end
+
 -- citizens put outside, and every surface gate shut behind them
 local function strand(a, dry)
     local n = count_of(a.count, 3, 10)
@@ -790,7 +861,7 @@ local function strand(a, dry)
             if e.sealed == false then
                 return reject(('the gates of entrance %s do not shut it off: nobody can be shut out'):format(tostring(e.id)))
             end
-            if row.shut ~= false then return reject(('entrance %s is shut already, or not read'):format(tostring(e.id))) end
+            if row.shut ~= false and not (row.shut and holding()) then return reject(('entrance %s is shut already, or not read'):format(tostring(e.id))) end
             table.insert(shut, e)
         end
     end
@@ -816,10 +887,11 @@ local function strand(a, dry)
     if dry then return {ok = true, dry_run = true, units = ids, entrances = eids, spot = pos} end
     -- the gates first: one that will not shut (a dwarf on the bridge) leaves everybody
     -- where they are, and the bench asks again
-    local bad = shut_all(G, shut)
-    if bad then
+    local all, bad = hold_shut(G, shut)
+    if not all then
         pcall(G.gates_persist)
-        return reject(('entrance %s did not shut (somebody on it, or no lever for it): nobody was put out'):format(tostring(bad.id)))
+        return reject(('entrance %s did not shut yet (it takes some ticks, or somebody is on it): pulled again, nobody was put out')
+            :format(tostring(bad.id)))
     end
     for i, u in ipairs(pick) do
         local t = tiles[i]
@@ -951,7 +1023,7 @@ end
 -- (0.110) six more dangers, and what a long game needs between two (lua/ai-scenario-dangers.lua)
 TOOLS = {danger_about = danger_about, plain_name = plain_name, interior_group = interior_group, outside = outside, group = group,
          were_cursed = were_cursed, edge_place = edge_place, read_back = read_back, surface_spot = surface_spot, drop_job = drop_job,
-         gates = gates, near_spot = near_spot, goblins = goblins, put_beast = put_beast, shut_all = shut_all, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on}
+         gates = gates, near_spot = near_spot, goblins = goblins, put_beast = put_beast, shut_all = shut_all, hold_shut = hold_shut, holding = holding, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on}
 for _, op in ipairs({'vampire', 'walking_dead', 'surface_fire', 'thief', 'patient', 'bodies', 'tidy', 'save', 'gates'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-dangers').stage(op, a, dry, TOOLS) end
 end

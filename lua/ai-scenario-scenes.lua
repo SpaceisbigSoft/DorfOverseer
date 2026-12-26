@@ -152,7 +152,7 @@ local function shut_out(a, dry, T)
     if why then return reject(why) end
     local G = T.gates()
     if not G or not G.GATES.scanned then return reject('the entrances are not mapped yet') end
-    if surface(T) ~= 'open' then return reject('no surface gate stands open, or one could not be read') end
+    if surface(T) ~= 'open' and not T.holding() then return reject('no surface gate stands open, or one could not be read') end
     local list, ids = gate_list(T, G)
     if not list then return reject(ids .. ': nobody can be shut out') end
     -- those inside, by squad: the smallest that has enough gives the two; somebody else must be left inside to come out
@@ -180,10 +180,10 @@ local function shut_out(a, dry, T)
     local mids = {}
     for _, u in ipairs(men) do table.insert(mids, u.id) end
     if dry then return {ok = true, dry_run = true, men = mids, entrances = ids, spot = spot, foes_at = foe_at} end
-    local bad = T.shut_all(G, list)
-    if bad then
+    local all, bad = T.hold_shut(G, list)                        -- (0.113: a gate takes some ticks, as in `strand`)
+    if not all then
         pcall(G.gates_persist)
-        return reject(('entrance %s did not shut: nobody was put out'):format(tostring(bad.id)))
+        return reject(('entrance %s did not shut yet: pulled again, nobody was put out'):format(tostring(bad.id)))
     end
     for i, u in ipairs(men) do
         T.drop_job(u)
