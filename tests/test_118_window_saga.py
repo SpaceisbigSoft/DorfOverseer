@@ -108,7 +108,7 @@ def _():
         "two levels of workshops", "a level of bedrooms", "two dining halls", "two libraries", "tombs", "a jail"]
     a = dict(row(5, "raid", "home", 14, site="Farhall", goal="raid", items=3), y=249)
     b = row(9, "raid", "home", 14, site="Amusedtalk", goal="raid", items=3)
-    assert "Nobody marched on Farhall this year." in saga_tales.year_tale([a, b], 250)
+    assert "The book has no march on Farhall this year." in saga_tales.year_tale([a, b], 250)
     assert "Farhall" not in saga_tales.year_tale([a, b], 250, pop=20, away=-1)        # squads are out: nobody knows
 
 

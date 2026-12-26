@@ -412,7 +412,7 @@ def war_lines(t: W.Teller, now: list, rows: list, y: int, out_now: bool = False)
         out.append(line + ".")
     away = [s for s in dict.fromkeys(site_of(r) for r in rows if r["kind"] == "raid" and (r.get("y") or 0) == y - 1) if s not in sites]
     if away and sites and not out_now:                 # (0.118) "No squad came home from" read as a squad lost
-        out.append(f"Nobody marched on {listed(away)} this year.")
+        out.append(f"The book has no march on {listed(away)} this year.")
     return out
 
 
