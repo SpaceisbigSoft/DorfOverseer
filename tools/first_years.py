@@ -252,7 +252,7 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False) -> int:
         clock[0] += 28
         f.on()
     Path(out).write_text(json.dumps({"rows": rows, "full": full, "crashes": crashes, "built": f.built, "notes": notes, "stores": stores,
-                                     "sold": f.made[:5]}, ensure_ascii=False), encoding="utf-8")
+                                     "sold": f.made[:5], "end": f.now()}, ensure_ascii=False), encoding="utf-8")
     return 0
 
 

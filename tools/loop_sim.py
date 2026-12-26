@@ -579,7 +579,7 @@ def play(tree: str, path: str, days: int, calm: bool, out: str) -> int:
         return got
     upkeep.Slots.take = take
     acts, crashes, slots, full_looks, looks, sets = {}, [], {}, 0, 0, []
-    share = [f.workers()]
+    share, stores = [f.workers()], []
     half = False                                                  # the day's second cycle
     while f.day < days:
         s = f.seen()
@@ -647,11 +647,13 @@ def play(tree: str, path: str, days: int, calm: bool, out: str) -> int:
             continue
         clock[0] += STEP * RA.DAY_SECONDS / 2
         f.on()
+        if f.day % 28 < STEP:                                      # [day, adults, soldiers, drink, meals]
+            stores.append([f.day] + [int(_num((_at(f.w, a, False) or {}).get(b))) for a, b in (("dwarves", "adults"), ("dwarves", "in_squads"), ("stocks", "drink"), ("stocks", "prepared_meals"))])
     for q in acts.values():
         q["changed"] = sum(1 for r in q.pop("_r") if r.get("_changed"))
     Path(out).write_text(json.dumps({"acts": acts, "crashes": crashes + [[0, f"{k} x{n}"] for k, n in f.failed.items()], "slots": slots, "ate": ate, "looks": looks,
                                      "workers": share + [f.workers()],
-                                     "full": full_looks, "sets": sets, "changes": [c for c in f.changes if c[0] >= WARM], "days": days}, ensure_ascii=False), encoding="utf-8")
+                                     "full": full_looks, "sets": sets, "stores": stores, "end": f.seen(), "changes": [c for c in f.changes if c[0] >= WARM], "days": days}, ensure_ascii=False), encoding="utf-8")
     return 0
 
 
