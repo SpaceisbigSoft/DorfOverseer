@@ -12,7 +12,7 @@ brings others if the first are dead; the night is made (six in ten made drowsy, 
 
 Seen in the fourth game (0.112, evening of 25 Dec, fort B): the thief at night, an ambush, a beast before the gate, a raid of twenty, the killed
 keeper: passed. The hole: found and walled in both goes, but 14 to 23 days after the wall was ordered in the first, 5 at most in the second. The
-vampire's cell and the birds: only when played alone. The refuge: built in 86 days of ordinary play, up to 45 of 48 inside; its bridge never judged
+vampire's cell and the birds: only when played alone. The refuge: built in about 100 days of ordinary play, up to 45 of 48 inside; its bridge never judged
 (four times the Minotaur was dead first; since 0.113 another comes, eight at most). World screen: a raid home with 9 things, one exploration,
 one first contact. `stranded`, `beast_cavern`: void (staging, mended in 0.113). Row 1's `breach vampire birds stranded beast_cavern` are to be played again.
 
