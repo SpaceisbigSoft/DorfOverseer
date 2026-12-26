@@ -486,10 +486,6 @@ function fill(w, rows, dry, class)
         if rec.linked and not dry and (have >= r.want or now < rec.linked or now - rec.linked >= FILL_REST or FILL.unfed(b, RA)) then
             if pcall(FILL.shut, b, r.kind) then rec.linked, rec.gave, rec.ordered = nil, nil, 0 end
         end
-        -- (0.116: the links an alarm took off did not come back, their piles gone: loads by hand again, not two weeks of nothing)
-        if rec.linked and not dry and RA and RA.may_link() and RA.bare(b) and pcall(FILL.shut, b, r.kind) then
-            rec.linked, rec.gave, rec.ordered = nil, nil, 0
-        end
         if have < r.want then
             out.lacks = true
             local function no(why) table.insert(said, ('%s %d of %d: %s'):format(WORD[r.n] or r.n, have, r.want, why)) end

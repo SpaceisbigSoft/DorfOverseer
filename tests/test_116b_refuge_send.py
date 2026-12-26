@@ -163,13 +163,7 @@ def _():
 @test("links an alarm took off and nobody could put back: the pile is given up as linked, its barrels right, loads ordered")
 def _():
     f = TA.with_alarm(crew())
-    f.lua.execute(r"""local W = ...
-        local was = W.A.reqscript
-        W.A.reqscript = function(n)
-            local t = was(n)
-            if n == 'ai-refuge-alarm' then t.bare = function() return (W.links or 0) == 0 end end
-            return t
-        end""", f.W)
+    f.d.links = f.lua.table_from({"take_from_pile": f.lua.table()})
     f.w.fill = f.lua.table_from({"drink": f.lua.table_from({"ordered": 12, "had": 0, "gave": f.W.tick, "linked": f.W.tick, "feeds": 4, "hands": True})})
     r = f.fill(meals=0)
     assert r["made"] > 0 and "linked" not in r["why"], r
