@@ -103,6 +103,11 @@ function share(a)
     if not ok then return {ok = false, error = 'the squad\'s schedule can\'t be read'} end
     if #list == 0 then return no('no order to train in its schedule') end
     local change = false
+    if a.full == true and marks[k] then                -- (0.117) a month the player set is his; the others are given back all the same
+        local own = {}
+        for _, so in ipairs(list) do if so.min_count == marks[k] or so.min_count >= size then table.insert(own, so) end end
+        list = own
+    end
     for _, so in ipairs(list) do
         if so.min_count ~= n then
             -- the player's own number is his: only DF's (all of them) or this file's is changed

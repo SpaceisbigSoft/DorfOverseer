@@ -45,7 +45,7 @@ def _():
     assert {k: v for k, v in a[0].items() if k != "glass_first"} == b[0]
 
 
-@test("not where sand is, nor with three raw green glass in store, nor without a glassmaker, nor for the places of the keen alone")
+@test("not where sand is, nor with three raw green glass in store, nor for the places of the keen alone")
 def _():
     from types import SimpleNamespace
 
@@ -58,7 +58,7 @@ def _():
     BASE = report("c-y253-spring")
     assert asked() is True and asked(keen_only=True) is None
     assert asked(lambda s: s["supplies"].update(sand_layers=["SAND_RED"])) is None
-    assert asked(lambda s: s["dwarves"]["professions"].pop("Glassmaker")) is None
+    assert asked(lambda s: s["dwarves"]["professions"].pop("Glassmaker")) is True      # (0.117 mendD: the game knows whose mood it would be)
     for n, want in ((2, True), (3, None)):
         def stock(s, n=n):
             s["supplies"]["green_glass"] = n

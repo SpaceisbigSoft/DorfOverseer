@@ -68,12 +68,12 @@ def glass_short(s, cfg) -> bool:
 def glass_draft_rule(s, ctx, proposals, notes) -> None:
     """(0.117) The draft the fort wants anyway takes its glassmakers first (lua/ai-glass-draft.lua says why and who)."""
     if not (MK.on(ctx.cfg) and MK.opt(ctx.cfg, "moods_glass_draft_on")
-            and _d(_d(s.get("dwarves")).get("professions")).get("Glassmaker") and glass_short(s, ctx.cfg)):
+            and glass_short(s, ctx.cfg)):          # (whose mood it would be the game says: a farmer's best craft may be glass)
         return
     for p in proposals:
         if p.action.get("type") in ("squad_fill", "squad_swap") and not p.action.get("keen_only"):
             p.action["glass_first"] = True
-            p.reason += (" (a glassmaker first: his strange mood would want raw glass, which this map has not; "
+            p.reason += (" (whoever's strange mood would be a glassmaker's first: it wants raw glass, which this map has not; "
                          "the moods take no trained soldier)")
 
 

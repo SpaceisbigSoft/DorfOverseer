@@ -185,7 +185,9 @@ def _reply(value: dict) -> dict:
     # Zero makes the purse charge its reservation if the usage is missing or unusable.
     if type(used) is not int or used < 0:
         used = 0
-    return {"text": text, "used": used, "error": error, "limit": limit}
+    # (0.117) whether the page went out, where the child knows: the words of `error` alone don't tell
+    return {"text": text, "used": used, "error": error, "limit": limit,
+            **({"unsent": value["unsent"]} if type(value.get("unsent")) is bool else {})}
 
 
 def _send(stream, payload: bytes, call: _Call) -> None:
@@ -472,7 +474,7 @@ def _subscription(request: dict) -> dict:
         return _error("backend unavailable")
     except Exception as exc:
         if getattr(exc, "paid_key", False) is True:
-            return _error(PAID_KEY)
+            return {**_error(PAID_KEY), "unsent": getattr(exc, "unsent", False) is True}      # (seen with the answer: it was billed)
         if getattr(exc, "overage", False) is True:
             return _error("overage", limit=True)
         if backends.is_rate_limit(exc):
@@ -481,7 +483,7 @@ def _subscription(request: dict) -> dict:
         # (0.117) given back only when it surely cost nothing: asked who pays before anything went out, or the service's own 401
         if why == "not signed in" and getattr(exc, "unsent", False) is not True and getattr(exc, "status", None) != 401:
             why = SIGN_LOST
-        return _error(why)
+        return {**_error(why), "unsent": True} if getattr(exc, "unsent", False) is True else _error(why)
 
 
 def _kind_of(exc) -> str:

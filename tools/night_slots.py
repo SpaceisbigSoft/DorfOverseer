@@ -29,7 +29,7 @@ def todo(spec: dict) -> tuple[str, str]:
     slot, game = Path(spec["slot_dir"]), Path(spec["game_dir"])
     if any(j.get("kind") == "fort" for j in spec.get("jobs") or []):
         return "none", "a fort's own folder: left alone"
-    if not slot.name.lower().startswith("dfbench"):
+    if not all(x.name.lower().startswith("dfbench") for x in (slot, slot.resolve())):      # (0.117: nor a link to a fort's)
         return "wrong", f"{slot} is no DFBench-... folder: nothing is written into it"
     if (slot / "config.json").is_file():
         return "code", f"this code into {slot}"

@@ -49,15 +49,18 @@ def run(folders, since=None, before=None, inbox=None, title=None, night=None) ->
     import effects
     import morning_report as R
     regs = effects.load()
-    forts, said = read_all(folders, since)
-    jobs = None
+    jobs, unread = None, []
     if night:
         import morning_night
         try:
             jobs = morning_night.read(night)
-            morning_night.label(forts, jobs)
+            folders = folders or [x for j in jobs for x in j["logs"]]        # (0.117: the night alone names them)
         except (OSError, ValueError, KeyError, TypeError) as e:
-            said.append(f"{night}: its jobs were not read ({type(e).__name__}: {str(e)[:120]})")
+            unread.append(f"{night}: its jobs were not read ({type(e).__name__}: {str(e)[:120]})")
+    forts, said = read_all(folders, since)
+    said += unread
+    if jobs is not None:
+        morning_night.label(forts, jobs)
     found = R.findings(forts, regs)
     packs = R.packages(forts, regs)
     now, diff = R.numbers(forts, found), None

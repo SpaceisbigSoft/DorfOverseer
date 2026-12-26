@@ -102,6 +102,8 @@ def judged(tr, rule, final):
             return "void", [f"the gate was shut for another reason than the leak ({said}): the watcher was not tried"]
         if not is_int(shut):
             return ("void", ["the leak came with the last look"]) if final else None
+        if w.get("gate") in ("open", "opening"):
+            return "fail", [f"the gate was shut {after} ticks after the leak was wet, and stands open again ({said})"]
         if rule.get("done") and not done:
             return "fail", [f"it leaked before it was done ({said})"]
         return "pass", [f"{said}; the gate seen shut {after} ticks after the leak was wet, {lk.get('tiles')} tile(s) wet beside it, nobody in it"]

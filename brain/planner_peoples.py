@@ -168,8 +168,10 @@ def errand(s: dict, memory, cfg, rows: list, refused, peace_ok: bool, traders: d
     # runs "already trading"). Such a people is asked for more at once, not first for what it gave
     from planner_contact import contact_book
     met = {str(_d(e).get("c")): e.get("t") for e in contact_book(memory)["sites"].values() if _d(e).get("st") == "made" and _d(e).get("c") is not None}
-    traders = {**met, **_d(_peek(memory).get("trading")), **traders}
     now, again = abs_tick(s), int(opt(cfg, "peoples_again_days")) * TICKS_PER_DAY
+    # (what DF said two askings ago is no news any more: a trade may have ended since)
+    said = {k: t for k, t in _d(_peek(memory).get("trading")).items() if _int(t) is not None and 0 <= now - t < 2 * again}
+    traders = {**met, **said, **traders}
     sent = _d(_peek(memory).get("sent"))
     names = {_d(c).get("id"): _d(c).get("name") for c in _l(_d(s.get("world")).get("civs"))}
     names.update({_d(r).get("civ_id"): _d(r).get("civ") for r in _l(_d(_d(s.get("missions")).get("raid_sites")).get("rows"))})

@@ -679,8 +679,8 @@ class SlotRun:
                 return self.start(now, again=True, ending=True)
             held = "its fort still runs: left as it is. Needs you: save and close it by hand"
         row = self.row(job, self.proc.poll() if self.proc is not None else None, told)
-        if told is None and job["kind"] != "fort" or told is not None and (
-                told.get("game_closed") is False or job["kind"] == "command" or job["kind"] == "batch" and batch_left(Path(job["dir"]))):
+        if job["kind"] != "fort" and (told is None or told.get("game_closed") is False or job["kind"] == "command"
+                                      or job["kind"] == "batch" and batch_left(Path(job["dir"]))):
             had = self.its_games()
             why = self.clear_up()
             if why:
@@ -689,6 +689,8 @@ class SlotRun:
                 row["trouble"] = (row.get("trouble") or []) + ["its game was still running and was closed"]
         if told and told.get("left_open"):
             held = "its fort still runs: " + str(told["left_open"])
+        elif told and job["kind"] == "fort" and told.get("game_closed") is False:      # (0.117: a real fort's is never ended by force)
+            held = "its fort's game could not be closed: left as it is. Needs you: close it by hand"
         self.d.update(job=None, next=job["i"] + 1)
         self.d["rows"].append(row)
         self.proc = None
@@ -787,7 +789,7 @@ class Night:
         if s.told() is not None or self.stopping or job.get("ending") or self.until - now < SHORT_S + END_BEFORE_S:
             s.collect(now)
             return
-        if kind == "fort" and s.not_ours():
+        if kind == "command" or kind == "fort" and s.not_ours():      # (0.117: a command that ended meanwhile is never run twice)
             s.collect(now)
             return
         if kind != "fort":

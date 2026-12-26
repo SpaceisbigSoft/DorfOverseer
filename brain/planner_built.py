@@ -35,6 +35,7 @@ from __future__ import annotations
 import json
 import re
 
+from built_inbox import NEVER_DAYS
 from digest import _d, _l
 from planner_core import (Proposal, TICKS_PER_DAY, _best_metal, _has_shop, abs_tick, free_stock,
                           queued, stuck_hold_days)
@@ -426,6 +427,7 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     gone = {str(_d(x).get("id")) for x in _l(w.get("gone"))}
     day, wall = abs_tick(s) // TICKS_PER_DAY, wall_now(s)
     late = groups(rs, int(cfg.get("built_days", 28)))
+    overdue = {str(r.get("id")) for g in late.values() for r in g["rows"]}
     book, tried, say = e.setdefault("g", {}), e.setdefault("t", {}), e.setdefault("say", [])
     if whole:
         for i in [i for i in tried if i not in listed and i not in hidden]:
@@ -434,7 +436,7 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         ids = {str(i) for i in _l(book[k].get("ids"))}
         if not whole or ids & hidden:
             continue                    # still unfinished, or not known: its record stays
-        if ids & at_work or book[k].get("re") and ids & listed:
+        if ids & at_work or book[k].get("re") and ids & listed - overdue:
             continue                    # (0.117) a builder is at it, or it was placed again: told when it stands
         rec = book.pop(k)
         if rec.get("s") is not None and not ids & listed:      # (listed: another blocker now, its own group says so)
@@ -453,8 +455,11 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         if not isinstance(rec, dict):
             rec = book[k] = {"d": day}
         rec["n"] = len(g["rows"])
-        rec.pop("re", None)             # (0.117c) late again: these are its rows now, not what was placed again
-        rec["ids"] = [r.get("id") for r in g["rows"]][:IDS_KEPT]
+        # (0.117c) late again: these are its rows now; of what was placed again only the pieces still young and unfinished
+        young = [i for i in _l(rec.get("ids")) if str(i) in (listed | hidden) - overdue] if rec.pop("re", None) else []
+        if young:
+            rec["re"] = True
+        rec["ids"] = (young + [r.get("id") for r in g["rows"]])[:IDS_KEPT]
         rested = not hold_s(cfg.get("built_real_seconds", 900), s, days=14).on(float(rec.get("w") or 0), wall)
         by_tries: dict = {0: [], 1: []}
         for r in g["rows"]:
@@ -473,9 +478,10 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                 e["p"] = {"k": k, "a": _same(act), "t": t + 1, "day": day, "wall": wall,
                           "ids": [str(r.get("id")) for r in used]}
                 sent = True
-        if rec.get("s") is None or day - int(rec["s"]) >= int(cfg.get("built_say_days", 84)) or day < int(rec["s"]):
-            rec["s"] = day
-            oldest = max(g["rows"], key=lambda x: x["days"])
+        oldest = max(g["rows"], key=lambda x: x["days"])
+        if rec.get("s") is None or day - int(rec["s"]) >= int(cfg.get("built_say_days", 84)) or day < int(rec["s"]) \
+                or int(rec.get("o", NEVER_DAYS)) < NEVER_DAYS <= oldest["days"]:      # (0.117: and once as the inbox begins to count it)
+            rec["s"], rec["o"] = day, int(oldest["days"])
             say.append({"state": "overdue", "key": k, "what": g["kind"], "n": len(g["rows"]), "by": g["by"],
                         "thing": g["thing"], "days": int(oldest["days"]), "text": _words(g)})
     for k in [k for k in late if k not in order[:GROUPS_MAX]]:

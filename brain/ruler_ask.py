@@ -39,6 +39,11 @@ UNSENT = {"api backend refused", "invalid request", "could not start call", "bac
           ruler_call.PAID_KEY, ruler_call.NO_NET}      # (who pays is asked first: backends._signed_in)
 
 
+def unsent(r: dict) -> bool:
+    """Did this call never leave the PC? The child's own word first, else by its error."""
+    return r["unsent"] if type(r.get("unsent")) is bool else r.get("error") in UNSENT
+
+
 def label() -> str:
     """This fort folder's name (DF-AI-C)."""
     import tokens
@@ -162,9 +167,9 @@ def _call(job, front, message, model, estimate, cfg) -> dict:
         ruler_purse.release(where, got["ticket"])
         return {"denied": "stopped"}
     _sweep_once(cfg)
-    if not _allowed(job.kind, cfg):        # (0.117) the purse may have waited for its lock: asked again just before it goes
+    if job._stop.is_set() or not _allowed(job.kind, cfg):        # (0.117) the purse may have waited for its lock: asked again just before it goes
         ruler_purse.release(where, got["ticket"])
-        return {"denied": "the ruler is switched off"}
+        return {"denied": "stopped" if job._stop.is_set() else "the ruler is switched off"}
     ticket = CALL.start(job.kind, front, message, model, cfg, command=COMMAND)
     deadline = time.monotonic() + ruler_call.timeout_s(cfg) + 60
     killed = False
@@ -178,7 +183,7 @@ def _call(job, front, message, model, estimate, cfg) -> dict:
             CALL.kill(ticket)
         job._stop.wait(POLL_S) if not killed else time.sleep(POLL_S)
     error = r.get("error")
-    if error in UNSENT:
+    if unsent(r):
         ruler_purse.release(where, got["ticket"])
         return r
     outcome = "ok" if not error else "overage" if error == "overage" else "limit" if r.get("limit") else "error"

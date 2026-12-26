@@ -185,6 +185,7 @@ class Check:
             else:
                 self.say(DO, f"config.json's \"df_launch\" is {exe}, and no {EXE} is there: with it the keeper takes your game for a stranger's "
                              "and leaves it alone. Put in the full path of the .exe." + hint)
+                return self.asked                            # (0.117: Steam's game may be another fort's: nothing is written into a guess)
         return found
 
     def version(self, game: Path) -> None:

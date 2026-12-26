@@ -657,7 +657,10 @@ end
 function free_door(d, way, st)
     if not d.door_held or d.armed or d.table_open or not st then return false end
     if layer_beast(way) or try(GAME.sealed) ~= false then return false end
-    if st.door then try(GAME.lock_door, st.door.id, false) end
+    if st.door then
+        try(GAME.lock_door, st.door.id, false)
+        if GAME.door_locked(st.door.id) == true then return false end      -- (0.117: still locked: tried again)
+    end
     d.door_held = nil
     GAME.save(d)
     return true
@@ -671,6 +674,7 @@ local function let_out(d, dry)
     if not who.ok or who.room == 0 then return nil end
     local shut, done = false, false
     local way, st = way_ready()
+    if way and d.way ~= way.started then way, st = nil, nil end      -- (0.117) another way by now: its door and hatch are not this room's
     local stands, open_roof = false, false
     for _, c in ipairs(parts(d.site).lids) do stands = stands or kind_of(GAME.read(c.x, c.y, c.z)) == 'built_wall' end
     if not stands then return nil end
@@ -678,11 +682,11 @@ local function let_out(d, dry)
     -- (0.117) the tunnel's roof open: its far end shut first; one it can't be shut on, and a danger there: the wall stays till that is gone
     if open_roof and not (way and mouth_shut(st)) then
         if dry then return true end
-        if way and st.door and st.door.built then try(GAME.lock_door, st.door.id, true); d.door_held = true; GAME.save(d) end
+        if way and st.door and st.door.built and try(GAME.below) == 0 then try(GAME.lock_door, st.door.id, true); d.door_held = true; GAME.save(d) end
         if not (way and mouth_shut(st)) then
             -- (the way's drawbridge broken, or no way at all: still looked at, or whoever is inside stayed there for good)
             local w = way or try(GAME.way)
-            local near = try(GAME.dangers, type(w) == 'table' and type(w.plan) == 'table' and w.plan.door or cell(d.site, 0, 0, 0))
+            local near = try(GAME.dangers, type(w) == 'table' and w.started == d.way and type(w.plan) == 'table' and w.plan.door or cell(d.site, 0, 0, 0))
             if type(near) ~= 'table' or #near > 0 then return false end
         end
     end
@@ -1080,12 +1084,13 @@ function beat(S)
     if d.lidded then
         -- its walls just ordered: who built them from inside is let out
         if let_out(d, false) == nil then
-            local n = 0
+            local n, ordered = 0, false
             for _, c in ipairs(parts(d.site).lids) do
-                if kind_of(GAME.read(c.x, c.y, c.z)) == 'built_wall' then n = n + 1 end
+                if kind_of(GAME.read(c.x, c.y, c.z)) == 'built_wall' then n = n + 1
+                elseif GAME.planned(c) then ordered = true end          -- (0.117: a wall still on order may be built from inside)
             end
             local w = look(d.site)
-            if w.ok and w.room == 0 and (n == 2 or t - d.lidded >= STALL_DAYS * DAY) then d.lidded = nil; GAME.save(d) end
+            if w.ok and w.room == 0 and (n == 2 or not ordered and t - d.lidded >= STALL_DAYS * DAY) then d.lidded = nil; GAME.save(d) end
         end
     end
     if d.hatch or d.table_open or d.lidded then return FAR_BEAT end

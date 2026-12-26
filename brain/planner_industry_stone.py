@@ -276,7 +276,8 @@ def _steel_rule(s: dict, cfg: dict, bars: dict, furnaces: dict, fuel: int, propo
     if queued(s, {"pig_iron", "steel"}, ai_only=True):
         return
     spare_iron = iron - cfg["iron_keep"]
-    if spare_iron <= 0 or (fuel <= 0 and not magma):
+    fuel //= 1 if magma else 2                      # (0.117) one to heat the smelter, one for the carbon in it
+    if spare_iron <= 0 or fuel <= 0:
         return
     if flux <= 0:
         if iron >= cfg["iron_keep"] + 4:
@@ -288,12 +289,12 @@ def _steel_rule(s: dict, cfg: dict, bars: dict, furnaces: dict, fuel: int, propo
         spare_iron = min(spare_iron, iron - iron_held(s, cfg))
         if spare_iron <= 0:
             return
-        n = max(1, min(spare_iron // 2, flux, fuel if not magma else 99, cfg["steel_batch"]))
+        n = max(1, min(spare_iron // 2, flux, fuel, cfg["steel_batch"]))
         proposals.append(Proposal("steel", {"type": "work_order", "recipe": "pig_iron", "amount": n},
                                   f"{iron} iron bars and {flux} flux stone: make {n} pig iron (the first step "
                                   "to steel)", 5, True))
     else:
-        n = max(1, min(pig, spare_iron, flux, fuel if not magma else 99, cfg["steel_batch"]))
+        n = max(1, min(pig, spare_iron, flux, fuel, cfg["steel_batch"]))
         proposals.append(Proposal("steel", {"type": "work_order", "recipe": "steel", "amount": n},
                                   f"{pig} pig iron, {iron} iron bars and {flux} flux stone: make steel "
                                   f"({2 * n} bars)", 5, True))

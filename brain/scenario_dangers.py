@@ -57,7 +57,7 @@ def not_his(rule: dict, d: dict, staged) -> bool:
     """(0.111) A death with a killer of its own, when the rule is about the staged one's doings: told, not counted. The
     snatcher's second run ended on day 2 for a madman outside whom an agitated wren had killed. No killer known: counted."""
     if rule.get("by_works"):                     # (0.117) a water or magma scene, up to 150 days: fort B lost 14 in two years to beasts and ghosts
-        return isinstance(d.get("cause"), str) and d["cause"] not in WORKS_CAUSES and d.get("killer_id") not in staged
+        return isinstance(d.get("cause"), str) and d["cause"] not in ("", "NONE", *WORKS_CAUSES) and d.get("killer_id") not in staged
     return bool(rule.get("by_him")) and is_int(d.get("killer_id")) and d["killer_id"] >= 0 and d["killer_id"] not in staged
 
 

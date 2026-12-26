@@ -305,7 +305,17 @@ function disband(a, txt)
     for _ in pairs(vets) do nv = nv + 1 end
     if a.join == true and #places < #men then return no('no places enough for them in the other squads') end
     local most = a.join == true and 0 or tonumber(a.most)
-    if most and #men - math.min(nv, #places) > most then
+    local open_n = #places
+    -- (0.117) a glassmaker has his place before the other veterans; none for him: he stays, and his captain with him
+    local place, stays = {}, false
+    for _, first in ipairs({true, false}) do
+        for i = #men, 1, -1 do
+            local id = men[i].u.id
+            if vets[id] and (glass[id] == true) == first then place[id] = table.remove(places, 1) end
+            if first and glass[id] and not place[id] then stays = true end
+        end
+    end
+    if most and #men - math.min(nv, open_n) > most then
         return no('more of them would go home than the fort can spare (no places for its veterans)')
     end
     -- the leader's seat is no place addToSquad fills
@@ -319,16 +329,16 @@ function disband(a, txt)
     for _, m in ipairs(men) do
         local u = m.u
         local name = (txt or tostring)(dfhack.units.getReadableName(u))
-        local to = vets[u.id] and table.remove(places, 1) or nil
+        local to = place[u.id]
         -- (r3) a veteran neither squad would have back went home too: then one fewer of the others
-        local gone = (to or not glass[u.id] and (not most or #home < most)) and (a.dry_run or dfhack.military.removeFromSquad(u.id))
+        local gone = (to or not glass[u.id] and not (stays and m.at == 0) and (not most or #home < most)) and (a.dry_run or dfhack.military.removeFromSquad(u.id))
         if not gone then kept = kept + 1
         elseif to and (a.dry_run or dfhack.military.addToSquad(u.id, to.sid, to.at)) then
             table.insert(moved, {unit_id = u.id, squad_id = to.sid, name = name})
         elseif to and back(u, m.at) then kept = kept + 1           -- the other squad would not have him: not sent home
         else table.insert(home, {unit_id = u.id, squad_id = sid, name = name, veteran = vets[u.id]}) end
     end
-    if a.dry_run then return {ok = true, dry_run = true, disbanded = sid, removed = home, moved = moved} end
+    if a.dry_run then return {ok = true, dry_run = true, disbanded = kept == 0 and sid or nil, kept = kept > 0 and kept or nil, removed = home, moved = moved} end
     if #home + #moved == 0 then return {ok = false, error = 'the game kept them all in the squad'} end
     local rooms_kept = kept == 0 and leave_rooms(sid) or nil
     return {ok = true, rooms_kept = rooms_kept, disbanded = kept == 0 and sid or nil, removed = home, moved = #moved > 0 and moved or nil,

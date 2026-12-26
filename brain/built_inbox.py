@@ -32,7 +32,7 @@ def inbox_hits(fort: str, rows: list) -> list:
             by.setdefault((what, thing), []).append((t, d))
     out = []
     for (blocked, thing), xs in by.items():
-        if blocked == "taken away unbuilt" and len(xs) < GONE_MIN:
+        if blocked == "taken away unbuilt" and sum(1 for _, d in xs if not d.get("key")) < GONE_MIN:      # (a line with a key closes a group: its pieces have their own)
             continue
         t, d = max(xs, key=lambda x: int(x[1].get("days") or 0))
         kinds = Counter(str(x[1].get("what") or "?") for x in xs)
