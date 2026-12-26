@@ -1,7 +1,7 @@
 """(0.116) What a fort's type shows in its first year (docs/fort-types.md).
 
 On the model all six types dug the same nine levels up to autumn: "young" lasts until 40 meals a dwarf lie in store, and almost
-everything a slider asks for waits for that. So, once everybody has a bed and the hall, the basic benches, food and drink are there
+everything a slider asks for waits for that. So, once the bedrooms are dug and the hall, the basic benches, food and drink are there
 (the lines the Monastery's first temple has had since 0.115: planner_growth.first_basics), and nobody is lying dead or hurt:
 
   level   the first level after those is the type's own; the spare tombs with nobody to bury, which stood there, come after the hospital
@@ -14,6 +14,10 @@ everything a slider asks for waits for that. So, once everybody has a bed and th
   goods   Trade +100: crafts to sell while the fort is young
   dogs    Militarism +100: war dogs trained while the fort is young
 
+A bed for each, the line the Monastery's shrine has, was the wrong one here: in the five years played on 26 Dec 2026 (0.115) migrants
+came before their beds, so it held first on day 214 to 339, long after the spare tombs. Bedrooms dug for four in five
+(`type_first_rooms`; their beds are on the carpenter's list) held on day 154 to 253 (tools/type_played.py).
+
 Every one of these a grown fort of that type does anyway: only the day is earlier, and only the spare tombs are later, at most
 `type_first_tombs_days`. Off (`type_first_on`): as 0.115.
 memory.ext["type_first"]: {"tombs": tick since when they wait}."""
@@ -23,7 +27,7 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core import PLANNER_CONFIG, TICKS_PER_DAY, abs_tick, care_waiting, player_rules, young_fort
 
-CONFIG = {"type_first_on": True, "type_first_slider": 100, "type_first_tombs_days": 112}
+CONFIG = {"type_first_on": True, "type_first_slider": 100, "type_first_tombs_days": 112, "type_first_rooms": 0.8}
 PLANNER_CONFIG.update({k: v for k, v in CONFIG.items() if k not in PLANNER_CONFIG})
 # (slider, its sign, the level, its benches: how many must stand)
 OWN = (("militarism", 1, "barracks", {}), ("trade", 1, "workshops", {"Craftsdwarfs": 2, "Jewelers": 1}), ("outsiders", -1, "storage", {}),
@@ -52,7 +56,7 @@ def own(traits: dict, cfg: dict) -> tuple | None:
 def ready(s: dict, traits: dict, cfg: dict, memory, slider: str, sign: int = 1) -> bool:
     """A young fort of this type that has what it needs to live: what waits for a grown fort may begin."""
     from planner_growth import first_basics
-    return on(cfg) and sign * _slider(traits, slider) >= cfg["type_first_slider"] and first_basics(s, cfg, memory)
+    return on(cfg) and sign * _slider(traits, slider) >= cfg["type_first_slider"] and first_basics(s, cfg, memory, cfg["type_first_rooms"])
 
 
 def _nobody_down(s: dict) -> bool:
@@ -65,7 +69,8 @@ def level(s: dict, traits: dict, cfg: dict, memory, allow: dict, open_: list) ->
     from planner_growth import first_basics
     mine = own(traits, cfg) if on(cfg) else None
     if (mine is None or _slider(traits, "piety") >= cfg["character_piety_bend"] or not young_fort(s, cfg) or player_rules(s)["fort_goal"] == "maintain"
-            or len(open_) >= (_d(s.get("projects")).get("max_open") or 2) or not first_basics(s, cfg, memory) or not _nobody_down(s)):
+            or len(open_) >= (_d(s.get("projects")).get("max_open") or 2) or not first_basics(s, cfg, memory, cfg["type_first_rooms"])
+            or not _nobody_down(s)):
         return None
     slider, kind, shops = mine
     b, a = _d(s.get("buildings")), {"type": "start_project", "kind": kind}

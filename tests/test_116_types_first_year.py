@@ -26,30 +26,42 @@ from planner_core import PLANNER_CONFIG as C, TICKS_PER_DAY, young_fort  # noqa:
 
 PLAYS = TY.play(1, list(TY.PR.presets()), 2)
 ENDS = {k: d for k, d in TY.SEASONS.items() if k != "spring"}      # (in spring all six dig benches and beds, and shall)
-APART = 4                                                         # things a player could check; 0.115: 2 at the end of summer, 3 in winter
-# 0.115's days on the same model (tools/type_years.py --seasons --tree <0.115>): no later than these
-LIVES = {"still and kitchen": 45, "farms": 19, "brewing": 45, "meals": 45, "a bed for each": 61, "hall": 85, "gate and traps": 21, "first guard": 181,
-         "guard of 3": 185, "hospital": 159}
-LEAST = {"War-hold": (13.7, 9.8), "Monastery": (13.7, 10.4), "Merchant city": (16.6, 14.7), "Hermit hold": (20.1, 18.0), "Deep mine": (13.7, 9.1),
-         "Garden fort": (13.7, 23.8)}
+APART = {"summer": 2, "autumn": 3, "winter": 6}                    # things a player could check; 0.115: 1, 2 and 2; before `type_first_rooms` 2, 3 and 5
+# 0.115's days on the same model (tools/type_years.py --seasons --tree <0.115>): no later than these. The model's pace is that of the
+# five first years really played (26 Dec 2026); before, everything stood in a third of the time
+LIVES = {"still and kitchen": 57, "farms": 19, "brewing": 57, "meals": 57, "a bed for each": 263, "hall": 173, "gate and traps": 21, "first guard": 111,
+         "guard of 3": 195, "hospital": 229}
+OF_TYPE = {"Monastery": {"a bed for each": 245, "hall": 155, "hospital": 211}, "Merchant city": {"a bed for each": 261, "hall": 199, "hospital": 223}}      # (small rooms, large rooms)
+LEAST = {"War-hold": (5.3, 9.9), "Monastery": (5.3, 9.2), "Merchant city": (5.3, 12.4), "Hermit hold": (5.3, 13.6), "Deep mine": (5.3, 8.5),
+         "Garden fort": (5.3, 21.4)}
+# what the five forts did (tools/type_played.py): the first and the last of them
+PLAYED = {"still and kitchen": (36, 57), "a bed for each": (214, 339), "hall": (148, 307), "first guard": (84, 122), "guard of 3": (193, 217)}
 
 
 def alike(plays: dict) -> list:
     out = []
     for k, day in ENDS.items():
         at = {n: TY.season(o, day) for n, o in plays.items()}
-        out += [(k, a, b, sorted(TY.differ(at[a], at[b]))) for a, b in combinations(at, 2) if len(TY.differ(at[a], at[b])) < APART]
+        out += [(k, a, b, sorted(TY.differ(at[a], at[b]))) for a, b in combinations(at, 2) if len(TY.differ(at[a], at[b])) < APART[k]]
     return out
 
 
 @test("no two types come out alike at the end of the first summer, autumn or winter")
 def _():
     assert len(PLAYS) == 6 and not alike(PLAYS), alike(PLAYS)
-    summer = {n: TY.season(o, TY.SEASONS["summer"]) for n, o in PLAYS.items()}
-    for name, thing in (("War-hold", "barracks"), ("Monastery", "temple"), ("Merchant city", "a jeweller's"), ("Hermit hold", "stores with rooms to spare"),
-                        ("Deep mine", "a second smelter"), ("Garden fort", "a loom")):
-        assert [n for n, q in summer.items() if thing in q["stands"]] == [name], (thing, summer)
-    assert [n for n, q in summer.items() if "war animals" in q["does"]] == ["War-hold"] and [n for n, q in summer.items() if "many goods to sell" in q["does"]] == ["Merchant city"]
+    winter = {n: TY.season(o, TY.SEASONS["winter"]) for n, o in PLAYS.items()}
+    for name, thing in (("War-hold", "barracks"), ("Merchant city", "a jeweller's"), ("Hermit hold", "stores with rooms to spare"),
+                        ("Deep mine", "a second smelter"), ("Garden fort", "a loom"), ("Monastery", "nave hall")):
+        assert [n for n, q in winter.items() if thing in q["stands"]] == [name], (thing, winter)
+    assert [n for n, q in winter.items() if "war animals" in q["does"]] == ["War-hold"] and [n for n, q in winter.items() if "many goods to sell" in q["does"]] == ["Merchant city"]
+
+
+@test("the model's first year goes at the pace of the five that were played")
+def _():
+    for n, o in PLAYS.items():
+        got = TY.lives_by(o)
+        assert all(lo <= got[k] <= hi for k, (lo, hi) in PLAYED.items()), (n, got)
+        assert 4 <= got["least drink"] <= 7, (n, got)
 
 
 @test("the check sees it when one type lives another's first year")
@@ -62,8 +74,7 @@ def _():
 def _():
     for n, o in PLAYS.items():
         got = TY.lives_by(o)
-        most = {**LIVES, **({"hospital": 153} if n == "Monastery" else {})}
-        assert not o["crashes"] and all(got[k] <= d for k, d in most.items()), (n, got, o["crashes"][:2])
+        assert not o["crashes"] and all(got[k] <= d for k, d in {**LIVES, **OF_TYPE.get(n, {})}.items()), (n, got, o["crashes"][:2])
         assert (got["least drink"], got["least food"]) >= LEAST[n] and got["least food"] >= LEAST[n][1], (n, got)
 
 
@@ -103,7 +114,7 @@ def _():
             t["dead"]["why"] = {"free": 1}
         assert level(t) is None, (way, change)
     t = copy.deepcopy(s)
-    t["buildings"]["other"]["Bed"] = 8
+    t["buildings"]["other"]["Bed"], t["buildings"]["zones"]["Bedroom"] = 6, 7      # (rooms dug for fewer than four in five)
     assert level(t) is None
     t = copy.deepcopy(s)
     t["buildings"]["zones"]["Barracks"] = 1                  # it stands
