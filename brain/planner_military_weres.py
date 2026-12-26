@@ -71,7 +71,7 @@ def loose_berserk(s: dict) -> list:
     """(R30b) The hazards' berserk rows but the weres sealed in their cells, and
     (0.107.1) the berserk dwarves shut away."""
     from planner_lurkers import walled_ids                   # (0.115) a vampire walled in for good: no squad reaches him, nor he anybody
-    sealed = sealed_were_ids(s) | held_mad_ids(s) | walled_ids(s)
+    sealed = sealed_were_ids(s) | held_mad_ids(s) | walled_ids(s, sure=True)
     return [b for b in _l(_d(s.get("hazards")).get("berserk"))
             if isinstance(b, dict) and not (b.get("id") in sealed)]
 
@@ -84,7 +84,7 @@ def berserk_unseen(s: dict) -> int:
     if not isinstance(n, (int, float)) or isinstance(n, bool):
         return 0
     rows = {b.get("id") for b in _l(_d(s.get("hazards")).get("berserk")) if isinstance(b, dict) and not b.get("changed")}
-    return max(0, int(n) - len(held_mad_ids(s) | rows & walled_ids(s)))
+    return max(0, int(n) - len(held_mad_ids(s) | rows & walled_ids(s, sure=True)))
 
 
 def were_threat_rows(s: dict) -> list:

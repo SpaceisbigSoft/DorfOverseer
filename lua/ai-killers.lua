@@ -1133,6 +1133,7 @@ function held_ids()
             out[id] = true
         end
     end
+    pcall(function() for id in pairs(reqscript('ai-lurkers').walled_ids()) do out[id] = true end end)      -- (0.115) whatever our own record lost
     HELD_MEMO = {at = at, ids = out}
     return out
 end

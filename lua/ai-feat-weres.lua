@@ -93,8 +93,8 @@ GAME.vampires = function(d) return reqscript('ai-lurkers').cells_for(d) end     
 GAME.fed_held = function() return reqscript('ai-killers').fed_held() end                     -- (0.115) the killers' cells
 GAME.to_walls = function(t) return reqscript('ai-killers').to_walls(t) end
 GAME.lost_record = function(u, key)                            -- a vampire on the killers' record in this very cell
-    local c = reqscript('ai-killers').state().cells[tostring(u.id)]
-    return type(c) == 'table' and c.kind == 'vault' and c.zone == key and reqscript('ai-lurkers').walled(u) == true
+    local c, L = reqscript('ai-killers').state().cells[tostring(u.id)], reqscript('ai-lurkers')
+    return type(c) == 'table' and c.kind == 'vault' and c.zone == key and L.walled(u) == true and not L.hungered(u.id)
 end
 -- (0.110) the melancholy, raving and catatonic; the berserk are mad_look's
 GAME.insane = function()
@@ -283,17 +283,19 @@ local function user_of(d, key)
     for uid, r in pairs(d.inside) do if r.key == key then return uid end end
 end
 
--- in a vault now: on record, on its tile, the vault shut
-function holds(uid, u)
+-- in a vault now: on record, on its tile, the vault shut; nil: unread
+function held_now(uid, u)
     local ok, yes = pcall(function()
         local d = load_state()
         local r = d.inside[tostring(uid)]
         local v = r and d.vaults[r.key]
         u = u or GAME.find(tonumber(uid))
-        return v and u and at(u, v) and shut(v) == true
+        if not (v and u and at(u, v)) then return false end
+        return (shut(v))
     end)
-    return ok and yes == true
+    if ok then return yes end
 end
+function holds(uid, u) return held_now(uid, u) == true end
 
 -- (0.106.3) Who is kept in a cell now: {unit id = true}; a mother's baby too: no
 -- stranded_citizens of ai-gates'. One past the time limit, or whose wall is
@@ -320,7 +322,7 @@ function kept_ids()
 end
 
 -- where one is let out: F, else a free floor tile near it
-local function way_out_tile(v)
+function way_out_tile(v)
     local function good(x, y)
         return GAME.shape(x, y, v.z) == 'FLOOR' and GAME.group(x, y, v.z) ~= nil
     end
@@ -472,7 +474,11 @@ function mad_look()
         local v = r and d.vaults[r.key]
         local okc, bound = pcall(function() return u.flags1.caged or u.flags1.chained end)
         if v and at(u, v) and shut(v) ~= false then
-            if not r.mad then r.mad = true; save_state(d) end           -- (a walled vampire gone berserk stays one)
+            if not r.mad then                                           -- (a walled vampire gone berserk stays one)
+                r.mad, r.babies, r.bring = true, {}, nil
+                others_out(d, r.key, uid)                               -- (0.115: her baby is not left in with her)
+                save_state(d)
+            end
         elseif not okh or halted or not (oka and allowed) then why = 'halted or the cells off'
         elseif not okc or bound then why = 'caged or chained'
         else
@@ -606,6 +612,7 @@ end
 local function out_reason(r, u, p, t)
     if not u or is(dfhack.units.isDead, u) then return 'dead or gone' end
     if changed(u) then return nil end
+    if r.out then return r.out end                       -- (0.115) let go of, the move refused then
     if r.mad then
         local ok, yes = pcall(GAME.still_mad, u)
         return ok and yes == false and (r.mad == 'vampire' and 'no vampire any more, or he hungers' or 'no longer berserk') or nil
@@ -628,6 +635,11 @@ local function watch_inside(d, p, t)
         if r.mad == true and not d.no_walls then       -- (a vampire walled in by 0.112 to 0.114, on record as if berserk)
             local okv, vamp = pcall(GAME.lost_record, u, r.key)
             if okv and vamp then r.mad = 'vampire' end
+        end
+        -- (0.115) gone berserk and no vampire to DF any more (he hungers): kept as any berserk is, and fed
+        if r.mad == 'vampire' and u and u.mood == df.mood_type.Berserk then
+            local okv, vamp = pcall(function() return reqscript('ai-lurkers').walled(u) end)
+            if okv and vamp == false then r.mad = true end
         end
         local why = out_reason(r, u, p, t)
         if why then
@@ -660,6 +672,7 @@ end
 -- Whoever stands in a vault, not on record (the mason, a save loaded again): a cursed
 -- one in the danger put on record, anyone else let out.
 local function strays(d, list, p, t)
+    strangers_out(d, list)
     for key, v in pairs(d.vaults) do
         if v.phase ~= 'dig' then             -- ('bad' too: its wall stands all the same)
             if GAME.shape(v.door.x, v.door.y, v.z) == 'WALL' then
@@ -667,7 +680,7 @@ local function strays(d, list, p, t)
                     if at(u, v) and not d.inside[tostring(u.id)] then
                         local kept
                         for _, r in pairs(d.inside) do
-                            for _, id in ipairs(r.babies or {}) do if id == u.id then kept = true end end
+                            for _, id in ipairs(not r.mad and r.babies or {}) do if id == u.id then kept = true end end
                         end
                         if not kept then
                             -- (an unread moon, or a body that can't be read, is no reason to let out)
@@ -725,33 +738,6 @@ end
 
 
 -- --- who a werebeast hit ----------------------------------------------------------------------
--- The beasts loose now: {id, name, own, outside, x, y, z}
-function loose_beasts()
-    local out = {}
-    for _, u in ipairs(df.global.world.units.active) do
-        if changed(u) and not is(dfhack.units.isDead, u) then
-            local okc, held = pcall(function() return u.flags1.caged or u.flags1.chained end)
-            if not (okc and held) and not holds(u.id, u) then
-                local row = {id = u.id, name = unit_name(u), own = is(dfhack.units.isCitizen, u), x = u.pos.x, y = u.pos.y, z = u.pos.z}
-                -- the fort's own who aren't soldiers within 10 tiles: a beast in a courtyard is no beast far off
-                local okn, near = pcall(function()
-                    local n = 0
-                    for _, c in ipairs(GAME.citizens()) do
-                        if c.id ~= u.id and c.pos.z == u.pos.z and math.abs(c.pos.x - u.pos.x) <= 10
-                                and math.abs(c.pos.y - u.pos.y) <= 10 and c.military.squad_id == -1 then n = n + 1 end
-                    end
-                    return n
-                end)
-                if okn then row.near = near end
-                local okf, fl = pcall(function() return dfhack.maps.getTileFlags(u.pos.x, u.pos.y, u.pos.z).outside end)
-                if okf then row.outside = fl == true end           -- unread: no word (the brain takes it as indoors)
-                table.insert(out, row)
-            end
-        end
-    end
-    return out
-end
-
 -- Wounded by a beast, or fighting one now: watched for a moon, a vault counted
 -- for them, moved in only once the curse itself shows (looked at every beat of the danger).
 local function note_suspects(d, beasts, list, t)
@@ -879,7 +865,6 @@ function pass()
         end
         if slow then
             -- one for each cursed, one over for the next bite, one for each hit; the brain's early wish at least
-            local need = #curse > 0 and #curse + 1 or 0
             local mads = 0
             for _, r in pairs(d.inside) do mads = mads + (r.mad and 1 or 0) end
             -- (0.115) and one for each vampire not behind a wall, begun at once and dug first till he has one
@@ -889,7 +874,7 @@ function pass()
             S.vampires = #vamps
             local first = curse[1]
             if not first and #vamps > 0 and select(3, standing(d)) < for_cursed(d, 0) + #vamps then first = {} end
-            build(d, list, math.max(d.want, math.min(8, need + math.min(2, count(d.suspects)))) + mads + pens + #vamps, first, t)
+            build(d, list, math.max(d.want, for_cursed(d, #curse)) + mads + pens + #vamps, first, t)
         end
     end
     if slow then lower_bridges(d) end
@@ -989,7 +974,7 @@ function on_unload()
 end
 
 -- (0.113) this file's locals ai-weres-vaults uses, handed on: all functions, tables and fixed values, set once
-WERES_PART_LOCALS = {W = W, T = T, U = U, is = is, say = say, unit_name = unit_name, user_of = user_of}
+WERES_PART_LOCALS = {W = W, T = T, U = U, is = is, say = say, unit_name = unit_name, user_of = user_of, at = at, move = move}
 -- (0.113) run here in this file's own environment (not named ai-feat-...: it is no feature)
 do
     local name = 'ai-weres-vaults'

@@ -586,7 +586,24 @@ local function company_in(u)
     end
 end
 
-function in_wall(u) return V().holds(u.id, u) == true end
+function in_wall(u) return V().held_now(u.id, u) end            -- (nil: unread)
+
+-- (0.115) In a walled cell already, for the moon or as one berserk: his for good only alone in it, his record made over.
+function for_good(d, uid, u, r)
+    local W = V()
+    local v = d.vaults[r.key]
+    if r.out or v.phase == 'open' then return nil, 'his wall is coming down' end
+    if not W.others_out(d, r.key, uid) then
+        W.save_state(d)
+        return nil, 'somebody else is in it with him'
+    end
+    if r.mad ~= 'vampire' then
+        d.inside[uid] = {key = r.key, tick = r.tick, babies = {}, mad = 'vampire'}
+        if W.save_state(d) ~= true then return nil, 'the walled cell\'s record could not be saved' end
+        if walls_on() then free(u) end
+    end
+    return r.key
+end
 
 -- a ready one nobody stands in or is on record for; as many are left over as the cursed may need (ai-feat-weres for_cursed)
 function wall_in(u)
@@ -596,7 +613,11 @@ function wall_in(u)
     if why then return nil, why end
     local d, used, spare, sick = W.load_state(), {}, {}, 0
     for uid, r in pairs(d.inside) do
-        if uid == tostring(u.id) and W.holds(uid, u) then return r.key end
+        if uid == tostring(u.id) then
+            local held = W.held_now(uid, u)
+            if held == nil then return nil, 'his walled cell could not be read' end
+            if held then return for_good(d, uid, u, r) end
+        end
         used[r.key] = true
     end
     for key, v in pairs(d.vaults) do
@@ -610,13 +631,16 @@ function wall_in(u)
     if #spare <= W.for_cursed(d, sick) then return nil, ('no walled cell to spare (%d free, %d cursed)'):format(#spare, sick) end
     table.sort(spare, function(a, b) return a.far < b.far or a.far == b.far and a.key < b.key end)
     local ok, err = W.enter(d, tostring(u.id), u, spare[1].key, {}, W.GAME.tick(), 'vampire')
-    if ok and not in_wall(u) then
+    if ok and in_wall(u) ~= true then
         wall_out(u)                    -- (off the record too: he would count as walled in, unwatched)
         return nil, 'moved, but not shut in'
     end
     -- (0.115) looked at again with him in it: nobody is ever shut in with him
     if ok and company_in(u) then
         wall_out(u)
+        d = W.load_state()
+        W.others_out(d, spare[1].key, tostring(u.id))      -- (and the other one: the wall comes down if they can't be moved)
+        W.save_state(d)
         return nil, 'somebody else stood in it'
     end
     if ok and walls_on() then free(u) end           -- (his posts, his squad, his job)
@@ -628,7 +652,10 @@ function wall_out(u)
     local W = V()
     local d, uid = W.load_state(), tostring(u.id)
     if not d.inside[uid] then return true end
+    local r = d.inside[uid]
+    if r.mad == true and W.GAME.still_mad(u) then return false end      -- (0.115) berserk, and no vampire to DF: kept as any berserk
     local ok = W.let_out(d, uid, 'no longer kept', W.GAME.tick())
+    if not ok then r.out = 'no longer kept' end                          -- (the move refused: tried again each beat, watch_inside)
     W.save_state(d)
     return ok
 end

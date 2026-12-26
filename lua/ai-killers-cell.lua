@@ -228,7 +228,7 @@ end
 function cell_shut(c, u)
     if c.kind == 'vault' then
         local ok, yes = pcall(function() return reqscript('ai-lurkers').in_wall(u) end)
-        if not ok then return nil end
+        if not ok or yes == nil then return nil end
         return yes, not yes and 'he is not behind the wall' or nil
     end
     if not c.locked then return false, 'not locked yet' end
@@ -313,6 +313,10 @@ function to_walls(t)
         if u and not dead(u) and foodless(u) and behind_rock(uid, u, d, t, false, out) then n = n + 1 end
     end
     if n > 0 then save(d) end
+    for uid, c in pairs(d.cells) do                            -- (an office he had that could not be taken off him the day he went in)
+        local u = type(c) == 'table' and c.kind == 'vault' and df.unit.find(tonumber(uid))
+        if u and not dead(u) and stays(c, u) then offices_off(u, {}, false) end
+    end
     return n
 end
 
@@ -406,6 +410,8 @@ function cell(o, dry)
             if u and not dead(u) then
                 local vamp = LURKERS and foodless(u)               -- (0.112)
                 local done = vamp and behind_rock(uid, u, d, t, dry, out)
+                -- (0.115) one berserk who hungered behind his wall stays there, fed as any berserk (ai-feat-weres): no room for him
+                if not done and mood_name(u) == 'Berserk' and d.cells[uid] and d.cells[uid].kind == 'vault' then done = cell_shut(d.cells[uid], u) ~= false end
                 if vamp and not done then no_cell(uid, u, d, t, dry, out) end
                 if done then goto next_one end
                 local c = d.cells[uid]
