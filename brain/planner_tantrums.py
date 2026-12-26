@@ -506,8 +506,8 @@ def _convict_blockers(s: dict, cfg: dict, r: dict) -> list:
     # (item21) D, 25 Nov 07:21: Gulfcopper convicted, beaten to death by the sheriff a minute later
     # (BeatCriminal, suffocated): only while the fight watcher spares DF's beatings
     fights = _d(s.get("fights"))
-    if not (      # (0.118) an unread watcher spares nobody either
-            fights.get("armed") is True and fights.get("spare_beatings") is True):
+    # (0.118) a watcher that can't be read spares nobody either (no section at all: an older bridge)
+    if ("fights" in s or "fights" in _d(s.get("_errors"))) and not (fights.get("armed") is True and fights.get("spare_beatings") is True):
         out.append("DF's beating could kill them (the fight watcher is not sparing beatings)")
     if _free_chains(s) <= 0:
         out.append("no free jail chain")
