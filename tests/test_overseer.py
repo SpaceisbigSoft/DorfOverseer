@@ -254,8 +254,23 @@ def _():
     assert {"type": "work_order", "recipe": "brew_drink", "amount": 40, "by": "strategist"} in b.acted, b.acted
     assert saved()["memory"]["adjust"] == {"drink_per_dwarf": 25}
     from planner_slot_order import FREE_ACTIONS       # (0.107.3) settings: outside the limit
-    assert len([a for a in b.acted if a["type"] not in ("set_culture", "set_learned", "ledger_set", "join_levels", "census")
-                and a["type"] not in FREE_ACTIONS]) <= 3
+    # (0.114) the limit as select() has it: 3, and 2 more in a quiet fort of 194 (planner_years.slots_cfg). Till now
+    # three steps wanted a slot here; the gate's mechanisms (planner_guard_first) are a fourth
+    from planner import PLANNER_CONFIG
+    from planner_years import slots_cfg
+    most = slots_cfg(b._state, PLANNER_CONFIG)["max_actions_per_cycle"]
+    took = [a for a in b.acted if a["type"] not in ("set_culture", "set_learned", "ledger_set", "join_levels", "census")
+            and a["type"] not in FREE_ACTIONS]
+    assert most == 5 and len(took) <= most, (most, took)
+    # and with no added slots, 3: the strategist's own order among them
+    from unittest import mock
+    b2 = FakeBridge()
+    _before()
+    with mock.patch.dict(PLANNER_CONFIG, {"years_slots": False}):
+        overseer.one_cycle(b2, autopilot=True, backend=FakeClaude(c.answer))
+    took = [a for a in b2.acted if a["type"] not in ("set_culture", "set_learned", "ledger_set", "join_levels", "census")
+            and a["type"] not in FREE_ACTIONS]
+    assert len(took) == 3 and any(a.get("by") == "strategist" for a in took), took
 
 
 @test("AI: hostile answer does nothing; what was thrown out is logged")
@@ -333,7 +348,8 @@ def _():
     # (0.105.27) +25 for the Rules tab's three disposal keys (some 60 characters)
     # (0.105.33) +25: the test fort (194 citizens, one way in) proposes its second way to the surface
     # (R29 W9) +15: the MILITARY line's ways in and their levers (some 30 characters)
-    assert (len(instr) + len(msg)) / 2.5 < 3765, len(instr) + len(msg)
+    # (0.114) +30: one more step proposed, the gate's mechanisms (planner_guard_first; 95 characters)
+    assert (len(instr) + len(msg)) / 2.5 < 3795, len(instr) + len(msg)
 
 
 @test("AI (0.104.89): a review's raise and hold reach the planner's memory, are said, and the token ratio is learned")
@@ -407,8 +423,10 @@ def _():
     pushes = [a for a in b.acted if a["type"] == "set_culture"]
     assert pushes and pushes[-1]["culture"]["guide"].startswith("Low dark")
     # (0.105.33) dig_way_in: the test fort's second way to the surface (194 citizens, one way in)
-    assert not [a for a in b.acted if a["type"] not in ("set_culture", "set_learned", "tool", "ledger_set", "join_levels",
-                                                        "dig_way_in")]
+    # (0.114) and the gate's three mechanisms, the planner's own order (planner_guard_first), not the strategist's
+    rest = [a for a in b.acted if a["type"] not in ("set_culture", "set_learned", "tool", "ledger_set", "join_levels",
+                                                    "dig_way_in")]
+    assert rest in ([], [{"type": "work_order", "recipe": "mechanisms", "amount": 3}]), rest
 
 
 # --- Phase 5: in-game controls ------------------------------------------------------------
