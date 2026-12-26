@@ -5,6 +5,13 @@
 -- (13e) A part of ai-gates, not a script of its own: ai-gates.lua loads it
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
+--
+-- Two facts all bridge code rests on (looked up 26 Dec in the source of 53.17-r1):
+--   a bridge's gate_flags: raised, raising, lowering, collapsing, has_support (df-structures df.building.xml:1166-1172,
+--     building_bridge_flag). closed / closing / opening are a floodgate's; DFHack's scripts/lever.lua reads both so
+--   unit.path.path: index 0 is the NEXT step, the last one the goal (DFHack plugins/remotefortressreader/
+--     remotefortressreader.cpp:1805, a moving unit is drawn towards path.x[0]; plugins/siege-engine.cpp:1218-1220, walked
+--     from 0 on; scripts/devel/unit-path.lua:80-85, the last one is path.dest)
 
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch'] = '0.110.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
@@ -235,7 +242,7 @@ function trader_unit(u)
 end
 local NEAR_BOX = 4     -- tiles: one standing nearer whose fields can't be read counts as can't tell
 function bridge_watch(b)
-    local w = {on = false, near = false, enemy = false, unknown = false, blind = false, merchant = false, coming = false, cross = false, person = false}
+    local w = {on = false, near = false, enemy = false, unknown = false, blind = false, merchant = false, trader_on = false, coming = false, cross = false, person = false}
     -- (fix2) the fort's civ unread: own by isCitizen alone; the units list
     -- unread: blind (nothing seen: bridge_hold doesn't hold, as before item2)
     local okc, civ = pcall(function() return df.global.plotinfo.civ_id end)
@@ -314,6 +321,7 @@ function bridge_watch(b)
                         if not w.cross and crosses() then w.cross, w.near = true, true end
                     elseif trader_unit(u) then
                         -- (0.109) a merchant, a pack animal or a wagon on it or beside it; (0.115) or on its way over it
+                        if dz == 0 and d == 0 then w.trader_on = true end
                         if dz <= 1 and d <= 1 and (dz == 0 or d == 1) or crosses() then w.merchant = true end
                     elseif not okc and dz <= 1 and d <= NEAR_BOX then
                         w.unknown = true               -- at the bridge, not hostile, who it is unread
@@ -370,7 +378,8 @@ end
 -- each caller asks bridge_hold where that counts. Nor while it moves: DF takes no signal then (the wiki, Lever),
 -- and the lever would be out of step with its bridge. The two dangers weighed: with an enemy within IMMINENT
 -- (12 tiles, about the 100 ticks a bridge takes) a raise waits only for a person ON it now, for nobody who
--- comes; with none so near it waits for whoever comes too, and is asked again at the next look.
+-- comes; with none so near it waits for whoever comes too, and is asked again at the next look. urgent (a flood being
+-- shut off, ai-builder's pull): up or down it waits for nobody who comes either, only for somebody ON it.
 function lever_bridges(lever_id)
     local out = {}
     pcall(function()
@@ -384,15 +393,16 @@ function lever_bridges(lever_id)
     return out
 end
 
-function bridge_pull_hold(lever_id)
+function bridge_pull_hold(lever_id, urgent)
     for _, b in ipairs(lever_bridges(lever_id)) do
         local ok, up, moving = pcall(function() local f = b.gate_flags return f.raised, f.raising or f.lowering end)
         if not ok then return true, 'its bridge can\'t be read' end
         if moving then return true, 'its bridge is moving' end
         local close, w = not up, bridge_watch(b)
         local why
-        if w.on and (w.person or not (close and w.enemy)) then why = 'own on it'
-        elseif not w.blind and not (close and w.enemy) then
+        if w.on and (w.person or not (close and (w.enemy or urgent))) then why = 'own on it'
+        elseif urgent and w.trader_on and not (close and w.enemy) then why = 'merchants on it'
+        elseif not w.blind and not urgent and not (close and w.enemy) then
             why = w.cross and 'own on the way over it'
                 or w.merchant and not (close and w.coming) and 'merchants on it' or nil
         end

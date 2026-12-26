@@ -108,16 +108,36 @@ function lever_in_step(lever_id)
     end)
 end
 
+-- Does a pull now shut water off? False only when every gate, hatch or door this lever works reads shut (it would open
+-- them): then nothing is urgent. A pump's gear and what can't be read count as urgent.
+local function shuts_off(lever_id)
+    local shut, n = 0, 0
+    pcall(function()
+        for _, m in ipairs(df.building.find(lever_id).linked_mechanisms) do
+            local b = dfhack.items.getGeneralRef(m, df.general_ref_type.BUILDING_HOLDER):getBuilding()
+            if b:getType() ~= df.building_type.Bridge then
+                n = n + 1
+                local okg, c = pcall(function() return b.gate_flags.closed end)
+                if not okg then okg, c = pcall(function() return b.door_flags.closed end) end
+                if okg and c == true then shut = shut + 1 end
+            end
+        end
+    end)
+    return n == 0 or shut < n
+end
+
 -- instant: the lever acts now, no dwarf needed (DFHack's lever --instant),
 -- for a flood in the fort, when the lever may stand in the water
 function pull(lever_id, instant)
     if not instant and lever_pull_pending(lever_id) then
         return true, 'a dwarf is already on the way to pull it', true
     end
-    -- (0.115) a lever that works a bridge: the gates' one look (ai-gates-watch bridge_pull_hold)
+    -- (0.115) a lever that works a bridge: the gates' one look (ai-gates-watch bridge_pull_hold). A flood being shut off
+    -- waits for nobody on his way, only for one who stands on it. The look failing: held (it reads bridges only)
     local okg, G = pcall(reqscript, 'ai-gates')
     if okg and type(G) == 'table' and G.bridge_pull_hold then
-        local held, why = G.bridge_pull_hold(lever_id)
+        local okh, held, why = pcall(function() return G.bridge_pull_hold(lever_id, instant == true and shuts_off(lever_id)) end)
+        if not okh then held, why = true, 'it could not be looked at (' .. tostring(held):sub(1, 100) .. ')' end
         if held then return false, 'its bridge waits: ' .. tostring(why) end
     end
     local args = {'lever', 'pull', '--id', tostring(lever_id)}
@@ -126,7 +146,7 @@ function pull(lever_id, instant)
         lever_in_step(lever_id)
     end
     local out, rv = dfhack.run_command_silent(table.unpack(args))
-    if rv == CR_OK and okg and type(G) == 'table' and G.bridge_pull_sent then G.bridge_pull_sent(lever_id) end
+    if rv == CR_OK and okg and type(G) == 'table' and G.bridge_pull_sent then pcall(G.bridge_pull_sent, lever_id) end
     return rv == CR_OK, tostring(out or '')
 end
 

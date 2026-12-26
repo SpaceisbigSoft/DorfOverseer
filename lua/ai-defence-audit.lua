@@ -271,14 +271,37 @@ HANDS_CALL = 2                 -- given at one look (under way at once: ai-store
 HANDS_REST = 1200              -- one whose load came to nothing is not asked again for a day
 TIRED = TIRED or {}
 HANDS = {}
-function HANDS.free()
+-- fighting, fleeing or down, or shut in a cell (DF's walk areas go through a locked door): each read by itself, one that
+-- can't be read keeps nobody back. isJobAvailable has the caged, the chained and those with a job
+FLEES = {'FleeTerrain', 'FleeFromOpponent', 'FleeFromOpponentClimb', 'ConflictDefense'}
+FOE_NEAR = 15
+function HANDS.no(u, cells)
+    if cells[u.id] or try(dfhack.units.isDanger, u) == true then return true end
+    if try(function() return u.flags1.on_ground end) == true or (try(function() return u.counters.webbed end) or 0) > 0
+        or (try(function() return u.counters.stunned end) or 0) > 0 then return true end
+    local goal = try(function() return df.unit_path_goal[u.path.goal] end)
+    for _, k in ipairs(FLEES) do if goal == k then return true end end
+    return try(function()              -- (`opponent` is the last one, for good: only one alive, a danger and near is a fight)
+        local o = df.unit.find(u.opponent.unit_id)
+        return o ~= nil and not dfhack.units.isDead(o) and (dfhack.units.isDanger(o) or dfhack.units.isInvader(o))
+            and math.abs(o.pos.z - u.pos.z) <= 3 and math.max(math.abs(o.pos.x - u.pos.x), math.abs(o.pos.y - u.pos.y)) <= FOE_NEAR
+    end) == true
+end
+function HANDS.cells()
     local out = {}
+    for _, f in ipairs({function() return reqscript('ai-feat-weres').kept_ids() end, function() return reqscript('ai-killers').held_ids() end}) do
+        for id in pairs(try(f) or {}) do out[id] = true end
+    end
+    return out
+end
+function HANDS.free()
+    local out, cells = {}, HANDS.cells()
     for _, u in ipairs(U.citizens(true)) do
         if try(function()
             return dfhack.units.isAdult(u) and u.mood == -1 and u.military.squad_id == -1 and u.status.labors[df.unit_labor.HAUL_FOOD]
                 and dfhack.units.isJobAvailable(u) and u.counters.unconscious == 0 and not (u.health and u.health.flags.needs_healthcare)
                 and u.counters2.thirst_timer < 20000 and u.counters2.hunger_timer < 40000 and u.counters2.sleepiness_timer < 50000
-        end) == true then table.insert(out, u) end
+        end) == true and not HANDS.no(u, cells) then table.insert(out, u) end
     end
     return out
 end
