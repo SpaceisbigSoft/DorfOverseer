@@ -11,7 +11,7 @@
 --     After HOLD ticks a hatch that still holds is unlocked, once: a beast that does not come up then either never wanted
 --     to, and nothing was shown (a grate and bars have no lock; they get no such check).
 -- The record (ai-scenario-scenes facts(), looked at every BEAT ticks): {cover, foot, race, flier, x, y, z, near (tiles, the
---   nearest), under (ticks right below it), aimed_at (DF's own destroy_target names it), broken_at, by = 'beast' | 'ours' |
+--   nearest), under (ticks right below it while it was shut), loose (ticks it was found not locked), aimed_at (DF's own destroy_target names it), broken_at, by = 'beast' | 'ours' |
 --   'unknown', beast (where it was then), passed_at (up, the cover still there), relocked, put (times the scene set it right below the cover), control_at, gone_at (the beast)}
 --@ module = true
 
@@ -73,7 +73,7 @@ function GAME.standing(id, p)
     local b = df.building.find(id)
     return b ~= nil and b.centerx == p.x and b.centery == p.y and b.z == p.z
 end
--- a hatch locked (true) or let go (false); nil: asked. -> locked and closed now? A grate and bars: closed?
+-- a hatch locked (true) or let go (false); nil: asked. -> locked and closed now (let go: locked still)? A grate and bars: closed?
 function GAME.lock(id, cover, on)
     local b = df.building.find(id)
     if cover ~= 'hatch' then return b.gate_flags.closed == true end
@@ -82,6 +82,7 @@ function GAME.lock(id, cover, on)
         if on then D.shut_door(b, true) end
         D.lock_door(b, on, on and 'seal' or 'cell')
     end
+    if on == false then return b.door_flags.forbidden == true end        -- (let go: is it locked all the same?)
     return b.door_flags.forbidden == true and b.door_flags.closed == true
 end
 -- somebody of ours is to take it down
@@ -199,10 +200,14 @@ function look(run, s)
     local dt = t - (run.looked or run.start)
     local at, up = GAME.beast(id), {x = s.x, y = s.y, z = s.z}
     if s.broken_at or s.passed_at then return end
+    local there = GAME.standing(run.cover_id, up)
+    -- (0.113) only the time under a shut cover counts: none after it was let go, none while somebody had unlocked it
+    local shut = not s.control_at and (not there or GAME.lock(run.cover_id, s.cover) == true)
+    if not shut and not s.control_at then s.loose = (s.loose or 0) + dt end
     if at then
         local d = cheb(at, up)
         s.near = math.min(s.near or d, d)
-        if at.x == s.x and at.y == s.y and at.z == s.z - 1 then s.under = s.under + dt end
+        if at.x == s.x and at.y == s.y and at.z == s.z - 1 and shut then s.under = s.under + dt end
         if at.aims == run.cover_id and not s.aimed_at then s.aimed_at = t end
         -- (0.113 refscene) one that stays in its chamber would show nothing: set right below the cover till it had its time there
         if t - run.start >= UNDER_FROM and s.under < UNDER_WANT and not s.control_at and d > 1 and t - (run.put_at or 0) >= UNDER_EACH then
@@ -210,7 +215,7 @@ function look(run, s)
             if GAME.put(id, {x = s.x, y = s.y, z = s.z - 1}) then s.put = (s.put or 0) + 1 end
         end
     end
-    if not GAME.standing(run.cover_id, up) then
+    if not there then
         local who = at or run.last
         s.broken_at, s.beast = t, who and {x = who.x, y = who.y, z = who.z} or nil
         -- (the beast at it now or a look ago, or DF's own word that it was after it; never when ours were told to take it down)
@@ -225,10 +230,10 @@ function look(run, s)
     if s.cover ~= 'hatch' then return end
     if not s.control_at then
         if t - run.start >= HOLD then
-            GAME.lock(run.cover_id, s.cover, false)
+            if GAME.lock(run.cover_id, s.cover, false) ~= false then return end     -- (locked still: tried again at the next look)
             s.control_at = t
             if s.put then GAME.put(id, {x = s.x, y = s.y, z = s.z - 1}) end
-        elseif not GAME.lock(run.cover_id, s.cover) then        -- (somebody let it go: locked again, and said)
+        elseif not shut then        -- (somebody let it go: locked again, and said)
             GAME.lock(run.cover_id, s.cover, true)
             s.relocked = (s.relocked or 0) + 1
         end

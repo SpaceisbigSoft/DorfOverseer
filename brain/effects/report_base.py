@@ -70,8 +70,11 @@ def _made(before, now, a, r):
 
 def _sheltered(before, now, a, r):
     if isinstance(a.get("station"), dict):                     # (0.113) posted between the danger and the shelter, not in it
-        men = [q for q in (row(now, "military.squads", "id", i) for i in a.get("squads") or []) if q and q.get("members")]
-        return all(q.get("ai_orders") or q.get("orders") for q in men) if men else None
+        men = [row(now, "military.squads", "id", i) for i in a.get("squads") or []]
+        if not men or not all(men):
+            return None
+        men = [q for q in men if q.get("members")]             # (the bridge calls one at such a post `sheltering` too; a hunt is no post)
+        return all(q.get("stationed") or q.get("sheltering") for q in men) if men else None
     got = [row(now, "hunt.squads", "id", i) for i in a.get("squads") or []]
     return None if not got or None in got else all(q.get("sheltering") for q in got if q)
 

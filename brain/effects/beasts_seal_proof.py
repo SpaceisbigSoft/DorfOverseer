@@ -28,6 +28,8 @@ def _walled(before, now, action, result):
     want = {x.get("door") for x in result.get("doors") or [] if isinstance(x, dict) and x.get("state") in OWED} if isinstance(result, dict) else set()
     if rows is not None and want:
         rows = [x for x in rows if x.get("door") in want]           # (a door gone from the record parts nothing any more)
+        if not rows:                                                # (0.113) none of them told: no word, no success
+            return None
     return None if rows is None else all(x.get("state") in HELD for x in rows)
 
 
