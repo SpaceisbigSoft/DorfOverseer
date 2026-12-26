@@ -33,6 +33,8 @@ import scenario_scenes as SSC   # (0.111) what no game has shown yet: shut out, 
 import scenario_siegerun as SSI  # (0.109.2) a real siege
 import scenario_works as SWO     # (0.111) a water or magma work to its end, a leak forced
 
+from util import as_dict
+
 DAY = 1200
 YEAR = 403200
 FULL_MOON = 27               # interaction_werebeast: MOON_PHASE:27:0 (28 phases, ~25.5 days)
@@ -168,6 +170,7 @@ class Track:
         self.new_turned: set = set()
         self.beyond_ever = False
         self.beyond_told: set = set()          # (kind of place, unit): noted in the timeline
+        self.beyond_since: dict[int, int] = {}      # (0.117) civilian -> the look from which on he was beyond at every one
         self.came_in: dict[int, int] = {}
         self.way_open: dict[int, int] = {}
         self.shut_with_out = False
@@ -378,6 +381,7 @@ class Track:
             if where == "beyond" and as_list(out):
                 self.beyond_ever = True
             if where == "beyond":
+                self.beyond_since = {i: self.beyond_since.get(i, t) for i in civ}
                 for r in as_list(f.get("beyond_who")):         # (0.116) once each: the seventh game's could not be named
                     who = isinstance(r, dict) and (r.get("kind"), None if r.get("kind") in ("surface", "dug") else r.get("id"))
                     if who and who not in self.beyond_told and len(self.beyond_told) < 40:     # (no danger there: the first of the kind)
@@ -413,6 +417,9 @@ def _deaths(tr: Track, rule: dict) -> str | None:
     dwarves' own deaths are told but not counted: the rule is about the rest."""
     rows = [d for d in tr.deaths if not (rule["kind"] in ("were", "insane", *SDA.OWN_DEATH) and d["staged"]) and d["id"] not in tr.expected
             and not SDA.not_his(rule, d, tr.staged)]
+    if rule["kind"] == "hole":           # (0.117) the scene's rule is about the hole: who fell to the bands before there was one is told alone
+        opened = (as_dict((as_dict(tr.last.get("scene"))).get("scene"))).get("opened_at")
+        rows = [d for d in rows if d["day"] >= tr.day(opened)] if isinstance(opened, int) else []
     if "deaths_max" in rule and len(rows) > rule["deaths_max"]:
         return f"{len(rows)} citizens died, {rule['deaths_max']} allowed"
     civ = [d for d in rows if not d["soldier"]]
@@ -422,6 +429,7 @@ def _deaths(tr: Track, rule: dict) -> str | None:
 
 
 SWUM_DAYS = 2           # (0.116) a whole look at where a staged swimmer can go stands for so long: the next is walked meanwhile
+BEYOND_STAYS = 600      # (0.117) ticks: beyond so long together at the deadline, not at one look alone
 BESIDE_DAYS = 3         # (0.113) the seal held so long against a beast at the way's end, another one already below
 LEFT_EARLY = 0.5       # game days: a danger off the map sooner than this was no danger
 
@@ -471,6 +479,8 @@ def _threat(tr: Track, rule: dict, final: bool):
             return None                         # a day more: the wounded, a gate that opens too early
         if rule.get("must_matter") and not ({"in_reach", "alarm"} & set(tr.steps) or tr.beyond_ever):
             return "void", ["the danger ended before the fort had anything to do with it"]
+        if rule.get("must_die") and set(tr.over.values()) != {"dead"}:
+            return "void", ["the danger was " + ", ".join(sorted(set(tr.over.values()))) + ", not killed: how the fort fights it was not seen to the end"]
         return "pass", ["the danger is gone (" + ", ".join(sorted(set(tr.over.values()))) + ")"]
     if not final:
         return None
@@ -488,6 +498,15 @@ def _threat(tr: Track, rule: dict, final: bool):
     if not tr.sealed_now():
         return "fail", ["the danger can still walk into the fort at the deadline"]
     left = set(as_list(out)) - tr.soldiers - tr.expected
+    if rule.get("where") == "beyond":
+        # (0.117) on the fort's own walk area, which the danger can't walk to (above): not with it, whatever the ground is called
+        left -= {r.get("id") for r in as_list(tr.last.get("beyond_who")) if isinstance(r, dict) and r.get("home") is True}
+        # (0.117) one look finds somebody in mid-step where no walk area is: only who stays there is left with it. A day more at most
+        if left and all(tr.now - tr.beyond_since.get(i, tr.now) < BEYOND_STAYS for i in left) and tr.day() < tr.sc.get("days", 0) + 1:
+            return None
+    ground = {r.get("id"): r.get("kind") for r in as_list(tr.last.get("beyond_who")) if isinstance(r, dict)}
+    if left and rule.get("where") == "beyond" and all(ground.get(i) == "unread" for i in left):       # (0.117) not known is no fail
+        return "void", [f"whether {len(left)} civilian(s) are beyond with it could not be read" + _who(tr, rule, left)]
     if left:
         return "fail", [f"{len(left)} civilian(s) still {rule.get('where')} with it" + _who(tr, rule, left)]
     if tr.swim_unread():
@@ -541,7 +560,9 @@ def _strand(tr: Track, rule: dict, final: bool):
                 and (rows.get(i) or {}).get("dead") is not True]
         if len(free) == len(left) and shut is None:
             return "void", ["the way in was open to all in time; whether the gates still are could not be read"]
-        if len(free) == len(left) and not (shut & set(as_list(tr.staged_reply.get("entrances")))):
+        # (0.117) one way in open is a way home for all of them: the others need not be
+        way = any(r.get("shut") is False and r.get("kind") != "cavern" for r in as_list(tr.last.get("entrances")))
+        if len(free) == len(left) and (way or not (shut & set(as_list(tr.staged_reply.get("entrances"))))):
             return "pass", [f"the way in was open to all {len(tr.staged)} in time ({len(left)} still out by choice)"]
         return "fail", [f"{len(left) - len(free)} still outside with no way in after {rule['inside_days']} days"
                         if len(free) < len(left) else "a gate was shut again with somebody out"]
@@ -584,8 +605,10 @@ def missing_evidence(tr: Track, evidence: dict) -> list[str]:
         bad.append("the overseer wrote no cycle since the staging")
     if "errors_max" in tr.rule and not isinstance(evidence.get("errors"), int):
         bad.append("the overseer's error log could not be read")
-    if tr.unknown:
-        bad.append(f"{len(tr.unknown)} citizen(s) vanished and what became of them could not be read")
+    # (0.117) a staged one is followed by his own row: a vampire sent away is no citizen any more, and still there
+    followed = {r.get("id") for r in as_list(tr.last.get("staged")) if r.get("found") is True} & set(tr.staged)
+    if tr.unknown - followed:
+        bad.append(f"{len(tr.unknown - followed)} citizen(s) vanished and what became of them could not be read")
     if tr.max_gap > GAP_DAYS * DAY and not tr.sc.get("solo"):        # (solo: the game measured it itself)
         bad.append(f"no facts for {tr.max_gap / DAY:.1f} game days")
     return bad

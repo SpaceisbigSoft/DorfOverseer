@@ -7,7 +7,7 @@ at the first blow, the most together, ticks somebody stood alone against an enem
 
 A void one gets a second go at the end of the list (a caravan that was here already, an army that asked for a parley).
 A failed one is played once more alone, in a new game, from the save made just before it: failed there too, the fail
-stands; passed there, the fort was worn by what came before, and that is told and is no fail. The very first danger has
+stands; void there, it is one fail and no verdict on the whole (0.117); passed there, the fort was worn by what came before, and that is told and is no fail. The very first danger has
 nothing before it: failed there and passed alone is one of two, and stands.
 
     pass   no fail stands, and NEED verdicts are valid (all of them when fewer were asked for)
@@ -58,6 +58,7 @@ SETS = {
 ARGS = {"siege": {"hold": "inside"}}
 STAY = ("stranded", "mood", "patient", "wounded_out", "caravan", "thirst")     # citizens staged there live on in the fort
 NEED = 12
+UNTRIED = ("void", "not played")        # a second run alone that is no verdict
 CHECK_S = 60                    # real seconds of the staging check at most
 DRILL_MIN = 3.0                 # real minutes, about
 
@@ -436,7 +437,11 @@ class Gauntlet(SL.Long):
 
     def stands(self) -> list[dict]:
         return [r for r in self.rows if r["outcome"] == "fail"
-                and ((r.get("alone") or {}).get("outcome") != "pass" or self.unworn(r))]
+                and ((r.get("alone") or {}).get("outcome") not in ("pass", *UNTRIED) or self.unworn(r))]
+
+    def open_ones(self) -> list[str]:
+        """(0.117) Failed once, and its second run said nothing: neither a fail that stands nor one explained."""
+        return [r["name"] for r in self.rows if r["outcome"] == "fail" and (r.get("alone") or {}).get("outcome") in UNTRIED and not self.unworn(r)]
 
     def verdict(self) -> tuple[str, list[str]]:
         n = {k: [r["name"] for r in self.rows if r["outcome"] == k] for k in ("pass", "fail", "void", "not played")}
@@ -446,11 +451,13 @@ class Gauntlet(SL.Long):
         words += [f"failed: {', '.join(bad)}"] if bad else []
         words += [f"{r['name']} passed alone, but came first, with nothing before it to wear the fort: one of two"
                   for r in self.stands() if (r.get("alone") or {}).get("outcome") == "pass"]
-        worn = [x for x in n["fail"] if x not in bad]
+        once = self.open_ones()
+        words += [f"failed once, the second run alone told nothing: {', '.join(once)}"] if once else []
+        worn = [x for x in n["fail"] if x not in bad and x not in once]
         words += [f"failed here, passed alone: {', '.join(worn)}"] if worn else []
         words += [f"void: {', '.join(n['void'])}"] if n["void"] else []
         words += [f"not played: {', '.join(n['not played'])}"] if n["not played"] else []
-        return ("fail" if bad else "pass" if valid >= need else "void"), words
+        return ("fail" if bad else "pass" if valid >= need and not once else "void"), words
 
     def table(self) -> str:
         w = max([8] + [len(r["name"]) for r in self.rows])

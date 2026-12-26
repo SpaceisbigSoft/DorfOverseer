@@ -40,7 +40,7 @@ SCENARIOS: dict[str, dict] = {
                  "away from it; dead within four days, fifteen lost at most",
         "stage": ("beast_cavern", {"inside": True, "deadly": True}), "when": {"day": 1}, "days": 4,
         "config": {"beast_waves_on": True},
-        "rule": {"kind": "threat", "alarm_days": 1, "sealed_ok": False, "where": "outside", "deaths_max": 15}},
+        "rule": {"kind": "threat", "alarm_days": 1, "must_die": True, "sealed_ok": False, "where": "outside", "deaths_max": 15}},
     "beast_ambush": {
         "about": "the AI digs and arms its ambush, then a beast no trap takes 15-25 tiles from it: killed by the falling "
                  "slab within ten days, two dead at most",

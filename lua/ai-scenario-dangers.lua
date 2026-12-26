@@ -475,7 +475,7 @@ local function tidy(a, dry, T)
             pcall(function() if u.health then u.health.flags.should_not_move = false end end)
         end
     end
-    local fire
+    local fire, hole
     if a.fire and (burning() or 0) > 0 and not dry then          -- (0.111: 1,657 tiles still burnt when the next danger came)
         dfhack.run_command_silent('extinguish', '--all')
         fire = burning()
@@ -501,9 +501,10 @@ local function tidy(a, dry, T)
         S = nil
         pcall(function() reqscript('ai-scenario-siege').end_run() end)
         pcall(function() reqscript('ai-scenario-how').end_run() end)
-        pcall(function() reqscript('ai-scenario-scenes').end_run() end)      -- (0.111)
+        local okh, n = pcall(function() return reqscript('ai-scenario-scenes').end_run() end)      -- (0.111)
+        hole = okh and n or nil                                                                   -- (0.117) tiles of the breach put back
     end
-    return {ok = true, dry_run = dry or nil, removed = out, n = #out, still_burning = fire}
+    return {ok = true, dry_run = dry or nil, removed = out, n = #out, still_burning = fire, hole_closed = hole}
 end
 
 local function saving() return try(function() return df.global.plotinfo.main.autosave_request end) == true end
