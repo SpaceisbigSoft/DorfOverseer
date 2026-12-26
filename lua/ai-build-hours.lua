@@ -6,6 +6,8 @@
 -- 12 of 12 had a builder; not asked, 3 of 19, up to 24 days old. So few come until it is asked, and the asking waits for the
 -- brain's next look at the unfinished (up to 2.3 days apart). How long the builder then takes, and at what, no log could tell: only
 -- that it stood 2 to 12 days after the asking, looked for on days 1, 2, 3 and each third one after.
+-- Game 6 (0.114, guards asked for apart): of 25 askings 13 stood on the first day, 22 within three, the last on the ninth; but B's
+-- were still asked for up to two days after the report first showed them ready.
 --
 --   look(o)    o.on: the hours kept; o.at_once: a guarding piece with its parts there and nobody at it at two looks HOLD ticks
 --              apart is done first now (ai-feat-donow `guard`), ASKS times at most; never under the alarm. The flag calls nobody from
