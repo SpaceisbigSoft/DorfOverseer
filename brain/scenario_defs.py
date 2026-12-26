@@ -287,7 +287,8 @@ class Track:
             if r.get("reach") is True:
                 self.step("in_reach", t, id=i)
             if r.get("by_water") is False:
-                self.swum[i] = t
+                at = r.get("by_water_at")             # (0.116e) when that look began: an old answer given again is no new one
+                self.swum[i] = at if isinstance(at, int) and at <= t else t
             how = ("dead" if r.get("dead") is True else None if r.get("citizen") is True
                    else "left" if r.get("active") is False else "held" if r.get("held") is True else None)
             if how is None and self.rule["kind"] == "vampire" and r.get("held") is True:

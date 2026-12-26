@@ -499,8 +499,9 @@ local function walk_breakables(p, read, only)
     for _, b in ipairs(breakables(p.z1, p.z2)) do
         if not p.own[okey(b.x, b.y, b.z)] and (not only or only[okey(b.x // 16, b.y // 16, b.z)]) then
             local t = read(b.x, b.y, b.z)
-            if t and not t.cave and touches(read, b.x, b.y, b.z, t, p.own) then
-                p.contacts[#p.contacts + 1] = {x = b.x, y = b.y, z = b.z, kind = b.type:lower()}
+            local how = t and not t.cave and touches(read, b.x, b.y, b.z, t, p.own)
+            if how then
+                p.contacts[#p.contacts + 1] = {x = b.x, y = b.y, z = b.z, kind = b.type:lower(), air = how == 'air' or nil}
             end
         end
     end
@@ -666,6 +667,8 @@ function verdict(d)
     out.complete = not S.done.cut and not S.done.unread
     if S.done.watch and next(S.done.watch.unread) then       -- (r4) a block that changed since, not read whole yet
         out.complete, out.why = false, 'a tile dug since the last survey could not be read'
+    elseif S.done.watch and S.done.watch.error then          -- (0.116e) the last look broke off
+        out.complete, out.why = false, 'what was dug since the last survey could not be looked at: ' .. S.done.watch.error
     end
     -- (0.115) kept while a shaft stood open: a way opened since is not on it, so once the shaft is shut it can't say "shut"
     if S.done.kept then

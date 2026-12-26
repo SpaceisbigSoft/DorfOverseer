@@ -66,15 +66,16 @@ function swims(u)
         and not GAME.flag(u, 'CANNOT_BREATHE_AIR') and not GAME.flag(u, 'IMMOBILE_LAND')
 end
 
--- {spot = the shore found, whole = the water was followed to its end, inside = the tiles of it}
+-- {spot = the shore found, whole = the water was followed to its end, inside = the tiles of it, near = {[walk area met] = a tile}}
 function follow(pos, groups)
-    local seen, q, head, whole, inside = {}, {}, 1, true, {}
+    local seen, q, head, whole, inside, near = {}, {}, 1, true, {}, {}
     local function at(x, y, z)
         local k = (z * 4096 + y) * 4096 + x
         if seen[k] then return nil end
         seen[k] = true
         local g = GAME.group(x, y, z)
         if g and groups[g] then return {x = x, y = y, z = z} end
+        if g and g ~= 0 and not near[g] then near[g] = {x, y, z} end
         local t = GAME.tile(x, y, z)
         if t and t.wet and t.shape ~= 'WALL' and not slit(t) and not t.shut then q[#q + 1], inside[k] = {x, y, z, t}, true end
     end
@@ -94,7 +95,7 @@ function follow(pos, groups)
         hit = up and at(x, y, z + 1) or OPEN_BELOW[t.shape] and not t.floored and at(x, y, z - 1)
         if hit then return {spot = hit} end
     end
-    return {whole = whole, inside = inside}
+    return {whole = whole, inside = inside, near = near}
 end
 
 function lands(u, groups)
@@ -106,7 +107,10 @@ function lands(u, groups)
         local now, r = GAME.now(), SEEN[u.id]
         local fresh = r and now >= r.at and now - r.at < (r.spot and KEEP or KEEP_NONE)
         if fresh and r.spot then fresh = groups[GAME.group(r.spot.x, r.spot.y, r.spot.z)] == true
-        elseif fresh then fresh = r.inside[(p.z * 4096 + p.y) * 4096 + p.x] == true end
+        elseif fresh then
+            fresh = r.inside[(p.z * 4096 + p.y) * 4096 + p.x] == true
+            for _, s in pairs(r.near) do fresh = fresh and not groups[GAME.group(s[1], s[2], s[3])] end      -- (0.116e) a dwarf on a shore none stood on then
+        end
         if not fresh then
             r = follow(p, groups)
             r.at = now

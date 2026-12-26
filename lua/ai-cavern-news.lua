@@ -159,6 +159,11 @@ function ready(S, p, was, t)
     end
 end
 
+-- (0.116e) the blocks walked in this look are to be walked again: a tile of them was not read, or the look broke off
+local function again(W)
+    for _, b in ipairs(W.seen or {}) do b[4], b.none, W.unread[bkey(b[1], b[2], b[3])] = false, nil, true end
+end
+
 local function look_now(d, S, t)
     local D, W = S.done, S.done.watch
     local Y = WAYS()
@@ -187,6 +192,7 @@ local function look_now(d, S, t)
         end
     end)
     local t0, block, finish, seen = os.clock(), nil, nil, {}
+    W.seen = seen
     local function one(b)
         if b.none then return end
         W.looks = W.looks + 1
@@ -198,10 +204,11 @@ local function look_now(d, S, t)
         end
         W.walked = W.walked + 1
         if not block then block, finish = Y.part(d, S, groups) end
+        seen[#seen + 1] = b
         local whole, none = block(b[1], b[2], b[3])
         b.none = none                                    -- (DF gives no cavern to it or a block beside it, ever)
         b[4], b.rock = whole and mark_of(b), rock_of(b)
-        seen[#seen + 1], W.unread[bkey(b[1], b[2], b[3])] = b, not whole or nil
+        W.unread[bkey(b[1], b[2], b[3])] = not whole or nil
     end
     local function over() return os.clock() - t0 >= LOOK_S end
     local function dues()                                -- a tunnel just seen is followed at once
@@ -223,7 +230,7 @@ local function look_now(d, S, t)
     if finish then
         local n, whole = finish()
         found = found + n
-        for _, b in ipairs(whole and {} or seen) do b[4], W.unread[bkey(b[1], b[2], b[3])] = false, true end
+        if not whole then again(W) end
     end
     if found > 0 then
         W.found = W.found + found
@@ -242,6 +249,8 @@ function look(d, S, t)
         W.tick = t
         local ok, err = pcall(look_now, d, S, t)
         W.error = not ok and tostring(err):sub(1, 120) or nil
+        if not ok then again(W) end
+        W.seen = nil
     end
     return S.sign ~= nil and t - (S.done.ended or S.done.at) >= (S.hold or HOLD)
 end
