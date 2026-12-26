@@ -151,10 +151,10 @@ function strangers_out(d, list)
     local own, doors = {}, {}
     for _, u in ipairs(list) do own[u.id] = true end
     for key, v in pairs(d.vaults) do
-        if v.phase ~= 'dig' and GAME.shape(v.door.x, v.door.y, v.z) == 'WALL' then doors[('%d,%d,%d'):format(v.x, v.y, v.z)] = v end
+        if v.phase ~= 'dig' and GAME.shape(v.door.x, v.door.y, v.z) == 'WALL' then doors[tile_no(v)] = v end
     end
     for _, u in ipairs(next(doors) and df.global.world.units.active or {}) do
-        local v = not own[u.id] and doors[('%d,%d,%d'):format(u.pos.x, u.pos.y, u.pos.z)]
+        local v = not own[u.id] and doors[tile_no(u.pos)]
         if v and not d.inside[tostring(u.id)] and not is(dfhack.units.isDead, u) and not changed(u) and not is(dfhack.units.isDanger, u) then
             local okv, vamp = pcall(GAME.lost_record, u, key_of(v))             -- (a walled vampire off our record, no citizen to DF: he stays)
             if not (okv and vamp) then

@@ -162,9 +162,10 @@ local function given_state()
     local ok, d = pcall(function() return U.site_get(GIVEN_KEY, {}) end)
     return ok and type(d) == 'table' and d or {}
 end
-local function given_lately(labor)
+local function given_lately(labor, d)            -- d: a given_state() already read
     local out, ok, t = {}, pcall(function() return U.abs_tick() end)
-    for id, at in pairs(ok and type(given_state()[labor]) == 'table' and given_state()[labor] or {}) do
+    d = d or given_state()
+    for id, at in pairs(ok and type(d[labor]) == 'table' and d[labor] or {}) do
         if tonumber(id) and tonumber(at) and t >= at and t - at < GIVEN_HOLD then out[tonumber(id)] = true end
     end
     return out
@@ -222,6 +223,15 @@ local function skill(u, id)
         if s.id == id then return s.rating end
     end
     return 0
+end
+
+-- all of them at once: {[skill] = rating}
+local function skills_of(u)
+    local soul, out = u.status.current_soul, {}
+    for _, s in ipairs(soul and soul.skills or {}) do
+        if out[s.id] == nil then out[s.id] = s.rating end
+    end
+    return out
 end
 
 local function best_other(u, id)
@@ -922,6 +932,7 @@ function skilled_off(limit)
     local out = {}
     local seen = {}
     local rec, kept = rec_member_ids(), kept_miner_ids()
+    local given, hands = given_state(), nil            -- (0.116) those who may be picked at all: read once, not for each labour
     for _, d in ipairs(list) do
         local okm, m = pcall(function() return df.work_detail_mode[d.flags.mode] end)
         if okm and m ~= 'EverybodyDoesThis' and m ~= 'NobodyDoesThis' then
@@ -932,11 +943,17 @@ function skilled_off(limit)
                     local tok = df.unit_labor[l]
                     local sk = enum(df.job_skill, skill_token_for(l))
                     local n = 0
-                    local lost = given_lately(tok)                    -- (0.115) as assign() leaves them out
                     if sk then
-                        for _, u in ipairs(report_citizens(true)) do
-                            if grown(u) and not in_squad(u) and not u.status.labors[l] and skill(u, sk) >= SKILLED
-                                    and not kept[u.id] and not rec[u.id] and not is_member(d, u.id) and not lost[u.id] then
+                        local lost = given_lately(tok, given)                    -- (0.115) as assign() leaves them out
+                        if not hands then
+                            hands = {}
+                            for _, u in ipairs(report_citizens(true)) do
+                                if grown(u) and not in_squad(u) and not kept[u.id] and not rec[u.id] then table.insert(hands, {u = u, sk = skills_of(u)}) end
+                            end
+                        end
+                        for _, h in ipairs(hands) do
+                            local u = h.u
+                            if (h.sk[sk] or 0) >= SKILLED and not lost[u.id] and not u.status.labors[l] and not is_member(d, u.id) then
                                 n = n + 1
                             end
                         end

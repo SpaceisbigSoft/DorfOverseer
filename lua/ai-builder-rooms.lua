@@ -299,23 +299,29 @@ local function free_floor(x, y, z, ground)
 end
 
 -- The nearest w x h of free floor 2..reach tiles from the box (never touching it).
+-- (0.116) Each tile asked once: it lies in up to w x h places.
 function feeder_rect(x1, y1, x2, y2, z, w, h, ground, reach)
+    local known = {}
+    local function is_free(x, y)
+        local k = x * 65536 + y
+        if known[k] == nil then known[k] = free_floor(x, y, z, ground) and true or false end
+        return known[k]
+    end
     for d = 2, reach or FEEDER_NEAR do
+        local a, b = x1 - d - w + 1, x2 + d
         for ry = y1 - d - h + 1, y2 + d do
-            for rx = x1 - d - w + 1, x2 + d do
-                -- the rect's distance from the box is exactly d (a ring at a time)
-                local gx = math.max(x1 - (rx + w - 1), rx - x2, 0)
-                local gy = math.max(y1 - (ry + h - 1), ry - y2, 0)
-                if math.max(gx, gy) == d then
-                    local ok = true
-                    for yy = ry, ry + h - 1 do
-                        for xx = rx, rx + w - 1 do
-                            if not free_floor(xx, yy, z, ground) then ok = false break end
-                        end
-                        if not ok then break end
+            -- the rect's distance from the box is exactly d (a ring at a time; (0.116) only the ring is gone over:
+            -- a row d off whole, the rows between by their two ends)
+            local gy = math.max(y1 - (ry + h - 1), ry - y2)
+            for rx = a, b, gy == d and 1 or b - a do
+                local ok = true
+                for yy = ry, ry + h - 1 do
+                    for xx = rx, rx + w - 1 do
+                        if not is_free(xx, yy) then ok = false break end
                     end
-                    if ok then return {x = rx, y = ry, z = z, w = w, h = h} end
+                    if not ok then break end
                 end
+                if ok then return {x = rx, y = ry, z = z, w = w, h = h} end
             end
         end
     end

@@ -342,29 +342,28 @@ function inside_rect(box, w, h, reach, known)
         return v
     end
     for d = 2, reach do
+        local a, b = box.x1 - d - w + 1, box.x2 + d
         for ry = box.y1 - d - h + 1, box.y2 + d do
-            for rx = box.x1 - d - w + 1, box.x2 + d do
-                local gx = math.max(box.x1 - (rx + w - 1), rx - box.x2, 0)
-                local gy = math.max(box.y1 - (ry + h - 1), ry - box.y2, 0)
-                if math.max(gx, gy) == d then
-                    local ok = true
+            -- (0.116) the ring alone, in the same order: a row d off whole, the rows between by their two ends
+            local gy = math.max(box.y1 - (ry + h - 1), ry - box.y2)
+            for rx = a, b, gy == d and 1 or b - a do
+                local ok = true
+                for yy = ry, ry + h - 1 do
+                    for xx = rx, rx + w - 1 do
+                        if not is_free(xx, yy) then ok = false break end
+                    end
+                    if not ok then break end
+                end
+                if ok and B.tile_taken then
                     for yy = ry, ry + h - 1 do
                         for xx = rx, rx + w - 1 do
-                            if not is_free(xx, yy) then ok = false break end
+                            local okt, taken = pcall(B.tile_taken, xx, yy, z)
+                            if okt and taken then ok = false break end
                         end
                         if not ok then break end
                     end
-                    if ok and B.tile_taken then
-                        for yy = ry, ry + h - 1 do
-                            for xx = rx, rx + w - 1 do
-                                local okt, taken = pcall(B.tile_taken, xx, yy, z)
-                                if okt and taken then ok = false break end
-                            end
-                            if not ok then break end
-                        end
-                    end
-                    if ok then return {x = rx, y = ry, z = z, w = w, h = h} end
                 end
+                if ok then return {x = rx, y = ry, z = z, w = w, h = h} end
             end
         end
     end

@@ -100,8 +100,8 @@ end
 function loom_groups()
     local out, n = {}, 0
     pcall(function()
-        for _, b in ipairs(df.global.world.buildings.all) do
-            if b:getType() == df.building_type.Workshop and b.type == df.workshop_type.Loom then
+        for _, b in ipairs(U.buildings_of(df.building_type.Workshop)) do
+            if b.type == df.workshop_type.Loom then
                 n = n + 1
                 for x = b.x1, b.x2 do
                     for y = b.y1, b.y2 do

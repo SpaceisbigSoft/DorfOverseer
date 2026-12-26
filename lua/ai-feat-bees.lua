@@ -54,9 +54,7 @@ end
 
 local function hives()
     local out = {}
-    for _, b in ipairs(df.global.world.buildings.all) do
-        if b:getType() == df.building_type.Hive then table.insert(out, b) end
-    end
+    for _, b in ipairs(U.buildings_of(df.building_type.Hive)) do table.insert(out, b) end
     return out
 end
 

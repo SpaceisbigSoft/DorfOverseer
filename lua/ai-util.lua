@@ -899,7 +899,13 @@ end
 
 -- The fort's buildings of one type (a df.building_type number), in the game's
 -- order: buildings.all walked, and each one's type asked, once a report.
+-- (0.116) Outside a report nothing is kept: only that type is gathered.
 function buildings_of(btype)
+    if not REPORT_CTX then
+        local out = {}
+        for _, b in ipairs(df.global.world.buildings.all) do if b:getType() == btype then out[#out + 1] = b end end
+        return out
+    end
     local by = report_memo('buildings_by_type', function()
         local t = {}
         for _, b in ipairs(df.global.world.buildings.all) do

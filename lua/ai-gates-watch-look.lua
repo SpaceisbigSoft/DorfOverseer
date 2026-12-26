@@ -40,6 +40,24 @@ UNATTENDED_REAL_S = U.BRAIN_AWAY_REAL_S or 180
 UNATTENDED_CLEAR = 2
 BRAIN_PING = BRAIN_PING or {}     -- {t = os.time() of the overseer's last status poll}: kept across a rescan
 
+-- (0.116, for ai-gates-watch bridge_watch) how many steps of his way to the bridge; nil: not over it. A way goes tile by tile: with d tiles left the next d - 1 are not on it
+function bridge_steps(u, b)
+    local ok, n = pcall(function()
+        local x1, x2, y1, y2, z, path = b.x1, b.x2, b.y1, b.y2, b.z, u.path
+        local px, py, pz = path.path.x, path.path.y, path.path.z
+        local i, n = 0, #px
+        while i < n and i < BRIDGE_PATH_STEPS do
+            local x, y = px[i], py[i]
+            local d = math.max(x1 - x, x - x2, y1 - y, y - y2, math.abs(pz[i] - z))
+            if d <= 0 then return i end
+            i = i + d
+        end
+        local p = path.dest
+        if p and p.z == z and p.x >= x1 and p.x <= x2 and p.y >= y1 and p.y <= y2 then return n > 0 and n or 9999 end
+    end)
+    return ok and n or nil
+end
+
 local function now_abs()
     local ok, t = pcall(U.abs_tick)
     return ok and t or nil

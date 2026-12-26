@@ -243,6 +243,7 @@ function babies_of(uid, list)
     return out
 end
 
+function tile_no(p) return (p.z * 4096 + p.y) * 4096 + p.x end
 local function at(u, p) return u.pos.x == p.x and u.pos.y == p.y and u.pos.z == p.z end
 
 -- --- the vault ------------------------------------------------------------------------
@@ -673,10 +674,19 @@ end
 -- one in the danger put on record, anyone else let out.
 local function strays(d, list, p, t)
     strangers_out(d, list)
+    local by                                 -- (0.116) who stands where, read once for all the vaults: {[tile_no] = {u, ...}}
     for key, v in pairs(d.vaults) do
         if v.phase ~= 'dig' then             -- ('bad' too: its wall stands all the same)
             if GAME.shape(v.door.x, v.door.y, v.z) == 'WALL' then
-                for _, u in ipairs(list) do
+                if not by then
+                    by = {}
+                    for _, u in ipairs(list) do
+                        local k = tile_no(u.pos)
+                        by[k] = by[k] or {}
+                        table.insert(by[k], u)
+                    end
+                end
+                for _, u in ipairs(by[tile_no(v)] or {}) do
                     if at(u, v) and not d.inside[tostring(u.id)] then
                         local kept
                         for _, r in pairs(d.inside) do

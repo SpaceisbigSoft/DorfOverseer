@@ -281,9 +281,6 @@ function bridge_watch(b)
     local x1, x2, y1, y2, z = b.x1, b.x2, b.y1, b.y2, b.z
     local reach = IMMINENT or 12
     local wide = math.max(reach, WIDE or reach)
-    local function on(x, y, zz)
-        return zz == z and x >= x1 and x <= x2 and y >= y1 and y <= y2
-    end
     -- (fix3) each of a unit's reads on its own: a danger or invader is never
     -- own and never can't-tell (an enemy whose isDead or isCitizen can't be
     -- read still counts as the enemy); can't-tell is only a unit read standing
@@ -305,7 +302,9 @@ function bridge_watch(b)
                 if okx and foe then w.coming = true end
             end
             local close_by = okp and dz <= 3 and d <= reach
-            if close_by or okp and dz <= BRIDGE_PATH_STEPS and d <= BRIDGE_PATH_STEPS then
+            -- (0.116) farther off he counts only by his way over it: that first, who he is after
+            local steps = not close_by and okp and dz <= BRIDGE_PATH_STEPS and d <= BRIDGE_PATH_STEPS and bridge_steps(u, b)
+            if close_by or steps then
                 local okdead, dead = pcall(function() return dfhack.units.isDead(u) end)
                 if not (okdead and dead) then
                     local okd, danger = pcall(function() return dfhack.units.isDanger(u) end)
@@ -315,16 +314,8 @@ function bridge_watch(b)
                     local okv, same_civ = pcall(function() return civ ~= nil and u.civ_id == civ end)
                     local own = (okc and citizen == true) or (okv and same_civ == true)
                     local function crosses()
-                        local okx, steps = pcall(function()        -- (how many steps to the bridge; nil: not over it)
-                            local path = u.path
-                            local px, py, pz = path.path.x, path.path.y, path.path.z
-                            for i = 0, math.min(#px, BRIDGE_PATH_STEPS) - 1 do
-                                if on(px[i], py[i], pz[i]) then return i end
-                            end
-                            local dst = path.dest
-                            if dst and on(dst.x, dst.y, dst.z) then return #px > 0 and #px or 9999 end
-                        end)
-                        return okx and steps ~= nil and not no_headway(b, u, steps)
+                        steps = steps or bridge_steps(u, b)
+                        return steps and not no_headway(b, u, steps)
                     end
                     if hostile then
                         -- one of the fort's own turned dangerous (a were) is neither own nor the enemy, as before
