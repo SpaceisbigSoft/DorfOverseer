@@ -125,10 +125,11 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # war_drill_on, war_drill_workers, war_drill_workers_keep
 # (0.110.0, merge_up) added: picks_by_hands_on, paper_plants_plenty, upgrade_ask_again_on, type_work_on,
 # type_beds_spare, type_fuel_on, type_metal_fuel_keep, type_charcoal_logs, type_charcoal_keep
-DUMP_6298B4A = "cbd2ceeec247bfbfcb5a0c3f2a713cabe4afed25a4ddb253cf04d57835c03495"   # (0.106: animal sizes on the game's scale)
-KEYS_6298B4A = "4ed9a892bcfc52c78e55e6b109209b3b514821103816ced2f33ab553b81b17ec"
+# (0.110.0, merge_up) added: farm_first_on; changed: g9_all_closed_hold_s
+DUMP_6298B4A = "8d24b2aa758b9d7e7b6c6b98bbd28b79b2daf20d21b32d937bb7fd8e5b976119"   # (0.106: animal sizes on the game's scale)
+KEYS_6298B4A = "c00f508fb8fcc3070287c08435e29a623fa05c7eb563c035ac702b17e709b5b5"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
-COUNT_6298B4A = 1472
+COUNT_6298B4A = 1473
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 
