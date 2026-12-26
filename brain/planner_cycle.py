@@ -9,7 +9,7 @@ import crisis
 import steer_guard
 from planner_core import (PLANNER_CONFIG, TICKS_PER_DAY, TICKS_PER_YEAR, _holding_off, _lever_state, _traits,
                           _weapon_gaps, abs_tick, game_day, great_present, held_off_threats,
-                          reachable_threats, steer_protected, update_idle)  # noqa: F401
+                          reachable_threats, steer_protected, update_idle, watch_since)  # noqa: F401
 from digest import (_d, _l, normalize)  # noqa: F401
 from planner_construct import (note_construct_cycle)  # noqa: F401
 from planner_food import (note_food)  # noqa: F401
@@ -52,6 +52,10 @@ def note_gate_lever(s: dict, memory: Memory) -> None:
     opens = {k: v for k, v in _d(memory.gate_open_state).items()
              if k in {str(g["id"]) for g in levers} and isinstance(v, int)}
     closed = None
+    asked = getattr(memory, "gate_pull_asked", None)
+    if (isinstance(asked, int) and 0 <= abs_tick(s) - asked < GATE_PULL_SEEN_DAYS * TICKS_PER_DAY
+            and any(g.get("pending") and g.get("linked") and g["id"] not in watched for g in levers)):
+        memory.gate_pull_asked = abs_tick(s)      # (0.118) its pull still waits for a dwarf: the days count from the pull
     for g in levers:
         st = _lever_state(g)
         if st is None or not g.get("linked") or g["id"] in watched:
@@ -318,8 +322,9 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
                     # It was running and now it's off: someone chose that. Respect it.
                     memory.tools_player_disabled.append(name)
                     notes.append(f"{name} was switched off; the AI will leave it off")
-            # an asked switch-off is settled by this report (off: the AI's; on: it didn't happen)
-            memory.tool_off_asked = {k: t for k, t in off_asked.items() if not isinstance(s["tools"].get(k), bool)
+            # an asked switch-off is settled by a report that says off (the AI's), or after a day: (0.118) one that
+            # still says on may be from before it, and the switch-off was then booked as the player's, for good
+            memory.tool_off_asked = {k: t for k, t in off_asked.items() if s["tools"].get(k) is not False
                                      and 0 <= now - t < ASKED_TICKS}
 
     _step(tools_seen)
@@ -373,6 +378,10 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
                 # when the twin is done (a twin that stands still is the stuck one)
                 if cfg.get("order_twin_on", True) and twin_ahead(s.get("orders"), o):
                     w["since"] = now
+                # (0.118) the alarm's days count within the days it has stood still, once: 15 days of them
+                # were kept after its days began anew (the eighth game: 118 of 255 such orders), so a stuck one stood longer
+                if isinstance(w.get("paused"), int):
+                    w["paused"] = min(w["paused"], max(0, now - watch_since(w)))
             for k in [k for k in memory.order_watch if k not in seen]:
                 del memory.order_watch[k]
 

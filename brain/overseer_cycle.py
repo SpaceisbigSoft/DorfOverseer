@@ -14,7 +14,8 @@ from bridge import Bridge, BridgeError  # noqa: F401  (Bridge: the annotations)
 from dfhack import DFHackError
 from planner import NEEDS_YOU, PLANNER_CONFIG, abs_tick, effective_config, note_tantrums, select
 from planner_guards import guard_fail, guard_lines, guard_ok
-from planner_core import limit_exempt
+from planner_core import EMERGENCY, limit_exempt
+from util import lock_held
 from planner_tantrums import fight_journal, note_tantrum_book
 from planner_society import note_heists
 from planner_shaft_guard import remember_shaft_beasts   # (item16) the shaft guard's great beasts remembered
@@ -150,6 +151,7 @@ def _outcomes_step(state: dict, memory, key: str) -> None:
             journal({"kind": "calibration", "fort": key, "date": state["date"], **back})
 
 
+REVIEW_WAITED: dict = {}     # (0.118) fort key -> its last daily cycle put the strategist off for danger's answers
 MODE_READ: dict = {}     # (0.107.4) fort key -> the mode its settings last said
 
 
@@ -184,8 +186,15 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         _f = _d(state.get("fort"))
         refused = pin.refusal(_f.get("world"), _f.get("site_id"),
                               df_path=_d(getattr(bridge, "version", None)).get("df_path"))   # (K17)
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         refused = None
+        if os.environ.get("DFAI_PIN"):     # (0.118) can't tell is not "the pinned fort": nothing is done on it (as check_pin)
+            _ov.PIN_SEEN["checked"], _ov.PIN_SEEN["refused"] = False, None
+            why_ = f"Pinned: couldn't check which fort is loaded ({type(e).__name__}: {str(e)[:120]}); not acting on it."
+            if why_ not in _ov.WARNED:
+                _ov.WARNED.add(why_)
+                say(why_)
+            return
     _ov.PIN_SEEN["checked"], _ov.PIN_SEEN["refused"] = True, refused
     if refused:
         if refused not in _ov.WARNED:
@@ -273,7 +282,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         note_perf(state, key)
         _ov.LAST_FORT.update(key=key, date=state.get("date"),     # (r5 p2) for the main loop's meeting lines
                              acting=autopilot and controls.get("halted") is not True)    # (0.109) the ruler's calls
-        events = bridge.events()
+        # (0.118) a dry run watching beside the autopilot leaves it the events: reading them empties the game's list
+        events = [] if not autopilot and lock_held(_ov.LOG_DIR) else bridge.events()
         # (r5 p2) a ghost laid to rest is no death, whatever shape DF told it in:
         # a death told again (also after DF restarted: the memory keeps who was
         # told dead), of a ghost, or beside "put to rest"; the announcement is
@@ -424,7 +434,12 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                 say(f"Season: no scripted choice ({type(e).__name__}: {e})")
         # (0.107.4) not between the days: the plan waits for the strategist's answer (minutes),
         # and only danger's answers go then; the day's own cycle asks it
-        if backend is not None and not fallen_now and not state.get("urgent_pace"):
+        # (0.118) nor before an answer to danger that is ready now: it goes first, and the next cycle asks (one wait at most)
+        first_ = bool(backend is not None and not REVIEW_WAITED.get(key)
+                      and any(p.priority <= 0 and p.rule in EMERGENCY for p in proposals))
+        if backend is not None and not state.get("urgent_pace"):
+            REVIEW_WAITED[key] = first_
+        if backend is not None and not fallen_now and not state.get("urgent_pace") and not first_:
             def _review():
                 outcome = maybe_review(state, memory, bank, backend, bridge.version or {}, notes, proposals=proposals)
                 for line in outcome.say:
@@ -469,7 +484,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         # (0.105.48, K6) select() guards each proposal itself; failing whole, the
         # responses to danger still go (the limits' exempt rules), the rest wait
         allowed, held = cycle_step(memory, state, "select", lambda: select(proposals, state, memory, cfg)) or (
-            [p for p in proposals if limit_exempt(p.rule)],
+            __import__("actuator_claims").urgent_alone(proposals),
             [f"{p.rule}: the limits' check failed this cycle; it waits" for p in proposals if not limit_exempt(p.rule)])
         allowed, held = never_step(allowed, held, state, memory, key, say, journal)   # (F2d) the last line before dispatch
         if cfg.get("sixpage_on", True):      # what was held back and why, for logs/thinking.json (the six-fort page)
@@ -478,7 +493,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         halted = controls.get("halted") is True
         decisions = _d(controls.get("decisions"))
         settings = _d(state["settings"])
-        mode = settings.get("mode") if settings.get("mode") in MODES else "autopilot"
+        # (0.118) none said (no section, or an empty one): the mode last read stands, as for a failed one below
+        mode = settings.get("mode") if settings.get("mode") in MODES else MODE_READ.get(key, "autopilot")
         unread = False
         if settings_failed:
             # (0.107.4) the settings didn't come this time: the mode last read stands (the empty

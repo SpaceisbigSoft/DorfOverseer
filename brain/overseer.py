@@ -214,6 +214,13 @@ def load(key: str, bridge=None, prefer_logs: bool = False, state: dict | None = 
             and c.get("folder") == folder      # (r1g9) another save's folder (a test copy) is another fort's
             and 0 <= now - c["tick"] <= MEMORY_REREAD_GAP):
         c["tick"] = now
+        due = getattr(c["memory"], "_ledger_due", None)
+        led = state.get("ledger")
+        if due is not None and isinstance(led, dict) and "error" not in led:
+            # (0.118) unread when the memory was: read back now, but for what the AI has changed since
+            c["memory"]._ledger_due = None
+            have = ledger.snapshot(c["memory"])
+            ledger.apply(c["memory"], {k: v for k, v in led.items() if have.get(k) == due.get(k)})
         return c["memory"], c["bank"]
     memory, bank = memstore.load(key, bridge, prefer_logs)
     if state is not None:
@@ -227,6 +234,8 @@ def load(key: str, bridge=None, prefer_logs: bool = False, state: dict | None = 
     # (0.104.0) what the AI must not forget, as saved with this very game
     if state is not None and ledger.apply(memory, state.get("ledger")):
         say("Ledger: the alert, gate, memorials, petitions and the like read back as saved with the game")
+    if state is not None and "error" in _d(state.get("ledger")):
+        memory._ledger_due = ledger.snapshot(memory)
     # (0.104.45) not kept when the save couldn't be read: one timeout at 08:36
     # was kept for good, so nothing reached the save for the rest of the night
     if now is not None and not (getattr(memory, "_texts", None) or {}).get("save_unread"):
@@ -280,8 +289,8 @@ def write_ledger(bridge, state: dict, memory: Memory, defer: bool = False) -> No
     game holds (a bridge from before 0.104.0 has none: nothing written).
     (0.105.40) defer: sent with the cycle's next call (the end of the cycle)."""
     held = state.get("ledger") if isinstance(state, dict) else None
-    if not isinstance(held, dict) or "error" in held:
-        return
+    if not isinstance(held, dict) or "error" in held or "ledger" in _d(state.get("_errors")):
+        return              # (0.118) normalize made a failed section {}: not known is not empty
     snap = ledger.snapshot(memory)
     if ledger.same(snap, held):
         return

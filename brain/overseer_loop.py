@@ -162,7 +162,7 @@ def _run(args) -> int:
             if bridge is None:
                 bridge = Bridge()
                 info = bridge.handshake()
-                bridge.join_events = True       # (0.111) this one's reports bring the events along
+                bridge.join_events = bool(args.autopilot)       # (0.111) its reports bring the events along; (0.118) not a dry run's
                 say(f"Connected: bridge {info['bridge_version']}, DFHack {info['dfhack_version']}")
             if args.once:
                 one_cycle(bridge, args.autopilot, backend)

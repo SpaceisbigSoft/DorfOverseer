@@ -317,7 +317,8 @@ def order_feasible(recipe, s: dict, action: dict | None = None, cfg: dict = PLAN
                     return miss          # (0.107.4) here, so its bench and its worker are still looked at
     shop = n["shop"]
     b = _d(s.get("buildings"))
-    known = b.get("workshops") is not None or b.get("furnaces") is not None
+    known = ((b.get("workshops") is not None or b.get("furnaces") is not None)
+             and "buildings" not in _d(s.get("_errors")))         # (0.118) unread is not "no workshop"
     if shop and known:
         if not _has_shop(b, shop):
             return {"ok": False, "missing": "workshop", "what": f"no {shop} workshop"}
