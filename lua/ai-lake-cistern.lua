@@ -419,6 +419,7 @@ function bld(x, y, z)
     pcall(function() r.closed = b.gate_flags.closed end)
     pcall(function() r.closing = b.gate_flags.closing == true end)
     pcall(function() r.opening = b.gate_flags.opening == true end)
+    r.unread = r.type == 'Floodgate' and r.opening == nil or nil      -- (closed, and perhaps on its way open)
     return r
 end
 
@@ -619,7 +620,7 @@ local function watch_tick()
         local p = d.plan
         local g, unread
         if p then g, unread = gate_of(p) end
-        if unread or g and not g.type then error('its gate could not be read') end      -- (it may stand open: looked at again)
+        if unread or g and (g.unread or not g.type) then error('its gate could not be read') end      -- (it may stand open: looked at again)
         if not (g and g.type == 'Floodgate') or (g.closed and not g.opening) or not (d.stage == 'tunnel' or AFTER[d.stage] or d.after) then
             over = true return
         end

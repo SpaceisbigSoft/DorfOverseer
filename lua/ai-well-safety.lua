@@ -861,7 +861,7 @@ local function tick()
             if type(B.watch_projects_save) == 'function' then B.watch_projects_save(STATE, data) else B.save_projects(data) end
         end
         feet('watch', data)
-        if r.wells == 0 and not feet('active') then STATE.on = false end
+        if r.wells == 0 and not feet('active') and not STATE.unsaved then STATE.on = false end
     end, 'well_digs')
     STATE.error = (not ok) and tostring(err):sub(1, 160) or nil
     if STATE.on then STATE.timer = dfhack.timeout(WATCH_TICKS, 'ticks', tick) end

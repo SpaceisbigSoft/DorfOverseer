@@ -61,9 +61,10 @@ function site(G, pos, inside)
     return best
 end
 
--- Our own order? By its id; one kept without it (the save failed just then): any construction there.
+-- Our own order? By its id. r.asked: ordered (the tile was free just before), its id not known or not saved yet: a
+-- construction there is ours. Neither: we ordered nothing here, what stands is somebody else's.
 local function mine(r, b)
-    return b ~= nil and b:getType() == df.building_type.Construction and (not r.bid or b.id == r.bid)
+    return b ~= nil and b:getType() == df.building_type.Construction and (r.bid and b.id == r.bid or not r.bid and r.asked == true)
 end
 
 local function there(r) return dfhack.buildings.findAtTile(xyz2pos(r.x, r.y, r.at)) end
@@ -71,12 +72,12 @@ local function there(r) return dfhack.buildings.findAtTile(xyz2pos(r.x, r.y, r.a
 local function lay(r)
     local B = reqscript('ai-builder')
     local text = r.at == r.g and 'Cu' or r.at == r.z and 'Cd' or 'Cx'
-    r.bid = nil
+    r.bid, r.asked = nil, true
     local ok, st = pcall(B.quickfort_apply, 'build', {{x = 0, y = 0, text = text}}, r.at, r.x, r.y)
-    if not (ok and B.stat(st, 'build_designated') >= 1) then return false end
+    if not (ok and B.stat(st, 'build_designated') >= 1) then r.asked = nil return false end
     r.begun = math.max(r.begun or 0, r.at - r.g + 1)
     local okb, b = pcall(there, r)
-    if okb and mine(r, b) then r.bid = b.id end
+    if okb and mine(r, b) then r.bid, r.asked = b.id, nil end
     return true
 end
 
@@ -99,6 +100,7 @@ end
 
 -- What a stair under way needs now: 'over' (why), 'wait', 'back' (why) or 'lay'. r.at: the lowest step that does not stand.
 function due(G, r, vis, now, halted)
+    if r.stopped then return 'over', 'stopped' end
     local oku, u = pcall(df.unit.find, r.unit)
     if not oku or not u or u.flags1.inactive or dfhack.units.isDead(u) then return 'over', 'gone' end
     local home = G.fort_interior()
@@ -116,7 +118,7 @@ function due(G, r, vis, now, halted)
     if at > r.z then r.at, r.held = r.z, nil return 'wait' end      -- all built: he has only to walk, nothing to hold back
     if at ~= r.at then
         if at < r.at and not take_back(r) then return 'back', 'gap' end      -- a lower step is gone: that one first
-        r.at, r.bid = at, nil
+        r.at, r.bid, r.asked = at, nil, nil
     end
     if not vis then return 'back', 'unread' end
     if G.fell_danger(vis, r, now - r.tick) then return 'back', 'enemy' end
@@ -155,11 +157,12 @@ function look()
             -- another column beside him, by the same deadline
             local oks, s = pcall(function() return site(G, df.unit.find(r.unit).pos, G.fort_interior().group) end)
             if oks and s then
-                r.x, r.y, r.g, r.z, r.at, r.bid, r.begun = s.x, s.y, s.g, s.z, s.g, nil, nil
-                what = 'lay'
+                r.x, r.y, r.g, r.z, r.at, r.bid, r.asked, r.begun = s.x, s.y, s.g, s.z, s.g, nil, nil, nil
+                what = 'moved'                  -- (ordered at the next look, once the dangers there are judged)
             end
         end
         if what == 'over' and take_back(r) then
+            if why == 'stopped' then goto next_stair end         -- (counted and told when it was stopped)
             if why == 'down' then d.done = d.done + 1 else d.given_up = d.given_up + 1 end
             table.insert(say, {'tree_stair_over', ('the stair beside the tree at %d,%d,%d: %s %s, %d of %d step(s) begun'):format(
                 r.x, r.y, r.g, r.name or 'the dwarf', ENDED[why] or 'is still up there: given up', r.begun or 0, r.z - r.g + 1), {unit_id = r.unit}})
@@ -172,11 +175,12 @@ function look()
                     end
                 end
             elseif what == 'lay' then
-                r.held = nil
+                r.held, r.bid, r.asked = nil, nil, true
                 table.insert(lays, r)
             end
             table.insert(kept, r)
         end
+        ::next_stair::
     end
     d.list = kept
     -- kept in the save first: a step ordered that the save doesn't know would not be found again to take back
@@ -202,9 +206,20 @@ function stop(dry)
     local n = #d.list
     if n == 0 then return {ok = false, rejected = true, nothing_to_do = true, error = 'no stair is being built'} end
     if dry then return {ok = true, dry_run = true, stopped = n} end
-    for _, r in ipairs(d.list) do take_back(r) end
-    d.list, d.given_up = {}, d.given_up + n
-    U.site_put(KEY, d)
+    -- (an order that can't be taken back yet stays in the book, to be taken back and nothing else)
+    local left = {}
+    for _, r in ipairs(d.list) do
+        if not r.stopped then d.given_up = d.given_up + 1 end
+        if not take_back(r) then r.stopped = true; table.insert(left, r) end
+    end
+    d.list = left
+    if not U.site_put(KEY, d) then
+        return {ok = false, rejected = true, waiting = true, error = 'that the stairs are stopped could not be kept in the save'}
+    end
+    if #left > 0 then
+        watch()
+        return {ok = false, rejected = true, waiting = true, stopped = n - #left, error = #left .. ' order(s) could not be taken back yet: tried again'}
+    end
     return {ok = true, stopped = n}
 end
 
@@ -216,7 +231,10 @@ function build(a)
     local d = book()
     for _, r in ipairs(d.list) do
         if r.unit == c.id then
-            if a.dry_run ~= true then watch() end
+            if a.dry_run ~= true then
+                if r.stopped then r.stopped = nil; U.site_put(KEY, d) end
+                watch()
+            end
             return {ok = true, already = true, dry_run = a.dry_run == true or nil, x = r.x, y = r.y, z = r.g, up = r.z - r.g}
         end
     end
@@ -228,7 +246,7 @@ function build(a)
                 error = 'no open column beside them down to ground the builders can walk to'}
     end
     if a.dry_run == true then return {ok = true, dry_run = true, x = s.x, y = s.y, z = s.g, up = s.z - s.g} end
-    local r = {unit = c.id, name = U.name_of(c.u, dfhack.df2utf), x = s.x, y = s.y, g = s.g, z = s.z, at = s.g, tick = U.abs_tick()}
+    local r = {unit = c.id, name = U.name_of(c.u, dfhack.df2utf), x = s.x, y = s.y, g = s.g, z = s.z, at = s.g, tick = U.abs_tick(), asked = true}
     table.insert(d.list, r)
     if not U.site_put(KEY, d) then
         return {ok = false, rejected = true, waiting = true, error = 'the stair could not be kept in the save: not begun'}
