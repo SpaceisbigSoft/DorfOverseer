@@ -63,14 +63,25 @@ def carry_rule(s, ctx, proposals, notes) -> None:
     if not cfg.get("carry_first_on", True) or cfg.get("orders_donow_on") is False or s.get("civ_alert") is not False:
         return
     meals = _d(_d(c.get("shop")).get("meals"))
-    if cfg.get("carry_shops_on", True) and _n(meals.get("held")) < min(MEAL_PLACES, _n(meals.get("waiting"))):
+    others, said = [], []
+    _others(cfg, c, others, said)
+    if cfg.get("carry_shops_on", True) and _n(meals.get("held")) < min(MEAL_PLACES, _n(meals.get("waiting"))) \
+            and not (meals.get("last") is True and others):
         # (0.116) before cups and instruments: DF hauls a meal like any other thing, and it rots in the kitchen after 16 days.
+        # (0.116e) turn about with the others while those wait: DF makes an untaken haul job anew every day, unmarked, and the
+        # meals nobody came for were asked for each time, a hospital's plaster never.
         # Two at a time: with a third waiting, the same two were asked for at every look and nothing else ever was
         proposals.append(Proposal("carry_first", {"type": "carry_first", "meals": True},
                                   f"{_n(meals.get('waiting'))} stack(s) of cooked meals have lain in the kitchen for two days "
                                   "and nobody carries them to a stockpile (they rot there): before other work", 4))
         return
-    goods = promised(s, HOSPITAL_GOODS + ("goblets", "instruments")) or {}
+    proposals += others
+    notes += said
+
+
+def _others(cfg: dict, c: dict, proposals: list, notes: list) -> None:
+    """What was promised to a hospital, tavern, temple or display, and the workshops' goods."""
+    goods = promised({"carry": c}, HOSPITAL_GOODS + ("goblets", "instruments")) or {}
     if _shops(cfg, c, goods, proposals, notes):
         return
     n, show, held = sum(goods.values()), _n(c.get("show")), _n(c.get("held"))

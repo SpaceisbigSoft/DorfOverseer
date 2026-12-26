@@ -34,6 +34,7 @@ HOSPITAL = {'powder', 'thread', 'cloth', 'splints', 'crutches', 'soap', 'buckets
 ASKED = ASKED or {}         -- job id -> {n = times asked for, at = when last begun}, since the script was loaded
 AWAY = AWAY or {ids = {}}   -- job id -> true: those the last call at `at` had to leave out
 AWAY_MEALS = AWAY_MEALS or {ids = {}}   -- the same of the meals' call, by the meal's item id (its job gets a new number every day)
+LAST_MEALS = LAST_MEALS or false        -- (0.116e) the last call was the meals' (the others' turn comes before their next)
 LAIN = LAIN or {}           -- a meal's item id -> {from, last}: looks at which it waited in a workshop (its job is made anew every 1,000 ticks)
 SEEN = SEEN or {}           -- job id -> {item, x, y, z, mark}
 TALLY = TALLY or {tried = 0, came = 0, gone = 0, plain = 0, plain_came = 0}
@@ -66,7 +67,7 @@ end
 -- another save's job numbers mean nothing here (ai-feat-built, on_load and on_unload)
 function forget()
     ASKED, SEEN, TALLY = {}, {}, {tried = 0, came = 0, gone = 0, plain = 0, plain_came = 0}
-    AWAY, AWAY_MEALS, LAIN = {ids = {}}, {ids = {}}, {}
+    AWAY, AWAY_MEALS, LAIN, LAST_MEALS = {ids = {}}, {ids = {}}, {}, false
 end
 
 -- {{j, id, what, item, x, y, z}}: every such job, taken ones with `taken`
@@ -167,7 +168,7 @@ function report()
     local list, t = jobs(), U.abs_tick()
     follow(list)
     lie(list, t)
-    local out = {waiting = 0, by = {}, show = 0, held = 0, fresh_show = 0, away = 0, shop = {waiting = 0, held = 0, meals = {waiting = 0, held = 0}}}
+    local out = {waiting = 0, by = {}, show = 0, held = 0, fresh_show = 0, away = 0, shop = {waiting = 0, held = 0, meals = {waiting = 0, held = 0, last = LAST_MEALS or nil}}}
     local function fresh(a) return a.at and t >= a.at and t - a.at < HOLD_DAYS * DAY and a.ids or {} end
     local away, away_meals = fresh(AWAY), fresh(AWAY_MEALS)
     for _, r in ipairs(list) do
@@ -218,6 +219,7 @@ function carry_first(a)
         end
     end
     if not a.dry_run then      -- (the meals' call looks at no others)
+        LAST_MEALS = a.meals == true
         if a.meals == true then AWAY_MEALS = {at = t, ids = away_meals} else AWAY = {at = t, ids = away} end
     end
     if #list == 0 then return {ok = false, rejected = true, error = 'nothing within reach waits to be carried to a location or a display'} end

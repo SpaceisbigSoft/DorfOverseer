@@ -46,6 +46,11 @@ def on(cfg) -> bool:
     return _d(cfg).get("type_first_on") is True
 
 
+def _rooms(cfg: dict):
+    """(0.116e) A start's first plan has its config from before this file was read: the number was missing there."""
+    return cfg.get("type_first_rooms", CONFIG["type_first_rooms"])
+
+
 def own(traits: dict, cfg: dict) -> tuple | None:
     """The row of OWN whose slider leans the furthest, None under the line."""
     rows = [(sign * _slider(traits, k), k, kind, shops) for k, sign, kind, shops in OWN]
@@ -56,7 +61,7 @@ def own(traits: dict, cfg: dict) -> tuple | None:
 def ready(s: dict, traits: dict, cfg: dict, memory, slider: str, sign: int = 1) -> bool:
     """A young fort of this type that has what it needs to live: what waits for a grown fort may begin."""
     from planner_growth import first_basics
-    return on(cfg) and sign * _slider(traits, slider) >= cfg["type_first_slider"] and first_basics(s, cfg, memory, cfg["type_first_rooms"]) and _nobody_down(s)
+    return on(cfg) and sign * _slider(traits, slider) >= cfg["type_first_slider"] and first_basics(s, cfg, memory, _rooms(cfg)) and _nobody_down(s)
 
 
 def _nobody_down(s: dict) -> bool:
@@ -80,7 +85,7 @@ def level(s: dict, traits: dict, cfg: dict, memory, allow: dict, open_: list) ->
     # dwarves: its barracks came on day 327. With soldiers there, beds under way are beds enough, and a grown fort's comes too
     men = kind == "barracks" and bool(_d(s.get("military")).get("soldiers"))
     if (_slider(traits, "piety") >= cfg["character_piety_bend"] or not (men or young_fort(s, cfg)) or player_rules(s)["fort_goal"] == "maintain"
-            or len(open_) >= (_d(s.get("projects")).get("max_open") or 2) or not first_basics(s, cfg, memory, cfg["type_first_rooms"], _beds_coming(open_) if men else 0)
+            or len(open_) >= (_d(s.get("projects")).get("max_open") or 2) or not first_basics(s, cfg, memory, _rooms(cfg), _beds_coming(open_) if men else 0)
             or not _nobody_down(s)):
         return None
     b, a = _d(s.get("buildings")), {"type": "start_project", "kind": kind}
