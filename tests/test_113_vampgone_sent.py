@@ -117,13 +117,14 @@ def _():
     W.company()
     W.L.sent(W.u, True, "Inod")
     assert W.u.flags2.visitor is False and W.u.flags1.forest is True
-    W.run(400)
+    W.run(1250)
     row = py(W.L.leaving(name))
-    assert W.gone or row[0]["ended"] > 1 and row[0]["trace"][0]["act"] == "Performance" and row[0]["heading"], row
+    assert row[0]["ended"] > 1 and row[0]["trace"][0]["act"] == "Performance" and row[0]["edge"] == 49, row
+    assert step(step="walk")["ok"]
     W.run(800)
     assert W.gone is True and py(W.L.leaving(name)) == {}
     t = py(W.L.tally())
-    assert (t["sent"], t["went"], t["kept"]) == (1, 1, 0) and t["list"][0]["name"] == "Inod", t
+    assert (t["sent"], t["went"], t["kept"]) == (1, 1, 0) and t["list"][0]["name"] == "Inod" and t["list"][0]["by"] == "station", t
     _lua, W, step = world(pull=True)
     W.company()
     W.L.sent(W.u, False)
@@ -136,11 +137,15 @@ def _():
 def _():
     _lua, W, _s = world(counts=False)
     W.L.sent(W.u, True, "Inod")
-    W.run(35)
+    W.run(700)
+    assert W.u.animal.leave_countdown == 2, "its turn is the third"
+    W.run(150)
     tr = py(W.L.leaving(name))[0]["trace"]
-    assert W.u.animal.leave_countdown == 0 and any(x.get("did") == "countdown to 0" for x in tr) and tr[0]["st"] == "MeetingLocation", tr
+    assert W.u.animal.leave_countdown == 0 and any("countdown" in (x.get("did") or "") for x in tr) and tr[0]["st"] == "MeetingLocation", tr
+    assert W.u.idle_area_type == 1, "DF's own station yet"
+    _s(step="walk")
     W.run(30)
-    assert any(x.get("did") == "station HeadForEdge set" for x in py(W.L.leaving(name))[0]["trace"])
+    assert any("station HeadForEdge set" in (x.get("did") or "") for x in py(W.L.leaving(name))[0]["trace"])
 
 
 @test("lua: set down at the edge and walked in again: set back five times, not for ever; the watch ends after a day and when the AI is halted it only looks")
@@ -158,6 +163,31 @@ def _():
     W.u.flags1.forest = False
     W.run(100)
     assert W.u.flags1.forest is False and not W.gone
+
+
+@test("one thing at a time: whichever makes him walk, the tally names it; his civilisation is off him only for its turn and given back")
+def _():
+    # the game walks him only once this is so
+    for needs, by in (("u.flags1.forest", "flags"), ("#W.social == 0 and W.tick > 1450", "company"), ("u.animal.leave_countdown == 0", "countdown"),
+                      ("u.idle_area_type == 26", "station"), ("u.civ_id == -1", "no_civ"), ("u.pos.x == 0 and u.civ_id ~= -1", "edge"),
+                      ("u.pos.x == 0 and u.civ_id == -1 and W.tick > 4000", "edge_no_civ")):
+        lua, W, step = world(counts=False, df_stays=True)
+        W.u.civ_id = 300
+        W.want = lua.eval("function(W) return function() local u = W.u return %s end end" % needs)(W)
+        lua.execute("""local W = ... W.day = function(n) for _ = 1, n do
+            if W.want() then if W.u.pos.x <= 0 then W.gone = true return end W.u.pos.x = W.u.pos.x - 1 end
+            W.tick = W.tick + 1
+            for i = #W.timers, 1, -1 do if W.timers[i].at <= W.tick then table.remove(W.timers, i).f() end end end end""", W)
+        W.L.sent(W.u, True, "Inod")
+        W.day(1250)
+        for s in ("walk", "edge"):
+            if not W.gone:
+                assert W.u.civ_id == 300 or s == "edge"
+                step(step=s)
+                assert W.u.civ_id == 300
+                W.day(1250)
+        t = py((W.L.leaving(name), W.L.tally())[1])
+        assert t["went"] == 1 and t["list"][0]["by"] == by, (needs, by, t)
 
 
 @test("lua: one no vampire is followed the same way, in the end a citizen again and never picked twice; nobody with a child here is picked")
@@ -180,6 +210,27 @@ def ask(row, cfg=None):
     out, notes = [], []
     P.leaving_rule({"killers": {"list": [], "leaving": [dict(ROW, **row)]}}, SimpleNamespace(cfg=dict(PLANNER_CONFIG, **(cfg or {})), memory=Memory()), out, notes)
     return [p.action for p in out], notes
+
+
+@test("the switch no_civ off: that try is left out; no squad is set on one sent; a living child anywhere is said")
+def _():
+    lua, W, step = world(df_stays=True)
+    W.u.civ_id = 300
+    W.env.df.histfig_hf_link_type = lua.eval("{[2] = 'CHILD'}")
+    W.env.df.historical_figure = lua.eval("{find = function(i) return ({[5] = {histfig_links = {{target_hf = 6, getType = function() return 2 end}}}, [6] = {died_year = -1}})[i] end}")
+    W.u.hist_figure_id = 5
+    W.L.sent(W.u, True, "Inod")
+    assert py(W.L.leaving(name))[0]["child"] is True and W.L.sent_out(W.u) is True
+    step(step="edge", no_civ=False)
+    W.run(1100)
+    assert W.u.civ_id == 300 and py(W.L.leaving(name))[0]["try"] == "edge"
+    step(step="take_back")
+    assert W.L.sent_out(W.u) is False
+    assert ask({"try": "company", "child": True})[1][0].endswith("trying: his company and work ended; he has a living child")
+    assert ask({}, {"lurkers_no_civ_on": False})[0] == [{"type": "expel_dwarf", "unit_id": 9, "step": "walk", "no_civ": False}]
+    src = (ROOT / "lua" / "ai-military-duty.lua").read_text(encoding="utf-8")
+    fn = src[src.index("function kill_target_ok("):]
+    assert fn.index("Berserk then return true") < fn.index("sent_out(u)") < fn.index("U.isDanger")
 
 
 @test("brain: one on his way is given four days, one who is not a step a day; what he does is said; the switch off: as before, in the action too")
