@@ -670,7 +670,7 @@ function GAME.hold(r, close)
         -- (the gates' own rule lets an enemy near by outweigh whoever is about to step on the bridge; an inner bridge never does)
         if G().bridge_hold(r.b, true) then return true end
         local w = G().bridge_watch(r.b)
-        if w.on or w.unknown then return true end
+        if w.person or w.unknown then return true end
         local civ = try(function() return df.global.plotinfo.civ_id end)
         return crossing(df.global.world.units.active, r.b, function(u)
             return not dfhack.units.isDead(u) and not dfhack.units.isDanger(u) and (dfhack.units.isCitizen(u, true) or civ ~= nil and u.civ_id == civ)

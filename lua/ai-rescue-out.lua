@@ -40,6 +40,19 @@ local function lying(u)
     return u.flags1.on_ground and u.health and u.health.flags.needs_healthcare and not dfhack.units.isDead(u)
 end
 
+-- (0.116) on a gate's drawbridge: that counts, within the walls or under ground (the depot's road) as well. The shelter
+-- leaves it out, so nobody fetched him, and he held the gate open till the enemy came
+local function on_gate_bridge(G, x, y, z)
+    for _, e in ipairs(G.GATES.entrances or {}) do
+        for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
+            for _, g in ipairs(list) do
+                if g.kind == 'bridge' and g.x1 and z == g.z and x >= g.x1 and x <= g.x2 and y >= g.y1 and y <= g.y2 then return true end
+            end
+        end
+    end
+    return false
+end
+
 -- no danger near him or the way home; begun: he is offered already
 local function safe(G, p, begun)
     local gate, best
@@ -102,10 +115,11 @@ function look()
             local r = out[id]
             if not r and n >= MOST or not lying(u) then return end
             local x, y, z = dfhack.units.getPosition(u)
-            if not x or G.GATES.inside[G.key(x, y, z)] or group_at(x, y, z) ~= group then return end
+            local spanned = x and on_gate_bridge(G, x, y, z)
+            if not x or G.GATES.inside[G.key(x, y, z)] and not spanned or group_at(x, y, z) ~= group then return end
             if r and math.max(math.abs(r.x - x), math.abs(r.y - y)) > 1 then return end        -- (carried, or crawled off)
             local des = dfhack.maps.getTileFlags(x, y, z)
-            if not des or des.subterranean or not safe(G, {x = x, y = y, z = z}, r ~= nil) then return end
+            if not des or des.subterranean and not spanned or not safe(G, {x = x, y = y, z = z}, r ~= nil) then return end
             if not r then
                 if dfhack.burrows.isAssignedTile(b, xyz2pos(x, y, z)) then return end          -- (in it already)
                 r = {x = x, y = y, z = z, tiles = {}}
