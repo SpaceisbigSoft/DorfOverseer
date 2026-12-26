@@ -11,6 +11,8 @@
 --     the last look before it moved, and the first few moves with the ticks they took
 --   SWITCH.call_back of ai-feat-gates (gates_call_back_on, on trial): somebody steps on it now, no enemy within 12
 --     tiles: the bridge's own flags set back. That DF then leaves it alone is not shown by any game yet
+-- A bridge's gate_flags are raised, raising, lowering (df-structures 53.17-r1, df.building.xml:1166-1172); closed, closing
+-- and opening are a floodgate's (1187-1191). The order of unit.path.path: see ai-gates-watch
 --@ module = true
 
 LOOK = 5
@@ -59,12 +61,20 @@ local function names(list)
 end
 
 -- (on trial) its flags set back to standing still, and the lever to where it was: true when they read so
+-- (only a lever that works this bridge alone: whatever else hangs on it has taken the signal, and would be out of step)
 local function call_back(b, lever_id)
+    local oka, alone = pcall(function() return #df.building.find(lever_id).linked_mechanisms == 1 end)
+    if not oka or not alone then return false end
     if not reqscript('ai-util').bridge_still(b) then return false end
     return pcall(function()
         local lv = df.building.find(lever_id)
         lv.state = lv.state == 1 and 0 or 1
     end)
+end
+
+-- the watcher's marks of its own pull go with the pull: it pulls again
+local function unmark(g, id)
+    for _, k in ipairs({'close_pulled', 'repulled'}) do if g.GATES[k] then g.GATES[k][id] = nil end end
 end
 
 -- one lever looked at; false when there is nothing left to look at
@@ -77,9 +87,7 @@ local function look_lever(lever_id, r)
         -- (a bridge under way counts as held too: a pull done now would only put the lever out of step)
         local n = g.remove_pulls(lever_id)
         DONE.taken_off = DONE.taken_off + n
-        for _, b in ipairs(bridges) do              -- (the watcher's marks of its own pull go with it: it pulls again)
-            for _, k in ipairs({'close_pulled', 'repulled'}) do if g.GATES[k] then g.GATES[k][b.id] = nil end end
-        end
+        for _, b in ipairs(bridges) do unmark(g, b.id) end
         pending = n == 0
     end
     local busy = false
@@ -95,6 +103,7 @@ local function look_lever(lever_id, r)
                 m.tried = true
                 if call_back(b, lever_id) then
                     DONE.called_back = DONE.called_back + 1
+                    unmark(g, b.id)
                     note(('the bridge at %d,%d,%d called back %d ticks after its signal: %s on it'):format(b.x1, b.y1, b.z, t - m.start, names(m.on)), b)
                     r.going[b.id] = nil
                     r.back = r.back or {}

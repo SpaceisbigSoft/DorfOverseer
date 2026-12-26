@@ -610,7 +610,10 @@ function wall_in(u)
     if #spare <= W.for_cursed(d, sick) then return nil, ('no walled cell to spare (%d free, %d cursed)'):format(#spare, sick) end
     table.sort(spare, function(a, b) return a.far < b.far or a.far == b.far and a.key < b.key end)
     local ok, err = W.enter(d, tostring(u.id), u, spare[1].key, {}, W.GAME.tick(), 'vampire')
-    if ok and not in_wall(u) then return nil, 'moved, but not shut in' end
+    if ok and not in_wall(u) then
+        wall_out(u)                    -- (off the record too: he would count as walled in, unwatched)
+        return nil, 'moved, but not shut in'
+    end
     -- (0.115) looked at again with him in it: nobody is ever shut in with him
     if ok and company_in(u) then
         wall_out(u)

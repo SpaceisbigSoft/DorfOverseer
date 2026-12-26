@@ -625,6 +625,10 @@ local function watch_inside(d, p, t)
     for uid, r in pairs(d.inside) do
         local u = GAME.find(tonumber(uid))
         local v = d.vaults[r.key]
+        if r.mad == true and not d.no_walls then       -- (a vampire walled in by 0.112 to 0.114, on record as if berserk)
+            local okv, vamp = pcall(GAME.lost_record, u, r.key)
+            if okv and vamp then r.mad = 'vampire' end
+        end
         local why = out_reason(r, u, p, t)
         if why then
             if why == 'the time limit' then d.rested[uid] = t end

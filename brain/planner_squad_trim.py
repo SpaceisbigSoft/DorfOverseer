@@ -88,9 +88,12 @@ def stood_long(s: dict, memory, cfg: dict) -> bool:
     reach kept it whole for ever. A newcomer, a siege (over `trim_stood_invaders`) or a fight holds it as before."""
     if memory is None or not cfg.get("trim_stood_on", True):
         return False
+    if {"others_on_map", "hazards"} & set(_d(s.get("_errors"))):     # unread: a siege come today would not be seen
+        return False
     from planner_gear_state import gear_mem
     now = abs_tick(s)
-    rows = [r for r in _d(gear_mem(memory).get("stood")).items() if 0 <= now - r[1][1] < STOOD_GAP * TICKS_PER_DAY]
+    rows = [r for r in _d(gear_mem(memory).get("stood")).items()
+            if isinstance(r[1], list) and len(r[1]) == 2 and 0 <= now - r[1][1] < STOOD_GAP * TICKS_PER_DAY]
     foes = sum(1 for t in _l(_d(s.get("others_on_map")).get("threats"))
                if isinstance(t, dict) and t.get("invader") and not t.get("caged"))
     return (bool(rows) and foes <= int(cfg.get("trim_stood_invaders", 3)) and "host" not in dict(rows)

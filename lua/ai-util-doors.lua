@@ -171,6 +171,7 @@ end
 function shut_door(b, closed, why) return set_door_flag(b, 'closed', closed, why) end
 
 -- (0.115, on trial: gates_call_back_on) A bridge under way (its signal taken, not moved yet) told to stay as it is.
+-- (The names are a bridge's own: df-structures 53.17-r1, df.building.xml:1166-1172; closing and opening are a floodgate's.)
 -- Its tiles have not changed, so the walk map stays as well. True when it reads as standing still.
 function bridge_still(b)
     return pcall(function() b.gate_flags.raising, b.gate_flags.lowering = false, false end)
