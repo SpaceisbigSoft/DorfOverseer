@@ -234,7 +234,8 @@ def _():
                 super().__init__(*a, pids=lambda: [os.getpid()], size=lambda p: (3.0, 2.0), free=lambda: (1.0, 1.0), folder=TMP / "DF-AI-F")
                 self.short_since = self.calm_since = now - 900
                 guards.append(self)
-        other = {"folder": str(TMP / "DF-AI"), "at": now, "rank": 0, "gb": 3.0, "may_close": False, "calm": True}
+        other = {"folder": str(TMP / "DF-AI"), "at": now, "rank": 0, "gb": 3.0, "may_close": False, "calm": True,
+                 "pid": os.getpid(), "born": night_guard.born(os.getpid())}          # (a fort counts while its very game runs)
         M._write(M._file(TMP / "DF-AI"), other)
         revive.Reviver, M.Guard = (lambda log, *a, **k: rv), G
 
@@ -249,10 +250,15 @@ def _():
 
             def kill(self):
                 self.dead = True
+        slept = []
+
+        def naps(_s):
+            slept.append(1)
+            assert len(slept) < 5000, "the keeper plays on for ever"
         keeper.FRESH_HOOKS.update(wait_saved=lambda asked: saved, close=lambda r, log: closed.append(r) or True, respawn=lambda argv: 1 / 0)
         keeper.LOG.unlink(missing_ok=True)
         try:
-            code = keeper.main(["--revive"], popen=lambda *a, **k: procs.append(Proc()) or procs[-1], sleep=lambda s: None, max_runs=2)
+            code = keeper.main(["--revive"], popen=lambda *a, **k: procs.append(Proc()) or procs[-1], sleep=naps, max_runs=2)
         finally:
             revive.Reviver, M.Guard = real
             keeper.FRESH_HOOKS.update(wait_saved=None, close=None, respawn=None)
