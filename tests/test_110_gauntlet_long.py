@@ -136,7 +136,7 @@ def _():
 
 @test("a failed one is played again alone from its own save: passed there, no fail stands; failed there, it does")
 def _():
-    for alone, want in (("pass", "pass"), ("fail", "fail"), (None, "fail")):
+    for alone, want in (("pass", "pass"), ("fail", "fail"), (None, "void")):            # (0.117: a second run that is void is no second fail)
         s, ran, d = SF.LongFake(plays={"goblins": "fail"}), [], new_dir()
         s.slot, s.game, s.rundir = d, d, d
 
@@ -545,8 +545,8 @@ def _():
         return r["outcome"], r["parts"][1]["alone"]["outcome"], "scn-today" in r["parts"][1]["alone"].get("result", "")
     ok = {"scenario": "goblins", "outcome": "pass", "reasons": []}
     assert go(ok, 0) == ("pass", "pass", True)
-    assert go(None, 1) == ("fail", "void", True), "yesterday's pass"
-    assert go(ok, 1)[:2] == ("fail", "void") and go({**ok, "scenario": "mood"}, 0)[:2] == ("fail", "void")
+    assert go(None, 1) == ("void", "void", True), "yesterday's pass"
+    assert go(ok, 1)[:2] == ("void", "void") and go({**ok, "scenario": "mood"}, 0)[:2] == ("void", "void")
 
 
 @test("a drill: only the bench's own process is ended, and only one that did end, and only a new overseer's cycles count")

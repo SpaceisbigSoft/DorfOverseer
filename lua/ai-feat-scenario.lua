@@ -206,7 +206,7 @@ local function unit_row(id, ig)
             if ok and r == true then row.reach, row.by_water = true, true
             else row.by_water, row.by_water_at = not ok and tostring(r):sub(1, 100) or no or false, at end      -- (at: when that look began)
         end
-        row.walled = try(function() return reqscript('ai-lurkers').in_wall(u) == true end)      -- (0.115) behind a built wall, no door
+        row.walled = try(function() return reqscript('ai-lurkers').in_wall(u) end)      -- (0.115) behind a built wall, no door
         if row.walled then
             row.with = try(function() local o = reqscript('ai-lurkers').company_in(u) return o and o.id end)     -- (somebody shut in with him)
             row.job = try(function() return u.job.current_job and df.job_type[u.job.current_job.job_type] end)
@@ -376,7 +376,9 @@ function watch(units)
             if not k or B.COUNTS[k] then table.insert(out.beyond, u.id) end
             if k then
                 out.beyond_who = out.beyond_who or {}
-                table.insert(out.beyond_who, try(B.row, u, k))
+                local r = try(B.row, u, k)
+                if r and ig and ig > 0 and group(p) == ig then r.home = true end      -- (0.117) on the fort's own walk area all the same
+                table.insert(out.beyond_who, r)
             end
         end
         local ch = changed(u)
@@ -426,7 +428,8 @@ function fate(ids)
         if not row.dead and row.active ~= false then
             -- (0.110) on a mission: no longer among the units
             away = away or try(function() return reqscript('ai-scenario-how').away_units() end) or {}
-            if away[id] then row.away, row.name = true, row.name or away[id] end
+            if away[id] then row.away, row.name = true, row.name or away[id]
+            elseif u and off_list(id) then row.active = false end          -- (0.117) as unit_row has it: walked off, `isActive` still
         end
         table.insert(rows, row)
     end
@@ -584,7 +587,8 @@ local function inside_spot()
             end
         end
         local fl = dfhack.maps.getTileFlags(x, y, z)
-        return fl and not fl.outside and not fl.hidden and not fl.feature_local and not fl.feature_global
+        -- (0.117: nor under a tree or a roof past the gates, which DF calls not outside too)
+        return fl and not fl.outside and not fl.hidden and not fl.feature_local and not fl.feature_global and outside({x = x, y = y, z = z}) == false
     end
     for _, c in ipairs(people) do
         for dx = -30, 30, 5 do

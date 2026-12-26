@@ -23,7 +23,9 @@
 
 MOST, KEEP = 30000, 1200
 STALE = 2400                -- (scenario_defs SWUM_DAYS)
-MOST_SWIM, SLICE, SLICE_TILES = 120000, 0.2, 200
+-- (0.117) SLICE was 0.2: at some 40 millionths of a second a tile, a cavern of 60,000 tiles took 12 looks of 325 ticks, longer than STALE:
+-- "the last whole look is old" at every look, and `beast_cavern` void after its 12 days. The game stands still so long at a look, two or three times a day
+MOST_SWIM, SLICE, SLICE_TILES = 200000, 2, 200
 BLOCKS = {Obstacle = true, Impassable = true, Dynamic = true}       -- (no walk area there: a shut one)
 OPEN_BELOW = {EMPTY = true, RAMP_TOP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
 SEEN = SEEN or {}

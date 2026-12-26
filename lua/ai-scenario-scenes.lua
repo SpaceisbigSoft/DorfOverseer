@@ -74,7 +74,13 @@ local function begin(op, scene, beat, fn, T)
     return run
 end
 begin_scene = begin                     -- (0.113) for ai-scenario-hatch: one record, one facts()
-function end_run() S = nil end
+function end_run()
+    local run = S
+    S = nil
+    if run and run.op == 'breach' and run.unmake and run.scene.opened_at and not run.scene.closed_at then
+        return try(run.unmake)
+    end
+end
 
 local function clear_map(T)
     local g = T.danger_about(false)
@@ -285,7 +291,8 @@ function hole_site(T, want)
                 local w, o = {x = x + d[1], y = y + d[2], z = z}, {x = x + 2 * d[1], y = y + 2 * d[2], z = z}
                 if OPENABLE[shape(w.x, w.y, z) or ''] and SP.standable(o.x, o.y, z, true) then
                     local g = T.group(o)
-                    if g and g > 0 and g ~= ig and (not want or g == want) then return {wall = w, out = o, inside = p, how = 'floor'} end
+                    -- (0.117: with a gate open all ground is one: only the search that has shut them can ask for another)
+                    if g and g > 0 and (not want or g == want and g ~= ig) then return {wall = w, out = o, inside = p, how = 'floor'} end
                 end
             end
             if not under and SP.standable(x, y, z + 1, true) and (not want or T.group({x = x, y = y, z = z + 1}) == want) then
@@ -304,7 +311,10 @@ local function set_tile(p, name)
     pcall(dfhack.maps.enableBlockUpdates, block, true)
 end
 
+local function type_at(p) return dfhack.maps.getTileType(p.x, p.y, p.z) end
 local function open_hole(h)
+    h.was = {}
+    for _, p in ipairs(h.how == 'floor' and {h.wall} or {h.out, h.inside}) do table.insert(h.was, {p = p, tt = type_at(p)}) end
     local soil = try(function()
         local m = df.tiletype_material[df.tiletype.attrs[dfhack.maps.getTileType(h.wall.x, h.wall.y, h.wall.z)].material]
         return m == 'SOIL' or m:find('^GRASS') ~= nil
@@ -314,8 +324,43 @@ local function open_hole(h)
         set_tile(h.out, 'SoilStairD')
         set_tile(h.inside, 'StoneStairU')
     end
+    for _, w in ipairs(h.was) do w.now = type_at(w.p) end
     df.global.world.reindex_pathfinding = true
     if shape(h.wall.x, h.wall.y, h.wall.z) == 'WALL' then error('the wall did not open') end
+end
+
+-- (0.117) The breach over and its hole still open: the ground as it was, or the next scenes would be played in a fort anybody can
+-- walk into. Only a tile that is still what the scene made of it; the AI's own wall not built yet comes off; then the ways in anew
+local function close_hole(h, T)
+    local n = 0
+    for _, w in ipairs(h.was or {}) do
+        local p = w.p
+        if w.tt and w.now ~= w.tt and type_at(p) == w.now then
+            local b = try(dfhack.buildings.findAtTile, xyz2pos(p.x, p.y, p.z))
+            if b and try(function() return df.building_type[b:getType()] end) == 'Construction' then try(dfhack.buildings.deconstruct, b) end
+            for _, u in ipairs(h.how == 'floor' and df.global.world.units.active or {}) do
+                if u.pos.x == p.x and u.pos.y == p.y and u.pos.z == p.z then
+                    try(dfhack.units.teleport, u, xyz2pos(h.inside.x, h.inside.y, h.inside.z))
+                end
+            end
+            local block = dfhack.maps.getTileBlock(p.x, p.y, p.z)
+            block.tiletype[p.x % 16][p.y % 16] = w.tt
+            pcall(dfhack.maps.enableBlockUpdates, block, true)
+            n = n + 1
+        end
+    end
+    if n == 0 then return 0 end
+    df.global.world.reindex_pathfinding = true
+    dfhack.timeout(50, 'ticks', function()                  -- (DF's walk areas are some ticks behind)
+        if dfhack.isMapLoaded() ~= true then return end
+        pcall(function()
+            local B = reqscript('ai-defence-breach').GAME
+            local d = B.load()
+            if d.open then d.open, d.known = nil, nil; B.save(d) end
+            B.map()
+        end)
+    end)
+    return n
 end
 
 local function breach(a, dry, T)
@@ -354,7 +399,7 @@ local function breach(a, dry, T)
             pcall(G.gates_persist)
         end
     end
-    begin('breach', {bands = 1}, BEAT, function(run, s)
+    local begun = begin('breach', {bands = 1}, BEAT, function(run, s)
         local liv, t = living(band), now()
         s.foes = #liv
         if #liv == 0 and not s.opened_at and not s.over_at then
@@ -404,6 +449,7 @@ local function breach(a, dry, T)
         if shape(h.wall.x, h.wall.y, h.wall.z) == 'WALL' or shape(h.inside.x, h.inside.y, h.inside.z) == 'WALL' or s.found_at and o.mended
                 and o.mended >= s.found_at then s.closed_at = s.closed_at or now() end
     end, T)
+    begun.unmake = function() return close_hole(h, T) end
     r.hole = h
     return r
 end
