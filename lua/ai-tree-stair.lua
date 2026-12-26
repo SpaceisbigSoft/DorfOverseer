@@ -97,6 +97,12 @@ function due(G, r, vis, now)
     return planned(r) and 'wait' or 'lay'
 end
 
+function again()                      -- the next look; one that fails is not the last
+    TIMER.id = dfhack.timeout(CHECK, 'ticks', function()
+        if not (dfhack.ai_watched or pcall)(function() return look() end, 'tree_stair') then again() end
+    end)
+end
+
 function look()
     TIMER.id = nil
     local d = book()
@@ -128,7 +134,7 @@ function look()
     end
     d.list = kept
     U.site_put(KEY, d)
-    if #kept > 0 then TIMER.id = dfhack.timeout(CHECK, 'ticks', function() look() end) end
+    if #kept > 0 then again() end
     return #kept
 end
 

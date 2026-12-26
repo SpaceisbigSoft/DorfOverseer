@@ -22,6 +22,9 @@
 local U = reqscript('ai-util')
 
 LIST = {
+    -- (0.114) merged with the lanes beside this one
+    {file = 'ai-store-watch', timers = 1, name = {'stores'}, every = 50, reads = 'the refuge\'s and cells\' piles, ordered loads', acts = 'nothing', away = 'on', ends = 'no pile to watch'},
+    {file = 'ai-tree-stair', timers = 1, name = {'tree_stair'}, every = 100, reads = 'its own stairs', acts = 'takes its stair down', away = 'on', ends = 'no stair kept'},
     -- the gates
     {file = 'ai-gates-watch-look', timers = 4, name = {'gates', 'gates_reopen'}, every = 100, reads = 'units, citizens twice', acts = 'gates', away = 'on', ends = 'disarmed'},
     {file = 'ai-gates-watch', timers = 3, name = {'gate_links'}, every = 100, reads = 'levers', acts = 'gates', away = 'on', ends = 'no link job left'},

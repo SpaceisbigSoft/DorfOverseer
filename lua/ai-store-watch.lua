@@ -348,7 +348,7 @@ function ensure()
     local mine = WATCH
     local function beat()
         if mine ~= WATCH then return end
-        local ok, more = pcall(look)
+        local ok, more = (dfhack.ai_watched or pcall)(function() return look() end, 'stores')
         ERROR = not ok and tostring(more):sub(1, 160) or nil
         TIMER = (not ok or more) and dfhack.timeout(BEAT, 'ticks', beat) or nil
     end
