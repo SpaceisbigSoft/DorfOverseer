@@ -44,10 +44,6 @@ GOAL_TITLES = {"explore": "Explore", "raid": "Raid", "pillage": "Pillage", "trib
                "open_trade": "Open trade", "request_peace": "peace"}
 
 
-def _ocnum(v):
-    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-
-
 def book(memory, create: bool = False) -> dict:
     ms = getattr(memory, "missions_seen", None) if memory is not None else None
     if not isinstance(ms, dict):
