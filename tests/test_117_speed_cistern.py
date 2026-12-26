@@ -136,5 +136,21 @@ def _():
         B.now_tick = was
 
 
+@test("the seconds of a search spread over the frames are told by its name, for perf.jsonl")
+def _():
+    from perf import Meter
+    lua, B = P.fort("pool")
+    S = P.with_slices(lua)
+    assert B.cistern_hunt("cistern_survey", 1, 1, None)[0] == "looking"
+    first = S.HUNT_SPENT["cistern_survey"]
+    while S.frame():
+        pass
+    assert S.HUNT_SPENT["cistern_survey"] > first > 0, first
+    m = Meter(write=False)
+    m.note("f", 0, 0.0)
+    row = m.note("f", 1300, 5.0, perf={"total_ms": 5, "hunts": {"cistern_survey": 2.5}})
+    assert row["hunts"] == {"cistern_survey": 2.5}
+
+
 if __name__ == "__main__":
     finish()
