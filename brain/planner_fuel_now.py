@@ -8,7 +8,7 @@ was cancelled as stuck, and held back for 28 more; asked for all the same at fue
 
 - fuel under `orders_fuel_below`, until `orders_fuel_until`: such a job goes first after `orders_fuel_days` with nobody
   at it, in a place of its own (features/f_orders.first_rule, beside the bare soldiers' weapons).
-- a coke order select() will hold as stuck keeps no charcoal off (coke_waits)."""
+- a coke order select() or the order gate will hold keeps no charcoal off (coke_waits)."""
 
 from __future__ import annotations
 
@@ -48,6 +48,11 @@ def coke_waits(p, s: dict, memory, cfg: dict) -> bool:
     from planner_core import TICKS_PER_DAY, abs_tick, stuck_hold_days
     sc = _d(_d(getattr(memory, "stuck_cancelled", None)).get(p.action.get("recipe")))
     at = _int(sc.get("tick"))
-    if at is None or not 0 <= abs_tick(s) - at < stuck_hold_days(sc, cfg) * TICKS_PER_DAY:
-        return False
+    now = abs_tick(s)
+    if at is None or not 0 <= now - at < stuck_hold_days(sc, cfg) * TICKS_PER_DAY:
+        # (0.117) its 28 days over, the order gate's own hold runs to 56: with the last fuel kept for the coke, neither coke nor
+        # charcoal nor bar was made for those 28 (tests/test_117b_economy_fuel.py). Asked of a copy: the gate cuts amounts
+        from order_check import order_gate
+        from planner_core import Proposal
+        return order_gate(Proposal(p.rule, dict(p.action), p.reason, p.priority), s, memory, cfg, now) is not None
     return int(sc.get("n") or 1) >= 2 or not hold_lifted(p, s, memory, cfg)

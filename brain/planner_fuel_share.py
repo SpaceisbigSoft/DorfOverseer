@@ -36,13 +36,25 @@ def burns(recipe, s: dict, cfg: dict, material=None) -> bool:
     return not (magma and (_int({**_d(b.get("workshops")), **_d(b.get("furnaces"))}.get(magma)) or 0) > 0)
 
 
+def _jobs_left(o: dict, s: dict, cfg: dict) -> int:
+    """The pieces an open order can still make with the bars there are: without a bar it burns nothing. (Fort C, spring 254:
+    11 shields on order and no iron. Their claim held the smelting of the very ore they waited for until they were taken off.)"""
+    from order_check import _gross, order_needs
+    r, left = o.get("recipe"), max(0, _int(o.get("amount_left")) or 0)
+    need = ("bars:IRON", 1) if r in ("pig_iron", "steel") else order_needs(r, {"material": o.get("material")}, cfg)["input"]
+    if not need or not str(need[0]).startswith("bars") or _int(_d(o.get("jobs")).get("working")):
+        return left
+    have = _gross(need[0], s)
+    return left if have is None else min(left, have // max(1, need[1]))
+
+
 def claimed(s: dict, cfg: dict, extra=(), only=None, exclude_id=None) -> int:
     """Jobs the AI's open orders (and this cycle's, `extra`) still have to burn fuel for; only: of these recipes."""
     n = 0
     for o in _l(s.get("orders")):
         if (isinstance(o, dict) and o.get("by_ai") and o.get("id") != exclude_id and (only is None or o.get("recipe") in only)
                 and burns(o.get("recipe"), s, cfg, o.get("material"))):
-            n += max(0, _int(o.get("amount_left")) or 0)
+            n += _jobs_left(o, s, cfg)
     for a in extra:
         if (only is None or a.get("recipe") in only) and burns(a.get("recipe"), s, cfg, a.get("material")):
             n += max(0, _int(a.get("amount")) or 0)
