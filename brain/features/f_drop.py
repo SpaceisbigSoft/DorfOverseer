@@ -18,4 +18,5 @@ FEATURE = {
                "drop_arm": "a slab to drop on a great beast in the cavern way"},
     "limit_exempt": ["drop_arm", "drop_keep"],
     "journal": _p.journal,
+    "off": _p.off,
 }

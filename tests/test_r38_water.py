@@ -1100,7 +1100,7 @@ def _():
     # the bridge: job_max 0 sets the cistern's and the well's far reach to 0
     import re
     src = bridge_part_src("ai-bridge-actions")
-    fn = re.search(r"^function far_reach_of\(a\).*?^end", src, re.S | re.M).group(0)
+    fn = re.search(r"^function far_reach_of\(a, brook\).*?^end", src, re.S | re.M).group(0)
     lua = LuaRuntime(unpack_returned_tuples=True)
     got = lua.execute("""
       local fn = ...

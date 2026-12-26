@@ -8,7 +8,7 @@ local function ways() return reqscript('ai-cavern-ways') end
 
 local function section()
     local sw = {}
-    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open', 'apart', 'plug', 'plugwells', 'cut', 'cutlids', 'lids'}) do sw[k] = ways().switch(k) end
+    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages', 'open', 'apart', 'plug', 'plugwells', 'cut', 'cutlids', 'lids', 'lost'}) do sw[k] = ways().switch(k) end
     local out = {switches = sw}
     local ok, r = pcall(function() return reqscript('ai-cavern-feet').report() end)
     if ok then out.feet = r else out.feet_error = tostring(r):sub(1, 120) end

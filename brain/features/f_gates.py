@@ -59,6 +59,10 @@ def switch_rule(s, ctx, proposals, notes) -> None:
     """The game's switches set as the config has them."""
     from planner_core import Proposal
     sec = watch_section(s)
+    # (0.114 review) a stair under way went on for 14 days, its builder outside, with its switch off again
+    if (_d(sec.get("tree_stair")).get("n") or 0) > 0 and not (_cfg(ctx.cfg, "gates_on") and _cfg(ctx.cfg, "gates_tree_stair_on")):
+        proposals.append(Proposal("gates_switch", {"type": "gates_tree_stair", "stop": True},
+                                  "the stairs up to dwarves in trees are switched off: nobody goes out to build one any more", 1))
     if not isinstance(sec.get("on"), bool):
         return                                  # an older bridge, or the section not read
     on = bool(_cfg(ctx.cfg, "gates_on"))        # (off: every part of it, each read by itself in the game's scripts)
@@ -262,6 +266,8 @@ def spot_filter(s, ctx, proposals, notes) -> None:
 def record(action, reply, memory, now) -> None:
     a, r = _d(action), _d(reply)
     note_second_way_ask(a, r, memory, now)
+    if a.get("type") == "gates_tree_stair" and a.get("stop"):
+        return
     if a.get("type") == "gates_tree_stair" and not a.get("dry_run") and (r.get("ok") or not r.get("waiting")):
         rec = _ext(memory).setdefault("trees", {}).setdefault(str(a.get("unit_id")), {})
         rec["stair" if r.get("ok") else "no_stair"] = now

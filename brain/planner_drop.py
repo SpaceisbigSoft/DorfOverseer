@@ -12,6 +12,7 @@ Off by default (`drop_on`): nothing of it has run in a game yet.
               bridge's own watcher springs it; no lever is pulled from here.
   drop_keep   an armed Drop is renewed about daily: not renewed (this switched off, the brain
               gone), it disarms itself after three days.
+              (0.114: `off` disarms it at once.)
   drop_ambush while a beast is near, up to two free armed squads wait at the top of the stair,
               behind the hatch and the raised drawbridge; called off once it is over. They are
               never sent in.
@@ -29,7 +30,7 @@ from planner_core import TICKS_PER_DAY, Proposal, abs_tick, can_fight, queued, y
 from planner_cavern_way import cavern_way
 from util import is_int as _int, is_num as _num
 
-__all__ = ["CONFIG", "section", "build", "arm", "ambush", "make_way", "journal"]
+__all__ = ["CONFIG", "section", "build", "arm", "ambush", "make_way", "off", "journal"]
 
 CONFIG = {
     "drop_on": False,                 # off until the live checks of a staged beast pass
@@ -152,6 +153,19 @@ def arm(s: dict, ctx, proposals: list, notes: list) -> None:
             proposals.append(Proposal("drop_arm", {"type": "drop", "step": "arm"},
                                       f"{name} is in the caverns, nobody is below and the way's drawbridge is up: "
                                       "the Drop is baited and armed", 1))
+
+
+def off(s: dict, ctx, proposals: list, notes: list) -> None:
+    """(0.114 review) Switched off: disarmed now, not in three days; nobody is left shut in, no squad at its post."""
+    d = section(s)
+    if d is None or d["state"] in LATER:
+        return
+    if d.get("trapped"):
+        proposals.append(Proposal("drop_build", {"type": "drop", "step": "build"}, "someone is shut in the Drop's rooms: let out", 0))
+    if d["state"] == "armed":
+        proposals.append(Proposal("drop_arm", {"type": "drop_disarm", "why": "switched off"}, "the Drop is switched off: disarmed", 1))
+    if d["state"] != "fired":
+        ambush({**s, "drop": {**d, "state": "off"}}, ctx, proposals, notes)       # (its post alone: called off)
 
 
 def ambush(s: dict, ctx, proposals: list, notes: list) -> None:

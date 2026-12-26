@@ -90,14 +90,15 @@ end
 
 -- (0.105.38) the brain's water_far_reach for the cistern's and the shore well's far sources
 -- (none or below 0: the map's width; (review) 0: far sources off)
-function far_reach_of(a)
+function far_reach_of(a, brook)
     local r = whole_number(a.far_reach)
     if whole_number(a.job_max) == 0 then r = 0 end    -- (0.105.38 review) water_job_max 0: no far work either
     pcall(function()
         local B = reqscript('ai-builder')
         B.CISTERN_FAR_REACH = r
         B.SHORE_FAR_REACH = r
-        if a.brook ~= nil then B.CISTERN_RIVER_GOAL = a.brook == true end      -- (0.111) a brook one tile wide a source too
+        -- (0.111) a brook one tile wide a source too; (0.114 review) not sent = off: it stayed on till the game was closed
+        if brook then B.CISTERN_RIVER_GOAL = a.brook == true end
     end)
 end
 
@@ -128,7 +129,7 @@ function act_survey_water(a)
         return {ok = true, done = false, planning = true}
     end
     local B = reqscript('ai-builder')
-    far_reach_of(a)
+    far_reach_of(a, true)
     local i = WATER_PLAN.i
     -- (0.105.3) Hammerstirred (2 Nov): the brain's cistern_tunnel_max (the pool 53-66 tiles off)
     local tun = whole_number(a.tunnel)
@@ -198,7 +199,7 @@ function act_cistern_step(a)
                                                cavern_danger = a.prefs.cavern_danger == true} or nil
     -- (0.105.3) the tunnel's reach, as the survey planned it (Hammerstirred's pool 53-66 tiles off)
     local tun = whole_number(a.tunnel)
-    far_reach_of(a)
+    far_reach_of(a, true)
     -- (r33b) instant: the done step's top-up pull at once (the brain: 3 dwarf pulls left the floodgate as it was)
     return reqscript('ai-builder').cistern_step(a.dry_run == true, prefs, tun and math.max(2, math.min(tun, map_width())) or nil,
                                                 a.instant == true)

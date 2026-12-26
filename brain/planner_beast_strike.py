@@ -227,8 +227,10 @@ def _narrow(s: dict, t: dict, cfg: dict) -> str:
     return f"only {r} of the 8 tiles round it are free" if r is not None and r < int(_cfg(cfg, "beast_wave_room")) else ""
 
 
-def striking(q: dict, memory) -> bool:
+def striking(q: dict, memory, cfg: dict | None = None) -> bool:
     """A squad of the wave now on the beast: no other rule calls it to a barracks (planner_army)."""
+    if cfg is not None and not _cfg(cfg, "beast_waves_on"):
+        return False                             # (0.114 review) switched off: the last wave's book holds nobody
     kill = {x for x in _l(q.get("kill_ids")) if isinstance(x, int)}
     return any(q.get("id") in _l(_d(w).get("squads")) and (w.get("beast") in kill or w.get("fresh") is True)
                for w in _d(_rec(memory).get("wave")).values())
