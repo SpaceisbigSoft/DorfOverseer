@@ -274,7 +274,8 @@ def fields_stand(s: dict, memory, cfg: dict) -> bool:
             or not _d(s.get("stores_watch")).get("fields"):
         return False
     b = _read(memory)
-    return bool(_d(b.get("fields")).get("sig")) and not _within(b.get("fields_failed"), abs_tick(s), conf(cfg, "stores_fields_fail_days"))
+    last = _d(b.get("fields"))                    # (a standing plan is sent again each stores_fields_again_days: an older one is none)
+    return bool(last.get("sig")) and _within(last.get("t"), abs_tick(s), 2 * conf(cfg, "stores_fields_again_days")) and not _within(b.get("fields_failed"), abs_tick(s), conf(cfg, "stores_fields_fail_days"))
 
 
 def lopsided(s: dict, cfg: dict) -> bool:

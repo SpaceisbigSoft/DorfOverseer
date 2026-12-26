@@ -135,7 +135,7 @@ def finished_rule(s, ctx, proposals, notes) -> None:
     # (0.117) one that only waited for a place gets one before the orders' own, one piece in TURN_DAYS
     waits, at = [r for r in late if str(r["id"]) in _d(ext.get("no_place"))], ext.get("turn_at")
     if waits and not (late and due) and x.get("mode") is True and (not isinstance(at, int) or not 0 <= ctx.now - at < TURN_DAYS * TICKS_PER_DAY):
-        r = waits[0]
+        r = min(waits, key=lambda w: _int(_d(ext.get("turned")).get(str(w["id"]))) or 0)      # (whose last turn is longest ago)
         proposals.append(Proposal("pieces_first", {"type": "pieces_first", "ids": [r["id"]], "turn": True, **({"any": True} if r not in mine else {})},
                                   f"the {r['kind']} at x{r['x']} y{r['y']} elevation {r['e']} has its parts, {r['days']} days: there was no place for it "
                                   "among the jobs done first; it goes before the orders now", 4))
@@ -180,6 +180,8 @@ def record(action, reply, memory, now) -> None:
         k = "spent_at"
     if k == "first_at" and _d(action).get("turn"):
         k = "turn_at"
+        e = _d(getattr(memory, "ext", None)).setdefault("finished", {})
+        e["turned"] = dict(list({**_d(e.get("turned")), **{str(i): int(now) for i in _l(action.get("ids"))}}.items())[-60:])
     if k and not _d(action).get("dry_run"):
         _d(getattr(memory, "ext", None)).setdefault("finished", {})[k] = now
 

@@ -25,15 +25,16 @@ def _share_c(cfg, k):
     return _d(cfg).get(k, CONFIG[k])
 
 
-def burns(recipe, s: dict, cfg: dict, material=None) -> bool:
-    """One fuel a job, and no magma shop of its kind stands."""
+def burns(recipe, s: dict, cfg: dict, material=None) -> int:
+    """The fuel one job takes: one unless a magma shop of its kind stands, and one more for the carbon in pig iron and in steel."""
     from order_check import FUEL_SHOPS, order_needs
     n = order_needs(recipe, {"material": material}, cfg)
     if not n["fuel"]:
-        return False
+        return 0
     b = _d(s.get("buildings"))
     magma = FUEL_SHOPS.get(n["shop"] or "")
-    return not (magma and (_int({**_d(b.get("workshops")), **_d(b.get("furnaces"))}.get(magma)) or 0) > 0)
+    heat = not (magma and (_int({**_d(b.get("workshops")), **_d(b.get("furnaces"))}.get(magma)) or 0) > 0)
+    return int(heat) + (recipe in ("pig_iron", "steel"))
 
 
 def _jobs_left(o: dict, s: dict, cfg: dict) -> int:
@@ -54,15 +55,15 @@ def _jobs_left(o: dict, s: dict, cfg: dict) -> int:
 
 
 def claimed(s: dict, cfg: dict, extra=(), only=None, exclude_id=None) -> int:
-    """Jobs the AI's open orders (and this cycle's, `extra`) still have to burn fuel for; only: of these recipes."""
+    """The fuel the AI's open orders (and this cycle's, `extra`) will still take; only: of these recipes."""
     n = 0
     for o in _l(s.get("orders")):
-        if (isinstance(o, dict) and o.get("by_ai") and o.get("id") != exclude_id and (only is None or o.get("recipe") in only)
-                and burns(o.get("recipe"), s, cfg, o.get("material"))):
-            n += _jobs_left(o, s, cfg)
+        if (isinstance(o, dict) and o.get("by_ai") and o.get("id") != exclude_id and (only is None or o.get("recipe") in only)):
+            each = burns(o.get("recipe"), s, cfg, o.get("material"))
+            n += each and each * _jobs_left(o, s, cfg)
     for a in extra:
-        if (only is None or a.get("recipe") in only) and burns(a.get("recipe"), s, cfg, a.get("material")):
-            n += max(0, _int(a.get("amount")) or 0)
+        if only is None or a.get("recipe") in only:
+            n += burns(a.get("recipe"), s, cfg, a.get("material")) * max(0, _int(a.get("amount")) or 0)
     return n
 
 
@@ -84,8 +85,8 @@ def _first(recipe, s: dict, memory, cfg: dict) -> frozenset:
     first = ALWAYS | bare_kinds(s, cfg)
     if _d(s.get("labor")).get("picks") == 0:
         first |= {"metal_pick"}
-    if recipe in BOLT_RECIPES and memory is not None and bolts_low(s, memory, cfg):
-        first |= {recipe}
+    if memory is not None and bolts_low(s, memory, cfg):
+        first |= set(BOLT_RECIPES)
     return frozenset(first) if recipe in first else frozenset()
 
 
@@ -93,13 +94,15 @@ def share_held(p, s: dict, memory, cfg: dict, extra=()) -> str | None:
     """The order gate: why this order waits for fuel; cuts its amount to the fuel nobody has claimed."""
     a = p.action
     r = str(a.get("recipe"))
-    if r in COKE or not burns(r, s, cfg, a.get("material")) or not scarce(s, memory, cfg):
+    each = burns(r, s, cfg, a.get("material"))
+    if r in COKE or not each or not scarce(s, memory, cfg):
         return None
     fuel, first = _int(_d(s.get("supplies")).get("fuel")), _first(r, s, memory, cfg)
     taken = claimed(s, cfg, extra, COKE | first if first else None)
-    free = fuel - taken
+    free = (fuel - taken) // each
     if free < 1:
-        return f"{p.rule}: no {r} order: {fuel} charcoal or coke in store and {taken} job(s) on order that burn one each"
+        return (f"{p.rule}: no {r} order: {fuel} charcoal or coke in store and {taken} job(s) on order that burn one each"
+                + (f"; it takes {each} a piece" if each > 1 else ""))
     if (_int(a.get("amount")) or 0) > free:
         p.action = dict(a, amount=free)
     return None

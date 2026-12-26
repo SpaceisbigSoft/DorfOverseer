@@ -147,6 +147,7 @@ function hall_lost(p, jobs)
         local k = x .. ',' .. y
         if seen[k] or #out >= HALL_LOST_MAX then return end
         seen[k] = true
+        if type(p.redug) == 'table' and (tonumber(p.redug[k .. ',' .. p.z]) or 0) >= REDIG_MAX then return end      -- (put back often enough: no place among the 60)
         if not dig_job(jobs[k .. ',' .. p.z]) and natural_wall(tile_info(x, y, p.z)) and hall_sound(x, y, p.z) then
             table.insert(out, {x = math.tointeger(x), y = math.tointeger(y)})
         end

@@ -300,6 +300,8 @@ def journal(s, memory) -> list:
     at = _d(ext.get("at"))
     out = dig_month(s, ext, abs_tick(s)) if isinstance(s.get("date"), dict) else []
     for r in _l(s.get("_works")):
+        if len(out) >= 6:                       # (the rest next time: told once, never dropped)
+            break
         k = at.get(r.get("id"))
         if isinstance(k, dict) and r.get("days", 0) >= CONFIG["works_finish_stand_days"] and not k.get("told"):
             k["told"] = True

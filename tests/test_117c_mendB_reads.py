@@ -86,7 +86,7 @@ def _():
             s["military"]["gear"]["pig_iron"] = pig
         s["industry"]["ore_stock_by"] = ore
         return F.claimed(s, CFG)
-    assert left("steel") == 0 and left("steel", pig=3) == 3 and left("steel", working=1) == 8
+    assert left("steel") == 0 and left("steel", pig=3) == 6 and left("steel", working=1) == 16      # (two a piece: mendD)
     h = "INORGANIC:HEMATITE"
     assert left("smelt_ore", h, ore={"MAGNETITE": {"n": 9}}) == 0 and left("smelt_ore", h, ore=[]) == 0
     assert left("smelt_ore", h, ore={"HEMATITE": {"n": 5}}) == 5 and left("smelt_ore", h, ore={"HEMATITE": {"n": 50}}) == 8

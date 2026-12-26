@@ -47,7 +47,6 @@ RESULT_TICKS = 600
 CLEAN_AFTER = 3 * DAY          -- the dust, and what the beast left
 REFUSED_RETRY = 28 * DAY
 MISSES_MAX = 3                 -- falls that killed nothing, or pulls that dropped nothing
-LID_DAYS = 30
 KILLS_KEPT, LOG_KEEP = 10, 12
 local NATURAL = {STONE = true, MINERAL = true, SOIL = true, LAVA_STONE = true}
 local DOWN = {STAIR_DOWN = true, STAIR_UPDOWN = true}
@@ -500,7 +499,7 @@ function beat(S)
         d = GAME.load()
         local w, open = look(d.site), 0
         for _, c in ipairs(D().parts(d.site).lids) do if g.planned(c) then open = open + 1 end end
-        if w.ok and w.room == 0 and (open == 0 or t - d.lidded >= LID_DAYS * DAY) then d.lidded = nil; GAME.save(d) end
+        if w.ok and w.room == 0 and open == 0 then d.lidded = nil; GAME.save(d) end
         return d.lidded and FAR_BEAT or nil
     end
     if not a then return nil end
