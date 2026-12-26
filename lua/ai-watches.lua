@@ -87,7 +87,7 @@ LIST = {
 ENSURE = {
     bench_crew = 'halted, or the overseer away: all back', dig_crew = 'halted, or the overseer away: all back',
     built = 'reads what is owed', defence = 'starts refuge_bridges and breach', depot = 'starts depot_passage',
-    donow = 'each mark has a term', freetime = 'halted, or not asked for 7 days', gear = 'starts gear_far',
+    donow = 'each mark has a term', finished = 'its marks have a term (ai-build-hours)', freetime = 'halted, or not asked for 7 days', gear = 'starts gear_far',
     health = 'a mood\'s workshop', lone_builder = 'starts lone_builder', marks = 'once a day',
     reuse = 'a few rooms at a time', ['ruler-stance'] = 'its orders have a term', showhalls = 'its own list', showpieces = 'its own list',
     stores = 'old bin piles\' links off, once a fort', water = 'starts its watches', weres = 'starts moon_cells',
