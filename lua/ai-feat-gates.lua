@@ -901,19 +901,20 @@ function perch(G, pos, group)      -- (0.109.1) beside: the crown's tile they ho
     return {kind = 'ledge', tile = what, tiles = n}
 end
 
--- The tree under a citizen marked for felling (a woodcutter outside must do
--- it, and the dwarf in it falls with it: only for one out for days, no enemy near).
-function fell_tree(a)
+-- (0.114) Is he up a tree and cut off there now, by the game's own look, with no enemy near? {G, id, u, p (perch),
+-- stuck}, or nil and the refusal. Felling and the stair (ai-tree-stair) both ask it.
+function tree_case(a, what)
     local G = gates()
     local id = math.tointeger(tonumber(a.unit_id))
-    if not id then return {ok = false, rejected = true, error = 'gates_fell_tree needs unit_id'} end
-    if not G then return {ok = false, rejected = true, error = 'no gates module'} end
+    local function no(r) r.ok, r.rejected = false, true return nil, r end
+    if not id then return no{error = what .. ' needs unit_id'} end
+    if not G then return no{error = 'no gates module'} end
     local oku, u = pcall(df.unit.find, id)
     local okc, citizen = pcall(function() return dfhack.units.isCitizen(u) end)
-    if not oku or not u or not okc or not citizen then return {ok = false, rejected = true, error = 'no such citizen'} end
+    if not oku or not u or not okc or not citizen then return no{error = 'no such citizen'} end
     local p = perch(G, u.pos, wgroup(u.pos))
     if not p or p.kind ~= 'tree' then
-        return {ok = false, rejected = true, not_in_tree = true, error = 'they are not up a tree now'}
+        return no{not_in_tree = true, error = 'they are not up a tree now'}
     end
     -- still cut off now, by the game's own look (on a branch with a way down they walk)
     local oks, st = pcall(G.stranded_citizens)
@@ -922,12 +923,21 @@ function fell_tree(a)
         if r.id == id and r.cause == 'no_path' and r.perch and r.perch.kind == 'tree' then cut_off, stuck = true, tonumber(r.out_ticks) or 0 end
     end
     if not cut_off then
-        return {ok = false, rejected = true, waiting = true, error = 'that they are cut off up there could not be confirmed'}
+        return no{waiting = true, error = 'that they are cut off up there could not be confirmed'}
     end
     local vis, why = read_dangers()
-    if not vis then return {ok = false, rejected = true, waiting = true, error = why .. ': no tree is marked now'} end
+    if not vis then return no{waiting = true, error = why .. ': nothing is done at the tree now'} end
     local dd = G.fell_danger(vis, u.pos, stuck)
-    if dd then return {ok = false, rejected = true, waiting = true, error = ('an enemy is %d tiles from the tree'):format(dd)} end
+    if dd then return no{waiting = true, error = ('an enemy is %d tiles from the tree'):format(dd)} end
+    return {G = G, id = id, u = u, p = p, stuck = stuck}
+end
+
+-- The tree under a citizen marked for felling (a woodcutter outside must do
+-- it, and the dwarf in it falls with it: only for one out for days, no enemy near).
+function fell_tree(a)
+    local c, refused = tree_case(a, 'gates_fell_tree')
+    if not c then return refused end
+    local G, id, u, p, stuck = c.G, c.id, c.u, c.p, c.stuck
     local hold = p.beside or u.pos
     local okp, plant = pcall(dfhack.maps.getPlantAtTile, hold.x, hold.y, hold.z)
     if not okp or not plant then return {ok = false, rejected = true, error = 'the tree could not be found'} end
@@ -950,12 +960,13 @@ end
 
 ---------------------------------------------------------------------------
 
+local function try_stair() local ok, r = pcall(function() return reqscript('ai-tree-stair').report() end); return ok and type(r) == 'table' and (r.n > 0 or r.done > 0 or r.given_up > 0) and r or nil end
 local function try_race() local ok, r = pcall(function() return reqscript('ai-gate-race').report() end); return ok and r or nil end
 
 -- What the report shows (the entrances report's `gates_watch`).
 function section()
     local out = {on = SWITCH.on, pulse_on = SWITCH.pulse, split_on = SWITCH.split, let_in_on = SWITCH.let_in ~= false,
-                 lost_close_on = SWITCH.lost_close ~= false, canopy_on = SWITCH.canopy ~= false, call_on = SWITCH.call ~= false, second_way_on = SWITCH.second_way ~= false, past_on = SWITCH.past ~= false, sealed_on = SWITCH.sealed ~= false, race_on = SWITCH.race ~= false, sortie_on = SWITCH.sortie ~= false, perch_on = SWITCH.perch ~= false, race = try_race(), n = {}, log = {}, error = ST.error}
+                 lost_close_on = SWITCH.lost_close ~= false, canopy_on = SWITCH.canopy ~= false, call_on = SWITCH.call ~= false, second_way_on = SWITCH.second_way ~= false, past_on = SWITCH.past ~= false, sealed_on = SWITCH.sealed ~= false, race_on = SWITCH.race ~= false, sortie_on = SWITCH.sortie ~= false, perch_on = SWITCH.perch ~= false, race = try_race(), tree_stair = try_stair(), n = {}, log = {}, error = ST.error}
     for k, v in pairs(ST.n) do out.n[k] = v end
     for i, r in ipairs(ST.log) do out.log[i] = r end
     for _, it in pairs(ST.split) do
@@ -1020,14 +1031,16 @@ if PART_VERSIONS['ai-gatewatch-split'] ~= PART_VERSION then PART_VERSION = tostr
 
 FEATURE = {
     name = 'gates',
-    actions = {gates_fell_tree = fell_tree, gates_switch = switch},
-    dry_ok = {'gates_fell_tree', 'gates_switch'},
+    actions = {gates_fell_tree = fell_tree, gates_switch = switch,
+               gates_tree_stair = function(a) return reqscript('ai-tree-stair').build(a) end},     -- (0.114)
+    dry_ok = {'gates_fell_tree', 'gates_switch', 'gates_tree_stair'},
     halted_ok = {},
     sections = {},                 -- (shown in the `entrances` report as `gates_watch`)
     pulse = {},
     on_load = function()
         resume()      -- a gate left open by a pulse shut; else nothing runs until one is opened or refused
         pcall(function() gates().fell_watch() end)
+        pcall(function() reqscript('ai-tree-stair').watch() end)       -- (0.114)
         pcall(function() reqscript('ai-past-beast').start() end)      -- (0.109.1) an order of before the save: watched again without a report
     end,
     on_unload = unload,

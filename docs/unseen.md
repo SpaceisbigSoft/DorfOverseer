@@ -78,6 +78,7 @@ embark. Without a game: `python tools\first_years.py --state <first report> --ba
 | `orders_first_rivals_on` | other work held up | `shop_front` (group `orders`) | its own verdict says whether it is needed |
 | `dryland_small_on` | a cavern opened with no soldier in the fort | a fort of seven on an embark without open water (glacier, rock), its drink run down | the well stands, its hatch shut at the first danger, nobody lost to what came up |
 | `lone_builder_on` (0.113) | one dwarf keeps to a burrow of a building site for two days at most; let out at any alarm, danger in sight or shut gate, but he may be outside just then | `long` on a copy of B, 60 days, `--switches-on lone_builder_on` (its shore well, or any well, lever or shop unbuilt for 21 days) | journal `lone_builder`: "built" in 8 of 10, nobody hurt while called, `now` never over 2400 ticks |
+| `gates_tree_stair_on` (0.114) | a builder or two outside beside a tree for a day or so (no enemy in 30 tiles, the unbuilt step taken back when one comes) | none stages it yet; `long` with `--switches-on gates_tree_stair_on` waits for a dwarf cut off in a crown 3 levels up, or a marked tree nobody cuts: one true case in 24 fort years | log `tree_stair`, then `tree_stair_over ... is down again`; the row out of `entrances.stranded`, nobody hurt; and whether a down stair next to a branch joins its walk group |
 | `convict_on` | beatings kill | none cheap | the owner's word, not a scene |
 | `feeder_links_on`, `ruler_stores_on`, `magma_forge_on` | goods stuck; a promise not kept; magma | `long`; `ruler_scripted`; lane magma's | - |
 
@@ -96,6 +97,7 @@ embark. Without a game: `python tools\first_years.py --state <first report> --ba
 | (0.113) The Growth slider's own expulsion: no log has one | `long` with Growth at -100, two months |
 | (0.113) Whether a beast breaks a locked hatch from below: every well's shaft and rescue stair hangs on it (`caverns_lids_on`, on: it may; the AI's cavern way then waits at its last tile where a well opens on that cavern) | `hatch`, then `hatch_stair`, then `hatch_grate`: seven game days each, no overseer, any grown fort. Fail (broken) in either of the first two: the switch stays. Both held: it may go off |
 | (0.113) A well's top stair step channelled and floored over; a stair down again for somebody stranded (`caverns_cut_on`, on trial: off as shipped) | `long` on a copy of B, `--switches-on caverns_cut_on`: the row `top` of well 18; then a dwarf put under the well |
+| (0.114) Fruit pickers on a branch and a messenger climbing to the map's edge are no longer "cut off" (`gates_perch_on`, on): no `gates_fell_tree` for a dwarf whose job is Gather plants | `long`, fort B, one autumn: `gates_tree` lines, each with the dwarf's job |
 | Statues, beds, new wings, court rooms, mansions, a small hall worth 2000 | `long`, the morning page's packages |
 | Melting, flasks, rivals at the benches, refusals under 1.5% | `long`, the morning page's "ordered, never happened" |
 | Guest rooms a resident takes, a quester refused, a vampire among the guests (0.112) | `long`, preset Monastery: the morning page's package 4.4, "guest rooms a resident holds" over 0 |
