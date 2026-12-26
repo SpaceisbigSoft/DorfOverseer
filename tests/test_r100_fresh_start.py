@@ -641,6 +641,7 @@ def _():
     assert "during a fresh start" in text and "R in the keepers' window" in text, text
     assert "Keeper stopped" in (LOGS / "unattended-status.txt").read_text(encoding="utf-8")
     assert fs.read_mark() is not None, "the next keeper (R) still knows the close was planned"
+    assert fs.others_busy("another", time.time()) == [], "(0.117) nobody waits for a keeper that ended"
 
 
 class Child:

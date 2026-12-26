@@ -277,6 +277,10 @@ assert(env.share({squad_id = 100, train = 6, dry_run = true}).ok and low(100).mi
 assert(env.share({squad_id = 100, train = 6}).months == 12 and low(100).min_count == 6 and env.report().squads[1].share == 6)
 assert(env.share({squad_id = 100, train = 5}).ok and env.share({squad_id = 100, full = true}).ok and low(100).min_count == 10)
 assert(env.report().squads[1].share == nil)
+-- (0.117) the way back: all of each train again; one gone, or whose number the player has set since, is forgotten
+assert(env.share({squad_id = 100, train = 6}).ok and env.share_over(true).ok and low(100).min_count == 6)
+SITE['ai-overseer/squad-share']['999'] = 5
+assert(env.share_over().ok and low(100).min_count == 10 and next(SITE['ai-overseer/squad-share']) == nil)
 low(102).min_count = 4
 assert(env.share({squad_id = 102, train = 6}).error:find('player'))
 -- what they do

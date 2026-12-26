@@ -82,11 +82,21 @@ def is_version(old: str) -> re.Pattern:
     return re.compile(rf"(?<![\d.]){re.escape(old)}(?!\.?\d)")
 
 
+BACK = re.compile(r"^## Back to (\d[\d.]+)$", re.M)
+
+
 def night_page(text: str, old: str, new: str, date: str) -> str:
     """docs/overnight.md for the new version. What it tells about the old one's own changes stays."""
     said = is_version(old)
-    out = []
+    out, kept = [], False
     for ln in text.split("\n"):
+        # (0.117) the way back's own target. Where that is the version left just now, its section can't be turned over by
+        # number (it would lead back to the new one): it stays, and is said (main)
+        if ln.startswith("## "):
+            kept = ln.startswith("## Back to ") and bool(said.search(ln))
+        if kept or BACK.match(ln):
+            out.append(ln)
+            continue
         if ln.startswith("**What ") and " adds" in ln[:40]:
             out.append(ln)
             continue
@@ -136,6 +146,8 @@ def main(argv=None) -> int:
     docs, exp, on, ho = ROOT / "docs", ROOT / "brain" / "expected_bridge.py", ROOT / "docs" / "overnight.md", ROOT / "handoff.md"
     page = docs / f"bench-{new}.md"
     print(f"release_prep: {old} -> {new}")
+    if not BACK.search(M.read(on)):
+        raise SystemExit("docs/overnight.md has no line \"## Back to <version>\": nothing is written; put it back first")
     due = {}                                   # everything is made before anything is written, the number written last
     if new != old:
         words = a.changelog or subjects(old) or "see the commits"
@@ -155,10 +167,13 @@ def main(argv=None) -> int:
     for p, text in due.items():
         M.write(p, text)
     code = M.main([x for x in ["--label", new, *(["--base", a.base] if a.base else []), *(["--no-tests"] if a.no_tests else [])]])
-    back = re.search(r"^## Back to (\d[\d.]+)$", M.read(docs / "overnight.md"), re.M).group(1)
+    back = BACK.search(M.read(docs / "overnight.md")).group(1)
     print("TO DO BY HAND\n"
           f"  docs/overnight.md: the way back goes to {back}: still the version the forts have installed? Its undo steps cover what {new} adds?\n"
+          + (f"  docs/overnight.md: \"Back to {back}\" was left as it stood, it names the version before {back} as the one to leave: rewrite it for {new}\n"
+             if back == old != new else "") +
           f"  docs/overnight.md: what {new} adds to a save; what is new on the first days\n"
+          f"  docs/upgrade.md: does it still tell the step from {back} to {new}? tools/upgrade_replay.py on the forts' last reports\n"
           f"  docs/bench-{new}.md: which save and slot each scenario runs on\n"
           "  handoff.md: \"Where it stands\", and the changelog's row read once\n"
           "  the whole suite, once; then the commit")

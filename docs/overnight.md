@@ -219,6 +219,9 @@ if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing m
 | Held in the fort | Left as it is, 0.109.3 | Undone by |
 | --- | --- | --- |
 | Digging, halls and bench crews: dwarves on "only assigned jobs", other labours taken off | doesn't know the halls and bench crews: those dwarves would do nothing else for good | `way_back` |
+| Soldiers on free days: all their labours off (0.113) | nothing gives them back | `way_back` |
+| A soldier's own order to a place inside a gate (0.111, 0.113); a squad whose barracks is lent (0.111) or of which a part trains (0.111) | he stands there for good; the squad trains less or nowhere | `way_back` |
+| Children let off chores (0.115) | they stay so | `way_back` |
 | The work leash (a burrow) | has it off as shipped, and its members stay in | `way_back` |
 | Silk, glass and shells forbidden until a mood | never lets them go | `way_back` |
 | Zones asleep under an opening being dug; a shop shut for its renewal | they stay shut | `way_back` |

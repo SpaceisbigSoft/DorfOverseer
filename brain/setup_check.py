@@ -85,6 +85,7 @@ class Check:
         self.asked = Path(game) if game else None
         self.rows: list[tuple[str, str]] = []
         self.cfg: dict = {}
+        self.unread = False          # config.json is there and tells nothing: which game is this fort's isn't known
 
     def say(self, level: str, text: str) -> None:
         self.rows.append((level, text))
@@ -114,7 +115,12 @@ class Check:
         f = self.root / "config.json"
         try:
             text = f.read_text(encoding="utf-8-sig")
-        except OSError:
+        except (OSError, UnicodeDecodeError) as e:
+            if not isinstance(e, FileNotFoundError):
+                self.unread = True                           # (0.117) there, but locked or in another code: never written over
+                self.say(DO, f"config.json is there but can't be read ({type(e).__name__}): nothing is written over it. Close what has it open, or "
+                             "save it as plain UTF-8, and run this again.")
+                return
             found = self.asked or next(iter(find_games(self.libs)), None)
             run = find_run(self.libs, found)
             if self.write and found and run:
@@ -127,7 +133,8 @@ class Check:
                 port = self.theirs(found)
                 if port:
                     self.cfg["dfhack_port"] = port
-                f.write_text(json.dumps(self.cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                with f.open("x", encoding="utf-8") as h:          # (0.117: only where there is none)
+                    h.write(json.dumps(self.cfg, indent=2, ensure_ascii=False) + "\n")
                 self.say(OK, f"config.json made, for the game in {found}")
             else:
                 self.say(DO, "There is no config.json yet. " + (
@@ -141,6 +148,7 @@ class Check:
                 raise ValueError("it holds no { ... }")
             self.cfg = got
         except ValueError as e:
+            self.unread = True
             self.say(DO, f"config.json can't be read ({e}). In it every backslash is written twice (C:\\\\Games\\\\...), every line but the "
                          "last ends in a comma, and there are no remarks. Or take the file away and run this with --write.")
             return
@@ -155,9 +163,16 @@ class Check:
 
     def game(self) -> Path | None:
         """The folder of this fort's game."""
+        if self.unread and not self.asked:
+            return None                                      # (0.117: Steam's game was taken for it, and got this fort's scripts)
         exe = str(self.cfg.get("df_launch") or "")
         found = self.asked or next(iter(find_games(self.libs)), None)
         if exe.lower().endswith(".exe") and Path(exe).is_file():
+            from util import same_path
+            if self.asked and not same_path(Path(exe).parent, self.asked):       # (0.117) or this fort's scripts went into the other's game
+                self.say(DO, f"--game says {self.asked}, but config.json's \"df_launch\" is {exe}: which of the two is this fort's? Nothing is "
+                             "written into either. Put the right one into config.json, or leave --game out.")
+                return None
             self.say(OK, f"the game: {exe}")
             return Path(exe).parent
         if self.cfg:

@@ -269,8 +269,33 @@ def _():
             assert len(procs) == 1 and closed == [rv] and "it stays closed" in text and "ran short" in status, (text, status)
             assert not (LOGS / "keeper-wanted.json").exists() and M.closing(time.time())
             assert "saved and closed" in (LOGS / "alerts.txt").read_text()
+            assert fs.others_busy("another", time.time()) == [], "(0.117) nobody waits for a keeper that ended"
         else:
             assert len(procs) == 2 and closed == [] and "it plays on" in text and not M.closing(time.time()), text
+
+
+@test("(0.117) stopped by hand while it saves to be closed: the claim is given back, the others may close at once")
+def _():
+    reset()
+    config(ON)
+    now, done = time.time(), []
+    rv = RV(now - 3600)
+    keeper.EXTRAS.update(reviver=rv, fresh=fs.FreshStart(lambda x: None, rv, cfg={}, me="x"), memory=type("G", (), {"done": lambda self, c: done.append(c)})())
+    real = fs.wait_saved
+
+    def stopped(*a, **k):
+        raise keeper.StopAsked()
+    fs.wait_saved = stopped
+    try:
+        for info, want in (({"hours": 1.0, "how": "h", "memory": True}, [False]), ({"hours": 1.0, "how": "h"}, [False])):
+            try:
+                keeper.do_fresh_start(info)
+                raise AssertionError("the stop was lost")
+            except keeper.StopAsked:
+                assert done == want, done
+    finally:
+        fs.wait_saved = real
+        keeper.EXTRAS.update(memory=None, fresh=None, reviver=None)
 
 
 @test("on trial and off as shipped; the measure is on and can be named")

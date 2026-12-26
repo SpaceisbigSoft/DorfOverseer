@@ -11,6 +11,9 @@ both: it begins at once in a fort short of drink).
 `memory.upgrade_ease` {"at": tick of the first cycle, "began": {step: tick}}. A fort in its first year begins with all of
 them; so does a scenario copy (its run is too short to ease; `upgrade_ease_copies_on` for a test of the easing). A step
 added by a later release is eased in the same way, from the day an old fort first sees it. A switch the config has off stays off.
+
+(0.117) `ask_again`: what the old version had tried in vain, and rests for up to a year, is tried once more by the new one.
+`memory.upgrade_ease["v"]`: the version (its first two numbers) that did so last.
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ from planner_core_base import TICKS_PER_DAY, abs_tick
 
 GAP = 2                  # days between two steps
 LATEST = 42              # so long after its day a step begins, alarm or not
-OLD_POP = 50             # citizens at the very first sight of a fort: no embark (its memory was lost, or never was)
+OLD_POP = 50             # citizens when these rules are first seen: no embark, whatever the timeline says (it was lost, or in part)
 # (step, days after the upgrade, its switches, the words)
 # The army first: these forts have too few workers, and the crews below take theirs from those who come home. The few men
 # a week over the army's number go home from the first cycle, as ever.
@@ -46,7 +49,7 @@ def old_fort(state: dict, memory) -> bool:
     if t.get("years") or len(_l(t.get("seasons"))) >= 4:
         return True
     pop = _d(state.get("dwarves")).get("total")
-    return not t.get("days") and not t.get("seasons") and isinstance(pop, int) and pop >= OLD_POP
+    return isinstance(pop, int) and pop >= OLD_POP
 
 
 def _alarm(state: dict) -> bool:
@@ -98,3 +101,27 @@ def ease(state: dict, memory, cfg: dict) -> tuple[dict, list[str]]:
         said.append(f"new to this fort, from today: {words}")
     off = {k: False for x in waiting for k in x[2] if cfg.get(k) is not False}
     return ({**cfg, **off} if off else cfg), said
+
+
+def ask_again(state: dict, memory, cfg: dict) -> list[str]:
+    """(0.117) The first cycle of another version: every hold of the attempt ledger (planner_attempts) ends, one a day.
+
+    The ledger keeps its holds through a new version (F2b: in 0.105 there were several a day). The real forts jump seven
+    releases at once: in their memory of 24 Dec 2026 the leash rests 265 to 337 days for a fault of 0.109.0 that 0.109.1
+    mended, cheese 75 to 318, the inner depot 337. The seventh game (a copy of B on 0.115) said after 20 minutes still:
+    "dairy: ... x8; asks again in 280 day(s)". The count of tries stays: one more no, and it rests as long as before."""
+    v = ".".join(str(state.get("bridge_version") or "").split(".")[:2])
+    if cfg.get("upgrade_ask_again_on") is not True or "." not in v or not isinstance(_d(state.get("date")).get("tick"), int):
+        return []
+    m = getattr(memory, "upgrade_ease", None)
+    if not isinstance(m, dict):
+        m = memory.upgrade_ease = {}
+    if m.get("v") == v:
+        return []
+    m["v"] = v
+    now, book = abs_tick(state), _d(getattr(memory, "repeat_book", None)).get("attempts")
+    held = sorted((r["u"], k) for k, r in _d(book).items()
+                  if isinstance(r, dict) and isinstance(r.get("u"), int) and r["u"] > now)
+    for i, (until, k) in enumerate(reversed(held)):              # (the longest rest first)
+        book[k]["u"] = min(until, now + i * TICKS_PER_DAY)
+    return [f"{len(held)} step(s) the version before gave up for a time are tried once more, one a day"] if held else []
