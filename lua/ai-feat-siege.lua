@@ -145,9 +145,17 @@ function ways_kept(G, L, len, walls)
     return true
 end
 
+-- (0.114) A wall may stand on a ramp too: DF builds it over one (DFHack's quickfort, is_valid_tile_construction). In
+-- forts A, B, C and F the one tile that refused the lane for six years was a natural ramp where a wall was to go.
+local function wall_ground(G)
+    local out = {RAMP = true}
+    for k, v in pairs(G.WALL_GROUND) do out[k] = v end
+    return out
+end
+
 -- The longest lane that fits: {len, walls = {{x, y, z}}, floor = {...}, piles} or nil and why.
 function plan_lane(G, e, L)
-    local why = nil
+    local why, on_wall = nil, wall_ground(G)
     local off = {}
     for _, r in ipairs(G.wing_keepouts(L.z) or {}) do
         if r.kind == 'farm' or r.kind == 'depot' or r.kind == 'road' then off[#off + 1] = r end
@@ -187,7 +195,7 @@ function plan_lane(G, e, L)
                     local wx, wy = L.at(u, v)
                     local t = G.T(wx, wy, L.z)
                     if not (t and t.shape == 'WALL') then
-                        local okw, ww = ground(wx, wy, G.WALL_GROUND)
+                        local okw, ww = ground(wx, wy, on_wall)
                         if not okw then bad = ('x%d y%d: %s'):format(wx, wy, tostring(ww)) break end
                         p.walls[#p.walls + 1] = {wx, wy, L.z}
                     end

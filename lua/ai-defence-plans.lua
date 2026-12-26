@@ -214,7 +214,12 @@ function line_site(e, M, walk, breath)
                 if (dist[k] or -1) > d then table.insert(seeds, k) end
             end
             if short then for _, k in ipairs(layers[whole] or {}) do table.insert(seeds, k) end end
-            if #seeds > 0 then
+            -- (0.114) a stretch of nothing but stairs or ramps takes no bridge: said without a flood, which it cost before,
+            -- so a stair of eight levels left none for the passage below it
+            local any = false
+            for _, k in ipairs(layer) do any = any or usable(k) end
+            if #seeds > 0 and not any then why = 'the narrow place behind it is a stair, a ramp or built over'
+            elseif #seeds > 0 then
                 floods = floods + 1
                 local core = flood(seeds, function(k) return dist[k] <= d end)
                 local cut, ok = {}, true
