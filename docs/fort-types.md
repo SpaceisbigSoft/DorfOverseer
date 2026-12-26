@@ -29,6 +29,20 @@ Before, all six had 45%, and Merchant city, Hermit hold and Deep mine were the s
   smoothly and stays between **30%** and 60%, whatever you set. In small forts at least 12 dwarves stay out of the squads.
 - **Leisure:** Welfare, Piety and Outsiders raise it; Industry and Farming lower it.
 
+## The children (0.115)
+
+No child hauls bodies or refuse in any fort. Beyond that the Welfare slider decides:
+
+| Fort | Let off all chores | Also not sent for logs, animals or the wounded |
+|---|---|---|
+| War-hold (Welfare under -30) | the very unhappy | no |
+| Merchant city, Hermit hold, Deep mine | the unhappy | yes |
+| Garden fort, Monastery (Welfare 30 and more) | every child | yes |
+
+Rotten food indoors is cleared after a day; a War-hold leaves it two.
+
+A chore you give back in the game's Chores screen, or a child you send back to work there, stays as you set it. Switch: `health_children_on`.
+
 ## Why 36% for a War-hold
 
 From six years each of forts A, B, C and F. No share was a cliff:

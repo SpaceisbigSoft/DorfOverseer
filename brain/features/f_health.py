@@ -30,9 +30,12 @@ CONFIG = {
     "health_people_soldier_on": True,        # who stays unhappy in a squad for half a year goes home, one a month
     "health_people_plain_on": True,          # no recreation burrow for the plain unhappy
     "health_moves_on": True,          # (0.114) who rose or fell within a week and what he felt: journal, ranking (planner_minds_moves; changes nothing)
+    "health_children_on": True,       # (0.115) children off the chores that show them the dead, more by Welfare (planner_children)
+    "child_chores_cooldown_ticks": TICKS_PER_DAY,
     "health_caps_on": True, "health_dead_max": 200,             # what only grows: the dead on the active list, webs nobody can fetch
     "minds_turn_cooldown_ticks": 7 * TICKS_PER_DAY,
     "health_bodies_dry_days": 3,
+    "health_bodies_food_days": 1,     # (0.115) rotten food indoors, hauled or not, is gone after this; a War-hold (Welfare under -30) a day more; 0: as the bodies
     "bodies_clear_cooldown_ticks": 600, "bodies_dump_cooldown_ticks": 28 * TICKS_PER_DAY,
     "wounded_first_cooldown_ticks": 150, "mood_keep_cooldown_ticks": TICKS_PER_DAY,
 }
@@ -64,8 +67,12 @@ def bodies_rule(s, ctx, proposals, notes) -> None:
     days = max(3, _num(ctx.cfg.get("health_bodies_days")) or 14)
     indoor = max(1, _num(ctx.cfg.get("health_bodies_indoor_days")) or 3)
     dry = max(0, _num(ctx.cfg.get("health_bodies_dry_days", 3)) or 0)     # (0.111 hands) a shop's dry waste; 0: as the rest
-    if isinstance(b.get("on"), bool) and (b["on"] != on or on and "days" in b and ((b["days"], b.get("indoor_days")) != (days, indoor) or b.get("dry_days", dry) != dry)):
-        proposals.append(Proposal("bodies_mode", {"type": "bodies_mode", "on": on, **({"days": days, "indoor_days": indoor, **({"dry_days": dry} if "dry_days" in b else {})} if on else {})},
+    food = max(0, _num(ctx.cfg.get("health_bodies_food_days", 1)) or 0)
+    welfare = _d(_d(s.get("settings")).get("traits")).get("welfare")
+    if food and isinstance(welfare, (int, float)) and welfare < -30:
+        food += 1
+    if isinstance(b.get("on"), bool) and (b["on"] != on or on and "days" in b and ((b["days"], b.get("indoor_days")) != (days, indoor) or b.get("dry_days", dry) != dry or b.get("food_days", food) != food)):
+        proposals.append(Proposal("bodies_mode", {"type": "bodies_mode", "on": on, **({"days": days, "indoor_days": indoor, **({"dry_days": dry} if "dry_days" in b else {}), **({"food_days": food} if "food_days" in b else {})} if on else {})},
                                   "the bridge's look after the dead lying about follows the setting health_bodies_on", 5))
     if not on:
         return
@@ -297,7 +304,9 @@ def minds_turn_rule(s, ctx, proposals, notes) -> None:
     SY.turn(s, ctx.memory, ctx.cfg, ctx.now, proposals)
     from planner_people_effect import words as cures
     from planner_minds_moves import words as causes
-    for w in (SY.coming(s, ctx.cfg), cures(ctx.memory), causes(ctx.memory, ctx.cfg)):
+    import planner_children as PC
+    PC.rule(s, ctx, proposals, notes)
+    for w in (SY.coming(s, ctx.cfg), cures(ctx.memory), causes(ctx.memory, ctx.cfg), PC.words(s, ctx.cfg)):
         if w:
             notes.append(w)
 
@@ -371,6 +380,8 @@ def off(s, ctx, proposals, notes) -> None:
     k = _sec(s, "mood_keep")
     if _num(k.get("silk")) or _num(k.get("glass")) or _num(k.get("far")):
         proposals.append(Proposal("mood_keep", {"type": "mood_keep", "release": True}, "what was put by for moods let go (health_on)", 5))
+    import planner_children
+    planner_children.off(s, proposals)
 
 
 FEATURE = {
@@ -378,15 +389,16 @@ FEATURE = {
     "config": CONFIG,
     "rules": [("safety", wounded_rule), ("needs", bodies_rule), ("needs", mood_keep_rule), ("needs", patient_note), ("needs", shells_rule), ("needs", minds_turn_rule),
               ("filter", care_filter), ("filter", duty_filter)],
-    "classes": {k: "survival" for k in ("bodies_clear", "bodies_mode", "bodies_dump", "wounded_first", "mood_keep", "mood_shells", "minds_turn")},
-    "sections": {"bodies": {}, "wounded": {}, "mood_keep": {}, "minds_why": {}, "minds_moves": {}},
+    "classes": {k: "survival" for k in ("bodies_clear", "bodies_mode", "bodies_dump", "wounded_first", "mood_keep", "mood_shells", "minds_turn", "child_chores")},
+    "sections": {"bodies": {}, "wounded": {}, "mood_keep": {}, "minds_why": {}, "minds_moves": {}, "children": {}},
     "words": {"bodies_clear": "the dead and what rots indoors taken away", "bodies_mode": "the look after the dead lying about",
-              "wounded_first": "the bleeding carried in and tended first", "mood_keep": "silk and glass put by for a strange mood"},
+              "wounded_first": "the bleeding carried in and tended first", "mood_keep": "silk and glass put by for a strange mood",
+              "child_chores": "the children's chores"},
     "themes": {"bodies_clear": "clear what rots indoors", "bodies_mode": "clear what rots indoors", "bodies_dump": "clear what rots indoors",
                "wounded_first": "care for the wounded", "mood_keep": "materials for a strange mood", "mood_shells": "materials for a strange mood",
-               "minds_turn": "time off for the unhappiest"},
+               "minds_turn": "time off for the unhappiest", "child_chores": "care for the children"},
     "emergency": ["wounded_first"],
-    "limit_exempt": ["wounded_first", "bodies_mode", "mood_keep"],
+    "limit_exempt": ["wounded_first", "bodies_mode", "mood_keep", "child_chores"],
     "note_cycle": note_cycle,
     "record": record,
     "journal": journal,
