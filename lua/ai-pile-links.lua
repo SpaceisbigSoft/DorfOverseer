@@ -102,6 +102,22 @@ local function vec_drop(vec, obj)
     return n > 0
 end
 
+-- (0.113) Every pile-to-pile link INTO this pile taken off, on both sides; how many. For the AI's own piles only.
+-- What a link does, by those who play (steamcommunity.com/app/975370/discussions/0/3716062978734628507, Dec 2022):
+-- a pile (or a workshop) with one take-from link takes everything from its links alone, a food pile its EMPTY BARRELS
+-- too, a workshop each other input; "take from anywhere" does not change it. So a food pile, a still, a kitchen or a
+-- pile of bins is never linked by the AI, unless what holds the barrels or bins is linked as well.
+function unlink_pile(sp)
+    local from, n = sp.links.take_from_pile, 0
+    for i = vlen(from) - 1, 0, -1 do
+        local src = from[i]
+        if src ~= nil then pcall(function() vec_drop(src.links.give_to_pile, sp) end) end
+        from:erase(i)
+        n = n + 1
+    end
+    return n
+end
+
 -- --- the AI's feeder piles ---------------------------------------------------------
 
 function registry()
@@ -116,6 +132,33 @@ local function save(d) return U.site_put(SITE_KEY, d) end
 local function stockpiles()
     local ok, list = pcall(function() return df.global.world.buildings.other.STOCKPILE end)
     return ok and list or {}
+end
+
+-- (0.113) The food piles, stills and kitchens that take from links: their empty barrels come from there alone.
+-- {n, list = {{kind, id, x, y, z}}}; one that a furniture pile feeds too is not counted
+BOUND_MAX = 6
+function bound()
+    local out = {n = 0, list = {}}
+    local function look(kind, b, links)
+        if vlen(links.take_from_pile) == 0 then return end
+        for i = 0, vlen(links.take_from_pile) - 1 do
+            local src = links.take_from_pile[i]
+            if src ~= nil and src.settings.flags.furniture then return end      -- (barrels can come from it)
+        end
+        out.n = out.n + 1
+        if #out.list < BOUND_MAX then table.insert(out.list, {kind = kind, id = b.id, x = b.x1, y = b.y1, z = b.z}) end
+    end
+    for _, sp in ipairs(stockpiles()) do
+        pcall(function() if sp.settings.flags.food and (sp.storage.max_barrels or 0) > 0 then look('food pile', sp, sp.links) end end)
+    end
+    local ok, shops = pcall(function() return df.global.world.buildings.other.WORKSHOP_ANY end)
+    for _, b in ipairs(ok and shops or {}) do
+        pcall(function()
+            local k = df.workshop_type[b.type]
+            if k == 'Still' or k == 'Kitchen' then look(k, b, b.profile.links) end
+        end)
+    end
+    return out
 end
 
 local function stockpile_at(x, y, z)
@@ -411,7 +454,7 @@ function report()
         end
     end
     if changed then save(d) end
-    return {barrows = barrows, stone_piles = stone, feeders = rows, unlinked = unlinked, feeders_ai = #rows,
+    return {barrows = barrows, stone_piles = stone, feeders = rows, unlinked = unlinked, feeders_ai = #rows, bound = bound(),
             linkable = (function()
                 local k = {}
                 for n in pairs(LINKABLE) do table.insert(k, n) end

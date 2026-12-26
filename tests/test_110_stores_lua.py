@@ -169,7 +169,7 @@ def _():
     assert bare.equipment.flags.replace_clothing is True
 
 
-@test("bins: a pile full of single things gets a small pile beside it that takes from it, a bin a tile")
+@test("bins: a pile full of single things gets a small pile beside it, a bin a tile, linked to nothing (0.113: its bins would come over the link alone)")
 def _():
     lua, w = world()
     lua.globals().W = w
@@ -187,8 +187,8 @@ def _():
       W.full, W.new = full, new
     """)
     r = act(lua, w, "stores", "stores_bin_pile")
-    assert r.ok and r.takes_from == 1 and w.new.storage.max_bins == 25, dict(r)
-    assert w.new.links.take_from_pile[0].id == 5 and w.full.links.give_to_pile[0].id == 6
+    assert r.ok and w.new.storage.max_bins == 25, dict(r)
+    assert len(w.new.links.take_from_pile) == 0 and len(w.full.links.give_to_pile) == 0
 
 
 @test("cull: the hungriest spare grazer; never a pet, a kept one or the last of its kind")

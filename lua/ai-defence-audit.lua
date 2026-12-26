@@ -168,7 +168,8 @@ end
 -- haul: everything the fort eats stands in barrels in a pile already, and nothing loose was about. A link is a wish; a
 -- job is an order. So the loads are ordered here, as the game's own jobs (StoreItemInStockpile: the tile, the labour,
 -- the item), a few at a time, first in line (ai-feat-donow, class `refuge`), until the pile holds what it should.
---   fill(w, rows, dry)  rows {{n = 'drink' | 'meals', kind = 'DRINK' | 'FOOD', b = pile, want}}; w the work's record, its
+--   fill(w, rows, dry, class)  rows {{n = 'drink' | 'meals', kind = 'DRINK' | 'FOOD', b = pile, want, keep (a citizen,
+--                       else FILL_KEEP), bare (no empty barrels let in: a cell's one tile)}}; w the work's record, its
 --                       `fill` kept there. {made, heading, taken, lacks, why (what keeps them empty, in words)}
 FILL_LOADS = 6                 -- loads on their way to one pile at most
 FILL_KEEP = 2                  -- the fort's other piles keep so many units a citizen
@@ -256,7 +257,7 @@ function FILL.order(it, at)
     if not ok then try(dfhack.job.removeJob, j) return nil, 'the game would not give the load to a job' end
     return j
 end
-function FILL.first(jobs) return reqscript('ai-feat-donow').want('refuge', jobs) end
+function FILL.first(jobs, class) return reqscript('ai-feat-donow').want(class or 'refuge', jobs) end
 -- half its tiles may hold an empty barrel the game sends for: the meals go into it, and a barrel is let in at all
 function FILL.barrels(b)
     local want = ((b.x2 - b.x1 + 1) * (b.y2 - b.y1 + 1)) // 2
@@ -265,7 +266,7 @@ end
 function FILL.stock(b, kind) return reqscript('ai-defence-works').GAME.stock(b, kind) end
 
 local WORD = {drink = 'drink', meals = 'meals'}
-function fill(w, rows, dry)
+function fill(w, rows, dry, class)
     local out, now, home = {made = 0, heading = 0, taken = 0, lacks = false}, U.abs_tick(), home_group()
     local said, first = {}, {}
     w.fill = type(w.fill) == 'table' and w.fill or {}
@@ -277,7 +278,7 @@ function fill(w, rows, dry)
         if have < r.want then
             out.lacks = true
             local function no(why) table.insert(said, ('%s %d of %d: %s'):format(WORD[r.n] or r.n, have, r.want, why)) end
-            if not dry then pcall(FILL.barrels, b) end
+            if not dry and not r.bare then pcall(FILL.barrels, b) end
             local g = group_of(b.x1, b.y1, b.z)
             local h = FILL.heading(b, r.kind)
             out.heading, out.taken = out.heading + h.n, out.taken + h.taken
@@ -289,12 +290,13 @@ function fill(w, rows, dry)
             elseif #free == 0 and h.n == 0 then no('its pile is full of other things or empty barrels')
             else
                 local src, all, left = FILL.sources(r.kind, home)
-                local spare = all - FILL_KEEP * FILL.citizens()
+                local keep = r.keep or FILL_KEEP
+                local spare = all - keep * FILL.citizens()
                 local lack, made, bad = r.want - have - h.units, 0, nil
                 if #src == 0 and h.n == 0 then
                     no(all == 0 and 'the fort\'s own piles hold none'
                         or (left.away or 0) > (left.taken or 0) and 'what the fort has stands where nobody can walk' or 'all the fort has is taken by other work or forbidden')
-                elseif spare <= 0 and h.n == 0 then no(('the fort has only %d, %d a head stay with it'):format(all, FILL_KEEP))
+                elseif spare <= 0 and h.n == 0 then no(('the fort has only %d, %d a head stay with it'):format(all, keep))
                 else
                     for _, s in ipairs(src) do
                         if made + h.n >= FILL_LOADS or made >= #free or lack <= 0 then break end
@@ -314,7 +316,7 @@ function fill(w, rows, dry)
             end
         end
     end
-    if #first > 0 and not dry then local r = try(FILL.first, first); out.first = r and r.first or nil end
+    if #first > 0 and not dry then local r = try(FILL.first, first, class); out.first = r and r.first or nil end
     out.why = #said > 0 and table.concat(said, '; ') or nil
     w.fill.why = out.why
     return out

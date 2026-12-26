@@ -6,7 +6,7 @@
 --   step(kind, spot, opts, dry)  the next step of a work, its place looked for first (spread over several calls)
 --   todo(w, L)                   pure but for the reads: {stage, wait, cells | piece}; what is missing is asked for
 --                                again: a mark taken back, a bed carried off, a bridge that fell
---   feed(w)                      the refuge's two piles take from the fort's own that hold what they lack
+--   feed(w)                      loads for the refuge's two piles ordered (ai-defence-audit fill)
 --   look()                       the watcher: the bridges raised and lowered (NEVER SEALED IN, below)
 --   report()                     the works' rows of the `defence` section
 --   boxes()                      the ground the works keep (ai-builder level_areas: no other dig comes near)
@@ -165,13 +165,6 @@ function GAME.pile_set(b, what)
     pcall(function() b.storage.max_barrels = 0 end)     -- (drink comes in its own; the setting only sends for empty ones)
 end
 
-local function vec_find(v, id) for i = 0, #v - 1 do if v[i] and v[i].id == id then return i end end end
-local function vec_put(v, b)
-    if vec_find(v, b.id) then return end
-    local i = 0
-    while i < #v and v[i].id < b.id do i = i + 1 end
-    v:insert(i, b)
-end
 -- the units of a kind (DRINK, FOOD) lying in a pile
 function GAME.stock(b, kind)
     local n = 0
@@ -186,32 +179,10 @@ function GAME.stock(b, kind)
     end)
     return n
 end
-FEEDS = 4
--- the pile takes from the FEEDS fullest of the AI's own piles that hold what it lacks; the links made
-function GAME.feed(b, kind)
-    local PL = reqscript('ai-pile-links')
-    local own, rows, n = PL.own_set(), {}, 0
-    for i = 0, #b.links.take_from_pile - 1 do
-        if GAME.stock(b.links.take_from_pile[i], kind) > 0 then n = n + 1 end
-    end
-    if n >= FEEDS then return 0 end
-    for _, o in ipairs(df.global.world.buildings.other.STOCKPILE) do
-        local name = tostring(o.name or '')
-        if o.id ~= b.id and o.settings.flags.food and not name:find('^AI refuge') and not name:find('^AI cell ')
-                and not vec_find(b.links.take_from_pile, o.id) and PL.is_own(o, own) then
-            local has = GAME.stock(o, kind)
-            if has > 0 then table.insert(rows, {b = o, has = has}) end
-        end
-    end
-    table.sort(rows, function(p, q) if p.has ~= q.has then return p.has > q.has end return p.b.id < q.b.id end)
-    local made = 0
-    for i = 1, math.min(#rows, FEEDS - n) do
-        vec_put(rows[i].b.links.give_to_pile, b)
-        vec_put(b.links.take_from_pile, rows[i].b)
-        made = made + 1
-    end
-    return made
-end
+-- (0.113) No links. A pile with one take-from link takes everything from its links alone, the empty barrels too (players,
+-- Dec 2022), and the four links made here brought nothing in 27 days. The loads are ordered (ai-defence-audit fill); what
+-- lies loose, and empty barrels, come by the game's own hauling. Links of an older version taken off: how many
+function GAME.unlink(b) return reqscript('ai-pile-links').unlink_pile(b) end
 
 function GAME.lever_spot(w)
     local starts = {}
@@ -578,14 +549,13 @@ function feed(w, L, dry)
                 out[p.n] = GAME.stock(r.b, kind)
                 if not dry then
                     if not GAME.pile_right(r.b, p.n) then GAME.pile_set(r.b, p.n) end
-                    local ok, k = pcall(GAME.feed, r.b, kind)
+                    local ok, k = pcall(GAME.unlink, r.b)
                     if ok then made = made + k else out.error = tostring(k):sub(1, 120) end
                 end
             end
         end
     end
-    out.links = made
-    -- (0.112) a link alone brought nothing in 27 days: the loads are ordered (ai-defence-audit fill)
+    out.unlinked = made > 0 and made or nil
     local rows = {}
     for _, p in ipairs(L.pieces) do
         local r = p.kind == 'Stockpile' and GAME.look(p)
