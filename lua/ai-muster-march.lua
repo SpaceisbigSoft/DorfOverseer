@@ -34,6 +34,7 @@ WAIT_MAX, LIMIT_MAX, HOLD_MAX = 600, 1200, 300
 STEP = 9                 -- game ticks a dwarf takes for a tile
 BLOOD = 0.7              -- the share of his blood left
 RUNS = 4                 -- looks in a row an enemy went farther from the gate
+TILL_HURT = 14 * 1200      -- (0.118) with somebody sent back, bleeding or from a chase: the squad's kill order still stands, and at TILL he walked out again
 TILL = 3 * 1200
 KEY = 'ai-overseer/muster-march'   -- site data: unit id -> {sid, x, y, z, year, tick, why}
 
@@ -285,7 +286,7 @@ function look()
     for _, p in ipairs(WATCH.parties) do
         p.want, p.marks = {}, marks
         local men, foes = read(p)
-        local over = next(p.squads) == nil or #foes == 0 or now < p.born or now - p.born > TILL
+        local over = next(p.squads) == nil or #foes == 0 or now < p.born or now - p.born > (p.sparing and TILL_HURT or TILL)
         if not over then
             if p.stage == 'gather' then
                 for _, m in ipairs(p.looked and {} or men) do if outdoors(m) then p.out[m.u.id] = true end end
@@ -293,6 +294,7 @@ function look()
             end
             if p.stage == 'out' then march(p, men, foes, now, now - (p.looked or now)) end
             p.looked = now
+            p.sparing = next(p.hurt) ~= nil or next(p.back) ~= nil
             for id, w in pairs(p.want) do
                 if give(marks, w.m, w.at, w.why) then keep[tostring(id)] = true end
             end

@@ -17,12 +17,16 @@
 --   shut       ticks with every gated surface way in shut; opened: how often they opened again
 --   refuge     {most, of}: civilians within the alarm's burrow, and all of them then, at the best look
 --   ends       of the enemies: {soldier, archer, trap, caged, citizen, other, unknown}; causes: DF's own words
+--   credit     (0.118) the same enemies by what of the defence had them: {trap, cage, bridge (crushed by one), post (shot by one of ours
+--              standing within the walls), else where they fell: gate (GATE_NEAR of a surface way in), inside, field}
+--   counted    the ids of those ended so far: a siege gone on with after a load is not told them twice
 --@ module = true
 
 LOOK = 10
 FAR, FAR_LOOK = 40, 50           -- nobody nearer than this: looked at less often
 NEAR = 5
 REFUGE_LOOK = 100
+GATE_NEAR, GATE_LEVELS = 6, 2
 TRAP = {TRAP = true, SPIKE = true, CAGE = true, DRAWBRIDGE = true, FALLING_ROCKS = true}
 
 H = H or nil
@@ -55,16 +59,30 @@ function ending(u)
     if TRAP[cause or ''] then return 'trap', cause end
     local k = killer and df.unit.find(killer)
     if k and try(dfhack.units.isCitizen, k, true) then
-        if cause == 'SHOT' then return 'archer', cause end
+        if cause == 'SHOT' then return 'archer', cause, k end
         if try(function() return k.military.squad_id ~= -1 end) then
             local _, ranged = armed(k)
-            return ranged and 'archer' or 'soldier', cause
+            return ranged and 'archer' or 'soldier', cause, k
         end
         return 'citizen', cause
     end
     if k then return 'other', cause end
     -- (a bolt with no name on it: only an archer or an engine of the fort's shoots at them)
     return cause == 'SHOT' and 'archer' or 'unknown', cause
+end
+
+-- (0.118, 5.1) which part of the defence had him. The bench looks LOOK ticks after: he lies where he fell, or a step on
+function credit(u, how, cause, killer, G)
+    if how == 'trap' then return cause == 'DRAWBRIDGE' and 'bridge' or 'trap' end
+    local GT = G and G.GATES
+    local inside = type(GT) == 'table' and GT.scanned and GT.inside or nil
+    if not inside then return 'not_read' end
+    if how == 'archer' and killer and inside[G.key(killer.pos.x, killer.pos.y, killer.pos.z)] then return 'post' end
+    for _, e in ipairs(GT.entrances or {}) do
+        if e.kind ~= 'cavern' and e.x and math.abs(e.z - u.pos.z) <= GATE_LEVELS
+                and math.max(math.abs(e.x - u.pos.x), math.abs(e.y - u.pos.y)) <= GATE_NEAR then return 'gate' end
+    end
+    return inside[G.key(u.pos.x, u.pos.y, u.pos.z)] and 'inside' or 'field'
 end
 
 local function shelter()
@@ -89,12 +107,17 @@ local function look(r)
         if not r.done[id] then
             local u = df.unit.find(id)
             if u and U.isDead(u) then
-                local how, cause = ending(u)
                 r.done[id] = true
-                r.ends[how] = (r.ends[how] or 0) + 1
-                if cause then r.causes[cause] = (r.causes[cause] or 0) + 1 end
+                if not r.caged[id] then                    -- (0.118: caught, then killed in the cage: ended once)
+                    local how, cause, killer = ending(u)
+                    r.ends[how] = (r.ends[how] or 0) + 1
+                    if cause then r.causes[cause] = (r.causes[cause] or 0) + 1 end
+                    local by = try(credit, u, how, cause, killer, r.tools.gates and r.tools.gates()) or 'not_read'
+                    r.credit[by] = (r.credit[by] or 0) + 1
+                    table.insert(r.counted, id)
+                end
             elseif u and (u.flags1.caged or u.flags1.chained) then
-                if not r.caged[id] then r.caged[id] = true r.ends.caged = (r.ends.caged or 0) + 1 end
+                if not r.caged[id] then r.caged[id] = true r.ends.caged = (r.ends.caged or 0) + 1 r.credit.cage = (r.credit.cage or 0) + 1 table.insert(r.counted, id) end
             elseif u and U.isActive(u) then
                 table.insert(foes, u)
             end
@@ -174,7 +197,7 @@ local function look(r)
 end
 
 function begin(ids, tools)
-    local r = {ids = ids, tools = tools or {}, start = now(), looked = now(), done = {}, caged = {}, ends = {}, causes = {},
+    local r = {ids = ids, tools = tools or {}, start = now(), looked = now(), done = {}, caged = {}, ends = {}, causes = {}, credit = {}, counted = {},
                most = 0, alone = 0, shut = 0, opened = 0}
     H = r
     local function beat()
@@ -197,7 +220,7 @@ function facts()
     local r = H
     if not r or r.start > now() then return nil end
     return {ticks = now() - r.start, nearest = r.nearest, alarm = r.alarm, contact = r.contact, civilian = r.civilian, most = r.most,
-            alone = r.alone, shut = r.shut, opened = r.opened, refuge = r.refuge, ends = r.ends, causes = r.causes,
+            alone = r.alone, shut = r.shut, opened = r.opened, refuge = r.refuge, ends = r.ends, causes = r.causes, credit = r.credit, counted = r.counted,
             errors = r.errors, error = r.error}
 end
 

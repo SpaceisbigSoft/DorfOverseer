@@ -32,9 +32,15 @@ def _throwers(r):
     return sum(1 for x in mine if not x.get("loaded")) if mine and all("loaded" in x for x in mine) else None
 
 
+def _free_bolts(r):
+    """(0.118) Beside an empty thrower: 0 all the while says the squads' claims keep it empty, more than 0 that they don't."""
+    return _d(_d(_d(r).get("military")).get("gear")).get("bolts_free") if _throwers(r) else None
+
+
 EFFECTS = []            # ("the pieces stand" is dig_finished's; the order's own is report_base's)
 MEASURES = [
     {"name": "days a guarding piece has waited with its parts there", "read": _worst(False), "good": "<= 5"},
     {"name": "days a guarding piece has waited for a part", "read": _worst(True), "good": "<= 10"},
     {"name": "bolt throwers with no bolt in them", "read": _throwers, "good": "<= 0"},
+    {"name": "bolts no squad has claimed, a thrower empty", "read": _free_bolts, "good": ">= 1"},
 ]

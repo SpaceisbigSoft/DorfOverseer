@@ -190,21 +190,31 @@ function ours(o, unit_id)
     return r ~= nil and is_mine(o, r)
 end
 
-local function lift(r)
+-- r: the order of the soldier `id`. (0.118) Two of a squad called to one place in the same look have orders alike to the
+-- tick: the one a comrade in his place still has on record stays (as ai-muster-march since 0.113)
+local function lift(r, id, marks)
     local sq, n = df.squad.find(r.sid), 0
     for _, pos in ipairs(sq and sq.positions or {}) do
+        local u = muster().occupant(pos)
+        local his = u and tostring(u.id) ~= tostring(id) and marks[tostring(u.id)] or nil
         for j = #pos.orders - 1, 0, -1 do
             local o = pos.orders[j]
-            if is_mine(o, r) then pos.orders:erase(j); o:delete(); n = n + 1 end
+            if is_mine(o, r) and not (his and is_mine(o, his)) then pos.orders:erase(j); o:delete(); n = n + 1 end
         end
     end
     WATCH.ended = WATCH.ended + n
 end
 
+-- does his order still stand? (a record whose order is gone kept him from being called again)
+local function stands(m, r)
+    for j = 0, #m.pos.orders - 1 do if is_mine(m.pos.orders[j], r) then return true end end
+    return false
+end
+
 -- (ai-feat-muster OWNERS) this squad's off, now; nil: everyone's
 function let_go(sid)
     local marks, n = U.site_get(KEY, {}), 0
-    for id, r in pairs(marks) do if not sid or r.sid == sid then lift(r); marks[id] = nil; n = n + 1 end end
+    for id, r in pairs(marks) do if not sid or r.sid == sid then lift(r, id, marks); marks[id] = nil; n = n + 1 end end
     if n > 0 then U.site_put(KEY, marks) end
     return n
 end
@@ -216,7 +226,7 @@ local function give(marks, m, sid, t)
     local old = marks[id]
     marks[id] = r
     if U.site_put(KEY, marks) == false then marks[id] = old return false end
-    if old then lift(old) end
+    if old then lift(old, id, marks) end
     local o = df.squad_order_movest:new()
     o.pos.x, o.pos.y, o.pos.z, o.point_id = t.x, t.y, t.z, -1
     o.year, o.year_tick = r.year, r.tick
@@ -256,11 +266,19 @@ function target(G, p, g, foes, mates)
     end
     if best then return best, 'in' end
     local far, d = nil, nearest(p, foes)
+    local with = false                                              -- (0.118: one across a river is no company)
     for _, m in ipairs(mates) do
-        if group_at(m.x, m.y, m.z) == g and nearest(m, foes) > d then far, d = m, nearest(m, foes) end
+        if group_at(m.x, m.y, m.z) == g then
+            with = true
+            if nearest(m, foes) > d then far, d = m, nearest(m, foes) end
+        end
     end
     if far then return {x = far.x, y = far.y, z = far.z}, 'to the others' end
-    if #mates > 0 then return nil end                               -- (he is the one they come to)
+    if with then                                                    -- (he is the one they come to)
+        -- (0.118) ...and with a kill order on his squad he waits for them, else he walked at the enemy while they came
+        if p.kind == 'kill' then return {x = p.x, y = p.y, z = p.z}, 'they come to him' end
+        return nil
+    end
     local t = past().instead(G, p, g, foes, false)
     return t, 'away'
 end
@@ -311,6 +329,7 @@ function look()
             WATCH.seen[m.id] = nil
         elseif m.kind ~= 'in' and WATCH.seen[m.id] and ok and not mad and not Mu.needy(m.u) and nearest(m, foes) <= FAR
                 and not Mu.has_own_order(m.sq, m.pos) then
+            if r and not stands(m, r) then r = nil end
             if r and r.sid == m.sid and now >= r.at and now - r.at < HOLD then
                 keep[m.id] = true
             else
@@ -327,7 +346,7 @@ function look()
         end
     end
     local changed = false
-    for id, r in pairs(marks) do if not keep[id] then lift(r); marks[id] = nil; changed = true end end
+    for id, r in pairs(marks) do if not keep[id] then lift(r, id, marks); marks[id] = nil; changed = true end end
     if changed then U.site_put(KEY, marks) end
     return true
 end

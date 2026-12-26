@@ -242,6 +242,8 @@ def scene_of(row: dict, file: str, play: str) -> dict:
         figures.append(f"{refuge.get('most')} of {refuge.get('of')} hidden in the refuge")
     if _d(how.get("ends")):
         figures.append("ended by " + ", ".join(f"{k} {n}" for k, n in _d(how["ends"]).items()))
+    if _d(how.get("credit")):                                                 # (0.118) what of the defence had them, or where they fell
+        figures.append("had by " + ", ".join(f"{k} {n}" for k, n in _d(how["credit"]).items()))
     if name in ("beast_cavern", "beast_drop", "beast_choke") or name == "vampire":
         s = shut_out(row, name)
         out["shut_out"] = s
@@ -294,8 +296,11 @@ def results(folder: Path | None, missing: list) -> dict:
             if d.get("run_id"):
                 out["runs"][str(d["run_id"])] = file
             for r in map(_d, _l(d["parts"])):
-                s = scene_of(r, file, "in the gauntlet")
+                s = scene_of(r, file, "in the gauntlet" if "kind" not in r else f"army after army, {r.get('variant')}")
                 s["run_id"] = d.get("run_id")
+                if "kind" in r:                                               # (0.118) the siege ground: a fort that held is `void` to the siege's own rule, a pass here
+                    s["outcome"] = {"held": "pass", "breached": "pass", "fail": "fail"}.get(r["kind"], "void")
+                    s["why"] = [f"{r['kind']}: {r.get('army') or 0} came, {r.get('killed') or 0} killed, {r.get('lost') or 0} of ours", *s["why"]]
                 a = _d(r.get("alone"))
                 if a:
                     s["alone"] = {"outcome": a.get("outcome"), "why": [str(x) for x in _l(a.get("reasons"))], "run_id": a.get("run_id"),

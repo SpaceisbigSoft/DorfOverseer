@@ -194,6 +194,7 @@ function GAME.bars()
     return n
 end
 BARS_KEEP = 30
+WAY_AGAIN, MORE_MAX = 600, 3
 HELD = 'the fort\'s other gate is shut and not the AI\'s to open'
 
 local function near(a, list)
@@ -203,8 +204,16 @@ local function near(a, list)
     return false
 end
 
+-- (0.118) this hole is done with: the next one cut in the same siege has its turn, the ways in as they were before it
+-- kept till then. Only the first was ever written down, and the second became an ordinary way in the day after
+local function next_hole(d)
+    d.open = table.remove(d.more or {}, 1)
+    if not d.open then d.known, d.more = nil, nil end
+end
+
 local function closed(d)
-    d.open, d.known, d.mended = nil, nil, GAME.tick()
+    next_hole(d)
+    d.mended = GAME.tick()
     GAME.save(d)
     GAME.map()
 end
@@ -219,7 +228,7 @@ local function hand_over(d)
     for _, p in ipairs(d.open.tiles) do
         if GAME.standing(p) == 'planned' and not GAME.building(p) then GAME.take_off(p) end
     end
-    d.open, d.known = nil, nil
+    next_hole(d)
     GAME.save(d)
 end
 
@@ -244,10 +253,14 @@ function hurry(d)
         if gone > 0 then return end                                  -- (the tile is free at the next look)
     end
     local n, no = 0, 0
-    if unwalled(left) then                                                     -- (is there another way out yet? it was asked days ago)
+    -- (is there another way out yet? it was asked days ago. 0.118: with every wall ordered too, twice a day: the other way
+    -- may go while they are built, and they were hurried on all the same)
+    local bare = unwalled(left)
+    if bare or not (o.way_at and t >= o.way_at and t - o.way_at < WAY_AGAIN) then
+        if not bare then o.way_at = t; GAME.save(d) end
         local out = GAME.way_out(o.tiles)
         if out == nil then hand_over(d) return end
-        if out == 'held' then
+        if out == 'held' and bare then
             if o.why ~= HELD then o.why = HELD; GAME.save(d) end
             return
         end
@@ -291,7 +304,7 @@ function look()
         end
         return false
     end
-    if d.open then return true end
+    if d.open and (not d.siege or t < d.siege or #(d.more or {}) >= MORE_MAX) then return true end
     if not d.siege or t < d.siege then                -- the first look with invaders: the ways in as they are now
         GAME.map()
         ways = GAME.ways()
@@ -318,12 +331,14 @@ function look()
     local new, gates_shut
     local function fresh()
         for _, w in ipairs(GAME.ways().spots) do
-            if not w.sealed and not w.deep_road and not near(w, d.known) and (gates_shut or near(w, d.cut)) then new = new or w end
+            if not w.sealed and not w.deep_road and not near(w, d.known) and not (d.open and (near(w, {d.open}) or near(w, d.open.tiles) or near(w, d.more)))
+                    and (gates_shut or near(w, d.cut)) then new = new or w end
         end
     end
     local home, hole = GAME.home(), false
     for _, v in ipairs(inv) do if home and v.group == home and not v.inside then hole = true end end
     for _, w in ipairs(ways.spots) do if near(w, d.known) and not w.shut then hole = false end end
+    if d.open then hole = false end                  -- (he may be in by the first one: only what is cut tells of a second)
     gates_shut = hole
     if hole or through or d.due then
         fresh()                                      -- (mapped by somebody else meanwhile)
@@ -336,7 +351,8 @@ function look()
         end
     end
     if new then
-        d.open = {x = new.x, y = new.y, z = new.z, tick = t, tiles = new.tiles}
+        local o = {x = new.x, y = new.y, z = new.z, tick = t, tiles = new.tiles}
+        if d.open then d.more = d.more or {}; table.insert(d.more, o) else d.open = o end
         GAME.save(d)
         GAME.say(('a new way into the fort at x%d y%d z%d: dug or broken by those outside'):format(new.x, new.y, new.z))
     end
@@ -350,7 +366,7 @@ function mend(dry, fast)
     local inv = GAME.invaders()
     if not inv or #inv > 0 then return {ok = false, rejected = true, waiting = true, error = 'invaders are about: nobody walls it up now'} end
     if #o.tiles > MEND_MAX or (o.tries or 0) >= MEND_TRIES then
-        if not dry then d.open, d.known = nil, nil; GAME.save(d) end      -- (a way in like any other from now on: the gates' rules)
+        if not dry then next_hole(d); GAME.save(d) end      -- (a way in like any other from now on: the gates' rules)
         return {ok = false, rejected = true, given_up = true, error = #o.tiles > MEND_MAX and 'the hole is too wide to wall up: a gate goes further in'
             or 'the game takes no wall there: a gate goes there'}
     end
@@ -363,7 +379,7 @@ function mend(dry, fast)
             if same then there = w end
         end
         if not there or there.sealed then
-            d.open, d.known = nil, nil
+            next_hole(d)
             GAME.save(d)
             return {ok = false, rejected = true, given_up = true, error = there and 'it has a gate now' or 'the hole is a way in no more'}
         end
@@ -373,7 +389,7 @@ function mend(dry, fast)
     end
     local out = GAME.way_out(o.tiles)
     if out == nil then
-        if not dry then d.open, d.known = nil, nil; GAME.save(d) end      -- (the gates' rules may have it)
+        if not dry then hand_over(d) end      -- (the gates' rules may have it; 0.118: what we planned there comes off)
         return {ok = false, rejected = true, given_up = true, error = 'it is the fort\'s only way out: it stays, a gate goes there'}
     elseif out == 'held' and unwalled(o.tiles) then
         return {ok = false, rejected = true, waiting = true, error = HELD .. ': the hole stays till it is open'}
@@ -406,7 +422,7 @@ function report()
     local d = GAME.load()
     local o = d.open
     return {open = o and {x = o.x, y = o.y, z = o.z, tick = o.tick, tiles = #o.tiles, begun = o.begun, placed = o.placed,
-            fast = o.fast, late = o.late, why = o.why} or nil, known = d.known and #d.known or 0,
+            fast = o.fast, late = o.late, why = o.why, more = d.more and #d.more or nil} or nil, known = d.known and #d.known or 0,
             mended = d.mended, last = LAST}
 end
 

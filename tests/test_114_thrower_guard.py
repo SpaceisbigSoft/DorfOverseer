@@ -167,7 +167,7 @@ def _():
 def _():
     read = {x["name"]: x["read"] for x in EF.MEASURES}
     s = fort([ENGINE, TRAP], siege={"engines": [{"ai": True, "built": True, "kind": "boltthrower", "loaded": 0}]})
-    assert [f(s) for f in read.values()] == [3, 2, 1]
+    assert [f(s) for f in read.values()] == [3, 2, 1, None]
     s["siege"]["engines"][0].pop("loaded")
     assert read["bolt throwers with no bolt in them"](s) is None and EF.KINDS == GF.KINDS
 

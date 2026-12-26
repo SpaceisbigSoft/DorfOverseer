@@ -473,7 +473,7 @@ function report()
         for _, o in ipairs(sq and sq.orders or {}) do if M.ai_order(o, sid) then ai = true end end
         if ai then
             local at = marks[tostring(sid)]
-            local r = {n = 0, held = 0, ready = 0, near = at and 0 or nil}
+            local r = {n = 0, held = 0, ready = 0, near = at and 0 or nil, ready_near = at and 0 or nil}
             for _, pos in ipairs(sq.positions) do
                 local u = occupant(pos)
                 if u then
@@ -485,6 +485,7 @@ function report()
                         local x, y, z = dfhack.units.getPosition(u)
                         if x and math.abs(x - at.x) <= NEAR and math.abs(y - at.y) <= NEAR and math.abs(z - at.z) <= 1 then
                             r.near = r.near + 1
+                            if st.ready then r.ready_near = r.ready_near + 1 end      -- (0.118)
                         end
                     end
                 end
@@ -497,6 +498,7 @@ function report()
     for _, u in ipairs(U.report_units()) do
         local ok, yes = pcall(function()
             if not dfhack.units.isActive(u) or dfhack.units.isDead(u) or dfhack.units.isCitizen(u) then return false end
+            if u.flags1.caged or u.flags1.chained then return false end      -- (0.118: a prisoner in a yard)
             if not (dfhack.units.isDanger(u) or dfhack.units.isInvader(u)) then return false end
             local x, y, z = dfhack.units.getPosition(u)
             local f = x and dfhack.maps.getTileFlags(x, y, z)

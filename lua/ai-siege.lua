@@ -150,6 +150,12 @@ function survey(e, inside, T, engines)
     end
     local opening = {}
     for _, k in ipairs(e.inside_list or {}) do opening[k] = true end
+    -- (0.118) dug out, a tile is walked through slantwise too: with outside floor at any of its eight sides it is a way in
+    -- round the gate. 26 Dec: x137 y122 dug beside the opening at y123, and the way in stood at y122 from then on
+    local function open_beside(x, y)
+        for dx = -1, 1 do for dy = -1, 1 do if is_out(x + dx, y + dy) then return true end end end
+        return false
+    end
     local row = {id = e.id, x = e.x, y = e.y, z = z, kind = e.kind, sealed = e.sealed == true,
                  fortifications = 0, posts = 0, carve = 0, smooth = 0, dig = 0, engines_near = 0}
     local posts, seen_post = {}, {}
@@ -178,7 +184,7 @@ function survey(e, inside, T, engines)
                             if t.smooth then table.insert(carve, c) else table.insert(smooth, c) end
                             break
                         elseif natural_wall(x + dx, y + dy) and is_out(x + 2 * dx, y + 2 * dy)
-                                and not seen_dig[gkey(x, y, z)] then
+                                and not seen_dig[gkey(x, y, z)] and not open_beside(x, y) then
                             -- a 2-thick wall: its inner tile dug from inside, the outer one carved later
                             seen_dig[gkey(x, y, z)] = true
                             table.insert(dig, {x = x, y = y, z = z, face = {dx, dy}})
@@ -259,7 +265,12 @@ function engine_store(b, row)
         if kind == 'AMMO' or kind == 'SIEGEAMMO' then row.loaded = row.loaded + c.item:getStackSize() end
     end
     for _, j in ipairs(b.jobs) do
-        if tostring(df.job_type[j.job_type]):find('^Load') then row.loading = true end
+        if tostring(df.job_type[j.job_type]):find('^Load') then
+            row.loading = true
+            -- (0.118) six games, an engine set KeepLoaded with this job standing, never a bolt in it: has the job somebody, a
+            -- bolt, is it held up? Beside it military.gear.bolts_free, the bolts no squad has claimed (0 in every report)
+            row.load = {worker = dfhack.job.getWorker(j) ~= nil, items = #j.items, held = j.flags.suspend or nil}
+        end
     end
 end
 
@@ -272,7 +283,7 @@ function engines_use(on, fire)
     local want, n = on and (fire and 'FireAtWill' or 'KeepLoaded') or 'NotInUse', 0
     for id in pairs(ai_engine_ids()) do
         local b, k = df.building.find(id), tostring(id)
-        if b and b:getType() == df.building_type.SiegeEngine and b.type == df.siegeengine_type.BoltThrower
+        if b and b:getType() == df.building_type.SiegeEngine and (b.type == df.siegeengine_type.BoltThrower or b.type == df.siegeengine_type.Ballista)      -- (0.118: a ballista too)
                 and b:getBuildStage() >= b:getMaxBuildStage() then
             local now = df.siegeengine_action[b.action]
             if set[k] ~= want and now == (set[k] or 'NotInUse') then
