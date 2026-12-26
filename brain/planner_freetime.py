@@ -144,6 +144,8 @@ def note(s: dict, memory, cfg: dict) -> list:
             out.append(f"{name}: " + ", ".join(f"{r[k]}% {w}" for k, w in KINDS.items() if _num(r.get(k))))
     faith = [f"{name}: {_num(r.get('bad')) or 0} of {r['men']} badly miss it, {_num(r.get('prayed')) or 0} prayers seen"
              for g, name in GROUPS.items() for r in [_d(_d(week.get("prayer")).get(g))] if _num(r.get("men"))]
+    faith += [f"{name}: {r['prayed']} prayers seen, none of them there at the last look"
+              for g, name in GROUPS.items() for r in [_d(_d(week.get("prayer")).get(g))] if not _num(r.get("men")) and _num(r.get("prayed"))]
     if faith:
         out.append("prayer: " + ", ".join(faith))
     return [f"what kept them busy, the last {week.get('days')} days: " + "; ".join(out)] if out else []

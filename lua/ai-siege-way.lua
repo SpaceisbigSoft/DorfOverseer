@@ -18,6 +18,7 @@
 --   held_ids()   the open gate's pieces, for ai-gates' lure_holds (the watcher neither shuts nor opens them)
 --   between(x, y, z)  on the ground before the bridge while the way is open: an enemy there is in no breach
 --   fronts()     the ground before every second line, bridge and all: the squads' post leaves it free
+--   behind_near(x, y, z, r)  where they stand when that is all the ground by the gate
 --   row(id, w, br)    for the report
 
 ARMY_MIN = 5
@@ -204,6 +205,20 @@ function row(w)
     end
     local y = w.way or {}
     return {open = y.open == true, n = y.n or 0, why = not y.open and (y.why or WHY) or nil, stuck = y.stuck, behind = behind}
+end
+
+-- the fort's side of the second line whose ground before it comes within r of here (this level and the two below), or nil
+function behind_near(x, y, z, r)
+    if not GAME.on() then return nil end
+    for _, w in pairs(reqscript('ai-defence-works').GAME.load().works or {}) do
+        if w.kind == 'line' and w.site and w.linked_seen then
+            for k in pairs(front_of(w)) do
+                local a, b, c = k:match('^(-?%d+),(-?%d+),(-?%d+)$')
+                a, b, c = tonumber(a), tonumber(b), tonumber(c)
+                if a and math.abs(a - x) <= r and math.abs(b - y) <= r and c <= z and c >= z - 2 then return row(w).behind end
+            end
+        end
+    end
 end
 
 function unload() HELD, WHY = nil, nil end
