@@ -101,8 +101,10 @@ def steady_off(m: dict, week: int, now_off: int | None = None) -> int:
 def _cure(s: dict, c: dict, a: dict) -> int:
     """Civilians in the burrow for their unhappiness, or about to be."""
     kinds = ("miserable", "very_unhappy") + (("unhappy",) if a.get("unhappy") else ())
+    from planner_killers import held_killer_ids
+    held = held_killer_ids(s)
     low = sum(1 for x in _l(_d(s.get("needs")).get("stressed")) if isinstance(x, dict) and x.get("stress") in kinds
-              and not x.get("squad") and not x.get("child"))          # (the burrow takes no child)
+              and not x.get("squad") and not x.get("child") and x.get("id") not in held)      # (the burrow takes no child, no killer)
     return max(c["off"]["burrow"] - c["friends"], min(low, _heads(a.get("max"))))
 
 
@@ -121,25 +123,31 @@ def settle(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     asks = [p for p in proposals if _d(p.action).get("type") == "recreation" and not p.action.get("release")]
     cure = _cure(s, c, asks[0].action if asks else {})
     room = max(0, cap - c["soldiers"]) - cure - (c["off"]["hospital"] + c["off"]["unfit"] if whole else 0)
-    left = room - c["off"]["study"]
+    left, wait = room - c["off"]["study"], 0
     if whole:
-        left -= _recruits(s, cfg, c, proposals, notes, max(0, cap - c["soldiers"]) - sum(c["off"].values()))
+        # (those about to go in for the cure are off work too: `cure`, not only who is there)
+        left -= _recruits(s, cfg, c, proposals, notes, left - c["friends"], cure - (c["off"]["burrow"] - c["friends"]))
         for p in [p for p in proposals if _d(p.action).get("type") == "study_term" and not p.action.get("release")]:
             k = min(_heads(p.action.get("max")), max(0, left))
-            if k < 1:
+            # scholars before friends, but not in the places of friends still there: those are kept for them (`left`: no new
+            # friend comes in), and the term begins as they go
+            now = min(k, max(0, left - c["friends"]))
+            left, wait = left - k, wait + k - now
+            if now < 1:
                 proposals.remove(p)
-                notes.append(f"no term of study now: {percent(s, cfg)} of the adults stay at work, and nobody is over that")
+                notes.append(f"no term of study now: {percent(s, cfg)} of the adults stay at work, and "
+                             + (f"{c['friends']} are with friends till their week is over" if k else "nobody is over that"))
                 continue
-            p.action = {**p.action, "max": k}
-            left -= k
+            p.action = {**p.action, "max": now}
     ease = friends_most(s, cfg, c["adults"])
     for p in asks:
         if (p.action.get("friends") or 0) > ease:
             p.action = {**p.action, "friends": ease}
         a, most, there = p.action, max(0, left), c["friends"]
         # (0.113) those already in over that number go back to work too; (0.114) not for today's patients: a hospital with
-        # one more or less each day sent a Garden fort's friends in and out 86 times a year. Their week ends by itself
-        stay = max(0, left + (c["off"]["hospital"] if whole else 0))
+        # one more or less each day sent a Garden fort's friends in and out 86 times a year. Their week ends by itself. Nor for
+        # the scholars who wait for their places
+        stay = max(0, left + wait + (c["off"]["hospital"] if whole else 0))
         if there > stay:
             a = p.action = {**a, "friends_most": min(stay, 15)}
             notes.append(f"{there - stay} of the {there} in the recreation burrow for friends go back: {percent(s, cfg)} of the adults stay at work")
@@ -154,7 +162,7 @@ def settle(s: dict, cfg: dict, proposals: list, notes: list) -> None:
             proposals.remove(p)
 
 
-def _recruits(s: dict, cfg: dict, c: dict, proposals: list, notes: list, free: int) -> int:
+def _recruits(s: dict, cfg: dict, c: dict, proposals: list, notes: list, free: int, coming: int = 0) -> int:
     """How many recruits this cycle asks for. In calm, past the guard, no more of them than `free` places go now: the rest
     wait for the friends and scholars to come back to work. (Past the cap the danger and the guard decide: planner_draft_guard.)"""
     from planner_military_squads import civilian_cap
@@ -170,7 +178,7 @@ def _recruits(s: dict, cfg: dict, c: dict, proposals: list, notes: list, free: i
         if k < 1:
             proposals.remove(p)
             notes.append(f"the draft waits: {sum(c['off'].values())} are off work ({c['friends']} with friends, {c['off']['study']} at "
-                         f"study), and {percent(s, cfg)} of the adults stay at work")
+                         f"study){f', {coming} more go in for the cure' if coming > 0 else ''}, and {percent(s, cfg)} of the adults stay at work")
         elif p.action.get("count"):
             p.action = {**p.action, "count": k}
     return n

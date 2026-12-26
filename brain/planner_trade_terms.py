@@ -373,8 +373,9 @@ def _same(now: dict, want: dict) -> bool:
             return False
     if any((now.get(k) is True) != (want.get(k) is True) for k in ("any_craft", "by_load")):      # (0.111)
         return False
-    if abs((_num(now.get("export_lack")) or 0) - want.get("export_lack", 0)) > (100 if want.get("export_lack") else 0):
-        return False                                     # (0.114)
+    sold, lack = _num(now.get("export_lack")) or 0, want.get("export_lack", 0)
+    if (sold > 0) != (lack > 0) or abs(sold - lack) > 100:
+        return False                                     # (0.114; none in force, or none lacking, is never close enough)
     if set(want["must"]) != set(x for x in _l(now.get("must")) if isinstance(x, str)):
         return False
     for k, slack, over in (("meals", 50, 25), ("helms", 5, 0), ("armor", 5, 0), ("shields", 5, 0)):
