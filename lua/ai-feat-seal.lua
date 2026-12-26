@@ -394,9 +394,12 @@ end
 
 -- the plan's beasts that can walk to the fort's ground with the seal on: names
 local function leaks(plan)
-    local main, out = (ground()), {}
+    local main, out
+    out = {}
     for _, id in ipairs(type(plan) == 'table' and type(plan.beast_ids) == 'table' and plan.beast_ids or {}) do
         local u = GAME.unit(id)
+        -- (0.116) where the people stand is asked once a beast of the plan's lives
+        if u and not GAME.dead(u) and main == nil then main = ground() or false end
         if u and not GAME.dead(u) and main and GAME.group(u.pos.x, u.pos.y, u.pos.z) == main then
             table.insert(out, U().name_of(u))
         end
@@ -448,9 +451,9 @@ end
 function off() return load_state().off == true end
 
 function beat()                               -- from the seal's watcher, every 50 ticks
-    if off() then return end
     local t = GAME.tick()
     if SEEN.tick and t >= SEEN.tick and t - SEEN.tick < LOOK_EVERY then return end
+    if off() then return end                          -- (0.116) asked last: the record is copied for it
     return look(false)
 end
 

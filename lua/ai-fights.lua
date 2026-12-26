@@ -329,6 +329,57 @@ local function find_unit(id)
     return ok and u or nil
 end
 
+-- (0.116) unit_kind, asked once a pass for each unit (KINDS: this pass's answers, nil outside one)
+KINDS = nil
+function kind_of(u)
+    local id = KINDS and u and field(u, 'id')
+    if id == nil or id == false then return unit_kind(u) end
+    local r = KINDS[id]
+    if not r then r = table.pack(unit_kind(u)); KINDS[id] = r end
+    return r[1], r[2]
+end
+
+-- (0.116) The Conflict entries among all the activities (each prayer, talk and drill is one): DF puts a new one at the
+-- end under the next id, and an entry's type stays. So: only those newer than the last look are read, the conflicts
+-- known by id, and all of them again every CONFLICTS_WALK ticks. nil: not DF's own list, or its ids in no order (all read).
+CONFLICTS_WALK = 100
+IS_DF_LIST = function(v) return type(v) == 'userdata' end
+local function conflict_entries(all, CT)
+    if not IS_DF_LIST(all) then return nil end
+    local S, t = state(), game_tick()
+    local n, c = #all, S.conflict_ids
+    if not c or t < c.t or t - c.t >= CONFLICTS_WALK then
+        c = {t = t, high = -1, ids = {}}
+        for i = 0, n - 1 do
+            local a = all[i]
+            local id = a.id
+            if id <= c.high then c.unsorted = true end
+            c.high = math.max(c.high, id)
+            if a.type == CT then c.ids[#c.ids + 1] = id end
+        end
+    else
+        local new, high = {}, c.high
+        for i = n - 1, 0, -1 do
+            local a = all[i]
+            local id = a.id
+            if id <= c.high then break end
+            high = math.max(high, id)
+            if a.type == CT then new[#new + 1] = id end
+        end
+        c.high = high
+        for i = #new, 1, -1 do c.ids[#c.ids + 1] = new[i] end
+    end
+    S.conflict_ids = c
+    if c.unsorted then return nil end
+    local out, ids = {}, {}
+    for _, id in ipairs(c.ids) do
+        local a = df.activity_entry.find(id)
+        if a then out[#out + 1], ids[#ids + 1] = a, id end
+    end
+    c.ids = ids
+    return out
+end
+
 -- the Conflict events now: {act = activity id, ev = event}
 function conflicts()
     local out = {}
@@ -336,7 +387,9 @@ function conflicts()
         local all = df.global.world.activities.all
         if #all == 0 then return end
         local CT, ET = df.activity_entry_type.Conflict, df.activity_event_type.Conflict
-        for _, a in ipairs(all) do
+        local okc, few = pcall(conflict_entries, all, CT)
+        if not okc then state().conflict_ids = nil end
+        for _, a in ipairs(okc and few or all) do
             if a.type == CT then
                 for _, ev in ipairs(a.events) do
                     local okt, ty = pcall(function() return ev:getType() end)
@@ -383,7 +436,7 @@ function judge(ev)
                 seen[id] = true
                 table.insert(j.ids, id)
                 local u = find_unit(id)
-                local kind, why = unit_kind(u)
+                local kind, why = kind_of(u)
                 if not kind then
                     j.ours, j.why = false, why
                     j.why_id = j.why_id or id   -- (0.105.106) the unit that made it not the fort's own
@@ -569,7 +622,7 @@ end
 local function living_citizen(id)
     if type(id) ~= 'number' or id < 0 then return nil end
     local t = find_unit(id)
-    if t and unit_kind(t) == 'citizen' then return t end
+    if t and kind_of(t) == 'citizen' then return t end
     return nil
 end
 
@@ -745,6 +798,29 @@ function spar_reason(S, by, u, t, now, tidx)
     return nil
 end
 
+-- (0.116) Is it surely sparring? For a pair counted a moment ago (nothing more is done with it): the cheap signs first,
+-- its own activities asked by id, not every activity of the fort. true, or nil: spar_reason has to say.
+function spar_known(S, by, u, t, now)
+    if in_tantrum(t) or berserk(t) or berserk(u) then return nil end
+    if above_training(by, u.id) or above_training(by, t.id) then return nil end
+    if hurt(u) or hurt(t) then return nil end
+    local back = (S.attack_seen or {})[tostring(t.id) .. '>' .. tostring(u.id)]
+    if back and now - back >= 0 and now - back <= MUTUAL_TICKS or sparring(by, u.id) then return true end
+    for _, k in ipairs({'social_activities', 'activities'}) do
+        for _, aid in ipairs(vec_list(field(u, k))) do
+            local ok, yes = pcall(function()
+                local a = type(aid) == 'number' and df.activity_entry.find(aid) or nil
+                if not a then return false end
+                if training_name(df.activity_entry_type, a.type) then return true end
+                for _, ev in ipairs(a.events) do if training_name(df.activity_event_type, ev:getType()) then return true end end
+                return false
+            end)
+            if ok and yes then return true end
+        end
+    end
+    return squad_training(u) and true or nil
+end
+
 -- a few plain fields of the attack's wrestle info (nil when unreadable)
 local function wrestle_of(at)
     local ok, out = pcall(function()
@@ -779,7 +855,7 @@ end
 
 -- (0.105.119) this file's locals the part uses (it takes back the ones it
 -- uses as locals of its own): all functions, set once here
-PART_LOCALS = {attack_row = attack_row, attacks_of = attacks_of, bump = bump, conflict_citizen = conflict_citizen, conflicts_by_unit = conflicts_by_unit, field = field, find_unit = find_unit, hurt = hurt, in_tantrum = in_tantrum, is = is, job_of = job_of, living_citizen = living_citizen, log = log, makeown = makeown, unit_name = unit_name}
+PART_LOCALS = {attack_row = attack_row, attacks_of = attacks_of, bump = bump, conflict_citizen = conflict_citizen, conflicts_by_unit = conflicts_by_unit, field = field, find_unit = find_unit, hurt = hurt, in_tantrum = in_tantrum, is = is, job_of = job_of, kind_of = kind_of, living_citizen = living_citizen, log = log, makeown = makeown, unit_name = unit_name}
 
 ---------------------------------------------------------------------------
 -- (0.105.119) DF's beatings spared, a cursed unit's choke, the units' scan
@@ -824,6 +900,14 @@ end
 
 -- opts: {dry = true: read and log, change nothing}. Returns what it did.
 function pass(now, opts)
+    KINDS = {}
+    local ok, done = pcall(one_pass, now, opts)
+    KINDS = nil
+    if not ok then error(done, 0) end
+    return done
+end
+
+function one_pass(now, opts)
     local S = state()
     opts = opts or {}
     now = now or game_tick()

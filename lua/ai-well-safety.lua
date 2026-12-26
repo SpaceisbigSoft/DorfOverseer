@@ -149,9 +149,14 @@ function column_jobs(cols)
     local out = {}
     pcall(function()
         local link = df.global.world.jobs.list.next
+        -- (0.116) the kind of job first, one number: of the 650 jobs of the seventh game's fort 18 were digs
+        local JT = df.job_type
+        local digs = {}
+        for _, name in ipairs({'DigChannel', 'Dig', 'CarveRamp'}) do if JT[name] ~= nil then digs[JT[name]] = true end end
+        local all = next(digs) == nil                 -- (names unread: every one, as before)
         while link do
             local j = link.item
-            if j and cols[j.pos.x .. ',' .. j.pos.y] then
+            if j and (all or digs[j.job_type]) and cols[j.pos.x .. ',' .. j.pos.y] then
                 local okt, name = pcall(function() return df.job_type[j.job_type] end)
                 if okt and (name == 'DigChannel' or name == 'Dig' or name == 'CarveRamp') then
                     table.insert(out, {id = j.id, x = j.pos.x, y = j.pos.y, z = j.pos.z,
@@ -733,8 +738,8 @@ function watch_once(data, cits)
             STATE.under[p.id] = STATE.under[p.id] or {}
             local now_under = {}
             for _, c in ipairs(cits) do
-                local key = p.id .. ':' .. c.id
                 if cheb(g, c.x, c.y) <= 1 and open(c.z) then
+                    local key = p.id .. ':' .. c.id
                     local last = STATE.seen[key]
                     if not last or now - last >= SEEN_AGAIN or now < last then
                         STATE.seen[key] = now

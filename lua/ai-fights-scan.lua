@@ -12,6 +12,7 @@ if not PART_LOCALS then qerror('ai-fights-scan is a part of ai-fights; run ai-fi
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-fights-scan'] = '0.110.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local attack_row, attacks_of, bump, conflict_citizen, conflicts_by_unit, field, find_unit, hurt = PART_LOCALS.attack_row, PART_LOCALS.attacks_of, PART_LOCALS.bump, PART_LOCALS.conflict_citizen, PART_LOCALS.conflicts_by_unit, PART_LOCALS.field, PART_LOCALS.find_unit, PART_LOCALS.hurt   -- (0.105.119) the hub's locals
+local kind_of = PART_LOCALS.kind_of
 local in_tantrum, is, job_of, living_citizen, log, makeown, unit_name = PART_LOCALS.in_tantrum, PART_LOCALS.is, PART_LOCALS.job_of, PART_LOCALS.living_citizen, PART_LOCALS.log, PART_LOCALS.makeown, PART_LOCALS.unit_name
 
 -- --- (item21) DF's beatings ----------------------------------------------------
@@ -93,7 +94,7 @@ end
 function cursed_choke(S, now, dry, u, hits, cu)
     for _, h in ipairs(hits) do
         local t = find_unit(h.target)
-        if t and t.id ~= u.id and (cu or cursed(t)) and (cursed(t) or unit_kind(t) == 'citizen') then
+        if t and t.id ~= u.id and (cu or cursed(t)) and (cursed(t) or kind_of(t) == 'citizen') then
             local g = grapple_of(h.attack)
             local suff = field(field(t, 'counters'), 'suffocation')
             if (g and CHOKE_MOVES[g]) or (type(suff) == 'number' and suff > 0) then
@@ -115,6 +116,38 @@ function cursed_choke(S, now, dry, u, hits, cu)
     return false
 end
 
+-- (0.116) The units worth a look now, one after the other: whoever is in a tantrum or has an attack under way. Seventh
+-- game: 560 on the list, 384 of them dead, read whole every 10 ticks at 1 to 1.7 ms. The dead are left out by their
+-- place in the list (ai-units-kept); of the others the mood and the actions are read, in one pcall for all. A unit
+-- that can't be read so is handed on, to be read as before. nil: not DF's own list, all are to be looked at.
+function busy_units(units)
+    local ok, kept, at = pcall(function() local K = reqscript('ai-units-kept'); return K, K.living() end)
+    local okm, T, E, A = pcall(function() return df.soldier_mood_type.Tantrum, df.soldier_mood_type.Enraged, df.unit_action_type.Attack end)
+    if not (ok and at and okm and T and E and A) then return nil end
+    local i, n, here = 0, #at, nil
+    local function on()
+        while i < n do
+            i = i + 1
+            here = nil
+            local u = units[at[i]]
+            here = u
+            local mood = u.counters.soldier_mood
+            if mood == T or mood == E then return u end
+            local acts = u.actions
+            for k = 0, #acts - 1 do if acts[k].type == A then return u end end
+        end
+        here = nil
+        return nil
+    end
+    return function()
+        while true do
+            local okn, u = pcall(on)
+            if okn then return u end
+            if here then return here end
+        end
+    end
+end
+
 -- one look at the living citizens: a tantrum that attacks a citizen ended,
 -- a calm citizen's attack on a citizen logged, or counted as sparring
 -- (item3: spar_reason). Returns the tantrums ended.
@@ -132,11 +165,11 @@ function scan_units(S, now, dry, list)
     local on = S.end_tantrums ~= false
     local by = nil
     local ended = 0
-    for _, u in ipairs(units) do
+    local function each(u)
         local tantrum = in_tantrum(u)
         local hits = attacks_of(u)
         local cu = #hits > 0 and cursed(u)
-        local kind = (tantrum or #hits > 0) and not cu and unit_kind(u) or nil
+        local kind = (tantrum or #hits > 0) and not cu and kind_of(u) or nil
         if (cu or kind == 'citizen') and cursed_choke(S, now, dry, u, hits, cu) then
             -- (item34) a choke with a bitten dwarf in it: taken apart above
         elseif kind == 'citizen' then
@@ -192,10 +225,16 @@ function scan_units(S, now, dry, list)
             end
         end
     end
+    local busy = busy_units(units)
+    if busy then for u in busy do each(u) end
+    else for _, u in ipairs(units) do each(u) end end
     local tidx = nil
     for _, c in ipairs(calm) do
         local u, target, h = c.u, c.target, c.h
         local job = job_of(u)
+        -- (0.116) a pair counted as sparring a moment ago, and still at it: nothing more to do for it
+        local seen = S.spar_logged[tostring(math.min(u.id, target.id)) .. '~' .. tostring(math.max(u.id, target.id))]
+        if job ~= BEAT_JOB and seen and now - seen >= 0 and now - seen < ATTACK_LOG_TICKS and spar_known(S, by, u, target, now) then goto next_pair end
         local beat = job == BEAT_JOB and beating_on(S, now, dry, u, target, h)
         tidx = tidx or training_index()
         local why, what = nil, nil
@@ -226,6 +265,7 @@ function scan_units(S, now, dry, list)
                         attack = attack_row(h.attack)})
             end
         end
+        ::next_pair::
     end
     for id, t in pairs(S.tantrum_logged) do if now - t >= TANTRUM_LOG_TICKS or now < t then S.tantrum_logged[id] = nil end end
     for k, t in pairs(S.attack_logged) do if now - t >= ATTACK_LOG_TICKS or now < t then S.attack_logged[k] = nil end end
