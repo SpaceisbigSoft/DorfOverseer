@@ -14,7 +14,7 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-state'] = '0.110.0
 local build_state_body
 
 -- (0.114) Lua sweeps its memory once it has doubled since the last sweep. DFHack's Lua holds some 105 MB for good (the
--- lowest of 280 days in the fourth game) and a report makes up to 137 MB of small tables, so nearly every report paid for
+-- lowest of 280 days in the third game, 100-104 in the fourth) and a report makes up to 137 MB of small tables, so nearly every report paid for
 -- a sweep of everything. Now the sweep waits for GC_ROOM_MB of new memory, not for 105: about half as many of them.
 -- It changes when memory is swept, nothing else. Only while the shared reads are on (speed_on); off: DFHack's own pace back.
 GC_ON = true
