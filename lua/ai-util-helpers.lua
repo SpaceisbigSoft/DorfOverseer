@@ -129,13 +129,11 @@ function drop_job(u, keep)
     return true
 end
 
--- (0.115) What a report's walks did and what they were spared (calls to DF, tiles walked): perf.spared, {name = number}.
--- Outside a report nothing is counted.
+-- (0.115) What a report's walks did and what they were spared (calls to DF, tiles walked): perf.spared, {name = number}, added
+-- up since the scripts were loaded (perf.jsonl has it: two rows' difference is what lies between them).
+SPARED = SPARED or {}
 function spared(name, n)
-    local c = REPORT_CTX
-    if not c or not n or n == 0 then return end
-    c.spared = c.spared or {}
-    c.spared[name] = (c.spared[name] or 0) + n
+    if type(n) == 'number' and n ~= 0 then SPARED[name] = (SPARED[name] or 0) + n end
 end
 
 -- (0.109) On his way to a piece of his gear within FETCH_NEAR tiles? Neither the order to the gate or the shelter nor

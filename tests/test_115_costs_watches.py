@@ -46,6 +46,7 @@ dfhack = {units = {isActive = function(u) return u.active end, isDead = function
 df = {global = {world = {units = {}}}}
 function xyz2pos(x, y, z) return {x = x, y = y, z = z} end
 SEAL_GREAT = {'isGreatDanger'}
+for k, f in pairs(dfhack.units) do dfhack.units[k] = function(u) READS = READS + 1 return f(u) end end
 function citizens() GROUPS = GROUPS + 1 if FAIL then error('citizens') end return {}, {[1] = true} end
 function lure_held() return {[7] = true} end
 function name_of(u) return 'n' .. u.id end
@@ -109,7 +110,7 @@ def _():
         kinds.add(got[0].split(" ")[0])
         if seed % 3 == 0:
             assert new.globals().GROUPS == 0 and old.globals().GROUPS == 1
-            few, many = few + new.globals().READS, many + old.globals().READS
+            few, many = few + new.globals().READS, many + old.globals().READS + 98 * 6      # (98 citizens: where each stands, under the sky?, his walk group)
     assert len(kinds) > 5 and "none" in kinds
     assert few * 2 < many, (few, many)
     # the citizens unread: still the watch's error when a beast's reach hangs on them

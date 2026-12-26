@@ -349,5 +349,27 @@ def _():
     assert row["open"] is True and row["fresh"] is True, row
 
 
+@test("what was spared is added up in the bridge's perf section and kept in perf.jsonl's rows")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    text = (LUA / "ai-util-helpers.lua").read_text(encoding="utf-8")
+    lua.execute(re.search(r"^SPARED = .*?^end$", text, re.M | re.S).group(0))
+    lua.execute("df = {global = {enabler = {calculated_fps = 99}}} local U = _G "
+                "function reqscript(n) if n == 'ai-util' then return U end error('no ' .. n) end")
+    part = (LUA / "ai-bridge-features.lua").read_text(encoding="utf-8")
+    lua.execute(re.search(r"^function perf_section\(.*?^end$", part, re.M | re.S).group(0))
+    g = lua.globals()
+    empty = plain(g.perf_section(lua.table(), lua.table(), 5, 1))
+    assert "error" not in empty and "spared" not in empty, empty
+    g.spared("edge_calls", 300), g.spared("edge_calls", 20), g.spared("yard_tiles", 0)
+    assert plain(g.perf_section(lua.table(), lua.table(), 5, 1))["spared"] == {"edge_calls": 320}
+    sys.path.insert(0, str(ROOT / "brain"))
+    import perf
+    src = Path(perf.__file__).read_text(encoding="utf-8")
+    assert '"spared": p["spared"]' in src
+
+
 if __name__ == "__main__":
     finish()
