@@ -152,7 +152,7 @@ end
 function post_bar(u, care)
     -- (0.110 1.9) one of the standing digging crew
     -- (0.115: nor a fort's only miner)
-    local okd, digs = pcall(function() return reqscript('ai-feat-dig_crew').diggers()[u.id] end)
+    local okd, digs = pcall(function() return reqscript('ai-feat-dig_crew').diggers(u)[u.id] end)
     if okd and digs == true then return 'digs for the fort (the digging crew, or its only miner)' end
     local okb, bench = pcall(function() return reqscript('ai-feat-bench_crew').ids()[u.id] end)      -- (0.110 3.3)
     if okb and bench then return 'kept to a bench (' .. tostring(bench) .. ')' end

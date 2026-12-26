@@ -701,14 +701,14 @@ MINERS_KEY, MINERS_N = 'ai-overseer/vault-miners', 2
 local function walled_in(u) return reqscript('ai-lurkers').walled_ids()[u.id] == true end      -- (0.115) a vampire, for good
 
 local function miner_fit(u)
-    local okw, w = pcall(walled_in, u)
-    if okw and w then return false end
     local ok, yes = pcall(function()
         return u.status.labors[df.unit_labor.MINE] and u.mood == -1 and u.military.squad_id == -1 and dfhack.units.isAdult(u)
             and not u.flags1.caged and not u.flags1.chained and not reqscript('ai-threats').were_cursed(u)
             and not (u.health and u.health.flags.needs_healthcare)
     end)
-    return ok and yes == true
+    if not (ok and yes == true) then return false end
+    local okw, w = pcall(walled_in, u)                          -- (last: it reads a record of the save)
+    return not (okw and w)
 end
 
 -- (0.109.1) The mark ends only what "everybody does": a miner who is also one of the planters', haulers' or

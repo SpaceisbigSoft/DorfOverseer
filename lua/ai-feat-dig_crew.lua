@@ -141,13 +141,16 @@ end
 -- (0.115) {id = true}: those the digging hangs on, the crew and a fort's only miner. No office and no squad for them
 -- while others can (ai-nobles, ai-military-draft): the first new fort's one miner was its bookkeeper from the second
 -- day, its militia commander from the eighth, and led its squad from day 115 (25 Dec, `found`)
-function diggers()
+-- u: only whether he is one (no miner outside the squads is a fort's only one: nobody else is looked at for him)
+function diggers(u)
     local out, one, n = {}, nil, 0
     pcall(function()
         local r = record()
         if is_on(r) then for _, id in ipairs(r.ids) do out[id] = true end end
+        if u and (out[u.id] or u.military.squad_id ~= -1 or not holds(u, 'MINE')) then return end
         for _, u in ipairs(GAME.citizens()) do
             if u.military.squad_id == -1 and holds(u, 'MINE') then one, n = u.id, n + 1 end
+            if n > 1 then break end
         end
         if n == 1 then out[one] = true end
     end)

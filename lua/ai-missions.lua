@@ -74,6 +74,22 @@ local function name_of(name)
     return nil
 end
 
+local function item_of(v, i) return v[i] end
+-- the first n of the list by distance, then id (what sorting it whole would put first)
+local function nearer(a, b) return a.dist < b.dist or (a.dist == b.dist and a.id < b.id) end
+local function nearest(list, n)
+    local out = {}
+    for _, e in ipairs(list) do
+        if #out < n or nearer(e, out[#out]) then
+            local at = #out + 1
+            while at > 1 and nearer(e, out[at - 1]) do at = at - 1 end
+            table.insert(out, at, e)
+            if #out > n then table.remove(out) end
+        end
+    end
+    return out
+end
+
 -- the items of a DF vector (0-based, #v) or a plain Lua list (tests)
 local function each(v)
     local out = {}
@@ -83,7 +99,7 @@ local function each(v)
     local ok0, first = pcall(function() return v[0] end)
     local base = (ok0 and first ~= nil) and 0 or 1
     for i = base, base + n - 1 do
-        local okv, x = pcall(function() return v[i] end)
+        local okv, x = pcall(item_of, v, i)
         if okv and x ~= nil then table.insert(out, x) end
     end
     return out
@@ -559,10 +575,11 @@ local function sites(R, civ, group, fort_site)
     local rel_of = resolver(R, civ, group)
     local all = R.rd('world.world_data.sites', function() return df.global.world.world_data.sites end)
     local list = each(all)
-    local fx, fy
+    local fx, fy, home                                     -- (0.116) home: the fort's own site, asked for once
     for _, s in ipairs(list) do
-        local okid, id = pcall(function() return s.id end)
+        local okid, id = pcall(item_of, s, 'id')
         if okid and id == fort_site then
+            home = s
             fx = R.rd('world_site.pos', function() return s.pos.x end)
             fy = R.rd('world_site.pos', function() return s.pos.y end)
             break
@@ -576,6 +593,14 @@ local function sites(R, civ, group, fort_site)
         pcall(function()
             if s.id == fort_site or not fx then return end
             local okf, ruined = pcall(function() return s.flag.RUINED end)
+            -- (0.116) held by somebody and no ruin, as most are: no more to read
+            if okf and not ruined then
+                local okc, cur = pcall(item_of, s, 'cur_owner_id')
+                if okc and cur ~= nil and cur >= 0 then
+                    out.flags_read = (out.flags_read or 0) + 1
+                    return
+                end
+            end
             if not okf then okf, ruined = pcall(function() return s.flag[df.site_flag_type.RUINED] end) end
             local okh, hidden = pcall(function() return s.flag.HIDDEN end)
             if not okh then okh, hidden = pcall(function() return s.flag[df.site_flag_type.HIDDEN] end) end
@@ -591,9 +616,7 @@ local function sites(R, civ, group, fort_site)
                                  site = s})
         end)
     end
-    table.sort(ruins, function(a, b) return a.dist < b.dist or (a.dist == b.dist and a.id < b.id) end)
-    for i = 1, math.min(6, #ruins) do
-        local e = ruins[i]
+    for _, e in ipairs(nearest(ruins, 6)) do
         table.insert(out.ruins, {id = e.id, dist = int(e.dist), way = e.way,
             name = R.rd('world_site.name', function() return name_of(e.site.name) end),
             type = enum_name(df.world_site_type, R.rd('world_site.type', function() return e.site.type end))})
@@ -609,7 +632,8 @@ local function sites(R, civ, group, fort_site)
             if not who then return nil end                                 -- empty or ruined
             if civ_id == civ or who == civ or who == group then return nil end   -- our own
             local r = rel_of(civ_id, who)
-            local x, y = s.pos.x, s.pos.y
+            local p = s.pos
+            local x, y = p.x, p.y
             return {id = int(id), owner_civ = int(civ_id or who), relation = r or 'unknown',
                     x = x, y = y, site = s}
         end)
@@ -625,16 +649,10 @@ local function sites(R, civ, group, fort_site)
             end
         end
     end
-    table.sort(cands, function(a, b) return a.dist < b.dist or (a.dist == b.dist and a.id < b.id) end)
     -- (0.105.47) the fort's landmass: a site on another is marked
     -- inaccessible (DF's verdict for an island), so Make contact skips it
-    local fort_land
-    for _, s in ipairs(list) do
-        local okid, id = pcall(function() return s.id end)
-        if okid and id == fort_site then fort_land = site_landmass(s) break end
-    end
-    for i = 1, math.min(MAX_SITES, #cands) do
-        local e = cands[i]
+    local fort_land = home and site_landmass(home) or nil
+    for _, e in ipairs(nearest(cands, MAX_SITES)) do
         local s = e.site
         table.insert(out.nearest, {
             id = e.id, owner_civ = e.owner_civ, relation = e.relation, dist = int(e.dist),
