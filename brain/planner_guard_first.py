@@ -12,6 +12,8 @@ So, one switch (`finished_guard_on`):
              before the furniture (lua/ai-feat-donow.lua `guard`)
   made       its mechanism, thrower part or hatch cover waits one day at the bench, not five, in a place of its own (f_orders)
   stone      a mechanism for it waits for no stone that furniture has claimed (planner_built.link_order)
+  at once    (0.115) asked for in the game half a day after its last part came, not at the brain's next look at the unfinished (up
+             to 2.3 days apart; in the reports of games 2 and 4, 12 of 12 ready pieces asked for had a builder, 3 of 19 not asked for)
   in store   three mechanisms are kept wherever a gate stands: a lever and its link; a thrower's part is ordered with the
              place for it, and not once more while the engine already holds it (planner_defence)
 """
@@ -26,6 +28,7 @@ from util import int_or_none as _int
 CONFIG = {
     "finished_guard_on": True,
     "finished_guard_days": 1,            # ordered so long ago, its parts there, nobody at it
+    "finished_guard_at_once_on": True,   # (0.115) asked for in the game itself half a day after its last part came (lua/ai-build-hours.lua)
     "finished_guard_again_days": 7,
     "finished_guard_tries": 4,           # then it is planner_built's (placed again at 28 days)
     "guard_first_cooldown_ticks": TICKS_PER_DAY,
@@ -35,6 +38,11 @@ CONFIG = {
 KINDS = ("Bridge", "Floodgate", "Hatch", "Lever", "SiegeEngine", "WeaponTrap", "CageTrap", "StoneFallTrap")      # the most needed first
 YIELD_DAYS = 3        # asked so long ago and still not begun: with more than twelve, others have its place
 RULE = "guard_first"
+
+
+def guards(r: dict) -> bool:
+    """(0.115) An unbuilt row that guards the fort: such a kind, or a gate's own door (a room's door is on its level)."""
+    return r["kind"] in KINDS or r["kind"] == "Door" and r.get("own") is True and not r["level_kind"]
 ORDER_RULES = ("mechanisms", "mechanism_stock", "planned_parts", "defence_parts", "killzone_parts")
 
 
@@ -117,9 +125,9 @@ def built_rule(s: dict, ctx, unbuilt: list, seal: set, proposals: list) -> set:
     if not on(cfg):
         return set()
     book = _d(_d(ctx.memory.ext.get("finished")).get("guard"))
-    mine = [r for r in unbuilt if r["kind"] in KINDS and r["id"] not in seal and r["cause"] == "idle" and not r["held"]
+    mine = [r for r in unbuilt if guards(r) and r["id"] not in seal and r["cause"] == "idle" and not r["held"]
             and r["days"] >= _opt(cfg, "finished_guard_days")]
-    mine.sort(key=lambda r: (KINDS.index(r["kind"]), -r["days"], r["id"]))
+    mine.sort(key=lambda r: (KINDS.index(r["kind"]) if r["kind"] in KINDS else len(KINDS), -r["days"], r["id"]))
     go = [r for r in mine if _row(book, r["id"])[0] < _opt(cfg, "finished_guard_tries")]
     # (twelve are taken at a time: those nobody came to are not to keep the thirteenth waiting for their four askings)
     go = sorted(go, key=lambda r: _waited(book, r["id"], ctx.now))[:12]
@@ -159,3 +167,29 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
             book.pop(str(i), None)
             book[str(i)] = [n + 1, now]
     e["guard"] = dict(list(book.items())[-60:])
+
+
+WAITS = {"parts": "for a part", "nobody": "with nobody at it", "asked": "asked first and nobody at it", "alarm": "under the alarm",
+         "kept": "past the near-gates burrow", "held": "its job held up", "fetching": "its parts being brought",
+         "going": "its builder on his way", "building": "being built"}
+
+
+def hours_journal(x: dict, ext: dict) -> list:
+    """(0.115) One line for each piece that stands since the last look: where its days went (lua/ai-build-hours.lua)."""
+    out, last = [], _int(ext.get("hours_at")) or 0
+    done = [r for r in _l(_d(x.get("hours")).get("done")) if isinstance(r, dict) and _int(r.get("tick")) is not None]
+    if done and max(r["tick"] for r in done) < last:
+        last = 0                                      # (an older save)
+    for r in done:
+        if r["tick"] <= last:
+            continue
+        h = {k: v for k, v in _d(r.get("hours")).items() if _int(v)}
+        text = ", ".join(f"{v} {WAITS.get(k, k)}" for k, v in sorted(h.items(), key=lambda kv: -kv[1]))
+        left = _int(r.get("left")) or 0
+        out.append({"kind": "build_hours", "id": r.get("id"), "what": r.get("kind"), "x": r.get("x"), "y": r.get("y"), "z": r.get("z"),
+                    "days": r.get("days"), "hours": h, **{k: r[k] for k in ("takes", "left", "went", "far", "asks") if r.get(k)},
+                    "text": f"{r.get('kind')} built after {r.get('days')} days; hours: {text or 'under one'}"
+                            + (f"; {left} builder(s) let it go ({', '.join(map(str, _d(r.get('went'))))})" if left else "")})
+    if done:
+        ext["hours_at"] = max(r["tick"] for r in done)
+    return out

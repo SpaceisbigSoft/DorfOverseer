@@ -10,7 +10,9 @@ PART_VERSION = '0.110.0'
 --                      sure: the level's own drawing has it (only such a one is ever taken off);
 --                      levels: the closed ones that are not finished; zone = false: its room has no zone;
 --                      closed: how many closed levels are on record, whole: of them with nothing left
---   action finished_mode {on}   the config's finished_on: a level's own furniture may be placed again (ai-feat-built replan)
+--                      (0.115) at_once: as told; hours: where each piece's days go (ai-build-hours)
+--   action finished_mode {on, at_once}   the config's finished_on: a level's own furniture may be placed again (ai-feat-built replan);
+--                      (0.115) finished_guard_at_once_on: what guards the fort is asked for in the game (ai-build-hours)
 --   action pieces_first {ids, any}   furniture of a level whose parts are there and that nobody builds: its job done first;
 --                      (0.111) any: what stands on no level too (a lever, a gate's piece, a shop on free floor), never a wall
 --   action pieces_drop  {ids}   a piece the level's own drawing has and no dwarf can get to, looked at again here,
@@ -40,6 +42,7 @@ end
 GAME.drop = function(b) return dfhack.buildings.deconstruct(b) end
 
 function is_on() return U.site_get(KEY, {}).on == true end
+local function at_once() return U.site_get(KEY, {}).at_once == true end
 
 -- a test of every level on record: f(b) -> {id, kind, closed} or nil. Closed ones long ago are known by
 -- their outline alone; pieces between levels (gates, traps, walls) are nobody's here
@@ -94,6 +97,9 @@ function section()
     if not is_on() then return {mode = false} end
     local now = U.abs_tick()
     if not LAST or now < LAST.tick or now - LAST.tick >= 600 then LAST = {tick = now, out = read()} end
+    LAST.out.at_once = at_once()
+    local ok, h = pcall(function() return reqscript('ai-build-hours').report() end)      -- (0.115)
+    LAST.out.hours = ok and h or {error = tostring(h):sub(1, 120)}
     return LAST.out
 end
 
@@ -190,7 +196,7 @@ end
 
 function mode(a)
     if type(a.on) ~= 'boolean' then return reject('finished_mode needs on') end
-    if not a.dry_run and U.site_put(KEY, {on = a.on}) ~= true then return {ok = false, error = 'could not save it with the fort'} end
+    if not a.dry_run and U.site_put(KEY, {on = a.on, at_once = a.on and a.at_once == true or nil}) ~= true then return {ok = false, error = 'could not save it with the fort'} end
     if not a.dry_run then
         LAST, SEEN = nil, {}
         -- what goes first for a level goes first no more
@@ -206,4 +212,7 @@ FEATURE = {
     actions = {finished_mode = mode, pieces_first = pieces_first, pieces_drop = pieces_drop},
     dry_ok = {'finished_mode', 'pieces_first', 'pieces_drop'},
     sections = {finished = section},
+    ensure = function() reqscript('ai-build-hours').look({on = is_on(), at_once = at_once()}) end,      -- (0.115)
+    on_load = function() reqscript('ai-build-hours').forget() end,
+    on_unload = function() reqscript('ai-build-hours').forget() end,
 }

@@ -65,7 +65,7 @@ def unbuilt(s: dict) -> list:
         out.append({"id": r.get("id"), "kind": r.get("trap") or r.get("kind"), "days": int(r["days"]), "cause": cause,
                     "thing": thing, "owner": OWNER.get(cause, "nobody yet"), "level": lv.get("level"), "level_kind": lv.get("kind"),
                     "closed": lv.get("closed") is True, "sure": lv.get("sure") is True, "held": r.get("suspended") is True or r.get("nojob") is True or r.get("kept") in ("site", "parts"),
-                    "x": r.get("x"), "y": r.get("y"), "e": r.get("e")})
+                    "x": r.get("x"), "y": r.get("y"), "e": r.get("e"), "own": r.get("own") is True})
     return out
 
 
@@ -100,6 +100,10 @@ def finished_rule(s, ctx, proposals, notes) -> None:
     if x.get("mode") is not True:
         proposals.append(Proposal("finished_mode", {"type": "finished_mode", "on": True},
                                   "a level counts as finished when nothing in it is unbuilt (finished_on)", 6))
+    once = guard_first.on(cfg) and cfg["finished_guard_at_once_on"] is not False
+    if x.get("mode") is True and isinstance(x.get("at_once"), bool) and x["at_once"] != once:      # (0.115)
+        proposals.append(Proposal("finished_mode", {"type": "finished_mode", "on": True, "at_once": once},
+                                  "what guards the fort is asked for in the game itself, as finished_guard_at_once_on says", 6))
     rows = s["_unbuilt"] = unbuilt(s)
     ext = ctx.memory.ext["finished"]
     mine = [r for r in rows if r["level_kind"] and r["level_kind"] != "well"]
@@ -182,7 +186,7 @@ def journal(s, memory) -> list:
         if k not in now:
             out.append({"kind": "level", "state": "whole", "id": int(k), "text": f"level {k} is finished now: nothing in it is unbuilt"})
     ext["open"] = dict(list(now.items())[:60])
-    return out[:8]
+    return out[:8] + guard_first.hours_journal(x, ext)
 
 
 def off(s, ctx, proposals, notes) -> None:

@@ -137,7 +137,7 @@ end
 -- (0.113) The near-gates burrow (the work leash's, a danger's) keeps its members from what lies past it. In game 2 of 25 Dec a
 -- snatcher's burrow of 25 tiles held 47 civilians for a month, the shore well stood 42 tiles out, and it read "nobody has come".
 -- nil: nobody is kept from it; 'site', or 'parts' and how many of them lie past it (a dwarf turned back lets fall what he carried).
-local function hold()
+function hold()        -- (ai-build-hours asks it too)
     local N = reqscript('ai-near-gates')
     local d = U.site_get(N.STATE_KEY, {})
     return d.on == true and next(d.members or {}) ~= nil and reqscript('ai-society').find_burrow(N.BURROW_NAME) or nil
