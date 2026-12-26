@@ -253,10 +253,19 @@ local function look_once(id)
     dfhack.timeout(#who == 0 and foe_far and foe_far > NEAR_FOE and LONG_LOOK or LOOK, 'ticks', function() look(id) end)
 end
 
--- (0.114) a look that failed dropped its race unsaid, and its gate stood until the watcher asked again: now it is over
+-- (0.114) a look that failed dropped its race unsaid, and its gate stood until the watcher asked again: now it is over,
+-- and a gate the watcher wanted shut is shut at once (left open, his next question began the same race anew)
 look = function(id)
     local ok, err = (dfhack.ai_watched or pcall)(function() return look_once(id) end, 'gate_race')
-    if not ok then RACES[id], DONE.error = nil, tostring(err):sub(1, 160) end
+    if ok then return end
+    local R = RACES[id]
+    RACES[id], DONE.error = nil, tostring(err):sub(1, 160)
+    if not (R and R.wanted) then return end
+    pcall(function()
+        local G = reqscript('ai-gates')
+        if not G.GATES.armed or G.GATES.closed[id] then return end
+        for _, e in ipairs(G.GATES.entrances or {}) do if e.id == id then feat().set_now(G, e, true) end end
+    end)
 end
 
 function hold(G, e, vis)
