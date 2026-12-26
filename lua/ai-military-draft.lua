@@ -186,13 +186,13 @@ local function kept_trades()
 end
 
 -- (0.118) Who may be a squad's new leader: not the last hands at a work that feeds the fort or takes a tool, those with a
--- tool's work after the others (as fill has it); everybody when that leaves nobody.
-local function leaders(cands)
+-- tool's work after the others (as fill has it); everybody when that leaves nobody. avoid: as fill's.
+local function leaders(cands, avoid)
     if not gear_mode() then return cands end
     local ok, hands = pcall(last_hands)
     local free, tool = {}, {}
     for _, c in ipairs(cands) do
-        if not (ok and is_last_hand(hands, c.id)) then table.insert(tool_worker(c.unit) and tool or free, c) end
+        if not (ok and is_last_hand(hands, c.id)) and not (avoid and avoid[c.id]) then table.insert(tool_worker(c.unit) and tool or free, c) end
     end
     return #free > 0 and free or #tool > 0 and tool or cands
 end
@@ -461,7 +461,8 @@ function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard, glas
                         end
                         if guard and #pool == 0 then pool = spare end
                     end
-                    local pick = pos and pick_soldiers(leaders(pool), 1, avoid)[1]
+                    pool = leaders(pool, avoid)
+                    local pick = pos and pick_soldiers(pool, 1)[1]
                     if pick and reqscript('ai-nobles').write_appointment(fort, a, idx, pos, pick.unit)
                             and seat_leader(pick.unit, sq) then
                         seated = true

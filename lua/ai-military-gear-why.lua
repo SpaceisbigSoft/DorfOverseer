@@ -10,7 +10,7 @@
 if not GEAR_PART_LOCALS then qerror('ai-military-gear-why is a part of ai-military-gear; run ai-military-gear') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-gear-why'] = '0.110.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
-local U, fort_squads, memo, eq_ids, gear_items, free_gear = GEAR_PART_LOCALS.U, GEAR_PART_LOCALS.fort_squads, GEAR_PART_LOCALS.memo, GEAR_PART_LOCALS.eq_ids, GEAR_PART_LOCALS.gear_items, GEAR_PART_LOCALS.free_gear   -- (r8) handed on by the files before
+local U, vec_add, vec_remove, fort_squads, memo, eq_ids, gear_items, free_gear = GEAR_PART_LOCALS.U, GEAR_PART_LOCALS.vec_add, GEAR_PART_LOCALS.vec_remove, GEAR_PART_LOCALS.fort_squads, GEAR_PART_LOCALS.memo, GEAR_PART_LOCALS.eq_ids, GEAR_PART_LOCALS.gear_items, GEAR_PART_LOCALS.free_gear   -- (r8) handed on by the files before
 
 -- ===========================================================================
 -- (0.105.0) Round 2, an army that can fight: why a soldier's weapon (or
@@ -68,9 +68,9 @@ local PAIR = {GLOVES = 2, SHOES = 2}
 function put_piece(eq, pos, spec, it)
     local list = df.item_type[it:getType()]
     spec.assigned:insert('#', it.id)
-    GEAR_PART_LOCALS.vec_add(pos.equipment.assigned_items, it.id)
-    GEAR_PART_LOCALS.vec_remove(eq.items_unassigned[list], it.id)
-    GEAR_PART_LOCALS.vec_add(eq.items_assigned[list], it.id)
+    vec_add(pos.equipment.assigned_items, it.id)
+    vec_remove(eq.items_unassigned[list], it.id)
+    vec_add(eq.items_assigned[list], it.id)
 end
 
 function keep_given(sq, old, only)
