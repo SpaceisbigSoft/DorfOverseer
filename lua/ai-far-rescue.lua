@@ -475,7 +475,7 @@ end
 
 local function tick()
     STATE.timer = nil
-    local ok, more, fast = pcall(beat)
+    local ok, more, fast = (dfhack.ai_watched or pcall)(function() return beat() end, 'far_rescue')
     if not ok then STATE.error = tostring(more):sub(1, 160) else STATE.error = nil end
     if not ok or more then STATE.timer = dfhack.timeout((not ok or fast) and BREAK_BEAT or BEAT, 'ticks', tick) end
 end

@@ -55,6 +55,7 @@ LIST = {
     {file = 'ai-last-seen', timers = 1, name = {'last_seen'}, every = 10, reads = 'those followed, by id', acts = 'nothing', away = 'on', ends = 'each dead or gone'},
     -- water
     {file = 'ai-well-safety', timers = 3, name = {'well_digs'}, every = 50, reads = 'citizens', acts = 'digs under somebody\'s feet', away = 'on', ends = 'no cavern well'},
+    {file = 'ai-far-rescue', timers = 2, name = {'far_rescue'}, every = '10 or 50', reads = 'the rescue\'s stair and doors, dangers', acts = 'digs, locks, walls the way to somebody lost in a cavern', away = 'on', ends = 'no such rescue'},
     {file = 'ai-builder-wells-watch', timers = 3, name = {'well_hatches'}, every = 100, reads = 'units', acts = 'the shafts\' hatches', away = 'on', ends = 'no well'},
     {file = 'ai-lake-cistern', timers = 2, name = {'lake_gate'}, every = 100, reads = 'units near the lake', acts = 'its floodgate', away = 'on', ends = 'its gate shut'},
     {file = 'ai-waterworks-brook', timers = 2, name = {'waterworks'}, every = '10, 50 or 100', reads = 'its own tiles; citizens', acts = 'its floodgate, pumps', away = 'on', ends = 'nothing left to watch'},
