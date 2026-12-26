@@ -80,7 +80,7 @@ Never on B as it is, and what would show it:
 | What | Why not | Which fort |
 | --- | --- | --- |
 | Guest rooms, tavern doors, drink and goblets for guests, residents, citizenship, petitions of strangers | condition right, no need: 0 residents, Outsiders -80 | B with preset Monastery (tavern doors asked the first day; the rooms only once somebody stays) |
-| Spare arms melted for bars (`melt_spare`) | condition right, no need: 51 to 68 bars of weapon metal in games 1 to 4, the line is 10 (the older run of 0.109.4 on B had 3 to 7: it can come there too, late) | a copy of A, year 254: 2 bars, 9 spare weapons, soldiers without boots: asked in the replay |
+| Spare arms melted for bars (`melt_spare`) | condition right, no need: 51 to 68 bars of weapon metal in games 1 to 4, the line is 10 (the older run of 0.109.4 on B had 3 to 6: it can come there too, late) | a copy of A, year 254: 2 bars, 9 spare weapons, soldiers without boots: asked in the replay |
 | Grandeur's halls, the saga's seat and cell | slider | Monastery, asked in the replay |
 | Surface hall, reserve store, the saga's coffer | slider | Merchant city, asked in the replay |
 | Garden court, keep, breeding herd; then taming | slider; for taming also a caught animal (6, 7) | Garden fort, asked in the replay |
