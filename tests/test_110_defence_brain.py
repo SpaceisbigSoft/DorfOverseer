@@ -192,7 +192,7 @@ def _():
     assert not [p for p in got if p.rule == "defence_mend"]
     assert c.memory.ext["defence"]["say"][0]["what"] == "hole"
     s["others_on_map"] = {"threats": [], "threats_that_can_reach_dwarves": 0}
-    assert [p.action for p in ask(D.breach_rule, s, c)[0]] == [{"type": "defence_mend"}]
+    assert [p.action for p in ask(D.breach_rule, s, c)[0]] == [{"type": "defence_mend", "fast": True}]
     off = Ctx(defence_breach_on=False)
     out = [trap]
     D.breach_filter(s, off, out, notes)

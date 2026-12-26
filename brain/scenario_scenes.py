@@ -3,7 +3,7 @@ into scenario_defs, as scenario_dangers is; the game's side: lua/ai-scenario-sce
 
     shut_out     the first game's fault: two soldiers shut out beside five goblins, the army inside. The squad sent at them has
                  to get out: orders given behind gates that stay shut are a fail (`alarm_relief_on` off: always)
-    breach       goblins, every gate shut (by the scene if need be), then a hole in the rock: found within a day, closed within ten
+    breach       goblins, every gate shut (by the scene if need be), then a hole in the rock: found within a day, closed within two
                  days after
     refuge       `defence_refuge_on` for this copy alone: the AI builds it, everybody who hides goes in, a beast gets into the
                  fort: the bridge up within a day, down within a day after the beast is gone, nobody left cut off
@@ -30,10 +30,10 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("shut_out", {"count": 5, "out": 2}), "when": {"day": 1}, "days": 8, "ask": {"scenes": True},
         "rule": {"kind": "relief", "stuck_ticks": 1500, "deaths_max": 3}},
     "breach": {
-        "about": "five goblins, every gate shut, then a hole in the rock: found within a day, closed within ten days after "
+        "about": "five goblins, every gate shut, then a hole in the rock: found within a day, closed within two days after "
                  "they are gone, three dead at most",
         "stage": ("breach", {"count": 5}), "when": {"day": 1}, "days": 24, "ask": {"scenes": True},
-        "rule": {"kind": "hole", "open_days": 6, "found_days": 1, "closed_days": 10, "deaths_max": 3}},
+        "rule": {"kind": "hole", "open_days": 6, "found_days": 1, "closed_days": 2, "deaths_max": 3}},
     "refuge": {
         "about": "the refuge built, then a beast before the gate and set down inside: all who hide are in, its bridge up "
                  "within a day, down within a day after, nobody cut off",
@@ -303,7 +303,7 @@ def fake(name: str, play: str, zero, t: int) -> dict | None:
                  "opened_at": at(0.3) if good else None, "helped_at": at(0.4) if good else None, "over_at": at(2) if good else None}
     elif name == "breach":
         s = {"opened_at": None if play == "void" else at(1), "found_at": at(1.3) if good else None, "over_at": at(4 if good else 3),
-             "closed_at": at(6) if good else None}
+             "closed_at": at(5) if good else None}
     elif name in ("refuge", "refuge_stocked"):
         s = {"kind": "refuge", "sent_at": at(0.3), "inside_at": at(1), "up_at": at(1.2), "gone_at": at(1.8), "down_at": at(2.1) if good else None,
              "hid": 30, "hiders": 34, "cut": 0}

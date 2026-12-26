@@ -13,7 +13,12 @@
 --   mend(dry) the hole walled up once no invader is left: reinforced walls where metal is to spare, else plain
 --             ones; only with another way out that a walk through the fort reaches with these walls standing, and
 --             that is open now. Without one the hole is left to the gates' rules. Then the entrances are mapped again.
---   report()  {open = {x, y, z, tick, tiles, mending}, unmapped, last}
+--   (0.113) mend(dry, true) (the brain's defence_mend_fast_on). The bench's first hole (25 Dec 2026) stood open 10 days
+--             after the last goblin: 3 days "the other gates are still shut", then a reinforced wall (two stones and a
+--             bar, of a kind no fort had built) nobody hurried for 14 days or more. Fast: the gates the watcher itself holds
+--             shut are a way out (it opens them again), one plain wall a tile, no smoothing mark left under it, its job
+--             before other work; looked at every LOOK ticks (hurry) until it stands, placed anew each LATE ticks.
+--   report()  {open = {x, y, z, tick, tiles, begun, planned, late, why}, known, mended, last}
 --@ module = true
 
 KEY = 'ai-overseer/defence-breach'
@@ -23,6 +28,7 @@ APART = 5                     -- tiles from every known way in: another one
 MEND_MAX = 8                  -- tiles walled; a wider hole is the gates' rules' (a line further in)
 MEND_TRIES = 4
 CUTS_MAX = 40
+LATE = 1200                   -- a wall placed so long ago and not built: taken off and placed again, a fresh job
 SOON = 300                    -- ...and after another tile they cut is through (d.at: the tiles under their picks; d.due)
 
 local function U() return reqscript('ai-util') end
@@ -110,6 +116,38 @@ function GAME.standing(p)        -- 'built', 'planned' or nil
     local b = try(dfhack.buildings.findAtTile, xyz2pos(p.x, p.y, p.z))
     if b and try(function() return df.building_type[b:getType()] end) == 'Construction' then return 'planned' end
 end
+local function planned_at(p)     -- the unbuilt wall there and its job
+    local b = try(dfhack.buildings.findAtTile, xyz2pos(p.x, p.y, p.z))
+    if not b or try(function() return df.building_type[b:getType()] end) ~= 'Construction' then return nil end
+    for _, j in ipairs(b.jobs) do
+        if df.job_type[j.job_type] == 'ConstructBuilding' then return b, j end
+    end
+    return b
+end
+-- the smoothing marks off this tile (DFHack's suspendmanager holds a wall for them, and ai-feat-marks leaves walls out)
+function GAME.unmark(p)
+    local b = planned_at(p)
+    if b then try(function() reqscript('ai-feat-marks').clear_under(b) end) end
+    try(function() reqscript('ai-builder-rooms-walls').clear_smooth(p.x, p.y, p.z) end)
+end
+-- the jobs of these walls let go and before other work; what holds them: 'building', 'taken', 'suspended' or 'no job'
+function GAME.first(tiles)
+    local jobs, why = {}, nil
+    for _, p in ipairs(tiles) do
+        local b, j = planned_at(p)
+        if b and not j then why = 'no job'
+        elseif j then
+            local by = try(dfhack.job.getWorker, j)
+            if j.flags.suspend and not by then j.flags.suspend = false; why = why or 'suspended' end
+            why = why or by and 'building' or 'nobody has come'
+            table.insert(jobs, j)
+        end
+    end
+    if #jobs > 0 then try(function() reqscript('ai-feat-donow').want('holes', jobs, {whole = true}) end) end
+    return why
+end
+function GAME.take_off(p) local b = planned_at(p); return b ~= nil and try(dfhack.buildings.deconstruct, b) ~= nil end
+function GAME.halted() return try(function() return reqscript('ai-status').is_halted() end) == true end
 function GAME.bars()
     local n = 0
     pcall(function() for _, it in ipairs(df.global.world.items.other.BAR) do if U().item_free(it) and it.mat_type == 0 then n = n + 1 end end end)
@@ -124,6 +162,39 @@ local function near(a, list)
     return false
 end
 
+local function closed(d)
+    d.open, d.known, d.mended = nil, nil, GAME.tick()
+    GAME.save(d)
+    GAME.map()
+end
+
+-- (0.113) the walls of a hole being closed, seen to in the game itself: the brain's looks stood 1,300 ticks apart, and
+-- three answers of "being built" put its next one off by days
+function hurry(d)
+    local o, t, left = d.open, GAME.tick(), {}
+    if not o.placed or t < o.placed then o.placed = t; GAME.save(d) end
+    for _, p in ipairs(o.tiles) do if GAME.standing(p) ~= 'built' then table.insert(left, p) end end
+    if #left == 0 then closed(d) return end
+    if GAME.halted() then return end
+    if t - o.placed >= LATE then
+        local gone = 0
+        for _, p in ipairs(left) do
+            if o.why ~= 'building' and GAME.standing(p) == 'planned' and GAME.take_off(p) then gone = gone + 1 end
+        end
+        o.placed, o.late = t, (o.late or 0) + 1
+        GAME.save(d)
+        if gone > 0 then return end                                  -- (the tile is free at the next look)
+    end
+    local n = 0
+    for _, p in ipairs(left) do
+        GAME.unmark(p)
+        if not GAME.standing(p) and GAME.wall(p, false) then n = n + 1 end
+    end
+    if n > 0 then o.placed = t; GAME.save(d) end
+    local why = GAME.first(left)
+    if o.why ~= why then o.why = why; GAME.save(d) end
+end
+
 LAST = nil
 -- true while invaders are about (the watcher looks often)
 function look()
@@ -135,6 +206,7 @@ function look()
     local d, t = GAME.load(), GAME.tick()
     if #inv == 0 then
         if d.siege then d.siege, d.cut, d.at, d.due = nil, nil, nil, nil; GAME.save(d) end
+        if d.open and d.open.fast then hurry(d) return d.open ~= nil end
         if d.open or #ways.spots == 0 then return false end
         -- quiet: these are the fort's ways in
         local now_, was = {}, {}
@@ -200,7 +272,7 @@ function look()
     return true
 end
 
-function mend(dry)
+function mend(dry, fast)
     local d = GAME.load()
     local o = d.open
     if not o then return {ok = false, rejected = true, error = 'no wall was opened'} end
@@ -226,13 +298,13 @@ function mend(dry)
         end
         o.tiles = #there.tiles > 0 and there.tiles or o.tiles
         GAME.save(d)                 -- (mend reads it from the save again)
-        if #o.tiles > MEND_MAX then return mend(dry) end
+        if #o.tiles > MEND_MAX then return mend(dry, fast) end
     end
     local out = GAME.way_out(o.tiles)
     if out == nil then
         if not dry then d.open, d.known = nil, nil; GAME.save(d) end      -- (the gates' rules may have it)
         return {ok = false, rejected = true, given_up = true, error = 'it is the fort\'s only way out: it stays, a gate goes there'}
-    elseif out == 'shut' then
+    elseif out == 'shut' and not fast then
         return {ok = false, rejected = true, waiting = true, error = 'the fort\'s other gates are still shut: they open first'}
     end
     local want, planned = {}, 0
@@ -242,28 +314,32 @@ function mend(dry)
     end
     if #want == 0 and planned > 0 then return {ok = false, rejected = true, waiting = true, error = planned .. ' wall(s) being built'} end
     if #want == 0 then
-        if not dry then d.open, d.known, d.mended = nil, nil, GAME.tick(); GAME.save(d); GAME.map() end
+        if not dry then closed(d) end
         return {ok = true, dry_run = dry or nil, stage = 'mended'}
     end
     if dry then return {ok = true, dry_run = true, walls = #want} end
-    local strong, n = GAME.bars() >= BARS_KEEP + #want, 0
+    local strong, n = not fast and GAME.bars() >= BARS_KEEP + #want, 0
+    if fast then for _, p in ipairs(want) do GAME.unmark(p) end end
     for _, p in ipairs(want) do if GAME.wall(p, strong) or strong and GAME.wall(p, false) then n = n + 1 end end
     o.begun = true
     if n < #want then o.tries = (o.tries or 0) + 1 end
+    if fast and n > 0 then o.fast, o.placed = true, GAME.tick() end
     GAME.save(d)
+    if o.fast then GAME.first(o.tiles); ensure(true) end
     return {ok = n > 0, walls = n, reinforced = strong and n > 0 or nil, error = n == 0 and 'the game would not place the walls' or nil}
 end
 
 function report()
     local d = GAME.load()
     local o = d.open
-    return {open = o and {x = o.x, y = o.y, z = o.z, tick = o.tick, tiles = #o.tiles} or nil, known = d.known and #d.known or 0,
+    return {open = o and {x = o.x, y = o.y, z = o.z, tick = o.tick, tiles = #o.tiles, begun = o.begun, placed = o.placed,
+            fast = o.fast, late = o.late, why = o.why} or nil, known = d.known and #d.known or 0,
             mended = d.mended, last = LAST}
 end
 
 WATCH, TIMER = WATCH or 0, TIMER or nil
-function ensure()
-    if TIMER ~= nil and try(dfhack.timeout_active, TIMER) ~= nil then return end
+function ensure(now_)              -- now_: the next look in LOOK ticks, not in what is left of CALM
+    if not now_ and TIMER ~= nil and try(dfhack.timeout_active, TIMER) ~= nil then return end
     WATCH = WATCH + 1
     local mine = WATCH
     local function beat()
