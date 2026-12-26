@@ -417,7 +417,7 @@ def bins_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     proposals.append(Proposal("stores_bins", {"type": "stores_bin_pile"},
                               f"{w['full']} finished-goods pile(s) are full of single things with no tile left for a bin "
-                              f"and {w['empty']} empty bins lie about: a small pile of bins that takes the goods out of them", 5))
+                              f"and {w['empty']} empty bins lie about: a small pile beside it, a bin a tile, for what is made from now on", 5))
 
 
 # --- 3.6 (0.111): room for what is made ------------------------------------------------------------------

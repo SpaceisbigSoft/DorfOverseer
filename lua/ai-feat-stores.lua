@@ -387,17 +387,8 @@ local function bin_state()
     return out
 end
 
-local function put(vec, b)                -- sorted by id, as quickfort's links
-    local at = #vec
-    for i = 0, #vec - 1 do
-        if vec[i].id == b.id then return end
-        if vec[i].id > b.id then at = i break end
-    end
-    vec:insert(at, b)
-end
-
--- A small pile whose every tile takes a bin, near the fullest one, taking from the full
--- ones: the haulers carry their goods into its bins and leave tiles free for bins there.
+-- A small pile whose every tile takes a bin, near the fullest one: what is made from now on goes into its bins.
+-- (0.113) Not linked to the full ones: a linked pile takes its empty bins from its links alone, and those have none.
 function bin_pile(a)
     local st, dry = bin_state(), a.dry_run == true
     if st.full == 0 then return {ok = false, rejected = true, error = 'no goods pile is full without bins'} end
@@ -414,18 +405,13 @@ function bin_pile(a)
                 local cell = {{x = 0, y = 0, text = ('g(%dx%d)'):format(r.w, r.h)}}
                 local good, why = B.qf_try('place', cell, r.z, r.x, r.y, dry)
                 if not good then refused = 'the game refused the pile (' .. tostring(why) .. ')' goto next_size end
-                local out = {ok = true, dry_run = dry or nil, x = r.x, y = r.y, w = r.w, h = r.h, takes_from = 0}
+                local out = {ok = true, dry_run = dry or nil, x = r.x, y = r.y, w = r.w, h = r.h}
                 if dry then return out end
                 local new = dfhack.buildings.findAtTile(xyz2pos(r.x, r.y, r.z))
                 if not new or new:getType() ~= df.building_type.Stockpile then
                     return {ok = false, error = 'the new pile was not found'}
                 end
                 new.storage.max_bins = r.w * r.h
-                for _, o in ipairs(st.list) do
-                    put(new.links.take_from_pile, o.sp)
-                    put(o.sp.links.give_to_pile, new)
-                    out.takes_from = out.takes_from + 1
-                end
                 local ids = store(BINS_KEY)
                 table.insert(ids, new.id)
                 U.site_put(BINS_KEY, ids)

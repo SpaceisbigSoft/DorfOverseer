@@ -158,10 +158,22 @@ def _feeder_links(p: dict, cfg: dict, proposals: list) -> None:
         return
 
 
-def _pile_links_rule(s: dict, cfg: dict, citizens: int, proposals: list, rules_: dict) -> None:
+def _bound_note(p: dict, notes: list) -> None:
+    """(0.113) A food pile, still or kitchen that takes from links gets its empty barrels from there alone. The AI makes
+    no such link: the player's, so it is only said."""
+    b = _d(p.get("bound"))
+    if _int(b.get("n")) > 0:
+        where = ", ".join(f"{_d(r).get('kind')} at x{_d(r).get('x')} y{_d(r).get('y')} z{_d(r).get('z')}" for r in _l(b.get("list"))[:3])
+        notes.append(f"{b['n']} linked to take from other piles take their empty barrels from those alone ({where}): link a furniture pile "
+                     "that holds barrels as well, or take the links off, else brewing stops for want of barrels")
+
+
+def _pile_links_rule(s: dict, cfg: dict, citizens: int, proposals: list, rules_: dict, notes: list | None = None) -> None:
     p = pile_links(s)
     if p is None:
         return
+    if notes is not None:
+        _bound_note(p, notes)
     if not young_fort(s, cfg):
         _barrows(p, s, cfg, citizens, proposals)
         if rules_.get("order_supplies", True):

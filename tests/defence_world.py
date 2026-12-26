@@ -184,7 +184,7 @@ WK.GAME.look = function(p)
 end
 WK.GAME.placed = function() end
 WK.GAME.pile_right = function() return true end
-WK.GAME.feed = function() return 0 end
+WK.GAME.unlink = function() return 0 end
 WK.GAME.stock = function(b, kind) return W.stock[kind] or 0 end
 WK.GAME.lever_spot = function() for y = 54, 48, -1 do if not at(44, y, 90) then return P(44, y, 90) end end end
 WK.GAME.linking = function() return W.linking ~= nil end

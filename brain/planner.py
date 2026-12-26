@@ -998,7 +998,7 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
     # (0.105.41, item 2) wheelbarrows for the AI's stone piles (after the hauling
     # rule: not ordered twice), its feeders linked to its workshops
     if "pile_links" not in errors:
-        _guard(_pile_links_rule, s, cfg, citizens, proposals, rules_)
+        _guard(_pile_links_rule, s, cfg, citizens, proposals, rules_, notes)
     # (0.105.41, item 4) provisions from the land: hunters while safe, butchery
     # and tanning, a fruit zone, meals of more than one kind, cavern soil farms
     if "provisions" not in errors:

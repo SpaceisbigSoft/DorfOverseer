@@ -171,7 +171,12 @@ function W.store(id, x, kind, own)
 end
 local req = env.reqscript
 env.reqscript = function(name)
-    if name == 'ai-pile-links' then return {own_set = function() return {} end, is_own = function(b) return b.own end} end
+    if name == 'ai-pile-links' then return {own_set = function() return {} end, is_own = function(b) return b.own end, unlink_pile = function(b)
+        local from, n = b.links.take_from_pile, #b.links.take_from_pile
+        for i = n - 1, 0, -1 do local g = from[i].links.give_to_pile; for k = #g - 1, 0, -1 do if g[k] == b then g:erase(k) end end; from:erase(i) end
+        return n end} end
+    if name == 'ai-defence-audit' then return {fill = function(c, rows, dry, class) table.insert(W.fills or {}, {rows = rows, class = class})
+        return W.fill or {made = 0, heading = 0, why = "drink 0 of 1: the fort's own piles hold none"} end} end
     if name == 'ai-builder' then
         return {qf_try = function(...)
             local ok = req('ai-builder').qf_try(...)
@@ -229,24 +234,25 @@ assert(#W.piles == 0, 'both gone')
 """)
 
 
-@test("cell pile: it takes from the nearest of the AI's own piles that holds what it lacks (never the player's); "
-      "links both sides, a dry source dropped, none left behind")
+@test("(0.113) cell pile: linked to nothing, an older version's links taken off both sides; one load of each ordered while the doors are open, none when shut")
 def _():
     larder("""
-local far, near = W.store(10, 90, 1, true), W.store(11, 40, 1, true)
-local empty, his, food = W.store(12, 22, 4, true), W.store(13, 23, 1, false), W.store(14, 60, 2, true)
-local third = W.store(15, 95, 1, true)
+W.fills = {}
+W.fill = {made = 2, heading = 0, why = 'drink 0 of 1: 1 load(s) on their way, 0 in hand'}
+local src = W.store(10, 90, 1, true)
 local d, m = W.start()
-local from = d.links.take_from_pile
-assert(#from == 2 and from[0] == far and from[1] == near, 'the two nearest with drink, by id')
-assert(near.links.give_to_pile[0] == d and #empty.links.give_to_pile == 0 and #his.links.give_to_pile == 0, 'both sides')
-assert(#m.links.take_from_pile == 1 and m.links.take_from_pile[0] == food, 'the meals from the meals')
-W.contents[near.id] = {}
+assert(#d.links.take_from_pile == 0 and #src.links.give_to_pile == 0, 'no link made')
+local f = W.fills[#W.fills]
+assert(#f.rows == 2 and f.rows[1].b == d and f.rows[1].kind == 'DRINK' and f.rows[2].b == m and f.rows[2].kind == 'FOOD', 'a load of each')
+assert(f.rows[1].want == 1 and f.rows[1].bare and f.rows[1].keep == 0 and f.class == 'cells')
+assert(env.report().cells[1].feed_error == nil, 'on its way is no error')
+d.links.take_from_pile:insert(0, src); src.links.give_to_pile:insert(0, d)
 W.adv(400); W.go()
-assert(#from == 2 and from[1] == third and #near.links.give_to_pile == 0, 'run dry: another')
-W.contents[d.id] = {W.item(3, 1, {W.item(1, 20)})}
-env.cell({units = {}}, false)
-for _, b in ipairs({far, third, food}) do assert(#b.links.give_to_pile == 0, 'no link left behind') end
+assert(#d.links.take_from_pile == 0 and #src.links.give_to_pile == 0, 'the old link off')
+local n = #W.fills
+W.cell_().locked, W.cell_().restock = true, nil
+W.adv(400); env.larder_feed(W.cell_(), 10 ^ 9, {})
+assert(#W.fills == n, 'nobody is sent to a shut door')
 """)
 
 
@@ -270,7 +276,7 @@ def _():
 W.store(13, 23, 1, false)
 W.start()
 local row = env.report().cells[1]
-assert(row.feed_error:find('drink or meals', 1, true), tostring(row.feed_error))
+assert(row.feed_error:find('hold none', 1, true), tostring(row.feed_error))
 """)
     larder("""
 env.LARDER_FEED_ON = false
