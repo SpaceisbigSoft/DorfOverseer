@@ -92,7 +92,7 @@ function act_recreation(a)
         return {ok = false, rejected = true, halted = true, error = 'the AI is halted in the game: the burrow only emptied'}
     end
     local fm = a.friends_most
-    if fm ~= nil then fm = int_in(fm, 0, 10); if not fm then return reject('recreation: friends_most 0-10') end end   -- (0.113) more than these go back to work
+    if fm ~= nil then fm = int_in(fm, 0, 15); if not fm then return reject('recreation: friends_most 0-15') end end   -- (0.113) more than these go back to work
     -- (0.105.51) unhappy: the plain unhappy moved in too (a fort unhappy past the brain's share)
     if a.unhappy ~= nil and type(a.unhappy) ~= 'boolean' then return reject('recreation: unhappy is true or false') end
     -- (0.105.97) places for off-duty soldiers badly missing friends, drink or prayer
