@@ -230,7 +230,7 @@ if LuaRuntime is not None:
         lua, env, w = world()
         w.thick()
         e = py(env.report())["entrances"][0]
-        assert (e["smooth"], e["carve"], e["dig"]) == (0, 0, 14), e
+        assert (e["smooth"], e["carve"], e["dig"]) == (0, 0, 12), e
         lua, env, w = world()
         fort_tiles(lua, w, 17, 23)
         e = py(env.report())["entrances"][0]
@@ -255,7 +255,7 @@ if LuaRuntime is not None:
         w.set(13, 9, T(lua, {"shape": "WALL", "material": "STONE", "walk": False, "aquifer": True}))   # inner
         w.set(14, 8, T(lua, {"shape": "WALL", "material": "STONE", "walk": False, "aquifer": True}))   # outer
         e = py(env.report())["entrances"][0]
-        assert e["dig"] == 12, e
+        assert e["dig"] == 10, e      # (0.118: not the two beside the opening: dug, they lead round the gate)
 
     @test("report: siege engines, the AI's by name or record, built and planned; ammo and labour counts; "
           "no gates scan: no entrances")
