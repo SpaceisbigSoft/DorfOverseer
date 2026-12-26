@@ -10,6 +10,7 @@ PART_VERSION = '0.110.0'
 --   gear_far_mode {far, rescue}           (0.109.1) gear lying far outside in a danger, the wounded there (ai-gear-far, ai-rescue-out)
 --   gear_drill_zone {squad_id}            a small training ground on the floor of a hall the fort has, while no
 --                                         barracks stands (0.107 x3)
+--   gear_bolts_sort {squad_id, reserve}  (0.114) metal bolts on the squad's combat reserve, wood and bone on the range's entry
 --   gear_bow_barracks {squad_id, zone_id}  (0.113) a crossbow squad with a range no longer trains in this barracks; its gear stays
 -- (interface: build/INTERFACE.md; the counts live in ai-military-gear.lua and ai-military-draft.lua)
 
@@ -163,6 +164,13 @@ function bow_barracks(a)
     return {ok = true, squad_id = sid, zone_id = zid, kept = has - 2}
 end
 
+-- (0.114) A crossbow squad's bolts: metal for combat, wood and bone for the range (ai-military-gear-ammo sort_bolts).
+function bolts_sort(a)
+    local sid, n = whole(a.squad_id), whole(a.reserve)
+    if not (sid and n) or n < 1 or n > 5000 then return reject('gear_bolts_sort needs squad_id and reserve 1-5000') end
+    return reqscript('ai-military').sort_bolts(sid, n, a.dry_run == true)
+end
+
 -- (0.107 x3) A squad trains only in a barracks it is given, and the first was finished 5 to 20 months after
 -- the first draft (six forts, 5 Dec; B none in 3 years): the soldiers' skill stood still (-0.04 a season
 -- against +0.72). DF lets zones overlap: 3x3 to 5x5 tiles of a meeting or dining hall inside the fort
@@ -298,13 +306,13 @@ end
 FEATURE = {
     name = 'gear',
     actions = {gear_mode = gear_mode_set, gear_tools = tools_off, gear_barracks_move = barracks_move,
-               gear_bow_barracks = bow_barracks, gear_drill_zone = drill_zone, gear_now = gear_now, orders_first = gear_now, gear_flasks = flasks,
+               gear_bow_barracks = bow_barracks, gear_bolts_sort = bolts_sort, gear_drill_zone = drill_zone, gear_now = gear_now, orders_first = gear_now, gear_flasks = flasks,
                gear_far_mode = function(a) return reqscript('ai-gear-far').mode(a) end,
                army_mode = function(a) return reqscript('ai-army').mode(a) end,
                squad_drink = function(a) return reqscript('ai-soldiers').drink(a) end,             -- (0.111)
                squad_share = function(a) return reqscript('ai-soldiers').share(a) end,
                clothes_home = function(a) return reqscript('ai-soldiers').clothes(a) end},
-    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_bow_barracks', 'gear_drill_zone', 'gear_now', 'orders_first', 'gear_flasks', 'gear_far_mode', 'army_mode', 'squad_drink', 'squad_share', 'clothes_home'},
+    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_bow_barracks', 'gear_bolts_sort', 'gear_drill_zone', 'gear_now', 'orders_first', 'gear_flasks', 'gear_far_mode', 'army_mode', 'squad_drink', 'squad_share', 'clothes_home'},
     halted_ok = {},
     sections = {gear_far = function() return reqscript('ai-gear-far').report() end,       -- (0.109.1)
                 army = function() return reqscript('ai-army').report() end,              -- (0.110)

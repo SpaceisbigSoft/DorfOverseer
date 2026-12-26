@@ -905,8 +905,8 @@ function clothing_census(units)
     return out
 end
 
-function free_bones(limit)
-    local n = 0
+function free_bones(limit, in_stacks)
+    local n, units = 0, 0            -- (0.114) in_stacks: the bones in those stacks (nil: unread); a job takes one of them
     local ok, list = pcall(function() return df.global.world.items.other.CORPSEPIECE end)
     if not ok or not list then return 0 end
     for _, item in ipairs(list) do
@@ -916,8 +916,11 @@ function free_bones(limit)
         if okb and bone and not (f.forbid or f.in_job or f.removed or f.garbage_collect or f.dump
                 or f.in_inventory or f.rotten) then
             n = n + 1
+            local oku, k = pcall(function() return item.material_amount.Bone end)
+            if not oku or type(k) ~= 'number' then units = nil elseif units then units = units + math.max(1, k) end
         end
     end
+    if in_stacks then return units end
     return n
 end
 

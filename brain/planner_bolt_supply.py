@@ -1,0 +1,203 @@
+"""planner_bolt_supply (0.114 bolts): what the range shoots is bone and wood, and enough of it; metal is the fight's.
+
+The long game of 25 Dec (fort B, ten crossbow soldiers, 254 days, 0.111): 31 lots of iron bolts and 58 of bone
+ordered, some 1,120 bolts gone, the fight's reserve at 292 bolts after its split and at 283-320 in every report
+after it, though 400 were asked. So:
+  * DF filled the squad's training entry, never the reserve (the ten carry 25 combat-only bolts each, or more: that
+    is all it hands out). Every iron lot made "for the fight" was shot at the range: here gear_bolts_sort puts metal
+    on the reserve and wood and bone on the range's entry, and the reserve is what they carry (25 a soldier);
+  * "short of the fight's 400" held all year, so the range was never supplied for itself: now by its own count;
+  * a bone gives 5 bolts, a log or a bar 25 (stock 351, 2 lots of bone, 361): an order for a gap of 100 was 4 bones.
+    The gap, the range's yearly share and the book count bolts now;
+  * the wood limits (bolts_wood_share, bolts_wood_free) stand as they were.
+`gear_bolt_supply_on` False, or a bridge that doesn't say which bolts are metal: as in 0.113."""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import TICKS_PER_DAY, Proposal, _has_shop, abs_tick, is_ranged
+from planner_gear_state import on
+from util import int_or_none as _int
+
+__all__ = ["CONFIG", "PER_LOT", "candidates", "journal_line", "lot_share", "note_shot", "sort_rule", "supplied"]
+
+CONFIG = {
+    "gear_bolt_supply_on": True,       # all of the above
+    "gear_bolt_range": 25,             # practice bolts a soldier the range is filled up to
+    "gear_bolt_bone_max": 20,          # lots of bone in one order (100 bolts)
+    "gear_bolt_bones_keep": 5,         # bones (stacks) left for moods; the moods' own reserve when that is higher
+}
+PER_LOT = {"bone_bolts": 5}            # bolts out of one job (the others 25)
+FIELDS = ("units", "wanted", "reserve", "reserve_units", "reserve_metal", "train_metal")
+
+
+def per_lot(recipe) -> int:
+    return PER_LOT.get(recipe, 25)
+
+
+def lot_share(recipe, amount: int, cfg: dict) -> float:
+    """An order in lots of 25 bolts, as the range's yearly share counts."""
+    return amount if not on(cfg, "gear_bolt_supply_on") else round(amount * per_lot(recipe) / 25, 2)
+
+
+def _rows(s: dict, cfg: dict) -> list | None:
+    """The manned crossbow squads, the oldest first (None: switched off, or the bridge doesn't say what is metal)."""
+    if not on(cfg, "gear_bolt_supply_on"):
+        return None
+    out = [q for q in _l(_d(s.get("military")).get("squads"))
+           if isinstance(q, dict) and q.get("id") is not None and is_ranged(q) and (_int(q.get("members")) or 0) > 0]
+    if not out or any(_int(_d(q.get("ammo")).get(k)) is None for q in out for k in FIELDS):
+        return None
+    return sorted(out, key=lambda q: q["id"])
+
+
+def supplied(s: dict, cfg: dict) -> bool:
+    return _rows(s, cfg) is not None
+
+
+def _fight(q: dict, cfg: dict) -> int:
+    """The bolts this squad keeps for a fight: what its soldiers carry."""
+    return min(int(q["members"]) * int(cfg.get("bolts_reserve_per_soldier") or 0), int(q["ammo"]["wanted"]) // 2)
+
+
+def sort_rule(s: dict, cfg: dict, proposals: list) -> None:
+    """One squad a cycle, at rest: the reserve's size, and metal on it."""
+    if s.get("civ_alert") is True or any(p.rule == "bolts" for p in proposals):
+        return
+    per = int(cfg.get("bolts_reserve_per_soldier") or 0)
+    for q in _rows(s, cfg) or []:
+        a, n = q["ammo"], _fight(q, cfg)
+        if n <= 0 or not q.get("ai_uniform"):
+            continue
+        name = q.get("name") or "a crossbow squad"
+        if a["reserve"] <= 0:
+            proposals.append(Proposal("bolts", {"type": "split_bolts", "squad_id": q["id"], "reserve": n},
+                                      f"{name} keeps {n} of its {a['wanted']} bolts for combat only; the range has the rest", 3))
+            return
+        if q.get("orders") or q.get("ai_orders") or q.get("sheltering"):
+            continue
+        n = min(a["wanted"] // 2, max(n, a["reserve_metal"] + a["train_metal"]))     # (more metal than that: all of it kept)
+        metal = a["train_metal"] > 0 and a["reserve_metal"] < n
+        if metal or abs(a["reserve"] - n) >= 2 * per:
+            proposals.append(Proposal("bolts", {"type": "gear_bolts_sort", "squad_id": q["id"], "reserve": n},
+                                      f"{name}: " + (f"{a['train_metal']} metal bolts lie with those for the range: " if metal else "")
+                                      + f"{n} bolts kept for combat, metal first; wood and bone for the range", 3))
+            return
+
+
+def _bones(s: dict, cfg: dict) -> int:
+    """The lots of bone bolts there are bones for (one bone a lot; a stack holds several)."""
+    from planner_mood_kit import kit_want
+    nd = _d(s.get("needs"))
+    stacks, units = _int(nd.get("bones")) or 0, _int(nd.get("bone_units"))
+    left = stacks - max(int(cfg.get("gear_bolt_bones_keep", 5)), kit_want(s, cfg, "bones", 2))
+    return 0 if left <= 0 else left if units is None or units <= stacks else units * left // stacks
+
+
+def candidates(s: dict, g: dict, cfg: dict, memory, members: int, shop: bool, wood: int, low: bool,
+               moving: int) -> tuple | None:
+    """(what to order, the best first; why one is left out; is it for the range?); None: planner_bolts' own way."""
+    rows = _rows(s, cfg)
+    if rows is None:
+        return None
+    from planner_bolts import BOLT_RECIPES, _n, bars_first, practice_lots, wood_lots
+    from planner_core import GEAR_METALS
+    n, mine = 0, []
+    for q in rows:                                   # (a second squad still without crossbows waits: `members` are the first's)
+        if not mine or n + int(q["members"]) <= members:
+            mine.append(q)
+            n += int(q["members"])
+    fight = sum(_fight(q, cfg) for q in mine)
+    kept = sum(q["ammo"]["reserve_units"] if q["ammo"]["reserve"] > 0 else min(q["ammo"]["units"], _fight(q, cfg)) for q in mine)
+    steel = sum(q["ammo"]["train_metal"] for q in mine)            # (sorted onto the reserve next)
+    soft = sum(q["ammo"]["units"] - q["ammo"]["reserve_units"] for q in mine) - steel
+    lent = max(0, min(soft, fight // 2 - kept))                    # (what gear_bolts_sort fills up to the half with)
+    kept, soft = kept + lent, soft - lent
+    new = max(0, (_int(g.get("bolts")) or 0) - sum(q["ammo"]["units"] for q in rows))     # made, not handed out yet
+    short, said, bars = fight - kept - steel - new, [], _d(g.get("bars"))
+    can_carve = _has_shop(_d(s.get("buildings")), "Craftsdwarfs")
+    bones = _bones(s, cfg) if can_carve else 0
+    logs = wood - int(_n(cfg, "bolts_low_wood_keep") if low else cfg.get("bolt_wood_keep", 10))
+    lots = min(wood_lots(memory, cfg, -(-fight // 25) if low else 0), max(0, logs)) if shop else 0
+    if shop and logs > 0 and lots <= 0:
+        said.append(f"wooden bolts: no lot(s) more, they are to stay under {float(_n(cfg, 'bolts_wood_share')):.0%} of the wood ordered")
+    keep = int(_n(cfg, "bolts_low_bars_keep") if low else cfg["bolt_bars_keep"])
+    metal = next((m for m in GEAR_METALS if (bars.get(m) or 0) > keep), None) if g.get("forges") else None
+    if metal and not low and bars_first(s, cfg):
+        metal = None
+    most, bone_most = int(cfg.get("bolts_order_max", 10)), int(cfg.get("gear_bolt_bone_max", 20))
+
+    def soft_ones(need: int) -> list:
+        w = ("wooden_bolts", min(most, lots, -(-need // 25)), {}, "of wooden bolts")
+        b = ("bone_bolts", min(bone_most, bones, -(-need // 5)), {}, "of bone bolts")
+        out = [w, b] if b[1] * 5 < 25 and need >= 25 and soft < 25 else [b, w]     # (nearly nothing there: a log before two bones)
+        return [c for c in out if c[1] > 0]
+
+    if short >= 13 and (metal or kept < fight / 2):
+        out = [("metal_bolts", min(most, -(-short // 25), int(bars[metal]) - keep), {"material": f"INORGANIC:{metal}"},
+                f"in {metal.lower()}")] if metal else []
+        if moving > 0:                               # an order for the range goes on: metal beside it when the fight is half bare
+            busy = any(isinstance(o, dict) and o.get("recipe") == "metal_bolts" and (_int(o.get("amount_left")) or 0) > 0
+                       for o in _l(s.get("orders")))
+            return ([] if busy or kept >= fight / 2 else out), said, False
+        return out + soft_ones(short), said, False
+    if moving > 0:
+        return [], said, True
+    want = sum(min(int(q["members"]) * int(cfg.get("gear_bolt_range", 25)), q["ammo"]["wanted"] - _fight(q, cfg)) for q in mine)
+    year = _d(s.get("date")).get("year")
+    need = min(want - soft - new, int(25 * practice_lots(memory, members, cfg, year)))
+    assert set(PER_LOT) <= set(BOLT_RECIPES)
+    return (soft_ones(need) if need >= 5 else []), said, True
+
+
+# --- the measure: bolts shot and skill gained a season ------------------------------------------------------
+
+def _state(s: dict) -> dict | None:
+    rows = [q for q in _l(_d(s.get("military")).get("squads"))
+            if isinstance(q, dict) and is_ranged(q) and (_int(q.get("members")) or 0) > 0 and isinstance(q.get("ammo"), dict)]
+    have = _int(_d(_d(s.get("military")).get("gear")).get("bolts"))
+    if not rows or have is None or "military" in _d(s.get("_errors")):
+        return None
+    n = sum(int(q["members"]) for q in rows)
+    bows = [(float(_d(q.get("power"))["bow"]), int(q["members"])) for q in rows
+            if isinstance(_d(q.get("power")).get("bow"), (int, float))]
+    return {"have": have, "members": n, "bow": round(sum(b * m for b, m in bows) / sum(m for _, m in bows), 2) if bows else None,
+            "calm": s.get("civ_alert") is not True and not any(q.get("orders") for q in rows),
+            "range": sum(max(0, (_int(q["ammo"].get("units")) or 0) - (_int(q["ammo"].get("reserve_units")) or 0)) for q in rows),
+            "metal": sum(_int(q["ammo"].get("train_metal")) or 0 for q in rows)}
+
+
+def note_shot(s: dict, memory, cfg: dict) -> None:
+    """Each cycle: the stock's falls while no bow squad is out are the range's; its rises what was made."""
+    ext, st = getattr(memory, "ext", None), _state(s)
+    if not isinstance(ext, dict) or st is None or not on(cfg, "gear_bolt_supply_on"):
+        return
+    now = abs_tick(s)
+    season = now // (84 * TICKS_PER_DAY)
+    b = _d(ext.get("bolt_shot"))
+    if b.get("season") != season or now < (_int(b.get("tick")) or 0):
+        done = {k: b.get(k) for k in ("season", "since", "tick", "shot", "fought", "came", "dry", "looks", "metal", "bow0", "bow", "members")} \
+            if isinstance(b.get("season"), int) and b["season"] < season else None
+        b = {"season": season, "since": now, "shot": 0, "fought": 0, "came": 0, "dry": 0, "looks": 0, "metal": 0,
+             "bow0": st["bow"], "have": st["have"], **({"done": done} if done else {})}
+    d = st["have"] - b.get("have", st["have"])
+    k = "came" if d > 0 else "shot" if st["calm"] else "fought"
+    b[k] = b.get(k, 0) + abs(d)
+    b["looks"] += 1
+    b["dry"] += st["range"] < 5                       # looks with nothing for the range
+    b["metal"] = max(b["metal"], st["metal"])         # the most metal seen on the range's entry
+    b.update(have=st["have"], bow=st["bow"], members=st["members"], tick=now)
+    ext["bolt_shot"] = b
+
+
+def journal_line(memory) -> dict | None:
+    """Once, when a season is over: what was shot in it, and what it taught."""
+    b = _d(_d(getattr(memory, "ext", None)).get("bolt_shot"))
+    r = b.pop("done", None)
+    if not isinstance(r, dict) or not r.get("looks"):
+        return None
+    f, t = r.get("bow0"), r.get("bow")
+    return {"kind": "bolts_season", "year": r["season"] // 4, "season": r["season"] % 4, "archers": r.get("members"),
+            "days": round((r["tick"] - r["since"]) / TICKS_PER_DAY), "shot_at_range": r["shot"], "gone_in_fights": r["fought"],
+            "made": r["came"], "range_dry_pct": round(100 * r["dry"] / r["looks"]), "metal_at_range_most": r["metal"],
+            "bow_from": f, "bow_to": t, "bow_gain": round(t - f, 2) if f is not None and t is not None else None}

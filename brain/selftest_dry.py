@@ -638,6 +638,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "clothes_home": lambda f: {"units": [f.unit]},
     "gear_tools": lambda f: {"jobs": ["mining", "hunting"]},
     "gear_barracks_move": lambda f: {"squad_id": f.squad, "from": f.zone, "to": f.building},
+    "gear_bolts_sort": lambda f: {"squad_id": f.squad, "reserve": 50},
     "gear_bow_barracks": lambda f: {"squad_id": f.squad, "zone_id": f.zone},
     "gear_flasks": lambda f: {"limit": 10},
     "gear_now": lambda f: {"orders": [MISSING_ID]},

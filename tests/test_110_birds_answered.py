@@ -267,7 +267,7 @@ def _():
     assert cut(CFG) == [400] and cut(WAS) == []
     assert bolt(420, bones=50) == [("bone_bolts", 4)] and bolt(420, booked(1000, 0)) == [("wooden_bolts", 4)]
     m = Memory()
-    act = {"type": "work_order", "recipe": "bone_bolts", "amount": 78, "practice": True}
+    act = {"type": "work_order", "recipe": "wooden_bolts", "amount": 78, "practice": True}     # (0.114: a lot of bone is 5 bolts, a fifth of one)
     BO.record_practice(act, {"ok": True}, m, 254 * 403200 + 5)
     assert bolt(420, m, bones=50) == [("bone_bolts", 2)]
     BO.record_practice(act, {"ok": True}, m, 254 * 403200 + 5)

@@ -101,6 +101,7 @@ embark. Without a game: `python tools\first_years.py --state <first report> --ba
 | Guest rooms a resident takes, a quester refused, a vampire among the guests (0.112) | `long`, preset Monastery: the morning page's package 4.4, "guest rooms a resident holds" over 0 |
 | Who died for want of care, and why (0.112, `wounded.lost`) | any night with a fight |
 | (0.112) A stair through a glacier's ice; a stair of 1-3 levels over an aquifer under the whole embark | found a fort there by hand and let it run a season |
+| (0.114) Bolts: does DF leave metal on the reserve once `gear_bolts_sort` has put it there, and does `needs.bone_units` fall by one a lot of bone bolts? Journal `bolts_season` (shot at the range, made, `metal_at_range_most`, `bow_gain`), once a season | `long`, fort B, 90 days or more; sound: at most one `gear_bolts_sort` a lot of metal, `military.squads[].ammo.train_metal` 0 a day after it |
 | (0.113) Friends' stays in the tavern's corner and in the whole hall, `friends.stays`; free time by group; a captain relieved | `long`, fort B, 60 days: journal `friends`, once a week; decision `captain_relief` |
 | (0.113) Soldiers off duty on free days: do they pray, or drill, or stand about? `freetime.tally` by need, `freetime.week.leave`; what keeps the workers busy, `week.worker` | `long`, fort B, 60 days: journal `freetime`, once a week; decision `free_days` |
 | Visitors, a found site, tribute, trade envoy, barony screen | `long`, preset Monastery; seasons |

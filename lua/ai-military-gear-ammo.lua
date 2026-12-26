@@ -479,6 +479,7 @@ function squad_ammo(sq)
     -- (item2) reserve / reserve_units: the combat-only entries (0: none; said so the brain knows the bridge splits)
     local out = {specs = 0, wanted = 0, assigned = 0, items = 0, units = 0, reserve = 0, reserve_units = 0,
                  raises = true}     -- (0.109.1) split_bolts raises a reserve that is there
+    local kinds = {train = 0, reserve = 0}     -- (0.114) the metal among them; not said when a stack can't be read
     pcall(function()
         for _, a in ipairs(sq.ammo.ammunition) do
             out.specs = out.specs + 1
@@ -491,9 +492,19 @@ function squad_ammo(sq)
                 out.reserve = out.reserve + (a.amount or 0)
                 out.reserve_units = out.reserve_units + stack_units(a.assigned)
             end
+            local k = okf and co and 'reserve' or 'train'
+            for _, id in ipairs(a.assigned) do
+                local it = kinds and df.item.find(id)
+                if it then
+                    local okm, m = pcall(metal_token, it)
+                    if not okm then kinds = nil
+                    elseif m then kinds[k] = kinds[k] + (it:getStackSize() or 1) end
+                end
+            end
         end
         out.items = #sq.ammo.ammo_items
     end)
+    if kinds then out.train_metal, out.reserve_metal = kinds.train, kinds.reserve end
     return out
 end
 
@@ -591,7 +602,7 @@ function assign_bolts(dry_run, limit)
                 while have < want and stacks < limit and #pool > 0 do
                     local b = table.remove(pool, 1)
                     if not dry_run then
-                        a.assigned:insert('#', b.it.id)
+                        vec_add(a.assigned, b.it.id)      -- (0.114) in id order: df-structures marks the list 'binary'
                         if eq then
                             pcall(function()
                                 vec_remove(eq.items_unassigned.AMMO, b.it.id)
@@ -665,7 +676,7 @@ function raise_reserve(sq, more, dry_run)
         local n = stack_units({id})
         if n > 0 then
             src.assigned:erase(i)
-            res.assigned:insert('#', id)
+            vec_add(res.assigned, id)      -- (0.114) in id order, as DF searches it
             units, moved = units + n, moved + 1
         end
     end
@@ -726,7 +737,7 @@ function split_bolts(squad_id, reserve, dry_run)
         local n = stack_units({id})
         if n > 0 then
             src.assigned:erase(i)
-            spec.assigned:insert('#', id)
+            vec_add(spec.assigned, id)
             units, moved = units + n, moved + 1
         end
     end
@@ -739,4 +750,66 @@ function split_bolts(squad_id, reserve, dry_run)
         df.global.plotinfo.equipment.update.quiver = true
     end)
     return {ok = true, reserve = reserve, training = src.amount, moved_stacks = moved, moved_bolts = units}
+end
+
+-- (0.114 bolts) The reserve set to `reserve` bolts and the stacks put right: metal on it first, then the wood and bone
+-- it holds already until it is full; the range's entry has the rest (of its own wood and bone only what fills the
+-- reserve to its half). B, 25 Dec: DF filled the range's entry alone, and 27 lots of iron were shot there in 127 days
+-- while the reserve stood at 283-320 of 400. Both lists written anew in id order: DF searches them by halves
+-- (df-structures: 'binary'), and split_bolts had written them the other way round.
+function sort_bolts(squad_id, reserve, dry_run)
+    local sq = M.fort_squad(squad_id)
+    if not sq then return {ok = false, rejected = true, error = 'no such squad in this fort'} end
+    if not squad_ammo(sq) then return {ok = false, rejected = true, error = 'the squad has no crossbows'} end
+    local res, src
+    for _, e in ipairs(sq.ammo.ammunition) do
+        pcall(function()
+            if e.item_type ~= df.item_type.AMMO then return end
+            if e.flags.use_training then src = src or e elseif e.flags.use_combat then res = res or e end
+        end)
+    end
+    if not res or not src then return {ok = false, rejected = true, error = 'the squad keeps no combat-only reserve yet'} end
+    local all = (res.amount or 0) + (src.amount or 0)
+    if reserve < 1 or reserve >= all then return {ok = false, rejected = true, error = 'the reserve must be under the ' .. all .. ' bolts it asks for'} end
+    local rows, seen, err = {}, {}, nil
+    for k, e in pairs({reserve = res, range = src}) do
+        for _, id in ipairs(e.assigned) do
+            local it = not seen[id] and df.item.find(id)
+            seen[id] = true
+            if it then
+                local okm, m = pcall(metal_token, it)
+                if not okm then err = tostring(m) end
+                table.insert(rows, {id = id, n = it:getStackSize() or 1, metal = m ~= nil, was = k})
+            end
+        end
+    end
+    if err then return {ok = false, error = 'the bolts\' material is unread: ' .. err:sub(1, 120)} end
+    local rank = function(r) return r.metal and 0 or r.was == 'reserve' and 1 or 2 end
+    table.sort(rows, function(a, b)
+        local ra, rb = rank(a), rank(b)
+        if ra ~= rb then return ra < rb end
+        if a.n ~= b.n then return a.n > b.n end
+        return a.id < b.id
+    end)
+    local kept, moved, metal_left, lists = 0, 0, 0, {reserve = {}, range = {}}
+    for _, r in ipairs(rows) do
+        local to = kept < (rank(r) == 2 and reserve / 2 or reserve) and 'reserve' or 'range'
+        if to == 'reserve' then kept = kept + r.n elseif r.metal then metal_left = metal_left + r.n end
+        if to ~= r.was then moved = moved + r.n end
+        table.insert(lists[to], r.id)
+    end
+    if dry_run then return {ok = true, dry_run = true, reserve = reserve, would_move = moved} end
+    for k, e in pairs({reserve = res, range = src}) do
+        table.sort(lists[k])
+        for i = #e.assigned - 1, 0, -1 do e.assigned:erase(i) end
+        for _, id in ipairs(lists[k]) do e.assigned:insert('#', id) end
+    end
+    res.amount, src.amount = reserve, all - reserve
+    pcall(function()
+        sq.ammo.update.ammo = true
+        sq.ammo.update.quiver = true
+        df.global.plotinfo.equipment.update.ammo = true
+        df.global.plotinfo.equipment.update.quiver = true
+    end)
+    return {ok = true, reserve = reserve, training = all - reserve, moved_bolts = moved, reserve_units = kept, metal_left = metal_left}
 end
