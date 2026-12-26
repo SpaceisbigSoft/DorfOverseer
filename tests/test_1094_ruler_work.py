@@ -123,6 +123,8 @@ def _():
 @test("two orders of one council: the second is carried out though the game refuses the first for good")
 def _():
     s, m = fort(), Memory()
+    s["noble_rooms"] = {"free": {"bedroom": 5}, "nobles": []}        # (0.117: a room is given only while there is one to spare)
+    s["needs"]["stressed"] = [{"id": u, "name": f"Urist {u}", "bedroom": False} for u in (11, 12)]
     L.reset()
     b, given = lease.book(m.ext), []
     b["decrees"] = [{"id": f"room:{u}", "kind": "room", "what": "bedroom", "at": abs_tick(s), "seen": None} for u in (11, 12)]

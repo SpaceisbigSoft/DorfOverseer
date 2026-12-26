@@ -72,8 +72,9 @@ def yields(s, memory, p) -> str:
     digs = dig_keepers.fort_digs(s)
     if digs:
         return f"the fort's own digging ({digs})"
-    if s["werewatch"].get("digging"):
-        return "a walled cell to dig"
+    cells = s.get("werewatch")
+    if cells != [] and (not isinstance(cells, dict) or "error" in cells or "werewatch" in _d(s.get("_errors")) or cells.get("digging")):
+        return "a walled cell to dig"                   # (0.117: or it can't be read; [] is Lua's empty table)
     for q in _l(_d(s.get("projects")).get("open")):
         if not isinstance(q, dict) or q is p or q.get("ruler") is True or q.get("phase") != "dig":
             continue

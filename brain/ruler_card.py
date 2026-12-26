@@ -53,6 +53,7 @@ TROUBLE = {
     "signed in with a paid API key": "Claude on this PC would bill an API key: nothing more is asked today. Run claude, type "
                                      "/login and choose the claude.ai account",
     "not signed in": "Claude on this PC is not signed in. Run claude, type /login and choose the claude.ai account",
+    "the sign-in was refused": "Claude's service refused the sign-in of this PC. Run claude, type /login and choose the claude.ai account",
     "no internet connection": "Claude's service can't be reached from this PC (no internet?); it looks again every ten minutes",
     "the connection failed": "the connection to Claude's service broke off",
     "backend unavailable": "the claude-agent-sdk package is missing on this PC",

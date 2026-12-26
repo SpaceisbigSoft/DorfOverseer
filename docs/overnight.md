@@ -144,7 +144,7 @@ Only after both ruler benches (`ruler_scripted`, `ruler_hang`) passed. One fort,
 4. The check, free, no tokens. It says GO, or names what is missing. `--hours`: how long the night is.
 ```powershell
 $R = 'C:\Users\skulr\Documents\DF-AI-F'
-python "$R\brain\ruler_night.py" before --want 0.110.0 --hours 9
+python "$R\brain\ruler_night.py" before --hours 9
 ```
    If it says the sign-in ends before the night does: `claude`, then `/login`, and the check again. Whether the sign-in renews by itself is not known. When it does not, the ruler falls silent and the fort plays on.
 5. Once, before the first such night: `python "$R\brain\check_ai.py" --ruler --spend-tokens`. This one **spends a little**: it asks each of the ruler's two models one line.

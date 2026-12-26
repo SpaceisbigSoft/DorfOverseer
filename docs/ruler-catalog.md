@@ -6,6 +6,14 @@ Research, 23 Dec 2026, for contract v2 (dev109). No production code changed. Rer
 
 **Measured again on 24 Dec 2026** on four forts of 0.109.0 (next section). Where the two disagree, the newer one holds; the rest of this page is the measurement of 5 Dec, kept as it was.
 
+## 0.117: before the first live night
+
+- **The cap** is 150,000 in any 20 hours in the code itself (`ruler_ask.HARD_CAP`, `WINDOW_H`): config.json can only ask for less. A call always reserves three times its estimate. Claude Code is told to end an answer at 8,000 tokens and to send a broken request again twice at most (`ruler_call.LIMITS`; not yet seen with the real program). One purse for the PC, whatever `ruler_dir` says. `check_ai.py --ruler --spend-tokens` is counted by it too.
+- **Money given back** only for what surely cost nothing. A halt, "off" or "frozen" written while a call waits stops it.
+- **Replayed on 52 reports** (the night of 24 Dec, the seventh game, six fort types) with 0.116's planner: every hall offered in calm sent its step, 0 survival or defence steps lost.
+- **Bolts and suits** mostly come by the fort's own orders: "met" is then no work of his. Missions were never on offer in 160 reports (only raids and pillages were known); a site to explore that the rule itself knows now counts.
+- Taken off: suits without fuel, a room of their own for a baby or a walled-in vampire.
+
 ## 0.111: what changed on the menu and in how works end
 
 - **Two seats** (`ruler_beside_on`, on): one work of building and, beside it, one of bolts, suits, renewal or missions. Those take 85 to 240 days and held the only seat, so no hall could begin. The action slot stays one, shared by turns.

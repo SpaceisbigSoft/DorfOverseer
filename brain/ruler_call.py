@@ -37,6 +37,10 @@ _TICKET = re.compile(r"[0-9a-f]{32}")
 _PAID_NAMES = ("ANTHROPIC_", "CLAUDE_CODE_USE_", "CLAUDE_CODE_API_", "CLAUDE_GATEWAY_", "AWS_BEARER_TOKEN_")
 HOST = "api.anthropic.com"                         # where Claude Code asks (its docs, network access requirements)
 NO_NET = "no internet connection"
+SIGN_LOST = "the sign-in was refused"               # (0.117) as "not signed in", but the page may have been sent: it is charged
+# (0.117) What one call may cost, bounded by Claude Code itself (its docs, environment variables): an answer is some 700
+# tokens, the SDK has no limit of its own; and a request that breaks off is sent again ten times by default.
+LIMITS = {"CLAUDE_CODE_MAX_OUTPUT_TOKENS": "8000", "CLAUDE_CODE_MAX_RETRIES": "2"}
 PAID_KEY = "signed in with a paid API key"          # backends.PaidSignIn, in the queue's words
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _LOCK = threading.Lock()
@@ -459,6 +463,7 @@ def _subscription(request: dict) -> dict:
     except ImportError:
         return _error("backend unavailable")
 
+    os.environ.update(LIMITS)
     try:
         backend = backends.SubscriptionBackend({"strategist_model": request["model"]})
         reply = backend.ask(request["front"], request["message"])
@@ -472,7 +477,11 @@ def _subscription(request: dict) -> dict:
             return _error("overage", limit=True)
         if backends.is_rate_limit(exc):
             return _error("rate limit", limit=True)
-        return _error(_kind_of(exc))
+        why = _kind_of(exc)
+        # (0.117) given back only when it surely cost nothing: asked who pays before anything went out, or the service's own 401
+        if why == "not signed in" and getattr(exc, "unsent", False) is not True and getattr(exc, "status", None) != 401:
+            why = SIGN_LOST
+        return _error(why)
 
 
 def _kind_of(exc) -> str:

@@ -306,6 +306,7 @@ def _let_go(s, cfg, steps) -> list:
     logs or bones they are made of were the mood's reserve, and every cycle's order was held (24 Dec: forts A and C)."""
     if _d(cfg).get("ruler_menu_true_on", True) is not True:
         return steps
+    from order_check import order_feasible
     from planner_moods import mood_blocked, reserve_room
     try:
         recipes, mats = mood_blocked(s)
@@ -316,7 +317,10 @@ def _let_go(s, cfg, steps) -> list:
     for p in steps:
         r, m = str(p.action.get("recipe")), str(p.action.get("material") or "").upper()
         room = rooms.get(r)
-        if r not in recipes and (not m or m not in mats) and not (room and room[0] <= 0):
+        # (0.117) nor one no bench can make: suits "could begin" in the Deep mine of 26 Dec with no fuel, held every cycle.
+        # (What other open orders claim is theirs for days only: it closes no row)
+        made = order_feasible(p.action.get("recipe"), s, p.action, cfg, claims=False)["ok"]
+        if made and r not in recipes and (not m or m not in mats) and not (room and room[0] <= 0):
             out.append(p)
     return out
 

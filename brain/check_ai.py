@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -54,8 +55,9 @@ def ruler(spend: bool = False) -> int:
               "  python brain/check_ai.py --ruler --spend-tokens")
         return 2
     import ruler_call
+    cfg = read_config()
     for kind, model in who.items():
-        got = ruler_call._subscription({"model": model, "front": TEST_INSTRUCTIONS, "message": "Test."})
+        got = _booked(cfg, lambda model=model: ruler_call._subscription({"model": model, "front": TEST_INSTRUCTIONS, "message": "Test."}))
         if got["error"] or not got["text"].strip():
             bad += 1
             print(f"{kind} ({model}): FAILED: {got['error'] or 'an empty answer'}")
@@ -63,6 +65,28 @@ def ruler(spend: bool = False) -> int:
             print(f"{kind} ({model}): answers, {got['used']} tokens")
     print("The ruler can ask Claude, on the subscription." if not bad else "Don't switch the ruler on yet.")
     return 1 if bad else 0
+
+
+def _booked(cfg: dict, call) -> dict:
+    """(0.117) The test's own calls are the ruler's tokens too: let in and counted by his purse."""
+    import ruler_ask
+    import ruler_loop
+    import ruler_purse
+    own = {k: v for k, v in cfg.items() if k in ruler_loop.CONFIG}
+    where = ruler_ask.folder({"ruler_mode": "live"})
+    got = ruler_purse.ask(where, "check_ai", "test", 3000, time.time(), ruler_ask.purse_cfg({**ruler_loop.CONFIG, **own}))
+    if not got["ok"]:
+        return {"text": "", "used": 0, "error": f"nothing was asked: {got['why']}", "limit": False}
+    r = {"text": "", "used": 0, "error": "stopped", "limit": False}
+    try:
+        r = call()
+    finally:
+        if r["error"] in ruler_ask.UNSENT:
+            ruler_purse.release(where, got["ticket"])
+        else:
+            ruler_purse.done(where, got["ticket"], r["used"], time.time(), "overage" if r["error"] == "overage" else
+                             "limit" if r.get("limit") else "error" if r["error"] else "ok")
+    return r
 
 
 def answered(text) -> bool:

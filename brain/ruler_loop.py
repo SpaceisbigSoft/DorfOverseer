@@ -79,6 +79,7 @@ CONFIG = {
 # real seconds before the purse is asked again, by what it said
 AGAIN_S = {"call in flight": 60, "daily budget": 1800, "night budget": 1800, "provider cooldown": 3600, ruler_call.PAID_KEY: 86400,
            ruler_call.NO_NET: 600,     # (0.114) nothing was sent: every ten minutes, all night if need be
+           ruler_call.SIGN_LOST: 7200,  # (0.117) this one is charged
            "not signed in": 1800}      # (0.112) costs nothing to ask, and may be renewed: no longer and longer wait
 AGAIN_OTHER_S = 600
 SPOT_S = 600
@@ -483,15 +484,16 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
 
 
 def _shown(text) -> list[str]:
-    """The rows the council really saw: a long message is cut by whole lines (ruler_turn._message)."""
+    """The rows the council really saw, and (0.117) the small orders: a long message is cut by whole lines (ruler_turn._message)."""
     lines = text.split("\n")
     out = []
-    for line in lines[lines.index("MENU") + 1:] if "MENU" in lines else ():
-        if not line.startswith("{"):
-            break                   # the next part: NOT NOW, the ledger (its rows are objects too)
-        row = json.loads(line)
-        if isinstance(row.get("id"), str):
-            out.append(row["id"])
+    for part in ("MENU", "DECREES"):
+        for line in lines[lines.index(part) + 1:] if part in lines else ():
+            if not line.startswith("{"):
+                break               # the next part: NOT NOW, the ledger (its rows are objects too)
+            row = json.loads(line)
+            if isinstance(row.get("id"), str):
+                out.append(row["id"])
     return out
 
 
@@ -621,7 +623,7 @@ def _harvest(book, the_menu, cat, s, memory, cfg, now, run, mode, notes) -> list
     if kind == "founding":
         answer, problems = turn.check_founding(r["text"], LIVE.get("facts") or {}, cfg)
     else:
-        offers = _offers(cat, book, s, memory, cfg, now, notes)
+        offers = [x for x in _offers(cat, book, s, memory, cfg, now, notes) if x.get("id") in p["rows"]]
         menu = [x for x in the_menu() if x.get("id") in p["rows"]]
         answer, problems = turn.check_council(r["text"], menu, offers, book, now, cfg)
     if kind != "founding" and answer is not None and problems and LIVE["honest"] \
@@ -692,6 +694,9 @@ def _decree_steps(cat, book, s, cfg, now) -> list:
     out = []
     for d in book["decrees"]:
         if d.get("seen") is None and d.get("did") is None and d.get("gone") is None and 0 <= now - d["at"] <= _days(cfg, "ruler_decree_days"):
+            open_ = getattr(cat, "decree_open", None)      # (0.117) offered weeks ago: is the room still one to spare today?
+            if callable(open_) and not open_(s, d["id"], d["what"], cfg):
+                continue
             p = by_name(cat.decree_step, decree={"id": d["id"], "param": d["what"]}, s=s, cfg=cfg)
             if p is not None:
                 out.append((d["id"], p))

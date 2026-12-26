@@ -30,7 +30,11 @@ import ruler_card
 import ruler_loop as L
 import ruler_night as N
 import ruler_purse
+import ruler_turn
+import tokens
 from tokens import TokenBank
+
+ruler_turn._COUNCIL_LIMIT = 9000        # (0.117: only an order that stood on the page is taken; the made-up menu of 19 rows crowds them out at 4,000)
 
 GOOD = {"ruler_mode": "live", "strategist_backend": "subscription", "pc_token_cap": 150000, "ruler_works_rows": 0}
 HOME = "Claude Project Logs"                  # (a path with spaces, as on the owner's PC)
@@ -312,7 +316,9 @@ def _():
     import check_ai
     asked, out = [], io.StringIO()
     fake = lambda r: asked.append(r["model"]) or {"error": None, "text": "ok", "used": 5}      # noqa: E731
-    with patch.object(ruler_call, "_subscription", fake), patch.object(dfhack, "read_config", lambda *_a: {"ruler_model_council": "haiku"}), \
+    # (0.117: the test's own calls go through the purse: one of its own here)
+    with tempfile.TemporaryDirectory() as tmp, patch.object(tokens, "DAY_FILE", Path(tmp) / "tokens-today.json"), \
+            patch.object(ruler_call, "_subscription", fake), patch.object(dfhack, "read_config", lambda *_a: {"ruler_model_council": "haiku"}), \
             patch.object(check_ai, "get_backend", lambda: asked.append("backend")), contextlib.redirect_stdout(out):
         with patch.object(sys, "argv", ["check_ai.py", "--ruler"]):
             assert check_ai.main() == 2 and not asked
