@@ -161,7 +161,7 @@ local function beat_of(token)
     beat = function()
         if WATCH.token ~= token then return end        -- a newer one runs
         WATCH.timer = nil
-        local ok, left = pcall(sweep)
+        local ok, left = (dfhack.ai_watched or pcall)(function() return sweep() end, 'muster_stay')
         if not ok then
             WATCH.errors, WATCH.error, left = WATCH.errors + 1, tostring(left):sub(1, 200), 1
         end

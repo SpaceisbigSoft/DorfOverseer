@@ -250,6 +250,7 @@ end
 function features_sync()
     if FEATURES_BUSY then return end      -- (an on_load that itself runs the bridge)
     FEATURES_BUSY = true
+    pcall(reqscript, 'ai-watches')          -- (0.114) before any watch is started: it hangs itself in as dfhack.ai_watched
     pcall(function()
         if not in_fort() then return features_unload() end
         local now, have = os.time(), {}
@@ -307,7 +308,7 @@ function features_dog_beat()
     for _, name in ipairs(sorted_keys(FEATURE_ON)) do
         local on = FEATURE_ON[name]
         if on.feature.ensure then            -- (after a failed on_load too: no bridge call may come to try it again)
-            local ok, err = pcall(on.feature.ensure)
+            local ok, err = (dfhack.ai_watched or pcall)(function() on.feature.ensure() end, 'ensure ' .. name)
             on.ensure_error = not ok and short(err) or nil
         end
     end
@@ -350,7 +351,9 @@ function features_section()
     for _, name in ipairs(sorted_keys(FEATURE_UNLOAD_ERRORS)) do
         table.insert(left, {name = name, error = FEATURE_UNLOAD_ERRORS[name]})
     end
-    return {loaded = feature_names(), failed = FEATURES_FAILED, load_errors = bad, unload_errors = left, watchdog_error = FEATURE_DOG.error}
+    -- (0.114) the watches: what they cost, and the ones that fail (the whole list: lua/ai-watches.lua)
+    local okw, watches = pcall(function() return reqscript('ai-watches').report() end)
+    return {watches = okw and watches or nil, loaded = feature_names(), failed = FEATURES_FAILED, load_errors = bad, unload_errors = left, watchdog_error = FEATURE_DOG.error}
 end
 
 SECTIONS.stale_parts, SECTIONS.features = stale_parts_section, features_section

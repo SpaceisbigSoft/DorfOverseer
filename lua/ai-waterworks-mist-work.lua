@@ -415,7 +415,7 @@ function mist_watch_start()
     local function tick()
         S.timer = nil
         if dfhack[MIST_KEY] ~= S then return end
-        local ok, n = pcall(mist_beat, S)
+        local ok, n = (dfhack.ai_watched or pcall)(function() return mist_beat(S) end, 'mist')
         S.error = not ok and tostring(n):sub(1, 160) or nil
         if not ok then n = MIST_BEAT end
         if n then S.timer = dfhack.timeout(n, 'ticks', tick) end

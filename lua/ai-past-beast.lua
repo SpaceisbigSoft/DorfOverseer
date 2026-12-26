@@ -267,7 +267,7 @@ local function beat_of(token)
     beat = function()
         if WATCH.token ~= token then return end        -- a newer one runs
         WATCH.timer = nil
-        local ok, more = pcall(look)
+        local ok, more = (dfhack.ai_watched or pcall)(function() return look() end, 'past_beast')
         if not ok then WATCH.errors, WATCH.error, more = WATCH.errors + 1, tostring(more):sub(1, 200), true end
         if not more then WATCH.token = nil return end
         WATCH.timer = dfhack.timeout(LOOK, 'ticks', beat)

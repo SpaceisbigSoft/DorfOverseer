@@ -212,7 +212,7 @@ local function shaft_dangers()
         return list
     end
     local ok, U = pcall(reqscript, 'ai-util')
-    if ok and type(U) == 'table' and U.report_memo then return U.report_memo('shaft_dangers', walk) end
+    if ok and type(U) == 'table' and U.look_memo then return U.look_memo('shaft_dangers', walk) end
     return walk()
 end
 
@@ -303,7 +303,7 @@ local function shaft_watch_tick()
         return
     end
     SHAFT_WATCH.halted = halted or nil
-    local ok, err = pcall(function()
+    local ok, err = (dfhack.ai_watched or pcall)(function()
         local wells = {}
         local data = watch_projects(SHAFT_WATCH)      -- (K48-K4b, A4 17) not decoded every beat
         for _, p in ipairs(data.list) do
@@ -377,7 +377,7 @@ local function shaft_watch_tick()
             pcall(save_projects, data)
             watch_projects_saved(SHAFT_WATCH, data)
         end
-    end)
+    end, 'well_hatches')
     SHAFT_WATCH.error = (not ok) and tostring(err):sub(1, 160) or nil
     SHAFT_WATCH.timer = dfhack.timeout(SHAFT_WATCH_TICKS, 'ticks', shaft_watch_tick)
 end

@@ -613,7 +613,7 @@ local function watch_tick()
     WATCH.timer = nil
     if not WATCH.on then return end
     local over = false
-    local ok, err = pcall(function()
+    local ok, err = (dfhack.ai_watched or pcall)(function()
         local d = load_state()
         local p = d.plan
         local g = p and gate_of(p)
@@ -630,7 +630,7 @@ local function watch_tick()
         end
         if done and WATCH.said ~= why then WATCH.said = why; log('its gate is being shut: ' .. why) end
         if WATCH.failed == 1 then log('its gate did not answer its lever (' .. why .. '): pulled again') end
-    end)
+    end, 'lake_gate')
     WATCH.error = (not ok) and tostring(err):sub(1, 160) or nil
     if over then WATCH = {on = false} return end
     WATCH.timer = dfhack.timeout(100, 'ticks', watch_tick)

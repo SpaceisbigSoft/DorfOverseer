@@ -351,7 +351,7 @@ function ensure(now_)              -- now_: the next look in LOOK ticks, not in 
     local mine = WATCH
     local function beat()
         if mine ~= WATCH then return end
-        local ok, busy = pcall(look)
+        local ok, busy = (dfhack.ai_watched or pcall)(function() return look() end, 'breach')
         TIMER = dfhack.timeout(ok and busy and LOOK or CALM, 'ticks', beat)
     end
     TIMER = dfhack.timeout(LOOK, 'ticks', beat)

@@ -356,7 +356,7 @@ function watch_start()
     if WATCH.timer and try(dfhack.timeout_active, WATCH.timer) then return end
     local function tick()
         WATCH.timer = nil
-        local ok, more = pcall(beat)
+        local ok, more = (dfhack.ai_watched or pcall)(function() return beat() end, 'cavern_gallery')
         if not ok or more then WATCH.timer = dfhack.timeout(BEAT, 'ticks', tick) end
     end
     WATCH.timer = try(dfhack.timeout, BEAT, 'ticks', tick)

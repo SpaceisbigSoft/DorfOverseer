@@ -1020,7 +1020,7 @@ local function make_beat(token)
         S.timer = nil
         if not S.on then return end
         if not halted() then
-            local ok, err = pcall(pass)
+            local ok, err = (dfhack.ai_watched or pcall)(function() return pass() end, 'brawls')
             if not ok then
                 S.error = tostring(err):sub(1, 200)
                 S.counts.errors = S.counts.errors + 1

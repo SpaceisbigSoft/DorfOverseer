@@ -106,7 +106,7 @@ timer = function(name, ticks, fn)
         if not ST.timers or ST.timers[name] ~= mine then return end     -- (one from before an unload)
         ST.timers[name] = nil
         -- (one that throws is looked at again: a gate it holds open or shut stays looked after)
-        local ok, err = pcall(fn)
+        local ok, err = (dfhack.ai_watched or pcall)(function() return fn() end, 'gates_wait')
         if not ok then
             ST.error = tostring(err):sub(1, 160)
             timer(name, ticks, fn)

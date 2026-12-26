@@ -108,6 +108,17 @@ function report_memo(key, build)
     return v
 end
 
+-- (0.114) The same for what the dangers' readers walk, and for the length of one look of a watch too (LOOKING: set by
+-- ai-watches). Only for what no action of the same look changes: where the units stand.
+LOOKING = nil
+function look_memo(key, build)
+    local c = LOOKING or REPORT_CTX
+    if not c then return build() end
+    c.memo = c.memo or {}
+    if c.memo[key] == nil then c.memo[key] = build() end
+    return c.memo[key]
+end
+
 local function copy_list(l)
     local out = {}
     for i = 1, #l do out[i] = l[i] end

@@ -107,7 +107,8 @@ local function arm()
     local function beat()
         if SEEN.token ~= token then return end
         SEEN.token = nil
-        if beat_once() then arm() end
+        local ok, more = (dfhack.ai_watched or pcall)(function() return beat_once() end, 'last_seen')
+        if more or not ok then arm() end
     end
     local ok, id = pcall(dfhack.timeout, BEAT, 'ticks', beat)
     if ok and id then SEEN.token = token end

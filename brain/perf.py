@@ -262,6 +262,8 @@ class Meter:
                **{k: round(v - b.get("polls", {}).get(k, 0), 1) for k, v in _polls().items()},
                "scripts": p.get("scripts") if isinstance(p.get("scripts"), dict) else None,      # (0.111) asked for, looked up
                "lua_mb": p.get("lua_mb") if isinstance(p.get("lua_mb"), list) else None,
+               # (0.114) the game side's own timers since the map was loaded: looks, their ms, the dearest, the failing
+               "watches": _d(st.get("features")).get("watches"),
                "wall_s": round(wall, 1) if _num(wall) and wall > 0 else None,
                # (a share only over a real second or more: a test's or a replay's instant row has none)
                "ai_share": round(ms / (wall * 1000), 3) if _num(wall) and wall >= 1 else None,

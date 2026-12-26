@@ -292,7 +292,9 @@ end
 
 function stills()
     local out = {}
-    for _, b in ipairs(df.global.world.buildings.all) do
+    -- (0.114) the workshops, not every building: the watch asks every 50 ticks
+    local ok, shops = pcall(function() return df.global.world.buildings.other.WORKSHOP_ANY end)
+    for _, b in ipairs(ok and shops or df.global.world.buildings.all) do
         if b:getType() == df.building_type.Workshop and b.type == df.workshop_type.Still
                 and b:getBuildStage() >= b:getMaxBuildStage() then
             table.insert(out, b)
@@ -828,12 +830,12 @@ end
 local function look(gen)
     local S = state()
     if S.gen ~= gen or not dfhack.isMapLoaded() then return end       -- a newer load, or unloaded
-    local ok, err = pcall(function()
+    local ok, err = (dfhack.ai_watched or pcall)(function()
         watch_tiles()                                  -- only ever safer: while halted too
         if S.off ~= true and not halted() then look_hands(false) end
-    end)
+    end, 'full_hands')
     S.error = not ok and tostring(err):sub(1, 160) or nil
-    local okb, errb = pcall(watch_brews)               -- (0.113) reads only
+    local okb, errb = (dfhack.ai_watched or pcall)(function() return watch_brews() end, 'brews')               -- (0.113) reads only
     S.brews_error = not okb and tostring(errb):sub(1, 160) or nil
     S.timer = dfhack.timeout(LOOK_TICKS, 'ticks', function() look(gen) end)
 end

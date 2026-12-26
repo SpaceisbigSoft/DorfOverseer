@@ -681,7 +681,7 @@ def _():
     s = src("ai-fights.lua")
     assert "dismiss" not in s.replace("-- ", "") or ":dismiss(" not in s
     assert ":removeParticipant(" not in s and ":dismiss(" not in s
-    assert "pcall(pass)" in s and "reqscript, 'makeown'" in s
+    assert "pcall)(function() return pass() end" in s and "reqscript, 'makeown'" in s
 
 
 @test("settings: the fight_watch switch is on by default, sent to the AI, on the Rules tab")

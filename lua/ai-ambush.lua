@@ -544,7 +544,7 @@ function watch_start()
     local function tick()
         S.timer = nil
         if dfhack[WATCH_KEY] ~= S then return end
-        local ok, n = pcall(beat, S)
+        local ok, n = (dfhack.ai_watched or pcall)(function() return beat(S) end, 'ambush')
         S.beats, S.last = (S.beats or 0) + 1, try(G().tick)
         S.error = not ok and tostring(n):sub(1, 160) or nil
         if not ok then n = FAR_BEAT end

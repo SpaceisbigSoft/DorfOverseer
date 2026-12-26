@@ -367,6 +367,7 @@ local function one(S, u, t)
     return row
 end
 
+local function calm(u) return u.mood == -1 end
 function look(halted)
     local S = state()
     drafted_read(S)
@@ -381,7 +382,8 @@ function look(halted)
     local found, here = {}, {}
     S.near = nil
     for _, u in ipairs(df.global.world.units.active) do
-        if berserk_own(u) then
+        if calm(u) then                                -- (0.114) one read, not two tests, for nearly everybody at every look
+        elseif berserk_own(u) then
             local r = S.seen[u.id]
             if r and t >= r.last and t - r.last <= LOOK_GAP then r.n = r.n + (t > r.last and 1 or 0)
             else r = {n = 1, first = t} end

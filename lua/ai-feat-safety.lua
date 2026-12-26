@@ -120,12 +120,12 @@ end
 local function look(gen)
     local S = state()
     if S.gen ~= gen or not dfhack.isMapLoaded() then return end       -- a newer load, or unloaded
-    local ok, err = pcall(sweep, false)
-    local okm, errm = pcall(mad_look)
-    local okb, errb = pcall(function()
+    local ok, err = (dfhack.ai_watched or pcall)(function() return sweep(false) end, 'insane_orders')
+    local okm, errm = (dfhack.ai_watched or pcall)(function() return mad_look() end, 'mad')
+    local okb, errb = (dfhack.ai_watched or pcall)(function()
         local okh, h = pcall(function() return reqscript('ai-status').is_halted() end)
         reqscript('ai-berserk').look(not okh or h == true)         -- (can't tell: as halted)
-    end)
+    end, 'berserk')
     S.error = not ok and tostring(err):sub(1, 160) or not okm and tostring(errm):sub(1, 160)
         or not okb and tostring(errb):sub(1, 160) or nil
     -- (0.109) one just read as berserk is read again at once: the first dead was 30 ticks after

@@ -965,7 +965,7 @@ end
 local function seal_watch_tick()
     SEAL_WATCH.timer = nil
     if not SEAL_WATCH.on then return end
-    local ok, err = pcall(seal_watch_beat)
+    local ok, err = (dfhack.ai_watched or pcall)(function() return seal_watch_beat() end, 'cavern_seal')
     SEAL_WATCH.error = (not ok) and tostring(err):sub(1, 160) or nil
     if SEAL_WATCH.on then SEAL_WATCH.timer = dfhack.timeout(SEAL_WATCH_TICKS, 'ticks', seal_watch_tick) end
 end

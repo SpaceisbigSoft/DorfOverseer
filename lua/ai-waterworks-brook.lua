@@ -360,7 +360,7 @@ function works_watch_start()
     local function tick()
         S.timer = nil
         if dfhack[WATCH_KEY] ~= S then return end
-        local ok, n = pcall(works_beat, S)
+        local ok, n = (dfhack.ai_watched or pcall)(function() return works_beat(S) end, 'waterworks')
         if not ok then S.error, n = tostring(n):sub(1, 160), WATCH_TICKS.run end
         if n then S.timer = dfhack.timeout(n, 'ticks', tick) end
     end

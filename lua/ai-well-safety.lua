@@ -849,7 +849,7 @@ local function tick()
         return
     end
     STATE.halted = nil
-    local ok, err = pcall(function()
+    local ok, err = (dfhack.ai_watched or pcall)(function()
         local B = builder()
         -- (K48-K4b, A4 17) the decoded projects kept between beats (decoded
         -- again once anything saved them)
@@ -861,7 +861,7 @@ local function tick()
         end
         feet('watch', data)
         if r.wells == 0 and not feet('active') then STATE.on = false end
-    end)
+    end, 'well_digs')
     STATE.error = (not ok) and tostring(err):sub(1, 160) or nil
     if STATE.on then STATE.timer = dfhack.timeout(WATCH_TICKS, 'ticks', tick) end
 end

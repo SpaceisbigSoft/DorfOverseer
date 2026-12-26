@@ -273,8 +273,8 @@ local function beat_of(token)
     beat = function()
         if WATCH.token ~= token then return end        -- a newer one runs
         WATCH.timer = nil
-        local ok, more = pcall(look)
-        local okr, wait = pcall(function() return reqscript('ai-rescue-out').look() end)
+        local ok, more = (dfhack.ai_watched or pcall)(function() return look() end, 'gear_far')
+        local okr, wait = (dfhack.ai_watched or pcall)(function() return reqscript('ai-rescue-out').look() end, 'rescue_out')
         if not ok then WATCH.error = tostring(more):sub(1, 200) elseif not okr then WATCH.error = tostring(wait):sub(1, 200) end
         if not (ok and okr) then WATCH.errors = WATCH.errors + 1 end
         if ok and not more and okr and not wait then WATCH.token = nil return end

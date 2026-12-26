@@ -1043,7 +1043,7 @@ function beat(S)
         end
     end
     if d.lidded then
-        -- its walls just ordered: whoever built them from inside is let out
+        -- its walls just ordered: who built them from inside is let out
         if let_out(d, false) == nil then
             local n = 0
             for _, c in ipairs(parts(d.site).lids) do
@@ -1055,7 +1055,7 @@ function beat(S)
     end
     if d.hatch or d.table_open or d.lidded then return FAR_BEAT end
     if d.door_held then
-        -- given back by the next steps; by the watcher when the brain no longer asks for any
+        -- given back by the steps, or here
         if t - (d.asked or 0) >= RENEW_TICKS and try(GAME.halted) == false then free_door(d, way, GAME.way_status(way)) end
         return d.door_held and DAY or nil
     end
@@ -1075,7 +1075,7 @@ function watch_start()
     local function tick()
         S.timer = nil
         if dfhack[WATCH_KEY] ~= S then return end
-        local ok, n = pcall(beat, S)
+        local ok, n = (dfhack.ai_watched or pcall)(function() return beat(S) end, 'drop')
         S.beats, S.last = (S.beats or 0) + 1, try(GAME.tick)
         S.error = not ok and tostring(n):sub(1, 160) or nil
         if not ok then n = FAR_BEAT end
