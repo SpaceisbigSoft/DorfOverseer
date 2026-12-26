@@ -263,6 +263,15 @@ function forget(units)
     return n
 end
 
+-- (0.113) One lent out of it (ai-feat-lone_builder) back in and on its list, while it is in use and he fits it.
+function take_back(u)
+    local d, b = load_state(), find_burrow()
+    if not d.on or not b or verdict(u, d, b.id) ~= 'add' then return false end
+    if not pcall(dfhack.burrows.setAssignedUnit, b, u, true) then return false end
+    d.members[tostring(u.id)] = true
+    return U.site_put(STATE_KEY, d) ~= false
+end
+
 -- How many it holds, on the list or not.
 function held()
     local d, b, n = load_state(), find_burrow(), 0

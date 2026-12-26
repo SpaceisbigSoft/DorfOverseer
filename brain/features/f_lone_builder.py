@@ -61,11 +61,15 @@ def lone_builder_rule(s, ctx, proposals, notes) -> None:
     leash = _d(_d(s.get("arrivals")).get("leash"))
     if s.get("civ_alert") or _d(s.get("near_gates")).get("on") is True and (leash.get("on") is not True or leash.get("soldiers")):      # (as the bridge's peril())
         return
-    tried = _d(ctx.memory.ext["lone_builder"].get("tried"))
+    e = _d(_d(ctx.memory.ext).get("lone_builder"))
+    tried, no = _d(e.get("tried")), _d(e.get("no"))
     for r in wanted(s, cfg["lone_builder_days"]):
         n, at = (_l(tried.get(str(r["id"]))) + [0, None])[:2]
         rest = cfg["lone_builder_rest_days"] if n and n % cfg["lone_builder_tries"] == 0 else cfg["lone_builder_again_days"]
         if n and isinstance(at, int) and 0 <= ctx.now - at < rest * TICKS_PER_DAY:
+            continue
+        at = no.get(str(r["id"]))
+        if isinstance(at, int) and 0 <= ctx.now - at < cfg["lone_builder_again_days"] * TICKS_PER_DAY:       # (refused for itself: the next one's turn)
             continue
         proposals.append(Proposal("lone_builder", {"type": "lone_builder", "id": r["id"]},
                                   f"the {r['kind']} at x{r.get('x')} y{r.get('y')} elevation {r.get('e')} has had its parts for {r['days']} days and nobody "
@@ -79,6 +83,9 @@ def record(action, reply, memory, now) -> None:
     if a.get("type") != "lone_builder" or a.get("dry_run") or a.get("stop") or not isinstance(getattr(memory, "ext", None), dict):
         return
     if _d(reply).get("ok") is not True:          # (nobody was called: not one of its tries; the cooldown keeps it from every cycle)
+        if a.get("id") is not None and _d(reply).get("building") == a.get("id"):      # (it was this building, not the hour)
+            e = memory.ext.setdefault("lone_builder", {})
+            e["no"] = dict(list({**{k: v for k, v in _d(e.get("no")).items() if k != str(a["id"])}, str(a["id"]): now}.items())[-30:])
         return
     e = memory.ext.setdefault("lone_builder", {})
     t, k = _d(e.get("tried")), str(a.get("id"))

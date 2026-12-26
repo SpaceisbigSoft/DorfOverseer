@@ -119,6 +119,9 @@ def _():
       C.dfhack = {job = {removeJob = function() C.jobs = {} C.gone = C.gone + 1 end},
                   maps = {getTileFlags = function() return {} end, getTileBlock = function() return {flags = {}} end}}""", f.cut)
     assert f.row()["state"] == "marked", f.row()
+    book = f.cut.load_book()
+    book.ours[TOP] = "cut"                                           # (our order)
+    f.w.site["ai-overseer/stair-cut"] = book
     well = f.w.list[1]
     assert f.cut.open_for(well, True) is None and f.cut.gone == 0
     assert f.cut.open_for(well, False) is None and f.cut.gone == 1 and f.row()["state"] == "ladder"
