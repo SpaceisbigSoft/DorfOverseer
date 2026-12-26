@@ -202,6 +202,7 @@ def _():
                 return true
             end
             e.load_projects = function() e.LOADS = e.LOADS + 1; return e.DATA end
+            e.projects_held = function() return false end
             e.shaft_threats = function() return e.HIT and {[1] = {v = {great = true}}} or {} end""", e, how)
         e.shaft_watch_start()
         e.HIT = True
@@ -410,8 +411,13 @@ def watchers():
     return lua, lua.execute("""local src = ...
         local e = setmetatable({NOW = 0, OKSAVE = false, STORE = 'old', PROJECTS_GEN = 0}, {__index = _G})
         e.abs_now = function() return e.NOW end
-        e.load_projects = function() return {v = e.STORE} end
-        e.save_projects = function(d) e.PROJECTS_GEN = e.PROJECTS_GEN + 1; if e.OKSAVE then e.STORE = d.v end return e.OKSAVE end
+        e.projects_held = function() return e.HELD ~= nil end         -- (0.116: the builder's own, test_116_saves_keep)
+        e.load_projects = function() return {v = e.HELD or e.STORE} end
+        e.save_projects = function(d, keep)
+            e.PROJECTS_GEN = e.PROJECTS_GEN + 1
+            if e.OKSAVE then e.STORE, e.HELD = d.v, nil elseif keep then e.HELD = d.v end
+            return e.OKSAVE
+        end
         assert(load(src, 'watch', 't', e))()
         return e""", src)
 
@@ -429,15 +435,16 @@ def _():
     e.OKSAVE = True
     assert e.watch_projects_save(b, e.watch_projects(b)) and e.STORE == "new"
     assert e.watch_projects(a).v == "new" and not a.unsaved
-    # somebody else saved after a failure: theirs counts
+    # somebody else saved after a failure: ours was in what he read, and is written with his (0.116; it was lost)
     e.OKSAVE = False
     d = e.watch_projects(a)
-    d.v = "lost"
+    d.v = "ours"
     e.watch_projects_save(a, d)
-    e.PROJECTS_GEN = e.PROJECTS_GEN + 1
-    assert e.watch_projects(b).v == "new" and not b.unsaved
+    e.OKSAVE = True
+    assert e.save_projects(e.load_projects()) and e.STORE == "ours"
+    assert e.watch_projects(b).v == "ours" and not b.unsaved
     src = (ROOT / "lua" / "ai-builder-wells-watch.lua").read_text(encoding="utf-8")
-    assert "SHAFT_WATCH, WATCH_PENDING = {on = false}, nil" in src        # (never into another fort)
+    assert "SHAFT_WATCH = {on = false}" in src        # (never into another fort)
 
 
 @test("the safety watcher with nothing left to watch goes on while its last change is unsaved")
