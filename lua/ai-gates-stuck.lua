@@ -964,6 +964,7 @@ function summary()
     local out = GATES_ORIG.summary()
     if not halted then pcall(let_in_start) end                      -- (0.106.3) (its timer dies with the map)
     out.let_in = {n = LETIN.n, why = LETIN.why, error = LETIN.error}
+    out.wet_ways = GATES.wet_ways      -- (0.116) ways in that are swum, not walked (ai-wet-ways)
     pcall(function() out.gates_watch = reqscript('ai-feat-gates').section() end)   -- (0.105.153) also when switched off
     -- (0.105.26) citizens outside who can't walk back in (nil without a map of the inside)
     local oks, st = pcall(stranded_citizens)

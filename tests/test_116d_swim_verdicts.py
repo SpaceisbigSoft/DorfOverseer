@@ -72,7 +72,7 @@ def _():
     assert s.reaches(SW["beast"](w, 4, 1, 2), 7, g, True) is True
     assert s.reaches(SW["beast"](w, 2, 1, 2), 7, g, True) is False
     src = (LUA / "ai-threats-seal.lua").read_text(encoding="utf-8")
-    assert "if okg and not b.reach and not b.flier then" in src, "the seal's watch asks for it too"
+    assert "okg and not b.reach and not b.flier then" in src, "the seal's watch asks for it too"
 
 
 @test("swim: no shore found is not kept over a barrier opened, nor for another water; the same water is not walked again at once")

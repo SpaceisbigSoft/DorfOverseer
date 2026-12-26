@@ -93,9 +93,9 @@ def _():
 @test("the verdict: how many are in is no word on the refuge when it can't be read")
 def _():
     s = {"kind": "refuge", "sent_at": 100, "inside_at": 1900, "gone_at": 6700, "taken_off": True, "inside": 1, "hiders": 45, "hid": 38,
-         "waited": 2400, "near_ticks": 0, "in_most": 41, "in_most_of": 46, "in_most_at": 2500}
+         "waited": 2400, "near_ticks": 0, "in_most": 41, "in_most_of": 46, "in_most_at": 2500, "inside_gone": 1, "hiders_gone": 45}
     assert TH.judged(s, 6800)[0] == "fail"
-    assert TH.judged({**s, "inside": None}, 6800)[0] == "void"
+    assert TH.judged({**s, "inside_gone": None}, 6800)[0] == "void"
 
 
 @test("(lua) the beast gone, they come out: the scene's count of who was in stays what it was while it was about")

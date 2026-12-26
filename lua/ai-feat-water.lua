@@ -87,6 +87,7 @@ end
 local function watch()
     if reqscript('ai-shaft-reach').on() then reqscript('ai-builder').shaft_watch_start() end
     reqscript('ai-lake-cistern').ensure()
+    pcall(function() reqscript('ai-cistern-swim').ensure() end)      -- (0.116) an ordinary cistern's, while it fills
     pcall(ponds_first)
 end
 

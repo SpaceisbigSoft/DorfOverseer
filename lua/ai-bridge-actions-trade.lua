@@ -187,6 +187,7 @@ end
 
 -- The cistern (lua/ai-builder.lua): one step of building it, or keeping it filled.
 function act_cistern_step(a)
+    if a.swim ~= nil then return reqscript('ai-cistern-swim').set(a.swim, a.dry_run == true) end      -- (0.116)
     if a.shut == true then return reqscript('ai-builder').cistern_shut(a.dry_run == true) end
     -- (0.105.35) retired by the AI (leaked twice, a gap it can't close, a lever that won't link), or relinked
     if a.retire == true then
@@ -201,8 +202,10 @@ function act_cistern_step(a)
     local tun = whole_number(a.tunnel)
     far_reach_of(a, true)
     -- (r33b) instant: the done step's top-up pull at once (the brain: 3 dwarf pulls left the floodgate as it was)
-    return reqscript('ai-builder').cistern_step(a.dry_run == true, prefs, tun and math.max(2, math.min(tun, map_width())) or nil,
+    local r = reqscript('ai-builder').cistern_step(a.dry_run == true, prefs, tun and math.max(2, math.min(tun, map_width())) or nil,
                                                 a.instant == true)
+    if a.dry_run ~= true then pcall(function() reqscript('ai-cistern-swim').ensure() end) end      -- (0.116) its gate may stand open now
+    return r
 end
 
 -- (0.105.0) Water works and magma (lua/ai-waterworks.lua): one step of the

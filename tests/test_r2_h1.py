@@ -307,6 +307,40 @@ def _():
         BL.execute("df.global = nil")
 
 
+@test("(0.116c) cistern step: a gate shut for a swimmer is left to its own watch: no reopening, no refill, no count; on trial the plug waits")
+def _():
+    river_fort()
+    plan, _ = plan_of(B.plan_cistern())
+    BL.execute(CISTERN_GAME, BW)
+    BL.execute(WRAP)
+    gate = BL.globals().MKB(plan.floodgate.x, plan.floodgate.y, plan.intake_z, 1,
+                            BL.table_from({"gate_flags": BL.table_from({"closed": True})}))
+    gate.built = True
+    BL.execute("local g = ... ; LINKS[g] = {5}", gate.id)
+    BL.execute("df = df or {}; df.global = {cur_year = 10, cur_year_tick = 0}")
+    was = B.reqscript
+    B.reqscript = BL.eval("""function(was) return function(n)
+        if n ~= 'ai-cistern-swim' then return was(n) end
+        return {held = function(d) return d.swim and 'a beast swims there' or nil end, plug_waits = function() return SWIMS end, status = function() return {} end}
+    end end""")(was)
+    try:
+        for stage, says in (("filling", "is filling"), ("done", "not refilled yet")):
+            for swim in (True, False):
+                gate.gate_flags.closed = True
+                BW.persist["ai-overseer/cistern"] = BL.table_from({"stage": stage, "plan": plan, "lever_id": 5, "gate_id": gate.id, "swim": swim or None})
+                r = B.cistern_step(False)
+                assert bool(r.error and "a beast swims there" in r.error) is swim, (stage, swim, dict(r))
+                assert not swim or (r.waiting and says in r.error and B.cistern_data().shut_seen is None), dict(r)
+        for swims in ("a beast", None):
+            BL.globals().SWIMS, gate.gate_flags.closed = swims, True
+            BW.persist["ai-overseer/cistern"] = BL.table_from({"stage": "opening", "plan": plan, "lever_id": 5, "gate_id": gate.id})
+            r = B.cistern_step(False)
+            assert (r.swim is True and "the plug waits: a beast" in r.error) if swims else r.swim is None, dict(r)
+    finally:
+        B.reqscript = was
+        BL.execute("df.global = nil; SWIMS = nil")
+
+
 @test("cistern wall: the muddied farm level's outlet (its plug and tunnel) is no gap; any other hole still is")
 def _():
     river_fort()

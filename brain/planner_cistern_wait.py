@@ -83,6 +83,8 @@ def cistern_never_waits(p, r) -> bool:
         r = _d(r)
         return r.get("waiting") is True and (r.get("shutting") is True or not any(
             r.get(k) for k in ("danger", "lake_bad", "asks_cavern", "open_at")))
+    if a.get("type") == "cistern_step" and _d(r).get("swim") is True:      # (0.116) a danger swims by its plug: looked at each cycle
+        return True
     return a.get("type") == "cistern_step" and a.get("shut") is True and not _d(r).get("rejected")
 
 

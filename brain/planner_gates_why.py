@@ -95,6 +95,9 @@ def _entrance_why(s: dict, memory, cfg: dict, e: dict) -> str:
     if (e.get("width") or 0) > cfg.get("fortify_max_width", 50):
         return f"{e.get('width')} wide, past what the AI can wall: open, the alarm and squads answer there"
     from planner_gates import _near_spot
+    if memory is not None and str(_near_spot(e, getattr(memory, "gates_fortified", None) or {}, value=True) or "").startswith("water@"):
+        # (0.116) nothing is being built there: the line said "waits on the dwarves to build it"
+        return "deep water alone closes it: what walks is kept out, what swims is not"
     if memory is not None and _near_spot(e, getattr(memory, "gates_fortified", None) or {}):
         return "the gate the AI planned there waits on the dwarves to build it"
     return "no gate: the AI walls it down to a gate"
@@ -114,6 +117,18 @@ def entrances_not_shutting(s: dict, memory, cfg: dict, es: list, off: int = 0) -
                      f"(x{e.get('x')} y{e.get('y')})")
             out.append((where, why))
     return out
+
+
+def wet_note(s: dict, off: int = 0) -> str:
+    """(0.116) Ways in the gate scan could not see, for nobody walks them (lua/ai-wet-ways.lua). Only told: nothing is built."""
+    w = _d(_d(s.get("entrances")).get("wet_ways"))
+    rows = [r for r in _l(w.get("list")) if isinstance(r, dict)]
+    if not rows:
+        return ""
+    words = {"water": "by water", "fortification": "through a fortification under water", "bank": "perhaps up a bank"}
+    return ("no gate stands where only a swimmer comes in: " + "; ".join(
+        f"{words.get(r.get('kind'), 'by water')} from {r.get('to')} at elevation {(r.get('z') or 0) + off} (x{r.get('x')} y{r.get('y')})"
+        for r in rows[:3]) + (f"; and {w['n'] - 3} more" if isinstance(w.get("n"), int) and w["n"] > 3 else ""))
 
 
 def cant_text(cant: list) -> str:

@@ -407,6 +407,8 @@ def short(a: dict) -> str:
     if t == "cistern_step":
         if a.get("retire"):      # (0.105.35)
             return "retire the cistern (its floodgate shut)"
+        if a.get("swim"):        # (0.116)
+            return "tell the cistern's watch over what swims there how to go on"
         if a.get("relink"):
             return "the cistern: ask for its lever link afresh"
         if a.get("instant") and not a.get("shut"):     # (r33b) the refill pulled at once

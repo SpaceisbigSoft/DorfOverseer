@@ -14,6 +14,7 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-wagonroad'] = '0.
 local info, ez = info, ez
 local save_deep_depot, deep_now, wagon_ground, building_blocks = DEPOT_PART_LOCALS.save_deep_depot, DEPOT_PART_LOCALS.deep_now, DEPOT_PART_LOCALS.wagon_ground, DEPOT_PART_LOCALS.building_blocks
 local wagon_look, deep_dir, deep_depot_building = DEPOT_PART_LOCALS.wagon_look, DEPOT_PART_LOCALS.deep_dir, DEPOT_PART_LOCALS.deep_depot_building
+local deep_tile_done = DEPOT_PART_LOCALS.deep_tile_done
 local any_depot, depot_built, deep_dig_left = DEPOT_PART_LOCALS.any_depot, DEPOT_PART_LOCALS.depot_built, DEPOT_PART_LOCALS.deep_dig_left
 
 -- --- (0.105.30) the built road, checked for the wagons ---------------------------
@@ -365,7 +366,7 @@ local function hurry_road(d, n, dry_run)
     for _, p in ipairs(d.tiles or {}) do
         local t = tile_info(p.x, p.y, p.z)      -- (a ramp's tile has a mark or a job only where its rock stayed and was dug by itself)
         local k = ('%d,%d,%d'):format(p.x, p.y, p.z)
-        if t and not DEPOT_PART_LOCALS.deep_tile_done(t, p.r) and (t.designated or jobs[k]) then
+        if t and not deep_tile_done(t, p.r) and (t.designated or jobs[k]) then
             at[k] = p.r == 'ramp' and 'r' or p.r
             table.insert(tiles, p)
         end

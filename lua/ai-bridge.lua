@@ -308,6 +308,8 @@ BRIDGE_MODULES = {
     'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
     'ai-watches',   -- (0.114) every timer of the game's side on one list: what a look costs, one reading for all in it, its errors told once
     'ai-units-kept',   -- (0.116) the places of the living and of the great beasts in the list of units, for the watches
+    'ai-cistern-swim',   -- (0.116) a cistern's floodgate shut while a danger swims in the water it is filled from
+    'ai-wet-ways',   -- (0.116) ways into the fort that nobody walks and something can swim: measured
     'ai-swim',   -- (0.116) a danger in the water: does a shore of it lie on the dwarves' walk
     'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
     'ai-scenario-firsts',   -- (0.109) the bench's raw goods on a marked copy, and the names the AI gave

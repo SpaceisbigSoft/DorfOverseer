@@ -303,6 +303,7 @@ function cistern_status()
             unsealed_why = d.unsealed and d.unsealed_why or nil, sealing = nil,
             -- (R29 W3) the emergency gate shown to work (seen open, then shut by its lever)
             gate_proven = type(d.gate_proven) == 'table' and d.gate_proven or nil}
+    pcall(function() out.swim = reqscript('ai-cistern-swim').status(d) end)      -- (0.116) what swims where it is filled from
     if d.unsealed and type(d.sealing) == 'table' then
         local n = 0
         for _ in pairs(d.sealing) do n = n + 1 end

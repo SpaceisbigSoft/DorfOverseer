@@ -114,7 +114,7 @@ def refusal_key(p: Proposal) -> str:
     # (0.107.3) nor of the ponds past its radius: the month's 60 tiles met is not the ice's 120
     keys += ("levels", "x", "y", "radius") if a.get("type") == "restrict_water" else ()
     # (0.109.2) nor the cistern's next step its shut, relink or retire
-    keys += ("shut", "relink", "retire") if a.get("type") == "cistern_step" else ()
+    keys += ("shut", "relink", "retire", "swim") if a.get("type") == "cistern_step" else ()
     keys += ("fix",) if a.get("type") == "dfhack_repair" else ()       # (0.113) a bucket fix refused is not the lost squad's
     if isinstance(a.get("entrance_spot"), str):                # (0.105.148 B3) the spot, not the renumbered id
         keys = tuple(k for k in keys if k != "entrance_id")

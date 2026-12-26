@@ -381,7 +381,7 @@ ARGS: dict[str, Builder] = {
     "remove_workshops": lambda f: {"kind": "Craftsdwarfs", "keep": 1, "max": 20},
     "survey_water": lambda f: {},
     "cistern_step": lambda f: [{}, {"prefs": {"freezes": True, "cavern_danger": False}}, {"shut": True}, {"relink": True},
-                               {"retire": True, "why": "stuck at its dig step for 9 days"}],
+                               {"swim": {"on": True, "hold": False, "dry": False}}, {"retire": True, "why": "stuck at its dig step for 9 days"}],
     "water_zone": lambda f: {"points": [dict(f.xyz)]},
     "sand_zone": lambda f: {},
     "water_work": lambda f: [{"kind": "moat", **_far(f)}, {"kind": "pump", **_far(f)}, {"kind": "irrigation", **_far(f)},

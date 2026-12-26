@@ -19,6 +19,12 @@ local building_info, path_words = CISTERN_PART_LOCALS.building_info, CISTERN_PAR
 CISTERN_HOLD = false          -- (0.104.145) the second design: released
 CISTERN_HOLD_WHY = 'the cistern is on hold (the player: as built it would flood the fort): the floodgate stays shut'
 
+-- (0.116) ai-cistern-swim's word; nil where it is missing or fails (the step goes on as before)
+local function swim_ask(what, a)
+    local ok, why = pcall(function() return reqscript('ai-cistern-swim')[what](a) end)
+    return ok and type(why) == 'string' and why or nil
+end
+
 CISTERN_TUNNEL_ASKED = nil       -- (0.105.3) the brain's cistern_tunnel_max, set by cistern_step's caller
 CISTERN_SEARCH = CISTERN_SEARCH or nil   -- (R29 W3) the level-a-call search's progress: {i, tick, tunnel, best, why, cut}
 CISTERN_SEARCH_DAYS = 14         -- (R29 W3) a search older than this (game days) begins again
@@ -440,6 +446,12 @@ function cistern_step(dry_run, prefs, tunnel, instant)
         end
         if not dry_run and d.guard_held then d.guard_held = nil; save_cistern(d) end
         if not d.plug_by_hand and gate and gate.closed then
+            local swims = swim_ask('plug_waits', p)      -- (0.116) on trial: not opened to what swims there
+            if swims then
+                local r = wait('the plug waits: ' .. swims)
+                r.swim = true
+                return r
+            end
             designate({{x = p.plug.x, y = p.plug.y, text = 'd'}}, zi, 'dig')
             local pos = ('%d,%d,%d'):format(p.plug.x, p.plug.y, zi)
             pcall(dfhack.run_command_silent, 'dig-now', pos, pos)
@@ -532,6 +544,8 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             -- (0.104.100) the gate shut (the flood rule, while dwarves stood in deep
             -- water): reopened after CISTERN_REOPEN_DAYS with nobody in deep water
             -- (Teacheroar sat at 5/7 behind a shut gate from 03:18 all night)
+            local swims = gate and gate.closed and swim_ask('held', d)      -- (0.116) ai-cistern-swim opens what it shut
+            if swims then return wait(('the cistern is filling: %d/7; %s'):format(st.depth, swims)) end
             if gate and gate.built and gate.closed and d.lever_id then
                 local now_t = game_tick()
                 local wet = citizens_in_deep_water()
@@ -669,6 +683,8 @@ function cistern_step(dry_run, prefs, tunnel, instant)
     local lever_ok = cistern_lever_link(d, gate).linked      -- (0.109.2) the link itself, not the saved id
     if gate and gate.built and lever_ok then
         if gate.closed and st.depth < CISTERN_LOW and not CISTERN_HOLD then
+            local swims = swim_ask('held', d)
+            if swims then return wait('not refilled yet: ' .. swims) end
             local sealed, where, gaps = cistern_sealed(p, d.stage)
             if not sealed then
                 if not dry_run then d.unsealed = where; save_cistern(d) end
