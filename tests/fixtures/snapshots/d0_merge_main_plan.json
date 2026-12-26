@@ -184,7 +184,7 @@
  "enxah-0.104.52-y73-winter.json:Deep mine": [
   {
    "notes": "sha256:50f2150efa60eacceb83fadd",
-   "props": "sha256:fc445ba326d2ca069e146fde",
+   "props": "sha256:37c9ff696ece1dfb8b08d7f9",
    "rules": [
     "build",
     "stress_danger",
@@ -226,7 +226,7 @@
   },
   {
    "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
-   "props": "sha256:fc3100d4951136b70ad79223",
+   "props": "sha256:b37bfc02f431d58659186bb1",
    "rules": [
     "build",
     "stress_danger",
@@ -267,7 +267,7 @@
   },
   {
    "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
-   "props": "sha256:5112092223a935112c8e33e5",
+   "props": "sha256:b58d3e9f91dcc4964bf98bb8",
    "rules": [
     "well",
     "build",
@@ -311,7 +311,7 @@
  "enxah-0.104.52-y73-winter.json:Garden fort": [
   {
    "notes": "sha256:6b8e9a53c2f66fbce5b4d981",
-   "props": "sha256:0387a77ec93c09b00e8c5e27",
+   "props": "sha256:b589fbbbfa72fca14725eb16",
    "rules": [
     "build",
     "stress_danger",
@@ -355,7 +355,7 @@
   },
   {
    "notes": "sha256:d11fa196027a3a832b97d01f",
-   "props": "sha256:fb6df80ad7d59b31d86627d9",
+   "props": "sha256:b233bf4b881e04d008fd8647",
    "rules": [
     "build",
     "stress_danger",
@@ -398,7 +398,7 @@
   },
   {
    "notes": "sha256:d11fa196027a3a832b97d01f",
-   "props": "sha256:10e4a7c5b01db742a73016f6",
+   "props": "sha256:7dd98cedf8e0735c4314c2cc",
    "rules": [
     "well",
     "build",
@@ -444,7 +444,7 @@
  "enxah-0.104.52-y73-winter.json:Hermit hold": [
   {
    "notes": "sha256:0a120296c57bfdfaa0f9d220",
-   "props": "sha256:e72e8239cedd59031986f4eb",
+   "props": "sha256:adc006bdf4cf4f490ac37d2b",
    "rules": [
     "build",
     "stress_danger",
@@ -484,7 +484,7 @@
   },
   {
    "notes": "sha256:a4bcfd10ce0645855b80a293",
-   "props": "sha256:f502b84dd6d012ec5443f072",
+   "props": "sha256:78e611bfd6ef05b6c02a3f9d",
    "rules": [
     "build",
     "stress_danger",
@@ -523,7 +523,7 @@
   },
   {
    "notes": "sha256:a4bcfd10ce0645855b80a293",
-   "props": "sha256:b70b437f6823cf0dc07472a7",
+   "props": "sha256:c1e4f5323625c4798becb871",
    "rules": [
     "well",
     "build",
@@ -565,7 +565,7 @@
  "enxah-0.104.52-y73-winter.json:Merchant city": [
   {
    "notes": "sha256:1f54afc185eb6dbc48f6d74c",
-   "props": "sha256:aa695dfe7f0261fbb1ac4b78",
+   "props": "sha256:d3b300f3493cf5f4b3754d1f",
    "rules": [
     "build",
     "stress_danger",
@@ -611,7 +611,7 @@
   },
   {
    "notes": "sha256:1e833642cb00baffecaeb3d0",
-   "props": "sha256:c36a6a8e44fcce75f6364a25",
+   "props": "sha256:bc1b2de40831d7682e739cd2",
    "rules": [
     "build",
     "stress_danger",
@@ -656,7 +656,7 @@
   },
   {
    "notes": "sha256:1e833642cb00baffecaeb3d0",
-   "props": "sha256:bec7da219b57ac180a333e75",
+   "props": "sha256:4f22ff74594cbf0dbffc21fd",
    "rules": [
     "well",
     "build",
@@ -704,7 +704,7 @@
  "enxah-0.104.52-y73-winter.json:Monastery": [
   {
    "notes": "sha256:7c2a65f2d52cef814a4ecf3b",
-   "props": "sha256:b8d8ad0bb3b49099a447f948",
+   "props": "sha256:622f325d1c70df80ab6dbf17",
    "rules": [
     "build",
     "stress_danger",
@@ -745,7 +745,7 @@
   },
   {
    "notes": "sha256:614389acde782765339a0262",
-   "props": "sha256:df5e47bc6d897f854460f0a4",
+   "props": "sha256:bebc6de5eba318575cae3716",
    "rules": [
     "build",
     "stress_danger",
@@ -785,7 +785,7 @@
   },
   {
    "notes": "sha256:614389acde782765339a0262",
-   "props": "sha256:f43d961918bb112f66be014b",
+   "props": "sha256:9b925e1277b105d9bc6333c5",
    "rules": [
     "well",
     "build",
@@ -828,7 +828,7 @@
  "enxah-0.104.52-y73-winter.json:War-hold": [
   {
    "notes": "sha256:bcd12b3711afaff9dcddf3e9",
-   "props": "sha256:006af7f7eea90d49d2295436",
+   "props": "sha256:52acfb35295b9f7dbe1e380d",
    "rules": [
     "build",
     "stress_danger",
@@ -867,7 +867,7 @@
   },
   {
    "notes": "sha256:344a7d2d3657bc7d2ee0e5ae",
-   "props": "sha256:5745a1fa7af58281f046233d",
+   "props": "sha256:993da0b3108073c605cf9f31",
    "rules": [
     "build",
     "stress_danger",
@@ -905,7 +905,7 @@
   },
   {
    "notes": "sha256:344a7d2d3657bc7d2ee0e5ae",
-   "props": "sha256:d9a7f796e7a8b0a9a002f19d",
+   "props": "sha256:732c5fa9990ba09fb0ede211",
    "rules": [
     "well",
     "build",
@@ -946,7 +946,7 @@
  "enxah-0.104.52-y73-winter.json:own": [
   {
    "notes": "sha256:50f2150efa60eacceb83fadd",
-   "props": "sha256:d1fead04eec7f7da19cd9832",
+   "props": "sha256:01d018d685fce66362530604",
    "rules": [
     "build",
     "stress_danger",
@@ -987,7 +987,7 @@
   },
   {
    "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
-   "props": "sha256:998e116b237c0aca53042102",
+   "props": "sha256:dd0417ec24dcbbeb5d179cd4",
    "rules": [
     "build",
     "stress_danger",
@@ -1027,7 +1027,7 @@
   },
   {
    "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
-   "props": "sha256:5e56e65d4b871b7396a33878",
+   "props": "sha256:baf1ecaab36a1811e7c01e49",
    "rules": [
     "well",
     "build",
@@ -1528,7 +1528,7 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:b00f2847c70b3ed1ad2f6b95",
+   "props": "sha256:5aee24424438a3c1a8a9f04e",
    "rules": [
     "build",
     "appoint",
@@ -1543,7 +1543,7 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:c0d4529e26523cb97dbe78bb",
+   "props": "sha256:2eeff5ae8c15ab21eff8cd51",
    "rules": [
     "build",
     "appoint",
@@ -1578,7 +1578,7 @@
   },
   {
    "notes": "sha256:52b35c78770bf6044fd760bb",
-   "props": "sha256:4d91818f1cb9a933f1a5cfbd",
+   "props": "sha256:2c89e0c873c9b085347d8145",
    "rules": [
     "build",
     "appoint",
@@ -1595,7 +1595,7 @@
   },
   {
    "notes": "sha256:52b35c78770bf6044fd760bb",
-   "props": "sha256:335000079161dd50948402b4",
+   "props": "sha256:0317ff15291a26998b71dec9",
    "rules": [
     "build",
     "appoint",
@@ -1633,7 +1633,7 @@
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:4fdc6172f85c1dc8cd963f18",
+   "props": "sha256:e43059dcd86113ffda593e10",
    "rules": [
     "build",
     "food",
@@ -1650,7 +1650,7 @@
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:e8a2faa00cdf66922ae30bad",
+   "props": "sha256:2d06b5f35afba3b9532f104b",
    "rules": [
     "build",
     "food",
@@ -1688,7 +1688,7 @@
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:e4a1589734b39e39035552ce",
+   "props": "sha256:671a7ab16a91ed1b37ea1137",
    "rules": [
     "build",
     "food",
@@ -1705,7 +1705,7 @@
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:4d46a6bdcefa31ccb01d39bf",
+   "props": "sha256:f5fc8545d3fd1d6dd6af777b",
    "rules": [
     "build",
     "food",
@@ -1740,7 +1740,7 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:0e5b321b7954064d648550b7",
+   "props": "sha256:32460d7dbba50afe521e2a77",
    "rules": [
     "build",
     "appoint",
@@ -1754,7 +1754,7 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:34a7854a3087720eb80d90cd",
+   "props": "sha256:0378f971bab63b7709d92e7e",
    "rules": [
     "build",
     "appoint",
@@ -1786,7 +1786,7 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:61cd7933a3808faf9338aa9d",
+   "props": "sha256:d41cdad97c7ad3d13bca094e",
    "rules": [
     "build",
     "appoint",
@@ -1800,7 +1800,7 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:179cb03a4b21ae1cea8dd72f",
+   "props": "sha256:cb569f453465c1ff7162a972",
    "rules": [
     "build",
     "appoint",
@@ -1832,7 +1832,7 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:69433c6cf9465fe1f70f270a",
+   "props": "sha256:567afeaab17cc38ab172a707",
    "rules": [
     "build",
     "appoint",
@@ -1846,7 +1846,7 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:59c3c2fbce437e57d4dc5132",
+   "props": "sha256:134888b909075c363e97ede1",
    "rules": [
     "build",
     "appoint",
@@ -1884,7 +1884,7 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:3487d1d8d72e4dd50ea9d2e1",
+   "props": "sha256:825010db502881ce1289a6ff",
    "rules": [
     "build",
     "appoint",
@@ -1904,7 +1904,7 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:c50db7d51c828b949a59bbff",
+   "props": "sha256:273b258bcbaf5a73f6a4fcad",
    "rules": [
     "build",
     "appoint",
@@ -1948,7 +1948,7 @@
   },
   {
    "notes": "sha256:883b801ae7f6abbf5b11ec91",
-   "props": "sha256:18ae9d5fcc3e6183410ab36b",
+   "props": "sha256:0bd811ae40d1c4c6791717e1",
    "rules": [
     "build",
     "appoint",
@@ -1969,7 +1969,7 @@
   },
   {
    "notes": "sha256:883b801ae7f6abbf5b11ec91",
-   "props": "sha256:25d9300abeccf562d7787d8f",
+   "props": "sha256:5c9d0fdb44499b9fa1d165e2",
    "rules": [
     "build",
     "appoint",
@@ -2017,7 +2017,7 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:dec8e516224d75005e5194f2",
+   "props": "sha256:4616e55a98fcbb7347ad61cb",
    "rules": [
     "drink",
     "food",
@@ -2040,7 +2040,7 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:0f046d183c5a351a7ed21016",
+   "props": "sha256:3229d4aee1059b8d41e433e9",
    "rules": [
     "drink",
     "food",
@@ -2089,7 +2089,7 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:3c73caca16b302cfda822dac",
+   "props": "sha256:64358b301d64df4f8add5b92",
    "rules": [
     "food",
     "build",
@@ -2111,7 +2111,7 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:a6988a05543ad5649e3f0945",
+   "props": "sha256:6693cd2d0836d4df87ef1d06",
    "rules": [
     "food",
     "build",
@@ -2155,7 +2155,7 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:870315cdf83db88519e52c07",
+   "props": "sha256:c39f88e4088e8b76da911567",
    "rules": [
     "build",
     "appoint",
@@ -2173,7 +2173,7 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:9b34c4cc19eaf04627b8342e",
+   "props": "sha256:fe6b6ee79ffa97b7a8ae0b1e",
    "rules": [
     "build",
     "appoint",
@@ -2214,7 +2214,7 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:cdcbd1e3996a9653214fe159",
+   "props": "sha256:e9ca5a7ccf2bcf9d008694a8",
    "rules": [
     "build",
     "appoint",
@@ -2233,7 +2233,7 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:652be308167d83d94c3ba3db",
+   "props": "sha256:dd7a7daaeb0b243916ba1f3f",
    "rules": [
     "build",
     "appoint",
@@ -2274,7 +2274,7 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:b2ef33f451f24c405166a386",
+   "props": "sha256:1f50318aabdbe4863df7b227",
    "rules": [
     "build",
     "appoint",
@@ -2292,7 +2292,7 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:cefc4e2950fe4047ee26785a",
+   "props": "sha256:b6df23f99ec516274369dfe4",
    "rules": [
     "build",
     "appoint",
@@ -2350,7 +2350,7 @@
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:8b8807105876407eca030dbe",
+   "props": "sha256:956bf2626a30dcbbf3beb350",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2386,7 +2386,7 @@
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:697f99f104b41caf3248534c",
+   "props": "sha256:fde4aafb73d34ce61cbb670e",
    "rules": [
     "well",
     "hospital",
@@ -2464,7 +2464,7 @@
   },
   {
    "notes": "sha256:644cb82da3f748637349b114",
-   "props": "sha256:ed3e61c5120ba96e3dba1953",
+   "props": "sha256:3b583b3089c752bcc60f4081",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2502,7 +2502,7 @@
   },
   {
    "notes": "sha256:611673eb7a84c69f7ef01153",
-   "props": "sha256:275208ddb5d39a01e8214856",
+   "props": "sha256:43d7847292dfdeed3ab8c2cf",
    "rules": [
     "well",
     "hospital",
@@ -2579,7 +2579,7 @@
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:142449f6cadf13114c68cda3",
+   "props": "sha256:71685d2e7a8023d354074119",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2614,7 +2614,7 @@
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:35ed431d33b8e90900cc5021",
+   "props": "sha256:fada13f62f1579797136a95a",
    "rules": [
     "well",
     "hospital",
@@ -2691,7 +2691,7 @@
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:27ebe5243151c6e6e2f15e0b",
+   "props": "sha256:85255cb57ec4bc0d208ca00a",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2729,7 +2729,7 @@
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:a2c0dc82d1bf80c5cae50b84",
+   "props": "sha256:ea7486fcf4c4e528fb30894b",
    "rules": [
     "well",
     "hospital",
@@ -2803,7 +2803,7 @@
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:7f7d28c84cd6d472d7fa6d7a",
+   "props": "sha256:6b4bb04df70f7cf1b271a108",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2835,7 +2835,7 @@
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:a2a382132162655d48f3165b",
+   "props": "sha256:0aa1a63bb2459c8a4292dd35",
    "rules": [
     "well",
     "hospital",
@@ -2905,7 +2905,7 @@
   },
   {
    "notes": "sha256:0ac03eb3dcb1c14ce555d808",
-   "props": "sha256:54d5a43403f8a17f4e3a44d4",
+   "props": "sha256:0df8003a2fd85f0fa0189623",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2939,7 +2939,7 @@
   },
   {
    "notes": "sha256:7346e82a2cc7151df257458b",
-   "props": "sha256:b65042180597c749e778cb8a",
+   "props": "sha256:5f7094417c3738ba4b229413",
    "rules": [
     "well",
     "hospital",
@@ -3012,7 +3012,7 @@
   },
   {
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:c6b6be9ba1b3262fbab69ba2",
+   "props": "sha256:85dc17fa0a3872873a589bd2",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -3047,7 +3047,7 @@
   },
   {
    "notes": "sha256:43dfd379f5f15b75cc62cdc9",
-   "props": "sha256:aa085754506de8c66e44bdb4",
+   "props": "sha256:0d8bb76155f806a569d6b14c",
    "rules": [
     "well",
     "hospital",

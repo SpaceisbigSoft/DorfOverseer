@@ -26,7 +26,7 @@
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "digest": "sha256:75563b9efe5a926c77f5e888",
    "notes": "sha256:08e7fb1730262d432609c18d",
-   "props": "sha256:f1e6ed0ed9a9c087d443c7e8",
+   "props": "sha256:865fbf6258c3e51606722c45",
    "rules": [
     "build",
     "build",
@@ -67,7 +67,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:75563b9efe5a926c77f5e888",
    "notes": "sha256:b922586496ca9af6af88d8b2",
-   "props": "sha256:d79222b7610176376a71d38a",
+   "props": "sha256:2d3fe5f60779fd2923846ab9",
    "rules": [
     "well",
     "build",
@@ -171,7 +171,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:d02b074872be2a6367f14e24",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:69433c6cf9465fe1f70f270a",
+   "props": "sha256:567afeaab17cc38ab172a707",
    "rules": [
     "build",
     "appoint",
@@ -210,7 +210,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:dd6a8fca2f9a2cd0d1485157",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:b2ef33f451f24c405166a386",
+   "props": "sha256:1f50318aabdbe4863df7b227",
    "rules": [
     "build",
     "appoint",
@@ -270,7 +270,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:eed152fa66a37f7714005f5e",
    "notes": "sha256:b6fcd93fec0a0c46964ddb79",
-   "props": "sha256:c6b6be9ba1b3262fbab69ba2",
+   "props": "sha256:85dc17fa0a3872873a589bd2",
    "rules": [
     "hospital",
     "hospital_stock",
