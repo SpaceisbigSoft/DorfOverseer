@@ -253,15 +253,13 @@ def _restore(s: dict, state: dict) -> None:
     ind = _d(s.get("industry"))
     if "counted_flux" in ind:
         _put(s, state, "industry", {k: v for k, v in ind.items() if k != "counted_flux"} | {"flux_stock": ind["counted_flux"]})
-    su = _d(s.get("supplies"))
-    if "counted_thread" in su:
-        _put(s, state, "supplies", {k: v for k, v in su.items() if k != "counted_thread"} | {"thread_kinds": su["counted_thread"]})
+    for was, kinds in (("counted_thread", "thread_kinds"), ("counted_cloth", "cloth_kinds")):
+        su = _d(s.get("supplies"))
+        if was in su:
+            _put(s, state, "supplies", {k: v for k, v in su.items() if k != was} | {kinds: su[was]})
     st = _d(s.get("stocks"))
     if "counted_rough_gems" in st:
         _put(s, state, "stocks", {k: v for k, v in st.items() if k != "counted_rough_gems"} | {"rough_gems": st["counted_rough_gems"]})
-    if "counted_cloth" in _d(s.get("supplies")):
-        su = s["supplies"]
-        _put(s, state, "supplies", {k: v for k, v in su.items() if k != "counted_cloth"} | {"cloth_kinds": su["counted_cloth"]})
     mil = _d(s.get("military"))
     if "counted_bars" in _d(mil.get("gear")):
         g = mil["gear"]
