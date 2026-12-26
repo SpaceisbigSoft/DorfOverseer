@@ -1,7 +1,7 @@
 -- ai-feat-friends (0.113): who meets friends, the recreation burrow filled by who knows whom, a miserable captain relieved.
 -- The rules are in brain/planner_friends.py.
 --@module = true
-PART_VERSION = '0.113.0'
+PART_VERSION = '0.110.0'
 --   section friends: {groups = {soldier|resting|worker|office = {n, lonely, none, met, talked, free, free_n}}, days, stays, place}
 --   action captain_relief {unit_id, skill}: the best other soldier of the squad takes the office and the seat, the captain goes home.
 --   seat, tick, left, close_tiles: called by lua/ai-society-burrows.lua (recreation_tick with `near`).

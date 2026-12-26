@@ -1,0 +1,132 @@
+"""(0.113) Free time: who lacks it, and a few free days for the soldiers whose month off was a month of work.
+
+What the evidence says (fort B: the 279 days of `long`, nine reports and nine looks at each soldier of games 1 to 4):
+  * Civilians: 2 to 5 of some 45 idle at a look. Of all jobs under way about a third is eating, drinking, sleeping and
+    their own things, a fifth DF's hauling, a tenth each smoothing and crafts. 88 to 125 hauls wait at any time: whoever is
+    spared the AI's low-value work carries something instead, so holding it gives nobody free time.
+  * They need it little: from autumn on 4 to 12% of them badly miss prayer, 0 to 2% merriment or rest (28 and 7% in summer). Friends they miss (45 to 50%), and
+    free time did not bring those: 20 of 638 stays off all work in the recreation burrow met the need.
+  * Soldiers: 32 to 41% badly miss prayer, a third rest. Their month off (squad on "Ready") is no time off: seen 7,858
+    times they were at a job 79%, at a meal, asleep or in company 15%, free 6%; soldiers in training 24% at work (probes). In the squads that had such a month from autumn on,
+    23 badly missed prayer or drink before it and 23 after. Temples were open to all of them, one to every god.
+
+So nothing is held back for civilians. `rule`: while a squad is off duty, those of it who badly miss prayer, merriment, rest
+or company do no work for a week, held in no burrow (lua/ai-feat-freetime.lua). Each leave is judged by the need; under
+one in ten met after 24 of them it is given up. Workers are not touched, so the 45% stay.
+
+ext["freetime"] = {"said": tick of the last week told, "say": [...]}"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import Proposal
+from util import int_or_none as _num
+
+CONFIG = {
+    "freetime_on": True,
+    "freetime_most": 10,           # soldiers on free days at once...
+    "freetime_one_in": 10,         # ...and no more than one in so many of the grown
+    "freetime_days": 7,
+    "freetime_judged": 24, "freetime_worth": 0.1,      # so many judged leaves, and the share that must have met a need
+    "freetime_fed": 1.5,           # drink and meals so many times over the wanted store
+    "free_days_cooldown_ticks": 3 * 1200,      # (the bridge ends all leaves after 7 days without a word)
+}
+NEEDS = ("PrayOrMeditate", "MakeMerry", "TakeItEasy", "Socialize")
+WORDS = {"PrayOrMeditate": "prayer", "MakeMerry": "merriment", "TakeItEasy": "rest", "Socialize": "company"}
+
+
+def _free_sec(s: dict) -> dict | None:
+    v = s.get("freetime")
+    if not isinstance(v, dict) or v.get("error") or "freetime" in _d(s.get("_errors")) or not isinstance(v.get("out"), list):
+        return None
+    return v
+
+
+def verdict(s: dict) -> tuple[int, int]:
+    """(judged leaves, those after which a need was met)."""
+    t = _d(_d(s.get("freetime")).get("tally"))
+    return _num(t.get("n")) or 0, _num(t.get("met")) or 0
+
+
+def worth_it(s: dict, cfg: dict) -> bool:
+    n, met = verdict(s)
+    return n < int(cfg["freetime_judged"]) or met >= n * float(cfg["freetime_worth"])
+
+
+def lacking(s: dict) -> tuple[str, int]:
+    """The need of free time most soldiers badly miss, and how many."""
+    needs = _d(_d(s.get("needs")).get("needs"))
+    n, i = max((_num(_d(needs.get(k)).get("badly_soldiers")) or 0, -i) for i, k in enumerate(NEEDS))
+    return NEEDS[-i], n
+
+
+def hindrance(s: dict, cfg: dict) -> str:
+    """Why nobody gets a free day now, or ''."""
+    if {"needs", "others_on_map", "military", "dwarves", "stocks"} & set(_d(s.get("_errors"))):
+        return "the report could not be read"
+    if s.get("civ_alert") is not False or _num(_d(s.get("others_on_map")).get("threats_that_can_reach_dwarves")) != 0:
+        return "danger"
+    from dig_keepers import fed
+    if not fed(s, cfg, float(cfg["freetime_fed"])):
+        return "drink or food is short"
+    if not worth_it(s, cfg):
+        n, met = verdict(s)
+        return f"of {n} soldiers given free days only {met} had a need met"
+    return ""
+
+
+def rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    v, cfg = _free_sec(s), ctx.cfg
+    if v is None:
+        return
+    away, why = len(v["out"]), hindrance(s, cfg)
+    if why:
+        if away:
+            proposals.append(Proposal("free_days", {"type": "free_days", "release": True},
+                                      f"{why}: the soldiers on free days back to work", 3))
+        return
+    from planner_off_duty import off_squads
+    need, n = lacking(s)
+    grown = _num(_d(s.get("dwarves")).get("adults")) or 0
+    most = min(int(cfg["freetime_most"]), grown // max(1, int(cfg["freetime_one_in"])))
+    off = off_squads(s, cfg)
+    if not off or most < 1 or n < 1 and not away:
+        return
+    proposals.append(Proposal("free_days", {"type": "free_days", "most": most, "days": int(cfg["freetime_days"])},
+                              f"{n} soldiers badly miss {WORDS[need]}, and {sum(off.values())} are off duty but at work most of "
+                              f"the time: up to {most} of them do no work for {int(cfg['freetime_days'])} days, the temples and taverns open to them", 5))
+
+
+def off(s: dict, ctx, proposals: list, notes: list) -> None:
+    if _l(_d(s.get("freetime")).get("out")):
+        proposals.append(Proposal("free_days", {"type": "free_days", "release": True},
+                                  "freetime_on is off: the soldiers on free days back to work", 5))
+
+
+GROUPS = {"worker": "workers", "resting": "soldiers off duty", "leave": "soldiers on free days", "duty": "soldiers on duty"}
+KINDS = {"work": "at work", "haul": "hauling", "smooth": "smoothing", "dig": "digging", "body": "eating, sleeping, their own things",
+         "social": "praying or in company", "free": "free"}
+
+
+def note(s: dict, memory, cfg: dict) -> list:
+    """Once a week, for the journal and the notes: what each group was at."""
+    v = _d(s.get("freetime"))
+    week, ext = _d(v.get("week")), getattr(memory, "ext", None)
+    at = _num(week.get("at"))
+    if at is None or not isinstance(ext, dict):
+        return []
+    book = ext.setdefault("freetime", {})
+    if at == book.get("said"):
+        return []
+    book["said"] = at
+    book["say"] = [{"kind": "freetime", "week": week, "away": len(_l(v.get("out"))), "tally": v.get("tally"), "why": v.get("why")}]
+    out = []
+    for g, name in GROUPS.items():
+        r = _d(week.get(g))
+        if _num(r.get("n")):
+            out.append(f"{name}: " + ", ".join(f"{r[k]}% {w}" for k, w in KINDS.items() if _num(r.get(k))))
+    return [f"what kept them busy, the last {week.get('days')} days: " + "; ".join(out)] if out else []
+
+
+def journal(memory) -> list:
+    return _d(_d(getattr(memory, "ext", None)).get("freetime")).pop("say", None) or []
