@@ -160,13 +160,15 @@ def test_kept_in_the_save_and_an_older_save():
 
 
 if __name__ == "__main__":
-    bad = 0
+    done = bad = 0
     for n, f in list(globals().items()):
         if n.startswith("test_") and callable(f):
             try:
                 f()
+                done += 1
                 print("ok  ", n)
             except Exception as e:  # noqa: BLE001
                 bad += 1
                 print("FAIL", n, type(e).__name__, str(e)[:500])
+    print(f"{done} passed, {bad} failed")
     sys.exit(1 if bad else 0)
