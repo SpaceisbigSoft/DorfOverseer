@@ -47,6 +47,10 @@ GAME.shape = function(x, y, z) return (W().shape_at(x, y, z)) end
 GAME.group = function(x, y, z) return W().walk_group(x, y, z) end
 GAME.find = function(id) return df.building.find(tonumber(id) or -1) end
 GAME.kind = function(b) return df.building_type[b:getType()] end
+GAME.stair = function(x, y, z)                                    -- (0.118) a stair up to it right below? nil: unread
+    local s = GAME.shape(x, y, z - 1)
+    if s ~= nil then return s == 'STAIR_UP' or s == 'STAIR_UPDOWN' end
+end
 GAME.at = function(p) return dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z)) end
 GAME.is_wall_plan = function(b)
     return df.building_type[b:getType()] == 'Construction' and b:getSubtype() == df.construction_type.Wall
@@ -212,7 +216,10 @@ function cut_set(x, y, z, ours, main, who, kind)
     for _, p in ipairs(near) do
         if not p.ours then
             if GAME.shape(p.x, p.y, z) ~= 'FLOOR' then return nil, 'stairs', ('x%d y%d beside it is a stair or a ramp'):format(p.x, p.y) end
-            if GAME.at(p) then return nil, 'built', ('a building stands at x%d y%d beside it'):format(p.x, p.y) end
+            if GAME.at(p) then
+                local okk, what = pcall(function() return GAME.kind(GAME.at(p)) end)          -- (0.118: B's hatch never walled, and no report said for what)
+                return nil, 'built', ('a building (%s) stands at x%d y%d beside it'):format(okk and tostring(what) or '?', p.x, p.y)
+            end
         end
     end
     -- the fort's ground round the walls stays joined, and the mason has a place to stand
@@ -295,6 +302,7 @@ function walls_up(rec, dry)
         local b = GAME.find(id)
         local ours, have, stand = own_walls(d, id)
         if b then row.x, row.y, row.z, row.kind = b.centerx, b.centery, b.z, GAME.kind(b) end
+        if row.kind == 'Hatch' then row.stair = GAME.stair(row.x, row.y, row.z) end
         local waited = t - (tonumber(rec.stood) or t)
         if b then
             local okl, locked = pcall(function() return b.door_flags.forbidden == true end)

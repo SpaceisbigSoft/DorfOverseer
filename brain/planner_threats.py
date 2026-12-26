@@ -895,7 +895,8 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
         pens = [x for x in _l(ww.get("inside")) if isinstance(x, dict) and x.get("pen")]
         if pens:
             notes.append(f"{len(pens)} insane walled in while a werebeast is loose: out when it is gone")
-        inside = [x for x in _l(ww.get("inside")) if isinstance(x, dict) and not x.get("pen")]
+        # (0.118: nor the vampire or the berserk one in there for good; 26 Dec: "1 cursed walled in ... out in phase 2" of a vampire)
+        inside = [x for x in _l(ww.get("inside")) if isinstance(x, dict) and not x.get("pen") and not x.get("mad")]
         if inside:
             notes.append(f"{len(inside)} cursed walled in over the full moon (phase {ms['phase']}): out in phase 2, "
                          "or on the sixth day at the latest")
