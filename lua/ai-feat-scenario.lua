@@ -585,11 +585,8 @@ end
 
 local function beast_cavern(a, dry)
     local BI = reqscript('ai-beast-invite')
-    local g = danger_about(not a.inside)            -- (inside: one unseen in a cavern is another matter)
-end
-
     local ig, beside = interior_group(), {}
-    local g = danger_about(true, function(u)
+    local g = danger_about(not a.inside, function(u)            -- (inside: one unseen in a cavern is another matter)
         if not far_below(u, ig) then return false end
         table.insert(beside, {id = u.id, name = plain_name(u), group = group(u.pos)})
         return true
