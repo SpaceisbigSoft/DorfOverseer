@@ -461,6 +461,9 @@ function survey(txt)
         local bans = B.summary(B.read(txt))
         if #bans > 0 then out.bans = bans end
     end)
+    if #out.caravans > 0 then                                                 -- (0.113) do wagons come at all
+        pcall(function() out.wagons = reqscript('ai-feat-depot').wagons_seen(report_units(), dep) end)
+    end
     if dep then
         local ok, list, value, count = pcall(goods, dep, 500)
         if ok then out.goods, out.goods_value, out.loads = count, value, #list end

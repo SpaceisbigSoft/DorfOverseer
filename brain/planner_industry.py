@@ -691,7 +691,7 @@ def _deep_depot_choice(s: dict, p, notes: list):
     return Proposal(p.rule, {"type": "deep_depot"}, why, p.priority, p.is_order)
 
 
-def _deep_depot_watch(s: dict, notes: list, proposals: list | None = None) -> None:
+def _deep_depot_watch(s: dict, notes: list, proposals: list | None = None, memory=None, cfg=None) -> None:
     """(0.105.23, 14.1 step 4c) Once the underground depot stands, what the
     game says of the wagons: when it says they can't reach it, a note
     (the AI doesn't dig on blindly). Nothing when the game doesn't show
@@ -711,6 +711,11 @@ def _deep_depot_watch(s: dict, notes: list, proposals: list | None = None) -> No
     at = f"x{dd.get('x')} y{dd.get('y')} elevation {dd.get('elevation')}"
     acc, dh = dd.get("wagon_access"), dd.get("dfhack_wagon_access")
     if acc is True:
+        return
+    from planner_wagon_right import held          # (0.113) no baron, no wagons: nothing to clear for them
+    why = held(s, memory, cfg, dd)
+    if why:
+        notes.append(why)
         return
     # (0.105.35) nothing waits for the player: whatever the AI can't clear,
     # the caravans still come, their pack animals walking to the depot without
