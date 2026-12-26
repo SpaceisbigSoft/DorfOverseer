@@ -11,14 +11,10 @@
 BEAT, SLOW = 25, 100
 FAILS = 20                    -- so many looks in a row that broke: no more of them
 FOE_MIN, FOE_MAX = 18, 28
-HIDE_MAX = 3000               -- ticks for the walk to the refuge, from when it became the shelter. (0.117: 1800 until then: the seventh game
-                              -- had 25 of 47 in after a day, 37 to 41 of 46 after two: the beast came in before the eight in ten the rule asks for)
+HIDE_MAX = 3000               -- ticks for the walk to the refuge, from when it became the shelter (docs/gauntlet.md, the end)
 FAR_MIN = 27                  -- a danger inside is set down so far from the refuge's bridge (its watcher's LET_IN + 2)
 HOLD = 600                    -- a bridge seen up this long is seen up
-UP_MAX = 2400                 -- not up so long after it had to be: the danger is taken off all the same. (0.115: 1800 until then, less
-                              -- than the 1.6 days the rule waits before it says "not up": the scene took its own beast off first, and a
-                              -- bridge that never came up was void, "the danger was gone before the bridge could be up": both goes of the sixth
-                              -- game, 26 Dec, where DF's own word for the minotaur's death is VANISH, the scene's killing)
+UP_MAX = 2400                 -- not up so long after it had to be: the danger is taken off all the same (docs/gauntlet.md, the end)
 PRESS = 600                   -- (0.115) not up so long after the beast is inside: it is set down before the bridge itself
 SIEGE_WAIT = 900              -- the fort's watch looks every 600 ticks in quiet times: no longer waited for
 HOLE_HOLD = 1200              -- the gates are kept shut by the scene so long after the hole at most
@@ -1002,13 +998,31 @@ local function note_reserve(s)
     return r, o, t
 end
 
+-- (0.118) the room kept low while the beast of the filling is on its way: docs/gauntlet.md, the end
+LET_DOWN, LET_DAYS = 2, 2
+local function let_down(s, o, t)
+    local b = s.beasts[#s.beasts]
+    if s.stage ~= 'filling' or not b or b.stage ~= 'filling' or b.gone_at or b.shut_at or t - b.at > LET_DAYS * 1200 then return end
+    for _, c in ipairs(o.room) do
+        if flow(c.x, c.y, c.z) > LET_DOWN then
+            dfhack.maps.getTileBlock(c.x, c.y, c.z).designation[c.x % 16][c.y % 16].flow_size = LET_DOWN
+            b.let_down = (b.let_down or 0) + 1
+        end
+    end
+end
+
 local function reserve(a, dry, T)
     local beasts = type(a.beasts) == 'table' and a.beasts or {}
     for _, b in ipairs(beasts) do if b ~= 'filling' and b ~= 'wall' then return reject('reserve: beasts are filling, wall') end end
     if not lake_row() then return reject('the reserve could not be read') end
     if dry then return {ok = true, dry_run = true, what = 'reserve'} end
     local scene = {stages = {}, beasts = {}}
-    begin('reserve', scene, SLOW, function(run, s)
+    begin('reserve', scene, #beasts > 0 and BEAT or SLOW, function(run, s)
+        if #beasts > 0 then          -- (often only while the lake may run in)
+            local st = lake().load_state().stage
+            if st ~= 'plug' and st ~= 'filling' and run.slow and now() - run.slow < SLOW then return end
+            run.slow = now()
+        end
         local r, o, t = note_reserve(s)
         if a.quick ~= false and r.stage then          -- (0.117) what the AI marked is dug by the bench, as in the works' scenes
             local h = try(function() return reqscript('ai-scenario-hurry').stage({what = 'reserve'}, false, run.T) end)
@@ -1027,6 +1041,7 @@ local function reserve(a, dry, T)
                 if (r.below or 0) > 0 and t - b.at > 1200 then b.below_late = r.below end
                 for _, c in ipairs(o.room) do if u.pos.x == c.x and u.pos.y == c.y and u.pos.z == c.z then b.inside = true end end
                 if t - b.at >= BEAST_TICKS then vanish(u) b.gone_at, b.taken_off = t, true end
+                let_down(s, o, t)
             end
         elseif #s.beasts < #beasts and s.stage == beasts[#s.beasts + 1] then
             local id, race, spot = put_by_lake(o.p, false, 45, BEAST_OFF, run.T)

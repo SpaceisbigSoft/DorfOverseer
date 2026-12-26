@@ -372,7 +372,8 @@ def _beasts(tr, s, wanted: int):
             return "fail", [f"{b['below_late']} mason(s) still below a day after {what} came"]
     if len(rows) < wanted:
         return "void", [f"{len(rows)} of {wanted} beasts were set down: " + ", ".join(str(b.get("stage")) for b in rows)]
-    if all((b.get("near") or 999) > 30 for b in rows):
+    # (0.118) one the gate was shut to before it was near was what the filling is asked about
+    if all((b.get("near") or 999) > 30 and not (b.get("stage") == "filling" and b.get("held") and is_int(b.get("shut_at"))) for b in rows):
         return "void", ["no beast ever came within 30 tiles of the lake's plug: nothing was tested by them"]
     return None
 

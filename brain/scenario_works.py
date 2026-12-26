@@ -5,6 +5,7 @@ leak forced while its gate stands open (the game's side: lua/ai-scenario-works.l
     works_irrigation_leak  the same, a wall opened beside its gate as the gate first opens: shut, nobody in the water
     works_step             a pond three levels high: watered round a corner (works_step_on, off until this has passed)
     works_moat             a pool outside the gate: the moat filled, its gate tried, then its wall opened into a cellar
+    works_moat_banks       (0.118) the same from a pool laid as a river's bed, the tile of it the survey names out of reach: another bank taken
     works_magma            magma beside a room under the fort: the forge over it, then its wall opened
     works_forge            a magma pool three levels high: the forge hall (magma_forge_on), its gate proven, done and shut
     works_job              the forge hall, then one iron craft made at it with no charcoal or coke to be had
@@ -45,6 +46,9 @@ SCENARIOS: dict[str, dict] = {
     "works_moat": _entry(
         "a moat before the gate: filled and its gate tried, then opened into a cellar: shut within 400 ticks, nobody in the water",
         40, {"kind": "moat", "leak": "after"}, done=True, leak=True),
+    "works_moat_banks": _entry(
+        "a moat fed from another bank than the one the survey names (no channel gets to that): filled, tried, then opened into a cellar: shut within 400 ticks",
+        40, {"kind": "moat", "leak": "after", "banks": True}, {"moat_banks_on": True}, done=True, leak=True),
     "works_magma": _entry(
         "a forge over magma: done, then its pit's wall opened: the gate shut within 400 ticks, nobody in the magma",
         60, {"kind": "magma", "leak": "after"}, done=True, leak=True),
