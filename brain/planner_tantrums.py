@@ -451,7 +451,7 @@ def chronic_need_actions(s: dict, cfg: dict, r: dict) -> list:
             # (verifier) AcquireObject's own entry serves both: one entry, not twice the weight
             if need == "AcquireObject":
                 out.append((need, {"type": "give_trinkets", "max": 5}, "give out trinkets", False))
-        elif need in ("BeWithFriends", "Socialize", "MakeMerriment"):
+        elif need in ("BeWithFriends", "Socialize", "MakeMerry"):      # (0.116) DF's name for it: "MakeMerriment" never came
             from planner_locations import zone_has_chairs     # (item39) local: no import cycle
             zones = [z for e in _l(_d(s.get("locations")).get("list")) if isinstance(e, dict)
                      and e.get("type") == "INN_TAVERN" for z in _l(e.get("zones"))

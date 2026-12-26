@@ -63,6 +63,9 @@ every scene. `$env:DFAI_BENCH_KEEP_VAMPIRE='1'` with the scene `vampire`: none i
 From a replay of 34 saved reports (games 1 to 4, A, B, C, F), the journals and the effect ledgers: of 635 rules 220 have never acted in any log
 kept. Most need nothing mended: a danger that never came, a setting already as wanted, a switch that is off, ground that is not there.
 
+(0.116) Those 220 held against the bridge by `tools/dead_rules.py`: every report field, action and parameter they wait for exists, and all 15 switches
+sent to the game come back as sent. One could not come true: a chair for a chronic tantrum over merriment (DF's need is `MakeMerry`), mended.
+
 **Every fort so far had the same character** (the War-hold: Militarism 124 to 150, Outsiders -80, Welfare -40, Grandeur -40, Piety -30). What hangs on
 another slider can't show in any of them, however long the game. So: B as shipped for the first table, then B once more with a preset.
 
