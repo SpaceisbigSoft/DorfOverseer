@@ -1064,7 +1064,7 @@ def boot_without_floor_parts():
     lua.globals().LUA_DIR = str(ROOT / "lua")
     layouts = (ROOT / "lua" / "ai-layouts.lua").read_text(encoding="utf-8")
     src = (ROOT / "lua" / "ai-builder.lua").read_text(encoding="utf-8")
-    src2 = re.sub(r"\n\s*'floorstore',[^\n]*\n\s*'floorpiles',[^\n]*\n\s*'floors'\}", "\n}", src)
+    src2 = re.sub(r"\n\s*'floorstore',[^\n]*\n\s*'floorpiles',[^\n]*\n\s*'floors', 'floors-keep'\}", "\n}", src)
     assert src2 != src and "'floorstore'" not in src2, "the PARTS list changed shape: update this test"
     B2, W2 = lua.execute(TB.HARNESS, layouts, src2)
     assert B2.floor_site is None and B2.floor_mode is None

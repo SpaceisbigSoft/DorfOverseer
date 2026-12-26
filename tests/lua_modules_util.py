@@ -139,6 +139,8 @@ def bridge_part_src(name: str) -> str:
     ai-bridge-actions -> -fort, -works, -civic) after it, in load order. Run in
     one env it does what the parts do loaded one after another."""
     stem = name[:-4] if name.endswith(".lua") else name
+    if stem in FOLLOWED:
+        return whole_src(stem + ".lua")
     out = (LUA_DIR / (stem + ".lua")).read_text(encoding="utf-8")
     for p in bridge_later_parts(stem) if stem in BRIDGE_SPLIT else []:
         out += "\n" + (LUA_DIR / (p + ".lua")).read_text(encoding="utf-8")
