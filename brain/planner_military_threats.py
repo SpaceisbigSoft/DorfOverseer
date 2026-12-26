@@ -496,7 +496,8 @@ def _war_animal_rule(s: dict, cfg: dict, proposals: list, traits: dict | None = 
     nobody has it. (0.105.47) By Militarism, given the traits: none below
     0 (a peaceful fort keeps its animals for the herd: Husbandry's), past
     0 war_animals_max x the Militarism factor, up to war_animals_cap."""
-    if young_fort(s, cfg):
+    from planner_type_first import dogs_early
+    if young_fort(s, cfg) and not dogs_early(s, cfg, traits):      # (0.116) a War-hold's dogs in its first year
         return
     want = cfg["war_animals_max"]
     if traits is not None:

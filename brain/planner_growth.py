@@ -457,6 +457,25 @@ def character_slot_filter(s: dict, proposals: list, notes: list) -> list:
     return [p for p in proposals if p not in held]
 
 
+def first_basics(s: dict, cfg: dict, memory) -> bool:
+    """(0.116, out of piety_slot) A bed for everyone, the hall, the basic benches, food and drink over the lower lines, no crisis, no
+    slow game: a young fort may begin on what is its own."""
+    if s.get("fps_low") or (memory is not None and _d(getattr(memory, "crisis", None)).get("why")):
+        return False
+    if {"stocks", "buildings", "dwarves"} & set(_d(s.get("_errors"))):
+        return False
+    citizens = max(1, int(_d(s.get("dwarves")).get("total") or 0))
+    b = _d(s.get("buildings"))
+    if int(_d(b.get("other")).get("Bed") or 0) < citizens or not _d(b.get("zones")).get("DiningHall"):
+        return False
+    shops = {**_d(b.get("workshops")), **_d(b.get("furnaces"))}
+    if any(not shops.get(w) for w in BASIC_WORKSHOPS):
+        return False
+    drink = int(_d(s.get("stocks")).get("drink") or 0) / citizens
+    return (food_per_dwarf(s) >= cfg["character_piety_food_per_dwarf"]
+            and drink >= max(cfg["character_piety_drink_per_dwarf"], cfg["urgent_drink_per_dwarf"]))
+
+
 def piety_slot(s: dict, traits: dict, cfg: dict, memory, open_: list) -> str | None:
     """(0.105.23, 14.1 step 4b) The Monastery's bend of the character slot:
     at Piety `character_piety_bend` and up, the last free slot may go to a
@@ -473,25 +492,13 @@ def piety_slot(s: dict, traits: dict, cfg: dict, memory, open_: list) -> str | N
     # (one: the further ones wait until the fort is grown)
     if player_rules(s)["fort_goal"] == "maintain" or young_fort(s, cfg) and _d(_d(s.get("locations")).get("count")).get("TEMPLE"):
         return None
-    if s.get("fps_low") or (memory is not None and _d(getattr(memory, "crisis", None)).get("why")):
-        return None
-    if "stocks" in _d(s.get("_errors")):
-        return None
     max_open = _d(s.get("projects")).get("max_open") or 2
     mine = set(getattr(memory, "character_projects", None) or []) if memory is not None else set()
     if len(open_) != max_open - 1 or any(is_character_level(p) or p.get("id") in mine for p in open_):
         return None
-    citizens = max(1, int(_d(s.get("dwarves")).get("total") or 0))
-    b = _d(s.get("buildings"))
-    if int(_d(b.get("other")).get("Bed") or 0) < citizens or not _d(b.get("zones")).get("DiningHall"):
+    if not first_basics(s, cfg, memory):
         return None
-    shops = {**_d(b.get("workshops")), **_d(b.get("furnaces"))}
-    if any(not shops.get(w) for w in BASIC_WORKSHOPS):
-        return None
-    drink = int(_d(s.get("stocks")).get("drink") or 0) / citizens
-    if (food_per_dwarf(s) < cfg["character_piety_food_per_dwarf"]
-            or drink < max(cfg["character_piety_drink_per_dwarf"], cfg["urgent_drink_per_dwarf"])):
-        return None
+    drink = int(_d(s.get("stocks")).get("drink") or 0) / max(1, int(_d(s.get("dwarves")).get("total") or 0))
     return (f"Piety {int(traits.get('piety', 0)):+d}: a shrine before food and drink are met "
             f"({food_per_dwarf(s):.0f} food, {drink:.1f} drink a dwarf)")
 

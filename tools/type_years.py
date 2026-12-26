@@ -1,6 +1,7 @@
 """The six fort types side by side, played without a game (0.115): what each builds, whom it arms, how it lives, and what breaks.
 
     python tools/type_years.py [--years 1 3 6] [--types "War-hold" ...] [--jobs 2] [--json out.json]
+    python tools/type_years.py --seasons         the first year season by season: what stands, and how far apart the types are
     python tools/type_years.py --look            a few looks at three reports instead of whole years (seconds, not minutes)
 
 Every fort ever played was a War-hold, or (the first year of 25 Dec 2026) had no type at all. So the same reports are given each
@@ -47,7 +48,8 @@ SEEN = (("start_project", "temple", "builds", "a temple"), ("start_project", "li
         ("work_order", "metal_battle_axe", "arms", "axes"), ("work_order", "metal_mace", "arms", "maces"), ("work_order", "metal_bolts", "arms", "metal bolts"),
         ("work_order", "metal_mail_shirt", "arms", "mail"), ("train_war", "", "arms", "war animals"), ("train_hunt", "", "arms", "hunting animals"),
         ("squad_orders", "kill", "arms", "squads sent out to fight"), ("shelter_squads", "", "arms", "squads that hold the shelter's door"), ("send_mission", "", "arms", "missions"),
-        ("training_squad", "", "arms", "volunteers who only train"), ("place_traps", "", "arms", "traps"),
+        ("training_squad", "", "arms", "volunteers who only train"), ("place_traps", "cage", "arms", "cage traps"),
+        ("place_traps", "stonefall", "arms", "stone-fall traps"), ("place_traps", "weapon", "arms", "weapon traps"), ("place_traps", "", "arms", "traps"),
         ("work_order", "lavish", "lives", "lavish meals"), ("set_farm_crops", "", "lives", "crops chosen by hand"), ("herd_breeders", "", "lives", "herds bred"),
         ("make_pasture", "", "lives", "more pastures"), ("location_access", '"door":"everybody"', "lives", "doors open to everybody"), ("location_access", '"door":"citizens"', "lives", "doors for citizens only"),
         ("work_order", "milk", "lives", "milk and cheese"), ("work_order", "shear", "lives", "wool"), ("answer_petition", "", "lives", "guests taken in"),
@@ -166,6 +168,73 @@ def facts(out: dict) -> dict:
             "drink": round((st.get("drink") or 0) / n, 1), "least drink": round(low, 1), "least food": round(eat, 1), "broke": broke, "seen": seen(asked)}
 
 
+SEASONS = {"spring": 83, "summer": 167, "autumn": 251, "winter": 335}
+OF_ALL = {"bedrooms", "dining", "workshops", "storage"}         # a level of these kinds says nothing by itself: its benches and its rooms do
+BENCH = {"Craftsdwarfs": "craftsdwarf's", "Masons": "mason's", "Jewelers": "jeweller's", "Farmers": "farmer's", "Loom": "loom", "Smelter": "smelter", "Still": "still"}
+
+
+def season(out: dict, day: int) -> dict:
+    """A first year's play at the end of a day: {"stands", "does"}: words a player could check; "counts"; "live": the day each need was met."""
+    now = max((q for q in out["days"] if q["day"] <= day), key=lambda q: q["day"])
+    levels, benches = [x for x in out["levels"] if x[0] <= day], Counter()
+    stands = {x[1] for x in levels} - OF_ALL
+    for x in levels:
+        benches.update(x[2])
+        if x[1] == "storage":
+            stands |= {"stores"} | ({"stores with rooms to spare"} if x[5] > 6 else set())
+        if x[1] == "dining":
+            stands.add(f"{x[4]} hall")
+    stands |= {"a " + BENCH.get(k, k) for k in benches} | {"a second " + BENCH.get(k, k) for k, n in benches.items() if n > 1}
+    stands |= {"big fields"} if now["fields"] >= 60 else set()
+    asked = [(k.split("/")[1], k) for k, q in out["rows"].items() if q["went"] is not None and q["went"] <= day]
+    words = seen(asked)
+    does = words["arms"] | words["lives"] | (words["builds"] & {"a depot under the ground", "ore veins", "search tunnels"})
+    does |= {w for w, least in (("goods to sell", 1), ("many goods to sell", 40)) if now["goods"] >= least}
+    return {"stands": stands, "does": does, "counts": now}
+
+
+def lives_by(out: dict) -> dict:
+    """The day each thing a fort needs to live was there (999: never), and the least drink and food a head after two months."""
+    def level(kind, shop=None):
+        return next((x[0] for x in out["levels"] if x[1] == kind and (shop is None or shop in x[2])), 999)
+
+    def day(test):
+        return next((q["day"] for q in out["days"] if test(q)), 999)
+
+    def order(*words):
+        return min([q["went"] for k, q in out["rows"].items() if q["went"] is not None and any(w in k for w in words)] or [999])
+    late = [r for r in out["stores"] if r[0] > 60]
+    bed = max([q["day"] for q in out["days"] if q["beds"] < q["people"]] or [0]) + 2
+    return {"still and kitchen": level("workshops", "Still"), "farms": order("farm_plots"), "brewing": order("brew_drink"), "meals": order("prepare_"),
+            "a bed for each": bed, "hall": level("dining"), "gate and traps": order("place_traps"), "first guard": day(lambda q: q["soldiers"] >= 1),
+            "guard of 3": day(lambda q: q["soldiers"] >= 3), "hospital": level("hospital"),
+            "least drink": round(min(r[2] / r[1] for r in late), 1), "least food": round(min(r[3] / r[1] for r in late), 1)}
+
+
+def differ(a: dict, b: dict) -> set:
+    """What one of two forts has or does, that season's end, and the other not; another hall or other traps count once."""
+    return {next((g for g in (" hall", " traps") if w.endswith(g)), w) for w in (a["stands"] ^ b["stands"]) | (a["does"] ^ b["does"])}
+
+
+def seasons(plays: dict) -> str:
+    """The first year of each type, season by season, in words."""
+    rows, out = {n: {k: season(o, d) for k, d in SEASONS.items()} for n, o in plays.items()}, []
+    for k in SEASONS:
+        common = {p: set.intersection(*(r[k][p] for r in rows.values())) for p in ("stands", "does")}
+        out += ["", f"## End of {k}", f"All: {', '.join(sorted(common['stands'])) or '-'}; {', '.join(sorted(common['does'])) or '-'}", "",
+                "| type | besides, stands | besides, does | soldiers | beds | benches | traps | goods | war animals |", "|---|---|---|---|---|---|---|---|---|"]
+        for n, r in rows.items():
+            c = r[k]["counts"]
+            out.append(f"| {n} | {', '.join(sorted(r[k]['stands'] - common['stands'])) or '-'} | {', '.join(sorted(r[k]['does'] - common['does'])) or '-'} | "
+                       f"{c['soldiers']} | {c['beds']} | {c['shops']} | {c['traps']} | {c['goods']} | {c['war animals']} |")
+        near = sorted((len(differ(rows[a][k], rows[b][k])), a, b) for a, b in combinations(rows, 2))
+        out.append(f"\nLeast apart: " + "; ".join(f"{a} / {b}: {n}" for n, a, b in near[:3]))
+    lives = {n: lives_by(o) for n, o in plays.items()}
+    out += ["", "## What a fort needs to live: the day it is there", "", "| | " + " | ".join(lives) + " |", "|---" * (len(lives) + 1) + "|"]
+    out += [f"| {k} | " + " | ".join(str(v[k]) for v in lives.values()) + " |" for k in next(iter(lives.values()))]
+    return "\n".join(out)
+
+
 def table(types: dict) -> str:
     out = ["| | builds | arms | lives |", "|---|---|---|---|"]
     for a, b in sorted(combinations(types, 2), key=lambda p: sum(apart(types[p[0]], types[p[1]]).values())):
@@ -180,6 +249,8 @@ def main(argv=None) -> int:
     ap.add_argument("--types", nargs="+")
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--look", action="store_true")
+    ap.add_argument("--seasons", action="store_true")
+    ap.add_argument("--tree", type=Path, default=HERE.parent, help="another checkout, whose brain/ plays")
     ap.add_argument("--json", type=Path)
     a = ap.parse_args(argv)
     cast = a.types or list(PR.presets())
@@ -188,6 +259,9 @@ def main(argv=None) -> int:
         for n, q in got.items():
             print(f"{n}: " + "; ".join(f"{p}: {', '.join(sorted(q['seen'][p])) or '-'}" for p in PARTS))
         print(table(got))
+        return 0
+    if a.seasons:
+        print(seasons(play(1, cast, a.jobs, a.tree)))
         return 0
     bad, all_ = 0, {}
     for y in a.years:

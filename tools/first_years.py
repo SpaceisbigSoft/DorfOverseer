@@ -123,7 +123,7 @@ class Fort:
         if q["kind"] == "dining":
             other.update(Table=_n(other.get("Table")) + 4, Chair=_n(other.get("Chair")) + 4)
         LS.level(self.w, q["kind"], a)
-        self.levels.append([self.day, q["kind"], a.get("shops") or [], q.get("_why"), (a.get("style") or {}).get("hall") or "plain"])
+        self.levels.append([self.day, q["kind"], a.get("shops") or [], q.get("_why"), (a.get("style") or {}).get("hall") or "plain", len(a.get("piles") or [])])
         if q["kind"] == "well":
             other["Well"] = 1
 
@@ -175,7 +175,8 @@ class Fort:
             self.stairs = self.stairs or self.day
         elif kind == "start_project":
             q = self.w["projects"]["open"][-1]
-            q["_asked"], q["dig"]["total"], q["dig"]["dug"] = a, SIZE.get(a.get("kind"), 100), 0
+            size = SIZE.get(a.get("kind"), 100) * max(6, len(a.get("piles") or [])) // 6          # (six rooms of stores: 160 tiles)
+            q["_asked"], q["dig"]["total"], q["dig"]["dug"] = a, size, 0
             q["dig"]["queued"], q["dig"]["digging"] = q["dig"]["total"], 2
             q["summary"] = {"workshops": a.get("shops") or [], "beds": a.get("rooms") or 0}
         elif kind == "work_order":
@@ -186,6 +187,9 @@ class Fort:
             o.update(held=["somebody"], holders=1)
         elif kind == "place_surface" and a.get("kind") == "depot":
             _part(self.w, "buildings", "other")["TradeDepot"] = 1
+            _part(self.w, "trade")["depot"] = True
+        elif kind == "deep_depot":
+            self.w["_deep"] = True
         elif kind == "place_surface":
             self.w["buildings"]["refuse_piles"] = 1
         elif kind == "name_squad":
@@ -258,7 +262,8 @@ def play(tree: str, state: str, days: int, out: str, bare: bool = False) -> int:
         for p in props:
             a = p.action if isinstance(p.action, dict) else {}
             k = f"{p.rule}/{a.get('type')}" + (f"/{a.get('kind')}" if a.get("type") in ("start_project", "place_surface") else
-                                                f"/{a.get('recipe')}" if a.get("type") == "work_order" else "")
+                                                f"/{a.get('recipe')}" if a.get("type") == "work_order" else
+                                                f"/{a.get('kind')}" if a.get("type") == "place_traps" else "")
             q = rows.setdefault(k, {"asked": f.day, "pop": n, "went": None, "n": 0, "why": str(p.reason)[:220]})
             if id(p) in went or any(x.rule == p.rule and x.action.get("type") == a.get("type") for x in allowed):
                 q["n"] += 1
