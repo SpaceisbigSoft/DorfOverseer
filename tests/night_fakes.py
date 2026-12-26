@@ -155,6 +155,7 @@ PLANNER_CONFIG = {}
 def main():
     logs = dfhack.logs_dir(); fort = logs / 'forts' / 'run-x-7'; fort.mkdir(parents=True, exist_ok=True)
     (logs / 'overseers.txt').open('a').write(str(os.getpid()) + ' ' + json.dumps(dfhack.read_config().get('switches_off')) + '\\n')
+    (logs / 'overseer-args.txt').write_text(json.dumps({'argv': sys.argv[1:], 'on': dfhack.read_config().get('switches_on')}))
     df = dfhack.DFHack.from_config()
     while True:
         (logs / 'heartbeat').write_text('x')

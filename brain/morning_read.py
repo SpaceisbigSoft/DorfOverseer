@@ -16,6 +16,7 @@ from pathlib import Path
 
 DAY_TICKS, YEAR_DAYS = 1200, 336
 STAMP = re.compile(r"^\[(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d)\]\s?")
+TRIED = re.compile(r"On trial in this fort \(config\.json switches_on\): ([\w, ]+)\.")
 CONNECTED = re.compile(r"Connected: bridge ([0-9][0-9A-Za-z.\-]*)")
 ERROR = re.compile(r"^\s*((?:\w+\.)*[A-Z]\w*(?:Error|Exception|Exit|Interrupt)\b.*)")
 STEP_FAILED = re.compile(r"\b(?:Step (\w+) failed|rule (\w+) failed)\b[: ]*(.{0,120})")
@@ -183,7 +184,7 @@ def _built(rows) -> dict:
 
 
 def _keeper(paths, since, out: dict) -> None:
-    errors, steps, span, versions = Counter(), Counter(), [None, None], []
+    errors, steps, span, versions, tried = Counter(), Counter(), [None, None], [], []
     for p in paths:
         waits = 0
         try:
@@ -216,6 +217,8 @@ def _keeper(paths, since, out: dict) -> None:
                     f = STEP_FAILED.search(text)
                     if f:
                         steps[words_of(f"{f.group(1) or f.group(2)}: {f.group(3)}", 110)] += 1
+                if "On trial in this fort" in text and (v := TRIED.search(text)):
+                    tried = v.group(1).split(", ")               # (the overseer's own word: what it did switch on)
                 if "Connected: bridge" in text:
                     v = CONNECTED.search(text)
                     if v and v.group(1) not in versions:
@@ -223,7 +226,7 @@ def _keeper(paths, since, out: dict) -> None:
             if waits:
                 errors["(an error whose last line is cut off)"] += 1
     out["errors"], out["failed_steps"] = dict(errors.most_common(20)), dict(steps.most_common(20))
-    out["versions"] = versions[-3:]
+    out["versions"], out["tried"] = versions[-3:], tried
     out["log_hours"] = round((span[1] - span[0]).total_seconds() / 3600, 1) if span[0] else None
 
 
@@ -298,11 +301,28 @@ def _states(folder: Path, since, out: dict) -> None:
 
 
 def _config_off(path: Path) -> list:
+    """(0.117: a run of the bench or the night has its settings beside its log, in bench-config.json: they win over the slot's)"""
+    try:
+        own = json.loads(Path(path).with_name("bench-config.json").read_text(encoding="utf-8"))["config"]
+        if isinstance(own.get("switches_off"), list):
+            return [x for x in own["switches_off"] if isinstance(x, str)]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
     try:
         v = json.loads(Path(path).read_text(encoding="utf-8")).get("switches_off")
         return [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
     except (OSError, ValueError, AttributeError):
         return []
+
+
+def _presets(config: Path, rows) -> list:
+    """The fort types the game took in this run; one the save had already is only in the run's keeper-preset.json."""
+    got = [d.get("preset") for d in rows if d.get("kind") == "preset"]
+    try:
+        got += [r.get("name") for r in json.loads(Path(config).with_name("keeper-preset.json").read_text(encoding="utf-8")).values()]
+    except (OSError, ValueError, AttributeError):
+        pass
+    return list(dict.fromkeys(str(x) for x in got if x))
 
 
 def read_fort(place: dict, since=None) -> dict:
@@ -334,6 +354,8 @@ def read_fort(place: dict, since=None) -> dict:
             if d.get("result") != "sent":
                 e["stopped"] += 1
                 e["why"][words_of(d.get("why"), quotes=True)] += 1
+    out["kinds"] = dict(Counter(str(d["kind"]) for d in rows if d.get("kind")))
+    out["presets"] = _presets(place["config"], rows)
     out["missions"] = {k: {**v, "why": dict(v["why"].most_common(3))} for k, v in stops.items()}
     _keeper(place["logs"], since, out)
     _effects(folder, since, out)

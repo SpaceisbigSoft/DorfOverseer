@@ -1,0 +1,235 @@
+{
+ "until": "07:30",
+ "tool": "C:\\Users\\skulr\\Documents\\Claude Project Creation Logs\\Dorf AI Overseer\\Work\\DorfOverseer\\tools\\night_queue.py",
+ "out": "D:\\DF-nights",
+ "slots": [
+  {
+   "name": "G",
+   "slot_dir": "C:\\Users\\skulr\\Documents\\DFBench-0.110",
+   "game_dir": "D:\\DF-Bench",
+   "jobs": [
+    {
+     "kind": "long",
+     "name": "As shipped, a year",
+     "days": 336,
+     "look": {
+      "bench_spread": "an order spread over two shops",
+      "gear_bow": "crossbows at the range alone",
+      "bolts_season": "bolts: shot, made, metal left at the range",
+      "free_days": "free days for a resting squad",
+      "freetime": "free time by group, weekly",
+      "war_leisure": "the army's leisure against prayer",
+      "friends": "friends' places, weekly",
+      "captain_relief": "a captain relieved",
+      "mansions_begin": "a larger home begun",
+      "siege_lane": "the lane before the gatehouse",
+      "siege_traps": "cage traps in it",
+      "farms_quern": "a quern of its own",
+      "child_chores": "the children's chores",
+      "mind_move": "who rose or fell, and why",
+      "bodies_mode": "rotten food gone after a day",
+      "dig_stale": "digging nobody touches",
+      "gates_tree": "fruit pickers left alone, autumn",
+      "fight_record": "squads sent at a big beast"
+     }
+    },
+    {
+     "kind": "long",
+     "name": "Seal door let go, top step cut",
+     "days": 100,
+     "config": {
+      "switches_on": [
+       "seal_round_on",
+       "caverns_cut_on"
+      ]
+     },
+     "look": {
+      "seal_keep": "the seal looked after, a door let go",
+      "caverns_switches": "the top step of well 18 cut (caverns.feet)"
+     }
+    },
+    {
+     "kind": "long",
+     "name": "Caverns told apart, a well walled",
+     "days": 100,
+     "config": {
+      "switches_on": [
+       "caverns_apart_on",
+       "caverns_plug_wells_on"
+      ]
+     },
+     "look": {
+      "caverns_switches": "Alu's layer parted (cavern_way.apart)",
+      "caverns": "what the caverns did"
+     }
+    },
+    {
+     "kind": "long",
+     "name": "Upgrade eased in, one builder",
+     "days": 100,
+     "config": {
+      "switches_on": [
+       "upgrade_ease_copies_on",
+       "lone_builder_on"
+      ]
+     },
+     "look": {
+      "lone_builder": "one builder for what nobody builds"
+     }
+    },
+    {
+     "kind": "long",
+     "name": "Lost below, stairs to trees",
+     "config": {
+      "switches_on": [
+       "caverns_lost_on",
+       "gates_tree_stair_on",
+       "gates_call_back_on"
+      ]
+     },
+     "look": {
+      "gates_tree": "a stair beside a tree",
+      "caverns": "no 'Cavern1 newly open' for a dwarf lost there",
+      "gates": "gates and bridges: one called back"
+     }
+    }
+   ],
+   "save": "D:\\DF-B\\save\\region4"
+  },
+  {
+   "name": "D",
+   "slot_dir": "C:\\Users\\skulr\\Documents\\DFBench-D",
+   "game_dir": "D:\\DF-D",
+   "from": "C:\\Users\\skulr\\Documents\\DF-AI-D",
+   "jobs": [
+    {
+     "kind": "long",
+     "name": "Monastery, two years",
+     "days": 672,
+     "preset": "Monastery",
+     "look": {
+      "taverns_doors": "the tavern opened to guests",
+      "residency": "a stay asked for or answered",
+      "petition_answer": "petitions of strangers answered",
+      "citizenship": "a resident made a citizen",
+      "saga_statues": "grandeur's statues",
+      "homes": "new homes",
+      "envoy": "a trade envoy",
+      "free_days": "free days",
+      "fight_record": "what a small army does"
+     }
+    },
+    {
+     "kind": "long",
+     "name": "Hermit hold",
+     "preset": "Hermit hold",
+     "look": {
+      "petition_answer": "strangers turned away",
+      "homes": "homes",
+      "fishery": "a fishery",
+      "seal_keep": "the seal looked after"
+     }
+    }
+   ],
+   "save": "D:\\DF-B\\save\\region4"
+  },
+  {
+   "name": "E",
+   "slot_dir": "C:\\Users\\skulr\\Documents\\DFBench-E",
+   "game_dir": "D:\\DF-E",
+   "from": "C:\\Users\\skulr\\Documents\\DF-AI-E",
+   "jobs": [
+    {
+     "kind": "long",
+     "name": "The refuge in ordinary play",
+     "days": 120,
+     "config": {
+      "switches_on": [
+       "defence_refuge_on"
+      ]
+     },
+     "look": {
+      "defence_refuge": "the refuge dug and built",
+      "defence_refill": "its piles filled",
+      "dig_stale": "its digging begun within a week"
+     }
+    },
+    {
+     "kind": "long",
+     "name": "The water reserve",
+     "days": 300,
+     "config": {
+      "switches_on": [
+       "water_reserve_on"
+      ]
+     },
+     "look": {
+      "water_reserve": "the sealed cistern by the lake",
+      "water_reserve_parts": "its parts"
+     }
+    },
+    {
+     "kind": "long",
+     "name": "Grand plan and mist, two years",
+     "config": {
+      "switches_on": [
+       "grandplan_on",
+       "mist_on"
+      ]
+     },
+     "look": {
+      "grand_plan": "the fort drawn whole",
+      "waterworks_mist": "river water falling in a hall"
+     }
+    }
+   ],
+   "save": "D:\\DF-B\\save\\region4"
+  },
+  {
+   "name": "N",
+   "slot_dir": "C:\\Users\\skulr\\Documents\\DFBench-N",
+   "game_dir": "D:\\DF-Night",
+   "from": "C:\\Users\\skulr\\Documents\\DF-AI-D",
+   "port": 5097,
+   "jobs": [
+    {
+     "kind": "long",
+     "name": "Garden fort, a year and a half",
+     "days": 504,
+     "preset": "Garden fort",
+     "look": {
+      "garden_court": "the garden court",
+      "herd_breeders": "a breeding herd",
+      "zoo_training": "animals trained",
+      "zoo_catch": "something caught for the zoo",
+      "taverns_doors": "the tavern's doors"
+     }
+    },
+    {
+     "kind": "long",
+     "name": "Merchant city, a year and a half",
+     "days": 504,
+     "preset": "Merchant city",
+     "look": {
+      "sale_yields": "what is made to sell",
+      "trade_deal": "deals at the depot",
+      "surface_farm": "fields on the surface",
+      "residency": "a stay asked for or answered",
+      "envoy": "a trade envoy"
+     }
+    },
+    {
+     "kind": "long",
+     "name": "Deep mine",
+     "preset": "Deep mine",
+     "look": {
+      "saga_vein": "gold veins for the saga",
+      "ore": "ore dug",
+      "join_levels": "levels joined"
+     }
+    }
+   ],
+   "save": "D:\\DF-B\\save\\region4"
+  }
+ ]
+}

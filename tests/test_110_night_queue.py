@@ -90,7 +90,9 @@ class Pc:
                 shutil.copy(ROOT / "brain" / n, slot / "brain" / n)
             text = (slot / "brain" / "scenario_long.py").read_text(encoding="utf-8")
             (slot / "brain" / "scenario_long.py").write_text(re.sub(r'(_on": )False', r"\1True", text), encoding="utf-8")
-            (slot / "config.json").write_text(json.dumps({"df_launch": str(game / "df.exe")}))
+            (slot / "config.json").write_text(json.dumps({"df_launch": str(game / "df.exe"), "dfhack_port": 5101 + i}))
+            (game / "prefs").mkdir()
+            (game / "prefs" / "portable.txt").touch()          # (0.117: the check asks for both)
             self.slots.append({"name": "CDEF"[i], "slot_dir": str(slot), "game_dir": str(game), "save": "region1", "jobs": []})
         self.dir = self.tmp / "night"
         self.dir.mkdir()
@@ -261,7 +263,7 @@ def _(pc):
     finally:
         subprocess.run = run
     r = run([str(x) for x in cmds[0]], capture_output=True, text=True, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
-    assert r.returncode == 1 and "No fort found" in r.stdout, (r.stdout, r.stderr)                      # (taken; there is only no fort)
+    assert r.returncode == 0 and "0 forts" in r.stdout and "3 jobs" in r.stdout, (r.stdout, r.stderr)      # (0.117: no fort, but the jobs are told)
 
 
 @test("in the way: a game, a keeper, a bench, a suite, an unreadable PC, little memory, a full disk; not this queue's own launcher")

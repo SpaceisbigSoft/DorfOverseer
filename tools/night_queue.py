@@ -13,7 +13,7 @@ The plan ("Start the night.bat" takes night-plan.json beside itself; an example:
      "store": "D:\\DF-starting-points",       tools/starting_points.py
      "slots": [{"name": "C", "slot_dir": "C:\\...\\DFBench-C", "game_dir": "D:\\DF-C", "jobs": [
         {"kind": "batch", "save": "point:year1", "scenarios": ["goblins", "mood"]},
-        {"kind": "long", "save": "point:year6", "years": 6, "preset": "War-hold", "config": {"switches_off": ["army_afford_on"]}}]}]}
+        {"kind": "long", "save": "point:year6", "years": 6, "preset": "War-hold", "config": {"switches_off": ["gear_afford_on"]}}]}]}
 
 Jobs of a slot run one after another; slots start one after another (stagger_s, 120) and then side by side.
   long      a copy of a save played for "years", or until the night ends (brain/night_long.py)
@@ -22,6 +22,8 @@ Jobs of a slot run one after another; slots start one after another (stagger_s, 
   gauntlet, ground   the bench's long games of the same names (scenario_bench.py gauntlet / ground)
   command   anything else that ends by itself: "command": ["{python}", "...", "{slot_dir}", "{out_dir}", "{minutes}"]
   drill     a long run with the crash drills of brain/night_drill.py
+"days" (game days) may stand for "years". For the morning page: "name", a few words, and "look": {"what the journal
+calls it": "what it would show"}, counted in that job's journal.
 A save: a folder of the game's saves, a full path, or point:<name>. Sources are only read; copies are played.
 
 It refuses to start while a game, a keeper, a bench, a test suite or another night runs, or when the free memory
@@ -47,6 +49,7 @@ THIS = Path(__file__).resolve()
 sys.path.insert(0, str(ROOT / "brain"))
 
 import night_guard  # noqa: E402
+import night_plan  # noqa: E402
 import night_saves  # noqa: E402
 from util import folder_lock, load_json  # noqa: E402
 
@@ -128,7 +131,7 @@ def check_plan(plan: dict) -> list[str]:
     from util import same_path
     if not isinstance(plan, dict) or not isinstance(plan.get("slots"), list) or not plan["slots"]:
         return ['the plan needs "slots", a list']
-    wrong, seen = [], []
+    wrong, seen, cfgs = [], [], []
     try:
         end_time(plan, time.time())
     except ValueError as e:
@@ -154,17 +157,22 @@ def check_plan(plan: dict) -> list[str]:
         exe = cfg.get("df_launch")
         if not isinstance(exe, str) or not same_path(Path(exe.replace("\\", "/")).parent if os.name != "nt" else Path(exe).parent, game):
             wrong.append(f"slot {name}: its df_launch ({exe}) is not in {game}")
+        wrong += [f"slot {name}: {w}" for w in night_plan.slot_wrong(cfg, s)]
+        cfgs.append((name, cfg))
         for k, j in enumerate(s["jobs"], 1):
             why = bad_job(plan, s, j)
             if why:
                 wrong.append(f"slot {name}, job {k}: {why}")
-    return wrong
+    return wrong + night_plan.ports(cfgs)
 
 
 def bad_job(plan: dict, s: dict, j) -> str | None:
     if not isinstance(j, dict) or j.get("kind") not in KINDS:
         return f"kind must be one of {', '.join(KINDS)}"
     kind, slot = j["kind"], Path(s["slot_dir"])
+    why = night_plan.job_wrong(slot, j)
+    if why:
+        return why
     if kind in LONG:
         if not (slot / "brain" / "night_long.py").is_file():
             return f"the code in {slot} has no night_long.py: it is older than 0.110"
@@ -228,6 +236,8 @@ def _text(p: Path) -> str:
 
 def long_job(s: dict, j: dict, until: float, save: str) -> dict:
     d = {k: j[k] for k in ("years", "preset", "config", "drill") if j.get(k) is not None}
+    if j.get("days") is not None:
+        d["years"] = j["days"] / night_plan.YEAR_DAYS
     d.update(kind="fort" if j["kind"] == "fort" else "long", slot_dir=str(Path(s["slot_dir"]).resolve()), game_dir=s["game_dir"], until=until)
     if j["kind"] == "drill":
         d["drill"] = j.get("faults") or ["all"]
@@ -803,11 +813,11 @@ class Night:
     def morning(self) -> None:
         f = ROOT / "tools" / "morning.py"
         logs = [x for s in self.slots for r in s.d["rows"] for x in r.get("logs") or [] if Path(x).is_dir()]
-        if not f.is_file() or not logs:
+        if not f.is_file():
             return
         last = sorted(p for p in self.dir.parent.glob("*-night/morning.json") if p.parent != self.dir)
         cmd = [sys.executable, str(f), *dict.fromkeys(logs), "--since", f"{datetime.fromtimestamp(self.started):%Y-%m-%dT%H:%M}",
-               "--out", str(self.dir), *(["--before", str(last[-1])] if last else [])]
+               "--night", str(self.dir), "--out", str(self.dir), *(["--before", str(last[-1])] if last else [])]
         try:
             with (self.dir / "morning-log.txt").open("w", encoding="utf-8") as out:
                 code = subprocess.run(cmd, stdout=out, stderr=out, timeout=1200,
@@ -829,6 +839,8 @@ class Night:
 
 def summary_text(d: dict) -> str:
     rows = d["rows"]
+    names = {(str(s.get("name") or i + 1), k): j.get("name") for i, s in enumerate((d.get("plan") or {}).get("slots") or [])
+             for k, j in enumerate(s.get("jobs") or [], 1) if isinstance(j, dict)}
     years = sum(r.get("years") or 0 for r in rows)
     out = [f"# The night of {d['started']} to {d['ended']} ({d['hours']} h)", "",
            f"{len(rows)} jobs, {years:.1f} game years, {sum(r.get('outcome') == 'broke' for r in rows)} broke, "
@@ -836,7 +848,7 @@ def summary_text(d: dict) -> str:
            "| Slot | Job | Result | Years | Ticks/s | Dead | Why |", "|---|---|---|---|---|---|---|"]
     for r in rows:
         dead = r.get("deaths") if r.get("runs") is None else sum(x.get("deaths") or 0 for x in r["runs"])
-        out.append(f"| {r['slot']} | {r['job']} {r['kind']} | {r.get('outcome')} | {_n(r.get('years'))} | {_n(r.get('ticks_s'))} | {_n(dead)} | "
+        out.append(f"| {r['slot']} | {r['job']} {names.get((r['slot'], r['job'])) or r['kind']} | {r.get('outcome')} | {_n(r.get('years'))} | {_n(r.get('ticks_s'))} | {_n(dead)} | "
                    f"{str(r.get('why') or '').replace('|', '/')} |")
     notes = []
     for r in rows:
@@ -891,7 +903,10 @@ def cmd_check(plan: dict) -> int:
     say(f"The night would end at {datetime.fromtimestamp(until):%a %H:%M}, results under {plan['out']}")
     for s in plan["slots"]:
         for i, j in enumerate(s["jobs"], 1):
-            say(f"  {s.get('name')}: {i}. " + ", ".join(f"{k} {v}" for k, v in j.items()))
+            say(f"  {s.get('name')}: {i}. " + ", ".join(f"{k} {v}" for k, v in j.items() if k != "look"))
+        said = night_plan.length(s["jobs"], (until - time.time()) / 60)
+        if said:
+            say(f"  {s.get('name')}: {said}")
     way = in_the_way(plan, processes(), free_memory_gb())
     for w in way:
         say(f"IN THE WAY: {w}")

@@ -49,6 +49,8 @@ class Pc:
         for f in ("scenario_bench.py", "scenario_long.py", "night_long.py"):
             shutil.copy2(ROOT / "brain" / f, slot / "brain" / f)
         (game / "df.exe").write_text("")
+        (game / "prefs").mkdir()
+        (game / "prefs" / "portable.txt").touch()
         (slot / "config.json").write_text(json.dumps({"df_launch": str(game / "df.exe"), "dfhack_port": 5090}))
         (self.d / "DF-B" / "save" / "region4" / "world.sav").write_bytes(b"x")
         self.p = R.places(self.docs, self.d, self.work)
