@@ -175,5 +175,16 @@ def _():
     assert r["made"] > 0 and "linked" not in r["why"], r
 
 
+@test("a danger between the refuge and a few stragglers: kept for the many who are in; let go when those outside are as many, or the count is unread")
+def _():
+    import test_110_defence_brain as TD
+    way = {"current": {"refuge": True, "levels": [90]}, "dangers": [{"id": 9, "inside": True, "x": 36, "y": 50, "z": 100}],
+           "current_walk": {"z": 90, "civ_exposed": 4}}
+    for inside, kept in ((37, True), (5, True), (4, False), (2, False), (None, False)):
+        ok, out, notes = TD.pick(TD.refuge(inside=inside), way)
+        assert ok is kept and not out and notes, (inside, ok, notes)
+    assert TD.pick(TD.refuge(inside=37, meals=0), way)[0] is False, "nothing to eat: let go all the same"
+
+
 if __name__ == "__main__":
     finish()
