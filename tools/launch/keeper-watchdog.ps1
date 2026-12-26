@@ -25,8 +25,9 @@
 #   - the hourly status (watch_tests.py --status-once) when
 #     results\status\status-latest.txt is older than 55 minutes, so the status
 #     doesn't die with the keepers' window
-# One line per action in DF-AI\logs\watchdog.log. Nothing here stops a keeper;
-# an overseer whose keeper is gone is ended before the new start.
+# One line per action in DF-AI\logs\watchdog.log. Nothing here stops a keeper that
+# works, or any game; an overseer whose keeper is gone is ended before the new start.
+# (0.118) A fort no preset file names goes on with the preset its dead keeper had.
 #   -DryRun  says what it would do (in the log and on screen), starts nothing
 
 param([switch]$DryRun)
@@ -142,7 +143,8 @@ try {
             }
             if ((Get-Item -LiteralPath $hung).LastWriteTime -gt (Get-Date).AddMinutes(-4)) { continue }
             # none of its own processes: a bench or a night's run holds its folder beside an old marker
-            if (-not @(Get-KeeperProcesses $f).Count) { continue }
+            # (0.118) nor another one than the marker's (an older version's keeper, which renews no marker)
+            if (-not (Test-MarkerIs $f @(Get-KeeperProcesses $f))) { continue }
             if ($DryRun) { Write-WatchLog "$($f.L): its keeper hangs: would end and start it"; continue }
             Remove-Item -LiteralPath $hung -Force -ErrorAction SilentlyContinue
             $end = Stop-KeeperTree $f
@@ -197,7 +199,8 @@ try {
     $latest = if (Test-Path $StatusLatest) { (Get-Item $StatusLatest).LastWriteTime } else { [datetime]::MinValue }
     $asked = if (Test-Path $StatusAsked) { (Get-Item $StatusAsked).LastWriteTime } else { [datetime]::MinValue }
     # asked at most once in 55 minutes (a status that fails to write isn't asked for every 5)
-    if ($latest -lt $old -and $asked -lt $old) {
+    # (0.118) no test runner on this PC (it is not in the project): no such status, and no word of it every 5 minutes
+    if ((Test-Path -LiteralPath $Runner) -and $latest -lt $old -and $asked -lt $old) {
         $age = if ($latest -eq [datetime]::MinValue) { 'none yet' } else { "$([int]((Get-Date) - $latest).TotalMinutes) min old" }
         if ($DryRun) { Write-WatchLog "hourly status: last ${age}: would write it" }
         elseif (Start-StatusOnce) {

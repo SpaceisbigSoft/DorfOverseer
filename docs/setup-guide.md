@@ -4,7 +4,7 @@ How to set the AI Overseer up on a Windows PC that has never seen it: one fort f
 Budget about 30 minutes for the first fort, and a little more if you have never founded one.
 
 **At any point, `python brain\setup_check.py` says in plain words what is still missing, in the order to do it.** Run it
-after each step here. It changes nothing (with `--write` it does steps 2 and 3 for you).
+after each step here. It changes nothing (with `--write` it does step 3 for you).
 
 This is for your own use only. The strategist's Claude sign-in must not be shared in a program given to others.
 
@@ -146,6 +146,20 @@ Merchant city, Hermit hold, Deep mine or Garden fort. It can also apply a
 preset you saved with Shift-S. Leave `--preset` out to keep the window's
 sliders. Add `--ai` only if tokens may be spent.
 
+**So that nobody has to be there** (worth it with one fort too): copy all files of `tools\launch` to the folder that holds `DF-AI`
+(`Documents`) and double-click `Install watchdog.bat` there, once. Every five minutes Windows then looks whether a keeper died, and
+starts it as it ran (its preset too, never `--ai`). A keeper you stopped stays stopped, and no game is ever closed by it. To take it
+out: `& ".\Install watchdog.bat" -Remove` in that folder. How long a fort is away:
+
+| What died | Back in play after about |
+| --- | --- |
+| the overseer | a minute |
+| the game, others running | 4 minutes |
+| the only game on the PC | 8 minutes: for 5 of them the keeper waits, in case Windows is shutting down |
+| the keeper | 5 minutes, with the watchdog |
+
+(Calculated from the keeper's own waits and a fort's measured 2 minutes from start to first cycle.)
+
 Only one keeper runs per folder (`logs\keeper.lock`). A hand-run
 `overseer.py --autopilot` refuses while a keeper runs there.
 
@@ -179,10 +193,10 @@ For each copy (B to F):
 6. Copy the same embark save into every game's save folder, if the forts are to start from one embark.
 
 **The starters** are in `tools\launch`. Copy all its files to the folder that holds `DF-AI`, `DF-AI-B` ... (they look beside
-themselves). `Start keepers.bat` runs the keepers in one window; `Start keeper B.bat` runs one. Which forts: one line with
-their letters in `DF-AI\logs\forts-on.txt`, e.g. `A B` (no such file: all six), the most
+themselves; the ones about a night, a rehearsal or probes are for testing and need the whole project beside them). `Start keepers.bat` runs the keepers in one window; `Start keeper B.bat` runs one. Which forts: one line with
+their letters in `DF-AI\logs\forts-on.txt`, e.g. `A B` (no such file: all that are set up), the most
 important first: with too little memory the last ones are not started. Which preset: `DF-AI\logs\fort-presets.txt`, a line
-a fort (`B = Monastery`); without it all get War-hold. `Install watchdog.bat`, once: a keeper that died, or a PC that restarted
+a fort (`B = Monastery`); without it `Start keepers.bat` and `Start keeper B.bat` give War-hold, so name yours there first. `Install watchdog.bat`, once: a keeper that died, or a PC that restarted
 and is signed in again, is started again by itself.
 
 With `--revive`, a keeper starts its own game about 15 seconds after it

@@ -28,6 +28,8 @@ BACK_S = 600
 GAP_S = 300                      # played between two faults
 REFUSE_S = 60
 FRESH_S = 180                    # the last cycle no older than this when the gap is over
+UNREAD_MAX = 60                  # looks in a row
+TEAR_S = 20                      # the killed game's hold on its save, or a scanner's, is over within this
 SHUT = "the AI's gates are shut"
 
 
@@ -42,12 +44,24 @@ class Drill:
         self.rows: list[dict] = [{"fault": f, "outcome": "void", "why": "no such fault"} for f in self.bad]
         self.now: dict | None = None
         self.calm_since = None
+        self.unread = 0
 
     @property
     def finished(self) -> bool:
         return not self.todo and self.now is None
 
     def tick(self) -> None:
+        """(0.118) A file just being written can't be read on Windows for a moment: looked at again at the next look, as
+        night_long.play does with its own; until then one such moment ended the whole run."""
+        try:
+            self.step()
+            self.unread = 0
+        except OSError:
+            self.unread += 1
+            if self.unread > UNREAD_MAX:
+                raise
+
+    def step(self) -> None:
         t = self.clock()
         if self.now is None:
             if not self.todo:
@@ -121,7 +135,7 @@ class Drill:
                     try:
                         code = p.wait(REFUSE_S)
                     except subprocess.TimeoutExpired:
-                        p.kill()
+                        night_guard.kill(p.pid, tree=True)       # (what it started too: an overseer of its own would play on)
                         p.wait(30)
                         code = None
                 if code != 1:
@@ -172,7 +186,16 @@ def tear(sav: Path) -> None:
     """The end of a world.sav zeroed, its size kept: what a power cut leaves (brain/save_check.py)."""
     size = sav.stat().st_size
     n = min(size, max(2 << 20, size // 2))
-    with sav.open("r+b") as f:
+    end = time.monotonic() + TEAR_S
+    while True:                              # (Windows: still held for a moment after the kill)
+        try:
+            f = sav.open("r+b")
+            break
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.5)
+    with f:
         f.seek(size - n)
         left = n
         while left:

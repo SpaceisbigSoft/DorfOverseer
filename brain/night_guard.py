@@ -159,6 +159,12 @@ def pid_alive(pid) -> bool:
         return False
 
 
+# (0.118) before a PowerShell question whose answer holds a path: its own code page is not Python's, so a folder like
+# "Jose" with its accent came back as another one: the own game "not running", an old overseer "not ours"
+PS_UTF8 = "try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }; "
+PS_READ = {"capture_output": True, "text": True, "encoding": "utf-8", "errors": "replace", "timeout": 30}
+
+
 def command_line(pid: int, run=subprocess.run) -> str | None:
     """The process's command line, or None (gone, or it can't be told)."""
     if os.name != "nt":
@@ -168,8 +174,7 @@ def command_line(pid: int, run=subprocess.run) -> str | None:
             return None
     try:
         r = run(["powershell", "-NoProfile", "-Command",
-                 f"(Get-CimInstance Win32_Process -Filter 'ProcessId = {int(pid)}').CommandLine"],
-                capture_output=True, text=True, timeout=30)
+                 PS_UTF8 + f"(Get-CimInstance Win32_Process -Filter 'ProcessId = {int(pid)}').CommandLine"], **PS_READ)
         return (r.stdout or "").strip() or None
     except (OSError, subprocess.SubprocessError):
         return None

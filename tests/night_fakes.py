@@ -175,7 +175,7 @@ SHORT = {"keeper.py": [(r"seconds: float = 5\)", "seconds: float = 0.2)"), (r"^B
          "revive.py": [(r"^PROBE_EVERY_S = 60", "PROBE_EVERY_S = 0.4"), (r"^DOWN_S = 60", "DOWN_S = 0.5"), (r"^START_PROBE_S = 15", "START_PROBE_S = 0.3"),
                        (r"^START_DOWN_S = 15", "START_DOWN_S = 0.3"), (r"^START_BUSY_S = 120", "START_BUSY_S = 1"), (r"^TITLE_S = 120", "TITLE_S = 0.5"),
                        (r"^TITLE_OWN_S = 15", "TITLE_OWN_S = 0.3"), (r"^LAUNCH_EVERY_S = 120", "LAUNCH_EVERY_S = 2"), (r"^LOADS_PER_HOUR = 3", "LOADS_PER_HOUR = 99")],
-         "session_end.py": [(r'_cfg\("g9_all_closed_hold_s", 600\.0\)', "0.0")],
+         "session_end.py": [(r'_cfg\("g9_all_closed_hold_s", 300\.0\)', "0.0")],
          "fresh_start.py": [(r"^SAVE_STABLE_S = 30", "SAVE_STABLE_S = 0.5"), (r"^        sleep\(5\)", "        sleep(0.2)")],
          "night_long.py": [(r"^POLL_S = 5\.0", "POLL_S = 0.2"), (r"^SAVE_AGAIN_S = 60", "SAVE_AGAIN_S = 1"), (r"^SAVE_S = 600", "SAVE_S = 6")],
          "night_drill.py": [(r"^GAP_S = 300", "GAP_S = 1"), (r"^BACK_S = 600", "BACK_S = 25")],

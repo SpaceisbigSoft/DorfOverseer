@@ -205,7 +205,8 @@ So the second long game, 120 days: B with preset Monastery (guests, grandeur, vo
 | (0.118, 9.5) `cartline_on` (on trial): a tunnel of ramps up through rock, a cart guided through it | `long`, a year, with `--switches-on cartline_on`, on a grown fort with 30 loose stones 8 levels below the masons (B in game 8, once its refuge was dug: 38, eight below, on the first days of autumn 257; a Deep mine had 63, 16 below, after a year, but 16 dwarves of the 60 wanted); look `cartline`, `cartline_moved` | `cart_watch.stage` runs, `moved` rising; `cartline_moved` at 100. Stuck at `dig` with `left` unchanged: the miners do not climb the ramps they dig |
 | (0.118, 8.5) Glass and obsidian: no map played has sand (`supplies.sand_layers` empty in every report) or a boulder of obsidian | a fort founded on sand; look `glass`. First read `supplies.sand_elsewhere` of the forts there are: sand in another biome of their map | a sand zone, `sand_bags`, then `green_glass` made |
 | 1.3, 1.5 on Windows: the queue's start, end, a real save, taskkill | "Rehearse the night.bat" |
-| The watchdog's own starts | only once it is installed |
+| The watchdog's own starts (0.118: as the dead keeper ran, at normal priority) | only once it is installed: end one fort's `python.exe` that runs `keeper.py` in the Task Manager; `DF-AI\logs\watchdog.log` says "started again" within 5 minutes, and that fort's `unattended.log` names its old preset |
+| (0.118) The only game of a PC, killed: back within 10 minutes (held 300 s, was 600: no drill could pass before) | a `drill` job with `["all"]` (docs/night-queue.md), its five `back_s`; `game` and `torn_save` should read 400 to 550 |
 
 ## One fault as a scene: `shut_out`
 
