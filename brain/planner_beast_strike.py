@@ -85,13 +85,16 @@ def _margin(c: dict) -> int | None:
 def _short_levels(plan: dict, cfg: dict, civs: int, ban: set) -> dict | None:
     gap = int(cfg.get("shelter_pick_margin", 5))
     ok = [(_margin(c), c) for c in _l(plan.get("candidates")) if isinstance(c, dict) and _int(c.get("z")) is not None and c["z"] not in ban]
-    ok = sorted(((m, c) for m, c in ok if m is not None and m >= gap), key=lambda x: (-x[0], -(_int(x[1].get("tiles")) or 0)))
+    # (a barracks' level last: the squads wait out of the breath there, and never on the civilians' own level)
+    bars = {b.get("z") for b in _l(plan.get("barracks")) if isinstance(b, dict) and b.get("walkable")}
+    ok = sorted(((m, c) for m, c in ok if m is not None and m >= gap),
+                key=lambda x: (x[1]["z"] in bars, -x[0], -(_int(x[1].get("tiles")) or 0)))
     for m, main in ok:
         got, room = [main["z"]], _int(main.get("tiles")) or 0
         for _m, c in sorted(ok, key=lambda x: abs(x[1]["z"] - main["z"])):
             if room >= civs or len(got) >= int(cfg.get("shelter_pick_max_levels", 3)):
                 break
-            if c is not main and abs(c["z"] - main["z"]) <= 2:
+            if c is not main and abs(c["z"] - main["z"]) <= 2 and (c["z"] not in bars or main["z"] in bars):
                 got.append(c["z"])
                 room += _int(c.get("tiles")) or 0
         if room >= civs:

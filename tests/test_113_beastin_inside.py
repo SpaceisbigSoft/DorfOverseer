@@ -71,6 +71,8 @@ def _():
     assert [x.action.get("levels") for x in p] == [[168]] and p[0].rule == "shelter_flee", (p, n)
     p, n = civs(fort(), beast_short_shelter_on=False)
     assert not p and "stay where they are" in n[-1], (p, n)                 # 0.112's word to them
+    p, _n = civs(fort(levels=[level(168, 900, 150, 80), level(173, 300, 110, 60)]))
+    assert p[0].action["levels"] == [173], p                                 # not the barracks' level, where the squads wait, while there is another
 
 
 @test("nobody is sent past it, into a level too small, or to one it reaches first")

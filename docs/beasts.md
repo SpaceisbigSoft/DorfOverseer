@@ -48,3 +48,46 @@ A stair in open ground 12-24 tiles from a way in, four levels down to a dead end
 - The journal's `ambush` lines: `state` going `building`, `ready`, `armed`, `fired`, `resting`.
 - `fired.result` = `killed`, with `cause` (`CAVEIN` expected; without it the bench calls the run void), `fell_ticks` (pull to fall) and `killed_ticks`. `missed`: it fell and the beast lived. `no fall`: the lever did nothing.
 - The run's reason "never went into the pit": the table does not draw it in 53.17. Then the bait has to change, for the bait room too.
+
+## One comes up into the fort (0.113)
+
+A forgotten beast whose breath, dust or webs bar melee, on the fort's own ground. `brain/planner_beast_strike.py`; the sum is `tools/beast_inside_sim.py`.
+
+Marks: [B] seen in fort B, 28 Slate 258 (33 of 99 dead). [Nov] the 38 bursts of 28-29 November (`Work/fb-round/forensics.md`). [raws], [wiki] as above. [unproven] nobody has seen it.
+
+| Means | Does it help? | Mark |
+|---|---|---|
+| The civilians on a far level | Yes: it goes for the nearest dwarf, from one to the next | [Nov]; that a burrow holds them in time: [unproven] |
+| Doors, hatches | Hardly: every forgotten beast breaks them. A locked one shuts our own in, so none is locked for this | [raws], [Nov] |
+| A drawbridge raised, a wall | Holds it, walker or flier, if every other way is shut too. It must be up before the beast is on it; a bridge under a beast of 1,200,000 or more doesn't move (Smoxspu: 1,150,000) | [wiki] |
+| A flier | No pit and no gap stops it; stairs and wells serve it as well as a corridor | [raws], [Nov] |
+| Cage, weapon and stone traps | Nothing: all some 214 of a world avoid traps. Good for giants, ettins, cyclopes, hydras, dragons | [raws] |
+| A cage trap under a web | Takes one that spins no webs; the fort has no webs to lay | [wiki, unproven] |
+| Crossbows from behind fortifications or over a drop | The wiki advises them. Dust may pass the slits; B's ten had 52 against 346. From the open: never | [wiki]; the slits [unproven] |
+| Water | Nothing: they breathe it | [raws] |
+| A falling slab | Kills by the wiki, but has to be there before (`ambush_on`, `drop_on`) | [wiki, unproven] |
+| Cleaning the dust off | Too late for who was touched: five were cleaned, and 28 bled to death some 300-500 ticks after the touch. It spares the next: nobody fell sick after the last clean | [B] |
+| A doctor | None in time | [B] |
+| Melee | Kills it: one good blow ends nearly every burst, by whoever stands there. The cost is what differs | [B], [Nov] |
+
+**How to fight it.** The sum draws at random what is not known and keeps only the draws that give B's stair back (some 450 of 2,500). B's 99 dwarves, 51 of them soldiers, ten days, all squads taken as equally good:
+
+| Answer | Dead, mean | Median | One time in ten | Civilians among them | Beast dead |
+|---|---|---|---|---|---|
+| 0.112: squads far off, no word to the civilians | 19.8 | 12 | 53 | 6.9 | 94% |
+| the civilians away, nobody sent | 16.9 | 10 | 46 | 2.5 | 94% |
+| all in the stair (0.111) | 28.7 | 28 | 51 | 0.0 | 71% |
+| everybody at once, in a hall | 27.6 | 27 | 54 | 2.6 | 79% |
+| five at a time | 15.6 | 10 | 44 | 1.6 | 94% |
+| ten at a time | 15.2 | 10 | 43 | 0.8 | 94% |
+| twenty at a time | 20.9 | 17 | 51 | 0.5 | 88% |
+
+- Everybody at once is no better than the stair was: eight can strike at a time, and the cloud touches all who crowd round.
+- One full squad at a time, the next when half of it is down, loses about half of that. With 15 soldiers the gain is smaller, and one time in three the beast outlives them.
+- It rests on ONE fight. In every set tried one squad at a time lost less than all at once; the numbers themselves are no forecast.
+- Left alone for three days (0.112) it costs about as much as the squads do, for it is mostly met by soldiers then too. Left alone for longer, more. So: a day's wait when nobody is hurt and the civilians are away, else the squads.
+
+**What is built**
+- `beast_short_shelter_on`, ON: no level holds the civilians for a siege, so the farthest one they reach before the beast, two days at most, by a burrow. Nobody is sent past it. A barracks' level is taken last.
+- `beast_waves_on`, OFF: the squads one at a time, the best armed first; not on a stair while it can wait; never the crossbows. OFF for it spends soldiers and no game has shown it. The bench's `beast_inside` is its test.
+- One whose breath is fire goes by `planner_firebreath`, titans by the squads' own rules: neither is changed.

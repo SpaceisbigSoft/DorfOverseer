@@ -523,16 +523,64 @@ local function creature(id)
     end
 end
 
+-- (0.113) A room of the fort's own, open on all sides, the farthest such tile from any dwarf up to INSIDE_FAR: where a
+-- beast that came in is set down.
+INSIDE_FAR = 40
+local function inside_spot()
+    local g = interior_group()
+    if not g or g <= 0 then return nil, 'the fort\'s inside could not be read' end
+    local people = dfhack.units.getCitizens(true)
+    local seen, best, far = {}, nil, -1
+    local function open(x, y, z)
+        for dx = -1, 1 do
+            for dy = -1, 1 do
+                local p = {x = x + dx, y = y + dy, z = z}
+                if group(p) ~= g then return false end
+            end
+        end
+        local fl = dfhack.maps.getTileFlags(x, y, z)
+        return fl and not fl.outside and not fl.hidden and not fl.feature_local and not fl.feature_global
+    end
+    for _, c in ipairs(people) do
+        for dx = -30, 30, 5 do
+            for dy = -30, 30, 5 do
+                local x, y, z = c.pos.x + dx, c.pos.y + dy, c.pos.z
+                local k = x .. ',' .. y .. ',' .. z
+                if not seen[k] then
+                    seen[k] = true
+                    if try(open, x, y, z) and reqscript('ai-spawn').standable(x, y, z) then
+                        local d
+                        for _, u in ipairs(people) do
+                            local n = math.max(math.abs(u.pos.x - x), math.abs(u.pos.y - y)) + 3 * math.abs(u.pos.z - z)
+                            if not d or n < d then d = n end
+                        end
+                        if d and d > far then best, far = {x = x, y = y, z = z}, d end
+                        if far >= INSIDE_FAR then return best end
+                    end
+                end
+            end
+        end
+    end
+    if not best then return nil, 'no open room of the fort\'s to set it down in' end
+    return best
+end
+
+-- (0.113) its breath kills, by the raws as the brain reads them
+local function deadly(r)
+    return try(function() return reqscript('ai-threat-facts').raw_facts(r.index, 0).breath_fx end) == 'kill'
+end
+
 local function beast_cavern(a, dry)
     local BI = reqscript('ai-beast-invite')
-    local g = danger_about(true)
+    local g = danger_about(not a.inside)            -- (inside: one unseen in a cavern is another matter)
     if g then return reject('a great danger is already about (' .. plain_name(g) .. ')') end
     local race
     for _, r in ipairs(BI.beast_races()) do
-        if a.race == nil and (a.flier == nil or a.flier == r.flier) and (not a.quiet or reqscript('ai-scenario-hurry').quiet(r)) or a.race == r.id then race = r break end
+        if a.race == nil and (a.flier == nil or a.flier == r.flier) and (not a.quiet or reqscript('ai-scenario-hurry').quiet(r)) and (not a.deadly or deadly(r)) or a.race == r.id then race = r break end
     end
     if not race then return reject('no such FORGOTTEN_BEAST in this world\'s raws') end
-    local pos, why = BI.spot(reqscript('ai-spawn').standable)
+    local pos, why
+    if a.inside then pos, why = inside_spot() else pos, why = BI.spot(reqscript('ai-spawn').standable) end
     if not pos then return reject(why) end
     if dry then return {ok = true, dry_run = true, race = race.id, spot = pos, flier = race.flier} end
     return put_beast(race.id, pos, {flier = race.flier})
