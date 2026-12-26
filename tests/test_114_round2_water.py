@@ -451,6 +451,7 @@ def _():
         e.dfhack = {timeout = function() return 1 end}
         e.watch_once = function() return {wells = 0, changed = e.N == 0} end
         e.feet = function() return false end
+        e.far_runs = function() return false end
         e.builder = function() return {watch_projects = function() return {} end,
             watch_projects_save = function(st) e.N = e.N + 1; st.unsaved = not e.OK or nil end} end
         assert(load(src, 'tick', 't', e))()
