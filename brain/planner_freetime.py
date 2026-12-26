@@ -66,9 +66,28 @@ def others(s: dict) -> tuple[int, int]:
     return _num(t.get("n")) or 0, _num(t.get("met")) or 0
 
 
+def matched(s: dict) -> tuple[float, float, float] | None:
+    """(0.116) (judged, met with free days, met without) need by need, as many of the one as of the other: the days go to who
+    misses prayer first, so the untouched miss other things. None: no need by itself is told."""
+    v = _d(s.get("freetime"))
+    a, b = (_d(_d(v.get(k)).get("need")) for k in ("tally", "others"))
+    if not a or not b:
+        return None
+    n = met = omet = 0.0
+    for k in a:
+        x, y = _num(_d(a[k]).get("n")) or 0, _num(_d(b.get(k)).get("n")) or 0
+        if x > 0 and y > 0:
+            w = min(x, y)
+            n, met, omet = n + w, met + w * (_num(a[k].get("met")) or 0) / x, omet + w * (_num(b[k].get("met")) or 0) / y
+    return n, met, omet
+
+
 def worth_it(s: dict, cfg: dict) -> bool:
     from planner_friends import beats
-    return beats(*verdict(s), *others(s), int(cfg["freetime_judged"]), float(cfg["freetime_worth"]))
+    judged, worth, like = int(cfg["freetime_judged"]), float(cfg["freetime_worth"]), matched(s)
+    if like is None:
+        return beats(*verdict(s), *others(s), judged, worth)
+    return beats(*verdict(s), 0, 0, judged, worth) and (verdict(s)[0] < judged or like[0] < judged or 2 * like[1] >= 3 * like[2])
 
 
 def lacking(s: dict) -> tuple[str, int]:

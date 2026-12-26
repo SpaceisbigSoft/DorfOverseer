@@ -154,8 +154,13 @@ def captain(s: dict, memory, cfg: dict, proposals: list) -> None:
     if have is None or have - going < floor:
         return
     join = max(0, floor + 2 - (have - going))
-    if join and going:
-        return
+    if join:
+        # ...if the workers can spare them, by the floor of the fort's type: they go again at once, but the game may keep one
+        from planner_military_squads import civilian_cap
+        drafting = any(_d(p.action).get("type") in ("squad_fill", "make_squad") for p in proposals)
+        cap = civilian_cap(s, cfg)
+        if going or drafting or cap is None or have + join > cap:
+            return
     rows = captains(s, memory, cfg, now)
     # whoever could not be relieved lately comes after the others: one without a deputy keeps nobody else waiting
     tried = book["tried"] = {str(x["id"]): t for x in rows if (t := _num(_d(book.get("tried")).get(str(x["id"])))) is not None and t <= now}

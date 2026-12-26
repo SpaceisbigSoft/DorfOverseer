@@ -24,6 +24,7 @@ WANTS = {PrayOrMeditate = true, MakeMerry = true, TakeItEasy = true, Socialize =
 KEEP = {DIAGNOSE = true, SURGERY = true, BONE_SETTING = true, SUTURING = true, DRESSING_WOUNDS = true,
         FEED_WATER_CIVILIANS = true, RECOVER_WOUNDED = true, HAUL_BODY = true}
 AGAIN_DAYS, SHORT_DAYS = 28, 3       -- not asked again so soon; after a leave cut short
+TERM_DAYS = 336                      -- (0.116) both tallies count from zero each year: a verdict that ended the days ended the count too
 STALE_DAYS = 7                       -- no word from the brain for so long: all back to work
 MOST, LONGEST = 20, 14
 
@@ -211,7 +212,12 @@ function ensure()
     if not halted and LOOKED and now >= LOOKED and now - LOOKED < 100 then return end
     LOOKED = now
     local d = state()
-    guard_saved(d, now, halted and 'halted' or stale(d, now) and 'nobody asks' or nil)
+    local anew, from = false, tonumber(d.from)
+    if (d.tally.n or d.others.n) and (not from or now < from or now - from >= TERM_DAYS * DAY) then
+        if from then d.tally, d.others = {}, {} end
+        d.from, anew = now, true
+    end
+    guard_saved(d, now, halted and 'halted' or stale(d, now) and 'nobody asks' or nil, anew)
 end
 
 function free_days(a)
@@ -269,6 +275,7 @@ function free_days(a)
         if not a.dry_run then
             d.list[tostring(r.u.id)] = {since = now, squad = r.u.military.squad_id, bad = names_of(r.bad), off = {}}
             d.watch[tostring(r.u.id)] = nil
+            pcall(function() reqscript('ai-feat-friends').unwatch(tostring(r.u.id)) end)      -- (0.116) nor `left at his work` in the friends' count
         end
     end
     for _, r in ipairs(a.dry_run and {} or rows) do

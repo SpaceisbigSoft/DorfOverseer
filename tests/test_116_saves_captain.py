@@ -57,7 +57,7 @@ def world(men):
     return rt
 
 
-GO = " local r = ENV.captain_relief({unit_id = 1, skill = 5}) return r.ok, UNITS[1].military.squad_id, SQ.positions[0].occupant, ARMY(), LEAST, ASKED"
+GO = " local r = ENV.captain_relief({unit_id = 1, skill = 5, stand_in = 5 - ARMY()}) return r.ok, UNITS[1].military.squad_id, SQ.positions[0].occupant, ARMY(), LEAST, ASKED"
 
 
 @test("four soldiers: one civilian joins, the captain goes home, four stand after it and never under three; three soldiers: the same with two")
@@ -72,9 +72,14 @@ def _():
         got = world(4).execute(how + GO)
         assert got[:4] == (False, 7, 101, 4) and got[4] >= 3, (how, got)
     for men in (3, 4):
-        dry = world(men).execute("local r = ENV.captain_relief({unit_id = 1, dry_run = true}) return r.ok, r.stand_in, ARMY()")
+        dry = world(men).execute("local r = ENV.captain_relief({unit_id = 1, stand_in = 5 - ARMY(), dry_run = true}) return r.ok, r.stand_in, ARMY()")
         assert dry == (True, 5 - men, men), dry
-    assert world(4).execute("CIVIL = {} local r = ENV.captain_relief({unit_id = 1, dry_run = true}) return r.ok, r.waiting") == (False, True)
+    assert world(4).execute("CIVIL = {} local r = ENV.captain_relief({unit_id = 1, stand_in = 5 - ARMY(), dry_run = true}) return r.ok, r.waiting") == (False, True)
+
+
+from planner_core import PLANNER_CONFIG  # noqa: E402
+
+CFG = {**PLANNER_CONFIG, **FR["CFG"]}
 
 
 @test("the planner asks for him in a guard of three or four too, with who joins; not under three, nor while others leave")
@@ -83,12 +88,12 @@ def _():
     for men, join in ((2, None), (3, 2), (4, 1), (5, 0), (40, 0)):
         s, m, p = FR["report"](), FR["Mem"](), []
         s["needs"]["stressed"] = [{"id": 5, "stress": "miserable", "squad": True, "leader": True, "stress_now": 6}]
-        s["military"]["soldiers"] = men
-        FR["F"].captain(s, m, FR["CFG"], p)
+        s["military"]["soldiers"], s["dwarves"]["adults"] = men, 100
+        FR["F"].captain(s, m, CFG, p)
         assert [x.action.get("stand_in", 0) for x in p] == ([] if join is None else [join]), (men, p)
         if men == 4:
             p = [Proposal("stress_danger", {"type": "stress_release", "unit_id": 9}, "r", 2)]
-            FR["F"].captain(s, FR["Mem"](), FR["CFG"], p)
+            FR["F"].captain(s, FR["Mem"](), CFG, p)
             assert len(p) == 1, p
 
 
