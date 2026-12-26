@@ -9,15 +9,19 @@
 --     a stair all the way (a rescue stair's) and one that walks. Both break buildings by the raws, and breathe and
 --     web nothing where the world has such a one. There is no other way out: whoever wants up comes by the cover.
 --     After HOLD ticks a hatch that still holds is unlocked, once: a beast that does not come up then either never wanted
---     to, and nothing was shown (a grate and bars have no lock; they get no such check).
+--     to, and nothing was shown.
+--     (0.118) Then, a day later (a grate and bars, which have no lock: at once), the cover is opened, as a lever would: game 8's
+--     flier stood under the locked hatch for four days without the scene's doing and did not lift it unlocked, and whether it
+--     wanted up was not known. Up through the open shaft it comes, or it never wanted to.
 -- The record (ai-scenario-scenes facts(), looked at every BEAT ticks): {cover, foot, race, flier, x, y, z, near (tiles, the
 --   nearest), under (ticks right below it while it was shut), loose (ticks it was found not locked), aimed_at (DF's own destroy_target names it), broken_at, by = 'beast' | 'ours' |
---   'unknown', beast (where it was then), passed_at (up, the cover still there), relocked, put (times the scene set it right below the cover), by_itself (under, before that), control_at, gone_at (the beast)}
+--   'unknown', beast (where it was then), passed_at (up, the cover still there), relocked, put (times the scene set it right below the cover), by_itself (under, before that), control_at, opened_at (0.118), gone_at (the beast)}
 --@ module = true
 
 BEAT = 5
 SHAFT, HALF = 4, 2             -- levels of the shaft; the chamber's half width
 HOLD = 4 * 1200
+OPEN_AFTER, OPEN_AGAIN = 1200, 200       -- (0.118) ticks: unlocked and not come up; between two askings of the game to open it
 UNDER_FROM, UNDER_WANT, UNDER_EACH = 1200, 1200, 50     -- ticks: left to itself; wanted right below the cover; between two settings there
 FAR = 6                        -- no dwarf so near the tile when it is opened
 REACH, LOOKS = 24, 6000        -- tiles from a dwarf looked at; places at most
@@ -106,6 +110,17 @@ function GAME.lock(id, cover, on)
     end
     if on == false then return b.door_flags.forbidden == true end        -- (let go: is it locked all the same?)
     return b.door_flags.forbidden == true and b.door_flags.closed == true
+end
+-- (0.118) opened as a lever does it (df-structures 53.17-r1: every building's setTriggerState, 0 = open; DF moves it over the next
+-- ticks). ask: ask the game; else only read. A hatch that did not move has its flag set. -> true: it reads open
+function GAME.open(id, cover, ask, last)
+    local b = df.building.find(id)
+    if ask then b:setTriggerState(0) end
+    if cover == 'hatch' then
+        if last and b.door_flags.closed then reqscript('ai-util').shut_door(b, false) end
+        return b.door_flags.closed == false
+    end
+    return b.gate_flags.closed == false
 end
 -- somebody of ours is to take it down
 function GAME.ours(id)
@@ -252,7 +267,21 @@ function look(run, s)
     if not at then s.gone_at = s.gone_at or t return end
     run.last = at
     if at.z >= s.z then s.passed_at, s.beast = t, {x = at.x, y = at.y, z = at.z} return end
-    if s.cover ~= 'hatch' then return end
+    if s.cover ~= 'hatch' or s.control_at then
+        local since = s.cover == 'hatch' and s.control_at + OPEN_AFTER or run.start + HOLD
+        if t >= since and not s.opened_at then
+            local ask = not run.asked_at or t - run.asked_at >= OPEN_AGAIN
+            if ask then run.asked_at = t; run.asks = (run.asks or 0) + 1 end
+            if try(GAME.open, run.cover_id, s.cover, ask, ask and run.asks > 2) == true then
+                s.opened_at, s.control_at = t, s.control_at or t
+                GAME.put(id, {x = s.x, y = s.y, z = s.z - 1})
+            end
+        elseif s.opened_at and t - run.asked_at >= OPEN_AGAIN and try(GAME.open, run.cover_id, s.cover) == false then
+            run.asked_at = t                                    -- (shut again behind somebody: a shaft that stands open is what is asked)
+            try(GAME.open, run.cover_id, s.cover, true, true)
+        end
+        return
+    end
     if not s.control_at then
         if t - run.start >= HOLD then
             if GAME.lock(run.cover_id, s.cover, false) ~= false then return end     -- (locked still: tried again at the next look)

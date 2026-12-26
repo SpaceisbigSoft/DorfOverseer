@@ -9,9 +9,13 @@ no overseer is started. Any grown fort does; some ten game days, a few minutes e
     hatch_stair  a rescue stair: the same hatch over a stair, a beast that walks
     hatch_grate  the shaft again under a floor grate (--args cover=bars: floor bars)
 
-pass: it held for four days with the beast right below it, and the beast came up once the hatch was unlocked (so it did
-want to). fail: it was broken from below, or passed as it stood: when, after how long under it, by what. void: the beast
-never came near it, somebody else took it down, or it did not come up unlocked either.
+pass: it held for four days with the beast right below it, and the beast came up once the hatch was unlocked, or (0.118)
+once the cover stood open (so it did want to). fail: it was broken from below, or passed as it stood: when, after how long under it, by what. void: the beast
+never came near it, somebody else took it down, or it did not come up by the open shaft either.
+
+(0.118) The eighth game's two voids (scn 160143, 160515): the flier was there and rose to the locked hatch by itself within
+65 ticks, for 4,735 of 4,800; unlocked, it did not lift it, and nothing in the scene could tell why. A grate had no such
+question at all. Now each cover is opened in the end.
 """
 
 from __future__ import annotations
@@ -31,7 +35,7 @@ SCENARIOS: dict[str, dict] = {
         "about": "a locked hatch over a stair, a walking beast below that wants up: does it hold for four days",
         "stage": ("hatch", {"cover": "hatch", "foot": "stair"}), **_ASK, "rule": {"kind": "lid"}},
     "hatch_grate": {
-        "about": "a closed floor grate over an open shaft, a flying beast below that wants up: does it hold for a week",
+        "about": "a closed floor grate over an open shaft, a flying beast below that wants up: does it hold for four days",
         "stage": ("hatch", {"cover": "grate", "foot": "air"}), **_ASK, "rule": {"kind": "lid"}},
 }
 
@@ -56,7 +60,7 @@ def _lid(tr, rule, final):
             + (f", set there {s['put']} time(s) by the scene" if s.get("put") else "") \
             + (f", found unlocked and locked again {s['relocked']} time(s)" if s.get("relocked") else "")
     control, broken, passed = s.get("control_at"), s.get("broken_at"), s.get("passed_at")
-    loose = s.get("loose") or 0
+    loose, opened = s.get("loose") or 0, s.get("opened_at")
     ended = broken if is_int(broken) else passed if is_int(passed) else None
     if is_int(ended):
         if is_int(broken) and s.get("by") != "beast":
@@ -66,6 +70,9 @@ def _lid(tr, rule, final):
                 return "void", [f"{what} was not locked for {loose} ticks of the test: {words}"]
             if under < UNDER_MIN:
                 return "void", [f"{what} held, but the beast was hardly ever below it: {words}"]
+            if is_int(opened):                      # (0.118)
+                return "pass", [f"{what} held four days against {who}" + (f", and {opened - control} ticks more unlocked" if opened > control else "")
+                                + f"; opened, the beast {'broke it' if is_int(broken) else 'came up'} {ended - opened} ticks later: {words}"]
             return "pass", [f"{what} held four days against {who}; unlocked, the beast {'broke it' if is_int(broken) else 'came up'} "
                             f"{ended - control} ticks later: {words}"]
         if s.get("relocked"):
@@ -80,13 +87,15 @@ def _lid(tr, rule, final):
         return None
     if under < UNDER_MIN:
         return "void", [f"{who} never tried {what}: {words}"]
+    if is_int(opened):
+        return "void", [f"{what} held, but {who} did not come up the open shaft either in {(tr.now - opened) / DAY:.1f} days: it may never have wanted to ({words})"]
     if s.get("cover") == "hatch":
         return "void", [f"{what} held, but the beast did not come up once it was unlocked either: it may never have wanted to ({words})"]
     if loose > LOOSE_MAX:
         return "void", [f"{what} was not shut for {loose} ticks of the test: {words}"]
     if s.get("put") and not is_int(s.get("aimed_at")) and (s.get("by_itself") or 0) < UNDER_MIN:      # (it stood there because the scene set it there)
         return "void", [f"{what} held, but nothing shows that the beast wanted up: {words}"]
-    return "pass", [f"{what} held {tr.day():.0f} days against {who} (a {s.get('cover')} has no lock: not tried open): {words}"]
+    return "pass", [f"{what} held {tr.day():.0f} days against {who} (it could not be opened to ask whether it wants up): {words}"]
 
 
 KINDS = {"lid": _lid}
@@ -106,4 +115,6 @@ def fake(name: str, play: str, zero, t: int) -> dict | None:
         s.update(broken_at=at(0.4), by="beast")
     elif s["cover"] == "hatch":
         s.update(control_at=at(4), passed_at=at(4.1) if play == "pass" else None)
+    else:
+        s.update(control_at=at(4), opened_at=at(4), passed_at=at(4.1) if play == "pass" else None)
     return {"op": "hatch", "scene": s}
