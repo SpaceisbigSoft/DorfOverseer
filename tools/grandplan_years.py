@@ -107,7 +107,7 @@ def run(states: list, memory=None, years: float = 2, seed: int = 1, dig: int = 2
     finally:
         PF.Fort, PLANNER_CONFIG["grandplan_on"] = was, on
     log = Path(os.environ["DFAI_LOG_DIR"])
-    out["journal"] = [r for f in log.rglob("journal.jsonl") for line in f.read_text(encoding="utf-8").splitlines()
+    out["journal"] = [r for f in sorted(log.rglob("journal*.jsonl"), key=lambda f: f.stat().st_mtime) for line in f.read_text(encoding="utf-8").splitlines()
                       if '"grand_plan"' in line for r in [json.loads(line)] if r.get("kind") == "grand_plan"]
     ext = next((json.loads(f.read_text(encoding="utf-8")) for f in log.rglob("memory.json")), None)
     out["book"] = _find(ext, "grandplan") if ext else None
