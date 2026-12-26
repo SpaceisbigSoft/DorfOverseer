@@ -54,13 +54,51 @@ It passes when stairs, still and kitchen, a depot, goods and beds came no later 
 while they were under ten, and one died at most; a fail names each goal missed with its day. Other ground: give it a save made by hand right after the
 embark. Without a game: `python tools\first_years.py --state <first report> --base <older checkout>`.
 
+## What one long game on fort B would show, at best (0.114)
+
+From a replay of 34 saved reports (games 1 to 4, A, B, C, F), the journals and the effect ledgers: of 635 rules 220 have never acted in any log
+kept. Most need nothing mended: a danger that never came, a setting already as wanted, a switch that is off, ground that is not there.
+
+**Every fort so far had the same character** (the War-hold: Militarism 124 to 150, Outsiders -80, Welfare -40, Grandeur -40, Piety -30). What hangs on
+another slider can't show in any of them, however long the game. So: B as shipped for the first table, then B once more with a preset.
+
+`long` on a copy of B, as shipped, 60 days (the lane and the free time: 120). The most likely first; "likely" is a judgement, not a measure:
+
+| # | What | Asked in the replay | What stood in its way | Seen when | Chance |
+| --- | --- | --- | --- | --- | --- |
+| 1 | A bench order spread over the shops (`bench_spread`) | the first day | new in 0.113 | `bench_spread` done, the order's jobs at two shops | near sure |
+| 2 | Crossbows at the range alone (`gear_bow`) | the first day, every report | new in 0.113 | `power.bow` rises, bolts are used up faster | near sure asked; the gain unknown |
+| 3 | Free days, free time by group (`free_days`) | no: the reading is new in 0.113 | no old report has it | journal `freetime`, once a week | likely |
+| 4 | A larger home (`mansions_begin`) | parts asked | 46 tables and chairs ordered in games 3 and 4, not one counted: they lay in the shop. Mended in 0.113 | `mansions_begin` ok, `mansions.list` not empty | likely, within weeks |
+| 5 | A captain relieved (`captain_relief`) | in some reports | new in 0.113 | decision `captain_relief` | likely |
+| 6 | The lane before the gatehouse, six more cage traps (`siege_lane`, `siege_traps`) | yes, once the ground allows it | **wrong, mended in 0.114**: refused in every report of every fort for one ramp (x113 y150) where a WALL was to go; DF builds walls on ramps | `siege_lane.lanes[].state` standing, `cages.traps` over 0 | even: only the first obstacle was ever named, another may lie behind it |
+| 7 | Something caught in a cage trap; then prisoners, a full cage's pile | no | no cage trap stood in any fort before the end of game 4 (three were seen standing there) | `hazards.caged` over 0 | small; needs 6 and a visitor |
+| 8 | A quern of its own (`farms_quern`) | yes | last in line: 33 of 63 asks lost to the action limit | the quern stands | small in 60 days |
+
+Never on B as it is, and what would show it:
+
+| What | Why not | Which fort |
+| --- | --- | --- |
+| Guest rooms, tavern doors, drink and goblets for guests, residents, citizenship, petitions of strangers | condition right, no need: 0 residents, Outsiders -80 | B with preset Monastery (tavern doors asked the first day; the rooms only once somebody stays) |
+| Spare arms melted for bars (`melt_spare`) | condition right, no need: 51 to 68 bars of weapon metal in games 1 to 4, the line is 10 (the older run of 0.109.4 on B had 3 to 7: it can come there too, late) | a copy of A, year 254: 2 bars, 9 spare weapons, soldiers without boots: asked in the replay |
+| Grandeur's halls, the saga's seat and cell | slider | Monastery, asked in the replay |
+| Surface hall, reserve store, the saga's coffer | slider | Merchant city, asked in the replay |
+| Garden court, keep, breeding herd; then taming | slider; for taming also a caught animal (6, 7) | Garden fort, asked in the replay |
+| Gold veins for the saga | slider | Deep mine, asked in the replay |
+| Training squad of volunteers | Welfare under 50, though 23 want it | Monastery (Welfare 80) |
+| Second line, kill zone, archers' room | the ground: stairs behind the hatch, no rock beside the gates | a way in that is a level passage of three tiles or more in rock: a cliff embark |
+| Glass, moat crossings, cistern | no sand, no stream across the site, no still water within reach | an embark that has them |
+| Bees, the stone line, the lone builder and what else is in "Switches that are off" | off | their scenes above |
+
+So the second long game, 120 days: B with preset Monastery (guests, grandeur, volunteers at once). Garden fort third.
+
 ## Switches that are off
 
 | Switch | Danger if it is wrong | Scene | On when |
 | --- | --- | --- | --- |
 | `defence_refuge_on` | people shut in or out | `refuge` | all in, the bridge up within 1.6 days, four in five drink and eat from its piles in four days, down within a day after, nobody cut off, twice |
 | the refuge's haul jobs (0.112) | piles that stay empty: 14 days, then a fail that names them | `refuge`; the bridge alone: `refuge_stocked`, its piles filled by hand | 2 drinks and a meal a head within a few days of `defence_refill` |
-| `defence_line_on` | the same | `line` | the same |
+| `defence_line_on` | the same | `line`, but **not on B**: refused 3 of 3 times in game 3 (the narrow place behind its one bare way in is a stair). Since 0.114 a long stair no longer uses up the looks at the passage under it; whether B has a place below is not known | the same |
 | `water_reserve_on` | flood, a beast up the well | `reserve` (built, then a breaker of buildings in its lake, then let down to 2/7), `reserve_beasts` | `reserve`, `reserve_beasts` and `reserve_destroyer` passed |
 | `caverns_choke_on` | a squad beside a beast | `beast_choke` | the beast shot, nobody lost |
 | `drop_on` | the slab on dwarves | `beast_drop` | the beast killed by the fall |
@@ -96,8 +134,8 @@ embark. Without a game: `python tools\first_years.py --state <first report> --ba
 | (0.113) The Growth slider's own expulsion: no log has one | `long` with Growth at -100, two months |
 | (0.113) Whether a beast breaks a locked hatch from below: every well's shaft and rescue stair hangs on it (`caverns_lids_on`, on: it may; the AI's cavern way then waits at its last tile where a well opens on that cavern) | `hatch`, then `hatch_stair`, then `hatch_grate`: seven game days each, no overseer, any grown fort. Fail (broken) in either of the first two: the switch stays. Both held: it may go off |
 | (0.113) A well's top stair step channelled and floored over; a stair down again for somebody stranded (`caverns_cut_on`, on trial: off as shipped) | `long` on a copy of B, `--switches-on caverns_cut_on`: the row `top` of well 18; then a dwarf put under the well |
-| Statues, beds, new wings, court rooms, mansions, a small hall worth 2000 | `long`, the morning page's packages |
-| Melting, flasks, rivals at the benches, refusals under 1.5% | `long`, the morning page's "ordered, never happened" |
+| Court rooms, a larger home, a small hall worth 2000 | `long`, the morning page's packages (statues, beds, guildhalls, flasks: seen in game 3) |
+| Spare arms melted for lack of bars (worn ones: seen in game 3), rivals at the benches, refusals under 1.5% | the arms: a copy of A, not B (below); the rest `long`, the morning page's "ordered, never happened" |
 | Guest rooms a resident takes, a quester refused, a vampire among the guests (0.112) | `long`, preset Monastery: the morning page's package 4.4, "guest rooms a resident holds" over 0 |
 | Who died for want of care, and why (0.112, `wounded.lost`) | any night with a fight |
 | (0.112) A stair through a glacier's ice; a stair of 1-3 levels over an aquifer under the whole embark | found a fort there by hand and let it run a season |
