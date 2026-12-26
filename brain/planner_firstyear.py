@@ -185,7 +185,7 @@ def _can_wait(p) -> bool:
     after eleven bedrooms, which took 29 days to dig while six of fifteen had no bed."""
     a = p.action
     return (a.get("kind") == "workshops" and not (a.get("urgent") or a.get("need") or a.get("mood") or a.get("crossbows"))
-            and p.priority >= 4 and p.rule not in ("build", "firstyear_basics", "industry", "arms_forge", "well_parts"))
+            and p.priority >= 4 and p.rule not in ("build", "firstyear_basics", "industry", "arms_forge", "mechanism_stock"))
 
 
 def order_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:

@@ -103,4 +103,10 @@ def many_bedless(s: dict) -> bool:
     h, pop = _d(s.get("homes")), _n(_d(s.get("dwarves")).get("total"))
     if "error" in h or "homes" in _d(s.get("_errors")):
         return False
-    return max(_n(h.get("rooms_wanted")), _n(h.get("adults_roomless"))) - _n(h.get("free_bedrooms")) >= max(3, pop / 4)
+    for p in _l(_d(s.get("projects")).get("open")):
+        if isinstance(p, dict) and p.get("kind") == "bedrooms" and (
+                p.get("phase") != "furnish" or _n(_d(p.get("furnish")).get("days")) < 7):
+            return False                   # (its rooms are being given out: the count of the roomless follows)
+    # (households, and the grown without a room: the lower, a couple needs one room and an old count of one is no need)
+    lack = [_n(h[k]) for k in ("rooms_wanted", "adults_roomless") if k in h]
+    return bool(lack) and min(lack) - _n(h.get("free_bedrooms")) >= max(3, pop / 4)
