@@ -80,7 +80,19 @@ def best_share(report):
     return None if not rs else round(max(100 * min(1, (r.get("value") or 0) / r["need"]) for r in rs))
 
 
+def smelted(before, now, action, result):
+    """(0.118) Bars of the ore's metal have come (they may be a statue by the next look: then nothing is said)."""
+    from features.f_court import bars
+    metal = str(action.get("material")).split(":")[-1].replace("NATIVE_", "").replace("HORN_", "")
+    if not all(isinstance((((r or {}).get("military") or {}).get("gear") or {}).get("all_bars"), dict) for r in (before, now)):
+        return None
+    return True if bars(now).get(metal, 0) > bars(before).get(metal, 0) else None
+
+
 EFFECTS = [
+    {"action": "work_order", "when": lambda a, r: a.get("recipe") == "smelt_ore" and any(
+        w in str(a.get("material")) for w in ("NATIVE_", "HORN_SILVER")),
+     "what": "bars of gold, silver or platinum lie there", "within_days": 28, "check": smelted},
     {"action": "court_place", "what": "the room is richer by the statue", "within_days": 14, "check": richer},
     {"action": "work_order", "when": lambda a, r: a.get("recipe") == "metal_statue",
      "what": "a fine statue lies ready", "within_days": 28, "check": made},

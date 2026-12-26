@@ -105,7 +105,7 @@ def slot_class(p) -> str:
         return SURVIVAL
     cls = _hc.rule_class(rule)
     if a.get("type") == "start_project" and cls != DEFENCE:
-        return SURVIVAL if a.get("urgent") or rule in FOOD_SHOPS or (
+        return SURVIVAL if a.get("urgent") and not a.get("royal") or rule in FOOD_SHOPS or (
             rule in SURVIVAL_RULES and a.get("kind") in LEVELS) else OTHER
     if cls == DEFENCE:
         return DEFENCE

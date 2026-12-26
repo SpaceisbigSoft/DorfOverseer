@@ -109,7 +109,7 @@ def hold_filter(s, ctx, proposals, notes) -> None:
         return
     from hold_classes import EXPANSION, step_class
     held = [p for p in proposals if p.action.get("type") == "start_project" and step_class(p) == EXPANSION
-            and not p.action.get("ruler")]
+            and not p.action.get("ruler") and not p.action.get("urgent")]      # (0.118: the royal suite, long waited for)
     if held:
         proposals[:] = [p for p in proposals if not any(p is q for q in held)]
         notes.append(f"{str(e.get('name'))[:40]} has waited long enough: the next building slot is its own ("

@@ -7,7 +7,9 @@ levels were ever looked at for polish, so no hall of the first three years was; 
   the hall in hand   the best tavern, then temple, then dining hall, then the others: smoothed, engraved, given statues until
                      it is worth `showhalls_value`, before the next. No progress for `showhalls_stall_days`: it rests, the next.
   the crew           two dwarves, three in a fort with 45 workers, do nothing else while its rock is unfinished; none with
-                     under `showhalls_min_workers` workers, short food or drink, or an alarm.
+                  under `showhalls_min_workers` workers, short food or drink, or an alarm. (0.118) The hall's next tiles go
+                  before every other mark, one for each of them (`showhalls_first_on`): DF gives out the nearest, and in
+                  game 7 the tavern stood at 67 of 82 for weeks while the mayor's rooms were engraved.
   smoothing          only the hall's and `showhalls_beside` more tiles stay marked; what was set aside is dropped (f_smooth).
   temples            a temple asked for while the building slots are full: one of two or more temples to every god is given to
                      that god, no digging; else after `showhalls_temple_days` the level is urgent (two places past the slots).
@@ -27,6 +29,7 @@ CONFIG = {
     "showhalls_on": True,
     "showhalls_value": 2000,
     "showhalls_statues": 6,           # in one hall at most
+    "showhalls_first_on": True,       # (0.118) the hall's next tiles done before other smoothing
     "showhalls_min_workers": 20,      # grown dwarves outside the squads
     "showhalls_beside": 40,
     "showhalls_stall_days": 28,
@@ -152,8 +155,9 @@ def note(s: dict, memory, cfg) -> list:
         b.pop("zone")                                   # its zone is gone, or nobody's any more
     if h is not None:
         so_far = _n(h.get("smooth")) + _n(h.get("engraved")) + 5 * _n(h.get("statues"))
-        # (an alarm is no stall; a clock gone back begins anew)
-        if so_far > _n(b.get("best")) or not quiet(s) or not isinstance(b.get("moved"), int) or now < b["moved"]:
+        # (an alarm is no stall; a clock gone back begins anew; 0.118: nor a fort young again, where nothing is asked: a War-hold's
+        # tavern and temple, game 7, rested 112 days each after 28 in which no statue and no tile was ever asked for)
+        if so_far > _n(b.get("best")) or not quiet(s) or young_fort(s, cfg) or not isinstance(b.get("moved"), int) or now < b["moved"]:
             b["best"], b["moved"] = max(so_far, _n(b.get("best"))), now
         what = None
         if finished(h, cfg) and not statues_wanted(h, memory, cfg, now) and not _n(h.get("statues_pending")):
@@ -201,7 +205,7 @@ def work_rule(s, ctx, proposals, notes) -> None:
     if not h or young_fort(s, cfg) or not quiet(s):
         return
     if want:                                            # (asked every third day: it binds them for a week)
-        proposals.append(Proposal("showhalls_crew", {"type": "hall_crew", "want": want, "days": 7},
+        proposals.append(Proposal("showhalls_crew", {"type": "hall_crew", "want": want, "days": 7, **({"first": True} if opt(cfg, "showhalls_first_on") else {})},
                                   f"{want} dwarves keep to finishing the {h['kind']} (zone {h['zone']}): {_n(h.get('smooth'))} of "
                                   f"{_n(h.get('tiles'))} tiles smooth, {_n(h.get('engraved'))} of {_n(h.get('to_engrave'))} engraved", 5))
     tries = book(ctx.memory).setdefault("tries", {})

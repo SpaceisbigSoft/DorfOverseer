@@ -8,7 +8,9 @@ Fort A's queen, y252 to y256: 24 stone statues, one to a room in turn, and four 
                  `court_room_days`): one worthy room pleases, four poor ones don't.
   the finest     a statue of `court_fine` or more is built there by itself, in a full room in place of the poorest.
   the metal      a precious metal's bars over what the fort keeps become statues, not trinkets, while a room is
-                 short; with none, the caravans are asked for gold and silver (planner_trade_wide).
+                 short; with none, the caravans are asked for gold and silver (planner_trade_wide). (0.118) The fort's
+                 own ore first: fort A's queen waited four years beside nine stones of native platinum (36 bars, each
+                 statue a thousand and more); the only rule that smelted one was that of the goods to sell.
 
 The smoothing and engraving stay planner_nobles'; its stone statues too, as long as there is no metal for better.
 (0.111, lua/ai-court-rooms.lua) Beside the statues:
@@ -18,10 +20,12 @@ The smoothing and engraving stay planner_nobles'; its stone statues too, as long
                  be worth more than ten statues.
   fine pieces    a room that holds no more statues gets cabinets and stands of the spare precious metal.
   the suite      a titled noble whose rooms are far from their worth: bedroom, office, dining room and tomb dug as one
-                 level by the dining hall (start_project suites{royal}), furnished, then given together.
+                 level by the dining hall (start_project suites{royal}), furnished, then given together. (0.118) Wanted for
+                 `court_suite_wait_days` with no place free, or the free one kept for a landmark, it goes ahead of the
+                 places: A had none free in the queen's first year, and after it a landmark had the next.
 
 ext: {"no": [zone, best, tick], "zone", "worth", "at", "rest": {zone: tick}, "want": bars, "shut": {unit|what: tick},
-      "suite": {unit: tick dug for}, "suite_unit": unit}
+      "suite": {unit: tick dug for}, "suite_unit": unit, "suite_since": [unit, tick it was first wanted and could be dug]}
 """
 
 from __future__ import annotations
@@ -45,6 +49,9 @@ CONFIG = {
     "court_suite_share": 0.5,       # the best room at under this share of its worth: a suite
     "court_suite_adults": 25,         # workers (fort A with its queen: 31 of 101 adults)
     "court_suite_miners": 3,
+    "court_suite_wait_days": 56,    # (0.118)
+    "court_ore_on": True,           # (0.118) the fort's own gold, silver and platinum ore smelted for the court
+    "court_ore_cooldown_ticks": 7 * TICKS_PER_DAY,
     "court_piece_worth": 100,       # a fine piece of furniture (a plain silver one)
     "court_made_tries": 2,          # (0.112) a piece an office asks for, made so often and never free to be set: no more of it...
     "court_made_days": 168,         # ...for so long
@@ -366,17 +373,28 @@ def suite(s: dict, ctx, proposals: list, notes: list) -> None:
                                       f"{top.get('name')}: {what}", 4))
         if v.get("unowned"):
             return
-    r = suite_for(s, cfg, ctx.memory)
+    r, e, now = suite_for(s, cfg, ctx.memory), _d(ctx.memory.ext.get("court")), abs_tick(s)
     if r is None:
+        e.pop("suite_since", None)
         return
     lab, open_ = _d(s.get("labor")), _l(pr.get("open"))
     if (young_fort(s, cfg) or not quiet(s) or not fed(s, cfg) or (_int(lab.get("adults")) or 0) < opt(cfg, "court_suite_adults")
             or (_int(lab.get("miners")) or 0) < opt(cfg, "court_suite_miners") or "projects" in _d(s.get("_errors"))
-            or len(open_) >= (_int(pr.get("max_open")) or 2) or any(_d(o).get("kind") == "suites" for o in open_)):
+            or any(_d(o).get("kind") == "suites" for o in open_)):
         return
-    proposals.append(Proposal("court_suite_dig", {"type": "start_project", "kind": "suites", "suites": 2, "royal": True},
+    since = _l(e.get("suite_since"))
+    if len(since) != 2 or since[0] != r["unit_id"] or _int(since[1]) is None or now < since[1]:
+        since = e["suite_since"] = [r["unit_id"], now]
+    late = now - since[1] >= opt(cfg, "court_suite_wait_days") * TICKS_PER_DAY
+    action = {"type": "start_project", "kind": "suites", "suites": 2, "royal": True, **({"urgent": True} if late else {})}
+    if len(open_) >= (_int(pr.get("max_open")) or 2):
+        from features.f_showhalls import slots_full
+        if not late or slots_full(s, action, cfg):       # (urgent: the bridge takes two past its places)
+            return
+    proposals.append(Proposal("court_suite_dig", action,
                               f"{r['name'] or 'a noble'}'s best room is far from the {r['need']} the office asks: a royal suite dug as one "
-                              "work, bedroom, office, dining room and tomb", 7))
+                              "work, bedroom, office, dining room and tomb"
+                              + (f" (wanted for {round((now - since[1]) / TICKS_PER_DAY)} days: ahead of the building places)" if late else ""), 7))
 
 
 def record(action, reply, memory, now) -> None:
@@ -404,6 +422,7 @@ def record(action, reply, memory, now) -> None:
             e["full"] = dict(sorted({**_d(e.get("full")), str(a.get("unit_id")): [n, now]}.items(), key=lambda x: -x[1][1])[:20])
     if a.get("type") == "start_project" and a.get("royal") and not a.get("dry_run") and r.get("ok") and e.get("suite_unit") is not None:
         e["suite"] = {**_d(e.get("suite")), str(e.get("suite_unit")): now}
+        e.pop("suite_since", None)
     if a.get("type") == "court_place" and not a.get("dry_run") and r.get("ok") is False and not r.get("waiting"):
         e["no"] = [a.get("zone_id"), _int(a.get("best")) or 0, now]
 
@@ -443,6 +462,22 @@ def court_rule(s, ctx, proposals, notes) -> None:
                                   f"{who}: {min(3, m[1])} of {m[0].lower().replace('_', ' ')} made for it", 5, True))
 
 
+def ore_rule(s, ctx, proposals, notes) -> None:
+    """(0.118) No precious bar to spare for the room in hand, and precious ore in store: that smelted, four stones at a time."""
+    from planner_trade_more import PRECIOUS_ORES, precious_ore
+    from planner_traffic import _danger_near
+    cfg = ctx.cfg
+    if (not opt(cfg, "court_ore_on") or _d(ctx.memory.ext.get("court")).get("zone") is None or not _read(s) or not forge(s) or metal(s, cfg)
+            or s.get("civ_alert") or _danger_near(s) or not isinstance(s.get("orders"), list)
+            or any(str(p.action.get("material")).split(":")[-1] in PRECIOUS_ORES for p in proposals)):
+        return
+    got = precious_ore(s, cfg)
+    if got:
+        proposals.append(Proposal("court_ore", {"type": "work_order", "recipe": "smelt_ore", "amount": got[1], "material": f"INORGANIC:{got[0]}"},
+                                  f"a noble's room is far from its worth and no gold, silver or platinum is to spare: {got[1]} stone(s) of "
+                                  f"{got[0].lower().replace('_', ' ')} smelted for its statues", 6, True))
+
+
 def court_filter(s, ctx, proposals, notes) -> None:
     """While the court has metal or a fine statue for a room, no stone one goes in there and no trinket takes the bars."""
     e = _d(ctx.memory.ext.get("court"))
@@ -464,13 +499,13 @@ def court_filter(s, ctx, proposals, notes) -> None:
 FEATURE = {
     "name": "court",
     "config": CONFIG,
-    "rules": [("late", court_rule), ("filter", court_filter)],
-    "classes": {"court_place": "expansion", "court_statue": "expansion", "court_furnish": "expansion", "court_piece": "expansion",
+    "rules": [("late", court_rule), ("late", ore_rule), ("filter", court_filter)],
+    "classes": {"court_ore": "expansion", "court_place": "expansion", "court_statue": "expansion", "court_furnish": "expansion", "court_piece": "expansion",
                 "court_suite": "expansion", "court_suite_dig": "expansion"},
     "sections": {"court": {}},
     "words": {"court_place": "a fine statue for the court", "court_furnish": "what a noble's rooms want",
               "court_suite": "the royal suite given"},
-    "themes": {"court_furnish": "rooms worthy of the nobles", "court_piece": "rooms worthy of the nobles",
+    "themes": {"court_ore": "rooms worthy of the nobles", "court_furnish": "rooms worthy of the nobles", "court_piece": "rooms worthy of the nobles",
                "court_suite": "rooms worthy of the nobles", "court_suite_dig": "rooms worthy of the nobles",
                "court_place": "rooms worthy of the nobles", "court_statue": "rooms worthy of the nobles"},
     "note_cycle": note,

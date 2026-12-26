@@ -261,6 +261,8 @@ def step_class(p) -> str:
     t = a.get("type")
     rule = getattr(p, "rule", None)
     if t == "start_project":
+        if a.get("royal"):                   # (0.118) ahead of the building places (urgent) after a long wait, never of a crisis
+            return EXPANSION
         if a.get("urgent") or rule == "mood":
             return SURVIVAL
         # (r4 k4, audit A7 B7) a level the token-using strategist chose waits in

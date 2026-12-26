@@ -68,6 +68,12 @@ def _at_work(r):
     return len(x["crew"]) if isinstance(x, dict) and isinstance(x.get("crew"), list) else None
 
 
+def _far(r):
+    """(0.118) Marks of the hall in hand its crew can't walk to."""
+    x = r.get("show_halls") if isinstance(r, dict) else None
+    return _num(x["waits"].get("far")) if isinstance(x, dict) and isinstance(x.get("waits"), dict) else None
+
+
 def _given_up(r):
     x = r.get("artifacts") if isinstance(r, dict) else None
     rows = x.get("artifacts") if isinstance(x, dict) else None
@@ -85,6 +91,7 @@ MEASURES = [
     {"name": "best dining hall's worth", "read": _best("dining"), "good": ">= 2000"},
     {"name": "halls with all their rock smooth and engraved", "read": _done, "good": ">= 5"},
     {"name": "dwarves in the finishing crew", "read": _at_work, "good": "<= 3"},
+    {"name": "marks of the hall in hand its crew can't walk to", "read": _far, "good": "<= 0"},
     {"name": "own artifacts lying loose", "read": _given_up, "good": "<= 2"},
 ]
 DONE = "five halls with all their rock smooth and engraved; the best tavern and the best temple worth 2,000 each by the fourth year"
