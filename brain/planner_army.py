@@ -521,6 +521,8 @@ def _shelter_squads_rule(s: dict, memory, cfg: dict, proposals: list, notes: lis
             ready = [q for q in squads if (q.get("members") or 0) > 0 and not is_bare(q, cfg)
                      and str(q["id"]) not in rest and not int(q.get("parched") or 0)
                      and not (q.get("orders") or 0) > int(q.get("ai_orders") or 0)]
+            from planner_beast_strike import striking      # (0.113) the wave on the beast stays on it
+            ready = [q for q in ready if not striking(q, memory)]
             # (0.112) a beast no melee may face: away from the choke its breath fills, but for the crossbows that match it
             from planner_breath_post import breath_archers, breath_rows
             breath = breath_rows(s, cfg)

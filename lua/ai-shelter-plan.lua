@@ -1079,6 +1079,18 @@ function inside_any(grid, list)
     return false
 end
 
+-- (0.113) The walkable tiles of the eight round t, and whether it stands on a stair
+function room_at(grid, t)
+    local n = 0
+    for dx = -1, 1 do
+        for dy = -1, 1 do
+            if (dx ~= 0 or dy ~= 0) and grid[K(t.x + dx, t.y + dy, t.z)] then n = n + 1 end
+        end
+    end
+    local f = grid[K(t.x, t.y, t.z)]
+    return n, (f and (has(f, UP) or has(f, DOWN))) or nil
+end
+
 -- (0.105.51) Is the last plan m good as it is? Walked for these ways in and
 -- this pick (sig) within SHELTER_PLAN_TICKS; or, nothing changed (the same
 -- dangers, none inside the fort), within SHELTER_PLAN_KEEP_TICKS. Returns
@@ -1201,6 +1213,7 @@ function report(txt, tier)
         if k then
             t.inside = true
             any_inside = true
+            t.room, t.stair = room_at(m.grid, t)           -- (0.113) a fight there: in the open, or on a stair
             if m.keep and not stale then t.to_shelter = m.keep[k] end
         end
     end

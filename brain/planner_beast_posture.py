@@ -123,9 +123,11 @@ def line_posture(s: dict, memory, threats: dict, great, fight: bool, verdict: st
     from planner_inside_beast import beast_inside
     cloud = set(cloud)
     lg = line_ids(threats, great)
+    from planner_beast_strike import breathers_inside
+    on_plan = breathers_inside(s) if (cfg or {}).get("beast_waves_on") else {}     # (0.113) in the fort's own stair
     # (FB fix) no forgotten beast inside any more: the no-answer wait begins again next time
     if (isinstance(getattr(memory, "line_beast", None), dict) and memory.line_beast
-            and not any(line_beast(t) and beast_inside(s, t) for t in threats.values())):
+            and not on_plan and not any(line_beast(t) and beast_inside(s, t) for t in threats.values())):
         memory.line_beast = {}
     elif isinstance(getattr(memory, "line_beast", None), dict) and memory.line_beast:
         # (FB fix 2) still inside, the fight the military rules' own (the resumed
@@ -304,6 +306,11 @@ def no_answer(s: dict, memory, cfg: dict, threats: dict, ids, squads: list, orde
                 memory.ranged_need = {"tick": now, "why": f"a forgotten beast the melee squads may no longer face ({name})"}
             except Exception:  # noqa: BLE001  (an old memory object)
                 pass
+        from planner_beast_strike import strike      # (0.113) a squad at a time, when waiting costs more
+        if stage == "wait" and strike(s, memory, cfg, t, since, squads, ordered, proposals, notes):
+            stage_b[str(i)] = "all_out"               # (its squads are not called back: all_out_ids)
+            allout.add(i)
+            continue
         if stage == "wait":
             notes.append(f"{name} is inside the fort ({why}): no melee; no answer: waiting for crossbows "
                          "(the civilians stay in the shelter)")

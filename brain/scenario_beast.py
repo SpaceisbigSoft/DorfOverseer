@@ -10,6 +10,8 @@ The bait rule's pass is a catch in the ROOM. Killed by the squads, or caged else
 the bait was not what did it. Still loose at the end, or killed or caged elsewhere after it broke the
 table (it had crossed every trap): a fail.
 
+    beast_inside  (0.113) a forgotten beast whose breath kills, set down in a room of the fort: with the switch
+                  `beast_waves_on` for this copy alone. Play it with the switch taken out too: the same, nobody sent
     beast_ambush  the ambush built and armed by the AI itself, then a beast that springs no trap (one of
                   the world's titans or forgotten beasts that walks and breaks buildings; a semi-megabeast
                   where the world has none: the reply's `avoids_traps` says) 15-25 tiles from its stair.
@@ -33,6 +35,12 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("beast_surface", {"near": "bait"}), "when": {"ready": "bait", "days": 60}, "days": 10,
         "config": {"bait_on": True, "bait_min_citizens": 7},
         "rule": {"kind": "bait", "deaths_max": 2}},
+    "beast_inside": {
+        "about": "a forgotten beast whose breath kills set down in a room of the fort: a squad at a time at it, the civilians "
+                 "away from it; dead within four days, fifteen lost at most",
+        "stage": ("beast_cavern", {"inside": True, "deadly": True}), "when": {"day": 1}, "days": 4,
+        "config": {"beast_waves_on": True},
+        "rule": {"kind": "threat", "alarm_days": 1, "sealed_ok": False, "where": "outside", "deaths_max": 15}},
     "beast_ambush": {
         "about": "the AI digs and arms its ambush, then a beast no trap takes 15-25 tiles from it: killed by the falling "
                  "slab within ten days, two dead at most",

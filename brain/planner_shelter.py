@@ -343,6 +343,8 @@ def _shelter_pick_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=
     if not raw or raw.get("error"):
         return
     cur = _levels(_d(raw.get("current")).get("levels"))
+    from planner_beast_strike import forget, short_shelter     # (0.113)
+    forget(s, memory)
     if raw.get("danger") is not True:
         # (0.105.48, K1) the whole fort again once no danger that can come is
         # on the map: at once with the alarm down, else after
@@ -376,6 +378,9 @@ def _shelter_pick_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=
     # (0.110 5.2) the refuge first, when the fort has one that holds; and the threat's walk from where it is
     from planner_defence import refuge_pick, with_lead
     if refuge_pick(s, cfg, raw, proposals, notes):
+        return
+    # (0.113) a beast whose breath kills, inside: a day or two away from it, drink there or none
+    if short_shelter(s, cfg, raw, proposals, notes, memory):
         return
     plan = with_lead(raw, cfg)
     flee = int(cfg.get("shelter_flee_tiles", 20))
