@@ -213,6 +213,7 @@ function building_on(x, y, z)
                    or tostring(df.building_type[ty] or ty)}
         pcall(function() out.built = b:getBuildStage() >= b:getMaxBuildStage() end)
         pcall(function() out.locked = b.door_flags.forbidden == true end)
+        pcall(function() out.closed = b.door_flags.closed == true end)      -- (0.115) false: something stands or lies in it
     end)
     return out
 end
@@ -532,7 +533,9 @@ end
 
 -- What the rescue stair still needs: 'hatch' (place it), 'lock', or nil.
 function rescue_close_due(p, cits)
-    if type(p.rescue_far) == 'table' then return nil end      -- (0.115) its hatch is ai-far-rescue's while that runs
+    -- (0.115) its hatch is ai-far-rescue's while that runs; the hatch of an earlier stair is shut as ever until the new one is on the books
+    if type(p.rescue_far) == 'table' and type(p.rescue) == 'table' and p.rescue.far == true
+        and p.rescue_far.stage ~= 'dig' and p.rescue_far.stage ~= 'hatch' then return nil end
     local top = rescue_top(p)
     if not top then return nil end
     local h = p.rescue.hatch

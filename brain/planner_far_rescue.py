@@ -34,8 +34,8 @@ def travellers_out(s: dict, rows: list, notes: list, where) -> list:
     return [r for r in rows if r not in going]
 
 
-def far_rescue(s: dict, cfg: dict, rows: list, proposals: list, notes: list, where, days, memory=None) -> list:
-    """The rows left when the far rescue is off or has no way for them."""
+def far_rescue(s: dict, cfg: dict, rows: list, proposals: list, notes: list, where, days, memory=None, skip=()) -> list:
+    """The rows left when the far rescue is off or has no way for them. skip: ids that are on a mission, not to be called back."""
     if cfg.get("caverns_on", True) is False or cfg.get("caverns_far_rescue_on") is not True:
         return rows
     run = _d(_d(s.get("well_safety")).get("far"))
@@ -52,7 +52,8 @@ def far_rescue(s: dict, cfg: dict, rows: list, proposals: list, notes: list, whe
     r = max(due, key=lambda q: int(q.get("out_ticks") or 0))
     if memory is not None and rescue_no_way(memory, r, {}):
         return rows                                          # (asked again when they move)
-    proposals.append(Proposal("well_rescue", {"type": "well_rescue", "x": r["x"], "y": r["y"], "z": r["z"], "far": True},
+    proposals.append(Proposal("well_rescue", {"type": "well_rescue", "x": r["x"], "y": r["y"], "z": r["z"], "far": True,
+                                              **({"skip": ids} if (ids := [i for i in skip if isinstance(i, int)]) else {})},
                               f"{where(r)} is lost in the caverns for {days([r])}, far from any well: a stair dug down onto that "
                               "ground beside a cavern well, a locked barrier at each end, one of them always shut, walled after", -1))
     return []

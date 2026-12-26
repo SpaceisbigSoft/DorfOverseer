@@ -300,8 +300,8 @@ def _stranded_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None
     if cave:
         # (0.115) on a mission, on the way out; far from any well: a way up behind two barriers (on trial)
         from planner_far_rescue import far_rescue, travellers_out
-        cave = travellers_out(s, cave, notes, where)
-        cave = far_rescue(s, cfg, cave, proposals, notes, where, days, memory)
+        lost = travellers_out(s, cave, notes, where)
+        cave = far_rescue(s, cfg, lost, proposals, notes, where, days, memory, skip=[r.get("id") for r in cave if r not in lost])
     if cave:
         # (0.105.35) no gate to open: no way in is dug from a cavern (the
         # bridge refuses it: a hole from the cavern into the fort)

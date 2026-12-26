@@ -731,7 +731,7 @@ ACTIONS = {
         if not x or not y or not z then return reject('well_rescue needs x, y, z (where the stranded stand)') end
         local pid = a.project_id ~= nil and math.tointeger(tonumber(a.project_id)) or nil
         if a.project_id ~= nil and not pid then return reject('well_rescue: project_id is a number') end
-        if a.far == true then return reqscript('ai-far-rescue').start(x, y, z, a.dry_run == true) end     -- (0.115) lost far from any well
+        if a.far == true then return reqscript('ai-far-rescue').start(x, y, z, a.dry_run == true, a.skip) end     -- (0.115) lost far from any well
         return reqscript('ai-well-safety').rescue(x, y, z, pid, a.dry_run == true)
     end,
     -- (0.105.47) the deep plan's stair taken past the first cavern, a step at a

@@ -181,11 +181,11 @@ function edge_groups(force)
     -- the game's reader without a pcall a tile (thousands of tiles): the
     -- whole read protected once, else tile by tile
     local reader = group_at
-    local okb, bg, bn, strips, calls = false, nil, nil, nil, nil
+    local okb, bg, bn, strips, calls, had = false, nil, nil, nil, nil, nil
     if reader == wgroup and dfhack.maps.getTileBlock then       -- (0.115) by blocks; one unread: tile by tile, as before
         -- the strips that had none are left out nine reads in ten. A strip that has one since (ice, a tree gone) is only
         -- a group more: missed, the fort can read shut, and "shut" is never said without a whole read (force)
-        local had = not force and EDGE.key == k and EDGE.strips and EDGE.lo == lo and EDGE.hi == hi
+        had = not force and EDGE.key == k and EDGE.strips and EDGE.lo == lo and EDGE.hi == hi
             and (EDGE.quick or 0) < EDGE_WHOLE_EVERY - 1 and EDGE.strips or nil
         okb, bg, bn, strips, calls = pcall(edge_groups_by_block, W, H, lo, hi, dfhack.maps.getTileBlock, had)
         if okb then
@@ -205,7 +205,9 @@ function edge_groups(force)
     if not okr then groups, n = edge_groups_of(W, H, lo, hi, group_at) end
     EDGE.key, EDGE.groups, EDGE.tiles, EDGE.report, EDGE.repath_n = k, groups, n, WAY.reports, rp
     EDGE.z = {lo, hi}
-    EDGE.tick = edge_tick()
+    -- (0.115) the proof of a "shut" is a whole read: one that left the empty strips out is no fresh one, whenever it was made
+    EDGE.whole = not (okb and had) or nil
+    EDGE.tick = EDGE.whole and edge_tick() or nil
     return groups
 end
 
@@ -427,7 +429,7 @@ function report()
     -- number and read "sealed" for a fort that is open. A closed verdict is
     -- never reported from the cache: the edges read again first.
     local fresh = EDGE.report == WAY.reports
-    if open == false and not fresh then
+    if open == false and not (fresh and EDGE.whole) then
         edges = edge_groups(true)
         open = judge(inside, edges)
         fresh = true
