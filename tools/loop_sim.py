@@ -396,6 +396,9 @@ class Fort:
                     if _num(x.get("value")) < _num(x.get("need")):
                         x.update(value=_num(x.get("value")) + 60 * n, statues=_num(x.get("statues")) + n)
                         break
+            if LS.arms(self.w, recipe, min(n, int(_num((_at(self.w, "stocks") or {}).get("metal_bars"))))):
+                _add(self.w, "stocks.metal_bars", -n, 0)
+                continue
             for part, gives, uses in MADE:
                 if part in recipe:
                     for way, each in uses.items():

@@ -75,6 +75,31 @@ def level(w: dict, kind: str, a: dict) -> None:
         w["needs"]["craft_shops"] = _n(w["needs"].get("craft_shops")) + a["shops"].count("Craftsdwarfs")
 
 
+HANDS = ("battle_axe", "war_hammer", "mace", "spear", "short_sword")          # a melee weapon: armed; the rest by the piece
+WORN = {"helm": ("helmed", "helms"), "mail_shirt": ("armored", "body"), "breastplate": ("armored", "body"), "gauntlets": ("gloved", "gloves"),
+        "leggings": ("legged", "pants"), "greaves": ("legged", "pants"), "high_boots": ("booted", "boots"), "boots": ("booted", "boots"), "shield": ("shielded", "")}
+
+
+def arms(w: dict, recipe: str, n: int) -> bool:
+    """`n` arms come from the forge and are handed out at once: the squads grow as fast as their weapons (planner_gear_arms.draft_pace)."""
+    if not recipe.startswith("metal_") or n <= 0:
+        return False
+    g, what = _dict(w, "military", "gear"), recipe[6:]
+    if what in HANDS:
+        for k in ("melee_given", "armed"):
+            g[k] = _n(g.get(k)) + n
+        return True
+    if what not in WORN:
+        return False
+    worn, kit = WORN[what]
+    g[worn] = _n(g.get(worn)) + n
+    row = g.get("shields") if not kit else _dict(g, "kit").get(kit)
+    if isinstance(row, dict):
+        row["given"] = _n(row.get("given")) + n
+        row["entries"] = max(_n(row.get("entries")), row["given"])
+    return True
+
+
 def _above(where: str):
     def do(w, a, r):
         done = {"stage": "done", "done": True, "kind": a.get("kind"), "standing": True, "door_built": True, "secured": True, "meeting_on": True}
@@ -86,7 +111,7 @@ def _above(where: str):
 
 
 def _crops(w, a, r):
-    for p in _dict(w, "farms").get("plots") or []:
+    for p in [x for v in _dict(w, "farms").values() if isinstance(v, list) for x in v]:
         if isinstance(p, dict) and _n(p.get("options")):
             p.update(fallow=False, ok_now=True, settled=True)
 
