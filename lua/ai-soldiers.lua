@@ -253,8 +253,9 @@ function clothes(a)
             local at = TOLD[u.id]
             puts = puts and not (at and now >= at and now - at < TOLD_TICKS)
             if got or puts then
-                if not a.dry_run and look_again(u) then TOLD[u.id] = now end
-                if puts then told = told + 1 end
+                local looks = a.dry_run or look_again(u)
+                if looks and not a.dry_run then TOLD[u.id] = now end
+                if puts and looks then told = told + 1 end
             end
         end
     end
