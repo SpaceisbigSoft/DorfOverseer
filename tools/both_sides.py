@@ -117,6 +117,9 @@ class Lua:
                     self.alias[f][T[i - 2]] = (m, tail[1])
             elif t == "function" or (t == "return" and T[i + 1:i + 2] == ["reqscript"]):
                 pass
+            elif t == "reqscript" and T[i - 2:i] == ["pcall", "("] and T[i + 1:i + 2] == [","] and T[i + 2].startswith("'") \
+                    and T[i - 3] == "=" and T[i - 5] == "," and _name(T[i - 4]):          # local ok, M = pcall(reqscript, 'ai-x')
+                self.alias[f][T[i - 4]] = T[i + 2][1:]
         # local function M() return reqscript('ai-x') end
         for (ff, name), rows in list(self.fns.items()):
             if ff == f:
@@ -126,6 +129,10 @@ class Lua:
                         m = next((x[1:] for x in b if x.startswith("'")), None)
                         if m:
                             self.alias[f][name + "()"] = m
+        for i, t in enumerate(T):                            # local F = M()
+            if t == "=" and i > 1 and T[i - 2] == "local" and T[i + 2:i + 4] == ["(", ")"] and T[i + 4:i + 5] not in (["."], [":"]) \
+                    and T[i + 1] + "()" in self.alias[f]:
+                self.alias[f].setdefault(T[i - 1], self.alias[f][T[i + 1] + "()"])
 
     def entries(self, f, T, i):
         """T[i] is `{`: (key, function or None) of each named entry."""

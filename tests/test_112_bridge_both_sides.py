@@ -66,6 +66,7 @@ FACTS = ("armor_kind blood_lost body_mat breath_fx flame_body facts_v "
          "regenerates syndrome syndrome_attack undead_raiser venom venom_latch wounds edge")
 ELSEWHERE = {
     ("field_watch", FACTS): "ai-threat-facts", ("others_on_map", FACTS): "ai-threat-facts", ("field_watch", "abilities"): "ai-bridge-report-world",
+    ("dwarves", "off_work"): "ai-bridge-report",
     ("buildings", "Construction"): "",      # (the game's own name of a building)
     ("stone_use", "OBSIDIAN"): "",        # (a stone's name)
     ("settings", "activity"): "",          # (an older panel's)

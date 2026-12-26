@@ -200,7 +200,7 @@ FEATURE = {
     "classes": {"finished_mode": "expansion", guard_first.RULE: "defence", "pieces_first": "expansion", "pieces_drop": "expansion"},
     "sections": {"finished": {}},
     "limit_exempt": [guard_first.RULE],      # once a day, and it adds no work
-    "words": {guard_first.RULE: "build what guards the fort first", "finished_mode": "when a level counts as finished", "pieces_first": "build the waiting furniture first",
+    "words": {"finished_mode": "when a level counts as finished", "pieces_first": "build the waiting furniture first",
               "pieces_drop": "take off furniture nobody can get to"},
     "themes": {guard_first.RULE: "the gates and their traps", "pieces_first": "finish what was ordered", "pieces_drop": "finish what was ordered"},
 }

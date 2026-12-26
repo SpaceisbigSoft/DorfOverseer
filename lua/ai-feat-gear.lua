@@ -164,7 +164,7 @@ function bow_barracks(a)
     return {ok = true, squad_id = sid, zone_id = zid, kept = has - 2}
 end
 
--- (0.114) A crossbow squad's bolts: metal for combat, wood and bone for the range (ai-military-gear-ammo sort_bolts).
+-- (0.114) A crossbow squad's bolts: metal for combat, wood and bone for the range (ai-military sort_bolts).
 function bolts_sort(a)
     local sid, n = whole(a.squad_id), whole(a.reserve)
     if not (sid and n) or n < 1 or n > 5000 then return reject('gear_bolts_sort needs squad_id and reserve 1-5000') end

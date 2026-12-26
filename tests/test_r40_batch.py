@@ -568,6 +568,7 @@ def _():
 def _():
     _before()
     b, g = game()
+    g.state["stocks"]["mechanisms"] = 3           # (0.114) the gate's three are in store: nothing to order
     for _ in range(3):
         overseer.one_cycle(b, autopilot=True)
         g.state["date"]["tick"] += 1200

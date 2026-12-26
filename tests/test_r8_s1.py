@@ -350,6 +350,8 @@ def _():
         if p.stem in FAMILY:
             continue
         src = p.read_text(encoding="utf-8")
+        if p.stem == "ai-watches":                # (0.114) its list tells in which file each timer stands; it loads none of them
+            src = re.sub(r"\{file = '[\w-]+'", "{", src)
         for n in PARTS:
             assert n not in src, (p.name, n)
 
