@@ -8,7 +8,7 @@ from __future__ import annotations
 from digest import _d, _l, game_text
 from util import int_or_none as _int
 
-__all__ = ["stores_rule", "day_words", "alarm_words"]
+__all__ = ["stores_rule", "day_words", "alarm_words", "ways_words"]
 
 SAID_MAX = 8                 # piles kept in mind
 UNIT = {"DRINK": "drink", "FOOD": "meals"}
@@ -30,7 +30,22 @@ def _names(t) -> str:
 def _ways(d: dict) -> str:
     """(0.115) Which way the loads got their carrier: told only where one had any."""
     given, taken = _int(d.get("given")) or 0, _int(d.get("taken")) or 0
-    return f" ({given} given to a hauler by the AI, {taken} taken off DF's own job board)" if given or taken else ""
+    n = _int(d.get("anew")) or 0
+    anew = f", {n} hauled by a job of DF's own instead" if n else ""
+    return f" ({given} given to a hauler by the AI, {taken} taken off DF's own job board{anew})" if given or taken or anew else ""
+
+
+def _went(f: dict) -> str:
+    """(0.116) How he was sent and where he went: to the thing, or empty-handed to the pile."""
+    near, off = _int(f.get("near")), _int(f.get("off"))
+    how = f"sent by '{game_text(str(f['how']), 20)}', " if f.get("how") else ""
+    return how + (f"came within {near} of it, ended {off} from its place in the pile (going: {game_text(str(f.get('goal')), 40)}), " if near is not None and off is not None else "")
+
+
+def ways_words(ways) -> str:
+    """(0.116) The two ways a hauler is sent for a load, and what each brought."""
+    rows = [(k, _int(_d(w).get("n")) or 0, _int(_d(w).get("came")) or 0) for k, w in sorted(_d(ways).items())]
+    return "; ".join(f"'{game_text(str(k), 20)}' {came} of {n} came" for k, n, came in rows if n)
 
 
 def _fate(row: dict, d: dict) -> list:
@@ -42,7 +57,7 @@ def _fate(row: dict, d: dict) -> list:
     said = game_text(str(f["said"]), 120) if f.get("said") else "DF said nothing"
     return [f"the last that did not come: {game_text(str(f.get('by')), 40)} had it for {_int(f.get('ticks')) or 0} ticks, "
             f"{'in the hands' if f.get('held') else 'not yet picked up'} at ({f.get('x')}, {f.get('y')}, {f.get('z')}), "
-            f"{game_text(str(f.get('why')), 40)}; {said}; flags {game_text(str(f.get('flags') or 'none'), 80)}"]
+            f"{_went(f)}{game_text(str(f.get('why')), 40)}; {said}; flags {game_text(str(f.get('flags') or 'none'), 80)}"]
 
 
 def day_words(row: dict) -> str:
@@ -79,7 +94,8 @@ def alarm_words(a) -> str:
 
 
 def stores_rule(s: dict, ctx, proposals: list, notes: list) -> None:
-    a = _d(_d(_d(s.get("defence")).get("stores")).get("alarm"))
+    stores = _d(_d(s.get("defence")).get("stores"))
+    a = _d(stores.get("alarm"))
     m = ctx.memory.ext.setdefault("defence", {}) if a else {}
     if a.get("error"):
         notes.append(f"the refuge's links under the alarm: {game_text(str(a['error']), 120)}")
@@ -99,5 +115,7 @@ def stores_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         words = day_words(r)
         if words:
             notes.append(words)
+            if (_int(_d(r.get("last")).get("given")) or 0) and ways_words(stores.get("ways")):
+                notes.append(f"the refuge's loads by the way the hauler was sent: {ways_words(stores.get('ways'))}")
     for key in [k for k in told if k not in {str(r.get("id")) for r in rows}]:
         del told[key]

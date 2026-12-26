@@ -15,6 +15,7 @@
 --   may_link()        false from the alarm on until the links went back: nothing is linked anew meanwhile
 --   alarm()           true, false, or nil when it can't be read
 --   forget(b)         the fill took this pile's links off for good (it is full, or the fort needs its own)
+--   bare(b)           true: nothing gives to it (links put away or lost)
 --   called_off(b)     how many of its loads were cancelled so since the last asking: they are no loads that "came to nothing"
 --   report()          {up, down = links put away now, calm = ticks, last = {tick, links, loads}, back = {tick, links}, error}
 --@ module = true
@@ -29,7 +30,7 @@ GAME = GAME or {}
 function GAME.alarm() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end
 function GAME.on() return reqscript('ai-defence-audit').switch('refuge') == true end
 function GAME.load() local d = U().site_get(KEY, {}); return type(d) == 'table' and d or {} end
-function GAME.save(d) U().site_put(KEY, d) end
+function GAME.save(d) U().site_put(KEY, d, true) end      -- (kept for the next save when it can't be written)
 function GAME.pile(id)
     local b = df.building.find(id)
     return b and b:getType() == df.building_type.Stockpile and b or nil
@@ -143,6 +144,7 @@ function forget(b)
     local d, k = books(), tostring(b.id)
     if d.down[k] then d.down[k] = nil; GAME.save(d) end
 end
+function bare(b) local ok, l = pcall(GAME.from, b); return ok and #l == 0 end
 function called_off(b)
     local d, k = books(), tostring(b.id)
     local n = d.off[k] or 0

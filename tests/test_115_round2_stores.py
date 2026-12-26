@@ -60,7 +60,7 @@ def dropped(f):
 def _():
     f = TH.crew(folk=60)                                    # 250 drink, 120 stay; eight free tiles take 200
     got = dropped(f)
-    assert not f.W.links and got[-1][1], got
+    assert not f.W.links and any(g[1] for g in got) and got[-1][0] > 0, got      # (0.116: ordered again after a day, not left for two weeks)
     assert f.W.A.fill and "linked" not in (f.fill(meals=0)["why"]), "said as it is"
     f = TH.crew(folk=20)
     dropped(f)
