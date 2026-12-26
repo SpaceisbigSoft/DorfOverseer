@@ -74,7 +74,7 @@ function GAME.dig(cells, dry)
     for _, c in ipairs(cells) do table.insert(rel, {x = c.x - a.x, y = c.y - a.y, text = c.k .. (D and c.k == 'd' and D.WANTED or '')}) end
     return (B().qf_try('dig', rel, a.z, a.x, a.y, dry, 1, false))
 end
--- (0.112) quickfort takes every engine for 3x3 (build.lua) and asked nine free tiles of a bolt thrower, which
+-- (0.112) quickfort takes every engine for 3x3 and asked nine free tiles of a bolt thrower, which
 -- stands on one: "build_unsuitable 6". It is placed as quickfort would, one tile big
 function GAME.thrower(p, dry)
     local pos = xyz2pos(p.x, p.y, p.z)
@@ -407,7 +407,7 @@ local function near_no(d, kind, spot)
         if k == kind and tonumber(c) == tonumber(z) and math.max(math.abs(a - x), math.abs(b - y)) <= 3 then return no end
     end
 end
--- (0.112) a bolt thrower refused before 0.112 was asked for quickfort's nine tiles: no word on the one it takes
+-- a bolt thrower refused before 0.112 was asked for quickfort's nine tiles: no word on the one it takes
 local function old_no(id, no) return id:find('^bolts') ~= nil and not no.v and tostring(no.why):find('build_unsuitable') ~= nil end
 local function wait(why, more)
     local r = {ok = false, waiting = true, rejected = true, error = why}
@@ -651,14 +651,14 @@ function GAME.group(p) return reqscript('ai-defence-audit').group_of(p.x, p.y, p
 function GAME.up(r) return r.b.gate_flags.raised and not r.b.gate_flags.lowering or r.b.gate_flags.raising or false end
 function GAME.moving(r) return r.b.gate_flags.raising or r.b.gate_flags.lowering or false end
 -- (a lowering waits only for somebody under it: those who wait beside it to get out must not keep it up)
--- (0.111) is one of the fort's own (not a danger) about to walk over the bridge? units, b: DF's or a test's
+-- (0.111) is one of the fort's own about to walk over the bridge?
 function crossing(units, b, own)
     local function on(x, y, z) return z == b.z and x >= b.x1 and x <= b.x2 and y >= b.y1 and y <= b.y2 end
     for _, u in ipairs(units) do
         local ok, yes = pcall(function()
             local px, py, pz = u.path.path.x, u.path.path.y, u.path.path.z
             if #px == 0 then return false end
-            for i = 0, math.min(#px, CROSS_STEPS) - 1 do if on(px[i], py[i], pz[i]) then return own(u) end end
+            for i = 0, math.min(#px, CROSS_STEPS) - 1 do if on(px[i], py[i], pz[i]) then return own(u, i) end end
             return false
         end)
         if ok and yes then return true end
@@ -667,14 +667,15 @@ function crossing(units, b, own)
 end
 function GAME.hold(r, close, but)
     if close then
-        -- (unlike a gate's: no enemy near by outweighs whoever is about to step on it. but: {[unit id]} not counted)
+        -- (unlike a gate's: no enemy near outweighs whoever steps on it and gets on. but: {[unit id]} not counted)
         if G().bridge_hold(r.b, true, but) then return true end
         local w = G().bridge_watch(r.b, but)
         if w.person or w.unknown then return true end
         local civ = try(function() return df.global.plotinfo.civ_id end)
-        return crossing(df.global.world.units.active, r.b, function(u)
+        return crossing(df.global.world.units.active, r.b, function(u, n)
             return not (but and but[u.id]) and not dfhack.units.isDead(u) and not dfhack.units.isDanger(u) and (dfhack.units.isCitizen(u, true) or civ ~= nil and u.civ_id == civ)
                 and try(dfhack.units.isAnimal, u) ~= true
+                and try(function() return GAME.lying().beside(u) or G().no_headway(r.b, u, n) end) ~= true
         end)
     end
     -- (0.115) nor with one of ours on his way under it: a pull refused for him would count as a bridge that is stuck
@@ -725,7 +726,7 @@ function refuge_wants(f)
             if (c.thirst or 0) >= PARCHED and f.left and f.left('drink') == 0 then return false, 'nothing is left to drink in the hall' end
             if (c.hunger or 0) >= STARVED and f.left and f.left('meals') == 0 then return false, 'nothing is left to eat in the hall' end
         elseif not c.stays then
-            -- (0.112: one in a sickbed, a mood or a chain is not waited for; he kept it down till the danger was 12 tiles off)
+            -- (0.112: one in a sickbed, a mood or a chain is not waited for)
             if not c.guest then out_ = out_ + 1 end
             -- (0.111 review: on the bridge's own level; and one the danger has overtaken is not waited for)
             local d = c.z == f.bridge.z and dist(c, f.bridge)
@@ -927,7 +928,7 @@ function look()
                 busy = true
                 if not want or not next(lie or {}) then lie = nil end
                 if GAME.moving(br) or GAME.hold(br, want, lie) then return end
-                if lie and (try(function() GAME.lying().refuge(br.b, lie, L.hall) end) == 0 or GAME.hold(br, want)) then return end
+                if lie then try(GAME.lying().refuge, br.b, lie, L.hall) if GAME.hold(br, want) then return end end
                 if works and GAME.pull(lv.id) then
                     LAST = {id = id, up = want, why = why, tick = GAME.tick()}
                     mem.moved = GAME.tick()

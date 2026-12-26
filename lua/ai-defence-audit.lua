@@ -449,10 +449,23 @@ function FILL.open(b, kind)
 end
 -- (0.115) May DF's haulers be let at it? Only while the fort keeps its share though every free tile here took one of its fullest
 -- barrels: a link asks nobody how much is left, and DF books all the free tiles at once.
-function FILL.leaves(all, tops, free, keep, heading)
-    local most = heading
-    for i = 1, math.min(free, #tops) do most = most + tops[i] end
-    return all - most >= keep * FILL.citizens()
+-- (0.116) Drink comes in barrels alone, and a pile takes no more of them than its max_barrels (FILL.cap): so many of its free tiles as
+-- the fort can spare a barrel for, or false. (The hall of 33 tiles, not 22, lost its link in a fort with drink for 22.)
+function FILL.leaves(all, tops, free, keep, heading, kind)
+    local left, n = all - heading - keep * FILL.citizens(), 0
+    if left < 0 then return false end
+    while n < free and (tops[n + 1] or 0) <= left do n = n + 1; left = left - (tops[n] or 0) end
+    return (n == free or n > 0 and kind == 'DRINK') and n or false
+end
+-- the drink's pile takes `n` barrels more than stand on it and are on their way by hand
+function FILL.cap(b, kind, n, heading)
+    if kind ~= 'DRINK' then return end
+    local has = heading
+    for _, it in ipairs(dfhack.buildings.getStockpileContents(b)) do
+        if units_of(it, kind) > 0 or df.item_type[it:getType()] == 'BARREL' then has = has + 1 end
+    end
+    local want = math.min(has + n, (b.x2 - b.x1 + 1) * (b.y2 - b.y1 + 1))
+    if b.storage.max_barrels ~= want then b.storage.max_barrels = want end
 end
 function FILL.shut(b, kind)
     reqscript('ai-pile-links').unlink_pile(b)
@@ -517,9 +530,10 @@ function fill(w, rows, dry, class)
             local keep = r.keep or FILL_KEEP
             if rec.linked and not dry then                              -- (0.115: the fort drank its own meanwhile: loads by hand again)
                 local _, all, _, tops = FILL.sources(r.kind, home)
-                if not FILL.leaves(all, tops, #free, keep, h.lie) and pcall(FILL.shut, b, r.kind) then
-                    rec.linked, rec.gave, rec.ordered = nil, nil, 0
-                end
+                local n = FILL.leaves(all, tops, #free, keep, h.lie, r.kind)
+                if not n then
+                    if pcall(FILL.shut, b, r.kind) then rec.linked, rec.gave, rec.ordered = nil, nil, 0 end
+                elseif not up and (not RA or RA.may_link()) then pcall(FILL.cap, b, r.kind, n, h.n) end      -- (an alarm keeps it at 0)
             end
             if not dry and not rec.gave and not (up and not r.bare) and h.n == 0 and rec.ordered >= FILL_TRUST then rec.gave, rec.vain = now, rec.ordered end    -- (none on its way any more)
             if home and g and g ~= home then no('nobody can walk to its pile (a bridge, a door or the rock between)')
@@ -527,9 +541,12 @@ function fill(w, rows, dry, class)
             elseif rec.gave then
                 if not rec.linked and not dry and not r.bare and (not RA or RA.may_link()) then       -- (looked at again each time: enough may lie there later)
                     local _, all, _, tops = FILL.sources(r.kind, home)
-                    local ok, n = true, 0
-                    if FILL.leaves(all, tops, #free, keep, h.lie) then ok, n = pcall(FILL.open, b, r.kind) end
-                    if ok and n > 0 then rec.linked, rec.feeds = now, n end
+                    local ok, n, room = true, 0, FILL.leaves(all, tops, #free, keep, h.lie, r.kind)
+                    if room and room >= math.min(#free, FILL_LOADS) then ok, n = pcall(FILL.open, b, r.kind) end
+                    if ok and n > 0 then
+                        rec.linked, rec.feeds = now, n
+                        if not pcall(FILL.cap, b, r.kind, room, h.n) then pcall(FILL.shut, b, r.kind); rec.linked = nil end
+                    end
                 end
                 no(('%d loads were ordered and none came: the game dropped them%s'):format(rec.vain or rec.ordered,
                     rec.linked and ('; linked to %d of the fort\'s piles instead, for the game\'s own haulers: %d on their way, %d in hand'):format(rec.feeds or 0, h.n, h.taken) or ''))
