@@ -13,7 +13,7 @@
 --     tiles: the bridge's own flags set back. That DF then leaves it alone is not shown by any game yet
 --@ module = true
 
-PART_VERSION = '0.115.0'
+PART_VERSION = '0.110.0'
 LOOK = 5
 TOLD_MAX = 3             -- moves with nobody on it that are written down, for the ticks they take
 
