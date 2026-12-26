@@ -70,8 +70,9 @@ def _cloth_rule(s: dict, cfg: dict, citizens: int, proposals: list, memory=None)
     dwarves' wear out (DFHack's tailor sews them from cloth). Plants with
     thread in them (pig tails, rope reeds) are processed into thread at a
     farmer's workshop, thread woven into cloth at a loom; the two workshops
-    are built when missing. Not in a young fort."""
-    if young_fort(s, cfg):
+    are built when missing. Not in a young fort (0.117: but one whose type has both benches early)."""
+    from planner_type_work import cloth_early
+    if young_fort(s, cfg) and not cloth_early(s, cfg, memory):
         return
     st = _d(s.get("stocks"))
     cloth, thread = int(st.get("cloth") or 0), int(st.get("thread") or 0)

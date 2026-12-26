@@ -132,6 +132,29 @@ Read from its played year (run 084710). It bought for 1,176 and gave goods worth
 - On the model beds, hall, guards and hospital stand on the same days; the least food is 11.3 a head, not 12.4 (100 meals sold).
 - Not seen in a game yet. Switch: `trademore_city_on`.
 
+## What held each type's purpose back (0.117)
+
+Read from the six played years, the Hermit hold's now among them. The mends are tried on the model and on the played reports, not in a game.
+
+**In short:** nearly all of it waited for the same thing. A fort counts as "young" until it has 20 dwarves or 40 meals a head. At the year's end
+the six had 15 to 20 dwarves and 15 to 26 meals a head, and since 0.116 a small fort stores less on purpose. So in practice: until the 20th dwarf.
+
+| Type | What it needs in years one to three | First asked for (day) | What held it back | Now |
+|---|---|---|---|---|
+| War-hold | drilled, armed squads | guard 105, forge 56, barracks 327 | the forge was dug on day 211, behind hall and bedrooms; no fuel on several days from 215 to the year's end; no training and no barracks | training and barracks since 0.116; more charcoal now |
+| Deep mine | depth, ore, metal | ore vein 241, forge 148 | no fuel for some 50 days (292 to 341), with 24 pieces of coal in store (some 150 coke). It mined for 141 bars and smelted for 50 | both mended |
+| Merchant city | goods and deals | goods 56, first deal 188 | goods still on their way, meals off the list | 0.116, see above |
+| Garden fort | herd, fields, garden court | fields 18, pastures 15 | no farmer's bench or loom all year; from 0.116 the benches, but no milk, cheese or wool before the 20th dwarf | mended; the court still waits for 20 dwarves |
+| Monastery | temple, shrine, library | shrine 44, grand temple 297, library 334 | after the shrine nothing of its own | the library comes after shrine and first stockpile |
+| Hermit hold | to need nobody | stores 226 | no loom: 5 cloth from spring to winter for 17 dwarves, and no trade | a farmer's and a loom after its stores |
+
+- **Bedrooms for dwarves still to come** went before a type's own level. The Garden fort had 20 beds for 16 dwarves at the year's end. Now two beds
+  to spare are enough, and the type's level goes first.
+- **Nothing they live on comes later** on the model: the days of `tests/test_116_types_first_year.py` hold, and the types stay as far apart as before.
+- **Not mended:** the way down past the first cavern waits for 20 dwarves and eight levels (Deep mine), the garden court for 20 dwarves. Both come
+  in the second year, which nobody has played yet. Monastery, War-hold and Hermit hold asked for an ore vein and were told, all but once, that none opens onto their ground.
+- Switches: `type_work_on`, `type_fuel_on`.
+
 ## What each type gets
 
 Soldiers / at work / workers at leisure, for a calm, healthy fort (from `python tools/fort_types.py`; reckoned, not played):

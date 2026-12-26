@@ -509,4 +509,10 @@ PART.update({
     "war_drill_on": True,                # (0.116, planner_war_drill) such a Militarism: the guard of a fort under 15 trains
     "war_drill_workers": 8,              # ...begun with so many adults left at work...
     "war_drill_workers_keep": 6,         # ...ended under this
+    "type_work_on": True,                # (0.117, planner_type_work) a type's own work and its second level in the first years
+    "type_beds_spare": 2,                # ...which goes before further bedrooms once so many beds are over
+    "type_fuel_on": True,                # ...coal turned to coke with two logs and the last fuel; more charcoal for the forts of metal
+    "type_metal_fuel_keep": 10,          # ...fuel left to the forge past the usual line of bars
+    "type_charcoal_logs": 2,             # ...the two logs
+    "type_charcoal_keep": 10,            # ...logs kept from such a fort's charcoal burner, beside one a bed still missing
 })

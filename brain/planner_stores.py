@@ -357,7 +357,8 @@ def cloth_lack(s: dict, cfg: dict, n: int) -> int:
 
 def cheese(s: dict, ctx, proposals: list, n: int) -> None:
     """An order for the milk in store, whatever cheese is kept (it keeps, and lifts every meal)."""
-    if n < 1 or young_fort(s, ctx.cfg) or not _has_shop(_d(s.get("buildings")), "Farmers"):
+    from planner_type_work import herd_early
+    if n < 1 or young_fort(s, ctx.cfg) and not herd_early(s, ctx.cfg, ctx.memory) or not _has_shop(_d(s.get("buildings")), "Farmers"):
         return
     milk = _n(_d(s.get("supplies")).get("milk"))
     for p in proposals:

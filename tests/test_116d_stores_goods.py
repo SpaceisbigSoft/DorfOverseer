@@ -152,7 +152,7 @@ ALL = ["food", "stone", "wood", "furniture", "bars_blocks", "finished_goods", "c
 def _():
     def level(s, m=None):
         got = F.level(s, s["settings"]["traits"], C, m or Memory(), {}, [])
-        return got and got[0]["piles"]
+        return got and got[0].get("piles")
     food = {**dict.fromkeys(ALL, 0), "food": 21}
     assert level(hermit(food)) == ALL[1:]
     assert level(hermit({**dict.fromkeys(ALL, 21), "gems": 0})) == ["gems"]
