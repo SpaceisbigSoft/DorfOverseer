@@ -46,7 +46,7 @@ def _():
 def _():
     parts = hub_parts()
     i = parts.index("projects")
-    assert parts[i - 1] == "sites", parts
+    assert parts[i - 1] == "sites-stairwell", parts
     assert parts[i:i + 7] == [n[len("ai-builder-"):] for n in FAMILY], parts
     assert len(parts) == len(set(parts)), parts
     for p in parts:
