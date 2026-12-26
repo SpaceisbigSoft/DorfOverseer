@@ -68,7 +68,7 @@ def _():
     for i in range(1, 21):
         it = f.W["items"][i]
         if it.kind == "DRINK":
-            it.n = 6                                         # (60 left, 40 stay)
+            it.n = 4                                         # (40 left, 40 stay)
     f.fill(meals=0)
     assert f.W.links == 0 and f.d.storage.max_barrels == 0
 

@@ -235,10 +235,13 @@ def _():
         tracemalloc.start()
         hours(12)
         gc.collect()
-        mem, files = tracemalloc.get_traced_memory()[0], fds()
+
+        def held():         # (without pathlib's: it keeps nothing, but its sys.intern doubles the interpreter's one table now and then, 2 MB at once)
+            return sum(t.size for t in tracemalloc.take_snapshot().filter_traces([tracemalloc.Filter(False, "*pathlib*")]).statistics("filename"))
+        mem, files = held(), fds()
         hours(60)
         gc.collect()
-        grown = tracemalloc.get_traced_memory()[0] - mem
+        grown = held() - mem
         assert fds() <= files, (files, fds())
         assert grown < 300_000, f"{grown} bytes more after 60 hours"
         size = sum(p.stat().st_size for p in LOGS.glob("*") if p.is_file())

@@ -790,7 +790,7 @@ local function writable(value)
     local ok, json = pcall(require, 'json')
     return not ok or type(json) ~= 'table' or pcall(json.encode, value)
 end
-if dfhack and type(dfhack.onStateChange) == 'table' then
+if dfhack and dfhack.onStateChange then
     dfhack.onStateChange['ai-util-site-held'] = function(sc) if sc == SC_MAP_UNLOADED then SITE_HELD = {} end end
 end
 

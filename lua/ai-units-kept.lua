@@ -100,6 +100,6 @@ end
 
 function clear() LIVING, GREAT, KIND = nil, {}, {} end
 
-if dfhack and type(dfhack.onStateChange) == 'table' then
+if dfhack and dfhack.onStateChange then
     dfhack.onStateChange['ai-units-kept'] = function(sc) if sc == SC_MAP_UNLOADED then clear() end end
 end

@@ -177,7 +177,8 @@ env.dfhack = {items = {getContainedItems = function(it) return it.has or {} end}
   matinfo = {decode = function(it) return {getToken = function() return it.tok end} end},
   buildings = {findAtTile = function(p) for _, b in ipairs(W.bld) do if b.centerx == p.x and b.centery == p.y then return b end end end}}
 local U = {now_tick = function() return W.tick end, site_get = function(k, d) return W.site[k] or d end,
-  site_put = function(k, v) W.site[k] = v return true end}
+  site_put = function(k, v) W.site[k] = v return true end,
+  buildings_of = function(t) local out = {} for _, b in ipairs(W.bld) do if b:getType() == t then out[#out + 1] = b end end return out end}
 local N = {gate_list = function(e) return e end, reach = function(p, gates, r)
   for _, g in ipairs(gates) do if math.max(math.abs(p.x - g.x), math.abs(p.y - g.y)) <= r then return 0, true end end return 99, false end}
 W.gate = {x = 50, y = 50, z = 9}

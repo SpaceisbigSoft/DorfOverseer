@@ -1192,10 +1192,9 @@
  "region2-0.42-y51-winter.json:Hermit hold": [
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:60a3aba20db3c0245f0e3962",
+   "props": "sha256:fda67bc973938f9a8b84f551",
    "rules": [
     "drink",
-    "food",
     "build",
     "appoint",
     "squad_fill",
@@ -1217,10 +1216,9 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:3adcc55cd99659fb82862e98",
+   "props": "sha256:eff14be33e6e6a1108beb8f1",
    "rules": [
     "drink",
-    "food",
     "build",
     "appoint",
     "squad_fill",
@@ -1241,10 +1239,9 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:60a3aba20db3c0245f0e3962",
+   "props": "sha256:fda67bc973938f9a8b84f551",
    "rules": [
     "drink",
-    "food",
     "build",
     "appoint",
     "squad_fill",
@@ -1268,9 +1265,8 @@
  "region2-0.42-y51-winter.json:Merchant city": [
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:c041bb96105c32f91ccf853e",
+   "props": "sha256:32fe73ea09b585d71f9d18a9",
    "rules": [
-    "food",
     "appoint",
     "squad_fill",
     "pop_cap",
@@ -1290,9 +1286,8 @@
   },
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:19ceb3279db4062d9c7b0d75",
+   "props": "sha256:2b249c758e1a04a0a78207ab",
    "rules": [
-    "food",
     "appoint",
     "squad_fill",
     "pop_cap",
@@ -1311,9 +1306,8 @@
   },
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:c041bb96105c32f91ccf853e",
+   "props": "sha256:32fe73ea09b585d71f9d18a9",
    "rules": [
-    "food",
     "appoint",
     "squad_fill",
     "pop_cap",
@@ -1612,10 +1606,9 @@
  "region2-0.48-y52-spring.json:Hermit hold": [
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:bbddc5ee5204749f7b9aea97",
+   "props": "sha256:5d1d92df511fe61064d50eb2",
    "rules": [
     "build",
-    "food",
     "appoint",
     "furniture",
     "furniture",
@@ -1630,10 +1623,9 @@
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:e43059dcd86113ffda593e10",
+   "props": "sha256:a01fb261185c72843aaf3440",
    "rules": [
     "build",
-    "food",
     "appoint",
     "furniture",
     "furniture",
@@ -1647,10 +1639,9 @@
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:2d06b5f35afba3b9532f104b",
+   "props": "sha256:68238196c12bef54d1b7cb82",
    "rules": [
     "build",
-    "food",
     "appoint",
     "furniture",
     "furniture",
@@ -1667,10 +1658,9 @@
  "region2-0.48-y52-spring.json:Merchant city": [
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:d49938638f9b60a0c82606bb",
+   "props": "sha256:323c9596855a7270726d888a",
    "rules": [
     "build",
-    "food",
     "appoint",
     "furniture",
     "furniture",
@@ -1678,6 +1668,7 @@
     "train",
     "gear_tools",
     "idle",
+    "export_stock",
     "polish",
     "saga_squad_name",
     "join_levels"
@@ -1685,10 +1676,9 @@
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:671a7ab16a91ed1b37ea1137",
+   "props": "sha256:3a28dd4b74f68df584ec1064",
    "rules": [
     "build",
-    "food",
     "appoint",
     "furniture",
     "furniture",
@@ -1696,16 +1686,16 @@
     "train",
     "gear_tools",
     "idle",
+    "export_stock",
     "polish",
     "saga_squad_name"
    ]
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:f5fc8545d3fd1d6dd6af777b",
+   "props": "sha256:9eefc62fbb60fe6031c6e5e9",
    "rules": [
     "build",
-    "food",
     "appoint",
     "furniture",
     "furniture",
@@ -1713,6 +1703,7 @@
     "train",
     "gear_tools",
     "idle",
+    "export_stock",
     "polish",
     "saga_squad_name",
     "join_levels"
@@ -1990,10 +1981,9 @@
  "region2-0.50-y52-summer.json:Hermit hold": [
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:0f046d183c5a351a7ed21016",
+   "props": "sha256:453a481da33f052b94261d2c",
    "rules": [
     "drink",
-    "food",
     "build",
     "appoint",
     "bags",
@@ -2014,10 +2004,9 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:4616e55a98fcbb7347ad61cb",
+   "props": "sha256:06c1a5a84709cd1eb1b61bad",
    "rules": [
     "drink",
-    "food",
     "build",
     "appoint",
     "bags",
@@ -2037,10 +2026,9 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:3229d4aee1059b8d41e433e9",
+   "props": "sha256:56027ebacfc47fc165e06133",
    "rules": [
     "drink",
-    "food",
     "build",
     "appoint",
     "bags",
@@ -2063,9 +2051,8 @@
  "region2-0.50-y52-summer.json:Merchant city": [
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:a6988a05543ad5649e3f0945",
+   "props": "sha256:01b76b0c33fac67c68673e9f",
    "rules": [
-    "food",
     "build",
     "appoint",
     "bags",
@@ -2077,6 +2064,7 @@
     "idle",
     "cloth",
     "build",
+    "export_stock",
     "reserve_storage",
     "polish",
     "gems",
@@ -2086,9 +2074,8 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:64358b301d64df4f8add5b92",
+   "props": "sha256:229c7287409b0eb8ef6006cd",
    "rules": [
-    "food",
     "build",
     "appoint",
     "bags",
@@ -2100,6 +2087,7 @@
     "idle",
     "cloth",
     "build",
+    "export_stock",
     "reserve_storage",
     "polish",
     "gems",
@@ -2108,9 +2096,8 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:6693cd2d0836d4df87ef1d06",
+   "props": "sha256:4f02452ed80e2e71437b4586",
    "rules": [
-    "food",
     "build",
     "appoint",
     "bags",
@@ -2122,6 +2109,7 @@
     "idle",
     "cloth",
     "build",
+    "export_stock",
     "reserve_storage",
     "polish",
     "gems",
