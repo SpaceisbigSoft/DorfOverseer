@@ -104,7 +104,7 @@ _SURVIVAL_RULES = {
     "good_cooks", "cook_staff", "train_cook", "needs_meal", "mill_flour", "thresh_bushes", "dairy", "milking", "eggs", "nest_box_order", "fishery",
     "butchery_labor", "butchery_shop", "slaughter", "hunting", "hunting_stop", "fruit_pickers", "fruit_zone",
     "fruit_pause", "fruit_resume",   # (item6)
-    "gather", "gather_trim", "tree_quota", "vermin", "herd", "herd_cull", "herd_targets", "pasture",
+    "gather", "gather_trim", "gather_twice", "tree_quota", "vermin", "herd", "herd_cull", "herd_targets", "pasture",
     "new_pasture", "shearing", "tanning", "containers", "bags",
     # beds, rooms and homes
     "rooms", "homes", "homes_dig", "homes_liked", "noble_rooms", "sync_offices", "furniture", "bootstrap_chair",

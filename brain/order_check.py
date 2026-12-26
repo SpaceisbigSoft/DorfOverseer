@@ -538,7 +538,9 @@ def note_order_loop(p, r: dict, s: dict, memory, now: int, cfg: dict = PLANNER_C
         book["approved_ids"] = [str(o.get("id")) for o in _l(s.get("orders"))
                                 if isinstance(o, dict) and o.get("by_ai") and o.get("validated") is False][:200]
         return
-    if a.get("type") != "cancel_work_order" or not (p.rule == "stuck_order" or a.get("stuck")):
+    # (0.118) only what says it was stuck: a spare copy taken off under the same rule booked the recipe's 56-day hold as
+    # well (116 copies in the games of 24 to 26 Dec). And an order that was gone already had ended by itself
+    if a.get("type") != "cancel_work_order" or not a.get("stuck") or r.get("cancelled") is False:
         return
     o = next((o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("id") == a.get("order_id")), None)
     recipe = (o or {}).get("recipe") or a.get("stuck")

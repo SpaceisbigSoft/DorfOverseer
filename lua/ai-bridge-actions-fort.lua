@@ -643,6 +643,7 @@ end
 -- Shrubs near the fort marked for gathering (food and drink before farms).
 -- Waiting plant-gathering jobs beyond `keep` cancelled (lua/ai-labor.lua).
 function act_trim_gathering(a)
+    if a.twice == true then return reqscript('ai-labor').gather_once(a.dry_run == true) end      -- (0.118)
     local keep = int_in(a.keep, 0, 200)
     if not keep then return reject('trim_gathering needs keep 0-200') end
     return reqscript('ai-labor').trim_gathering(keep, a.dry_run == true)

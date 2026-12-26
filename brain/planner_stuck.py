@@ -291,6 +291,9 @@ def _skip(r: dict, proj: dict | None, order: dict | None, cfg: dict, dead=None) 
             return "not approved yet (the approve rule's)"
         if _int(_d(order.get("jobs")).get("working"), 0) > 0:
             return "a dwarf is at work on it"
+        from planner_order_life import DECOR, on as life_on
+        if order.get("recipe") in DECOR and life_on(cfg):
+            return "DF never counts a decoration order down: its own rule ends it"      # (0.118)
         # (as the orders rule, 0.105.22) the last slab or coffin is kept while ghosts walk or bodies wait
         dd = _d(dead)
         if order.get("recipe") in ("stone_slab", "stone_coffin") and (_int(dd.get("ghosts"), 0) > 0
@@ -465,7 +468,9 @@ def _stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
         proposals.append(p)
         acted += 1
         said.append(f"{head}: given up")
-    for k in [k for k in items if k not in live]:
+    # (0.118) a list cut short says nothing of what it left out
+    cut = (_int(sec.get("total"), 0) or 0) > len(sec["list"])
+    for k in [] if cut else [k for k in items if k not in live]:
         del items[k]
     book["past"] = past
     book["tick"] = now

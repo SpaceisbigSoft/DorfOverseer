@@ -409,6 +409,11 @@ local function recipe_of(order)
             for _, cat in ipairs(r.material_category or {}) do
                 if not order.material_category[cat] then cats_ok = false end
             end
+            -- (0.118) gems set in furniture or in finished goods: alike but for this, and either name came back
+            for _, cat in ipairs(r.item_category or {}) do
+                local ok, on = pcall(function() return order.specflag.encrust_flags[cat] end)
+                if ok and not on then cats_ok = false end
+            end
             if cats_ok then return name end
         end
     end

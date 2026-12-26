@@ -17,10 +17,11 @@ PART_VERSION = '0.110.0'
 --                  barred: true while nobody can be made a miner (no miners' work detail in use);
 --                  others: (0.117) {{job, n}} the five commonest jobs of a member that were no digging and no need
 --                  looks: what the crew did at the looks of the last LOOKS_KEEP while there was digging to do
---   action dig_crew    {size, dry_run}: 0 lets them all go
 --                  (0.118) mend = unit id: one of the very unhappy takes the place of the last who is not (brain/planner_minds_pick.py says
 --                  why digging mends); mend_end = unit id: he goes back to his own work. Record: crew.mend = {[id] = {at, was}}; section
 --                  mend = {{id, name, days, was, stress, cat}}, mended = the last MENDED_KEEP that ended, each with why
+--                  harvest: (0.118) {on, set, seen, his}: see "the harvest" below
+--   action dig_crew    {size, harvest, dry_run}: 0 lets them all go; harvest: true or false, kept with the crew
 -- `ensure` looks after them every DOG_FRAMES: who is hurt, drafted or the last brewer is replaced; one who
 -- stands idle beside waiting digging is given the nearest job of the highest priority. DF's own board of
 -- applications holds 2,000 (df-structures, job_application_binary_heapst): with 2,650 to 4,300 smoothing
@@ -68,7 +69,8 @@ GAME.group = function(x, y, z) return dfhack.maps.getWalkableGroup(xyz2pos(x, y,
 GAME.stair = function(x, y, z)       -- the stair there: its shape, false for none, nil: not known
     local tt = dfhack.maps.getTileType(xyz2pos(x, y, z))
     local shape = tt and df.tiletype_shape[df.tiletype.attrs[tt].shape]
-    return shape and (shape:find('^STAIR') and shape or false) or nil
+    if not shape then return nil end
+    return shape:find('^STAIR') and shape or false      -- (0.118: a plain floor came back as `not known`, and let the crew through)
 end
 GAME.pos = function(u) return dfhack.units.getPosition(u) end
 GAME.give = function(j, u) return dfhack.job.addWorker(j, u) end
@@ -79,24 +81,27 @@ local function class_of(jt)
     local k = KIND[jt]
     if k == nil then
         local name = df.job_type[jt]
-        k = name and (DIGS[name] and name or (name:find('^Smooth') or name:find('^Detail')) and 'smooth') or false
+        k = name and (DIGS[name] and name or (name:find('^Smooth') or name:find('^Detail')) and 'smooth' or name == 'HarvestPlants' and 'harvest') or false
         KIND[jt] = k
     end
     return k
 end
 GAME.jobs = function()
-    local out, smooth, link = {}, 0, df.global.world.jobs.list.next
+    local out, smooth, link, ripe = {}, 0, df.global.world.jobs.list.next, 0
     while link do
         local j = link.item
         link = link.next
         local kind = j and class_of(j.job_type)
         if kind == 'smooth' then smooth = smooth + 1
+        elseif kind == 'harvest' then
+            local ok, w = pcall(GAME.worker, j)
+            if ok and not w then ripe = ripe + 1 end
         elseif kind and not j.flags.suspend then
             local ok, w = pcall(GAME.worker, j)
             if ok and not w then table.insert(out, {job = j, x = j.pos.x, y = j.pos.y, z = j.pos.z, kind = kind}) end
         end
     end
-    return out, smooth
+    return out, smooth, ripe
 end
 GAME.priority = function(x, y, z)
     local n = 4
@@ -449,7 +454,7 @@ function refresh(first)
         local lists = lists_in(r.crew.lists[k])
         local n, m = #lists, #(lists.mine or {})
         local ok, off = pcall(hold, inn[id], lists)
-        if ok and off then S.leaked = S.leaked + 1 end
+        if ok and off then S.leaked, S.leak_at = S.leaked + 1, now end
         if #lists ~= n or #(lists.mine or {}) ~= m then r.crew.lists[k], dirty = lists_out(lists), true end
     end
     if dirty then U.site_put(KEY, r) end
@@ -511,6 +516,56 @@ local function rank(j)
     return ok and w and math.min(n, w) or n
 end
 
+-- --- the harvest (0.118) --------------------------------------------------------------------
+--
+-- DF's standing order "everybody harvests" sends every dwarf to the ripe fields, labour or no labour (the wiki's Grower;
+-- standing_orders_farmer_harvest, DF's own name standingorder_allharvest). Fort B's diggers, 26 Dec: at other work in a
+-- third of the looks, 8 of the 14 seen by name at HarvestPlants or putting the plant into its barrel, no labour leaked.
+-- So: a member seen at it with the farming off and the order on (which also proves what the number means) and nearly
+-- everybody else a farmer: the order goes to "only farmers", kept on record. Back when the crew goes home, when the farmers
+-- are few, when HARVEST_MANY plants wait (then for HARVEST_REST at least), at a halt. Set back by you: yours, not touched again.
+HARVEST_MANY = 30
+HARVEST_REST = 28 * 1200
+GAME.harvest = function() return df.global.standing_orders_farmer_harvest end
+GAME.harvest_set = function(n) df.global.standing_orders_farmer_harvest = n end
+
+local function farmers()
+    local n, all = 0, 0
+    for _, u in ipairs(GAME.citizens()) do
+        if u.military.squad_id == -1 and dfhack.units.isAdult(u) then
+            all = all + 1
+            if holds(u, 'PLANT') then n = n + 1 end
+        end
+    end
+    return n, all
+end
+
+local function harvest_back(r)               -- true: the record changed
+    local h = r.harvest
+    if type(h) ~= 'table' or not h.set then return false end
+    pcall(function() if GAME.harvest() == 0 then GAME.harvest_set(1) end end)
+    h.set = nil
+    return true
+end
+
+function harvest_look(r, seen)               -- seen: a member with the farming off is at a harvest now
+    local h = type(r.harvest) == 'table' and r.harvest or {}
+    r.harvest = h
+    local now, v = GAME.tick(), GAME.harvest()
+    if h.set and v ~= 0 then h.set, h.his = nil, true U.site_put(KEY, r) return end      -- (you set it back)
+    if h.his or not (h.set or seen) then return end
+    local n, all = farmers()
+    local want = r.crew.harvest == true and (S.ripe or 0) < HARVEST_MANY and n >= 3 and 3 * n >= (h.set and 1 or 2) * all
+    if h.set and not want then
+        harvest_back(r)
+        h.rest = now + HARVEST_REST
+        U.site_put(KEY, r)
+    elseif not h.set and want and v == 1 and not (h.rest and now < h.rest and h.rest - now <= HARVEST_REST) then
+        h.set, h.rest = true, nil
+        if U.site_put(KEY, r) == true then GAME.harvest_set(0) else h.set = nil end      -- (on record first)
+    end
+end
+
 local function what_now(u)
     local j = u.job.current_job
     if not j then return 'none' end
@@ -536,7 +591,7 @@ function look()
     end
     local walk = idle or S.waiting == nil or not S.walked or t < S.walked or t - S.walked >= JOBS_EVERY
     local jobs, smooth = {}, S.smooth
-    if walk then jobs, smooth = GAME.jobs(); S.walked = t end
+    if walk then jobs, smooth, S.ripe = GAME.jobs(); S.walked = t end
     local by_group = {}                          -- (one test a walk group, not a member)
     local function reached(i, j, g)
         local m = by_group[g] or {}
@@ -545,7 +600,7 @@ function look()
         return m[i]
     end
     local seen, given, reach = {all = 0, dig = 0, idle = 0, need = 0, other = 0}, 0, {}
-    local jobs_seen = {}
+    local jobs_seen, fields = {}, false
     local digging, tries, now = #jobs > 0 or (not walk and S.waiting > 0), 0, GAME.tick()
     for k, t in pairs(S.tried) do if now >= t.till + 7 * 1200 or now < t.till - 7 * 1200 then S.tried[k] = nil end end
     local function rests(j)
@@ -570,6 +625,9 @@ function look()
             end
             seen.all, seen[class] = seen.all + 1, seen[class] + 1
             if class == 'other' then table.insert(jobs_seen, what) end
+            -- (not a job from before he joined, nor one of an hour with his old labours back)
+            if what == 'HarvestPlants' and not holds(u, 'PLANT') and now - (tonumber((r.at or {})[tostring(id)]) or now) >= 1200
+                    and not (S.leak_at and now - S.leak_at < 1200) then fields = true end
             local okg, g = pcall(function() local x, y, z = GAME.pos(u) return GAME.group(x, y, z) end)
             local can = {}
             for i, j in ipairs(okg and jobs or {}) do
@@ -602,6 +660,7 @@ function look()
         for _ in pairs(reach) do S.reach = S.reach + 1 end
     end
     S.given = S.given + given
+    pcall(harvest_look, r, fields and not halted)
     if digging and not alarm then
         table.insert(S.looks, seen)
         while #S.looks > LOOKS_KEEP do table.remove(S.looks, 1) end
@@ -613,6 +672,7 @@ end
 
 function ensure()
     local r = record()
+    if (not is_on(r) or GAME.halted()) and harvest_back(r) then U.site_put(KEY, r) end
     if not is_on(r) then pay_back(r) return end
     if GAME.halted() then if #r.ids > 0 then let_all_go() else pay_back(r) end return end
     refresh()
@@ -633,6 +693,8 @@ function section()
         end
     end
     out.mended, out.mends = r.crew.mended, true
+    local h = type(r.harvest) == 'table' and r.harvest or {}
+    out.harvest = {on = r.crew.harvest == true, set = h.set == true, his = h.his, ripe = S.ripe}
     for _, id in ipairs(r.ids) do
         local u = GAME.unit(id)
         if u then
@@ -704,6 +766,8 @@ function act(a)
     if a.dry_run then return {ok = true, dry_run = true, size = size, n = #r.ids} end
     if not dfhack.units.setAutomaticProfessions then return reject('this DFHack cannot work labours out anew') end
     if size == 0 then
+        pcall(harvest_back, r)
+        U.site_put(KEY, r)
         local n, saved = let_all_go(nil, true)
         if not saved then return {ok = false, error = 'could not save that the crew goes home: it stands as it was'} end
         return {ok = true, size = 0, n = 0, freed = n}
@@ -715,6 +779,7 @@ function act(a)
         S.looks = {}
     end
     r.crew.size = size
+    if type(a.harvest) == 'boolean' then r.crew.harvest = a.harvest end
     if U.site_put(KEY, r) ~= true then return {ok = false, error = 'could not save the crew with the fort'} end
     local n = refresh()
     return {ok = true, size = size, n = n}

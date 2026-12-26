@@ -24,7 +24,9 @@ from util import int_or_none as _int
 BOOK = "order_hands"
 CONFIG = {"orders_hands_on": True, "orders_hands_from": 0.6, "orders_hands_to": 0.3,
           "orders_level_statue_days": 14,   # (0.118) 0: never
-          "orders_trinkets_hands": 9}       # (0.117) grown civilians before the first trinkets; 0: from the first day
+          "orders_trinkets_hands": 9,       # (0.117) grown civilians before the first trinkets; 0: from the first day
+          "orders_gather_once_on": True,           # (0.118) a shrub with a job isn't marked again; its second and later jobs cancelled
+          "orders_cook_lone_on": True}     # (0.118) a fort's one kitchen is kept for the bench crew's cook alone, or for nobody
 MIN_JOBS, MIN_DAYS = 8, 3
 TRINKETS = ("trinket_orders", "needs_finery")
 OLD_DAYS = 5                    # the plan's measure: jobs untaken so long, of all at the benches
@@ -40,6 +42,26 @@ def hands(s: dict) -> int | None:
     return n if n is not None else _int(_d(s.get("labor")).get("adults"))
 
 
+def left_alone(s: dict, memory, now: int) -> dict:
+    """(0.118) {bench id: recipe} of the benches where a job of ours has stood OLD_DAYS and nobody is at any job there, and
+    how many benches hold our jobs. `untaken_pct` counts every job in line: a bench takes one dwarf, so five orders at one
+    bench read as four untaken however hard he works (game 7 and 8: 128 of 208 such jobs stood behind another)."""
+    busy = {w.get("id") for w in _l(_d(s.get("order_desk")).get("workshops"))
+            if any(_d(j).get("worker") is not None for j in _l(_d(w).get("job_list")))}
+    all_, left = set(busy), {}
+    for o in _l(s.get("orders")):
+        j = _d(_d(o).get("jobs"))
+        at = _int(j.get("at_id"))
+        if not _d(o).get("by_ai") or at is None:
+            continue
+        all_.add(at)
+        w = _d(_d(getattr(memory, "order_watch", None)).get(str(o.get("id"))))
+        since = max(_int(w.get("since")) or 0, _int(w.get("worked")) or 0)
+        if at not in busy and since and now - since >= OLD_DAYS * TICKS_PER_DAY:
+            left.setdefault(at, str(o.get("recipe") or o.get("job")))
+    return {"benches": len(all_), "left": left}
+
+
 def note(s: dict, state: dict, memory, cfg: dict) -> None:
     if memory is None:
         return
@@ -48,6 +70,9 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
         return
     n = hands(s)
     if not n or "orders" in _d(s.get("_errors")) or s.get("civ_alert") is True:
+        b = _d(memory.ext.get(BOOK))                    # (0.118) not counted now: what was held stays held
+        if n and b:
+            s[BOOK] = state[BOOK] = {"young": b.get("young") is True, "luxury_waits": _int(b.get("since")) is not None, "hands": n, "waiting": _int(b.get("wait_n")) or 0}
         return
     wait, now_, benched, old = 0, abs_tick(s), 0, 0
     for o in _l(s.get("orders")):
@@ -60,6 +85,7 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
             if free and at is not None and now_ - at >= OLD_DAYS * TICKS_PER_DAY:
                 old += free
     b, now, share = memory.ext.setdefault(BOOK, {}), abs_tick(s), wait / n
+    b["wait_n"] = wait
     since = _int(b.get("since"))
     if since is not None and since > now:
         since = b["since"] = None
@@ -69,7 +95,9 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
         since = b["since"] = None
     least = _int(_d(cfg).get("orders_trinkets_hands", CONFIG["orders_trinkets_hands"])) or 0
     young = b["young"] = n < (least if b.get("young", True) else least - 2)
-    s[BOOK] = state[BOOK] = {"young": young,"waiting": wait, "hands": n, "share": round(share, 2), "luxury_waits": since is not None,
+    alone = left_alone(s, memory, now_)
+    s[BOOK] = state[BOOK] = {"benches": alone["benches"], "left": len(alone["left"]), "left_at": sorted(set(alone["left"].values()))[:6],
+                                  "young": young,"waiting": wait, "hands": n, "share": round(share, 2), "luxury_waits": since is not None,
                                   "untaken_pct": round(100 * old / benched, 1) if benched else 0.0}
 
 

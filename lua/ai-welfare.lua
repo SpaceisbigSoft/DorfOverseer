@@ -656,7 +656,21 @@ function cook_skip_burrows()
     return out
 end
 
+-- (0.118) One of a crew with no other work (the digging, the halls, a bench of another trade): his cooking is off, or goes
+-- off within the hour. Game 7: in all six new forts the fort's one kitchen was kept for its only digger, 55 to 170 days of
+-- the first year; every such spell ended with a meal order that had stood a week or more. crew_cook: the bench crew's cook
+local function crew_cook(u)
+    local ok, yes = pcall(function() return (U.site_get('ai-overseer/bench-crew', {}).members or {})[tostring(u.id)].trade == 'cook' end)
+    return ok and yes == true
+end
+local function in_crew(u)
+    if crew_cook(u) then return false end
+    local ok, yes = pcall(function() return reqscript('ai-labor').kept_miner_ids()[u.id] == true end)
+    return ok and yes == true
+end
+
 local function can_cook(u)
+    if in_crew(u) then return false end
     local ok, yes = pcall(function()
         return dfhack.units.isAlive(u) and dfhack.units.isAdult(u) and dfhack.units.isSane(u)
             and (u.military.squad_id or -1) < 0
@@ -722,7 +736,7 @@ function train_cook(dry_run, release)
         local best, best_r = nil, -1
         for _, u in ipairs(U.citizens(true)) do
             if can_cook(u) then
-                local r = cook_skill(u)
+                local r = cook_skill(u) + (crew_cook(u) and 100 or 0)      -- (0.118) he does nothing else
                 if r > best_r or (r == best_r and best and u.id < best.id) then best, best_r = u, r end
             end
         end
@@ -838,7 +852,7 @@ function report()
     if d.cook.unit then
         local u = df.unit.find(d.cook.unit)
         out.cook = {unit = d.cook.unit, name = d.cook.name, skill = u and cook_skill(u) or nil,
-                    free = u and can_cook(u) or false, since = d.cook.since, skill0 = d.cook.skill0}
+                    free = u and can_cook(u) or false, crew = u and in_crew(u) or nil, since = d.cook.since, skill0 = d.cook.skill0}
     end
     return out
 end

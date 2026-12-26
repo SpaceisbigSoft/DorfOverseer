@@ -282,7 +282,14 @@ function act_order_slots(a)
     if not b or not df.building_workshopst:is_instance(b) then return reject('no such workshop') end
     local old = b.profile.max_general_orders
     if n <= old then return reject(('the workshop already takes %d'):format(old)) end
-    if not a.dry_run then b.profile.max_general_orders = n end
+    if not a.dry_run then
+        pcall(function()                           -- (0.118) a bench the spread had lowered stays known as the AI's
+            local U = reqscript('ai-util')
+            local rec = U.site_get(SLOTS_KEY, {})
+            if type(rec) == 'table' and rec[tostring(id)] then rec[tostring(id)] = n U.site_put(SLOTS_KEY, rec) end
+        end)
+        b.profile.max_general_orders = n
+    end
     return {ok = true, workshop = id, before = old, max = n, dry_run = a.dry_run or nil}
 end
 
