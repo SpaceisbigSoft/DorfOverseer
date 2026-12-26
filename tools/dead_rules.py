@@ -38,6 +38,7 @@ ALLOWED: dict = {
     ("field", "health.needs_counts.crutch"): "the names are DF's rq_* flags, cut at run time (ai-bridge-report-fort)",
     ("field", "defence.stores.rows.[].last.lost.nobody took it"): "keyed by the reason's own words",
     ("field", "stone_use.economic.KAOLINITE"): "keyed by the stone's raw id",
+    ("field", "dwarves.professions.Glassmaker"): "keyed by DF's own name of the profession (seen in fort A's reports)",
     ("section", "order_hands"): "planner_order_hands puts it there (s[BOOK])",
     ("section", "order_life"): "memory.ext's, looked at by an effect (effects/orders_3_1)",
     ("section", "survey"): "ai-bridge's own command `survey`, not a part of the report",
