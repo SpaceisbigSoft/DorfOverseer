@@ -1006,7 +1006,9 @@ STEP_DEFS.confirm = {name = 'confirm', read_retry = true,
     check = function(st, run)
         if not st.world then return 'bad', 'the World screen closed' end
         if st.mode == 'MISSION_DETAILS' then return 'wait', 'still on Mission details after Done assigning' end
-        if st.mode ~= 'MISSIONS_LIST' then
+        -- (0.117) a mission alone on DF's list leads back to the map (seventh game: 22 of 22, "stopped" each time,
+        -- and the messenger went); the mission itself is judged below, the same on both screens
+        if st.mode ~= 'MISSIONS_LIST' and st.mode ~= 'NORMAL' then
             return 'bad', 'Done assigning led to world/' .. tostring(st.mode) .. ', not MISSIONS_LIST (recorded)'
         end
         if st.ac_id ~= run.ac_id then return 'bad', 'the mission\'s army controller is gone after Done assigning' end

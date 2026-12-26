@@ -11,8 +11,8 @@ trade was never spoken of while the humans' towns lay nearer.
   * errands   in turn: trade opened with a people at peace that sends no caravan, then more trade asked of the one that
               thinks worst of the fort; each people for each thing once a year, peoples_errand_days between two errands.
 
-`peoples_on` off: as 0.110. State: memory.ext["peoples"] = {"sent": {"goal:civ": tick}, "seen": {goal: tick}}.
-"""
+`peoples_on` off: as 0.110. State: memory.ext["peoples"] = {"sent": {"goal:civ": tick}, "seen": {goal: tick},
+"trading": {civ: tick}} (0.117: the peoples DF said "already trading" of)."""
 
 from __future__ import annotations
 
@@ -124,6 +124,14 @@ def note_errands(s: dict, memory, cfg=None) -> None:
     for g in GOALS:
         o = _d(_d(_d(ms.get("send")).get("last_by_goal")).get(g))
         t, civ = _int(o.get("tick")), owner.get(o.get("site_id"))
+        if o.get("reason") == "unavailable" and civ is not None and t is not None and 0 <= now - t:
+            # (0.117) DF's no is the people's, not that town's (the hermits, 250-251: "already trading" at three towns of
+            # one kingdom, a month apart): the year's asking is used up
+            k = f"{g}:{civ}"
+            b["sent"][k] = max(t, _int(b["sent"].get(k)) or 0)
+            if g == "open_trade" and "ALREADY_TRADING" in str(o.get("why")):
+                b["trading"] = {**_d(b.get("trading")), str(civ): t}
+            continue
         if o.get("result") != "sent" or t is None or t > now or b["seen"].get(g) == t:
             continue
         b["seen"][g] = t
@@ -154,12 +162,17 @@ def errand(s: dict, memory, cfg, rows: list, refused, peace_ok: bool, traders: d
     """(planner_messenger.envoy_plan) {goal, site, why}: the errand whose turn it is. `rows`: the sites a messenger
     can reach, nearest first; refused(goal): None when the goal waits, else the sites DF said no at."""
     from planner_errands import TRADING_SITES
+    from planner_trade_terms import _shut
+    shut = _shut(s, memory)                       # (0.117) a fort that doesn't trade asks nobody to
+    traders = {**_d(_peek(memory).get("trading")), **traders}
     now, again = abs_tick(s), int(opt(cfg, "peoples_again_days")) * TICKS_PER_DAY
     sent = _d(_peek(memory).get("sent"))
     names = {_d(c).get("id"): _d(c).get("name") for c in _l(_d(s.get("world")).get("civs"))}
     names.update({_d(r).get("civ_id"): _d(r).get("civ") for r in _l(_d(_d(s.get("missions")).get("raid_sites")).get("rows"))})
     out = []
     for i, g in enumerate(GOALS):
+        if shut and g != "request_peace":
+            continue
         no = None if g == "request_peace" and not peace_ok else refused(g)
         if no is None:
             continue
@@ -178,6 +191,6 @@ def errand(s: dict, memory, cfg, rows: list, refused, peace_ok: bool, traders: d
             elif g == "open_trade":
                 why = f"{game_text(names.get(civ) or 'its people', 40)} are at peace with the fort and send no caravan: open trade"
             else:
-                why = f"{game_text(names.get(civ) or 'its people', 40)}: their caravans come here, and it is their turn to be asked for more trade"
+                why = f"{game_text(names.get(civ) or 'its people', 40)} trade with the fort, and it is their turn to be asked for more"
             out.append(((i, _rank(memory, civ) if g == "improve_trade" else 0, t or 0, n), {"goal": g, "site": x, "why": why}))
     return min(out, key=lambda e: e[0])[1] if out else None

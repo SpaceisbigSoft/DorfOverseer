@@ -55,6 +55,9 @@ function set_terms(a)
     if t.export_lack == 0 then t.export_lack = nil end
     if a.any_craft == true then t.any_craft = true end       -- (0.111) wood, bone and shell crafts to those who take them
     if a.by_load == true then t.by_load = true end           -- (0.111) the dearest load first, a full bin before a ring
+    for i, k in ipairs(type(a.ban_kinds) == 'table' and a.ban_kinds or {}) do       -- (0.117) kinds the nobles forbid again and again
+        if type(k) == 'string' and i <= 12 then t.ban_kinds = t.ban_kinds or {}; table.insert(t.ban_kinds, k) end
+    end
     if not a.dry_run then TERMS = t end
     return {ok = true, terms = t, dry_run = a.dry_run or nil}
 end
@@ -319,7 +322,9 @@ function may_give(item, was, bad, craft)
     if not was and not kind then return false end
     if kind and (TERMS[kind] or 0) <= 0 then return false end
     if bad.wood and has_wood(item) then return false end
-    if bad.animal and kind == 'meals' then return false end
+    -- (0.117) a stone craft with bone, leather or silk on it too: the elves of 251 took offence ("AnimalReject") at an
+    -- offer of stone crafts and a stone instrument, and the visit ended with nothing sold
+    if bad.animal and (kind == 'meals' or has_animal(item)) then return false end
     return true
 end
 

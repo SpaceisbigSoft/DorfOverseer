@@ -38,8 +38,9 @@ def export_bans(s: dict) -> list[dict]:
 
 def banned_items(s: dict) -> set:
     """DF item type names a ban in force covers (any material: a ban on one
-    material keeps the kind off the export orders too, the safe side)."""
-    return {str(b["item"]).upper() for b in export_bans(s)}
+    material keeps the kind off the export orders too, the safe side); (0.117) and the kinds the trade's terms keep home."""
+    from planner_ban_memory import in_terms
+    return {str(b["item"]).upper() for b in export_bans(s)} | in_terms(s)
 
 
 def _ban_words(b: dict) -> str:

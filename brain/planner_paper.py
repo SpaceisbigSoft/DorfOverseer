@@ -155,7 +155,7 @@ def _order(proposals: list, recipe: str, amount: int, why: str) -> None:
                               why, 6, True))
 
 
-def _shop_missing(s: dict, cfg: dict, proposals: list, notes: list, shops: tuple, why: str) -> None:
+def _shop_missing(s: dict, cfg: dict, proposals: list, notes: list, shops: tuple, why: str, also: str | None = None) -> None:
     """A workshop for a paper step: built (the first buildable one) when no
     workshops project is under way, else said."""
     # (0.105.51) a Millstone last: it needs power (a water wheel or windmill
@@ -181,8 +181,9 @@ def _shop_missing(s: dict, cfg: dict, proposals: list, notes: list, shops: tuple
     if _workshops_busy(open_):
         notes.append(f"{why} waits for {words} (another workshops project is under way)")
         return
-    proposals.append(Proposal("paper_shop", {"type": "start_project", "kind": "workshops", "shops": [build]},
-                              f"{why}: build {SHOP_WORDS.get(build, build)}", 6))
+    proposals.append(Proposal("paper_shop", {"type": "start_project", "kind": "workshops", "shops": [build] + ([also] if also else [])},
+                              f"{why}: build {SHOP_WORDS.get(build, build)}"
+                              + (f" and {SHOP_WORDS.get(also, also)}" if also else ""), 6))
 
 
 def _paper_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
@@ -262,12 +263,20 @@ def _plant_route(s, cfg, paper, b, need, have, want, batch, proposals, notes) ->
         return
     citizens = max(1, int(_d(s.get("dwarves")).get("total") or 0))
     from planner_farms import drink_below_target
-    fed = food_per_dwarf(s) >= cfg["paper_food_per_dwarf_min"] and not drink_below_target(s, citizens, cfg)
+    keep = int(cfg["paper_plants_keep"])
+    fed = food_per_dwarf(s) >= cfg["paper_food_per_dwarf_min"]
+    if fed and drink_below_target(s, citizens, cfg):
+        # (0.117) plants by the score and drink a little short: it is the stills or the barrels that lack, not ten plants
+        # (24 Dec: A waited 1.5 years with 36 to 78 of them, C three years with 16 to 54, drink 5 to 10 a dwarf)
+        plenty = int(cfg.get("paper_plants_plenty") or 0)
+        drink = _d(s.get("stocks")).get("drink")
+        fed = bool(plenty and isinstance(drink, (int, float)) and drink >= citizens * float(cfg["drink_per_dwarf"]) / 2)
+        keep = max(keep, plenty)
+        fed = fed and max(int(_d(x).get("inputs") or 0) for x in (papyrus, slurry)) > keep
     if not fed:
         if (papyrus and int(papyrus.get("inputs") or 0)) or (slurry and int(slurry.get("inputs") or 0)):
             notes.append(f"{lack}: paper from plants waits until food and drink are well in hand")
         return
-    keep = int(cfg["paper_plants_keep"])
     # 2. papyrus sedge: a sheet straight away
     if papyrus and int(papyrus.get("inputs") or 0) > keep:
         shops = _shops(papyrus, "papyrus")
@@ -285,7 +294,9 @@ def _plant_route(s, cfg, paper, b, need, have, want, batch, proposals, notes) ->
         shops = _shops(slurry, "slurry")
         press_shops = _shops(press, "press")
         if not _at(b, shops):
-            _shop_missing(s, cfg, proposals, notes, shops, f"{lack}; plants to mill into paper slurry")
+            # (0.117) the press in the same level: dug and furnished one after the other they took C 21 months, A 14
+            also = next((x for x in press_shops if x in BUILDABLE_SHOPS), None) if not _at(b, press_shops) else None
+            _shop_missing(s, cfg, proposals, notes, shops, f"{lack}; plants to mill into paper slurry", also)
         elif not _at(b, press_shops):
             _shop_missing(s, cfg, proposals, notes, press_shops, f"{lack}; the paper slurry is pressed into sheets")
         else:

@@ -347,6 +347,7 @@ def _shut(s: dict, memory) -> bool:
 def terms_for(s: dict, cfg: dict, memory) -> dict:
     """The terms the bridge should deal by now."""
     from planner_moods import mood_trade_wants
+    from planner_ban_memory import terms as ban_terms     # (0.117) the kinds a noble forbids again and again
     from planner_stores import sell_terms                 # (0.111) every craft, the dearest load first
     must = []                       # a waiting mood's goods alone: the kit's (asked_wants) are bought within the cap
     for w in mood_trade_wants(s):
@@ -356,7 +357,7 @@ def terms_for(s: dict, cfg: dict, memory) -> dict:
             **(surplus(s, cfg, memory) if not _shut(s, memory) else dict.fromkeys(("meals", "helms", "armor", "shields"), 0)),
             "keep_gems": int(conf(cfg, "trade_gems_keep")), "must": must[:12],
             **WIDE.good_terms(s, cfg, memory, _traits(s) if isinstance(s.get("settings"), dict) else {}),
-            **sell_terms(s, cfg), **_for_barony(s, cfg, memory)}
+            **sell_terms(s, cfg), **_for_barony(s, cfg, memory), **ban_terms(cfg, memory)}
 
 
 def _for_barony(s: dict, cfg: dict, memory) -> dict:
@@ -379,6 +380,8 @@ def _same(now: dict, want: dict) -> bool:
     sold, lack = _num(now.get("export_lack")) or 0, want.get("export_lack", 0)
     if (sold > 0) != (lack > 0) or abs(sold - lack) > 100:
         return False                                     # (0.114; none in force, or none lacking, is never close enough)
+    if set(_l(want.get("ban_kinds"))) != set(_l(now.get("ban_kinds"))):      # (0.117)
+        return False
     if set(want["must"]) != set(x for x in _l(now.get("must")) if isinstance(x, str)):
         return False
     for k, slack, over in (("meals", 50, 25), ("helms", 5, 0), ("armor", 5, 0), ("shields", 5, 0)):
