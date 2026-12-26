@@ -113,7 +113,7 @@ def _():
     w = World()
     w.x(FULL)
     r, s = w.back(dry_run=True)
-    assert r.left == 12 - 1 and all(v["state"] == ("nothing" if k == "archers' gallery hatch open" or "gate open" in k or "stair open" in k else "would")
+    assert r.left == 12 - 1 and all(v["state"] == ("nothing" if k == "archers' gallery hatch open" or "gate open" in k or "stair open" in k or k == "dwarf called to a building" else "would")
                                     for k, v in s.items()), (r.left, {k: (v["state"], v["n"], v["said"]) for k, v in s.items()})
     assert w.x("return G.units[1].flags4.only_do_assigned_jobs and G.items[50].flags.forbid and not G.zones[9].spec_sub_flag.active and not G.seal_off and G.refuge")
     r, s = w.back()

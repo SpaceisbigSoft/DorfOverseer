@@ -74,9 +74,9 @@ Read 25 Dec 2026 (0.113 lane forums): 60 searches and pages, and the source of D
 
 | Claim | How sure | Us |
 |---|---|---|
-| Building, smoothing, engraving, hauling to the dump left alone in big forts while the tavern fills; a small burrow round the job, or "only selected", gets it done ([bug 12966](https://dwarffortressbugtracker.com/view.php?id=12966), 50.12-13, open) | 1 report; [similar](https://steamcommunity.com/app/975370/discussions/0/3727323242822787575), 3 more | **adds: fits B's shore well, 97 days, nobody came.** Try: one builder in a small burrow with the site and its parts |
+| Building, smoothing, engraving, hauling to the dump left alone in big forts while the tavern fills; a small burrow round the job, or "only selected", gets it done ([bug 12966](https://dwarffortressbugtracker.com/view.php?id=12966), 50.12-13, open) | 1 report; [similar](https://steamcommunity.com/app/975370/discussions/0/3727323242822787575), 3 more | **adds: fits B's shore well, 97 days, nobody came.** Built, off: `lone_builder_on`. The well did get built in two of five games; in game 2 the near-gates burrow kept 47 civilians from it |
 | Suspended sites, an item in the way, the trade not given ([thread](https://steamcommunity.com/app/975370/discussions/0/3716062978728199924)) | 7 players | confirms `suspendmanager`, `ai-labor` |
-| Water left in dropped buckets keeps them from use and can clog a well; emptying them makes DF look again at who needs help (`fix/dry-buckets`) | code | adds: DFHack runs it weekly unless switched off. `ai-patient-water` never looks |
+| Water left in dropped buckets keeps them from use and can clog a well; emptying them makes DF look again at who needs help (`fix/dry-buckets`) | code | adds: DFHack runs it weekly unless switched off. since 0.113 emptied at once when a patient waits (`f_repairs`) |
 | Seeds that lose a mark make everyone try and fail to plant (`fix/general-strike`) | code | adds; daily by default |
 | Patients drink water only, from a clean source ([thread](https://steamcommunity.com/app/975370/discussions/0/3727323242806454016)) | 7 players | confirms the wells |
 
@@ -107,8 +107,8 @@ Read 25 Dec 2026 (0.113 lane forums): 60 searches and pages, and the source of D
 
 | Tool | What it does | We lack |
 |---|---|---|
-| DFHack control panel | thirteen repairs on by default: buckets, seeds, prayer, room owners, lost squads, instruments and more (code) | a look at whether they run in our forts |
-| `fix/stuck-squad` | a squad lost on the world map comes home with the next one out | nothing says that a missing squad needs another sent |
+| DFHack control panel | thirteen repairs on by default: buckets, seeds, prayer, room owners, lost squads, instruments and more (code) | the look: section `repairs`, journal `dfhack_repairs` once a season (0.113 shorewell) |
+| `fix/stuck-squad` | a squad lost on the world map comes home with the next one out | said since 0.113 (`f_repairs`), and run at once with others on their way home |
 | `preserve-rooms` | keeps the rooms of those away on raids and gives office rooms to the new holder | we re-give rooms after the fact |
 | `autotraining`, `idle-crafting`, `tailor` | needs met by turns | nothing (`planner_training`, both used) |
 | `immortal-cravings` | food and drink for those who need none but crave it | only for a goblin or vampire among the citizens |

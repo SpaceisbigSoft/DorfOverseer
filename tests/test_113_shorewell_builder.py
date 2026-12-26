@@ -238,5 +238,20 @@ def _():
     assert list(env.watch().list.values())[0].kept == "site"
 
 
+@test("the work leash takes in a site's parts let fall past it, not the site alone (else no member could take the job again)")
+def _():
+    need_lua()
+    import test_106_arrivals as TA
+    L, W, unit = TA.world(1000)
+    unit(id=1, citizen=True, x=108, y=149, z=170)
+    W.env.dfhack.maps.getTileFlags = L.eval("function(p) local o = p.z >= 160 return {outside = o, light = o} end")
+    W.env.df["global"].world.buildings.all[1] = L.eval("""{x1 = 200, x2 = 200, y1 = 149, y2 = 149, z = 170, getType = function() return 9 end,
+      getBuildStage = function() return 0 end, getMaxBuildStage = function() return 3 end,
+      jobs = {{items = {{item = {pos = {x = 180, y = 149, z = 170}}}, {item = {pos = {x = 110, y = 149, z = 150}}}}}}}""")
+    W.arm()
+    r = W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40}))
+    assert r.reasons == 2 and W.tiles["200,149,170"] and W.tiles["180,149,170"] and not W.tiles["190,149,170"], dict(r)
+
+
 if __name__ == "__main__":
     finish()
