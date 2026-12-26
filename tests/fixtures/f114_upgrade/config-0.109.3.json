@@ -1,0 +1,9 @@
+{
+ "_": "the keys of the real forts' config.json at 0.109.3 (25 Dec 2026), paths taken out",
+ "dfhack_run": "",
+ "timeout_s": 10,
+ "df_launch": "",
+ "strategist_backend": "subscription",
+ "dfhack_port": 5000,
+ "df_save_dir": ""
+}

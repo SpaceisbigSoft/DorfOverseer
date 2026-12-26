@@ -190,6 +190,8 @@ PART = {
     "mood_claim_cap_days": 6,             # no workshop claimed this long: one more built past the AI's cap
     # (0.105.47) meetings (brain/planner_meetings.py, lua/ai-meeting-open.lua)
     "meeting_fast_on": True,              # (0.109.1) unattended: a meeting's screens answered seconds apart, not 30 (the game stands still)
+    "upgrade_ease_on": True,              # (0.114) an old fort takes a new version's rules one after another (planner_ease)
+    "upgrade_ease_copies_on": False,      # ...a scenario copy too (off: all at once, its run is too short)
     "trim_longing_on": True,              # (0.109.5) a warlike fort's trim: recruits who long to train go too, last (planner_squad_trim)
     "barracks_left_on": True,             # (0.109.5) the AI's squads a failed move left without a barracks are given one again (planner_barracks_left)
     "memory_trim_on": True,               # (0.109.1) settled entries dropped from the loop books of the memory (memory_trim)
