@@ -512,9 +512,9 @@ end
 CAVERN_USED = nil
 WELL_OTHER_DROP = 60       -- levels: the next cavern lies under the first one's floor
 
-function cavern_below(x, y, z)
+function cavern_below(x, y, z, most)
     local rock = 0
-    for k = 1, CAVERN_USED and WELL_OTHER_DROP or WELL_MAX_DROP do
+    for k = 1, most or CAVERN_USED and WELL_OTHER_DROP or WELL_MAX_DROP do
         local t = tile_info(x, y, z - k)
         if not t then return nil, 'no cavern water within reach' end
         if rock == k - 1 and not t.feature then
@@ -715,12 +715,18 @@ function find_gallery_well_spot(reserved, opts)
     end
     for _, l in ipairs(area.levels) do zlo, zhi = math.min(zlo, l.z), math.max(zhi, l.z) end
     local function away(x, y) return math.max(0, bx1 - x, x - bx2, by1 - y, y - by2) end
-    local deadline = os.clock() + math.min(WELL_GALLERY_SECONDS, opts.seconds or WELL_GALLERY_SECONDS)
+    -- (0.116c) game 7: four of five new forts stood 38 to 50 levels over the only water that doesn't freeze and were refused
+    -- all winter ("not 2-30 levels above it"); the fifth had a hall at 28 levels and its well. No floor within
+    -- WELL_MAX_DROP of the water: a longer shaft, with the whole second to look (the floors' own search has used most of it)
+    local function reach(tg) return tg.z + WELL_MAX_DROP < zlo and WELL_OTHER_DROP or WELL_MAX_DROP end
+    local seconds = math.min(WELL_GALLERY_SECONDS, opts.seconds or WELL_GALLERY_SECONDS)
+    for _, tg in ipairs(targets) do if reach(tg) > WELL_MAX_DROP and tg.z + reach(tg) >= zlo then seconds = WELL_GALLERY_SECONDS end end
+    local deadline = os.clock() + seconds
     local why_not, nearest_away, best, no_way = {}, nil, nil, {}
     local W, H = map_size()
     for _, tg in ipairs(targets) do
         -- the fort levels a well could stand on over this water (lowest first: the shortest shaft)
-        for z = math.max(zlo, tg.z + 2), math.min(zhi, tg.z + WELL_MAX_DROP) do
+        for z = math.max(zlo, tg.z + 2), math.min(zhi, tg.z + reach(tg)) do
             if os.clock() > deadline then why_not['the search ran out of time'] = true break end   -- (0.105.4 review)
             -- the shaft columns round the water, each with its stair tile(s) beside it
             local sources = {}
@@ -734,7 +740,7 @@ function find_gallery_well_spot(reserved, opts)
                         if wt and wt.liquid and wt.feature then wet = true break end
                     end
                     if wet and a <= max + 1 and diggable(x, y, z) and ring_rock(x, y, z) then
-                        local c, why = cavern_below(x, y, z)
+                        local c, why = cavern_below(x, y, z, reach(tg))
                         if c then
                             nearest_away = math.min(nearest_away or a, a)
                             for _, d in ipairs(G_DIR4) do
@@ -835,8 +841,8 @@ function find_gallery_well_spot(reserved, opts)
     table.sort(reasons)
     local tg = targets[1]
     local head_ = ('no gallery to the cavern water at x%d y%d elevation %d'):format(tg.x, tg.y, ez(tg.z))
-    if tg.z + 2 > zhi or tg.z + WELL_MAX_DROP < zlo then
-        head_ = head_ .. (' (the fort\'s levels, elevations %d-%d, are not 2-%d levels above it)'):format(ez(zlo), ez(zhi), WELL_MAX_DROP)
+    if tg.z + 2 > zhi or tg.z + reach(tg) < zlo then
+        head_ = head_ .. (' (the fort\'s levels, elevations %d-%d, are not 2-%d levels above it)'):format(ez(zlo), ez(zhi), reach(tg))
     elseif nearest_away and nearest_away > max then
         head_ = head_ .. (' (its nearest column is %d tiles from the dwarves; a gallery reaches %d)'):format(nearest_away, max)
     end

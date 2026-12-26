@@ -22,7 +22,7 @@ gear_copper_limbs (f_gear.py). Off, or the key left out: as before.
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import Proposal, TICKS_PER_DAY, _has_shop, abs_tick, is_ranged, player_rules, queued
+from planner_core import Proposal, TICKS_PER_DAY, _has_shop, _workshops_busy, abs_tick, is_ranged, player_rules, queued
 from util import is_int as _num
 
 __all__ = ["HOMES_CONFIG", "GEAR_CONFIG", "sew", "quivers_short", "quiver_leather", "leather_shop", "copper_limbs", "iron_view"]
@@ -184,10 +184,19 @@ def leather_shop(s, ctx, proposals, notes) -> None:
     if (kind is None or _has_shop(b, kind) or _shop_coming(s, kind) or shop_placed(s, ctx.memory, kind)
             or any(kind == p.action.get("kind") or kind in _l(p.action.get("shops")) for p in proposals)):
         return
-    proposals.append(Proposal("gear_leather_shop", {"type": "place_mood_shop", "kind": kind},
-                              (f"{n} archers have no quiver (they can't carry bolts)" if n else
-                               f"{skins} soldiers have no waterskin (they carry no water out)") + f" and the fort has no {kind}"
-                              + (f" for its {leather} leather" if leather else "") + ": one placed on free floor", 4))
+    why = ((f"{n} archers have no quiver (they can't carry bolts)" if n else
+            f"{skins} soldiers have no waterskin (they carry no water out)") + f" and the fort has no {kind}"
+           + (f" for its {leather} leather" if leather else ""))
+    act = {"type": "place_mood_shop", "kind": kind}
+    from refused_known import shop_needs_level           # (0.116c)
+    if shop_needs_level(ctx.memory, act):
+        pr = _d(s.get("projects"))
+        open_ = [p for p in _l(pr.get("open")) if isinstance(p, dict)]
+        if "projects" not in _d(s.get("_errors")) and len(open_) < (pr.get("max_open") or 2) and not _workshops_busy(open_):
+            proposals.append(Proposal("gear_leather_shop", {"type": "start_project", "kind": "workshops", "shops": [kind]},
+                                      why + ": no floor is free for one, so its room is dug", 4))
+            return                                       # (no slot for it: the floor is asked for again, as the ledger paces it)
+    proposals.append(Proposal("gear_leather_shop", act, why + ": one placed on free floor", 4))
 
 
 # --- boots and gauntlets --------------------------------------------------------------------

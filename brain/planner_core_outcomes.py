@@ -76,6 +76,8 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
     if t == "setup_shelter":
         memory.shelter_attempts += 1          # refused or not: two tries, then again after a wait (0.105.35)
         memory.shelter_tick = now
+        from refused_known import note_shelter
+        note_shelter(memory, r)
         if r.get("ok") is True:
             # (0.105.36) one that worked isn't a refusal: two good set-ups over a
             # fort's life (the player removed one) read as "refused twice"

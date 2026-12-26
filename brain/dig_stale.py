@@ -20,6 +20,7 @@ SAID_DAYS = 7
 MAKE_WORK = 5                       # from this level on it is make-work (lua LOW), or somebody meant it to wait
 HOLD_DAYS = (3, 28)                 # make-work waits for wanted digging untouched so long, and no longer
 SOONEST = 2
+NEVER_DAYS = 28                     # what the bridge leaves to its own rules (water, magma, a channel) is not asked for again so long
 WORDS = {"waits": "other digging lies nearer or goes before it", "no_job": "the game has made no job of it",
          "taken": "a dwarf holds its job and digs nothing", "unreached": "no dwarf can get to it",
          "stone": "warm or damp stone, where the game calls digging off", "burrow": "every miner is kept to a burrow it lies outside of",
@@ -58,7 +59,7 @@ def _ask(r: dict, cfg: dict) -> tuple[dict, str] | None:
     if of and not of.startswith("defence:"):
         return None                                  # (its own watch: dig_owner, the works' `first`)
     if cause in ("waits", "no_job", "taken") and r["days"] >= int(cfg["works_finish_touch_days"]) and r["pri"] < MAKE_WORK \
-            and not r.get("channel") and not r.get("wet"):
+            and not r.get("channel") and not r.get("wet") and not r.get("fresh"):       # (fresh: a miner has just taken it)
         if r["pri"] > SOONEST:
             return {"type": "dig_stale", "at": r["at"], "pri": r["pri"] - 1}, f"dug sooner now (level {r['pri'] - 1})"
         if cause == "taken" and (_int(r.get("jobs")) or 0) <= (_int(r.get("held")) or 0):
@@ -79,11 +80,13 @@ def rule(s: dict, memory, cfg: dict, now: int, proposals: list, notes: list, han
     ext = memory.ext.setdefault("works_finish", {})
     wait = int(cfg["works_finish_touch_days"]) * TICKS_PER_DAY
     asked = {k: t for k, t in _d(ext.get("stale")).items() if isinstance(t, int) and 0 <= now - t < wait}
+    # (0.116c) stone by water, a channel: no level helps in five days either (Monastery asked three times)
+    never = ext["stale_never"] = {k: t for k, t in _d(ext.get("stale_never")).items() if isinstance(t, int) and 0 <= now - t < NEVER_DAYS * TICKS_PER_DAY}
     said, done = 0, False
     ext.pop("stale_ask", None)
     for r in sorted(rows(s), key=lambda r: -r["days"]):
         cause = r.get("cause")
-        ask = None if short or r["at"] in asked or done else _ask(r, cfg)
+        ask = None if short or r["at"] in asked or r["at"] in never or done else _ask(r, cfg)
         why = short or WORDS.get(cause, "why could not be read")
         line = f"{name(r)}: {r['tiles']} tile(s) marked and not touched for {r['days']} days: {why}"
         if ask:
@@ -100,4 +103,7 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
     ext = _d(_d(getattr(memory, "ext", None)).get("works_finish"))
     if _d(reply).get("_rule") != "dig_stale" or action.get("dry_run") or reply.get("dry_run") or not isinstance(ext.get("stale_ask"), str):
         return
-    ext["stale"] = {**_d(ext.get("stale")), ext.pop("stale_ask"): int(now)}
+    at = ext.pop("stale_ask")
+    ext["stale"] = {**_d(ext.get("stale")), at: int(now)}
+    if reply.get("ok") is False and "left to its own rules" in str(reply.get("error")):
+        ext["stale_never"] = {**_d(ext.get("stale_never")), at: int(now)}
