@@ -40,8 +40,11 @@ def layers_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if len(have) != 1 or int(_d(s.get("dwarves")).get("total") or 0) < MIN_POP:
         return
     r = _d(s.get("lake_cistern"))
+    # (0.118) "no reserve can be dug" is the reserve's own finding, and it is on trial, so switched off: nobody looks, `none`
+    # never comes, and this rule waited for it in A, B and F for years, all their cavern wells on one layer
+    alone = conf_soft(cfg, "water_layers_alone_on") is True and conf_soft(cfg, "water_reserve_on") is not True
     # the reserve is the better answer: only where it can't be, or is no more
-    if reserve_holds(s) or reserve_coming(s) or (reserve_stage(s) != "capped" and not r.get("none")):
+    if reserve_holds(s) or reserve_coming(s) or (reserve_stage(s) != "capped" and not r.get("none") and not alone):
         return
     b, now = ext.setdefault("water", {}), abs_tick(s)
     at = b.get("layers_at")

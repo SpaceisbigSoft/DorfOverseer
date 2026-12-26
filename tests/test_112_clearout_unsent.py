@@ -67,6 +67,7 @@ def _():
                     if p.name not in tables and p.parent.name != "effects")
     named = set(re.findall(r"""["'](\w+)["']""", src)) | {f"cleanup_{k}" for k in ("dead", "items", "spatter", "units")}
     named |= {f"{k}_dry" for k in named if k.startswith("cleanup_")}         # (planner_cleanup builds these names)
+    named |= {f"crafts_{k}" for k in named}                                  # (planner_crafts too)
     assert not (set(WA.WAITS) | set(WA.ACTED)) - named, (set(WA.WAITS) | set(WA.ACTED)) - named
     asked = set(re.findall(r"""Proposal\(\s*["'](\w+)["']""", src))
     assert not WA.GONE & asked, WA.GONE & asked

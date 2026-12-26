@@ -36,10 +36,19 @@ def row(report, way: str, key: str, value):
     return None if rs is None else next((r for r in rs if r.get(key) == value), {})
 
 
-def up(way: str, enough: str | None = None):
-    """A check: the number there rose since the order (or is as high as the one at `enough`)."""
+def count(report, way: str):
+    """(0.118) A count in a book of counts, "buildings.other.Well": the bridge leaves out what there is none of, so a fort
+    without a well has no such line, and "another well stands" was unknown for each first one. No book: None."""
+    v = num(report, way)
+    return 0 if v is None and book(at(report, way.rpartition(".")[0])) is not None else v
+
+
+def up(way: str, enough: str | None = None, counts: bool = False):
+    """A check: the number there rose since the order (or is as high as the one at `enough`). `counts`: a line not there is 0."""
+    read = count if counts else num
+
     def check(before, now, action, result):
-        a, b, top = num(before, way), num(now, way), num(now, enough) if enough else None
+        a, b, top = read(before, way), read(now, way), num(now, enough) if enough else None
         if b is None:
             return None
         if top is not None and b >= top:
