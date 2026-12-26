@@ -326,7 +326,8 @@ def _():
 @test("every df.* and dfhack.* name in lua/*.lua and tools/probes/*.lua exists in DFHack 53.17-r1")
 def _():
     bad = [f"{f}:{ln}: {n} ({w})" for (f, n), (ln, w) in sorted(FOUND.items())
-           if (f, n) not in ALLOWED and (f, n) not in EXPECTED_WRONG and (f, n) not in REPORTED]
+           if (f, n) not in ALLOWED and (f, n) not in EXPECTED_WRONG and (f, n) not in REPORTED
+           and n != "dfhack.ai_watched"]                 # (0.114) our own, hung in by lua/ai-watches.lua; a plain pcall without it
     assert not bad, "names DFHack 53.17-r1 does not have:\n" + "\n".join(bad)
 
 
