@@ -374,8 +374,9 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
             # "experiment_adjust" win over the strategist's; effective_config clamps them
             from experiment import config_adjust
             adjust = {**(memory.adjust or {}), **config_adjust()}
-            from planner_ease import ease           # (0.114) an old fort takes a new version's rules one after another
+            from planner_ease import ask_again, ease      # (0.114) an old fort takes a new version's rules one after another
             out, lines = ease(state, memory, effective_config(adjust, calibration=calibrate.values(memory)))
+            lines = lines + ask_again(state, memory, out)
             for line in lines:
                 say(f"Upgrade: {line}")
                 journal({"kind": "upgrade", "fort": key, "date": state["date"], "text": line})

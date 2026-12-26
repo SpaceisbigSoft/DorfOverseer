@@ -115,6 +115,17 @@ function share(a)
     return {ok = true, squad_id = sq.id, train = n, months = #list}
 end
 
+-- (0.117, ai-feat-way_back) all of every squad train again; one whose number is the player's by now, or that is gone, is forgotten
+function share_over(dry)
+    local marks, last = U.site_get(SHARE_KEY, {}), {ok = true}
+    for k in pairs(dry and {} or marks) do
+        local r = share({squad_id = tonumber(k), full = true})
+        if r.ok or r.rejected then marks[k] = nil else last = r end
+    end
+    if not dry then U.site_put(SHARE_KEY, marks) end
+    return last
+end
+
 -- --- clothes for the men sent home ----------------------------------------------------------------
 
 local PARTS = {'SHOES', 'PANTS', 'ARMOR'}

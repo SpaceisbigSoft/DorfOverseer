@@ -308,14 +308,15 @@ local function is_ready(sq)
     return ok and r:lower() == 'ready'
 end
 
-function rooms_back()
+-- all: every one of them, on "Ready" or not (ai-feat-way_back)
+function rooms_back(all)
     local d = freed_state()
     if next(d) == nil then return end
     local halted, dirty = GAME.halted(), false
     for k, rooms in pairs(d) do
         local sq = GAME.squad(tonumber(k))
         if not sq then d[k] = nil dirty = true
-        elseif halted or not is_ready(sq) then
+        elseif all or halted or not is_ready(sq) then
             local here, kept = {}, nil
             for _, b in ipairs(GAME.rooms()) do here[tostring(b.id)] = true end
             for z, uses in pairs(rooms) do

@@ -37,6 +37,21 @@ STEPS = {
      undo = function(dry) return act('ai-feat-bench_crew', 'bench_crew')({dry_run = dry or nil}) end},
     {what = 'halls crew', held = function() return #((site('ai-overseer/show-halls').crew or {}).ids or {}) end,
      undo = function(dry) return act('ai-feat-showhalls', 'hall_crew')({want = 0, done = true, dry_run = dry or nil}) end},
+    -- (0.117) what came after 0.110 and an older version never ends: soldiers off all work, each soldier's own order to a place, a
+    -- squad of which a few train, one without its barracks, children off their chores
+    {what = 'soldiers on free days', held = function() return size(site('ai-overseer/freetime').list) end,
+     undo = function(dry) return act('ai-feat-freetime', 'free_days')({release = true, dry_run = dry or nil}) end},
+    {what = 'soldiers called to a gate, one by one', held = function() return size(site('ai-overseer/muster-call')) + size(site('ai-overseer/muster-march')) end,
+     undo = function(dry)
+        if not dry then reqscript('ai-muster-call').set(false); reqscript('ai-muster-march').stop(true) end
+        return {ok = true}
+    end},
+    {what = 'squads of which only some train', held = function() return size(site('ai-overseer/squad-share')) end,
+     undo = function(dry) return reqscript('ai-soldiers').share_over(dry) end},
+    {what = 'squads whose barracks is lent', held = function() return size(site('ai-overseer/bench-free')) end,
+     undo = function(dry) if not dry then reqscript('ai-feat-bench_crew').rooms_back(true) end return {ok = true} end},
+    {what = 'children let off chores', held = function() local d = site('ai-overseer/children'); return size(d.kids) + size(d.taken) end,
+     undo = function(dry) return reqscript('ai-children').chores({release = true, dry_run = dry or nil}) end},
     {what = 'dwarf called to a building', held = function() return site('ai-overseer/lone-builder').now and 1 or 0 end,
      undo = function(dry) return act('ai-feat-lone_builder', 'lone_builder')({stop = true, dry_run = dry or nil}) end},
     {what = 'work leash', held = function()
