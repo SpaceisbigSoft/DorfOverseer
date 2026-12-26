@@ -126,6 +126,25 @@ function build(d, list, want, near, t)
     elseif #ids > 0 then say('dig_yields', 'levels ' .. table.concat(ids, ', ') .. ' dug after the vaults now') end
 end
 
+-- (0.118) A cursed one's cell no longer shut (its rock dug away; it was only said, and he counted as walled in): into another
+-- that is ready, his days counted on; none: off the record, so that this very beat takes him as one with no cell.
+-- true: he is on this record no more. (The berserk: mad_look; a vampire: ai-killers-cell; one in beast form is not moved.)
+function breached(d, uid, u, r, v, why, t, p)
+    say('not_shut', r.key .. ': ' .. tostring(why))
+    if r.mad or r.pen or danger(p) == false or changed(u) then return false end
+    v.phase, v.why = 'bad', why
+    local key = WERES_PART_LOCALS.nearest_ready(d, u)
+    local list = GAME.citizens()
+    local ok = key and enter(d, uid, u, key, list, t)
+    if ok then
+        d.inside[uid].tick = r.tick
+    else
+        d.inside[uid] = nil
+        WERES_PART_LOCALS.mirror(uid, nil)
+    end
+    return true
+end
+
 -- --- nobody else in one ------------------------------------------------------------
 -- (0.115) Everybody but `uid` out of a vault (an enemy or a beast stays behind the rock). One who can't be moved: its wall
 -- comes down. true: nobody else is in it. The caller saves.

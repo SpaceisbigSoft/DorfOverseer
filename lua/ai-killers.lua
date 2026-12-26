@@ -494,7 +494,16 @@ local function let_out(uid, c, u, t, dry, memo)
     if foodless(u) then tl, hl = THIRST_LAST, HUNGER_LAST end
     if th < tl and hu < hl then return false end
     if not dry then
-        set_doors(c, false)
+        -- (0.118) one who rages or has changed is fed where he is (fed_held's rule: the report came first and opened to him);
+        -- and a door that will not be unlocked keeps him on record, and fed, till it is
+        local wild = urgent_of(u)
+        local errs = not wild and set_doors(c, false) or nil
+        c.unlock_error = errs
+        if wild or errs then
+            if th >= THIRST_LAST then u.counters2.thirst_timer = 0; c.fed = (tonumber(c.fed) or 0) + 1 end
+            if hu >= HUNGER_LAST then u.counters2.hunger_timer = 0; c.fed = (tonumber(c.fed) or 0) + 1 end
+            return false
+        end
         assign(uid, u, false)
         c.locked, c.doors, c.out = false, {}, t
         c.let_outs = (tonumber(c.let_outs) or 0) + 1
@@ -1083,8 +1092,11 @@ local function larder_check(uid, c, z, t, dry, memo, u)
     if raging(u) or urgent_now(c, u, t) then return 'wait' end   -- (0.105.114) nor while not calm
     if c.restock_end and t - c.restock_end < RESTOCK_GAP then return 'wait' end
     if not dry then
-        set_doors(c, false)
+        c.unlock_error = set_doors(c, false)
+        if c.unlock_error then return 'wait' end                    -- (0.118: locked still, by another's word: asked again)
         c.locked, c.doors, c.restock = false, {}, t
+        c.feed_at = nil
+        pcall(larder_feed, c, t, memo)            -- (0.118) the loads ordered now: no other call came while the doors stood open
         pcall(larder_meal_track, c, t, memo)      -- (item 5) the doors opened: the meals' clock
     end
     return 'open'

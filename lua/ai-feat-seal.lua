@@ -114,7 +114,7 @@ function load_state()
     local d = U().site_get(KEY, {})
     d = type(d) == 'table' and d or {}
     d.walls = type(d.walls) == 'table' and d.walls or {}
-    for _, w in ipairs({'found', 'need', 'asked', 'round', 'free'}) do d[w] = type(d[w]) == 'table' and d[w] or {} end
+    for _, w in ipairs({'found', 'need', 'asked', 'round', 'free', 'at', 'lost'}) do d[w] = type(d[w]) == 'table' and d[w] or {} end
     return d
 end
 local function save(d) return U().site_put(KEY, d) end
@@ -302,6 +302,7 @@ function walls_up(rec, dry)
         local b = GAME.find(id)
         local ours, have, stand = own_walls(d, id)
         if b then row.x, row.y, row.z, row.kind = b.centerx, b.centery, b.z, GAME.kind(b) end
+        if b and not dry then d.at[tostring(id)] = {x = row.x, y = row.y, z = row.z} end          -- (0.118: where it stood, for the day it is gone)
         if row.kind == 'Hatch' then row.stair = GAME.stair(row.x, row.y, row.z) end
         local waited = t - (tonumber(rec.stood) or t)
         if b then
@@ -389,8 +390,52 @@ function walls_down(dry)
             end
         end
     end
-    if not dry then d.found, d.need, d.asked, d.round, d.free = {}, {}, {}, {}, {}; save(d) end
+    if not dry then d.found, d.need, d.asked, d.round, d.free, d.at, d.lost = {}, {}, {}, {}, {}, {}, {}; save(d) end
     return left
+end
+
+-- (0.118) A door of the seal gone (broken, taken down), its id going off the seal's record: the way it shut stays on ours
+function doors_lost(rec, keep)
+    local d, have, t = load_state(), {}, GAME.tick()
+    for _, id in ipairs(keep) do have[tostring(id)] = true end
+    for _, id in ipairs(rec.ids or {}) do
+        local s = tostring(id)
+        if not have[s] and not d.lost[s] and type(d.at[s]) == 'table' then d.lost[s] = {x = d.at[s].x, y = d.at[s].y, z = d.at[s].z, tick = t} end
+    end
+    save(d)
+end
+
+-- the rows of the ways whose door is gone: lost, till a door or hatch of the seal stands there locked again, or all its walls do
+local function lost_rows(rows, dry)
+    local d, cut = load_state(), false
+    local on = {}
+    for _, r in ipairs(rows) do on[tostring(r.door)] = true end
+    for id, p in pairs(d.lost) do
+        local okb, b = pcall(GAME.at, p)
+        local okl, back = pcall(function() local kd = b and GAME.kind(b); return (kd == 'Door' or kd == 'Hatch') and b.door_flags.forbidden == true end)
+        if okb and okl and back then
+            if not dry then d.lost[id], cut = nil, true end
+        elseif not on[id] then
+            local need, _, _, stand = tonumber(d.need[id]), own_walls(d, tonumber(id) or id)
+            local done = need and need > 0 and stand >= need
+            table.insert(rows, {door = tonumber(id) or id, x = p.x, y = p.y, z = p.z, need = need, built = stand, state = done and 'walled' or 'lost',
+                                why = done and 'the door is gone, its walls stand' or ('the door is gone, %d of %s wall(s) stand'):format(stand, need and tostring(need) or 'its')})
+        end
+    end
+    if cut then save(d) end
+end
+
+-- (0.118) those shut by a lever of their own, not by our lock: no wall is put up at one (its owner opens it), but it is told
+local function lever_rows(rows, pulled)
+    for sid in pairs(type(pulled) == 'table' and pulled or {}) do
+        local b = GAME.find(sid)
+        if not b then table.insert(rows, {door = tonumber(sid) or sid, state = 'lost', why = 'the door its lever shut is gone'})
+        else
+            local ok, shut = pcall(function() return b.door_flags.closed == true end)
+            table.insert(rows, {door = tonumber(sid) or sid, x = b.centerx, y = b.centery, z = b.z, kind = GAME.kind(b),
+                                state = 'lever', why = ok and shut and 'its lever alone keeps it shut, no wall is put there' or 'its lever was pulled and it does not read shut'})
+        end
+    end
 end
 
 -- ai-threats' seal: a door of it found open (its lock is not to be trusted)
@@ -426,7 +471,7 @@ function look(dry)
     local td, t = T().load_state(), GAME.tick()
     local rec = seal_of(td)
     if not rec then
-        SEEN = {tick = t, left = walls_down(dry)}
+        SEEN = {tick = t, live = dry and SEEN.live or t, left = walls_down(dry)}
         return SEEN
     end
     -- (0.112) one that shuts our own people in, every beast parted from them by rock (caverns_apart_on): let go
@@ -440,7 +485,11 @@ function look(dry)
         end)
     end
     local rows, placed = walls_up({ids = rec.ids, stood = rec.tick, destroyer = rec.destroyer or (td.seal_plan or {}).destroyer}, dry)
-    SEEN = {tick = t, rows = rows, placed = placed, leak = leaks(td.seal_plan)}
+    lost_rows(rows, dry)
+    lever_rows(rows, rec.pulled)
+    -- (0.118) `live`: the last look that did something. The report's own (dry) put the watcher's off, so with a cycle every
+    -- 300 ticks or less no wall was ordered again
+    SEEN = {tick = t, live = dry and SEEN.live or t, rows = rows, placed = placed, leak = leaks(td.seal_plan)}
     if not dry and #SEEN.leak == 0 and round_on() then
         for _, r in ipairs(rows) do
             local d = load_state()
@@ -460,7 +509,7 @@ function off() return load_state().off == true end
 
 function beat()                               -- from the seal's watcher, every 50 ticks
     local t = GAME.tick()
-    if SEEN.tick and t >= SEEN.tick and t - SEEN.tick < LOOK_EVERY then return end
+    if SEEN.live and t >= SEEN.live and t - SEEN.live < LOOK_EVERY then return end
     if off() then return end                          -- (0.116) asked last: the record is copied for it
     return look(false)
 end
@@ -486,7 +535,7 @@ function act_keep(a)
         local s = look(true)
         return {ok = true, dry_run = true, doors = s.rows, leak = s.leak}
     end
-    local plan = type(td.seal_plan) == 'table' and not td.seal_plan.recall_only and td.seal_plan or {layer = layer, openings = true}
+    local plan = type(td.seal_plan) == 'table' and not td.seal_plan.recall_only and td.seal_plan or {layer = layer, openings = true, destroyer = rec.destroyer}      -- (0.118: a plan given anew forgot what breaks doors)
     for _, f in ipairs({'tiles', 'z1', 'z2', 'beast_zs', 'beast_ids'}) do if a[f] ~= nil then plan[f] = a[f] end end
     -- (the seal stands: a door found open is locked at once, whoever is beyond is let in by their gate later)
     plan.shut_out, plan.tick, plan.kept = true, GAME.tick(), true
