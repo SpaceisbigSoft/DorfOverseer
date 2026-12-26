@@ -321,7 +321,7 @@ return W.mods['ai-feat-wood'], W.mods['ai-labor'], W.mods['ai-forestry']
 def fort():
     lua = LuaRuntime(unpack_returned_tuples=True)
     env, w = lua.execute(FAKE, module_src("ai-forestry.lua"))
-    raw = [(ROOT / "lua" / f).read_text(encoding="utf-8") for f in ("ai-forestry.lua", "ai-labor.lua", "ai-feat-wood.lua")]
+    raw = [__import__("lua_modules_util").whole_src(f) for f in ("ai-forestry.lua", "ai-labor.lua", "ai-feat-wood.lua")]
     feat, labor, forestry = lua.execute(SETUP, env, w, *raw)
     w.tile(5, 5, 10, lua.table_from({"outside": True}))
     return lua, env, w, feat, labor, forestry
