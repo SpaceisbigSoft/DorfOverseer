@@ -40,6 +40,16 @@ under `tests/fixtures/snapshots/` with `git diff` and say so in the commit.
 
 **Drawing a level.** `python brain\tools\draw_level.py workshops --param rooms=6` (or `--all`) draws a layout from `lua/ai-layouts.lua` as text, without the game (`tests/test_draw_level.py`).
 
+**Rules that undo each other: a year without the game.** `python tools/loop_sim.py` (0.114; about two minutes on two
+cores) plays today's planner for a game year on reports of forts B, C and game 4 (`--states` for others). Accepted
+actions are carried out and take their time: orders fill the stock, levels are dug, squads change, an alarm stops work.
+It lists the pairs of rules that undo each other, what is done over 8 times with no effect, what is ordered over and
+over, what eats the action slots, rules that never get a turn, and the share of adults in no squad at the start and end.
+Run it before a release, with `--base <older checkout>` for what is new. A finding is a question, not a fault: read
+the same lists from a real game with `--journal <journal.jsonl>`, then the code. Known artefacts: "no model" lines (the
+model does not know what that action does), the digging crew going up and down (tunnels are dug in a day here), the
+woodcutters' focus (nobody fells), shearing (no wool comes). Alarms, gates and the squads' month of rest go on and off by design.
+
 ## 2. Self-test inside the game
 
 With a fort loaded:

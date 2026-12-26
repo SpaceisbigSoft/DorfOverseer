@@ -39,6 +39,7 @@ DEFAULTS = {
     "farms_flour_on": True,
     "farms_winter_on": True,
     "farms_winter_pd": 10,             # brewable plants a dwarf in store
+    "farms_winter_orders_on": True,    # (0.114) the food rule's orders go by that target too
     "farms_dry_alarm_on": True,
     "farms_seeds_on": True,
     "farms_fruit_on": True,
@@ -176,6 +177,11 @@ def winter_waived(s: dict, cfg: dict) -> bool:
     """The winter's larger store of meals isn't cooked from poor food: the plants lie there to eat and to brew."""
     n = _table_whole(s.get("supplies"), "brewable_plants")
     return bool(conf(cfg, "farms_winter_on")) and n is not None and n >= _pop(s) * conf(cfg, "farms_winter_pd")
+
+
+def food_winter(s: dict, cfg: dict, winter: float) -> float:
+    """(0.114) The winter's factor for the food rule's orders: the table's (planner_stores.table_target)."""
+    return min(1.0, winter) if conf(cfg, "farms_winter_orders_on") and winter_waived(s, cfg) else winter
 
 
 def plot_seeds(s: dict, cfg: dict, total):

@@ -391,7 +391,10 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
         if can_use("stocks", "orders"):
             per_job = cfg["meals_per_job"]
             meals, pending = st.get("prepared_meals", 0), queued(s, MEAL_RECIPES) * per_job
-            target = citizens * cfg["meals_per_dwarf"] * buffer * winter
+            # (0.114) the table's own target: against the waived winter store 150 fine meals were ordered in 80 days, and
+            # 111 of them taken off again by farms_table (B's copy, 25 Dec)
+            from planner_table import food_winter
+            target = citizens * cfg["meals_per_dwarf"] * buffer * food_winter(s, cfg, winter)
             raw = sum(st.get(k, 0) or 0 for k in RAW_FOOD)
             # (0.104.138) three quarters stocked with an order still cooking: no
             # more on top (Teacheroar: 2,481 of 2,739, its kitchens kept to the best

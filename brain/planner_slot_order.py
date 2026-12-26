@@ -80,6 +80,7 @@ FREE_ACTIONS = frozenset({
     # (0.113) the bridge's own switches, sent when a fort is new: in the first cycles they took the pasture's, the fields'
     # and the first gate's slots (three a cycle)
     "arrivals_set", "caverns_switches", "defence_switch", "finished_mode", "mission_opts", "name_squad",
+    "trade_terms",                                              # (0.114) a table of numbers; sent 25 times in 32 days with caravans about (B, 25 Dec)
 })
 
 
