@@ -154,9 +154,12 @@ def cage_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     c = _d(_sec(s).get("cages"))
     if not cfg.get("siege_cages_on") or not is_int(c.get("empty")) or not is_int(c.get("free")):
         return
+    from planner_guard_first import coming_cages
     # the traps still to be built want one too, so it is ready when they are
     coming = sum(max(0, int(_d(r.get("traps")).get("planned") or 0) - int(_d(r.get("traps")).get("built") or 0))
                  for r in lane_rows(s) if r.get("state") in ("standing", "building"))
+    # (0.118) and those behind a gate that has no lane: "1 built, 0 more on their way" the day three were ordered, a cage at a time
+    coming = max(coming, coming_cages(s))
     lack = c["empty"] + coming - c["free"]
     if lack <= 0 or queued(s, {"wooden_cage"}) or any(_d(p.action).get("recipe") == "wooden_cage" for p in proposals):
         return

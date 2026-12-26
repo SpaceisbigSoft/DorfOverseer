@@ -259,7 +259,12 @@ function engine_store(b, row)
         if kind == 'AMMO' or kind == 'SIEGEAMMO' then row.loaded = row.loaded + c.item:getStackSize() end
     end
     for _, j in ipairs(b.jobs) do
-        if tostring(df.job_type[j.job_type]):find('^Load') then row.loading = true end
+        if tostring(df.job_type[j.job_type]):find('^Load') then
+            row.loading = true
+            -- (0.118) six games, an engine set KeepLoaded with this job standing, never a bolt in it: has the job somebody, a
+            -- bolt, is it held up? Beside it military.gear.bolts_free, the bolts no squad has claimed (0 in every report)
+            row.load = {worker = dfhack.job.getWorker(j) ~= nil, items = #j.items, held = j.flags.suspend or nil}
+        end
     end
 end
 

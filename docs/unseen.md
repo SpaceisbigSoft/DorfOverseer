@@ -26,7 +26,7 @@ one first contact. `stranded`, `beast_cavern`: void (staging, mended in 0.113). 
 | 4 | `reserve reserve_destroyer reserve_low`, then `reserve_beasts` in a game of its own (Rules "open caverns" not "never") | the water reserve | 60 min, 35 min |
 | 5 | `beast_drop beast_ambush` (0.117: one game; never the bait room with the ambush: both draw the same beast) | the falling slab in the cavern way; the fall in the pit outside | 20-35 min |
 | 6 | `caravan mood were_inside thirst siege` | what takes a season | 75 min |
-| 7 | `ground --armies 8` | DF's own armies, a save and a load in the middle | a night |
+| 7 | `ground --armies 8` (0.118: `Start the night of armies.bat`; `ended` in its table says trap, cage, bridge, post, gate, inside, field) | DF's own armies, a save and a load in the middle | 3 to 6 hours |
 | 8 | `tools\launch\Start a night of tests.bat` (0.117, docs/night-plan-0117.json): thirteen `long` jobs in four games, copies of fort B | what a `long` can show of the tables below: as shipped for a year; thirteen switches on trial; five fort types. The replay of B's reports of 26 Dec says the grand plan, the mist and the water reserve are asked for there; the drop, the choke, the magma and the pump are not | a night |
 
 Game 1, whole (no switch is changed in it). Its first danger is never played again alone: a fail of `breach` stands. Leave `vampire` out if the cell is not mended yet:

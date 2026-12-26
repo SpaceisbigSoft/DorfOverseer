@@ -128,7 +128,7 @@ def _():
 def _():
     busy = {"ok": False, "rejected": True, "error": "there is already a threat on the map (a crundle)"}
     def breaks(op, n, slot):
-        if op == "siege" and slot.abs() - slot.zero < DAY:
+        if op == "siege" and slot.abs() - slot.zero < 1.3 * DAY:
             return busy
         return None
     s = TG.Slot(breaks)
@@ -184,6 +184,21 @@ def _():
     m = SGR.merge_how({"ends": {"trap": 1}, "credit": {"trap": 1}, "counted": [1]}, {"ends": {"soldier": 2}, "credit": {"trap": 1, "gate": 1}})
     assert m["credit"] == {"trap": 2, "gate": 1}, m
     assert SGR.credited(m["credit"]) == "trap 2, at a gate 1" and SGR.credited([]) == "-"
+
+
+@test("the page of a game: an army that sat outside is a pass of the ground, and what had them is told")
+def _():
+    sys.path.insert(0, str(ROOT / "tools"))
+    import tempfile
+    import read_game as RG
+    with tempfile.TemporaryDirectory() as t:
+        part = {"name": "1 goblin", "outcome": "void", "kind": "held", "variant": "plain", "reasons": ["the fort HELD"], "army": 50, "killed": 44, "lost": 1,
+                "deaths": [], "days": 30.0, "how": {"ends": {"trap": 4}, "credit": {"trap": 4, "gate": 9}}}
+        (Path(t) / "armies.json").write_text(json.dumps({"scenario": "siege_ground", "outcome": "pass", "reasons": [], "parts": [part, dict(part, kind="no army")]}))
+        missing: list = []
+        rows = RG.results(Path(t), missing)["scenes"]
+    assert [r["outcome"] for r in rows] == ["pass", "void"] and "held: 50 came, 44 killed, 1 of ours" in rows[0]["why"][0], rows
+    assert "had by trap 4, gate 9" in rows[0]["figures"], rows[0]["figures"]
 
 
 if __name__ == "__main__":
