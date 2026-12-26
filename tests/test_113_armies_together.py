@@ -120,7 +120,15 @@ def _():
     assert 203 in [x["id"] for x in _free(s, {q["id"]: q}, set(), CFG, m)], "free for a fight all the same"
     props, _n, _s = later(1300, gone)
     assert sorted(p.action["squad_id"] for p in props) == [200, 203] and all(p.action["clear"] for p in props), props
-    assert "guard" not in m.ext["muster"]
+    assert MA.guarding(m) == {200, 203}, "on record till they are seen gone"
+    props, _n, _s = later(1900, gone)
+    assert sorted(p.action["squad_id"] for p in props) == [200, 203], "a recall that never went: asked again"
+    s["military"]["squads"] = [F.squad(*r) for r in F.SQUADS]
+    s["date"]["tick"] = int(s["date"].get("tick") or 0) + 1900
+    MA.note_stayed(s, m, CFG)
+    props = []
+    MA.guard_rule(s, m, CFG, props, [])
+    assert not props and not MA.guarding(m), (props, m.ext["muster"])
 
 
 @test("a guard the game never posted, or sent to the fight, is a guard no more")
@@ -357,6 +365,76 @@ def _():
         MA.guard_rule(s, m, dict(CFG, muster_on=on), props, [])
         assert sorted(p.action["squad_id"] for p in props) == want, (on, props)
         assert sorted(MA.guarding(m)) == want, (on, m.ext)
+
+
+@test("(round 2) a guard named by an order that may be held stays on record; its gate gets no second squad")
+def _():
+    p, m, _n = orders(scene(), (214, 215))
+    s = scene()
+    s["date"]["tick"] = int(s["date"].get("tick") or 0) + 600
+    for q in s["military"]["squads"]:
+        r = m.ext["muster"]["guard"].get(str(q["id"]))
+        if r:
+            q.update(ai_orders=1, orders=1, stationed=dict(r["at"]))
+    props = F.T.attack([q for q in s["military"]["squads"] if q["id"] == 203], IDS)
+    MA.guard_rule(s, m, CFG, props, [])
+    assert MA.guarding(m) == {200, 203} and len(props) == 1, (m.ext["muster"], props)
+    q = next(q for q in s["military"]["squads"] if q["id"] == 203)
+    q.update(kill_ids=IDS, stationed=None)
+    MA.note_stayed(s, m, CFG)
+    assert MA.guarding(m) == {200}, "seen on the kill order, before the planning"
+
+
+@test("(round 2) a squad picked for a mission in this cycle keeps no gate")
+def _():
+    s, m = scene(), Memory()
+    props = [Proposal("mission", {"type": "send_mission", "goal": "raid", "site_id": 1, "squad_ids": [200, 203]}, "x", 7)]
+    MA.guard_rule(s, m, CFG, props, [])
+    got = [a["squad_id"] for a in of(props, "squad_station")]
+    assert got and not {200, 203} & set(got), got
+
+
+@test("(round 2) half of those out wounded: judged without the ones inside, and without the wounded who stayed there")
+def _():
+    def turned(members, sent, before, now):
+        qs = [F.squad(*r) for r in F.SQUADS]
+        qs[3]["power"].update(in_hand=sent, weapons={"iron": sent}, wounded=before)
+        _p, m, _n = orders(scene(squads=qs), (203,))
+        q = dict(qs[3], members=members, ai_orders=1, orders=1, kill_ids=IDS, power=dict(qs[3]["power"], wounded=now))
+        s = scene(squads=[q])
+        MA.note_stayed(s, m, CFG)
+        return losses_turned(s["military"]["squads"], {"203": 10}, CFG)
+    assert turned(10, 4, 0, 2) == "2 of the 4 soldiers out are wounded"
+    assert not turned(10, 4, 0, 1)
+    assert not turned(10, 4, 3, 3), "three lay wounded at home before"
+    assert turned(10, 4, 3, 5) == "2 of the 4 soldiers out are wounded"
+
+
+@test("(round 2) lua: sent back from the chase he stays inside while the enemy is far; out again when it is back or one of ours is at grips")
+def _():
+    men = "for i = 0, 3 do man(1, 10 + i, 3 + i, 4) end gob(900, -30, 4) send(1)\n"
+    inside = "(function() local n = 0 for i = 10, 13 do if UNITS[i].x >= 0 then n = n + 1 end end return n end)()"
+    for then, out in (("", 4), ("GOBS[900].x = -20", 0), ("FOLK = {{x = GOBS[900].x, y = 4, z = 5, military = {squad_id = -1}}}", 0)):
+        L, A, g = world(men)
+        A.set(L.table(1), L.table(x=6, y=4, z=5))
+        g.play(900, L.eval("{x = -400, y = 4}"), False)
+        g.play(900, None, False)
+        assert L.eval(inside) == 4 and A.report().back == 4, (dict(A.report()), L.eval(inside))
+        L.execute(then)
+        g.play(400, None, False)
+        assert L.eval(inside) == out and A.report().back == 4, (then, dict(A.report()), L.eval(inside))
+
+
+@test("(round 2) lua: a squad given another kill order is out of the old march; the other squad's goes on")
+def _():
+    L, A, g = world(MEN + GOBLINS + "send(1) send(2)")
+    A.set(L.table(1, 2), L.table(x=6, y=4, z=5))
+    assert A.let_go(1) == 8
+    L.execute("SQ[1].orders:erase(0) send(1)")
+    g.play(60, None, False)
+    count = "(function(s) local n = 0 for _, p in ipairs(SQ[s].positions) do n = n + #p.orders end return n end)"
+    assert (L.eval(count + "(1)"), L.eval(count + "(2)")) == (0, 8)
+    assert list(A.report().parties[1].squads.values()) == [2]
 
 
 if __name__ == "__main__":

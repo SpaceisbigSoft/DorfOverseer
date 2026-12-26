@@ -15,7 +15,7 @@ asked together again (players and the wiki: only neighbours talk, some thirty ta
 `captain`: a squad's leader was refused every cure (out of the squad, lighter days, the burrow: all bar a leader). The best
 of his soldiers takes the office, then he goes home.
 
-ext["friends"] = {"ask": {id: tick first asked}, "sent": tick, "said": tick of the last week told, "say": [...]}"""
+ext["friends"] = {"ask": {id: tick first asked}, "tried": {id: tick last refused}, "sent": tick, "said": tick of the last week told, "say": [...]}"""
 
 from __future__ import annotations
 
@@ -119,7 +119,7 @@ def captain(s: dict, memory, cfg: dict, proposals: list) -> None:
         return
     if _num(_d(s.get("others_on_map")).get("threats_that_can_reach_dwarves")) != 0:
         return
-    from planner_comfort import release_room
+    from planner_comfort import leaving, release_room
     from planner_core import _refused_wait
     book, now = _friends_book(memory), abs_tick(s)
     if not release_room(s, cfg, proposals):
@@ -127,7 +127,13 @@ def captain(s: dict, memory, cfg: dict, proposals: list) -> None:
     sent = _num(book.get("sent"))
     if sent is not None and 0 <= now - sent < int(cfg["friends_captain_every_days"]) * DAY:
         return
+    # two are out of the squad for a moment: the three of the guard stand even if neither came back (as the bridge asks)
+    if _num(_d(s.get("military")).get("soldiers")) - leaving(proposals) - 2 < max(3, int(cfg.get("guard_min_soldiers", 3))):
+        return
     rows = captains(s, memory, cfg, now)
+    # whoever could not be relieved lately comes after the others: one without a deputy keeps nobody else waiting
+    tried = book["tried"] = {str(x["id"]): t for x in rows if (t := _num(_d(book.get("tried")).get(str(x["id"])))) is not None and t <= now}
+    rows.sort(key=lambda x: tried.get(str(x["id"]), -1))
     # who is asked for now, and since when (one who mends or whose squad is gone is forgotten)
     ask = book["ask"] = {str(x["id"]): min(now, _num(_d(book.get("ask")).get(str(x["id"]))) or now) for x in rows}
     for x in rows:
@@ -143,9 +149,12 @@ def captain(s: dict, memory, cfg: dict, proposals: list) -> None:
 
 
 def record(a: dict, r: dict, memory, now: int) -> None:
-    if a.get("type") != "captain_relief" or r.get("ok") is not True or a.get("dry_run"):
+    if a.get("type") != "captain_relief" or a.get("dry_run"):
         return
     book = _friends_book(memory)
+    if r.get("ok") is not True:
+        book["tried"] = {**_d(book.get("tried")), str(a.get("unit_id")): now}
+        return
     book["sent"] = now
     _d(book.get("ask")).pop(str(a.get("unit_id")), None)
     from planner_training import note_training        # not drafted again until content, as every other release

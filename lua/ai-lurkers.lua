@@ -11,7 +11,7 @@
 --                       {{id, tiles}} (each squad's nearest soldier, 3 tiles a level)
 -- office(u)             does he hold a noble's or the fort's office (emigration leaves those too)
 -- ready(u)              before he is sent: nil, or why he can't be; his posts and his squad left
--- sent(u)               sent now: followed from here on
+-- sent(u)               sent now: followed from here on (book: only the record, before the order; unbook: it came to nothing)
 -- leaving(name_of)      those sent and still here: {{id, name, ticks (since), step, step_ticks, x, y, z}}
 -- kept(id)              was he taken back in, to be locked in a cell (never sent again)
 -- step(a, dry)          {unit_id, step}: walk (posts off, told to go again), edge (set down on the nearest tile of
@@ -170,11 +170,23 @@ function ready(u)
     free_him(u)
 end
 
-function sent(u, follow, name)
+-- on record, before he is let go of: false when it could not be saved (then he is not sent)
+function book(u, follow, name)
     local d = load_state()
     d.who[tostring(u.id)] = {tick = now(), name = name}
     if follow then d.who[tostring(u.id)].any, d.who[tostring(u.id)].child = not cursed(u), child(u) end
-    save(d)
+    return U.site_put(KEY, d) ~= false
+end
+
+-- DF did not take the order: he was never sent
+function unbook(u)
+    local d = load_state()
+    d.who[tostring(u.id)] = nil
+    return U.site_put(KEY, d) ~= false
+end
+
+function sent(u, follow, name)
+    book(u, follow, name)
     if follow then hold(u) end
 end
 

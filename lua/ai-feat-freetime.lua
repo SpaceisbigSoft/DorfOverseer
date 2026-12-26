@@ -56,10 +56,10 @@ function squad_rests(sid)
     return ok and yes == true
 end
 
--- the needs of WANTS he badly misses {[need] = focus}, and how badly: prayer before the rest
+-- the needs of WANTS he badly misses {[need] = focus}, and how badly: prayer before the rest; and were they read
 function missed(u)
     local bad, worst = {}, nil
-    pcall(function()
+    local read = pcall(function()
         for _, nd in ipairs(u.status.current_soul.personality.needs) do
             local name = df.need_type[nd.id]
             if WANTS[name] and nd.focus_level <= BADLY then
@@ -69,23 +69,29 @@ function missed(u)
             end
         end
     end)
-    return bad, worst
+    return bad, worst, read
 end
 
 local function names_of(bad) local l = {} for k in pairs(bad) do table.insert(l, k) end table.sort(l) return l end
 
--- his labours off, those that were on added to e.off (the work details give them back: asked at each look)
-local function work_off(u, e)
+-- his labours that are on, added to e.off (the work details give them back: asked at each look); how many new ones
+local function note_work(u, e)
     local seen, n = {}, 0
     for _, name in ipairs(e.off) do seen[name] = true end
     for i = 0, df.unit_labor._last_item do
         local name = df.unit_labor[i]
         if name and not KEEP[name] and u.status.labors[i] == true then
-            u.status.labors[i] = false
             if not seen[name] then seen[name] = true; table.insert(e.off, name); n = n + 1 end
         end
     end
     return n
+end
+
+-- the labours on his record off: only once that record is saved
+local function work_off(u, e)
+    for _, name in ipairs(e.off) do
+        if df.unit_labor[name] ~= nil and not KEEP[name] then u.status.labors[df.unit_labor[name]] = false end
+    end
 end
 
 local function finish(d, id, u, now, why)
@@ -99,8 +105,9 @@ local function finish(d, id, u, now, why)
         pcall(function() if df.unit_labor[name] ~= nil then u.status.labors[df.unit_labor[name]] = true end end)
     end
     pcall(GAME.recompute, u)
-    if long then
-        local bad, t, any = missed(u), d.tally, false
+    local bad, _, read = missed(u)
+    if long and read then                -- (unread is no success, and no leave judged)
+        local t, any = d.tally, false
         t.need = type(t.need) == 'table' and t.need or {}
         for _, name in ipairs(e.bad or {}) do
             local r = t.need[name] or {n = 0, met = 0}
@@ -120,14 +127,17 @@ local function over(d, id, e, u, now, elsewhere)
     if elsewhere[u.id] then return 'in the burrow' end
     local ok, bar = pcall(GAME.bar, u)
     if not ok or bar then return ok and bar or 'unread' end
-    if next((missed(u))) == nil then return 'need met' end
+    local bad, _, read = missed(u)
+    if not read then return 'unread' end
+    if next(bad) == nil then return 'need met' end
     if now - (tonumber(e.since) or now) >= (tonumber(d.days) or 7) * DAY then return 'time' end
 end
 
 -- everybody on leave looked at; all: why all of them go back
+-- -> is there anything to save, {{u, e}} whose labours go off after it
 local function guard(d, now, all)
-    local dirty = false
-    if next(d.list) == nil then return false end
+    local dirty, stay = false, {}
+    if next(d.list) == nil then return false, stay end
     local oke, elsewhere = pcall(GAME.elsewhere)
     for _, id in ipairs((function() local l = {} for k in pairs(d.list) do table.insert(l, k) end return l end)()) do
         local e, u = d.list[id], GAME.unit(tonumber(id))
@@ -137,11 +147,20 @@ local function guard(d, now, all)
             finish(d, id, u, now, why)
             dirty = true
         else
-            local ok, n = pcall(work_off, u, e)
-            dirty = dirty or ok and n > 0
+            local ok, n = pcall(note_work, u, e)
+            dirty = dirty or not ok or n > 0
+            table.insert(stay, {u = u, e = e})
         end
     end
-    return dirty
+    return dirty, stay
+end
+
+-- on record first, then the labours: nobody is left without his work, whatever the save does
+local function guard_saved(d, now, all, must)
+    local dirty, stay = guard(d, now, all)
+    if (dirty or must) and U.site_put(KEY, d) ~= true then return false end
+    for _, x in ipairs(stay) do pcall(work_off, x.u, x.e) end
+    return true
 end
 
 local function stale(d, now)
@@ -159,7 +178,7 @@ function ensure()
     if not halted and LOOKED and now >= LOOKED and now - LOOKED < 100 then return end
     LOOKED = now
     local d = state()
-    if guard(d, now, halted and 'halted' or stale(d, now) and 'nobody asks' or nil) then U.site_put(KEY, d) end
+    guard_saved(d, now, halted and 'halted' or stale(d, now) and 'nobody asks' or nil)
 end
 
 function free_days(a)
@@ -172,7 +191,7 @@ function free_days(a)
     for _ in pairs(d.list) do have = have + 1 end
     if most == 0 then
         if have == 0 then return no('nobody is on free days') end
-        if not a.dry_run then guard(d, now, 'called back'); U.site_put(KEY, d) end
+        if not a.dry_run and not guard_saved(d, now, 'called back', true) then return {ok = false, error = 'could not save it with the fort'} end
         return {ok = true, released = have, members = 0, dry_run = a.dry_run or nil}
     end
     if not a.dry_run then
@@ -181,6 +200,19 @@ function free_days(a)
         have = 0
         for _ in pairs(d.list) do have = have + 1 end
     end
+    -- fewer places than are on leave: those who miss it least go back first
+    local over_most = math.max(0, have - most)
+    if over_most > 0 and not a.dry_run then
+        local on = {}
+        for id in pairs(d.list) do
+            local u = GAME.unit(tonumber(id))
+            local _, worst = missed(u)
+            table.insert(on, {id = id, u = u, worst = worst or 0})
+        end
+        table.sort(on, function(x, y) if x.worst ~= y.worst then return x.worst > y.worst end return tonumber(x.id) > tonumber(y.id) end)
+        for i = 1, over_most do finish(d, on[i].id, on[i].u, now, 'fewer places') end
+    end
+    have = have - over_most
     for id, t in pairs(d.out) do if now >= (tonumber(t) or 0) or (tonumber(t) or 0) - now > 2 * AGAIN_DAYS * DAY then d.out[id] = nil end end
     local elsewhere, rows, rests = GAME.elsewhere(), {}, {}
     for _, u in ipairs(GAME.units()) do
@@ -208,12 +240,9 @@ function free_days(a)
         if not a.dry_run then U.site_put(KEY, d) end
         return {ok = false, rejected = true, waiting = true, error = 'no soldier off duty may have free days now', dry_run = a.dry_run or nil}
     end
-    if a.dry_run then return {ok = true, dry_run = true, added = added, members = have} end
-    -- (on record before a labour is touched, and again with what was taken: nobody is left without his work)
-    if U.site_put(KEY, d) ~= true then return {ok = false, error = 'could not save it with the fort'} end
-    guard(d, now)
-    U.site_put(KEY, d)
-    return {ok = true, added = added, members = have, unchanged = #added == 0 or nil}
+    if a.dry_run then return {ok = true, dry_run = true, added = added, members = have, released = over_most > 0 and over_most or nil} end
+    if not guard_saved(d, now, nil, true) then return {ok = false, error = 'could not save it with the fort'} end
+    return {ok = true, added = added, members = have, released = over_most > 0 and over_most or nil, unchanged = #added == 0 and over_most == 0 or nil}
 end
 
 -- --- what they are at: one look at each report, told by the week -----------------------------------

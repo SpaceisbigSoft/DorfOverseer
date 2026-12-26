@@ -109,11 +109,28 @@ function expel_one(txt, unit_id, plain, follow)          -- plain: (0.111) as be
         civ = fort.entity_links[0].target           -- as emigration does when nobody visits
     end)
     local name = txt and txt(dfhack.units.getReadableName(best)) or tostring(best.id)
-    if follow then reqscript('ai-lurkers').free(best) end
-    local okd, err = pcall(em.desert, best, 'wild', civ)
-    if not okd then return {ok = false, error = 'emigration failed: ' .. tostring(err)} end
-    if follow or unit_id and not plain then pcall(function() reqscript('ai-lurkers').sent(best, follow, name) end) end
-    return {ok = true, unit_id = best.id, name = name}
+    -- on record before anything is done to him: one sent and not known as sent would let the next be sent after him
+    local L = (follow or unit_id and not plain) and reqscript('ai-lurkers') or nil
+    if L then
+        local okb, saved = pcall(L.book, best, follow, name)
+        if not okb or saved ~= true then return {ok = false, error = 'his going could not be put on record: nobody is sent'} end
+    end
+    local okd, err = pcall(function()
+        if follow then L.free(best) end
+        em.desert(best, 'wild', civ)
+    end)
+    if not okd then
+        -- (gone from the citizens all the same: he stays on record and is followed)
+        local okc, stays = pcall(dfhack.units.isCitizen, best, true)
+        if L and okc and stays == true then pcall(L.unbook, best) end
+        return {ok = false, error = 'emigration failed: ' .. tostring(err)}
+    end
+    local out = {ok = true, unit_id = best.id, name = name}
+    if follow then
+        local okh, why = pcall(L.hold, best)       -- (not held to it: the next steps, a day apart, still come)
+        if not okh then out.follow_error = tostring(why) end
+    end
+    return out
 end
 
 -- --- recreational crafting (DFHack's idle-crafting) ----------------------------------

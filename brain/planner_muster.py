@@ -408,8 +408,7 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
             proposals.append(Proposal("muster", {"type": "muster_stay", "squad_id": q["id"], **at},
                                       f"{_name(q)}: {n} without a weapon in hand (or bolts) stay inside", pri))
 
-    ordered = {p.action.get("squad_id") for p in proposals if isinstance(p.action, dict)}
-    ordered |= {i for p in proposals if isinstance(p.action, dict) for i in _nums(p.action.get("squads"))}
+    ordered = {i for p in proposals for i in march.named(p.action)}
     # (0.109.4) called off by this same cycle: no fight of theirs to join (_joins)
     fled = {i for p in proposals if p.rule == "squad_recall" and isinstance(p.action, dict)
             for i in [p.action.get("squad_id"), *_nums(p.action.get("squads"))]}
@@ -552,8 +551,7 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
                      f"({sum(ready_n(q) for _p, q in send)} soldiers armed)")
 
     # over: nobody wants the fight any more
-    ordered = {p.action.get("squad_id") for p in proposals if isinstance(p.action, dict)}
-    ordered |= {i for p in proposals if isinstance(p.action, dict) for i in _nums(p.action.get("squads"))}
+    ordered = {i for p in proposals for i in march.named(p.action)}
     for key in [k for k in book if k not in groups]:
         r = book[key]
         want = set(_nums(r.get("kill")))

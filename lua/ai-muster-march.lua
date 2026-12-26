@@ -12,7 +12,7 @@
 --   front   on the way, one nearer to the enemy than his comrades, FRIENDS not yet together: he stands till they are
 --           up, HOLD_MAX in all. An enemy within FIGHT tiles: he fights.
 --   chase   CHASE tiles from the gate, the enemy nearest him over FIGHT off and running from it: back to the gate, till
---           one is within REACH of it again.
+--           one is within REACH of it again or inside, or one of ours is at grips.
 --   hurt    one who bleeds or lost BLOOD of his blood, FRIENDS others beside him: back inside the gate behind them, where
 --           his bearers can reach him (nobody is sent out for him here).
 -- Not touched: the player's orders, the unarmed (ai-feat-muster's stay), who is outside already (ai-muster-call),
@@ -77,7 +77,9 @@ local function lift(r, id, marks)
     end
 end
 
+-- (review) the squad leaves its party too: the next kill order is another fight, and was marched to the old one's gate
 function let_go(sid)
+    for _, p in ipairs(WATCH.parties) do if sid then p.squads[sid] = nil else p.squads = {} end end
     local marks, n = U.site_get(KEY, {}), 0
     for id, r in pairs(marks) do if not sid or r.sid == sid then lift(r, id, marks); marks[id] = nil; n = n + 1 end end
     if n > 0 then U.site_put(KEY, marks) end
@@ -228,13 +230,18 @@ local function march(p, men, foes, now, dt)
         runs[f.id] = n >= RUNS
     end
     local hurt = nil
+    if next(p.back) then
+        hurt = somebody_hurt(p, foes)
+        local free = close or hurt
+        for _, f in ipairs(foes) do free = free or inside(f) end
+        if free then p.back = {} end
+    end
     for _, m in ipairs(men) do
         local id, d, foe = m.u.id, nearest(m, foes)
         if d <= 1 and not p.blow then
             p.blow = 0
             for _, o in ipairs(men) do if dist(o, m) <= 5 then p.blow = p.blow + 1 end end
         end
-        if p.back[id] and close then p.back[id] = nil end
         if foe and not p.hurt[id] and d <= FRONT and outdoors(m) and bleeding(m.u) then
             local by = 0
             for _, o in ipairs(men) do if o ~= m and not p.hurt[o.u.id] and dist(o, m) <= TOGETHER then by = by + 1 end end
@@ -263,7 +270,7 @@ local function march(p, men, foes, now, dt)
                 end
             end
         elseif p.back[id] and foe and d > FIGHT then
-            p.back[id] = nil                       -- (in again: the squad's order may stand, he comes with the next)
+            p.want[id] = {m = m, at = p.at, why = 'back'}      -- (in again, he stays: the squad's order sent him out after it anew)
         end
     end
 end

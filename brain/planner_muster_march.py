@@ -68,12 +68,16 @@ def march_rule(s: dict, cfg: dict, able: list, at_gate, proposals: list) -> None
 # --- the losses ----------------------------------------------------------------------------
 
 def note_went(book: dict, q: dict, sent: int) -> None:
-    book.setdefault("went", {})[str(q["id"])] = [int(q.get("members") or 0), sent]
+    n, went = int(q.get("members") or 0), book.setdefault("went", {})
+    old = went.get(str(q["id"])) if q.get("kill_ids") else None          # (ordered anew while out: his wounds are the fight's)
+    hurt = old[2:3] if isinstance(old, list) else [_int(_d(q.get("power")).get("wounded")) or 0]
+    went[str(q["id"])] = [n, sent] + [min(h, n - sent) for h in hurt if h and n > sent]
 
 
 def note_stayed(s: dict, memory, cfg) -> None:
     """Before planning: each squad out on a kill order with the soldiers of it who stayed inside (`stayed_in`: read by
-    planner_matchup.losses_turned)."""
+    planner_matchup.losses_turned), and how many of those were wounded before (`stayed_hurt`)."""
+    note_guard(s, memory)
     went = _d(_book(memory).get("went"))
     for q in _l(_d(s.get("military")).get("squads")) if went else []:
         r = went.get(str(_d(q).get("id")))
@@ -81,8 +85,8 @@ def note_stayed(s: dict, memory, cfg) -> None:
             continue
         if not q.get("kill_ids"):
             went.pop(str(q["id"]))
-        elif conf(cfg, "muster_lost_on") and isinstance(r, list) and len(r) == 2 and 0 < r[1] < r[0]:
-            q["stayed_in"] = r[0] - r[1]
+        elif conf(cfg, "muster_lost_on") and isinstance(r, list) and len(r) in (2, 3) and 0 < r[1] < r[0]:
+            q["stayed_in"], q["stayed_hurt"] = r[0] - r[1], sum(r[2:])
 
 
 # --- the dangerous first -------------------------------------------------------------------
@@ -112,6 +116,29 @@ def danger_first(s: dict, cfg: dict, ps: list, out: list, plain: bool) -> None:
 
 def guarding(memory) -> set:
     return {int(k) for k in _d(_book(memory).get("guard")) if str(k).lstrip("-").isdigit()}
+
+
+def named(a) -> set:
+    """The squads an action names, however it does (a mission and a hunt: squad_ids)."""
+    a = _d(a)
+    return {i for i in [a.get("squad_id"), *_l(a.get("squads")), *_l(a.get("squad_ids"))] if _int(i) is not None}
+
+
+def note_guard(s: dict, memory) -> None:
+    """A guard is one till the report shows him off the order that put him there (the player's, a kill order, a recall).
+    (0.113 review) Not when an order is only proposed: one never given left a squad at the gate that no record knew."""
+    kept, rows = _d(_book(memory).get("guard")), _d(s.get("military")).get("squads")
+    if not kept or "military" in _d(s.get("_errors")) or not isinstance(rows, list):
+        return
+    from planner_core import abs_tick
+    now, squads = abs_tick(s), {str(q.get("id")): q for q in rows if isinstance(q, dict)}
+    for k in list(kept):
+        q, r = squads.get(k), _d(kept[k])
+        stands = (q is not None and q.get("ai_orders") and not q.get("kill_ids")
+                  and int(q.get("orders") or 0) <= int(q.get("ai_orders") or 0)
+                  and (bool(q.get("guarding")) if r.get("shoot") else _xyz(q.get("stationed")) == r.get("at")))
+        if not stands and not now - r.get("t", now) < 50:
+            del kept[k]
 
 
 def _wanted(s: dict, memory, cfg, foes: list) -> list:
@@ -152,18 +179,8 @@ def guard_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None
     from planner_siege_watch import invaders
     now = abs_tick(s)
     squads = {q["id"]: q for q in _l(s["military"]["squads"]) if isinstance(q, dict) and _int(q.get("id")) is not None}
-    ordered = {p.action.get("squad_id") for p in proposals if isinstance(p.action, dict)}
-    ordered |= {i for p in proposals if isinstance(p.action, dict) and p.rule != "gate_guard" for i in _l(p.action.get("squads"))}
-
-    def stands(i, r):          # still on the order that put it there (the player's, a kill order, a recall: no longer ours)
-        q = squads.get(i)
-        return (q is not None and i not in ordered and q.get("ai_orders") and not q.get("kill_ids")
-                and int(q.get("orders") or 0) <= int(q.get("ai_orders") or 0)
-                and (bool(q.get("guarding")) if r.get("shoot") else _xyz(q.get("stationed")) == r.get("at")))
-
-    if kept:
-        for k in [k for k, r in kept.items() if not stands(int(k), _d(r)) and not (now - _d(r).get("t", now) < 50)]:
-            del kept[k]
+    ordered = {i for p in proposals for i in (named(p.action) if p.rule != "gate_guard" else [_d(p.action).get("squad_id")])}
+    note_guard(s, memory)
     outside = set(_l(_d(s.get("muster")).get("outside")))
     foes = [t for t in invaders(s) if t.get("id") in outside]
     if foes and on:
@@ -172,12 +189,12 @@ def guard_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None
         book["guard_t"] = now
     quiet = not foes and not 0 <= now - (_int(book.get("guard_t")) or 0) < conf(cfg, "muster_wave_ticks")
     if quiet or not on:
-        for k in list(kept):
-            if int(k) in squads and int(k) not in ordered:
+        for k in kept:                  # (on record till the report shows them gone: asked again if this one is held)
+            if int(k) not in ordered:
                 proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": int(k), "clear": True},
                                           "no second wave: the gate is left" if quiet else "switched off: the gate is left", 1))
-            del kept[k]
-        book.pop("guard", None)
+        if not kept:
+            book.pop("guard", None)
         book.pop("guard_t", None)
         return
     if kept:
