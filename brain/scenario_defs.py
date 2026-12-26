@@ -23,6 +23,7 @@ from __future__ import annotations
 import scenario_beast as SBE     # (0.109) a beast by an open gate, and the bait room
 import scenario_dangers as SDA   # (0.110) vampire, walking dead, fire, thief, patient, bodies
 import scenario_defence as SDE   # (0.111) the refuge and the second line: up, down within a day, nobody cut off
+import scenario_brook as SBR    # (0.118) a cistern fed by a brook one tile wide
 import scenario_caverns as SCV  # (0.110) the cavern way finished and shut in time; the Drop
 import scenario_hatch as SHA     # (0.113) a locked hatch, a beast below it
 import scenario_firsts as SF     # (0.109) built features never seen working in a game
@@ -110,6 +111,7 @@ SCENARIOS: dict[str, dict] = {
     **SSC.SCENARIOS,
     **SHA.SCENARIOS,
     **SWA.SCENARIOS,
+    **SBR.SCENARIOS,
     **SWO.SCENARIOS,
 }
 
@@ -597,7 +599,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
-         **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **SWO.KINDS}
+         **SRU.KINDS, **SBE.KINDS, **SDE.KINDS, **SCV.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS, **SDA.KINDS, **SSC.KINDS, **SHA.KINDS, **SWA.KINDS, **SBR.KINDS, **SWO.KINDS}
 
 
 def missing_evidence(tr: Track, evidence: dict) -> list[str]:

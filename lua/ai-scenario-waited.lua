@@ -204,6 +204,7 @@ function door_spot(T, ig)
                                 for i = -1, 1 do
                                     ok = ok and own(p.x + i * a[1] - d[1], p.y + i * a[2] - d[2], p.z) and (i == 0 or own(p.x + i * a[1], p.y + i * a[2], p.z))
                                 end
+                                for _, w in ipairs(ok and GAME.folk() or {}) do ok = ok and key(w.pos) ~= key(p) end      -- (nobody stands where it goes)
                                 if ok then return p end
                             end
                         end
