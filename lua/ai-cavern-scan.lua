@@ -91,8 +91,16 @@ end
 
 -- == Whose ground is the fort's? (0.114) ==
 
--- A building that shows somebody lives there: anything but a locked door, hatch or the like (that is the barrier itself)
+-- A building that shows somebody lives there: anything but a locked door, hatch or the like (that is the barrier
+-- itself), a trap (it guards the way) and what is only ordered or half built. Unread: it shows it.
+local TRAPS = {CageTrap = true, StoneFallTrap = true, WeaponTrap = true}
 local function shows_fort(b)
+    local oko, ordered = pcall(function() return b:getBuildStage() < b:getMaxBuildStage() end)
+    if oko and ordered == true then return false end
+    local okt, trap = pcall(function()
+        return b:getType() == df.building_type.Trap and TRAPS[df.trap_type[b.trap_type]]
+    end)
+    if okt and trap then return false end
     local ok, locked = pcall(function() return b.door_flags.forbidden end)
     return not (ok and locked == true)
 end
@@ -123,7 +131,7 @@ function fort_groups(cits, groups, gids)
                 n[g] = (n[g] or 0) + 1
                 local name
                 local des = dfhack.maps.getTileFlags(p.x, p.y, p.z)
-                if des and (des.feature_global or des.feature_local) then
+                if des and des.feature_global then      -- (feature_local: the block's other feature, no cavern of its)
                     local block = dfhack.maps.getTileBlock(p.x, p.y, p.z)
                     name = block and gids[block.global_feature]
                 end

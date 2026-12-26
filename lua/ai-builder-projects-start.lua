@@ -199,10 +199,11 @@ function start_project(params, now, dry_run)
     local dry = quickfort_apply('dig', dig, site.z, a.x, a.y, 'run', true)
     if stat(dry, 'dig_designated') ~= expected or stat(dry, 'dig_invalid_tiles') > 0
             or stat(dry, 'out_of_bounds') > 0 or stat(dry, 'invalid_keys') > 0 then
-        if not dry_run then pcall(mark_refused_site, site.area) end
+        local again = type(dry) == 'table' and dry.dig_guard_retry == true      -- (0.114) no fault of the place
+        if not dry_run and not again then pcall(mark_refused_site, site.area) end
         return {ok = false, error = ('dry run disagreed: %d of %d tiles designatable'):format(
             stat(dry, 'dig_designated'), expected)
-            .. (type(dry) == 'table' and dry.dig_guard_why and ((' (%d refused: %s: left alone: it guards the underworld)'):format(
+            .. (again and dig_guard_note(dry) or type(dry) == 'table' and dry.dig_guard_why and ((' (%d refused: %s: left alone: it guards the underworld)'):format(
                 stat(dry, 'dig_guard_refused'), dry.dig_guard_why)) or '')}   -- (0.105.40b) the dig guard's
     end
 

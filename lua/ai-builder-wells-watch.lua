@@ -283,11 +283,19 @@ function watch_projects(st)
     if st.pdata and st.pgen == gen and now >= (st.ptick or 0) and now - (st.ptick or 0) < WATCH_RELOAD then
         return st.pdata
     end
-    st.pdata, st.pgen, st.ptick = load_projects(), gen, now
+    st.pdata, st.pgen, st.ptick, st.unsaved = load_projects(), gen, now, nil
     return st.pdata
 end
 function watch_projects_saved(st, data)
-    st.pdata, st.pgen = data, PROJECTS_GEN or 0
+    st.pdata, st.pgen, st.unsaved = data, PROJECTS_GEN or 0, nil
+end
+-- (0.114) saved, and kept as the beat's copy. A save that failed: the copy stays (it says what was done) and
+-- st.unsaved asks for the save again, till somebody else saves or the record is read anew.
+function watch_projects_save(st, data)
+    local ok, r = pcall(save_projects, data)
+    watch_projects_saved(st, data)
+    if not ok or r == false then st.unsaved = true end
+    return not st.unsaved
 end
 
 local function shaft_watch_tick()
@@ -320,7 +328,7 @@ local function shaft_watch_tick()
             end
         end
         if #wells == 0 then return end
-        local now, saved = abs_now(), false
+        local now, saved = abs_now(), SHAFT_WATCH.unsaved == true
         local hits = shaft_threats(wells)
         for i, hit in pairs(hits) do
             local w = wells[i]
@@ -373,10 +381,7 @@ local function shaft_watch_tick()
                 end
             end
         end
-        if saved and save_projects then
-            pcall(save_projects, data)
-            watch_projects_saved(SHAFT_WATCH, data)
-        end
+        if saved and save_projects then watch_projects_save(SHAFT_WATCH, data) end
     end, 'well_hatches')
     SHAFT_WATCH.error = (not ok) and tostring(err):sub(1, 160) or nil
     SHAFT_WATCH.timer = dfhack.timeout(SHAFT_WATCH_TICKS, 'ticks', shaft_watch_tick)

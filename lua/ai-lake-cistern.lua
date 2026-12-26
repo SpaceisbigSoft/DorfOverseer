@@ -408,10 +408,11 @@ function S_inner(p) return p.seal and S().inner(p) or {} end
 local function gate_of(p) return bld(p.gate.x, p.gate.y, p.zr) end
 local function lever_of(p) return bld(p.lever.x, p.lever.y, p.zw) end
 
--- {id, type, built, closed, b} at a tile, or nil (tests replace it)
+-- {id, type, built, closed, b} at a tile, or nil; nil, true: it could not be read (tests replace it)
 function bld(x, y, z)
     local ok, b = pcall(dfhack.buildings.findAtTile, xyz2pos(x, y, z))
-    if not ok or not b then return nil end
+    if not ok then return nil, true end                  -- (unread: not the same as nothing there)
+    if not b then return nil end
     local r = {id = b.id, b = b}
     pcall(function() r.type = df.building_type[b:getType()] end)
     pcall(function() r.built = b:getBuildStage() >= b:getMaxBuildStage() end)
@@ -616,7 +617,9 @@ local function watch_tick()
     local ok, err = (dfhack.ai_watched or pcall)(function()
         local d = load_state()
         local p = d.plan
-        local g = p and gate_of(p)
+        local g, unread
+        if p then g, unread = gate_of(p) end
+        if unread or g and not g.type then error('its gate could not be read') end      -- (it may stand open: looked at again)
         if not (g and g.type == 'Floodgate') or (g.closed and not g.opening) or not (d.stage == 'tunnel' or AFTER[d.stage] or d.after) then
             over = true return
         end

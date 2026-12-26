@@ -410,8 +410,19 @@ function quickfort_apply(mode, cells, z, ax, ay, command, dry_run)
         if okc and d4 and (n4 or 0) > 0 then
             data, refused, why = d4, (refused or 0) + n4, why or w4
             cave_ins, cave_why = n4, w4
-        elseif not okc then
-            cave_why = 'the cave-in check could not run: ' .. tostring(d4):sub(1, 120)   -- (0.105.48, A3 15) recorded
+        elseif not (okc and d4) then
+            -- (0.105.48, A3 15) recorded; (0.114) and a blueprint with a channel in it is not dug at all this time
+            -- (was: dug unchecked). dig_guard_retry: a passing failure, no word on the place: asked again as before
+            cave_why = 'the cave-in check could not run: ' .. tostring(d4):sub(1, 120)
+            for _, grid in pairs(data) do
+                for _, row in pairs(grid) do
+                    for _, text in pairs(row) do
+                        if type(text) == 'string' and text:match('^%s*h') then
+                            return {dig_designated = {value = 0}, dig_guard_error = cave_why, dig_guard_retry = true}
+                        end
+                    end
+                end
+            end
         end
     end
     local function run()
@@ -454,6 +465,7 @@ end
 -- why (quickfort_apply's stats), or ''
 function dig_guard_note(stats)
     local ok, s = pcall(function()
+        if type(stats) == 'table' and stats.dig_guard_retry then return (' (%s; asked again)'):format(stats.dig_guard_error) end
         if type(stats) == 'table' and stats.dig_guard_why then
             -- (0.105.41 review) the cave-in check's refused channels in their own words
             local caves = stat(stats, 'dig_guard_cave_ins')

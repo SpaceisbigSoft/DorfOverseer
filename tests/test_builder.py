@@ -135,6 +135,8 @@ _G.reqscript = function(name)
   if name == 'ai-well-safety' then
     return {place_gate = function() return {} end, column_block = function() return nil end}
   end
+  -- (0.114) no channel without the cave-in check (test_hazards.py): here it refuses none
+  if name == 'ai-hazards' then return {channel_check = function(data) return data, 0, nil end} end
   error('unexpected reqscript '..name)
 end
 _G.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end   -- (DFHack's global)
