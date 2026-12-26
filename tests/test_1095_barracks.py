@@ -50,7 +50,7 @@ base.dfhack = {persistent = {getSiteData = function(k, d) return d end, saveSite
     units = {getPosition = function() return 1, 1, 1 end}, maps = {canWalkBetween = function() return true end},
     buildings = {containsTile = function() return true end},
     military = {updateRoomAssignments = function(sid, zid, flags)
-        if type(flags) == 'table' then flags = next(flags) and 14 or 0 end
+        if type(flags) == 'table' then flags = flags.whole or next(flags) and 14 or 0 end
         if broken and flags == 0 and zid == 1 then error('kept') end
         local row
         for _, i in zipairs(zones[zid].squad_room_info) do if i.squad_id == sid then row = i end end

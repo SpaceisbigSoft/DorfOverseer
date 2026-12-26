@@ -23,6 +23,7 @@ CONFIG = {
     "seal_on": True,                        # (0.110, 2.3) walls at the seal's doors, their effect looked at
     "seal_keep_cooldown_ticks": 1200,
     "seal_walls_down_cooldown_ticks": 1200,
+    "seal_round_on": False,              # (0.115, on trial) a door that parts nothing (a way of the fort's own leads round it) is let go
     "seal_leak_days": 1,                    # a beast with a way in this long: the entrances mapped again...
     "seal_leak_again_days": 7,              # ...and no sooner again than this
 }
@@ -95,7 +96,10 @@ def keep_rule(s, ctx, proposals, notes) -> None:
     todo = [r for r in rows if r.get("state") in ("lock", "walling", "open")]
     names = ", ".join(str(_d(b).get("name") or "a great beast") for b in great[:2])
     act, ext = keep_action(s, great), ctx.memory.ext.setdefault("seal", {})
-    facts, open_now = _facts_of(act, rows), any(r.get("state") == "open" and not r.get("unbuilt") for r in rows)
+    want = ctx.cfg.get("seal_round_on") is True
+    if want or v.get("round_on") is True:
+        act["round"] = want
+    facts, open_now = _facts_of(act, rows) + ([want] if "round" in act else []), any(r.get("state") == "open" and not r.get("unbuilt") for r in rows)
     if open_now or v.get("kept") is not True or ext.get("kept") != facts:
         ext["keep_try"] = facts                      # (theirs once the game has answered: `record`)
         proposals.append(Proposal("seal_keep", act,

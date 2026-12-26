@@ -148,7 +148,37 @@ end
 function bench_ids()
     local set = {}
     pcall(function() for id in pairs(U.site_get('ai-overseer/bench-crew', {}).members or {}) do set[tonumber(id)] = true end end)
+    -- (0.115, game 6) and the two who finish the halls (ai-feat-showhalls), all their other work off: one was made a fisher 14 times
+    pcall(function()
+        for _, id in ipairs(U.site_get('ai-overseer/show-halls', {}).crew.ids or {}) do if tonumber(id) then set[tonumber(id)] = true end end
+    end)
     return set
+end
+
+-- (0.115, game 6: the same planter 17 days running, a woodcutter four) Work the AI gave and the dwarf does not hold when asked
+-- again: some other rule keeps it off him. Another is taken for GIVEN_HOLD ticks, him only while nobody at all does it.
+GIVEN_KEY, GIVEN_HOLD = 'ai-overseer/labor-given', 14 * 1200        -- {[labour] = {[unit id] = tick}}
+local function given_state()
+    local ok, d = pcall(function() return U.site_get(GIVEN_KEY, {}) end)
+    return ok and type(d) == 'table' and d or {}
+end
+local function given_lately(labor)
+    local out, ok, t = {}, pcall(function() return U.abs_tick() end)
+    for id, at in pairs(ok and type(given_state()[labor]) == 'table' and given_state()[labor] or {}) do
+        if tonumber(id) and tonumber(at) and t >= at and t - at < GIVEN_HOLD then out[tonumber(id)] = true end
+    end
+    return out
+end
+local function note_given(labor, ids)
+    pcall(function()
+        local d, t, keep = given_state(), U.abs_tick(), {}
+        for id, at in pairs(type(d[labor]) == 'table' and d[labor] or {}) do
+            if tonumber(at) and t >= at and t - at < GIVEN_HOLD then keep[id] = at end
+        end
+        for _, id in ipairs(ids) do keep[tostring(id)] = t end
+        d[labor] = keep
+        U.site_put(GIVEN_KEY, d)
+    end)
 end
 
 -- (r33c) Why a grown citizen outside the squads with no job is not one the
@@ -902,10 +932,11 @@ function skilled_off(limit)
                     local tok = df.unit_labor[l]
                     local sk = enum(df.job_skill, skill_token_for(l))
                     local n = 0
+                    local lost = given_lately(tok)                    -- (0.115) as assign() leaves them out
                     if sk then
                         for _, u in ipairs(report_citizens(true)) do
                             if grown(u) and not in_squad(u) and not u.status.labors[l] and skill(u, sk) >= SKILLED
-                                    and not kept[u.id] and not rec[u.id] and not is_member(d, u.id) then
+                                    and not kept[u.id] and not rec[u.id] and not is_member(d, u.id) and not lost[u.id] then
                                 n = n + 1
                             end
                         end
@@ -997,12 +1028,21 @@ function assign(job, count, dry_run, txt, min_skill, skip_labors, extra)
         end
         cands = keep
     end
+    if row.doing > 0 then
+        local lost, keep = given_lately(J.labor), {}
+        for _, c in ipairs(cands) do if not lost[c.id] then table.insert(keep, c) end end
+        if #cands > 0 and #keep == 0 then
+            return {ok = false, rejected = true, survey = row, repaired = repaired,
+                    error = 'only dwarves are left who were given this work within a fortnight and did not keep it'}
+        end
+        cands = keep
+    end
     local picked = pick_workers(cands, n)
     if #picked == 0 then
         return {ok = false, rejected = true, survey = row, repaired = repaired,
                 error = 'nobody outside the squads left for this job'}
     end
-    local names, failed = {}, {}
+    local names, failed, got = {}, {}, {}
     for _, c in ipairs(picked) do
         local u = df.unit.find(c.id)
         if u and dry_run then
@@ -1011,10 +1051,11 @@ function assign(job, count, dry_run, txt, min_skill, skip_labors, extra)
             if wd then insert_sorted(wd, u.id) end
             local ok = wd and recompute(u)
             if not ok then u.status.labors[labor] = true end   -- (no detail, or an old DFHack: set it directly)
-            if has_labor(u, labor) then table.insert(names, name_of(u, txt))
+            if has_labor(u, labor) then table.insert(names, name_of(u, txt)); table.insert(got, u.id)
             else table.insert(failed, name_of(u, txt)) end
         end
     end
+    if #got > 0 then note_given(J.labor, got) end
     if #names == 0 then
         return {ok = false, survey = row, repaired = repaired,
                 error = ('the game didn\'t give the %s labour (to %s)'):format(J.labor, table.concat(failed, ', '))}

@@ -338,8 +338,7 @@ function assign_barracks(squad_id, zone_id, dry_run, walk)
     local flags = (only and 2 or BARRACKS_FLAGS) | has
     local ok, err = pcall(dfhack.military.updateRoomAssignments, squad_id, zone_id, flags)
     if not ok then
-        ok, err = pcall(dfhack.military.updateRoomAssignments, squad_id, zone_id,
-                        only and {train = true} or {train = true, indiv_eq = true, squad_eq = true})
+        ok, err = pcall(dfhack.military.updateRoomAssignments, squad_id, zone_id, {whole = flags})   -- (0.115: what it had there kept)
     end
     if not ok then return {ok = false, error = 'the game refused: ' .. tostring(err):sub(1, 160)} end
     for _, info in ipairs(zone.squad_room_info) do

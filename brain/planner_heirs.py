@@ -47,8 +47,16 @@ def missing(s: dict, cfg: dict, memory=None) -> dict:
     from planner_homeland import alone
     level, old, out = int(_opt(cfg, "heirs_level")), int(_opt(cfg, "heirs_old_years")), {}
     few = 2 if alone(memory, cfg) else 1             # nobody will come from home: two behind each master
+    was = _d(_peek(memory).get("want"))
     for trade, t in _d(_d(s.get("heirs")).get("trades")).items():
-        top = [r for r in _l(_d(t).get("top")) if isinstance(r, dict) and (_int(r.get("level")) or 0) >= level]
+        rows = [r for r in _l(_d(t).get("top")) if isinstance(r, dict)]
+        top = [r for r in rows if (_int(r.get("level")) or 0) >= level]
+        if trade == "doctor" and not top:            # (0.115, game 6: gone or out of practice, nobody was taught in their stead)
+            # (one a level rusty is still the master he was: "no doctor left" came and went within a week)
+            near = [r for r in rows if trade in was and (_int(r.get("level")) or 0) >= level - 1]
+            out[trade] = (f"{game_text(near[0].get('name') or 'one dwarf', 40)} is the only one who knows it, and out of practice" if near
+                          else "nobody left is any good at it")
+            continue
         if trade not in WORDS or not top:
             continue                                 # none at all: another rule's want (the crews, the offices)
         lasting = [r for r in top if _int(r.get("left")) is None or r["left"] > old]
@@ -83,6 +91,16 @@ def note_cycle(s: dict, memory, cfg: dict) -> list:
             said.append(f"no heir for the fort's {WORDS[t]}: {why}" + (": a second works beside the first" if t in BENCH else ""))
             log.append({"kind": "heir", "trade": t, "step": "wanted", "text": said[-1]})
     trades = _d(_d(s.get("heirs")).get("trades"))
+    # (0.115) the last good doctor gone: said once, and a pupil at once whatever the year's wait
+    doc = _d(trades.get("doctor"))
+    best = max([_int(_d(r).get("level")) or 0 for r in _l(doc.get("top"))], default=0)
+    good = int(_opt(cfg, "heirs_level"))
+    if "doctor" in want and best < good - 1 and e.get("had_doctor"):
+        e.pop("doctor", None)
+        log.append({"kind": "heir", "trade": "doctor", "step": "lost", "text": "the fort has no doctor left"})
+        e["had_doctor"] = False
+    elif best >= good:
+        e["had_doctor"] = True
     for t in was:
         if t not in want and isinstance(trades.get(t), dict):
             top = [game_text(_d(r).get("name"), 40) for r in _l(trades[t].get("top"))[:2]]
@@ -104,7 +122,8 @@ def heirs_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if any(p.action.get("type") == "assign_labor" and p.action.get("job") == "DIAGNOSE" for p in proposals):
         return
     proposals.append(Proposal("heir_doctor", {"type": "assign_labor", "job": "DIAGNOSE", "count": 1},
-                              "the fort's only doctor has no heir: one more is given the diagnosing, to learn it by the next patients", 6))
+                              ("no good doctor is left" if _peek(ctx.memory).get("had_doctor") is False else "the fort's only doctor has no heir")
+                              + ": one more is given the diagnosing, to learn it by the next patients", 6))
 
 
 def record(action, reply, memory, now) -> None:
