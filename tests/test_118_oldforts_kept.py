@@ -126,6 +126,31 @@ def _():
     assert ("boulders", 35, 0) in changed and G.grow(series[-4:], 270)[1] == []
 
 
+@test("chronicle: twenty years of beasts, curses and marches never push the founding out: the fort knows its age, and renewal goes on")
+def _():
+    import chronicle
+    import planner_renewal
+    from planner import Memory, PLANNER_CONFIG
+    from planner_gates import fort_years
+
+    def at(y, d=0):
+        return {"date": {"year": y, "tick": d * 1200, "day": d % 28 + 1, "month": "Granite"}}
+    for saga_on in (True, False):
+        was, PLANNER_CONFIG["saga_on"] = PLANNER_CONFIG["saga_on"], saga_on
+        try:
+            m = Memory()
+            chronicle.add(m, at(250), "founded", "the AI overseer began keeping this fort's memory")
+            for y in range(250, 271):                             # (A had 3,700 bytes a year of these kinds in 254-256, B 5,300)
+                for i in range(25):
+                    chronicle.add(m, at(y, i), ("curse", "beast", "mission", "quirk")[i % 4], f"y{y} {i} " + "a great thing came to pass " * 4)
+        finally:
+            PLANNER_CONFIG["saga_on"] = was
+        es = m.chronicle["entries"]
+        assert len(es) <= chronicle.MAX_ENTRIES + 1 and es[0]["k"] == "founded" and es[-1]["y"] == 270 and es[1]["y"] > 252, (len(es), es[:2])
+        s = dict(at(270), registry=[{"started": {"year": 268}}])      # the levels still listed: the last twenty
+        assert fort_years(s, m) == 20 and planner_renewal.years(s, m) == 20
+
+
 def _herd(waiting, tame=119, shops=1, nest=True, **cfg):
     """{rule: action} of fort F's late report with so many marked animals waiting."""
     import planner
