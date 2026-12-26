@@ -29,6 +29,7 @@ CONFIG = {
     "gates_second_way_days": 28,     # ...no gate after this many days open: shut for good (another way out open)
     "gates_past_beast_on": True,  # an unarmed soldier called in whose way in passes a danger: another way in, or off it
     "gates_sealed_on": True,  # a beast shut in the caverns with no way up is no danger to the surface's gates and trees
+    "gates_perch_on": True,   # (0.114) a fruit picker on a branch, or a traveller still climbing to the map's edge, is not cut off
     "gates_tree_on": True,    # a citizen up a tree said as such, and the tree felled
     "gates_tree_days": 2,     # ...once up there this many game days
 }
@@ -61,7 +62,7 @@ def switch_rule(s, ctx, proposals, notes) -> None:
     want = {"on": on, "pulse": on and bool(_cfg(ctx.cfg, "gates_pulse_on")),
             "split": on and bool(_cfg(ctx.cfg, "gates_split_on"))}
     have = {"on": sec.get("on"), "pulse": sec.get("pulse_on"), "split": sec.get("split_on")}
-    for k in ("let_in", "lost_close", "canopy", "call", "second_way", "past", "sealed", "race", "sortie"):
+    for k in ("let_in", "lost_close", "canopy", "call", "second_way", "past", "sealed", "race", "sortie", "perch"):
         if isinstance(sec.get(k + "_on"), bool):
             want[k], have[k] = on and bool(_cfg(ctx.cfg, f"gates_{'past_beast' if k == 'past' else k}_on")), sec[k + "_on"]
     if want != have:

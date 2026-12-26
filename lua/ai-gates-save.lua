@@ -380,9 +380,37 @@ function off_ground(u, now)
     if ok and picks then
         if r.x ~= p.x or r.y ~= p.y or r.z ~= p.z then r.since = now end
         r.x, r.y, r.z = p.x, p.y, p.z
-        if now - r.since < PICK_STUCK then return 0 end
+        if now - r.since < PICK_STUCK then return 0, true end
     end
     return now - r.since
+end
+
+-- (0.114) In a crown or on a ladder beside one, no ground: a branch can be a walk group of its own, and the
+-- picker on it read as cut off "since he went out" (B, game 3: an orchard tree marked four times for two pickers).
+CROWN = {BRANCH = true, TRUNK_BRANCH = true, TWIG = true, EMPTY = true, RAMP_TOP = true}
+local function in_crown(p)
+    local ok, yes = pcall(function()
+        local t = tile(p.x, p.y, p.z)
+        return t.material == 'TREE' or CROWN[t.shape] == true
+    end)
+    return ok and yes or false
+end
+
+-- (0.114) On a mission and still getting on: a traveller climbs to the map's edge where nobody can walk (game 4: a
+-- messenger "lost" in the caverns, a tree marked for him, a stair asked; he was off the map two days later).
+WAYFARERS = WAYFARERS or {}                -- unit id -> {x, y, z, tick}: where he last got on from
+WAYFARER_TILES = 3
+WAYFARER_DAYS = 10                         -- cut off longer than this: a rescue like anybody's
+
+function under_way(u, now)
+    local ok, set = pcall(function() return reqscript('ai-missions').travellers() end)
+    if not ok or type(set) ~= 'table' or not set[u.id] then WAYFARERS[u.id] = nil return false end
+    local p, r = u.pos, WAYFARERS[u.id]
+    if not r or r.tick > now or math.max(math.abs(r.x - p.x), math.abs(r.y - p.y), math.abs(r.z - p.z)) > WAYFARER_TILES then
+        r = {x = p.x, y = p.y, z = p.z, tick = now}
+        WAYFARERS[u.id] = r
+    end
+    return now - r.tick < DAY_TICKS and now - (STRANDED_SINCE[u.id] or now) < WAYFARER_DAYS * DAY_TICKS
 end
 
 -- {interior, list = [{id, name, x, y, z, out_ticks, out_days, cause,
@@ -443,9 +471,15 @@ function stranded_citizens()
             local F = gates_feat()
             local off
             if g == 0 then off = off_ground(u, now)
-            elseif cause == 'no_path' then off_ground(u, now)       -- (a branch or ledge of its own walk group: the clock runs on)
+            elseif cause == 'no_path' then       -- (a branch or ledge of its own walk group: the clock runs on)
+                local since, picks = off_ground(u, now)
+                if F and F.SWITCH.perch ~= false and in_crown(p) then
+                    off = since
+                    if picks then cause = nil end
+                end
             else OFF_GROUND[u.id] = nil end
             if F and not cause and g == 0 and off >= 200 then cause = 'no_path' end
+            if cause == 'no_path' and F and F.SWITCH.perch ~= false and under_way(u, now) then cause = nil end
             if cause then
                 total = total + 1
                 if #list < STRANDED_MAX then
@@ -487,7 +521,7 @@ function stranded_citizens()
             end
         end
     end
-    for id in pairs(STRANDED_SINCE) do if not seen[id] then STRANDED_SINCE[id], OFF_GROUND[id] = nil, nil end end
+    for id in pairs(STRANDED_SINCE) do if not seen[id] then STRANDED_SINCE[id], OFF_GROUND[id], WAYFARERS[id] = nil, nil, nil end end
     return {interior = interior, list = list, total = total}
 end
 
@@ -667,6 +701,18 @@ function fell_danger(vis, pos, stuck)
     return nil
 end
 
+-- (0.114) Nobody is up there for whom it was marked: he came down by himself, or left the map (game 4: a woodcutter
+-- would have crossed the cavern for a messenger gone for days).
+local function nobody_up(r)
+    if not r.unit then return false end
+    local ok, gone = pcall(function()
+        local u = df.unit.find(r.unit)
+        if not u or u.flags1.inactive or dfhack.units.isDead(u) then return true end
+        return not in_crown(u.pos) or math.max(math.abs(u.pos.x - r.x), math.abs(u.pos.y - r.y)) > 20
+    end)
+    return ok and gone
+end
+
 local function fells()
     local rec = U.site_get(FELL_KEY, {})
     return type(rec) == 'table' and type(rec.list) == 'table' and rec.list or {}
@@ -687,6 +733,8 @@ function fell_look()
         elseif dd and okp and plant and pcall(dfhack.designations.unmarkPlant, plant) then
             F.note('tree_back', ('the tree at %d,%d,%d is not felled for now: an enemy is %d tiles from it'):format(r.x, r.y, r.z, dd),
                    {unit_id = r.unit})
+        elseif F and F.SWITCH.perch ~= false and okp and plant and nobody_up(r) and pcall(dfhack.designations.unmarkPlant, plant) then
+            F.note('tree_free', ('the tree at %d,%d,%d is left standing: nobody is up in it any more'):format(r.x, r.y, r.z), {unit_id = r.unit})
         else
             table.insert(kept, r)
         end

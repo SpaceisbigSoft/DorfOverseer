@@ -111,6 +111,37 @@ local function squad_ctl_set(squads)
     return set
 end
 
+-- (0.114) {[unit id] = true}: those of ours still on the map with a mission to go on (the messenger, a squad's men),
+-- read at most every TRAVEL_FRESH ticks (ai-gates-save under_way).
+TRAVEL_FRESH = 100
+TRAVEL = TRAVEL or {}
+
+function travellers()
+    local okt, t = pcall(function() return df.global.cur_year * 403200 + df.global.cur_year_tick end)
+    if okt and TRAVEL.set and TRAVEL.tick and t >= TRAVEL.tick and t - TRAVEL.tick < TRAVEL_FRESH then return TRAVEL.set end
+    local R = new_reader()
+    local civ, group = fort_ids(R)
+    local squads = fort_squads(R, group)
+    local ctl = controllers(R, civ, group, squad_ctl_set(squads))
+    local ids, set = {}, {}
+    for _, c in ipairs(ctl) do ids[c.id] = true end
+    local _, _, armies = army_members(R, ids)
+    local most = WAIT_PEOPLE
+    WAIT_PEOPLE = 60                     -- (every man of a squad, not the three the report names)
+    local ok, err = pcall(function()
+        for _, c in ipairs(ctl) do
+            if armies and armies[c.id] ~= true then
+                for _, s in ipairs(squads) do if s.controller == c.id then table.insert(c.squads, s.id) end end
+                for _, x in ipairs(waiting_people(R, c, group)) do if x.on_map ~= false then set[x.unit_id] = true end end
+            end
+        end
+    end)
+    WAIT_PEOPLE = most
+    if not ok then error(err, 0) end
+    TRAVEL = {tick = okt and t or nil, set = set}
+    return set
+end
+
 function report()
     local R = new_reader()
     local civ, group, fort_site = fort_ids(R)
