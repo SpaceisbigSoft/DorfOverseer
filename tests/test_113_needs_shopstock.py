@@ -16,7 +16,7 @@ from harness import finish, need_lua, test  # noqa: E402
 
 WORLD = r"""
 local util, homes, rooms, court = ...
-local BT = {Workshop = 1, Furnace = 2, Chair = 3, Box = 4}
+local BT = {Workshop = 1, Furnace = 2, Chair = 3, Box = 4, 'Workshop', 'Furnace', 'Chair', 'Box'}
 local function building(t) return {getType = function() return t end} end
 local LISTS = {}
 local n = 0
