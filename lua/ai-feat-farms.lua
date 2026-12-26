@@ -576,6 +576,129 @@ function barrels_free()
     return free, away, spots, held
 end
 
+-- The containers the piles hold or claim, by id.
+local function pile_claims()
+    local out = {}
+    for _, sp in ipairs(df.global.world.buildings.other.STOCKPILE) do
+        for _, id in ipairs(sp.storage.container_item_id) do out[id] = true end
+    end
+    return out
+end
+
+-- The barrel or pot a brew job has taken (DF marks it in_job, so it is counted empty no more), or nil.
+local function brew_vessel(j)
+    local ok, it = pcall(function()
+        for _, r in ipairs(j.items) do
+            local i = r.item
+            if i and i.flags.in_job and (df.item_type[i:getType()] == 'BARREL'
+                    or (i.subtype and i.subtype.id == 'ITEM_TOOL_LARGE_POT')) then return i end
+        end
+    end)
+    return ok and it or nil
+end
+
+-- (0.113) "Needs empty food storage item": what stood empty when DF said so. Until now only the season's state showed a
+-- few such lines, and the barrels of another day. Counted within LOOK_TICKS of each cancel, the last BREW_ROWS kept:
+--   open: empty, in reach of the brewer, no pile's, in his burrows. One or more: the piles' claims are not the cause.
+--   claimed: the same, but a pile holds it. open 0 and claimed 1+: what the claims would do.
+--   burrow (outside his burrows), away (he can't walk there), job, barred (forbidden, dumped, a trader's, in a building).
+-- And the test the other way: vessel_claimed counts brews that did take a barrel a pile held a look before.
+BREW_ROWS = 6
+BREW_GAP = 300           -- one count of the barrels in so many ticks at most
+
+function brew_vessels(u, pos)
+    local out = {open = 0, claimed = 0, burrow = 0, away = 0, job = 0, barred = 0}
+    local B, claims = reqscript('ai-builder'), pile_claims()
+    local at = u and u.pos or pos
+    local group = at and B.walk_group(at.x, at.y, at.z)
+    local groups = group and group ~= 0 and {[group] = true} or B.citizen_groups()
+    local mine = {}
+    for _, id in ipairs(u and u.burrows or {}) do
+        local b = df.burrow.find(id)
+        if b then table.insert(mine, b) end
+    end
+    for _, kind in ipairs({'BARREL', 'TOOL'}) do
+        for _, it in ipairs(df.global.world.items.other[kind]) do
+            local f = it.flags
+            if (kind == 'BARREL' or (it.subtype and it.subtype.id == 'ITEM_TOOL_LARGE_POT'))
+                    and not (f.removed or f.garbage_collect) and #dfhack.items.getContainedItems(it) == 0 then
+                local x, y, z = dfhack.items.getPosition(it)
+                local k = 'open'
+                if f.in_job then k = 'job'
+                elseif f.forbid or f.dump or f.trader or f.in_building then k = 'barred'
+                elseif not x or not groups[B.walk_group(x, y, z)] or dfhack.items.getHolderUnit(it) then k = 'away'
+                else
+                    local within = #mine == 0
+                    for _, b in ipairs(mine) do within = within or inside(b, x, y, z) end
+                    if not within then k = 'burrow' elseif claims[it.id] then k = 'claimed' end
+                end
+                out[k] = out[k] + 1
+            end
+        end
+    end
+    out.burrows = #mine > 0 and #mine or nil
+    return out
+end
+
+local function brewer_named(who)
+    for _, u in ipairs(U.citizens()) do
+        local ok, name = pcall(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end)
+        if ok and name ~= '' and who:sub(1, #name) == name then return u end
+    end
+end
+
+function watch_brews()
+    local S, now = state(), now_tick()
+    local W = S.brews
+    if not W then W = {n = 0, open = 0, claimed_only = 0, none = 0, rows = {}, took = 0, took_claimed = 0, seen = {}} S.brews = W end
+    -- the brews that have their barrel: a pile's a look ago, or nobody's?
+    local list, waiting = {}, 0
+    for _, w in ipairs(stills()) do
+        for _, j in ipairs(w.jobs) do if brew_job(j) then table.insert(list, j) end end
+    end
+    local seen = {}
+    for _, j in ipairs(list) do
+        local it = brew_vessel(j)
+        if it then
+            seen[j.id] = true
+            if W.claims and not W.seen[j.id] then
+                W.took = W.took + 1
+                if W.claims[it.id] then W.took_claimed = W.took_claimed + 1 end
+            end
+        else waiting = waiting + 1 end
+    end
+    W.seen = seen
+    W.claims = waiting > 0 and pile_claims() or nil         -- only while a brew may take one before the next look
+    -- the cancels since the last look
+    local reps = df.global.world.status.reports
+    local newest = #reps > 0 and reps[#reps - 1].id or -1
+    local last = W.last
+    W.last = newest
+    if not last or newest <= last then return end
+    for i = #reps - 1, math.max(0, #reps - 200), -1 do
+        local r = reps[i]
+        if r.id <= last then break end
+        local text = dfhack.df2utf(r.text)
+        local who = text:lower():find('empty food storage', 1, true) and text:match('^(.-) cancels ')
+        if who then
+            W.n = W.n + 1
+            if not W.at or now - W.at >= BREW_GAP or now < W.at then
+                W.at = now
+                local u = brewer_named(who)
+                local row = brew_vessels(u, r.pos)
+                row.tick, row.late, row.who = now, now - (r.year * 403200 + r.time), u and u.id or nil
+                row.jobs, row.waiting, row.reserved = #list, waiting, (reserved())
+                local oka, alarm = pcall(function() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end)
+                row.alarm = oka and alarm or nil
+                local why = row.open > 0 and 'open' or row.claimed > 0 and 'claimed_only' or 'none'
+                W[why] = W[why] + 1
+                table.insert(W.rows, 1, row)
+                while #W.rows > BREW_ROWS do table.remove(W.rows) end
+            end
+        end
+    end
+end
+
 -- (0.112) DF's own "reserved barrels": the piles claim no empty one while this many or fewer are free.
 -- What the AI set is kept in the save, so that it is known from a player's.
 RESERVE_KEY = 'ai-overseer/farms_reserved'
@@ -631,6 +754,11 @@ function report()
     if okb then out.barrels_free, out.barrels_away, out.barrels_where = free, away, away > 0 and spots or nil end
     if okb then out.barrels_held = claimed end
     out.barrels_reserved, out.barrels_reserved_ai = reserved()
+    local W = S.brews
+    if W then
+        out.no_vessel = {n = W.n, open = W.open, claimed_only = W.claimed_only, none = W.none, rows = W.rows,
+                         took = W.took, took_claimed = W.took_claimed, error = S.brews_error}
+    elseif S.brews_error then out.no_vessel = {error = S.brews_error} end
     local okh, held = pcall(function() return reqscript('ai-feat-donow').held() end)
     held = okh and held or {}                   -- (0.109) asked for, and waiting its turn
     for _, w in ipairs(stills()) do
@@ -639,6 +767,11 @@ function report()
         for _, j in ipairs(w.jobs) do
             if brew_job(j) then
                 out.brew_jobs = out.brew_jobs + 1
+                if brew_vessel(j) then              -- (0.113) by its order: these wait for no barrel any more
+                    out.brew_holding = out.brew_holding or {}
+                    local k = tostring(j.order_id or -1)
+                    out.brew_holding[k] = (out.brew_holding[k] or 0) + 1
+                end
                 if not dfhack.job.getWorker(j) then
                     out.brew_waiting = out.brew_waiting + 1
                     if not j.flags.do_now and not held[tostring(j.id)] then out.brew_not_first = (out.brew_not_first or 0) + 1 end
@@ -689,6 +822,8 @@ local function look(gen)
         if S.off ~= true and not halted() then look_hands(false) end
     end)
     S.error = not ok and tostring(err):sub(1, 160) or nil
+    local okb, errb = pcall(watch_brews)               -- (0.113) reads only
+    S.brews_error = not okb and tostring(errb):sub(1, 160) or nil
     S.timer = dfhack.timeout(LOOK_TICKS, 'ticks', function() look(gen) end)
 end
 
