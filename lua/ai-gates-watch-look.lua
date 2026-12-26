@@ -58,6 +58,12 @@ function bridge_steps(u, b)
     return ok and n or nil
 end
 
+-- (0.116) one of ours beside a bridge who steps on none: out cold, asleep, down (for ai-gates-watch bridge_watch)
+function lies_beside(u)
+    local ok, yes = pcall(function() return reqscript('ai-lying-clear').beside(u) end)
+    return ok and yes == true
+end
+
 local function now_abs()
     local ok, t = pcall(U.abs_tick)
     return ok and t or nil

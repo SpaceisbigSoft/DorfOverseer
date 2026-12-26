@@ -919,6 +919,7 @@ function look()
                         local t = GAME.tick()
                         want, why = line_wants({up = up, gate = gate, dangers = rows, pocket = pocket, outside = out_, at = w.at, bridge = at,
                                                 keep = kept_out == id, age = mem.moved and t >= mem.moved and t - mem.moved or nil})
+                        if want and not up then try(function() GAME.lying().line(br.b, set, GAME.home()) end) end
                     end
                     end
                 end

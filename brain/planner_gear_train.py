@@ -107,6 +107,7 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
         # training goes back to work until the fort has grown (yours stay)
         # (0.106.2) not days after a danger, nor while many hands are idle
         from planner_draft_guard import held_danger, keeps_training, may_train
+        import planner_war_drill as war_drill             # (0.116) a War-hold's guard drills in a small fort too
         # (0.107 x3) works in uniform (Ready: no orders, the weapon stays on). Off duty DF has them put it
         # away: b2, 23 Dec: three soldiers GIVEN weapons, none held one; and nothing is handed out to them
         easy = rest if rest and is_ready(rest) and on(cfg, "gear_small_ready_on") else None
@@ -124,11 +125,14 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
             if ((is_off(q.get("routine")) or (easy and is_ready(q.get("routine")) and q["id"] in ready and not (
                     q["id"] in trained and 0 <= now - ready[q["id"]] < MONTH)))
                     and q["id"] not in ordered and not q.get("ai_orders") and not q.get("training")
-                    and may_train(s, memory, cfg, q, many_idle, mil)):
-                proposals.append(_put(q, train_to, f"many hands are idle: {_name(q)} trains meanwhile "
-                                      f"({train_to.lower()})"))
+                    and (may_train(s, memory, cfg, q, many_idle, mil)
+                         or is_ready(q.get("routine")) and not _tools_clash(s, cfg, q["id"]) and war_drill.begins(s, memory, cfg, q))):
+                proposals.append(_put(q, train_to, (f"many hands are idle: {_name(q)} trains meanwhile " if many_idle else
+                                                    f"{war_drill.why(s)}: {_name(q)} trains ") + f"({train_to.lower()})"))
         for q in squads if off and not keeps_training(s, memory, cfg, many_idle) else ():
             if q["id"] in trained and q["id"] not in rested and not q.get("ai_orders") and not is_off(q.get("routine")):
+                if not is_ready(q.get("routine")) and war_drill.goes_on(s, memory, cfg, q):
+                    continue
                 if easy and (is_ready(q.get("routine")) or not _tools_clash(s, cfg, q["id"])):
                     if not is_ready(q.get("routine")):
                         if q["id"] not in small_ids:

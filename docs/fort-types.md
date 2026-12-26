@@ -109,6 +109,7 @@ the wounded still go first.
   In the game the barracks may hold up the next bedrooms by about two weeks (reckoned from their tiles).
 - Things a player could check that one of two types has and the other not, the nearest pair: summer 1 (0.115) and 2 now, autumn 2 and 3,
   winter 2 and 6.
+- **The barracks before the soldiers** is the model's too (its fort has 9 adults until day 180). The played War-hold had two armed men on day 105, who first trained on day 196, and a barracks asked for on day 327. Now such a guard trains from ten adults on (`war_drill_on`).
 - Your own sliders count, not the name: a slider at +100 or more (Outsiders: -100) does it. Switch: `type_first_on`.
 
 A test (`tests/test_116_types_first_year.py`) plays the six first years. It fails when two types come out too much alike, when something

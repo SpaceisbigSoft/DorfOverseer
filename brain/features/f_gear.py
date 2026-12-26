@@ -252,11 +252,12 @@ def drill_ground(s, ctx, proposals, notes) -> None:
     if (any(b.get("drill") and _l(b.get("squads")) for b in zones) or not isinstance(mil.get("barracks"), list) or "military" in _d(s.get("_errors"))
             or s.get("civ_alert") is True or not squads):
         return
-    train = [q for q in squads if "training" in str(q.get("routine") or "").lower() and not is_ranged(q)]
+    from planner_war_drill import wants_room         # (0.116) a small War-hold's guard: the room first, then the training
+    train = [q for q in squads if ("training" in str(q.get("routine") or "").lower() or wants_room(s, ctx.memory, ctx.cfg, q)) and not is_ranged(q)]
     if train:
         q = max(train, key=lambda q: (int(q["members"]), -q["id"]))
         proposals.append(Proposal("gear_drill", {"type": "gear_drill_zone", "squad_id": q["id"]},
-                                  f"{q.get('name') or 'a squad'} is on training and has no barracks it can walk to: a squad "
+                                  f"{q.get('name') or 'a squad'} is {'on training' if 'training' in str(q.get('routine') or '').lower() else 'to train'} and has no barracks it can walk to: a squad "
                                   "without one learns nothing; a training ground on the floor of a hall until the "
                                   "barracks is dug", 4))
 
