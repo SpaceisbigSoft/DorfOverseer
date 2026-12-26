@@ -42,6 +42,7 @@ LIVE = ("prepared_meals", "plants", "fish", "meat")
 MEAT = 15                                      # (one grazer's, about)
 MEAL_PRICE, DRINK_PRICE = 4, 3                 # (worth of one, a caravan's asking price: rough)
 WELL_TAKES = {"cavern": 45, "shore": 20, "inside": 20}       # (days from the order to its first bucket, about)
+FIELD_TAKES = 35
 THIRST_DAYS, HUNGER_DAYS = 41, 62              # (days with none at all: the bridge's own "dehydrated", 50,000 ticks, and "starving", 75,000)
 SEED = 1
 _n = FY._n
@@ -53,7 +54,7 @@ class Fort(FY.Fort):
         super().__init__(report, False)
         self.name, self.E = name, EW.Embark(name)
         self.trees = _n(self.E.W.trees)
-        self.asked, self.dry_days, self.hungry_days, self.runs, self.bought, self.wells = {}, 0, 0, [0, 0, 0, 0], [], []
+        self.asked, self.dry_days, self.hungry_days, self.runs, self.bought, self.wells, self.fields = {}, 0, 0, [0, 0, 0, 0], [], [], []
         self.rock, self.plots, self.well_day = False, 0, None
         w = self.w
         for way in (("forestry", "surface"), ("forestry", "near")):
@@ -92,7 +93,7 @@ class Fort(FY.Fort):
         args = {k: v for k, v in a.items() if k != "type"}
         if isinstance(args.get("site"), dict):
             args["site"] = {**args["site"], "seed": SEED}    # (the same place each time)
-        for _ in range(400):
+        for _ in range(6000):                                 # (a search over the frames, HUNT_MOST_S at the most)
             try:
                 r = self.E.act(kind, **args)
             except Exception as e:  # noqa: BLE001
@@ -115,6 +116,9 @@ class Fort(FY.Fort):
                 self.rock = True
             if kind == "farm_plots":
                 self.plots += _n(r.get("tiles"))
+                level = r.get("level") if isinstance(r.get("level"), dict) else {}
+                if level.get("ok"):                          # (a level dug for it: its fields come when it is dug)
+                    self.fields.append((self.day + FIELD_TAKES, _n((level.get("summary") or {}).get("farm_tiles")) or _n(a.get("tiles"))))
             if kind in ("found_fort", "start_project"):
                 self.E.inside(4)
             if kind in ("found_fort", "start_project", "place_well"):
@@ -191,6 +195,8 @@ class Fort(FY.Fort):
         if self.name == "evil":                              # (two days in eight a cloud drifts over the land)
             self.w["weather"] = {"evil_cloud": 40, "syndrome": True, "effects": ["a sickness"], "near_fort": True, "region": {"clouds": 1, "rains": 0, "edge_near": 150}} \
                 if self.day % 8 < 2 else {"evil_cloud": 0, "near_fort": False, "region": {"clouds": 0, "rains": 0, "edge_near": 150}}
+        self.plots += sum(n for d, n in self.fields if d <= self.day)
+        self.fields = [x for x in self.fields if x[0] > self.day]
         super().on()
         self._wells()
 

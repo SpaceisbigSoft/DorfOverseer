@@ -680,7 +680,9 @@ function find_gallery_well_spot(reserved, opts)
         local t = ti(x, y, z)
         if not solid_rock(t) or t.designated or t.building or inside_any(reserved, x, y, z) then return false end
         local up = ti(x, y, z + 1)
-        if not up or up.liquid or up.aquifer or (up.shape ~= 'WALL' and up.shape ~= 'FLOOR') then return false end
+        -- (0.118) a slope's foot over it is a roof like a floor, as it is over every room under a hill (check_site): one
+        -- line of ramps across bare rock cut a fort a level under the ground off from the lake
+        if not up or up.liquid or up.aquifer or (up.shape ~= 'WALL' and up.shape ~= 'FLOOR' and up.shape ~= 'RAMP') then return false end
         return rock(x, y, z - 1)
     end
     local function ring_rock(x, y, z, allow)
