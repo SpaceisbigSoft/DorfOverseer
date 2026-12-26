@@ -39,6 +39,7 @@ import subprocess
 from pathlib import Path
 
 import scenario_long as SL
+import scenario_staging
 from scenario_defs import DAY, SCENARIOS, abs_tick
 
 ORDER = ("goblins", "caravan", "thirst", "overseer_killed", "were_inside", "ambush", "stranded", "beast_surface", "berserk", "mood",
@@ -119,7 +120,7 @@ class Gauntlet(SL.Long):
         for n in self.names:
             self.group.update(config_of(n))
         self.together = together and bool(self.group)
-        self.sites, self.elsewhere = {}, {}      # (0.115) what the staging check found
+        self.elsewhere: dict = {}                # (0.115) what the staging check found
         if self.together:
             self.settings(self.group)
         if "way_back" in self.names:
@@ -182,88 +183,15 @@ class Gauntlet(SL.Long):
 
     # (0.115) before the first part
 
-    def ask_dry(self, name: str) -> tuple[str, str]:
-        """('can' | 'never' | 'refused' | 'looking' | 'unknown', why) for this scene, now."""
-        sc = SCENARIOS[scene(name)]
-        kind = sc["when"].get("ready")
-        if kind in ("line", "refuge"):
-            return self.ask_sites(kind)
-        if kind or not sc["stage"]:
-            return "unknown", f"the {kind} has to be built first" if kind else "nothing is staged"
-        op, args = sc["stage"]
-        r = self.slot.ask(op, args={**args, **(ARGS.get(name) or {})}, dry=True)
-        if r.get("ok") is True:
-            return "can", ""
-        return ("refused" if r.get("rejected") and not r.get("unmarked") else "unknown"), str(r.get("error") or r.get("refused") or "no reason given")[:300]
-
-    def ask_sites(self, kind: str) -> tuple[str, str]:
-        """Every place for a refuge or a line, one an asking (lua/ai-scenario-scenes.lua sites)."""
-        got = self.sites.setdefault(kind, {"no": {}})
-        if "all" not in got:
-            r = self.slot.ask("sites", args={"what": kind}, dry=True)
-            if r.get("ok") is not True:
-                return "looking" if r.get("rejected") else "unknown", str(r.get("error") or r.get("refused") or "no reason given")[:300]
-            if r.get("stands"):
-                return "can", "one stands already"
-            if kind == "refuge":
-                rows = r.get("rows") if isinstance(r.get("rows"), list) else []
-                return self.row_says(kind, None, rows)
-            got["all"] = {w["at"]: w.get("ai") is True for w in (r["ways"] if isinstance(r.get("ways"), list) else []) if isinstance(w, dict)}
-        for at in got["all"]:
-            if at in got["no"]:
-                continue
-            r = self.slot.ask("sites", args={"what": kind, "at": at}, dry=True)
-            if r.get("ok") is not True:
-                return "looking", str(r.get("error") or r.get("refused") or "no reason given")[:300]
-            return self.row_says(kind, at, r.get("rows") if isinstance(r.get("rows"), list) else [])
-        if not got["no"]:
-            return "never", "the fort has no gated way in from the surface"
-        return "never", "; ".join(f"at {at}: {why}" for at, why in got["no"].items())
-
-    def row_says(self, kind: str, at: str | None, rows: list) -> tuple[str, str]:
-        row = next((x for x in rows if isinstance(x, dict)), {})
-        if row.get("searching") or not row:
-            return "looking", str(row.get("why") or "its place is still looked for")
-        if row.get("ok") is True:
-            if at and not self.sites[kind]["all"][at]:   # (behind a drawbridge: the AI's own rule never builds one there)
-                self.elsewhere[kind] = at
-            return "can", f"at {at}" if at else ""
-        if at is None:
-            return "never", str(row.get("why"))
-        self.sites[kind]["no"][at] = str(row.get("why"))
-        return "looking", str(row.get("why"))
-
     def check(self) -> None:
         """Which scenes can be staged on this save: those first. Never fatal, but for a run that is stopped."""
-        names = [n for n in self.names if scene(n) not in DRILLS]
-        began, p, said = self.clock(), self.Part("smoke"), {}
-        wait = list(names)
-        while wait:
-            p.facts()                                    # (a game that stands still or an AI that is gone ends the run here as anywhere)
-            for n in list(wait):
-                try:
-                    said[n] = self.ask_dry(n)
-                except Exception as e:  # noqa: BLE001  (a slow frame: no word on the scene)
-                    said[n] = ("looking", f"{type(e).__name__}: {str(e)[:160]}")
-                if said[n][0] not in ("looking", "refused"):
-                    wait.remove(n)
-            if not wait or self.clock() - began >= CHECK_S:
-                break
-            self.sleep(self.bench.POLL_S)
-        self.never = {n: why for n, (how, why) in said.items() if how == "never"}
-        later = {n for n, (how, _why) in said.items() if how == "refused"}
-        self.names.sort(key=lambda n: 3 if n == "way_back" else 2 if n in self.never else 1 if n in later else 0)       # (stable: else as asked)
-        if self.elsewhere:
-            self.Part.places = dict(self.elsewhere)
-        self.staging = {n: {"says": how, **({"why": why} if why else {})} for n, (how, why) in said.items()}
-        self.log(f"The staging check ({self.clock() - began:.0f} s): {sum(how == 'can' for how, _ in said.values())} of {len(names)} can be staged now")
-        for n, (how, why) in said.items():
-            if how == "never":
-                self.log(f"  {n}: cannot be staged on this save, not played: {why}")
-            elif how != "can":
-                self.log(f"  {n}: {'refused for now, played last' if how == 'refused' else 'not known'}: {why}")
-        for kind, at in self.elsewhere.items():
-            self.log(f"  the {kind} is built at {at}: none fits where the AI would put it ({'; '.join(self.sites[kind]['no'].values()) or 'no way in without a drawbridge'})")
+        names, p = [n for n in self.names if scene(n) not in DRILLS], self.Part("smoke")
+        c = scenario_staging.Check(self.slot, names, ARGS, self.clock, self.sleep, self.log)
+        c.run(p.facts, CHECK_S)
+        self.never, self.elsewhere, self.staging = c.never, c.elsewhere, c.staging
+        self.names.sort(key=lambda n: 3 if n == "way_back" else 2 if n in c.never else 1 if n in c.later else 0)       # (stable: else as asked)
+        if c.elsewhere:
+            self.Part.places = dict(c.elsewhere)
 
     def result(self, *a, **kw) -> dict:
         return {**super().result(*a, **kw), "staging": self.staging}

@@ -81,7 +81,7 @@ LIST = {
     {file = 'ai-feat-scenario', timers = 2, every = 20, bench = true}, {file = 'ai-scenario-dangers', timers = 2, every = 50, bench = true},
     {file = 'ai-scenario-how', timers = 2, every = 10, bench = true}, {file = 'ai-scenario-works', timers = 2, every = 50, bench = true},
     {file = 'ai-scenario-siege', timers = 2, every = 100, bench = true}, {file = 'ai-scenario-orders', timers = 2, every = 50, bench = true},
-    {file = 'ai-scenario-people', timers = 2, every = 75, bench = true}, {file = 'ai-scenario-scenes', timers = 2, every = 25, bench = true},
+    {file = 'ai-scenario-people', timers = 3, every = 10, bench = true}, {file = 'ai-scenario-scenes', timers = 2, every = 25, bench = true},
 }
 
 -- The features looked after every 300 frames (ai-bridge-features features_dog_beat), with nobody at the wheel too:

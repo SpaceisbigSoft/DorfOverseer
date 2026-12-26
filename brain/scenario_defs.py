@@ -148,6 +148,11 @@ class Track:
         self.timeline: list[dict] = []
         self.known: dict[int, dict] = {i: {} for i in as_list(base.get("citizens"))}
         self.soldiers = set(as_list(base.get("soldiers")))
+        # (0.115) those of ours the scene put out: between two askings, so one may be dead before the first look that lists the living
+        men = as_list(self.staged_reply.get("men"))
+        for i in men + (self.staged if self.rule["kind"] == "strand" else []):
+            self.known.setdefault(i, {})
+        self.soldiers |= set(men)
         self.deaths: list[dict] = []
         self.gone: set = set()                 # left alive (a mission, sent away)
         self.missions: set = set()             # (0.111) of them, those DF has on a mission: nobody took them
