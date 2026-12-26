@@ -272,6 +272,24 @@ class Check:
         if gb is not None and gb < 10:
             self.say(DO, f"Only {gb:.0f} GB free on the disk of {self.root}: a save on a full disk is lost. Make room (10 GB or more).")
 
+        self.memory()
+
+    def memory(self) -> None:
+        """(0.115) Room for this fort's game: by what it took before, else a careful guess. A note: it is no fault of the setup."""
+        import subprocess
+
+        import fort_memory
+        free = fort_memory.free_gb()
+        if free is None or not fort_memory.check_on():
+            return
+        gb, sure = fort_memory.need(fort_memory.book(self.root))
+        more = max(0.0, gb - fort_memory.open_now(self.root, subprocess.run))
+        told = f"This fort takes {gb:.1f} GB of memory ({'measured' if sure else 'a careful guess: not measured yet'}); {free:.1f} are free"
+        if free < more + fort_memory.RESERVE_GB:
+            self.say(NOTE, f"{told}: too little with {fort_memory.RESERVE_GB:g} kept free. Close programs, or let fewer forts run.")
+        else:
+            self.say(OK, told + ".")
+
     def live(self, game: Path | None) -> None:
         """The running game. Asked only when the rest stands: its answers would only repeat what is said above."""
         if any(lv == DO for lv, _ in self.rows):

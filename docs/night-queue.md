@@ -8,7 +8,7 @@ Double-click `tools\launch\Rehearse the night.bat` in the clone (`Work\DorfOvers
 ## An evening
 1. Write `night-plan.json` in Documents, beside "Start the night.bat" (copy the example, change the folders).
 2. In the clone's folder (`Dorf AI Overseer\Work\DorfOverseer` in the log folder, never a fort's: a delivery brings no tools there): `python tools\night_queue.py check night-plan.json`: what it would play and what is in the way. It starts nothing.
-3. Close every game, keeper and bench, then "Start the night.bat". It refuses while one of them runs, or a test suite, or with too little memory (5 GB a game and 2 spare) or disk (10 GB).
+3. Close every game, keeper and bench, then "Start the night.bat". It refuses while one of them runs, or a test suite, or with too little memory (what each slot's games were measured to take, 5 GB where none was, and 2 spare; the plan's `memory_gb_per_game` beats both) or disk (10 GB).
 4. To end early: Ctrl+C once in its window, or `python tools\night_queue.py stop`. Every game is saved and closed; that takes some minutes, with a slow save up to half an hour.
 
 In the morning the folder `out\<date>-night` holds `summary.md`, `morning.html` (tools/morning.py), `night.log` and a folder for each job.

@@ -37,13 +37,19 @@ $ErrorActionPreference = 'Continue'
 if (-not $StartOnly) { $Host.UI.RawUI.WindowTitle = 'DF AI Overseer: keepers' }
 $NextStatus = (Get-Date).AddMinutes(5)      # the first a few minutes in, once the keepers run
 $Refresh = 30
+$Held = @()
 
 function Start-Missing {
     Clear-OwnerStop     # (F5a) the owner starts them: the watchdog may restart them again
     $first = $true
+    $want = @($Forts | Where-Object { (Test-On $_) -and -not (Test-Running $_) } | ForEach-Object { $_.L })
+    $fit = @(Get-FortsThatFit $want)
+    $script:Held = @($want | Where-Object { $fit -notcontains $_ })     # (0.115) no memory for them
+    $notes = $MemoryNotes
     foreach ($f in $Forts) {
         if (Test-Running $f) { Write-Host "  $($f.L): already running" -ForegroundColor DarkGray; continue }
         if (-not (Test-On $f)) { Write-Host "  $($f.L): rests (not in DF-AI\logs\forts-on.txt)" -ForegroundColor DarkGray; continue }
+        if ($Held -contains $f.L) { Write-Host "  $($notes | Where-Object { $_.StartsWith("$($f.L):") })" -ForegroundColor Yellow; continue }
         if (-not $first) { Start-Sleep -Seconds 3 }    # the games load one at a time (23 Nov: 3 s, was 10)
         # looked at again after the wait: the watchdog may have started it
         $did = Start-KeeperProcess $f
@@ -170,14 +176,16 @@ if ($StartOnly) {
     # a keeper takes its lock a few seconds after its start
     $until = (Get-Date).AddSeconds(60)
     while ((Get-Date) -lt $until) {
-        $off = @($Forts | Where-Object { (Test-On $_) -and -not (Test-Running $_) })
+        $off = @($Forts | Where-Object { (Test-On $_) -and -not (Test-Running $_) -and $Held -notcontains $_.L })
         if ($off.Count -eq 0) { break }
         Start-Sleep -Seconds 2
     }
-    $off = @($Forts | Where-Object { (Test-On $_) -and -not (Test-Running $_) })
+    $off = @($Forts | Where-Object { (Test-On $_) -and -not (Test-Running $_) -and $Held -notcontains $_.L })
     $run = ($Forts | ForEach-Object { if (Test-Running $_) { "$($_.L) on" } elseif (Test-On $_) { "$($_.L) off" } else { "$($_.L) rests" } }) -join '   '
     Write-Host "Keepers:  $run"
-    if ($off.Count -eq 0) { Write-Host 'Every keeper that should run is running.'; exit 0 }
+    if ($Held.Count) { Write-Host "Not started for want of memory: $($Held -join ' ') (close programs, then R; or fewer letters in DF-AI\logs\forts-on.txt)" }
+    if ($off.Count -eq 0 -and $Held.Count -eq 0) { Write-Host 'Every keeper that should run is running.'; exit 0 }
+    if ($off.Count -eq 0) { exit 1 }
     Write-Host ('Not running after 60 s: ' + (($off | ForEach-Object { $_.L }) -join ' ') +
                 ' (see that fort''s logs\keeper-console.txt and logs\unattended.log)')
     exit 1

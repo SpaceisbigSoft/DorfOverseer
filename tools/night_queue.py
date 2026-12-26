@@ -63,7 +63,7 @@ UNTOLD_MAX = 10              # looks a minute apart at whether a slot's game run
 HANG_MIN = 75                # no sign of life from a job for so long: it hangs (a long run ends itself after 60)
 SHORT_S = 600                # with less time than this left, no job is started
 MEMORY_AGAIN_S = 300
-MEMORY_GB, RESERVE_GB = 5.0, 2.0       # measured 24 Dec: 4.8 GB a game
+MEMORY_GB, RESERVE_GB = 5.0, 2.0       # a slot not measured yet (one look, 24 Dec: 4.8 GB); measured: brain/fort_memory.py
 FREE_GB = 10.0
 BUSY = re.compile(r"(keeper|overseer|scenario_bench|scenario|night_long|night_queue|run_all|study_save|measure_speed|gauntlet)\.py", re.I)
 
@@ -299,6 +299,22 @@ def free_memory_gb() -> float | None:
     m = M()
     m.length = ctypes.sizeof(M)
     return m.b / 1e9 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) else None
+
+
+def game_need_gb(plan: dict, spec: dict) -> float:
+    """(0.115) What this slot's game is given: the plan's own word, else what games were measured to take."""
+    own = plan.get("memory_gb_per_game")
+    if own:
+        return float(own)
+    try:
+        import fort_memory
+        if not fort_memory.check_on():
+            return MEMORY_GB
+        gb, sure = fort_memory.need(fort_memory.book(spec["slot_dir"]))
+        # (a slot plays copies of any fort, young or old: never less than the largest measured on this PC)
+        return max([gb, *(n for n, ok in map(fort_memory.need, fort_memory.books()) if ok)]) if sure else gb
+    except Exception:  # noqa: BLE001
+        return MEMORY_GB
 
 
 def awake(yes: bool) -> None:
@@ -561,10 +577,11 @@ class SlotRun:
         if self.n.stopping or left < SHORT_S + (END_BEFORE_S if self.spec["jobs"][self.d["next"]]["kind"] in LONG else 0):
             return self.drop_rest(self.n.stopping or "no time left")
         gb = self.n.memory()
-        if gb is not None and gb < self.n.game_gb + self.n.reserve_gb:
+        need = game_need_gb(self.n.plan, self.spec)
+        if gb is not None and gb < need + self.n.reserve_gb:
             self.not_before = now + MEMORY_AGAIN_S
             if self.said != "memory":
-                say(f"{self.name}: only {gb:.1f} GB of memory free: it waits for {self.n.game_gb + self.n.reserve_gb:g}")
+                say(f"{self.name}: only {gb:.1f} GB of memory free: it waits for {need + self.n.reserve_gb:.3g}")
             self.said = "memory"
             return
         if self.n.games(self.spec) is None and self.untold < UNTOLD_MAX:
@@ -676,7 +693,6 @@ class Night:
         self.started = started or clock()
         self.stopping = stopping
         self.hang_s = 60 * float(plan.get("hang_min") or HANG_MIN)
-        self.game_gb = float(plan.get("memory_gb_per_game") or MEMORY_GB)
         self.reserve_gb = float(plan.get("memory_reserve_gb") or RESERVE_GB)
         specs = [{**s, "name": str(s.get("name") or i + 1)} for i, s in enumerate(plan["slots"])]
         self.slots = [SlotRun(self, s, (slots or {}).get(s["name"])) for s in specs]
@@ -845,11 +861,11 @@ def _n(v) -> str:
 def in_the_way(plan: dict, rows, memory: float | None) -> list[str]:
     out = busy(rows)
     n = len(plan["slots"])
-    game, spare = float(plan.get("memory_gb_per_game") or MEMORY_GB), float(plan.get("memory_reserve_gb") or RESERVE_GB)
+    need = sum(game_need_gb(plan, s) for s in plan["slots"]) + float(plan.get("memory_reserve_gb") or RESERVE_GB)
     if memory is None:
         out.append("the free memory can't be told")
-    elif memory < n * game + spare:
-        out.append(f"{memory:.1f} GB of memory free; {n} games need {n * game + spare:g} (close programs, or fewer slots)")
+    elif memory < need:
+        out.append(f"{memory:.1f} GB of memory free; {n} games need {need:.3g} (close programs, or fewer slots)")
     disks = {}
     for p in [plan["out"], *(s["game_dir"] for s in plan["slots"]), *(s["slot_dir"] for s in plan["slots"])]:
         gb = night_guard.free_gb(Path(p))

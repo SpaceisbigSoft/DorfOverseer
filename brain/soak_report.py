@@ -153,6 +153,15 @@ def report(hours: float, now: datetime | None = None) -> list[str]:
     for label, _ in EVENTS:
         if counts[label]:
             out.append(f"  {label}: {counts[label]}  e.g. {examples[label]}")
+    # (0.115) what the game took of the PC's memory, load by load
+    try:
+        if (LOGS / "memory.jsonl").exists():
+            import fort_memory
+            took = fort_memory.growth([r for r in fort_memory.rows(LOGS) if str(r.get("time")) >= since.isoformat()])
+            if took:
+                out += ["", "memory:"] + ["  " + x for x in took]
+    except Exception as e:  # noqa: BLE001
+        out.append(f"(no memory lines: {e})")
     # what the AI did
     try:
         import run_summary

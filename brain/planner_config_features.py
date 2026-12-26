@@ -191,6 +191,7 @@ PART = {
     # (0.105.47) meetings (brain/planner_meetings.py, lua/ai-meeting-open.lua)
     "meeting_fast_on": True,              # (0.109.1) unattended: a meeting's screens answered seconds apart, not 30 (the game stands still)
     "upgrade_ease_on": True,              # (0.114) an old fort takes a new version's rules one after another (planner_ease)
+    "memory_close_on": False,             # (0.115) memory short: the least important calm fort saved and closed (fort_memory; the keeper reads "switches_on" itself)
     "upgrade_ease_copies_on": False,      # ...a scenario copy too (off: all at once, its run is too short)
     "trim_longing_on": True,              # (0.109.5) a warlike fort's trim: recruits who long to train go too, last (planner_squad_trim)
     "trim_stood_on": True,                # (0.115) enemies about this many days, few and no newcomer: they hold no soldier in the army any more

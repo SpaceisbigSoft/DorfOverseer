@@ -300,6 +300,20 @@ def fresh_due() -> dict | None:
         return None
 
 
+def memory_due() -> dict | None:
+    """(0.115) Memory is short on this PC and this fort's turn has come to be saved and closed (brain/fort_memory.py), or None."""
+    g = EXTRAS.get("memory")
+    if g is None:
+        return None
+    try:
+        return g.due()
+    except Exception as e:  # noqa: BLE001  (never stops the run)
+        if not EXTRAS.get("memory_error_said"):
+            EXTRAS["memory_error_said"] = True
+            log(f"Memory: the check failed ({type(e).__name__}: {str(e)[:120]})")
+        return None
+
+
 def planned_done(rv, now: float | None = None) -> None:
     """(0.105.100) The reopening after a planned close: done once the fort is up
     (said, logs/fresh-start.json marked done); past fresh_start.PLANNED_MAX_S
@@ -477,7 +491,8 @@ def do_fresh_start(info: dict) -> bool:
         # (0.111) a save written on a full disk is a torn one, and the game would be closed on it
         fs.put_off(time.time(), room)
         return False
-    log(f"Fresh start: {info['hours']:.1f} h since the game loaded, {info['how']}: saving, closing and reopening.")
+    log(f"Fresh start: {info['hours']:.1f} h since the game loaded, {info['how']}: saving"
+        + (" and closing; it stays closed." if info.get("memory") else ", closing and reopening."))
     # (F5a) the game's dead-man pause (lua/ai-status.lua) held while the save is
     # written and the game closed: the overseer is stopped meanwhile. Best effort
     try:
@@ -616,6 +631,11 @@ def chores() -> None:
                 log("Summary: " + line)
             write_soak_report()
         EXTRAS["last_summary"] = time.time()
+    if EXTRAS.get("memory") is not None:
+        try:
+            EXTRAS["memory"].look()                 # (0.115) once a minute: what this fort takes of the PC's memory
+        except Exception:  # noqa: BLE001
+            pass
     if EXTRAS.get("run_start"):
         try:
             maybe_check()
@@ -693,7 +713,7 @@ def _watch(proc, t) -> tuple[int | None, str]:
             t.join(timeout=5)
             return code, f"the overseer stopped (exit code {code})"
         chores()
-        go = fresh_due()
+        go = memory_due() or fresh_due()
         if go is not None:
             raise FreshStartDue(go)
         if silence.look() > STALE_S:
@@ -904,6 +924,11 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
                     log(fs.first_line())
             except Exception as e:  # noqa: BLE001
                 log(f"Fresh start couldn't start ({e}); running without it.")
+            try:
+                import fort_memory
+                EXTRAS["memory"] = fort_memory.Guard(log, rv, EXTRAS.get("fresh"))
+            except Exception as e:  # noqa: BLE001
+                log(f"Memory: not measured ({type(e).__name__}: {str(e)[:120]})")
     restarts, streak, runs = 0, 0, 0
     write_status(started, restarts, "running")      # (0.105.48, K8) health_check reads how it ended
     try:
@@ -916,8 +941,17 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
                 # (0.105.100) the planned restart: saved, closed, and this keeper
                 # started again as a new process; put off: the overseer starts
                 # again at once (not a restart, no back-off)
-                if not do_fresh_start(due.info):
+                closed = do_fresh_start(due.info)
+                words = EXTRAS["memory"].done(closed) if due.info.get("memory") else ""
+                if not closed:
+                    if words:
+                        log(words)
                     continue
+                if words:
+                    # (0.115) closed for want of memory: it stays closed, and the watchdog leaves it so
+                    night_guard.end()
+                    write_status(started, restarts, f"Keeper stopped: {words}")
+                    return 0
                 if stop_waiting():
                     # (0.105.100, verifier) the keepers' window's S during the
                     # close: honoured here (the new keeper would have taken the

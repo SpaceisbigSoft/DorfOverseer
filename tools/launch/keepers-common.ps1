@@ -109,6 +109,24 @@ function Get-FortsOn {
 }
 function Test-On($f) { @(Get-FortsOn) -contains $f.L }
 
+# (0.115) Is there memory for these forts? brain\fort_memory.py answers, by what each one's game was
+# measured to take (DF-AI's copy; forts-on.txt's letters, the most important first). $started: the
+# letters started a moment ago, their games not up yet. Returns the letters that may start; why the
+# others may not is in $MemoryNotes. No answer (an older version, no python): all, as before 0.115.
+$MemoryNotes = @()
+function Get-FortsThatFit([string[]]$want, [string[]]$started = @()) {
+    $script:MemoryNotes = @()
+    $tool = Join-Path $Docs 'DF-AI\brain\fort_memory.py'
+    if (-not $want.Count -or -not (Test-Path -LiteralPath $tool)) { return $want }
+    try {
+        $said = @(& python $tool fits --docs $Docs --want ($want -join ',') "--with=$($started -join ',')" 2>$null | ForEach-Object { "$_" })
+        $fits = @($said | Where-Object { $_ -match '^FITS( |$)' })[0]
+        if ($null -eq $fits) { return $want }
+        $script:MemoryNotes = @($said | Where-Object { $_ -match '^HELD ' } | ForEach-Object { $_.Substring(5) })
+        return @($want | Where-Object { @($fits.Substring(4).Trim() -split ' ') -contains $_ })
+    } catch { return $want }
+}
+
 # A keeper holds a lock on logs\keeper.lock while it runs (brain\util.py
 # folder_lock), in the window's way, the watchdog's or an old console window.
 function Test-Running($f) { Test-LockHeld (Join-Path (Get-Folder $f) 'logs\keeper.lock') }
