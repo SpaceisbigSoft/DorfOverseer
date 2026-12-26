@@ -53,16 +53,18 @@ local function event(block, make)
     return block.block_events[#block.block_events - 1]
 end
 
--- fn(x, y, z, kind, marker, level) for every tile marked for digging (a shrub's mark is a gatherer's), until it answers true
+-- fn(x, y, z, kind, marker, level) for every tile marked for digging (a shrub's mark is a gatherer's, a tree's a woodcutter's:
+-- DF keeps both in the same field), until it answers true
 function GAME.marks(fn)
-    local NO, SHRUB = df.tile_dig_designation.No, df.tiletype_shape.SHRUB
+    local NO, SHRUB, TREE = df.tile_dig_designation.No, df.tiletype_shape.SHRUB, df.tiletype_material.TREE
     reqscript('ai-labor').each_designated(function(block)
         local des, ev, p = block.designation, false, block.map_pos
         for x = 0, 15 do
             local col = des[x]
             for y = 0, 15 do
                 local dig = col[y].dig
-                if dig ~= NO and df.tiletype.attrs[block.tiletype[x][y]].shape ~= SHRUB then
+                local a = dig ~= NO and df.tiletype.attrs[block.tiletype[x][y]]
+                if a and a.shape ~= SHRUB and a.material ~= TREE then
                     if ev == false then ev = event(block) end
                     local n = ev and ev.priority[x][y] or 0
                     if fn(p.x + x, p.y + y, p.z, df.tile_dig_designation[dig], block.occupancy[x][y].dig_marked == true, n > 0 and n // 1000 or 4) then return true end
@@ -74,7 +76,7 @@ end
 -- {key = {job, kind, held}} of every dig job
 function GAME.jobs()
     local out = {}
-    for k, j in pairs(B().job_tiles()) do
+    for k, j in pairs(B().job_tiles(true)) do          -- (afresh: one taken off the list at this same tick is freed)
         local kind = KINDS[df.job_type[j.job_type]]
         if kind then out[k] = {job = j, kind = kind, held = not B().job_unheld(j)} end
     end
