@@ -260,15 +260,22 @@ end
 -- by id: the citizens dwarves.total misses (a soldier called up and still on the
 -- map, or home again, is in that total already). Read with the total in the same
 -- report, never from the cached missions section.
+-- (0.113) Out: not among the very citizens that total counts. By the unit's `inactive` alone B y257 read 0 away with a
+-- squad of seven out (three of six reports with one out): "91 citizens", the workers' share short, soldiers sent home for it.
 function off_map()
     local R = new_reader()
     local _, group = fort_ids(R)
-    local n = 0
+    local n, here = 0, nil
+    pcall(function()
+        local set = {}
+        for _, u in ipairs(reqscript('ai-util').report_citizens()) do set[u.id] = true end
+        here = next(set) and set or nil
+    end)
     for _, s in ipairs(fort_squads(R, group)) do
         n = n + s.away - #s.away_units              -- away, and no unit of his left to look up
         for _, uid in ipairs(s.away_units) do
             local u = df.unit.find(uid)
-            if not u or u.flags1.inactive then n = n + 1 end
+            if not u or u.flags1.inactive or here and not here[uid] then n = n + 1 end
         end
     end
     return n

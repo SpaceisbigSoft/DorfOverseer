@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 from digest import _d, _l
 from planner_core import *  # noqa: F401,F403
+from util import int_or_none as _int
 from planner_slots import need_slots_free  # noqa: E402  (R2 h3) the small needs' pool
 from planner_wells_caverns import *  # noqa: F401,F403  (r7 d4: split out by theme)
 from planner_wells_water import *  # noqa: F401,F403  (r7 d4: split out by theme)
@@ -126,10 +127,17 @@ def _well_rule(s: dict, memory, traits: dict, cfg: dict, proposals: list, notes:
             notes.append(f"{cit} dwarves share {wells} well(s); another couldn't be placed "
                          f"({memory.extra_well_failure[:100]}): tried again next season")
             return
+        late = [r for r in _l(_d(s.get("built_watch")).get("list")) if _d(r).get("kind") == "Well" and (_int(r.get("days")) or 0) < WELL_WAITS_DAYS]
+        if late:
+            notes.append(f"{cit} dwarves share {wells} well(s); one more stands ordered at x{late[0].get('x')} y{late[0].get('y')} and waits for its "
+                         f"builder ({late[0].get('days')} days): no other until then")
+            return
         action = {"type": "place_well", "extra": True}
         if over_cap:
             action["urgent"] = True
-        if _ice_now(s, memory, cfg):
+        if no_shore(s, memory, cfg):
+            # (0.113) B y257: a shore well 97 days without a builder until the ice took it, a second and a third on the
+            # tile beside it in autumn, each given up by ice_shore_well the same week
             action["inside_only"] = True
         proposals.append(Proposal("well", action,
                                   f"{cit} dwarves share {wells} well(s) (one for every {per} wanted): "
@@ -231,9 +239,7 @@ def _well_rule(s: dict, memory, traits: dict, cfg: dict, proposals: list, notes:
         action["shore_reach"] = int(cfg["well_shore_reach"])
     if "far_reach" in _far_args(cfg):   # (0.105.38) a far bank: up to this (-1: the map's width; 0: none)
         action["far_reach"] = _far_args(cfg)["far_reach"]
-    if _ice_now(s, memory, cfg) or (cfg.get("water_no_shore_well", True) and cfg.get("h2_winter_cistern", True)
-                                    and winter_wells(s) is not None        # (no frost reading, no cistern: as before)
-                                    and climate_freezes_now(s, memory, cfg)):
+    if no_shore(s, memory, cfg):
         # (0.107.2 y2) nor at all where the water freezes: a shore well took each fort of 23 Dec
         # 60-120 days (its lone channel never dug, a mechanism) and the first ice took it down; the
         # winter cistern gets those parts, and a water zone at the pond gives water till then
@@ -249,6 +255,16 @@ def _well_rule(s: dict, memory, traits: dict, cfg: dict, proposals: list, notes:
                               (f"{who} dwarves need water and there is no well" if urgent else "no well yet")
                               + ": channel a hole over clean water inside the fort and build one",
                               2 if urgent else 4))
+
+
+WELL_WAITS_DAYS = 112       # so long a well ordered and not built keeps another from being asked for
+
+
+def no_shore(s: dict, memory, cfg: dict) -> bool:
+    """No well over surface water: it freezes now, or it does here and the winter cistern is there instead."""
+    return bool(_ice_now(s, memory, cfg) or (cfg.get("water_no_shore_well", True) and cfg.get("h2_winter_cistern", True)
+                                             and winter_wells(s) is not None        # (no frost reading, no cistern: as before)
+                                             and climate_freezes_now(s, memory, cfg)))
 
 
 WELL_PARTS_SHOPS = {"stone_blocks": "Masons", "wooden_bucket": "Carpenters", "mechanisms": "Mechanics",
