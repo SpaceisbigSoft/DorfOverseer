@@ -20,7 +20,6 @@ from planner_core import PLANNER_CONFIG, Memory  # noqa: E402
 
 C6 = A.C6
 A.NAMES = (*A.NAMES, "ai-far-rescue")
-FAR = ("Fikod", 148, 143, 137)                        # 13 east, 12 south of the shaft: the rig's floor is widened below
 DAY = 1200
 
 
@@ -242,6 +241,19 @@ def _():
     assert not [x for x in p if x.action["type"] == "well_rescue"] and any("'break'" in str(n) for n in notes)
     from effects.cavern_far import both_open
     assert both_open(s) == 0 and both_open(stranded()) is None
+
+
+@test("(lua) the row of a mission's man who has stood a day on one spot says he is on a mission; anybody else's does not")
+def _():
+    ns: dict = {"__file__": str(ROOT / "tests" / "test_114_treefall_pickers.py"), "__name__": "rig"}
+    src = (ROOT / "tests" / "test_114_treefall_pickers.py").read_text(encoding="utf-8")
+    exec(compile(src[:src.index("\n@test(")], "rig", "exec"), ns)
+    for who, says in (([1], True), ([77], None)):
+        E, G, _F, _u = ns["up"]()
+        ns["errand"](E, who)
+        E.stranded_citizens()
+        G.advance(DAY)
+        assert E.stranded_citizens().list[1].mission is says, who
 
 
 if __name__ == "__main__":

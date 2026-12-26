@@ -1,8 +1,8 @@
 """(0.115) Somebody cut off on a cavern's floor away from the wells.
 
-Every log of 0.109 to 0.112 holds one such case (B's copy, Galena 257): the messenger, on his way to a mission. He went down
-by a well's old rescue stair, crossed Cavern1 to the map's edge in some nine days and came home three weeks later; meanwhile
-the player was told that his way up was gone. `travellers_out` says what he does instead.
+All logs of 0.109 to 0.114 together hold one such case (0.112, B's copy, Galena 257): the messenger, on the way to a mission.
+Last seen on the stairs of well 18, then below its shaft, Kel crossed Cavern1 to the map's edge in some nine days and was home
+again on 14 Limestone; meanwhile the player was told that the way up was gone. `travellers_out` says so instead.
 
 `far_rescue` (off, on trial: caverns_far_rescue_on) is for one who is truly lost: well_rescue with far = true
 (lua/ai-far-rescue.lua), a stair down beside a cavern well onto the ground he stands on, behind two barriers.
