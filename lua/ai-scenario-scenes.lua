@@ -10,7 +10,8 @@
 --                 scene, where the fort leaves them open for its squads) and a hole is opened beside none of them; the gates are
 --                 the fort's again when it is found, or after HOLE_HOLD. Goblins dead before the hole: others come
 --   refuge    {race}        a beast that breaks buildings, near an open gate; once those who hide are in the refuge (or after
---                 HIDE_MAX) it is set down inside the fort; HOLD ticks after the bridge is up it is taken off the map
+--                 HIDE_MAX) it is set down inside the fort; HOLD ticks after the bridge is up it is taken off the map. Killed
+--                 before that: the next (BEASTS_MOST)
 --   line      {count = 5}   goblins at the map's edge; taken off once the second line's bridge has been up for HOLD ticks
 --   reserve   {beasts = {'filling', 'wall'}}   nothing at first: the AI builds its water reserve (ai-lake-cistern), written down;
 --                 beasts: at the beginning of each of these stages a forgotten beast near the lake, coming on
@@ -31,6 +32,7 @@ SIEGE_WAIT = 900              -- the fort's watch looks every 600 ticks in quiet
 HOLE_HOLD = 1200              -- the gates are kept shut by the scene so long after the hole at most
 SHUT_AGAIN, SHUT_MAX = 75, 20 -- ticks between two of the scene's own pulls, and how many at most
 BANDS = 3                     -- so many goblin bands at most
+BEASTS_MOST = 8               -- refuge: so many beasts at most, one after the other
 APART = 9                     -- a hole so far from every way in (ai-defence-breach takes nothing within 5 for new)
 
 S = S or nil
@@ -537,7 +539,21 @@ local function refuge(a, dry, T)
     begin('refuge', {kind = 'refuge'}, BEAT, function(run, s)
         local box = note_bridges(s, 'refuge', run.T, s.inside_at ~= nil)
         local t, foe = now(), living({id})[1]
-        if not foe then s.gone_at = s.gone_at or t return end
+        if not foe then
+            -- (0.113) killed before the bridge was up: another comes (game 4: 4 of 4 void, a Minotaur dead in 220 to 1,270 ticks)
+            if s.gone_at then return end
+            if s.up_at or (s.beasts or 1) >= BEASTS_MOST then s.gone_at = t return end
+            local at_ = s.inside_at and inside_spot(w.mouth, w.box, run.T) or spot
+            local more = run.T.put_beast(race, at_, {})
+            if more.ok then
+                id, s.beasts = more.units[1], (s.beasts or 1) + 1
+                pcall(function() reqscript('ai-last-seen').follow(more.units) end)
+            else
+                s.why, s.failed = tostring(more.error):sub(1, 160), (s.failed or 0) + 1
+                if s.failed >= FAILS then s.gone_at = t end
+            end
+            return
+        end
         if s.sent_at and not s.inside_at then
             local n = s.hiders or 0
             if box and (s.inside or 0) >= 0.8 * n and n > 0 or t - s.sent_at >= HIDE_MAX then

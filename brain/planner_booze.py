@@ -165,6 +165,9 @@ def kinds_rule(s, ctx, proposals, notes) -> None:
         a = {"type": "farms_brew_kinds"}
         if farm_conf(ctx.cfg, "farms_kinds_follow_on") and lopsided(s, ctx.cfg):
             a["all"] = True                 # (0.111) no waiting brew makes more of what fills the store
+        left = _d(_d(s.get("farms_kitchen")).get("brew_open")).get("all" if a.get("all") else "some")
+        if isinstance(left, int) and left < 1:
+            return                          # (0.113) every waiting brew is begun or named already
         proposals.append(Proposal("farms_kinds", a,
                                   (f"{n} citizens are upset at drinking the same booze" if n else
                                    "most of the drink is of one kind") + " and the brewers take the nearest "

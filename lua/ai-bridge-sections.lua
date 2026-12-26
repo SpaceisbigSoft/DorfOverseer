@@ -655,6 +655,9 @@ for _, name in ipairs({'place_hall', 'build_wings', 'floor_rooms', 'place_keep'}
 end
 CACHE_INVALIDATES.place_garden_court = {'constructions'}   -- (0.105.47)
 CACHE_INVALIDATES.redig_projects = {'registry'}
+-- (0.113) forgotten too, but not named to the brain (it then reads the whole day's report again): who is in a squad.
+-- Game 4: a soldier taken out for his stress was asked for again the next day in both runs, "not in a squad"
+CACHE_FORGETS = {stress_release = {'needs'}, squad_release = {'needs'}, squad_swap = {'needs'}, squad_trim = {'needs'}, squad_fill = {'needs'}}
 SECTION_CACHE = SECTION_CACHE or {}
 -- (0.104.8) a new bridge starts with an empty cache: DFHack keeps a script's
 -- globals across runs, so a section cached by older code (0.104.7's

@@ -41,6 +41,21 @@ def cap(s: dict, cfg: dict) -> int:
     return max(c["smooth_min"], min(c["smooth_max"], hands * c["smooth_per_hand"]))
 
 
+def no_room(s: dict, cfg: dict, memory, more: int) -> str:
+    """(0.113) Why `more` tiles marked now would be set aside again at the next look ("": they would stay). Game 4: the
+    same 242 tiles of a tomb hall marked by engrave_project and dropped by smooth_tidy a day later, three times in 28 days."""
+    from types import SimpleNamespace
+    x = _section(s)
+    if not cfg.get("smooth_on", True) or _int(x.get("open")) is None:
+        return ""
+    most = cap(s, cfg)
+    if cfg.get("showhalls_on") and _d(s.get("show_halls")).get("halls"):
+        from features import f_showhalls
+        most = f_showhalls.tidy_cap(s, SimpleNamespace(cfg=cfg, memory=memory), most)
+    n = _int(x.get("open")) or 0
+    return f"{n} smoothing jobs are open and the hands do {most}" if n + more > most * 3 // 2 else ""
+
+
 def tidy_rule(s, ctx, proposals, notes) -> None:
     x, most = _section(s), cap(s, ctx.cfg)
     n, ready = (_int(x.get(k)) or 0 for k in ("open", "ready"))
