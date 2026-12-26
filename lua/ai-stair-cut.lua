@@ -60,7 +60,10 @@ function load_book()
     for _, n in ipairs({'ours', 'open', 'refused', 'marked', 'lids'}) do d[n] = type(d[n]) == 'table' and d[n] or {} end
     return d
 end
-local function save(d) pcall(function() U().site_put(SITE_KEY, d) end) end
+local function save(d)
+    local ok, v = pcall(function() return U().site_put(SITE_KEY, d) end)
+    return ok and v ~= false
+end
 local function within(at, t, span) at = tonumber(at); return at ~= nil and t >= at and t - at < span end
 
 -- == The tiles ==
@@ -170,7 +173,10 @@ function closed(p)
     local g = W().geom(p)
     if tile_state(g.lid) ~= 'shut' then return false end
     local s = tile_state({x = g.x, y = g.y, z = g.top})
-    return s == 'shut' or s == 'undug'
+    if s ~= 'undug' then return s == 'shut' end
+    -- ('undug' is whatever is not known: only rock or a floor of it keeps anything down, no ramp, no stair)
+    local t = B().tile_info(g.x, g.y, g.top)
+    return t ~= nil and (t.shape == 'WALL' or FLOORS[t.shape or ''] == true)
 end
 
 -- (0.113) our floor (or a wall) lies on the top step of the well's own stairs: whatever breaks a hatch below stays below it
@@ -186,7 +192,9 @@ function bars(p)
     if type(p) ~= 'table' or not W().is_cavern_well(p) then return false end
     local top = W().geom(p).lid
     local s = tile_state(top)
-    return s == 'shut' or load_book().ours[k(int(top.x), int(top.y), int(top.z))] ~= nil and (s == 'marked' or s == 'hole' or s == 'planned')
+    -- (a hatch of ours just taken off: the well's door rule puts none back while the step is to go)
+    return s == 'shut' or s == 'stair' and on() and within(load_book().lids[k(int(top.x), int(top.y), int(top.z))], W().now_tick(), AGAIN)
+        or load_book().ours[k(int(top.x), int(top.y), int(top.z))] ~= nil and (s == 'marked' or s == 'hole' or s == 'planned')
 end
 
 -- == Who is below ==
@@ -238,35 +246,70 @@ local function beyond(src, near)
     end
 end
 
+-- somebody on the step itself, whoever he is
+local function on_step(src)
+    for _, c in ipairs(W().everybody() or {}) do
+        if c.x == src.top.x and c.y == src.top.y and c.z == src.top.z then return called(c) end
+    end
+end
+
 -- == May it be begun? ==
 
--- Everything beside the top step and the shaft still joined on this level without the step (while there is a hole)?
-local function joined_without(src)
+-- This level beside the top step and the shaft without them (while there is a hole): the parts it falls into,
+-- {{n, seen = {'x,y'}, big = more than was looked at}}
+local function parts_without(src)
     local z, g = src.top.z, W().geom(src.p)
     local function walk(x, y)
         if x == src.top.x and y == src.top.y or x == g.x and y == g.y then return false end
         local w = B().walk_group(x, y, z)
         return w ~= nil and w ~= 0
     end
-    local want, first = {}, nil
+    local want, parts, known = {}, {}, {}
     for _, c in ipairs({src.top, g}) do
         for _, e in ipairs(DIR8) do
             local x, y = c.x + e[1], c.y + e[2]
-            if walk(x, y) then want[x .. ',' .. y] = true; first = first or {x, y} end
+            if walk(x, y) then want[#want + 1] = {x, y} end
         end
     end
-    if not first then return false end
-    local seen, queue, head = {[first[1] .. ',' .. first[2]] = true}, {first}, 1
-    while queue[head] and head <= FLOOR_MAX do
-        local q = queue[head]
-        head = head + 1
-        for _, e in ipairs(DIR8) do
-            local x, y = q[1] + e[1], q[2] + e[2]
-            if not seen[x .. ',' .. y] and walk(x, y) then seen[x .. ',' .. y] = true; queue[#queue + 1] = {x, y} end
+    for _, first in ipairs(want) do
+        if not known[first[1] .. ',' .. first[2]] then
+            local seen, queue, head = {[first[1] .. ',' .. first[2]] = true}, {first}, 1
+            while queue[head] and head <= FLOOR_MAX do
+                local q = queue[head]
+                head = head + 1
+                for _, e in ipairs(DIR8) do
+                    local x, y = q[1] + e[1], q[2] + e[2]
+                    if not seen[x .. ',' .. y] and walk(x, y) then seen[x .. ',' .. y] = true; queue[#queue + 1] = {x, y} end
+                end
+            end
+            for w in pairs(seen) do known[w] = true end
+            parts[#parts + 1] = {n = #queue, seen = seen, big = queue[head] ~= nil}
         end
     end
-    for w in pairs(want) do if not seen[w] then return false end end
-    return true
+    return parts
+end
+
+-- Whom the hole would part from the fort (nil: nobody): every part but the largest must be small, lead nowhere and be empty
+local function parted(src, parts)
+    local main = parts[1]
+    for _, p in ipairs(parts) do if p.n > main.n then main = p end end
+    for _, p in ipairs(parts) do
+        if p ~= main then
+            if p.big then return 'a part of the fort is reached over that step alone, as far as was looked' end
+            for key in pairs(p.seen) do
+                local x, y = key:match('^(-?%d+),(-?%d+)$')
+                local t = B().tile_info(int(x), int(y), src.top.z)
+                if not t or tostring(t.shape):find('^STAIR') or tostring(t.shape):find('^RAMP') then
+                    return 'what is reached over that step alone goes on to another level'
+                end
+            end
+            local all = W().everybody()
+            if not all then return 'somebody who could not be read may be parted from the fort' end
+            for _, c in ipairs(all) do
+                if c.z == src.top.z and p.seen[c.x .. ',' .. c.y] then return called(c) .. ' would be parted from the fort' end
+            end
+        end
+    end
 end
 
 -- another well of the fort stands with its water (for the day this one can't be reached)
@@ -319,6 +362,10 @@ local function due_now(src, d, t, data)
     local function wait(why) return nil, why, s, src.top end
     if wanted_open(src, d, t) then
         if s == 'shut' or s == 'hole' then
+            -- (0.113) no way up for what is about: near it, or anywhere below while nothing but this floor is between
+            local near = danger_at(src.top) or s == 'shut'
+                and (GATE_LOST[gate_of(src.p)] or not hatches_shut(src.p)) and F().unsafe(src.top)
+            if near then return wait('the stair down to them waits: ' .. near) end
             if F().free_stones() < 1 then return wait('a stone or a block is wanted for the stair down to them') end
             return 'stair', nil, s, src.top
         end
@@ -360,12 +407,15 @@ local function due_now(src, d, t, data)
     if F().holding_open(src.pid) then return wait('masons are on their way down to wall the foot of its rescue stair') end
     local who = beyond(src)
     if who then return wait(who .. ' is still below: shut once everybody is up') end
+    local parts = parts_without(src)
     if src.why == 'rescue' then
         if not GATE_FINE[gate_of(src.p)] then return wait('its shaft gate is still being built from these stairs') end
-        if not joined_without(src) and not other_well(src.pid, data) then
+        if #parts ~= 1 and not other_well(src.pid, data) then
             return wait('the fort\'s only well is reached over that step')
         end
     end
+    local apart = parted(src, parts)
+    if apart then return wait(apart) end
     if F().free_stones() < 2 then return wait('stones or blocks are wanted for its floor') end
     return s == 'lid' and 'lid' or s == 'ladder' and 'unstair' or 'cut', nil, s, src.top
 end
@@ -392,16 +442,36 @@ local function deconstruct(c)
     return ok and done ~= nil
 end
 
+-- The step ordered away only once it is on record as ours: a hole nobody knows of would never get its floor
+local function order_away(src, d, t, order)
+    local was, at = d.ours[src.key], d.marked[src.key]
+    d.ours[src.key], d.marked[src.key] = 'cut', t
+    if save(d) and order() then return true end
+    d.ours[src.key], d.marked[src.key] = was, at
+    return false
+end
+
+-- Our order taken back: a natural step is as it was before us, a constructed stair still ours. -> its state
+local function take_back(key, top, d)
+    unmark(top)
+    d.marked[key] = nil
+    local s = tile_state(top)
+    if s == 'stair' then d.ours[key] = nil elseif s == 'ladder' then d.ours[key] = 'stair' end
+    return s
+end
+
 local function carry_out(src, what, c, d, t)
     local ok
     if what == 'cut' then
-        local r, st = pcall(B().quickfort_apply, 'dig', {{x = 0, y = 0, text = 'h1'}}, c.z, c.x, c.y)
-        ok = r and B().stat(st, 'dig_designated') >= 1
-        if ok then d.ours[src.key], d.marked[src.key] = 'cut', t end
+        ok = order_away(src, d, t, function()
+            local r, st = pcall(B().quickfort_apply, 'dig', {{x = 0, y = 0, text = 'h1'}}, c.z, c.x, c.y)
+            return r and B().stat(st, 'dig_designated') >= 1
+        end)
     elseif what == 'unstair' then
-        local r, done = pcall(function() return dfhack.constructions.designateRemove(xyz2pos(c.x, c.y, c.z)) end)
-        ok = r and done and true or false
-        if ok then d.ours[src.key], d.marked[src.key] = 'cut', t end
+        ok = order_away(src, d, t, function()
+            local r, done = pcall(function() return dfhack.constructions.designateRemove(xyz2pos(c.x, c.y, c.z)) end)
+            return r and done
+        end)
     elseif what == 'lid' then
         ok = deconstruct(c)
         if ok then d.lids[src.key] = t end
@@ -439,8 +509,7 @@ end
 -- The watcher goes on while a top is cut and not yet floored, or held open
 function active()
     local d = load_book()
-    if next(d.open) ~= nil then return true end
-    for _, v in pairs(d.ours) do if v ~= 'done' then return true end end
+    for key, v in pairs(d.ours) do if v ~= 'done' or d.open[key] then return true end end
     return false
 end
 
@@ -455,17 +524,21 @@ function watch(data)
         if was then
             local s = tile_state(src.top)
             if s == 'shut' and was == 'floor' then d.ours[src.key], was, changed = 'done', 'done', true end
-            local who = s ~= 'ladder' and s ~= 'lid' and not d.open[src.key] and beyond(src, true) or nil
-            if who and (s == 'marked' or s == 'stair') then
-                if s == 'marked' and was == 'cut' then unmark(src.top); d.marked[src.key], changed = nil, true end
+            local who = s ~= 'ladder' and s ~= 'lid' and not d.open[src.key] and (beyond(src, true) or s == 'marked' and on_step(src)) or nil
+            if s == 'stair' then
+                -- (the order gone, the step still there: nothing of ours left to look after)
+                if was == 'cut' and not within(d.marked[src.key], t, AGAIN) then d.ours[src.key], d.marked[src.key], changed = nil, nil, true end
+            elseif who and s == 'marked' then
+                if was == 'cut' then take_back(src.key, src.top, d); changed = true end
             elseif who then
                 d.open[src.key], changed, r.opened = t, true, r.opened + 1
             end
             -- (switched off too: a hole is never left, nor anybody under it)
             if d.open[src.key] and s == 'shut' and not wanted_open(src, d, t) then d.open[src.key], changed = nil, true end
-            if s == 'hole' or s == 'planned' or d.open[src.key] then
+            if s == 'hole' or s == 'planned' or s == 'ladder' or d.open[src.key] then
                 local what, _, _, c = due_of(src, d, t, data)
-                if what == 'floor' or what == 'stair' or what == 'drop_plan' then
+                -- (switched off: a stair of ours is still taken away again; else step() does it)
+                if what == 'floor' or what == 'stair' or what == 'drop_plan' or what == 'unstair' and not on() then
                     if carry_out(src, what, c, d, t) then r.floored = r.floored + (what == 'floor' and 1 or 0) end
                     changed = true
                 end
@@ -488,10 +561,14 @@ function open_for(p, dry)
         if not dry and s ~= 'lid' then d.open[key] = t; save(d) end          -- (kept for them)
         return nil
     end
-    if s == 'marked' then                              -- (not begun: the mark comes off, and the step is kept for them)
-        if not dry then unmark(top); d.marked[key], d.open[key] = nil, t; save(d) end
-        return nil
+    if s == 'marked' and d.ours[key] == 'cut' then     -- (not begun: our mark comes off, and the step is kept for them)
+        if dry then return nil end
+        s = take_back(key, top, d)
+        d.open[key] = t
+        save(d)
+        if s == 'stair' or s == 'ladder' then return nil end
     end
+    if s == 'marked' then return {ok = false, rejected = true, digging = true, error = 'the top step of the well\'s stairs is being dug or taken away'} end
     if dry then return {ok = true, dry_run = true, unfloor = top} end
     local before = d.open[key] ~= nil
     d.open[key] = t

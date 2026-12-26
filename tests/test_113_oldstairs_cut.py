@@ -143,7 +143,7 @@ def _():
     f.tile(134, 131, 166, "STAIR_DOWN", 1, designated=True)
     f.at(("Likot", 134, 131, 160))
     f.beat()
-    assert list(f.w.unmarked.values()) == [TOP] and f.w.F.active()
+    assert list(f.w.unmarked.values()) == [TOP] and not f.w.F.active()       # (the step is as it was: nothing of ours left to watch)
     f.at()
     assert f.step() == "cut_cut"
     f.channelled()

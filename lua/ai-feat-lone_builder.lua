@@ -56,6 +56,7 @@ end
 GAME.moon = function() return U.site_get('ai-overseer/arrivals', {}).cur ~= nil end
 GAME.near = function() return U.site_get(reqscript('ai-near-gates').STATE_KEY, {}), U.site_get('ai-overseer/arrivals', {}) end
 GAME.leave_near = function(u) return reqscript('ai-near-gates').forget({u}) end
+GAME.back_near = function(u) return reqscript('ai-near-gates').take_back(u) end
 GAME.building = function(id) return df.building.find(id) end
 GAME.unit = function(id) return df.unit.find(id) end
 GAME.units = function() return U.citizens(false, true) end
@@ -183,23 +184,38 @@ local function pick(b, groups, parts, lab)
     return best
 end
 
+local function held(b)
+    local l = {}
+    for _, id in ipairs(b.units) do if GAME.unit(id) then table.insert(l, id) end end
+    return l
+end
+
+-- -> true once nobody is in it any more. Till then its tiles and the call stay on record, and the watch asks again (`over`):
+-- a burrow without tiles would hold him with nothing to do and nobody looking
 local function let_out(d, why, built)
     local now, n = GAME.tick(), d.now
     local b = GAME.burrow()
     if b then
-        for _, id in ipairs((function() local l = {} for _, x in ipairs(b.units) do table.insert(l, x) end return l end)()) do
-            local u = GAME.unit(id)
-            if u then pcall(GAME.join, b, u, false) end
+        for _, id in ipairs(held(b)) do pcall(GAME.join, b, GAME.unit(id), false) end
+        if #held(b) > 0 then
+            if n then
+                n.over = {why = why, built = built or nil}
+                U.site_put(KEY, d)
+            end
+            return false
         end
         pcall(GAME.clear, b)
     end
     if n then
+        local u = n.near and GAME.unit(n.unit)
+        if u then pcall(GAME.back_near, u) end        -- (whatever held him near the gates holds him again at once)
         d.last = {building = n.building, kind = n.kind, unit = n.unit, why = why, built = built or nil,
                   ticks = math.max(0, now - (tonumber(n.since) or now)), tick = now}
         if built then d.built = (d.built or 0) + 1 end
     end
     d.now = nil
     U.site_put(KEY, d)
+    return true
 end
 
 -- why the call ends now, and whether it was built; nil: it goes on
@@ -226,8 +242,10 @@ local function look(gen)
     S.timer = nil
     local d = state()
     if not d.now then return end
-    local ok, why, built = pcall(over, d.now)
-    if not ok or why then let_out(d, ok and why or 'it could not be read: ' .. tostring(why):sub(1, 120), ok and built) return end
+    local o = type(d.now.over) == 'table' and d.now.over or nil
+    local ok, why, built = true, o and o.why, o and o.built
+    if not o then ok, why, built = pcall(over, d.now) end
+    if (not ok or why) and let_out(d, ok and why or 'it could not be read: ' .. tostring(why):sub(1, 120), ok and built) then return end
     S.timer = GAME.later(function() look(gen) end)
 end
 
@@ -247,14 +265,14 @@ end
 function loaded()
     S.gen, S.timer = S.gen + 1, nil
     local d = state()
-    if d.now then let_out(d, 'the game was loaded') end
+    if d.now and not let_out(d, 'the game was loaded') then start() end
 end
 
 function act(a)
     local d = state()
     if a.stop then
         if not d.now then return no('nobody is called to a building') end
-        if not a.dry_run then let_out(d, 'called off') end
+        if not a.dry_run and not let_out(d, 'called off') then return {ok = false, error = 'he could not be let out yet: asked again every 50 ticks'} end
         return {ok = true, stopped = true, dry_run = a.dry_run or nil}
     end
     if d.now then return no('one is called already') end
@@ -263,31 +281,43 @@ function act(a)
     local id = math.tointeger(tonumber(a.id))
     local b = id and GAME.building(id)
     if not b then return no('lone_builder: no such building') end
-    if b:getBuildStage() >= b:getMaxBuildStage() then return no('it is built') end
+    local function not_it(w) local r = no(w) r.building = id return r end       -- (this one can't be done now, another may)
+    if b:getBuildStage() >= b:getMaxBuildStage() then return not_it('it is built') end
     local j = job_of(b)
-    if not j then return no('it has no building job') end
-    if j.flags.suspend then return no('its job is held up') end
-    if GAME.worker(j) then return no('a dwarf is on it') end
+    if not j then return not_it('it has no building job') end
+    if j.flags.suspend then return not_it('its job is held up') end
+    if GAME.worker(j) then return not_it('a dwarf is on it') end
     local boxes, groups, parts = places(b, j)
-    if not boxes then return no(groups) end
+    if not boxes then return not_it(groups) end
     local okl, lab = pcall(GAME.labour, j)
     local u = pick(b, groups, parts, okl and type(lab) == 'number' and lab >= 0 and lab or nil)
-    if not u then return no('no free dwarf who could walk to it and to its parts') end
+    if not u then return not_it('no free dwarf who could walk to it and to its parts') end
     if a.dry_run then return {ok = true, dry_run = true, unit = u.id} end
     local bw = GAME.burrow(true)
     if not bw then return {ok = false, error = 'the burrow could not be made'} end
     -- on record and watched first: a fault after this leaves nobody in it
     d.now = {building = id, kind = tostring(df.building_type[b:getType()]), unit = u.id, since = GAME.tick()}
+    pcall(function()
+        local near = GAME.near_burrow()
+        for _, i in ipairs(near and u.burrows or {}) do if i == near.id then d.now.near = true end end
+    end)
     d.calls = (d.calls or 0) + 1
     if U.site_put(KEY, d) ~= true then return {ok = false, error = 'could not save it with the fort'} end
     local ok, err = pcall(function()
         GAME.clear(bw)
         for _, r in ipairs(boxes) do
-            for x = r[1], r[3] do for y = r[2], r[4] do pcall(GAME.tile, bw, x, y, r[5]) end end
+            for x = r[1], r[3] do
+                for y = r[2], r[4] do
+                    local okt, v = pcall(GAME.tile, bw, x, y, r[5])
+                    -- (the rim may be rock or the map's edge; the site and the parts' own tiles may not be missing)
+                    if (not okt or v == false) and x > r[1] and x < r[3] and y > r[2] and y < r[4] then error('its tiles') end
+                end
+            end
         end
         if not start() then error('no timer') end
         GAME.leave_near(u)
         GAME.join(bw, u, true)
+        if #held(bw) == 0 then error('he was not taken in') end
     end)
     if not ok then
         let_out(d, 'it could not be set up')
