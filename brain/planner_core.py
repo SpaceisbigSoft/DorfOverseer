@@ -152,6 +152,7 @@ class Memory:
     ext: dict = field(default_factory=dict)              # (hooks) {feature name: its own dict}: the feature files' memory (brain/features), a size cap each
     switches: dict = field(default_factory=dict)         # (F2a) {name[:id]: {on, at, n, tick, seen, by}}: each on/off decision's state and its last flip (planner_switch)
     quiet_rules: dict = field(default_factory=dict)      # (0.105.147) {target: {since, told}}: a target unmet while its rule stays quiet (planner_quiet)
+    upgrade_ease: dict = field(default_factory=dict)     # (0.114) {at, began: {step: tick}}: a new version's rules begun one after another in an old fort (planner_ease)
     copy_watch: dict = field(default_factory=dict)       # (0.109.4) {since, copies, told, text}: the library's copy orders open and no copy made (planner_scribe)
     repeat_book: dict = field(default_factory=dict)      # (item20) {rule: {...}}: what a rule tried, so it isn't asked again pointlessly (planner_backoff.repeat_book)
     refusal_streaks: dict = field(default_factory=dict)  # (r5 p3) action key -> {n, why, sig, at, until, days, rule, type, say}: the same no in a row (planner_refusal_streak)

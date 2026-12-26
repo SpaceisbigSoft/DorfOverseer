@@ -34,6 +34,7 @@ CONFIG = {
     "gear_workforce_on": True,         # (0.114) those off work are no workers either (planner_workforce)
     "gear_afford_margin": 3,           # soldiers over the number before any goes home...
     "gear_afford_week": 6,             # ...then this many a week
+    "gear_afford_whole_on": True,      # a green squad home whole (off: a few men a week only)
     "gear_afford_squad_days": 14,      # a green squad home whole, one in so many days
     "gear_afford_stuck_days": 84,      # one the game kept (some of it): not asked again so long
     "gear_afford_green": 5.0,          # mean weapon skill under this: green
@@ -143,6 +144,8 @@ def _bound(s: dict) -> set:
 
 def _home_whole(s: dict, memory, cfg: dict, squads: list, over: int, now: int) -> tuple[dict, list] | None:
     """(the squad to send home whole, the squads that take its veterans)."""
+    if not on(cfg, "gear_afford_whole_on"):
+        return None
     t = gear_mem(memory).get("disbanded_at")
     if isinstance(t, int) and 0 <= now - t < float(cfg.get("gear_afford_squad_days", 14)) * TICKS_PER_DAY:
         return None
