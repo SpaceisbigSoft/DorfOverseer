@@ -230,7 +230,8 @@ def _():
 
 @test("lua: his office is taken off him, one DF alone can pass on is not; no other's; the switch off: none")
 def _():
-    lua, env, w, u, _doors, _ask, _cell = C.jail()
+    lua, env, w, u, _doors, ask, _cell = C.jail()
+    ask()
     lua.execute(r"""local env, w = ...
         local old, L = env.reqscript, env.reqscript('ai-lurkers')
         L.walls_on, L.hungered = function() return not w.off end, function() return false end
@@ -323,6 +324,54 @@ def _():
     assert B.run("vampire", 5, dict(v, walled=False)) is None
     got = B.run("vampire", 20, dict(v, walled=False))
     assert got[0] == "fail" and "no built wall" in got[1][0], got
+
+
+@test("game 6, twice: he stood at the map's edge, off DF's active list: he had gone; not told again, not 'taken back' on paper; the bench: left, not 'walks among the others'")
+def _():
+    import test_113_vampgone_sent as V
+    _lua, w, step = V.world()
+    units = _lua.eval("{active = {}}")
+    w.env.df["global"].world.units = units
+    units.active[1] = w.u
+    w.L.sent(w.u, True, "Inod")
+    w.tick = w.tick + 1300
+    assert len(w.L.leaving(V.name)) == 1 and w.L.tally()["went"] == 0
+    units.active[1] = None                              # (his unit is found yet, isActive says yes: tick 169325 of the second run)
+    w.u.pos.x, w.u.vamp = 0, False
+    assert len(w.L.leaving(V.name)) == 0
+    t = V.py(w.L.tally())
+    assert (t["went"], t["kept"]) == (1, 0), t
+    r = step(step="take_back")
+    assert r["ok"] is False and r["gone"] is True and w.u.citizen is False, r
+    import re
+    from lupa.lua53 import LuaRuntime
+    src = (ROOT / "lua" / "ai-feat-scenario.lua").read_text(encoding="utf-8")
+    fn = re.search(r"\nlocal function off_list\(id\).*?\nend\n", src, re.S).group(0)
+    lua = LuaRuntime()
+    got = lua.execute("""local e = setmetatable({try = function(f) local ok, v = pcall(f) if ok then return v end end}, {__index = _G})
+        local f = assert(load((...) .. ' return off_list', 'o', 't', e))()
+        local unread = f(9)
+        e.df = {global = {world = {units = {active = {{id = 9}}}}}}
+        return {unread, f(9), f(8)}""", fn)
+    assert [got[1], got[2], got[3]] == [False, False, True] and "off_list(id) then row.active, row.off_list = false, true" in src
+    import test_111_lurkers_bench as B
+    got = B.run("vampire", 3, B.row(id=B.INOD, citizen=False, active=False))
+    assert got[0] == "pass" and "left" in got[1][0], got
+
+
+@test("the scene's clock, had he stayed (games 4 and 6: seven cells ready): taken back on day 3 or 4, behind his wall within a day, three days there: well inside 20")
+def _():
+    g, him = world(want=2, cell=False)
+    g.run(68000)                                          # (two cells kept before anybody was bitten)
+    assert g.ready() == 3 and not g.held(9)
+    g.x("E.KD.cells['9'] = {kind = 'jail', locked = true}")      # the brain's killer_cell, the cycle after he is taken back
+    t = g.G.t
+    g.run(t + 400)
+    assert g.held(9), "the very next look of the watcher"
+    g, him = world(want=0, cell=True, t=60000)               # and a fort with no cell at all
+    while not g.held(9) and g.G.t < 80000:
+        g.run(g.G.t + 100)
+    assert g.held(9) and g.G.t - 60000 <= 5 * 1200, g.G.t
 
 
 if __name__ == "__main__":

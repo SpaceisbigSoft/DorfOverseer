@@ -879,7 +879,8 @@ function pass()
             for _, r in pairs(d.inside) do mads = mads + (r.mad and 1 or 0) end
             -- (0.115) and one for each vampire not behind a wall, begun at once and dug first till he has one
             local okv, vamps = pcall(function() return d.no_walls and {} or GAME.vampires(d) end)
-            if not okv then say('vampires_unread', tostring(vamps):sub(1, 120)) vamps = {} end
+            S.walls_error = not okv and tostring(vamps):sub(1, 160) or nil      -- (said in the report: the log is short)
+            if not okv then vamps = {} end
             S.vampires = #vamps
             local first = curse[1]
             if not first and #vamps > 0 and select(3, standing(d)) < for_cursed(d, 0) + #vamps then first = {} end
@@ -894,7 +895,7 @@ function pass()
     save_state(d)
     if slow and not halted and allowed and not d.no_walls then   -- (0.115; after the save: it reads and writes the record itself)
         local okw, err = pcall(GAME.to_walls, t)
-        if not okw then say('walls_failed', tostring(err):sub(1, 120)) end
+        if not okw then S.walls_error = tostring(err):sub(1, 160) end
     end
     pcall(function() S.writes = tonumber(U().repath_summary().writes) end)   -- (this beat's own door writes are no news)
 end
@@ -1092,7 +1093,7 @@ function report()
     local okt, t = pcall(GAME.tick)
     local out = {armed = alive(), on = S.on ~= false, halted = S.halted, phase = p, phase_from = src, danger = danger(p),
                  beats = S.beats, fails = S.fails, beat_age = okt and S.last and t - S.last or nil,
-                 loaded_age = okt and not S.last and S.loaded and t - S.loaded or nil, pen = not d.no_pen, walls = not d.no_walls, vampires = S.vampires, want = d.want, vaults = n, ready = ready, free = free,
+                 loaded_age = okt and not S.last and S.loaded and t - S.loaded or nil, pen = not d.no_pen, walls = not d.no_walls, vampires = S.vampires, walls_error = S.walls_error, want = d.want, vaults = n, ready = ready, free = free,
                  no_site = S.no_site, dig_first = not d.no_first, digging = S.digging, jobs = S.jobs, inside = {}, waiting = S.waiting, rows = {}, suspects = {}, counts = S.counts, error = S.error, log = {}}
     for uid, r in pairs(d.inside) do
         local u = GAME.find(tonumber(uid))

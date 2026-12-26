@@ -584,7 +584,8 @@ function report()
             pcall(function()                      -- (0.111) a vampire in office, or one sent off in vain, is for a cell
                 if row.kind ~= 'vampire' then return end
                 local L = reqscript('ai-lurkers')
-                row.office, row.kept, row.hungered = L.office(u) or nil, L.kept(id) or nil, L.hungered(id) or nil
+                row.office, row.kept = L.office(u) or nil, L.kept(id) or nil
+                row.hungered = L.hungered(id) or nil                -- (0.115)
             end)
             pcall(function() row.stress = dfhack.units.getStressCategory(u) end)   -- (0.105.112)
             pcall(function() if u.military.squad_id ~= -1 then row.squad_id = u.military.squad_id end end)
