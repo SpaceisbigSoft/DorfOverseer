@@ -48,7 +48,7 @@ SEEN = (("start_project", "temple", "builds", "a temple"), ("start_project", "li
         ("squad_orders", "kill", "arms", "squads sent out to fight"), ("shelter_squads", "", "arms", "squads that hold the shelter's door"), ("send_mission", "", "arms", "missions"),
         ("training_squad", "", "arms", "volunteers who only train"), ("place_traps", "", "arms", "traps"),
         ("work_order", "lavish", "lives", "lavish meals"), ("set_farm_crops", "", "lives", "crops chosen by hand"), ("herd_breeders", "", "lives", "herds bred"),
-        ("make_pasture", "", "lives", "more pastures"), ("location_access", "everybody", "lives", "doors open to everybody"), ("location_access", "citizens", "lives", "doors for citizens only"),
+        ("make_pasture", "", "lives", "more pastures"), ("location_access", '"door":"everybody"', "lives", "doors open to everybody"), ("location_access", '"door":"citizens"', "lives", "doors for citizens only"),
         ("work_order", "milk", "lives", "milk and cheese"), ("work_order", "shear", "lives", "wool"), ("answer_petition", "", "lives", "guests taken in"),
         ("call_trader", "", "lives", "the trader called"), ("work_order", "crafts", "lives", "crafts to sell"), ("study_term", "", "lives", "study terms"),
         ("recreation", "", "lives", "time with friends"), ("mansions_parts", "", "lives", "fine rooms"))
@@ -58,6 +58,7 @@ def seen(asked) -> dict:
     """{part: {words}} of [(type, text)]: the first line of SEEN that fits, so each thing counts once."""
     out = {p: set() for p in PARTS}
     for kind, text in asked:
+        text = text.replace(": ", ":")
         for t, word, part, words in SEEN:
             if t == kind and word in text:
                 out[part].add(words)

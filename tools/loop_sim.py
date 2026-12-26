@@ -467,6 +467,8 @@ class Fort:
                         "needs.clothing.citizens", "citizens_taste.adults", "citizens_taste.citizens", "needs.social.citizens"):
                 if isinstance((_at(w, way.rpartition(".")[0], False) or {}).get(way.rpartition(".")[2]), int):
                     _add(w, way, more)
+            _at(w, "known.refused").pop("make_squad", None)            # (one among the newcomers can lead a squad)
+        LS.dress(w)
         busy = self.day // 7 % 2 == 0
         workers = max(0, _num(d.get("adults")) - _num(d.get("in_squads")))
         idle = 0 if shut else int(workers * (0.03 if busy else 0.3))

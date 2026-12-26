@@ -75,29 +75,50 @@ def level(w: dict, kind: str, a: dict) -> None:
         w["needs"]["craft_shops"] = _n(w["needs"].get("craft_shops")) + a["shops"].count("Craftsdwarfs")
 
 
-HANDS = ("battle_axe", "war_hammer", "mace", "spear", "short_sword")          # a melee weapon: armed; the rest by the piece
+HANDS = {"battle_axe": "ITEM_WEAPON_AXE_BATTLE", "war_hammer": "ITEM_WEAPON_HAMMER_WAR", "mace": "ITEM_WEAPON_MACE", "spear": "ITEM_WEAPON_SPEAR",
+         "short_sword": "ITEM_WEAPON_SWORD_SHORT"}
 WORN = {"helm": ("helmed", "helms"), "mail_shirt": ("armored", "body"), "breastplate": ("armored", "body"), "gauntlets": ("gloved", "gloves"),
-        "leggings": ("legged", "pants"), "greaves": ("legged", "pants"), "high_boots": ("booted", "boots"), "boots": ("booted", "boots"), "shield": ("shielded", "")}
+        "leggings": ("legged", "pants"), "greaves": ("legged", "pants"), "high_boots": ("booted", "boots"), "boots": ("booted", "boots"), "shield": ("shielded", "shields")}
 
 
 def arms(w: dict, recipe: str, n: int) -> bool:
-    """`n` arms come from the forge and are handed out at once: the squads grow as fast as their weapons (planner_gear_arms.draft_pace)."""
+    """`n` arms come from the forge: handed to the squads' empty places, the rest lie free (planner_gear_arms counts both)."""
     if not recipe.startswith("metal_") or n <= 0:
         return False
     g, what = _dict(w, "military", "gear"), recipe[6:]
-    if what in HANDS:
-        for k in ("melee_given", "armed"):
-            g[k] = _n(g.get(k)) + n
-        return True
-    if what not in WORN:
+    if what not in HANDS and what not in WORN:
         return False
-    worn, kit = WORN[what]
-    g[worn] = _n(g.get(worn)) + n
-    row = g.get("shields") if not kit else _dict(g, "kit").get(kit)
-    if isinstance(row, dict):
-        row["given"] = _n(row.get("given")) + n
-        row["entries"] = max(_n(row.get("entries")), row["given"])
+    spare = _dict(g, "spare")
+    if what in HANDS:
+        rows, key = _dict(g, "spare_weapons"), HANDS[what]
+        rows[key] = _n(rows.get(key)) + n
+        spare["weapons"] = _n(spare.get("weapons")) + n
+    else:
+        spare[WORN[what][1]] = _n(spare.get(WORN[what][1])) + n
     return True
+
+
+def dress(w: dict) -> None:
+    """Every two days or so: what lies free goes to the soldiers without."""
+    m = _dict(w, "military")
+    g, men = _dict(m, "gear"), _n(m.get("soldiers"))
+    spare, rows, held = _dict(g, "spare"), _dict(g, "spare_weapons"), _dict(g, "held")
+    for part, count in {**{part: count for count, part in WORN.values()}, "weapons": "armed"}.items():
+        n = min(_n(spare.get(part)), men - _n(g.get(count)))
+        if part == "weapons":
+            ready = [k for k in HANDS.values() for _i in range(_n(rows.get(k)))]
+            n = min(n, len(ready))
+            for k in ready[:max(0, n)]:
+                rows[k] -= 1
+        if n <= 0:
+            continue
+        spare[part] -= n
+        for d, k in [(g, count), (held, count)] + ([(g, "melee_given")] if part == "weapons" else []):
+            d[k] = _n(d.get(k)) + n
+        row = g.get("shields") if part == "shields" else _dict(g, "kit").get(part)
+        if isinstance(row, dict):
+            row["given"] = _n(row.get("given")) + n
+            row["entries"] = max(_n(row.get("entries")), row["given"])
 
 
 def _above(where: str):
