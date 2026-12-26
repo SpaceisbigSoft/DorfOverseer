@@ -294,6 +294,19 @@ local function judge(it, kind, ctx)
     return 'mark', nil, x, y, z
 end
 
+-- (0.118) what else lies there and may smell, though it isn't ours to haul: the fort's own dead (not in a coffin, not dry),
+-- and by reason the bodies indoors nobody marked (in a pile, out of reach, kept for the butcher...)
+local LEFT3 = {in_pile = true, unreachable = true, danger = true, for_butcher = true, forbidden = true, in_job = true}
+local function lying(it, kind, why)
+    if not BODY[kind] or not (why == 'own_dead' or LEFT3[why]) or flag(it.flags, 'in_building') or dry(it, kind) then return nil end
+    local x, y, z = U.item_pos(it)
+    local place = x and tile(x, y, z)
+    if not place or why ~= 'own_dead' and place ~= 'indoors' then return nil end
+    return {it = it, kind = kind, x = x, y = y, z = z, place = place, why = why}
+end
+
+local function own_part(fn) local ok, v = pcall(function() return fn(reqscript('ai-bodies-own')) end) return ok and v or nil end
+
 -- One pass: rows to unmark, to mark and waiting (with their age in days), and the first sights renewed.
 local function pass(ctx, st, now)
     local out = {unmark = {}, mark = {}, wait = {}, left = {}, own = {}, left3 = {}}
@@ -336,19 +349,6 @@ local function pass(ctx, st, now)
     out.seen = seen
     return out
 end
-
--- (0.118) what else lies there and may smell, though it isn't ours to haul: the fort's own dead (not in a coffin, not dry),
--- and by reason the bodies indoors nobody marked (in a pile, out of reach, kept for the butcher...)
-local LEFT3 = {in_pile = true, unreachable = true, danger = true, for_butcher = true, forbidden = true, in_job = true}
-local function lying(it, kind, why)
-    if not BODY[kind] or not (why == 'own_dead' or LEFT3[why]) or flag(it.flags, 'in_building') or dry(it, kind) then return nil end
-    local x, y, z = U.item_pos(it)
-    local place = x and tile(x, y, z)
-    if not place or why ~= 'own_dead' and place ~= 'indoors' then return nil end
-    return {it = it, kind = kind, x = x, y = y, z = z, place = place, why = why}
-end
-
-local function own_part(fn) local ok, v = pcall(function() return fn(reqscript('ai-bodies-own')) end) return ok and v or nil end
 
 local function changed(a, b)
     for k, v in pairs(a) do if tonumber(b[k]) ~= v then return true end end

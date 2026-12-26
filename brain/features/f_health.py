@@ -245,6 +245,12 @@ def lost_why(r: dict) -> str | None:
     return ("" if r.get("bed") else "never in a bed, ") + what + job
 
 
+def carry_words(r: dict) -> str:
+    """(0.118) Three jobs to carry him and still not in a bed: let go again each time, or never taken?"""
+    n = _num(r.get("carries")) or 0
+    return "" if n < 3 else f", {n} jobs to carry him so far, " + ("each let go again" if r.get("carrier") else "none seen taken")
+
+
 def wounded_rule(s, ctx, proposals, notes) -> None:
     w = _sec(s, "wounded")
     if not w or not _on(ctx, "health_wounded_on"):
@@ -255,7 +261,7 @@ def wounded_rule(s, ctx, proposals, notes) -> None:
                                   f"{n} job(s) carry in, tend or water a bleeding, fallen or parched dwarf: before the fort's other work, the emptiest "
                                   "of blood first", 1))
     if _num(w.get("waiting")):
-        who = ", ".join(f"{r.get('name')} ({r.get('hours')} hours{', bleeding, ' + str(r.get('blood')) + '% of the blood left' if r.get('bleeding') else ''})"
+        who = ", ".join(f"{r.get('name')} ({r.get('hours')} hours{', bleeding, ' + str(r.get('blood')) + '% of the blood left' if r.get('bleeding') else ''}{carry_words(r)})"
                         for r in _l(w.get("list"))[:3] if isinstance(r, dict))
         notes.append(f"{w['waiting']} wounded out of a hospital bed: {who}"
                      + (f"; so far {w['n']} waited {w.get('mean_hours')} hours on average, {w.get('worst_hours')} at worst" if w.get("n") else ""))

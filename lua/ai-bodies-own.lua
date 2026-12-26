@@ -19,11 +19,8 @@ function burial_jobs()
         local j = link.item
         if j and df.job_type[j.job_type] == 'PlaceItemInTomb' then
             local okw, w = pcall(dfhack.job.getWorker, j)
-            pcall(function()
-                for _, r in ipairs(j.items) do
-                    if r.item then by[r.item.id] = {job = j, taken = not okw or w ~= nil} end
-                end
-            end)
+            local okb, id = pcall(function() return j.items[0].item.id end)
+            if okb and id then by[id] = {job = j, taken = not okw or w ~= nil} end
         end
         link = link.next
     end
