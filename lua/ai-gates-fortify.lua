@@ -195,8 +195,16 @@ function fort_side_check(groups, shut, outer, memo, starts)
     if n >= MAX_TILES then
         return 'the fort is too big for the AI to check that walls there would not cut it apart'
     end
-    -- the fort's side: from behind the first door, the gate shut
-    local side = explore(groups[1], shut)
+    -- the fort's side: from behind the first door, the gate shut. (0.118) From ONE tile behind it, the one that
+    -- reaches the most: flooded from all of them at once, two halves that meet only on the tile to be walled read as one
+    local side, side_n, met = {}, -1, {}
+    for _, p in ipairs(groups[1]) do
+        if not met[key(p.x, p.y, p.z)] then
+            local part, part_n = explore({p}, shut)
+            for k in pairs(part) do met[k] = true end
+            if part_n > side_n then side, side_n = part, part_n end
+        end
+    end
     for i = 2, #groups do
         local joined = false
         for _, p in ipairs(groups[i]) do
@@ -686,7 +694,18 @@ function citizens_beyond(e)
             end
         end
     end
-    local okf, fort = pcall(explore, seeds, on)
+    -- (0.118) one side of it: seeds in two halves that meet only on the opening are not one fort (the larger counts)
+    local okf, fort = pcall(function()
+        local best, best_n, met = nil, -1, {}
+        for _, p in ipairs(seeds) do
+            if not met[key(p.x, p.y, p.z)] then
+                local part, part_n = explore({p}, on)
+                for k in pairs(part) do met[k] = true end
+                if part_n > best_n then best, best_n = part, part_n end
+            end
+        end
+        return best
+    end)
     if not okf then fort = nil end
     local n = 0
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
