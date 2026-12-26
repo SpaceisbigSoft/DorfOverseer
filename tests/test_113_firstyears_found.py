@@ -71,7 +71,7 @@ def _():
     got = FY.run(ROOT, FIRST, days=300)
     assert not got["crashes"], got["crashes"]
     b = got["built"]
-    assert b["workshops"] < b["bedrooms"] < b["dining"] < 120, b
+    assert b["workshops"] < b["bedrooms"] < b["dining"] < 200, b      # (0.116: at the pace of the five played on 26 Dec 2026, whose halls stood on day 148 to 307)
     q = got["rows"]
     assert q["found/found_fort"]["went"] == 15 and q["depot/place_surface/depot"]["went"] < 180
     assert q["squad_make/make_squad"]["pop"] >= 10

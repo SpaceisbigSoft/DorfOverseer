@@ -457,16 +457,19 @@ def character_slot_filter(s: dict, proposals: list, notes: list) -> list:
     return [p for p in proposals if p not in held]
 
 
-def first_basics(s: dict, cfg: dict, memory) -> bool:
+def first_basics(s: dict, cfg: dict, memory, rooms_share: float | None = None) -> bool:
     """(0.116, out of piety_slot) A bed for everyone, the hall, the basic benches, food and drink over the lower lines, no crisis, no
-    slow game: a young fort may begin on what is its own."""
+    slow game: a young fort may begin on what is its own. `rooms_share`: bedrooms dug (their beds on the way) for that share will do."""
     if s.get("fps_low") or (memory is not None and _d(getattr(memory, "crisis", None)).get("why")):
         return False
     if {"stocks", "buildings", "dwarves"} & set(_d(s.get("_errors"))):
         return False
     citizens = max(1, int(_d(s.get("dwarves")).get("total") or 0))
     b = _d(s.get("buildings"))
-    if int(_d(b.get("other")).get("Bed") or 0) < citizens or not _d(b.get("zones")).get("DiningHall"):
+    zones, homes, need = _d(b.get("zones")), int(_d(b.get("other")).get("Bed") or 0), citizens
+    if rooms_share is not None:                 # (a room has its zone from the day its level is dug, weeks before the bed)
+        homes, need = max(homes, int(zones.get("Bedroom") or 0)), citizens * rooms_share
+    if homes < need or not zones.get("DiningHall"):
         return False
     shops = {**_d(b.get("workshops")), **_d(b.get("furnaces"))}
     if any(not shops.get(w) for w in BASIC_WORKSHOPS):

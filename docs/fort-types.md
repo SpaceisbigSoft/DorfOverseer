@@ -5,8 +5,7 @@ You allowed the rule "at least 45% of adults work" to change, as long as the typ
 
 ## What you would see (0.115)
 
-**All of this is modelled, not played.** Every fort played so far was a War-hold; the one new fort of 25 December had no type.
-We gave the same saved reports each type's sliders and rules and let the planner run on, in a rough copy of the game where
+**The later years are modelled, not played.** The first year of five types has been played: see below. We gave the same saved reports each type's sliders and rules and let the planner run on, in a rough copy of the game where
 every order works. It can't show fights, moods, refusals or walking. (`python tools/type_years.py`)
 
 | Type | Builds | Arms | Lives | Soldiers, year 3 (50 adults) | Year 6 (104 adults) |
@@ -20,7 +19,7 @@ every order works. It can't show fights, moods, refusals or walking. (`python to
 
 - **Year 6** began as an old War-hold whose type was changed: its soldiers went home by six a week, and its old halls stay.
 - **Which look alike:** in the first **spring** all of them, and they should: seven dwarves need the same benches and beds. From the
-  first summer on they part (0.116, below).
+  first summer on they part, a little (below).
 - **Later** no two are alike in more than one of the three columns. Nearest: Merchant city and Deep mine (guard and daily life),
   Hermit hold and Garden fort (guard).
 - **Nothing starved:** after the first two months the least was 4.9 meals and 10.8 drinks a head. (The real first year came down to
@@ -35,38 +34,85 @@ What broke, and is mended:
 
 A test (`tests/test_115_types_apart.py`) fails when two types come out nearly alike.
 
-## The first year (0.116)
+## The first year, really played (0.115, 26 Dec 2026)
 
-**Modelled, not played.** (`python tools/type_years.py --seasons`) Up to 0.115 all six dug the same levels until autumn. Now, once
-everybody has a bed and the hall, the benches, food and drink are there, the first level after them is the type's own. The empty
-spare tombs, which used to come there, wait until the hospital stands (112 days at most). The dead and the wounded still go first.
+Five types were played for a year from the same embark. The Hermit hold was still running, so it is not in here.
+(`python tools/type_played.py <run folders>`) No dwarf died in any of the five.
 
-| Type | Only this type has it at the end of summer | Before (0.115) |
-|---|---|---|
-| War-hold | the barracks, day 115; two war dogs, from day 87 | barracks day 187, no dogs |
-| Monastery | the temple, day 113; lavish meals | the same |
-| Merchant city | a second craftsdwarf's and a jeweller's, day 135; goods to sell: 44 made, 114 by the end of the year | 24 made all year |
-| Hermit hold | stores of nine rooms, not six, day 129; nothing made to sell | six rooms, day 135 |
-| Deep mine | a second mason's and a second smelter, day 135; the depot under the ground | the depot |
-| Garden fort | a farmer's and a loom, day 135; big fields, herds bred (milk from day 173) | farmer's and loom day 205, milk day 229 |
+**In short:** they looked different and lived a little differently. What each is *for* had hardly begun after a year. The War-hold came
+furthest: 8 of its 20 dwarves were soldiers, the others had 3 or 4 of about 16.
 
-Things a player could check that one of two types has and the other not, the nearest pair:
+| At the end of the year | Monastery | War-hold | Garden fort | Merchant city | Deep mine |
+|---|---|---|---|---|---|
+| Dwarves, unhappy ones | 17, 1 | 20, 0 | 16, 1 | 15, 0 | 16, 0 |
+| Soldiers | 4, not seen drilling | 8, drilling since autumn | 3, drilling since autumn | 3, drilling since autumn | 4, drilling since autumn |
+| Hall | church-like | cross-shaped | round | pillared | eight-sided |
+| Bedrooms, tiles across | 2 | 3 | 3 | 4 | 3, later 2 |
+| Beds | 23 | 19 | 20 | 24 | 22 |
+| Benches and furnaces | 10 | 15 | 13 | 12 | 15 |
+| Its own thing | shrine asked for on day 44, the first; a grand temple being dug | 11 stone-fall traps, a war dog and two in training; barracks asked for on day 327, still being dug | 124 tiles of fields (others 41 to 45), 6 pastures (others 1 or 2) | only its larger bedrooms | the depot under the ground, day 262; two forges |
+| Goods lying ready at most, bought from the caravan (worth) | 55, 943 | 83, 1,216 | 72, 610 | 107, 1,176 | 88, nothing (no depot yet) |
+| Drink a head, food a head | 12, 14 | 12, 19 | 13, 17 | 19, 25 | 16, 21 |
+| Fort's worth | 31,325 | 31,878 | 28,220 | 27,612 | 33,639 |
 
-| End of | 0.115 | 0.116 |
-|---|---|---|
-| spring | 0 | 0 |
-| summer | 2 | 5 (War-hold / Hermit hold) |
-| autumn, winter | 3 | 5 (the same two) |
+Season by season:
 
-- **Nothing they live on comes later**, for any type: benches and brewing day 45, a bed for each 61, hall 85, the gate's traps 21,
-  first guard 181, three guards 185, hospital 159 (Monastery 153, Hermit hold now 153). Drink and food never fell lower.
-- **What is later:** spare tombs (day 115 to 187; Hermit hold 181), and the first temple of a Merchant city (185 to 199) and a Garden
-  fort (185 to 235).
-- **Still the same in all six:** three soldiers at 13 adults, and the barracks of a War-hold stand empty until the first of them (day 181).
+| End of | What set them apart | Soldiers (same order) | Beds |
+|---|---|---|---|
+| spring | the Garden fort's fields and pastures; kinds of traps; the Monastery's shrine almost ready | 0, 0, 0, 1, 0 | 1, 0, 0, 0, 1 |
+| summer | the Monastery and the Deep mine had a hall, the others none; goods: Merchant city 102, Deep mine 0 | 1, 2, 2, 2, 2 | 8, 7, 7, 6, 7 |
+| autumn | the War-hold's soldiers and dogs | 3, 7, 3, 3, 4 | 15, 13, 10, 15, 10 |
+| winter | see the table above | 4, 8, 3, 3, 4 | 23, 19, 20, 24, 22 |
+
+- **Alike in all five:** a shrine, a forge and smelter, a well, one tame herd, messengers sent out, no guest taken in for good.
+- **The unhappy:** the Monastery had the most, 3 of 9 at the end of summer, though the AI gives it the most time off. The cause is not shown.
+- **The Merchant city was poorest,** and bought no more than the War-hold.
+
+### What the model had said, and what happened
+
+| | Model, up to now | Played | Model, mended |
+|---|---|---|---|
+| Hall stands, day | 85 | 148 to 307 | 155 to 199 |
+| A bed for each, day | 61 | 214 to 339 | 245 to 263 |
+| Hospital stands, day | 159 | 278 to 330 | 211 to 229 |
+| First guard, three guards, day | 181, 185 | 84 to 122, 193 to 217 | 111, 195 |
+| Least drink a head | 13.7 or more | 4.8 to 6.8 | 5.3 |
+| Least food a head | 9.1 to 23.8 | 7.2 to 10.5 | 8.5 to 21.4 |
+
+- **Why it was wrong:** its levels were half as large as real ones, everything in them stood after 12 days (really the beds come one by
+  one, over weeks), migrants came too few and too late, and dwarves drank three times too much. All of it is now set from the five.
+- **Still wrong:** the hospital comes too early, the Garden fort eats too well, the War-hold never gets its 7 soldiers, goods are too few.
+  The six dig at nearly the same pace; the played halls stood 159 days apart.
+
+## A type's own first level (0.116)
+
+Modelled, and checked against the five played years. Once the hall, the basic benches, food and drink are there, the first level after
+them is the type's own. The empty spare tombs, which used to come there, wait until the hospital stands (112 days at most). The dead and
+the wounded still go first.
+
+- **As first built, it would have come too late.** It also asked for a bed for each dwarf. In the played years migrants came faster than
+  beds: that was first true on day 253 to 339 in the four forts with such a level. By then three of the four had dug their tombs, and
+  the War-hold had long passed 20 dwarves, where the rule ends: **it would never have fired there.**
+- **Now** bedrooms dug for four dwarves in five will do (`type_first_rooms` 0.8); their beds are already on order.
+
+| Type | Its own level | Could begin (played year) | What was dug in the played year |
+|---|---|---|---|
+| War-hold | the barracks | day 178 | spare tombs on day 183; the barracks on day 327 |
+| Garden fort | a farmer's and a loom | day 180 | spare tombs on day 186; neither all year |
+| Deep mine | a second mason's and a second smelter | day 166 | spare tombs on day 70; neither all year |
+| Merchant city | a second craftsdwarf's and a jeweller's | day 253 | a hospital, then spare tombs on day 293; neither all year |
+| Hermit hold | stores of nine rooms | not known yet | - |
+| Monastery | its temple (a rule of its own) | - | a shrine on day 44 |
+
+- **Expect it from autumn on, not in summer:** on the mended model the levels stand on day 269 to 281 (Hermit hold 325).
+- **Nothing they live on comes later** on the model: benches, beds, hall, traps, guards and hospital stand on the same days as before.
+  In the game the barracks may hold up the next bedrooms by about two weeks (reckoned from their tiles).
+- Things a player could check that one of two types has and the other not, the nearest pair: summer 1 (0.115) and 2 now, autumn 2 and 3,
+  winter 2 and 6.
 - Your own sliders count, not the name: a slider at +100 or more (Outsiders: -100) does it. Switch: `type_first_on`.
 
-A test (`tests/test_116_types_first_year.py`) plays the six first years. It fails when two types have fewer than four such things apart,
-or when one of the days above comes later.
+A test (`tests/test_116_types_first_year.py`) plays the six first years. It fails when two types come out too much alike, when something
+they live on comes later, or when the model leaves the pace of the five played years.
 
 ## What each type gets
 
