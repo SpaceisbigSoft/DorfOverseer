@@ -81,20 +81,24 @@ def _vampire(tr, rule, final):
     rows = {r.get("id"): r for r in _l(tr.last.get("staged"))}
     # (0.115) the owner: walled in. DF walks through a locked door (game 3); apart in its walk map and behind no wall: shut in by chance
     walls = [_d(rows.get(i)).get("walled") for i in tr.staged if i not in tr.over]
-    door, what = False in walls, "a built wall" if walls and all(w is True for w in walls) else "doors"
+    walled, need = bool(walls) and all(w is True for w in walls) and tr.sealed_now(), SHUT_IN_DAYS * DAY
     if not final:
-        if not door and tr.sealed_now() and tr.shut_out >= SHUT_IN_DAYS * DAY:
-            return "pass", [f"the vampire is behind {what}, out of everybody's reach for {tr.shut_out / DAY:.1f} days so far"]
+        if walled and tr.walled >= need:
+            return "pass", [f"the vampire is behind a built wall, out of everybody's reach for {tr.walled / DAY:.1f} days so far"]
         return None
     if any(_d(rows.get(i)).get("reach") is None for i in tr.staged):
         return "void", ["where the vampire is could not be read at the deadline"]
     if tr.sealed_now():
-        if door:
+        if False in walls:
             return "fail", ["the vampire is apart from the others at the deadline, but behind no built wall: a door or a gate only"]
-        # (0.113) a door that happened to be shut at the last look is no cell: day by day the pass above asks three days
-        if tr.shut_out < SHUT_IN_DAYS * DAY:
-            return "fail", [f"the vampire is behind {what} at the deadline, but for {tr.shut_out / DAY:.1f} days only ({SHUT_IN_DAYS} wanted)"]
-        return "pass", [f"the vampire is behind {what}, out of everybody's reach"]
+        if not walled:
+            return "void", ["whether the vampire is behind a built wall could not be read at the deadline"]
+        # (0.115 review: the days behind the wall alone, no longer those behind a door before it)
+        if tr.walled < need:
+            if tr.walled + tr.wall_unread >= need:
+                return "void", [f"the vampire is behind a built wall at the deadline; for how long could not be read ({tr.walled / DAY:.1f} days seen)"]
+            return "fail", [f"the vampire is behind a built wall at the deadline, but for {tr.walled / DAY:.1f} days only ({SHUT_IN_DAYS} wanted)"]
+        return "pass", ["the vampire is behind a built wall, out of everybody's reach"]
     sent = any(_d(rows.get(i)).get("citizen") is False for i in tr.staged)
     return "fail", [f"the vampire still walks among the others after {tr.day():.0f} days"
                     + (" (a citizen no more: sent away, and he never left)" if sent else "")]

@@ -587,8 +587,10 @@ end
 -- (0.115) The refuge's bridge has two reasons to go up: all who hide are in, or a danger is close (ai-defence-works,
 -- NEAR_BRIDGE). The beast was kept FAR_MIN away until it was up, so with three of 47 still out it had neither. After PRESS
 -- ticks it is set down as near as the second asks, and again when it walks off or nearer than PRESS_MIN.
-PRESS_MIN = 7
-local function press_spot(run)
+-- (0.115 review) Never within OFF_MIN of one of the fort's own still on the way: then it waits (`waited`, at most WAIT_MAX),
+-- and that time is not the bridge's (scenario_scenes _bridge). near_ticks: how long the bridge had its reason.
+PRESS_MIN, WAIT_MAX = 7, 2400
+local function press_spot(run, folk)
     local SP, T, m, ig = reqscript('ai-spawn'), run.T, run.mouth, run.T.interior_group()
     local most = try(function() return reqscript('ai-defence-works').NEAR_BRIDGE end) or 12
     run.close = most
@@ -596,23 +598,29 @@ local function press_spot(run)
         for dx = -r, r do
             for dy = -r, r, math.abs(dx) == r and 1 or 2 * r do
                 local q = {x = m.x + dx, y = m.y + dy, z = m.z}
-                if SP.standable(q.x, q.y, q.z) and not in_box(run.box, q) and T.outside(q) == false and T.group(q) == ig then return q end
+                if SP.standable(q.x, q.y, q.z) and not in_box(run.box, q) and T.outside(q) == false and T.group(q) == ig and nearest(q, folk) >= OFF_MIN then return q end
             end
         end
     end
 end
-local function press(run, s, foe)
+local function press(run, s, foe, folk, dt)
     local d = dist(at(foe), run.mouth)
-    if s.pressed_at and d >= PRESS_MIN and d <= run.close and not in_box(run.box, at(foe)) then return true end
-    local q = press_spot(run)
-    if not q or not dfhack.units.teleport(foe, xyz2pos(q.x, q.y, q.z)) then return false end
+    if s.pressed_at and d >= PRESS_MIN and d <= run.close and not in_box(run.box, at(foe)) then
+        s.near_ticks = (s.near_ticks or 0) + dt
+        if nearest(at(foe), folk) >= OFF_MIN then return true end
+    end
+    local q = press_spot(run, folk)
+    if not q or not dfhack.units.teleport(foe, xyz2pos(q.x, q.y, q.z)) then
+        s.waited = math.min(WAIT_MAX, (s.waited or 0) + dt)
+        return false
+    end
     s.pressed_at, s.pressed = s.pressed_at or now(), (s.pressed or 0) + 1
     return true
 end
-local function keep_off(run, s, foe)
+local function keep_off(run, s, foe, dt)
     if try(function() return #foe.body.wounds > 0 end) then try(function() reqscript('full-heal').heal(foe, false) end) end
-    if s.inside_at and not s.up_at and now() - s.inside_at >= PRESS and press(run, s, foe) then return end
     local p, folk = at(foe), out_of(run.box)
+    if s.inside_at and not s.up_at and now() - s.inside_at >= PRESS and press(run, s, foe, folk, dt) then return end
     local near = nearest(p, folk)
     local strayed = s.inside_at and (run.T.outside(p) == true or try(run.T.gates().inside_fort, p) == false or not s.up and dist(p, run.mouth) < FAR_MIN)
     if near >= OFF_MIN and not strayed or run.sought and now() - run.sought < 100 then return end
@@ -687,13 +695,13 @@ function look_refuge(run, s)
         if w.in_use ~= true and not s.left_at then s.left_at = t end
         s.drink_end, s.meals_end = w.drink, w.meals
         fed(run, s)
-        if s.up_at and t - s.up_at >= KEEP or not s.up_at and t - s.inside_at >= UP_MAX then
+        if s.up_at and t - s.up_at >= KEEP or not s.up_at and t - s.inside_at >= UP_MAX + (s.waited or 0) then
             vanish(foe)
             s.gone_at, s.taken_off = t, true
             return
         end
     end
-    keep_off(run, s, foe)
+    keep_off(run, s, foe, dt)
 end
 
 local BEASTS = {'MINOTAUR', 'ETTIN', 'CYCLOPS', 'GIANT'}

@@ -101,8 +101,8 @@ local W = {t = 0, home = 1, reads = 0, tiles = {}, groups = {}}
 local e = setmetatable({}, {__index = _G})
 assert(load(src, 'ai-scenario-reach', 't', e))()
 local function k(x, y, z) return x .. ',' .. y .. ',' .. z end
-W.set = function(x1, x2, z, shape, wet, group, occ)
-    for x = x1, x2 do for y = 1, 5 do W.tiles[k(x, y, z)] = {shape = shape, wet = wet, occ = occ}; W.groups[k(x, y, z)] = group end end
+W.set = function(x1, x2, z, shape, wet, group, occ, shut)
+    for x = x1, x2 do for y = 1, 5 do W.tiles[k(x, y, z)] = {shape = shape, wet = wet, occ = occ, shut = shut}; W.groups[k(x, y, z)] = group end end
 end
 e.GAME.now = function() return W.t end
 e.GAME.tile = function(x, y, z) W.reads = W.reads + 1; if W.blind == k(x, y, z) then return nil end return W.tiles[k(x, y, z)] or {shape = 'WALL', wet = false} end
@@ -130,7 +130,7 @@ def _():
     w.home = 7
     assert w.reach(20, 3, 9) is True, "the shore's area has become the fort's: it can walk in"
     w = lake()
-    w.set(30, 30, 10, "EMPTY", True, 0, "Dynamic")       # (a shut floodgate ends the water as it ends a walk)
+    w.set(30, 30, 10, "EMPTY", True, 0, "Dynamic", True)       # (a shut floodgate ends the water as it ends a walk)
     w.home = 7
     assert w.reach(20, 3, 9) is False
     w = lake()                                           # up a shaft of open air into the fort: a flier's way alone

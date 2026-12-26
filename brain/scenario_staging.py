@@ -58,8 +58,17 @@ class Check:
         return ("refused" if r.get("rejected") and not r.get("unmarked") else "unknown"), words(r)
 
     def ask_sites(self, kind: str) -> tuple[str, str]:
-        """Every place for a refuge or a line, one an asking."""
+        """Every place for a refuge or a line, one an asking. Its answer holds for every scene that needs one: asked again, the
+        game would begin the whole search anew."""
         got = self.sites.setdefault(kind, {"no": {}})
+        if "said" not in got:
+            said = self.look_for(kind, got)
+            if said[0] not in ("can", "never"):
+                return said
+            got["said"] = said
+        return got["said"]
+
+    def look_for(self, kind: str, got: dict) -> tuple[str, str]:
         if "all" not in got:
             r = self.slot.ask("sites", args={"what": kind}, dry=True)
             if r.get("ok") is not True:
@@ -75,6 +84,8 @@ class Check:
             r = self.slot.ask("sites", args={"what": kind, "at": at}, dry=True)
             if r.get("ok") is not True:
                 return "looking", words(r)
+            if r.get("stands"):                      # (built while it was asked)
+                return "can", "one stands already"
             return self.row_says(kind, at, rows(r, "rows"))
         if not got["no"]:
             return "never", "the fort has no gated way in from the surface"

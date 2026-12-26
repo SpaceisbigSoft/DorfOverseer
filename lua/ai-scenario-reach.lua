@@ -6,8 +6,9 @@
 --
 --   reach(id, pos, home, air)  true: it can land on the fort's own area; false: every shore was seen and none is; nil, why:
 --                              not known (more than MOST tiles, a tile that can't be read, no shore and no water at all)
--- A shut door, a floodgate and a wall end the flood, as they end a walk area. The flood is kept for KEEP ticks while the
--- beast stays in it; the shores' areas are asked for anew each time (a gate that opens joins them at once).
+-- A shut door, a shut floodgate and a wall end the flood, as they end a walk area; one open under water does not (it has no
+-- walk area either: its own flag is read). The flood is kept for KEEP ticks while the beast stays in it. The shores' areas and
+-- the buildings met are read anew each time: one of them changed, and it is flooded again at once.
 --@ module = true
 
 MOST, KEEP = 30000, 1200
@@ -20,20 +21,33 @@ SEEN = SEEN or {}
 GAME = {}
 function GAME.now() return df.global.cur_year * 403200 + df.global.cur_year_tick end
 function GAME.group(x, y, z) return dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) end
--- {shape, wet, occ} or nil: not read (off the map: false)
+-- a door, hatch, floodgate, grate: shut? One without such a flag: true. nil: not read
+function GAME.shut(x, y, z)
+    local b = dfhack.buildings.findAtTile(xyz2pos(x, y, z))
+    if not b then return nil end
+    for _, k in ipairs({'door_flags', 'gate_flags'}) do
+        local ok, v = pcall(function() return b[k].closed end)
+        if ok and v ~= nil then return v end
+    end
+    return true
+end
+-- {shape, wet, occ, shut (of a Dynamic one)} or nil: not read (off the map: false)
 function GAME.tile(x, y, z)
     if not dfhack.maps.isValidTilePos(x, y, z) then return false end
     local tt = dfhack.maps.getTileType(x, y, z)
     local des, occ = dfhack.maps.getTileFlags(x, y, z)
     if not tt or not des then return nil end
-    return {shape = df.tiletype_shape[df.tiletype.attrs[tt].shape], wet = des.flow_size > 0, occ = df.tile_building_occ[occ.building]}
+    local kind = df.tile_building_occ[occ.building]
+    local shut
+    if kind == 'Dynamic' then shut = GAME.shut(x, y, z) end
+    return {shape = df.tiletype_shape[df.tiletype.attrs[tt].shape], wet = des.flow_size > 0, occ = kind, shut = shut}
 end
 
 local function key(x, y, z) return x .. ',' .. y .. ',' .. z end
 
--- {inside = {[key]}, shores = {[walk area] = {x, y, z}}, whole, wet}
+-- {inside = {[key]}, shores = {[walk area] = {x, y, z}}, built = {{x, y, z, occ, shut}}, whole, wet}
 function flood(pos, air)
-    local out = {inside = {}, shores = {}, whole = true, wet = false}
+    local out = {inside = {}, met = {}, shores = {}, built = {}, whole = true, wet = false}
     local q, head = {{pos.x, pos.y, pos.z}}, 1
     out.inside[key(pos.x, pos.y, pos.z)] = true
     local function step(x, y, z)
@@ -47,7 +61,12 @@ function flood(pos, air)
         end
         local t = GAME.tile(x, y, z)
         if t == nil then out.whole = false return end
-        if t == false or t.shape == 'WALL' or BLOCKS[t.occ] or not (t.wet or air) then return end
+        if t == false or t.shape == 'WALL' then return end
+        if t.occ and t.occ ~= 'None' then
+            if not out.met[k] then out.met[k] = true; table.insert(out.built, {x = x, y = y, z = z, occ = t.occ, shut = t.shut}) end
+            if t.occ == 'Dynamic' and t.shut == nil then out.whole = false return end
+        end
+        if BLOCKS[t.occ] and not (t.occ == 'Dynamic' and t.shut == false) or not (t.wet or air) then return end
         out.inside[k] = true
         q[#q + 1] = {x, y, z}
     end
@@ -69,9 +88,19 @@ function flood(pos, air)
     return out
 end
 
+-- a shore's area is another or none, a building beside the water was opened, shut, built or taken away
+local function changed(r)
+    for g, p in pairs(r.shores) do if GAME.group(p.x, p.y, p.z) ~= g then return true end end
+    for _, b in ipairs(r.built) do
+        local t = GAME.tile(b.x, b.y, b.z)
+        if not t or t.occ ~= b.occ or t.shut ~= b.shut or GAME.group(b.x, b.y, b.z) ~= 0 then return true end
+    end
+    return false
+end
+
 function reach(id, pos, home, air)
     local now, r = GAME.now(), SEEN[id]
-    if not r or now < r.at or now - r.at > KEEP or not r.inside[key(pos.x, pos.y, pos.z)] then
+    if not r or now < r.at or now - r.at > KEEP or not r.inside[key(pos.x, pos.y, pos.z)] or changed(r) then
         r = flood(pos, air)
         r.at = now
         SEEN = {[id] = r}                    -- (one beast at a time: a lake's tiles are many)

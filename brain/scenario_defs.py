@@ -171,7 +171,8 @@ class Track:
         self.way_open: dict[int, int] = {}
         self.shut_with_out = False
         self.about = self.shut_out = 0         # ticks a staged danger was seen loose on the map; of them, with no way in
-        self._loose = self._out = False
+        self.walled = self.wall_unread = 0     # (0.115) of the last ticks shut out, those behind a built wall, and those of which that is not known
+        self._loose = self._out = self._wall = False
         self.stay: dict[int, list] = {}        # staged beast -> what ai-beast-stay noted: its goals, flags, each setting back
         self.max_gap = 0
         self.moons = 0                         # full moons gone by since the staging
@@ -324,7 +325,16 @@ class Track:
             self.about += ticks
             if out and self._out:
                 self.shut_out += ticks
-        self._loose, self._out = bool(live), out
+        # (seen with a door only, or in reach: the wall's time begins anew)
+        said = [r.get("walled") for r in live]
+        wall = False if False in said or any(r.get("reach") is True for r in live) else True if out and all(w is True for w in said) else None
+        if wall is False:
+            self.walled = self.wall_unread = 0
+        elif wall and self._wall:
+            self.walled += ticks
+        elif self._wall is not False:                    # (from an unread look, or to one)
+            self.wall_unread += ticks
+        self._loose, self._out, self._wall = bool(live), out, wall
         for r in rows:
             st = r.get("stay") if isinstance(r.get("stay"), dict) else {}
             told = self.stay.setdefault(r.get("id"), []) if st else []

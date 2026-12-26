@@ -152,13 +152,13 @@ def _():
         assert got[0] == want, got
 
 
-@test("vampire: a door shut at the last look only is no pass; three days behind it is")
+@test("vampire: a wall shut at the last look only is no pass; three days behind it is")
 def _():
     from test_106_scenario import track
     for days, want in ((0.2, "fail"), (3.5, "pass")):
         tr, b = track("vampire")
-        tr.last = {**b, "staged": [{"id": i, "reach": False, "found": True, "dead": False, "citizen": True} for i in tr.staged]}
-        tr.now, tr.shut_out = tr.start + 20 * DAY, days * DAY
+        tr.last = {**b, "staged": [{"id": i, "reach": False, "found": True, "dead": False, "citizen": True, "walled": True} for i in tr.staged]}
+        tr.now, tr.walled = tr.start + 20 * DAY, days * DAY
         got = SD.KINDS["vampire"](tr, tr.rule, True)
         assert got[0] == want, got
 
