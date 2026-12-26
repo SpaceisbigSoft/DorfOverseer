@@ -403,7 +403,9 @@ def _recreation_rule(s: dict, cfg: dict, worst: list, proposals: list | None, me
         if wide and not fighting:
             cap = max(cap, min(30, citizens // 5))      # (0.105.51) a fifth of the fort at most
         if small:
-            cap = max(1, min(cap, citizens // 4) - friends)      # (0.118) a quarter with the friends' places, not beside them
+            from planner_friends import friends_on, wanted
+            kept = friends if not friends_on(cfg, "friends_table_on") or wanted(s, cfg) else 0      # (0.118b) planner_friends.table takes them out again
+            cap = max(1, min(cap, citizens // 4) - kept)      # (0.118) a quarter with the friends' places, not beside them
         action = {"type": "recreation", "max": cap,
                   "days": cfg["recreation_days"]}
         if wide:

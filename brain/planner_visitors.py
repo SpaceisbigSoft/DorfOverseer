@@ -186,7 +186,7 @@ def _petition_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     # the switch off: the orders are never touched, but for the AI's own
     # accepts, put back to ask (DF would go on taking visitors in by them)
     want = (_code.cap_kinds(petition_orders_wanted(s, cfg), s, memory, cfg) if welcome
-            else {k: 0 for k, v in _d(po.get("set")).items() if _code.accepts(v, memory, cfg) and k in PETITION_KINDS})
+            else {k: 0 for k, v in _d(po.get("set")).items() if (v != _code.ASK if _code.on(cfg) else v == 1) and k in PETITION_KINDS})
     orders = _code.read(orders, memory, cfg)            # (0.118) in the AI's words from here: 1 accept, 0 ask
     # (r10 v12) DF's orders take a whole kind: while a vampire's petition of a
     # kind waits, that kind stays at ask (0) until it has been declined
@@ -212,7 +212,10 @@ def _petition_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
         return
     if _petition_danger(s, cfg):
         notes.append("threats can reach the dwarves: DF's petition standing orders are set once they are gone")
-        return
+        # (0.118b) but for "ask": accepting lets strangers in now, and a were or a vampire among the guests is such a threat
+        change = {k: v for k, v in change.items() if v == 0 and _code.on(cfg)}
+        if not change:
+            return
     what = ", ".join(f"{'accept' if v else 'ask about'} {k.replace('_', ' ')}" for k, v in change.items())
     act = {"type": "petition_orders", "orders": {k: _code.raw(v, memory, cfg) for k, v in change.items()}}
     if _code.on(cfg):

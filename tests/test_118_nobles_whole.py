@@ -227,7 +227,7 @@ def _():
 def _():
     s = {"date": {"year": 251, "tick": 0}, "missions": {}, "world": {}}
     rows = [{"id": 909, "owner_civ": 276, "relation": "Peace", "type": "Town", "dist": 20}]
-    book = types.SimpleNamespace(ext={}, world_seen={"contacts": {"sites": {"909": {"c": 276, "st": "made", "t": 5}}}})
+    book = types.SimpleNamespace(ext={}, world_seen={"contacts": {"sites": {"909": {"c": 276, "st": "made", "t": 250 * 403200}}}})
     ask = lambda m: PP.errand(s, m, dict(CFG, **PP.CONFIG), rows, lambda g: set(), False, {})["goal"]      # noqa: E731
     assert ask(book) == "improve_trade"
     assert ask(types.SimpleNamespace(ext={}, world_seen={})) == "open_trade"

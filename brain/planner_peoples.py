@@ -167,10 +167,14 @@ def errand(s: dict, memory, cfg, rows: list, refused, peace_ok: bool, traders: d
     # (0.118) "Make contact" is DF's own row for OpenTrade: a people met trades already (open_trade, the Hermit hold of 26 Dec: all four
     # runs "already trading"). Such a people is asked for more at once, not first for what it gave
     from planner_contact import contact_book
-    met = {str(_d(e).get("c")): e.get("t") for e in contact_book(memory)["sites"].values() if _d(e).get("st") == "made" and _d(e).get("c") is not None}
+    met = [(str(_d(e).get("c")), e.get("t")) for e in contact_book(memory)["sites"].values() if _d(e).get("st") == "made" and _d(e).get("c") is not None]
     now, again = abs_tick(s), int(opt(cfg, "peoples_again_days")) * TICKS_PER_DAY
-    # (what DF said two askings ago is no news any more: a trade may have ended since)
-    said = {k: t for k, t in _d(_peek(memory).get("trading")).items() if _int(t) is not None and 0 <= now - t < 2 * again}
+
+    # (what DF said two askings ago is no news any more: a trade may have ended since. (0.118b) A meeting neither: a people met
+    # once was never asked to trade again, and "ask for more" is refused for good where the trade has ended)
+    def lately(rows):
+        return {k: t for k, t in rows if _int(t) is not None and 0 <= now - t < 2 * again}
+    met, said = lately(met), lately(_d(_peek(memory).get("trading")).items())
     traders = {**met, **said, **traders}
     sent = _d(_peek(memory).get("sent"))
     names = {_d(c).get("id"): _d(c).get("name") for c in _l(_d(s.get("world")).get("civs"))}

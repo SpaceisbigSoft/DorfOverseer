@@ -12,8 +12,8 @@ Game 7 (26 Dec 2026), the Monastery, open to all:
 So 1 is ask (ASK). "Accept" is 2 or 0: 2 is tried first, and what DF then does is read from its own agreements (section
 petitions, `answered`: lua/ai-guests.lua) and from the residents:
 
-  taken      an agreement of that kind asked for since, never seen waiting, with DF's "not approved" flag gone; or
-             a resident more than when the number was set: this is it, for good;
+  taken      an agreement of that kind asked for since, never seen waiting, with DF's "not approved" flag gone: this is
+             it, for good. Only a resident more than when the number was set: it stands, till DF refuses with it;
   refused    the same with the flag still on; or a petition asked for since that waits all the same (two days on): not it,
              the other number next; both: back to ask for a year;
   nothing    taverns_petitions_days of neither: a silent "reject" looks like that, so the other number has its turn.
@@ -87,6 +87,8 @@ def cap_kinds(want: dict, s: dict, memory, cfg) -> dict:
     """Accepting now really takes them in, all of a kind, unseen: only where strangers are welcome."""
     if not on(cfg) or not any(want.values()):
         return want
+    if _yes(memory) is None:                      # (0.118b) no number accepts: asked for each cycle, it changed nothing
+        return {k: 0 for k in want}
     from planner_openfort import _marked, _on
     from planner_petitions import open_fort
     o = _int(_d(_d(s.get("settings")).get("traits")).get("outsiders")) or 0
@@ -166,7 +168,7 @@ def note(s: dict, memory, cfg) -> str | None:
             continue
         took, refused = took or e.get("ok") is True, refused or e.get("ok") is False
     n, was = _residents(s), _int(b.get("n"))
-    if took or not refused and n is not None and was is not None and n > was:
+    if took:
         b["proof"] = "taken"
         return f"DF's petition orders: {yes} accepts (a guest was made a resident by it)"
     # (its age is in whole days, rounded down; two days' grace for DF and for an old report)
@@ -177,6 +179,12 @@ def note(s: dict, memory, cfg) -> str | None:
         _turn(b, now, why, True)
         nxt = f"{b['yes']} is tried next" if b.get("yes") is not None else "every kind is asked about for a year"
         return f"DF's petition orders: {yes} {why}; {nxt}"
+    if b.get("proof") == "more residents":
+        return None
+    if n is not None and was is not None and n > was and any(told(k) is not None for k in orders if k != "citizenship"):
+        # (0.118b) you may have let one in on DF's screen: it stands till DF is seen to refuse with this number
+        b["proof"] = "more residents"
+        return f"DF's petition orders: {yes} seems to accept (there is a resident more)"
     if now - since >= int(cfg["taverns_petitions_days"]) * TICKS_PER_DAY:
         _turn(b, now, "", False)
         if b["yes"] != yes:

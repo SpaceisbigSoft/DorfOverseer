@@ -610,11 +610,12 @@ function shelter_for_keep_in(force)
         local t = type(last) == 'table' and tonumber(last.tick) or nil
         local okn, now = pcall(U.abs_tick)
         local okb, blocks = pcall(function() return #dfhack.burrows.listBlocks(b) end)
-        if t and okn and now and now >= t and now - t < SHELTER_REDRAW_TICKS and okb and blocks > 0
-                and tonumber(last.tiles) then
-            if tonumber(last.dry) and now >= last.dry and now - last.dry < SHELTER_REDRAW_TICKS then
-                return {tiles = tonumber(last.tiles), no_water = true, redrawn = false}
-            end
+        local known = t and okn and now and okb and blocks > 0 and tonumber(last.tiles)
+        -- (0.118b) whatever the drawing's own age: its stamp stays old, and the whole fort was drawn at every call
+        if known and tonumber(last.dry) and now >= last.dry and now - last.dry < SHELTER_REDRAW_TICKS then
+            return {tiles = tonumber(last.tiles), no_water = true, redrawn = false}
+        end
+        if known and now >= t and now - t < SHELTER_REDRAW_TICKS then
             return {tiles = tonumber(last.tiles), no_water = last.no_water or nil,
                     drink_short = last.drink_short or nil, redrawn = false}
         end
