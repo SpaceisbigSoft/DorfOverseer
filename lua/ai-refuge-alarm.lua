@@ -10,7 +10,8 @@
 --   step(t, piles)    each look of ai-store-watch (50 ticks), before it reads the loads. piles {{id, name, b}}
 --       the alarm goes up: every link into a refuge pile written down and taken off, its empty barrels asked for no more, and
 --           each load on its way there that nobody has in his hands yet is cancelled (one carried already comes in).
---           The links stay on while they can't be written down: tried again at each look (`d.again`)
+--           The links stay on while they can't be written down: tried again at each look (`d.again`), the loads DF sent
+--           for them meanwhile cancelled too
 --       the alarm is down for HOLD ticks without a break: the links put back, from those piles that still stand.
 --       The alarm can't be read: nothing is done.
 --   may_link()        false from the alarm on until the links went back: nothing is linked anew meanwhile
@@ -45,13 +46,14 @@ function GAME.from(b)
     end
     return out
 end
--- the hauls to this pile that nobody has in his hands
+-- the hauls to this pile, or into a barrel on it, that nobody has in his hands
+local HAULS = {StoreItemInStockpile = true, StoreItemInBarrel = true}
 function GAME.loads(b)
     local out, link = {}, df.global.world.jobs.list.next
     while link do
         local j = link.item
         link = link.next
-        if j and df.job_type[j.job_type] == 'StoreItemInStockpile' and j.pos.z == b.z and j.pos.x >= b.x1 and j.pos.x <= b.x2
+        if j and HAULS[df.job_type[j.job_type]] and j.pos.z == b.z and j.pos.x >= b.x1 and j.pos.x <= b.x2
                 and j.pos.y >= b.y1 and j.pos.y <= b.y2 then
             local held = false
             for _, r in ipairs(j.items) do held = held or r.item ~= nil and dfhack.items.getHolderUnit(r.item) ~= nil end
@@ -78,7 +80,7 @@ function alarm()
 end
 
 local function rises(d, t, piles)
-    local links, loads, first = 0, 0, not d.again
+    local links, loads = 0, 0
     d.again = nil
     for _, P in ipairs(piles) do
         if P.name:find('^AI refuge ') then
@@ -92,7 +94,7 @@ local function rises(d, t, piles)
                     links = links + #from
                 else d.down[k], d.again = nil, true end
             end
-            local jobs, n = first and GAME.loads(P.b) or {}, 0
+            local jobs, n = GAME.loads(P.b), 0
             for _, j in ipairs(jobs) do if GAME.cancel(j) then n = n + 1 end end
             if n > 0 then d.off[k], loads = (d.off[k] or 0) + n, loads + n end
         end

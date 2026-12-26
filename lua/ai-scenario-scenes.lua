@@ -503,7 +503,8 @@ local function note_bridges(s, kind, T, after)
         box, sent, inside, hiders = box or w.box, sent or w.in_use, inside or w.inside, hiders or w.hiders
     end
     local t = now()
-    s.up, s.inside, s.hiders = up, inside, hiders
+    s.up = up
+    if not s.gone_at then s.inside, s.hiders = inside, hiders end      -- (0.116: the danger gone, they may leave: no word on the refuge)
     if sent and not s.sent_at then s.sent_at = t end
     if up and after and not s.up_at then s.up_at = t end
     if s.gone_at and not up and not s.down_at then s.down_at = t end

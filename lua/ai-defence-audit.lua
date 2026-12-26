@@ -175,7 +175,7 @@ FILL_LOADS = 6                 -- loads on their way to one pile at most
 FILL_KEEP = 2                  -- the fort's other piles keep so many units a citizen
 FILL_TRUST = 12                -- so many loads ordered and nothing come: the game drops them
 FILL_REST = 14 * 1200          -- ...ordered again after this
-FILL_AGAIN = 1200              -- (0.116) ...or after this, where the pile can't be linked instead: the fort would not keep its share
+FILL_AGAIN = 1200              -- (0.116) ...or after this, where no link does it instead (the fort would not keep its share, no pile to link, a cell's)
 FILL_FEEDS = 4                 -- (0.115) until then the pile is linked to so many of the fort's own that hold most of it
 
 FILL = {}                      -- (what the tests replace)
@@ -400,7 +400,10 @@ function hand_out(rows, ways)
             if u and dfhack.job.addWorker(j, u) then
                 local way = HANDS.way(ways, tried)
                 tried[way] = (tried[way] or 0) + 1
-                local ok = pcall(HANDS.send, j, u, it, way)             -- (not sent: given as in 0.115, and told apart)
+                local ok = pcall(HANDS.send, j, u, it, way)
+                for _, k in ipairs(HANDS.WAYS) do                       -- (that way can't be set: the other. None: given as in 0.115, and told apart)
+                    if not ok and k ~= way and pcall(HANDS.send, j, u, it, k) then way, ok = k, true end
+                end
                 out[r.id], n = {id = u.id, name = U.name_of(u, dfhack.df2utf), way = ok and way or 'bare'}, n + 1
             end
         end
@@ -497,8 +500,7 @@ function fill(w, rows, dry, class)
             local free = FILL.free(b, h.tiles)
             if not rec.hands then rec.gave, rec.ordered = nil, 0 end        -- (given up by 0.114, when nobody was given a load)
             -- (0.116: the meals of the seventh game: twelve in vain, no link either, one barrel holds 59: nine days without any way at all)
-            local rest = rec.alone and FILL_AGAIN or FILL_REST
-            if rec.gave and not rec.linked and (now < rec.gave or now - rec.gave >= rest) then rec.gave, rec.ordered, rec.alone = nil, 0, nil end
+            if rec.gave and not rec.linked and (now < rec.gave or now - rec.gave >= FILL_AGAIN) then rec.gave, rec.ordered = nil, 0 end
             local keep = r.keep or FILL_KEEP
             if rec.linked and not dry then                              -- (0.115: the fort drank its own meanwhile: loads by hand again)
                 local _, all, _, tops = FILL.sources(r.kind, home)
@@ -513,8 +515,7 @@ function fill(w, rows, dry, class)
                 if not rec.linked and not dry and not r.bare and (not RA or RA.may_link()) then       -- (looked at again each time: enough may lie there later)
                     local _, all, _, tops = FILL.sources(r.kind, home)
                     local ok, n = true, 0
-                    rec.alone = not FILL.leaves(all, tops, #free, keep, h.lie) or nil
-                    if not rec.alone then ok, n = pcall(FILL.open, b, r.kind) end
+                    if FILL.leaves(all, tops, #free, keep, h.lie) then ok, n = pcall(FILL.open, b, r.kind) end
                     if ok and n > 0 then rec.linked, rec.feeds = now, n end
                 end
                 no(('%d loads were ordered and none came: the game dropped them%s'):format(rec.vain or rec.ordered,

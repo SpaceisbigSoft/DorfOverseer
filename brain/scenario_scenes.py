@@ -234,7 +234,8 @@ def _bridge(tr, rule, final, s):
         late = (min(gone, tr.now) if is_int(gone) else tr.now) - due
         if late > rule["up_days"] * DAY or final:
             most = s.get("in_most") or 0
-            if refuge and most and most >= rule["in_share"] * (s.get("in_most_of") or 0) and (s.get("inside") or 0) < most / 2:
+            if refuge and most and most >= rule["in_share"] * (s.get("in_most_of") or 0) \
+                    and is_int(s.get("inside")) and s["inside"] < most / 2:       # (unread: nobody is said to have left)
                 # (0.116) not the scene's doing, whatever else was wanting: they were in, and the AI's own shelter let them out
                 why = "the AI drew its shelter over " + f"{s.get('wide')} tiles {_on(tr, s['wide_at'])}" if is_int(s.get("wide_at")) \
                     else f"the refuge was the shelter no more {_on(tr, s['left_at'])}" if is_int(s.get("left_at")) else "why is not known"
