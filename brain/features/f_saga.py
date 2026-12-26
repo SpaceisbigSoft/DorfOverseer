@@ -46,6 +46,11 @@ def _mark(r: dict) -> str:
     return f"{zlib.crc32(told.encode()):08x}"
 
 
+def _worth() -> bool:
+    from planner_core import PLANNER_CONFIG as cfg
+    return cfg.get("saga_worth_on") is True
+
+
 def tell(memory, s: dict, rows: list) -> None:
     """The saga's rows into the save's chronicle, each once. What was told is kept in
     the same save as the chronicle, not in the saga's files: a crash between the two,
@@ -58,6 +63,9 @@ def tell(memory, s: dict, rows: list) -> None:
     if not isinstance(mine.get("from"), int) or mine["from"] > now:
         mine.update({"from": now, "told": []})       # from here on: the past before the first look is in the file only
     # an event can come a season's turn late; the window goes back from now, never before the start
+    if _worth():
+        import saga_tales
+        rows = saga_tales.without_moons(rows)            # (0.118) one cursed dwarf's every moon was the fort's story, three lines of four
     near = [r for r in rows if max(mine["from"] - 1200, now - WINDOW) <= r["t"] <= now + 1200]
     told = [m for m in mine.get("told") or [] if isinstance(m, str)]
     had = set(told)
@@ -74,6 +82,11 @@ def tell(memory, s: dict, rows: list) -> None:
     mine["told"] = [m for m in told if m in keep][-MARKS_MAX:]
 
 
+def _short(text: str, n: int) -> str:
+    from character import whole
+    return whole(text, n)
+
+
 def for_camera(memory, s: dict, rows: list) -> None:
     """(0.110, 4.7) What the camera is told of the saga: the living cast, a line each,
     and the names of the fort's works by their levels' ids. Kept with the memory."""
@@ -82,14 +95,18 @@ def for_camera(memory, s: dict, rows: list) -> None:
     cast = {}
     for h in saga.heroes(rows, 24):
         if h["alive"] and isinstance(h.get("unit"), int) and len(cast) < 12:
-            cast[str(h["unit"])] = h["deeds"][-1][:70]
+            # (0.118) an office is no deed: the camera says it from the game ("became chief medical dwarf (250), the chief
+            # medical dwarf"), and one who lost it was shown as its holder
+            deeds = [d for d in h["deeds"] if not d.startswith("became ") or " legendary " in d]
+            if deeds:
+                cast[str(h["unit"])] = _short(deeds[-1], 70)
     mine["cast"] = cast
     lm = s.get("landmarks")
     works = {}
     for e in (lm.get("list") if isinstance(lm, dict) else None) or []:
         if isinstance(e, dict) and e.get("name"):
             for i in e.get("project_ids") or []:
-                works[str(i)] = str(e["name"])[:60]
+                works[str(i)] = _short(str(e["name"]), 60)
     mine["works"] = dict(list(works.items())[-10:])
 
 

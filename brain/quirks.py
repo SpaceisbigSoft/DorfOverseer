@@ -245,7 +245,7 @@ def update(history: dict, traits: dict, stocks: dict | None, date: dict,
             break
         if any(c in held for c in qs[qid].get("clashes", [])):
             continue                       # waits until the other one is gone
-        why = ", ".join(texts)
+        why = ", ".join(dict.fromkeys(texts))
         name = late_years.own_name(qs[qid], history.get("seed")) if qs[qid].get("names") else None
         if goes_on:
             out = character.room_for(history, held, why, limits["max"], year, now, lambda x: _d(qs.get(x)).get("rules"))

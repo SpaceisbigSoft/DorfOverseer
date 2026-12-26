@@ -655,6 +655,8 @@ class Saga:
 
     # --- deaths ---
     def death(self, ev: dict, t: int) -> None:
+        if self.tales and str(ev.get("cause") or "").upper() == "VANISH":
+            return                                        # (0.118) taken off the map (a scene tidied away): nobody died
         great = bool(ev.get("great")) or bool(GREAT & set(map(str, _l(ev.get("kinds")))))
         if ev.get("animal") and not great and not any(        # an animal is a story only if it had killed one of ours
                 r["kind"] == "death" and _int(ev.get("unit_id")) and person(r, "killer").get("unit") == ev["unit_id"]
@@ -688,6 +690,9 @@ class Saga:
                                  state=mood if mood in ("enraged", "berserk", "raving") else None)
         tags = (["great"] if great else []) + (["own_hand"] if by_ours and ours else [])
         kw, dw = were((killer or {}).get("role") or ""), were(dead["role"])
+        if self.tales and enemy and not dw:
+            import saga_known                             # (0.118) a were-creature killed in its other shape was "the human child"
+            dw = saga_known.as_beast(self.rows, dead, t)
         creature = dw or kw
         if creature:
             tags.append("curse")
@@ -826,7 +831,8 @@ class Saga:
     @staticmethod
     def _were_name(rest: str) -> tuple:
         """'Axeman Pena Tolspibsa' -> ('Pena Tolspibsa', 'axeman'): the job stands before the name."""
-        w = rest.split()
+        import saga_known
+        w = saga_known.without_rank(rest).split()
         jobs = []
         while len(w) > 2 and re.search(r"(man|dwarf|ler|or|er|child|baby)$", w[0], re.I):
             jobs.append(w.pop(0).lower())
@@ -1050,8 +1056,8 @@ def _files(journal: Path) -> list[Path]:
 
 
 WANTED = ('"kind": "event"', '"kind": "mood"', '"kind": "season"', '"kind": "siege"', '"kind": "culture"', '"kind": "thirst_death"',
-          '"kind": "ruler"', '"kind": "mission"', '"kind": "heir"')
-LINE_KINDS = {"event", "mood", "season", "siege", "culture", "thirst_death", "ruler", "mission", "heir"}
+          '"kind": "ruler"', '"kind": "mission"', '"kind": "heir"', '"kind": "weres"')
+LINE_KINDS = {"event", "mood", "season", "siege", "culture", "thirst_death", "ruler", "mission", "heir", "weres"}
 
 
 def new_lines(journal: Path, st: dict):
