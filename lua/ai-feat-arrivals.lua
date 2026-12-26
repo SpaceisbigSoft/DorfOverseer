@@ -705,8 +705,8 @@ local function act_set(a)
     if a.invaders ~= nil and type(a.invaders) ~= 'boolean' then
         return {ok = false, rejected = true, error = 'invaders must be true or false'}
     end
-    if a.birds ~= nil and a.birds ~= 'on' and a.birds ~= 'attack' and a.birds ~= 'off' then
-        return {ok = false, rejected = true, error = "birds must be 'on', 'attack' or 'off'"}
+    if a.birds ~= nil and a.birds ~= 'on' and a.birds ~= 'wide' and a.birds ~= 'attack' and a.birds ~= 'off' then
+        return {ok = false, rejected = true, error = "birds must be 'on', 'wide', 'attack' or 'off'"}
     end
     if a.breach ~= nil and a.breach ~= 'watch' and a.breach ~= 'send' and a.breach ~= 'off' then
         return {ok = false, rejected = true, error = "breach must be 'watch', 'send' or 'off'"}

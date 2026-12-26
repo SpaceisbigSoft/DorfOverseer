@@ -605,10 +605,12 @@ LOOK_ROW = 100                   -- ... ticks between two rows of `looks`
 
 local function gap(p, q) return math.max(apart(p, q), math.abs(p.z - q.z)) end
 
+-- (0.113) the civilians: the alarm is theirs, and its watch (ai-birds-watch) looks at them. Until then the birds
+-- could come down by a squad on a post, or be a danger by the nearness of one
 local function people_out()
     local out = {}
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        local f = dfhack.maps.getTileFlags(u.pos.x, u.pos.y, u.pos.z)
+        local f = u.military.squad_id == -1 and dfhack.maps.getTileFlags(u.pos.x, u.pos.y, u.pos.z)
         if f and f.outside then table.insert(out, u) end
     end
     return out
@@ -669,8 +671,7 @@ local function birds(a, dry)
         if not ready then return reject(not_yet) end
     end
     local outs = people_out()
-    local out = 0
-    for _, u in ipairs(outs) do if u.military.squad_id == -1 then out = out + 1 end end
+    local out = #outs
     local pos = out > 0 and by_the_people(outs) or nil
     if dry then return {ok = true, dry_run = true, race = race, spot = pos, outside = out} end
     -- (the raven's alarm of 24 Dec has to go down first: with it up nobody is out, and none can go up)
