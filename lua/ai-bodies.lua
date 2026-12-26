@@ -296,7 +296,7 @@ end
 
 -- One pass: rows to unmark, to mark and waiting (with their age in days), and the first sights renewed.
 local function pass(ctx, st, now)
-    local out = {unmark = {}, mark = {}, wait = {}, left = {}}
+    local out = {unmark = {}, mark = {}, wait = {}, left = {}, own = {}, left3 = {}}
     local seen, n, looked = {}, 0, {}
     for _ in pairs(st.seen) do n = n + 1 end
     out.parts = parts_free()
@@ -307,8 +307,15 @@ local function pass(ctx, st, now)
         looked[key] = true
         local ok, what, why, x, y, z = pcall(judge, it, kind, ctx)
         if not ok then what, why = nil, 'unread' end
-        if not what then out.left[why] = (out.left[why] or 0) + 1 return end
-        local row = {it = it, kind = kind, x = x, y = y, z = z, place = tile(x, y, z) or '?'}
+        local row
+        if what then
+            row = {it = it, kind = kind, x = x, y = y, z = z, place = tile(x, y, z) or '?'}
+        else
+            out.left[why] = (out.left[why] or 0) + 1
+            local okl, l = pcall(lying, it, kind, why)
+            row = okl and l or nil
+            if not row then return end
+        end
         row.dry_shop = what == 'wait' and dry(it, kind) and not useful(it, kind) and not U.on_ground(it)
         local at = tonumber(st.seen[key])
         if what ~= 'unmark' and (at or n < SEEN_MAX) then
@@ -317,7 +324,9 @@ local function pass(ctx, st, now)
             seen[key] = at
             row.days = (now - at) // DAY
         end
-        table.insert(out[what], row)
+        if what then table.insert(out[what], row)
+        elseif why == 'own_dead' then table.insert(out.own, row)
+        elseif (row.days or 0) >= 3 then out.left3[why] = (out.left3[why] or 0) + 1 end
     end)
     out.capped = out.next and true or nil
     -- those this call had no room to look at keep their first sight while they are there
@@ -327,6 +336,19 @@ local function pass(ctx, st, now)
     out.seen = seen
     return out
 end
+
+-- (0.118) what else lies there and may smell, though it isn't ours to haul: the fort's own dead (not in a coffin, not dry),
+-- and by reason the bodies indoors nobody marked (in a pile, out of reach, kept for the butcher...)
+local LEFT3 = {in_pile = true, unreachable = true, danger = true, for_butcher = true, forbidden = true, in_job = true}
+local function lying(it, kind, why)
+    if not BODY[kind] or not (why == 'own_dead' or LEFT3[why]) or flag(it.flags, 'in_building') or dry(it, kind) then return nil end
+    local x, y, z = U.item_pos(it)
+    local place = x and tile(x, y, z)
+    if not place or why ~= 'own_dead' and place ~= 'indoors' then return nil end
+    return {it = it, kind = kind, x = x, y = y, z = z, place = place, why = why}
+end
+
+local function own_part(fn) local ok, v = pcall(function() return fn(reqscript('ai-bodies-own')) end) return ok and v or nil end
 
 local function changed(a, b)
     for k, v in pairs(a) do if tonumber(b[k]) ~= v then return true end end
@@ -374,7 +396,7 @@ local function to_push(r, j, ctx)
 end
 
 -- section `bodies`: {on, marked, taken, jobs, oldest_days, over = {days3, days14}, unmark, mark, first, rot, parts,
---   dumps = [{id, outside, reach}], reach, left, list}
+--   dumps = [{id, outside, reach}], reach, left, list, own (ai-bodies-own), left3 = {why = bodies indoors 3 days and more, unmarked}}
 function report()
     local st, now = state(), U.now_tick(0)
     if st.off then return {on = false} end
@@ -384,6 +406,8 @@ function report()
     local out = {on = true, days = days, indoor_days = indoor, dry_days = DRY_DAYS or 0, food_days = FOOD_DAYS or 0, marked = #p.wait, unmark = #p.unmark, mark = #p.mark, left = p.left, places = {},
                  parts = p.parts, jobs = 0, taken = 0, first = 0, rot = 0, oldest_days = 0, indoors3 = 0, over14 = 0,
                  dumps = {}, reach = 0, list = {}, capped = p.capped, rotted = tonumber(st.rotted) or 0}
+    out.left3 = next(p.left3) and p.left3 or nil
+    out.own = own_part(function(O) return O.summary(p.own, function(r) return safe(ctx, r) end, held) end)
     local okj, jobs = pcall(dump_jobs)
     jobs = okj and jobs or {}
     for _, j in pairs(jobs) do
@@ -419,7 +443,7 @@ function report()
     -- (r3) nor longer than a day: in an alert nobody is sent for a body, and what was overdue in the later parts lay on
     if p.next then
         if not STOOD or STOOD.from ~= FROM or now < STOOD.at then STOOD = {from = FROM, at = now} end
-        if out.unmark + out.mark + out.first + out.rot == 0 or now - STOOD.at >= DAY then FROM, STOOD = p.next, nil end
+        if out.unmark + out.mark + out.first + out.rot + (out.own and out.own.first or 0) == 0 or now - STOOD.at >= DAY then FROM, STOOD = p.next, nil end
     end
     if now > 0 and changed(p.seen, st.seen) then
         st.seen = p.seen
@@ -428,7 +452,7 @@ function report()
     return out
 end
 
--- bodies_clear{max, days, indoor_days, haul, dry_run}: see the head. haul = false: nobody is sent for one now (an alert).
+-- bodies_clear{max, days, indoor_days, haul, own, dry_run}: see the head. own (0.118): the burials of our own dead indoors first. haul = false: nobody is sent for one now (an alert).
 function clear(a)
     local st, now = state(), U.now_tick(0)
     if st.off then return {ok = false, rejected = true, error = 'the bodies rule is switched off (bodies_mode)'} end
@@ -452,6 +476,10 @@ function clear(a)
         res.marked = res.marked + 1
     end
     local jobs, push = dump_jobs(), {}
+    if a.own == true and a.haul ~= false then
+        push = own_part(function(O) return O.push(p.own, function(r) return safe(ctx, r) end) end) or {}
+        res.own = #push
+    end
     for _, r in ipairs(p.wait) do
         local j = jobs[r.it.id]
         local may, why = false, nil

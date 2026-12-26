@@ -14,6 +14,7 @@ CONFIG = {
     "health_on": True,                # the whole file
     "health_bodies_on": True,         # 2.4
     "health_bodies_max": 100, "health_bodies_days": 14, "health_bodies_indoor_days": 3,
+    "health_bodies_own_on": True,     # (0.118) the burial jobs of the fort's own dead indoors before other hauling
     "health_bodies_butcher_corpses": 10,    # another butcher's shop at this many bodies waiting for each that stands
     "health_moods_on": True,          # 1.12
     "health_keep_silk": 3, "health_keep_glass": 2,      # put by (forbidden) until a mood asks
@@ -77,14 +78,21 @@ def bodies_rule(s, ctx, proposals, notes) -> None:
     if not on:
         return
     n = {k: _num(b.get(k)) or 0 for k in ("mark", "unmark", "first", "rot", "marked", "over14")}
+    own = _d(b.get("own"))
+    bury = bool(own) and _on(ctx, "health_bodies_own_on")
+    n["own"] = (_num(own.get("first")) or 0) if bury else 0
     alert = bool(_d(s.get("disposal")).get("siege") or s.get("civ_alert"))
     if alert:
-        n["mark"] = n["first"] = 0             # nobody is sent out for a body now; what is overdue crumbles all the same
+        n["mark"] = n["first"] = n["own"] = 0             # nobody is sent out for a body now; what is overdue crumbles all the same
     if n["marked"] or n["mark"]:
         notes.append(f"{n['marked']} bodies and rotten things marked for the dump ({b.get('jobs')} jobs, {b.get('taken')} taken, the "
                      f"oldest {b.get('oldest_days')} days), {n['mark']} lying indoors unmarked")
-    if n["mark"] or n["unmark"] or n["first"] or n["rot"]:
-        what = [w for k, w in (("mark", f"{n['mark']} bodies or rotten things indoors marked for the dump before they smell"),
+    if _num(own.get("indoors3")):
+        notes.append(f"{own['indoors3']} of the fort's own dead have lain indoors for 3 days and more, unburied (the longest "
+                     f"{own.get('oldest_days')} days; {own.get('on_job')} of {own.get('n')} unburied have a burial job, {own.get('taken')} taken)")
+    if n["mark"] or n["unmark"] or n["first"] or n["rot"] or n["own"]:
+        what = [w for k, w in (("own", f"{n['own']} burial(s) of the fort's own dead indoors before other work"),
+                               ("mark", f"{n['mark']} bodies or rotten things indoors marked for the dump before they smell"),
                                ("first", f"{n['first']} of their dump jobs before other work"),
                                ("unmark", f"{n['unmark']} useful bones, shells and wool off the dump list (they never rot; moods want them)"),
                                ("rot", f"{n['rot']} nobody hauled in time crumbled away, as DFHack's deteriorate does it"))
@@ -92,6 +100,8 @@ def bodies_rule(s, ctx, proposals, notes) -> None:
         a = {"type": "bodies_clear", "max": ctx.cfg.get("health_bodies_max", 100), "days": days, "indoor_days": indoor}
         if alert:
             a["haul"] = False
+        elif bury:
+            a["own"] = True           # (each time: the class's list is whole, one not named loses its place)
         proposals.append(Proposal("bodies_clear", a, "; ".join(what), 3))
     dumps = [d for d in _l(b.get("dumps")) if isinstance(d, dict)]
     if alert or not n["marked"] and not n["mark"]:
