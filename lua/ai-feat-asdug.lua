@@ -135,6 +135,8 @@ function cut(a)
     p.cut = {rooms = #keep, dropped = #gone, undug = #undo, tick = U.abs_tick()}
     if not b.save_projects(data) then return {ok = false, error = 'could not save the project with the fort'} end
     if #undo > 0 then b.undo_dig(undo, nil, p.z, at) end
+    -- (0.118) their ground too: a Merchant city's first floor kept 42 bedroom places for 15 rooms, two others' were "full"
+    if type(b.floor_let_go) == 'function' then out.given_back = b.floor_let_go(p, keep) end
     return out
 end
 

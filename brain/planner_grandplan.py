@@ -9,7 +9,9 @@ level follows the one over it, voids, where it grows). Here:
   plan_rule     the plan looked for once the fort has grown to `grandplan_min_citizens`, in quiet times; the
                 rings of its voids, one at a time
   offer         every ordinary new level is offered to the plan first (start_project{grand}); what it can't take
-                is placed as before. Urgent levels and a need's own shops never wait for it.
+                is placed as before. Urgent levels never wait for it.
+  record, book  (0.118) every level of the plan's kinds begun since it was drawn: how many stand in it, why the others
+                do not. Is the plan followed? is judged by that, not by how much of it a grown fort had need of
 
 `grandplan_on` False (as shipped): nothing of this runs and no level is dug otherwise than before.
 """
@@ -21,7 +23,7 @@ import zlib
 from digest import _d, game_text
 from planner_core import Proposal, young_fort
 
-__all__ = ["CONFIG", "GENES", "KINDS", "lean", "size", "plan_rule", "offer", "journal"]
+__all__ = ["CONFIG", "GENES", "KINDS", "lean", "size", "plan_rule", "offer", "record", "book", "journal"]
 
 CONFIG = {
     "grandplan_on": False,
@@ -30,6 +32,11 @@ CONFIG = {
     "grand_plan_cooldown_ticks": 300,
 }
 KINDS = ("bedrooms", "workshops", "storage", "dining", "tavern", "temple", "library", "barracks", "memorial", "tombs")
+# a level that never waits for the plan. (0.118) `need` is no more among them: 14 of the 22 bedrooms levels of the seventh game
+# were asked for with it (households without a room), and the homes are most of the plan. What is pressing says `urgent`; a level
+# the plan has no room for goes where it went, in the same answer.
+HELD = ("urgent", "mood", "crossbows", "dormitory", "ruler")
+YEAR = 336 * 1200
 # the choices, as lua/ai-grandplan.lua GENES
 GENES = {
     "heart": ("well", "terraces", "cloister", "grove", "nave", "street"),
@@ -89,9 +96,14 @@ def lean(traits=None, charter=None) -> dict:
             for gene, row in out.items() if any(abs(w - 1) > 0.01 for w in row.values())}
 
 
-def size(citizens: int) -> int:
-    """How many dwarves the plan is for: what the fort will be, not what it is."""
-    return max(30, min(100, int(round((citizens or 0) * 1.6 / 10)) * 10))
+def size(citizens: int, cap=None, refused: bool = False) -> int:
+    """How many dwarves the plan is for: what the fort will be, not what it is. (0.118) Its population cap: forts A, B, C and F
+    had 30 dwarves in the spring of 252 and 78 to 97 two years later; a plan for 50 would have been full by then. No place
+    found for that many: the next search asks for fewer."""
+    n = int(round((citizens or 0) * 1.6 / 10)) * 10
+    if isinstance(cap, int) and not isinstance(cap, bool) and not refused:
+        n = max(n, cap // 10 * 10)
+    return max(30, min(100, n))
 
 
 def _section(s: dict) -> dict | None:
@@ -108,6 +120,9 @@ def plan_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     d, cfg = _section(s), _d(ctx.cfg)
     if d is None:
         return
+    b = book(ctx.memory, d["step"] in ("build", "void"), ctx.now)
+    if b:
+        s["_grand"] = {k: b[k] for k in ("drawn", "asked", "in", "held")} | {"why": dict(b["why"])}
     if d["step"] == "none":
         notes.append(f"a plan of the whole fort: {game_text(d.get('why'), 160)}; its levels go where each fits best")
         return
@@ -119,7 +134,7 @@ def plan_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     if (ctx.citizens or 0) < int(cfg.get("grandplan_min_citizens", 30)) or young_fort(s, cfg):
         return
-    act = {"type": "grand_plan", "step": "compose", "n": size(ctx.citizens),
+    act = {"type": "grand_plan", "step": "compose", "n": size(ctx.citizens, _d(s.get("society")).get("pop_cap"), bool(ctx.memory.ext.setdefault("grandplan", {}).get("refused"))),
            "room": room_size(ctx.traits),
            "lean": lean(ctx.traits, ruler_charter.current(ctx.memory, cfg))}
     own = _d(getattr(ctx.memory, "culture", None)).get("seed")
@@ -131,6 +146,42 @@ def plan_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                                                  "as its own rock and character have it", 6))
 
 
+def book(memory, stands: bool, now) -> dict | None:
+    """The levels counted since the plan was drawn; begun anew with another plan, gone with it (an older save)."""
+    m = memory.ext.setdefault("grandplan", {})
+    b = m.get("book")
+    if not stands:
+        m.pop("book", None)
+        return None
+    if not isinstance(b, dict) or not isinstance(b.get("why"), dict) or not isinstance(b.get("drawn"), int) or b["drawn"] > now:
+        b = m["book"] = {"drawn": now, "asked": 0, "in": 0, "held": 0, "why": {}, "told": 0}
+    return b
+
+
+def record(action: dict, reply: dict, memory, now) -> None:
+    """A level begun: in the plan, or why not. `held`: one that never waits for the plan. And a search that found no place."""
+    m = _d(_d(getattr(memory, "ext", None)).get("grandplan"))
+    if action.get("type") == "grand_plan" and action.get("step") == "compose" and not action.get("dry_run"):
+        if reply.get("ok") is not True and str(reply.get("error")).startswith("no place for a plan"):
+            m["refused"] = True
+        return
+    b = m.get("book")
+    if (not isinstance(b, dict) or action.get("type") != "start_project" or action.get("kind") not in KINDS or reply.get("ok") is not True
+            or action.get("dry_run") or reply.get("dry_run") is True or reply.get("reused") or reply.get("how") in ("free_room", "extension")):
+        return                              # (rooms that stood already are no level)
+    if not action.get("grand") and any(action.get(k) for k in HELD):
+        b["held"] = b.get("held", 0) + 1
+        return
+    b["asked"] += 1
+    if reply.get("grand"):
+        b["in"] += 1
+        return
+    why = game_text(reply.get("not_in_plan") or "not offered", 60)
+    if why not in b["why"] and len(b["why"]) >= 12:
+        why = "other"
+    b["why"][why] = b["why"].get(why, 0) + 1
+
+
 def offer(s: dict, ctx, proposals: list, notes: list) -> None:
     d = _section(s)
     if d is None or d["step"] not in ("build", "void"):
@@ -138,19 +189,46 @@ def offer(s: dict, ctx, proposals: list, notes: list) -> None:
     for p in proposals:
         a = p.action
         if (a.get("type") == "start_project" and a.get("kind") in KINDS
-                and not any(a.get(k) for k in ("urgent", "mood", "crossbows", "need", "dormitory", "grand", "ruler"))
+                and not a.get("grand") and not any(a.get(k) for k in HELD)
                 and a.get("join") != "band"):
             p.action = dict(a, grand=True)
 
 
-def journal(s: dict, memory) -> list[dict]:
-    """A line when the plan is drawn, and when a void is done."""
-    d = _section(s)
-    m = memory.ext.setdefault("grandplan", {})
-    if d is None or d["step"] == "compose" or [d["step"], d.get("void")] == m.get("told"):
+def followed(s: dict, m: dict) -> list[dict]:
+    """Once a year: how the plan was followed."""
+    from planner_core import abs_tick
+    b, d = m.get("book"), _d(_section(s))
+    now = abs_tick(s) if isinstance(s.get("date"), dict) else None
+    if not isinstance(b, dict) or not isinstance(now, int) or not d:
+        return []                               # (not read this once: told at the next look)
+    years = (now - b["drawn"]) // YEAR
+    if years <= b.get("told", 0):
         return []
-    first = not m.get("told")
-    m["told"] = [d["step"], d.get("void")]
-    if not first and d["step"] == "build" and d.get("void") != "done":
+    b["told"] = years
+    ls = [v for v in d.get("levels") or [] if isinstance(v, dict)] if isinstance(d.get("levels"), list) else []
+    used, free = (sum(v.get(k) or 0 for v in ls) for k in ("used", "free"))
+    why = "; ".join(f"{n} {w}" for w, n in sorted(b["why"].items(), key=lambda t: (-t[1], t[0])))
+    return [{"kind": "grand_plan", "step": "followed", "years": years, "asked": b["asked"], "in": b["in"], "held": b.get("held", 0), "why": dict(b["why"]), "used": used, "free": free,
+             "text": f"{years} year(s) after the plan was drawn: {b['in']} of the {b['asked']} levels that could wait for it stand in it"
+                     + (f" (the others: {why})" if why else "") + f"; {b.get('held', 0)} could not wait; {used} of its {used + free} rooms are used, on {sum(1 for v in ls if v.get('used'))} of {len(ls)} levels"}]
+
+
+def journal(s: dict, memory) -> list[dict]:
+    """A line when the plan is drawn, when a void is done, and once a year."""
+    m = memory.ext.setdefault("grandplan", {})
+    return _drawn(s, m) + followed(s, m)
+
+
+def _drawn(s: dict, m: dict) -> list[dict]:
+    """(0.118) Once each: no place, drawn, its voids done. (A void of eleven rings was told eleven times.)"""
+    d = _section(s)
+    if d is None or d["step"] == "compose":
+        return []
+    was = m.get("told")
+    if isinstance(was, list):                   # (as told before 0.118: [step, void])
+        was = "none" if was[:1] == ["none"] else "done" if was[1:] == ["done"] else "drawn"
+    is_ = "none" if d["step"] == "none" else "done" if d.get("void") == "done" else "drawn"
+    m["told"] = "done" if was == "done" and is_ == "drawn" else is_
+    if m["told"] == was:
         return []
     return [{"kind": "grand_plan", **{k: d[k] for k in ("step", "why", "genes", "void", "likeness", "elevation_top") if d.get(k) is not None}}]

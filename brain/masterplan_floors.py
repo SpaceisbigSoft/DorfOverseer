@@ -462,6 +462,9 @@ def elevs_for(memory, kind: str, action: dict | None, traits: dict, floors: dict
         ceil = masterplan.ceiling(memory, traits)
         elevs = [e for e in dict.fromkeys(elevs)
                  if _whole(e) and ELEV_MIN <= e <= ELEV_MAX and (ceil is None or e <= ceil)]
+        if not elevs and ceil is not None and _d(cfg).get("floors_last_on") is True:
+            # (0.118 6.4) a Hermit hold's defence district lies over its ceiling: its barracks was offered no floor at all
+            elevs = _more_elevs(memory, district, [], ceil, _d(cfg))[:ELEVS_MAX]
         spine = _spine(memory, action, district)
         full = _full(floors, tag, spine)
         cfg = _d(cfg)

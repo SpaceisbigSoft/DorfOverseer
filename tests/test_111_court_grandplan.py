@@ -175,7 +175,7 @@ def _():
             for _r, _p, a in on:
                 if a.pop("grand", None):
                     levels += 1
-                    assert step in ("build", "void") and not any(a.get(k) for k in ("urgent", "mood", "need", "crossbows", "ruler"))
+                    assert step in ("build", "void") and not any(a.get(k) for k in ("urgent", "mood", "crossbows", "ruler"))
             mine = [r for r in on if r[0] == "grand_plan"]
             assert [r for r in on if r[0] != "grand_plan"] == off and len(mine) <= 1, (name, step)
             assert all(r[1] >= 6 for r in mine), "after what keeps the fort alive"
