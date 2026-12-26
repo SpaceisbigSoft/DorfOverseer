@@ -29,6 +29,7 @@ CONFIG = {
     "health_people_places_on": True,         # lighter days for each of the miserable
     "health_people_soldier_on": True,        # who stays unhappy in a squad for half a year goes home, one a month
     "health_people_plain_on": True,          # no recreation burrow for the plain unhappy
+    "health_moves_on": True,          # (0.114) who rose or fell within a week and what he felt: journal, ranking (planner_minds_moves; changes nothing)
     "health_caps_on": True, "health_dead_max": 200,             # what only grows: the dead on the active list, webs nobody can fetch
     "minds_turn_cooldown_ticks": 7 * TICKS_PER_DAY,
     "health_bodies_dry_days": 3,
@@ -295,7 +296,8 @@ def minds_turn_rule(s, ctx, proposals, notes) -> None:
     import planner_stress_years as SY
     SY.turn(s, ctx.memory, ctx.cfg, ctx.now, proposals)
     from planner_people_effect import words as cures
-    for w in (SY.coming(s, ctx.cfg), cures(ctx.memory)):
+    from planner_minds_moves import words as causes
+    for w in (SY.coming(s, ctx.cfg), cures(ctx.memory), causes(ctx.memory, ctx.cfg)):
         if w:
             notes.append(w)
 
@@ -323,6 +325,8 @@ def note_cycle(s, memory, cfg) -> list:
     import planner_people_effect as PE
     lines += PE.note(s, memory, cfg, now)
     PE.names(s, memory)
+    import planner_minds_moves as MM
+    moves = MM.note(s, memory, cfg)
     if health_on(cfg, "health_care_on"):
         for r in CE.judge(book.setdefault("care", {}), s, now):
             lines.append(r)
@@ -330,6 +334,8 @@ def note_cycle(s, memory, cfg) -> list:
                          f"{'citizens' if r['whom'] == 'all' else r['whom']} before, {r['after']}% after {r['days']} days")
     if lines:
         book["say"] = (_l(book.get("say")) + lines)[-20:]
+    if moves:
+        book["say"] = _l(book.get("say")) + moves            # (seven a week at most: never at the cost of the other lines)
     return notes
 
 
@@ -373,7 +379,7 @@ FEATURE = {
     "rules": [("safety", wounded_rule), ("needs", bodies_rule), ("needs", mood_keep_rule), ("needs", patient_note), ("needs", shells_rule), ("needs", minds_turn_rule),
               ("filter", care_filter), ("filter", duty_filter)],
     "classes": {k: "survival" for k in ("bodies_clear", "bodies_mode", "bodies_dump", "wounded_first", "mood_keep", "mood_shells", "minds_turn")},
-    "sections": {"bodies": {}, "wounded": {}, "mood_keep": {}, "minds_why": {}},
+    "sections": {"bodies": {}, "wounded": {}, "mood_keep": {}, "minds_why": {}, "minds_moves": {}},
     "words": {"bodies_clear": "the dead and what rots indoors taken away", "bodies_mode": "the look after the dead lying about",
               "wounded_first": "the bleeding carried in and tended first", "mood_keep": "silk and glass put by for a strange mood"},
     "themes": {"bodies_clear": "clear what rots indoors", "bodies_mode": "clear what rots indoors", "bodies_dump": "clear what rots indoors",

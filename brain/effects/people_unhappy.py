@@ -37,6 +37,13 @@ def _worst_need(r):
     return round(100.0 * max(n) / total, 1) if n and total else None
 
 
+def _no_cause(r):
+    """Of those who grew unhappier within the week, the share in % on whom no bad feeling was read."""
+    up = _d(_d(r).get("minds_moves")).get("up")
+    up = [x for x in up if isinstance(x, dict)] if isinstance(up, list) else []
+    return round(100.0 * sum(not x.get("bad") for x in up) / len(up), 1) if up else None
+
+
 def _home(before, now, action, result):
     """He who did not mend in a squad stands in none."""
     if not _d(action).get("stuck"):
@@ -52,5 +59,6 @@ MEASURES = [
     {"name": "unhappy or worse, % of the citizens", "read": _unhappy, "good": "<= 10"},
     {"name": "miserable citizens", "read": _miserable, "good": "<= 1"},
     {"name": "the need missed worst, % of the citizens", "read": _worst_need, "good": "<= 20"},
+    {"name": "who grew unhappier in a week with no cause read, %", "read": _no_cause, "good": "<= 25"},
 ]
 DONE = "under 10% of the citizens unhappy in a fort's last two years, and no need badly missed by over 20%"
