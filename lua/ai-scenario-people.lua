@@ -193,70 +193,227 @@ end
 
 -- --- the gates shut for `strand` and `shut_out` ----------------------------------------------------------------
 
--- (0.113) The fourth game's `stranded`: void, "entrance 1 did not shut", six times "is shut already", "entrance 2 did not
--- shut". A bridge or a lever's hatch pulled at once stands shut some ticks later, or somebody was beside it: judged in the
--- same tick each try opened again what it had just pulled. So: all are pulled, and pulled again each HOLD_BEAT, until
--- the bench's next asking finds every one shut; nobody asks for HOLD_ASK ticks: opened again.
-HOLD_BEAT, HOLD_ASK = 75, 1500
--- (0.115) Each asking of the bench runs ai-feat-scenario anew, this part with it, in the same environment. `HOLD = nil` here
--- forgot the hold between two askings: the gates stood shut by the scene itself, nobody pulled or opened them any more, and
--- the answer was "entrance 1 is shut already" to the end (the sixth game, 26 Dec: 21 askings, void twice). It is kept.
-HOLD = HOLD or nil
-local entrances, open_all_of = SCENARIO_LOCALS.entrances, SCENARIO_LOCALS.open_all_of
+-- (0.113) The fourth game's `stranded`: void, "entrance 1 did not shut", six times "is shut already": a bridge pulled at once
+-- stands shut some 100 ticks later, or somebody is beside it. So the gates are pulled, and looked at until all stand shut.
+-- (0.115) The sixth game: 1. Each asking of the bench runs ai-feat-scenario anew, this part with it, in the same environment:
+-- `HOLD = nil` here forgot the hold between two askings. It is kept. 2. The hold pulled again every gate it found open, and
+-- those out were put out only at the bench's next asking, some 460 ticks on; the AI's own let_in opens for whoever is shut out
+-- after 200. They fought over the depot's bridge, and a child on its way in was crushed (25 Limestone, 1154).
+-- THE RULE NOW: the bench never undoes what the AI opens. A gate is pulled till it was once seen shut, and never after. In the
+-- tick all stand shut they are put out (`act`) and the scene is done with the gates: what opens them from then on is the AI,
+-- which is what is judged. One it opens before that ends the try: whoever stood there is let in, nobody is put out, and it is
+-- tried again HOLD_REST ticks later. (Not the other way, let_in told to rest: the thing judged would be switched off.)
+HOLD_BEAT, HOLD_PULL, HOLD_ASK, HOLD_REST = 10, 75, 1500, 600
+HOLD, REST = HOLD or nil, REST or nil
+local entrances, open_all_of, gates = SCENARIO_LOCALS.entrances, SCENARIO_LOCALS.open_all_of, SCENARIO_LOCALS.gates
 local function ticks() return reqscript('ai-util').abs_tick() end
-local function first_open(list)
-    local rows = {}
-    for _, r in ipairs(entrances() or {}) do rows[r.id] = r.shut end
-    for _, e in ipairs(list) do if rows[e.id] ~= true then return e, rows end end
-    return nil, rows
+-- this way in as the AI's map has it now: a new look at the map makes new rows and may number them anew (the depot's hatch was 2,
+-- then 3, on one day of the sixth game). By its gate's own building; nil: it is no way in any more
+local function current(G, e)
+    local want = (e.equipment or {})[1]
+    for _, c in ipairs(G.GATES.entrances or {}) do
+        if c == e then return c end
+        for _, g in ipairs(want and want.id and c.equipment or {}) do if g.id == want.id then return c end end
+    end
 end
-local function hold_pull(G, list)
-    local _, rows = first_open(list)
-    local was = G.GATES.pull_now
-    G.GATES.pull_now = true
-    for _, e in ipairs(list) do if rows[e.id] == false then pcall(G.set_entrance, e, true) end end
-    G.GATES.pull_now = was
+-- a bridge of this way in on its way: 'lowering' or 'raising'
+local function moves(e, how)
+    for _, l in ipairs({e.equipment or {}, e.outer or {}}) do
+        for _, g in ipairs(l) do
+            local b = g.kind == 'bridge' and df.building.find(g.id)
+            if b and try(function() return b.gate_flags[how] end) == true then return true end
+        end
+    end
+    return false
+end
+-- on its way open: a bridge coming down, or the AI's own book while it is not open yet (shut: as read)
+local function opening(G, e, shut) return moves(e, 'lowering') or shut ~= false and (G.GATES.opening or {})[e.id] == true end
+-- what the scene shut is opened again: DF takes no signal while a bridge moves, so each is told again till it was once seen open
+-- (then it is the fort's own), BACK_TRIES times; a danger about ends it: the gates are the fort's own to hold shut
+BACK_TRIES = 12
+local function give_back(G, list, tries)
+    if #list == 0 then return end
+    open_all_of(G, list)
+    dfhack.timeout(HOLD_PULL, 'ticks', function()
+        if dfhack.isMapLoaded() ~= true or danger_about(false) then return end
+        local left = {}
+        for _, e in ipairs(list) do
+            local shut = false
+            for _, l in ipairs({e.equipment or {}, e.outer or {}}) do
+                for _, g in ipairs(l) do
+                    local b = df.building.find(g.id)
+                    shut = shut or b and G.piece_shut and try(G.piece_shut, g, b) == true
+                end
+            end
+            if shut then left[#left + 1] = e end
+        end
+        if (tries or 1) < BACK_TRIES then give_back(G, left, (tries or 1) + 1) end
+    end)
 end
 -- (its own look seen lately: timers end with the map, and one kept over a load would hold nothing)
 function holding()
     local t = ticks()
-    return HOLD ~= nil and t >= HOLD.asked and t - HOLD.asked <= HOLD_ASK and t >= HOLD.beat and t - HOLD.beat <= 3 * HOLD_BEAT
+    return HOLD ~= nil and not HOLD.done and t >= HOLD.asked and t - HOLD.asked <= HOLD_ASK and t >= HOLD.beat and t - HOLD.beat <= HOLD_PULL
 end
--- true once every one of them is shut; else the first that is not, and they are being shut
-function hold_shut(G, list)
-    local open = first_open(list)
-    if not open then HOLD = nil return true end
+-- one look: true when it is over (done, or given up)
+local function hold_look(G, h, early)
+    local t, rows, all = ticks(), {}, true
+    for _, r in ipairs(entrances() or {}) do rows[r.id] = r.shut end
+    local function let_go(why)
+        HOLD = nil
+        if why then REST = {at = t, why = why} end
+        local back = {}
+        for _, e in ipairs(h.opened) do back[#back + 1] = current(G, e) or e end      -- (no way in any more: its bridge was raised by us all the same)
+        give_back(G, back)                         -- (one the fort had shut itself stays shut)
+        return true
+    end
+    h.beat = t
+    local list = {}
+    for i, old in ipairs(h.list) do
+        local e = current(G, old)
+        if not e then return let_go('the ways in were mapped anew, and one is no more') end
+        list[i] = e
+        if opening(G, e, rows[e.id]) or h.seen[i] and rows[e.id] == false then
+            return let_go(('entrance %s was opened again by the fort before all stood shut: left to it, nobody was put out'):format(tostring(e.id)))
+        end
+        if rows[e.id] == true then h.seen[i] = true else all, h.open = false, all and e or h.open end
+    end
+    if t - h.asked > HOLD_ASK then return let_go() end
+    if all then
+        local ok, r = pcall(h.act, list)
+        if not ok then r = {ok = false, error = tostring(r):sub(1, 300)} end
+        if not r.ok then let_go() end
+        if early then
+            pcall(record, h.q, r)
+            r.early = true
+        end
+        HOLD, h.done, h.done_at = h, r, t
+        pcall(G.gates_persist)
+        return true
+    end
+    if not h.pulled or t - h.pulled >= HOLD_PULL then
+        h.pulled = t
+        local was = G.GATES.pull_now
+        G.GATES.pull_now = true
+        for i, e in ipairs(list) do if rows[e.id] == false and not h.seen[i] and not moves(e, 'raising') then pcall(G.set_entrance, e, true) end end
+        G.GATES.pull_now = was
+    end
+    return false
+end
+local function resting(t) return REST and t >= REST.at and t - REST.at < HOLD_REST and REST.why or nil end
+-- what a hold ended in since the last asking: its answer, once; or why none is begun now
+function hold_result(op)
+    local h, no = HOLD, resting(ticks())
+    if not h or not h.done then return no and reject(no) or nil end
+    HOLD = nil
+    if h.q.op == op and ticks() >= h.done_at and ticks() - h.done_at <= HOLD_ASK then return h.done end
+end
+-- act(): puts them out and answers; run in the tick every one of these stands shut. -> its answer, or nil and why not yet
+function hold_shut(G, list, act)
+    local t = ticks()
+    if resting(t) then return nil, REST.why end
     if not holding() then
-        local mine = {}
-        HOLD = mine
+        local was = {}
+        for _, r in ipairs(entrances() or {}) do was[r.id] = r.shut end
+        for _, e in ipairs(list) do if opening(G, e, was[e.id]) then return nil, ('entrance %s is being opened by the fort'):format(tostring(e.id)) end end
+        local h = {q = ASKED or {}, list = list, act = act, asked = t, beat = t, seen = {}, opened = {}}
+        for _, r in ipairs(entrances() or {}) do
+            for _, e in ipairs(list) do if e.id == r.id and r.shut == false then table.insert(h.opened, e) end end
+        end
+        HOLD = h
+        local over = hold_look(G, h)
+        if not over and #h.opened > 0 then over = hold_look(G, h) end        -- (a door or a hatch locked by hand is shut at once)
+        if over then
+            HOLD = nil
+            if h.done then return h.done end
+            return nil, REST and REST.why or 'the gates were let go'
+        end
         local function beat()
-            if HOLD ~= mine or dfhack.isMapLoaded() ~= true then return end
+            if HOLD ~= h or h.done or dfhack.isMapLoaded() ~= true then return end
             if danger_about(false) then                          -- (0.113) a danger came: the gates are the fort's own to shut or open
                 HOLD = nil
                 pcall(G.gates_persist)
                 return
             end
-            if not holding() then
-                HOLD = nil
-                open_all_of(G, mine.opened)              -- (0.115: one the fort had shut itself stays shut)
-                return
-            end
-            hold_pull(G, list)
-            mine.beat = ticks()
-            dfhack.timeout(HOLD_BEAT, 'ticks', beat)
+            if not hold_look(G, h, true) then dfhack.timeout(HOLD_BEAT, 'ticks', beat) end
         end
-        HOLD.asked, HOLD.beat, HOLD.opened = ticks(), ticks(), {}
-        local rows = {}
-        for _, r in ipairs(entrances() or {}) do rows[r.id] = r.shut end
-        for _, e in ipairs(list) do if rows[e.id] == false then table.insert(HOLD.opened, e) end end
-        hold_pull(G, list)
         dfhack.timeout(HOLD_BEAT, 'ticks', beat)
-        open = first_open(list)                                  -- (a door or a hatch locked by hand is shut at once)
-        if not open then HOLD = nil return true end
     end
-    HOLD.asked = ticks()
-    return false, open
+    HOLD.asked = t
+    return nil, ('entrance %s did not shut yet (it takes some ticks, or somebody is on it): nobody was put out'):format(tostring(HOLD.open and HOLD.open.id))
 end
+
+-- citizens put outside, and every surface gate shut behind them
+local function strand(a, dry)
+    local n = count_of(a.count, 3, 10)
+    if not n then return reject('strand: count 1-10') end
+    local was = not dry and hold_result('strand')
+    if was then return was end
+    local g = danger_about(false)
+    if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
+    local G = gates()
+    if not G or not G.GATES.scanned then return reject('the entrances are not mapped yet') end
+    local shut, kinds, open = {}, {}, holding()
+    for _, e in ipairs(entrances() or {}) do
+        kinds[e.id] = e
+    end
+    for _, e in ipairs(G.GATES.entrances or {}) do
+        local row = kinds[e.id]
+        if e.kind ~= 'cavern' then
+            if not row then return reject(('entrance %s has no gate: nobody can be shut out'):format(tostring(e.id))) end
+            if e.sealed == false then
+                return reject(('the gates of entrance %s do not shut it off: nobody can be shut out'):format(tostring(e.id)))
+            end
+            if row.shut == nil then return reject(('entrance %s could not be read'):format(tostring(e.id))) end
+            open = open or row.shut == false             -- (0.115: one shut by the fort already is no hindrance beside an open one)
+            table.insert(shut, e)
+        end
+    end
+    if #shut == 0 then return reject('no gate to shut') end
+    if not open then return reject('every way in is shut already: nobody would be shut out by it') end
+    local pos, why = surface_spot()
+    if not pos then return reject(why) end
+    local function chosen()
+        local pick, tiles = {}, reqscript('ai-spawn').spawn_tiles(pos, 3)
+        -- (0.106.2) those inside first; in a small fort at work outside, those out already too
+        for _, out in ipairs({false, true}) do
+            for _, u in ipairs(dfhack.units.getCitizens(true)) do
+                if #pick < n and dfhack.units.isAdult(u) and u.military.squad_id == -1 and not u.flags1.has_mood
+                        and not u.flags1.caged and not u.flags1.chained and outside(u.pos) == out then
+                    table.insert(pick, u)
+                end
+            end
+        end
+        if #pick < n or #tiles < n then
+            return nil, reject(('%d citizen(s) free to go out and %d tile(s) for %d'):format(#pick, #tiles, n))
+        end
+        return pick, tiles
+    end
+    local pick, tiles = chosen()
+    if not pick then return tiles end
+    local ids, eids = {}, {}
+    for _, u in ipairs(pick) do table.insert(ids, u.id) end
+    for _, e in ipairs(shut) do table.insert(eids, e.id) end
+    if dry then return {ok = true, dry_run = true, units = ids, entrances = eids, spot = pos} end
+    -- the gates first; in the tick they all stand shut these are put out, chosen anew
+    local r, no = hold_shut(G, shut, function(now_)
+        local out, to = chosen()
+        if not out then return to end
+        ids, eids = {}, {}
+        for _, e in ipairs(now_) do table.insert(eids, e.id) end
+        for i, u in ipairs(out) do
+            table.insert(ids, u.id)
+            local t = to[i]
+            if not try(dfhack.units.teleport, u, xyz2pos(t.x, t.y, t.z)) or outside(u.pos) ~= true then
+                return {ok = false, units = ids, error = ('%s could not be put outside'):format(plain_name(u))}
+            end
+        end
+        -- (0.113: every gate read shut, all of them read outside)
+        return {ok = true, units = ids, entrances = eids, spot = pos, shut_out = true}
+    end)
+    return r or reject(no)
+end
+SCENARIO_LOCALS.strand = strand
 
 -- (0.113, from ai-feat-scenario: its file was full)
 local edge_place, read_back, depot_built, caravan_now = SCENARIO_LOCALS.edge_place, SCENARIO_LOCALS.read_back, SCENARIO_LOCALS.depot_built, SCENARIO_LOCALS.caravan_now

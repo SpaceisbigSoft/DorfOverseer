@@ -335,7 +335,8 @@ return function(W, src)
   W.gt = {GATES = {scanned = true, entrances = {{id = 1, kind = 'stair', equipment = {{}}, x = 60, y = 5, z = 10}, {id = 4, kind = 'surface', equipment = {{}}, x = 60, y = 5, z = 10}},
                    inside = {}}, gates_persist = function() end, unkey = function(k) return k, 5, 10 end}
   T.shut_all = function(_, l) for _, r in ipairs(W.rows) do r.shut = true end end
-  T.hold_shut = function(_, l) T.shut_all(_, l) return true end
+  T.hold_shut = function(_, l, act) T.shut_all(_, l) return act() end
+  T.hold_result = function() end
   T.holding = function() return false end
   T.open_all_of = function(_, l) for _, r in ipairs(W.rows) do r.shut = false end end
   T.near_spot = function() return {x = 60, y = 5, z = 10} end

@@ -92,6 +92,7 @@ import scenario_ruler  # noqa: E402
 import scenario_hatch  # noqa: E402
 import scenario_scenes  # noqa: E402
 import scenario_slot  # noqa: E402
+import scenario_staging  # noqa: E402
 import scenario_switches  # noqa: E402
 import scenario_times  # noqa: E402
 from scenario_cli import (BATCH_HELP, CLEAN_HELP, EXIT, Stop, bad_out, parse_args, result_row, say,  # noqa: E402
@@ -594,6 +595,9 @@ class Play:
         self.tick = None
         self.last_error = None
 
+    checks = False                               # (0.115) the staging check first (a run of its own; the gauntlet asks for all its parts itself)
+    check_for: tuple = ()                        # the rest of the batch: asked in this one's game, all on the same save
+    staging: dict | None = None
     places: dict = {}                            # (0.115) {"line": "x,y,z"}: built there, by the bench's own order (scenario_gauntlet check)
     more_facts: dict = {}                        # (0.110) {"how": True}: how it was met is counted too (run --how)
 
@@ -767,9 +771,25 @@ class Play:
             return scenario_rules.both(tr, self.second, self.days, self.ai, judge)
         return judge(tr, self.ai, final=late)
 
+    def staging_check(self) -> None:
+        """(0.115) Can this scene, and those of the batch after it, be staged here? A scene that fits nowhere ends the run now."""
+        if not self.checks:
+            return
+        # (a game without an overseer has no ways in mapped: it can say nothing of a scene that needs one, nor the other way round)
+        names = [self.name] + [n for n in self.check_for if n != self.name and bool(SCENARIOS[n].get("solo")) == bool(self.sc.get("solo"))]
+        names = [n for n in names if SCENARIOS[n]["stage"]]
+        if not names:
+            return
+        most = scenario_staging.SITES_S if any(scenario_staging.sited(n) for n in names) else scenario_staging.QUICK_S
+        c = scenario_staging.Check(self.slot, names, {self.name: self.args}, self.clock, self.sleep, self.log).run(self.facts, most)
+        self.staging, self.places = c.staging, {**self.places, **c.elsewhere}
+        if self.name in c.never:
+            raise Void(f"cannot be staged on this save: {c.never[self.name]}")
+
     def watch(self) -> tuple[str, list[str]]:
         f = self.first_cycle()
         self.first_tick = abs_tick(f)
+        self.staging_check()
         f = self.moment(f)
         # from before the staging: a death in its first second counts
         base_ai = {"cycles": self.slot.cycles(), "errors": 0}
@@ -869,6 +889,8 @@ class Play:
                 out["outcome"], out["reasons"] = "void", [why] + list(out["reasons"])
         tr = self.track
         out["minutes"] = round((self.clock() - began) / 60, 1)
+        if self.staging:
+            out["staging"] = self.staging
         if self.first_tick is not None and self.tick is not None:
             out["game_days"] = round((self.tick - self.first_tick) / DAY, 2)        # (the wait for its moment too)
         if tr is not None:
@@ -968,7 +990,8 @@ def cmd_run(a) -> int:
         cmd = [sys.executable, "-u", str(theirs), "run", "--scenario", a.scenario, "--slot-dir", str(slot),
                "--game-dir", a.game_dir, "--save", a.save, "--out", str(out)]
         cmd += (["--days", str(a.days)] if a.days else []) + (["--args", a.args] if a.args else []) \
-            + (["--spend-tokens"] if a.spend_tokens else []) + (["--how"] if a.how else []) + switch_args(a)
+            + (["--spend-tokens"] if a.spend_tokens else []) + (["--how"] if a.how else []) \
+            + (["--check-for", a.check_for] if getattr(a, "check_for", None) else []) + switch_args(a)
         env = {k: v for k, v in os.environ.items() if k != "DFAI_LOG_DIR"}
         # (subprocess.run would kill it a quarter second after Ctrl+C, its game left running)
         with Stop("Stopping: the overseer is stopped and the game closed first.") as stop:
@@ -977,6 +1000,7 @@ def cmd_run(a) -> int:
                   off=scenario_switches.names(a.switches_off)), a.scenario, a.days, parse_args(a.args))
     if a.how:
         p.more_facts = {"how": True}
+    p.checks, p.check_for = True, tuple(n for n in (getattr(a, "check_for", None) or "").split(",") if n in SCENARIOS)
     res = p.run()
     try:
         scenario_times.record(slot, res)
@@ -1067,6 +1091,19 @@ def batch_end(rows: list[dict], out_dir: Path, more: dict, first: str) -> int:
     return 1 if count["fail"] else 0 if count["pass"] == len(rows) else 2
 
 
+def _staging(out: Path) -> dict:
+    """(0.115) What a run's staging check said of the batch's scenes; {} with none."""
+    try:
+        d = json.loads(out.read_text(encoding="utf-8")).get("staging")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return {n: r for n, r in d.items() if isinstance(r, dict)} if isinstance(d, dict) else {}
+
+
+def _says(said: dict, name: str):
+    return (said.get(name) or {}).get("says")
+
+
 def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
     """The scenarios one after another in one slot; a void or a fail stops nothing."""
     s = {"slot_dir": str(Path(a.slot_dir).resolve()), "game_dir": a.game_dir, "save": a.save}
@@ -1083,12 +1120,19 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
     args, rows, cap, began = parse_args(a.args), [], getattr(a, "minutes", None), clock()
     more = {"scenarios": names, **s}
     with Stop("Stopping: the run at work stops its overseer and closes its game first, then the rest is left out.") as stop:
-        for i, name in enumerate(names):
+        todo, i, said = list(names), -1, {}      # (0.115) said: what the first run's staging check found of the others
+        while todo:
+            name, i = todo.pop(0), i + 1
             if stop.asked or (Path(a.out_dir) / "stop").exists():        # (0.110: the night queue's word)
                 rows.append({"scenario": name, "outcome": "not run", "reasons": ["stopped by hand"], "deaths": None})
                 continue
             if saves_of and name not in saves_of:            # (told, so the batch never reads as a whole one)
                 rows.append({"scenario": name, "outcome": "not run", "reasons": ["no late fort's save"], "deaths": None})
+                continue
+            if _says(said, name) == "never":
+                why = f"cannot be staged on this save: {said[name].get('why')}"
+                say(f"--- {i + 1} of {len(names)}: {name}: void, not played: {why}")
+                rows.append({"scenario": name, "outcome": "void", "reasons": [why], "deaths": None, "unstageable": True})
                 continue
             if cap:
                 left = cap - (clock() - began) / 60
@@ -1102,10 +1146,15 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
             say(f"--- {i + 1} of {len(names)}: {name}")
             s = {**s, "save": saves_of.get(name, a.save)}
             try:
-                stop.wait(popen(run_cmd(name, s, out, a.days, args, getattr(a, "spend_tokens", False)) + switch_args(a)))
+                rest = [] if saves_of or args else [n for n in dict.fromkeys(todo) if n not in said and n != name]
+                stop.wait(popen(run_cmd(name, s, out, a.days, args, getattr(a, "spend_tokens", False))
+                                + (["--check-for", ",".join(rest)] if rest else []) + switch_args(a)))
             except OSError as e:
                 say(f"{name} could not be started: {e}")
             rows.append(result_row(name, s, out))
+            for n, r in _staging(out).items():
+                said.setdefault(n, r)
+            todo.sort(key=lambda n: _says(said, n) == "refused")           # (stable: those that can be judged first)
             write_json(out_dir / "batch.json", {**more, "runs": rows})      # (kept, whatever comes)
         code = batch_end(rows, out_dir, more, "scenario")
     if any(r.get("copy") for r in rows):
@@ -1330,6 +1379,7 @@ def main(argv=None) -> int:
     r.add_argument("--game-dir", required=True, help="its Dwarf Fortress folder")
     r.add_argument("--save", required=True, help="the source save: a folder name in the game's saves, or a full path")
     r.add_argument("--out", required=True, help="the result JSON")
+    r.add_argument("--check-for", help="a batch's own: the names, with commas, of its other scenes, asked dry in this run's game")
     r.add_argument("--how", action="store_true", help="count in the game how it was met too (soldiers together at the first blow ...)")
     d.add_argument("--play", choices=["pass", "fail", "void"], default="pass")
     d.add_argument("--out")

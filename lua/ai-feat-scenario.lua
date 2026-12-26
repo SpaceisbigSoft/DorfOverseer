@@ -860,71 +860,6 @@ local function open_all_of(G, list)
     pcall(G.gates_persist)
 end
 
--- citizens put outside, and every surface gate shut behind them
-local function strand(a, dry)
-    local n = count_of(a.count, 3, 10)
-    if not n then return reject('strand: count 1-10') end
-    local g = danger_about(false)
-    if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
-    local G = gates()
-    if not G or not G.GATES.scanned then return reject('the entrances are not mapped yet') end
-    local shut, kinds, open = {}, {}, holding()
-    for _, e in ipairs(entrances() or {}) do
-        kinds[e.id] = e
-    end
-    for _, e in ipairs(G.GATES.entrances or {}) do
-        local row = kinds[e.id]
-        if e.kind ~= 'cavern' then
-            if not row then return reject(('entrance %s has no gate: nobody can be shut out'):format(tostring(e.id))) end
-            if e.sealed == false then
-                return reject(('the gates of entrance %s do not shut it off: nobody can be shut out'):format(tostring(e.id)))
-            end
-            if row.shut == nil then return reject(('entrance %s could not be read'):format(tostring(e.id))) end
-            open = open or row.shut == false             -- (0.115: one shut by the fort already is no hindrance beside an open one)
-            table.insert(shut, e)
-        end
-    end
-    if #shut == 0 then return reject('no gate to shut') end
-    if not open then return reject('every way in is shut already: nobody would be shut out by it') end
-    local pos, why = surface_spot()
-    if not pos then return reject(why) end
-    local pick, tiles = {}, reqscript('ai-spawn').spawn_tiles(pos, 3)
-    -- (0.106.2) those inside first; in a small fort at work outside, those out already too
-    for _, out in ipairs({false, true}) do
-        for _, u in ipairs(dfhack.units.getCitizens(true)) do
-            if #pick < n and dfhack.units.isAdult(u) and u.military.squad_id == -1 and not u.flags1.has_mood
-                    and not u.flags1.caged and not u.flags1.chained and outside(u.pos) == out then
-                table.insert(pick, u)
-            end
-        end
-    end
-    if #pick < n or #tiles < n then
-        return reject(('%d citizen(s) free to go out and %d tile(s) for %d'):format(#pick, #tiles, n))
-    end
-    local ids, eids = {}, {}
-    for _, u in ipairs(pick) do table.insert(ids, u.id) end
-    for _, e in ipairs(shut) do table.insert(eids, e.id) end
-    if dry then return {ok = true, dry_run = true, units = ids, entrances = eids, spot = pos} end
-    -- the gates first: one that will not shut (a dwarf on the bridge) leaves everybody
-    -- where they are, and the bench asks again
-    local all, bad = hold_shut(G, shut)
-    if not all then
-        pcall(G.gates_persist)
-        return reject(('entrance %s did not shut yet (it takes some ticks, or somebody is on it): pulled again, nobody was put out')
-            :format(tostring(bad.id)))
-    end
-    for i, u in ipairs(pick) do
-        local t = tiles[i]
-        if not try(dfhack.units.teleport, u, xyz2pos(t.x, t.y, t.z)) or outside(u.pos) ~= true then
-            open_all_of(G, shut)
-            return {ok = false, units = ids, error = ('%s could not be put outside'):format(plain_name(u))}
-        end
-    end
-    pcall(G.gates_persist)
-    -- (a bridge takes some ticks to rise: the bench waits to see every one shut)
-    return {ok = true, units = ids, entrances = eids, spot = pos, shut_out = true}      -- (0.113: every gate read shut, all of them read outside)
-end
-
 -- (the sane only, as DFHack's strangemood asks: one gone mad may keep the flag)
 local function moody()
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
@@ -941,7 +876,7 @@ end
 
 -- (0.112) mood, thirst and berserk ((0.113) raid20 and caravan too) are in ai-scenario-people.lua, beside this file: run here in this file's own
 -- environment, with the locals it uses; it hands its own back. (Not named ai-feat-...: it is no feature.)
-SCENARIO_LOCALS = {try = try, reject = reject, plain_name = plain_name, outside = outside, group = group, interior_group = interior_group, were_cursed = were_cursed, usable = usable, stock = stock, count_of = count_of, danger_about = danger_about, moody = moody, drop_job = drop_job, entrances = entrances, open_all_of = open_all_of, edge_place = edge_place, read_back = read_back, depot_built = depot_built, caravan_now = caravan_now}
+SCENARIO_LOCALS = {try = try, reject = reject, plain_name = plain_name, outside = outside, group = group, interior_group = interior_group, were_cursed = were_cursed, usable = usable, stock = stock, count_of = count_of, danger_about = danger_about, moody = moody, drop_job = drop_job, entrances = entrances, open_all_of = open_all_of, edge_place = edge_place, read_back = read_back, depot_built = depot_built, caravan_now = caravan_now, gates = gates}
 do
     local name = 'ai-scenario-people'
     local src = type(PART_SOURCES) == 'table' and PART_SOURCES[name] or nil     -- (a test's: tests/lua_modules_util.py hub_src)
@@ -957,7 +892,7 @@ do
     end
 end
 if PART_VERSIONS['ai-scenario-people'] ~= PART_VERSION then PART_VERSION = tostring(PART_VERSIONS['ai-scenario-people']) end     -- (one left behind shows in stale_parts)
-local mood, thirst, berserk, raid20, caravan = SCENARIO_LOCALS.mood, SCENARIO_LOCALS.thirst, SCENARIO_LOCALS.berserk, SCENARIO_LOCALS.raid20, SCENARIO_LOCALS.caravan
+local mood, thirst, berserk, raid20, caravan, strand = SCENARIO_LOCALS.mood, SCENARIO_LOCALS.thirst, SCENARIO_LOCALS.berserk, SCENARIO_LOCALS.raid20, SCENARIO_LOCALS.caravan, SCENARIO_LOCALS.strand
 
 -- (0.109) The group `firsts`: raw goods made at a grown civilian's feet inside (lua/ai-scenario-firsts.lua).
 local function goods(a, dry)
@@ -990,7 +925,7 @@ end
 -- (0.110) six more dangers, and what a long game needs between two (lua/ai-scenario-dangers.lua)
 TOOLS = {danger_about = danger_about, plain_name = plain_name, interior_group = interior_group, outside = outside, group = group,
          were_cursed = were_cursed, edge_place = edge_place, read_back = read_back, surface_spot = surface_spot, drop_job = drop_job,
-         gates = gates, near_spot = near_spot, goblins = goblins, put_beast = put_beast, shut_all = shut_all, hold_shut = hold_shut, holding = holding, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on}
+         gates = gates, near_spot = near_spot, goblins = goblins, put_beast = put_beast, shut_all = shut_all, hold_shut = hold_shut, hold_result = hold_result, holding = holding, open_all_of = open_all_of, entrances = entrances, alarm_on = alarm_on}
 for _, op in ipairs({'vampire', 'walking_dead', 'surface_fire', 'thief', 'patient', 'bodies', 'tidy', 'save', 'gates'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-dangers').stage(op, a, dry, TOOLS) end
 end
@@ -1004,6 +939,22 @@ STAGE.hatch = function(a, dry) return reqscript('ai-scenario-hatch').stage(a, dr
 STAGE.works = function(a, dry) return reqscript('ai-scenario-works').stage(a, dry, TOOLS) end        -- (0.111)
 STAGE.siege_resume = function(a)
     return reqscript('ai-scenario-siege').resume(a.siege, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark})
+end
+
+-- what is written down of a danger in the tick it is set down
+function record(q, r)
+    -- (0.106.3) followed from its first tick, whatever else is asked
+    if type(r.units) == 'table' then pcall(function() reqscript('ai-last-seen').follow(r.units) end) end
+    if not r.ok then return end
+    -- (for the report section: the bench's own JSON is the record)
+    pcall(mark_alarm)
+    if q.how then                                   -- (0.110) how it is met, counted from here
+        pcall(function()
+            reqscript('ai-scenario-how').begin(r.what == 'siege' and reqscript('ai-scenario-siege').ids or r.units or {}, TOOLS)
+        end)
+    end
+    r.year, r.tick = df.global.cur_year, df.global.cur_year_tick                -- (0.109) the deadlines run from here
+    r.recorded = pcall(U.site_put, STAGED_KEY, {op = q.op, units = r.units, tick = try(U.abs_tick)})
 end
 
 -- one request {op, run, args, dry, units, ids}. Never throws.
@@ -1029,22 +980,9 @@ function handle(q)
     elseif not fn then return reject('unknown op ' .. q.op)
     elseif halted() then return reject('the AI is halted (or its switch can\'t be read): nothing is staged')
     else
+        ASKED = q                                 -- (0.115: who asks: a danger set down between two askings is written down as his)
         ok, r = pcall(fn, a, dry)
-        -- (0.106.3) followed from its first tick, whatever else is asked
-        if ok and not dry and type(r.units) == 'table' then
-            pcall(function() reqscript('ai-last-seen').follow(r.units) end)
-        end
-        if ok and r.ok and not dry then
-            -- (for the report section: the bench's own JSON is the record)
-            pcall(mark_alarm)
-            if q.how then                           -- (0.110) how it is met, counted from here
-                pcall(function()
-                    reqscript('ai-scenario-how').begin(r.what == 'siege' and reqscript('ai-scenario-siege').ids or r.units or {}, TOOLS)
-                end)
-            end
-            r.year, r.tick = df.global.cur_year, df.global.cur_year_tick        -- (0.109) the deadlines run from here
-            r.recorded = pcall(U.site_put, STAGED_KEY, {op = q.op, units = r.units, tick = try(U.abs_tick)})
-        end
+        if ok and not dry and not r.early then record(q, r) end
     end
     if not ok then return {ok = false, error = q.op .. ': ' .. tostring(r):sub(1, 400)} end
     r.op = q.op

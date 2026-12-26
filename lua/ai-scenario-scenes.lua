@@ -154,6 +154,8 @@ end
 local function shut_out(a, dry, T)
     local n, k = count_of(a.count, 5, 10), count_of(a.out, 2, 4)
     if not n or not k then return reject('shut_out: count 1-10, out 1-4') end
+    local was = not dry and T.hold_result('shut_out')
+    if was then return was end
     local why = clear_map(T)
     if why then return reject(why) end
     local G = T.gates()
@@ -186,11 +188,10 @@ local function shut_out(a, dry, T)
     local mids = {}
     for _, u in ipairs(men) do table.insert(mids, u.id) end
     if dry then return {ok = true, dry_run = true, men = mids, entrances = ids, spot = spot, foes_at = foe_at} end
-    local all, bad = T.hold_shut(G, list)                        -- (0.113: a gate takes some ticks, as in `strand`)
-    if not all then
-        pcall(G.gates_persist)
-        return reject(('entrance %s did not shut yet: pulled again, nobody was put out'):format(tostring(bad.id)))
-    end
+    -- (0.115: in the tick every gate stands shut, and those are the fort's own from then on: lua/ai-scenario-people.lua)
+    local got, bad = T.hold_shut(G, list, function(now_)
+    if now_ then ids = {}; for _, e in ipairs(now_) do table.insert(ids, e.id) end end
+    for _, u in ipairs(men) do if not living({u.id})[1] then return reject('one of the two is gone') end end
     for i, u in ipairs(men) do
         T.drop_job(u)
         local t = tiles[i]
@@ -241,6 +242,8 @@ local function shut_out(a, dry, T)
     end, T)
     return {ok = true, units = foes, men = mids, entrances = ids, spot = spot, foes_at = foe_at, equipped = r.equipped, armed = r.armed,
             name = ('%d goblins, %d soldiers shut out with them'):format(#foes, k)}
+    end)
+    return got or reject(bad)
 end
 
 -- --- a wall opened from outside --------------------------------------------------------------------------------
