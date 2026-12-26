@@ -323,10 +323,10 @@ def walls(cfg) -> bool:
     return on(cfg, "vampire") and on(cfg, "wall")
 
 
-def walled_ids(s: dict) -> set:
-    """(0.115) The vampires behind a built wall now."""
+def walled_ids(s: dict, sure: bool = False) -> set:
+    """(0.115) The vampires behind a built wall now. sure: only those the game read as shut in at this look."""
     return {c.get("unit_id") for c in _l(_d(s.get("killers")).get("cells"))
-            if isinstance(c, dict) and c.get("kind") == "vault" and c.get("shut") is not False and _int(c.get("unit_id"))}
+            if isinstance(c, dict) and c.get("kind") == "vault" and (c.get("shut") is True if sure else c.get("shut") is not False) and _int(c.get("unit_id"))}
 
 
 def where_kept(s: dict, r: dict, cfg) -> str:

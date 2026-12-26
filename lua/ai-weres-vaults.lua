@@ -1,4 +1,5 @@
--- ai-weres-vaults: the vaults dug and shut: a new site, the digging, the wall; the locks of the door cells watched.
+-- ai-weres-vaults: the vaults dug and shut: a new site, the digging, the wall; the locks of the door cells watched;
+-- nobody else left in one (others_out, strangers_out); the beasts loose now.
 --
 -- (0.113) A part of ai-feat-weres, not a script of its own: ai-feat-weres.lua loads it into its own environment, so
 -- every name here is reqscript('ai-feat-weres').name and the names defined there are in reach. Split off ai-feat-weres.
@@ -6,7 +7,7 @@
 if not WERES_PART_LOCALS then qerror('ai-weres-vaults is a part of ai-feat-weres; run ai-feat-weres') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-weres-vaults'] = '0.110.0'   -- bumped with BRIDGE_VERSION
 
-local W, T, U, is, say, unit_name, user_of = WERES_PART_LOCALS.W, WERES_PART_LOCALS.T, WERES_PART_LOCALS.U, WERES_PART_LOCALS.is, WERES_PART_LOCALS.say, WERES_PART_LOCALS.unit_name, WERES_PART_LOCALS.user_of   -- the locals of ai-feat-weres
+local W, T, U, is, say, unit_name, user_of, at, move = WERES_PART_LOCALS.W, WERES_PART_LOCALS.T, WERES_PART_LOCALS.U, WERES_PART_LOCALS.is, WERES_PART_LOCALS.say, WERES_PART_LOCALS.unit_name, WERES_PART_LOCALS.user_of, WERES_PART_LOCALS.at, WERES_PART_LOCALS.move   -- the locals of ai-feat-weres
 
 local function new_site(d, list, near)
     local taken = {}
@@ -123,6 +124,74 @@ function build(d, list, want, near, t)
     local ok, ids = pcall(GAME.others_wait, watch().digging)
     if not ok then say('dig_yield_failed', tostring(ids):sub(1, 120))
     elseif #ids > 0 then say('dig_yields', 'levels ' .. table.concat(ids, ', ') .. ' dug after the vaults now') end
+end
+
+-- --- nobody else in one ------------------------------------------------------------
+-- (0.115) Everybody but `uid` out of a vault (an enemy or a beast stays behind the rock). One who can't be moved: its wall
+-- comes down. true: nobody else is in it. The caller saves.
+function others_out(d, key, uid)
+    local v, all = d.vaults[key], true
+    for _, u in ipairs(df.global.world.units.active) do
+        if tostring(u.id) ~= uid and at(u, v) and not is(dfhack.units.isDead, u) then
+            local p, ok, err = nil, false, 'an enemy'
+            if not changed(u) and not is(dfhack.units.isDanger, u) then
+                p, err = way_out_tile(v), 'no corridor tile to stand on'
+                if p then ok, err = move(u, p) end
+                if not ok then wall_down(v, 'someone else is shut in it') end
+            end
+            all = all and ok
+            say('other_out', unit_name(u) .. ' stood in ' .. key .. (ok and ': put out' or ': ' .. tostring(err)))
+        end
+    end
+    return all
+end
+
+-- (0.115) an animal or a guest: no citizen, so nobody saw them in there
+function strangers_out(d, list)
+    local own, doors = {}, {}
+    for _, u in ipairs(list) do own[u.id] = true end
+    for key, v in pairs(d.vaults) do
+        if v.phase ~= 'dig' and GAME.shape(v.door.x, v.door.y, v.z) == 'WALL' then doors[('%d,%d,%d'):format(v.x, v.y, v.z)] = v end
+    end
+    for _, u in ipairs(next(doors) and df.global.world.units.active or {}) do
+        local v = not own[u.id] and doors[('%d,%d,%d'):format(u.pos.x, u.pos.y, u.pos.z)]
+        if v and not d.inside[tostring(u.id)] and not is(dfhack.units.isDead, u) and not changed(u) and not is(dfhack.units.isDanger, u) then
+            local okv, vamp = pcall(GAME.lost_record, u, key_of(v))             -- (a walled vampire off our record, no citizen to DF: he stays)
+            if not (okv and vamp) then
+                local out = way_out_tile(v)
+                local ok = out and move(u, out)
+                say('builder', unit_name(u) .. ' was walled in ' .. key_of(v) .. (ok and ': put out' or ': could not be moved'))
+                if not ok then wall_down(v, 'someone walled in could not be moved') end
+            end
+        end
+    end
+end
+
+-- The beasts loose now: {id, name, own, outside, x, y, z}
+function loose_beasts()
+    local out = {}
+    for _, u in ipairs(df.global.world.units.active) do
+        if changed(u) and not is(dfhack.units.isDead, u) then
+            local okc, held = pcall(function() return u.flags1.caged or u.flags1.chained end)
+            if not (okc and held) and not holds(u.id, u) then
+                local row = {id = u.id, name = unit_name(u), own = is(dfhack.units.isCitizen, u), x = u.pos.x, y = u.pos.y, z = u.pos.z}
+                -- the fort's own who aren't soldiers within 10 tiles: a beast in a courtyard is no beast far off
+                local okn, near = pcall(function()
+                    local n = 0
+                    for _, c in ipairs(GAME.citizens()) do
+                        if c.id ~= u.id and c.pos.z == u.pos.z and math.abs(c.pos.x - u.pos.x) <= 10
+                                and math.abs(c.pos.y - u.pos.y) <= 10 and c.military.squad_id == -1 then n = n + 1 end
+                    end
+                    return n
+                end)
+                if okn then row.near = near end
+                local okf, fl = pcall(function() return dfhack.maps.getTileFlags(u.pos.x, u.pos.y, u.pos.z).outside end)
+                if okf then row.outside = fl == true end           -- unread: no word (the brain takes it as indoors)
+                table.insert(out, row)
+            end
+        end
+    end
+    return out
 end
 
 -- the tiles of the vaults still being made, for the alarm's shelter (ai-werecells add_to_shelter)
