@@ -131,7 +131,15 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             end
             CISTERN_SEARCH = nil
             plan = S.best
-            if plan then from = 'the search' end
+            -- (0.117) the best of an earlier level is days old by now: looked at again, the search begun anew when it no longer fits
+            if plan then
+                local good, vwhy = cistern_plan_valid(plan)
+                if not good then
+                    return {ok = false, rejected = true, waiting = true, searching = true,
+                            error = 'the cistern site found no longer fits (' .. tostring(vwhy) .. '): looked for again'}
+                end
+                from = 'the search'
+            end
             if not plan then
                 why = S.why or why
                 cut = S.cut ~= nil and S.why == nil

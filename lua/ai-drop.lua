@@ -680,7 +680,9 @@ local function let_out(d, dry)
         if dry then return true end
         if way and st.door and st.door.built then try(GAME.lock_door, st.door.id, true); d.door_held = true; GAME.save(d) end
         if not (way and mouth_shut(st)) then
-            local near = way and try(GAME.dangers, way.plan.door)
+            -- (the way's drawbridge broken, or no way at all: still looked at, or whoever is inside stayed there for good)
+            local w = way or try(GAME.way)
+            local near = try(GAME.dangers, type(w) == 'table' and type(w.plan) == 'table' and w.plan.door or cell(d.site, 0, 0, 0))
             if type(near) ~= 'table' or #near > 0 then return false end
         end
     end

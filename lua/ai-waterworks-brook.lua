@@ -28,7 +28,8 @@ local OPEN, key, N4, leak, depth_at = WATERWORKS_PART_LOCALS.OPEN, WATERWORKS_PA
 BROOK = {trial = true, step = false}      -- this call's settings (step: opts.trial, opts.pressure_step)
 TRIAL_STEPS = 500
 TRIAL_TRIES = 8         -- trials a call while a site is looked for (the chosen plan is always tried)
-HEAD_TILES = 1500       -- tiles of a body of water walked to find its highest level
+HEAD_TILES = 20000      -- tiles of a body of water walked to find its highest level (0.117: 1,500 before a bigger one was refused:
+                        -- fort B's cavern lake has 4,446, and every farm room by such a lake was given up for good)
 MOAT_SPLASH = 4         -- wet tiles of ground beside the moat that are no flood
 JAM_TICKS = 300         -- a gate told to shut and still open so long: what lies on its tile is moved off
 DOSE = 8                -- sevenths in the farm room at which its gate is shut (it takes its time: more comes in)
@@ -37,7 +38,8 @@ WATCH_TICKS = {open = 10, run = 50, idle = 100}
 WATCHED = {moat = true, irrigation = true, pump = true, magma = true}
 
 local trials_left = TRIAL_TRIES
-function brook_reset() trials_left = TRIAL_TRIES end
+local head_of                 -- (0.117) the last body walked: the sites of one search lie by the same water
+function brook_reset() trials_left, head_of = TRIAL_TRIES, nil end
 
 ---------------------------------------------------------------------------
 -- The trial
@@ -46,6 +48,8 @@ function brook_reset() trials_left = TRIAL_TRIES end
 -- the highest level of the water that hangs together with this tile (never by a diagonal: pressure passes none), and
 -- (0.117) whether all of it was looked at: a body too big for that may stand higher where nobody looked
 function water_top(src)
+    local h = head_of
+    if h and h.tick == now() and h.cap == HEAD_TILES and h.seen[key(src.x, src.y, src.z)] then return h.top, h.whole end
     local seen, todo, top, n = {[key(src.x, src.y, src.z)] = true}, {src}, src.z, 0
     while #todo > 0 and n < HEAD_TILES do
         local c = table.remove(todo)
@@ -60,6 +64,7 @@ function water_top(src)
             end
         end
     end
+    head_of = {tick = now(), cap = HEAD_TILES, whole = #todo == 0, seen = seen, top = top}
     return top, #todo == 0
 end
 
