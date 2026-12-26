@@ -173,6 +173,15 @@ def _shut(e: dict, key: str, now: int, cfg: dict) -> bool:
     return t is not None and 0 <= now - t < opt(cfg, "court_no_days") * TICKS_PER_DAY
 
 
+def _full(e: dict, uid, now: int, cfg: dict) -> bool:
+    """(0.115, game 6: 13 refusals in a year, all "no free floor", for two officers) No floor for one piece of the store, none for the
+    other: his rooms rest 28 days, then 56, then 112, until one goes in."""
+    v = _l(_d(e.get("full")).get(str(uid)))
+    if len(v) != 2 or _int(v[0]) is None or _int(v[1]) is None:
+        return False
+    return 0 <= now - v[1] < opt(cfg, "court_no_days") * min(4, 2 ** (v[0] - 1)) * TICKS_PER_DAY
+
+
 def _made(e: dict, key: str) -> tuple:
     v = _l(_d(e.get("made")).get(key))
     return (v[0], v[1]) if len(v) == 2 and all(_int(x) is not None for x in v) else (0, 0)
@@ -241,7 +250,7 @@ def furnish(s: dict, ctx, proposals: list, notes: list) -> None:
         for who, uid, what, room, token, why, there in _wishes(s, cfg, ctx.memory, kinds):
             if put and made:
                 break
-            if _shut(e, f"{uid}|{what}|{room or ''}", now, cfg):
+            if _shut(e, f"{uid}|{what}|{room or ''}", now, cfg) or (not room and _full(e, uid, now, cfg)):
                 continue
             no = bool(token) and _shut(e, f"{uid}|{what}|{token}", now, cfg)
             if there and no:
@@ -359,12 +368,17 @@ def record(action, reply, memory, now) -> None:
         e["ask"] = None
     if a.get("type") == "court_furnish" and r.get("ok") and not a.get("dry_run"):
         _d(e.get("made")).pop(f"{a.get('unit_id')}|{a.get('what')}", None)
+        _d(e.get("full")).pop(str(a.get("unit_id")), None)
     if a.get("type") == "court_furnish" and not a.get("dry_run") and r.get("ok") is False:
         shut = {k: t for k, t in _d(e.get("shut")).items() if _int(t) is not None and 0 <= now - t < 336 * TICKS_PER_DAY}
         keys = [f"art|{a['artifact']}|{a.get('room')}"] if a.get("artifact") else [f"{a.get('unit_id')}|{a.get('what')}|" + (
             a["material"] if a.get("material") else a.get("room") or "")]
         shut.update({k: now for k in keys})
         e["shut"] = dict(sorted(shut.items(), key=lambda x: -x[1])[:40])
+        if not a.get("room") and not a.get("artifact") and "no free floor" in str(r.get("error")):
+            was = _l(_d(e.get("full")).get(str(a.get("unit_id"))))
+            n = (_int(was[0]) or 0) + 1 if len(was) == 2 else 1
+            e["full"] = dict(sorted({**_d(e.get("full")), str(a.get("unit_id")): [n, now]}.items(), key=lambda x: -x[1][1])[:20])
     if a.get("type") == "start_project" and a.get("royal") and not a.get("dry_run") and r.get("ok") and e.get("suite_unit") is not None:
         e["suite"] = {**_d(e.get("suite")), str(e.get("suite_unit")): now}
     if a.get("type") == "court_place" and not a.get("dry_run") and r.get("ok") is False and not r.get("waiting"):

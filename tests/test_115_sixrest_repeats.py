@@ -120,5 +120,26 @@ def _():
     assert day(0)[1:] == (1, ["wanted"])
 
 
+@test("planner: no floor in an officer's rooms for one piece: neither piece is asked for again before 28, 56, then 112 days; one that goes in ends it")
+def _():
+    from features import f_court as C
+    from planner_core import Memory, PLANNER_CONFIG
+    cfg, m, act = dict(PLANNER_CONFIG), Memory(), {"type": "court_furnish", "unit_id": 7, "what": "Weaponrack"}
+    m.ext["court"] = {}
+    no, now, waits = {"ok": False, "error": "no free floor in the noble's rooms, or nobody can carry it there"}, 1000, []
+    for _n in range(4):
+        C.record(act, no, m, now)
+        d = next(d for d in range(1, 400) if not C._full(m.ext["court"], 7, now + d * DAY, cfg))
+        waits.append(d)
+        now += d * DAY
+    assert waits == [28, 56, 112, 112], waits
+    C.record(act, no, m, now)
+    assert C._full(m.ext["court"], 7, now, cfg) and not C._full(m.ext["court"], 8, now, cfg)
+    C.record(act, {"ok": True}, m, now)
+    assert not C._full(m.ext["court"], 7, now, cfg)
+    C.record(act, {"ok": False, "error": "that dwarf holds no office"}, m, now)
+    assert not C._full(m.ext["court"], 7, now, cfg)
+
+
 if __name__ == "__main__":
     raise SystemExit(finish())
