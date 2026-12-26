@@ -272,5 +272,12 @@ def _():
     assert t.get("near_ticks") and not both, (both, t)
 
 
+@test("children: every look found them idle (DFHack writes the empty count as a list): 0% on errands outside, not 'not measured'")
+def _():
+    from effects.people_children import _errands_out as share
+    assert share({"children": {"seen": {"by": [], "idle": 100, "errands_out": 0}}}) == 0
+    assert share({"children": {"seen": {"idle": 100}}}) is None and share({"children": {"seen": {"by": [], "idle": 10}}}) is None
+
+
 if __name__ == "__main__":
     finish()
