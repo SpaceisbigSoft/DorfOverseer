@@ -57,6 +57,7 @@ Read 25 Dec 2026 (0.113 lane forums): 60 searches and pages, and the source of D
 | One dwarf a target at a time (guide) | wiki | our two ranges a squad may be too few for ten |
 | A single stack of practice bolts kept them from shooting; mended by 53.01 (DFHack `fix/archery-practice`) | code | nothing to do on 53.17 |
 | Bolts out of bins, near the range (same thread, [another](https://steamcommunity.com/app/975370/discussions/0/6490302633976131444)) | 3 players | adds: we set no bins only for the defence pile |
+| A bone gives 5 bolts, a log or a bar 25 ([Bolt](https://dwarffortresswiki.org/index.php/Bolt)) | wiki, and B's stock: 351, two lots, 361 | the AI counted 25 for each until 0.114 (`gear_bolt_supply_on`) |
 | With an empty quiver they run at the enemy and jump off walls (second thread) | 2 players | confirms the reserve (`split_bolts`) and "never from the open" |
 
 ## 6. The Siege Update (53.x)

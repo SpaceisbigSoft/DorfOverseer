@@ -225,9 +225,16 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
     at the craftsdwarf's) is ordered beside it, and a recipe select would hold
     (stuck lately, no input, no workshop or worker) gives way to the next."""
     from planner_gear_state import on
+    from planner_bolt_supply import candidates, sort_rule, supplied      # (0.114) metal is the fight's, wood and bone the range's
+    mine = supplied(s, cfg)
     if on(cfg, "gear_bolts_on"):
-        reserve_split(s, cfg, proposals)
+        sort_rule(s, cfg, proposals) if mine else reserve_split(s, cfg, proposals)
     moving, stalled = bolt_orders(s, memory, cfg)
+    if mine:
+        low = bolts_low(s, memory, cfg)
+        _propose(s, g, cfg, proposals, memory, members, want, stalled, low,
+                 *candidates(s, g, cfg, memory, members, shop, wood, low, moving))
+        return
     if moving > 0:
         return                                          # one order at a time: it is being worked
     gap = want - int(g.get("bolts") or 0)
@@ -273,6 +280,12 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
                 by["bone_bolts"] = ("bone_bolts", min(jobs, bones), {}, "of bone bolts")
             cands = list(by.values())
         cands, skipped, practice = _thrifty(s, g, cfg, memory, members, cands, bars, jobs, low)
+    _propose(s, g, cfg, proposals, memory, members, want, stalled, low, cands, skipped, practice)
+
+
+def _propose(s: dict, g: dict, cfg: dict, proposals: list, memory, members: int, want: int, stalled: dict, low: bool,
+             cands: list, skipped: list, practice: bool) -> None:
+    """The first of the ways that may go now."""
     for recipe, n, extra, words in cands:
         if n < 1:
             continue
@@ -349,5 +362,8 @@ def record_practice(action: dict, reply: dict, memory, now) -> None:
             or _d(reply).get("ok") is not True:
         return
     year = int(now) // 403200
+    from planner_bolt_supply import lot_share
+    from planner_core import PLANNER_CONFIG
     p = _d(ext.get("bolt_practice"))
-    ext["bolt_practice"] = {"year": year, "lots": (p.get("lots", 0) if p.get("year") == year else 0) + int(action.get("amount") or 0)}
+    n = lot_share(action.get("recipe"), int(action.get("amount") or 0), PLANNER_CONFIG)      # (0.114: a lot of bone is 5 bolts)
+    ext["bolt_practice"] = {"year": year, "lots": (p.get("lots", 0) if p.get("year") == year else 0) + n}

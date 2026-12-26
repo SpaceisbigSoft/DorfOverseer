@@ -23,6 +23,7 @@ from planner_army_size import CONFIG as SIZE_CONFIG, army_mode, book_disband
 from planner_squad_arms import CONFIG as KIND_CONFIG, book_kind, squad_kinds
 from planner_squad_life import CONFIG as LIFE_CONFIG, life_off, life_rules
 from planner_squads_train import CONFIG as WALK_CONFIG, book_room, cut_off, flat_squads, note_skill, rooms_for, skill_line, train_rooms
+from planner_bolt_supply import CONFIG as SUPPLY_CONFIG, journal_line as bolts_line, note_shot
 from planner_bow_range import CONFIG as BOW_CONFIG, bow_barracks, note_bolts
 from planner_gear_state import book_rest, gear_mem, on, resting
 
@@ -69,6 +70,7 @@ CONFIG = {
     **FIGHT_CONFIG,                    # (0.109.1) nobody drafted into a fight (planner_draft_fight)
     **KIND_CONFIG,                     # (0.110 7.4) a squad in four with a weapon of its own (planner_squad_arms)
     **WALK_CONFIG,                     # (0.110 1.7) every squad trains (planner_squads_train)
+    **SUPPLY_CONFIG,                   # (0.114) bone and wood for the range, metal for the fight (planner_bolt_supply)
     **BOW_CONFIG,                      # (0.113) crossbow squads at their range alone (planner_bow_range)
     **LIFE_CONFIG,                     # (0.111) what the soldiers drink, small squads, the rests (planner_squad_life)
     **SIZE_CONFIG,                     # (0.110 1.8) an army the fort can afford (planner_army_size)
@@ -281,6 +283,7 @@ def note(s, memory, cfg) -> None:
     from planner_squad_trim import note_slider
     note_skill(s, memory, cfg)
     note_bolts(s, memory, cfg)
+    note_shot(s, memory, cfg)                            # (0.114) the bolts shot this season
     note_slider(s, memory)                               # (0.109.1) Militarism lowered: the trim begins
     zones, n = _d(_d(s.get("buildings")).get("zones")), len(_drills(s))
     if n and isinstance(zones.get("Barracks"), int) and not s.get("_drills_out"):
@@ -303,7 +306,7 @@ def journal(s, memory) -> list:
     """Once a month: each piece in hand / given over the soldiers; (0.110 1.7) each squad's skill."""
     from planner_core import PLANNER_CONFIG
     line = skill_line(s, memory, PLANNER_CONFIG)
-    out = [line] if line else []
+    out = [x for x in (line, bolts_line(memory)) if x]
     r = readiness(s)
     if not r or not r["soldiers"]:
         return out
@@ -325,7 +328,7 @@ FEATURE = {
                 "gear_barracks_move": "defence", "gear_mode": "defence", "gear_far_mode": "defence", "army_mode": "defence",
                 "squad_drink": "survival", "squad_share": "survival", "squad_merge": "defence", "clothes_home": "survival",
                 "gear_leather_shop": "defence", "gear_copper_limbs": "defence", "gear_ore": "defence",
-                "gear_now": "defence", "gear_flasks": "defence", "arms_near": "defence", "gear_drill": "defence", "gear_drill_zone": "defence", "gear_bow": "defence", "gear_bow_barracks": "defence"},
+                "gear_now": "defence", "gear_flasks": "defence", "arms_near": "defence", "gear_drill": "defence", "gear_drill_zone": "defence", "gear_bow": "defence", "gear_bow_barracks": "defence", "gear_bolts_sort": "defence"},
     "words": {"gear_flasks": "free flasks and waterskins to the soldiers without",
               "gear_now": "the soldiers' weapon first at the forge",
               "gear_tools": "soldiers off the miners' and woodcutters' lists",
@@ -336,6 +339,7 @@ FEATURE = {
               "squad_drink": "what the soldiers' flasks are filled with", "squad_share": "how many of a squad train",
               "clothes_home": "clothes for the men sent home",
               "gear_bow_barracks": "crossbow squads at their range alone",
+              "gear_bolts_sort": "metal bolts for the fight, wood and bone for the range",
               "gear_drill_zone": "a training ground for the squads"},
     "themes": {"gear_flasks": "arm and armour the soldiers", "gear_now": "arm and armour the soldiers", "arms_near": "arm and armour the soldiers", "arms_kit": "arm and armour the soldiers", "arms_kinds": "arm and armour the soldiers", "squad_kinds": "arm and armour the soldiers", "arms_bolts": "arm and armour the soldiers",
                "gear_tools": "arm and armour the soldiers", "gear_barracks": "house the squads",

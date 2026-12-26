@@ -115,6 +115,10 @@ def _():
     c = env.trinket_census()
     assert (c.free, c.owned, c.in_job, c.trade, c.forbidden, c.carried) == (1, 1, 1, 1, 1, 1), dict(c)
     assert env.free_bones(100) == 2 and env.free_bones(1) == 1
+    assert env.free_bones(100, True) is None                        # (0.114) the stacks' own count unread: not said
+    env["load"]("local env = ...; local b = env.df.global.world.items.other.CORPSEPIECE; b[0].material_amount = {Bone = 9}; "
+                "b[4].material_amount = {Bone = 3}", "t", "t", env)(env)
+    assert env.free_bones(100, True) == 12 and env.free_bones(100) == 2
 
 
 @test("0.104.157: the stress census sums DF's thoughts by stress (recent only); the clothes census counts wear and what's missing")

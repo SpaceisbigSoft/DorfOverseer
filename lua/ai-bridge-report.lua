@@ -477,6 +477,7 @@ function get_needs(txt_fn)
     -- of each 20 ordered and the AI never saw one free
     pcall(function() out.trinket_census = reqscript('ai-society').trinket_census() end)
     pcall(function() out.bones = reqscript('ai-society').free_bones(2000) end)
+    pcall(function() out.bone_units = reqscript('ai-society').free_bones(2000, true) end)      -- (0.114)
     -- (0.104.157) what stresses the fort (DF's thoughts) and the citizens' clothes
     pcall(function() out.stress_causes = reqscript('ai-society').stress_census() end)
     pcall(function() out.clothing = reqscript('ai-society').clothing_census() end)
