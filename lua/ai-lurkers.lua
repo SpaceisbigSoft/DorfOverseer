@@ -217,7 +217,18 @@ local function over(r, t) return r.went ~= nil and t - r.went >= BACK_SOON end
 
 -- (0.115) a vampire who had gone is here once more, a guest now: taken back in, for his wall (never a trader or an enemy)
 local comes_back
-local function here(u) return u ~= nil and dfhack.units.isActive(u) and not dfhack.units.isDead(u) end
+-- Game 6 (0.114, twice): Kol and Inod stood at the map's edge on day 2, DF's curse flag and their word gone from them, the same
+-- tile a day on, their countdown not counted: they HAD gone. DF takes one who leaves off world.units.active, his unit is still
+-- found, `inactive` not set yet. So both were "taken back in" off the map: citizens on paper, in no list of the AI's, called
+-- missing by DF weeks later, and the bench judged them by the tile they had left from. true, false; nil: the list was not read
+local function on_map(u)
+    return try(function()
+        if u.flags1.left == true then return false end
+        for _, o in ipairs(df.global.world.units.active) do if o.id == u.id then return true end end
+        return false
+    end)
+end
+local function here(u) return u ~= nil and dfhack.units.isActive(u) and not dfhack.units.isDead(u) and on_map(u) ~= false end
 
 comes_back = function(u, r, t)
     if not over(r, t) or r.any ~= false or not walls_on() or dfhack.units.isCitizen(u, true) or not cursed(u) then return false end
