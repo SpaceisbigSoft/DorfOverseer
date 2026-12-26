@@ -11,11 +11,11 @@
 --   nobody of the fort's own is outside or between the two, no danger is inside the fort
 --   an army is in sight (ARMY_MIN to open, one of them to keep it so), no ram and no great beast among those in sight
 -- One thing missing: the gate is shut again at once, by the AI's own pull or lock and no dwarf's walk, and the bridge does not
--- move before it is. With some of them caught before the bridge it stays up till they are gone (w.way.caught), and the gate is
+-- move before it is; a gate that won't is tried every beat. One way in alone is open, also after a load. With some of them caught before the bridge it stays up till they are gone (w.way.caught), and the gate is
 -- the watcher's again. Once shut it stays shut for REST ticks. The gate stays booked as shut all the while: the watcher and
 -- the brain take it for a shut gate, and once this lets go they open it by their own rules.
 --
---   step(id, w, br, works, W)  from ai-defence-works' watcher, before its own rule for this line: true = leave the bridge alone
+--   step(id, w, br, works, W, all)  from ai-defence-works' watcher, before its own rule for this line: true = leave the bridge alone
 --   held_ids()   the open gate's pieces, for ai-gates' lure_holds (the watcher neither shuts nor opens them)
 --   between(x, y, z)  on the ground before the bridge while the way is open, or they are caught there: an enemy there is in no breach
 --   fronts()     the ground before every second line, bridge and all: the squads' post leaves it free
@@ -26,8 +26,10 @@ ARMY_MIN = 5
 REST = 1200                    -- shut again: so long, whatever comes
 OPENS_MAX = 6                  -- a siege: opened so often at most (each time something was amiss)
 CALM = 3 * 1200                -- no army this long: another siege
+OPEN_TRIES = 8                 -- its gate does not open in so many looks: shut again, whatever of it did open
+DAY = 1200                     -- nothing can be read so long, or no such way in any more: the line's own rules again (never sealed in)
 
-HELD = HELD or nil             -- {id, ids = {building id = true}, front = {"x,y,z" = true}} the way open now
+OWN = OWN or {}                -- [work's id] = {ids = {building id = true}, front = {"x,y,z" = true}}: the way open now, or with some caught
 FRONTS = nil                   -- fronts() of this tick
 
 local function G() return reqscript('ai-gates') end
@@ -38,16 +40,21 @@ GAME = GAME or {}
 function GAME.on() return reqscript('ai-defence-audit').switch('siegeway') end
 function GAME.halted() return G().ai_halted() end
 function GAME.tick() return reqscript('ai-util').abs_tick() end
--- what is in sight: {army, ram, great, inside (past the bridge), front (before it), unread}; nil: not read
+-- what is in sight: {army, ram, great, inside (any danger past the bridge), front (before it),
+-- other (dangers of no army), unread}; nil: not read
 function GAME.foes()
-    local out = {army = 0, ram = 0, great = 0, inside = 0, front = 0}
+    local out = {army = 0, ram = 0, great = 0, inside = 0, front = 0, other = 0}
     local rows, unread = G().visible_dangers()
     out.unread = unread or 0
     for _, v in ipairs(rows) do
         if v.invader then out.army = out.army + 1 end
         if v.great then out.great = out.great + 1 end
         if between(v.pos.x, v.pos.y, v.pos.z) then out.front = out.front + 1
-        elseif not v.sealed and (v.invader or v.great or v.smash) and G().inside_fort(v.pos) == true then out.inside = out.inside + 1 end
+        elseif not v.sealed then
+            local within = G().inside_fort(v.pos)
+            if within == nil then out.unread = out.unread + 1 elseif within then out.inside = out.inside + 1 end
+        end
+        if not v.sealed and not v.invader then out.other = out.other + 1 end
     end
     for _, u in ipairs(reqscript('ai-army-kinds').GAME.units()) do if u.role == 'RAM' then out.ram = out.ram + 1 end end
     return out
@@ -90,95 +97,177 @@ function not_open(f)
     if f.foes.army == 0 then return 'no army is in sight' end
 end
 
-function held_ids() return HELD and HELD.ids or {} end
-function between(x, y, z) return HELD ~= nil and HELD.front[kk(x, y, z)] == true end
+function held_ids()
+    local out = {}
+    for _, o in pairs(OWN) do for id in pairs(o.ids) do out[id] = true end end
+    return out
+end
+function between(x, y, z)
+    local k = kk(x, y, z)
+    for _, o in pairs(OWN) do if o.front[k] then return true end end
+    return false
+end
 
 local function front_of(w)
     local set = {}
-    for _, k in ipairs(w.site.pocket or {}) do set[k] = true end
+    for _, k in ipairs(w.site and w.site.pocket or {}) do set[k] = true end
     return set
 end
 
--- DF's walk areas on the two sides of the bridge: parted? (not read: no)
-local function apart(w, W, set)
-    local b, home, front = w.site.bridge, W.GAME.home(), nil
-    for dx = -1, 1 do for dy = -1, 1 do
-        local p = {x = b.x + dx, y = b.y + dy, z = b.z}
-        if set[kk(p.x, p.y, p.z)] then
-            local g = W.GAME.group(p)
-            if g and g ~= 0 then
-                if g == home then return false end
-                front = g
-            end
+-- DF's walk areas on the two sides of the bridge: parted? (one tile not read: no); and those of the ground before it. All of
+-- that ground is looked at: a tunnel dug since may lead home from its far end
+local function apart(w, W)
+    local b, home, front, areas = w.site.bridge, W.GAME.home(), false, {}
+    for _, k in ipairs(w.site.pocket or {}) do
+        local x, y, z = k:match('^(-?%d+),(-?%d+),(-?%d+)$')
+        x, y, z = tonumber(x), tonumber(y), tonumber(z)
+        local g = x and W.GAME.group({x = x, y = y, z = z})
+        if not g or g ~= 0 and g == home then return false, areas end
+        if g ~= 0 then
+            areas[g] = true
+            front = front or z == b.z and math.abs(x - b.x) <= 1 and math.abs(y - b.y) <= 1
         end
-    end end
-    return home ~= nil and home ~= 0 and front ~= nil
+    end
+    return home ~= nil and home ~= 0 and front, areas
 end
 
 local function facts(w, br, works, W, e, set)
     local f = {on = GAME.on() and W.GAME.on('line'), halted = GAME.halted(), booked = GAME.booked(e), works = works == true, own = 0,
                up = br ~= nil and br.built and try(function() local g = br.b.gate_flags; return g.raised and not g.raising and not g.lowering end) == true}
-    f.apart = f.up and apart(w, W, set)
-    for _, c in ipairs(W.GAME.everyone()) do if set[kk(c.x, c.y, c.z)] then f.own = f.own + 1 end end
-    f.pocket = f.own
-    f.own = f.own + GAME.outside()
+    local areas = {}
+    if f.up then f.apart, areas = apart(w, W) end
+    f.pocket = 0
+    for _, c in ipairs(W.GAME.everyone()) do
+        if set[kk(c.x, c.y, c.z)] then f.pocket = f.pocket + 1
+        elseif next(areas) and areas[W.GAME.group(c) or 0] then f.own = f.own + 1 end      -- (in a room they can walk to)
+    end
+    f.own = f.own + f.pocket + GAME.outside()
     f.foes = try(GAME.foes)
     return f
 end
 
-local function state(ps)       -- 'shut' (every piece), 'open', or 'gone'
+local function state(ps)       -- 'shut' (every piece), 'open' (one of them is, or can't be read), or 'gone'
     if #ps == 0 then return 'gone' end
-    for _, p in ipairs(ps) do if G().piece_shut(p.g, p.b) == false then return 'open' end end
+    for _, p in ipairs(ps) do if G().piece_shut(p.g, p.b) ~= true then return 'open' end end
     return 'shut'
 end
 
--- Some of them stand before the raised bridge and the way is no longer this one's: the bridge waits till they are gone, by
--- whatever rule it would come down. Only one of ours caught with them behind the shut gate is left to the line's own rule.
-local function caught(y, ps, okf, f)
-    if not okf or not f.foes then return false end                          -- (not read: the line's own rules)
-    if not f.up or f.foes.front == 0 then y.caught, HELD = nil, nil return false, true end
-    return not (f.pocket > 0 and state(ps) == 'shut')
+-- the pieces that are not so are set so; true: every one of them is
+local function set_all(ps, close)
+    local all = true
+    for _, p in ipairs(ps) do
+        if G().piece_shut(p.g, p.b) == not close then pcall(GAME.set, p, close) end
+        if G().piece_shut(p.g, p.b) ~= close then all = false end
+    end
+    return all
 end
 
--- {held, changed}: held = the line's bridge stays as it is this beat
-function step(id, w, br, works, W)
-    local y = w.way
-    local mine = y and (y.open or y.caught)
-    if not mine and (HELD or not GAME.on()) then return false end
+local function since(y, k, t) if not y[k] or y[k] > t then y[k] = t end return t - y[k] end
+
+-- An army is in sight, or nobody can say that none is: the siege goes on, whatever stands open. true: worth saving
+local function sighted(y, foes, t)
+    if foes and foes.army == 0 and (foes.unread or 0) == 0 then return false end
+    if y.seen and t >= y.seen and t - y.seen < 300 then return false end
+    y.seen = t
+    return true
+end
+
+-- Some of them stand before the raised bridge and the way is no longer this one's: the bridge waits till they are gone, by
+-- whatever rule it would come down; not read, they are taken to be there still, for a day. Only one of ours caught with them
+-- behind the shut gate is left to the line's own rule.
+local function caught(id, y, ps, okf, f, t)
+    local foes = okf and f.foes or nil
+    local known = foes and (foes.front > 0 or (foes.unread or 0) == 0)
+    if known then y.blind = nil end
+    if okf and not f.up or known and foes.front == 0 or not known and since(y, 'blind', t) >= DAY then
+        y.caught, y.blind, OWN[id] = nil, nil, nil
+        return false, true
+    end
+    return not (okf and f.pocket > 0 and state(ps) == 'shut')
+end
+
+local function owns(w) return type(w) == 'table' and type(w.way) == 'table' and (w.way.open or w.way.caught) and true or false end
+
+-- {held, changed}: held = the line's bridge stays as it is this beat. all: every work of the save, [id] = work
+function step(id, w, br, works, W, all)
+    all = all or {[id] = w}
+    -- who has a way open or some caught is read from the works, never from memory: a load empties that
+    for k in pairs(OWN) do if not owns(all[k]) then OWN[k] = nil end end
+    local y, mine, other = w.way, owns(w), nil
+    for k, o in pairs(all) do
+        if owns(o) then
+            OWN[k] = OWN[k] or {ids = {}, front = front_of(o)}
+            -- (two saved as open: the first by name keeps it)
+            if k ~= id and (not mine or o.way.caught and not o.way.open or tostring(k) < tostring(id)) then other = k end
+        end
+    end
+    if not mine and not GAME.on() then return false end
+    local t, new = GAME.tick(), false
+    if y and (y.n or 0) > 0 and not mine then
+        new = sighted(y, try(GAME.foes), t)
+        if y.seen and t - y.seen > CALM then y.n, new = 0, true end
+    end
+    if not mine and other then return false, new end
     local e = W.GAME.entrance(w.spot)
-    if not e then return y ~= nil and y.open == true end                     -- (nothing mapped: nothing moves)
-    if not mine and not (br and br.built and br.b.gate_flags.raised) then return false end
-    local set, t = front_of(w), GAME.tick()
+    if not e then
+        if not mine then return false, new end
+        if since(y, 'lost', t) < DAY then return true end                    -- (nothing mapped: nothing moves)
+        y.open, y.opening, y.stuck, y.jam, y.caught, y.blind, y.lost, OWN[id] = nil, nil, nil, nil, nil, nil, nil, nil
+        y.shut_at, y.why = t, 'there is no such way in any more'
+        return false, true
+    end
+    if y then y.lost = nil end
+    if not mine and not (br and br.built and br.b.gate_flags.raised) then return false, new end
+    local set = front_of(w)
     y = y or {n = 0}
     local ps = GAME.pieces(e)
-    if mine then HELD = {id = id, ids = {}, front = set} end
-    if y.open then for _, p in ipairs(ps) do HELD.ids[p.g.id] = true end end
+    if mine then OWN[id] = {ids = {}, front = set} end
+    if y.open then for _, p in ipairs(ps) do OWN[id].ids[p.g.id] = true end end
     local okf, f = pcall(facts, w, br, works, W, e, set)
-    if y.caught and not y.open then return caught(y, ps, okf, f) end
+    if y.caught and not y.open then return caught(id, y, ps, okf, f, t) end
     local why
     if okf then why = #ps == 0 and 'its gate is gone' or not_open(f) else why = 'its state can\'t be read: ' .. tostring(f):sub(1, 80) end
     if y.open then
-        if not why then y.seen = t return true end
-        if okf and f.booked ~= false or not okf then
-            for _, p in ipairs(ps) do if G().piece_shut(p.g, p.b) == false then pcall(GAME.set, p, true) end end
+        if not why and other then why = 'another way in is the one left open' end
+        if not why then
+            new = sighted(y, f.foes, t)
+            local tired = (y.opening or 0) >= OPEN_TRIES                     -- (it would not shut again either: no flapping)
+            if not tired and set_all(ps, false) then
+                if y.opening then
+                    GAME.say(('one way is left open to the enemy as far as a raised bridge, x%d y%d'):format(w.site.bridge.x, w.site.bridge.y))
+                    new = true
+                end
+                y.opening, y.stuck, y.jam = nil, nil, nil
+                return true, new
+            end
+            y.opening = (y.opening or 0) + 1
+            if y.opening < OPEN_TRIES then return true, new end
+            why = 'its gate does not open'
         end
+        local ours = not okf or f.booked ~= false                            -- (else another rule opened it)
+        if ours then set_all(ps, true) end
         local now = state(ps)
-        -- (it would not shut with enemies about: the bridge stays, and the gate is tried again next beat)
-        if now == 'open' and (not okf or f.booked and (not f.foes or f.foes.army > 0 or (f.foes.unread or 0) > 0)) then
+        local foes = okf and f.foes or nil
+        if now == 'open' and ours then
+            -- it would not shut: tried again next beat, whoever is about. The bridge stays while an army is, or one before it;
+            -- for anything less, or not read, a day; with nothing about it is the line's own. Let down, nothing is before it.
+            if okf and not f.up then OWN[id].front = {} end
             y.stuck = (y.stuck or 0) + 1
-            return true, y.stuck == 1
+            local about = foes and foes.army + foes.ram + foes.great + foes.front > 0
+            local doubt = not foes or (foes.unread or 0) + (foes.other or 0) + foes.inside > 0
+            if doubt and not about then doubt = since(y, 'jam', t) < DAY else y.jam = nil end
+            return about or doubt or false, y.stuck == 1
         end
-        y.open, y.stuck, y.shut_at, y.why, HELD = nil, nil, t, why, nil
-        w.way = y
+        y.open, y.opening, y.stuck, y.jam, y.shut_at, y.why, OWN[id] = nil, nil, nil, nil, t, why, nil
         local held = false
-        if okf and f.up and f.foes and f.foes.front > 0 then
-            y.caught, HELD = true, {id = id, ids = {}, front = set}
-            held = caught(y, ps, okf, f)
+        if not (okf and not f.up) and (not foes or foes.front > 0 or (foes.unread or 0) > 0) then
+            y.caught, OWN[id] = true, {ids = {}, front = set}
+            held = caught(id, y, ps, okf, f, t)
         end
-        GAME.say('the way left open to the enemy is shut again: ' .. why)
+        GAME.say((now == 'open' and 'the way in x%d y%d is no longer the one left open to the enemy: '
+                  or 'the way left open to the enemy at x%d y%d is shut again: '):format(e.x, e.y) .. why)
         return held, true
     end
-    if y.seen and t - y.seen > CALM then y.n = 0 end
     if not why and f.foes.army < ARMY_MIN then why = 'fewer than ' .. ARMY_MIN .. ' of them in sight' end
     if not why and y.shut_at and t >= y.shut_at and t - y.shut_at < REST then why = 'shut again a while ago: ' .. tostring(y.why) end
     if not why and y.n >= OPENS_MAX then why = 'opened ' .. OPENS_MAX .. ' times in this siege' end
@@ -186,13 +275,15 @@ function step(id, w, br, works, W)
     if not why and state(ps) ~= 'shut' then why = 'its gate is not shut yet' end
     for _, p in ipairs(ps) do if not why and (not p.mine or p.g.kind == 'bridge') then why = 'its gate is not a door or hatch of the AI\'s' end end
     WHY = why
-    if why then return false end
+    if why then return false, new end
     -- booked before it is opened: a game that ends in between finds it shut again
-    y.open, y.n, y.seen, w.way = true, y.n + 1, t, y
-    HELD = {id = id, ids = {}, front = set}
-    for _, p in ipairs(ps) do HELD.ids[p.g.id] = true end
-    for _, p in ipairs(ps) do pcall(GAME.set, p, false) end
-    GAME.say(('one way is left open to the enemy as far as a raised bridge, x%d y%d'):format(w.site.bridge.x, w.site.bridge.y))
+    y.open, y.opening, y.n, y.seen, w.way = true, 0, y.n + 1, t, y
+    OWN[id] = {ids = {}, front = set}
+    for _, p in ipairs(ps) do OWN[id].ids[p.g.id] = true end
+    if set_all(ps, false) then
+        y.opening = nil
+        GAME.say(('one way is left open to the enemy as far as a raised bridge, x%d y%d'):format(w.site.bridge.x, w.site.bridge.y))
+    end
     return true, true
 end
 WHY = nil                      -- why none is open, at the last look
@@ -223,7 +314,7 @@ function row(w)
         end
     end
     local y = w.way or {}
-    return {open = y.open == true, n = y.n or 0, why = not y.open and (y.why or WHY) or nil, stuck = y.stuck, behind = behind}
+    return {open = y.open == true and not y.opening, opening = y.opening, n = y.n or 0, why = not y.open and (y.why or WHY) or nil, stuck = y.stuck, behind = behind}
 end
 
 -- the fort's side of the second line whose ground before it comes within r of here (this level and the two below), or nil
@@ -240,4 +331,4 @@ function behind_near(x, y, z, r)
     end
 end
 
-function unload() HELD, WHY = nil, nil end
+function unload() OWN, WHY = {}, nil end
