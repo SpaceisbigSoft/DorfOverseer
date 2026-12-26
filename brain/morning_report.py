@@ -122,15 +122,15 @@ def findings(forts: list[dict], regs=()) -> list[dict]:
         for file, acts in f["effects"].items():
             for a, e in acts.items():
                 bad = e.get("never", 0) + e.get("undone", 0)
+                q = never.setdefault((a, e.get("what")), {"by": {}, "class": e.get("class"), "never": 0, "undone": 0, "good": 0, "file": file})
                 if bad:
-                    q = never.setdefault((a, e.get("what")), {"by": {}, "class": e.get("class"), "never": 0, "undone": 0, "good": 0, "file": file})
                     q["by"][f["label"]] = q["by"].get(f["label"], 0) + bad
-                if (a, e.get("what")) in never or bad:
-                    q = never[(a, e.get("what"))]
-                    for v in ("never", "undone"):
-                        q[v] += e.get(v, 0)
-                    q["good"] += e.get("seen", 0) + e.get("late", 0)
+                for v in ("never", "undone"):
+                    q[v] += e.get(v, 0)
+                q["good"] += e.get("seen", 0) + e.get("late", 0)      # (0.117: a fort read before the first bad one counts too)
     for (a, what), q in never.items():
+        if not q["by"]:
+            continue
         said = " and ".join(x for x in (f"{q['never']} never" if q["never"] else "", f"{q['undone']} undone again" if q["undone"] else "") if x)
         add("never", q["class"], f"never|{a}|{what}", f"{a} was ordered, but \"{what}\" came true {q['good']} times, {said}", q["by"],
             factor=1 + 0.5 * (q["never"] + q["undone"]) / max(1, q["never"] + q["undone"] + q["good"]), rule=a)
@@ -277,8 +277,12 @@ def packages(forts: list[dict], regs: list[dict]) -> list[dict]:
     from effects import good_test
     out = []
     for q in regs:
-        on, off = [], []
+        on, off, mixed = [], [], []                     # (0.117) mixed: switched in the middle of its log, on neither side of "With and without"
         for f in forts:
+            if (f["packages"].get(q["file"]) or {}).get("changed"):
+                on.append(f)
+                mixed.append(f["label"])
+                continue
             state = (f["packages"].get(q["file"]) or {}).get("on")
             if state is None and q["switches"] and any(s in f["off"] for s in q["switches"]):
                 state = False
@@ -302,7 +306,7 @@ def packages(forts: list[dict], regs: list[dict]) -> list[dict]:
             held = [test(v) for v in vals.values()] if test else []
             ok = None if not held else sum(held) * 2 > len(held)
             bad, good = bad + (ok is False), good + (ok is True)
-            ms.append({"name": m["name"], "good": m["good"], "on": vals, "off": other, "ok": ok, "held": f"{sum(held)} of {len(held)}" if held else ""})
+            ms.append({"name": m["name"], "good": m["good"], "on": vals, "pure": {k: v for k, v in vals.items() if k not in mixed}, "off": other, "ok": ok, "held": f"{sum(held)} of {len(held)}" if held else ""})
         judged = sum(counts[v] for v in ("seen", "late", "never", "undone"))
         wrong = counts["never"] + counts["undone"]
         record = any(f["ledger"] for f in on)
@@ -320,7 +324,7 @@ def packages(forts: list[dict], regs: list[dict]) -> list[dict]:
         out.append({"package": q["package"], "title": q["title"], "done": q["done"], "file": q["file"], "switches": q["switches"], "verdict": verdict,
                     "counts": dict(counts), "actions": {a: dict(c) for a, c in by_action.items()}, "asked": asked, "measures": ms,
                     "on": [f["label"] for f in on], "off": [f["label"] for f in off],
-                    "deaths_on": deaths_a_year(on), "deaths_off": deaths_a_year(off) if off else None})
+                    "mixed": mixed, "deaths_on": deaths_a_year([f for f in on if f["label"] not in mixed]), "deaths_off": deaths_a_year(off) if off else None})
     return out
 
 
@@ -412,10 +416,10 @@ def blocks(forts, found, packs, diff=None, box=None, broken=None, title="Morning
         b.append(("p", "No package file was found in brain/effects."))
     rows = []
     for q in packs:
-        if q["off"] and q["on"]:
+        if q["off"] and len(q["on"]) > len(q["mixed"]):
             for m in q["measures"]:
-                if m["on"] and m["off"]:
-                    rows.append([f"{q['package']} {q['title']}", ", ".join(q["off"]), m["name"], _n(_middle(m["off"].values())), _n(_middle(m["on"].values())), str(m["good"])])
+                if m["pure"] and m["off"]:
+                    rows.append([f"{q['package']} {q['title']}", ", ".join(q["off"]), m["name"], _n(_middle(m["off"].values())), _n(_middle(m["pure"].values())), str(m["good"])])
             rows.append([f"{q['package']} {q['title']}", ", ".join(q["off"]), "deaths a fort-year", _n(q["deaths_off"]), _n(q["deaths_on"]), "fewer"])
     if rows:
         b.append(("h2", "With and without"))

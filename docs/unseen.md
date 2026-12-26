@@ -27,7 +27,7 @@ one first contact. `stranded`, `beast_cavern`: void (staging, mended in 0.113). 
 | 5 | `beast_bait`, then `beast_ambush`, a game each (both draw the same beast) | the bait room; the fall in the ambush | 30 min, 45 min |
 | 6 | `caravan mood were_inside thirst siege` | what takes a season | 75 min |
 | 7 | `ground --armies 8` | DF's own armies, a save and a load in the middle | a night |
-| 8 | a `long` job of the night queue with `"config": {"switches_on": [...]}` | grand plan, mist, water reserve, and what needs seasons | a night |
+| 8 | `tools\launch\Start a night of tests.bat` (0.117, docs/night-plan-0117.json): thirteen `long` jobs in four games, copies of fort B | what a `long` can show of the tables below: as shipped for a year; thirteen switches on trial; five fort types. The replay of B's reports of 26 Dec says the grand plan, the mist and the water reserve are asked for there; the drop, the choke, the magma and the pump are not | a night |
 
 Game 1, whole (no switch is changed in it). Its first danger is never played again alone: a fail of `breach` stands. Leave `vampire` out if the cell is not mended yet:
 

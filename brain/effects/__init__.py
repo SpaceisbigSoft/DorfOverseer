@@ -2,7 +2,7 @@
 <lane>_<package>.py, read by the effect ledger (effect_ledger.py), the morning report
 (tools/morning.py) and the switch plans (tools/switch_sets.py).
 
-    PACKAGE = "1.8"; SWITCH = "army_afford_on"; TITLE = "An army the fort can afford"
+    PACKAGE = "1.8"; SWITCH = "gear_afford_on"; TITLE = "An army the fort can afford"
     EFFECTS = [{"action": "squad_trim", "what": "the man is out of his squad", "within_days": 3, "check": fn}]
                      # fn(before, now, action, result) -> True seen | False not (yet) | None can't tell
     MEASURES = [{"name": "soldiers over the wanted number", "read": fn2, "good": "<= 5"}]

@@ -16,6 +16,7 @@ from pathlib import Path
 
 DAY_TICKS, YEAR_DAYS = 1200, 336
 STAMP = re.compile(r"^\[(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d)\]\s?")
+TRIED = re.compile(r"On trial in this fort \(config\.json switches_on\): ([\w, ]+)\.")
 CONNECTED = re.compile(r"Connected: bridge ([0-9][0-9A-Za-z.\-]*)")
 ERROR = re.compile(r"^\s*((?:\w+\.)*[A-Z]\w*(?:Error|Exception|Exit|Interrupt)\b.*)")
 STEP_FAILED = re.compile(r"\b(?:Step (\w+) failed|rule (\w+) failed)\b[: ]*(.{0,120})")
@@ -83,8 +84,10 @@ def find_forts(folder, since=None, depth: int = 4) -> list[dict]:
         if inner:
             keep = [p for p in inner if since is None or (p / "journal.jsonl").stat().st_mtime >= since.timestamp()]
             keep = keep if since is not None else inner[:1]             # no date given: the one played last
-            return [{"label": folder.name + (f"/{p.name}" if len(keep) > 1 else ""), "folder": p, "logs": _logs(base),
-                     "config": folder / "config.json"} for p in keep]
+            home = folder.parent if folder.name.lower() == "logs" else folder           # (0.117: DF-AI-B\\logs is DF-AI-B's)
+            slot = folder.parents[2] if folder.parent.name == "scenario-runs" and len(folder.parents) > 2 else home
+            return [{"label": home.name + (f"/{p.name}" if len(keep) > 1 else ""), "folder": p, "logs": _logs(base),
+                     "config": slot / "config.json", "run": folder} for p in keep]
     out = []
     if depth > 0:
         for p in sorted(folder.iterdir()):
@@ -183,7 +186,7 @@ def _built(rows) -> dict:
 
 
 def _keeper(paths, since, out: dict) -> None:
-    errors, steps, span, versions = Counter(), Counter(), [None, None], []
+    errors, steps, span, versions, tried = Counter(), Counter(), [None, None], [], []
     for p in paths:
         waits = 0
         try:
@@ -216,6 +219,8 @@ def _keeper(paths, since, out: dict) -> None:
                     f = STEP_FAILED.search(text)
                     if f:
                         steps[words_of(f"{f.group(1) or f.group(2)}: {f.group(3)}", 110)] += 1
+                if "On trial in this fort" in text and (v := TRIED.search(text)):
+                    tried = v.group(1).split(", ")               # (the overseer's own word: what it did switch on)
                 if "Connected: bridge" in text:
                     v = CONNECTED.search(text)
                     if v and v.group(1) not in versions:
@@ -223,7 +228,7 @@ def _keeper(paths, since, out: dict) -> None:
             if waits:
                 errors["(an error whose last line is cut off)"] += 1
     out["errors"], out["failed_steps"] = dict(errors.most_common(20)), dict(steps.most_common(20))
-    out["versions"] = versions[-3:]
+    out["versions"], out["tried"] = versions[-3:], tried
     out["log_hours"] = round((span[1] - span[0]).total_seconds() / 3600, 1) if span[0] else None
 
 
@@ -297,7 +302,14 @@ def _states(folder: Path, since, out: dict) -> None:
     out["measures"] = [{"file": f, "name": n, "days": v} for (f, n), v in got.items()]
 
 
-def _config_off(path: Path) -> list:
+def _config_off(path: Path, run: Path) -> list:
+    """(0.117: a run of the bench or the night has its settings beside its log, in bench-config.json: they win over the slot's)"""
+    try:
+        own = json.loads((run / "bench-config.json").read_text(encoding="utf-8"))["config"]
+        if isinstance(own.get("switches_off"), list):
+            return [x for x in own["switches_off"] if isinstance(x, str)]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
     try:
         v = json.loads(Path(path).read_text(encoding="utf-8")).get("switches_off")
         return [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
@@ -305,13 +317,23 @@ def _config_off(path: Path) -> list:
         return []
 
 
+def _presets(run: Path, rows) -> list:
+    """The fort types the game took in this run; one the save had already is only in the run's keeper-preset.json."""
+    got = [d.get("preset") for d in rows if d.get("kind") == "preset"]
+    try:
+        got += [r.get("name") for r in json.loads((run / "keeper-preset.json").read_text(encoding="utf-8")).values()]
+    except (OSError, ValueError, AttributeError):
+        pass
+    return list(dict.fromkeys(str(x) for x in got if x))
+
+
 def read_fort(place: dict, since=None) -> dict:
     """All of one fort; `since`: only what was written from then on (deaths are judged by the whole journal)."""
     import death_ledger
-    folder = Path(place["folder"])
+    folder, run = Path(place["folder"]), Path(place.get("run") or Path(place["config"]).parent)
     every = list(jsonl(rotated(folder, "journal")))
     rows = [d for d in every if since is None or (when(d.get("time")) or datetime.max) >= since]
-    out: dict = {"label": place["label"], "folder": str(folder), "rows": len(rows), "off": _config_off(place["config"]), "broken_effects": {}}
+    out: dict = {"label": place["label"], "folder": str(folder), "rows": len(rows), "off": _config_off(place["config"], run), "broken_effects": {}}
     days = [d for d in (_day(r.get("date")) for r in rows) if d is not None]
     out["days"] = [min(days), max(days)] if days else None
     # a save loaded again plays its days twice: the years are the days walked forward
@@ -334,6 +356,8 @@ def read_fort(place: dict, since=None) -> dict:
             if d.get("result") != "sent":
                 e["stopped"] += 1
                 e["why"][words_of(d.get("why"), quotes=True)] += 1
+    out["kinds"] = dict(Counter(str(d["kind"]) for d in rows if d.get("kind")))
+    out["presets"] = _presets(run, rows)
     out["missions"] = {k: {**v, "why": dict(v["why"].most_common(3))} for k, v in stops.items()}
     _keeper(place["logs"], since, out)
     _effects(folder, since, out)

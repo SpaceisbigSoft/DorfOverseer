@@ -344,6 +344,9 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.111) `lua/ai-scenario-scenes.lua` | ai-scenario-scenes (0.111, package 2.5): scenes for what no game has shown yet (brain/scenario_scenes.py |
 | (0.111) `lua/ai-society-study.lua` | ai-society-study (0.111): the library's scholars given time to write |
 | (0.111) `tools/night_rehearsal.py` | (0.111, packages 1.3 and 1.5) A rehearsal of the night |
+| (0.117) `brain/night_plan.py` | (0.117) What the night queue asks of a plan before anything starts: keys, switches, fort types, ports, void slots, length |
+| (0.117) `brain/morning_night.py` | (0.117) The morning page of a night of the queue: its jobs, how each ended, what was to be seen |
+| (0.117) `tools/night_slots.py` | (0.117) The slots of a night's plan made ready: this code, test slots, a new game |
 | (0.111) `brain/features/f_bees.py` | (0.111) Hives, honey, wax and mead: brain/planner_bees.py, lua/ai-feat-bees.lua |
 | (0.111) `brain/features/f_cartline.py` | (0.111) One minecart line for deep stone |
 | (0.111) `brain/features/f_potash.py` | (0.111) A small field fertilized with potash |
