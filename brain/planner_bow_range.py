@@ -42,17 +42,17 @@ def _bow_squads(s: dict) -> list:
 
 
 def note_bolts(s: dict, memory, cfg: dict) -> None:
-    """Each cycle before planning: since when a crossbow squad has had nothing to practise with."""
+    """Each cycle before planning: since when a crossbow squad has had nothing to practise with (or its bolts could not be read)."""
     if memory is None or not on(cfg, "gear_bow_range_on") or "military" in _d(s.get("_errors")):
         return
     dry, now, here = gear_mem(memory).setdefault("bow_dry", {}), abs_tick(s), set()
     for q in _bow_squads(s):
         k, n = str(q["id"]), practice_bolts(q)
         here.add(k)
-        if n == 0:
+        if not n:                                  # none, or not read: unread for good must not keep a barracks from them
             if not isinstance(dry.get(k), int) or dry[k] > now:
                 dry[k] = now
-        elif n is not None and n >= int(cfg.get("gear_bow_bolts", 20)):
+        elif n >= int(cfg.get("gear_bow_bolts", 20)):
             dry.pop(k, None)                       # (a handful between the two changes nothing: no back and forth)
     for k in [k for k in dry if k not in here]:
         dry.pop(k)

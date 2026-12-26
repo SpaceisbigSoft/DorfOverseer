@@ -822,7 +822,7 @@ end
 -- those who have none, two together at least (game 1, 25 Dec: 9 of 17 lonely
 -- civilians had no close friend and never got a place, 3 of 4 places empty);
 -- off-duty soldiers with a close friend inside, or coming, go in first.
-function recreation_tick(max, days, dry_run, txt, friends, friend_days, release, unhappy, soldiers, soldier_days, circle, near)
+function recreation_tick(max, days, dry_run, txt, friends, friend_days, release, unhappy, soldiers, soldier_days, circle, near, friends_most)
     max, days = max or 8, days or 28
     friends, friend_days = friends or 0, friend_days or 7
     soldiers, soldier_days = soldiers or 0, soldier_days or 5
@@ -866,9 +866,11 @@ function recreation_tick(max, days, dry_run, txt, friends, friend_days, release,
             or (d.water == false and now - d.filled >= 1200) or d.fill_v ~= REC_FILL_V or (d.near or false) ~= (near == true) then
         if not dry_run then
             local water, place, few
+            local was = d.place
             local try = near and not cure and reqscript('ai-feat-friends').place_next(d.tally) == 'close'
             tiles, water, place, few = fill_recreation(b, try and math.max(12, math.min(36, 2 * (friends + soldiers + 4))) or nil)
             d.near, d.place = near or nil, near and (few and 'close' or 'hall') or nil
+            if near and d.stays and d.place ~= was then reqscript('ai-feat-friends').moved(d, now) end
             d.filled, d.water = now, water ~= nil and water or false
             d.fill_v, d.gathering = REC_FILL_V, place     -- (item6)
         end
@@ -884,6 +886,15 @@ function recreation_tick(max, days, dry_run, txt, friends, friend_days, release,
             rec_let_out(d, b, id, u, now, dry_run, txt, released, dry_burrow and 'no drink' or why)
         end
     end
+    -- (0.113) `friends_most`: more are in for friends than the fort's work can spare: the longest in go back to it
+    local over = {}
+    for id in pairs(friends_most and d.friends or {}) do if d.members[id] then table.insert(over, id) end end
+    table.sort(over, function(x, y)
+        local dx, dy = tonumber(d.members[x]) or 0, tonumber(d.members[y]) or 0
+        if dx ~= dy then return dx < dy end
+        return x < y
+    end)
+    for i = 1, #over - (friends_most or 0) do rec_let_out(d, b, over[i], df.unit.find(tonumber(over[i])), now, dry_run, txt, released, 'needed at work') end
     if dry_burrow then
         -- (0.105.33) no drink nor well inside: nobody kept, nobody moved in
         -- (0.105.36, D5) waiting, not a refusal: no backoff on the shared

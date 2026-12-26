@@ -58,7 +58,7 @@ def repairs_rule(s, ctx, proposals, notes) -> None:
         return
     who = ", ".join(str(r.get("name") or f"squad {r.get('id')}") for r in lost[:3])
     if x.get("home") == "returning":
-        if _rested(ctx, "stuck-squad", cfg["repairs_squad_days"]) and not any(_d(p.action).get("type") == "dfhack_repair" for p in proposals):
+        if _rested(ctx, "stuck-squad", cfg["repairs_squad_days"]):      # (beside a bucket's: one a cycle goes, the other next)
             proposals.append(Proposal("dfhack_repair", {"type": "dfhack_repair", "fix": "stuck-squad"},
                                       f"{who} lost on the world map, and others are on their way home: brought along (DFHack's fix/stuck-squad)", 3))
     else:

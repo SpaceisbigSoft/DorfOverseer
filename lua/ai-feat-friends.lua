@@ -89,7 +89,10 @@ function choose(people, inside, civilians, soldiers)
                 local w = 0
                 for _, q in ipairs(chosen) do w = w + worth(p, q) + worth(q, p) end
                 if #chosen == 0 and p.lonely then          -- the first: who has most friends among those who may come
-                    for _, q in ipairs(left) do if q ~= p then w = w + worth(p, q) + worth(q, p) end end
+                    for _, q in ipairs(left) do   -- (those there is still a place for beside p)
+                        local places = room[q.soldier == true] - ((q.soldier == true) == (p.soldier == true) and 1 or 0)
+                        if q ~= p and places > 0 then w = w + worth(p, q) + worth(q, p) end
+                    end
                 end
                 if (p.lonely or w > 0) and w > bs then best, bi, bs = p, i, w end
             end
@@ -149,6 +152,29 @@ function seat(a)
     return nc, ns, names
 end
 
+local function judge(d, e, u, t)
+    d.tally = type(d.tally) == 'table' and d.tally or {}
+    local r = d.tally[e.place] or {n = 0, talked = 0, met = 0, need = 0, made = 0}
+    r.n = r.n + 1
+    if t.talks > e.talks then r.talked = r.talked + 1 end
+    if t.friends > e.friends then r.made = r.made + 1 end
+    if t.met > e.met then r.met = r.met + 1 end
+    if not lonely(u) then r.need = r.need + 1 end
+    d.tally[e.place] = r
+end
+
+-- The burrow was drawn anew as another kind of place (d.place): whoever stays on is measured from now, there. A stay
+-- that has run its term is judged for the old place; a shorter one is dropped (its need is unmet by rule: he is still in).
+function moved(d, now)
+    local by_hf = by_figure(dfhack.units.getCitizens(true))
+    for id, e in pairs(type(d.stays) == 'table' and d.stays or {}) do
+        local u = d.members[id] and df.unit.find(tonumber(id))
+        local t = u and ties(u, by_hf)
+        if t and e.place and now - (tonumber(e.at) or now) >= (tonumber(d.friend_days) or 7) * 1200 then judge(d, e, u, t) end
+        d.stays[id] = t and {at = now, met = t.met, talks = t.talks, friends = t.friends, place = d.place} or nil
+    end
+end
+
 -- One goes out (rec_let_out): his stay judged, and how long he is not asked in again (the tick to book).
 function left(d, id, u, now, why)
     local e = type(d.stays) == 'table' and d.stays[id]
@@ -156,16 +182,7 @@ function left(d, id, u, now, why)
         d.stays[id] = nil
         if u and e.place and now - (tonumber(e.at) or now) >= STAY_JUDGED then
             local t = ties(u, by_figure(dfhack.units.getCitizens(true)))
-            if t then
-                d.tally = type(d.tally) == 'table' and d.tally or {}
-                local r = d.tally[e.place] or {n = 0, talked = 0, met = 0, need = 0, made = 0}
-                r.n = r.n + 1
-                if t.talks > e.talks then r.talked = r.talked + 1 end
-                if t.friends > e.friends then r.made = r.made + 1 end
-                if t.met > e.met then r.met = r.met + 1 end
-                if not lonely(u) then r.need = r.need + 1 end
-                d.tally[e.place] = r
-            end
+            if t then judge(d, e, u, t) end
         end
     end
     -- who has no friend here comes back to his circle after two weeks, not four
@@ -216,7 +233,7 @@ end
 -- --- who gets such time (the report) -------------------------------------------------------
 
 BASE = BASE or nil                   -- {at, met = {[id]}, talks = {[id]}}: a week's start
-SAMPLES = SAMPLES or {}              -- [id] = {n, free}
+SAMPLES = SAMPLES or {}              -- [group] = {n, free}: each look counted for what the dwarf was then
 LAST = LAST or nil
 
 local function group_of(u, resting)
@@ -247,10 +264,11 @@ function friends_section()
     -- free: no job, not training: the only time DF lets two of them talk
     for _, u in ipairs(units) do
         pcall(function()
-            local s = SAMPLES[u.id] or {n = 0, free = 0}
+            local k = group_of(u, resting)
+            local s = SAMPLES[k] or {n = 0, free = 0}
             s.n = s.n + 1
-            if not u.job.current_job and (u.military.squad_id == -1 or resting(u.military.squad_id)) then s.free = s.free + 1 end
-            SAMPLES[u.id] = s
+            if not u.job.current_job and k ~= 'soldier' then s.free = s.free + 1 end
+            SAMPLES[k] = s
         end)
     end
     local d = U.site_get('ai-overseer/recreation', {})
@@ -262,7 +280,7 @@ function friends_section()
             if t then
                 base.met[u.id], base.talks[u.id] = t.met, t.talks
                 local k = group_of(u, resting)
-                local r = g[k] or {n = 0, lonely = 0, none = 0, met = 0, talked = 0, lonely_met = 0, free = 0, looks = 0}
+                local r = g[k] or {n = 0, lonely = 0, none = 0, met = 0, talked = 0, lonely_met = 0}
                 g[k] = r
                 local alone = lonely(u) ~= nil
                 r.n = r.n + 1
@@ -276,11 +294,9 @@ function friends_section()
                     end
                     if t.talks > BASE.talks[u.id] then r.talked = r.talked + 1 end
                 end
-                local s = SAMPLES[u.id]
-                if s then r.free, r.looks = r.free + s.free, r.looks + s.n end
             end
         end
-        for _, r in pairs(g) do r.free, r.looks = r.looks > 0 and math.floor(100 * r.free / r.looks + 0.5) or nil, nil end
+        for k, r in pairs(g) do local s = SAMPLES[k]; r.free = s and s.n > 0 and math.floor(100 * s.free / s.n + 0.5) or nil end
         LAST = {groups = g, at = now, days = BASE and (now - BASE.at) // 1200 or nil}
         BASE, SAMPLES = base, {}
     end

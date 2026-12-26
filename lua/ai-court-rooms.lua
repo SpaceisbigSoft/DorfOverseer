@@ -210,7 +210,7 @@ function court_furnish(a, open_tiles, still_whole)
     if #list == 0 then return no('no free ' .. a.what:lower() .. (a.artifact and ' of that kind among the artifacts' or a.material and ' of that material' or '')) end
     local rooms = rooms_of(u, a.room)
     if #rooms == 0 then return no('the noble has no such room') end
-    local cut, last, once = 0, nil, false
+    local cut, last, once, bad = 0, nil, false, {}
     for _, r in ipairs(rooms) do
         local area = B().zone_area(r.z.id)
         if area and not a.room and #r.z.contained_buildings * STORE_SHARE >= (area.x2 - area.x1 + 1) * (area.y2 - area.y1 + 1) then area = nil end
@@ -220,7 +220,7 @@ function court_furnish(a, open_tiles, still_whole)
             for _, sp in ipairs(B().zone_spots(area)) do
                 if not still_whole(open, sp.x, sp.y) then cut = cut + 1
                 else
-                    for _, p in ipairs(list) do
+                    for i, p in ipairs(list) do
                         local okr, can = pcall(GAME.reach, p.it, sp.x, sp.y, area.z)
                         if not okr or can then
                             local out = {ok = true, unit_id = u.id, zone_id = r.z.id, room = r.kind, what = a.what, value = p.value,
@@ -231,7 +231,12 @@ function court_furnish(a, open_tiles, still_whole)
                             if okl and gone then ok, b, err = pcall(GAME.build, a.what, p.it, sp.x, sp.y, area.z) end
                             if ok and b then return out end
                             last = tostring(ok and err or b):sub(1, 120)
-                            if okl and gone then break end      -- (this tile; else that piece only: the next one here)
+                            if okl and gone then      -- (this tile; else that piece only: the next one here)
+                                -- (0.113) refused at a second tile too: the piece, not the floor; the others first from now on
+                                bad[p] = (bad[p] or 0) + 1
+                                if bad[p] >= 2 then table.insert(list, table.remove(list, i)) end
+                                break
+                            end
                         end
                     end
                 end
