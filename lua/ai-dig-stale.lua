@@ -422,7 +422,10 @@ function act(a)
             if #jobs < FIRST_MAX and t.job and not t.held and GAME.reach(t, home) then table.insert(jobs, t.job) end
         end
         if #jobs == 0 then return reject('the game has made no job of it that waits for a miner') end
-        if not a.dry_run then out.first = GAME.first(jobs).first else out.first = #jobs end
+        if a.dry_run then out.first = #jobs return out end
+        local w = GAME.first(jobs)
+        -- (0.116) 171 of 288 such steps in the five forts of 26 Dec marked nothing new: marked before, or no turn yet?
+        out.first, out.already, out.waiting = w.first, w.already, w.waiting
         return out
     end
     if a.dry_run then return out end

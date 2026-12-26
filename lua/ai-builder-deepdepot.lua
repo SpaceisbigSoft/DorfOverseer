@@ -730,4 +730,4 @@ end
 DEPOT_PART_LOCALS = {save_deep_depot = save_deep_depot, deep_now = deep_now, wagon_ground = wagon_ground,
                      building_blocks = building_blocks, wagon_look = wagon_look, deep_dir = deep_dir,
                      deep_depot_building = deep_depot_building, any_depot = any_depot, depot_built = depot_built,
-                     deep_dig_left = deep_dig_left}
+                     deep_dig_left = deep_dig_left, deep_tile_done = deep_tile_done}
