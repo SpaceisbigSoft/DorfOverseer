@@ -524,6 +524,12 @@ local function feet(fn, ...)
     return ok2 and v or nil
 end
 
+-- (0.115) a far rescue runs at one of these wells, whatever has become of the well: this watcher starts its timer again
+function far_runs(data)
+    for _, p in ipairs(data.list or {}) do if type(p.rescue_far) == 'table' then return true end end
+    return false
+end
+
 -- What the rescue stair still needs: 'hatch' (place it), 'lock', or nil.
 function rescue_close_due(p, cits)
     if type(p.rescue_far) == 'table' then return nil end      -- (0.115) its hatch is ai-far-rescue's while that runs
@@ -868,7 +874,7 @@ local function tick()
         end
         feet('watch', data)
         pcall(function() reqscript('ai-far-rescue').ensure(data) end)     -- (0.115) its timer again after a load
-        if r.wells == 0 and not feet('active') and not STATE.unsaved then STATE.on = false end
+        if r.wells == 0 and not feet('active') and not far_runs(data) and not STATE.unsaved then STATE.on = false end
     end, 'well_digs')
     STATE.error = (not ok) and tostring(err):sub(1, 160) or nil
     if STATE.on then STATE.timer = dfhack.timeout(WATCH_TICKS, 'ticks', tick) end
@@ -962,7 +968,7 @@ function step(dry_run)
     local any, changed = false, false
     local fw = feet('step', data, dry_run)      -- (0.106 caverns) the feet walled, a stair a step
     if fw then any, out.feet = true, fw end
-    if feet('active') then any = true end
+    if feet('active') or far_runs(data) then any = true end
     for _, p in ipairs(data.list or {}) do
         if traffic_back_due(p) then                     -- (r9, A4 24) dug, done or given up
             local n = release_column(p, dry_run)
@@ -1073,7 +1079,7 @@ function report(opts)
         if traffic_back_due(p) then todo.traffic_back = true end
     end
     local alive = watch_alive()
-    if (any or feet('active')) and not alive then todo.watch = true end
+    if (any or feet('active') or far_runs(data)) and not alive then todo.watch = true end
     local fr = feet('report', data)             -- (0.106 caverns)
     for _, f in ipairs(fr or {}) do if f.due then todo.feet = true end end
     local tl = {}
@@ -1084,7 +1090,7 @@ function report(opts)
     local suspended = 0
     for _ in pairs(STATE.suspended) do suspended = suspended + 1 end
     local okf, far = pcall(function() return reqscript('ai-far-rescue').report(data) end)      -- (0.115)
-    return {watching = alive, far = okf and far or nil, wells = wells, feet = fr, todo = tl, log = log_out, logged = #STATE.log,
+    return {watching = alive, far = okf and far or nil, far_error = not okf and tostring(far):sub(1, 120) or nil, wells = wells, feet = fr, todo = tl, log = log_out, logged = #STATE.log,
             suspended = suspended > 0 and suspended or nil, watch_error = STATE.error,
             book = okb and {active = book.active, gone = book.gone, last_gone = book.last_gone,
                             cooldown_days_left = book.cooldown_left and math.ceil(book.cooldown_left / DAY) or 0,

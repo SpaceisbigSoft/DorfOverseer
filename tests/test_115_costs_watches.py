@@ -183,9 +183,9 @@ def _():
     assert g.PASSES == 2, g.PASSES
     report(35.2)
     assert g.PASSES == 3
-    g.SHAFT = False                                         # the hatch shut again: said at once, and a pass at the next report
-    assert report(44).closed is True
-    report(44.5)
+    g.SHAFT = False                                         # the hatch shut again: the kept walk is too old to say "shut", a pass at the next report
+    assert report(44).closed is False
+    assert report(44.5).closed is True
     assert g.PASSES == 4
     env.advance(d, 6, True)                                 # the marking's own whole walk, whatever is kept
     assert g.PASSES == 5

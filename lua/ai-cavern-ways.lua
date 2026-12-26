@@ -442,7 +442,12 @@ function advance(d, max_s, fresh)
             if not fresh and S.done and t - S.done.at >= 0 and t - S.done.at < REFRESH then return end
             -- (0.115) In the game of 0.114 two shafts under hatches kept the way undug for good, and yet seven reports in
             -- ten paid a slice (60 ms) to learn what else is open. Nothing is dug on this answer: the marking walks it all anew.
-            if not fresh and S.held and S.done and t - S.done.at >= 0 and t - S.done.at < REST_HELD then return end
+            -- (a walk cut short or unread is not rested on; `kept`: past its week, no longer good for "shut", see verdict)
+            if not fresh and S.held and S.done and not S.done.cut and not S.done.unread
+                    and t - S.done.at >= 0 and t - S.done.at < REST_HELD then
+                S.done.kept = true
+                return
+            end
             S.pass = new_pass(d)
         end
         if walk(S.pass, max_s) then
@@ -503,6 +508,11 @@ function verdict(d)
     if not ok then out.why = 'the ways could not be looked at again: ' .. tostring(err):sub(1, 100); return out end
     if S.done.unread then out.why = 'a tile of the map could not be read (' .. S.done.unread .. ')' end
     out.complete = not S.done.cut and not S.done.unread
+    -- (0.115) kept while a shaft stood open: a way opened since is not on it, so once the shaft is shut it can't say "shut"
+    if S.done.kept then
+        out.complete, out.stale = false, true
+        if out.n_open == 0 then out.why = 'the ways between the cavern and the fort are being surveyed again: the last survey is old' end
+    end
     out.closed = out.complete and out.n_open == 0
     return out
 end
@@ -601,7 +611,7 @@ function other_way(d, fresh)
         return not v.closed and words(v) or nil
     end
     local v = verdict(d)
-    return (tonumber(v.n_open) or 0) > 0 and words(v) or nil
+    return ((tonumber(v.n_open) or 0) > 0 or v.stale) and words(v) or nil
 end
 
 -- The door is being built with the drawbridge up (a danger shut the way first):

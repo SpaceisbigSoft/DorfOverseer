@@ -32,6 +32,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import Proposal, TICKS_PER_DAY, abs_tick
+from switches_off import TRIAL
 
 __all__ = ["switched", "breach_waits", "unguarded", "hunt_keeps_seal", "no_hunt_opening", "way_recall",
            "no_way_cages", "own_way_entrance", "switches_rule", "raw_size", "bridge_can_move", "LUA_SWITCHES"]
@@ -48,8 +49,9 @@ LUA_SWITCHES = {"feet": "caverns_feet_on", "breach": "caverns_breach_check", "re
 
 
 def switched(cfg: dict | None, key: str) -> bool:
+    """A key the settings lack: on, but for one on trial (the game's side reads it so too)."""
     c = _d(cfg)
-    return c.get("caverns_on", True) is not False and c.get(key, True) is not False
+    return c.get("caverns_on", True) is not False and c.get(key, key not in TRIAL) is not False
 
 
 def raw_size(size) -> int | None:

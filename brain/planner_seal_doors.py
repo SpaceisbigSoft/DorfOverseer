@@ -74,7 +74,8 @@ def journal(s: dict, memory) -> list:
 def not_shut(s: dict, ctx, proposals: list, notes: list) -> None:
     if ctx.cfg.get("caverns_door_told_on") is False:
         return
-    parts_nothing = {r.get("door") for r in _l(_d(s.get("seal_walls")).get("rows")) if _d(r).get("state") == "round"}
+    parts_nothing = {r.get("door") for r in _l(_d(s.get("seal_walls")).get("rows")) 
+                     if _d(r).get("state") == "round" and r.get("known") is True}      # (its lock on and the ground settled when it was read)
     for r in {r.get("id"): r for r in _rows(s) if r.get("shut") is False and r.get("why") != "lost"}.values():
         if r.get("built") is False:                  # (0.112) DF keeps no lock on what is not built: nobody opened it
             notes.append(f"the cavern seal's {_where(s, r)} is not built yet: no lock holds on it, its builder goes first")
