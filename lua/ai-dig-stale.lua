@@ -348,6 +348,7 @@ local function class(p)
 end
 -- does brain/dig_stale.py _ask do something about such a row?
 local function helped(r)
+    if theirs(r.of) or r.channel then return false end         -- (only told: `act` refuses them)
     if r.cause == 'unreached' or r.cause == 'stone' then return defence(r.of) end
     return (r.cause == 'waits' or r.cause == 'no_job' or r.cause == 'taken') and r.pri < LOW - 1 and not r.wet
 end

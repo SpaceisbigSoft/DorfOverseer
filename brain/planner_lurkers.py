@@ -244,6 +244,12 @@ def answer(s: dict, cfg: dict, memory, rows: list, able: list, proposals: list, 
     if len(within) < len(hit) and bares(s, cfg, [*out, *(q["id"] for q in go)]):
         if within:
             ids = within
+            if bares(s, cfg, out):               # one out after the other thief comes in too: at him within
+                for q in out.values():
+                    if q.get("hunting") is None and set(_l(q.get("kill_ids"))) - set(within):
+                        proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ids},
+                                                  f"{names}: fewer than {cfg.get('guard_min_soldiers', 3)} soldiers are at home: "
+                                                  f"{q.get('name') or 'the squad'} leaves the one outside for the one within", 0))
         else:
             while go and bares(s, cfg, [*out, *(q["id"] for q in go)]):
                 go, held = go[:-1], True

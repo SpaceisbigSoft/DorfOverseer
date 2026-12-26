@@ -857,9 +857,8 @@ local function tick()
         -- again once anything saved them)
         local data = (type(B.watch_projects) == 'function') and B.watch_projects(STATE) or B.load_projects()
         local r = watch_once(data)
-        if r.changed then
-            B.save_projects(data)
-            if type(B.watch_projects_saved) == 'function' then B.watch_projects_saved(STATE, data) end
+        if r.changed or STATE.unsaved then
+            if type(B.watch_projects_save) == 'function' then B.watch_projects_save(STATE, data) else B.save_projects(data) end
         end
         feet('watch', data)
         if r.wells == 0 and not feet('active') then STATE.on = false end

@@ -103,7 +103,9 @@ def stair_turn(r: dict, rec: dict, ctx) -> str:
     if isinstance(begun, int):
         return "wait" if 0 <= ctx.now - begun < int(_cfg(ctx.cfg, "gates_tree_stair_days")) * DAY else ""
     t = rec.get("tick")
-    uncut = (int(rec.get("n") or 0) >= 1 or rec.get("refused")) and isinstance(t, int) and ctx.now - t >= TREE_RETRY_DAYS * DAY
+    # (a tree that can't be marked is asked again each day: that day is its wait, or three would never pass)
+    uncut = ((int(rec.get("n") or 0) >= 1 or rec.get("refused")) and isinstance(t, int)
+             and ctx.now - t >= (1 if rec.get("refused") else TREE_RETRY_DAYS) * DAY)
     up = _d(r.get("perch")).get("up")
     return "ask" if uncut or (isinstance(up, int) and up >= int(_cfg(ctx.cfg, "gates_tree_stair_fall"))) else ""
 

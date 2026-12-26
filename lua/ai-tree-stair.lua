@@ -8,8 +8,9 @@
 --
 --   build(a)   {unit_id, dry_run}: the site found, the first step ordered; refused with why
 --   build{stop = true}  switched off: the unbuilt steps taken back, none laid any more
---   watch()    the look every CHECK ticks while a stair is under way (after a load too): the next step; a danger near:
---              the unbuilt step taken back, ordered again once it is gone; he is down, dead or gone: no more is built
+--   watch()    the look every CHECK ticks while a stair is under way (after a load too): the next step; a danger near,
+--              or the dangers unread: the unbuilt step taken back, ordered again once it is safe; he is down, dead or
+--              gone: no more is built; something else in its way: another column beside him
 --   report()   {n, list, done, given_up}
 --
 -- The stair stays: it leads into a crown, not into the fort. A builder goes outside for it: gates_tree_stair_on is on
@@ -60,45 +61,73 @@ function site(G, pos, inside)
     return best
 end
 
+-- Our own order? By its id; one kept without it (the save failed just then): any construction there.
+local function mine(r, b)
+    return b ~= nil and b:getType() == df.building_type.Construction and (not r.bid or b.id == r.bid)
+end
+
+local function there(r) return dfhack.buildings.findAtTile(xyz2pos(r.x, r.y, r.at)) end
+
 local function lay(r)
     local B = reqscript('ai-builder')
     local text = r.at == r.g and 'Cu' or r.at == r.z and 'Cd' or 'Cx'
+    r.bid = nil
     local ok, st = pcall(B.quickfort_apply, 'build', {{x = 0, y = 0, text = text}}, r.at, r.x, r.y)
-    return ok and B.stat(st, 'build_designated') >= 1
+    if not (ok and B.stat(st, 'build_designated') >= 1) then return false end
+    r.begun = math.max(r.begun or 0, r.at - r.g + 1)
+    local okb, b = pcall(there, r)
+    if okb and mine(r, b) then r.bid = b.id end
+    return true
 end
 
-local function planned(r)
-    local ok, b = pcall(dfhack.buildings.findAtTile, xyz2pos(r.x, r.y, r.at))
-    return ok and b or nil
-end
-
+-- The unbuilt step taken back (never what somebody else put there). true: none of ours is left there; false: it
+-- still stands ordered, or that can't be read: asked again at the next look
 local function take_back(r)
-    local b = planned(r)
-    -- only a step of ours: by now something else may stand there
-    if b and b:getType() == df.building_type.Construction then pcall(dfhack.buildings.deconstruct, b) end
+    local ok, gone = pcall(function()
+        local b = there(r)
+        if not mine(r, b) then return true end
+        dfhack.buildings.deconstruct(b)
+        return not mine(r, there(r))
+    end)
+    return ok and gone == true
 end
 
-local STAIR = {STAIR_UP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
+-- A stair that joins this level to the ones the way needs: up from the ground, down from his level, both between
+local function fits(r, z, shape)
+    return shape == 'STAIR_UPDOWN' or z == r.g and shape == 'STAIR_UP' or z == r.z and shape == 'STAIR_DOWN'
+end
 
--- What a stair under way needs now: 'over' (why), 'wait', 'back' or 'lay'. Moves r.at up when the step stands.
-function due(G, r, vis, now)
+-- What a stair under way needs now: 'over' (why), 'wait', 'back' (why) or 'lay'. r.at: the lowest step that does not stand.
+function due(G, r, vis, now, halted)
     local oku, u = pcall(df.unit.find, r.unit)
     if not oku or not u or u.flags1.inactive or dfhack.units.isDead(u) then return 'over', 'gone' end
     local home = G.fort_interior()
     local g = group(u.pos.x, u.pos.y, u.pos.z)
-    if u.pos.z <= r.g or (home and g ~= 0 and g == home.group) then return 'over', 'down' end
+    if g ~= 0 and (home and g == home.group or g == group(r.x, r.y, r.g)) then return 'over', 'down' end
+    if u.pos.z <= r.g then return 'over', 'aside' end           -- off the tree, in a pit or on a ledge: no rescue
     if now - r.tick > GIVE_UP or now < r.tick then return 'over', 'late' end
-    local t = G.tile(r.x, r.y, r.at)
-    local stands = t and STAIR[t.shape]
-    if stands and r.at == r.z then r.held = nil return 'wait' end      -- all built: he has only to walk, nothing to hold back
-    if not vis then return 'wait' end
-    if G.fell_danger(vis, r, now - r.tick) then return 'back' end
-    if stands then
-        r.at = r.at + 1
-        return 'lay'
+    local at, t = r.g, nil
+    while at <= r.z do
+        t = G.tile(r.x, r.y, at)
+        if not t then return 'back', 'unread' end
+        if not fits(r, at, t.shape) then break end
+        at = at + 1
     end
-    return planned(r) and 'wait' or 'lay'
+    if at > r.z then r.at, r.held = r.z, nil return 'wait' end      -- all built: he has only to walk, nothing to hold back
+    if at ~= r.at then
+        if at < r.at and not take_back(r) then return 'back', 'gap' end      -- a lower step is gone: that one first
+        r.at, r.bid = at, nil
+    end
+    if not vis then return 'back', 'unread' end
+    if G.fell_danger(vis, r, now - r.tick) then return 'back', 'enemy' end
+    local b = there(r)
+    if mine(r, b) or halted then return 'wait' end
+    if b or not (AIR[t.shape] or t.shape == 'FLOOR') then return 'over', 'blocked' end
+    return 'lay'
 end
+
+local ENDED = {down = 'is down again', gone = 'is dead or gone', aside = 'is off the tree, but not seen back on the fort\'s ground',
+               blocked = 'is still up there: something stands in its way and no other place is free'}
 
 local function beat()
     if not (dfhack.ai_watched or pcall)(function() return look() end, 'tree_stair') then again() end
@@ -113,33 +142,52 @@ function look()
     local d = book()
     if #d.list == 0 then return 0 end
     local G, F = gates(), feat()
+    -- (halted, or its state unread: nothing new is ordered; the dangers are watched all the same)
     local okh, halt = pcall(function() return reqscript('ai-status').is_halted() end)
-    local vis = okh and halt == false and F.read_dangers() or nil
-    local now, kept = U.abs_tick(), {}
+    local halted = not (okh and halt == false)
+    local okv, vis = pcall(F.read_dangers)
+    if not okv then vis = nil end
+    local now, kept, lays, say = U.abs_tick(), {}, {}, {}
     for _, r in ipairs(d.list) do
-        local ok, what, why = pcall(due, G, r, vis, now)
-        if not ok then what = 'wait' end
-        if what == 'over' then
-            take_back(r)
-            local how = why == 'down' and 'is down again' or why == 'gone' and 'is dead or gone' or 'is still up there: given up'
+        local ok, what, why = pcall(due, G, r, vis, now, halted)
+        if not ok then what, why = 'back', 'unread' end         -- (who can't be judged safe gets nobody sent out)
+        if what == 'over' and why == 'blocked' then
+            -- another column beside him, by the same deadline
+            local oks, s = pcall(function() return site(G, df.unit.find(r.unit).pos, G.fort_interior().group) end)
+            if oks and s then
+                r.x, r.y, r.g, r.z, r.at, r.bid, r.begun = s.x, s.y, s.g, s.z, s.g, nil, nil
+                what = 'lay'
+            end
+        end
+        if what == 'over' and take_back(r) then
             if why == 'down' then d.done = d.done + 1 else d.given_up = d.given_up + 1 end
-            F.note('tree_stair_over', ('the stair beside the tree at %d,%d,%d: %s %s, %d of %d step(s) begun'):format(
-                r.x, r.y, r.g, r.name or 'the dwarf', how, r.at - r.g + 1, r.z - r.g + 1), {unit_id = r.unit})
+            table.insert(say, {'tree_stair_over', ('the stair beside the tree at %d,%d,%d: %s %s, %d of %d step(s) begun'):format(
+                r.x, r.y, r.g, r.name or 'the dwarf', ENDED[why] or 'is still up there: given up', r.begun or 0, r.z - r.g + 1), {unit_id = r.unit}})
         else
-            if what == 'back' and not r.held then
-                take_back(r)
-                r.held = true
-                F.note('tree_stair_held', ('the stair beside the tree at %d,%d,%d waits: an enemy is near'):format(r.x, r.y, r.g), {unit_id = r.unit})
+            if what == 'back' then
+                if take_back(r) and not r.held then
+                    r.held = true
+                    if why == 'enemy' then
+                        table.insert(say, {'tree_stair_held', ('the stair beside the tree at %d,%d,%d waits: an enemy is near'):format(r.x, r.y, r.g), {unit_id = r.unit}})
+                    end
+                end
             elseif what == 'lay' then
                 r.held = nil
-                lay(r)                                       -- (refused: tried again at the next look)
+                table.insert(lays, r)
             end
             table.insert(kept, r)
         end
     end
     d.list = kept
-    U.site_put(KEY, d)
-    if #kept > 0 then again() end
+    -- kept in the save first: a step ordered that the save doesn't know would not be found again to take back
+    local saved = U.site_put(KEY, d)
+    if saved then
+        for _, s in ipairs(say) do F.note(s[1], s[2], s[3]) end
+        local laid = false
+        for _, r in ipairs(lays) do laid = lay(r) or laid end      -- (refused: tried again at the next look)
+        if laid then U.site_put(KEY, d) end
+    end
+    if #kept > 0 or not saved then again() end
     return #kept
 end
 
@@ -167,7 +215,10 @@ function build(a)
     if not c then return refused end
     local d = book()
     for _, r in ipairs(d.list) do
-        if r.unit == c.id then watch() return {ok = true, already = true, x = r.x, y = r.y, z = r.g, up = r.z - r.g} end
+        if r.unit == c.id then
+            if a.dry_run ~= true then watch() end
+            return {ok = true, already = true, dry_run = a.dry_run == true or nil, x = r.x, y = r.y, z = r.g, up = r.z - r.g}
+        end
     end
     local home = c.G.fort_interior()
     if not home then return {ok = false, rejected = true, waiting = true, error = 'the fort\'s own ground could not be read'} end
@@ -187,6 +238,7 @@ function build(a)
         U.site_put(KEY, d)
         return {ok = false, rejected = true, no_site = true, error = 'the game refused the stair\'s first step'}
     end
+    U.site_put(KEY, d)                    -- (its order's id; unsaved: known by its kind)
     F.note('tree_stair', ('a stair of %d step(s) is built beside the tree at %d,%d,%d: %s can\'t climb down'):format(
         s.z - s.g + 1, s.x, s.y, s.g, r.name or 'a dwarf'), {unit_id = c.id})
     watch()
@@ -197,7 +249,7 @@ function report()
     local d = book()
     local out = {n = #d.list, done = d.done, given_up = d.given_up, list = {}}
     for i, r in ipairs(d.list) do
-        out.list[i] = {unit_id = r.unit, x = r.x, y = r.y, z = r.g, up = r.z - r.g, at = r.at - r.g, tick = r.tick, held = r.held}
+        out.list[i] = {unit_id = r.unit, x = r.x, y = r.y, z = r.g, up = r.z - r.g, at = r.at - r.g, begun = r.begun or 0, tick = r.tick, held = r.held}
     end
     return out
 end

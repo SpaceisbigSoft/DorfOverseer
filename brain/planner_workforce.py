@@ -126,7 +126,8 @@ def settle(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     left, wait = room - c["off"]["study"], 0
     if whole:
         # (those about to go in for the cure are off work too: `cure`, not only who is there)
-        left -= _recruits(s, cfg, c, proposals, notes, left - c["friends"], cure - (c["off"]["burrow"] - c["friends"]))
+        n, wait = _recruits(s, cfg, c, proposals, notes, left - c["friends"], cure - (c["off"]["burrow"] - c["friends"]))
+        left -= n                                    # (`wait`: recruits held back for the friends there send none of them home)
         for p in [p for p in proposals if _d(p.action).get("type") == "study_term" and not p.action.get("release")]:
             k = min(_heads(p.action.get("max")), max(0, left))
             # scholars before friends, but not in the places of friends still there: those are kept for them (`left`: no new
@@ -163,8 +164,8 @@ def settle(s: dict, cfg: dict, proposals: list, notes: list) -> None:
             proposals.remove(p)
 
 
-def _recruits(s: dict, cfg: dict, c: dict, proposals: list, notes: list, free: int, coming: int = 0) -> int:
-    """How many recruits this cycle asks for. In calm, past the guard, no more of them than `free` places go now: the rest
+def _recruits(s: dict, cfg: dict, c: dict, proposals: list, notes: list, free: int, coming: int = 0) -> tuple:
+    """How many recruits this cycle asks for, and how many of them wait. In calm, past the guard, no more of them than `free` places go now: the rest
     wait for the friends and scholars to come back to work. (Past the cap the danger and the guard decide: planner_draft_guard.)"""
     from planner_military_squads import civilian_cap
     from planner_fort_type import percent
@@ -172,17 +173,18 @@ def _recruits(s: dict, cfg: dict, c: dict, proposals: list, notes: list, free: i
     n = sum(_heads(p.action.get("count")) or 1 for p in rows)
     cap, have = civilian_cap(s, cfg), _heads(_d(s.get("military")).get("soldiers"))
     if not n or not _calm(s) or cap is None or have >= cap or have < int(cfg.get("guard_min_soldiers", 3)):
-        return n
+        return n, 0
+    went = 0
     for p in rows:
         k = min(_heads(p.action.get("count")) or 1, max(0, free))
-        free -= k
+        free, went = free - k, went + k
         if k < 1:
             proposals.remove(p)
             notes.append(f"the draft waits: {sum(c['off'].values())} are off work ({c['friends']} with friends, {c['off']['study']} at "
                          f"study){f', {coming} more go in for the cure' if coming > 0 else ''}, and {percent(s, cfg)} of the adults stay at work")
         elif p.action.get("count"):
             p.action = {**p.action, "count": k}
-    return n
+    return n, n - went
 
 
 def line(s: dict, cfg: dict | None = None) -> str:

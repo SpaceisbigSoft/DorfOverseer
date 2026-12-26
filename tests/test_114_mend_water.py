@@ -58,15 +58,15 @@ def _():
 @test("lua: the first look fails: the stair is still begun and told, and looked at again")
 def _():
     E, G, F, S, u, laid, here, home = rig()
-    real, n = F.read_dangers, []
+    real, n = S.look, []
 
     def broken(*a):
         n.append(1)
         raise RuntimeError("boom")
-    # (tree_case reads the dangers too: broken only once the step is ordered)
-    E._B.quickfort_apply = (lambda was: lambda *a: (setattr(F, "read_dangers", broken), was(*a))[1])(E._B.quickfort_apply)
+    # (the look as a whole: dangers alone that can't be read take the step back, test_114_round2_water)
+    S.look = broken
     assert S.build(t({"unit_id": 1})).ok and n
-    F.read_dangers = real
+    S.look = real
     stands(G, here, (61, 60, 170), "STAIR_UP")
     G.advance(300)
     assert [x[0] for x in laid][:2] == ["Cu", "Cx"], laid
