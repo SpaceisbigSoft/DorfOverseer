@@ -27,7 +27,11 @@ FOE_MIN, FOE_MAX = 18, 28
 HIDE_MAX = 1800               -- ticks for the walk to the refuge, from when it became the shelter
 FAR_MIN = 27                  -- a danger inside is set down so far from the refuge's bridge (its watcher's LET_IN + 2)
 HOLD = 600                    -- a bridge seen up this long is seen up
-UP_MAX = 1800                 -- not up so long after it had to be: the danger is taken off all the same
+UP_MAX = 2400                 -- not up so long after it had to be: the danger is taken off all the same. (0.115: 1800 until then, less
+                              -- than the 1.6 days the rule waits before it says "not up": the scene took its own beast off first, and a
+                              -- bridge that never came up was void, "the danger was gone before the bridge could be up": both goes of the sixth
+                              -- game, 26 Dec, where DF's own word for the minotaur's death is VANISH, the scene's killing)
+PRESS = 600                   -- (0.115) not up so long after the beast is inside: it is set down before the bridge itself
 SIEGE_WAIT = 900              -- the fort's watch looks every 600 ticks in quiet times: no longer waited for
 HOLE_HOLD = 1200              -- the gates are kept shut by the scene so long after the hole at most
 SHUT_AGAIN, SHUT_MAX = 75, 20 -- ticks between two of the scene's own pulls, and how many at most
@@ -577,8 +581,34 @@ local function beast_now(run, s)
     try(function() reqscript('ai-last-seen').follow(r.units) end)
     return df.unit.find(run.beast)
 end
+-- (0.115) The refuge's bridge has two reasons to go up: all who hide are in, or a danger is close (ai-defence-works,
+-- NEAR_BRIDGE). The beast was kept FAR_MIN away until it was up, so with three of 47 still out it had neither. After PRESS
+-- ticks it is set down as near as the second asks, and again when it walks off or nearer than PRESS_MIN.
+PRESS_MIN = 7
+local function press_spot(run)
+    local SP, T, m, ig = reqscript('ai-spawn'), run.T, run.mouth, run.T.interior_group()
+    local most = try(function() return reqscript('ai-defence-works').NEAR_BRIDGE end) or 12
+    run.close = most
+    for r = most, PRESS_MIN + 1, -1 do
+        for dx = -r, r do
+            for dy = -r, r, math.abs(dx) == r and 1 or 2 * r do
+                local q = {x = m.x + dx, y = m.y + dy, z = m.z}
+                if SP.standable(q.x, q.y, q.z) and not in_box(run.box, q) and T.outside(q) == false and T.group(q) == ig then return q end
+            end
+        end
+    end
+end
+local function press(run, s, foe)
+    local d = dist(at(foe), run.mouth)
+    if s.pressed_at and d >= PRESS_MIN and d <= run.close and not in_box(run.box, at(foe)) then return true end
+    local q = press_spot(run)
+    if not q or not dfhack.units.teleport(foe, xyz2pos(q.x, q.y, q.z)) then return false end
+    s.pressed_at, s.pressed = s.pressed_at or now(), (s.pressed or 0) + 1
+    return true
+end
 local function keep_off(run, s, foe)
     if try(function() return #foe.body.wounds > 0 end) then try(function() reqscript('full-heal').heal(foe, false) end) end
+    if s.inside_at and not s.up_at and now() - s.inside_at >= PRESS and press(run, s, foe) then return end
     local p, folk = at(foe), out_of(run.box)
     local near = nearest(p, folk)
     local strayed = s.inside_at and (run.T.outside(p) == true or try(run.T.gates().inside_fort, p) == false or not s.up and dist(p, run.mouth) < FAR_MIN)
@@ -957,7 +987,39 @@ local function held(_, dry, T)
     return out
 end
 
-OPS = {shut_out = shut_out, breach = breach, refuge = refuge, line = line, held = held, reserve = reserve, reserve_after = reserve_after}
+-- (0.115) READ ONLY: may a refuge or a second line stand in this fort, asked in the bench's first minute (scenario_gauntlet
+-- check) by the AI's own search, dry. {stands} when one does; {rows = {{ok, searching, why}}} for a refuge, or a line behind `at`;
+-- {ways = {{at, ai}}} for a line with no `at` (ai: no drawbridge there, so the AI's own rule may choose it; those first). One place an asking: the search keeps its place for one only, and goes on over several.
+local function sites(a, _dry, T)
+    if a.what ~= 'refuge' and a.what ~= 'line' then return reject('sites: what is refuge or line') end
+    local D, G = reqscript('ai-defence-works'), T.gates()
+    if not G or not G.GATES.scanned then return reject('the entrances are not mapped yet') end
+    local out = {ok = true, dry_run = true, what = 'sites', rows = {}, stands = #works_of(a.what) > 0}
+    local function ask(spot, opts)
+        local r = D.step(a.what, spot, opts, true)
+        table.insert(out.rows, {ok = r.ok == true and not r.searching, searching = r.searching or r.waiting or nil,
+                                why = not r.ok and tostring(r.error):sub(1, 200) or nil})
+    end
+    if out.stands then return out end
+    if a.what == 'refuge' then
+        local n = 0
+        for _, u in ipairs(dfhack.units.getCitizens(true, true)) do if u.military.squad_id == -1 then n = n + 1 end end
+        ask(nil, {n = math.max(20, n + 10)})
+    elseif type(a.at) == 'string' then ask(a.at, {})
+    else
+        out.ways = {}
+        for _, e in ipairs(G.GATES.entrances or {}) do
+            if e.kind ~= 'cavern' and e.sealed ~= false and #(e.equipment or {}) > 0 then
+                local ai = not e.deep_road
+                for _, l in ipairs({e.equipment, e.outer or {}}) do for _, g in ipairs(l) do ai = ai and g.kind ~= 'bridge' end end
+                table.insert(out.ways, ai and 1 or #out.ways + 1, {at = ('%d,%d,%d'):format(e.x, e.y, e.z), ai = ai})
+            end
+        end
+    end
+    return out
+end
+
+OPS = {sites = sites, shut_out = shut_out, breach = breach, refuge = refuge, line = line, held = held, reserve = reserve, reserve_after = reserve_after}
 
 function stage(op, a, dry, T) return OPS[op](a, dry, T) end
 

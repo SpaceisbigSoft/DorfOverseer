@@ -195,6 +195,8 @@ class FakeSlot:
             return {"ok": True, "rows": [
                 {"id": i, "found": True, "dead": True, "name": f"dwarf {i}", "cause": self.s["cause"]}
                 if self.s["fate_known"] else {"id": i, "found": False} for i in q["ids"]]}
+        if q.get("dry") and op != "siege":                                    # (0.115) the staging check: nothing is touched
+            return {"ok": True, "dry_run": True, **({"what": op, "stands": True, "rows": []} if op == "sites" else {})}
         self.calls.append(op)
         if op == "hurry":                                                      # (0.111) the scene's works finished at once
             return {"ok": True, "what": op, "dug": 3, "built": 1, "removed": []}
@@ -334,11 +336,12 @@ class LongFake(FakeSlot):
         super().__init__("smoke", "pass", {"drink": 20, "drink_end": 20})
         self.how, self.plays, self.scripts, self.saves = how, plays or {}, scripts or {}, saves
         self.begun, self.said, self.siege_args, self.lag, self.killed = [], [], [], 0, {}
+        self.checked = []
         self.dropped, self.reloaded, self.away = [], [], []
 
     def begin_part(self, name: str) -> None:
         t, zero, said = self.t, self.zero, self.said
-        keep = {k: getattr(self, k) for k in ("how", "plays", "scripts", "saves", "begun", "siege_args", "lag", "killed", "over", "dropped", "reloaded", "away", "calls")}
+        keep = {k: getattr(self, k) for k in ("how", "plays", "scripts", "saves", "begun", "siege_args", "lag", "killed", "over", "dropped", "reloaded", "away", "calls", "checked")}
         FakeSlot.__init__(self, name, self.plays.get(name, self.how if name != "smoke" else "pass"),
                           {"drink": 20, **({"drink_end": 20} if name == "smoke" else {}), **self.scripts.get(name, {})})
         self.__dict__.update(keep)
@@ -361,7 +364,7 @@ class LongFake(FakeSlot):
         return r
 
     def ask(self, op: str, **q) -> dict:
-        self.said.append((op, q))
+        (self.checked if q.get("dry") and op != "siege" else self.said).append((op, q))      # (0.115) the staging check's own askings apart
         if op == "siege":
             civs = [{"id": 294, "race": "GOBLIN", "name": "The Aqua Doom", "reach": 36}, {"id": 312, "race": "HUMAN", "name": "The Third Horde", "reach": 21}]
             if q.get("dry"):

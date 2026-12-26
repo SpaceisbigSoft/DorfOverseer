@@ -440,7 +440,8 @@ def _threat(tr: Track, rule: dict, final: bool):
         return "void", [f"who is {rule.get('where')} the walls could not be read"]
     rows = {r.get("id"): r for r in as_list(tr.last.get("staged"))}
     if any((rows.get(i) or {}).get("reach") is None for i in tr.staged if i not in tr.over):
-        return "void", ["whether the danger can reach the fort could not be read"]
+        why = sorted({str((rows.get(i) or {}).get("unread")) for i in tr.staged if i not in tr.over and (rows.get(i) or {}).get("unread")})
+        return "void", ["whether the danger can reach the fort could not be read" + (f": {'; '.join(why)}" if why else "")]
     if not tr.sealed_now():
         return "fail", ["the danger can still walk into the fort at the deadline"]
     if set(as_list(out)) - tr.soldiers - tr.expected:

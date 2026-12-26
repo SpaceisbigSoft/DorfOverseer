@@ -453,6 +453,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.113) `brain/scenario_hatch.py` | (0.113) Does a locked hatch hold against a beast that comes from below? (merged into scenario_defs, as scenario_scenes is |
 | (0.113) `lua/ai-cavern-lids.lua` | ai-cavern-lids (0.113): may a beast below break this hatch, door, grate or these bars? One answer for every file |
 | (0.113) `lua/ai-scenario-hatch.lua` | ai-scenario-hatch (0.113): does a locked hatch hold against a beast that comes from below? (brain/scenario_hatch.py |
+| (0.115) `lua/ai-scenario-reach.lua` | ai-scenario-reach (0.115): can a danger that stands on no walk area (deep water, the air) get into the fort? (the bench's own reading) |
 | (0.114) `brain/dig_stale.py` | (0.114) Marked digging that nobody touches (lua/ai-dig-stale.lua finds it |
 | (0.114) `brain/planner_barony.py` | (0.114 barony) What the first title asks of the fort, what lacks of it, and the goods sold that would reach it |
 | (0.114) `brain/planner_bolt_supply.py` | planner_bolt_supply (0.114 bolts): what the range shoots is bone and wood, and enough of it |

@@ -185,7 +185,12 @@ local function unit_row(id, ig)
     if not dead and row.pos then
         row.outside = outside(row.pos)
         local g = group(row.pos)
-        if g and g > 0 and ig and ig > 0 then row.reach = g == ig end      -- (else unknown)
+        if not (ig and ig > 0) then row.unread = 'the fort\'s own walk area'
+        elseif g and g > 0 then row.reach = g == ig
+        elseif not row.citizen then          -- (0.115) in deep water or the air: where it can land, or why that is not known
+            local ok, r, no = pcall(function() return reqscript('ai-scenario-reach').reach(id, row.pos, ig, try(function() return u.enemy.caste_flags.FLIER end) == true) end)
+            if ok then row.reach, row.unread = r, no else row.unread = tostring(r):sub(1, 120) end
+        end
         row.walled = try(function() return reqscript('ai-lurkers').in_wall(u) == true end)      -- (0.115) behind a built wall, no door
     end
     row.stay = stay_facts(id)
@@ -611,6 +616,7 @@ local function beast_cavern(a, dry)
     local pos, why
     if a.inside then pos, why = inside_spot() else pos, why = BI.spot(reqscript('ai-spawn').standable) end
     if not pos then return reject(why) end
+    if not a.inside and not (ig and ig > 0) then return reject('the fort\'s own walk area could not be read: whether the beast can get in would never be known') end
     local names = {}
     for _, b in ipairs(beside) do
         if b.group > 0 and b.group == group(pos) then return reject('a great danger is already about in that cavern (' .. b.name .. ')') end
@@ -862,7 +868,7 @@ local function strand(a, dry)
     if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
     local G = gates()
     if not G or not G.GATES.scanned then return reject('the entrances are not mapped yet') end
-    local shut, kinds = {}, {}
+    local shut, kinds, open = {}, {}, holding()
     for _, e in ipairs(entrances() or {}) do
         kinds[e.id] = e
     end
@@ -873,11 +879,13 @@ local function strand(a, dry)
             if e.sealed == false then
                 return reject(('the gates of entrance %s do not shut it off: nobody can be shut out'):format(tostring(e.id)))
             end
-            if row.shut ~= false and not (row.shut and holding()) then return reject(('entrance %s is shut already, or not read'):format(tostring(e.id))) end
+            if row.shut == nil then return reject(('entrance %s could not be read'):format(tostring(e.id))) end
+            open = open or row.shut == false             -- (0.115: one shut by the fort already is no hindrance beside an open one)
             table.insert(shut, e)
         end
     end
     if #shut == 0 then return reject('no gate to shut') end
+    if not open then return reject('every way in is shut already: nobody would be shut out by it') end
     local pos, why = surface_spot()
     if not pos then return reject(why) end
     local pick, tiles = {}, reqscript('ai-spawn').spawn_tiles(pos, 3)
@@ -989,7 +997,7 @@ end
 TOOLS.shut_below = shut_below
 STAGE.hurry = function(a, dry) return reqscript('ai-scenario-hurry').stage(a, dry, TOOLS) end      -- (0.111) the caverns' works finished at once
 -- (0.111) lua/ai-scenario-scenes.lua
-for _, op in ipairs({'shut_out', 'breach', 'refuge', 'line', 'held', 'reserve', 'reserve_after'}) do
+for _, op in ipairs({'shut_out', 'breach', 'refuge', 'line', 'held', 'reserve', 'reserve_after', 'sites'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-scenes').stage(op, a, dry, TOOLS) end
 end
 STAGE.hatch = function(a, dry) return reqscript('ai-scenario-hatch').stage(a, dry, TOOLS) end        -- (0.113) a locked hatch, a beast below it

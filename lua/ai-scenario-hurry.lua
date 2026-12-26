@@ -203,6 +203,11 @@ function works(a, dry, T)
             if not dry then GAME.vanish(u) end
         end
     end
+    if a.what == 'line' and type(a.at) == 'string' and not dry then
+        -- (0.115) a line behind another way in than the AI would choose, ordered here step by step: none fits behind its own choice
+        local ok, r = pcall(function() return reqscript('ai-defence-works').step('line', a.at, {}, false) end)
+        out.ordered = ok and (r.stage or r.error) or tostring(r):sub(1, 160)
+    end
     local want = tiles(a.what)
     if next(want) == nil then out.wait = WORKS[a.what] and 'no place for it is chosen yet' or 'no way is planned yet' return out end
     local jobs = GAME.jobs(want)

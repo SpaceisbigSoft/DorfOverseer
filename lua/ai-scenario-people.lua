@@ -198,7 +198,10 @@ end
 -- same tick each try opened again what it had just pulled. So: all are pulled, and pulled again each HOLD_BEAT, until
 -- the bench's next asking finds every one shut; nobody asks for HOLD_ASK ticks: opened again.
 HOLD_BEAT, HOLD_ASK = 75, 1500
-HOLD = nil
+-- (0.115) Each asking of the bench runs ai-feat-scenario anew, this part with it, in the same environment. `HOLD = nil` here
+-- forgot the hold between two askings: the gates stood shut by the scene itself, nobody pulled or opened them any more, and
+-- the answer was "entrance 1 is shut already" to the end (the sixth game, 26 Dec: 21 askings, void twice). It is kept.
+HOLD = HOLD or nil
 local entrances, open_all_of = SCENARIO_LOCALS.entrances, SCENARIO_LOCALS.open_all_of
 local function ticks() return reqscript('ai-util').abs_tick() end
 local function first_open(list)
@@ -214,7 +217,11 @@ local function hold_pull(G, list)
     for _, e in ipairs(list) do if rows[e.id] == false then pcall(G.set_entrance, e, true) end end
     G.GATES.pull_now = was
 end
-function holding() return HOLD ~= nil and ticks() >= HOLD.asked and ticks() - HOLD.asked <= HOLD_ASK end
+-- (its own look seen lately: timers end with the map, and one kept over a load would hold nothing)
+function holding()
+    local t = ticks()
+    return HOLD ~= nil and t >= HOLD.asked and t - HOLD.asked <= HOLD_ASK and t >= HOLD.beat and t - HOLD.beat <= 3 * HOLD_BEAT
+end
 -- true once every one of them is shut; else the first that is not, and they are being shut
 function hold_shut(G, list)
     local open = first_open(list)
@@ -231,13 +238,17 @@ function hold_shut(G, list)
             end
             if not holding() then
                 HOLD = nil
-                open_all_of(G, list)
+                open_all_of(G, mine.opened)              -- (0.115: one the fort had shut itself stays shut)
                 return
             end
             hold_pull(G, list)
+            mine.beat = ticks()
             dfhack.timeout(HOLD_BEAT, 'ticks', beat)
         end
-        HOLD.asked = ticks()
+        HOLD.asked, HOLD.beat, HOLD.opened = ticks(), ticks(), {}
+        local rows = {}
+        for _, r in ipairs(entrances() or {}) do rows[r.id] = r.shut end
+        for _, e in ipairs(list) do if rows[e.id] == false then table.insert(HOLD.opened, e) end end
         hold_pull(G, list)
         dfhack.timeout(HOLD_BEAT, 'ticks', beat)
         open = first_open(list)                                  -- (a door or a hatch locked by hand is shut at once)
