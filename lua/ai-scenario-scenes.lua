@@ -529,7 +529,7 @@ end
 -- for KEEP ticks, and everybody in it, made thirsty and hungry as they came, drinks and eats from its own piles.
 OFF_MIN = 12
 KEEP = 4 * 1200
-BEASTS_MAX = 5
+BEASTS_MAX = 8                  -- (killed all the same: so many one after the other)
 THIRST, HUNGER, SPREAD = 24000, 50000, 480     -- (DF: thirsty at 25,000, dying past 50,000; hungry at 50,000, dying past 75,000)
 
 local function nearest(p, folk)
@@ -593,7 +593,7 @@ end
 local function parch(run, s)
     run.need, s.asked, s.drank, s.ate = {}, 0, 0, 0
     for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
-        if u.military.squad_id == -1 and in_box(run.box, at(u)) and try(dfhack.units.isBaby, u) ~= true and try(dfhack.units.isBloodsucker, u) ~= true then
+        if u.military.squad_id == -1 and in_box(run.box, at(u)) and try(function() return dfhack.units.isBaby(u) or dfhack.units.isBloodsucker(u) end) ~= true then
             local c, k = u.counters2, s.asked % 5 * SPREAD
             c.thirst_timer, c.hunger_timer = math.max(c.thirst_timer, THIRST + k), math.max(c.hunger_timer, HUNGER + k)
             run.need[u.id] = {thirst = c.thirst_timer, hunger = c.hunger_timer}

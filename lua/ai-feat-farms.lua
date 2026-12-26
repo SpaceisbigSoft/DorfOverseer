@@ -513,13 +513,12 @@ local function brew_choice(all)
         if ok then table.insert(rows, {kinds = kinds, jobs = jobs}) end
     end
     -- (0.111) all: one drink is most of the store and there is plenty: no waiting brew is left to the commonest
-    return rows, named, math.max(0, (all and waiting or math.min(KIND_JOBS, (waiting + 1) // 2)) - n)
+    return rows, named, math.max(0, (all and waiting or math.min(KIND_JOBS, (waiting + 1) // 2)) - n), waiting - n
 end
 
-function brew_kinds(a)
-    local dry = a.dry_run == true
-    local rows, named, max = brew_choice(a.all == true)
-    local out, any = {ok = true, dry_run = dry or nil, named = 0, kinds = {}}, false
+-- The jobs of `rows` named, `max` at most (dry: only counted): {named, kinds}, and whether there is another plant at all.
+local function name_brews(rows, named, max, dry)
+    local out, any = {named = 0, kinds = {}}, false
     for _, r in ipairs(rows) do
         any = any or #r.kinds > 0
         for _, el in ipairs(r.jobs) do
@@ -535,10 +534,18 @@ function brew_kinds(a)
             out.kinds[best.id] = (out.kinds[best.id] or 0) + 1
         end
     end
+    return out, any
+end
+
+function brew_kinds(a)
+    local dry = a.dry_run == true
+    local rows, named, max = brew_choice(a.all == true)
+    local out, any = name_brews(rows, named, max, dry)
     if out.named == 0 then
         return {ok = false, rejected = true, error = not any and 'no other plant to brew in reach of a still'
-            or 'no brew job waits that isn\'t begun or named already'}
+            or 'no brew job waits that isn\'t begun or named already', stale = not dry and {'farms_kitchen'} or nil}
     end
+    out.ok, out.dry_run = true, dry or nil
     return out
 end
 
@@ -793,8 +800,12 @@ function kitchen_report()
     local keys, kept = B.cheap_cook_kinds(3)
     local out = {cheap_new = 0, cheap_kept = kept, drinks_new = 0}
     pcall(function()            -- (0.109.1) kinds of plant to brew beside the commonest
-        local rows = brew_choice()
+        local rows, named, max, open = brew_choice()
         out.brew_kinds = {}
+        -- (0.113) how many brews farms_brew_kinds would name now, and with `all` (game 4: 20 of 42 asks refused, none was open)
+        local n2 = {}
+        for k, n in pairs(named) do n2[k] = n end
+        out.brew_open = {some = name_brews(rows, named, max, true).named, all = name_brews(rows, n2, open, true).named}
         for _, r in ipairs(rows) do for _, k in ipairs(r.kinds) do out.brew_kinds[k.id] = k.units end end
     end)
     for _, k in ipairs(keys) do

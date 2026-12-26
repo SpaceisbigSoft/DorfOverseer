@@ -1,5 +1,5 @@
 -- ai-scenario-people: the bench's dangers that sit in one citizen: a strange mood, thirst, the berserk;
--- and (0.113) the gates held shut for those who are to be shut out.
+-- and (0.113) the gates held shut for those who are to be shut out, the raid of twenty and the caravan.
 --
 -- (0.112) A part of ai-feat-scenario, not a script of its own: ai-feat-scenario.lua loads it into its own
 -- environment, so every name here is reqscript('ai-feat-scenario').name and the names defined there are in reach.
@@ -242,4 +242,60 @@ function hold_shut(G, list)
     return false, open
 end
 
+-- (0.113, from ai-feat-scenario: its file was full)
+local edge_place, read_back, depot_built, caravan_now = SCENARIO_LOCALS.edge_place, SCENARIO_LOCALS.read_back, SCENARIO_LOCALS.depot_built, SCENARIO_LOCALS.caravan_now
+RAID_MAX = 30                   -- ai-spawn's SPAWN_MAX
+RAID_FLAGS = {'marauder', 'active_invader', 'invader_origin'}      -- as ai-military-duty's spawn_test_threat
+
+-- (0.107.1) A large raid on foot from the map's edge (spawn_test_threat makes ten at most: asked dry for its civilisation).
+local function raid20(a, dry)
+    local n = count_of(a.count, 20, RAID_MAX)
+    if not n then return reject('raid20: count 1-' .. RAID_MAX) end
+    local spot, why = edge_place()
+    if not spot then return reject(why) end
+    local t = reqscript('ai-military').spawn_test_threat(1, 'GOBLIN', true, nil, spot)
+    if not t.ok then return t end
+    local SP = reqscript('ai-spawn')
+    local room = #SP.spawn_tiles(spot, 5)
+    if room < n then return reject(('only %d open tiles at the edge for %d goblins'):format(room, n)) end
+    if dry then return {ok = true, dry_run = true, spot = spot, count = n, civ = t.civ} end
+    local ids, whyn, info = SP.spawn_units{race = 'GOBLIN', count = n, pos = spot, spread = 5, civ_id = t.civ or -1,
+                                           flags = RAID_FLAGS, equip = GOBLIN_GEAR}
+    local good = read_back(ids)
+    if #good < n then
+        return {ok = false, units = good, error = ('%d of %d goblins are on the map when read back: %s'):format(#good, n, tostring(whyn or 'gone')):sub(1, 400)}
+    end
+    info = type(info) == 'table' and info or {}
+    return {ok = true, units = good, placed = #good, spot = spot, race = 'GOBLIN', civ = t.civ, route = info.route,
+            equipped = info.equipped == true, armed = info.armed, equip_error = info.equip_error}
+end
+
+-- (0.107.1) The home civilisation's caravan, by DFHack's own `force Caravan player`: an
+-- event put among DF's timed events; the merchants come in some days.
+local function caravan(_, dry)
+    if not depot_built() then return reject('no trade depot is built') end
+    local g = danger_about(false)
+    if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
+    local now = caravan_now()
+    if not now then return reject('the caravans could not be read') end
+    if now.state ~= 'None' then return reject('a caravan of the home civilisation is here already (' .. now.state .. ')') end
+    local civ = df.global.plotinfo.civ_id
+    if not df.historical_entity.find(civ) then return reject('the fort has no home civilisation to send one') end
+    local function waiting()
+        local n = 0
+        for _, e in ipairs(df.global.timed_events) do
+            if e.type == df.timed_event_type.Caravan and e.entity and e.entity.id == civ then n = n + 1 end
+        end
+        return n
+    end
+    local before = waiting()
+    if dry then return {ok = true, dry_run = true, what = 'caravan', waiting = before} end
+    local out = dfhack.run_command_silent('force', 'Caravan', 'player')
+    if waiting() <= before then
+        return {ok = false, error = 'no caravan among the coming events: ' .. tostring(out):gsub('%s+$', ''):sub(1, 200)}
+    end
+    return {ok = true, what = 'caravan', units = {}}
+end
+
 SCENARIO_LOCALS.mood, SCENARIO_LOCALS.thirst, SCENARIO_LOCALS.berserk = mood, thirst, berserk
+SCENARIO_LOCALS.raid20, SCENARIO_LOCALS.caravan = raid20, caravan

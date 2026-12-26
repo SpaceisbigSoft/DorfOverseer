@@ -10,13 +10,19 @@ and `thief_night`: void twice each by their staging, mended in 0.112: the scene 
 brings others if the first are dead; the night is made (six in ten made drowsy, the thief comes when 15% sleep: a fort's own share is about 5%, never 10%).
 `refuge` and `line` were being played as this was written.
 
+Seen in the fourth game (0.112, evening of 25 Dec, fort B): the thief at night, an ambush, a beast before the gate, a raid of twenty, the killed
+keeper: passed. The hole: found and walled in both goes, but 14 to 23 days after the wall was ordered in the first, 5 at most in the second. The
+vampire's cell and the birds: only when played alone. The refuge: built in about 100 days of ordinary play, up to 45 of 48 inside; its bridge never judged
+(four times the Minotaur was dead first; since 0.113 it is kept out of the soldiers' reach). World screen: a raid home with 9 things, one exploration,
+one first contact. `stranded`, `beast_cavern`: void (staging, mended in 0.113). Row 1's `breach vampire birds stranded beast_cavern` are to be played again.
+
 ## The games, in this order
 
 | Game | `--dangers` | Shows | About |
 | --- | --- | --- | --- |
 | 1 | `breach thief_night stranded ambush beast_surface beast_cavern birds raid20 vampire keeper_killed way_back` | a hole found and closed; a thief at night; six dangers no gauntlet has played; the vampire's cell; the way back | 45-60 min |
 | 2 | `cavern_open beast_choke beast_drop` | the cavern way finished and shut; the archers' gallery; the falling slab (its works hurried on by the scene) | 45 min |
-| 3 | `refuge line --together`, only if the game of 25 Dec gave no verdict | the refuge and the second line; the refuge stood after 25 real minutes | 45 min |
+| 3 | `refuge refuge_stocked line --together` | the refuge filled by the haulers, filled by hand, the second line; all dug and built at once by the scene | 25 min |
 | 4 | `reserve reserve_destroyer reserve_low`, then `reserve_beasts` in a game of its own (Rules "open caverns" not "never") | the water reserve | 60 min, 35 min |
 | 5 | `beast_bait`, then `beast_ambush`, a game each (both draw the same beast) | the bait room; the fall in the ambush | 30 min, 45 min |
 | 6 | `caravan mood were_inside thirst siege` | what takes a season | 75 min |
@@ -52,8 +58,8 @@ embark. Without a game: `python tools\first_years.py --state <first report> --ba
 
 | Switch | Danger if it is wrong | Scene | On when |
 | --- | --- | --- | --- |
-| `defence_refuge_on` | people shut in or out | `refuge` | all in, the bridge up within 1.6 days, down within a day after, nobody cut off, twice |
-| the refuge's haul jobs (0.112) | piles that stay empty: 28 days, then a fail that names them | `refuge`; the bridge alone: `refuge_stocked`, its piles filled by hand | 2 drinks and a meal a head within a few days of `defence_refill` |
+| `defence_refuge_on` | people shut in or out | `refuge` | all in, the bridge up within 1.6 days, four in five drink and eat from its piles in four days, down within a day after, nobody cut off, twice |
+| the refuge's haul jobs (0.112) | piles that stay empty: 14 days, then a fail that names them | `refuge`; the bridge alone: `refuge_stocked`, its piles filled by hand | 2 drinks and a meal a head within a few days of `defence_refill` |
 | `defence_line_on` | the same | `line` | the same |
 | `water_reserve_on` | flood, a beast up the well | `reserve` (built, then a breaker of buildings in its lake, then let down to 2/7), `reserve_beasts` | `reserve`, `reserve_beasts` and `reserve_destroyer` passed |
 | `caverns_choke_on` | a squad beside a beast | `beast_choke` | the beast shot, nobody lost |

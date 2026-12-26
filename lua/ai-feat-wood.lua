@@ -295,6 +295,9 @@ function report()
         out.open, out.taken, out.suspended, out.near_open, out.far_open = #jobs, 0, 0, 0, 0
         local mine = own_marks()
         out.wide_open, out.wide_all = 0, 0                   -- (0.110) those marked beyond, for want of a near one
+        local tree, people                  -- (0.113) far_lift: those of far_open that tree_far would lift
+        pcall(function() tree, people = reqscript('ai-feat-tree').meant, dfhack.units.getCitizens(true) end)
+        out.far_lift = tree and people and 0 or nil
         out.near_all = 0                    -- (0.107) every one within NEAR_TILES, whatever keeps it from being cut
         for _, j in ipairs(jobs) do
             if j.taken then out.taken = out.taken + 1 end
@@ -309,7 +312,10 @@ function report()
                 out.near_open = out.near_open + 1
             end
             if d and d <= NEAR_TILES and where == 'surface' then out.near_all = out.near_all + 1 end
-            if d and d > FAR_TILES and not mine[key(j)] then out.far_open = out.far_open + 1 end
+            if d and d > FAR_TILES and not mine[key(j)] then
+                out.far_open = out.far_open + 1
+                if out.far_lift and where == 'surface' and not j.taken and not tree(mine, people, j) then out.far_lift = out.far_lift + 1 end
+            end
         end
     end
     pcall(function() out.trees_removed = df.global.plotinfo.trees_removed end)

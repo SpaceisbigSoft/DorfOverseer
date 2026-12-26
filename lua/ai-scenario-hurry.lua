@@ -186,7 +186,7 @@ function stage(a, dry, T)
         local r = stores(dry)
         if r.wait == nil and r.left == 0 then return r end
         local w = works(a, dry, T)
-        w.carried, w.left, w.wait = r.carried, w.left + r.left, r.wait and (w.wait or r.wait)
+        w.carried, w.left, w.wait = r.carried, w.left + r.left, r.wait
         return w
     end
     return works(a, dry, T)

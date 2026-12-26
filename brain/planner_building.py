@@ -200,6 +200,13 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                                       f"{what}: {dig.get('stuck', 0)} of {dig.get('total', 0)} tiles were "
                                       "cancelled by the game (e.g. damp stone); give up on this spot", 3))
         elif step == "engrave":
+            lost = _d(p.get("decor")).get("smooth_lost")
+            if lost and not _d(p.get("decor")).get("timed_out"):
+                from features.f_smooth import no_room
+                full = no_room(s, cfg, memory, lost)
+                if full:                    # (0.113) else marked and set aside again by turns
+                    notes.append(f"{what}: {lost} tiles of rock stay rough for now: {full}")
+                    continue
             proposals.append(Proposal("project", {"type": "engrave_project", "project_id": p["id"]},
                                       f"{what}: {_d(p.get('decor')).get('smooth_lost')} tiles of rock are rough and "
                                       "nobody was asked: marked again" if _d(p.get("decor")).get("smooth_lost") else
