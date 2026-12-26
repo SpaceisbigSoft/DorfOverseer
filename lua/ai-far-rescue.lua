@@ -304,7 +304,7 @@ function plan_at(p, target)
         if #rest > 0 or c.z == plan.foot.z or opens(c, own) then rest[#rest + 1] = c else blind[#blind + 1] = c end
     end
     if #blind == 0 then return nil, 'its first step would open the cavern already: no room for a hatch over it' end
-    if #blind == 1 and #rest == 1 then return nil, 'no step to bring the miner in with before the one that opens the cavern' end
+    if #blind == 1 then return nil, 'no step to bring the miner in with before the one that opens the cavern' end
     local walk = #blind + 1                             -- the corridor tile and the blind steps, then the well's own stairs
     for _, s in ipairs(p.shaft_stairs) do
         if s.z < p.fort_door.z or p.fort_door.kind == 'door' then walk = walk + 1 end
@@ -312,7 +312,7 @@ function plan_at(p, target)
     if walk < WALK_MIN then return nil, 'the lock would be too short' end
     bad = way_round(p, plan.plug, plan.cells)
     if bad then return nil, bad end
-    if #blind > 1 then table.insert(rest, 1, table.remove(blind)) end      -- (the step that brings the miner in: rock alone round it)
+    table.insert(rest, 1, table.remove(blind))      -- (the step that brings the miner in: rock alone round it)
     return {plug = plan.plug, blind = blind, rest = rest, cells = plan.cells, foot = plan.foot}
 end
 

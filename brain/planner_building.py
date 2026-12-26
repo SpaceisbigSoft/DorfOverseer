@@ -889,6 +889,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
             notes.append(f"food first: {fpd:g} food a dwarf and no farm yet, so the {action['kind']} level waits "
                          "(the dwarves gather, fish and farm instead)")
             action = None
+            s.pop("_character_slot", None)          # (0.115) no slot is held for a level that waits
     # (0.105.26) the ghosts' own tomb level is proposed once, with the urgent
     # levels above (tombs_ghosts); a second copy here proposed it again
     if action:

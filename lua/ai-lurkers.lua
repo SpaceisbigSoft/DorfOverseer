@@ -654,6 +654,11 @@ function wall_out(u)
     if not d.inside[uid] then return true end
     local r = d.inside[uid]
     if r.mad == true and W.GAME.still_mad(u) then return false end      -- (0.115) berserk, and no vampire to DF: kept as any berserk
+    if r.mad == 'vampire' and in_wall(u) and try(function() return u.mood == df.mood_type.Berserk end) then
+        r.mad = true                                                     -- (berserk since, behind his wall: kept as any berserk)
+        W.save_state(d)
+        return false
+    end
     local ok = W.let_out(d, uid, 'no longer kept', W.GAME.tick())
     if not ok then r.out = 'no longer kept' end                          -- (the move refused: tried again each beat, watch_inside)
     W.save_state(d)

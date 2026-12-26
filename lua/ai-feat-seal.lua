@@ -200,7 +200,7 @@ function cut_set(x, y, z, ours, main, who, kind)
     if kind == 'Hatch' then                       -- its far side is the level below, not beside it
         local g = GAME.group(x, y, z - 1)
         if not g then return nil, 'unread', 'what is under the hatch could not be read' end
-        if g == main then return nil, 'round', 'the ground under it is the fort\'s own: it parts nothing, another way leads round it' end
+        if g == main then return nil, 'round', 'the ground under it is the fort\'s own: it parts nothing, another way leads round it', true end
         far[g] = true
     end
     for g in pairs(far) do

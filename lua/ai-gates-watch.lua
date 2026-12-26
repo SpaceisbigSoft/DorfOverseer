@@ -342,10 +342,11 @@ function bridge_watch(b)
                         end
                         -- on it or beside it (the ramp levels: beside only)
                         if dz <= 1 and d <= 1 and (dz == 0 or d == 1) then w.near = true end
-                        if crosses() then w.cross, w.near = true, true end        -- (each one's own clock runs)
+                        if dz == 0 and d == 0 then CROSSING[b.id .. ':' .. tostring(u.id)] = nil     -- (there: the next way over is a new one)
+                        elseif crosses() then w.cross, w.near = true, true end        -- (each one's own clock runs)
                     elseif trader_unit(u) then
                         -- (0.109) a merchant, a pack animal or a wagon on it or beside it; (0.115) or on its way over it
-                        if dz == 0 and d == 0 then w.trader_on = true end
+                        if dz == 0 and d == 0 then w.trader_on = true; CROSSING[b.id .. ':' .. tostring(u.id)] = nil end
                         if dz <= 1 and d <= 1 and (dz == 0 or d == 1) or crosses() then w.merchant = true end
                     elseif not okc and dz <= 1 and d <= NEAR_BOX then
                         w.unknown = true               -- at the bridge, not hostile, who it is unread

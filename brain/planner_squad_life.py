@@ -195,8 +195,11 @@ def merge_rule(s, ctx, proposals, notes) -> None:
         into = sorted((x for x in _squads(s) if x["id"] != q["id"] and free(x) and x.get("leader") and larger(x, q)
                        and is_ranged(x) == is_ranged(q) and _n(x["members"]) < min(10, _n(x.get("size")) or 10)),
                       key=lambda x: (x.get("ai_uniform") != q.get("ai_uniform"), _n(x["members"]), x["id"]))
-        into = [x for x in into if _n(x["members"]) > small] or into
-        if sum(min(10, _n(x.get("size")) or 10) - _n(x["members"]) for x in into) < _n(q["members"]):
+        def room(xs):
+            return sum(min(10, _n(x.get("size")) or 10) - _n(x["members"]) for x in xs) >= _n(q["members"])
+        big = [x for x in into if _n(x["members"]) > small]
+        into = big if big and room(big) else into
+        if not room(into):
             continue
         proposals.append(Proposal("squad_merge", {"type": "squad_trim", "count": _n(q["members"]), "disband": q["id"], "join": True,
                                                   "into": [x["id"] for x in into][:6]},

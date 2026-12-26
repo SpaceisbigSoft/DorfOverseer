@@ -92,7 +92,8 @@ class Check:
                 return "can", "one stands already"
             return self.row_says(kind, at, rows(r, "rows"))
         words_ = "; ".join(f"at {at}: {why}" for at, why in got["no"].items())
-        if got["ungated"] not in (0, None):      # (a way in with no gate yet may be the place)
+        if got["ungated"] not in (0, None):      # (a way in with no gate yet may be the place: they are asked for again)
+            del got["all"]
             return "refused", f"{words_}; {got['ungated']} way(s) in have no gate that shuts yet"
         return "never", words_
 

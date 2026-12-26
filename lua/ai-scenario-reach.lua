@@ -71,7 +71,8 @@ function flood(pos, air, home)
             if t.occ == 'Dynamic' and t.shut == nil then out.whole = false return end
         end
         if BLOCKS[t.occ] and not (t.occ == 'Dynamic' and t.shut == false) or not (t.wet or air) then
-            out.ends[k] = {x, y, z, t.shape, not air and t.wet or nil}
+            out.ends[k] = {x, y, z, t.shape}
+            if not air then out.ends[k][5] = t.wet end          -- (false too: it may be flooded later)
             return
         end
         out.inside[k] = true
@@ -91,7 +92,7 @@ function flood(pos, air, home)
             local over = GAME.tile(x, y, z + 1)
             if over == nil then out.whole = false
             elseif over and OPEN_BELOW[over.shape] and over.occ ~= 'Floored' then step(x, y, z + 1)
-            elseif over then out.ends[key(x, y, z + 1) .. '^'] = {x, y, z + 1, over.shape} end
+            elseif over then out.ends[key(x, y, z + 1) .. '^'] = {x, y, z + 1, over.shape, nil, over.occ} end
         end
     end
     return out
@@ -106,7 +107,7 @@ local function changed(r)
     end
     for _, e in pairs(r.ends) do
         local t = GAME.tile(e[1], e[2], e[3])
-        if not t or t.shape ~= e[4] or e[5] ~= nil and t.wet ~= e[5] then return true end
+        if not t or t.shape ~= e[4] or e[5] ~= nil and t.wet ~= e[5] or e[6] ~= nil and t.occ ~= e[6] then return true end
     end
     return false
 end

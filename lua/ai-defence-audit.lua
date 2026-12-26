@@ -197,16 +197,22 @@ local function units_of(it, kind)
     end
     return n, pure
 end
--- the loads on their way: {n, taken, units, tiles}; the tile, not the pile, is what the job names
+-- the loads on their way: {n, taken, units, lie = the units of them nobody has picked up yet, tiles}; the tile, not the pile, is what the job names
 function FILL.heading(b, kind)
-    local out, link = {n = 0, taken = 0, units = 0, tiles = {}, jobs = {}}, df.global.world.jobs.list.next
+    local out, link = {n = 0, taken = 0, units = 0, lie = 0, tiles = {}, jobs = {}}, df.global.world.jobs.list.next
     while link do
         local j = link.item
         link = link.next
         if j and df.job_type[j.job_type] == 'StoreItemInStockpile' and j.pos.z == b.z and j.pos.x >= b.x1 and j.pos.x <= b.x2
                 and j.pos.y >= b.y1 and j.pos.y <= b.y2 then
             out.n = out.n + 1
-            pcall(function() for _, r in ipairs(j.items) do out.units = out.units + (units_of(r.item, kind)) end end)
+            pcall(function()
+                for _, r in ipairs(j.items) do
+                    local n = units_of(r.item, kind)
+                    out.units = out.units + n
+                    if not try(dfhack.items.getHolderUnit, r.item) then out.lie = out.lie + n end
+                end
+            end)
             out.tiles[j.pos.x .. ',' .. j.pos.y] = true
             if try(dfhack.job.getWorker, j) then out.taken = out.taken + 1 else table.insert(out.jobs, j) end
         end
@@ -233,7 +239,7 @@ function FILL.sources(kind, home)
                 pcall(function()
                     local n, pure = units_of(it, kind)
                     all = all + n
-                    if n > 0 then table.insert(tops, n) end
+                    if n > 0 and U.item_free(it) then table.insert(tops, n) end        -- (a booked one is counted with the loads)
                     if n > 0 and pure then take(it, n)                          -- (a barrel of drink, a stack of meals)
                     elseif n > 0 and kind == 'FOOD' and U.item_free(it) then                        -- meals among other food: each by itself
                         for _, c in ipairs(dfhack.items.getContainedItems(it)) do
@@ -447,7 +453,7 @@ function fill(w, rows, dry, class)
             local keep = r.keep or FILL_KEEP
             if rec.linked and not dry then                              -- (0.115: the fort drank its own meanwhile: loads by hand again)
                 local _, all, _, tops = FILL.sources(r.kind, home)
-                if not FILL.leaves(all, tops, #free, keep, h.units) and pcall(FILL.shut, b, r.kind) then
+                if not FILL.leaves(all, tops, #free, keep, h.lie) and pcall(FILL.shut, b, r.kind) then
                     rec.linked, rec.gave, rec.ordered = nil, nil, 0
                 end
             end
@@ -457,7 +463,7 @@ function fill(w, rows, dry, class)
                 if not rec.linked and not dry and not r.bare then       -- (looked at again each time: enough may lie there later)
                     local _, all, _, tops = FILL.sources(r.kind, home)
                     local ok, n = true, 0
-                    if FILL.leaves(all, tops, #free, keep, h.units) then ok, n = pcall(FILL.open, b, r.kind) end
+                    if FILL.leaves(all, tops, #free, keep, h.lie) then ok, n = pcall(FILL.open, b, r.kind) end
                     if ok and n > 0 then rec.linked, rec.feeds = now, n end
                 end
                 no(('%d loads were ordered and none came: the game dropped them%s'):format(rec.ordered,
@@ -465,7 +471,7 @@ function fill(w, rows, dry, class)
             elseif #free == 0 and h.n == 0 then no('its pile is full of other things or empty barrels')
             else
                 local src, all, left = FILL.sources(r.kind, home)
-                local spare = all - h.units - keep * FILL.citizens()       -- (0.115: what is booked lies there still, and is counted in `all`)
+                local spare = all - h.lie - keep * FILL.citizens()       -- (0.115: what is booked lies there until it is picked up, and is counted in `all`)
                 local lack, made, bad = r.want - have - h.units, 0, nil
                 if #src == 0 and h.n == 0 then
                     no(all == 0 and 'the fort\'s own piles hold none'
