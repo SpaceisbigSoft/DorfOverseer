@@ -729,7 +729,7 @@ class Play:
             why = str(r.get("error") or "no answer")[:200]
         else:
             gone = [str(x) for x in as_list(r.get("removed"))]
-            why = ", ".join([f"{r[k]} {w}" for k, w in (("dug", "tile(s) dug"), ("built", "building(s) built"), ("carried", "load(s) carried in by hand")) if r.get(k)]
+            why = ", ".join([f"{r[k]} {w}" for k, w in (("dug", "tile(s) dug"), ("built", "building(s) built"), ("carried", "load(s) carried in by hand"), ("laid", "part(s) it waits for laid down")) if r.get(k)]
                             + ([f"off the map: {', '.join(gone)}"] if gone else []))
         if why and why != getattr(self, "hurried", None):
             self.log(f"  day {day:.1f}, hurried on: {why}")

@@ -4,8 +4,8 @@
 -- up to 168 game days (half an hour and more) for the dwarves to dig them. Here, on a MARKED COPY only
 -- (ai-feat-scenario asks for the mark before it lets any op through), what the AI has ordered at those works is
 -- finished at once: DFHack's dig-now for a marked or waiting tile, build-now for a building with its job. The AI
--- itself still takes each step in its own order, by its own rules; nothing it did not order is made. Lever links are
--- left to the mechanics (a day or two): no DFHack tool makes one.
+-- itself still takes each step in its own order, by its own rules; nothing it did not order is made but the parts it waits for (SUPPLY).
+-- Lever links are left to the mechanics (a day or two): no DFHack tool makes one.
 --
 --   {op = "hurry", args = {what = "way" | "choke" | "drop" | "bait" | "ambush", clear = true}}
 --     clear: a great beast already about (but the Underworld's) is taken off the copy first, as `tidy` does: fort
@@ -13,7 +13,7 @@
 --   (0.112) what = "refuge_stores": the refuge's piles filled out of the fort's own; answers {carried, left} too
 --   (0.113) what = "refuge" | "line": what the AI ordered at its refuge or its second line; "refuge_stores" does this too,
 --   then the piles. The fourth game waited 21 real minutes for a refuge to be dug.
---   answers {ok, dug, built, removed, left}; asked again and again until the scene is ready.
+--   answers {ok, dug, built, removed, left, laid}; asked again and again until the scene is ready.
 --
 --   (0.117) what = "reserve": what is marked for the water reserve dug (fort B's five miners left a farm room of 36 tiles 99
 --   days undug); its gate, lever, well, floor and wall are the dwarves' work, and the plug the AI's own
@@ -228,7 +228,56 @@ function stores(dry)
     return out
 end
 
+-- (0.118) The mechanisms (and the bait room's cages) a work waits for, laid down when it is at the step that wants them. In the eighth
+-- game fort B never had one to spare: its siege lane took five as they were made, one by one, and the refuge's lever waited 27 days for its
+-- link. The Drop has 35 days, a leak's scene 40. Topped up while fewer lie free, LAID_MAX of a kind in one game.
+SUPPLY = {drop = {TRAPPARTS = 4, at = {support = true, lever = true, link = true}}, ambush = {TRAPPARTS = 4, at = {support = true, lever = true, link = true}},
+          bait = {TRAPPARTS = 5, CAGE = 4, at = {traps = true, cages = true}},
+          reserve = {TRAPPARTS = 4, at = {gate = true, link = true, top = true, floor = true, well = true}}}
+LAID_MAX = 40
+LAID = LAID or {}
+function GAME.stage_of(what)
+    if what == 'reserve' then return reqscript('ai-lake-cistern').load_state().stage end
+    return reqscript('ai-' .. what).report().stage
+end
+function GAME.free_of(kind)
+    if kind == 'TRAPPARTS' then return reqscript('ai-gates').free_mechanism_count(30) end
+    local n = 0
+    for _, it in ipairs(df.global.world.items.other[kind]) do if U().item_free(it) then n = n + 1 end end
+    return n
+end
+function GAME.lay(kind)
+    local mi = dfhack.matinfo.find('INORGANIC:IRON')
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if dfhack.units.isAdult(u) then
+            local items = dfhack.items.createItem(u, df.item_type[kind], -1, mi.type, mi.index, false)
+            for _, it in ipairs(items) do it.flags.forbid = false end
+            return #items
+        end
+    end
+    return 0
+end
+function supply(what)
+    local want, laid = SUPPLY[what], 0
+    if not want or not want.at[try(GAME.stage_of, what) or ''] then return nil end
+    for _, kind in ipairs({'TRAPPARTS', 'CAGE'}) do
+        local free = want[kind] and try(GAME.free_of, kind)
+        for _ = 1, free and want[kind] - free or 0 do
+            local n = (LAID[kind] or 0) < LAID_MAX and try(GAME.lay, kind) or 0
+            LAID[kind], laid = (LAID[kind] or 0) + n, laid + n
+        end
+    end
+    return laid > 0 and laid or nil
+end
+
 function stage(a, dry, T)
+    local laid = not dry and supply(a.what) or nil
+    local r = hurry(a, dry, T)
+    if laid then r.laid = laid end
+    return r
+end
+
+function hurry(a, dry, T)
     if a.what == 'refuge_stores' then
         local r = stores(dry)
         if r.wait == nil and r.left == 0 then return r end
