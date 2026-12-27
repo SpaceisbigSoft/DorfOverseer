@@ -89,7 +89,8 @@ function report()
         local all, some = fed_of(b)
         out.got = some or nil
         -- (0.118) full before the season has turned: potash of this season's crop, not what was asked for
-        all = all and now >= till(d.tick) - WAIT_TICKS
+        -- (0.118n) and DF has tried in the new one (last_season: fertilize_attempt_season): what is left in it of the last isn't that
+        all = all and now >= till(d.tick) - WAIT_TICKS and b.last_season == df.global.cur_season
         out.done = b == nil or all or now < (d.tick or 0) or now > till(d.tick) or nil
     end
     return out

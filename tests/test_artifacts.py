@@ -399,11 +399,17 @@ def _():
     for fn in ("function melt_check(", "function mark_dump(", "function removable("):
         body = disp[disp.index(fn):]
         body = body[:body.index("\nend\n")]
+<<<<<<< HEAD
         assert "blocked(it, x, y, z" in body or "blocked(it, it.pos.x, it.pos.y, it.pos.z" in body, fn
     # (0.118) empty_dump asks removable() before it removes
     body = disp[disp.index("function empty_dump("):]
     body = body[:body.index("\nend\n")]
     assert body.index("local may, why = removable(it, ctx)\n        if not may then") < body.index("dfhack.items.remove"), body
+=======
+        # (0.118) empty_dump asks `removable`, the report's one test
+        assert "blocked(it, x, y, z" in body or fn == "function empty_dump(" and "may, why = removable(it, ctx)" in body, fn
+    assert "local why = blocked(it, it.pos.x," in disp[disp.index("local function removable("):disp.index("function empty_dump(")]
+>>>>>>> n118-work
     clean = (LUA_DIR / "ai-cleanup.lua").read_text(encoding="utf-8")
     keep = clean[clean.index("function item_keep("):]
     assert "if f.artifact or fl(f, 'artifact_mood') or has_ref(it, 'IS_ARTIFACT') then return 'artifact' end" in keep[:600]

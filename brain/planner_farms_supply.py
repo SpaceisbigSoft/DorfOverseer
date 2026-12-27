@@ -400,4 +400,6 @@ def journal(s: dict, memory) -> list[dict]:
     if n is None or n == b.get("freed"):
         return []
     b["freed"] = n
-    return [{"kind": "hands_freed", "total": n, "last": (_l(told.get("last")) + _l(w.get("last")))[:3]}] if n else []
+    # (0.118n) the latest of both watches first: three old ones of the one hid each new one of the other
+    last = sorted(_l(told.get("last")) + _l(w.get("last")), key=lambda r: -(_num_at(_d(r), "tick") or 0))
+    return [{"kind": "hands_freed", "total": n, "last": last[:3]}] if n else []

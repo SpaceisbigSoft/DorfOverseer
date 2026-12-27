@@ -304,6 +304,8 @@ def _():
     env.df["global"].plotinfo.civ_id = 7
     env.df.unit = lua.table_from({"find": lua.eval("function(id) if id == 5 then return {civ_id = 7} end "
                                                    "return {civ_id = 9} end")})
+    lua.execute("""local env = ... local was = env.reqscript      -- (0.118n) unread, no part would go
+        env.reqscript = function(n) if n == 'ai-bodies' then return {keep_part = function() return false end} end return was(n) end""", env)
     w.dump(50, 10, 10, 150)
     citizen = mk(lua, w, kind="CORPSE", race=1, unit_id=5, flags={"forbid": True, "dead_dwarf": True}, pos=(11, 11, 150))
     dwarf = mk(lua, w, kind="CORPSEPIECE", race=1, unit_id=6, flags={"forbid": True}, pos=(10, 11, 150))
