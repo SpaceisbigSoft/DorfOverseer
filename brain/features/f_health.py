@@ -184,6 +184,9 @@ def _missing(m: dict) -> list:
     return out
 
 
+MOOD_GRACE = 3 * TICKS_PER_DAY
+
+
 def mood_ends(s: dict, book: dict, now: int) -> list[dict]:
     """The moods that ended since the last look: failed with what was missing, or done."""
     if "moods" in _d(s.get("_errors")) or not isinstance(_d(s.get("moods")).get("list"), (list, dict)):
@@ -191,18 +194,32 @@ def mood_ends(s: dict, book: dict, now: int) -> list[dict]:
     rows = {str(m.get("unit_id")): m for m in _l(_d(s.get("moods")).get("list")) if isinstance(m, dict)}
     was, out = _d(book.get("moods")), []
     book["moods"] = {}
+    made = _num(_d(_sec(s, "artifacts").get("counts")).get("mine"))
+    late = _d(book.pop("moods_gone", None))          # (0.118d) gone with something missing: judged MOOD_GRACE days on, by the artifact
     for uid, m in rows.items():
         if m.get("craft"):
             old = _d(was.get(uid))
             book["moods"][uid] = {"name": str(m.get("name") or uid)[:60], "at": old.get("at", now), "missing": _missing(m)[:4],
-                                  "shop": m.get("workshop")}
+                                  "shop": m.get("workshop"), **({"made": old.get("made", made)} if made is not None else {})}
+    for uid, old in late.items():
+        if isinstance(old, dict) and uid not in was:
+            was[uid] = old
     for uid, old in was.items():
         if uid in book["moods"] or not isinstance(old, dict):
             continue
         m = _d(rows.get(uid))
         # gone from the list with something still missing: dead or mad before this look (a finished one had it all days before)
         failed = str(m.get("mood") or "").lower() in MAD or not m and bool(old.get("missing"))
-        row = {"kind": "mood_end", "name": old.get("name"), "failed": failed, "days": max(0, now - _num(old.get("at", now))) // TICKS_PER_DAY}
+        # (0.118d) the list tells what lies in the workshop as missing till the last look: the War-hold's battle axe of 27 Dec was told
+        # as a mood that failed. An artifact more than when the mood came: done
+        if failed and not m and old.get("made") is not None and made is not None:
+            if made > old["made"]:
+                failed = False
+            elif now - old.get("gone", now) < MOOD_GRACE:
+                book.setdefault("moods_gone", {})[uid] = {**old, "gone": old.get("gone", now)}
+                continue
+        end = old.get("gone", now)
+        row = {"kind": "mood_end", "name": old.get("name"), "failed": failed, "days": max(0, end - _num(old.get("at", end))) // TICKS_PER_DAY}
         if failed:
             row["missing"] = old.get("missing") or (["a workshop it could claim"] if not old.get("shop") else ["nothing named"])
         out.append(row)
