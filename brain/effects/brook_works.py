@@ -40,6 +40,8 @@ def step_seen(before, now, action, result):
         return True
     if here > _at(was) or (row.get("doses") or 0) > (was.get("doses") or 0):
         return True
+    if (row.get("planted") or 0) > (was.get("planted") or 0):       # (0.118e) the dry part planted while the rest dries
+        return True
     for k in ("dig_left", "build_left", "wet"):
         if isinstance(was.get(k), int) and isinstance(row.get(k), int) and row[k] < was[k]:
             return True

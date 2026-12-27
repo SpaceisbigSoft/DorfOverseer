@@ -476,7 +476,8 @@ def _work_notes(id_: str, row: dict, s: dict, proposals: list, notes: list, floo
     # left to dig" 43 times in 3.5 h; B/C: "being built: the floodgate")
     # (0.109 u3) unless the game took designations off (warm stone): the step designates them again
     if (stage == "digging" and isinstance(row.get("dig_left"), int) and row["dig_left"] > 0 and not row.get("dig_again")) or \
-            (stage == "building" and isinstance(row.get("build_left"), int) and row["build_left"] > 0):
+            (stage == "building" and isinstance(row.get("build_left"), int) and row["build_left"] > 0) or \
+            (stage == "drying" and row.get("dry_wait") is True):       # (0.118e) nothing dry enough to plant: refused, it was asked ever later
         return True
     proposals.append(Proposal(f"waterworks_{kind}", step, f"{words}: {STAGE_WORDS.get(stage, stage)}: the next step", 5))
     return True
