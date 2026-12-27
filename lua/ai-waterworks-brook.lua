@@ -16,7 +16,8 @@
 --     through a diagonal;
 --   * a floodgate obeys its lever after a delay; until then `closed` tells the old state (gate_moving);
 --   * an item on its tile keeps a floodgate open; once it is gone the gate shuts by itself;
---   * a film of 1/7 dries, deeper water does not: a farm room filled to the brim would never be a field. A pond even
+--   * a film of 1/7 dries, tile by tile, each in its own time (27 Dec: about 14 days on the average, the last of 18 after
+--     more than 30: dry_look plants what is dry meanwhile); deeper water does not: a farm room filled to the brim would never be a field. A pond even
 --     one level higher than the room fills it so, at once; level water runs in slowly enough for its gate.
 -- The brain's switches: works_watch_on, works_trial_on, works_step_on (planner_config_works).
 
@@ -278,6 +279,33 @@ local function room_water(p)
     return units, wet
 end
 
+-- (0.118e) the farm room while it dries: its wet tiles; the dry mud with no farm plot yet (`bare`); the tiles under a
+-- plot, and under one that stands. `ready`: as much dry mud lies bare as is still wet: planted now, so the rest comes in
+-- a few patches. Never while the room is to be watered once more. `late`: no tile dried in IRR_DRY_DAYS. `over`: planted,
+-- and nothing more to wait for: every tile has its plot (so each was dry once: the gate is tight), or half of them have
+-- and the last film lies on
+function dry_look(p, wk, st)
+    local r, d = p.room, {bare = {}, planted = 0, built = 0, tiles = 0}
+    local watered, left = 0, 0
+    d.wet = select(2, room_water(p))
+    for x = r.x1, r.x2 do for y = r.y1, r.y2 do
+        if not (x == r.x1 and y == r.y1) then            -- (the stair)
+            d.tiles = d.tiles + 1
+            local wet, muddy = depth_at({x = x, y = y, z = r.z}) > 0, mud(x, y, r.z)
+            if wet or muddy then watered = watered + 1 end
+            local b = building(x, y, r.z, 'FarmPlot')
+            if b then d.planted, d.built = d.planted + 1, d.built + (b.built and 1 or 0)
+            elseif wet then left = left + 1
+            elseif muddy then table.insert(d.bare, {x = x, y = y, z = r.z, text = 'p'}) end
+        end
+    end end
+    local again = wk.doses and wk.doses < DOSES_MAX and watered * 2 < d.tiles and not (st and st.watch_off) and not wk.planted
+    d.ready = #d.bare > 0 and #d.bare >= left and not again
+    d.late = now() - math.max(wk.dry_low_at or 0, wk.since or now()) > IRR_DRY_DAYS * DAY
+    d.over = wk.planted and #d.bare == 0 and (left == 0 or d.late and d.planted * 2 >= d.tiles) or false
+    return d
+end
+
 local AFTER = {drying = true, finishing = true, done = true}
 -- ticks until the next look at this work, or nil: nothing more to watch
 local function beat_one(id, wk, S, t, save)
@@ -392,6 +420,12 @@ end
 function brook_row(row, wk)
     row.dose, row.doses, row.shut_seen, row.leak = wk.dose, wk.doses, wk.shut_seen, wk.leak
     row.trial = type(wk.plan) == 'table' and wk.plan.kind ~= 'mist' and wk.plan.trial or nil
+    if wk.kind == 'irrigation' and wk.stage == 'drying' then
+        -- (0.118e) read now, not at the last step; `dry_wait`: a step would only say "still wet"
+        local d = dry_look(wk.plan, wk)
+        row.wet, row.planted = d.wet, d.planted
+        row.dry_wait = d.wet > 0 and not d.ready and not d.over and not d.late or nil
+    end
     local S = dfhack[WATCH_KEY]
     if type(S) == 'table' then row.watch_error = S.error end
 end

@@ -35,14 +35,14 @@ def _entry(about, days, args, config=None, **rule):
 
 SCENARIOS: dict[str, dict] = {
     "works_irrigation": _entry(
-        "a farm room in stone beside a pond: muddied, dried and planted within 60 days, its gate shut, nobody in its water",
-        60, {"kind": "irrigation"}, done=True),
+        "a farm room in stone beside a pond: muddied, half its floor dry and under farm plots within 60 days, its gate shut, nobody in its water",
+        60, {"kind": "irrigation"}, done=True, field=True),
     "works_irrigation_leak": _entry(
         "the farm room's wall opened beside its gate as the gate opens: the gate shut within 400 ticks, nobody in the water",
         40, {"kind": "irrigation", "leak": "filling"}, leak=True),
     "works_step": _entry(
-        "a pond three levels high: the farm room watered round a corner, done within 60 days, its hall dry",
-        60, {"kind": "irrigation", "high": 3, "pressure_step": True}, {"works_step_on": True}, done=True),
+        "a pond three levels high: the farm room watered round a corner, half its floor under farm plots within 60 days, its hall dry",
+        60, {"kind": "irrigation", "high": 3, "pressure_step": True}, {"works_step_on": True}, done=True, field=True),
     "works_moat": _entry(
         "a moat before the gate: filled and its gate tried, then opened into a cellar: shut within 400 ticks, nobody in the water",
         40, {"kind": "moat", "leak": "after"}, done=True, leak=True),
@@ -111,6 +111,12 @@ def judged(tr, rule, final):
         if rule.get("done") and not done:
             return "fail", [f"it leaked before it was done ({said})"]
         return "pass", [f"{said}; the gate seen shut {after} ticks after the leak was wet, {lk.get('tiles')} tile(s) wet beside it, nobody in it"]
+    # (0.118e) DF dries a floor tile by tile, the last of 18 after some 50 days (27 Dec): half the floor under plots is the field
+    f = _d(w.get("field"))
+    if rule.get("field") and f:
+        said += f", {f.get('planted') or 0} of {f.get('tiles')} tiles under farm plots, {f.get('wet') or 0} still wet"
+        if not done and not lk and w.get("gate") == "closed" and (f.get("planted") or 0) * 2 >= (f.get("tiles") or 1):
+            return "pass", [f"day {tr.day():.0f}, {said}, its gate shut, nobody in its water"]
     if rule.get("done") and not lk and stage in ("held", "retired"):       # (0.117: done and then given up is given up)
         return "fail", [f"given up: {w.get('why') or 'no reason read'}"]
     if rule.get("leak"):

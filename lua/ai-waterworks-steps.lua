@@ -718,6 +718,9 @@ function step(kind, opts)
                 if wk.dry_low then wk.dry_low_at = now() end
                 wk.dry_low = wet
             end
+            -- (0.118e) what is dry is planted while the rest dries
+            local d = opts.fixes ~= false and dry_look(p, wk, st)
+            if d and d.over then return advance('finishing', {wet = wet}) end
             -- (0.105.0 review) not waited on for ever: held, with why
             if now() - math.max(wk.dry_low_at or 0, wk.since or now()) > IRR_DRY_DAYS * DAY then
                 wk.slow = true
@@ -725,6 +728,14 @@ function step(kind, opts)
                 return hold(('the farm room is still wet after %d days (%d tile(s)): water is still getting in '
                              .. '(the floodgate leaks, or a second way in); the AI keeps it watched, its floodgate shut, '
                              .. 'and looks again every few days'):format(IRR_DRY_DAYS, wet))
+            end
+            if d and d.ready then
+                if dry then return {ok = true, dry_run = true, stage = 'drying', planted = d.planted + #d.bare, wet = wet} end
+                if designate(d.bare, r.z, 'build', true) then
+                    wk.planted = dry_look(p, wk, st).planted
+                    save()
+                    return {ok = true, stage = 'drying', planted = wk.planted, wet = wet}
+                end
             end
             save()
             return wait(('the farm room is drying: %d tile(s) still wet'):format(wet))
@@ -743,7 +754,7 @@ function step(kind, opts)
             end end
             -- (0.111) the watcher shut the gate at the first wet tile: a room not wet all over is watered once more
             local tiles = (r.x2 - r.x1 + 1) * (r.y2 - r.y1 + 1) - 1
-            if wk.doses and wk.doses < DOSES_MAX and muddy * 2 < tiles and not st.watch_off then
+            if wk.doses and wk.doses < DOSES_MAX and muddy * 2 < tiles and not st.watch_off and not wk.planted then
                 if dry then return {ok = true, dry_run = true, stage = 'filling', muddy = muddy} end
                 wk.opened_once, wk.opened_at, wk.open_from, wk.test_from, wk.best = nil, nil, nil, nil, nil
                 works_watch_resume(st)
