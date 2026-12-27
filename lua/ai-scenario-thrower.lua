@@ -207,12 +207,15 @@ function look(run, s)
     s.use = GAME.action(b)
     local TH, p = GAME.thrower(), s.phases[s.phase]
     local inside, took = 0, run.took
-    local fed = try(GAME.fed, b.id)
-    if fed then s.fed, run.fed = (s.fed or 0) + 1, fed end
+    -- (0.118o) the reserve goes on to the next stack as soon as this one is carried or in the engine: known by the job that took it, or kept a look ago
+    local fed, before = try(GAME.fed, b.id), run.fed
+    if fed then s.fed = (s.fed or 0) + 1 end
+    run.fed = fed
     for _, c in ipairs(b.contained_items) do
         if c.use_mode == df.building_item_role_type.TEMP then
             inside = inside + c.item:getStackSize()
-            if run.fed == c.item.id then s.took_fed = true end
+            local id = c.item.id
+            if id == fed or id == before or run.fed_on and run.fed_on.item == id then s.took_fed = true end
             if took or (run.claimed or {})[c.item.id] then s.took_claimed = true end
         end
     end
@@ -222,11 +225,15 @@ function look(run, s)
     local j = TH.load_job(b)
     -- (a claimed stack on this very job: a job dropped, or its stack taken off it, brought nothing)
     if not j or j.id ~= run.took or #j.items == 0 then run.took = nil end
+    if not j or #j.items == 0 or run.fed_on and run.fed_on.job ~= j.id then run.fed_on = nil end
     if j then
         p.job = p.job + 1
         if j.id ~= run.job_id then p.jobs, run.job_id = p.jobs + 1, j.id end
         if TH.GAME.worker(j) then p.worker = p.worker + 1 end
-        for _, r in ipairs(j.items) do if (run.claimed or {})[r.item.id] then run.took = j.id end end
+        for _, r in ipairs(j.items) do
+            if (run.claimed or {})[r.item.id] then run.took = j.id end
+            if r.item.id == fed then run.fed_on = {job = j.id, item = fed} end
+        end
         if s.phase == 'first' then put_first(s, j) end
     end
     -- (who claims what is kept from the last whole look: a stack on its way in may be off its list already)
