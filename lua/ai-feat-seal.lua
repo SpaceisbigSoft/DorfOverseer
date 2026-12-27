@@ -419,8 +419,9 @@ local function lost_rows(rows, dry)
     for _, r in ipairs(rows) do on[tostring(r.door)] = true end
     for id, p in pairs(d.lost) do
         local okb, b = pcall(GAME.at, p)
-        local okl, back = pcall(function() local kd = b and GAME.kind(b); return (kd == 'Door' or kd == 'Hatch') and b.door_flags.forbidden == true
-            and b:getBuildStage() >= b:getMaxBuildStage() end)           -- (one ordered, not built, holds nobody)
+        local okl, back = pcall(function() local kd = b and GAME.kind(b); return (kd == 'Door' or kd == 'Hatch') and b.door_flags.forbidden == true end)
+        local oku, un = pcall(function() return b:getBuildStage() < b:getMaxBuildStage() end)
+        if oku and un then back = false end                          -- (0.118: one ordered, not built, holds nobody)
         if okb and okl and back then
             if not dry then d.lost[id], cut = nil, true end
         elseif not on[id] then
