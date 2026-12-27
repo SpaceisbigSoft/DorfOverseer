@@ -179,7 +179,9 @@ def _():
     E.moon_cell(T([5]), False, False, None, T({"reserve": True}))
     r = E.moon_cell(T([5]), False, False, None, T({"move_in": True}))
     c = G.saved["ai-overseer/threats"].cells["5"]
-    assert not c.reserved and c.kind == "jail" and G.moved == 1 and c.locked, dict(r)
+    assert not c.reserved and c.kind == "jail" and G.moved == 1, dict(r)
+    E.moon_cell(T([5]), False, False)                            # locked by the next call, seen inside and alone
+    assert G.saved["ai-overseer/threats"].cells["5"].locked
 
 
 @test("lua: a living cursed dwarf's were cell with no drawbridge: dropped for a jail (rekind), not 'stays up' forever")
@@ -194,7 +196,9 @@ def _():
     r = E.moon_cell(T([5]), False, False, None, T({"move_in": True}))
     c = G.saved["ai-overseer/threats"].cells["5"]
     assert r.rekind and "no drawbridge" in r.rekind[1], dict(r)
-    assert c.zone == 77 and c.kind == "jail" and c.locked, dict(r)
+    assert c.zone == 77 and c.kind == "jail", dict(r)
+    E.moon_cell(T([5]), False, False)
+    assert G.saved["ai-overseer/threats"].cells["5"].locked
 
 
 finish()

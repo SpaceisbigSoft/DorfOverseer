@@ -131,6 +131,9 @@ def code_has(src: str, snippet: str) -> bool:
 def finish(skipped: str | None = None) -> None:
     """Print the results and exit (1 if any failed). Skipped tests are
     listed and counted on the totals line ("3 passed, 0 failed, 2 skipped")."""
+    # (0.118p) called by a file imported for its helpers: not its run to end (three files of 0.118 ran no test so, and were green)
+    if not skipped and sys._getframe(1).f_globals.get("__name__") != "__main__":
+        return
     if skipped and not RESULTS:
         print(f"SKIPPED: {skipped}")
     for name, why in SKIPS:
