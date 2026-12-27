@@ -81,6 +81,9 @@ def herd_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     waiting = int_or_zero(_d(s.get("society")).get("grazers_unpastured"))
     if not isinstance(since, int) or now - since < int(cfg.get("barren_herd_days") or 14) * TICKS_PER_DAY:
         waiting = 0
+    none = book.get("none")                          # none of them may go (pets, out of the butcher's reach): the other animals meanwhile
+    if isinstance(none, int) and 0 <= now - none < int(cfg.get("barren_herd_days") or 14) * TICKS_PER_DAY:
+        waiting = 0
     from planner_core import food_per_dwarf
     tame = int_or_zero(_d(s.get("others_on_map")).get("tame_animals"))
     known_food = "prepared_meals" in _d(s.get("stocks")) and "stocks" not in _d(s.get("_errors"))
@@ -109,5 +112,10 @@ def herd_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 
 def record(action: dict, reply: dict, memory, now: int) -> None:
-    if _d(action).get("starving") is True and _d(reply).get("ok") is not None:
+    a, r = _d(action), _d(reply)
+    if a.get("starving") is not True:
+        return
+    if r.get("ok") is True:
         memory.ext.setdefault("barren", {})["herd"] = now
+    elif r.get("ok") is False and r.get("rejected") and not r.get("waiting") and not a.get("any"):
+        memory.ext.setdefault("barren", {})["none"] = now
