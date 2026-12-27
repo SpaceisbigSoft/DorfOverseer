@@ -764,8 +764,9 @@ def note_hunt_cycle(s: dict, memory, cfg: dict) -> list:
                 or isinstance(tick, bool):
             continue
         k = fight_key({"kinds": kinds})
-        key = f"{tick}:{k}:{out}"
-        if key in learned:
+        # (0.118) and its target: two hunts of a kind may end on one tick. (The key without it: a save of before)
+        key = f"{tick}:{k}:{out}:{_id(e.get('target_id'))}"
+        if key in learned or f"{tick}:{k}:{out}" in learned:
             continue
         learned.append(key)
         lost = _int(e.get("lost")) if _num(e.get("lost")) is not None else _int(e.get("soldiers_lost"))
