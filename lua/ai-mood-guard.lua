@@ -78,14 +78,20 @@ local function hopeless(u)
         mood.AVAIL_CACHE = {}
         for _, e in ipairs(mood.mood_report(job, u)) do
             local a = e.avail
+            -- (two requests of one kind count the same pieces: their wants are added up)
+            local k = table.concat({tostring(e.item), tostring(e.material), table.unpack(type(e.flags) == 'table' and e.flags or {})}, ' ')
+            local h = have[k] or {free = 0, near = 0, off = 0, need = 0}
+            have[k] = h
+            if a and not a.capped then
+                -- (0.118n) what he can walk to is one request's alone, the rest each one's: the piece the first had claimed was
+                -- free for both behind locked doors, looked new, and opened them at every second count
+                local r = tonumber(a.reach) or 0
+                h.near, h.off = h.near + r, math.max(h.off, (tonumber(a.free) or 0) - r)
+                h.free = h.near + h.off
+            end
             if not (a and a.enough) then
-                -- (two requests of one kind count the same pieces: their wants are added up)
-                local k = table.concat({tostring(e.item), tostring(e.material), table.unpack(type(e.flags) == 'table' and e.flags or {})}, ' ')
-                local h = have[k] or {free = 0, need = 0}
-                have[k] = h
                 if a and not a.capped then
                     no = true
-                    h.free = math.max(h.free, tonumber(a.free) or 0)
                     h.need = h.need + math.max(1, (tonumber(e.quantity) or 1) - (tonumber(a.held) or 0) - (tonumber(a.reach) or 0))
                 else h.unread = true end
             end
