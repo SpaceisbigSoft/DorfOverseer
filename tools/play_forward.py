@@ -187,6 +187,8 @@ def play(state: dict, memory: dict | None = None, events=(), years: float = 12, 
 def grown(rows: list[dict], share: float = 0.25, least: int = 1500, what: str = "parts") -> dict:
     """{part: (bytes at half time, at the end)}: still growing, judged by the most seen in each quarter of the second half."""
     half = rows[len(rows) // 2:]
+    if len(half) < 2:                     # (0.118c) a play of one or two years: nothing to compare, and it broke off here before it said what failed
+        return {}
     k = max(1, len(half) // 2)
     out = {}
     for name in {n for r in half for n in r[what]}:
