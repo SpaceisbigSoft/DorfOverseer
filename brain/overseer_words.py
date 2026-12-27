@@ -371,6 +371,8 @@ def short(a: dict) -> str:
     if t == "fruit_zone" and isinstance(a.get("pause"), bool):     # (item6)
         return ("pause the fruit-gathering zones (food to spare)" if a["pause"]
                 else "set the paused fruit-gathering zones going again")
+    if t == "dig_crew" and (a.get("mend") is not None or a.get("mend_end") is not None):     # (0.118) minds_pick
+        return "one of the unhappiest digs with the crew" if a.get("mend") is not None else "back from the digging crew to their own work"
     words = SHORT_WORDS.get(t)
     if words is not None:
         return words

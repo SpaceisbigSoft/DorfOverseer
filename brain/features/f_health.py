@@ -439,7 +439,7 @@ FEATURE = {
     "sections": {"bodies": {}, "wounded": {}, "mood_keep": {}, "minds_why": {}, "minds_moves": {}, "children": {}},
     "words": {"bodies_clear": "the dead and what rots indoors taken away", "bodies_mode": "the look after the dead lying about",
               "wounded_first": "the bleeding carried in and tended first", "mood_keep": "silk and glass put by for a strange mood",
-              "minds_pick": "who mends in the digging crew", "child_chores": "the children's chores"},
+              "child_chores": "the children's chores"},
     "themes": {"bodies_clear": "clear what rots indoors", "bodies_mode": "clear what rots indoors", "bodies_dump": "clear what rots indoors",
                "wounded_first": "care for the wounded", "mood_keep": "materials for a strange mood", "mood_shells": "materials for a strange mood",
                "minds_turn": "time off for the unhappiest", "minds_pick": "digging for the unhappiest", "child_chores": "care for the children"},
