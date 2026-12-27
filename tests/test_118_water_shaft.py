@@ -58,7 +58,7 @@ def _():
         assert WS.door_seal_skip(o), "not dug yet"
         W.set(74, 58, 63, T({"shape": "STAIR_DOWN"}))
         assert WS.door_seal_skip(o) is None
-        L.execute("RH = MKS(74, 58, 63, 7, true)")
+        L.execute("RH = MKS(74, 58, 63, 7, true); RH.door_flags.forbidden = true")
         assert WS.door_seal_skip(o)
     finally:
         L.execute(S.GAME_CLEAN)
