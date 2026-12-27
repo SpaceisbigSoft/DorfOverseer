@@ -88,7 +88,7 @@ def herd_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     tame = int_or_zero(_d(s.get("others_on_map")).get("tame_animals"))
     known_food = "prepared_meals" in _d(s.get("stocks")) and "stocks" not in _d(s.get("_errors"))
     any_ = bool(not waiting and why and tame and known_food and food_per_dwarf(s) < float(cfg.get("barren_last_food_pd") or 0))
-    if not (waiting or any_) or any(_d(p.action).get("type") == "slaughter_one" for p in proposals):
+    if not (waiting or any_):                        # (another rule's wish for an animal may be refused every time: the bridge marks one at a time)
         return
     from planner_core import _has_shop
     if not _has_shop(_d(s.get("buildings")), "Butchers"):
