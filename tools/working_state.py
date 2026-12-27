@@ -92,9 +92,22 @@ def _both(*parts) -> tuple[str, str]:
     return state, "; ".join(t for _, t in parts)
 
 
-def _young(fort: dict) -> bool:
-    """Founded in these logs: its first two winters are not the plan's."""
+def _founded(fort: dict) -> bool:
     return any("found_fort" in r["types"] for r in fort["rules"].values())
+
+
+def _grown(fort: dict, days: list) -> list:
+    """The days of a measure past the fort's first two winters: founded in these logs, its first two years are left out (the
+    ledger has them in their order; a report a season does not say how long it stands for: none of them)."""
+    if not _founded(fort):
+        return days
+    out, skip = [], 2 * YEAR
+    for v, d, late in days if fort["ledger"] else []:
+        gone = min(d, skip)
+        skip -= gone
+        if d > gone:
+            out.append([v, d - gone, late])
+    return out
 
 
 def deaths(forts, _):
@@ -109,10 +122,11 @@ def deaths(forts, _):
 
 
 def water(forts, _):
-    grown = [f for f in forts if not _young(f)]
+    grown = [f for f in forts if not _founded(f) or f["years"] > 2]
     shares, looks = {}, 0
     for f in grown:
         days = next((x["days"] for x in f["measures"] if x["name"] == "wells that give water"), [])
+        days = _grown(f, days)
         n = sum(d for _, d, _ in days)
         if n:
             shares[f["label"]] = round(100 * sum(d for v, d, _ in days if v >= 1) / n)
