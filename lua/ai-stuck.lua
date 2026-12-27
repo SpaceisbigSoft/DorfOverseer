@@ -444,7 +444,12 @@ function reset(a, dry_run)
     G = okg and type(G) == 'table' and G.bridge_pull_hold and G or nil
     if again == 1 and G then
         local held, why = G.bridge_pull_hold(id)
-        if held then return {ok = false, waiting = true, removed = 0, error = 'stuck_reset: the lever\'s bridge waits: ' .. tostring(why)} end
+        -- (0.118) left standing, a dwarf could make it with somebody on the bridge: handed to the span watch, as ai-builder's
+        -- pull and pull_instant do (it forgets the pulls of before a load). It takes the job off; its owner asks again
+        if held then
+            if G.bridge_pull_sent then pcall(G.bridge_pull_sent, id) end
+            return {ok = false, waiting = true, removed = 0, error = 'stuck_reset: the lever\'s bridge waits: ' .. tostring(why)}
+        end
     end
     local was = jobs[1].id
     local removed = 0
