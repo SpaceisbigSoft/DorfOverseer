@@ -269,7 +269,8 @@ def _labor_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: list
                                   "cancelled, each shrub keeps one", 4))
     # while food is short: shrubs gathered (a few at a time: a fort where
     # everybody gathers drops everything else for it), fish caught
-    thirsty = drink_short(s, cfg)          # (0.99.6) wild plants and fruit to brew, and their seeds
+    from planner_newfields import wild_brew
+    thirsty = drink_short(s, cfg) or wild_brew(s, memory, cfg)     # (0.99.6) wild plants and fruit to brew, and their seeds
     if (hungry or thirsty) and (lb.get("shrubs") or 0) > 0 and (lb.get("gather_marked") or 0) < 5 \
             and (standing < max(20, min(100, citizens * 4)) // 4 or stands):
         n = max(20, min(100, citizens * 4, lb["shrubs"]))

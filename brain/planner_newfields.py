@@ -25,10 +25,11 @@ first year's food and drink. Read by planner_farms and planner_stores.
   (0.118h) no field in two years
                         the night of 27 Dec, a new Deep mine: ten asks, each refused (no soil within a corridor of its one
                         stair), and the field under the sky taken off the ask each time, because the type builds nothing up
-                        there. 65 seeds of underground crops and some 130 of brewable surface crops lay unused; all its drink
-                        came of wild plants, and from day 151 of the second year there was none to brew: 11.6 drinks a
-                        head fell to 0.4 (32 dwarves). Now the last resort of every type is a field under the sky by the
-                        gate (sky_last).
+                        there. 65 seeds of underground crops and some 110 of brewable surface crops lay unused; all its drink
+                        came of wild plants, and from summer of the second year there was none to brew: 12.4 drinks a
+                        head on day 151 fell to 0.4 (32 dwarves). Now the last resort of every type is a field under the sky by the
+                        gate (sky_last), and a fort without a field gathers for its stills from the drink's target, not
+                        from 2 a head (wild_brew).
 """
 from __future__ import annotations
 
@@ -145,6 +146,17 @@ def sky_asked(memory, action: dict, ok, now: int) -> None:
 
 def sky_unasked(memory) -> bool:
     return not isinstance(memory.ext.get("farm_sky"), dict)
+
+
+def wild_brew(s: dict, memory, cfg: dict) -> bool:
+    """(0.118h) A fort without a field, its drink under the target and little a still can brew: the wild plants are all its
+    drink, and by winter few stand. (The ordinary line, 2 drinks a head, came on day 313 of the Deep mine's second year.)"""
+    from planner_farms import drink_below_target, has_farms
+    if cfg.get("gather_wild_brew_on") is False or {"stocks", "supplies", "farms"} & set(_d(s.get("_errors"))) or has_farms(s):
+        return False
+    pop, sup = _n(_d(s.get("dwarves")).get("total")), _d(s.get("supplies"))
+    return (pop > 0 and "brewable_plants" in sup and drink_below_target(s, pop, cfg, memory)
+            and _n(sup.get("brewable_plants")) + _n(sup.get("brewable_growths")) < pop)
 
 
 def fields_soon(s: dict, memory, cfg: dict, now: int) -> bool | None:

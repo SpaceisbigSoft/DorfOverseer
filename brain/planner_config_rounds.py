@@ -511,6 +511,7 @@ PART.update({
     "war_drill_workers_keep": 6,         # ...ended under this
     "farm_sky_last_on": True,            # (0.118h, planner_newfields) no soil found below: the fort's field lies under the sky, the Deep mine's too
     "farm_first_on": True,               # (0.118, planner_newfields) a new fort's farm level is placed before its first shops: soil is scarcer
+    "gather_wild_brew_on": True,         # (0.118h, planner_newfields) a fort without a field gathers for its stills from the drink's target, not from 2 a head
     "type_work_on": True,                # (0.117, planner_type_work) a type's own work and its second level in the first years
     "type_beds_spare": 2,                # ...which goes before further bedrooms once so many beds are over
     "type_fuel_on": True,                # ...coal turned to coke with two logs and the last fuel; more charcoal for the forts of metal

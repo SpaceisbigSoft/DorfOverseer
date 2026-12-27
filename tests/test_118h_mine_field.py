@@ -1,5 +1,5 @@
 """(0.118h, lane mine) The Deep mine of 27 Dec had no field in two years: no soil in reach of its stair, and the field under
-the sky taken off every ask. 11.6 drinks a head on day 151 of the second year, 0.4 on day 674 of the game.
+the sky taken off every ask. 12.4 drinks a head on day 151 of the second year, 0.4 on day 674 of the game.
 
     python tests/test_118h_mine_field.py
 """
