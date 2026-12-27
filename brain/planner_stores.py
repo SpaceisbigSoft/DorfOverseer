@@ -474,6 +474,11 @@ def storage_piles(s: dict, cfg: dict, kinds: list, size: int) -> list:
     kinds = kinds[:4]
     if not conf(cfg, "stores_room_on"):
         return kinds
+    # (0.118c) no pile for finished goods anywhere: one with the first level, whatever it is dug for. Game 8's Garden fort and
+    # War-hold dug theirs for wood alone, and the next came half a year later or not: cups drunk from only off a pile, goods in the shops
+    fg = _d(storage_rows(s, cfg).get("finished_goods"))
+    if kinds and "finished_goods" not in kinds and fg.get("tiles") == 0 and _n(fg.get("loose")):
+        kinds = kinds[:3] + ["finished_goods"]
     st, tiles = storage_rows(s, cfg), max(9, size * size - 4)
     # (stone: one pile, its tiles have a cap of their own by Industriousness)
     want = {k: 1 if k == "stone" else min(int(conf(cfg, "stores_room_rooms")),

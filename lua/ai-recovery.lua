@@ -84,7 +84,10 @@ end
 --                       merchant of it left on the map and DF still holds it
 --                       Leaving: DFHack's `fix/stuck-merchants`, only while no
 --                       merchant of ANY caravan is on the map as its docs ask,
---                       then `caravan leave <id>`; what each returned is said)
+--                       then `caravan leave <id>`; what each returned is said),
+--                       (0.118c) 'depot' (trading or leaving: a merchant who can
+--                       reach neither the depot nor the edge, his fellows there,
+--                       taken to them)
 
 local function trade_state_name(c)
     local ok, n = pcall(function() return df.caravan_state.T_trade_state[c.trade_state] end)
@@ -143,6 +146,72 @@ local function edges_for(list)
     return eg
 end
 
+local function mkpos(x, y, z)
+    if type(xyz2pos) == 'function' then return xyz2pos(x, y, z) end
+    return {x = x, y = y, z = z}
+end
+
+-- a merchant never moved: one fighting, or a prisoner (caged, chained, in a
+-- cage); nil when free
+local function held(u)
+    local okp, pris = pcall(function() return u.flags1.caged or u.flags1.chained end)
+    if okp and pris then return 'prisoner' end
+    local okc, ct = pcall(function() return dfhack.units.getContainer(u) end)
+    if okc and ct then return 'prisoner' end
+    local oko, opp = pcall(function() return u.opponent.unit_id end)
+    if oko and type(opp) == 'number' and opp ~= -1 then return 'combat' end
+    return nil
+end
+
+-- (0.118c) The merchants of a caravan at the depot who stand where they can reach neither their fellows there nor the map's
+-- edge, and the depot tiles they can be taken to. Game 8's Garden fort: one stood in a pool from day 17 of the visit, DF's
+-- trade screen said "still unloading" for the whole month, nothing was sold, and he froze there with his guard.
+-- {} , nil while no fellow of theirs is at a depot.
+local function cut_off(list)
+    local deps, there, goal = {}, nil, nil
+    pcall(function() for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do table.insert(deps, b) end end)
+    local function group(p)
+        local ok, g = pcall(function() return dfhack.maps.getWalkableGroup(p) end)
+        return ok and type(g) == 'number' and g or 0
+    end
+    for _, u in ipairs(list) do
+        for _, b in ipairs(deps) do
+            if not goal and u.pos.z == b.z and u.pos.x >= b.x1 and u.pos.x <= b.x2 and u.pos.y >= b.y1 and u.pos.y <= b.y2
+                    and group(u.pos) ~= 0 then
+                there, goal = group(u.pos), {x = u.pos.x, y = u.pos.y, z = u.pos.z}
+            end
+        end
+    end
+    if not goal then return {}, nil end
+    local out, eg = {}, nil
+    for _, u in ipairs(list) do
+        local okw, wagon = pcall(function() return df.creature_raw.find(u.race).creature_id == 'WAGON' end)
+        if group(u.pos) ~= there and not (okw and wagon) and not held(u) then
+            eg = eg or edges_for(list)
+            if can_leave(u, eg) == false then table.insert(out, u) end
+        end
+    end
+    return out, goal
+end
+
+-- step 'depot': those taken to their fellows
+local function to_depot(state, list, dry)
+    local cut, goal = cut_off(list)
+    if #cut == 0 then return {ok = false, rejected = true, step = 'depot', error = 'none of its merchants is cut off from the depot'} end
+    local moved = 0
+    for i, u in ipairs(cut) do
+        if i > CARAVAN_UNITS_MAX then break end
+        if dry then
+            moved = moved + 1
+        else
+            local okt, done = pcall(function() return dfhack.units.teleport(u, mkpos(goal.x, goal.y, goal.z)) end)
+            if okt and done ~= false then moved = moved + 1 end
+        end
+    end
+    return {ok = moved > 0, rejected = moved == 0 or nil, step = 'depot', state = state, dry_run = dry or nil, moved = moved,
+            error = moved == 0 and 'DFHack could not move them' or nil}
+end
+
 -- is this caravan done trading (DF's Leaving, or out of time and not coming)?
 local function leaving(c, state)
     if state == 'Leaving' then return true end
@@ -162,6 +231,10 @@ function caravans()
             pcall(function() e.tribute = c.flags.tribute or nil end)
             local list = by[c.entity] or {}
             e.merchants = #list
+            if #list > 1 and state ~= 'Approaching' then          -- (0.118c)
+                local okx, cut = pcall(cut_off, list)
+                if okx and #cut > 0 then e.cut_off = #cut end
+            end
             if #list > 0 and leaving(c, state) then
                 local leg = edges_for(list)
                 local n, known = 0, leg ~= nil
@@ -200,11 +273,6 @@ end
 function edge_group_at(x, y, z)
     local ok, g = pcall(function() return dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) end)
     return ok and type(g) == 'number' and g or 0
-end
-
-local function mkpos(x, y, z)
-    if type(xyz2pos) == 'function' then return xyz2pos(x, y, z) end
-    return {x = x, y = y, z = z}
 end
 
 -- Pure: the border tiles of a W x H map on level z with a walk group ({x, y, z, g}).
@@ -251,18 +319,6 @@ function edge_tile_near(W, H, lo, hi, at, pos, g, memo)
         end
         if best then return best end
     end
-    return nil
-end
-
--- a merchant never moved: one fighting, or a prisoner (caged, chained, in a
--- cage); nil when free
-local function held(u)
-    local okp, pris = pcall(function() return u.flags1.caged or u.flags1.chained end)
-    if okp and pris then return 'prisoner' end
-    local okc, ct = pcall(function() return dfhack.units.getContainer(u) end)
-    if okc and ct then return 'prisoner' end
-    local oko, opp = pcall(function() return u.opponent.unit_id end)
-    if oko and type(opp) == 'number' and opp ~= -1 then return 'combat' end
     return nil
 end
 
@@ -387,12 +443,13 @@ local function dismiss(entity, idx, dry)
 end
 
 function free_caravan(entity, dry, step)
-    if step ~= nil and step ~= 'walk' and step ~= 'edge' and step ~= 'dismiss' then
-        return {ok = false, rejected = true, error = 'free_caravan step is walk, edge or dismiss, not ' .. tostring(step)}
+    if step ~= nil and step ~= 'walk' and step ~= 'edge' and step ~= 'dismiss' and step ~= 'depot' then
+        return {ok = false, rejected = true, error = 'free_caravan step is walk, edge or dismiss (or depot), not ' .. tostring(step)}
     end
     local c, idx = find_caravan(entity)
     if not c then return {ok = false, rejected = true, error = 'no caravan of entity ' .. tostring(entity)} end
     local state = trade_state_name(c)
+    if step == 'depot' then return to_depot(state, merchants_by_civ()[entity] or {}, dry) end      -- (0.118c) trading ones too
     if not leaving(c, state) then
         return {ok = false, rejected = true, error = 'that caravan is ' .. tostring(state) .. ', not leaving: left to trade'}
     end

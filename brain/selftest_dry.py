@@ -555,7 +555,7 @@ ARGS: dict[str, Builder] = {
     "thirst_probe": lambda f: {"unit_id": f.unit},
     "call_migrants": lambda f: {},
     "clear_caravan_goods": lambda f: {"entity": f.entity, "max": 200},
-    "free_caravan": lambda f: [{"entity": f.entity}, {"entity": f.entity, "step": "edge"}, {"entity": f.entity, "step": "dismiss"}],
+    "free_caravan": lambda f: [{"entity": f.entity}, {"entity": f.entity, "step": "edge"}, {"entity": f.entity, "step": "dismiss"}, {"entity": f.entity, "step": "depot"}],
     "mood_shelter": lambda f: {},
     "hospital_release": lambda f: [{"kind": "plant"}, {"restore": True}],
     "hospital_cap": lambda f: {"caps": [{"id": f.hospital, "thread": 5, "cloth": 5}]},

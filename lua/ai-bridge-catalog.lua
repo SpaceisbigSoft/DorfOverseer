@@ -640,7 +640,7 @@ ACTIONS = {
     -- (r2 h9) the merchants of a caravan stuck leaving told to walk off the map
     -- (lua/ai-recovery.lua free_caravan, brain/planner_outside.py); (0.105.97)
     -- step: walk (the default), edge (teleported to the map's edge), dismiss
-    -- (DFHack's fix/stuck-merchants and caravan leave, its merchants gone)
+    -- (DFHack's fix/stuck-merchants and caravan leave, its merchants gone), (0.118c) depot (one cut off, to his fellows)
     free_caravan = function(a)
         local id = math.tointeger(tonumber(a.entity))
         if not id then return reject('free_caravan needs entity (the caravan\'s civilisation id)') end

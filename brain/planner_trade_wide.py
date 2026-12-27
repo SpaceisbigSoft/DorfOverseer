@@ -27,6 +27,7 @@ from planner_core import Proposal, TICKS_PER_DAY, _has_shop, abs_tick, queued, s
 
 CONFIG = {
     "tradewide_on": True,
+    "tradewide_cut_off_days": 1,            # (0.118c) a merchant who can reach neither depot nor edge so long: taken to the depot (0: never)
     "tradewide_leather_per_dwarf": 0.8,     # leather bought up to this many a dwarf...
     "tradewide_leather_max": 80,            # ...and at most
     "tradewide_drinks": 75,                 # units of drinks the fort has none of, a visit

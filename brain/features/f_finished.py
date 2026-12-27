@@ -120,11 +120,12 @@ def finished_rule(s, ctx, proposals, notes) -> None:
     rows = s["_unbuilt"] = unbuilt(s)
     ext = ctx.memory.ext["finished"]
     mine = [r for r in rows if r["level_kind"] and r["level_kind"] != "well"]
-    seal, beds = seal_doors(s), beds_wanted(s, rows)
+    # (0.118c) the trade depot is no level's piece, so it stood last of twelve: game 8's Garden fort had it on day 157, ordered on day 99
+    seal, beds, depot = seal_doors(s), beds_wanted(s, rows), {r["id"] for r in rows if r["kind"] == "TradeDepot"}
     guards = guard_first.built_rule(s, ctx, rows, seal, proposals) if x.get("mode") is True else set()
     late = sorted((r for r in rows if r["kind"] != "Construction" and r["cause"] == "idle" and not r["held"] and r["id"] not in guards
-                   and (r["days"] >= cfg["finished_first_days"] or r["id"] in seal)),
-                  key=lambda r: (r["id"] not in seal, r["id"] not in beds, not r["closed"], -r["days"], r["id"]))
+                   and (r["days"] >= cfg["finished_first_days"] or r["id"] in seal or r["id"] in depot and r["days"] >= 7)),
+                  key=lambda r: (r["id"] not in seal, r["id"] not in depot, r["id"] not in beds, not r["closed"], -r["days"], r["id"]))
     # (0.113) B y257: one well by the pond asked for ten times in 97 days, and five asks for pieces beside it read "never" with it
     tried = _d(ext.get("tries"))
     spent_ = [r for r in late if r["id"] not in seal and (_int(tried.get(str(r["id"]))) or 0) >= cfg["finished_first_tries"]]
@@ -144,7 +145,7 @@ def finished_rule(s, ctx, proposals, notes) -> None:
     # (0.117) one that only waited for a place gets one before the orders' own, one piece in TURN_DAYS
     waits, at = [r for r in late if str(r["id"]) in _d(ext.get("no_place"))], ext.get("turn_at")
     if waits and not (late and due) and x.get("mode") is True and (not isinstance(at, int) or not 0 <= ctx.now - at < TURN_DAYS * TICKS_PER_DAY):
-        r = min(waits, key=lambda w: (w["id"] not in seal, w["id"] not in beds, _int(_d(ext.get("turned")).get(str(w["id"]))) or 0))      # (whose last turn is longest ago)
+        r = min(waits, key=lambda w: (w["id"] not in seal, w["id"] not in depot, w["id"] not in beds, _int(_d(ext.get("turned")).get(str(w["id"]))) or 0))      # (whose last turn is longest ago)
         proposals.append(Proposal("pieces_first", {"type": "pieces_first", "ids": [r["id"]], "turn": True, **({"any": True} if r not in mine else {})},
                                   f"the {r['kind']} at x{r['x']} y{r['y']} elevation {r['e']} has its parts, {r['days']} days: there was no place for it "
                                   "among the jobs done first; it goes before the orders now", 4))
