@@ -121,7 +121,7 @@ def _note_choke(tr, f: dict) -> None:
         return
     got = getattr(tr, "choke", None)
     if got is None:
-        got = tr.choke = {"manned": None, "near": False, "unsafe": None}
+        got = tr.choke = {"manned": None, "near": False, "unsafe": None, "fight": None}
     if c.get("target"):
         got["near"] = True
     got["unsafe"] = c.get("unsafe") or got["unsafe"]
@@ -131,6 +131,26 @@ def _note_choke(tr, f: dict) -> None:
     if there and got["manned"] is None:
         got["manned"] = tr.day()
         tr.note("the squad is down by the gallery", manned=c.get("manned"))
+    if got["manned"] is not None and "resolved" not in tr.steps and there != got.get("down", True):      # (0.118d) each going and coming
+        tr.note("the squad is at the gallery again" if there else "nobody shoots from the gallery any more", target=bool(c.get("target")))
+    if got["manned"] is not None:
+        got["down"] = there
+    w = c.get("fight")
+    if isinstance(w, dict) and w.get("id") in tr.staged:
+        if w.get("tunnel") and not (got["fight"] or {}).get("tunnel"):
+            tr.note("the beast is in the cavern way's tunnel", manned=c.get("manned"), wounds=w.get("wounds"))
+        got["fight"] = dict(w)
+
+
+def _gallery_said(got: dict) -> str:
+    """(0.118d) What the gallery's own watcher counted, a look each 100 ticks while its hatch is open for the squad: the bench's
+    looks and the squad's first day said "stood there from day 0.49" of one called up on day 2."""
+    w = got.get("fight")
+    if not w:
+        return f"the squad was first there on day {got['manned']}" + ("" if got.get("there") else ", and not at the last look")
+    return (f"the squad was there from day {got['manned']}, at {w.get('manned')} of {w.get('looks')} looks ({w.get('most')} shooters at most); the beast stood in "
+            f"the tunnel at {w.get('tunnel')}, before an opening at {w.get('front')}, with shooters there at {w.get('both')}; "
+            f"{w.get('wounds', 'unread')} wounds, {w.get('ours', 'unread')} of them by the fort's own")
 
 
 def _chokekill(tr, rule: dict, final: bool):
@@ -155,7 +175,7 @@ def _chokekill(tr, rule: dict, final: bool):
         return "void", ["the staged beast could no longer be found"]
     if got["manned"] is None and got["unsafe"]:
         return "void", [f"no squad was let down, rightly: {got['unsafe']}"]
-    return "fail", ["the beast lives; " + (f"the squad stood there from day {got['manned']}" if got["manned"] is not None else
+    return "fail", ["the beast lives; " + (_gallery_said(got) if got["manned"] is not None else
                                            "it was near the way and no squad came" if got["near"] else "it never came near the way")]
 
 
