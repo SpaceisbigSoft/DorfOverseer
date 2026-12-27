@@ -222,9 +222,12 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                 known = [int(x) for x in q["kill_ids"] if isinstance(x, int) and x not in off]
                 sent = {int(x) for x in _l(_d(getattr(memory, "kill_sent", None)).get(str(q["id"])))
                         if isinstance(x, int)}
-                new = [i for i in targets[:50] if isinstance(i, int) and i not in known and i not in sent]
+                # (0.118h) those who can get on the list: 50 names, the dead give up theirs. An army of 67: "12 more" in
+                # every report, the same 50 ordered anew to five squads, and each order broke their gathering up
+                dead = {x for x in _l(q.get("kill_dead")) if isinstance(x, int)}
+                kill = list(dict.fromkeys([x for x in known if x not in dead] + [i for i in targets if isinstance(i, int)]))[:50]
+                new = [i for i in kill if i not in known and i not in sent]
                 if new:
-                    kill = list(dict.fromkeys(known + [i for i in targets if isinstance(i, int)]))[:50]
                     proposals.append(Proposal(
                         "squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": kill},
                         f"{len(new)} more enemies can reach the dwarves ({names}): "
