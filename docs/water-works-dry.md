@@ -142,10 +142,10 @@ only single tiles of magma. "Can" = nothing known stands against it; whether the
 |---|---|---|
 | `reserve`, `reserve_beasts`, `reserve_low`, `reserve_destroyer` | a grown fort 3-60 levels over a fresh cavern lake, rock beside the lake | **can**; `gauntlet --dangers water` builds one for three, `reserve_beasts` apart |
 | `works_irrigation`, `works_irrigation_leak`, `works_step` | whole rock or soil a level under a fort floor (own pool) | **can** (a farm room was given up there once; after a second one none is begun) |
-| `works_moat`, `works_moat_banks` | nine by nine tiles of flat open ground by a gate, 40 days before winter (own pool) | can, if its woods leave such a place |
+| `works_moat`, `works_moat_banks` | a gate with no gatehouse and seven free tiles across, four out from it (the trench); seven by seven tiles of flat open ground near it (own pool); 40 days before winter | its main gate can't: the gatehouse and the siege lane stand where the trench goes; its second gate only if the depot's road, the well and the hill leave room (the refusal names what is in the way) |
 | `works_magma`, `works_forge`, `works_forge_leak`, `works_job` | whole rock 3-9 levels under the lowest floor (own magma) | **can** |
 | `works_pump`, `works_power` | whole rock under the lowest floor (own pool); power: wind or a river | can; power: void or fail where no wind blows |
-| `cistern_brook` (0.118) | whole rock 3 wide, 3 high and 32 long, 12-40 tiles from the fort's middle, at its busiest level or up to four over it (own brook) | can, if such rock is left there |
+| `cistern_brook` (0.118) | whole rock 3 wide, 3 high and 32 long, 12-40 tiles from the fort's middle, at one of its six busiest levels or up to four over it (own brook) | can, if such rock is left there |
 | `works_goods` | a craftsdwarf's shop | can: obsidian only, no sand for glass |
 | `works_mist` | a brook or river 2-40 levels over a hall, within reach | **no**: no way through whole rock from the brook. Waits for the owner's brook embark |
 
