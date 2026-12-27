@@ -102,7 +102,7 @@ def cistern_pull_plan(s: dict, st: dict, memory, notes: list) -> str:
     now = abs_tick(s)
     if book.get("want") != want or not isinstance(book.get("at"), int) or not 0 <= now - book["at"]:
         # the floodgate moved (or a first ask, or an older save): afresh
-        since = book.get("pending_since")
+        since = book.get("pending_since") if book.get("pending_want") == want else None      # (another pull's days are not this one's)
         book.clear()
     n = int(book.get("n") or 0)
     if n and book.get("last") != now:          # one more cycle seen since the ask (not twice a tick)
@@ -132,7 +132,7 @@ def cistern_pull_plan(s: dict, st: dict, memory, notes: list) -> str:
         # (0.118) but a week at most: one nobody ever does left the cistern dry for good
         since = since if isinstance(since, int) and 0 <= now - since else now
         if now - since < CISTERN_INHERITED_DAYS * TICKS_PER_DAY:
-            book["pending_since"] = since
+            book["pending_since"], book["pending_want"] = since, want
             return "wait"
     from planner_switch import wall_now
     book.update({"want": want, "n": n + 1, "at": now, "seen": 0, "last": now, "at_s": wall_now(s)})
