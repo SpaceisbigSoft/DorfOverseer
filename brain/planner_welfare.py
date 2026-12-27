@@ -381,7 +381,7 @@ def cook_open_until(memory) -> int:
 
 
 def cook_train_due(s: dict, cfg: dict, memory=None) -> str:
-    """'train', 'release', 'open' (0.107.1: his kitchen stands still) or '' (nothing to do)."""
+    """'train', 'release', 'lone' (0.118: the one kitchen's trainee can't cook), 'crew', 'open' (0.107.1: his kitchen stands still) or '' (nothing to do)."""
     from planner_upkeep import cfg_of
     most = int(cfg_of(cfg, "upkeep_cook_stuck_days"))
     opened = cook_open_until(memory)
@@ -403,7 +403,9 @@ def cook_train_due(s: dict, cfg: dict, memory=None) -> str:
         if most > 0 and cook_stuck_days(s, memory) >= most:
             return "open"
         # kept: asked again only when the trainee can't cook any more (the next best then)
-        return "train" if cook.get("free") is False and cook_unfree_long(s, memory, cook) else ""
+        if not (cook.get("free") is False and cook_unfree_long(s, memory, cook)):
+            return ""
+        return "lone" if cfg.get("orders_cook_lone_on", True) and _lone_kitchen(s) else "train"
     best = max(int(ck.get("best") or 0), int(ck.get("best_any") or 0)) if ck else 0
     if best >= _c(cfg, "cook_train_below"):
         return ""
@@ -440,6 +442,10 @@ def _cook_rule(s: dict, cfg: dict, proposals: list, memory=None) -> None:
         proposals.append(Proposal("train_cook", {"type": "train_cook", "release": True},
                                   f"the trainee cook {_d(_d(s.get('welfare')).get('cook')).get('name') or ''} is of a crew "
                                   "with other work now: the kitchen opens to every cook again", 3))
+    elif due == "lone":
+        proposals.append(Proposal("train_cook", {"type": "train_cook", "release": True},
+                                  f"{_d(_d(s.get('welfare')).get('cook')).get('name') or 'the trainee cook'} has not been free to cook for days "
+                                  "and the fort has one kitchen: it opens to every cook again", 4))
     elif due == "open":
         proposals.append(Proposal("train_cook", {"type": "train_cook", "release": True, "stuck": True},
                                   f"a meal order has stood {cook_stuck_days(s, memory)} days at the kitchen only "
