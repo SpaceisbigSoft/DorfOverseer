@@ -125,7 +125,7 @@ function cmd_probe_justice()
     pcall(function()
         local info = df.global.game.main_interface.info
         out.info = probe_fields(info, 60)
-        out.justice = probe_fields(info.justice, 150)
+        if info.open then out.justice = probe_fields(info.justice, 150) end      -- (0.118) closed, its lists are the last look's
     end)
     -- every crime (not the newest 600), and the ones whose flags or plain
     -- fields changed since the last call (what a conviction writes)

@@ -37,7 +37,7 @@ SPLIT_VERSION = "0.105.64"
 
 # each module: its parts, and the sha256 + size of the one file at 0.105.64 (8183548)
 MODULES = {
-    "ai-trade": {"parts": ["unload", "screen", "depot"],   # (0.105.119) unload split off the hub, first
+    "ai-trade": {"parts": ["unload", "screen", "choose", "depot"],   # (0.105.119) unload split off the hub, first; (0.118) choose
                  "sha": "e898085680fcaf0a924f4582bddd24334f41eec7eec004c504eaad8e3091f47c", "size": 76894,
                  "was": 76894},
     "ai-homes": {"parts": ["furnish"],

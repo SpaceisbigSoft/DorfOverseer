@@ -1150,7 +1150,7 @@ PART_LOCALS = {U = U, translate = translate, report_units = report_units, depot 
 -- (r9) The rest of the trade lives in parts beside this file
 -- (ai-trade-<part>.lua): unload (0.105.119: the fort's goods out of the
 -- depot, a done caravan's goods cleared; first, where they stood), screen (pressing the trade screen's buttons, the
--- caravans done, opening the trade screen) and depot (someone called to
+-- caravans done, opening the trade screen), choose (two caravans: one picked by its line) and depot (someone called to
 -- the depot to trade, the probe of the screen). Each runs in this module's
 -- own environment, so its names stay reqscript('ai-trade').name for the
 -- bridge and the other modules, and a test's swap (T.press = ...) reaches
@@ -1159,7 +1159,7 @@ PART_LOCALS = {U = U, translate = translate, report_units = report_units, depot 
 -- touched too, or the game restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'unload', 'screen', 'depot'}
+PARTS = {'unload', 'screen', 'choose', 'depot'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
 PART_VERSIONS = {['ai-trade'] = '0.110.0'}   -- (0.105.26) bumped with BRIDGE_VERSION

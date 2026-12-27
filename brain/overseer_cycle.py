@@ -645,6 +645,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                                        + ("the messenger" if p.action.get("goal") in (None, "make_contact")
                                           else "the squads") + f" to {r.get('site') or r.get('site_id')} "
                                        "(each step checked over the next frames; the outcome in the missions report)")
+                    elif r.get("ok") is True and p.action["type"] == "close_trade" and r.get("picked"):   # (0.118) two caravans
+                        outcome_txt = f"picked the caravan of {r['picked']}: the deal is made in the next cycle"
                     elif r.get("ok") is True and p.action["type"] == "call_trader" and not r.get("waiting"):
                         outcome_txt = ("the trader is at the depot" if r.get("at_depot") else
                                        "anyone may trade now (the broker didn't come)" if r.get("anyone") else
