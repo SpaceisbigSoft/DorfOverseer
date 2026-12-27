@@ -1211,11 +1211,7 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
     if names:
         if names == ["all"]:
             names = [n for n in SCENARIOS if (not scenario_ruler.spends(n) or getattr(a, "spend_tokens", False))
-<<<<<<< HEAD
-                     and not any(m.grouped(n) for m in (scenario_firsts, scenario_orders, scenario_thrower, scenario_waited, scenario_brook, scenario_hatch, scenario_dangers, scenario_scenes, scenario_works))]      # (they need saves of their own)
-=======
-                     and not any(m.grouped(n) for m in (scenario_firsts, scenario_orders, scenario_archers, scenario_waited, scenario_brook, scenario_hatch, scenario_dangers, scenario_scenes, scenario_works))]      # (they need saves of their own)
->>>>>>> v118-archers
+                     and not any(m.grouped(n) for m in (scenario_firsts, scenario_orders, scenario_thrower, scenario_archers, scenario_waited, scenario_brook, scenario_hatch, scenario_dangers, scenario_scenes, scenario_works))]      # (they need saves of their own)
         bad = [n for n in names if n not in SCENARIOS]
         if bad:
             say(f"no scenario {', '.join(bad)}; there are: {', '.join(SCENARIOS)}, or all")

@@ -974,11 +974,8 @@ STAGE.hatch = function(a, dry) return reqscript('ai-scenario-hatch').stage(a, dr
 for _, op in ipairs({'tree_up', 'seal_door', 'lost_below'}) do      -- (0.118) switches that waited for luck
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-waited').stage(op, a, dry, TOOLS) end
 end
-<<<<<<< HEAD
 STAGE.thrower = function(a, dry) return reqscript('ai-scenario-thrower').stage(a, dry, TOOLS) end      -- (0.118) what keeps a bolt thrower empty
-=======
 STAGE.archers = function(a, dry) return reqscript('ai-archers').stage(a, dry, TOOLS) end        -- (0.118) bolts enough for one squad's range
->>>>>>> v118-archers
 STAGE.brook = function(a, dry) return reqscript('ai-scenario-brook').stage(a, dry, TOOLS) end        -- (0.118) a brook laid for the cistern
 STAGE.works = function(a, dry) return reqscript('ai-scenario-works').stage(a, dry, TOOLS) end        -- (0.111)
 STAGE.siege_resume = function(a)
