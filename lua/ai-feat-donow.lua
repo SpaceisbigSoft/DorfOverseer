@@ -32,6 +32,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     cells   = {rank = 2, days = 2},      -- the walled cells of the were-cursed (asked at every look)
     holes   = {rank = 2.5, days = 2},    -- (0.113) the wall in a hole the enemy dug (ai-defence-breach)
     gates   = {rank = 3, days = 2},      -- the pull of a gate's lever
+    levers  = {rank = 4.1, days = 14},   -- (0.118) an AI lever's link, and the pull of a work's lever that a dwarf must make
     weapons = {rank = 4, days = 3},      -- the soldiers' weapons, armour and shields in a danger
     fallen  = {rank = 4.5, days = 1},    -- (0.110) one who can't walk and doesn't bleed, carried in (ai-wounded)
     guard   = {rank = 4.2, days = 14},   -- (0.114) a gate's piece, a lever, a trap, a siege engine with its parts there (ai-feat-finished guard)
@@ -299,6 +300,54 @@ function lever(id)
         if j.job_type == df.job_type.PullLever then table.insert(jobs, j) end
     end
     return want('gates', jobs)
+end
+
+-- (0.118) What waits at an AI work's lever, a mechanic's link or a dwarf's pull, before other work. The ninth game, fort B (some 550
+-- open jobs, one or two free hands): a reserve's link waited 139 days, a magma gate's pull 28, a pump's 24, each with nothing first.
+function lever_work(id)
+    local lv, jobs = df.building.find(id), {}
+    for _, j in ipairs(lv and lv.jobs or {}) do
+        if j.job_type == df.job_type.PullLever or j.job_type == df.job_type.LinkBuildingToTrigger then table.insert(jobs, j) end
+    end
+    return want('levers', jobs)
+end
+
+-- (0.118) What the lever's first waiting job looks like, for the answer of a work that waits on it (the ninth game's logs could not say
+-- whether nobody could get there or nobody was free): {id, kind, taken, first, posted, reach = citizens who can walk to the lever,
+-- target = those who can walk to what is linked, of = citizens}; nil: no job there.
+function lever_look(id)
+    local ok, out = pcall(function()
+        local lv = df.building.find(id)
+        for _, j in ipairs(lv and lv.jobs or {}) do
+            local link = j.job_type == df.job_type.LinkBuildingToTrigger
+            if link or j.job_type == df.job_type.PullLever then
+                local r = {id = j.id, kind = link and 'link' or 'pull', taken = GAME.worker(j) ~= nil, first = j.flags.do_now == true,
+                           posted = j.posting_index ~= nil and j.posting_index >= 0}
+                pcall(function()
+                    local by, n = {}, 0
+                    local function group(x, y, z) return dfhack.maps.getWalkableGroup({x = x, y = y, z = z}) end
+                    for _, u in ipairs(U.citizens(true)) do
+                        local g = group(u.pos.x, u.pos.y, u.pos.z)
+                        n = n + 1
+                        if g > 0 then by[g] = (by[g] or 0) + 1 end
+                    end
+                    local function reach(b)            -- (a shut floodgate's own tile is nobody's: those beside it)
+                        local most = 0
+                        for x = b.centerx - 1, b.centerx + 1 do for y = b.centery - 1, b.centery + 1 do
+                            most = math.max(most, by[group(x, y, b.z)] or 0)
+                        end end
+                        return most
+                    end
+                    r.of, r.reach = n, reach(lv)
+                    for _, ref in ipairs(link and j.general_refs or {}) do
+                        if ref:getType() == df.general_ref_type.BUILDING_TRIGGERTARGET then r.target = reach(ref:getBuilding()) end
+                    end
+                end)
+                return r
+            end
+        end
+    end)
+    return ok and out or nil
 end
 
 -- {job id = true}: asked for, marked or waiting its turn (a report's "first": not to be asked again)

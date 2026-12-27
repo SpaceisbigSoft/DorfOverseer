@@ -250,8 +250,9 @@ def _():
     assert step(env, "magma", shop="MagmaForge").stage == "building"
     W.build_all()
     assert step(env, "magma", shop="MagmaForge").stage == "linking"
-    assert W.locked is not None                  # the service stair's hatch locked
+    assert W.locked is None                      # (0.118) the mechanic goes down by it
     assert step(env, "magma", shop="MagmaForge").stage == "filling"
+    assert W.locked is not None                  # the service stair's hatch locked
     assert step(env, "magma", shop="MagmaForge").plug_dug
     W.set(p.pit.x, p.pit.y, p.pit.z, T(liquid=True, magma=True, depth=6))
     assert step(env, "magma", shop="MagmaForge").stage == "finishing"

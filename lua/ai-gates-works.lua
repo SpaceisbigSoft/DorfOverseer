@@ -514,6 +514,7 @@ function link_lever(lever_id, target_id, dry_run, target_ok)
     end
     dfhack.job.linkIntoWorld(job, true)
     lever.jobs:insert('#', job)
+    pcall(function() reqscript('ai-feat-donow').lever_work(lever.id) end)      -- (0.118) before other work
     -- (0.105.23) once the mechanic links it, a door or hatch is shut by the
     -- link: the watch opens it again and gives it its lever at once
     if tname == 'Hatch' or tname == 'Door' then pcall(link_watch_start) end

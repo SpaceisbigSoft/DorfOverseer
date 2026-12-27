@@ -110,7 +110,11 @@ function step(opts)
             for _, j in ipairs(lever.b.jobs) do if j.job_type == df.job_type.LinkBuildingToTrigger then return end end
             error('none')
         end)
-        if pending then return wait('the lever is being linked') end
+        if pending then
+            if not dry then pcall(function() reqscript('ai-feat-donow').lever_work(lever.id) end) end      -- (0.118: a link asked for by an older bridge too)
+            local okl, look = pcall(function() return reqscript('ai-feat-donow').lever_look(lever.id) end)
+            return wait('the lever is being linked', {lever_job = okl and look or nil})
+        end
         if dry then return wait('its lever wants a link') end
         local r = reqscript('ai-gates').link_lever(lever.id, gate.id, false)
         if not r.ok then return refused(tostring(r.error)) end
