@@ -32,10 +32,25 @@ b.df.global.item_next_id = 100
 W.items = setmetatable({}, {__index = function(t, k) local v = {}; rawset(t, k, v) return v end})
 b.df.global.world = {items = {other = W.items}, raws = {itemdefs = {trapcomps = {{id = 'ITEM_TRAPCOMP_ENORMOUSCORKSCREW', subtype = 3}}}}}
 b.dfhack.matinfo.decode = function(it) return {getToken = function() return it.mat end} end
-b.dfhack.run_command_silent = function(...) W.ordered = {...} return '' end
-W.forge = {jobs = {}}
+W.forge = {jobs = {}, id = 77, type = 3}
 b.df.job_type = {MakeCrafts = 1}
-b.df.global.world.buildings = {other = {WORKSHOP_MAGMA_FORGE = {W.forge}}}
+b.df.workshop_type = {[3] = 'MagmaForge'}
+b.df.global.world.buildings = {other = {WORKSHOP_MAGMA_FORGE = {W.forge}, WORKSHOP_ANY = {W.forge}}}
+b.df.global.world.manager_orders = {all = {}}
+b.dfhack.job = {getWorker = function(j) return j.who end}
+W.firsts = 0
+local old = b.reqscript
+b.reqscript = function(n)          -- (0.118e: the order goes the planner's way)
+  if n == 'ai-bridge' then return {act_work_order = function(a)
+    W.ordered, W.orders = a, (W.orders or 0) + 1
+    b.df.global.world.manager_orders.all = {{id = 500 + W.orders, workshop_id = W.no_shop and -1 or 77, status = {validated = a.approve == true}}}
+    return {ok = true, order_id = 500 + W.orders, at_magma = not W.no_shop and 77 or nil, magma_why = W.no_shop}
+  end} end
+  if n == 'ai-magma-orders' then return {pick = function() if W.no_shop then return nil, W.no_shop end return {id = 77}, 1 end,
+    give = function(o) if W.no_shop then return {why = W.no_shop} end o.workshop_id = 77 return {shop = 77} end} end
+  if n == 'ai-feat-donow' then return {want = function(c, l) W.firsts = W.firsts + #l end} end
+  return old(n)
+end
 function W.item(kind, id, mat) local it = {id = id, mat = mat, flags = {forbid = false}}; table.insert(W.items[kind], it) return it end
 """
 
@@ -117,7 +132,7 @@ def _():
     b.g.wk = lambda kind, o=b.g.wk: o("magma:MagmaForge")
     b.play("magma", 60, lambda f: f.job)
     W.advance(300)
-    assert coal.flags.forbid and not iron.flags.forbid and "MakeCrafts" in W.ordered[2] and old, BB.plain(b.b.facts())
+    assert coal.flags.forbid and not iron.flags.forbid and W.ordered.recipe == "metal_crafts" and W.ordered.magma == "MagmaForge" and old, BB.plain(b.b.facts())
     out = said("works_job", b, start, False)
     assert out is None, out
     new = W.item("BAR", 131, "COAL:CHARCOAL")                       # (0.117) burnt anew by a fort without fuel: forbidden as it comes
