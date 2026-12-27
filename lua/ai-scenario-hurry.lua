@@ -234,10 +234,15 @@ end
 SUPPLY = {drop = {TRAPPARTS = 4, at = {support = true, lever = true, link = true}}, ambush = {TRAPPARTS = 4, at = {support = true, lever = true, link = true}},
           bait = {TRAPPARTS = 5, CAGE = 4, at = {traps = true, cages = true}},
           reserve = {TRAPPARTS = 4, at = {gate = true, link = true, top = true, floor = true, well = true}}}
+-- (0.118g) The way's last tile is dug only with a door in store. The ninth game's cavern_open, void after 25 days: "no stone_door order: 6
+-- stone the masons may use, 19 of them claimed". The choke and the Drop wait for the way too.
+WAY_DOOR = {DOOR = 1, at = {breach = true, breaching = true, door = true}}
+WAY_SCENES = {way = true, choke = true, drop = true}
 LAID_MAX = 40
 LAID = LAID or {}
 function GAME.stage_of(what)
     if what == 'reserve' then return reqscript('ai-lake-cistern').load_state().stage end
+    if what == 'way' then local CW = reqscript('ai-cavern-way'); return CW.status(U().site_get(CW.SITE_KEY, {})).state end
     return reqscript('ai-' .. what).report().stage
 end
 function GAME.free_of(kind)
@@ -259,13 +264,15 @@ function GAME.lay(kind, T)
     return 0
 end
 function supply(what, T)
-    local want, laid = SUPPLY[what], 0
-    if not want or not want.at[try(GAME.stage_of, what) or ''] then return nil end
-    for _, kind in ipairs({'TRAPPARTS', 'CAGE'}) do
-        local free = want[kind] and try(GAME.free_of, kind)
-        for _ = 1, free and want[kind] - free or 0 do
-            local n = (LAID[kind] or 0) < LAID_MAX and try(GAME.lay, kind, T) or 0
-            LAID[kind], laid = (LAID[kind] or 0) + n, laid + n
+    local laid = 0
+    for _, row in ipairs({{what, SUPPLY[what] or false}, {"way", WAY_SCENES[what] and WAY_DOOR or false}}) do
+        local want = row[2]
+        for _, kind in ipairs(want and want.at[try(GAME.stage_of, row[1]) or ''] and {'TRAPPARTS', 'CAGE', 'DOOR'} or {}) do
+            local free = want[kind] and try(GAME.free_of, kind)
+            for _ = 1, free and want[kind] - free or 0 do
+                local n = (LAID[kind] or 0) < LAID_MAX and try(GAME.lay, kind, T) or 0
+                LAID[kind], laid = (LAID[kind] or 0) + n, laid + n
+            end
         end
     end
     return laid > 0 and laid or nil
