@@ -23,6 +23,8 @@ table (it had crossed every trap): a fail.
 
 from __future__ import annotations
 
+from util import is_int
+
 DAY = 1200
 # (0.117) No squad goes out at the beast: fort B's Rules tab says "attack everything", and its squads killed the staged Minotaur of
 # four games in 0.2 to 1.1 days, which is void here. The gates shut, the alarm is up: the bait is what is left to it.
@@ -60,6 +62,29 @@ def _list(v) -> list:
     return v if isinstance(v, list) else []
 
 
+def note_near(got: dict, tr, facts: dict) -> None:
+    """(0.118) How near the staged beast came to the trap, and whether it could walk in (ai-beast-stay approach)."""
+    for r in _list(facts.get("near")):
+        if not isinstance(r, dict) or r.get("id") not in tr.staged or not is_int(r.get("d")):
+            continue
+        n = got.setdefault("near", {"d": None, "open": 0, "shut": 0})
+        n["d"] = r["d"] if n["d"] is None else min(n["d"], r["d"])
+        if r.get("way") in (True, False):
+            n["open" if r["way"] else "shut"] += 1
+
+
+def never_in(got: dict, said: str):
+    """The verdict on a beast that never came in: a trap it could at no look walk into was not tried."""
+    n = got.get("near")
+    if not n:
+        return "fail", [said]
+    looks = n["open"] + n["shut"]
+    if looks and not n["open"]:
+        return "void", [f"the trap was never open to the beast, in {looks} looks: not tested ({n['d']} tile(s) from it at the nearest)"]
+    return "fail", [f"{said}: {n['d']} tile(s) from it at the nearest look"
+                    + (f", its way in open at {n['open']} of {looks} looks" if looks else "")]
+
+
 def note(tr, f: dict, t: int) -> None:
     """What the room's facts show, kept on the track (called at each look)."""
     if tr.rule.get("waves"):
@@ -77,6 +102,7 @@ def note(tr, f: dict, t: int) -> None:
         return                                  # (not read: nothing is told)
     if got is None:
         got = tr.bait = {"in": False, "caught": False, "broken": False, "loose": False}
+    note_near(got, tr, b)
     if set(_list(b.get("inside"))) & set(tr.staged) and not got["in"]:
         got["in"] = True
         tr.note("the beast is in the bait room")
@@ -133,9 +159,10 @@ def _bait(tr, rule: dict, final: bool):
         return None
     if tr.lost():
         return "void", ["the staged beast could no longer be found"]
-    return "fail", ["the beast went into the bait room and no trap held it" if got["in"] else
-                    f"the beast was about for {tr.day():.0f} days and never went into the bait room"
-                    + (" (its table is gone)" if got["broken"] else "")]
+    if got["in"] or got["broken"]:
+        return "fail", ["the beast went into the bait room and no trap held it" if got["in"] else
+                        f"the beast was about for {tr.day():.0f} days and never went into the bait room (its table is gone)"]
+    return never_in(got, f"the beast was about for {tr.day():.0f} days and never went into the bait room")
 
 
 def _note_fall(tr, f: dict) -> None:

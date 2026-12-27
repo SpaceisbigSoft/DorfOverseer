@@ -234,8 +234,15 @@ end
 SUPPLY = {drop = {TRAPPARTS = 4, at = {support = true, lever = true, link = true}}, ambush = {TRAPPARTS = 4, at = {support = true, lever = true, link = true}},
           bait = {TRAPPARTS = 5, CAGE = 4, at = {traps = true, cages = true}},
           reserve = {TRAPPARTS = 4, at = {gate = true, link = true, top = true, floor = true, well = true}}}
+-- (0.118) and the door of the cavern way, which the three scenes at it wait for: the ninth game's stone door (order 1632) lay 25 days
+-- with nobody at it and was called off; the way was through on day 22 of the Drop's 35, and the Drop not done in the rest
+WAY_DOOR = {way = true, choke = true, drop = true}
 LAID_MAX = 40
 LAID = LAID or {}
+function GAME.lacks_door()
+    local r = reqscript('ai-cavern-way').report()
+    return r.state == 'breach' and r.doors_free == 0
+end
 function GAME.stage_of(what)
     if what == 'reserve' then return reqscript('ai-lake-cistern').load_state().stage end
     return reqscript('ai-' .. what).report().stage
@@ -260,6 +267,11 @@ function GAME.lay(kind, T)
 end
 function supply(what, T)
     local want, laid = SUPPLY[what], 0
+    if WAY_DOOR[what] and try(GAME.lacks_door) == true and (LAID.DOOR or 0) < LAID_MAX then
+        laid = try(GAME.lay, 'DOOR', T) or 0
+        LAID.DOOR = (LAID.DOOR or 0) + laid
+        return laid > 0 and laid or nil              -- (no Drop and no gallery before the way is through)
+    end
     if not want or not want.at[try(GAME.stage_of, what) or ''] then return nil end
     for _, kind in ipairs({'TRAPPARTS', 'CAGE'}) do
         local free = want[kind] and try(GAME.free_of, kind)

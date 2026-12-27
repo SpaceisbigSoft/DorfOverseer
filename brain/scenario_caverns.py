@@ -24,6 +24,7 @@ something else is void.
 
 from __future__ import annotations
 
+from scenario_beast import never_in, note_near
 from util import is_int
 
 DAY = 1200
@@ -98,6 +99,7 @@ def note(tr, f: dict, t: int) -> None:
             got["armed"] = True
             tr.note("the Drop is armed", bait=d.get("bait"))
         got["why"] = d.get("arm_why") or d.get("why")
+        note_near(got, tr, d)
         inside = d.get("inside")
         if set(inside if isinstance(inside, list) else []) & set(tr.staged) and not got["in"]:
             got["in"] = True
@@ -212,8 +214,9 @@ def _dropfall(tr, rule: dict, final: bool):
         return "fail", [f"the slab was sprung on the beast and did not kill it ({got['result']})"]
     if not got["armed"]:
         return "fail", [f"the Drop was never armed for the beast ({got['why'] or 'no reason told'})"]
-    return "fail", ["the beast was in the tunnel and the slab was never sprung" if got["in"] else
-                    f"the Drop stood armed and the beast never came in, in {tr.day():.0f} days"]
+    if got["in"]:
+        return "fail", ["the beast was in the tunnel and the slab was never sprung"]
+    return never_in(got, f"the Drop stood armed and the beast never came in, in {tr.day():.0f} days")
 
 
 KINDS = {"wayshut": _wayshut, "dropfall": _dropfall, "chokekill": _chokekill}
