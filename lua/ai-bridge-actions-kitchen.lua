@@ -353,7 +353,8 @@ local GOOD_TYPES = {'MEAT', 'CHEESE', 'POWDER_MISC'}
 local SOLID = {PLANT = true, PLANT_GROWTH = true, EGG = true, FISH = true}     -- (not the seeds: they are for the fields)
 
 local function cookable(it, check_mat)
-    if it.flags.forbid or it.flags.rotten or it.flags.garbage_collect then return false end   -- (0.105.120) forbid, not forbidden: that read threw in every fort
+    -- (0.118) nor a caravan's at the depot: its fruit was counted as worthier food the cooks have
+    if it.flags.forbid or it.flags.rotten or it.flags.garbage_collect or it.flags.trader then return false end   -- (0.105.120) forbid, not forbidden: that read threw in every fort
     if not check_mat then return true end
     local mi = dfhack.matinfo.decode(it)
     return mi ~= nil and mi.material ~= nil and mi.material.flags.EDIBLE_COOKED == true
