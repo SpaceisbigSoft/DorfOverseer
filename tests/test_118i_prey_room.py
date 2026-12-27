@@ -263,7 +263,7 @@ def _():
 def _():
     ask, w = BA["bench_world"]("ready", True)
     r = ask(near="bait", avoids=True)
-    assert "no test" in str(r.get("error")) or r["avoids_traps"] is True, r
+    assert r["ok"] and r["avoids_traps"] is True and r["near"] == "bait", r
     ask, w = BA["bench_world"]("ready", False)
     r = ask(near="bait", avoids=True)
     assert r["rejected"] and "no test" in r["error"] and len(w.calls) == 0, r
