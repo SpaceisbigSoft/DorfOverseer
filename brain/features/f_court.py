@@ -341,7 +341,7 @@ def furnish(s: dict, ctx, proposals: list, notes: list) -> None:
     who = f"{r['name'] or 'a noble'}'s {ROOM_WORD.get(r['kind'], r['kind'])} is worth {r['value'] or 0} of the {r['need']} asked"
     if opt(cfg, "court_artifacts_on"):
         for a in map(_d, _l(p.get("art"))):
-            if a.get("what") in WORD and not _shut(e, f"art|{a.get('item_id')}|{r['kind']}", now, cfg):
+            if a.get("what") in WORD and not _shut(e, f"art|{a.get('item_id')}|{r['zone_id']}", now, cfg):
                 proposals.append(Proposal("court_furnish", {"type": "court_furnish", "unit_id": r["unit_id"], "what": a["what"],
                                                             "room": r["kind"], "zone_id": r["zone_id"], "artifact": a.get("item_id")},
                                           f"{who}: the fort's own artifact {WORD[a['what']]} (worth {a.get('value')}) goes in", 5))
@@ -352,7 +352,7 @@ def furnish(s: dict, ctx, proposals: list, notes: list) -> None:
     row = _row(s, r["zone_id"])
     if not _pieces(s) or (_int(row.get("statues")) or 0) < opt(cfg, "court_statues_max"):
         return
-    open_ = [w for w in FINE_KINDS if not _shut(e, f"{r['unit_id']}|{w}|{r['kind']}", now, cfg)]
+    open_ = [w for w in FINE_KINDS if not _shut(e, f"{r['unit_id']}|{w}|{r['zone_id']}", now, cfg)]
     ready = max(open_, key=lambda w: _free(p, w, "best"), default=None)
     if ready and _free(p, ready, "best") >= opt(cfg, "court_piece_worth"):
         proposals.append(Proposal("court_furnish", {"type": "court_furnish", "unit_id": r["unit_id"], "what": ready, "room": r["kind"], "zone_id": r["zone_id"]},
@@ -443,8 +443,8 @@ def record(action, reply, memory, now) -> None:
             _d(e.get("full")).pop(str(a.get("unit_id")), None)
     if a.get("type") == "court_furnish" and not a.get("dry_run") and r.get("ok") is False:
         shut = {k: t for k, t in _d(e.get("shut")).items() if _int(t) is not None and 0 <= now - t < 336 * TICKS_PER_DAY}
-        keys = [f"art|{a['artifact']}|{a.get('room')}"] if a.get("artifact") else [f"{a.get('unit_id')}|{a.get('what')}|" + (
-            a["material"] if a.get("material") else a.get("room") or "")]
+        where = a["zone_id"] if a.get("zone_id") is not None else a.get("room") or ""      # (0.118) one full room, not all of its kind
+        keys = [f"art|{a['artifact']}|{where}"] if a.get("artifact") else [f"{a.get('unit_id')}|{a.get('what')}|{a.get('material') or where}"]
         shut.update({k: now for k in keys})
         e["shut"] = dict(sorted(shut.items(), key=lambda x: -x[1])[:40])
         if not a.get("room") and not a.get("artifact") and any(
