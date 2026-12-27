@@ -534,6 +534,9 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             if p.action.get("type") == "work_order" and approve_on_place(memory, cfg, now):
                 # (0.105.46, I3) the manager doesn't get to the AI's orders: approved as placed
                 p.action = dict(p.action, approve=True)
+            if p.action.get("type") == "work_order":
+                from planner_magma_orders import at_magma         # (0.118e) no fuel burnt where magma stands
+                p.action = at_magma(p.action, state, cfg)
             allowed.append(p)
             if mine_:
                 place_.took(p, memory)
