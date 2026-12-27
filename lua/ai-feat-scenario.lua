@@ -792,79 +792,6 @@ local function beast_surface(a, dry)
     return r
 end
 
--- the world's werebeast curses: syndromes of class WERECURSE (as ai-threats reads it)
-function curses()
-    local out = {}
-    for _, s in ipairs(df.global.world.raws.mat_table.syndromes.all) do
-        for _, c in ipairs(s.syn_class) do
-            local v = c
-            if type(c) ~= 'string' then v = try(function() return c.value end) end
-            if tostring(v) == 'WERECURSE' then table.insert(out, s) break end
-        end
-    end
-    return out
-end
-
-local function curse_unit(u, syn)
-    local SU = require('syndrome-util')
-    SU.infectWithSyndrome(u, syn, SU.ResetPolicy.DoNothing)
-    return were_cursed(u) == true
-end
-
-local function pick_curse(u, SU)
-    for _, s in ipairs(curses()) do
-        if SU.isValidTarget(u, s) then return s end
-    end
-end
-
-local function were_attach(a, dry)
-    local n = count_of(a.count, 3, 10)
-    if not n then return reject('were_attach: count 1-10') end
-    local SU = require('syndrome-util')
-    if #curses() == 0 then return reject('no WERECURSE syndrome in this world') end
-    local pick = {}
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        if #pick < n and dfhack.units.isAdult(u) and not were_cursed(u) and not changed(u)
-                and not dfhack.units.isBloodsucker(u) and pick_curse(u, SU) then
-            table.insert(pick, u)
-        end
-    end
-    if #pick < n then return reject(('only %d citizen(s) can take the curse, %d asked'):format(#pick, n)) end
-    local ids = {}
-    for _, u in ipairs(pick) do table.insert(ids, u.id) end
-    if dry then return {ok = true, dry_run = true, units = ids} end
-    local good, syn = {}, nil
-    for _, u in ipairs(pick) do
-        syn = pick_curse(u, SU)
-        if curse_unit(u, syn) then table.insert(good, u.id) end
-    end
-    if #good < n then
-        return {ok = false, units = good, error = ('the curse reads back on %d of %d'):format(#good, n)}
-    end
-    return {ok = true, units = good, syndrome = syn.id}
-end
-
-local function were_visitor(a, dry)
-    local g = danger_about(false)
-    if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
-    local race = a.race or 'HUMAN'
-    if not creature(race) then return reject('no creature ' .. tostring(race)) end
-    if #curses() == 0 then return reject('no WERECURSE syndrome in this world') end
-    local pos, why = surface_spot()
-    if not pos then return reject(why) end
-    if dry then return {ok = true, dry_run = true, race = race, spot = pos} end
-    local ids, whyn = reqscript('ai-spawn').spawn_units{race = race, count = 1, pos = pos, spread = 1,
-                                                        civ_id = -1, flags = {}}
-    local good = read_back(ids)
-    if #good == 0 then return {ok = false, error = ('no outsider on the map: ' .. tostring(whyn)):sub(1, 400)} end
-    local u = df.unit.find(good[1])
-    local syn = pick_curse(u, require('syndrome-util'))
-    if not syn or not curse_unit(u, syn) then
-        return {ok = false, units = good, error = 'the outsider is there, but the curse does not read back on it'}
-    end
-    return {ok = true, units = good, name = plain_name(u), race = race, spot = pos, syndrome = syn.id}
-end
-
 -- (0.106.2) Every one of these entrances shut at once by its own levers, or the first that would not be; then
 -- those shut here are opened again.
 local function shut_all(G, list)
@@ -911,9 +838,9 @@ local function drop_job(u)
     return not u.job.current_job
 end
 
--- (0.112) mood, thirst and berserk ((0.113) raid20 and caravan too) are in ai-scenario-people.lua, beside this file: run here in this file's own
+-- (0.112) mood, thirst and berserk ((0.113) raid20 and caravan, (0.118) the weres too) are in ai-scenario-people.lua, beside this file: run here in this file's own
 -- environment, with the locals it uses; it hands its own back. (Not named ai-feat-...: it is no feature.)
-SCENARIO_LOCALS = {try = try, reject = reject, plain_name = plain_name, outside = outside, group = group, interior_group = interior_group, were_cursed = were_cursed, usable = usable, stock = stock, count_of = count_of, danger_about = danger_about, moody = moody, drop_job = drop_job, entrances = entrances, open_all_of = open_all_of, edge_place = edge_place, read_back = read_back, depot_built = depot_built, caravan_now = caravan_now, gates = gates}
+SCENARIO_LOCALS = {try = try, reject = reject, plain_name = plain_name, outside = outside, group = group, interior_group = interior_group, were_cursed = were_cursed, usable = usable, stock = stock, count_of = count_of, danger_about = danger_about, moody = moody, drop_job = drop_job, entrances = entrances, open_all_of = open_all_of, edge_place = edge_place, read_back = read_back, depot_built = depot_built, caravan_now = caravan_now, gates = gates, creature = creature, changed = changed}
 do
     local name = 'ai-scenario-people'
     local src = type(PART_SOURCES) == 'table' and PART_SOURCES[name] or nil     -- (a test's: tests/lua_modules_util.py hub_src)
@@ -929,6 +856,7 @@ do
     end
 end
 if PART_VERSIONS['ai-scenario-people'] ~= PART_VERSION then PART_VERSION = tostring(PART_VERSIONS['ai-scenario-people']) end     -- (one left behind shows in stale_parts)
+local were_attach, were_visitor = SCENARIO_LOCALS.were_attach, SCENARIO_LOCALS.were_visitor
 local mood, thirst, berserk, raid20, caravan, strand = SCENARIO_LOCALS.mood, SCENARIO_LOCALS.thirst, SCENARIO_LOCALS.berserk, SCENARIO_LOCALS.raid20, SCENARIO_LOCALS.caravan, SCENARIO_LOCALS.strand
 
 -- (0.109) The group `firsts`: raw goods made at a grown civilian's feet inside (lua/ai-scenario-firsts.lua).

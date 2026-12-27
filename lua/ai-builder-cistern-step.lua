@@ -334,6 +334,7 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                     if j.job_type == df.job_type.LinkBuildingToTrigger then pending = true end
                 end
             end)
+            if pending and not dry_run then pcall(function() reqscript('ai-feat-donow').lever_work(d.lever_id) end) end      -- (0.118: one from before too)
             if pending or dry_run then return wait('the lever is being linked to the floodgate') end
             if (math.tointeger(d.relinks) or 0) >= 3 then
                 return {ok = false, rejected = true, needs_player = true,
