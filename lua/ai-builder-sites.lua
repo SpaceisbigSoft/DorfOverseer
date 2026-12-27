@@ -166,13 +166,15 @@ function check_extension(sx, sy, zb, z, all_last)
     -- rock, and a level on it turned that stair into the shaft's bottom, the marks under it out of reach for good
     local okj, jobs = pcall(job_tiles)
     for zz = zb - 1, z, -1 do
-        if okj and type(jobs) == 'table' and dig_job(jobs[sx .. ',' .. sy .. ',' .. zz]) then
-            return false, ('stairs down to z%d: a dwarf digs that shaft at x%d y%d z%d'):format(ez(z), sx, sy, ez(zz))
-        end
         for dx = -1, 1 do
             for dy = -1, 1 do
                 -- on the target level, the hub check covers the neighbours
                 if zz ~= z or all_last or (dx == 0 and dy == 0) then
+                    -- (0.118p) the rock round the shaft too: a room dug beside it
+                    if okj and type(jobs) == 'table' and dig_job(jobs[(sx + dx) .. ',' .. (sy + dy) .. ',' .. zz]) then
+                        return false, ('stairs down to z%d: a dwarf digs %s at x%d y%d z%d'):format(ez(z),
+                            dx == 0 and dy == 0 and 'that shaft' or 'beside that shaft', sx + dx, sy + dy, ez(zz))
+                    end
                     local ok, why = natural_wall(info(sx + dx, sy + dy, zz))
                     if ok and dx == 0 and dy == 0 then
                         local up = info(sx, sy, zz + 1)
@@ -191,6 +193,7 @@ end
 
 -- (0.118d) Stair marks right under a staircase that ends in an up stair: nobody can get to them (the War-hold of 27 Dec: one,
 -- for two years, and every level under elevation 38 refused for it, "already designated for digging"). Taken off; how many.
+-- (0.118p) None of a column somebody can come at from the side or from under it (a level's own, not dug yet); the whole column, however deep.
 function clear_orphan_stairs(stairs)
     local okj, jobs = pcall(job_tiles)
     if not okj or type(jobs) ~= 'table' then return 0 end
@@ -199,10 +202,30 @@ function clear_orphan_stairs(stairs)
         local function busy(z) return jobs[st.x .. ',' .. st.y .. ',' .. z] ~= nil end
         local low = st.bottom_shape == 'STAIR_UP' and tile_info(st.x, st.y, st.z_bottom)
         if low and not low.designated and not busy(st.z_bottom) then
-            for z = st.z_bottom - 1, math.max(0, st.z_bottom - FOUND_ICE_DEPTH), -1 do
+            local function rock(x, y, z)
+                local t = tile_info(x, y, z)
+                return t and t.shape == 'WALL' and not t.designated and not dig_job(jobs[x .. ',' .. y .. ',' .. z])
+            end
+            local marks, z, shut = {}, st.z_bottom - 1, true
+            while shut and z >= 0 do
                 local t = tile_info(st.x, st.y, z)
-                if not (t and t.shape == 'WALL' and t.designated and (t.dig == nil or t.dig:find('Stair'))) or busy(z) then break end
-                pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'i'}}, z, st.x, st.y, 'undo')
+                if not (t and t.shape == 'WALL' and t.designated) then
+                    shut = not (busy(z) or stair_shape(st.x, st.y, z))
+                    break
+                end
+                shut = not busy(z) and t.dig ~= nil and t.dig:find('Stair') ~= nil
+                for dx = -1, 1 do
+                    for dy = -1, 1 do
+                        if (dx ~= 0 or dy ~= 0) and not rock(st.x + dx, st.y + dy, z) then shut = false end
+                    end
+                end
+                table.insert(marks, z)
+                z = z - 1
+            end
+            for _, mz in ipairs(shut and marks or {}) do
+                pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'i'}}, mz, st.x, st.y, 'undo')
+                local t = tile_info(st.x, st.y, mz)
+                if t and t.designated then break end                 -- (not taken off: the rest waits for the next time)
                 n = n + 1
             end
         end
