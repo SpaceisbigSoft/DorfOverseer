@@ -75,6 +75,7 @@ local src = ...
 local e = setmetatable({}, {__index = _G})
 assert(load(src, 'ai-archers', 't', e))()
 local G, X = e.GAME, {e = e, t = 0, soft = 100, who = {}, ranges = 1}
+X.T = {interior_group = function() return 1 end, outside = function() return false end, group = function() return 1 end}
 local function man(id) return {id = id, skills = {{rating = 4, ip = 100}, {rating = 1, ip = 0}, archer = {rating = 2, ip = 50}}} end
 local men = {man(1), man(2), man(3), man(4), man(5)}
 X.train = {flags = {use_training = true}, amount = 250, assigned = {71}}
@@ -133,7 +134,7 @@ def play(X, used, points, at=2, days=30):
 def _():
     lua, X = world()
     assert X.e.stage(lua.table(), True, None).dry_run and X.soft == 100 and X.train.amount == 250
-    r = X.e.stage(lua.table(), False, None)
+    r = X.e.stage(lua.table(), False, X.T)
     assert r.ok and r.given == 800 and r.first == 830 and X.train.amount == 830, dict(r)
     got = play(X, 400, 600)
     assert got[0] == "pass" and "80 a man" in got[1][0] and "1.0 with practice bolts" in got[1][0], got
@@ -141,14 +142,14 @@ def _():
     assert X.train.amount == 250
     for used, points, at, word in ((60, 90, 1, "few shot"), (0, 0, 0, "never at the target"), (400, 100, 3, "not learned")):
         lua, X = world()
-        X.e.stage(lua.table(), False, None)
+        X.e.stage(lua.table(), False, X.T)
         got = play(X, used, points, at)
         assert got[0] == "fail" and word in got[1][0], got
     lua, X = world()
     X.ranges = 0
-    assert X.e.stage(lua.table(), False, None).rejected
+    assert X.e.stage(lua.table(), False, X.T).rejected
     lua, X = world()
-    X.e.stage(lua.table(), False, None)
+    X.e.stage(lua.table(), False, X.T)
     X.sq.orders = lua.table_from([1])
     assert play(X, 400, 600)[0] == "void", "under orders"
 
