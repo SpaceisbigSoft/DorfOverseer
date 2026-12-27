@@ -147,7 +147,7 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
             memory.last_fired["well"] = now
     elif t == "farm_plots" and not a.get("surface"):     # (0.109.1) a field for surface crops says nothing of the rest
         memory.last_fired["farms"] = now         # refused or not: wait the full spell
-        from planner_newfields import sky_asked
+        from planner_newfields import searched, sky_asked
         sky_asked(memory, a, r.get("ok"), now)        # (0.118h)
         if r.get("ok") is True:
             memory.farm_failure = ""
@@ -163,7 +163,8 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
             note_fail(memory, "farms", now,
                       (PLANNER_CONFIG["farm_dig_retry_days"] if a.get("dig") else 3) * TICKS_PER_DAY)
             if a.get("dig"):
-                memory.farm_failure = str(r.get("error") or "refused")[:300]
+                if searched(r.get("error")) or not searched(memory.farm_failure):    # (0.118o) what the last search said stands
+                    memory.farm_failure = str(r.get("error") or "refused")[:300]
             else:
                 # (0.100.1, review) only plots were tried (no farm level: before
                 # the first staircase, or the surface farm): again in 3 days,
