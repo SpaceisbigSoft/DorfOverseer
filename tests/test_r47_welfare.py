@@ -226,16 +226,17 @@ def rec_state(pop, lonely=0):
             "needs": {"needs": {"BeWithFriends": {"badly": lonely}}}}
 
 
-@test("recreation: from 5 citizens (was 30); a fort of 8 gets 2 places and 1 for friends; under 5 none")
+@test("recreation: from 5 citizens (was 30); a fort of 8 gets 2 places, 1 of them for friends; under 5 none")
 def _():
     assert CFG["recreation_min_citizens"] == 5
     worst = [{"id": i, "stress": "miserable"} for i in range(1, 5)]
     props = []
     PS._recreation_rule(rec_state(8, lonely=4), CFG, worst, props)
-    assert props and props[0].action["max"] == 2 and props[0].action["friends"] == 1, props
+    # (0.118) a quarter of a small fort with the friends' places, not beside them
+    assert props and props[0].action["max"] == 1 and props[0].action["friends"] == 1, props
     props = []
     PS._recreation_rule(rec_state(28, lonely=10), CFG, worst, props)
-    assert props and props[0].action["max"] == 7 and props[0].action["friends"] == 3, props
+    assert props and props[0].action["max"] == 4 and props[0].action["friends"] == 3, props
     props = []
     PS._recreation_rule(rec_state(4), CFG, worst, props)
     assert not props, props
@@ -340,7 +341,7 @@ def _():
     assert "long-term stress 120000" in p[0].reason and p[0].priority == 3, p
     x["unmet"] = ["AcquireObject"]
     p = care(care_state([x]))
-    assert p and p[0].action == {"type": "give_trinkets", "max": 3}, p
+    assert p and p[0].action == {"type": "give_trinkets", "max": 3, "unit_id": 9}, p       # (0.118) to this dwarf first
     x["unmet"] = ["CraftObject"]
     p = care(care_state([x]))
     assert p and p[0].action == {"type": "idle_crafting"}, p

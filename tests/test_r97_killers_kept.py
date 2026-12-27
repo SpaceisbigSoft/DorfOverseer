@@ -204,7 +204,9 @@ def _():
     hosp = src("ai-society-burrows-hospital.lua")
     assert "killer_held(u)" in body(hosp, "local function hb_eligible(")
     assert "killer_held(u)" in body(hosp, "local function hb_maintain(")
-    assert "killer_held(u)" in body(src("ai-society-burrows-weather.lua"), "function weather_keep_in(")
+    wk = src("ai-society-burrows-weather.lua")       # (0.118) asked in a helper: at the door and of every member at each look
+    assert "killer_held(u)" in body(wk, "local function wk_out(")
+    assert body(wk, "function weather_keep_in(").count("wk_out(u)") >= 2 and "wk_out(u)" in body(wk, "function weather_keep_in_status(")
     assert "is_held(u)" in body(src("ai-near-gates.lua"), "local function verdict(")
     assert "verdict(u, d, bid)" in body(src("ai-near-gates.lua"), "function set(")
 
