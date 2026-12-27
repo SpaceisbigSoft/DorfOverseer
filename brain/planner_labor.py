@@ -247,7 +247,10 @@ def _labor_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: list
     hungry = food_per_dwarf(s) < cfg["found_food_per_dwarf"]
     # far more gathering waiting than a fed fort needs (old marks): cancelled
     gathering = int(_d(_d(s.get("jobs")).get("by_type")).get("GatherPlants") or 0)
-    if not hungry and gathering > cfg["gather_jobs_max"] and food_per_dwarf(s) >= cfg["established_food_per_dwarf"]:
+    from planner_newfields import wild_brew
+    thirsty = drink_short(s, cfg) or wild_brew(s, memory, cfg)     # (0.99.6) wild plants and fruit to brew, and their seeds
+    # (0.118o) nor while they are gathered for the stills: up to 100 were asked for below, cut to 20 here, and asked for again
+    if not hungry and not thirsty and gathering > cfg["gather_jobs_max"] and food_per_dwarf(s) >= cfg["established_food_per_dwarf"]:
         trim = Proposal("gather_trim", {"type": "trim_gathering", "keep": cfg["gather_jobs_keep"]},
                         f"{gathering} plant-gathering jobs wait and the fort has "
                         f"{food_per_dwarf(s):g} food a dwarf: cancel all but {cfg['gather_jobs_keep']} "
@@ -269,8 +272,6 @@ def _labor_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: list
                                   "cancelled, each shrub keeps one", 4))
     # while food is short: shrubs gathered (a few at a time: a fort where
     # everybody gathers drops everything else for it), fish caught
-    from planner_newfields import wild_brew
-    thirsty = drink_short(s, cfg) or wild_brew(s, memory, cfg)     # (0.99.6) wild plants and fruit to brew, and their seeds
     if (hungry or thirsty) and (lb.get("shrubs") or 0) > 0 and (lb.get("gather_marked") or 0) < 5 \
             and (standing < max(20, min(100, citizens * 4)) // 4 or stands):
         n = max(20, min(100, citizens * 4, lb["shrubs"]))
