@@ -91,12 +91,13 @@ function hold_door(id, open)
     local b = df.building.find(id)
     if open then
         if b.door_flags.forbidden then return false end
-        b.door_flags.closed, b.close_timer = false, DOOR_TICKS
+        reqscript('ai-util').shut_door(b, false, 'the Drop\'s bait in sight')
+        b.close_timer = DOOR_TICKS
         return true
     end
     b.close_timer = 0
     if #dfhack.units.getUnitsInBox(b.x1, b.y1, b.z, b.x1, b.y1, b.z) > 0 then return false end
-    b.door_flags.closed = true
+    reqscript('ai-util').shut_door(b, true, 'the Drop stood down')
     return true
 end
 function return_animal(b)

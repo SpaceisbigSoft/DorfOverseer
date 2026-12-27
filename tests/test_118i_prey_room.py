@@ -209,7 +209,7 @@ def _():
         e.b = {x1 = 1, y1 = 2, z = 3, close_timer = 0, door_flags = {closed = true, forbidden = false}}
         e.df = {building = {find = function() return e.b end}}
         e.dfhack = {units = {getUnitsInBox = function() return e.there or {} end}}
-        e.reqscript = function(n) error(n) end
+        e.reqscript = function(n) if n == 'ai-util' then return {shut_door = function(b, c) b.door_flags.closed = c end} end error(n) end
         assert(load(src, 'ai-feat-drop', 't', e))()
         return e""", src("ai-feat-drop"))
     assert e.hold_door(9, True) is True and e.b.door_flags.closed is False and e.b.close_timer == e.DOOR_TICKS > 50
