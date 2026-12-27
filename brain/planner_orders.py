@@ -263,6 +263,7 @@ def _stuck_orders_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     # iron helm order and a steel one are two orders (the material as the
     # order list gives it, normalised as the stuck memory's key)
     from order_check import miss_key
+    from planner_order_life import pieces_wait      # (0.118h)
     mat_of = {str(o.get("id")): o.get("material") for o in orders}
     for k, w in memory.order_watch.items():
         if k in unapproved:
@@ -298,7 +299,8 @@ def _stuck_orders_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
         if what in ("stone_slab", "stone_coffin") and (int(_d(s.get("dead")).get("ghosts") or 0) > 0
                                                        or int(_d(s.get("dead")).get("unburied") or 0) > 0):
             continue
-        if days >= cfg["order_stuck_you_days"] and not _stuck_before(memory, what, now, cfg):
+        if days >= cfg["order_stuck_you_days"] and not _stuck_before(memory, what, now, cfg) \
+                and not pieces_wait(k, what, days, s, cfg, memory):
             out.append((1, k, what, f"the AI's {what} order ({w.get('left')} left) hasn't moved in {days} days: "
                                     f"cancel it (not placed again for {cfg['stuck_retry_days']} days)"
                                     + _sheet_hint(s, what), True))
