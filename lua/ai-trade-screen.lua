@@ -880,12 +880,15 @@ function open_screen(dry_run, txt)
     end)
     if oks and reading then return {ok = true, waiting = true, error = 'the player is reading a sheet'} end
     if dry_run then return {ok = true, dry_run = true, at = b and {button_at(b)} or nil, search = not b or nil} end
-    vs.open = true
-    pcall(function() vs.context = df.view_sheets_context_type.REGULAR_PLAY end)
-    vs.active_sheet = df.view_sheet_type.BUILDING
-    vs.active_id = dep.id
-    vs.viewing_bldid = dep.id
-    pcall(function() vs.active_sub_tab = 0 end)
+    local function put_up()
+        vs.open = true
+        pcall(function() vs.context = df.view_sheets_context_type.REGULAR_PLAY end)
+        vs.active_sheet = df.view_sheet_type.BUILDING
+        vs.active_id = dep.id
+        vs.viewing_bldid = dep.id
+        pcall(function() vs.active_sub_tab = 0 end)
+    end
+    put_up()
     -- the game lays the sheet out when it draws it: the click a few frames
     -- later (dfhack.timeout counts frames even while paused); the result is
     -- seen on the next cycle (the trade report's screen.open)
@@ -908,10 +911,28 @@ function open_screen(dry_run, txt)
         local okf2, still_ok = pcall(function()
             local mi = df.global.game.main_interface.view_sheets
             return (dfhack.gui.matchFocusString('dwarfmode/Default') or dfhack.gui.matchFocusString('dwarfmode/ViewSheets'))
-                and mi.active_id == dep.id
+                and mi.active_id == dep.id and (not mi.open or mi.active_sheet == df.view_sheet_type.BUILDING)
         end)
         if okf2 and not still_ok then
             LAST_OPEN = {clicked = false, error = 'the screen changed before the click (the player): not clicked'}
+            return
+        end
+        -- shut meanwhile (its id still the depot's): up again, once; (0.118p) never read or clicked without it
+        if not vs.open then
+            if shut then
+                LAST_OPEN = {clicked = false, looks = looks, shut = shut, error = 'the depot\'s sheet was shut twice before the click: not clicked'}
+                failed_try(key)
+                return
+            end
+            shut = true
+            put_up()
+            dfhack.timeout(OPEN_LOOK_FRAMES, 'frames', look)
+            return
+        end
+        -- (0.118p) before a known place is judged too: on a sheet not drawn yet it counted as a miss, or was clicked on the map
+        local spot, found, rows, n = find_depot_trade()
+        if not spot and looks < OPEN_LOOKS and (found == 'blank' or found == 'none' and not sheet_drawn(rows)) then
+            dfhack.timeout(OPEN_LOOK_FRAMES, 'frames', look)
             return
         end
         local how = b and (b.default and 'guess' or 'shown') or nil
@@ -933,13 +954,7 @@ function open_screen(dry_run, txt)
         end
         local sample
         if not b then
-            local spot, found, rows, n = find_depot_trade()
             sample = sheet_sample(rows)
-            if not spot and looks < OPEN_LOOKS and (found == 'blank' or found == 'none' and not sheet_drawn(rows)) then
-                if not vs.open and not shut then shut, vs.open = true, true end      -- shut meanwhile (its id still the depot's): up again, once
-                dfhack.timeout(OPEN_LOOK_FRAMES, 'frames', look)
-                return
-            end
             if not spot then
                 close_sheet()
                 if found == 'unreadable' then UNREADABLE = true end

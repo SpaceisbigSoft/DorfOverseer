@@ -492,4 +492,5 @@ def _():
     assert s.overstay is None
 
 
-finish()
+if __name__ == "__main__":      # (0.118p) its helpers are imported: run bare, it ended the other file with 0 tests
+    finish()

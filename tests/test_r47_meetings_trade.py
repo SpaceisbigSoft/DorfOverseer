@@ -379,7 +379,8 @@ def _():
             paint(lua2, env2, 43, 15, word)
         r = env2.open_screen(False, None)
         assert r.ok and r.clicking, dict(r)            # the sheet opened; the click waits for the layout
-        lua2.execute("local env = ...; env.TIMERS[1]()", env2)
+        # (0.118p) the text without the sheet's title: looked at again first, up to OPEN_LOOKS times
+        lua2.execute("local env = ...; local i = 1; while env.TIMERS[i] and not env.LAST_OPEN do env.TIMERS[i](); i = i + 1 end", env2)
         assert env2.LAST_OPEN.clicked is False and env2.LAST_OPEN.guess_refused == verdict, dict(env2.LAST_OPEN)
         assert env2.df["global"].game.main_interface.assign_trade.open is False       # nothing clicked
         assert env2.df["global"].game.main_interface.view_sheets.open is False
