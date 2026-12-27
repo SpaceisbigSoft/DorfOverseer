@@ -16,7 +16,8 @@ The rule (_mechanism_stock_rule, after every rule that orders mechanisms):
     still being dug: lever, link, cage trap), the gates (2 a drawbridge
     no lever works, and a lever for each beyond the free AI levers), the
     kill zones (2 a built drawbridge not linked), (item6) the cavern way
-    (2 for its gate's link, 1 more before its lever is placed), the rest (what
+    (2 for its gate's link, 1 more before its lever is placed), (0.118d) the
+    cistern (2 for its floodgate's link), the rest (what
     buildingplan's waiting buildings lack);
   * what there is: the free mechanisms (the bridge's mechanisms_free: not in
     a building, not encased, not an artifact, where a dwarf can walk), the
@@ -144,6 +145,13 @@ def _cavern_way_need(s: dict) -> tuple[int, str]:
     return n, ("its gate's lever link" if st == "link" else f"its lever and link to come ({st.replace('_', ' ')})")
 
 
+def _cistern_need(s: dict) -> tuple[int, str]:
+    """(0.118d) The cistern's lever link: its own 2 (27 Dec: in no sum, so four new cage traps took each mechanism as
+    it was made and the link waited from day 12 to 67). Its lever, while planned, is one of the planned buildings."""
+    from planner_cistern_wait import link_wanted
+    return (LINK, "its floodgate's lever link") if link_wanted(_d(_d(s.get("water")).get("cistern_status"))) else (0, "")
+
+
 def _planned_need(s: dict) -> tuple[int, str]:
     from planner_building_stores import planned_wants
     n = _int(planned_wants(s).get("mechanism"))
@@ -157,7 +165,8 @@ def mechanism_demand(s: dict, cfg: dict | None = None, memory=None) -> list:
     out = []
     for what, fn in (("were cells", lambda: _were_need(s, cfg, memory)), ("gates", lambda: _gate_need(s, bridges)),
                      ("kill zones", lambda: _killzone_need(s, bridges)),
-                     ("the cavern way", lambda: _cavern_way_need(s)), ("the rest", lambda: _planned_need(s))):
+                     ("the cavern way", lambda: _cavern_way_need(s)), ("the cistern", lambda: _cistern_need(s)),
+                     ("the rest", lambda: _planned_need(s))):
         try:
             n, words = fn()
         except Exception:  # noqa: BLE001  (one part unreadable leaves the others)

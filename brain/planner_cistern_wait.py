@@ -21,7 +21,7 @@ from __future__ import annotations
 from digest import _d
 
 __all__ = ["cistern_waits", "cistern_retire", "retire_capped", "cistern_shut_now", "cistern_relink",
-           "unlinked", "RELINK_FIRST_DAYS", "RELINK_MAX_DAYS", "cistern_never_waits"]
+           "unlinked", "link_wanted", "RELINK_FIRST_DAYS", "RELINK_MAX_DAYS", "cistern_never_waits"]
 
 RELINK_FIRST_DAYS = 7           # a link made and lost again: asked again after this, doubling
 RELINK_MAX_DAYS = 84
@@ -29,6 +29,13 @@ RELINK_MAX_DAYS = 84
 
 def _count(v) -> int | None:
     return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def link_wanted(st: dict) -> bool:
+    """(0.118d) The floodgate's lever link is still to be made and no job for it waits: it takes 2 free mechanisms."""
+    if st.get("link_pending") or st.get("linked"):
+        return False
+    return st.get("stage") in ("building", "linking") or unlinked(st)
 
 
 def cistern_waits(st: dict) -> str | None:
