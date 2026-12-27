@@ -538,6 +538,13 @@ local function exposure(seed, T, dangers, prot)
     return game_exposure(seed, dangers, prot)
 end
 
+-- (0.118) what an end is open to: 'out', 'cavern' or 'danger'; nil: not known (the check failed)
+local function open_to(why)
+    why = tostring(why)
+    return why:find('cavern', 1, true) and 'cavern' or why:find('danger', 1, true) and 'danger'
+        or (why:find('outside', 1, true) or why:find('edge', 1, true)) and 'out' or nil
+end
+
 function open_way(uid, dry_run, max_dig)
     max_dig = math.max(1, math.min(tonumber(max_dig) or WAY_DIG_MAX, 60))
     local u = df.unit.find(uid)
@@ -632,7 +639,9 @@ function open_way(uid, dry_run, max_dig)
     -- (0.118) both ends asked: a dwarf outside a sealed fort had its wall opened to them
     local exposed, ecap = exposure(far, T, dangers, prot)
     local own, ocap = exposure(p, T, dangers, prot)
-    if ecap or ocap or (exposed and true or false) ~= (own and true or false) then
+    -- (0.118: both open, but to different things: the way would join the cavern to the outside)
+    if ecap or ocap or (exposed and true or false) ~= (own and true or false)
+            or exposed and (open_to(exposed) == nil or open_to(exposed) ~= open_to(own)) then
         return {ok = false, rejected = true, exposed = exposed or own or true,
                 error = ('opened, the way would join the fort to %s'):format(tostring(exposed or own or 'ground that could not be looked over'))}
     end
