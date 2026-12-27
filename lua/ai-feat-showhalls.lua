@@ -435,6 +435,11 @@ function hall_crew(a)
     end
     c.first = a.first == true or nil
     c.till = #c.ids > 0 and now + math.max(1, math.min(14, math.tointeger(a.days) or 7)) * DAY or nil
+    -- (0.118) the hall the brain has in hand: one whose marks all lie there already gets no hall_work, and the crew went on at the old one
+    local at = math.tointeger(a.zone_id)
+    if at and at ~= d.at and not a.done then
+        for _, h in ipairs(halls()) do if h.id == at then d.at, ASKED = at, {}; pcall(function() reqscript('ai-feat-decor').changed() end) end end
+    end
     if a.done then d.at = nil; pcall(function() reqscript('ai-feat-decor').changed() end) end
     if U.site_put(KEY, d) == false then return {ok = false, error = 'could not save the crew: nobody bound'} end   -- (no record, no mark)
     for _, g in ipairs(gone) do if g.u then pcall(let_go, g.u, g.own) end end

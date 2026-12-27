@@ -206,7 +206,7 @@ def work_rule(s, ctx, proposals, notes) -> None:
     if not h or young_fort(s, cfg) or not quiet(s):
         return
     if want:                                            # (asked every third day: it binds them for a week)
-        proposals.append(Proposal("showhalls_crew", {"type": "hall_crew", "want": want, "days": 7, **({"first": True} if opt(cfg, "showhalls_first_on") else {})},
+        proposals.append(Proposal("showhalls_crew", {"type": "hall_crew", "want": want, "days": 7, "zone_id": h["zone"], **({"first": True} if opt(cfg, "showhalls_first_on") else {})},
                                   f"{want} dwarves keep to finishing the {h['kind']} (zone {h['zone']}): {_n(h.get('smooth'))} of "
                                   f"{_n(h.get('tiles'))} tiles smooth, {_n(h.get('engraved'))} of {_n(h.get('to_engrave'))} engraved", 5))
     tries = book(ctx.memory).setdefault("tries", {})
@@ -234,8 +234,8 @@ def work_rule(s, ctx, proposals, notes) -> None:
 
 
 def polish_filter(s, ctx, proposals, notes) -> None:
-    """One hall at a time: no other level is polished beside it."""
-    if in_hand(s, ctx.memory):
+    """One hall at a time: no other level is polished beside it (0.118: but while the fort is young again nothing is asked for it)."""
+    if in_hand(s, ctx.memory) and not young_fort(s, ctx.cfg):
         proposals[:] = [p for p in proposals if p.action.get("type") != "polish"]
 
 
