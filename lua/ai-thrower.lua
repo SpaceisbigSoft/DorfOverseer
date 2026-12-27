@@ -33,7 +33,10 @@ function GAME.squads()
 end
 function GAME.hunters() return df.global.plotinfo.equipment.hunter_ammunition end
 function GAME.ammo() return df.global.world.items.other.AMMO end
-function GAME.at(it) return dfhack.items.getPosition(it) end
+function GAME.at(it)               -- (DFHack answers with three numbers)
+    local x, y, z = dfhack.items.getPosition(it)
+    return x and {x = x, y = y, z = z} or nil
+end
 function GAME.holder(it) return dfhack.items.getHolderUnit(it) end
 function GAME.folk() return dfhack.units.getCitizens(true) end
 function GAME.adult(u) return dfhack.units.isAdult(u) end

@@ -46,7 +46,7 @@ def journal(fort: dict, since=None) -> dict:
         if last is None or not 0 <= (at - last).total_seconds() <= RUN_GAP_MIN * 60:
             begun = at
         last = at
-        out["hours"] = max(out["hours"], round((at - begun).total_seconds() / 3600, 1))
+        out["hours"] = max(out["hours"], (at - begun).total_seconds() / 3600)
         if d.get("kind") == "dig_month" and _num(d.get("tiles")) is not None and _num(d.get("days")):
             out["dug"] += d["tiles"]
             out["dug_days"] += d["days"]
@@ -71,13 +71,19 @@ def measured(forts: list, name: str) -> dict:
     return out
 
 
-def _held(vals: dict, test, worst, words: str) -> tuple[str, str]:
-    """(state, text) of one measure over the forts; `worst` = max or min."""
+def _held(vals: dict, test, worst, words: str, among) -> tuple[str, str]:
+    """(state, text) of one measure over the forts; `worst` = max or min; `among`: the labels it is wanted of (one not read: never "holds")."""
     if not vals:
         return ELSEWHERE, f"{words}: not read"
     good = sum(1 for v in vals.values() if test(v))
     bad = worst(vals, key=vals.get)
-    return (HOLDS if good == len(vals) else MISSED), f"{words}: {good} of {len(vals)} forts, worst {vals[bad]:g} ({bad})"
+    unread = [x for x in among if x not in vals]
+    return (MISSED if good < len(vals) else LITTLE if unread else HOLDS), (
+        f"{words}: {good} of {len(vals)} forts, worst {vals[bad]:g} ({bad})" + (f"; not read in {', '.join(unread)}" if unread else ""))
+
+
+def _names(forts: list) -> list:
+    return [f["label"] for f in forts]
 
 
 def _both(*parts) -> tuple[str, str]:
@@ -86,9 +92,22 @@ def _both(*parts) -> tuple[str, str]:
     return state, "; ".join(t for _, t in parts)
 
 
-def _young(fort: dict) -> bool:
-    """Founded in these logs: its first two winters are not the plan's."""
+def _founded(fort: dict) -> bool:
     return any("found_fort" in r["types"] for r in fort["rules"].values())
+
+
+def _grown(fort: dict, days: list) -> list:
+    """The days of a measure past the fort's first two winters: founded in these logs, its first two years are left out (the
+    ledger has them in their order; a report a season does not say how long it stands for: none of them)."""
+    if not _founded(fort):
+        return days
+    out, skip = [], 2 * YEAR
+    for v, d, late in days if fort["ledger"] else []:
+        gone = min(d, skip)
+        skip -= gone
+        if d > gone:
+            out.append([v, d - gone, late])
+    return out
 
 
 def deaths(forts, _):
@@ -103,10 +122,11 @@ def deaths(forts, _):
 
 
 def water(forts, _):
-    grown = [f for f in forts if not _young(f)]
+    grown = [f for f in forts if not _founded(f) or f["years"] > 2]
     shares, looks = {}, 0
     for f in grown:
         days = next((x["days"] for x in f["measures"] if x["name"] == "wells that give water"), [])
+        days = _grown(f, days)
         n = sum(d for _, d, _ in days)
         if n:
             shares[f["label"]] = round(100 * sum(d for v, d, _ in days if v >= 1) / n)
@@ -114,14 +134,14 @@ def water(forts, _):
     dry = sum(1 for f in forts for d in f["deaths"] if "thirst" in f"{d.get('cause')} {d.get('why')}".lower())
     if not shares:
         return (MISSED, f"{dry} dead of thirst") if dry else (ELSEWHERE, "no fort past its first year")
-    state, text = _held(shares, lambda v: v >= SHARE_WATER, min, f"a well gives water, % of the looks ({SHARE_WATER} wanted)")
+    state, text = _held(shares, lambda v: v >= SHARE_WATER, min, f"a well gives water, % of the looks ({SHARE_WATER} wanted)", _names(grown))
     text += f"; {dry} dead of thirst"
     return (MISSED if dry else LITTLE if state == HOLDS and looks < YEAR and any(f["ledger"] for f in grown) else state), text
 
 
 def mood(forts, _):
     name = "unhappy or worse, % of the citizens"
-    state, text = _held(measured(forts, name), lambda v: v < 10, max, "unhappy, the middle of the last days read, %")
+    state, text = _held(measured(forts, name), lambda v: v < 10, max, "unhappy, the middle of the last days read, %", _names(forts))
     peaks = {f["label"]: max(v for v, _, _ in x["days"]) for f in forts for x in f["measures"] if x["name"] == name and x["days"]}
     if peaks:
         top = max(peaks, key=peaks.get)
@@ -132,8 +152,8 @@ def mood(forts, _):
 
 def world(forts, _):
     """Crimes and feelings are all the reports keep: that 90% of the mandates were met is never said by these."""
-    state, text = _both(_held(measured(forts, "mandate crimes on record"), lambda v: v == 0, max, "mandate crimes"),
-                        _held(measured(forts, "worst trade feeling (0 terrible, 4 good)"), lambda v: v > 0, min, "worst trade feeling"))
+    state, text = _both(_held(measured(forts, "mandate crimes on record"), lambda v: v == 0, max, "mandate crimes", _names(forts)),
+                        _held(measured(forts, "worst trade feeling (0 terrible, 4 good)"), lambda v: v > 0, min, "worst trade feeling", _names(forts)))
     return LITTLE if state == HOLDS else state, text + "; how many mandates were met, and the meetings: not counted here"
 
 
@@ -141,7 +161,7 @@ def digging(forts, more):
     a_year = {k: round(m["dug"] * YEAR / m["dug_days"]) for k, m in more.items() if m["dug_days"] >= YEAR / 2}
     if not a_year:
         return ELSEWHERE, "the journal's dig_month (since 0.117) for half a year at least"
-    return _held(a_year, lambda v: v >= 1000, min, "tiles dug a year")
+    return _held(a_year, lambda v: v >= 1000, min, "tiles dug a year", _names(forts))
 
 
 def ruler(forts, more):
@@ -149,19 +169,19 @@ def ruler(forts, more):
     played = [f["label"] for f in forts if f["kinds"].get("ruler")]
     if not played:
         return ELSEWHERE, "no ruler played"
-    return _held({k: met.get(k, 0) for k in played}, lambda v: v >= 2, min, "works ended by the ruler's own steps")
+    return _held({k: met.get(k, 0) for k in played}, lambda v: v >= 2, min, "works ended by the ruler's own steps", played)
 
 
 def running(forts, more):
     long = max(more, key=lambda k: more[k]["hours"])
     errors = sum(sum(f["errors"].values()) for f in forts)
-    text = f"longest run {more[long]['hours']:g} hours ({long}), {errors} errors in the program"
+    text = f"longest run {int(more[long]['hours'] * 10) / 10:g} hours ({long}), {errors} errors in the program"
     return (MISSED if errors else HOLDS if more[long]["hours"] >= RUN_HOURS else LITTLE), text + "; the way back after a fault: the drills (docs/night-queue.md)"
 
 
 def _measure(*rows):
     def read(forts, _):
-        return _both(*(_held(measured(forts, name), test, worst, words) for name, test, worst, words in rows))
+        return _both(*(_held(measured(forts, name), test, worst, words, _names(forts)) for name, test, worst, words in rows))
     return read
 
 

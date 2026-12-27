@@ -1013,7 +1013,12 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
                 if lock is None:
                     log("Fresh start: another keeper took this folder meanwhile: this one ends.")
                     return 0
-                game = long_run.game_lock(log, tries=1)[1]
+                may, game = long_run.game_lock(log, tries=1)
+                if not may:                         # (0.118: another folder's keeper took this game meanwhile)
+                    write_status(started, restarts, "Keeper stopped: another folder's keeper already plays this game")
+                    night_guard.end()
+                    fresh_over(EXTRAS.get("fresh"))
+                    return 1
                 if how is not None:
                     # (0.105.100, verifier) it failed at start (exit code `how`): this one
                     # goes on, so the game is opened again (look at logs/keeper-console.txt)

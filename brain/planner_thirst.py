@@ -252,6 +252,11 @@ WAY_PASSING = ("a danger is near", "nothing on it could be changed", "siege", "e
 WAY_WORK_DAYS = 2        # (0.118) a way marked to dig: this long before it is asked for again
 
 
+def _danger(error) -> bool:
+    """(0.118) Refused for a danger or a siege: over one day, so no try is spent on it."""
+    return any(w in str(error or "") for w in WAY_PASSING if w != "nothing on it could be changed")
+
+
 def _last(b: dict, key: str) -> dict:
     return _d(_d(b.get("results")).get(key))
 
@@ -306,11 +311,15 @@ def _no_path_step(r: dict, cfg: dict, ex: dict, b: dict, lad: dict, now: int,
         return None, f"the AI could not open a way to drink ({err})", (
             f"{r.get('name') or 'a dwarf'} at {_where(r)} has no way to drink and the AI could not open one "
             f"({err}): dig or open a way to them, or bring drink or a well within their reach")
+    needs = None
+    if last.get("ok") is False and _danger(last.get("error")) and int(r.get("timer") or 0) >= DEHYDRATED:
+        needs = (f"{r.get('name') or 'a dwarf'} at {_where(r)} is dehydrated with no way to drink, and none is opened while "
+                 f"{last['error']}: bring drink to them or open a way yourself")
     words = (f"{why_join}: open the way to drink: the AI's own walls on it taken down, its locked doors unlocked, "
              "else the shortest dig through natural rock")
     if last.get("changed"):
         words += f" (the last try: {last.get('did') or 'changed the way'})"
-    return {"type": "thirst_way", "unit_id": uid, "max_dig": int(cfg.get("g2_thirst_way_dig", 30))}, words, None
+    return {"type": "thirst_way", "unit_id": uid, "max_dig": int(cfg.get("g2_thirst_way_dig", 30))}, words, needs
 
 
 def _patient_found(last: dict) -> str:
@@ -773,6 +782,10 @@ def note_thirst(p, r, memory, now: int) -> None:
                          "missing": [m for m in _l(r.get("missing")) if isinstance(m, str)][:4] or None,
                          "carriers": r.get("carriers") if isinstance(r.get("carriers"), int) else None,
                          "findings": [str(f)[:120] for f in _l(r.get("findings"))[:6]] or None}
+    if t == "thirst_way" and r.get("ok") is False and _danger(r.get("error")):
+        n = _d(_d(_d(b.get("ladder")).get(str(a.get("unit_id")))).get("n"))
+        if n.get(t):
+            n[t] -= 1
     if t == "thirst_patient":
         # (item2) what the bridge saw of the patient (every field optional: an older bridge sends none)
         rec = b["results"][key]
