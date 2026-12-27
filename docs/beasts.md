@@ -1,8 +1,26 @@
 # Great beasts: which trap answers which
 
-Two forms are built outside the gates, both off by default: the **bait room** (`bait_on`, 0.109) and the **ambush** (`ambush_on`, 0.109). A third, the **Drop** (`drop_on`, 0.106), stands in the cavern way. None has met a beast in a running game yet. The bench's `beast_bait` and `beast_ambush` are the tests.
+Two forms are built outside the gates, both off by default: the **bait room** (`bait_on`, 0.109) and the **ambush** (`ambush_on`, 0.109). A third, the **Drop** (`drop_on`, 0.106), stands in the cavern way. Played on 26 Dec 2026 (0.117): no beast went into the bait room or the Drop, twice each. See the next section.
 
 Marks: [wiki] the Dwarf Fortress wiki, read on 23 Dec 2026; several of its pages were carried over from older versions. [raws] read from the creature by the script. [untested] never seen by us in 53.17.
+
+## What the beasts did (ninth game, 26 Dec)
+
+Marks: [seen] in the logs; [thought] our reading of it.
+
+- **With nothing in sight they wander** [seen]. DF's goals `SeekStation` and `MarauderMill` by turns, each time to a new spot, mostly 7 to 10 tiles off (17 at most). The Drop's Forgotten Beast crossed the cavern for 14 days so, the Cyclops the hills. `AttackBuilding` stands in no row of the 11 staged beasts whose goals were kept.
+- **They go for what lives** [seen]. The Cyclops killed five tame animals in six days (two guineahens, a bull, a horse, an alpaca) and hunted the alpaca past the bait room's stair, 4 tiles off. Its table drew it at no time.
+- **The Drop's bait animal drew nothing** [seen]: the beast stood 4 tiles from the way's door on day 0.4 and walked on. The animal sits six tiles behind that shut door, out of sight [thought: this is why].
+- **Whether the way in could be walked was not logged.** Since 0.118 the bench reads it (`near`: distance, `way`), and DF's station of the beast. A trap never open to the beast makes the run void.
+- **Staged beasts are not DF's own** [seen]: they bear `active_invader`, not `hidden_ambusher` and `invades`, which DF names MARAUDER_ACTIVE and MARAUDER_RESIDENT ("moving in all the way", df-structures). One that comes by itself may press inward more [thought].
+
+**So the baits are wrong, the killing parts are untried.** A dead end with a table, or with an animal nobody can see, is entered by chance only. What a next design needs: a living animal in the beast's sight, and the trap on the tiles it must stand on to reach it.
+
+- Bait room: a penned animal on open ground, cage traps on all eight tiles round it, in place of stair and table. For beasts that spring traps only.
+- Drop: the animal seen from the cavern through the tunnel, so no shut door between them; the raised drawbridge stays the barrier. To be tried on the bench first: does the beast come for it?
+- Ambush: the same table, the same doubt.
+
+None of this is built. All three stay off.
 
 ## What works on a beast that avoids traps
 
@@ -47,7 +65,7 @@ A stair in open ground 12-24 tiles from a way in, four levels down to a dead end
 
 - The journal's `ambush` lines: `state` going `building`, `ready`, `armed`, `fired`, `resting`.
 - `fired.result` = `killed`, with `cause` (`CAVEIN` expected; without it the bench calls the run void), `fell_ticks` (pull to fall) and `killed_ticks`. `missed`: it fell and the beast lived. `no fall`: the lever did nothing.
-- The run's reason "never went into the pit": the table does not draw it in 53.17. Then the bait has to change, for the bait room too.
+- The run's reason "never went into the pit": the table does not draw it in 53.17. Then the bait has to change, for the bait room too. (The bait room's verdict of 26 Dec: it did not.)
 
 ## One comes up into the fort (0.113)
 

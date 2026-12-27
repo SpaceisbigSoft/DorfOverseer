@@ -167,7 +167,31 @@ local function read(u)
     s.population = try(function() return u.animal.population.population_idx end)
     s.meeting = try(function() return u.meeting.state end)
     s.opponent = try(function() return u.opponent.unit_id end)
+    -- (0.118) DF's own station: the place it means to be about, and what for (MaraudeTarget, MarauderMill...). The ninth game's
+    -- beasts walked from one station to the next, and only the next step of it was written down
+    s.station = try(function() return df.unit_station_type[u.idle_area_type] end)
+    pcall(function()
+        local p = u.idle_area
+        if p.x >= 0 then s.sx, s.sy, s.sz = p.x, p.y, p.z end
+    end)
     return s
+end
+
+-- (0.118) where these units stand to a trap: {{id, d, dz, way}}. at: a tile inside it; way: is that tile on the unit's own walking
+-- ground (true, false; nil: not read). Only a reading: a door it could break counts as shut
+function approach(units, at)
+    local function g(p) return dfhack.maps.getWalkableGroup(xyz2pos(p.x, p.y, p.z)) end
+    local out, there = {}, try(g, at)
+    for _, id in ipairs(units or {}) do
+        local u = try(df.unit.find, id)
+        if u and try(dfhack.units.isDead, u) == false then
+            local here = try(g, u.pos)
+            local row = {id = id, d = math.max(math.abs(u.pos.x - at.x), math.abs(u.pos.y - at.y)), dz = u.pos.z - at.z}
+            if there and here and here > 0 then row.way = here == there end
+            table.insert(out, row)
+        end
+    end
+    return out
 end
 
 local function note(r, what, s)

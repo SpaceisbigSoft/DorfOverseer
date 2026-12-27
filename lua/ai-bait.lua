@@ -512,5 +512,6 @@ function bench(units)
             if u.pos.x == c.x and u.pos.y == c.y and u.pos.z == c.z then table.insert(r.inside, id) end
         end
     end
+    r.near = try(function() return reqscript('ai-beast-stay').approach(units, p.traps[1]) end)          -- (0.118)
     return r
 end

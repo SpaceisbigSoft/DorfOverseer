@@ -103,6 +103,8 @@ function bench(units)
             local u = df.unit.find(id)
             if u and at[u.pos.x .. ',' .. u.pos.y .. ',' .. u.pos.z] then table.insert(r.inside, id) end
         end
+        r.near = try(function() return reqscript('ai-beast-stay').approach(units, D().parts(d.site).kill[1]) end)      -- (0.118)
+        r.bait_id = d.armed and type(d.armed.bait) == 'table' and d.armed.bait.id or nil
     end
     return r
 end
