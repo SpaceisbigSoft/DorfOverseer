@@ -248,6 +248,10 @@ def _existing(proposals: list) -> dict:
 LADDER_ACTIONS = ("join_levels", "thirst_way", "thirst_patient", "thirst_probe")
 
 
+WAY_PASSING = ("a danger is near", "nothing on it could be changed", "siege", "enem")     # refusals that pass
+WAY_WORK_DAYS = 2        # (0.118) a way marked to dig: this long before it is asked for again
+
+
 def _last(b: dict, key: str) -> dict:
     return _d(_d(b.get("results")).get(key))
 
@@ -291,7 +295,13 @@ def _no_path_step(r: dict, cfg: dict, ex: dict, b: dict, lad: dict, now: int,
     last = _last(b, f"thirst_way:{uid}")
     why_join = ("the last join of the levels joined nothing" if noop_recent and not _tries(lad, "join_levels")
                 else "joining the levels did not reach them")
-    if _tries(lad, "thirst_way") >= way_max or (last.get("ok") is False and last.get("error")):
+    # (0.118) marked to dig or take down: the miners' time first, not another try spent every half day
+    if (last.get("ok") is not False and any(w in str(last.get("did") or "") for w in ("dig", "marked", "walls"))
+            and 0 <= now - int(last.get("tick") or 0) < WAY_WORK_DAYS * 1200):
+        return None, f"the way to drink is being opened ({last['did']})", None
+    # (0.118) what may be over tomorrow is tried again; "no way found" is the answer at once
+    final = last.get("ok") is False and last.get("error") and not any(w in last["error"] for w in WAY_PASSING)
+    if _tries(lad, "thirst_way") >= way_max or final:
         err = last.get("error") or "each try changed nothing"
         return None, f"the AI could not open a way to drink ({err})", (
             f"{r.get('name') or 'a dwarf'} at {_where(r)} has no way to drink and the AI could not open one "
@@ -756,6 +766,7 @@ def note_thirst(p, r, memory, now: int) -> None:
         changed = bool(r.get("joined") or r.get("widened"))
     else:
         changed = bool(did)
+    old = _d(b["results"].get(f"{t}:{a.get('unit_id')}"))
     key = f"{t}:{a.get('unit_id') if a.get('unit_id') is not None else 'all'}"
     b["results"][key] = {"tick": now, "ok": r.get("ok"), "changed": changed, "did": ", ".join(did) or None,
                          "error": str(r.get("error") or "")[:200] or None,
@@ -773,6 +784,9 @@ def note_thirst(p, r, memory, now: int) -> None:
             if isinstance(r.get(k), int) and not isinstance(r.get(k), bool):
                 rec[k] = r[k]
         h = _d(r.get("hospital"))
+        if a.get("get_up") and r.get("ok") is False and "carriers" not in r:
+            # (0.118) refused before anything was counted: the last count of carriers and buckets stands
+            rec.update({k: old[k] for k in ("missing", "carriers", "carriers_free", "buckets_free") if old.get(k) is not None})
         hosp = {k: h[k] for k in ("id", "count_buckets", "desired_buckets")
                 if isinstance(h.get(k), int) and not isinstance(h.get(k), bool)}
         if hosp:
@@ -832,6 +846,7 @@ def _thirst_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
     here = {str(r["id"]) for r in rows}
     for k in [k for k in b["ladder"] if k not in here]:
         b["ladder"].pop(k, None)
+        b["results"].pop(f"thirst_way:{k}", None)      # (0.118) an old refusal is no answer to the next thirst
     for k in [k for k, v in b["results"].items()
               if not isinstance(_d(v).get("tick"), int) or not 0 <= now - _d(v)["tick"] < YEAR]:
         b["results"].pop(k, None)
@@ -863,7 +878,8 @@ def _thirst_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
             patients.append(r)
         proposed = False
         if action is not None and (timer >= act_at or reason in ACT_EARLY) and acts < acts_max:
-            whole = action["type"] in ("refresh_shelter", "join_levels")
+            # (0.118) the alarm lowered or a bucket ordered for one is for all (six of the same took every place)
+            whole = action["type"] in ("refresh_shelter", "join_levels", "civ_alert", "work_order")
             key = f"{action['type']}:{'all' if whole else r['id']}"
             last = b["acted"].get(key)
             if whole and action["type"] in shared:

@@ -533,7 +533,7 @@ function cistern_rivers()
         local n = type(b.nearest) == 'table' and b.nearest or nil
         local nz = n and math.tointeger(tonumber(n.z))
         if not nz or not tonumber(n.x) or not tonumber(n.y) then return end
-        local cost = tonumber(b.reach) or tonumber(b.reach_through) or tonumber(b.d)
+        local cost = tonumber(b.reach) or tonumber(b.reach_through) or tonumber(b.d) or tonumber(n.d)      -- (0.118) n.d: a body's own
         if not cost or cost > cap then return end
         if not out.goals[nz] then
             out.goals[nz] = {x = math.tointeger(tonumber(n.x)), y = math.tointeger(tonumber(n.y))}
@@ -761,7 +761,7 @@ function plan_cistern(first, last, opts)
                                     -- (gone)
                                 elseif ext < CISTERN_MIN_WATER then
                                     why = 'the still water reachable is only a puddle'
-                                elseif w.outside and ext < CISTERN_MIN_SURFACE_WATER
+                                elseif w.outside and not o.river and ext < CISTERN_MIN_SURFACE_WATER
                                         and not cistern_pool_fills(tun.water.x, tun.water.y, zs, (2 * CISTERN_HALF + 1) ^ 2 + #tun.path + o.rise) then
                                     why = 'the surface water reachable is too small (it dries up and freezes)'
                                 elseif not o.river and G.once('river', tun.water.x, tun.water.y, zs, body_has_river) then
@@ -908,6 +908,11 @@ function cistern_plan_valid(p)
         end
     end
     if not source_water(tile_info(p.water.x, p.water.y, zi), true) then return false, 'its water is gone' end
+    -- (0.118) fed on its own level: its pool may have gained water over it, or a river, since it was planned
+    if type(p.shaft) ~= 'table' then
+        local safe, unsafe = water_body_safe(p.water.x, p.water.y, zi)
+        if not safe then return false, unsafe end
+    end
     -- (0.118) a small pool lower than it was planned at, or no longer asked for
     if p.source == 'surface pool' and (tonumber(p.extent) or math.huge) < CISTERN_MIN_SURFACE_WATER
             and not cistern_pool_fills(p.water.x, p.water.y, zi, (c.x2 - c.x1 + 1) * (c.y2 - c.y1 + 1) + #p.tunnel_path + (zi - z)) then

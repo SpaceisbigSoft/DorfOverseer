@@ -33,6 +33,7 @@ CISTERN_PULL_TRIES = 3            # dwarf pulls asked with the floodgate unchang
 CISTERN_PULL_PACE_DAYS = 3        # game days between two asks...
 CISTERN_PULL_REAL_MINUTES = 3     # ...and real minutes (at the fps the bridge measured)...
 CISTERN_PULL_CYCLES = 4           # ...and brain cycles (distinct ticks the rule looked)
+CISTERN_INHERITED_DAYS = 7           # (0.118) a pull from before this record waited on this long
 CISTERN_PULL_BOOK = "cistern_pull"    # Memory.repeat_book[...]: {want, n, at, seen, last, said}
 
 
@@ -97,9 +98,11 @@ def cistern_pull_plan(s: dict, st: dict, memory, notes: list) -> str:
         return "wait"
     from planner_backoff import repeat_book
     book = repeat_book(memory, CISTERN_PULL_BOOK)
+    since = None
     now = abs_tick(s)
     if book.get("want") != want or not isinstance(book.get("at"), int) or not 0 <= now - book["at"]:
         # the floodgate moved (or a first ask, or an older save): afresh
+        since = book.get("pending_since")
         book.clear()
     n = int(book.get("n") or 0)
     if n and book.get("last") != now:          # one more cycle seen since the ask (not twice a tick)
@@ -126,7 +129,11 @@ def cistern_pull_plan(s: dict, st: dict, memory, notes: list) -> str:
         # waited on, not counted
         notes.append(f"the cistern is {depth}/7 deep: a dwarf is on the way to its lever to have the "
                      f"floodgate {want}")
-        return "wait"
+        # (0.118) but a week at most: one nobody ever does left the cistern dry for good
+        since = since if isinstance(since, int) and 0 <= now - since else now
+        if now - since < CISTERN_INHERITED_DAYS * TICKS_PER_DAY:
+            book["pending_since"] = since
+            return "wait"
     from planner_switch import wall_now
     book.update({"want": want, "n": n + 1, "at": now, "seen": 0, "last": now, "at_s": wall_now(s)})
     sw.expect("cistern", {"type": "cistern_step"})       # record() books the flip of the pull that went

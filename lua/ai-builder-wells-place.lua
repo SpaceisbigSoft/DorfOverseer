@@ -788,7 +788,12 @@ function place_well_in(params, now, dry_run)
         pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd' .. pri}}, spot.z, g.x, g.y)
     end
     for _, c in ipairs(chamber) do      -- (r2 h2)
-        pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd' .. pri}}, c.z, c.x, c.y)
+        local okc, sc = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd' .. pri}}, c.z, c.x, c.y)
+        if not okc or stat(sc, 'dig_designated') ~= 1 then      -- (0.118) half a chamber is none: all taken back, the old ones kept
+            pcall(quickfort_apply, 'dig', dig, spot.z, spot.x, spot.y, 'undo')
+            for _, u in ipairs(chamber) do pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd'}}, u.z, u.x, u.y, 'undo') end
+            return {ok = false, error = 'the game refused to dig a tile of the winter cistern\'s chamber'}
+        end
     end
     for _, c in ipairs(stairs) do
         if not (held and c.z == held.z) then
@@ -972,7 +977,8 @@ function renew_well_dig(id, pri, dry_run)
         return {ok = false, rejected = true, error = 'the shaft is dug from the bottom up: its top waits for the levels under it'}
     end
     local t = tile_info(a.x, a.y, p.z)
-    if not (t and t.shape == 'FLOOR') then
+    -- (0.118) a gallery well's top is rock till its channel is dug, the last of the shaft
+    if not (t and (t.shape == 'FLOOR' or t.shape == 'WALL' and type(p.gallery) == 'table')) then
         return {ok = false, rejected = true, error = 'nothing left to channel'}
     end
     local okc, check = pcall(well_dig_check, p)

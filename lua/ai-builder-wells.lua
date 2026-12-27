@@ -75,6 +75,7 @@ function find_well_spot(reserved)
     if not area then return nil, 'no citizens' end
     local best, best_score, cut
     local why_not = {}
+    local own = filled_chambers and filled_chambers() or {}      -- (0.118) nor is a bucket cistern water of the fort's here
     local deadline = os.clock() + WELL_SEARCH_SECONDS
     for i = 1, math.min(FARM_SCAN_LEVELS, #area.levels) do
         local z = area.levels[i].z
@@ -82,7 +83,7 @@ function find_well_spot(reserved)
             if os.clock() > deadline then cut = true break end
             for x = area.x1, area.x2 do
                 local mat = floor_material(x, y, z)
-                if mat and mat ~= 'CONSTRUCTION' and under_worth(x, y, z - 1) then        -- built floors can't be channelled
+                if mat and mat ~= 'CONSTRUCTION' and under_worth(x, y, z - 1) and not inside_any(own, x, y, z) then        -- built floors can't be channelled
                     local t = tile_info(x, y, z)
                     if t and not t.liquid and not t.feature and not t.outside and not t.building
                             and not t.designated and not inside_any(reserved, x, y, z)
@@ -256,7 +257,7 @@ function find_shore_well_spot(reserved, reach)
                                 and not inside_any(reserved, x, y, z) and not inside_any(own, x, y, z) and groups[walk_group(x, y, z)] then
                             local under = tile_info(x, y, z - 1)
                             -- water beside the tile below (that level is the water's)
-                            local water, ok_around, stagnant = nil, rock(under), false
+                            local water, ok_around, stagnant, flowing = nil, rock(under), false, false
                             if ok_around then
                                 for dy = -2, 2 do
                                     for dx = -2, 2 do
@@ -266,6 +267,7 @@ function find_shore_well_spot(reserved, reach)
                                                 if n.salt then ok_around = false end
                                                 if math.abs(dx) <= 1 and math.abs(dy) <= 1 and n.depth >= 3 then
                                                     water = water or n
+                                                    flowing = flowing or n.material == 'RIVER' or n.material == 'BROOK'      -- (0.118) any of them
                                                     stagnant = stagnant or n.stagnant
                                                 end
                                             elseif not rock(n) then
@@ -278,7 +280,6 @@ function find_shore_well_spot(reserved, reach)
                             -- (0.100, review) river or brook water can be under
                             -- pressure and rise up the channel: only outside,
                             -- where it runs off, never under the fort's roof
-                            local flowing = water and (water.material == 'RIVER' or water.material == 'BROOK')
                             if water and ok_around and flowing and not t.outside then
                                 why = 'the only river water near the entrances is under a roof (it could rise up the well)'
                             elseif water and ok_around then
