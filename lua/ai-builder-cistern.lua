@@ -886,7 +886,12 @@ function cistern_plan_valid(p)
             return false, ('the tunnel\'s rock is no longer solid at x%d y%d'):format(q.x, q.y)
         end
     end
-    if not tunnel_closed(p.tunnel_path, zi) then return false, 'the tunnel is no longer capped' end
+    -- (a shaft's water stands higher and presses on it; a level one's roof may be open: the search and cistern_sealed say the same)
+    if type(p.shaft) == 'table' and not (tunnel_closed(p.tunnel_path, zi) and capped(tile_info(p.shaft.x, p.shaft.y, zi + 1))) then return false, 'the tunnel is no longer capped' end
+    if type(p.shaft) ~= 'table' then                    -- (it may have joined higher water, or a river, since)
+        local safe, unsafe = water_body_safe(p.water.x, p.water.y, zi)
+        if not safe then return false, unsafe end
+    end
     -- (0.117) and the rock round both, as the search asks: it reads a tile once a day, and a survey's plan is older still.
     -- A room dug beside the tunnel meanwhile would have the lake run into it, water beside it would drown its miners
     -- (the plug's own is looked at before it is cut: cistern_sealed)
@@ -908,11 +913,6 @@ function cistern_plan_valid(p)
         end
     end
     if not source_water(tile_info(p.water.x, p.water.y, zi), true) then return false, 'its water is gone' end
-    -- (0.118) fed on its own level: its pool may have gained water over it, or a river, since it was planned
-    if type(p.shaft) ~= 'table' then
-        local safe, unsafe = water_body_safe(p.water.x, p.water.y, zi)
-        if not safe then return false, unsafe end
-    end
     -- (0.118) a small pool lower than it was planned at, or no longer asked for
     if p.source == 'surface pool' and (tonumber(p.extent) or math.huge) < CISTERN_MIN_SURFACE_WATER
             and not cistern_pool_fills(p.water.x, p.water.y, zi, (c.x2 - c.x1 + 1) * (c.y2 - c.y1 + 1) + #p.tunnel_path + (zi - z)) then
