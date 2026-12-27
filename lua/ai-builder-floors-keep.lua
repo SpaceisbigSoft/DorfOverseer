@@ -164,3 +164,13 @@ function hall_lost(p, jobs)
     end
     return out
 end
+
+-- A project whose box keeps a floor's hall and rooms out (FLOOR_OLD_OPEN): one still being
+-- made, or one that is run (or grown) from its box after it is done.
+function floor_box_live(p)
+    if FLOOR_OLD_OPEN == false or type(p) ~= 'table' then return true end
+    if p.kind == 'well' or p.kind == 'were_cells' then return true end
+    if p.phase == 'cancelled' then return false end
+    if p.phase ~= 'done' then return true end
+    return p.kind == 'workshops' and (math.tointeger(p.free_left) or 0) > 0
+end
