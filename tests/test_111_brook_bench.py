@@ -54,6 +54,7 @@ b.dfhack = {isMapLoaded = function() return true end, timeout = dfhack.timeout,
 b.reqscript = function(n)
   if n == 'ai-waterworks' then return env end
   if n == 'ai-slices' then W.slices = W.slices or {HUNT_ON = true} return W.slices end
+  if n == 'ai-hazards' then return {known_magma = function() end} end       -- (0.118o: told or not staged)
   assert(n == 'modtools/spawn-liquid', n)
   return {spawnLiquid = function(p, d, kind) if not W.dry_pool then W.set(p.x, p.y, p.z, {depth = d, magma = kind == 1 or nil}) end end}
 end

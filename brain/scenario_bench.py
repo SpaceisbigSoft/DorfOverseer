@@ -483,10 +483,15 @@ class Slot:
             found += sorted((home / "crashlogs").glob("*")) if (home / "crashlogs").is_dir() else []
             kept = []
             for f in found:
-                if f.is_file() and f.stat().st_mtime >= since:
-                    out.mkdir(parents=True, exist_ok=True)
-                    (out / f.name).write_bytes(f.read_bytes()[-CRASH_KEEP:])
-                    kept.append(f.name)
+                try:                                    # (0.118o: one that can't be read costs none of the others)
+                    if f.is_file() and f.stat().st_mtime >= since:
+                        out.mkdir(parents=True, exist_ok=True)
+                        with f.open("rb") as src:       # (its end alone is read: a dump may be larger than the memory)
+                            src.seek(max(0, f.stat().st_size - CRASH_KEEP))
+                            (out / f.name).write_bytes(src.read(CRASH_KEEP))
+                        kept.append(f.name)
+                except OSError as e:
+                    self.info.setdefault("crash_unread", []).append(f"{f.name}: {e}"[:200])
             self.info["crash_files"] = kept
         except OSError as e:
             self.info["crash_files"] = f"not kept: {e}"

@@ -58,6 +58,7 @@ SETS = {
 ARGS = {"siege": {"hold": "inside"}}
 STAY = ("stranded", "mood", "patient", "wounded_out", "caravan", "thirst")     # citizens staged there live on in the fort
 NEED = 12
+BEFORE_WINTER = ("works_moat", "works_moat_banks")      # (0.118o) their water freezes: refused for now, they keep their place all the same
 UNTRIED = ("void", "not played")        # a second run alone that is no verdict
 CHECK_S = 60                    # real seconds of the staging check at most
 DRILL_MIN = 3.0                 # real minutes, about
@@ -107,7 +108,8 @@ def how_words(how) -> str:
         bits.append(f"{r.get('most')} of {r.get('of')} civilians in the refuge")
     def at(w):
         w = _d(w)
-        return f"{'outside' if w.get('out') else 'inside'} x{w.get('x')} y{w.get('y')} z{w.get('z')} ({w.get('job') or 'no job'})" if w else "not seen"
+        where = {True: "outside", False: "inside"}.get(w.get("out"), "in or out not read,")
+        return f"{where} x{w.get('x')} y{w.get('y')} z{w.get('z')} ({w.get('job') or 'no job'})" if w else "not seen"
     for x in (h.get("lost") if isinstance(h.get("lost"), list) else [])[:4]:      # (0.118g)
         bits.append(f"{x.get('id')} dead after {x.get('after')} ticks: at the alarm {at(x.get('alarm'))}, last {at(x.get('last'))}")
     ends = _d(h.get("ends"))
@@ -197,7 +199,7 @@ class Gauntlet(SL.Long):
         c = scenario_staging.Check(self.slot, names, ARGS, self.clock, self.sleep, self.log)
         c.run(p.facts, CHECK_S)
         self.never, self.elsewhere, self.staging = c.never, c.elsewhere, c.staging
-        self.names.sort(key=lambda n: 3 if n == "way_back" else 2 if n in c.never else 1 if n in c.later else 0)       # (stable: else as asked)
+        self.names.sort(key=lambda n: 3 if n == "way_back" else 2 if n in c.never else 1 if n in c.later and scene(n) not in BEFORE_WINTER else 0)       # (stable: else as asked)
         if c.elsewhere:
             self.Part.places = dict(c.elsewhere)
 

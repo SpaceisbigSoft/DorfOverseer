@@ -50,7 +50,9 @@ def stretches(s: dict) -> list[str]:
         out.append(f"{name}: {rate[name]:.1f} points a man a day, {(p.get('stocked') or 0) / looks:.1f} with practice bolts; men at a time: "
                    + ", ".join(f"{k} {v / looks:.1f}" for k, v in top))
     base = rate.get("held")
-    if base is not None:
+    if s.get("men_now") != s.get("men"):                # (0.118o: points a man, of other men)
+        out.append("other men in it than at the start: the stretches are not compared")
+    elif base is not None:
         better = [k for k in ("look", "carried") if rate.get(k) is not None and rate[k] >= max(1.5 * base, base + 1)]
         what = {"look": "made to look for his gear, a man fetches practice bolts and shoots: the hand-out is the cause",
                 "carried": "with the bolts he carries he shoots: the fight's stack in the quiver is the cause"}
