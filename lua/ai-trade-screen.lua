@@ -522,7 +522,8 @@ function press_lighter(r, p, wants, margin, txt, extra)
         if net <= 0 or fails >= WEIGHT_HAGGLE_MAX then break end
         clear(trade_screen())
         if trade_terms() then margin = math.max(margin or 0, r.margin or 0) end     -- (0.106) not under what was tried
-        local most = room_in(r.carts, net)
+        -- (0.118n) never the room just refused again: the weights are told to a hundredth, and `net` may lie that much over it
+        local most = room_in(r.carts, r.max_weight and math.min(net, r.max_weight) or net)
         if not most then step = step + 1; most = net * (WEIGHT_STEPS[step] or 0.5) end
         local r2 = deal(wants, margin, false, txt, extra, most)
         if not r2.ok or r2.rejected or r2.waiting then
