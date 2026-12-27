@@ -204,8 +204,9 @@ local function another_owns(o, pos)
     return false
 end
 
-function others_let_go(id)
-    for _, name in ipairs(OWNERS) do pcall(function() reqscript(name).let_go(id) end) end
+-- kill: the units of the new kill order this is for (0.118h: a party at the same enemies stays one, ai-muster-march)
+function others_let_go(id, kill)
+    for _, name in ipairs(OWNERS) do pcall(function() reqscript(name).let_go(id, kill) end) end
 end
 
 -- Does the soldier have an order of his own? The copies DF hands out of the

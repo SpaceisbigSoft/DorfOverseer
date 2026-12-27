@@ -78,8 +78,23 @@ local function lift(r, id, marks)
     end
 end
 
--- (review) the squad leaves its party too: the next kill order is another fight, and was marched to the old one's gate
-function let_go(sid)
+-- (0.118h) an enemy its party is out for already, alive, among those of the new order: the same fight, more of them come in
+local function same_fight(sid, kill)
+    for _, p in ipairs(type(kill) == 'table' and WATCH.parties or {}) do
+        for _, id in ipairs(p.squads[sid] and p.foes and kill or {}) do
+            local u = p.foes[id] and df.unit.find(id)
+            if u and not dfhack.units.isDead(u) then return true end
+        end
+    end
+    return false
+end
+
+-- (review) the squad leaves its party too: the next kill order is another fight, and was marched to the old one's gate.
+-- (0.118h) But not for a longer list of the same army. 27 Dec: 32 told to gather, the next order 336 ticks later, the
+-- party gone 28 ticks after it; four or five squads sent as one stood 1 to 4 together at the first blow, and 29 soldiers
+-- were spread over 150 tiles
+function let_go(sid, kill)
+    if sid and same_fight(sid, kill) then return 0 end
     for _, p in ipairs(WATCH.parties) do if sid then p.squads[sid] = nil else p.squads = {} end end
     local marks, n = U.site_get(KEY, {}), 0
     for id, r in pairs(marks) do if not sid or r.sid == sid then lift(r, id, marks); marks[id] = nil; n = n + 1 end end
@@ -310,6 +325,8 @@ function look()
     for _, p in ipairs(WATCH.parties) do
         p.want, p.marks = {}, marks
         local men, foes = read(p)
+        p.foes = {}
+        for _, f in ipairs(foes) do p.foes[f.id] = true end
         local over = next(p.squads) == nil or #foes == 0 or now < p.born or now - p.born > (p.sparing and TILL_HURT or TILL)
         if not over then
             if p.stage == 'gather' then
