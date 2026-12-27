@@ -32,7 +32,7 @@ SCENARIOS: dict[str, dict] = {
         "about": "a door on the cavern seal's record that parts nothing: let go within three days, open for two days after, the rest of the seal shut",
         "stage": ("seal_door", {}), "when": {"day": 1}, "days": 6, "ask": {"scenes": True},
         "config": {"seal_round_on": True},
-        "rule": {"kind": "sealround", "open_days": 2}},
+        "rule": {"kind": "sealround", "let_days": 3, "open_days": 2}},
     "cavern_lost": {
         "about": "a dwarf set on the floor of a shut cavern for two days: no reading of the caverns calls it open for him",
         "stage": ("lost_below", {}), "when": {"day": 1}, "days": 4, "ask": {"scenes": True},
@@ -78,12 +78,16 @@ def _sealround(tr, rule, final, s):
         return "fail", [f"let go, and locked again {s['relocked']} time(s): {words}"]
     if is_int(s.get("gone_at")):
         return "void", [f"the door was gone {_on(tr, s['gone_at'])}: {words}"]
+    if is_int(let) and let > tr.start + rule["let_days"] * DAY:
+        return "fail", [f"let go later than within {rule['let_days']} days: {words}"]
     if is_int(let) and (s.get("open_ticks") or 0) >= rule["open_days"] * DAY:
         return "pass", [words]
     if is_int(s.get("ended_at")):
         return "void", [f"the seal itself was gone {_on(tr, s['ended_at'])}: {words}"]
     if not final:
         return None
+    if is_int(let) and tr.now - let > (rule["open_days"] + 0.25) * DAY:       # (its time was there: written down as free, and shut all the same)
+        return "fail", [f"let go, but it did not stand open for {rule['open_days']} days: {words}"]
     if is_int(let):
         return "void", [f"too late to tell whether it stays open: {words}"]
     return "fail", [f"the seal kept its lock on a door that parts nothing for {tr.day():.0f} days (it reads '{state}'{': ' + str(s['why']) if s.get('why') else ''}"
