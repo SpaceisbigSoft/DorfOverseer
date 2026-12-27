@@ -224,10 +224,14 @@ local function unwalled(tiles)   -- is there one with no wall on it, planned or 
 end
 
 -- the hole left to the gates' rules, a way in like any other: what we planned there comes off, but one in a dwarf's hands
-local function hand_over(d)
-    for _, p in ipairs(d.open.tiles) do
-        if GAME.standing(p) == 'planned' and not GAME.building(p) then GAME.take_off(p) end
+-- (0.118; all: that one too, it would shut the fort's last way out)
+local function strip(tiles, all)
+    for _, p in ipairs(tiles) do
+        if GAME.standing(p) == 'planned' and (all or not GAME.building(p)) then GAME.take_off(p) end
     end
+end
+local function hand_over(d, all)
+    strip(d.open.tiles, all)
     next_hole(d)
     GAME.save(d)
 end
@@ -259,13 +263,12 @@ function hurry(d)
     if bare or not (o.way_at and t >= o.way_at and t - o.way_at < WAY_AGAIN) then
         if not bare then o.way_at = t; GAME.save(d) end
         local out = GAME.way_out(o.tiles)
-        if out == nil then hand_over(d) return end
+        if out == nil then hand_over(d, true) return end
         if out == 'held' then
             -- (0.118) every wall ordered already: they come off again, or the last of them shuts the fort's only way out
-            for _, p in ipairs(bare and {} or left) do
-                if GAME.standing(p) == 'planned' and not GAME.building(p) then GAME.take_off(p) end
-            end
-            if o.why ~= HELD then o.why = HELD; GAME.save(d) end
+            -- (one in a dwarf's hands too, and with another tile bare; asked again at the next look: one may stand still)
+            strip(left, true)
+            if o.why ~= HELD or o.way_at then o.why, o.way_at = HELD, nil; GAME.save(d) end
             return
         end
     end
@@ -398,7 +401,7 @@ function mend(dry, fast)
     end
     local out = GAME.way_out(o.tiles)
     if out == nil then
-        if not dry then hand_over(d) end      -- (the gates' rules may have it; 0.118: what we planned there comes off)
+        if not dry then hand_over(d, true) end      -- (the gates' rules may have it; 0.118: what we planned there comes off)
         return {ok = false, rejected = true, given_up = true, error = 'it is the fort\'s only way out: it stays, a gate goes there'}
     elseif out == 'held' and unwalled(o.tiles) then
         return {ok = false, rejected = true, waiting = true, error = HELD .. ': the hole stays till it is open'}
