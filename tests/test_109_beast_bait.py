@@ -1,12 +1,12 @@
 """(0.109) The bait room, and a beast set down by an open gate.
 
   * lua/ai-bait.lua on drawn ground: where the room fits and where not, the whole build a step at a
-    time judged by the map, the table broken, a trap sprung, the dry run;
+    time judged by the map, the prey killed, a trap sprung, the dry run (0.118: a chained animal, no table and no pit);
   * brain/planner_bait.py: off by default, only in quiet times, its parts ordered;
   * the bench: beast_surface's `near`, the scenarios beast_gate and beast_bait, the run's own settings;
   * ai-lure's `destroyer`, which read a caste flag DF has not.
 
-What only a game can say: whether a beast goes for the table. The game's side is faked here.
+What only a game can say: whether a beast comes for the animal. The game's side is faked here.
 
     python tests/test_109_beast_bait.py
 """
@@ -70,28 +70,29 @@ G.free_ground = function() return true end
 G.dangers = function() if W.dangers == 'unread' then error('x') end return W.dangers end
 G.mechanisms = function() return W.mech end
 G.tables = function() return 1 end
+G.chains = function() return W.chains or 1 end
+G.animal = function() return not W.no_animals and 70 or nil end
+G.tether = function(id, p) local c = W.bld[k(p.x, p.y, p.z)].chain; c.assigned = id; return true end
 G.cages = function() return 4 end
 G.look = function(kind, p) return copy((W.bld[k(p.x, p.y, p.z)] or {})[kind]) end
 G.unit = function(id) return id == 7 and {name = 'Cyclops', great = true, pos = W.beast} or nil end
-G.dig = function(cells, dry)
-    if dry then return true end
-    for _, c in ipairs(cells) do
-        local t = copy(W.get(c.x, c.y, c.z)); t.designated = true; W.tiles[k(c.x, c.y, c.z)] = t
-        table.insert(W.orders, c)
-    end
-    return true
-end
 G.build = function(text, p, dry)
     if dry then return true end
-    W.bld[k(p.x, p.y, p.z)] = text == 't' and {bait = {built = false}} or {trap = {built = false}}
+    W.bld[k(p.x, p.y, p.z)] = ({CF = {wall = {}}, Tc = {trap = {built = false}}, v = {chain = {built = false}}})[text]
+    table.insert(W.orders, {x = p.x, y = p.y, z = p.z, key = text})
     if text == 'Tc' then W.mech = W.mech - 1 end
     return true
 end
 function W.work()
-    local shapes = {j = 'STAIR_DOWN', u = 'STAIR_UP', d = 'FLOOR'}
-    for _, c in ipairs(W.orders) do W.set(c.x, c.y, c.z, shapes[c.key], {outside = c.key == 'j'}) end
+    for _, c in ipairs(W.orders) do
+        if c.key == 'CF' then W.set(c.x, c.y, c.z, 'FORTIFICATION', {material = 'CONSTRUCTION'}); W.bld[k(c.x, c.y, c.z)] = nil end
+    end
     W.orders = {}
-    for _, b in pairs(W.bld) do for kind, v in pairs(b) do v.built = true if kind == 'trap' and not W.no_cages then v.loaded = true end end end
+    for _, b in pairs(W.bld) do for kind, v in pairs(b) do
+        v.built = true
+        if kind == 'trap' and not W.no_cages then v.loaded = true end
+        if kind == 'chain' then v.chained = v.assigned end
+    end end
 end
 W.env = env
 local fenv = setmetatable({reqscript = function(n) assert(n == 'ai-bait') return env end}, {__index = _G})
@@ -126,62 +127,64 @@ def sec(W):
 
 def built():
     lua, W = world()
-    for _ in range(3):
+    for _ in range(4):                                      # the walls, the traps, the chain, the animal
         assert act(lua, W)["ok"] is True
         W.work()
     assert sec(W)["state"] == "ready", sec(W)
     return lua, W
 
 
-@test("lua: the dry run names the stair, four traps and the table, what it needs, and changes nothing")
+@test("lua: the dry run names the mouth, three traps, the walls and the animal's tile, what it needs, and changes nothing")
 def _():
     lua, W = world()
     r = act(lua, W, dry_run=True)
-    assert r["ok"] and r["dry_run"] and len(r["traps"]) == 4, r
-    assert r["needs"] == {"mechanisms": 4, "cages": 4, "tables": 1} and r["digs"] == 7
-    st, far = r["stair"], r["bait"]
+    assert r["ok"] and r["dry_run"] and len(r["traps"]) == 3 and len(r["walls"]) == 11, r
+    assert r["needs"] == {"mechanisms": 3, "cages": 3, "chains": 1, "animals": 1, "stones": 11}
+    st, far = r["mouth"], r["bait"]
     assert max(abs(st["x"] - 100), abs(st["y"] - 100)) == 12 and st["z"] == 100
-    assert far["z"] == 99 and abs(far["x"] - st["x"]) + abs(far["y"] - st["y"]) == 5
-    # the traps lie on every tile between them
-    line = [(t["x"], t["y"], t["z"]) for t in r["traps"]]
-    dx, dy = (far["x"] - st["x"]) // 5, (far["y"] - st["y"]) // 5
-    assert line == [(st["x"] + dx * i, st["y"] + dy * i, 99) for i in range(1, 5)]
+    assert far["z"] == 100 and abs(far["x"] - st["x"]) + abs(far["y"] - st["y"]) == 4
     assert not back(W.store) and len(W.orders) == 0 and sec(W)["state"] == "none"
 
 
-@test("lua: dug, the traps placed, the table last, once every trap is armed: each once the one before stands; then ready; nothing more is asked")
+@test("lua: walled, the traps placed, the chain, the animal last, once every trap is armed: each once the one before stands; then ready")
 def _():
     lua, W = world()
     r = act(lua, W)
-    assert r["stage"] == "dig" and r["tiles"] == 7
-    assert sorted(o["key"] for o in back(W.orders)) == ["d"] * 5 + ["j", "u"]
+    assert r["stage"] == "walls" and r["placed"] == 11 and {o["key"] for o in back(W.orders)} == {"CF"}
     r = act(lua, W)
-    assert r["ok"] is False and r["waiting"] and "being dug" in r["error"]
+    assert r["ok"] is False and r["waiting"] and "being built" in r["error"]
     W.work()
     assert act(lua, W)["stage"] == "traps"
     assert sec(W)["state"] == "building"
     W.no_cages = True
     W.work()
     s = sec(W)
-    assert s["stage"] == "cages" and s["traps"] == {"planned": 4, "built": 4, "loaded": 0, "full": 0}, s
+    assert s["stage"] == "cages" and s["traps"] == {"planned": 3, "built": 3, "loaded": 0, "full": 0}, s
     assert act(lua, W)["waiting"] and sec(W)["bait"] is False, "a bait before the traps are armed"
     W.no_cages = False
     W.work()
-    assert act(lua, W)["stage"] == "bait"
+    assert act(lua, W)["stage"] == "chain"
     W.work()
-    assert sec(W)["state"] == "ready" and act(lua, W)["nothing"] is True
-    assert W.mech == 5
+    W.no_animals = True
+    assert "no animal" in act(lua, W)["error"] and sec(W)["no_animal"] is True
+    W.no_animals = None
+    assert act(lua, W)["animal"] == 70
+    s = sec(W)
+    assert s["state"] == "building" and "led there" in s["wait"] and s["bait"] is False, s
+    W.work()
+    assert sec(W)["state"] == "ready" and sec(W)["bait"] is True and act(lua, W)["nothing"] is True
+    assert W.mech == 6
 
 
-@test("lua: the table broken: set again; a beast in a trap: written down once, and kept when the full cage is gone")
+@test("lua: the prey killed: another is given; a beast in a trap: written down once, and kept when the full cage is gone")
 def _():
     lua, W = built()
     p = back(W.env.parts(W.store.site))
     key = lambda c: f"{c['x']},{c['y']},{c['z']}"           # noqa: E731
-    W.bld[key(p["bait"])] = None
+    W.bld[key(p["bait"])]["chain"] = lua.table_from({"built": True})
     s = sec(W)
-    assert s["state"] == "building" and s["stage"] == "bait" and s["bait"] is False
-    assert act(lua, W)["stage"] == "bait"
+    assert s["state"] == "building" and s["stage"] == "prey" and s["bait"] is False
+    assert act(lua, W)["stage"] == "prey"
     W.work()
     W.beast = lua.table_from(p["traps"][0])
     assert back(W.env.bench(lua.table_from([7])))["inside"] == [7]
@@ -195,23 +198,23 @@ def _():
     assert s["stage"] == "cages" and s["caught"][0]["name"] == "Cyclops", s
 
 
-@test("lua: no place: an aquifer or water under or beside it, a hole, a dug room or a cavern next to it; "
-      "never nearer than 12 tiles; nothing read: nothing dug")
+@test("lua: no place: water, a hole, a slope, a tree, a building or a dig on any tile of it or before its mouth; bushes and "
+      "stones are no hindrance; nothing read: nothing built")
 def _():
     lua, W = world()
     site = {"x": 88, "y": 100, "z": 100, "dx": -1, "dy": 0}
     fault = lambda: W.env.site_fault(W.env.GAME.read, W.env.GAME.forbid, lua.table_from(site))       # noqa: E731
     assert fault() is None
-    for at, shape, more, word in (((86, 100, 99), "WALL", {"aquifer": True}, "aquifer"), ((86, 101, 99), "FLOOR", {}, "open space"),
-                                  ((86, 101, 99), "WALL", {"designated": True}, "dig already ordered beside"),
-                                  ((86, 101, 99), "WALL", {"material": "CONSTRUCTION"}, "built wall beside"),
-                                  ((83, 100, 99), "WALL", {"feature": True}, "cavern"), ((82, 99, 99), "WALL", {"liquid": True}, "water"),
-                                  ((85, 100, 100), "EMPTY", {}, "hole"), ((85, 100, 100), "FLOOR", {"building": True}, "building"),
-                                  ((88, 100, 100), "FLOOR", {"outside": False}, "open ground")):
-        W.set(*at, shape, lua.table_from(more))
+    for at, shape, more, word in (((86, 100, 100), "FLOOR", {"liquid": True}, "water"), ((84, 101, 100), "EMPTY", {}, "open ground"),
+                                  ((83, 99, 100), "RAMP", {}, "open ground"), ((89, 100, 100), "WALL", {"material": "TREE"}, "open ground"),
+                                  ((85, 100, 100), "FLOOR", {"building": True}, "in use"), ((85, 101, 100), "FLOOR", {"designated": True}, "in use"),
+                                  ((88, 100, 100), "FLOOR", {"outside": False}, "open ground"), ((87, 100, 100), "FLOOR", {"material": "CONSTRUCTION"}, "natural")):
+        W.set(*at, shape, lua.table_from({"outside": True, **more}))
         assert word in str(fault()), (at, fault())
         W.tiles[W.k(*at)] = None
-    assert fault() is None
+    for shape, mat in (("SHRUB", "PLANT"), ("SAPLING", "PLANT"), ("BOULDER", "STONE"), ("PEBBLES", "SOIL")):
+        W.set(86, 101, 100, shape, lua.table_from({"outside": True, "material": mat}))
+        assert fault() is None, shape
     W.unread = True
     r = act(lua, W)
     assert r["ok"] is False and len(W.orders) == 0
@@ -224,7 +227,7 @@ def _():
     assert r["waiting"] and "gates" in r["error"] and not back(W.store), r
 
 
-@test("lua: a danger within 40 tiles, or dangers that can't be read: nothing is dug or built; a place spoilt since: another is looked for")
+@test("lua: a danger within 40 tiles, or dangers that can't be read: nothing is built; a place spoilt since: another is looked for")
 def _():
     lua, W = world()
     W.dangers = lua.table_from([lua.table_from({"name": "Giant", "d": 30})])
@@ -233,29 +236,14 @@ def _():
     W.dangers = "unread"
     assert act(lua, W)["waiting"] and len(W.orders) == 0
     W.dangers = lua.table()
-    p = back(W.env.parts(W.store.site))
-    c = p["traps"][2]
-    W.set(c["x"], c["y"], c["z"], "FLOOR")                  # someone dug there: not all seven are to do any more
-    r = act(lua, W)
-    assert r["ok"] is True and r["tiles"] == 6              # (its own half-dug room is gone on with)
-    for t in W.tiles.values():
-        t.designated = None                                 # the marks taken off
-    W.set(p["bait"]["x"], p["bait"]["y"], p["bait"]["z"], "WALL", lua.table_from({"warm": True}))
-    n = len(W.orders)
-    r = act(lua, W)
-    assert r["rejected"] and "warm" in r["error"] and len(W.orders) == n and sec(W)["retry_ticks"] > 0, r
-    lua, W = world()
-    W.dangers = lua.table_from([lua.table_from({"name": "Giant", "d": 30})])
-    act(lua, W)
     b = back(W.env.parts(W.store.site))["bait"]
-    W.dangers = lua.table()
-    W.set(b["x"], b["y"], b["z"], "WALL", lua.table_from({"aquifer": True}))
+    W.set(b["x"], b["y"], b["z"], "FLOOR", lua.table_from({"outside": True, "building": True}))
     r = act(lua, W)
     assert r["rejected"] and "place is taken" in r["error"] and sec(W)["retry_ticks"] == 0, r
     assert act(lua, W)["ok"] is True
 
 
-@test("lua: the game's side: the dig goes a level at a time and whole; a full cage names its unit; a lever is no cage trap; "
+@test("lua: the game's side: a full cage names its unit; a lever is no cage trap; "
       "caverns are no anchors; the walk area most citizens stand in")
 def _():
     need_lua()
@@ -263,7 +251,7 @@ def _():
     lua = LuaRuntime(unpack_returned_tuples=True)
     r = lua.execute("""
         local env = setmetatable({}, {__index = _G})
-        local digs, at = {}, nil
+        local at = nil
         env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
         local function trap(kind, items) return {trap_type = kind, contained_items = items, getType = function() return 9 end,
             getBuildStage = function() return 1 end, getMaxBuildStage = function() return 1 end} end
@@ -273,43 +261,22 @@ def _():
         env.dfhack = {buildings = {findAtTile = function() return at end},
             items = {getGeneralRef = function(it) return it.unit and {unit_id = it.unit} or nil end},
             maps = {getWalkableGroup = function(p) return p.x end}}
-        local mods = {['ai-builder'] = {qf_try = function(mode, cells, z, x, y, dry, need) table.insert(digs, {z, #cells, need, cells[1].text, dry}) return true end},
+        local mods = {['ai-builder'] = {qf_try = function(mode, cells, z, x, y, dry, need) return true end},
             ['ai-gates'] = {GATES = {scanned = true, entrances = {{kind = 'cavern', x = 1, y = 1, z = 1}, {kind = 'surface', x = 5, y = 6, z = 7}}}},
             ['ai-util'] = {citizens = function() return {{pos = {x = 0}}, {pos = {x = 0}}, {pos = {x = 0}}, {pos = {x = 4}}, {pos = {x = 4}}, {pos = {x = 8}}} end}}
         env.reqscript = function(n) return mods[n] or error(n) end
         assert(load(..., 'ai-bait', 't', env))()
         local G = env.GAME
-        G.dig({{x = 1, y = 1, z = 9, key = 'j'}, {x = 1, y = 1, z = 8, key = 'u'}, {x = 2, y = 1, z = 8, key = 'd'}}, false)
         local p = {x = 1, y = 1, z = 8}
         at = trap(4, {cage(77)}) local full = G.look('trap', p)
         at = trap(4, {cage()}) local empty = G.look('trap', p)
         at = trap(0, {}) local lever = G.look('trap', p)
         local a = G.anchors()
-        return {digs = digs, full = full, empty = empty, lever = lever or 'none', bait = G.look('bait', p) or 'none', a = a, home = G.home()}
+        return {full = full, empty = empty, lever = lever or 'none', bait = G.look('chain', p) or 'none', a = a, home = G.home()}
         """, (ROOT / "lua/ai-bait.lua").read_text(encoding="utf-8"))
     r = back(r)
-    assert sorted(d[:4] for d in r["digs"]) == [[8, 2, 2, "u"], [9, 1, 1, "j"]], r["digs"]
     assert r["full"] == {"built": True, "caught": 77} and r["empty"] == {"built": True, "loaded": True}
     assert r["lever"] == "none" and r["bait"] == "none" and r["a"] == [{"x": 5, "y": 6, "z": 7}] and r["home"] == 4
-
-
-@test("lua: a half-dug room whose marks are taken off every time is given up, not ordered for ever; a date gone back: tried again")
-def _():
-    lua, W = world()
-    act(lua, W)
-    top = back(W.env.parts(W.store.site))["top"]
-    W.set(top["x"], top["y"], top["z"], "STAIR_DOWN")
-    asked = 0
-    for _ in range(20):
-        for t in W.tiles.values():
-            t.designated = None
-        r = act(lua, W)
-        asked += r["ok"] is True
-        if r.get("rejected"):
-            break
-    assert asked == 5 and r["rejected"] and sec(W)["state"] == "refused", (asked, r)
-    W.tick = 5
-    assert sec(W)["retry_ticks"] == 0
 
 
 @test("lua: the bench's catch is written down the tick the beast is caged, before a hauler takes the cage")
@@ -404,8 +371,11 @@ def _():
 
 @test("brain: what it lacks is ordered once; the gates' levers have the mechanisms first; a step under way is asked for once a day")
 def _():
-    p, _n = run(st({"state": "building", "stage": "bait", "bait": False, "tables": 0}))
-    assert [x.action.get("recipe") for x in p] == ["stone_table"]
+    p, _n = run(st({"state": "building", "stage": "chain", "bait": False, "chains": 0}))
+    assert [x.action.get("recipe") for x in p] == ["cloth_rope"]
+    assert [x.rule for x in run(st({"state": "building", "stage": "chain", "bait": False, "chains": 2}))[0]] == ["bait_room"]
+    p, n = run(st({"state": "building", "stage": "prey", "no_animal": True}))
+    assert not p and "animal to spare" in n[0]
     traps = {"state": "building", "stage": "traps", "missing": 4, "mechanisms": 1}
     p, _n = run(st(traps))
     assert [x.rule for x in p] == ["bait_parts", "bait_room"] and p[0].action["amount"] == 3
@@ -414,7 +384,7 @@ def _():
     cages = {"state": "building", "stage": "cages", "cages": 1, "traps": {"built": 4, "loaded": 0, "full": 1}}
     p, _n = run(st(cages))
     assert [x.action for x in p] == [{"type": "work_order", "recipe": "wooden_cage", "amount": 2}]
-    m, s = Memory(), st({"state": "building", "stage": "dig", "wait": "being dug"})
+    m, s = Memory(), st({"state": "building", "stage": "walls", "wait": "being built"})
     assert run(s, memory=m)[0] and not run(s, memory=m)[0]
 
 
@@ -473,9 +443,9 @@ def _():
     assert judged(lambda d: ({}, None))[0] == "void"
     got = judged(lambda d: ({}, room))
     assert got[0] == "fail" and "never went into" in got[1][0], got
-    for u in ({"dead": True}, {"held": True}):              # it stood at the table: every trap was crossed
+    for u in ({"dead": True}, {"held": True}):              # it took the animal: every trap was crossed
         got = judged(lambda d, u=u: (u if d > 4 else {}, dict(room, bait=d < 3)))
-        assert got[0] == "fail" and "broke the table" in got[1][0], got
+        assert got[0] == "fail" and "took the prey" in got[1][0], got
     got = judged(lambda d: ({}, dict(room, inside=[900], bait=d < 3)))
     assert got[0] == "fail" and "no trap held it" in got[1][0], got
 

@@ -1,15 +1,16 @@
-"""(0.109) The bait room: a dead end outside the gates, four cage traps on its one approach and a
-table at its end, for a beast that breaks buildings (lua/ai-bait.lua has the drawing).
+"""(0.109; 0.118 prey) The bait room: a short open passage outside the gates, walled with fortifications, cage traps on
+its floor and a living animal on a chain at its end (lua/ai-bait.lua has the drawing). Its bait was a table until the
+ninth game: no beast went for it.
 
-Off by default (`bait_on`): whether a beast goes for the table is unproven in 53.17; the bench's
+Off by default (`bait_on`): whether a beast comes for the animal is unproven in 53.17; the bench's
 `beast_bait` judges it (brain/scenario_beast.py), with this switched on for its own copy.
 
 Before it, peace built nothing that draws a beast to a trap. The kill zones and the siege's lane lie
 in the way in, which a shut gate leaves without a reason to walk; the lure pocket waits for a beast
 already sealed in a cavern; the Drop (off) has a bait, for the caverns only.
 
-  bait_room   the next step, only in quiet times: the place, the dig, the table, the traps
-  bait_parts  what it lacks: mechanisms, a table, cages
+  bait_room   the next step, only in quiet times: the place, the walls, the traps, the chain, the animal
+  bait_parts  what it lacks: mechanisms, cages, a chain or rope
 
 It holds cyclopes, giants, ettins, minotaurs and most megabeasts. Forgotten beasts and titans never
 spring a trap (TRAPAVOID) unless webbed, and nothing here webs: with one about, that is said.
@@ -30,6 +31,7 @@ CONFIG = {
     "bait_room_cooldown_ticks": 300,
     "bait_parts_cooldown_ticks": 1200,
 }
+CHAINS = {"metal_chain", "cloth_rope", "yarn_rope", "silk_rope"}
 TABLES = {"stone_table", "wooden_table", "metal_table", "glass_table"}
 
 
@@ -66,9 +68,6 @@ def build(s: dict, ctx, proposals: list, notes: list) -> None:
     state, stage = d["state"], str(d.get("stage") or "")
     if state == "ready":
         return
-    if state == "spoilt":                       # (0.117: a dig opened it: the table must not call a beast past the traps)
-        notes.append(f"the bait room is given up: {game_text(d.get('why'), 120)}")
-        return
     if young_fort(s, cfg) and state in ("none", "refused") or (ctx.citizens or 0) < int(cfg["bait_min_citizens"]):
         return
     if not lane_quiet(s, ctx.memory, ctx.traits, cfg) or not _gated(s):
@@ -78,11 +77,14 @@ def build(s: dict, ctx, proposals: list, notes: list) -> None:
         if state == "refused" and (d.get("retry_ticks") or 0) > 0:
             notes.append(f"no place for the bait room ({game_text(d.get('why'), 120)})")
             return
-        proposals.append(Proposal("bait_room", step, "a bait room outside the gates (four cage traps, then a table), for a beast "
-                                  "that breaks buildings: a place for it is looked for", 6))
+        proposals.append(Proposal("bait_room", step, "a bait room outside the gates (a chained animal behind three cage traps), for a "
+                                  "great beast that hunts: a place for it is looked for", 6))
         return
-    if stage == "bait" and not d.get("bait") and d.get("tables") == 0:
-        _order(s, proposals, "stone_table", TABLES, 1, "the bait room's table")
+    if stage == "chain" and not d.get("wait") and d.get("chains") == 0:
+        _order(s, proposals, "cloth_rope", CHAINS, 1, "the bait room's animal wants a rope or a chain")      # (stuck: metal_chain, by STUCK_FALLBACKS)
+        return
+    if d.get("no_animal"):
+        notes.append("the bait room waits for an animal to spare (grown, tame, nobody's pet, no grazer, three of its kind)")
         return
     if stage == "traps" and _int(d.get("missing")) and _int(d.get("mechanisms")):
         short = d["missing"] - d["mechanisms"]
@@ -116,4 +118,4 @@ def journal(s: dict, memory) -> list[dict]:
     if m.get("told") == now or (m.get("told") is None and d["state"] == "none"):
         return []
     m["told"] = now
-    return [{"kind": "bait", **{k: d[k] for k in ("state", "stage", "why", "stair", "traps", "caught") if d.get(k) not in (None, [])}}]
+    return [{"kind": "bait", **{k: d[k] for k in ("state", "stage", "why", "mouth", "traps", "caught") if d.get(k) not in (None, [])}}]

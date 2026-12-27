@@ -189,7 +189,7 @@ function nest_boxes(max, dry_run)
             hens = hens + 1
             local ref = dfhack.units.getGeneralRef(u, df.general_ref_type.BUILDING_CIVZONE_ASSIGNED)
             if ref then by_zone[ref.building_id] = (by_zone[ref.building_id] or 0) + 1
-            elseif not pet_animal(u) then table.insert(loose, u) end     -- (0.105.51) a pet goes with its owner
+            elseif not pet_animal(u) and not u.flags1.chained then table.insert(loose, u) end     -- (0.105.51) a pet goes with its owner
         end
     end
     if hens == 0 then return {ok = false, rejected = true, error = 'no hen lays eggs here'} end

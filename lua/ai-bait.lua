@@ -1,15 +1,16 @@
--- ai-bait (0.109): the bait room. A dead end dug off the open ground outside the gates,
--- cage traps on its only approach, a table at its end.
+-- ai-bait (0.109; 0.118 prey): the bait room. A short open passage on the ground outside the gates: a living
+-- tame animal on a chain at its end, cage traps on every tile that leads to it.
 --
---   side view (nothing of it touches the fort)
---   z     ==ground== stair ==ground================
---   z-1        rock  stair | T T T T | table | rock        T: a cage trap
+--   from above (all on one level, open to the sky; nothing is dug)
+--        # # # # #        #  a built fortification: seen through, not walked through
+--    ->  T T T a #        T  a cage trap        a  the animal on its chain
+--        # # # # #        ->  the only way in (the mouth, i 0)
 --
--- Why: a beast that breaks buildings (DF: caste misc.buildingdestroyer) goes for furniture it can
--- walk to when no dwarf is in its sight, and tables are among what it breaks (wiki Building
--- destroyer, Trap design; written for older versions, unproven in 53.17: the bench's beast_bait
--- judges it). With the gates shut the room is what it can reach. It must cross every trap to
--- stand beside the table, and one trap holds any size.
+-- Why: until 0.118 a table at the end of a pit was the bait (wiki: building breakers go for furniture). In our ninth
+-- game no beast went for it in ten days, twice; the same Cyclops killed five tame animals it could see and hunted a
+-- sixth (docs/beasts.md). So the bait lives, is in plain sight from all sides, and can be walked to. The chain
+-- keeps it from fleeing; it can step on the last trap, never past the first. Whether a beast comes for it: the
+-- bench's beast_bait judges it, and beast_prey for those no trap takes.
 -- Whom it holds: creatures without TRAPAVOID (cyclops, giant, ettin, minotaur, and most
 -- megabeasts). NOT forgotten beasts and titans: a trap takes one of those only while it is webbed,
 -- and nothing here webs. For them: ai-drop. The report names what was caught, and the brain
@@ -17,28 +18,27 @@
 -- Safe by its shape: no way from it into the fort, nothing in it shuts, so nobody can be shut in.
 -- Traps never spring on the fort's own (dwarves, tame animals, guests).
 --
--- One small step at a time, each judged by the MAP (todo): a step that failed, a table that was
--- broken, a trap taken down is found missing and asked for again.
+-- One small step at a time, each judged by the MAP (todo): a step that failed, a prey that was killed, a trap taken
+-- down is found missing and asked for again.
 --
---   plan_site(read, forbid, anchors, usable)   pure: where it fits, or nil and why
+--   plan_site(read, forbid, anchors, usable)   pure: where it fits, or nil and why (the ambush's search too)
 --   todo(read, site, look)                     pure: the next stage by what stands
 --   step(dry)   the action's next step; report() the section; bench(units) the bench's facts
 --@ module = true
 
-SITE_KEY = 'ai-overseer/bait'
-TRAPS = 4                      -- tiles of approach, a cage trap on each
+SITE_KEY = 'ai-overseer/prey'      -- (0.118: a key of its own: the old pit's place is no place for this)
+TRAPS = 3                      -- tiles of approach, a cage trap on each
 APART_MIN, APART_MAX = 12, 24  -- tiles from every surface entrance: not at the door, within the near-gates leash
 EDGE = 20                      -- tiles from the map's edge
 DANGER_TILES = 40              -- nobody builds with a danger this near
 REFUSED_RETRY = 28 * 1200
 SEARCH_SECONDS = 2
-REDIGS_MAX = 5
 CATCHES_KEPT = 10
-local NATURAL = {STONE = true, MINERAL = true, SOIL = true, LAVA_STONE = true}
 local GROUND = {SOIL = true, STONE = true, MINERAL = true, LAVA_STONE = true, GRASS_LIGHT = true, GRASS_DARK = true,
                 GRASS_DRY = true, GRASS_DEAD = true}
-local DOWN = {STAIR_DOWN = true, STAIR_UPDOWN = true}
-local UP = {STAIR_UP = true, STAIR_UPDOWN = true}
+local LOOSE = {BOULDER = true, PEBBLES = true, TWIG = true}      -- lies on open ground and is built over
+local GREEN = {SHRUB = true, SAPLING = true}
+local SHUT = {WALL = true, FORTIFICATION = true}
 local DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
 
 local function U() return reqscript('ai-util') end
@@ -53,22 +53,16 @@ local function at_text(c) return (' at x%d y%d z%d'):format(c.x, c.y, c.z) end
 
 -- == The site (pure) ==
 
--- site {x, y, z, dx, dy}: the stair's tile on the ground and the way the room runs under it
+-- site {x, y, z, dx, dy}: the mouth's tile on the ground and the way the passage runs from it
 function parts(s)
-    local function c(i, dz) return {x = s.x + s.dx * i, y = s.y + s.dy * i, z = s.z + dz} end
-    local p = {top = c(0, 0), foot = c(0, -1), traps = {}, bait = c(TRAPS + 1, -1), room = {}}
-    for i = 1, TRAPS do table.insert(p.traps, c(i, -1)) end
-    for i = 1, TRAPS + 1 do table.insert(p.room, c(i, -1)) end
+    local function c(i, side) return {x = s.x + s.dx * i - s.dy * side, y = s.y + s.dy * i + s.dx * side, z = s.z} end
+    local p = {top = c(0, 0), traps = {}, bait = c(TRAPS + 1, 0), room = {}, walls = {}, all = {}}
+    for i = 1, TRAPS do table.insert(p.traps, c(i, 0)) end
+    for i = 1, TRAPS + 1 do table.insert(p.room, c(i, 0)) end
+    for i = 1, TRAPS + 2 do table.insert(p.walls, c(i, 1)); table.insert(p.walls, c(i, -1)) end    -- (the corners too: DF walks slantwise)
+    table.insert(p.walls, c(TRAPS + 2, 0))
+    for i = -1, TRAPS + 2 do for side = -1, 1 do table.insert(p.all, c(i, side)) end end
     return p
-end
-
-local function rock_fault(t)
-    if not t then return 'off the map' end
-    if t.aquifer then return 'an aquifer' end
-    if t.liquid then return 'water or magma' end
-    if t.feature then return 'a cavern or a deep vein' end
-    if t.shape ~= 'WALL' then return 'an open space' end
-    if t.warm then return 'warm stone' end
 end
 
 local function ground_fault(t)
@@ -79,69 +73,18 @@ local function ground_fault(t)
     if not GROUND[t.material] then return 'ground that can\'t be dug' end
 end
 
--- rock all round: one approach, and never a way into the fort. A wall marked to be dug, or built by
--- the fort (its other side is a room), is no rock.
-function round_fault(read, p)
-    local dug, cells = {}, {p.foot, table.unpack(p.room)}
-    for _, c in ipairs(cells) do dug[c.x .. ',' .. c.y] = true end
-    for _, c in ipairs(cells) do
-        for dx = -1, 1 do
-            for dy = -1, 1 do
-                if not dug[(c.x + dx) .. ',' .. (c.y + dy)] then
-                    local t = read(c.x + dx, c.y + dy, c.z)
-                    local why = rock_fault(t) or (t.designated and 'a dig already ordered')
-                        or (t.material == 'CONSTRUCTION' and 'a built wall')
-                    if why then return why .. ' beside it' .. at_text(c) end
-                end
-            end
-        end
-    end
-end
-
--- (0.117) the rock round it: {["x,y,z"] = true}, kept from the AI's digs (as the ambush's); and what has opened in it since, or nil
-function shell(s)
-    local p, own, out = parts(s), {}, {}
-    local cells = {p.foot, table.unpack(p.room)}
-    for _, c in ipairs(cells) do own[c.x .. ',' .. c.y .. ',' .. c.z] = true end
-    for _, c in ipairs(cells) do
-        for dx = -1, 1 do for dy = -1, 1 do
-            local k = (c.x + dx) .. ',' .. (c.y + dy) .. ',' .. c.z
-            if not own[k] then out[k] = {x = c.x + dx, y = c.y + dy, z = c.z} end
-        end end
-    end
-    return out
-end
-function spoilt(read, s)
-    for _, c in pairs(shell(s)) do
+-- why the passage does not fit here, or nil: flat open ground under all of it and before its mouth
+function site_fault(read, _forbid, s)
+    for _, c in ipairs(parts(s).all) do
         local t = read(c.x, c.y, c.z)
-        if t and t.shape ~= 'WALL' then return 'another way into it' .. at_text(c) end
-    end
-    for _, c in ipairs(parts(s).room) do               -- and through its roof
-        local t = read(c.x, c.y, c.z + 1)
-        if t and (t.shape == 'EMPTY' or t.shape == 'RAMP_TOP' or DOWN[t.shape]) then return 'a hole over it' .. at_text(c) end
-    end
-end
-
--- why the room does not fit here, or nil
-function site_fault(read, forbid, s)
-    local p = parts(s)
-    local why = ground_fault(read(p.top.x, p.top.y, p.top.z))
-    if why then return why .. at_text(p.top) end
-    local cells = {p.foot}
-    for _, c in ipairs(p.room) do table.insert(cells, c) end
-    for _, c in ipairs(cells) do
-        local t = read(c.x, c.y, c.z)
-        why = rock_fault(t) or (t.designated and 'a dig already ordered') or (not NATURAL[t.material] and 'no natural rock')
-            or forbid(c.x, c.y, c.z)
+        local why
+        if not t then why = 'off the map'
+        elseif not (t.shape == 'FLOOR' or LOOSE[t.shape] or GREEN[t.shape]) or not t.outside or t.hidden then why = 'no open ground'
+        elseif t.liquid or t.aquifer then why = 'water'
+        elseif t.building or t.designated or t.feature then why = 'ground in use'
+        elseif not GROUND[t.material] and not GREEN[t.shape] then why = 'no natural ground' end
         if why then return why .. at_text(c) end
-        -- the roof stays: no hole, water or building over it
-        local up = read(c.x, c.y, c.z + 1)
-        if not up or up.shape == 'EMPTY' or up.shape == 'RAMP_TOP' or up.shape == 'RAMP' or DOWN[up.shape] then
-            return 'a hole over it' .. at_text(c)
-        end
-        if up.liquid or up.aquifer or up.building or (up.designated and c ~= p.foot) then return 'water, a building or a dig over it' .. at_text(c) end
     end
-    return round_fault(read, p)
 end
 
 -- The nearest place APART_MIN..APART_MAX tiles from an entrance and no nearer to any other.
@@ -188,26 +131,22 @@ end
 
 -- == What is to be done (pure: by what stands) ==
 
--- look(kind, cell) -> {built, loaded, caught} or nil. Returns {stage, digs = {{cell, key}}, cells, wait}
+-- look(kind, cell) -> 'wall': a wall ordered there; 'trap': {built, loaded, caught}; 'chain': {built, assigned,
+-- chained} (the living alone); or nil. Returns {stage, cells, wait}
 function todo(read, s, look)
     local p = parts(s)
-    local digs, open = {}, 0
-    local function want(c, key, done)
+    local cells, under_way = {}, 0
+    for _, c in ipairs(p.walls) do
         local t = read(c.x, c.y, c.z)
-        if not t then return false end
-        if not done(t) then
-            open = open + 1
-            if not t.designated then table.insert(digs, {x = c.x, y = c.y, z = c.z, key = key}) end
+        if not t then return {stage = 'walls', wait = 'its tiles can\'t be read'} end
+        if not SHUT[t.shape] then
+            if look('wall', c) then under_way = under_way + 1 else table.insert(cells, c) end
         end
-        return true
     end
-    local ok = want(p.top, 'j', function(t) return DOWN[t.shape] end)
-    ok = want(p.foot, 'u', function(t) return UP[t.shape] end) and ok
-    for _, c in ipairs(p.room) do ok = want(c, 'd', function(t) return t.shape ~= 'WALL' end) and ok end
-    if not ok then return {stage = 'dig', wait = 'its tiles can\'t be read'} end
-    if open > 0 then return {stage = 'dig', digs = digs, wait = #digs == 0 and 'being dug' or nil} end
-    -- (the table last: nothing is baited before every trap is armed; a full trap is not)
-    local cells, unbuilt, unloaded = {}, 0, 0
+    if #cells > 0 then return {stage = 'walls', cells = cells} end
+    if under_way > 0 then return {stage = 'walls', wait = under_way .. ' wall(s) being built'} end
+    -- (the animal last: nothing is baited before every trap is armed; a full trap is not)
+    local unbuilt, unloaded = 0, 0
     for _, c in ipairs(p.traps) do
         local t = look('trap', c)
         if not t then table.insert(cells, c)
@@ -217,10 +156,11 @@ function todo(read, s, look)
     if #cells > 0 then return {stage = 'traps', cells = cells} end
     if unbuilt > 0 then return {stage = 'traps', wait = unbuilt .. ' trap(s) being built'} end
     if unloaded > 0 then return {stage = 'cages', wait = unloaded .. ' trap(s) without an empty cage'} end
-    local bait = look('bait', p.bait)
-    if not bait then return {stage = 'bait', cells = {p.bait}} end
-    if not bait.built then return {stage = 'bait', wait = 'its table is being set'} end
-    return {stage = 'done'}
+    local chain = look('chain', p.bait)
+    if not chain then return {stage = 'chain', cells = {p.bait}} end
+    if not chain.built then return {stage = 'chain', wait = 'its chain is being set'} end
+    if chain.chained then return {stage = 'done'} end
+    return {stage = 'prey', wait = chain.assigned and 'its animal is being led there' or nil}
 end
 
 -- == The game's side (tests replace these) ==
@@ -264,7 +204,6 @@ function GAME.free_ground(p)
     local d = try(function() return kept('ai-last-seen').edge_distance(p.x, p.y) end)
     return d ~= nil and d >= EDGE and not kept('ai-builder').tile_taken(p.x, p.y, p.z)
 end
-function GAME.keep_off(tiles) U().dig_keep_off('bait', tiles, 'the rock round the bait room') end
 function GAME.dangers(p) return reqscript('ai-cavern-way').dangers_near(p, DANGER_TILES) end
 function GAME.mechanisms() return try(function() return reqscript('ai-gates').free_mechanism_count(30) end) end
 local function free_items(kind)
@@ -276,12 +215,29 @@ local function free_items(kind)
 end
 function GAME.tables() return free_items('TABLE') end
 function GAME.cages() return free_items('CAGE') end
+function GAME.chains() return free_items('CHAIN') end           -- (ropes too)
+local function F() return reqscript('ai-feat-drop') end
+function GAME.animal() return F().find_animal() end
+-- the animal given to the chain, as DFHack's own zone screen does it (plugins/lua/zone.lua: out of its pen, then
+-- building_chainst.assigned); a dwarf leads it there
+function GAME.tether(id, p)
+    local u, b = df.unit.find(id), dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z))
+    if not u or not df.building_chainst:is_instance(b) then return false end
+    F().leave_pens(u)
+    b.assigned = u
+    return true
+end
 function GAME.look(kind, p)
     local b = try(dfhack.buildings.findAtTile, xyz2pos(p.x, p.y, p.z))
     if not b then return nil end
     local ty = try(function() return df.building_type[b:getType()] end)
     local built = try(function() return b:getBuildStage() >= b:getMaxBuildStage() end) == true
-    if kind == 'bait' then return ty == 'Table' and {built = built} or nil end
+    if kind == 'wall' then return ty == 'Construction' and {built = false} or nil end
+    if kind == 'chain' then
+        if ty ~= 'Chain' then return nil end
+        local function id(k) return try(function() local u = b[k]; return u and not dfhack.units.isDead(u) and u.id or nil end) end
+        return {built = built, assigned = id('assigned'), chained = id('chained')}
+    end
     if ty ~= 'Trap' or try(function() return b.trap_type == df.trap_type.CageTrap end) ~= true then return nil end
     local out = {built = built}
     pcall(function()
@@ -300,17 +256,6 @@ function GAME.unit(id)
         return {name = dfhack.df2utf(dfhack.units.getReadableName(u)), pos = {x = u.pos.x, y = u.pos.y, z = u.pos.z},
                 great = dfhack.units.isGreatDanger(u) or dfhack.units.isSemiMegabeast(u)}
     end)
-end
-function GAME.dig(cells, dry)
-    -- (a level at a time: quickfort's cells are of one level)
-    local by = {}
-    for _, c in ipairs(cells) do by[c.z] = by[c.z] or {}; table.insert(by[c.z], c) end
-    for _, l in pairs(by) do
-        local a, rel = l[1], {}
-        for _, c in ipairs(l) do table.insert(rel, {x = c.x - a.x, y = c.y - a.y, text = c.key}) end
-        if not B().qf_try('dig', rel, a.z, a.x, a.y, dry, #rel, false) then return false end
-    end
-    return true
 end
 function GAME.build(text, p, dry)
     return (B().qf_try('build', {{x = 0, y = 0, text = text}}, p.z, p.x, p.y, dry, 1, false))
@@ -382,8 +327,8 @@ function step(dry)
         end
         local p = parts(site)
         if dry then
-            return {ok = true, dry_run = true, stage = 'site', site = site, stair = p.top, traps = p.traps, bait = p.bait,
-                    digs = TRAPS + 3, needs = {mechanisms = TRAPS, cages = TRAPS, tables = 1}}
+            return {ok = true, dry_run = true, stage = 'site', site = site, mouth = p.top, traps = p.traps, bait = p.bait, walls = p.walls,
+                    needs = {mechanisms = TRAPS, cages = TRAPS, chains = 1, animals = 1, stones = #p.walls}}
         end
         d.site, d.refused, d.tick = site, nil, GAME.tick()
         GAME.save(d)
@@ -392,38 +337,29 @@ function step(dry)
     local why = danger_near(p.top)
     if why then return wait('the bait room waits: ' .. why) end
     local job = todo(GAME.read, d.site, GAME.look)
-    local open = job.stage ~= 'dig' and spoilt(GAME.read, d.site)
-    if open then return {ok = false, rejected = true, spoilt = true, error = 'the bait room is not whole any more: ' .. open} end
     if job.stage == 'done' then return {ok = true, stage = 'done', nothing = true} end
     if job.wait then return wait(job.wait, {stage = job.stage}) end
-    if job.stage == 'dig' then
-        -- (the ground may have changed since it was chosen: only untouched rock is dug)
-        if #job.digs == TRAPS + 3 then
-            local bad = site_fault(GAME.read, GAME.forbid, d.site)
-            if bad then
-                if not dry then d.site, d.refused = nil, {why = bad, tick = 0}; GAME.save(d) end
-                return {ok = false, rejected = true, error = 'its place is taken: ' .. bad}
-            end
-        else
-            -- half dug, and marks were taken off again: the same checks for what is left, REDIGS_MAX times
-            local bad = round_fault(GAME.read, p)
-            for _, c in ipairs(job.digs) do
-                local t = GAME.read(c.x, c.y, c.z)
-                bad = bad or (c.z == p.top.z and ground_fault(t)) or (c.z ~= p.top.z and (rock_fault(t) or GAME.forbid(c.x, c.y, c.z))) or nil
-            end
-            if not bad and (d.redigs or 0) >= REDIGS_MAX then bad = 'its dig is taken back each time' end
-            if bad then
-                if not dry then d.site, d.redigs, d.refused = nil, nil, {why = bad, tick = GAME.tick()}; GAME.save(d) end
-                return {ok = false, rejected = true, error = 'the bait room is given up here: ' .. bad}
-            end
-            if not dry then d.redigs = (d.redigs or 0) + 1; GAME.save(d) end
+    if job.stage == 'walls' then
+        -- (the ground may have changed since it was chosen: checked again before the first of it)
+        local bad = #job.cells == #p.walls and site_fault(GAME.read, GAME.forbid, d.site)
+        if bad then
+            if not dry then d.site, d.refused = nil, {why = bad, tick = 0}; GAME.save(d) end
+            return {ok = false, rejected = true, error = 'its place is taken: ' .. bad}
         end
-        if not GAME.dig(job.digs, dry) then return {ok = false, error = 'the game would not take the dig'} end
-        return {ok = true, dry_run = dry or nil, stage = 'dig', tiles = #job.digs, stair = p.top}
+        local n = 0
+        for _, c in ipairs(job.cells) do if GAME.build('CF', c, dry) then n = n + 1 end end
+        if n == 0 then return {ok = false, error = 'the game would not place its walls'} end
+        return {ok = true, dry_run = dry or nil, stage = 'walls', placed = n, left = #job.cells - n, mouth = p.top}
     end
-    if job.stage == 'bait' then
-        if not GAME.build('t', p.bait, dry) then return {ok = false, error = 'the game would not place the table'} end
-        return {ok = true, dry_run = dry or nil, stage = 'bait', bait = p.bait}
+    if job.stage == 'chain' then
+        if not GAME.build('v', p.bait, dry) then return {ok = false, error = 'the game would not place the chain'} end
+        return {ok = true, dry_run = dry or nil, stage = 'chain', bait = p.bait}
+    end
+    if job.stage == 'prey' then
+        local id = try(GAME.animal)
+        if not id then return wait('no animal to spare for it', {stage = 'prey'}) end
+        if not dry and try(GAME.tether, id, p.bait) ~= true then return {ok = false, error = 'the animal could not be given to the chain'} end
+        return {ok = true, dry_run = dry or nil, stage = 'prey', animal = id}
     end
     local free, n = GAME.mechanisms(), 0
     if not free then return wait('the mechanisms could not be counted') end
@@ -441,7 +377,6 @@ function report()
     local d = GAME.load()
     local out = {state = 'none'}
     if type(d.site) ~= 'table' then
-        try(GAME.keep_off, nil)              -- (0.117: the rock of a site given up is anybody's again)
         if d.refused then
             out.state, out.why = 'refused', d.refused.why
             -- (a date not read, or an older save loaded: tried again now)
@@ -450,14 +385,14 @@ function report()
         end
         return out
     end
-    out.mechanisms, out.tables, out.cages = GAME.mechanisms(), GAME.tables(), GAME.cages()    -- (a walk over the items: only with a site)
+    out.mechanisms, out.chains, out.cages = GAME.mechanisms(), GAME.chains(), GAME.cages()    -- (a walk over the items: only with a site)
     local p = parts(d.site)
     local job = todo(GAME.read, d.site, GAME.look)
     out.state = job.stage == 'done' and 'ready' or 'building'
-    try(GAME.keep_off, shell(d.site))
-    local open = job.stage ~= 'dig' and spoilt(GAME.read, d.site)
-    if open then out.state, out.why = 'spoilt', open end
-    out.stage, out.wait, out.stair, out.bait = job.stage, job.wait, p.top, GAME.look('bait', p.bait) ~= nil
+    -- bait: the prey lives and is on its chain
+    out.stage, out.wait, out.mouth, out.prey_at = job.stage, job.wait, p.top, p.bait
+    out.bait = (GAME.look('chain', p.bait) or {}).chained ~= nil
+    if job.stage == 'prey' and not job.wait then out.no_animal = try(GAME.animal) == nil or nil end
     out.traps = {planned = TRAPS, built = 0, loaded = 0, full = 0}
     out.missing = job.stage == 'traps' and job.cells and #job.cells or nil
     -- (the report is where a catch is written down: DF takes the full cage off the trap later)
@@ -508,10 +443,10 @@ function bench(units)
     local p = parts(d.site)
     for _, id in ipairs(units or {}) do
         local u = GAME.unit(id)
-        for _, c in ipairs(u and u.pos and {p.foot, table.unpack(p.room)} or {}) do
+        for _, c in ipairs(u and u.pos and p.room or {}) do
             if u.pos.x == c.x and u.pos.y == c.y and u.pos.z == c.z then table.insert(r.inside, id) end
         end
     end
-    r.near = try(function() return reqscript('ai-beast-stay').approach(units, p.traps[1]) end)          -- (0.118)
+    r.near = try(function() return reqscript('ai-beast-stay').approach(units, p.traps[1], p.bait) end)          -- (0.118)
     return r
 end

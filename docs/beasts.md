@@ -1,6 +1,6 @@
 # Great beasts: which trap answers which
 
-Two forms are built outside the gates, both off by default: the **bait room** (`bait_on`, 0.109) and the **ambush** (`ambush_on`, 0.109). A third, the **Drop** (`drop_on`, 0.106), stands in the cavern way. Played on 26 Dec 2026 (0.117): no beast went into the bait room or the Drop, twice each. See the next section.
+Two forms are built outside the gates, both off by default: the **bait room** (`bait_on`, 0.109; since 0.118 a chained animal behind cage traps) and the **ambush** (`ambush_on`, 0.109). A third, the **Drop** (`drop_on`, 0.106), stands in the cavern way. Played on 26 Dec 2026 (0.117): no beast went into the bait room or the Drop, twice each. See the next section.
 
 Marks: [wiki] the Dwarf Fortress wiki, read on 23 Dec 2026; several of its pages were carried over from older versions. [raws] read from the creature by the script. [untested] never seen by us in 53.17.
 
@@ -14,13 +14,16 @@ Marks: [seen] in the logs; [thought] our reading of it.
 - **Whether the way in could be walked was not logged.** Since 0.118 the bench reads it (`near`: distance, `way`), and DF's station of the beast. A trap never open to the beast makes the run void.
 - **Staged beasts are not DF's own** [seen]: they bear `active_invader`, not `hidden_ambusher` and `invades`, which DF names MARAUDER_ACTIVE and MARAUDER_RESIDENT ("moving in all the way", df-structures). One that comes by itself may press inward more [thought].
 
-**So the baits are wrong, the killing parts are untried.** A dead end with a table, or with an animal nobody can see, is entered by chance only. What a next design needs: a living animal in the beast's sight, and the trap on the tiles it must stand on to reach it.
+**So the baits were wrong, the killing parts are untried.** A dead end with a table, or with an animal nobody can see, is entered by chance only.
 
-- Bait room: a penned animal on open ground, cage traps on all eight tiles round it, in place of stair and table. For beasts that spring traps only.
-- Drop: the animal seen from the cavern through the tunnel, so no shut door between them; the raised drawbridge stays the barrier. To be tried on the bench first: does the beast come for it?
-- Ambush: the same table, the same doubt.
+## The living bait (0.118, built, not played)
 
-None of this is built. All three stay off.
+- **Bait room** (`lua/ai-bait.lua`): an open passage on flat ground, four tiles long, walled with eleven fortifications (seen through, not walked through); cage traps on its first three tiles, a tame animal on a chain at its end. Nothing is dug. No way to the animal misses the first trap. For beasts that spring traps only. It takes three mechanisms, three cages, a rope or chain, eleven stones and an animal to spare.
+- **Drop** (`lua/ai-drop.lua`): the way's door is kept open while the Drop is armed (its flag and timer held by the watcher), so that the animal two tiles from the stair can be seen from the cavern through the tunnel; the raised drawbridge stays the barrier. Let go, the door is shut and locked again. Only a beast in line with the tunnel can see in: a one-wide tunnel shows little to a cavern [thought].
+- **Ambush: not changed, and not to be played.** Its pit lies four levels under the ground, so no animal in it can be seen from above. An open form needs a slab over ground a beast walks in the open: a cliff four levels high beside the mouth, or a fall of one level, and neither is proven. `beast_prey` comes first.
+- **The bench** sets the beast down where the map shows it a free line to the animal, and tells at each look whether it still has one (`sees`, our own reading; DF's own rule of sight is in no source). Never in sight: void. `beast_bait`: a Cyclops or the like, caught in ten days? `beast_prey`: a titan or forgotten beast at the same passage, does it come for the animal in eight days? If it doesn't, neither the Drop nor any slab with living bait is worth more work.
+
+All three stay off.
 
 ## What works on a beast that avoids traps
 
@@ -65,7 +68,7 @@ A stair in open ground 12-24 tiles from a way in, four levels down to a dead end
 
 - The journal's `ambush` lines: `state` going `building`, `ready`, `armed`, `fired`, `resting`.
 - `fired.result` = `killed`, with `cause` (`CAVEIN` expected; without it the bench calls the run void), `fell_ticks` (pull to fall) and `killed_ticks`. `missed`: it fell and the beast lived. `no fall`: the lever did nothing.
-- The run's reason "never went into the pit": the table does not draw it in 53.17. Then the bait has to change, for the bait room too. (The bait room's verdict of 26 Dec: it did not.)
+- The run's reason "never went into the pit": the table does not draw it in 53.17. (The bait room's table did not on 26 Dec: this scene waits for another form, see "The living bait".)
 
 ## One comes up into the fort (0.113)
 

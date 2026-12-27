@@ -35,15 +35,14 @@ local function key(p) return ('%d,%d,%d'):format(p.x, p.y, p.z) end
 -- {["x,y,z"] = {x, y, z}}: the way's tiles and pieces, and the gallery's or the Drop's
 BUDGET = 1.5                   -- (0.113) real seconds of each half: a hall is 147 tiles, and the bench waits ten for an answer; `more`: ask again soon
 WORKS = {refuge = 'refuge', refuge_stores = 'refuge', line = 'line', reserve = 'reserve'}
--- (0.117) outside the gates: the bait room (its traps' cages are the haulers'), and the ambush with its lever (its link the mechanics')
+-- (0.117) outside the gates: the bait room (its traps' cages are the haulers', its animal is led there by a dwarf), and the ambush with its lever (its link the mechanics')
 OUTSIDE = {}
 function OUTSIDE.bait(out, add)
     local A = reqscript('ai-bait')
     local s = A.GAME.load().site
     if s then
         local p = A.parts(s)
-        add(p.top); add(p.foot)
-        for _, c in ipairs(p.room) do add(c) end
+        for _, l in ipairs({p.room, p.walls}) do for _, c in ipairs(l) do add(c) end end
     end
     return out
 end
@@ -232,7 +231,7 @@ end
 -- game fort B never had one to spare: its siege lane took five as they were made, one by one, and the refuge's lever waited 27 days for its
 -- link. The Drop has 35 days, a leak's scene 40. Topped up while fewer lie free, LAID_MAX of a kind in one game.
 SUPPLY = {drop = {TRAPPARTS = 4, at = {support = true, lever = true, link = true}}, ambush = {TRAPPARTS = 4, at = {support = true, lever = true, link = true}},
-          bait = {TRAPPARTS = 5, CAGE = 4, at = {traps = true, cages = true}},
+          bait = {TRAPPARTS = 3, CAGE = 3, CHAIN = 1, at = {walls = true, traps = true, cages = true, chain = true}},
           reserve = {TRAPPARTS = 4, at = {gate = true, link = true, top = true, floor = true, well = true}}}
 -- (0.118) and the door of the cavern way, which the three scenes at it wait for: the ninth game's stone door (order 1632) lay 25 days
 -- with nobody at it and was called off; the way was through on day 22 of the Drop's 35, and the Drop not done in the rest
@@ -273,7 +272,7 @@ function supply(what, T)
         return laid > 0 and laid or nil              -- (no Drop and no gallery before the way is through)
     end
     if not want or not want.at[try(GAME.stage_of, what) or ''] then return nil end
-    for _, kind in ipairs({'TRAPPARTS', 'CAGE'}) do
+    for _, kind in ipairs({'TRAPPARTS', 'CAGE', 'CHAIN'}) do
         local free = want[kind] and try(GAME.free_of, kind)
         for _ = 1, free and want[kind] - free or 0 do
             local n = (LAID[kind] or 0) < LAID_MAX and try(GAME.lay, kind, T) or 0

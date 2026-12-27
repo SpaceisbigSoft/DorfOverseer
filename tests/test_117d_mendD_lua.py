@@ -18,7 +18,6 @@ _keep, _end = list(harness.RESULTS), harness.finish
 harness.finish = lambda: None
 import test_106_drop as DR  # noqa: E402
 import test_109_ambush as AM  # noqa: E402
-import test_109_beast_bait as BA  # noqa: E402
 import test_110_army_size as AR  # noqa: E402
 import test_111_soldiers_life as SL  # noqa: E402
 import test_117_digging_hall as DH  # noqa: E402
@@ -109,23 +108,6 @@ def _():
     W.store.lidded = W.tick - 31 * DAY
     W.env.beat(lua.table_from({}))
     assert W.store.lidded
-
-
-@test("the bait room: a hole through its roof spoils it; the rock of a site given up is let go")
-def _():
-    lua, W = BA.world()
-    lua.execute("local W = ...; W.env.GAME.keep_off = function(t) W.kept = t end", W)
-    for _i in range(3):
-        assert BA.act(lua, W)["ok"]
-        W.work()
-    assert BA.sec(W)["state"] == "ready" and W.kept is not None
-    c = list(W.env.parts(W.store.site).room.values())[2]
-    W.set(c.x, c.y, c.z + 1, "EMPTY")
-    r = BA.sec(W)
-    assert r["state"] == "spoilt" and "hole over it" in r["why"], r
-    W.store.site = None
-    BA.sec(W)
-    assert W.kept is None
 
 
 @test("a hall's tiles put back often enough take no place among the sixty looked at")
