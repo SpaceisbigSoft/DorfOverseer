@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import finish, need_lua, test  # noqa: E402
+from lua_modules_util import hub_src  # noqa: E402
 
 
 def borrow(name: str) -> NS:
@@ -194,7 +195,7 @@ def _():
     from lupa.lua53 import LuaRuntime
     T = borrow("test_114_thrower_guard")
     L = LuaRuntime(unpack_returned_tuples=True)
-    env, W = L.execute(T.ENGINES, (ROOT / "lua" / "ai-siege.lua").read_text(encoding="utf-8"))
+    env, W = L.execute(T.ENGINES, hub_src("ai-siege.lua"))
     env.df.siegeengine_type["Ballista"] = 1
     W.B[5].type = 1
     assert env.engines_use(True, False) == 1 and W.B[5].action == 1

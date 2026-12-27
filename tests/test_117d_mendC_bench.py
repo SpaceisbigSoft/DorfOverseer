@@ -127,7 +127,7 @@ def _():
 
 @test("the night's page: slot A1's first job is not slot A's eleventh; the night's folder alone finds its journals")
 def _():
-    assert morning_night._id({"slot": "A1", "job": 1}) != morning_night._id({"slot": "A", "job": 11}) == "A11"
+    assert morning_night._night_id({"slot": "A1", "job": 1}) != morning_night._night_id({"slot": "A", "job": 11}) == "A11"
     with tempfile.TemporaryDirectory() as tmp:
         logs = Path(tmp) / "logs"
         logs.mkdir()

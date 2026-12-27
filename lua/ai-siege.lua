@@ -281,28 +281,6 @@ function engine_store(b, row)
     end
 end
 
--- (0.114) A bolt thrower is built "not in use": nobody ever loads it. Ours are set to be kept loaded, or with `fire` to fire
--- at enemies; one already set some other way is the player's and stays his. on = false: ours back to not in use.
-USE_KEY = 'ai-overseer/siege-use'
-function engines_use(on, fire)
-    local set = U.site_get(USE_KEY, {}) or {}
-    if not on and next(set) == nil then return 0 end
-    local want, n = on and (fire and 'FireAtWill' or 'KeepLoaded') or 'NotInUse', 0
-    for id in pairs(ai_engine_ids()) do
-        local b, k = df.building.find(id), tostring(id)
-        if b and b:getType() == df.building_type.SiegeEngine and (b.type == df.siegeengine_type.BoltThrower or b.type == df.siegeengine_type.Ballista)      -- (0.118: a ballista too)
-                and b:getBuildStage() >= b:getMaxBuildStage() then
-            local now = df.siegeengine_action[b.action]
-            if set[k] ~= want and now == (set[k] or 'NotInUse') then
-                b.action, set[k], n = df.siegeengine_action[want], want, n + 1
-            end
-        end
-    end
-    if not on then set = {} end
-    if n > 0 or not on then U.site_put(USE_KEY, set) end
-    return n
-end
-
 -- Every siege engine on the map: {id, kind, x, y, z, built, ai, facing, use, loaded, loading}.
 function engines()
     local out = {}
@@ -564,18 +542,6 @@ function archer_post(entrance_id, squad_ids, dry_run)
     end
     return {ok = true, burrow_id = b.id, tiles = #tiles, squads = sent, entrance_id = e.id,
             refused = #refused > 0 and refused or nil}
-end
-
--- (0.110) A new engine named, kept as the AI's and turned (its resting way too) to shoot along {dx, dy}
-ENGINE_WAY = {Up = {0, -1}, Down = {0, 1}, Left = {-1, 0}, Right = {1, 0}}
-function engine_set(b, way, name)
-    pcall(function() b.name = name end)
-    note_engine(b.id)
-    local o = way and (way[1] > 0 and 'East' or way[1] < 0 and 'West' or way[2] > 0 and 'South' or 'North')
-    local v = o and df.siegeengine_orientation[o]
-    local okf = type(v) == 'number' and pcall(function() b.facing = v end)
-    if okf then pcall(function() b.resting_orientation = v end) end
-    return okf or nil
 end
 
 -- A ballista (or catapult) behind an entrance's fortifications, facing out;
@@ -1159,6 +1125,7 @@ end
 
 -- this file's locals the part uses: set once here
 PART_LOCALS = {U = U, is = is, entrances_of = entrances_of}
+PART_LOCALS.engine_ids, PART_LOCALS.note_engine = ai_engine_ids, note_engine       -- (engines_use, engine_set: ai-siege-wild)
 
 PARTS = {'wild', 'invite'}
 -- each part marks the version it came with; started afresh at each load, so
@@ -1197,6 +1164,7 @@ end
 -- field_watch's `invited` and tests of a wild animal, and the bridge's action, without their part
 if PART_MISSING then
     if invited == nil then function invited() return nil end end
+    if engine_set == nil then ENGINE_WAY = {} function engine_set() return nil end end
     if wild_attacking == nil then
         function wild_attacking() return false end
         function grazer() return nil end

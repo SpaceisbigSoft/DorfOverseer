@@ -1,5 +1,5 @@
 -- ai-siege-wild: a wild animal near the dwarves: is it at grips with one, does it only defend
--- itself, is it wildlife at all, where can a squad stand against one that flies.
+-- itself, is it wildlife at all, where can a squad stand against one that flies. And (0.118, for room) engines_use, engine_set.
 --
 -- (0.110) A part of ai-siege (split off when it neared its size limit), not a script of its own:
 -- ai-siege.lua loads it into its own environment; field_watch there asks these.
@@ -70,4 +70,38 @@ function flier_spot(u, pos, cits, groups)
         local p = {x = pos.x, y = pos.y, z = z}
         if stands(p) then return p end
     end
+end
+
+-- (0.114) A bolt thrower is built "not in use": nobody ever loads it. Ours are set to be kept loaded, or with `fire` to fire
+-- at enemies; one already set some other way is the player's and stays his. on = false: ours back to not in use.
+USE_KEY = 'ai-overseer/siege-use'
+function engines_use(on, fire)
+    local set = PART_LOCALS.U.site_get(USE_KEY, {}) or {}
+    if not on and next(set) == nil then return 0 end
+    local want, n = on and (fire and 'FireAtWill' or 'KeepLoaded') or 'NotInUse', 0
+    for id in pairs(PART_LOCALS.engine_ids()) do
+        local b, k = df.building.find(id), tostring(id)
+        if b and b:getType() == df.building_type.SiegeEngine and (b.type == df.siegeengine_type.BoltThrower or b.type == df.siegeengine_type.Ballista)      -- (0.118: a ballista too)
+                and b:getBuildStage() >= b:getMaxBuildStage() then
+            local now = df.siegeengine_action[b.action]
+            if set[k] ~= want and now == (set[k] or 'NotInUse') then
+                b.action, set[k], n = df.siegeengine_action[want], want, n + 1
+            end
+        end
+    end
+    if not on then set = {} end
+    if n > 0 or not on then PART_LOCALS.U.site_put(USE_KEY, set) end
+    return n
+end
+
+-- (0.110) A new engine named, kept as the AI's and turned (its resting way too) to shoot along {dx, dy}
+ENGINE_WAY = {Up = {0, -1}, Down = {0, 1}, Left = {-1, 0}, Right = {1, 0}}
+function engine_set(b, way, name)
+    pcall(function() b.name = name end)
+    PART_LOCALS.note_engine(b.id)
+    local o = way and (way[1] > 0 and 'East' or way[1] < 0 and 'West' or way[2] > 0 and 'South' or 'North')
+    local v = o and df.siegeengine_orientation[o]
+    local okf = type(v) == 'number' and pcall(function() b.facing = v end)
+    if okf then pcall(function() b.resting_orientation = v end) end
+    return okf or nil
 end

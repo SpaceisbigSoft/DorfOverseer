@@ -284,7 +284,7 @@ def _():
 @test("the health feature carries it all")
 def _():
     f = FH.FEATURE
-    assert "minds_pick" in f["classes"] and "minds_pick" in f["words"] and CFG["health_pick_on"] is True
+    assert "minds_pick" in f["classes"] and "minds_pick" in f["themes"] and "minds_pick" not in f["words"] and CFG["health_pick_on"] is True
     ps, ctx = [], SimpleNamespace(memory=Memory(), cfg=CFG, now=1200)
     FH.minds_turn_rule(state(), ctx, ps, [])
     assert any(p.action == {"type": "dig_crew", "mend": 6} for p in ps)

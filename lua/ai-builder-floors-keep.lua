@@ -8,6 +8,16 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-floors-keep'] = '
 
 local compass, floor_stairs, floor_hint, floor_modules = FLOORS_PART_LOCALS.compass, FLOORS_PART_LOCALS.floor_stairs, FLOORS_PART_LOCALS.floor_hint, FLOORS_PART_LOCALS.floor_modules   -- the locals of ai-builder-floors
 
+-- A project whose box keeps a floor's hall and rooms out (FLOOR_OLD_OPEN): one still being
+-- made, or one that is run (or grown) from its box after it is done.
+function floor_box_live(p)
+    if FLOOR_OLD_OPEN == false or type(p) ~= 'table' then return true end
+    if p.kind == 'well' or p.kind == 'were_cells' then return true end
+    if p.phase == 'cancelled' then return false end
+    if p.phase ~= 'done' then return true end
+    return p.kind == 'workshops' and (math.tointeger(p.free_left) or 0) > 0
+end
+
 -- (r3 g2) What a classic level (choose_site) keeps out of while the floors are on: map boxes
 -- {x1, y1, x2, y2, z, why} for check_site's reserved list. For every floor with a hall (or its
 -- hub dug): its hub's 3x3, each run's hall and room rows out to the length it may still grow to

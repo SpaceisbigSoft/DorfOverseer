@@ -131,4 +131,8 @@ class Share(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    from harness import finish, run
+    for case in unittest.defaultTestLoader.loadTestsFromModule(sys.modules["__main__"]):
+        for t in case:
+            run(t._testMethodName, t.debug)          # each as a test of the harness: tests/run_all.py reads its totals line
+    finish()

@@ -264,7 +264,8 @@ def _():
             seen.append(p.name)
             before = s[max(0, m.start() - 1500):m.start()]
             assert "bridge_pull_hold(" in before, f"{p.name}: a pull that doesn't ask"
-        assert p.name == "ai-span-safe.lua" or "setTriggerState(" not in s, p.name
+        # (0.118) ... and the bench's hatch scene, on the cover it built itself: a hatch, a grate or bars, never a bridge
+        assert p.name in ("ai-span-safe.lua", "ai-scenario-hatch.lua") or "setTriggerState(" not in s, p.name
         assert p.name == "ai-util-doors.lua" or not re.search(r"gate_flags\.(raised|raising|lowering)\s*=[^=]", s), p.name
     assert sorted(set(seen)) == ["ai-builder-cistern-status.lua", "ai-gates-watch.lua", "ai-military-duty.lua", "ai-stuck.lua"], seen
 

@@ -26,7 +26,7 @@
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "digest": "sha256:75563b9efe5a926c77f5e888",
    "notes": "sha256:08e7fb1730262d432609c18d",
-   "props": "sha256:48e1ad1d67fb1b628ca39409",
+   "props": "sha256:249e0fbec0c8718f83eb302a",
    "rules": [
     "build",
     "build",
@@ -68,7 +68,7 @@
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "digest": "sha256:75563b9efe5a926c77f5e888",
    "notes": "sha256:b922586496ca9af6af88d8b2",
-   "props": "sha256:e52b90a69ca90441b67fd681",
+   "props": "sha256:9d467a700699df539083ab0b",
    "rules": [
     "well",
     "build",

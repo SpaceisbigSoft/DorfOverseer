@@ -184,7 +184,7 @@
  "enxah-0.104.52-y73-winter.json:Deep mine": [
   {
    "notes": "sha256:a0243a8830e84b38581c52db",
-   "props": "sha256:7686a57df93bceeaa6c51abd",
+   "props": "sha256:8d04fb270e70a07f2c0c5304",
    "rules": [
     "build",
     "stress_danger",
@@ -226,7 +226,7 @@
   },
   {
    "notes": "sha256:7ec066cffbe7a6f771c54779",
-   "props": "sha256:401e90765ce194cb91a7a213",
+   "props": "sha256:f900a247f238642c8e1b7ee9",
    "rules": [
     "build",
     "stress_danger",
@@ -267,7 +267,7 @@
   },
   {
    "notes": "sha256:7ec066cffbe7a6f771c54779",
-   "props": "sha256:740cb90030adaee926a5dab4",
+   "props": "sha256:05caf5a2e198bdd18db170cb",
    "rules": [
     "well",
     "build",
@@ -444,7 +444,7 @@
  "enxah-0.104.52-y73-winter.json:Hermit hold": [
   {
    "notes": "sha256:0a120296c57bfdfaa0f9d220",
-   "props": "sha256:9c2efc22f7eeda0bac5eb8b5",
+   "props": "sha256:1a6bab00b7ed393c339ca3d5",
    "rules": [
     "build",
     "stress_danger",
@@ -484,7 +484,7 @@
   },
   {
    "notes": "sha256:a4bcfd10ce0645855b80a293",
-   "props": "sha256:ba387e5d352af61c8d97d2db",
+   "props": "sha256:dd114d7faecd08772d837e21",
    "rules": [
     "build",
     "stress_danger",
@@ -523,7 +523,7 @@
   },
   {
    "notes": "sha256:a4bcfd10ce0645855b80a293",
-   "props": "sha256:19f54213312b5aed60017480",
+   "props": "sha256:6b325ffc78376cd8f547dab3",
    "rules": [
     "well",
     "build",
@@ -828,7 +828,7 @@
  "enxah-0.104.52-y73-winter.json:War-hold": [
   {
    "notes": "sha256:bcd12b3711afaff9dcddf3e9",
-   "props": "sha256:34daea88b5a3675070c8a410",
+   "props": "sha256:e6d65e06788b1df5f0e36cf0",
    "rules": [
     "build",
     "stress_danger",
@@ -867,7 +867,7 @@
   },
   {
    "notes": "sha256:344a7d2d3657bc7d2ee0e5ae",
-   "props": "sha256:953fa3c69c6a0145409ad8e5",
+   "props": "sha256:44a75f607c9b36869be4390a",
    "rules": [
     "build",
     "stress_danger",
@@ -905,7 +905,7 @@
   },
   {
    "notes": "sha256:344a7d2d3657bc7d2ee0e5ae",
-   "props": "sha256:ff11375abea29814ca25ebef",
+   "props": "sha256:b1fedf27a7790858a52e2930",
    "rules": [
     "well",
     "build",

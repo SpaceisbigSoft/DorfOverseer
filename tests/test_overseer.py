@@ -845,7 +845,8 @@ def _():
                            {"action": {"type": "finish_project", "project_id": 29}, "reason": "storage level #29 is fully built"}])
     news = overseer.camera_feed(m)["news"]
     assert news[0] == "dig a new hospital level: no hospital for 39 dwarves", news
-    assert not any("old icons" in n for n in news) and len(news) == 3, news
+    # (0.118) finish_project is routine: its caption said the same thing twice
+    assert not any("old icons" in n or "fully built" in n for n in news) and len(news) == 2, news
     overseer._CAMERA_LEVELS.clear()
 
 

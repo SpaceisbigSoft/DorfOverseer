@@ -6,7 +6,7 @@
 if not WELL_SAFETY_LOCALS then qerror('ai-well-safety-rescue is a part of ai-well-safety; run ai-well-safety') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-well-safety-rescue'] = '0.110.0'   -- bumped with BRIDGE_VERSION
 
-local DIR4, DIR8, NATURAL, log, cheb, watched, feet = WELL_SAFETY_LOCALS.DIR4, WELL_SAFETY_LOCALS.DIR8, WELL_SAFETY_LOCALS.NATURAL, WELL_SAFETY_LOCALS.log, WELL_SAFETY_LOCALS.cheb, WELL_SAFETY_LOCALS.watched, WELL_SAFETY_LOCALS.feet   -- the hub's locals
+local DIR4, DIR8, NATURAL, log, cheb, watched, feet, rescue_top = WELL_SAFETY_LOCALS.DIR4, WELL_SAFETY_LOCALS.DIR8, WELL_SAFETY_LOCALS.NATURAL, WELL_SAFETY_LOCALS.log, WELL_SAFETY_LOCALS.cheb, WELL_SAFETY_LOCALS.watched, WELL_SAFETY_LOCALS.feet, WELL_SAFETY_LOCALS.rescue_top   -- the hub's locals
 
 -- (0.113) Who is about, one reading for every lock, wall and floor over a cavern: citizens, residents and the insane (`guest`:
 -- the last two). `yields`: he keeps no way open or shut. The fort's own citizens come first, so that is
@@ -292,4 +292,32 @@ function rescue(x, y, z, pid, dry_run)
     log('rescue', ('cavern well %d: a stair dug out from its stairs down to a dwarf stranded at x%d y%d z%d (%d tiles)')
         :format(p.id, x, y, z, #plan.cells), {project_id = p.id})
     return out
+end
+
+-- One step of closing the rescue stair: {stage, x, y, z} or nil.
+function rescue_close(p, cits, dry_run)
+    local due, b = rescue_close_due(p, cits)
+    if not due then return nil end
+    local top = rescue_top(p)
+    if due == 'lock' then
+        if dry_run then return {stage = 'lock', x = top.x, y = top.y, z = top.z} end
+        if lock(b) then
+            log('rescue', ('cavern well %d: its rescue stair\'s hatch locked (nobody below)'):format(p.id), {project_id = p.id})
+            return {stage = 'locked', x = top.x, y = top.y, z = top.z}
+        end
+        return {stage = 'refused', error = 'the rescue stair\'s hatch would not lock'}
+    end
+    if dry_run then return {stage = 'hatch', x = top.x, y = top.y, z = top.z} end
+    local B = builder()
+    local ok, st = pcall(B.quickfort_apply, 'build', {{x = 0, y = 0, text = 'H'}}, top.z, top.x, top.y)
+    local fails = type(p.rescue.hatch) == 'table' and tonumber(p.rescue.hatch.fails) or 0
+    if not ok or B.stat(st, 'build_designated') ~= 1 then
+        p.rescue.hatch = {x = top.x, y = top.y, z = top.z, fails = fails + 1, tried = now_tick()}
+        return {stage = 'refused', error = ('the game would not place a hatch over the rescue stair at x%d y%d')
+            :format(top.x, top.y)}
+    end
+    p.rescue.hatch = {x = top.x, y = top.y, z = top.z}
+    log('rescue', ('cavern well %d: a hatch over its rescue stair (x%d y%d z%d), locked once built')
+        :format(p.id, top.x, top.y, top.z), {project_id = p.id})
+    return {stage = 'placed', x = top.x, y = top.y, z = top.z}
 end
