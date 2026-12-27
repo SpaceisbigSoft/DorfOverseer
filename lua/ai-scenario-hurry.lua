@@ -158,6 +158,9 @@ function GAME.carve(p, material)
     return true
 end
 function GAME.unsuspend(j) j.flags.suspend = false end
+-- (0.118d) buildingplan's own, its parts not found yet: suspended till they are. Let go without them a builder comes, finds none and DF
+-- takes the building away: the cavern way's door went so eleven times on 27 Dec, back to the end of the queue for a door each time
+function GAME.planned(j) return reqscript('ai-builder').is_planned(dfhack.job.getHolder(j)) == true end
 function GAME.built(p)
     local b = dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z))
     return b == nil or b:getBuildStage() >= b:getMaxBuildStage()
@@ -238,10 +241,15 @@ SUPPLY = {drop = {TRAPPARTS = 4, at = {support = true, lever = true, link = true
 WAY_DOOR = {way = true, choke = true, drop = true}
 LAID_MAX = 40
 LAID = LAID or {}
+-- (0.118d) and once the way is through too: on 27 Dec a well's gallery took the free one, the laid one opened the way, and none was left for
+-- the way's own doorway. One that is placed and waits: laid whatever lies free (buildingplan can't find that one, or others are before it)
 function GAME.lacks_door()
     local r = reqscript('ai-cavern-way').report()
-    return r.state == 'breach' and r.doors_free == 0
+    if r.state == 'door_building' then return reqscript('ai-builder').is_planned(df.building.find(r.door_id)) == true end
+    return (r.state == 'breach' or r.state == 'breaching' or r.state == 'door') and r.doors_free == 0
 end
+-- buildingplan gives out what was just laid now, not at its next turn (599 ticks)
+function GAME.give_out() require('plugins.buildingplan').doCycle() end
 function GAME.stage_of(what)
     if what == 'reserve' then return reqscript('ai-lake-cistern').load_state().stage end
     return reqscript('ai-' .. what).report().stage
@@ -269,6 +277,7 @@ function supply(what, T)
     if WAY_DOOR[what] and try(GAME.lacks_door) == true and (LAID.DOOR or 0) < LAID_MAX then
         laid = try(GAME.lay, 'DOOR', T) or 0
         LAID.DOOR = (LAID.DOOR or 0) + laid
+        if laid > 0 then try(GAME.give_out) end
         return laid > 0 and laid or nil              -- (no Drop and no gallery before the way is through)
     end
     if not want or not want.at[try(GAME.stage_of, what) or ''] then return nil end
@@ -327,7 +336,8 @@ function works(a, dry, T)
     for _, r in ipairs(jobs) do
         if os.clock() > till then out.more = true break end
         local k = key(r.at)
-        if r.kind == 'ConstructBuilding' then
+        if r.kind == 'ConstructBuilding' and try(GAME.planned, r.job) then out.left = out.left + 1
+        elseif r.kind == 'ConstructBuilding' then
             GAME.unsuspend(r.job)
             GAME.run('build-now', r.at)
             if try(GAME.built, r.at) then out.built = out.built + 1 else out.left = out.left + 1 end
