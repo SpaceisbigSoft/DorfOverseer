@@ -32,17 +32,22 @@ def holds(s: dict) -> bool:
     return bool(c and c.get("hatch") is True and c.get("barrier") is True)
 
 
-def _spare(proposals: list, q: dict, x: dict, take: bool = False) -> bool:
+def _other_danger(s: dict, x: dict) -> bool:
+    return any(isinstance(t, dict) and t.get("can_reach_dwarves") and t.get("id") != x.get("id") for t in _l(_d(s.get("others_on_map")).get("threats")))
+
+
+def _spare(s: dict, proposals: list, q: dict, x: dict, take: bool = False) -> bool:
     """(0.118g) Whether nothing but the same beast (or standing back from it) is asked of this squad in this cycle. take: those
     asks go. The ninth game: the squad posted here got a kill order on the beast a day later, came up, and nobody was
-    there when it stood before the openings; in the other run all six were called to the barracks first."""
+    there when it stood before the openings; in the other run all six were called to the barracks first.
+    (0.118o) A call to the shelter's choke is for every danger: with another that can reach the dwarves it stands."""
     from actuator_claims import ordered_squads
     mine, i = [], q["id"]
     for p in proposals:
         if i not in ordered_squads(p.action):
             continue
         a, kill = p.action, p.action.get("kill")
-        if not (a.get("type") == "shelter_squads" or a.get("type") == "squad_orders" and (a.get("clear") is True or kill and set(_l(kill)) <= {x.get("id")})):
+        if not (a.get("type") == "shelter_squads" and not _other_danger(s, x) or a.get("type") == "squad_orders" and (a.get("clear") is True or kill and set(_l(kill)) <= {x.get("id")})):
             return False
         mine.append(p)
     for p in mine if take else ():
@@ -64,10 +69,9 @@ def _kept_from(s: dict, q: dict, x: dict, proposals: list, cfg: dict) -> str:
         return "under an order not the AI's"
     if q.get("ai_orders") and not q.get("sheltering") and not (q.get("kill_ids") and set(_l(q["kill_ids"])) <= {x.get("id")}):
         return "on another order of the AI's"
-    if q.get("ai_orders") and any(isinstance(t, dict) and t.get("can_reach_dwarves") and t.get("id") != x.get("id")
-                                  for t in _l(_d(s.get("others_on_map")).get("threats"))):
+    if q.get("ai_orders") and _other_danger(s, x):
         return "kept for another danger that can reach the dwarves"
-    return "" if _spare(proposals, q, x) else "sent elsewhere in this cycle"
+    return "" if _spare(s, proposals, q, x) else "sent elsewhere in this cycle"
 
 
 def choke(s: dict, ctx, proposals: list, notes: list) -> None:
@@ -103,7 +107,7 @@ def choke(s: dict, ctx, proposals: list, notes: list) -> None:
             return
         elif there or free:
             for q in there or free[:1]:
-                _spare(proposals, q, x, take=True)
+                _spare(s, proposals, q, x, take=True)
             if not there:
                 q = free[0]
                 proposals.append(Proposal("caverns_choke_post", {"type": "squad_station", "squad_id": q["id"], **at,

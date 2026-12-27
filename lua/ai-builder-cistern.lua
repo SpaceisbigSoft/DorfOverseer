@@ -883,8 +883,8 @@ function cistern_plan_valid(p)
     end
     local c, z = p.cistern, p.cistern.z
     local zi = tonumber(p.intake_z) or z
-    -- (0.118) a small pool lower than it was planned at, or no longer asked for
-    if p.source == 'surface pool' and (tonumber(p.extent) or math.huge) < CISTERN_MIN_SURFACE_WATER
+    -- (0.118) a small pool lower than it was planned at, or no longer asked for; (0.118o) or a large one grown small since
+    if p.source == 'surface pool' and water_extent(p.water.x, p.water.y, zi, CISTERN_MIN_SURFACE_WATER) < CISTERN_MIN_SURFACE_WATER
             and not cistern_pool_fills(p.water.x, p.water.y, zi, (c.x2 - c.x1 + 1) * (c.y2 - c.y1 + 1), #p.tunnel_path, zi - z) then
         return false, 'its pool no longer holds enough to fill it'
     end
