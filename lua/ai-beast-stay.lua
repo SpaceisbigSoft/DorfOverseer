@@ -177,9 +177,30 @@ local function read(u)
     return s
 end
 
--- (0.118) where these units stand to a trap: {{id, d, dz, way}}. at: a tile inside it; way: is that tile on the unit's own walking
+-- (0.118 prey) may a look go from a to b, both on one level? The tiles between them: no wall, no shut door (doors: as if open).
+-- true, false; nil: not on one level, or not read. Our own reading of the map: DF's own sight is in no source
+function sees(a, b, doors)
+    if a.z ~= b.z then return nil end
+    local n = math.max(math.abs(b.x - a.x), math.abs(b.y - a.y))
+    for i = 1, n - 1 do
+        local x, y = math.floor(a.x + (b.x - a.x) * i / n + 0.5), math.floor(a.y + (b.y - a.y) * i / n + 0.5)
+        local tt = try(dfhack.maps.getTileType, x, y, a.z)
+        if not tt then return nil end
+        if df.tiletype_shape[df.tiletype.attrs[tt].shape] == 'WALL' then return false end       -- (a fortification is seen through)
+        if not doors then
+            local shut = try(function()
+                local d = dfhack.buildings.findAtTile(xyz2pos(x, y, a.z))
+                return d and d:getType() == df.building_type.Door and d.door_flags.closed
+            end)
+            if shut then return false end
+        end
+    end
+    return true
+end
+
+-- (0.118) where these units stand to a trap: {{id, d, dz, way, p, sees}}. p: tiles to the prey, sees: is it in its sight. at: a tile inside it; way: is that tile on the unit's own walking
 -- ground (true, false; nil: not read). Only a reading: a door it could break counts as shut
-function approach(units, at)
+function approach(units, at, prey)
     local function g(p) return dfhack.maps.getWalkableGroup(xyz2pos(p.x, p.y, p.z)) end
     local out, there = {}, try(g, at)
     for _, id in ipairs(units or {}) do
@@ -188,6 +209,10 @@ function approach(units, at)
             local here = try(g, u.pos)
             local row = {id = id, d = math.max(math.abs(u.pos.x - at.x), math.abs(u.pos.y - at.y)), dz = u.pos.z - at.z}
             if there and here and here > 0 then row.way = here == there end
+            if prey then
+                row.p = math.max(math.abs(u.pos.x - prey.x), math.abs(u.pos.y - prey.y), math.abs(u.pos.z - prey.z))
+                row.sees = try(sees, u.pos, prey)
+            end
             table.insert(out, row)
         end
     end

@@ -440,6 +440,7 @@ function GAME.lock_door(id, locked)
     local b = df.building.find(id)
     if b then return U().lock_door(b, locked, 'lure') end      -- 'lure': the one opener the seal lets through
 end
+function GAME.hold_door(id, open) return reqscript('ai-feat-drop').hold_door(id, open) end
 function GAME.door_locked(id) return try(function() return df.building.find(id).door_flags.forbidden end) end
 function GAME.set_gate(open, why) return CW().set_gate(open, why, false) end
 
@@ -899,7 +900,7 @@ function arm(dry)
     if not b then GAME.save(d); return wait('no bait could be set') end
     d.armed = {tick = t, renewed = t, beast = f.beast.id, name = f.beast.name, bait = b,
                support = f.b.support_id, lever = f.b.lever_id, door = st.door and st.door.id or nil}
-    if d.armed.door then try(GAME.lock_door, d.armed.door, false) end
+    if d.armed.door then try(GAME.lock_door, d.armed.door, false); try(GAME.hold_door, d.armed.door, true) end
     log(d, 'armed', {beast = f.beast.id, bait = b.kind})
     GAME.save(d)
     GAME.say(('the Drop is armed for %s'):format(tostring(f.beast.name)))
@@ -919,7 +920,7 @@ end
 local function stand_down(d, why, rest)
     local a = d.armed
     d.armed = nil
-    if a.door then try(GAME.lock_door, a.door, true); d.door_held = true end
+    if a.door then try(GAME.hold_door, a.door, false); try(GAME.lock_door, a.door, true); d.door_held = true end
     if type(a.bait) == 'table' and a.bait.id then try(GAME.return_animal, a.bait) end
     if rest then d.rest_until = GAME.tick() + rest end
     log(d, 'disarmed: ' .. why)
@@ -976,7 +977,7 @@ local function fired_look(d, t)
         a.result = 'missed'
         d.misses = (d.misses or 0) + 1
     end
-    if a.door then try(GAME.lock_door, a.door, true); d.door_held = true end
+    if a.door then try(GAME.hold_door, a.door, false); try(GAME.lock_door, a.door, true); d.door_held = true end
     if type(a.bait) == 'table' and a.bait.id then try(GAME.return_animal, a.bait) end
     log(d, 'fall: ' .. a.result, {fell = a.fell, killed = a.killed, pulls = a.pulls, beast = a.beast})
     GAME.say(('the Drop on %s: %s'):format(tostring(a.name), a.result), a.result ~= 'killed')
@@ -1053,6 +1054,7 @@ function beat(S)
             GAME.save(d)
             return FAR_BEAT
         end
+        if a.door then try(GAME.hold_door, a.door, true) end         -- (0.118: the prey in sight; let go, it shuts by itself)
         return (w.near or not w.ok) and NEAR_BEAT or FAR_BEAT
     end
     if d.hatch then

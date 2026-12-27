@@ -122,8 +122,8 @@ def _():
         s.W.free.TRAPPARTS = 0                      # (the siege lane takes each as it is made)
         s.do("ambush")
     assert s.W.laid.TRAPPARTS == 40
-    s = rig("bait", "cages", TRAPPARTS=5)
-    assert s.do("bait").laid == 4 and s.W.laid.CAGE == 4
+    s = rig("bait", "cages", TRAPPARTS=3, CHAIN=0)
+    assert s.do("bait").laid == 4 and s.W.laid.CAGE == 3 and s.W.laid.CHAIN == 1
     s = rig("ambush", "pit")
     assert s.do("ambush").laid is None
 

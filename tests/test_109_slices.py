@@ -231,9 +231,9 @@ reader.read = function(x, y, z)
 def _():
     for kind in ("bait", "ambush"):
         for spare in ("x > 115", "false"):
-            code = WET.replace("%s", spare)
+            code = (WET if kind == "ambush" else WET.replace("z < 100 and z > 90", "z == 100").replace("shape = 'WALL', material = 'STONE'", "shape = 'FLOOR', outside = true, material = 'SOIL'")).replace("%s", spare)
             same(ask(pit(kind, code)[1]), ask(pit(kind, code, 0.01)[1]), (kind, spare))
-        W, go = pit(kind, WET.replace("%s", "false"), 0.01)
+        W, go = pit(kind, code, 0.01)
         assert back(go(False))["searching"] and not back(W.store)
         r, _n = ask(lambda: go(False))
         assert r["ok"] is False and back(W.store)["refused"]["why"], r

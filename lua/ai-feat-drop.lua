@@ -79,6 +79,26 @@ function set_animal(id, p, zone_name, build)
     if not old or old.id ~= zone.id then pen(u, zone) end
     return {id = id, from = back, pen = old and old.id ~= zone.id and old.id or nil}
 end
+-- (0.118) out of whatever pen it has: a chained one left in a pen is led back and forth (DFHack zone.cpp)
+function leave_pens(u)
+    for _ = 1, 5 do local z = pen_of(u); if not z then return end; unpen(u, z) end
+end
+-- (0.118 prey) the way's door kept open while the Drop is armed, so that the animal behind it is in sight from the
+-- cavern. DF opens a door for who walks through and shuts it when its timer is out (building_doorst close_timer,
+-- flag closed): both are held here at every look of the watcher. Let go: shut again at once, unless someone stands in it
+DOOR_TICKS = 100
+function hold_door(id, open)
+    local b = df.building.find(id)
+    if open then
+        if b.door_flags.forbidden then return false end
+        b.door_flags.closed, b.close_timer = false, DOOR_TICKS
+        return true
+    end
+    b.close_timer = 0
+    if #dfhack.units.getUnitsInBox(b.x1, b.y1, b.z, b.x1, b.y1, b.z) > 0 then return false end
+    b.door_flags.closed = true
+    return true
+end
 function return_animal(b)
     local u = df.unit.find(b.id)
     if not u or dfhack.units.isDead(u) then return false end
@@ -103,7 +123,8 @@ function bench(units)
             local u = df.unit.find(id)
             if u and at[u.pos.x .. ',' .. u.pos.y .. ',' .. u.pos.z] then table.insert(r.inside, id) end
         end
-        r.near = try(function() return reqscript('ai-beast-stay').approach(units, D().parts(d.site).kill[1]) end)      -- (0.118)
+        r.near = try(function() return reqscript('ai-beast-stay').approach(units, D().parts(d.site).kill[1], D().parts(d.site).bait) end)      -- (0.118)
+        if d.armed and d.armed.door then r.door_shut = try(function() return df.building.find(d.armed.door).door_flags.closed end) end
         r.bait_id = d.armed and type(d.armed.bait) == 'table' and d.armed.bait.id or nil
     end
     return r

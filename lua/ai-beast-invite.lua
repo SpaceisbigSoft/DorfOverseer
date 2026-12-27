@@ -68,8 +68,11 @@ local function group(x, y, z)
 end
 
 -- where it goes: 8-20 tiles from the way's far end, on its walk area, a tile
--- the spawner can stand a unit on; the nearest such ring first
-function spot(standable)
+-- the spawner can stand a unit on; the nearest such ring first. near (0.118, the bench): 'drop', one with the
+-- Drop's bait in its sight before any other
+function spot(standable, near)
+    local want = near and try(function() return reqscript('ai-scenario-prey').in_sight(near) end)
+    local first
     local d = U.site_get(WAY_KEY, {})
     local plan = type(d) == 'table' and d.plan or nil
     local out = type(plan) == 'table' and plan.out or nil
@@ -84,12 +87,15 @@ function spot(standable)
                 for _, p in ipairs({{out.x + dx, out.y + dy}, {out.x + dy, out.y + dx}}) do
                     local x, y = p[1], p[2]
                     if standable(x, y, out.z, false) and group(x, y, out.z) == g then
-                        return {x = x, y = y, z = out.z}, nil, out
+                        local at = {x = x, y = y, z = out.z}
+                        if not want or want(at) then return at, nil, out end
+                        first = first or at
                     end
                 end
             end
         end
     end
+    if first then return first, nil, out end
     return nil, ('no standable cavern tile %d-%d tiles from the way\'s far end (x%d y%d z%d)'):format(
         NEAR_MIN, NEAR_MAX, out.x, out.y, out.z)
 end

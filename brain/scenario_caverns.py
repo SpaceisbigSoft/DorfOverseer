@@ -6,7 +6,8 @@
     beast_choke  the way built, then the gallery beside it (its switch on for this copy alone), then a forgotten beast.
                  Pass: it dies with the squad at the openings; a beast that breathes or webs is void (nobody is let down)
     beast_drop   the way built, then the Drop over its tunnel (its switch on for this copy alone), then a
-                 forgotten beast beyond the door. Pass: that beast killed by the FALL, by the Drop's own record
+                 forgotten beast beyond the door, in sight of the Drop's animal if a tile is (0.118: the door is kept
+                 open while it is armed; a beast that never had the animal in sight: void). Pass: that beast killed by the FALL, by the Drop's own record
 
 (0.111) `hurry`: the works the AI has ordered there are finished at once by the copy's own DFHack tools
 (lua/ai-scenario-hurry.lua), and a great beast already below is taken off first: each scene stands in some
@@ -39,7 +40,7 @@ SCENARIOS: dict[str, dict] = {
     "beast_drop": {
         "about": "the AI builds the Drop over its cavern way, then a forgotten beast beyond the door: killed by the falling "
                  "slab within 14 days, nobody lost",
-        "stage": ("beast_cavern", {}), "when": {"ready": "drop", "days": 35, "hurry": "drop"}, "days": 14,
+        "stage": ("beast_cavern", {"near": "drop"}), "when": {"ready": "drop", "days": 35, "hurry": "drop"}, "days": 14,
         "config": {"caverns_lids_on": False, "drop_on": True, "drop_min_citizens": 7, "caverns_choke_on": False},
         "rule": {"kind": "dropfall", "deaths_max": 0}},
     "beast_choke": {

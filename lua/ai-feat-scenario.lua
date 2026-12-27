@@ -648,7 +648,7 @@ local function beast_cavern(a, dry)
     end
     if not race then return reject('no such FORGOTTEN_BEAST in this world\'s raws') end
     local pos, why
-    if a.inside then pos, why = inside_spot() else pos, why = BI.spot(reqscript('ai-spawn').standable) end
+    if a.inside then pos, why = inside_spot() else pos, why = BI.spot(reqscript('ai-spawn').standable, a.near) end
     if not pos then return reject(why) end
     if not a.inside and not (ig and ig > 0) then return reject('the fort\'s own walk area could not be read: whether the beast can get in would never be known') end
     local names = {}
@@ -706,7 +706,7 @@ local function race_facts(id)
 end
 
 -- (0.109) Near an opening: NEAR_MIN..NEAR_MAX tiles from a way in that stands open (near =
--- 'gate'), or from the stair of the bait room or the ambush (near = 'bait', 'ambush'), on open ground, the far end first, and
+-- 'gate'), or from the mouth of the bait room or the ambush, on open ground, the far end first, and
 -- on that opening's own walk area: it can walk in from where it stands.
 NEAR_MIN, NEAR_MAX = 15, 25
 local function near_spot(what)
@@ -714,7 +714,10 @@ local function near_spot(what)
     if what == 'bait' or what == 'ambush' then
         local b = (what == 'bait' and bait_facts or ambush_facts)({})
         if not b or b.state ~= 'ready' then return nil, 'the ' .. (what == 'bait' and 'bait room' or what) .. ' is not ready' .. (b and b.stage and ' (' .. b.stage .. ')' or '') end
-        aims, g = {b.stair}, group(b.stair)
+        aims = {b.mouth or b.stair}
+        g = group(aims[1])
+        local p = b.prey_at and reqscript('ai-scenario-prey').spot(b, g)      -- (0.118: in sight of the prey)
+        if p then return p end
     else
         g = interior_group()
         local G = gates()
@@ -765,11 +768,11 @@ local function beast_surface(a, dry)
         return reject('beast_surface: near is gate, bait or ambush')
     end
     local race, facts, found
-    for _, id in ipairs(a.race and {a.race} or a.near == 'ambush' and untrappable() or SURFACE_RACES) do
+    for _, id in ipairs(a.race and {a.race} or (a.near == 'ambush' or a.avoids) and untrappable() or SURFACE_RACES) do
         if creature(id) then
             found, facts = true, race_facts(id)
-            -- (the bait room is for one that breaks furniture and springs traps: any other is no test of it)
-            if (a.near ~= 'bait' or facts.avoids == false) and ((a.near ~= 'bait' and a.near ~= 'ambush') or (facts.breaks or 0) >= 2) then
+            -- (the bait room is for one that springs traps; `avoids`: one that doesn't)
+            if (a.near ~= 'bait' or facts.avoids == (a.avoids == true)) and (a.near ~= 'ambush' or (facts.breaks or 0) >= 2) then
                 race = id
                 break
             end
@@ -778,7 +781,7 @@ local function beast_surface(a, dry)
     if not found then return reject('no such creature in this world\'s raws') end
     if not race then
         return reject(a.near == 'ambush' and 'none of these breaks furniture by the raws: no test of the ambush'
-            or 'none of these breaks furniture and springs traps by the raws: no test of the bait room')
+            or 'none of these is of the kind asked for by the raws: no test of the bait room')
     end
     local pos, why
     if a.near then pos, why = near_spot(a.near) else pos, why = surface_spot() end

@@ -553,7 +553,7 @@ function act_slaughter_one(a)
                 return false
             end
             if not reach(u) then return false end
-            if dfhack.units.isPet(u) or dfhack.units.isWar(u) or dfhack.units.isHunter(u) then return false end
+            if dfhack.units.isPet(u) or dfhack.units.isWar(u) or dfhack.units.isHunter(u) or u.flags1.chained then return false end
             if u.flags1.caged then return false end
             if a.starving == true then      -- (as for a mood: one named is the player's; the AI's own old marks are none)
                 local nick = u.name.nickname or ''

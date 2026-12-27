@@ -48,7 +48,7 @@ class FakeSlot:
             self.s.update({"smoke": {"errors": 2}, "calm": {"alarm_alone": 3}, "mood": {"mood_mad": True},
                            "stranded": {"in": 99}, "goblins": {"gone": 99}, "ambush": {"gone": 99},
                            "beast_cavern": {"sealed": False, "gone": 99}, "beast_surface": {"gone": 99},
-                           "beast_gate": {"gone": 99}, "beast_inside": {"gone": 99}, "beast_bait": {"lured": None}, "beast_ambush": {"lured": None},
+                           "beast_gate": {"gone": 99}, "beast_inside": {"gone": 99}, "beast_bait": {"lured": None}, "beast_prey": {"lured": None}, "beast_ambush": {"lured": None},
                            "grow": {"die": [(50, 20)], "cause": "THIRST"}, "thirst": {"drink_back": 99}, "berserk": {"gone": 99},
                            "raid20": {"drink_end": 1}, "walking_dead": {"gone": 99}, "caravan": {"deal": None}, "two": {"gone": 99},
                            "ruler_off": {"opened": 1, "sent": 1, "acts": True}, "ruler_scripted": {"sent": 0}, "ruler_frozen": {"sent": 0},
@@ -59,7 +59,7 @@ class FakeSlot:
                            "mood": {"place": False}, "grow": {"stock_read": False}, "berserk": {"mad": False},
                            "caravan": {"comes": None}, "two": {"second": False}, "ruler_off": {"mode": "live"}, "ruler_scripted": {"result": None}, "ruler_frozen": {"result": None},
                            "ruler_hang": {"hangs": 0}, "ruler_dry": {"spent": 0}, "ruler_live": {"tokens": 0},
-                           "beast_bait": {"room": None}, "beast_ambush": {"room": None}, "siege": {}}.get(
+                           "beast_bait": {"room": None}, "beast_prey": {"room": None}, "beast_ambush": {"room": None}, "siege": {}}.get(
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
         if scenario_scenes.grouped(name):        # (0.111)
             self.s.update(scenario_scenes.fake_script(name, play))
@@ -300,7 +300,8 @@ class FakeSlot:
                 "caravan": {"state": "AtDepot" if here else "None",
                             "depot_goods": 12 if here and self.past("goods") else 0},
                 "bait": {"state": "ready" if self.s["room"] is not None and self.past_start(self.s["room"]) else "building",
-                         "stage": "traps", "bait": True, "traps": {"planned": 4, "loaded": 4 - lured}, "inside": [],
+                         "stage": "traps", "bait": True, "traps": {"planned": 3, "loaded": 3 - lured},
+                         "inside": self.staged if self.kind == "drawn" and self.past("lured") else [],
                          "caught": [{"id": i} for i in self.staged] if lured else []},
                 "ambush": {"state": "ready" if self.s["room"] is not None and self.past_start(self.s["room"]) else "building",
                            "stage": "slab", "inside": [], "killed": [{"id": i, "cause": "CAVEIN"} for i in self.staged] if fell else [],

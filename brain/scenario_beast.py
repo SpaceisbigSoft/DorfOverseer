@@ -4,14 +4,16 @@
                 down as far off as fits (23 Dec: 125-130 tiles from the nearest dwarf, 30 from the
                 map's edge): it asks whether a beast is seen in time, this whether the gate shuts in time
     beast_bait  the bait room built by the AI itself (its switch on for this copy alone), then the
-                same beast 15-25 tiles from the room's stair: does it go for the table, and is it caught
+                same beast 9-14 tiles from its chained animal, which it can see: does it come, and is it caught
+    beast_prey  (0.118) the same room, but a beast no trap takes: does it come for the animal? What the Drop and any
+                slab need to know, without either being built. Pass: it was in the passage, or the animal is gone with it near
 
 (0.117) Both are dug and built at once by the scene (lua/ai-scenario-hurry.lua), the squads stay in (STAY_IN), and each has the
 other's pit off: both draw the same beast, so they never share a game.
 
 The bait rule's pass is a catch in the ROOM. Killed by the squads, or caged elsewhere: void, for
-the bait was not what did it. Still loose at the end, or killed or caged elsewhere after it broke the
-table (it had crossed every trap): a fail.
+the bait was not what did it. Still loose at the end, or killed or caged elsewhere after it took the
+animal: a fail. Never seen with the animal in its sight, or the way in never open to it: void.
 
     beast_inside  (0.113) a forgotten beast whose breath kills, set down in a room of the fort: with the switch
                   `beast_waves_on` for this copy alone. Play it with the switch taken out too: the same, nobody sent
@@ -38,11 +40,17 @@ SCENARIOS: dict[str, dict] = {
         "rule": {"kind": "threat", "alarm_days": 0.25, "sealed_ok": True, "where": "outside", "reopen_days": 3,
                  "about_days": 3, "deaths_max": 2}},
     "beast_bait": {
-        "about": "the AI digs its bait room, then a semi-megabeast 15-25 tiles from it: caught in the room's traps "
+        "about": "the AI builds its bait room, then a semi-megabeast in sight of its chained animal: caught in the room's traps "
                  "within ten days, two dead at most",
         "stage": ("beast_surface", {"near": "bait"}), "when": {"ready": "bait", "days": 60, "hurry": "bait"}, "days": 10,
         "config": {"bait_on": True, "bait_min_citizens": 7, "ambush_on": False, **STAY_IN},
         "rule": {"kind": "bait", "deaths_max": 2}},
+    "beast_prey": {
+        "about": "the bait room again, but a beast no trap takes in sight of its chained animal: does it come for it, "
+                 "within eight days",
+        "stage": ("beast_surface", {"near": "bait", "avoids": True}), "when": {"ready": "bait", "days": 60, "hurry": "bait"}, "days": 8,
+        "config": {"bait_on": True, "bait_min_citizens": 7, "ambush_on": False, **STAY_IN},
+        "rule": {"kind": "drawn", "deaths_max": 2}},
     "beast_inside": {
         "about": "a forgotten beast whose breath kills set down in a room of the fort: a squad at a time at it, the civilians "
                  "away from it; dead within four days, fifteen lost at most",
@@ -58,6 +66,9 @@ SCENARIOS: dict[str, dict] = {
 }
 
 
+TAKEN_TILES = 8               # the animal gone with the beast this near at that look: its doing
+
+
 def _list(v) -> list:
     return v if isinstance(v, list) else []
 
@@ -69,6 +80,13 @@ def note_near(got: dict, tr, facts: dict) -> None:
             continue
         n = got.setdefault("near", {"d": None, "open": 0, "shut": 0})
         n["d"] = r["d"] if n["d"] is None else min(n["d"], r["d"])
+        if is_int(r.get("p")):                  # (0.118 prey) tiles to the living bait, and whether it is in sight
+            n["p"] = min(n.get("p", r["p"]), r["p"])
+        if r.get("sees") in (True, False):
+            if r["sees"] and not n.get("seen"):
+                tr.note("the beast has the prey in its sight", tiles=r.get("p"))
+            k = "seen" if r["sees"] else "unseen"
+            n[k] = n.get(k, 0) + 1
         if r.get("way") in (True, False):
             n["open" if r["way"] else "shut"] += 1
 
@@ -81,8 +99,12 @@ def never_in(got: dict, said: str):
     looks = n["open"] + n["shut"]
     if looks and not n["open"]:
         return "void", [f"the trap was never open to the beast, in {looks} looks: not tested ({n['d']} tile(s) from it at the nearest)"]
+    sight = n.get("seen", 0) + n.get("unseen", 0)
+    if sight and not n.get("seen"):
+        return "void", [f"the beast never had the prey in its sight, in {sight} looks: not tested ({n['d']} tile(s) from the trap at the nearest)"]
     return "fail", [f"{said}: {n['d']} tile(s) from it at the nearest look"
-                    + (f", its way in open at {n['open']} of {looks} looks" if looks else "")]
+                    + (f", its way in open at {n['open']} of {looks} looks" if looks else "")
+                    + (f", the prey in its sight at {n['seen']} of {sight}" if sight else "")]
 
 
 def note(tr, f: dict, t: int) -> None:
@@ -91,7 +113,7 @@ def note(tr, f: dict, t: int) -> None:
         return _note_waves(tr, f)
     if tr.rule["kind"] == "rockfall":
         return _note_fall(tr, f)
-    if tr.rule["kind"] != "bait":
+    if tr.rule["kind"] not in ("bait", "drawn"):
         return
     b, got = f.get("bait"), getattr(tr, "bait", None)
     if got and got["caught"] and any(r.get("id") in tr.staged and r.get("found") is True and r.get("held") is False and r.get("dead") is False
@@ -111,7 +133,9 @@ def note(tr, f: dict, t: int) -> None:
         tr.note("caught in the bait room", traps=b.get("traps"))
     if b.get("bait") is False and not got["broken"]:
         got["broken"] = True
-        tr.note("the bait's table is gone")
+        rows = [r for r in _list(b.get("near")) if isinstance(r, dict) and r.get("id") in tr.staged and is_int(r.get("p"))]
+        got["taken"] = bool(rows) and min(r["p"] for r in rows) <= TAKEN_TILES
+        tr.note("the bait's animal is gone", tiles=min((r["p"] for r in rows), default=None))
 
 
 def _note_waves(tr, f: dict) -> None:
@@ -150,7 +174,7 @@ def _bait(tr, rule: dict, final: bool):
         if tr.now - tr.steps["resolved"] < DAY / 4 and not final:
             return None                         # (the trap's facts may come a look later)
         if got["broken"] and "left" not in how:
-            return "fail", ["the beast broke the table and no trap of the room held it"]
+            return "fail", ["the beast took the prey and no trap of the room held it"]
         what = {"held": "caged, but not in the bait room", "dead": "killed before it was caught",
                 "left": "walked off the map"}.get(next(iter(how)), "over")
         return "void", [f"the beast was {what}: the bait was not what did it" if "left" not in how else
@@ -161,8 +185,27 @@ def _bait(tr, rule: dict, final: bool):
         return "void", ["the staged beast could no longer be found"]
     if got["in"] or got["broken"]:
         return "fail", ["the beast went into the bait room and no trap held it" if got["in"] else
-                        f"the beast was about for {tr.day():.0f} days and never went into the bait room (its table is gone)"]
+                        f"the beast was about for {tr.day():.0f} days and never seen in the bait room, but its animal is gone"]
     return never_in(got, f"the beast was about for {tr.day():.0f} days and never went into the bait room")
+
+
+def _drawn(tr, rule: dict, final: bool):
+    """(0.118) Does a beast no trap takes come for a living animal it can see?"""
+    got = getattr(tr, "bait", None)
+    if got is None:
+        return ("void", ["the bait room could not be read after the staging"]) if final or tr.day() > 1 else None
+    if got["in"] or got["caught"] or got.get("taken"):
+        return "pass", [("the beast went into the passage" if got["in"] or got["caught"] else "the beast took the animal")
+                        + f" by day {tr.day()}: living prey draws it"]
+    if "resolved" in tr.steps:
+        return "void", ["the beast was gone before it came for the animal: not tested"]
+    if not final:
+        return None
+    if tr.lost():
+        return "void", ["the staged beast could no longer be found"]
+    if got["broken"]:
+        return "void", ["the animal was gone with the beast nowhere near: not tested"]
+    return never_in(got, f"the beast was about for {tr.day():.0f} days and never came for the animal")
 
 
 def _note_fall(tr, f: dict) -> None:
@@ -211,4 +254,4 @@ def _rockfall(tr, rule: dict, final: bool):
                     f"the beast was about for {tr.day():.0f} days and never went into the pit"]
 
 
-KINDS = {"bait": _bait, "rockfall": _rockfall}
+KINDS = {"bait": _bait, "drawn": _drawn, "rockfall": _rockfall}

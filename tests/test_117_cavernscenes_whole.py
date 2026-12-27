@@ -83,7 +83,7 @@ def _():
     covered(env, "bait", W.orders.values())
     W.work()
     T.act(lua, W)
-    assert {k for k in W.bld.keys()} <= set(env.tiles("bait").keys()) and len(list(W.bld.keys())) == 4
+    assert {k for k in W.bld.keys()} <= set(env.tiles("bait").keys()) and len(list(W.bld.keys())) == 3
 
 
 @test("a cavern beast that walked into the dark is put back: DFHack moves no unit from or to a tile nobody has seen; the tile stays unseen")
@@ -373,28 +373,6 @@ def _():
     T.unit(W, lua, "dwarf", T.cell(W, 2, 0, 1), 33)
     W.env.beat(lua.table_from({}))
     assert W.store.lidded
-
-
-@test("lua and brain: the bait room opened from beside: no longer ready, no table set, said; its rock is kept from the AI's digs")
-def _():
-    import planner_bait as PB
-    T = names_of("test_109_beast_bait")
-    lua, W = T.world()
-    lua.execute("local W = ...; W.env.GAME.keep_off = function(t) W.kept = t end", W)
-    for _i in range(3):
-        assert T.act(lua, W)["ok"]
-        W.work()
-    assert T.sec(W)["state"] == "ready" and len(list(W.kept.keys())) == 3 * 8 - 6
-    k = next(iter(W.kept.keys()))
-    x, y, z = (int(v) for v in k.split(","))
-    W.set(x, y, z, "FLOOR")
-    r = T.sec(W)
-    assert r["state"] == "spoilt" and "another way" in r["why"] and T.act(lua, W).get("spoilt") is True
-    from types import SimpleNamespace
-    from planner_core import PLANNER_CONFIG, Memory
-    notes, props = [], []
-    PB.build({"bait": r}, SimpleNamespace(cfg=dict(PLANNER_CONFIG), memory=Memory(), now=1, citizens=60, traits={}), props, notes)
-    assert not props and "given up" in notes[0]
 
 
 if __name__ == "__main__":

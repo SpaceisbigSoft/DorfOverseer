@@ -55,11 +55,12 @@ def _():
     for fits in (False, True):
         lua = LuaRuntime(unpack_returned_tuples=True)
         env = lua.execute(SEARCH, (ROOT / "lua" / "ai-bait.lua").read_text(encoding="utf-8"), fits)
-        got = lua.execute("""local e = ...
-            local state, site, why = e.find_site('x', e.GAME.read, e.GAME.forbid, {{x = 100, y = 100, z = 100}})
-            return {state = state, x = site and site.x, y = site and site.y, z = site and site.z, why = why}""", env)
+        got = lua.execute("""local e, fits = ...
+            local state, site, why = e.find_site('x', e.GAME.read, e.GAME.forbid, {{x = 100, y = 100, z = 100}},
+                fits ~= nil and function(read, _, s) local t = read(s.x, s.y, s.z - 1) return t.aquifer and 'an aquifer' or nil end)
+            return {state = state, x = site and site.x, y = site and site.y, z = site and site.z, why = why}""", env, fits)
         n = lua.eval("N")
-        assert got.state == "done" and (got.x, got.z) == ((120, 100) if fits else (None, None)), dict(got)
+        assert got.state == "done" and (got.x, got.z) == ((119, 100) if fits else (None, None)), dict(got)
         print(f"    fits={fits}: {n.tiles} tiles, {n.req} look-ups")
         assert n.tiles > 1000 and n.req < 20, (n.tiles, n.req)
 
