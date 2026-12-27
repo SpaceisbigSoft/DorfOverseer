@@ -285,7 +285,8 @@ def _():
             {Trade = {anchor = 'centre-bottom', dx = 0, dy = 5}})
         local t = env.df.global.game.main_interface.trade
         t.open = true
-        t.mer = {entity = 99, import_value = 5}           -- the next caravan""", env)
+        t.mer = {entity = 99, import_value = 5}           -- the next caravan
+        env.df.global.plotinfo.caravans = {t.mer}""", env)
     env.deal(lua.table_from([lua.table_from({"key": "BAR:STEEL", "count": 2})]), 1.2, False, None)
     p = env.press("Trade", None)
     assert p.pressed == "Trade" and p.guessed is None, dict(p)

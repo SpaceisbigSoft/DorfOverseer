@@ -39,6 +39,7 @@ t.good = {[0] = vec({good('CLOTH', 10, 1, 420), good('CLOTH', 10, 1, 420)}),
           [1] = vec({good('FIGURINE', 20, craft_w, 0), good('FIGURINE', 20, craft_w, 0)})}
 t.goodflag = {[0] = vec({flags(), flags()}), [1] = vec({flags(), flags()})}
 t.mer = {entity = 300, import_value = 18992, haggle_fail_count = 0, total_capacity = {whole = 7, fraction = 0}}
+env.df.global.plotinfo.caravans = {t.mer}
 """
 
 

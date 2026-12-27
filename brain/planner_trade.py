@@ -207,7 +207,10 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
         # hermit to the depot is over: time stands still, so none of it changes by itself
         again = not screen.get("ready")
         proposals.append(Proposal("close_trade", {"type": "close_trade"} | ({"unloading": True} if again else {}),
-                                  "the trade screen is open and no deal can be made on it (time stands still while it's open): close it"
+                                  ("two caravans are at the depot and the trade screen asks which one"
+                                   if screen.get("no_caravan") == "choosing" else
+                                   "the trade screen is open and no deal can be made on it")
+                                  + " (time stands still while it's open): close it"
                                   + (", tried again later in the visit" if again else ""), 2))
     elif here and trader.get("at_depot") and not trader.get("can_open"):
         # (0.105.35) kept a Needs you: DFHack can't open the trade screen, the

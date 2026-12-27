@@ -182,6 +182,7 @@ env.dfhack = {items = {getValue = function(it) return it.value end,
                             saveSiteData = function(k, v) saved[k] = v end},
               screen = {readTile = function() return nil end},
               gui = {getDFViewscreen = function() return {} end}}
+env.df.global.plotinfo.caravans = {env.df.global.game.main_interface.trade.mer}     -- (0.118) the screen's caravan is one of the fort's
 env.reqscript = function() error('no DFHack scripts here') end
 local clicks = {}
 env.require = function(name)

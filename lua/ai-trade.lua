@@ -583,10 +583,11 @@ function survey(txt)
     pcall(function()
         local t = df.global.game.main_interface.trade
         if t.open then
-            out.screen = {open = true, ready = t.havetalker == 1 and t.stillunloading == 0 and not t.counter_offer,
+            local mer, none = live_mer(t)              -- (0.118) ai-trade-screen
+            out.screen = {open = true, no_caravan = none, ready = mer ~= nil and t.havetalker == 1 and t.stillunloading == 0 and not t.counter_offer,
                           unloading = t.stillunloading ~= 0,
                           calibrated = buttons().Trade ~= nil, by_ai = opened_by_ai()}
-            pcall(function() out.screen.civ = tonumber(t.mer.entity) end)      -- (0.106) whose margin
+            pcall(function() out.screen.civ = mer and tonumber(mer.entity) end)      -- (0.106) whose margin
         end
     end)
     return out
@@ -1005,7 +1006,7 @@ local function sides(trade, txt)
 end
 
 local function ready(trade)
-    return trade.open and trade.havetalker == 1 and trade.stillunloading == 0 and not trade.counter_offer
+    return trade.open and live_mer(trade) ~= nil and trade.havetalker == 1 and trade.stillunloading == 0 and not trade.counter_offer
 end
 
 local function clear(trade)

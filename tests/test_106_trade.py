@@ -102,7 +102,7 @@ env.df = {item_type = item_type,
           historical_entity = {find = function() return {race = opts.race or 1} end},
           creature_raw = {find = function(r) return {creature_id = r == 2 and 'ELF' or 'DWARF', adultsize = 6000} end},
           global = {world = {items = {other = {}}, buildings = {other = {TRADE_DEPOT = {}}}},
-                    plotinfo = {caravans = {}, race_id = 1},
+                    plotinfo = {caravans = {trade.mer}, race_id = 1},
                     gps = {mouse_x = 40, mouse_y = 50, dimx = 120, dimy = 60, tile_pixel_x = 8, tile_pixel_y = 12},
                     game = {main_interface = {trade = trade}}},
           caravan_state = {T_trade_state = {Approaching = 1, AtDepot = 2}}}
@@ -351,6 +351,7 @@ if LuaRuntime:
         got = lua.execute("""
             local env = ...
             local units, P = {}, env.df.global.plotinfo
+            P.caravans = {}
             env.df.caravan_state.T_trade_state = {[1] = 'Approaching', [2] = 'AtDepot', [3] = 'Leaving'}
             env.dfhack.units = {isDead = function() return false end, isActive = function() return true end}
             env.df.global.world.units = {active = units}

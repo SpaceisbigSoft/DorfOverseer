@@ -554,6 +554,34 @@ function caravan_key(c)
     return ok and k or nil
 end
 
+-- (0.118) The caravan the open screen really trades with, or nil and why. 27 Dec, two games of four closed by it: two
+-- caravans stood at the depot, DF first asks which one (choosing_merchant), and until one is picked `mer` and the goods
+-- are the LAST visit's: freed memory (its people read 711 and -459805616). A pcall doesn't stop that: nothing behind
+-- `mer` or `good` is read unless `mer` is one of the caravans of now (the pointers compared, nothing followed).
+function live_mer(t)
+    if t.choosing_merchant == true then return nil, 'choosing' end
+    local m = t.mer
+    if m then
+        for _, c in ipairs(df.global.plotinfo.caravans) do if c == m then return c end end
+    end
+    return nil, 'gone'
+end
+
+-- whose screen it is: the caravan's key, or 'choosing' / 'gone'
+local function screen_key(t)
+    local m, why = live_mer(t)
+    if m then return caravan_key(m) end
+    return why
+end
+
+function at_depot_now()
+    local n = 0
+    for _, c in ipairs(df.global.plotinfo.caravans) do
+        if c.trade_state == df.caravan_state.T_trade_state.AtDepot then n = n + 1 end
+    end
+    return n
+end
+
 function opened_by_ai()
     local ok, t = pcall(trade_screen)
     if not (ok and t.open) then return false end
@@ -561,9 +589,9 @@ function opened_by_ai()
     -- on (a slow frame): it's the AI's if it opened within 2 minutes of the
     -- AI's click and nobody else's yet
     if OPENED_FOR == nil and OPEN_CLICKED_AT and os.time() - OPEN_CLICKED_AT <= 120 then
-        OPENED_FOR = caravan_key(t.mer)
+        OPENED_FOR = screen_key(t)
     end
-    return OPENED_FOR ~= nil and OPENED_FOR == caravan_key(t.mer) or false
+    return OPENED_FOR ~= nil and OPENED_FOR == screen_key(t) or false
 end
 
 -- (r9, audit A8 #24) kept in the save too (the newest DONE_KEEP): DONE alone
@@ -601,7 +629,7 @@ function forget_gone()
     if #keep < #list then U.site_put(DONE_KEY, keep) end
 end
 function forget()
-    DONE, TRIES, LOAD_WATCH, UNREADABLE, OPEN_AFTER, LAST_OPEN, OPENED_FOR, OPEN_CLICKED_AT = {}, {}, {}, nil, nil, nil, nil, nil
+    DONE, TRIES, LOAD_WATCH, UNREADABLE, OPEN_AFTER, LAST_OPEN, OPENED_FOR, OPEN_CLICKED_AT, CHOOSER = {}, {}, {}, nil, nil, nil, nil, nil, nil
 end
 function is_done(c)
     local k = caravan_key(c)
@@ -619,18 +647,38 @@ end
 function close_screen(unloading)
     local trade = trade_screen()
     if not trade.open then return {ok = true, closed = true} end
-    if unloading then
+    local mer, why = live_mer(trade)
+    local asks
+    if not mer then
+        -- (0.118) no caravan picked: none is done with; what the screen says goes into the answer (no log has shown it yet)
+        OPEN_AFTER = trade_now() + UNLOAD_RETRY_TICKS
+        asks = {why = why, at_depot = at_depot_now()}
+        if why == 'choosing' then
+            CHOOSER = true
+            pcall(function() asks.listed = #trade.merlist end)
+            pcall(function()
+                local gps = df.global.gps
+                local rows, unread = reqscript('ai-screen-buttons').rows_in(0, 0, gps.dimx - 1, gps.dimy - 1)
+                asks.text = unread or {}
+                for y, row in ipairs(rows or {}) do
+                    if row:find('%S') and #asks.text < 40 then
+                        table.insert(asks.text, (y - 1) .. ': ' .. row:gsub('%s%s%s+', '   '):sub(1, 120))
+                    end
+                end
+            end)
+        end
+    elseif unloading then
         -- opened too early: the merchants can't unload while the screen holds
         -- time still. Closed, not counted as traded; opened again later.
         OPEN_AFTER = trade_now() + UNLOAD_RETRY_TICKS
     else
-        mark_done(trade.mer)
+        mark_done(mer)
     end
-    clear(trade)
+    if mer then clear(trade) end
     without_confirm('trade-cancel', function()
         require('gui').simulateInput(dfhack.gui.getDFViewscreen(true), 'LEAVESCREEN')
     end)
-    return {ok = not trade.open, closed = not trade.open,
+    return {ok = not trade.open, closed = not trade.open, no_caravan = asks,
             error = trade.open and 'the trade screen did not close' or nil}
 end
 
@@ -774,6 +822,10 @@ function open_screen(dry_run, txt)
     if OPEN_AFTER and trade_now() < OPEN_AFTER then
         return {ok = true, waiting = true, error = 'the screen was opened while the merchants unloaded, or the last try missed: waiting a while'}
     end
+    if CHOOSER and at_depot_now() > 1 then
+        return {ok = true, waiting = true, error = 'two caravans are at the depot and the game asks which: opened when one has left'}
+    end
+    CHOOSER = nil
     local still, why = unloading(dep)
     if still then return {ok = true, waiting = true, error = why} end
     local b = buttons().Depot
@@ -875,7 +927,7 @@ function open_screen(dry_run, txt)
         LAST_OPEN = {clicked = okc, error = not okc and tostring(err) or nil, opened = trade.open,
                      guessed = (how == 'guess') or nil, how = how, at = {x, y}, sheet = sample}
         if trade.open then
-            OPENED_FOR = caravan_key(trade.mer)
+            OPENED_FOR = screen_key(trade)
             close_sheet()
             if how == 'guess' then guess_result('Depot', b, true) end
         else

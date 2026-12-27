@@ -38,6 +38,7 @@ local theirs = 25 * cloth_w
 local cap = says == 'all' and theirs + limit or says == 'room' and limit or 0
 t.mer = {entity = 300, import_value = 18992, haggle_fail_count = 0,
          total_capacity = {whole = math.floor(cap), fraction = math.floor((cap % 1) * 1000000 + 0.5)}}
+env.df.global.plotinfo.caravans = {t.mer}
 local nets = {}
 env.require = function(name)
     if name ~= 'gui' then return require(name) end

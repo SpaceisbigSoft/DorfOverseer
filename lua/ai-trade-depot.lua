@@ -170,6 +170,10 @@ function probe_screen(txt)
         pcall(function() out.talkline = df.talk_line_type[trade.talkline] end)
         pcall(function() out.counter_offer = trade.counter_offer end)
         out.sides = {}
+        if out.open and not live_mer(trade) then           -- (0.118) the last visit's goods: freed
+            out.no_caravan = select(2, live_mer(trade))
+            return
+        end
         for side = 0, 1 do
             local s = {who = side == MERCHANT and 'merchants' or 'fort', count = 0, selected = 0,
                        value_selected = 0, sample = {}}
