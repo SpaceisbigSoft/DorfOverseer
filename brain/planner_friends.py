@@ -116,6 +116,8 @@ def table(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         if not wanted(s, cfg):
             n, met, need = stays(s)
             p.action = {k: v for k, v in a.items() if k not in ("friends", "friend_days", "soldiers", "soldier_days", "circle")}
+            for w in (", the lonely a week among the others", ", soldiers off duty a few days there"):
+                p.reason = p.reason.replace(w, "")          # (0.118) nobody gets those places: not said either
             if ended(s, cfg):          # (settled: not said each cycle)
                 p.reason = p.reason.replace("civilian(s) badly wanting friends", "civilian(s) badly wanting friends, whom no stay helps")
                 if _nobody_left(s, p.action):
