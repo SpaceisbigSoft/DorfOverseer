@@ -753,7 +753,7 @@ end
 -- clicked blind) and the Needs you comes back.
 OPEN_TRIES_PER_VISIT = 3
 OPEN_RETRY_TICKS = 600
--- (0.118d) 27 Dec, three games: 12 of 24 openings came to nothing, 3 in a row at the Deep mine's elves, who left untraded. The one text
+-- (0.118d) 27 Dec, three games: 12 of 25 openings came to nothing, 3 in a row at the Deep mine's elves, who left untraded. The one text
 -- kept was the map's and the camera's caption, no "Trade Depot": the sheet was not on the screen yet. Looked at again till it is.
 OPEN_LOOK_FRAMES, OPEN_LOOKS = 6, 12
 SEARCH_NOT_BEFORE = {depot = true, goods = true, agreement = true, agreements = true}
