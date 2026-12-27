@@ -38,9 +38,9 @@ CONFIG = {
     "dig_crew_lower_days": 7,      # a smaller one is wanted so long before it shrinks
     "dig_crew_cooldown_ticks": 1200,
     "dig_crew_harvest_on": True,   # (0.118) "everybody harvests" set to farmers only while it takes the crew off the digging
-    "dig_open_on": True,           # (0.118c) in a young fort an ordinary new level waits its turn...
-    "dig_open_most": 2,            # ...behind so many being dug, or as many as dig
-    "dig_open_people": 30,         # ...under so many dwarves
+    "dig_crew_open_on": True,      # (0.118c) in a young fort an ordinary new level waits its turn...
+    "dig_crew_open_most": 2,       # ...behind so many being dug, or as many as dig
+    "dig_crew_open_people": 30,    # ...under so many dwarves
 }
 UNREAD_DAYS = 3                    # drink or meals not counted for so long: as if they were short
 STEPS = ((5, 2), (60, 3), (120, 4), (200, 5))
@@ -164,10 +164,10 @@ def turns_filter(s, ctx, proposals, notes) -> None:
     """(0.118c) Few levels at once where few dig."""
     import dig_owner
     people, crew = _int(_d(s.get("dwarves")).get("total")), _int(_d(s.get("dig_crew")).get("n"))
-    if _c(ctx.cfg, "dig_open_on") is not True or not people or people >= _c(ctx.cfg, "dig_open_people") or crew is None:
+    if _c(ctx.cfg, "dig_crew_open_on") is not True or not people or people >= _c(ctx.cfg, "dig_crew_open_people") or crew is None:
         return
     dug = being_dug(s)
-    if len(dug) < max(_c(ctx.cfg, "dig_open_most"), crew):
+    if len(dug) < max(_c(ctx.cfg, "dig_crew_open_most"), crew):
         return
     zones = _d(_d(s.get("buildings")).get("zones"))
     beds = any(p.get("kind") == "bedrooms" for p in dug)

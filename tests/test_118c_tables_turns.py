@@ -48,8 +48,16 @@ def _():
 @test("not held: one level being dug, one of two dug out or furnished, more diggers, a grown fort, the switch off")
 def _():
     for open_, kw in ((TWO[:1], {}), ([TWO[0], level(13, dug=150)], {}), ([TWO[0], level(13, phase="furnish")], {}),
-                      ([TWO[0], level(13, "well")], {}), (TWO, {"crew": 3}), (TWO, {"people": 30}), (TWO, {"dig_open_on": False}), (TWO, {"crew": None})):
+                      ([TWO[0], level(13, "well")], {}), (TWO, {"crew": 3}), (TWO, {"people": 30}), (TWO, {"dig_crew_open_on": False}), (TWO, {"crew": None})):
         assert left(open_, ASK, **kw)[0][0] == "workshops", (open_, kw)
+
+
+@test("the feature is taken by the brain (a config name of another feature's would leave the whole crew out)")
+def _():
+    import features
+    assert PLANNER_CONFIG.get("dig_crew_open_on", F.CONFIG["dig_crew_open_on"]) is True
+    assert all(k.startswith("dig_crew_") for k in F.CONFIG), sorted(F.CONFIG)
+    assert features
 
 
 @test("a level nobody can get to, or that has stood for twelve weeks, holds nothing up")
