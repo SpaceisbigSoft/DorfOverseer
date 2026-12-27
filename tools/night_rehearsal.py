@@ -345,7 +345,7 @@ def page(st: dict) -> str:
         rows.append(f"<tr><td>{e(PLAIN.get(n.split(':')[0], n))}</td><td class={cls}>{e(words)}</td><td>{dead or ''}</td><td class=small>{e(why)}</td></tr>")
     lo = st.get("long")
     if lo:
-        good = lo.get("outcome") not in ("broke", "fell", None)
+        good = lo.get("outcome") not in ("broke", "fell", "void", None) and lo.get("game_closed") is not False and lo.get("save_ok") is not False
         played = f"{round((lo.get('years') or 0) * 336)} days of the fort's life" + (f", {lo['deaths']} died" if lo.get("deaths") else "")
         rows.append(f"<tr><td>A fort plays on by itself until the time is over, is saved and closed</td><td class={'ok' if good else 'bad'}>"
                     f"{'went well' if good else 'went wrong'}</td><td>{lo.get('deaths') or ''}</td><td class=small>{e(played)}; {e(str(lo.get('why') or ''))}</td></tr>")
