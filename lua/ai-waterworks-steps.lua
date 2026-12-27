@@ -125,40 +125,7 @@ function step(kind, opts)
         pumps_manual(false)
         if kind == 'pump' then pumps_stop(st) end            -- (0.117) its power too, not at the power's own next step
         if opts.retire then
-            -- (0.105.38 review) a long dig retired half-done: what is designated
-            -- and not dug yet is called off (the tunnel goes no nearer its
-            -- source), and the half-dug tunnel is recorded and logged
-            local p = wk.plan
-            if type(p) == 'table' and p.stages and (wk.stage == 'digging' or (wk.stage == 'held' and wk.seg)) then
-                local seg = math.min(#p.stages, math.tointeger(wk.seg) or 1)
-                local upto = p.stages[seg][2]
-                local designated, open = {}, nil
-                for k = 1, upto do table.insert(designated, p.dig[k]) end
-                local left = undug(designated)
-                -- (review) the floodgate's floor too, once designated
-                local cancel = {}
-                for _, c in ipairs(left) do table.insert(cancel, c) end
-                if wk.dig2 then for _, c in ipairs(undug(p.dig2)) do table.insert(cancel, c) end end
-                local n_off = #cancel > 0 and undesignate(cancel) or 0
-                local n_jobs = #cancel > 0 and cancel_dig_jobs(cancel) or 0
-                if not (seg == #p.stages and #left == 0) then     -- (review) all dug: no half-dug tunnel
-                    for k = upto, 1, -1 do
-                        local c = p.dig[k]
-                        if dug(T(c.x, c.y, c.z), c.text) then open = {x = c.x, y = c.y, z = c.z} break end
-                    end
-                    wk.half_dug = {dug = #designated - #left, of = #p.dig, segment = seg, segments = #p.stages,
-                                   called_off = n_off, jobs_removed = n_jobs, last = open}
-                    log_line(('%s retired half-dug: %d of %d tiles dug (segment %d of %d), %d designation(s) and %d dig job(s) called off%s')
-                        :format(id, wk.half_dug.dug, #p.dig, seg, #p.stages, n_off, n_jobs,
-                                open and (', its end at x%d y%d elevation %d'):format(open.x, open.y, ez(open.z)) or ''))
-                end
-            end
-            if type(p) == 'table' and not p.stages and (wk.stage == 'digging' or wk.stage == 'held') and p.dig then
-                -- (0.111) a short work's digging called off too, not left for the miners
-                local cancel = undug(p.dig)
-                for _, c in ipairs(wk.dig2 and undug(p.dig2) or {}) do table.insert(cancel, c) end
-                if #cancel > 0 then undesignate(cancel); cancel_dig_jobs(cancel) end
-            end
+            dig_called_off(wk, id)
             wk.stage = 'retired'; wk.why = opts.why or 'retired'
             wk.shut, wk.shut_open = nil, nil
             -- (0.105.35) retired by the AI (a held work): not begun again for a

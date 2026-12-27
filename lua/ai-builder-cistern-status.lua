@@ -538,6 +538,7 @@ local function relink_built(d, dry_run)
         save_cistern(d)
         return {ok = true, stage = d.stage, relink = true, lever_id = lk.id, taken_over = true}
     end
+    if lk.pending and not dry_run then pcall(function() reqscript('ai-feat-donow').lever_work(d.lever_id) end) end      -- (0.118: one from before too)
     if lk.pending then return wait('the lever is being linked to the floodgate') end
     local lever = p.lever and building_info(p.lever.x, p.lever.y, p.well.z, 'Trap')
     if lever and not lever.built then return wait('the cistern\'s lever is being built') end

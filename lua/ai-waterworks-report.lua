@@ -6,7 +6,7 @@
 if not WATERWORKS_PART_LOCALS then qerror('ai-waterworks-report is a part of ai-waterworks; run ai-waterworks') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-report'] = '0.110.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
-local seg_cells, left_to_dig, depth_at = WATERWORKS_PART_LOCALS.seg_cells, WATERWORKS_PART_LOCALS.left_to_dig, WATERWORKS_PART_LOCALS.depth_at
+local dug, undug, seg_cells, left_to_dig, depth_at = WATERWORKS_PART_LOCALS.dug, WATERWORKS_PART_LOCALS.undug, WATERWORKS_PART_LOCALS.seg_cells, WATERWORKS_PART_LOCALS.left_to_dig, WATERWORKS_PART_LOCALS.depth_at
 
 -- (0.118g) Which tile of `cells` on level z the game takes no digging on, and what is there: at, what, changed (the ground is no
 -- longer what the plan was made on: dug by somebody else, built on, wet). The ninth game's farm room was refused five times in 30
@@ -45,6 +45,44 @@ function plan_afresh(st, id, p, at, what, kind, opts)
     local r = step(kind, opts)
     r.afresh = why
     return r
+end
+
+-- What a retired work still has to dig is called off (0.118: from step, its file over its room).
+function dig_called_off(wk, id)
+    -- (0.105.38 review) a long dig retired half-done: what is designated
+    -- and not dug yet is called off (the tunnel goes no nearer its
+    -- source), and the half-dug tunnel is recorded and logged
+    local p = wk.plan
+    if type(p) == 'table' and p.stages and (wk.stage == 'digging' or (wk.stage == 'held' and wk.seg)) then
+        local seg = math.min(#p.stages, math.tointeger(wk.seg) or 1)
+        local upto = p.stages[seg][2]
+        local designated, open = {}, nil
+        for k = 1, upto do table.insert(designated, p.dig[k]) end
+        local left = undug(designated)
+        -- (review) the floodgate's floor too, once designated
+        local cancel = {}
+        for _, c in ipairs(left) do table.insert(cancel, c) end
+        if wk.dig2 then for _, c in ipairs(undug(p.dig2)) do table.insert(cancel, c) end end
+        local n_off = #cancel > 0 and undesignate(cancel) or 0
+        local n_jobs = #cancel > 0 and cancel_dig_jobs(cancel) or 0
+        if not (seg == #p.stages and #left == 0) then     -- (review) all dug: no half-dug tunnel
+            for k = upto, 1, -1 do
+                local c = p.dig[k]
+                if dug(T(c.x, c.y, c.z), c.text) then open = {x = c.x, y = c.y, z = c.z} break end
+            end
+            wk.half_dug = {dug = #designated - #left, of = #p.dig, segment = seg, segments = #p.stages,
+                           called_off = n_off, jobs_removed = n_jobs, last = open}
+            log_line(('%s retired half-dug: %d of %d tiles dug (segment %d of %d), %d designation(s) and %d dig job(s) called off%s')
+                :format(id, wk.half_dug.dug, #p.dig, seg, #p.stages, n_off, n_jobs,
+                        open and (', its end at x%d y%d elevation %d'):format(open.x, open.y, ez(open.z)) or ''))
+        end
+    end
+    if type(p) == 'table' and not p.stages and (wk.stage == 'digging' or wk.stage == 'held') and p.dig then
+        -- (0.111) a short work's digging called off too, not left for the miners
+        local cancel = undug(p.dig)
+        for _, c in ipairs(wk.dig2 and undug(p.dig2) or {}) do table.insert(cancel, c) end
+        if #cancel > 0 then undesignate(cancel); cancel_dig_jobs(cancel) end
+    end
 end
 
 -- The report: each work's stage and what it waits for, and the refusals.

@@ -519,5 +519,82 @@ local function caravan(_, dry)
     return {ok = true, what = 'caravan', units = {}}
 end
 
+-- (0.118, from ai-feat-scenario: over its room)
+local creature, changed = SCENARIO_LOCALS.creature, SCENARIO_LOCALS.changed
+
+-- the world's werebeast curses: syndromes of class WERECURSE (as ai-threats reads it)
+function curses()
+    local out = {}
+    for _, s in ipairs(df.global.world.raws.mat_table.syndromes.all) do
+        for _, c in ipairs(s.syn_class) do
+            local v = c
+            if type(c) ~= 'string' then v = try(function() return c.value end) end
+            if tostring(v) == 'WERECURSE' then table.insert(out, s) break end
+        end
+    end
+    return out
+end
+
+local function curse_unit(u, syn)
+    local SU = require('syndrome-util')
+    SU.infectWithSyndrome(u, syn, SU.ResetPolicy.DoNothing)
+    return were_cursed(u) == true
+end
+
+local function pick_curse(u, SU)
+    for _, s in ipairs(curses()) do
+        if SU.isValidTarget(u, s) then return s end
+    end
+end
+
+local function were_attach(a, dry)
+    local n = count_of(a.count, 3, 10)
+    if not n then return reject('were_attach: count 1-10') end
+    local SU = require('syndrome-util')
+    if #curses() == 0 then return reject('no WERECURSE syndrome in this world') end
+    local pick = {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if #pick < n and dfhack.units.isAdult(u) and not were_cursed(u) and not changed(u)
+                and not dfhack.units.isBloodsucker(u) and pick_curse(u, SU) then
+            table.insert(pick, u)
+        end
+    end
+    if #pick < n then return reject(('only %d citizen(s) can take the curse, %d asked'):format(#pick, n)) end
+    local ids = {}
+    for _, u in ipairs(pick) do table.insert(ids, u.id) end
+    if dry then return {ok = true, dry_run = true, units = ids} end
+    local good, syn = {}, nil
+    for _, u in ipairs(pick) do
+        syn = pick_curse(u, SU)
+        if curse_unit(u, syn) then table.insert(good, u.id) end
+    end
+    if #good < n then
+        return {ok = false, units = good, error = ('the curse reads back on %d of %d'):format(#good, n)}
+    end
+    return {ok = true, units = good, syndrome = syn.id}
+end
+
+local function were_visitor(a, dry)
+    local g = danger_about(false)
+    if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
+    local race = a.race or 'HUMAN'
+    if not creature(race) then return reject('no creature ' .. tostring(race)) end
+    if #curses() == 0 then return reject('no WERECURSE syndrome in this world') end
+    local pos, why = surface_spot()
+    if not pos then return reject(why) end
+    if dry then return {ok = true, dry_run = true, race = race, spot = pos} end
+    local ids, whyn = reqscript('ai-spawn').spawn_units{race = race, count = 1, pos = pos, spread = 1,
+                                                        civ_id = -1, flags = {}}
+    local good = read_back(ids)
+    if #good == 0 then return {ok = false, error = ('no outsider on the map: ' .. tostring(whyn)):sub(1, 400)} end
+    local u = df.unit.find(good[1])
+    local syn = pick_curse(u, require('syndrome-util'))
+    if not syn or not curse_unit(u, syn) then
+        return {ok = false, units = good, error = 'the outsider is there, but the curse does not read back on it'}
+    end
+    return {ok = true, units = good, name = plain_name(u), race = race, spot = pos, syndrome = syn.id}
+end
+
+SCENARIO_LOCALS.were_attach, SCENARIO_LOCALS.were_visitor = were_attach, were_visitor
 SCENARIO_LOCALS.mood, SCENARIO_LOCALS.thirst, SCENARIO_LOCALS.berserk = mood, thirst, berserk
 SCENARIO_LOCALS.raid20, SCENARIO_LOCALS.caravan = raid20, caravan

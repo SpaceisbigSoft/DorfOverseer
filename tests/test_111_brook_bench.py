@@ -302,7 +302,7 @@ def _():
     parts = re.findall(r"\{'(\w+)', \d+[},]", SRC)
     assert len(parts) == 10 and all(p in NAMES["item_type"]["v"] for p in parts), parts
     f = (ROOT / "lua/ai-feat-scenario.lua").read_text(encoding="utf-8")
-    assert "STAGE.works = " in f and "r.works_told = " in f and len(f.encode()) < 60000
+    assert re.search(r"^for op, m in pairs\(\{.*works = 'ai-scenario-works'.*\}\) do\n    STAGE\[op\] = ", f, re.M) and "r.works_told = " in f and len(f.encode()) < 60000
     assert "'ai-scenario-works'," in (ROOT / "lua/ai-bridge.lua").read_text(encoding="utf-8")
 
 

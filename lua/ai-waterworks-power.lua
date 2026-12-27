@@ -918,6 +918,7 @@ function power_step(opts)
         local h = building(p.hatch.x, p.hatch.y, p.hatch.z, 'Hatch')
         if not is_linked(wk.lever_id, wk.gate_id) then
             if h and not dry and not wk.hatch_free then unlock_hatch(h.id); wk.hatch_free = true; save() end    -- (a link begun by an older bridge)
+            if link_pending(wk.lever_id) and not dry then pcall(function() reqscript('ai-feat-donow').lever_work(wk.lever_id) end) end      -- (0.118: one from before too)
             if link_pending(wk.lever_id) or dry then return wait('the lever is being linked to the power\'s gear') end
             wk.relinks = (wk.relinks or 0) + 1
             if wk.relinks > 3 then return hold('the lever\'s link to the power\'s gear was lost 3 times: the AI retires it') end
