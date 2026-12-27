@@ -65,7 +65,10 @@ def jsonl(paths, since=None):
 
 
 def _logs(folder: Path) -> list[Path]:
-    got = [folder / n for n in ("unattended.old.log", "unattended.log") if (folder / n).is_file()]
+    # (0.118) every turned-over log, the oldest first: the last two hold some eleven hours
+    old = sorted(((int(m[1] or 1), p) for p in folder.glob("unattended.old*.log") if (m := re.fullmatch(r"unattended\.old(\d*)\.log", p.name))),
+                 reverse=True)
+    got = [p for _, p in old] + [p for p in (folder / "unattended.log",) if p.is_file()]
     if not got and (folder / "keeper-console.txt").is_file():
         got = [folder / "keeper-console.txt"]
     return got + [folder / n for n in ("overseer-errors.old.log", "overseer-errors.log") if (folder / n).is_file()]

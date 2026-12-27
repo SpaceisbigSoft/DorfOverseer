@@ -66,7 +66,7 @@ MIGRATIONS: dict[str, dict] = {k: {} for k in KINDS}
 FORTS_DIR = LOG_DIR / "forts"
 LEGACY_FILE = LOG_DIR / "overseer-memory.json"     # all forts in one file, before 0.31
 JOURNAL_MAX_BYTES = 2_000_000
-JOURNAL_KEEP = 10                # (0.100.1) ~22 MB: a night of a growing fort stays whole for review
+JOURNAL_KEEP = 40                # ~82 MB. (0.118: 10 held some 20 h; 24 Dec wrote 1.0-1.7 MB a game year, a year in 1.3-1.9 h, and 72 h must be readable whole)
 TIMELINE_LOG_DAYS = 20 * 336       # (0.100.1) twenty years of days (~1 MB)
 
 

@@ -420,7 +420,7 @@ from overseer_words import *  # noqa: E402,F401,F403  (r7 d1) MODES, BIG_MOVES, 
 from overseer_words import _CAMERA_LEVELS, _victim_mood  # noqa: E402,F401  (* skips these)
 
 
-STATES_KEPT = 80          # (0.100.1) every season of a long run (~60 KB each)
+STATES_KEPT = 240         # every season of a long run (~250 KB each). (0.118: 80 were 20 years; 72 h are some 50)
 
 
 from util import state_run  # noqa: E402  (r6 c2) was a copy here

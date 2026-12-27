@@ -31,6 +31,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import long_run
 import night_guard
 from util import folder_lock
 
@@ -50,8 +51,8 @@ CONSOLE_MAX = 5_000_000       # (0.111) logs/keeper-console.txt past this: its e
 CONSOLE_TAIL = 500_000
 CONFIG = {"keeper_quick_on": True}   # (0.111) QUICK_S and the overseer's end seen at once; off: 30 s, looked at every 5 s
 SHORT_RUNS_LOUD = 5           # (0.105.48, K8) this many short runs in a row: said loudly
-LOG_OLD_KEPT = 5                # old copies kept
-LOG_MAX = 5_000_000           # the log is rotated past this (one old copy kept)
+LOG_OLD_KEPT = 16               # old copies kept. (0.118: 5 held 34 h of the 0.9 MB an hour measured on 24 Dec; a run of 72 h must be readable whole)
+LOG_MAX = 5_000_000           # the log is rotated past this
 
 
 def switched(name: str) -> bool:
@@ -108,7 +109,7 @@ def log(line: str) -> None:
             LOG_DIR.mkdir(parents=True, exist_ok=True)   # (0.105.0) a first run: no logs folder yet
             if LOG.exists() and LOG.stat().st_size > LOG_MAX:
                 try:
-                    # (0.100.1) five old copies (unattended.old.log, .old2 ... .old5):
+                    # (0.100.1) old copies (unattended.old.log, .old2 ... .old<LOG_OLD_KEPT>):
                     # a whole night stays for the morning's review
                     # (0.105.77, verifier) the live log renamed first: a viewer
                     # holding it (the keepers' window's live log) then shifts
@@ -616,6 +617,7 @@ def stop_asked() -> None:
 def chores() -> None:
     stop_asked()
     night_guard.chore(log)
+    long_run.keep_awake()
     pin_fort()
     rv = EXTRAS.get("reviver")
     if rv is not None:
@@ -625,6 +627,11 @@ def chores() -> None:
             log(f"Revive: check failed ({e})")
         try:
             planned_done(rv)
+        except Exception:  # noqa: BLE001
+            pass
+    if EXTRAS.get("still") is not None:
+        try:
+            EXTRAS["still"].look()                  # (0.118) a date that stands: nothing else ever ended that
         except Exception:  # noqa: BLE001
             pass
     fs = EXTRAS.get("fresh")
@@ -878,6 +885,12 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
     except OSError:
         pass
     cap_console()
+    may, game = long_run.game_lock(log, sleep or time.sleep)     # (0.118) another folder's keeper on this very game
+    if not may:
+        write_status(stamp(), 0, "Keeper stopped: another folder's keeper already plays this game")
+        night_guard.end()
+        release_lock(lock)
+        return 1
     quick_edit_off()
     started = stamp()
     close_handler(started)
@@ -888,6 +901,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
         write_status(started, 0, "Keeper stopped (asked by the keepers' window)")
         night_guard.end()
         release_lock(lock)
+        release_lock(game)
         return 0
     log(f"Keeper starting: overseer.py {' '.join(command(args.ai, preset)[3:])}. Ctrl-C stops it.")
     if preset:
@@ -922,6 +936,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
             log(f"Revive couldn't start ({e}); running without it.")
         rv = EXTRAS.get("reviver")
         if rv is not None:
+            EXTRAS["still"] = long_run.Still(log, rv)
             if mark:
                 rv.planned, rv.planned_since = True, float(mark["closed_at"])
             try:
@@ -977,7 +992,8 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
                 write_status(started, restarts, "Keeper restarting itself for a fresh start (the game saved "
                              "and closed)")
                 release_lock(lock)
-                lock = None
+                release_lock(game)
+                lock = game = None
                 child = (FRESH_HOOKS.get("respawn") or respawn)(raw_argv)
                 how = None
                 if child and hasattr(child, "poll"):
@@ -997,6 +1013,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
                 if lock is None:
                     log("Fresh start: another keeper took this folder meanwhile: this one ends.")
                     return 0
+                game = long_run.game_lock(log, tries=1)[1]
                 if how is not None:
                     # (0.105.100, verifier) it failed at start (exit code `how`): this one
                     # goes on, so the game is opened again (look at logs/keeper-console.txt)
@@ -1057,6 +1074,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
         return 2
     finally:
         release_lock(lock)
+        release_lock(game)
     night_guard.end()
     write_status(started, restarts, f"Keeper stopped (after {runs} runs)")
     return 0
