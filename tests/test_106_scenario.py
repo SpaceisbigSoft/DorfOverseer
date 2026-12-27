@@ -801,7 +801,8 @@ def _():
     assert ours([[7]]) == ("ours", 0)
     assert ours([None, None, [7]]) == ("ours", 2)          # (24 Dec: another slot's game was starting)
     assert ours([[8]]) == ("void", 0) and ours([[7, 8]]) == ("void", 0) and ours([[7]], 8) == ("void", 0)
-    assert ours([None] * 9) == ("void", 5)                  # never known: not played on
+    assert ours([None] * 9, None) == ("void", 5)            # never known, nor whose the port is: not played on
+    assert ours([None] * 9) == ("ours", 5)                  # (0.118) never known, but the game this run started lives and has the port
 
 
 @test("(0.106.2) clean: lists with sizes, deletes only on --delete, and only the bench's own marked copies")
