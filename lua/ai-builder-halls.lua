@@ -813,15 +813,15 @@ function place_hall(kind, dry_run, opts)
     end
 
     if h.stage == 'roof' then
-        local top = open_stair(h)                -- (its stair stands by now, or its mark is gone: once)
+        -- (its stair stands by now, or its mark is gone: once; never built in the roof's days either: floored over, or
+        -- the hall was called done with the hole in its roof)
+        local top = open_stair(h) or over and h.open_stair and h.stair and 'Cf' or nil
         if top then
             local n = hall_apply('build', {{x = h.stair.x, y = h.stair.y, text = top}}, h.z + 1, 'the roof over its stair', dry_run)
             if not dry_run then
                 h.open_stair = nil
-                if n then
-                    record(h, {{x = h.stair.x, y = h.stair.y, text = top}}, h.z + 1)
-                    h.stage_tick = now_tick()    -- (the roof can be reached from now on: its own days)
-                end
+                record(h, {{x = h.stair.x, y = h.stair.y, text = top}}, h.z + 1)      -- (refused: `mend` asks again)
+                if n then h.stage_tick = now_tick() end      -- (the roof can be reached from now on: its own days)
                 save()
             end
             if n then return out({stage = 'roof', roof = n, stair = top == 'Cd' or nil, elevation = ez(h.z + 1)}) end
