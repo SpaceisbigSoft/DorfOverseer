@@ -53,7 +53,11 @@ def cause(s: dict) -> str:
         c = _d(phases.get("claimed"))
         if (c.get("lying") or 0) * 2 < (c.get("looks") or 0):
             return "loaded with unclaimed bolts beside it; the claimed ones did not lie there long enough to compare"
+        if _d(phases.get("freed")).get("claimed_again"):
+            return "loaded after the claim was taken off, but the stacks were claimed again meanwhile: the cause is not shown"
         return "loaded only once no squad claimed the bolts: the claim is the cause"
+    if not s.get("put_first"):
+        return "loaded at the end, but no job of its was put first before that: the cause is not shown"
     return "loaded only once its job went before other work: hands are the cause"
 
 
@@ -70,7 +74,8 @@ def _thrower(tr, rule, final, s):
         return "pass", [f"{s.get('loaded')} bolt(s) in it {_on(tr, s['loaded_at'])}: {cause(s)}", *rows]
     if s.get("over") is None:
         return ("void", ["not played to the end", *rows]) if final else None
-    return "fail", ["never loaded, with free bolts beside it and its job first", *rows]
+    first = "its job first" if s.get("put_first") else "no job of its there to be put first"
+    return "fail", [f"never loaded, with free bolts beside it and {first}", *rows]
 
 
 KINDS = {"thrower": _judged(_thrower)}

@@ -10,7 +10,8 @@
 --             soldiers fetched meanwhile laid anew
 --   first     its load job goes before other work (do_now)
 -- {engine, x, y, z, made (built by the bench), phase, phases = {[name] = {at, looks, job (looks with one), jobs (different ones), worker, near
---  (most bolts in reach), lying (looks with a stack of ours in reach), claimed_again, link}}, wants, loaded, loaded_at, by, took_claimed, gone_at, alert (looks), over}
+--  (most bolts in reach), lying (looks with a stack of ours in reach), claimed_again, link}}, wants, loaded, loaded_at, by, took_claimed,
+--  put_first (looks at which its job was put first), gone_at, alert (looks), over}
 --@ module = true
 
 PHASES = {{'as_is', 2}, {'claimed', 3}, {'freed', 3}, {'first', 2}}       -- name, days
@@ -84,6 +85,7 @@ end
 function GAME.item(id) return df.item.find(id) end
 function GAME.lists() return df.global.plotinfo.equipment end
 function GAME.is_ammo(a) return a.item_type == df.item_type.AMMO end
+function GAME.fits(it, a) return it:isMatchingAmmoItem(a) end      -- (DF's own test: kind, metal or wood)
 function GAME.begin(scene, fn, T) return reqscript('ai-scenario-scenes').begin_scene('thrower', scene, BEAT, fn, T) end
 
 -- == Claims, as DF keeps them: the entry's `assigned` and the fort's two lists, all in id order ==
@@ -111,7 +113,11 @@ local function units(list)
     return n
 end
 function claim(ids, was)
-    local a, eq = entries()[1], GAME.lists()
+    -- (0.118) an entry that takes them: DF strikes bolts of the wrong stuff off a list. None left by now: nobody claims them
+    local list, eq, it = entries(), GAME.lists(), GAME.item(ids[1])
+    local a = list[1]
+    for i = #list, 1, -1 do if it and try(GAME.fits, it, list[i]) == true then a = list[i] end end
+    if not a then return end
     was[#was + 1] = {a = a, amount = a.amount}
     a.amount = a.amount + #ids * EACH
     for _, id in ipairs(ids) do
@@ -159,6 +165,10 @@ local function lay(run, n)
     for _ = 1, n do table.insert(run.ids, GAME.lay(run.spot).id) end
 end
 
+local function put_first(s, j)
+    if j then j.flags.do_now, s.put_first = true, (s.put_first or 0) + 1 end
+end
+
 function enter(run, s, name, t)
     s.phase = name
     s.phases[name] = {at = t, looks = 0, job = 0, jobs = 0, worker = 0, near = 0, lying = 0}
@@ -170,6 +180,9 @@ function enter(run, s, name, t)
         run.ids = lying(run.ids)
         lay(run, STACKS - #run.ids)
         release(run.ids, run.was)
+    elseif name == 'first' then
+        local b = GAME.building(s.engine)
+        put_first(s, b and GAME.thrower().load_job(b))      -- (at once: loaded before the next look, it was this that did it)
     end
 end
 
@@ -191,23 +204,25 @@ function look(run, s)
     if not b then s.gone_at = t return end
     s.use = GAME.action(b)
     local TH, p = GAME.thrower(), s.phases[s.phase]
-    local inside = 0
+    local inside, took = 0, run.took
     for _, c in ipairs(b.contained_items) do
         if c.use_mode == df.building_item_role_type.TEMP then
             inside = inside + c.item:getStackSize()
-            if (run.claimed or {})[c.item.id] then s.took_claimed = true end
+            if took or (run.claimed or {})[c.item.id] then s.took_claimed = true end
         end
     end
     if inside > 0 then s.loaded, s.loaded_at, s.by = inside, t, s.phase return end
     p.looks = p.looks + 1
     if #lying(run.ids) > 0 then p.lying = p.lying + 1 end
     local j = TH.load_job(b)
+    -- (a claimed stack on this very job: a job dropped, or its stack taken off it, brought nothing)
+    if not j or j.id ~= run.took or #j.items == 0 then run.took = nil end
     if j then
         p.job = p.job + 1
         if j.id ~= run.job_id then p.jobs, run.job_id = p.jobs + 1, j.id end
         if TH.GAME.worker(j) then p.worker = p.worker + 1 end
-        for _, r in ipairs(j.items) do if (run.claimed or {})[r.item.id] then s.took_claimed = true end end
-        if s.phase == 'first' then j.flags.do_now = true end
+        for _, r in ipairs(j.items) do if (run.claimed or {})[r.item.id] then run.took = j.id end end
+        if s.phase == 'first' then put_first(s, j) end
     end
     -- (who claims what is kept from the last whole look: a stack on its way in may be off its list already)
     if not run.whole_at or t - run.whole_at >= WHOLE then
@@ -247,6 +262,10 @@ function stage(a, dry, T)
     local run = GAME.begin(s, look, T)
     run.ids, run.was, run.spot = {}, {}, spot
     enter(run, s, 'as_is', GAME.now())
-    run.unmake = function() put_back(run.was) end
+    run.unmake = function()
+        -- (0.118) ended while they were claimed: off the squad's list again, before its wish is put back
+        if s.phase == 'claimed' then release(lying(run.ids), run.was) end
+        put_back(run.was)
+    end
     return {ok = true, what = 'thrower', units = {}, spot = {x = s.x, y = s.y, z = s.z}, name = 'a bolt thrower and four stacks of bolts'}
 end

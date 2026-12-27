@@ -47,6 +47,9 @@ def _archers(tr, rule, final, s):
         return "void", [f"the squad was under orders for {100 * s['away'] // looks}% of the time: {words}"]
     if (s.get("list0") or 0) < rule["used_min"] * men:
         return "void", [f"the bolts never came onto the range's list: {words}"]
+    if used < rule["used_min"] and points >= rule["points_share"] * POINTS_A_BOLT * rule["used_min"]:
+        # (0.118: they learned as those do who shot enough: the fort made bolts meanwhile)
+        return "void", [f"more was shot than the stock tells, how much is not known: {words}"]
     if used < rule["used_min"]:
         why = "never at the target" if not s.get("shoot_most") else "few shot though the bolts lay there"
         return "fail", [f"{why}: {words}"]
