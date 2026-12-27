@@ -316,6 +316,7 @@ function look()
         GAME.map()
         ways = GAME.ways()
         d.siege, d.known, d.mapped, d.cut, d.at, d.due = t, {}, nil, {}, {}, nil
+        d.based = ways ~= nil and #ways.spots > 0 or nil       -- (0.118) mapped: all of them the old hole's own is an answer too
         for _, w in ipairs(ways and ways.spots or {}) do
             -- (0.118) a hole of the last siege, not walled yet, is no way in of the fort's own; what is cut in this one is seen too
             if not (d.open and (near(w, {d.open}) or near(w, d.open.tiles) or near(w, d.more))) then
@@ -325,7 +326,7 @@ function look()
         GAME.save(d)
         return true
     end
-    if #(d.known or {}) == 0 then return true end
+    if #(d.known or {}) == 0 and not d.based then return true end
     d.cut, d.at = d.cut or {}, d.at or {}
     for _, p in ipairs(GAME.cuts()) do
         if #d.cut < CUTS_MAX and not near(p, d.cut) then table.insert(d.cut, {x = p.x, y = p.y, z = p.z}); GAME.save(d) end
