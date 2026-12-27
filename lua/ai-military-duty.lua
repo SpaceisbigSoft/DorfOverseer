@@ -171,12 +171,13 @@ function orders(squad_id, kill, clear, stay_at)
     -- off: a refused kill list leaves the shelter / gate order standing.
     local o = df.squad_order_kill_listst:new()
     local n, refused = 0, 0
-    local skipped = {}                     -- (0.110) not on the list: the odds learn nothing from them
+    local skipped, named = {}, {}          -- (0.110) not on the list: the odds learn nothing from them
     for _, id in ipairs(kill or {}) do
         local u, n0 = df.unit.find(id), n
         if u and not dfhack.units.isDead(u) then
             if kill_target_ok(u) then
                 o.units:insert('#', id)
+                table.insert(named, id)
                 n = n + 1
             else
                 refused = refused + 1
@@ -201,7 +202,7 @@ function orders(squad_id, kill, clear, stay_at)
         stays = r
     end
     local removed = drop()
-    pcall(function() reqscript('ai-feat-muster').others_let_go(squad_id, kill) end)     -- (0.109.1) no soldier claimed twice
+    pcall(function() reqscript('ai-feat-muster').others_let_go(squad_id, named) end)     -- (0.109.1) no soldier claimed twice; (0.118o) those refused are nobody's fight
     local stay_error
     if stays then
         -- after the drop: it takes the soldiers' own copies of the old station order off too.
