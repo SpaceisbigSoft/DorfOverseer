@@ -227,7 +227,9 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                 dead = {x for x in _l(q.get("kill_dead")) if isinstance(x, int)}
                 # (0.118o) the new before those the game refused, whose names took the places of the dead
                 want = [i for i in targets if isinstance(i, int) and i not in dead]
-                kill = list(dict.fromkeys([x for x in known if x not in dead] + [i for i in want if i not in sent] + want))[:50]
+                # and first of all one inside the fort: fifty living outside a shut gate kept him off every list
+                ins = [i for i in want if i in inside_ and (i in known or i not in sent)]
+                kill = list(dict.fromkeys(ins + [x for x in known if x not in dead] + [i for i in want if i not in sent] + want))[:50]
                 new = [i for i in kill if i not in known and i not in sent]
                 if new:
                     proposals.append(Proposal(
