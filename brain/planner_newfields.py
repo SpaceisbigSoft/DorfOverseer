@@ -127,9 +127,15 @@ def sky_fields(s: dict, cfg: dict) -> bool:
     return n is None or n >= cfg["seeds_per_plot"] or (seeds_for(s, True) or 0) < cfg["seeds_per_plot"]
 
 
+def searched(why) -> bool:
+    """(0.118o) Does this refusal of a farm level say the ground was looked through (lua ai-builder-farms, farm_level_why)? One for want
+    of a free project or of a way to the stairs says nothing of the soil."""
+    return any(x in str(why or "") for x in ("no soil on any level", "there is soil at"))
+
+
 def sky_last(s: dict, memory, cfg: dict) -> bool:
     """(0.118h) No soil under the ground, as the last search said, no field there, and seeds that grow under the sky."""
-    if cfg.get("farm_sky_last_on") is False or not getattr(memory, "farm_failure", ""):
+    if cfg.get("farm_sky_last_on") is False or not searched(getattr(memory, "farm_failure", "")):
         return False
     fm = _d(s.get("farms"))
     return ("error" not in fm and "farms" not in _d(s.get("_errors")) and not _n(fm.get("plots_underground"))
