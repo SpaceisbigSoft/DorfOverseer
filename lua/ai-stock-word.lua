@@ -178,6 +178,14 @@ function report()
     return out
 end
 
+THREAD_WHOLE = 15000            -- (ai-bridge-report-supplies's)
+-- (0.118) a suture's leftover: the brain leaves the short threads out by itself (supplies thread_short), so one in a
+-- forbidden bin took a whole one with it
+local function short_thread(it)
+    local ok, d = pcall(function() return it:getTotalDimension() end)
+    return ok and type(d) == 'number' and d > 0 and d < THREAD_WHOLE
+end
+
 local function made_name(kind, it)
     local info = dfhack.matinfo.decode(it:getMaterial(), it:getMaterialIndex())
     if not info then return nil end
@@ -195,7 +203,7 @@ function away_now(groups)
             if n > WALK_MAX then break end
             if U.item_free(it, HELD_OK) and (barred_by(it) ~= nil or groups and not groups[(group_of(it))]) then
                 local k = made_name(kind, it)
-                if k then by[k] = (by[k] or 0) + it:getStackSize() end
+                if k and not (kind == 'thread' and short_thread(it)) then by[k] = (by[k] or 0) + it:getStackSize() end
             end
         end
         if next(by) then out[kind] = by end
