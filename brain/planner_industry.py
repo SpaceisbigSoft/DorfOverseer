@@ -607,7 +607,13 @@ def _deep_surface_filter(s: dict, traits: dict, memory, proposals: list, notes: 
             continue
         if t == "farm_plots":
             a = dict(a)
-            if a.get("outside") and not founding:
+            # (0.118h) but for a fort whose search found no soil below: without a field it dries out
+            from planner_core_base import PLANNER_CONFIG
+            from planner_newfields import sky_last
+            if a.get("outside") and not founding and sky_last(s, memory, PLANNER_CONFIG):
+                notes.append("no soil for a field under the ground: one is laid under the sky by the gate, or the stills "
+                             "would live on wild plants alone")
+            elif a.get("outside") and not founding:
                 a.pop("outside", None)          # soil or muddy floor inside the fort only
             if a.get("dig") and ceil is not None:
                 a["max_elev"] = ceil

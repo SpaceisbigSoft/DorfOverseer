@@ -147,6 +147,8 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
             memory.last_fired["well"] = now
     elif t == "farm_plots" and not a.get("surface"):     # (0.109.1) a field for surface crops says nothing of the rest
         memory.last_fired["farms"] = now         # refused or not: wait the full spell
+        from planner_newfields import sky_asked
+        sky_asked(memory, a, r.get("ok"), now)        # (0.118h)
         if r.get("ok") is True:
             memory.farm_failure = ""
             from planner_retry_wait import note_ok      # (fix148 B4) the doubled wait starts again

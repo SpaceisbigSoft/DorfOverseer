@@ -22,6 +22,13 @@ first year's food and drink. Read by planner_farms and planner_stores.
                         41, 67 and 68, on the floors of finished halls; the other four forts had a farm level marked
                         on day 18. Now the farm level is placed first; the shops go beside or under it, and are still
                         dug first (`urgent`). tests/embark_world.py: farm refused before on two such hills, both placed now.
+  (0.118h) no field in two years
+                        the night of 27 Dec, a new Deep mine: ten asks, each refused (no soil within a corridor of its one
+                        stair), and the field under the sky taken off the ask each time, because the type builds nothing up
+                        there. 65 seeds of underground crops and some 130 of brewable surface crops lay unused; all its drink
+                        came of wild plants, and from day 151 of the second year there was none to brew: 11.6 drinks a
+                        head fell to 0.4 (32 dwarves). Now the last resort of every type is a field under the sky by the
+                        gate (sky_last).
 """
 from __future__ import annotations
 
@@ -117,6 +124,27 @@ def sky_fields(s: dict, cfg: dict) -> bool:
     """May the fort's first field lie under the open sky?"""
     n = seeds_for(s, False)
     return n is None or n >= cfg["seeds_per_plot"] or (seeds_for(s, True) or 0) < cfg["seeds_per_plot"]
+
+
+def sky_last(s: dict, memory, cfg: dict) -> bool:
+    """(0.118h) No soil under the ground, as the last search said, no field there, and seeds that grow under the sky."""
+    if cfg.get("farm_sky_last_on") is False or not getattr(memory, "farm_failure", ""):
+        return False
+    fm = _d(s.get("farms"))
+    return ("error" not in fm and "farms" not in _d(s.get("_errors")) and not _n(fm.get("plots_underground"))
+            and (seeds_for(s, False) or 0) >= cfg["seeds_per_plot"])
+
+
+def sky_asked(memory, action: dict, ok, now: int) -> None:
+    """A refused ask that looked under the sky too is kept: only then has the wait after a refusal a reason up there."""
+    if ok is True:
+        memory.ext.pop("farm_sky", None)
+    elif ok is False and action.get("outside"):
+        memory.ext["farm_sky"] = {"at": now}
+
+
+def sky_unasked(memory) -> bool:
+    return not isinstance(memory.ext.get("farm_sky"), dict)
 
 
 def fields_soon(s: dict, memory, cfg: dict, now: int) -> bool | None:

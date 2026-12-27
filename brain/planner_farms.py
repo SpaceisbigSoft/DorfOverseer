@@ -756,6 +756,10 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
     # underground crops' seeds wait and no (or too few) underground plots for them
     under_need = (under_seeds >= cfg["seeds_per_plot"] and live
                   and under_tiles < min(under_seeds, cfg["under_farm_tiles"]) and (thirsty or under == 0))
+    import planner_newfields as _fy                # (0.115)
+    sky_last = _fy.sky_last(s, memory, cfg)         # (0.118h) no soil below: the field goes, and grows, under the sky
+    if sky_last:
+        under_need = False
     if under_need:
         have = min(have, under_tiles)
     idle_surface = max(0, idle_surface - have)       # (0.105.33 B4) never "+-20"
@@ -808,9 +812,10 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
         # (fix148 B4) refusals in a row: the wait doubles each time, at least an hour of real time
         from planner_retry_wait import waiting
         recent_fail = waiting(s, memory, "farms", cfg["farm_dig_retry_days"] * TICKS_PER_DAY, abs_tick(s))
-    import planner_newfields as _fy                # (0.115)
     if recent_fail:
         recent_fail = _fy.fields_soon(s, memory, cfg, abs_tick(s)) is not False
+    if recent_fail and sky_last and _fy.sky_unasked(memory):
+        recent_fail = False                         # (0.118h) those refusals were of the ground below alone
     if recent_fail:
         return            # nowhere to farm a few days ago: asking every cooldown changes nothing
     # (a farm level gets one more slot than other levels: food comes first)
@@ -824,11 +829,11 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
         from dig_keepers import founding
         if founding(s):
             return                               # no staircase yet: no floor and no level to lay them on
-    if first and not under_only:
+    if first and not under_only or sky_last:
         action["outside"] = True     # no farm at all: soil or grass under the sky will do until there's better
     if dig:
         action["style"] = layout_style(profile_from(traits, memory.culture or new_history()))
-    if under_need or under_only or (extra and extra_under and not first):
+    if under_need or under_only or (extra and extra_under and not first and not sky_last):
         # (0.105.23) the thirsty fort's extra tiles go where its brewable seeds grow (plump helmets: underground)
         action["underground"] = True     # (0.105.5) subterranean floor only: plump helmets don't grow under the sky
         action.pop("outside", None)
@@ -838,7 +843,8 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
         + (f" (+{coming} being dug)" if coming else "")
         + f" for a fort heading to {want} tiles: lay out {n} more on soil or muddy floor"
         + (", or dig a farm level in soil" if dig else "")
-        + (" (or on the surface: the fort has no farm)" if first and not under_need and not under_only else "")
+        + (" (or on the surface: the fort has no farm)" if first and not under_need and not under_only else
+           " (or on the surface: no soil was found below)" if sky_last else "")
         + (f" (underground: {under_seeds} seeds of underground crops and {under_tiles} underground tiles"
            + (", drink is short" if thirsty else "") + ")" if under_need else "")
         + (f" (drink is under its target: {extra} tiles more for the brewable crops)" if extra else ""),
