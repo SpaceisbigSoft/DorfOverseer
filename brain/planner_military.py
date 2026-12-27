@@ -210,7 +210,10 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
             # (0.105.0) a squad waiting in the shelter goes out when it's sent
             if not q.get("ai_orders") or q.get("sheltering"):
                 proposals.append(Proposal(
-                    "squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": targets[:50]},
+                    "squad_attack", {"type": "squad_orders", "squad_id": q["id"],
+                                     # (0.118p) 50 names: those inside the fort first, as on the renewed order below
+                                     "kill": (targets if len(targets) <= 50 else
+                                              sorted(targets, key=lambda i: i not in inside_))[:50]},
                     f"{len(targets)} enemies can reach the dwarves ({names}): send {q.get('name') or 'the squad'}"
                     + why_in, 0))
             elif not q.get("guarding") and isinstance(q.get("kill_ids"), list):

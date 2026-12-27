@@ -54,13 +54,14 @@ def attacks(s):
     return [p for p in plan(s, Memory())[0] if p.action.get("type") == "squad_orders" and p.action.get("kill")]
 
 
-@test("B's three ravens inside, the Rules tab 'never': one squad is sent at them")
+@test("B's three ravens inside, the Rules tab 'never': squads are sent at them, no more than twice their strength asks for")
 def _():
     rs = [raven(1), raven(2), raven(3)]
     s = fort(rs, [1, 2, 3])
     assert PL.inside_few(s, CFG, [1, 2, 3], {t["id"]: t for t in rs}) == [1, 2, 3]
     a = attacks(s)
-    assert len(a) == 1 and set(a[0].action["kill"]) == {1, 2, 3}, [(p.rule, p.action) for p in a]
+    # (0.118d) more than two inside are met at gear_breach_odds: two squads of the fort's, not the whole army
+    assert 1 <= len(a) <= 2 and all(set(p.action["kill"]) == {1, 2, 3} for p in a), [(p.rule, p.action) for p in a]
 
 
 @test("not when one is still outside, one is a great danger or fire breather, or there are too many")

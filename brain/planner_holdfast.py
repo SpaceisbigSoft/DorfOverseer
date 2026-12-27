@@ -288,11 +288,13 @@ def _kept_why(reason) -> str:
 def _rest_of_army(s: dict, key, inside: set) -> list:
     """(0.118d) The invaders on the map a kill order doesn't name: it holds 50. 27 Dec, army 8 on fort B: 166 came, 50 were
     counted, and two squads were sent at "a group of 11 apart from the main body", its neighbours on no list: eight dead in
-    1,700 ticks, four of them by goblins never counted. None for an order at those inside: they are fought where they are."""
-    if not key or set(key) <= inside:
+    1,700 ticks, four of them by goblins never counted. None for an order at those inside: they are fought where they are.
+    (0.118p) None either for an order that names nobody of that army (wild beasts, the caverns')."""
+    army = {i: t for i, t in _threats(s).items() if t.get("invader") and not t.get("great_danger")
+            and not str(t.get("layer") or "").startswith("Cavern")}
+    if not key or set(key) <= inside or not set(key) & set(army):
         return []
-    return [t for i, t in _threats(s).items() if i not in key and t.get("invader") and not t.get("great_danger")
-            and not str(t.get("layer") or "").startswith("Cavern")]
+    return [t for i, t in army.items() if i not in key]
 
 
 def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list:
@@ -530,7 +532,8 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
     # (0.118d) all of them inside the fort: twice their strength goes, if the fort has it (even odds: six dead at the way in)
     from planner_military_few import breach_odds
     aim = max(bar, breach_odds(cfg, len(listed))) if key <= inside else bar
-    if on and _ratio(listed, on, memory) >= aim:
+    held = bool(on) and _ratio(listed, on, memory) >= aim
+    if held and (not rest or _ratio(rows, on, memory) >= bar):       # (0.118p) beat the list, not the army: more may go along
         drop.update(id(p) for p in ps)
         from planner_muster_gate import on_them_words          # (0.111) who really is outside
         notes.append(f"{names}: {on_them_words(s, on)} ({_ratio(listed, on, memory):.1f}x; {bar_why}); "
@@ -543,13 +546,22 @@ def _many_matchup(s, memory, cfg, rows, key, ps, sent, on, squads, busy, inside,
     target_ids = None
     how = f"{len(party)} of the strongest squads clear them, the others stay home"
     if r >= bar and rest:
-        more, whole = _party(rows, on, pool, bar, memory)
+        # (0.118p) one who got in and is on no list is the breach's: no reason for more squads to go outside
+        army = listed + [t for t in rest if t.get("id") not in inside]
+        more, whole = _party(army, on, pool, bar, memory)
         if whole < bar and len(on) + len(more) > 2:
             more = more[:-1]                                    # (the weakest keeps the gate behind them)
-        if len(more) > len(party):
+        if held and not more:
+            drop.update(id(p) for p in ps)
+            notes.append(f"{names}: the squads out on them stay on them ({_ratio(listed, on, memory):.1f}x those on their "
+                         f"list, {_ratio(army, on, memory):.1f}x the whole army; {bar_why}); the last at home keeps the gate")
+            return
+        # (never fewer than beat those on the list: a sortie is judged by them, as before)
+        if held or len(more) > len(party):
             party = more
-        if whole < bar:
-            how = f"{len(party)} squads together, {len(listed)} of {len(rows)} on their list, {whole:.1f}x the whole army"
+        r, whole = _ratio(listed, on + party, memory), _ratio(army, on + party, memory)
+        how = (f"{len(party)} squads together, {len(listed)} of {len(rows)} on their list, {whole:.1f}x the whole army"
+               if whole < bar else f"{len(party)} squads clear the whole army ({whole:.1f}x), the others stay home")
     elif r >= bar:
         from planner_muster_gate import wider                  # (0.111) two squads against five, the nearest first
         more = wider(s, memory, cfg, rows, on, party, _fit(rows, pool), aim, lambda qs: _ratio(rows, on + qs, memory))

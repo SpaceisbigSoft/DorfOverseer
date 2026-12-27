@@ -198,9 +198,10 @@ def mood_ends(s: dict, book: dict, now: int) -> list[dict]:
     late = _d(book.pop("moods_gone", None))          # (0.118d) gone with something missing: judged MOOD_GRACE days on, by the artifact
     for uid, m in rows.items():
         if m.get("craft"):
-            old = _d(was.get(uid))
+            old = _d(was.get(uid) or late.get(uid))      # (0.118p) back on the list within MOOD_GRACE: the same mood
+            base = old["made"] if old.get("made") is not None else made       # (kept over a look that has no count)
             book["moods"][uid] = {"name": str(m.get("name") or uid)[:60], "at": old.get("at", now), "missing": _missing(m)[:4],
-                                  "shop": m.get("workshop"), **({"made": old.get("made", made)} if made is not None else {})}
+                                  "shop": m.get("workshop"), **({"made": base} if base is not None else {})}
     for uid, old in late.items():
         if isinstance(old, dict) and uid not in was:
             was[uid] = old
@@ -212,8 +213,8 @@ def mood_ends(s: dict, book: dict, now: int) -> list[dict]:
         failed = str(m.get("mood") or "").lower() in MAD or not m and bool(old.get("missing"))
         # (0.118d) the list tells what lies in the workshop as missing till the last look: the War-hold's battle axe of 27 Dec was told
         # as a mood that failed. An artifact more than when the mood came: done
-        if failed and not m and old.get("made") is not None and made is not None:
-            if made > old["made"]:
+        if failed and not m and old.get("made") is not None:
+            if made is not None and made > old["made"]:
                 failed = False
             elif now - old.get("gone", now) < MOOD_GRACE:
                 book.setdefault("moods_gone", {})[uid] = {**old, "gone": old.get("gone", now)}
