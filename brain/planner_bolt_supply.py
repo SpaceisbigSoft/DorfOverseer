@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, _has_shop, abs_tick, is_ranged
+from planner_bow_dose import CONFIG as DOSE_CONFIG, THIN, season_words, stock_lots
 from planner_gear_state import on
 from util import int_or_none as _int
 
@@ -27,6 +28,7 @@ CONFIG = {
     "gear_bolt_range": 25,             # practice bolts a soldier the range is filled up to
     "gear_bolt_bone_max": 20,          # lots of bone in one order (100 bolts)
     "gear_bolt_bones_keep": 5,         # bones (stacks) left for moods; the moods' own reserve when that is higher
+    **DOSE_CONFIG,                     # (0.118) the range's wood by the stock (planner_bow_dose; on trial)
 }
 PER_LOT = {"bone_bolts": 5}            # bolts out of one job (the others 25)
 FIELDS = ("units", "wanted", "reserve", "reserve_units", "reserve_metal", "train_metal")
@@ -188,7 +190,10 @@ def candidates(s: dict, g: dict, cfg: dict, memory, members: int, shop: bool, wo
     need = min(want - soft - new, int(25 * practice_lots(memory, members, cfg, year)))
     assert set(PER_LOT) <= set(BOLT_RECIPES)
     if shop and wood_rich(s, memory, cfg, wood):
-        more = min(wood_lots(memory, cfg, 0, float(_n(cfg, "bolts_wood_rich_share"))), wood - int(_n(cfg, "bolts_wood_rich_end")))
+        end = int(_n(cfg, "bolts_wood_rich_end"))
+        more = stock_lots(cfg, wood, end)            # (0.118, on trial) what lies there, not a share of the orders
+        if more is None:
+            more = min(wood_lots(memory, cfg, 0, float(_n(cfg, "bolts_wood_rich_share"))), wood - end)
         if more > lots:
             lots, said = more, []                    # (`soft_ones` reads it)
     return (soft_ones(need) if need >= 5 else []), said, True
@@ -205,7 +210,10 @@ def _state(s: dict) -> dict | None:
     n = sum(int(q["members"]) for q in rows)
     bows = [(float(_d(q.get("power"))["bow"]), int(q["members"])) for q in rows
             if isinstance(_d(q.get("power")).get("bow"), (int, float))]
-    return {"have": have, "members": n, "bow": round(sum(b * m for b, m in bows) / sum(m for _, m in bows), 2) if bows else None,
+    marks = [(q["range"], int(q["members"])) for q in rows if isinstance(_d(q.get("range")).get("xp"), (int, float))]      # (0.118)
+    return {"xp": round(sum(r["xp"] * m for r, m in marks) / sum(m for _, m in marks), 1) if len(marks) == len(rows) else None,
+            "at": sum(_int(r.get("shooting")) or 0 for r, _ in marks) if marks else None,
+            "have": have, "members": n, "bow": round(sum(b * m for b, m in bows) / sum(m for _, m in bows), 2) if bows else None,
             "calm": s.get("civ_alert") is not True and not any(q.get("orders") for q in rows),
             "range": sum(max(0, (_int(q["ammo"].get("units")) or 0) - (_int(q["ammo"].get("reserve_units")) or 0)) for q in rows),
             "metal": sum(_int(q["ammo"].get("train_metal")) or 0 for q in rows)}
@@ -220,17 +228,21 @@ def note_shot(s: dict, memory, cfg: dict) -> None:
     season = now // (84 * TICKS_PER_DAY)
     b = _d(ext.get("bolt_shot"))
     if b.get("season") != season or now < (_int(b.get("tick")) or 0):
-        done = {k: b.get(k) for k in ("season", "since", "tick", "shot", "fought", "came", "dry", "looks", "metal", "bow0", "bow", "members")} \
+        done = {k: b.get(k) for k in ("season", "since", "tick", "shot", "fought", "came", "dry", "looks", "metal", "bow0", "bow", "members",
+                                       "thin", "at", "seen", "xp0", "xp", "members0")} \
             if isinstance(b.get("season"), int) and b["season"] < season else None
         b = {"season": season, "since": now, "shot": 0, "fought": 0, "came": 0, "dry": 0, "looks": 0, "metal": 0,
-             "bow0": st["bow"], "have": st["have"], **({"done": done} if done else {})}
+             "bow0": st["bow"], "have": st["have"], "thin": 0, "at": 0, "seen": 0, "xp0": st["xp"], "members0": st["members"], **({"done": done} if done else {})}
     d = st["have"] - b.get("have", st["have"])
     k = "came" if d > 0 else "shot" if st["calm"] else "fought"
     b[k] = b.get(k, 0) + abs(d)
     b["looks"] += 1
     b["dry"] += st["range"] < 5                       # looks with nothing for the range
+    b["thin"] = b.get("thin", 0) + (st["range"] < THIN * st["members"])      # (0.118) fewer than five a man
+    if st["at"] is not None:
+        b["at"], b["seen"] = b.get("at", 0) + st["at"], b.get("seen", 0) + 1
     b["metal"] = max(b["metal"], st["metal"])         # the most metal seen on the range's entry
-    b.update(have=st["have"], bow=st["bow"], members=st["members"], tick=now)
+    b.update(have=st["have"], bow=st["bow"], xp=st["xp"], members=st["members"], tick=now)
     ext["bolt_shot"] = b
 
 
@@ -244,4 +256,5 @@ def journal_line(memory) -> dict | None:
     return {"kind": "bolts_season", "year": r["season"] // 4, "season": r["season"] % 4, "archers": r.get("members"),
             "days": round((r["tick"] - r["since"]) / TICKS_PER_DAY), "shot_at_range": r["shot"], "gone_in_fights": r["fought"],
             "made": r["came"], "range_dry_pct": round(100 * r["dry"] / r["looks"]), "metal_at_range_most": r["metal"],
-            "bow_from": f, "bow_to": t, "bow_gain": round(t - f, 2) if f is not None and t is not None else None}
+            "bow_from": f, "bow_to": t, "bow_gain": round(t - f, 2) if f is not None and t is not None else None,
+            **season_words(r, (r["tick"] - r["since"]) / TICKS_PER_DAY)}

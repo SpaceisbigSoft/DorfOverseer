@@ -36,4 +36,5 @@ def _soft(r):
 EFFECTS = [{"action": "gear_bolts_sort", "what": "the squad's metal bolts are its combat reserve", "within_days": 2, "check": _sorted}]
 MEASURES = [{"name": "wood and bone bolts for the range, an archer", "read": _soft, "good": ">= 5"},
             {"name": "metal bolts on the range's entry", "read": lambda r: _sum(r, "train_metal"), "good": "0"}]
-DONE = "Journal bolts_season: 200 bolts or more shot at the range a season by ten archers, no metal among them, bow_gain +0.3."
+# (0.118) was "200 bolts a season by ten, +0.3": 200 bolts are 0.16 of a level for ten (planner_bow_dose)
+DONE = "Journal bolts_season: no metal at the range, `link` none, bow_gain near `levels_due` (at skill 5 some 130 bolts a man are a level)."

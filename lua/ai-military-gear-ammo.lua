@@ -195,8 +195,12 @@ local function month_duty(sq, pi)
         pcall(function() mo = sq.schedule.routine[idx].month[month] end)
         if mo == nil then mo = sq.schedule[idx][month] end
         local r = 'none'
-        for _, so in ipairs(mo.orders) do
+        -- (0.118) who is on it: DF's own hand-out of the month's orders (order_assignments); `positions` names only those
+        -- asked for by place, none on "Constant training" (games 7, 8: 10 of 10 'duty none' while they trained)
+        local oka, on = pcall(function() return pi < #mo.order_assignments and mo.order_assignments[pi].assigned_order_idx end)
+        for oi, so in ipairs(mo.orders) do
             local okp, mine = pcall(function() return so.positions[pi] end)
+            if oka and type(on) == 'number' and on >= 0 then okp, mine = true, on == oi end
             if not okp or mine ~= false then
                 local okt, ty = pcall(function() return so.order:getType() end)
                 r = (okt and ty == df.squad_order_type.TRAIN and r ~= 'order') and 'train' or 'order'

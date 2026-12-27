@@ -32,7 +32,7 @@ Logs: `033830 j293` is line 293 of `journal.jsonl` of the run `scn-2026122603383
 | 1.4 | Speed measured | built, unseen | no cap was ever measured: every logged game ran at 100 | `tools/measure_speed.py` on the PC: caps 100, 200, 300, alone and beside three games; one twin pair |
 | 1.5 | Never a lost night | built, unseen | no start by the watchdog in any log; 300 s instead of 600 since 0.118 | watchdog installed, one `keeper.py` ended; a `drill` job |
 | 1.6 | Effect ledger, first half | seen | 033830 e10 on: 1,391 seen, 75 never over the fourteen runs | - |
-| 1.7 | Every squad trains | open | rooms: 033830 e42, no squad without one in 12 of 14 runs; melee gains 1.3 to 4.8 a season | the archers: +0 to 0.2 a season with 105 to 162 bolts shot (0.116 code). Three mends did not help: a new design, after `bolts_season` of a `long` |
+| 1.7 | Every squad trains | open | rooms: 033830 e42, no squad without one in 12 of 14 runs; melee gains 1.3 to 4.8 a season | the archers: +0 to 0.2 a season with 105 to 162 bolts shot (0.116 code). That is what so few bolts teach: about 128 a man are a level (planner_bow_dose). Scene `archers`, then `gear_bolts_stock_on` (on trial) |
 | 1.8 | An army the fort can afford | seen | 033830 e163: 66 to 51 soldiers; over the type's floor in 13 of 14 runs | the Monastery had 1 of 2 guards for 114 days: mended, unseen |
 | 1.9 | A digging crew | seen | 062648 e26: digging at 79 to 92% of looks in new forts, 2,075 to 2,788 tiles of levels begun in a year | fort B only 45 to 61%: 0.118's hands lane, `long` on B, `dig_crew.harvest.set`; dug tiles themselves: `dig_month` |
 | 1.10 | The game's word on stock | built, unseen | 033830 e64: refused orders let go; B smelts | fort A's other ore, the milestone: `long` on a copy of A |
@@ -176,7 +176,7 @@ Logs: `033830 j293` is line 293 of `journal.jsonl` of the run `scn-2026122603383
 ## Open, the most useful first
 
 1. **3.6** B's shops keep over 300 goods while 2,516 jobs could not reach a bin. The next `refuge` or `long` on B names the bin and the reason; then a small mend.
-2. **1.7** Archers don't learn. Three mends changed nothing: read `bolts_season` of the next `long`, then a new design, or crossbows only as posts.
+2. **1.7** The archers' range gets a tenth of the bolts a level costs. Scene `archers` (30 days, 800 bolts given) says whether more bolts teach; a pass: `gear_bolts_stock_on` in a `long`; a fail: crossbows only as posts.
 3. **5.4** The bolt thrower is never loaded. The next `long` says who holds the bolts (`siege.engines[].load`).
 4. **2.3** The building beside B's seal hatch: named by the next game on B.
 5. **3.11, 10.1** Nothing is known past year 7. They need the queue's nights: copies of C and A for years.

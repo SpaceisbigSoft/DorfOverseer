@@ -243,6 +243,7 @@ end
 -- `modules` loads each. tests/test_fix26_bridge.py keeps it in step with lua/.
 BRIDGE_MODULES = {
     'ai-goods-piles', 'ai-minds-ledger',   -- (0.110.0)
+    'ai-archers',   -- (0.118) what the range teaches a crossbow squad, and its scene
     'ai-bodies-own',   -- (0.118) the fort's own dead lying about, their burials first
     'ai-bush-leaves',   -- (0.117) the bushes a farmer's workshop threshes, and their leaves
     'ai-scenario-beyond', 'ai-meal-stacks',   -- (0.116)
