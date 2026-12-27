@@ -169,7 +169,11 @@ local function tree_up(_, dry, T)
             if x.unit_id == s.unit then mine = true; s.asked_at, s.begun, s.held = s.asked_at or t, math.max(s.begun or 0, x.begun or 0), x.held end
         end
         -- (the AI counts for the whole fort: his is what was added as his own stair left its list)
-        if run.mine and not mine then s.stairs, s.given_up = s.stairs + (r.done or 0) - run.done, s.given_up + (r.given_up or 0) - run.given_up end
+        if run.mine and not mine then
+            local done, up = (r.done or 0) - run.done, (r.given_up or 0) - run.given_up
+            -- (one done and one given up at one look: which was his is not known)
+            if done > 0 and up > 0 then s.unsure = true else s.stairs, s.given_up = s.stairs + done, s.given_up + up end
+        end
         run.mine, run.done, run.given_up = mine, r.done or 0, r.given_up or 0
         local w = GAME.unit(s.unit)
         if not w then s.dead_at = t return end

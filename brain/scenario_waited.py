@@ -51,6 +51,8 @@ def _treestair(tr, rule, final, s):
             + (f"; the tree marked for the axe {_on(tr, s['marked_at'])}" if is_int(s.get("marked_at")) else "")
     if is_int(s.get("dead_at")):
         return "fail", [f"he died up there or on his way down {_on(tr, s['dead_at'])}: {words}"]
+    if s.get("unsure"):
+        return "void", [f"his stair and another's ended at one look, one done and one given up: {words}"]
     if (s.get("given_up") or 0) > 0:
         return "fail", [f"the stair was given up: {words}"]
     if is_int(down):
