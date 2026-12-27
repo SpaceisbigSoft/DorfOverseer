@@ -1356,7 +1356,8 @@ def mood_trade_wants(s: dict) -> list[dict]:
                 continue
             av = _d(x.get("avail"))
             # (0.118) what is on its way counts for as many as it is; (Codex, Gemini) three silk with one in a job: two asked
-            lack = max(1, int(x.get("quantity") or 1)) - sum(int(av.get(k) or 0) for k in ("reach", "held", "forbidden_reach", "job"))
+            lack = max(1, int(x.get("quantity") or 1)) - sum(int(av.get(k) or 0) for k in ("reach", "held", "forbidden_reach", "job")) \
+                + int(av.get("job_far") or 0)            # (0.118n) in a job he can't walk to: it won't come to him
             if lack <= 0:
                 continue
             lack = min(10, lack)
