@@ -53,6 +53,8 @@ def _brook(tr, rule, final, s):
             return "fail", [f"called done with {s.get('most')}/7 of water: {words}"]
         if s.get("gate") != "shut":
             return ("fail", [f"done, but its gate still stands {s.get('gate')} at the end: {words}"]) if final else None
+        if (s.get("depth") or 0) < DEPTH:       # (it was full once: the AI may be about to fill it again)
+            return ("fail", [f"done, but at the end it holds {s.get('depth')}/7: {words}"]) if final else None
         return "pass", [f"filled to {s.get('most')}/7 from the brook, its gate shut, nobody in its water: {words}"]
     if s.get("phase") != "build" and tr.day() > PLAN_DAYS:
         return "void", [f"no cistern was planned in {tr.day():.0f} days (at the {s.get('phase')}): {s.get('why') or 'nothing said'}"]
