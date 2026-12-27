@@ -11,12 +11,12 @@ No game has played 0.117 or 0.118. What is "seen" was seen on 0.115 (game 7) or 
 | Open | 7 | 1.7, 2.3, 3.6, 3.11, 5.4, 7.5, 10.1 |
 | Needs the owner | 6 | 4.6, 4.9, 7.2, 8.5, 10.2, 10.3 |
 
-- **Seen**: what the milestone asks stands in a log, for the forts that were played (first years, and fort B in year 257). Four need no game: a tool or a test shows them.
+- **Seen**: what the milestone asks stands in a log, for the forts that were played (first years, and fort B in year 257). Where no game is needed, a tool or a test shows it: that is said.
 - **Built, unseen**: the way from the ask to the effect is there in the code, and no log shows the milestone, or the logs missed it and the mend is newer than they are.
 - **Off**: built, and shut off as shipped; the switch and its danger are named.
 - **Open**: a part has no working cure, or its cause is not known.
 
-How the way was traced: for each of the 257 kinds of action the packages promise something of, the brain sends it, the bridge has it, and the report field its check reads is written (`tools/dead_rules.py`, 0 hits; one check waited for an action nobody sends, mended). Followed line by line by hand: the barony, the petitions, a squad trained in part, gems, renewals, masterpieces. For the rest I rely on the lanes, which followed their own whole.
+How the way was traced: for each of the 257 kinds of action the packages promise something of, the brain sends it, the bridge has it, and the report field its check reads is written (`tools/dead_rules.py`, 0 hits; one check waited for an action nobody sends, mended; two actions the tool can't follow, `patient_water` and `dedicate_spare`, stand in the logs). Followed line by line by hand: the barony, the petitions, a squad trained in part, gems, renewals, masterpieces. For the rest I rely on the lanes, which followed their own whole.
 
 Logs: `033830 j293` is line 293 of `journal.jsonl` of the run `scn-20261226033830-...`, `e42` line 42 of its `effects.jsonl`. "g7", "g8": the seventh and the eighth game's result folders.
 
@@ -26,7 +26,7 @@ Logs: `033830 j293` is line 293 of `journal.jsonl` of the run `scn-2026122603383
 
 | # | Package | State | What a log or a test shows | What is missing, and what shows it |
 | --- | --- | --- | --- | --- |
-| 1.1 | Room to build side by side | seen | no game needed: `tools/merge_up.py` renews the pins; the seventeen lanes of 0.118 joined with it (`git log --merges`) | - |
+| 1.1 | Room to build side by side | seen | no game needed: `tools/merge_up.py` renews the pins; all lanes of 0.118 were joined within hours (`git log --merges`) | - |
 | 1.2 | Morning report | seen | no game needed: run today on the night of 24 Dec it puts the wall tiles 1st (`fortify_post`, 1,223 times), the barracks 5th, B's cavern way 6th | - |
 | 1.3 | Night queue | built, unseen | `Start a night of tests.bat` to `night_slots`, `night_queue`, `scenario_bench` `long`: four slots ran on stand-ins (rep117/nightq) | `Rehearse the night.bat`, then the night plan of 0.117 |
 | 1.4 | Speed measured | built, unseen | no cap was ever measured: every logged game ran at 100 | `tools/measure_speed.py` on the PC: caps 100, 200, 300, alone and beside three games; one twin pair |
