@@ -162,7 +162,13 @@ function check_extension(sx, sy, zb, z, all_last)
     -- and landmarks' searches too: D chose x128 y149 again 13 minutes after it was booked)
     local bad = bad_extension(sx, sy)
     if bad then return false, ('stairs at x%d y%d: the game refused them before (%s)'):format(sx, sy, bad) end
+    -- (0.118d) DF takes the mark off a tile while a dwarf digs it: the next stair of a shaft still being dug read as whole
+    -- rock, and a level on it turned that stair into the shaft's bottom, the marks under it out of reach for good
+    local okj, jobs = pcall(job_tiles)
     for zz = zb - 1, z, -1 do
+        if okj and type(jobs) == 'table' and dig_job(jobs[sx .. ',' .. sy .. ',' .. zz]) then
+            return false, ('stairs down to z%d: a dwarf digs that shaft at x%d y%d z%d'):format(ez(z), sx, sy, ez(zz))
+        end
         for dx = -1, 1 do
             for dy = -1, 1 do
                 -- on the target level, the hub check covers the neighbours
@@ -181,6 +187,27 @@ function check_extension(sx, sy, zb, z, all_last)
         end
     end
     return true
+end
+
+-- (0.118d) Stair marks right under a staircase that ends in an up stair: nobody can get to them (the War-hold of 27 Dec: one,
+-- for two years, and every level under elevation 38 refused for it, "already designated for digging"). Taken off; how many.
+function clear_orphan_stairs(stairs)
+    local okj, jobs = pcall(job_tiles)
+    if not okj or type(jobs) ~= 'table' then return 0 end
+    local n = 0
+    for _, st in ipairs(stairs or {}) do
+        local function busy(z) return jobs[st.x .. ',' .. st.y .. ',' .. z] ~= nil end
+        local low = st.bottom_shape == 'STAIR_UP' and tile_info(st.x, st.y, st.z_bottom)
+        if low and not low.designated and not busy(st.z_bottom) then
+            for z = st.z_bottom - 1, math.max(0, st.z_bottom - FOUND_ICE_DEPTH), -1 do
+                local t = tile_info(st.x, st.y, z)
+                if not (t and t.shape == 'WALL' and t.designated and (t.dig == nil or t.dig:find('Stair'))) or busy(z) then break end
+                pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'i'}}, z, st.x, st.y, 'undo')
+                n = n + 1
+            end
+        end
+    end
+    return n
 end
 
 ---------------------------------------------------------------------------
