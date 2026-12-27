@@ -23,6 +23,13 @@ Marks: [seen] in the logs; [thought] our reading of it.
 - **Ambush: not changed, and not to be played.** Its pit lies four levels under the ground, so no animal in it can be seen from above. An open form needs a slab over ground a beast walks in the open: a cliff four levels high beside the mouth, or a fall of one level, and neither is proven. `beast_prey` comes first.
 - **The bench** sets the beast down where the map shows it a free line to the animal, and tells at each look whether it still has one (`sees`, our own reading; DF's own rule of sight is in no source). Never in sight: void. `beast_bait`: a Cyclops or the like, caught in ten days? `beast_prey`: a titan or forgotten beast at the same passage, does it come for the animal in eight days? If it doesn't, neither the Drop nor any slab with living bait is worth more work.
 
+### What the game of 27 Dec showed (0.118 at b484f1a2)
+
+- **Living prey draws** [seen]: a savanna titan, 14 tiles off with the animal in sight, stood on the room's second trap tile some 880 ticks later and killed the chained cat. The cat was its last, not its first: before it came two dwarves outside, a gosling, a bull, a goose, an alpaca and a guineahen, up to 27 tiles off. It hunts what lives, one after the other; the bait's turn comes once the rest is dead or shut in [thought].
+- **Is a Cyclops caught? Not tested, twice** [seen]: both were set down 4 tiles from an open gate with dwarves 4 and 1 tiles off, and were dead after some 140 ticks, 14 and 16 tiles from the animal, never on a trap. Three traps stood loaded and a Cyclops can be caged. No squad was sent: axe lords off duty outside killed them where they met.
+- So (0.118d) the scenes `beast_bait` and `beast_prey` fetch everybody of ours in and shut every surface gate, and only then set the beast down, where the animal is the nearest living thing to it if there is such a place.
+- **The fort's rule** (`brain/planner_bait_leave.py`, `bait_leave_on`; idle while `bait_on` and `drop_on` are off): no squad goes at a beast that is on its way to the ready room, or is the armed Drop's. It ends when one of ours it can walk to is within 14 tiles, when it has killed a citizen, or after three days. A soldier who meets it outside still fights: that is DF's.
+
 All three stay off.
 
 ## What works on a beast that avoids traps

@@ -25,7 +25,7 @@ something else is void.
 
 from __future__ import annotations
 
-from scenario_beast import never_in, note_near
+from scenario_beast import STAY_IN, never_in, note_near
 from util import is_int
 
 DAY = 1200
@@ -41,7 +41,7 @@ SCENARIOS: dict[str, dict] = {
         "about": "the AI builds the Drop over its cavern way, then a forgotten beast beyond the door: killed by the falling "
                  "slab within 14 days, nobody lost",
         "stage": ("beast_cavern", {"near": "drop"}), "when": {"ready": "drop", "days": 35, "hurry": "drop"}, "days": 14,
-        "config": {"caverns_lids_on": False, "drop_on": True, "drop_min_citizens": 7, "caverns_choke_on": False},
+        "config": {"caverns_lids_on": False, "drop_on": True, "drop_min_citizens": 7, "caverns_choke_on": False, **STAY_IN},      # (0.118d: no squad at it)
         "rule": {"kind": "dropfall", "deaths_max": 0, "asks_first": True}},
     "beast_choke": {
         "about": "the AI digs a gallery beside its cavern way, then a forgotten beast beyond the door: shot dead from behind the "

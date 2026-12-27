@@ -6,6 +6,7 @@
 --   spot(b, g)      for the bait room (b its facts, g the mouth's walk area): PREY_NEAR..PREY_FAR tiles from the animal, in
 --                   its sight, away from the gates if it can be; nil: none (the old ring is taken then)
 --   in_sight(near)  near = 'drop': a test of a cavern tile, does it see the Drop's bait (its door as if open); nil: not known
+--   alone(T, place)  every surface gate shut and everybody of ours outside fetched in, then place() in the very tick they all stand shut
 --@ module = true
 
 PREY_NEAR, PREY_FAR = 9, 14
@@ -13,29 +14,95 @@ GATE_FAR = 15              -- tiles from every way in: not at the gate before it
 EDGE_MIN = 20
 local function try(f, ...) local ok, v = pcall(f, ...); if ok then return v end end
 
+-- (0.118d) what else of ours lives out there: {x, y, z}, the prey itself left out. The game of 27 Dec set both Cyclopes down 14
+-- tiles from the animal and 4 and 1 from a dwarf: they went for the dwarves, and off-duty axe lords killed them in 150 ticks
+local function living(prey)
+    local out = {}
+    for _, u in ipairs(try(function() return df.global.world.units.active end) or {}) do
+        local p = u.pos
+        if (p.x ~= prey.x or p.y ~= prey.y or p.z ~= prey.z) and try(dfhack.units.isAlive, u) and not u.flags1.chained and not u.flags1.caged
+                and (try(dfhack.units.isCitizen, u, true) or try(dfhack.units.isTame, u)) and try(dfhack.maps.getTileFlags, p.x, p.y, p.z).outside then
+            table.insert(out, {x = p.x, y = p.y, z = p.z})
+        end
+    end
+    return out
+end
+
+local function flat(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end
+
+-- the best of them all, not the first: the animal the nearest living thing to it, then the farther from the gates, then from the animal
 function spot(b, g)
     local a = b.prey_at
     if type(a) ~= 'table' or not g or g <= 0 then return nil end
     local SP, L, BS = reqscript('ai-spawn'), reqscript('ai-last-seen'), reqscript('ai-beast-stay')
     local gates = try(function() return reqscript('ai-bait').GAME.anchors() end) or {}
-    local second
+    local others, best, most = try(living, a) or {}, nil, nil
     for r = PREY_FAR, PREY_NEAR, -1 do
         for dx = -r, r do
             for dy = -r, r, (math.abs(dx) == r) and 1 or 2 * r do
                 local p = {x = a.x + dx, y = a.y + dy, z = a.z}
                 if (L.edge_distance(p.x, p.y) or 0) >= EDGE_MIN and SP.standable(p.x, p.y, p.z, true)
                         and try(dfhack.maps.getWalkableGroup, xyz2pos(p.x, p.y, p.z)) == g and try(BS.sees, p, a) then
-                    local far = true
-                    for _, e in ipairs(gates) do
-                        if math.max(math.abs(e.x - p.x), math.abs(e.y - p.y)) < GATE_FAR then far = false end
-                    end
-                    if far then return p end
-                    second = second or p
+                    local far, n = GATE_FAR, 1000
+                    for _, e in ipairs(gates) do far = math.min(far, flat(e, p)) end
+                    for _, o in ipairs(others) do if math.max(flat(o, p), math.abs(o.z - p.z)) <= r then n = 0 end end
+                    n = n + far * 20 + r
+                    if not most or n > most then best, most = p, n end
                 end
             end
         end
     end
-    return second
+    return best
+end
+
+-- (0.118d) The field cleared for a scene that asks what a beast does at a trap: with dwarves about it goes for them, and soldiers off
+-- duty fight what they meet whatever the Rules say (27 Dec: no squad was sent, two axe lords killed both). A marked copy only.
+-- -> place()'s answer, or a reject: asked again (the gates take some ticks; hold_shut and hold_result as for `strand`)
+function alone(T, place)
+    local function reject(why) return {ok = false, rejected = true, error = why} end
+    local G, list = T.gates(), {}
+    if not G or not G.GATES.scanned then return reject('the entrances are not mapped yet') end
+    for _, e in ipairs(G.GATES.entrances or {}) do
+        if e.kind ~= 'cavern' then
+            if #(e.equipment or {}) == 0 or e.sealed == false then
+                return reject(('entrance %s can\'t be shut: our own soldiers would be out at the beast'):format(tostring(e.id)))
+            end
+            table.insert(list, e)
+        end
+    end
+    if #list == 0 then return reject('no gate to shut') end
+    local function fetch()
+        local ig, folk = T.interior_group(), dfhack.units.getCitizens(true)
+        if not ig or ig <= 0 then return nil, 'the fort\'s own walk area could not be read' end
+        local out, tiles = {}, {}
+        for _, u in ipairs(folk) do if T.outside(u.pos) ~= false then table.insert(out, u) end end
+        for _, u in ipairs(folk) do
+            if #tiles < #out and T.outside(u.pos) == false and T.group(u.pos) == ig then
+                local seen = {}
+                for _, t in ipairs(tiles) do seen[t.x .. ',' .. t.y .. ',' .. t.z] = true end
+                for _, t in ipairs(reqscript('ai-spawn').spawn_tiles({x = u.pos.x, y = u.pos.y, z = u.pos.z}, 3)) do
+                    if not seen[t.x .. ',' .. t.y .. ',' .. t.z] and T.outside(t) == false then table.insert(tiles, t) end
+                end
+            end
+        end
+        if #tiles < #out then return nil, ('%d of ours are outside, %d free tiles inside'):format(#out, #tiles) end
+        for i, u in ipairs(out) do
+            T.drop_job(u)
+            local t = tiles[i]
+            if not try(dfhack.units.teleport, u, xyz2pos(t.x, t.y, t.z)) or T.outside(u.pos) ~= false then
+                return nil, T.plain_name(u) .. ' could not be fetched in'
+            end
+        end
+        return #out
+    end
+    local r, no = T.hold_shut(G, list, function()
+        local n, why = fetch()
+        if not n then return reject(why) end
+        local got = place()
+        got.fetched_in = n
+        return got
+    end)
+    return r or reject((tostring(no):gsub(': nobody was put out$', '')))
 end
 
 function in_sight(near)

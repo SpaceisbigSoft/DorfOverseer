@@ -765,6 +765,8 @@ local function untrappable()
 end
 
 local function beast_surface(a, dry)
+    local was = a.alone and not dry and hold_result('beast_surface')       -- (0.118d: set down in the tick the gates all stood shut)
+    if was then return was end
     local g = danger_about(false)
     if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
     if a.near ~= nil and a.near ~= 'gate' and a.near ~= 'bait' and a.near ~= 'ambush' then
@@ -786,13 +788,17 @@ local function beast_surface(a, dry)
         return reject(a.near == 'ambush' and 'none of these breaks furniture by the raws: no test of the ambush'
             or 'none of these is of the kind asked for by the raws: no test of the bait room')
     end
-    local pos, why
-    if a.near then pos, why = near_spot(a.near) else pos, why = surface_spot() end
-    if not pos then return reject(why) end
-    if dry then return {ok = true, dry_run = true, race = race, spot = pos, near = a.near} end
-    local r = put_beast(race, pos, {near = a.near, avoids_traps = facts.avoids, breaks = facts.breaks})
-    if r.ok and a.near == 'bait' then pcall(function() reqscript('ai-bait').follow_catch(r.units[1]) end) end
-    return r
+    local function put()
+        local pos, why
+        if a.near then pos, why = near_spot(a.near) else pos, why = surface_spot() end
+        if not pos then return reject(why) end
+        if dry then return {ok = true, dry_run = true, race = race, spot = pos, near = a.near} end
+        local r = put_beast(race, pos, {near = a.near, avoids_traps = facts.avoids, breaks = facts.breaks})
+        if r.ok and a.near == 'bait' then pcall(function() reqscript('ai-bait').follow_catch(r.units[1]) end) end
+        return r
+    end
+    if not a.alone or dry then return put() end
+    return reqscript('ai-scenario-prey').alone(TOOLS, put)                 -- (0.118d) nobody of ours out there with it
 end
 
 -- (0.106.2) Every one of these entrances shut at once by its own levers, or the first that would not be; then

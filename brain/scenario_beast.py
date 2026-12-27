@@ -31,6 +31,10 @@ DAY = 1200
 # (0.117) No squad goes out at the beast: fort B's Rules tab says "attack everything", and its squads killed the staged Minotaur of
 # four games in 0.2 to 1.1 days, which is void here. The gates shut, the alarm is up: the bait is what is left to it.
 STAY_IN = {"rules.attack_policy": "never"}
+# (0.118d) `alone`: that rule holds no soldier who is outside already. 27 Dec: the Cyclopes stood 4 and 1 tiles from a dwarf and went for
+# them, not for the animal at 14; axe lords off duty killed both in some 150 ticks, no squad sent. So everybody of ours is fetched in and
+# every surface gate shut first (lua/ai-scenario-prey.lua), and a try takes the gates' own time
+ALONE_TRIES = 6
 
 SCENARIOS: dict[str, dict] = {
     "beast_gate": {
@@ -42,13 +46,13 @@ SCENARIOS: dict[str, dict] = {
     "beast_bait": {
         "about": "the AI builds its bait room, then a semi-megabeast in sight of its chained animal: caught in the room's traps "
                  "within ten days, two dead at most",
-        "stage": ("beast_surface", {"near": "bait"}), "when": {"ready": "bait", "days": 60, "hurry": "bait"}, "days": 10,
+        "stage": ("beast_surface", {"near": "bait", "alone": True}), "tries_days": ALONE_TRIES, "when": {"ready": "bait", "days": 60, "hurry": "bait"}, "days": 10,
         "config": {"bait_on": True, "bait_min_citizens": 7, "ambush_on": False, **STAY_IN},
         "rule": {"kind": "bait", "deaths_max": 2, "asks_first": True}},
     "beast_prey": {
         "about": "the bait room again, but a beast no trap takes in sight of its chained animal: does it come for it, "
                  "within eight days",
-        "stage": ("beast_surface", {"near": "bait", "avoids": True}), "when": {"ready": "bait", "days": 60, "hurry": "bait"}, "days": 8,
+        "stage": ("beast_surface", {"near": "bait", "avoids": True, "alone": True}), "tries_days": ALONE_TRIES, "when": {"ready": "bait", "days": 60, "hurry": "bait"}, "days": 8,
         "config": {"bait_on": True, "bait_min_citizens": 7, "ambush_on": False, **STAY_IN},
         "rule": {"kind": "drawn", "deaths_max": 2}},
     "beast_inside": {
@@ -125,6 +129,9 @@ def note(tr, f: dict, t: int) -> None:
     if got is None:
         got = tr.bait = {"in": False, "caught": False, "broken": False, "loose": False}
     note_near(got, tr, b)
+    for r in _list(f.get("staged")):
+        if isinstance(r, dict) and r.get("id") in tr.staged and r.get("dead") is True and r.get("ended_by"):
+            got["by"] = str(r["ended_by"])
     if set(_list(b.get("inside"))) & set(tr.staged) and not got["in"]:
         got["in"] = True
         tr.note("the beast is in the bait room")
@@ -158,6 +165,13 @@ def waved(tr):
     return None if got["at"] is not None else ("void", ["the beast died, but no squad was ever seen with an order on it: no wave was sent"])
 
 
+def killed_words(tr, got: dict) -> str:
+    """(0.118d) Who killed it by the game's own record, and how near it had come: a void run says at once what was in the way."""
+    n = got.get("near") or {}
+    by = [w for w in (f"by {got['by']}" if got.get("by") else "", f"{n['p']} tiles from the animal at the nearest look" if is_int(n.get("p")) else "") if w]
+    return f" ({', '.join(by)})" if by else ""
+
+
 def _bait(tr, rule: dict, final: bool):
     got = getattr(tr, "bait", None)
     if got is None:
@@ -180,6 +194,8 @@ def _bait(tr, rule: dict, final: bool):
             return "fail", ["the beast took the prey and no trap of the room held it"]
         what = {"held": "caged, but not in the bait room", "dead": "killed before it was caught",
                 "left": "walked off the map"}.get(next(iter(how)), "over")
+        if "dead" in how:
+            what += killed_words(tr, got)
         return "void", [f"the beast was {what}: the bait was not what did it" if "left" not in how else
                         "the beast walked off the map by itself: the bait was not tested"]
     if not final:
