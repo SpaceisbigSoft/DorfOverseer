@@ -161,7 +161,8 @@ def _():
         W.exports({"inner_depot": {"step": step}}, N(cfg=PLANNER_CONFIG, memory=Memory()), ps, [])
         keys[step] = ps[0].action
     assert keys["dig"].get("step") == "dig" and "step" not in keys["lower"] and att.attempt_key(keys["dig"]) != att.attempt_key(keys["lower"])
-    e = next(e for q, e in effects.by_action(effects.load(again=True))["inner_depot"])
+    # (0.118) the package's own check; the ledger's BASE one stands in where it can't tell
+    e = next(e for q, e in effects.by_action(effects.load(again=True))["inner_depot"] if not q["base"])
     d = lambda n, step="dig": {"inner_depot": {"step": step, "why": f"{n} tile(s) to dig"}}  # noqa: E731
     assert e["check"](d(111), d(90), keys["dig"], {}) is True and e["check"](d(0), d(0), keys["dig"], {}) is False
     assert e["check"](d(1), d(0, "bridge"), keys["dig"], {}) is True and e["check"](d(1, "lower"), d(1), keys["lower"], {}) is None
