@@ -118,7 +118,8 @@ def _():
     last = lua_names()[-1]
     lists = (("brain/features/__init__.py", '"smooth", "decor"', '"smooth", "%s", "decor"'), ("lua/ai-bridge-features.lua", f"'{last}'", f"'{last}', '%s'"),
              ("tests/test_106_hooks_lua.py", f"{last}\")", f"{last}, %s\")"), ("tests/test_features.py", f"== {COUNT}", ">= 4%d"))
-    start = run("git", "rev-parse", "--abbrev-ref", "HEAD")[1].strip()
+    start = "zstart"                       # (0.118) a branch of its own: a copy of a detached HEAD has none to come back to
+    assert run("git", "checkout", "-qb", start)[0] == 0
     for i, n in enumerate(("zone", "ztwo")):
         run("git", "checkout", "-qb", n, start)
         for p, a, b in lists:
