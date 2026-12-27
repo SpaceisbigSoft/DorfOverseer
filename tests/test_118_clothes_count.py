@@ -156,6 +156,15 @@ def _():
     assert b.far is True and b.out is None
     assert (r.shops.n, r.shops.oldest, r.shops.jobs, dict(r.shops.refused)) == (2, 3, 1, {"AMULET": 1}), dict(r.shops)
     assert r.bins_out.n == 1 and r.bins_out.at.x == 12
+    assert a.busy is None
+    lua.execute("""
+        E.df.global.world.buildings.other.STOCKPILE[1].has[1].flags.in_job = true
+        E.df.specific_ref_type = {JOB = 1}
+        E.df.job_type = {[9] = 'StoreItemInBin'}
+        E.dfhack.items.getSpecificRef = function() return {data = {job = {job_type = 9}}} end
+    """)
+    r = P.report()
+    assert r.piles[1].busy == 1 and dict(r.shops.by) == {"StoreItemInBin": 1}, dict(r.shops)
 
 
 @test("lua: a zinc bar in a forbidden bin or out of reach is away; the look tells which, and lists what isn't free")

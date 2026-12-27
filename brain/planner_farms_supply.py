@@ -393,8 +393,11 @@ def mode_rule(s: dict, cfg: dict, proposals: list) -> None:
 def journal(s: dict, memory) -> list[dict]:
     """A line for each dwarf newly freed of what he could not put down."""
     w, b = _d(s.get("farms_watch")), book(memory)
+    told = _d(w.get("full_hands"))                       # (0.118) those found by DF's own cancels
     n = _num_at(w, "freed")
+    if n is not None:
+        n += _num_at(told, "freed") or 0
     if n is None or n == b.get("freed"):
         return []
     b["freed"] = n
-    return [{"kind": "hands_freed", "total": n, "last": _l(w.get("last"))[:3]}] if n else []
+    return [{"kind": "hands_freed", "total": n, "last": (_l(told.get("last")) + _l(w.get("last")))[:3]}] if n else []

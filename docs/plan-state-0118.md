@@ -65,7 +65,7 @@ Logs: `033830 j293` is line 293 of `journal.jsonl` of the run `scn-2026122603383
 | 3.3 | Hands for the work | built, unseen | untaken for 5 days: 7.7 to 40%, one run of 14 under 10 | one kitchen for its cook, shrubs marked once (0.118): `found`; `long` on B |
 | 3.4 | Finished means finished | seen | 033830 e50; nothing unbuilt for 60 days in 13 of 14 runs, 4% of closed levels not whole | - |
 | 3.5 | Works that finish | seen | 040029 e18: `dig_stale` 334 times seen, 40 never; longest untouched digging 4.5 days | - |
-| 3.6 | Stores and clothes | open | new forts hold. Bare men in B: up to 14% for 25 days beside 94 trousers; the cure was off till 0.118 and is unseen | B's shops keep 309 to 339 goods beside free tiles, and 2,516 jobs could not reach a bin in three days: cause unknown, measured since 0.118 (`stores_watch.goods`) |
+| 3.6 | Stores and clothes | open | new forts hold. Bare men in B: up to 14% for 25 days beside 94 trousers; the cure was off till 0.118 and is unseen | B's shops keep 309 to 339 goods beside free tiles: cause unproven, measured since 0.118 (`stores_watch.goods`: `busy` bins, `by`). The 2,516 jobs were no bin's: by the reports kept, one dwarf in the recreation burrow with his hands full, one cancel a tick; mended in `ai-full-hands`, unseen |
 | 3.7 | Farms and table | built, unseen | one drink 52 to 100% of the store, good meals 0 to 6% | brews named for a week, bushes threshed (0.117), seed bans (0.118): B, 60 to 100 days |
 | 3.8 | Defence audit | seen | 033830 j7 `defence_audit`; A's cavern bridge given up (night, A, 257-winter `bridge_given_up`) | - |
 | 3.9 | Effect ledger, second half | built, unseen | 89.7% judged over fourteen runs (`tools/ledger_share.py`) | 39 checks more (0.118), some 95% reckoned: any long run |
@@ -175,7 +175,7 @@ Logs: `033830 j293` is line 293 of `journal.jsonl` of the run `scn-2026122603383
 
 ## Open, the most useful first
 
-1. **3.6** B's shops keep over 300 goods while 2,516 jobs could not reach a bin. The next `refuge` or `long` on B names the bin and the reason; then a small mend.
+1. **3.6** B's shops keep over 300 goods. The next `refuge` or `long` on B tells whether the bins, each in one job at a time, are the limit (`stores_watch.goods`), and whether `farms_watch.full_hands` ends the cancel storms.
 2. **1.7** Archers don't learn. Three mends changed nothing: read `bolts_season` of the next `long`, then a new design, or crossbows only as posts.
 3. **5.4** The bolt thrower is never loaded. The next `long` says who holds the bolts (`siege.engines[].load`).
 4. **2.3** The building beside B's seal hatch: named by the next game on B.
