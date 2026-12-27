@@ -177,9 +177,15 @@ def reply_target(r) -> str:
 def refusal_target(reply) -> dict:
     """(F2b) {"_target": ...} from a refusal the bridge raised (BridgeError.reply),
     to go in the answer the planner records (its other fields are left out:
-    they were never read for a refusal raised so); {} when it named none."""
-    t = reply_target(reply) if isinstance(reply, dict) else ""
-    return {"_target": t} if t else {}
+    they were never read for a refusal raised so); {} when it named none.
+    (0.118h) Nor may `searching` be lost: a search that goes on from call to
+    call (the gallery to the cavern water) was booked as the well's failure,
+    asked again 28 days on, and the bridge drops a search after 14: Monastery
+    and Hermit hold, 27 Dec, 16 asks, each begun afresh, never an answer."""
+    if not isinstance(reply, dict):
+        return {}
+    t = reply_target(reply)
+    return {**({"_target": t} if t else {}), **({"searching": True} if reply.get("searching") is True else {})}
 
 
 _BRACKETS_RE = re.compile(r"\s*\([^()]*\)")
