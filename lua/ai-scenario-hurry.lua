@@ -246,10 +246,11 @@ function GAME.free_of(kind)
     for _, it in ipairs(df.global.world.items.other[kind]) do if U().item_free(it) then n = n + 1 end end
     return n
 end
-function GAME.lay(kind)
+function GAME.lay(kind, T)
     local mi = dfhack.matinfo.find('INORGANIC:IRON')
+    local ig = T and T.interior_group()      -- (0.118) at the feet of one inside: nobody fetches what lies beyond a shut gate
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        if dfhack.units.isAdult(u) then
+        if dfhack.units.isAdult(u) and (not ig or ig <= 0 or T.group(u.pos) == ig) then
             local items = dfhack.items.createItem(u, df.item_type[kind], -1, mi.type, mi.index, false)
             for _, it in ipairs(items) do it.flags.forbid = false end
             return #items
@@ -257,13 +258,13 @@ function GAME.lay(kind)
     end
     return 0
 end
-function supply(what)
+function supply(what, T)
     local want, laid = SUPPLY[what], 0
     if not want or not want.at[try(GAME.stage_of, what) or ''] then return nil end
     for _, kind in ipairs({'TRAPPARTS', 'CAGE'}) do
         local free = want[kind] and try(GAME.free_of, kind)
         for _ = 1, free and want[kind] - free or 0 do
-            local n = (LAID[kind] or 0) < LAID_MAX and try(GAME.lay, kind) or 0
+            local n = (LAID[kind] or 0) < LAID_MAX and try(GAME.lay, kind, T) or 0
             LAID[kind], laid = (LAID[kind] or 0) + n, laid + n
         end
     end
@@ -271,7 +272,7 @@ function supply(what)
 end
 
 function stage(a, dry, T)
-    local laid = not dry and supply(a.what) or nil
+    local laid = not dry and supply(a.what, T) or nil
     local r = hurry(a, dry, T)
     if laid then r.laid = laid end
     return r
