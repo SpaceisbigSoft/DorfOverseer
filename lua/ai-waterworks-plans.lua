@@ -554,11 +554,11 @@ local function fort_tunnel(x, y, fb, allow_cavern)
     return nil, why
 end
 
--- (0.118) a free floor of the fort's own the citizens walk on (no walk areas read: taken for one, as before)
+-- (0.118) a free floor of the fort's own the citizens walk on (no walk areas read: any free floor under a roof)
 local function stands_in(x, y, z)
     local t, groups = T(x, y, z), citizen_groups()
-    if next(groups) == nil then return true end
-    return t ~= nil and t.shape == 'FLOOR' and not t.outside and not t.liquid and not t.building and groups[walk_group(x, y, z)] == true
+    return t ~= nil and t.shape == 'FLOOR' and not t.outside and not t.liquid and not t.building
+        and (next(groups) == nil or groups[walk_group(x, y, z)] == true)
 end
 
 MAGMA_TAP_ON = false    -- (0.110 WIP) not yet run on the volcano maps (tools/works_dry.py)
