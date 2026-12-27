@@ -99,7 +99,7 @@ def size(s: dict, cfg: dict, was: int) -> int | None:
         first = food_per_dwarf(s) >= cfg["urgent_meals_per_dwarf"]
     by = next((k for most, k in STEPS if n <= most), 6)
     spared = adults // _c(cfg, "dig_crew_share_first" if first else "dig_crew_share")
-    if not few and beds_wait(s):
+    if adults >= _c(cfg, "dig_crew_adults_min") and beds_wait(s):      # (0.118o) not of four to six, a young fort's either
         spared = max(spared, _c(cfg, "dig_crew_beds"))
     want = max(0, min(by, max(1, spared), _c(cfg, "dig_crew_max"), 6 if picks is None else picks))
     # (0.117) from one to more only with half as much again in store: he may be the one who dug on while meals were few
