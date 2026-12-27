@@ -659,7 +659,7 @@ if LuaRuntime is not None:
     def _():
         LUA.execute("UNLOCKED = {}; WS.UNLOCK_FN = function(b) table.insert(UNLOCKED, b.id); return true end")
         LUA.execute("""WS.BUILDING_FN = function(x, y, z)
-            if x == 72 and y == 61 and z == 70 then return {id = 77, type = 'Door', built = true, locked = true} end end""")
+            if x == 72 and y == 61 and z == 70 then return {id = 77, type = 'Door', built = true, locked = #UNLOCKED == 0} end end""")
         add_project(well_rec(7, phase="done", fort_door=LUA.table_from({"x": 72, "y": 61, "z": 70, "kind": "door"})))
         B.walk_group = LUA.eval("function(x, y, z) if z == 60 or z == 63 then return 5 end return 1 end")
         W.set(72, 58, 60, LUA.table_from({"shape": "FLOOR", "feature": True}))
