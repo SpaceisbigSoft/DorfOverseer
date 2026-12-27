@@ -34,7 +34,7 @@ def stock_lots(cfg: dict, wood: int, end: int) -> int | None:
     return max(0, wood - end) if _d(cfg).get("gear_bolts_stock_on") is True else None
 
 
-def link(used: float, days: float, thin_pct: float, points: float | None) -> str | None:
+def link(used: float, days: float, thin_pct: float, points: float | None, rest_pct: float = 0) -> str | None:
     """The first link that is short: `used` bolts a man in `days`; None: enough shot and learned, or too short a look."""
     if days < 14:
         return None
@@ -42,7 +42,8 @@ def link(used: float, days: float, thin_pct: float, points: float | None) -> str
         return "learning"
     if used >= USED * days / 84:
         return None
-    return "supply" if thin_pct >= 40 else "shooting"
+    # (0.118n2) most of the season off duty: about 1 point a man a day then, 5 to 7 on training (B, 27 Dec, 3 days read)
+    return "supply" if thin_pct >= 40 else "leave" if rest_pct >= 50 else "shooting"
 
 
 def season_words(r: dict, days: float) -> dict:
@@ -54,10 +55,11 @@ def season_words(r: dict, days: float) -> dict:
     # (men come and go: another number of them, and the mean says nothing)
     points = round(x1 - x0, 1) if x0 is not None and x1 is not None and r.get("members0") == n else None
     thin = round(100 * r.get("thin", 0) / r["looks"])
-    out = {"bolts_a_man": round(used, 1), "range_thin_pct": thin, "points_a_man": points,
+    rest = round(100 * r.get("rest", 0) / r["looks"])
+    out = {"bolts_a_man": round(used, 1), "range_thin_pct": thin, "range_rest_pct": rest, "points_a_man": points,
            "points_a_bolt": round(points / used, 1) if points is not None and used >= 1 else None,
            "levels_due": round(used * POINTS_A_BOLT / level_cost(r["bow0"]), 2) if r.get("bow0") is not None else None,
-           "link": link(used, days, thin, points)}
+           "link": link(used, days, thin, points, rest)}
     if r.get("seen"):
         out["at_target"] = round(r.get("at", 0) / r["seen"], 1)      # men in DF's ranged practice at one look
     return out

@@ -18,7 +18,7 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, _has_shop, abs_tick, is_ranged
 from planner_bow_dose import CONFIG as DOSE_CONFIG, THIN, season_words, stock_lots
-from planner_gear_state import on
+from planner_gear_state import on, resting
 from util import int_or_none as _int
 
 __all__ = ["CONFIG", "PER_LOT", "candidates", "journal_line", "lot_share", "note_shot", "sort_rule", "supplied"]
@@ -215,6 +215,7 @@ def _state(s: dict) -> dict | None:
     return {"xp": round(sum(r["xp"] * m for r, m in marks) / sum(m for _, m in marks), 1) if len(marks) == len(rows) else None,
             # (0.118n) of every squad, or it is no count: one of two read as half the men at the targets
             "at": sum(men) if len(men) == len(rows) and None not in men else None,
+            "rest": 2 * sum(int(q["members"]) for q in rows if resting(q)) >= n,          # (0.118n2) on its month off: no archer of a mind to shoot
             "have": have, "members": n, "bow": round(sum(b * m for b, m in bows) / sum(m for _, m in bows), 2) if bows else None,
             "calm": s.get("civ_alert") is not True and not any(q.get("orders") for q in rows),
             "range": sum(max(0, (_int(q["ammo"].get("units")) or 0) - (_int(q["ammo"].get("reserve_units")) or 0)) for q in rows),
@@ -231,16 +232,17 @@ def note_shot(s: dict, memory, cfg: dict) -> None:
     b = _d(ext.get("bolt_shot"))
     if b.get("season") != season or now < (_int(b.get("tick")) or 0):
         done = {k: b.get(k) for k in ("season", "since", "tick", "shot", "fought", "came", "dry", "looks", "metal", "bow0", "bow", "members",
-                                       "thin", "at", "seen", "xp0", "xp", "members0")} \
+                                       "thin", "rest", "at", "seen", "xp0", "xp", "members0")} \
             if isinstance(b.get("season"), int) and b["season"] < season else None
         b = {"season": season, "since": now, "shot": 0, "fought": 0, "came": 0, "dry": 0, "looks": 0, "metal": 0,
-             "bow0": st["bow"], "have": st["have"], "thin": 0, "at": 0, "seen": 0, "xp0": st["xp"], "members0": st["members"], **({"done": done} if done else {})}
+             "bow0": st["bow"], "have": st["have"], "thin": 0, "rest": 0, "at": 0, "seen": 0, "xp0": st["xp"], "members0": st["members"], **({"done": done} if done else {})}
     d = st["have"] - b.get("have", st["have"])
     k = "came" if d > 0 else "shot" if st["calm"] else "fought"
     b[k] = b.get(k, 0) + abs(d)
     b["looks"] += 1
     b["dry"] += st["range"] < 5                       # looks with nothing for the range
     b["thin"] = b.get("thin", 0) + (st["range"] < THIN * st["members"])      # (0.118) fewer than five a man
+    b["rest"] = b.get("rest", 0) + st["rest"]
     if st["at"] is not None:
         b["at"], b["seen"] = b.get("at", 0) + st["at"], b.get("seen", 0) + 1
     b["metal"] = max(b["metal"], st["metal"])         # the most metal seen on the range's entry
