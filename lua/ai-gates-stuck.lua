@@ -752,8 +752,9 @@ function close_threatened_gates(dry_run)
             if nearest <= IMMINENT then
                 table.insert(ids, e.id)
                 if not dry_run then
-                    if GATES.opening then GATES.opening[e.id] = nil end
-                    local okc, n = pcall(set_entrance, ask, true, opening)   -- (0.105.36 fix) its queued opening pull taken away
+                    -- (0.105.36 fix) its queued opening pull taken away (0.118: the word that it opens goes with a close that
+                    -- came through, by set_entrance itself: one that broke off left the pull and nobody to look at it)
+                    local okc, n = pcall(set_entrance, ask, true, opening)
                     if okc then done = done + (n or 0) end
                     if (not okc or (n or 0) == 0) and open_pieces(e) > 0 then waits = waits + 1 end
                 end

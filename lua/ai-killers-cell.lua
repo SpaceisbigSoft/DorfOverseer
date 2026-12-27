@@ -298,7 +298,7 @@ local function behind_rock(uid, u, d, t, dry, out)
         out.no_wall = tostring(ok and why or key):sub(1, 120)
         return false
     end
-    if c then free(uid, c, u, false) end                     -- (he stands behind his wall by now: a lock left keeps nobody in)
+    if c then free(uid, c, u, false, true) end               -- (he stands behind his wall by now: a lock left keeps nobody in)
     d.cells[uid] = {zone = key, kind = 'vault', tick = t, doors = {}, locked = true}
     pcall(keep_apart, u, nil, false)
     table.insert(out.locked, name_of(u))
@@ -396,8 +396,13 @@ function cell(o, dry)
         if type(c) == 'table' then
             local u = df.unit.find(tonumber(uid))
             if not u or dead(u) or (not o.release_only and not want[uid] and not stays(c, u)) then
-                if free(uid, c, u, dry) ~= false and not dry then d.cells[uid] = nil end
-                table.insert(out.released, u and name_of(u) or uid)
+                if free(uid, c, u, dry) ~= false then
+                    if not dry then d.cells[uid] = nil end
+                    table.insert(out.released, u and name_of(u) or uid)
+                else                                       -- (0.118) not out: said so, and fed as one kept
+                    out.error = 'the door of ' .. (u and name_of(u) or uid) .. '\'s cell will not be unlocked: kept, and tried again'
+                    if u and not dead(u) and let_out(uid, c, u, t, dry, memo) then table.insert(out.out, name_of(u)) end
+                end
             elseif let_out(uid, c, u, t, dry, memo) then
                 table.insert(out.out, name_of(u))
             end

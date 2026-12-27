@@ -13,7 +13,7 @@ def _note(s: dict, memory, cfg: dict) -> list:
     _a.note_audit(s, memory, cfg)
     _c.note(s, memory, cfg)
     m = memory.ext.setdefault("defence", {})
-    m["say"] = ((m.get("say") or []) + _a.audit_journal(s, memory, cfg) + _a.thrower_journal(s, memory, cfg))[-6:]
+    m["say"] = ((m.get("say") or []) + _a.thrower_journal(s, memory, cfg) + _a.audit_journal(s, memory, cfg))[-12:]     # (the audit last: a season's only one)
     return []
 
 
