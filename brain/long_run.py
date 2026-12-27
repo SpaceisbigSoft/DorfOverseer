@@ -116,7 +116,10 @@ def game_lock(log, sleep=time.sleep, tries: int = 30):
         for i in range(max(1, tries)):
             lock = folder_lock(place)
             if lock is not None:
-                (place / "game.json").write_text(json.dumps({"game": game, "keeper": fresh_start.label()}), encoding="utf-8")
+                try:                                    # (whose it is, for the refusal's words only: the lock is held without it)
+                    (place / "game.json").write_text(json.dumps({"game": game, "keeper": fresh_start.label()}), encoding="utf-8")
+                except Exception:  # noqa: BLE001
+                    pass
                 return True, lock
             if i + 1 < tries:
                 sleep(1)
