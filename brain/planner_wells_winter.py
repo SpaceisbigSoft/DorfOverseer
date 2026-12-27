@@ -335,7 +335,7 @@ def _pool_on(cfg: dict) -> bool:
 def _pool_plan(s: dict, memory, cfg: dict, rules_: dict, threat: bool) -> dict:
     """(0.118) The survey's cistern plan, wanted before the bucket cistern: let full through a tunnel
     and shut in. {} when switched off, none is planned, one stands already, or its water is ice.
-    Seven new forts of 26 Dec: every bucket cistern (ten) stood still at 2-3/7 from its third week on,
+    Seven new forts of 26 Dec: none of their ten bucket cisterns stayed over 3/7; most stood at 2/7 for months,
     beside a pool of 595 sevenths 20 tiles off."""
     w = _d(s.get("water"))
     plan = _d(w.get("cistern"))
@@ -348,7 +348,7 @@ def _pool_plan(s: dict, memory, cfg: dict, rules_: dict, threat: bool) -> dict:
 
 def _bucket_failed(memory, cfg: dict, slow: bool) -> bool:
     """(0.118) The small bucket cistern (one that filled as a project) has had its weeks of liquid water and
-    never held 3/7: a second does no better (three forts of 26 Dec dug one: 2/7, 0/7, 3/7 then 2/7)."""
+    stayed under 3/7: a second does no better (three forts of 26 Dec dug one: 2/7, 0/7, 3/7 then 2/7)."""
     from util import conf_soft
     book = _book(memory)
     return bool(slow and book and book.get("small") and conf_soft(cfg, "water_bucket_once_on") is not False)

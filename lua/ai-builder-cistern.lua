@@ -29,7 +29,7 @@ CISTERN_MIN_WATER = 20           -- tiles of water near the intake (a puddle won
 -- source needs a bigger body and counts as if 20 tiles further off.
 CISTERN_MIN_SURFACE_WATER = 100
 -- (0.118) CISTERN_POOL (the brain's water_pool_cistern_on, action field `pool`): a smaller one too when what is in it
--- fills room and tunnel at one level to CISTERN_POOL_MEAN sevenths. Seven new forts of 26 Dec: a pool of 85 tiles, all
+-- fills room and tunnel at one level to CISTERN_POOL_MEAN sevenths. The new forts of 26 Dec: a pool of 85 tiles, all
 -- 7/7, 20-24 tiles off, refused as too small; it holds 595 sevenths, a room takes 175. It is let in once and shut in.
 CISTERN_POOL = false
 CISTERN_POOL_MEAN = 4.3          -- every tile then 4 or 5 deep: a well draws from 3
