@@ -33,11 +33,16 @@ function dig_refused_at(cells, z)
     return first, what, false
 end
 
+-- (0.118o) a first digging refused at level z: the levels marked before it (designate_all goes from the highest down) let go
+-- again, of these cells alone. Left, they were dug under a work still 'planned', and its next try found its own floor.
+function undo_marks(cells, z)
+    local ours = {}
+    for _, c in ipairs(cells) do if c.z > z then table.insert(ours, c) end end
+    return undesignate(ours)
+end
+
 -- (0.118g) a plan nothing was dug of yet, its ground changed under it: forgotten, and planned anew at once
 function plan_afresh(st, id, p, at, what, kind, opts)
-    local ours = {}                     -- (the levels go from the lowest up: those under the refused one were marked by this very step)
-    for _, c in ipairs(p.dig) do if c.z < at.z then table.insert(ours, c) end end
-    undesignate(ours)
     st.works[id] = nil
     save_state(st)
     local why = ('%s at x%d y%d, elevation %d'):format(what, at.x, at.y, ez(at.z))

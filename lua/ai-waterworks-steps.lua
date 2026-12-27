@@ -366,6 +366,7 @@ function step(kind, opts)
         -- (0.105.38) a long dig a segment at a time (the first one now)
         local ok, z = designate_all(seg_cells(p, 1), 'dig')
         if not ok then
+            undo_marks(seg_cells(p, 1), z)
             local at, what, changed = dig_refused_at(seg_cells(p, 1), z)
             if changed then return plan_afresh(st, id, p, at, what, kind, opts) end      -- (0.118g)
             return {ok = false, error = ('the game would not designate the dig (elevation %d)'):format(ez(z))
